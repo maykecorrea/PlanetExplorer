@@ -327,7 +327,7 @@ namespace PlanetDiscover.Presentation.UI
             bar.AddToClassList("pd-missions-subtabs");
 
             AddMissionsSubTab(bar, 0, "✦ HISTÓRIA PRINCIPAL", readyMain, isLast: false);
-            AddMissionsSubTab(bar, 1, "◈ MISSÕES DIÁRIAS", readyDailies, isLast: false);
+            AddMissionsSubTab(bar, 1, "MISSÕES DIÁRIAS", readyDailies, isLast: false);
             AddMissionsSubTab(bar, 2, "◇ SECUNDÁRIAS & CLASSES", readySides, isLast: true);
 
             return bar;
@@ -463,9 +463,9 @@ namespace PlanetDiscover.Presentation.UI
             var rewRow = new VisualElement();
             rewRow.AddToClassList("pd-missions-rewards-row");
             if (ch.RewardCrystalDust > 0) rewRow.Add(CreateMissionsRewardChip($"✦ +{ch.RewardCrystalDust} Pó de Estrela", "pd-missions-chip-dust"));
-            if (ch.RewardGold > 0) rewRow.Add(CreateMissionsRewardChip($"◈ +{ch.RewardGold:N0} Soberanos", "pd-missions-chip-gold"));
+            if (ch.RewardGold > 0) rewRow.Add(CreateMissionsRewardChip($"+{ch.RewardGold:N0} Soberanos", "pd-missions-chip-gold"));
             if (ch.RewardXp > 0) rewRow.Add(CreateMissionsRewardChip($"★ +{ch.RewardXp} Experiência", "pd-missions-chip-xp"));
-            if (ch.RewardJp > 0) rewRow.Add(CreateMissionsRewardChip($"❖ +{ch.RewardJp} Pontos de Classe", "pd-missions-chip-jp"));
+            if (ch.RewardJp > 0) rewRow.Add(CreateMissionsRewardChip($"+{ch.RewardJp} Pontos de Classe", "pd-missions-chip-jp"));
             mainCard.Add(rewRow);
 
             // Códice da Borboleta (Ensinamento do Capítulo)
@@ -474,7 +474,7 @@ namespace PlanetDiscover.Presentation.UI
                 var codexBox = new VisualElement();
                 codexBox.AddToClassList("pd-missions-quote-box");
                 codexBox.style.borderLeftColor = new Color(0.46f, 0.86f, 1.00f, 0.85f);
-                var ct = new Label($"✧ Códice da Borboleta · {ch.LifeLessonTitle}");
+                var ct = new Label($"✦ Códice da Borboleta · {ch.LifeLessonTitle}");
                 ct.AddToClassList("pd-missions-quote-speaker");
                 ct.style.color = new Color(0.62f, 0.92f, 1.00f, 1f);
                 ct.style.marginTop = 0;
@@ -513,7 +513,7 @@ namespace PlanetDiscover.Presentation.UI
                 bool solved = s.MainStory != null && s.MainStory.ChapterPuzzleSolved;
                 var puzCard = CreateMissionsCard(ready: solved);
                 puzCard.name = "missions_enigma_card";
-                puzCard.Add(CreateMissionsTagRow("✧ ENIGMA INTEGRADO", solved ? "✓ DECIFRADO" : "PENDENTE", cyan: !solved, emerald: solved));
+                puzCard.Add(CreateMissionsTagRow("✦ ENIGMA INTEGRADO", solved ? "✓ DECIFRADO" : "PENDENTE", cyan: !solved, emerald: solved));
                 var pt = new Label(ch.PuzzleTitle);
                 pt.AddToClassList("pd-missions-card-title");
                 pt.style.fontSize = 15;
@@ -527,7 +527,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (!solved)
                 {
                     var puzAct = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.FlexEnd, marginTop = 10 } };
-                    var puzBtn = CreateMissionsCtaButton("✧ DECIFRAR ENIGMA", "pd-missions-cta-cyan", () =>
+                    var puzBtn = CreateMissionsCtaButton("✦ DECIFRAR ENIGMA", "pd-missions-cta-cyan", () =>
                     {
                         var r = s.SolveCurrentMainStoryPuzzle();
                         SetMissionsToast(r.Message, !r.Ok);
@@ -545,7 +545,7 @@ namespace PlanetDiscover.Presentation.UI
                 var dilCard = CreateMissionsCard(gold: true);
                 dilCard.name = "missions_dilemma_card";
                 string role = !string.IsNullOrWhiteSpace(ch.AnchorSpec.RoleTitle) ? ch.AnchorSpec.RoleTitle : "Personagem-Âncora";
-                dilCard.Add(CreateMissionsTagRow("⚖ DILEMA DE PESO REAL", role));
+                dilCard.Add(CreateMissionsTagRow("DILEMA DE PESO REAL", role));
 
                 var dt = new Label(ch.AnchorSpec.AnchorNpcName);
                 dt.AddToClassList("pd-missions-card-title");
@@ -785,7 +785,7 @@ namespace PlanetDiscover.Presentation.UI
                 card.AddToClassList("pd-missions-grid-card");
 
                 string statusTag = d.Claimed ? "✓ CONCLUÍDA" : (ready ? "✦ PRONTA!" : $"{d.CurrentCount} / {d.TargetCount}");
-                card.Add(CreateMissionsTagRow("◈ MISSÃO DIÁRIA", statusTag, cyan: !ready && !d.Claimed, emerald: ready || d.Claimed));
+                card.Add(CreateMissionsTagRow("MISSÃO DIÁRIA", statusTag, cyan: !ready && !d.Claimed, emerald: ready || d.Claimed));
 
                 var title = new Label(d.Title);
                 title.AddToClassList("pd-missions-card-title");
@@ -805,8 +805,8 @@ namespace PlanetDiscover.Presentation.UI
                 rewRow.style.marginTop = 0;
                 int dust = Mathf.Max(1, Mathf.RoundToInt(d.RewardCrystalDust * board.StreakCrystalDustMultiplier));
                 rewRow.Add(CreateMissionsRewardChip($"✦ +{dust} Pó", "pd-missions-chip-dust"));
-                if (d.RewardGold > 0) rewRow.Add(CreateMissionsRewardChip($"◈ +{d.RewardGold:N0} Soberanos", "pd-missions-chip-gold"));
-                if (d.RewardJp > 0) rewRow.Add(CreateMissionsRewardChip($"❖ +{d.RewardJp} Pontos de Classe", "pd-missions-chip-jp"));
+                if (d.RewardGold > 0) rewRow.Add(CreateMissionsRewardChip($"+{d.RewardGold:N0} Soberanos", "pd-missions-chip-gold"));
+                if (d.RewardJp > 0) rewRow.Add(CreateMissionsRewardChip($"+{d.RewardJp} Pontos de Classe", "pd-missions-chip-jp"));
                 footer.Add(rewRow);
 
                 if (ready)
@@ -877,7 +877,7 @@ namespace PlanetDiscover.Presentation.UI
                 rewRow.AddToClassList("pd-missions-rewards-row");
                 rewRow.style.marginTop = 0;
                 if (q.RewardCrystalDust > 0) rewRow.Add(CreateMissionsRewardChip($"✦ +{q.RewardCrystalDust} Pó", "pd-missions-chip-dust"));
-                if (q.RewardGold > 0) rewRow.Add(CreateMissionsRewardChip($"◈ +{q.RewardGold:N0} Soberanos", "pd-missions-chip-gold"));
+                if (q.RewardGold > 0) rewRow.Add(CreateMissionsRewardChip($"+{q.RewardGold:N0} Soberanos", "pd-missions-chip-gold"));
                 if (q.RewardXp > 0) rewRow.Add(CreateMissionsRewardChip($"★ +{q.RewardXp} Experiência", "pd-missions-chip-xp"));
                 footer.Add(rewRow);
 

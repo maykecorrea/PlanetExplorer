@@ -104,8 +104,8 @@ namespace PlanetDiscover.Presentation.NoZero
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = 1800f;
-            MainCamera.clearFlags = CameraClearFlags.SolidColor;
+            MainCamera.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
+            MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.04f, 0.03f, 0.11f, 1f);
         }
 
@@ -798,13 +798,13 @@ namespace PlanetDiscover.Presentation.NoZero
                         () => ResolveSolenneDilemma(NoZeroDilemmaChoice.ThirdWaySurgicalDissonance)));
                 }
                 buttons.Add((en
-                    ? "⚔ [COMPASSION] Broken Symphony Trial (Brutal Horde · Saves Solenne +125 Dust)"
-                    : "⚔ [COMPAIXÃO] Provação da Sinfonia Quebrada (Horda Brutal · Salva Solenne +125 Pó)",
+                    ? "[COMPASSION] Broken Symphony Trial (Brutal Horde · Saves Solenne +125 Dust)"
+                    : "[COMPAIXÃO] Provação da Sinfonia Quebrada (Horda Brutal · Salva Solenne +125 Pó)",
                     () => ResolveSolenneDilemma(NoZeroDilemmaChoice.CompassionBrokenSymphony)));
 
                 buttons.Add((en
-                    ? "⚡ [SHORTCUT] Brute Neural Cut (+240 JP · Sacrifices Solenne)"
-                    : "⚡ [ATALHO] Corte Bruto da Malha (+240 JP · Sacrifica Solenne)",
+                    ? "[SHORTCUT] Brute Neural Cut (+240 JP · Sacrifices Solenne)"
+                    : "[ATALHO] Corte Bruto da Malha (+240 JP · Sacrifica Solenne)",
                     () => ResolveSolenneDilemma(NoZeroDilemmaChoice.ShortcutBruteCut)));
             }
             else
@@ -852,8 +852,8 @@ namespace PlanetDiscover.Presentation.NoZero
             string msg = choice == NoZeroDilemmaChoice.ThirdWaySurgicalDissonance
                 ? "✦ TERCEIRA VIA ATIVADA! Dissonância Cirúrgica libertou Solenne viva e liberou a Barreira do Metrônomo!"
                 : choice == NoZeroDilemmaChoice.CompassionBrokenSymphony
-                    ? "⚔ SINFONIA QUEBRADA! Solenne libertada — horda de sentinelas detectada na Torre do Metrônomo!"
-                    : "⚡ CORTE BRUTO EXECUTADO (+240 JP). A Barreira de Fase do Metrônomo foi forçada.";
+                    ? "SINFONIA QUEBRADA! Solenne libertada — horda de sentinelas detectada na Torre do Metrônomo!"
+                    : "CORTE BRUTO EXECUTADO (+240 JP). A Barreira de Fase do Metrônomo foi forçada.";
             ShowToast(msg, 4.5f);
         }
 
@@ -910,8 +910,8 @@ namespace PlanetDiscover.Presentation.NoZero
             if (!_progress.CanOpenMetronomeGate)
             {
                 ShowToast(IsEnglish
-                    ? $"🔒 Phase Barrier locked! Tune all 3 Frequency Towers ({_progress.FrequenciesTunedCount}/3) or decide Solenne's Dilemma (West)."
-                    : $"🔒 Barreira de Fase selada! Sintonize as 3 Torres de Frequência ({_progress.FrequenciesTunedCount}/3) ou decida o Dilema de Solenne (Oeste).", 4.4f);
+                    ? $"Phase Barrier locked! Tune all 3 Frequency Towers ({_progress.FrequenciesTunedCount}/3) or decide Solenne's Dilemma (West)."
+                    : $"Barreira de Fase selada! Sintonize as 3 Torres de Frequência ({_progress.FrequenciesTunedCount}/3) ou decida o Dilema de Solenne (Oeste).", 4.4f);
                 return;
             }
 

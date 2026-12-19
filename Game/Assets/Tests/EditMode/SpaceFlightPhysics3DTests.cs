@@ -200,17 +200,19 @@ namespace PlanetDiscover.Tests.EditMode
             foreach (var st in exclusiveBag)
                 Assert.AreNotEqual("eq_sword_iron", st.ItemId, "Filtro exclusivo de nave jamais pode listar espada humana.");
 
-            // 3. Custo de Energia por ataque + Regeneração passiva da IA + Mitigação de Defesa/Escudo
+            // 3. Carga % das armas ([2] Mísseis = 20%/tiro) + Custo de Energia de utilitárias + Regeneração passiva da IA
             var combat = new MothershipCombatState();
             combat.SyncCaps(equippedStats, refillAll: true);
             float startEnergy = combat.CurrentAttackEnergy;
             Assert.IsTrue(combat.TryConsumeSkill(MothershipSkillId.MissileSalvo, equippedStats, out _));
-            Assert.Less(combat.CurrentAttackEnergy, startEnergy, "Salva de Mísseis deve consumir Energia de Ataque.");
+            Assert.AreEqual(80f, combat.WeaponCharges.Missiles.ChargePercent, 0.05f, "Míssil deve consumir 20% da carga dedicada de Mísseis.");
+            Assert.IsTrue(combat.TryConsumeSkill(MothershipSkillId.WarpSurge, equippedStats, out _));
+            Assert.Less(combat.CurrentAttackEnergy, startEnergy, "Impulso de Dobra deve consumir Energia de Ataque.");
 
-            // Sem energia suficiente, ataque falha com aviso
+            // Sem energia suficiente, habilidade utilitária falha com aviso
             combat.CurrentAttackEnergy = 2f;
-            Assert.IsFalse(combat.TryConsumeSkill(MothershipSkillId.LaserTwin, equippedStats, out string noEnMsg),
-                "Sem energia suficiente, o disparo deve ser bloqueado.");
+            Assert.IsFalse(combat.TryConsumeSkill(MothershipSkillId.ForceFieldOvercharge, equippedStats, out string noEnMsg),
+                "Sem energia suficiente, o Campo de Força deve ser bloqueado.");
             Assert.IsFalse(string.IsNullOrEmpty(noEnMsg));
 
             // Dano recebido é mitigado pela Defesa + Sobrecarga do Campo de Força (-50%)
@@ -275,8 +277,6 @@ namespace PlanetDiscover.Tests.EditMode
 
                 Assert.IsTrue(hud.IsBuilt, "SpaceFlightHudOverlay deve construir sem crash de UIDocument aninhado.");
                 Assert.AreEqual(7, hud.ClickableSkillButtonCount, "HUD espacial deve expor 7 botões clicáveis de skills [1]..[7].");
-                Assert.AreEqual(MothershipLoadoutSystem.PhasesPerSkill, hud.PhaseRibbonSegmentCount,
-                    "Faixa ao vivo das fases da skill no HUD deve ter exatamente 8 segmentos.");
                 Assert.GreaterOrEqual(hud.DamagePopupPoolCount, 12,
                     "Pool de popups flutuantes de dano/cura/recompensa deve estar montado.");
                 Assert.IsNotNull(hud.RadarCardElement);
@@ -1133,66 +1133,17 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void SpaceFlight3D_CosmicSandPercentBar_GlidesHarmoniouslyFromZeroToReadyWithAaaCssAndArt()
+        public void SpaceFlight3D_LivePhaseRibbonAndCosmicSandBanner_RemovedCleanly()
         {
-            // 1. Valida USS e moldura 9-slice AAA da barra de Areia Cósmica Fluídica em Resources
-            Assert.IsNotNull(Resources.Load<StyleSheet>(SpaceFlightHudOverlay.CosmicSandBarUssResource),
-                "Stylesheet SpaceCosmicSandBar.uss precisa existir em Resources/UI/.");
-            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightHudOverlay.CosmicSandBarFrameTextureResource),
-                "Moldura 9-slice hud_frame_cosmic_sand_bar.png precisa existir em Resources/Textures/UI/SpaceCombat/.");
+            Assert.IsNull(Resources.Load<StyleSheet>("UI/SpaceCosmicSandBar"),
+                "SpaceCosmicSandBar.uss não deve mais existir em Resources/UI/.");
+            Assert.IsNull(Resources.Load<Texture2D>("Textures/UI/SpaceCombat/hud_frame_cosmic_sand_bar"),
+                "hud_frame_cosmic_sand_bar.png não deve mais existir.");
+            Assert.IsNull(Resources.Load<Texture2D>("Textures/UI/SpaceCombat/hud_frame_sacred_phase_panel"),
+                "hud_frame_sacred_phase_panel.png não deve mais existir.");
 
-            // 2. Valida curva harmônica pura de recarga (0% -> 100% estritamente crescente + hold pronto + fade-out suave)
-            var stats = MothershipLoadoutSystem.ComputeStats(null);
-            var combat = new MothershipCombatState();
-            combat.SyncCaps(stats, refillAll: true);
-            Assert.IsTrue(combat.TryConsumeSkill(MothershipSkillId.MissileSalvo, stats, out _));
-
-            var snapStart = combat.GetFeaturedSkillRechargeSnapshot();
-            Assert.IsTrue(snapStart.IsVisible);
-            Assert.IsTrue(snapStart.IsRecharging);
-            Assert.IsFalse(snapStart.IsReady);
-            Assert.AreEqual(0f, snapStart.RechargeProgress01, 0.01f);
-            Assert.AreEqual(0f, snapStart.HarmonicProgress01, 0.01f);
-
-            float prevRaw = snapStart.RechargeProgress01;
-            float prevHarm = snapStart.HarmonicProgress01;
-            for (int i = 0; i < 31; i++) // 3.1s de 3.2s de recarga da Salva de Mísseis
-            {
-                combat.Tick(0.10f, stats);
-                var snap = combat.GetFeaturedSkillRechargeSnapshot();
-                Assert.IsTrue(snap.IsVisible, "Barra de areia cósmica deve permanecer visível durante toda a recarga.");
-                Assert.IsTrue(snap.IsRecharging);
-                Assert.Greater(snap.RechargeProgress01, prevRaw, "Progresso linear de % deve ser estritamente crescente.");
-                Assert.Greater(snap.HarmonicProgress01, prevHarm, "Curva harmônica de areia fluídica deve ser estritamente crescente.");
-                Assert.AreEqual(1f, snap.BannerOpacity01, 0.001f);
-                prevRaw = snap.RechargeProgress01;
-                prevHarm = snap.HarmonicProgress01;
-            }
-
-            // Conclui os últimos 0.15s -> atinge 100% PRONTO com janela de celebração harmônica!
-            combat.Tick(0.15f, stats);
-            var snapReady = combat.GetFeaturedSkillRechargeSnapshot();
-            Assert.IsTrue(snapReady.IsVisible);
-            Assert.IsFalse(snapReady.IsRecharging);
-            Assert.IsTrue(snapReady.IsReady, "Ao zerar recarga, snapshot deve sinalizar 100% PRONTO!");
-            Assert.AreEqual(1f, snapReady.RechargeProgress01, 0.001f);
-            Assert.AreEqual(1f, snapReady.HarmonicProgress01, 0.001f);
-            Assert.Greater(snapReady.ReadyHoldRemaining, 0.5f);
-
-            // Entra na janela final de fade-out suave (BannerOpacity01 entre 0 e 1) e depois oculta
-            combat.Tick(1.00f, stats);
-            var snapFading = combat.GetFeaturedSkillRechargeSnapshot();
-            Assert.IsTrue(snapFading.IsVisible);
-            Assert.Less(snapFading.BannerOpacity01, 0.99f);
-            Assert.Greater(snapFading.BannerOpacity01, 0.01f);
-
-            combat.Tick(0.50f, stats);
-            Assert.IsFalse(combat.GetFeaturedSkillRechargeSnapshot().IsVisible,
-                "Após o fade-out harmonioso de conclusão, a barra deve ocultar suavemente.");
-
-            // 3. Integração HUD + CosmicSandProgressBarElement
             var session = new GameSession(7742);
-            var host = new GameObject("SpaceFlightCosmicSandHudTestHost");
+            var host = new GameObject("SpaceFlightNoPhaseRibbonHudHost");
             try
             {
                 var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
@@ -1203,28 +1154,10 @@ namespace PlanetDiscover.Tests.EditMode
                 hud.Initialize(session, ctrl, null);
                 hud.SetVisible(true);
 
-                Assert.IsTrue(hud.HasCosmicSandBarBuilt, "HUD espacial deve montar a barra de % de Areia Cósmica Fluídica + USS.");
-                Assert.AreEqual(MothershipLoadoutSystem.PhasesPerSkill, hud.PhaseRibbonSegmentCount,
-                    "Os 8 micro-nós harmônicos das fases devem permanecer integrados à canaleta da barra.");
-
-                Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.MissileSalvo));
+                Assert.IsTrue(hud.IsBuilt);
+                Assert.AreEqual(7, hud.ClickableSkillButtonCount);
+                Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.WarpSurge));
                 hud.RefreshNow();
-                Assert.Less(hud.CosmicSandTargetPercent, 10f, "No disparo, a barra deve iniciar próxima de 0%.");
-
-                for (int s = 0; s < 16; s++)
-                {
-                    ctrl.CombatState.Tick(0.10f, ctrl.CurrentStats);
-                    hud.RefreshNow();
-                }
-                Assert.Greater(hud.CosmicSandTargetPercent, 45f, "Na metade da recarga, a barra de areia deve estar em ~50%.");
-                Assert.Less(hud.CosmicSandTargetPercent, 60f);
-
-                for (int s = 0; s < 20; s++)
-                {
-                    ctrl.CombatState.Tick(0.10f, ctrl.CurrentStats);
-                    hud.RefreshNow();
-                }
-                Assert.AreEqual(100f, hud.CosmicSandTargetPercent, 0.5f, "Ao concluir a recarga, a barra deve atingir 100% PRONTO!");
             }
             finally
             {
@@ -1725,7 +1658,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(TerraNovaOrbitalEntryRules.CanClickToEnterPlanet("planet_oceania", 4, false));
             Assert.IsTrue(TerraNovaOrbitalEntryRules.ShouldLatchOrbitCleared(false, 0));
             Assert.IsFalse(TerraNovaOrbitalEntryRules.ShouldLatchOrbitCleared(true, 0));
-            StringAssert.Contains("🔒", TerraNovaOrbitalEntryRules.FormatRadarLabel("Terra Nova", 3, false, false));
+            StringAssert.Contains("[BLOQ]", TerraNovaOrbitalEntryRules.FormatRadarLabel("Terra Nova", 3, false, false));
             StringAssert.Contains("ENTRAR", TerraNovaOrbitalEntryRules.FormatRadarLabel("Terra Nova", 0, true, false));
 
             var session = new GameSession(7742);
@@ -1782,8 +1715,6 @@ namespace PlanetDiscover.Tests.EditMode
                 "vfx_sacred_shield_mandala.png (Metatron/Merkaba) precisa existir em Resources/Textures/VFX/.");
             Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightWorld3DController.SacredHealingMandalaTexResource),
                 "vfx_sacred_healing_mandala.png (Flor da Vida/Lótus) precisa existir em Resources/Textures/VFX/.");
-            Assert.IsNotNull(Resources.Load<Texture2D>(SpaceFlightHudOverlay.SacredPhasePanelFrameTextureResource),
-                "hud_frame_sacred_phase_panel.png precisa existir em Resources/Textures/UI/SpaceCombat/.");
 
             var session = new GameSession(7742);
             var host = new GameObject("SacredFieldsAndSpacetimeWarpHost");
@@ -1803,7 +1734,6 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(ctrl.HasMagneticSpacetimeDistortionBuilt, "Distorção sutil do espaço-tempo ao redor dos campos magnéticos deve estar construída.");
                 Assert.GreaterOrEqual(ctrl.SpawnedMagneticDistortionShellCount, 20,
                     "Sol, planetas magnetizados, 4 buracos negros e os campos da nave devem possuir shells de deformação espaço-tempo.");
-                Assert.IsTrue(hud.HasSacredSigilBadgeBuilt, "HUD de fase deve exibir o medalhão vetorial de Geometria Sagrada + moldura 9-slice.");
 
                 // 3. Aciona [3] CAMPO FORÇA -> ativa Rig Sagrado do Escudo e atualiza HUD sem erros
                 Assert.IsTrue(ctrl.TriggerShipSkill(MothershipSkillId.ForceFieldOvercharge));
@@ -1879,6 +1809,32 @@ namespace PlanetDiscover.Tests.EditMode
 
             bar.SnapValue(0.25f);
             Assert.AreEqual(0.25f, bar.GhostFill01, 0.001f, "SnapValue deve sincronizar GhostFill imediatamente ao trocar de alvo [R].");
+        }
+
+        [Test]
+        public void PlayerMothership_DoesNotSpawnProgradeVelocityMarker_WhileOfficialCrosshairRemainsIntact()
+        {
+            var session = new GameSession(7742);
+            var host = new GameObject("NoProgradeMarkerHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                // Move a nave com velocidade > 2 m/s para garantir que nenhum marcador progrado 3D apareça
+                ctrl.PhysicsWorld.Ship.Velocity = new CosmicVec3(45f, 0f, 30f);
+                ctrl.StepAndSync(0.05f, readLiveInput: false);
+
+                Assert.IsNull(GameObject.Find("ProgradeVelocityMarker"),
+                    "ProgradeVelocityMarker (mira duplicada flutuante 3D) não deve ser instanciado no voo espacial.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(MothershipLoadoutSystem.CrosshairResourcePath),
+                    "A mira oficial central (hud_space_crosshair) deve continuar disponível.");
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
         }
     }
 }

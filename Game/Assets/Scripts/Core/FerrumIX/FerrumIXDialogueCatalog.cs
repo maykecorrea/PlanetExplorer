@@ -32,13 +32,13 @@ namespace PlanetDiscover.Core.FerrumIX
             {
                 string status = solved
                     ? "✦ PRESSURE GRID EQUALIZED (3/3)! The Kinetic Bypass (Third Way) is READY — we can save all 400 workers AND unlock the Refinery Gate!"
-                    : $"⚠ Pressure Grid status: {cnt}/3 manometers equalized (East, Zone 03c). Equalize all 3 first to unlock the Third Way — Kinetic Bypass!";
+                    : $"Pressure Grid status: {cnt}/3 manometers equalized (East, Zone 03c). Equalize all 3 first to unlock the Third Way — Kinetic Bypass!";
                 return "\"The acid pipelines are cracking right above our medical dome while the Siege Walker tears at the Kinetic Crystal!\"\n\n" +
                        status + "\n\nChoose how to breach the Refinery Core:";
             }
             string statusPt = solved
                 ? "✦ MALHA DE PRESSÃO EQUALIZADA (3/3)! O Bypass Cinético (Terceira Via) está PRONTO — podemos salvar os 400 operários E destravar o Portão da Refinaria!"
-                : $"⚠ Malha de Pressão: {cnt}/3 manômetros equalizados (Leste, Zona 03c). Equalize os 3 primeiro para liberar a Terceira Via — Bypass Cinético!";
+                : $"Malha de Pressão: {cnt}/3 manômetros equalizados (Leste, Zona 03c). Equalize os 3 primeiro para liberar a Terceira Via — Bypass Cinético!";
             return "«Os dutos de ácido estão se rompendo sobre a Cúpula Sul enquanto o Andarilho de Cerco tenta arrancar o Cristal Cinético!»\n\n" +
                    statusPt + "\n\nEscolha como romper o bloqueio do Núcleo da Refinaria:";
         }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.FerrumIX;
+using PlanetDiscover.Core.World;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -22,6 +23,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
     {
         public GameObject WorldRoot;
         public FerrumIXAssetLoadReport AssetReport;
+        public EndlessHorizonVistaController HorizonVista;
+        public ProceduralFoliageCarpetController FoliageCarpet;
         public readonly List<FerrumIXInteractableStation> Interactables = new List<FerrumIXInteractableStation>();
         public readonly Dictionary<FerrumIXInteractKind, Renderer> ManometerBeacons = new Dictionary<FerrumIXInteractKind, Renderer>();
         public readonly Dictionary<string, GameObject> ChestRoots = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
@@ -55,12 +58,19 @@ namespace PlanetDiscover.Presentation.FerrumIX
             result.WorldRoot = root;
 
             ConfigureAtmosphereAndLighting(root.transform);
+            result.HorizonVista = EndlessHorizonVistaController.Attach(
+                root.transform,
+                EndlessHorizonBiome.Phase3_FerrumIXVolcanicHorizon,
+                Vector3.zero,
+                applySkybox: true,
+                addSkyFillLight: true);
             BuildVolcanicCanyonTerrain(root.transform);
             BuildWalkableSteelDecksAndBridges(root.transform);
             BuildMoltenIronRiversAndWaterfalls(root.transform, result);
             BuildAcidTrenchesAndSouthDomeShield(root.transform);
             BuildColossalOrbitalSkyRingsAndFreighters(root.transform, result);
             BuildVolcanicEmbersAndAshParticles(root.transform);
+            BuildVolcanicFoliageAndTimberAprons(root.transform, result);
 
             // Popula todos os slots 3D reais / plug-and-play
             var slotsHost = new GameObject("FerrumIX_DropInAssets_3D");
@@ -69,6 +79,63 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             WireInteractablesAndLandmarks(result);
             return result;
+        }
+
+        private static void BuildVolcanicFoliageAndTimberAprons(Transform root, FerrumIXBuiltWorld result)
+        {
+            float SampleY(float x, float z) => FerrumIXWorldData.SampleTerrainVisualY(x, z);
+
+            // Passarelas reforçadas de madeira chamuscada com transição suave cinza-madeira (Santuário Cúpula Sul + Cais da Plataforma 03a)
+            var timberRoot = new GameObject("FerrumIX_TimberWalkways_AAA");
+            timberRoot.transform.SetParent(root, false);
+
+            WeatheredTimberWalkwayBuilder.BuildBoardwalk(
+                timberRoot.transform,
+                "FX_Boardwalk_SouthDomeSanctuary",
+                new Vector3(-132f, 4.5f, -38f),
+                new Vector3(-132f, 4.5f, -26f),
+                widthMeters: 3.6f,
+                GroundCarpetBiome.FerrumIXAshAndDome,
+                (x, z) => 4.5f,
+                addLowRailings: true,
+                addEndAprons: true,
+                addSideAprons: true,
+                addWalkableCollider: false,
+                deckElevationAboveGround: 0.04f);
+
+            WeatheredTimberWalkwayBuilder.BuildBoardwalk(
+                timberRoot.transform,
+                "FX_Boardwalk_SpawnCargoApproach",
+                new Vector3(-34f, 0f, -133f),
+                new Vector3(-22f, 0f, -133f),
+                widthMeters: 3.4f,
+                GroundCarpetBiome.FerrumIXAshAndDome,
+                (x, z) => 0f,
+                addLowRailings: true,
+                addEndAprons: true,
+                addSideAprons: true,
+                addWalkableCollider: false,
+                deckElevationAboveGround: 0.04f);
+
+            // Tapete GPU-instanciado: escoriais, pedregulhos vulcânicos e grama/samambaias resistentes no oásis da Cúpula Sul
+            result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
+                root,
+                GroundCarpetBiome.FerrumIXAshAndDome,
+                new Bounds(Vector3.zero, new Vector3(380f, 28f, 380f)),
+                SampleY,
+                isExcluded: (x, z) =>
+                {
+                    if (FerrumIXWorldData.IsMoltenLavaChannel(x, z) || FerrumIXWorldData.IsAcidTrench(x, z)) return true;
+                    FerrumIXWorldData.SampleWalkableFloorY(x, z, out bool walkable);
+                    // Fora dos decks de aço rebitado (deixa rochas/grama nas encostas vulcânicas & bordas orgânicas)
+                    return walkable;
+                },
+                localDensityBoost: (x, z) =>
+                {
+                    float dDome = Vector2.Distance(new Vector2(x, z), new Vector2(-132f, 4f));
+                    return dDome < 76f ? 1.55f : 0.95f;
+                },
+                maxTotalInstances: 10500);
         }
 
         private void ConfigureAtmosphereAndLighting(Transform root)
@@ -424,6 +491,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
                             new Color(1.0f, 0.22f, 0.14f, 1f), 0.1f, 0.9f,
                             new Color(1.0f, 0.20f, 0.10f) * 2.8f));
                         built.ManometerBeacons[spec.InteractKind] = mr;
+                        PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                            pop.RootObject, PlanetDiscover.Core.World.EtherealMistTheme.CrimsonMonolith, 0.85f, 0.72f);
                         break;
                     }
 
@@ -454,6 +523,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     case FerrumIXInteractKind.KineticCrystalAltar:
                         built.KineticCrystalAltarRoot = pop.RootObject;
                         AddPointLight(pop.RootObject.transform, "KineticCrystalGlow", new Vector3(0f, 2.5f, 0f), new Color(0.18f, 0.90f, 0.98f), 3.6f, 24f);
+                        PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                            pop.RootObject, PlanetDiscover.Core.World.EtherealMistTheme.SolarGoldRelic, 1.15f, 0.95f);
                         break;
 
                     case FerrumIXInteractKind.DanteCompanion:

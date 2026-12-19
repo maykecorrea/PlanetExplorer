@@ -93,6 +93,15 @@ namespace PlanetDiscover.Presentation.Vfx
 
             // 3. Partículas cósmicas leves espiralando suavemente na boca do portal
             BuildPortalParticles(_vfxRoot, openWidth, openHeight, primaryTint, secondaryTint);
+
+            // 4. Névoa etérea sedosa + pétalas luminosas leves voando em volta do arco do portal
+            var mist = EtherealAssetMistAuraController.Attach(
+                gameObject,
+                PlanetDiscover.Core.World.EtherealMistTheme.CosmicPortal,
+                scaleMultiplier: 1.05f,
+                initialIntensity01: 0.92f);
+            if (mist != null && primaryTint.HasValue)
+                mist.SetDynamicTint(primaryTint.Value, secondaryTint);
         }
 
         private void Update()

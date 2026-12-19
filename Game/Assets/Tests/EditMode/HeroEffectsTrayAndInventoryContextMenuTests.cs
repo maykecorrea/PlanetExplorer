@@ -491,5 +491,104 @@ namespace PlanetDiscover.Tests.EditMode
                 Object.DestroyImmediate(holder);
             }
         }
+
+        [Test]
+        public void SplitCharacterModal_FoodAndDrinkDoubleClick_ConsumesDirectlyWithModalAndUpdatesTooltip()
+        {
+            var holder = new GameObject("SplitFoodDrinkDoubleClickTestHost");
+            try
+            {
+                PotionActivationAlertModal.ResetForTests();
+                var session = new GameSession(9227);
+                session.ConfigureNewGameHero("Kael", false, CharacterPortraitCatalog.DefaultMalePortraitId);
+                var hero = session.PlayerSquad[0];
+                SurvivalNeedsSystem.EnsureInitialized(hero);
+                hero.CurrentHp = hero.MaxHp;
+                hero.Hunger = 100f;
+                hero.Thirst = 100f;
+
+                session.Inventory.AddItem("food_atk_steak", 2);
+                session.Inventory.AddItem("drink_koor_spiced_ale", 2);
+                session.Inventory.AddItem("drink_purified_water", 2);
+
+                var ui = holder.AddComponent<UIThemeAndPanelManager>();
+                ui.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(ui, starterUnit: hero, inventory: session.Inventory, medicalBackpack: session.MedicalBackpack);
+                modal.SetSession(session);
+                modal.Open(CharacterModalTab.Inventory);
+
+                var steakDef = ItemCatalog.Get("food_atk_steak");
+                var aleDef = ItemCatalog.Get("drink_koor_spiced_ale");
+                var steakPlacement = session.Inventory.GridPlacements.Find(p => p.ItemId == "food_atk_steak");
+                var alePlacement = session.Inventory.GridPlacements.Find(p => p.ItemId == "drink_koor_spiced_ale");
+                var waterPlacement = session.Inventory.GridPlacements.Find(p => p.ItemId == "drink_purified_water");
+
+                Assert.IsNotNull(steakDef);
+                Assert.IsNotNull(aleDef);
+                Assert.IsNotNull(steakPlacement);
+                Assert.IsNotNull(alePlacement);
+                Assert.IsNotNull(waterPlacement);
+
+                // Tooltip antes do consumo indica uso direto no 2× (comer / beber)
+                modal.ShowHoverComparisonForItem(steakDef, 2, new Vector2(500f, 360f));
+                var foodHintBefore = modal.HoverCompareTooltipElement.Q<Label>("hover_tooltip_action_hint");
+                Assert.IsNotNull(foodHintBefore);
+                StringAssert.Contains("2× para comer agora", foodHintBefore.text);
+
+                modal.ShowHoverComparisonForItem(aleDef, 2, new Vector2(520f, 360f));
+                var drinkHintBefore = modal.HoverCompareTooltipElement.Q<Label>("hover_tooltip_action_hint");
+                Assert.IsNotNull(drinkHintBefore);
+                StringAssert.Contains("2× para beber agora", drinkHintBefore.text);
+
+                // 1º duplo-clique no Bife Tostado de Nabo Estelar: consome imediatamente 1 unidade e abre Modal AAA sem abrir menu de contexto
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(steakPlacement, new Vector2(400f, 300f)));
+                Assert.AreEqual(1, session.Inventory.GetCount("food_atk_steak"), "Duplo-clique em comida deve consumir 1 unidade imediatamente.");
+                Assert.IsTrue(ConsumableAndFoodRules.TryGetActiveSameFamilyFoodBuff(hero, "food_atk_steak", out _));
+                Assert.IsFalse(modal.IsItemContextMenuOpen, "Duplo-clique em comida não deve abrir menu de contexto.");
+                Assert.IsTrue(PotionActivationAlertModal.IsAnyOpen);
+                Assert.AreEqual(PotionAlertStatus.Activated, PotionActivationAlertModal.ActiveInstance.ActivePayload.Status);
+                PotionActivationAlertModal.DismissIfOpen();
+
+                // Tooltip com alimento ativo mostra contador
+                modal.ShowHoverComparisonForItem(steakDef, 1, new Vector2(500f, 360f));
+                var foodHintActive = modal.HoverCompareTooltipElement.Q<Label>("hover_tooltip_action_hint");
+                Assert.IsNotNull(foodHintActive);
+                StringAssert.Contains("Alimento já ativo", foodHintActive.text);
+
+                // 2º duplo-clique no mesmo alimento (satisfeito + buff ativo): NÃO consome e abre Alerta Já Ativo
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(steakPlacement, new Vector2(400f, 300f)));
+                Assert.AreEqual(1, session.Inventory.GetCount("food_atk_steak"), "2º duplo-clique com alimento ativo e satisfeito não deve desperdiçar unidade.");
+                Assert.IsTrue(PotionActivationAlertModal.IsAnyOpen);
+                Assert.AreEqual(PotionAlertStatus.AlreadyActive, PotionActivationAlertModal.ActiveInstance.ActivePayload.Status);
+                PotionActivationAlertModal.DismissIfOpen();
+
+                // 1º duplo-clique em Bebida (Hidromel/Cerveja Especiada de Koor): consome 1 unidade imediatamente
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(alePlacement, new Vector2(440f, 300f)));
+                Assert.AreEqual(1, session.Inventory.GetCount("drink_koor_spiced_ale"), "Duplo-clique em bebida deve consumir 1 unidade imediatamente.");
+                Assert.IsTrue(ConsumableAndFoodRules.TryGetActiveSameFamilyFoodBuff(hero, "drink_koor_spiced_ale", out _));
+                Assert.IsTrue(PotionActivationAlertModal.IsAnyOpen);
+                Assert.AreEqual(PotionAlertStatus.Activated, PotionActivationAlertModal.ActiveInstance.ActivePayload.Status);
+                PotionActivationAlertModal.DismissIfOpen();
+
+                // 2º duplo-clique na mesma bebida com 100% sede e buff ativo: bloqueia sem consumir e abre AlreadyActive
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(alePlacement, new Vector2(440f, 300f)));
+                Assert.AreEqual(1, session.Inventory.GetCount("drink_koor_spiced_ale"));
+                Assert.IsTrue(PotionActivationAlertModal.IsAnyOpen);
+                Assert.AreEqual(PotionAlertStatus.AlreadyActive, PotionActivationAlertModal.ActiveInstance.ActivePayload.Status);
+                PotionActivationAlertModal.DismissIfOpen();
+
+                // Água pura com 100% sede + Escudo de Hidratação já mais forte ativo: bloqueia sem desperdício (Unavailable)
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(waterPlacement, new Vector2(480f, 300f)));
+                Assert.AreEqual(2, session.Inventory.GetCount("drink_purified_water"), "Água pura com sede 100% e escudo superior ativo não deve ser desperdiçada.");
+                Assert.IsTrue(PotionActivationAlertModal.IsAnyOpen);
+                Assert.AreEqual(PotionAlertStatus.Unavailable, PotionActivationAlertModal.ActiveInstance.ActivePayload.Status);
+            }
+            finally
+            {
+                PotionActivationAlertModal.ResetForTests();
+                Object.DestroyImmediate(holder);
+            }
+        }
     }
 }

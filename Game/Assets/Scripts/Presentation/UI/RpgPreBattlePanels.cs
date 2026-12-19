@@ -555,9 +555,9 @@ namespace PlanetDiscover.Presentation.UI
                 var rotRow = new VisualElement();
                 rotRow.style.flexDirection = FlexDirection.Row;
                 rotRow.style.justifyContent = Justify.SpaceBetween;
-                var rotL = new Button(() => _heroStage.RotateCharacter(-30f)) { text = "⟲ GIRAR ESQ" };
+                var rotL = new Button(() => _heroStage.RotateCharacter(-30f)) { text = "GIRAR ESQ" };
                 rotL.AddToClassList("pd-btn-secondary");
-                var rotR = new Button(() => _heroStage.RotateCharacter(30f)) { text = "GIRAR DIR ⟳" };
+                var rotR = new Button(() => _heroStage.RotateCharacter(30f)) { text = "GIRAR DIR" };
                 rotR.AddToClassList("pd-btn-secondary");
                 rotRow.Add(rotL);
                 rotRow.Add(rotR);

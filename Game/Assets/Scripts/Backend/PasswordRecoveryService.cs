@@ -288,7 +288,7 @@ namespace PlanetDiscover.Backend
             {
                 from = string.IsNullOrWhiteSpace(cfg.fromEmail) ? DefaultFromEmail : cfg.fromEmail.Trim(),
                 to = new[] { targetEmail.Trim() },
-                subject = $"🔑 Código de Recuperação ({code}) — Planet Discover",
+                subject = $"Código de Recuperação ({code}) — Planet Discover",
                 html = BuildRecoveryEmailHtml(username, code, CodeExpirationMinutes),
                 text = BuildRecoveryEmailText(username, code, CodeExpirationMinutes)
             };

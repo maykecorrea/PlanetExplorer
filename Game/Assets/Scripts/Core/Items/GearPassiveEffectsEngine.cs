@@ -61,6 +61,8 @@ namespace PlanetDiscover.Core.Items
             DestinyCrystalGems.ApplyTo(s, DestinyCrystalGems.EvaluateActive(unit));
             // Bônus de Conjuntos de Armadura ativos (2p / 3p / 5p)
             ArmorSetEvaluator.ApplyToGearPassives(unit, s);
+            // Bônus da Matriz Astral de Passivas do Personagem (equilibrados com tetos rígidos)
+            AstralPassiveEvaluator.ApplyToGearPassives(unit, s);
             return s;
         }
 

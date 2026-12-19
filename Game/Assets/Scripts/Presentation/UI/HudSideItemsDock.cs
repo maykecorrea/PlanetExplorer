@@ -27,6 +27,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string PrefKeyCollapsed = "pd.hud.itemsDock.collapsed";
         public const string BagIconPath = "Textures/UI/Items/eq_backpack_t1";
         public const float SlideSeconds = 0.22f;
+        public const int UnifiedSlotCount = 5;
 
         private Font _font;
         private GameSession _session;
@@ -35,20 +36,24 @@ namespace PlanetDiscover.Presentation.UI
         private RectTransform _panel;
         private Text _tabGlyph;
         private Image _tabImg;
+        private bool _unifiedBottomDocked;
         private bool _collapsed;
         private float _slide01;           // 0 = aberto, 1 = recolhido
         private float _refreshTimer;
-        private readonly string[] _assigned = new string[HudRightRailStyle.DockSlotCount];
-        private readonly bool[] _pinned = new bool[HudRightRailStyle.DockSlotCount];
-        private readonly bool[] _manuallyCleared = new bool[HudRightRailStyle.DockSlotCount];
+        private string[] _assigned = new string[HudRightRailStyle.DockSlotCount];
+        private bool[] _pinned = new bool[HudRightRailStyle.DockSlotCount];
+        private bool[] _manuallyCleared = new bool[HudRightRailStyle.DockSlotCount];
         private int _nextPinReplaceSlot;
-        private readonly float[] _cooldown = new float[HudRightRailStyle.DockSlotCount];
-        private readonly float[] _flash = new float[HudRightRailStyle.DockSlotCount];
-        private readonly Color[] _flashColor = new Color[HudRightRailStyle.DockSlotCount];
-        private readonly Slot[] _slots = new Slot[HudRightRailStyle.DockSlotCount];
+        private float[] _cooldown = new float[HudRightRailStyle.DockSlotCount];
+        private float[] _flash = new float[HudRightRailStyle.DockSlotCount];
+        private Color[] _flashColor = new Color[HudRightRailStyle.DockSlotCount];
+        private Slot[] _slots = new Slot[HudRightRailStyle.DockSlotCount];
+        private GameObject _bagSlotRoot;
+        private Text _bagCountText;
+        private GameObject _bagCountChip;
         private Action<string> _toastCallback;
 
-        // Menu flutuante de seleção rápida (clique direito em qualquer slot R/T/G/V)
+        // Menu flutuante de seleção rápida (clique direito em qualquer slot R/T/G/V/F4)
         private RectTransform _quickSelectRoot;
         private RectTransform _quickSelectListContent;
         private Text _quickSelectTitle;
@@ -82,6 +87,8 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        public bool IsUnifiedBottomDocked => _unifiedBottomDocked;
+        public int SlotCount => _assigned != null ? _assigned.Length : 0;
         public bool IsCollapsed => _collapsed;
         public bool IsShown => _rootGroup == null || _rootGroup.alpha > 0.5f;
         public RectTransform Root => _root;
@@ -91,6 +98,7 @@ namespace PlanetDiscover.Presentation.UI
         public string KeycapAt(int i) => i >= 0 && i < _slots.Length && _slots[i] != null ? _slots[i].Key.text : "";
         public string CountTextAt(int i) => i >= 0 && i < _slots.Length && _slots[i] != null ? _slots[i].Count.text : "";
         public GameObject SlotGameObjectAt(int i) => i >= 0 && i < _slots.Length && _slots[i] != null ? _slots[i].Root : null;
+        public GameObject BagSlotGameObject => _bagSlotRoot;
         public bool IsQuickSelectMenuOpen => _quickSelectRoot != null && _quickSelectRoot.gameObject.activeSelf;
         public int QuickSelectSlotIndex => IsQuickSelectMenuOpen ? _quickSelectSlotIndex : -1;
         public int QuickSelectOptionCount => _quickSelectOptionItemIds.Count;
@@ -99,21 +107,52 @@ namespace PlanetDiscover.Presentation.UI
 
         private CanvasGroup _panelGroup;
 
+        private static CompactSceneVitalsAndClassBarHud FindUnifiedCompactHud(Transform canvasRoot)
+        {
+            if (canvasRoot == null) return null;
+            var hud = canvasRoot.GetComponent<CompactSceneVitalsAndClassBarHud>()
+                      ?? canvasRoot.GetComponentInChildren<CompactSceneVitalsAndClassBarHud>(true)
+                      ?? canvasRoot.GetComponentInParent<CompactSceneVitalsAndClassBarHud>();
+            return (hud != null && hud.UnifiedPotionHost != null) ? hud : null;
+        }
+
+        private void AllocateSlotArrays(int count)
+        {
+            _assigned = new string[count];
+            _pinned = new bool[count];
+            _manuallyCleared = new bool[count];
+            _cooldown = new float[count];
+            _flash = new float[count];
+            _flashColor = new Color[count];
+            _slots = new Slot[count];
+        }
+
         public static HudSideItemsDock Build(Transform canvasRoot, Font font, GameSession session, Func<GameplayShortcutHost> hostFactory = null, Action<string> toastCallback = null)
         {
             if (canvasRoot == null) return null;
             var existing = canvasRoot.GetComponentInChildren<HudSideItemsDock>(true);
             if (existing != null) { existing.Bind(session, hostFactory, toastCallback); return existing; }
+
+            var compactHud = FindUnifiedCompactHud(canvasRoot);
+            bool unified = compactHud != null;
+            Transform parentTransform = unified ? (Transform)compactHud.UnifiedPotionHost : canvasRoot;
+
             var go = new GameObject(RootName, typeof(RectTransform), typeof(HudSideItemsDock));
-            go.transform.SetParent(canvasRoot, false);
+            go.transform.SetParent(parentTransform, false);
             var dock = go.GetComponent<HudSideItemsDock>();
-            dock._font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            dock.BuildUi();
-            dock._collapsed = PlayerPrefs.GetInt(PrefKeyCollapsed, 0) == 1;
+            dock._font = font != null ? font : PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
+            dock._unifiedBottomDocked = unified;
+            dock.AllocateSlotArrays(unified ? UnifiedSlotCount : HudRightRailStyle.DockSlotCount);
+            if (unified)
+                dock.BuildUnifiedHorizontalUi();
+            else
+                dock.BuildUi();
+
+            dock._collapsed = !unified && PlayerPrefs.GetInt(PrefKeyCollapsed, 0) == 1;
             dock._slide01 = dock._collapsed ? 1f : 0f;
             dock.Bind(session, hostFactory, toastCallback);
             dock.ApplyLayout();
-            AutoAttackToggleButton.EnsureAbovePotionDock(canvasRoot, dock._font); // t823u: espada cósmica acima dos atalhos de poção
+            AutoAttackToggleButton.EnsureAbovePotionDock(canvasRoot, dock._font); // t823u: espada cósmica (encaixa no medalhão esquerdo quando unificado)
             HudCameraModeToggleButton.EnsureBelowLootTab(canvasRoot, dock._font); // ícone de Câmera Fluida Auto ↔ Câmera Livre abaixo de « SAQUE
             HudSafeArea.Changed -= dock.OnInsetChanged;
             HudSafeArea.Changed += dock.OnInsetChanged; // OnEnable não roda em edit mode
@@ -130,6 +169,12 @@ namespace PlanetDiscover.Presentation.UI
 
         public void SetCollapsed(bool collapsed, bool instant = false)
         {
+            if (_unifiedBottomDocked)
+            {
+                _collapsed = false;
+                _slide01 = 0f;
+                return;
+            }
             _collapsed = collapsed;
             if (collapsed) CloseQuickSelectMenu();
             PlayerPrefs.SetInt(PrefKeyCollapsed, collapsed ? 1 : 0);
@@ -154,12 +199,176 @@ namespace PlanetDiscover.Presentation.UI
         private void OnInsetChanged()
         {
             if (this == null) { HudSafeArea.Changed -= OnInsetChanged; return; }
-            if (HudRightRailStyle.YieldsToSidebar(HudSafeArea.RightInset))
+            if (!_unifiedBottomDocked && HudRightRailStyle.YieldsToSidebar(HudSafeArea.RightInset))
                 CloseQuickSelectMenu();
             ApplyLayout();
         }
 
         // ================== UI ==================
+        private void BuildUnifiedHorizontalUi()
+        {
+            _root = (RectTransform)transform;
+            _root.anchorMin = Vector2.zero;
+            _root.anchorMax = Vector2.one;
+            _root.pivot = new Vector2(0.5f, 0.5f);
+            _root.offsetMin = Vector2.zero;
+            _root.offsetMax = Vector2.zero;
+
+            var panelGo = new GameObject("Panel", typeof(RectTransform));
+            panelGo.transform.SetParent(_root, false);
+            _panel = (RectTransform)panelGo.transform;
+            _panel.anchorMin = Vector2.zero;
+            _panel.anchorMax = Vector2.one;
+            _panel.pivot = new Vector2(0.5f, 0.5f);
+            _panel.offsetMin = Vector2.zero;
+            _panel.offsetMax = Vector2.zero;
+
+            float[] xs = CompactSceneVitalsAndClassBarHud.UnifiedPotionSlotCenterXs;
+            for (int i = 0; i < UnifiedSlotCount && i < _slots.Length; i++)
+                _slots[i] = BuildUnifiedPotionSlot(i, xs[i]);
+
+            BuildUnifiedBagSlot(xs[UnifiedSlotCount]);
+            BuildQuickSelectMenu();
+        }
+
+        private Slot BuildUnifiedPotionSlot(int index, float centerX)
+        {
+            float size = HudUiKit.UnifiedPotionSlotSize;
+            var slotGo = HudUiKit.CreateFramedRect(_panel, "Slot_" + (index + 1),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(centerX, 3f), new Vector2(size, size), HudUiKit.TexActionSlotPotion);
+            HudUiKit.ApplyCombatUiAlpha(slotGo);
+
+            var hit = slotGo.AddComponent<Image>();
+            hit.color = new Color(0f, 0f, 0f, 0f);
+            hit.raycastTarget = true;
+
+            var btn = slotGo.AddComponent<Button>();
+            btn.targetGraphic = hit;
+            btn.transition = Selectable.Transition.None;
+            int idx = index;
+            btn.onClick.AddListener(() => TryUse(idx));
+
+            var rightClick = slotGo.AddComponent<SlotRightClickHandler>();
+            rightClick.OnRightClick = () => ToggleQuickSelectMenu(idx);
+
+            var iconHost = HudUiKit.CreateInsetHost(slotGo.transform, "IconHost", HudUiKit.InsetActionSlot);
+
+            // Fundo vítreo obsidiana limpo atrás da poção
+            var wellBg = new GameObject("WellBg", typeof(RectTransform), typeof(Image));
+            wellBg.transform.SetParent(iconHost, false);
+            HudRightRailStyle.Stretch((RectTransform)wellBg.transform, 0f);
+            var wellImg = wellBg.GetComponent<Image>();
+            wellImg.color = new Color(0.028f, 0.045f, 0.098f, 0.88f);
+            wellImg.raycastTarget = false;
+
+            var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
+            iconGo.transform.SetParent(iconHost, false);
+            HudRightRailStyle.Stretch((RectTransform)iconGo.transform, 2f);
+            var icon = iconGo.GetComponent<RawImage>();
+            icon.raycastTarget = false;
+
+            var cd = HudRightRailStyle.AddImage(iconHost, "Cd", HudUiKit.WhiteSprite, new Color(0.01f, 0.02f, 0.06f, 0.74f), sliced: false);
+            HudRightRailStyle.Stretch(cd, 0f);
+            cd.type = Image.Type.Filled;
+            cd.fillMethod = Image.FillMethod.Radial360;
+            cd.fillOrigin = (int)Image.Origin360.Top;
+            cd.fillClockwise = false;
+            cd.fillAmount = 0f;
+
+            var flash = HudRightRailStyle.AddImage(slotGo.transform, "Flash", HudRightRailStyle.GlowRim, new Color(0.45f, 0.95f, 1f, 0f));
+            HudRightRailStyle.Stretch(flash, -4f);
+
+            var empty = HudRightRailStyle.AddText(iconHost, "Empty", _font, "✦", 16, new Color(0.54f, 0.78f, 0.94f, 0.44f), TextAnchor.MiddleCenter);
+            HudRightRailStyle.Stretch(empty);
+
+            // Chip superior esquerdo de tecla (R / T / G / V / F4) com filete dourado limpo
+            string keyLabel = KeycapFor(index);
+            float keyW = keyLabel.Length > 1 ? 22f : 16f;
+            var keyBgGo = new GameObject("KeyChip", typeof(RectTransform), typeof(Image));
+            keyBgGo.transform.SetParent(iconHost, false);
+            var krt = (RectTransform)keyBgGo.transform;
+            krt.anchorMin = krt.anchorMax = new Vector2(0f, 1f);
+            krt.pivot = new Vector2(0f, 1f);
+            krt.anchoredPosition = new Vector2(1.5f, -1.5f);
+            krt.sizeDelta = new Vector2(keyW, 13.5f);
+            var kImg = keyBgGo.GetComponent<Image>();
+            kImg.color = new Color(0.02f, 0.038f, 0.085f, 0.88f);
+            kImg.raycastTarget = false;
+            var kOl = keyBgGo.AddComponent<Outline>();
+            kOl.effectColor = new Color(0.86f, 0.70f, 0.34f, 0.68f);
+            kOl.effectDistance = new Vector2(0.8f, -0.8f);
+            var key = HudRightRailStyle.AddText(keyBgGo.transform, "Key", _font, keyLabel, 9, new Color(1f, 0.92f, 0.58f, 1f), TextAnchor.MiddleCenter);
+            HudRightRailStyle.Stretch(key);
+
+            // Chip inferior direito de quantidade
+            var countChip = HudRightRailStyle.AddImage(iconHost, "CountChip", HudRightRailStyle.Chip, new Color(0.03f, 0.06f, 0.14f, 0.94f));
+            HudRightRailStyle.Place(countChip, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-1.5f, 1.5f), new Vector2(24f, 14f));
+            var count = HudRightRailStyle.AddText(countChip.transform, "Count", _font, "", 10, Color.white, TextAnchor.MiddleCenter);
+            HudRightRailStyle.Stretch(count);
+
+            return new Slot { Root = slotGo, Icon = icon, Cd = cd, Flash = flash, Count = count, CountChip = countChip.gameObject, Key = key, Empty = empty.gameObject };
+        }
+
+        private void BuildUnifiedBagSlot(float centerX)
+        {
+            float size = HudUiKit.UnifiedPotionSlotSize;
+            var bagGo = HudUiKit.CreateFramedRect(_panel, "Bag",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(centerX, 3f), new Vector2(size, size), HudUiKit.TexActionSlotPotion);
+            HudUiKit.ApplyCombatUiAlpha(bagGo);
+            _bagSlotRoot = bagGo;
+
+            var hit = bagGo.AddComponent<Image>();
+            hit.color = new Color(0f, 0f, 0f, 0f);
+            hit.raycastTarget = true;
+
+            var bagBtn = bagGo.AddComponent<Button>();
+            bagBtn.targetGraphic = hit;
+            bagBtn.transition = Selectable.Transition.None;
+            bagBtn.onClick.AddListener(OpenBag);
+
+            var iconHost = HudUiKit.CreateInsetHost(bagGo.transform, "IconHost", HudUiKit.InsetActionSlot);
+
+            var wellBg = new GameObject("WellBg", typeof(RectTransform), typeof(Image));
+            wellBg.transform.SetParent(iconHost, false);
+            HudRightRailStyle.Stretch((RectTransform)wellBg.transform, 0f);
+            var wellImg = wellBg.GetComponent<Image>();
+            wellImg.color = new Color(0.028f, 0.045f, 0.098f, 0.88f);
+            wellImg.raycastTarget = false;
+
+            var bagIcon = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
+            bagIcon.transform.SetParent(iconHost, false);
+            HudRightRailStyle.Stretch((RectTransform)bagIcon.transform, 3f);
+            var bi = bagIcon.GetComponent<RawImage>();
+            bi.raycastTarget = false;
+            bi.texture = HudUiKit.LoadTexture(BagIconPath);
+            bi.enabled = bi.texture != null;
+
+            string bagKey = ShortKey(GameInputAction.Inventory, "I");
+            var keyBgGo = new GameObject("KeyIChip", typeof(RectTransform), typeof(Image));
+            keyBgGo.transform.SetParent(iconHost, false);
+            var krt = (RectTransform)keyBgGo.transform;
+            krt.anchorMin = krt.anchorMax = new Vector2(0f, 1f);
+            krt.pivot = new Vector2(0f, 1f);
+            krt.anchoredPosition = new Vector2(1.5f, -1.5f);
+            krt.sizeDelta = new Vector2(bagKey.Length > 1 ? 22f : 16f, 13.5f);
+            var kImg = keyBgGo.GetComponent<Image>();
+            kImg.color = new Color(0.02f, 0.038f, 0.085f, 0.88f);
+            kImg.raycastTarget = false;
+            var kOl = keyBgGo.AddComponent<Outline>();
+            kOl.effectColor = new Color(0.86f, 0.70f, 0.34f, 0.68f);
+            kOl.effectDistance = new Vector2(0.8f, -0.8f);
+            var keyTxt = HudRightRailStyle.AddText(keyBgGo.transform, "KeyI", _font, bagKey, 9, new Color(1f, 0.92f, 0.58f, 1f), TextAnchor.MiddleCenter);
+            HudRightRailStyle.Stretch(keyTxt);
+
+            var countChip = HudRightRailStyle.AddImage(iconHost, "BagCountChip", HudRightRailStyle.Chip, new Color(0.03f, 0.06f, 0.14f, 0.94f));
+            HudRightRailStyle.Place(countChip, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-1.5f, 1.5f), new Vector2(24f, 14f));
+            _bagCountChip = countChip.gameObject;
+            _bagCountText = HudRightRailStyle.AddText(countChip.transform, "Count", _font, "", 10, new Color(0.76f, 0.96f, 1f, 1f), TextAnchor.MiddleCenter);
+            HudRightRailStyle.Stretch(_bagCountText);
+        }
+
         private void BuildUi()
         {
             _root = (RectTransform)transform;
@@ -179,7 +388,7 @@ namespace PlanetDiscover.Presentation.UI
             HudRightRailStyle.Place(title, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -pad), new Vector2(HudRightRailStyle.DockSlotSize, HudRightRailStyle.DockTitleHeight));
 
             float y = -(pad + HudRightRailStyle.DockTitleHeight + pad);
-            for (int i = 0; i < HudRightRailStyle.DockSlotCount; i++)
+            for (int i = 0; i < _slots.Length; i++)
             {
                 _slots[i] = BuildSlot(i, y);
                 y -= HudRightRailStyle.DockSlotSize + pad;
@@ -188,6 +397,7 @@ namespace PlanetDiscover.Presentation.UI
             // Bolsa (I): abre o Inventário da ficha (onde ficam poções, alimentos e consumíveis)
             var bag = HudRightRailStyle.AddImage(_panel, "Bag", HudRightRailStyle.SlotWell, Color.white);
             bag.raycastTarget = true;
+            _bagSlotRoot = bag.gameObject;
             HudRightRailStyle.Place(bag, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, pad), new Vector2(HudRightRailStyle.DockSlotSize, HudRightRailStyle.DockBagHeight));
             var bagBtn = bag.gameObject.AddComponent<Button>();
             bagBtn.targetGraphic = bag;
@@ -266,6 +476,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (index == 0) return ShortKey(GameInputAction.Potion, "R");
             if (index == 1) return ShortKey(GameInputAction.ManaPotion, "T");
+            if (index == 4) return "F4";
             return index < HudConsumableQuickBar.DefaultKeycaps.Length ? HudConsumableQuickBar.DefaultKeycaps[index] : (index + 1).ToString();
         }
 
@@ -291,18 +502,24 @@ namespace PlanetDiscover.Presentation.UI
                     _rootGroup = _root.GetComponent<CanvasGroup>();
                     if (_rootGroup == null) _rootGroup = _root.gameObject.AddComponent<CanvasGroup>();
                 }
+                if (_unifiedBottomDocked)
+                {
+                    _rootGroup.alpha = 1f;
+                    _rootGroup.blocksRaycasts = true;
+                    return;
+                }
                 bool yield = HudRightRailStyle.YieldsToSidebar(HudSafeArea.RightInset);
                 _rootGroup.alpha = yield ? 0f : 1f;          // some com o inventário aberto; teclas R/T/G/V seguem ativas
                 _rootGroup.blocksRaycasts = !yield;
             }
-            if (_root == null) return;
+            if (_root == null || _unifiedBottomDocked) return;
             _root.anchoredPosition = new Vector2(-HudRightRailStyle.RightMargin - HudSafeArea.RightInset, HudRightRailStyle.DockBottom);
             ApplySlide();
         }
 
         private void ApplySlide()
         {
-            if (_panel == null) return;
+            if (_unifiedBottomDocked || _panel == null || _tabImg == null) return;
             // Recolhido: o painel sai pela borda direita; a aba encosta na borda da tela.
             float hidden = HudRightRailStyle.DockWidth + HudRightRailStyle.RightMargin + HudSafeArea.RightInset;
             float e = _slide01 * _slide01 * (3f - 2f * _slide01);
@@ -327,6 +544,23 @@ namespace PlanetDiscover.Presentation.UI
         {
             AutoFill();
             for (int i = 0; i < _slots.Length; i++) BindSlot(i);
+            RefreshBagCountBadge();
+        }
+
+        private void RefreshBagCountBadge()
+        {
+            if (_bagCountText == null || _bagCountChip == null) return;
+            int used = 0;
+            var stacks = _session?.Inventory?.Stacks;
+            if (stacks != null)
+            {
+                for (int i = 0; i < stacks.Count; i++)
+                {
+                    if (stacks[i] != null && stacks[i].Quantity > 0) used++;
+                }
+            }
+            _bagCountChip.SetActive(used > 0);
+            _bagCountText.text = used > 99 ? "99+" : (used > 0 ? used.ToString() : "");
         }
 
         /// <summary>Anexa (fixa) um item consumível ao próximo slot disponível do menu de Uso Rápido (R/T/G/V).</summary>
@@ -445,9 +679,18 @@ namespace PlanetDiscover.Presentation.UI
             var go = new GameObject(QuickSelectMenuName, typeof(RectTransform));
             go.transform.SetParent(_root, false);
             _quickSelectRoot = (RectTransform)go.transform;
-            _quickSelectRoot.anchorMin = _quickSelectRoot.anchorMax = new Vector2(1f, 0f);
-            _quickSelectRoot.pivot = new Vector2(1f, 0f);
-            _quickSelectRoot.anchoredPosition = new Vector2(-(HudRightRailStyle.DockWidth + HudRightRailStyle.DockTabWidth + 10f), 0f);
+            if (_unifiedBottomDocked)
+            {
+                _quickSelectRoot.anchorMin = _quickSelectRoot.anchorMax = new Vector2(0.5f, 1f);
+                _quickSelectRoot.pivot = new Vector2(0.5f, 0f);
+                _quickSelectRoot.anchoredPosition = new Vector2(0f, 58f);
+            }
+            else
+            {
+                _quickSelectRoot.anchorMin = _quickSelectRoot.anchorMax = new Vector2(1f, 0f);
+                _quickSelectRoot.pivot = new Vector2(1f, 0f);
+                _quickSelectRoot.anchoredPosition = new Vector2(-(HudRightRailStyle.DockWidth + HudRightRailStyle.DockTabWidth + 10f), 0f);
+            }
             _quickSelectRoot.sizeDelta = new Vector2(menuWidth, defaultHeight);
 
             var bg = HudRightRailStyle.AddImage(_quickSelectRoot, "Glass", HudRightRailStyle.GlassPanel, Color.white);
@@ -565,6 +808,12 @@ namespace PlanetDiscover.Presentation.UI
             _quickSelectSlotIndex = slotIndex;
             _quickSelectOpenedFrame = Time.frameCount;
             RebuildQuickSelectEntries();
+            if (_unifiedBottomDocked)
+            {
+                float[] xs = CompactSceneVitalsAndClassBarHud.UnifiedPotionSlotCenterXs;
+                float slotX = slotIndex >= 0 && slotIndex < xs.Length ? xs[slotIndex] : 0f;
+                _quickSelectRoot.anchoredPosition = new Vector2(Mathf.Clamp(slotX, -220f, 220f), 58f);
+            }
             _quickSelectRoot.gameObject.SetActive(true);
             _quickSelectRoot.SetAsLastSibling();
         }
@@ -876,17 +1125,27 @@ namespace PlanetDiscover.Presentation.UI
         {
             CloseQuickSelectMenu();
             var host = _hostFactory?.Invoke();
-            if (host != null) GameplayShortcutRouter.TryInvokeSafe(host, GameInputAction.Inventory);
+            if (host != null)
+            {
+                GameplayShortcutRouter.TryInvokeSafe(host, GameInputAction.Inventory);
+                return;
+            }
+            var modal = FindFirstObjectByType<SplitCharacterModalPanel>(FindObjectsInactive.Include);
+            if (modal != null)
+                modal.Toggle(CharacterModalTab.Inventory);
         }
 
         private void Update()
         {
             float dt = Time.unscaledDeltaTime;
-            float target = _collapsed ? 1f : 0f;
-            if (!Mathf.Approximately(_slide01, target))
+            if (!_unifiedBottomDocked)
             {
-                _slide01 = Mathf.MoveTowards(_slide01, target, dt / SlideSeconds);
-                ApplySlide();
+                float target = _collapsed ? 1f : 0f;
+                if (!Mathf.Approximately(_slide01, target))
+                {
+                    _slide01 = Mathf.MoveTowards(_slide01, target, dt / SlideSeconds);
+                    ApplySlide();
+                }
             }
             for (int i = 0; i < _slots.Length; i++)
             {
@@ -949,6 +1208,11 @@ namespace PlanetDiscover.Presentation.UI
                     HudConsumableQuickBar.MarkInputConsumedThisFrame();
                     TryUse(i);
                 }
+            }
+            if (_slots.Length > 4 && kb[Key.F4].wasPressedThisFrame)
+            {
+                HudConsumableQuickBar.MarkInputConsumedThisFrame();
+                TryUse(4);
             }
         }
 

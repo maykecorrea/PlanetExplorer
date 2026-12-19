@@ -109,7 +109,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void Build()
         {
-            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             Root = (RectTransform)transform;
             _barsRoot = NewRect("HealthBars", Root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
@@ -353,7 +353,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_waveBadge == null) return;
             _waveBadge.text = active
-                ? $"🌊 Onda #{nextWaveNum} ({Mathf.CeilToInt(Mathf.Max(0f, secondsLeft))}s · {laneLabel})"
+                ? $"Onda #{nextWaveNum} ({Mathf.CeilToInt(Mathf.Max(0f, secondsLeft))}s · {laneLabel})"
                 : "";
         }
 
@@ -362,8 +362,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void SetResources(int minerals, int metals, int supplyUsed, int supplyCap, float seconds, int idleWorkers)
         {
             _minerals.text = "◆ Cristais  " + minerals;
-            _metals.text = "⬢ Metal  " + metals;
-            _supply.text = "⚑ Suprimento  " + supplyUsed + "/" + supplyCap;
+            _metals.text = "Metal  " + metals;
+            _supply.text = "Suprimento  " + supplyUsed + "/" + supplyCap;
             _supply.color = supplyUsed >= supplyCap ? new Color(1f, 0.4f, 0.4f) : Color.white;
             int s = Mathf.FloorToInt(seconds);
             _clock.text = (s / 60).ToString("00") + ":" + (s % 60).ToString("00");

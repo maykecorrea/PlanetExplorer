@@ -539,6 +539,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 _globalVignette.intensity.Override(Mathf.Lerp(0.12f, EnchantedLookRules.VignetteMax, s));
             }
+            var dresser = World != null ? World.GetComponent<VaelMoraMapDresser>() : null;
+            if (dresser != null) dresser.SetOutdoorVistaEnabled(s < 0.72f);
         }
 
         private void SetupCameras()
@@ -549,7 +551,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var cgo = new GameObject("Main Camera"); cgo.tag = "MainCamera";
                 _cam = cgo.AddComponent<Camera>(); cgo.AddComponent<AudioListener>();
             }
-            _cam.farClipPlane = 1500f; _cam.nearClipPlane = 0.2f;
+            _cam.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters; _cam.nearClipPlane = 0.2f;
             RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(_cam);
 
             // Posiciona o pivô já no spawn do herói na Margem (NUNCA em 0,0,0, onde fica o paredão da borda do mapa!).
@@ -572,7 +574,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _vSurface.transform.SetParent(World.Root, false);
             _vSurface.transform.position = initialPivotPos + initialOffset;
             _vSurface.transform.LookAt(initialPivotPos + Vector3.up * 1.4f);
-            _vSurface.Target.TrackingTarget = _camPivot; _vSurface.Lens = LensSettings.Default; _vSurface.Lens.FieldOfView = 50f; _vSurface.Lens.FarClipPlane = 1500f;
+            _vSurface.Target.TrackingTarget = _camPivot; _vSurface.Lens = LensSettings.Default; _vSurface.Lens.FieldOfView = 50f; _vSurface.Lens.FarClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
             var fol = _vSurface.gameObject.AddComponent<CinemachineFollow>();
             _vSurfaceFollow = fol;
             fol.FollowOffset = initialOffset;

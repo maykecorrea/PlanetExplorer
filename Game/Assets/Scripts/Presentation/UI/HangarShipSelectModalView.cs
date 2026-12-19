@@ -26,6 +26,47 @@ namespace PlanetDiscover.Presentation.UI
     {
         public const string StyleSheetResourcePath = "UI/HangarShipSelectModal";
         public const string BackdropArtResourcePath = "Textures/UI/Hangar/bg_ace_hangar_stage";
+        public const string IconResSovereignsPath = "Textures/UI/SpaceCombat/icon_space_sovereign_coin";
+        public const string IconResMetalsPath = "Textures/UI/panels/icon_resource_metal";
+        public const string IconResMineralsPath = "Textures/UI/panels/icon_resource_mineral";
+        public const string IconResOrganicPath = "Textures/UI/panels/icon_resource_organic";
+        public const string IconCommissionLockPath = "Textures/UI/Login/icon_login_lock";
+        public const string IconCommissionForgePath = "Textures/UI/ShipForge/icon_ship_forge_emblem";
+        public const string IconCommissionWarningPath = "Textures/UI/Icons/icon_ui_warning_overload";
+
+        public readonly struct CommissionResourceEntry
+        {
+            public readonly string Key;
+            public readonly string NamePt;
+            public readonly string NameEn;
+            public readonly string IconPath;
+            public readonly int Cost;
+            public readonly int Owned;
+            public int Missing => Mathf.Max(0, Cost - Owned);
+            public bool IsSufficient => Owned >= Cost;
+            public float Coverage01 => Cost <= 0 ? 1f : Mathf.Clamp01(Owned / (float)Cost);
+
+            public CommissionResourceEntry(string key, string namePt, string nameEn, string iconPath, int cost, int owned)
+            {
+                Key = key;
+                NamePt = namePt;
+                NameEn = nameEn;
+                IconPath = iconPath;
+                Cost = Mathf.Max(0, cost);
+                Owned = Mathf.Max(0, owned);
+            }
+        }
+
+        private sealed class ResourceLedgerRowWidgets
+        {
+            public VisualElement Root;
+            public Image Icon;
+            public Label NameLbl;
+            public Label PriceLbl;
+            public Label OwnedLbl;
+            public Label StatusBadgeLbl;
+            public VisualElement ProgFill;
+        }
 
         private enum ShipClassFilter
         {
@@ -200,9 +241,37 @@ namespace PlanetDiscover.Presentation.UI
         private Label _specAgilityLbl;
         private Label _loadoutSummaryLbl;
         private VisualElement _unlockBox;
+        private Image _unlockHdrIcon;
+        private Label _unlockTitleLbl;
+        private Label _unlockStatusPillLbl;
+        private VisualElement _unlockColsHdr;
+        private VisualElement _unlockRowsHost;
+        private readonly ResourceLedgerRowWidgets[] _inlineReqRows = new ResourceLedgerRowWidgets[4];
         private Label _unlockCostsLbl;
         private Label _unlockHintLbl;
+        private Button _unlockOpenModalBtn;
+        private VisualElement _feedbackPill;
         private Label _feedbackLbl;
+
+        // Centered AAA Commissioning Modal Overlay
+        private VisualElement _commOverlay;
+        private VisualElement _commModal;
+        private VisualElement _commPortraitFrame;
+        private Image _commPortraitImg;
+        private Label _commKickerLbl;
+        private Label _commShipNameLbl;
+        private Label _commShipMetaLbl;
+        private Image _commStatusEmblem;
+        private VisualElement _commBanner;
+        private Label _commBannerLbl;
+        private VisualElement _commTableHdr;
+        private VisualElement _commRowsHost;
+        private readonly ResourceLedgerRowWidgets[] _modalReqRows = new ResourceLedgerRowWidgets[4];
+        private Label _commTipLbl;
+        private Button _commFleetOrStoryBtn;
+        private Button _commCloseBtn;
+        private Button _commConfirmBtn;
+        private string _commissionModalShipId;
 
         // Bottom Bar
         private readonly Dictionary<AceShipCameraPreset, Button> _camPresetBtns = new Dictionary<AceShipCameraPreset, Button>();
@@ -219,8 +288,26 @@ namespace PlanetDiscover.Presentation.UI
 
         public bool IsReady => _built && _backdrop != null && _backdrop.parent != null;
         public bool IsOpen => IsReady && _backdrop.style.display == DisplayStyle.Flex;
+        public bool IsCommissionModalOpen => IsReady && _commOverlay != null && _commOverlay.style.display == DisplayStyle.Flex;
         public string InspectedShipId => _inspectedShipId;
         public HangarShipSelect3DStage Stage3D => _stage3D;
+
+        /// <summary>Calcula a tabela organizada (Preço vs. Você Tem) usando exatamente os mesmos saldos validados em PlayableShipCatalog.CanAffordUnlock.</summary>
+        public static CommissionResourceEntry[] BuildResourceRequirements(PlayableShipDefinition ship, GameSession session)
+        {
+            int gold = session?.Inventory?.Gold ?? 0;
+            int metals = session?.ResourceMine?.Metals ?? 0;
+            int minerals = session?.ResourceMine?.Minerals ?? 0;
+            int organic = session?.ResourceMine?.OrganicMatter ?? 0;
+
+            return new[]
+            {
+                new CommissionResourceEntry("sob", "Soberanos (SOB)", "Sovereigns (SOB)", IconResSovereignsPath, ship?.UnlockSovereigns ?? 0, gold),
+                new CommissionResourceEntry("metals", "Metais", "Metals", IconResMetalsPath, ship?.UnlockMetals ?? 0, metals),
+                new CommissionResourceEntry("minerals", "Minerais", "Minerals", IconResMineralsPath, ship?.UnlockMinerals ?? 0, minerals),
+                new CommissionResourceEntry("organic", "Orgânica", "Organic", IconResOrganicPath, ship?.UnlockOrganic ?? 0, organic)
+            };
+        }
 
         public void Initialize(
             UIThemeAndPanelManager uiTheme,
@@ -265,8 +352,8 @@ namespace PlanetDiscover.Presentation.UI
             _activeFilter = ShipClassFilter.All;
             _inspectedShipId = initialId;
             SetFeedback(LocalizationCatalog.T(
-                "Arraste sobre a nave para girar em 360° · Scroll para Zoom · [1–4] Câmeras · [↑/↓] Trocar Nave.",
-                "Drag over the aircraft to orbit 360° · Scroll to Zoom · [1–4] Cameras · [↑/↓] Switch Aircraft."), isError: false);
+                "Arraste sobre a nave para girar em 360° · Scroll para Zoom · [1–4] Câmeras · [W/S] Trocar Nave.",
+                "Drag over the aircraft to orbit 360° · Scroll to Zoom · [1–4] Cameras · [W/S] Switch Aircraft."), isError: false);
 
             _stage3D?.SetStageVisible(true);
             _stage3D?.ApplyCameraPreset(AceShipCameraPreset.HeroThreeQuarter, instant: !Application.isPlaying);
@@ -290,6 +377,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Hide()
         {
+            TryCloseCommissionModal();
             bool wasOpen = IsOpen;
             _draggingStage = false;
             if (_backdrop != null)
@@ -331,6 +419,22 @@ namespace PlanetDiscover.Presentation.UI
 
             var kb = Keyboard.current;
             if (kb == null) return;
+
+            if (IsCommissionModalOpen)
+            {
+                if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
+                {
+                    var defModal = PlayableShipCatalog.TryGetExact(_commissionModalShipId);
+                    bool storyLockedModal = IsShipStoryLocked(defModal);
+                    bool canAffordModal = defModal != null && !storyLockedModal
+                        && PlayableShipCatalog.CanAffordUnlock(defModal, _session?.ResourceMine, _session?.Inventory);
+                    if (canAffordModal)
+                        ConfirmCommissionFromModal();
+                    else
+                        TryCloseCommissionModal();
+                }
+                return;
+            }
 
             if (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame)
                 StepRosterSelection(+1);
@@ -454,15 +558,7 @@ namespace PlanetDiscover.Presentation.UI
             stageWrap.Add(_stageImage);
             _backdrop.Add(stageWrap);
 
-            // 3. Vinhetas laterais sutis + Retícula vetorial Ace Combat Painter2D
-            var vigL = new VisualElement { pickingMode = PickingMode.Ignore };
-            vigL.AddToClassList("ace-vignette-left");
-            _backdrop.Add(vigL);
-
-            var vigR = new VisualElement { pickingMode = PickingMode.Ignore };
-            vigR.AddToClassList("ace-vignette-right");
-            _backdrop.Add(vigR);
-
+            // 3. Retícula vetorial tática Ace Combat Painter2D sobre o palco 3D aberto
             _reticleOverlay = new AceTacticalReticleElement { name = "AceTacticalReticle" };
             _reticleOverlay.AddToClassList("ace-reticle-layer");
             _backdrop.Add(_reticleOverlay);
@@ -470,14 +566,17 @@ namespace PlanetDiscover.Presentation.UI
             // 4. Barra Superior de Comando
             BuildTopCommandBar();
 
-            // 5. Asa Esquerda: Lista Ace Combat das 8 Naves
+            // 5. Asa Esquerda: Lista Ace Combat das Naves 3D
             BuildLeftRosterWing();
 
-            // 6. Asa Direita: Dossiê Técnico + Barras Comparativas Ace Combat
+            // 6. Asa Direita: Dossiê Técnico + Barras Comparativas Ace Combat (com scroll anti-corte)
             BuildRightDossierWing();
 
             // 7. Barra Inferior: Câmeras 3D + CTAs de Seleção & Decolagem
             BuildBottomLaunchBar();
+
+            // 8. Modal AAA Centralizado de Comissionamento (Preço vs. Você Tem + Confirmação)
+            BuildCommissioningModalOverlay();
 
             hostRoot.Add(_backdrop);
             _built = true;
@@ -507,13 +606,13 @@ namespace PlanetDiscover.Presentation.UI
             titleRow.style.flexDirection = FlexDirection.Row;
             titleRow.style.alignItems = Align.Center;
 
-            var title = new Label(LocalizationCatalog.T("SELEÇÃO DE NAVE ESTELAR", "STARFIGHTER SELECTION"));
+            var title = new Label(LocalizationCatalog.T("SELEÇÃO DE NAVE", "STARFIGHTER BAY"));
             title.AddToClassList("ace-title");
 
-            _activeShipPillLbl = new Label("ATIVA: XF-01");
+            _activeShipPillLbl = new Label("ATIVA: ANU-00");
             _activeShipPillLbl.AddToClassList("ace-card-badge");
             _activeShipPillLbl.AddToClassList("ace-card-badge--active");
-            _activeShipPillLbl.style.marginLeft = 12;
+            _activeShipPillLbl.style.marginLeft = 10;
 
             titleRow.Add(title);
             titleRow.Add(_activeShipPillLbl);
@@ -526,13 +625,13 @@ namespace PlanetDiscover.Presentation.UI
             var resStrip = new VisualElement();
             resStrip.AddToClassList("ace-resources-strip");
             _resGoldLbl = AddResourcePill(resStrip, "SOB", "ace-res-val--gold", false);
-            _resMetalsLbl = AddResourcePill(resStrip, LocalizationCatalog.T("METAIS", "METALS"), null, false);
-            _resMineralsLbl = AddResourcePill(resStrip, LocalizationCatalog.T("MINERAIS", "MINERALS"), null, false);
-            _resOrganicLbl = AddResourcePill(resStrip, LocalizationCatalog.T("ORGÂNICA", "ORGANIC"), null, false);
+            _resMetalsLbl = AddResourcePill(resStrip, LocalizationCatalog.T("MET", "MET"), null, false);
+            _resMineralsLbl = AddResourcePill(resStrip, LocalizationCatalog.T("MIN", "MIN"), null, false);
+            _resOrganicLbl = AddResourcePill(resStrip, LocalizationCatalog.T("ORG", "ORG"), null, false);
             _fleetCountLbl = AddResourcePill(resStrip, LocalizationCatalog.T("FROTA", "FLEET"), "ace-res-val--cyan", true);
             topBar.Add(resStrip);
 
-            // Botões de navegação rápida
+            // Botões de navegação rápida (compactos para caber com folga de 1280px a 4K)
             var navRow = new VisualElement();
             navRow.AddToClassList("ace-top-actions");
 
@@ -545,9 +644,14 @@ namespace PlanetDiscover.Presentation.UI
                     _onOpenShipEquipment?.Invoke();
                 })
                 {
-                    name = "AceBtnOpenEquipment",
-                    text = LocalizationCatalog.T("⚙ EQUIPAR MÓDULOS", "⚙ SHIP MODULES")
+                    name = "AceBtnOpenEquipment"
                 };
+                CosmicUi.SetButtonIconAndText(
+                    eqBtn,
+                    "Textures/UI/SpaceCombat/Tutorial/icon_space_tut_settings_gear",
+                    LocalizationCatalog.T("MÓDULOS", "MODULES"),
+                    iconSizePx: 15f,
+                    gapPx: 5f);
                 eqBtn.AddToClassList("ace-nav-btn");
                 navRow.Add(eqBtn);
             }
@@ -561,9 +665,14 @@ namespace PlanetDiscover.Presentation.UI
                     _onOpenShipForge?.Invoke();
                 })
                 {
-                    name = "AceBtnOpenForge",
-                    text = LocalizationCatalog.T("🔥 FORJA ESPACIAL", "🔥 SHIP FORGE")
+                    name = "AceBtnOpenForge"
                 };
+                CosmicUi.SetButtonIconAndText(
+                    fgBtn,
+                    "Textures/UI/ShipForge/icon_ship_forge_emblem",
+                    LocalizationCatalog.T("FORJA", "FORGE"),
+                    iconSizePx: 15f,
+                    gapPx: 5f);
                 fgBtn.AddToClassList("ace-nav-btn");
                 fgBtn.AddToClassList("ace-nav-btn--forge");
                 navRow.Add(fgBtn);
@@ -578,9 +687,14 @@ namespace PlanetDiscover.Presentation.UI
                     _onOpenFleetBuilder?.Invoke();
                 })
                 {
-                    name = "AceBtnOpenFleetBuilder",
-                    text = LocalizationCatalog.T("🚀 ESTALEIRO / FROTA", "🚀 FLEET BUILDER")
+                    name = "AceBtnOpenFleetBuilder"
                 };
+                CosmicUi.SetButtonIconAndText(
+                    flBtn,
+                    "Textures/UI/SpaceCombat/Tutorial/icon_space_tut_launch_thruster",
+                    LocalizationCatalog.T("FROTA", "FLEET"),
+                    iconSizePx: 15f,
+                    gapPx: 5f);
                 flBtn.AddToClassList("ace-nav-btn");
                 navRow.Add(flBtn);
             }
@@ -595,7 +709,7 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = "AceBtnOpenCosmicStory",
-                    text = LocalizationCatalog.T("✦ MODO HISTÓRIA", "✦ COSMIC STORY")
+                    text = LocalizationCatalog.T("✦ HISTÓRIA", "✦ STORY")
                 };
                 stBtn.AddToClassList("ace-nav-btn");
                 stBtn.AddToClassList("ace-nav-btn--forge");
@@ -642,11 +756,12 @@ namespace PlanetDiscover.Presentation.UI
             var left = new VisualElement { name = "AceLeftRosterWing" };
             left.AddToClassList("ace-left-wing");
 
+            int totalCatalog = PlayableShipCatalog.GetAll().Count;
             var hdr = new VisualElement();
             hdr.AddToClassList("ace-section-hdr");
-            var sTitle = new Label(LocalizationCatalog.T("HANGAR · ARMADA 3D (19 NAVES)", "HANGAR · 3D ARMADA (19 SHIPS)"));
+            var sTitle = new Label(LocalizationCatalog.T($"HANGAR · ARMADA 3D ({totalCatalog} NAVES)", $"HANGAR · 3D ARMADA ({totalCatalog} SHIPS)"));
             sTitle.AddToClassList("ace-section-title");
-            _rosterCountLbl = new Label("3 / 19");
+            _rosterCountLbl = new Label($"3 / {totalCatalog}");
             _rosterCountLbl.AddToClassList("ace-section-meta");
             hdr.Add(sTitle);
             hdr.Add(_rosterCountLbl);
@@ -726,9 +841,12 @@ namespace PlanetDiscover.Presentation.UI
             hdr.Add(cpBox);
             right.Add(hdr);
 
+            var dossierScroll = new ScrollView(ScrollViewMode.Vertical) { name = "AceDossierScroll" };
+            dossierScroll.AddToClassList("ace-dossier-scroll");
+
             _dosBriefingLbl = new Label("");
             _dosBriefingLbl.AddToClassList("ace-briefing");
-            right.Add(_dosBriefingLbl);
+            dossierScroll.Add(_dosBriefingLbl);
 
             // 6 Barras de Performance Ace Combat (com marcador da nave ativa + delta colorido)
             var statsPanel = new VisualElement();
@@ -786,7 +904,7 @@ namespace PlanetDiscover.Presentation.UI
                     ActiveMarker = marker
                 };
             }
-            right.Add(statsPanel);
+            dossierScroll.Add(statsPanel);
 
             // Grade de Especificações Reais no Espaço 3D (Chassi + 4 Módulos Equipados)
             var specGrid = new VisualElement();
@@ -797,40 +915,304 @@ namespace PlanetDiscover.Presentation.UI
             _specShieldLbl = AddSpecCell(specGrid, LocalizationCatalog.T("ESCUDO", "SHIELD"));
             _specSpeedLbl = AddSpecCell(specGrid, LocalizationCatalog.T("CRUZEIRO", "CRUISE"));
             _specAgilityLbl = AddSpecCell(specGrid, LocalizationCatalog.T("AGIL. / CRÍT.", "AGIL. / CRIT"));
-            right.Add(specGrid);
+            dossierScroll.Add(specGrid);
 
-            // Resumo dos 4 Módulos instalados que acompanham a nave selecionada
+            // Resumo das Habilidades Únicas + Módulos que acompanham a nave selecionada
             var loadoutBox = new VisualElement();
             loadoutBox.AddToClassList("ace-loadout-box");
-            var lHdr = new Label(LocalizationCatalog.T("MÓDULOS INSTALADOS (TRANSFEREM PARA A NAVE ATIVA)", "INSTALLED MODULES (CARRY OVER TO ACTIVE SHIP)"));
+            var lHdr = new Label(LocalizationCatalog.T("MÓDULOS & HABILIDADES DA NAVE", "SHIP MODULES & SKILLS"));
             lHdr.AddToClassList("ace-stat-name");
             _loadoutSummaryLbl = new Label("—");
             _loadoutSummaryLbl.AddToClassList("ace-loadout-line");
             loadoutBox.Add(lHdr);
             loadoutBox.Add(_loadoutSummaryLbl);
-            right.Add(loadoutBox);
+            dossierScroll.Add(loadoutBox);
 
-            // Caixa de Requisitos de Desbloqueio (visível apenas para naves bloqueadas)
+            // Cartão Organizado de Requisitos de Comissionamento (Preço vs. Você Tem — visível para naves bloqueadas)
             _unlockBox = new VisualElement { name = "AceUnlockRequirementsBox" };
             _unlockBox.AddToClassList("ace-unlock-box");
-            var uTitle = new Label(LocalizationCatalog.T("🔒 REQUISITOS PARA COMISSIONAR NO HANGAR", "🔒 HANGAR COMMISSIONING REQUIREMENTS"));
-            uTitle.AddToClassList("ace-unlock-title");
+
+            var uHdr = new VisualElement();
+            uHdr.AddToClassList("ace-unlock-hdr");
+            var uHdrLeft = new VisualElement();
+            uHdrLeft.AddToClassList("ace-unlock-hdr-left");
+
+            _unlockHdrIcon = new Image
+            {
+                name = "AceUnlockHeaderIcon",
+                image = Resources.Load<Texture2D>(IconCommissionLockPath),
+                scaleMode = ScaleMode.ScaleToFit
+            };
+            _unlockHdrIcon.AddToClassList("ace-unlock-hdr-icon");
+
+            _unlockTitleLbl = new Label(LocalizationCatalog.T("COMISSIONAR NO HANGAR", "HANGAR COMMISSIONING"));
+            _unlockTitleLbl.AddToClassList("ace-unlock-title");
+            uHdrLeft.Add(_unlockHdrIcon);
+            uHdrLeft.Add(_unlockTitleLbl);
+
+            _unlockStatusPillLbl = new Label("");
+            _unlockStatusPillLbl.AddToClassList("ace-unlock-status-pill");
+            uHdr.Add(uHdrLeft);
+            uHdr.Add(_unlockStatusPillLbl);
+            _unlockBox.Add(uHdr);
+
+            _unlockColsHdr = new VisualElement();
+            _unlockColsHdr.AddToClassList("ace-req-cols-hdr");
+            var colName = new Label(LocalizationCatalog.T("RECURSO", "RESOURCE"));
+            colName.AddToClassList("ace-req-col-k");
+            colName.AddToClassList("ace-req-col-name");
+            var colPrice = new Label(LocalizationCatalog.T("PREÇO", "PRICE"));
+            colPrice.AddToClassList("ace-req-col-k");
+            colPrice.AddToClassList("ace-req-col-price");
+            var colOwned = new Label(LocalizationCatalog.T("VOCÊ TEM", "YOU HAVE"));
+            colOwned.AddToClassList("ace-req-col-k");
+            colOwned.AddToClassList("ace-req-col-owned");
+            _unlockColsHdr.Add(colName);
+            _unlockColsHdr.Add(colPrice);
+            _unlockColsHdr.Add(colOwned);
+            _unlockBox.Add(_unlockColsHdr);
+
+            _unlockRowsHost = new VisualElement { name = "AceUnlockResourceRows" };
+            _unlockRowsHost.AddToClassList("ace-req-list");
+            for (int i = 0; i < _inlineReqRows.Length; i++)
+            {
+                _inlineReqRows[i] = BuildResourceLedgerRow(isModal: false, index: i);
+                _unlockRowsHost.Add(_inlineReqRows[i].Root);
+            }
+            _unlockBox.Add(_unlockRowsHost);
+
             _unlockCostsLbl = new Label("");
             _unlockCostsLbl.AddToClassList("ace-unlock-costs");
+            _unlockCostsLbl.style.display = DisplayStyle.None;
+            _unlockBox.Add(_unlockCostsLbl);
+
+            var tipBox = new VisualElement();
+            tipBox.AddToClassList("ace-unlock-tip-box");
             _unlockHintLbl = new Label(LocalizationCatalog.T(
                 "Dica: construir a nave equivalente na Frota Orbital também libera este chassi automaticamente.",
                 "Tip: building the matching vessel in the Orbital Fleet also unlocks this chassis automatically."));
             _unlockHintLbl.AddToClassList("ace-unlock-hint");
-            _unlockBox.Add(uTitle);
-            _unlockBox.Add(_unlockCostsLbl);
-            _unlockBox.Add(_unlockHintLbl);
-            right.Add(_unlockBox);
+            tipBox.Add(_unlockHintLbl);
+            _unlockBox.Add(tipBox);
 
+            _unlockOpenModalBtn = new Button(() => OpenCommissionModal(_inspectedShipId))
+            {
+                name = "AceBtnOpenCommissionModal"
+            };
+            _unlockOpenModalBtn.AddToClassList("ace-unlock-open-modal-btn");
+            CosmicUi.SetButtonIconAndText(
+                _unlockOpenModalBtn,
+                IconCommissionForgePath,
+                LocalizationCatalog.T("ABRIR MODAL DE COMISSIONAMENTO", "OPEN COMMISSIONING MODAL"),
+                iconSizePx: 14f,
+                gapPx: 6f);
+            _unlockBox.Add(_unlockOpenModalBtn);
+
+            dossierScroll.Add(_unlockBox);
+
+            right.Add(dossierScroll);
+
+            _feedbackPill = new VisualElement { name = "AceFeedbackPill" };
+            _feedbackPill.AddToClassList("ace-feedback-pill");
             _feedbackLbl = new Label("");
             _feedbackLbl.AddToClassList("ace-feedback-lbl");
-            right.Add(_feedbackLbl);
+            _feedbackPill.Add(_feedbackLbl);
+            right.Add(_feedbackPill);
 
             _backdrop.Add(right);
+        }
+
+        private static ResourceLedgerRowWidgets BuildResourceLedgerRow(bool isModal, int index)
+        {
+            var root = new VisualElement { name = isModal ? $"AceCommRow_{index}" : $"AceReqRow_{index}" };
+            root.AddToClassList(isModal ? "ace-comm-row" : "ace-req-row");
+
+            var mainRow = new VisualElement();
+            mainRow.AddToClassList(isModal ? "ace-comm-row-main" : "ace-req-row-top");
+
+            var icon = new Image { scaleMode = ScaleMode.ScaleToFit };
+            icon.AddToClassList(isModal ? "ace-comm-row-icon" : "ace-req-icon");
+
+            var nameLbl = new Label("");
+            nameLbl.AddToClassList(isModal ? "ace-comm-row-name" : "ace-req-name");
+
+            var priceLbl = new Label("0");
+            priceLbl.AddToClassList(isModal ? "ace-comm-row-price" : "ace-req-price");
+
+            var ownedLbl = new Label("0");
+            ownedLbl.AddToClassList(isModal ? "ace-comm-row-owned" : "ace-req-owned");
+
+            mainRow.Add(icon);
+            mainRow.Add(nameLbl);
+            mainRow.Add(priceLbl);
+            mainRow.Add(ownedLbl);
+
+            Label badgeLbl = null;
+            if (isModal)
+            {
+                var badgeWrap = new VisualElement();
+                badgeWrap.AddToClassList("ace-comm-row-badge-wrap");
+                badgeLbl = new Label("OK");
+                badgeLbl.AddToClassList("ace-comm-row-badge");
+                badgeWrap.Add(badgeLbl);
+                mainRow.Add(badgeWrap);
+            }
+
+            var progTrack = new VisualElement();
+            progTrack.AddToClassList(isModal ? "ace-comm-prog-track" : "ace-req-prog-track");
+            var progFill = new VisualElement();
+            progFill.AddToClassList(isModal ? "ace-comm-prog-fill" : "ace-req-prog-fill");
+            progTrack.Add(progFill);
+
+            root.Add(mainRow);
+            root.Add(progTrack);
+
+            return new ResourceLedgerRowWidgets
+            {
+                Root = root,
+                Icon = icon,
+                NameLbl = nameLbl,
+                PriceLbl = priceLbl,
+                OwnedLbl = ownedLbl,
+                StatusBadgeLbl = badgeLbl,
+                ProgFill = progFill
+            };
+        }
+
+        private void BuildCommissioningModalOverlay()
+        {
+            _commOverlay = new VisualElement { name = "AceCommissionModalOverlay" };
+            _commOverlay.style.display = DisplayStyle.None;
+            _commOverlay.pickingMode = PickingMode.Position;
+            _commOverlay.RegisterCallback<ClickEvent>(evt =>
+            {
+                if (evt.target == _commOverlay)
+                {
+                    TryCloseCommissionModal();
+                    evt.StopPropagation();
+                }
+            });
+
+            _commModal = new VisualElement { name = "AceCommissionModalCard" };
+            _commModal.AddToClassList("ace-comm-modal");
+            _commModal.pickingMode = PickingMode.Position;
+            _commModal.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
+
+            // Cabeçalho: Retrato da Nave + Título + Emblema de Status + Fechar (X)
+            var hdr = new VisualElement();
+            hdr.AddToClassList("ace-comm-hdr");
+
+            _commPortraitFrame = new VisualElement();
+            _commPortraitFrame.AddToClassList("ace-comm-portrait-frame");
+            _commPortraitImg = new Image { scaleMode = ScaleMode.ScaleToFit };
+            _commPortraitImg.AddToClassList("ace-comm-portrait-img");
+            _commPortraitFrame.Add(_commPortraitImg);
+
+            var titleCol = new VisualElement();
+            titleCol.AddToClassList("ace-comm-title-col");
+            _commKickerLbl = new Label(LocalizationCatalog.T("COMISSIONAMENTO DE NAVE NO HANGAR", "HANGAR VESSEL COMMISSIONING"));
+            _commKickerLbl.AddToClassList("ace-comm-kicker");
+            _commShipNameLbl = new Label("");
+            _commShipNameLbl.AddToClassList("ace-comm-ship-name");
+            _commShipMetaLbl = new Label("");
+            _commShipMetaLbl.AddToClassList("ace-comm-ship-meta");
+            titleCol.Add(_commKickerLbl);
+            titleCol.Add(_commShipNameLbl);
+            titleCol.Add(_commShipMetaLbl);
+
+            _commStatusEmblem = new Image { scaleMode = ScaleMode.ScaleToFit };
+            _commStatusEmblem.AddToClassList("ace-comm-status-emblem");
+
+            var closeX = new Button(() => TryCloseCommissionModal())
+            {
+                name = "AceCommCloseXBtn",
+                text = "✕"
+            };
+            closeX.AddToClassList("ace-comm-close-x");
+
+            hdr.Add(_commPortraitFrame);
+            hdr.Add(titleCol);
+            hdr.Add(_commStatusEmblem);
+            hdr.Add(closeX);
+            _commModal.Add(hdr);
+
+            // Faixa de Status Dinâmica (Pronto / Recursos Insuficientes / Bloqueio de História)
+            _commBanner = new VisualElement { name = "AceCommStatusBanner" };
+            _commBanner.AddToClassList("ace-comm-banner");
+            _commBannerLbl = new Label("");
+            _commBannerLbl.AddToClassList("ace-comm-banner-lbl");
+            _commBanner.Add(_commBannerLbl);
+            _commModal.Add(_commBanner);
+
+            // Cabeçalho da Tabela Organizada de Recursos (Recurso | Preço | Você Tem | Saldo)
+            _commTableHdr = new VisualElement();
+            _commTableHdr.AddToClassList("ace-comm-table-hdr");
+            var thRes = new Label(LocalizationCatalog.T("RECURSO", "RESOURCE"));
+            thRes.AddToClassList("ace-comm-th");
+            thRes.AddToClassList("ace-comm-th-res");
+            var thPrice = new Label(LocalizationCatalog.T("PREÇO", "PRICE"));
+            thPrice.AddToClassList("ace-comm-th");
+            thPrice.AddToClassList("ace-comm-th-price");
+            var thOwned = new Label(LocalizationCatalog.T("VOCÊ TEM", "YOU HAVE"));
+            thOwned.AddToClassList("ace-comm-th");
+            thOwned.AddToClassList("ace-comm-th-owned");
+            var thStatus = new Label(LocalizationCatalog.T("SALDO", "STATUS"));
+            thStatus.AddToClassList("ace-comm-th");
+            thStatus.AddToClassList("ace-comm-th-status");
+            _commTableHdr.Add(thRes);
+            _commTableHdr.Add(thPrice);
+            _commTableHdr.Add(thOwned);
+            _commTableHdr.Add(thStatus);
+            _commModal.Add(_commTableHdr);
+
+            // 4 Linhas da Tabela Organizada com Ícones PNG Reais + Barras de Progresso
+            _commRowsHost = new VisualElement { name = "AceCommResourceRows" };
+            _commRowsHost.AddToClassList("ace-comm-rows");
+            for (int i = 0; i < _modalReqRows.Length; i++)
+            {
+                _modalReqRows[i] = BuildResourceLedgerRow(isModal: true, index: i);
+                _commRowsHost.Add(_modalReqRows[i].Root);
+            }
+            _commModal.Add(_commRowsHost);
+
+            // Faixa de Dica Tática
+            var tipStrip = new VisualElement();
+            tipStrip.AddToClassList("ace-comm-tip-strip");
+            _commTipLbl = new Label("");
+            _commTipLbl.AddToClassList("ace-comm-tip-lbl");
+            tipStrip.Add(_commTipLbl);
+            _commModal.Add(tipStrip);
+
+            // Barra de Ações do Modal
+            var actions = new VisualElement();
+            actions.AddToClassList("ace-comm-actions");
+
+            _commFleetOrStoryBtn = new Button(HandleCommissionModalShortcutClicked)
+            {
+                name = "AceCommSecondaryActionBtn"
+            };
+            _commFleetOrStoryBtn.AddToClassList("ace-comm-btn-ghost");
+
+            _commCloseBtn = new Button(() => TryCloseCommissionModal())
+            {
+                name = "AceCommCloseBtn",
+                text = LocalizationCatalog.T("FECHAR", "CLOSE")
+            };
+            _commCloseBtn.AddToClassList("ace-comm-btn-ghost");
+
+            _commConfirmBtn = new Button(() => ConfirmCommissionFromModal())
+            {
+                name = "AceCommConfirmBtn"
+            };
+            _commConfirmBtn.AddToClassList("ace-comm-btn-confirm");
+
+            actions.Add(_commFleetOrStoryBtn);
+            actions.Add(_commCloseBtn);
+            actions.Add(_commConfirmBtn);
+            _commModal.Add(actions);
+
+            _commOverlay.Add(_commModal);
+            _backdrop.Add(_commOverlay);
         }
 
         private static Label AddSpecCell(VisualElement grid, string key)
@@ -856,6 +1238,9 @@ namespace PlanetDiscover.Presentation.UI
             camRow.AddToClassList("ace-cam-controls");
             _camPresetBtns.Clear();
 
+            var camDock = new VisualElement { name = "AceCamDock" };
+            camDock.AddToClassList("ace-cam-dock");
+
             (AceShipCameraPreset Preset, string Pt, string En)[] cams =
             {
                 (AceShipCameraPreset.HeroThreeQuarter, "[1] HERO 3/4", "[1] HERO 3/4"),
@@ -873,20 +1258,35 @@ namespace PlanetDiscover.Presentation.UI
                 };
                 b.AddToClassList("ace-cam-btn");
                 _camPresetBtns[p] = b;
-                camRow.Add(b);
+                camDock.Add(b);
             }
+
+            var divider = new VisualElement();
+            divider.AddToClassList("ace-cam-divider");
+            camDock.Add(divider);
 
             _autoSpinBtn = new Button(ToggleAutoSpin)
             {
-                name = "AceCamAutoSpinBtn",
-                text = LocalizationCatalog.T("⟳ GIRO [R]", "⟳ SPIN [R]")
+                name = "AceCamAutoSpinBtn"
             };
             _autoSpinBtn.AddToClassList("ace-cam-btn");
-            camRow.Add(_autoSpinBtn);
+            _autoSpinBtn.AddToClassList("ace-cam-btn--last");
+            CosmicUi.SetButtonIconAndText(
+                _autoSpinBtn,
+                CosmicUi.IconUiOrbitSpin,
+                LocalizationCatalog.T("GIRO [R]", "SPIN [R]"),
+                iconSizePx: 16f,
+                gapPx: 6f);
+            camDock.Add(_autoSpinBtn);
 
+            camRow.Add(camDock);
+
+            var telemetryPill = new VisualElement { name = "AceCamTelemetryPill" };
+            telemetryPill.AddToClassList("ace-telemetry-pill");
             _camTelemetryLbl = new Label("HDG 326° · PITCH +13° · ZOOM 1.0×");
             _camTelemetryLbl.AddToClassList("ace-cam-telemetry");
-            camRow.Add(_camTelemetryLbl);
+            telemetryPill.Add(_camTelemetryLbl);
+            camRow.Add(telemetryPill);
             bottom.Add(camRow);
 
             var ctaRow = new VisualElement();
@@ -902,10 +1302,15 @@ namespace PlanetDiscover.Presentation.UI
 
             _primaryCtaBtn = new Button(HandlePrimaryCtaClicked)
             {
-                name = "AceBtnPrimaryLaunchOrUnlock",
-                text = LocalizationCatalog.T("🚀 DECOLAR PARA O ESPAÇO 3D", "🚀 LAUNCH INTO 3D SPACE")
+                name = "AceBtnPrimaryLaunchOrUnlock"
             };
             _primaryCtaBtn.AddToClassList("ace-cta-launch");
+            CosmicUi.SetButtonIconAndText(
+                _primaryCtaBtn,
+                CosmicUi.IconUiLaunchShip,
+                LocalizationCatalog.T("DECOLAR PARA O ESPAÇO 3D", "LAUNCH INTO 3D SPACE"),
+                iconSizePx: 22f,
+                gapPx: 9f);
             ctaRow.Add(_primaryCtaBtn);
 
             bottom.Add(ctaRow);
@@ -1011,7 +1416,7 @@ namespace PlanetDiscover.Presentation.UI
                 var badge = new Label(
                     isActive ? (isPt ? "✦ ATIVA" : "✦ ACTIVE") :
                     isUnlocked ? (isPt ? "PRONTA" : "READY") :
-                    (isPt ? "🔒 BLOQ." : "🔒 LOCK"));
+                    (isPt ? "BLOQ." : "LOCK"));
                 badge.AddToClassList("ace-card-badge");
                 badge.AddToClassList(
                     isActive ? "ace-card-badge--active" :
@@ -1119,27 +1524,165 @@ namespace PlanetDiscover.Presentation.UI
             if (_unlockBox != null)
             {
                 _unlockBox.style.display = unlocked ? DisplayStyle.None : DisplayStyle.Flex;
-                if (!unlocked && _unlockCostsLbl != null)
+                if (!unlocked)
                 {
-                    bool storyLocked = !string.IsNullOrEmpty(inspected.RequiredCosmicStoryActId)
-                        && (_session?.CosmicStory == null || !_session.CosmicStory.IsActCompleted(inspected.RequiredCosmicStoryActId));
+                    bool storyLocked = IsShipStoryLocked(inspected);
+                    var entries = BuildResourceRequirements(inspected, _session);
+                    int shortCount = CountShortEntries(entries);
+                    bool canAfford = !storyLocked && shortCount == 0;
+
+                    _unlockBox.EnableInClassList("ace-unlock-box--ready", canAfford);
+                    _unlockBox.EnableInClassList("ace-unlock-box--story", storyLocked);
+
+                    if (_unlockHdrIcon != null)
+                    {
+                        string hdrIconPath = storyLocked
+                            ? IconCommissionLockPath
+                            : (canAfford ? IconCommissionForgePath : IconCommissionWarningPath);
+                        _unlockHdrIcon.image = Resources.Load<Texture2D>(hdrIconPath);
+                    }
+
+                    if (_unlockStatusPillLbl != null)
+                    {
+                        _unlockStatusPillLbl.EnableInClassList("ace-unlock-status-pill--ok", canAfford);
+                        _unlockStatusPillLbl.EnableInClassList("ace-unlock-status-pill--short", !storyLocked && !canAfford);
+                        _unlockStatusPillLbl.EnableInClassList("ace-unlock-status-pill--story", storyLocked);
+                        _unlockStatusPillLbl.text = storyLocked
+                            ? (isPt ? "HISTÓRIA" : "STORY")
+                            : (canAfford
+                                ? (isPt ? "PRONTO" : "READY")
+                                : (isPt ? $"FALTAM {shortCount}" : $"{shortCount} SHORT"));
+                    }
+
                     if (storyLocked)
                     {
-                        _unlockCostsLbl.text = isPt
-                            ? $"🔒 Modo História Cósmico: Complete {inspected.RequiredCosmicStoryActLabelPt}"
-                            : $"🔒 Cosmic Story Mode: Complete {inspected.RequiredCosmicStoryActLabelEn}";
-                        _unlockCostsLbl.style.color = new Color(1.00f, 0.72f, 0.42f);
+                        if (_unlockColsHdr != null) _unlockColsHdr.style.display = DisplayStyle.None;
+                        if (_unlockRowsHost != null) _unlockRowsHost.style.display = DisplayStyle.None;
+                        if (_unlockCostsLbl != null)
+                        {
+                            _unlockCostsLbl.style.display = DisplayStyle.Flex;
+                            _unlockCostsLbl.text = isPt
+                                ? $"Modo História Cósmico: Complete {inspected.RequiredCosmicStoryActLabelPt}"
+                                : $"Cosmic Story Mode: Complete {inspected.RequiredCosmicStoryActLabelEn}";
+                        }
+                        if (_unlockHintLbl != null)
+                        {
+                            _unlockHintLbl.text = isPt
+                                ? "Conclua este ato no Modo História Cósmico para liberar a nave no Hangar."
+                                : "Complete this Cosmic Story Mode act to unlock this vessel in the Hangar.";
+                        }
                     }
                     else
                     {
-                        bool canAfford = PlayableShipCatalog.CanAffordUnlock(inspected, _session?.ResourceMine, _session?.Inventory);
-                        _unlockCostsLbl.text = isPt
-                            ? $"{inspected.UnlockSovereigns:N0} SOB  ·  {inspected.UnlockMetals} Metais  ·  {inspected.UnlockMinerals} Minerais  ·  {inspected.UnlockOrganic} Orgânica"
-                            : $"{inspected.UnlockSovereigns:N0} SOB  ·  {inspected.UnlockMetals} Metals  ·  {inspected.UnlockMinerals} Minerals  ·  {inspected.UnlockOrganic} Organic";
-                        _unlockCostsLbl.style.color = canAfford
-                            ? new Color(0.56f, 1.00f, 0.72f)
-                            : new Color(1.00f, 0.70f, 0.56f);
+                        if (_unlockColsHdr != null) _unlockColsHdr.style.display = DisplayStyle.Flex;
+                        if (_unlockRowsHost != null) _unlockRowsHost.style.display = DisplayStyle.Flex;
+                        if (_unlockCostsLbl != null) _unlockCostsLbl.style.display = DisplayStyle.None;
+
+                        ApplyResourceLedgerRows(_inlineReqRows, entries, isPt, isModal: false);
+
+                        if (_unlockHintLbl != null)
+                        {
+                            _unlockHintLbl.text = isPt
+                                ? "Dica: construir a nave equivalente na Frota Orbital também libera este chassi automaticamente."
+                                : "Tip: building the matching vessel in the Orbital Fleet also unlocks this chassis automatically.";
+                        }
                     }
+
+                    if (_unlockOpenModalBtn != null)
+                    {
+                        string btnLabel = storyLocked
+                            ? (isPt ? "VER REQUISITOS DA HISTÓRIA" : "VIEW STORY REQUIREMENTS")
+                            : (canAfford
+                                ? (isPt ? $"COMISSIONAR {inspected.Callsign} AGORA" : $"COMMISSION {inspected.Callsign} NOW")
+                                : (isPt ? "ABRIR MODAL DE CUSTOS" : "OPEN COST BREAKDOWN"));
+                        CosmicUi.SetButtonIconAndText(
+                            _unlockOpenModalBtn,
+                            storyLocked ? IconCommissionLockPath : IconCommissionForgePath,
+                            btnLabel,
+                            iconSizePx: 14f,
+                            gapPx: 6f);
+                    }
+                }
+            }
+
+            if (IsCommissionModalOpen && string.Equals(_commissionModalShipId, inspected.ShipId, StringComparison.OrdinalIgnoreCase))
+            {
+                if (unlocked)
+                    TryCloseCommissionModal();
+                else
+                    RefreshCommissionModal();
+            }
+        }
+
+        private bool IsShipStoryLocked(PlayableShipDefinition def)
+        {
+            return def != null
+                && !string.IsNullOrEmpty(def.RequiredCosmicStoryActId)
+                && (_session?.CosmicStory == null || !_session.CosmicStory.IsActCompleted(def.RequiredCosmicStoryActId));
+        }
+
+        private static int CountShortEntries(CommissionResourceEntry[] entries)
+        {
+            int count = 0;
+            if (entries == null) return 0;
+            for (int i = 0; i < entries.Length; i++)
+                if (!entries[i].IsSufficient) count++;
+            return count;
+        }
+
+        private static void ApplyResourceLedgerRows(ResourceLedgerRowWidgets[] rows, CommissionResourceEntry[] entries, bool isPt, bool isModal)
+        {
+            if (rows == null || entries == null) return;
+            int n = Mathf.Min(rows.Length, entries.Length);
+            string rowPrefix = isModal ? "ace-comm-row" : "ace-req-row";
+            string ownedPrefix = isModal ? "ace-comm-row-owned" : "ace-req-owned";
+            string fillPrefix = isModal ? "ace-comm-prog-fill" : "ace-req-prog-fill";
+
+            for (int i = 0; i < n; i++)
+            {
+                var row = rows[i];
+                if (row == null) continue;
+                var e = entries[i];
+                bool ok = e.IsSufficient;
+
+                if (row.Icon != null)
+                    row.Icon.image = Resources.Load<Texture2D>(e.IconPath);
+
+                if (row.NameLbl != null)
+                {
+                    row.NameLbl.text = !isModal && e.Key == "sob"
+                        ? (isPt ? "Soberanos" : "Sovereigns")
+                        : (isPt ? e.NamePt : e.NameEn);
+                }
+
+                if (row.PriceLbl != null)
+                    row.PriceLbl.text = $"{e.Cost:N0}";
+
+                if (row.OwnedLbl != null)
+                {
+                    row.OwnedLbl.text = $"{e.Owned:N0}";
+                    row.OwnedLbl.EnableInClassList(ownedPrefix + "--ok", ok);
+                    row.OwnedLbl.EnableInClassList(ownedPrefix + "--short", !ok);
+                }
+
+                if (row.Root != null)
+                {
+                    row.Root.EnableInClassList(rowPrefix + "--ok", ok);
+                    row.Root.EnableInClassList(rowPrefix + "--short", !ok);
+                }
+
+                if (row.ProgFill != null)
+                {
+                    row.ProgFill.style.width = Length.Percent(e.Coverage01 * 100f);
+                    row.ProgFill.EnableInClassList(fillPrefix + "--ok", ok);
+                    row.ProgFill.EnableInClassList(fillPrefix + "--short", !ok);
+                }
+
+                if (row.StatusBadgeLbl != null)
+                {
+                    row.StatusBadgeLbl.text = ok ? "OK" : $"-{e.Missing:N0}";
+                    row.StatusBadgeLbl.EnableInClassList("ace-comm-row-badge--ok", ok);
+                    row.StatusBadgeLbl.EnableInClassList("ace-comm-row-badge--short", !ok);
                 }
             }
         }
@@ -1150,13 +1693,21 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!unlocked)
             {
-                bool canAfford = PlayableShipCatalog.CanAffordUnlock(inspected, _session?.ResourceMine, _session?.Inventory);
+                bool storyLocked = IsShipStoryLocked(inspected);
+                bool canAfford = !storyLocked && PlayableShipCatalog.CanAffordUnlock(inspected, _session?.ResourceMine, _session?.Inventory);
                 if (_secondaryCtaBtn != null) _secondaryCtaBtn.style.display = DisplayStyle.None;
                 if (_primaryCtaBtn != null)
                 {
-                    _primaryCtaBtn.text = LocalizationCatalog.T(
-                        $"🔓 CONSTRUIR {inspected.Callsign} ({inspected.UnlockSovereigns:N0} SOB)",
-                        $"🔓 COMMISSION {inspected.Callsign} ({inspected.UnlockSovereigns:N0} SOB)");
+                    CosmicUi.SetButtonIconAndText(
+                        _primaryCtaBtn,
+                        storyLocked ? IconCommissionLockPath : IconCommissionForgePath,
+                        storyLocked
+                            ? LocalizationCatalog.T($"REQUISITO DE HISTÓRIA · {inspected.Callsign}", $"STORY LOCKED · {inspected.Callsign}")
+                            : LocalizationCatalog.T(
+                                $"CONSTRUIR {inspected.Callsign} ({inspected.UnlockSovereigns:N0} SOB)",
+                                $"COMMISSION {inspected.Callsign} ({inspected.UnlockSovereigns:N0} SOB)"),
+                        iconSizePx: 18f,
+                        gapPx: 8f);
                     _primaryCtaBtn.EnableInClassList("ace-cta-launch--disabled", !canAfford);
                 }
             }
@@ -1171,9 +1722,14 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 if (_primaryCtaBtn != null)
                 {
-                    _primaryCtaBtn.text = LocalizationCatalog.T(
-                        $"🚀 EQUIPAR {inspected.Callsign} & DECOLAR",
-                        $"🚀 EQUIP {inspected.Callsign} & LAUNCH");
+                    CosmicUi.SetButtonIconAndText(
+                        _primaryCtaBtn,
+                        CosmicUi.IconUiLaunchShip,
+                        LocalizationCatalog.T(
+                            $"EQUIPAR {inspected.Callsign} & DECOLAR",
+                            $"EQUIP {inspected.Callsign} & LAUNCH"),
+                        iconSizePx: 22f,
+                        gapPx: 9f);
                     _primaryCtaBtn.RemoveFromClassList("ace-cta-launch--disabled");
                 }
             }
@@ -1182,9 +1738,14 @@ namespace PlanetDiscover.Presentation.UI
                 if (_secondaryCtaBtn != null) _secondaryCtaBtn.style.display = DisplayStyle.None;
                 if (_primaryCtaBtn != null)
                 {
-                    _primaryCtaBtn.text = LocalizationCatalog.T(
-                        $"🚀 DECOLAR COM {inspected.Callsign}!",
-                        $"🚀 LAUNCH IN {inspected.Callsign}!");
+                    CosmicUi.SetButtonIconAndText(
+                        _primaryCtaBtn,
+                        CosmicUi.IconUiLaunchShip,
+                        LocalizationCatalog.T(
+                            $"DECOLAR COM {inspected.Callsign}!",
+                            $"LAUNCH IN {inspected.Callsign}!"),
+                        iconSizePx: 22f,
+                        gapPx: 9f);
                     _primaryCtaBtn.RemoveFromClassList("ace-cta-launch--disabled");
                 }
             }
@@ -1196,7 +1757,10 @@ namespace PlanetDiscover.Presentation.UI
             foreach (var kv in _camPresetBtns)
                 kv.Value.EnableInClassList("ace-cam-btn--active", kv.Key == cur);
             if (_autoSpinBtn != null && _stage3D != null)
-                _autoSpinBtn.EnableInClassList("ace-cam-btn--active", _stage3D.AutoSpinEnabled);
+            {
+                _autoSpinBtn.EnableInClassList("ace-cam-btn--spin-on", _stage3D.AutoSpinEnabled);
+                _autoSpinBtn.EnableInClassList("ace-cam-btn--active", false);
+            }
         }
 
         private void HandleSecondaryCtaClicked()
@@ -1224,14 +1788,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!unlocked)
             {
-                var res = _session.UnlockPilotShip(inspected.ShipId, autoSelect: true);
-                SetFeedback(res.Message, isError: !res.Ok);
-                if (res.Ok)
-                {
-                    _stage3D?.TriggerIgnitionPulse();
-                    _onActiveShipChanged?.Invoke(_session.GetActivePilotShip());
-                    RefreshAll(triggerSweep: false);
-                }
+                OpenCommissionModal(inspected.ShipId);
                 return;
             }
 
@@ -1251,11 +1808,225 @@ namespace PlanetDiscover.Presentation.UI
             _onLaunchSpaceFlight?.Invoke();
         }
 
+        /// <summary>Abre o modal AAA centralizado de Comissionamento exibindo Preço vs. Você Tem de forma organizada.</summary>
+        public void OpenCommissionModal(string shipId = null)
+        {
+            EnsureBuilt();
+            if (_commOverlay == null) return;
+
+            string targetId = !string.IsNullOrEmpty(shipId) ? shipId : _inspectedShipId;
+            var def = PlayableShipCatalog.TryGetExact(targetId) ?? PlayableShipCatalog.Get(_inspectedShipId);
+            if (def == null) return;
+
+            if (_session?.Hangar != null && PlayableShipCatalog.IsUnlocked(_session.Hangar, def.ShipId))
+            {
+                TryCloseCommissionModal();
+                return;
+            }
+
+            _commissionModalShipId = def.ShipId;
+            RefreshCommissionModal();
+            _commOverlay.style.display = DisplayStyle.Flex;
+            _commOverlay.BringToFront();
+            SfxBus.RaisePanel("hangar_ship_commission", true);
+        }
+
+        /// <summary>Fecha o modal AAA de Comissionamento se estiver aberto. Retorna true se consumiu o fechamento.</summary>
+        public bool TryCloseCommissionModal()
+        {
+            if (_commOverlay == null || _commOverlay.style.display != DisplayStyle.Flex)
+                return false;
+
+            _commOverlay.style.display = DisplayStyle.None;
+            _commissionModalShipId = null;
+            SfxBus.RaisePanel("hangar_ship_commission", false);
+            return true;
+        }
+
+        private void RefreshCommissionModal()
+        {
+            if (_commModal == null) return;
+            var def = PlayableShipCatalog.TryGetExact(_commissionModalShipId) ?? PlayableShipCatalog.Get(_inspectedShipId);
+            if (def == null) return;
+
+            bool isPt = LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+            bool storyLocked = IsShipStoryLocked(def);
+            var entries = BuildResourceRequirements(def, _session);
+            int shortCount = CountShortEntries(entries);
+            bool canAfford = !storyLocked && shortCount == 0;
+
+            _commModal.EnableInClassList("ace-comm-modal--ready", canAfford);
+            _commModal.EnableInClassList("ace-comm-modal--insufficient", !storyLocked && !canAfford);
+            _commModal.EnableInClassList("ace-comm-modal--story", storyLocked);
+
+            if (_commPortraitFrame != null)
+            {
+                var accent = new Color(def.AccentR, def.AccentG, def.AccentB, 0.72f);
+                _commPortraitFrame.style.borderTopColor = accent;
+                _commPortraitFrame.style.borderBottomColor = accent;
+                _commPortraitFrame.style.borderLeftColor = accent;
+                _commPortraitFrame.style.borderRightColor = accent;
+            }
+
+            if (_commPortraitImg != null)
+            {
+                Texture2D portrait = !string.IsNullOrEmpty(def.PortraitResourcePath)
+                    ? Resources.Load<Texture2D>(def.PortraitResourcePath)
+                    : null;
+                _commPortraitImg.image = portrait != null ? portrait : Resources.Load<Texture2D>(IconCommissionForgePath);
+            }
+
+            if (_commKickerLbl != null)
+            {
+                _commKickerLbl.EnableInClassList("ace-comm-kicker--ok", canAfford);
+                _commKickerLbl.EnableInClassList("ace-comm-kicker--short", !storyLocked && !canAfford);
+                _commKickerLbl.EnableInClassList("ace-comm-kicker--story", storyLocked);
+                _commKickerLbl.text = storyLocked
+                    ? (isPt ? "COMISSIONAMENTO BLOQUEADO POR HISTÓRIA" : "STORY-LOCKED COMMISSIONING")
+                    : (canAfford
+                        ? (isPt ? "PRONTO PARA COMISSIONAR NO HANGAR" : "READY FOR HANGAR COMMISSIONING")
+                        : (isPt ? "RECURSOS INSUFICIENTES PARA COMISSIONAR" : "INSUFFICIENT RESOURCES TO COMMISSION"));
+            }
+
+            if (_commShipNameLbl != null)
+                _commShipNameLbl.text = $"{def.Callsign} — {(isPt ? def.NamePt : def.NameEn)}";
+
+            if (_commShipMetaLbl != null)
+            {
+                var loadout = _session?.GetOrCreateMothershipLoadout();
+                var previewStats = PlayableShipCatalog.ApplyHullModifiers(MothershipLoadoutSystem.ComputeStats(loadout), def);
+                string role = isPt ? def.RoleTagPt : def.RoleTagEn;
+                _commShipMetaLbl.text = $"TIER {def.Tier} · {role} · {previewStats.CombatPower:N0} CP";
+            }
+
+            if (_commStatusEmblem != null)
+            {
+                string emblemPath = storyLocked
+                    ? IconCommissionLockPath
+                    : (canAfford ? IconCommissionForgePath : IconCommissionWarningPath);
+                _commStatusEmblem.image = Resources.Load<Texture2D>(emblemPath);
+            }
+
+            if (_commBanner != null && _commBannerLbl != null)
+            {
+                _commBanner.EnableInClassList("ace-comm-banner--ready", canAfford);
+                _commBanner.EnableInClassList("ace-comm-banner--short", !storyLocked && !canAfford);
+                _commBanner.EnableInClassList("ace-comm-banner--story", storyLocked);
+
+                if (storyLocked)
+                {
+                    _commBannerLbl.text = isPt
+                        ? $"Requisito de Campanha: conclua {def.RequiredCosmicStoryActLabelPt} no Modo História Cósmico."
+                        : $"Campaign Requirement: complete {def.RequiredCosmicStoryActLabelEn} in Cosmic Story Mode.";
+                }
+                else if (canAfford)
+                {
+                    _commBannerLbl.text = isPt
+                        ? $"Todos os recursos estão disponíveis! Confirme para comissionar e equipar {def.Callsign} imediatamente no Hangar."
+                        : $"All required resources are available! Confirm to commission and equip {def.Callsign} immediately in the Hangar.";
+                }
+                else
+                {
+                    _commBannerLbl.text = isPt
+                        ? $"Faltam {shortCount} de {entries.Length} recursos para comissionar {def.Callsign}. Confira preço vs. saldo:"
+                        : $"Missing {shortCount} of {entries.Length} resources to commission {def.Callsign}. Check price vs. balance:";
+                }
+            }
+
+            if (_commTableHdr != null)
+                _commTableHdr.style.display = storyLocked ? DisplayStyle.None : DisplayStyle.Flex;
+            if (_commRowsHost != null)
+                _commRowsHost.style.display = storyLocked ? DisplayStyle.None : DisplayStyle.Flex;
+
+            if (!storyLocked)
+                ApplyResourceLedgerRows(_modalReqRows, entries, isPt, isModal: true);
+
+            if (_commTipLbl != null)
+            {
+                _commTipLbl.text = storyLocked
+                    ? (isPt
+                        ? "Dica: avance na campanha espacial no Terminal de História Cósmica para liberar os chassis lendários."
+                        : "Tip: advance the space campaign at the Cosmic Story Terminal to unlock legendary hulls.")
+                    : (isPt
+                        ? "Dica: você pode coletar Metais, Minerais e Orgânica em missões, minas planetárias ou construir a nave equivalente na Frota Orbital."
+                        : "Tip: gather Metals, Minerals, and Organic Matter from missions and planetary mines, or build the matching vessel in the Orbital Fleet.");
+            }
+
+            if (_commFleetOrStoryBtn != null)
+            {
+                bool showStoryBtn = storyLocked && _onOpenCosmicStory != null;
+                bool showFleetBtn = !storyLocked && !canAfford && _onOpenFleetBuilder != null;
+                _commFleetOrStoryBtn.style.display = (showStoryBtn || showFleetBtn) ? DisplayStyle.Flex : DisplayStyle.None;
+                if (showStoryBtn)
+                    _commFleetOrStoryBtn.text = isPt ? "ABRIR MODO HISTÓRIA" : "OPEN STORY MODE";
+                else if (showFleetBtn)
+                    _commFleetOrStoryBtn.text = isPt ? "ABRIR FROTA ORBITAL" : "OPEN ORBITAL FLEET";
+            }
+
+            if (_commCloseBtn != null)
+            {
+                _commCloseBtn.text = canAfford
+                    ? (isPt ? "CANCELAR" : "CANCEL")
+                    : (isPt ? "FECHAR" : "CLOSE");
+            }
+
+            if (_commConfirmBtn != null)
+            {
+                _commConfirmBtn.style.display = canAfford ? DisplayStyle.Flex : DisplayStyle.None;
+                if (canAfford)
+                {
+                    CosmicUi.SetButtonIconAndText(
+                        _commConfirmBtn,
+                        IconCommissionForgePath,
+                        isPt ? $"CONFIRMAR COMISSIONAMENTO ({def.Callsign})" : $"CONFIRM COMMISSIONING ({def.Callsign})",
+                        iconSizePx: 18f,
+                        gapPx: 8f);
+                }
+            }
+        }
+
+        private void HandleCommissionModalShortcutClicked()
+        {
+            UIInputBlocker.SwallowPointer();
+            var def = PlayableShipCatalog.TryGetExact(_commissionModalShipId);
+            bool storyLocked = IsShipStoryLocked(def);
+            TryCloseCommissionModal();
+            Hide();
+            if (storyLocked)
+                _onOpenCosmicStory?.Invoke();
+            else
+                _onOpenFleetBuilder?.Invoke();
+        }
+
+        /// <summary>Executa a compra/comissionamento da nave atualmente aberta no modal de Comissionamento.</summary>
+        public PlayableShipActionResult ConfirmCommissionFromModal()
+        {
+            UIInputBlocker.SwallowPointer();
+            if (_session == null || string.IsNullOrEmpty(_commissionModalShipId))
+                return new PlayableShipActionResult { Ok = false, Message = "No ship selected." };
+
+            var res = _session.UnlockPilotShip(_commissionModalShipId, autoSelect: true);
+            SetFeedback(res.Message, isError: !res.Ok);
+            if (res.Ok)
+            {
+                TryCloseCommissionModal();
+                _stage3D?.TriggerIgnitionPulse();
+                _onActiveShipChanged?.Invoke(_session.GetActivePilotShip());
+                RefreshAll(triggerSweep: false);
+            }
+            else
+            {
+                RefreshCommissionModal();
+            }
+            return res;
+        }
+
         private void SetFeedback(string message, bool isError)
         {
             if (_feedbackLbl == null) return;
             _feedbackLbl.text = message ?? "";
             _feedbackLbl.EnableInClassList("ace-feedback-lbl--err", isError);
+            _feedbackPill?.EnableInClassList("ace-feedback-pill--err", isError);
         }
 
         private static string ResolveModuleName(string itemId, string fallback)

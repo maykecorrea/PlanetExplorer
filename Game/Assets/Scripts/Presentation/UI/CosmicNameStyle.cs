@@ -27,9 +27,8 @@ namespace PlanetDiscover.Presentation.UI
             label.style.unityFontStyleAndWeight = FontStyle.Normal; // a fonte já é Bold nativa (sem negrito sintético borrado)
             label.style.color = NameGold;
             label.style.letterSpacing = Mathf.Max(0.5f, fontSize * 0.04f);
-            label.style.unityTextOutlineWidth = Mathf.Clamp(fontSize * 0.045f, 0.6f, 1.6f);
-            label.style.unityTextOutlineColor = NameOutline;
-            label.style.textShadow = new TextShadow { offset = Vector2.zero, blurRadius = Mathf.Max(6f, fontSize * 0.5f), color = NameGlow };
+            label.style.unityTextOutlineWidth = 0f;
+            label.style.textShadow = new TextShadow { offset = new Vector2(0f, 1.5f), blurRadius = Mathf.Max(6f, fontSize * 0.42f), color = NameGlow };
         }
     }
 }

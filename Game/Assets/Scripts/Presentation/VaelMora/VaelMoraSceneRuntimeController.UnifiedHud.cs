@@ -295,7 +295,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             BindVaelMoraSessionStateChanged();
             SyncVaelMoraActivePartyInWorld();
 
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
 
             var cGo = new GameObject("VaelMoraUnifiedHudCanvas");
             cGo.transform.SetParent(transform, false);

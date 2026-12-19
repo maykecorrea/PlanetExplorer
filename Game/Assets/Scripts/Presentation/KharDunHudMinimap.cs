@@ -207,10 +207,10 @@ namespace PlanetDiscover.Presentation
             RefreshBeamButtonVisibility();
         }
 
-        /// <summary>Seta de bússola 8-direções (relativa à câmera do minimapa) ou "◎" quando já está em cima do objetivo.</summary>
+        /// <summary>Seta de bússola 8-direções (relativa à câmera do minimapa) ou "●" quando já está em cima do objetivo.</summary>
         public static string CompassArrowForLocalDirection(Vector2 localDir, float distanceMeters)
         {
-            if (distanceMeters < 5f || localDir.sqrMagnitude < 1e-4f) return "◎";
+            if (distanceMeters < 5f || localDir.sqrMagnitude < 1e-4f) return "●";
             // localDir: +Y = frente da câmera (topo do minimapa), +X = direita da câmera
             float deg = Mathf.Atan2(localDir.x, localDir.y) * Mathf.Rad2Deg;
             if (deg < 0f) deg += 360f;
@@ -277,7 +277,7 @@ namespace PlanetDiscover.Presentation
             go.transform.SetParent(canvasRoot, false);
             var mm = go.GetComponent<KharDunHudMinimap>();
             mm._src = source;
-            mm._font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            mm._font = font != null ? font : PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             mm.BuildUi();
             mm.Rebake(force: true);
             mm.ApplyMode();
@@ -297,7 +297,7 @@ namespace PlanetDiscover.Presentation
             go.transform.SetParent(canvasRoot, false);
             var mm = go.GetComponent<KharDunHudMinimap>();
             mm._src = source;
-            mm._font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            mm._font = font != null ? font : PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             mm.BuildUi();
             onDone?.Invoke(mm);
             PlanetDiscover.Presentation.Loading.FrameTag.Init = "mm.ui";

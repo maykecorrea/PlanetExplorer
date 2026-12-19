@@ -616,7 +616,7 @@ namespace PlanetDiscover.Core.Items
             }
 
             string itemName = primaryDef != null ? primaryDef.Name : primaryItemId;
-            string prefix = isSuper ? "👑 SUPER BAÚ (3×)" : "📦 BAÚ";
+            string prefix = isSuper ? "SUPER BAÚ (3×)" : "BAÚ";
             string pctJackpot = isSuper ? "0,3%" : "0,1%";
             string pctEpic = isSuper ? "3%" : "1%";
             string pctRare = isSuper ? "15%" : "5%";

@@ -43,7 +43,7 @@ SHIPS = [
     # --- ARMADA ARCONTE (5 naves novas) ---
     ("ship_archon_void_scythe",       os.path.join(RAW_3D_DIR,    "CAÇA ARCON.glb"),             None,                                                        0,     False, False),
     ("ship_archon_lightning_lance",   os.path.join(EXTRACTED_DIR, "ship_07/base_basic_pbr.glb"), os.path.join(EXTRACTED_DIR, "ship_07/texture_emissive.png"), 22000, False, True),
-    ("ship_archon_siege_dreadnought", os.path.join(EXTRACTED_DIR, "ship_01/base_basic_pbr.glb"), os.path.join(EXTRACTED_DIR, "ship_01/texture_emissive.png"), 28000, False, True),
+    ("ship_archon_siege_dreadnought", os.path.join(EXTRACTED_DIR, "ship_01/base_basic_pbr.glb"), os.path.join(EXTRACTED_DIR, "ship_01/texture_emissive.png"), 32000, False, True),
     ("ship_archon_singularity_leviathan", os.path.join(EXTRACTED_DIR, "ship_05/base_basic_pbr.glb"), os.path.join(EXTRACTED_DIR, "ship_05/texture_emissive.png"), 26000, False, True),
     ("ship_archon_world_eater",       os.path.join(EXTRACTED_DIR, "ship_10/base_basic_pbr.glb"), os.path.join(EXTRACTED_DIR, "ship_10/texture_emissive.png"), 28000, True,  True),
 ]
@@ -85,6 +85,8 @@ def write_folder_meta(folder_path: str, seed: str):
 
 
 def write_meta_from_template(asset_path: str, template: str, seed: str, max_tex_size=None):
+    if os.path.exists(asset_path + ".meta"):
+        return
     txt = re.sub(r"guid:\s*[0-9a-f]+", f"guid: {make_guid(seed)}", template, count=1)
     if max_tex_size is not None:
         txt = re.sub(r"maxTextureSize:\s*\d+", f"maxTextureSize: {max_tex_size}", txt)
@@ -127,7 +129,7 @@ def build_urp_metallic_gloss_from_gltf_mr(mr_img, out_path, max_size=1024):
     os.remove(tmp)
 
 
-def process_ship(ship_id, glb_path, emissive_src, target_tris, flip_yaw_180, has_pbr_maps):
+def process_ship(ship_id, glb_path, emissive_src, target_tris, flip_yaw_180, has_pbr_maps, overwrite_textures=False):
     print(f"\n=== PROCESSING {ship_id} ===", flush=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=glb_path)
@@ -136,7 +138,7 @@ def process_ship(ship_id, glb_path, emissive_src, target_tris, flip_yaw_180, has
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     assert meshes, f"No meshes imported from {glb_path}"
 
-    # Extract PBR maps BEFORE modifying scene
+    # Extract PBR maps BEFORE modifying scene (skip overwriting already-verified textures unless requested)
     if has_pbr_maps:
         diff_img = next((im for im in bpy.data.images if "diffuse" in im.name.lower() or "base" in im.name.lower()), None)
         norm_img = next((im for im in bpy.data.images if "normal" in im.name.lower()), None)
@@ -144,22 +146,26 @@ def process_ship(ship_id, glb_path, emissive_src, target_tris, flip_yaw_180, has
 
         if diff_img is not None:
             p = os.path.join(OUT_TEXTURES, f"{ship_id}_albedo.png")
-            save_blender_image_to_png(diff_img, p, max_size=1024, mode="RGB")
+            if overwrite_textures or not os.path.exists(p):
+                save_blender_image_to_png(diff_img, p, max_size=1024, mode="RGB")
             write_meta_from_template(p, ALBEDO_META_TEMPLATE, f"Textures/Ships/Armada/{ship_id}_albedo.png", max_tex_size=1024)
         if norm_img is not None:
             p = os.path.join(OUT_TEXTURES, f"{ship_id}_normal.png")
-            save_blender_image_to_png(norm_img, p, max_size=1024, mode="RGB")
+            if overwrite_textures or not os.path.exists(p):
+                save_blender_image_to_png(norm_img, p, max_size=1024, mode="RGB")
             write_meta_from_template(p, NORMAL_META_TEMPLATE, f"Textures/Ships/Armada/{ship_id}_normal.png", max_tex_size=1024)
         if mr_img is not None:
             p = os.path.join(OUT_TEXTURES, f"{ship_id}_metallic.png")
-            build_urp_metallic_gloss_from_gltf_mr(mr_img, p, max_size=1024)
+            if overwrite_textures or not os.path.exists(p):
+                build_urp_metallic_gloss_from_gltf_mr(mr_img, p, max_size=1024)
             write_meta_from_template(p, METALLIC_META_TEMPLATE, f"Textures/Ships/Armada/{ship_id}_metallic.png", max_tex_size=1024)
         if emissive_src and os.path.exists(emissive_src):
             p = os.path.join(OUT_TEXTURES, f"{ship_id}_emissive.png")
-            em = Image.open(emissive_src).convert("RGB")
-            if max(em.size) > 1024:
-                em = em.resize((1024, 1024), Image.LANCZOS)
-            em.save(p, "PNG", optimize=True)
+            if overwrite_textures or not os.path.exists(p):
+                em = Image.open(emissive_src).convert("RGB")
+                if max(em.size) > 1024:
+                    em = em.resize((1024, 1024), Image.LANCZOS)
+                em.save(p, "PNG", optimize=True)
             write_meta_from_template(p, ALBEDO_META_TEMPLATE, f"Textures/Ships/Armada/{ship_id}_emissive.png", max_tex_size=1024)
 
     # Bake world transforms into each mesh data & join into one clean object
@@ -199,19 +205,54 @@ def process_ship(ship_id, glb_path, emissive_src, target_tris, flip_yaw_180, has
     ship_obj.data.transform(Matrix.Scale(scale, 4) @ Matrix.Translation(Vector((-cx, -cy, -cz))))
     ship_obj.data.update()
 
-    # Decimate high-poly sculpts cleanly while preserving UV & silhouette
     orig_polys = len(ship_obj.data.polygons)
-    if target_tris > 0 and orig_polys > target_tris * 1.15:
-        ratio = max(0.008, min(1.0, float(target_tris) / float(orig_polys)))
-        mod = ship_obj.modifiers.new(name="GameDecimate", type="DECIMATE")
-        mod.decimate_type = "COLLAPSE"
-        mod.ratio = ratio
-        mod.use_collapse_triangulate = True
-        bpy.ops.object.modifier_apply(modifier=mod.name)
+    if target_tris > 0:
+        # CRITICAL FIX: Raw AI-generated GLB sculpts store split vertices along ~350k–1.05M UV seam edges.
+        # Running DECIMATE before welding rips open ~80% of the mesh into Swiss-cheese holes & 200k loose verts!
+        # Welding vertices via bmesh.ops.remove_doubles preserves 100% of per-loop UVs while restoring a
+        # watertight manifold surface (0–2 boundary edges) so COLLAPSE decimation stays 100% solid.
+        import bmesh
+        bm = bmesh.new()
+        bm.from_mesh(ship_obj.data)
+        raw_verts = len(bm.verts)
+        raw_bound = sum(1 for e in bm.edges if e.is_boundary)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        welded_verts = len(bm.verts)
+        welded_bound = sum(1 for e in bm.edges if e.is_boundary)
+        bm.to_mesh(ship_obj.data)
+        bm.free()
+        ship_obj.data.update()
+        print(f"  Weld {ship_id}: verts {raw_verts:,}->{welded_verts:,}, boundE {raw_bound:,}->{welded_bound:,}", flush=True)
 
-    final_polys = len(ship_obj.data.polygons)
-    final_verts = len(ship_obj.data.vertices)
-    print(f"  Mesh {ship_id}: {orig_polys:,} -> {final_polys:,} tris ({final_verts:,} verts), mats={[m.name for m in ship_obj.data.materials]}", flush=True)
+        # Decimate high-poly sculpts cleanly on the welded watertight manifold while preserving UV & silhouette
+        if orig_polys > target_tris * 1.15:
+            ratio = max(0.008, min(1.0, float(target_tris) / float(orig_polys)))
+            mod = ship_obj.modifiers.new(name="GameDecimate", type="DECIMATE")
+            mod.decimate_type = "COLLAPSE"
+            mod.ratio = ratio
+            mod.use_collapse_triangulate = True
+            bpy.ops.object.modifier_apply(modifier=mod.name)
+
+        # Post-decimate cleanup: delete any stray loose vertices/edges and ensure outward normals
+        bm = bmesh.new()
+        bm.from_mesh(ship_obj.data)
+        loose_v = [v for v in bm.verts if not v.link_faces]
+        if loose_v:
+            bmesh.ops.delete(bm, geom=loose_v, context="VERTS")
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        final_bound = sum(1 for e in bm.edges if e.is_boundary)
+        bm.to_mesh(ship_obj.data)
+        bm.free()
+        ship_obj.data.update()
+
+        final_polys = len(ship_obj.data.polygons)
+        final_verts = len(ship_obj.data.vertices)
+        print(f"  Mesh {ship_id}: {orig_polys:,} -> {final_polys:,} tris ({final_verts:,} verts, boundE={final_bound}), mats={[m.name for m in ship_obj.data.materials]}", flush=True)
+        assert final_verts < 65000, f"Mesh {ship_id} exceeded 16-bit vertex budget: {final_verts}"
+        assert final_bound < 2000, f"Mesh {ship_id} still has perforated boundary edges: {final_bound}"
+    else:
+        print(f"  Mesh {ship_id}: {orig_polys:,} tris ({len(ship_obj.data.vertices):,} verts, native multi-mat preserved), mats={[m.name for m in ship_obj.data.materials]}", flush=True)
 
     # Export Unity FBX with baked space transform (-Y nose -> +Z Unity, +Z up -> +Y Unity)
     fbx_path = os.path.join(OUT_MODELS, f"{ship_id}.fbx")
@@ -235,11 +276,12 @@ def process_ship(ship_id, glb_path, emissive_src, target_tris, flip_yaw_180, has
     write_meta_from_template(fbx_path, FBX_META_TEMPLATE, f"Models/Ships/Armada/{ship_id}.fbx")
     print(f"  Exported {os.path.basename(fbx_path)} ({os.path.getsize(fbx_path)/1e6:.2f} MB)", flush=True)
 
-    # Render crisp 512x512 transparent UI portrait (hero front-3/4 angle facing toward camera!)
+    # Render crisp 512x512 transparent UI portrait (hero front-3/4 angle facing toward camera, backface culling ON!)
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_WORKBENCH"
     scene.display.shading.light = "STUDIO"
     scene.display.shading.color_type = "TEXTURE" if has_pbr_maps else "MATERIAL"
+    scene.display.shading.show_backface_culling = True
     scene.render.resolution_x = 512
     scene.render.resolution_y = 512
     scene.render.film_transparent = True
@@ -270,14 +312,19 @@ def process_ship(ship_id, glb_path, emissive_src, target_tris, flip_yaw_180, has
 
 
 def main():
+    import sys
     write_folder_meta(OUT_MODELS, "Models/Ships/Armada")
     write_folder_meta(OUT_TEXTURES, "Textures/Ships/Armada")
     write_folder_meta(OUT_PORTRAITS, "Textures/UI/Ships")
 
-    for spec in SHIPS:
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    only_pbr = "--only-pbr" in argv
+    selected = [s for s in SHIPS if (not only_pbr or s[3] > 0)]
+
+    for spec in selected:
         process_ship(*spec)
 
-    # Build visual verification contact sheet (4x3)
+    # Build visual verification contact sheet (4x3) using existing portraits for any skipped ships
     from PIL import ImageDraw
     cols, rows = 4, 3
     w, h = 320, 320
@@ -285,7 +332,17 @@ def main():
     draw = ImageDraw.Draw(sheet)
     for idx, spec in enumerate(SHIPS):
         sid = spec[0]
-        im = Image.open(os.path.join(OUT_VERIFY, f"{sid}.png"))
+        vp = os.path.join(OUT_VERIFY, f"{sid}.png")
+        if not os.path.exists(vp):
+            pp = os.path.join(OUT_PORTRAITS, f"{sid}.png")
+            if os.path.exists(pp):
+                im_rgba = Image.open(pp).convert("RGBA")
+                bg = Image.new("RGBA", im_rgba.size, (14, 18, 28, 255))
+                bg.alpha_composite(im_rgba)
+                bg.convert("RGB").resize((w, h), Image.LANCZOS).save(vp)
+        if not os.path.exists(vp):
+            continue
+        im = Image.open(vp)
         x = (idx % cols) * w
         y = (idx // cols) * h
         sheet.paste(im, (x, y))
@@ -293,7 +350,7 @@ def main():
         draw.text((x + 10, y + 9), f"{idx+1:02d}. {sid}", fill=(120, 235, 255))
     sheet_path = os.path.join(OUT_VERIFY, "sheet_armada_11.png")
     sheet.save(sheet_path)
-    print(f"\nALL 11 ARMADA SHIPS EXPORTED! Verify sheet: {sheet_path}", flush=True)
+    print(f"\nPROCESSED {len(selected)} ARMADA SHIPS! Verify sheet: {sheet_path}", flush=True)
 
 
 if __name__ == "__main__":

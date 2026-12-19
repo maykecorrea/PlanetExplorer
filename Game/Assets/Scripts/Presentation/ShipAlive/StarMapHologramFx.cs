@@ -321,7 +321,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
 
             var orbitMat = ShipAliveKit.Energy("Holo_Orbit", new Color(0.20f, 0.88f, 1.42f, 1f), rim, 0f, speed: 0.06f, freq: 36f, sharp: 2f, baseLevel: 0.30f, alpha: 0.46f, edgeFade: 1f, endFade: 0f, noise: 0f);
             var currentOrbitMat = ShipAliveKit.Energy("Holo_OrbitCurrent", gold, new Color(1.80f, 1.50f, 0.75f, 1f), 0f, speed: 0.16f, freq: 12f, sharp: 2.4f, baseLevel: 0.48f, alpha: 0.82f, edgeFade: 1f, endFade: 0f, noise: 0f);
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
 
             var bodyLocal = new List<Vector3>(planets.Count);
             var flags = new List<bool>(planets.Count);

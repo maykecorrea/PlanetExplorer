@@ -121,8 +121,10 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(27, world.Bodies.Count, "Contagem canônica de 27 corpos (Sol + 26 planetas) permanece intacta.");
             var mothershipHub = world.GetBody(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId);
             Assert.IsNotNull(mothershipHub, "Nave-Mãe Planetária (Base Central) deve existir em OrbitalHubs.");
-            Assert.Greater(mothershipHub.DockingOrbitRadius, 40f);
+            Assert.GreaterOrEqual(mothershipHub.SurfaceRadius, 160f, "Nave-Mãe Planetária em órbita deve ser colossal.");
+            Assert.GreaterOrEqual(mothershipHub.DockingOrbitRadius, 280f, "Órbita de acoplagem deve acompanhar o raio colossal da Nave-Mãe Planetária.");
             Assert.Greater(mothershipHub.Velocity.Magnitude, 5f, "Nave-Mãe Planetária deve vagar/cruzar ativamente pelo espaço.");
+            Assert.Less(mothershipHub.Velocity.Magnitude, 12f, "Nave-Mãe Planetária deve cruzeirar suavemente e levemente lenta em órbita.");
 
             CosmicVec3 pos0 = mothershipHub.Position;
             for (int i = 0; i < 60; i++)

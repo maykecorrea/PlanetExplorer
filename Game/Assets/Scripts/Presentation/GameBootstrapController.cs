@@ -523,7 +523,7 @@ namespace PlanetDiscover.Presentation
         {
             if (droppedChest == null) return;
             ExclusiveUI?.Feedback?.ShowToast(
-                $"👑 SUPER BAÚ DO TESOURO DROPADO ({droppedChest.SourceEnemyName})! Clique no baú brilhante para abrir (3× raridade)!",
+                $"SUPER BAÚ DO TESOURO DROPADO ({droppedChest.SourceEnemyName})! Clique no baú brilhante para abrir (3× raridade)!",
                 CombatFeedbackStyle.AchievementToast,
                 4.2f);
             _dirtyVisual = true;
@@ -621,7 +621,7 @@ namespace PlanetDiscover.Presentation
                 if (superChestDropped)
                 {
                     ExclusiveUI.Feedback?.ShowToast(
-                        "👑 VITÓRIA + SUPER BAÚ DO TESOURO (3× CHANCE DE DROPS RAROS)!",
+                        "VITÓRIA + SUPER BAÚ DO TESOURO (3× CHANCE DE DROPS RAROS)!",
                         CombatFeedbackStyle.AchievementToast,
                         4.0f);
                 }
@@ -1569,7 +1569,7 @@ namespace PlanetDiscover.Presentation
                             _dirtyVisual = true;
                             RefreshVisualsNow();
                             _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, 2.8f));
-                            ExclusiveUI?.Feedback?.ShowToast("🕳️ MAPA 2: CAVERNA SUBTERRÂNEA DE KHAR-DÛN!", CombatFeedbackStyle.AchievementToast);
+                            ExclusiveUI?.Feedback?.ShowToast("MAPA 2: CAVERNA SUBTERRÂNEA DE KHAR-DÛN!", CombatFeedbackStyle.AchievementToast);
                         };
                         if (ExclusiveUI?.MapLoading != null)
                             ExclusiveUI.MapLoading.TransitionToMap(Session, "chapter01_khardun_cavern", enterCavernVisual);
@@ -1578,7 +1578,7 @@ namespace PlanetDiscover.Presentation
                     }
                     else if (fired == Chapter01TriggerKind.CollectFragment1Crystal)
                     {
-                        ExclusiveUI?.Feedback?.ShowToast("💎 FRAGMENTO 1 (CRISTAL DA MATÉRIA) COLETADO!", CombatFeedbackStyle.AchievementToast);
+                        ExclusiveUI?.Feedback?.ShowToast("FRAGMENTO 1 (CRISTAL DA MATÉRIA) COLETADO!", CombatFeedbackStyle.AchievementToast);
                     }
                     _dirtyVisual = true;
                 }
@@ -2156,7 +2156,7 @@ namespace PlanetDiscover.Presentation
                 !Session.CanAccessPlanetaryBase(DevModeController.IsDevModeEnabled))
             {
                 ExclusiveUI?.Feedback?.ShowToast(
-                    "🌍 Base Planetária bloqueada! Conquiste seu 1º planeta na galáxia para fundar sua Base.",
+                    "Base Planetária bloqueada! Conquiste seu 1º planeta na galáxia para fundar sua Base.",
                     CombatFeedbackStyle.AchievementToast,
                     3.0f);
                 if (Session.Journey != null && Session.Journey.MotherShipUnlocked)
@@ -2971,7 +2971,7 @@ namespace PlanetDiscover.Presentation
                 RefreshVisualsNow();
                 _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(0f, -1.5f, 1.2f));
                 _hud?.RefreshAll();
-                ExclusiveUI?.Feedback?.ShowToast("🧪 CENÁRIO BRANCO: Colinas Cubo + 3 Monstros + Party (1–5)!", CombatFeedbackStyle.AchievementToast);
+                ExclusiveUI?.Feedback?.ShowToast("CENÁRIO BRANCO: Colinas Cubo + 3 Monstros + Party (1–5)!", CombatFeedbackStyle.AchievementToast);
             };
 
             if (ExclusiveUI?.MapLoading != null)
@@ -3118,7 +3118,7 @@ namespace PlanetDiscover.Presentation
                 _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, Chapter01KharDunState.BaseFloorY));
                 ShowCurrentChapter01DialogueUI();
                 _hud?.RefreshAll();
-                ExclusiveUI?.Feedback?.ShowToast("🚀 FASE 1 — KHAR-DÛN: Sobreviva à queda e recupere o Cristal da Matéria!", CombatFeedbackStyle.AchievementToast, 3.2f);
+                ExclusiveUI?.Feedback?.ShowToast("FASE 1 — KHAR-DÛN: Sobreviva à queda e recupere o Cristal da Matéria!", CombatFeedbackStyle.AchievementToast, 3.2f);
             };
 
             if (ExclusiveUI?.MapLoading != null && Application.isPlaying)
@@ -3451,8 +3451,8 @@ namespace PlanetDiscover.Presentation
                 _hud?.RefreshAll();
                 ExclusiveUI?.Feedback?.ShowToast(
                     Session.IsPlanetaryBaseUnlocked
-                        ? $"🚀 {Session.CurrentSaveLocationLabel} — Base Planetária também disponível!"
-                        : $"🚀 {Session.CurrentSaveLocationLabel} — Conquiste seu 1º planeta para liberar a Base Planetária!",
+                        ? $"{Session.CurrentSaveLocationLabel} — Base Planetária também disponível!"
+                        : $"{Session.CurrentSaveLocationLabel} — Conquiste seu 1º planeta para liberar a Base Planetária!",
                     CombatFeedbackStyle.AchievementToast,
                     3.2f);
             };
@@ -3486,7 +3486,7 @@ namespace PlanetDiscover.Presentation
                 _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, Chapter01KharDunState.BaseFloorY));
                 ShowCurrentChapter01DialogueUI();
                 _hud?.RefreshAll();
-                ExclusiveUI?.Feedback?.ShowToast("🚀 CAPÍTULO I — KHAR-DÛN (MAPA 1): Saia da nave acidentada!", CombatFeedbackStyle.AchievementToast);
+                ExclusiveUI?.Feedback?.ShowToast("CAPÍTULO I — KHAR-DÛN (MAPA 1): Saia da nave acidentada!", CombatFeedbackStyle.AchievementToast);
             };
 
             if (ExclusiveUI?.MapLoading != null)

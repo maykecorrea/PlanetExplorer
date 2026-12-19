@@ -504,7 +504,7 @@ namespace PlanetDiscover.Core.Cosmos
         private const float CosmicHubStartAngle = 5.60f;
         private const float PlanetaryMothershipSemiMajor = 2650f;
         private const float PlanetaryMothershipStartAngle = 4.65f;
-        private const float PlanetaryMothershipCruiseOmega = 0.0060f;
+        private const float PlanetaryMothershipCruiseOmega = 0.0028f;
 
         public SpaceShipPhysicsState Ship { get; } = new SpaceShipPhysicsState();
         public List<CelestialBodyPhysicsState> Bodies { get; } = new List<CelestialBodyPhysicsState>();
@@ -529,6 +529,7 @@ namespace PlanetDiscover.Core.Cosmos
         public event Action<CelestialBodyPhysicsState> OnWarpMaterializedInsidePlanet;
 
         private string _lastDockedBodyId = "";
+        private float _collisionImpactEventCooldown;
         private Random _cometSectorRng;
 
         public SpaceFlightPhysicsWorld(StarGalaxySystem galaxy = null, int asteroidSeed = 7742)
@@ -723,8 +724,8 @@ namespace PlanetDiscover.Core.Cosmos
             EvaluateKeplerPositionAndVelocity(aureaHub);
             OrbitalHubs.Add(aureaHub);
 
-            // Base Central Móvel: Nave-Mãe Planetária vagando suavemente pelo espaço 3D
-            // (ponto de retorno oficial para consolidar XP da sessão e salvar como Checkpoint!)
+            // Base Central Móvel Colossal: Nave-Mãe Planetária vagando suavemente e majestosamente pelo espaço 3D
+            // (escala gigantesca de fortaleza orbital + velocidade cadenciada; ponto oficial de retorno/Checkpoint!)
             var mothershipHub = new CelestialBodyPhysicsState
             {
                 BodyId = PlanetaryMothershipHubId,
@@ -732,15 +733,15 @@ namespace PlanetDiscover.Core.Cosmos
                 IsStar = false,
                 VisualPlanetIndex = 0,
                 GravityClass = CelestialGravityClass.Terrestrial,
-                MassEarthUnits = 0.12f,
-                SurfaceGravityG = 0.25f,
-                MagneticFieldGauss = 0.45f,
-                MagnetosphereRadius = 90f,
-                SurfaceRadius = 32.0f,
-                AtmosphereRadius = 40.0f,
-                DockingOrbitRadius = 72.0f,
-                GravityWellRadius = 150.0f,
-                GravitationalParameter = 65f,
+                MassEarthUnits = 0.45f,
+                SurfaceGravityG = 0.30f,
+                MagneticFieldGauss = 0.65f,
+                MagnetosphereRadius = 260f,
+                SurfaceRadius = 180.0f,
+                AtmosphereRadius = 205.0f,
+                DockingOrbitRadius = 310.0f,
+                GravityWellRadius = 460.0f,
+                GravitationalParameter = 140f,
                 SemiMajorAxis = PlanetaryMothershipSemiMajor,
                 Eccentricity = 0.035f,
                 InclinationDeg = -2.2f,
@@ -1283,6 +1284,8 @@ namespace PlanetDiscover.Core.Cosmos
             bool inBlackHoleCaptureZone = trappedBh != null && distToNearestBh <= trappedBh.NoEscapeCaptureRadius;
             Ship.ActiveBlackHoleTrapId = inBlackHoleCaptureZone ? trappedBh.BodyId : "";
 
+            if (_collisionImpactEventCooldown > 0f)
+                _collisionImpactEventCooldown = Math.Max(0f, _collisionImpactEventCooldown - dt);
             _materializedFatallyThisSubstep = false;
 
             if (Ship.WarpActive)
@@ -1585,7 +1588,8 @@ namespace PlanetDiscover.Core.Cosmos
 
             CosmicVec3 toTarget = target.Position - Ship.Position;
             float dist = toTarget.Magnitude;
-            float arriveRadius = target.DockingOrbitRadius * 0.92f;
+            float minSafeArrive = SpacePlanetKeepOutRules.KeepOutRadius(target.SurfaceRadius, target.AtmosphereRadius, target.IsStar) + 28f;
+            float arriveRadius = Math.Max(minSafeArrive, target.DockingOrbitRadius * 0.92f);
 
             if (dist <= arriveRadius)
             {
@@ -1702,7 +1706,7 @@ namespace PlanetDiscover.Core.Cosmos
 
             CosmicVec3 radial = Ship.Position - body.Position;
             float dist = radial.Magnitude;
-            float desiredDist = Math.Max(body.AtmosphereRadius + 4.5f, body.DockingOrbitRadius * 0.85f);
+            float desiredDist = SpacePlanetKeepOutRules.SafeOrbitDistance(body.SurfaceRadius, body.AtmosphereRadius, body.DockingOrbitRadius, body.IsStar, marginAboveKeepOut: 24f);
             CosmicVec3 rDir = dist > 0.001f ? radial.Normalized : new CosmicVec3(1f, 0f, 0f);
 
             // Direção tangencial suave para orbitar o planeta continuamente
@@ -1821,7 +1825,11 @@ namespace PlanetDiscover.Core.Cosmos
                     Ship.Position = kp;
                     Ship.Velocity = kv;
                     if (impact > Ship.LastCollisionImpulse) Ship.LastCollisionImpulse = impact;
-                    if (impact > 4f) OnCollisionImpact?.Invoke(impact);
+                    if (SpaceShieldFieldVisualRules.ShouldEmitRepulsorCollisionImpact(impact, _collisionImpactEventCooldown, isAsteroid: false))
+                    {
+                        _collisionImpactEventCooldown = SpaceShieldFieldVisualRules.RepulsorEventCooldownSeconds;
+                        OnCollisionImpact?.Invoke(impact);
+                    }
                 }
             }
             for (int i = 0; i < OrbitalHubs.Count; i++)
@@ -1836,7 +1844,11 @@ namespace PlanetDiscover.Core.Cosmos
                     Ship.Position = kp;
                     Ship.Velocity = kv;
                     if (impact > Ship.LastCollisionImpulse) Ship.LastCollisionImpulse = impact;
-                    if (impact > 4f) OnCollisionImpact?.Invoke(impact);
+                    if (SpaceShieldFieldVisualRules.ShouldEmitRepulsorCollisionImpact(impact, _collisionImpactEventCooldown, isAsteroid: false))
+                    {
+                        _collisionImpactEventCooldown = SpaceShieldFieldVisualRules.RepulsorEventCooldownSeconds;
+                        OnCollisionImpact?.Invoke(impact);
+                    }
                 }
             }
         }
@@ -1871,8 +1883,11 @@ namespace PlanetDiscover.Core.Cosmos
                     float imp = Math.Abs(deltaV);
                     if (imp > Ship.LastCollisionImpulse)
                         Ship.LastCollisionImpulse = imp;
-                    if (imp > 2.5f)
+                    if (SpaceShieldFieldVisualRules.ShouldEmitRepulsorCollisionImpact(imp, _collisionImpactEventCooldown, isAsteroid: true))
+                    {
+                        _collisionImpactEventCooldown = SpaceShieldFieldVisualRules.RepulsorEventCooldownSeconds;
                         OnCollisionImpact?.Invoke(imp);
+                    }
                 }
             }
         }

@@ -268,12 +268,12 @@ namespace PlanetDiscover.Core.FerrumIX
             if (IsMoltenLavaChannel(x, z)) return -6.2f;
             if (IsAcidTrench(x, z)) return -2.6f;
 
-            // Encostas vulcânicas / escoriais nas bordas do cânion
+            // Borda aberta em declive suave até o mar de cinzas/lava do Horizonte Sem Fim (sem paredão fechando a visão!)
             float edgeX = Math.Max(0f, Math.Abs(x) - 165f);
             float edgeZ = Math.Max(0f, Math.Abs(z) - 172f);
-            float rim = (edgeX + edgeZ) * 0.42f;
-            float ripple = (float)(Math.Sin(x * 0.055) * Math.Cos(z * 0.055) * 1.4 + Math.Sin((x + z) * 0.025) * 1.1);
-            return -2.2f + rim + ripple;
+            float openDrop = Math.Min(4.2f, (edgeX + edgeZ) * 0.075f);
+            float ripple = (float)(Math.Sin(x * 0.055) * Math.Cos(z * 0.055) * 1.15 + Math.Sin((x + z) * 0.025) * 0.85);
+            return -2.2f - openDrop + ripple;
         }
 
         /// <summary>

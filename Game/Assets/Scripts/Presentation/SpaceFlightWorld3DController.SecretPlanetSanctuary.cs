@@ -1032,8 +1032,8 @@ namespace PlanetDiscover.Presentation
                         if (_sanctuaryGuardianAttackTimer <= 0f)
                         {
                             _sanctuaryGuardianTelegraphTimer = 1.6f;
-                            _sanctuaryStatusLinePt = "⚠ O Guardião está carregando um Pulso de Éter! Use [Q] Égide ou [E] Ressonância!";
-                            _sanctuaryStatusLineEn = "⚠ Guardian charging an Aether Pulse! Use [Q] Aegis or [E] Resonance Burst!";
+                            _sanctuaryStatusLinePt = "O Guardião está carregando um Pulso de Éter! Use [Q] Égide ou [E] Ressonância!";
+                            _sanctuaryStatusLineEn = "Guardian charging an Aether Pulse! Use [Q] Aegis or [E] Resonance Burst!";
                         }
                     }
                 }

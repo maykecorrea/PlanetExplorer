@@ -278,7 +278,7 @@ namespace PlanetDiscover.Presentation.UI
             var footer = new VisualElement();
             footer.AddToClassList("pd-settings-footer");
 
-            var resetBtn = CreateSettingsActionButton("↺  RESTAURAR PADRÕES", "pd-settings-btn-slate", () =>
+            var resetBtn = CreateSettingsActionButton("RESTAURAR PADRÕES", "pd-settings-btn-slate", () =>
             {
                 GameSettingsManager.ResetToDefaults();
                 RefreshFromSettings();
@@ -1255,7 +1255,8 @@ namespace PlanetDiscover.Presentation.UI
                 }
             };
 
-            var logoutBtn = CreateSettingsActionButton("⎋  LOGOUT", "pd-settings-btn-gold", TriggerLogoutFromSettings, height: 42f);
+            var logoutBtn = CreateSettingsActionButton("LOGOUT", "pd-settings-btn-gold", TriggerLogoutFromSettings, height: 42f);
+            CosmicUi.SetButtonIconAndText(logoutBtn, "Textures/UI/Tabs/tab_settings_account_icon", "LOGOUT", iconSizePx: 16f, gapPx: 7f);
             logoutBtn.name = "settings_logout_btn";
             logoutBtn.style.flexGrow = 1;
             logoutBtn.style.flexBasis = 0;
@@ -1263,7 +1264,8 @@ namespace PlanetDiscover.Presentation.UI
             logoutBtn.style.marginRight = 10;
             accountRow.Add(logoutBtn);
 
-            var recoverBtn = CreateSettingsActionButton("🔑  RECUPERAR SENHA", "pd-settings-btn-sapphire", OpenPasswordRecoveryFromSettings, height: 42f);
+            var recoverBtn = CreateSettingsActionButton("RECUPERAR SENHA", "pd-settings-btn-sapphire", OpenPasswordRecoveryFromSettings, height: 42f);
+            CosmicUi.SetButtonIconAndText(recoverBtn, CosmicUi.IconUiKeyRecover, "RECUPERAR SENHA", iconSizePx: 16f, gapPx: 7f);
             recoverBtn.name = "settings_recover_password_btn";
             recoverBtn.style.flexGrow = 1;
             recoverBtn.style.flexBasis = 0;

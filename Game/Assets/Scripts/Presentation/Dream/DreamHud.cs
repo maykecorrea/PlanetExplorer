@@ -216,7 +216,7 @@ namespace PlanetDiscover.Presentation.Dream
             _sleepTitleBlock.AddToClassList("dreamhud-sleep-left");
             var titleLine = new VisualElement { pickingMode = PickingMode.Ignore };
             titleLine.AddToClassList("dreamhud-sleep-title-line");
-            var moonLbl = new Label("☾") { pickingMode = PickingMode.Ignore };
+            var moonLbl = new Label("✦") { pickingMode = PickingMode.Ignore };
             moonLbl.AddToClassList("dreamhud-sleep-moon");
             _sleepKicker = new Label(LocalizationCatalog.T("SONHO RESTANTE", "DREAM REMAINING")) { pickingMode = PickingMode.Ignore };
             _sleepKicker.AddToClassList("dreamhud-sleep-kicker");

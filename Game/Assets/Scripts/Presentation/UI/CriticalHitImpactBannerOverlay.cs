@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.World;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -30,10 +31,12 @@ namespace PlanetDiscover.Presentation.UI
         private RawImage _flashImage;
         private RawImage _ghostImage;
         private RawImage _mainImage;
+        private Text _positionalSubtitleText;
+        private Outline _positionalSubtitleOutline;
         private Texture2D _flashTexture;
         private bool _built;
 
-        private readonly Dictionary<GameLanguage, Texture2D> _bannerCache = new Dictionary<GameLanguage, Texture2D>(8);
+        private readonly Dictionary<string, Texture2D> _bannerCache = new Dictionary<string, Texture2D>(24);
 
         private bool _playing;
         private float _elapsed;
@@ -41,6 +44,8 @@ namespace PlanetDiscover.Presentation.UI
         private int _comboCount;
         private bool _isHeadshot;
         private bool _flipAngle;
+        private RelativeArc? _activeAttackArc;
+        private bool _loadedDedicatedArcBanner;
         private GameLanguage _activeLanguage = GameLanguage.EN;
         private CriticalHitBannerFrame _lastFrame;
 
@@ -49,6 +54,8 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsPlaying => _playing;
         public int ComboCount => _comboCount;
         public GameLanguage ActiveLanguage => _activeLanguage;
+        public RelativeArc? ActiveAttackArc => _activeAttackArc;
+        public string PositionalSubtitleText => _positionalSubtitleText != null ? _positionalSubtitleText.text : string.Empty;
         public CriticalHitBannerFrame LastFrame => _lastFrame;
         public Canvas OverlayCanvas => _canvas;
         public RawImage MainBannerImage => _mainImage;
@@ -59,6 +66,7 @@ namespace PlanetDiscover.Presentation.UI
             (_mainImage != null && _mainImage.raycastTarget)
             || (_ghostImage != null && _ghostImage.raycastTarget)
             || (_flashImage != null && _flashImage.raycastTarget)
+            || (_positionalSubtitleText != null && _positionalSubtitleText.raycastTarget)
             || GetComponentInChildren<GraphicRaycaster>(true) != null;
 
         public static CriticalHitImpactBannerOverlay Ensure()
@@ -82,9 +90,13 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
-        /// Dispara o impacto hardcore de Golpe Crítico no idioma atual do jogo (ou em <paramref name="languageOverride"/>).
+        /// Dispara o impacto hardcore de Golpe Crítico no idioma atual do jogo (ou em <paramref name="languageOverride"/>),
+        /// carregando a arte dedicada para Frente (<c>crit_hit_banner_*</c>), Flanco (<c>crit_hit_flank_*</c>) ou Traseiro (<c>crit_hit_back_*</c>).
         /// </summary>
-        public static void TriggerCritical(bool isHeadshot = false, GameLanguage? languageOverride = null)
+        public static void TriggerCritical(
+            bool isHeadshot = false,
+            GameLanguage? languageOverride = null,
+            RelativeArc? attackArc = null)
         {
             bool showPopups = CombatLogicSettings.Active == null || CombatLogicSettings.Active.ShowDamagePopups;
             bool suppressed = CriticalHitImpactBannerRules.ShouldSuppress(
@@ -97,7 +109,7 @@ namespace PlanetDiscover.Presentation.UI
             var overlay = Ensure();
             if (overlay == null) return;
             GameLanguage lang = languageOverride ?? GameSettingsManager.CurrentLanguage;
-            overlay.PlayNow(lang, isHeadshot, Time.unscaledTime);
+            overlay.PlayNow(lang, isHeadshot, Time.unscaledTime, attackArc);
         }
 
         public static void ResetForTests()
@@ -110,27 +122,37 @@ namespace PlanetDiscover.Presentation.UI
             else Object.DestroyImmediate(go);
         }
 
-        public void PlayNow(GameLanguage language, bool isHeadshot, float unscaledTime)
+        public void PlayNow(GameLanguage language, bool isHeadshot, float unscaledTime, RelativeArc? attackArc = null)
         {
             EnsureBuilt();
             float sinceLast = unscaledTime - _lastTriggerUnscaledTime;
 
-            // Coalesce multi-crit AoE no mesmo frame: apenas intensifica se headshot ou idioma mudou
+            // Coalesce multi-crit AoE no mesmo frame: prioriza Back > Flank > Front e headshot
             if (_playing && CriticalHitImpactBannerRules.ShouldCoalesce(sinceLast))
             {
                 if (isHeadshot) _isHeadshot = true;
-                if (_activeLanguage != language) ApplyLanguageTexture(language);
+                bool arcUpgraded = false;
+                if (attackArc.HasValue && (!_activeAttackArc.HasValue || (int)attackArc.Value > (int)_activeAttackArc.Value))
+                {
+                    _activeAttackArc = attackArc;
+                    arcUpgraded = true;
+                }
+                if (_activeLanguage != language || arcUpgraded)
+                    ApplyLanguageTexture(language, _activeAttackArc);
+                ApplyPositionalSubtitle(language);
                 return;
             }
 
             _comboCount = CriticalHitImpactBannerRules.ComputeNextComboCount(_comboCount, sinceLast);
             _lastTriggerUnscaledTime = unscaledTime;
             _isHeadshot = isHeadshot;
+            _activeAttackArc = attackArc;
             _flipAngle = (_comboCount % 2) == 0;
             _elapsed = 0f;
             _playing = true;
 
-            ApplyLanguageTexture(language);
+            ApplyLanguageTexture(language, _activeAttackArc);
+            ApplyPositionalSubtitle(language);
             ApplyFrame(CriticalHitImpactBannerRules.Evaluate(0.001f, _comboCount, _isHeadshot, _flipAngle));
         }
 
@@ -146,17 +168,52 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         public Texture2D ResolveBannerTexture(GameLanguage language)
+            => ResolveBannerTexture(language, null);
+
+        public Texture2D ResolveBannerTexture(GameLanguage language, RelativeArc? attackArc)
+            => ResolveBannerTextureInternal(language, attackArc, out _);
+
+        private Texture2D ResolveBannerTextureInternal(GameLanguage language, RelativeArc? attackArc, out bool loadedDedicatedArcArt)
         {
-            if (_bannerCache.TryGetValue(language, out var cached) && cached != null)
-                return cached;
-
-            string path = CriticalHitImpactBannerRules.GetBannerResourcePath(language);
-            var loaded = Resources.Load<Texture2D>(path);
-            if (loaded == null && language != GameLanguage.EN)
-                loaded = Resources.Load<Texture2D>(CriticalHitImpactBannerRules.GetBannerResourcePath(GameLanguage.EN));
-
+            loadedDedicatedArcArt = false;
+            string primaryPath = CriticalHitImpactBannerRules.GetBannerResourcePath(language, attackArc);
+            var loaded = LoadCachedBannerTexture(primaryPath);
             if (loaded != null)
-                _bannerCache[language] = loaded;
+            {
+                loadedDedicatedArcArt = attackArc == RelativeArc.Back || attackArc == RelativeArc.Flank;
+                return loaded;
+            }
+
+            if (language != GameLanguage.EN)
+            {
+                string enArcPath = CriticalHitImpactBannerRules.GetBannerResourcePath(GameLanguage.EN, attackArc);
+                loaded = LoadCachedBannerTexture(enArcPath);
+                if (loaded != null)
+                {
+                    loadedDedicatedArcArt = attackArc == RelativeArc.Back || attackArc == RelativeArc.Flank;
+                    return loaded;
+                }
+            }
+
+            if (attackArc == RelativeArc.Back || attackArc == RelativeArc.Flank)
+            {
+                string basePath = CriticalHitImpactBannerRules.GetBannerResourcePath(language);
+                loaded = LoadCachedBannerTexture(basePath);
+                if (loaded != null) return loaded;
+                if (language != GameLanguage.EN)
+                    return LoadCachedBannerTexture(CriticalHitImpactBannerRules.GetBannerResourcePath(GameLanguage.EN));
+            }
+            return null;
+        }
+
+        private Texture2D LoadCachedBannerTexture(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (_bannerCache.TryGetValue(resourcePath, out var cached) && cached != null)
+                return cached;
+            var loaded = Resources.Load<Texture2D>(resourcePath);
+            if (loaded != null)
+                _bannerCache[resourcePath] = loaded;
             return loaded;
         }
 
@@ -216,12 +273,59 @@ namespace PlanetDiscover.Presentation.UI
                 _canvas.enabled = false;
         }
 
-        private void ApplyLanguageTexture(GameLanguage language)
+        private void ApplyLanguageTexture(GameLanguage language, RelativeArc? attackArc = null)
         {
             _activeLanguage = language;
-            var tex = ResolveBannerTexture(language);
+            var tex = ResolveBannerTextureInternal(language, attackArc, out _loadedDedicatedArcBanner);
             if (_mainImage != null) _mainImage.texture = tex;
             if (_ghostImage != null) _ghostImage.texture = tex;
+        }
+
+        private static Font _cachedCjkSubFont;
+        private static Font _cachedArabicSubFont;
+
+        private static Font ResolveSubtitleFont(GameLanguage language)
+        {
+            if (language == GameLanguage.CH)
+            {
+                if (_cachedCjkSubFont == null)
+                {
+                    try { _cachedCjkSubFont = Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "WenQuanYi Zen Hei", "Segoe UI", "Arial" }, 28); }
+                    catch { _cachedCjkSubFont = null; }
+                }
+                return _cachedCjkSubFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            }
+            if (language == GameLanguage.AR)
+            {
+                if (_cachedArabicSubFont == null)
+                {
+                    try { _cachedArabicSubFont = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI", "Tahoma", "Arial", "Noto Sans Arabic", "DejaVu Sans" }, 28); }
+                    catch { _cachedArabicSubFont = null; }
+                }
+                return _cachedArabicSubFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            }
+            return PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont
+                   ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        private void ApplyPositionalSubtitle(GameLanguage language)
+        {
+            if (_positionalSubtitleText == null) return;
+            // Quando a arte exclusiva de Flanco (crit_hit_flank_*) ou Traseiro (crit_hit_back_*) já está carregada,
+            // ela própria traz a tipografia hardcore completa — evitamos texto duplicado abaixo.
+            if (!_activeAttackArc.HasValue || _loadedDedicatedArcBanner)
+            {
+                _positionalSubtitleText.text = string.Empty;
+                _positionalSubtitleText.enabled = false;
+                return;
+            }
+            var font = ResolveSubtitleFont(language);
+            if (font != null && _positionalSubtitleText.font != font)
+                _positionalSubtitleText.font = font;
+            var spec = PositionalAttackTagRules.ResolveTag(_activeAttackArc.Value, true, _isHeadshot, language);
+            _positionalSubtitleText.text = spec.BannerSubtitle;
+            if (_positionalSubtitleOutline != null)
+                _positionalSubtitleOutline.effectColor = new Color(spec.GlowR, spec.GlowG, spec.GlowB, 0.85f);
         }
 
         private void ApplyFrame(CriticalHitBannerFrame frame)
@@ -240,6 +344,20 @@ namespace PlanetDiscover.Presentation.UI
             // Posição com micro-shake hardcore + drift ascendente suave
             _stageAnchor.anchoredPosition = new Vector2(frame.ShakeOffsetX, frame.DriftY + frame.ShakeOffsetY);
 
+            // Acento direcional sutil no flash/ghost para distinguir BACK CRITICAL (rubi-ouro) e FLANK CRITICAL (ciano-ouro)
+            Color flashTint = new Color(1.00f, 0.86f, 0.42f, 1f);
+            Color ghostTint = new Color(1.00f, 0.45f, 0.14f, 1f);
+            if (_activeAttackArc == RelativeArc.Back)
+            {
+                flashTint = new Color(1.00f, 0.40f, 0.30f, 1f);
+                ghostTint = new Color(1.00f, 0.22f, 0.28f, 1f);
+            }
+            else if (_activeAttackArc == RelativeArc.Flank)
+            {
+                flashTint = new Color(0.45f, 0.94f, 1.00f, 1f);
+                ghostTint = new Color(0.22f, 0.84f, 1.00f, 1f);
+            }
+
             // Camada 1: Flash incandescente horizontal atrás do emblema
             if (_flashImage != null)
             {
@@ -247,21 +365,21 @@ namespace PlanetDiscover.Presentation.UI
                 _flashImage.enabled = fa > 0.003f;
                 if (_flashImage.enabled)
                 {
-                    _flashImage.color = new Color(1.00f, 0.86f, 0.42f, fa);
+                    _flashImage.color = new Color(flashTint.r, flashTint.g, flashTint.b, fa);
                     var frt = _flashImage.rectTransform;
                     frt.localScale = new Vector3(frame.FlashScaleX, frame.FlashScaleY, 1f);
                     frt.localRotation = Quaternion.Euler(0f, 0f, frame.RotationDegrees * 0.65f);
                 }
             }
 
-            // Camada 2: Afterimage fantasma crimson-gold explodindo para fora no slam
+            // Camada 2: Afterimage fantasma explodindo para fora no slam
             if (_ghostImage != null)
             {
                 float ga = hasTex ? Mathf.Clamp01(frame.GhostAlpha * hudAlpha) : 0f;
                 _ghostImage.enabled = ga > 0.003f;
                 if (_ghostImage.enabled)
                 {
-                    _ghostImage.color = new Color(1.00f, 0.45f, 0.14f, ga);
+                    _ghostImage.color = new Color(ghostTint.r, ghostTint.g, ghostTint.b, ga);
                     var grt = _ghostImage.rectTransform;
                     grt.localScale = new Vector3(frame.GhostScale, frame.GhostScale, 1f);
                     grt.localRotation = Quaternion.Euler(0f, 0f, frame.RotationDegrees);
@@ -281,6 +399,25 @@ namespace PlanetDiscover.Presentation.UI
                     var mrt = _mainImage.rectTransform;
                     mrt.localScale = new Vector3(frame.ScaleX, frame.ScaleY, 1f);
                     mrt.localRotation = Quaternion.Euler(0f, 0f, frame.RotationDegrees);
+                }
+            }
+
+            // Camada 4: Selo direcional localizado (FRONT / FLANK / BACK CRITICAL) abaixo do emblema
+            if (_positionalSubtitleText != null)
+            {
+                bool showSub = _activeAttackArc.HasValue && !string.IsNullOrEmpty(_positionalSubtitleText.text);
+                float sa = showSub ? Mathf.Clamp01(frame.MainAlpha * hudAlpha) : 0f;
+                _positionalSubtitleText.enabled = sa > 0.003f;
+                if (_positionalSubtitleText.enabled)
+                {
+                    var spec = PositionalAttackTagRules.ResolveTag(_activeAttackArc.Value, true, _isHeadshot, _activeLanguage);
+                    _positionalSubtitleText.color = new Color(spec.TextR, spec.TextG, spec.TextB, sa);
+                    if (_positionalSubtitleOutline != null)
+                        _positionalSubtitleOutline.effectColor = new Color(spec.GlowR, spec.GlowG, spec.GlowB, sa * 0.88f);
+                    var srt = _positionalSubtitleText.rectTransform;
+                    float sScale = Mathf.Lerp(1f, frame.ScaleX, 0.55f);
+                    srt.localScale = new Vector3(sScale, Mathf.Lerp(1f, frame.ScaleY, 0.55f), 1f);
+                    srt.localRotation = Quaternion.Euler(0f, 0f, frame.RotationDegrees * 0.45f);
                 }
             }
         }
@@ -326,6 +463,34 @@ namespace PlanetDiscover.Presentation.UI
             _flashImage = CreateLayer("ImpactSlashFlash", FlashWidthRefPx, FlashHeightRefPx, _flashTexture);
             _ghostImage = CreateLayer("CritBannerGhost", BannerWidthRefPx, BannerHeightRefPx, null);
             _mainImage = CreateLayer("CritBannerMain", BannerWidthRefPx, BannerHeightRefPx, null);
+
+            var subGo = new GameObject("CritPositionalSubtitle", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+            subGo.transform.SetParent(_stageAnchor, false);
+            var subRt = (RectTransform)subGo.transform;
+            subRt.anchorMin = new Vector2(0.5f, 0.5f);
+            subRt.anchorMax = new Vector2(0.5f, 0.5f);
+            subRt.pivot = new Vector2(0.5f, 0.5f);
+            subRt.sizeDelta = new Vector2(560f, 44f);
+            subRt.anchoredPosition = new Vector2(0f, -104f);
+
+            _positionalSubtitleText = subGo.GetComponent<Text>();
+            _positionalSubtitleText.font = PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont
+                ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _positionalSubtitleText.fontSize = 28;
+            _positionalSubtitleText.fontStyle = FontStyle.BoldAndItalic;
+            _positionalSubtitleText.alignment = TextAnchor.MiddleCenter;
+            _positionalSubtitleText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _positionalSubtitleText.verticalOverflow = VerticalWrapMode.Overflow;
+            _positionalSubtitleText.raycastTarget = false;
+            _positionalSubtitleText.enabled = false;
+
+            _positionalSubtitleOutline = subGo.AddComponent<Outline>();
+            _positionalSubtitleOutline.effectDistance = new Vector2(2f, -2f);
+            _positionalSubtitleOutline.effectColor = new Color(1f, 0.30f, 0.22f, 0.85f);
+
+            var subShadow = subGo.AddComponent<Shadow>();
+            subShadow.effectDistance = new Vector2(0f, -3f);
+            subShadow.effectColor = new Color(0.03f, 0.02f, 0.06f, 0.92f);
 
             _built = true;
         }

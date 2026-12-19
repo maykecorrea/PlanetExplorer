@@ -883,13 +883,7 @@ namespace PlanetDiscover.Presentation
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Hero, hp, dealt);
 
             Vector3 popAt = ep + Vector3.up * (Mathf.Min(e.Height, 3.2f) + 0.18f * (k % 4));
-            FloatingDamageNumberSystem.Spawn(popAt, dealt, FloatingDamageNumberSystem.ResolveKindFromHit(tag, element), crit);
-            if (last)
-            {
-                string arcTag = TacticalTerrainRules.ArcLabel(arc);
-                if (!string.IsNullOrEmpty(arcTag))
-                    FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 0.6f, 0, DamagePopupKind.Status, false, false, arcTag);
-            }
+            FloatingDamageNumberSystem.Spawn(popAt, dealt, FloatingDamageNumberSystem.ResolveKindFromHit(tag, element), crit, attackArc: last ? arc : (RelativeArc?)null);
             var skillBloodArch = ResolveEnemyBloodArchetype(e);
             VisceralCombatImpactController.PlayStaggeredHitSequence(ep, hp, element, crit, spawnBlood: !e.IsBoss, intensity: last ? 1.25f : 0.85f, bloodArchetype: skillBloodArch);
             if (last && e.Hp > 0 && Application.isPlaying)
@@ -913,7 +907,15 @@ namespace PlanetDiscover.Presentation
             Vector3 tp = EnemyPos(e);
             float impact = PlaySkillGesture(s.SkillId, tp, s.Element);
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
-            _scene.HeroWeapon?.TriggerWeaponSwingTrail(impact + parts * MultiHitSpacingSeconds + 0.2f, spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1.0f), 1.35f);
+            if (SamuraiFlameBladeRules.ShouldUseSamuraiFlame(Hero?.ArcanaClassId, s.SkillId))
+            {
+                var flamePal = SamuraiFlameBladeRules.ResolveForSkill(s.SkillId);
+                _scene.HeroWeapon?.TriggerVolumetricFlameSwing(flamePal, impact + parts * MultiHitSpacingSeconds + 0.28f);
+            }
+            else
+            {
+                _scene.HeroWeapon?.TriggerWeaponSwingTrail(impact + parts * MultiHitSpacingSeconds + 0.2f, spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1.0f), 1.35f);
+            }
             var L = NewLedger(s, parts);
             var target = e;
             var slot = s;

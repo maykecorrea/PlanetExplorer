@@ -530,7 +530,7 @@ namespace PlanetDiscover.Presentation
 
             TotalCometImpactsReceived++;
             CometImpactFlashTimer = 0.85f;
-            _shieldImpactFlashTimer = hitShield ? 0.82f : 0.45f;
+            NotifyShieldImpactPulse(hitShield ? 0.85f : 0.45f, heavyImpact: true);
             _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, 0.58f);
             _cameraShakePower = Mathf.Max(_cameraShakePower, 0.56f);
 

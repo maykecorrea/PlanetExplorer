@@ -22,13 +22,14 @@ namespace PlanetDiscover.Presentation.UI
         Attributes = 4,
         Professions = 5,
         Party = 6,
-        Missions = 7
+        Missions = 7,
+        Passives = 8
     }
 
     /// <summary>
     /// Ficha / inventário em TELA CHEIA (Full Screen AAA — sem meia tela):
     /// - Ocupa 100% da tela em 2 colunas lado a lado: conteúdo da aba à esquerda (~60%) e palco 3D amplo do herói à direita (~40%).
-    /// - Abas no topo (Inventário, Equipamentos, Clã, Magias, Nível, Profissões, Grupo, Missões), drag/equip, tooltips de comparação, gemas e suporte a gamepad.
+    /// - Abas no topo (Inventário, Equipamentos, Clã, Magias, Nível, Profissões, Grupo, Missões, Passivas), drag/equip, tooltips de comparação, gemas e suporte a gamepad.
     /// - Palco 3D com Idle ereto limpo, rotação por mouse (arrastar), botões ou analógico direito do controle.
     /// </summary>
     public sealed partial class SplitCharacterModalPanel : MonoBehaviour
@@ -206,7 +207,7 @@ namespace PlanetDiscover.Presentation.UI
                 RefreshPartyRosterSwitcherBar();
                 if (_activeTab == CharacterModalTab.Equipment)
                     EnsureHeroStageSyncedToCurrentUnitIfNeeded();
-                else if (_activeTab == CharacterModalTab.Professions || _activeTab == CharacterModalTab.Party || _activeTab == CharacterModalTab.Missions)
+                else if (_activeTab == CharacterModalTab.Professions || _activeTab == CharacterModalTab.Party || _activeTab == CharacterModalTab.Missions || _activeTab == CharacterModalTab.Passives)
                     RefreshActiveTabContent();
             }
         }
@@ -261,6 +262,7 @@ namespace PlanetDiscover.Presentation.UI
             ClearProfessionSilhouetteAuraTarget();
             ClearProfessionConstellationVfx();
             ClearSkillTreeVfxLayers();
+            ClearAstralPassivesViewRefs();
             _quickSkillFxSkillId = "";
             _quickSkillFxNodeBox = null;
             _quickSkillFxBurstOverlay = null;
@@ -294,6 +296,7 @@ namespace PlanetDiscover.Presentation.UI
             UpdateProfessionConstellationVfx();
             UpdateSkillUpgradeNextGenVfx();
             UpdateSkillTreeConstellationVfx();
+            UpdateAstralPassivesVfx();
             UpdateCharacterNavBridgeVfx();
             if (Item3DFullInspectorModal.IsOpenOrClosedThisFrame) return;
             if (PotionActivationAlertModal.IsAnyOpen || Time.frameCount <= PotionActivationAlertModal.LastDismissedFrame) return;
@@ -372,7 +375,10 @@ namespace PlanetDiscover.Presentation.UI
             }
             bool textFocused = PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused();
             if (!textFocused)
+            {
                 HandleHoverTooltip3DInteraction(kb);
+                HandleAstralPassivesHotkeyInput(kb);
+            }
             if (DesktopInputRouter.WasTabPrevPressed() || (!textFocused && kb != null && kb.qKey.wasPressedThisFrame))
             {
                 SelectPreviousTab();
@@ -506,7 +512,7 @@ namespace PlanetDiscover.Presentation.UI
             return false;
         }
 
-        public const int TotalCharacterModalTabs = 8;
+        public const int TotalCharacterModalTabs = 9;
 
         public void SelectPreviousTab()
         {
@@ -649,6 +655,7 @@ namespace PlanetDiscover.Presentation.UI
             CreateTabButton(tabsBar, CharacterModalTab.Professions, "PROFISSÕES", "22 Arcanos", "Textures/UI/Tabs/tab_professions_icon");
             CreateTabButton(tabsBar, CharacterModalTab.Party, "GRUPO", "Formação & IA", PartyTabIconResource);
             CreateTabButton(tabsBar, CharacterModalTab.Missions, "MISSÕES", "Crônicas", MissionsTabIconResource);
+            CreateTabButton(tabsBar, CharacterModalTab.Passives, "PASSIVAS", "Matriz Astral", PassivesTabIconResource);
 
             tabsHeaderRow.Add(tabsBar);
             panel.Add(tabsHeaderRow);
@@ -1063,6 +1070,7 @@ namespace PlanetDiscover.Presentation.UI
                 case CharacterModalTab.Professions: return 5;
                 case CharacterModalTab.Party: return 6;
                 case CharacterModalTab.Missions: return 7;
+                case CharacterModalTab.Passives: return 8;
                 default: return 0;
             }
         }
@@ -1530,6 +1538,7 @@ namespace PlanetDiscover.Presentation.UI
             _partyBackdropVideoImage = null;
             ClearProfessionSilhouetteAuraTarget();
             ClearSkillTreeVfxLayers();
+            ClearAstralPassivesViewRefs();
             RefreshHeroInfo();
             RefreshHeaderResourceIndicators();
             RefreshPartyRosterSwitcherBar();
@@ -1565,6 +1574,9 @@ namespace PlanetDiscover.Presentation.UI
                     break;
                 case CharacterModalTab.Missions:
                     BuildMissionsView(_leftContentContainer);
+                    break;
+                case CharacterModalTab.Passives:
+                    BuildPassivesView(_leftContentContainer);
                     break;
                 case CharacterModalTab.Attributes:
                 default:
@@ -4745,7 +4757,7 @@ namespace PlanetDiscover.Presentation.UI
 
                         _draggingPlacement = null;
 
-                        // Duplo-clique rápido (<= 0.50s): equipa direto se for equipamento; usa poção direto com Modal Alert AAA (Ativada / Já Ativa); demais itens abrem o modal detalhado!
+                        // Duplo-clique rápido (<= 0.50s): equipa direto se for equipamento; usa poção, comida ou bebida direto com Modal Alert AAA (Ativado / Já Ativo / Indisponível); demais itens abrem o modal detalhado!
                         float now = Time.unscaledTime;
                         bool samePlacement = string.Equals(_lastBagClickedPlacementId, capturedPlacement.PlacementId, StringComparison.OrdinalIgnoreCase);
                         bool isDoubleClick = samePlacement && ((now - _lastBagItemClickTime) <= 0.50f || evt.clickCount >= 2);
@@ -4842,6 +4854,18 @@ namespace PlanetDiscover.Presentation.UI
                    && !string.Equals(def.Id, "pot_oblivion", StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>Comidas e bebidas elegíveis para consumo imediato no duplo-clique (2×) do inventário.</summary>
+        public static bool IsDirectDoubleClickFoodOrDrink(ItemDefinition def)
+        {
+            return ConsumableAndFoodRules.IsDirectDoubleClickFoodOrDrink(def);
+        }
+
+        /// <summary>Qualquer poção elegível, suprimento médico, comida ou bebida com uso imediato no duplo-clique (2×).</summary>
+        public static bool IsDirectDoubleClickConsumable(ItemDefinition def)
+        {
+            return ConsumableAndFoodRules.IsDirectDoubleClickConsumable(def);
+        }
+
         public static bool IsUsableInventoryItem(ItemDefinition def)
         {
             if (def == null) return false;
@@ -4917,6 +4941,51 @@ namespace PlanetDiscover.Presentation.UI
             return false;
         }
 
+        /// <summary>
+        /// Consome imediatamente uma comida ou bebida do inventário no herói selecionado (mesma fluidez das poções no 2×):
+        /// - Se consumir com sucesso: aplica Fome/Sede/HP/Escudo de Hidratação/Buff, atualiza inventário/HUD e abre o Modal AAA.
+        /// - Se o buff da mesma família já estiver ativo (e herói satisfeito/hidratado): NÃO consome e abre alerta de "Já Ativo/Ativa".
+        /// - Se o herói já estiver 100% satisfeito/hidratado sem ganho: NÃO consome e exibe aviso Indisponível.
+        /// </summary>
+        public bool TryUseFoodOrDrinkWithModal(string itemId, out PotionAlertStatus outcome)
+        {
+            outcome = PotionAlertStatus.Unavailable;
+            if (string.IsNullOrEmpty(itemId)) return false;
+
+            var def = ItemCatalog.Get(itemId);
+            if (TryConsumeItem(itemId, out string msg))
+            {
+                if (_inventory == null || _inventory.GetCount(itemId) <= 0)
+                    _selectedBagPlacementId = string.Empty;
+
+                RefreshHeaderResourceIndicators();
+                NotifyUnitEquipmentChanged();
+                RebuildLeftContent();
+
+                int qtyAfter = _inventory?.GetCount(itemId) ?? 0;
+                ActiveFoodBuff activeFoodBuff = null;
+                if (_unit != null)
+                    ConsumableAndFoodRules.TryGetActiveSameFamilyFoodBuff(_unit, itemId, out activeFoodBuff);
+
+                outcome = PotionAlertStatus.Activated;
+                PotionActivationAlertModal.ShowFoodOrDrinkActivated(def, _unit, activeFoodBuff, msg, qtyAfter);
+                return true;
+            }
+
+            int qtyNow = _inventory?.GetCount(itemId) ?? 0;
+            if (_unit != null && _unit.IsAlive && qtyNow > 0
+                && ConsumableAndFoodRules.TryGetActiveSameFamilyFoodBuff(_unit, itemId, out var existingFood))
+            {
+                outcome = PotionAlertStatus.AlreadyActive;
+                PotionActivationAlertModal.ShowFoodOrDrinkAlreadyActive(def, _unit, existingFood, msg, qtyNow);
+                return false;
+            }
+
+            outcome = PotionAlertStatus.Unavailable;
+            PotionActivationAlertModal.ShowFoodOrDrinkUnavailable(def, _unit, msg, qtyNow);
+            return false;
+        }
+
         public bool HandleBagItemDoubleClick(InventoryGridPlacement placement, Vector2 pointerPos)
         {
             if (placement == null || string.IsNullOrEmpty(placement.ItemId)) return false;
@@ -4957,7 +5026,16 @@ namespace PlanetDiscover.Presentation.UI
                 return true;
             }
 
-            // Outros itens não-equipamento (materiais, comidas, relíquias, Poção do Esquecimento): abre o modal detalhado
+            // Duplo-clique em Comida ou Bebida: consome imediatamente no herói selecionado (mesma fluidez da poção)!
+            if (IsDirectDoubleClickFoodOrDrink(def))
+            {
+                HideHoverComparisonTooltip();
+                CloseItemContextMenu();
+                TryUseFoodOrDrinkWithModal(placement.ItemId, out _);
+                return true;
+            }
+
+            // Outros itens não-equipamento (materiais, relíquias, Poção do Esquecimento): abre o modal detalhado
             HideHoverComparisonTooltip();
             _selectedBagPlacementId = placement.PlacementId;
             OpenItemContextMenuForPlacement(placement, pointerPos);
@@ -5252,7 +5330,7 @@ namespace PlanetDiscover.Presentation.UI
                         if (res.Ok)
                         {
                             CloseItemContextMenu();
-                            _feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast, 2.4f);
+                            _feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast, 2.4f, ResolveItemIconForHolder(capturedItemId, _unit));
                             TriggerPedestalEnergyPulse(def.EquipSlot);
                             _heroStage?.RefreshEquippedLoadout(_unit);
                             NotifyUnitEquipmentChanged();
@@ -5297,7 +5375,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (DiscardInventoryItem(capturedItemId, 1, out string dMsg, capturedQuality))
                     {
                         _selectedBagPlacementId = string.Empty;
-                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 2.2f);
+                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 2.2f, ResolveItemIconForHolder(capturedItemId, _unit));
                         RebuildLeftContent();
                     }
                     else
@@ -5329,10 +5407,14 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             TryUsePotionWithModal(capturedItemId, out _);
                         }
+                        else if (IsDirectDoubleClickFoodOrDrink(def))
+                        {
+                            TryUseFoodOrDrinkWithModal(capturedItemId, out _);
+                        }
                         else if (TryConsumeItem(capturedItemId, out string msg))
                         {
                             _selectedBagPlacementId = string.Empty;
-                            _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.0f);
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.2f, ResolveItemIconForHolder(capturedItemId, _unit));
                             RebuildLeftContent();
                         }
                         else
@@ -5381,7 +5463,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (DiscardInventoryItem(capturedItemId, 1, out string dMsg, capturedQuality))
                     {
                         _selectedBagPlacementId = string.Empty;
-                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 2.2f);
+                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 2.2f, ResolveItemIconForHolder(capturedItemId, _unit));
                         RebuildLeftContent();
                     }
                     else
@@ -5406,7 +5488,7 @@ namespace PlanetDiscover.Presentation.UI
                             if (DiscardInventoryItem(capturedItemId, capturedQty, out string dMsg, capturedQuality))
                             {
                                 _selectedBagPlacementId = string.Empty;
-                                _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 2.2f);
+                                _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 2.2f, ResolveItemIconForHolder(capturedItemId, _unit));
                                 RebuildLeftContent();
                             }
                             else
@@ -5632,7 +5714,7 @@ namespace PlanetDiscover.Presentation.UI
                 SetBorderRadius(tag.style, 4f);
                 seal.Add(tag);
             }
-            var note = new Label("🔒 " + HistoricalItemRules.NoSellNote(pt)) { name = "item_historical_note", pickingMode = PickingMode.Ignore };
+            var note = new Label("[BLOQ] " + HistoricalItemRules.NoSellNote(pt)) { name = "item_historical_note", pickingMode = PickingMode.Ignore };
             note.style.fontSize = 10.5f;
             note.style.color = gold;
             seal.Add(note);
@@ -5680,29 +5762,29 @@ namespace PlanetDiscover.Presentation.UI
             var healSpec = CombatEarlyGameBalanceSystem.GetHealingPotionSpec(def.Id);
             if (healSpec != null)
             {
-                lines.Add(($"♥ Cura Contínua: +{healSpec.HealPercentPerSecond * 100f:0.#}% HP Máx./s por {healSpec.DurationSeconds:0}s (Total: +{healSpec.TotalPercentRestored * 100f:0}% HP)", healCol, true));
+                lines.Add(($"Cura Contínua: +{healSpec.HealPercentPerSecond * 100f:0.#}% HP Máx./s por {healSpec.DurationSeconds:0}s (Total: +{healSpec.TotalPercentRestored * 100f:0}% HP)", healCol, true));
                 if (healSpec.ManaPercentPerSecond > 0f)
                     lines.Add(($"✦ Mana Contínua: +{healSpec.ManaPercentPerSecond * 100f:0.##}% MP Máx./s por {healSpec.ManaDurationSeconds:0}s (Total: +{healSpec.TotalManaPercentRestored * 100f:0.#}% MP)", manaCol, true));
             }
 
             // 2. Restauração instantânea direta no ItemDefinition
             if (def.HealHp > 0 && healSpec == null)
-                lines.Add(($"♥ Recupera +{def.HealHp} de Vida (HP) instantaneamente", healCol, true));
+                lines.Add(($"Recupera +{def.HealHp} de Vida (HP) instantaneamente", healCol, true));
             if (def.RestoreMp > 0)
                 lines.Add(($"✦ Recupera +{def.RestoreMp} de Mana (MP) instantaneamente", manaCol, true));
             if (def.CtBoost > 0f)
-                lines.Add(($"⚡ Acelera a barra de turno em +{(int)Mathf.Round(def.CtBoost * 100f)}% CT", goldCol, true));
+                lines.Add(($"Acelera a barra de turno em +{(int)Mathf.Round(def.CtBoost * 100f)}% CT", goldCol, true));
 
             // 3. Poções de Buff / Elixires registrados no PotionBuffSystem
             var buffDef = PotionBuffSystem.Get(def.Id);
             if (buffDef != null)
             {
                 if (buffDef.InstantHealHp > 0 && def.HealHp <= 0)
-                    lines.Add(($"♥ Cura instantânea: +{buffDef.InstantHealHp} HP", healCol, true));
+                    lines.Add(($"Cura instantânea: +{buffDef.InstantHealHp} HP", healCol, true));
                 if (buffDef.InstantRestoreMp > 0 && def.RestoreMp <= 0)
                     lines.Add(($"✦ Mana instantânea: +{buffDef.InstantRestoreMp} MP", manaCol, true));
                 if (buffDef.InstantCtBoost > 0f && def.CtBoost <= 0f)
-                    lines.Add(($"⚡ Impulso de Turno: +{(int)Mathf.Round(buffDef.InstantCtBoost * 100f)}% CT", goldCol, true));
+                    lines.Add(($"Impulso de Turno: +{(int)Mathf.Round(buffDef.InstantCtBoost * 100f)}% CT", goldCol, true));
                 if (buffDef.CleanseAllDebuffs)
                     lines.Add(("✦ Purifica imediatamente todos os efeitos negativos (Debuffs)", manaCol, true));
                 if (buffDef.CanReviveDowned)
@@ -5713,13 +5795,13 @@ namespace PlanetDiscover.Presentation.UI
                 if (buffDef.BonusMagFlat > 0 || buffDef.BonusMagPercent > 0f)
                     lines.Add(($"✦ Magia (MAG): {(buffDef.BonusMagFlat > 0 ? $"+{buffDef.BonusMagFlat} " : "")}{(buffDef.BonusMagPercent > 0f ? $"(+{buffDef.BonusMagPercent * 100f:0}%)" : "")}".Trim(), cosmicCol, true));
                 if (buffDef.BonusDefFlat > 0 || buffDef.DamageReductionPct > 0f)
-                    lines.Add(($"🛡 Defesa: {(buffDef.BonusDefFlat > 0 ? $"+{buffDef.BonusDefFlat} DEF " : "")}{(buffDef.DamageReductionPct > 0f ? $"(-{buffDef.DamageReductionPct * 100f:0}% dano recebido)" : "")}".Trim(), manaCol, true));
+                    lines.Add(($"Defesa: {(buffDef.BonusDefFlat > 0 ? $"+{buffDef.BonusDefFlat} DEF " : "")}{(buffDef.DamageReductionPct > 0f ? $"(-{buffDef.DamageReductionPct * 100f:0}% dano recebido)" : "")}".Trim(), manaCol, true));
                 if (buffDef.BonusSpeedFlat > 0 || buffDef.BonusHastePct > 0f)
-                    lines.Add(($"⚡ Velocidade: {(buffDef.BonusSpeedFlat > 0 ? $"+{buffDef.BonusSpeedFlat} VEL " : "")}{(buffDef.BonusHastePct > 0f ? $"(+{buffDef.BonusHastePct * 100f:0}% Aceleração)" : "")}".Trim(), goldCol, true));
+                    lines.Add(($"Velocidade: {(buffDef.BonusSpeedFlat > 0 ? $"+{buffDef.BonusSpeedFlat} VEL " : "")}{(buffDef.BonusHastePct > 0f ? $"(+{buffDef.BonusHastePct * 100f:0}% Aceleração)" : "")}".Trim(), goldCol, true));
                 if (buffDef.BonusMoveRange > 0)
                     lines.Add(($"▸ Alcance de Movimento: +{buffDef.BonusMoveRange} célula(s)", neutral, false));
                 if (buffDef.BonusMaxHp > 0)
-                    lines.Add(($"♥ Vida Máxima Temporária: +{buffDef.BonusMaxHp} HP", healCol, true));
+                    lines.Add(($"Vida Máxima Temporária: +{buffDef.BonusMaxHp} HP", healCol, true));
                 if (buffDef.BonusMaxMp > 0)
                     lines.Add(($"✦ Mana Máxima Temporária: +{buffDef.BonusMaxMp} MP", manaCol, true));
                 if (buffDef.BonusCritChance > 0f || buffDef.BonusCritDamage > 0f || buffDef.BonusHitChance > 0f)
@@ -5728,14 +5810,14 @@ namespace PlanetDiscover.Presentation.UI
                     if (buffDef.BonusCritChance > 0f) parts.Add($"+{buffDef.BonusCritChance * 100f:0}% Crítico");
                     if (buffDef.BonusCritDamage > 0f) parts.Add($"+{buffDef.BonusCritDamage * 100f:0}% Dano Crítico");
                     if (buffDef.BonusHitChance > 0f)  parts.Add($"+{buffDef.BonusHitChance * 100f:0}% Precisão");
-                    lines.Add(($"◎ Precisão Tática: {string.Join(" · ", parts)}", goldCol, true));
+                    lines.Add(($"● Precisão Tática: {string.Join(" · ", parts)}", goldCol, true));
                 }
                 if (buffDef.RegenHpPercentPerSecond > 0f)
-                    lines.Add(($"♥ Regeneração: +{buffDef.RegenHpPercentPerSecond * 100f:0.#}% HP Máx./s", healCol, true));
+                    lines.Add(($"Regeneração: +{buffDef.RegenHpPercentPerSecond * 100f:0.#}% HP Máx./s", healCol, true));
                 else if (buffDef.RegenHpPerSecond > 0f)
-                    lines.Add(($"♥ Regeneração: +{buffDef.RegenHpPerSecond:0.#} HP/s", healCol, true));
+                    lines.Add(($"Regeneração: +{buffDef.RegenHpPerSecond:0.#} HP/s", healCol, true));
                 if (buffDef.GrantsDebuffImmunity)
-                    lines.Add(("🛡 Imunidade total a efeitos negativos enquanto ativo", manaCol, true));
+                    lines.Add(("Imunidade total a efeitos negativos enquanto ativo", manaCol, true));
                 if (buffDef.XpMultiplierBonus > 0f)
                     lines.Add(($"★ Bônus de Experiência: +{buffDef.XpMultiplierBonus * 100f:0}% XP", goldCol, true));
                 if (buffDef.JpMultiplierBonus > 0f)
@@ -5746,7 +5828,7 @@ namespace PlanetDiscover.Presentation.UI
                     lines.Add(($"★ Bônus de Pó de Estrela: +{buffDef.CrystalDustMultiplierBonus * 100f:0}%", cosmicCol, true));
 
                 if (buffDef.DurationSeconds > 0f)
-                    lines.Add(($"⏱ Duração: {PotionBuffSystem.FormatDurationLabel(buffDef.DurationSeconds)}", neutral, false));
+                    lines.Add(($"Duração: {PotionBuffSystem.FormatDurationLabel(buffDef.DurationSeconds)}", neutral, false));
             }
 
             // 4. Alimentos, Bebidas & Sobrevivência (Fome & Sede)
@@ -5760,9 +5842,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 DrinkAndHydrationSystem.ResolveHydrationShield(def, out float shRed, out float shHrs);
                 if (shRed > 0.001f && shHrs > 0.1f)
-                    lines.Add(($"🛡 Escudo de Hidratação: -{(int)Math.Round(shRed * 100f)}% drenagem de Sede por {shHrs:0}h (+1 VEL · +4% Acerto)", new Color(0.32f, 0.96f, 1.00f, 1f), true));
+                    lines.Add(($"Escudo de Hidratação: -{(int)Math.Round(shRed * 100f)}% drenagem de Sede por {shHrs:0}h (+1 VEL · +4% Acerto)", new Color(0.32f, 0.96f, 1.00f, 1f), true));
                 if (def.CtBoost > 0.5f)
-                    lines.Add(($"⚡ Impulso Estimulante: +{def.CtBoost:0}% CT imediato", goldCol, true));
+                    lines.Add(($"Impulso Estimulante: +{def.CtBoost:0}% CT imediato", goldCol, true));
                 string cleanseTxt = DrinkAndHydrationSystem.GetCleanseModeSummary(def.DrinkCleanse, english: false);
                 if (!string.IsNullOrEmpty(cleanseTxt))
                     lines.Add(($"✦ Purificação: {cleanseTxt}", healCol, true));
@@ -5785,14 +5867,14 @@ namespace PlanetDiscover.Presentation.UI
                     lines.Add(($"{buffPrefix} {string.Join(" · ", foodParts)}", def.IsDrink ? manaCol : buffCol, true));
                 }
                 if (def.BuffDurationSeconds > 0f)
-                    lines.Add(($"⏱ Duração: {PotionBuffSystem.FormatDurationLabel(def.BuffDurationSeconds)}", neutral, false));
+                    lines.Add(($"Duração: {PotionBuffSystem.FormatDurationLabel(def.BuffDurationSeconds)}", neutral, false));
             }
 
             // 5. Gemas de Encaixe
             if (GemSocketManager.IsGem(def))
             {
                 if (GemSocketManager.TryParseGemId(def.Id, out GemFamily fam, out int tier))
-                    lines.Add(($"❖ Família {GemSocketCatalog.GetFamilyDisplayName(fam)} · Grau {tier}", cosmicCol, true));
+                    lines.Add(($"Família {GemSocketCatalog.GetFamilyDisplayName(fam)} · Grau {tier}", cosmicCol, true));
                 string bonusSummary = BuildItemShortBonusText(def);
                 if (!string.IsNullOrEmpty(bonusSummary))
                     lines.Add(($"✦ Bônus ao Encaixar: {bonusSummary}", goldCol, true));
@@ -5835,8 +5917,8 @@ namespace PlanetDiscover.Presentation.UI
             if (def.IsMedicalSupply)
             {
                 string medLine = def.CanAssignToQuickUse
-                    ? "✚ Compatível com a Mochila Médica e a Barra de Uso Rápido."
-                    : "✚ Uso exclusivo no Inventário ou na aba Atributos (sem Uso Rápido).";
+                    ? "+ Compatível com a Mochila Médica e a Barra de Uso Rápido."
+                    : "+ Uso exclusivo no Inventário ou na aba Atributos (sem Uso Rápido).";
                 lines.Add((medLine, new Color(0.62f, 0.88f, 0.98f, 0.92f), false));
             }
 
@@ -6315,8 +6397,8 @@ namespace PlanetDiscover.Presentation.UI
                     textCol.Add(curLbl);
 
                     var warnLbl = new Label(pt
-                        ? $"⚠ Vai substituir: {occupiedName}"
-                        : $"⚠ Will replace: {occupiedName}") { pickingMode = PickingMode.Ignore };
+                        ? $"Vai substituir: {occupiedName}"
+                        : $"Will replace: {occupiedName}") { pickingMode = PickingMode.Ignore };
                     warnLbl.style.fontSize = 12.5f;
                     warnLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                     warnLbl.style.color = new Color(1.0f, 0.66f, 0.28f, 1f);
@@ -6330,7 +6412,7 @@ namespace PlanetDiscover.Presentation.UI
                 // Badge à direita com a ação
                 var actionPill = new Label(isSameItem
                     ? (pt ? "✦ ATUAL" : "✦ CURRENT")
-                    : (willReplace ? (pt ? "⇄ SUBSTITUIR" : "⇄ REPLACE") : (pt ? "+ COLOCAR" : "+ PLACE"))) { pickingMode = PickingMode.Ignore };
+                    : (willReplace ? (pt ? "SUBSTITUIR" : "REPLACE") : (pt ? "+ COLOCAR" : "+ PLACE"))) { pickingMode = PickingMode.Ignore };
                 actionPill.style.fontSize = 12.5f;
                 actionPill.style.unityFontStyleAndWeight = FontStyle.Bold;
                 actionPill.style.paddingLeft = 12; actionPill.style.paddingRight = 12;
@@ -6960,9 +7042,13 @@ namespace PlanetDiscover.Presentation.UI
                 var hintBox = new VisualElement { pickingMode = PickingMode.Ignore };
                 hintBox.AddToClassList("pd-tip-hint-strip");
                 bool isDirectPotion = IsDirectDoubleClickPotion(def);
+                bool isDirectFoodOrDrink = IsDirectDoubleClickFoodOrDrink(def);
                 ActivePotionBuff activePotBuff = null;
                 bool potionAlreadyActive = isDirectPotion && _unit != null
                     && PotionBuffSystem.TryGetActiveSameTypeBuff(_unit, def.Id, out activePotBuff);
+                ActiveFoodBuff activeFoodBuff = null;
+                bool foodAlreadyActive = isDirectFoodOrDrink && _unit != null
+                    && ConsumableAndFoodRules.TryGetActiveSameFamilyFoodBuff(_unit, def.Id, out activeFoodBuff);
 
                 string hintText;
                 Color hintBg;
@@ -6971,7 +7057,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (potionAlreadyActive)
                 {
                     int remSecs = Mathf.Max(1, Mathf.CeilToInt(activePotBuff.RemainingSeconds));
-                    hintText = $"⚠ Poção já ativa ({PotionActivationAlertModal.FormatDurationCompact(remSecs)})  ·  2× para ver alerta  ·  Clique direito para opções";
+                    hintText = $"Poção já ativa ({PotionActivationAlertModal.FormatDurationCompact(remSecs)})  ·  2× para ver alerta  ·  Clique direito para opções";
                     hintBg = new Color(0.220f, 0.082f, 0.056f, 0.86f);
                     hintBorder = new Color(1.00f, 0.56f, 0.34f, 0.52f);
                     hintFg = new Color(1.00f, 0.78f, 0.52f, 0.98f);
@@ -6982,6 +7068,30 @@ namespace PlanetDiscover.Presentation.UI
                     hintBg = new Color(0.032f, 0.145f, 0.128f, 0.84f);
                     hintBorder = new Color(0.32f, 0.95f, 0.74f, 0.46f);
                     hintFg = new Color(0.46f, 0.98f, 0.82f, 0.98f);
+                }
+                else if (foodAlreadyActive)
+                {
+                    int remSecs = Mathf.Max(1, Mathf.CeilToInt(activeFoodBuff.RemainingSeconds));
+                    string kindLabel = def.IsDrink ? "Bebida já ativa" : "Alimento já ativo";
+                    hintText = $"{kindLabel} ({PotionActivationAlertModal.FormatDurationCompact(remSecs)})  ·  2× para usar/ver alerta  ·  Clique direito para opções";
+                    hintBg = new Color(0.220f, 0.082f, 0.056f, 0.86f);
+                    hintBorder = new Color(1.00f, 0.56f, 0.34f, 0.52f);
+                    hintFg = new Color(1.00f, 0.78f, 0.52f, 0.98f);
+                }
+                else if (isDirectFoodOrDrink)
+                {
+                    hintText = def.IsDrink
+                        ? "✦ 2× para beber agora  ·  Clique direito para opções"
+                        : "✦ 2× para comer agora  ·  Clique direito para opções";
+                    hintBg = def.IsDrink
+                        ? new Color(0.030f, 0.126f, 0.180f, 0.84f)
+                        : new Color(0.032f, 0.145f, 0.128f, 0.84f);
+                    hintBorder = def.IsDrink
+                        ? new Color(0.28f, 0.88f, 1.00f, 0.48f)
+                        : new Color(0.32f, 0.95f, 0.74f, 0.46f);
+                    hintFg = def.IsDrink
+                        ? new Color(0.48f, 0.94f, 1.00f, 0.98f)
+                        : new Color(0.46f, 0.98f, 0.82f, 0.98f);
                 }
                 else
                 {
@@ -7858,7 +7968,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (idx >= unlockedSlots)
                 {
                     int reqLv = GemSocketManager.GetNextUnlockLevelForUniqueWeaponSocket(idx);
-                    var lockPill = new Label($"🔒 Nv.{reqLv}");
+                    var lockPill = new Label($"Nv.{reqLv}");
                     lockPill.style.fontSize = 9;
                     lockPill.style.color = new Color(0.62f, 0.56f, 0.42f);
                     lockPill.style.backgroundColor = new Color(0.10f, 0.11f, 0.16f, 0.85f);
@@ -8033,7 +8143,7 @@ namespace PlanetDiscover.Presentation.UI
                 var selectBtn = new Button(() =>
                 {
                     _selectedGemIdForSocket = capturedGemId;
-                    _feedback?.ShowToast($"Gema ativa para engaste: {def.Name}", CombatFeedbackStyle.AchievementToast, 1.5f);
+                    _feedback?.ShowToast($"Gema ativa para engaste: {def.Name}", CombatFeedbackStyle.AchievementToast, 1.8f, ResolveItemIconTexture(capturedGemId));
                     RefreshActiveTabContent();
                 }) { text = isActive ? "✓ ATIVA" : "USAR" };
                 selectBtn.AddToClassList(isActive ? "pd-btn-primary" : "pd-btn-secondary");
@@ -8058,7 +8168,7 @@ namespace PlanetDiscover.Presentation.UI
                         if (outcome == GemFusionOutcome.Succeeded)
                         {
                             _selectedGemIdForSocket = upgradedId;
-                            _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.4f);
+                            _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.4f, ResolveItemIconTexture(upgradedId));
                             RefreshActiveTabContent();
                         }
                         else if (outcome == GemFusionOutcome.Failed)
@@ -8151,7 +8261,7 @@ namespace PlanetDiscover.Presentation.UI
             if (g.ImmuneSlowOrStop) parts.Append("Imune a Desaceleração/Estase  ");
             if (g.DoubleActionEchoChance > 0f) parts.Append($"Pulso Duplo {(int)Math.Round(g.DoubleActionEchoChance * 100f)}%  ");
             if (g.MpCostDiscountPercent > 0f) parts.Append($"Custo MP -{(int)Math.Round(g.MpCostDiscountPercent * 100f)}%  ");
-            return parts.Length > 0 ? $"⚙ Passivas Ativas: {parts.ToString().Trim()}" : "";
+            return parts.Length > 0 ? $"Passivas Ativas: {parts.ToString().Trim()}" : "";
         }
 
         private static readonly Dictionary<string, Texture2D> ItemIconCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
@@ -8570,7 +8680,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _heroStage?.ResetCameraOrbit();
                 SyncHeroStageEnvironmentWithCamera();
-            }) { text = "↺  Frente" };
+            }) { text = "Frente" };
             rotReset.AddToClassList("pd-btn-secondary");
             rotReset.style.marginRight = 8;
             rotReset.style.height = 30;

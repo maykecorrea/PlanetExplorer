@@ -9,11 +9,25 @@ namespace PlanetDiscover.Tests.EditMode
     public sealed class SpaceFlightPropsIconsAndPersistenceCoreTests
     {
         [Test]
-        public void ShipUniqueSkillCatalog_All19Ships_Have72TotalSkills_And72UniqueIconPaths()
+        public void ShipUniqueSkillCatalog_All13Ships_Have53TotalSkills_And53UniqueIconPaths()
         {
             var ships = PlayableShipCatalog.GetAll();
             Assert.IsNotNull(ships);
-            Assert.AreEqual(19, ships.Count, "O catalogo oficial deve conter exatamente 19 naves jogaveis.");
+            Assert.AreEqual(13, ships.Count, "O catalogo oficial deve conter exatamente 13 naves AAA jogaveis.");
+
+            string[] removedLegacyIds =
+            {
+                "ship_vyper_t1", "ship_titan_t1", "ship_longshot_t1",
+                "ship_vyper_mk2", "ship_titan_mk2", "ship_longshot_mk2"
+            };
+            for (int r = 0; r < removedLegacyIds.Length; r++)
+                Assert.IsNull(PlayableShipCatalog.TryGetExact(removedLegacyIds[r]),
+                    $"Nave legada removida nao deve permanecer no catalogo: {removedLegacyIds[r]}");
+
+            var ark = PlayableShipCatalog.TryGetExact("ship_anu_ark_planetary");
+            Assert.IsNotNull(ark, "Arca Planetaria ANU (ANU-X5) deve existir no catalogo.");
+            Assert.GreaterOrEqual(ark.FlightVisualRadius, 14f, "Arca Planetaria ANU deve ter escala colossal em voo.");
+            Assert.Less(ark.SpeedMult, 0.90f, "Arca Planetaria ANU deve ser levemente lenta e imponente.");
 
             int totalSkills = 0;
             int dedicatedShipPrefixCount = 0;
@@ -51,10 +65,10 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            Assert.AreEqual(72, totalSkills, "Total de skills unicas across 19 naves deve ser exatamente 72.");
-            Assert.AreEqual(72, uniqueSkillIds.Count, "Todas as 72 skills devem ter SkillId unico.");
-            Assert.AreEqual(72, uniqueIconPaths.Count, "Todas as 72 skills devem ter IconResourcePath 100% unico (zero reutilizacao).");
-            Assert.AreEqual(51, dedicatedShipPrefixCount, "As 51 novas skills dedicadas devem apontar para Textures/UI/SpaceCombat/Skills/skill_ship_*.");
+            Assert.AreEqual(53, totalSkills, "Total de skills unicas across 13 naves AAA deve ser exatamente 53.");
+            Assert.AreEqual(53, uniqueSkillIds.Count, "Todas as 53 skills devem ter SkillId unico.");
+            Assert.AreEqual(53, uniqueIconPaths.Count, "Todas as 53 skills devem ter IconResourcePath 100% unico (zero reutilizacao).");
+            Assert.AreEqual(32, dedicatedShipPrefixCount, "As 32 skills dedicadas das naves AAA devem apontar para Textures/UI/SpaceCombat/Skills/skill_ship_*.");
         }
 
         [Test]
@@ -137,6 +151,75 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(MotherShipInteriorGridData.GetNavBounds(MotherShipDeckLevel.Level1_Cockpit));
             Assert.IsNotNull(MotherShipInteriorGridData.GetNavBounds(MotherShipDeckLevel.Level2_EngineRoom));
             Assert.IsNotNull(MotherShipInteriorGridData.GetNavBounds(MotherShipDeckLevel.Level3_CrewQuarters));
+        }
+
+        [Test]
+        public void SpaceFlight_DuplicateProgradeReticleLogic_IsRemovedWhileOfficialCrosshairRemains()
+        {
+            string dir = System.IO.Directory.GetCurrentDirectory();
+            string assetsRoot = null;
+            for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
+            {
+                string candidate = System.IO.Path.Combine(dir, "Game", "Assets");
+                if (System.IO.Directory.Exists(candidate)) { assetsRoot = candidate; break; }
+                string direct = System.IO.Path.Combine(dir, "Assets");
+                if (System.IO.Directory.Exists(System.IO.Path.Combine(direct, "Scripts", "Core"))) { assetsRoot = direct; break; }
+                dir = System.IO.Path.GetDirectoryName(dir);
+            }
+            Assert.IsNotNull(assetsRoot, "Nao foi possivel localizar Game/Assets.");
+
+            string ctrlSrc = System.IO.File.ReadAllText(System.IO.Path.Combine(
+                assetsRoot, "Scripts", "Presentation", "SpaceFlightWorld3DController.cs"));
+            StringAssert.DoesNotContain("_progradeMarker", ctrlSrc,
+                "A logica duplicada do marcador progrado 3D deve permanecer deletada.");
+            StringAssert.DoesNotContain("ProgradeVelocityMarker", ctrlSrc,
+                "ProgradeVelocityMarker nao deve mais ser instanciado no voo espacial.");
+
+            string hudSrc = System.IO.File.ReadAllText(System.IO.Path.Combine(
+                assetsRoot, "Scripts", "Presentation", "UI", "SpaceFlightHudOverlay.cs"));
+            StringAssert.Contains("SpaceCrosshairArt", hudSrc,
+                "A mira oficial central do HUD (SpaceCrosshairArt) deve permanecer intacta.");
+            StringAssert.Contains("MothershipLoadoutSystem.CrosshairResourcePath", hudSrc,
+                "A mira oficial central deve continuar carregando CrosshairResourcePath.");
+        }
+
+        [Test]
+        public void SpaceFlight_LivePhaseRibbonAndCosmicSandBanner_AreCompletelyDeleted()
+        {
+            string dir = System.IO.Directory.GetCurrentDirectory();
+            string assetsRoot = null;
+            for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
+            {
+                string candidate = System.IO.Path.Combine(dir, "Game", "Assets");
+                if (System.IO.Directory.Exists(candidate)) { assetsRoot = candidate; break; }
+                string direct = System.IO.Path.Combine(dir, "Assets");
+                if (System.IO.Directory.Exists(System.IO.Path.Combine(direct, "Scripts", "Core"))) { assetsRoot = direct; break; }
+                dir = System.IO.Path.GetDirectoryName(dir);
+            }
+            Assert.IsNotNull(assetsRoot, "Nao foi possivel localizar Game/Assets.");
+
+            string[] deletedFiles =
+            {
+                System.IO.Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "CosmicSandProgressBarElement.cs"),
+                System.IO.Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "SacredFieldSigilBadgeElement.cs"),
+                System.IO.Path.Combine(assetsRoot, "Resources", "UI", "SpaceCosmicSandBar.uss"),
+                System.IO.Path.Combine(assetsRoot, "Resources", "Textures", "UI", "SpaceCombat", "hud_frame_cosmic_sand_bar.png"),
+                System.IO.Path.Combine(assetsRoot, "Resources", "Textures", "UI", "SpaceCombat", "hud_frame_sacred_phase_panel.png")
+            };
+            foreach (string path in deletedFiles)
+                Assert.IsFalse(System.IO.File.Exists(path), $"Arquivo deletado nao deve existir: {path}");
+
+            string hudSrc = System.IO.File.ReadAllText(System.IO.Path.Combine(
+                assetsRoot, "Scripts", "Presentation", "UI", "SpaceFlightHudOverlay.cs"));
+            StringAssert.DoesNotContain("SpaceLive8PhaseRibbon", hudSrc);
+            StringAssert.DoesNotContain("CosmicSandProgressBarElement", hudSrc);
+            StringAssert.DoesNotContain("SacredFieldSigilBadgeElement", hudSrc);
+            StringAssert.DoesNotContain("RefreshLivePhaseRibbon", hudSrc);
+
+            string loadoutSrc = System.IO.File.ReadAllText(System.IO.Path.Combine(
+                assetsRoot, "Scripts", "Core", "Cosmos", "MothershipLoadoutSystem.cs"));
+            StringAssert.DoesNotContain("MothershipSkillRechargeSnapshot", loadoutSrc);
+            StringAssert.DoesNotContain("GetFeaturedSkillRechargeSnapshot", loadoutSrc);
         }
     }
 }

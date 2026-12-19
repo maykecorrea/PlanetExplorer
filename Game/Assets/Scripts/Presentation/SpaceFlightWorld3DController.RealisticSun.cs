@@ -379,6 +379,7 @@ namespace PlanetDiscover.Presentation
             var verts = new Vector3[vertCols * vertRows];
             var normals = new Vector3[verts.Length];
             var uvs = new Vector2[verts.Length];
+            var colors = new Color[verts.Length];
             var tris = new int[lonSegs * latSegs * 6];
 
             const float radius = 0.5f;
@@ -401,6 +402,7 @@ namespace PlanetDiscover.Presentation
                     verts[idx] = n * radius;
                     normals[idx] = n;
                     uvs[idx] = new Vector2(u, v);
+                    colors[idx] = Color.white;
                 }
             }
 
@@ -422,6 +424,7 @@ namespace PlanetDiscover.Presentation
             mesh.vertices = verts;
             mesh.normals = normals;
             mesh.uv = uvs;
+            mesh.colors = colors;
             mesh.triangles = tris;
             mesh.RecalculateBounds();
             return mesh;

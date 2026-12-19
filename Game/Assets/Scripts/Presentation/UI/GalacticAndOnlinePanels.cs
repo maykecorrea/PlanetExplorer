@@ -279,9 +279,9 @@ namespace PlanetDiscover.Presentation.UI
             var subTabs = new VisualElement();
             subTabs.AddToClassList("pd-tabs-bar");
             subTabs.style.marginBottom = 8;
-            AddStarMapSubTab(subTabs, "🗺 EXPLORAÇÃO & DROPS", 0);
-            AddStarMapSubTab(subTabs, "⚖ ROTAS & MERCADO (11 PLANETAS)", 1);
-            AddStarMapSubTab(subTabs, "📜 CONTRATOS & DIPLOMACIA", 2);
+            AddStarMapSubTab(subTabs, "EXPLORAÇÃO & DROPS", 0);
+            AddStarMapSubTab(subTabs, "ROTAS & MERCADO (11 PLANETAS)", 1);
+            AddStarMapSubTab(subTabs, "CONTRATOS & DIPLOMACIA", 2);
             body.Add(subTabs);
 
             var splitRow = new VisualElement();
@@ -649,7 +649,7 @@ namespace PlanetDiscover.Presentation.UI
             var selectedPlanet = galaxy.GetPlanet(_selectedStarMapPlanetId) ?? galaxy.GetCurrentPlanet();
             var currentPlanet = galaxy.GetCurrentPlanet();
 
-            var hdr = new Label($"⚖ ROTAS COMERCIAIS & MERCADO — {selectedPlanet.Name.ToUpperInvariant()}");
+            var hdr = new Label($"ROTAS COMERCIAIS & MERCADO — {selectedPlanet.Name.ToUpperInvariant()}");
             hdr.AddToClassList("pd-title");
             hdr.style.fontSize = 18;
             hdr.style.marginBottom = 4;
@@ -758,7 +758,7 @@ namespace PlanetDiscover.Presentation.UI
             var trade = _session?.Trade ?? new TradeDiplomacyEngine();
             var currentPlanet = galaxy.GetCurrentPlanet();
 
-            var hdr = new Label("📜 CONTRATOS INTERPLANETÁRIOS & DIPLOMACIA DAS 5 FACÇÕES");
+            var hdr = new Label("CONTRATOS INTERPLANETÁRIOS & DIPLOMACIA DAS 5 FACÇÕES");
             hdr.AddToClassList("pd-title");
             hdr.style.fontSize = 18;
             hdr.style.marginBottom = 8;
@@ -782,7 +782,7 @@ namespace PlanetDiscover.Presentation.UI
                 int added = trade.RefreshContractBoard(galaxy, _session?.Rng ?? new System.Random(7742), 5);
                 _starMapStatusLabel.text = added > 0 ? $"{added} novo(s) contrato(s) interplanetário(s) disponível(is)!" : "Quadro de contratos já está completo (5 ativos).";
                 RefreshStarMapPlanetPreview();
-            }) { text = "↻ ATUALIZAR CONTRATOS" };
+            }) { text = "ATUALIZAR CONTRATOS" };
             refreshBtn.AddToClassList("pd-btn-secondary");
             cHeaderRow.Add(refreshBtn);
             _starMapPreviewContainer.Add(cHeaderRow);

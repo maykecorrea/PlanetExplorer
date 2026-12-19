@@ -587,8 +587,8 @@ namespace PlanetDiscover.Presentation.UI
 
             filterGroup.Add(MakeFilterBtn("all", $"TODOS ({snapshot.Nodes.Count})", "", null));
             filterGroup.Add(MakeFilterBtn("ordem", $"✦ ORDEM ({ordemTotal})", "pd-const-filter-btn--ordem", ArcanaProfessionGroup.Ordem));
-            filterGroup.Add(MakeFilterBtn("equilibrio", $"◈ EQUILÍBRIO ({eqTotal})", "pd-const-filter-btn--equilibrio", ArcanaProfessionGroup.Equilibrio));
-            filterGroup.Add(MakeFilterBtn("caos", $"❖ CAOS ({caosTotal})", "pd-const-filter-btn--caos", ArcanaProfessionGroup.Caos));
+            filterGroup.Add(MakeFilterBtn("equilibrio", $"EQUILÍBRIO ({eqTotal})", "pd-const-filter-btn--equilibrio", ArcanaProfessionGroup.Equilibrio));
+            filterGroup.Add(MakeFilterBtn("caos", $"CAOS ({caosTotal})", "pd-const-filter-btn--caos", ArcanaProfessionGroup.Caos));
             bar.Add(filterGroup);
 
             // Direita: Legenda limpa das 40 conexões luminosas + indicador de rolagem
@@ -1194,7 +1194,7 @@ namespace PlanetDiscover.Presentation.UI
                     bool trialDone = ev.TrialStatus == SideQuestStatus.Completed || ev.TrialStatus == SideQuestStatus.ReadyToClaim;
                     string trialPrefix = trialDone
                         ? "✓ "
-                        : (ev.TrialStatus == SideQuestStatus.Active ? "◎ " : (ev.TrialStatus == SideQuestStatus.Available ? "◆ " : "✕ "));
+                        : (ev.TrialStatus == SideQuestStatus.Active ? "● " : (ev.TrialStatus == SideQuestStatus.Available ? "◆ " : "✕ "));
                     string trialSuffix = ev.TrialStatus == SideQuestStatus.ReadyToClaim
                         ? $" ({ev.TrialProgress}/{ev.TrialRequired} — Pronta p/ Resgate!)"
                         : $" ({ev.TrialProgress}/{ev.TrialRequired})";
@@ -1214,7 +1214,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (node.Readiness == ArcanaUnlockReadiness.Locked && !string.IsNullOrEmpty(ev.BlockingReasonPt))
                 {
-                    var blockLbl = new Label($"⚠ {ev.BlockingReasonPt}") { pickingMode = PickingMode.Ignore };
+                    var blockLbl = new Label($"{ev.BlockingReasonPt}") { pickingMode = PickingMode.Ignore };
                     blockLbl.AddToClassList("pd-const-tip-req-line");
                     blockLbl.style.color = CosmicTheme.Hex(0xFFB078);
                     _constellationTipReqsContainer.Add(blockLbl);

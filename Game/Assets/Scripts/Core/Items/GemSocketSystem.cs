@@ -461,7 +461,7 @@ namespace PlanetDiscover.Core.Items
                     return GemFusionOutcome.Invalid;
                 }
                 inv.Gold -= sovereignCost;
-                message = $"✖ Combinação T{tier}→T{tier + 1} falhou ({pct}% de chance)! Você perdeu 1× {sourceName} e {sovereignCost} SOB (1× preservada).";
+                message = $"✕ Combinação T{tier}→T{tier + 1} falhou ({pct}% de chance)! Você perdeu 1× {sourceName} e {sovereignCost} SOB (1× preservada).";
                 return GemFusionOutcome.Failed;
             }
 
@@ -543,7 +543,7 @@ namespace PlanetDiscover.Core.Items
                     return GemFusionOutcome.Invalid;
                 }
                 crystalDust -= dustCost;
-                message = $"✖ Combinação T{tier}→T{tier + 1} falhou ({pct}% de chance)! Você perdeu 1× {sourceName} e {dustCost} Pó de Estrela (1× preservada).";
+                message = $"✕ Combinação T{tier}→T{tier + 1} falhou ({pct}% de chance)! Você perdeu 1× {sourceName} e {dustCost} Pó de Estrela (1× preservada).";
                 return GemFusionOutcome.Failed;
             }
 

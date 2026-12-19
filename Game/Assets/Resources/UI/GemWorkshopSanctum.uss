@@ -184,6 +184,7 @@
 }
 
 .pd-gw-col-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 14.5px;
     letter-spacing: 1.2px;
@@ -679,6 +680,7 @@ Button.pd-gw-mode-btn--active:focus {
 }
 
 .pd-gw-focal-name {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 15px;
     letter-spacing: 0.8px;
@@ -1658,6 +1660,7 @@ Scroller .unity-repeat-button {
 }
 
 .pd-gw-topbar-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 20px;
     letter-spacing: 2px;

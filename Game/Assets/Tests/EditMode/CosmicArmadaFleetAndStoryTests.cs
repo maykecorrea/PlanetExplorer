@@ -11,10 +11,10 @@ namespace PlanetDiscover.Tests.EditMode
     public sealed class CosmicArmadaFleetAndStoryTests
     {
         [Test]
-        public void All19Ships_Have2To6UniqueSkills_WithRealIconsAnd3DModels()
+        public void All13Ships_Have2To6UniqueSkills_WithRealIconsAnd3DModels()
         {
             var ships = PlayableShipCatalog.GetAll();
-            Assert.AreEqual(19, ships.Count, "Catálogo deve conter todas as 19 naves 3D.");
+            Assert.AreEqual(13, ships.Count, "Catálogo deve conter todas as 13 naves AAA 3D.");
 
             var uniqueSkillIds = new HashSet<string>();
             foreach (var ship in ships)

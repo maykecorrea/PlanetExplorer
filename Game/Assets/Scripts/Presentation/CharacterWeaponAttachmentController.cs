@@ -27,6 +27,8 @@ namespace PlanetDiscover.Presentation
         private WeaponSwingTrailController _fallbackHandTrail;
         private WeaponBladeAuraController _rightBladeAura;
         private WeaponBladeAuraController _leftBladeAura;
+        private VolumetricBladeFlameController _rightBladeFlame;
+        private VolumetricBladeFlameController _leftBladeFlame;
         private WeaponEnergyBowstringVfx _rightBowstring;
         private WeaponEnergyBowstringVfx _leftBowstring;
         private string _activeRightModelPath;
@@ -58,6 +60,8 @@ namespace PlanetDiscover.Presentation
         public WeaponSwingTrailController LeftHandTrail => _leftTrail;
         public WeaponBladeAuraController RightBladeAura => _rightBladeAura;
         public WeaponBladeAuraController LeftBladeAura => _leftBladeAura;
+        public VolumetricBladeFlameController RightBladeFlame => _rightBladeFlame;
+        public VolumetricBladeFlameController LeftBladeFlame => _leftBladeFlame;
         public WeaponEnergyBowstringVfx RightBowstringVfx => _rightBowstring;
         public WeaponEnergyBowstringVfx LeftBowstringVfx => _leftBowstring;
         public string ActiveRightModelPath => _activeRightModelPath;
@@ -152,6 +156,85 @@ namespace PlanetDiscover.Presentation
                 EnsureFallbackHandTrail();
                 _fallbackHandTrail?.BeginSwing(durationSeconds, tint, intensity * 0.85f, trailPersistence);
             }
+        }
+
+        /// <summary>
+        /// Acende a espada/arma 3D com chama volumétrica HDR na cor da <paramref name="palette"/>
+        /// ANTES de soltar magias (pré-cast/carga) ou durante habilidades especiais.
+        /// Reutilizável para Samurai, armas encantadas, chefes e habilidades futuras.
+        /// </summary>
+        public void IgniteWeaponFlame(VolumetricFlamePalette palette, float durationSeconds = 0.95f, bool isPreCastCharge = false)
+        {
+            SetWeaponsHolstered(false);
+            bool ignitedAny = false;
+            if (_rightHandWeapon != null)
+            {
+                EnsureBladeFlame(ref _rightBladeFlame, _rightHandWeapon, _activeRightModelPath);
+                _rightBladeFlame?.Ignite(palette, durationSeconds, isPreCastCharge);
+                ignitedAny = true;
+            }
+            if (_leftHandWeaponOrShield != null && !_activeLeftIsShield)
+            {
+                EnsureBladeFlame(ref _leftBladeFlame, _leftHandWeaponOrShield, _activeLeftModelPath);
+                _leftBladeFlame?.Ignite(palette, durationSeconds, isPreCastCharge);
+                ignitedAny = true;
+            }
+            if (!ignitedAny)
+            {
+                EnsureFallbackHandTrail();
+                if (_fallbackHandTrail != null)
+                {
+                    EnsureBladeFlame(ref _rightBladeFlame, _fallbackHandTrail.gameObject, null);
+                    _rightBladeFlame?.Ignite(palette, durationSeconds, isPreCastCharge);
+                }
+            }
+        }
+
+        /// <summary>Apaga suavemente a chama da arma (ex.: ao interromper/cancelar o cast de uma magia).</summary>
+        public void ExtinguishWeaponFlame(float fadeSeconds = 0.22f)
+        {
+            _rightBladeFlame?.ExtinguishSmooth(fadeSeconds);
+            _leftBladeFlame?.ExtinguishSmooth(fadeSeconds);
+        }
+
+        /// <summary>
+        /// Acende a espada com fogo vivo E varre a Onda Flamejante Volumétrica em Crescente (3 camadas HDR)
+        /// acompanhando o arco completo do golpe/magia na cor exata da <paramref name="palette"/>!
+        /// </summary>
+        public void TriggerVolumetricFlameSwing(VolumetricFlamePalette palette, float durationSeconds = 0.44f)
+        {
+            SetWeaponsHolstered(false);
+            float igniteDur = Mathf.Max(durationSeconds + 0.36f, palette.PreCastIgniteSeconds + 0.32f);
+            IgniteWeaponFlame(palette, igniteDur, isPreCastCharge: false);
+
+            Color outerTint = VolumetricFlameVfxLibrary.ToOuterColor(palette, 0.96f);
+            bool triggeredAny = false;
+            if (_rightTrail != null)
+            {
+                _rightTrail.BeginVolumetricFlameSwing(palette, durationSeconds);
+                _rightBladeAura?.TriggerCombatAuraFlare(Mathf.Max(0.48f, durationSeconds * 1.25f), outerTint);
+                triggeredAny = true;
+            }
+            if (_leftTrail != null && !_activeLeftIsShield)
+            {
+                _leftTrail.BeginVolumetricFlameSwing(palette, durationSeconds);
+                _leftBladeAura?.TriggerCombatAuraFlare(Mathf.Max(0.48f, durationSeconds * 1.25f), outerTint);
+                triggeredAny = true;
+            }
+            if (!triggeredAny)
+            {
+                EnsureFallbackHandTrail();
+                _fallbackHandTrail?.BeginVolumetricFlameSwing(palette, durationSeconds);
+            }
+        }
+
+        private static void EnsureBladeFlame(ref VolumetricBladeFlameController ctrl, GameObject host, string weaponResourcePath)
+        {
+            if (host == null) return;
+            if (ctrl != null && ctrl.gameObject == host) return;
+            ctrl = host.GetComponent<VolumetricBladeFlameController>()
+                ?? host.AddComponent<VolumetricBladeFlameController>();
+            ctrl.ConfigureForWeapon(host.transform, weaponResourcePath);
         }
 
         private void EnsureFallbackHandTrail()
@@ -1014,6 +1097,7 @@ namespace PlanetDiscover.Presentation
                 _rightMount = default;
                 _rightTrail = null;
                 _rightBladeAura = null;
+                _rightBladeFlame = null;
                 _rightBowstring = null;
                 _activeRightModelPath = normRight;
                 if (!string.IsNullOrEmpty(normRight))
@@ -1084,6 +1168,7 @@ namespace PlanetDiscover.Presentation
                 _leftMount = default;
                 _leftTrail = null;
                 _leftBladeAura = null;
+                _leftBladeFlame = null;
                 _leftBowstring = null;
                 _activeLeftModelPath = normLeft;
                 _activeLeftIsShield = isOffhandShield;

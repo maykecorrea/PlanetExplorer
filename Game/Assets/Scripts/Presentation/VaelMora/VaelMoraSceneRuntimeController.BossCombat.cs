@@ -714,10 +714,13 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (spawnDamagePopup && dealt > 0)
             {
+                RelativeArc? bossArc = flashTarget != null
+                    ? TacticalTerrainRules.ComputeArc(heroFeet.x, heroFeet.z, flashTarget.position.x, flashTarget.position.z, flashTarget.eulerAngles.y)
+                    : (RelativeArc?)null;
                 var popKind = FloatingDamageNumberSystem.ResolveKindFromHit(null, element);
-                FloatingDamageNumberSystem.Spawn(impactPos, dealt, popKind, isCrit);
+                FloatingDamageNumberSystem.Spawn(impactPos, dealt, popKind, isCrit, attackArc: bossArc);
                 if (_lastWetElementalMod.IsModified && !string.IsNullOrEmpty(_lastWetElementalMod.ShortTagPt))
-                    FloatingDamageNumberSystem.Spawn(impactPos + Vector3.up * 0.65f, 0,
+                    FloatingDamageNumberSystem.Spawn(impactPos + Vector3.up * 0.85f, 0,
                         _lastWetElementalMod.Affinity == WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
                         false, false, _lastWetElementalMod.ShortTagPt);
             }
@@ -769,8 +772,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, aim, HeroAnimationController.StrikeBlendSeconds, CombatTuning.FasterPlayback(0.55f), CombatTuning.FasterPlayback(2.2f), CombatTuning.FasterSeconds(isRanged ? 0.85f : 1.05f));
                 if (info.Valid) impact = info.ImpactSeconds;
             }
-            Color? trailTint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;
-            _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.16f, trailTint, finisher ? 1.18f : 1.0f);
+            if (!isRanged && SamuraiFlameBladeRules.ShouldUseSamuraiFlame(_heroUnit?.ArcanaClassId))
+            {
+                _heroWeapon?.TriggerVolumetricFlameSwing(SamuraiFlameBladeRules.ResolveForBasicStrike(_comboStep), impact + 0.22f);
+            }
+            else
+            {
+                Color? trailTint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;
+                _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.16f, trailTint, finisher ? 1.18f : 1.0f);
+            }
 
             float power = finisher ? 1.25f : 1.0f;
             int capturedStep = _comboStep;

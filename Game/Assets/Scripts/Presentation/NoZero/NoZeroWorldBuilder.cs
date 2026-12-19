@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.NoZero;
+using PlanetDiscover.Core.World;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -22,6 +23,8 @@ namespace PlanetDiscover.Presentation.NoZero
     {
         public GameObject WorldRoot;
         public NoZeroAssetLoadReport AssetReport;
+        public EndlessHorizonVistaController HorizonVista;
+        public ProceduralFoliageCarpetController FoliageCarpet;
         public readonly List<NoZeroInteractableStation> Interactables = new List<NoZeroInteractableStation>();
         public readonly Dictionary<NoZeroInteractKind, Renderer> FrequencyBeacons = new Dictionary<NoZeroInteractKind, Renderer>();
         public readonly Dictionary<string, GameObject> ChestRoots = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
@@ -57,11 +60,29 @@ namespace PlanetDiscover.Presentation.NoZero
             result.WorldRoot = root;
 
             ConfigureAtmosphereAndLighting(root.transform);
+            result.HorizonVista = EndlessHorizonVistaController.Attach(
+                root.transform,
+                EndlessHorizonBiome.Phase4_NoZeroChronoHorizon,
+                Vector3.zero,
+                applySkybox: true,
+                addSkyFillLight: true);
             BuildObsidianAbyssSubstructure(root.transform);
             BuildWalkableObsidianDecksAndFiberBridges(root.transform);
             BuildTemporalRiftStreamsAndMirrorCanopy(root.transform, result);
             BuildConcentricGyroRingsAndPatrolShips(root.transform, result);
             BuildTemporalLoopPrismParticles(root.transform);
+            result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
+                root.transform,
+                GroundCarpetBiome.NoZeroQuantumMoss,
+                new Bounds(Vector3.zero, new Vector3(380f, 28f, 380f)),
+                (x, z) => NoZeroWorldData.SampleTerrainVisualY(x, z),
+                isExcluded: (x, z) =>
+                {
+                    if (NoZeroWorldData.IsTemporalRiftVoid(x, z) || NoZeroWorldData.IsOpticFiberTrench(x, z)) return true;
+                    NoZeroWorldData.SampleWalkableFloorY(x, z, out bool walkable);
+                    return walkable;
+                },
+                maxTotalInstances: 8500);
 
             // Popula todos os 78 slots 3D reais / plug-and-play
             var slotsHost = new GameObject("NoZero_DropInAssets_3D");
@@ -448,6 +469,8 @@ namespace PlanetDiscover.Presentation.NoZero
                             new Color(1.00f, 0.24f, 0.62f, 1f), 0.1f, 0.92f,
                             new Color(1.00f, 0.20f, 0.58f) * 2.8f));
                         built.FrequencyBeacons[spec.InteractKind] = mr;
+                        PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                            pop.RootObject, PlanetDiscover.Core.World.EtherealMistTheme.CosmicPortal, 0.90f, 0.75f);
                         break;
                     }
 
@@ -478,6 +501,8 @@ namespace PlanetDiscover.Presentation.NoZero
                     case NoZeroInteractKind.PastCrystalAltar:
                         built.PastCrystalAltarRoot = pop.RootObject;
                         AddPointLight(pop.RootObject.transform, "PastCrystalGlow", new Vector3(0f, 2.6f, 0f), new Color(0.74f, 0.44f, 1.00f), 3.8f, 26f);
+                        PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                            pop.RootObject, PlanetDiscover.Core.World.EtherealMistTheme.TemporalAmethyst, 1.18f, 0.96f);
                         break;
 
                     case NoZeroInteractKind.RheaCompanion:

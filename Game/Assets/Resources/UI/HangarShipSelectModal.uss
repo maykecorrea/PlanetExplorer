@@ -1,6 +1,7 @@
 /* ============================================================================
  * PLANET DISCOVER — ACE COMBAT AAA FULL-SCREEN 3D HANGAR SHIP SELECTOR
- * Blindado sob #AceShipSelectBackdrop contra regras globais (.pd-root)
+ * 100% blindado sob #AceShipSelectBackdrop (Button / Label / Scroller) contra
+ * regras globais .pd-root Button (0,1,1) e .pd-root Label (0,1,1).
  * ============================================================================ */
 
 #AceShipSelectBackdrop {
@@ -12,6 +13,8 @@
     background-color: #03070F;
     overflow: hidden;
     opacity: 1;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
     transition-property: opacity;
     transition-duration: 0.22s;
     transition-timing-function: ease-out;
@@ -21,37 +24,16 @@
     opacity: 0;
 }
 
-.ace-bg-layer {
+#AceShipSelectBackdrop .ace-bg-layer {
     position: absolute;
     left: 0;
     right: 0;
     top: 0;
     bottom: 0;
+    opacity: 0.92;
 }
 
-.ace-vignette-left {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 420px;
-    background-color: rgba(3, 8, 18, 0.72);
-    border-right-width: 1px;
-    border-right-color: rgba(56, 224, 255, 0.14);
-}
-
-.ace-vignette-right {
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    width: 446px;
-    background-color: rgba(3, 8, 18, 0.74);
-    border-left-width: 1px;
-    border-left-color: rgba(56, 224, 255, 0.14);
-}
-
-.ace-stage-viewport {
+#AceShipSelectBackdrop .ace-stage-viewport {
     position: absolute;
     left: 0;
     right: 0;
@@ -61,12 +43,12 @@
     justify-content: center;
 }
 
-.ace-stage-image {
+#AceShipSelectBackdrop .ace-stage-image {
     width: 100%;
     height: 100%;
 }
 
-.ace-reticle-layer {
+#AceShipSelectBackdrop .ace-reticle-layer {
     position: absolute;
     left: 0;
     right: 0;
@@ -75,230 +57,288 @@
 }
 
 /* ==================== TOP TACTICAL COMMAND BAR ==================== */
-.ace-top-bar {
+#AceShipSelectBackdrop .ace-top-bar {
     position: absolute;
     left: 0;
     right: 0;
     top: 0;
-    height: 62px;
-    padding-left: 22px;
-    padding-right: 22px;
+    height: 66px;
+    padding-left: 20px;
+    padding-right: 20px;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    background-color: rgba(4, 10, 22, 0.88);
+    background-color: rgba(3, 9, 20, 0.93);
     border-bottom-width: 1.5px;
-    border-bottom-color: rgba(56, 224, 255, 0.42);
+    border-bottom-color: rgba(56, 224, 255, 0.48);
 }
 
-.ace-brand-wrap {
+#AceShipSelectBackdrop .ace-brand-wrap {
     flex-direction: row;
     align-items: center;
+    flex-shrink: 0;
 }
 
-.ace-brand-bar {
+#AceShipSelectBackdrop .ace-brand-bar {
     width: 4px;
     height: 36px;
-    margin-right: 12px;
-    background-color: #38E0FF;
+    margin-right: 11px;
+    background-color: #42E8FF;
     border-radius: 2px;
 }
 
-.ace-brand-col {
+#AceShipSelectBackdrop .ace-brand-col {
     flex-direction: column;
 }
 
-.ace-kicker {
-    font-size: 10px;
+#AceShipSelectBackdrop Label.ace-kicker {
+    font-size: 9.5px;
     -unity-font-style: bold;
-    color: #FFB830;
-    letter-spacing: 2px;
+    color: #FFB938;
+    letter-spacing: 1.8px;
     margin: 0;
     padding: 0;
 }
 
-.ace-title {
-    font-size: 19px;
+#AceShipSelectBackdrop Label.ace-title {
+    font-size: 17.5px;
     -unity-font-style: bold;
-    color: #EEF9FF;
-    letter-spacing: 1px;
+    color: #F2FAFF;
+    letter-spacing: 0.8px;
     margin: 0;
     padding: 0;
 }
 
-.ace-resources-strip {
+#AceShipSelectBackdrop .ace-resources-strip {
     flex-direction: row;
     align-items: center;
-    background-color: rgba(7, 16, 32, 0.90);
+    flex-shrink: 1;
+    background-color: rgba(6, 15, 30, 0.94);
     border-width: 1px;
-    border-color: rgba(56, 224, 255, 0.28);
-    border-radius: 6px;
-    padding-left: 12px;
-    padding-right: 12px;
+    border-color: rgba(62, 198, 255, 0.28);
+    border-radius: 7px;
+    padding-left: 11px;
+    padding-right: 11px;
     height: 36px;
+    margin-left: 10px;
+    margin-right: 10px;
 }
 
-.ace-res-pill {
+#AceShipSelectBackdrop .ace-res-pill {
     flex-direction: row;
     align-items: center;
-    margin-right: 14px;
+    margin-right: 11px;
+    padding-right: 11px;
+    border-right-width: 1px;
+    border-right-color: rgba(74, 156, 214, 0.18);
 }
 
-.ace-res-pill--last {
+#AceShipSelectBackdrop .ace-res-pill--last {
     margin-right: 0;
+    padding-right: 0;
+    border-right-width: 0;
 }
 
-.ace-res-lbl {
-    font-size: 10px;
+#AceShipSelectBackdrop Label.ace-res-lbl {
+    font-size: 9.5px;
     -unity-font-style: bold;
-    color: #7FA8C8;
+    color: #7FAAC8;
+    margin: 0;
     margin-right: 5px;
+    padding: 0;
 }
 
-.ace-res-val {
-    font-size: 12px;
+#AceShipSelectBackdrop Label.ace-res-val {
+    font-size: 11.5px;
     -unity-font-style: bold;
-    color: #EAF7FF;
+    color: #EEF8FF;
+    margin: 0;
+    padding: 0;
 }
 
-.ace-res-val--gold {
-    color: #FFD15C;
+#AceShipSelectBackdrop Label.ace-res-val--gold {
+    color: #FFD35C;
 }
 
-.ace-res-val--cyan {
-    color: #46EAFF;
+#AceShipSelectBackdrop Label.ace-res-val--cyan {
+    color: #4EEBFF;
 }
 
-.ace-top-actions {
+#AceShipSelectBackdrop .ace-top-actions {
     flex-direction: row;
     align-items: center;
+    flex-shrink: 0;
 }
 
-.ace-nav-btn {
+#AceShipSelectBackdrop Button.ace-nav-btn {
     height: 34px;
-    padding-left: 13px;
-    padding-right: 13px;
-    margin-left: 8px;
-    border-radius: 5px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 11px;
+    padding-right: 11px;
+    margin-left: 6px;
+    border-radius: 6px;
     border-width: 1.2px;
-    border-color: rgba(68, 198, 255, 0.48);
-    background-color: rgba(10, 26, 48, 0.92);
-    color: #CBEFFF;
+    border-color: rgba(72, 196, 255, 0.44);
+    background-color: rgba(10, 26, 48, 0.94);
+    color: #D2F1FF;
     font-size: 11px;
     -unity-font-style: bold;
-    transition-property: background-color, border-color, scale;
+    transition-property: background-color, border-color, color, translate, scale;
     transition-duration: 0.14s;
 }
 
-.ace-nav-btn:hover {
-    background-color: rgba(20, 56, 92, 0.96);
-    border-color: #56E8FF;
+#AceShipSelectBackdrop Button.ace-nav-btn Label {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #D2F1FF;
+}
+
+#AceShipSelectBackdrop Button.ace-nav-btn:hover {
+    background-color: rgba(20, 62, 102, 0.98);
+    border-color: #5CEAFF;
+    color: #FFFFFF;
+    translate: 0 -1px;
+    scale: 1.015 1.015;
+}
+
+#AceShipSelectBackdrop Button.ace-nav-btn:hover Label {
     color: #FFFFFF;
 }
 
-.ace-nav-btn--forge {
-    border-color: rgba(255, 166, 56, 0.62);
-    background-color: rgba(46, 22, 8, 0.92);
-    color: #FFD18C;
+#AceShipSelectBackdrop Button.ace-nav-btn:active {
+    translate: 0 1px;
+    scale: 0.985 0.985;
 }
 
-.ace-nav-btn--forge:hover {
-    background-color: rgba(82, 38, 12, 0.98);
-    border-color: #FFBE54;
+#AceShipSelectBackdrop Button.ace-nav-btn--forge {
+    border-color: rgba(255, 174, 62, 0.62);
+    background-color: rgba(44, 22, 8, 0.94);
+    color: #FFD48E;
+}
+
+#AceShipSelectBackdrop Button.ace-nav-btn--forge Label {
+    color: #FFD48E;
+}
+
+#AceShipSelectBackdrop Button.ace-nav-btn--forge:hover {
+    background-color: rgba(82, 40, 12, 0.98);
+    border-color: #FFC65C;
     color: #FFFFFF;
 }
 
-.ace-nav-btn--close {
-    border-color: rgba(255, 96, 108, 0.56);
-    background-color: rgba(44, 12, 18, 0.92);
-    color: #FFB4BA;
+#AceShipSelectBackdrop Button.ace-nav-btn--forge:hover Label {
+    color: #FFFFFF;
 }
 
-.ace-nav-btn--close:hover {
-    background-color: rgba(96, 22, 32, 0.98);
-    border-color: #FF6B78;
+#AceShipSelectBackdrop Button.ace-nav-btn--close {
+    border-color: rgba(255, 98, 112, 0.58);
+    background-color: rgba(48, 12, 20, 0.94);
+    color: #FFC0C6;
+}
+
+#AceShipSelectBackdrop Button.ace-nav-btn--close:hover {
+    background-color: rgba(102, 22, 34, 0.98);
+    border-color: #FF7684;
     color: #FFFFFF;
 }
 
 /* ==================== LEFT WING: ACE COMBAT AIRCRAFT ROSTER ==================== */
-.ace-left-wing {
+#AceShipSelectBackdrop .ace-left-wing {
     position: absolute;
-    left: 20px;
-    top: 76px;
-    bottom: 88px;
-    width: 356px;
+    left: 18px;
+    top: 80px;
+    bottom: 94px;
+    width: 348px;
     flex-direction: column;
-    background-color: rgba(5, 12, 24, 0.86);
+    background-color: rgba(4, 11, 24, 0.90);
     border-width: 1.2px;
-    border-color: rgba(56, 224, 255, 0.34);
-    border-radius: 10px;
-    padding: 12px;
+    border-top-width: 2px;
+    border-color: rgba(56, 212, 255, 0.30);
+    border-top-color: rgba(74, 228, 255, 0.78);
+    border-radius: 12px;
+    padding: 13px;
 }
 
-.ace-section-hdr {
+#AceShipSelectBackdrop .ace-section-hdr {
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
     padding-bottom: 8px;
-    margin-bottom: 8px;
+    margin-bottom: 9px;
     border-bottom-width: 1px;
     border-bottom-color: rgba(56, 224, 255, 0.22);
 }
 
-.ace-section-title {
+#AceShipSelectBackdrop Label.ace-section-title {
     font-size: 11px;
     -unity-font-style: bold;
-    color: #4CE8FF;
-    letter-spacing: 1.5px;
+    color: #54EBFF;
+    letter-spacing: 1.4px;
     margin: 0;
     padding: 0;
 }
 
-.ace-section-meta {
-    font-size: 10px;
+#AceShipSelectBackdrop Label.ace-section-meta {
+    font-size: 10.5px;
     -unity-font-style: bold;
-    color: #FFCA52;
+    color: #FFD05A;
+    background-color: rgba(255, 198, 56, 0.14);
+    border-width: 1px;
+    border-color: rgba(255, 204, 72, 0.42);
+    border-radius: 4px;
+    padding-left: 7px;
+    padding-right: 7px;
+    padding-top: 2px;
+    padding-bottom: 2px;
     margin: 0;
-    padding: 0;
 }
 
-.ace-filter-row {
+#AceShipSelectBackdrop .ace-filter-row {
     flex-direction: row;
     flex-wrap: wrap;
     margin-bottom: 8px;
 }
 
-.ace-filter-chip {
-    height: 24px;
-    padding-left: 8px;
-    padding-right: 8px;
+#AceShipSelectBackdrop Button.ace-filter-chip {
+    height: 25px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 9px;
+    padding-right: 9px;
     margin-right: 5px;
     margin-bottom: 5px;
-    border-radius: 4px;
+    border-radius: 5px;
     border-width: 1px;
-    border-color: rgba(66, 152, 210, 0.36);
-    background-color: rgba(9, 20, 38, 0.90);
-    color: #8FC0E0;
+    border-color: rgba(72, 162, 220, 0.36);
+    background-color: rgba(9, 20, 38, 0.92);
+    color: #96C6E6;
     font-size: 10px;
     -unity-font-style: bold;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.12s;
 }
 
-.ace-filter-chip:hover {
-    border-color: #4EE8FF;
+#AceShipSelectBackdrop Button.ace-filter-chip:hover {
+    background-color: rgba(16, 48, 80, 0.96);
+    border-color: #56EBFF;
+    color: #FFFFFF;
+    translate: 0 0;
+    scale: 1 1;
+}
+
+#AceShipSelectBackdrop Button.ace-filter-chip--active {
+    background-color: rgba(18, 102, 152, 0.98);
+    border-color: #5AEBFF;
     color: #FFFFFF;
 }
 
-.ace-filter-chip--active {
-    background-color: rgba(20, 96, 146, 0.95);
-    border-color: #4EE8FF;
-    color: #FFFFFF;
-}
-
-.ace-roster-scroll {
+#AceShipSelectBackdrop .ace-roster-scroll {
     flex-grow: 1;
+    flex-shrink: 1;
 }
 
-.ace-ship-card {
+#AceShipSelectBackdrop .ace-ship-card {
     flex-direction: row;
     align-items: center;
     padding-left: 10px;
@@ -306,90 +346,96 @@
     padding-top: 9px;
     padding-bottom: 9px;
     margin-bottom: 7px;
-    border-radius: 6px;
+    margin-right: 4px;
+    border-radius: 8px;
     border-width: 1.2px;
     border-left-width: 4px;
-    border-color: rgba(52, 118, 172, 0.34);
-    border-left-color: rgba(56, 224, 255, 0.55);
-    background-color: rgba(8, 18, 34, 0.88);
+    border-color: rgba(56, 124, 180, 0.30);
+    border-left-color: rgba(56, 224, 255, 0.52);
+    background-color: rgba(8, 18, 36, 0.90);
     transition-property: background-color, border-color;
     transition-duration: 0.14s;
 }
 
-.ace-ship-card:hover {
-    background-color: rgba(14, 34, 62, 0.94);
-    border-color: rgba(88, 226, 255, 0.65);
+#AceShipSelectBackdrop .ace-ship-card:hover {
+    background-color: rgba(14, 34, 64, 0.95);
+    border-color: rgba(90, 228, 255, 0.68);
 }
 
-.ace-ship-card--selected {
-    background-color: rgba(14, 44, 78, 0.96);
-    border-color: #4CE8FF;
-    border-left-color: #4CE8FF;
+#AceShipSelectBackdrop .ace-ship-card--selected {
+    background-color: rgba(14, 46, 84, 0.98);
+    border-color: #54EBFF;
+    border-left-color: #54EBFF;
 }
 
-.ace-ship-card--active {
-    border-left-color: #FFC93C;
+#AceShipSelectBackdrop .ace-ship-card--active {
+    border-left-color: #FFCE44;
 }
 
-.ace-ship-card--locked {
-    opacity: 0.82;
-    background-color: rgba(8, 13, 24, 0.82);
-    border-left-color: rgba(124, 152, 184, 0.42);
+#AceShipSelectBackdrop .ace-ship-card--locked {
+    opacity: 0.80;
+    background-color: rgba(7, 13, 24, 0.84);
+    border-left-color: rgba(124, 152, 184, 0.38);
 }
 
-.ace-card-callsign-box {
-    width: 60px;
+#AceShipSelectBackdrop .ace-card-callsign-box {
+    width: 62px;
     height: 40px;
     margin-right: 10px;
-    border-radius: 5px;
+    border-radius: 6px;
     border-width: 1px;
-    border-color: rgba(74, 206, 255, 0.38);
-    background-color: rgba(4, 10, 20, 0.92);
+    border-color: rgba(74, 206, 255, 0.36);
+    background-color: rgba(3, 9, 19, 0.94);
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
 
-.ace-card-callsign {
-    font-size: 13px;
+#AceShipSelectBackdrop Label.ace-card-callsign {
+    font-size: 12.5px;
     -unity-font-style: bold;
     color: #54EBFF;
     margin: 0;
     padding: 0;
 }
 
-.ace-card-tier {
+#AceShipSelectBackdrop Label.ace-card-tier {
     font-size: 9px;
+    -unity-font-style: normal;
     color: #FFCB4E;
     margin: 0;
     padding: 0;
 }
 
-.ace-card-body {
+#AceShipSelectBackdrop .ace-card-body {
     flex-grow: 1;
     flex-shrink: 1;
     flex-direction: column;
     overflow: hidden;
 }
 
-.ace-card-name {
+#AceShipSelectBackdrop Label.ace-card-name {
     font-size: 12.5px;
     -unity-font-style: bold;
-    color: #F2FAFF;
+    color: #F4FBFF;
     margin: 0;
     padding: 0;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.ace-card-role {
+#AceShipSelectBackdrop Label.ace-card-role {
     font-size: 9.5px;
-    color: #84B2D2;
+    -unity-font-style: normal;
+    color: #88B6D8;
+    margin: 0;
     margin-top: 2px;
     padding: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.ace-card-badge {
+#AceShipSelectBackdrop Label.ace-card-badge {
     padding-left: 7px;
     padding-right: 7px;
     padding-top: 3px;
@@ -397,400 +443,1263 @@
     border-radius: 4px;
     font-size: 9.5px;
     -unity-font-style: bold;
+    margin: 0;
     margin-left: 6px;
     flex-shrink: 0;
 }
 
-.ace-card-badge--active {
+#AceShipSelectBackdrop Label.ace-card-badge--active {
     background-color: rgba(255, 198, 56, 0.22);
     border-width: 1px;
-    border-color: #FFD054;
-    color: #FFE082;
+    border-color: #FFD25A;
+    color: #FFE48E;
 }
 
-.ace-card-badge--ready {
+#AceShipSelectBackdrop Label.ace-card-badge--ready {
     background-color: rgba(46, 214, 148, 0.16);
     border-width: 1px;
     border-color: rgba(66, 232, 168, 0.62);
-    color: #76FFBE;
+    color: #7EFFC4;
 }
 
-.ace-card-badge--locked {
-    background-color: rgba(96, 118, 146, 0.20);
+#AceShipSelectBackdrop Label.ace-card-badge--locked {
+    background-color: rgba(96, 118, 146, 0.22);
     border-width: 1px;
-    border-color: rgba(138, 164, 196, 0.45);
-    color: #B4C8DC;
+    border-color: rgba(138, 164, 196, 0.44);
+    color: #B6CCE0;
 }
 
 /* ==================== RIGHT WING: ACE COMBAT TECHNICAL DOSSIER ==================== */
-.ace-right-wing {
+#AceShipSelectBackdrop .ace-right-wing {
     position: absolute;
-    right: 20px;
-    top: 76px;
-    bottom: 88px;
-    width: 392px;
+    right: 18px;
+    top: 80px;
+    bottom: 94px;
+    width: 404px;
     flex-direction: column;
-    background-color: rgba(5, 12, 24, 0.88);
+    background-color: rgba(4, 11, 24, 0.90);
     border-width: 1.2px;
-    border-color: rgba(56, 224, 255, 0.34);
-    border-radius: 10px;
+    border-top-width: 2px;
+    border-color: rgba(56, 212, 255, 0.30);
+    border-top-color: rgba(255, 202, 74, 0.80);
+    border-radius: 12px;
     padding: 14px;
 }
 
-.ace-dossier-hdr {
+#AceShipSelectBackdrop .ace-dossier-hdr {
     flex-direction: row;
     justify-content: space-between;
     align-items: flex-start;
-    padding-bottom: 9px;
-    margin-bottom: 9px;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
     border-bottom-width: 1px;
     border-bottom-color: rgba(56, 224, 255, 0.24);
+    flex-shrink: 0;
 }
 
-.ace-dossier-callsign {
-    font-size: 11px;
+#AceShipSelectBackdrop .ace-dossier-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+#AceShipSelectBackdrop Label.ace-dossier-callsign {
+    font-size: 10.5px;
     -unity-font-style: bold;
-    color: #FFB830;
-    letter-spacing: 2px;
+    color: #FFBD3C;
+    letter-spacing: 1.8px;
     margin: 0;
     padding: 0;
 }
 
-.ace-dossier-name {
+#AceShipSelectBackdrop Label.ace-dossier-name {
     font-size: 18px;
     -unity-font-style: bold;
-    color: #F4FBFF;
+    color: #F6FCFF;
+    margin: 0;
     margin-top: 2px;
     padding: 0;
     white-space: normal;
 }
 
-.ace-dossier-role {
+#AceShipSelectBackdrop Label.ace-dossier-role {
     font-size: 10px;
     -unity-font-style: bold;
-    color: #54E8FF;
+    color: #54EAFF;
+    margin: 0;
     margin-top: 3px;
     padding: 0;
 }
 
-.ace-cp-box {
+#AceShipSelectBackdrop .ace-cp-box {
     align-items: flex-end;
-    background-color: rgba(12, 28, 52, 0.90);
-    border-width: 1px;
-    border-color: rgba(255, 202, 74, 0.55);
-    border-radius: 6px;
-    padding-left: 10px;
-    padding-right: 10px;
-    padding-top: 5px;
-    padding-bottom: 5px;
+    background-color: rgba(14, 28, 52, 0.94);
+    border-width: 1.2px;
+    border-color: rgba(255, 204, 78, 0.62);
+    border-radius: 7px;
+    padding-left: 11px;
+    padding-right: 11px;
+    padding-top: 6px;
+    padding-bottom: 6px;
     flex-shrink: 0;
     margin-left: 8px;
 }
 
-.ace-cp-kicker {
+#AceShipSelectBackdrop Label.ace-cp-kicker {
     font-size: 9px;
     -unity-font-style: bold;
-    color: #FFD166;
+    color: #FFD36B;
+    letter-spacing: 1px;
     margin: 0;
     padding: 0;
 }
 
-.ace-cp-val {
-    font-size: 17px;
+#AceShipSelectBackdrop Label.ace-cp-val {
+    font-size: 17.5px;
     -unity-font-style: bold;
     color: #FFFFFF;
     margin: 0;
     padding: 0;
 }
 
-.ace-briefing {
+#AceShipSelectBackdrop Label.ace-briefing {
     font-size: 11.5px;
-    color: #B6D4EA;
+    -unity-font-style: normal;
+    color: #BCD8EE;
     white-space: normal;
-    margin-bottom: 10px;
-    padding-left: 8px;
-    border-left-width: 2px;
-    border-left-color: rgba(56, 224, 255, 0.55);
+    margin: 0;
+    margin-bottom: 11px;
+    padding-left: 9px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    border-left-width: 2.5px;
+    border-left-color: rgba(66, 224, 255, 0.62);
 }
 
 /* Segmented Ace Combat Performance Bars */
-.ace-stats-panel {
+#AceShipSelectBackdrop .ace-stats-panel {
     flex-direction: column;
-    margin-bottom: 10px;
+    margin-bottom: 11px;
+    margin-right: 4px;
 }
 
-.ace-stat-row {
+#AceShipSelectBackdrop .ace-stat-row {
     flex-direction: column;
-    margin-bottom: 7px;
+    margin-bottom: 8px;
 }
 
-.ace-stat-top {
+#AceShipSelectBackdrop .ace-stat-top {
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 3px;
 }
 
-.ace-stat-name {
+#AceShipSelectBackdrop Label.ace-stat-name {
     font-size: 10px;
     -unity-font-style: bold;
-    color: #96C2E2;
+    color: #9AC6E6;
     letter-spacing: 1px;
     margin: 0;
     padding: 0;
 }
 
-.ace-stat-nums {
+#AceShipSelectBackdrop .ace-stat-nums {
     flex-direction: row;
     align-items: center;
 }
 
-.ace-stat-val {
+#AceShipSelectBackdrop Label.ace-stat-val {
     font-size: 11px;
     -unity-font-style: bold;
-    color: #EEF9FF;
+    color: #F0FAFF;
     margin: 0;
     padding: 0;
 }
 
-.ace-stat-delta {
+#AceShipSelectBackdrop Label.ace-stat-delta {
     font-size: 10px;
     -unity-font-style: bold;
+    margin: 0;
     margin-left: 6px;
     padding: 0;
 }
 
-.ace-stat-delta--up {
-    color: #46FF9A;
+#AceShipSelectBackdrop Label.ace-stat-delta--up {
+    color: #48FF9E;
 }
 
-.ace-stat-delta--down {
-    color: #FF626E;
+#AceShipSelectBackdrop Label.ace-stat-delta--down {
+    color: #FF6B76;
 }
 
-.ace-stat-delta--eq {
-    color: #6B8EA8;
+#AceShipSelectBackdrop Label.ace-stat-delta--eq {
+    color: #7094B0;
 }
 
-.ace-stat-track {
-    height: 8px;
-    border-radius: 3px;
-    background-color: rgba(12, 26, 46, 0.95);
+#AceShipSelectBackdrop .ace-stat-track {
+    height: 9px;
+    border-radius: 4px;
+    background-color: rgba(10, 22, 42, 0.96);
     border-width: 1px;
-    border-color: rgba(56, 172, 228, 0.24);
+    border-color: rgba(62, 178, 234, 0.26);
     overflow: hidden;
     flex-direction: row;
 }
 
-.ace-stat-fill {
+#AceShipSelectBackdrop .ace-stat-fill {
     height: 100%;
     background-color: #36DCFF;
-    border-radius: 2px;
+    border-radius: 3px;
     transition-property: width;
     transition-duration: 0.24s;
     transition-timing-function: ease-out;
 }
 
-.ace-stat-marker {
+#AceShipSelectBackdrop .ace-stat-marker {
     position: absolute;
     top: 0;
     bottom: 0;
     width: 2px;
-    background-color: rgba(255, 224, 112, 0.92);
+    background-color: rgba(255, 226, 118, 0.95);
 }
 
 /* Live Computed Combat Specs Grid */
-.ace-specs-grid {
+#AceShipSelectBackdrop .ace-specs-grid {
     flex-direction: row;
     flex-wrap: wrap;
-    background-color: rgba(8, 18, 34, 0.92);
-    border-width: 1px;
-    border-color: rgba(56, 224, 255, 0.22);
-    border-radius: 6px;
-    padding: 7px;
+    justify-content: space-between;
     margin-bottom: 10px;
+    margin-right: 4px;
 }
 
-.ace-spec-cell {
-    width: 33.3%;
+#AceShipSelectBackdrop .ace-spec-cell {
+    width: 31.8%;
     flex-direction: column;
-    padding: 3px;
+    background-color: rgba(8, 19, 36, 0.94);
+    border-width: 1px;
+    border-color: rgba(62, 188, 240, 0.24);
+    border-radius: 6px;
+    padding-left: 8px;
+    padding-right: 6px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
 }
 
-.ace-spec-k {
-    font-size: 9px;
-    color: #7AA2C0;
+#AceShipSelectBackdrop Label.ace-spec-k {
+    font-size: 8.5px;
+    -unity-font-style: bold;
+    color: #7AA6C8;
+    letter-spacing: 0.6px;
     margin: 0;
     padding: 0;
 }
 
-.ace-spec-v {
-    font-size: 11.5px;
+#AceShipSelectBackdrop Label.ace-spec-v {
+    font-size: 12px;
     -unity-font-style: bold;
-    color: #E6F6FF;
+    color: #EDF8FF;
     margin: 0;
+    margin-top: 2px;
     padding: 0;
 }
 
 /* Loadout Strip & Unlock Requirements Box */
-.ace-loadout-box {
-    background-color: rgba(8, 18, 34, 0.88);
+#AceShipSelectBackdrop .ace-loadout-box {
+    background-color: rgba(8, 19, 36, 0.92);
     border-width: 1px;
-    border-color: rgba(56, 224, 255, 0.22);
-    border-radius: 6px;
-    padding: 8px;
-    margin-bottom: 8px;
+    border-color: rgba(62, 204, 255, 0.26);
+    border-radius: 7px;
+    padding: 9px 10px;
+    margin-bottom: 9px;
+    margin-right: 4px;
 }
 
-.ace-loadout-line {
+#AceShipSelectBackdrop Label.ace-loadout-line {
     font-size: 10.5px;
-    color: #BCD8EE;
+    -unity-font-style: normal;
+    color: #C4E0F6;
     white-space: normal;
-    margin-top: 3px;
+    margin: 0;
+    margin-top: 4px;
+    padding: 0;
 }
 
-.ace-unlock-box {
-    background-color: rgba(34, 20, 8, 0.90);
+/* ==================== INLINE COMMISSIONING REQUIREMENTS CARD ==================== */
+#AceShipSelectBackdrop .ace-unlock-box {
+    background-color: rgba(7, 15, 30, 0.96);
     border-width: 1.2px;
-    border-color: rgba(255, 186, 62, 0.62);
-    border-radius: 6px;
-    padding: 9px;
-    margin-bottom: 6px;
+    border-top-width: 2.5px;
+    border-color: rgba(255, 194, 72, 0.44);
+    border-top-color: #FFC954;
+    border-radius: 9px;
+    padding: 11px 11px 10px 11px;
+    margin-bottom: 9px;
+    margin-right: 4px;
+    overflow: hidden;
 }
 
-.ace-unlock-title {
-    font-size: 10.5px;
+#AceShipSelectBackdrop .ace-unlock-box--ready {
+    border-color: rgba(68, 232, 160, 0.50);
+    border-top-color: #48F4A4;
+}
+
+#AceShipSelectBackdrop .ace-unlock-box--story {
+    border-color: rgba(186, 126, 255, 0.50);
+    border-top-color: #C47EFF;
+}
+
+#AceShipSelectBackdrop .ace-unlock-hdr {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    padding-bottom: 7px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(255, 204, 88, 0.18);
+}
+
+#AceShipSelectBackdrop .ace-unlock-hdr-left {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-right: 6px;
+}
+
+#AceShipSelectBackdrop .ace-unlock-hdr-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 7px;
+    flex-shrink: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-unlock-title {
+    font-size: 10px;
     -unity-font-style: bold;
-    color: #FFD166;
+    color: #FFD772;
+    letter-spacing: 0.7px;
+    white-space: normal;
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-unlock-status-pill {
+    font-size: 9px;
+    -unity-font-style: bold;
+    padding-left: 7px;
+    padding-right: 7px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    border-radius: 4px;
+    border-width: 1px;
+    flex-shrink: 0;
+    margin: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-unlock-status-pill--ok {
+    background-color: rgba(24, 122, 78, 0.34);
+    border-color: rgba(74, 244, 168, 0.68);
+    color: #7EFFC4;
+}
+
+#AceShipSelectBackdrop Label.ace-unlock-status-pill--short {
+    background-color: rgba(138, 34, 40, 0.34);
+    border-color: rgba(255, 114, 118, 0.62);
+    color: #FF9BA2;
+}
+
+#AceShipSelectBackdrop Label.ace-unlock-status-pill--story {
+    background-color: rgba(96, 48, 152, 0.36);
+    border-color: rgba(196, 134, 255, 0.65);
+    color: #E2BEFF;
+}
+
+#AceShipSelectBackdrop .ace-req-cols-hdr {
+    flex-direction: row;
+    align-items: center;
+    padding-left: 6px;
+    padding-right: 6px;
     margin-bottom: 4px;
 }
 
-.ace-unlock-costs {
-    font-size: 11px;
+#AceShipSelectBackdrop Label.ace-req-col-k {
+    font-size: 8.5px;
     -unity-font-style: bold;
-    color: #FFF0CC;
-    white-space: normal;
+    color: #6F99BA;
+    letter-spacing: 0.9px;
+    margin: 0;
+    padding: 0;
 }
 
-.ace-unlock-hint {
-    font-size: 9.5px;
-    color: #B8CEDF;
-    white-space: normal;
+#AceShipSelectBackdrop Label.ace-req-col-name {
+    flex-grow: 1;
+}
+
+#AceShipSelectBackdrop Label.ace-req-col-price {
+    width: 78px;
+    -unity-text-align: middle-right;
+}
+
+#AceShipSelectBackdrop Label.ace-req-col-owned {
+    width: 96px;
+    -unity-text-align: middle-right;
+}
+
+#AceShipSelectBackdrop .ace-req-list {
+    flex-direction: column;
+    margin-bottom: 7px;
+}
+
+#AceShipSelectBackdrop .ace-req-row {
+    flex-direction: column;
+    background-color: rgba(11, 22, 42, 0.92);
+    border-width: 1px;
+    border-color: rgba(66, 148, 206, 0.22);
+    border-radius: 6px;
+    padding: 5px 7px 5px 7px;
+    margin-bottom: 4px;
+}
+
+#AceShipSelectBackdrop .ace-req-row--ok {
+    border-color: rgba(62, 224, 152, 0.32);
+    background-color: rgba(8, 28, 34, 0.90);
+}
+
+#AceShipSelectBackdrop .ace-req-row--short {
+    border-color: rgba(255, 114, 108, 0.42);
+    background-color: rgba(34, 14, 22, 0.90);
+}
+
+#AceShipSelectBackdrop .ace-req-row-top {
+    flex-direction: row;
+    align-items: center;
+}
+
+#AceShipSelectBackdrop .ace-req-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 6px;
+    flex-shrink: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-req-name {
+    flex-grow: 1;
+    flex-shrink: 1;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #D8EEFC;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#AceShipSelectBackdrop Label.ace-req-price {
+    width: 78px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #FFE49E;
+    -unity-text-align: middle-right;
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-req-owned {
+    width: 96px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-right;
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-req-owned--ok {
+    color: #56FFA8;
+}
+
+#AceShipSelectBackdrop Label.ace-req-owned--short {
+    color: #FF8288;
+}
+
+#AceShipSelectBackdrop .ace-req-prog-track {
+    height: 3px;
     margin-top: 4px;
+    border-radius: 2px;
+    background-color: rgba(4, 10, 22, 0.90);
+    overflow: hidden;
 }
 
-.ace-feedback-lbl {
+#AceShipSelectBackdrop .ace-req-prog-fill {
+    height: 100%;
+    border-radius: 2px;
+}
+
+#AceShipSelectBackdrop .ace-req-prog-fill--ok {
+    background-color: #46F4A2;
+}
+
+#AceShipSelectBackdrop .ace-req-prog-fill--short {
+    background-color: #FF6E6A;
+}
+
+#AceShipSelectBackdrop Label.ace-unlock-costs {
     font-size: 11px;
     -unity-font-style: bold;
-    color: #6CEEFF;
+    color: #E2BEFF;
     white-space: normal;
-    margin-top: auto;
-    padding-top: 4px;
+    background-color: rgba(58, 28, 96, 0.36);
+    border-width: 1px;
+    border-color: rgba(190, 128, 255, 0.44);
+    border-radius: 6px;
+    padding: 7px 9px;
+    margin: 0;
+    margin-bottom: 7px;
 }
 
-.ace-feedback-lbl--err {
-    color: #FF7882;
+#AceShipSelectBackdrop .ace-unlock-tip-box {
+    background-color: rgba(10, 26, 48, 0.78);
+    border-left-width: 2.5px;
+    border-left-color: rgba(66, 224, 255, 0.70);
+    border-radius: 4px;
+    padding: 6px 8px;
+    margin-bottom: 7px;
+}
+
+#AceShipSelectBackdrop Label.ace-unlock-hint {
+    font-size: 9.5px;
+    -unity-font-style: normal;
+    color: #A8CBE4;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+#AceShipSelectBackdrop Button.ace-unlock-open-modal-btn {
+    height: 29px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 10px;
+    padding-right: 10px;
+    border-radius: 6px;
+    border-width: 1.2px;
+    border-color: rgba(255, 206, 86, 0.64);
+    background-color: rgba(52, 34, 10, 0.92);
+    color: #FFE49A;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.14s;
+}
+
+#AceShipSelectBackdrop Button.ace-unlock-open-modal-btn Label {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #FFE49A;
+}
+
+#AceShipSelectBackdrop Button.ace-unlock-open-modal-btn:hover {
+    background-color: rgba(96, 62, 14, 0.98);
+    border-color: #FFE082;
+    color: #FFFFFF;
+}
+
+#AceShipSelectBackdrop Button.ace-unlock-open-modal-btn:hover Label {
+    color: #FFFFFF;
+}
+
+#AceShipSelectBackdrop .ace-feedback-pill {
+    margin-top: 8px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: rgba(56, 212, 255, 0.24);
+    background-color: rgba(6, 18, 34, 0.92);
+    flex-shrink: 0;
+}
+
+#AceShipSelectBackdrop .ace-feedback-pill--err {
+    border-color: rgba(255, 108, 114, 0.55);
+    background-color: rgba(46, 14, 22, 0.92);
+}
+
+#AceShipSelectBackdrop Label.ace-feedback-lbl {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #74ECFF;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-feedback-lbl--err {
+    color: #FF949B;
+}
+
+/* ==================== AAA CENTERED COMMISSIONING MODAL OVERLAY ==================== */
+#AceShipSelectBackdrop #AceCommissionModalOverlay {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: rgba(2, 6, 14, 0.78);
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+#AceShipSelectBackdrop .ace-comm-modal {
+    width: 604px;
+    max-width: 94%;
+    max-height: 90%;
+    flex-direction: column;
+    background-color: rgba(5, 13, 28, 0.98);
+    border-width: 1.5px;
+    border-top-width: 3.5px;
+    border-color: rgba(74, 198, 255, 0.42);
+    border-top-color: #FFD054;
+    border-radius: 14px;
+    padding: 20px 22px 18px 22px;
+    overflow: hidden;
+}
+
+#AceShipSelectBackdrop .ace-comm-modal--ready {
+    border-color: rgba(68, 232, 160, 0.48);
+    border-top-color: #46F4A2;
+}
+
+#AceShipSelectBackdrop .ace-comm-modal--insufficient {
+    border-color: rgba(255, 112, 102, 0.52);
+    border-top-color: #FF6E62;
+}
+
+#AceShipSelectBackdrop .ace-comm-modal--story {
+    border-color: rgba(186, 126, 255, 0.52);
+    border-top-color: #C47EFF;
+}
+
+#AceShipSelectBackdrop .ace-comm-hdr {
+    flex-direction: row;
+    align-items: center;
+    padding-bottom: 14px;
+    margin-bottom: 13px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(74, 196, 255, 0.22);
+}
+
+#AceShipSelectBackdrop .ace-comm-portrait-frame {
+    width: 76px;
+    height: 76px;
+    border-radius: 10px;
+    border-width: 1.5px;
+    border-color: rgba(78, 220, 255, 0.62);
+    background-color: rgba(3, 9, 20, 0.96);
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    margin-right: 14px;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+#AceShipSelectBackdrop .ace-comm-portrait-img {
+    width: 100%;
+    height: 100%;
+}
+
+#AceShipSelectBackdrop .ace-comm-title-col {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: column;
+    margin-right: 10px;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-kicker {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #FFD15C;
+    letter-spacing: 1.6px;
+    margin: 0;
+    padding: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-kicker--short {
+    color: #FF8882;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-kicker--ok {
+    color: #5CFCA8;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-kicker--story {
+    color: #D4A4FF;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-ship-name {
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: #F6FCFF;
+    white-space: normal;
+    margin: 2px 0 3px 0;
+    padding: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-ship-meta {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #62E8FF;
+    margin: 0;
+    padding: 0;
+}
+
+#AceShipSelectBackdrop .ace-comm-status-emblem {
+    width: 44px;
+    height: 44px;
+    margin-right: 10px;
+    flex-shrink: 0;
+}
+
+#AceShipSelectBackdrop Button.ace-comm-close-x {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    margin: 0;
+    border-radius: 7px;
+    border-width: 1.2px;
+    border-color: rgba(255, 110, 120, 0.50);
+    background-color: rgba(46, 14, 22, 0.90);
+    color: #FFD0D4;
+    font-size: 14px;
+    -unity-font-style: bold;
+    flex-shrink: 0;
+}
+
+#AceShipSelectBackdrop Button.ace-comm-close-x:hover {
+    background-color: rgba(112, 24, 38, 0.98);
+    border-color: #FF8892;
+    color: #FFFFFF;
+}
+
+#AceShipSelectBackdrop .ace-comm-banner {
+    flex-direction: row;
+    align-items: center;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(66, 204, 255, 0.30);
+    background-color: rgba(10, 24, 46, 0.90);
+    margin-bottom: 14px;
+}
+
+#AceShipSelectBackdrop .ace-comm-banner--ready {
+    border-color: rgba(72, 236, 162, 0.45);
+    background-color: rgba(8, 38, 34, 0.88);
+}
+
+#AceShipSelectBackdrop .ace-comm-banner--short {
+    border-color: rgba(255, 114, 108, 0.48);
+    background-color: rgba(48, 16, 22, 0.88);
+}
+
+#AceShipSelectBackdrop .ace-comm-banner--story {
+    border-color: rgba(188, 128, 255, 0.48);
+    background-color: rgba(34, 16, 56, 0.88);
+}
+
+#AceShipSelectBackdrop Label.ace-comm-banner-lbl {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: #E6F6FF;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+/* Organized 4-Column Resource Ledger inside Modal */
+#AceShipSelectBackdrop .ace-comm-table-hdr {
+    flex-direction: row;
+    align-items: center;
+    padding: 0 12px 6px 12px;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-th {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #7AA6C8;
+    letter-spacing: 1.1px;
+    margin: 0;
+    padding: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-th-res {
+    flex-grow: 1;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-th-price {
+    width: 112px;
+    -unity-text-align: middle-right;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-th-owned {
+    width: 126px;
+    -unity-text-align: middle-right;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-th-status {
+    width: 96px;
+    -unity-text-align: middle-right;
+}
+
+#AceShipSelectBackdrop .ace-comm-rows {
+    flex-direction: column;
+    margin-bottom: 13px;
+}
+
+#AceShipSelectBackdrop .ace-comm-row {
+    flex-direction: column;
+    background-color: rgba(10, 22, 42, 0.94);
+    border-width: 1.2px;
+    border-color: rgba(68, 162, 222, 0.24);
+    border-radius: 9px;
+    padding: 9px 12px 8px 12px;
+    margin-bottom: 7px;
+}
+
+#AceShipSelectBackdrop .ace-comm-row--ok {
+    background-color: rgba(8, 30, 36, 0.92);
+    border-color: rgba(64, 232, 158, 0.36);
+}
+
+#AceShipSelectBackdrop .ace-comm-row--short {
+    background-color: rgba(38, 14, 22, 0.92);
+    border-color: rgba(255, 114, 108, 0.46);
+}
+
+#AceShipSelectBackdrop .ace-comm-row-main {
+    flex-direction: row;
+    align-items: center;
+}
+
+#AceShipSelectBackdrop .ace-comm-row-icon {
+    width: 26px;
+    height: 26px;
+    margin-right: 10px;
+    flex-shrink: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-row-name {
+    flex-grow: 1;
+    flex-shrink: 1;
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: #F0FAFF;
+    margin: 0;
+    padding: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-row-price {
+    width: 112px;
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    color: #FFE49A;
+    -unity-text-align: middle-right;
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-row-owned {
+    width: 126px;
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-right;
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-row-owned--ok {
+    color: #56FFA8;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-row-owned--short {
+    color: #FF828A;
+}
+
+#AceShipSelectBackdrop .ace-comm-row-badge-wrap {
+    width: 96px;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-row-badge {
+    font-size: 10px;
+    -unity-font-style: bold;
+    padding: 2px 8px;
+    border-radius: 5px;
+    border-width: 1px;
+    margin: 0;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-row-badge--ok {
+    background-color: rgba(24, 128, 80, 0.36);
+    border-color: rgba(76, 246, 168, 0.70);
+    color: #82FFCA;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-row-badge--short {
+    background-color: rgba(154, 34, 42, 0.42);
+    border-color: rgba(255, 118, 114, 0.72);
+    color: #FFB0B4;
+}
+
+#AceShipSelectBackdrop .ace-comm-prog-track {
+    height: 4px;
+    margin-top: 6px;
+    border-radius: 2px;
+    background-color: rgba(3, 9, 20, 0.94);
+    overflow: hidden;
+}
+
+#AceShipSelectBackdrop .ace-comm-prog-fill {
+    height: 100%;
+    border-radius: 2px;
+}
+
+#AceShipSelectBackdrop .ace-comm-prog-fill--ok {
+    background-color: #46F4A2;
+}
+
+#AceShipSelectBackdrop .ace-comm-prog-fill--short {
+    background-color: #FF6E6A;
+}
+
+#AceShipSelectBackdrop .ace-comm-tip-strip {
+    background-color: rgba(9, 24, 46, 0.88);
+    border-left-width: 3px;
+    border-left-color: #4CE8FF;
+    border-radius: 6px;
+    padding: 9px 12px;
+    margin-bottom: 16px;
+}
+
+#AceShipSelectBackdrop Label.ace-comm-tip-lbl {
+    font-size: 11px;
+    -unity-font-style: normal;
+    color: #B4D6EE;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+#AceShipSelectBackdrop .ace-comm-actions {
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: center;
+}
+
+#AceShipSelectBackdrop Button.ace-comm-btn-ghost {
+    height: 40px;
+    padding: 0 16px;
+    margin-left: 8px;
+    border-radius: 8px;
+    border-width: 1.2px;
+    border-color: rgba(84, 168, 224, 0.44);
+    background-color: rgba(10, 24, 44, 0.94);
+    color: #C8E6FA;
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.14s;
+}
+
+#AceShipSelectBackdrop Button.ace-comm-btn-ghost Label {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: #C8E6FA;
+}
+
+#AceShipSelectBackdrop Button.ace-comm-btn-ghost:hover {
+    background-color: rgba(20, 52, 86, 0.98);
+    border-color: #62EAFF;
+    color: #FFFFFF;
+}
+
+#AceShipSelectBackdrop Button.ace-comm-btn-ghost:hover Label {
+    color: #FFFFFF;
+}
+
+#AceShipSelectBackdrop Button.ace-comm-btn-confirm {
+    height: 42px;
+    min-width: 230px;
+    padding: 0 20px;
+    margin-left: 10px;
+    border-radius: 9px;
+    border-width: 2px;
+    border-color: #FFF2B8;
+    background-color: #F5B82E;
+    color: #070B14;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    transition-property: background-color, border-color, color, scale;
+    transition-duration: 0.14s;
+}
+
+#AceShipSelectBackdrop Button.ace-comm-btn-confirm Label {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: #070B14;
+}
+
+#AceShipSelectBackdrop Button.ace-comm-btn-confirm:hover {
+    background-color: #FFD55E;
+    border-color: #FFFFFF;
+    color: #050810;
+    scale: 1.02 1.02;
+}
+
+#AceShipSelectBackdrop Button.ace-comm-btn-confirm:hover Label {
+    color: #050810;
 }
 
 /* ==================== BOTTOM TACTICAL LAUNCH BAR ==================== */
-.ace-bottom-bar {
+#AceShipSelectBackdrop .ace-bottom-bar {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
-    height: 74px;
-    padding-left: 22px;
-    padding-right: 22px;
+    height: 80px;
+    padding-left: 20px;
+    padding-right: 20px;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    background-color: rgba(4, 10, 22, 0.90);
+    background-color: rgba(3, 9, 20, 0.94);
     border-top-width: 1.5px;
-    border-top-color: rgba(56, 224, 255, 0.42);
+    border-top-color: rgba(56, 224, 255, 0.52);
 }
 
-.ace-cam-controls {
+#AceShipSelectBackdrop .ace-cam-controls {
     flex-direction: row;
     align-items: center;
+    flex-shrink: 1;
 }
 
-.ace-cam-btn {
-    height: 34px;
-    padding-left: 11px;
-    padding-right: 11px;
-    margin-right: 6px;
-    border-radius: 5px;
+#AceShipSelectBackdrop .ace-cam-dock {
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(6, 15, 30, 0.94);
     border-width: 1px;
-    border-color: rgba(66, 178, 232, 0.40);
+    border-color: rgba(64, 190, 245, 0.28);
+    border-radius: 9px;
+    padding: 5px 6px;
+}
+
+#AceShipSelectBackdrop .ace-cam-divider {
+    width: 1px;
+    height: 22px;
+    background-color: rgba(74, 186, 240, 0.28);
+    margin-left: 4px;
+    margin-right: 8px;
+}
+
+#AceShipSelectBackdrop Button.ace-cam-btn {
+    height: 34px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-right: 5px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(74, 174, 228, 0.34);
     background-color: rgba(9, 22, 42, 0.92);
-    color: #A2D2EE;
-    font-size: 10.5px;
+    color: #A6D6F2;
+    font-size: 11px;
     -unity-font-style: bold;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.14s;
 }
 
-.ace-cam-btn:hover {
-    border-color: #4CE8FF;
+#AceShipSelectBackdrop Button.ace-cam-btn Label {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #A6D6F2;
+}
+
+#AceShipSelectBackdrop Button.ace-cam-btn--last {
+    margin-right: 0;
+}
+
+#AceShipSelectBackdrop Button.ace-cam-btn:hover {
+    background-color: rgba(18, 56, 94, 0.96);
+    border-color: #5CEBFF;
+    color: #FFFFFF;
+    translate: 0 -1px;
+    scale: 1.015 1.015;
+}
+
+#AceShipSelectBackdrop Button.ace-cam-btn:hover Label {
     color: #FFFFFF;
 }
 
-.ace-cam-btn--active {
-    background-color: rgba(18, 92, 138, 0.96);
-    border-color: #54EBFF;
+#AceShipSelectBackdrop Button.ace-cam-btn:active {
+    translate: 0 1px;
+    scale: 0.985 0.985;
+}
+
+#AceShipSelectBackdrop Button.ace-cam-btn--active {
+    background-color: rgba(16, 98, 148, 0.98);
+    border-width: 1.4px;
+    border-color: #5CEEFF;
     color: #FFFFFF;
 }
 
-.ace-cam-telemetry {
-    font-size: 10.5px;
-    color: #7EA8C8;
-    margin-left: 10px;
+#AceShipSelectBackdrop Button.ace-cam-btn--active Label {
+    color: #FFFFFF;
 }
 
-.ace-cta-row {
+#AceShipSelectBackdrop Button.ace-cam-btn--spin-on {
+    background-color: rgba(12, 92, 118, 0.96);
+    border-width: 1.4px;
+    border-color: #54F0D8;
+    color: #E8FFF9;
+}
+
+#AceShipSelectBackdrop Button.ace-cam-btn--spin-on Label {
+    color: #E8FFF9;
+}
+
+#AceShipSelectBackdrop .ace-telemetry-pill {
     flex-direction: row;
     align-items: center;
+    height: 36px;
+    margin-left: 12px;
+    padding-left: 12px;
+    padding-right: 12px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: rgba(66, 178, 232, 0.24);
+    background-color: rgba(6, 14, 28, 0.90);
 }
 
-.ace-cta-secondary {
-    height: 44px;
+#AceShipSelectBackdrop Label.ace-cam-telemetry {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #82B6D8;
+    letter-spacing: 0.7px;
+    margin: 0;
+    padding: 0;
+}
+
+#AceShipSelectBackdrop .ace-cta-row {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+#AceShipSelectBackdrop Button.ace-cta-secondary {
+    height: 46px;
+    padding-top: 0;
+    padding-bottom: 0;
     padding-left: 18px;
     padding-right: 18px;
     margin-right: 10px;
-    border-radius: 7px;
+    border-radius: 8px;
     border-width: 1.5px;
-    border-color: #48E4FF;
-    background-color: rgba(12, 54, 88, 0.96);
-    color: #EAF9FF;
+    border-color: #52E8FF;
+    background-color: rgba(12, 54, 92, 0.96);
+    color: #EEF9FF;
     font-size: 12.5px;
     -unity-font-style: bold;
+    letter-spacing: 0.4px;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.14s;
 }
 
-.ace-cta-secondary:hover {
-    background-color: rgba(22, 86, 132, 0.98);
+#AceShipSelectBackdrop Button.ace-cta-secondary:hover {
+    background-color: rgba(22, 88, 138, 0.98);
+    border-color: #9CF6FF;
     color: #FFFFFF;
+    translate: 0 -1px;
+    scale: 1.015 1.015;
 }
 
-.ace-cta-launch {
-    height: 46px;
-    min-width: 248px;
-    padding-left: 24px;
+#AceShipSelectBackdrop Button.ace-cta-secondary:active {
+    translate: 0 1px;
+    scale: 0.985 0.985;
+}
+
+#AceShipSelectBackdrop Button.ace-cta-launch {
+    height: 48px;
+    min-width: 268px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 22px;
     padding-right: 24px;
-    border-radius: 7px;
-    border-width: 1.8px;
-    border-color: #FFF0A8;
-    background-color: #F4B424;
-    color: #080A10;
+    border-radius: 9px;
+    border-width: 2px;
+    border-color: #FFF3BA;
+    background-color: #F5B82E;
+    color: #070B14;
     font-size: 13.5px;
     -unity-font-style: bold;
-    letter-spacing: 0.6px;
+    letter-spacing: 0.7px;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.14s;
 }
 
-.ace-cta-launch:hover {
-    background-color: #FFD054;
+#AceShipSelectBackdrop Button.ace-cta-launch Label {
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    color: #070B14;
+    letter-spacing: 0.7px;
+}
+
+#AceShipSelectBackdrop Button.ace-cta-launch:hover {
+    background-color: #FFD55E;
     border-color: #FFFFFF;
+    color: #050810;
+    translate: 0 -1px;
+    scale: 1.02 1.02;
 }
 
-.ace-cta-launch--disabled {
-    background-color: rgba(74, 86, 102, 0.72);
-    border-color: rgba(132, 152, 174, 0.45);
-    color: #C2D0DE;
+#AceShipSelectBackdrop Button.ace-cta-launch:hover Label {
+    color: #050810;
+}
+
+#AceShipSelectBackdrop Button.ace-cta-launch:active {
+    background-color: #E2A21C;
+    translate: 0 1px;
+    scale: 0.985 0.985;
+}
+
+#AceShipSelectBackdrop Button.ace-cta-launch--disabled {
+    background-color: rgba(42, 54, 72, 0.90);
+    border-color: rgba(138, 162, 190, 0.48);
+    color: #C8D8E8;
+}
+
+#AceShipSelectBackdrop Button.ace-cta-launch--disabled Label {
+    color: #C8D8E8;
+}
+
+#AceShipSelectBackdrop Button.ace-cta-launch--disabled:hover {
+    background-color: rgba(54, 68, 90, 0.94);
+    border-color: rgba(168, 192, 220, 0.64);
+    color: #E2EEFA;
+    translate: 0 0;
+    scale: 1 1;
+}
+
+#AceShipSelectBackdrop Button.ace-cta-launch--disabled:hover Label {
+    color: #E2EEFA;
 }

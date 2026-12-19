@@ -490,7 +490,7 @@ namespace PlanetDiscover.Presentation.UI
             var go = new GameObject(name, typeof(RectTransform), typeof(Text), typeof(Shadow));
             go.transform.SetParent(parent, false);
             var t = go.GetComponent<Text>();
-            t.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.font = font != null ? font : PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             t.text = text;
             t.fontSize = size;
             t.fontStyle = style;

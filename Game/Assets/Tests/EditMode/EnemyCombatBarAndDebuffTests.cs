@@ -118,37 +118,15 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void SkillStageAndCombatFlowHud_RemovedWidgets_NeverActivateOrRender()
+        public void ObsoleteSkillStageAndCombatFlowHud_FilesArePermanentlyDeleted()
         {
-            Assert.IsTrue(SkillStageAndCombatFlowHud.WidgetsRemoved, "Widgets de estágio da skill e combo/esquiva-cancel devem estar permanentemente removidos.");
-            Assert.IsNull(SkillStageAndCombatFlowHud.EnsureActive(), "EnsureActive não deve instanciar o HUD removido.");
-            Assert.IsFalse(SkillStageAndCombatFlowHud.IsActive, "SkillStageAndCombatFlowHud nunca deve ficar ativo.");
-
-            SkillStageAndCombatFlowHud.PublishCombatFlow(new CombatFlowHudSnapshot
-            {
-                Visible = true,
-                Flow01 = 1f,
-                RankLabel = "ANU",
-                ComboChain = 9,
-                PerfectDodgeCounterActive = true,
-                BufferedActionLabel = "FILA: ESQUIVA [SHIFT]"
-            });
-            SkillStageAndCombatFlowHud.NotifyPerfectDodgeFlash();
-            Assert.IsFalse(SkillStageAndCombatFlowHud.IsActive, "Publicar fluxo/combo ou esquiva perfeita não pode reativar o widget removido.");
-            Assert.IsNull(GameObject.Find("_PlanetDiscover_SkillStageAndCombatFlowHud"), "Nenhum GameObject persistente do HUD removido pode existir.");
-
-            var host = new GameObject("TestRemovedSkillStageHudHost");
-            try
-            {
-                var hud = host.AddComponent<SkillStageAndCombatFlowHud>();
-                hud.BuildUi();
-                Assert.IsFalse(hud.enabled, "Componente anexado manualmente deve se desabilitar.");
-                Assert.IsNull(hud.RootVisualElementForTests, "Nenhum VisualElement de estágio ou combo deve ser construído.");
-            }
-            finally
-            {
-                Object.DestroyImmediate(host);
-            }
+            string assetsRoot = UnityEngine.Application.dataPath;
+            Assert.IsFalse(System.IO.File.Exists(System.IO.Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "SkillStageAndCombatFlowHud.cs")),
+                "SkillStageAndCombatFlowHud.cs legado deve permanecer excluído do projeto.");
+            Assert.IsFalse(System.IO.File.Exists(System.IO.Path.Combine(assetsRoot, "Resources", "UI", "SkillStageAndCombatFlow.uss")),
+                "SkillStageAndCombatFlow.uss legado deve permanecer excluído do projeto.");
+            Assert.IsNull(GameObject.Find("_PlanetDiscover_SkillStageAndCombatFlowHud"),
+                "Nenhum GameObject persistente do HUD legado pode existir.");
         }
 
         [Test]

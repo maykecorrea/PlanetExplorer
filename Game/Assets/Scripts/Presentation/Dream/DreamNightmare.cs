@@ -394,6 +394,23 @@ namespace PlanetDiscover.Presentation.Dream
             return false;
         }
 
+        /// <summary>Retorna a fração de vida (0..1) de um eco vivo do Pesadelo para o marcador AAA de alvo selecionado.</summary>
+        public bool TryGetEchoHp01(Transform t, out float hp01)
+        {
+            hp01 = 0f;
+            if (t == null) return false;
+            for (int i = 0; i < _echoes.Count; i++)
+            {
+                var e = _echoes[i];
+                if (e != null && e.T == t && e.DeathT < 0f)
+                {
+                    hp01 = Mathf.Clamp01(e.Hp / Mathf.Max(1f, EchoHp));
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>Para capturas/testes: posiciona ecos imediatamente.</summary>
         public void SpawnAt(Vector3 p) => Spawn(p);
 

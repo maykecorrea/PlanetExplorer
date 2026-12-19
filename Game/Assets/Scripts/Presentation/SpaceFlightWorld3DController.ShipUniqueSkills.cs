@@ -6,7 +6,7 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Sistema 3D de Habilidades Únicas por Nave (2 a 6 skills exclusivas para todas as 19 naves do catálogo):
+    /// Sistema 3D de Habilidades Únicas por Nave (2 a 6 skills exclusivas para todas as 13 naves AAA do catálogo):
     /// - Vincula automaticamente <see cref="ActiveUniqueSkills"/> à nave atualmente pilotada pelo jogador.
     /// - Dispara lógica real de combate 3D (raios perfurantes, salvas de mísseis guiados, domos armilares de escudo,
     ///   ondas de reparo nanita na frota, buracos negros de singularidade que puxam inimigos, relâmpagos em cadeia,

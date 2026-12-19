@@ -135,15 +135,63 @@ namespace PlanetDiscover.Presentation
 
             if (lockedHologram)
             {
-                var holoMat = new Material(litShader) { name = $"Mat_ShipHolo_{def.ShipId}" };
-                holoMat.SetColor("_BaseColor", new Color(0.06f, 0.14f, 0.24f, 1f));
-                holoMat.color = new Color(0.06f, 0.14f, 0.24f, 1f);
-                if (holoMat.HasProperty("_Metallic")) holoMat.SetFloat("_Metallic", 0.78f);
-                if (holoMat.HasProperty("_Smoothness")) holoMat.SetFloat("_Smoothness", 0.74f);
+                var holoMat = new Material(litShader) { name = $"Mat_ShipHolo_{def.ShipId}", enableInstancing = true };
+                Texture2D lockedAlbedo = !string.IsNullOrEmpty(def.PbrTexturePrefix)
+                    ? Resources.Load<Texture2D>($"{def.PbrTexturePrefix}_albedo")
+                    : null;
+                Texture2D lockedNormal = !string.IsNullOrEmpty(def.PbrTexturePrefix)
+                    ? Resources.Load<Texture2D>($"{def.PbrTexturePrefix}_normal")
+                    : null;
+                Texture2D lockedMetallic = !string.IsNullOrEmpty(def.PbrTexturePrefix)
+                    ? Resources.Load<Texture2D>($"{def.PbrTexturePrefix}_metallic")
+                    : null;
+                Texture2D lockedEmissive = !string.IsNullOrEmpty(def.PbrTexturePrefix)
+                    ? Resources.Load<Texture2D>($"{def.PbrTexturePrefix}_emissive")
+                    : null;
+
+                // Preserva todo o relevo PBR (albedo + normal + metallic) sob um acabamento stealth azul-titânio elegante
+                // em vez de chapar a malha em ciano uniforme sem detalhe.
+                Color stealthTint = lockedAlbedo != null
+                    ? new Color(0.42f, 0.56f, 0.72f, 1f)
+                    : new Color(0.16f, 0.28f, 0.42f, 1f);
+                if (lockedAlbedo != null)
+                {
+                    if (holoMat.HasProperty("_BaseMap")) holoMat.SetTexture("_BaseMap", lockedAlbedo);
+                    holoMat.mainTexture = lockedAlbedo;
+                }
+                if (holoMat.HasProperty("_BaseColor")) holoMat.SetColor("_BaseColor", stealthTint);
+                holoMat.color = stealthTint;
+
+                if (lockedNormal != null && holoMat.HasProperty("_BumpMap"))
+                {
+                    holoMat.EnableKeyword("_NORMALMAP");
+                    holoMat.SetTexture("_BumpMap", lockedNormal);
+                    if (holoMat.HasProperty("_BumpScale")) holoMat.SetFloat("_BumpScale", 1.0f);
+                }
+                if (lockedMetallic != null && holoMat.HasProperty("_MetallicGlossMap"))
+                {
+                    holoMat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                    holoMat.SetTexture("_MetallicGlossMap", lockedMetallic);
+                    if (holoMat.HasProperty("_Metallic")) holoMat.SetFloat("_Metallic", 0.90f);
+                    if (holoMat.HasProperty("_Smoothness")) holoMat.SetFloat("_Smoothness", 0.78f);
+                }
+                else
+                {
+                    if (holoMat.HasProperty("_Metallic")) holoMat.SetFloat("_Metallic", 0.72f);
+                    if (holoMat.HasProperty("_Smoothness")) holoMat.SetFloat("_Smoothness", 0.70f);
+                }
                 if (holoMat.HasProperty("_EmissionColor"))
                 {
                     holoMat.EnableKeyword("_EMISSION");
-                    holoMat.SetColor("_EmissionColor", Color.Lerp(new Color(0.14f, 0.74f, 1.00f), accent, 0.35f) * 0.42f);
+                    if (lockedEmissive != null && holoMat.HasProperty("_EmissionMap"))
+                    {
+                        holoMat.SetTexture("_EmissionMap", lockedEmissive);
+                        holoMat.SetColor("_EmissionColor", Color.Lerp(new Color(0.32f, 0.84f, 1.00f), accent, 0.40f) * 0.95f);
+                    }
+                    else
+                    {
+                        holoMat.SetColor("_EmissionColor", Color.Lerp(new Color(0.10f, 0.48f, 0.76f), accent, 0.30f) * 0.14f);
+                    }
                 }
                 createdMaterialsOut?.Add(holoMat);
 
@@ -213,7 +261,9 @@ namespace PlanetDiscover.Presentation
                 foreach (var r in model.GetComponentsInChildren<Renderer>(true))
                 {
                     if (r == null) continue;
-                    r.sharedMaterial = mat;
+                    var mats = new Material[Mathf.Max(1, r.sharedMaterials.Length)];
+                    for (int i = 0; i < mats.Length; i++) mats[i] = mat;
+                    r.sharedMaterials = mats;
                     if (disableShadows)
                     {
                         r.shadowCastingMode = ShadowCastingMode.Off;
@@ -310,6 +360,42 @@ namespace PlanetDiscover.Presentation
             }
             tracker?.Add(mat);
             return mat;
+        }
+
+        /// <summary>
+        /// Mapeia IDs legados da frota orbital (<c>ship_interceptor_t1/upg</c>, <c>ship_bomber_t1/upg</c>,
+        /// <c>ship_artillery_t1/upg</c>) para as naves AAA soldadas da Armada ANU, evitando que os modelos
+        /// verticais low-poly antigos apareçam no Hangar ou em combate orbital.
+        /// </summary>
+        public static PlayableShipDefinition ResolveLegacyFleetVisualShip(
+            string visualModelId,
+            CombatShipRole fallbackRole = CombatShipRole.InfantryFighter)
+        {
+            string id = (visualModelId ?? "").Trim();
+            if (string.Equals(id, "ship_interceptor_t1", StringComparison.OrdinalIgnoreCase))
+                return PlayableShipCatalog.Get("ship_anu_solar_interceptor");
+            if (string.Equals(id, "ship_interceptor_upg", StringComparison.OrdinalIgnoreCase))
+                return PlayableShipCatalog.Get("ship_anu_astrolabe_frigate");
+            if (string.Equals(id, "ship_bomber_t1", StringComparison.OrdinalIgnoreCase))
+                return PlayableShipCatalog.Get("ship_anu_missile_cruiser");
+            if (string.Equals(id, "ship_bomber_upg", StringComparison.OrdinalIgnoreCase))
+                return PlayableShipCatalog.Get("ship_anu_ziggurat_battlecruiser");
+            if (string.Equals(id, "ship_artillery_t1", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "ship_artillery_upg", StringComparison.OrdinalIgnoreCase))
+                return PlayableShipCatalog.Get("ship_anu_railgun_destroyer");
+
+            var exact = PlayableShipCatalog.TryGetExact(id);
+            if (exact != null) return exact;
+
+            switch (fallbackRole)
+            {
+                case CombatShipRole.TankBomber:
+                    return PlayableShipCatalog.Get("ship_anu_missile_cruiser");
+                case CombatShipRole.LongRangeArtillery:
+                    return PlayableShipCatalog.Get("ship_anu_railgun_destroyer");
+                default:
+                    return PlayableShipCatalog.Get("ship_anu_solar_interceptor");
+            }
         }
     }
 }

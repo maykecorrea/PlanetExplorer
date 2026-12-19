@@ -136,8 +136,8 @@ namespace PlanetDiscover.Core.Cosmos
                 return english ? $"★ ENTER: {name}" : $"★ ENTRAR: {name}";
             int n = Math.Max(0, aliveOrbitalGuards);
             return english
-                ? $"🔒 1st BASE {name} ({n} {(n == 1 ? "ship" : "ships")})"
-                : $"🔒 1ª BASE {name} ({n} {(n == 1 ? "nave" : "naves")})";
+                ? $"[LOCKED] 1st BASE {name} ({n} {(n == 1 ? "ship" : "ships")})"
+                : $"[BLOQ] 1ª BASE {name} ({n} {(n == 1 ? "nave" : "naves")})";
         }
 
         public static string FormatDockButtonLabel(string planetName, int aliveOrbitalGuards, bool canEnter, bool english)
@@ -147,8 +147,8 @@ namespace PlanetDiscover.Core.Cosmos
                 return english ? $"[F] LAND ON {name}" : $"[F] ENTRAR EM {name}";
             int n = Math.Max(0, aliveOrbitalGuards);
             return english
-                ? $"🔒 DESTROY {n} {(n == 1 ? "SHIP" : "SHIPS")} IN ORBIT"
-                : $"🔒 ELIMINE {n} {(n == 1 ? "NAVE" : "NAVES")} EM ÓRBITA";
+                ? $"[LOCKED] DESTROY {n} {(n == 1 ? "SHIP" : "SHIPS")} IN ORBIT"
+                : $"[BLOQ] ELIMINE {n} {(n == 1 ? "NAVE" : "NAVES")} EM ÓRBITA";
         }
 
         public static string FormatBlockedToast(string planetName, int aliveOrbitalGuards, bool english)

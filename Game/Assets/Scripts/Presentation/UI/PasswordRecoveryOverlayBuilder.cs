@@ -55,7 +55,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_sendCodeBtn != null)
             {
                 _sendCodeBtn.SetEnabled(true);
-                _sendCodeBtn.text = "✉  ENVIAR CÓDIGO POR E-MAIL";
+                _sendCodeBtn.text = "ENVIAR CÓDIGO POR E-MAIL";
             }
             if (_confirmResetBtn != null) _confirmResetBtn.SetEnabled(true);
 
@@ -133,7 +133,7 @@ namespace PlanetDiscover.Presentation.UI
 
             card.Add(BuildFieldBlock("E-MAIL OU USUÁRIO CADASTRADO", false, 254, out _identifierField));
 
-            _sendCodeBtn = PDDesignSystem.CreateButton("✉  ENVIAR CÓDIGO POR E-MAIL", PDButtonStyle.Gold, OnSendCodeClicked, height: 42f);
+            _sendCodeBtn = PDDesignSystem.CreateButton("ENVIAR CÓDIGO POR E-MAIL", PDButtonStyle.Gold, OnSendCodeClicked, height: 42f);
             _sendCodeBtn.name = "pw_recovery_send_code_btn";
             _sendCodeBtn.style.marginTop = 4;
             _sendCodeBtn.style.marginBottom = 10;
@@ -235,7 +235,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (_sendCodeBtn != null)
                 {
                     _sendCodeBtn.SetEnabled(true);
-                    _sendCodeBtn.text = "↻  REENVIAR CÓDIGO";
+                    _sendCodeBtn.text = "REENVIAR CÓDIGO";
                 }
                 if (res != null && res.Ok)
                 {

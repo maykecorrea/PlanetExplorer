@@ -43,7 +43,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var sc = gameObject.AddComponent<CanvasScaler>();
             sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920f, 1080f); sc.matchWidthOrHeight = 0.5f;
             var font = Resources.Load<Font>("Fonts/PlanetDiscoverCosmicTitle") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var bodyFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var bodyFont = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
 
             _root = new GameObject("TreeBossBar", typeof(RectTransform));
             var rt = (RectTransform)_root.transform; rt.SetParent(transform, false);

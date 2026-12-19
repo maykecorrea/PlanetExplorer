@@ -13,94 +13,166 @@
 }
 
 /* ============================================================================
-   1. DOCK PERSISTENTE DO CHAT GLOBAL ONLINE (INFERIOR ESQUERDO)
+   1. DOCK CLEAN SEM FUNDO DO CHAT GLOBAL ONLINE (INFERIOR ESQUERDO)
+      - Escondido: apenas um pequeno ícone móvel (44x44) — clique abre, arraste move
+      - Aberto: visual limpo, sem caixa escura pesada, texto com sombra AAA
+      - Auto fade-out suave quando não utilizado (chrome e feed somem sem poluir o HUD)
    ============================================================================ */
 .pd-chat-dock {
     position: absolute;
     left: 16px;
     bottom: 88px;
-    width: 556px;
-    height: 376px;
+    width: 520px;
+    height: 320px;
     max-width: 92%;
     max-height: 76%;
-    background-color: rgba(5, 9, 20, 0.95);
-    border-top-width: 2.5px;
-    border-bottom-width: 1.5px;
-    border-left-width: 1.5px;
-    border-right-width: 1.5px;
-    border-top-color: rgba(66, 245, 255, 0.90);
-    border-bottom-color: rgba(66, 245, 255, 0.36);
-    border-left-color: rgba(66, 245, 255, 0.34);
-    border-right-color: rgba(66, 245, 255, 0.34);
-    border-radius: 12px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 10px;
     flex-direction: column;
     overflow: hidden;
-    transition-property: height, width, opacity, border-top-color;
-    transition-duration: 0.18s;
+    transition-property: height, width, opacity, background-color;
+    transition-duration: 0.20s;
+}
+
+.pd-chat-dock--active {
+    background-color: rgba(4, 9, 18, 0.18);
 }
 
 .pd-chat-dock--wide {
-    width: 740px;
-    height: 500px;
+    width: 680px;
+    height: 452px;
 }
 
 .pd-chat-dock--collapsed {
-    height: 46px;
-    width: 556px;
+    width: 44px;
+    height: 44px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    overflow: visible;
 }
 
 .pd-chat-dock--dragging {
     transition-duration: 0s;
-    border-top-color: rgb(118, 252, 255);
-    border-bottom-color: rgba(118, 252, 255, 0.72);
-    border-left-color: rgba(118, 252, 255, 0.72);
-    border-right-color: rgba(118, 252, 255, 0.72);
-    background-color: rgba(7, 13, 28, 0.98);
+    background-color: rgba(6, 14, 28, 0.36);
 }
 
-.pd-chat-dock--trade {
-    border-top-color: rgba(255, 209, 102, 0.94);
-    border-bottom-color: rgba(255, 209, 102, 0.36);
-    border-left-color: rgba(255, 209, 102, 0.38);
-    border-right-color: rgba(255, 209, 102, 0.38);
+.pd-chat-dock--collapsed.pd-chat-dock--dragging {
+    background-color: rgba(0, 0, 0, 0);
 }
 
-.pd-chat-dock--clan {
-    border-top-color: rgba(190, 136, 255, 0.94);
-    border-bottom-color: rgba(190, 136, 255, 0.36);
-    border-left-color: rgba(190, 136, 255, 0.38);
-    border-right-color: rgba(190, 136, 255, 0.38);
-}
-
-/* Cabeçalho principal com alça de arraste + abas + status + Clã + Ampliar + Minimizar */
-.pd-chat-header {
+/* Pequeno ícone móvel quando o chat está completamente escondido (clique = abrir, arraste = mover) */
+.pd-chat-mini-launcher {
+    position: relative;
+    width: 44px;
     height: 44px;
-    min-height: 44px;
+    margin: 0;
+    padding: 0 4px 0 3px;
+    border-radius: 12px;
+    background-color: rgba(6, 12, 24, 0.62);
+    border-width: 1px;
+    border-color: rgba(88, 228, 255, 0.44);
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition-property: background-color, border-color, scale, opacity;
+    transition-duration: 0.16s;
+}
+
+.pd-chat-mini-launcher:hover,
+.pd-chat-dock--dragging .pd-chat-mini-launcher {
+    background-color: rgba(10, 26, 48, 0.88);
+    border-color: rgba(118, 248, 255, 0.94);
+    scale: 1.05 1.05;
+}
+
+.pd-chat-mini-grip {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-right: 3px;
+    opacity: 0.72;
+}
+
+.pd-chat-mini-grip-col {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    margin-left: 1px;
+    margin-right: 1px;
+}
+
+.pd-chat-mini-grip-dot {
+    width: 2px;
+    height: 2px;
+    border-radius: 1px;
+    margin-top: 1.5px;
+    margin-bottom: 1.5px;
+    background-color: rgba(154, 224, 255, 0.85);
+}
+
+.pd-chat-mini-icon {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-chat-mini-badge {
+    position: absolute;
+    right: -4px;
+    top: -4px;
+    min-width: 16px;
+    height: 16px;
+    padding-left: 4px;
+    padding-right: 4px;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin: 0;
+    border-radius: 8px;
+    background-color: rgb(32, 206, 245);
+    border-width: 1px;
+    border-color: rgb(224, 252, 255);
+    color: rgb(4, 12, 22);
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+/* Cabeçalho limpo sem fundo pesado (abas minimalistas + status + Clã + Ampliar + Esconder) */
+.pd-chat-header {
+    height: 34px;
+    min-height: 34px;
     flex-shrink: 0;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding-left: 8px;
-    padding-right: 10px;
-    background-color: rgba(10, 16, 32, 0.98);
+    padding-left: 4px;
+    padding-right: 4px;
+    background-color: rgba(0, 0, 0, 0);
     border-bottom-width: 1px;
-    border-bottom-color: rgba(120, 185, 240, 0.24);
+    border-bottom-color: rgba(120, 200, 255, 0.16);
 }
 
-.pd-chat-dock--collapsed .pd-chat-header {
-    height: 100%;
-    min-height: 0;
-    border-bottom-width: 0;
+.pd-chat-dock--trade .pd-chat-header {
+    border-bottom-color: rgba(255, 209, 102, 0.22);
+}
+
+.pd-chat-dock--clan .pd-chat-header {
+    border-bottom-color: rgba(196, 146, 255, 0.22);
 }
 
 .pd-chat-drag-handle {
-    width: 18px;
-    height: 28px;
-    margin-right: 6px;
+    width: 16px;
+    height: 24px;
+    margin-right: 5px;
     border-radius: 5px;
     border-width: 1px;
-    border-color: rgba(120, 185, 240, 0.22);
-    background-color: rgba(16, 26, 46, 0.72);
+    border-color: rgba(120, 195, 245, 0.20);
+    background-color: rgba(8, 16, 30, 0.36);
     flex-direction: row;
     align-items: center;
     justify-content: center;
@@ -110,24 +182,24 @@
 .pd-chat-drag-handle:hover,
 .pd-chat-dock--dragging .pd-chat-drag-handle {
     border-color: rgba(94, 244, 255, 0.85);
-    background-color: rgba(20, 58, 86, 0.92);
+    background-color: rgba(18, 52, 80, 0.72);
 }
 
 .pd-chat-drag-col {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    margin-left: 1.5px;
-    margin-right: 1.5px;
+    margin-left: 1px;
+    margin-right: 1px;
 }
 
 .pd-chat-drag-dot {
-    width: 3px;
-    height: 3px;
+    width: 2.5px;
+    height: 2.5px;
     border-radius: 2px;
     margin-top: 1.5px;
     margin-bottom: 1.5px;
-    background-color: rgba(154, 212, 248, 0.72);
+    background-color: rgba(164, 222, 255, 0.78);
 }
 
 .pd-chat-drag-handle:hover .pd-chat-drag-dot,
@@ -142,24 +214,28 @@
 }
 
 .pd-chat-tab {
-    height: 30px;
+    height: 26px;
     margin-top: 0;
     margin-bottom: 0;
     margin-left: 0;
-    margin-right: 6px;
+    margin-right: 4px;
     padding-top: 0;
     padding-bottom: 0;
-    padding-left: 12px;
-    padding-right: 12px;
-    border-radius: 6px;
-    border-width: 1px;
-    border-color: rgba(130, 175, 225, 0.24);
-    background-color: rgba(18, 27, 48, 0.78);
-    color: rgba(198, 218, 240, 0.86);
-    font-size: 11.5px;
+    padding-left: 9px;
+    padding-right: 9px;
+    border-radius: 5px;
+    border-top-width: 0;
+    border-left-width: 0;
+    border-right-width: 0;
+    border-bottom-width: 2px;
+    border-bottom-color: rgba(0, 0, 0, 0);
+    background-color: rgba(6, 11, 22, 0.30);
+    color: rgba(214, 232, 248, 0.84);
+    font-size: 11px;
     -unity-font-style: bold;
-    letter-spacing: 1px;
+    letter-spacing: 0.9px;
     -unity-text-align: middle-center;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.96);
     flex-direction: row;
     align-items: center;
     justify-content: center;
@@ -168,26 +244,25 @@
 }
 
 .pd-chat-tab:hover {
-    background-color: rgba(34, 50, 86, 0.94);
-    border-color: rgba(145, 205, 255, 0.56);
+    background-color: rgba(20, 38, 66, 0.56);
     color: rgb(255, 255, 255);
 }
 
 .pd-chat-tab--active-chat {
-    background-color: rgba(16, 86, 114, 0.94);
-    border-color: rgb(66, 245, 255);
+    background-color: rgba(14, 68, 92, 0.48);
+    border-bottom-color: rgb(66, 245, 255);
     color: rgb(232, 254, 255);
 }
 
 .pd-chat-tab--active-trade {
-    background-color: rgba(108, 76, 16, 0.94);
-    border-color: rgb(255, 209, 102);
+    background-color: rgba(92, 64, 14, 0.48);
+    border-bottom-color: rgb(255, 209, 102);
     color: rgb(255, 247, 214);
 }
 
 .pd-chat-tab--active-clan {
-    background-color: rgba(78, 38, 132, 0.95);
-    border-color: rgb(202, 146, 255);
+    background-color: rgba(66, 30, 112, 0.52);
+    border-bottom-color: rgb(202, 146, 255);
     color: rgb(246, 234, 255);
 }
 
@@ -195,55 +270,76 @@
     flex-direction: row;
     align-items: center;
     flex-shrink: 0;
-    margin-left: 8px;
+    margin-left: 6px;
+}
+
+.pd-online-pill-wrap {
+    height: 22px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-right: 5px;
+    padding-left: 7px;
+    padding-right: 7px;
+    border-radius: 5px;
+    background-color: rgba(8, 28, 22, 0.44);
+    border-width: 1px;
+    border-color: rgba(74, 242, 158, 0.34);
+    flex-shrink: 0;
+}
+
+.pd-online-pill-wrap--local {
+    background-color: rgba(36, 26, 10, 0.42);
+    border-color: rgba(255, 194, 82, 0.34);
+}
+
+.pd-online-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    margin-right: 5px;
+    background-color: rgb(96, 250, 174);
+    flex-shrink: 0;
+}
+
+.pd-online-pill-wrap--local .pd-online-dot {
+    background-color: rgb(255, 206, 98);
 }
 
 .pd-online-pill {
-    height: 24px;
-    font-size: 10.5px;
+    font-size: 10px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
-    color: rgb(96, 250, 174);
-    margin-top: 0;
-    margin-bottom: 0;
-    margin-left: 0;
-    margin-right: 7px;
-    padding-left: 8px;
-    padding-right: 8px;
-    padding-top: 0;
-    padding-bottom: 0;
-    border-radius: 5px;
-    background-color: rgba(14, 62, 44, 0.78);
-    border-width: 1px;
-    border-color: rgba(74, 242, 158, 0.45);
+    color: rgb(116, 250, 184);
+    margin: 0;
+    padding: 0;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
     flex-shrink: 0;
     white-space: nowrap;
 }
 
 .pd-online-pill--local {
-    color: rgb(255, 210, 110);
-    background-color: rgba(70, 50, 14, 0.78);
-    border-color: rgba(255, 194, 82, 0.48);
+    color: rgb(255, 214, 118);
 }
 
 .pd-clan-btn {
-    height: 30px;
+    height: 26px;
     margin-top: 0;
     margin-bottom: 0;
     margin-left: 0;
-    margin-right: 6px;
+    margin-right: 5px;
     padding-top: 0;
     padding-bottom: 0;
-    padding-left: 9px;
-    padding-right: 10px;
-    border-radius: 6px;
+    padding-left: 7px;
+    padding-right: 8px;
+    border-radius: 5px;
     border-width: 1px;
-    border-color: rgba(255, 209, 102, 0.80);
-    background-color: rgba(78, 54, 16, 0.92);
+    border-color: rgba(255, 209, 102, 0.48);
+    background-color: rgba(58, 40, 14, 0.50);
     color: rgb(255, 238, 184);
-    font-size: 11.5px;
+    font-size: 10.5px;
     -unity-font-style: bold;
-    letter-spacing: 0.7px;
+    letter-spacing: 0.6px;
     flex-direction: row;
     align-items: center;
     justify-content: center;
@@ -252,9 +348,9 @@
 }
 
 .pd-clan-btn-icon {
-    width: 16px;
-    height: 16px;
-    margin-right: 5px;
+    width: 14px;
+    height: 14px;
+    margin-right: 4px;
     flex-shrink: 0;
     background-size: contain;
     background-position: center;
@@ -264,15 +360,16 @@
 .pd-clan-btn-label {
     margin: 0;
     padding: 0;
-    font-size: 11.5px;
+    font-size: 10.5px;
     -unity-font-style: bold;
-    letter-spacing: 0.7px;
+    letter-spacing: 0.6px;
     color: rgb(255, 238, 184);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
     -unity-text-align: middle-center;
 }
 
 .pd-clan-btn:hover {
-    background-color: rgba(126, 86, 22, 0.98);
+    background-color: rgba(112, 76, 20, 0.82);
     border-color: rgb(255, 232, 154);
     color: rgb(255, 255, 255);
 }
@@ -282,104 +379,80 @@
 }
 
 .pd-icon-tool-btn {
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
     margin-top: 0;
     margin-bottom: 0;
     margin-left: 0;
-    margin-right: 5px;
+    margin-right: 4px;
     padding: 0;
     border-radius: 6px;
     border-width: 1px;
-    border-color: rgba(130, 175, 225, 0.34);
-    background-color: rgba(20, 31, 54, 0.88);
-    color: rgb(214, 234, 255);
-    font-size: 12px;
-    -unity-font-style: bold;
-    -unity-text-align: middle-center;
+    border-color: rgba(130, 195, 245, 0.24);
+    background-color: rgba(8, 15, 28, 0.44);
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
 
 .pd-icon-tool-btn:hover {
-    background-color: rgba(42, 64, 106, 0.96);
-    border-color: rgba(120, 220, 255, 0.76);
-    color: rgb(255, 255, 255);
+    background-color: rgba(24, 52, 86, 0.78);
+    border-color: rgba(120, 230, 255, 0.78);
 }
 
 .pd-icon-tool-btn--active {
-    background-color: rgba(18, 74, 102, 0.92);
+    background-color: rgba(16, 68, 96, 0.68);
     border-color: rgba(66, 245, 255, 0.82);
 }
 
-.pd-resize-glyph {
-    width: 11px;
-    height: 11px;
-    border-width: 1.5px;
-    border-color: rgb(196, 226, 252);
-    border-radius: 2px;
-}
-
-.pd-resize-glyph--wide {
-    width: 9px;
-    height: 9px;
-    border-color: rgb(118, 246, 255);
-    background-color: rgba(66, 245, 255, 0.22);
+.pd-tool-png-icon {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
 }
 
 .pd-collapse-btn {
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
     margin: 0;
     padding: 0;
     border-radius: 6px;
     border-width: 1px;
-    border-color: rgba(130, 175, 225, 0.34);
-    background-color: rgba(20, 31, 54, 0.88);
-    color: rgb(214, 234, 255);
-    font-size: 11px;
-    -unity-font-style: bold;
-    -unity-text-align: middle-center;
+    border-color: rgba(130, 195, 245, 0.24);
+    background-color: rgba(8, 15, 28, 0.44);
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
 }
 
 .pd-collapse-btn:hover {
-    background-color: rgba(42, 64, 106, 0.96);
-    border-color: rgba(120, 220, 255, 0.76);
-    color: rgb(255, 255, 255);
+    background-color: rgba(24, 52, 86, 0.78);
+    border-color: rgba(120, 230, 255, 0.82);
 }
 
-/* Faixa de contexto do canal ativo (subtítulo + atalho) */
+/* Faixa leve de contexto do canal ativo (transparente, some no fade-out) */
 .pd-chat-channel-strip {
-    height: 26px;
-    min-height: 26px;
+    height: 20px;
+    min-height: 20px;
     flex-shrink: 0;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding-left: 12px;
-    padding-right: 12px;
-    background-color: rgba(8, 18, 34, 0.86);
-    border-bottom-width: 1px;
-    border-bottom-color: rgba(66, 245, 255, 0.16);
-}
-
-.pd-chat-dock--trade .pd-chat-channel-strip {
-    background-color: rgba(28, 20, 8, 0.86);
-    border-bottom-color: rgba(255, 209, 102, 0.20);
-}
-
-.pd-chat-dock--clan .pd-chat-channel-strip {
-    background-color: rgba(22, 12, 38, 0.86);
-    border-bottom-color: rgba(190, 136, 255, 0.22);
+    padding-left: 8px;
+    padding-right: 6px;
+    background-color: rgba(0, 0, 0, 0);
+    border-bottom-width: 0;
 }
 
 .pd-chat-channel-title {
-    font-size: 11px;
+    font-size: 10px;
     -unity-font-style: bold;
-    letter-spacing: 0.6px;
-    color: rgba(132, 234, 255, 0.92);
+    letter-spacing: 0.5px;
+    color: rgba(152, 236, 255, 0.88);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
     margin: 0;
     padding: 0;
     flex-shrink: 1;
@@ -390,32 +463,33 @@
 }
 
 .pd-chat-dock--trade .pd-chat-channel-title {
-    color: rgba(255, 222, 136, 0.94);
+    color: rgba(255, 224, 140, 0.92);
 }
 
 .pd-chat-dock--clan .pd-chat-channel-title {
-    color: rgba(218, 178, 255, 0.94);
+    color: rgba(220, 182, 255, 0.92);
 }
 
 .pd-chat-channel-hint {
-    font-size: 10.5px;
-    color: rgba(164, 188, 218, 0.78);
-    margin: 0 0 0 10px;
+    font-size: 9.5px;
+    color: rgba(198, 218, 240, 0.76);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
+    margin: 0 0 0 8px;
     padding: 0;
     flex-shrink: 0;
     white-space: nowrap;
 }
 
-/* Feed de mensagens com wrap perfeito (zero corte horizontal ou vertical) */
+/* Feed de mensagens 100% CLEAN e SEM FUNDO — texto flutuante nítido com sombra AAA */
 .pd-chat-feed {
     flex-grow: 1;
     flex-shrink: 1;
     min-height: 0;
-    padding-left: 10px;
-    padding-right: 6px;
-    padding-top: 8px;
-    padding-bottom: 8px;
-    background-color: rgba(4, 7, 16, 0.55);
+    padding-left: 6px;
+    padding-right: 4px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    background-color: rgba(0, 0, 0, 0);
 }
 
 .pd-chat-feed .unity-scroll-view__content-viewport {
@@ -426,14 +500,14 @@
 .pd-chat-feed .unity-scroll-view__content-container {
     width: 100%;
     max-width: 100%;
-    padding-right: 6px;
+    padding-right: 4px;
     flex-direction: column;
 }
 
-/* Barra de rolagem fina cósmica (sem setas cinzentas gigantes do tema padrão) */
+/* Barra de rolagem minimalista (some automaticamente quando o chat não está em uso) */
 .pd-chat-feed .unity-scroller--vertical {
-    width: 8px;
-    min-width: 8px;
+    width: 6px;
+    min-width: 6px;
     margin-left: 2px;
 }
 
@@ -445,151 +519,144 @@
 }
 
 .pd-chat-feed .unity-scroller--vertical .unity-scroller__slider {
-    width: 8px;
-    min-width: 8px;
+    width: 6px;
+    min-width: 6px;
     margin: 2px 0;
 }
 
 .pd-chat-feed .unity-scroller--vertical .unity-base-slider__tracker {
-    background-color: rgba(14, 24, 44, 0.75);
+    background-color: rgba(14, 24, 44, 0.24);
     border-width: 0;
-    border-radius: 4px;
-    width: 6px;
+    border-radius: 3px;
+    width: 4px;
     left: 1px;
 }
 
 .pd-chat-feed .unity-scroller--vertical .unity-base-slider__dragger {
-    background-color: rgba(74, 218, 248, 0.55);
+    background-color: rgba(102, 226, 255, 0.52);
     border-width: 0;
-    border-radius: 4px;
-    width: 6px;
+    border-radius: 3px;
+    width: 4px;
     left: 1px;
-    min-height: 28px;
+    min-height: 24px;
 }
 
 .pd-chat-feed .unity-scroller--vertical .unity-base-slider__dragger:hover {
-    background-color: rgba(108, 240, 255, 0.88);
+    background-color: rgba(132, 244, 255, 0.90);
 }
 
-/* Cartão de mensagem estruturado (cabeçalho + corpo bem espaçado) */
+/* Linha de mensagem limpa SEM CAIXA / SEM FUNDO — só tipografia nítida com sombra profunda */
 .pd-chat-msg-row {
     width: 100%;
     flex-shrink: 0;
-    margin-bottom: 6px;
-    padding-left: 10px;
-    padding-right: 10px;
-    padding-top: 7px;
-    padding-bottom: 7px;
-    border-radius: 7px;
-    background-color: rgba(13, 21, 38, 0.76);
-    border-left-width: 3px;
-    border-left-color: rgba(66, 245, 255, 0.68);
-    border-top-width: 1px;
-    border-right-width: 1px;
-    border-bottom-width: 1px;
-    border-top-color: rgba(110, 175, 235, 0.14);
-    border-right-color: rgba(110, 175, 235, 0.10);
-    border-bottom-color: rgba(110, 175, 235, 0.12);
+    margin-bottom: 3px;
+    padding-left: 6px;
+    padding-right: 6px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    border-radius: 0;
+    background-color: rgba(0, 0, 0, 0);
+    border-top-width: 0;
+    border-right-width: 0;
+    border-bottom-width: 0;
+    border-left-width: 2px;
+    border-left-color: rgba(66, 245, 255, 0.36);
     flex-direction: column;
 }
 
 .pd-chat-msg-row--trade {
-    border-left-color: rgba(255, 209, 102, 0.82);
-    background-color: rgba(24, 20, 12, 0.76);
-    border-top-color: rgba(255, 209, 102, 0.16);
+    border-left-color: rgba(255, 209, 102, 0.68);
 }
 
 .pd-chat-msg-row--clan {
-    border-left-color: rgba(196, 142, 255, 0.84);
-    background-color: rgba(22, 15, 38, 0.78);
-    border-top-color: rgba(196, 142, 255, 0.16);
+    border-left-color: rgba(196, 142, 255, 0.72);
 }
 
 .pd-chat-msg-row--system {
-    background-color: rgba(34, 28, 16, 0.76);
-    border-left-width: 3px;
-    border-left-color: rgb(255, 209, 102);
-    border-top-color: rgba(255, 209, 102, 0.22);
+    border-left-color: rgba(255, 209, 102, 0.85);
 }
 
 .pd-chat-msg-meta {
     flex-direction: row;
     align-items: center;
     flex-wrap: wrap;
-    margin-bottom: 3px;
+    margin-bottom: 1px;
 }
 
 .pd-chat-msg-time {
-    font-size: 11px;
-    color: rgba(146, 172, 204, 0.86);
-    margin: 0 6px 0 0;
+    font-size: 10.5px;
+    color: rgba(186, 208, 232, 0.84);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
+    margin: 0 5px 0 0;
     padding: 0;
 }
 
 .pd-chat-msg-tag {
-    font-size: 10.5px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: rgb(255, 224, 134);
-    background-color: rgba(88, 62, 16, 0.82);
+    background-color: rgba(54, 38, 10, 0.56);
     border-width: 1px;
-    border-color: rgba(255, 209, 102, 0.52);
-    border-radius: 4px;
-    padding: 1px 5px;
-    margin: 0 6px 0 0;
+    border-color: rgba(255, 209, 102, 0.44);
+    border-radius: 3px;
+    padding: 0 4px;
+    margin: 0 5px 0 0;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
 }
 
 .pd-chat-msg-author {
-    font-size: 12.5px;
+    font-size: 12px;
     -unity-font-style: bold;
-    color: rgb(104, 242, 255);
+    color: rgb(118, 244, 255);
     margin: 0;
     padding: 0;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.90);
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.98);
 }
 
 .pd-chat-msg-author--trade {
-    color: rgb(255, 224, 130);
+    color: rgb(255, 226, 134);
 }
 
 .pd-chat-msg-author--clan {
-    color: rgb(216, 172, 255);
+    color: rgb(222, 180, 255);
 }
 
 .pd-chat-msg-author--system {
-    color: rgb(255, 214, 108);
-    letter-spacing: 0.8px;
+    color: rgb(255, 218, 114);
+    letter-spacing: 0.7px;
 }
 
 .pd-chat-msg-line {
     width: 100%;
     flex-shrink: 1;
-    font-size: 13.5px;
-    color: rgb(246, 250, 255);
+    font-size: 13px;
+    color: rgb(250, 252, 255);
     white-space: normal;
     overflow: visible;
     -unity-text-align: upper-left;
     margin: 0;
-    padding: 1px 0 2px 0;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.88);
+    padding: 0;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.99);
 }
 
 .pd-chat-msg-line--system {
-    color: rgb(255, 238, 192);
+    color: rgb(255, 242, 204);
 }
 
 .pd-chat-trade-chip {
-    margin-top: 6px;
-    padding-left: 10px;
-    padding-right: 10px;
-    padding-top: 5px;
-    padding-bottom: 5px;
-    border-radius: 6px;
-    background-color: rgba(82, 54, 14, 0.88);
+    margin-top: 3px;
+    padding-left: 8px;
+    padding-right: 8px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    border-radius: 5px;
+    background-color: rgba(56, 36, 10, 0.62);
     border-width: 1px;
-    border-color: rgba(255, 209, 102, 0.76);
-    color: rgb(255, 242, 190);
-    font-size: 12px;
+    border-color: rgba(255, 209, 102, 0.64);
+    color: rgb(255, 244, 198);
+    font-size: 11.5px;
     -unity-font-style: bold;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
     white-space: normal;
     max-width: 100%;
     align-self: flex-start;
@@ -597,51 +664,55 @@
 
 .pd-chat-empty-state {
     width: 100%;
-    padding: 26px 18px;
+    padding: 20px 14px;
     align-items: center;
     justify-content: center;
 }
 
 .pd-chat-empty-state-title {
-    font-size: 13.5px;
+    font-size: 12.5px;
     -unity-font-style: bold;
-    color: rgba(196, 224, 248, 0.90);
+    color: rgba(214, 234, 252, 0.90);
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.98);
     -unity-text-align: middle-center;
     white-space: normal;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
 }
 
 .pd-chat-empty-state-sub {
-    font-size: 12px;
-    color: rgba(146, 174, 208, 0.80);
+    font-size: 11.5px;
+    color: rgba(182, 206, 232, 0.82);
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.98);
     -unity-text-align: middle-center;
     white-space: normal;
 }
 
-/* Barra de Link de Item (visível somente na aba TRADE) */
+/* Barra de Link de Item (visível somente na aba TRADE, translúcida e limpa) */
 .pd-chat-trade-bar {
-    height: 42px;
-    min-height: 42px;
+    height: 36px;
+    min-height: 36px;
     flex-shrink: 0;
     flex-direction: row;
     align-items: center;
-    padding-left: 10px;
-    padding-right: 10px;
-    background-color: rgba(38, 27, 10, 0.94);
-    border-top-width: 1px;
-    border-top-color: rgba(255, 209, 102, 0.40);
+    padding-left: 6px;
+    padding-right: 6px;
+    background-color: rgba(28, 20, 8, 0.42);
+    border-radius: 6px;
+    margin-bottom: 3px;
+    border-width: 1px;
+    border-color: rgba(255, 209, 102, 0.28);
 }
 
 .pd-chat-trade-link-btn {
-    height: 28px;
-    margin: 0 8px 0 0;
-    padding: 0 10px;
+    height: 24px;
+    margin: 0 6px 0 0;
+    padding: 0 8px;
     border-radius: 5px;
     border-width: 1px;
-    border-color: rgba(255, 214, 114, 0.82);
-    background-color: rgba(102, 68, 18, 0.94);
+    border-color: rgba(255, 214, 114, 0.72);
+    background-color: rgba(88, 58, 14, 0.72);
     color: rgb(255, 242, 196);
-    font-size: 11.5px;
+    font-size: 11px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     flex-shrink: 0;
@@ -649,7 +720,7 @@
 }
 
 .pd-chat-trade-link-btn:hover {
-    background-color: rgba(146, 98, 24, 0.98);
+    background-color: rgba(136, 90, 22, 0.92);
     color: rgb(255, 255, 255);
 }
 
@@ -657,11 +728,12 @@
     flex-grow: 1;
     flex-shrink: 1;
     min-width: 0;
-    margin: 0 8px 0 0;
+    margin: 0 6px 0 0;
     padding: 0;
-    font-size: 12.5px;
+    font-size: 12px;
     -unity-font-style: bold;
     color: rgb(255, 232, 166);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.96);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -669,9 +741,9 @@
 }
 
 .pd-chat-price-field {
-    width: 92px;
-    min-width: 92px;
-    height: 28px;
+    width: 84px;
+    min-width: 84px;
+    height: 24px;
     flex-grow: 0;
     flex-shrink: 0;
     margin: 0 5px 0 0;
@@ -679,63 +751,63 @@
 }
 
 .pd-chat-price-field > .unity-base-text-field__input {
-    height: 28px;
-    min-height: 28px;
+    height: 24px;
+    min-height: 24px;
     margin: 0;
-    padding: 3px 8px;
-    background-color: rgba(16, 22, 38, 0.98);
+    padding: 2px 6px;
+    background-color: rgba(10, 16, 30, 0.68);
     border-width: 1px;
-    border-color: rgba(255, 209, 102, 0.56);
+    border-color: rgba(255, 209, 102, 0.46);
     border-radius: 5px;
     color: rgb(255, 242, 194);
-    font-size: 12.5px;
+    font-size: 12px;
     -unity-font-style: bold;
     -unity-text-align: middle-right;
 }
 
 .pd-chat-trade-unit {
-    font-size: 11px;
+    font-size: 10.5px;
     -unity-font-style: bold;
     color: rgba(255, 214, 114, 0.88);
-    margin: 0 7px 0 0;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
+    margin: 0 6px 0 0;
     padding: 0;
     flex-shrink: 0;
     white-space: nowrap;
 }
 
 .pd-chat-trade-clear-btn {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     margin: 0;
     padding: 0;
     border-radius: 5px;
     border-width: 1px;
     border-color: rgba(255, 138, 128, 0.45);
-    background-color: rgba(68, 22, 28, 0.88);
+    background-color: rgba(68, 22, 28, 0.68);
     color: rgb(255, 210, 210);
-    font-size: 13px;
+    font-size: 11px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     flex-shrink: 0;
 }
 
 .pd-chat-trade-clear-btn:hover {
-    background-color: rgba(116, 30, 42, 0.98);
+    background-color: rgba(116, 30, 42, 0.94);
     color: rgb(255, 255, 255);
 }
 
-/* Barra de digitação (ampla, legível e sem corte vertical) */
+/* Barra de digitação clean sem rodapé opaco (fade-out automático quando inativa) */
 .pd-chat-input-bar {
-    height: 50px;
-    min-height: 50px;
+    height: 40px;
+    min-height: 40px;
     flex-shrink: 0;
     flex-direction: row;
     align-items: center;
-    padding-left: 10px;
-    padding-right: 10px;
-    background-color: rgba(8, 13, 25, 0.99);
-    border-top-width: 1px;
-    border-top-color: rgba(110, 175, 235, 0.28);
+    padding-left: 4px;
+    padding-right: 4px;
+    background-color: rgba(0, 0, 0, 0);
+    border-top-width: 0;
 }
 
 .pd-chat-input-wrap {
@@ -743,8 +815,8 @@
     flex-grow: 1;
     flex-shrink: 1;
     min-width: 0;
-    height: 34px;
-    margin-right: 8px;
+    height: 30px;
+    margin-right: 6px;
     justify-content: center;
 }
 
@@ -752,31 +824,46 @@
     flex-grow: 1;
     flex-shrink: 1;
     min-width: 0;
-    height: 34px;
+    height: 32px;
     margin: 0;
     padding: 0;
 }
 
+/* Mantém fundo sólido legível para campos .pd-chat-input usados dentro do Quartel de Clãs */
 .pd-chat-input > .unity-base-text-field__input {
-    height: 34px;
-    min-height: 34px;
+    height: 32px;
+    min-height: 32px;
     margin: 0;
-    background-color: rgba(13, 21, 39, 0.98);
+    background-color: rgba(13, 21, 39, 0.96);
     border-width: 1px;
     border-color: rgba(92, 178, 236, 0.48);
     border-radius: 6px;
     color: rgb(255, 255, 255);
-    font-size: 13.5px;
-    padding-top: 4px;
-    padding-bottom: 4px;
-    padding-left: 11px;
-    padding-right: 11px;
+    font-size: 13px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 10px;
     -unity-text-align: middle-left;
+}
+
+/* Versão translúcida leve dentro do dock do chat clean */
+.pd-chat-dock .pd-chat-input {
+    height: 30px;
+}
+
+.pd-chat-dock .pd-chat-input > .unity-base-text-field__input {
+    height: 30px;
+    min-height: 30px;
+    background-color: rgba(5, 10, 20, 0.56);
+    border-color: rgba(112, 200, 248, 0.34);
+    border-radius: 7px;
+    font-size: 12.5px;
 }
 
 .pd-chat-input:focus > .unity-base-text-field__input {
     border-color: rgb(66, 245, 255);
-    background-color: rgba(16, 28, 52, 0.99);
+    background-color: rgba(12, 22, 42, 0.88);
 }
 
 .pd-chat-dock--trade .pd-chat-input:focus > .unity-base-text-field__input {
@@ -789,10 +876,11 @@
 
 .pd-chat-input-placeholder {
     position: absolute;
-    left: 12px;
-    right: 12px;
-    font-size: 12.5px;
-    color: rgba(154, 182, 216, 0.64);
+    left: 10px;
+    right: 10px;
+    font-size: 12px;
+    color: rgba(188, 212, 238, 0.72);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -801,62 +889,63 @@
 }
 
 .pd-chat-send-btn {
-    height: 34px;
-    min-width: 86px;
+    height: 30px;
+    min-width: 72px;
     margin: 0;
     padding-top: 0;
     padding-bottom: 0;
-    padding-left: 14px;
-    padding-right: 14px;
-    border-radius: 6px;
+    padding-left: 11px;
+    padding-right: 11px;
+    border-radius: 7px;
     border-width: 1px;
-    border-color: rgba(66, 245, 255, 0.82);
-    background-color: rgba(14, 82, 110, 0.95);
+    border-color: rgba(66, 245, 255, 0.62);
+    background-color: rgba(12, 68, 92, 0.68);
     color: rgb(238, 253, 255);
-    font-size: 12px;
+    font-size: 11px;
     -unity-font-style: bold;
-    letter-spacing: 0.9px;
+    letter-spacing: 0.8px;
     -unity-text-align: middle-center;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.94);
     flex-shrink: 0;
     white-space: nowrap;
 }
 
 .pd-chat-send-btn:hover {
-    background-color: rgba(24, 122, 158, 0.99);
+    background-color: rgba(20, 108, 142, 0.92);
     border-color: rgb(164, 250, 255);
     color: rgb(255, 255, 255);
 }
 
 .pd-chat-dock--trade .pd-chat-send-btn {
-    border-color: rgba(255, 209, 102, 0.86);
-    background-color: rgba(116, 78, 18, 0.95);
+    border-color: rgba(255, 209, 102, 0.72);
+    background-color: rgba(96, 64, 14, 0.72);
     color: rgb(255, 246, 214);
 }
 
 .pd-chat-dock--trade .pd-chat-send-btn:hover {
-    background-color: rgba(158, 108, 24, 0.99);
+    background-color: rgba(146, 98, 22, 0.94);
     color: rgb(255, 255, 255);
 }
 
 .pd-chat-dock--clan .pd-chat-send-btn {
-    border-color: rgba(198, 146, 255, 0.86);
-    background-color: rgba(82, 40, 138, 0.95);
+    border-color: rgba(198, 146, 255, 0.72);
+    background-color: rgba(72, 34, 120, 0.72);
     color: rgb(246, 236, 255);
 }
 
 .pd-chat-dock--clan .pd-chat-send-btn:hover {
-    background-color: rgba(114, 58, 184, 0.99);
+    background-color: rgba(108, 52, 174, 0.94);
     color: rgb(255, 255, 255);
 }
 
 .pd-chat-empty-clan-cta {
     width: 100%;
-    margin-top: 18px;
-    padding: 18px 16px;
-    border-radius: 10px;
-    background-color: rgba(34, 22, 66, 0.72);
+    margin-top: 12px;
+    padding: 14px 12px;
+    border-radius: 8px;
+    background-color: rgba(22, 14, 46, 0.54);
     border-width: 1px;
-    border-color: rgba(190, 136, 255, 0.50);
+    border-color: rgba(190, 136, 255, 0.42);
     align-items: center;
 }
 

@@ -1366,11 +1366,11 @@ namespace PlanetDiscover.Presentation.UI
             string durPt = PotionBuffSystem.FormatDurationLabel(info.ResultDef.BuffDurationSeconds, english: false);
             string durEn = PotionBuffSystem.FormatDurationLabel(info.ResultDef.BuffDurationSeconds, english: true);
             string vitalPt = info.ResultDef.HealHp > 0
-                ? (!string.IsNullOrEmpty(durPt) ? $"♥ +{info.ResultDef.HealHp} HP · {durPt}" : $"♥ +{info.ResultDef.HealHp} HP")
-                : (!string.IsNullOrEmpty(durPt) ? $"⏱ {durPt}" : "");
+                ? (!string.IsNullOrEmpty(durPt) ? $"+{info.ResultDef.HealHp} HP · {durPt}" : $"+{info.ResultDef.HealHp} HP")
+                : (!string.IsNullOrEmpty(durPt) ? $"{durPt}" : "");
             string vitalEn = info.ResultDef.HealHp > 0
-                ? (!string.IsNullOrEmpty(durEn) ? $"♥ +{info.ResultDef.HealHp} HP · {durEn}" : $"♥ +{info.ResultDef.HealHp} HP")
-                : (!string.IsNullOrEmpty(durEn) ? $"⏱ {durEn}" : "");
+                ? (!string.IsNullOrEmpty(durEn) ? $"+{info.ResultDef.HealHp} HP · {durEn}" : $"+{info.ResultDef.HealHp} HP")
+                : (!string.IsNullOrEmpty(durEn) ? $"{durEn}" : "");
             _dishVitalChipLbl.text = LocalizationCatalog.T(vitalPt, vitalEn);
             _dishVitalChipLbl.style.display = string.IsNullOrEmpty(vitalPt) ? DisplayStyle.None : DisplayStyle.Flex;
 
@@ -1850,7 +1850,7 @@ namespace PlanetDiscover.Presentation.UI
             var kicker = new Label(isGreat
                 ? LocalizationCatalog.T("✦ OBRA-PRIMA CULINÁRIA · NÍVEL SUPERIOR ✦", "✦ CULINARY MASTERPIECE · SUPERIOR TIER ✦")
                 : (isFail
-                    ? LocalizationCatalog.T("⚠ SOBRECARGA TÉRMICA · PREPARO QUEIMADO", "⚠ THERMAL OVERLOAD · BURNED DISH")
+                    ? LocalizationCatalog.T("SOBRECARGA TÉRMICA · PREPARO QUEIMADO", "THERMAL OVERLOAD · BURNED DISH")
                     : LocalizationCatalog.T("✦ CRIAÇÃO CULINÁRIA CONCLUÍDA ✦", "✦ CULINARY CREATION COMPLETE ✦")));
             kicker.AddToClassList("kitchen-result-kicker");
             kicker.AddToClassList("kitchen-result-kicker--" + modSuffix);
@@ -2297,7 +2297,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_feedbackLbl == null) return;
             _feedbackLbl.text = string.IsNullOrEmpty(_feedbackMessage)
                 ? ""
-                : (_feedbackIsError ? "⚠ " + _feedbackMessage : "✓ " + _feedbackMessage);
+                : (_feedbackIsError ? "[!] " + _feedbackMessage : "✓ " + _feedbackMessage);
             _feedbackLbl.EnableInClassList("kitchen-feedback-txt--ok", !_feedbackIsError && !string.IsNullOrEmpty(_feedbackMessage));
             _feedbackLbl.EnableInClassList("kitchen-feedback-txt--err", _feedbackIsError);
         }

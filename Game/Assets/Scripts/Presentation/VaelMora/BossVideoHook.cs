@@ -46,7 +46,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _img = go.AddComponent<RawImage>(); _img.color = Color.black; _img.raycastTarget = false;
             var tg = new GameObject("Title", typeof(RectTransform)); tg.transform.SetParent(transform, false);
             var tr = (RectTransform)tg.transform; tr.anchorMin = tr.anchorMax = new Vector2(0.5f, 0.5f); tr.sizeDelta = new Vector2(1400f, 120f);
-            _title = tg.AddComponent<Text>(); _title.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); _title.fontSize = 44; _title.alignment = TextAnchor.MiddleCenter;
+            _title = tg.AddComponent<Text>(); _title.font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont; _title.fontSize = 44; _title.alignment = TextAnchor.MiddleCenter;
             _title.color = new Color(0.85f, 1f, 0.95f); _title.raycastTarget = false; _title.horizontalOverflow = HorizontalWrapMode.Overflow;
             _vp = gameObject.AddComponent<VideoPlayer>(); _vp.playOnAwake = false; _vp.isLooping = false; _vp.audioOutputMode = VideoAudioOutputMode.None;
             _vp.renderMode = VideoRenderMode.RenderTexture;

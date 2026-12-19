@@ -1383,7 +1383,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
-                    eyeBtn.text = "👁";
+                    eyeBtn.text = "VER";
                     eyeBtn.style.fontSize = 13;
                     eyeBtn.style.color = ColCyanAccent;
                 }
@@ -1672,7 +1672,8 @@ namespace PlanetDiscover.Presentation.UI
             ApplyGoldPrimaryButtonArt(_submitAuthBtn);
             _loginFormGroup.Add(_submitAuthBtn);
 
-            _forgotPasswordBtn = CreateStyledButton("🔑  RECUPERAR SENHA", ButtonVariant.SapphireAction, OpenPasswordRecoveryFromLogin, height: 36f);
+            _forgotPasswordBtn = CreateStyledButton("RECUPERAR SENHA", ButtonVariant.SapphireAction, OpenPasswordRecoveryFromLogin, height: 36f);
+            CosmicUi.SetButtonIconAndText(_forgotPasswordBtn, CosmicUi.IconUiKeyRecover, "RECUPERAR SENHA", iconSizePx: 16f, gapPx: 7f);
             _forgotPasswordBtn.name = "login_forgot_password_btn";
             _forgotPasswordBtn.style.marginBottom = 8;
             _loginFormGroup.Add(_forgotPasswordBtn);
@@ -1681,7 +1682,7 @@ namespace PlanetDiscover.Presentation.UI
             quitBtn.style.marginBottom = 0;
             _loginFormGroup.Add(quitBtn);
 
-            _loginWhiteboxBtn = CreateStyledButton("🧪 [DEV] ARENA DE TESTES (CENÁRIO BRANCO)", ButtonVariant.SapphireAction, () =>
+            _loginWhiteboxBtn = CreateStyledButton("[DEV] ARENA DE TESTES (CENÁRIO BRANCO)", ButtonVariant.SapphireAction, () =>
             {
                 _ui.CloseAll();
                 OnEnterWhiteboxTestArenaClicked?.Invoke();
@@ -1896,7 +1897,7 @@ namespace PlanetDiscover.Presentation.UI
             squadBattleBtn.style.flexShrink = 0;
             card.Add(squadBattleBtn);
 
-            _menuWhiteboxBtn = CreateStyledButton("🧪 [DEV] ARENA DE TESTES (CENÁRIO BRANCO)", ButtonVariant.SapphireAction, () =>
+            _menuWhiteboxBtn = CreateStyledButton("[DEV] ARENA DE TESTES (CENÁRIO BRANCO)", ButtonVariant.SapphireAction, () =>
             {
                 _ui.CloseAll();
                 OnEnterWhiteboxTestArenaClicked?.Invoke();

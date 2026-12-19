@@ -292,7 +292,12 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_professionsFullscreenToggleBtn != null)
             {
-                _professionsFullscreenToggleBtn.text = _professionsFullscreenExpanded ? "⤡ RESTAURAR ABAS" : "⤢ TELA CHEIA";
+                CosmicUi.SetButtonIconAndText(
+                    _professionsFullscreenToggleBtn,
+                    _professionsFullscreenExpanded ? CosmicUi.IconUiFullscreenCollapse : CosmicUi.IconUiFullscreenExpand,
+                    _professionsFullscreenExpanded ? "RESTAURAR ABAS" : "TELA CHEIA",
+                    iconSizePx: 14f,
+                    gapPx: 6f);
                 if (_professionsFullscreenExpanded)
                     _professionsFullscreenToggleBtn.AddToClassList("pd-const-fullscreen-btn--active");
                 else
@@ -826,9 +831,14 @@ namespace PlanetDiscover.Presentation.UI
             var countChip = CosmicUi.Badge($"{unlockedCount} / {allProfiles.Count} DESBLOQUEADAS", CosmicTheme.Cyan, out _, size: 11);
             var fsToggleBtn = new Button(() => SetProfessionsFullscreenExpanded(!_professionsFullscreenExpanded))
             {
-                name = "professions_fullscreen_toggle_btn",
-                text = preserveFullscreen ? "⤡ RESTAURAR ABAS" : "⤢ TELA CHEIA"
+                name = "professions_fullscreen_toggle_btn"
             };
+            CosmicUi.SetButtonIconAndText(
+                fsToggleBtn,
+                preserveFullscreen ? CosmicUi.IconUiFullscreenCollapse : CosmicUi.IconUiFullscreenExpand,
+                preserveFullscreen ? "RESTAURAR ABAS" : "TELA CHEIA",
+                iconSizePx: 14f,
+                gapPx: 6f);
             fsToggleBtn.AddToClassList("pd-const-fullscreen-btn");
             if (preserveFullscreen)
                 fsToggleBtn.AddToClassList("pd-const-fullscreen-btn--active");
@@ -878,7 +888,7 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     else if (ev.Readiness == ArcanaUnlockReadiness.TrialInProgress)
                     {
-                        footerStatusLbl.text = $"◎ PROVAÇÃO EM ANDAMENTO ({ev.TrialProgress}/{ev.TrialRequired})";
+                        footerStatusLbl.text = $"● PROVAÇÃO EM ANDAMENTO ({ev.TrialProgress}/{ev.TrialRequired})";
                         footerStatusLbl.style.color = CosmicTheme.Hex(0xFFB84D);
                     }
                     else if (ev.Readiness == ArcanaUnlockReadiness.TrialAvailable)
@@ -1162,7 +1172,7 @@ namespace PlanetDiscover.Presentation.UI
 
             string pillarGlyph = prof.Group == ArcanaProfessionGroup.Ordem
                 ? "✦ "
-                : (prof.Group == ArcanaProfessionGroup.Equilibrio ? "◈ " : "❖ ");
+                : (prof.Group == ArcanaProfessionGroup.Equilibrio ? "✦ " : "● ");
             var pillarPill = new Label(pillarGlyph + ArcanaProfessionCatalog.GroupTitlePt(prof.Group).ToUpperInvariant());
             pillarPill.AddToClassList("pd-profunlock-pillar-pill");
             pillarPill.style.color = pillarCol;
@@ -1407,7 +1417,7 @@ namespace PlanetDiscover.Presentation.UI
                 var trackBtn = new Button(() => TrackProfessionTrialQuest(trialDef))
                 {
                     name = "profession_popup_track_trial_btn",
-                    text = $"◎ EM ANDAMENTO ({eval.TrialProgress}/{eval.TrialRequired}) · RASTREAR"
+                    text = $"● EM ANDAMENTO ({eval.TrialProgress}/{eval.TrialRequired}) · RASTREAR"
                 };
                 trackBtn.AddToClassList("pd-profunlock-btn-gold");
                 if (goldBtnTex != null)
@@ -1804,7 +1814,7 @@ namespace PlanetDiscover.Presentation.UI
                     var trackBtn = new Button(() => TrackProfessionTrialQuest(trialDef))
                     {
                         name = "profession_track_trial_btn",
-                        text = $"◎ EM ANDAMENTO ({eval.TrialProgress}/{eval.TrialRequired}) · RASTREAR"
+                        text = $"● EM ANDAMENTO ({eval.TrialProgress}/{eval.TrialRequired}) · RASTREAR"
                     };
                     trackBtn.style.height = 38;
                     trackBtn.style.marginTop = 8;
@@ -2114,7 +2124,7 @@ namespace PlanetDiscover.Presentation.UI
                 rotBar.style.alignItems = Align.Center;
                 rotBar.style.justifyContent = Justify.Center;
                 rotBar.Add(MakeCompactRotateButton("◂ Girar", () => _heroStage?.RotateCharacter(-22f)));
-                rotBar.Add(MakeCompactRotateButton("↺ Frente", () => _heroStage?.ResetCameraOrbit()));
+                rotBar.Add(MakeCompactRotateButton("Frente", () => _heroStage?.ResetCameraOrbit()));
                 rotBar.Add(MakeCompactRotateButton("Girar ▸", () => _heroStage?.RotateCharacter(22f)));
                 stageHost.Add(rotBar);
             }

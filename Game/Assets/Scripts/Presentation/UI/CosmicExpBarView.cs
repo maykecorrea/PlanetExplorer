@@ -91,8 +91,8 @@ namespace PlanetDiscover.Presentation.UI
         public static float ComputeResponsiveWidth(float canvasWidth)
         {
             if (canvasWidth <= 1f) canvasWidth = 1920f;
-            // Plinto central tem 520 px de largura (meia-largura = 260 px); mantém 46 px de folga limpa à esquerda dele.
-            float avail = canvasWidth * 0.5f - 260f - 46f - LeftMargin;
+            // Dock central unificado tem meia-largura de 380 px (incluindo medalhão lateral); mantém 24 px de folga limpa à esquerda.
+            float avail = canvasWidth * 0.5f - (InventorySidebarLayout.SkillBarWidth * 0.5f) - 24f - LeftMargin;
             return Mathf.Clamp(Mathf.Round(avail), MinWidth, MaxWidth);
         }
 
@@ -111,7 +111,7 @@ namespace PlanetDiscover.Presentation.UI
             view._parentCanvas = parent != null ? parent.GetComponentInParent<Canvas>() : null;
             float initWidth = ComputeResponsiveWidth(view.ResolveCanvasWidth());
             rt.sizeDelta = new Vector2(initWidth, TotalHeight);
-            view.BuildVisuals(font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"), initWidth);
+            view.BuildVisuals(font ?? PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont, initWidth);
             return view;
         }
 

@@ -954,7 +954,7 @@ namespace PlanetDiscover.Presentation.UI
                 title: "2º · OFICINA DO FERREIRO",
                 subtitle: "Tempere armas com Pó de Estrela, desbloqueie 6 Runas, funda Gemas 2→1 e desmonte peças.",
                 chips: new[] { "Forja +0 → +17", "6 Runas", "Gemas 2→1", "Desmontar" },
-                ctaText: "◈ ABRIR OFICINA DA FORJA  ▸",
+                ctaText: "ABRIR OFICINA DA FORJA  ▸",
                 texPath: "Textures/UI/panels/card_npc_blacksmith_forge",
                 frameArtPath: HubPortalCyanFrameArtPath,
                 isCyanTheme: true,
@@ -5422,7 +5422,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                accessText = "◈ SÓ VISUALIZAÇÃO";
+                accessText = "SÓ VISUALIZAÇÃO";
                 accessClass = "pd-gw-top-chip--locked";
             }
             chips.Add(BuildGemTopChip("gem_workshop_access_badge", accessText, accessClass, bodyFont));
@@ -5903,7 +5903,7 @@ namespace PlanetDiscover.Presentation.UI
                 var modeBar = new VisualElement();
                 modeBar.AddToClassList("pd-gw-altar-mode-bar");
 
-                var altarModeBtn = new Button(() => { _gemAltarShowCodex = false; RebuildView(); }) { text = "◈ CRISOL & FUSÃO 2→1" };
+                var altarModeBtn = new Button(() => { _gemAltarShowCodex = false; RebuildView(); }) { text = "CRISOL & FUSÃO 2→1" };
                 altarModeBtn.AddToClassList("pd-gw-mode-btn");
                 if (!showCodex) altarModeBtn.AddToClassList("pd-gw-mode-btn--active");
                 ApplyHubFont(altarModeBtn, bodyFont);
@@ -6011,7 +6011,7 @@ namespace PlanetDiscover.Presentation.UI
                 var sockBox = new VisualElement();
                 sockBox.AddToClassList("pd-gw-altar-box");
 
-                var sockHdr = new Label("◈ ENGASTE DIRETO NO EQUIPAMENTO");
+                var sockHdr = new Label("ENGASTE DIRETO NO EQUIPAMENTO");
                 sockHdr.AddToClassList("pd-gw-altar-box-title");
                 ApplyHubFont(sockHdr, bodyFont);
                 sockBox.Add(sockHdr);
@@ -6073,7 +6073,7 @@ namespace PlanetDiscover.Presentation.UI
                         name = "btn_gem_quick_socket_cta",
                         text = sameAlready
                             ? "GEMA IDÊNTICA JÁ ENGASTADA NESTE SOCKET"
-                            : (willReplace ? $"◈ SUBSTITUIR NO SOCKET {targetSocketIdx + 1}" : $"◈ ENGASTAR NO SOCKET {targetSocketIdx + 1}")
+                            : (willReplace ? $"SUBSTITUIR NO SOCKET {targetSocketIdx + 1}" : $"ENGASTAR NO SOCKET {targetSocketIdx + 1}")
                     };
                     quickSocketBtn.AddToClassList("pd-gw-action-btn");
                     if (sameAlready) quickSocketBtn.AddToClassList("pd-gw-action-btn--disabled");
@@ -6208,7 +6208,7 @@ namespace PlanetDiscover.Presentation.UI
                 var fuseDustBtn = new Button(() => ExecuteGemWorkshopFusion(capSourceId, capTier, useCrystalDust: true, inv))
                 {
                     name = "btn_gem_fuse_dust_cta",
-                    text = $"◈ FUNDIR COM {dustCost:N0} PÓ DE ESTRELA  ({chancePct}%)"
+                    text = $"FUNDIR COM {dustCost:N0} PÓ DE ESTRELA  ({chancePct}%)"
                 };
                 fuseDustBtn.AddToClassList("pd-gw-action-btn");
                 fuseDustBtn.AddToClassList("pd-gw-action-btn--dust");

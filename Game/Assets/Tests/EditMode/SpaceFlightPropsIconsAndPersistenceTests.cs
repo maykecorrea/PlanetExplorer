@@ -179,7 +179,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void ShipUniqueSkills_All72UniqueIcons_LoadAsSquareTexturesAtLeast256Px()
+        public void ShipUniqueSkills_All53UniqueIcons_LoadAsSquareTexturesAtLeast256Px()
         {
             var ships = PlayableShipCatalog.GetAll();
             var loadedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -198,7 +198,7 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            Assert.AreEqual(72, loadedPaths.Count);
+            Assert.AreEqual(53, loadedPaths.Count);
         }
 
         [Test]

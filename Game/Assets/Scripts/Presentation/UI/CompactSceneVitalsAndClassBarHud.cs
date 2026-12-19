@@ -114,9 +114,31 @@ namespace PlanetDiscover.Presentation.UI
         private CosmicExpBarView _expBarView;
         public CosmicExpBarView ExpBarView => _expBarView;
         private RectTransform _bottomDockRt;
+        private RectTransform _unifiedPotionHost;
+        private RectTransform _leftMedallionHost;
+        private RectTransform _rightMedallionRt;
+        private RectTransform _centerDiamondCrestRt;
+        private Text _dockLevelText;
+        private Text _dockCombatPowerText;
+        private Text _rightMedallionPillText;
         private PlayerCastBarHud _castBarHud;
+
+        /// <summary>Posições X (centro do dock) dos 8 slots de skill na linha inferior (4 esq. + 4 dir., 62×62).</summary>
+        public static readonly float[] UnifiedSkillSlotCenterXs = { -242f, -174f, -106f, -38f, 38f, 106f, 174f, 242f };
+
+        /// <summary>Posições X (centro do dock) dos 5 slots de poção (R/T/G/V/F4) + Bolsa (I) acima das skills, ladeando o losango central.</summary>
+        public static readonly float[] UnifiedPotionSlotCenterXs = { -222f, -158f, -94f, 94f, 158f, 222f };
+
         public RectTransform BottomDockRect => _bottomDockRt;
+        public RectTransform UnifiedPotionHost => _unifiedPotionHost;
+        public RectTransform LeftMedallionHost => _leftMedallionHost;
+        public RectTransform RightMedallionRect => _rightMedallionRt;
+        public RectTransform CenterDiamondCrestRect => _centerDiamondCrestRt;
+        public Text DockLevelText => _dockLevelText;
+        public Text DockCombatPowerText => _dockCombatPowerText;
         public PlayerCastBarHud CastBarHud => _castBarHud;
+        private WorldOverheadVitalsAndTargetOverlay _overheadOverlay;
+        public WorldOverheadVitalsAndTargetOverlay OverheadOverlay => _overheadOverlay;
         private readonly List<MiniSkillSlot> _slots = new List<MiniSkillSlot>(8);
         private float _frameDt;
 
@@ -175,6 +197,7 @@ namespace PlanetDiscover.Presentation.UI
             _showSkillSlots = showSkillSlots;
             _canvas = canvasRoot != null ? canvasRoot.GetComponentInParent<Canvas>() : null;
 
+            _overheadOverlay = WorldOverheadVitalsAndTargetOverlay.Build(canvasRoot, _font, _session);
             BuildTopLeftIdentityCard(canvasRoot);
             M("card"); if (sliced) { yield return null; sw.Restart(); }
             _statusTray = HeroStatusEffectsTray.Build(canvasRoot, _font, "HeroStatusEffectsTray");
@@ -188,7 +211,9 @@ namespace PlanetDiscover.Presentation.UI
                 _crystalHints?.Bind(_session, null);
             }
             M("hints"); if (sliced) { yield return null; sw.Restart(); }
-            HudShortcutsMenu.Install(canvasRoot, _font);
+            var shortcuts = HudShortcutsMenu.Install(canvasRoot, _font);
+            if (shortcuts != null && _showSkillSlots && _rightMedallionRt != null && _slots.Count > 0)
+                shortcuts.DockAfter(_rightMedallionRt, _slots[0].Root, 14f);
             M("shortcuts"); if (sliced) { yield return null; sw.Restart(); }
             Refresh(_session);
             M("refresh"); if (sliced) { yield return null; sw.Restart(); }
@@ -209,6 +234,7 @@ namespace PlanetDiscover.Presentation.UI
         public void BindSession(GameSession session)
         {
             _session = session ?? _session;
+            _overheadOverlay?.Bind(_session);
             if (Application.isPlaying && _session != null)
                 GlobalOnlineChatOverlay.EnsureActive(_session);
             Refresh(_session);
@@ -304,6 +330,25 @@ namespace PlanetDiscover.Presentation.UI
                 string mpLabel = $"{hero.CurrentMp:N0} / {hero.MaxMp:N0}";
                 if (_hpView != null && _hpView.ValueText != null) _hpView.ValueText.text = hpLabel;
                 if (_mpView != null && _mpView.ValueText != null) _mpView.ValueText.text = mpLabel;
+                if (_dockLevelText != null)
+                {
+                    string dockLv = hero.Level.ToString();
+                    if (!string.Equals(_dockLevelText.text, dockLv, StringComparison.Ordinal))
+                        _dockLevelText.text = dockLv;
+                }
+                if (_dockCombatPowerText != null)
+                {
+                    int cp = CombatPowerCalculator.Compute(hero);
+                    string cpTxt = "✦ " + CombatPowerCalculator.Format(cp, !LocalizationCatalog.IsEnglishActive);
+                    if (!string.Equals(_dockCombatPowerText.text, cpTxt, StringComparison.Ordinal))
+                        _dockCombatPowerText.text = cpTxt;
+                }
+                if (_rightMedallionPillText != null)
+                {
+                    string passivesLbl = LocalizationCatalog.IsEnglishActive ? "PASSIVES" : "PASSIVAS";
+                    if (!string.Equals(_rightMedallionPillText.text, passivesLbl, StringComparison.Ordinal))
+                        _rightMedallionPillText.text = passivesLbl;
+                }
                 var expSeg = SessionUnconsolidatedXpRules.ComputeBarSegments(hero);
                 _expBarView?.SetExperience(hero.Level, hero.Experience, expReq, snap: heroChanged,
                     consolidatedFill01: expSeg.ConsolidatedFill01, unconsolidatedXp: expSeg.UnconsolidatedXp);
@@ -640,7 +685,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (hovered != _tooltipSlot)
                 {
                     _tooltipSlot = hovered;
-                    _tooltipRt.anchoredPosition = new Vector2(ui.Root.anchoredPosition.x, 14f);
+                    _tooltipRt.anchoredPosition = new Vector2(ui.Root.anchoredPosition.x, 22f);
                     _tooltipRt.SetAsLastSibling();
                 }
                 LayoutRebuilder.ForceRebuildLayoutImmediate(_tooltipRt);
@@ -1234,10 +1279,54 @@ namespace PlanetDiscover.Presentation.UI
             rt.sizeDelta = new Vector2(Mathf.Max(8f, w), h);
         }
 
+        private sealed class DockMedallionHoverFx : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler
+        {
+            public Image RimGlow;
+            public Outline PillOutline;
+            private bool _hover;
+            private float _t;
+
+            public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData eventData) => _hover = true;
+            public void OnPointerExit(UnityEngine.EventSystems.PointerEventData eventData) => _hover = false;
+
+            private void Update()
+            {
+                float target = _hover ? 1f : 0f;
+                _t = HudUiKit.CheapMotion ? target : Mathf.MoveTowards(_t, target, Time.unscaledDeltaTime * 10f);
+                float s = 1f + 0.06f * _t;
+                transform.localScale = new Vector3(s, s, 1f);
+                if (RimGlow != null)
+                {
+                    Color c = Color.Lerp(new Color(0.42f, 0.84f, 1f, 0.34f), new Color(1.00f, 0.84f, 0.36f, 0.88f), _t);
+                    RimGlow.color = c;
+                }
+                if (PillOutline != null)
+                {
+                    PillOutline.effectColor = Color.Lerp(new Color(0.54f, 0.80f, 0.98f, 0.72f), new Color(1.00f, 0.86f, 0.42f, 0.98f), _t);
+                }
+            }
+        }
+
+        private void OpenCharacterModalTabFromDock(CharacterModalTab tab)
+        {
+            var modal = FindFirstObjectByType<SplitCharacterModalPanel>(FindObjectsInactive.Include);
+            if (modal != null)
+            {
+                modal.Toggle(tab);
+                return;
+            }
+            if (GameplayShortcutRouter.RequestHeroMenu())
+            {
+                modal = FindFirstObjectByType<SplitCharacterModalPanel>(FindObjectsInactive.Include);
+                if (modal != null && tab != CharacterModalTab.Attributes)
+                    modal.Open(tab);
+            }
+        }
+
         private void BuildBottomVitalsAndSkillsDock(Transform root)
         {
             float dockW = InventorySidebarLayout.SkillBarWidth;
-            float dockH = _showSkillSlots ? InventorySidebarLayout.SkillBarHeight : 120f;
+            float dockH = _showSkillSlots ? InventorySidebarLayout.SkillBarHeight : 122f;
             float dockY = InventorySidebarLayout.SkillBarBottom;
 
             var dock = new GameObject("CompactVitalsAndClassDock", typeof(RectTransform));
@@ -1250,149 +1339,292 @@ namespace PlanetDiscover.Presentation.UI
             dockRt.sizeDelta = new Vector2(dockW, dockH);
             _bottomDockRt = dockRt;
 
-            // Asas ornamentadas atrás do card (arte já existente; RawImage, sem Sprite.Create)
-            var wing = HudUiKit.CreateFramedRect(dock.transform, "DockWingArt",
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
-                Vector2.zero, Vector2.zero, HudUiKit.TexWing);
-            var wingRt = (RectTransform)wing.transform;
-            wingRt.anchorMin = Vector2.zero;
-            wingRt.anchorMax = Vector2.one;
-            wingRt.offsetMin = new Vector2(-80f, -10f);
-            wingRt.offsetMax = new Vector2(80f, 24f);
+            // =========================================================================
+            // CAMADA 1 (BASE): Prateleira Galáctica + 8 Slots de Habilidade (62×62)
+            // + Medalhões Gêmeos Laterais (Ataque Automático à esq. / Matriz Astral à dir.)
+            // =========================================================================
+            _slots.Clear();
+            _leftMedallionHost = null;
+            _rightMedallionRt = null;
+            _rightMedallionPillText = null;
 
-            // Plinto central ajustado aos 8 slots de skills (sem a faixa antiga de EXP espremida no meio)
-            var plinth = HudUiKit.CreateFramedRect(dock.transform, "DockPlinth",
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 4f), new Vector2(_showSkillSlots ? 520f : 420f, _showSkillSlots ? 84f : 44f),
-                HudUiKit.TexPanelMain);
+            if (_showSkillSlots)
+            {
+                // Prateleira fina de vidro obsidiana + filete dourado + chevrons ciano abraçando os 8 slots
+                var shelfGo = HudUiKit.CreateFramedRect(dock.transform, "DockShelfArt",
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                    new Vector2(0f, 0f), new Vector2(584f, 74f), HudUiKit.TexActionDockShelf);
+                var shelfRaw = shelfGo.GetComponentInChildren<RawImage>();
+                if (shelfRaw != null) shelfRaw.color = new Color(1f, 1f, 1f, 0.94f);
 
-            // Barras líquidas oficiais de HP (esq.) e MP (dir.) — tubo de vidro com líquido acima dos 8 slots
-            const float barGap = LiquidVitalBarView.BarGapPx;
-            float barW = (dockW - 20f - barGap) * 0.5f;
+                float slotSize = HudUiKit.UnifiedSkillSlotSize;
+                for (int i = 0; i < 8; i++)
+                {
+                    float x = UnifiedSkillSlotCenterXs[i];
+                    var slotGo = HudUiKit.CreateFramedRect(dock.transform, $"ClassSlot_{i + 1}",
+                        new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                        new Vector2(x, 6f), new Vector2(slotSize, slotSize), HudUiKit.TexActionSlotSkill);
+                    HudUiKit.ApplyCombatUiAlpha(slotGo);
+
+                    // Área clicável do slot (transparente): bloqueia clique no mundo e liga o hover/cursor
+                    var hit = slotGo.AddComponent<Image>();
+                    hit.color = new Color(0f, 0f, 0f, 0f);
+                    hit.raycastTarget = true;
+
+                    var iconHost = HudUiKit.CreateInsetHost(slotGo.transform, "IconHost", HudUiKit.InsetActionSlot);
+
+                    // Fundo vítreo obsidiana limpo atrás do ícone da habilidade
+                    var wellBg = new GameObject("WellBg", typeof(RectTransform), typeof(Image));
+                    wellBg.transform.SetParent(iconHost, false);
+                    var wbrt = (RectTransform)wellBg.transform;
+                    wbrt.anchorMin = Vector2.zero; wbrt.anchorMax = Vector2.one;
+                    wbrt.offsetMin = Vector2.zero; wbrt.offsetMax = Vector2.zero;
+                    var wbImg = wellBg.GetComponent<Image>();
+                    wbImg.color = new Color(0.028f, 0.044f, 0.095f, 0.88f);
+                    wbImg.raycastTarget = false;
+
+                    var icoGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
+                    icoGo.transform.SetParent(iconHost, false);
+                    var irt = (RectTransform)icoGo.transform;
+                    irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one;
+                    irt.offsetMin = Vector2.zero; irt.offsetMax = Vector2.zero;
+                    var ico = icoGo.GetComponent<RawImage>();
+                    ico.raycastTarget = false;
+
+                    var cdGo = new GameObject("CdFill", typeof(RectTransform), typeof(Image));
+                    cdGo.transform.SetParent(iconHost, false);
+                    var cdrt = (RectTransform)cdGo.transform;
+                    cdrt.anchorMin = Vector2.zero; cdrt.anchorMax = Vector2.one;
+                    cdrt.offsetMin = Vector2.zero; cdrt.offsetMax = Vector2.zero;
+                    var cdImg = cdGo.GetComponent<Image>();
+                    cdImg.color = new Color(0.02f, 0.03f, 0.07f, 0.78f);
+                    cdImg.sprite = HudUiKit.WhiteSprite;
+                    cdImg.type = Image.Type.Filled;
+                    cdImg.fillMethod = Image.FillMethod.Radial360;
+                    cdImg.fillOrigin = (int)Image.Origin360.Top;
+                    cdImg.fillClockwise = false;
+                    cdImg.fillAmount = 0f;
+                    cdImg.raycastTarget = false;
+
+                    var flGo = new GameObject("ReadyFlash", typeof(RectTransform), typeof(Image));
+                    flGo.transform.SetParent(iconHost, false);
+                    var flrt = (RectTransform)flGo.transform;
+                    flrt.anchorMin = Vector2.zero; flrt.anchorMax = Vector2.one;
+                    flrt.offsetMin = Vector2.zero; flrt.offsetMax = Vector2.zero;
+                    var flImg = flGo.GetComponent<Image>();
+                    flImg.color = new Color(ReadyFlashColor.r, ReadyFlashColor.g, ReadyFlashColor.b, 0f);
+                    flImg.raycastTarget = false;
+
+                    var glGo = new GameObject("HoverGlow", typeof(RectTransform), typeof(Image));
+                    glGo.transform.SetParent(iconHost, false);
+                    var glrt = (RectTransform)glGo.transform;
+                    glrt.anchorMin = Vector2.zero; glrt.anchorMax = Vector2.one;
+                    glrt.offsetMin = Vector2.zero; glrt.offsetMax = Vector2.zero;
+                    var glImg = glGo.GetComponent<Image>();
+                    glImg.color = new Color(0.55f, 0.90f, 1f, 0f);
+                    glImg.raycastTarget = false;
+
+                    var emptyGlyph = CreateLabel(iconHost, "EmptyPlus", "+", 22, FontStyle.Bold,
+                        new Color(0.62f, 0.84f, 1f, 0f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+                    var lockGo = new GameObject("LockIcon", typeof(RectTransform), typeof(Image));
+                    lockGo.transform.SetParent(iconHost, false);
+                    var lockRt = (RectTransform)lockGo.transform;
+                    lockRt.anchorMin = lockRt.anchorMax = new Vector2(0.5f, 0.58f);
+                    lockRt.pivot = new Vector2(0.5f, 0.5f);
+                    lockRt.sizeDelta = new Vector2(18f, 18f);
+                    var lockImg = lockGo.GetComponent<Image>();
+                    lockImg.sprite = HudUiKit.LockSprite;
+                    lockImg.color = Color.white;
+                    lockImg.raycastTarget = false;
+                    lockImg.preserveAspect = true;
+                    lockImg.enabled = false;
+
+                    // Chip limpo de tecla (1..8) no canto superior esquerdo
+                    var keyChip = CreatePanel(iconHost, "KeyChip", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                        new Vector2(2f, -2f), new Vector2(16f, 14f), new Color(0.02f, 0.04f, 0.09f, 0.86f));
+                    var keyChipOl = keyChip.AddComponent<Outline>();
+                    keyChipOl.effectColor = new Color(0.84f, 0.68f, 0.32f, 0.65f);
+                    keyChipOl.effectDistance = new Vector2(0.8f, -0.8f);
+                    CreateLabel(keyChip.transform, "Key", (i + 1).ToString(), 10, FontStyle.Bold,
+                        new Color(1f, 0.92f, 0.58f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+                    var cost = CreateLabel(iconHost, "Cost", "", 9, FontStyle.Bold,
+                        new Color(0.45f, 0.88f, 1f), TextAnchor.UpperRight, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-3f, -2f));
+                    var castTxt = CreateLabel(iconHost, "CastTime", "", 8, FontStyle.Bold,
+                        new Color(1.00f, 0.86f, 0.48f), TextAnchor.LowerRight, Vector2.zero, Vector2.one, new Vector2(0f, 14f), new Vector2(-3f, 0f));
+                    var cdTxt = CreateLabel(iconHost, "CdTxt", "", 13, FontStyle.Bold,
+                        new Color(1f, 0.88f, 0.42f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+                    // Faixa inferior interna discreta com nome curto da skill (sem sobrar texto abaixo da prateleira)
+                    var lblBand = CreatePanel(iconHost, "LblBand", new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+                        Vector2.zero, new Vector2(0f, 13f), new Color(0.015f, 0.026f, 0.062f, 0.82f));
+                    var lbl = CreateLabel(lblBand.transform, "Lbl", "", 8, FontStyle.Bold,
+                        new Color(0.95f, 0.96f, 1f, 0.96f), TextAnchor.MiddleCenter,
+                        Vector2.zero, Vector2.one, new Vector2(1f, 0f), new Vector2(-1f, 0f));
+                    lbl.resizeTextForBestFit = true;
+                    lbl.resizeTextMinSize = 6;
+                    lbl.resizeTextMaxSize = 8;
+                    lbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+                    lbl.verticalOverflow = VerticalWrapMode.Truncate;
+
+                    _slots.Add(new MiniSkillSlot
+                    {
+                        Icon = ico, CdFill = cdImg, CdText = cdTxt, Label = lbl, CostText = cost, CastText = castTxt,
+                        Root = (RectTransform)slotGo.transform, Flash = flImg,
+                        HoverGlow = glImg, EmptyGlyph = emptyGlyph, LockIcon = lockImg
+                    });
+                }
+
+                // Medalhão Esquerdo: host do AutoAttackToggleButton (Espada Cósmica com Fogo Tricolor AAA)
+                var leftHostGo = new GameObject("LeftMedallionHost", typeof(RectTransform));
+                leftHostGo.transform.SetParent(dock.transform, false);
+                _leftMedallionHost = (RectTransform)leftHostGo.transform;
+                _leftMedallionHost.anchorMin = _leftMedallionHost.anchorMax = new Vector2(0.5f, 0f);
+                _leftMedallionHost.pivot = new Vector2(0.5f, 0.5f);
+                _leftMedallionHost.anchoredPosition = new Vector2(-334f, 42f);
+                _leftMedallionHost.sizeDelta = new Vector2(AutoAttackToggleButton.Size, AutoAttackToggleButton.Size);
+
+                // Medalhão Direito gêmeo: Matriz Astral / Passivas [C]
+                BuildRightPassivesMedallion(dock.transform);
+            }
+
+            // =========================================================================
+            // CAMADA 2 (TOPO): Barras Líquidas Cósmicas de HP (esq.) & MP (dir.)
+            // + Losango Galáctico Central (Nível) + Cápsula de Poder de Combate (CP)
+            // =========================================================================
+            const float barW = 282f;
             Vector2 barSize = LiquidVitalBarView.SizeForWidth(barW);
-            float barY = _showSkillSlots ? 88f : 16f;
+            float barY = _showSkillSlots ? 141f : 77f;
             _hpView = LiquidVitalBarView.Build(dock.transform, "HpBar",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(1f, 0f),
-                new Vector2(-barGap * 0.5f, barY), barSize, LiquidVitalKind.Health, _font, 11);
+                new Vector2(-34f, barY), barSize, LiquidVitalKind.Health, _font, 11);
             _mpView = LiquidVitalBarView.Build(dock.transform, "MpBar",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f),
-                new Vector2(barGap * 0.5f, barY), barSize, LiquidVitalKind.Mana, _font, 11);
+                new Vector2(34f, barY), barSize, LiquidVitalKind.Mana, _font, 11);
 
-            // Nova Barra Lateral Cósmica AAA de EXP no canto inferior esquerdo (fora do dock central!)
+            // Cápsula de Poder de Combate (CP) logo abaixo da ponta inferior do losango (folga limpa sobre slots 4–5)
+            var cpGo = new GameObject("CombatPowerPill", typeof(RectTransform));
+            cpGo.transform.SetParent(dock.transform, false);
+            var cpRt = (RectTransform)cpGo.transform;
+            cpRt.anchorMin = cpRt.anchorMax = new Vector2(0.5f, 0f);
+            cpRt.pivot = new Vector2(0.5f, 0.5f);
+            cpRt.anchoredPosition = new Vector2(0f, _showSkillSlots ? 82f : 18f);
+            cpRt.sizeDelta = new Vector2(90f, 20f);
+            ApplyAnuPillBackdrop(cpGo, HudTopLeftLayout.AnuPillBadgeSprite, 20f);
+            _dockCombatPowerText = CreateLabel(cpGo.transform, "CpValue", "✦ 0", 11, FontStyle.Bold,
+                HudTopLeftLayout.AnuGoldBright, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _dockCombatPowerText.horizontalOverflow = HorizontalWrapMode.Overflow;
+
+            // Losango Galáctico Central (sobrepõe limpo as pontas internas de HP/MP e exibe o Nível do herói)
+            var crestGo = HudUiKit.CreateFramedRect(dock.transform, "CenterDiamondCrest",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f),
+                new Vector2(0f, _showSkillSlots ? 140f : 76f), new Vector2(104f, 104f), HudUiKit.TexCrest);
+            _centerDiamondCrestRt = (RectTransform)crestGo.transform;
+            var crestHit = crestGo.AddComponent<Image>();
+            crestHit.color = new Color(0f, 0f, 0f, 0f);
+            crestHit.raycastTarget = true;
+            var crestBtn = crestGo.AddComponent<Button>();
+            crestBtn.targetGraphic = crestHit;
+            crestBtn.transition = Selectable.Transition.None;
+            crestBtn.onClick.AddListener(() => OpenCharacterModalTabFromDock(CharacterModalTab.Attributes));
+
+            _dockLevelText = CreateLabel(crestGo.transform, "LevelValue", "1", 24, FontStyle.Bold,
+                HudTopLeftLayout.AnuTitleIvory, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one, new Vector2(0f, -1f), Vector2.zero);
+            if (PartyUiKit.TitleFont != null) _dockLevelText.font = PartyUiKit.TitleFont;
+            var lvOl = _dockLevelText.gameObject.AddComponent<Outline>();
+            lvOl.effectColor = new Color(0.02f, 0.03f, 0.08f, 0.96f);
+            lvOl.effectDistance = new Vector2(1.4f, -1.4f);
+
+            // =========================================================================
+            // CAMADA 3 (MEIO — ACIMA DAS SKILLS): Host Unificado das Poções (R/T/G/V/F4 + I)
+            // Posicionado após o losango na hierarquia para que o QuickPotionSelectMenu
+            // (clique direito) abra sempre na frente das barras de HP/MP e do losango.
+            // =========================================================================
+            var potionHostGo = new GameObject("UnifiedPotionHost", typeof(RectTransform));
+            potionHostGo.transform.SetParent(dock.transform, false);
+            _unifiedPotionHost = (RectTransform)potionHostGo.transform;
+            _unifiedPotionHost.anchorMin = _unifiedPotionHost.anchorMax = new Vector2(0.5f, 0f);
+            _unifiedPotionHost.pivot = new Vector2(0.5f, 0f);
+            _unifiedPotionHost.anchoredPosition = new Vector2(0f, _showSkillSlots ? 78f : 14f);
+            _unifiedPotionHost.sizeDelta = new Vector2(dockW, 60f);
+
+            // Barra Lateral Cósmica AAA de EXP no canto inferior esquerdo (fora do dock central, com folga do medalhão)
             _expBarView = CosmicExpBarView.Build(root, _font);
-
-            if (!_showSkillSlots)
-            {
-                _castBarHud = PlayerCastBarHud.Build(_bottomDockRt, _font);
-                BuildSkillTooltip(dock.transform);
-                return;
-            }
-
-            // 8 slots em moldura de carta (ícone, recarga radial, tecla e trava Nv.X)
-            for (int i = 0; i < 8; i++)
-            {
-                float x = -224f + i * 64f;
-                var slotGo = HudUiKit.CreateFramedRect(dock.transform, $"ClassSlot_{i + 1}",
-                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                    new Vector2(x, 16f), new Vector2(HudUiKit.ActionSlotSize, HudUiKit.ActionSlotSize), HudUiKit.TexLootSlotCommon);
-                HudUiKit.ApplyCombatUiAlpha(slotGo);
-
-                // Área clicável do slot (transparente): conta como UI para o mundo (sem andar/atacar por baixo) e liga a mãozinha.
-                var hit = slotGo.AddComponent<Image>();
-                hit.color = new Color(0f, 0f, 0f, 0f);
-                hit.raycastTarget = true;
-
-                var iconHost = HudUiKit.CreateInsetHost(slotGo.transform, "IconHost", HudUiKit.InsetLootSlot);
-                var icoGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
-                icoGo.transform.SetParent(iconHost, false);
-                var irt = (RectTransform)icoGo.transform;
-                irt.anchorMin = Vector2.zero; irt.anchorMax = Vector2.one;
-                irt.offsetMin = Vector2.zero; irt.offsetMax = Vector2.zero;
-                var ico = icoGo.GetComponent<RawImage>();
-                ico.raycastTarget = false;
-
-                var cdGo = new GameObject("CdFill", typeof(RectTransform), typeof(Image));
-                cdGo.transform.SetParent(iconHost, false);
-                var cdrt = (RectTransform)cdGo.transform;
-                cdrt.anchorMin = Vector2.zero; cdrt.anchorMax = Vector2.one;
-                cdrt.offsetMin = Vector2.zero; cdrt.offsetMax = Vector2.zero;
-                var cdImg = cdGo.GetComponent<Image>();
-                cdImg.color = new Color(0.02f, 0.03f, 0.07f, 0.78f);
-                cdImg.sprite = HudUiKit.WhiteSprite;
-                cdImg.type = Image.Type.Filled;
-                cdImg.fillMethod = Image.FillMethod.Radial360;
-                cdImg.fillOrigin = (int)Image.Origin360.Top;
-                cdImg.fillClockwise = false;
-                cdImg.fillAmount = 0f;
-                cdImg.raycastTarget = false;
-
-                var flGo = new GameObject("ReadyFlash", typeof(RectTransform), typeof(Image));
-                flGo.transform.SetParent(iconHost, false);
-                var flrt = (RectTransform)flGo.transform;
-                flrt.anchorMin = Vector2.zero; flrt.anchorMax = Vector2.one;
-                flrt.offsetMin = Vector2.zero; flrt.offsetMax = Vector2.zero;
-                var flImg = flGo.GetComponent<Image>();
-                flImg.color = new Color(ReadyFlashColor.r, ReadyFlashColor.g, ReadyFlashColor.b, 0f);
-                flImg.raycastTarget = false;
-
-                var glGo = new GameObject("HoverGlow", typeof(RectTransform), typeof(Image));
-                glGo.transform.SetParent(iconHost, false);
-                var glrt = (RectTransform)glGo.transform;
-                glrt.anchorMin = Vector2.zero; glrt.anchorMax = Vector2.one;
-                glrt.offsetMin = Vector2.zero; glrt.offsetMax = Vector2.zero;
-                var glImg = glGo.GetComponent<Image>();
-                glImg.color = new Color(0.55f, 0.90f, 1f, 0f);
-                glImg.raycastTarget = false;
-
-                var emptyGlyph = CreateLabel(iconHost, "EmptyPlus", "+", 22, FontStyle.Bold,
-                    new Color(0.62f, 0.84f, 1f, 0f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-
-                var lockGo = new GameObject("LockIcon", typeof(RectTransform), typeof(Image));
-                lockGo.transform.SetParent(iconHost, false);
-                var lockRt = (RectTransform)lockGo.transform;
-                lockRt.anchorMin = lockRt.anchorMax = new Vector2(0.5f, 0.58f);
-                lockRt.pivot = new Vector2(0.5f, 0.5f);
-                lockRt.sizeDelta = new Vector2(18f, 18f);
-                var lockImg = lockGo.GetComponent<Image>();
-                lockImg.sprite = HudUiKit.LockSprite;
-                lockImg.color = Color.white;
-                lockImg.raycastTarget = false;
-                lockImg.preserveAspect = true;
-                lockImg.enabled = false;
-
-                CreateLabel(iconHost, "Key", (i + 1).ToString(), 10, FontStyle.Bold,
-                    new Color(1f, 0.92f, 0.55f), TextAnchor.UpperLeft, Vector2.zero, Vector2.one, new Vector2(2f, 0f), new Vector2(0f, -1f));
-                var cost = CreateLabel(iconHost, "Cost", "", 8, FontStyle.Bold,
-                    new Color(0.45f, 0.88f, 1f), TextAnchor.UpperRight, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-2f, -1f));
-                var castTxt = CreateLabel(iconHost, "CastTime", "", 8, FontStyle.Bold,
-                    new Color(1.00f, 0.85f, 0.48f), TextAnchor.LowerRight, Vector2.zero, Vector2.one, new Vector2(0f, 1f), new Vector2(-2f, 0f));
-                var cdTxt = CreateLabel(iconHost, "CdTxt", "", 11, FontStyle.Bold,
-                    new Color(1f, 0.88f, 0.42f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                var lbl = CreateLabel(slotGo.transform, "Lbl", "", 8, FontStyle.Bold,
-                    Color.white, TextAnchor.MiddleCenter,
-                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), Vector2.zero, Vector2.zero);
-                // Nome curto próprio (SOBERANO→CORTE…) e, se ainda for largo, a fonte encolhe: nada de corte feio.
-                lbl.resizeTextForBestFit = true;
-                lbl.resizeTextMinSize = 6;
-                lbl.resizeTextMaxSize = 9;
-                lbl.horizontalOverflow = HorizontalWrapMode.Wrap;
-                lbl.verticalOverflow = VerticalWrapMode.Truncate;
-                var lrt = (RectTransform)lbl.transform;
-                lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, 0f);
-                lrt.pivot = new Vector2(0.5f, 1f);
-                lrt.anchoredPosition = new Vector2(0f, 1f);
-                lrt.sizeDelta = new Vector2(62f, 12f);
-
-                _slots.Add(new MiniSkillSlot
-                {
-                    Icon = ico, CdFill = cdImg, CdText = cdTxt, Label = lbl, CostText = cost, CastText = castTxt,
-                    Root = (RectTransform)slotGo.transform, Flash = flImg,
-                    HoverGlow = glImg, EmptyGlyph = emptyGlyph, LockIcon = lockImg
-                });
-            }
 
             _castBarHud = PlayerCastBarHud.Build(_bottomDockRt, _font);
             BuildSkillTooltip(dock.transform);
+        }
+
+        private void BuildRightPassivesMedallion(Transform dockParent)
+        {
+            const float size = 72f;
+            var go = new GameObject("RightPassivesMedallion", typeof(RectTransform));
+            go.transform.SetParent(dockParent, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(334f, 42f);
+            rt.sizeDelta = new Vector2(size, size);
+            _rightMedallionRt = rt;
+
+            // Disco clicável obsidiana combinando com o medalhão esquerdo de Auto-Ataque
+            var disc = HudRightRailStyle.AddImage(rt, "HitDisc", HudRightRailStyle.GlowDot, new Color(0.025f, 0.038f, 0.088f, 0.94f), sliced: false);
+            HudRightRailStyle.Stretch(disc, 2f);
+            disc.raycastTarget = true;
+
+            // Moldura circular galáctica Anunnaki (idêntica ao medalhão esquerdo para simetria AAA)
+            var frameTex = Resources.Load<Texture2D>(AutoAttackToggleButton.MedallionFrameResource);
+            var frameGo = new GameObject("MedallionFrame", typeof(RectTransform), typeof(RawImage));
+            frameGo.transform.SetParent(rt, false);
+            var frameRaw = frameGo.GetComponent<RawImage>();
+            frameRaw.texture = frameTex;
+            frameRaw.color = frameTex != null ? Color.white : new Color(1f, 1f, 1f, 0f);
+            frameRaw.raycastTarget = false;
+            HudRightRailStyle.Stretch(frameRaw, -1f);
+
+            var rimGlow = HudRightRailStyle.AddImage(rt, "MedallionRimGlow", HudRightRailStyle.GlowRing, new Color(0.42f, 0.84f, 1f, 0.34f), sliced: false);
+            HudRightRailStyle.Stretch(rimGlow, -6f);
+
+            // Emblema da Matriz Astral / Passivas
+            var iconGo = new GameObject("PassivesIcon", typeof(RectTransform), typeof(RawImage));
+            iconGo.transform.SetParent(rt, false);
+            var irt = (RectTransform)iconGo.transform;
+            irt.anchorMin = irt.anchorMax = irt.pivot = new Vector2(0.5f, 0.5f);
+            irt.anchoredPosition = Vector2.zero;
+            irt.sizeDelta = new Vector2(44f, 44f);
+            var iconRaw = iconGo.GetComponent<RawImage>();
+            iconRaw.texture = HudUiKit.LoadTexture(SplitCharacterModalPanel.PassivesTabIconResource);
+            iconRaw.color = iconRaw.texture != null ? Color.white : new Color(1f, 1f, 1f, 0f);
+            iconRaw.raycastTarget = false;
+
+            // Pílula inferior gêmea ("PASSIVAS" / "PASSIVES") alinhada na mesma altura da pílula de Auto-Ataque
+            var pillBg = HudRightRailStyle.AddImage(rt, "PassivesStatusPill", HudRightRailStyle.Chip, new Color(0.035f, 0.065f, 0.145f, 0.96f));
+            HudRightRailStyle.Place(pillBg, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, -4f), new Vector2(88f, 19f));
+            pillBg.raycastTarget = false;
+            var pillOl = pillBg.gameObject.AddComponent<Outline>();
+            pillOl.effectColor = new Color(0.54f, 0.80f, 0.98f, 0.72f);
+            pillOl.effectDistance = new Vector2(1f, -1f);
+
+            _rightMedallionPillText = CreateLabel(pillBg.transform, "PassivesPillLabel",
+                LocalizationCatalog.IsEnglishActive ? "PASSIVES" : "PASSIVAS",
+                10, FontStyle.Bold, new Color(0.92f, 0.96f, 1f, 0.96f),
+                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(3f, 0f), new Vector2(-3f, 0f));
+            if (PartyUiKit.TitleFont != null) _rightMedallionPillText.font = PartyUiKit.TitleFont;
+
+            var btn = disc.gameObject.AddComponent<Button>();
+            btn.targetGraphic = disc;
+            btn.transition = Selectable.Transition.None;
+            btn.onClick.AddListener(() =>
+            {
+                PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel("passives_medallion", true);
+                OpenCharacterModalTabFromDock(CharacterModalTab.Passives);
+            });
+
+            var hoverFx = go.AddComponent<DockMedallionHoverFx>();
+            hoverFx.RimGlow = rimGlow;
+            hoverFx.PillOutline = pillOl;
         }
 
         private GameObject CreatePanel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,

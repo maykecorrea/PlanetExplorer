@@ -241,7 +241,7 @@ namespace PlanetDiscover.Presentation.UI
                 return img;
             }
 
-            var fallback = new Label("◈")
+            var fallback = new Label("✦")
             {
                 name = string.IsNullOrEmpty(name) ? "cosmic_ouros_emblem_icon" : name,
                 pickingMode = PickingMode.Ignore
@@ -345,6 +345,79 @@ namespace PlanetDiscover.Presentation.UI
         {
             e.style.paddingTop = e.style.paddingBottom = v;
             e.style.paddingLeft = e.style.paddingRight = h;
+        }
+
+        public const string IconUiFullscreenExpand = "Textures/UI/Icons/icon_ui_fullscreen_expand";
+        public const string IconUiFullscreenCollapse = "Textures/UI/Icons/icon_ui_fullscreen_collapse";
+        public const string IconUiWarningOverload = "Textures/UI/Icons/icon_ui_warning_overload";
+        public const string IconUiKeyRecover = "Textures/UI/Icons/icon_ui_key_recover";
+        public const string IconUiOrbitSpin = "Textures/UI/Icons/icon_ui_orbit_spin";
+        public const string IconUiLaunchShip = "Textures/UI/Icons/icon_ui_launch_ship";
+        public const string IconUiChatToggle = "Textures/UI/Icons/icon_ui_chat_toggle";
+        public const string IconUiChatHide = "Textures/UI/Icons/icon_ui_chat_hide";
+
+        public static VisualElement CreateInlineImageIcon(string iconResourcePath, float sizePx = 16f, string elementName = "UiInlineIcon")
+        {
+            var tex = string.IsNullOrEmpty(iconResourcePath) ? null : CosmicTheme.LoadIcon(iconResourcePath);
+            if (tex == null) return null;
+            var icon = new VisualElement { name = elementName, pickingMode = PickingMode.Ignore };
+            icon.style.width = sizePx;
+            icon.style.height = sizePx;
+            icon.style.flexShrink = 0;
+            icon.style.backgroundImage = new StyleBackground(tex);
+            icon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+            return icon;
+        }
+
+        /// <summary>
+        /// Preenche um botão UI Toolkit com ícone PNG real + rótulo limpo (zero emoji/glifo Unicode que vira quadrado □).
+        /// Atualiza in-place quando chamado novamente (ex.: alternância Tela Cheia / Restaurar Abas).
+        /// </summary>
+        public static void SetButtonIconAndText(
+            Button btn,
+            string iconResourcePath,
+            string labelText,
+            float iconSizePx = 15f,
+            float gapPx = 6f)
+        {
+            if (btn == null) return;
+            btn.text = "";
+            btn.style.flexDirection = FlexDirection.Row;
+            btn.style.alignItems = Align.Center;
+            btn.style.justifyContent = Justify.Center;
+
+            var iconEl = btn.Q<VisualElement>("pd_btn_png_icon");
+            var tex = string.IsNullOrEmpty(iconResourcePath) ? null : CosmicTheme.LoadIcon(iconResourcePath);
+            if (tex != null)
+            {
+                if (iconEl == null)
+                {
+                    iconEl = new VisualElement { name = "pd_btn_png_icon", pickingMode = PickingMode.Ignore };
+                    iconEl.style.flexShrink = 0;
+                    iconEl.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+                    btn.Insert(0, iconEl);
+                }
+                iconEl.style.display = DisplayStyle.Flex;
+                iconEl.style.width = iconSizePx;
+                iconEl.style.height = iconSizePx;
+                iconEl.style.marginRight = gapPx;
+                iconEl.style.backgroundImage = new StyleBackground(tex);
+            }
+            else if (iconEl != null)
+            {
+                iconEl.style.display = DisplayStyle.None;
+            }
+
+            var lbl = btn.Q<Label>("pd_btn_png_label");
+            if (lbl == null)
+            {
+                lbl = new Label { name = "pd_btn_png_label", pickingMode = PickingMode.Ignore };
+                lbl.style.marginTop = lbl.style.marginBottom = lbl.style.marginLeft = lbl.style.marginRight = 0;
+                lbl.style.paddingTop = lbl.style.paddingBottom = lbl.style.paddingLeft = lbl.style.paddingRight = 0;
+                lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                btn.Add(lbl);
+            }
+            lbl.text = labelText ?? "";
         }
 
         public static void ClearBorderWidth(VisualElement e)

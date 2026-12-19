@@ -492,7 +492,7 @@ namespace PlanetDiscover.Presentation.UI
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
             var menu = go.AddComponent<HudShortcutsMenu>();
-            menu._font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            menu._font = font ?? PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             menu._hostFactory = hostFactory;
             menu.Build();
             return menu;
@@ -594,7 +594,7 @@ namespace PlanetDiscover.Presentation.UI
 
         void Build()
         {
-            if (_font == null) _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (_font == null) _font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             BuildToggle();
             BuildPanel();
             RebuildRows();
@@ -1192,7 +1192,7 @@ namespace PlanetDiscover.Presentation.UI
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
             var t = go.AddComponent<Text>();
-            t.font = _font != null ? _font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.font = _font != null ? _font : PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             t.fontSize = size;
             t.fontStyle = style;
             t.color = col;

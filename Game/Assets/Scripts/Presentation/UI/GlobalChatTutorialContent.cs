@@ -140,19 +140,19 @@ namespace PlanetDiscover.Presentation.UI
                         Target = ChatTutorialTarget.OnlinePill, Channel = OnlineChatChannel.Chat, Accent = cyan,
                         Title = T("Online ou LOCAL?", "Online or LOCAL?"),
                         Body = T(
-                            "Esta etiqueta mostra a conexão. ● N ON quer dizer que você está ligado ao servidor e N jogadores estão online. ● LOCAL quer dizer que não há conexão com o servidor: o chat funciona só neste computador e suas mensagens não chegam aos outros jogadores.",
-                            "This tag shows your connection. ● N ON means you are connected to the server and N players are online. ● LOCAL means there is no server connection: the chat only works on this computer and your messages do not reach other players."),
+                            "Esta etiqueta mostra a conexão. N ON com ponto verde quer dizer que você está ligado ao servidor e N jogadores estão online. LOCAL com ponto dourado quer dizer que não há conexão com o servidor: o chat funciona só neste computador e suas mensagens não chegam aos outros jogadores.",
+                            "This tag shows your connection. N ON with a green dot means you are connected to the server and N players are online. LOCAL with a gold dot means there is no server connection: the chat only works on this computer and your messages do not reach other players."),
                         Tip = T("O chat tenta reconectar sozinho enquanto o jogo roda.", "The chat keeps retrying the connection while you play.")
                     };
                 case 7:
                     return new ChatTutorialStep
                     {
                         Target = ChatTutorialTarget.SizeButtons, Channel = OnlineChatChannel.Chat, Accent = gold,
-                        Title = T("Ampliar e minimizar", "Enlarge and minimize"),
+                        Title = T("Ampliar, esconder e fade-out", "Enlarge, hide and auto-fade"),
                         Body = T(
-                            "O botão quadrado alterna entre o tamanho normal e a janela ampliada, com mais espaço para ler. A seta ▼ minimiza o chat numa barra fina para liberar a tela, e ▲ abre de novo. Apertar [ENTER] com o chat minimizado também reabre.",
-                            "The square button toggles between normal size and an enlarged window with more room to read. The ▼ arrow minimizes the chat into a thin bar to free the screen and ▲ opens it again. Pressing [ENTER] while minimized also reopens it."),
-                        Tip = T("Quadrado = ampliar  ·  ▼ / ▲ = minimizar / abrir", "Square = enlarge  ·  ▼ / ▲ = minimize / open")
+                            "O primeiro botão alterna entre o tamanho padrão e a janela ampliada. O segundo botão esconde o chat completamente, deixando apenas o pequeno ícone móvel: clique nele para abrir ou arraste para mover. Quando aberto e sem uso, o chat sem fundo faz fade-out automático e volta ao passar o mouse ou apertar [ENTER].",
+                            "The first button toggles between default and enlarged window size. The second button hides the chat completely, leaving only the small movable icon: click it to open or drag to reposition. When open and idle, the frameless chat automatically fades out and wakes on hover or [ENTER]."),
+                        Tip = T("Ampliar · Esconder no ícone móvel · Auto fade-out", "Enlarge · Hide to movable icon · Auto fade-out")
                     };
                 case 8:
                     return new ChatTutorialStep

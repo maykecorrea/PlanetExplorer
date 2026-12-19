@@ -317,6 +317,9 @@ namespace PlanetDiscover.Presentation
                     ApplyEmissiveMat(_cavePortalGlow, new Color(0.10f, 0.72f, 0.95f), new Color(0.15f, 0.85f, 1.0f) * 1.6f);
                 }
                 AddPointLight(portalSocket, "CavePortalLight", new Vector3(0f, 2.5f, -1.0f), new Color(0.20f, 0.85f, 1.0f), 6.0f, 12f);
+                if (_cavePortalGlow != null)
+                    PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                        _cavePortalGlow, PlanetDiscover.Core.World.EtherealMistTheme.CosmicPortal, 1.10f, 0.88f);
             }
         }
 

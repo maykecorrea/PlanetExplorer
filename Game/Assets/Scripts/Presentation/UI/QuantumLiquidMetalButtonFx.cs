@@ -41,11 +41,13 @@ namespace PlanetDiscover.Presentation.UI
         private static Texture2D _flowTex;
         private static Texture2D _sheenTex;
         private static Texture2D _glowTex;
+        private static Texture2D _textScrimTex;
 
         private static Texture2D _aquaMetalTex;
         private static Texture2D _aquaCausticTex;
         private static Texture2D _aquaFlowTex;
         private static Texture2D _aquaGlowTex;
+        private static Texture2D _aquaTextScrimTex;
 
         private static readonly Color BorderCyan = new Color(0.37f, 0.85f, 1.00f, 1f);
         private static readonly Color BorderWhite = new Color(0.90f, 0.98f, 1.00f, 1f);
@@ -63,6 +65,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _sheen;
         private VisualElement _glass;
         private VisualElement _rim;
+        private VisualElement _textScrim;
 
         private float _lastT = -1f;
         private float _phaseCaustic;
@@ -98,6 +101,7 @@ namespace PlanetDiscover.Presentation.UI
             Texture2D causticTex = aqua ? _aquaCausticTex : _causticTex;
             Texture2D flowTex = aqua ? _aquaFlowTex : _flowTex;
             Texture2D glowTex = aqua ? _aquaGlowTex : _glowTex;
+            Texture2D scrimTex = aqua ? _aquaTextScrimTex : _textScrimTex;
 
             var fx = new QuantumLiquidMetalButtonFx { Host = button, _theme = theme };
             string initialText = button.text;
@@ -178,10 +182,10 @@ namespace PlanetDiscover.Presentation.UI
             fx._glass.style.left = 2f;
             fx._glass.style.right = 2f;
             fx._glass.style.top = 1f;
-            fx._glass.style.height = Length.Percent(44);
+            fx._glass.style.height = Length.Percent(42);
             fx._glass.style.backgroundColor = aqua
-                ? new Color(0.88f, 1f, 0.97f, 0.14f)
-                : new Color(1f, 1f, 1f, 0.13f);
+                ? new Color(0.88f, 1f, 0.97f, 0.10f)
+                : new Color(1f, 1f, 1f, 0.09f);
             fx._glass.style.borderTopLeftRadius = fx._glass.style.borderTopRightRadius = 7.5f;
             fx._glass.style.borderBottomLeftRadius = fx._glass.style.borderBottomRightRadius = 18f;
             fx._clip.Add(fx._glass);
@@ -195,6 +199,13 @@ namespace PlanetDiscover.Presentation.UI
                 ? new Color(0.56f, 1.00f, 0.90f, 0.90f)
                 : new Color(0.62f, 0.94f, 1f, 0.85f);
             fx._clip.Add(fx._rim);
+
+            // 7) Lente central de contraste obsidiana-safira (suaviza cáusticas brancas sob o texto mantendo as bordas luminosas)
+            fx._textScrim = Layer("QlmTextScrim");
+            Fill(fx._textScrim);
+            fx._textScrim.style.backgroundImage = new StyleBackground(scrimTex);
+            fx._textScrim.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            fx._clip.Add(fx._textScrim);
 
             // Texto sempre por cima das camadas (herda fonte/tamanho/espaçamento do botão)
             fx.Label = new Label(initialText) { name = LabelName, pickingMode = PickingMode.Ignore };
@@ -225,19 +236,29 @@ namespace PlanetDiscover.Presentation.UI
             if (active)
             {
                 bool aqua = _theme == QuantumLiquidMetalTheme.Aqua;
+                Label.style.color = aqua
+                    ? new Color(0.96f, 1.00f, 0.99f, 1f)
+                    : new Color(0.98f, 0.995f, 1.00f, 1f);
+                Label.style.unityFontStyleAndWeight = FontStyle.Bold;
+                Label.style.unityTextOutlineWidth = 1.25f;
+                Label.style.unityTextOutlineColor = aqua
+                    ? new Color(0.01f, 0.09f, 0.10f, 0.98f)
+                    : new Color(0.01f, 0.04f, 0.12f, 0.98f);
                 Label.style.textShadow = new TextShadow
                 {
-                    offset = new Vector2(0f, 1f),
-                    blurRadius = 7f,
-                    color = aqua
-                        ? new Color(0.02f, 0.28f, 0.25f, 0.98f)
-                        : new Color(0.10f, 0.55f, 1f, 0.95f)
+                    offset = new Vector2(0f, 2f),
+                    blurRadius = 4f,
+                    color = new Color(0.005f, 0.02f, 0.08f, 0.98f)
                 };
                 _lastT = -1f;
                 Tick(0f);
             }
             else
             {
+                Label.style.color = StyleKeyword.Null;
+                Label.style.unityFontStyleAndWeight = StyleKeyword.Null;
+                Label.style.unityTextOutlineWidth = StyleKeyword.Null;
+                Label.style.unityTextOutlineColor = StyleKeyword.Null;
                 Label.style.textShadow = StyleKeyword.Null;
                 SetBorderColor(Host, null);
                 Host.style.borderTopWidth = Host.style.borderBottomWidth = StyleKeyword.Null;
@@ -262,23 +283,23 @@ namespace PlanetDiscover.Presentation.UI
             float wobble = Mathf.Sin(t * 1.35f) * 1.6f;
             _liquidCaustic.style.translate = new Translate(Length.Percent(-50f * Mathf.Repeat(_phaseCaustic, 1f)), wobble);
             _liquidFlow.style.translate = new Translate(Length.Percent(-50f + 50f * Mathf.Repeat(_phaseFlow, 1f)), -wobble * 0.7f);
-            _liquidCaustic.style.opacity = Mathf.Clamp01(0.72f + 0.20f * Mathf.Sin(t * 2.1f) + _hover * 0.18f);
-            _liquidFlow.style.opacity = Mathf.Clamp01(0.55f + 0.22f * Mathf.Sin(t * 0.95f + 1.3f) + _hover * 0.15f);
+            _liquidCaustic.style.opacity = Mathf.Clamp01(0.54f + 0.16f * Mathf.Sin(t * 2.1f) + _hover * 0.14f);
+            _liquidFlow.style.opacity = Mathf.Clamp01(0.55f + 0.20f * Mathf.Sin(t * 0.95f + 1.3f) + _hover * 0.14f);
 
             // Base cromada "respirando"
             float breath = 0.5f + 0.5f * Mathf.Sin(t * 1.6f);
             Color breathLow = aqua
-                ? new Color(0.78f, 0.98f, 0.93f, 1f)
-                : new Color(0.80f, 0.88f, 1f, 1f);
+                ? new Color(0.76f, 0.96f, 0.92f, 1f)
+                : new Color(0.76f, 0.85f, 1f, 1f);
             _base.style.unityBackgroundImageTintColor = Color.Lerp(
                 breathLow,
                 Color.white,
-                Mathf.Clamp01(breath * 0.75f + _hover * 0.4f));
+                Mathf.Clamp01(breath * 0.72f + _hover * 0.36f));
 
             // Reflexo especular diagonal
             float sweep = Mathf.Repeat(t * (0.36f + _hover * 0.22f), 1f);
             _sheen.style.left = Length.Percent(Mathf.Lerp(-40f, 125f, sweep));
-            _sheen.style.opacity = sweep < 0.7f ? Mathf.Sin(sweep / 0.7f * Mathf.PI) * (0.85f + _hover * 0.15f) : 0f;
+            _sheen.style.opacity = sweep < 0.7f ? Mathf.Sin(sweep / 0.7f * Mathf.PI) * (0.58f + _hover * 0.16f) : 0f;
 
             // Aura externa pulsante
             float pulse = 0.5f + 0.5f * Mathf.Sin(t * 2.4f);
@@ -387,6 +408,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (_aquaCausticTex == null) _aquaCausticTex = BuildCaustics(aqua: true);
                 if (_aquaFlowTex == null) _aquaFlowTex = BuildFlow(aqua: true);
                 if (_aquaGlowTex == null) _aquaGlowTex = BuildGlow(aqua: true);
+                if (_aquaTextScrimTex == null) _aquaTextScrimTex = BuildTextScrim(aqua: true);
             }
             else
             {
@@ -394,6 +416,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (_causticTex == null) _causticTex = BuildCaustics(aqua: false);
                 if (_flowTex == null) _flowTex = BuildFlow(aqua: false);
                 if (_glowTex == null) _glowTex = BuildGlow(aqua: false);
+                if (_textScrimTex == null) _textScrimTex = BuildTextScrim(aqua: false);
             }
         }
 
@@ -553,6 +576,35 @@ namespace PlanetDiscover.Presentation.UI
                     float d = Mathf.Sqrt(dx * dx + dy * dy);
                     float a = Mathf.Exp(-(d / 9f) * (d / 9f));
                     px[y * s + x] = new Color(glowRgb.r, glowRgb.g, glowRgb.b, a * 0.85f);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        /// <summary>
+        /// Lente central translúcida obsidiana-safira/verde-água atrás do texto:
+        /// controla o brilho branco das cáusticas e do reflexo especular sob as letras
+        /// (contraste AAA constante) sem apagar a moldura metálica viva nas bordas do botão.
+        /// </summary>
+        private static Texture2D BuildTextScrim(bool aqua)
+        {
+            const int w = 128, h = 64;
+            var tex = NewTex(aqua ? "PD_QLM_Aqua_TextScrim" : "PD_QLM_TextScrim", w, h, TextureWrapMode.Clamp);
+            var px = new Color[w * h];
+            Color core = aqua ? new Color(0.012f, 0.11f, 0.13f, 1f) : new Color(0.012f, 0.055f, 0.16f, 1f);
+            for (int y = 0; y < h; y++)
+            {
+                float ny = (y / (float)(h - 1)) * 2f - 1f; // -1..1
+                float vy = 1f - Mathf.SmoothStep(0.32f, 0.96f, Mathf.Abs(ny));
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = (x / (float)(w - 1)) * 2f - 1f; // -1..1
+                    float vx = 1f - Mathf.SmoothStep(0.70f, 1.00f, Mathf.Abs(nx));
+                    float mask = vy * vx;
+                    float a = Mathf.Clamp01(0.10f + mask * 0.64f); // ~0.74 no miolo, ~0.10 nas bordas luminosas
+                    px[y * w + x] = new Color(core.r, core.g, core.b, a);
                 }
             }
             tex.SetPixels(px);

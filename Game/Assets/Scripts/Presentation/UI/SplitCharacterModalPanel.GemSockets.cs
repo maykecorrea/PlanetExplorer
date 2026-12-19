@@ -181,12 +181,22 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!v.Unlocked)
             {
-                var lk = new Label(size >= 40f ? $"🔒\nNv.{v.UnlockLevel}" : "🔒") { pickingMode = PickingMode.Ignore };
-                lk.style.fontSize = Mathf.Max(9f, size * (size >= 40f ? 0.2f : 0.45f));
-                lk.style.unityTextAlign = TextAnchor.MiddleCenter;
-                lk.style.color = new Color(0.86f, 0.74f, 0.50f, 1f);
-                lk.style.unityFontStyleAndWeight = FontStyle.Bold;
-                pip.Add(lk);
+                var lockWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+                lockWrap.style.flexDirection = FlexDirection.Column;
+                lockWrap.style.alignItems = Align.Center;
+                lockWrap.style.justifyContent = Justify.Center;
+                var lockImg = CosmicUi.CreateInlineImageIcon("Textures/UI/Login/icon_login_lock", Mathf.Max(12f, size * (size >= 40f ? 0.36f : 0.52f)), "gem_socket_lock_icon");
+                if (lockImg != null) lockWrap.Add(lockImg);
+                if (size >= 40f)
+                {
+                    var lk = new Label($"Nv.{v.UnlockLevel}") { pickingMode = PickingMode.Ignore };
+                    lk.style.fontSize = Mathf.Max(9f, size * 0.2f);
+                    lk.style.unityTextAlign = TextAnchor.MiddleCenter;
+                    lk.style.color = new Color(0.86f, 0.74f, 0.50f, 1f);
+                    lk.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    lockWrap.Add(lk);
+                }
+                pip.Add(lockWrap);
             }
             else if (v.IsEmpty)
             {
@@ -264,12 +274,12 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!v.DestinyObtained)
             {
-                var lk = new Label("🔒") { pickingMode = PickingMode.Ignore };
-                lk.style.position = Position.Absolute;
-                lk.style.fontSize = Mathf.Max(9f, size * 0.30f);
-                lk.style.color = new Color(0.80f, 0.82f, 0.90f, 1f);
-                lk.style.unityTextAlign = TextAnchor.MiddleCenter;
-                outer.Add(lk);
+                var lkIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/Login/icon_login_lock", Mathf.Max(12f, size * 0.36f), "destiny_socket_lock_icon");
+                if (lkIcon != null)
+                {
+                    lkIcon.style.position = Position.Absolute;
+                    outer.Add(lkIcon);
+                }
             }
             else if (v.IsEmpty)
             {
@@ -310,8 +320,8 @@ namespace PlanetDiscover.Presentation.UI
             if (hostSlot == EquipmentSlot.None)
             {
                 lines.Add((unique
-                    ? GT($"❖ {maxSlots} encaixes de gema (despertam nos Nv. 15/30/50/70/85) — equipe para engastar", $"❖ {maxSlots} gem sockets (awaken at Lv. 15/30/50/70/85) — equip to socket")
-                    : GT($"❖ {maxSlots} encaixe(s) de gema — equipe o item para engastar", $"❖ {maxSlots} gem socket(s) — equip the item to socket gems"), cosmicCol, false));
+                    ? GT($"{maxSlots} encaixes de gema (despertam nos Nv. 15/30/50/70/85) — equipe para engastar", $"{maxSlots} gem sockets (awaken at Lv. 15/30/50/70/85) — equip to socket")
+                    : GT($"{maxSlots} encaixe(s) de gema — equipe o item para engastar", $"{maxSlots} gem socket(s) — equip the item to socket gems"), cosmicCol, false));
                 return;
             }
 
@@ -320,11 +330,11 @@ namespace PlanetDiscover.Presentation.UI
             int filled = 0;
             foreach (var v in views)
             {
-                if (!v.Unlocked) parts.Add($"🔒 Nv.{v.UnlockLevel}");
+                if (!v.Unlocked) parts.Add($"Nv.{v.UnlockLevel}");
                 else if (v.IsEmpty) parts.Add(GT("◇ vazio", "◇ empty"));
                 else { filled++; parts.Add("◆ " + GemSocketRules.GemName(v.GemItemId, GemUiPt)); }
             }
-            lines.Add((GT($"❖ Encaixes ({filled}/{views.Count}): ", $"❖ Sockets ({filled}/{views.Count}): ") + string.Join(" · ", parts), cosmicCol, true));
+            lines.Add((GT($"Encaixes ({filled}/{views.Count}): ", $"Sockets ({filled}/{views.Count}): ") + string.Join(" · ", parts), cosmicCol, true));
             if (filled > 0)
                 lines.Add((GT("▸ Gerencie as gemas na aba Equipamentos (clique nos encaixes).", "▸ Manage gems in the Equipment tab (click the sockets)."), neutral, false));
         }

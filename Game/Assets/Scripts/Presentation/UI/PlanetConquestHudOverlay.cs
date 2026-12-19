@@ -222,14 +222,14 @@ namespace PlanetDiscover.Presentation.UI
                     if (_onLaunchConquestBattle != null && !rec.GroundBattleWon)
                     {
                         _trackerObjective.text = "Base Arconde detectada! Inicie a Conquista Planetária (Modo StarCraft) para destruir a Cidadela Arconde e liberar o Modo Base!";
-                        ConfigureButton(_primaryActionBtn, true, "⚔ CONQUISTA PLANETÁRIA [C]", "tn-btn--gold", _onLaunchConquestBattle);
+                        ConfigureButton(_primaryActionBtn, true, "CONQUISTA PLANETÁRIA [C]", "tn-btn--gold", _onLaunchConquestBattle);
                         ConfigureButton(_secondaryActionBtn, _onSummonMothership != null, "✦ POUSAR NAVE-MÃE [L]", "tn-btn--emerald", _onSummonMothership);
                     }
                     else
                     {
                         _trackerObjective.text = "Órbita & terreno limpos! Convoque a Nave-Mãe (Gota d'Água) [L] e funde o Quartel General.";
                         ConfigureButton(_primaryActionBtn, true, "✦ CONVOCAR NAVE-MÃE [L]", "tn-btn--gold", _onSummonMothership);
-                        ConfigureButton(_secondaryActionBtn, _onLaunchConquestBattle != null, "⚔ BATALHA RTS [C]", "tn-btn--emerald", _onLaunchConquestBattle);
+                        ConfigureButton(_secondaryActionBtn, _onLaunchConquestBattle != null, "BATALHA RTS [C]", "tn-btn--emerald", _onLaunchConquestBattle);
                     }
                 }
                 else
@@ -264,7 +264,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (rec.HasPendingTribute)
                 {
                     _trackerObjective.text = $"Tributos prontos para coleta: +{rec.AccumulatedSovereigns:N0} SOB · +{rec.AccumulatedMetals}M / +{rec.AccumulatedMinerals}Min / +{rec.AccumulatedOrganic}Org";
-                    ConfigureButton(_primaryActionBtn, true, $"◈ COLETAR (+{rec.AccumulatedSovereigns:N0})", "tn-btn--emerald", _onCollectTributes);
+                    ConfigureButton(_primaryActionBtn, true, $"COLETAR (+{rec.AccumulatedSovereigns:N0})", "tn-btn--emerald", _onCollectTributes);
                 }
                 else
                 {
@@ -386,7 +386,7 @@ namespace PlanetDiscover.Presentation.UI
             _secondaryActionBtn = CreateActionButton("EVOLUIR", "tn-btn--gold");
             _secondaryActionBtn.name = "planet_conquest_secondary_btn";
 
-            _shipReturnBtn = CreateActionButton("⌂ NAVE-MÃE", "tn-btn--neutral");
+            _shipReturnBtn = CreateActionButton("NAVE-MÃE", "tn-btn--neutral");
             _shipReturnBtn.name = "planet_conquest_ship_btn";
             _shipReturnBtn.clicked += () =>
             {

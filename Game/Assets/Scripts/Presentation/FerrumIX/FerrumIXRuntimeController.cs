@@ -104,8 +104,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = 1800f;
-            MainCamera.clearFlags = CameraClearFlags.SolidColor;
+            MainCamera.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
+            MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.22f, 0.12f, 0.07f, 1f);
         }
 
@@ -784,13 +784,13 @@ namespace PlanetDiscover.Presentation.FerrumIX
                         () => ResolveSouthDomeDilemma(FerrumIXDilemmaChoice.ThirdWayKineticBypass)));
                 }
                 buttons.Add((en
-                    ? "⚔ [COMPASSION] Thermodynamic Trial (Brutal Horde · Saves Dr. Neda +110 Dust)"
-                    : "⚔ [COMPAIXÃO] Provação Termodinâmica (Horda Brutal · Salva Dra. Neda +110 Pó)",
+                    ? "[COMPASSION] Thermodynamic Trial (Brutal Horde · Saves Dr. Neda +110 Dust)"
+                    : "[COMPAIXÃO] Provação Termodinâmica (Horda Brutal · Salva Dra. Neda +110 Pó)",
                     () => ResolveSouthDomeDilemma(FerrumIXDilemmaChoice.CompassionBrutalHorde)));
 
                 buttons.Add((en
-                    ? "⚡ [SHORTCUT] Fast Core Extraction (+350 SOB · Sacrifices South Dome)"
-                    : "⚡ [ATALHO] Extração Rápida (+350 SOB · Sacrifica a Cúpula Sul)",
+                    ? "[SHORTCUT] Fast Core Extraction (+350 SOB · Sacrifices South Dome)"
+                    : "[ATALHO] Extração Rápida (+350 SOB · Sacrifica a Cúpula Sul)",
                     () => ResolveSouthDomeDilemma(FerrumIXDilemmaChoice.ShortcutExtract)));
             }
             else
@@ -822,8 +822,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
             string msg = choice == FerrumIXDilemmaChoice.ThirdWayKineticBypass
                 ? "✦ TERCEIRA VIA ATIVADA! Bypass Cinético salvou os 400 operários e liberou o Portão da Refinaria!"
                 : choice == FerrumIXDilemmaChoice.CompassionBrutalHorde
-                    ? "⚔ PROVAÇÃO TERMODINÂMICA! Cúpula Sul evacuada — horda de reforço detectada na Refinaria!"
-                    : "⚡ ATALHO ESCOLHIDO (+350 SOB). O bloqueio da Refinaria foi forçado.";
+                    ? "PROVAÇÃO TERMODINÂMICA! Cúpula Sul evacuada — horda de reforço detectada na Refinaria!"
+                    : "ATALHO ESCOLHIDO (+350 SOB). O bloqueio da Refinaria foi forçado.";
             ShowToast(msg, 4.5f);
         }
 
@@ -882,8 +882,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (!_progress.CanOpenRefineryGate)
             {
                 ShowToast(IsEnglish
-                    ? $"🔒 Refinery Gate sealed! Equalize the 3 Manometers ({_progress.ManometersEqualizedCount}/3 East) or decide the South Dome Dilemma (West)."
-                    : $"🔒 Portão da Refinaria selado! Equalize os 3 Manômetros ({_progress.ManometersEqualizedCount}/3 Leste) ou decida o Dilema na Cúpula Sul (Oeste).", 4.4f);
+                    ? $"Refinery Gate sealed! Equalize the 3 Manometers ({_progress.ManometersEqualizedCount}/3 East) or decide the South Dome Dilemma (West)."
+                    : $"Portão da Refinaria selado! Equalize os 3 Manômetros ({_progress.ManometersEqualizedCount}/3 Leste) ou decida o Dilema na Cúpula Sul (Oeste).", 4.4f);
                 return;
             }
 

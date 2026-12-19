@@ -396,4 +396,24 @@ namespace PlanetDiscover.Presentation.UI
             e.style.transitionTimingFunction = new StyleList<EasingFunction>(StyleKeyword.Null);
         }
     }
+
+    /// <summary>Curvas puras de interpolação compartilhadas por banners e transições UI Toolkit.</summary>
+    public static class PanelEasing
+    {
+        public static float Clamp01(float t) => float.IsNaN(t) || t <= 0f ? 0f : (t >= 1f ? 1f : t);
+
+        public static float EaseOutCubic(float t)
+        {
+            float inv = 1f - Clamp01(t);
+            return 1f - inv * inv * inv;
+        }
+
+        public static float EaseIn(float t)
+        {
+            float c = Clamp01(t);
+            return c * c;
+        }
+
+        public static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
+    }
 }

@@ -104,8 +104,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = 1800f;
-            MainCamera.clearFlags = CameraClearFlags.SolidColor;
+            MainCamera.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
+            MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.05f, 0.14f, 0.22f, 1f);
         }
 
@@ -785,13 +785,13 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                         () => ResolveElienDilemma(MiragemDilemmaChoice.ThirdWaySynapticCut)));
                 }
                 buttons.Add((en
-                    ? "⚔ [COMPASSION] Blind-Spot Trial (Brutal Horde · Saves Elien +140 Dust)"
-                    : "⚔ [COMPAIXÃO] Provação do Ponto Cego (Horda Brutal · Salva Elien +140 Pó)",
+                    ? "[COMPASSION] Blind-Spot Trial (Brutal Horde · Saves Elien +140 Dust)"
+                    : "[COMPAIXÃO] Provação do Ponto Cego (Horda Brutal · Salva Elien +140 Pó)",
                     () => ResolveElienDilemma(MiragemDilemmaChoice.CompassionBlindSpot)));
 
                 buttons.Add((en
-                    ? "⚡ [SHORTCUT] Cauterize Link (+300 XP · +450 SOB · Sacrifices Elien)"
-                    : "⚡ [ATALHO] Cauterização Direta (+300 XP · +450 SOB · Sacrifica Elien)",
+                    ? "[SHORTCUT] Cauterize Link (+300 XP · +450 SOB · Sacrifices Elien)"
+                    : "[ATALHO] Cauterização Direta (+300 XP · +450 SOB · Sacrifica Elien)",
                     () => ResolveElienDilemma(MiragemDilemmaChoice.ShortcutCauterize)));
             }
             else
@@ -839,8 +839,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             string msg = choice == MiragemDilemmaChoice.ThirdWaySynapticCut
                 ? "✦ TERCEIRA VIA ATIVADA! Corte Sináptico libertou o Noviço Elien e enfraqueceu o Selo do Ponto Cego!"
                 : choice == MiragemDilemmaChoice.CompassionBlindSpot
-                    ? "⚔ PROVAÇÃO DO PONTO CEGO! Elien está a salvo — horda psíquica detectada no Labirinto!"
-                    : "⚡ CAUTERIZAÇÃO CONCLUÍDA (+300 XP · +450 SOB). O vínculo do Oráculo foi rompido à força.";
+                    ? "PROVAÇÃO DO PONTO CEGO! Elien está a salvo — horda psíquica detectada no Labirinto!"
+                    : "CAUTERIZAÇÃO CONCLUÍDA (+300 XP · +450 SOB). O vínculo do Oráculo foi rompido à força.";
             ShowToast(msg, 4.6f);
         }
 
@@ -897,8 +897,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             if (!_progress.CanOpenLabyrinthSeal)
             {
                 ShowToast(IsEnglish
-                    ? $"🔒 Blind-Spot Seal locked! Invert the 3 Chess Pieces ({_progress.ChessPiecesInvertedCount}/3 West) or decide Elien's Dilemma."
-                    : $"🔒 Selo do Ponto Cego trancado! Inverta as 3 Peças de Xadrez ({_progress.ChessPiecesInvertedCount}/3 Oeste) ou decida o Dilema de Elien.", 4.5f);
+                    ? $"Blind-Spot Seal locked! Invert the 3 Chess Pieces ({_progress.ChessPiecesInvertedCount}/3 West) or decide Elien's Dilemma."
+                    : $"Selo do Ponto Cego trancado! Inverta as 3 Peças de Xadrez ({_progress.ChessPiecesInvertedCount}/3 Oeste) ou decida o Dilema de Elien.", 4.5f);
                 return;
             }
 

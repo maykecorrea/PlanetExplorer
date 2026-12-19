@@ -357,7 +357,7 @@ namespace PlanetDiscover.Presentation.UI
                     stage.ToggleUndersideView();
                     SyncToolbarVisuals(state);
                 });
-                state.SpinBtn = MakeStudioChipButton("↻", "Ligar/pausar rotação automática", () =>
+                state.SpinBtn = MakeStudioChipButton("360°", "Ligar/pausar rotação automática", () =>
                 {
                     stage.ToggleAutoSpin();
                     SyncToolbarVisuals(state);
@@ -1066,15 +1066,15 @@ namespace PlanetDiscover.Presentation.UI
             controlsBar.style.justifyContent = Justify.Center;
             controlsBar.style.marginBottom = 12;
 
-            controlsBar.Add(MakeStudioActionButton("◈ FRENTE", () => Item3DInspectionStage.Instance?.ResetOrbit()));
+            controlsBar.Add(MakeStudioActionButton("FRENTE", () => Item3DInspectionStage.Instance?.ResetOrbit()));
             _underBtn = MakeStudioActionButton("▼ POR BAIXO [V]", () => Item3DInspectionStage.Instance?.ToggleUndersideView());
             controlsBar.Add(_underBtn);
             controlsBar.Add(MakeStudioActionButton("▲ POR CIMA [T]", () => Item3DInspectionStage.Instance?.SnapToTopView()));
-            _spinBtn = MakeStudioActionButton("↻ AUTO-GIRAR", () => Item3DInspectionStage.Instance?.ToggleAutoSpin());
+            _spinBtn = MakeStudioActionButton("AUTO-GIRAR", () => Item3DInspectionStage.Instance?.ToggleAutoSpin());
             controlsBar.Add(_spinBtn);
             _lightBtn = MakeStudioActionButton("✦ LUZ: ESTÚDIO", () => Item3DInspectionStage.Instance?.CycleLightingPreset());
             controlsBar.Add(_lightBtn);
-            controlsBar.Add(MakeStudioActionButton("↺ RESETAR [R]", () => Item3DInspectionStage.Instance?.ResetOrbit()));
+            controlsBar.Add(MakeStudioActionButton("RESETAR [R]", () => Item3DInspectionStage.Instance?.ResetOrbit()));
             _window.Add(controlsBar);
 
             // Rodapé informativo + legenda de controle
@@ -1149,7 +1149,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (_spinBtn != null)
             {
-                _spinBtn.text = stage.AutoSpinEnabled ? "↻ GIRANDO: ON" : "↻ GIRANDO: OFF";
+                _spinBtn.text = stage.AutoSpinEnabled ? "GIRANDO: ON" : "GIRANDO: OFF";
             }
             if (_lightBtn != null)
             {

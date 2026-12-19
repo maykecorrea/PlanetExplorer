@@ -216,7 +216,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             var go = new GameObject("HpLabel"); go.transform.SetParent(parent, false); go.transform.localPosition = Vector3.up * height;
             var tm = go.AddComponent<TextMesh>();
-            tm.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            tm.font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             go.GetComponent<MeshRenderer>().sharedMaterial = tm.font.material;
             tm.characterSize = 0.12f; tm.fontSize = 48; tm.anchor = TextAnchor.LowerCenter; tm.color = new Color(1f, 0.9f, 0.8f);
             tm.text = "";
@@ -916,7 +916,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void DamageMob(SurfaceMob m, int dmg, bool heavy, Vector3 from)
             => DamageMobDetailed(m, dmg, heavy, heavy, heavy ? ElementType.Cosmic : ElementType.Physical, from, _lastHitWasCrit, fromPartner: false);
 
-        private void DamageMobDetailed(SurfaceMob m, int dmg, bool heavy, bool isSkill, ElementType element, Vector3 from, bool isCrit, bool fromPartner, CombatUnitState attacker = null)
+        private void DamageMobDetailed(SurfaceMob m, int dmg, bool heavy, bool isSkill, ElementType element, Vector3 from, bool isCrit, bool fromPartner, CombatUnitState attacker = null, RelativeArc? attackArc = null)
         {
             if (m == null || !m.Alive) return;
             m.Hp -= dmg;
@@ -926,9 +926,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (m.T != null)
             {
                 Vector3 ep = m.T.position;
+                var resolvedArc = attackArc ?? TacticalTerrainRules.ComputeArc(from.x, from.z, ep.x, ep.z, m.T.eulerAngles.y);
                 Vector3 popPos = ep + Vector3.up * Mathf.Clamp(MobHeight(m.Kind) + 0.25f, 1.4f, 3.5f);
                 var kind = FloatingDamageNumberSystem.ResolveKindFromHit(null, element);
-                FloatingDamageNumberSystem.Spawn(popPos, Mathf.Max(1, dmg), kind, isCrit);
+                FloatingDamageNumberSystem.Spawn(popPos, Mathf.Max(1, dmg), kind, isCrit, attackArc: resolvedArc);
 
                 // Impacto visceral + flash + hit-stop + knockback (idênticos a KharDunWorldCombatController.PerformHeroStrike)
                 if (Application.isPlaying)

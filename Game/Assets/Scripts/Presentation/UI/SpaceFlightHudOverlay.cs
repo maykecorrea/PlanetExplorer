@@ -161,32 +161,12 @@ namespace PlanetDiscover.Presentation.UI
         private Button _cosmicStoryShortcutBtn;
         private VisualElement _telCard;
 
-        // Bottom-Center Dock: Alert + Orbit Prompt + Live 8-Phase Skill Ribbon + Hover Tooltip + Remote Mine Dock + Vitals + 7 AAA Art Skills
+        // Bottom-Center Dock: Alert + Orbit Prompt + Hover Tooltip + Remote Mine Dock + Vitals + 7 AAA Art Skills
         private Label _warningPill;
         private VisualElement _dockCard;
         private Label _dockTitle;
         private Label _dockSub;
         private Button _dockLandBtn;
-
-        public const string CosmicSandBarUssResource = "UI/SpaceCosmicSandBar";
-        public const string CosmicSandBarFrameTextureResource = "Textures/UI/SpaceCombat/hud_frame_cosmic_sand_bar";
-        public const string SacredPhasePanelFrameTextureResource = "Textures/UI/SpaceCombat/hud_frame_sacred_phase_panel";
-
-        private StyleSheet _cosmicSandStyleSheet;
-        private VisualElement _phaseRibbonCard;
-        private VisualElement _phaseRibbonPanelFrame;
-        private SacredFieldSigilBadgeElement _phaseRibbonSigilBadge;
-        private Label _phaseRibbonHotkeyChip;
-        private Label _phaseRibbonTitle;
-        private Label _phaseRibbonPhasePill;
-        private Label _phaseRibbonTimerChip;
-        private Label _phaseRibbonStepLbl;
-        private Label _phaseRibbonPctPill;
-        private CosmicSandProgressBarElement _cosmicSandBar;
-        private Label _cosmicSandCenterLbl;
-        private VisualElement _cosmicSandFrameOverlay;
-        private VisualElement[] _phaseRibbonSegments;
-        private int _lastCosmicSandCastSeq = -1;
 
         private VisualElement _skillTooltipCard;
         private Image _tooltipIconImg;
@@ -231,18 +211,13 @@ namespace PlanetDiscover.Presentation.UI
         public bool HasWormholeOverlayBuilt => _wormholeFxRoot != null && _wormholeStyleSheet != null;
         public bool HasSolarCssOverlayBuilt => _solarCssRoot != null && _solarStyleSheet != null;
         public bool HasMineExplosionOverlayBuilt => _mineBlastFxRoot != null && _mineStyleSheet != null && _mineRemoteDock != null;
-        public bool HasCosmicSandBarBuilt => _cosmicSandBar != null && _cosmicSandStyleSheet != null && _phaseRibbonPctPill != null;
-        public bool HasSacredSigilBadgeBuilt => _phaseRibbonSigilBadge != null && _phaseRibbonPanelFrame != null;
         public bool HasHardcoreKillHudBuilt => _hardcoreKillHud != null && _hardcoreKillHud.LoadedStyleSheet != null && _hardcoreKillHud.LoadedFrameTexture != null;
         public bool IsHardcoreKillModalVisible => _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible;
         public int HardcoreKillActivePopupCount => _hardcoreKillHud != null ? _hardcoreKillHud.ActivePopupCount : 0;
         public SpaceHardcoreKillHudView HardcoreKillHud => _hardcoreKillHud;
-        public float CosmicSandDisplayedPercent => _cosmicSandBar != null ? _cosmicSandBar.DisplayedProgress01 * 100f : 0f;
-        public float CosmicSandTargetPercent => _cosmicSandBar != null ? _cosmicSandBar.TargetProgress01 * 100f : 0f;
         public bool HasWarpFuelHudBar => _propulsionControl != null && _propulsionControl.HasWarpFuelBar;
         public SpacePropulsionControlView PropulsionControl => _propulsionControl;
         public int ClickableSkillButtonCount => _skillWidgets.Count;
-        public int PhaseRibbonSegmentCount => _phaseRibbonSegments != null ? _phaseRibbonSegments.Length : 0;
         public int DamagePopupPoolCount => _damagePopupPool.Count;
         public bool HasCrosshairArt => _crosshairImg != null && _crosshairImg.image != null;
         public int SkillSlotsWithArtCount
@@ -524,90 +499,174 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // --- 7 Slots AAA com Arte 512x512, Cortina de Cooldown, Buff Ativo & 8 Pips de Fase ---
+            // --- 7 Slots AAA com Arte 512x512, Carga % + Sobrecarga Térmica ([1]/[2]/[7]), Cortina de Cooldown & 8 Pips ---
             for (int i = 0; i < _skillWidgets.Count; i++)
             {
                 var sw = _skillWidgets[i];
                 var def = MothershipLoadoutSystem.GetSkill(sw.Id);
                 if (def == null) continue;
 
+                bool isChargeWeapon = SpaceWeaponChargeBank.IsChargeManagedWeapon(sw.Id);
+                var chargeCh = isChargeWeapon ? combat.WeaponCharges.GetChannel(sw.Id) : null;
+                bool isOverloaded = chargeCh != null && chargeCh.IsOverloaded;
+                float charge01 = chargeCh != null ? chargeCh.Charge01 : 1f;
+                float chargePct = chargeCh != null ? chargeCh.ChargePercent : 100f;
+                bool isLaserStreaming = sw.Id == MothershipSkillId.LaserTwin && _flightCtrl.IsDualLaserBeamActive && !isOverloaded;
+                float overloadPulse = isOverloaded ? (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 10.5f)) : 0f;
+
                 float cd = combat.GetCooldownRemaining(sw.Id);
                 float cdFrac = combat.GetCooldownProgress01(sw.Id);
                 int activeMines = _flightCtrl.ActiveCosmicMineCount;
                 bool minesAlert = _flightCtrl.AnyCosmicMineInProximityAlert;
-                float buffFrac = sw.Id == MothershipSkillId.QuantumWarp
-                    ? Mathf.Clamp01(tel.WarpFuel01)
-                    : (sw.Id == MothershipSkillId.CosmicMine
-                        ? Mathf.Clamp01(activeMines / (float)SpaceFlightWorld3DController.MaxActiveCosmicMines)
+                float buffFrac = isChargeWeapon
+                    ? charge01
+                    : (sw.Id == MothershipSkillId.QuantumWarp
+                        ? Mathf.Clamp01(tel.WarpFuel01)
                         : combat.GetActiveBuffProgress01(sw.Id));
                 int phaseIdx = combat.GetCurrentPhaseIndex(sw.Id);
                 bool warpBlockedNoFuel = sw.Id == MothershipSkillId.QuantumWarp && !tel.WarpActive && tel.IsWarpFuelDepleted;
-                bool enoughEnergy = !warpBlockedNoFuel && (def.EnergyCost <= 0f || combat.CurrentAttackEnergy + 0.01f >= def.EnergyCost);
-                bool activeNow = sw.Id == MothershipSkillId.QuantumWarp ? tel.WarpActive : (buffFrac > 0.01f);
+                bool enoughEnergy = isChargeWeapon
+                    ? (!isOverloaded && (chargeCh.IsContinuousStream ? chargePct > SpaceWeaponChargeBank.OverloadZeroEpsilon : chargeCh.ReadyShots > 0))
+                    : (!warpBlockedNoFuel && (def.EnergyCost <= 0f || combat.CurrentAttackEnergy + 0.01f >= def.EnergyCost));
+                bool activeNow = isChargeWeapon
+                    ? isLaserStreaming
+                    : (sw.Id == MothershipSkillId.QuantumWarp ? tel.WarpActive : (buffFrac > 0.01f));
 
                 if (string.IsNullOrEmpty(sw.NameLbl.text))
                     sw.NameLbl.text = LocalizationCatalog.T(def.ShortTagPt, def.ShortTagEn);
 
                 if (sw.CdCurtain != null)
                 {
-                    bool showCd = cd > 0.04f && !(sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines);
-                    sw.CdCurtain.style.display = showCd ? DisplayStyle.Flex : DisplayStyle.None;
-                    sw.CdCurtain.style.height = Length.Percent(cdFrac * 100f);
+                    if (isChargeWeapon)
+                    {
+                        bool showChargeCurtain = isOverloaded || chargePct < 99.5f;
+                        sw.CdCurtain.style.display = showChargeCurtain ? DisplayStyle.Flex : DisplayStyle.None;
+                        sw.CdCurtain.style.height = Length.Percent((1f - charge01) * 100f);
+                        sw.CdCurtain.style.backgroundColor = isOverloaded
+                            ? new Color(0.48f, 0.04f, 0.05f, Mathf.Lerp(0.68f, 0.86f, overloadPulse))
+                            : new Color(0.02f, 0.05f, 0.12f, 0.44f);
+                    }
+                    else
+                    {
+                        bool showCd = cd > 0.04f;
+                        sw.CdCurtain.style.display = showCd ? DisplayStyle.Flex : DisplayStyle.None;
+                        sw.CdCurtain.style.height = Length.Percent(cdFrac * 100f);
+                        sw.CdCurtain.style.backgroundColor = new Color(0.02f, 0.04f, 0.10f, 0.78f);
+                    }
                 }
                 if (sw.CdBigLbl != null)
                 {
-                    bool showCd = cd > 0.04f && !(sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines);
-                    sw.CdBigLbl.style.display = showCd ? DisplayStyle.Flex : DisplayStyle.None;
-                    if (showCd)
+                    if (isChargeWeapon)
                     {
-                        int cdTenths = Mathf.RoundToInt(cd * 10f);
-                        if (i < _lastSkillCdTenths.Length && cdTenths != _lastSkillCdTenths[i])
+                        sw.CdBigLbl.style.display = isOverloaded ? DisplayStyle.Flex : DisplayStyle.None;
+                        if (isOverloaded)
                         {
-                            _lastSkillCdTenths[i] = cdTenths;
-                            sw.CdBigLbl.text = $"{cdTenths * 0.1f:0.0}s";
+                            sw.CdBigLbl.style.fontSize = 10;
+                            sw.CdBigLbl.style.color = Color.Lerp(new Color(1.00f, 0.36f, 0.24f), new Color(1.00f, 0.92f, 0.74f), overloadPulse);
+                            int pctInt = Mathf.RoundToInt(chargePct);
+                            if (i < _lastSkillCdTenths.Length && pctInt != _lastSkillCdTenths[i])
+                            {
+                                _lastSkillCdTenths[i] = pctInt;
+                                sw.CdBigLbl.text = LocalizationCatalog.T($"SOBRECARGA\n{pctInt}%", $"OVERLOAD\n{pctInt}%");
+                            }
+                        }
+                        else if (i < _lastSkillCdTenths.Length)
+                        {
+                            _lastSkillCdTenths[i] = -1;
                         }
                     }
-                    else if (i < _lastSkillCdTenths.Length)
+                    else
                     {
-                        _lastSkillCdTenths[i] = -1;
+                        bool showCd = cd > 0.04f;
+                        sw.CdBigLbl.style.display = showCd ? DisplayStyle.Flex : DisplayStyle.None;
+                        if (showCd)
+                        {
+                            sw.CdBigLbl.style.fontSize = 18;
+                            sw.CdBigLbl.style.color = Color.white;
+                            int cdTenths = Mathf.RoundToInt(cd * 10f);
+                            if (i < _lastSkillCdTenths.Length && cdTenths != _lastSkillCdTenths[i])
+                            {
+                                _lastSkillCdTenths[i] = cdTenths;
+                                sw.CdBigLbl.text = $"{cdTenths * 0.1f:0.0}s";
+                            }
+                        }
+                        else if (i < _lastSkillCdTenths.Length)
+                        {
+                            _lastSkillCdTenths[i] = -1;
+                        }
                     }
                 }
                 if (sw.BuffBarFill != null)
                 {
                     sw.BuffBarFill.style.width = Length.Percent(buffFrac * 100f);
-                    sw.BuffBarFill.style.backgroundColor = sw.Id == MothershipSkillId.RegenAiPulse
-                        ? new Color(0.24f, 1.00f, 0.68f)
-                        : (sw.Id == MothershipSkillId.CosmicMine
-                            ? (minesAlert ? new Color(1.00f, 0.24f, 0.20f) : new Color(0.76f, 0.28f, 1.00f))
+                    if (isChargeWeapon)
+                    {
+                        sw.BuffBarFill.style.backgroundColor = isOverloaded
+                            ? Color.Lerp(new Color(0.96f, 0.14f, 0.12f), new Color(1.00f, 0.52f, 0.14f), overloadPulse)
+                            : (chargePct < 25f
+                                ? new Color(1.00f, 0.56f, 0.14f)
+                                : (sw.Id == MothershipSkillId.LaserTwin
+                                    ? (isLaserStreaming ? new Color(0.74f, 1.00f, 1.00f) : new Color(0.22f, 0.94f, 1.00f))
+                                    : (sw.Id == MothershipSkillId.MissileSalvo
+                                        ? new Color(1.00f, 0.80f, 0.24f)
+                                        : (minesAlert ? new Color(1.00f, 0.24f, 0.20f) : new Color(0.76f, 0.30f, 1.00f)))));
+                    }
+                    else
+                    {
+                        sw.BuffBarFill.style.backgroundColor = sw.Id == MothershipSkillId.RegenAiPulse
+                            ? new Color(0.24f, 1.00f, 0.68f)
                             : (sw.Id == MothershipSkillId.QuantumWarp
                                 ? (tel.IsWarpFuelDepleted
                                     ? new Color(1.00f, 0.24f, 0.22f)
                                     : (tel.IsWarpFuelLow ? new Color(1.00f, 0.64f, 0.16f) : new Color(0.76f, 0.44f, 1.00f)))
                                 : (sw.Id == MothershipSkillId.WarpSurge
                                     ? new Color(1.00f, 0.80f, 0.26f)
-                                    : new Color(0.22f, 0.92f, 1.00f))));
+                                    : new Color(0.22f, 0.92f, 1.00f)));
+                    }
                 }
                 if (sw.IconImg != null)
                 {
-                    bool mineReadyRemote = sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines;
-                    sw.IconImg.tintColor = (!mineReadyRemote && cd > 0.04f)
-                        ? new Color(0.45f, 0.50f, 0.60f, 0.92f)
-                        : ((!mineReadyRemote && !enoughEnergy) ? new Color(0.65f, 0.42f, 0.46f, 0.92f) : Color.white);
+                    if (isChargeWeapon)
+                    {
+                        bool mineReadyRemote = sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines;
+                        sw.IconImg.tintColor = isOverloaded
+                            ? new Color(0.84f, 0.30f, 0.28f, 0.94f)
+                            : ((!mineReadyRemote && !enoughEnergy) ? new Color(0.54f, 0.58f, 0.68f, 0.92f) : Color.white);
+                    }
+                    else
+                    {
+                        sw.IconImg.tintColor = cd > 0.04f
+                            ? new Color(0.45f, 0.50f, 0.60f, 0.92f)
+                            : (!enoughEnergy ? new Color(0.65f, 0.42f, 0.46f, 0.92f) : Color.white);
+                    }
                 }
 
-                // 8 pips de fase no topo do slot acendem em sequência enquanto a skill executa!
+                // 8 pips de fase / carga no topo do slot
                 if (sw.PhasePips != null)
                 {
-                    Color pipLit = activeNow
-                        ? new Color(0.28f, 1.00f, 0.74f)
-                        : (sw.Id == MothershipSkillId.MissileSalvo || sw.Id == MothershipSkillId.WarpSurge
-                            ? new Color(1.00f, 0.82f, 0.26f)
-                            : new Color(0.22f, 0.94f, 1.00f));
+                    Color pipLit = isOverloaded
+                        ? Color.Lerp(new Color(1.00f, 0.22f, 0.14f), new Color(1.00f, 0.60f, 0.18f), overloadPulse)
+                        : (activeNow
+                            ? new Color(0.28f, 1.00f, 0.74f)
+                            : (sw.Id == MothershipSkillId.MissileSalvo || sw.Id == MothershipSkillId.WarpSurge
+                                ? new Color(1.00f, 0.82f, 0.26f)
+                                : (sw.Id == MothershipSkillId.CosmicMine
+                                    ? new Color(0.78f, 0.38f, 1.00f)
+                                    : new Color(0.22f, 0.94f, 1.00f))));
                     for (int p = 0; p < sw.PhasePips.Length; p++)
                     {
-                        bool lit = phaseIdx >= 0 && p <= phaseIdx;
+                        bool lit;
+                        if (isChargeWeapon && (isOverloaded || phaseIdx < 0 || phaseIdx >= 7))
+                        {
+                            float thresh = (p + 1) / (float)sw.PhasePips.Length;
+                            lit = charge01 >= thresh - 0.04f;
+                        }
+                        else
+                        {
+                            lit = phaseIdx >= 0 && p <= phaseIdx;
+                        }
                         Color c = pipLit;
-                        if (sw.Id == MothershipSkillId.CosmicMine && lit)
+                        if (sw.Id == MothershipSkillId.CosmicMine && lit && !isOverloaded && phaseIdx >= 0 && phaseIdx < 7)
                         {
                             // Fases 4..7 refletem a progressão cromática Vermelho -> Verde -> Roxo -> Roxo Escuro
                             c = p <= 2 ? new Color(0.22f, 0.94f, 1.00f)
@@ -618,24 +677,50 @@ namespace PlanetDiscover.Presentation.UI
                         }
                         sw.PhasePips[p].style.backgroundColor = lit
                             ? c
-                            : new Color(0.18f, 0.28f, 0.42f, 0.45f);
+                            : (isOverloaded ? new Color(0.34f, 0.08f, 0.08f, 0.52f) : new Color(0.18f, 0.28f, 0.42f, 0.45f));
                     }
                 }
 
-                if (sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines)
+                if (isChargeWeapon)
                 {
-                    sw.CostOrCdLbl.text = LocalizationCatalog.T("[H] DETONAR", "[H] DETONATE");
-                    sw.CostOrCdLbl.style.color = new Color(1.00f, 0.36f, 0.32f);
+                    if (isOverloaded)
+                    {
+                        sw.CostOrCdLbl.text = LocalizationCatalog.T($"SOBRECARGA {chargePct:0}%", $"OVERLOAD {chargePct:0}%");
+                        sw.CostOrCdLbl.style.color = new Color(1.00f, 0.34f, 0.24f);
+                    }
+                    else if (sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines)
+                    {
+                        sw.CostOrCdLbl.text = LocalizationCatalog.T("[H] DETONAR", "[H] DETONATE");
+                        sw.CostOrCdLbl.style.color = new Color(1.00f, 0.36f, 0.32f);
+                    }
+                    else if (sw.Id == MothershipSkillId.LaserTwin)
+                    {
+                        sw.CostOrCdLbl.text = isLaserStreaming
+                            ? LocalizationCatalog.T($"{chargePct:0}% · FOGO", $"{chargePct:0}% · FIRE")
+                            : $"{chargePct:0}%";
+                        sw.CostOrCdLbl.style.color = chargePct < 25f
+                            ? new Color(1.00f, 0.62f, 0.22f)
+                            : (isLaserStreaming ? new Color(0.84f, 1.00f, 1.00f) : new Color(0.46f, 0.96f, 1.00f));
+                    }
+                    else if (sw.Id == MothershipSkillId.MissileSalvo)
+                    {
+                        sw.CostOrCdLbl.text = $"{chargePct:0}% · {chargeCh.ReadyShots}/{SpaceWeaponChargeBank.MissileMaxConsecutiveShots}";
+                        sw.CostOrCdLbl.style.color = chargeCh.ReadyShots <= 0
+                            ? new Color(1.00f, 0.54f, 0.26f)
+                            : new Color(1.00f, 0.86f, 0.36f);
+                    }
+                    else
+                    {
+                        sw.CostOrCdLbl.text = $"{chargePct:0}% · {chargeCh.ReadyShots}/{SpaceWeaponChargeBank.MineMaxConsecutiveShots}";
+                        sw.CostOrCdLbl.style.color = minesAlert
+                            ? new Color(1.00f, 0.38f, 0.28f)
+                            : (chargeCh.ReadyShots <= 0 ? new Color(1.00f, 0.52f, 0.44f) : new Color(0.84f, 0.60f, 1.00f));
+                    }
                 }
                 else if (cd > 0.04f)
                 {
                     sw.CostOrCdLbl.text = $"{cd:0.0}s";
                     sw.CostOrCdLbl.style.color = new Color(1.00f, 0.58f, 0.64f);
-                }
-                else if (sw.Id == MothershipSkillId.CosmicMine && activeMines > 0)
-                {
-                    sw.CostOrCdLbl.text = $"{activeMines}/{SpaceFlightWorld3DController.MaxActiveCosmicMines} · {def.EnergyCost:0} EN";
-                    sw.CostOrCdLbl.style.color = minesAlert ? new Color(1.00f, 0.38f, 0.28f) : new Color(0.78f, 0.52f, 1.00f);
                 }
                 else if (sw.Id == MothershipSkillId.QuantumWarp)
                 {
@@ -661,21 +746,25 @@ namespace PlanetDiscover.Presentation.UI
                         : new Color(1.00f, 0.44f, 0.52f);
                 }
 
-                Color rim = (sw.Id == MothershipSkillId.CosmicMine && minesAlert)
-                    ? new Color(1.00f, 0.26f, 0.22f, 1.00f)
-                    : (sw.Id == MothershipSkillId.CosmicMine && activeMines > 0)
-                        ? new Color(0.76f, 0.32f, 1.00f, 0.98f)
-                        : activeNow
-                            ? new Color(0.28f, 1.00f, 0.74f, 1.00f)
-                            : (phaseIdx >= 0 && phaseIdx < 7)
-                                ? new Color(1.00f, 0.86f, 0.34f, 0.98f)
-                                : (cd > 0.04f || !enoughEnergy)
-                                    ? new Color(0.32f, 0.42f, 0.56f, 0.55f)
-                                    : (sw.Id == MothershipSkillId.MissileSalvo || sw.Id == MothershipSkillId.QuantumWarp
-                                        ? new Color(0.98f, 0.76f, 0.24f, 0.95f)
-                                        : (sw.Id == MothershipSkillId.CosmicMine
-                                            ? new Color(0.74f, 0.34f, 1.00f, 0.94f)
-                                            : new Color(0.22f, 0.88f, 1.00f, 0.92f)));
+                Color rim = isOverloaded
+                    ? Color.Lerp(new Color(0.98f, 0.16f, 0.14f, 1.00f), new Color(1.00f, 0.64f, 0.22f, 1.00f), overloadPulse)
+                    : (isLaserStreaming
+                        ? new Color(0.68f, 1.00f, 1.00f, 1.00f)
+                        : ((sw.Id == MothershipSkillId.CosmicMine && minesAlert)
+                            ? new Color(1.00f, 0.26f, 0.22f, 1.00f)
+                            : (sw.Id == MothershipSkillId.CosmicMine && activeMines > 0)
+                                ? new Color(0.76f, 0.32f, 1.00f, 0.98f)
+                                : activeNow
+                                    ? new Color(0.28f, 1.00f, 0.74f, 1.00f)
+                                    : (phaseIdx >= 0 && phaseIdx < 7)
+                                        ? new Color(1.00f, 0.86f, 0.34f, 0.98f)
+                                        : ((!isChargeWeapon && cd > 0.04f) || !enoughEnergy)
+                                            ? new Color(0.32f, 0.42f, 0.56f, 0.55f)
+                                            : (sw.Id == MothershipSkillId.MissileSalvo || sw.Id == MothershipSkillId.QuantumWarp
+                                                ? new Color(0.98f, 0.76f, 0.24f, 0.95f)
+                                                : (sw.Id == MothershipSkillId.CosmicMine
+                                                    ? new Color(0.74f, 0.34f, 1.00f, 0.94f)
+                                                    : new Color(0.22f, 0.88f, 1.00f, 0.92f)))));
 
                 sw.Btn.style.borderTopColor = rim;
                 sw.Btn.style.borderBottomColor = rim;
@@ -683,8 +772,6 @@ namespace PlanetDiscover.Presentation.UI
                 sw.Btn.style.borderRightColor = rim;
             }
 
-            // --- Faixa ao vivo das 8 Fases da Habilidade em Execução ---
-            RefreshLivePhaseRibbon(combat);
             RefreshSkillTooltip(stats);
             RefreshTacticalCombatOverlay();
             RefreshWormholeOverlay(tel);
@@ -704,7 +791,7 @@ namespace PlanetDiscover.Presentation.UI
                     ? new Color(0.32f, 0.14f, 0.18f, 0.92f)
                     : new Color(0.74f, 0.52f, 0.10f, 0.96f));
 
-            // --- Alerta prioritário: Buraco Negro (Zona Sem Retorno) / Cometa / Tempestade Magnética / Combustível / Térmico / Atmosférico ---
+            // --- Alerta prioritário: Buraco Negro / Cometa / Sobrecarga de Arma / Combustível / Térmico / Atmosférico ---
             if (_flightCtrl.BlackHoleHorizonFlashTimer > 0.05f)
             {
                 _warningPill.style.display = DisplayStyle.Flex;
@@ -749,6 +836,15 @@ namespace PlanetDiscover.Presentation.UI
                     $"PERIGO: COMETA EM ROTA DE COLISÃO ({cometLabel} · {tel.NearestCometDistance:0} m)!",
                     $"DANGER: COMET ON COLLISION COURSE ({cometLabel} · {tel.NearestCometDistance:0} m)!");
                 _warningPill.style.color = new Color(1.00f, 0.56f, 0.18f);
+            }
+            else if (combat.WeaponCharges.TryGetMostUrgentOverload(out var overloadedCh))
+            {
+                _warningPill.style.display = DisplayStyle.Flex;
+                float ovPulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 11f);
+                _warningPill.text = LocalizationCatalog.T(
+                    $"SOBRECARGA NA ARMA: {SpaceWeaponChargeBank.WeaponNamePt(overloadedCh.SkillId).ToUpperInvariant()} ({overloadedCh.ChargePercent:0}%) — RESFRIAMENTO LENTO ATÉ 100%!",
+                    $"WEAPON OVERLOAD: {SpaceWeaponChargeBank.WeaponNameEn(overloadedCh.SkillId).ToUpperInvariant()} ({overloadedCh.ChargePercent:0}%) — SLOW THERMAL COOLDOWN TO 100%!");
+                _warningPill.style.color = Color.Lerp(new Color(1.00f, 0.24f, 0.18f), new Color(1.00f, 0.72f, 0.26f), ovPulse);
             }
             else if (tel.WarpActive && tel.WarpFuel01 <= 0.22f)
             {
@@ -907,155 +1003,6 @@ namespace PlanetDiscover.Presentation.UI
             RefreshStarMaps(pw);
         }
 
-        private void RefreshLivePhaseRibbon(MothershipCombatState combat)
-        {
-            if (_phaseRibbonCard == null) return;
-
-            var snap = combat.GetFeaturedSkillRechargeSnapshot();
-            bool show = snap.IsVisible;
-            _phaseRibbonCard.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-            if (!show) return;
-
-            var feat = snap.SkillId;
-            int pIdx = Mathf.Clamp(snap.PhaseIndex, 0, MothershipLoadoutSystem.PhasesPerSkill - 1);
-            var def = MothershipLoadoutSystem.GetSkill(feat);
-            bool isEn = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
-            var phases = MothershipLoadoutSystem.GetSkillPhaseNames(feat, isEn);
-            string phaseTxt = (phases != null && pIdx < phases.Count) ? phases[pIdx] : $"Fase {pIdx + 1}/8";
-
-            bool isShield = feat == MothershipSkillId.ForceFieldOvercharge;
-            bool isHealing = feat == MothershipSkillId.RegenAiPulse;
-            bool isWarp = feat == MothershipSkillId.QuantumWarp;
-
-            _phaseRibbonCard.style.opacity = Mathf.Clamp01(snap.BannerOpacity01);
-            _phaseRibbonCard.EnableInClassList("cosmic-sand-ribbon--recharging", snap.IsRecharging);
-            _phaseRibbonCard.EnableInClassList("cosmic-sand-ribbon--ready", snap.IsReady);
-            _phaseRibbonCard.EnableInClassList("cosmic-sand-ribbon--shield", isShield);
-            _phaseRibbonCard.EnableInClassList("cosmic-sand-ribbon--healing", isHealing);
-            _phaseRibbonCard.EnableInClassList("cosmic-sand-ribbon--warp", isWarp);
-
-            if (_phaseRibbonHotkeyChip != null)
-            {
-                _phaseRibbonHotkeyChip.text = def != null ? $"[{def.HotkeyLabel}]" : "[★]";
-            }
-
-            if (_phaseRibbonTitle != null)
-            {
-                _phaseRibbonTitle.text = def != null
-                    ? (isEn ? def.NameEn : def.NamePt).ToUpperInvariant()
-                    : LocalizationCatalog.T("SISTEMA CÓSMICO", "COSMIC SYSTEM");
-            }
-
-            if (_phaseRibbonPhasePill != null)
-            {
-                _phaseRibbonPhasePill.text = LocalizationCatalog.T($"FASE {pIdx + 1}/8", $"PHASE {pIdx + 1}/8");
-                _phaseRibbonPhasePill.EnableInClassList("cosmic-sand-phase-pill--healing", isHealing);
-            }
-
-            int pctInt = Mathf.Clamp(Mathf.RoundToInt(snap.RechargeProgress01 * 100f), 0, 100);
-            if (_phaseRibbonTimerChip != null)
-            {
-                if (snap.IsReady)
-                {
-                    _phaseRibbonTimerChip.text = LocalizationCatalog.T("PRONTO", "READY");
-                }
-                else if (snap.IsRecharging)
-                {
-                    _phaseRibbonTimerChip.text = $"{snap.CooldownRemaining:0.0}s";
-                }
-                else
-                {
-                    _phaseRibbonTimerChip.text = LocalizationCatalog.T("ATIVO", "ACTIVE");
-                }
-            }
-
-            if (_phaseRibbonStepLbl != null)
-            {
-                string glyph = isShield ? "◆" : "✦";
-                _phaseRibbonStepLbl.text = snap.IsReady
-                    ? LocalizationCatalog.T($"{glyph}  RECARGA HARMONIZADA · PRONTO PARA DISPARO", $"{glyph}  HARMONIZED & READY TO ENGAGE")
-                    : $"{glyph}  {phaseTxt}";
-                _phaseRibbonStepLbl.EnableInClassList("cosmic-sand-step--healing", isHealing);
-            }
-
-            if (_phaseRibbonPctPill != null)
-            {
-                _phaseRibbonPctPill.text = $"{pctInt}%";
-                _phaseRibbonPctPill.EnableInClassList("cosmic-sand-pct-pill--ready", snap.IsReady);
-            }
-
-            if (_cosmicSandCenterLbl != null)
-            {
-                if (snap.IsReady)
-                {
-                    _cosmicSandCenterLbl.text = LocalizationCatalog.T("✦  100%  ·  PRONTO!", "✦  100%  ·  READY!");
-                }
-                else if (snap.IsRecharging)
-                {
-                    _cosmicSandCenterLbl.text = LocalizationCatalog.T(
-                        $"{pctInt}%  ·  RECARREGANDO ({snap.CooldownRemaining:0.0}s)",
-                        $"{pctInt}%  ·  RECHARGING ({snap.CooldownRemaining:0.0}s)");
-                }
-                else
-                {
-                    _cosmicSandCenterLbl.text = $"{pctInt}%  ·  {phaseTxt}";
-                }
-            }
-
-            CosmicSandPalette palette = ResolveCosmicSandPalette(feat, pIdx);
-            float dt = Time.unscaledDeltaTime > 0.0001f ? Time.unscaledDeltaTime : 0.016f;
-            if (_phaseRibbonSigilBadge != null)
-            {
-                _phaseRibbonSigilBadge.SetSigilState(feat, palette, snap.HarmonicProgress01, snap.IsReady, dt);
-            }
-
-            if (_cosmicSandBar != null)
-            {
-                bool forceReset = snap.CastSequence != _lastCosmicSandCastSeq;
-                _lastCosmicSandCastSeq = snap.CastSequence;
-                _cosmicSandBar.SetRechargeState(
-                    snap.HarmonicProgress01,
-                    snap.IsRecharging,
-                    snap.IsReady,
-                    palette,
-                    dt,
-                    forceReset);
-            }
-
-            if (_phaseRibbonSegments != null)
-            {
-                Color activeCol = snap.IsReady ? palette.ReadyBloom : palette.BrightSand;
-                for (int i = 0; i < _phaseRibbonSegments.Length; i++)
-                {
-                    float pipThreshold = (i + 1) / (float)_phaseRibbonSegments.Length;
-                    bool lit = snap.IsReady || i <= pIdx || snap.RechargeProgress01 >= pipThreshold - 0.02f;
-                    _phaseRibbonSegments[i].style.backgroundColor = lit
-                        ? new Color(activeCol.r, activeCol.g, activeCol.b, snap.IsReady ? 0.96f : 0.78f)
-                        : new Color(0.42f, 0.64f, 0.86f, 0.20f);
-                }
-            }
-        }
-
-        private static CosmicSandPalette ResolveCosmicSandPalette(MothershipSkillId skillId, int phaseIndex)
-        {
-            switch (skillId)
-            {
-                case MothershipSkillId.RegenAiPulse:
-                    return CosmicSandPalette.BioEmerald;
-                case MothershipSkillId.MissileSalvo:
-                case MothershipSkillId.WarpSurge:
-                    return CosmicSandPalette.SolarGold;
-                case MothershipSkillId.QuantumWarp:
-                    return CosmicSandPalette.NebulaAmethyst;
-                case MothershipSkillId.CosmicMine:
-                    return CosmicSandPalette.FromChromaticAccent(
-                        SpaceFlightWorld3DController.EvaluateMineExplosionChromaticColor(
-                            Mathf.Clamp01(Mathf.Max(0f, phaseIndex - 2) / 5f)));
-                default:
-                    return CosmicSandPalette.CelestialCyan;
-            }
-        }
-
         private void RefreshSkillTooltip(MothershipComputedStats stats)
         {
             if (_skillTooltipCard == null) return;
@@ -1074,11 +1021,42 @@ namespace PlanetDiscover.Presentation.UI
             _skillTooltipCard.style.display = DisplayStyle.Flex;
             if (_tooltipIconImg != null) _tooltipIconImg.image = LoadSpaceArt(def.IconResourcePath);
             _tooltipTitleLbl.text = $"[{def.HotkeyLabel}] {(isEn ? def.NameEn : def.NamePt)}";
-            _tooltipMetaLbl.text = def.EnergyCost > 0f
-                ? LocalizationCatalog.T($"Custo: {def.EnergyCost:0} EN  ·  Recarga: {def.CooldownSeconds:0.##}s  ·  8 Fases VFX/UI",
-                                        $"Cost: {def.EnergyCost:0} EN  ·  Cooldown: {def.CooldownSeconds:0.##}s  ·  8 VFX/UI Phases")
-                : LocalizationCatalog.T($"Custo: 0 EN  ·  Recarga: {def.CooldownSeconds:0.##}s  ·  8 Fases VFX/UI",
-                                        $"Cost: 0 EN  ·  Cooldown: {def.CooldownSeconds:0.##}s  ·  8 VFX/UI Phases");
+            var chargeCh = _flightCtrl != null && SpaceWeaponChargeBank.IsChargeManagedWeapon(def.Id)
+                ? _flightCtrl.CombatState.WeaponCharges.GetChannel(def.Id)
+                : null;
+            if (chargeCh != null)
+            {
+                string ovTag = chargeCh.IsOverloaded
+                    ? LocalizationCatalog.T(" · SOBRECARGA!", " · OVERLOAD!")
+                    : "";
+                if (def.Id == MothershipSkillId.LaserTwin)
+                {
+                    float sustainSec = 100f / Math.Max(0.1f, SpaceWeaponChargeBank.ComputeLaserDrainPerSec(stats));
+                    _tooltipMetaLbl.text = LocalizationCatalog.T(
+                        $"Carga: {chargeCh.ChargePercent:0}%{ovTag}  ·  Contínuo: {sustainSec:0.#}s  ·  Recarga: {chargeCh.NormalRechargePerSec:0.#}%/s (Sobrecarga {chargeCh.OverloadRechargePerSec:0.#}%/s)",
+                        $"Charge: {chargeCh.ChargePercent:0}%{ovTag}  ·  Stream: {sustainSec:0.#}s  ·  Recharge: {chargeCh.NormalRechargePerSec:0.#}%/s (Overload {chargeCh.OverloadRechargePerSec:0.#}%/s)");
+                }
+                else if (def.Id == MothershipSkillId.MissileSalvo)
+                {
+                    _tooltipMetaLbl.text = LocalizationCatalog.T(
+                        $"Carga: {chargeCh.ChargePercent:0}% ({chargeCh.ReadyShots}/5){ovTag}  ·  20%/míssil  ·  Recarga: 10%/s (Sobrecarga 5%/s)",
+                        $"Charge: {chargeCh.ChargePercent:0}% ({chargeCh.ReadyShots}/5){ovTag}  ·  20%/missile  ·  Recharge: 10%/s (Overload 5%/s)");
+                }
+                else
+                {
+                    _tooltipMetaLbl.text = LocalizationCatalog.T(
+                        $"Carga: {chargeCh.ChargePercent:0}% ({chargeCh.ReadyShots}/7){ovTag}  ·  ~14,3%/mina  ·  Recarga: 8%/s (Sobrecarga 4%/s)",
+                        $"Charge: {chargeCh.ChargePercent:0}% ({chargeCh.ReadyShots}/7){ovTag}  ·  ~14.3%/mine  ·  Recharge: 8%/s (Overload 4%/s)");
+                }
+            }
+            else
+            {
+                _tooltipMetaLbl.text = def.EnergyCost > 0f
+                    ? LocalizationCatalog.T($"Custo: {def.EnergyCost:0} EN  ·  Recarga: {def.CooldownSeconds:0.##}s  ·  8 Fases VFX/UI",
+                                            $"Cost: {def.EnergyCost:0} EN  ·  Cooldown: {def.CooldownSeconds:0.##}s  ·  8 VFX/UI Phases")
+                    : LocalizationCatalog.T($"Custo: 0 EN  ·  Recarga: {def.CooldownSeconds:0.##}s  ·  8 Fases VFX/UI",
+                                            $"Cost: 0 EN  ·  Cooldown: {def.CooldownSeconds:0.##}s  ·  8 VFX/UI Phases");
+            }
             _tooltipDescLbl.text = isEn ? def.DescriptionEn : def.DescriptionPt;
 
             var phases = MothershipLoadoutSystem.GetSkillPhaseNames(def.Id, isEn);
@@ -1482,9 +1460,6 @@ namespace PlanetDiscover.Presentation.UI
             _mineStyleSheet = Resources.Load<StyleSheet>(SpaceFlightWorld3DController.MineOverlayUssResource);
             if (_mineStyleSheet != null)
                 _container.styleSheets.Add(_mineStyleSheet);
-            _cosmicSandStyleSheet = Resources.Load<StyleSheet>(CosmicSandBarUssResource);
-            if (_cosmicSandStyleSheet != null)
-                _container.styleSheets.Add(_cosmicSandStyleSheet);
             hostRoot.Add(_container);
 
             // ==================== CAMADA CSS/USS DE BURACO DE MINHOCA, COROA SOLAR, BURACO NEGRO/MAGNETOSFERA & EXPLOSÃO DAS MINAS ====================
@@ -1993,7 +1968,20 @@ namespace PlanetDiscover.Presentation.UI
             _warningPill.style.fontSize = 12;
             _warningPill.style.unityFontStyleAndWeight = FontStyle.Bold;
             _warningPill.style.backgroundColor = new Color(0.22f, 0.05f, 0.06f, 0.92f);
-            _warningPill.style.paddingLeft = 14; _warningPill.style.paddingRight = 14;
+            var warnIcon = CosmicUi.CreateInlineImageIcon(CosmicUi.IconUiWarningOverload, 16f, "SpaceWarningPillIcon");
+            if (warnIcon != null)
+            {
+                warnIcon.style.position = Position.Absolute;
+                warnIcon.style.left = 10;
+                warnIcon.style.top = 5;
+                _warningPill.Add(warnIcon);
+                _warningPill.style.paddingLeft = 32;
+            }
+            else
+            {
+                _warningPill.style.paddingLeft = 14;
+            }
+            _warningPill.style.paddingRight = 14;
             _warningPill.style.paddingTop = 5; _warningPill.style.paddingBottom = 5;
             _warningPill.style.marginBottom = 6;
             _warningPill.style.borderTopLeftRadius = 8; _warningPill.style.borderTopRightRadius = 8;
@@ -2111,147 +2099,6 @@ namespace PlanetDiscover.Presentation.UI
             _tooltipPhasesLbl.style.borderTopWidth = 1f;
             _tooltipPhasesLbl.style.borderTopColor = new Color(0.24f, 0.66f, 0.88f, 0.38f);
             tooltipBody.Add(_tooltipPhasesLbl);
-
-            // Faixa AAA Sagrada de Recarga Suave & Harmoniosa + Telemetria 8 Fases com Areia Cósmica Fluídica (%)
-            _phaseRibbonCard = new VisualElement { name = "SpaceLive8PhaseRibbon" };
-            _phaseRibbonCard.pickingMode = PickingMode.Ignore;
-            _phaseRibbonCard.AddToClassList("cosmic-sand-ribbon");
-            _phaseRibbonCard.style.display = DisplayStyle.None;
-            centerWrap.Add(_phaseRibbonCard);
-
-            // Moldura externa AAA 9-slice com cantoneiras de diamante sagrado (hud_frame_sacred_phase_panel)
-            _phaseRibbonPanelFrame = new VisualElement { name = "SpaceSacredPhasePanelFrame" };
-            _phaseRibbonPanelFrame.pickingMode = PickingMode.Ignore;
-            _phaseRibbonPanelFrame.AddToClassList("cosmic-sand-panel-frame");
-            var panelFrameTex = LoadSpaceArt(SacredPhasePanelFrameTextureResource);
-            if (panelFrameTex != null)
-            {
-                _phaseRibbonPanelFrame.style.backgroundImage = new StyleBackground(panelFrameTex);
-                _phaseRibbonPanelFrame.style.unitySliceLeft = 124;
-                _phaseRibbonPanelFrame.style.unitySliceRight = 124;
-                _phaseRibbonPanelFrame.style.unitySliceTop = 88;
-                _phaseRibbonPanelFrame.style.unitySliceBottom = 88;
-                _phaseRibbonPanelFrame.style.unitySliceScale = 0.25f;
-            }
-            _phaseRibbonCard.Add(_phaseRibbonPanelFrame);
-
-            var bodyRow = new VisualElement { name = "SpaceCosmicSandBodyRow" };
-            bodyRow.pickingMode = PickingMode.Ignore;
-            bodyRow.AddToClassList("cosmic-sand-body-row");
-            _phaseRibbonCard.Add(bodyRow);
-
-            // Medalhão vetorial 60fps com Geometria Sagrada específica (Metatron/Merkaba no Escudo, Flor da Vida na Cura)
-            _phaseRibbonSigilBadge = new SacredFieldSigilBadgeElement();
-            bodyRow.Add(_phaseRibbonSigilBadge);
-
-            var contentCol = new VisualElement { name = "SpaceCosmicSandContentCol" };
-            contentCol.pickingMode = PickingMode.Ignore;
-            contentCol.AddToClassList("cosmic-sand-content-col");
-            bodyRow.Add(contentCol);
-
-            // Linha 1: [Hotkey] NOME + FASE X/8 à esquerda | TIMER + % à direita (zero quebra/sobreposição!)
-            var phaseHdrRow = new VisualElement { name = "SpaceCosmicSandHeader" };
-            phaseHdrRow.pickingMode = PickingMode.Ignore;
-            phaseHdrRow.AddToClassList("cosmic-sand-header");
-            contentCol.Add(phaseHdrRow);
-
-            var phaseHdrLeft = new VisualElement { name = "SpaceCosmicSandHeaderLeft" };
-            phaseHdrLeft.pickingMode = PickingMode.Ignore;
-            phaseHdrLeft.AddToClassList("cosmic-sand-header-left");
-            phaseHdrRow.Add(phaseHdrLeft);
-
-            _phaseRibbonHotkeyChip = new Label("[3]") { name = "SpaceCosmicSandHotkeyChip" };
-            _phaseRibbonHotkeyChip.pickingMode = PickingMode.Ignore;
-            _phaseRibbonHotkeyChip.AddToClassList("cosmic-sand-hotkey-chip");
-            phaseHdrLeft.Add(_phaseRibbonHotkeyChip);
-
-            _phaseRibbonTitle = new Label("CAMPO FORÇA") { name = "SpaceCosmicSandTitle" };
-            _phaseRibbonTitle.pickingMode = PickingMode.Ignore;
-            _phaseRibbonTitle.AddToClassList("cosmic-sand-title");
-            phaseHdrLeft.Add(_phaseRibbonTitle);
-
-            _phaseRibbonPhasePill = new Label("FASE 1/8") { name = "SpaceCosmicSandPhasePill" };
-            _phaseRibbonPhasePill.pickingMode = PickingMode.Ignore;
-            _phaseRibbonPhasePill.AddToClassList("cosmic-sand-phase-pill");
-            phaseHdrLeft.Add(_phaseRibbonPhasePill);
-
-            var phaseHdrRight = new VisualElement { name = "SpaceCosmicSandHeaderRight" };
-            phaseHdrRight.pickingMode = PickingMode.Ignore;
-            phaseHdrRight.AddToClassList("cosmic-sand-header-right");
-            phaseHdrRow.Add(phaseHdrRight);
-
-            _phaseRibbonTimerChip = new Label("0.0s") { name = "SpaceCosmicSandTimerChip" };
-            _phaseRibbonTimerChip.pickingMode = PickingMode.Ignore;
-            _phaseRibbonTimerChip.AddToClassList("cosmic-sand-timer-chip");
-            phaseHdrRight.Add(_phaseRibbonTimerChip);
-
-            _phaseRibbonPctPill = new Label("0%") { name = "SpaceCosmicSandPctPill" };
-            _phaseRibbonPctPill.pickingMode = PickingMode.Ignore;
-            _phaseRibbonPctPill.AddToClassList("cosmic-sand-pct-pill");
-            phaseHdrRight.Add(_phaseRibbonPctPill);
-
-            // Linha 2 dedicada ao nome/efeito da fase atual (totalmente livre de colisão!)
-            var subtitleRow = new VisualElement { name = "SpaceCosmicSandSubtitleRow" };
-            subtitleRow.pickingMode = PickingMode.Ignore;
-            subtitleRow.AddToClassList("cosmic-sand-subtitle-row");
-            contentCol.Add(subtitleRow);
-
-            _phaseRibbonStepLbl = new Label { name = "SpaceCosmicSandStep" };
-            _phaseRibbonStepLbl.pickingMode = PickingMode.Ignore;
-            _phaseRibbonStepLbl.AddToClassList("cosmic-sand-step");
-            subtitleRow.Add(_phaseRibbonStepLbl);
-
-            // Canaleta AAA: Moldura Metálica 9-Slice + Câmara de Vidro com Areia Cósmica Fluídica (Painter2D)
-            var sandBarShell = new VisualElement { name = "SpaceCosmicSandBarShell" };
-            sandBarShell.pickingMode = PickingMode.Ignore;
-            sandBarShell.AddToClassList("cosmic-sand-bar-shell");
-            contentCol.Add(sandBarShell);
-
-            var sandChamber = new VisualElement { name = "SpaceCosmicSandChamber" };
-            sandChamber.pickingMode = PickingMode.Ignore;
-            sandChamber.AddToClassList("cosmic-sand-chamber");
-            sandBarShell.Add(sandChamber);
-
-            _cosmicSandBar = new CosmicSandProgressBarElement();
-            sandChamber.Add(_cosmicSandBar);
-
-            // 8 micro-nós harmônicos discretos das fases ao longo da base interna da câmara
-            var phaseRail = new VisualElement { name = "SpaceCosmicSandPhaseRail" };
-            phaseRail.pickingMode = PickingMode.Ignore;
-            phaseRail.AddToClassList("cosmic-sand-phase-rail");
-            sandChamber.Add(phaseRail);
-
-            _phaseRibbonSegments = new VisualElement[MothershipLoadoutSystem.PhasesPerSkill];
-            for (int seg = 0; seg < _phaseRibbonSegments.Length; seg++)
-            {
-                var el = new VisualElement { name = $"SpaceCosmicSandPhasePip_{seg}" };
-                el.pickingMode = PickingMode.Ignore;
-                el.AddToClassList("cosmic-sand-phase-pip");
-                if (seg == _phaseRibbonSegments.Length - 1)
-                    el.AddToClassList("cosmic-sand-phase-pip--last");
-                phaseRail.Add(el);
-                _phaseRibbonSegments[seg] = el;
-            }
-
-            _cosmicSandCenterLbl = new Label("0%") { name = "SpaceCosmicSandCenterReadout" };
-            _cosmicSandCenterLbl.pickingMode = PickingMode.Ignore;
-            _cosmicSandCenterLbl.AddToClassList("cosmic-sand-center-label");
-            sandChamber.Add(_cosmicSandCenterLbl);
-
-            _cosmicSandFrameOverlay = new VisualElement { name = "SpaceCosmicSandFrameBezel" };
-            _cosmicSandFrameOverlay.pickingMode = PickingMode.Ignore;
-            _cosmicSandFrameOverlay.AddToClassList("cosmic-sand-frame-overlay");
-            var sandFrameTex = LoadSpaceArt(CosmicSandBarFrameTextureResource);
-            if (sandFrameTex != null)
-            {
-                _cosmicSandFrameOverlay.style.backgroundImage = new StyleBackground(sandFrameTex);
-                _cosmicSandFrameOverlay.style.unitySliceLeft = 250;
-                _cosmicSandFrameOverlay.style.unitySliceRight = 250;
-                _cosmicSandFrameOverlay.style.unitySliceTop = 38;
-                _cosmicSandFrameOverlay.style.unitySliceBottom = 38;
-                _cosmicSandFrameOverlay.style.unitySliceScale = 0.22f;
-            }
-            sandBarShell.Add(_cosmicSandFrameOverlay);
 
             // --- Controle Flutuante Contextual de Detonação Remota [H] para Minas Cósmicas Flutuantes ---
             _mineRemoteDock = new VisualElement { name = "SpaceMineRemoteDock" };
@@ -2427,6 +2274,11 @@ namespace PlanetDiscover.Presentation.UI
                 var btn = new Button(() =>
                 {
                     UIInputBlocker.SwallowPointer();
+                    if (capturedId == MothershipSkillId.LaserTwin && _flightCtrl != null && _flightCtrl.IsDualLaserBeamActive)
+                    {
+                        RefreshNow();
+                        return;
+                    }
                     _flightCtrl?.TriggerShipSkill(capturedId);
                     RefreshNow();
                 }) { name = "SpaceSkillBtn_" + sk.Id, focusable = false };
@@ -2451,6 +2303,20 @@ namespace PlanetDiscover.Presentation.UI
                 btn.style.borderTopLeftRadius = 8; btn.style.borderTopRightRadius = 8;
                 btn.style.borderBottomLeftRadius = 8; btn.style.borderBottomRightRadius = 8;
 
+                if (capturedId == MothershipSkillId.LaserTwin)
+                {
+                    btn.RegisterCallback<PointerDownEvent>(evt =>
+                    {
+                        if (evt.button == 0)
+                        {
+                            UIInputBlocker.SwallowPointer();
+                            _flightCtrl?.SetHudContinuousLaserHold(true);
+                        }
+                    });
+                    btn.RegisterCallback<PointerUpEvent>(_ => _flightCtrl?.SetHudContinuousLaserHold(false));
+                    btn.RegisterCallback<PointerCancelEvent>(_ => _flightCtrl?.SetHudContinuousLaserHold(false));
+                }
+
                 btn.RegisterCallback<PointerEnterEvent>(_ =>
                 {
                     _hoveredSkill = capturedId;
@@ -2458,6 +2324,8 @@ namespace PlanetDiscover.Presentation.UI
                 });
                 btn.RegisterCallback<PointerLeaveEvent>(_ =>
                 {
+                    if (capturedId == MothershipSkillId.LaserTwin)
+                        _flightCtrl?.SetHudContinuousLaserHold(false);
                     if (_hoveredSkill == capturedId)
                     {
                         _hoveredSkill = null;
@@ -2519,7 +2387,7 @@ namespace PlanetDiscover.Presentation.UI
                 keyLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 2f, color = Color.black };
                 topOverlay.Add(keyLbl);
 
-                // Base: scrim translúcido para legibilidade AAA do nome + custo/recarga + barra de buff ativa
+                // Base: scrim translúcido para legibilidade AAA do nome + custo/recarga + barra de carga/buff ativa
                 var bottomOverlay = new VisualElement();
                 bottomOverlay.pickingMode = PickingMode.Ignore;
                 bottomOverlay.style.paddingLeft = 4; bottomOverlay.style.paddingRight = 4;
@@ -2536,21 +2404,28 @@ namespace PlanetDiscover.Presentation.UI
                 nameLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 2f, color = Color.black };
                 bottomOverlay.Add(nameLbl);
 
-                var costLbl = new Label(sk.EnergyCost > 0f ? $"{sk.EnergyCost:0} EN" : "+HP/EN");
+                string initialCostTxt = sk.Id == MothershipSkillId.LaserTwin
+                    ? "100%"
+                    : (sk.Id == MothershipSkillId.MissileSalvo
+                        ? $"100% · {SpaceWeaponChargeBank.MissileMaxConsecutiveShots}/{SpaceWeaponChargeBank.MissileMaxConsecutiveShots}"
+                        : (sk.Id == MothershipSkillId.CosmicMine
+                            ? $"100% · {SpaceWeaponChargeBank.MineMaxConsecutiveShots}/{SpaceWeaponChargeBank.MineMaxConsecutiveShots}"
+                            : (sk.EnergyCost > 0f ? $"{sk.EnergyCost:0} EN" : "+HP/EN")));
+                var costLbl = new Label(initialCostTxt);
                 costLbl.pickingMode = PickingMode.Ignore;
                 costLbl.style.fontSize = 9;
                 costLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 costLbl.style.color = new Color(0.56f, 0.92f, 1.00f);
                 bottomOverlay.Add(costLbl);
 
-                // Barra de duração de buff ativo na borda inferior do slot
+                // Barra de carga % / duração de buff ativo na borda inferior do slot
                 var buffBarFill = new VisualElement();
                 buffBarFill.pickingMode = PickingMode.Ignore;
                 buffBarFill.style.position = Position.Absolute;
                 buffBarFill.style.left = 0;
                 buffBarFill.style.bottom = 0;
                 buffBarFill.style.height = 3;
-                buffBarFill.style.width = Length.Percent(0);
+                buffBarFill.style.width = Length.Percent(SpaceWeaponChargeBank.IsChargeManagedWeapon(sk.Id) ? 100 : 0);
                 buffBarFill.style.backgroundColor = new Color(0.22f, 0.92f, 1.00f);
                 btn.Add(buffBarFill);
 

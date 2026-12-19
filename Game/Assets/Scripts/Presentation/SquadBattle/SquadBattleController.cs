@@ -483,7 +483,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (ev.Faction == Human) _hud.PushAlert("★ " + ev.Text, new Color(1f, 0.88f, 0.42f));
                     break;
                 case SquadEventType.WaveSpawned:
-                    if (ev.Faction == Human) _hud.PushAlert("🌊 " + ev.Text, new Color(0.55f, 0.96f, 1f));
+                    if (ev.Faction == Human) _hud.PushAlert("" + ev.Text, new Color(0.55f, 0.96f, 1f));
                     break;
                 case SquadEventType.BuildingComplete:
                     if (ev.Faction == Human) _hud.PushAlert("Construção concluída: " + ev.Text, new Color(0.6f, 1f, 0.75f));
@@ -797,7 +797,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             else
             {
                 var u = en.Unit;
-                stats = "Dano " + Sim.EffectiveDamage(en) + " (" + AttackTypePt(u.AttackType) + ")   Armadura " + Sim.EffectiveArmor(en).ToString("0.#") + " (" + ArmorTypePt(u.ArmorType) + ")\nAlcance " + u.AttackRange.ToString("0.#") + "   Velocidade " + u.MoveSpeed.ToString("0.#") + (u.IsFlying ? "   ✈ AÉREA" : "") + (en.IsWorker && en.Carry > 0 ? "   Carregando " + en.Carry : "");
+                stats = "Dano " + Sim.EffectiveDamage(en) + " (" + AttackTypePt(u.AttackType) + ")   Armadura " + Sim.EffectiveArmor(en).ToString("0.#") + " (" + ArmorTypePt(u.ArmorType) + ")\nAlcance " + u.AttackRange.ToString("0.#") + "   Velocidade " + u.MoveSpeed.ToString("0.#") + (u.IsFlying ? "   AÉREA" : "") + (en.IsWorker && en.Carry > 0 ? "   Carregando " + en.Carry : "");
                 if (en.IsHero)
                 {
                     int lvl = en.Level;

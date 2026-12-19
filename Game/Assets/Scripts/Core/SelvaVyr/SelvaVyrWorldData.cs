@@ -269,11 +269,12 @@ namespace PlanetDiscover.Core.SelvaVyr
         {
             if (IsVenomLagoonOrGorge(x, z)) return -5.4f;
 
+            // Borda aberta em declive suave até o vale infinito de copas e névoa (sem paredões!)
             float edgeX = Math.Max(0f, Math.Abs(x) - 168f);
             float edgeZ = Math.Max(0f, Math.Abs(z) - 178f);
-            float rim = (edgeX + edgeZ) * 0.44f;
-            float organicUndulation = (float)(Math.Sin(x * 0.048) * Math.Cos(z * 0.048) * 1.6 + Math.Sin((x - z) * 0.024) * 1.2);
-            return -2.4f + rim + organicUndulation;
+            float openDrop = Math.Min(4.5f, (edgeX + edgeZ) * 0.08f);
+            float organicUndulation = (float)(Math.Sin(x * 0.048) * Math.Cos(z * 0.048) * 1.35 + Math.Sin((x - z) * 0.024) * 1.0);
+            return -2.4f - openDrop + organicUndulation;
         }
 
         /// <summary>

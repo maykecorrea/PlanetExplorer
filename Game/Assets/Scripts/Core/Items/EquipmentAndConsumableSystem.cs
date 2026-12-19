@@ -1002,6 +1002,43 @@ namespace PlanetDiscover.Core.Items
         ///   concedem impulso de CT (estimulantes) e purificam debuffs negativos conforme seu perfil;
         /// - Nunca restaura Mana gasta (Mana só volta ao dormir no acampamento ou na nave, ou com Poção de Mana).
         /// </summary>
+        /// <summary>Comidas e bebidas (ItemCategory.Food) elegíveis para consumo imediato no duplo-clique (2×).</summary>
+        public static bool IsDirectDoubleClickFoodOrDrink(ItemDefinition def)
+        {
+            return def != null && def.Category == ItemCategory.Food;
+        }
+
+        /// <summary>
+        /// Consumíveis elegíveis para uso imediato no duplo-clique (2×) do inventário:
+        /// poções (exceto Poção do Esquecimento para evitar reset acidental), suprimentos médicos,
+        /// comidas e bebidas.
+        /// </summary>
+        public static bool IsDirectDoubleClickConsumable(ItemDefinition def)
+        {
+            if (def == null) return false;
+            if (def.Category == ItemCategory.Food) return true;
+            if (string.Equals(def.Id, "pot_oblivion", StringComparison.OrdinalIgnoreCase)) return false;
+            return PotionBuffSystem.IsBuffPotion(def.Id) || def.IsMedicalSupply;
+        }
+
+        /// <summary>
+        /// Verifica se a unidade já possui um buff ativo da mesma família culinária/bebida (ou especial do mesmo canal).
+        /// </summary>
+        public static bool TryGetActiveSameFamilyFoodBuff(CombatUnitState unit, string foodItemId, out ActiveFoodBuff existing)
+        {
+            existing = null;
+            if (unit == null || string.IsNullOrEmpty(foodItemId) || unit.ActiveFoodBuffs == null) return false;
+            var def = ItemCatalog.Get(foodItemId);
+            if (def == null || def.Category != ItemCategory.Food) return false;
+
+            string familyId = ItemCatalog.GetBaseFoodFamilyId(foodItemId);
+            existing = unit.ActiveFoodBuffs.Find(b =>
+                b != null && b.RemainingSeconds > 0f &&
+                (string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), familyId, StringComparison.OrdinalIgnoreCase)
+                 || (def.IsSpecialFood && b.IsSpecialFood && b.IsDrink == def.IsDrink)));
+            return existing != null;
+        }
+
         public static bool EatBuffFood(CombatUnitState unit, string foodItemId, InventorySystem inv, out string reason)
         {
             if (unit == null || !unit.IsAlive)
@@ -1049,16 +1086,12 @@ namespace PlanetDiscover.Core.Items
             }
 
             string familyId = ItemCatalog.GetBaseFoodFamilyId(foodItemId);
-            if (grantsCombatBuff && !needsSurvivalRefill && !canCleanse && !needsCt && unit.ActiveFoodBuffs != null)
+            if (grantsCombatBuff && !needsSurvivalRefill && !canCleanse && !needsCt
+                && TryGetActiveSameFamilyFoodBuff(unit, foodItemId, out var existingFood))
             {
-                var existingFood = unit.ActiveFoodBuffs.Find(b =>
-                    b != null && b.RemainingSeconds > 0f &&
-                    (string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), familyId, StringComparison.OrdinalIgnoreCase)
-                     || (def.IsSpecialFood && b.IsSpecialFood && b.IsDrink == def.IsDrink)));
-                bool isUpgradingToSuperior = existingFood != null
-                    && def.IsSuperiorQuality
+                bool isUpgradingToSuperior = def.IsSuperiorQuality
                     && !ItemCatalog.IsSuperiorFoodId(existingFood.FoodId);
-                if (existingFood != null && !isUpgradingToSuperior)
+                if (!isUpgradingToSuperior)
                 {
                     reason = def.IsDrink
                         ? LocalizationCatalog.T(

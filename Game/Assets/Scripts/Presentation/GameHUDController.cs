@@ -337,7 +337,7 @@ namespace PlanetDiscover.Presentation
         public void Initialize(GameBootstrapController controller)
         {
             _ctrl = controller;
-            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             if (_font == null) _font = Font.CreateDynamicFontFromOSFont("Arial", 16);
 
             EnsureEventSystem();
@@ -799,7 +799,7 @@ namespace PlanetDiscover.Presentation
 
         private void NotifyPlanetaryBaseLocked()
         {
-            const string msg = "🌍 Tela da Base Planetária reservada! Conquiste seu 1º planeta na galáxia para desbloquear Colônia & Produção.";
+            const string msg = "Tela da Base Planetária reservada! Conquiste seu 1º planeta na galáxia para desbloquear Colônia & Produção.";
             _ctrl?.Session?.Log(msg);
             _ctrl?.ExclusiveUI?.Feedback?.ShowToast(msg, PlanetDiscover.Presentation.UI.CombatFeedbackStyle.AchievementToast, 3.2f);
         }
@@ -1121,7 +1121,7 @@ namespace PlanetDiscover.Presentation
                     }
 
                     AddDrawerLabel("─── Guerra de Conquista & Módulos da Base ───");
-                    CreateButton(_drawerContent, "⚔ Conquista Planetária (Modo StarCraft: Base ANU vs Base Arconde)",
+                    CreateButton(_drawerContent, "Conquista Planetária (Modo StarCraft: Base ANU vs Base Arconde)",
                         new Color(0.56f, 0.22f, 0.18f), () => _ctrl.OpenPlanetaryConquestBriefing(activePlanet.PlanetId));
                     CreateButton(_drawerContent, "Cozinha da Base (Cozinhar Alimentos & Banquetes Especiais)",
                         new Color(0.54f, 0.36f, 0.14f), () => _ctrl.OpenBaseKitchenModal());
@@ -1229,7 +1229,7 @@ namespace PlanetDiscover.Presentation
                         {
                             CreateButton(_drawerContent, "[DEV] ✦ Arena Livre 360° (Patrulha)",
                                 new Color(0.18f, 0.44f, 0.58f), () => _ctrl.StartFreeRoamArenaBattle(false));
-                            CreateButton(_drawerContent, "[DEV] 🐉 Wyrm Abissal na Arena Livre 360°",
+                            CreateButton(_drawerContent, "[DEV] Wyrm Abissal na Arena Livre 360°",
                                 new Color(0.62f, 0.16f, 0.22f), () => _ctrl.StartFreeRoamArenaBattle(true));
                         }
 
@@ -1357,7 +1357,7 @@ namespace PlanetDiscover.Presentation
                         {
                             AddDrawerLabel($"─── Códice da Borboleta ({ms.UnlockedLifeLessons.Count} Lições) ───");
                             foreach (var lesson in ms.UnlockedLifeLessons)
-                                AddDrawerLabel($"  ◈ {lesson.LessonTitle}{(lesson.AwakenedViaThirdWay ? " [DESPERTO]" : "")}");
+                                AddDrawerLabel($"  {lesson.LessonTitle}{(lesson.AwakenedViaThirdWay ? " [DESPERTO]" : "")}");
                         }
                     }
                     else if (_missionSubTab == 1)
@@ -1514,7 +1514,7 @@ namespace PlanetDiscover.Presentation
                     {
                         AddDrawerLabel("─── Fila de Construção do Hangar ───");
                         foreach (var ord in s.Hangar.ProductionQueue)
-                            AddDrawerLabel($"  ⏳ {ord.ShipName}: {ord.RemainingSeconds:0.0}s restantes");
+                            AddDrawerLabel($"  {ord.ShipName}: {ord.RemainingSeconds:0.0}s restantes");
                     }
 
                     AddDrawerLabel("─── Naves no Hangar (Upgrades & Equipamentos) ───");

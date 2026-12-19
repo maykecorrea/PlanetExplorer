@@ -452,6 +452,7 @@ namespace PlanetDiscover.Presentation
             float footOffsetY = ComputeFootOffsetY(heroGo.transform);
             float groundY = SampleGroundY(spawnPos, fallbackSpawnPos.y, heroGo.transform, null);
             heroGo.transform.position = new Vector3(spawnPos.x, groundY + footOffsetY, spawnPos.z);
+            PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.RegisterLiveHero(heroGo.transform);
             Mark("foot");
             LastSpawnTimings = tl.ToString().Trim();
             LastSpawnMaxSliceMs = Math.Max(clk.MaxSlice, clk.FrameMs);

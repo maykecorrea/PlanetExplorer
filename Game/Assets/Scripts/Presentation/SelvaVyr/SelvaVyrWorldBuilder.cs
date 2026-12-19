@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.SelvaVyr;
+using PlanetDiscover.Core.World;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -22,6 +23,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
     {
         public GameObject WorldRoot;
         public SelvaVyrAssetLoadReport AssetReport;
+        public EndlessHorizonVistaController HorizonVista;
+        public ProceduralFoliageCarpetController FoliageCarpet;
         public readonly List<SelvaVyrInteractableStation> Interactables = new List<SelvaVyrInteractableStation>();
         public readonly Dictionary<SelvaVyrInteractKind, Renderer> MotherFlowerBeacons = new Dictionary<SelvaVyrInteractKind, Renderer>();
         public readonly Dictionary<string, GameObject> ChestRoots = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
@@ -55,11 +58,46 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             result.WorldRoot = root;
 
             ConfigureAtmosphereAndLighting(root.transform);
+            result.HorizonVista = EndlessHorizonVistaController.Attach(
+                root.transform,
+                EndlessHorizonBiome.Phase6_SelvaVyrCanopyHorizon,
+                Vector3.zero,
+                applySkybox: true,
+                addSkyFillLight: true);
             BuildJungleRavineTerrain(root.transform);
             BuildLivingRootDecksAndWalkways(root.transform);
             BuildVenomLagoonsWaterfallsAndAcidPools(root.transform, result);
             BuildColossalCanopySkyAndJellyfish(root.transform, result);
             BuildGoldenPollenAndToxicMistParticles(root.transform);
+
+            var timberRoot = new GameObject("SelvaVyr_TimberWalkways_AAA");
+            timberRoot.transform.SetParent(root.transform, false);
+            WeatheredTimberWalkwayBuilder.BuildBoardwalk(
+                timberRoot.transform,
+                "SV_Boardwalk_SwampDock",
+                new Vector3(0f, 0f, -158f),
+                new Vector3(0f, 0f, -146f),
+                widthMeters: 3.8f,
+                GroundCarpetBiome.SelvaVyrRainforest,
+                (x, z) => 0f,
+                addLowRailings: true,
+                addEndAprons: true,
+                addSideAprons: true,
+                addWalkableCollider: false,
+                deckElevationAboveGround: 0.04f);
+
+            result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
+                root.transform,
+                GroundCarpetBiome.SelvaVyrRainforest,
+                new Bounds(Vector3.zero, new Vector3(380f, 28f, 380f)),
+                (x, z) => SelvaVyrWorldData.SampleTerrainVisualY(x, z),
+                isExcluded: (x, z) =>
+                {
+                    if (SelvaVyrWorldData.IsVenomLagoonOrGorge(x, z)) return true;
+                    SelvaVyrWorldData.SampleWalkableFloorY(x, z, out bool walkable);
+                    return walkable;
+                },
+                maxTotalInstances: 12000);
 
             // Popula todos os slots 3D reais / plug-and-play (90+ slots!)
             var slotsHost = new GameObject("SelvaVyr_DropInAssets_3D");
@@ -453,6 +491,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                             new Color(0.68f, 0.24f, 0.96f, 1f), 0.1f, 0.9f,
                             new Color(0.68f, 0.22f, 0.98f) * 2.6f));
                         built.MotherFlowerBeacons[spec.InteractKind] = mr;
+                        PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                            pop.RootObject, PlanetDiscover.Core.World.EtherealMistTheme.EmeraldGrove, 0.92f, 0.80f);
                         break;
                     }
 
@@ -483,6 +523,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     case SelvaVyrInteractKind.LifeCrystalAltar:
                         built.LifeCrystalAltarRoot = pop.RootObject;
                         AddPointLight(pop.RootObject.transform, "LifeCrystalEmeraldGlow", new Vector3(0f, 2.6f, 0f), new Color(0.20f, 0.96f, 0.48f), 4.0f, 28f);
+                        PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                            pop.RootObject, PlanetDiscover.Core.World.EtherealMistTheme.EmeraldGrove, 1.22f, 0.98f);
                         break;
 
                     case SelvaVyrInteractKind.NyraCompanion:

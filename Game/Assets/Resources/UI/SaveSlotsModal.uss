@@ -13,6 +13,7 @@
     justify-content: center;
     align-items: center;
     background-color: rgba(2, 5, 13, 0.84);
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
     opacity: 1;
     transition-property: opacity;
@@ -192,6 +193,7 @@
 }
 
 .pd-save-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 19px;
     letter-spacing: 1.6px;
@@ -535,6 +537,7 @@
 }
 
 .pd-save-slot-roman {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 18px;
     color: #7ea0c4;
@@ -580,35 +583,29 @@
 
 .pd-save-portrait-wrap {
     position: relative;
-    width: 60px;
-    height: 60px;
+    width: 66px;
+    height: 66px;
     margin-right: 14px;
     flex-shrink: 0;
     justify-content: center;
     align-items: center;
-}
-
-.pd-save-portrait-clip {
-    width: 46px;
-    height: 46px;
-    border-radius: 999px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
     overflow: hidden;
-    background-color: rgba(5, 10, 22, 0.96);
-    justify-content: center;
-    align-items: center;
 }
 
 .pd-save-portrait-img {
-    width: 46px;
-    height: 46px;
-    background-size: cover;
-    background-position: center top;
-    background-repeat: no-repeat;
+    width: 66px;
+    height: 66px;
+    border-width: 0;
+    border-radius: 0;
+    background-color: rgba(0, 0, 0, 0);
 }
 
 .pd-save-portrait-empty-icon {
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
     background-size: contain;
     background-position: center;
     background-repeat: no-repeat;
@@ -619,33 +616,28 @@
     opacity: 0.85;
 }
 
-.pd-save-portrait-medallion {
-    position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    background-size: 100% 100%;
-    background-position: center;
-    background-repeat: no-repeat;
-}
-
-.pd-save-level-badge {
-    position: absolute;
-    bottom: -1px;
-    align-self: center;
-    padding: 1px 7px;
+.pd-save-level-pill {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
+    padding: 0 8px;
+    margin-right: 6px;
     border-radius: 5px;
-    background-color: rgba(14, 10, 4, 0.96);
+    background-color: rgba(18, 13, 5, 0.94);
     border-width: 1px;
-    border-color: #f2c968;
+    border-color: rgba(242, 201, 104, 0.86);
+    flex-shrink: 0;
 }
 
-.pd-save-level-badge-text {
-    font-size: 9px;
+.pd-save-level-pill-text {
+    font-size: 9.5px;
     -unity-font-style: bold;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.9px;
     color: #ffe8a2;
+    margin: 0;
+    padding: 0;
     -unity-text-align: middle-center;
 }
 
@@ -668,6 +660,7 @@
 }
 
 .pd-save-hero-name {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 14.5px;
     letter-spacing: 0.9px;
@@ -683,6 +676,7 @@
 }
 
 .pd-save-hero-name--empty {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 13.5px;
     letter-spacing: 1.4px;
@@ -1087,6 +1081,7 @@
 }
 
 .pd-save-confirm-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 22px;
     letter-spacing: 1.5px;

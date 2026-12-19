@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.MiragemDeVidro;
+using PlanetDiscover.Core.World;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -22,6 +23,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
     {
         public GameObject WorldRoot;
         public MiragemAssetLoadReport AssetReport;
+        public EndlessHorizonVistaController HorizonVista;
+        public ProceduralFoliageCarpetController FoliageCarpet;
         public readonly List<MiragemInteractableStation> Interactables = new List<MiragemInteractableStation>();
         public readonly Dictionary<MiragemInteractKind, Renderer> ChessBeacons = new Dictionary<MiragemInteractKind, Renderer>();
         public readonly Dictionary<string, GameObject> ChestRoots = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
@@ -57,12 +60,30 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             result.WorldRoot = root;
 
             ConfigureAtmosphereAndLighting(root.transform);
+            result.HorizonVista = EndlessHorizonVistaController.Attach(
+                root.transform,
+                EndlessHorizonBiome.Phase5_MiragemMirrorHorizon,
+                Vector3.zero,
+                applySkybox: true,
+                addSkyFillLight: true);
             BuildVitrifiedDesertTerrain(root.transform);
             BuildMarbleDecksChessboardAndBridges(root.transform);
             BuildColossalGoldenChains(root.transform);
             BuildMirrorSeaAndPsychicRifts(root.transform, result);
             BuildCelestialArmillarySkyAndPrism(root.transform, result);
             BuildLuminousSandAndMirageParticles(root.transform);
+            result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
+                root.transform,
+                GroundCarpetBiome.MiragemCrystalSteppe,
+                new Bounds(Vector3.zero, new Vector3(380f, 28f, 380f)),
+                (x, z) => MiragemWorldData.SampleTerrainVisualY(x, z),
+                isExcluded: (x, z) =>
+                {
+                    if (MiragemWorldData.IsMirrorAbyssChannel(x, z) || MiragemWorldData.IsPsychicMirageRift(x, z)) return true;
+                    MiragemWorldData.SampleWalkableFloorY(x, z, out bool walkable);
+                    return walkable;
+                },
+                maxTotalInstances: 9000);
 
             // Popula todos os 89 slots 3D reais / plug-and-play
             var slotsHost = new GameObject("MiragemDeVidro_DropInAssets_3D");
@@ -553,6 +574,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                             new Color(0.76f, 0.24f, 1.00f, 1f), 0.15f, 0.92f,
                             new Color(0.72f, 0.22f, 1.00f) * 2.8f));
                         built.ChessBeacons[spec.InteractKind] = mr;
+                        PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                            pop.RootObject, PlanetDiscover.Core.World.EtherealMistTheme.CosmicPortal, 0.90f, 0.75f);
                         break;
                     }
 
@@ -583,6 +606,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     case MiragemInteractKind.FutureCrystalAltar:
                         built.FutureCrystalAltarRoot = pop.RootObject;
                         AddPointLight(pop.RootObject.transform, "FutureCrystalGlow", new Vector3(0f, 2.5f, 0f), new Color(0.68f, 0.30f, 1.00f), 3.8f, 26f);
+                        PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                            pop.RootObject, PlanetDiscover.Core.World.EtherealMistTheme.TemporalAmethyst, 1.18f, 0.96f);
                         break;
 
                     case MiragemInteractKind.LucienCompanion:

@@ -4,6 +4,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
@@ -239,11 +240,25 @@ namespace PlanetDiscover.Presentation.Combat
             var vfxLayers = ResolveHeroVfxLayers();
             float circleR = s.IsAreaOfEffect ? Mathf.Clamp(SkillDeliveryRules.ForSlot(s).VisualRadiusMeters, 1.4f, 4.2f) : 1.5f;
             vfxLayers?.StartCastChannelLoop(s.SkillId, spec.CastAnimationSchool, s.Element, _activeCast.TotalCastSeconds, circleR);
+            if (SamuraiFlameBladeRules.ShouldUseSamuraiFlame(hero?.ArcanaClassId, s.SkillId))
+            {
+                var flamePal = SamuraiFlameBladeRules.ResolveForSkill(s.SkillId);
+                ResolveHeroWeaponCtrl()?.IgniteWeaponFlame(
+                    flamePal,
+                    SamuraiFlameBladeRules.ComputePreCastIgniteDuration(flamePal, _activeCast.TotalCastSeconds),
+                    isPreCastCharge: true);
+            }
             _host.CastBarHud?.BeginCastDisplay(_activeCast, s.DisplayName, s.OwnerClassId);
 
             Vector3 heroPos = _host.HeroTransform != null ? _host.HeroTransform.position : Vector3.zero;
             SfxBus.RaiseCastStart(s.SkillId, spec.CastAnimationSchool, heroPos, _activeCast.TotalCastSeconds);
             _host.HeroAnimator?.PlayCastChannelLoop(s.SkillId, spec.CastAnimationSchool, ResolveHeroIsFemale());
+        }
+
+        private CharacterWeaponAttachmentController ResolveHeroWeaponCtrl()
+        {
+            var tf = _host != null ? _host.HeroTransform : null;
+            return tf != null ? (tf.GetComponent<CharacterWeaponAttachmentController>() ?? tf.GetComponentInChildren<CharacterWeaponAttachmentController>(true)) : null;
         }
 
         private void TickActiveCast(float dt)
@@ -361,6 +376,7 @@ namespace PlanetDiscover.Presentation.Combat
                 _host.CastBarHud?.Hide();
             }
             ResolveHeroVfxLayers()?.CancelCastChannelLoop();
+            ResolveHeroWeaponCtrl()?.ExtinguishWeaponFlame(0.20f);
             _host.HeroAnimator?.CancelCastAnimation();
             _activeCast = null;
             _activeCastSlot = null;
@@ -397,6 +413,16 @@ namespace PlanetDiscover.Presentation.Combat
                     : (chor != null && !string.IsNullOrEmpty(chor.AnimationClip) ? chor.AnimationClip : _host.HeroAnimator.ActiveProfile?.CastDefaultClip);
                 if (!string.IsNullOrEmpty(clip))
                     _host.HeroAnimator.PlayTimedAction(clip, HeroMotionState.MagicCast1, 0.34f, s.SkillId, isSupport ? (Vector3?)null : aimPos, _fluidity.ComputeAnimBlendSeconds(), 0.8f, 2.2f, 1.0f);
+            }
+
+            if (SamuraiFlameBladeRules.ShouldUseSamuraiFlame(hero?.ArcanaClassId, s.SkillId))
+            {
+                var flamePal = SamuraiFlameBladeRules.ResolveForSkill(s.SkillId);
+                ResolveHeroWeaponCtrl()?.TriggerVolumetricFlameSwing(flamePal, 0.56f);
+                if (Application.isPlaying)
+                    PlanetDiscover.Presentation.Vfx.VolumetricFlameVfxLibrary.SpawnShapeForPalette(
+                        flamePal, heroPos, isSupport ? (heroPos + (heroTf != null ? heroTf.forward * 3f : Vector3.forward * 3f)) : aimPos,
+                        Mathf.Max(2.5f, spec.VisualRadiusMeters));
             }
 
             if (Application.isPlaying && _host.CoroutineHost != null)
@@ -472,16 +498,30 @@ namespace PlanetDiscover.Presentation.Combat
             _host.RefreshCombatHud();
         }
 
+        private RelativeArc ComputeHeroAttackArc(IWorldCombatTarget target)
+        {
+            if (_host == null || _host.HeroTransform == null || target == null)
+                return RelativeArc.Front;
+            Vector3 hp = _host.HeroTransform.position;
+            Vector3 tp = target.WorldPosition;
+            float targetYaw = target.Transform != null ? target.Transform.eulerAngles.y : 0f;
+            return TacticalTerrainRules.ComputeArc(hp.x, hp.z, tp.x, tp.z, targetYaw);
+        }
+
         private void ApplyOffensiveSkillHit(IWorldCombatTarget target, float offense, float powerMult, ClassSkillBarSlotData s)
         {
             var hero = _host.HeroUnit;
-            float critChance = Mathf.Clamp(0.22f + (hero != null ? hero.BonusCritChance : 0f), 0f, 0.85f);
+            var arc = ComputeHeroAttackArc(target);
+            int dex = hero != null ? hero.Dexterity : 0;
+            var posBonus = PositionalAttackTagRules.ResolveCombatBonus(arc, dex);
+            float arcMult = PositionalAttackTagRules.RollDirectionalDamageMultiplier(arc, dex, _rng);
+            float critChance = Mathf.Clamp(0.22f + (hero != null ? hero.BonusCritChance : 0f) + posBonus.BonusCritChance, 0f, 0.90f);
             bool crit = _rng.NextDouble() < critChance;
             float levelGap = CombatEarlyGameBalanceSystem.ComputeLevelGapDamageMultiplier(hero != null ? hero.Level : target.Level, target.Level);
-            float raw = Mathf.Max(25f, (offense * powerMult - target.Defense * 0.35f) * Mathf.Max(0.25f, levelGap));
+            float raw = Mathf.Max(25f, (offense * powerMult * arcMult - target.Defense * 0.35f) * Mathf.Max(0.25f, levelGap));
             if (crit) raw *= 1.55f;
 
-            target.ApplyDamageFromService(Mathf.RoundToInt(raw), crit, s.DisplayName, s.Element);
+            target.ApplyDamageFromService(Mathf.RoundToInt(raw), crit, s.DisplayName, s.Element, arc);
 
             if (target.Alive && s.InflictsStatus != StatusEffectType.None && !MapStatusRules.IsPositive(s.InflictsStatus) && MapStatusRules.IsSupportedOnMap(s.InflictsStatus))
             {
@@ -490,7 +530,7 @@ namespace PlanetDiscover.Presentation.Combat
                 if (dur > 0.05f && target.Statuses != null)
                 {
                     MapStatusRules.ApplyOrRefresh(target.Statuses, s.InflictsStatus, dur);
-                    FloatingDamageNumberSystem.Spawn(target.WorldPosition + Vector3.up * (target.VisualHeightMeters + 0.5f), 0, DamagePopupKind.Status, false, false, s.InflictsStatus.ToString().ToUpperInvariant());
+                    FloatingDamageNumberSystem.Spawn(target.WorldPosition + Vector3.up * (target.VisualHeightMeters + 0.95f), 0, DamagePopupKind.Status, false, false, s.InflictsStatus.ToString().ToUpperInvariant());
                 }
             }
         }
@@ -521,18 +561,50 @@ namespace PlanetDiscover.Presentation.Combat
                 string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_host.HeroAnimator, _comboStep, profile, out var motionState);
                 _host.HeroAnimator.PlayCycleAction(clip, motionState, Mathf.Min(0.32f, interval * 0.38f), interval, "basic_" + (_comboStep + 1), target.WorldPosition, _fluidity.ComputeAnimBlendSeconds());
             }
+            if ((profile == null || !profile.IsRanged) && SamuraiFlameBladeRules.ShouldUseSamuraiFlame(hero.ArcanaClassId))
+                ResolveHeroWeaponCtrl()?.TriggerVolumetricFlameSwing(SamuraiFlameBladeRules.ResolveForBasicStrike(_comboStep), Mathf.Min(0.46f, interval * 0.55f + 0.16f));
 
-            float offense = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, profile != null ? profile.ImpactElement : ElementType.Physical, usesMagicStat: false);
+            var arc = ComputeHeroAttackArc(target);
+            var posBonus = PositionalAttackTagRules.ResolveCombatBonus(arc, hero.Dexterity);
+            float arcMult = PositionalAttackTagRules.RollDirectionalDamageMultiplier(arc, hero.Dexterity, _rng);
+            float offense = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, profile != null ? profile.ImpactElement : ElementType.Physical, usesMagicStat: profile != null && profile.UsesMagicStat);
             float statusMult = hero.Statuses != null ? MapStatusRules.AttackMultiplier(hero.Statuses) : 1f;
-            float critChance = Mathf.Clamp(0.18f + hero.BonusCritChance, 0f, 0.85f);
+            float critChance = Mathf.Clamp(0.18f + hero.BonusCritChance + posBonus.BonusCritChance, 0f, 0.90f);
             bool crit = _rng.NextDouble() < critChance;
             float weave = _fluidity.ComputeFlowWeaveMultiplier(finisher, consumeCounter: true);
             float levelGap = CombatEarlyGameBalanceSystem.ComputeLevelGapDamageMultiplier(hero.Level, target.Level);
-            float raw = Mathf.Max(18f, (offense * 0.92f * weave * statusMult - target.Defense * 0.30f) * Mathf.Max(0.25f, levelGap));
+            float raw = Mathf.Max(18f, (offense * 0.92f * weave * statusMult * arcMult - target.Defense * 0.30f) * Mathf.Max(0.25f, levelGap));
             if (crit) raw *= 1.50f;
 
             _fluidity.RegisterBasicHit(_comboStep, crit);
-            target.ApplyDamageFromService(Mathf.RoundToInt(raw), crit, null, profile != null ? profile.ImpactElement : ElementType.Physical);
+
+            ElementType impactEl = profile != null ? profile.ImpactElement : ElementType.Physical;
+            if (profile != null && profile.IsRanged && Application.isPlaying && _host.CoroutineHost != null)
+            {
+                var runner = WeaponBasicProjectileRunner.EnsureFor(_host.CoroutineHost);
+                if (runner != null)
+                {
+                    var heroTf = _host.HeroTransform;
+                    var wpnCtrl = heroTf != null ? heroTf.GetComponentInChildren<CharacterWeaponAttachmentController>(true) : null;
+                    Vector3 aimPos = target.WorldPosition + Vector3.up * Mathf.Clamp(target.VisualHeightMeters * 0.55f, 0.9f, 2.2f);
+                    int totalRaw = Mathf.RoundToInt(raw);
+                    runner.LaunchWeaponBurst(
+                        profile,
+                        useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(heroTf, wpnCtrl, _host.HeroAnimator, profile, aimPos, useOffHand),
+                        aimPos,
+                        () => target.Alive ? target.WorldPosition + Vector3.up * Mathf.Clamp(target.VisualHeightMeters * 0.55f, 0.9f, 2.2f) : (Vector3?)null,
+                        (shotIdx, totalShots, _) =>
+                        {
+                            if (!target.Alive) return;
+                            int shotDmg = totalShots > 1 ? Mathf.Max(1, Mathf.RoundToInt(totalRaw / (float)totalShots)) : totalRaw;
+                            target.ApplyDamageFromService(shotDmg, crit, null, impactEl, arc);
+                        },
+                        _comboStep);
+                    return true;
+                }
+            }
+
+            target.ApplyDamageFromService(Mathf.RoundToInt(raw), crit, null, impactEl, arc);
             return true;
         }
 

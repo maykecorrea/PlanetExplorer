@@ -62,6 +62,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
         public float EquippedAttackSpeedBonusPercent;
         /// <summary>Cristais do Destino ativos do herói de origem (sincronizado em SyncFromCombatUnit).</summary>
         public PlanetDiscover.Core.Items.DestinyCrystalModifiers DestinyModifiers;
+        /// <summary>Bônus ativos da Matriz Astral de Passivas do herói de origem (sincronizado em SyncFromCombatUnit).</summary>
+        public AstralPassiveTotals AstralPassives;
         public float EquippedAllElementalResistBonusPercent;
         public float EquippedDebuffResistPercent;
         public float BonusCritChanceFromUnit;
@@ -138,6 +140,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             EquippedRing2Id = src.EquippedRing2Id ?? "";
             EquippedAttackSpeedBonusPercent = src.EquippedAttackSpeedBonusPercent;
             DestinyModifiers = PlanetDiscover.Core.Items.DestinyCrystalGems.EvaluateActive(src);
+            AstralPassives = AstralPassiveEvaluator.EvaluateTotals(src);
             EquippedAllElementalResistBonusPercent = src.EquippedAllElementalResistBonusPercent;
             EquippedDebuffResistPercent = src.EquippedDebuffResistPercent;
             BonusCritChanceFromUnit = src.BonusCritChance;
@@ -362,7 +365,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
             bool isDodge = false,
             bool isBlock = false,
             string skillId = null,
-            string customLabel = null)
+            string customLabel = null,
+            RelativeArc? attackArc = null)
         {
             if (target == null) return;
             PendingDamagePopupEvents.Add(new CombatDamagePopupEvent
@@ -380,7 +384,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 SkillId = skillId,
                 CustomLabel = customLabel,
                 WorldX = target.PositionX,
-                WorldZ = target.PositionZ
+                WorldZ = target.PositionZ,
+                AttackArc = attackArc
             });
             if (PendingDamagePopupEvents.Count > 96)
                 PendingDamagePopupEvents.RemoveAt(0);
@@ -520,6 +525,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             PlanetDiscover.Core.Items.DestinyCrystalGems.ApplyTo(gear, c.DestinyModifiers); // Cristais do Destino
             PlanetDiscover.Core.Items.ArmorSetEvaluator.ApplyToGearPassivesFromSlotIds(
                 c.EquippedHeadpieceId, c.EquippedArmorId, c.EquippedGlovesId, c.EquippedLegShinKneeId, c.EquippedFeetId, gear);
+            AstralPassiveEvaluator.ApplyTotalsToGearPassives(c.AstralPassives, gear);
             return gear;
         }
 
@@ -784,7 +790,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                                 c.AutoApproachEngagedTarget = CombatLogicSettings.Active.ClickEnemyAutoApproachAndAttack;
                                 c.AutoAttackTimer = Math.Min(c.AutoAttackTimer <= 0f ? 0.12f : c.AutoAttackTimer, 0.15f);
                                 OnLeaderAutoRetargeted?.Invoke(nextEnemy.UnitId);
-                                Log($"⚔ {c.Name} avançou automaticamente para o próximo alvo: {nextEnemy.Name}!");
+                                Log($"{c.Name} avançou automaticamente para o próximo alvo: {nextEnemy.Name}!");
                                 target = nextEnemy;
                             }
                         }
@@ -913,7 +919,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 var targetGear = EvaluateCombatantGear(unit);
                 if (GearPassiveEffectsEngine.IsStatusBlockedByGear(targetGear, type, _rng))
                 {
-                    Log($"🛡 RESISTÊNCIA DE EQUIPAMENTO! {unit.Name} resistiu a {type}!");
+                    Log($"RESISTÊNCIA DE EQUIPAMENTO! {unit.Name} resistiu a {type}!");
                     return;
                 }
             }
@@ -1320,7 +1326,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     monster.DashEndZ = destZ;
                     monster.DashElapsed = 0f;
                     monster.DashDuration = 0.65f;
-                    Log($"⚡ [{skill.DisplayName}] {monster.Name} deslizou rapidamente pelo campo de batalha!");
+                    Log($"[{skill.DisplayName}] {monster.Name} deslizou rapidamente pelo campo de batalha!");
                     return;
                 }
 
@@ -1330,7 +1336,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 if (TerrainMap != null) monster.InWater = TerrainMap.IsInWater(destX, destZ);
                 if (primaryTarget != null)
                     monster.FacingYawDeg = ComputeYawTowards(monster.PositionX, monster.PositionZ, primaryTarget.PositionX, primaryTarget.PositionZ, monster.FacingYawDeg);
-                Log($"✨ [{skill.DisplayName}] {monster.Name} piscou dimensionalmente para ({destX:0.0}, {destZ:0.0} · Alt +{monster.ElevationY:0.0}m)!");
+                Log($"[{skill.DisplayName}] {monster.Name} piscou dimensionalmente para ({destX:0.0}, {destZ:0.0} · Alt +{monster.ElevationY:0.0}m)!");
                 return;
             }
 
@@ -1343,7 +1349,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     monster.CurrentHp = Math.Min(monster.MaxHp, monster.CurrentHp + heal);
                     EmitDamagePopup(monster, monster, heal, ElementType.Light, isHeal: true, skillId: skill.SkillId);
                 }
-                Log($"🛡 [{skill.DisplayName}] {monster.Name} reforçou sua defesa ({skill.InflictsSelfStatus}/{skill.InflictsSelfStatus2}, +{heal} HP)!");
+                Log($"[{skill.DisplayName}] {monster.Name} reforçou sua defesa ({skill.InflictsSelfStatus}/{skill.InflictsSelfStatus2}, +{heal} HP)!");
                 return;
             }
 
@@ -1386,9 +1392,9 @@ namespace PlanetDiscover.Core.Combat.FFXI
             }
 
             if (skill.IsTailBackPunisher)
-                Log($"⚠ SPIKE FLAIL! {monster.Name} disparou {skill.DisplayName} punindo quem atacou pelas costas!");
+                Log($"SPIKE FLAIL! {monster.Name} disparou {skill.DisplayName} punindo quem atacou pelas costas!");
             else
-                Log($"⚡ [{skill.DisplayName}] {monster.Name} desencadeou técnica ({ElementDisplayNames.Pt(skill.Element)}) em {targets.Count} alvo(s)!");
+                Log($"[{skill.DisplayName}] {monster.Name} desencadeou técnica ({ElementDisplayNames.Pt(skill.Element)}) em {targets.Count} alvo(s)!");
 
             foreach (var hero in targets)
             {
@@ -1426,12 +1432,12 @@ namespace PlanetDiscover.Core.Combat.FFXI
                         if (heroView == RelativeArc.Front)
                         {
                             ApplyOrRefreshStatus(hero, skill.InflictsStatus, skill.StatusDuration);
-                            Log($"🗿 [OLHAR PETRIFICANTE] {hero.Name} encarou {monster.Name} de frente e sofreu {skill.InflictsStatus}!");
+                            Log($"[OLHAR PETRIFICANTE] {hero.Name} encarou {monster.Name} de frente e sofreu {skill.InflictsStatus}!");
                         }
                         else
                         {
                             ApplyOrRefreshStatus(hero, StatusEffectType.Slow, skill.StatusDuration);
-                            Log($"👁 {hero.Name} virou o rosto a tempo — evitou {skill.InflictsStatus} (sofreu apenas Slow)!");
+                            Log($"{hero.Name} virou o rosto a tempo — evitou {skill.InflictsStatus} (sofreu apenas Slow)!");
                         }
                     }
                     else if (skill.InflictsStatus != StatusEffectType.None)
@@ -1462,7 +1468,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             var delayRes = DelayAndHasteCalculator.Compute(dragon.WeaponDelay, dragon.Haste, dragon.IsDualWielding);
             dragon.AutoAttackTimer = Math.Max(1.8f, delayRes.FinalDelaySeconds);
             EmitMonsterActionEvent(dragon, null, "Skill", "ms_dragon_spike_flail", "mon_shock", ElementType.Physical);
-            Log($"⚠ SPIKE FLAIL! {dragon.Name} chicoteou a cauda punindo quem atacou pelas costas!");
+            Log($"SPIKE FLAIL! {dragon.Name} chicoteou a cauda punindo quem atacou pelas costas!");
             foreach (var hero in Combatants)
             {
                 if (!hero.IsPlayerTeam || !hero.IsAlive) continue;
@@ -1482,7 +1488,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             monster.AutoAttackTimer = Math.Max(1.8f, delayRes.FinalDelaySeconds);
             int dmg = Math.Max(60, (int)Math.Round(monster.WeaponDamage * tpScale));
             EmitMonsterActionEvent(monster, primaryTarget, "Skill", "tp_move", "mon_shock", ElementType.Physical);
-            Log($"⚠ [TP MOVE] {monster.Name} disparou {monster.MonsterTpMoveName} em {primaryTarget.Name}!");
+            Log($"[TP MOVE] {monster.Name} disparou {monster.MonsterTpMoveName} em {primaryTarget.Name}!");
             ApplyDamage(monster, primaryTarget, dmg, isPhysical: true, ignoreShadows: false);
         }
 
@@ -1500,8 +1506,10 @@ namespace PlanetDiscover.Core.Combat.FFXI
             bool isTrick = attacker.TrickAttackReady;
             FFXICombatant trickAlly = isTrick ? FindAllyInFrontForTrickAttack(attacker, target) : null;
 
-            // Vantagem real de Evasão/Acerto: atacar de baixo para cima contra Terreno Alto pode errar/ser esquivado!
-            float hitChance = Math.Max(0.45f, Math.Min(1.0f, 1.0f + adv.HitChanceBonus - adv.TargetEvasionBonus));
+            // Vantagem real de Evasão/Acerto: Terreno Alto + bônus equilibrados de Esquiva/Precisão da Matriz Astral
+            float astralHit = attacker?.AstralPassives != null ? attacker.AstralPassives.HitChanceBonus : 0f;
+            float astralEvade = target?.AstralPassives != null ? target.AstralPassives.EvasionBonus : 0f;
+            float hitChance = Math.Max(0.45f, Math.Min(1.0f, 1.0f + adv.HitChanceBonus + astralHit - adv.TargetEvasionBonus - astralEvade));
             if (!isSneakCrit && hitChance < 0.999f && _rng.NextDouble() > hitChance)
             {
                 EmitDamagePopup(target, attacker, 0, ElementType.Physical, isDodge: true);
@@ -1593,7 +1601,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             {
                 int pulseDmg = Math.Max(1, (int)Math.Round(finalDmg * 0.55f));
                 ApplyDamage(attacker, target, pulseDmg, isPhysical: true, ignoreShadows: false, element: ElementType.Physical);
-                Log($"⚡ PULSO DUPLO! {attacker.Name} disparou um golpe adicional ({pulseDmg} dano)!");
+                Log($"PULSO DUPLO! {attacker.Name} disparou um golpe adicional ({pulseDmg} dano)!");
             }
 
             if (trickAlly != null)
@@ -1638,7 +1646,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             }
             if (!attacker.IsRangedArchetype && ws.DamageType != WeaponSkillDamageType.Magical && !adv.CanMeleeReachVertically)
             {
-                Log($"⚠ BLOQUEIO VERTICAL! {attacker.Name} (Alt {attacker.ElevationY:0.0}m) não alcança {target.Name} (Alt {target.ElevationY:0.0}m) em melee — suba pela rampa ou use ataque à distância!");
+                Log($"BLOQUEIO VERTICAL! {attacker.Name} (Alt {attacker.ElevationY:0.0}m) não alcança {target.Name} (Alt {target.ElevationY:0.0}m) em melee — suba pela rampa ou use ataque à distância!");
                 return default;
             }
 
@@ -1734,7 +1742,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 int pulseDmg = Math.Max(1, (int)Math.Round(totalDmg * 0.50f));
                 ApplyDamage(attacker, target, pulseDmg, isPhysical: !wsIsMagical, ignoreShadows: true,
                     element: wsIsMagical ? ElementType.Cosmic : ElementType.Physical, skillId: wsId);
-                Log($"⚡ PULSO DUPLO! {attacker.Name} amplificou {ws.Name} (+{pulseDmg} dano)!");
+                Log($"PULSO DUPLO! {attacker.Name} amplificou {ws.Name} (+{pulseDmg} dano)!");
             }
 
             var scRes = SkillchainAndBurstEngine.ApplyWeaponSkillHit(
@@ -1902,7 +1910,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 {
                     int pulseDmg = Math.Max(1, (int)Math.Round(dmg * 0.50f));
                     ApplyDamage(caster, target, pulseDmg, isPhysical: false, ignoreShadows: true, element: element, skillId: spellSkillId);
-                    Log($"⚡ PULSO DUPLO ARCANA! {caster.Name} lançou um segundo pulso de {element} (+{pulseDmg} dano grátis)!");
+                    Log($"PULSO DUPLO ARCANA! {caster.Name} lançou um segundo pulso de {element} (+{pulseDmg} dano grátis)!");
                 }
             }
             else
@@ -1958,7 +1966,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                             burstTotal += dmg;
                         }
                     }
-                    Log($"⚡ TEMPESTADE SOBERANA! {caster.Name} expandiu Campo Elétrico de {field.Radius:0.0}m por {field.DurationSeconds:0}s (+35% dano e +2 Chains dentro da zona)!");
+                    Log($"TEMPESTADE SOBERANA! {caster.Name} expandiu Campo Elétrico de {field.Radius:0.0}m por {field.DurationSeconds:0}s (+35% dano e +2 Chains dentro da zona)!");
                     return Math.Max(1, burstTotal);
                 }
 
@@ -1975,7 +1983,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     int initDmg = Math.Max(85, (int)Math.Round(caster.Int * 1.35f));
                     ApplyDamage(caster, target, initDmg, isPhysical: false, ignoreShadows: true, element: ElementType.Lightning, skillId: id);
                     ApplyOrRefreshStatus(target, StatusEffectType.Slow, 5.0f);
-                    Log($"🌀 ORBE VÓRTICE! {caster.Name} materializou esfera refrativa sobre {target.Name} ({orb.RemainingCharges} cargas — detonável com Juízo Celestial)!");
+                    Log($"ORBE VÓRTICE! {caster.Name} materializou esfera refrativa sobre {target.Name} ({orb.RemainingCharges} cargas — detonável com Juízo Celestial)!");
                     return initDmg;
                 }
 
@@ -1999,7 +2007,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     FieldEntities.EmitSkyStrikeVisual(caster.UnitId, target.UnitId, ElementType.Lightning,
                         target.PositionX, target.ElevationY, target.PositionZ, finalDmg + react.BonusReactionDamage, "Juízo Celestial");
                     string tag = react.TriggeredReactions.Count > 0 ? $" · COMBO [{react.SummaryLog}] (+{react.BonusReactionDamage} bônus)!" : "";
-                    Log($"⛈ JUÍZO CELESTIAL! Pilar de raio atingiu {target.Name} ({finalDmg} dano{tag})!");
+                    Log($"JUÍZO CELESTIAL! Pilar de raio atingiu {target.Name} ({finalDmg} dano{tag})!");
                     return finalDmg + react.BonusReactionDamage;
                 }
 
@@ -2042,7 +2050,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                             if (d <= bestD) { bestD = d; cur = cand; }
                         }
                     }
-                    Log($"⚡ ARCO FRACTAL! {caster.Name} encadeou raios em {hit.Count} alvo(s) ({total + react.BonusReactionDamage} dano total)!");
+                    Log($"ARCO FRACTAL! {caster.Name} encadeou raios em {hit.Count} alvo(s) ({total + react.BonusReactionDamage} dano total)!");
                     return total + react.BonusReactionDamage;
                 }
             }
@@ -2097,7 +2105,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             }
             if (!attacker.IsRangedArchetype && !adv.CanMeleeReachVertically)
             {
-                Log($"⚠ BLOQUEIO VERTICAL! {attacker.Name} não alcança {target.Name} para empurrar.");
+                Log($"BLOQUEIO VERTICAL! {attacker.Name} não alcança {target.Name} para empurrar.");
                 return 0;
             }
 
@@ -2107,7 +2115,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 ? ApplyPushDisplacementWithPhysics(attacker, target, pushMeters, isCriticalPush: false)
                 : 0;
             if (extraPhysDmg == 0)
-                Log($"💥 EMPURRÃO TÁTICO! {attacker.Name} empurrou {target.Name} {pushMeters:0.0}m ({impactDmg} dano).");
+                Log($"EMPURRÃO TÁTICO! {attacker.Name} empurrou {target.Name} {pushMeters:0.0}m ({impactDmg} dano).");
 
             return impactDmg + extraPhysDmg;
         }
@@ -2125,7 +2133,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             var targetGear = EvaluateCombatantGear(target);
             if (targetGear.ImmuneKnockback)
             {
-                Log($"🛡 IMUNE A KNOCKBACK! A armadura de {target.Name} absorveu o arremesso de {pushMeters:0.0}m!");
+                Log($"IMUNE A KNOCKBACK! A armadura de {target.Name} absorveu o arremesso de {pushMeters:0.0}m!");
                 return 0;
             }
 
@@ -2176,7 +2184,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 EmitDamagePopup(target, attacker, fallDmg, ElementType.Earth, isCritical: true);
                 bonusDmg += fallDmg;
                 string src = isCriticalPush ? (attacker.EffectiveIsMonk ? "CRÍTICO DE MONK" : "GOLPE CRÍTICO") : "EMPURRÃO";
-                Log($"⬇ QUEDA DE PLATÔ ({src})! {attacker.Name} arremessou {target.Name} {pushMeters:0.0}m — queda de {drop:0.0}m (-{fallDmg} HP · -250 TP)!");
+                Log($"↓ QUEDA DE PLATÔ ({src})! {attacker.Name} arremessou {target.Name} {pushMeters:0.0}m — queda de {drop:0.0}m (-{fallDmg} HP · -250 TP)!");
                 if (target.CurrentHp <= 0) HandleCombatantZeroHp(target);
             }
 
@@ -2187,13 +2195,13 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 target.CurrentHp = Math.Max(0, target.CurrentHp - wallDmg);
                 EmitDamagePopup(target, attacker, wallDmg, ElementType.Physical, isCritical: true);
                 bonusDmg += wallDmg;
-                Log($"💥 IMPACTO NA BARREIRA! {target.Name} foi arremessado contra a borda da arena (-{wallDmg} HP extra)!");
+                Log($"IMPACTO NA BARREIRA! {target.Name} foi arremessado contra a borda da arena (-{wallDmg} HP extra)!");
                 if (target.CurrentHp <= 0) HandleCombatantZeroHp(target);
             }
 
             // 3. Queda no Riacho Energético (WaterPool)
             if (target.InWater && !wasInWater && target.IsAlive)
-                Log($"💧 {target.Name} caiu no Riacho Energético — vulnerável a +30% dano de Raio!");
+                Log($"{target.Name} caiu no Riacho Energético — vulnerável a +30% dano de Raio!");
 
             return bonusDmg;
         }
@@ -2209,7 +2217,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             ally.QuantumRollback.SnapshotHp = ally.CurrentHp;
             ally.QuantumRollback.SnapshotMp = ally.CurrentMp;
             ally.QuantumRollback.SnapshotPosition = new TileCoord((int)Math.Round(ally.PositionX), (int)Math.Round(ally.PositionZ));
-            Log($"⏳ ROLLBACK QUÂNTICO gravado em {ally.Name} (HP {ally.CurrentHp} · MP {ally.CurrentMp} · {durationSeconds:0}s)!");
+            Log($"ROLLBACK QUÂNTICO gravado em {ally.Name} (HP {ally.CurrentHp} · MP {ally.CurrentMp} · {durationSeconds:0}s)!");
             return true;
         }
 
@@ -2221,19 +2229,19 @@ namespace PlanetDiscover.Core.Combat.FFXI
             StatusEffectType nextStatus = t.HasStatus(StatusEffectType.Slow) ? StatusEffectType.Stop : StatusEffectType.Slow;
             if (GearPassiveEffectsEngine.IsStatusBlockedByGear(targetGear, nextStatus, _rng))
             {
-                Log($"🛡 RESISTÊNCIA DE EQUIPAMENTO! {t.Name} bloqueou {nextStatus}!");
+                Log($"RESISTÊNCIA DE EQUIPAMENTO! {t.Name} bloqueou {nextStatus}!");
                 return;
             }
             if (nextStatus == StatusEffectType.Stop)
             {
                 t.Statuses.RemoveAll(s => s.Type == StatusEffectType.Slow);
                 t.Statuses.Add(new ActiveStatusEffect { Type = StatusEffectType.Stop, RemainingSeconds = 12f });
-                Log($"⏱ TEMPO CONGELADO! {t.Name} escalou de Slow para STOP por múltiplos turnos!");
+                Log($"TEMPO CONGELADO! {t.Name} escalou de Slow para STOP por múltiplos turnos!");
             }
             else
             {
                 t.Statuses.Add(new ActiveStatusEffect { Type = StatusEffectType.Slow, RemainingSeconds = 14f });
-                Log($"⏱ {t.Name} sofreu SLOW (-50% velocidade temporal)!");
+                Log($"{t.Name} sofreu SLOW (-50% velocidade temporal)!");
             }
         }
 
@@ -2254,8 +2262,10 @@ namespace PlanetDiscover.Core.Combat.FFXI
             if (dmg < 0)
             {
                 int heal = -dmg;
-                if (attacker?.DestinyModifiers != null && attacker.DestinyModifiers.HealingBonusPercent > 0f) // Cristal da Vida
-                    heal = (int)Math.Round(heal * (1f + attacker.DestinyModifiers.HealingBonusPercent));
+                float healBonus = (attacker?.DestinyModifiers != null ? attacker.DestinyModifiers.HealingBonusPercent : 0f)
+                                + (attacker?.AstralPassives != null ? attacker.AstralPassives.HealingBonusPercent : 0f);
+                if (healBonus > 0f)
+                    heal = (int)Math.Round(heal * (1f + healBonus));
                 target.CurrentHp = Math.Min(target.MaxHp, target.CurrentHp + heal);
                 EmitDamagePopup(target, attacker, heal, ElementType.Light, isHeal: true, skillId: skillId);
                 return;
@@ -2282,17 +2292,18 @@ namespace PlanetDiscover.Core.Combat.FFXI
             if (isPhysical) dtMult *= targetGear.PhysicalDamageTakenMult;
             if (isPhysical && target.HasStatus(StatusEffectType.Protect)) dtMult *= 0.67f;
             if (!isPhysical && target.HasStatus(StatusEffectType.Shell)) dtMult *= 0.67f;
-            if (isPhysical && !target.IsPlayerTeam && attacker != null && attacker != target)
+            RelativeArc? hitArc = null;
+            if (attacker != null && attacker != target && !isPoison)
+            {
+                hitArc = FFXIEnvironmentAndPhysicsSystem.ComputeFreeRoamArc(
+                    attacker.PositionX, attacker.PositionZ,
+                    target.PositionX, target.PositionZ, target.FacingYawDeg);
+            }
+            if (isPhysical && !target.IsPlayerTeam && hitArc == RelativeArc.Front)
             {
                 var targetProf = MonsterBattleCatalog.Get(target.MonsterProfileId);
                 if (targetProf != null && targetProf.FrontDamageMitigation > 0.01f)
-                {
-                    var hitArc = FFXIEnvironmentAndPhysicsSystem.ComputeFreeRoamArc(
-                        attacker.PositionX, attacker.PositionZ,
-                        target.PositionX, target.PositionZ, target.FacingYawDeg);
-                    if (hitArc == RelativeArc.Front)
-                        dtMult *= (1f - targetProf.FrontDamageMitigation);
-                }
+                    dtMult *= (1f - targetProf.FrontDamageMitigation);
             }
 
             float arenaWetness = Math.Max(
@@ -2315,7 +2326,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 isCritical: isCritical,
                 isHeadshot: isHeadshot,
                 isPoison: isPoison,
-                skillId: skillId);
+                skillId: skillId,
+                attackArc: hitArc);
             if (!target.IsPlayerTeam && mitigated > 0 && target.CurrentHp > 0)
                 EmitMonsterActionEvent(target, attacker, "Hit");
             else if (target.IsPlayerTeam && mitigated > 0 && target.CurrentHp > 0)
@@ -2342,7 +2354,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     int reflected = Math.Max(1, (int)Math.Round(mitigated * reflectPct));
                     ApplyDamage(target, attacker, reflected, isPhysical: false, ignoreShadows: true,
                         element: element, allowReflect: false);
-                    Log($"🪞 CONTRA-PULSO DE ARMADURA! {target.Name} refletiu {reflected} dano de volta para {attacker.Name}!");
+                    Log($"CONTRA-PULSO DE ARMADURA! {target.Name} refletiu {reflected} dano de volta para {attacker.Name}!");
                 }
             }
 
@@ -2368,7 +2380,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     if (TerrainMap != null) target.InWater = TerrainMap.IsInWater(target.PositionX, target.PositionZ);
                 }
                 target.Statuses.RemoveAll(s => PotionBuffSystem.IsDebuff(s.Type));
-                Log($"⏪ ROLLBACK QUÂNTICO! {target.Name} voltou no tempo (HP {target.CurrentHp} · MP {target.CurrentMp}) mantendo TODO o dano nos inimigos!");
+                Log($"ROLLBACK QUÂNTICO! {target.Name} voltou no tempo (HP {target.CurrentHp} · MP {target.CurrentMp}) mantendo TODO o dano nos inimigos!");
                 return;
             }
 

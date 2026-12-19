@@ -224,7 +224,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var anuBox = new VisualElement();
             anuBox.AddToClassList("cstory-team-box");
-            var anuHdr = new Label(LocalizationCatalog.T("🛡 TIME ALIANÇA ANU (SUA FROTA + ALIADOS)", "🛡 TEAM ANU ALLIANCE (YOUR FLEET + ALLIES)"));
+            var anuHdr = new Label(LocalizationCatalog.T("TIME ALIANÇA ANU (SUA FROTA + ALIADOS)", "TEAM ANU ALLIANCE (YOUR FLEET + ALLIES)"));
             anuHdr.AddToClassList("cstory-team-hdr");
             _anuTeamList = new VisualElement();
             anuBox.Add(anuHdr);
@@ -233,7 +233,7 @@ namespace PlanetDiscover.Presentation.UI
             var arcBox = new VisualElement();
             arcBox.AddToClassList("cstory-team-box");
             arcBox.AddToClassList("cstory-team-box--archon");
-            var arcHdr = new Label(LocalizationCatalog.T("☠ TIME ARMADA ARCONTE (ONDAS & CHEFES)", "☠ TEAM ARCHON ARMADA (WAVES & BOSSES)"));
+            var arcHdr = new Label(LocalizationCatalog.T("TIME ARMADA ARCONTE (ONDAS & CHEFES)", "TEAM ARCHON ARMADA (WAVES & BOSSES)"));
             arcHdr.AddToClassList("cstory-team-hdr");
             arcHdr.AddToClassList("cstory-team-hdr--archon");
             _archonTeamList = new VisualElement();
@@ -261,7 +261,7 @@ namespace PlanetDiscover.Presentation.UI
                     UIInputBlocker.SwallowPointer();
                     Hide();
                     _onOpenFleetBuilder?.Invoke();
-                }) { text = LocalizationCatalog.T("⚙ MONTAR FROTA NO HANGAR", "⚙ ASSEMBLE HANGAR FLEET") };
+                }) { text = LocalizationCatalog.T("MONTAR FROTA NO HANGAR", "ASSEMBLE HANGAR FLEET") };
                 fleetBtn.AddToClassList("cstory-secondary-btn");
                 footer.Add(fleetBtn);
             }

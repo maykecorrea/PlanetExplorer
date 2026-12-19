@@ -502,11 +502,63 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (_vmClickMarkerTimer <= 0f) _vmClickMarker.gameObject.SetActive(false);
             }
 
+            // Ícone AAA de Alvo Selecionado (asas ciano ◀ [Nome] ▶ + HP + Nível + Retícula no corpo)
+            int vmPlayerLv = LevelGapRewardPolicy.ResolvePlayerLevel(_heroUnit);
+            bool vmTargetPushed = false;
+            if (Mode == VmMode.Surface || Mode == VmMode.Arena)
+            {
+                if (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
+                {
+                    int effLv = EffectiveMobLevel(_lockedTarget);
+                    var rank = _lockedTarget.Def.IsElite ? MonsterCombatRank.General : MonsterCombatRank.Soldier;
+                    bool gray = LevelGapRewardPolicy.ShouldGrayOutLevel(vmPlayerLv, effLv, false, rank);
+                    string mobName = LocalizationCatalog.T(_lockedTarget.Def.NamePt, _lockedTarget.Def.NameEn, Lang);
+                    float hpPct = Mathf.Clamp01((float)_lockedTarget.Hp / Mathf.Max(1, MobMaxHp(_lockedTarget)));
+                    float dist = _hero != null ? Vector3.Distance(_hero.position, _lockedTarget.T.position) : 0f;
+                    PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.SetActiveSelectedTarget(
+                        _lockedTarget.T, mobName, effLv, hpPct, MobHeight(_lockedTarget.Kind), dist, _lockedTarget.Def.IsElite, gray);
+                    vmTargetPushed = true;
+                }
+                else if (_lockedBossKind != VmBossTargetKind.None && _hero != null)
+                {
+                    if (TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, heroFeet, out Vector3 tbPos, out _, out _, out float tbH, out Transform tbT))
+                    {
+                        float dist = Vector3.Distance(heroFeet, tbPos);
+                        string bName = LocalizationCatalog.T("Guardião de Vael-Mora", "Vael-Mora Guardian", Lang);
+                        int bLv = VaelMoraCombatRules.TreeLevel;
+                        float bHpPct = 1f;
+                        bool isBoss = _lockedBossKind != VmBossTargetKind.TreeSoldier;
+                        if (_lockedBossKind == VmBossTargetKind.TreeSoldier && TreeFight != null)
+                        {
+                            for (int si = 0; si < TreeFight.Soldiers.Count; si++)
+                            {
+                                var s0 = TreeFight.Soldiers[si];
+                                if (s0 != null && s0.Alive && s0.Id == _lockedBossIndex)
+                                {
+                                    bName = s0.Archer
+                                        ? LocalizationCatalog.T("Mago da Clareira", "Glade Mage", Lang)
+                                        : LocalizationCatalog.T("Lanceiro da Clareira", "Glade Lancer", Lang);
+                                    bHpPct = Mathf.Clamp01(s0.Hp / (float)Mathf.Max(1, s0.MaxHp));
+                                    break;
+                                }
+                            }
+                        }
+                        if (tbT != null)
+                            PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.SetActiveSelectedTarget(tbT, bName, bLv, bHpPct, tbH, dist, isBoss, false);
+                        else
+                            PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.SetActiveSelectedWorldPosTarget(tbPos, bName, bLv, bHpPct, tbH, dist, isBoss, false);
+                        vmTargetPushed = true;
+                    }
+                }
+            }
+            if (!vmTargetPushed)
+                PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.ClearActiveSelectedTarget();
+
             // Barras de HP + debuffs sobre a cabeça de TODOS os monstros em combate, focados, sob o mouse ou recém-atingidos — idênticas às de Khar-Dûn!
             int used = 0;
             if (cam != null && (Mode == VmMode.Surface || Mode == VmMode.Arena))
             {
-                int playerLv = LevelGapRewardPolicy.ResolvePlayerLevel(_heroUnit);
+                int playerLv = vmPlayerLv;
                 for (int i = 0; i < SurfaceMobs.Count; i++)
                 {
                     var m = SurfaceMobs[i];
@@ -515,6 +567,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     bool isHovered = m == _hoveredMob;
                     bool isTargeted = m == _lockedTarget;
                     if (!EnemyCombatBarRules.ShouldShowOverheadBar(m.Aggro, m.ShowBarTimer, isHovered, isTargeted)) continue;
+                    if (isTargeted && PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.IsDisplayingTarget(m.T)) continue;
 
                     Vector3 worldTop = m.T.position + Vector3.up * (MobHeight(m.Kind) + 0.38f);
                     Vector3 s = cam.WorldToScreenPoint(worldTop);
@@ -563,6 +616,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         var sol = TreeFight.Soldiers[i];
                         if (sol == null || !sol.Alive) continue;
+                        bool lockedSol = _lockedBossKind == VmBossTargetKind.TreeSoldier && _lockedBossIndex == sol.Id;
+                        if (lockedSol && vmTargetPushed) continue;
                         Vector3 worldTop = GetTreeSoldierWorldPos(sol) + Vector3.up * (2.8f * sol.Scale + 0.45f);
                         Vector3 sp = cam.WorldToScreenPoint(worldTop);
                         if (sp.z <= 0f || sp.z > 80f) continue;
@@ -572,8 +627,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         bar.Fill.fillAmount = Mathf.Clamp01(sol.Hp / (float)Mathf.Max(1, sol.MaxHp));
                         bar.Fill.color = new Color(0.88f, 0.15f, 0.18f, 0.96f);
 
-                        bool focused = (_hoveredBossKind == VmBossTargetKind.TreeSoldier && _hoveredBossIndex == sol.Id)
-                            || (_lockedBossKind == VmBossTargetKind.TreeSoldier && _lockedBossIndex == sol.Id);
+                        bool focused = (_hoveredBossKind == VmBossTargetKind.TreeSoldier && _hoveredBossIndex == sol.Id) || lockedSol;
                         if (bar.Border != null)
                             bar.Border.effectColor = focused ? new Color(1.00f, 0.78f, 0.28f, 0.96f) : new Color(0.76f, 0.24f, 0.24f, 0.78f);
 
@@ -738,7 +792,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             go.transform.SetParent(parent, false);
             ((RectTransform)go.transform).sizeDelta = dims;
             var t = go.AddComponent<Text>();
-            t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             t.fontSize = size;
             t.alignment = TextAnchor.MiddleCenter;
             t.color = Color.white;

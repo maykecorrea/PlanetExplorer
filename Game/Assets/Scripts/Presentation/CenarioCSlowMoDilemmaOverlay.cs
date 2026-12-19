@@ -289,7 +289,7 @@ namespace PlanetDiscover.Presentation
             scaler.matchWidthOrHeight = 0.5f;
             canvasGo.AddComponent<GraphicRaycaster>();
 
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
 
             // Vinheta abissal cósmica cinematográfica (sem tom vermelho agressivo)
             var bgGo = new GameObject("SlowMoVignette");
@@ -393,7 +393,7 @@ namespace PlanetDiscover.Presentation
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 0.5f;
 
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
 
             _evacBannerGo = new GameObject("EvacuationCountdownBanner");
             _evacBannerGo.transform.SetParent(canvasGo.transform, false);

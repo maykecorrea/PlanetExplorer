@@ -320,8 +320,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             Assert.GreaterOrEqual(maxStageSeen, 5, "Diretor deve percorrer os múltiplos estágios até o clímax/eco.");
             Assert.AreEqual(0, SkillMultiStageChoreographyDirector.ActiveSequenceCount, "Sequência deve concluir e reciclar.");
-            Assert.IsFalse(SkillStageAndCombatFlowHud.IsActive, "Coreografia 3D não deve mais montar o HUD removido de estágio/combo.");
-            Assert.IsNull(GameObject.Find("_PlanetDiscover_SkillStageAndCombatFlowHud"), "Nenhum objeto do HUD removido de estágio/combo deve existir.");
+            Assert.IsNull(GameObject.Find("_PlanetDiscover_SkillStageAndCombatFlowHud"), "Nenhum objeto do HUD legado de estágio/combo deve existir.");
         }
 
         [Test]

@@ -138,7 +138,7 @@ namespace PlanetDiscover.Presentation.UI
             lrt.anchorMax = Vector2.one;
             lrt.offsetMin = new Vector2(32f, 8f);
             lrt.offsetMax = new Vector2(-32f, -8f);
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             _bannerLabel = labelGo.AddComponent<Text>();
             _bannerLabel.font = font;
             _bannerLabel.fontSize = 24;

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.SquadBattle;
 using UnityEngine;
 
@@ -32,10 +35,34 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private bool _wasUnderConstruction;
         private float _memoryTint = 1f;
         private MaterialPropertyBlock _mpb;
+        private List<Material> _ownedMaterials;
 
         public float FlightAltitude;
         public HeroAnimationController Anim => _anim;
         public Vector3 TopPosition => transform.position + Vector3.up * (FlightAltitude + VisualHeight + 0.35f);
+
+        private void OnDestroy()
+        {
+            if (_ownedMaterials == null) return;
+            for (int i = 0; i < _ownedMaterials.Count; i++)
+            {
+                if (_ownedMaterials[i] != null)
+                    SquadVisualKit.SafeDestroy(_ownedMaterials[i]);
+            }
+            _ownedMaterials.Clear();
+        }
+
+        private static PlayableShipDefinition FindCatalogShipByModelPath(string modelPath)
+        {
+            if (string.IsNullOrWhiteSpace(modelPath)) return null;
+            var all = PlayableShipCatalog.GetAll();
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (string.Equals(all[i].ModelResourcePath, modelPath, StringComparison.OrdinalIgnoreCase))
+                    return all[i];
+            }
+            return null;
+        }
 
         public static SquadEntityView Create(SquadEntity e, Transform parent)
         {
@@ -93,50 +120,65 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var def = e.Unit;
                 VisualHeight = def.ModelHeight;
-                var prefab = !string.IsNullOrEmpty(def.ModelPath) ? Resources.Load<GameObject>(def.ModelPath) : null;
-                var dedicated = Resources.Load<GameObject>("Models/SquadBattle/Units/" + def.Id);
-                if (dedicated != null) prefab = dedicated;
-                if (prefab == null && e.IsHero && e.Hero != null)
-                {
-                    var genDef = SquadConquestCatalog.GetArchonGeneral(e.Hero.HeroId);
-                    if (genDef != null && !string.IsNullOrEmpty(genDef.FallbackModelPath))
-                        prefab = Resources.Load<GameObject>(genDef.FallbackModelPath);
-                }
+                var catalogShip = def.IsFlying ? FindCatalogShipByModelPath(def.ModelPath) : null;
                 GameObject m;
-                if (prefab != null)
+                if (catalogShip != null)
                 {
-                    m = Instantiate(prefab, transform);
-                    m.transform.localPosition = Vector3.zero;
-                    m.transform.localRotation = Quaternion.identity;
-                    var animator = m.GetComponentInChildren<Animator>(true);
-                    bool humanoid = !def.IsFlying && animator != null && animator.avatar != null && animator.avatar.isHuman;
-                    if (humanoid)
-                    {
-                        HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(m.transform, def.ModelHeight);
-                        string profile = e.IsHero && e.Hero != null ? e.Hero.ClassId : null;
-                        _anim = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(m, HeroMotionState.IdleOrStop, _bobPhase, false, profile);
-                        if (_anim != null) { _anim.UseUnscaledTime = true; _anim.SetFootPlantingEnabled(false); }
-                    }
-                    else
-                    {
-                        SquadVisualKit.FitToHeight(m.transform, def.ModelHeight);
-                    }
+                    _ownedMaterials = new List<Material>();
+                    m = PlayableShipVisualHelper.InstantiateFittedShip(
+                        catalogShip,
+                        transform,
+                        targetRadius: Mathf.Max(0.95f, def.ModelHeight * 0.58f),
+                        lockedHologram: false,
+                        disableShadows: false,
+                        createdMaterialsOut: _ownedMaterials);
                 }
                 else
                 {
-                    var chassisPrefab = Resources.Load<GameObject>("Models/TerraNova/tn_rts_unit_chassis");
-                    if (chassisPrefab != null)
+                    var prefab = !string.IsNullOrEmpty(def.ModelPath) ? Resources.Load<GameObject>(def.ModelPath) : null;
+                    var dedicated = Resources.Load<GameObject>("Models/SquadBattle/Units/" + def.Id);
+                    if (dedicated != null) prefab = dedicated;
+                    if (prefab == null && e.IsHero && e.Hero != null)
                     {
-                        m = Instantiate(chassisPrefab, transform);
-                        foreach (var col in m.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
-                        SquadVisualKit.FitToHeight(m.transform, def.ModelHeight);
-                        TintEmissive(m.transform, team, 1.15f);
+                        var genDef = SquadConquestCatalog.GetArchonGeneral(e.Hero.HeroId);
+                        if (genDef != null && !string.IsNullOrEmpty(genDef.FallbackModelPath))
+                            prefab = Resources.Load<GameObject>(genDef.FallbackModelPath);
+                    }
+                    if (prefab != null)
+                    {
+                        m = Instantiate(prefab, transform);
+                        m.transform.localPosition = Vector3.zero;
+                        m.transform.localRotation = Quaternion.identity;
+                        var animator = m.GetComponentInChildren<Animator>(true);
+                        bool humanoid = !def.IsFlying && animator != null && animator.avatar != null && animator.avatar.isHuman;
+                        if (humanoid)
+                        {
+                            HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(m.transform, def.ModelHeight);
+                            string profile = e.IsHero && e.Hero != null ? e.Hero.ClassId : null;
+                            _anim = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(m, HeroMotionState.IdleOrStop, _bobPhase, false, profile);
+                            if (_anim != null) { _anim.UseUnscaledTime = true; _anim.SetFootPlantingEnabled(false); }
+                        }
+                        else
+                        {
+                            SquadVisualKit.FitToHeight(m.transform, def.ModelHeight);
+                        }
                     }
                     else
                     {
-                        var bodyMat = SquadVisualKit.Lit(Color.Lerp(team, Color.gray, 0.5f), 0.4f, 0.5f, team * 0.45f);
-                        m = SquadVisualKit.CreateFallbackMeshObject("UnitChassisFallback", transform, Vector3.zero,
-                            new Vector3(def.Radius * 1.5f, Mathf.Max(0.8f, def.ModelHeight), def.Radius * 1.5f), bodyMat);
+                        var chassisPrefab = Resources.Load<GameObject>("Models/TerraNova/tn_rts_unit_chassis");
+                        if (chassisPrefab != null)
+                        {
+                            m = Instantiate(chassisPrefab, transform);
+                            foreach (var col in m.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                            SquadVisualKit.FitToHeight(m.transform, def.ModelHeight);
+                            TintEmissive(m.transform, team, 1.15f);
+                        }
+                        else
+                        {
+                            var bodyMat = SquadVisualKit.Lit(Color.Lerp(team, Color.gray, 0.5f), 0.4f, 0.5f, team * 0.45f);
+                            m = SquadVisualKit.CreateFallbackMeshObject("UnitChassisFallback", transform, Vector3.zero,
+                                new Vector3(def.Radius * 1.5f, Mathf.Max(0.8f, def.ModelHeight), def.Radius * 1.5f), bodyMat);
+                        }
                     }
                 }
                 _model = m.transform;

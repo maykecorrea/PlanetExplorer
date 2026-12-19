@@ -1,0 +1,1634 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    /// <summary>
+    /// Aba PASSIVAS (MATRIZ ASTRAL GALÁCTICA — 9ª aba da Ficha do Personagem).
+    /// Layout em tela cheia com identidade visual espacial oficial "Crônicas do Éter Partido":
+    /// - 5 Constelações no topo (Anu · Koor · Vael · Aurea · Éter) com desbloqueio por nível;
+    /// - Grade simétrica 9x7 (47 nós conectados por tabuleiro · 235 nós no total) com conduítes
+    ///   animados em Painter2D, soquetes RGBA forjados por raridade e glifos vetoriais de arquétipo;
+    /// - Tooltip flutuante ao passar o mouse + Inspetor direito com 2 sub-abas (Nó | Efeitos com barras de teto);
+    /// - Atalho [F] e clique duplo para ativar nós, reembolso seguro de folhas e reset por tabuleiro.
+    /// </summary>
+    public sealed partial class SplitCharacterModalPanel
+    {
+        public const string PassivesTabIconResource = "Textures/UI/Tabs/tab_passives_icon";
+        public const string PassivesStylesheetResource = "UI/AstralPassiveBoard";
+        public const string PassivesBackdropResource = "Textures/UI/Passives/bg_astral_passive_sanctum";
+        public const string PassivesNodeOriginResource = "Textures/UI/Passives/node_socket_origin";
+        public const string PassivesNodeCommonResource = "Textures/UI/Passives/node_socket_common";
+        public const string PassivesNodeRareResource = "Textures/UI/Passives/node_socket_rare";
+        public const string PassivesNodeEpicResource = "Textures/UI/Passives/node_socket_epic";
+        public const string PassivesNodeKeystoneResource = "Textures/UI/Passives/node_socket_keystone";
+
+        private static StyleSheet _astralPassivesStylesheet;
+        private static readonly Dictionary<string, Texture2D> AstralPassivesTexCache =
+            new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+
+        private AstralBoardId _astralActiveBoard = AstralBoardId.AnuStellarForge;
+        private string _astralSelectedNodeId = "";
+        private int _astralInspectorSubTab; // 0 = Nó, 1 = Efeitos
+        private bool _astralEffectsGlobalScope;
+        private string _astralToastText = "";
+        private bool _astralToastIsError;
+
+        private VisualElement _astralBoardStage;
+        private VisualElement _astralConduitLayer;
+        private VisualElement _astralNodesLayer;
+        private VisualElement _astralHoverTooltip;
+        private Label _astralToastLabel;
+
+        private readonly Dictionary<string, Button> _astralNodeButtons =
+            new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Vector2> _astralNodeCenters =
+            new Dictionary<string, Vector2>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, float> _astralNodeSizes =
+            new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+
+        private string _astralHoveredNodeId = "";
+        private float _lastAstralNodeClickTime = -10f;
+        private string _lastAstralNodeClickedId = "";
+        private float _astralNextVfxRepaintTime;
+        private string _astralJustUnlockedNodeId = "";
+        private float _astralJustUnlockedTime = -10f;
+
+        public AstralBoardId ActiveAstralBoard => _astralActiveBoard;
+        public string SelectedAstralNodeId => _astralSelectedNodeId;
+
+        private static void EnsureAstralPassivesStylesheet(VisualElement target)
+        {
+            if (target == null) return;
+            if (_astralPassivesStylesheet == null)
+                _astralPassivesStylesheet = Resources.Load<StyleSheet>(PassivesStylesheetResource);
+            if (_astralPassivesStylesheet != null && !target.styleSheets.Contains(_astralPassivesStylesheet))
+                target.styleSheets.Add(_astralPassivesStylesheet);
+        }
+
+        private static Texture2D LoadAstralPassivesArt(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (AstralPassivesTexCache.TryGetValue(resourcePath, out var cached) && cached != null)
+                return cached;
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex != null) AstralPassivesTexCache[resourcePath] = tex;
+            return tex;
+        }
+
+        private static string GetNodeSocketResource(AstralNodeTier tier)
+        {
+            switch (tier)
+            {
+                case AstralNodeTier.Origin: return PassivesNodeOriginResource;
+                case AstralNodeTier.Rare: return PassivesNodeRareResource;
+                case AstralNodeTier.Epic: return PassivesNodeEpicResource;
+                case AstralNodeTier.Keystone: return PassivesNodeKeystoneResource;
+                default: return PassivesNodeCommonResource;
+            }
+        }
+
+        private static string LocAstral(string pt, string en)
+        {
+            var lang = UiLang;
+            if (LocalizationCatalog.IsPortuguese(lang)) return pt;
+            return LocalizationCatalog.T(pt, en, lang);
+        }
+
+        private static bool IsAstralPortuguese => LocalizationCatalog.IsPortuguese(UiLang);
+
+        private static string GetBoardShortName(AstralPassiveBoardDefinition board)
+        {
+            if (board == null) return "";
+            return LocAstral(board.ShortNamePt, board.ShortNameEn);
+        }
+
+        private static string GetBoardFullTitle(AstralPassiveBoardDefinition board)
+        {
+            if (board == null) return "";
+            return LocAstral(board.FullTitlePt, board.FullTitleEn);
+        }
+
+        private static string GetNodeTitle(AstralPassiveNodeDefinition node)
+        {
+            if (node == null) return "";
+            return LocAstral(node.TitlePt, node.TitleEn);
+        }
+
+        private static string GetNodeDescription(AstralPassiveNodeDefinition node)
+        {
+            if (node == null) return "";
+            return LocAstral(node.DescriptionPt, node.DescriptionEn);
+        }
+
+        private static string GetTierLabel(AstralNodeTier tier)
+        {
+            switch (tier)
+            {
+                case AstralNodeTier.Origin: return LocAstral("Núcleo de Origem", "Origin Core");
+                case AstralNodeTier.Rare: return LocAstral("Raro", "Rare");
+                case AstralNodeTier.Epic: return LocAstral("Épico", "Epic");
+                case AstralNodeTier.Keystone: return LocAstral("Pedra-Chave", "Keystone");
+                default: return LocAstral("Comum", "Common");
+            }
+        }
+
+        private static string GetTierPillClass(AstralNodeTier tier)
+        {
+            switch (tier)
+            {
+                case AstralNodeTier.Origin:
+                case AstralNodeTier.Keystone:
+                    return "is-gold";
+                case AstralNodeTier.Epic:
+                    return "is-epic";
+                case AstralNodeTier.Common:
+                    return "is-common";
+                default:
+                    return "";
+            }
+        }
+
+        private static string GetArchetypeLabel(AstralNodeArchetype archetype)
+        {
+            switch (archetype)
+            {
+                case AstralNodeArchetype.Core: return LocAstral("Núcleo", "Core");
+                case AstralNodeArchetype.Offense: return LocAstral("Ofensivo", "Offense");
+                case AstralNodeArchetype.Defense: return LocAstral("Defensivo", "Defense");
+                case AstralNodeArchetype.Vitality: return LocAstral("Vitalidade", "Vitality");
+                case AstralNodeArchetype.Arcane: return LocAstral("Arcano", "Arcane");
+                case AstralNodeArchetype.Precision: return LocAstral("Precisão", "Precision");
+                case AstralNodeArchetype.Temporal: return LocAstral("Temporal", "Temporal");
+                case AstralNodeArchetype.Keystone: return LocAstral("Ápice", "Keystone");
+                default: return LocAstral("Astral", "Astral");
+            }
+        }
+
+        private static Color ParseBoardAccentColor(string hex, Color fallback)
+        {
+            if (!string.IsNullOrEmpty(hex) && ColorUtility.TryParseHtmlString(hex, out var parsed))
+                return parsed;
+            return fallback;
+        }
+
+        private void ClearAstralPassivesViewRefs()
+        {
+            _astralBoardStage = null;
+            _astralConduitLayer = null;
+            _astralNodesLayer = null;
+            _astralHoverTooltip = null;
+            _astralToastLabel = null;
+            _astralHoveredNodeId = "";
+            _astralNodeButtons.Clear();
+            _astralNodeCenters.Clear();
+            _astralNodeSizes.Clear();
+        }
+
+        private void UpdateAstralPassivesVfx()
+        {
+            if (_activeTab != CharacterModalTab.Passives) return;
+            if (_astralConduitLayer == null || _astralConduitLayer.panel == null) return;
+            float now = Time.unscaledTime;
+            if (now < _astralNextVfxRepaintTime) return;
+            _astralNextVfxRepaintTime = now + (1f / 30f);
+            _astralConduitLayer.MarkDirtyRepaint();
+        }
+
+        private void HandleAstralPassivesHotkeyInput(UnityEngine.InputSystem.Keyboard kb)
+        {
+            if (_activeTab != CharacterModalTab.Passives || kb == null) return;
+            if (kb.fKey.wasPressedThisFrame)
+                TryUnlockSelectedAstralNode();
+        }
+
+        public void SelectAstralBoard(AstralBoardId boardId)
+        {
+            _astralActiveBoard = boardId;
+            var board = AstralPassiveCatalog.GetBoard(boardId);
+            _astralSelectedNodeId = board != null ? board.OriginNodeId : "";
+            _astralToastText = "";
+            _astralToastIsError = false;
+            if (IsOpen && _activeTab == CharacterModalTab.Passives)
+                RefreshActiveTabContent();
+        }
+
+        public void SelectAstralNode(string nodeId)
+        {
+            var node = AstralPassiveCatalog.GetNode(nodeId);
+            if (node == null) return;
+            _astralActiveBoard = node.BoardId;
+            _astralSelectedNodeId = node.Id;
+            _astralInspectorSubTab = 0;
+            if (IsOpen && _activeTab == CharacterModalTab.Passives)
+                RefreshActiveTabContent();
+        }
+
+        public bool TryUnlockSelectedAstralNode()
+        {
+            if (_unit == null || string.IsNullOrEmpty(_astralSelectedNodeId)) return false;
+            var node = AstralPassiveCatalog.GetNode(_astralSelectedNodeId);
+            if (node == null) return false;
+
+            if (AstralPassiveEvaluator.TryUnlockNode(_unit, node.Id, out var reason))
+            {
+                _astralJustUnlockedNodeId = node.Id;
+                _astralJustUnlockedTime = Time.unscaledTime;
+                string title = GetNodeTitle(node);
+                string msg = LocAstral(
+                    $"✦ {title} ativado na Matriz Astral!",
+                    $"✦ {title} activated in the Astral Matrix!");
+                SetAstralToast(msg, isError: false);
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.8f);
+                SyncAfterAstralPassiveMutation();
+                return true;
+            }
+
+            string err = FormatAstralFailureReason(node, reason);
+            SetAstralToast(err, isError: true);
+            _feedback?.ShowToast(err, CombatFeedbackStyle.NormalDamage, 1.5f);
+            return false;
+        }
+
+        public bool TryRefundSelectedAstralNode()
+        {
+            if (_unit == null || string.IsNullOrEmpty(_astralSelectedNodeId)) return false;
+            var node = AstralPassiveCatalog.GetNode(_astralSelectedNodeId);
+            if (node == null) return false;
+
+            if (AstralPassiveEvaluator.TryRefundNode(_unit, node.Id))
+            {
+                string title = GetNodeTitle(node);
+                string msg = LocAstral(
+                    $"{title} desativado (+{node.PointCost} pt).",
+                    $"{title} deactivated (+{node.PointCost} pt).");
+                SetAstralToast(msg, isError: false);
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.5f);
+                SyncAfterAstralPassiveMutation();
+                return true;
+            }
+
+            string err = LocAstral(
+                "Não é possível remover este nó porque outros nós ativos dependem da conexão dele.",
+                "Cannot remove this node because other active nodes rely on its connection.");
+            SetAstralToast(err, isError: true);
+            _feedback?.ShowToast(err, CombatFeedbackStyle.NormalDamage, 1.6f);
+            return false;
+        }
+
+        public int ResetActiveAstralBoard()
+        {
+            if (_unit == null) return 0;
+            int refunded = AstralPassiveEvaluator.ResetBoard(_unit, _astralActiveBoard);
+            var board = AstralPassiveCatalog.GetBoard(_astralActiveBoard);
+            if (refunded > 0)
+            {
+                string msg = LocAstral(
+                    $"Tabuleiro {GetBoardShortName(board)} redefinido (+{refunded} Pontos Astrais recuperados).",
+                    $"Board {GetBoardShortName(board)} reset (+{refunded} Astral Points refunded).");
+                SetAstralToast(msg, isError: false);
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.8f);
+                SyncAfterAstralPassiveMutation();
+            }
+            else
+            {
+                string msg = LocAstral(
+                    "Nenhum ponto investido neste tabuleiro para redefinir.",
+                    "No points invested in this board to reset.");
+                SetAstralToast(msg, isError: true);
+            }
+            return refunded;
+        }
+
+        public int TryUnlockAllAffordableInActiveBoard()
+        {
+            if (_unit == null) return 0;
+            int unlocked = AstralPassiveEvaluator.TryUnlockAllAffordableInBoard(_unit, _astralActiveBoard);
+            var board = AstralPassiveCatalog.GetBoard(_astralActiveBoard);
+            if (unlocked > 0)
+            {
+                string msg = LocAstral(
+                    $"✦ {unlocked} nós ativados em {GetBoardShortName(board)}!",
+                    $"✦ {unlocked} nodes activated in {GetBoardShortName(board)}!");
+                SetAstralToast(msg, isError: false);
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.9f);
+                SyncAfterAstralPassiveMutation();
+            }
+            else
+            {
+                bool boardUnlocked = AstralPassiveEvaluator.IsBoardUnlocked(_unit, _astralActiveBoard);
+                string msg = !boardUnlocked
+                    ? LocAstral(
+                        $"Alcance o Nv. {board.RequiredLevel} para liberar o tabuleiro {GetBoardShortName(board)}.",
+                        $"Reach Lv. {board.RequiredLevel} to unlock the {GetBoardShortName(board)} board.")
+                    : LocAstral(
+                        "Sem Pontos Astrais suficientes para novos nós neste tabuleiro.",
+                        "Not enough Astral Points for new nodes in this board.");
+                SetAstralToast(msg, isError: true);
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 1.5f);
+            }
+            return unlocked;
+        }
+
+        private void SyncAfterAstralPassiveMutation()
+        {
+            RefreshHeroInfo();
+            NotifyUnitEquipmentChanged();
+            if (IsOpen && _activeTab == CharacterModalTab.Passives)
+                RefreshActiveTabContent();
+        }
+
+        private void SetAstralToast(string message, bool isError)
+        {
+            _astralToastText = message ?? "";
+            _astralToastIsError = isError;
+            if (_astralToastLabel == null) return;
+            if (string.IsNullOrWhiteSpace(_astralToastText))
+            {
+                _astralToastLabel.style.display = DisplayStyle.None;
+                return;
+            }
+            _astralToastLabel.text = _astralToastText;
+            _astralToastLabel.RemoveFromClassList("is-ok");
+            _astralToastLabel.RemoveFromClassList("is-err");
+            _astralToastLabel.AddToClassList(isError ? "is-err" : "is-ok");
+            _astralToastLabel.style.display = DisplayStyle.Flex;
+        }
+
+        private string FormatAstralFailureReason(AstralPassiveNodeDefinition node, AstralUnlockFailureReason reason)
+        {
+            var board = AstralPassiveCatalog.GetBoard(node.BoardId);
+            switch (reason)
+            {
+                case AstralUnlockFailureReason.BoardLevelLocked:
+                    return LocAstral(
+                        $"Requer Nv. {board.RequiredLevel} para desbloquear {GetBoardShortName(board)}.",
+                        $"Requires Lv. {board.RequiredLevel} to unlock {GetBoardShortName(board)}.");
+                case AstralUnlockFailureReason.AlreadyUnlocked:
+                    return LocAstral("Este nó já está ativo.", "This node is already active.");
+                case AstralUnlockFailureReason.NotAdjacentToActiveNode:
+                    return LocAstral(
+                        "Conecte primeiro um nó adjacente ativo a partir do Núcleo de Origem.",
+                        "Activate an adjacent connected node from the Origin Core first.");
+                case AstralUnlockFailureReason.InsufficientAstralPoints:
+                    return LocAstral(
+                        $"Pontos Astrais insuficientes (custo: {node.PointCost}).",
+                        $"Insufficient Astral Points (cost: {node.PointCost}).");
+                default:
+                    return LocAstral("Não foi possível ativar este nó.", "Could not activate this node.");
+            }
+        }
+
+        private void BuildPassivesView(VisualElement parent)
+        {
+            ClearAstralPassivesViewRefs();
+            var unit = _unit ?? CreateDefaultHeroUnit();
+            var board = AstralPassiveCatalog.GetBoard(_astralActiveBoard);
+            if (string.IsNullOrEmpty(_astralSelectedNodeId) ||
+                AstralPassiveCatalog.GetNode(_astralSelectedNodeId)?.BoardId != board.BoardId)
+            {
+                _astralSelectedNodeId = board.OriginNodeId;
+            }
+
+            var root = new VisualElement { name = "astral_passives_root" };
+            root.AddToClassList("pd-astral-root");
+            EnsureAstralPassivesStylesheet(root);
+
+            var backdrop = new VisualElement { name = "astral_passives_backdrop", pickingMode = PickingMode.Ignore };
+            backdrop.AddToClassList("pd-astral-backdrop");
+            var bgTex = LoadAstralPassivesArt(PassivesBackdropResource);
+            if (bgTex != null) backdrop.style.backgroundImage = new StyleBackground(bgTex);
+            root.Add(backdrop);
+
+            var scrim = new VisualElement { pickingMode = PickingMode.Ignore };
+            scrim.AddToClassList("pd-astral-scrim");
+            root.Add(scrim);
+
+            var shell = new VisualElement { name = "astral_passives_shell" };
+            shell.AddToClassList("pd-astral-shell");
+            root.Add(shell);
+
+            // 1. TOP BAR: MATRIZ ASTRAL · 5 CONSTELAÇÕES · RECURSOS
+            shell.Add(BuildAstralTopBar(unit, board));
+
+            // 2. CORPO PRINCIPAL: GRADE 9x7 À ESQUERDA + INSPETOR À DIREITA
+            var body = new VisualElement { name = "astral_passives_body" };
+            body.AddToClassList("pd-astral-body");
+            shell.Add(body);
+
+            body.Add(BuildAstralBoardStage(unit, board));
+            body.Add(BuildAstralInspectorPanel(unit, board));
+
+            parent.Add(root);
+        }
+
+        private VisualElement BuildAstralTopBar(CombatUnitState unit, AstralPassiveBoardDefinition activeBoard)
+        {
+            var topBar = new VisualElement { name = "astral_passives_topbar" };
+            topBar.AddToClassList("pd-astral-topbar");
+
+            var brand = new VisualElement();
+            brand.AddToClassList("pd-astral-brand");
+            var brandIcon = new VisualElement { pickingMode = PickingMode.Ignore };
+            brandIcon.AddToClassList("pd-astral-brand-icon");
+            var tabTex = LoadAstralPassivesArt(PassivesTabIconResource);
+            if (tabTex != null) brandIcon.style.backgroundImage = new StyleBackground(tabTex);
+            brand.Add(brandIcon);
+
+            var brandTitle = new Label(LocAstral("MATRIZ ASTRAL", "ASTRAL MATRIX"));
+            brandTitle.AddToClassList("pd-astral-brand-title");
+            brand.Add(brandTitle);
+            topBar.Add(brand);
+
+            // 5 Constelações no topo (Anu · Koor · Vael · Aurea · Éter)
+            var boardsRow = new VisualElement { name = "astral_boards_tabs" };
+            boardsRow.AddToClassList("pd-astral-boards-row");
+            var allBoards = AstralPassiveCatalog.AllBoards;
+            for (int i = 0; i < allBoards.Count; i++)
+            {
+                var b = allBoards[i];
+                bool unlocked = AstralPassiveEvaluator.IsBoardUnlocked(unit, b.BoardId);
+                bool isActive = b.BoardId == activeBoard.BoardId;
+                int activeCount = AstralPassiveEvaluator.GetActiveNodeCountInBoard(unit, b.BoardId);
+
+                string shortName = GetBoardShortName(b);
+                string tabText = unlocked
+                    ? $"{shortName} ({activeCount})"
+                    : $"{shortName} · Nv.{b.RequiredLevel}";
+
+                var btn = new Button(() => SelectAstralBoard(b.BoardId))
+                {
+                    name = $"astral_board_tab_{b.BoardId}",
+                    text = tabText,
+                    tooltip = $"{GetBoardFullTitle(b)} — {LocAstral(b.PrimaryHighlightsPt, b.PrimaryHighlightsEn)}"
+                };
+                btn.AddToClassList("pd-astral-board-tab");
+                if (!unlocked) btn.AddToClassList("is-locked");
+                if (isActive) btn.AddToClassList("is-active");
+                boardsRow.Add(btn);
+            }
+            topBar.Add(boardsRow);
+
+            // Chips de recursos (Nós no tabuleiro · Pontos Astrais disponíveis · Nível)
+            var resources = new VisualElement { name = "astral_resources_row" };
+            resources.AddToClassList("pd-astral-resources");
+
+            int activeInBoard = AstralPassiveEvaluator.GetActiveNodeCountInBoard(unit, activeBoard.BoardId);
+            int totalInBoard = activeBoard.Nodes.Count;
+            int availPts = AstralPassiveEvaluator.GetAvailablePoints(unit);
+            int totalPts = AstralPassiveEvaluator.GetTotalEarnedPoints(unit);
+
+            resources.Add(BuildAstralResourceChip(
+                "astral_nodes_chip",
+                LocAstral($"Nós {activeInBoard}/{totalInBoard}", $"Nodes {activeInBoard}/{totalInBoard}"),
+                gold: false,
+                tooltip: LocAstral(
+                    "Nós ativos no tabuleiro atual",
+                    "Active nodes in the current board")));
+
+            resources.Add(BuildAstralResourceChip(
+                "astral_points_chip",
+                LocAstral($"✦ {availPts} Pontos Astrais", $"✦ {availPts} Astral Points"),
+                gold: true,
+                tooltip: LocAstral(
+                    $"Disponíveis: {availPts} · Total acumulado: {totalPts} (ganhos por nível e maestria de classes)",
+                    $"Available: {availPts} · Total earned: {totalPts} (earned from hero level and mastered classes)")));
+
+            resources.Add(BuildAstralResourceChip(
+                "astral_level_chip",
+                $"Nv. {Math.Max(1, unit.Level)}",
+                gold: false,
+                tooltip: LocAstral("Nível atual do personagem", "Current character level")));
+
+            topBar.Add(resources);
+            return topBar;
+        }
+
+        private static VisualElement BuildAstralResourceChip(string name, string text, bool gold, string tooltip)
+        {
+            var chip = new VisualElement { name = name, tooltip = tooltip };
+            chip.AddToClassList("pd-astral-res-chip");
+            if (gold) chip.AddToClassList("is-gold");
+            var val = new Label(text) { pickingMode = PickingMode.Ignore };
+            val.AddToClassList("pd-astral-res-val");
+            chip.Add(val);
+            return chip;
+        }
+
+        private VisualElement BuildAstralBoardStage(CombatUnitState unit, AstralPassiveBoardDefinition board)
+        {
+            var stage = new VisualElement { name = "astral_board_stage" };
+            stage.AddToClassList("pd-astral-board-stage");
+            _astralBoardStage = stage;
+
+            bool boardUnlocked = AstralPassiveEvaluator.IsBoardUnlocked(unit, board.BoardId);
+
+            // Camada de conduítes e astrolábio em Painter2D (60/30 FPS)
+            var conduitLayer = new VisualElement { name = "astral_conduit_canvas", pickingMode = PickingMode.Ignore };
+            conduitLayer.AddToClassList("pd-astral-canvas-layer");
+            conduitLayer.generateVisualContent += ctx => PaintAstralBoardConduits(ctx, conduitLayer.contentRect, unit, board);
+            _astralConduitLayer = conduitLayer;
+            stage.Add(conduitLayer);
+
+            // Camada dos 47 nós interativos
+            var nodesLayer = new VisualElement { name = "astral_nodes_layer" };
+            nodesLayer.AddToClassList("pd-astral-nodes-layer");
+            _astralNodesLayer = nodesLayer;
+            stage.Add(nodesLayer);
+
+            for (int i = 0; i < board.Nodes.Count; i++)
+            {
+                var node = board.Nodes[i];
+                var btn = CreateAstralNodeButton(unit, board, node);
+                _astralNodeButtons[node.Id] = btn;
+                nodesLayer.Add(btn);
+            }
+
+            // Banner de aviso quando o tabuleiro ainda está bloqueado por nível (mas permite inspecionar todos os nós!)
+            if (!boardUnlocked)
+            {
+                var lockBanner = new Label(LocAstral(
+                    $"{GetBoardFullTitle(board)} — Desbloqueia no Nv. {board.RequiredLevel} (pré-visualização liberada)",
+                    $"{GetBoardFullTitle(board)} — Unlocks at Lv. {board.RequiredLevel} (preview available)"))
+                {
+                    name = "astral_board_lock_banner",
+                    pickingMode = PickingMode.Ignore
+                };
+                lockBanner.AddToClassList("pd-astral-lock-banner");
+                stage.Add(lockBanner);
+            }
+
+            // Tooltip flutuante ao passar o mouse sobre qualquer nó
+            var tooltip = new VisualElement { name = "astral_hover_tooltip", pickingMode = PickingMode.Ignore };
+            tooltip.AddToClassList("pd-astral-tooltip");
+            _astralHoverTooltip = tooltip;
+            stage.Add(tooltip);
+
+            // Posicionamento responsivo inicial + realinhamento em resize
+            LayoutAstralBoardNodes(board, 920f, 580f, boardUnlocked);
+            stage.RegisterCallback<GeometryChangedEvent>(evt =>
+            {
+                if (evt.newRect.width < 40f || evt.newRect.height < 40f) return;
+                LayoutAstralBoardNodes(board, evt.newRect.width, evt.newRect.height, boardUnlocked);
+            });
+            stage.RegisterCallback<PointerLeaveEvent>(_ => HideAstralHoverTooltip());
+
+            return stage;
+        }
+
+        private Button CreateAstralNodeButton(
+            CombatUnitState unit,
+            AstralPassiveBoardDefinition board,
+            AstralPassiveNodeDefinition node)
+        {
+            bool isActive = AstralPassiveEvaluator.IsNodeActive(unit, node.Id);
+            bool canUnlock = !isActive && AstralPassiveEvaluator.CanUnlockNode(unit, node.Id, out _);
+            bool isAdjacent = !isActive && AstralPassiveEvaluator.IsBoardUnlocked(unit, board.BoardId) &&
+                              AstralPassiveEvaluator.IsAdjacentToActiveNode(unit, node);
+            bool isSelected = string.Equals(node.Id, _astralSelectedNodeId, StringComparison.OrdinalIgnoreCase);
+
+            var btn = new Button(() => OnAstralNodeClicked(node))
+            {
+                name = $"astral_node_{node.Id}"
+            };
+            btn.AddToClassList("pd-astral-node-btn");
+            if (isSelected) btn.AddToClassList("is-selected");
+
+            // Soquete RGBA forjado por raridade
+            var socket = new VisualElement { pickingMode = PickingMode.Ignore };
+            socket.AddToClassList("pd-astral-node-socket");
+            var sockTex = LoadAstralPassivesArt(GetNodeSocketResource(node.Tier));
+            if (sockTex != null) socket.style.backgroundImage = new StyleBackground(sockTex);
+            socket.style.opacity = isActive ? 1.0f : (canUnlock ? 0.86f : (isAdjacent ? 0.68f : 0.42f));
+            btn.Add(socket);
+
+            // Glifo vetorial nítido do arquétipo (Painter2D)
+            var glyph = new VisualElement { pickingMode = PickingMode.Ignore };
+            glyph.AddToClassList("pd-astral-node-glyph");
+            Color accent = ParseBoardAccentColor(board.AccentHex, CosmicTheme.Cyan);
+            glyph.generateVisualContent += ctx =>
+                PaintAstralArchetypeGlyph(ctx, glyph.contentRect, node.Archetype, node.Tier, isActive, canUnlock, accent);
+            btn.Add(glyph);
+
+            btn.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                _astralHoveredNodeId = node.Id;
+                ShowAstralHoverTooltip(unit, board, node);
+            });
+            btn.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                if (string.Equals(_astralHoveredNodeId, node.Id, StringComparison.OrdinalIgnoreCase))
+                    HideAstralHoverTooltip();
+            });
+
+            return btn;
+        }
+
+        private void OnAstralNodeClicked(AstralPassiveNodeDefinition node)
+        {
+            if (node == null) return;
+            float now = Time.unscaledTime;
+            bool isDoubleClick = string.Equals(_lastAstralNodeClickedId, node.Id, StringComparison.OrdinalIgnoreCase) &&
+                                 (now - _lastAstralNodeClickTime) <= 0.36f;
+            _lastAstralNodeClickedId = node.Id;
+            _lastAstralNodeClickTime = now;
+
+            _astralSelectedNodeId = node.Id;
+            _astralInspectorSubTab = 0;
+
+            if (isDoubleClick && _unit != null && !AstralPassiveEvaluator.IsNodeActive(_unit, node.Id))
+            {
+                if (TryUnlockSelectedAstralNode())
+                    return;
+            }
+
+            RefreshActiveTabContent();
+        }
+
+        private void LayoutAstralBoardNodes(AstralPassiveBoardDefinition board, float stageW, float stageH, bool boardUnlocked)
+        {
+            if (board == null) return;
+            float padX = 34f;
+            float topPad = boardUnlocked ? 24f : 52f;
+            float bottomPad = 24f;
+            float availW = Mathf.Max(180f, stageW - padX * 2f);
+            float availH = Mathf.Max(140f, stageH - topPad - bottomPad);
+
+            float cellW = availW / AstralPassiveBoardDefinition.GridColumns;
+            float cellH = availH / AstralPassiveBoardDefinition.GridRows;
+            float step = Mathf.Clamp(Mathf.Min(cellW, cellH), 42f, 92f);
+
+            float gridW = step * AstralPassiveBoardDefinition.GridColumns;
+            float gridH = step * AstralPassiveBoardDefinition.GridRows;
+            float originX = (stageW - gridW) * 0.5f;
+            float originY = topPad + (availH - gridH) * 0.5f;
+
+            _astralNodeCenters.Clear();
+            _astralNodeSizes.Clear();
+
+            for (int i = 0; i < board.Nodes.Count; i++)
+            {
+                var node = board.Nodes[i];
+                float cx = originX + (node.Col + 0.5f) * step;
+                float cy = originY + (node.Row + 0.5f) * step;
+
+                float sizeRatio = node.Tier switch
+                {
+                    AstralNodeTier.Origin => 1.00f,
+                    AstralNodeTier.Keystone => 0.94f,
+                    AstralNodeTier.Epic => 0.86f,
+                    AstralNodeTier.Rare => 0.78f,
+                    _ => 0.72f
+                };
+                float size = step * sizeRatio;
+
+                _astralNodeCenters[node.Id] = new Vector2(cx, cy);
+                _astralNodeSizes[node.Id] = size;
+
+                if (_astralNodeButtons.TryGetValue(node.Id, out var btn) && btn != null)
+                {
+                    btn.style.left = cx - size * 0.5f;
+                    btn.style.top = cy - size * 0.5f;
+                    btn.style.width = size;
+                    btn.style.height = size;
+                }
+            }
+
+            _astralConduitLayer?.MarkDirtyRepaint();
+        }
+
+        private void PaintAstralBoardConduits(
+            MeshGenerationContext ctx,
+            Rect rect,
+            CombatUnitState unit,
+            AstralPassiveBoardDefinition board)
+        {
+            if (rect.width < 20f || rect.height < 20f || board == null) return;
+            var p = ctx.painter2D;
+            p.lineCap = LineCap.Round;
+            p.lineJoin = LineJoin.Round;
+
+            float t = Application.isPlaying ? Time.unscaledTime : 0.45f;
+            Color accent = ParseBoardAccentColor(board.AccentHex, CosmicTheme.Cyan);
+            Color gold = new Color(0.96f, 0.80f, 0.36f, 1f);
+
+            // 1. Anéis sutis de astrolábio cósmico centrados no Núcleo de Origem
+            Vector2 center = _astralNodeCenters.TryGetValue(board.OriginNodeId, out var oc)
+                ? oc
+                : new Vector2(rect.width * 0.5f, rect.height * 0.5f);
+            float baseRadius = Mathf.Min(rect.width, rect.height) * 0.38f;
+
+            p.lineWidth = 1.15f;
+            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.14f);
+            p.BeginPath(); p.Arc(center, baseRadius * 0.58f, 0f, 360f); p.Stroke();
+            p.strokeColor = new Color(gold.r, gold.g, gold.b, 0.12f);
+            p.BeginPath(); p.Arc(center, baseRadius, 0f, 360f); p.Stroke();
+
+            // Arcos giratórios lentos no anel externo
+            float rotDeg = (t * 10f) % 360f;
+            p.lineWidth = 2.0f;
+            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.24f);
+            for (int k = 0; k < 4; k++)
+            {
+                float a0 = rotDeg + k * 90f;
+                p.BeginPath(); p.Arc(center, baseRadius, a0, a0 + 26f); p.Stroke();
+            }
+
+            // 2. Conduítes ortogonais entre todos os pares adjacentes
+            bool boardUnlocked = AstralPassiveEvaluator.IsBoardUnlocked(unit, board.BoardId);
+            for (int i = 0; i < board.Edges.Count; i++)
+            {
+                var edge = board.Edges[i];
+                if (!_astralNodeCenters.TryGetValue(edge.FromNodeId, out var p1)) continue;
+                if (!_astralNodeCenters.TryGetValue(edge.ToNodeId, out var p2)) continue;
+
+                bool aActive = AstralPassiveEvaluator.IsNodeActive(unit, edge.FromNodeId);
+                bool bActive = AstralPassiveEvaluator.IsNodeActive(unit, edge.ToNodeId);
+
+                if (aActive && bActive)
+                {
+                    // Conduíte energizado (dupla passagem: halo + núcleo luminoso + fóton viajante)
+                    p.lineWidth = 6.5f;
+                    p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.26f);
+                    p.BeginPath(); p.MoveTo(p1); p.LineTo(p2); p.Stroke();
+
+                    p.lineWidth = 2.4f;
+                    p.strokeColor = Color.Lerp(accent, gold, 0.35f);
+                    p.BeginPath(); p.MoveTo(p1); p.LineTo(p2); p.Stroke();
+
+                    float phase = (t * 0.65f + (i * 0.13f)) % 1f;
+                    Vector2 photon = Vector2.Lerp(p1, p2, phase);
+                    p.fillColor = new Color(1f, 0.97f, 0.85f, 0.90f);
+                    p.BeginPath(); p.Arc(photon, 2.4f, 0f, 360f); p.Fill();
+                }
+                else if (boardUnlocked && (aActive || bActive))
+                {
+                    // Fronteira alcançável (pulso ciano suave convidando a próxima conexão)
+                    float pulse = 0.45f + 0.25f * Mathf.Sin(t * 3.0f + i * 0.5f);
+                    p.lineWidth = 4.2f;
+                    p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.14f * pulse);
+                    p.BeginPath(); p.MoveTo(p1); p.LineTo(p2); p.Stroke();
+
+                    p.lineWidth = 1.8f;
+                    p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.52f * pulse);
+                    p.BeginPath(); p.MoveTo(p1); p.LineTo(p2); p.Stroke();
+                }
+                else
+                {
+                    // Conduíte dormente
+                    p.lineWidth = 1.6f;
+                    p.strokeColor = new Color(0.36f, 0.48f, 0.66f, 0.24f);
+                    p.BeginPath(); p.MoveTo(p1); p.LineTo(p2); p.Stroke();
+                }
+            }
+
+            // 3. Halos de estado atrás dos nós (ativo, fronteira comprável, selecionado, recém-ativado)
+            for (int i = 0; i < board.Nodes.Count; i++)
+            {
+                var node = board.Nodes[i];
+                if (!_astralNodeCenters.TryGetValue(node.Id, out var c)) continue;
+                float sz = _astralNodeSizes.TryGetValue(node.Id, out var s) ? s : 48f;
+                float r = sz * 0.5f;
+
+                bool isActive = AstralPassiveEvaluator.IsNodeActive(unit, node.Id);
+                bool canUnlock = !isActive && AstralPassiveEvaluator.CanUnlockNode(unit, node.Id, out _);
+                bool isSelected = string.Equals(node.Id, _astralSelectedNodeId, StringComparison.OrdinalIgnoreCase);
+
+                if (isActive)
+                {
+                    Color glowCol = (node.Tier == AstralNodeTier.Keystone || node.Tier == AstralNodeTier.Origin) ? gold : accent;
+                    float breathe = 0.18f + 0.08f * Mathf.Sin(t * 2.2f + i * 0.37f);
+                    p.fillColor = new Color(glowCol.r, glowCol.g, glowCol.b, breathe);
+                    p.BeginPath(); p.Arc(c, r * 1.12f, 0f, 360f); p.Fill();
+                }
+                else if (canUnlock)
+                {
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(t * 3.6f + i * 0.4f);
+                    p.lineWidth = 1.7f;
+                    p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.35f + 0.40f * pulse);
+                    p.BeginPath(); p.Arc(c, r * (1.03f + 0.06f * pulse), 0f, 360f); p.Stroke();
+                }
+
+                if (isSelected)
+                {
+                    p.lineWidth = 2.4f;
+                    p.strokeColor = new Color(1f, 0.87f, 0.45f, 0.96f);
+                    p.BeginPath(); p.Arc(c, r * 1.14f, 0f, 360f); p.Stroke();
+
+                    float selRot = (t * 48f) % 360f;
+                    p.lineWidth = 1.8f;
+                    p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.88f);
+                    p.BeginPath(); p.Arc(c, r * 1.24f, selRot, selRot + 58f); p.Stroke();
+                    p.BeginPath(); p.Arc(c, r * 1.24f, selRot + 180f, selRot + 238f); p.Stroke();
+                }
+
+                if (string.Equals(node.Id, _astralJustUnlockedNodeId, StringComparison.OrdinalIgnoreCase))
+                {
+                    float elapsed = t - _astralJustUnlockedTime;
+                    if (elapsed >= 0f && elapsed < 0.75f)
+                    {
+                        float k = elapsed / 0.75f;
+                        p.lineWidth = Mathf.Lerp(3.5f, 0.8f, k);
+                        p.strokeColor = new Color(1f, 0.90f, 0.48f, 1f - k);
+                        p.BeginPath(); p.Arc(c, r * (1.0f + k * 1.1f), 0f, 360f); p.Stroke();
+                    }
+                }
+            }
+        }
+
+        private static void PaintAstralArchetypeGlyph(
+            MeshGenerationContext ctx,
+            Rect rect,
+            AstralNodeArchetype archetype,
+            AstralNodeTier tier,
+            bool isActive,
+            bool canUnlock,
+            Color boardAccent)
+        {
+            if (rect.width < 8f || rect.height < 8f) return;
+            var p = ctx.painter2D;
+            p.lineCap = LineCap.Round;
+            p.lineJoin = LineJoin.Round;
+
+            Vector2 c = rect.center;
+            float r = Mathf.Min(rect.width, rect.height) * 0.25f;
+
+            Color gold = new Color(0.99f, 0.86f, 0.48f, 1f);
+            Color fg;
+            if (isActive)
+                fg = (tier == AstralNodeTier.Keystone || tier == AstralNodeTier.Origin) ? gold : Color.Lerp(boardAccent, Color.white, 0.42f);
+            else if (canUnlock)
+                fg = new Color(0.74f, 0.92f, 1.0f, 0.92f);
+            else
+                fg = new Color(0.55f, 0.65f, 0.78f, 0.56f);
+
+            p.strokeColor = fg;
+            p.fillColor = new Color(fg.r, fg.g, fg.b, isActive ? 0.30f : 0.14f);
+            p.lineWidth = Mathf.Clamp(rect.width * 0.044f, 1.6f, 3.2f);
+
+            switch (archetype)
+            {
+                case AstralNodeArchetype.Core:
+                    // Estrela galáctica de 4 pontas + núcleo brilhante
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(c.x, c.y - r * 1.15f));
+                    p.LineTo(new Vector2(c.x + r * 0.32f, c.y - r * 0.32f));
+                    p.LineTo(new Vector2(c.x + r * 1.15f, c.y));
+                    p.LineTo(new Vector2(c.x + r * 0.32f, c.y + r * 0.32f));
+                    p.LineTo(new Vector2(c.x, c.y + r * 1.15f));
+                    p.LineTo(new Vector2(c.x - r * 0.32f, c.y + r * 0.32f));
+                    p.LineTo(new Vector2(c.x - r * 1.15f, c.y));
+                    p.LineTo(new Vector2(c.x - r * 0.32f, c.y - r * 0.32f));
+                    p.ClosePath();
+                    p.Fill();
+                    p.Stroke();
+                    p.fillColor = fg;
+                    p.BeginPath(); p.Arc(c, r * 0.24f, 0f, 360f); p.Fill();
+                    break;
+
+                case AstralNodeArchetype.Offense:
+                    // Lâmina diagonal estelar com guarda
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(c.x - r * 0.78f, c.y + r * 0.78f));
+                    p.LineTo(new Vector2(c.x + r * 0.82f, c.y - r * 0.82f));
+                    p.Stroke();
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(c.x - r * 0.62f, c.y + r * 0.18f));
+                    p.LineTo(new Vector2(c.x - r * 0.18f, c.y + r * 0.62f));
+                    p.Stroke();
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(c.x + r * 0.82f, c.y - r * 0.82f));
+                    p.LineTo(new Vector2(c.x + r * 0.25f, c.y - r * 0.72f));
+                    p.MoveTo(new Vector2(c.x + r * 0.82f, c.y - r * 0.82f));
+                    p.LineTo(new Vector2(c.x + r * 0.72f, c.y - r * 0.25f));
+                    p.Stroke();
+                    break;
+
+                case AstralNodeArchetype.Defense:
+                    // Escudo hexagonal cósmico
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(c.x, c.y - r * 0.95f));
+                    p.LineTo(new Vector2(c.x + r * 0.82f, c.y - r * 0.45f));
+                    p.LineTo(new Vector2(c.x + r * 0.68f, c.y + r * 0.42f));
+                    p.LineTo(new Vector2(c.x, c.y + r * 1.00f));
+                    p.LineTo(new Vector2(c.x - r * 0.68f, c.y + r * 0.42f));
+                    p.LineTo(new Vector2(c.x - r * 0.82f, c.y - r * 0.45f));
+                    p.ClosePath();
+                    p.Fill();
+                    p.Stroke();
+                    break;
+
+                case AstralNodeArchetype.Vitality:
+                    // Cruz vital cristalina / pulso de vida
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(c.x, c.y - r * 0.88f));
+                    p.LineTo(new Vector2(c.x, c.y + r * 0.88f));
+                    p.MoveTo(new Vector2(c.x - r * 0.88f, c.y));
+                    p.LineTo(new Vector2(c.x + r * 0.88f, c.y));
+                    p.Stroke();
+                    p.BeginPath(); p.Arc(c, r * 0.48f, 0f, 360f); p.Fill(); p.Stroke();
+                    break;
+
+                case AstralNodeArchetype.Arcane:
+                    // Cristal prismático facetado
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(c.x, c.y - r * 1.05f));
+                    p.LineTo(new Vector2(c.x + r * 0.72f, c.y));
+                    p.LineTo(new Vector2(c.x, c.y + r * 1.05f));
+                    p.LineTo(new Vector2(c.x - r * 0.72f, c.y));
+                    p.ClosePath();
+                    p.Fill();
+                    p.Stroke();
+                    p.BeginPath(); p.Arc(c, r * 0.24f, 0f, 360f); p.Stroke();
+                    break;
+
+                case AstralNodeArchetype.Precision:
+                    // Mira orbital com retículo
+                    p.BeginPath(); p.Arc(c, r * 0.74f, 0f, 360f); p.Stroke();
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(c.x, c.y - r * 1.08f)); p.LineTo(new Vector2(c.x, c.y - r * 0.45f));
+                    p.MoveTo(new Vector2(c.x, c.y + r * 0.45f)); p.LineTo(new Vector2(c.x, c.y + r * 1.08f));
+                    p.MoveTo(new Vector2(c.x - r * 1.08f, c.y)); p.LineTo(new Vector2(c.x - r * 0.45f, c.y));
+                    p.MoveTo(new Vector2(c.x + r * 0.45f, c.y)); p.LineTo(new Vector2(c.x + r * 1.08f, c.y));
+                    p.Stroke();
+                    p.fillColor = fg;
+                    p.BeginPath(); p.Arc(c, r * 0.22f, 0f, 360f); p.Fill();
+                    break;
+
+                case AstralNodeArchetype.Temporal:
+                    // Ampulheta crono
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(c.x - r * 0.72f, c.y - r * 0.88f));
+                    p.LineTo(new Vector2(c.x + r * 0.72f, c.y - r * 0.88f));
+                    p.LineTo(new Vector2(c.x - r * 0.72f, c.y + r * 0.88f));
+                    p.LineTo(new Vector2(c.x + r * 0.72f, c.y + r * 0.88f));
+                    p.ClosePath();
+                    p.Fill();
+                    p.Stroke();
+                    break;
+
+                case AstralNodeArchetype.Keystone:
+                default:
+                    // Nova soberana de 8 pontas (Pedra-Chave)
+                    p.BeginPath();
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float ang = k * Mathf.PI * 0.25f - Mathf.PI * 0.5f;
+                        float rad = (k % 2 == 0) ? r * 1.14f : r * 0.48f;
+                        var pt = new Vector2(c.x + Mathf.Cos(ang) * rad, c.y + Mathf.Sin(ang) * rad);
+                        if (k == 0) p.MoveTo(pt);
+                        else p.LineTo(pt);
+                    }
+                    p.ClosePath();
+                    p.Fill();
+                    p.Stroke();
+                    p.fillColor = fg;
+                    p.BeginPath(); p.Arc(c, r * 0.26f, 0f, 360f); p.Fill();
+                    break;
+            }
+        }
+
+        private void ShowAstralHoverTooltip(
+            CombatUnitState unit,
+            AstralPassiveBoardDefinition board,
+            AstralPassiveNodeDefinition node)
+        {
+            if (_astralHoverTooltip == null || _astralBoardStage == null || node == null) return;
+            _astralHoverTooltip.Clear();
+
+            var title = new Label(GetNodeTitle(node));
+            title.AddToClassList("pd-astral-tip-title");
+            _astralHoverTooltip.Add(title);
+
+            var pills = new VisualElement();
+            pills.AddToClassList("pd-astral-tip-pills");
+
+            var tierPill = new Label(GetTierLabel(node.Tier));
+            tierPill.AddToClassList("pd-astral-pill");
+            string tierClass = GetTierPillClass(node.Tier);
+            if (!string.IsNullOrEmpty(tierClass)) tierPill.AddToClassList(tierClass);
+            pills.Add(tierPill);
+
+            var archPill = new Label(GetArchetypeLabel(node.Archetype));
+            archPill.AddToClassList("pd-astral-pill");
+            pills.Add(archPill);
+
+            if (node.KeystoneInternalCooldownSeconds > 0f)
+            {
+                var cdPill = new Label(LocAstral(
+                    $"Cadência {node.KeystoneInternalCooldownSeconds:0}s",
+                    $"Cadence {node.KeystoneInternalCooldownSeconds:0}s"));
+                cdPill.AddToClassList("pd-astral-pill");
+                cdPill.AddToClassList("is-gold");
+                pills.Add(cdPill);
+            }
+            _astralHoverTooltip.Add(pills);
+
+            string statsText = AstralPassiveEvaluator.FormatNodeStatLines(node, IsAstralPortuguese);
+            if (!string.IsNullOrEmpty(statsText))
+            {
+                var stats = new Label(statsText);
+                stats.AddToClassList("pd-astral-tip-stats");
+                _astralHoverTooltip.Add(stats);
+            }
+
+            var desc = new Label(GetNodeDescription(node));
+            desc.AddToClassList("pd-astral-tip-desc");
+            _astralHoverTooltip.Add(desc);
+
+            bool isActive = AstralPassiveEvaluator.IsNodeActive(unit, node.Id);
+            AstralUnlockFailureReason failReason = AstralUnlockFailureReason.None;
+            bool canUnlock = !isActive && AstralPassiveEvaluator.CanUnlockNode(unit, node.Id, out failReason);
+            string footerText;
+            if (isActive)
+            {
+                footerText = node.Tier == AstralNodeTier.Origin
+                    ? LocAstral("✦ Núcleo de Origem Ativo", "✦ Origin Core Active")
+                    : LocAstral("✦ Ativo na Matriz Astral", "✦ Active in Astral Matrix");
+            }
+            else if (canUnlock)
+            {
+                footerText = LocAstral(
+                    $"Clique duplo ou [F] para ativar · Custo: {node.PointCost} pt(s)",
+                    $"Double-click or [F] to activate · Cost: {node.PointCost} pt(s)");
+            }
+            else
+            {
+                footerText = FormatAstralFailureReason(node, failReason);
+            }
+
+            var footer = new Label(footerText);
+            footer.AddToClassList("pd-astral-tip-footer");
+            _astralHoverTooltip.Add(footer);
+
+            // Posiciona ao lado do nó com clamp seguro dentro do palco
+            float stageW = _astralBoardStage.layout.width > 40f ? _astralBoardStage.layout.width : 920f;
+            float stageH = _astralBoardStage.layout.height > 40f ? _astralBoardStage.layout.height : 580f;
+            Vector2 center = _astralNodeCenters.TryGetValue(node.Id, out var c)
+                ? c
+                : new Vector2(stageW * 0.5f, stageH * 0.5f);
+            float sz = _astralNodeSizes.TryGetValue(node.Id, out var s) ? s : 52f;
+
+            const float tipW = 276f;
+            const float tipEstH = 190f;
+            float left = center.x + sz * 0.5f + 12f;
+            if (left + tipW > stageW - 10f)
+                left = center.x - sz * 0.5f - tipW - 12f;
+            left = Mathf.Clamp(left, 10f, Mathf.Max(10f, stageW - tipW - 10f));
+            float top = Mathf.Clamp(center.y - tipEstH * 0.45f, 10f, Mathf.Max(10f, stageH - tipEstH - 10f));
+
+            _astralHoverTooltip.style.left = left;
+            _astralHoverTooltip.style.top = top;
+            _astralHoverTooltip.style.display = DisplayStyle.Flex;
+        }
+
+        private void HideAstralHoverTooltip()
+        {
+            _astralHoveredNodeId = "";
+            if (_astralHoverTooltip != null)
+                _astralHoverTooltip.style.display = DisplayStyle.None;
+        }
+
+        private VisualElement BuildAstralInspectorPanel(CombatUnitState unit, AstralPassiveBoardDefinition board)
+        {
+            var inspector = new VisualElement { name = "astral_inspector_panel" };
+            inspector.AddToClassList("pd-astral-inspector");
+
+            // Sub-abas: Nó | Efeitos (inspiração estrutural do print em identidade galáctica)
+            var subTabs = new VisualElement { name = "astral_inspector_subtabs" };
+            subTabs.AddToClassList("pd-astral-subtabs");
+
+            var nodeSubBtn = new Button(() =>
+            {
+                _astralInspectorSubTab = 0;
+                RefreshActiveTabContent();
+            })
+            {
+                name = "astral_subtab_node",
+                text = LocAstral("Nó", "Node")
+            };
+            nodeSubBtn.AddToClassList("pd-astral-subtab");
+            if (_astralInspectorSubTab == 0) nodeSubBtn.AddToClassList("is-active");
+            subTabs.Add(nodeSubBtn);
+
+            var effectsSubBtn = new Button(() =>
+            {
+                _astralInspectorSubTab = 1;
+                RefreshActiveTabContent();
+            })
+            {
+                name = "astral_subtab_effects",
+                text = LocAstral("Efeitos", "Effects")
+            };
+            effectsSubBtn.AddToClassList("pd-astral-subtab");
+            if (_astralInspectorSubTab == 1) effectsSubBtn.AddToClassList("is-active");
+            subTabs.Add(effectsSubBtn);
+
+            inspector.Add(subTabs);
+
+            // Corpo rolável do inspetor
+            var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "astral_inspector_scroll" };
+            scroll.AddToClassList("pd-astral-inspector-scroll");
+            scroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            var content = scroll.contentContainer;
+            content.style.flexDirection = FlexDirection.Column;
+            content.style.paddingRight = 4;
+
+            var selectedNode = AstralPassiveCatalog.GetNode(_astralSelectedNodeId) ??
+                               AstralPassiveCatalog.GetNode(board.OriginNodeId);
+
+            if (_astralInspectorSubTab == 0)
+                BuildAstralNodeInspectorContent(content, unit, board, selectedNode);
+            else
+                BuildAstralEffectsInspectorContent(content, unit, board);
+
+            inspector.Add(scroll);
+
+            // Rodapé fixo: ↻ Redefinir + [F] Ativar/Desativar + Ativar Disponíveis + Toast
+            inspector.Add(BuildAstralInspectorFooter(unit, board, selectedNode));
+
+            return inspector;
+        }
+
+        private void BuildAstralNodeInspectorContent(
+            VisualElement content,
+            CombatUnitState unit,
+            AstralPassiveBoardDefinition board,
+            AstralPassiveNodeDefinition node)
+        {
+            if (node == null) return;
+            bool isActive = AstralPassiveEvaluator.IsNodeActive(unit, node.Id);
+            bool canUnlock = !isActive && AstralPassiveEvaluator.CanUnlockNode(unit, node.Id, out _);
+            bool boardUnlocked = AstralPassiveEvaluator.IsBoardUnlocked(unit, board.BoardId);
+            Color accent = ParseBoardAccentColor(board.AccentHex, CosmicTheme.Cyan);
+
+            // Emblema ampliado 96x96 do nó selecionado
+            var emblemStage = new VisualElement();
+            emblemStage.AddToClassList("pd-astral-emblem-stage");
+
+            var emblemFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+            emblemFrame.AddToClassList("pd-astral-emblem-frame");
+            var sockTex = LoadAstralPassivesArt(GetNodeSocketResource(node.Tier));
+            if (sockTex != null) emblemFrame.style.backgroundImage = new StyleBackground(sockTex);
+
+            var emblemGlyph = new VisualElement { pickingMode = PickingMode.Ignore };
+            emblemGlyph.AddToClassList("pd-astral-node-glyph");
+            emblemGlyph.generateVisualContent += ctx =>
+                PaintAstralArchetypeGlyph(ctx, emblemGlyph.contentRect, node.Archetype, node.Tier, isActive, canUnlock || !isActive, accent);
+            emblemFrame.Add(emblemGlyph);
+            emblemStage.Add(emblemFrame);
+            content.Add(emblemStage);
+
+            // Título + pílulas de raridade / arquétipo / estado
+            var titleLbl = new Label(GetNodeTitle(node)) { name = "astral_inspector_node_title" };
+            titleLbl.AddToClassList("pd-astral-node-title");
+            content.Add(titleLbl);
+
+            var pills = new VisualElement();
+            pills.AddToClassList("pd-astral-tip-pills");
+            pills.style.justifyContent = Justify.Center;
+            pills.style.marginBottom = 8;
+
+            var tierPill = new Label(GetTierLabel(node.Tier));
+            tierPill.AddToClassList("pd-astral-pill");
+            string tierClass = GetTierPillClass(node.Tier);
+            if (!string.IsNullOrEmpty(tierClass)) tierPill.AddToClassList(tierClass);
+            pills.Add(tierPill);
+
+            var archPill = new Label(GetArchetypeLabel(node.Archetype));
+            archPill.AddToClassList("pd-astral-pill");
+            pills.Add(archPill);
+
+            var statePill = new Label(isActive
+                ? LocAstral("Ativo", "Active")
+                : (canUnlock ? LocAstral("Disponível", "Available") : LocAstral("Bloqueado", "Locked")));
+            statePill.AddToClassList("pd-astral-pill");
+            if (isActive) statePill.AddToClassList("is-gold");
+            else if (!canUnlock) statePill.AddToClassList("is-common");
+            pills.Add(statePill);
+            content.Add(pills);
+
+            // Descrição do nó (+ Lore da constelação se for o Núcleo de Origem)
+            var descLbl = new Label(GetNodeDescription(node));
+            descLbl.AddToClassList("pd-astral-node-desc");
+            content.Add(descLbl);
+
+            if (node.Tier == AstralNodeTier.Origin)
+            {
+                var loreCard = new VisualElement();
+                loreCard.AddToClassList("pd-astral-card");
+                var loreHead = new Label(GetBoardFullTitle(board).ToUpperInvariant());
+                loreHead.AddToClassList("pd-astral-card-heading");
+                loreCard.Add(loreHead);
+
+                var loreText = new Label(LocAstral(board.LorePt, board.LoreEn));
+                loreText.AddToClassList("pd-astral-node-desc");
+                loreText.style.marginBottom = 4;
+                loreCard.Add(loreText);
+
+                var hiText = new Label(LocAstral(
+                    $"Foco: {board.PrimaryHighlightsPt}",
+                    $"Focus: {board.PrimaryHighlightsEn}"));
+                hiText.AddToClassList("pd-astral-stat-val");
+                hiText.AddToClassList("is-gold");
+                hiText.style.whiteSpace = WhiteSpace.Normal;
+                loreCard.Add(hiText);
+                content.Add(loreCard);
+            }
+
+            // Card: Efeitos do Nó
+            var effectsCard = new VisualElement { name = "astral_node_effects_card" };
+            effectsCard.AddToClassList("pd-astral-card");
+            var effHeading = new Label(LocAstral("EFEITOS DO NÓ", "NODE EFFECTS"));
+            effHeading.AddToClassList("pd-astral-card-heading");
+            effectsCard.Add(effHeading);
+
+            string formatted = AstralPassiveEvaluator.FormatNodeStatLines(node, IsAstralPortuguese);
+            if (!string.IsNullOrEmpty(formatted))
+            {
+                string[] lines = formatted.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    var statLine = new Label($"✦ {lines[i]}");
+                    statLine.AddToClassList("pd-astral-stat-val");
+                    statLine.style.marginBottom = 3;
+                    statLine.style.whiteSpace = WhiteSpace.Normal;
+                    effectsCard.Add(statLine);
+                }
+            }
+            else if (node.Tier == AstralNodeTier.Origin)
+            {
+                var anchorLine = new Label(LocAstral(
+                    "✦ Ponto de Ancoragem: conecta os 4 caminhos cardinais da constelação sem custo de pontos.",
+                    "✦ Anchor Hub: links the 4 cardinal paths of this constellation at zero point cost."));
+                anchorLine.AddToClassList("pd-astral-stat-val");
+                anchorLine.AddToClassList("is-gold");
+                anchorLine.style.whiteSpace = WhiteSpace.Normal;
+                effectsCard.Add(anchorLine);
+            }
+            if (node.KeystoneInternalCooldownSeconds > 0f)
+            {
+                AddAstralKeyValueRow(
+                    effectsCard,
+                    LocAstral("Cadência de Ressonância", "Resonance Cadence"),
+                    $"{node.KeystoneInternalCooldownSeconds:0}s",
+                    isGold: true);
+            }
+            content.Add(effectsCard);
+
+            // Card: Requisitos e Progresso
+            var reqCard = new VisualElement { name = "astral_node_requirements_card" };
+            reqCard.AddToClassList("pd-astral-card");
+            var reqHeading = new Label(LocAstral("REQUISITOS E PROGRESSO", "REQUIREMENTS & PROGRESS"));
+            reqHeading.AddToClassList("pd-astral-card-heading");
+            reqCard.Add(reqHeading);
+
+            AddAstralKeyValueRow(
+                reqCard,
+                LocAstral("Nível da Constelação", "Constellation Level"),
+                $"Nv. {board.RequiredLevel} " + (boardUnlocked ? "✓" : "✕"),
+                isWarn: !boardUnlocked);
+
+            bool connected = isActive || AstralPassiveEvaluator.IsAdjacentToActiveNode(unit, node);
+            AddAstralKeyValueRow(
+                reqCard,
+                LocAstral("Conexão na Matriz", "Matrix Link"),
+                isActive
+                    ? LocAstral("Conectado ✓", "Connected ✓")
+                    : (connected ? LocAstral("Adjacente ✓", "Adjacent ✓") : LocAstral("Sem elo ✕", "Unlinked ✕")),
+                isWarn: !connected);
+
+            int availPts = AstralPassiveEvaluator.GetAvailablePoints(unit);
+            bool enoughPts = isActive || availPts >= node.PointCost;
+            AddAstralKeyValueRow(
+                reqCard,
+                LocAstral("Custo do Nó", "Node Cost"),
+                node.PointCost == 0
+                    ? LocAstral("Automático", "Automatic")
+                    : LocAstral($"{node.PointCost} pt(s)", $"{node.PointCost} pt(s)"),
+                isGold: node.PointCost > 0 && enoughPts,
+                isWarn: !enoughPts);
+
+            int remainingBoardPts = AstralPassiveEvaluator.GetRemainingBoardCost(unit, board.BoardId);
+            AddAstralKeyValueRow(
+                reqCard,
+                LocAstral("Restante no Tabuleiro", "Remaining in Board"),
+                LocAstral($"{remainingBoardPts} pts", $"{remainingBoardPts} pts"),
+                isGold: remainingBoardPts == 0);
+
+            content.Add(reqCard);
+        }
+
+        private void BuildAstralEffectsInspectorContent(
+            VisualElement content,
+            CombatUnitState unit,
+            AstralPassiveBoardDefinition board)
+        {
+            // Seletor de escopo: Tabuleiro Atual | Global (5 Tabuleiros)
+            var scopeRow = new VisualElement();
+            scopeRow.AddToClassList("pd-astral-scope-row");
+
+            var curBtn = new Button(() =>
+            {
+                _astralEffectsGlobalScope = false;
+                RefreshActiveTabContent();
+            })
+            {
+                name = "astral_scope_board",
+                text = LocAstral($"Tabuleiro ({GetBoardShortName(board)})", $"Board ({GetBoardShortName(board)})")
+            };
+            curBtn.AddToClassList("pd-astral-scope-btn");
+            if (!_astralEffectsGlobalScope) curBtn.AddToClassList("is-active");
+            scopeRow.Add(curBtn);
+
+            var globalBtn = new Button(() =>
+            {
+                _astralEffectsGlobalScope = true;
+                RefreshActiveTabContent();
+            })
+            {
+                name = "astral_scope_global",
+                text = LocAstral("Global (5 Constelações)", "Global (5 Constellations)")
+            };
+            globalBtn.AddToClassList("pd-astral-scope-btn");
+            if (_astralEffectsGlobalScope) globalBtn.AddToClassList("is-active");
+            scopeRow.Add(globalBtn);
+
+            content.Add(scopeRow);
+
+            var totals = _astralEffectsGlobalScope
+                ? AstralPassiveEvaluator.EvaluateTotals(unit)
+                : AstralPassiveEvaluator.EvaluateBoardTotals(unit, board.BoardId);
+
+            // Card de resumo
+            var sumCard = new VisualElement();
+            sumCard.AddToClassList("pd-astral-card");
+            var sumHead = new Label(LocAstral("RESUMO EQUILIBRADO DA MATRIZ", "BALANCED MATRIX SUMMARY"));
+            sumHead.AddToClassList("pd-astral-card-heading");
+            sumCard.Add(sumHead);
+
+            AddAstralKeyValueRow(sumCard, LocAstral("Nós Ativos", "Active Nodes"), $"{totals.ActiveNodeCount}");
+            AddAstralKeyValueRow(sumCard, LocAstral("Pedras-Chave Ativas", "Active Keystones"), $"{totals.ActiveKeystoneCount}", isGold: totals.ActiveKeystoneCount > 0);
+            AddAstralKeyValueRow(sumCard, LocAstral("Pontos Investidos", "Invested Points"), $"{totals.SpentPoints}", isGold: true);
+            content.Add(sumCard);
+
+            // Card de atributos com barras de teto balanceado (garantia de passivas sem excessos)
+            var statsCard = new VisualElement { name = "astral_effects_totals_card" };
+            statsCard.AddToClassList("pd-astral-card");
+            var statsHead = new Label(LocAstral("BÔNUS ATIVOS (COM TETO DE EQUILÍBRIO)", "ACTIVE BONUSES (WITH BALANCE CAPS)"));
+            statsHead.AddToClassList("pd-astral-card-heading");
+            statsCard.Add(statsHead);
+
+            int shownRows = 0;
+            var ci = IsAstralPortuguese ? new CultureInfo("pt-BR") : CultureInfo.InvariantCulture;
+
+            void AddIntCapRow(string label, int val, int cap)
+            {
+                if (val <= 0) return;
+                shownRows++;
+                float ratio = cap > 0 ? Mathf.Clamp01(val / (float)cap) : 0f;
+                AddAstralCapBarRow(statsCard, label, $"+{val} / {cap}", ratio);
+            }
+
+            void AddPctCapRow(string label, float val, float cap, bool negSign = false)
+            {
+                if (val <= 0.0001f) return;
+                shownRows++;
+                float ratio = cap > 0f ? Mathf.Clamp01(val / cap) : 0f;
+                string sign = negSign ? "-" : "+";
+                string valTxt = $"{sign}{(val * 100f).ToString("0.#", ci)}% / {(cap * 100f).ToString("0.#", ci)}%";
+                AddAstralCapBarRow(statsCard, label, valTxt, ratio);
+            }
+
+            AddIntCapRow(LocAstral("HP Máx.", "Max HP"), totals.BonusMaxHp, AstralPassiveCaps.MaxBonusHp);
+            AddIntCapRow(LocAstral("MP Máx.", "Max MP"), totals.BonusMaxMp, AstralPassiveCaps.MaxBonusMp);
+            AddIntCapRow(LocAstral("ATQ", "ATK"), totals.BonusAtk, AstralPassiveCaps.MaxBonusAtk);
+            AddIntCapRow(LocAstral("MAG", "MAG"), totals.BonusMag, AstralPassiveCaps.MaxBonusMag);
+            AddIntCapRow(LocAstral("DEF", "DEF"), totals.BonusDef, AstralPassiveCaps.MaxBonusDef);
+            AddIntCapRow(LocAstral("Velocidade", "Speed"), totals.BonusSpeed, AstralPassiveCaps.MaxBonusSpeed);
+
+            AddPctCapRow(LocAstral("Dano Físico", "Physical Damage"), totals.PhysicalDamageBonusPercent, AstralPassiveCaps.MaxPhysicalDamageBonus);
+            AddPctCapRow(LocAstral("Dano Mágico", "Magical Damage"), totals.MagicalDamageBonusPercent, AstralPassiveCaps.MaxMagicalDamageBonus);
+            AddPctCapRow(LocAstral("Dano Total Sofrido", "All Damage Taken"), totals.AllDamageReductionPercent, AstralPassiveCaps.MaxAllDamageReduction, negSign: true);
+            AddPctCapRow(LocAstral("Dano Físico Sofrido", "Physical Damage Taken"), totals.PhysicalDamageReductionPercent, AstralPassiveCaps.MaxPhysicalDamageReduction, negSign: true);
+            AddPctCapRow(LocAstral("Taxa Crítica", "Crit Chance"), totals.CritChanceBonus, AstralPassiveCaps.MaxCritChanceBonus);
+            AddPctCapRow(LocAstral("Dano Crítico", "Crit Damage"), totals.CritDamageBonusPercent, AstralPassiveCaps.MaxCritDamageBonus);
+            AddPctCapRow(LocAstral("Precisão", "Accuracy"), totals.HitChanceBonus, AstralPassiveCaps.MaxHitChanceBonus);
+            AddPctCapRow(LocAstral("Esquiva", "Evasion"), totals.EvasionBonus, AstralPassiveCaps.MaxEvasionBonus);
+            AddPctCapRow(LocAstral("Vel. de Ataque", "Attack Speed"), totals.AttackSpeedBonusPercent, AstralPassiveCaps.MaxAttackSpeedBonus);
+            AddPctCapRow(LocAstral("Redução de Recarga", "Cooldown Reduction"), totals.CooldownReductionPercent, AstralPassiveCaps.MaxCooldownReduction);
+            AddPctCapRow(LocAstral("Vel. de Conjuração", "Cast Speed"), totals.FastCastBonusPercent, AstralPassiveCaps.MaxFastCastBonus);
+            AddPctCapRow(LocAstral("Custo de MP", "MP Cost"), totals.MpCostDiscountPercent, AstralPassiveCaps.MaxMpCostDiscount, negSign: true);
+            AddPctCapRow(LocAstral("Penetração de DEF", "DEF Penetration"), totals.DefPenetrationPercent, AstralPassiveCaps.MaxDefPenetration);
+            AddPctCapRow(LocAstral("Penetração Mágica", "MDEF Penetration"), totals.MDefPenetrationPercent, AstralPassiveCaps.MaxMDefPenetration);
+            AddPctCapRow(LocAstral("Eficiência de Cura", "Healing Power"), totals.HealingBonusPercent, AstralPassiveCaps.MaxHealingBonus);
+            AddPctCapRow(LocAstral("Resistência Elemental", "Elemental Resist"), totals.ElementalResistPercent, AstralPassiveCaps.MaxElementalResist);
+            AddPctCapRow(LocAstral("Resistência a Debuffs", "Debuff Resist"), totals.DebuffResistPercent, AstralPassiveCaps.MaxDebuffResist);
+            AddPctCapRow(LocAstral("Regen. HP/rodada", "HP Regen/round"), totals.HpRegenPerRoundPercent, AstralPassiveCaps.MaxHpRegenPerRound);
+            AddPctCapRow(LocAstral("Regen. MP/rodada", "MP Regen/round"), totals.MpRegenPerRoundPercent, AstralPassiveCaps.MaxMpRegenPerRound);
+            AddPctCapRow(LocAstral("Refletir Corpo-a-Corpo", "Melee Reflect"), totals.ReflectMeleePercent, AstralPassiveCaps.MaxReflectMelee);
+            AddPctCapRow(LocAstral("Execução (< 50% HP)", "Execute (< 50% HP)"), totals.ExecuteBelow50HpBonusPercent, AstralPassiveCaps.MaxExecuteBelow50);
+
+            if (shownRows == 0)
+            {
+                var emptyLbl = new Label(LocAstral(
+                    "Nenhum bônus ativo ainda neste escopo. Alcance o nível exigido e conecte nós a partir do Núcleo de Origem.",
+                    "No active bonuses in this scope yet. Reach the required level and link nodes from the Origin Core."));
+                emptyLbl.AddToClassList("pd-astral-node-desc");
+                emptyLbl.style.marginBottom = 0;
+                statsCard.Add(emptyLbl);
+            }
+            content.Add(statsCard);
+
+            // Card de Pedras-Chave ativas
+            if (totals.ActiveKeystones.Count > 0)
+            {
+                var ksCard = new VisualElement();
+                ksCard.AddToClassList("pd-astral-card");
+                var ksHead = new Label(LocAstral("PEDRAS-CHAVE ATIVAS", "ACTIVE KEYSTONES"));
+                ksHead.AddToClassList("pd-astral-card-heading");
+                ksCard.Add(ksHead);
+
+                for (int i = 0; i < totals.ActiveKeystones.Count; i++)
+                {
+                    var ks = totals.ActiveKeystones[i];
+                    var ksTitle = new Label($"★ {GetNodeTitle(ks)}");
+                    ksTitle.AddToClassList("pd-astral-stat-val");
+                    ksTitle.AddToClassList("is-gold");
+                    ksTitle.style.whiteSpace = WhiteSpace.Normal;
+                    ksCard.Add(ksTitle);
+
+                    var ksDesc = new Label(GetNodeDescription(ks));
+                    ksDesc.AddToClassList("pd-astral-node-desc");
+                    ksDesc.style.marginBottom = 6;
+                    ksCard.Add(ksDesc);
+                }
+                content.Add(ksCard);
+            }
+        }
+
+        private static void AddAstralKeyValueRow(
+            VisualElement host,
+            string key,
+            string val,
+            bool isGold = false,
+            bool isWarn = false)
+        {
+            var row = new VisualElement();
+            row.AddToClassList("pd-astral-stat-row");
+
+            var kLbl = new Label(key);
+            kLbl.AddToClassList("pd-astral-stat-key");
+            row.Add(kLbl);
+
+            var vLbl = new Label(val);
+            vLbl.AddToClassList("pd-astral-stat-val");
+            if (isWarn) vLbl.AddToClassList("is-warn");
+            else if (isGold) vLbl.AddToClassList("is-gold");
+            row.Add(vLbl);
+
+            host.Add(row);
+        }
+
+        private static void AddAstralCapBarRow(VisualElement host, string key, string valText, float fillRatio)
+        {
+            AddAstralKeyValueRow(host, key, valText, isGold: fillRatio >= 0.85f);
+
+            var track = new VisualElement();
+            track.AddToClassList("pd-astral-cap-track");
+
+            var fill = new VisualElement();
+            fill.AddToClassList("pd-astral-cap-fill");
+            if (fillRatio >= 0.85f) fill.AddToClassList("is-gold");
+            fill.style.width = Length.Percent(Mathf.Clamp(fillRatio * 100f, 3f, 100f));
+            track.Add(fill);
+
+            host.Add(track);
+        }
+
+        private VisualElement BuildAstralInspectorFooter(
+            CombatUnitState unit,
+            AstralPassiveBoardDefinition board,
+            AstralPassiveNodeDefinition selectedNode)
+        {
+            var footer = new VisualElement { name = "astral_inspector_actions" };
+            footer.AddToClassList("pd-astral-actions");
+
+            var row = new VisualElement();
+            row.AddToClassList("pd-astral-actions-row");
+
+            // Botão ↻ Redefinir Tabuleiro Atual (devolve 100% dos Pontos Astrais do tabuleiro)
+            var resetBtn = new Button(() => ResetActiveAstralBoard())
+            {
+                name = "astral_reset_board_btn",
+                text = LocAstral("RESET", "RESET"),
+                tooltip = LocAstral(
+                    $"Redefinir todos os nós de {GetBoardShortName(board)} e recuperar 100% dos pontos gastos",
+                    $"Reset all nodes in {GetBoardShortName(board)} and refund 100% of spent points")
+            };
+            resetBtn.AddToClassList("pd-astral-reset-btn");
+            row.Add(resetBtn);
+
+            // Botão primário contextual ([F] Ativar Nó / Desativar Nó / Estado)
+            bool isActive = selectedNode != null && AstralPassiveEvaluator.IsNodeActive(unit, selectedNode.Id);
+            AstralUnlockFailureReason failReason = AstralUnlockFailureReason.None;
+            bool canUnlock = selectedNode != null && !isActive && AstralPassiveEvaluator.CanUnlockNode(unit, selectedNode.Id, out failReason);
+            bool canRefund = selectedNode != null && isActive && AstralPassiveEvaluator.CanRefundNode(unit, selectedNode.Id);
+
+            string primaryText;
+            Action primaryAction;
+            string primaryVariantClass = "";
+
+            if (selectedNode == null)
+            {
+                primaryText = LocAstral("Selecione um Nó", "Select a Node");
+                primaryAction = () => { };
+                primaryVariantClass = "is-disabled";
+            }
+            else if (canUnlock)
+            {
+                primaryText = LocAstral(
+                    $"[F] Ativar Nó ({selectedNode.PointCost} pt)",
+                    $"[F] Activate Node ({selectedNode.PointCost} pt)");
+                primaryAction = () => TryUnlockSelectedAstralNode();
+                primaryVariantClass = selectedNode.Tier == AstralNodeTier.Keystone ? "" : "is-cyan";
+            }
+            else if (canRefund)
+            {
+                primaryText = LocAstral(
+                    $"Desativar Nó (+{selectedNode.PointCost} pt)",
+                    $"Refund Node (+{selectedNode.PointCost} pt)");
+                primaryAction = () => TryRefundSelectedAstralNode();
+                primaryVariantClass = "is-refund";
+            }
+            else if (isActive)
+            {
+                primaryText = selectedNode.Tier == AstralNodeTier.Origin
+                    ? LocAstral("✦ Origem Ativa", "✦ Origin Active")
+                    : LocAstral("✦ Nó Conector Ativo", "✦ Active Bridge Node");
+                primaryAction = () =>
+                {
+                    if (selectedNode.Tier != AstralNodeTier.Origin)
+                        SetAstralToast(LocAstral(
+                            "Desative os nós externos primeiro ou use para redefinir o tabuleiro.",
+                            "Refund outer nodes first or press to reset this board."), isError: true);
+                };
+                primaryVariantClass = "is-disabled";
+            }
+            else
+            {
+                primaryText = failReason switch
+                {
+                    AstralUnlockFailureReason.BoardLevelLocked => LocAstral($"Requer Nv. {board.RequiredLevel}", $"Requires Lv. {board.RequiredLevel}"),
+                    AstralUnlockFailureReason.InsufficientAstralPoints => LocAstral($"Faltam Pontos ({selectedNode.PointCost} pt)", $"Need {selectedNode.PointCost} pt"),
+                    _ => LocAstral("Conecte um Nó Adjacente", "Link Adjacent Node")
+                };
+                primaryAction = () => TryUnlockSelectedAstralNode();
+                primaryVariantClass = "is-disabled";
+            }
+
+            var primaryBtn = new Button(primaryAction)
+            {
+                name = "astral_primary_action_btn",
+                text = primaryText
+            };
+            primaryBtn.AddToClassList("pd-astral-primary-btn");
+            if (!string.IsNullOrEmpty(primaryVariantClass))
+                primaryBtn.AddToClassList(primaryVariantClass);
+            row.Add(primaryBtn);
+
+            footer.Add(row);
+
+            // Botão secundário: Ativar Disponíveis (expande nós adjacentes em ondas enquanto houver pontos)
+            var unlockAllBtn = new Button(() => TryUnlockAllAffordableInActiveBoard())
+            {
+                name = "astral_unlock_all_btn",
+                text = LocAstral("✦ Ativar Nós Disponíveis no Tabuleiro", "✦ Activate Available Board Nodes")
+            };
+            unlockAllBtn.AddToClassList("pd-astral-secondary-btn");
+            footer.Add(unlockAllBtn);
+
+            // Toast inline
+            _astralToastLabel = new Label(_astralToastText) { name = "astral_passives_toast" };
+            _astralToastLabel.AddToClassList("pd-astral-toast");
+            if (!string.IsNullOrWhiteSpace(_astralToastText))
+            {
+                _astralToastLabel.AddToClassList(_astralToastIsError ? "is-err" : "is-ok");
+                _astralToastLabel.style.display = DisplayStyle.Flex;
+            }
+            else
+            {
+                _astralToastLabel.style.display = DisplayStyle.None;
+            }
+            footer.Add(_astralToastLabel);
+
+            return footer;
+        }
+    }
+}

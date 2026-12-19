@@ -46,7 +46,7 @@ namespace PlanetDiscover.Presentation
     /// - Trilha sonora oficial do Hangar (<see cref="GameBgmTrack.TerraNovaBase"/> / <c>bgm_ground_hangar_v2.ogg</c>)
     ///   + VFX vivo (luz pulsante da Forja Fundida + partículas de vapor/brasas + poeira sob a claraboia).
     /// </summary>
-    public sealed class HangarInteriorRuntimeController : MonoBehaviour
+    public sealed partial class HangarInteriorRuntimeController : MonoBehaviour
     {
         public static string ReturnSceneName = "PlanetDiscover";
 
@@ -170,6 +170,8 @@ namespace PlanetDiscover.Presentation
             IsShipForgeModalOpen ||
             IsFleetBuilderModalOpen ||
             IsCosmicStoryModalOpen ||
+            (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
+            (_gameplayUi != null && _gameplayUi.IsBlockingWorld()) ||
             (GetComponent<GameplayUiRuntime>() != null && GetComponent<GameplayUiRuntime>().IsBlockingWorld()) ||
             HudShortcutsMenu.IsAnyBlockingInput;
 
@@ -216,6 +218,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
+            CleanupUnifiedHangarHudSubscriptions();
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
             _worldPrompt.Dispose();
             ClearCustomPadShip();
@@ -277,8 +280,7 @@ namespace PlanetDiscover.Presentation
             if (createHud)
             {
                 EnsureUiAndModals();
-                GameplayUiRuntime.Ensure(gameObject, _session);
-                BuildMinimalHangarHud();
+                EnsureUnifiedHangarHudAndSystems();
             }
 
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(false);
@@ -1066,8 +1068,7 @@ namespace PlanetDiscover.Presentation
                     {
                         _tacticalConsoleLive?.NotifySessionUpdated();
                         ShowToast(LocalizationCatalog.T("Configuração da nave atualizada no Hangar.", "Ship loadout updated in Hangar."));
-                    },
-                    onOpenShipForge: () => OpenShipForgeModal());
+                    });
             }
 
             if (_shipForgeModal == null)
@@ -1143,148 +1144,14 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void BuildMinimalHangarHud()
-        {
-            if (_hudCanvas != null) return;
-            _hudFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            var canvasGo = new GameObject("Hangar360_HudCanvas");
-            canvasGo.transform.SetParent(transform, false);
-            _hudCanvas = canvasGo.AddComponent<Canvas>();
-            _hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _hudCanvas.sortingOrder = 120;
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
-            canvasGo.AddComponent<GraphicRaycaster>();
-
-            // Faixa discreta no topo indicando o Hangar 360° e controles de órbita
-            var bannerGo = new GameObject("HangarBanner");
-            bannerGo.transform.SetParent(canvasGo.transform, false);
-            var brt = bannerGo.AddComponent<RectTransform>();
-            brt.anchorMin = new Vector2(0.5f, 1f);
-            brt.anchorMax = new Vector2(0.5f, 1f);
-            brt.pivot = new Vector2(0.5f, 1f);
-            brt.anchoredPosition = new Vector2(0f, -14f);
-            brt.sizeDelta = new Vector2(720f, 38f);
-            var bImg = bannerGo.AddComponent<Image>();
-            bImg.color = new Color(0.03f, 0.06f, 0.11f, 0.78f);
-            bImg.raycastTarget = false;
-
-            var txtGo = new GameObject("BannerLabel");
-            txtGo.transform.SetParent(bannerGo.transform, false);
-            var trt = txtGo.AddComponent<RectTransform>();
-            trt.anchorMin = Vector2.zero;
-            trt.anchorMax = Vector2.one;
-            trt.offsetMin = Vector2.zero;
-            trt.offsetMax = Vector2.zero;
-            var bTxt = txtGo.AddComponent<Text>();
-            bTxt.font = _hudFont;
-            bTxt.fontSize = 15;
-            bTxt.alignment = TextAnchor.MiddleCenter;
-            bTxt.color = new Color(0.72f, 0.94f, 1.00f, 0.96f);
-            bTxt.raycastTarget = false;
-            bTxt.text = LocalizationCatalog.T(
-                "HANGAR ESPACIAL 360°  ·  [Botão Direito / Q·E] Girar 360°  ·  [F] Interagir  ·  Comporta Sul: Sair",
-                "360° SPACE HANGAR  ·  [Right-Drag / Q·E] Orbit 360°  ·  [F] Interact  ·  South Airlock: Exit");
-
-            // Botões de Acesso Rápido no Hangar 360°: Estaleiro de Frota + Modo História Cósmico + Seleção 3D
-            CreateHangarQuickHudButton(
-                canvasGo.transform,
-                "HangarBtnFleetBuilder",
-                new Vector2(-230f, -60f),
-                new Vector2(215f, 34f),
-                new Color(0.06f, 0.24f, 0.38f, 0.92f),
-                new Color(0.54f, 0.96f, 1.00f, 1f),
-                LocalizationCatalog.T("🚀 ESTALEIRO & FROTA", "🚀 SHIPYARD & FLEET"),
-                OpenFleetBuilderModal);
-
-            CreateHangarQuickHudButton(
-                canvasGo.transform,
-                "HangarBtnCosmicStory",
-                new Vector2(0f, -60f),
-                new Vector2(225f, 34f),
-                new Color(0.38f, 0.20f, 0.06f, 0.94f),
-                new Color(1.00f, 0.88f, 0.44f, 1f),
-                LocalizationCatalog.T("⚔ MODO HISTÓRIA CÓSMICO", "⚔ COSMIC STORY MODE"),
-                OpenCosmicStoryModal);
-
-            CreateHangarQuickHudButton(
-                canvasGo.transform,
-                "HangarBtnShipSelect",
-                new Vector2(230f, -60f),
-                new Vector2(215f, 34f),
-                new Color(0.10f, 0.16f, 0.34f, 0.92f),
-                new Color(0.84f, 0.92f, 1.00f, 1f),
-                LocalizationCatalog.T("✈ NAVES 3D (19)", "✈ 3D SHIPS (19)"),
-                () => OpenShipSelectModal());
-
-            // Toast inferior discreto
-            var toastGo = new GameObject("HangarToast");
-            toastGo.transform.SetParent(canvasGo.transform, false);
-            var tsrt = toastGo.AddComponent<RectTransform>();
-            tsrt.anchorMin = new Vector2(0.5f, 0f);
-            tsrt.anchorMax = new Vector2(0.5f, 0f);
-            tsrt.pivot = new Vector2(0.5f, 0f);
-            tsrt.anchoredPosition = new Vector2(0f, 28f);
-            tsrt.sizeDelta = new Vector2(960f, 34f);
-            _toastText = toastGo.AddComponent<Text>();
-            _toastText.font = _hudFont;
-            _toastText.fontSize = 16;
-            _toastText.alignment = TextAnchor.MiddleCenter;
-            _toastText.color = new Color(0.96f, 0.88f, 0.56f, 1f);
-            _toastText.raycastTarget = false;
-
-            _worldPrompt.Ensure(_hudCanvas.transform, _hudFont, () => _activePromptClick?.Invoke());
-        }
-
-        private void CreateHangarQuickHudButton(
-            Transform parent,
-            string goName,
-            Vector2 anchoredPos,
-            Vector2 size,
-            Color bgCol,
-            Color txtCol,
-            string label,
-            Action onClick)
-        {
-            var go = new GameObject(goName);
-            go.transform.SetParent(parent, false);
-            var rt = go.AddComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 1f);
-            rt.anchorMax = new Vector2(0.5f, 1f);
-            rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = anchoredPos;
-            rt.sizeDelta = size;
-            var img = go.AddComponent<Image>();
-            img.color = bgCol;
-            var btn = go.AddComponent<UnityEngine.UI.Button>();
-            btn.targetGraphic = img;
-            btn.onClick.AddListener(() => onClick?.Invoke());
-
-            var lblGo = new GameObject("Label");
-            lblGo.transform.SetParent(go.transform, false);
-            var lrt = lblGo.AddComponent<RectTransform>();
-            lrt.anchorMin = Vector2.zero;
-            lrt.anchorMax = Vector2.one;
-            lrt.offsetMin = Vector2.zero;
-            lrt.offsetMax = Vector2.zero;
-            var txt = lblGo.AddComponent<Text>();
-            txt.font = _hudFont;
-            txt.fontSize = 13;
-            txt.fontStyle = FontStyle.Bold;
-            txt.alignment = TextAnchor.MiddleCenter;
-            txt.color = txtCol;
-            txt.text = label;
-            txt.raycastTarget = false;
-        }
-
         public void ShowToast(string message, float seconds = 4.5f)
         {
             if (_toastText != null)
                 _toastText.text = message ?? "";
-            _toastTimer = seconds;
+            bool hasMsg = !string.IsNullOrWhiteSpace(message);
+            if (_toastRoot != null)
+                _toastRoot.SetActive(hasMsg);
+            _toastTimer = hasMsg ? seconds : 0f;
         }
 
         // =========================================================================
@@ -1299,8 +1166,11 @@ namespace PlanetDiscover.Presentation
             if (_toastTimer > 0f)
             {
                 _toastTimer -= dt;
-                if (_toastTimer <= 0f && _toastText != null)
-                    _toastText.text = "";
+                if (_toastTimer <= 0f)
+                {
+                    if (_toastText != null) _toastText.text = "";
+                    if (_toastRoot != null) _toastRoot.SetActive(false);
+                }
             }
 
             if (IsFleetBuilderModalOpen)
@@ -1323,7 +1193,11 @@ namespace PlanetDiscover.Presentation
             {
                 _worldPrompt.Hide(Time.unscaledDeltaTime);
                 if (DesktopInputRouter.WasCloseModalPressed())
+                {
+                    if (_shipSelectModal != null && _shipSelectModal.TryCloseCommissionModal())
+                        return;
                     CloseShipSelectModal();
+                }
                 return;
             }
 
@@ -1343,7 +1217,14 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            if (IsAnyModalOpen)
+            // Atalhos globais unificados ([I] Inventário, [C] Ficha, [K] Skills, [B] Bestiário, [J] Missões, [N] Minimapa, [F5] Salvar, [ESC] Config)
+            PollGlobalShortcutsInHangar();
+
+            bool anyModal = IsAnyModalOpen;
+            UIInputBlocker.SetModalOpen(ModalGateOwner, anyModal);
+            GameCursorTheme.SetUiPointerRequired(HangarCursorOwner, anyModal);
+
+            if (anyModal)
             {
                 _worldPrompt.Hide(Time.unscaledDeltaTime);
                 HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(

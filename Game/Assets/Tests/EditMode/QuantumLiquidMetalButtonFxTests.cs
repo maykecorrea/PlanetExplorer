@@ -31,6 +31,9 @@ namespace PlanetDiscover.Tests.EditMode
 
             fx.SetActive(true);
             Assert.IsTrue(button.ClassListContains(QuantumLiquidMetalButtonFx.ActiveClass));
+            Assert.IsNotNull(button.Q<VisualElement>("QlmTextScrim"), "Lente central de contraste QlmTextScrim deve existir atrás do texto.");
+            Assert.GreaterOrEqual(fx.Label.style.color.value.r, 0.90f, "Texto QLM ativo deve ser branco luminoso de alto contraste.");
+            Assert.GreaterOrEqual(fx.Label.style.unityTextOutlineWidth.value, 1.0f, "Texto QLM ativo deve ter contorno escuro legível.");
             Assert.DoesNotThrow(() => { for (int i = 0; i < 240; i++) fx.Tick(i / 60f); });
 
             fx.Text = "✦  CONTINUAR JORNADA";

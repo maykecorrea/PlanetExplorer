@@ -181,15 +181,18 @@ Shader "PlanetDiscover/VFX/SacredGeometryField"
                 }
 
                 // ===============================================================
-                // MODO 0: DOMO 3D CRISTALINO COM GEOMETRIA SAGRADA (ZERO OPAQUE!)
+                // MODO 0: DOMO 3D CRISTALINO COM GEOMETRIA SAGRADA (ZERO OPAQUE / ZERO CORTE SECO!)
                 // ===============================================================
                 float3 N = normalize(IN.normalWS);
                 float3 V = normalize(IN.viewDirWS);
                 float ndv = saturate(abs(dot(N, V)));
 
-                // Fresnel cristalino: centro super transparente (nave 100% nítida!), borda diamante vibrante!
+                // Envelope suave na silhueta externa (zero borda oval recortada!) + centro cristalino transparente
+                float outerEdgeFeather = smoothstep(0.01, 0.22, ndv);
+                float rimFeather = smoothstep(0.0, 0.16, ndv);
                 float fresnel = pow(max(1.0 - ndv, 0.0001), _FresnelPower);
-                float coreGlass = 0.035 + 0.14 * pow(1.0 - ndv, 1.6);
+                float crystalRim = fresnel * rimFeather;
+                float coreGlass = (0.006 + 0.036 * pow(max(1.0 - ndv, 0.0001), 2.2)) * outerEdgeFeather;
 
                 float3 dirOS = normalize(IN.posOS + float3(0.0, 0.0001, 0.0));
                 float lon = atan2(dirOS.x, dirOS.z) / 6.2831853 + 0.5;
@@ -233,21 +236,23 @@ Shader "PlanetDiscover/VFX/SacredGeometryField"
                 }
 
                 // Linhas sagradas nítidas e finas (mais fortes nas bordas, delicadas no centro para nunca tampar a nave!)
-                float patternVis = 0.20 + 0.80 * fresnel;
-                half3 latticeCol = _PrimaryColor.rgb * (half)(sacred.x * 0.48 * patternVis)
-                                 + _AccentGoldColor.rgb * (half)(sacred.y * 0.55 * (0.28 + 0.72 * fresnel));
+                float patternVis = (0.18 + 0.82 * crystalRim) * outerEdgeFeather;
+                half3 latticeCol = _PrimaryColor.rgb * (half)(sacred.x * 0.52 * patternVis)
+                                 + _AccentGoldColor.rgb * (half)(sacred.y * 0.58 * (0.24 + 0.76 * crystalRim) * outerEdgeFeather);
 
                 // Brilho da mandala sagrada gravada na cúpula
-                half3 sealCol = lerp(_PrimaryColor.rgb, _AccentGoldColor.rgb, 0.48h) * (mandalaLum * (half)(0.36 + 0.64 * fresnel));
+                half3 sealCol = lerp(_PrimaryColor.rgb, _AccentGoldColor.rgb, 0.48h) * (mandalaLum * (half)((0.32 + 0.68 * crystalRim) * outerEdgeFeather));
 
-                // Borda cristalina + onda harmônica + impacto dourado
-                half3 rimCol = lerp(_PrimaryColor.rgb, _AccentGoldColor.rgb, (half)(0.22 + 0.45 * scanWave))
-                             * (half)(fresnel * 0.72 + coreGlass * 0.42 + scanWave * 0.22);
+                // Borda cristalina suave + onda harmônica (zero filme branco no centro!)
+                half3 rimCol = lerp(_PrimaryColor.rgb, _AccentGoldColor.rgb, (half)(0.20 + 0.42 * scanWave))
+                             * (half)(crystalRim * 0.76 + coreGlass * 0.35 + scanWave * 0.22 * outerEdgeFeather);
 
-                half3 impactCol = _ImpactColor.rgb * (half)(_ImpactFlash * (0.32 + 0.78 * fresnel + sacred.x * 0.55 + mandalaLum * 0.45));
+                // Onda de impacto restrita à geometria sagrada + borda cristalina (remove o banho branco uniforme 0.32!)
+                float impactMask = (crystalRim * 0.62 + sacred.x * 0.72 + sacred.y * 0.48 + (float)mandalaLum * 0.52 + scanWave * 0.28) * outerEdgeFeather;
+                half3 impactCol = _ImpactColor.rgb * (half)(_ImpactFlash * impactMask);
 
-                // Suaviza o verso para nunca duplicar intensidade de forma leitosa
-                float backDamp = (dot(N, V) >= 0.0) ? 1.0 : 0.34;
+                // Suaviza fortemente o verso para nunca duplicar intensidade de forma leitosa
+                float backDamp = (dot(N, V) >= 0.0) ? 1.0 : 0.16;
                 half3 finalRgb = (latticeCol + sealCol + rimCol + impactCol) * (half)(backDamp * _Alpha) * IN.color.rgb * IN.color.a;
                 return half4(finalRgb, 1.0h);
             }

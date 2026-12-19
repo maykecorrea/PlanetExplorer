@@ -131,7 +131,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 case InventorySortMode.TierDescending: return "▼ TIER: MAIOR → MENOR";
                 case InventorySortMode.TierAscending: return "▲ TIER: MENOR → MAIOR";
-                default: return "⇅ ORDEM: MANUAL";
+                default: return "ORDEM: MANUAL";
             }
         }
 

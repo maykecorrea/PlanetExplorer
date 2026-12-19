@@ -263,7 +263,7 @@ namespace PlanetDiscover.Presentation.UI
         public void Initialize(Transform canvasRoot, Font font)
         {
             if (_rootPanel != null) return;
-            font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            font = font ?? PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
 
             // Container mestre fixo no topo central — 100% transparente (sem caixa/sombra cinza ao fundo!)
             var rootGo = new GameObject("CombatTargetHeaderHud", typeof(RectTransform));
@@ -719,7 +719,7 @@ namespace PlanetDiscover.Presentation.UI
             crt.pivot = new Vector2(1f, 1f);
             crt.anchoredPosition = new Vector2(-36f, -1f);
             crt.sizeDelta = new Vector2(20f, 20f);
-            _totCrestBadgeText = CreateLabel(crestGo.transform, "CrestGlyph", "🛡", font, 11, TextAnchor.MiddleCenter, AllyBlueNameColor);
+            _totCrestBadgeText = CreateLabel(crestGo.transform, "CrestGlyph", "✦", font, 11, TextAnchor.MiddleCenter, AllyBlueNameColor);
             AddCrispTextContour(_totCrestBadgeText.gameObject, 0.9f);
 
             // Barra de Vida AZUL moderna do aliado focado
@@ -981,7 +981,7 @@ namespace PlanetDiscover.Presentation.UI
                 float totalSec = Mathf.Max(0.2f, target.ActiveTelegraph.Skill.TelegraphSeconds);
                 float castPct = 1f - Mathf.Clamp01(target.ActiveTelegraph.RemainingSeconds / totalSec);
                 _telegraphFillImage.fillAmount = castPct;
-                _telegraphLabelText.text = $"⚠ {target.ActiveTelegraph.Skill.DisplayName} ({target.ActiveTelegraph.RemainingSeconds:0.1}s)";
+                _telegraphLabelText.text = $"{target.ActiveTelegraph.Skill.DisplayName} ({target.ActiveTelegraph.RemainingSeconds:0.1}s)";
             }
             else
             {
@@ -992,11 +992,11 @@ namespace PlanetDiscover.Presentation.UI
 
             var tags = new List<string>(4);
             if (target.SkillchainState != null && target.SkillchainState.IsMagicBurstOpen)
-                tags.Add("<color=#FFE066>[⚡ MAGIC BURST!]</color>");
+                tags.Add("<color=#FFE066>[MAGIC BURST!]</color>");
             if (arena.FieldEntities.HasDetonatableOrbForTeam(true, out _))
-                tags.Add("<color=#7CC8FF>[🌀 ORBE DETONÁVEL!]</color>");
+                tags.Add("<color=#7CC8FF>[ORBE DETONÁVEL!]</color>");
             if (leader != null && arena.FieldEntities.IsUnitEmpoweredByField(leader, out _))
-                tags.Add("<color=#C699FF>[⚡ CAMPO +35%!]</color>");
+                tags.Add("<color=#C699FF>[CAMPO +35%!]</color>");
 
             if (tags.Count > 0)
                 _statusSummaryText.text = string.Join("  ", tags);
@@ -1137,7 +1137,7 @@ namespace PlanetDiscover.Presentation.UI
                     baseC = Color.Lerp(baseC, Color.white, 0.32f * pulse);
                 }
                 _telegraphFillImage.color = baseC;
-                _telegraphLabelText.text = $"⚠ {activeCastName}  ({activeCastRemaining:0.1}s)";
+                _telegraphLabelText.text = $"{activeCastName}  ({activeCastRemaining:0.1}s)";
 
                 // Seleciona automaticamente a moldura AAA de Vael-Mora (cristal turquesa/ouro) ou da Caverna
                 if (_telegraphFrameOverlay != null)
@@ -1300,7 +1300,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (_totHpNumbersText != null)
                         _totHpNumbersText.text = $"{Mathf.RoundToInt(allyPct * 100f)}%";
                     if (_totCrestBadgeText != null)
-                        _totCrestBadgeText.text = !string.IsNullOrEmpty(FocusedAllyUnitId) && FocusedAllyUnitId == allyId ? "★" : "🛡";
+                        _totCrestBadgeText.text = !string.IsNullOrEmpty(FocusedAllyUnitId) && FocusedAllyUnitId == allyId ? "★" : "✦";
 
                     if (switchedAlly)
                         SyncAllyBarVisuals();

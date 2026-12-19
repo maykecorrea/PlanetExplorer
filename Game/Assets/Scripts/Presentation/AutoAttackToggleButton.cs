@@ -95,8 +95,10 @@ namespace PlanetDiscover.Presentation
         private GameLanguage _appliedLanguage = (GameLanguage)(-1);
         private bool _appliedEnabledForTooltip;
         private bool _built;
+        private Transform _canvasRoot;
 
         // ===== Introspecção pública para QA / Testes EditMode =====
+        public bool IsDockedInActionBar { get; private set; }
         public RawImage SwordIcon => _swordIcon;
         public RawImage MedallionFrame => _medallionFrame;
         public Text StatusPillText => _statusPillText;
@@ -114,11 +116,17 @@ namespace PlanetDiscover.Presentation
         public static AutoAttackToggleButton EnsureAbovePotionDock(Transform canvasRoot, Font font)
         {
             if (canvasRoot == null) return null;
-            var existing = canvasRoot.Find(ButtonName);
-            if (existing != null) return existing.GetComponent<AutoAttackToggleButton>();
+            var existing = canvasRoot.GetComponentInChildren<AutoAttackToggleButton>(true);
+            if (existing != null)
+            {
+                existing._canvasRoot = canvasRoot;
+                existing.ApplyPlacement();
+                return existing;
+            }
             var go = new GameObject(ButtonName, typeof(RectTransform), typeof(CanvasGroup));
             go.transform.SetParent(canvasRoot, false);
             var b = go.AddComponent<AutoAttackToggleButton>();
+            b._canvasRoot = canvasRoot;
             b._latinFont = PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont
                 ?? font
                 ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -194,14 +202,68 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private CompactSceneVitalsAndClassBarHud FindCompactHudOnCanvas()
+        {
+            Transform scope = _canvasRoot;
+            if (scope == null)
+            {
+                var canvas = GetComponentInParent<Canvas>();
+                scope = canvas != null ? canvas.transform : transform.parent;
+            }
+            if (scope == null) return null;
+            return scope.GetComponent<CompactSceneVitalsAndClassBarHud>()
+                ?? scope.GetComponentInChildren<CompactSceneVitalsAndClassBarHud>(true)
+                ?? scope.GetComponentInParent<CompactSceneVitalsAndClassBarHud>();
+        }
+
         private void ApplyPlacement()
         {
             var rt = (RectTransform)transform;
+            var compactHud = FindCompactHudOnCanvas();
+            if (compactHud != null && compactHud.UnifiedPotionHost != null)
+            {
+                IsDockedInActionBar = true;
+                if (compactHud.LeftMedallionHost != null)
+                {
+                    if (transform.parent != compactHud.LeftMedallionHost)
+                        transform.SetParent(compactHud.LeftMedallionHost, false);
+                    rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+                    rt.anchoredPosition = Vector2.zero;
+                    if (_tooltipRect != null)
+                    {
+                        _tooltipRect.anchorMin = _tooltipRect.anchorMax = new Vector2(0.5f, 1f);
+                        _tooltipRect.pivot = new Vector2(0.5f, 0f);
+                        _tooltipRect.anchoredPosition = new Vector2(0f, 16f);
+                    }
+                    if (_group != null)
+                    {
+                        _group.alpha = 1f;
+                        _group.blocksRaycasts = true;
+                        _group.interactable = true;
+                    }
+                }
+                else if (_group != null)
+                {
+                    // Zona segura sem barra de combate (ex.: Nave-Mãe): oculta o medalhão de Auto-Ataque sem deixá-lo solto à direita
+                    _group.alpha = 0f;
+                    _group.blocksRaycasts = false;
+                    _group.interactable = false;
+                }
+                return;
+            }
+
+            IsDockedInActionBar = false;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0f);
             float inset = HudSafeArea.RightInset;
             // Centro da coluna de slots do dock (compatível 1:1 com HudRightRailStyle.AutoAttackRect)
             float cx = HudRightRailStyle.RightMargin + inset + Mathf.Max(HudRightRailStyle.DockWidth, Size) * 0.5f;
             rt.anchoredPosition = new Vector2(-cx + Size * 0.5f, HudRightRailStyle.DockBottom + HudRightRailStyle.DockHeight + GapAboveDock + 6f);
+            if (_tooltipRect != null)
+            {
+                _tooltipRect.anchorMin = _tooltipRect.anchorMax = new Vector2(0f, 0.5f);
+                _tooltipRect.pivot = new Vector2(1f, 0.5f);
+                _tooltipRect.anchoredPosition = new Vector2(-12f, 0f);
+            }
             if (_group != null)
             {
                 bool yield = HudRightRailStyle.YieldsToSidebar(inset);

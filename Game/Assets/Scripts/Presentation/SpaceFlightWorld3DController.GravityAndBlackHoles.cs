@@ -575,7 +575,7 @@ namespace PlanetDiscover.Presentation
 
             TotalBlackHoleHorizonCrushes++;
             BlackHoleHorizonFlashTimer = 1.15f;
-            _shieldImpactFlashTimer = 0.95f;
+            NotifyShieldImpactPulse(0.95f, heavyImpact: true);
             _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, 0.85f);
             _cameraShakePower = Mathf.Max(_cameraShakePower, 0.88f);
 

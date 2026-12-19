@@ -80,7 +80,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Initialize(Font font)
         {
-            _font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _font = font ?? PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             _rt = (RectTransform)transform;
             _rt.anchorMin = _rt.anchorMax = _rt.pivot = new Vector2(1f, 0f);
             _rt.sizeDelta = new Vector2(ColumnWidth, ColumnHeight);

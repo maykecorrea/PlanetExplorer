@@ -32,13 +32,13 @@ namespace PlanetDiscover.Core.NoZero
             {
                 string status = solved
                     ? "✦ SYMPHONY OF THREE TIMES TUNED (3/3)! Surgical Dissonance (Third Way) is READY — we can decouple Solenne safely AND open the Metronome Phase Barrier!"
-                    : $"⚠ Frequency Towers tuned: {cnt}/3 (Low & Mid in 04b West, High in 04c East). Tune all 3 first to unlock the Third Way — Surgical Dissonance!";
+                    : $"Frequency Towers tuned: {cnt}/3 (Low & Mid in 04b West, High in 04c East). Tune all 3 first to unlock the Third Way — Surgical Dissonance!";
                 return "\"I kept everyone's real memories alive by playing half a beat off the Metronome... until the neural grid wove my spine into its crystal relays.\"\n\n" +
                        status + "\n\nChoose how to breach the Metronome Phase Barrier:";
             }
             string statusPt = solved
                 ? "✦ SINFONIA DOS TRÊS TEMPOS COMPLETA (3/3)! A Dissonância Cirúrgica (Terceira Via) está PRONTA — podemos desconectar Solenne viva E abrir a Barreira do Metrônomo!"
-                : $"⚠ Torres de Frequência sintonizadas: {cnt}/3 (Grave e Média em 04b Oeste, Aguda em 04c Leste). Sintonize as 3 primeiro para liberar a Terceira Via — Dissonância Cirúrgica!";
+                : $"Torres de Frequência sintonizadas: {cnt}/3 (Grave e Média em 04b Oeste, Aguda em 04c Leste). Sintonize as 3 primeiro para liberar a Terceira Via — Dissonância Cirúrgica!";
             return "«Mantive as memórias reais vivas tocando meio compasso fora do Metrônomo... mas fiquei presa na malha neural da Torre.»\n\n" +
                    statusPt + "\n\nEscolha como romper a Barreira de Fase do Metrônomo:";
         }

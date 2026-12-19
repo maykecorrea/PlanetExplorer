@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Cosmos;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -31,6 +33,8 @@ namespace PlanetDiscover.Presentation
         private Transform _shieldMerkabaRingB;
         private Transform _shieldSpacetimeShell;
         private float _shieldAppear01;
+        private SpaceShieldFieldVisualState _shieldVisualState;
+        private readonly List<(LineRenderer Renderer, Color StartBase, Color EndBase)> _shieldMerkabaLines = new List<(LineRenderer, Color, Color)>(8);
 
         // --- Rig 3D Sagrado do Campo de Cura ([5] REGEN IA — Flor da Vida / Semente da Vida / Lótus) ---
         private GameObject _sacredHealingRoot;
@@ -44,6 +48,7 @@ namespace PlanetDiscover.Presentation
         private Transform _healingBioHelixRoot;
         private Transform _healingSpacetimeShell;
         private float _healingAppear01;
+        private readonly List<(LineRenderer Renderer, Color StartBase, Color EndBase)> _healingSacredLines = new List<(LineRenderer, Color, Color)>(12);
 
         // --- Contagem global de shells de distorção espaço-tempo ao redor de campos magnéticos ---
         private int _spawnedMagneticDistortionShellCount;
@@ -64,6 +69,9 @@ namespace PlanetDiscover.Presentation
             _sacredHealingDome = null;
             _shieldAppear01 = 0f;
             _healingAppear01 = 0f;
+            _shieldVisualState = default;
+            _shieldMerkabaLines.Clear();
+            _healingSacredLines.Clear();
 
             if (_shipVisualPivot == null) return;
 
@@ -105,9 +113,9 @@ namespace PlanetDiscover.Presentation
             _sacredShieldDomeMat = CreateSacredFieldMaterial(
                 sacredShader, shieldTex,
                 primaryHdr: new Color(0.14f, 1.50f, 2.70f, 1f),
-                goldHdr: new Color(2.55f, 1.92f, 0.58f, 1f),
-                impactHdr: new Color(3.60f, 2.75f, 1.25f, 1f),
-                fieldMode: 0f, flatMandala: 0f, fresnelPower: 3.55f, patternScale: 5.5f, flowSpeed: 0.58f, alpha: 0.88f);
+                goldHdr: new Color(2.45f, 1.88f, 0.54f, 1f),
+                impactHdr: new Color(0.92f, 2.35f, 3.20f, 1f),
+                fieldMode: 0f, flatMandala: 0f, fresnelPower: 3.55f, patternScale: 5.5f, flowSpeed: 0.58f, alpha: 0.0f);
             _shipForceFieldMat = _sacredShieldDomeMat;
             shieldMr.sharedMaterial = _sacredShieldDomeMat;
 
@@ -115,9 +123,9 @@ namespace PlanetDiscover.Presentation
             _sacredShieldDiscMat = CreateSacredFieldMaterial(
                 sacredShader, shieldTex,
                 primaryHdr: new Color(0.18f, 1.48f, 2.60f, 1f),
-                goldHdr: new Color(2.65f, 2.02f, 0.64f, 1f),
-                impactHdr: new Color(3.80f, 2.90f, 1.35f, 1f),
-                fieldMode: 0f, flatMandala: 1f, fresnelPower: 2.0f, patternScale: 1f, flowSpeed: 0.65f, alpha: 0.72f);
+                goldHdr: new Color(2.55f, 1.98f, 0.60f, 1f),
+                impactHdr: new Color(1.05f, 2.40f, 3.25f, 1f),
+                fieldMode: 0f, flatMandala: 1f, fresnelPower: 2.0f, patternScale: 1f, flowSpeed: 0.65f, alpha: 0.0f);
 
             _shieldEquatorialMandala = CreateSacredMandalaQuad(
                 _sacredShieldRoot.transform, "ShieldEquatorialMetatronDisc",
@@ -151,7 +159,10 @@ namespace PlanetDiscover.Presentation
                 accentGoldCol: new Color(0.24f, 0.90f, 1.00f, 0.68f),
                 lineMat: lineGlowMat);
 
-            // 1e. Distorção Sutil do Espaço-Tempo envolvendo o Campo Magnético do Escudo
+            CollectTrackedSacredLines(_shieldMerkabaRingA, _shieldMerkabaLines);
+            CollectTrackedSacredLines(_shieldMerkabaRingB, _shieldMerkabaLines);
+
+            // 1e. Distorção Sutil do Espaço-Tempo em Transparent-10 (renderiza ANTES do domo e turbinas para nunca apagá-los!)
             if (distShader != null)
             {
                 var lensGo = CreateMagneticSpacetimeDistortionShell(
@@ -160,14 +171,17 @@ namespace PlanetDiscover.Presentation
                     smoothDomeMesh,
                     distShader,
                     scaleVec: new Vector3(9.1f, 5.2f, 10.2f),
-                    distortionStrength: 0.015f,
-                    chromaticSplit: 0.16f,
-                    waveFreq: 8.2f,
-                    waveSpeed: 1.55f,
-                    metricTint: new Color(0.28f, 0.96f, 1.55f, 1f),
-                    shimmerAlpha: 0.14f,
-                    out _sacredShieldSpacetimeMat);
+                    distortionStrength: 0.010f,
+                    chromaticSplit: 0.14f,
+                    waveFreq: 7.4f,
+                    waveSpeed: 1.35f,
+                    metricTint: new Color(0.24f, 0.92f, 1.48f, 1f),
+                    shimmerAlpha: 0.08f,
+                    out _sacredShieldSpacetimeMat,
+                    renderQueueOffset: -10);
                 _shieldSpacetimeShell = lensGo != null ? lensGo.transform : null;
+                if (_sacredShieldSpacetimeMat != null && _sacredShieldSpacetimeMat.HasProperty("_GlobalWeight"))
+                    _sacredShieldSpacetimeMat.SetFloat("_GlobalWeight", 0f);
             }
 
             _sacredShieldRoot.SetActive(false);
@@ -194,8 +208,8 @@ namespace PlanetDiscover.Presentation
                 sacredShader, healingTex,
                 primaryHdr: new Color(0.16f, 2.15f, 1.15f, 1f),
                 goldHdr: new Color(2.65f, 2.15f, 0.72f, 1f),
-                impactHdr: new Color(1.40f, 3.20f, 1.85f, 1f),
-                fieldMode: 1f, flatMandala: 0f, fresnelPower: 3.30f, patternScale: 4.8f, flowSpeed: 0.48f, alpha: 0.86f);
+                impactHdr: new Color(1.10f, 2.85f, 1.65f, 1f),
+                fieldMode: 1f, flatMandala: 0f, fresnelPower: 3.30f, patternScale: 4.8f, flowSpeed: 0.48f, alpha: 0.0f);
             healMr.sharedMaterial = _sacredHealingDomeMat;
 
             // 2b. Mandalas Flor da Vida & Lótus 12 Pétalas (piso sagrado abaixo + coroa celeste acima)
@@ -203,8 +217,8 @@ namespace PlanetDiscover.Presentation
                 sacredShader, healingTex,
                 primaryHdr: new Color(0.18f, 2.25f, 1.18f, 1f),
                 goldHdr: new Color(2.70f, 2.22f, 0.75f, 1f),
-                impactHdr: new Color(1.60f, 3.30f, 1.95f, 1f),
-                fieldMode: 1f, flatMandala: 1f, fresnelPower: 2.0f, patternScale: 1f, flowSpeed: 0.52f, alpha: 0.78f);
+                impactHdr: new Color(1.25f, 2.95f, 1.75f, 1f),
+                fieldMode: 1f, flatMandala: 1f, fresnelPower: 2.0f, patternScale: 1f, flowSpeed: 0.52f, alpha: 0.0f);
 
             _healingFloorMandala = CreateSacredMandalaQuad(
                 _sacredHealingRoot.transform, "HealingSanctuaryFloorLotus",
@@ -237,7 +251,10 @@ namespace PlanetDiscover.Presentation
                 goldCol: new Color(1.00f, 0.86f, 0.40f, 0.68f),
                 lineMat: lineGlowMat);
 
-            // 2e. Distorção Sutil do Espaço-Tempo Bio-Harmônica ao redor do Campo de Cura
+            CollectTrackedSacredLines(_healingSeedOfLifeRoot, _healingSacredLines);
+            CollectTrackedSacredLines(_healingBioHelixRoot, _healingSacredLines);
+
+            // 2e. Distorção Sutil do Espaço-Tempo Bio-Harmônica em Transparent-10 (nunca sobrepõe o domo de cura/turbinas)
             if (distShader != null)
             {
                 var healLensGo = CreateMagneticSpacetimeDistortionShell(
@@ -246,17 +263,63 @@ namespace PlanetDiscover.Presentation
                     smoothDomeMesh,
                     distShader,
                     scaleVec: new Vector3(9.6f, 5.6f, 10.7f),
-                    distortionStrength: 0.013f,
-                    chromaticSplit: 0.13f,
+                    distortionStrength: 0.010f,
+                    chromaticSplit: 0.12f,
                     waveFreq: 6.4f,
                     waveSpeed: 1.15f,
-                    metricTint: new Color(0.28f, 1.42f, 0.92f, 1f),
-                    shimmerAlpha: 0.13f,
-                    out _sacredHealingSpacetimeMat);
+                    metricTint: new Color(0.24f, 1.32f, 0.86f, 1f),
+                    shimmerAlpha: 0.08f,
+                    out _sacredHealingSpacetimeMat,
+                    renderQueueOffset: -10);
                 _healingSpacetimeShell = healLensGo != null ? healLensGo.transform : null;
+                if (_sacredHealingSpacetimeMat != null && _sacredHealingSpacetimeMat.HasProperty("_GlobalWeight"))
+                    _sacredHealingSpacetimeMat.SetFloat("_GlobalWeight", 0f);
             }
 
             _sacredHealingRoot.SetActive(false);
+        }
+
+        internal void NotifyShieldImpactPulse(float strength01, bool heavyImpact = false)
+        {
+            bool overcharged = CombatState != null && CombatState.IsForceFieldOvercharged;
+            float shieldHp = CombatState != null ? CombatState.CurrentShieldHp : 0f;
+            if (SpaceShieldFieldVisualRules.RegisterImpactPulse(
+                ref _shieldVisualState,
+                strength01,
+                overcharged,
+                shieldHp,
+                heavyImpact))
+            {
+                _shieldImpactFlashTimer = Mathf.Max(_shieldImpactFlashTimer, heavyImpact ? 0.42f : 0.24f);
+            }
+        }
+
+        private static void CollectTrackedSacredLines(Transform root, List<(LineRenderer Renderer, Color StartBase, Color EndBase)> target)
+        {
+            if (root == null || target == null) return;
+            var lines = root.GetComponentsInChildren<LineRenderer>(true);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var lr = lines[i];
+                if (lr != null)
+                    target.Add((lr, lr.startColor, lr.endColor));
+            }
+        }
+
+        private static void ApplyTrackedLineAlphaScale(List<(LineRenderer Renderer, Color StartBase, Color EndBase)> list, float alphaScale)
+        {
+            float a = Mathf.Clamp01(alphaScale);
+            for (int i = 0; i < list.Count; i++)
+            {
+                var entry = list[i];
+                if (entry.Renderer == null) continue;
+                Color s = entry.StartBase;
+                Color e = entry.EndBase;
+                s.a *= a;
+                e.a *= a;
+                entry.Renderer.startColor = s;
+                entry.Renderer.endColor = e;
+            }
         }
 
         private void TickMothershipSacredFields(float dt)
@@ -264,58 +327,79 @@ namespace PlanetDiscover.Presentation
             if (CombatState == null) return;
             float now = Time.time;
 
-            // --- 1. CAMPO DE ESCUDO SAGRADO ([3] CAMPO FORÇA + flash de impacto no escudo) ---
-            bool shieldActive = CombatState.IsForceFieldOvercharged || _shieldImpactFlashTimer > 0.01f;
-            float shieldTarget = shieldActive ? 1f : 0f;
-            _shieldAppear01 = Mathf.MoveTowards(_shieldAppear01, shieldTarget, dt * (shieldActive ? 6.5f : 4.2f));
+            // --- 1. CAMPO DE ESCUDO SAGRADO ([3] CAMPO FORÇA + ondulação suavizada de impacto, ZERO piscada/strobe) ---
+            SpaceShieldFieldVisualRules.Step(
+                ref _shieldVisualState,
+                dt,
+                CombatState.IsForceFieldOvercharged,
+                CombatState.ForceFieldOverchargeTimer,
+                now);
+
+            _shieldAppear01 = Mathf.Max(_shieldVisualState.OverchargeEnvelope01, _shieldVisualState.ImpactRippleEnvelope01);
 
             if (_sacredShieldRoot != null)
             {
-                bool showShield = _shieldAppear01 > 0.01f;
+                bool showShield = _shieldVisualState.IsRigVisible;
                 if (_sacredShieldRoot.activeSelf != showShield)
                     _sacredShieldRoot.SetActive(showShield);
 
                 if (showShield)
                 {
-                    float ease = _shieldAppear01 * _shieldAppear01 * (3f - 2f * _shieldAppear01);
-                    _sacredShieldRoot.transform.localScale = Vector3.one * Mathf.Lerp(0.88f, 1.0f, ease);
+                    _sacredShieldRoot.transform.localScale = Vector3.one * _shieldVisualState.RigScale;
 
-                    float spinSpeed = CombatState.IsForceFieldOvercharged ? 26f : 16f;
+                    float spinSpeed = CombatState.IsForceFieldOvercharged ? 22f : 14f;
                     if (_shipForceFieldDome != null)
                         _shipForceFieldDome.transform.Rotate(Vector3.up, spinSpeed * dt, Space.Self);
+
+                    bool showOverchargeLayers = _shieldVisualState.AreSacredOverchargeLayersVisible;
                     if (_shieldEquatorialMandala != null)
-                        _shieldEquatorialMandala.Rotate(Vector3.forward, 22f * dt, Space.Self);
+                    {
+                        if (_shieldEquatorialMandala.gameObject.activeSelf != showOverchargeLayers)
+                            _shieldEquatorialMandala.gameObject.SetActive(showOverchargeLayers);
+                        if (showOverchargeLayers)
+                            _shieldEquatorialMandala.Rotate(Vector3.forward, 20f * dt, Space.Self);
+                    }
                     if (_shieldBowSeal != null)
                     {
-                        _shieldBowSeal.Rotate(Vector3.forward, -38f * dt, Space.Self);
-                        float sealScale = 5.4f + Mathf.Sin(now * 4.5f) * 0.18f + _shieldImpactFlashTimer * 1.15f;
-                        _shieldBowSeal.localScale = new Vector3(sealScale, sealScale, 1f);
+                        if (_shieldBowSeal.gameObject.activeSelf != showOverchargeLayers)
+                            _shieldBowSeal.gameObject.SetActive(showOverchargeLayers);
+                        if (showOverchargeLayers)
+                        {
+                            _shieldBowSeal.Rotate(Vector3.forward, -32f * dt, Space.Self);
+                            float sealScale = 5.4f + Mathf.Sin(now * 3.6f) * 0.14f + _shieldVisualState.ImpactFlash01 * 0.55f;
+                            _shieldBowSeal.localScale = new Vector3(sealScale, sealScale, 1f);
+                        }
                     }
                     if (_shieldMerkabaRingA != null)
-                        _shieldMerkabaRingA.Rotate(new Vector3(0.18f, 1f, 0.12f).normalized, 34f * dt, Space.Self);
+                    {
+                        if (_shieldMerkabaRingA.gameObject.activeSelf != showOverchargeLayers)
+                            _shieldMerkabaRingA.gameObject.SetActive(showOverchargeLayers);
+                        if (showOverchargeLayers)
+                            _shieldMerkabaRingA.Rotate(new Vector3(0.18f, 1f, 0.12f).normalized, 30f * dt, Space.Self);
+                    }
                     if (_shieldMerkabaRingB != null)
-                        _shieldMerkabaRingB.Rotate(new Vector3(-0.15f, -1f, 0.20f).normalized, 28f * dt, Space.Self);
+                    {
+                        if (_shieldMerkabaRingB.gameObject.activeSelf != showOverchargeLayers)
+                            _shieldMerkabaRingB.gameObject.SetActive(showOverchargeLayers);
+                        if (showOverchargeLayers)
+                            _shieldMerkabaRingB.Rotate(new Vector3(-0.15f, -1f, 0.20f).normalized, 24f * dt, Space.Self);
+                    }
 
-                    float alphaScale = 0.88f * ease;
-                    if (CombatState.IsForceFieldOvercharged && CombatState.ForceFieldOverchargeTimer < 0.85f)
-                        alphaScale *= 0.42f + Mathf.Abs(Mathf.Sin(now * 24f)) * 0.58f;
-                    else if (!CombatState.IsForceFieldOvercharged)
-                        alphaScale *= Mathf.Clamp01(_shieldImpactFlashTimer / 0.55f);
+                    ApplyTrackedLineAlphaScale(_shieldMerkabaLines, _shieldVisualState.MerkabaLineAlphaScale);
 
-                    float impact = Mathf.Clamp01(_shieldImpactFlashTimer * 2.2f);
                     if (_sacredShieldDomeMat != null)
                     {
-                        if (_sacredShieldDomeMat.HasProperty("_Alpha")) _sacredShieldDomeMat.SetFloat("_Alpha", alphaScale);
-                        if (_sacredShieldDomeMat.HasProperty("_ImpactFlash")) _sacredShieldDomeMat.SetFloat("_ImpactFlash", impact);
+                        if (_sacredShieldDomeMat.HasProperty("_Alpha")) _sacredShieldDomeMat.SetFloat("_Alpha", _shieldVisualState.DomeAlpha);
+                        if (_sacredShieldDomeMat.HasProperty("_ImpactFlash")) _sacredShieldDomeMat.SetFloat("_ImpactFlash", _shieldVisualState.ImpactFlash01);
                     }
                     if (_sacredShieldDiscMat != null)
                     {
-                        if (_sacredShieldDiscMat.HasProperty("_Alpha")) _sacredShieldDiscMat.SetFloat("_Alpha", alphaScale * 0.82f);
-                        if (_sacredShieldDiscMat.HasProperty("_ImpactFlash")) _sacredShieldDiscMat.SetFloat("_ImpactFlash", impact);
+                        if (_sacredShieldDiscMat.HasProperty("_Alpha")) _sacredShieldDiscMat.SetFloat("_Alpha", _shieldVisualState.OverchargeDiscAlpha);
+                        if (_sacredShieldDiscMat.HasProperty("_ImpactFlash")) _sacredShieldDiscMat.SetFloat("_ImpactFlash", _shieldVisualState.ImpactFlash01);
                     }
                     if (_sacredShieldSpacetimeMat != null && _sacredShieldSpacetimeMat.HasProperty("_GlobalWeight"))
                     {
-                        _sacredShieldSpacetimeMat.SetFloat("_GlobalWeight", Mathf.Clamp01(alphaScale * (0.95f + impact * 0.45f)));
+                        _sacredShieldSpacetimeMat.SetFloat("_GlobalWeight", _shieldVisualState.SpacetimeLensWeight);
                     }
                 }
             }
@@ -334,8 +418,8 @@ namespace PlanetDiscover.Presentation
                 if (showHealing)
                 {
                     float ease = _healingAppear01 * _healingAppear01 * (3f - 2f * _healingAppear01);
-                    float breath = 1f + Mathf.Sin(now * 2.8f) * 0.026f;
-                    _sacredHealingRoot.transform.localScale = Vector3.one * (Mathf.Lerp(0.86f, 1.0f, ease) * breath);
+                    float breath = 1f + Mathf.Sin(now * 2.8f) * 0.022f;
+                    _sacredHealingRoot.transform.localScale = Vector3.one * (Mathf.Lerp(0.90f, 1.0f, ease) * breath);
 
                     if (_sacredHealingDome != null)
                         _sacredHealingDome.transform.Rotate(Vector3.up, -18f * dt, Space.Self);
@@ -351,8 +435,10 @@ namespace PlanetDiscover.Presentation
                         _healingBioHelixRoot.localPosition = new Vector3(0f, Mathf.Sin(now * 2.4f) * 0.28f, 0f);
                     }
 
-                    float alphaScale = 0.86f * ease;
-                    float pulse = 0.22f + 0.22f * Mathf.Sin(now * 4.2f);
+                    ApplyTrackedLineAlphaScale(_healingSacredLines, ease);
+
+                    float alphaScale = 0.84f * ease;
+                    float pulse = 0.16f + 0.14f * Mathf.Sin(now * 3.6f);
                     if (_sacredHealingDomeMat != null)
                     {
                         if (_sacredHealingDomeMat.HasProperty("_Alpha")) _sacredHealingDomeMat.SetFloat("_Alpha", alphaScale);
@@ -360,12 +446,12 @@ namespace PlanetDiscover.Presentation
                     }
                     if (_sacredHealingDiscMat != null)
                     {
-                        if (_sacredHealingDiscMat.HasProperty("_Alpha")) _sacredHealingDiscMat.SetFloat("_Alpha", alphaScale * 0.88f);
+                        if (_sacredHealingDiscMat.HasProperty("_Alpha")) _sacredHealingDiscMat.SetFloat("_Alpha", alphaScale * 0.85f);
                         if (_sacredHealingDiscMat.HasProperty("_ImpactFlash")) _sacredHealingDiscMat.SetFloat("_ImpactFlash", pulse);
                     }
                     if (_sacredHealingSpacetimeMat != null && _sacredHealingSpacetimeMat.HasProperty("_GlobalWeight"))
                     {
-                        _sacredHealingSpacetimeMat.SetFloat("_GlobalWeight", Mathf.Clamp01(alphaScale * 0.90f));
+                        _sacredHealingSpacetimeMat.SetFloat("_GlobalWeight", Mathf.Clamp01(alphaScale * 0.45f));
                     }
                 }
             }
@@ -595,7 +681,8 @@ namespace PlanetDiscover.Presentation
             float waveSpeed,
             Color metricTint,
             float shimmerAlpha,
-            out Material matOut)
+            out Material matOut,
+            int renderQueueOffset = 12)
         {
             matOut = null;
             if (parent == null || sphereMesh == null || distShader == null) return null;
@@ -617,10 +704,10 @@ namespace PlanetDiscover.Presentation
             if (mat.HasProperty("_ChromaticSplit")) mat.SetFloat("_ChromaticSplit", chromaticSplit);
             if (mat.HasProperty("_WaveFreq")) mat.SetFloat("_WaveFreq", waveFreq);
             if (mat.HasProperty("_WaveSpeed")) mat.SetFloat("_WaveSpeed", waveSpeed);
-            if (mat.HasProperty("_RimPower")) mat.SetFloat("_RimPower", 2.35f);
+            if (mat.HasProperty("_RimPower")) mat.SetFloat("_RimPower", 2.95f);
             if (mat.HasProperty("_ShimmerAlpha")) mat.SetFloat("_ShimmerAlpha", shimmerAlpha);
             if (mat.HasProperty("_GlobalWeight")) mat.SetFloat("_GlobalWeight", 1.0f);
-            mat.renderQueue = (int)RenderQueue.Transparent + 36;
+            mat.renderQueue = (int)RenderQueue.Transparent + renderQueueOffset;
 
             mr.sharedMaterial = mat;
             matOut = mat;

@@ -250,12 +250,12 @@ namespace PlanetDiscover.Core.MiragemDeVidro
             if (IsMirrorAbyssChannel(x, z)) return -5.8f;
             if (IsPsychicMirageRift(x, z)) return -3.8f;
 
-            // Dunas de areia vitrificada cintilante contornando o mosteiro flutuante
+            // Dunas abertas descendo suavemente até o mar de espelhos sem fim (sem paredões!)
             float edgeX = Math.Max(0f, Math.Abs(x) - 168f);
             float edgeZ = Math.Max(0f, Math.Abs(z) - 178f);
-            float duneRim = (edgeX + edgeZ) * 0.36f;
-            float sandWaves = (float)(Math.Sin(x * 0.045) * Math.Cos(z * 0.045) * 1.35 + Math.Sin((x - z) * 0.022) * 0.95);
-            return -4.2f + duneRim + sandWaves;
+            float openDrop = Math.Min(3.8f, (edgeX + edgeZ) * 0.07f);
+            float sandWaves = (float)(Math.Sin(x * 0.045) * Math.Cos(z * 0.045) * 1.15 + Math.Sin((x - z) * 0.022) * 0.80);
+            return -4.2f - openDrop + sandWaves;
         }
 
         /// <summary>

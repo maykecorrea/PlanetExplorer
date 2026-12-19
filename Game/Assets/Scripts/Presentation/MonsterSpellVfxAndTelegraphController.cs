@@ -143,8 +143,8 @@ namespace PlanetDiscover.Presentation
                 SpawnElementalGroundRing(ringCenter, radius, teleSec, pal, scorchMode: false);
 
                 string callout = skill != null && !string.IsNullOrEmpty(skill.DisplayName)
-                    ? $"⚠ {skill.DisplayName.ToUpperInvariant()}!"
-                    : "⚠ HABILIDADE INIMIGA!";
+                    ? $"{skill.DisplayName.ToUpperInvariant()}!"
+                    : "HABILIDADE INIMIGA!";
                 FloatingDamageNumberSystem.Spawn(
                     casterPos + Vector3.up * 2.55f,
                     0, pal.PopupKind, false, false, callout);

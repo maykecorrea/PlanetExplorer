@@ -105,12 +105,23 @@ namespace PlanetDiscover.Presentation
             }
 
             if (addAuraMotes)
+            {
                 AttachSoftMotes(transform, glowColor, uniformScale);
+                var mistPal = PlanetDiscover.Core.World.EtherealAssetMistRules.CreateHarmonizedPalette(
+                    def.GlowR, def.GlowG, def.GlowB,
+                    PlanetDiscover.Core.World.EtherealMistTheme.CrystalDestiny,
+                    $"Névoa Cristal #{def.FragmentNumber:00}");
+                _etherealMist = PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.AttachCustom(
+                    gameObject, mistPal, Mathf.Clamp(uniformScale * 0.92f, 0.65f, 1.50f), initialIntensity01: 0.95f);
+            }
         }
+
+        private PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController _etherealMist;
 
         public void ConfigureOrbitMode(float radius, float heightOffset, float baseAngleRadians, float orbitSpeedRadians = 0.85f)
         {
             _orbitMode = true;
+            _etherealMist?.SetIntensity(0f);
             _orbitRadius = Mathf.Max(0.15f, radius);
             _orbitHeight = heightOffset;
             _orbitBaseAngle = baseAngleRadians;

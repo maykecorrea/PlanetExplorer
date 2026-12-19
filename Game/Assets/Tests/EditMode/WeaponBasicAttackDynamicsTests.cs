@@ -115,9 +115,11 @@ namespace PlanetDiscover.Tests
                 Assert.GreaterOrEqual(profile.ReachMeters, 11.5f);
                 Assert.Greater(profile.HelixAmplitude, 0.1f, "Bola de plasma arcana do cajado deve ter ondulação energética própria.");
 
-                // Garante que a cor/dinâmica da bola do cajado é claramente diferente do disparo de plasma do rifle
-                float colorDiff = Mathf.Abs(profile.PrimaryR - rifleProfile.PrimaryR) + Mathf.Abs(profile.PrimaryG - rifleProfile.PrimaryG);
-                Assert.Greater(colorDiff, 0.8f, "Bola de plasma do cajado deve ter paleta nitidamente distinta do tiro de plasma do rifle.");
+                // Garante que a cor/dinâmica da bola do cajado (violeta-magenta) é claramente diferente do feixe carmesim do rifle de 2 mãos
+                float colorDiff = Mathf.Abs(profile.PrimaryR - rifleProfile.PrimaryR)
+                                + Mathf.Abs(profile.PrimaryG - rifleProfile.PrimaryG)
+                                + Mathf.Abs(profile.PrimaryB - rifleProfile.PrimaryB);
+                Assert.Greater(colorDiff, 0.8f, "Bola de plasma do cajado deve ter paleta nitidamente distinta do feixe carmesim do rifle.");
 
                 int offense = WeaponBasicAttackDynamics.ResolveOffenseStat(mage, profile.ImpactElement, profile.UsesMagicStat);
                 Assert.GreaterOrEqual(offense, mage.EffectiveMag, "Mago com cajado deve usar MAG no ataque normal à distância.");
@@ -216,7 +218,43 @@ namespace PlanetDiscover.Tests
                 Assert.AreEqual(expectedImpacts, impacts, $"Esperados {expectedImpacts} impacto(s) para {profile.WeaponKind}.");
                 Assert.Less(Vector3.Distance(lastImpactPos, target), 0.1f);
                 Assert.AreEqual(0, runner.ActiveProjectileCount);
+                Assert.AreEqual(0, runner.ActiveCrimsonBeamCount, $"Arma {profile.WeaponKind} não deve gerar feixe carmesim exclusivo de Rifle 2M.");
             }
+        }
+
+        [Test]
+        public void TwoHandedRifle_SpawnsCrimsonLightningBeam_HoldsOnImpact_AndCleansUp()
+        {
+            var host = new GameObject("TestTwoHandedRifleCrimsonBeamHost");
+            _created.Add(host);
+            var runner = WeaponBasicProjectileRunner.EnsureFor(host.transform);
+
+            var rifleProfile = WeaponBasicAttackDynamics.ResolveForItem(ItemCatalog.Get("w2r_t3_rifle_pulso_pesado"));
+            Assert.IsTrue(rifleProfile.UsesCrimsonLightningBeam);
+
+            int impacts = 0;
+            Vector3 target = new Vector3(0f, 1.4f, 12.0f);
+            runner.LaunchWeaponBurst(
+                rifleProfile,
+                _ => new Vector3(0.25f, 1.35f, 0.6f),
+                target,
+                () => target,
+                (_, __, ___) => impacts++);
+
+            Assert.AreEqual(1, runner.ActiveProjectileCount);
+            Assert.AreEqual(1, runner.ActiveCrimsonBeamCount, "Rifle de 2 mãos deve ativar o feixe de raios vermelho-carmesim.");
+
+            // Avança até completar o voo do projétil (~0.25s) — feixe deve continuar crepitando durante o hold pós-impacto
+            for (int step = 0; step < 6; step++)
+                runner.Step(0.05f);
+            Assert.AreEqual(1, impacts);
+            Assert.AreEqual(0, runner.ActiveProjectileCount);
+            Assert.AreEqual(1, runner.ActiveCrimsonBeamCount, "Feixe carmesim deve permanecer visível crepitando durante o hold pós-impacto.");
+
+            // Avança além do hold (0.24s) — feixe deve limpar 100%
+            for (int step = 0; step < 8; step++)
+                runner.Step(0.05f);
+            Assert.AreEqual(0, runner.ActiveCrimsonBeamCount, "Feixe carmesim deve encerrar e destruir objetos após o fade.");
         }
     }
 }

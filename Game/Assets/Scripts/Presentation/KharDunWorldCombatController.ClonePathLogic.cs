@@ -192,7 +192,7 @@ namespace PlanetDiscover.Presentation
                     var slot = s;
                     Vector3 center = targetOrCenter;
                     float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 7.2f;
-                    _scene.Toast("☀ SUPERNOVA DO SOL CENTRAL LIBERADA!");
+                    _scene.Toast("SUPERNOVA DO SOL CENTRAL LIBERADA!");
                     _pendingHits.Add(new PendingHit
                     {
                         Timer = delay,

@@ -34,13 +34,13 @@ namespace PlanetDiscover.Core.MiragemDeVidro
             {
                 string status = solved
                     ? "✦ CAUSAL CHESSBOARD INVERTED (3/3)! The Synaptic Cut (Third Way) is READY — we can sever the parasite's link, save Elien, AND open the Blind-Spot Seal!"
-                    : $"⚠ Causal Chessboard status: {cnt}/3 prophetic squares inverted (West, Zone 05b). Invert all 3 pieces first to unlock the Third Way — Synaptic Cut!";
+                    : $"Causal Chessboard status: {cnt}/3 prophetic squares inverted (West, Zone 05b). Invert all 3 pieces first to unlock the Third Way — Synaptic Cut!";
                 return "\"The Parasite weaves tomorrow's worst fears straight through my blindfold so every mirror screams what hasn't even happened yet...\"\n\n" +
                        status + "\n\nChoose how to break the Silent Oracle's seal:";
             }
             string statusPt = solved
                 ? "✦ XADREZ DA CAUSALIDADE INVERTIDO (3/3)! O Corte Sináptico (Terceira Via) está PRONTO — podemos cortar o vínculo psíquico, salvar Elien E destravar o Selo do Ponto Cego!"
-                : $"⚠ Xadrez da Causalidade: {cnt}/3 peças invertidas no Pátio do Tabuleiro (Oeste, Zona 05b). Inverta as 3 primeiro para liberar a Terceira Via — Corte Sináptico!";
+                : $"Xadrez da Causalidade: {cnt}/3 peças invertidas no Pátio do Tabuleiro (Oeste, Zona 05b). Inverta as 3 primeiro para liberar a Terceira Via — Corte Sináptico!";
             return "«O Parasita usa minha venda como antena para projetar visões de terror em cada espelho do mosteiro... ele cobra hoje o medo de um amanhã que nem existe!»\n\n" +
                    statusPt + "\n\nEscolha como romper o Selo do Labirinto Psíquico:";
         }

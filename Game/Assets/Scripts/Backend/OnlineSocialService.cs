@@ -2203,7 +2203,7 @@ namespace PlanetDiscover.Backend
                     Id = ++_localNextMsgId,
                     Channel = OnlineChatChannel.Chat,
                     SenderName = "SISTEMA",
-                    Message = $"⚑ SETOR CONQUISTADO! {facDef.NamePt} dominou {sec.Name} ({sec.BonusLabel})!",
+                    Message = $"SETOR CONQUISTADO! {facDef.NamePt} dominou {sec.Name} ({sec.BonusLabel})!",
                     IsSystem = true,
                     CreatedAtUtc = DateTime.UtcNow.ToString("o")
                 });
@@ -2238,7 +2238,7 @@ namespace PlanetDiscover.Backend
             OnFactionConflictUpdated?.Invoke(_factionOverview);
 
             string msg = captured
-                ? $"⚑ VITÓRIA! {sec.Name} foi conquistado para sua facção! (+{infDelta} Inf. · +{meritAwarded} Mérito)"
+                ? $"VITÓRIA! {sec.Name} foi conquistado para sua facção! (+{infDelta} Inf. · +{meritAwarded} Mérito)"
                 : $"Contribuição em {sec.Name}: +{infDelta} Influência · +{meritAwarded} Mérito{(synergy ? " (Sinergia Clã +25%)" : "")}!";
             OnStatusToast?.Invoke(msg, false);
             done?.Invoke(true, msg);
@@ -2305,7 +2305,7 @@ namespace PlanetDiscover.Backend
             SaveLocalFallback();
             OnClanStateUpdated?.Invoke(_clanState);
             OnClanWarsUpdated?.Invoke(_clanWars);
-            string msg = $"⚔ Guerra iniciada contra [{defClan.Tag}] {defClan.Name}!";
+            string msg = $"Guerra iniciada contra [{defClan.Tag}] {defClan.Name}!";
             OnStatusToast?.Invoke(msg, false);
             done?.Invoke(true, msg);
         }
@@ -2320,7 +2320,7 @@ namespace PlanetDiscover.Backend
             else war.FinishedAtUtc = DateTime.UtcNow.ToString("o");
             SaveLocalFallback();
             OnClanWarsUpdated?.Invoke(_clanWars);
-            OnStatusToast?.Invoke(accept ? "⚔ Guerra aceita!" : "Desafio de Guerra recusado.", false);
+            OnStatusToast?.Invoke(accept ? "Guerra aceita!" : "Desafio de Guerra recusado.", false);
             done?.Invoke(true, "");
         }
 

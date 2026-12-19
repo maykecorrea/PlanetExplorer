@@ -1019,36 +1019,26 @@ namespace PlanetDiscover.Presentation
             var root = new GameObject($"HangarLiveShip_{ship.ShipId}");
             root.transform.SetParent(_shipsRoot, false);
 
-            var prefab = Resources.Load<GameObject>($"Models/Ships/{ship.VisualModelId}");
-            if (prefab != null)
+            var resolvedShip = PlayableShipVisualHelper.ResolveLegacyFleetVisualShip(ship.VisualModelId, ship.Role);
+            float padRadius = ship.Role == CombatShipRole.TankBomber ? 1.05f : 0.86f;
+            var model = PlayableShipVisualHelper.InstantiateFittedShip(
+                resolvedShip,
+                root.transform,
+                targetRadius: padRadius,
+                lockedHologram: false,
+                disableShadows: false);
+            if (model != null)
             {
-                var model = Instantiate(prefab, root.transform);
                 model.name = "ShipModel";
-                model.transform.localPosition = new Vector3(0f, 1.45f, 0f);
-                // Modelos no Blender têm nariz em +Y e cauda/bocal em -Y; girando -180 em X deixa nariz apontando para +Y (vertical SpaceX) e bocal apontando para baixo (-Y)!
-                model.transform.localRotation = Quaternion.Euler(-180f, 0f, 0f);
+                model.transform.localPosition = new Vector3(0f, 1.35f, 0f);
+                // InstantiateFittedShip entrega nariz em +Z e bocais em -Z; rotacionar -90 em X posiciona em decolagem vertical (+Y nariz, -Y bocais)!
+                model.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
                 StripCollidersRecursive(model);
             }
             else
             {
-                var fallbackPrefab = Resources.Load<GameObject>("Models/Ships/ship_interceptor_t1")
-                    ?? Resources.Load<GameObject>("Models/Ships/ship_cosmic_base")
-                    ?? Resources.Load<GameObject>("Models/SpaceProps/space_hangar_thruster_nozzle");
-                GameObject body;
-                if (fallbackPrefab != null)
-                {
-                    body = Instantiate(fallbackPrefab, root.transform);
-                    body.name = "ShipFallbackModel";
-                    body.transform.localPosition = new Vector3(0f, 1.1f, 0f);
-                    body.transform.localScale = Vector3.one * 0.85f;
-                    StripCollidersRecursive(body);
-                    AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(body, "space_hangar_thruster_nozzle");
-                }
-                else
-                {
-                    body = InstantiateSpaceProp("Models/SpaceProps/space_hangar_thruster_nozzle", "ShipFallbackModel", root.transform);
-                    body.transform.localPosition = new Vector3(0f, 1.1f, 0f);
-                }
+                var body = InstantiateSpaceProp("Models/SpaceProps/space_hangar_thruster_nozzle", "ShipFallbackModel", root.transform);
+                body.transform.localPosition = new Vector3(0f, 1.1f, 0f);
             }
 
             // Bocal vetorial AAA acima do jato de turbina

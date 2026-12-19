@@ -1548,7 +1548,7 @@ namespace PlanetDiscover.Presentation
             _shipPromptClick = nearest != null ? nearest.OnInteract : null;
             if (_hudCanvas != null)
             {
-                Font font = _hudFont != null ? _hudFont : (_promptText != null ? _promptText.font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+                Font font = _hudFont != null ? _hudFont : (_promptText != null ? _promptText.font : PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont);
                 _worldPrompt.Ensure(_hudCanvas.transform, font, () =>
                 {
                     ClearClickMoveTarget();
@@ -2373,7 +2373,7 @@ namespace PlanetDiscover.Presentation
             for (int i = _starMapListRoot.childCount - 1; i >= 0; i--)
                 Destroy(_starMapListRoot.GetChild(i).gameObject);
 
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             if (_spaceFlightBannerTex == null)
                 _spaceFlightBannerTex = Resources.Load<Texture2D>(SpaceFlightBannerResourcePath);
 
@@ -3379,7 +3379,7 @@ namespace PlanetDiscover.Presentation
         // =========================================================================
         private void BuildShipHudAndOverlays()
         {
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             _hudFont = font;
             var cGo = new GameObject("MotherShipFixedCameraHud");
             cGo.transform.SetParent(transform, false);

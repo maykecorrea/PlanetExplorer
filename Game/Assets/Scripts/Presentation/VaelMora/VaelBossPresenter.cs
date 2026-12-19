@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.VaelMora;
+using PlanetDiscover.Core.World;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -95,10 +97,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             int dealt = Mathf.Max(0, hpBefore - Fight.Hp);
             if (dealt > 0)
             {
+                float bossYaw = Model != null ? Model.transform.eulerAngles.y : 0f;
+                var bossArc = TacticalTerrainRules.ComputeArc(heroFeet.x, heroFeet.z, BossPosition.x, BossPosition.z, bossYaw);
                 Vector3 popPos = crystalReach ? CrystalPosition : (BossPosition + Vector3.up * 2.6f);
                 FloatingDamageNumberSystem.Spawn(popPos, dealt,
                     crystalReach ? DamagePopupKind.Cosmic : DamagePopupKind.Physical,
-                    crystalReach || heavy);
+                    crystalReach || heavy,
+                    attackArc: bossArc);
             }
             // sem flinch/stagger: o Vael não reage a golpes (fluxo contínuo; Consistência)
             if (crystalReach && Vfx != null) Vfx.Spawn("vael_est_crystal", CrystalPosition, 6f, VaelBossHud.Amber, 0.5f, VaelVfx.Facing.Billboard, 1.6f);

@@ -71,7 +71,6 @@ namespace PlanetDiscover.Presentation.UI
         private Texture2D _confirmFrameTex;
         private Texture2D _cardSelectedFrameTex;
         private Texture2D _cardIdleFrameTex;
-        private Texture2D _medallionFrameTex;
         private Texture2D _emblemTex;
 
         private VisualElement _backdrop;
@@ -660,7 +659,6 @@ namespace PlanetDiscover.Presentation.UI
             if (_confirmFrameTex == null) _confirmFrameTex = Resources.Load<Texture2D>(ConfirmFrameArtResource);
             if (_cardSelectedFrameTex == null) _cardSelectedFrameTex = Resources.Load<Texture2D>(CardSelectedFrameArtResource);
             if (_cardIdleFrameTex == null) _cardIdleFrameTex = Resources.Load<Texture2D>(CardIdleFrameArtResource);
-            if (_medallionFrameTex == null) _medallionFrameTex = Resources.Load<Texture2D>(PortraitMedallionArtResource);
             if (_emblemTex == null) _emblemTex = Resources.Load<Texture2D>(ChronicleEmblemArtResource);
         }
 
@@ -1005,7 +1003,7 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = "BtnLoad",
-                    text = "◈  CARREGAR",
+                    text = "CARREGAR",
                     focusable = false
                 };
                 btnLoad.AddToClassList("pd-save-btn");
@@ -1072,21 +1070,23 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement BuildPortraitMedallion(SaveSlotSummary s)
         {
-            var wrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            var wrap = new VisualElement { name = "SlotPortrait", pickingMode = PickingMode.Ignore };
             wrap.AddToClassList("pd-save-portrait-wrap");
-
-            var clip = new VisualElement { pickingMode = PickingMode.Ignore };
-            clip.AddToClassList("pd-save-portrait-clip");
 
             if (s.Exists)
             {
                 Texture2D portrait = ResolveSlotPortrait(s);
                 if (portrait != null)
                 {
-                    var img = new VisualElement { pickingMode = PickingMode.Ignore };
+                    var img = new Image
+                    {
+                        name = "SlotPortraitImg",
+                        image = portrait,
+                        scaleMode = ScaleMode.ScaleToFit,
+                        pickingMode = PickingMode.Ignore
+                    };
                     img.AddToClassList("pd-save-portrait-img");
-                    img.style.backgroundImage = new StyleBackground(portrait);
-                    clip.Add(img);
+                    wrap.Add(img);
                 }
                 else if (_emblemTex != null)
                 {
@@ -1094,7 +1094,7 @@ namespace PlanetDiscover.Presentation.UI
                     fallback.AddToClassList("pd-save-portrait-empty-icon");
                     fallback.style.backgroundImage = new StyleBackground(_emblemTex);
                     fallback.style.opacity = 0.9f;
-                    clip.Add(fallback);
+                    wrap.Add(fallback);
                 }
             }
             else if (_emblemTex != null)
@@ -1102,27 +1102,7 @@ namespace PlanetDiscover.Presentation.UI
                 var emptyIcon = new VisualElement { pickingMode = PickingMode.Ignore };
                 emptyIcon.AddToClassList("pd-save-portrait-empty-icon");
                 emptyIcon.style.backgroundImage = new StyleBackground(_emblemTex);
-                clip.Add(emptyIcon);
-            }
-
-            wrap.Add(clip);
-
-            if (_medallionFrameTex != null)
-            {
-                var medFrame = new VisualElement { pickingMode = PickingMode.Ignore };
-                medFrame.AddToClassList("pd-save-portrait-medallion");
-                medFrame.style.backgroundImage = new StyleBackground(_medallionFrameTex);
-                wrap.Add(medFrame);
-            }
-
-            if (s.Exists && s.HeroLevel > 0)
-            {
-                var lvBadge = new VisualElement { pickingMode = PickingMode.Ignore };
-                lvBadge.AddToClassList("pd-save-level-badge");
-                var lvText = new Label($"NV.{s.HeroLevel}") { pickingMode = PickingMode.Ignore };
-                lvText.AddToClassList("pd-save-level-badge-text");
-                lvBadge.Add(lvText);
-                wrap.Add(lvBadge);
+                wrap.Add(emptyIcon);
             }
 
             return wrap;
@@ -1143,6 +1123,16 @@ namespace PlanetDiscover.Presentation.UI
                 nameLbl.AddToClassList("pd-save-hero-name");
                 ApplyTitleFont(nameLbl);
                 nameRow.Add(nameLbl);
+
+                if (s.HeroLevel > 0)
+                {
+                    var lvPill = new VisualElement { name = "SlotLevelBadge", pickingMode = PickingMode.Ignore };
+                    lvPill.AddToClassList("pd-save-level-pill");
+                    var lvText = new Label($"NV.{s.HeroLevel}") { pickingMode = PickingMode.Ignore };
+                    lvText.AddToClassList("pd-save-level-pill-text");
+                    lvPill.Add(lvText);
+                    nameRow.Add(lvPill);
+                }
 
                 if (isCurrentCampaign)
                     nameRow.Add(BuildCrestPill("✦ JOGO ATUAL", "pd-save-crest-pill--active", "pd-save-crest-text--active"));

@@ -165,7 +165,7 @@ namespace PlanetDiscover.Presentation.UI
             textRt.anchorMax = Vector2.one;
             ApplyInteriorInsets(textRt); // texto centrado na cavidade, nunca por cima das tampas
             ValueText = textGo.AddComponent<Text>();
-            ValueText.font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            ValueText.font = font ?? PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             ValueText.fontSize = ValueFontSize(Root != null ? Root.sizeDelta.y : NativeHeight, fontSize);
             ValueText.fontStyle = FontStyle.Bold;
             ValueText.color = Color.white;

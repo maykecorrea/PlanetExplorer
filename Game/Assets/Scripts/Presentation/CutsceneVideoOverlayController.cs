@@ -476,7 +476,7 @@ namespace PlanetDiscover.Presentation
             lbl.fontSize = 12;
             lbl.fontStyle = FontStyle.Bold;
             lbl.raycastTarget = false;
-            lbl.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            lbl.font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             var lblShadow = lblGo.AddComponent<Shadow>();
             lblShadow.effectColor = new Color(0f, 0f, 0f, 0.80f);
             lblShadow.effectDistance = new Vector2(0f, -1f);

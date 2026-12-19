@@ -181,7 +181,7 @@ namespace PlanetDiscover.Presentation.UI
                 else PanelTransitionAnimator.Show(dock);
             })
             {
-                text = "≡ PAINÉIS"
+                text = "PAINÉIS"
             };
             _quickDockToggleBtn.AddToClassList("pd-btn-secondary");
             _quickDockToggleBtn.style.height = 24;
@@ -192,7 +192,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // Painéis de Produto Limpo (Apenas telas modernas padronizadas AAA — telas legadas duplicadas movidas p/ DEV!)
             AddDockButton(dock, "FICHA / INV 10x8 / SKILLS", ExclusivePanelId.SplitCharacterModal);
-            AddDockButton(dock, "📖 BESTIÁRIO (B)", ExclusivePanelId.BestiaryCodex);
+            AddDockButton(dock, "BESTIÁRIO (B)", ExclusivePanelId.BestiaryCodex);
             AddDockButton(dock, "ANÃO: LOJA & FERREIRO", ExclusivePanelId.DwarfMerchantAndBlacksmith);
             AddDockButton(dock, "MAPA ESTELAR", ExclusivePanelId.StarMapTrade);
             AddDockButton(dock, "HANGAR", ExclusivePanelId.HangarFleet);
@@ -210,7 +210,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 bool fromMenu = ThemeManager != null && ThemeManager.IsBlockingFrontendScreenOpen;
                 SettingsModal?.Open(returnToMainMenu: fromMenu);
-            }) { text = "⚙ CONFIGURAÇÕES" };
+            }) { text = "CONFIGURAÇÕES" };
             PDDesignSystem.ApplyButtonStyle(settingsDockBtn, PDButtonStyle.Neutral, height: 28f);
             settingsDockBtn.style.fontSize = 11;
             settingsDockBtn.style.marginRight = 4;
@@ -250,7 +250,7 @@ namespace PlanetDiscover.Presentation.UI
             // Botão Dourado DEV para abrir o Seletor Instantâneo de TODAS as Classes & Heróis 3D andando no mapa!
             var class3DBtn = new Button(ToggleLive3DCharacterClassSwitcher)
             {
-                text = "🎭 [DEV] TROCAR PERSONAGEM 3D / CLASSES (34)"
+                text = "[DEV] TROCAR PERSONAGEM 3D / CLASSES (34)"
             };
             class3DBtn.AddToClassList("pd-btn-gold");
             class3DBtn.style.height = 28;
@@ -282,7 +282,7 @@ namespace PlanetDiscover.Presentation.UI
                 _bootstrap?.EnterMotherShipHub();
             })
             {
-                text = "🚀 [DEV] NAVE-MÃE (HUB)"
+                text = "[DEV] NAVE-MÃE (HUB)"
             };
             shipDevBtn.AddToClassList("pd-btn-gold");
             shipDevBtn.style.height = 28;
@@ -298,7 +298,7 @@ namespace PlanetDiscover.Presentation.UI
                 _bootstrap?.EnterWhiteboxCombatTestArena();
             })
             {
-                text = "🧪 [DEV] ARENA BRANCA (TESTE · 3 MONSTROS)"
+                text = "[DEV] ARENA BRANCA (TESTE · 3 MONSTROS)"
             };
             whiteboxBtn.AddToClassList("pd-btn-gold");
             whiteboxBtn.style.height = 28;
@@ -342,7 +342,7 @@ namespace PlanetDiscover.Presentation.UI
                 DevModeController.ApplyDevVisibility(_devOnlyDockElements[i]);
 
             if (_quickDockToggleBtn != null)
-                _quickDockToggleBtn.text = DevModeController.IsDevModeEnabled ? "≡ PAINÉIS [DEV]" : "≡ PAINÉIS";
+                _quickDockToggleBtn.text = DevModeController.IsDevModeEnabled ? "PAINÉIS [DEV]" : "PAINÉIS";
         }
 
         public void ToggleLive3DCharacterClassSwitcher()
@@ -351,7 +351,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!DevModeController.IsDevModeEnabled)
             {
                 PanelTransitionAnimator.Hide(_class3DSwitcherDrawer);
-                Feedback?.ShowToast($"🔒 Seletor DEV de 34 Classes oculto. Pressione {DevModeController.DevShortcutLabel} para Modo DEV.", CombatFeedbackStyle.CriticalDamage);
+                Feedback?.ShowToast($"Seletor DEV de 34 Classes oculto. Pressione {DevModeController.DevShortcutLabel} para Modo DEV.", CombatFeedbackStyle.CriticalDamage);
                 return;
             }
             // estado lógico (não lê style.display: durante o fechamento animado o display ainda é Flex)
@@ -642,8 +642,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 Feedback?.ShowToast(
                     DevModeController.IsDevModeEnabled
-                        ? $"🛠️ MODO DEV / ADM ATIVADO ({DevModeController.DevShortcutLabel})"
-                        : "🔒 MODO DEV / ADM OCULTADO — Fluxo Limpo de Jogador",
+                        ? $"MODO DEV / ADM ATIVADO ({DevModeController.DevShortcutLabel})"
+                        : "MODO DEV / ADM OCULTADO — Fluxo Limpo de Jogador",
                     CombatFeedbackStyle.AchievementToast,
                     2.6f);
             }
@@ -671,7 +671,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             BestiaryCodex?.RefreshAll();
             GalacticPanels?.RefreshStarMapPlanetPreview();
-            Feedback?.ShowToast($"📖 BESTIÁRIO REVELADO: {monsterName}!", CombatFeedbackStyle.AchievementToast, 2.4f);
+            Feedback?.ShowToast($"BESTIÁRIO REVELADO: {monsterName}!", CombatFeedbackStyle.AchievementToast, 2.4f);
         }
 
         private void OnCheckpointSavedHandler(CheckpointDiscNode disc, int saveVersion)

@@ -57,8 +57,15 @@ namespace PlanetDiscover.Presentation.UI
         public const string TexLoginGlassCard = "Textures/UI/Login/frame_login_glass_card";
         public const string TexPrimary9Slice = "Textures/UI/panels/btn_primary_9slice";
         // Slots de item/skill: mesma arte e path do loot feed (não duplicar o nome do helper).
-        /// <summary>Tamanho visual compartilhado dos slots de skill e de consumível (loot_slot).</summary>
+        /// <summary>Tamanho visual compartilhado dos slots de skill e de consumível (loot_slot legado).</summary>
         public const float ActionSlotSize = 58f;
+        /// <summary>Tamanhos harmoniosos e limpos do novo Dock Unificado Galáctico (skills 62px embaixo, poções 54px acima).</summary>
+        public const float UnifiedSkillSlotSize = 62f;
+        public const float UnifiedPotionSlotSize = 54f;
+
+        public const string TexActionSlotSkill = "Textures/UI/Hud/ActionDock/hud_action_slot_skill";
+        public const string TexActionSlotPotion = "Textures/UI/Hud/ActionDock/hud_action_slot_potion";
+        public const string TexActionDockShelf = "Textures/UI/Hud/ActionDock/hud_action_dock_shelf";
 
         public const string TexLootSlotCommon = OrnateUiFrames.ItemSlotCommonPath;
         public const string TexSlimRow = OrnateUiFrames.SlimRowResourcePath;
@@ -67,6 +74,8 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Vector4 InsetMonsterHp = new Vector4(0.175f, 0.349f, 0.175f, 0.462f);
         public static readonly Vector4 InsetBossHp = new Vector4(0.179f, 0.252f, 0.170f, 0.430f);
         public static readonly Vector4 InsetCardSlot = new Vector4(0.090f, 0.090f, 0.088f, 0.090f);
+        /// <summary>Janela interna limpa (~86% livre) das molduras finas do novo Dock Unificado Galáctico.</summary>
+        public static readonly Vector4 InsetActionSlot = new Vector4(0.068f, 0.068f, 0.068f, 0.068f);
         /// <summary>Janela interna da barra de campo do login (1301×200), L,B,R,T em frações.</summary>
         public static readonly Vector4 InsetLoginFieldBar = new Vector4(0.06f, 0.16f, 0.06f, 0.16f);
         public static readonly Vector4 InsetOrb = new Vector4(0.282f, 0.283f, 0.283f, 0.284f);

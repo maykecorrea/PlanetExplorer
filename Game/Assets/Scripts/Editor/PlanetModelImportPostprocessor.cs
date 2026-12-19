@@ -40,14 +40,17 @@ namespace PlanetDiscover.Editor
             bool isLinearMask = norm.EndsWith("_mask.png", StringComparison.OrdinalIgnoreCase)
                              || norm.EndsWith("_ao_cavity.png", StringComparison.OrdinalIgnoreCase);
             bool isTransparentVfx = norm.EndsWith("_ribbon.png", StringComparison.OrdinalIgnoreCase)
-                                 || norm.EndsWith("_ring.png", StringComparison.OrdinalIgnoreCase);
+                                 || norm.EndsWith("_ring.png", StringComparison.OrdinalIgnoreCase)
+                                 || norm.EndsWith("planet_clouds_realistic.png", StringComparison.OrdinalIgnoreCase);
+            bool isLegacyTex = norm.EndsWith("_tex.png", StringComparison.OrdinalIgnoreCase);
 
             importer.mipmapEnabled = true;
             importer.filterMode = FilterMode.Trilinear;
             importer.anisoLevel = 16;
             importer.wrapModeU = TextureWrapMode.Repeat;
             importer.wrapModeV = isSecretPack ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
-            importer.maxTextureSize = 2048;
+            importer.npotScale = TextureImporterNPOTScale.None;
+            importer.maxTextureSize = isLegacyTex ? 2048 : 4096;
 
             if (isNormal)
             {
@@ -56,7 +59,7 @@ namespace PlanetDiscover.Editor
                 importer.textureCompression = TextureImporterCompression.CompressedHQ;
                 importer.crunchedCompression = false;
                 importer.compressionQuality = 100;
-                // Triplanar normal samples wrap cleanly in both U and V
+                // Equirectangular / triplanar normal maps wrap cleanly in U and V
                 importer.wrapModeU = TextureWrapMode.Repeat;
                 importer.wrapModeV = TextureWrapMode.Repeat;
             }
@@ -84,11 +87,12 @@ namespace PlanetDiscover.Editor
             }
             else
             {
+                // 4K UHD AAA planet albedo & emissive: BC7 HQ compression, zero lossy Crunch artifacts!
                 importer.textureType = TextureImporterType.Default;
                 importer.sRGBTexture = true;
-                importer.textureCompression = TextureImporterCompression.Compressed;
-                importer.crunchedCompression = !isSecretPack;
-                importer.compressionQuality = isSecretPack ? 100 : 85;
+                importer.textureCompression = TextureImporterCompression.CompressedHQ;
+                importer.crunchedCompression = false;
+                importer.compressionQuality = 100;
             }
         }
     }

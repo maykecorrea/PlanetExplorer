@@ -378,32 +378,40 @@ namespace PlanetDiscover.Core.Combat
                 "Abertura do Portal Galáctico", "Constelação Dracônica no Solo", "Eclipse Total & Gravidade Invertida", "Asas de Bahamut Cobrindo o Céu", "MEGA FLARE DE NÉBULAS!", "Implosão Galáctica 360°", "Estrelas Nascendo nos Escombros",
                 MakeTemporal(TemporalDistortionMode.SingularityCollapse, 2.85f, 0.30f, 0.112f, 0.034f, 0.90f, 0.35f, 0.32f, 0.28f, "MEGA FLARE · 2.85G · ECLIPSE", "MEGA FLARE · 2.85G · ECLIPSE"), 18);
 
-            // ==================== 14. RONIN DE CRISTAL (6) ====================
+            // ==================== 14. RONIN DE CRISTAL / SAMURAI (8 — 1 COR DE CHAMA EXCLUSIVA POR MAGIA!) ====================
             AddCustom5("ron_ashura", "Corte Ashura", "Ashura Crystal Crescent", "Ronin de Cristal", SkillUiUxStyle.KineticComboSlashCard,
-                "#38F0FF", "#EBF6FF", "#FFD866", "stage_kinetic_slash_crescent", "stage_ground_cryo_bloom",
+                "#00C7FF", "#6BF5FF", "#F0FFFF", "stage_kinetic_slash_crescent", "stage_ground_cryo_bloom",
                 SkillWeatherMode.BarometricWindVortex, SkillGroundMode.KineticCraterSlash,
-                "Saque Iaijutsu de Cristal", "Anel de Pétalas de Quartzo", "Corte Crescente 360°", "Estilhaço Luminoso", "Bainha Silenciosa");
+                "Ignição Ciano-Cristal na Lâmina", "Saque Iaijutsu de Quartzo", "Onda Flamejante Crescente 360°", "Estilhaço Ciano Luminoso", "Bainha Silenciosa");
             AddCustom5("ron_murasame", "Lâmina Murasame", "Murasame Rain Blade", "Ronin de Cristal", SkillUiUxStyle.KineticComboSlashCard,
-                "#2CEEC8", "#C2FFF2", "#FFFFFF", "stage_kinetic_slash_crescent", "stage_ground_sacred_cathedral",
+                "#00D96B", "#61FFAD", "#EBFFF2", "stage_kinetic_slash_crescent", "stage_ground_sacred_cathedral",
                 SkillWeatherMode.TidalRainDownpour, SkillGroundMode.SacredCathedralRose,
-                "Invocação da Chuva de Orvalho", "Gotículas Turquesa no Chão", "Giro Sereno da Katana", "Cura Suave em Área", "Brisa Úmida Turquesa");
+                "Ignição Esmeralda-Jade na Katana", "Orvalho de Chamas Verdes", "Anel Orbital Murasame", "Cura Suave em Área", "Brisa Esmeralda");
             AddCustom5("ron_kiyomori", "Postura Kiyomori", "Kiyomori Quartz Stance", "Ronin de Cristal", SkillUiUxStyle.KineticComboSlashCard,
-                "#FFFFFF", "#FFD866", "#8CF4FF", "stage_ground_sacred_cathedral", "stage_kinetic_slash_crescent",
+                "#2447FF", "#739EFF", "#EDF2FF", "stage_ground_sacred_cathedral", "stage_kinetic_slash_crescent",
                 SkillWeatherMode.CelestialCrepuscularRays, SkillGroundMode.SacredCathedralRose,
-                "Selo de Guarda Imperial", "Escudo de Pétalas de Quartzo", "Ressonância Protect + Shell", "Barreira Cristalina", "Serenidade do Ronin");
+                "Ignição Safira-Imperial na Guarda", "Coroa de Fogo Azul Cobalto", "Ressonância Protect + Shell", "Barreira Safira", "Serenidade do Samurai");
             AddCustom6("ron_kiku", "Fenda Kiku-Ichimonji", "Kiku-Ichimonji Fissure", "Ronin de Cristal", SkillUiUxStyle.KineticComboSlashCard,
-                "#FFD84D", "#FFF6C4", "#38F0FF", "stage_kinetic_slash_crescent", "stage_ground_magma_fissure",
+                "#FFA800", "#FFE657", "#FFFCE6", "stage_kinetic_slash_crescent", "stage_ground_magma_fissure",
                 SkillWeatherMode.SeismicDustSquall, SkillGroundMode.KineticCraterSlash,
-                "Empunhadura em Duas Mãos", "Linha Dourada de 8 Metros", "Rasgo Sísmico no Piso", "Onda de Corte Perfurante", "Explosão de Fagulhas", "Poeira Dourada");
+                "Ignição Ouro-Solar na Lâmina", "Empunhadura em Duas Mãos", "Rasgo Flamejante Dourado", "Onda de Corte Perfurante", "Explosão de Fagulhas Solares", "Poeira Dourada");
+            AddCustom6("ron_cryo_iaido", "Iaido Glacial", "Glacial Iaido Draw", "Ronin de Cristal", SkillUiUxStyle.KineticComboSlashCard,
+                "#8FD9FF", "#DBF7FF", "#FFFFFF", "stage_kinetic_slash_crescent", "stage_ground_cryo_bloom",
+                SkillWeatherMode.GlacialFrostFlurry, SkillGroundMode.CryoFrostBloom,
+                "Ignição Gelo-Prata na Katana", "Condensação Zero Absoluto", "Saque Relâmpago Glacial", "Crescente de Fogo Prateado", "Cristalização do Alvo", "Névoa Ártica");
             AddCustom6("ron_muramasa", "Sussurro de Muramasa", "Muramasa Crimson Petals", "Ronin de Cristal", SkillUiUxStyle.KineticComboSlashCard,
-                "#E81C48", "#4A0826", "#FF6898", "stage_kinetic_slash_crescent", "stage_ground_void_abyss_rift",
+                "#E80829", "#FF4278", "#FFF0F5", "stage_kinetic_slash_crescent", "stage_ground_void_abyss_rift",
                 SkillWeatherMode.AbyssalSkyEclipse, SkillGroundMode.VoidAbyssChasm,
-                "Despertar da Lâmina Maldita", "Pétalas Carmesim no Chão", "Névoa Rubra de Ilusão", "Corte Sombrio em Área", "Sussurro Confundindo Alvos", "Eco Escarlate");
+                "Ignição Carmesim-Rubi Maldita", "Pétalas de Fogo Escarlate", "Onda Crescente Rubi-Branca", "Corte Sombrio em Área", "Sussurro Confundindo Alvos", "Brasas Carmesim");
+            AddCustom6("ron_phantom_zanshin", "Zanshin Espectral", "Phantom Zanshin", "Ronin de Cristal", SkillUiUxStyle.KineticComboSlashCard,
+                "#9417FF", "#D973FF", "#FCECFF", "stage_kinetic_slash_crescent", "stage_ground_void_abyss_rift",
+                SkillWeatherMode.AbyssalSkyEclipse, SkillGroundMode.VoidAbyssChasm,
+                "Ignição Violeta-Ametista na Lâmina", "Postura Espectral Zanshin", "Esteira Flamejante Dimensional", "Corte Fantasma em Eco", "Ruptura Ametista", "Silhueta Violeta");
             AddCustom7("ron_masamune", "Ascensão Masamune", "Masamune Thousand Cuts", "Ronin de Cristal · ULTIMATE", SkillUiUxStyle.KineticComboSlashCard,
-                "#FFF8D6", "#38F2FF", "#FFD84D", "stage_kinetic_slash_crescent", "stage_solar_supernova_corona",
-                SkillWeatherMode.CelestialCrepuscularRays, SkillGroundMode.SacredCathedralRose,
-                "Postura Suprema do Mestre", "Selo de Cristal em 360°", "Silêncio & Dilatação do Instante", "Mil Cortes Imperceptíveis", "EXPLOSÃO SOLAR MASAMUNE!", "Bênção Haste + Regen", "Pétalas de Luz Descendo",
-                MakeTemporal(TemporalDistortionMode.MicroTimeDilate, 0.55f, 0.35f, 0.075f, 0.022f, 0.55f, 0.24f, 0.42f, 0.20f, "IAIJUTSU TEMPORAL · 0.35×", "TEMPORAL IAIJUTSU · 0.35×"), 8);
+                "#FF3D00", "#FF9E24", "#FFFCEB", "stage_kinetic_slash_crescent", "stage_solar_supernova_corona",
+                SkillWeatherMode.HeatMirageEmbers, SkillGroundMode.SacredCathedralRose,
+                "Ignição Fênix-Suprema na Katana", "Selo Flamejante em 360°", "Silêncio & Dilatação do Instante", "Mil Cortes de Fogo Solar", "EXPLOSÃO FÊNIX MASAMUNE!", "Bênção Haste + Regen", "Plumas Incandescentes",
+                MakeTemporal(TemporalDistortionMode.MicroTimeDilate, 0.55f, 0.35f, 0.075f, 0.022f, 0.55f, 0.24f, 0.42f, 0.20f, "IAIJUTSU FÊNIX · 0.35×", "PHOENIX IAIJUTSU · 0.35×"), 8);
 
             // ==================== 15. ESPECTRO DE FASE (6) ====================
             AddCustom5("esp_shuriken", "Disco de Fase", "Phase Neon Shuriken", "Espectro de Fase", SkillUiUxStyle.PhaseGlitchHoloGrid,

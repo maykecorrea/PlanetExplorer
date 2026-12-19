@@ -253,8 +253,16 @@ namespace PlanetDiscover.Presentation
             pr.sharedMaterial = PillarGlowAssets.SoftMat;
             pr.shadowCastingMode = ShadowCastingMode.Off;
             pr.receiveShadows = false;
+
+            // Névoa etérea leve envolvendo a pedra do pilar (reage suavemente ao estado rúnico!)
+            _etherealMist = PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                gameObject,
+                PlanetDiscover.Core.World.EtherealMistTheme.AncientPillar,
+                scaleMultiplier: 0.92f,
+                initialIntensity01: 0.35f);
         }
 
+        private PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController _etherealMist;
 
         private MeshRenderer MakeQuad(string n, Material m, Vector3 localPos, float size)
         {
@@ -284,6 +292,31 @@ namespace PlanetDiscover.Presentation
             em.rateOverTime = state == PillarGlowState.Dormant ? 0f : (state == PillarGlowState.Solved ? 14f : 8f);
             if (state != PillarGlowState.Dormant && !_motes.isPlaying) _motes.Play(true);
             if (state == PillarGlowState.Dormant) _motes.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            if (_etherealMist != null)
+            {
+                switch (state)
+                {
+                    case PillarGlowState.Dormant:
+                        _etherealMist.SetIntensity(0.32f);
+                        break;
+                    case PillarGlowState.Activated:
+                        _etherealMist.SetDynamicTint(CyanWhite, Blue);
+                        _etherealMist.SetIntensity(0.78f);
+                        break;
+                    case PillarGlowState.Wrong:
+                        _etherealMist.SetDynamicTint(Red, new Color(0.75f, 0.52f, 0.85f));
+                        _etherealMist.SetIntensity(0.85f);
+                        break;
+                    case PillarGlowState.Correct:
+                        _etherealMist.SetDynamicTint(Green, CyanWhite);
+                        _etherealMist.SetIntensity(0.88f);
+                        break;
+                    case PillarGlowState.Solved:
+                        _etherealMist.SetDynamicTint(Purple, Blue);
+                        _etherealMist.SetIntensity(1.00f);
+                        break;
+                }
+            }
             if (animate && changed && state != PillarGlowState.Dormant)
             {
                 _sweep = 0f;

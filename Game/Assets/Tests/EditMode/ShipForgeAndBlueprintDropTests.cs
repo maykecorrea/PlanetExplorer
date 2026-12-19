@@ -350,6 +350,10 @@ namespace PlanetDiscover.Tests.EditMode
                 ShipForgeModalView.UnlockBtnResourcePath,
                 ShipForgeModalView.EmblemResourcePath,
                 ShipForgeModalView.ResultBurstResourcePath,
+                ShipForgeModalView.DecodeSuccessCrestResourcePath,
+                ShipForgeModalView.DecodeErrorCrestResourcePath,
+                ShipForgeModalView.DecodeSuccessAuraResourcePath,
+                ShipForgeModalView.DecodeErrorAuraResourcePath,
                 ShipForgeModalView.BlueprintRareIconPath,
                 ShipForgeModalView.BlueprintEpicIconPath,
                 ShipForgeModalView.BlueprintLegendaryIconPath
@@ -376,7 +380,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(ctrl.ShipForgeModal);
             Assert.AreEqual("ship_wpn_twin_laser", ctrl.ShipForgeModal.SelectedRecipeItemId);
 
-            // Cicla pelos 5 Sub-Modais AAA e valida HandleEscape fechando o sub-modal primeiro
+            // Cicla pelos 6 Sub-Modais AAA e valida HandleEscape fechando o sub-modal primeiro
             ctrl.ShipForgeModal.OpenForgeConfirmModal("ship_wpn_twin_laser");
             Assert.IsTrue(ctrl.ShipForgeModal.IsAnySubModalOpen);
             ctrl.ShipForgeModal.HandleEscape();
@@ -389,6 +393,31 @@ namespace PlanetDiscover.Tests.EditMode
 
             ctrl.ShipForgeModal.OpenBlueprintUnlockModal("ship_wpn_nova_plasma_cannon");
             Assert.IsTrue(ctrl.ShipForgeModal.IsAnySubModalOpen);
+
+            // 1) Decodificação sem o Blueprint na bolsa -> abre Modal de FALHA
+            var failDecode = ctrl.ShipForgeModal.ExecuteBlueprintDecode("ship_wpn_nova_plasma_cannon");
+            Assert.IsFalse(failDecode.Ok, "Sem Blueprint na bolsa, decodificação deve falhar.");
+            Assert.IsTrue(ctrl.ShipForgeModal.IsDecodeResultModalOpen, "Falha na decodificação deve abrir o Modal de Resultado (Falha).");
+            Assert.IsFalse(ctrl.ShipForgeModal.LastDecodeResultSucceeded);
+            ctrl.ShipForgeModal.HandleEscape();
+            Assert.IsFalse(ctrl.ShipForgeModal.IsDecodeResultModalOpen);
+            Assert.IsTrue(ctrl.IsShipForgeModalOpen);
+
+            // 2) Decodificação com o Blueprint na bolsa -> abre Modal de SUCESSO
+            session.Inventory.AddItem("bp_ship_wpn_nova_plasma_cannon", 1);
+            var okDecode = ctrl.ShipForgeModal.ExecuteBlueprintDecode("ship_wpn_nova_plasma_cannon");
+            Assert.IsTrue(okDecode.Ok, okDecode.Message);
+            Assert.IsTrue(ctrl.ShipForgeModal.IsDecodeResultModalOpen, "Sucesso na decodificação deve abrir o Modal de Resultado (Sucesso).");
+            Assert.IsTrue(ctrl.ShipForgeModal.LastDecodeResultSucceeded);
+            ctrl.ShipForgeModal.HandleEscape();
+            Assert.IsFalse(ctrl.ShipForgeModal.IsDecodeResultModalOpen);
+            Assert.IsTrue(ctrl.IsShipForgeModalOpen);
+
+            // 3) Tentar decodificar novamente um Blueprint já desbloqueado -> abre Modal de FALHA explicativo
+            var dupDecode = ctrl.ShipForgeModal.ExecuteBlueprintDecode("ship_wpn_nova_plasma_cannon");
+            Assert.IsFalse(dupDecode.Ok);
+            Assert.IsTrue(ctrl.ShipForgeModal.IsDecodeResultModalOpen);
+            Assert.IsFalse(ctrl.ShipForgeModal.LastDecodeResultSucceeded);
             ctrl.ShipForgeModal.CloseSubModal();
 
             ctrl.ShipForgeModal.OpenDropGuideModal();

@@ -16,13 +16,127 @@ namespace PlanetDiscover.Presentation
     {
         public const float PlanetCloudLayerScale = 1.018f;
         public const float PlanetAtmosphereLayerScale = 1.045f;
+        public const int PlanetSphereLonSegments = 96;
+        public const int PlanetSphereLatSegments = 64;
         private Shader _cloudLayerShader;
         private readonly System.Collections.Generic.List<Transform> _planetCloudLayers = new System.Collections.Generic.List<Transform>();
+
+        private struct SpacePlanetVisualProfile
+        {
+            public Color AtmosphereColor;
+            public float AtmospherePower;
+            public float AtmosphereIntensity;
+            public Color CloudTint;
+            public float CloudLayerOpacity;
+            public float SurfaceCloudShadowOpacity;
+            public float CloudSpeed;
+            public Color EmissionTint;
+            public float EmissionStrength;
+            public float NightOnlyEmission;
+            public float SmoothnessScale;
+            public float Metallic;
+            public float BumpScale;
+            public float Saturation;
+            public float Contrast;
+        }
+
+        private static SpacePlanetVisualProfile GetSpacePlanetVisualProfile(int idx, CelestialGravityClass gravityClass)
+        {
+            // Planetas 1..11: espelham exatamente a identidade oficial de StarMapRenderer.GetOfficialPlanetLook
+            if (idx >= 1 && idx <= 11)
+            {
+                var look = StarMapRenderer.GetOfficialPlanetLook(idx);
+                return new SpacePlanetVisualProfile
+                {
+                    AtmosphereColor = look.AtmosphereColor,
+                    AtmospherePower = look.AtmospherePower,
+                    AtmosphereIntensity = Mathf.Clamp(look.AtmosphereIntensity * 0.68f, 0.45f, 1.15f),
+                    CloudTint = look.CloudTint,
+                    CloudLayerOpacity = Mathf.Clamp(look.CloudOpacity * 1.15f, 0.14f, 0.78f),
+                    SurfaceCloudShadowOpacity = Mathf.Clamp(look.CloudOpacity * 0.20f, 0.04f, 0.14f),
+                    CloudSpeed = look.CloudSpeed,
+                    EmissionTint = look.EmissionTint,
+                    EmissionStrength = look.EmissionStrength,
+                    NightOnlyEmission = look.NightOnlyEmission,
+                    SmoothnessScale = look.SmoothnessScale,
+                    Metallic = look.Metallic,
+                    BumpScale = Mathf.Clamp(look.BumpScale * 0.92f, 0.95f, 1.65f),
+                    Saturation = look.Saturation,
+                    Contrast = look.Contrast
+                };
+            }
+
+            // Planetas 12..26 (Cosmos Extra): perfis orbitais AAA sob medida para cada um dos 15 mundos
+            switch (idx)
+            {
+                case 12: // Vespera Prime (Terrestrial outonal dourado + mares índigo)
+                    return MakeProfile(new Color(0.32f, 0.76f, 1.00f, 1f), 3.1f, 0.85f, new Color(0.98f, 0.96f, 0.92f, 1f), 0.62f, 0.014f, new Color(1.00f, 0.78f, 0.38f, 1f), 1.45f, 1.0f, 0.96f, 0.04f, 1.35f, 1.10f, 1.08f);
+                case 13: // Kaelor Abissal (Gigante de Gelo cobalto-safira)
+                    return MakeProfile(new Color(0.24f, 0.64f, 1.00f, 1f), 2.9f, 0.95f, new Color(0.76f, 0.90f, 1.00f, 1f), 0.24f, 0.018f, new Color(0.32f, 0.88f, 1.00f, 1f), 0.95f, 0.85f, 0.55f, 0.02f, 0.75f, 1.14f, 1.10f);
+                case 14: // Orbe de Obsidiana (Super-Terra vulcânica vidro negro + fissuras rubi)
+                    return MakeProfile(new Color(0.95f, 0.26f, 0.18f, 1f), 3.0f, 0.88f, new Color(0.42f, 0.30f, 0.30f, 1f), 0.22f, 0.015f, new Color(1.00f, 0.28f, 0.16f, 1f), 2.05f, 0.05f, 0.82f, 0.16f, 1.55f, 1.10f, 1.15f);
+                case 15: // Zefíria IV (Super-Terra estepes jade, cânions terracota e mares turquesa)
+                    return MakeProfile(new Color(0.38f, 0.86f, 0.94f, 1f), 3.2f, 0.82f, new Color(0.96f, 0.98f, 0.94f, 1f), 0.48f, 0.013f, new Color(1.00f, 0.84f, 0.48f, 1f), 1.25f, 1.0f, 0.88f, 0.04f, 1.40f, 1.10f, 1.08f);
+                case 16: // Cinturão de Ágata (Planeta anão rochoso com estratos minerais ágata)
+                    return MakeProfile(new Color(0.76f, 0.82f, 0.72f, 1f), 3.8f, 0.48f, new Color(0.88f, 0.86f, 0.80f, 1f), 0.10f, 0.008f, new Color(0.38f, 0.94f, 0.82f, 1f), 0.95f, 0.55f, 0.62f, 0.12f, 1.60f, 1.12f, 1.12f);
+                case 17: // Nébula Draconis (Gigante Gasoso carmesim/bronze/âmbar)
+                    return MakeProfile(new Color(1.00f, 0.44f, 0.18f, 1f), 2.8f, 0.95f, new Color(0.98f, 0.76f, 0.56f, 1f), 0.20f, 0.020f, new Color(1.00f, 0.62f, 0.24f, 1f), 1.10f, 0.80f, 0.52f, 0.02f, 0.80f, 1.15f, 1.12f);
+                case 18: // Tálassa Gelada (Mundo glacial fraturado estilo Europa com fissuras turquesa)
+                    return MakeProfile(new Color(0.54f, 0.92f, 1.00f, 1f), 3.0f, 0.88f, new Color(0.90f, 0.98f, 1.00f, 1f), 0.24f, 0.011f, new Color(0.24f, 0.96f, 1.00f, 1f), 1.35f, 0.35f, 1.08f, 0.08f, 1.38f, 1.08f, 1.10f);
+                case 19: // Forja de Éter (Super-Terra metálica bronze-titânio + veios ciano elétricos)
+                    return MakeProfile(new Color(0.26f, 0.86f, 1.00f, 1f), 2.9f, 0.92f, new Color(0.70f, 0.86f, 0.96f, 1f), 0.22f, 0.014f, new Color(0.24f, 0.92f, 1.00f, 1f), 1.95f, 0.05f, 0.88f, 0.34f, 1.52f, 1.10f, 1.14f);
+                case 20: // Santuário de Jade (Paraíso tropical esmeralda-jade e lagunas turquesa)
+                    return MakeProfile(new Color(0.24f, 0.92f, 0.76f, 1f), 3.0f, 0.88f, new Color(0.94f, 1.00f, 0.98f, 1f), 0.64f, 0.016f, new Color(0.45f, 1.00f, 0.78f, 1f), 1.40f, 0.95f, 1.02f, 0.04f, 1.32f, 1.14f, 1.08f);
+                case 21: // Escarpa Carmesim (Anão rochoso escarlate com cânion gigante e crateras)
+                    return MakeProfile(new Color(0.92f, 0.42f, 0.30f, 1f), 3.6f, 0.56f, new Color(0.94f, 0.74f, 0.64f, 1f), 0.12f, 0.009f, new Color(1.00f, 0.58f, 0.36f, 1f), 0.85f, 0.65f, 0.52f, 0.08f, 1.62f, 1.12f, 1.12f);
+                case 22: // Aurelia Nova (Gigante de Gelo champanhe/ouro-rosa/lilás)
+                    return MakeProfile(new Color(1.00f, 0.82f, 0.66f, 1f), 3.0f, 0.90f, new Color(1.00f, 0.94f, 0.88f, 1f), 0.22f, 0.017f, new Color(1.00f, 0.86f, 0.64f, 1f), 0.90f, 0.85f, 0.58f, 0.04f, 0.72f, 1.08f, 1.08f);
+                case 23: // Bastião de Quartzo (Super-Terra alabastro-prata e bacias ardósia)
+                    return MakeProfile(new Color(0.72f, 0.88f, 1.00f, 1f), 3.3f, 0.74f, new Color(0.92f, 0.96f, 1.00f, 1f), 0.18f, 0.010f, new Color(0.68f, 0.90f, 1.00f, 1f), 1.05f, 0.55f, 0.96f, 0.18f, 1.50f, 1.06f, 1.12f);
+                case 24: // Horizonte Cinza (Gigante Gasoso titânio-prata tempestuoso + raios ciano)
+                    return MakeProfile(new Color(0.56f, 0.78f, 0.94f, 1f), 3.0f, 0.86f, new Color(0.84f, 0.90f, 0.96f, 1f), 0.24f, 0.019f, new Color(0.42f, 0.90f, 1.00f, 1f), 1.10f, 0.75f, 0.55f, 0.06f, 0.82f, 1.06f, 1.12f);
+                case 25: // Trono das Estrelas (Gigante Gasoso índigo real, violeta e ouro líquido)
+                    return MakeProfile(new Color(0.72f, 0.56f, 1.00f, 1f), 2.8f, 1.00f, new Color(0.96f, 0.88f, 1.00f, 1f), 0.20f, 0.018f, new Color(1.00f, 0.84f, 0.42f, 1f), 1.25f, 0.70f, 0.62f, 0.08f, 0.82f, 1.14f, 1.12f);
+                case 26: // Júpiter Titã (Super-Gigante Gasoso Joviano 318 M⊕)
+                    return MakeProfile(new Color(0.98f, 0.78f, 0.52f, 1f), 2.8f, 0.94f, new Color(1.00f, 0.95f, 0.86f, 1f), 0.18f, 0.022f, new Color(1.00f, 0.76f, 0.42f, 1f), 0.95f, 0.85f, 0.52f, 0.02f, 0.85f, 1.12f, 1.10f);
+                default:
+                    bool gas = gravityClass == CelestialGravityClass.GasGiant
+                            || gravityClass == CelestialGravityClass.TitanicGasGiant
+                            || gravityClass == CelestialGravityClass.IceGiant;
+                    return MakeProfile(new Color(0.42f, 0.74f, 1.00f, 1f), 3.2f, 0.78f, Color.white, gas ? 0.22f : 0.58f, 0.014f, Color.white, 1.10f, 0.70f, 0.85f, 0.06f, 1.25f, 1.08f, 1.08f);
+            }
+        }
+
+        private static SpacePlanetVisualProfile MakeProfile(
+            Color atmoCol, float atmoPow, float atmoInt,
+            Color cloudTint, float cloudLayerOp, float cloudSpeed,
+            Color emTint, float emStr, float nightOnlyEm,
+            float smoothScale, float metallic, float bumpScale, float sat, float contrast)
+        {
+            return new SpacePlanetVisualProfile
+            {
+                AtmosphereColor = atmoCol,
+                AtmospherePower = atmoPow,
+                AtmosphereIntensity = atmoInt,
+                CloudTint = cloudTint,
+                CloudLayerOpacity = cloudLayerOp,
+                SurfaceCloudShadowOpacity = Mathf.Clamp(cloudLayerOp * 0.18f, 0.03f, 0.14f),
+                CloudSpeed = cloudSpeed,
+                EmissionTint = emTint,
+                EmissionStrength = emStr,
+                NightOnlyEmission = nightOnlyEm,
+                SmoothnessScale = smoothScale,
+                Metallic = metallic,
+                BumpScale = bumpScale,
+                Saturation = sat,
+                Contrast = contrast
+            };
+        }
 
         private GameObject ReplaceWithSmoothPlanetSphere(GameObject meshObj, Transform pivot, CelestialBodyPhysicsState body, Material sourceMat, int idx, bool isCosmosGlb)
         {
             var surfaceMat = BuildSmoothPlanetSurfaceMaterial(sourceMat, body, idx, isCosmosGlb);
-            var sphere = CreateMeshVisualObject($"PlanetSurface_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(48, 32), surfaceMat);
+            var sphere = CreateMeshVisualObject($"PlanetSurface_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), surfaceMat);
             sphere.transform.localPosition = Vector3.zero;
             sphere.transform.localRotation = Quaternion.identity;
             sphere.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f);
@@ -35,7 +149,7 @@ namespace PlanetDiscover.Presentation
             return sphere;
         }
 
-        /// <summary>Superfície sempre com PD_RealisticPlanet quando disponível (UV esférico por direção), mantendo as texturas já escolhidas.</summary>
+        /// <summary>Superfície sempre com PD_RealisticPlanet 4K (UV esférico seamless + normal 1:1 + micro-relevo orbital).</summary>
         private Material BuildSmoothPlanetSurfaceMaterial(Material sourceMat, CelestialBodyPhysicsState body, int idx, bool isCosmosGlb)
         {
             if (_realisticPlanetShader == null || !_realisticPlanetShader.isSupported)
@@ -44,6 +158,7 @@ namespace PlanetDiscover.Presentation
             Texture albedo = sourceMat != null ? (sourceMat.HasProperty("_BaseMap") ? sourceMat.GetTexture("_BaseMap") : sourceMat.mainTexture) : null;
             if (albedo == null) return sourceMat;
 
+            var profile = GetSpacePlanetVisualProfile(idx, body.GravityClass);
             var mat = new Material(_realisticPlanetShader) { name = $"Mat_PlanetSurface_{body.BodyId}" };
             mat.SetTexture("_BaseMap", albedo);
             if (sourceMat != null && sourceMat.HasProperty("_BumpMap"))
@@ -56,57 +171,67 @@ namespace PlanetDiscover.Presentation
                 var e = sourceMat.GetTexture("_EmissionMap");
                 if (e != null) { mat.SetTexture("_EmissionMap", e); mat.EnableKeyword("_EMISSION"); }
             }
-            // Nuvens agora ficam na camada própria acima da superfície (sombra leve projetada continua aqui).
             if (_cloudsTex != null) mat.SetTexture("_CloudMap", _cloudsTex);
             mat.SetColor("_BaseColor", Color.white);
-            mat.SetFloat("_BumpScale", 0.9f);
-            mat.SetFloat("_CloudOpacity", 0.10f);
+            mat.SetFloat("_BumpScale", profile.BumpScale);
+            mat.SetColor("_EmissionColor", profile.EmissionTint);
+            mat.SetFloat("_EmissionStrength", profile.EmissionStrength);
+            mat.SetFloat("_NightOnlyEmission", profile.NightOnlyEmission);
+            mat.SetColor("_CloudTint", profile.CloudTint);
+            mat.SetFloat("_CloudOpacity", profile.SurfaceCloudShadowOpacity);
+            mat.SetFloat("_CloudSpeed", profile.CloudSpeed);
+            mat.SetFloat("_SmoothnessScale", profile.SmoothnessScale);
+            mat.SetFloat("_Metallic", profile.Metallic);
+            mat.SetFloat("_Saturation", profile.Saturation);
+            mat.SetFloat("_Contrast", profile.Contrast);
+            mat.SetColor("_AtmosphereColor", profile.AtmosphereColor);
+            mat.SetFloat("_AtmospherePower", profile.AtmospherePower);
+            mat.SetFloat("_AtmosphereIntensity", profile.AtmosphereIntensity);
             mat.SetFloat("_AmbientSpace", PlanetVisualRules.AmbientFor(body.BodyId));
-            mat.SetFloat("_AtmosphereIntensity", 0.35f);
             mat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
             return mat;
         }
 
         private void BuildPlanetCloudAndAtmosphereLayers(Transform pivot, Transform surface, CelestialBodyPhysicsState body, int idx, bool isCosmosGlb)
         {
-            // Gigantes gasosos já têm bandas de nuvens na própria textura: camada extra bem mais leve.
-            bool gasGiant = body.GravityClass == CelestialGravityClass.GasGiant
-                         || body.GravityClass == CelestialGravityClass.TitanicGasGiant
-                         || body.GravityClass == CelestialGravityClass.IceGiant;
+            var profile = GetSpacePlanetVisualProfile(idx, body.GravityClass);
 
             if (_cloudLayerShader == null)
                 _cloudLayerShader = Resources.Load<Shader>("Shaders/Environment/PD_PlanetCloudLayer")
                                  ?? Shader.Find("PlanetDiscover/Environment/PlanetCloudLayer");
 
-            if (_cloudLayerShader != null && _cloudsTex != null)
+            if (_cloudLayerShader != null && _cloudsTex != null && profile.CloudLayerOpacity > 0.05f)
             {
                 var cmat = new Material(_cloudLayerShader) { name = $"Mat_PlanetClouds_{body.BodyId}" };
                 cmat.SetTexture("_CloudMap", _cloudsTex);
-                cmat.SetFloat("_Opacity", gasGiant ? 0.32f : 0.92f);
+                cmat.SetColor("_CloudTint", profile.CloudTint);
+                cmat.SetFloat("_Opacity", profile.CloudLayerOpacity);
+                cmat.SetFloat("_Speed", profile.CloudSpeed * 0.45f);
                 cmat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
                 cmat.renderQueue = (int)RenderQueue.Transparent + 4;
 
-                var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(48, 32), cmat);
+                var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), cmat);
                 clouds.transform.localPosition = Vector3.zero;
                 clouds.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f * PlanetCloudLayerScale);
                 clouds.layer = pivot.gameObject.layer;
+                clouds.GetComponent<MeshRenderer>().allowOcclusionWhenDynamic = false;
                 _planetCloudLayers.Add(clouds.transform);
             }
 
             if (_atmosphereShader != null)
             {
                 var amat = new Material(_atmosphereShader) { name = $"Mat_PlanetAtmosphere_{body.BodyId}" };
-                bool terra = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(body.BodyId);
-                amat.SetColor("_AtmosphereColor", terra ? new Color(0.36f, 0.70f, 1.0f, 1f) : new Color(0.42f, 0.74f, 1.0f, 1f));
-                amat.SetFloat("_FresnelPower", 3.6f);
-                amat.SetFloat("_Intensity", gasGiant ? 0.75f : 1.0f);
+                amat.SetColor("_AtmosphereColor", profile.AtmosphereColor);
+                amat.SetFloat("_FresnelPower", Mathf.Max(2.8f, profile.AtmospherePower + 0.4f));
+                amat.SetFloat("_Intensity", Mathf.Clamp(profile.AtmosphereIntensity * 1.15f, 0.50f, 1.30f));
                 amat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
                 amat.renderQueue = (int)RenderQueue.Transparent + 8;
 
-                var atmo = CreateMeshVisualObject($"PlanetAtmosphereHalo_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(48, 32), amat);
+                var atmo = CreateMeshVisualObject($"PlanetAtmosphereHalo_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), amat);
                 atmo.transform.localPosition = Vector3.zero;
                 atmo.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f * PlanetAtmosphereLayerScale);
                 atmo.layer = pivot.gameObject.layer;
+                atmo.GetComponent<MeshRenderer>().allowOcclusionWhenDynamic = false;
             }
         }
 
@@ -116,16 +241,16 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _planetCloudLayers.Count; i++)
             {
                 var t = _planetCloudLayers[i];
-                if (t != null) t.Rotate(Vector3.up, 11.5f * dt, Space.Self);
+                if (t != null) t.Rotate(Vector3.up, 3.8f * dt, Space.Self);
             }
         }
 
         /// <summary>
         /// Constrói o <b>Planeta Confederado Galáctico</b> (<c>hub_aurea_nexo</c>) em nível AAA:
-        /// - Esfera planetária 2K Ecumenópole (<c>planet_confederado_galactico_{albedo,normal,emissive}</c>) com luzes urbanas dourado/ciano no lado noturno;
+        /// - Esfera planetária 4K Ecumenópole (<c>planet_confederado_galactico_{albedo,normal,emissive}</c>) com luzes urbanas dourado/ciano no lado noturno;
         /// - 60+ construções 3D reais de Áurea-Nexo (Cidadelas, Liceus, Hangares, Obeliscos, Torres Nobres e Forjas) ancoradas nas normais esféricas por todo o globo + Coroa Estelar Orbital macro no topo;
         /// - Anel de tráfego orbital com fragatas mercantes imperiais 3D;
-        /// - Atmosfera multicamada AAA (nuvens em deriva + halo Rayleigh azul-ciano + corona imperial dourada + anéis orbitais luminosos).
+        /// - Atmosfera multicamada AAA (nuvens 4K em deriva + halo Rayleigh azul-ciano + corona imperial dourada + anéis orbitais luminosos).
         /// </summary>
         private Transform BuildConfederatedGalacticPlanet3D(
             Transform pivot,
@@ -138,7 +263,7 @@ namespace PlanetDiscover.Presentation
             spinGroup.transform.localPosition = Vector3.zero;
             spinGroup.transform.localRotation = Quaternion.identity;
 
-            // 1. Esfera planetária lisa com texturas PBR 2K exclusivas da Ecumenópole Confederada
+            // 1. Esfera planetária lisa 96x64 com texturas PBR 4K exclusivas da Ecumenópole Confederada
             string prefix = PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetTexturePrefix;
             var albedo = Resources.Load<Texture2D>($"{prefix}_albedo")
                       ?? Resources.Load<Texture2D>($"{prefix}_tex")
@@ -148,7 +273,7 @@ namespace PlanetDiscover.Presentation
             var emissive = Resources.Load<Texture2D>($"{prefix}_emissive")
                         ?? Resources.Load<Texture2D>("Textures/Planets/planet_3_emissive");
 
-            var surfaceSphere = CreateMeshVisualObject($"PlanetSurface_{hub.BodyId}", spinGroup.transform, GetOrCreateCachedSmoothSphereMesh(48, 32));
+            var surfaceSphere = CreateMeshVisualObject($"PlanetSurface_{hub.BodyId}", spinGroup.transform, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments));
             surfaceSphere.transform.localPosition = Vector3.zero;
             surfaceSphere.transform.localScale = Vector3.one * (surfaceR * 2f);
             surfaceSphere.layer = pivot.gameObject.layer;
@@ -234,7 +359,7 @@ namespace PlanetDiscover.Presentation
                 cmat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
                 cmat.renderQueue = (int)RenderQueue.Transparent + 4;
 
-                var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{hub.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(48, 32), cmat);
+                var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{hub.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), cmat);
                 clouds.transform.localPosition = Vector3.zero;
                 clouds.transform.localScale = Vector3.one * (surfaceR * 2f * 1.032f);
                 clouds.layer = pivot.gameObject.layer;
@@ -318,7 +443,7 @@ namespace PlanetDiscover.Presentation
             amat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
             amat.renderQueue = (int)RenderQueue.Transparent + queueOffset;
 
-            var atmo = CreateMeshVisualObject(name, pivot, GetOrCreateCachedSmoothSphereMesh(48, 32), amat);
+            var atmo = CreateMeshVisualObject(name, pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), amat);
             atmo.transform.localPosition = Vector3.zero;
             atmo.transform.localScale = Vector3.one * diameter;
             atmo.layer = pivot.gameObject.layer;

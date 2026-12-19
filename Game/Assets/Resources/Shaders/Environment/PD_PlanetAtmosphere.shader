@@ -73,7 +73,7 @@ Shader "PlanetDiscover/Environment/PlanetAtmosphere"
 
                 half ndv = saturate(dot(N, V));
                 // Peaks softly near limb and fades cleanly at the extreme silhouette edge
-                half rim = pow(1.0h - ndv, _FresnelPower) * smoothstep(0.0h, 0.24h, ndv);
+                half rim = pow(max(1.0h - ndv, 0.0001h), _FresnelPower) * smoothstep(0.0h, 0.24h, ndv);
                 half sunSide = saturate(dot(N, L) * 0.72h + 0.36h);
                 half alpha = saturate(rim * sunSide * _Intensity * _AtmosphereColor.a);
                 return half4(_AtmosphereColor.rgb * _Intensity, alpha);

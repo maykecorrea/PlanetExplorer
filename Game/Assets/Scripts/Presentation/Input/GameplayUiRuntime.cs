@@ -428,7 +428,7 @@ namespace PlanetDiscover.Presentation.Input
             string[] tabLabels =
             {
                 "✦ HISTÓRIA PRINCIPAL",
-                readyDailies > 0 ? $"◈ DIÁRIAS ({readyDailies} PRONTAS!)" : "◈ MISSÕES DIÁRIAS",
+                readyDailies > 0 ? $"DIÁRIAS ({readyDailies} PRONTAS!)" : "MISSÕES DIÁRIAS",
                 readySides > 0 ? $"◇ SECUNDÁRIAS ({readySides} PRONTAS!)" : "◇ SECUNDÁRIAS & CLASSES"
             };
             for (int i = 0; i < tabLabels.Length; i++)
@@ -526,7 +526,7 @@ namespace PlanetDiscover.Presentation.Input
             // Dilema de Peso Real (Personagem-Âncora)
             if (ch.AnchorSpec != null)
             {
-                mainCard.Add(CreateJournalLabel($"⚖ Dilema de Peso Real — {ch.AnchorSpec.AnchorNpcName}: {ch.AnchorSpec.DilemmaSummary}", 11.5f, FontStyle.Normal, new Color(0.95f, 0.84f, 0.72f, 0.96f), marginTop: 10));
+                mainCard.Add(CreateJournalLabel($"Dilema de Peso Real — {ch.AnchorSpec.AnchorNpcName}: {ch.AnchorSpec.DilemmaSummary}", 11.5f, FontStyle.Normal, new Color(0.95f, 0.84f, 0.72f, 0.96f), marginTop: 10));
                 var stanceRow = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginTop = 6 } };
                 AddStanceButton(stanceRow, s, ChapterConsequenceStance.ShortcutAtCost, "Atalho (1.0×)", new Color(0.48f, 0.22f, 0.16f, 0.95f));
                 AddStanceButton(stanceRow, s, ChapterConsequenceStance.CompassionBrutalHorde, "Compaixão (Horda)", new Color(0.14f, 0.42f, 0.32f, 0.95f));

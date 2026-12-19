@@ -440,6 +440,7 @@
 }
 
 .pd-dh-portal-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 16px;
     letter-spacing: 1.1px;

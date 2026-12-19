@@ -895,12 +895,12 @@ namespace PlanetDiscover.Core.Combat.FFXI
             if (p.HeightDelta >= 1.0f) parts.Add($"ALTO +{(int)Math.Round((heightMult - 1f) * 100f)}%");
             else if (p.HeightDelta <= -1.0f) parts.Add($"BAIXO {(int)Math.Round((heightMult - 1f) * 100f)}%");
             if (p.IsFlankingPincer) parts.Add("PINÇA +15%");
-            if (isHeadshot && isCrit) parts.Add($"🎯💀 CRÍTICO NA CABEÇA ({combinedCritHead:0.00}x · -{HeadshotTpConcussion} TP!)");
-            else if (isHeadshot) parts.Add($"🎯 CABEÇA +{(int)Math.Round((headMult - 1f) * 100f)}% (-{HeadshotTpConcussion} TP!)");
+            if (isHeadshot && isCrit) parts.Add($"CRÍTICO NA CABEÇA ({combinedCritHead:0.00}x · -{HeadshotTpConcussion} TP!)");
+            else if (isHeadshot) parts.Add($"CABEÇA +{(int)Math.Round((headMult - 1f) * 100f)}% (-{HeadshotTpConcussion} TP!)");
             else if (isCrit) parts.Add($"★ CRÍTICO +{(int)Math.Round((critMult - 1f) * 100f)}%");
             if (critKnockbackMeters > 0.01f)
-                parts.Add(p.IsMonkOrMartialArtist ? $"🥋 MONK ARREMESSO {critKnockbackMeters:0.1}m!" : $"💥 ARREMESSO {critKnockbackMeters:0.1}m!");
-            if (waterMult > 1.01f) parts.Add("⚡ ÁGUA+RAIO +30%");
+                parts.Add(p.IsMonkOrMartialArtist ? $"MONK ARREMESSO {critKnockbackMeters:0.1}m!" : $"ARREMESSO {critKnockbackMeters:0.1}m!");
+            if (waterMult > 1.01f) parts.Add("ÁGUA+RAIO +30%");
 
             return new CombatImpactRollResult
             {

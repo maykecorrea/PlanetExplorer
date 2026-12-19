@@ -187,8 +187,11 @@ namespace PlanetDiscover.Presentation
         private float _shieldAlertCooldown;
         private float _lowEnergyToastCooldown;
         private float _warpRingAccum;
+        private bool _hudContinuousLaserHeld;
         private Texture2D _shockwaveRingTex;
         private Texture2D _impactStarTex;
+
+        public void SetHudContinuousLaserHold(bool held) => _hudContinuousLaserHeld = held;
 
         public SpaceTargetLockSnapshot CurrentTargetLock { get; private set; }
         public IReadOnlyList<SpaceDamagePopup> ActiveDamagePopups => _damagePopups;
@@ -436,15 +439,24 @@ namespace PlanetDiscover.Presentation
             }
 
             SyncMothershipStatsToPhysics(refillVitals: false);
+            bool wasOverloadedBefore = SpaceWeaponChargeBank.IsChargeManagedWeapon(skill)
+                && CombatState.WeaponCharges.GetChannel(skill) != null
+                && CombatState.WeaponCharges.GetChannel(skill).IsOverloaded;
+
             if (!CombatState.TryConsumeSkill(skill, CurrentStats, out string msg))
             {
-                if (_lowEnergyToastCooldown <= 0f)
+                if (!string.IsNullOrEmpty(msg) && _lowEnergyToastCooldown <= 0f)
                 {
-                    _lowEnergyToastCooldown = 1.6f;
+                    _lowEnergyToastCooldown = wasOverloadedBefore ? 1.15f : 1.45f;
                     OnToastMessage?.Invoke(msg);
                 }
                 return false;
             }
+
+            bool triggeredOverloadNow = !wasOverloadedBefore
+                && SpaceWeaponChargeBank.IsChargeManagedWeapon(skill)
+                && CombatState.WeaponCharges.GetChannel(skill) != null
+                && CombatState.WeaponCharges.GetChannel(skill).IsOverloaded;
 
             if (_shipRoot != null)
             {
@@ -460,7 +472,7 @@ namespace PlanetDiscover.Presentation
                     break;
                 case MothershipSkillId.MissileSalvo:
                     PlayMissileSalvoPhases();
-                    OnToastMessage?.Invoke(msg);
+                    if (!triggeredOverloadNow) OnToastMessage?.Invoke(msg);
                     break;
                 case MothershipSkillId.ForceFieldOvercharge:
                     PlayForceFieldPhases();
@@ -476,10 +488,38 @@ namespace PlanetDiscover.Presentation
                     break;
                 case MothershipSkillId.CosmicMine:
                     DeployCosmicMine();
-                    OnToastMessage?.Invoke(msg);
+                    if (!triggeredOverloadNow) OnToastMessage?.Invoke(msg);
                     break;
             }
+
+            if (triggeredOverloadNow)
+            {
+                TriggerWeaponOverloadFeedback(skill, msg);
+            }
             return true;
+        }
+
+        private int _missileBayCursor;
+
+        private void TriggerWeaponOverloadFeedback(MothershipSkillId skill, string overloadMessage)
+        {
+            _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, 0.30f);
+            _cameraShakePower = Mathf.Max(_cameraShakePower, 0.28f);
+            if (_shipRoot != null)
+            {
+                Transform st = _shipRoot.transform;
+                Vector3 ventPos = st.position + st.forward * 2.6f;
+                SpawnStarFlash(ventPos, new Color(1.00f, 0.28f, 0.14f), 4.2f, 0.30f, lightIntensity: 5.5f);
+                SpawnSpaceShockwaveRing(ventPos, st.rotation, new Color(1.00f, 0.24f, 0.16f), 0.7f, 6.2f, 0.36f);
+                SpawnSparkBurst(ventPos, new Color(1.00f, 0.44f, 0.16f), 20, speed: 16f);
+                PushDamagePopup(st.position + Vector3.up * 2.6f,
+                    TLocal($"SOBRECARGA: {SpaceWeaponChargeBank.WeaponNamePt(skill).ToUpperInvariant()}!",
+                           $"OVERLOAD: {SpaceWeaponChargeBank.WeaponNameEn(skill).ToUpperInvariant()}!"),
+                    new Color(1.00f, 0.28f, 0.22f), isCrit: false, isBig: true);
+            }
+            _lowEnergyToastCooldown = 1.4f;
+            if (!string.IsNullOrEmpty(overloadMessage))
+                OnToastMessage?.Invoke(overloadMessage);
         }
 
         // =====================================================================
@@ -507,26 +547,25 @@ namespace PlanetDiscover.Presentation
         {
             if (_shipRoot == null) return;
             Transform st = _shipRoot.transform;
-            // Fase 1: Travamento Tático ×3 — pulso de radar dourado-ciano
-            SpawnSpaceShockwaveRing(st.position + st.forward * 2.5f, st.rotation, new Color(1.00f, 0.80f, 0.24f), 0.8f, 5.2f, 0.26f);
+            // Cada disparo de [2] consome 20% (5 mísseis seguidos!) alternando entre as 3 baias (proa/boreste/bombordo)
+            SpawnSpaceShockwaveRing(st.position + st.forward * 2.4f, st.rotation, new Color(1.00f, 0.80f, 0.24f), 0.7f, 4.4f, 0.22f);
             if (_lockedEnemy != null && _lockedEnemy.IsAlive && _lockedEnemy.Root != null)
             {
-                SpawnSpaceShockwaveRing(_lockedEnemy.Root.position, Quaternion.identity, new Color(1.00f, 0.74f, 0.20f), 6.2f, 1.8f, 0.34f);
+                SpawnSpaceShockwaveRing(_lockedEnemy.Root.position, Quaternion.identity, new Color(1.00f, 0.74f, 0.20f), 5.4f, 1.6f, 0.28f);
             }
-            _cameraShakeTimer = 0.14f;
-            _cameraShakePower = 0.16f;
+            _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, 0.10f);
+            _cameraShakePower = Mathf.Max(_cameraShakePower, 0.12f);
 
-            // Fase 2 & 3: Ejeção escalonada cadenciada dos 3 mísseis esculpidos em leque com rastro de cometa
-            FireSinglePlayerMissile(0);
-            SchedulePhaseFx(0.14f, () => FireSinglePlayerMissile(1));
-            SchedulePhaseFx(0.28f, () => FireSinglePlayerMissile(2));
+            int bay = _missileBayCursor % 3;
+            _missileBayCursor++;
+            FireSinglePlayerMissile(bay);
         }
 
         private void PlayForceFieldPhases()
         {
             if (_shipRoot == null) return;
             Transform st = _shipRoot.transform;
-            _shieldImpactFlashTimer = 0.48f;
+            NotifyShieldImpactPulse(0.55f, heavyImpact: true);
             _cameraShakeTimer = 0.14f;
             _cameraShakePower = 0.16f;
 
@@ -1139,55 +1178,103 @@ namespace PlanetDiscover.Presentation
                 _warpRingAccum = 0f;
             }
 
-            // Disparo laser sabre de luz HDR da Nave-Mãe:
-            // - Toque (Clique esquerdo / [1] / [G]): rajada concentrada em 4 estágios (Carga -> Ignição 1.45x -> Sustentação -> Colapso).
-            // - Segurando o botão: sustenta o feixe contínuo de plasma + raios elétricos disparando sem parar enquanto houver energia!
+            // Disparo direto contínuo & segurar o dedo nas armas da Nave-Mãe:
+            // - [Clique Esq / 1 / Numpad 1 / G]: Laser Contínuo Direto (100% = 10s sem parar; zera -> SOBRECARGA lenta!)
+            // - [2 / Numpad 2]: Mísseis Guiados (5 seguidos × 20% cada · recarga 10%/s; 5º até 0% -> SOBRECARGA!)
+            // - [7 / Numpad 7]: Minas Cósmicas (7 seguidas × 14,3% cada · recarga 8%/s; 7ª até 0% -> SOBRECARGA!)
             if (readLiveInput)
             {
                 var kb = Keyboard.current;
                 var mouse = Mouse.current;
-                bool keysAllowed = !PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked;
+                bool textFocused = PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused();
+                bool keysAllowed = !textFocused && !PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked;
 
-                // Em modo cursor livre ([SHIFT]/[ALT] para mover a setinha e clicar no HUD/Mapa/Mira IA),
-                // cliques do mouse NUNCA disparam o laser nem travam o feixe contínuo; [1]/[G] continuam disponíveis no teclado.
+                // Em modo cursor livre ([SHIFT]/[ALT] para clicar no HUD/Mapa/Mira IA), cliques do mouse não disparam o laser; [1]/[G]/[2]/[7] continuam disponíveis.
                 bool canMouseFire = IsJetMouseFlightLocked && _allowMouseWeaponFire && keysAllowed;
-                bool mousePressed = canMouseFire && mouse != null && mouse.leftButton.wasPressedThisFrame;
                 bool mouseHeld = canMouseFire && mouse != null && mouse.leftButton.isPressed;
-                bool keyPressed = kb != null && kb.gKey.wasPressedThisFrame && keysAllowed;
-                bool keyHeld = kb != null && kb.gKey.isPressed && keysAllowed;
+                bool laserKeyHeld = kb != null && keysAllowed && (kb.digit1Key.isPressed || kb.numpad1Key.isPressed || kb.gKey.isPressed);
+                bool laserPressedThisFrame = (canMouseFire && mouse != null && mouse.leftButton.wasPressedThisFrame)
+                    || (kb != null && keysAllowed && (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame || kb.gKey.wasPressedThisFrame));
+                bool wantsLaserFire = mouseHeld || laserKeyHeld || _hudContinuousLaserHeld;
 
-                if ((mousePressed || keyPressed) && CombatState.GetCooldownRemaining(MothershipSkillId.LaserTwin) <= 0f)
+                if (_dualLaserVfx != null)
+                {
+                    if (wantsLaserFire)
+                    {
+                        if (!_dualLaserVfx.IsContinuousFiring)
+                        {
+                            if (CombatState.TryBeginContinuousLaser(out string laserFail))
+                            {
+                                bool isCrit = ActiveUniqueSkills.ConsumeShieldPierceCrit()
+                                           || UnityEngine.Random.value < (CurrentStats.CritChance + ActiveUniqueSkills.BonusCritChance);
+                                _dualLaserVfx.SetCombatCamera(FlightCamera);
+                                _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser());
+                                _dualLaserVfx.SetContinuousFire(true, isCrit);
+                            }
+                            else if (laserPressedThisFrame && !string.IsNullOrEmpty(laserFail) && _lowEnergyToastCooldown <= 0f)
+                            {
+                                _lowEnergyToastCooldown = 1.15f;
+                                OnToastMessage?.Invoke(laserFail);
+                            }
+                        }
+
+                        if (_dualLaserVfx.IsContinuousFiring)
+                        {
+                            _dualLaserVfx.SetCombatCamera(FlightCamera);
+                            _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser());
+                            if (!CombatState.TickContinuousLaser(dt, CurrentStats, out bool triggeredOverload, out string overloadMsg))
+                            {
+                                _dualLaserVfx.SetContinuousFire(false);
+                                if (triggeredOverload)
+                                    TriggerWeaponOverloadFeedback(MothershipSkillId.LaserTwin, overloadMsg);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        if (_dualLaserVfx.IsContinuousFiring)
+                            _dualLaserVfx.SetContinuousFire(false);
+                        CombatState.WeaponCharges.SetLaserFiringState(false);
+                    }
+                }
+                else if (laserPressedThisFrame)
                 {
                     TriggerShipSkill(MothershipSkillId.LaserTwin);
                 }
 
-                if (_dualLaserVfx != null)
+                // [2] Mísseis Guiados: toque ou segure para disparar até 5 seguidos (20% cada)
+                bool missilePressed = kb != null && keysAllowed && (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame);
+                bool missileHeld = kb != null && keysAllowed && (kb.digit2Key.isPressed || kb.numpad2Key.isPressed);
+                if (missilePressed)
                 {
-                    bool wantsHold = mouseHeld || keyHeld;
-                    if (wantsHold)
-                    {
-                        if (!_dualLaserVfx.IsFiringOrActive && CombatState.GetCooldownRemaining(MothershipSkillId.LaserTwin) <= 0f)
-                        {
-                            if (TriggerShipSkill(MothershipSkillId.LaserTwin))
-                            {
-                                bool isCrit = UnityEngine.Random.value < CurrentStats.CritChance;
-                                _dualLaserVfx.SetContinuousFire(true, isCrit);
-                            }
-                        }
-                        else if (_dualLaserVfx.IsFiringOrActive && !_dualLaserVfx.IsContinuousFiring)
-                        {
-                            _dualLaserVfx.SetContinuousFire(true, _dualLaserVfx.IsCritSurge);
-                        }
-                    }
-                    else if (_dualLaserVfx.IsContinuousFiring)
-                    {
-                        _dualLaserVfx.SetContinuousFire(false);
-                    }
+                    TriggerShipSkill(MothershipSkillId.MissileSalvo);
+                }
+                else if (missileHeld && CombatState.WeaponCharges.CanFire(MothershipSkillId.MissileSalvo, out _, out _))
+                {
+                    TriggerShipSkill(MothershipSkillId.MissileSalvo);
+                }
+
+                // [7] Minas Cósmicas: toque ou segure para soltar até 7 seguidas (14,3% cada)
+                bool minePressed = kb != null && keysAllowed && (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame);
+                bool mineHeld = kb != null && keysAllowed && (kb.digit7Key.isPressed || kb.numpad7Key.isPressed);
+                if (minePressed)
+                {
+                    TriggerShipSkill(MothershipSkillId.CosmicMine);
+                }
+                else if (mineHeld && ActiveCosmicMineCount < MaxActiveCosmicMines && CombatState.WeaponCharges.CanFire(MothershipSkillId.CosmicMine, out _, out _))
+                {
+                    TriggerShipSkill(MothershipSkillId.CosmicMine);
                 }
             }
             else if (_dualLaserVfx != null && _dualLaserVfx.IsContinuousFiring)
             {
-                _dualLaserVfx.SetContinuousFire(false);
+                // Permite testes determinísticos (readLiveInput: false) simularem disparo contínuo até 0% / Sobrecarga
+                if (!CombatState.TickContinuousLaser(dt, CurrentStats, out bool triggeredOverload, out string overloadMsg))
+                {
+                    _dualLaserVfx.SetContinuousFire(false);
+                    if (triggeredOverload)
+                        TriggerWeaponOverloadFeedback(MothershipSkillId.LaserTwin, overloadMsg);
+                }
             }
 
             Vector3 playerPos = _shipRoot.transform.position;
@@ -1673,17 +1760,16 @@ namespace PlanetDiscover.Presentation
 
         private bool TryConsumeContinuousLaserEnergy()
         {
-            const float pulseEnergyCost = 5.0f;
-            if (CombatState.CurrentAttackEnergy + 0.01f < pulseEnergyCost)
+            var laserCh = CombatState.WeaponCharges.Laser;
+            if (laserCh.IsOverloaded || laserCh.ChargePercent <= SpaceWeaponChargeBank.OverloadZeroEpsilon)
             {
                 if (_lowEnergyToastCooldown <= 0f)
                 {
-                    _lowEnergyToastCooldown = 1.6f;
-                    OnToastMessage?.Invoke(TLocal("Energia baixa para sustentar o Feixe Laser!", "Low energy to sustain the Laser Beam!"));
+                    _lowEnergyToastCooldown = 1.4f;
+                    OnToastMessage?.Invoke(SpaceWeaponChargeBank.FormatOverloadLockedMessage(laserCh));
                 }
                 return false;
             }
-            CombatState.CurrentAttackEnergy = Mathf.Max(0f, CombatState.CurrentAttackEnergy - pulseEnergyCost);
             return true;
         }
 
@@ -1790,7 +1876,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_shipRoot == null || _worldRoot == null) return;
             Transform st = _shipRoot.transform;
-            float dmgPerMissile = Mathf.Max(22f, CurrentStats.Attack * 0.85f * Mathf.Max(1f, ActiveUniqueSkills.BonusAttackMult));
+            float dmgPerMissile = Mathf.Max(34f, CurrentStats.Attack * 1.18f * Mathf.Max(1f, ActiveUniqueSkills.BonusAttackMult));
             bool isCrit = ActiveUniqueSkills.ConsumeShieldPierceCrit()
                        || UnityEngine.Random.value < (CurrentStats.CritChance + 0.08f + ActiveUniqueSkills.BonusCritChance);
             if (isCrit) dmgPerMissile *= 1.45f;
@@ -2626,7 +2712,7 @@ namespace PlanetDiscover.Presentation
                             float dmgReduction = 1f - Mathf.Clamp01(ActiveUniqueSkills.DamageReductionFraction);
                             float mitigatedDamage = Mathf.Max(0.5f, bolt.Damage * dmgReduction);
                             bool emergency = CombatState.ApplyIncomingDamage(mitigatedDamage, CurrentStats, out float finalDmg);
-                            _shieldImpactFlashTimer = 0.45f;
+                            NotifyShieldImpactPulse(0.45f, heavyImpact: false);
                             _cameraShakeTimer = 0.16f;
                             _cameraShakePower = 0.24f;
                             SpawnStarFlash(pos, new Color(0.28f, 0.90f, 1.00f), 2.2f, 0.16f, lightIntensity: 3.0f);
@@ -2839,7 +2925,7 @@ namespace PlanetDiscover.Presentation
 
             string bpSuffix = string.IsNullOrEmpty(droppedBlueprintName)
                 ? ""
-                : TLocal($" · 📘 DROP: {droppedBlueprintName}!", $" · 📘 DROP: {droppedBlueprintName}!");
+                : TLocal($" · DROP: {droppedBlueprintName}!", $" · DROP: {droppedBlueprintName}!");
 
             OnToastMessage?.Invoke(guard.IsBoss
                 ? TLocal($"★ {guard.DisplayNamePt} DESTRUÍDO! +{gold} SOB · +{xp} XP · +{dust} Pó Estelar!{bpSuffix}",

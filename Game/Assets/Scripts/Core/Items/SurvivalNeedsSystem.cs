@@ -144,14 +144,14 @@ namespace PlanetDiscover.Core.Items
 
                 // Avisos de limiar (25% e 10%)
                 if (prevHunger > LowWarningThreshold && u.Hunger <= LowWarningThreshold)
-                    report.WarningMessages.Add($"⚠ {u.DisplayNameWithStars} está com Fome ({u.Hunger:0}%)! Alimente-se logo.");
+                    report.WarningMessages.Add($"{u.DisplayNameWithStars} está com Fome ({u.Hunger:0}%)! Alimente-se logo.");
                 else if (prevHunger > CriticalWarningThreshold && u.Hunger <= CriticalWarningThreshold)
-                    report.WarningMessages.Add($"⚠ FOME CRÍTICA em {u.DisplayNameWithStars} ({u.Hunger:0}%)!");
+                    report.WarningMessages.Add($"FOME CRÍTICA em {u.DisplayNameWithStars} ({u.Hunger:0}%)!");
 
                 if (prevThirst > LowWarningThreshold && u.Thirst <= LowWarningThreshold)
-                    report.WarningMessages.Add($"⚠ {u.DisplayNameWithStars} está com Sede ({u.Thirst:0}%)! Beba água logo.");
+                    report.WarningMessages.Add($"{u.DisplayNameWithStars} está com Sede ({u.Thirst:0}%)! Beba água logo.");
                 else if (prevThirst > CriticalWarningThreshold && u.Thirst <= CriticalWarningThreshold)
-                    report.WarningMessages.Add($"⚠ SEDE CRÍTICA em {u.DisplayNameWithStars} ({u.Thirst:0}%)!");
+                    report.WarningMessages.Add($"SEDE CRÍTICA em {u.DisplayNameWithStars} ({u.Thirst:0}%)!");
 
                 // Regra oficial: ficou sem comer E sem beber (Fome == 0 e Sede == 0) -> MORRE!
                 if (u.Hunger <= 0.01f && u.Thirst <= 0.01f)
@@ -173,7 +173,7 @@ namespace PlanetDiscover.Core.Items
                     else
                     {
                         report.SecondaryDeathUnitIds.Add(u.UnitId ?? string.Empty);
-                        report.SecondaryDeathMessages.Add($"💀 {u.DisplayNameWithStars} morreu de Fome e Sede!");
+                        report.SecondaryDeathMessages.Add($"{u.DisplayNameWithStars} morreu de Fome e Sede!");
                     }
                 }
                 else

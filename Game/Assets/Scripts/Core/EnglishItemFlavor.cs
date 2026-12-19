@@ -530,8 +530,7 @@ namespace PlanetDiscover.Core
             ["Visor quântico que revela todas as fraquezas elementais."] = "Quantum visor that reveals every elemental weakness.",
             ["Égide Soberana VI"] = "Sovereign Aegis VI",
             ["Égide Soberana VI: Converte 25% da DEF em ATK/MAG bônus + cura 6% HP/turno ao grupo."] = "Sovereign Aegis VI: Converts 25% of DEF into bonus ATK/MAG + heals 6% HP/turn to the party.",
-            ["↺  Frente"] = "↺  Front",
-            ["↺ Frente"] = "↺ Front",
+            ["Frente"] = "Front",
             ["◂  Girar"] = "◂  Rotate",
             ["◂ Girar"] = "◂ Rotate",
             // Arsenal Expandido 3D (39 descrições + efeitos especiais)

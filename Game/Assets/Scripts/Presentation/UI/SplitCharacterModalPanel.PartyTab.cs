@@ -747,7 +747,7 @@ namespace PlanetDiscover.Presentation.UI
             // Ideal Para
             var idealBox = new VisualElement { name = "party_formation_ideal_box" };
             idealBox.AddToClassList("pd-party-ideal-box");
-            var idealLbl = new Label($"❖ IDEAL PARA: {activeProf.IdealForPt}");
+            var idealLbl = new Label($"IDEAL PARA: {activeProf.IdealForPt}");
             idealLbl.AddToClassList("pd-party-ideal-lbl");
             idealBox.Add(idealLbl);
             brief.Add(idealBox);
@@ -1025,7 +1025,7 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = $"btn_activate_reserve_{u.UnitId}",
-                    text = ResolveActivePartyList(session).Count >= GameSession.MaxActivePartySize ? "⇄ SUBSTITUIR" : "+ ATIVAR"
+                    text = ResolveActivePartyList(session).Count >= GameSession.MaxActivePartySize ? "SUBSTITUIR" : "+ ATIVAR"
                 };
                 actBtn.AddToClassList("pd-party-action-btn");
                 actBtn.AddToClassList("pd-party-action-btn--activate");
@@ -1159,11 +1159,11 @@ namespace PlanetDiscover.Presentation.UI
                 bool hasCdLock = isActive && unit.GetLongestActiveCooldown(out _, out lockRemainSec);
                 string toggleLabel = isActive
                     ? (hasCdLock
-                        ? $"⏳ EM RECARGA ({CombatUnitState.FormatCooldownDuration(lockRemainSec)})"
-                        : "⬇ COLOCAR EM RESERVA")
+                        ? $"EM RECARGA ({CombatUnitState.FormatCooldownDuration(lockRemainSec)})"
+                        : "↓ COLOCAR EM RESERVA")
                     : (activeSquad.Count >= GameSession.MaxActivePartySize
-                        ? "⇄ TROCAR COM O ÚLTIMO ATIVO"
-                        : "⬆ ATIVAR NA FORMAÇÃO 3D");
+                        ? "TROCAR COM O ÚLTIMO ATIVO"
+                        : "↑ ATIVAR NA FORMAÇÃO 3D");
                 var toggleBtn = new Button(() =>
                 {
                     ActionResult res;
@@ -1218,7 +1218,7 @@ namespace PlanetDiscover.Presentation.UI
             var tabBar = new VisualElement { name = "party_inspector_tabs" };
             tabBar.AddToClassList("pd-pi-tabs");
             int reserveTotal = session != null && session.ReserveSquad != null ? session.ReserveSquad.Count : 0;
-            string[] tabText = { "✦ FORMAÇÕES", $"◈ RESERVA ({reserveTotal})", isLeader ? "❖ COMANDO" : "❖ IA BOT" };
+            string[] tabText = { "✦ FORMAÇÕES", $"RESERVA ({reserveTotal})", isLeader ? "COMANDO" : "IA BOT" };
             string[] tabName = { "btn_party_tab_formations", "btn_party_tab_reserve", "btn_party_tab_command" };
             for (int t = 0; t < 3; t++)
             {
@@ -1325,7 +1325,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 var aiHead = new VisualElement();
                 aiHead.AddToClassList("pd-party-section-head");
-                var aiTitle = new Label($"❖ GESTÃO DA IA — {unit.Name.ToUpperInvariant()}");
+                var aiTitle = new Label($"GESTÃO DA IA — {unit.Name.ToUpperInvariant()}");
                 aiTitle.AddToClassList("pd-party-section-title");
                 aiHead.Add(aiTitle);
                 aiSec.Add(aiHead);
@@ -1432,7 +1432,7 @@ namespace PlanetDiscover.Presentation.UI
                 aiSec.Add(distGrid);
 
                 // Restaurar padrão individual (folga garantida sem cortar na borda)
-                var resetBtn = CreatePartyActionButton("btn_party_ai_reset", "↺ RESTAURAR PADRÃO DA IA", false, () =>
+                var resetBtn = CreatePartyActionButton("btn_party_ai_reset", "RESTAURAR PADRÃO DA IA", false, () =>
                 {
                     var def = new PartnerAiSettings { MemberId = aiSettings.MemberId };
                     aiSettings.Mode = def.Mode;

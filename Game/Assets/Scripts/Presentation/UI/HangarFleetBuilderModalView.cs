@@ -12,7 +12,7 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Modal Full-Screen AAA de **ESTALEIRO & FROTA DE BATALHA DO HANGAR**:
-    /// - Permite fabricar qualquer uma das 19 naves do catálogo (6 Aliança ANU + 5 Armada Arconte + 8 Clássicas),
+    /// - Permite fabricar qualquer uma das 13 naves AAA do catálogo (6 Aliança ANU + 5 Armada Arconte + 2 Clássicas),
     ///   inspecionar suas 2 a 6 habilidades únicas, montar a Frota de Batalha (toggle EM FROTA / RESERVA,
     ///   Ala VANGUARDA/ESCOLTA/ARTILHARIA/SUPORTE, Evolução Mk.1→5, Desmontar ou Pilotar)
     ///   e decolar direto para o Espaço 3D com TODA a frota voando junto!
@@ -186,7 +186,7 @@ namespace PlanetDiscover.Presentation.UI
                     UIInputBlocker.SwallowPointer();
                     Hide();
                     _onOpenShipSelect?.Invoke();
-                }) { text = LocalizationCatalog.T("✈ SELECIONAR NAVE 3D", "✈ 3D AIRCRAFT SELECT") };
+                }) { text = LocalizationCatalog.T("SELECIONAR NAVE 3D", "3D AIRCRAFT SELECT") };
                 btn3d.AddToClassList("fleet-nav-btn");
                 nav.Add(btn3d);
             }
@@ -231,23 +231,36 @@ namespace PlanetDiscover.Presentation.UI
             var body = new VisualElement();
             body.AddToClassList("fleet-body");
 
-            // Coluna Esquerda: Catálogo de Fabricação (19 Naves)
+            var allCatalog = PlayableShipCatalog.GetAll();
+            int totalCatalog = allCatalog.Count;
+            int anuCount = 0, archonCount = 0, classicCount = 0;
+            for (int i = 0; i < allCatalog.Count; i++)
+            {
+                var d = allCatalog[i];
+                bool classic = string.Equals(d.ShipId, PlayableShipCatalog.SovereignShipId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(d.ShipId, PlayableShipCatalog.FalconShipId, StringComparison.OrdinalIgnoreCase);
+                if (classic) classicCount++;
+                else if (d.Faction == ShipFaction.ArchonArmada) archonCount++;
+                else anuCount++;
+            }
+
+            // Coluna Esquerda: Catálogo de Fabricação
             var left = new VisualElement();
             left.AddToClassList("fleet-col-left");
 
             var lHdr = new VisualElement();
             lHdr.AddToClassList("fleet-sec-hdr");
-            var lTitle = new Label(LocalizationCatalog.T("PROJETOS DO ESTALEIRO (19 NAVES · 2–6 SKILLS)", "SHIPYARD BLUEPRINTS (19 SHIPS · 2–6 SKILLS)"));
+            var lTitle = new Label(LocalizationCatalog.T($"PROJETOS DO ESTALEIRO ({totalCatalog} NAVES · 2–6 SKILLS)", $"SHIPYARD BLUEPRINTS ({totalCatalog} SHIPS · 2–6 SKILLS)"));
             lTitle.AddToClassList("fleet-sec-title");
             lHdr.Add(lTitle);
             left.Add(lHdr);
 
             var fRow = new VisualElement();
             fRow.AddToClassList("fleet-filter-row");
-            AddFilterBtn(fRow, FilterTab.All, LocalizationCatalog.T("TODAS (19)", "ALL (19)"));
-            AddFilterBtn(fRow, FilterTab.AnuArmada, LocalizationCatalog.T("ALIANÇA ANU (6)", "ANU ALLIANCE (6)"));
-            AddFilterBtn(fRow, FilterTab.ArchonArmada, LocalizationCatalog.T("ARMADA ARCONTE (5)", "ARCHON ARMADA (5)"));
-            AddFilterBtn(fRow, FilterTab.Classics, LocalizationCatalog.T("CLÁSSICAS (8)", "CLASSICS (8)"));
+            AddFilterBtn(fRow, FilterTab.All, LocalizationCatalog.T($"TODAS ({totalCatalog})", $"ALL ({totalCatalog})"));
+            AddFilterBtn(fRow, FilterTab.AnuArmada, LocalizationCatalog.T($"ALIANÇA ANU ({anuCount})", $"ANU ALLIANCE ({anuCount})"));
+            AddFilterBtn(fRow, FilterTab.ArchonArmada, LocalizationCatalog.T($"ARMADA ARCONTE ({archonCount})", $"ARCHON ARMADA ({archonCount})"));
+            AddFilterBtn(fRow, FilterTab.Classics, LocalizationCatalog.T($"CLÁSSICAS ({classicCount})", $"CLASSICS ({classicCount})"));
             left.Add(fRow);
 
             _blueprintScroll = new ScrollView(ScrollViewMode.Vertical);
@@ -325,7 +338,7 @@ namespace PlanetDiscover.Presentation.UI
                 UIInputBlocker.SwallowPointer();
                 Hide();
                 _onLaunchSpaceFlight?.Invoke();
-            }) { text = LocalizationCatalog.T("🚀 DECOLAR COM A FROTA", "🚀 LAUNCH WITH FLEET") };
+            }) { text = LocalizationCatalog.T("DECOLAR COM A FROTA", "LAUNCH WITH FLEET") };
             _launchBtn.AddToClassList("fleet-launch-btn");
             footer.Add(_launchBtn);
 
@@ -363,8 +376,8 @@ namespace PlanetDiscover.Presentation.UI
                 : $"FROTA ATIVA: {deployed}/{maxDeploy} (NO HANGAR {totalOwned}/{maxOwned})";
             _fleetPowerLbl.text = en ? $"FLEET POWER: {power:N0}" : $"PODER DA FROTA: {power:N0}";
             _launchBtn.text = en
-                ? $"🚀 LAUNCH WITH FLEET ({deployed} SHIPS)"
-                : $"🚀 DECOLAR COM A FROTA ({deployed} NAVES)";
+                ? $"LAUNCH WITH FLEET ({deployed} SHIPS)"
+                : $"DECOLAR COM A FROTA ({deployed} NAVES)";
 
             RebuildBlueprintsList(en);
             RebuildAssembledFleetList(en);
@@ -377,9 +390,10 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < all.Count; i++)
             {
                 var def = all[i];
-                bool isNewAnu = def.Faction == ShipFaction.AnuAlliance && !string.IsNullOrEmpty(def.PortraitResourcePath);
+                bool isClassic = string.Equals(def.ShipId, PlayableShipCatalog.SovereignShipId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(def.ShipId, PlayableShipCatalog.FalconShipId, StringComparison.OrdinalIgnoreCase);
                 bool isArchon = def.Faction == ShipFaction.ArchonArmada;
-                bool isClassic = !isNewAnu && !isArchon;
+                bool isNewAnu = def.Faction == ShipFaction.AnuAlliance && !isClassic;
 
                 if (_activeTab == FilterTab.AnuArmada && !isNewAnu) continue;
                 if (_activeTab == FilterTab.ArchonArmada && !isArchon) continue;
@@ -425,8 +439,8 @@ namespace PlanetDiscover.Presentation.UI
                 info.Add(skLbl);
 
                 var costLbl = new Label(storyLocked
-                    ? (en ? $"🔒 Complete {def.RequiredCosmicStoryActLabelEn}" : $"🔒 Complete {def.RequiredCosmicStoryActLabelPt}")
-                    : $"💰 {cost.Sovereigns:N0} SOB · ⚙ {cost.Metals} Met · 💎 {cost.Minerals} Min · 🧬 {cost.Organic} Org");
+                    ? (en ? $"[LOCKED] Complete {def.RequiredCosmicStoryActLabelEn}" : $"[BLOQ.] Complete {def.RequiredCosmicStoryActLabelPt}")
+                    : $"{cost.Sovereigns:N0} SOB · {cost.Metals} Met · {cost.Minerals} Min · {cost.Organic} Org");
                 costLbl.AddToClassList("fleet-bp-cost");
                 info.Add(costLbl);
 
@@ -443,7 +457,13 @@ namespace PlanetDiscover.Presentation.UI
                     _feedbackLbl.text = res.Message;
                     if (res.Ok) _onFleetMutated?.Invoke();
                     RefreshAll();
-                }) { text = storyLocked ? (en ? "🔒 STORY LOCKED" : "🔒 MODO HISTÓRIA") : (en ? "⚙ BUILD FOR FLEET" : "⚙ CONSTRUIR P/ FROTA") };
+                });
+                CosmicUi.SetButtonIconAndText(
+                    buildBtn,
+                    storyLocked ? "Textures/UI/Login/icon_login_lock" : "Textures/UI/SpaceCombat/Tutorial/icon_space_tut_settings_gear",
+                    storyLocked ? (en ? "STORY LOCKED" : "MODO HISTÓRIA") : (en ? "BUILD FOR FLEET" : "CONSTRUIR P/ FROTA"),
+                    iconSizePx: 14f,
+                    gapPx: 5f);
                 buildBtn.AddToClassList("fleet-build-btn");
                 acts.Add(buildBtn);
 
@@ -457,7 +477,20 @@ namespace PlanetDiscover.Presentation.UI
                         _feedbackLbl.text = res.Message;
                         if (res.Ok) _onFleetMutated?.Invoke();
                         RefreshAll();
-                    }) { text = isActivePilot ? (en ? "★ PILOTING NOW" : "★ PILOTANDO") : (en ? "✈ SET FLAGSHIP" : "✈ PILOTAR ESTA") };
+                    });
+                    if (isActivePilot)
+                    {
+                        pilotBtn.text = en ? "★ PILOTING NOW" : "★ PILOTANDO";
+                    }
+                    else
+                    {
+                        CosmicUi.SetButtonIconAndText(
+                            pilotBtn,
+                            "Textures/UI/SpaceCombat/Tutorial/icon_space_tut_flight6dof",
+                            en ? "SET FLAGSHIP" : "PILOTAR ESTA",
+                            iconSizePx: 14f,
+                            gapPx: 5f);
+                    }
                     pilotBtn.AddToClassList("fleet-pilot-btn");
                     acts.Add(pilotBtn);
                 }
@@ -532,7 +565,7 @@ namespace PlanetDiscover.Presentation.UI
                     RefreshAll();
                 })
                 {
-                    text = $"ALA: {(en ? HangarBattleFleetRules.GetWingLabelEn(unit.WingRole) : HangarBattleFleetRules.GetWingLabelPt(unit.WingRole))} ↻"
+                    text = $"ALA: {(en ? HangarBattleFleetRules.GetWingLabelEn(unit.WingRole) : HangarBattleFleetRules.GetWingLabelPt(unit.WingRole))}"
                 };
                 wingBtn.AddToClassList("fleet-ctrl-btn");
                 ctrls.Add(wingBtn);
@@ -549,7 +582,7 @@ namespace PlanetDiscover.Presentation.UI
                         RefreshAll();
                     })
                     {
-                        text = $"⬆ Mk.{unit.UpgradeLevel + 1} ({upgCost.Sovereigns} SOB)"
+                        text = $"↑ Mk.{unit.UpgradeLevel + 1} ({upgCost.Sovereigns} SOB)"
                     };
                     upgBtn.AddToClassList("fleet-ctrl-btn");
                     upgBtn.AddToClassList("fleet-ctrl-btn--upgrade");

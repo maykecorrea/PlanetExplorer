@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -32,7 +33,7 @@ namespace PlanetDiscover.Presentation.Combat
         Vector3 HomePosition { get; }
         Transform Transform { get; }
         List<ActiveStatusEffect> Statuses { get; }
-        void ApplyDamageFromService(int rawDamage, bool isCrit, string skillTag, ElementType element);
+        void ApplyDamageFromService(int rawDamage, bool isCrit, string skillTag, ElementType element, RelativeArc? attackArc = null);
         void ResetBossEncounterState();
     }
 

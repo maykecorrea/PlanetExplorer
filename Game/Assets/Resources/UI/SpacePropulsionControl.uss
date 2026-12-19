@@ -446,6 +446,7 @@
 }
 
 .pd-sp-modal-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 22px;
     letter-spacing: 1.6px;

@@ -81,7 +81,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public const string MainIcon = "◆";
         public const string SecondaryIcon = "◇";
-        public const string CollectionIcon = "◎";
+        public const string CollectionIcon = "●";
 
         public static Color Title(HudQuestKind kind)
         {

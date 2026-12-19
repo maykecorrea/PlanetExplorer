@@ -189,11 +189,27 @@ namespace PlanetDiscover.Presentation
         {
             if (!string.IsNullOrEmpty(unitId) && _combatUnitAnimators.TryGetValue(unitId, out var unitAnim) && unitAnim != null)
             {
+                if (SamuraiFlameBladeRules.IsSamuraiSkill(skillId))
+                {
+                    var flamePal = SamuraiFlameBladeRules.ResolveForSkill(skillId);
+                    var wpn = unitAnim.GetComponent<CharacterWeaponAttachmentController>() ?? unitAnim.GetComponentInChildren<CharacterWeaponAttachmentController>(true);
+                    wpn?.TriggerVolumetricFlameSwing(flamePal, 0.56f);
+                    if (Application.isPlaying)
+                        PlanetDiscover.Presentation.Vfx.VolumetricFlameVfxLibrary.SpawnShapeForPalette(flamePal, unitAnim.transform.position, targetWorldPos, 2.5f);
+                }
                 unitAnim.PlaySkillChoreography(skillId, targetWorldPos);
                 return;
             }
             if (LiveHeroAnimator != null)
             {
+                if (SamuraiFlameBladeRules.IsSamuraiSkill(skillId))
+                {
+                    var flamePal = SamuraiFlameBladeRules.ResolveForSkill(skillId);
+                    var wpn = LiveHeroAnimator.GetComponent<CharacterWeaponAttachmentController>() ?? LiveHeroAnimator.GetComponentInChildren<CharacterWeaponAttachmentController>(true);
+                    wpn?.TriggerVolumetricFlameSwing(flamePal, 0.56f);
+                    if (Application.isPlaying)
+                        PlanetDiscover.Presentation.Vfx.VolumetricFlameVfxLibrary.SpawnShapeForPalette(flamePal, LiveHeroAnimator.transform.position, targetWorldPos, 2.5f);
+                }
                 LiveHeroAnimator.PlaySkillChoreography(skillId, targetWorldPos);
                 return;
             }
@@ -331,6 +347,17 @@ namespace PlanetDiscover.Presentation
                 _petController.UpdateLive(session, this, dt);
             if (_waterController != null && session != null && _liveHeroObject != null)
                 _waterController.TickWaterInteraction(_liveHeroObject.transform.position, dt);
+
+            if (session != null && session.CurrentMode == GameModeState.FreeRoamArenaCombat &&
+                session.PlayerSquad != null && session.PlayerSquad.Count > 0 &&
+                _arenaCombatantObjects.TryGetValue(session.PlayerSquad[0].UnitId, out var arenaHeroGo) && arenaHeroGo != null)
+            {
+                PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.RegisterLiveHero(arenaHeroGo.transform);
+            }
+            else if (_liveHeroObject != null)
+            {
+                PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.RegisterLiveHero(_liveHeroObject.transform);
+            }
         }
 
         public float GetWorldSurfaceY(WorldGrid3D grid, int tx, int tz)
@@ -2357,19 +2384,45 @@ namespace PlanetDiscover.Presentation
         private void UpdateArenaTargetSelectionRing(GameSession session, float dt)
         {
             if (_arenaTargetRing == null) return;
-            bool showRing = session != null &&
-                            session.CurrentMode == GameModeState.FreeRoamArenaCombat &&
-                            session.ArenaCombat != null &&
-                            (CombatLogicSettings.Active == null || CombatLogicSettings.Active.ShowTargetGroundRing);
-            if (!showRing)
+            bool inArena = session != null &&
+                           session.CurrentMode == GameModeState.FreeRoamArenaCombat &&
+                           session.ArenaCombat != null;
+            if (!inArena)
             {
                 if (_arenaTargetRing.activeSelf) _arenaTargetRing.SetActive(false);
+                PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.ClearActiveSelectedTarget();
                 return;
             }
 
             string tid = session.ArenaSelectedTargetId;
             var target = !string.IsNullOrEmpty(tid) ? session.ArenaCombat.Get(tid) : null;
             if (target == null || !ArenaHpDisplay.IsDisplayedAlive(target) || !_arenaCombatantObjects.TryGetValue(target.UnitId, out var tGo) || tGo == null)
+            {
+                if (_arenaTargetRing.activeSelf) _arenaTargetRing.SetActive(false);
+                PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.ClearActiveSelectedTarget();
+                return;
+            }
+
+            // Ícone AAA de Alvo Selecionado acima do monstro selecionado na arena de Terra Nova
+            float tHpPct = target.MaxHp > 0 ? Mathf.Clamp01((float)target.CurrentHp / target.MaxHp) : 0f;
+            float tHeight = target.HasTailSpikeFlail ? 2.85f : 2.10f;
+            float tDist = 0f;
+            if (session.PlayerSquad != null && session.PlayerSquad.Count > 0 &&
+                _arenaCombatantObjects.TryGetValue(session.PlayerSquad[0].UnitId, out var hGo) && hGo != null)
+            {
+                tDist = Vector3.Distance(hGo.transform.position, tGo.transform.position);
+            }
+            PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.SetActiveSelectedTarget(
+                tGo.transform,
+                target.Name,
+                Mathf.Max(1, target.Level),
+                tHpPct,
+                tHeight,
+                tDist,
+                isBossOrElite: target.HasTailSpikeFlail);
+
+            bool showRing = CombatLogicSettings.Active == null || CombatLogicSettings.Active.ShowTargetGroundRing;
+            if (!showRing)
             {
                 if (_arenaTargetRing.activeSelf) _arenaTargetRing.SetActive(false);
                 return;
@@ -2636,6 +2689,8 @@ namespace PlanetDiscover.Presentation
             var tempo = profile != null ? AttackTimingRules.TempoFor(profile.WeaponKind) : AttackTempoClass.Standard;
             float impact = AttackTimingRules.ImpactSecondsFor(cycle, baseCycle, tempo, finisher);
             var info = uAnim.PlayCycleAction(clip, st, impact, cycle, "arena_basic_" + (step + 1), targetPos, 0.10f);
+            if (unit != null && (profile == null || !profile.IsRanged) && SamuraiFlameBladeRules.ShouldUseSamuraiFlame(unit.ArcanaClassId))
+                wpnCtrl?.TriggerVolumetricFlameSwing(SamuraiFlameBladeRules.ResolveForBasicStrike(step), Mathf.Max(0.36f, impact + 0.20f));
             if (!info.Valid)
             {
                 uAnim.TriggerWeaponComboAttack(targetPos, CombatTuning.BaseAttackSpeedMultiplier);

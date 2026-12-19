@@ -386,6 +386,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 ResolveVmCastBarHud()?.Hide();
             }
             ResolveVmHeroVfxLayers()?.CancelCastChannelLoop();
+            _heroWeapon?.ExtinguishWeaponFlame(0.20f);
             _heroAnim?.CancelCastAnimation();
             ClearVmCastState();
         }
@@ -427,6 +428,14 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             float circleRadius = s.IsAreaOfEffect ? Mathf.Clamp(SkillDeliveryRules.ForSlot(s).VisualRadiusMeters, 1.4f, 4.2f) : 1.5f;
             ResolveVmHeroVfxLayers()?.StartCastChannelLoop(s.SkillId, spec.CastAnimationSchool, s.Element, _activeVmCast.TotalCastSeconds, circleRadius);
+            if (SamuraiFlameBladeRules.ShouldUseSamuraiFlame(_heroUnit?.ArcanaClassId, s.SkillId))
+            {
+                var flamePal = SamuraiFlameBladeRules.ResolveForSkill(s.SkillId);
+                _heroWeapon?.IgniteWeaponFlame(
+                    flamePal,
+                    SamuraiFlameBladeRules.ComputePreCastIgniteDuration(flamePal, _activeVmCast.TotalCastSeconds),
+                    isPreCastCharge: true);
+            }
             ResolveVmCastBarHud()?.BeginCastDisplay(_activeVmCast, s.DisplayName, s.OwnerClassId);
             SfxBus.RaiseCastStart(s.SkillId, spec.CastAnimationSchool, _hero != null ? _hero.position : Vector3.zero, _activeVmCast.TotalCastSeconds);
             _heroAnim?.PlayCastChannelLoop(s.SkillId, spec.CastAnimationSchool, ResolveVmHeroIsFemale());
@@ -1245,6 +1254,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var info = c != null ? _heroAnim.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), st, 0.34f, s.SkillId, null, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f) : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }
+            if (SamuraiFlameBladeRules.ShouldUseSamuraiFlame(_heroUnit?.ArcanaClassId, s.SkillId))
+            {
+                var flamePal = SamuraiFlameBladeRules.ResolveForSkill(s.SkillId);
+                _heroWeapon?.TriggerVolumetricFlameSwing(flamePal, Mathf.Max(0.42f, impact + 0.30f));
+                if (Application.isPlaying && _hero != null)
+                    PlanetDiscover.Presentation.Vfx.VolumetricFlameVfxLibrary.SpawnShapeForPalette(flamePal, _hero.position, _hero.position + _hero.forward * 3.0f, 2.6f);
+            }
 
             _vmPendingHits.Add(new VmPendingHit
             {
@@ -1378,8 +1394,19 @@ namespace PlanetDiscover.Presentation.VaelMora
                 clip = "Sword_and_Shield_Pack_sword and shield power up";
             var info = _heroAnim.PlayTimedAction(clip, HeroMotionState.MagicCast1, 0.34f, skillId, face, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f);
             float impact = info.Valid ? info.ImpactSeconds : 0.28f;
-            Color trailCol = spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1f);
-            _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.22f, trailCol, 1.35f);
+            if (SamuraiFlameBladeRules.ShouldUseSamuraiFlame(_heroUnit?.ArcanaClassId, skillId))
+            {
+                var flamePal = SamuraiFlameBladeRules.ResolveForSkill(skillId);
+                _heroWeapon?.TriggerVolumetricFlameSwing(flamePal, impact + 0.30f);
+                if (Application.isPlaying && _hero != null)
+                    PlanetDiscover.Presentation.Vfx.VolumetricFlameVfxLibrary.SpawnShapeForPalette(
+                        flamePal, _hero.position, face ?? (_hero.position + _hero.forward * 3.2f), 2.7f);
+            }
+            else
+            {
+                Color trailCol = spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1f);
+                _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.22f, trailCol, 1.35f);
+            }
             return impact;
         }
 
@@ -1579,8 +1606,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var info = _heroAnim.PlayCycleAction(clip, st, impact, basicInterval, tag, tp, HeroAnimationController.StrikeBlendSeconds);
                 if (info.Valid) impact = info.ImpactSeconds;
             }
-            Color? trailTint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;
-            _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.16f, trailTint, finisher ? 1.18f : 1.0f);
+            if (!isRanged && SamuraiFlameBladeRules.ShouldUseSamuraiFlame(_heroUnit?.ArcanaClassId))
+            {
+                _heroWeapon?.TriggerVolumetricFlameSwing(SamuraiFlameBladeRules.ResolveForBasicStrike(_comboStep), impact + 0.22f);
+            }
+            else
+            {
+                Color? trailTint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;
+                _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.16f, trailTint, finisher ? 1.18f : 1.0f);
+            }
 
             float power = finisher ? 1.25f : 1.0f;
             int capturedStep = _comboStep;
@@ -1920,15 +1954,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
 
-            string arcTag = TacticalTerrainRules.ArcLabel(arc);
-            if (!string.IsNullOrEmpty(arcTag))
-                FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (MobHeight(m.Kind) + 0.65f), 0, DamagePopupKind.Status, false, false, arcTag);
             if (_lastWetElementalMod.IsModified && !string.IsNullOrEmpty(_lastWetElementalMod.ShortTagPt))
-                FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (MobHeight(m.Kind) + 1.10f), 0,
+                FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (MobHeight(m.Kind) + 1.15f), 0,
                     _lastWetElementalMod.Affinity == WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
                     false, false, _lastWetElementalMod.ShortTagPt);
 
-            DamageMobDetailed(m, dmg, heavy, isSkill, element, hp, _lastHitWasCrit, fromPartner: false);
+            DamageMobDetailed(m, dmg, heavy, isSkill, element, hp, _lastHitWasCrit, fromPartner: false, attackArc: arc);
             _audio?.Play(_audio.Impact, heavy ? 0.9f : 0.65f, _lastHitWasCrit ? 1.15f : (heavy ? 0.85f : 1.0f));
         }
 
@@ -1983,8 +2014,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 if (finisher) _curPower = CombatFluidityRules.ComboFinisherDamageMultiplier;
             }
-            Color? tint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;
-            _heroWeapon?.TriggerWeaponSwingTrail(_atkImpactT + (heavy ? 0.22f : 0.14f), tint, heavy ? 1.25f : 1.0f);
+            if (!isRanged && SamuraiFlameBladeRules.ShouldUseSamuraiFlame(_heroUnit?.ArcanaClassId))
+            {
+                _heroWeapon?.TriggerVolumetricFlameSwing(SamuraiFlameBladeRules.ResolveForBasicStrike(heavy ? 2 : _comboStep), _atkImpactT + (heavy ? 0.28f : 0.20f));
+            }
+            else
+            {
+                Color? tint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;
+                _heroWeapon?.TriggerWeaponSwingTrail(_atkImpactT + (heavy ? 0.22f : 0.14f), tint, heavy ? 1.25f : 1.0f);
+            }
             LastCastSkillId = heavy ? "heavy" : "basic_" + (_comboStep + 1);
             return true;
         }

@@ -217,7 +217,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                         TelegraphSeconds = 1.1f,
                         IsMagical = true,
                         VfxCueId = "arc_fire",
-                        TelegraphWarningText = "🔥 [TELEGRAFIA] As 4 cabeças da Hidra Mecânica estão carregando SOPRO TERMOBÁRICO — equipe DT Set [3] ou saia da frente!"
+                        TelegraphWarningText = "[TELEGRAFIA] As 4 cabeças da Hidra Mecânica estão carregando SOPRO TERMOBÁRICO — equipe DT Set [3] ou saia da frente!"
                     },
                     new MonsterSkillDefinition
                     {
@@ -254,7 +254,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                         TelegraphSeconds = 1.2f,
                         IsMagical = true,
                         VfxCueId = "arc_flare",
-                        TelegraphWarningText = "⚠ [FASE CRÍTICA <25% HP] Hidra Mecânica ativando PROTOCOLO SOBRECARGA — prepare DT Set [3] ou Rollback Quântico [6]!"
+                        TelegraphWarningText = "[FASE CRÍTICA <25% HP] Hidra Mecânica ativando PROTOCOLO SOBRECARGA — prepare DT Set [3] ou Rollback Quântico [6]!"
                     }
                 }
             });
@@ -344,7 +344,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                         TriggerBelowHpFraction = 0.35f,
                         TelegraphSeconds = 1.3f,
                         VfxCueId = "arc_death",
-                        TelegraphWarningText = "⚔ [TELEGRAFIA] Paladino Abissal ergueu as 4 garras para EXECUÇÃO ABISSAL — ative Utsusemi [5] ou DT Set [3]!"
+                        TelegraphWarningText = "[TELEGRAFIA] Paladino Abissal ergueu as 4 garras para EXECUÇÃO ABISSAL — ative Utsusemi [5] ou DT Set [3]!"
                     }
                 }
             });
@@ -402,7 +402,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                         RequiresTargetFacingFront = true,
                         IsMagical = true,
                         VfxCueId = "ora_stasis_prison",
-                        TelegraphWarningText = "👁 [TELEGRAFIA] Olho Abissal dilatou a íris para OLHAR PETRIFICANTE — vire de costas ou interrompa!"
+                        TelegraphWarningText = "[TELEGRAFIA] Olho Abissal dilatou a íris para OLHAR PETRIFICANTE — vire de costas ou interrompa!"
                     },
                     new MonsterSkillDefinition
                     {
@@ -458,7 +458,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Skills = new List<MonsterSkillDefinition>
                 {
                     new MonsterSkillDefinition { SkillId = "ms_raccoon_scrap_kick", DisplayName = "Chute Magneto-Sucata", Element = ElementType.Lightning, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 3.4f, DamageMultiplier = 1.42f, KnockbackMeters = 1.8f, CooldownSeconds = 10f, MinTpCost = 350, VfxCueId = "arc_thun" },
-                    new MonsterSkillDefinition { SkillId = "ms_raccoon_emp_burst", DisplayName = "Granada EMP de Sucata", Element = ElementType.Lightning, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 4.5f, AoeRadiusMeters = 4.2f, DamageMultiplier = 1.60f, InflictsStatus = StatusEffectType.Slow, StatusDuration = 7f, CooldownSeconds = 16f, MinTpCost = 550, TelegraphSeconds = 0.95f, IsMagical = true, VfxCueId = "arc_thun", TelegraphWarningText = "⚡ [TELEGRAFIA] Guaxinim-Sucateiro armou GRANADA EMP — afaste-se do anel elétrico!" }
+                    new MonsterSkillDefinition { SkillId = "ms_raccoon_emp_burst", DisplayName = "Granada EMP de Sucata", Element = ElementType.Lightning, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 4.5f, AoeRadiusMeters = 4.2f, DamageMultiplier = 1.60f, InflictsStatus = StatusEffectType.Slow, StatusDuration = 7f, CooldownSeconds = 16f, MinTpCost = 550, TelegraphSeconds = 0.95f, IsMagical = true, VfxCueId = "arc_thun", TelegraphWarningText = "[TELEGRAFIA] Guaxinim-Sucateiro armou GRANADA EMP — afaste-se do anel elétrico!" }
                 }
             });
 
@@ -478,7 +478,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Skills = new List<MonsterSkillDefinition>
                 {
                     new MonsterSkillDefinition { SkillId = "ms_bee_plasma_sting", DisplayName = "Ferrão de Plasma", Element = ElementType.Lightning, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 11.5f, DamageMultiplier = 1.45f, InflictsStatus = StatusEffectType.Poison, StatusDuration = 8f, CooldownSeconds = 10f, MinTpCost = 350, IsMagical = true, VfxCueId = "arc_thun" },
-                    new MonsterSkillDefinition { SkillId = "ms_bee_sonic_swarm", DisplayName = "Rajada de Drones Sônicos", Element = ElementType.Wind, TargetKind = MonsterSkillTargetKind.FrontalCone, RangeMeters = 10.0f, AoeRadiusMeters = 4.0f, DamageMultiplier = 1.65f, KnockbackMeters = 2.0f, CooldownSeconds = 18f, MinTpCost = 600, TelegraphSeconds = 1.0f, IsMagical = true, VfxCueId = "mon_spin", TelegraphWarningText = "🐝 [TELEGRAFIA] Vespa-Drone mirando RAJADA SÔNICA — desvie da zona!" }
+                    new MonsterSkillDefinition { SkillId = "ms_bee_sonic_swarm", DisplayName = "Rajada de Drones Sônicos", Element = ElementType.Wind, TargetKind = MonsterSkillTargetKind.FrontalCone, RangeMeters = 10.0f, AoeRadiusMeters = 4.0f, DamageMultiplier = 1.65f, KnockbackMeters = 2.0f, CooldownSeconds = 18f, MinTpCost = 600, TelegraphSeconds = 1.0f, IsMagical = true, VfxCueId = "mon_spin", TelegraphWarningText = "[TELEGRAFIA] Vespa-Drone mirando RAJADA SÔNICA — desvie da zona!" }
                 }
             });
 
@@ -500,7 +500,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 {
                     new MonsterSkillDefinition { SkillId = "ms_shroom_mycelium_slam", DisplayName = "Golpe Micelial", Element = ElementType.Earth, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 3.8f, DamageMultiplier = 1.50f, KnockbackMeters = 2.2f, CooldownSeconds = 10f, MinTpCost = 350, VfxCueId = "mon_shock" },
                     new MonsterSkillDefinition { SkillId = "ms_shroom_forest_regen", DisplayName = "Regeneração da Floresta", Element = ElementType.Earth, TargetKind = MonsterSkillTargetKind.SelfBuff, RangeMeters = 10f, SelfHealPercent = 0.12f, InflictsSelfStatus = StatusEffectType.Regen, SelfStatusDuration = 12f, CooldownSeconds = 20f, MinTpCost = 500, TriggerBelowHpFraction = 0.70f, IsMagical = true, VfxCueId = "lum_prot" },
-                    new MonsterSkillDefinition { SkillId = "ms_shroom_spore_nova", DisplayName = "Nova de Esporos Alfa", Element = ElementType.Earth, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 6.2f, AoeRadiusMeters = 6.0f, DamageMultiplier = 2.05f, InflictsStatus = StatusEffectType.Sleep, StatusDuration = 4.5f, CooldownSeconds = 22f, MinTpCost = 750, TelegraphSeconds = 1.15f, IsMagical = true, VfxCueId = "psi_debuffs", TelegraphWarningText = "🍄 [TELEGRAFIA] Guardião Micélio inflou o chapéu para NOVA DE ESPOROS — recue!" }
+                    new MonsterSkillDefinition { SkillId = "ms_shroom_spore_nova", DisplayName = "Nova de Esporos Alfa", Element = ElementType.Earth, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 6.2f, AoeRadiusMeters = 6.0f, DamageMultiplier = 2.05f, InflictsStatus = StatusEffectType.Sleep, StatusDuration = 4.5f, CooldownSeconds = 22f, MinTpCost = 750, TelegraphSeconds = 1.15f, IsMagical = true, VfxCueId = "psi_debuffs", TelegraphWarningText = "[TELEGRAFIA] Guardião Micélio inflou o chapéu para NOVA DE ESPOROS — recue!" }
                 }
             });
 
@@ -519,7 +519,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Skills = new List<MonsterSkillDefinition>
                 {
                     new MonsterSkillDefinition { SkillId = "ms_frog_hydro_lash", DisplayName = "Chicote Hidráulico", Element = ElementType.Water, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 5.8f, DamageMultiplier = 1.48f, InflictsStatus = StatusEffectType.Slow, StatusDuration = 7f, CooldownSeconds = 10f, MinTpCost = 350, VfxCueId = "arc_ice" },
-                    new MonsterSkillDefinition { SkillId = "ms_frog_marsh_quake", DisplayName = "Salto Sísmico do Pântano", Element = ElementType.Water, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 5.2f, AoeRadiusMeters = 5.0f, DamageMultiplier = 1.78f, KnockbackMeters = 2.6f, CooldownSeconds = 18f, MinTpCost = 600, TelegraphSeconds = 1.0f, IsMagical = true, VfxCueId = "mon_shock", TelegraphWarningText = "🐸 [TELEGRAFIA] Anfíbio-Meca preparando SALTO SÍSMICO — saia da onda aquática!" }
+                    new MonsterSkillDefinition { SkillId = "ms_frog_marsh_quake", DisplayName = "Salto Sísmico do Pântano", Element = ElementType.Water, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 5.2f, AoeRadiusMeters = 5.0f, DamageMultiplier = 1.78f, KnockbackMeters = 2.6f, CooldownSeconds = 18f, MinTpCost = 600, TelegraphSeconds = 1.0f, IsMagical = true, VfxCueId = "mon_shock", TelegraphWarningText = "[TELEGRAFIA] Anfíbio-Meca preparando SALTO SÍSMICO — saia da onda aquática!" }
                 }
             });
 
@@ -540,7 +540,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 {
                     new MonsterSkillDefinition { SkillId = "ms_flamingo_prism_beam", DisplayName = "Raio Prisma Solar", Element = ElementType.Light, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 12.5f, DamageMultiplier = 1.52f, CooldownSeconds = 10f, MinTpCost = 350, IsMagical = true, VfxCueId = "lum_holy" },
                     new MonsterSkillDefinition { SkillId = "ms_flamingo_mirror_guard", DisplayName = "Espelho Refrator", Element = ElementType.Light, TargetKind = MonsterSkillTargetKind.SelfBuff, RangeMeters = 12f, InflictsSelfStatus = StatusEffectType.Shell, InflictsSelfStatus2 = StatusEffectType.Protect, SelfStatusDuration = 12f, CooldownSeconds = 18f, MinTpCost = 500, TriggerBelowHpFraction = 0.70f, IsMagical = true, VfxCueId = "lum_prot" },
-                    new MonsterSkillDefinition { SkillId = "ms_flamingo_blinding_lance", DisplayName = "Lança Fotônica Cegante", Element = ElementType.Light, TargetKind = MonsterSkillTargetKind.FrontalCone, RangeMeters = 12.0f, AoeRadiusMeters = 4.2f, DamageMultiplier = 1.85f, InflictsStatus = StatusEffectType.Blind, StatusDuration = 8f, CooldownSeconds = 18f, MinTpCost = 650, TelegraphSeconds = 1.05f, IsMagical = true, VfxCueId = "lum_holy", TelegraphWarningText = "✨ [TELEGRAFIA] Flamingo-Prisma concentrando LANÇA FOTÔNICA — evite o cone solar!" }
+                    new MonsterSkillDefinition { SkillId = "ms_flamingo_blinding_lance", DisplayName = "Lança Fotônica Cegante", Element = ElementType.Light, TargetKind = MonsterSkillTargetKind.FrontalCone, RangeMeters = 12.0f, AoeRadiusMeters = 4.2f, DamageMultiplier = 1.85f, InflictsStatus = StatusEffectType.Blind, StatusDuration = 8f, CooldownSeconds = 18f, MinTpCost = 650, TelegraphSeconds = 1.05f, IsMagical = true, VfxCueId = "lum_holy", TelegraphWarningText = "[TELEGRAFIA] Flamingo-Prisma concentrando LANÇA FOTÔNICA — evite o cone solar!" }
                 }
             });
 
@@ -559,7 +559,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Skills = new List<MonsterSkillDefinition>
                 {
                     new MonsterSkillDefinition { SkillId = "ms_slag_molten_spit", DisplayName = "Cuspe de Metal Líquido", Element = ElementType.Fire, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 9.0f, DamageMultiplier = 1.50f, InflictsStatus = StatusEffectType.Burn, StatusDuration = 8f, CooldownSeconds = 10f, MinTpCost = 350, IsMagical = true, VfxCueId = "arc_fire" },
-                    new MonsterSkillDefinition { SkillId = "ms_slag_incandescent_rush", DisplayName = "Arrancada Incandescente", Element = ElementType.Fire, TargetKind = MonsterSkillTargetKind.FrontalCone, RangeMeters = 6.5f, AoeRadiusMeters = 4.0f, DamageMultiplier = 1.72f, KnockbackMeters = 2.4f, CooldownSeconds = 18f, MinTpCost = 600, TelegraphSeconds = 0.95f, VfxCueId = "arc_flare", TelegraphWarningText = "🔥 [TELEGRAFIA] Cão de Escória preparando ARRANCADA INCANDESCENTE!" }
+                    new MonsterSkillDefinition { SkillId = "ms_slag_incandescent_rush", DisplayName = "Arrancada Incandescente", Element = ElementType.Fire, TargetKind = MonsterSkillTargetKind.FrontalCone, RangeMeters = 6.5f, AoeRadiusMeters = 4.0f, DamageMultiplier = 1.72f, KnockbackMeters = 2.4f, CooldownSeconds = 18f, MinTpCost = 600, TelegraphSeconds = 0.95f, VfxCueId = "arc_flare", TelegraphWarningText = "[TELEGRAFIA] Cão de Escória preparando ARRANCADA INCANDESCENTE!" }
                 }
             });
 
@@ -581,7 +581,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 {
                     new MonsterSkillDefinition { SkillId = "ms_kargos_foundry_hammer", DisplayName = "Martelada de Fundição", Element = ElementType.Fire, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 4.2f, DamageMultiplier = 1.68f, InflictsStatus = StatusEffectType.Stun, StatusDuration = 2.5f, CooldownSeconds = 12f, MinTpCost = 450, VfxCueId = "mon_shock" },
                     new MonsterSkillDefinition { SkillId = "ms_kargos_steel_plate", DisplayName = "Blindagem de Aço", Element = ElementType.Physical, TargetKind = MonsterSkillTargetKind.SelfBuff, RangeMeters = 10f, InflictsSelfStatus = StatusEffectType.Protect, SelfStatusDuration = 14f, SelfHealPercent = 0.08f, CooldownSeconds = 20f, MinTpCost = 550, TriggerBelowHpFraction = 0.65f, VfxCueId = "lum_prot" },
-                    new MonsterSkillDefinition { SkillId = "ms_kargos_furnace_quake", DisplayName = "Terremoto da Fornalha", Element = ElementType.Fire, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 6.5f, AoeRadiusMeters = 6.5f, DamageMultiplier = 2.20f, KnockbackMeters = 3.2f, InflictsStatus = StatusEffectType.Burn, StatusDuration = 10f, CooldownSeconds = 24f, MinTpCost = 850, TelegraphSeconds = 1.2f, IsMagical = true, VfxCueId = "arc_flare", TelegraphWarningText = "🔨 [TELEGRAFIA] General Kargos ergueu o martelo para TERREMOTO DA FORNALHA — recue!" }
+                    new MonsterSkillDefinition { SkillId = "ms_kargos_furnace_quake", DisplayName = "Terremoto da Fornalha", Element = ElementType.Fire, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 6.5f, AoeRadiusMeters = 6.5f, DamageMultiplier = 2.20f, KnockbackMeters = 3.2f, InflictsStatus = StatusEffectType.Burn, StatusDuration = 10f, CooldownSeconds = 24f, MinTpCost = 850, TelegraphSeconds = 1.2f, IsMagical = true, VfxCueId = "arc_flare", TelegraphWarningText = "[TELEGRAFIA] General Kargos ergueu o martelo para TERREMOTO DA FORNALHA — recue!" }
                 }
             });
 
@@ -601,7 +601,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Skills = new List<MonsterSkillDefinition>
                 {
                     new MonsterSkillDefinition { SkillId = "ms_obsidian_claws", DisplayName = "Garras de Basalto", Element = ElementType.Fire, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 3.8f, DamageMultiplier = 1.58f, InflictsStatus = StatusEffectType.Burn, StatusDuration = 9f, CooldownSeconds = 10f, MinTpCost = 400, VfxCueId = "arc_fire" },
-                    new MonsterSkillDefinition { SkillId = "ms_obsidian_eruption", DisplayName = "Erupção de Obsidiana", Element = ElementType.Fire, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 6.0f, AoeRadiusMeters = 5.8f, DamageMultiplier = 2.05f, KnockbackMeters = 2.8f, InflictsStatus = StatusEffectType.Burn, StatusDuration = 10f, CooldownSeconds = 20f, MinTpCost = 750, TelegraphSeconds = 1.1f, IsMagical = true, VfxCueId = "arc_flare", TelegraphWarningText = "🌋 [TELEGRAFIA] Cérbero de Obsidiana canalizando ERUPÇÃO VULCÂNICA!" }
+                    new MonsterSkillDefinition { SkillId = "ms_obsidian_eruption", DisplayName = "Erupção de Obsidiana", Element = ElementType.Fire, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 6.0f, AoeRadiusMeters = 5.8f, DamageMultiplier = 2.05f, KnockbackMeters = 2.8f, InflictsStatus = StatusEffectType.Burn, StatusDuration = 10f, CooldownSeconds = 20f, MinTpCost = 750, TelegraphSeconds = 1.1f, IsMagical = true, VfxCueId = "arc_flare", TelegraphWarningText = "[TELEGRAFIA] Cérbero de Obsidiana canalizando ERUPÇÃO VULCÂNICA!" }
                 }
             });
 
@@ -620,7 +620,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Skills = new List<MonsterSkillDefinition>
                 {
                     new MonsterSkillDefinition { SkillId = "ms_beetle_gravity_horn", DisplayName = "Chifre Gravitacional", Element = ElementType.Lightning, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 4.2f, DamageMultiplier = 1.55f, KnockbackMeters = 2.4f, CooldownSeconds = 10f, MinTpCost = 400, VfxCueId = "arc_thun" },
-                    new MonsterSkillDefinition { SkillId = "ms_beetle_void_rift", DisplayName = "Fenda Estática do Vazio", Element = ElementType.Dark, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 5.2f, AoeRadiusMeters = 5.0f, DamageMultiplier = 1.82f, InflictsStatus = StatusEffectType.Slow, StatusDuration = 8f, CooldownSeconds = 18f, MinTpCost = 650, TelegraphSeconds = 1.0f, IsMagical = true, VfxCueId = "psi_debuffs", TelegraphWarningText = "⚡ [TELEGRAFIA] Besouro do Vazio rasgando FENDA ESTÁTICA!" }
+                    new MonsterSkillDefinition { SkillId = "ms_beetle_void_rift", DisplayName = "Fenda Estática do Vazio", Element = ElementType.Dark, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 5.2f, AoeRadiusMeters = 5.0f, DamageMultiplier = 1.82f, InflictsStatus = StatusEffectType.Slow, StatusDuration = 8f, CooldownSeconds = 18f, MinTpCost = 650, TelegraphSeconds = 1.0f, IsMagical = true, VfxCueId = "psi_debuffs", TelegraphWarningText = "[TELEGRAFIA] Besouro do Vazio rasgando FENDA ESTÁTICA!" }
                 }
             });
 
@@ -640,7 +640,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Skills = new List<MonsterSkillDefinition>
                 {
                     new MonsterSkillDefinition { SkillId = "ms_scorpion_tail_whip", DisplayName = "Chicote de Cauda Fotônico", Element = ElementType.Physical, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 5.8f, AoeRadiusMeters = 5.5f, DamageMultiplier = 2.10f, KnockbackMeters = 2.8f, CooldownSeconds = 14f, IsTailBackPunisher = true, VfxCueId = "mon_shock" },
-                    new MonsterSkillDefinition { SkillId = "ms_scorpion_photon_laser", DisplayName = "Laser de Fóton Concentrado", Element = ElementType.Light, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 12.5f, DamageMultiplier = 1.95f, InflictsStatus = StatusEffectType.Burn, StatusDuration = 9f, CooldownSeconds = 18f, MinTpCost = 650, TelegraphSeconds = 1.05f, IsMagical = true, VfxCueId = "lum_holy", TelegraphWarningText = "☀ [TELEGRAFIA] Escorpião-Fóton carregou o ferrão para LASER FOTÔNICO — saia da linha!" }
+                    new MonsterSkillDefinition { SkillId = "ms_scorpion_photon_laser", DisplayName = "Laser de Fóton Concentrado", Element = ElementType.Light, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 12.5f, DamageMultiplier = 1.95f, InflictsStatus = StatusEffectType.Burn, StatusDuration = 9f, CooldownSeconds = 18f, MinTpCost = 650, TelegraphSeconds = 1.05f, IsMagical = true, VfxCueId = "lum_holy", TelegraphWarningText = "[TELEGRAFIA] Escorpião-Fóton carregou o ferrão para LASER FOTÔNICO — saia da linha!" }
                 }
             });
 
@@ -660,7 +660,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 {
                     new MonsterSkillDefinition { SkillId = "ms_carnivore_acid_nectar", DisplayName = "Chuva de Néctar Ácido", Element = ElementType.Earth, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 11.0f, DamageMultiplier = 1.55f, InflictsStatus = StatusEffectType.Poison, StatusDuration = 12f, CooldownSeconds = 10f, MinTpCost = 400, IsMagical = true, VfxCueId = "psi_debuffs" },
                     new MonsterSkillDefinition { SkillId = "ms_carnivore_bloom_heal", DisplayName = "Polinização Curativa", Element = ElementType.Earth, TargetKind = MonsterSkillTargetKind.SelfBuff, RangeMeters = 10f, SelfHealPercent = 0.14f, InflictsSelfStatus = StatusEffectType.Regen, SelfStatusDuration = 12f, CooldownSeconds = 20f, MinTpCost = 550, TriggerBelowHpFraction = 0.65f, IsMagical = true, VfxCueId = "lum_prot" },
-                    new MonsterSkillDefinition { SkillId = "ms_carnivore_devour_bite", DisplayName = "Boca Devoradora de Vyr", Element = ElementType.Earth, TargetKind = MonsterSkillTargetKind.FrontalCone, RangeMeters = 5.5f, AoeRadiusMeters = 4.8f, DamageMultiplier = 2.15f, InflictsStatus = StatusEffectType.Immobilize, StatusDuration = 4f, CooldownSeconds = 22f, MinTpCost = 750, TelegraphSeconds = 1.15f, VfxCueId = "mon_shock", TelegraphWarningText = "🌿 [TELEGRAFIA] Planta Carnívora abriu a mandíbula para MORDIDA DEVORADORA!" }
+                    new MonsterSkillDefinition { SkillId = "ms_carnivore_devour_bite", DisplayName = "Boca Devoradora de Vyr", Element = ElementType.Earth, TargetKind = MonsterSkillTargetKind.FrontalCone, RangeMeters = 5.5f, AoeRadiusMeters = 4.8f, DamageMultiplier = 2.15f, InflictsStatus = StatusEffectType.Immobilize, StatusDuration = 4f, CooldownSeconds = 22f, MinTpCost = 750, TelegraphSeconds = 1.15f, VfxCueId = "mon_shock", TelegraphWarningText = "[TELEGRAFIA] Planta Carnívora abriu a mandíbula para MORDIDA DEVORADORA!" }
                 }
             });
 
@@ -679,7 +679,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Skills = new List<MonsterSkillDefinition>
                 {
                     new MonsterSkillDefinition { SkillId = "ms_stalker_venom_claw", DisplayName = "Garra Venenosa", Element = ElementType.Earth, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 3.6f, DamageMultiplier = 1.56f, InflictsStatus = StatusEffectType.Poison, StatusDuration = 10f, CooldownSeconds = 10f, MinTpCost = 380, VfxCueId = "psi_debuffs" },
-                    new MonsterSkillDefinition { SkillId = "ms_stalker_spore_ambush", DisplayName = "Emboscada de Esporos", Element = ElementType.Earth, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 5.0f, AoeRadiusMeters = 4.8f, DamageMultiplier = 1.85f, InflictsStatus = StatusEffectType.Slow, StatusDuration = 8f, CooldownSeconds = 18f, MinTpCost = 650, TelegraphSeconds = 0.95f, IsMagical = true, VfxCueId = "psi_debuffs", TelegraphWarningText = "☠ [TELEGRAFIA] Predador liberando EMBOSCADA DE ESPOROS ÁCIDOS!" }
+                    new MonsterSkillDefinition { SkillId = "ms_stalker_spore_ambush", DisplayName = "Emboscada de Esporos", Element = ElementType.Earth, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 5.0f, AoeRadiusMeters = 4.8f, DamageMultiplier = 1.85f, InflictsStatus = StatusEffectType.Slow, StatusDuration = 8f, CooldownSeconds = 18f, MinTpCost = 650, TelegraphSeconds = 0.95f, IsMagical = true, VfxCueId = "psi_debuffs", TelegraphWarningText = "[TELEGRAFIA] Predador liberando EMBOSCADA DE ESPOROS ÁCIDOS!" }
                 }
             });
 
@@ -701,7 +701,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 {
                     new MonsterSkillDefinition { SkillId = "ms_wyvern_emerald_dive", DisplayName = "Rasante Esmeralda", Element = ElementType.Wind, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 9.5f, DamageMultiplier = 1.65f, KnockbackMeters = 2.6f, CooldownSeconds = 12f, MinTpCost = 450, VfxCueId = "mon_spin" },
                     new MonsterSkillDefinition { SkillId = "ms_wyvern_toxic_gale", DisplayName = "Vendaval Tóxico", Element = ElementType.Wind, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 6.2f, AoeRadiusMeters = 6.0f, DamageMultiplier = 1.75f, KnockbackMeters = 3.4f, InflictsStatus = StatusEffectType.Poison, StatusDuration = 10f, CooldownSeconds = 18f, MinTpCost = 650, IsMagical = true, VfxCueId = "mon_spin" },
-                    new MonsterSkillDefinition { SkillId = "ms_wyvern_crystal_breath", DisplayName = "Sopro de Cristal Venenoso", Element = ElementType.Wind, TargetKind = MonsterSkillTargetKind.FrontalCone, RangeMeters = 12.0f, AoeRadiusMeters = 5.5f, DamageMultiplier = 2.25f, InflictsStatus = StatusEffectType.Poison, StatusDuration = 12f, CooldownSeconds = 24f, MinTpCost = 850, TelegraphSeconds = 1.2f, IsMagical = true, VfxCueId = "psi_debuffs", TelegraphWarningText = "🐉 [TELEGRAFIA] Serpe-Cristal inspirou para SOPRO DE CRISTAL VENENOSO — desvie!" }
+                    new MonsterSkillDefinition { SkillId = "ms_wyvern_crystal_breath", DisplayName = "Sopro de Cristal Venenoso", Element = ElementType.Wind, TargetKind = MonsterSkillTargetKind.FrontalCone, RangeMeters = 12.0f, AoeRadiusMeters = 5.5f, DamageMultiplier = 2.25f, InflictsStatus = StatusEffectType.Poison, StatusDuration = 12f, CooldownSeconds = 24f, MinTpCost = 850, TelegraphSeconds = 1.2f, IsMagical = true, VfxCueId = "psi_debuffs", TelegraphWarningText = "[TELEGRAFIA] Serpe-Cristal inspirou para SOPRO DE CRISTAL VENENOSO — desvie!" }
                 }
             });
 
@@ -722,7 +722,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Skills = new List<MonsterSkillDefinition>
                 {
                     new MonsterSkillDefinition { SkillId = "ms_reaper_hourglass_cut", DisplayName = "Corte da Ampulheta", Element = ElementType.Dark, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 11.5f, DamageMultiplier = 1.60f, InflictsStatus = StatusEffectType.Slow, StatusDuration = 8f, TpDrain = 180, CooldownSeconds = 11f, MinTpCost = 400, IsMagical = true, VfxCueId = "ora_chrono_dart" },
-                    new MonsterSkillDefinition { SkillId = "ms_reaper_rift_collapse", DisplayName = "Colapso da Fenda", Element = ElementType.Cosmic, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 6.5f, AoeRadiusMeters = 6.2f, DamageMultiplier = 2.25f, InflictsStatus = StatusEffectType.Stop, StatusDuration = 3.5f, CooldownSeconds = 24f, MinTpCost = 850, TelegraphSeconds = 1.25f, IsMagical = true, VfxCueId = "ora_temporal_collapse", TelegraphWarningText = "⏳ [TELEGRAFIA] Ceifador da Ampulheta iniciando COLAPSO TEMPORAL — prepare Rollback [6] ou recue!" }
+                    new MonsterSkillDefinition { SkillId = "ms_reaper_rift_collapse", DisplayName = "Colapso da Fenda", Element = ElementType.Cosmic, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 6.5f, AoeRadiusMeters = 6.2f, DamageMultiplier = 2.25f, InflictsStatus = StatusEffectType.Stop, StatusDuration = 3.5f, CooldownSeconds = 24f, MinTpCost = 850, TelegraphSeconds = 1.25f, IsMagical = true, VfxCueId = "ora_temporal_collapse", TelegraphWarningText = "[TELEGRAFIA] Ceifador da Ampulheta iniciando COLAPSO TEMPORAL — prepare Rollback [6] ou recue!" }
                 }
             });
 
@@ -743,8 +743,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Skills = new List<MonsterSkillDefinition>
                 {
                     new MonsterSkillDefinition { SkillId = "ms_hollow_void_cleave", DisplayName = "Lâmina do Vazio Silencioso", Element = ElementType.Dark, TargetKind = MonsterSkillTargetKind.FrontalCone, RangeMeters = 5.2f, AoeRadiusMeters = 4.2f, DamageMultiplier = 1.75f, KnockbackMeters = 2.2f, CooldownSeconds = 12f, MinTpCost = 450, VfxCueId = "arc_death" },
-                    new MonsterSkillDefinition { SkillId = "ms_hollow_eclipse_pillars", DisplayName = "Pilares do Eclipse Perpétuo", Element = ElementType.Dark, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 7.0f, AoeRadiusMeters = 6.8f, DamageMultiplier = 2.20f, InflictsStatus = StatusEffectType.Silence, StatusDuration = 7f, CooldownSeconds = 22f, MinTpCost = 750, TelegraphSeconds = 1.2f, IsMagical = true, VfxCueId = "arc_death", TelegraphWarningText = "🌑 [TELEGRAFIA] Cavaleiro Oco cravou a lâmina — PILARES DO ECLIPSE iminentes!" },
-                    new MonsterSkillDefinition { SkillId = "ms_hollow_vessel_fury", DisplayName = "Fúria do Receptáculo", Element = ElementType.Dark, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 7.5f, AoeRadiusMeters = 7.2f, DamageMultiplier = 2.45f, KnockbackMeters = 3.5f, InflictsSelfStatus = StatusEffectType.Haste, SelfStatusDuration = 14f, CooldownSeconds = 32f, MinTpCost = 950, TriggerBelowHpFraction = 0.35f, TelegraphSeconds = 1.3f, IsMagical = true, VfxCueId = "arc_death", TelegraphWarningText = "⚠ [FASE CRÍTICA <35% HP] Cavaleiro Oco liberando FÚRIA DO RECEPTÁCULO — use DT Set [3] / Utsusemi [5]!" }
+                    new MonsterSkillDefinition { SkillId = "ms_hollow_eclipse_pillars", DisplayName = "Pilares do Eclipse Perpétuo", Element = ElementType.Dark, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 7.0f, AoeRadiusMeters = 6.8f, DamageMultiplier = 2.20f, InflictsStatus = StatusEffectType.Silence, StatusDuration = 7f, CooldownSeconds = 22f, MinTpCost = 750, TelegraphSeconds = 1.2f, IsMagical = true, VfxCueId = "arc_death", TelegraphWarningText = "[TELEGRAFIA] Cavaleiro Oco cravou a lâmina — PILARES DO ECLIPSE iminentes!" },
+                    new MonsterSkillDefinition { SkillId = "ms_hollow_vessel_fury", DisplayName = "Fúria do Receptáculo", Element = ElementType.Dark, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 7.5f, AoeRadiusMeters = 7.2f, DamageMultiplier = 2.45f, KnockbackMeters = 3.5f, InflictsSelfStatus = StatusEffectType.Haste, SelfStatusDuration = 14f, CooldownSeconds = 32f, MinTpCost = 950, TriggerBelowHpFraction = 0.35f, TelegraphSeconds = 1.3f, IsMagical = true, VfxCueId = "arc_death", TelegraphWarningText = "[FASE CRÍTICA <35% HP] Cavaleiro Oco liberando FÚRIA DO RECEPTÁCULO — use DT Set [3] / Utsusemi [5]!" }
                 }
             });
 
@@ -764,7 +764,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 Skills = new List<MonsterSkillDefinition>
                 {
                     new MonsterSkillDefinition { SkillId = "ms_inquisitor_faith_siphon", DisplayName = "Sifão de Fé", Element = ElementType.Dark, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 12.0f, DamageMultiplier = 1.58f, ManaDrain = 60, SelfHealPercent = 0.08f, CooldownSeconds = 12f, MinTpCost = 420, IsMagical = true, VfxCueId = "psi_debuffs" },
-                    new MonsterSkillDefinition { SkillId = "ms_inquisitor_null_eclipse", DisplayName = "Eclipse Anulador", Element = ElementType.Dark, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 6.5f, AoeRadiusMeters = 6.2f, DamageMultiplier = 2.10f, InflictsStatus = StatusEffectType.Silence, StatusDuration = 8f, CooldownSeconds = 22f, MinTpCost = 750, TelegraphSeconds = 1.15f, IsMagical = true, VfxCueId = "arc_death", TelegraphWarningText = "🌑 [TELEGRAFIA] Inquisidor Sombrio conjurando ECLIPSE ANULADOR!" }
+                    new MonsterSkillDefinition { SkillId = "ms_inquisitor_null_eclipse", DisplayName = "Eclipse Anulador", Element = ElementType.Dark, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 6.5f, AoeRadiusMeters = 6.2f, DamageMultiplier = 2.10f, InflictsStatus = StatusEffectType.Silence, StatusDuration = 8f, CooldownSeconds = 22f, MinTpCost = 750, TelegraphSeconds = 1.15f, IsMagical = true, VfxCueId = "arc_death", TelegraphWarningText = "[TELEGRAFIA] Inquisidor Sombrio conjurando ECLIPSE ANULADOR!" }
                 }
             });
 
@@ -786,7 +786,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 {
                     new MonsterSkillDefinition { SkillId = "ms_titan_solar_fist", DisplayName = "Punho de Mármore Solar", Element = ElementType.Light, TargetKind = MonsterSkillTargetKind.SingleTarget, RangeMeters = 4.6f, DamageMultiplier = 1.75f, KnockbackMeters = 3.0f, CooldownSeconds = 12f, MinTpCost = 480, VfxCueId = "mon_shock" },
                     new MonsterSkillDefinition { SkillId = "ms_titan_primordial_aegis", DisplayName = "Égide Primordial", Element = ElementType.Cosmic, TargetKind = MonsterSkillTargetKind.SelfBuff, RangeMeters = 12f, InflictsSelfStatus = StatusEffectType.Protect, InflictsSelfStatus2 = StatusEffectType.Shell, SelfStatusDuration = 14f, SelfHealPercent = 0.10f, CooldownSeconds = 24f, MinTpCost = 650, TriggerBelowHpFraction = 0.60f, IsMagical = true, VfxCueId = "lum_prot" },
-                    new MonsterSkillDefinition { SkillId = "ms_titan_anu_judgment", DisplayName = "Julgamento Supernova de ANU", Element = ElementType.Cosmic, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 7.5f, AoeRadiusMeters = 7.5f, DamageMultiplier = 2.50f, KnockbackMeters = 3.8f, CooldownSeconds = 32f, MinTpCost = 950, TriggerBelowHpFraction = 0.45f, TelegraphSeconds = 1.35f, IsMagical = true, VfxCueId = "lum_holy", TelegraphWarningText = "🌟 [TELEGRAFIA SUPREMA] Titã Fraturado invocando JULGAMENTO SUPERNOVA DE ANU!" }
+                    new MonsterSkillDefinition { SkillId = "ms_titan_anu_judgment", DisplayName = "Julgamento Supernova de ANU", Element = ElementType.Cosmic, TargetKind = MonsterSkillTargetKind.RadialAroundSelf, RangeMeters = 7.5f, AoeRadiusMeters = 7.5f, DamageMultiplier = 2.50f, KnockbackMeters = 3.8f, CooldownSeconds = 32f, MinTpCost = 950, TriggerBelowHpFraction = 0.45f, TelegraphSeconds = 1.35f, IsMagical = true, VfxCueId = "lum_holy", TelegraphWarningText = "[TELEGRAFIA SUPREMA] Titã Fraturado invocando JULGAMENTO SUPERNOVA DE ANU!" }
                 }
             });
         }

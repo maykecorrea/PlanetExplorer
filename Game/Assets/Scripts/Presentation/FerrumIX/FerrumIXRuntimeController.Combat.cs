@@ -4,6 +4,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.FerrumIX;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Combat;
 using PlanetDiscover.Presentation.UI;
@@ -63,8 +64,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
             Transform IWorldCombatTarget.Transform => Root;
             List<ActiveStatusEffect> IWorldCombatTarget.Statuses => Statuses;
 
-            void IWorldCombatTarget.ApplyDamageFromService(int rawDamage, bool isCrit, string skillTag, ElementType element)
-                => Owner?.DealDamageToEnemy(this, rawDamage, isCrit, skillTag);
+            void IWorldCombatTarget.ApplyDamageFromService(int rawDamage, bool isCrit, string skillTag, ElementType element, RelativeArc? attackArc)
+                => Owner?.DealDamageToEnemy(this, rawDamage, isCrit, skillTag, element, attackArc);
 
             void IWorldCombatTarget.ResetBossEncounterState()
             {
@@ -541,17 +542,22 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 e.Root.position, radius, new Color(1.00f, 0.26f, 0.08f, 0.42f));
         }
 
-        private void DealDamageToEnemy(FerrumEnemyRuntime e, int rawDmg, bool isCrit, string skillTag)
+        private void DealDamageToEnemy(FerrumEnemyRuntime e, int rawDmg, bool isCrit, string skillTag, ElementType element = ElementType.Physical, RelativeArc? attackArc = null)
         {
             if (e == null || !e.Alive) return;
             float dmg = e.SteelShieldActive ? rawDmg * 0.55f : rawDmg;
             int finalDmg = Mathf.Max(1, Mathf.RoundToInt(dmg));
             e.Hp = Mathf.Max(0f, e.Hp - finalDmg);
 
+            RelativeArc? resolvedArc = attackArc;
+            if (!resolvedArc.HasValue && e.Root != null && _heroActor != null)
+                resolvedArc = TacticalTerrainRules.ComputeArc(_heroActor.position.x, _heroActor.position.z, e.Root.position.x, e.Root.position.z, e.Root.eulerAngles.y);
+
             Vector3 popPos = (e.Root != null ? e.Root.position : _heroActor.position) + Vector3.up * (e.Spec.VisualHeightMeters + 0.35f);
-            FloatingDamageNumberSystem.Spawn(popPos, finalDmg, DamagePopupKind.Physical, isCrit);
+            var popKind = FloatingDamageNumberSystem.ResolveKindFromHit(null, element);
+            FloatingDamageNumberSystem.Spawn(popPos, finalDmg, popKind, isCrit, attackArc: resolvedArc);
             if (!string.IsNullOrEmpty(skillTag))
-                FloatingDamageNumberSystem.Spawn(popPos + Vector3.up * 0.45f, 0, DamagePopupKind.Status, false, false, skillTag);
+                FloatingDamageNumberSystem.Spawn(popPos + Vector3.up * 0.95f, 0, DamagePopupKind.Status, false, false, skillTag);
 
             if (e.Hp <= 0f)
                 OnEnemyDefeated(e);
@@ -691,6 +697,22 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 }
             }
 
+            // Ícone AAA de Alvo Selecionado sobre o monstro focado (asas ciano ◀ [Nome] ▶ + HP + Nível + Retícula)
+            if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            {
+                float sDist = _heroActor != null ? Vector3.Distance(_heroActor.position, _selectedEnemy.Root.position) : 0f;
+                string sName = IsEnglish ? _selectedEnemy.Spec.DisplayNameEn : _selectedEnemy.Spec.DisplayNamePt;
+                WorldOverheadVitalsAndTargetOverlay.SetActiveSelectedTarget(
+                    _selectedEnemy.Root, sName, _selectedEnemy.Spec.Level,
+                    Mathf.Clamp01(_selectedEnemy.Hp / Mathf.Max(1f, _selectedEnemy.MaxHp)),
+                    _selectedEnemy.Spec.VisualHeightMeters, sDist,
+                    _selectedEnemy.Spec.IsMiniBoss || _selectedEnemy.Spec.IsFinalBoss);
+            }
+            else
+            {
+                WorldOverheadVitalsAndTargetOverlay.ClearActiveSelectedTarget();
+            }
+
             // 2. Barras compactas de HP acima dos monstros em combate
             if (_hudCanvas == null || MainCamera == null) return;
             if (_overheadBarsParent == null)
@@ -708,8 +730,9 @@ namespace PlanetDiscover.Presentation.FerrumIX
             {
                 var e = _enemies[i];
                 if (!e.Alive || e.Root == null) continue;
+                bool isSelected = ReferenceEquals(e, _selectedEnemy) && WorldOverheadVitalsAndTargetOverlay.IsDisplayingTarget(e.Root);
                 float dist = Vector3.Distance(_heroActor.position, e.Root.position);
-                bool showBar = dist <= 26f && (e.Hp < e.MaxHp || ReferenceEquals(e, _selectedEnemy) || e.Spec.IsMiniBoss || e.Spec.IsFinalBoss);
+                bool showBar = !isSelected && dist <= 26f && (e.Hp < e.MaxHp || e.Spec.IsMiniBoss || e.Spec.IsFinalBoss);
                 Vector3 wp = e.Root.position + Vector3.up * (e.Spec.VisualHeightMeters + 0.55f);
                 Vector3 sp = MainCamera.WorldToScreenPoint(wp);
                 if (!showBar || sp.z <= 0.1f)
@@ -740,6 +763,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one;
             frt.offsetMin = new Vector2(1f, 1f); frt.offsetMax = new Vector2(-1f, -1f);
             var fill = fillGo.GetComponent<Image>();
+            fill.sprite = HudUiKit.WhiteSprite;
             fill.type = Image.Type.Filled;
             fill.fillMethod = Image.FillMethod.Horizontal;
             fill.color = e.Spec.IsFinalBoss ? new Color(1.00f, 0.42f, 0.12f) : new Color(0.92f, 0.24f, 0.20f);

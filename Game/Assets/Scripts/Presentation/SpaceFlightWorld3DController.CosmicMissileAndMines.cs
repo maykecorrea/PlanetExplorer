@@ -22,7 +22,7 @@ namespace PlanetDiscover.Presentation
         public const string MineSkillIconResource = "Textures/UI/SpaceCombat/skill_space_cosmic_mine";
         public const string MineOverlayUssResource = "UI/SpaceMineExplosionOverlay";
 
-        public const int MaxActiveCosmicMines = 3;
+        public const int MaxActiveCosmicMines = SpaceWeaponChargeBank.MineMaxConsecutiveShots; // 7 minas = 100% carga
         public const float CosmicMineArmDelay = 0.55f;
         public const float CosmicMineWarningRadius = 32f;
         public const float CosmicMineTriggerRadius = 22f;

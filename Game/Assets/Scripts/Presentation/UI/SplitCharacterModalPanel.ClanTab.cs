@@ -400,7 +400,7 @@ namespace PlanetDiscover.Presentation.UI
                 titleRow.Add(BuildRolePill(state.MyRole, pt));
 
                 var fac = FactionConflictRules.GetFaction(clan.FactionId);
-                var facPill = new Label($"◈ {(pt ? fac.NamePt : fac.NameEn)}");
+                var facPill = new Label($"{(pt ? fac.NamePt : fac.NameEn)}");
                 facPill.AddToClassList("pd-clantab-role-pill");
                 Color facCol = ParseClanHex(fac.AccentHex, CosmicTheme.Cyan);
                 facPill.style.color = Color.Lerp(facCol, Color.white, 0.45f);
@@ -536,7 +536,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 tabs.Add(MakeSubTab(pt ? "✦ PAINEL & COFRE" : "✦ HQ & TREASURY", _clanInClanSection == ClanTabInClanSection.Overview, () => { _clanInClanSection = ClanTabInClanSection.Overview; RebuildClanTabShell(); }));
                 tabs.Add(MakeSubTab(membersLabel, _clanInClanSection == ClanTabInClanSection.Members, () => { _clanInClanSection = ClanTabInClanSection.Members; RebuildClanTabShell(); }));
-                tabs.Add(MakeSubTab(pt ? "◈ FACÇÕES & GUERRAS" : "◈ FACTIONS & WARS", _clanInClanSection == ClanTabInClanSection.FactionWar, () => { _clanInClanSection = ClanTabInClanSection.FactionWar; RebuildClanTabShell(); }));
+                tabs.Add(MakeSubTab(pt ? "FACÇÕES & GUERRAS" : "FACTIONS & WARS", _clanInClanSection == ClanTabInClanSection.FactionWar, () => { _clanInClanSection = ClanTabInClanSection.FactionWar; RebuildClanTabShell(); }));
                 tabs.Add(MakeSubTab(pt ? "★ RANKING GALÁCTICO" : "★ LEADERBOARD", _clanInClanSection == ClanTabInClanSection.Ranking, () => { _clanInClanSection = ClanTabInClanSection.Ranking; RebuildClanTabShell(); }));
                 tabs.Add(MakeSubTab(pt ? "◆ GESTÃO & ESTANDARTE" : "◆ MANAGE & BANNER", _clanInClanSection == ClanTabInClanSection.Manage, () => { _clanInClanSection = ClanTabInClanSection.Manage; RebuildClanTabShell(); }));
             }
@@ -546,7 +546,7 @@ namespace PlanetDiscover.Presentation.UI
                 tabs.Add(MakeSubTab(pt ? "✦ EXPLORAR CLÃS" : "✦ BROWSE CLANS", _clanNoClanSection == ClanTabNoClanSection.Browse, () => { _clanNoClanSection = ClanTabNoClanSection.Browse; RebuildClanTabShell(); }));
                 tabs.Add(MakeSubTab(pt ? "★ FUNDAR CLÃ" : "★ FOUND CLAN", _clanNoClanSection == ClanTabNoClanSection.Create, () => { _clanNoClanSection = ClanTabNoClanSection.Create; RebuildClanTabShell(); }));
                 tabs.Add(MakeSubTab(pt ? $"◆ CONVITES ({invCount})" : $"◆ INVITES ({invCount})", _clanNoClanSection == ClanTabNoClanSection.Invites, () => { _clanNoClanSection = ClanTabNoClanSection.Invites; RebuildClanTabShell(); }));
-                tabs.Add(MakeSubTab(pt ? "◈ FACÇÕES GALÁCTICAS" : "◈ FACTIONS", _clanNoClanSection == ClanTabNoClanSection.Factions, () => { _clanNoClanSection = ClanTabNoClanSection.Factions; RebuildClanTabShell(); }));
+                tabs.Add(MakeSubTab(pt ? "FACÇÕES GALÁCTICAS" : "FACTIONS", _clanNoClanSection == ClanTabNoClanSection.Factions, () => { _clanNoClanSection = ClanTabNoClanSection.Factions; RebuildClanTabShell(); }));
                 tabs.Add(MakeSubTab(pt ? "★ RANKING GALÁCTICO" : "★ LEADERBOARD", _clanNoClanSection == ClanTabNoClanSection.Ranking, () => { _clanNoClanSection = ClanTabNoClanSection.Ranking; RebuildClanTabShell(); }));
             }
 
@@ -590,7 +590,7 @@ namespace PlanetDiscover.Presentation.UI
             left.Add(motdCard);
 
             // Cofre & Doações (card destaque ouro imperial)
-            var vaultCard = CreateOrnateClanCard(pt ? "◈ COFRE IMPERIAL & DOAÇÕES" : "◈ IMPERIAL TREASURY & DONATIONS", $"{clan.TreasurySovereigns:N0} SOB", featuredGold: true);
+            var vaultCard = CreateOrnateClanCard(pt ? "COFRE IMPERIAL & DOAÇÕES" : "IMPERIAL TREASURY & DONATIONS", $"{clan.TreasurySovereigns:N0} SOB", featuredGold: true);
             int playerGold = _inventory != null ? _inventory.Gold : (ResolveSession()?.Inventory?.Gold ?? 0);
             var vaultInfo = new Label(pt
                 ? $"Seus Soberanos disponíveis: {playerGold:N0} SOB · Cada doação financia Guerras de Clã e gera +XP para evoluir o nível e liberar bônus permanentes."
@@ -944,7 +944,7 @@ namespace PlanetDiscover.Presentation.UI
                 info.Add(head);
 
                 var fac = FactionConflictRules.GetFaction(c.FactionId);
-                var meta = new Label($"Nv.{c.Level} · {c.MemberCount}/{c.MaxMembers} {(pt ? "membros" : "members")} · ◈ {(pt ? fac.NamePt : fac.NameEn)} · {OnlineChatAndClanRules.GetRecruitmentLabel(c.RecruitmentMode, pt)}");
+                var meta = new Label($"Nv.{c.Level} · {c.MemberCount}/{c.MaxMembers} {(pt ? "membros" : "members")} · {(pt ? fac.NamePt : fac.NameEn)} · {OnlineChatAndClanRules.GetRecruitmentLabel(c.RecruitmentMode, pt)}");
                 meta.AddToClassList("pd-clantab-muted-text");
                 meta.style.marginTop = 2;
                 info.Add(meta);
@@ -1050,7 +1050,7 @@ namespace PlanetDiscover.Presentation.UI
                 var ct = LoadClanArt(OnlineChatAndClanRules.GetEmblemResourcePath(_clanCreateEmblemId));
                 if (ct != null) prevCrestEl.style.backgroundImage = new StyleBackground(ct);
                 var fac = FactionConflictRules.GetFaction(_clanCreateFactionId);
-                prevFactionLbl.text = $"◈ {(pt ? fac.NamePt : fac.NameEn)} · {OnlineChatAndClanRules.GetRecruitmentLabel(_clanCreateMode, pt).ToUpperInvariant()}";
+                prevFactionLbl.text = $"{(pt ? fac.NamePt : fac.NameEn)} · {OnlineChatAndClanRules.GetRecruitmentLabel(_clanCreateMode, pt).ToUpperInvariant()}";
                 prevDescLbl.text = string.IsNullOrWhiteSpace(_clanCreateDesc)
                     ? (pt ? "Forje sua legenda nas estrelas com seus aliados." : "Forge your legend across the stars with your allies.")
                     : _clanCreateDesc.Trim();
@@ -1225,7 +1225,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // Coluna Esquerda: 5 Facções Galácticas + Juramento
             var facCard = CreateOrnateClanCard(
-                pt ? "◈ CONFLITO DAS 5 FACÇÕES GALÁCTICAS" : "◈ 5 GALACTIC FACTIONS CONFLICT",
+                pt ? "CONFLITO DAS 5 FACÇÕES GALÁCTICAS" : "5 GALACTIC FACTIONS CONFLICT",
                 prof.HasClanSynergy ? "+25% SINERGIA" : prof.RankLabel.ToUpperInvariant());
 
             var profInfo = new Label(prof.HasPledged
@@ -1299,7 +1299,7 @@ namespace PlanetDiscover.Presentation.UI
             left.Add(facCard);
 
             // Setores Disputados (6 setores)
-            var secCard = CreateOrnateClanCard(pt ? "◈ SETORES GALÁCTICOS DISPUTADOS" : "◈ CONTESTED GALACTIC SECTORS", $"{ov.Sectors.Count}");
+            var secCard = CreateOrnateClanCard(pt ? "SETORES GALÁCTICOS DISPUTADOS" : "CONTESTED GALACTIC SECTORS", $"{ov.Sectors.Count}");
             for (int i = 0; i < ov.Sectors.Count; i++)
             {
                 var s = ov.Sectors[i];
@@ -1328,7 +1328,7 @@ namespace PlanetDiscover.Presentation.UI
                 act.AddToClassList("pd-clantab-row");
                 act.Add(MakeClanBtn(pt ? "✦ ESCARAMUÇA" : "✦ SKIRMISH", "pd-clantab-btn--small", () =>
                     svc.ContributeToSector(sid, FactionContributionActionType.Skirmish, 0, (ok, msg) => { ShowClanTabToast(msg, !ok); RebuildClanTabShell(); })));
-                act.Add(MakeClanBtn(pt ? "◈ 500 SOB" : "◈ 500 SOB", "pd-clantab-btn--gold pd-clantab-btn--small", () =>
+                act.Add(MakeClanBtn(pt ? "500 SOB" : "500 SOB", "pd-clantab-btn--gold pd-clantab-btn--small", () =>
                     svc.ContributeToSector(sid, FactionContributionActionType.SupplyDrop, 500, (ok, msg) =>
                     {
                         ShowClanTabToast(msg, !ok);
@@ -1530,7 +1530,7 @@ namespace PlanetDiscover.Presentation.UI
                 nm.style.fontSize = 13.5f;
                 nm.style.unityFontStyleAndWeight = FontStyle.Bold;
                 nm.style.color = isMine ? new Color(1f, 0.94f, 0.68f, 1f) : new Color(0.95f, 0.97f, 1f, 1f);
-                var sub = new Label($"◈ {FactionConflictRules.GetFactionDisplayName(c.FactionId, pt)} · {c.MemberCount}/{c.MaxMembers} {(pt ? "membros" : "members")}");
+                var sub = new Label($"{FactionConflictRules.GetFactionDisplayName(c.FactionId, pt)} · {c.MemberCount}/{c.MaxMembers} {(pt ? "membros" : "members")}");
                 sub.AddToClassList("pd-clantab-muted-text");
                 nmCol.Add(nm);
                 nmCol.Add(sub);
@@ -1567,7 +1567,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (canEdit)
             {
-                var editCard = CreateOrnateClanCard(pt ? "◈ IDENTIDADE, MURAL & RECRUTAMENTO" : "◈ IDENTITY, MOTD & RECRUITMENT", OnlineChatAndClanRules.GetRoleLabel(state.MyRole, pt).ToUpperInvariant());
+                var editCard = CreateOrnateClanCard(pt ? "IDENTIDADE, MURAL & RECRUTAMENTO" : "IDENTITY, MOTD & RECRUITMENT", OnlineChatAndClanRules.GetRoleLabel(state.MyRole, pt).ToUpperInvariant());
 
                 editCard.Add(MakeFieldLabel(pt ? "MURAL DO CLÃ (MOTD)" : "CLAN MESSAGE OF THE DAY (MOTD)"));
                 var motdField = new TextField { value = _clanEditMotd, maxLength = OnlineChatAndClanRules.MaxMotdLength };
@@ -1629,7 +1629,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                var roCard = CreateOrnateClanCard(pt ? "◈ GESTÃO DO CLÃ" : "◈ CLAN MANAGEMENT", pt ? "SOMENTE LEITURA" : "READ ONLY");
+                var roCard = CreateOrnateClanCard(pt ? "GESTÃO DO CLÃ" : "CLAN MANAGEMENT", pt ? "SOMENTE LEITURA" : "READ ONLY");
                 var msg = new Label(pt
                     ? "Apenas o Líder e Oficiais podem alterar o estandarte, mural e política de recrutamento do Clã."
                     : "Only the Leader and Officers may edit the Clan banner, MOTD, and recruitment policy.");
@@ -1776,7 +1776,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private static Label BuildRolePill(ClanRole role, bool pt)
         {
-            string icon = role == ClanRole.Leader ? "★ " : (role == ClanRole.Officer ? "◆ " : (role == ClanRole.Veteran ? "◈ " : "• "));
+            string icon = role == ClanRole.Leader ? "★ " : (role == ClanRole.Officer ? "◆ " : (role == ClanRole.Veteran ? "✦ " : "• "));
             var pill = new Label(icon + OnlineChatAndClanRules.GetRoleLabel(role, pt).ToUpperInvariant());
             pill.AddToClassList("pd-clantab-role-pill");
             switch (role)

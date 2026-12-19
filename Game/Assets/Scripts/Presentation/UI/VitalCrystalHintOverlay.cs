@@ -60,7 +60,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Initialize(Font font)
         {
-            _font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _font = font ?? PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             var rt = (RectTransform)transform;
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;

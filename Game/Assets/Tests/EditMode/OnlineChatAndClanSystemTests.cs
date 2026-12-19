@@ -422,7 +422,7 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual(GlobalOnlineChatOverlay.WideDockHeight, wideSize.y, 0.01f);
 
             Vector2 collapsedSize = GlobalOnlineChatOverlay.GetExpectedDockSize(collapsed: true, expandedWide: true, panel1080);
-            Assert.AreEqual(GlobalOnlineChatOverlay.DefaultDockWidth, collapsedSize.x, 0.01f);
+            Assert.AreEqual(GlobalOnlineChatOverlay.CollapsedDockWidth, collapsedSize.x, 0.01f);
             Assert.AreEqual(GlobalOnlineChatOverlay.CollapsedDockHeight, collapsedSize.y, 0.01f);
 
             Vector2 clampedNeg = GlobalOnlineChatOverlay.ClampDockPosition(new Vector2(-240f, -90f), normalSize, panel1080);
@@ -457,20 +457,24 @@ namespace PlanetDiscover.Tests
                 Assert.IsFalse(overlay.HasCustomPosition);
                 Assert.IsTrue(overlay.IsOccupyingDefaultBottomLeft);
 
-                // Move o chat para o canto superior direito (fora da área inferior esquerda)
-                overlay.SetCustomPosition(new Vector2(1800f, 24f), persist: false);
+                // Move o ícone compacto escondido para o canto superior direito (fora da área inferior esquerda)
+                overlay.SetCustomPosition(new Vector2(1880f, 24f), persist: false);
                 Assert.IsTrue(overlay.HasCustomPosition);
                 Assert.IsFalse(overlay.IsOccupyingDefaultBottomLeft);
-                Assert.LessOrEqual(overlay.CustomDockPosition.x, 1920f - GlobalOnlineChatOverlay.DefaultDockWidth - GlobalOnlineChatOverlay.ScreenMarginPx + 0.01f);
+                Assert.LessOrEqual(overlay.CustomDockPosition.x, 1920f - GlobalOnlineChatOverlay.CollapsedDockWidth - GlobalOnlineChatOverlay.ScreenMarginPx + 0.01f);
                 Assert.AreEqual(24f, overlay.CustomDockPosition.y, 0.01f);
+
+                // Ao abrir o chat no tamanho padrão, deve re-clampar automaticamente sem sair da borda direita
+                overlay.SetCollapsed(false);
+                Assert.LessOrEqual(overlay.CustomDockPosition.x, 1920f - GlobalOnlineChatOverlay.DefaultDockWidth - GlobalOnlineChatOverlay.ScreenMarginPx + 0.01f);
 
                 // Ao ampliar (modo wide), deve re-clampar automaticamente sem sair da borda direita
                 overlay.SetExpandedWide(true);
                 Assert.LessOrEqual(overlay.CustomDockPosition.x, 1920f - GlobalOnlineChatOverlay.WideDockWidth - GlobalOnlineChatOverlay.ScreenMarginPx + 0.01f);
 
-                // Minimiza, encosta no rodapé direito e reexpande: deve subir automaticamente para caber inteiro
+                // Esconde no ícone compacto, encosta no rodapé direito e reexpande: deve subir automaticamente para caber inteiro
                 overlay.SetCollapsed(true);
-                overlay.SetCustomPosition(new Vector2(1700f, 1060f), persist: false);
+                overlay.SetCustomPosition(new Vector2(1870f, 1060f), persist: false);
                 Assert.LessOrEqual(overlay.CustomDockPosition.y, 1080f - GlobalOnlineChatOverlay.CollapsedDockHeight - GlobalOnlineChatOverlay.ScreenMarginPx + 0.01f);
 
                 overlay.SetCollapsed(false);
@@ -554,31 +558,57 @@ namespace PlanetDiscover.Tests
             try
             {
                 var btn = overlay.CollapseButton;
-                Assert.IsNotNull(btn, "Botão de minimizar do chat precisa existir.");
-                Assert.IsFalse(btn.focusable, "Botão de minimizar não pode manter foco para [ESPAÇO] no Voo Espacial não reabrir o chat.");
+                var mini = overlay.MiniLauncherButton;
+                Assert.IsNotNull(btn, "Botão de esconder do chat precisa existir.");
+                Assert.IsNotNull(mini, "Pequeno ícone móvel de reabrir o chat precisa existir.");
+                Assert.IsFalse(btn.focusable, "Botão de esconder não pode manter foco para [ESPAÇO] no Voo Espacial não reabrir o chat.");
+                Assert.IsFalse(mini.focusable, "Ícone móvel de abrir chat não pode manter foco para [ESPAÇO].");
 
-                bool hasShift = false;
-                bool hasAlt = false;
-                bool hasShiftAlt = false;
-                foreach (var act in btn.clickable.activators)
+                foreach (var targetBtn in new[] { btn, mini })
                 {
-                    if (act.button != UnityEngine.UIElements.MouseButton.LeftMouse) continue;
-                    if (act.modifiers == EventModifiers.Shift) hasShift = true;
-                    if (act.modifiers == EventModifiers.Alt) hasAlt = true;
-                    if (act.modifiers == (EventModifiers.Shift | EventModifiers.Alt)) hasShiftAlt = true;
+                    bool hasShift = false;
+                    bool hasAlt = false;
+                    bool hasShiftAlt = false;
+                    foreach (var act in targetBtn.clickable.activators)
+                    {
+                        if (act.button != UnityEngine.UIElements.MouseButton.LeftMouse) continue;
+                        if (act.modifiers == EventModifiers.Shift) hasShift = true;
+                        if (act.modifiers == EventModifiers.Alt) hasAlt = true;
+                        if (act.modifiers == (EventModifiers.Shift | EventModifiers.Alt)) hasShiftAlt = true;
+                    }
+
+                    Assert.IsTrue(hasShift, $"{targetBtn.name} precisa aceitar SHIFT+Clique (modo cursor livre da nave).");
+                    Assert.IsTrue(hasAlt, $"{targetBtn.name} precisa aceitar ALT+Clique (modo cursor livre da nave).");
+                    Assert.IsTrue(hasShiftAlt, $"{targetBtn.name} precisa aceitar SHIFT+ALT+Clique.");
                 }
 
-                Assert.IsTrue(hasShift, "Botão minimizar precisa aceitar SHIFT+Clique (modo cursor livre da nave).");
-                Assert.IsTrue(hasAlt, "Botão minimizar precisa aceitar ALT+Clique (modo cursor livre da nave).");
-                Assert.IsTrue(hasShiftAlt, "Botão minimizar precisa aceitar SHIFT+ALT+Clique.");
-
+                // Escondido: apenas o pequeno ícone móvel fica visível
                 overlay.SetCollapsed(true);
                 Assert.IsTrue(overlay.IsCollapsed);
-                Assert.AreEqual("▲", btn.text);
+                Assert.AreEqual("", btn.text, "Botão esconder deve usar ícone PNG real (sem seta Unicode crua).");
+                Assert.AreEqual(DisplayStyle.Flex, mini.style.display.value);
 
+                // Aberto: ícone móvel some e auto fade-out atua progressivamente quando inativo
                 overlay.SetCollapsed(false);
                 Assert.IsFalse(overlay.IsCollapsed);
-                Assert.AreEqual("▼", btn.text);
+                Assert.AreEqual(DisplayStyle.None, mini.style.display.value);
+                Assert.AreEqual(1f, overlay.CurrentChromeAlpha, 0.01f);
+                Assert.AreEqual(1f, overlay.CurrentFeedAlpha, 0.01f);
+
+                // Após ChromeIdleFadeDelaySeconds + ~1s: chrome some, feed limpo continua legível
+                overlay.StepAutoFadeForTests(GlobalOnlineChatOverlay.ChromeIdleFadeDelaySeconds + 1.5f);
+                Assert.Less(overlay.CurrentChromeAlpha, 0.05f, "Cabeçalho e barra de entrada devem fazer fade-out quando o chat não está em uso.");
+                Assert.Greater(overlay.CurrentFeedAlpha, 0.90f, "Mensagens flutuantes devem continuar legíveis antes do fade-out final.");
+
+                // Após FeedIdleFadeDelaySeconds + ~1s: feed também faz fade-out completo
+                overlay.StepAutoFadeForTests(GlobalOnlineChatOverlay.FeedIdleFadeDelaySeconds);
+                Assert.IsTrue(overlay.IsIdleFaded, "Chat aberto sem uso deve fazer fade-out completo automaticamente.");
+
+                // Atividade do jogador acorda imediatamente chrome e feed
+                overlay.NotifyUserActivity(includeChrome: true);
+                overlay.StepAutoFadeForTests(0.5f);
+                Assert.Greater(overlay.CurrentChromeAlpha, 0.95f);
+                Assert.Greater(overlay.CurrentFeedAlpha, 0.95f);
             }
             finally
             {

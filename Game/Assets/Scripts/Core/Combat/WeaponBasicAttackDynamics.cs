@@ -76,6 +76,9 @@ namespace PlanetDiscover.Core.Combat
         /// <summary>Escala base visual do projétil 3D.</summary>
         public float VisualScale { get; set; } = 1.0f;
 
+        /// <summary>True para Rifles de 2 mãos: dispara feixe contínuo de plasma vermelho-carmesim envolto em raios elétricos vermelho-dourados.</summary>
+        public bool UsesCrimsonLightningBeam { get; set; }
+
         // Paleta RGB pura (0..1) para manter PlanetDiscover.Core livre de UnityEngine
         public float CoreR { get; set; } = 1.0f;
         public float CoreG { get; set; } = 0.96f;
@@ -88,6 +91,92 @@ namespace PlanetDiscover.Core.Combat
         public float SecondaryR { get; set; } = 0.35f;
         public float SecondaryG { get; set; } = 0.88f;
         public float SecondaryB { get; set; } = 1.0f;
+    }
+
+    /// <summary>
+    /// Regras puras (C# sem UnityEngine) do feixe de raios vermelho-carmesim dos Rifles de 2 mãos no ataque básico:
+    /// - Feixe central incandescente branco-ouro envolto em aura de plasma vermelho-carmesim + feixe gêmeo convergente;
+    /// - 5 arcos de raios elétricos serpenteantes (3 carmesim-escarlate + 2 âmbar-dourado incandescente) que nascem
+    ///   exatamente na boca do cano (<c>t = 0</c>) e convergem no impacto (<c>t = 1</c>).
+    /// </summary>
+    public static class CrimsonRifleBeamRules
+    {
+        public const float BeamHoldAfterImpactSeconds = 0.24f;
+        public const int LightningArcCountNormal = 5;
+        public const int LightningArcCountLowSpec = 3;
+        public const int SegmentsPerArc = 16;
+        public const float JitterIntervalSeconds = 0.032f;
+
+        public const float CoreBeamStartWidth = 0.115f;
+        public const float CoreBeamEndWidth = 0.068f;
+        public const float AuraBeamStartWidth = 0.34f;
+        public const float AuraBeamEndWidth = 0.20f;
+        public const float TwinBeamStartWidth = 0.062f;
+        public const float TwinBeamEndWidth = 0.034f;
+
+        public static int ResolveArcCount(bool lowSpec)
+            => lowSpec ? LightningArcCountLowSpec : LightningArcCountNormal;
+
+        /// <summary>
+        /// Calcula o deslocamento lateral e vertical (em metros) de um ponto ao longo de um raio elétrico
+        /// vermelho/dourado para <paramref name="tNormalized"/> em [0, 1].
+        /// Sempre retorna (0, 0) nas extremidades (boca do rifle e alvo) para conexão perfeita.
+        /// </summary>
+        public static void EvaluateLightningArcOffset(
+            int arcIndex,
+            float tNormalized,
+            float distanceMeters,
+            float timePhase,
+            out float rightOffset,
+            out float upOffset)
+        {
+            float t = tNormalized < 0f ? 0f : (tNormalized > 1f ? 1f : tNormalized);
+            if (t <= 0.0001f || t >= 0.9999f)
+            {
+                rightOffset = 0f;
+                upOffset = 0f;
+                return;
+            }
+
+            // Envelope suave que prende o raio exatamente na boca do cano e no ponto de impacto
+            float env = (float)Math.Pow(Math.Sin(t * Math.PI), 0.78);
+            float distScale = distanceMeters / 8.0f;
+            if (distScale < 0.55f) distScale = 0.55f;
+            else if (distScale > 1.38f) distScale = 1.38f;
+
+            // Arcos externos (carmesim) abrem mais largo; arcos dourados serpenteiam mais próximos do feixe quente
+            bool isGoldFilament = arcIndex >= 3;
+            float baseRadius = isGoldFilament
+                ? (0.20f + (arcIndex - 3) * 0.08f)
+                : (0.26f + arcIndex * 0.11f);
+            float amp = baseRadius * distScale * env;
+
+            // Mistura onda helicoidal + estalos elétricos angulares determinísticos (zero alocação)
+            float angleSeed = arcIndex * 1.91f + timePhase * (isGoldFilament ? 9.5f : 7.8f);
+            float spiralAngle = t * (5.2f + arcIndex * 1.65f) + angleSeed;
+            float jagA = (float)Math.Sin(t * (27.0f + arcIndex * 7.3f) + timePhase * 21.0f + arcIndex * 2.4f);
+            float jagB = (float)Math.Cos(t * (43.0f + arcIndex * 5.9f) - timePhase * 17.5f + arcIndex * 4.1f);
+            float jaggedPulse = 0.58f + 0.42f * (jagA * 0.65f + jagB * 0.35f);
+
+            rightOffset = (float)Math.Cos(spiralAngle) * amp * jaggedPulse + jagA * amp * 0.32f;
+            upOffset = (float)Math.Sin(spiralAngle) * amp * jaggedPulse * 0.82f + jagB * amp * 0.28f;
+        }
+
+        /// <summary>
+        /// Offset do feixe gêmeo secundário paralelo que sai próximo à boca do rifle e converge no alvo.
+        /// </summary>
+        public static void EvaluateTwinBeamOffset(
+            float tNormalized,
+            float sideSign,
+            out float rightOffset,
+            out float upOffset)
+        {
+            float t = tNormalized < 0f ? 0f : (tNormalized > 1f ? 1f : tNormalized);
+            float converge = (float)Math.Pow(1f - t, 0.85);
+            float sign = sideSign >= 0f ? 1f : -1f;
+            rightOffset = 0.12f * converge * sign;
+            upOffset = -0.09f * converge + 0.04f * (float)Math.Sin(t * Math.PI);
+        }
     }
 
     /// <summary>
@@ -140,7 +229,8 @@ namespace PlanetDiscover.Core.Combat
             {
                 var fallbackCategory = InferDefaultCategory(fallbackKind);
                 int fallbackBonus = InferDefaultBonusRange(fallbackKind);
-                return ResolveForWeaponKind(fallbackKind, fallbackCategory, fallbackBonus);
+                bool fallbackTwoHanded = fallbackCategory == WeaponCombatCategory.TwoHandRanged || fallbackCategory == WeaponCombatCategory.TwoHandMelee;
+                return ResolveForWeaponKind(fallbackKind, fallbackCategory, fallbackBonus, fallbackTwoHanded);
             }
 
             return BuildMeleeProfile(WeaponKind.Sword, 0, twoHanded: false);
@@ -182,6 +272,7 @@ namespace PlanetDiscover.Core.Combat
                     return new WeaponBasicAttackProfile
                     {
                         WeaponKind = WeaponKind.Bow,
+                        IsTwoHanded = true,
                         ProjectileKind = WeaponBasicProjectileKind.Arrow,
                         ReachMeters = Clamp(13.5f + rangeBonus * 0.75f, 13.5f, 19.0f),
                         ProjectileSpeed = 30.0f,
@@ -202,11 +293,17 @@ namespace PlanetDiscover.Core.Combat
                         SecondaryR = 0.45f, SecondaryG = 0.92f, SecondaryB = 1.0f
                     };
 
-                // ==================== RIFLE / CANHÃO: TIRO DE LUZ DE PLASMA VOA ====================
+                // ==================== RIFLE / CANHÃO DE 2 MÃOS: FEIXE VERMELHO-CARMESIM COM RAIOS ELÉTRICOS ====================
                 case WeaponKind.Rifle:
+                {
+                    bool isTwoHandedRifle = twoHanded
+                        || category == WeaponCombatCategory.TwoHandRanged
+                        || category == WeaponCombatCategory.None;
                     return new WeaponBasicAttackProfile
                     {
                         WeaponKind = WeaponKind.Rifle,
+                        IsTwoHanded = isTwoHandedRifle,
+                        UsesCrimsonLightningBeam = isTwoHandedRifle,
                         ProjectileKind = WeaponBasicProjectileKind.PlasmaBolt,
                         ReachMeters = Clamp(14.0f + rangeBonus * 0.75f, 14.0f, 20.0f),
                         ProjectileSpeed = 45.0f,
@@ -221,11 +318,19 @@ namespace PlanetDiscover.Core.Combat
                         ImpactElement = ElementType.Lightning,
                         UsesMagicStat = false,
                         PreferredClipHint = "Rifle_Fire",
-                        VisualScale = 1.12f,
-                        CoreR = 0.96f, CoreG = 1.0f, CoreB = 1.0f,
-                        PrimaryR = 0.14f, PrimaryG = 0.90f, PrimaryB = 1.0f,
-                        SecondaryR = 0.06f, SecondaryG = 0.48f, SecondaryB = 1.0f
+                        VisualScale = isTwoHandedRifle ? 1.18f : 1.12f,
+                        // Rifles de 2 mãos: núcleo branco-dourado incandescente + feixe/raios vermelho-carmesim + filamentos âmbar-laranja
+                        CoreR = isTwoHandedRifle ? 1.00f : 0.96f,
+                        CoreG = isTwoHandedRifle ? 0.94f : 1.00f,
+                        CoreB = isTwoHandedRifle ? 0.76f : 1.00f,
+                        PrimaryR = isTwoHandedRifle ? 1.00f : 0.14f,
+                        PrimaryG = isTwoHandedRifle ? 0.14f : 0.90f,
+                        PrimaryB = isTwoHandedRifle ? 0.08f : 1.00f,
+                        SecondaryR = isTwoHandedRifle ? 1.00f : 0.06f,
+                        SecondaryG = isTwoHandedRifle ? 0.56f : 0.48f,
+                        SecondaryB = isTwoHandedRifle ? 0.12f : 1.00f
                     };
+                }
 
                 // ==================== PISTOLAS DUPLAS: RAJADA DUPLA DE LUZ DE PLASMA ====================
                 case WeaponKind.DualPistols:

@@ -594,8 +594,8 @@ namespace PlanetDiscover.Core.World
                     {
                         DamageMultiplier = 1.0f + bonus,
                         Affinity = WetElementalAffinity.Boosted,
-                        ShortTagPt = $"⚡ MOLHADO +{pct}%",
-                        ShortTagEn = $"⚡ WET +{pct}%"
+                        ShortTagPt = $"MOLHADO +{pct}%",
+                        ShortTagEn = $"WET +{pct}%"
                     };
                 }
 
@@ -607,8 +607,8 @@ namespace PlanetDiscover.Core.World
                     {
                         DamageMultiplier = 1.0f + bonus,
                         Affinity = WetElementalAffinity.Boosted,
-                        ShortTagPt = $"💧 MOLHADO +{pct}%",
-                        ShortTagEn = $"💧 WET +{pct}%"
+                        ShortTagPt = $"MOLHADO +{pct}%",
+                        ShortTagEn = $"WET +{pct}%"
                     };
                 }
 
@@ -620,8 +620,8 @@ namespace PlanetDiscover.Core.World
                     {
                         DamageMultiplier = 1.0f + bonus,
                         Affinity = WetElementalAffinity.Boosted,
-                        ShortTagPt = $"❄ MOLHADO +{pct}%",
-                        ShortTagEn = $"❄ WET +{pct}%"
+                        ShortTagPt = $"MOLHADO +{pct}%",
+                        ShortTagEn = $"WET +{pct}%"
                     };
                 }
 
@@ -633,8 +633,8 @@ namespace PlanetDiscover.Core.World
                     {
                         DamageMultiplier = Math.Max(0.50f, 1.0f - penalty),
                         Affinity = WetElementalAffinity.Dampened,
-                        ShortTagPt = $"🔥 MOLHADO -{pct}%",
-                        ShortTagEn = $"🔥 WET -{pct}%"
+                        ShortTagPt = $"MOLHADO -{pct}%",
+                        ShortTagEn = $"WET -{pct}%"
                     };
                 }
 
@@ -646,8 +646,8 @@ namespace PlanetDiscover.Core.World
                     {
                         DamageMultiplier = Math.Max(0.75f, 1.0f - penalty),
                         Affinity = WetElementalAffinity.Dampened,
-                        ShortTagPt = $"☀ ÚMIDO -{pct}%",
-                        ShortTagEn = $"☀ DAMP -{pct}%"
+                        ShortTagPt = $"ÚMIDO -{pct}%",
+                        ShortTagEn = $"DAMP -{pct}%"
                     };
                 }
 

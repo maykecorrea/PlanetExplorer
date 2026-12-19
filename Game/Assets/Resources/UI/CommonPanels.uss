@@ -6,6 +6,7 @@
     height: 100%;
     flex-grow: 1;
     position: relative;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
 }
 
@@ -127,6 +128,7 @@
 }
 
 .pd-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 24px;
     color: #F2DC96;

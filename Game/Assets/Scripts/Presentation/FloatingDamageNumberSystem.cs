@@ -1,5 +1,7 @@
 using System;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.World;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -68,6 +70,19 @@ namespace PlanetDiscover.Presentation
         private bool _isCritical;
         private bool _isHeadshot;
         private string _customLabel;
+        private RelativeArc? _attackArc;
+        private PositionalHitTier _positionalTier;
+        private Transform _posTagRoot;
+        private TextMesh _posTagMain;
+        private TextMesh[] _posTagGlows;
+        private TextMesh[] _posTagOutlines;
+        private Color _posTagColor = Color.white;
+        private Color _posTagGlowColor = Color.white;
+        private Color _posTagOutlineColor = new Color(0.04f, 0.03f, 0.06f, 0.96f);
+        private float _posTagGlowBaseAlpha;
+
+        private static Font _cachedCjkTagFont;
+        private static Font _cachedArabicTagFont;
 
         public DamagePopupKind Kind => _kind;
         public Color MainColor => _mainColor;
@@ -76,6 +91,13 @@ namespace PlanetDiscover.Presentation
         public DamagePopupCategory Category => _style.Category;
         public int Amount => _amount;
         public bool IsMergeable => _mergeable;
+        public RelativeArc? AttackArc => _attackArc;
+        public PositionalHitTier PositionalTier => _positionalTier;
+        public string PositionalTagText => _posTagMain != null ? _posTagMain.text : string.Empty;
+        public bool HasPositionalTag => _posTagMain != null && !string.IsNullOrEmpty(_posTagMain.text);
+        public Color PositionalTagColor => _posTagColor;
+        public Color PositionalTagGlowColor => _posTagGlowColor;
+        public float PositionalTagLocalY => _posTagRoot != null ? _posTagRoot.localPosition.y : 0f;
 
         private static int _scatterCounter;
         private static readonly Vector2[] OutlineOffsets =
@@ -88,6 +110,22 @@ namespace PlanetDiscover.Presentation
             new Vector2( 0.016f, -0.016f),
             new Vector2(-0.016f,  0.016f),
             new Vector2( 0.016f,  0.016f)
+        };
+
+        private static readonly Vector2[] PositionalGlowOffsets =
+        {
+            new Vector2(-0.026f,  0.012f),
+            new Vector2( 0.026f,  0.012f),
+            new Vector2(-0.026f, -0.012f),
+            new Vector2( 0.026f, -0.012f)
+        };
+
+        private static readonly Vector2[] PositionalOutlineOffsets =
+        {
+            new Vector2(-0.016f,  0.000f),
+            new Vector2( 0.016f,  0.000f),
+            new Vector2( 0.000f, -0.016f),
+            new Vector2( 0.000f,  0.016f)
         };
 
         /// <summary>
@@ -188,9 +226,10 @@ namespace PlanetDiscover.Presentation
             bool isCritical = false,
             bool isHeadshot = false,
             string customLabel = null,
-            bool mergeTicks = false)
+            bool mergeTicks = false,
+            RelativeArc? attackArc = null)
         {
-            if (mergeTicks && string.IsNullOrEmpty(customLabel) && !isCritical && !isHeadshot)
+            if (mergeTicks && string.IsNullOrEmpty(customLabel) && !isCritical && !isHeadshot && !attackArc.HasValue)
             {
                 var stacked = TryMergeIntoLive(worldPos, amount, kind);
                 if (stacked != null) return stacked;
@@ -198,7 +237,7 @@ namespace PlanetDiscover.Presentation
 
             var go = new GameObject($"FloatingDamage_{kind}_{(string.IsNullOrEmpty(customLabel) ? amount.ToString() : customLabel)}");
             var popup = go.AddComponent<FloatingDamageNumberSystem>();
-            popup.Initialize(worldPos, amount, kind, isCritical, isHeadshot, customLabel, mergeTicks);
+            popup.Initialize(worldPos, amount, kind, isCritical, isHeadshot, customLabel, mergeTicks, attackArc);
             return popup;
         }
 
@@ -245,7 +284,7 @@ namespace PlanetDiscover.Presentation
                          && (ev.IsPoison || kind == DamagePopupKind.Fire || kind == DamagePopupKind.Ice
                              || kind == DamagePopupKind.Lightning || kind == DamagePopupKind.Poison
                              || kind == DamagePopupKind.Cosmic);
-            return Spawn(worldPos, ev.Amount, kind, ev.IsCritical, ev.IsHeadshot, ev.CustomLabel, merge);
+            return Spawn(worldPos, ev.Amount, kind, ev.IsCritical, ev.IsHeadshot, ev.CustomLabel, merge, ev.AttackArc);
         }
 
         /// <summary>
@@ -274,11 +313,13 @@ namespace PlanetDiscover.Presentation
             bool isCritical,
             bool isHeadshot,
             string customLabel,
-            bool mergeTicks)
+            bool mergeTicks,
+            RelativeArc? attackArc = null)
         {
             _kind = kind;
             _amount = amount;
-            _mergeable = mergeTicks && string.IsNullOrEmpty(customLabel) && !isCritical && !isHeadshot;
+            _attackArc = attackArc;
+            _mergeable = mergeTicks && string.IsNullOrEmpty(customLabel) && !isCritical && !isHeadshot && !attackArc.HasValue;
             _mergeAnchor = worldPos;
             _isCritical = isCritical;
             _isHeadshot = isHeadshot;
@@ -295,7 +336,7 @@ namespace PlanetDiscover.Presentation
                 isNonDamageCategory: _style.Category != DamagePopupCategory.Critical,
                 hasCustomLabel: !string.IsNullOrEmpty(customLabel)))
             {
-                PlanetDiscover.Presentation.UI.CriticalHitImpactBannerOverlay.TriggerCritical(isHeadshot);
+                PlanetDiscover.Presentation.UI.CriticalHitImpactBannerOverlay.TriggerCritical(isHeadshot, attackArc: attackArc);
             }
 
             // Pequena dispersão lateral alternada para múltiplos hits simultâneos nunca ficarem empilhados
@@ -330,26 +371,138 @@ namespace PlanetDiscover.Presentation
                 _outlineTexts[i] = CreateTextLayer($"Outline_{i}", display, outlineCol, off, sortingOrder: 319);
             }
 
+            bool isNonDamageCategory = _style.Category == DamagePopupCategory.Heal
+                                       || _style.Category == DamagePopupCategory.Status
+                                       || _style.Category == DamagePopupCategory.Defensive;
+            if (attackArc.HasValue && PositionalAttackTagRules.ShouldAttachPositionalTag(amount, isNonDamageCategory, !string.IsNullOrEmpty(customLabel)))
+            {
+                var lang = GameSettingsManager.CurrentLanguage;
+                var tagSpec = PositionalAttackTagRules.ResolveTag(attackArc.Value, isCritical, isHeadshot, lang);
+                if (tagSpec.HasTag)
+                {
+                    _positionalTier = tagSpec.Tier;
+                    _baseScale *= tagSpec.PopupScaleBoost;
+                    BuildPositionalTagLayers(tagSpec, lang);
+                }
+            }
+
             FaceActiveCamera();
             transform.localScale = Vector3.one * (_baseScale * 0.55f);
         }
 
+        private void BuildPositionalTagLayers(PositionalHitTagSpec spec, GameLanguage language)
+        {
+            var rootGo = new GameObject("PositionalTag");
+            rootGo.transform.SetParent(transform, false);
+            rootGo.transform.localPosition = new Vector3(0f, spec.VerticalOffset, -0.006f);
+            rootGo.transform.localRotation = Quaternion.identity;
+            rootGo.transform.localScale = Vector3.one;
+            _posTagRoot = rootGo.transform;
+
+            _posTagColor = new Color(spec.TextR, spec.TextG, spec.TextB, 1f);
+            _posTagGlowColor = new Color(spec.GlowR, spec.GlowG, spec.GlowB, spec.GlowAlpha);
+            _posTagGlowBaseAlpha = spec.GlowAlpha;
+            _posTagOutlineColor = new Color(spec.OutlineR, spec.OutlineG, spec.OutlineB, 0.96f);
+
+            Font tagFont = ResolvePositionalTagFont(language);
+            FontStyle fontStyle = spec.Italic ? FontStyle.BoldAndItalic : FontStyle.Bold;
+            float charSize = 0.054f * spec.RelativeScale;
+
+            _posTagMain = CreateChildTextLayer(
+                _posTagRoot, "PositionalTagMain", spec.Text, _posTagColor,
+                Vector3.zero, sortingOrder: 323, tagFont, 64, charSize, fontStyle);
+
+            // Halo luminoso incandescente (4 pontos nos modos normal/alto, 2 pontos no modo leve)
+            int glowCount = PerformanceProfile.IsLowSpec ? 2 : PositionalGlowOffsets.Length;
+            float glowSpread = spec.IsCritical ? 1.0f : 0.68f;
+            _posTagGlows = new TextMesh[glowCount];
+            for (int i = 0; i < glowCount; i++)
+            {
+                Vector3 gOff = new Vector3(
+                    PositionalGlowOffsets[i].x * glowSpread,
+                    PositionalGlowOffsets[i].y * glowSpread,
+                    0.006f);
+                _posTagGlows[i] = CreateChildTextLayer(
+                    _posTagRoot, $"PositionalTagGlow_{i}", spec.Text, _posTagGlowColor,
+                    gOff, sortingOrder: 322, tagFont, 64, charSize, fontStyle);
+            }
+
+            // Contorno escuro fino de contraste atrás do halo para leitura nítida sobre céu, neve ou lava
+            int outlineCount = PerformanceProfile.IsLowSpec ? 2 : PositionalOutlineOffsets.Length;
+            _posTagOutlines = new TextMesh[outlineCount];
+            for (int i = 0; i < outlineCount; i++)
+            {
+                Vector3 oOff = new Vector3(
+                    PositionalOutlineOffsets[i].x,
+                    PositionalOutlineOffsets[i].y,
+                    0.014f);
+                _posTagOutlines[i] = CreateChildTextLayer(
+                    _posTagRoot, $"PositionalTagOutline_{i}", spec.Text, _posTagOutlineColor,
+                    oOff, sortingOrder: 321, tagFont, 64, charSize, fontStyle);
+            }
+        }
+
+        private static Font ResolvePositionalTagFont(GameLanguage lang)
+        {
+            if (lang == GameLanguage.CH)
+            {
+                if (_cachedCjkTagFont == null)
+                    _cachedCjkTagFont = TryCreateDynamicOsFont(new[] { "Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "WenQuanYi Zen Hei", "Segoe UI", "Arial" });
+                return _cachedCjkTagFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            }
+            if (lang == GameLanguage.AR)
+            {
+                if (_cachedArabicTagFont == null)
+                    _cachedArabicTagFont = TryCreateDynamicOsFont(new[] { "Segoe UI", "Tahoma", "Arial", "Noto Sans Arabic", "DejaVu Sans" });
+                return _cachedArabicTagFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            }
+            return PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont
+                   ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        private static Font TryCreateDynamicOsFont(string[] candidates)
+        {
+            try
+            {
+                return Font.CreateDynamicFontFromOSFont(candidates, 48);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private TextMesh CreateTextLayer(string layerName, string text, Color color, Vector3 localOffset, int sortingOrder)
         {
+            var cosmicFont = PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont;
+            return CreateChildTextLayer(transform, layerName, text, color, localOffset, sortingOrder, cosmicFont, 68, 0.054f, FontStyle.Bold);
+        }
+
+        private static TextMesh CreateChildTextLayer(
+            Transform parent,
+            string layerName,
+            string text,
+            Color color,
+            Vector3 localOffset,
+            int sortingOrder,
+            Font font,
+            int fontSize,
+            float characterSize,
+            FontStyle fontStyle)
+        {
             var child = new GameObject(layerName);
-            child.transform.SetParent(transform, false);
+            child.transform.SetParent(parent, false);
             child.transform.localPosition = localOffset;
             child.transform.localRotation = Quaternion.identity;
             child.transform.localScale = Vector3.one;
 
             var tm = child.AddComponent<TextMesh>();
-            var cosmicFont = PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont;
-            if (cosmicFont != null)
-                tm.font = cosmicFont;
+            if (font != null)
+                tm.font = font;
             tm.text = text;
-            tm.fontSize = 68;
-            tm.characterSize = 0.054f;
-            tm.fontStyle = FontStyle.Bold;
+            tm.fontSize = fontSize;
+            tm.characterSize = characterSize;
+            tm.fontStyle = fontStyle;
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
             tm.color = color;
@@ -358,8 +511,8 @@ namespace PlanetDiscover.Presentation
             var mr = child.GetComponent<MeshRenderer>();
             if (mr != null)
             {
-                if (cosmicFont != null && cosmicFont.material != null)
-                    mr.sharedMaterial = cosmicFont.material;
+                if (font != null && font.material != null)
+                    mr.sharedMaterial = font.material;
                 mr.sortingOrder = sortingOrder;
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 mr.receiveShadows = false;
@@ -457,6 +610,49 @@ namespace PlanetDiscover.Presentation
                 {
                     if (_outlineTexts[i] != null)
                         _outlineTexts[i].color = oc;
+                }
+            }
+
+            if (_posTagRoot != null)
+            {
+                // Slash-in cinético para tags de crítico posicional (BACK / FLANK / FRONT CRITICAL)
+                if (_isCritical || _isHeadshot)
+                {
+                    float punchP = Mathf.Clamp01(_elapsed / 0.14f);
+                    float easeOut = 1f - (1f - punchP) * (1f - punchP);
+                    float sx = Mathf.Lerp(1.24f, 1.0f, easeOut);
+                    float sy = Mathf.Lerp(0.86f, 1.0f, easeOut);
+                    _posTagRoot.localScale = new Vector3(sx, sy, 1f);
+                }
+
+                if (_posTagMain != null)
+                {
+                    Color pc = _posTagColor;
+                    pc.a = alpha;
+                    _posTagMain.color = pc;
+                }
+                if (_posTagGlows != null)
+                {
+                    float glowPulse = (_isCritical || _isHeadshot)
+                        ? (0.88f + 0.12f * Mathf.Sin(_elapsed * 22f))
+                        : 1f;
+                    Color gc = _posTagGlowColor;
+                    gc.a = Mathf.Clamp01(alpha * _posTagGlowBaseAlpha * glowPulse);
+                    for (int i = 0; i < _posTagGlows.Length; i++)
+                    {
+                        if (_posTagGlows[i] != null)
+                            _posTagGlows[i].color = gc;
+                    }
+                }
+                if (_posTagOutlines != null)
+                {
+                    Color poc = _posTagOutlineColor;
+                    poc.a = alpha * 0.96f;
+                    for (int i = 0; i < _posTagOutlines.Length; i++)
+                    {
+                        if (_posTagOutlines[i] != null)
+                            _posTagOutlines[i].color = poc;
+                    }
                 }
             }
 

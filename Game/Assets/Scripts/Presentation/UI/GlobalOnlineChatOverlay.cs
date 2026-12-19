@@ -13,14 +13,10 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Dock persistente AAA do Chat Global Online com 3 abas oficiais:
-    /// <c>CHAT</c> (Global) · <c>TRADE</c> (Comércio com vínculo de item da mochila + preço em Soberanos) · <c>CLAN</c> (Privado do Clã),
-    /// mais botão rápido <c>⚔ CLÃ</c> que abre o <see cref="ClanManagementModalPanel"/>.
-    ///
-    /// - Reutiliza o tema global <see cref="GlobalCosmicChatTheme"/> + <c>UI/GlobalOnlineChatAndClans.uss</c>;
-    /// - Posicionado no canto inferior esquerdo acima da Barra de EXP Cósmica sem cobrir HP/MP, minimapa ou party;
-    /// - Trava teclas de gameplay (<see cref="UIInputBlocker"/>) apenas enquanto o jogador está digitando no campo;
-    /// - Oculta-se automaticamente em telas de Login/Idioma, Cutscenes de Vídeo e modais Full Screen.
+    /// Dock persistente AAA clean e sem fundo do Chat Global Online com 3 abas oficiais:
+    /// <c>CHAT</c> (Global) · <c>TRADE</c> (Comércio com vínculo de item + preço em Soberanos) · <c>CLAN</c> (Privado do Clã),
+    /// botão rápido <c>CLÃ</c> que abre o <see cref="ClanManagementModalPanel"/>, botão de esconder completamente o chat
+    /// reduzindo-o a um único pequeno ícone móvel (<c>44×44</c>, clique abre / arraste move) e fade-out automático quando inativo.
     /// </summary>
     public sealed class GlobalOnlineChatOverlay : MonoBehaviour
     {
@@ -31,14 +27,24 @@ namespace PlanetDiscover.Presentation.UI
         private const string PrefCustomPosEnabled = "pd_chat_dock_pos_custom";
         private const string PrefCustomPosX = "pd_chat_dock_pos_x";
         private const string PrefCustomPosY = "pd_chat_dock_pos_y";
-        public const float DefaultDockWidth = 556f;
-        public const float DefaultDockHeight = 376f;
-        public const float WideDockWidth = 740f;
-        public const float WideDockHeight = 500f;
-        public const float CollapsedDockHeight = 46f;
+        public const float DefaultDockWidth = 520f;
+        public const float DefaultDockHeight = 320f;
+        public const float WideDockWidth = 680f;
+        public const float WideDockHeight = 452f;
+        public const float CollapsedDockWidth = 44f;
+        public const float CollapsedDockHeight = 44f;
         public const float DefaultLeftPx = 16f;
         public const float DefaultBottomPx = 88f;
         public const float ScreenMarginPx = 8f;
+
+        // Auto fade-out suave quando o chat aberto não está sendo utilizado
+        public const float ChromeIdleFadeDelaySeconds = 4.5f;
+        public const float FeedIdleFadeDelaySeconds = 9.0f;
+        public const float FadeInSpeed = 6.5f;
+        public const float FadeOutSpeed = 1.4f;
+        public const float MiniLauncherIdleAlpha = 0.46f;
+        private const float MiniLauncherDragThresholdSqr = 25f;
+
         private const float ExpandedPollSeconds = 2.6f;
         private const float CollapsedPollSeconds = 6.0f;
         private const float AutoTutorialDelaySeconds = 4f;
@@ -54,18 +60,23 @@ namespace PlanetDiscover.Presentation.UI
         private StyleSheet _sheet;
 
         private VisualElement _dock;
+        private Button _miniLauncherBtn;
+        private VisualElement _miniLauncherIcon;
+        private Label _miniUnreadBadge;
         private VisualElement _header;
         private VisualElement _dragHandle;
         private Button _tabChatBtn;
         private Button _tabTradeBtn;
         private Button _tabClanBtn;
+        private VisualElement _onlinePillWrap;
         private Label _onlinePill;
         private Button _clanModalBtn;
         private VisualElement _clanBtnIcon;
         private Label _clanBtnLabel;
         private Button _resizeBtn;
-        private VisualElement _resizeGlyph;
+        private VisualElement _resizeIcon;
         private Button _collapseBtn;
+        private VisualElement _collapseIcon;
         private VisualElement _channelStrip;
         private Label _channelTitleLabel;
         private Label _channelHintLabel;
@@ -98,7 +109,17 @@ namespace PlanetDiscover.Presentation.UI
         private float _pollTimer;
         private int _pollCursor;
 
-        // Estado de arraste livre da janela do chat pela tela inteira
+        // Estado de auto fade-out e hover
+        private bool _isPointerOverDock;
+        private float _chromeIdleSeconds;
+        private float _feedIdleSeconds;
+        private float _chromeAlpha = 1f;
+        private float _feedAlpha = 1f;
+        private float _miniLauncherAlpha = MiniLauncherIdleAlpha;
+        private int _lastActiveFeedCount;
+        private long _lastActiveFeedLastId;
+
+        // Estado de arraste livre da janela e do pequeno ícone móvel pela tela inteira
         private bool _hasCustomPosition;
         private Vector2 _customDockPos;
         private bool _isDragging;
@@ -106,6 +127,12 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _dragCaptureTarget;
         private Vector2 _dragStartPointerPanel;
         private Vector2 _dragStartDockPos;
+        private bool _miniPressPending;
+        private int _miniPressPointerId = -1;
+        private Vector2 _miniPressStartPointerPanel;
+        private Vector2 _miniPressStartDockPos;
+        private bool _miniDidDrag;
+        private int _suppressMiniClickFrame = -1;
 
         // Estado do item linkado na aba TRADE
         private string _linkedTradeItemId = "";
@@ -121,6 +148,11 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsDragging => _isDragging;
         public bool IsTutorialOpen => _tutorial != null && _tutorial.IsOpen;
         public Button CollapseButton => _collapseBtn;
+        public Button MiniLauncherButton => _miniLauncherBtn;
+        public float CurrentChromeAlpha => _chromeAlpha;
+        public float CurrentFeedAlpha => _feedAlpha;
+        public float CurrentMiniLauncherAlpha => _miniLauncherAlpha;
+        public bool IsIdleFaded => !_collapsed && _chromeAlpha < 0.05f && _feedAlpha < 0.05f;
 
         /// <summary>
         /// Indica se o chat ocupa a zona padrão inferior esquerda (usado pelo card de telemetria espacial
@@ -138,8 +170,11 @@ namespace PlanetDiscover.Presentation.UI
 
         public static Vector2 GetExpectedDockSize(bool collapsed, bool expandedWide, Vector2 panelSize)
         {
-            float baseW = (!collapsed && expandedWide) ? WideDockWidth : DefaultDockWidth;
-            float baseH = collapsed ? CollapsedDockHeight : (expandedWide ? WideDockHeight : DefaultDockHeight);
+            if (collapsed)
+                return new Vector2(CollapsedDockWidth, CollapsedDockHeight);
+
+            float baseW = expandedWide ? WideDockWidth : DefaultDockWidth;
+            float baseH = expandedWide ? WideDockHeight : DefaultDockHeight;
             float maxW = panelSize.x > 1f ? Mathf.Max(220f, panelSize.x * 0.92f) : baseW;
             float maxH = panelSize.y > 1f ? Mathf.Max(CollapsedDockHeight, panelSize.y * 0.76f) : baseH;
             return new Vector2(Mathf.Min(baseW, maxW), Mathf.Min(baseH, maxH));
@@ -248,6 +283,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_service == null) BindService(OnlineSocialService.Instance);
             _service.SetActiveChannel(channel);
             if (expandIfCollapsed && _collapsed) SetCollapsed(false);
+            NotifyUserActivity(includeChrome: true);
             _service.PollChannel(channel);
             RefreshAllVisuals();
         }
@@ -257,6 +293,7 @@ namespace PlanetDiscover.Presentation.UI
             _collapsed = collapsed;
             if (_collapsed)
             {
+                _isPointerOverDock = false;
                 _inputField?.Blur();
                 _tradePriceField?.Blur();
                 _collapseBtn?.Blur();
@@ -267,6 +304,13 @@ namespace PlanetDiscover.Presentation.UI
                     UIInputBlocker.SetModalOpen(ChatTypingOwner, false);
                     GameCursorTheme.SetUiPointerRequired(ChatTypingOwner, false);
                 }
+                _miniLauncherAlpha = GetTotalUnreadCount() > 0 ? 1f : MiniLauncherIdleAlpha;
+            }
+            else
+            {
+                NotifyUserActivity(includeChrome: true);
+                _chromeAlpha = 1f;
+                _feedAlpha = 1f;
             }
             RefreshDockChrome();
         }
@@ -276,7 +320,41 @@ namespace PlanetDiscover.Presentation.UI
             _expandedWide = wide;
             if (_expandedWide && _collapsed)
                 _collapsed = false;
+            NotifyUserActivity(includeChrome: true);
             RefreshDockChrome();
+        }
+
+        /// <summary>Registra atividade do jogador no chat (hover, clique, digitação, troca de aba) mantendo chrome e feed visíveis.</summary>
+        public void NotifyUserActivity(bool includeChrome = true)
+        {
+            _feedIdleSeconds = 0f;
+            if (includeChrome)
+                _chromeIdleSeconds = 0f;
+        }
+
+        /// <summary>Acorda apenas o feed limpo (sem fundo e sem cabeçalho) quando uma nova mensagem chega.</summary>
+        private void NotifyIncomingMessageActivity()
+        {
+            _feedIdleSeconds = 0f;
+            if (!_collapsed && _feedAlpha < 0.1f)
+            {
+                _feedAlpha = 0.25f;
+                ApplyAutoFadeVisuals();
+            }
+        }
+
+        /// <summary>Avança o relógio de auto fade-out de forma determinística (para testes EditMode).</summary>
+        public void StepAutoFadeForTests(float dtSeconds)
+        {
+            if (dtSeconds <= 0f) return;
+            const float step = 0.25f;
+            float rem = dtSeconds;
+            while (rem > 0.0001f)
+            {
+                float d = Mathf.Min(step, rem);
+                TickAutoFade(d);
+                rem -= d;
+            }
         }
 
         public void OpenClanModal()
@@ -296,6 +374,10 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (_isDragging) EndDrag(savePosition: false);
             if (_collapsed) SetCollapsed(false);
+            NotifyUserActivity(includeChrome: true);
+            _chromeAlpha = 1f;
+            _feedAlpha = 1f;
+            ApplyAutoFadeVisuals();
 
             if (_tutorial == null)
             {
@@ -307,7 +389,7 @@ namespace PlanetDiscover.Presentation.UI
                     TabTrade = _tabTradeBtn,
                     TabClan = _tabClanBtn,
                     ClanButton = _clanModalBtn,
-                    OnlinePill = _onlinePill,
+                    OnlinePill = _onlinePillWrap ?? (VisualElement)_onlinePill,
                     ResizeButton = _resizeBtn,
                     CollapseButton = _collapseBtn,
                     ChannelStrip = _channelStrip,
@@ -322,7 +404,14 @@ namespace PlanetDiscover.Presentation.UI
                     targets,
                     getChannel: () => ActiveChannel,
                     setChannel: ch => SwitchToChannel(ch, expandIfCollapsed: true),
-                    ensureExpanded: () => { if (_collapsed) SetCollapsed(false); });
+                    ensureExpanded: () =>
+                    {
+                        if (_collapsed) SetCollapsed(false);
+                        NotifyUserActivity(includeChrome: true);
+                        _chromeAlpha = 1f;
+                        _feedAlpha = 1f;
+                        ApplyAutoFadeVisuals();
+                    });
             }
             _tutorial.Open();
         }
@@ -351,7 +440,7 @@ namespace PlanetDiscover.Presentation.UI
                 return false;
             }
             if (!dockVisible || _dock == null) return false;
-            // O chat começa sempre minimizado por padrão: nunca expande automaticamente sem ação do jogador.
+            // O chat começa sempre escondido (só o ícone móvel): nunca expande automaticamente sem ação do jogador.
             if (_collapsed)
             {
                 _tutorialCalmSeconds = 0f;
@@ -362,7 +451,7 @@ namespace PlanetDiscover.Presentation.UI
                         && !_isInputFocused
                         && !_isDragging
                         && !PlanetDiscover.Presentation.Party.PartnerAiTutorialOverlay.AnyOpen
-                        && _dock.layout.width > 40f;
+                        && _dock.layout.width > 120f;
             _tutorialCalmSeconds = calm ? _tutorialCalmSeconds + Time.unscaledDeltaTime : 0f;
             if (_tutorialCalmSeconds < AutoTutorialDelaySeconds) return false;
 
@@ -449,9 +538,19 @@ namespace PlanetDiscover.Presentation.UI
                     if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
                     {
                         if (_collapsed) SetCollapsed(false);
+                        NotifyUserActivity(includeChrome: true);
+                        _chromeAlpha = 1f;
+                        _feedAlpha = 1f;
+                        ApplyAutoFadeVisuals();
                         _inputField?.Focus();
                     }
                 }
+            }
+
+            if (dockVisible)
+            {
+                UpdatePointerHoverFromMouse();
+                TickAutoFade(Time.unscaledDeltaTime);
             }
 
             if (!Application.isPlaying) return;
@@ -468,6 +567,122 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private void UpdatePointerHoverFromMouse()
+        {
+            if (_dock == null || _dock.panel == null) return;
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+            Rect wb = _dock.worldBound;
+            if (float.IsNaN(wb.width) || wb.width < 4f || wb.height < 4f) return;
+
+            Vector2 sp = mouse.position.ReadValue();
+            Vector2 panelPos = RuntimePanelUtils.ScreenToPanel(_dock.panel, new Vector2(sp.x, Screen.height - sp.y));
+            bool inside = wb.Contains(panelPos);
+            if (inside && !_isPointerOverDock)
+            {
+                _isPointerOverDock = true;
+                NotifyUserActivity(includeChrome: true);
+            }
+            else if (!inside && _isPointerOverDock && !_isDragging)
+            {
+                _isPointerOverDock = false;
+            }
+        }
+
+        private void TickAutoFade(float dt)
+        {
+            if (_dock == null) return;
+            float safeDt = Mathf.Clamp(dt, 0f, 0.5f);
+
+            if (_collapsed)
+            {
+                float targetMini = (_isPointerOverDock || _isDragging || GetTotalUnreadCount() > 0)
+                    ? 1f
+                    : MiniLauncherIdleAlpha;
+                float speed = targetMini > _miniLauncherAlpha ? FadeInSpeed : FadeOutSpeed;
+                _miniLauncherAlpha = Mathf.MoveTowards(_miniLauncherAlpha, targetMini, speed * safeDt);
+                ApplyAutoFadeVisuals();
+                return;
+            }
+
+            bool userEngaged = _isPointerOverDock || _isInputFocused || _isDragging || IsTutorialOpen;
+            if (userEngaged)
+            {
+                _chromeIdleSeconds = 0f;
+                _feedIdleSeconds = 0f;
+            }
+            else
+            {
+                _chromeIdleSeconds += safeDt;
+                _feedIdleSeconds += safeDt;
+            }
+
+            float targetChrome = (userEngaged || _chromeIdleSeconds < ChromeIdleFadeDelaySeconds) ? 1f : 0f;
+            float targetFeed = (userEngaged || _feedIdleSeconds < FeedIdleFadeDelaySeconds) ? 1f : 0f;
+
+            _chromeAlpha = Mathf.MoveTowards(_chromeAlpha, targetChrome, (targetChrome > _chromeAlpha ? FadeInSpeed : FadeOutSpeed) * safeDt);
+            _feedAlpha = Mathf.MoveTowards(_feedAlpha, targetFeed, (targetFeed > _feedAlpha ? FadeInSpeed : FadeOutSpeed) * safeDt);
+            ApplyAutoFadeVisuals();
+        }
+
+        private void ApplyAutoFadeVisuals()
+        {
+            if (_dock == null) return;
+
+            if (_collapsed)
+            {
+                _dock.EnableInClassList("pd-chat-dock--active", false);
+                _dock.pickingMode = PickingMode.Position;
+                if (_miniLauncherBtn != null)
+                    _miniLauncherBtn.style.opacity = _miniLauncherAlpha;
+                return;
+            }
+
+            bool engaged = _isPointerOverDock || _isInputFocused || _isDragging || IsTutorialOpen;
+            _dock.EnableInClassList("pd-chat-dock--active", engaged && _chromeAlpha > 0.15f);
+
+            if (_header != null)
+            {
+                _header.style.opacity = _chromeAlpha;
+                _header.pickingMode = _chromeAlpha > 0.08f ? PickingMode.Position : PickingMode.Ignore;
+            }
+            if (_channelStrip != null)
+            {
+                _channelStrip.style.opacity = _chromeAlpha;
+                _channelStrip.pickingMode = _chromeAlpha > 0.08f ? PickingMode.Position : PickingMode.Ignore;
+            }
+            if (_tradeBar != null)
+            {
+                _tradeBar.style.opacity = _chromeAlpha;
+                _tradeBar.pickingMode = _chromeAlpha > 0.08f ? PickingMode.Position : PickingMode.Ignore;
+            }
+            if (_inputBar != null)
+            {
+                _inputBar.style.opacity = _chromeAlpha;
+                _inputBar.pickingMode = _chromeAlpha > 0.08f ? PickingMode.Position : PickingMode.Ignore;
+            }
+            if (_feedScroll != null)
+            {
+                _feedScroll.style.opacity = _feedAlpha;
+                if (_feedScroll.verticalScroller != null)
+                    _feedScroll.verticalScroller.style.opacity = _chromeAlpha;
+                _feedScroll.pickingMode = _chromeAlpha > 0.08f ? PickingMode.Position : PickingMode.Ignore;
+            }
+
+            // Quando totalmente esmaecido e sem interação, deixa cliques passarem direto para o mundo 3D
+            bool allowPointer = engaged || _chromeAlpha > 0.08f;
+            _dock.pickingMode = allowPointer ? PickingMode.Position : PickingMode.Ignore;
+        }
+
+        private int GetTotalUnreadCount()
+        {
+            if (_service == null) return 0;
+            int total = _service.GetUnreadCount(OnlineChatChannel.Chat)
+                      + _service.GetUnreadCount(OnlineChatChannel.Trade)
+                      + _service.GetUnreadCount(OnlineChatChannel.Clan);
+            return Mathf.Max(0, total);
+        }
+
         private void UpdateDockVisibility()
         {
             if (_dock == null) return;
@@ -480,6 +695,7 @@ namespace PlanetDiscover.Presentation.UI
             _dock.style.display = blockedByOverlay ? DisplayStyle.None : DisplayStyle.Flex;
             if (blockedByOverlay)
             {
+                _isPointerOverDock = false;
                 if (_isDragging) EndDrag(savePosition: false);
                 if (_isInputFocused)
                 {
@@ -493,6 +709,13 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_isInputFocused == focused) return;
             _isInputFocused = focused;
+            if (focused)
+            {
+                NotifyUserActivity(includeChrome: true);
+                _chromeAlpha = 1f;
+                _feedAlpha = 1f;
+                ApplyAutoFadeVisuals();
+            }
             UIInputBlocker.SetModalOpen(ChatTypingOwner, focused);
             GameCursorTheme.SetUiPointerRequired(ChatTypingOwner, focused);
             UpdateInputPlaceholderVisibility();
@@ -502,7 +725,17 @@ namespace PlanetDiscover.Presentation.UI
         {
             RefreshTabLabelsAndPresence();
             if (ch == ActiveChannel)
+            {
+                var list = _service?.GetMessages(ch);
+                int count = list != null ? list.Count : 0;
+                long lastId = (count > 0 && list[count - 1] != null) ? list[count - 1].Id : 0L;
+                bool hasNewMsg = count > _lastActiveFeedCount || (count > 0 && lastId != _lastActiveFeedLastId);
+                _lastActiveFeedCount = count;
+                _lastActiveFeedLastId = lastId;
+                if (hasNewMsg)
+                    NotifyIncomingMessageActivity();
                 RebuildFeed();
+            }
         }
 
         private void HandleClanUpdated(ClanDetailState _)
@@ -555,9 +788,24 @@ namespace PlanetDiscover.Presentation.UI
 
             _dock = new VisualElement { name = "GlobalOnlineChatDock", pickingMode = PickingMode.Position };
             _dock.AddToClassList("pd-chat-dock");
+            _dock.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                _isPointerOverDock = true;
+                NotifyUserActivity(includeChrome: true);
+            });
+            _dock.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                if (!_isDragging) _isPointerOverDock = false;
+            });
+            _dock.RegisterCallback<PointerDownEvent>(_ => NotifyUserActivity(includeChrome: true), TrickleDown.TrickleDown);
+            _dock.RegisterCallback<WheelEvent>(_ => NotifyUserActivity(includeChrome: true), TrickleDown.TrickleDown);
             root.Add(_dock);
 
-            // Header com alça tátil de arraste + 3 Abas: CHAT · TRADE · CLAN + Online + Botão CLÃ + Ampliar + Minimizar
+            // Pequeno ícone móvel exibido SOZINHO quando o chat está escondido (clique = abrir, arraste = mover)
+            _miniLauncherBtn = BuildMiniLauncherButton();
+            _dock.Add(_miniLauncherBtn);
+
+            // Header clean sem fundo pesado: alça de arraste + 3 abas + status + Clã + Ampliar (PNG) + Esconder (PNG)
             _header = new VisualElement { name = "GlobalChatHeader", pickingMode = PickingMode.Position };
             _header.AddToClassList("pd-chat-header");
 
@@ -577,13 +825,21 @@ namespace PlanetDiscover.Presentation.UI
 
             var rightHeader = new VisualElement { pickingMode = PickingMode.Ignore };
             rightHeader.AddToClassList("pd-chat-header-right");
-            _onlinePill = new Label("● LOCAL") { pickingMode = PickingMode.Ignore };
+
+            _onlinePillWrap = new VisualElement { name = "GlobalChatOnlinePill", pickingMode = PickingMode.Ignore };
+            _onlinePillWrap.AddToClassList("pd-online-pill-wrap");
+            var onlineDot = new VisualElement { pickingMode = PickingMode.Ignore };
+            onlineDot.AddToClassList("pd-online-dot");
+            _onlinePill = new Label("LOCAL") { pickingMode = PickingMode.Ignore };
             _onlinePill.AddToClassList("pd-online-pill");
-            rightHeader.Add(_onlinePill);
+            _onlinePillWrap.Add(onlineDot);
+            _onlinePillWrap.Add(_onlinePill);
+            rightHeader.Add(_onlinePillWrap);
 
             _clanModalBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
+                NotifyUserActivity(includeChrome: true);
                 OpenClanModal();
             }) { text = "", focusable = false };
             UIInputBlocker.AllowFreeCursorModifierClicks(_clanModalBtn);
@@ -603,28 +859,33 @@ namespace PlanetDiscover.Presentation.UI
             {
                 UIInputBlocker.SwallowPointer();
                 SetExpandedWide(!_expandedWide);
-            }) { text = "", focusable = false };
+            }) { name = "GlobalChatResizeButton", text = "", focusable = false };
             UIInputBlocker.AllowFreeCursorModifierClicks(_resizeBtn);
             _resizeBtn.AddToClassList("pd-icon-tool-btn");
-            _resizeGlyph = new VisualElement { pickingMode = PickingMode.Ignore };
-            _resizeGlyph.AddToClassList("pd-resize-glyph");
-            _resizeBtn.Add(_resizeGlyph);
+            _resizeIcon = new VisualElement { name = "GlobalChatResizeIcon", pickingMode = PickingMode.Ignore };
+            _resizeIcon.AddToClassList("pd-tool-png-icon");
+            ApplyPngIcon(_resizeIcon, CosmicUi.IconUiFullscreenExpand);
+            _resizeBtn.Add(_resizeIcon);
             rightHeader.Add(_resizeBtn);
 
             _collapseBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
                 SetCollapsed(!_collapsed);
-            }) { name = "GlobalChatCollapseButton", text = "▼", focusable = false };
+            }) { name = "GlobalChatCollapseButton", text = "", focusable = false };
             UIInputBlocker.AllowFreeCursorModifierClicks(_collapseBtn);
             _collapseBtn.AddToClassList("pd-collapse-btn");
+            _collapseIcon = new VisualElement { name = "GlobalChatCollapseIcon", pickingMode = PickingMode.Ignore };
+            _collapseIcon.AddToClassList("pd-tool-png-icon");
+            ApplyPngIcon(_collapseIcon, CosmicUi.IconUiChatHide);
+            _collapseBtn.Add(_collapseIcon);
             rightHeader.Add(_collapseBtn);
 
             _header.Add(rightHeader);
             RegisterDragSurface(_header);
             _dock.Add(_header);
 
-            // Faixa de contexto do canal ativo (subtítulo limpo + dica de atalho — também arrastável!)
+            // Faixa leve de contexto do canal ativo (transparente, arrastável e com fade-out automático)
             _channelStrip = new VisualElement { name = "GlobalChatChannelStrip", pickingMode = PickingMode.Position };
             _channelStrip.AddToClassList("pd-chat-channel-strip");
             _channelTitleLabel = new Label("") { pickingMode = PickingMode.Ignore };
@@ -637,7 +898,7 @@ namespace PlanetDiscover.Presentation.UI
             RegisterDragSurface(_channelStrip);
             _dock.Add(_channelStrip);
 
-            // Feed de mensagens com scroll vertical limpo e wrap 100% contido (zero corte horizontal)
+            // Feed de mensagens 100% clean sem fundo com scroll vertical limpo
             _feedScroll = new ScrollView(ScrollViewMode.Vertical)
             {
                 name = "GlobalChatFeed",
@@ -654,6 +915,7 @@ namespace PlanetDiscover.Presentation.UI
             var linkBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
+                NotifyUserActivity(includeChrome: true);
                 CycleLinkedInventoryItem();
             }) { text = "+ ITEM", focusable = false };
             UIInputBlocker.AllowFreeCursorModifierClicks(linkBtn);
@@ -677,15 +939,16 @@ namespace PlanetDiscover.Presentation.UI
             var clearLinkBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
+                NotifyUserActivity(includeChrome: true);
                 ClearLinkedTradeItem();
-            }) { text = "×", focusable = false };
+            }) { text = "X", focusable = false };
             UIInputBlocker.AllowFreeCursorModifierClicks(clearLinkBtn);
             clearLinkBtn.AddToClassList("pd-chat-trade-clear-btn");
             clearLinkBtn.tooltip = IsPt ? "Limpar item linkado" : "Clear linked item";
             _tradeBar.Add(clearLinkBtn);
             _dock.Add(_tradeBar);
 
-            // Barra de digitação ampla com placeholder dinâmico por canal
+            // Barra de digitação clean sem rodapé opaco com placeholder dinâmico por canal
             _inputBar = new VisualElement();
             _inputBar.AddToClassList("pd-chat-input-bar");
 
@@ -694,7 +957,11 @@ namespace PlanetDiscover.Presentation.UI
 
             _inputField = new TextField { maxLength = OnlineChatAndClanRules.MaxMessageLength };
             _inputField.AddToClassList("pd-chat-input");
-            _inputField.RegisterValueChangedCallback(_ => UpdateInputPlaceholderVisibility());
+            _inputField.RegisterValueChangedCallback(_ =>
+            {
+                NotifyUserActivity(includeChrome: true);
+                UpdateInputPlaceholderVisibility();
+            });
             _inputField.RegisterCallback<FocusInEvent>(_ =>
             {
                 SetInputFocus(true);
@@ -707,6 +974,7 @@ namespace PlanetDiscover.Presentation.UI
             });
             _inputField.RegisterCallback<KeyDownEvent>(evt =>
             {
+                NotifyUserActivity(includeChrome: true);
                 if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter)
                 {
                     evt.StopPropagation();
@@ -729,6 +997,7 @@ namespace PlanetDiscover.Presentation.UI
             _sendBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
+                NotifyUserActivity(includeChrome: true);
                 SubmitCurrentInput();
             }) { text = IsPt ? "ENVIAR" : "SEND", focusable = false };
             UIInputBlocker.AllowFreeCursorModifierClicks(_sendBtn);
@@ -746,6 +1015,136 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private static void ApplyPngIcon(VisualElement iconEl, string resourcePath)
+        {
+            if (iconEl == null || string.IsNullOrEmpty(resourcePath)) return;
+            var tex = CosmicTheme.LoadIcon(resourcePath) ?? Resources.Load<Texture2D>(resourcePath);
+            if (tex != null)
+            {
+                iconEl.style.backgroundImage = new StyleBackground(tex);
+                iconEl.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+            }
+        }
+
+        private Button BuildMiniLauncherButton()
+        {
+            var btn = new Button(() =>
+            {
+                if (_miniDidDrag || _suppressMiniClickFrame == Time.frameCount) return;
+                UIInputBlocker.SwallowPointer();
+                SetCollapsed(false);
+            })
+            {
+                name = "GlobalChatMiniLauncher",
+                text = "",
+                focusable = false,
+                tooltip = IsPt
+                    ? "Clique para abrir o chat · Arraste para mover"
+                    : "Click to open chat · Drag to move"
+            };
+            UIInputBlocker.AllowFreeCursorModifierClicks(btn);
+            btn.AddToClassList("pd-chat-mini-launcher");
+
+            // Micro-pontos táteis na lateral indicando que este pequeno ícone movimenta o chat
+            var grip = new VisualElement { pickingMode = PickingMode.Ignore };
+            grip.AddToClassList("pd-chat-mini-grip");
+            for (int c = 0; c < 2; c++)
+            {
+                var col = new VisualElement { pickingMode = PickingMode.Ignore };
+                col.AddToClassList("pd-chat-mini-grip-col");
+                for (int r = 0; r < 3; r++)
+                {
+                    var dot = new VisualElement { pickingMode = PickingMode.Ignore };
+                    dot.AddToClassList("pd-chat-mini-grip-dot");
+                    col.Add(dot);
+                }
+                grip.Add(col);
+            }
+            btn.Add(grip);
+
+            _miniLauncherIcon = new VisualElement { name = "GlobalChatMiniLauncherIcon", pickingMode = PickingMode.Ignore };
+            _miniLauncherIcon.AddToClassList("pd-chat-mini-icon");
+            ApplyPngIcon(_miniLauncherIcon, CosmicUi.IconUiChatToggle);
+            btn.Add(_miniLauncherIcon);
+
+            _miniUnreadBadge = new Label("") { name = "GlobalChatMiniUnreadBadge", pickingMode = PickingMode.Ignore };
+            _miniUnreadBadge.AddToClassList("pd-chat-mini-badge");
+            _miniUnreadBadge.style.display = DisplayStyle.None;
+            btn.Add(_miniUnreadBadge);
+
+            // Clique curto abre o chat; segurar e arrastar (>= 5 px) movimenta o ícone pela tela
+            btn.RegisterCallback<PointerDownEvent>(OnMiniLauncherPointerDown, TrickleDown.TrickleDown);
+            btn.RegisterCallback<PointerMoveEvent>(OnMiniLauncherPointerMove, TrickleDown.TrickleDown);
+            btn.RegisterCallback<PointerUpEvent>(OnMiniLauncherPointerUp, TrickleDown.TrickleDown);
+            btn.RegisterCallback<PointerCancelEvent>(OnMiniLauncherPointerCancel, TrickleDown.TrickleDown);
+            btn.RegisterCallback<PointerCaptureOutEvent>(_ => ResetMiniLauncherPress(saveIfDragged: _miniDidDrag));
+            return btn;
+        }
+
+        private void OnMiniLauncherPointerDown(PointerDownEvent evt)
+        {
+            if (evt == null || evt.button != 0 || _dock == null || !_collapsed) return;
+            _miniPressPending = true;
+            _miniPressPointerId = evt.pointerId;
+            _miniPressStartPointerPanel = evt.position;
+            _miniPressStartDockPos = GetCurrentDockTopLeft();
+            _miniDidDrag = false;
+        }
+
+        private void OnMiniLauncherPointerMove(PointerMoveEvent evt)
+        {
+            if (!_miniPressPending || evt == null || evt.pointerId != _miniPressPointerId || _dock == null) return;
+            Vector2 delta = (Vector2)evt.position - _miniPressStartPointerPanel;
+            if (!_miniDidDrag)
+            {
+                if (delta.sqrMagnitude < MiniLauncherDragThresholdSqr) return;
+                _miniDidDrag = true;
+                _isDragging = true;
+                _dragPointerId = evt.pointerId;
+                _dragCaptureTarget = _miniLauncherBtn;
+                _dragStartPointerPanel = _miniPressStartPointerPanel;
+                _dragStartDockPos = _miniPressStartDockPos;
+                _miniLauncherBtn?.CapturePointer(evt.pointerId);
+                _dock.AddToClassList("pd-chat-dock--dragging");
+                UIInputBlocker.SetModalOpen(ChatDraggingOwner, true);
+                GameCursorTheme.SetUiPointerRequired(ChatDraggingOwner, true);
+            }
+
+            Vector2 panel = GetCurrentPanelSize();
+            Vector2 dockSize = GetCurrentOrExpectedDockSize(panel);
+            _customDockPos = ClampDockPosition(_miniPressStartDockPos + delta, dockSize, panel, ScreenMarginPx);
+            _hasCustomPosition = true;
+            ApplyDockPositionStyle();
+            evt.StopPropagation();
+        }
+
+        private void OnMiniLauncherPointerUp(PointerUpEvent evt)
+        {
+            if (!_miniPressPending || evt == null || evt.pointerId != _miniPressPointerId) return;
+            bool dragged = _miniDidDrag;
+            ResetMiniLauncherPress(saveIfDragged: dragged);
+            if (dragged)
+            {
+                _suppressMiniClickFrame = Time.frameCount;
+                evt.StopPropagation();
+            }
+        }
+
+        private void OnMiniLauncherPointerCancel(PointerCancelEvent evt)
+        {
+            if (!_miniPressPending || evt == null || evt.pointerId != _miniPressPointerId) return;
+            ResetMiniLauncherPress(saveIfDragged: _miniDidDrag);
+        }
+
+        private void ResetMiniLauncherPress(bool saveIfDragged)
+        {
+            _miniPressPending = false;
+            _miniPressPointerId = -1;
+            if (_isDragging)
+                EndDrag(savePosition: saveIfDragged);
+            _miniDidDrag = false;
+        }
+
         /// <summary>Botão "?" discreto: reabre o guia do chat (mesmo efeito do comando /ajuda).</summary>
         private Button BuildHelpButton()
         {
@@ -759,26 +1158,26 @@ namespace PlanetDiscover.Presentation.UI
             _helpBtn.tooltip = IsPt ? "Guia do chat (ou digite /ajuda)" : "Chat guide (or type /ajuda)";
             _helpBtn.focusable = false;
             var s = _helpBtn.style;
-            s.width = 20;
-            s.height = 18;
-            s.minWidth = 20;
+            s.width = 18;
+            s.height = 16;
+            s.minWidth = 18;
             s.flexShrink = 0;
             s.marginLeft = 8;
             s.marginRight = 0;
             s.marginTop = 0;
             s.marginBottom = 0;
             s.paddingLeft = s.paddingRight = s.paddingTop = s.paddingBottom = 0;
-            s.fontSize = 11;
+            s.fontSize = 10;
             s.unityFontStyleAndWeight = FontStyle.Bold;
             s.unityTextAlign = TextAnchor.MiddleCenter;
-            s.color = new Color(0.62f, 0.90f, 1f, 1f);
-            var idleBg = new Color(0.078f, 0.122f, 0.212f, 0.88f);
-            var hoverBg = new Color(0.165f, 0.251f, 0.416f, 0.96f);
+            s.color = new Color(0.68f, 0.92f, 1f, 1f);
+            var idleBg = new Color(0.06f, 0.11f, 0.20f, 0.52f);
+            var hoverBg = new Color(0.14f, 0.28f, 0.46f, 0.88f);
             s.backgroundColor = idleBg;
             s.borderTopWidth = s.borderBottomWidth = s.borderLeftWidth = s.borderRightWidth = 1;
-            var edge = new Color(0.40f, 0.86f, 1f, 0.50f);
+            var edge = new Color(0.40f, 0.86f, 1f, 0.42f);
             s.borderTopColor = s.borderBottomColor = s.borderLeftColor = s.borderRightColor = edge;
-            s.borderTopLeftRadius = s.borderTopRightRadius = s.borderBottomLeftRadius = s.borderBottomRightRadius = 9;
+            s.borderTopLeftRadius = s.borderTopRightRadius = s.borderBottomLeftRadius = s.borderBottomRightRadius = 8;
             _helpBtn.RegisterCallback<MouseEnterEvent>(_ => _helpBtn.style.backgroundColor = hoverBg);
             _helpBtn.RegisterCallback<MouseLeaveEvent>(_ => _helpBtn.style.backgroundColor = idleBg);
             return _helpBtn;
@@ -852,6 +1251,7 @@ namespace PlanetDiscover.Presentation.UI
             _dragStartDockPos = GetCurrentDockTopLeft();
             surface.CapturePointer(evt.pointerId);
             _dock.AddToClassList("pd-chat-dock--dragging");
+            NotifyUserActivity(includeChrome: true);
             UIInputBlocker.SetModalOpen(ChatDraggingOwner, true);
             GameCursorTheme.SetUiPointerRequired(ChatDraggingOwner, true);
             evt.StopPropagation();
@@ -1123,10 +1523,18 @@ namespace PlanetDiscover.Presentation.UI
             _dock.EnableInClassList("pd-chat-dock--trade", ActiveChannel == OnlineChatChannel.Trade);
             _dock.EnableInClassList("pd-chat-dock--clan", ActiveChannel == OnlineChatChannel.Clan);
 
-            DisplayStyle bodyDisp = _collapsed ? DisplayStyle.None : DisplayStyle.Flex;
-            if (_channelStrip != null) _channelStrip.style.display = bodyDisp;
-            if (_feedScroll != null) _feedScroll.style.display = bodyDisp;
-            if (_inputBar != null) _inputBar.style.display = bodyDisp;
+            DisplayStyle openDisp = _collapsed ? DisplayStyle.None : DisplayStyle.Flex;
+            if (_miniLauncherBtn != null)
+            {
+                _miniLauncherBtn.style.display = _collapsed ? DisplayStyle.Flex : DisplayStyle.None;
+                _miniLauncherBtn.tooltip = IsPt
+                    ? "Clique para abrir o chat · Arraste para mover"
+                    : "Click to open chat · Drag to move";
+            }
+            if (_header != null) _header.style.display = openDisp;
+            if (_channelStrip != null) _channelStrip.style.display = openDisp;
+            if (_feedScroll != null) _feedScroll.style.display = openDisp;
+            if (_inputBar != null) _inputBar.style.display = openDisp;
             if (_tradeBar != null)
                 _tradeBar.style.display = (!_collapsed && ActiveChannel == OnlineChatChannel.Trade) ? DisplayStyle.Flex : DisplayStyle.None;
 
@@ -1144,20 +1552,23 @@ namespace PlanetDiscover.Presentation.UI
                     ? (IsPt ? "Voltar ao tamanho padrão" : "Restore default size")
                     : (IsPt ? "Ampliar janela do chat" : "Enlarge chat window");
             }
-            if (_resizeGlyph != null)
-                _resizeGlyph.EnableInClassList("pd-resize-glyph--wide", !_collapsed && _expandedWide);
+            if (_resizeIcon != null)
+                ApplyPngIcon(_resizeIcon, _expandedWide ? CosmicUi.IconUiFullscreenCollapse : CosmicUi.IconUiFullscreenExpand);
 
             if (_collapseBtn != null)
             {
-                _collapseBtn.text = _collapsed ? "▲" : "▼";
-                _collapseBtn.tooltip = _collapsed
-                    ? (IsPt ? "Expandir chat" : "Expand chat")
-                    : (IsPt ? "Minimizar chat" : "Minimize chat");
+                _collapseBtn.text = "";
+                _collapseBtn.tooltip = IsPt
+                    ? "Esconder chat (fica só o ícone móvel)"
+                    : "Hide chat (leaves only movable icon)";
             }
+            if (_collapseIcon != null)
+                ApplyPngIcon(_collapseIcon, CosmicUi.IconUiChatHide);
 
-            // Re-clampa a posição customizada sempre que o tamanho mudar (expandir/minimizar/ampliar)
+            // Re-clampa a posição customizada sempre que o tamanho mudar (esconder/abrir/ampliar)
             ReclampCustomPositionToViewport();
             RefreshChannelStripAndPlaceholder();
+            ApplyAutoFadeVisuals();
         }
 
         private void RefreshChannelStripAndPlaceholder()
@@ -1227,11 +1638,26 @@ namespace PlanetDiscover.Presentation.UI
             UpdateTabButton(_tabTradeBtn, OnlineChatChannel.Trade, "TRADE", "pd-chat-tab--active-trade", active == OnlineChatChannel.Trade);
             UpdateTabButton(_tabClanBtn, OnlineChatChannel.Clan, "CLAN", "pd-chat-tab--active-clan", active == OnlineChatChannel.Clan);
 
+            if (_miniUnreadBadge != null)
+            {
+                int totalUnread = GetTotalUnreadCount();
+                if (totalUnread > 0)
+                {
+                    _miniUnreadBadge.text = totalUnread > 99 ? "99+" : totalUnread.ToString();
+                    _miniUnreadBadge.style.display = DisplayStyle.Flex;
+                }
+                else
+                {
+                    _miniUnreadBadge.style.display = DisplayStyle.None;
+                }
+            }
+
             if (_onlinePill != null)
             {
                 bool online = _service.IsOnlineConnected;
-                _onlinePill.text = online ? $"● {_service.OnlinePlayerCount} ON" : "● LOCAL";
+                _onlinePill.text = online ? $"{_service.OnlinePlayerCount} ON" : "LOCAL";
                 _onlinePill.EnableInClassList("pd-online-pill--local", !online);
+                _onlinePillWrap?.EnableInClassList("pd-online-pill-wrap--local", !online);
             }
 
             if (_clanBtnLabel != null)

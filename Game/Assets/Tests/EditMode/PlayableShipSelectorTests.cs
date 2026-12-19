@@ -22,7 +22,15 @@ namespace PlanetDiscover.Tests.EditMode
         public void All8PlayableShips_HaveReal3DModelsAndAssetsInResources()
         {
             var all = PlayableShipCatalog.GetAll();
-            Assert.AreEqual(19, all.Count, "Catálogo deve listar todas as 19 naves 3D pilotáveis (8 clássicas + 11 da Armada).");
+            Assert.AreEqual(13, all.Count, "Catálogo deve listar todas as 13 naves AAA 3D pilotáveis (2 clássicas + 11 da Armada).");
+
+            string[] removedLegacyShips =
+            {
+                "ship_vyper_t1", "ship_titan_t1", "ship_longshot_t1",
+                "ship_vyper_mk2", "ship_titan_mk2", "ship_longshot_mk2"
+            };
+            foreach (string legacyId in removedLegacyShips)
+                Assert.IsNull(PlayableShipCatalog.TryGetExact(legacyId), $"Nave legada removida nao deve mais existir no catalogo: {legacyId}");
 
             foreach (var ship in all)
             {
@@ -48,9 +56,9 @@ namespace PlanetDiscover.Tests.EditMode
             var initial = session.GetActivePilotShip();
             Assert.AreEqual(PlayableShipCatalog.SovereignShipId, initial.ShipId);
             Assert.AreEqual(PlayableShipCatalog.DefaultShipId, initial.ShipId);
-            // Esquadrão inicial do Hangar libera 6 naves base (Nave-Mãe ANU, Falcon, Águia Solar ANU + 3 Mk-I) e mantém Mk-II/Armada avançada bloqueadas
-            Assert.AreEqual(6, PlayableShipCatalog.GetUnlockedCount(session.Hangar), "6 naves base devem começar disponíveis com o esquadrão inicial.");
-            Assert.IsFalse(PlayableShipCatalog.IsUnlocked(session.Hangar, "ship_vyper_mk2"));
+            // Esquadrão inicial do Hangar libera 3 naves base AAA (Nave-Mãe ANU, Falcon e Águia Solar ANU) e mantém Armada avançada bloqueada
+            Assert.AreEqual(3, PlayableShipCatalog.GetUnlockedCount(session.Hangar), "3 naves AAA base devem começar disponíveis com o esquadrão inicial.");
+            Assert.IsFalse(PlayableShipCatalog.IsUnlocked(session.Hangar, "ship_anu_astrolabe_frigate"));
 
             // Migração automática de saves legados que caíram no Falcon sem escolha explícita do jogador
             session.Hangar.SelectedPilotShipId = PlayableShipCatalog.FalconShipId;
@@ -66,39 +74,39 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(sovStats.MaxHullHp, falconStats.MaxHullHp, "Nave-Mãe ANU (Soberana) deve ter casco maior que o Caça Leve.");
             Assert.Greater(falconStats.CruiseSpeed, sovStats.CruiseSpeed, "Caça Leve deve ser mais rápido que a Nave-Mãe ANU.");
 
-            // Tentar selecionar nave Mk-II bloqueada falha
-            Assert.IsFalse(session.SelectPilotShip("ship_vyper_mk2").Ok);
+            // Tentar selecionar nave bloqueada falha
+            Assert.IsFalse(session.SelectPilotShip("ship_anu_astrolabe_frigate").Ok);
 
             // Sem recursos suficientes, desbloqueio falha
             session.Inventory.Gold = 0;
             session.ResourceMine.Metals = 0;
             session.ResourceMine.Minerals = 0;
             session.ResourceMine.OrganicMatter = 0;
-            Assert.IsFalse(session.UnlockPilotShip("ship_vyper_mk2").Ok);
+            Assert.IsFalse(session.UnlockPilotShip("ship_anu_astrolabe_frigate").Ok);
 
-            // Com recursos suficientes, comissiona Mk-II, consome e equipa automaticamente
-            var vyperMk2 = PlayableShipCatalog.Get("ship_vyper_mk2");
-            session.Inventory.Gold = vyperMk2.UnlockSovereigns + 100;
-            session.ResourceMine.AddResource(PlanetResourceType.Metals, vyperMk2.UnlockMetals + 5, session.Inventory);
-            session.ResourceMine.AddResource(PlanetResourceType.Minerals, vyperMk2.UnlockMinerals + 5, session.Inventory);
-            session.ResourceMine.AddResource(PlanetResourceType.OrganicMatter, vyperMk2.UnlockOrganic + 5, session.Inventory);
+            // Com recursos suficientes, comissiona Astrolábio Aegis, consome e equipa automaticamente
+            var astrolabe = PlayableShipCatalog.Get("ship_anu_astrolabe_frigate");
+            session.Inventory.Gold = astrolabe.UnlockSovereigns + 100;
+            session.ResourceMine.AddResource(PlanetResourceType.Metals, astrolabe.UnlockMetals + 5, session.Inventory);
+            session.ResourceMine.AddResource(PlanetResourceType.Minerals, astrolabe.UnlockMinerals + 5, session.Inventory);
+            session.ResourceMine.AddResource(PlanetResourceType.OrganicMatter, astrolabe.UnlockOrganic + 5, session.Inventory);
 
-            var unlockRes = session.UnlockPilotShip("ship_vyper_mk2", autoSelect: true);
+            var unlockRes = session.UnlockPilotShip("ship_anu_astrolabe_frigate", autoSelect: true);
             Assert.IsTrue(unlockRes.Ok, unlockRes.Message);
-            Assert.AreEqual("ship_vyper_mk2", session.GetActivePilotShip().ShipId);
+            Assert.AreEqual("ship_anu_astrolabe_frigate", session.GetActivePilotShip().ShipId);
             Assert.AreEqual(100, session.Inventory.Gold);
 
-            // Auto-desbloqueio por frota orbital: evoluir Bombardeiro para Tier 2 libera Titan Aegis Mk-II
-            Assert.IsFalse(PlayableShipCatalog.IsUnlocked(session.Hangar, "ship_titan_mk2"));
+            // Auto-desbloqueio por frota orbital: evoluir Bombardeiro para Tier 2 libera Tempestade de Órion (ANU-M3)
+            Assert.IsFalse(PlayableShipCatalog.IsUnlocked(session.Hangar, "ship_anu_missile_cruiser"));
             session.Hangar.CombatShips.Add(new HangarShipInstance
             {
                 ShipId = "fleet_test_bomber",
-                Name = "Titan Frota Elite",
+                Name = "Órion Frota Elite",
                 Role = CombatShipRole.TankBomber,
                 UpgradeTier = 2,
                 IsDestroyed = false
             });
-            Assert.IsTrue(PlayableShipCatalog.IsUnlocked(session.Hangar, "ship_titan_mk2"));
+            Assert.IsTrue(PlayableShipCatalog.IsUnlocked(session.Hangar, "ship_anu_missile_cruiser"));
         }
 
         [Test]
@@ -150,7 +158,97 @@ namespace PlanetDiscover.Tests.EditMode
 
                 Assert.IsTrue(modal.IsOpen);
                 Assert.IsFalse(modal.IsArsenalCatalogAllowed, "Console Tático/Equipamentos nunca deve permitir compra de módulos (exclusivo da Forja).");
+                Assert.IsNull(modal.GetComponentInChildren<UnityEngine.UIElements.UIDocument>(), "Modal usa UIThemeAndPanelManager sem UIDocument aninhado.");
                 Assert.IsFalse(forgeOpened);
+                modal.Hide();
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void HangarShipSelectModal_CommissioningLedgerAndModal_ShowsPriceVsOwned_AndConfirmsUnlock()
+        {
+            var session = new GameSession(7742);
+            var targetShip = PlayableShipCatalog.Get("ship_anu_astrolabe_frigate");
+            Assert.IsFalse(PlayableShipCatalog.IsUnlocked(session.Hangar, targetShip.ShipId));
+
+            // Estado parcial: 1 recurso suficiente (Orgânica) e 3 insuficientes
+            session.Inventory.Gold = targetShip.UnlockSovereigns / 2;
+            session.ResourceMine.Metals = 10;
+            session.ResourceMine.Minerals = 5;
+            session.ResourceMine.OrganicMatter = targetShip.UnlockOrganic + 7;
+
+            var shortLedger = HangarShipSelectModalView.BuildResourceRequirements(targetShip, session);
+            Assert.AreEqual(4, shortLedger.Length);
+            Assert.AreEqual(targetShip.UnlockSovereigns, shortLedger[0].Cost);
+            Assert.AreEqual(session.Inventory.Gold, shortLedger[0].Owned);
+            Assert.IsFalse(shortLedger[0].IsSufficient);
+            Assert.AreEqual(targetShip.UnlockSovereigns - session.Inventory.Gold, shortLedger[0].Missing);
+
+            Assert.AreEqual(targetShip.UnlockMetals, shortLedger[1].Cost);
+            Assert.AreEqual(10, shortLedger[1].Owned);
+            Assert.IsFalse(shortLedger[1].IsSufficient);
+
+            Assert.AreEqual(targetShip.UnlockMinerals, shortLedger[2].Cost);
+            Assert.AreEqual(5, shortLedger[2].Owned);
+            Assert.IsFalse(shortLedger[2].IsSufficient);
+
+            Assert.AreEqual(targetShip.UnlockOrganic, shortLedger[3].Cost);
+            Assert.AreEqual(targetShip.UnlockOrganic + 7, shortLedger[3].Owned);
+            Assert.IsTrue(shortLedger[3].IsSufficient);
+            Assert.AreEqual(0, shortLedger[3].Missing);
+            Assert.AreEqual(1f, shortLedger[3].Coverage01, 0.001f);
+
+            var host = new GameObject("AceShipCommissionModalTestHost");
+            try
+            {
+                var modal = host.AddComponent<HangarShipSelectModalView>();
+                PlayableShipDefinition changedTo = null;
+                modal.Initialize(
+                    null,
+                    onClose: () => modal.Hide(),
+                    onLaunchSpaceFlight: () => { },
+                    onActiveShipChanged: s => changedTo = s);
+                modal.Open(session, targetShip.ShipId);
+
+                Assert.IsFalse(modal.IsCommissionModalOpen);
+                modal.OpenCommissionModal(targetShip.ShipId);
+                Assert.IsTrue(modal.IsCommissionModalOpen);
+
+                // Tentar confirmar com recursos insuficientes falha com segurança e mantém o modal aberto
+                var failRes = modal.ConfirmCommissionFromModal();
+                Assert.IsFalse(failRes.Ok);
+                Assert.IsTrue(modal.IsCommissionModalOpen);
+
+                Assert.IsTrue(modal.TryCloseCommissionModal());
+                Assert.IsFalse(modal.IsCommissionModalOpen);
+                Assert.IsFalse(modal.TryCloseCommissionModal());
+
+                // Financiar todos os 4 recursos, reabrir o modal e confirmar comissionamento
+                session.Inventory.Gold = targetShip.UnlockSovereigns + 250;
+                session.ResourceMine.Metals = targetShip.UnlockMetals + 4;
+                session.ResourceMine.Minerals = targetShip.UnlockMinerals + 3;
+                session.ResourceMine.OrganicMatter = targetShip.UnlockOrganic + 2;
+
+                var readyLedger = HangarShipSelectModalView.BuildResourceRequirements(targetShip, session);
+                for (int i = 0; i < readyLedger.Length; i++)
+                    Assert.IsTrue(readyLedger[i].IsSufficient, $"Recurso {readyLedger[i].Key} deveria estar suficiente.");
+
+                modal.OpenCommissionModal(targetShip.ShipId);
+                Assert.IsTrue(modal.IsCommissionModalOpen);
+
+                var okRes = modal.ConfirmCommissionFromModal();
+                Assert.IsTrue(okRes.Ok, okRes.Message);
+                Assert.IsFalse(modal.IsCommissionModalOpen, "Modal deve fechar após comissionamento bem-sucedido.");
+                Assert.IsTrue(PlayableShipCatalog.IsUnlocked(session.Hangar, targetShip.ShipId));
+                Assert.AreEqual(targetShip.ShipId, session.GetActivePilotShip().ShipId);
+                Assert.IsNotNull(changedTo);
+                Assert.AreEqual(targetShip.ShipId, changedTo.ShipId);
+                Assert.AreEqual(250, session.Inventory.Gold);
+
                 modal.Hide();
             }
             finally

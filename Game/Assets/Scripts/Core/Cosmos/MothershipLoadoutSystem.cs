@@ -134,27 +134,6 @@ namespace PlanetDiscover.Core.Cosmos
     }
 
     /// <summary>
-    /// Snapshot puro (Core) de progresso contínuo e harmônico de recarga (0% → 100%)
-    /// da habilidade espacial em foco, integrado à barra de Areia Cósmica Fluídica.
-    /// </summary>
-    public struct MothershipSkillRechargeSnapshot
-    {
-        public MothershipSkillId SkillId;
-        public int PhaseIndex;
-        public bool IsVisible;
-        public bool IsRecharging;
-        public bool IsReady;
-        public float CooldownTotal;
-        public float CooldownRemaining;
-        public float RechargeProgress01;
-        public float HarmonicProgress01;
-        public float ActiveBuffRemaining01;
-        public float ReadyHoldRemaining;
-        public float BannerOpacity01;
-        public int CastSequence;
-    }
-
-    /// <summary>
     /// Estado de combate em tempo real da Nave-Mãe no Espaço 3D (C# puro · testável em EditMode):
     /// Casco (Vida), Campo de Força (Escudo), Força/Energia de Ataque, cooldowns das 7 skills
     /// e regeneração passiva contínua controlada pela IA Regenerativa.
@@ -164,8 +143,6 @@ namespace PlanetDiscover.Core.Cosmos
         public const float ForceFieldOverchargeDuration = 5.0f;
         public const float WarpSurgeDuration = 3.5f;
         public const float RegenPulseDuration = 6.0f;
-        public const float ReadyCompletionHoldSeconds = 1.25f;
-        public const float BannerFadeOutWindowSeconds = 0.45f;
 
         public float CurrentHullHp = 260f;
         public float CurrentShieldHp = 140f;
@@ -189,22 +166,19 @@ namespace PlanetDiscover.Core.Cosmos
         public float RegenPulseTimer;
         public float WarpSurgeTimer;
 
+        /// <summary>Banco de carga percentual (0%..100%) e Sobrecarga Térmica das 3 armas ([1] Laser, [2] Mísseis, [7] Mina).</summary>
+        public readonly SpaceWeaponChargeBank WeaponCharges = new SpaceWeaponChargeBank();
+
         private readonly Dictionary<MothershipSkillId, float> _cooldowns =
             new Dictionary<MothershipSkillId, float>();
-        private readonly Dictionary<MothershipSkillId, float> _cooldownTotals =
-            new Dictionary<MothershipSkillId, float>();
-        private readonly Dictionary<MothershipSkillId, float> _readyHoldTimers =
-            new Dictionary<MothershipSkillId, float>();
 
-        // Rastreamento em tempo real das 8 fases (índice 0..7) de cada habilidade para sincronizar VFX 3D + UI/UX
+        // Rastreamento em tempo real das 8 fases (índice 0..7) de cada habilidade para sincronizar VFX 3D + pips dos slots
         private readonly Dictionary<MothershipSkillId, int> _activePhaseIndex =
             new Dictionary<MothershipSkillId, int>();
         private readonly Dictionary<MothershipSkillId, float> _phaseElapsed =
             new Dictionary<MothershipSkillId, float>();
 
         public MothershipSkillId LastFeaturedSkill { get; private set; } = MothershipSkillId.LaserTwin;
-        public float FeaturedSkillBannerTimer { get; private set; }
-        public int LastSkillCastSequence { get; private set; }
 
         public int GetCurrentPhaseIndex(MothershipSkillId id)
         {
@@ -218,8 +192,6 @@ namespace PlanetDiscover.Core.Cosmos
             _activePhaseIndex[id] = clamped;
             if (!_phaseElapsed.ContainsKey(id)) _phaseElapsed[id] = 0f;
             LastFeaturedSkill = id;
-            if (bannerDuration > FeaturedSkillBannerTimer)
-                FeaturedSkillBannerTimer = bannerDuration;
         }
 
         public void SyncCaps(MothershipComputedStats stats, bool refillAll = false)
@@ -231,6 +203,7 @@ namespace PlanetDiscover.Core.Cosmos
                 CurrentAttackEnergy = stats.MaxAttackEnergy;
                 HullBreachTimer = 0f;
                 PostRebuildGraceTimer = 0f;
+                WeaponCharges.RefillAll();
                 return;
             }
             CurrentHullHp = Math.Max(IsHullBreached ? 0f : 1f, Math.Min(CurrentHullHp, stats.MaxHullHp));
@@ -240,96 +213,37 @@ namespace PlanetDiscover.Core.Cosmos
 
         public float GetCooldownRemaining(MothershipSkillId id)
         {
+            if (SpaceWeaponChargeBank.IsChargeManagedWeapon(id))
+            {
+                var ch = WeaponCharges.GetChannel(id);
+                if (ch != null)
+                {
+                    if (ch.IsOverloaded)
+                        return Math.Max(0f, (100f - ch.ChargePercent) / Math.Max(0.1f, ch.OverloadRechargePerSec));
+                    return Math.Max(0f, ch.FireCadenceRemaining);
+                }
+            }
             return _cooldowns.TryGetValue(id, out float rem) ? Math.Max(0f, rem) : 0f;
         }
 
         public float GetCooldownProgress01(MothershipSkillId id)
         {
+            if (SpaceWeaponChargeBank.IsChargeManagedWeapon(id))
+            {
+                var ch = WeaponCharges.GetChannel(id);
+                if (ch != null)
+                {
+                    if (ch.IsOverloaded)
+                        return Math.Max(0f, Math.Min(1f, 1f - ch.Charge01));
+                    if (ch.FireCadenceSeconds > 0.001f)
+                        return Math.Max(0f, Math.Min(1f, ch.FireCadenceRemaining / ch.FireCadenceSeconds));
+                    return 0f;
+                }
+            }
             var def = MothershipLoadoutSystem.GetSkill(id);
             if (def == null || def.CooldownSeconds <= 0.001f) return 0f;
             float rem = GetCooldownRemaining(id);
             return Math.Max(0f, Math.Min(1f, rem / def.CooldownSeconds));
-        }
-
-        /// <summary>
-        /// Progresso contínuo de recarga (0.0 no disparo → 1.0 quando pronta) com curva harmônica suave
-        /// para alimentar a barra estilizada de % de Areia Cósmica Fluídica.
-        /// </summary>
-        public MothershipSkillRechargeSnapshot GetFeaturedSkillRechargeSnapshot()
-        {
-            var id = LastFeaturedSkill;
-            var def = MothershipLoadoutSystem.GetSkill(id);
-            float total = _cooldownTotals.TryGetValue(id, out float savedTotal) && savedTotal > 0.001f
-                ? savedTotal
-                : (def != null ? def.CooldownSeconds : 0f);
-            float rem = GetCooldownRemaining(id);
-            float readyHold = _readyHoldTimers.TryGetValue(id, out float rh) ? Math.Max(0f, rh) : 0f;
-            int pIdx = GetCurrentPhaseIndex(id);
-            float buffRem01 = GetActiveBuffProgress01(id);
-
-            bool isRecharging = total > 0.001f && rem > 0.001f;
-            bool hasActiveBanner = FeaturedSkillBannerTimer > 0.01f && (pIdx >= 0 || readyHold > 0.01f);
-            bool isVisible = isRecharging || hasActiveBanner;
-
-            float rawProgress01;
-            if (isRecharging)
-            {
-                rawProgress01 = Math.Max(0f, Math.Min(1f, 1f - (rem / total)));
-            }
-            else if (readyHold > 0.001f || pIdx >= 7 || total <= 0.001f)
-            {
-                rawProgress01 = 1f;
-            }
-            else if (pIdx >= 0)
-            {
-                rawProgress01 = Math.Max(0f, Math.Min(1f, (pIdx + 1) / (float)MothershipLoadoutSystem.PhasesPerSkill));
-            }
-            else
-            {
-                rawProgress01 = 1f;
-            }
-
-            // Curva harmônica estritamente crescente (dh/dr >= 0.72 > 0): partida sedosa e chegada suave em 100%!
-            float smoothStep = rawProgress01 * rawProgress01 * (3f - 2f * rawProgress01);
-            float harmonic01 = rawProgress01 * 0.72f + smoothStep * 0.28f;
-
-            int resolvedPhase = pIdx;
-            if (isRecharging)
-            {
-                int rechargePhase = Math.Min(6, (int)(rawProgress01 * 7f));
-                if (resolvedPhase < 0)
-                    resolvedPhase = rechargePhase;
-                else if (resolvedPhase >= 7)
-                    resolvedPhase = 6;
-            }
-            else if (isVisible && resolvedPhase < 0)
-            {
-                resolvedPhase = 7;
-            }
-
-            bool isReady = isVisible && !isRecharging && rawProgress01 >= 0.999f;
-            float opacity01 = !isVisible
-                ? 0f
-                : (isRecharging || FeaturedSkillBannerTimer >= BannerFadeOutWindowSeconds
-                    ? 1f
-                    : Math.Max(0f, Math.Min(1f, FeaturedSkillBannerTimer / BannerFadeOutWindowSeconds)));
-
-            return new MothershipSkillRechargeSnapshot
-            {
-                SkillId = id,
-                PhaseIndex = resolvedPhase,
-                IsVisible = isVisible,
-                IsRecharging = isRecharging,
-                IsReady = isReady,
-                CooldownTotal = total,
-                CooldownRemaining = rem,
-                RechargeProgress01 = rawProgress01,
-                HarmonicProgress01 = harmonic01,
-                ActiveBuffRemaining01 = buffRem01,
-                ReadyHoldRemaining = readyHold,
-                BannerOpacity01 = opacity01,
-                CastSequence = LastSkillCastSequence
-            };
         }
 
         public float GetActiveBuffProgress01(MothershipSkillId id)
@@ -363,12 +277,8 @@ namespace PlanetDiscover.Core.Cosmos
                 if (next <= 0f)
                 {
                     _cooldowns.Remove(k);
-                    _readyHoldTimers[k] = ReadyCompletionHoldSeconds;
-                    // Fase 8 (índice 7): Recarga/Pronto confirmada harmonicamente na barra de Areia Cósmica!
                     _activePhaseIndex[k] = 7;
                     _phaseElapsed[k] = 99f;
-                    if (k == LastFeaturedSkill && FeaturedSkillBannerTimer < ReadyCompletionHoldSeconds)
-                        FeaturedSkillBannerTimer = ReadyCompletionHoldSeconds;
                 }
                 else
                 {
@@ -376,29 +286,15 @@ namespace PlanetDiscover.Core.Cosmos
                 }
             }
 
-            if (_readyHoldTimers.Count > 0)
-            {
-                var holdKeys = new List<MothershipSkillId>(_readyHoldTimers.Keys);
-                for (int i = 0; i < holdKeys.Count; i++)
-                {
-                    var hk = holdKeys[i];
-                    float remHold = _readyHoldTimers[hk] - dt;
-                    if (remHold <= 0f)
-                        _readyHoldTimers.Remove(hk);
-                    else
-                        _readyHoldTimers[hk] = remHold;
-                }
-            }
-
             if (ForceFieldOverchargeTimer > 0f) ForceFieldOverchargeTimer = Math.Max(0f, ForceFieldOverchargeTimer - dt);
             if (RegenPulseTimer > 0f) RegenPulseTimer = Math.Max(0f, RegenPulseTimer - dt);
             if (WarpSurgeTimer > 0f) WarpSurgeTimer = Math.Max(0f, WarpSurgeTimer - dt);
-            if (FeaturedSkillBannerTimer > 0f) FeaturedSkillBannerTimer = Math.Max(0f, FeaturedSkillBannerTimer - dt);
 
             AdvanceSkillPhaseTimelines(dt);
 
-            // IA Regenerativa: regeneração passiva contínua de Vida (Casco), Escudo e Força/Energia para Atacar!
+            // IA Regenerativa: regeneração passiva contínua de Vida (Casco), Escudo, Energia e recarga % das armas!
             float regenMult = IsRegenPulseActive ? 2.20f : 1.0f;
+            WeaponCharges.Tick(dt, stats, IsRegenPulseActive, IsHullBreached);
             if (IsHullBreached) return; // nave em ruptura: sem regeneração até a reconstrução
             if (CurrentHullHp < stats.MaxHullHp)
                 CurrentHullHp = Math.Min(stats.MaxHullHp, CurrentHullHp + stats.HullRegenPerSec * regenMult * dt);
@@ -498,6 +394,26 @@ namespace PlanetDiscover.Core.Cosmos
             }
         }
 
+        public bool TryBeginContinuousLaser(out string failReason)
+        {
+            if (!WeaponCharges.CanFire(MothershipSkillId.LaserTwin, out failReason, out bool cadenceOnly))
+                return false;
+
+            WeaponCharges.SetLaserFiringState(true);
+            _activePhaseIndex[MothershipSkillId.LaserTwin] = 0;
+            _phaseElapsed[MothershipSkillId.LaserTwin] = 0f;
+            LastFeaturedSkill = MothershipSkillId.LaserTwin;
+            failReason = "";
+            return true;
+        }
+
+        public bool TickContinuousLaser(float dt, MothershipComputedStats stats, out bool triggeredOverload, out string overloadMessage)
+        {
+            bool ok = WeaponCharges.ConsumeContinuousLaser(dt, stats, out triggeredOverload, out overloadMessage);
+            LastFeaturedSkill = MothershipSkillId.LaserTwin;
+            return ok;
+        }
+
         public bool CanUseSkill(MothershipSkillId id, out string failReason)
         {
             var def = MothershipLoadoutSystem.GetSkill(id);
@@ -505,6 +421,11 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 failReason = LocalizationCatalog.T("Skill da nave desconhecida.", "Unknown ship skill.");
                 return false;
+            }
+
+            if (SpaceWeaponChargeBank.IsChargeManagedWeapon(id))
+            {
+                return WeaponCharges.CanFire(id, out failReason, out _);
             }
 
             float cd = GetCooldownRemaining(id);
@@ -530,6 +451,17 @@ namespace PlanetDiscover.Core.Cosmos
 
         public bool TryConsumeSkill(MothershipSkillId id, MothershipComputedStats stats, out string message)
         {
+            if (SpaceWeaponChargeBank.IsChargeManagedWeapon(id))
+            {
+                if (!WeaponCharges.TryConsumeShot(id, out bool triggeredOverload, out message))
+                    return false;
+
+                _activePhaseIndex[id] = 0;
+                _phaseElapsed[id] = 0f;
+                LastFeaturedSkill = id;
+                return true;
+            }
+
             if (!CanUseSkill(id, out message))
                 return false;
 
@@ -537,18 +469,11 @@ namespace PlanetDiscover.Core.Cosmos
             if (def.EnergyCost > 0f)
                 CurrentAttackEnergy = Math.Max(0f, CurrentAttackEnergy - def.EnergyCost);
             if (def.CooldownSeconds > 0f)
-            {
                 _cooldowns[id] = def.CooldownSeconds;
-                _cooldownTotals[id] = def.CooldownSeconds;
-            }
-            _readyHoldTimers.Remove(id);
 
             _activePhaseIndex[id] = 0;
             _phaseElapsed[id] = 0f;
             LastFeaturedSkill = id;
-            LastSkillCastSequence++;
-            float fullCycleBanner = def.CooldownSeconds + ReadyCompletionHoldSeconds;
-            FeaturedSkillBannerTimer = Math.Max(fullCycleBanner, id == MothershipSkillId.LaserTwin ? 1.55f : 3.8f);
 
             switch (id)
             {
@@ -575,26 +500,8 @@ namespace PlanetDiscover.Core.Cosmos
                     CurrentHullHp = Math.Min(stats.MaxHullHp, CurrentHullHp + hullGain);
                     CurrentAttackEnergy = Math.Min(stats.MaxAttackEnergy, CurrentAttackEnergy + energyGain);
                     message = LocalizationCatalog.T(
-                        $"Pulso IA Regenerativa! (+{hullGain:0} Casco · +{energyGain:0} Energia · 2,2× Regen por 6s)",
-                        $"Regenerative AI Pulse! (+{hullGain:0} Hull · +{energyGain:0} Energy · 2.2× Regen for 6s)");
-                    break;
-
-                case MothershipSkillId.MissileSalvo:
-                    message = LocalizationCatalog.T(
-                        $"Salva de Mísseis disparada! (-{def.EnergyCost:0} EN · Dano base {stats.Attack * 2.15f:0})",
-                        $"Missile Salvo fired! (-{def.EnergyCost:0} EN · Base dmg {stats.Attack * 2.15f:0})");
-                    break;
-
-                case MothershipSkillId.LaserTwin:
-                    message = LocalizationCatalog.T(
-                        $"Canhão Laser Duplo (-{def.EnergyCost:0} EN)",
-                        $"Twin Laser Cannon (-{def.EnergyCost:0} EN)");
-                    break;
-
-                case MothershipSkillId.CosmicMine:
-                    message = LocalizationCatalog.T(
-                        $"Mina Cósmica armada no espaço! (-{def.EnergyCost:0} EN · Explode por proximidade ou [H] Detonar)",
-                        $"Cosmic Mine armed in space! (-{def.EnergyCost:0} EN · Proximity trigger or [H] Detonate)");
+                        $"Pulso IA Regenerativa! (+{hullGain:0} Casco · +{energyGain:0} Energia · 2,2× Regen e Resfriamento de Armas 1,65×)",
+                        $"Regenerative AI Pulse! (+{hullGain:0} Hull · +{energyGain:0} Energy · 2.2× Regen & 1.65× Weapon Cooling)");
                     break;
 
                 default:
@@ -952,25 +859,25 @@ namespace PlanetDiscover.Core.Cosmos
                 NameEn = "Twin Laser",
                 ShortTagPt = "LASER",
                 ShortTagEn = "LASER",
-                DescriptionPt = "Disparo laser duplo de plasma em 8 fases guiado pela proa. Escala com Ataque (Armas).",
-                DescriptionEn = "8-phase twin plasma laser salvo from bow barrels. Scales with Attack (Weapons).",
+                DescriptionPt = "Feixe laser contínuo direto: segure [Clique Esq / 1 / G] para disparar sem parar (10s de carga base · 100%). Recarga normal 12,5%/s; forçar até 0% causa SOBRECARGA (recarga lenta 5,5%/s).",
+                DescriptionEn = "Direct continuous laser beam: hold [LMB / 1 / G] to fire nonstop (10s base charge · 100%). Recharges 12.5%/s normally; forcing to 0% triggers OVERLOAD (slow 5.5%/s cooldown).",
                 IconResourcePath = "Textures/UI/SpaceCombat/skill_space_laser_twin",
-                EnergyCost = 10f,
-                CooldownSeconds = 0.35f
+                EnergyCost = 0f,
+                CooldownSeconds = 0.14f
             },
             new MothershipSkillDefinition
             {
                 Id = MothershipSkillId.MissileSalvo,
                 HotkeyLabel = "2",
-                NamePt = "Salva Mísseis",
-                NameEn = "Missile Salvo",
+                NamePt = "Mísseis Guiados",
+                NameEn = "Homing Missiles",
                 ShortTagPt = "MÍSSEIS",
                 ShortTagEn = "MISSILES",
-                DescriptionPt = "Sequência de 8 fases: trava e lança 3 mísseis teleguiados termobáricos (2,15× Ataque).",
-                DescriptionEn = "8-phase sequence: locks and fires 3 thermobaric homing missiles (2.15× Attack).",
+                DescriptionPt = "5 mísseis teleguiados seguidos (20% de carga cada · recarga 10%/s). Forçar o 5º até 0% aciona SOBRECARGA (recarga lenta 5%/s).",
+                DescriptionEn = "5 consecutive thermobaric homing missiles (20% charge each · 10%/s recharge). Pushing the 5th to 0% triggers OVERLOAD (slow 5%/s cooldown).",
                 IconResourcePath = "Textures/UI/SpaceCombat/skill_space_missile_salvo",
-                EnergyCost = 28f,
-                CooldownSeconds = 3.2f
+                EnergyCost = 0f,
+                CooldownSeconds = 0.22f
             },
             new MothershipSkillDefinition
             {
@@ -1008,8 +915,8 @@ namespace PlanetDiscover.Core.Cosmos
                 NameEn = "Regen AI",
                 ShortTagPt = "REGEN IA",
                 ShortTagEn = "AI REGEN",
-                DescriptionPt = "Enxame nanita bio-quântico em 8 fases: cura Casco + recarrega Energia e 2,2× regen por 6s.",
-                DescriptionEn = "8-phase bio-quantum nanite swarm: repairs Hull + surges Energy and 2.2× regen for 6s.",
+                DescriptionPt = "Enxame nanita bio-quântico em 8 fases: cura Casco + recarrega Energia (2,2×) e acelera resfriamento/recarga das armas em 1,65× por 6s.",
+                DescriptionEn = "8-phase bio-quantum nanite swarm: repairs Hull + surges Energy (2.2×) and accelerates weapon cooling/recharge by 1.65× for 6s.",
                 IconResourcePath = "Textures/UI/SpaceCombat/skill_space_regen_ai",
                 EnergyCost = 0f,
                 CooldownSeconds = 14.0f
@@ -1036,11 +943,11 @@ namespace PlanetDiscover.Core.Cosmos
                 NameEn = "Cosmic Mine",
                 ShortTagPt = "MINA",
                 ShortTagEn = "MINE",
-                DescriptionPt = "Solta uma mina espacial flutuante (até 3 ativas) que explode por aproximação inimiga ou detonação remota [H] em singularidade cromática (Vermelho → Verde → Roxo → Roxo Escuro → Preto).",
-                DescriptionEn = "Drops a floating space mine (up to 3 active) that detonates on enemy proximity or remotely [H] in a chromatic singularity (Red → Green → Purple → Dark Purple → Black).",
+                DescriptionPt = "Solta até 7 minas espaciais seguidas (14,3% cada · recarga 8%/s) com detonação por proximidade ou remota [H]. Forçar a 7ª até 0% aciona SOBRECARGA (recarga lenta 4%/s).",
+                DescriptionEn = "Drops up to 7 consecutive space mines (14.3% each · 8%/s recharge) with proximity or remote [H] detonation. Pushing the 7th to 0% triggers OVERLOAD (slow 4%/s cooldown).",
                 IconResourcePath = "Textures/UI/SpaceCombat/skill_space_cosmic_mine",
-                EnergyCost = 20f,
-                CooldownSeconds = 3.0f
+                EnergyCost = 0f,
+                CooldownSeconds = 0.26f
             }
         };
 

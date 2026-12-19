@@ -148,10 +148,10 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void EnglishTextCatalog_TranslatesAttributeDraftAndCheckpointStrings_AndRuntimeCheckpointRadiiValid()
         {
-            Assert.AreEqual("🧪 POTION OF OBLIVION (x2)", EnglishTextCatalog.Translate("🧪 POÇÃO DO ESQUECIMENTO (x2)"));
+            Assert.AreEqual("POTION OF OBLIVION (x2)", EnglishTextCatalog.Translate("POÇÃO DO ESQUECIMENTO (x2)"));
             Assert.AreEqual("✓ SAVE POINTS (3)", EnglishTextCatalog.Translate("✓ SALVAR PONTOS (3)"));
             Assert.AreEqual("✓ SAVED", EnglishTextCatalog.Translate("✓ SALVO"));
-            Assert.AreEqual("↺ REDO", EnglishTextCatalog.Translate("↺ REFAZER"));
+            Assert.AreEqual("REDO", EnglishTextCatalog.Translate("REFAZER"));
             Assert.AreEqual("Potion of Oblivion", EnglishTextCatalog.Translate("Poção do Esquecimento"));
             Assert.AreEqual(
                 "✦ Checkpoint activated & auto-saved to Slot 1! ([F] or click for 4 Slots)",
@@ -208,10 +208,9 @@ namespace PlanetDiscover.Tests.EditMode
                 "(2 peças): +8% MAG e +5% Crítico",
                 "(4 peças): +14% dano elemental e -10% custo de MP",
                 "◂  Girar",
-                "↺  Frente",
+                "Frente",
                 "Girar  ▸",
                 "◂ Girar",
-                "↺ Frente",
                 "Girar ▸",
                 "Girar esquerda",
                 "Girar direita",

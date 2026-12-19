@@ -106,8 +106,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = 1800f;
-            MainCamera.clearFlags = CameraClearFlags.SolidColor;
+            MainCamera.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
+            MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.04f, 0.12f, 0.14f, 1f);
         }
 
@@ -790,13 +790,13 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                         () => ResolveCriaAlbinaDilemma(SelvaVyrDilemmaChoice.ThirdWayContainmentSpores)));
                 }
                 buttons.Add((en
-                    ? "⚔ [COMPASSION] Trial of Fragile Life (Brutal Horde · Saves Hatchling +155 Dust)"
-                    : "⚔ [COMPAIXÃO] Provação da Vida Frágil (Horda Brutal · Salva Cria +155 Pó)",
+                    ? "[COMPASSION] Trial of Fragile Life (Brutal Horde · Saves Hatchling +155 Dust)"
+                    : "[COMPAIXÃO] Provação da Vida Frágil (Horda Brutal · Salva Cria +155 Pó)",
                     () => ResolveCriaAlbinaDilemma(SelvaVyrDilemmaChoice.CompassionFragileLife)));
 
                 buttons.Add((en
-                    ? "⚡ [SHORTCUT] Direct Hunt (+450 SOB · Sacrifices Albino Hatchling)"
-                    : "⚡ [ATALHO] Caçada Direta (+450 SOB · Sacrifica a Cria Albina)",
+                    ? "[SHORTCUT] Direct Hunt (+450 SOB · Sacrifices Albino Hatchling)"
+                    : "[ATALHO] Caçada Direta (+450 SOB · Sacrifica a Cria Albina)",
                     () => ResolveCriaAlbinaDilemma(SelvaVyrDilemmaChoice.ShortcutDirectHunt)));
             }
             else
@@ -828,8 +828,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             string msg = choice == SelvaVyrDilemmaChoice.ThirdWayContainmentSpores
                 ? "✦ TERCEIRA VIA ATIVADA! Esporos de Contenção salvaram a Cria Albina e abriram o acesso à Draga!"
                 : choice == SelvaVyrDilemmaChoice.CompassionFragileLife
-                    ? "⚔ PROVAÇÃO DA VIDA FRÁGIL! Cria Albina protegida — reforços tóxicos avançam no Santuário da Draga!"
-                    : "⚡ ATALHO DA CAÇADA DIRETA (+450 SOB). O bloqueio da Comporta Alquímica foi forçado.";
+                    ? "PROVAÇÃO DA VIDA FRÁGIL! Cria Albina protegida — reforços tóxicos avançam no Santuário da Draga!"
+                    : "ATALHO DA CAÇADA DIRETA (+450 SOB). O bloqueio da Comporta Alquímica foi forçado.";
             ShowToast(msg, 4.6f);
         }
 
@@ -888,8 +888,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (!_progress.CanOpenDredgeBarrier)
             {
                 ShowToast(IsEnglish
-                    ? $"🔒 Spore Barrier sealed! Pollinate the 3 Mother-Flowers ({_progress.MotherFlowersPollinatedCount}/3 in 06a/06b) or decide the Nursery Dilemma (06c East)."
-                    : $"🔒 Barreira de Esporos selada! Polinize as 3 Flores-Mãe ({_progress.MotherFlowersPollinatedCount}/3 em 06a/06b) ou resolva o Dilema no Berçário (06c Leste).", 4.6f);
+                    ? $"Spore Barrier sealed! Pollinate the 3 Mother-Flowers ({_progress.MotherFlowersPollinatedCount}/3 in 06a/06b) or decide the Nursery Dilemma (06c East)."
+                    : $"Barreira de Esporos selada! Polinize as 3 Flores-Mãe ({_progress.MotherFlowersPollinatedCount}/3 em 06a/06b) ou resolva o Dilema no Berçário (06c Leste).", 4.6f);
                 return;
             }
 

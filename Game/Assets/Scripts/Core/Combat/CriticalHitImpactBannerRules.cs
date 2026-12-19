@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Core.Combat
 {
@@ -34,6 +35,8 @@ namespace PlanetDiscover.Core.Combat
     {
         public const int SortingOrder = 275;
         public const string ResourcePathPrefix = "Textures/UI/Combat/crit_hit_banner_";
+        public const string FlankResourcePathPrefix = "Textures/UI/Combat/crit_hit_flank_";
+        public const string BackResourcePathPrefix = "Textures/UI/Combat/crit_hit_back_";
 
         public const float TotalDurationSeconds = 1.05f;
         public const float FadeInSeconds = 0.11f;
@@ -72,6 +75,22 @@ namespace PlanetDiscover.Core.Combat
         public static string GetBannerResourcePath(GameLanguage language)
             => ResourcePathPrefix + GetLanguageCode(language);
 
+        /// <summary>
+        /// Resolve o caminho de <c>Resources</c> da arte hardcore do Golpe Crítico considerando o arco direcional:
+        /// - <see cref="RelativeArc.Back"/>: arte exclusiva de Crítico Traseiro (<c>crit_hit_back_{lang}</c>).
+        /// - <see cref="RelativeArc.Flank"/>: arte exclusiva de Crítico de Flanco (<c>crit_hit_flank_{lang}</c>).
+        /// - <see cref="RelativeArc.Front"/> ou nulo: arte padrão/frontal (<c>crit_hit_banner_{lang}</c>).
+        /// </summary>
+        public static string GetBannerResourcePath(GameLanguage language, RelativeArc? attackArc)
+        {
+            string code = GetLanguageCode(language);
+            if (attackArc == RelativeArc.Back)
+                return BackResourcePathPrefix + code;
+            if (attackArc == RelativeArc.Flank)
+                return FlankResourcePathPrefix + code;
+            return ResourcePathPrefix + code;
+        }
+
         public static string GetLocalizedHeadline(GameLanguage language)
         {
             switch (language)
@@ -84,6 +103,37 @@ namespace PlanetDiscover.Core.Combat
                 case GameLanguage.AR: return "ضربة حرجة!";
                 default: return "CRITICAL HIT!";
             }
+        }
+
+        public static string GetLocalizedHeadline(GameLanguage language, RelativeArc? attackArc)
+        {
+            if (attackArc == RelativeArc.Back)
+            {
+                switch (language)
+                {
+                    case GameLanguage.BR: return "CRÍTICO TRASEIRO!";
+                    case GameLanguage.PT: return "CRÍTICO PELAS COSTAS!";
+                    case GameLanguage.CH: return "背击暴击!";
+                    case GameLanguage.FR: return "CRITIQUE DOS!";
+                    case GameLanguage.AL: return "RÜCKEN-KRIT!";
+                    case GameLanguage.AR: return "حرج خلفي!";
+                    default: return "BACK CRITICAL!";
+                }
+            }
+            if (attackArc == RelativeArc.Flank)
+            {
+                switch (language)
+                {
+                    case GameLanguage.BR: return "CRÍTICO LATERAL!";
+                    case GameLanguage.PT: return "CRÍTICO DE FLANCO!";
+                    case GameLanguage.CH: return "侧击暴击!";
+                    case GameLanguage.FR: return "CRITIQUE FLANC!";
+                    case GameLanguage.AL: return "FLANKEN-KRIT!";
+                    case GameLanguage.AR: return "حرج جانبي!";
+                    default: return "FLANK CRITICAL!";
+                }
+            }
+            return GetLocalizedHeadline(language);
         }
 
         /// <summary>

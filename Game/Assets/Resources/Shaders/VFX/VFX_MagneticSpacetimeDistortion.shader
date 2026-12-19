@@ -82,10 +82,11 @@ Shader "PlanetDiscover/VFX/MagneticSpacetimeDistortion"
                 float3 V = normalize(IN.viewDirWS);
                 float ndv = saturate(dot(N, V));
 
-                // Envelope em sino: máximo de refração ao redor da borda do campo magnético e 0 exato na silhueta (zero corte seco!)
-                float outerFeather = smoothstep(0.0, 0.24, ndv);
-                float rimCurve = pow(max(1.0 - ndv, 0.0001), _RimPower);
-                float lensMask = saturate(rimCurve * outerFeather * 2.15) * _GlobalWeight;
+                // Envelope em sino macio: máximo de refração apenas na coroa externa e 0 exato na silhueta (zero anel duro!)
+                float outerFeather = smoothstep(0.02, 0.44, ndv);
+                outerFeather *= outerFeather;
+                float rimCurve = pow(max(1.0 - ndv, 0.0001), max(_RimPower, 2.8));
+                float lensMask = saturate(rimCurve * outerFeather * 1.95) * _GlobalWeight;
 
                 // Ondulações sutis da métrica do espaço-tempo acompanhando linhas dipolares magnéticas
                 float3 dirOS = normalize(IN.posOS + float3(0.0, 0.0001, 0.0));
@@ -116,8 +117,8 @@ Shader "PlanetDiscover/VFX/MagneticSpacetimeDistortion"
                 float shimmerBand = saturate(lensMask * (0.55 + 0.45 * abs(rippleA)));
                 half3 finalRgb = refracted + _MetricTint.rgb * (half)(shimmerBand * _ShimmerAlpha);
 
-                // Alpha suave que funde perfeitamente a área distorcida no espaço real ao redor
-                half outAlpha = saturate((half)(lensMask * 0.92 + shimmerBand * _ShimmerAlpha));
+                // Alpha suave e contido para fundir a lente sem apagar VFX transparentes
+                half outAlpha = saturate((half)(lensMask * 0.52 + shimmerBand * _ShimmerAlpha * 0.60));
                 return half4(finalRgb, outAlpha);
             }
             ENDHLSL

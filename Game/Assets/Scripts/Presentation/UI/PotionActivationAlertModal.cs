@@ -58,14 +58,15 @@ namespace PlanetDiscover.Presentation.UI
     ///   3) Se não puder ser usada (ex.: HP/MP/CT já no máximo ou herói caído): exibe aviso claro
     ///      sem consumir nenhuma unidade.
     /// - SortingOrder 9988 (sempre acima de <see cref="SplitCharacterModalPanel"/> e <see cref="SaveLoadAlertModal"/>).
-    /// - Fechamento limpo por clique ou [ENTER / ESPAÇO / F / ESC] sem vazar input para a Ficha atrás.
+    /// - Aparece e desaparece automaticamente após 2,0s com fade suave; [ESC] ou clique fecha imediatamente sem vazar para a Ficha atrás.
     /// </summary>
     public sealed class PotionActivationAlertModal : MonoBehaviour
     {
         public const int ModalSortingOrder = 9988;
         public const string StyleSheetResource = "UI/PotionActivationAlertModal";
+        public const float AutoDismissDurationSeconds = 2.0f;
 
-        private const float CloseAnimationDuration = 0.14f;
+        private const float CloseAnimationDuration = 0.28f;
         private const float EntryBurstDuration = 1.15f;
         private const int BurstStreakCount = 18;
         private const int OrbEmberCount = 32;
@@ -124,7 +125,6 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _medallionRing;
         private VisualElement _potionIcon;
         private Label _statusSealLabel;
-        private Label _kickerLabel;
         private Label _titleLabel;
         private Label _potionNameLabel;
         private Label _messageLabel;
@@ -133,19 +133,20 @@ namespace PlanetDiscover.Presentation.UI
         private Label _timerPillLabel;
         private Label _effectLineLabel;
         private Label _stockLineLabel;
-        private Button _actionButton;
-        private QuantumLiquidMetalButtonFx _actionFx;
-        private Label _keyHintLabel;
+        private VisualElement _timerBarFill;
 
         private readonly List<ParticleNode> _particles = new List<ParticleNode>(BurstStreakCount + OrbEmberCount + StarFlareCount);
 
         private PotionActivationAlertPayload _activePayload;
         private ActivePotionBuff _trackedLiveBuff;
+        private ActiveFoodBuff _trackedLiveFoodBuff;
         private Action _onDismissed;
         private bool _built;
         private bool _isOpen;
         private bool _isClosing;
         private float _closeTimer;
+        private float _autoDismissDuration = AutoDismissDurationSeconds;
+        private float _autoDismissTimer;
         private int _openedFrame = -1;
 
         private IVisualElementScheduledItem _vfxTicker;
@@ -158,10 +159,10 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Instância ativa para inspeção em runtime ou testes EditMode.</summary>
         public static PotionActivationAlertModal ActiveInstance => _instance;
 
-        /// <summary>True enquanto o Modal Alert de Poção estiver aberto ou em animação de fechamento.</summary>
-        public static bool IsAnyOpen => _instance != null && _instance.IsVisibleOrClosing;
+        /// <summary>True enquanto o Modal Alert de Poção estiver ativamente aberto (não bloqueia durante o fade-out).</summary>
+        public static bool IsAnyOpen => _instance != null && _instance.IsOpen;
 
-        /// <summary>Frame em que o último modal de poção foi dispensado (bloqueia vazamento de ESC/ENTER).</summary>
+        /// <summary>Frame em que o último modal de poção foi dispensado (bloqueia vazamento de ESC).</summary>
         public static int LastDismissedFrame { get; private set; } = -999;
 
         // =========================================================================
@@ -200,8 +201,8 @@ namespace PlanetDiscover.Presentation.UI
                 compactSummary = rawMessage ?? string.Empty;
 
             string msg = pt
-                ? $"{potionName} foi ativada em {heroName}!"
-                : $"{potionName} has been activated on {heroName}!";
+                ? $"Efeito aplicado em {heroName}"
+                : $"Effect applied to {heroName}";
 
             string stockLine = remainingQty > 0
                 ? (pt ? $"Restam ×{remainingQty} na mochila  ·  Herói: {heroName}" : $"×{remainingQty} remaining in bag  ·  Hero: {heroName}")
@@ -215,16 +216,16 @@ namespace PlanetDiscover.Presentation.UI
                 HeroName = heroName,
                 Category = cat,
                 AccentColor = ResolveCategoryAccentColor(cat, PotionAlertStatus.Activated),
-                Kicker = pt ? "✦  ALQUIMIA CÓSMICA ATIVADA  ✦" : "✦  COSMIC ALCHEMY ACTIVATED  ✦",
+                Kicker = string.Empty,
                 StatusSealText = pt ? "✦ ATIVA" : "✦ ACTIVE",
-                Title = pt ? "POÇÃO ATIVADA!" : "POTION ACTIVATED!",
+                Title = pt ? "POÇÃO ATIVADA" : "POTION ACTIVATED",
                 Message = msg,
                 CategoryBadge = FormatCategoryLabel(cat, pt),
                 TimerOrDurationLine = durationText,
                 EffectSummaryLine = !string.IsNullOrWhiteSpace(compactSummary) ? $"✦  {compactSummary}" : string.Empty,
                 StockOrProtectionLine = stockLine,
-                ActionButtonLabel = pt ? "✦  CONTINUAR" : "✦  CONTINUE",
-                KeyHintLabel = pt ? "[ENTER / ESPAÇO / ESC]  fechar aviso" : "[ENTER / SPACE / ESC]  dismiss notice",
+                ActionButtonLabel = string.Empty,
+                KeyHintLabel = string.Empty,
                 RemainingQuantity = Mathf.Max(0, remainingQty),
                 RemainingSeconds = activeBuff != null ? Mathf.Max(0f, activeBuff.RemainingSeconds) : 0f
             };
@@ -251,20 +252,20 @@ namespace PlanetDiscover.Presentation.UI
 
             string msg = sameExactPotion
                 ? (pt
-                    ? $"{heroName} já está sob o efeito de {activeName}. Aguarde o término antes de ativar outra."
-                    : $"{heroName} is already under the effect of {activeName}. Wait until it expires before activating another.")
+                    ? $"{heroName} já está sob este efeito. Aguarde o término."
+                    : $"{heroName} is already under this effect. Wait until it expires.")
                 : (pt
-                    ? $"{heroName} já possui uma poção ativa deste tipo ({activeName}). Aguarde o efeito encerrar."
-                    : $"{heroName} already has an active potion of this type ({activeName}). Wait for the current effect to end.");
+                    ? $"{heroName} já possui efeito ativo desta categoria ({activeName})."
+                    : $"{heroName} already has an active effect of this category ({activeName}).");
 
             string effectSummary = existingBuff != null ? existingBuff.BuildCompactSummary() : string.Empty;
             string effectLine = !string.IsNullOrWhiteSpace(effectSummary)
-                ? (pt ? $"Efeito em vigor ({activeName}): {effectSummary}" : $"Active effect ({activeName}): {effectSummary}")
+                ? (pt ? $"Efeito em vigor: {effectSummary}" : $"Active effect: {effectSummary}")
                 : (pt ? $"Efeito em vigor: {activeName}" : $"Active effect: {activeName}");
 
             string stockLine = pt
-                ? $"✓ Nenhuma unidade foi consumida  ·  Estoque preservado: ×{Mathf.Max(0, remainingQty)}"
-                : $"✓ No unit was consumed  ·  Preserved stock: ×{Mathf.Max(0, remainingQty)}";
+                ? $"✓ Nenhuma unidade consumida  ·  Estoque: ×{Mathf.Max(0, remainingQty)}"
+                : $"✓ No unit consumed  ·  Stock: ×{Mathf.Max(0, remainingQty)}";
 
             return new PotionActivationAlertPayload
             {
@@ -274,16 +275,16 @@ namespace PlanetDiscover.Presentation.UI
                 HeroName = heroName,
                 Category = cat,
                 AccentColor = ResolveCategoryAccentColor(cat, PotionAlertStatus.AlreadyActive),
-                Kicker = pt ? "✦  ALERTA DE POÇÃO  ✦" : "✦  POTION ALERT  ✦",
+                Kicker = string.Empty,
                 StatusSealText = pt ? "◆ JÁ ATIVA" : "◆ ALREADY ACTIVE",
-                Title = pt ? "POÇÃO JÁ ESTÁ ATIVA!" : "POTION ALREADY ACTIVE!",
+                Title = pt ? "POÇÃO JÁ ATIVA" : "POTION ALREADY ACTIVE",
                 Message = msg,
                 CategoryBadge = FormatCategoryLabel(cat, pt),
                 TimerOrDurationLine = pt ? $"◆  {FormatDurationCompact(secs)} restantes" : $"◆  {FormatDurationCompact(secs)} remaining",
                 EffectSummaryLine = effectLine,
                 StockOrProtectionLine = stockLine,
-                ActionButtonLabel = pt ? "✕  ENTENDIDO" : "✕  UNDERSTOOD",
-                KeyHintLabel = pt ? "[ENTER / ESPAÇO / ESC]  fechar alerta" : "[ENTER / SPACE / ESC]  dismiss alert",
+                ActionButtonLabel = string.Empty,
+                KeyHintLabel = string.Empty,
                 RemainingQuantity = Mathf.Max(0, remainingQty),
                 RemainingSeconds = existingBuff != null ? Mathf.Max(0f, existingBuff.RemainingSeconds) : 0f
             };
@@ -304,11 +305,11 @@ namespace PlanetDiscover.Presentation.UI
 
             string cleanReason = !string.IsNullOrWhiteSpace(reason)
                 ? reason.Trim()
-                : (pt ? $"Não foi possível utilizar {potionName} em {heroName} agora." : $"Could not use {potionName} on {heroName} right now.");
+                : (pt ? $"Não foi possível utilizar em {heroName} agora." : $"Could not use on {heroName} right now.");
 
             string stockLine = pt
-                ? $"✓ Nenhuma unidade foi consumida  ·  Estoque preservado: ×{Mathf.Max(0, remainingQty)}"
-                : $"✓ No unit was consumed  ·  Preserved stock: ×{Mathf.Max(0, remainingQty)}";
+                ? $"✓ Nenhuma unidade consumida  ·  Estoque: ×{Mathf.Max(0, remainingQty)}"
+                : $"✓ No unit consumed  ·  Stock: ×{Mathf.Max(0, remainingQty)}";
 
             return new PotionActivationAlertPayload
             {
@@ -318,16 +319,16 @@ namespace PlanetDiscover.Presentation.UI
                 HeroName = heroName,
                 Category = cat,
                 AccentColor = ResolveCategoryAccentColor(cat, PotionAlertStatus.Unavailable),
-                Kicker = pt ? "✦  AVISO DE CONSUMÍVEL  ✦" : "✦  CONSUMABLE NOTICE  ✦",
-                StatusSealText = pt ? "! INDISPONÍVEL" : "! UNAVAILABLE",
+                Kicker = string.Empty,
+                StatusSealText = pt ? "◆ INDISPONÍVEL" : "◆ UNAVAILABLE",
                 Title = pt ? "POÇÃO NÃO UTILIZADA" : "POTION NOT USED",
                 Message = cleanReason,
                 CategoryBadge = FormatCategoryLabel(cat, pt),
                 TimerOrDurationLine = pt ? $"Herói: {heroName}" : $"Hero: {heroName}",
                 EffectSummaryLine = def != null && !string.IsNullOrWhiteSpace(def.Description) ? def.Description : string.Empty,
                 StockOrProtectionLine = stockLine,
-                ActionButtonLabel = pt ? "✕  ENTENDIDO" : "✕  UNDERSTOOD",
-                KeyHintLabel = pt ? "[ENTER / ESPAÇO / ESC]  fechar aviso" : "[ENTER / SPACE / ESC]  dismiss notice",
+                ActionButtonLabel = string.Empty,
+                KeyHintLabel = string.Empty,
                 RemainingQuantity = Mathf.Max(0, remainingQty),
                 RemainingSeconds = 0f
             };
@@ -395,28 +396,28 @@ namespace PlanetDiscover.Presentation.UI
             string tipLine;
             if (isBagSpaceFull)
             {
-                kicker = LocalizationCatalog.T("✦  ALERTA DA MOCHILA  ✦", "✦  BACKPACK WARNING  ✦");
+                kicker = string.Empty;
                 seal = isWeightFull
                     ? LocalizationCatalog.T("◆ EXCESSO DE PESO", "◆ OVERWEIGHT")
                     : LocalizationCatalog.T("◆ MOCHILA SEM ESPAÇO", "◆ BACKPACK FULL");
                 title = isWeightFull
-                    ? LocalizationCatalog.T("LIMITE DE PESO ATINGIDO!", "WEIGHT LIMIT REACHED!")
-                    : LocalizationCatalog.T("MOCHILA SEM ESPAÇO!", "NOT ENOUGH BAG SPACE!");
+                    ? LocalizationCatalog.T("LIMITE DE PESO ATINGIDO", "WEIGHT LIMIT REACHED")
+                    : LocalizationCatalog.T("MOCHILA SEM ESPAÇO", "NOT ENOUGH BAG SPACE");
                 message = isUnequip
                     ? LocalizationCatalog.T(
                         $"Não há espaço livre na mochila para guardar {itemName}. {cleanReason}",
                         $"There is not enough free space in your bag to store {itemName}. {cleanReason}")
                     : LocalizationCatalog.T(
-                        $"Não foi possível equipar {itemName} porque o equipamento substituído (ou gemas) precisa voltar para a mochila e não há espaço livre. {cleanReason}",
-                        $"Could not equip {itemName} because the replaced gear (or gems) needs to return to your bag and there is not enough free space. {cleanReason}");
+                        $"Não há espaço livre na mochila para o equipamento substituído. {cleanReason}",
+                        $"Not enough free space in your bag for the replaced equipment. {cleanReason}");
                 tipLine = LocalizationCatalog.T(
-                    "✦ Libere espaço na grade da mochila (venda, guarde ou descarte itens) e tente equipar novamente.",
-                    "✦ Free up space in your bag grid (sell, store, or discard items) and try equipping again.");
+                    "✦ Libere espaço na grade da mochila e tente equipar novamente.",
+                    "✦ Free up space in your bag grid and try equipping again.");
             }
             else
             {
-                kicker = LocalizationCatalog.T("✦  AVISO DE EQUIPAMENTO  ✦", "✦  EQUIPMENT NOTICE  ✦");
-                seal = LocalizationCatalog.T("! AÇÃO BLOQUEADA", "! ACTION BLOCKED");
+                kicker = string.Empty;
+                seal = LocalizationCatalog.T("◆ AÇÃO BLOQUEADA", "◆ ACTION BLOCKED");
                 title = isUnequip
                     ? LocalizationCatalog.T("NÃO FOI POSSÍVEL DESEQUIPAR", "COULD NOT UNEQUIP")
                     : LocalizationCatalog.T("NÃO FOI POSSÍVEL EQUIPAR", "COULD NOT EQUIP");
@@ -458,11 +459,229 @@ namespace PlanetDiscover.Presentation.UI
                 StockOrProtectionLine = LocalizationCatalog.T(
                     $"✓ Equipamento preservado  ·  Herói: {heroName}",
                     $"✓ Gear preserved  ·  Hero: {heroName}"),
-                ActionButtonLabel = LocalizationCatalog.T("✕  ENTENDIDO", "✕  UNDERSTOOD"),
-                KeyHintLabel = LocalizationCatalog.T("[ENTER / ESPAÇO / ESC]  fechar aviso", "[ENTER / SPACE / ESC]  dismiss notice"),
+                ActionButtonLabel = string.Empty,
+                KeyHintLabel = string.Empty,
                 RemainingQuantity = inventory != null && !string.IsNullOrEmpty(itemId) ? inventory.GetCount(itemId) : 0,
                 RemainingSeconds = 0f
             };
+        }
+
+        public static PotionActivationAlertPayload BuildFoodOrDrinkActivatedPayload(
+            ItemDefinition def,
+            CombatUnitState unit,
+            ActiveFoodBuff activeFoodBuff,
+            string rawMessage,
+            int remainingQty,
+            bool? portugueseOverride = null)
+        {
+            bool pt = portugueseOverride ?? LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+            bool isDrink = def != null && def.IsDrink;
+            string itemId = def != null ? def.Id : (activeFoodBuff != null ? activeFoodBuff.FoodId : string.Empty);
+            string itemName = def != null ? def.Name : (activeFoodBuff != null ? activeFoodBuff.Name : (isDrink ? (pt ? "Bebida" : "Beverage") : (pt ? "Alimento" : "Food")));
+            string heroName = unit != null ? unit.DisplayNameWithStars : (pt ? "Herói" : "Hero");
+
+            string durationText;
+            if (activeFoodBuff != null && activeFoodBuff.RemainingSeconds > 0f)
+            {
+                string timeStr = FormatDurationCompact(Mathf.Max(activeFoodBuff.TotalSeconds, activeFoodBuff.RemainingSeconds));
+                durationText = pt ? $"◆  Duração: {timeStr}" : $"◆  Duration: {timeStr}";
+            }
+            else
+            {
+                durationText = isDrink
+                    ? (pt ? "✦  Hidratação Instantânea" : "✦  Instant Hydration")
+                    : (pt ? "✦  Nutrição Instantânea" : "✦  Instant Nutrition");
+            }
+
+            string buffSummary = activeFoodBuff != null ? activeFoodBuff.BuildCompactSummary(english: !pt) : string.Empty;
+            string effectLine;
+            if (!string.IsNullOrWhiteSpace(buffSummary))
+                effectLine = $"✦  {buffSummary}";
+            else if (def != null && !string.IsNullOrWhiteSpace(def.Description))
+                effectLine = $"✦  {def.Description}";
+            else
+                effectLine = string.Empty;
+
+            string msg = !string.IsNullOrWhiteSpace(rawMessage)
+                ? rawMessage.Trim()
+                : (pt ? $"Aplicado em {heroName}" : $"Applied to {heroName}");
+
+            string stockLine = remainingQty > 0
+                ? (pt ? $"Restam ×{remainingQty} na mochila  ·  Herói: {heroName}" : $"×{remainingQty} remaining in bag  ·  Hero: {heroName}")
+                : (pt ? $"Última unidade utilizada  ·  Herói: {heroName}" : $"Last unit consumed  ·  Hero: {heroName}");
+
+            Color accent = isDrink
+                ? new Color(0.24f, 0.90f, 1.00f, 1f)
+                : new Color(0.36f, 0.96f, 0.66f, 1f);
+
+            return new PotionActivationAlertPayload
+            {
+                Status = PotionAlertStatus.Activated,
+                ItemId = itemId,
+                PotionName = itemName,
+                HeroName = heroName,
+                Category = PotionBuffCategory.None,
+                AccentColor = accent,
+                Kicker = string.Empty,
+                StatusSealText = isDrink
+                    ? (pt ? "✦ HIDRATADO" : "✦ HYDRATED")
+                    : (pt ? "✦ NUTRIDO" : "✦ NOURISHED"),
+                Title = isDrink
+                    ? (pt ? "BEBIDA CONSUMIDA" : "BEVERAGE CONSUMED")
+                    : (pt ? "ALIMENTO CONSUMIDO" : "FOOD CONSUMED"),
+                Message = msg,
+                CategoryBadge = isDrink
+                    ? (pt ? "BEBIDA" : "BEVERAGE")
+                    : (pt ? "ALIMENTO" : "FOOD"),
+                TimerOrDurationLine = durationText,
+                EffectSummaryLine = effectLine,
+                StockOrProtectionLine = stockLine,
+                ActionButtonLabel = string.Empty,
+                KeyHintLabel = string.Empty,
+                RemainingQuantity = Mathf.Max(0, remainingQty),
+                RemainingSeconds = activeFoodBuff != null ? Mathf.Max(0f, activeFoodBuff.RemainingSeconds) : 0f
+            };
+        }
+
+        public static PotionActivationAlertPayload BuildFoodOrDrinkAlreadyActivePayload(
+            ItemDefinition def,
+            CombatUnitState unit,
+            ActiveFoodBuff existingFoodBuff,
+            string reason,
+            int remainingQty,
+            bool? portugueseOverride = null)
+        {
+            bool pt = portugueseOverride ?? LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+            bool isDrink = (def != null && def.IsDrink) || (existingFoodBuff != null && existingFoodBuff.IsDrink);
+            string itemId = def != null ? def.Id : (existingFoodBuff != null ? existingFoodBuff.FoodId : string.Empty);
+            string itemName = def != null ? def.Name : (existingFoodBuff != null ? existingFoodBuff.Name : (isDrink ? (pt ? "Bebida" : "Beverage") : (pt ? "Alimento" : "Food")));
+            string activeName = existingFoodBuff != null && !string.IsNullOrWhiteSpace(existingFoodBuff.Name) ? existingFoodBuff.Name : itemName;
+            string heroName = unit != null ? unit.DisplayNameWithStars : (pt ? "Herói" : "Hero");
+            int secs = existingFoodBuff != null ? Math.Max(1, (int)Math.Ceiling(existingFoodBuff.RemainingSeconds)) : 1;
+
+            string msg = !string.IsNullOrWhiteSpace(reason)
+                ? reason.Trim()
+                : (pt ? $"{heroName} já está sob o efeito de {activeName}." : $"{heroName} is already under the effect of {activeName}.");
+
+            string summary = existingFoodBuff != null ? existingFoodBuff.BuildCompactSummary(english: !pt) : string.Empty;
+            string effectLine = !string.IsNullOrWhiteSpace(summary)
+                ? (pt ? $"Efeito em vigor: {summary}" : $"Active effect: {summary}")
+                : (pt ? $"Efeito em vigor: {activeName}" : $"Active effect: {activeName}");
+
+            string stockLine = pt
+                ? $"✓ Nenhuma unidade consumida  ·  Estoque: ×{Mathf.Max(0, remainingQty)}"
+                : $"✓ No unit consumed  ·  Stock: ×{Mathf.Max(0, remainingQty)}";
+
+            return new PotionActivationAlertPayload
+            {
+                Status = PotionAlertStatus.AlreadyActive,
+                ItemId = itemId,
+                PotionName = itemName,
+                HeroName = heroName,
+                Category = PotionBuffCategory.None,
+                AccentColor = new Color(1.00f, 0.66f, 0.24f, 1f),
+                Kicker = string.Empty,
+                StatusSealText = isDrink
+                    ? (pt ? "◆ JÁ ATIVA" : "◆ ALREADY ACTIVE")
+                    : (pt ? "◆ JÁ ATIVO" : "◆ ALREADY ACTIVE"),
+                Title = isDrink
+                    ? (pt ? "BEBIDA JÁ ATIVA" : "BEVERAGE ALREADY ACTIVE")
+                    : (pt ? "ALIMENTO JÁ ATIVO" : "FOOD ALREADY ACTIVE"),
+                Message = msg,
+                CategoryBadge = isDrink
+                    ? (pt ? "BEBIDA" : "BEVERAGE")
+                    : (pt ? "ALIMENTO" : "FOOD"),
+                TimerOrDurationLine = pt ? $"◆  {FormatDurationCompact(secs)} restantes" : $"◆  {FormatDurationCompact(secs)} remaining",
+                EffectSummaryLine = effectLine,
+                StockOrProtectionLine = stockLine,
+                ActionButtonLabel = string.Empty,
+                KeyHintLabel = string.Empty,
+                RemainingQuantity = Mathf.Max(0, remainingQty),
+                RemainingSeconds = existingFoodBuff != null ? Mathf.Max(0f, existingFoodBuff.RemainingSeconds) : 0f
+            };
+        }
+
+        public static PotionActivationAlertPayload BuildFoodOrDrinkUnavailablePayload(
+            ItemDefinition def,
+            CombatUnitState unit,
+            string reason,
+            int remainingQty,
+            bool? portugueseOverride = null)
+        {
+            bool pt = portugueseOverride ?? LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+            bool isDrink = def != null && def.IsDrink;
+            string itemId = def != null ? def.Id : string.Empty;
+            string itemName = def != null ? def.Name : (isDrink ? (pt ? "Bebida" : "Beverage") : (pt ? "Alimento" : "Food"));
+            string heroName = unit != null ? unit.DisplayNameWithStars : (pt ? "Herói" : "Hero");
+
+            string cleanReason = !string.IsNullOrWhiteSpace(reason)
+                ? reason.Trim()
+                : (pt ? $"Não foi possível consumir em {heroName} agora." : $"Could not consume on {heroName} right now.");
+
+            string stockLine = pt
+                ? $"✓ Nenhuma unidade consumida  ·  Estoque: ×{Mathf.Max(0, remainingQty)}"
+                : $"✓ No unit consumed  ·  Stock: ×{Mathf.Max(0, remainingQty)}";
+
+            return new PotionActivationAlertPayload
+            {
+                Status = PotionAlertStatus.Unavailable,
+                ItemId = itemId,
+                PotionName = itemName,
+                HeroName = heroName,
+                Category = PotionBuffCategory.None,
+                AccentColor = new Color(1.00f, 0.56f, 0.24f, 1f),
+                Kicker = string.Empty,
+                StatusSealText = pt ? "◆ INDISPONÍVEL" : "◆ UNAVAILABLE",
+                Title = isDrink
+                    ? (pt ? "BEBIDA NÃO UTILIZADA" : "BEVERAGE NOT USED")
+                    : (pt ? "ALIMENTO NÃO UTILIZADO" : "FOOD NOT USED"),
+                Message = cleanReason,
+                CategoryBadge = isDrink
+                    ? (pt ? "BEBIDA" : "BEVERAGE")
+                    : (pt ? "ALIMENTO" : "FOOD"),
+                TimerOrDurationLine = pt ? $"Herói: {heroName}" : $"Hero: {heroName}",
+                EffectSummaryLine = def != null && !string.IsNullOrWhiteSpace(def.Description) ? def.Description : string.Empty,
+                StockOrProtectionLine = stockLine,
+                ActionButtonLabel = string.Empty,
+                KeyHintLabel = string.Empty,
+                RemainingQuantity = Mathf.Max(0, remainingQty),
+                RemainingSeconds = 0f
+            };
+        }
+
+        public static PotionActivationAlertModal ShowFoodOrDrinkActivated(
+            ItemDefinition def,
+            CombatUnitState unit,
+            ActiveFoodBuff activeFoodBuff,
+            string rawMessage,
+            int remainingQty,
+            Action onDismissed = null)
+        {
+            var payload = BuildFoodOrDrinkActivatedPayload(def, unit, activeFoodBuff, rawMessage, remainingQty);
+            return ShowInternalStatic(payload, null, onDismissed, activeFoodBuff);
+        }
+
+        public static PotionActivationAlertModal ShowFoodOrDrinkAlreadyActive(
+            ItemDefinition def,
+            CombatUnitState unit,
+            ActiveFoodBuff existingFoodBuff,
+            string reason,
+            int remainingQty,
+            Action onDismissed = null)
+        {
+            var payload = BuildFoodOrDrinkAlreadyActivePayload(def, unit, existingFoodBuff, reason, remainingQty);
+            return ShowInternalStatic(payload, null, onDismissed, existingFoodBuff);
+        }
+
+        public static PotionActivationAlertModal ShowFoodOrDrinkUnavailable(
+            ItemDefinition def,
+            CombatUnitState unit,
+            string reason,
+            int remainingQty,
+            Action onDismissed = null)
+        {
+            var payload = BuildFoodOrDrinkUnavailablePayload(def, unit, reason, remainingQty);
+            return ShowInternalStatic(payload, null, onDismissed, null);
         }
 
         public static PotionActivationAlertModal ShowUnavailable(
@@ -496,12 +715,13 @@ namespace PlanetDiscover.Presentation.UI
         private static PotionActivationAlertModal ShowInternalStatic(
             PotionActivationAlertPayload payload,
             ActivePotionBuff liveBuff,
-            Action onDismissed)
+            Action onDismissed,
+            ActiveFoodBuff liveFoodBuff = null)
         {
             if (payload == null) return null;
             var inst = EnsureInstance();
             if (inst == null) return null;
-            inst.ShowInternal(payload, liveBuff, onDismissed);
+            inst.ShowInternal(payload, liveBuff, onDismissed, liveFoodBuff);
             return inst;
         }
 
@@ -548,10 +768,11 @@ namespace PlanetDiscover.Presentation.UI
         // CICLO DE EXIBIÇÃO E FECHAMENTO
         // =========================================================================
 
-        private void ShowInternal(PotionActivationAlertPayload payload, ActivePotionBuff liveBuff, Action onDismissed)
+        private void ShowInternal(PotionActivationAlertPayload payload, ActivePotionBuff liveBuff, Action onDismissed, ActiveFoodBuff liveFoodBuff = null)
         {
             _activePayload = payload;
             _trackedLiveBuff = liveBuff;
+            _trackedLiveFoodBuff = liveFoodBuff;
             _onDismissed = onDismissed;
 
             EnsureUi();
@@ -560,11 +781,16 @@ namespace PlanetDiscover.Presentation.UI
             _openedFrame = Time.frameCount;
             _isClosing = false;
             _closeTimer = 0f;
+            _autoDismissDuration = AutoDismissDurationSeconds;
+            _autoDismissTimer = _autoDismissDuration;
             _isOpen = true;
             _vfxTime = 0f;
 
             ApplyPayloadToView(payload);
+            if (_timerBarFill != null)
+                _timerBarFill.style.width = Length.Percent(100f);
 
+            _scrim.pickingMode = PickingMode.Position;
             _scrim.RemoveFromClassList("pd-pa-scrim--closing");
             _scrim.style.display = DisplayStyle.Flex;
             _scrim.BringToFront();
@@ -597,10 +823,18 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_isOpen) return;
             _isOpen = false;
+            _autoDismissTimer = 0f;
             _trackedLiveBuff = null;
+            _trackedLiveFoodBuff = null;
             LastDismissedFrame = Time.frameCount;
             GameCursorTheme.SetUiPointerRequired("potion-activation-alert", false);
             SfxBus.RaisePanel("potion-activation-alert", false);
+
+            if (_scrim != null)
+            {
+                _scrim.pickingMode = PickingMode.Ignore;
+                UIInputBlocker.UnregisterPickArea(_scrim);
+            }
 
             if (_scrim != null && Application.isPlaying && !PerformanceProfile.IsLowSpec)
             {
@@ -623,10 +857,13 @@ namespace PlanetDiscover.Presentation.UI
         {
             _isClosing = false;
             _closeTimer = 0f;
+            _autoDismissTimer = 0f;
             _trackedLiveBuff = null;
+            _trackedLiveFoodBuff = null;
             StopVfxLoop();
             if (_scrim != null)
             {
+                _scrim.pickingMode = PickingMode.Ignore;
                 _scrim.style.display = DisplayStyle.None;
                 _scrim.RemoveFromClassList("pd-pa-scrim--closing");
                 _scrim.RemoveFromClassList("pd-pa-scrim--entering");
@@ -642,23 +879,16 @@ namespace PlanetDiscover.Presentation.UI
             _window.RemoveFromClassList("pd-pa-window--already-active");
             _window.RemoveFromClassList("pd-pa-window--unavailable");
 
-            _actionButton.RemoveFromClassList("pd-pa-btn--activated");
-            _actionButton.RemoveFromClassList("pd-pa-btn--already-active");
-            _actionButton.RemoveFromClassList("pd-pa-btn--unavailable");
-
             switch (p.Status)
             {
                 case PotionAlertStatus.Activated:
                     _window.AddToClassList("pd-pa-window--activated");
-                    _actionButton.AddToClassList("pd-pa-btn--activated");
                     break;
                 case PotionAlertStatus.AlreadyActive:
                     _window.AddToClassList("pd-pa-window--already-active");
-                    _actionButton.AddToClassList("pd-pa-btn--already-active");
                     break;
                 default:
                     _window.AddToClassList("pd-pa-window--unavailable");
-                    _actionButton.AddToClassList("pd-pa-btn--unavailable");
                     break;
             }
 
@@ -685,17 +915,27 @@ namespace PlanetDiscover.Presentation.UI
                 _medallionRing.style.borderRightColor = ringCol;
             }
 
+            if (_timerBarFill != null)
+                _timerBarFill.style.backgroundColor = p.AccentColor;
+
             ApplyBackdropAuraAndParticlePalette(p);
 
-            if (_kickerLabel != null) _kickerLabel.text = p.Kicker ?? string.Empty;
-            if (_statusSealLabel != null) _statusSealLabel.text = p.StatusSealText ?? string.Empty;
+            if (_statusSealLabel != null)
+            {
+                _statusSealLabel.text = p.StatusSealText ?? string.Empty;
+                _statusSealLabel.style.display = string.IsNullOrWhiteSpace(p.StatusSealText) ? DisplayStyle.None : DisplayStyle.Flex;
+            }
             if (_titleLabel != null) _titleLabel.text = p.Title ?? string.Empty;
             if (_potionNameLabel != null)
             {
                 _potionNameLabel.text = p.PotionName ?? string.Empty;
                 _potionNameLabel.style.display = string.IsNullOrWhiteSpace(p.PotionName) ? DisplayStyle.None : DisplayStyle.Flex;
             }
-            if (_messageLabel != null) _messageLabel.text = p.Message ?? string.Empty;
+            if (_messageLabel != null)
+            {
+                _messageLabel.text = p.Message ?? string.Empty;
+                _messageLabel.style.display = string.IsNullOrWhiteSpace(p.Message) ? DisplayStyle.None : DisplayStyle.Flex;
+            }
 
             if (_catPillLabel != null)
             {
@@ -725,18 +965,6 @@ namespace PlanetDiscover.Presentation.UI
                               || !string.IsNullOrWhiteSpace(p.StockOrProtectionLine);
                 _telemetryBox.style.display = hasAny ? DisplayStyle.Flex : DisplayStyle.None;
             }
-
-            if (_actionFx != null)
-            {
-                _actionFx.Text = p.ActionButtonLabel ?? "CONTINUAR";
-                _actionFx.SetActive(isActivated);
-            }
-            else if (_actionButton != null)
-            {
-                _actionButton.text = p.ActionButtonLabel ?? "CONTINUAR";
-            }
-
-            if (_keyHintLabel != null) _keyHintLabel.text = p.KeyHintLabel ?? string.Empty;
         }
 
         private void Update()
@@ -753,10 +981,21 @@ namespace PlanetDiscover.Presentation.UI
             if (Time.frameCount <= _openedFrame) return;
 
             var kb = Keyboard.current;
-            bool spacePressed = kb != null && kb.spaceKey.wasPressedThisFrame;
-            if (DesktopInputRouter.WasCloseModalPressed()
-                || DesktopInputRouter.WasInteractOrConfirmPressed()
-                || spacePressed)
+            bool escPressed = (kb != null && kb.escapeKey.wasPressedThisFrame)
+                              || DesktopInputRouter.WasCloseModalPressed();
+            if (escPressed)
+            {
+                Dismiss();
+                return;
+            }
+
+            _autoDismissTimer -= Time.unscaledDeltaTime;
+            if (_timerBarFill != null && _autoDismissDuration > 0.01f)
+            {
+                float pct = Mathf.Clamp01(_autoDismissTimer / _autoDismissDuration) * 100f;
+                _timerBarFill.style.width = Length.Percent(pct);
+            }
+            if (_autoDismissTimer <= 0f)
             {
                 Dismiss();
             }
@@ -842,7 +1081,7 @@ namespace PlanetDiscover.Presentation.UI
             _scrim.style.display = DisplayStyle.None;
             _scrim.RegisterCallback<ClickEvent>(evt =>
             {
-                if (evt.target == _scrim && Time.frameCount > _openedFrame)
+                if (Time.frameCount > _openedFrame)
                     Dismiss();
             });
             root.Add(_scrim);
@@ -863,11 +1102,6 @@ namespace PlanetDiscover.Presentation.UI
             var content = new VisualElement { pickingMode = PickingMode.Ignore };
             content.AddToClassList("pd-pa-content");
 
-            _kickerLabel = new Label("") { name = "PotionAlertKicker", pickingMode = PickingMode.Ignore };
-            _kickerLabel.AddToClassList("pd-pa-kicker");
-            ApplyBodyFont(_kickerLabel);
-            content.Add(_kickerLabel);
-
             var medallionWrap = new VisualElement { name = "PotionAlertMedallion", pickingMode = PickingMode.Ignore };
             medallionWrap.AddToClassList("pd-pa-medallion-wrap");
             _medallionAura = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -880,9 +1114,12 @@ namespace PlanetDiscover.Presentation.UI
             _medallionRing.AddToClassList("pd-pa-medallion-ring");
             medallionWrap.Add(_medallionRing);
 
+            var medallionClip = new VisualElement { name = "PotionAlertIconClip", pickingMode = PickingMode.Ignore };
+            medallionClip.AddToClassList("pd-pa-medallion-clip");
             _potionIcon = new VisualElement { name = "PotionAlertIcon", pickingMode = PickingMode.Ignore };
             _potionIcon.AddToClassList("pd-pa-potion-icon");
-            medallionWrap.Add(_potionIcon);
+            medallionClip.Add(_potionIcon);
+            medallionWrap.Add(medallionClip);
 
             _statusSealLabel = new Label("") { name = "PotionAlertSeal", pickingMode = PickingMode.Ignore };
             _statusSealLabel.AddToClassList("pd-pa-status-seal");
@@ -939,21 +1176,15 @@ namespace PlanetDiscover.Presentation.UI
             _stockLineLabel.AddToClassList("pd-pa-stock-line");
             ApplyBodyFont(_stockLineLabel);
             _telemetryBox.Add(_stockLineLabel);
+
+            var timerBarTrack = new VisualElement { name = "PotionAlertTimerTrack", pickingMode = PickingMode.Ignore };
+            timerBarTrack.AddToClassList("pd-pa-timer-bar-track");
+            _timerBarFill = new VisualElement { name = "PotionAlertTimerFill", pickingMode = PickingMode.Ignore };
+            _timerBarFill.AddToClassList("pd-pa-timer-bar-fill");
+            timerBarTrack.Add(_timerBarFill);
+            _telemetryBox.Add(timerBarTrack);
+
             content.Add(_telemetryBox);
-
-            var actions = new VisualElement { pickingMode = PickingMode.Ignore };
-            actions.AddToClassList("pd-pa-actions");
-            _actionButton = new Button(Dismiss) { name = "BtnPotionAlertOk", text = "✦  CONTINUAR", focusable = false };
-            _actionButton.AddToClassList("pd-pa-btn");
-            ApplyBodyFont(_actionButton);
-            _actionFx = QuantumLiquidMetalButtonFx.Attach(_actionButton);
-            actions.Add(_actionButton);
-
-            _keyHintLabel = new Label("") { name = "PotionAlertKeyHint", pickingMode = PickingMode.Ignore };
-            _keyHintLabel.AddToClassList("pd-pa-keyhint");
-            ApplyBodyFont(_keyHintLabel);
-            actions.Add(_keyHintLabel);
-            content.Add(actions);
 
             _window.Add(content);
 
@@ -1162,15 +1393,16 @@ namespace PlanetDiscover.Presentation.UI
             _vfxTime += 0.033f;
             UpdateAmbientVisuals(_vfxTime);
 
-            // Atualiza contagem regressiva ao vivo no modal de "Poção Já Ativa"
+            // Atualiza contagem regressiva ao vivo no modal de "Já Ativa / Já Ativo" (poção, comida ou bebida)
             if (_isOpen && _activePayload != null && _activePayload.Status == PotionAlertStatus.AlreadyActive
-                && _trackedLiveBuff != null && _timerPillLabel != null)
+                && (_trackedLiveBuff != null || _trackedLiveFoodBuff != null) && _timerPillLabel != null)
             {
                 bool pt = LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
-                int secs = Math.Max(0, (int)Math.Ceiling(_trackedLiveBuff.RemainingSeconds));
+                float rem = _trackedLiveBuff != null ? _trackedLiveBuff.RemainingSeconds : _trackedLiveFoodBuff.RemainingSeconds;
+                int secs = Math.Max(0, (int)Math.Ceiling(rem));
                 _timerPillLabel.text = secs > 0
                     ? (pt ? $"◆  {FormatDurationCompact(secs)} restantes" : $"◆  {FormatDurationCompact(secs)} remaining")
-                    : (pt ? "✓  Pronta para reutilizar!" : "✓  Ready to reuse!");
+                    : (pt ? "✓  Pronto para reutilizar!" : "✓  Ready to reuse!");
             }
         }
 
@@ -1265,8 +1497,6 @@ namespace PlanetDiscover.Presentation.UI
                     p.El.style.opacity = p.BaseAlpha * (0.20f + 0.80f * sharpTwinkle);
                 }
             }
-
-            _actionFx?.Tick(t);
         }
 
         // =========================================================================

@@ -75,7 +75,6 @@ namespace PlanetDiscover.Presentation
         private ParticleSystem _warpStreakVfx;
         private ParticleSystem _regenNaniteVfx;
         private float _thrusterBoostBlend;
-        private GameObject _progradeMarker;
         private Transform _sunCorona;
         private Transform _spaceSkyDome;
 
@@ -158,7 +157,7 @@ namespace PlanetDiscover.Presentation
             {
                 _cameraShakeTimer = 0.28f;
                 _cameraShakePower = Mathf.Clamp(impulse * 0.045f, 0.12f, 0.95f);
-                _shieldImpactFlashTimer = 0.55f;
+                NotifyShieldImpactPulse(0.65f, heavyImpact: true);
                 OnToastMessage?.Invoke($"Escudo Repulsor ativado! Impacto físico: {impulse:0.0} m/s");
             };
             PhysicsWorld.OnCometCollision += HandleCometCollision;
@@ -240,6 +239,8 @@ namespace PlanetDiscover.Presentation
                 }
 
                 _spawnGraceTimer = 6.0f;
+                _shieldVisualState = default;
+                _shieldImpactFlashTimer = 0f;
                 EnsureActivePlayerShipVisualSynced();
                 EnsureUniqueSkillsSyncedToActiveShip();
                 SyncSecretPlanetAetherSpawnState();
@@ -576,14 +577,12 @@ namespace PlanetDiscover.Presentation
                 input.Afterburner = kb.bKey.isPressed || CombatState.IsWarpSurgeActive || ActiveUniqueSkills.BonusSpeedMult > 1.08f;
                 input.Brake = kb.xKey.isPressed;
 
-                // Sistema clássico de armas da Nave-Mãe ANU ([1] Laser, [2] Mísseis, [3] Escudo, [4] Turbo, [5] Regen IA, [6]/[TAB] Dobra, [7] Mina) + [H] + [K]
-                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.LaserTwin);
-                if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.MissileSalvo);
+                // Sistema clássico de armas da Nave-Mãe ANU ([1] Laser contínuo, [2] Mísseis 5×20%, [3] Escudo, [4] Turbo, [5] Regen IA, [6]/[TAB] Dobra, [7] Mina ×7) + [H] + [K]
+                // ([1], [2] e [7] também suportam segurar o dedo direto em UpdateEnemyGuardsAndCombat!)
                 if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.ForceFieldOvercharge);
                 if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.WarpSurge);
                 if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.RegenAiPulse);
                 if (kb.digit6Key.wasPressedThisFrame || kb.numpad6Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.QuantumWarp);
-                if (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.CosmicMine);
                 if (kb.hKey.wasPressedThisFrame) DetonateAllActiveMinesRemotely();
                 if (kb.kKey.wasPressedThisFrame) OnCosmicStoryModalRequested?.Invoke();
 
@@ -934,12 +933,12 @@ namespace PlanetDiscover.Presentation
 
                 if (string.Equals(hub.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase))
                 {
-                    // Base Central Móvel: 3D real da Nave-Mãe Planetária (ship_anu_ark_planetary.fbx) vagando pelo espaço!
+                    // Base Central Móvel Colossal: 3D real da Nave-Mãe Planetária (ship_anu_ark_planetary.fbx) em escala gigantesca vagando suavemente em órbita!
                     var shipDef = PlayableShipCatalog.Get(SpaceFlightPhysicsWorld.PlanetaryMothershipShipId);
                     var arkVisual = PlayableShipVisualHelper.InstantiateFittedShip(
                         shipDef,
                         pivot.transform,
-                        targetRadius: 30f,
+                        targetRadius: 175f,
                         lockedHologram: false,
                         disableShadows: false,
                         createdMaterialsOut: _playerShipRuntimeMats);
@@ -949,31 +948,31 @@ namespace PlanetDiscover.Presentation
                         arkVisual.transform.localRotation = Quaternion.LookRotation(initVel.normalized, Vector3.up);
                     _planetaryMothershipVisual = arkVisual.transform;
 
-                    // Faróis soberanos de acoplagem e brilho de reator da Base Central
+                    // Faróis soberanos de acoplagem e brilho de reator da Base Central Colossal
                     var beaconGo = new GameObject("CentralBaseBeaconLight");
                     beaconGo.transform.SetParent(arkVisual.transform, false);
-                    beaconGo.transform.localPosition = new Vector3(0f, 12f, 0f);
+                    beaconGo.transform.localPosition = new Vector3(0f, 68f, 0f);
                     var beaconLight = beaconGo.AddComponent<Light>();
                     beaconLight.type = LightType.Point;
                     beaconLight.color = new Color(0.32f, 0.96f, 0.90f);
-                    beaconLight.intensity = 6.5f;
-                    beaconLight.range = 160f;
+                    beaconLight.intensity = 9.5f;
+                    beaconLight.range = 540f;
 
                     var engineGlowGo = new GameObject("CentralBaseEngineLight");
                     engineGlowGo.transform.SetParent(arkVisual.transform, false);
-                    engineGlowGo.transform.localPosition = new Vector3(0f, 0f, -26f);
+                    engineGlowGo.transform.localPosition = new Vector3(0f, 0f, -148f);
                     var engineLight = engineGlowGo.AddComponent<Light>();
                     engineLight.type = LightType.Point;
                     engineLight.color = new Color(1.00f, 0.78f, 0.28f);
-                    engineLight.intensity = 7.5f;
-                    engineLight.range = 140f;
+                    engineLight.intensity = 10.5f;
+                    engineLight.range = 500f;
 
                     // Anel duplo soberano ciano-dourado indicando área segura de retorno e Checkpoint!
                     var baseDockRing = BuildRingLine(pivot.transform, "DockingOrbitRing", hub.DockingOrbitRadius,
-                        new Color(0.24f, 0.96f, 0.88f, 0.90f), 0.34f);
+                        new Color(0.24f, 0.96f, 0.88f, 0.90f), 1.15f);
                     _planetDockRings[hub.BodyId] = baseDockRing;
-                    BuildRingLine(pivot.transform, "CentralBaseGoldHaloRing", hub.DockingOrbitRadius * 0.72f,
-                        new Color(1.00f, 0.82f, 0.30f, 0.58f), 0.20f);
+                    BuildRingLine(pivot.transform, "CentralBaseGoldHaloRing", hub.DockingOrbitRadius * 0.78f,
+                        new Color(1.00f, 0.82f, 0.30f, 0.58f), 0.72f);
                     continue;
                 }
 
@@ -1042,12 +1041,13 @@ namespace PlanetDiscover.Presentation
 
         private Material ApplyPlanetPbr2KMaterial(GameObject planetObj, int idx, bool isCosmosGlb, string bodyId)
         {
+            bool isCampaignPlanet = idx >= 1 && idx <= 11;
             string cosmosTexPrefix = idx == 26
                 ? "Textures/Planets/Cosmos/planet_cosmos_jupiter"
                 : $"Textures/Planets/Cosmos/planet_cosmos_{idx:00}";
             int legacyIdx = ((idx - 1) % 11) + 1;
 
-            bool legacySet = PlanetVisualRules.UsesLegacyTextureSet(bodyId, isCosmosGlb);
+            bool legacySet = isCampaignPlanet || PlanetVisualRules.UsesLegacyTextureSet(bodyId, isCosmosGlb);
             var legacyAlbedo = Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_albedo")
                             ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_tex");
             var albedo = (legacySet ? legacyAlbedo : null)
@@ -1437,26 +1437,6 @@ namespace PlanetDiscover.Presentation
             // Enxame de Nanorrobôs Esmeralda da IA Regenerativa ([5] Regen AI Pulse)
             _regenNaniteVfx = CreateRegenNaniteSwarmSystem(_shipVisualPivot);
 
-            // Marcador do vetor prógrado (direção real de deslocamento no vácuo — SpaceProps AAA, zero primitivas)
-            _progradeMarker = InstantiateSpacePropOrSmoothFallback(
-                "Models/SpaceProps/space_starmap_node",
-                "ProgradeVelocityMarker",
-                _worldRoot,
-                fitTargetRadius: 0.24f);
-            var pgMat = new Material(_litTemplate);
-            pgMat.SetColor("_BaseColor", new Color(0.20f, 0.98f, 0.88f));
-            pgMat.EnableKeyword("_EMISSION");
-            pgMat.SetColor("_EmissionColor", new Color(0.35f, 1.4f, 1.25f));
-            foreach (var progradeRen in _progradeMarker.GetComponentsInChildren<Renderer>(true))
-            {
-                if (progradeRen != null)
-                {
-                    progradeRen.sharedMaterial = pgMat;
-                    progradeRen.shadowCastingMode = ShadowCastingMode.Off;
-                    progradeRen.receiveShadows = false;
-                }
-            }
-
             // Poeira espacial aditiva circular suave (zero quadrados brancos!)
             var dustGo = new GameObject("SpaceVelocityDust");
             dustGo.transform.SetParent(_shipRoot.transform, false);
@@ -1768,15 +1748,6 @@ namespace PlanetDiscover.Presentation
                 _shipThrusterLower?.ApplyState(effectiveThrottle * 0.90f, 0f, shipWorldPos, now, _thrusterBoostBlend);
                 _shipThrusterPort?.ApplyState(effectiveThrottle * 0.96f, 0f, shipWorldPos, now, _thrusterBoostBlend);
                 _shipThrusterStarboard?.ApplyState(effectiveThrottle * 0.96f, 0f, shipWorldPos, now, _thrusterBoostBlend);
-
-                if (_progradeMarker != null)
-                {
-                    Vector3 vel = ToV3(ship.Velocity);
-                    bool showPrograde = vel.sqrMagnitude > 4f;
-                    _progradeMarker.SetActive(showPrograde);
-                    if (showPrograde)
-                        _progradeMarker.transform.localPosition = ToV3(ship.Position) + vel.normalized * 9.5f;
-                }
             }
         }
 

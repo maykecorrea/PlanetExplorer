@@ -1194,6 +1194,16 @@ namespace PlanetDiscover.Presentation
                     SkillImpactSeconds, s.SkillId, null, _combatFlow.ComputeAnimBlendSeconds(HeroAnimationController.StrikeBlendSeconds), 0.8f, 2.2f, 1.0f) : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }
+            if (SamuraiFlameBladeRules.ShouldUseSamuraiFlame(hero?.ArcanaClassId, s.SkillId))
+            {
+                var flamePal = SamuraiFlameBladeRules.ResolveForSkill(s.SkillId);
+                _scene.HeroWeapon?.TriggerVolumetricFlameSwing(flamePal, Mathf.Max(0.42f, impact + 0.30f));
+                if (Application.isPlaying)
+                {
+                    Vector3 fwd = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
+                    PlanetDiscover.Presentation.Vfx.VolumetricFlameVfxLibrary.SpawnShapeForPalette(flamePal, HeroPos, HeroPos + fwd * 3.0f, 2.6f);
+                }
+            }
             _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplySupportSkill(s) });
         }
 
@@ -1498,11 +1508,24 @@ namespace PlanetDiscover.Presentation
             if (isSkill && !string.IsNullOrEmpty(skillId))
                 PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(skillId, HeroPos, tp, e.IsBoss ? _bossGroundY : e.GroundY);
 
-            Color? swingTint = isSkill
-                ? new Color(0.35f, 0.92f, 1.0f)
-                : (isRangedBasic ? new Color(basicProfile.PrimaryR, basicProfile.PrimaryG, basicProfile.PrimaryB) : (Color?)null);
-            _scene.HeroWeapon?.TriggerWeaponSwingTrail(impactDelay + (isSkill ? 0.22f : 0.14f),
-                swingTint, isSkill ? 1.35f : (finisher ? 1.15f : 1.0f));
+            bool useSamuraiFlame = !isRangedBasic && SamuraiFlameBladeRules.ShouldUseSamuraiFlame(Hero?.ArcanaClassId, isSkill ? skillId : null);
+            if (useSamuraiFlame)
+            {
+                var flamePal = isSkill
+                    ? SamuraiFlameBladeRules.ResolveForSkill(skillId)
+                    : SamuraiFlameBladeRules.ResolveForBasicStrike(Mathf.Max(0, step));
+                _scene.HeroWeapon?.TriggerVolumetricFlameSwing(flamePal, impactDelay + (isSkill ? 0.30f : 0.22f));
+                if (isSkill && Application.isPlaying)
+                    PlanetDiscover.Presentation.Vfx.VolumetricFlameVfxLibrary.SpawnShapeForPalette(flamePal, HeroPos, tp, 2.7f);
+            }
+            else
+            {
+                Color? swingTint = isSkill
+                    ? new Color(0.35f, 0.92f, 1.0f)
+                    : (isRangedBasic ? new Color(basicProfile.PrimaryR, basicProfile.PrimaryG, basicProfile.PrimaryB) : (Color?)null);
+                _scene.HeroWeapon?.TriggerWeaponSwingTrail(impactDelay + (isSkill ? 0.22f : 0.14f),
+                    swingTint, isSkill ? 1.35f : (finisher ? 1.15f : 1.0f));
+            }
 
             // Passo Dimensional / Salto de Sombra: "teleporta para as costas do alvo" — some no fim da preparação
             // e reaparece atrás do inimigo antes do impacto (só em chão andável no mesmo nível; senão golpeia de onde está).
@@ -1710,12 +1733,9 @@ namespace PlanetDiscover.Presentation
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Hero, hp, dealt);
 
             Vector3 popAt = ep + Vector3.up * Mathf.Min(e.Height, 3.2f);
-            FloatingDamageNumberSystem.Spawn(popAt, dealt, FloatingDamageNumberSystem.ResolveKindFromHit(isSkill ? tag : null, element, forceMagicStat), crit);
-            string arcTag = TacticalTerrainRules.ArcLabel(arc);
-            if (!string.IsNullOrEmpty(arcTag))
-                FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 0.6f, 0, DamagePopupKind.Status, false, false, arcTag);
+            FloatingDamageNumberSystem.Spawn(popAt, dealt, FloatingDamageNumberSystem.ResolveKindFromHit(isSkill ? tag : null, element, forceMagicStat), crit, attackArc: arc);
             if (wetMod.IsModified && !string.IsNullOrEmpty(wetMod.ShortTagPt))
-                FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 1.05f, 0,
+                FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 1.15f, 0,
                     wetMod.Affinity == WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
                     false, false, wetMod.ShortTagPt);
             var bloodArch = ResolveEnemyBloodArchetype(e);
@@ -3239,7 +3259,7 @@ namespace PlanetDiscover.Presentation
             bossScaler.matchWidthOrHeight = 0.5f;
 
             // Barra de Vida Superior AAA (CombatTargetHeaderHud) + Debuffs abaixo — ativa durante todo combate em Khar-Dûn (Cenários A, B e C)
-            var hudFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var hudFont = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             _targetHeader = gameObject.GetComponent<CombatTargetHeaderHud>() ?? gameObject.AddComponent<CombatTargetHeaderHud>();
             _targetHeader.Initialize(bossCanvasGo.transform, hudFont);
             _targetHeader.Hide();
@@ -3353,7 +3373,7 @@ namespace PlanetDiscover.Presentation
             go.transform.SetParent(parent, false);
             ((RectTransform)go.transform).sizeDelta = dims;
             var t = go.AddComponent<Text>();
-            t.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            t.font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             t.fontSize = size;
             t.alignment = TextAnchor.MiddleCenter;
             t.color = Color.white;
@@ -3598,6 +3618,28 @@ namespace PlanetDiscover.Presentation
                 if (_clickMarkerTimer <= 0f) _clickMarker.gameObject.SetActive(false);
             }
 
+            // Ícone AAA de Alvo Selecionado (asas ciano ◀ [Nome] ▶ + HP + Nível + Retícula no corpo)
+            if (_target != null && IsAlive(_target) && _target.T != null)
+            {
+                int pLv = LevelGapRewardPolicy.ResolvePlayerLevel(Hero);
+                float tHpPct = _target.MaxHp > 0 ? Mathf.Clamp01((float)_target.Hp / _target.MaxHp) : 0f;
+                bool tElite = _target.IsBoss || _target.Rank == MonsterCombatRank.General || _target.Rank == MonsterCombatRank.UniqueBoss;
+                bool tGray = LevelGapRewardPolicy.ShouldGrayOutLevel(pLv, _target.Level, _target.IsBoss, _target.Rank);
+                PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.SetActiveSelectedTarget(
+                    _target.T,
+                    _target.Name,
+                    Mathf.Max(1, _target.Level),
+                    tHpPct,
+                    _target.Height,
+                    FlatDist(HeroPos, EnemyPos(_target)),
+                    tElite,
+                    tGray);
+            }
+            else
+            {
+                PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.ClearActiveSelectedTarget();
+            }
+
             // Barras de vida + debuffs sobre a cabeça de TODOS os monstros em combate, sob o cursor, focados ou recém-atingidos
             int used = 0;
             if (cam != null)
@@ -3611,6 +3653,7 @@ namespace PlanetDiscover.Presentation
                     bool isHovered = e == _hovered;
                     bool isTargeted = e == _target;
                     if (!EnemyCombatBarRules.ShouldShowOverheadBar(isInCombat, e.ShowBarTimer, isHovered, isTargeted)) continue;
+                    if (isTargeted && PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.IsDisplayingTarget(e.T)) continue;
 
                     Vector3 s = cam.WorldToScreenPoint(GroundAt(e) + Vector3.up * (e.Height + 0.38f));
                     if (s.z <= 0f) continue;

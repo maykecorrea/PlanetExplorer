@@ -55,10 +55,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (VmVec2.Distance(p, VaelMoraLayout.Center) <= VaelMoraLayout.GateIslandRadius + 2f) return 0.15f; // ilha central plana abaixo da plataforma (+0,30 m): evita herói flutuando 40 cm sobre picos de ruído
             if (VaelMoraLayout.IsAcidWater(p, false) && !VaelMoraLayout.IsOnBridge(p, false)) return ChannelFloorY;
             float n = Mathf.PerlinNoise(x * 0.02f, z * 0.02f) * 1.4f + Mathf.PerlinNoise(x * 0.08f, z * 0.08f) * 0.35f;
-            // bordas do mapa sobem (moldura natural)
-            float edge = Mathf.Min(Mathf.Min(x, 500f - x), Mathf.Min(z, 500f - z));
-            if (edge < 18f) n += (18f - edge) * 0.9f;
             float h = n * 0.6f;
+            // Horizonte aberto AAA (sem paredões fechando a visão!): margens descem suavemente até o vale/lago distante (-1,15 m)
+            float edge = Mathf.Min(Mathf.Min(x, 500f - x), Mathf.Min(z, 500f - z));
+            if (edge < 22f)
+            {
+                float tEdge = Mathf.Clamp01(edge / 22f);
+                tEdge = tEdge * tEdge * (3f - 2f * tEdge);
+                h = Mathf.Lerp(-1.15f, h, tEdge);
+            }
             // Clareira Ancestral (arena plana de r = 19 m + transição suave até 27 m para Arena_Circle e árvore não flutuarem nas bordas)
             float dTree = VmVec2.Distance(p, VaelMoraLayout.GiantTreeArena);
             if (dTree < 27f)
@@ -142,6 +147,32 @@ namespace PlanetDiscover.Presentation.VaelMora
             // vapor verde sobre o rio (partículas leves)
             foreach (var arm in VaelMoraLayout.RiverArms)
                 Vapor(w.SurfaceRoot, new Vector3((arm.A.X + arm.B.X) * 0.5f, AcidSurfaceY + 0.3f, (arm.A.Z + arm.B.Z) * 0.5f), new Vector3(24f, 1f, arm.Length * 0.8f), Quaternion.LookRotation(new Vector3(arm.B.X - arm.A.X, 0f, arm.B.Z - arm.A.Z)));
+
+            // Limites invisíveis (camada Ignore Raycast) mantendo o horizonte 360° aberto sem paredão visível
+            BuildOpenHorizonPerimeterColliders(w.SurfaceRoot);
+        }
+
+        private static void BuildOpenHorizonPerimeterColliders(Transform surfaceRoot)
+        {
+            var root = new GameObject("VM_OpenHorizon_PerimeterColliders");
+            root.transform.SetParent(surfaceRoot, false);
+            root.layer = 2; // Ignore Raycast
+            const float size = VaelMoraLayout.Size;
+            const float inset = 10f;
+            const float thick = 6f;
+            const float height = 40f;
+            void Wall(string n, Vector3 center, Vector3 box)
+            {
+                var go = new GameObject(n);
+                go.layer = 2;
+                go.transform.SetParent(root.transform, false);
+                go.transform.position = center;
+                go.AddComponent<BoxCollider>().size = box;
+            }
+            Wall("VM_Limit_South", new Vector3(size * 0.5f, height * 0.5f - 6f, inset - thick * 0.5f), new Vector3(size, height, thick));
+            Wall("VM_Limit_North", new Vector3(size * 0.5f, height * 0.5f - 6f, size - inset + thick * 0.5f), new Vector3(size, height, thick));
+            Wall("VM_Limit_West", new Vector3(inset - thick * 0.5f, height * 0.5f - 6f, size * 0.5f), new Vector3(thick, height, size));
+            Wall("VM_Limit_East", new Vector3(size - inset + thick * 0.5f, height * 0.5f - 6f, size * 0.5f), new Vector3(thick, height, size));
         }
 
         private static bool IsRiverWaterMeshCell(float cx, float cz)
@@ -1080,6 +1111,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             w.TempleDome = dome.transform;
             var core = SlotOrPrim(w, "templo_nucleo_pendulo", root, new Vector3(c.X, 2.5f, c.Z), 2.6f, PrimitiveType.Sphere, Vector3.one * 1.8f, Crystal("core", new Color(0.8f, 0.7f, 0.2f), new Color(2f, 1.6f, 0.5f)));
             w.PendulumCore = core.transform;
+            PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                core, PlanetDiscover.Core.World.EtherealMistTheme.SolarGoldRelic, 1.15f, 0.92f);
             // Trava 2 — pedestal do prisma solar nas lajes altas (leste) + 4 pedestais de prisma
             for (int i = 0; i < 4; i++)
             {
@@ -1371,6 +1404,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             var altarTalk = Anchor(root, "Altar_Talk", G(al.X, al.Z, 2.5f));
             Sculpt(PrimitiveType.Cube, "Altar_JudgmentSeal", altarTalk.transform, new Vector3(0f, 1.35f, 0f), new Vector3(0.55f, 0.55f, 0.55f), runeVeinMat, false, Quaternion.Euler(45f, 45f, 45f));
             Interact(altarTalk, "serpent_altar", VmInteractKind.SerpentAltar, 6f);
+            PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                altarTalk, PlanetDiscover.Core.World.EtherealMistTheme.CrimsonMonolith, 1.35f, 0.92f);
 
             // 4) Caminho silencioso exterior (Passagem Partida): ossos antigos apenas FORA da Grande Caverna
             var path = VaelMoraLayout.GetRoute("passagem_ruinas_covil");
@@ -2251,6 +2286,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 var gem = Sculpt(PrimitiveType.Sphere, "KeySocketGlow_" + i, sock.transform, new Vector3(0f, 1.45f, 0f), new Vector3(0.48f, 0.72f, 0.48f), Gold(false), false);
                 w.KeySocketGlows.Add(gem.GetComponent<Renderer>());
+                var lockTheme = i == 0
+                    ? PlanetDiscover.Core.World.EtherealMistTheme.EmeraldGrove
+                    : (i == 1 ? PlanetDiscover.Core.World.EtherealMistTheme.CrimsonMonolith : PlanetDiscover.Core.World.EtherealMistTheme.TemporalAmethyst);
+                PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(sock, lockTheme, 0.92f, 0.78f);
                 Interact(sock, "gate_socket_" + i, VmInteractKind.KeySocket, 3f, i);
             }
             w.PlaceholderLog.Add(anyLockArt ? "portao_encaixe_chave: ARTE FINAL (fechaduras Árvore/Serpente/Glob)" : "portao_encaixe_chave: procedural");

@@ -68,7 +68,7 @@ namespace PlanetDiscover.Presentation.UI
             m._session = session;
             m._unit = unit;
             m._slot = Mathf.Clamp(slotIndex, 0, SkillHotbarBindings.SlotCount - 1);
-            m._font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            m._font = font ?? PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             m._onChanged = onChanged;
             m.Build();
             _current = m;

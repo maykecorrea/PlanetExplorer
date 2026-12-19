@@ -255,7 +255,7 @@ namespace PlanetDiscover.Presentation.Dream
                 _session.EnsureValeriusKorrInPlayerSquad();
             }
 
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
 
             var cGo = new GameObject("DreamUnifiedHudCanvas");
             cGo.transform.SetParent(transform, false);
@@ -621,7 +621,12 @@ namespace PlanetDiscover.Presentation.Dream
                 float strikeRange = nearestEcho != null ? Mathf.Max(5.8f, Vector3.Distance(heroFeet, nearestEcho.position) + 1.0f) : 5.8f;
                 int hits = _nightmare.ApplySkillStrike(heroFeet, _hero.forward, Mathf.Min(18.5f, strikeRange), dmg, 135f);
                 if (hits > 0)
-                    FloatingDamageNumberSystem.Spawn(targetPos + Vector3.up * 1.3f, Mathf.RoundToInt(dmg), DamagePopupKind.Cosmic);
+                {
+                    PlanetDiscover.Core.World.RelativeArc? echoArc = nearestEcho != null
+                        ? PlanetDiscover.Core.Combat.TacticalTerrainRules.ComputeArc(heroFeet.x, heroFeet.z, nearestEcho.position.x, nearestEcho.position.z, nearestEcho.eulerAngles.y)
+                        : (PlanetDiscover.Core.World.RelativeArc?)null;
+                    FloatingDamageNumberSystem.Spawn(targetPos + Vector3.up * 1.3f, Mathf.RoundToInt(dmg), DamagePopupKind.Cosmic, attackArc: echoArc);
+                }
             }
             return true;
         }

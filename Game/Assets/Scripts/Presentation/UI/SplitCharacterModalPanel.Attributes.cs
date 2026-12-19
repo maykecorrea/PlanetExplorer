@@ -803,7 +803,7 @@ namespace PlanetDiscover.Presentation.UI
             string statusMsg = hasDraft
                 ? $"✦ {pendingTotal} ponto(s) em rascunho — ajuste com [-1] / [+1] e clique em SALVAR (permanente!)."
                 : (committedInvested > 0
-                    ? "🔒 Pontos já salvos são permanentes — só a Poção do Esquecimento redistribui."
+                    ? "Pontos já salvos são permanentes — só a Poção do Esquecimento redistribui."
                     : "Distribua pontos com [+1] acima e clique em SALVAR para confirmar.");
 
             var statusLbl = new Label(statusMsg) { name = "levelup_commit_status" };
@@ -824,7 +824,7 @@ namespace PlanetDiscover.Presentation.UI
             var revertBtn = new Button(() => RevertPendingAttributeDraft(silent: false))
             {
                 name = "btn_attr_revert_draft",
-                text = "↺ REFAZER"
+                text = "REFAZER"
             };
             PDDesignSystem.ApplyButtonStyle(revertBtn, PDButtonStyle.Neutral, height: 34f);
             revertBtn.style.fontSize = 12f;
@@ -856,7 +856,7 @@ namespace PlanetDiscover.Presentation.UI
             var oblivionBtn = new Button(() => TryUsePotionOfOblivion())
             {
                 name = "btn_attr_oblivion_reset",
-                text = $"🧪 POÇÃO DO ESQUECIMENTO (x{oblivionCount})"
+                text = $"POÇÃO DO ESQUECIMENTO (x{oblivionCount})"
             };
             PDDesignSystem.ApplyButtonStyle(oblivionBtn, canOblivion ? PDButtonStyle.Sapphire : PDButtonStyle.Neutral, height: 34f);
             oblivionBtn.style.fontSize = 11.5f;

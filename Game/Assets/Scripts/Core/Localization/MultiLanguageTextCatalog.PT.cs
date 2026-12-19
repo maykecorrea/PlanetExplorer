@@ -64,7 +64,6 @@ namespace PlanetDiscover.Core
             ["SENHA"] = "PALAVRA-PASSE",
             ["CONFIRMAR SENHA"] = "CONFIRMAR PALAVRA-PASSE",
             ["Mostrar / Ocultar Senha"] = "Mostrar / Ocultar Palavra-passe",
-            ["🔑  RECUPERAR SENHA"] = "🔑  RECUPERAR PALAVRA-PASSE",
             ["RECUPERAR SENHA"] = "RECUPERAR PALAVRA-PASSE",
             ["NOVA SENHA (MÍN. 4 CARACTERES)"] = "NOVA PALAVRA-PASSE (MÍN. 4 CARATERES)",
             ["CONFIRMAR NOVA SENHA"] = "CONFIRMAR NOVA PALAVRA-PASSE",

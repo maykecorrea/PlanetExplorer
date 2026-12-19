@@ -11,7 +11,7 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Camada AAA de UI-UX para:
-    /// 1) Barra Dinâmica de 2 a 6 Habilidades Únicas exclusivas da Nave Pilotada (todas as 19 naves),
+    /// 1) Barra Dinâmica de 2 a 6 Habilidades Únicas exclusivas da Nave Pilotada (todas as 13 naves AAA),
     ///    com ícones gerados, recarga, barra de duração, tooltip de atributos e disparo via clique ou [1..6].
     /// 2) Assinatura visual cinematográfica em <see cref="Painter2D"/> personalizada para cada um dos 15 arquétipos
     ///    de <see cref="ShipSkillUxArchetype"/> (anéis aceleradores de Railgun, esfera armilar, radar de 18 mísseis,
@@ -720,7 +720,7 @@ namespace PlanetDiscover.Presentation.UI
                 _storyBossBox.style.display = _flightCtrl.CosmicStoryBossAlive ? DisplayStyle.Flex : DisplayStyle.None;
                 if (_flightCtrl.CosmicStoryBossAlive)
                 {
-                    _storyBossLbl.text = $"☠ BOSS: {_flightCtrl.CosmicStoryActiveBossName} ({Mathf.RoundToInt(_flightCtrl.CosmicStoryActiveBossHpNormalized * 100f)}%)";
+                    _storyBossLbl.text = $"BOSS: {_flightCtrl.CosmicStoryActiveBossName} ({Mathf.RoundToInt(_flightCtrl.CosmicStoryActiveBossHpNormalized * 100f)}%)";
                     _storyBossHpFill.style.width = Length.Percent(_flightCtrl.CosmicStoryActiveBossHpNormalized * 100f);
                 }
 
@@ -748,7 +748,7 @@ namespace PlanetDiscover.Presentation.UI
             _radioCard.style.display = showRadio ? DisplayStyle.Flex : DisplayStyle.None;
             if (showRadio)
             {
-                _radioSpeakerLbl.text = $"📡 {_flightCtrl.LastRadioSpeaker}";
+                _radioSpeakerLbl.text = $"{_flightCtrl.LastRadioSpeaker}";
                 _radioMsgLbl.text = _flightCtrl.LastRadioMessage;
                 _radioCard.style.borderLeftColor = ParseHex(_flightCtrl.LastRadioAccentHex, new Color(0.22f, 0.88f, 1.00f));
             }

@@ -206,6 +206,13 @@ namespace PlanetDiscover.Presentation.Input
                 // Guia de pontos do nível 2 aberto: o [ESC] é dele (pula o guia) e não abre Configurações no mesmo frame.
                 if (UI.LevelUpPointsTutorial.ConsumesCancelNow) return false;
                 if (UI.DeathRewindNoticeDriver.ConsumesCancelNow) return false;
+                if (UI.PotionActivationAlertModal.IsAnyOpen)
+                {
+                    UI.PotionActivationAlertModal.DismissIfOpen();
+                    return true;
+                }
+                if (Time.frameCount <= UI.PotionActivationAlertModal.LastDismissedFrame)
+                    return true;
                 if (host.TryCloseSubModal != null && host.TryCloseSubModal())
                     return true;
 

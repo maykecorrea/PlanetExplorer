@@ -28,7 +28,7 @@ namespace PlanetDiscover.Presentation.UI
         public const float HeroPreviewHeightFraction = 0.24f;
 
         public const float SkillBarWidth = 760f;
-        public const float SkillBarHeight = 168f;
+        public const float SkillBarHeight = 186f;
         public const float SkillBarBottom = 10f;
         public const float SkillBarClearance = 12f;
 

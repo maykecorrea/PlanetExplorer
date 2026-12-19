@@ -36,6 +36,36 @@ namespace PlanetDiscover.Presentation.Vfx
             public Transform RingB;
             public Transform MotesGroup;
             public Light DynamicLight;
+            public ActiveCrimsonLightningBeam CrimsonBeam;
+        }
+
+        private sealed class ActiveCrimsonLightningBeam
+        {
+            public GameObject Root;
+            public Vector3 Origin;
+            public Vector3 TipPos;
+            public Func<Vector3?> LiveTargetGetter;
+            public float LateralSign;
+            public float Elapsed;
+            public float FadeElapsed;
+            public float HoldDuration;
+            public float JitterAccum;
+            public float TimePhase;
+            public bool Impacted;
+            public bool BlockedByWall;
+            public LineRenderer CoreLine;
+            public LineRenderer AuraLine;
+            public LineRenderer TwinLine;
+            public LineRenderer[] LightningLines;
+            public Vector3[] CoreBuffer;
+            public Vector3[] TwinBuffer;
+            public Vector3[][] LightningBuffers;
+            public Transform[] SparkMotes;
+            public float[] SparkSeeds;
+            public Light MidLight;
+            public Color CoreColor;
+            public Color CrimsonColor;
+            public Color GoldColor;
         }
 
         private sealed class QueuedShot
@@ -59,6 +89,7 @@ namespace PlanetDiscover.Presentation.Vfx
         }
 
         private readonly List<ActiveProjectile> _projectiles = new List<ActiveProjectile>(16);
+        private readonly List<ActiveCrimsonLightningBeam> _crimsonBeams = new List<ActiveCrimsonLightningBeam>(16);
         private readonly List<QueuedShot> _queuedShots = new List<QueuedShot>(8);
         private readonly List<TransientBurst> _bursts = new List<TransientBurst>(16);
 
@@ -67,6 +98,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private static Mesh _ringMesh;
         private static Mesh _quadMesh;
         private static Texture2D _fallbackSoftTex;
+        private static Texture2D _beamGlowTex;
         private static Texture2D _texMuzzleFlare;
         private static Texture2D _texPlasmaOrb;
         private static Texture2D _texPierceStreak;
@@ -78,6 +110,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private static bool _texturesResolved;
 
         public int ActiveProjectileCount => _projectiles.Count;
+        public int ActiveCrimsonBeamCount => _crimsonBeams.Count;
         public int QueuedShotCount => _queuedShots.Count;
 
         /// <summary>Obtém ou anexa um runner no controlador de cena informado.</summary>
@@ -247,6 +280,10 @@ namespace PlanetDiscover.Presentation.Vfx
             GameObject root = BuildProjectileVisual(profile, origin, targetNow, out Transform spinBody, out Transform ringA, out Transform ringB, out Transform motes, out Light dynLight);
             SpawnMuzzleEffect(profile, origin, targetNow);
 
+            ActiveCrimsonLightningBeam crimsonBeam = null;
+            if (profile.UsesCrimsonLightningBeam)
+                crimsonBeam = SpawnCrimsonLightningBeam(profile, origin, targetNow, liveTargetGetter, lateralSign >= 0f ? 1f : -1f);
+
             _projectiles.Add(new ActiveProjectile
             {
                 Profile = profile,
@@ -263,7 +300,8 @@ namespace PlanetDiscover.Presentation.Vfx
                 RingA = ringA,
                 RingB = ringB,
                 MotesGroup = motes,
-                DynamicLight = dynLight
+                DynamicLight = dynLight,
+                CrimsonBeam = crimsonBeam
             });
         }
 
@@ -308,13 +346,17 @@ namespace PlanetDiscover.Presentation.Vfx
             }
         }
 
-        /// <summary>Limpa imediatamente todos os projéteis e explosões ativas (ex.: troca de cena ou morte).</summary>
+        /// <summary>Limpa imediatamente todos os projéteis, feixes carmesim e explosões ativas (ex.: troca de cena ou morte).</summary>
         public void ClearAll()
         {
             _queuedShots.Clear();
             for (int i = _projectiles.Count - 1; i >= 0; i--)
                 SafeDestroy(_projectiles[i].Root);
             _projectiles.Clear();
+
+            for (int i = _crimsonBeams.Count - 1; i >= 0; i--)
+                SafeDestroy(_crimsonBeams[i].Root);
+            _crimsonBeams.Clear();
 
             for (int i = _bursts.Count - 1; i >= 0; i--)
                 SafeDestroy(_bursts[i].Root);
@@ -370,16 +412,26 @@ namespace PlanetDiscover.Presentation.Vfx
                 Vector3 nextPos = new Vector3(nx, ny, nz);
                 Vector3 tangent = nextPos - p.PrevPos;
 
-                // Trava física: projéteis básicos (pistola/arco/cajado) NUNCA atravessam paredes, raízes ou pilares!
+                // Trava física: projéteis básicos (pistola/arco/cajado/rifle) NUNCA atravessam paredes, raízes ou pilares!
                 if (u < 0.96f && CombatLineOfSightAndDetour.SegmentHitsWorldObstacle(p.PrevPos, nextPos, out Vector3 wallHit))
                 {
                     Vector3 incomingDir = tangent.sqrMagnitude > 0.0001f ? tangent.normalized : (nextPos - p.Origin).normalized;
                     var profile = p.Profile;
+                    if (p.CrimsonBeam != null)
+                    {
+                        p.CrimsonBeam.TipPos = wallHit;
+                        p.CrimsonBeam.Impacted = true;
+                        p.CrimsonBeam.BlockedByWall = true;
+                        p.CrimsonBeam.FadeElapsed = 0f;
+                    }
                     SafeDestroy(p.Root);
                     _projectiles.RemoveAt(i);
                     SpawnImpactEffect(profile, wallHit, incomingDir);
                     continue;
                 }
+
+                if (p.CrimsonBeam != null)
+                    p.CrimsonBeam.TipPos = nextPos;
 
                 if (p.Root != null)
                 {
@@ -399,6 +451,13 @@ namespace PlanetDiscover.Presentation.Vfx
                     var profile = p.Profile;
                     var onImpact = p.OnImpact;
 
+                    if (p.CrimsonBeam != null)
+                    {
+                        p.CrimsonBeam.TipPos = impactAt;
+                        p.CrimsonBeam.Impacted = true;
+                        p.CrimsonBeam.FadeElapsed = 0f;
+                    }
+
                     SafeDestroy(p.Root);
                     _projectiles.RemoveAt(i);
 
@@ -406,6 +465,9 @@ namespace PlanetDiscover.Presentation.Vfx
                     onImpact?.Invoke(impactAt);
                 }
             }
+
+            // 2b. Atualiza feixes de raios vermelho-carmesim dos Rifles de 2 mãos
+            UpdateCrimsonLightningBeams(dt);
 
             // 3. Atualiza flashes de boca e explosões de impacto
             for (int i = _bursts.Count - 1; i >= 0; i--)
@@ -807,6 +869,316 @@ namespace PlanetDiscover.Presentation.Vfx
         }
 
         // =====================================================================
+        // FEIXE CARMESIM COM RAIOS ELÉTRICOS — RIFLES DE 2 MÃOS (AAA HDR)
+        // =====================================================================
+
+        private ActiveCrimsonLightningBeam SpawnCrimsonLightningBeam(
+            WeaponBasicAttackProfile profile,
+            Vector3 origin,
+            Vector3 initialTargetPos,
+            Func<Vector3?> liveTargetGetter,
+            float lateralSign)
+        {
+            var root = new GameObject("PD_Rifle2H_CrimsonLightningBeam");
+            root.transform.position = origin;
+
+            Color coreCol = new Color(profile.CoreR, profile.CoreG, profile.CoreB, 1f);
+            Color crimsonCol = new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB, 1f);
+            Color goldCol = new Color(profile.SecondaryR, profile.SecondaryG, profile.SecondaryB, 1f);
+
+            int arcCount = CrimsonRifleBeamRules.ResolveArcCount(PerformanceProfile.IsLowSpec);
+            int segs = CrimsonRifleBeamRules.SegmentsPerArc;
+
+            // Camada 1: Aura ampla vermelho-carmesim envolvente do feixe
+            var auraLine = CreateBeamLineRenderer(
+                root.transform, "CrimsonBeamAura", 8,
+                CrimsonRifleBeamRules.AuraBeamStartWidth,
+                CrimsonRifleBeamRules.AuraBeamEndWidth,
+                crimsonCol, new Color(crimsonCol.r, crimsonCol.g * 0.6f, crimsonCol.b * 0.5f, 1f),
+                hdrGain: 3.4f, tex: _beamGlowTex ?? _fallbackSoftTex);
+
+            // Camada 2: Núcleo laser incandescente branco-dourado-laranja
+            var coreLine = CreateBeamLineRenderer(
+                root.transform, "CrimsonBeamCore", 8,
+                CrimsonRifleBeamRules.CoreBeamStartWidth,
+                CrimsonRifleBeamRules.CoreBeamEndWidth,
+                coreCol, Color.Lerp(coreCol, goldCol, 0.45f),
+                hdrGain: 5.4f, tex: _beamGlowTex ?? _fallbackSoftTex);
+
+            // Camada 3: Feixe gêmeo paralelo convergente (estética de disparo duplo incandescente)
+            var twinLine = CreateBeamLineRenderer(
+                root.transform, "CrimsonBeamTwin", 10,
+                CrimsonRifleBeamRules.TwinBeamStartWidth,
+                CrimsonRifleBeamRules.TwinBeamEndWidth,
+                Color.Lerp(coreCol, goldCol, 0.35f), crimsonCol,
+                hdrGain: 4.4f, tex: _beamGlowTex ?? _fallbackSoftTex);
+
+            // Camada 4: 5 raios elétricos serpenteantes (3 vermelho-escarlate + 2 âmbar-dourado quente)
+            var lightningLines = new LineRenderer[arcCount];
+            var lightningBuffers = new Vector3[arcCount][];
+            for (int a = 0; a < arcCount; a++)
+            {
+                bool isGoldFilament = a >= 3;
+                Color arcStart = isGoldFilament
+                    ? Color.Lerp(coreCol, goldCol, 0.45f)
+                    : Color.Lerp(crimsonCol, goldCol, 0.18f);
+                Color arcEnd = isGoldFilament
+                    ? goldCol
+                    : new Color(1.00f, 0.10f, 0.06f, 1f);
+                float startW = isGoldFilament ? 0.042f : (0.056f - a * 0.006f);
+                float endW = isGoldFilament ? 0.016f : 0.022f;
+                float gain = isGoldFilament ? 5.2f : 4.8f;
+                lightningLines[a] = CreateBeamLineRenderer(
+                    root.transform, $"CrimsonLightningArc_{a}", segs,
+                    startW, endW, arcStart, arcEnd, hdrGain: gain, tex: _beamGlowTex ?? _fallbackSoftTex);
+                lightningBuffers[a] = new Vector3[segs];
+            }
+
+            // Camada 5: Centelhas incandescentes correndo ao longo do feixe
+            int sparkCount = PerformanceProfile.IsLowSpec ? 2 : 4;
+            var sparkMotes = new Transform[sparkCount];
+            var sparkSeeds = new float[sparkCount];
+            var sparkMat = CreateAdditiveHdrMaterial(Color.Lerp(coreCol, goldCol, 0.5f), 4.6f, _texPlasmaOrb ?? _fallbackSoftTex);
+            for (int s = 0; s < sparkCount; s++)
+            {
+                var sp = CreateCleanPrimitive(PrimitiveType.Sphere, $"CrimsonBeamSpark_{s}", root.transform);
+                sp.transform.localScale = Vector3.one * (0.065f + (s % 2) * 0.03f);
+                sp.GetComponent<Renderer>().sharedMaterial = sparkMat;
+                sparkMotes[s] = sp.transform;
+                sparkSeeds[s] = s / (float)sparkCount;
+            }
+
+            // Camada 6: Luz dinâmica carmesim no ponto médio do feixe
+            var midLight = AddProjectileLight(root.transform, crimsonCol, 4.2f, 6.2f);
+
+            var beam = new ActiveCrimsonLightningBeam
+            {
+                Root = root,
+                Origin = origin,
+                TipPos = Vector3.Lerp(origin, initialTargetPos, 0.35f),
+                LiveTargetGetter = liveTargetGetter,
+                LateralSign = lateralSign,
+                Elapsed = 0f,
+                FadeElapsed = 0f,
+                HoldDuration = CrimsonRifleBeamRules.BeamHoldAfterImpactSeconds,
+                JitterAccum = 0f,
+                TimePhase = (float)((origin.x * 1.37 + origin.z * 2.13) % 6.283),
+                Impacted = false,
+                BlockedByWall = false,
+                CoreLine = coreLine,
+                AuraLine = auraLine,
+                TwinLine = twinLine,
+                LightningLines = lightningLines,
+                CoreBuffer = new Vector3[8],
+                TwinBuffer = new Vector3[10],
+                LightningBuffers = lightningBuffers,
+                SparkMotes = sparkMotes,
+                SparkSeeds = sparkSeeds,
+                MidLight = midLight,
+                CoreColor = coreCol,
+                CrimsonColor = crimsonCol,
+                GoldColor = goldCol
+            };
+
+            RefreshCrimsonBeamGeometry(beam, intensityScale: 1f);
+            _crimsonBeams.Add(beam);
+            return beam;
+        }
+
+        private void UpdateCrimsonLightningBeams(float dt)
+        {
+            for (int i = _crimsonBeams.Count - 1; i >= 0; i--)
+            {
+                var b = _crimsonBeams[i];
+                if (b.Root == null)
+                {
+                    _crimsonBeams.RemoveAt(i);
+                    continue;
+                }
+
+                b.Elapsed += dt;
+                b.JitterAccum += dt;
+                if (b.JitterAccum >= CrimsonRifleBeamRules.JitterIntervalSeconds)
+                {
+                    b.JitterAccum -= CrimsonRifleBeamRules.JitterIntervalSeconds;
+                    b.TimePhase += 1.37f;
+                }
+
+                if (b.Impacted)
+                {
+                    b.FadeElapsed += dt;
+                    if (!b.BlockedByWall && b.LiveTargetGetter != null)
+                    {
+                        var live = b.LiveTargetGetter();
+                        if (live.HasValue) b.TipPos = live.Value;
+                    }
+
+                    float u = b.HoldDuration > 0.0001f ? Mathf.Clamp01(b.FadeElapsed / b.HoldDuration) : 1f;
+                    if (u >= 1f)
+                    {
+                        SafeDestroy(b.Root);
+                        _crimsonBeams.RemoveAt(i);
+                        continue;
+                    }
+
+                    float intensity = Mathf.Pow(1f - u, 1.55f);
+                    RefreshCrimsonBeamGeometry(b, intensity);
+                }
+                else
+                {
+                    // Durante o voo ultrarrápido: intensidade máxima com leve pulso elétrico
+                    float pulse = 0.94f + 0.14f * Mathf.Sin(b.Elapsed * 72f);
+                    RefreshCrimsonBeamGeometry(b, pulse);
+                }
+            }
+        }
+
+        private static void RefreshCrimsonBeamGeometry(ActiveCrimsonLightningBeam b, float intensityScale)
+        {
+            Vector3 start = b.Origin;
+            Vector3 end = b.TipPos;
+            Vector3 delta = end - start;
+            float dist = delta.magnitude;
+            if (dist < 0.05f)
+            {
+                delta = Vector3.forward * 0.25f;
+                end = start + delta;
+                dist = 0.25f;
+            }
+
+            Vector3 dir = delta / dist;
+            Vector3 refUp = Mathf.Abs(Vector3.Dot(dir, Vector3.up)) > 0.95f ? Vector3.right : Vector3.up;
+            Vector3 right = Vector3.Cross(refUp, dir).normalized;
+            Vector3 up = Vector3.Cross(dir, right).normalized;
+
+            float widthFactor = Mathf.Clamp(intensityScale, 0.05f, 1.25f);
+            float alpha = Mathf.Clamp01(intensityScale);
+
+            // 1. Feixe central e aura carmesim
+            int coreN = b.CoreBuffer.Length;
+            for (int i = 0; i < coreN; i++)
+            {
+                float t = i / (float)(coreN - 1);
+                float microSway = Mathf.Sin(t * 14f + b.TimePhase * 3.1f) * 0.015f * Mathf.Sin(t * Mathf.PI);
+                b.CoreBuffer[i] = start + delta * t + right * microSway;
+            }
+            if (b.CoreLine != null)
+            {
+                b.CoreLine.SetPositions(b.CoreBuffer);
+                ApplyBeamLineFade(b.CoreLine, CrimsonRifleBeamRules.CoreBeamStartWidth * widthFactor, CrimsonRifleBeamRules.CoreBeamEndWidth * widthFactor,
+                    b.CoreColor, Color.Lerp(b.CoreColor, b.GoldColor, 0.45f), alpha);
+            }
+            if (b.AuraLine != null)
+            {
+                b.AuraLine.SetPositions(b.CoreBuffer);
+                ApplyBeamLineFade(b.AuraLine, CrimsonRifleBeamRules.AuraBeamStartWidth * widthFactor, CrimsonRifleBeamRules.AuraBeamEndWidth * widthFactor,
+                    b.CrimsonColor, new Color(b.CrimsonColor.r, b.CrimsonColor.g * 0.6f, b.CrimsonColor.b * 0.5f, 1f), alpha * 0.92f);
+            }
+
+            // 2. Feixe gêmeo paralelo convergente
+            int twinN = b.TwinBuffer.Length;
+            for (int i = 0; i < twinN; i++)
+            {
+                float t = i / (float)(twinN - 1);
+                CrimsonRifleBeamRules.EvaluateTwinBeamOffset(t, b.LateralSign, out float rOff, out float uOff);
+                b.TwinBuffer[i] = start + delta * t + right * rOff + up * uOff;
+            }
+            if (b.TwinLine != null)
+            {
+                b.TwinLine.SetPositions(b.TwinBuffer);
+                ApplyBeamLineFade(b.TwinLine, CrimsonRifleBeamRules.TwinBeamStartWidth * widthFactor, CrimsonRifleBeamRules.TwinBeamEndWidth * widthFactor,
+                    Color.Lerp(b.CoreColor, b.GoldColor, 0.35f), b.CrimsonColor, alpha * 0.95f);
+            }
+
+            // 3. 3–5 raios elétricos carmesim & dourado serpenteantes
+            if (b.LightningLines != null)
+            {
+                for (int a = 0; a < b.LightningLines.Length; a++)
+                {
+                    var lr = b.LightningLines[a];
+                    var buf = b.LightningBuffers[a];
+                    if (lr == null || buf == null) continue;
+                    int segs = buf.Length;
+                    for (int s = 0; s < segs; s++)
+                    {
+                        float t = s / (float)(segs - 1);
+                        CrimsonRifleBeamRules.EvaluateLightningArcOffset(a, t, dist, b.TimePhase, out float rOff, out float uOff);
+                        buf[s] = start + delta * t + right * (rOff * b.LateralSign) + up * uOff;
+                    }
+                    lr.SetPositions(buf);
+
+                    bool isGoldFilament = a >= 3;
+                    Color c0 = isGoldFilament ? Color.Lerp(b.CoreColor, b.GoldColor, 0.45f) : Color.Lerp(b.CrimsonColor, b.GoldColor, 0.18f);
+                    Color c1 = isGoldFilament ? b.GoldColor : new Color(1.00f, 0.10f, 0.06f, 1f);
+                    float w0 = (isGoldFilament ? 0.042f : (0.056f - a * 0.006f)) * widthFactor;
+                    float w1 = (isGoldFilament ? 0.016f : 0.022f) * widthFactor;
+                    ApplyBeamLineFade(lr, w0, w1, c0, c1, alpha);
+                }
+            }
+
+            // 4. Centelhas incandescentes correndo pelo raio
+            if (b.SparkMotes != null)
+            {
+                for (int s = 0; s < b.SparkMotes.Length; s++)
+                {
+                    var tr = b.SparkMotes[s];
+                    if (tr == null) continue;
+                    float t = Mathf.Repeat(b.SparkSeeds[s] + b.Elapsed * 4.8f, 1f);
+                    CrimsonRifleBeamRules.EvaluateLightningArcOffset(s % 3, t, dist, b.TimePhase, out float rOff, out float uOff);
+                    tr.position = start + delta * t + right * (rOff * 1.15f * b.LateralSign) + up * (uOff * 1.15f);
+                    float sc = (0.06f + (s % 2) * 0.03f) * alpha;
+                    tr.localScale = Vector3.one * Mathf.Max(0.005f, sc);
+                }
+            }
+
+            if (b.MidLight != null)
+            {
+                b.MidLight.transform.position = start + delta * 0.5f;
+                b.MidLight.intensity = 4.2f * alpha;
+            }
+        }
+
+        private static LineRenderer CreateBeamLineRenderer(
+            Transform parent,
+            string name,
+            int positionCount,
+            float startWidth,
+            float endWidth,
+            Color startColor,
+            Color endColor,
+            float hdrGain,
+            Texture2D tex)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.positionCount = positionCount;
+            lr.alignment = LineAlignment.View;
+            lr.textureMode = LineTextureMode.Stretch;
+            lr.numCornerVertices = 2;
+            lr.numCapVertices = 2;
+            lr.shadowCastingMode = ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            lr.startWidth = startWidth;
+            lr.endWidth = endWidth;
+            lr.startColor = startColor;
+            lr.endColor = endColor;
+            lr.sharedMaterial = CreateAdditiveHdrMaterial(Color.white, hdrGain, tex);
+            return lr;
+        }
+
+        private static void ApplyBeamLineFade(LineRenderer lr, float startW, float endW, Color startCol, Color endCol, float alpha)
+        {
+            lr.startWidth = startW;
+            lr.endWidth = endW;
+            startCol.a = alpha;
+            endCol.a = alpha * 0.85f;
+            lr.startColor = startCol;
+            lr.endColor = endCol;
+        }
+
+        // =====================================================================
         // FLASH DE BOCA / CONJURAÇÃO & EXPLOSÃO DE IMPACTO POR ARMA
         // =====================================================================
 
@@ -816,6 +1188,7 @@ namespace PlanetDiscover.Presentation.Vfx
             Color primaryCol = new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB, 1f);
             Color secondaryCol = new Color(profile.SecondaryR, profile.SecondaryG, profile.SecondaryB, 1f);
             Color coreCol = new Color(profile.CoreR, profile.CoreG, profile.CoreB, 1f);
+            bool isCrimsonRifle = profile.UsesCrimsonLightningBeam;
 
             var root = new GameObject($"PD_WeaponMuzzle_{profile.ProjectileKind}");
             root.transform.position = origin;
@@ -827,30 +1200,42 @@ namespace PlanetDiscover.Presentation.Vfx
                 ? (_texAnuCircle ?? _texShockRing ?? _fallbackSoftTex)
                 : (_texMuzzleFlare ?? _texImpactStar ?? _fallbackSoftTex);
 
-            float maxScale = profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? 0.95f
+            float maxScale = isCrimsonRifle ? 1.12f
+                : profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? 0.95f
                 : profile.ProjectileKind == WeaponBasicProjectileKind.PlasmaBolt ? 0.82f
                 : 0.56f;
 
-            var ringA = CreateCleanQuad("MuzzleFlare", root.transform, CreateAdditiveHdrMaterial(primaryCol, 3.6f, ringTex)).transform;
+            var ringA = CreateCleanQuad("MuzzleFlare", root.transform, CreateAdditiveHdrMaterial(primaryCol, isCrimsonRifle ? 4.4f : 3.6f, ringTex)).transform;
             ringA.localScale = Vector3.one * 0.2f;
 
-            var core = CreateCleanPrimitive(PrimitiveType.Sphere, "MuzzleCore", root.transform).transform;
-            core.localScale = Vector3.one * 0.16f;
-            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.2f, _fallbackSoftTex);
+            Transform ringB = null;
+            if (isCrimsonRifle)
+            {
+                var flareGold = CreateCleanQuad("MuzzleFlareGold", root.transform, CreateAdditiveHdrMaterial(secondaryCol, 4.6f, _texImpactStar ?? _fallbackSoftTex)).transform;
+                flareGold.localRotation = Quaternion.Euler(0f, 0f, 35f);
+                flareGold.localScale = Vector3.one * 0.22f;
+                ringB = flareGold;
+            }
 
-            var light = AddProjectileLight(root.transform, Color.Lerp(primaryCol, secondaryCol, 0.3f), 4.0f, 4.5f);
+            var core = CreateCleanPrimitive(PrimitiveType.Sphere, "MuzzleCore", root.transform).transform;
+            core.localScale = Vector3.one * (isCrimsonRifle ? 0.24f : 0.16f);
+            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, isCrimsonRifle ? 5.2f : 4.2f, _fallbackSoftTex);
+
+            float lightPower = isCrimsonRifle ? 5.4f : 4.0f;
+            var light = AddProjectileLight(root.transform, Color.Lerp(primaryCol, secondaryCol, 0.3f), lightPower, isCrimsonRifle ? 5.8f : 4.5f);
 
             _bursts.Add(new TransientBurst
             {
                 Root = root,
                 RingA = ringA,
+                RingB = ringB,
                 Core = core,
                 FlashLight = light,
                 Elapsed = 0f,
-                Duration = profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? 0.26f : 0.16f,
+                Duration = isCrimsonRifle ? 0.22f : (profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? 0.26f : 0.16f),
                 MaxScale = maxScale,
-                StartLightIntensity = 4.0f,
-                SpinSpeedDeg = profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? 260f : 140f
+                StartLightIntensity = lightPower,
+                SpinSpeedDeg = isCrimsonRifle ? 220f : (profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? 260f : 140f)
             });
         }
 
@@ -868,28 +1253,31 @@ namespace PlanetDiscover.Presentation.Vfx
 
             bool isArcane = profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb;
             bool isPlasma = profile.ProjectileKind == WeaponBasicProjectileKind.PlasmaBolt;
+            bool isCrimsonRifle = profile.UsesCrimsonLightningBeam;
 
-            Texture2D mainImpactTex = isPlasma
-                ? (_texSparkCyan ?? _texImpactStar ?? _fallbackSoftTex)
-                : isArcane
-                    ? (_texAnuCircle ?? _texShockRing ?? _fallbackSoftTex)
-                    : (_texImpactStar ?? _fallbackSoftTex);
+            Texture2D mainImpactTex = isCrimsonRifle
+                ? (_texImpactStar ?? _fallbackSoftTex)
+                : isPlasma
+                    ? (_texSparkCyan ?? _texImpactStar ?? _fallbackSoftTex)
+                    : isArcane
+                        ? (_texAnuCircle ?? _texShockRing ?? _fallbackSoftTex)
+                        : (_texImpactStar ?? _fallbackSoftTex);
 
-            var ringA = CreateCleanQuad("ImpactStar", root.transform, CreateAdditiveHdrMaterial(primaryCol, 4.0f, mainImpactTex)).transform;
+            var ringA = CreateCleanQuad("ImpactStar", root.transform, CreateAdditiveHdrMaterial(primaryCol, isCrimsonRifle ? 4.8f : 4.0f, mainImpactTex)).transform;
             ringA.localScale = Vector3.one * 0.25f;
 
             var ringBGo = new GameObject("ImpactShockRing");
             ringBGo.transform.SetParent(root.transform, false);
             ringBGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             ringBGo.AddComponent<MeshFilter>().sharedMesh = _ringMesh;
-            ringBGo.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(secondaryCol, 3.2f, _texShockRing ?? _fallbackSoftTex);
+            ringBGo.AddComponent<MeshRenderer>().sharedMaterial = CreateAdditiveHdrMaterial(secondaryCol, isCrimsonRifle ? 4.2f : 3.2f, _texShockRing ?? _fallbackSoftTex);
 
             var core = CreateCleanPrimitive(PrimitiveType.Sphere, "ImpactCore", root.transform).transform;
-            core.localScale = Vector3.one * (isArcane ? 0.42f : 0.28f);
-            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, 4.6f, _fallbackSoftTex);
+            core.localScale = Vector3.one * (isArcane ? 0.42f : (isCrimsonRifle ? 0.36f : 0.28f));
+            core.GetComponent<Renderer>().sharedMaterial = CreateAdditiveHdrMaterial(coreCol, isCrimsonRifle ? 5.4f : 4.6f, _fallbackSoftTex);
 
-            float lightPower = isArcane ? 5.2f : (isPlasma ? 4.8f : 3.2f);
-            var light = AddProjectileLight(root.transform, primaryCol, lightPower, isArcane ? 6.5f : 5.0f);
+            float lightPower = isCrimsonRifle ? 6.0f : (isArcane ? 5.2f : (isPlasma ? 4.8f : 3.2f));
+            var light = AddProjectileLight(root.transform, primaryCol, lightPower, isCrimsonRifle || isArcane ? 6.5f : 5.0f);
 
             _bursts.Add(new TransientBurst
             {
@@ -899,10 +1287,10 @@ namespace PlanetDiscover.Presentation.Vfx
                 Core = core,
                 FlashLight = light,
                 Elapsed = 0f,
-                Duration = isArcane ? 0.34f : 0.22f,
-                MaxScale = isArcane ? 1.75f : (isPlasma ? 1.35f : 1.05f),
+                Duration = isArcane ? 0.34f : (isCrimsonRifle ? 0.28f : 0.22f),
+                MaxScale = isArcane ? 1.75f : (isCrimsonRifle ? 1.65f : (isPlasma ? 1.35f : 1.05f)),
                 StartLightIntensity = lightPower,
-                SpinSpeedDeg = isArcane ? 340f : 190f
+                SpinSpeedDeg = isArcane ? 340f : (isCrimsonRifle ? 280f : 190f)
             });
         }
 
@@ -941,6 +1329,27 @@ namespace PlanetDiscover.Presentation.Vfx
                     }
                 }
                 _fallbackSoftTex.Apply(false, false);
+            }
+
+            if (_beamGlowTex == null)
+            {
+                // Textura de feixe volumétrico horizontal: centro incandescente suavizando para 0 nas bordas superior/inferior
+                _beamGlowTex = new Texture2D(64, 64, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < 64; y++)
+                {
+                    float ny = Mathf.Abs((y / 63f - 0.5f) * 2f);
+                    float core = Mathf.Exp(-ny * ny * 10.0f);
+                    float glow = Mathf.Pow(Mathf.Clamp01(1f - ny), 1.85f) * 0.72f;
+                    float band = Mathf.Clamp01(core + glow);
+                    for (int x = 0; x < 64; x++)
+                    {
+                        float nx = x / 63f;
+                        float endFade = Mathf.Clamp01(nx * 14f) * Mathf.Clamp01((1f - nx) * 14f);
+                        float a = band * (0.35f + 0.65f * endFade);
+                        _beamGlowTex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                    }
+                }
+                _beamGlowTex.Apply(false, false);
             }
 
             if (_arrowHeadMesh == null) _arrowHeadMesh = BuildArrowHeadMesh();

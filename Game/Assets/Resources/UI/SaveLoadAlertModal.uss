@@ -9,6 +9,7 @@
     top: 0;
     right: 0;
     bottom: 0;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
 }
 
@@ -89,7 +90,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: 96px 76px 92px 76px;
+    padding: 94px 76px 118px 76px;
     overflow: visible;
     scale: 1 1;
     opacity: 1;
@@ -210,29 +211,28 @@
     background-repeat: no-repeat;
 }
 
-/* Título principal personalizado */
+/* Título principal personalizado (H1 dourada sólida sem contorno oco) */
 .pd-sl-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    font-size: 23px;
-    letter-spacing: 1.8px;
-    color: #f4fffa;
+    font-size: 24px;
+    -unity-font-style: normal;
+    letter-spacing: 1.6px;
+    color: #ffe598;
     -unity-text-align: middle-center;
-    -unity-text-outline-width: 1.1px;
-    -unity-text-outline-color: #040a10;
-    text-shadow: 0 0 18px rgba(72, 245, 200, 0.62);
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.94);
     margin-bottom: 6px;
     white-space: normal;
 }
 
 .pd-sl-window--load-ok .pd-sl-title {
-    color: #effaff;
-    text-shadow: 0 0 18px rgba(84, 224, 255, 0.68);
+    color: #ffe8a4;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.94);
 }
 
 .pd-sl-window--error .pd-sl-title {
-    color: #ffe8df;
-    -unity-text-outline-color: #1c0406;
-    text-shadow: 0 0 18px rgba(255, 84, 60, 0.78);
+    color: #ffd09a;
+    text-shadow: 0 2px 12px rgba(24, 4, 4, 0.96);
 }
 
 /* Divisor ornamental cósmico */
@@ -428,25 +428,29 @@
 .pd-sl-btn.pd-qlm--active {
     background-color: rgb(4, 18, 48);
     border-width: 2px;
-    color: #0b0b0f;
-    letter-spacing: 2.2px;
+    color: #f8fdff;
+    font-size: 14.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.9px;
 }
 
 .pd-sl-btn.pd-qlm--active:hover {
     background-color: rgb(6, 26, 64);
-    color: #0b0b0f;
-    scale: 1.06 1.06;
+    color: #ffffff;
+    scale: 1.05 1.05;
 }
 
-/* Texto preto do "CONTINUAR JORNADA": contorno claro sutil para leitura sobre o metal liquido. */
+/* Texto branco luminoso com contorno obsidiana nítido sobre a lente central do metal líquido. */
 .pd-sl-btn.pd-qlm--active #QlmLabel {
-    color: #0b0b0f;
-    -unity-text-outline-width: 0.6px;
-    -unity-text-outline-color: rgba(226, 244, 255, 0.85);
+    color: #f8fdff;
+    -unity-font-style: bold;
+    -unity-text-outline-width: 1.3px;
+    -unity-text-outline-color: rgba(2, 8, 22, 0.98);
+    text-shadow: 0 2px 5px rgba(1, 5, 16, 0.98);
 }
 
 .pd-sl-btn.pd-qlm--active:hover #QlmLabel {
-    color: #0b0b0f;
+    color: #ffffff;
 }
 
 .pd-sl-btn.pd-qlm--active:active {

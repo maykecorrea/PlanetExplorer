@@ -300,7 +300,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     primaryTarget != null ? primaryTarget.PositionX : caster.PositionX,
                     primaryTarget != null ? primaryTarget.ElevationY : caster.ElevationY,
                     primaryTarget != null ? primaryTarget.PositionZ : caster.PositionZ,
-                    field.Radius, 0, "⚡ CAMPO AMPLIFICADO (+35% · +2 CHAINS)!", SkillComboReactionKind.FieldEmpowerment);
+                    field.Radius, 0, "CAMPO AMPLIFICADO (+35% · +2 CHAINS)!", SkillComboReactionKind.FieldEmpowerment);
             }
 
             // 2. ORB DETONATION (se a skill for detonadora, ex.: Raio Celestial / Finisher) ou ORB RESONANCE
@@ -337,7 +337,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                         EmitEvent(CombatFieldVisualEventKind.ComboReactionTriggered, e, caster.UnitId, primaryTarget?.UnitId,
                             e.CenterX, e.ElevationY + 1.1f, e.CenterZ,
                             primaryTarget.PositionX, primaryTarget.ElevationY + 0.9f, primaryTarget.PositionZ,
-                            e.Radius + 2.5f, detonateDmg, "💥 DETONAÇÃO DE ORBE (1.85× AoE + STUN)!", SkillComboReactionKind.OrbDetonation);
+                            e.Radius + 2.5f, detonateDmg, "DETONAÇÃO DE ORBE (1.85× AoE + STUN)!", SkillComboReactionKind.OrbDetonation);
 
                         // Consome o orbe detonado
                         e.RemainingCharges = 0;
@@ -362,7 +362,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                             EmitEvent(CombatFieldVisualEventKind.ChainArcJump, e, caster.UnitId, closest.UnitId,
                                 e.CenterX, e.ElevationY + 1.2f, e.CenterZ,
                                 closest.PositionX, closest.ElevationY + 0.95f, closest.PositionZ,
-                                1.2f, pulseDmg, "⚡ RESSONÂNCIA DE ORBE!", SkillComboReactionKind.OrbResonance);
+                                1.2f, pulseDmg, "RESSONÂNCIA DE ORBE!", SkillComboReactionKind.OrbResonance);
                         }
                     }
                 }
@@ -388,7 +388,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                         }
                         EmitEvent(CombatFieldVisualEventKind.ComboReactionTriggered, e, caster.UnitId, primaryTarget.UnitId,
                             e.CenterX, e.ElevationY, e.CenterZ, primaryTarget.PositionX, primaryTarget.ElevationY, primaryTarget.PositionZ,
-                            e.Radius + 1.5f, ignDmg, "🔥 IGNIÇÃO TÓXICA!", SkillComboReactionKind.ToxicIgnition);
+                            e.Radius + 1.5f, ignDmg, "IGNIÇÃO TÓXICA!", SkillComboReactionKind.ToxicIgnition);
                         e.RemainingSeconds = 0f;
                         ActiveEntities.RemoveAt(i);
                     }

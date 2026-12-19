@@ -1,0 +1,25 @@
+/* ============================================================================
+ * PLANET DISCOVER — TIPOGRAFIA MODERNA GLOBAL (UI TOOLKIT · UNITY 6)
+ * ============================================================================
+ * Importado pelo UnityDefaultRuntimeTheme.tss para garantir que 100% das telas,
+ * modais, HUDs e tooltips do jogo usem a nova fonte moderna (PlanetDiscoverRunic
+ * = Montserrat Medium + 1360 glifos cósmicos), reservando PlanetDiscoverCosmicTitle
+ * exclusivamente para os cabeçalhos H1 dourados.
+ * ============================================================================ */
+
+:root,
+VisualElement,
+TextElement,
+Label,
+Button,
+TextField,
+IntegerField,
+FloatField,
+Toggle,
+DropdownField,
+Foldout,
+RadioButton,
+.unity-text-element {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+}

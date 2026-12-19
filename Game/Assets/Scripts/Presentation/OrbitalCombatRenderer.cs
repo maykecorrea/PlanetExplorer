@@ -512,68 +512,90 @@ namespace PlanetDiscover.Presentation
                 tag.IsPlayerFleet = false;
             }
 
-            string path = actor.IsQuantumSiphon
-                ? "Models/SpaceProps/space_quantum_siphon"
-                : actor.IsFlagship
-                    ? "Models/Buildings/mothership_droplet_flight"
-                    : $"Models/Ships/{actor.VisualModelId}";
-            var prefab = Resources.Load<GameObject>(path);
-            bool usedFallbackProp = false;
-            if (prefab == null)
-            {
-                string fallbackPath = actor.IsPlayerFleet
-                    ? "Models/Ships/ship_cosmic_base"
-                    : "Models/Ships/Enemies/enemy_void_interceptor";
-                prefab = Resources.Load<GameObject>(fallbackPath)
-                    ?? Resources.Load<GameObject>("Models/SpaceProps/space_orbital_turret");
-                usedFallbackProp = true;
-            }
-
             GameObject model;
             float yaw = actor.IsPlayerFleet ? 90f : -90f;
-            if (prefab != null)
+            bool isLegacyPlayerFleetShip = actor.IsPlayerFleet && !actor.IsFlagship && !actor.IsQuantumSiphon
+                && (string.IsNullOrEmpty(actor.VisualModelId)
+                    || !actor.VisualModelId.StartsWith("Enemies/", StringComparison.OrdinalIgnoreCase));
+            if (isLegacyPlayerFleetShip)
             {
-                model = Instantiate(prefab, container.transform);
+                var shipDef = PlayableShipVisualHelper.ResolveLegacyFleetVisualShip(actor.VisualModelId, actor.Role);
+                float radius = actor.Role == CombatShipRole.TankBomber ? 1.15f
+                             : actor.Role == CombatShipRole.LongRangeArtillery ? 1.05f
+                             : 0.92f;
+                model = PlayableShipVisualHelper.InstantiateFittedShip(
+                    shipDef,
+                    container.transform,
+                    targetRadius: radius,
+                    lockedHologram: false,
+                    disableShadows: false);
                 model.transform.localPosition = Vector3.zero;
-                bool isBakedSpaceModel = actor.IsFlagship
-                    || actor.IsQuantumSiphon
-                    || usedFallbackProp
-                    || (!string.IsNullOrEmpty(actor.VisualModelId)
-                        && actor.VisualModelId.StartsWith("Enemies/", StringComparison.OrdinalIgnoreCase));
-                model.transform.localRotation = isBakedSpaceModel
-                    ? Quaternion.Euler(0f, yaw, 0f)
-                    : Quaternion.Euler(-90f, yaw, 0f);
-                float sc = actor.IsFlagship ? 0.95f
-                         : actor.IsOrbitalBoss ? 1.35f
-                         : actor.IsQuantumSiphon ? 1.15f
-                         : actor.Role == CombatShipRole.TankBomber ? 0.65f : 0.55f;
-                model.transform.localScale = Vector3.one * sc;
+                model.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
                 StripCollidersRecursive(model);
-                if (actor.IsQuantumSiphon)
-                {
-                    Color siphonCol = new Color(0.84f, 0.26f, 1.00f);
-                    var sMat = CreateLitUrpMaterial(siphonCol, siphonCol * 1.6f);
-                    ApplyMaterialToAllRenderers(model, sMat, castShadows: true, receiveShadows: true);
-                }
-                else
-                {
-                    EnsureModelUrpSafeMaterials(model, path);
-                }
             }
             else
             {
-                model = CreateProceduralFallbackMeshObject($"ShipFallback_{actor.ActorId}", container.transform);
-                model.transform.localScale = actor.IsFlagship ? new Vector3(2.4f, 0.9f, 1.5f)
-                    : actor.IsOrbitalBoss ? new Vector3(3.2f, 1.2f, 2.2f)
-                    : actor.IsQuantumSiphon ? Vector3.one * 0.95f
-                    : actor.Role == CombatShipRole.TankBomber ? new Vector3(1.5f, 0.55f, 1.2f)
-                    : actor.Role == CombatShipRole.LongRangeArtillery ? new Vector3(1.9f, 0.35f, 0.7f)
-                    : new Vector3(1.2f, 0.30f, 0.9f);
-                Color col = actor.IsQuantumSiphon ? new Color(0.84f, 0.26f, 1.00f)
-                          : actor.IsPlayerFleet ? new Color(0.25f, 0.72f, 1f)
-                          : new Color(0.95f, 0.32f, 0.25f);
-                var mMat = CreateLitUrpMaterial(col, actor.IsQuantumSiphon ? (Color?)(col * 1.6f) : null);
-                ApplyMaterialToAllRenderers(model, mMat, castShadows: true, receiveShadows: true);
+                string path = actor.IsQuantumSiphon
+                    ? "Models/SpaceProps/space_quantum_siphon"
+                    : actor.IsFlagship
+                        ? "Models/Buildings/mothership_droplet_flight"
+                        : $"Models/Ships/{actor.VisualModelId}";
+                var prefab = Resources.Load<GameObject>(path);
+                bool usedFallbackProp = false;
+                if (prefab == null)
+                {
+                    string fallbackPath = actor.IsPlayerFleet
+                        ? "Models/Ships/ship_cosmic_base"
+                        : "Models/Ships/Enemies/enemy_void_interceptor";
+                    prefab = Resources.Load<GameObject>(fallbackPath)
+                        ?? Resources.Load<GameObject>("Models/SpaceProps/space_orbital_turret");
+                    usedFallbackProp = true;
+                }
+
+                if (prefab != null)
+                {
+                    model = Instantiate(prefab, container.transform);
+                    model.transform.localPosition = Vector3.zero;
+                    bool isBakedSpaceModel = actor.IsFlagship
+                        || actor.IsQuantumSiphon
+                        || usedFallbackProp
+                        || (!string.IsNullOrEmpty(actor.VisualModelId)
+                            && actor.VisualModelId.StartsWith("Enemies/", StringComparison.OrdinalIgnoreCase));
+                    model.transform.localRotation = isBakedSpaceModel
+                        ? Quaternion.Euler(0f, yaw, 0f)
+                        : Quaternion.Euler(-90f, yaw, 0f);
+                    float sc = actor.IsFlagship ? 0.95f
+                             : actor.IsOrbitalBoss ? 1.35f
+                             : actor.IsQuantumSiphon ? 1.15f
+                             : actor.Role == CombatShipRole.TankBomber ? 0.65f : 0.55f;
+                    model.transform.localScale = Vector3.one * sc;
+                    StripCollidersRecursive(model);
+                    if (actor.IsQuantumSiphon)
+                    {
+                        Color siphonCol = new Color(0.84f, 0.26f, 1.00f);
+                        var sMat = CreateLitUrpMaterial(siphonCol, siphonCol * 1.6f);
+                        ApplyMaterialToAllRenderers(model, sMat, castShadows: true, receiveShadows: true);
+                    }
+                    else
+                    {
+                        EnsureModelUrpSafeMaterials(model, path);
+                    }
+                }
+                else
+                {
+                    model = CreateProceduralFallbackMeshObject($"ShipFallback_{actor.ActorId}", container.transform);
+                    model.transform.localScale = actor.IsFlagship ? new Vector3(2.4f, 0.9f, 1.5f)
+                        : actor.IsOrbitalBoss ? new Vector3(3.2f, 1.2f, 2.2f)
+                        : actor.IsQuantumSiphon ? Vector3.one * 0.95f
+                        : actor.Role == CombatShipRole.TankBomber ? new Vector3(1.5f, 0.55f, 1.2f)
+                        : actor.Role == CombatShipRole.LongRangeArtillery ? new Vector3(1.9f, 0.35f, 0.7f)
+                        : new Vector3(1.2f, 0.30f, 0.9f);
+                    Color col = actor.IsQuantumSiphon ? new Color(0.84f, 0.26f, 1.00f)
+                              : actor.IsPlayerFleet ? new Color(0.25f, 0.72f, 1f)
+                              : new Color(0.95f, 0.32f, 0.25f);
+                    var mMat = CreateLitUrpMaterial(col, actor.IsQuantumSiphon ? (Color?)(col * 1.6f) : null);
+                    ApplyMaterialToAllRenderers(model, mMat, castShadows: true, receiveShadows: true);
+                }
             }
 
             // Barra de HP + Escudo acima da nave (oculta automaticamente em inimigos no Apagão Iônico!)

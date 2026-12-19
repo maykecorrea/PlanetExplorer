@@ -32,14 +32,14 @@ namespace PlanetDiscover.Core.SelvaVyr
             {
                 string status = solved
                     ? "✦ BREATH OF THE MOTHER-CANOPY RESTORED (3/3)! Containment Spores (Third Way) are READY — we can shield the Albino Hatchling AND unlock the Alchemical Barrier!"
-                    : $"⚠ Mother-Canopy Breath status: {cnt}/3 Mother-Flowers pollinated (Zones 06a/06b). Pollinate all 3 first to unlock the Third Way — Containment Spores!";
+                    : $"Mother-Canopy Breath status: {cnt}/3 Mother-Flowers pollinated (Zones 06a/06b). Pollinate all 3 first to unlock the Third Way — Containment Spores!";
                 return "The fragile crystalline-white dragon hatchling shivers beneath shattered stained-glass branches as the Corrupted Alchemist's dredge drops incendiary cylinders over the nursery!\n\n" +
                        status + "\n\nChoose how to confront the Alchemical Dredge:";
             }
 
             string statusPt = solved
                 ? "✦ RESPIRAÇÃO DA COPA-MÃE RESTAURADA (3/3)! Os Esporos de Contenção (Terceira Via) estão PRONTOS — podemos proteger a Cria Albina E destravar a Comporta Alquímica!"
-                : $"⚠ Respiração da Copa-Mãe: {cnt}/3 Flores-Mãe polinizadas (Zonas 06a/06b). Polinize as 3 primeiro para liberar a Terceira Via — Esporos de Contenção!";
+                : $"Respiração da Copa-Mãe: {cnt}/3 Flores-Mãe polinizadas (Zonas 06a/06b). Polinize as 3 primeiro para liberar a Terceira Via — Esporos de Contenção!";
             return "O filhote dracônico albino de asas translúcidas treme sob os galhos de vitral enquanto a draga do Alquimista Corrompido despeja cilindros incendiários diretamente sobre o berçário!\n\n" +
                    statusPt + "\n\nEscolha como romper o bloqueio do Santuário da Draga:";
         }

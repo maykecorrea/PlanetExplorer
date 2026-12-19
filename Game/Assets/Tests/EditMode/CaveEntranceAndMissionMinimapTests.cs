@@ -240,7 +240,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("↙", KharDunHudMinimap.CompassArrowForLocalDirection(new Vector2(-10f, -10f), 20f));
             Assert.AreEqual("←", KharDunHudMinimap.CompassArrowForLocalDirection(new Vector2(-10f, 0f), 20f));
             Assert.AreEqual("↖", KharDunHudMinimap.CompassArrowForLocalDirection(new Vector2(-10f, 10f), 20f));
-            Assert.AreEqual("◎", KharDunHudMinimap.CompassArrowForLocalDirection(new Vector2(10f, 0f), 2f));
+            Assert.AreEqual("●", KharDunHudMinimap.CompassArrowForLocalDirection(new Vector2(10f, 0f), 2f));
 
             Assert.IsNotNull(HudRightRailStyle.MissionArrow);
             Assert.IsNotNull(HudRightRailStyle.GlowRing);

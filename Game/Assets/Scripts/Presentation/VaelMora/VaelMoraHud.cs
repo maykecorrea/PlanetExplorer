@@ -34,7 +34,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void Build(Camera cam)
         {
-            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             _canvas = gameObject.AddComponent<Canvas>();
             _canvas.renderMode = cam != null ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
             _canvas.worldCamera = cam;

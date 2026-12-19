@@ -119,6 +119,7 @@
 }
 
 .pd-rc-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 21px;
     -unity-font-style: bold;
@@ -298,6 +299,7 @@
 }
 
 .pd-rc-holo-fuel-big {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 27px;
     -unity-font-style: bold;
@@ -465,6 +467,7 @@
 }
 
 .pd-rc-mult-v {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 18px;
     -unity-font-style: bold;
@@ -656,6 +659,7 @@
 }
 
 .pd-rc-fuel-hero-val {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 20px;
     -unity-font-style: bold;
@@ -874,6 +878,7 @@
 }
 
 .pd-rc-batch-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 16px;
     -unity-font-style: bold;
@@ -959,6 +964,7 @@
 }
 
 .pd-rc-mode-name {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 15px;
     -unity-font-style: bold;

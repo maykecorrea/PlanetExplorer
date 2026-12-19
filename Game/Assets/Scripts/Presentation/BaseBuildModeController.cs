@@ -1046,7 +1046,7 @@ namespace PlanetDiscover.Presentation
             var modeTabs = new VisualElement { name = "base_build_mode_tabs" };
             modeTabs.AddToClassList("tn-build-mode-tabs");
             _tabBuildBtn = CreateModeTab("✦ CONSTRUIR", () => SetToolMode(BaseBuildToolMode.Build), "base_build_tab_build");
-            _tabMoveBtn = CreateModeTab("⇄ MOVER (GRÁTIS)", () => SetToolMode(BaseBuildToolMode.Move), "base_build_tab_move");
+            _tabMoveBtn = CreateModeTab("MOVER (GRÁTIS)", () => SetToolMode(BaseBuildToolMode.Move), "base_build_tab_move");
             _tabDemolishBtn = CreateModeTab("✕ DEMOLIR (50%)", () => SetToolMode(BaseBuildToolMode.Demolish), "base_build_tab_demolish");
             modeTabs.Add(_tabBuildBtn);
             modeTabs.Add(_tabMoveBtn);
@@ -1056,7 +1056,7 @@ namespace PlanetDiscover.Presentation
             var headerActions = new VisualElement();
             headerActions.AddToClassList("tn-build-header-actions");
 
-            _rotateBtn = new Button(Rotate) { name = "base_build_rotate_btn", text = $"↻ GIRAR 90° [{RotateKeyLabel}]" };
+            _rotateBtn = new Button(Rotate) { name = "base_build_rotate_btn", text = $"GIRAR 90° [{RotateKeyLabel}]" };
             _rotateBtn.AddToClassList("tn-btn");
             _rotateBtn.AddToClassList("tn-btn--aqua");
             headerActions.Add(_rotateBtn);
@@ -1239,7 +1239,7 @@ namespace PlanetDiscover.Presentation
             bool hasSel = _selected != null && _toolMode != BaseBuildToolMode.Demolish;
             _rotateBtn.SetEnabled(hasSel);
             int deg = BasePlacementRules.NormalizeRotation(_rotation) * 90;
-            _rotateBtn.text = hasSel ? $"↻ GIRAR ({deg}°) [{RotateKeyLabel}]" : $"↻ GIRAR 90° [{RotateKeyLabel}]";
+            _rotateBtn.text = hasSel ? $"GIRAR ({deg}°) [{RotateKeyLabel}]" : $"GIRAR 90° [{RotateKeyLabel}]";
         }
 
         private void RefreshCards()
@@ -1311,14 +1311,14 @@ namespace PlanetDiscover.Presentation
                     else if (selected)
                     {
                         card.AddToClassList("tn-build-card--selected");
-                        stateLbl.text = "⇄ REALOCANDO";
+                        stateLbl.text = "REALOCANDO";
                         stateLbl.AddToClassList("tn-card-state--selected");
                         card.SetEnabled(true);
                     }
                     else
                     {
                         card.AddToClassList("tn-build-card--built");
-                        stateLbl.text = "⇄ CLIQUE P/ MOVER";
+                        stateLbl.text = "CLIQUE P/ MOVER";
                         stateLbl.AddToClassList("tn-card-state--move");
                         card.SetEnabled(true);
                     }

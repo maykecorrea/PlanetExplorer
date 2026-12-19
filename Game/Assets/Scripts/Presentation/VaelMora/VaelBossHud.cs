@@ -80,7 +80,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var sc = gameObject.AddComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = 0.5f;
             _root = (RectTransform)transform;
             var title = Resources.Load<Font>("Fonts/PlanetDiscoverCosmicTitle") ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var body = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var body = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             float half = BarWidthFraction * 0.5f;
             // vinheta da Dilatação (atrás de tudo)
             _vignette = Img("DilationVignette", transform, MakeSprite(128, (u, v) => Mathf.SmoothStep(0.55f, 1.25f, Mathf.Sqrt(u * u + v * v))), new Color(0.45f, 0.35f, 1f, 0f), Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);

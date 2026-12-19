@@ -35,6 +35,7 @@ namespace PlanetDiscover.Presentation
         [SerializeField] private bool _activated;
 
         private MaterialPropertyBlock _mpb;
+        private PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController _etherealMist;
         private float _level;       // 0 = inativo, 1 = ativado (rampa)
         private float _flash;       // clarão da ativação (decai)
         private float _time;
@@ -51,6 +52,7 @@ namespace PlanetDiscover.Presentation
         public bool IsActivated => _activated;
         public float Level01 => _level;
         public float VisualSearchRadiusMeters => 0f; // o visual é ele mesmo
+        public PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController EtherealMist => _etherealMist;
 
         // valores dos dois estados (públicos para testes / capturas)
         public static float CrystalEmission(float level, float pulse01) => Mathf.Lerp(0.32f, 1.45f + 0.45f * pulse01, level);
@@ -61,10 +63,25 @@ namespace PlanetDiscover.Presentation
         private void Awake()
         {
             _level = _activated ? 1f : 0f;
+            EnsureEtherealMist();
             Apply(0f);
         }
 
-        private void OnEnable() => Apply(0f);
+        private void OnEnable()
+        {
+            EnsureEtherealMist();
+            Apply(0f);
+        }
+
+        private void EnsureEtherealMist()
+        {
+            if (_etherealMist != null) return;
+            _etherealMist = PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                gameObject,
+                PlanetDiscover.Core.World.EtherealMistTheme.MonolithSanctuary,
+                scaleMultiplier: 1.08f,
+                initialIntensity01: Mathf.Lerp(0.45f, 1.00f, _level));
+        }
 
         /// <summary>Liga/desliga. <paramref name="instant"/> = sem rampa (ex.: carregar save com checkpoint já ativado).</summary>
         public void SetActivated(bool on, bool instant)
@@ -157,6 +174,11 @@ namespace PlanetDiscover.Presentation
                 var em = Motes.emission;
                 em.rateOverTime = Mathf.Lerp(1.5f, 12f, _level);
                 if (dt > 0f && !Application.isPlaying) Motes.Simulate(dt, true, false, false);
+            }
+            if (_etherealMist != null)
+            {
+                _etherealMist.SetIntensity(Mathf.Lerp(0.45f, 1.00f, _level));
+                if (dt > 0f && !Application.isPlaying) _etherealMist.StepSimulation(dt);
             }
         }
 

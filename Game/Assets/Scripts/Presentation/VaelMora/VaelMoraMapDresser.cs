@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using PlanetDiscover.Core.VaelMora;
+using PlanetDiscover.Core.World;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -31,6 +32,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         public float WorstSliceMs { get; private set; }
         public float WorstToggleMs { get; private set; }
         public int ChunkToggles { get; private set; }
+        public EndlessHorizonVistaController HorizonVista { get; private set; }
+        public ProceduralFoliageCarpetController FoliageCarpet { get; private set; }
         public readonly Dictionary<string, Transform> Anchors = new Dictionary<string, Transform>();
         public readonly List<string> Log = new List<string>();
 
@@ -40,6 +43,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private readonly Dictionary<string, GameObject> _prefabs = new Dictionary<string, GameObject>();
         private Collider _ground;
         private int _toggleCursor;
+        private bool _outdoorVistaAllowed = true;
 
         /// <summary>Gancho único chamado depois de <see cref="VaelMoraWorldBuilder.Build"/>.</summary>
         public static VaelMoraMapDresser Attach(VaelMoraWorld w, Func<Vector3> focus)
@@ -53,6 +57,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             return d;
         }
 
+        public void SetOutdoorVistaEnabled(bool enabled)
+        {
+            _outdoorVistaAllowed = enabled;
+            if (HorizonVista != null) HorizonVista.SetVistaVisible(enabled);
+            if (FoliageCarpet != null) FoliageCarpet.SetCarpetVisible(enabled);
+        }
+
         private void Prepare()
         {
             if (_root != null) return;
@@ -63,6 +74,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             HideGreybox();
             DressGround(gt);
             DressAtmosphere();
+            BuildGroundFoliageAndTimberWalkways();
             BuildAnchors();
         }
 
@@ -152,19 +164,29 @@ namespace PlanetDiscover.Presentation.VaelMora
             c.a = 1f; return c;
         }
 
-        // ------------------------------------------------------------------ atmosfera: céu crepuscular violeta (ref. clareira), névoa ciano-azulada, gradação
+        // ------------------------------------------------------------------ atmosfera: horizonte sem fim AAA + névoa ciano-azulada, gradação
         public static readonly Color SurfaceFogDefault = new Color(0.55f, 0.70f, 0.60f);
         public static readonly Color MapFog = new Color(0.36f, 0.42f, 0.50f);
         private Volume _volume;
         private void DressAtmosphere()
         {
-            var sky = Shader.Find("Skybox/Procedural");
-            if (sky != null)
+            HorizonVista = EndlessHorizonVistaController.Attach(
+                _root,
+                EndlessHorizonBiome.Phase2_VaelMoraEmeraldValley,
+                new Vector3(VaelMoraLayout.Center.X, 0f, VaelMoraLayout.Center.Z),
+                applySkybox: true,
+                addSkyFillLight: true);
+
+            if (RenderSettings.skybox == null)
             {
-                var m = new Material(sky) { name = "VM_Map_SkyDusk" };
-                m.SetColor("_SkyTint", new Color(0.92f, 0.52f, 0.86f)); m.SetColor("_GroundColor", new Color(0.30f, 0.32f, 0.40f)); // chão do céu ≈ névoa: sem faixa preta além da borda
-                m.SetFloat("_AtmosphereThickness", 1.02f); m.SetFloat("_Exposure", 0.95f); m.SetFloat("_SunSize", 0.035f);
-                RenderSettings.skybox = m;
+                var sky = Shader.Find("Skybox/Procedural");
+                if (sky != null)
+                {
+                    var m = new Material(sky) { name = "VM_Map_SkyDusk" };
+                    m.SetColor("_SkyTint", new Color(0.92f, 0.52f, 0.86f)); m.SetColor("_GroundColor", new Color(0.30f, 0.32f, 0.40f));
+                    m.SetFloat("_AtmosphereThickness", 1.02f); m.SetFloat("_Exposure", 0.95f); m.SetFloat("_SunSize", 0.035f);
+                    RenderSettings.skybox = m;
+                }
             }
             ApplyFog();
             if (!DressAcidShader())
@@ -184,6 +206,79 @@ namespace PlanetDiscover.Presentation.VaelMora
             var smh = prof.Add<ShadowsMidtonesHighlights>(true); smh.shadows.value = new Vector4(0.92f, 0.9f, 1.08f, 0f); smh.highlights.value = new Vector4(1.04f, 1f, 0.96f, 0f);
             _volume.sharedProfile = prof;
             foreach (var cam in Camera.allCameras) EnableCameraFeatures(cam);
+        }
+
+        private void BuildGroundFoliageAndTimberWalkways()
+        {
+            float SampleY(float x, float z) => VaelMoraWorldBuilder.TerrainHeight(x, z);
+
+            // 1) Decks & passarelas rústicas de madeira envelhecida com saia suave de terra/musgo (fiel ao print 4!)
+            var walkwaysRoot = new GameObject("VM_TimberWalkways_AAA");
+            walkwaysRoot.transform.SetParent(_root, false);
+
+            WeatheredTimberWalkwayBuilder.BuildBoardwalk(
+                walkwaysRoot.transform,
+                "VM_Boardwalk_MargemArrival",
+                new Vector3(250f, 0f, 65.5f),
+                new Vector3(250f, 0f, 76.5f),
+                widthMeters: 4.0f,
+                GroundCarpetBiome.VaelMoraEmerald,
+                SampleY,
+                addLowRailings: true,
+                addEndAprons: true,
+                addSideAprons: true,
+                addWalkableCollider: false,
+                deckElevationAboveGround: 0.05f);
+
+            WeatheredTimberWalkwayBuilder.BuildBoardwalk(
+                walkwaysRoot.transform,
+                "VM_Boardwalk_ShoreLookout",
+                new Vector3(236.5f, 0f, 64.0f),
+                new Vector3(228.5f, 0f, 72.5f),
+                widthMeters: 3.2f,
+                GroundCarpetBiome.VaelMoraEmerald,
+                SampleY,
+                addLowRailings: true,
+                addEndAprons: true,
+                addSideAprons: true,
+                addWalkableCollider: false,
+                deckElevationAboveGround: 0.05f);
+
+            // Saias orgânicas de musgo/terra nos encontros das 4 pontes centrais com a margem
+            WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_South", new Vector3(250f, 0f, 203.5f), Vector3.forward, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
+            WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_North", new Vector3(250f, 0f, 296.5f), Vector3.back, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
+            WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_East", new Vector3(296.5f, 0f, 250f), Vector3.left, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
+            WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_West", new Vector3(203.5f, 0f, 250f), Vector3.right, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
+
+            // 2) Tapete GPU-instanciado AAA de grama multi-lâmina, samambaias, pedras musgosas e seixos (fiel ao print 1!)
+            FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
+                _root,
+                GroundCarpetBiome.VaelMoraEmerald,
+                new Bounds(new Vector3(250f, 2f, 250f), new Vector3(468f, 24f, 468f)),
+                SampleY,
+                isExcluded: (x, z) =>
+                {
+                    var p = new VmVec2(x, z);
+                    if (VaelMoraLayout.IsAcidWater(p, false) || VaelMoraLayout.IsChasm(p) || VaelMoraLayout.IsOnBridge(p, true)) return true;
+                    if (VaelMoraLayout.IsInsideSerpentSanctuary(p, 3f)) return true;
+                    if (VmVec2.Distance(p, VaelMoraLayout.Center) < VaelMoraLayout.GateIslandRadius + 2f) return true;
+                    if (VmVec2.Distance(p, VaelMoraLayout.PlayerSpawn) < 5.2f) return true;
+                    // Limpo sobre o deck de chegada na Margem
+                    if (Mathf.Abs(x - 250f) < 2.4f && z >= 65f && z <= 77f) return true;
+                    // Sem grama no pátio de mármore interno do Templo
+                    if (VmVec2.Distance(p, new VmVec2(250f, 432f)) < 24f) return true;
+                    return false;
+                },
+                localDensityBoost: (x, z) =>
+                {
+                    // Margens próximas ao rio/lago ganham vegetação ainda mais luxuriante (como no print Aion 2!)
+                    bool nearShore = VaelMoraLayout.IsAcidWater(new VmVec2(x + 6f, z), false)
+                        || VaelMoraLayout.IsAcidWater(new VmVec2(x - 6f, z), false)
+                        || VaelMoraLayout.IsAcidWater(new VmVec2(x, z + 6f), false)
+                        || VaelMoraLayout.IsAcidWater(new VmVec2(x, z - 6f), false);
+                    return nearShore ? 1.45f : 1.0f;
+                },
+                maxTotalInstances: 16500);
         }
 
         /// <summary>O controlador do Abismo restaura a névoa padrão da superfície ao sair do labirinto; o mapa reaplica a dele.</summary>
@@ -485,6 +580,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                 bool def = ColorClose(RenderSettings.fogColor, SurfaceFogDefault), surface = f.y > -100f && (def || ColorClose(RenderSettings.fogColor, MapFog));
                 if (surface && def) ApplyFog();
                 if (_volume != null) _volume.weight = surface ? 1f : 0f;
+                bool showOutdoor = surface && _outdoorVistaAllowed && !VaelMoraLayout.IsInsideSerpentSanctuary(new VmVec2(f.x, f.z), 0f);
+                if (HorizonVista != null) HorizonVista.SetVistaVisible(showOutdoor);
+                if (FoliageCarpet != null) FoliageCarpet.SetCarpetVisible(showOutdoor);
             }
             if (Done && Focus != null) TickSteam(Focus());
             if (!Done || Focus == null || _chunkRoots.Count == 0) return;

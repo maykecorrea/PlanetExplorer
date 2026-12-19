@@ -252,23 +252,23 @@ namespace PlanetDiscover.Presentation.UI
             _titleText.text = title;
             _subtitleText.text = sub;
             if (_pillTitleText != null)
-                _pillTitleText.text = $"♪  {title}";
+                _pillTitleText.text = $"{title}";
 
             if (_modeBadgeText != null)
             {
                 if (_audio.IsPlayerPaused)
                 {
-                    _modeBadgeText.text = "♪ RÁDIO · PAUSADO";
+                    _modeBadgeText.text = "RÁDIO · PAUSADO";
                     _modeBadgeText.color = CosmicTheme.TextMuted;
                 }
                 else if (_audio.IsManualTrackOverrideActive)
                 {
-                    _modeBadgeText.text = _audio.IsShuffleEnabled ? "♪ RÁDIO · MANUAL · ALEATÓRIO" : "♪ RÁDIO · MANUAL";
+                    _modeBadgeText.text = _audio.IsShuffleEnabled ? "RÁDIO · MANUAL · ALEATÓRIO" : "RÁDIO · MANUAL";
                     _modeBadgeText.color = CosmicTheme.Gold;
                 }
                 else
                 {
-                    _modeBadgeText.text = "♪ RÁDIO · AMBIENTE";
+                    _modeBadgeText.text = "RÁDIO · AMBIENTE";
                     _modeBadgeText.color = CosmicTheme.Cyan;
                 }
             }
@@ -281,7 +281,7 @@ namespace PlanetDiscover.Presentation.UI
             else if (_pauseBtnText != null)
             {
                 _pauseBtnText.enabled = true;
-                _pauseBtnText.text = _audio.IsPlayerPaused ? "▶" : "❚❚";
+                _pauseBtnText.text = _audio.IsPlayerPaused ? "▶" : "||";
             }
 
             if (_autoBtnText != null || _autoBtnIcon != null)
@@ -440,7 +440,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_canvas != null) return;
 
-            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             _playIconTex = LoadRadioArt("radio_icon_play");
             _pauseIconTex = LoadRadioArt("radio_icon_pause");
 
@@ -508,7 +508,7 @@ namespace PlanetDiscover.Presentation.UI
             btn.transition = Selectable.Transition.None;
             btn.onClick.AddListener(() => ExpandCard(resetTimer: true));
 
-            _pillTitleText = CreateText(_collapsedPillGo.transform, "PillTitle", "♪  Ecos de ANU", 13, FontStyle.Bold, CosmicTheme.TextTitle, TextAnchor.MiddleLeft);
+            _pillTitleText = CreateText(_collapsedPillGo.transform, "PillTitle", "Ecos de ANU", 13, FontStyle.Bold, CosmicTheme.TextTitle, TextAnchor.MiddleLeft);
             var trt = _pillTitleText.rectTransform;
             trt.anchorMin = Vector2.zero;
             trt.anchorMax = Vector2.one;
@@ -574,7 +574,7 @@ namespace PlanetDiscover.Presentation.UI
             art.offsetMin = new Vector2(coverInset + 2f, coverInset + 2f);
             art.offsetMax = new Vector2(-(coverInset + 2f), -(coverInset + 2f));
 
-            var noteLbl = CreateText(_audioOnlyBadge.transform, "NoteGlyph", "♪", 20, FontStyle.Bold, CosmicTheme.Gold, TextAnchor.UpperCenter);
+            var noteLbl = CreateText(_audioOnlyBadge.transform, "NoteGlyph", "BGM", 11, FontStyle.Bold, CosmicTheme.Gold, TextAnchor.UpperCenter);
             var nrt = noteLbl.rectTransform;
             nrt.anchorMin = new Vector2(0f, 0.48f);
             nrt.anchorMax = new Vector2(1f, 1f);
@@ -620,7 +620,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // Metadados (direita superior · margem limpa dentro das bordas douradas do card)
-            _modeBadgeText = CreateText(_expandedCardGo.transform, "ModeBadge", "♪ RÁDIO · AMBIENTE", 10, FontStyle.Bold, CosmicTheme.Cyan, TextAnchor.MiddleLeft);
+            _modeBadgeText = CreateText(_expandedCardGo.transform, "ModeBadge", "RÁDIO · AMBIENTE", 10, FontStyle.Bold, CosmicTheme.Cyan, TextAnchor.MiddleLeft);
             SetRect(_modeBadgeText.rectTransform, 114f, 89f, 232f, 18f);
 
             // Botão recolher (topo direito dentro da moldura)
@@ -647,7 +647,7 @@ namespace PlanetDiscover.Presentation.UI
             SetRect((RectTransform)prevBtn.transform, bx, by, 34f, btnH);
             bx += 38f;
 
-            var pauseBtn = CreateCompactButton(_expandedCardGo.transform, "BtnPause", "❚❚", "radio_icon_pause", 36f, btnH, CosmicTheme.Gold, () => _audio?.TogglePlayerPause(), out _pauseBtnText, out _, out _pauseBtnIcon);
+            var pauseBtn = CreateCompactButton(_expandedCardGo.transform, "BtnPause", "||", "radio_icon_pause", 36f, btnH, CosmicTheme.Gold, () => _audio?.TogglePlayerPause(), out _pauseBtnText, out _, out _pauseBtnIcon);
             SetRect((RectTransform)pauseBtn.transform, bx, by, 36f, btnH);
             bx += 40f;
 
@@ -686,7 +686,7 @@ namespace PlanetDiscover.Presentation.UI
             bg.color = new Color(0.02f, 0.04f, 0.09f, 0.01f);
             AttachHoverTracker(_playlistDrawerGo);
 
-            var header = CreateText(_playlistDrawerGo.transform, "PlaylistHeader", "♪  RÁDIO CÓSMICA  ·  ESCOLHA QUALQUER MÚSICA", 11, FontStyle.Bold, CosmicTheme.Gold, TextAnchor.MiddleCenter);
+            var header = CreateText(_playlistDrawerGo.transform, "PlaylistHeader", "RÁDIO CÓSMICA  ·  ESCOLHA QUALQUER MÚSICA", 11, FontStyle.Bold, CosmicTheme.Gold, TextAnchor.MiddleCenter);
             var hrt = header.rectTransform;
             hrt.anchorMin = new Vector2(0f, 1f);
             hrt.anchorMax = new Vector2(1f, 1f);
@@ -827,7 +827,7 @@ namespace PlanetDiscover.Presentation.UI
                     RebuildPlaylistRows();
                 });
 
-                string prefix = isActive ? "▶ " : "♪ ";
+                string prefix = isActive ? "▶ " : "• ";
                 var lbl = CreateText(
                     rowGo.transform,
                     "RowLabel",

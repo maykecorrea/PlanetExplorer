@@ -14,13 +14,13 @@ namespace PlanetDiscover.Presentation.UI
     public sealed class Ship3DInspectionStage : MonoBehaviour
     {
         private static readonly Vector3 StageOrigin = new Vector3(1200f, -500f, 1200f);
-        public const int StageTextureWidth = 1280;
-        public const int StageTextureHeight = 840;
+        public const int StageTextureWidth = 1600;
+        public const int StageTextureHeight = 760;
         public const float DefaultYawDegrees = -34f;
         public const float DefaultPitchDegrees = 12f;
-        public const float DefaultCamDistance = 4.65f;
-        private const float MinCamDistance = 2.85f;
-        private const float MaxCamDistance = 6.80f;
+        public const float DefaultCamDistance = 5.15f;
+        private const float MinCamDistance = 2.60f;
+        private const float MaxCamDistance = 8.20f;
 
         private GameObject _stageRoot;
         private Camera _stageCam;
@@ -138,10 +138,10 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_stageCam == null || _stageRoot == null) return;
             float pitchRad = _pitchDegrees * Mathf.Deg2Rad;
-            float camY = Mathf.Sin(pitchRad) * _camDistance + 0.14f;
+            float camY = Mathf.Sin(pitchRad) * _camDistance + 0.08f;
             float camZ = Mathf.Cos(pitchRad) * _camDistance;
             _stageCam.transform.localPosition = new Vector3(0f, camY, camZ);
-            _stageCam.transform.LookAt(_stageRoot.transform.position + new Vector3(0f, -0.02f, 0f), Vector3.up);
+            _stageCam.transform.LookAt(_stageRoot.transform.position + new Vector3(0f, -0.06f, 0f), Vector3.up);
         }
 
         public void TriggerEquipPulse()
@@ -249,27 +249,93 @@ namespace PlanetDiscover.Presentation.UI
         private void EnsureRenderTexture()
         {
             if (_renderTex != null) return;
+            _renderTex = CreateStageRenderTexture(StageTextureWidth, StageTextureHeight);
+        }
+
+        private static RenderTexture CreateStageRenderTexture(int width, int height)
+        {
+            int w = Mathf.Max(64, width);
+            int h = Mathf.Max(64, height);
             int msaa = 1;
-            var d4 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4 };
+            var d4 = new RenderTextureDescriptor(w, h, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4 };
             if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(d4) == 4) msaa = 4;
             else
             {
-                var d2 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24) { msaaSamples = 2 };
+                var d2 = new RenderTextureDescriptor(w, h, RenderTextureFormat.ARGB32, 24) { msaaSamples = 2 };
                 if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(d2) == 2) msaa = 2;
             }
-            var desc = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24)
+            var desc = new RenderTextureDescriptor(w, h, RenderTextureFormat.ARGB32, 24)
             {
                 msaaSamples = msaa,
                 useMipMap = false,
                 autoGenerateMips = false
             };
-            _renderTex = new RenderTexture(desc)
+            var rt = new RenderTexture(desc)
             {
                 name = "Ship3DInspectionStage_RT",
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp
             };
-            _renderTex.Create();
+            rt.Create();
+            return rt;
+        }
+
+        /// <summary>
+        /// Calcula dimensões do RenderTexture preservando exatamente o aspecto real do viewport (zero corte lateral ou letterbox).
+        /// </summary>
+        public static bool TryComputeStageTextureSize(float widthPx, float heightPx, out int texWidth, out int texHeight)
+        {
+            texWidth = StageTextureWidth;
+            texHeight = StageTextureHeight;
+            if (float.IsNaN(widthPx) || float.IsNaN(heightPx) || widthPx < 64f || heightPx < 64f)
+                return false;
+
+            float aspect = Mathf.Clamp(widthPx / heightPx, 0.50f, 3.60f);
+            int targetW = Mathf.Clamp(Mathf.RoundToInt(widthPx * 1.45f), 640, 1920);
+            int targetH = Mathf.RoundToInt(targetW / aspect);
+            if (targetH > 1080)
+            {
+                targetH = 1080;
+                targetW = Mathf.Clamp(Mathf.RoundToInt(targetH * aspect), 320, 1920);
+            }
+            else if (targetH < 320)
+            {
+                targetH = 320;
+                targetW = Mathf.Clamp(Mathf.RoundToInt(targetH * aspect), 320, 1920);
+            }
+
+            texWidth = Mathf.Max(64, targetW);
+            texHeight = Mathf.Max(64, targetH);
+            return true;
+        }
+
+        /// <summary>
+        /// Adapta dinamicamente o RenderTexture ao aspecto real do palco full-bleed (sem paredes laterais cortando a nave 3D).
+        /// </summary>
+        public bool ResizeToViewport(float widthPx, float heightPx)
+        {
+            if (!TryComputeStageTextureSize(widthPx, heightPx, out int targetW, out int targetH))
+                return false;
+            if (_renderTex != null && Mathf.Abs(_renderTex.width - targetW) <= 12 && Mathf.Abs(_renderTex.height - targetH) <= 12)
+                return false;
+
+            var old = _renderTex;
+            _renderTex = CreateStageRenderTexture(targetW, targetH);
+            if (_stageCam != null)
+            {
+                _stageCam.targetTexture = _renderTex;
+                _stageCam.allowMSAA = _renderTex.antiAliasing > 1;
+                _stageCam.ResetAspect();
+            }
+            if (old != null)
+            {
+                old.Release();
+                if (Application.isPlaying) Destroy(old);
+                else DestroyImmediate(old);
+            }
+
+            if (_stageVisible) RenderSingleFrame();
+            return true;
         }
 
         private void BuildStudioRig()
@@ -290,14 +356,14 @@ namespace PlanetDiscover.Presentation.UI
                 disableShadows: true,
                 createdMaterialsOut: _shipRuntimeMats);
 
-            // Anel holográfico sutil sob a nave flutuando
+            // Anel holográfico sutil sob a nave flutuando (enquadrado sem cortar na base)
             var ringGo = new GameObject("ShipHoloPedestalRing");
             ringGo.transform.SetParent(_stageRoot.transform, false);
-            ringGo.transform.localPosition = new Vector3(0f, -1.24f, 0f);
+            ringGo.transform.localPosition = new Vector3(0f, -1.08f, 0f);
             var lr = ringGo.AddComponent<LineRenderer>();
             lr.useWorldSpace = false;
             lr.loop = true;
-            lr.widthMultiplier = 0.035f;
+            lr.widthMultiplier = 0.032f;
             lr.material = new Material(Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit"));
             lr.startColor = new Color(0.22f, 0.88f, 1.00f, 0.72f);
             lr.endColor = new Color(0.22f, 0.88f, 1.00f, 0.72f);
@@ -306,7 +372,7 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < segs; i++)
             {
                 float a = (i / (float)segs) * Mathf.PI * 2f;
-                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * 1.62f, 0f, Mathf.Sin(a) * 1.62f));
+                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * 1.52f, 0f, Mathf.Sin(a) * 1.52f));
             }
 
             // Iluminação 3 pontos espacial de estúdio (Key + Cyan Rim + Soft Fill)

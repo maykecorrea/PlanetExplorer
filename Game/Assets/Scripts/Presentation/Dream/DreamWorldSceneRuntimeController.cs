@@ -259,7 +259,7 @@ namespace PlanetDiscover.Presentation.Dream
                 cgo.AddComponent<AudioListener>();
             }
             _cam.clearFlags = CameraClearFlags.Skybox;
-            _cam.nearClipPlane = 0.15f; _cam.farClipPlane = 900f; _cam.fieldOfView = 55f;
+            _cam.nearClipPlane = 0.15f; _cam.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters; _cam.fieldOfView = 55f;
             var data = _cam.GetComponent<UniversalAdditionalCameraData>() ?? _cam.gameObject.AddComponent<UniversalAdditionalCameraData>();
             data.renderPostProcessing = true;
             data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
@@ -758,6 +758,20 @@ namespace PlanetDiscover.Presentation.Dream
             TickInteractions(dt);
             if (!keysBlocked) TickLucidRing();
             TickNightmare(dt);
+            if (_nightmare != null && _dreamTargetEcho != null && _nightmare.TryGetEchoHp01(_dreamTargetEcho, out float echoHp01))
+            {
+                float echoDist = _hero != null ? Vector3.Distance(_hero.position, _dreamTargetEcho.position) : 0f;
+                string echoName = LocalizationCatalog.IsEnglishActive ? DreamLines.EchoName.En : DreamLines.EchoName.Pt;
+                int echoLv = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
+                    ? Mathf.Max(1, _session.PlayerSquad[0].Level)
+                    : 1;
+                PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.SetActiveSelectedTarget(
+                    _dreamTargetEcho, echoName, echoLv, echoHp01, 2.0f, echoDist, isBossOrElite: false);
+            }
+            else
+            {
+                PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.ClearActiveSelectedTarget();
+            }
             TickCompanions(dt);
             TickDreamWaterRipples(dt);
             TickRegionName();
@@ -1302,11 +1316,16 @@ namespace PlanetDiscover.Presentation.Dream
                             if (wetMod.IsModified) shotDmg = Mathf.Max(1f, shotDmg * wetMod.DamageMultiplier);
                             if (capturedEcho != null && _nightmare.IsEchoAlive(capturedEcho))
                             {
+                                var echoArc = PlanetDiscover.Core.Combat.TacticalTerrainRules.ComputeArc(
+                                    capturedFeet.x, capturedFeet.z,
+                                    capturedEcho.position.x, capturedEcho.position.z,
+                                    capturedEcho.eulerAngles.y);
                                 _nightmare.ApplyRangedHeroHit(capturedEcho, capturedFeet, shotDmg);
                                 FloatingDamageNumberSystem.Spawn(hitPos + Vector3.up * 0.45f, Mathf.RoundToInt(shotDmg),
-                                    FloatingDamageNumberSystem.ResolveKindFromHit(null, weaponProfile.ImpactElement, weaponProfile.UsesMagicStat));
+                                    FloatingDamageNumberSystem.ResolveKindFromHit(null, weaponProfile.ImpactElement, weaponProfile.UsesMagicStat),
+                                    attackArc: echoArc);
                                 if (wetMod.IsModified && !string.IsNullOrEmpty(wetMod.ShortTagPt))
-                                    FloatingDamageNumberSystem.Spawn(hitPos + Vector3.up * 1.05f, 0,
+                                    FloatingDamageNumberSystem.Spawn(hitPos + Vector3.up * 1.15f, 0,
                                         wetMod.Affinity == PlanetDiscover.Core.World.WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
                                         false, false, wetMod.ShortTagPt);
                             }
@@ -1340,7 +1359,13 @@ namespace PlanetDiscover.Presentation.Dream
                     _heroAnim.PlayCycleAction(clip, st, desiredImpact, DreamNightmare.HeroAttackCooldown, basicTag, meleeAim, HeroAnimationController.StrikeBlendSeconds);
                 }
                 var wpnCtrl = _hero.GetComponent<CharacterWeaponAttachmentController>() ?? _hero.GetComponentInChildren<CharacterWeaponAttachmentController>();
-                wpnCtrl?.TriggerWeaponSwingTrail(0.30f, null, comboStep == DreamBasicComboTracker.StepCount - 1 ? 1.15f : 1.0f);
+                string dreamClassId = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+                    ? _session.PlayerSquad[0].ArcanaClassId
+                    : null;
+                if (PlanetDiscover.Core.Combat.SamuraiFlameBladeRules.ShouldUseSamuraiFlame(dreamClassId))
+                    wpnCtrl?.TriggerVolumetricFlameSwing(PlanetDiscover.Core.Combat.SamuraiFlameBladeRules.ResolveForBasicStrike(comboStep), 0.38f);
+                else
+                    wpnCtrl?.TriggerWeaponSwingTrail(0.30f, null, comboStep == DreamBasicComboTracker.StepCount - 1 ? 1.15f : 1.0f);
             }
             if (dmg > 0f && _heroHp > 0f)
             {

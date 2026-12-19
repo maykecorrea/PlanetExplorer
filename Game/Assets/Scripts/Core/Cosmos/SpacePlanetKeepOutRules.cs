@@ -22,6 +22,16 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
+        /// Distância orbital segura garantidamente acima do KeepOutRadius (evita que Orbit Match ou chegada
+        /// de Dobra arrastem a nave contra a borda do escudo repulsor planetário e façam o escudo piscar).
+        /// </summary>
+        public static float SafeOrbitDistance(float surfaceRadius, float atmosphereRadius, float dockingOrbitRadius, bool isStar, float marginAboveKeepOut = 24f)
+        {
+            float minSafe = KeepOutRadius(surfaceRadius, atmosphereRadius, isStar) + Math.Max(8f, marginAboveKeepOut);
+            return Math.Max(minSafe, dockingOrbitRadius * 0.88f);
+        }
+
+        /// <summary>
         /// Resolve a passagem prevPos -> pos contra a esfera (center, radius).
         /// Retorna true se houve contato; pos/vel saem corrigidos. impactSpeed = velocidade de aproximação (m/s).
         /// </summary>
@@ -77,9 +87,9 @@ namespace PlanetDiscover.Core.Cosmos
             }
             else if (endInside)
             {
-                // Dentro mas sem velocidade de entrada: empurra suavemente para fora.
+                // Dentro mas sem velocidade de entrada: empurra suavemente para fora sem disparar falso choque de 6 m/s.
                 vel = vel + contactNormal * MinBounceSpeed;
-                impactSpeed = MinBounceSpeed;
+                impactSpeed = 0f;
             }
             return true;
         }

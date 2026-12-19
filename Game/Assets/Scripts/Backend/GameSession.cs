@@ -1684,7 +1684,7 @@ namespace PlanetDiscover.Backend
             {
                 var entry = MonsterBestiaryCodex.GetMonster(speciesId);
                 string monsterName = entry != null ? entry.Name : speciesId;
-                Log($"📖 NOVA CRIATURA NO BESTIÁRIO: {monsterName} descoberta e registrada!");
+                Log($"NOVA CRIATURA NO BESTIÁRIO: {monsterName} descoberta e registrada!");
                 OnBestiaryMonsterDiscovered?.Invoke(speciesId, monsterName);
             }
         }
@@ -2956,7 +2956,7 @@ namespace PlanetDiscover.Backend
             }
 
             CurrentSaveLocationLabel = "Vael-Mora — Arena Cósmica (Concluída)";
-            string msg = "💎 FRAGMENTO 2/7 (CRISTAL DA CHAMA SOLAR) CONQUISTADO! +650 SOB · +140 Pó de Estrela · Capítulo II (Vael-Mora) concluído!";
+            string msg = "FRAGMENTO 2/7 (CRISTAL DA CHAMA SOLAR) CONQUISTADO! +650 SOB · +140 Pó de Estrela · Capítulo II (Vael-Mora) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -3096,7 +3096,7 @@ namespace PlanetDiscover.Backend
 
             CurrentSaveSceneName = PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName;
             CurrentSaveLocationLabel = "Ferrum-IX — Núcleo da Refinaria (Concluído)";
-            string msg = "💎 FRAGMENTO 3/7 (CRISTAL CINÉTICO) CONQUISTADO! +900 SOB · +180 Pó de Estrela · Capítulo III (Ferrum-IX) concluído!";
+            string msg = "FRAGMENTO 3/7 (CRISTAL CINÉTICO) CONQUISTADO! +900 SOB · +180 Pó de Estrela · Capítulo III (Ferrum-IX) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -3237,7 +3237,7 @@ namespace PlanetDiscover.Backend
 
             CurrentSaveSceneName = PlanetDiscover.Core.NoZero.NoZeroIds.SceneName;
             CurrentSaveLocationLabel = "Nó-Zero — Torre do Metrônomo (Concluído)";
-            string msg = "💎 FRAGMENTO 4/7 (CRISTAL DO PASSADO) CONQUISTADO! +1.100 SOB · +220 Pó de Estrela · Capítulo IV (Nó-Zero) concluído!";
+            string msg = "FRAGMENTO 4/7 (CRISTAL DO PASSADO) CONQUISTADO! +1.100 SOB · +220 Pó de Estrela · Capítulo IV (Nó-Zero) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -3379,7 +3379,7 @@ namespace PlanetDiscover.Backend
 
             CurrentSaveSceneName = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SceneName;
             CurrentSaveLocationLabel = "Miragem de Vidro — Labirinto Psíquico (Concluído)";
-            string msg = "💎 FRAGMENTO 5/7 (CRISTAL DO FUTURO) CONQUISTADO! +1.350 SOB · +260 Pó de Estrela · Capítulo V (Miragem de Vidro) concluído!";
+            string msg = "FRAGMENTO 5/7 (CRISTAL DO FUTURO) CONQUISTADO! +1.350 SOB · +260 Pó de Estrela · Capítulo V (Miragem de Vidro) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -3522,7 +3522,7 @@ namespace PlanetDiscover.Backend
 
             CurrentSaveSceneName = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName;
             CurrentSaveLocationLabel = "Selva de Vyr — Santuário da Draga (Concluído)";
-            string msg = "💎 FRAGMENTO 6/7 (CRISTAL DA VIDA) CONQUISTADO! +1.650 SOB · +320 Pó de Estrela · Capítulo VI (Selva de Vyr) concluído!";
+            string msg = "FRAGMENTO 6/7 (CRISTAL DA VIDA) CONQUISTADO! +1.650 SOB · +320 Pó de Estrela · Capítulo VI (Selva de Vyr) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -4893,7 +4893,7 @@ namespace PlanetDiscover.Backend
                 if (res.WeaponLeveledUp)
                 {
                     string kindName = BlacksmithEnchantAndDismantleSystem.GetWeaponKindDisplayName(res.WeaponKind);
-                    Log($"⚔ MAESTRIA DE {kindName.ToUpperInvariant()}! {res.WeaponName} subiu para +{res.NewWeaponLevel} (Maestria {kindName}: Nv. {res.NewMasteryLevel}/17)!");
+                    Log($"MAESTRIA DE {kindName.ToUpperInvariant()}! {res.WeaponName} subiu para +{res.NewWeaponLevel} (Maestria {kindName}: Nv. {res.NewMasteryLevel}/17)!");
                 }
             }
 
@@ -5038,7 +5038,7 @@ namespace PlanetDiscover.Backend
             string rankTag = rank == MonsterCombatRank.UniqueBoss
                 ? "CHEFE (100%)"
                 : (deterministicRoll01.HasValue && deterministicRoll01.Value <= 0.0 ? "MINI-CHEFE (100%)" : "GENERAL (1%)");
-            Log($"👑 SUPER BAÚ DO TESOURO DROPADO [{rankTag}] por {spawnedChest.SourceEnemyName}! Clique no Super Baú brilhante para abrir (3× chance de raridade)!");
+            Log($"SUPER BAÚ DO TESOURO DROPADO [{rankTag}] por {spawnedChest.SourceEnemyName}! Clique no Super Baú brilhante para abrir (3× chance de raridade)!");
             OnSuperChestDropped?.Invoke(spawnedChest);
             OnStateChanged?.Invoke();
             return true;
@@ -5724,7 +5724,7 @@ namespace PlanetDiscover.Backend
             {
                 int rotatedCount = KoorDwarfMerchant.RotateDailyCuratedStock(Clock.CosmicCycleDay, forceReroll: true);
                 if (rotatedCount > 0)
-                    Log($"☀ Sol Central Cósmico (Dia {Clock.CosmicCycleDay:00}): O Anão renovou os itens da loja ({rotatedCount} ofertas curadas · limite 1×/item)!");
+                    Log($"Sol Central Cósmico (Dia {Clock.CosmicCycleDay:00}): O Anão renovou os itens da loja ({rotatedCount} ofertas curadas · limite 1×/item)!");
             }
 
             Trade.AdvanceDay();
@@ -5744,7 +5744,7 @@ namespace PlanetDiscover.Backend
             if (DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed))
                 Log($"[Missões Diárias] 5 novas tarefas do dia disponíveis (Recompensas em Pó de Estrela · Sequência: {DailyMissions.DailyStreakDays} dia(s))!");
 
-            Log($"☀ Sol Central · Dia {Clock.CosmicCycleDay:00} (Ano {Clock.Year}) — Energia restaurada. Animais: {prodCount} | Mina: +{minedCount} recursos.");
+            Log($"Sol Central · Dia {Clock.CosmicCycleDay:00} (Ano {Clock.Year}) — Energia restaurada. Animais: {prodCount} | Mina: +{minedCount} recursos.");
             if (!string.IsNullOrEmpty(evOutcome.LogMessage))
                 Log(evOutcome.LogMessage);
 
@@ -7485,7 +7485,7 @@ namespace PlanetDiscover.Backend
             leader.MovePoints = leader.MaxMovePoints;
             HeroWorldX = x;
             HeroWorldZ = z;
-            string msg = $"📍 Líder movido para {label ?? $"({x:0.1}, {z:0.1})"} · Alt +{leader.ElevationY:0.1}m!";
+            string msg = $"Líder movido para {label ?? $"({x:0.1}, {z:0.1})"} · Alt +{leader.ElevationY:0.1}m!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -7509,8 +7509,8 @@ namespace PlanetDiscover.Backend
                 Party.Leader.ArcanaClassId = leader.ArcanaClassId;
             }
             string msg = nowMonk
-                ? "🥊 MODO CIBERMONGE (MONK) ATIVO: Críticos arremessam 3.5m+! (TP recarregado para teste)"
-                : "⚔ MODO ESPADACHIM PADRÃO ATIVO: Críticos arremessam 1.5m! (TP recarregado para teste)";
+                ? "MODO CIBERMONGE (MONK) ATIVO: Críticos arremessam 3.5m+! (TP recarregado para teste)"
+                : "MODO ESPADACHIM PADRÃO ATIVO: Críticos arremessam 1.5m! (TP recarregado para teste)";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -7750,7 +7750,7 @@ namespace PlanetDiscover.Backend
                 arena.Engage(leaderId, firstEnemyId);
 
             string banner = whiteboxSandbox
-                ? $"🧪 CENÁRIO BRANCO DE TESTES INICIADO! Colinas Cubo (+1.2m/+1.8m/+3.0m/+4.5m) · {Party.Count}/5 Membros na Party · 3 Monstros 3D Prontos!"
+                ? $"CENÁRIO BRANCO DE TESTES INICIADO! Colinas Cubo (+1.2m/+1.8m/+3.0m/+4.5m) · {Party.Count}/5 Membros na Party · 3 Monstros 3D Prontos!"
                 : $"ARENA LIVRE 360° (FFXI + FFT) INICIADA! Dia: {arena.CurrentDay} · Clima: {arena.CurrentWeather} · {Party.Count}/5 Party vs {count} inimigo(s)!";
             Log(banner);
             OnStateChanged?.Invoke();
@@ -8207,7 +8207,7 @@ namespace PlanetDiscover.Backend
             if (Chapter01.CurrentDialogueLine != null && !string.IsNullOrEmpty(Chapter01.CurrentDialogueLine.VideoCueId))
                 OnChapter01VideoCue?.Invoke(Chapter01.CurrentDialogueLine.VideoCueId);
 
-            string msg = "🚀 CAPÍTULO I INICIADO — KHAR-DÛN (MAPA 1): Você saiu da nave acidentada!";
+            string msg = "CAPÍTULO I INICIADO — KHAR-DÛN (MAPA 1): Você saiu da nave acidentada!";
             Log(msg);
             if (Chapter01.CurrentDialogueLine != null)
                 Log($"[{Chapter01.CurrentDialogueLine.Speaker}]: \"{Chapter01.CurrentDialogueLine.Text}\"");
@@ -8246,12 +8246,12 @@ namespace PlanetDiscover.Backend
             }
             else if (completedSeq == "intro_crash_finished")
             {
-                Log("🧭 Siga ao Norte pela trilha de destroços até os batedores saqueando escombros!");
+                Log("Siga ao Norte pela trilha de destroços até os batedores saqueando escombros!");
             }
             else if (completedSeq == "valerius_alliance_finished")
             {
                 RecruitValeriusKorrForChapter01();
-                Log("⚔️ Valerius Korr entrou no seu grupo! Entre no Portal da Caverna à frente para carregar o MAPA 2!");
+                Log("Valerius Korr entrou no seu grupo! Entre no Portal da Caverna à frente para carregar o MAPA 2!");
             }
 
             OnStateChanged?.Invoke();
@@ -8300,7 +8300,7 @@ namespace PlanetDiscover.Backend
                 enemyNamePrefix: "Batedor Saqueador Fraco",
                 enemyHpScale: 0.42f,
                 enemyLevelDelta: -2,
-                banner: "⚔️ 1ª BATALHA (TUTORIAL): 3 Batedores Fracos saqueando os destroços! Vença para subir ao Nível 2!");
+                banner: "1ª BATALHA (TUTORIAL): 3 Batedores Fracos saqueando os destroços! Vença para subir ao Nível 2!");
         }
 
         public ActionResult StartChapter01Battle2StrongScouts()
@@ -8315,7 +8315,7 @@ namespace PlanetDiscover.Backend
                 enemyNamePrefix: "Batedor Veterano da Horda",
                 enemyHpScale: 0.92f,
                 enemyLevelDelta: 1,
-                banner: "🔥 2ª BATALHA: 4 Batedores Fortes da Horda de Valerius! Vença para subir ao Nível 3!");
+                banner: "2ª BATALHA: 4 Batedores Fortes da Horda de Valerius! Vença para subir ao Nível 3!");
         }
 
         public ActionResult TriggerChapter01ValeriusEncounter()
@@ -8341,7 +8341,7 @@ namespace PlanetDiscover.Backend
 
             SetHeroWorldMeters(Chapter01KharDunState.Map2HeroSpawnX, Chapter01KharDunState.Map2HeroSpawnZ);
             HeroYawDegrees = 0f;
-            string msg = "🕳️ MAPA 2 CARREGADO — CAVERNA SUBTERRÂNEA DE KHAR-DÛN! Desça a escadaria até a clareira dos 4 Pilares de Luz.";
+            string msg = "MAPA 2 CARREGADO — CAVERNA SUBTERRÂNEA DE KHAR-DÛN! Desça a escadaria até a clareira dos 4 Pilares de Luz.";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -8353,7 +8353,7 @@ namespace PlanetDiscover.Backend
                 return ActionResult.Fail("Você precisa estar na Caverna Subterrânea (Mapa 2).");
 
             var newSym = Chapter01.RotatePillar(rightToLeftIndex);
-            string msg = $"🪨 Pilar {rightToLeftIndex + 1}/4 (Direita→Esquerda) girado para: {Chapter01KharDunState.GetSymbolLabel(newSym)}";
+            string msg = $"Pilar {rightToLeftIndex + 1}/4 (Direita→Esquerda) girado para: {Chapter01KharDunState.GetSymbolLabel(newSym)}";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -8368,7 +8368,7 @@ namespace PlanetDiscover.Backend
             if (solved)
             {
                 if (MainStory != null) MainStory.ChapterPuzzleSolved = true;
-                string okMsg = "✨ ORDEM CORRETA (Direita → Esquerda: C · ◇ · ↑ · ⟁)! A Ponte de Luz se materializou sobre o abismo!";
+                string okMsg = "ORDEM CORRETA (Direita → Esquerda: C · ◇ · ↑ · ⟁)! A Ponte de Luz se materializou sobre o abismo!";
                 Log(okMsg);
                 OnStateChanged?.Invoke();
                 return ActionResult.Success(okMsg);
@@ -8385,7 +8385,7 @@ namespace PlanetDiscover.Backend
                     enemyNamePrefix: "Monstro de Pedra do Teto",
                     enemyHpScale: 0.78f,
                     enemyLevelDelta: 0,
-                    banner: "💥 ORDEM ERRADA NOS PILARES! 3 Monstros de Pedra despencaram do teto da caverna!");
+                    banner: "ORDEM ERRADA NOS PILARES! 3 Monstros de Pedra despencaram do teto da caverna!");
             }
 
             return ActionResult.Fail("Não foi possível ativar o selo dos pilares.");
@@ -8452,7 +8452,7 @@ namespace PlanetDiscover.Backend
             }
             Inventory.Gold += 320;
             CrystalDust += 70;
-            string msg = "💎 FRAGMENTO 1/7 (CRISTAL DA MATÉRIA) COLETADO! +320 SOB · +70 Pó de Estrela · Capítulo I concluído!";
+            string msg = "FRAGMENTO 1/7 (CRISTAL DA MATÉRIA) COLETADO! +320 SOB · +70 Pó de Estrela · Capítulo I concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -8930,14 +8930,14 @@ namespace PlanetDiscover.Backend
                 Chapter01.CompleteBattle1WeakScouts();
                 EnsureHeroMinimumLevel(hero, targetLevel: 2, bonusJp: 60);
                 SetHeroWorldMeters(_chapter01ReturnWorldX, _chapter01ReturnWorldZ);
-                Log("⭐ 1ª BATALHA VENCIDA! Você subiu para o NÍVEL 2! Siga ao Norte na trilha — inimigos muito mais fortes à frente!");
+                Log("★ 1ª BATALHA VENCIDA! Você subiu para o NÍVEL 2! Siga ao Norte na trilha — inimigos muito mais fortes à frente!");
             }
             else if (tag == "ch01_battle2_strong")
             {
                 Chapter01.CompleteBattle2StrongScouts();
                 EnsureHeroMinimumLevel(hero, targetLevel: 3, bonusJp: 120);
                 SetHeroWorldMeters(_chapter01ReturnWorldX, _chapter01ReturnWorldZ);
-                Log("⭐ 2ª BATALHA VENCIDA (7 batedores derrotados)! Você subiu para o NÍVEL 3! Siga até a Entrada da Caverna!");
+                Log("★ 2ª BATALHA VENCIDA (7 batedores derrotados)! Você subiu para o NÍVEL 3! Siga até a Entrada da Caverna!");
             }
             else if (tag == "ch01_stone_ambush")
             {
@@ -8945,7 +8945,7 @@ namespace PlanetDiscover.Backend
                 if (hero != null)
                     ExperienceSystem.AwardExperience(hero, 95, 50, PlayerSquad);
                 SetHeroWorldMeters(_chapter01ReturnWorldX, _chapter01ReturnWorldZ);
-                Log("🪨 Monstros de Pedra derrotados! Volte aos 4 Pilares de Luz e alinhe a ordem correta da DIREITA para a ESQUERDA!");
+                Log("Monstros de Pedra derrotados! Volte aos 4 Pilares de Luz e alinhe a ordem correta da DIREITA para a ESQUERDA!");
             }
         }
 

@@ -69,29 +69,40 @@ Shader "PlanetDiscover/Environment/PlanetCloudLayer"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                // UV equiretangular esférico em espaço de objeto (Y para cima): sem depender das UVs da malha.
+                // UV equiretangular esférico em espaço de objeto (Y para cima) com gradientes wrap-safe (zero costura no meridiano).
                 float3 d = normalize(IN.posOS + float3(1e-5, 0.0, 0.0));
                 float u = atan2(d.z, d.x) * (1.0 / 6.28318530718) + 0.5;
                 float v = asin(clamp(d.y, -1.0, 1.0)) * (1.0 / 3.14159265359) + 0.5;
+                float2 baseUV = float2(u, v);
+                float2 duvdx = ddx(baseUV);
+                float2 duvdy = ddy(baseUV);
+                duvdx.x = frac(duvdx.x + 0.5) - 0.5;
+                duvdy.x = frac(duvdy.x + 0.5) - 0.5;
+
                 float2 uv = float2(frac(u + _Time.y * _Speed), v);
-                half4 c = SAMPLE_TEXTURE2D(_CloudMap, sampler_CloudMap, uv);
+                half4 c = SAMPLE_TEXTURE2D_GRAD(_CloudMap, sampler_CloudMap, uv, duvdx, duvdy);
 
-                // Cobertura: alfa da textura com contraste suave (bordas de nuvem macias, céu limpo entre elas)
-                half cov = smoothstep(0.34h, 0.86h, c.a);
+                // Cobertura refinada: preserva cirros delicados e mantém janelas de céu 100% cristalinas sobre continentes
+                half cov = smoothstep(0.10h, 0.86h, c.a);
 
-                float3 N = normalize(TransformObjectToWorldNormal(normalize(IN.posOS + float3(1e-5, 0.0, 0.0))));
+                float3 N = normalize(TransformObjectToWorldNormal(d));
                 float3 V = GetWorldSpaceNormalizeViewDir(IN.posWS);
                 float3 toSun = _SunWorldPos.xyz - IN.posWS;
                 float3 L = dot(toSun, toSun) > 0.001 ? normalize(toSun) : normalize(float3(0.75, 0.42, 0.52));
 
-                // Nuvens somem suavemente no limbo (evita casca leitosa na silhueta, onde fica o halo atmosférico)
+                // Nuvens somem suavemente no limbo (onde brilha o halo Rayleigh atmosférico)
                 half ndv = saturate(dot(N, V));
-                half limb = smoothstep(0.02h, 0.32h, ndv);
+                half limb = smoothstep(0.02h, 0.30h, ndv);
 
-                half day = smoothstep(-0.18h, 0.22h, dot(N, L));
-                half3 lit = _CloudTint.rgb * lerp(half3(0.55h, 0.62h, 0.78h) * _Ambient * 2.2h, half3(1.0h, 0.99h, 0.97h), day);
-                // leve sombreado de volume: nuvens densas um pouco mais claras no topo
-                lit *= lerp(0.86h, 1.04h, c.a);
+                half ndl = dot(N, L);
+                half day = smoothstep(-0.18h, 0.22h, ndl);
+                half twBand = (ndl - 0.02h) * 5.5h;
+                half twilight = exp(-(twBand * twBand)) * 0.42h;
+                half3 dayTint = lerp(half3(1.0h, 0.99h, 0.98h), half3(1.0h, 0.72h, 0.46h), twilight);
+                half3 nightTint = half3(0.42h, 0.52h, 0.72h) * _Ambient * 1.85h;
+                half3 lit = _CloudTint.rgb * lerp(nightTint, dayTint, day);
+                // Volume sutil: topos de cúmulos mais brilhantes e bordas finas suaves
+                lit *= lerp(0.84h, 1.06h, c.a);
 
                 half alpha = saturate(cov * _Opacity * limb);
                 return half4(lit, alpha);

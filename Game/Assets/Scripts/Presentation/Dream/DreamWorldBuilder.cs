@@ -85,6 +85,10 @@ namespace PlanetDiscover.Presentation.Dream
             DreamBudget.CurrentStep = "fissures"; yield return BuildFissures(w);
             DreamBudget.CurrentStep = "particles"; yield return BuildAmbientParticles(w);
             DreamBudget.CurrentStep = "atmosphere"; yield return BuildAtmosphere(w);
+            EndlessHorizonVistaController.AttachAtmosphericVeilsOnly(
+                w.DynamicRoot,
+                PlanetDiscover.Core.World.EndlessHorizonBiome.DreamWorld_AstralHorizon,
+                Hearth);
             DreamBudget.CurrentStep = "prewarm"; yield return PrewarmPending();
 
             // Pesadelo: pontos de nascimento dos Ecos de Malakor
@@ -112,7 +116,7 @@ namespace PlanetDiscover.Presentation.Dream
         private static DreamTier _tier;
         private static Font _labelFont;
         /// <summary>Fonte embutida dos rótulos (a mesma da UI — normalmente já residente; buscada uma vez).</summary>
-        private static Font LabelFont => _labelFont != null ? _labelFont : (_labelFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+        private static Font LabelFont => _labelFont != null ? _labelFont : (_labelFont = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont);
 
         // ============================================================ materiais
         private static void CreateMaterials(DreamPalette p)
@@ -1219,6 +1223,9 @@ namespace PlanetDiscover.Presentation.Dream
                 }
                 // Marcador IWorldInteractable no irmão PortalVisual (NUNCA pai de Label TextMesh -> 0 falsos positivos ao pressionar [U]!)
                 AttachInteractableStation(portalVisual, "RandomPortal_" + i, DreamInteractableKind.RandomPortal, 3.0f);
+                if (portalVisual != null)
+                    PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
+                        portalVisual, PlanetDiscover.Core.World.EtherealMistTheme.CosmicPortal, 1.05f, 0.90f);
 
                 DreamBudget.CurrentStep = "portals.mesh"; if (DreamBudget.Over) yield return null;
                 Particles("PortalMotes_" + i, vis, vis.position + Vector3.up * 2f, _moteViolet, 25f, 1.6f, 0.15f, Vector3.zero, ParticleSystemShapeType.Circle, Vector3.one * 1.5f,

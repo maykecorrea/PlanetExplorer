@@ -1119,9 +1119,9 @@ namespace PlanetDiscover.Presentation.UI
         private static string FormatBodyMassTag(float massEarth, CelestialGravityClass gClass)
         {
             if (massEarth <= 0.01f) return "";
-            if (gClass == CelestialGravityClass.SolarStar) return " · 1,0 M☉";
-            if (gClass == CelestialGravityClass.BlackHoleSingularity) return $" · {massEarth / 333000f:0.0} M☉";
-            return massEarth >= 10f ? $" · {massEarth:0} M⊕" : $" · {massEarth:0.0} M⊕";
+            if (gClass == CelestialGravityClass.SolarStar) return " · 1,0 M";
+            if (gClass == CelestialGravityClass.BlackHoleSingularity) return $" · {massEarth / 333000f:0.0} M";
+            return massEarth >= 10f ? $" · {massEarth:0} M" : $" · {massEarth:0.0} M";
         }
     }
 }

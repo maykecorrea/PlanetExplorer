@@ -40,7 +40,6 @@ namespace PlanetDiscover.Presentation.UI
         private GameSession _session;
         private Action _onClose;
         private Action _onLoadoutChanged;
-        private Action _onOpenShipForge;
 
         private VisualElement _backdrop;
         private VisualElement _shell;
@@ -55,19 +54,16 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _slotsGridHost;
         private VisualElement _statsGridHost;
         private Button _tabOwnedBtn;
-        private Button _openForgeBtn;
         private Button _filterClearBtn;
         private ScrollView _invScroll;
 
-        private Label _stageTitleLbl;
         private Label _stageHintLbl;
         private VisualElement _stageViewport;
         private Image _stageImg;
         private VisualElement _skillsPanelHost;
 
+        private VisualElement _feedbackToastHost;
         private Label _feedbackLbl;
-        private Label _footerLeftLbl;
-        private Label _footerRightLbl;
 
         private MothershipSlotType? _selectedSlotFilter;
         private MothershipSkillId _selectedSkillId = MothershipSkillId.LaserTwin;
@@ -75,6 +71,7 @@ namespace PlanetDiscover.Presentation.UI
         private Vector2 _lastPointerPos;
         private string _feedbackMsg = "";
         private bool _feedbackIsError;
+        private IVisualElementScheduledItem _feedbackHideSchedule;
         private bool _built;
 
         public bool IsReady => _built && _backdrop != null && _backdrop.parent != null;
@@ -93,7 +90,8 @@ namespace PlanetDiscover.Presentation.UI
                 : (GetComponent<UIThemeAndPanelManager>() ?? FindFirstObjectByType<UIThemeAndPanelManager>());
             _onClose = onClose;
             _onLoadoutChanged = onLoadoutChanged;
-            _onOpenShipForge = onOpenShipForge;
+            // A Forja Espacial fica exclusivamente do outro lado do Hangar — não exibir atalho de forja neste painel.
+            _ = onOpenShipForge;
             EnsureBuilt();
             Hide();
         }
@@ -113,12 +111,12 @@ namespace PlanetDiscover.Presentation.UI
                     _shipStage.SetDisplayedShip(_session.GetActivePilotShip());
                 _shipStage.ResetOrbit();
                 _shipStage.SetStageVisible(true);
+                if (_stageViewport != null)
+                    SyncStageViewportResolution(_stageViewport.resolvedStyle.width, _stageViewport.resolvedStyle.height);
                 if (_stageImg != null) _stageImg.image = _shipStage.StageTexture;
             }
 
-            _feedbackMsg = LocalizationCatalog.T(
-                "Administração da Nave — equipe ou remova módulos já forjados e inspecione as Skills da Nave (crie novos módulos na Forja Espacial).",
-                "Ship Administration — equip or swap forged modules and inspect Ship Skills (craft new modules in the Ship Forge).");
+            _feedbackMsg = "";
             _feedbackIsError = false;
 
             RefreshAll();
@@ -144,6 +142,11 @@ namespace PlanetDiscover.Presentation.UI
         public void Hide()
         {
             _draggingStage = false;
+            _feedbackHideSchedule?.Pause();
+            _feedbackHideSchedule = null;
+            _feedbackMsg = "";
+            _feedbackIsError = false;
+            if (_feedbackToastHost != null) _feedbackToastHost.style.display = DisplayStyle.None;
             if (_shipStage != null) _shipStage.SetStageVisible(false);
             if (_backdrop != null)
             {
@@ -294,7 +297,7 @@ namespace PlanetDiscover.Presentation.UI
 
             BuildHeader();
             BuildBody();
-            BuildFooter();
+            BuildFeedbackToast();
 
             _shell.Add(_window);
             _backdrop.Add(_shell);
@@ -454,18 +457,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _tabOwnedBtn = new Button(() => RefreshAll()) { name = "ShipTabOwned" };
             _tabOwnedBtn.AddToClassList("shipmenu-tab-btn");
-            _openForgeBtn = new Button(() =>
-            {
-                UIInputBlocker.SwallowPointer();
-                Hide();
-                _onOpenShipForge?.Invoke();
-            })
-            {
-                name = "ShipBtnGoToForge"
-            };
-            _openForgeBtn.AddToClassList("shipmenu-tab-btn");
             tabsRow.Add(_tabOwnedBtn);
-            tabsRow.Add(_openForgeBtn);
 
             _filterClearBtn = new Button(() => { _selectedSlotFilter = null; RefreshAll(); }) { name = "ShipFilterClearBtn" };
             _filterClearBtn.AddToClassList("shipmenu-filter-clear");
@@ -480,29 +472,29 @@ namespace PlanetDiscover.Presentation.UI
 
             leftCol.Add(invBox);
 
-            // ---- DIREITA: NAVE 3D FLUTUANDO + ADMINISTRAÇÃO DAS SKILLS ----
+            // ---- DIREITA: NAVE 3D FLUTUANDO FULL-BLEED + ADMINISTRAÇÃO DAS SKILLS ----
             var rightCol = new VisualElement();
             rightCol.AddToClassList("shipmenu-right-col");
-
-            var stageHeader = new VisualElement();
-            stageHeader.AddToClassList("shipmenu-stage-header");
-            _stageTitleLbl = new Label(); _stageTitleLbl.AddToClassList("shipmenu-section-lbl");
-            _stageTitleLbl.style.marginBottom = 0;
-            _stageHintLbl = new Label(); _stageHintLbl.AddToClassList("shipmenu-stage-hint");
-            stageHeader.Add(_stageTitleLbl);
-            stageHeader.Add(_stageHintLbl);
-            rightCol.Add(stageHeader);
 
             _stageViewport = new VisualElement { name = "Ship3DStageViewport" };
             _stageViewport.AddToClassList("shipmenu-stage-viewport");
             _stageImg = new Image
             {
-                scaleMode = ScaleMode.ScaleToFit,
+                scaleMode = ScaleMode.StretchToFill,
                 image = _shipStage != null ? _shipStage.StageTexture : null
             };
             _stageImg.AddToClassList("shipmenu-stage-img");
             _stageImg.pickingMode = PickingMode.Ignore;
             _stageViewport.Add(_stageImg);
+
+            _stageHintLbl = new Label { name = "Ship3DStageHint", pickingMode = PickingMode.Ignore };
+            _stageHintLbl.AddToClassList("shipmenu-stage-hint");
+            _stageViewport.Add(_stageHintLbl);
+
+            _stageViewport.RegisterCallback<GeometryChangedEvent>(evt =>
+            {
+                SyncStageViewportResolution(evt.newRect.width, evt.newRect.height);
+            });
 
             _stageViewport.RegisterCallback<PointerDownEvent>(evt =>
             {
@@ -545,22 +537,26 @@ namespace PlanetDiscover.Presentation.UI
             _window.Add(body);
         }
 
-        private void BuildFooter()
+        private void SyncStageViewportResolution(float widthPx, float heightPx)
         {
-            var fb = new VisualElement();
-            fb.AddToClassList("shipmenu-feedback");
+            if (_shipStage == null) return;
+            if (_shipStage.ResizeToViewport(widthPx, heightPx) && _stageImg != null && _shipStage.StageTexture != null)
+                _stageImg.image = _shipStage.StageTexture;
+        }
+
+        private void BuildFeedbackToast()
+        {
+            _feedbackToastHost = new VisualElement { name = "ShipFeedbackToast" };
+            _feedbackToastHost.AddToClassList("shipmenu-feedback-toast");
+            _feedbackToastHost.pickingMode = PickingMode.Ignore;
+            _feedbackToastHost.style.display = DisplayStyle.None;
+
             _feedbackLbl = new Label();
             _feedbackLbl.AddToClassList("shipmenu-feedback-txt");
-            fb.Add(_feedbackLbl);
-            _window.Add(fb);
+            _feedbackLbl.pickingMode = PickingMode.Ignore;
+            _feedbackToastHost.Add(_feedbackLbl);
 
-            var footer = new VisualElement();
-            footer.AddToClassList("shipmenu-footer");
-            _footerLeftLbl = new Label(); _footerLeftLbl.AddToClassList("shipmenu-footer-txt");
-            _footerRightLbl = new Label(); _footerRightLbl.AddToClassList("shipmenu-footer-txt");
-            footer.Add(_footerLeftLbl);
-            footer.Add(_footerRightLbl);
-            _window.Add(footer);
+            _window.Add(_feedbackToastHost);
         }
 
         public void RefreshAll()
@@ -570,7 +566,6 @@ namespace PlanetDiscover.Presentation.UI
             var stats = _session != null ? _session.GetMothershipStats() : MothershipLoadoutSystem.ComputeStats(loadout);
             var activeShip = _session != null ? _session.GetActivePilotShip() : PlayableShipCatalog.Get(PlayableShipCatalog.DefaultShipId);
             int gold = _session?.Inventory != null ? _session.Inventory.Gold : 0;
-            bool isPt = LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
 
             _kickerLbl.text = LocalizationCatalog.T(
                 "ADMINISTRAÇÃO DA NAVE // EQUIPAMENTOS & SKILLS",
@@ -586,16 +581,9 @@ namespace PlanetDiscover.Presentation.UI
             RebuildSlotsGrid(loadout);
             RebuildStatsGrid(stats);
             RebuildInventorySection(loadout);
-            RebuildRightSkillsSummary(stats);
+            RebuildRightSkillsSummary(loadout, stats);
 
-            _stageTitleLbl.text = isPt
-                ? $"INSPEÇÃO 3D · {activeShip.Callsign} {activeShip.NamePt}"
-                : $"3D INSPECTION · {activeShip.Callsign} {activeShip.NameEn}";
             _stageHintLbl.text = LocalizationCatalog.T("Arraste para girar · Scroll Zoom · 2× Resetar", "Drag to rotate · Scroll Zoom · 2× Reset");
-            _footerLeftLbl.text = LocalizationCatalog.T(
-                "[C / ESC] Fechar  ·  Equipe ou remova módulos já forjados e gerencie Skills (criação exclusiva na Forja Espacial)",
-                "[C / ESC] Close  ·  Equip or remove forged modules and manage Skills (crafted exclusively in the Ship Forge)");
-            _footerRightLbl.text = LocalizationCatalog.T("ARMAS · CAMPO DE FORÇA · MOTOR DE DOBRA · IA REGENERATIVA", "WEAPONS · FORCE FIELD · WARP DRIVE · REGEN AI");
 
             RefreshFeedback();
         }
@@ -617,7 +605,7 @@ namespace PlanetDiscover.Presentation.UI
                 "shipmenu-slot-card--warp",
                 "shipmenu-slot-card--ai"
             };
-            string[] emptyGlyphs = { "✦", "🛡", "⚡", "✚" };
+            string[] emptyGlyphs = { "✦", "D", "V", "+" };
 
             for (int i = 0; i < slots.Length; i++)
             {
@@ -738,13 +726,6 @@ namespace PlanetDiscover.Presentation.UI
             _tabOwnedBtn.text = LocalizationCatalog.T($"ESTOQUE DA NAVE ({ownedList.Count})", $"SHIP STORAGE ({ownedList.Count})");
             _tabOwnedBtn.EnableInClassList("shipmenu-tab-btn--active", true);
 
-            if (_openForgeBtn != null)
-            {
-                _openForgeBtn.text = LocalizationCatalog.T("🔥 FABRICAR NA FORJA", "🔥 CRAFT AT FORGE");
-                _openForgeBtn.style.display = _onOpenShipForge != null ? DisplayStyle.Flex : DisplayStyle.None;
-                _openForgeBtn.EnableInClassList("shipmenu-tab-btn--active", false);
-            }
-
             _filterClearBtn.style.display = _selectedSlotFilter.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
             if (_selectedSlotFilter.HasValue)
             {
@@ -837,7 +818,51 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        private void RebuildRightSkillsSummary(MothershipComputedStats stats)
+        private static string FormatSkillCostSummary(MothershipSkillDefinition sk, MothershipComputedStats stats)
+        {
+            switch (sk.Id)
+            {
+                case MothershipSkillId.LaserTwin:
+                {
+                    float drain = SpaceWeaponChargeBank.ComputeLaserDrainPerSec(stats);
+                    float sustainSec = drain > 0.01f ? 100f / drain : SpaceWeaponChargeBank.LaserBaseDurationSeconds;
+                    return LocalizationCatalog.T(
+                        $"100% Carga · {sustainSec:0.#}s Contínuo · Rec. 12,5%/s",
+                        $"100% Charge · {sustainSec:0.#}s Stream · 12.5%/s");
+                }
+                case MothershipSkillId.MissileSalvo:
+                    return LocalizationCatalog.T(
+                        "5×20% Carga · Recarga 10%/s",
+                        "5×20% Charge · 10%/s Recharge");
+                case MothershipSkillId.CosmicMine:
+                    return LocalizationCatalog.T(
+                        "7×14,3% Carga · Recarga 8%/s",
+                        "7×14.3% Charge · 8%/s Recharge");
+                case MothershipSkillId.RegenAiPulse:
+                    return LocalizationCatalog.T(
+                        $"+{22f + stats.EnergyRegenPerSec * 1.2f:0} EN · 1,65× Armas · CD {sk.CooldownSeconds:0}s",
+                        $"+{22f + stats.EnergyRegenPerSec * 1.2f:0} EN · 1.65× Weapons · CD {sk.CooldownSeconds:0}s");
+                case MothershipSkillId.QuantumWarp:
+                    return LocalizationCatalog.T(
+                        "0 EN · Salto Quântico · 8 Fases",
+                        "0 EN · Quantum Warp · 8 Phases");
+                default:
+                    return LocalizationCatalog.T(
+                        $"{sk.EnergyCost:0} EN · CD {sk.CooldownSeconds:0.#}s · 8 Fases",
+                        $"{sk.EnergyCost:0} EN · CD {sk.CooldownSeconds:0.#}s · 8 Phases");
+            }
+        }
+
+        private static Label CreateSkillTelemetryChip(string text, string variantClass = null)
+        {
+            var chip = new Label(text);
+            chip.AddToClassList("shipmenu-skill-chip");
+            if (!string.IsNullOrEmpty(variantClass))
+                chip.AddToClassList(variantClass);
+            return chip;
+        }
+
+        private void RebuildRightSkillsSummary(MothershipLoadoutState loadout, MothershipComputedStats stats)
         {
             _skillsPanelHost.Clear();
             bool isPt = LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
@@ -897,12 +922,7 @@ namespace PlanetDiscover.Presentation.UI
                 nm.AddToClassList("shipmenu-skill-mini-name");
                 meta.Add(nm);
 
-                string costTxt = sk.EnergyCost > 0f
-                    ? LocalizationCatalog.T($"{sk.EnergyCost:0} EN · CD {sk.CooldownSeconds:0.#}s · 8 Fases", $"{sk.EnergyCost:0} EN · CD {sk.CooldownSeconds:0.#}s · 8 Phases")
-                    : (sk.Id == MothershipSkillId.RegenAiPulse
-                        ? LocalizationCatalog.T($"+{22f + stats.EnergyRegenPerSec * 1.2f:0} EN · CD {sk.CooldownSeconds:0}s · 8 Fases", $"+{22f + stats.EnergyRegenPerSec * 1.2f:0} EN · CD {sk.CooldownSeconds:0}s · 8 Phases")
-                        : LocalizationCatalog.T("0 EN · Salto · 8 Fases", "0 EN · Warp · 8 Phases"));
-                var cost = new Label(costTxt);
+                var cost = new Label(FormatSkillCostSummary(sk, stats));
                 cost.AddToClassList("shipmenu-skill-mini-cost");
                 meta.Add(cost);
 
@@ -917,30 +937,43 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var synSlot = ResolveSynergySlotForSkill(selectedDef.Id);
                 string synSlotName = MothershipLoadoutSystem.GetSlotName(synSlot, !isPt);
+                string equippedId = loadout != null ? loadout.GetEquippedId(synSlot) : "";
+                var equippedDef = !string.IsNullOrEmpty(equippedId) ? ItemCatalog.Get(equippedId) : null;
 
                 var detailBox = new VisualElement { name = "ShipSelectedSkillInspector" };
-                detailBox.style.marginTop = 6;
-                detailBox.style.paddingLeft = 10; detailBox.style.paddingRight = 10;
-                detailBox.style.paddingTop = 7; detailBox.style.paddingBottom = 7;
-                detailBox.style.backgroundColor = new Color(0.04f, 0.09f, 0.17f, 0.92f);
-                detailBox.style.borderTopLeftRadius = 6; detailBox.style.borderTopRightRadius = 6;
-                detailBox.style.borderBottomLeftRadius = 6; detailBox.style.borderBottomRightRadius = 6;
-                Color rim = new Color(0.24f, 0.78f, 1.00f, 0.36f);
-                detailBox.style.borderTopWidth = 1f; detailBox.style.borderBottomWidth = 1f;
-                detailBox.style.borderLeftWidth = 1f; detailBox.style.borderRightWidth = 1f;
-                detailBox.style.borderTopColor = rim; detailBox.style.borderBottomColor = rim;
-                detailBox.style.borderLeftColor = rim; detailBox.style.borderRightColor = rim;
+                detailBox.AddToClassList("shipmenu-skill-inspector");
 
                 var topRow = new VisualElement();
-                topRow.style.flexDirection = FlexDirection.Row;
-                topRow.style.justifyContent = Justify.SpaceBetween;
-                topRow.style.alignItems = Align.Center;
-                topRow.style.marginBottom = 3;
+                topRow.AddToClassList("shipmenu-skill-inspector-top");
 
-                var dTitle = new Label($"[{selectedDef.HotkeyLabel}] {(isPt ? selectedDef.NamePt : selectedDef.NameEn)} · {(isPt ? "Sistema" : "System")}: {synSlotName}");
-                dTitle.style.fontSize = 11f;
-                dTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-                dTitle.style.color = new Color(0.46f, 0.92f, 1.00f);
+                var head = new VisualElement();
+                head.AddToClassList("shipmenu-skill-inspector-head");
+
+                var selIconBox = new VisualElement();
+                selIconBox.AddToClassList("shipmenu-skill-inspector-icon-box");
+                var selTex = LoadIcon(selectedDef.IconResourcePath);
+                if (selTex != null)
+                {
+                    var selImg = new Image { image = selTex, scaleMode = ScaleMode.ScaleAndCrop };
+                    selImg.AddToClassList("shipmenu-skill-icon");
+                    selIconBox.Add(selImg);
+                }
+                head.Add(selIconBox);
+
+                var titles = new VisualElement();
+                titles.AddToClassList("shipmenu-skill-inspector-titles");
+
+                var dKicker = new Label(isPt
+                    ? $"SISTEMA VINCULADO: {synSlotName}"
+                    : $"LINKED SYSTEM: {synSlotName}");
+                dKicker.AddToClassList("shipmenu-skill-inspector-kicker");
+
+                var dTitle = new Label($"[{selectedDef.HotkeyLabel}] {(isPt ? selectedDef.NamePt : selectedDef.NameEn)}");
+                dTitle.AddToClassList("shipmenu-skill-inspector-title");
+
+                titles.Add(dKicker);
+                titles.Add(dTitle);
+                head.Add(titles);
 
                 var filterSlotBtn = new Button(() =>
                 {
@@ -951,25 +984,47 @@ namespace PlanetDiscover.Presentation.UI
                     name = "ShipSkillFilterSynergyBtn",
                     text = isPt ? $"Filtrar {synSlotName}" : $"Filter {synSlotName}"
                 };
-                filterSlotBtn.style.height = 22;
-                filterSlotBtn.style.paddingLeft = 8; filterSlotBtn.style.paddingRight = 8;
-                filterSlotBtn.style.fontSize = 10f;
-                filterSlotBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-                filterSlotBtn.style.color = new Color(0.92f, 0.98f, 1.00f);
-                filterSlotBtn.style.backgroundColor = new Color(0.10f, 0.30f, 0.48f, 0.92f);
-                filterSlotBtn.style.borderTopLeftRadius = 4; filterSlotBtn.style.borderTopRightRadius = 4;
-                filterSlotBtn.style.borderBottomLeftRadius = 4; filterSlotBtn.style.borderBottomRightRadius = 4;
+                filterSlotBtn.AddToClassList("shipmenu-skill-filter-btn");
 
-                topRow.Add(dTitle);
+                topRow.Add(head);
                 topRow.Add(filterSlotBtn);
+                detailBox.Add(topRow);
+
+                var chipsRow = new VisualElement();
+                chipsRow.AddToClassList("shipmenu-skill-chips-row");
+                chipsRow.Add(CreateSkillTelemetryChip(FormatSkillCostSummary(selectedDef, stats), "shipmenu-skill-chip--gold"));
+
+                if (SpaceWeaponChargeBank.IsChargeManagedWeapon(selectedDef.Id))
+                {
+                    chipsRow.Add(CreateSkillTelemetryChip(LocalizationCatalog.T(
+                        "SOBRECARGA EM 0%: RECARGA LENTA ATÉ 100%",
+                        "OVERLOAD AT 0%: SLOW COOLING TO 100%")));
+                }
+                else
+                {
+                    chipsRow.Add(CreateSkillTelemetryChip(LocalizationCatalog.T(
+                        $"RECARGA BASE: {selectedDef.CooldownSeconds:0.#}s",
+                        $"BASE COOLDOWN: {selectedDef.CooldownSeconds:0.#}s")));
+                }
+
+                if (equippedDef != null)
+                {
+                    string modName = LocalizationCatalog.TranslateText(equippedDef.Name);
+                    chipsRow.Add(CreateSkillTelemetryChip(
+                        LocalizationCatalog.T($"MÓDULO ATIVO: {modName}", $"ACTIVE MODULE: {modName}"),
+                        "shipmenu-skill-chip--emerald"));
+                }
+                else
+                {
+                    chipsRow.Add(CreateSkillTelemetryChip(
+                        LocalizationCatalog.T("SLOT VAZIO — EQUIPE NO ESTOQUE À ESQUERDA", "EMPTY SLOT — EQUIP FROM LEFT STOCK")));
+                }
+                detailBox.Add(chipsRow);
 
                 var dDesc = new Label(isPt ? selectedDef.DescriptionPt : selectedDef.DescriptionEn);
-                dDesc.style.fontSize = 10.5f;
-                dDesc.style.color = new Color(0.76f, 0.88f, 0.96f);
-                dDesc.style.whiteSpace = WhiteSpace.Normal;
-
-                detailBox.Add(topRow);
+                dDesc.AddToClassList("shipmenu-skill-inspector-desc");
                 detailBox.Add(dDesc);
+
                 _skillsPanelHost.Add(detailBox);
             }
         }
@@ -1005,17 +1060,33 @@ namespace PlanetDiscover.Presentation.UI
         {
             _feedbackMsg = msg ?? "";
             _feedbackIsError = isErr;
+            _feedbackHideSchedule?.Pause();
+            _feedbackHideSchedule = null;
             RefreshFeedback();
+
+            if (!string.IsNullOrEmpty(_feedbackMsg) && Application.isPlaying && _feedbackToastHost != null)
+            {
+                _feedbackHideSchedule = _feedbackToastHost.schedule.Execute(() =>
+                {
+                    _feedbackMsg = "";
+                    _feedbackIsError = false;
+                    _feedbackHideSchedule = null;
+                    RefreshFeedback();
+                }).StartingIn(2600);
+            }
         }
 
         private void RefreshFeedback()
         {
             if (_feedbackLbl == null) return;
-            _feedbackLbl.text = string.IsNullOrEmpty(_feedbackMsg)
+            bool hasMsg = !string.IsNullOrEmpty(_feedbackMsg);
+            _feedbackLbl.text = !hasMsg
                 ? ""
-                : (_feedbackIsError ? "⚠ " + _feedbackMsg : "✓ " + _feedbackMsg);
-            _feedbackLbl.EnableInClassList("shipmenu-feedback-txt--ok", !_feedbackIsError && !string.IsNullOrEmpty(_feedbackMsg));
-            _feedbackLbl.EnableInClassList("shipmenu-feedback-txt--err", _feedbackIsError);
+                : (_feedbackIsError ? "[!] " + _feedbackMsg : "✓ " + _feedbackMsg);
+            _feedbackLbl.EnableInClassList("shipmenu-feedback-txt--ok", !_feedbackIsError && hasMsg);
+            _feedbackLbl.EnableInClassList("shipmenu-feedback-txt--err", _feedbackIsError && hasMsg);
+            if (_feedbackToastHost != null)
+                _feedbackToastHost.style.display = hasMsg ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         private static Texture2D LoadIcon(string resourcePath)

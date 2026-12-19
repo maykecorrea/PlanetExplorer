@@ -313,7 +313,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 Close();
                 cb?.Invoke(planetId, diff);
             })
-            { text = "⚔ INICIAR CONQUISTA PLANETÁRIA" };
+            { text = "INICIAR CONQUISTA PLANETÁRIA" };
             launchBtn.AddToClassList("pc-cta-launch");
             ctaRow.Add(launchBtn);
         }

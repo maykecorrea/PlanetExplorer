@@ -865,7 +865,7 @@ namespace PlanetDiscover.Presentation.UI
             _globalGroup.blocksRaycasts = true;
             _globalGroup.interactable = false;
 
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             if (font == null)
                 font = Font.CreateDynamicFontFromOSFont("Segoe UI", 20);
 

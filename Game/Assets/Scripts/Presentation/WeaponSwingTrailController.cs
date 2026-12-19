@@ -1,19 +1,19 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Controlador de Rastro & Eco de Movimento de Armas 3D (Blade Motion Smear / Afterimage Ribbon):
-    /// - Gera em tempo real uma faixa curva 3D acompanhando EXATAMENTE a trajetória da lâmina/arma
-    ///   da base (empunhadura) até a ponta durante golpes normais (Attack 1/2/3) e skills!
-    /// - Textura procedural com brilho de borda cortante + linhas paralelas de velocidade + bandas
-    ///   translúcidas de "eco da espada" arrastadas atrás do movimento — zero dependência de asset externo.
-    /// - Auto-calibra o comprimento da lâmina a partir do Bounds real de qualquer uma das 23 armas 3D
-    ///   (espadas 1M/2M, foices, lanças, tridentes, leques duplos, manoplas, cajados e rifles)
-    ///   e funciona também em punhos/pés quando desarmado!
+    /// Controlador de Rastro & Eco de Movimento de Armas 3D (Blade Motion Smear / Afterimage Ribbon)
+    /// e Onda Flamejante Volumétrica em Crescente (Samurai & qualquer arma/skill flamejante do jogo):
+    /// - Modo padrão (<see cref="BeginSwing"/>): faixa curva de eco de aço acompanhando a trajetória exata da lâmina.
+    /// - Modo Chama Volumétrica (<see cref="BeginVolumetricFlameSwing(VolumetricFlamePalette, float)"/>):
+    ///   malha dinâmica HDR de 3 camadas sobrepostas (cortina saturada de fogo expandida + estrias luminosas
+    ///   de plasma + fio crescente branco-incandescente na borda externa) fiel à referência AAA!
     /// </summary>
     public sealed class WeaponSwingTrailController : MonoBehaviour
     {
@@ -34,6 +34,7 @@ namespace PlanetDiscover.Presentation
         private MeshRenderer _meshRenderer;
         private Mesh _ribbonMesh;
         private Material _ribbonMaterial;
+        private Material _volumetricFlameMaterial;
 
         private bool _isEmitting;
         private float _emitRemainingSeconds;
@@ -42,14 +43,22 @@ namespace PlanetDiscover.Presentation
         private float _intensity = 1.0f;
         private Color _activeTint = new Color(0.94f, 0.97f, 1.00f, 0.78f);
 
+        // Estado do modo reutilizável de Chama Volumétrica (3 camadas HDR + alcance estendido)
+        private bool _volumetricFlameMode;
+        private Color _flameCoreColor = new Color(1.00f, 0.94f, 0.96f, 1.00f);
+        private Color _flameInnerColor = new Color(1.00f, 0.26f, 0.47f, 0.96f);
+        private Color _flameOuterColor = new Color(0.91f, 0.03f, 0.16f, 0.92f);
+        private float _flameReachMultiplier = 1.88f;
+        private float _flameTurbulence = 1.0f;
+
         private static Texture2D _sharedSmearEchoTexture;
         private static Shader _sharedTrailShader;
 
         // Buffers reutilizáveis para zero GC por frame
-        private readonly List<Vector3> _verts = new List<Vector3>(128);
-        private readonly List<Vector2> _uvs = new List<Vector2>(128);
-        private readonly List<Color> _colors = new List<Color>(128);
-        private readonly List<int> _tris = new List<int>(384);
+        private readonly List<Vector3> _verts = new List<Vector3>(384);
+        private readonly List<Vector2> _uvs = new List<Vector2>(384);
+        private readonly List<Color> _colors = new List<Color>(384);
+        private readonly List<int> _tris = new List<int>(1152);
 
         public bool IsEmitting => _isEmitting;
         public int ActiveSampleCount => _samples.Count;
@@ -58,6 +67,11 @@ namespace PlanetDiscover.Presentation
         public Color ActiveTint => _activeTint;
         public Vector3 LocalBaseOffset => _localBaseOffset;
         public Vector3 LocalTipOffset => _localTipOffset;
+        public bool IsVolumetricFlameMode => _volumetricFlameMode;
+        public Color ActiveFlameOuterColor => _flameOuterColor;
+        public Color ActiveFlameInnerColor => _flameInnerColor;
+        public Color ActiveFlameCoreColor => _flameCoreColor;
+        public float FlameReachMultiplier => _flameReachMultiplier;
 
         public void ConfigureForWeapon(Transform weaponTransform, string weaponResourcePath = null)
         {
@@ -80,6 +94,10 @@ namespace PlanetDiscover.Presentation
         public void BeginSwing(float durationSeconds = 0.38f, Color? tint = null, float intensity = 1.0f, float trailPersistence = 0.21f)
         {
             EnsureMeshObjects();
+            _volumetricFlameMode = false;
+            if (_meshRenderer != null && _ribbonMaterial != null)
+                _meshRenderer.sharedMaterial = _ribbonMaterial;
+
             _isEmitting = true;
             _emitRemainingSeconds = Mathf.Clamp(durationSeconds, 0.14f, 1.35f);
             _sampleLifetime = Mathf.Clamp(trailPersistence, 0.12f, 0.42f);
@@ -87,6 +105,63 @@ namespace PlanetDiscover.Presentation
             _activeTint = tint ?? new Color(0.94f, 0.97f, 1.00f, 0.78f);
 
             // Limpa amostra antiga parada para o novo corte nascer limpo da posição atual da lâmina
+            _samples.Clear();
+            RecordCurrentSample();
+            if (_meshObject != null) _meshObject.SetActive(true);
+        }
+
+        /// <summary>
+        /// Inicia a emissão da Onda Flamejante Volumétrica em Crescente (3 camadas HDR sobrepostas:
+        /// cortina saturada expandida + estrias luminosas radiais + fio cortante branco-incandescente).
+        /// Reutilizável para golpes/magias do Samurai e qualquer outra arma, chefe ou habilidade flamejante!
+        /// </summary>
+        public void BeginVolumetricFlameSwing(VolumetricFlamePalette palette, float durationSeconds = 0.42f)
+        {
+            BeginVolumetricFlameSwing(
+                durationSeconds,
+                VolumetricFlameVfxLibrary.ToCoreColor(palette, 1.0f),
+                VolumetricFlameVfxLibrary.ToInnerColor(palette, 0.96f),
+                VolumetricFlameVfxLibrary.ToOuterColor(palette, 0.94f),
+                palette.Intensity,
+                palette.SwingRibbonPersistence,
+                palette.FlameReachMultiplier,
+                palette.FlameTurbulence);
+        }
+
+        /// <summary>Sobrecarga direta por cores e parâmetros para customização fina da onda flamejante.</summary>
+        public void BeginVolumetricFlameSwing(
+            float durationSeconds,
+            Color coreEdgeColor,
+            Color innerFlameColor,
+            Color outerFlameColor,
+            float intensity = 1.38f,
+            float trailPersistence = 0.33f,
+            float flameReachMultiplier = 1.90f,
+            float flameTurbulence = 1.0f)
+        {
+            EnsureMeshObjects();
+            if (_volumetricFlameMaterial == null)
+            {
+                _volumetricFlameMaterial = VolumetricFlameVfxLibrary.CreateAdditiveFlameMaterial(
+                    VolumetricFlameVfxLibrary.GetSweepingFlameRibbonTexture(),
+                    "Mat_WeaponSwingVolumetricFlame");
+            }
+            _volumetricFlameMode = true;
+            _flameCoreColor = coreEdgeColor;
+            _flameInnerColor = innerFlameColor;
+            _flameOuterColor = outerFlameColor;
+            _flameReachMultiplier = Mathf.Clamp(flameReachMultiplier, 1.15f, 3.00f);
+            _flameTurbulence = Mathf.Clamp(flameTurbulence, 0.25f, 2.00f);
+            _activeTint = outerFlameColor;
+
+            if (_meshRenderer != null && _volumetricFlameMaterial != null)
+                _meshRenderer.sharedMaterial = _volumetricFlameMaterial;
+
+            _isEmitting = true;
+            _emitRemainingSeconds = Mathf.Clamp(durationSeconds, 0.16f, 1.65f);
+            _sampleLifetime = Mathf.Clamp(trailPersistence, 0.16f, 0.65f);
+            _intensity = Mathf.Clamp(intensity, 0.75f, 2.20f);
+
             _samples.Clear();
             RecordCurrentSample();
             if (_meshObject != null) _meshObject.SetActive(true);
@@ -412,29 +487,115 @@ namespace PlanetDiscover.Presentation
             _colors.Clear();
             _tris.Clear();
 
-            // Constrói a faixa da amostra mais nova (u=0) para a mais antiga (u=1) — 2 faces (dupla-face visível de qualquer ângulo!)
+            if (_volumetricFlameMode)
+            {
+                AppendVolumetricFlameRibbonLayers(n);
+            }
+            else
+            {
+                // Modo padrão: faixa de eco da lâmina (2 faces dupla-face visíveis de qualquer ângulo!)
+                for (int i = 0; i < n; i++)
+                {
+                    int idx = n - 1 - i; // 0 = borda atual da lâmina, n-1 = cauda
+                    var s = _samples[idx];
+                    float age01 = Mathf.Clamp01((_clock - s.SpawnTime) / Mathf.Max(0.05f, _sampleLifetime));
+                    float u = i / (float)(n - 1);
+
+                    float alpha = Mathf.Clamp01((1f - age01) * _activeTint.a * _intensity);
+                    Color baseCol = new Color(_activeTint.r, _activeTint.g, _activeTint.b, alpha * 0.55f);
+                    Color tipCol = new Color(_activeTint.r, _activeTint.g, _activeTint.b, alpha);
+
+                    _verts.Add(s.BaseWorld);
+                    _verts.Add(s.TipWorld);
+                    _uvs.Add(new Vector2(u, 0f));
+                    _uvs.Add(new Vector2(u, 1f));
+                    _colors.Add(baseCol);
+                    _colors.Add(tipCol);
+                }
+
+                AppendRibbonTriangles(startVertex: 0, sampleCount: n);
+            }
+
+            _ribbonMesh.Clear();
+            _ribbonMesh.SetVertices(_verts);
+            _ribbonMesh.SetUVs(0, _uvs);
+            _ribbonMesh.SetColors(_colors);
+            _ribbonMesh.SetTriangles(_tris, 0);
+            _ribbonMesh.RecalculateBounds();
+        }
+
+        /// <summary>
+        /// Constrói a malha volumétrica de 3 camadas sobrepostas da Onda Flamejante em Crescente (1 única draw call!):
+        /// 1) Banda 0 — Cortina externa larga de fogo saturado (alcançando até <see cref="_flameReachMultiplier"/> × lâmina);
+        /// 2) Banda 1 — Estrias radiais/diagonais luminosas de plasma varrendo da borda externa para dentro;
+        /// 3) Banda 2 — Fio crescente branco-incandescente finíssimo na borda externa do corte!
+        /// </summary>
+        private void AppendVolumetricFlameRibbonLayers(int n)
+        {
+            // Camada 1: Cortina volumétrica profunda de chamas (cor Outer saturada -> sem lavar para branco!)
+            AppendFlameStrip(n, tipScale: 1.04f, baseColor: _flameOuterColor, tipColor: _flameOuterColor,
+                baseAlphaScale: 0.88f, tipAlphaScale: 0.98f, swellScale: 0.12f,
+                bandVMin: VolumetricFlameVfxLibrary.AtlasCurtainVMin, bandVMax: VolumetricFlameVfxLibrary.AtlasCurtainVMax);
+            // Camada 2: Estrias radiais/diagonais luminosas de plasma (cor Inner -> Core)
+            AppendFlameStrip(n, tipScale: 1.01f, baseColor: _flameInnerColor, tipColor: Color.Lerp(_flameInnerColor, _flameCoreColor, 0.35f),
+                baseAlphaScale: 0.82f, tipAlphaScale: 1.00f, swellScale: 0.08f,
+                bandVMin: VolumetricFlameVfxLibrary.AtlasVeinsVMin, bandVMax: VolumetricFlameVfxLibrary.AtlasVeinsVMax);
+            // Camada 3: Fio crescente branco-incandescente na borda externa (cor Core pura)
+            AppendFlameStrip(n, tipScale: 1.00f, baseColor: _flameCoreColor, tipColor: _flameCoreColor,
+                baseAlphaScale: 0.92f, tipAlphaScale: 1.00f, swellScale: 0.03f,
+                bandVMin: VolumetricFlameVfxLibrary.AtlasRazorVMin, bandVMax: VolumetricFlameVfxLibrary.AtlasRazorVMax);
+        }
+
+        private void AppendFlameStrip(
+            int n,
+            float tipScale,
+            Color baseColor,
+            Color tipColor,
+            float baseAlphaScale,
+            float tipAlphaScale,
+            float swellScale,
+            float bandVMin,
+            float bandVMax)
+        {
+            int startVertex = _verts.Count;
             for (int i = 0; i < n; i++)
             {
-                int idx = n - 1 - i; // 0 = borda atual da lâmina, n-1 = cauda
+                int idx = n - 1 - i;
                 var s = _samples[idx];
                 float age01 = Mathf.Clamp01((_clock - s.SpawnTime) / Mathf.Max(0.05f, _sampleLifetime));
                 float u = i / (float)(n - 1);
 
-                float alpha = Mathf.Clamp01((1f - age01) * _activeTint.a * _intensity);
-                Color baseCol = new Color(_activeTint.r, _activeTint.g, _activeTint.b, alpha * 0.55f);
-                Color tipCol = new Color(_activeTint.r, _activeTint.g, _activeTint.b, alpha);
+                Vector3 bladeVec = s.TipWorld - s.BaseWorld;
+                float bladeLen = bladeVec.magnitude;
+                Vector3 bladeDir = bladeLen > 0.0001f ? (bladeVec / bladeLen) : Vector3.up;
+
+                // Onda orgânica que infla no meio do arco e se afina em ponta na cauda (silhueta da referência!)
+                float arcBell = Mathf.Sin(Mathf.Clamp01(u * 0.92f + 0.04f) * Mathf.PI);
+                float flameRipple = 1f + swellScale * _flameTurbulence * Mathf.Sin(u * 15f - _clock * 24f) * (0.35f + 0.65f * u);
+                float effectiveReach = Mathf.Max(0.35f, bladeLen * _flameReachMultiplier * tipScale * (0.88f + 0.20f * arcBell) * flameRipple);
+
+                Vector3 extTip = s.BaseWorld + bladeDir * effectiveReach;
+
+                float lifeFade = Mathf.Pow(1f - age01, 0.85f);
+                float alphaBase = Mathf.Clamp01(lifeFade * baseColor.a * baseAlphaScale * Mathf.Min(1.25f, _intensity));
+                float alphaTip = Mathf.Clamp01(lifeFade * tipColor.a * tipAlphaScale * Mathf.Min(1.35f, _intensity));
 
                 _verts.Add(s.BaseWorld);
-                _verts.Add(s.TipWorld);
-                _uvs.Add(new Vector2(u, 0f));
-                _uvs.Add(new Vector2(u, 1f));
-                _colors.Add(baseCol);
-                _colors.Add(tipCol);
+                _verts.Add(extTip);
+                _uvs.Add(new Vector2(u, bandVMin));
+                _uvs.Add(new Vector2(u, bandVMax));
+                _colors.Add(new Color(baseColor.r, baseColor.g, baseColor.b, alphaBase));
+                _colors.Add(new Color(tipColor.r, tipColor.g, tipColor.b, alphaTip));
             }
 
-            for (int i = 0; i < n - 1; i++)
+            AppendRibbonTriangles(startVertex, n);
+        }
+
+        private void AppendRibbonTriangles(int startVertex, int sampleCount)
+        {
+            for (int i = 0; i < sampleCount - 1; i++)
             {
-                int v0 = i * 2;
+                int v0 = startVertex + i * 2;
                 int v1 = v0 + 1;
                 int v2 = v0 + 2;
                 int v3 = v0 + 3;
@@ -446,13 +607,6 @@ namespace PlanetDiscover.Presentation
                 _tris.Add(v0); _tris.Add(v2); _tris.Add(v1);
                 _tris.Add(v2); _tris.Add(v3); _tris.Add(v1);
             }
-
-            _ribbonMesh.Clear();
-            _ribbonMesh.SetVertices(_verts);
-            _ribbonMesh.SetUVs(0, _uvs);
-            _ribbonMesh.SetColors(_colors);
-            _ribbonMesh.SetTriangles(_tris, 0);
-            _ribbonMesh.RecalculateBounds();
         }
 
         private void LateUpdate()
@@ -477,6 +631,11 @@ namespace PlanetDiscover.Presentation
             {
                 if (Application.isPlaying) Destroy(_ribbonMaterial);
                 else DestroyImmediate(_ribbonMaterial);
+            }
+            if (_volumetricFlameMaterial != null)
+            {
+                if (Application.isPlaying) Destroy(_volumetricFlameMaterial);
+                else DestroyImmediate(_volumetricFlameMaterial);
             }
             if (_meshObject != null)
             {

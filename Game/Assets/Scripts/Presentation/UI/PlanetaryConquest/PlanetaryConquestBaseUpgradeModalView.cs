@@ -152,9 +152,9 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             header.Add(resStrip);
 
             AddResPill(resStrip, $"◆ Cristais: {p.Minerals}", "pc-res-pill--crystal");
-            AddResPill(resStrip, $"⬢ Metal: {p.Metals}", "pc-res-pill--metal");
-            AddResPill(resStrip, $"⚑ Suprimento: {p.SupplyUsed}/{p.SupplyCap}", "pc-res-pill--supply");
-            AddResPill(resStrip, $"🌊 Onda #{p.WaveConfig.WavesDispatched + 1} em {Mathf.CeilToInt(Mathf.Max(0f, p.WaveConfig.WaveTimer))}s", null);
+            AddResPill(resStrip, $"Metal: {p.Metals}", "pc-res-pill--metal");
+            AddResPill(resStrip, $"Suprimento: {p.SupplyUsed}/{p.SupplyCap}", "pc-res-pill--supply");
+            AddResPill(resStrip, $"Onda #{p.WaveConfig.WavesDispatched + 1} em {Mathf.CeilToInt(Mathf.Max(0f, p.WaveConfig.WaveTimer))}s", null);
 
             var closeBtn = new Button(Close) { text = "✕" };
             closeBtn.AddToClassList("pc-close-btn");
@@ -293,13 +293,13 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 var branchLocal = item.br;
                 string btnText = max
                     ? "★ NÍVEL MÁXIMO ATINGIDO"
-                    : $"▲ EVOLUIR Nv.{lv} → Nv.{lv + 1}  (◆{cMin}  ⬢{cMet})";
+                    : $"▲ EVOLUIR Nv.{lv} → Nv.{lv + 1}  (◆{cMin}  {cMet})";
                 var btn = new Button(() =>
                 {
                     var res = _sim.TryUpgradeStructure(_human, branchLocal);
                     _feedbackBanner = res == SquadCommandResult.Ok
                         ? $"✦ {item.title} evoluído para Nível {_sim.Player(_human).GetStructureLevel(branchLocal)}!"
-                        : $"⚠ {SquadCommandResultText.Pt(res)}";
+                        : $"{SquadCommandResultText.Pt(res)}";
                     RebuildUi();
                 })
                 { text = btnText };
@@ -448,12 +448,12 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             info.AddToClassList("pc-card-body");
             top.Add(info);
 
-            string flyTag = u.IsFlying ? " ✈ AÉREA" : "";
+            string flyTag = u.IsFlying ? " AÉREA" : "";
             var nameLbl = new Label(u.NamePt + flyTag);
             nameLbl.AddToClassList("pc-card-title");
             info.Add(nameLbl);
 
-            var meta = new Label($"HP {u.MaxHp:0} · DMG {u.Damage} · Alc {u.AttackRange:0.#}m · ◆{u.CostMinerals} ⬢{u.CostMetals} · Nv.{u.RequiredStructureLevel}+");
+            var meta = new Label($"HP {u.MaxHp:0} · DMG {u.Damage} · Alc {u.AttackRange:0.#}m · ◆{u.CostMinerals} {u.CostMetals} · Nv.{u.RequiredStructureLevel}+");
             meta.AddToClassList("pc-card-meta");
             info.Add(meta);
 
@@ -485,19 +485,19 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             {
                 if (spawner == null)
                 {
-                    _feedbackBanner = "⚠ Estrutura produtora não encontrada ou em construção!";
+                    _feedbackBanner = "Estrutura produtora não encontrada ou em construção!";
                 }
                 else
                 {
                     var res = _sim.TryTrain(spawner, uidLocal);
                     _feedbackBanner = res == SquadCommandResult.Ok
                         ? $"✦ {u.NamePt} adicionado à fila de produção!"
-                        : $"⚠ {SquadCommandResultText.Pt(res)}";
+                        : $"{SquadCommandResultText.Pt(res)}";
                 }
                 RebuildUi();
             })
             {
-                text = !unlocked ? $"🔒 Requer Nv.{u.RequiredStructureLevel}" : "TREINAR AGORA"
+                text = !unlocked ? $"Requer Nv.{u.RequiredStructureLevel}" : "TREINAR AGORA"
             };
             trainBtn.AddToClassList("pc-btn");
             trainBtn.AddToClassList(canTrain == SquadCommandResult.Ok ? "pc-btn--cyan" : "pc-btn--disabled");

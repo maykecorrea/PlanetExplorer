@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Core.World;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -36,6 +38,8 @@ namespace PlanetDiscover.Presentation
 
         public bool HasLoweredRim { get; private set; }
         public int LayerCount { get; private set; }
+        public EndlessHorizonVistaController AtmosphericVeils { get; private set; }
+        public ProceduralFoliageCarpetController SteppeCarpet { get; private set; }
 
         public static KharDunPhase1Skyline EnsureInScene(KharDunSceneRuntimeController runtime)
         {
@@ -69,6 +73,7 @@ namespace PlanetDiscover.Presentation
             SetupSky(skyShader);
             SetupSunAndFill();
             CleanPost(true);
+            BuildHorizonAtmosphericVeilsAndGroundCarpet();
         }
 
         private static Shader LoadShader(string res, string name)
@@ -581,6 +586,103 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        // ------------------------------------------------------------------ Horizonte AAA extra + tapete realista + passarelas madeira-areia
+        private void BuildHorizonAtmosphericVeilsAndGroundCarpet()
+        {
+            Vector2 c = KharDunPhase1SkylineRules.MapCenter;
+            AtmosphericVeils = EndlessHorizonVistaController.AttachAtmosphericVeilsOnly(
+                transform,
+                EndlessHorizonBiome.Phase1_KharDunSteppe,
+                new Vector3(c.x, 0f, c.y));
+
+            var grid = KharDunCenarioAGridData.Build();
+            var keepOutSockets = new List<Vector3>(grid.Sockets.Count);
+            Vector2 caveXZ = new Vector2(180f, 70f);
+            for (int i = 0; i < grid.Sockets.Count; i++)
+            {
+                var s = grid.Sockets[i];
+                float sx = KharDunCenarioAGridData.GridToWorldX(s.GridX);
+                float sz = KharDunCenarioAGridData.GridToWorldZ(s.GridY);
+                float r = s.Category == KharDunSocketCategory.CrashedShip ? 12f
+                    : (s.Category == KharDunSocketCategory.CaveEntrance ? 8f : 4.2f);
+                keepOutSockets.Add(new Vector3(sx, sz, r * r));
+                if (s.Category == KharDunSocketCategory.CaveEntrance)
+                    caveXZ = new Vector2(sx, sz);
+            }
+
+            float SampleGroundY(float x, float z)
+            {
+                if (Physics.Raycast(new Vector3(x, 60f, z), Vector3.down, out var hit, 120f, ~((1 << 2) | (1 << 4)), QueryTriggerInteraction.Ignore))
+                    return hit.point.y;
+                int gx = Mathf.Clamp(KharDunZoneAHeightField.TileX(x), 0, KharDunCenarioAGridData.Width - 1);
+                int gy = Mathf.Clamp(KharDunZoneAHeightField.TileY(z), 0, KharDunCenarioAGridData.Height - 1);
+                return grid.GetWorldYAt(gx, gy);
+            }
+
+            // 1) Passarelas rústicas de madeira envelhecida com transição suave areia-madeira (expedição da nave + acesso da caverna)
+            var walkwaysRoot = new GameObject("ZA_TimberWalkways_AAA");
+            walkwaysRoot.transform.SetParent(transform, false);
+
+            Vector3 trailStart = new Vector3(44.8f, 0f, 71.2f);
+            Vector3 trailEnd = new Vector3(54.4f, 0f, 71.2f);
+            WeatheredTimberWalkwayBuilder.BuildBoardwalk(
+                walkwaysRoot.transform,
+                "KD_Boardwalk_ExpeditionTrail",
+                trailStart,
+                trailEnd,
+                widthMeters: 3.4f,
+                GroundCarpetBiome.KharDunSteppe,
+                SampleGroundY,
+                addLowRailings: true,
+                addEndAprons: true,
+                addSideAprons: true,
+                addWalkableCollider: false,
+                deckElevationAboveGround: 0.045f);
+
+            Vector3 caveStart = new Vector3(Mathf.Clamp(caveXZ.x - 15f, 20f, KharDunPhase1SkylineRules.MapWidth - 20f), 0f, caveXZ.y - 0.8f);
+            Vector3 caveEnd = new Vector3(Mathf.Clamp(caveXZ.x - 6.8f, 20f, KharDunPhase1SkylineRules.MapWidth - 12f), 0f, caveXZ.y - 0.8f);
+            WeatheredTimberWalkwayBuilder.BuildBoardwalk(
+                walkwaysRoot.transform,
+                "KD_Boardwalk_CaveApproach",
+                caveStart,
+                caveEnd,
+                widthMeters: 3.4f,
+                GroundCarpetBiome.KharDunSteppe,
+                SampleGroundY,
+                addLowRailings: true,
+                addEndAprons: true,
+                addSideAprons: true,
+                addWalkableCollider: false,
+                deckElevationAboveGround: 0.045f);
+
+            // 2) Tapete GPU-instanciado de grama curva 3D, arbustos, rochas e cascalho de estepe em toda Zona A
+            SteppeCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
+                transform,
+                GroundCarpetBiome.KharDunSteppe,
+                new Bounds(new Vector3(c.x, 2f, c.y), new Vector3(KharDunPhase1SkylineRules.MapWidth - 4f, 24f, KharDunPhase1SkylineRules.MapHeight - 4f)),
+                SampleGroundY,
+                isExcluded: (x, z) =>
+                {
+                    int gx = KharDunZoneAHeightField.TileX(x);
+                    int gy = KharDunZoneAHeightField.TileY(z);
+                    if (gx < 0 || gy < 0 || gx >= KharDunCenarioAGridData.Width || gy >= KharDunCenarioAGridData.Height) return true;
+                    if (!grid.Walkable[gx, gy]) return true;
+                    if (KharDunZoneAHeightField.InHillRect(x, z)) return true;
+                    // Não brota dentro das passarelas de madeira
+                    if (x >= trailStart.x - 0.5f && x <= trailEnd.x + 0.5f && Mathf.Abs(z - trailStart.z) < 2.2f) return true;
+                    if (x >= caveStart.x - 0.5f && x <= caveEnd.x + 0.5f && Mathf.Abs(z - caveStart.z) < 2.2f) return true;
+                    for (int k = 0; k < keepOutSockets.Count; k++)
+                    {
+                        float dx = x - keepOutSockets[k].x;
+                        float dz = z - keepOutSockets[k].y;
+                        if (dx * dx + dz * dz < keepOutSockets[k].z) return true;
+                    }
+                    return false;
+                },
+                localDensityBoost: null,
+                maxTotalInstances: 9500);
+        }
+
         // ------------------------------------------------------------------ ciclo
         private void OnEnable()
         {
@@ -603,7 +705,8 @@ namespace PlanetDiscover.Presentation
         {
             if (cam == null || cam.cameraType != CameraType.Game) return;
             if (cam != Camera.main && (_runtime == null || cam != _runtime.TacticalCamera)) return;
-            if (cam.farClipPlane < KharDunPhase1SkylineRules.MinFarClip) cam.farClipPlane = KharDunPhase1SkylineRules.MinFarClip;
+            float minClip = Mathf.Max(KharDunPhase1SkylineRules.MinFarClip, EndlessHorizonVistaRules.MinFarClipMeters);
+            if (cam.farClipPlane < minClip) cam.farClipPlane = minClip;
             if (_skyMat != null && cam.clearFlags == CameraClearFlags.SolidColor) cam.clearFlags = CameraClearFlags.Skybox;
             Vector2 c = KharDunPhase1SkylineRules.MapCenter;
             Vector3 p = cam.transform.position;

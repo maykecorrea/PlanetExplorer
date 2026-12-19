@@ -243,7 +243,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 bool isTele = ev.Stage == OrbitalEventStage.Telegraphing;
                 _eventBannerTitle.text = isTele
-                    ? $"⚠ ALERTA ORBITAL ({ev.TelegraphDuration - ev.StageTimer:0.0}s) · {OrbitalEventDirector.GetDisplayTitle(ev.Kind)}"
+                    ? $"ALERTA ORBITAL ({ev.TelegraphDuration - ev.StageTimer:0.0}s) · {OrbitalEventDirector.GetDisplayTitle(ev.Kind)}"
                     : $"★ EVENTO ATIVO ({ev.RemainingActiveSeconds:0.0}s) · {OrbitalEventDirector.GetDisplayTitle(ev.Kind)}";
                 _eventBannerText.text = ev.ValeriusAlertText;
                 float pct = isTele ? ev.TelegraphProgress01 : (ev.ActiveDuration <= 0.01f ? 0f : Mathf.Clamp01(ev.RemainingActiveSeconds / ev.ActiveDuration));
@@ -335,7 +335,7 @@ namespace PlanetDiscover.Presentation.UI
                 btn.style.borderLeftColor = rim;
                 btn.style.borderRightColor = rim;
 
-                string tag = e.IsQuantumSiphon ? "⚠ SIFÃO " : (e.IsOrbitalBoss ? "★ BOSS " : "");
+                string tag = e.IsQuantumSiphon ? "SIFÃO " : (e.IsOrbitalBoss ? "★ BOSS " : "");
                 string pem = e.PemDebuffTimer > 0f ? " [PEM +35%]" : "";
                 btn.text = $"{tag}{e.Name}{pem}\nHP {e.CurrentHp}/{e.MaxHp} · Esc. {e.CurrentShield}";
                 btn.style.fontSize = 11;
@@ -670,7 +670,7 @@ namespace PlanetDiscover.Presentation.UI
             tTitle.style.fontSize = 12; tTitle.style.unityFontStyleAndWeight = FontStyle.Bold; tTitle.style.color = new Color(1.00f, 0.72f, 0.42f);
             _targetPanel.Add(tTitle);
 
-            _blackoutWarningLabel = new Label("⚠ APAGÃO IÔNICO DE TELEMETRIA!\nSensores inimigos fora do ar.\nLeia faíscas de dano no casco e brilho de carga nos canhões 3D!");
+            _blackoutWarningLabel = new Label("APAGÃO IÔNICO DE TELEMETRIA!\nSensores inimigos fora do ar.\nLeia faíscas de dano no casco e brilho de carga nos canhões 3D!");
             _blackoutWarningLabel.style.fontSize = 12;
             _blackoutWarningLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             _blackoutWarningLabel.style.marginTop = 18;

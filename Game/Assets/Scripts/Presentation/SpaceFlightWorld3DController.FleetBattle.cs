@@ -12,7 +12,7 @@ namespace PlanetDiscover.Presentation
     /// <summary>
     /// Parte de Frota Orbital 3D do <see cref="SpaceFlightWorld3DController"/>:
     /// - Embarca TODA a Frota de Batalha que o jogador construiu no Hangar (<see cref="HangarBattleFleetRules.GetDeployedFleet"/>),
-    ///   usando os modelos 3D reais das 19 naves, níveis Mk.1–5, formações de Ala (Vanguarda/Escolta/Artilharia/Suporte)
+    ///   usando os modelos 3D reais das 13 naves AAA, níveis Mk.1–5, formações de Ala (Vanguarda/Escolta/Artilharia/Suporte)
     ///   e disparos periódicos de habilidades de assinatura em combate!
     /// - Suporta spawnar QUALQUER nave ANU ou Arconte (incluindo Bosses Capitânias do Modo História Cósmico)
     ///   com 0 Rigidbody / 0 MeshCollider e lasers GPU-Instanced em 2 draw calls (<c>FleetLaserInstanced.shader</c>).
@@ -789,7 +789,7 @@ namespace PlanetDiscover.Presentation
                     float dmgReduction = 1f - Mathf.Clamp01(ActiveUniqueSkills.DamageReductionFraction);
                     float incoming = Mathf.Max(1.2f, shot.Damage * 0.16f * dmgReduction);
                     bool emergency = CombatState.ApplyIncomingDamage(incoming, CurrentStats, out _);
-                    _shieldImpactFlashTimer = Mathf.Max(_shieldImpactFlashTimer, 0.20f);
+                    NotifyShieldImpactPulse(0.32f, heavyImpact: false);
                     Vector3 playerW = SpaceOriginOffset + new Vector3(shipLocal.X, shipLocal.Y, shipLocal.Z);
                     if (ActiveUniqueSkills.ThornsShieldActive)
                     {

@@ -601,9 +601,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 Ab("cl_fl_burst", "Canhões Gêmeos Falcão", SquadAbilityKind.Damage, 58, 7.5f, 9f),
                 Ab("cl_fl_dash", "Propulsão Evasiva", SquadAbilityKind.Rally, 0, 11f, 0f, 4f, 20, 5f));
 
-            AddShip("ship_vyper_t1", "Vyper Mk-I · Interceptador", "T1 · Nave Aérea · Caçador de naves e coletores.", 1, SquadUnitRole.Ranged,
-                360, 2, 24, SquadAttackType.Pierce, 9.0f, 7.2f, 130, 55, 2, "Models/Ships/ship_interceptor_t1", 1.7f,
-                Ab("cl_v1_burst", "Rajada Víbora", SquadAbilityKind.Damage, 68, 7.5f, 9.5f),
+            AddShip("ship_vyper_t1", "Águia Solar · Patrulha", "T1 · Nave Aérea · Caçador veloz de naves e coletores.", 1, SquadUnitRole.Ranged,
+                360, 2, 24, SquadAttackType.Pierce, 9.0f, 7.2f, 130, 55, 2, "Models/Ships/Armada/ship_anu_solar_interceptor", 1.7f,
+                Ab("cl_v1_burst", "Rajada Solar Rápida", SquadAbilityKind.Damage, 68, 7.5f, 9.5f),
                 Ab("cl_v1_blink", "Manobra Fásica", SquadAbilityKind.Rally, 0, 12f, 0f, 4f, 20, 5f));
 
             AddShip("ship_anu_solar_interceptor", "Águia Solar ANU", "T2 · Interceptador Solar · Alta velocidade e rajada solar.", 2, SquadUnitRole.Ranged,
@@ -616,8 +616,8 @@ namespace PlanetDiscover.Core.SquadBattle
                 Ab("anu_af_nanite", "Pulso Nanite de Frota", SquadAbilityKind.Heal, 115, 8.5f, 9f, 7.5f),
                 Ab("anu_af_stasis", "Lente de Estase", SquadAbilityKind.Stun, 64, 11f, 9.5f, 0f, 30, 2.2f), healPower: 38);
 
-            AddShip("ship_titan_mk2", "Titan Aegis · Bombardeiro", "T3 · Assalto Aéreo · Torpedos pesados contra torres.", 3, SquadUnitRole.Siege,
-                840, 5, 52, SquadAttackType.Siege, 10.5f, 5.0f, 235, 130, 4, "Models/Ships/ship_bomber_upg", 2.7f,
+            AddShip("ship_titan_mk2", "Tempestade Aegis · Bombardeiro", "T3 · Assalto Aéreo · Torpedos pesados contra torres.", 3, SquadUnitRole.Siege,
+                840, 5, 52, SquadAttackType.Siege, 10.5f, 5.0f, 235, 130, 4, "Models/Ships/Armada/ship_anu_missile_cruiser", 2.7f,
                 Ab("cl_t2_torp", "Chuva de Torpedos Mk.II", SquadAbilityKind.AreaDamage, 135, 10f, 10.5f, 3.8f),
                 Ab("cl_t2_nanite", "Nanites de Casco", SquadAbilityKind.Heal, 120, 12f, 0f, 5f), splash: 2.5f);
 

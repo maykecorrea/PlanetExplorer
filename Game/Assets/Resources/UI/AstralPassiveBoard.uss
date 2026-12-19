@@ -1,0 +1,691 @@
+/* ============================================================================
+ * Planet Discover — MATRIZ ASTRAL (PASSIVAS DO PERSONAGEM · AAA GALÁCTICO)
+ * Identidade visual oficial "Crônicas do Éter Partido":
+ *   - Fundo abissal espacial (bg_astral_passive_sanctum.png) + astrolábio
+ *   - 5 Constelações no topo (Anu · Koor · Vael · Aurea · Éter)
+ *   - Grade simétrica 9x7 com 47 nós conectados via Painter2D (60 FPS)
+ *   - 5 soquetes RGBA forjados (origin / common / rare / epic / keystone)
+ *   - Inspetor direito com 2 sub-abas (Nó | Efeitos) + Tooltip flutuante
+ * ============================================================================ */
+
+.pd-astral-root {
+    position: relative;
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background-color: #040710;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: rgba(40, 224, 255, 0.24);
+}
+
+.pd-astral-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    opacity: 0.92;
+}
+
+.pd-astral-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(4, 8, 18, 0.42);
+}
+
+.pd-astral-shell {
+    position: relative;
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    padding-top: 8px;
+    padding-bottom: 10px;
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+/* ---- TOP BAR: TÍTULO · 5 CONSTELAÇÕES · RECURSOS ---- */
+.pd-astral-topbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    height: 48px;
+    margin-bottom: 8px;
+    padding-left: 10px;
+    padding-right: 10px;
+    background-color: rgba(6, 12, 26, 0.86);
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(232, 197, 110, 0.28);
+}
+
+.pd-astral-brand {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.pd-astral-brand-icon {
+    width: 28px;
+    height: 28px;
+    margin-right: 8px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-astral-brand-title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: #F4DF9F;
+    letter-spacing: 1px;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-astral-boards-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-left: 12px;
+    margin-right: 12px;
+}
+
+.pd-astral-root Button.pd-astral-board-tab {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    min-width: 96px;
+    margin-left: 4px;
+    margin-right: 4px;
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-top: 0;
+    padding-bottom: 0;
+    background-color: rgba(12, 20, 38, 0.65);
+    background-image: none;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(148, 163, 184, 0.22);
+    color: #A8BBD1;
+    font-size: 13px;
+    -unity-font-style: bold;
+    transition-property: scale, border-color, background-color;
+    transition-duration: 0.14s;
+}
+
+.pd-astral-root Button.pd-astral-board-tab:hover {
+    background-color: rgba(24, 42, 74, 0.85);
+    border-color: rgba(40, 224, 255, 0.65);
+    color: #EAF7FF;
+    scale: 1.02 1.02;
+}
+
+.pd-astral-root Button.pd-astral-board-tab.is-active {
+    background-color: rgba(16, 44, 68, 0.94);
+    border-color: #28E0FF;
+    border-bottom-width: 2px;
+    border-bottom-color: #F5D27B;
+    color: #FFFFFF;
+}
+
+.pd-astral-root Button.pd-astral-board-tab.is-locked {
+    background-color: rgba(10, 14, 26, 0.68);
+    border-color: rgba(100, 116, 139, 0.24);
+    color: #7A8AA0;
+}
+
+.pd-astral-root Button.pd-astral-board-tab.is-locked.is-active {
+    border-color: rgba(232, 168, 69, 0.65);
+    color: #E2C792;
+}
+
+.pd-astral-resources {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.pd-astral-res-chip {
+    flex-direction: row;
+    align-items: center;
+    height: 30px;
+    margin-left: 6px;
+    padding-left: 10px;
+    padding-right: 10px;
+    border-radius: 999px;
+    background-color: rgba(9, 18, 34, 0.92);
+    border-width: 1px;
+    border-color: rgba(40, 224, 255, 0.34);
+}
+
+.pd-astral-res-chip.is-gold {
+    border-color: rgba(245, 200, 91, 0.55);
+    background-color: rgba(28, 22, 10, 0.88);
+}
+
+.pd-astral-res-val {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: #E7F7FF;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-astral-res-chip.is-gold .pd-astral-res-val {
+    color: #FBE19A;
+}
+
+/* ---- MAIN SPLIT: TABULEIRO 9x7 À ESQUERDA + INSPETOR À DIREITA ---- */
+.pd-astral-body {
+    flex-direction: row;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+}
+
+.pd-astral-board-stage {
+    position: relative;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    margin-right: 12px;
+    background-color: rgba(5, 10, 22, 0.34);
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: rgba(40, 224, 255, 0.22);
+    overflow: hidden;
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-astral-lock-banner {
+    position: absolute;
+    left: 16px;
+    top: 12px;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    border-radius: 6px;
+    background-color: rgba(42, 22, 12, 0.90);
+    border-width: 1px;
+    border-color: rgba(245, 158, 11, 0.65);
+    color: #FDE68A;
+    font-size: 12px;
+    -unity-font-style: bold;
+}
+
+.pd-astral-canvas-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-astral-nodes-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-astral-root Button.pd-astral-node-btn {
+    position: absolute;
+    padding: 0;
+    margin: 0;
+    background-color: rgba(0, 0, 0, 0);
+    background-image: none;
+    border-width: 0;
+    border-radius: 8px;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+    transition-property: scale;
+    transition-duration: 0.12s;
+}
+
+.pd-astral-root Button.pd-astral-node-btn:hover {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    scale: 1.11 1.11;
+}
+
+.pd-astral-root Button.pd-astral-node-btn:active {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    scale: 0.96 0.96;
+}
+
+.pd-astral-root Button.pd-astral-node-btn.is-selected {
+    scale: 1.09 1.09;
+}
+
+.pd-astral-node-socket {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-astral-node-glyph {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+/* ---- FLOATING HOVER TOOLTIP (ESTILO PRINT DE REFERÊNCIA EM VISUAL GALÁCTICO) ---- */
+.pd-astral-tooltip {
+    position: absolute;
+    width: 276px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 12px;
+    padding-right: 12px;
+    background-color: rgba(7, 13, 27, 0.97);
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(232, 197, 110, 0.65);
+    display: none;
+}
+
+.pd-astral-tip-title {
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    color: #F9E5A8;
+    white-space: normal;
+    margin-bottom: 4px;
+}
+
+.pd-astral-tip-pills {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+
+.pd-astral-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    padding-left: 6px;
+    padding-right: 6px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    margin-right: 5px;
+    margin-bottom: 3px;
+    border-radius: 4px;
+    background-color: rgba(40, 224, 255, 0.16);
+    border-width: 1px;
+    border-color: rgba(40, 224, 255, 0.45);
+    color: #9EEFFF;
+}
+
+.pd-astral-pill.is-gold {
+    background-color: rgba(245, 195, 75, 0.18);
+    border-color: rgba(245, 195, 75, 0.58);
+    color: #FDE68A;
+}
+
+.pd-astral-pill.is-epic {
+    background-color: rgba(168, 85, 247, 0.20);
+    border-color: rgba(168, 85, 247, 0.58);
+    color: #E9D5FF;
+}
+
+.pd-astral-pill.is-common {
+    background-color: rgba(148, 163, 184, 0.16);
+    border-color: rgba(148, 163, 184, 0.40);
+    color: #CBD5E1;
+}
+
+.pd-astral-tip-stats {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: #5CF2C8;
+    white-space: normal;
+    margin-bottom: 5px;
+}
+
+.pd-astral-tip-desc {
+    font-size: 11.5px;
+    color: #C2D4E8;
+    white-space: normal;
+    margin-bottom: 6px;
+}
+
+.pd-astral-tip-footer {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #F5C85B;
+    border-top-width: 1px;
+    border-top-color: rgba(148, 163, 184, 0.22);
+    padding-top: 5px;
+    white-space: normal;
+}
+
+/* ---- RIGHT INSPECTOR PANEL (SUB-ABAS: NÓ | EFEITOS) ---- */
+.pd-astral-inspector {
+    width: 344px;
+    min-width: 312px;
+    max-width: 380px;
+    flex-shrink: 0;
+    flex-direction: column;
+    background-color: rgba(7, 13, 27, 0.90);
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: rgba(232, 197, 110, 0.34);
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+.pd-astral-subtabs {
+    flex-direction: row;
+    flex-shrink: 0;
+    margin-bottom: 10px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(148, 163, 184, 0.22);
+}
+
+.pd-astral-root Button.pd-astral-subtab {
+    flex-grow: 1;
+    height: 32px;
+    margin: 0;
+    padding: 0;
+    background-color: rgba(0, 0, 0, 0);
+    background-image: none;
+    border-width: 0;
+    border-bottom-width: 2px;
+    border-bottom-color: rgba(0, 0, 0, 0);
+    color: #8CA2BC;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+}
+
+.pd-astral-root Button.pd-astral-subtab:hover {
+    background-color: rgba(40, 224, 255, 0.08);
+    color: #E2F4FF;
+}
+
+.pd-astral-root Button.pd-astral-subtab.is-active {
+    color: #F7E1A0;
+    border-bottom-color: #28E0FF;
+}
+
+.pd-astral-inspector-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+}
+
+.pd-astral-emblem-stage {
+    align-items: center;
+    justify-content: center;
+    height: 112px;
+    margin-bottom: 8px;
+}
+
+.pd-astral-emblem-frame {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-astral-node-title {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: #F9E5A8;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 6px;
+}
+
+.pd-astral-node-desc {
+    font-size: 12px;
+    color: #BFD2E6;
+    white-space: normal;
+    margin-bottom: 10px;
+}
+
+.pd-astral-card {
+    background-color: rgba(10, 20, 40, 0.80);
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(40, 224, 255, 0.22);
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-bottom: 8px;
+}
+
+.pd-astral-card-heading {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #7AD9F5;
+    letter-spacing: 0.7px;
+    margin-bottom: 5px;
+}
+
+.pd-astral-stat-row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+}
+
+.pd-astral-stat-key {
+    font-size: 12px;
+    color: #C4D6E8;
+}
+
+.pd-astral-stat-val {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: #5CF2C8;
+}
+
+.pd-astral-stat-val.is-warn {
+    color: #F87171;
+}
+
+.pd-astral-stat-val.is-gold {
+    color: #FBE19A;
+}
+
+.pd-astral-cap-track {
+    height: 4px;
+    background-color: rgba(15, 23, 42, 0.9);
+    border-radius: 3px;
+    margin-bottom: 6px;
+    overflow: hidden;
+}
+
+.pd-astral-cap-fill {
+    height: 4px;
+    background-color: #28E0FF;
+    border-radius: 3px;
+}
+
+.pd-astral-cap-fill.is-gold {
+    background-color: #F5C85B;
+}
+
+/* ---- FOOTER ACTIONS (RESET + ATIVAR NÓ + ATIVAR DISPONÍVEIS) ---- */
+.pd-astral-actions {
+    flex-direction: column;
+    flex-shrink: 0;
+    border-top-width: 1px;
+    border-top-color: rgba(232, 197, 110, 0.24);
+    padding-top: 8px;
+    margin-top: 6px;
+}
+
+.pd-astral-actions-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pd-astral-root Button.pd-astral-reset-btn {
+    width: 38px;
+    height: 38px;
+    margin-right: 8px;
+    padding: 0;
+    background-color: rgba(22, 32, 54, 0.92);
+    background-image: none;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: rgba(248, 113, 113, 0.45);
+    color: #FCA5A5;
+    font-size: 16px;
+    -unity-font-style: bold;
+}
+
+.pd-astral-root Button.pd-astral-reset-btn:hover {
+    background-color: rgba(127, 29, 29, 0.55);
+    border-color: #F87171;
+    color: #FFFFFF;
+}
+
+.pd-astral-root Button.pd-astral-primary-btn {
+    flex-grow: 1;
+    height: 38px;
+    margin: 0;
+    padding-left: 12px;
+    padding-right: 12px;
+    background-color: #C89B3C;
+    background-image: none;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: #FDE68A;
+    color: #080E1A;
+    font-size: 13px;
+    -unity-font-style: bold;
+}
+
+.pd-astral-root Button.pd-astral-primary-btn:hover {
+    background-color: #E2B652;
+    color: #040710;
+}
+
+.pd-astral-root Button.pd-astral-primary-btn.is-cyan {
+    background-color: #1BB8D8;
+    border-color: #7DF2FF;
+    color: #040A14;
+}
+
+.pd-astral-root Button.pd-astral-primary-btn.is-refund {
+    background-color: rgba(127, 29, 29, 0.72);
+    border-color: rgba(248, 113, 113, 0.75);
+    color: #FEE2E2;
+}
+
+.pd-astral-root Button.pd-astral-primary-btn.is-disabled {
+    background-color: rgba(30, 41, 59, 0.85);
+    border-color: rgba(100, 116, 139, 0.35);
+    color: #7C90A8;
+}
+
+.pd-astral-root Button.pd-astral-secondary-btn {
+    height: 30px;
+    margin-top: 6px;
+    padding-left: 10px;
+    padding-right: 10px;
+    background-color: rgba(12, 28, 48, 0.88);
+    background-image: none;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(40, 224, 255, 0.38);
+    color: #A5F3FC;
+    font-size: 11.5px;
+    -unity-font-style: bold;
+}
+
+.pd-astral-root Button.pd-astral-secondary-btn:hover {
+    background-color: rgba(20, 52, 84, 0.94);
+    border-color: #28E0FF;
+    color: #FFFFFF;
+}
+
+.pd-astral-toast {
+    margin-top: 6px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 5px;
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.pd-astral-toast.is-ok {
+    background-color: rgba(16, 185, 129, 0.16);
+    border-width: 1px;
+    border-color: rgba(16, 185, 129, 0.55);
+    color: #6EE7B7;
+}
+
+.pd-astral-toast.is-err {
+    background-color: rgba(239, 68, 68, 0.16);
+    border-width: 1px;
+    border-color: rgba(239, 68, 68, 0.55);
+    color: #FCA5A5;
+}
+
+.pd-astral-scope-row {
+    flex-direction: row;
+    margin-bottom: 8px;
+}
+
+.pd-astral-root Button.pd-astral-scope-btn {
+    flex-grow: 1;
+    height: 28px;
+    margin-left: 2px;
+    margin-right: 2px;
+    background-color: rgba(12, 20, 38, 0.78);
+    background-image: none;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(148, 163, 184, 0.25);
+    color: #94A3B8;
+    font-size: 11px;
+    -unity-font-style: bold;
+}
+
+.pd-astral-root Button.pd-astral-scope-btn.is-active {
+    background-color: rgba(20, 52, 78, 0.92);
+    border-color: #28E0FF;
+    color: #E0F7FF;
+}

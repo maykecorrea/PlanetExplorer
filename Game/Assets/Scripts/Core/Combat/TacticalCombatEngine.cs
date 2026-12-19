@@ -27,6 +27,8 @@ namespace PlanetDiscover.Core.Combat
         public string CustomLabel;
         public float WorldX;
         public float WorldZ;
+        /// <summary>Arco posicional do golpe (Frente / Flanco / Costas), nulo para cura/DoT/avisos.</summary>
+        public RelativeArc? AttackArc;
     }
 
     public class CombatHitReport
@@ -117,7 +119,8 @@ namespace PlanetDiscover.Core.Combat
             bool isPoison = false,
             bool isDodge = false,
             string skillId = null,
-            string customLabel = null)
+            string customLabel = null,
+            RelativeArc? attackArc = null)
         {
             if (target == null) return;
             PendingDamagePopupEvents.Add(new CombatDamagePopupEvent
@@ -134,7 +137,8 @@ namespace PlanetDiscover.Core.Combat
                 SkillId = skillId,
                 CustomLabel = customLabel,
                 WorldX = target.Position.X,
-                WorldZ = target.Position.Z
+                WorldZ = target.Position.Z,
+                AttackArc = attackArc
             });
             if (PendingDamagePopupEvents.Count > 64)
                 PendingDamagePopupEvents.RemoveAt(0);
@@ -415,7 +419,7 @@ namespace PlanetDiscover.Core.Combat
             }
 
             CombatEventsLog.Add(
-                $"⏪ ROLLBACK QUÂNTICO! {unit.DisplayNameWithStars} voltou no tempo (HP {unit.CurrentHp} · MP {unit.CurrentMp} · Pos {unit.Position} · Skills restauradas) — TODO o dano causado aos inimigos permaneceu intacto!");
+                $"ROLLBACK QUÂNTICO! {unit.DisplayNameWithStars} voltou no tempo (HP {unit.CurrentHp} · MP {unit.CurrentMp} · Pos {unit.Position} · Skills restauradas) — TODO o dano causado aos inimigos permaneceu intacto!");
             return true;
         }
 
@@ -831,7 +835,7 @@ namespace PlanetDiscover.Core.Combat
                 }
 
                 CombatEventsLog.Add(
-                    $"⏳ ROLLBACK QUÂNTICO GRAVADO em {target.DisplayNameWithStars}! (HP {snap.SnapshotHp} · MP {snap.SnapshotMp} · Pos {snap.SnapshotPosition} · {snap.RemainingSeconds:0}s)");
+                    $"ROLLBACK QUÂNTICO GRAVADO em {target.DisplayNameWithStars}! (HP {snap.SnapshotHp} · MP {snap.SnapshotMp} · Pos {snap.SnapshotPosition} · {snap.RemainingSeconds:0}s)");
                 GrantCombatJpOnly(attacker, 22);
                 return new CombatHitReport
                 {
@@ -852,7 +856,7 @@ namespace PlanetDiscover.Core.Combat
                 ApplyStatus(target, StatusEffectType.Haste, skill.StatusDuration > 0f ? skill.StatusDuration : 18f);
                 target.SkillCooldowns?.Clear();
                 CombatEventsLog.Add(
-                    $"⏩ SALTO DE RELÓGIO em {target.DisplayNameWithStars}! +65% CT, Haste ativo e todos os cooldowns zerados!");
+                    $"SALTO DE RELÓGIO em {target.DisplayNameWithStars}! +65% CT, Haste ativo e todos os cooldowns zerados!");
                 GrantCombatJpOnly(attacker, 18);
                 return new CombatHitReport
                 {
@@ -1048,17 +1052,17 @@ namespace PlanetDiscover.Core.Combat
                 int reflected = Math.Max(1, (int)Math.Round(finalDmg * reflectPct));
                 attacker.CurrentHp = Math.Max(1, attacker.CurrentHp - reflected);
                 EmitDamagePopup(attacker, target, reflected, skill.Element);
-                CombatEventsLog.Add($"🛡 REFLEXO DE ARMADURA! {target.DisplayNameWithStars} refletiu {reflected} de dano em {attacker.DisplayNameWithStars}!");
+                CombatEventsLog.Add($"REFLEXO DE ARMADURA! {target.DisplayNameWithStars} refletiu {reflected} de dano em {attacker.DisplayNameWithStars}!");
             }
             if (isHeadshot)
-                CombatEventsLog.Add($"🎯 DANO NA CABEÇA! {attacker.DisplayNameWithStars} acertou {target.DisplayNameWithStars} ({finalDmg} dano · {impactRoll.BreakdownTag})!");
+                CombatEventsLog.Add($"DANO NA CABEÇA! {attacker.DisplayNameWithStars} acertou {target.DisplayNameWithStars} ({finalDmg} dano · {impactRoll.BreakdownTag})!");
 
             // Modificadores exclusivos das Magias de Tempo do Oráculo Quântico
             if (skill.QuantumTimeEffect == QuantumTimeEffectKind.TemporalEchoDoubleHit)
             {
                 int echoDmg = Math.Max(2, (int)Math.Round(finalDmg * 0.50f));
                 finalDmg += echoDmg;
-                CombatEventsLog.Add($"⏱ PULSO DO FUTURO PRÓXIMO! O golpe temporal repetiu +{echoDmg} de dano em {target.DisplayNameWithStars}!");
+                CombatEventsLog.Add($"PULSO DO FUTURO PRÓXIMO! O golpe temporal repetiu +{echoDmg} de dano em {target.DisplayNameWithStars}!");
             }
             else if (skill.QuantumTimeEffect == QuantumTimeEffectKind.TemporalCollapseUlt &&
                      (target.HasStatus(StatusEffectType.Slow) || target.HasStatus(StatusEffectType.Stop)))
@@ -1066,7 +1070,7 @@ namespace PlanetDiscover.Core.Combat
                 finalDmg *= 2;
                 var stopSt = target.Statuses.Find(s => s.Type == StatusEffectType.Stop);
                 if (stopSt != null) stopSt.RemainingSeconds += 8f;
-                CombatEventsLog.Add($"⏳ COLAPSO DA AMPULHETA! Dano DOBRADO ({finalDmg}) em alvo desacelerado/parado!");
+                CombatEventsLog.Add($"COLAPSO DA AMPULHETA! Dano DOBRADO ({finalDmg}) em alvo desacelerado/parado!");
             }
 
             target.CurrentHp = Math.Max(0, target.CurrentHp - finalDmg);
@@ -1093,7 +1097,7 @@ namespace PlanetDiscover.Core.Combat
                         target.Statuses.RemoveAll(s => s.Type == StatusEffectType.Slow);
                         ApplyStatus(target, StatusEffectType.Stop, 16f);
                         appliedStatusNow = StatusEffectType.Stop;
-                        CombatEventsLog.Add($"⏱ TEMPO CONGELADO! Slow escalou para STOP (múltiplos turnos) em {target.DisplayNameWithStars}!");
+                        CombatEventsLog.Add($"TEMPO CONGELADO! Slow escalou para STOP (múltiplos turnos) em {target.DisplayNameWithStars}!");
                     }
                     else
                     {
@@ -1105,7 +1109,7 @@ namespace PlanetDiscover.Core.Combat
                 {
                     ApplyStatus(target, StatusEffectType.Stop, skill.StatusDuration > 0f ? skill.StatusDuration : 20f);
                     appliedStatusNow = StatusEffectType.Stop;
-                    CombatEventsLog.Add($"⏱ PRISÃO DE ESTASE! {target.DisplayNameWithStars} ficou congelado fora do relógio por 3 turnos!");
+                    CombatEventsLog.Add($"PRISÃO DE ESTASE! {target.DisplayNameWithStars} ficou congelado fora do relógio por 3 turnos!");
                 }
                 else if (skill.InflictsStatus != StatusEffectType.None)
                 {
@@ -1167,7 +1171,8 @@ namespace PlanetDiscover.Core.Combat
                 isCritical: isCrit,
                 isHeadshot: isHeadshot,
                 isPoison: isPoisonHit,
-                skillId: skill.Id);
+                skillId: skill.Id,
+                attackArc: arc);
 
             return new CombatHitReport
             {
@@ -1223,12 +1228,12 @@ namespace PlanetDiscover.Core.Combat
                     {
                         int blkDmg = Math.Max(6, colDmg / 2);
                         blocker.CurrentHp = Math.Max(0, blocker.CurrentHp - blkDmg);
-                        CombatEventsLog.Add($"💥 COLISÃO DE ARREMESSO! {target.DisplayNameWithStars} colidiu contra {blocker.DisplayNameWithStars} (-{colDmg} / -{blkDmg} HP)!");
+                        CombatEventsLog.Add($"COLISÃO DE ARREMESSO! {target.DisplayNameWithStars} colidiu contra {blocker.DisplayNameWithStars} (-{colDmg} / -{blkDmg} HP)!");
                         if (blocker.CurrentHp <= 0) MarkUnitDowned(blocker);
                     }
                     else
                     {
-                        CombatEventsLog.Add($"💥 IMPACTO NA PAREDE! {target.DisplayNameWithStars} bateu no obstáculo pelo arremesso crítico (-{colDmg} HP)!");
+                        CombatEventsLog.Add($"IMPACTO NA PAREDE! {target.DisplayNameWithStars} bateu no obstáculo pelo arremesso crítico (-{colDmg} HP)!");
                     }
                     break;
                 }
@@ -1242,13 +1247,13 @@ namespace PlanetDiscover.Core.Combat
                     int fallDmg = Math.Max(12, (int)Math.Round(target.MaxHp * 0.10f * drop));
                     target.CurrentHp = Math.Max(0, target.CurrentHp - fallDmg);
                     extraDmg += fallDmg;
-                    CombatEventsLog.Add($"⬇ QUEDA POR CRÍTICO! {target.DisplayNameWithStars} caiu {drop} degraus (-{fallDmg} HP)!");
+                    CombatEventsLog.Add($"↓ QUEDA POR CRÍTICO! {target.DisplayNameWithStars} caiu {drop} degraus (-{fallDmg} HP)!");
                 }
             }
 
             if (tilesMoved > 0)
             {
-                string tag = isMonk ? "🥋 CRÍTICO DE MONK" : "💥 CRÍTICO";
+                string tag = isMonk ? "CRÍTICO DE MONK" : "CRÍTICO";
                 CombatEventsLog.Add($"{tag}: {attacker.DisplayNameWithStars} arremessou {target.DisplayNameWithStars} {tilesMoved} tile(s) ({knockbackMeters:0.1}m) para trás!");
             }
             return extraDmg;
@@ -1272,7 +1277,7 @@ namespace PlanetDiscover.Core.Combat
                 return;
             if (GearPassiveEffectsEngine.IsStatusBlockedByGear(target, type, _rng))
             {
-                CombatEventsLog.Add($"🛡 RESISTÊNCIA DE EQUIPAMENTO! {target.DisplayNameWithStars} resistiu a {type}!");
+                CombatEventsLog.Add($"RESISTÊNCIA DE EQUIPAMENTO! {target.DisplayNameWithStars} resistiu a {type}!");
                 return;
             }
 

@@ -102,7 +102,6 @@ Shader "PlanetDiscover/Environment/RealisticPlanet"
             // texturas e UnityPerMaterial: no HLSLINCLUDE do SubShader (iguais em todos os passes)
 
             // Converts any Object-Space direction into seamless equirectangular UV (0..1)
-            // Works on ANY existing 3D mesh shape regardless of legacy low-poly Atlas UVs!
             float2 DirToEquirectUV(float3 dirOS)
             {
                 float3 d = normalize(dirOS);
@@ -111,26 +110,86 @@ Shader "PlanetDiscover/Environment/RealisticPlanet"
                 return float2(u, v);
             }
 
-            // Blends 3 planar normal samples in Object Space for crisp micro-relief with zero seams
-            float3 SampleTriplanarNormalOS(float3 posOS, float3 normalOS, half scale, half tiling)
+            // Wrap-safe screen-space derivatives across the u=0/1 prime meridian so mipmaps NEVER blur at the seam!
+            void ComputeSeamlessEquirectGrad(float2 uv, out float2 duvdx, out float2 duvdy)
             {
-                float3 blend = pow(abs(normalOS), 4.0);
-                blend /= max(blend.x + blend.y + blend.z, 1e-5);
+                duvdx = ddx(uv);
+                duvdy = ddy(uv);
+                duvdx.x = frac(duvdx.x + 0.5) - 0.5;
+                duvdy.x = frac(duvdy.x + 0.5) - 0.5;
+            }
 
-                float2 uvX = posOS.zy * tiling * 0.5 + 0.5;
-                float2 uvY = posOS.xz * tiling * 0.5 + 0.5;
-                float2 uvZ = posOS.xy * tiling * 0.5 + 0.5;
+            // Lightweight 3D object-space value noise (zero UV seams, zero polar pinching) for 200m orbital close-up sharpness
+            float PD_Hash31(float3 p)
+            {
+                p = frac(p * float3(0.1031, 0.1030, 0.0973));
+                p += dot(p, p.yxz + 33.33);
+                return frac((p.x + p.y) * p.z);
+            }
 
-                half3 tx = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uvX), scale);
-                half3 ty = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uvY), scale);
-                half3 tz = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, uvZ), scale);
+            float PD_Noise3D(float3 p)
+            {
+                float3 i = floor(p);
+                float3 f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
 
-                // Whiteout-style object-space perturbation per axis
-                float3 nx = float3(normalOS.x, tx.y + normalOS.y, tx.x + normalOS.z);
-                float3 ny = float3(ty.x + normalOS.x, normalOS.y, ty.y + normalOS.z);
-                float3 nz = float3(tz.x + normalOS.x, tz.y + normalOS.y, normalOS.z);
+                float n000 = PD_Hash31(i + float3(0, 0, 0));
+                float n100 = PD_Hash31(i + float3(1, 0, 0));
+                float n010 = PD_Hash31(i + float3(0, 1, 0));
+                float n110 = PD_Hash31(i + float3(1, 1, 0));
+                float n001 = PD_Hash31(i + float3(0, 0, 1));
+                float n101 = PD_Hash31(i + float3(1, 0, 1));
+                float n011 = PD_Hash31(i + float3(0, 1, 1));
+                float n111 = PD_Hash31(i + float3(1, 1, 1));
 
-                return normalize(nx * blend.x + ny * blend.y + nz * blend.z);
+                float nx00 = lerp(n000, n100, f.x);
+                float nx10 = lerp(n010, n110, f.x);
+                float nx01 = lerp(n001, n101, f.x);
+                float nx11 = lerp(n011, n111, f.x);
+                float nxy0 = lerp(nx00, nx10, f.y);
+                float nxy1 = lerp(nx01, nx11, f.y);
+                return lerp(nxy0, nxy1, f.z);
+            }
+
+            float PD_PlanetMicroFbm(float3 dirOS)
+            {
+                float n1 = PD_Noise3D(dirOS * 110.0);
+                float n2 = PD_Noise3D(dirOS * 290.0 + float3(17.3, 9.1, 41.7));
+                return (n1 * 0.62 + n2 * 0.38) - 0.5;
+            }
+
+            // Samples the 4K equirectangular macro-normal aligned 1:1 to _BaseMap geology + blends 3D orbital micro-relief
+            float3 SampleAlignedSphericalNormalOS(float3 dirOS, float3 normalOS, float2 sphUV, float2 duvdx, float2 duvdy, half scale, half landWeight, out float microDetailVal)
+            {
+                half3 tMacro = UnpackNormalScale(SAMPLE_TEXTURE2D_GRAD(_BumpMap, sampler_BumpMap, sphUV, duvdx, duvdy), scale);
+
+                // Analytical spherical tangent basis: +sphT = east (+u), +sphB = south (+y_down image row), N = dirOS
+                float3 horiz = float3(-dirOS.z, 0.0, dirOS.x);
+                float horizLen = length(horiz);
+                float3 sphT = horizLen > 1e-4 ? (horiz / horizLen) : float3(1.0, 0.0, 0.0);
+                float3 sphB = normalize(cross(dirOS, sphT));
+
+                // Smooth pole guard so tangent frame never pinches at +/-90 deg latitude
+                float poleFade = smoothstep(0.975, 0.88, abs(dirOS.y));
+                tMacro.xy *= poleFade;
+
+                float3 macroOS = normalize(sphT * tMacro.x + sphB * tMacro.y + normalOS * max(tMacro.z, 0.25h));
+
+                // 3D micro-relief finite difference on the sphere tangent plane (razor-sharp at 150m-300m orbit!)
+                float eps = 0.0022;
+                float mC = PD_PlanetMicroFbm(dirOS);
+                float mT = PD_PlanetMicroFbm(normalize(dirOS + sphT * eps));
+                float mB = PD_PlanetMicroFbm(normalize(dirOS + sphB * eps));
+                microDetailVal = mC;
+
+                // Fade micro perturbation gently at extreme distance to prevent pixel-shimmering
+                float uvStep = max(length(duvdx), length(duvdy));
+                float closeRangeWeight = saturate(1.0 - smoothstep(0.0005, 0.0045, uvStep));
+                float microAmp = (0.12 + 0.36 * landWeight) * saturate(scale) * closeRangeWeight;
+
+                float dT = (mC - mT) * microAmp * 1.45;
+                float dB = (mC - mB) * microAmp * 1.45;
+                return normalize(macroOS + sphT * dT + sphB * dB);
             }
 
             Varyings vert(Attributes IN)
@@ -150,23 +209,31 @@ Shader "PlanetDiscover/Environment/RealisticPlanet"
             {
                 float3 dirOS = normalize(IN.posOS + float3(1e-5, 0.0, 0.0));
                 float2 sphUV = DirToEquirectUV(dirOS);
+                float2 duvdx, duvdy;
+                ComputeSeamlessEquirectGrad(sphUV, duvdx, duvdy);
 
-                // 1) Sample 2K Albedo (RGB) + Smoothness/Ocean Mask (A)
-                half4 baseSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, sphUV);
+                // 1) Sample 4K Seamless Albedo (RGB) + Physical Smoothness/Ocean Mask (A)
+                half4 baseSample = SAMPLE_TEXTURE2D_GRAD(_BaseMap, sampler_BaseMap, sphUV, duvdx, duvdy);
                 half3 albedo = baseSample.rgb * _BaseColor.rgb;
-
-                // Reusable per-planet color grading (saturation + contrast)
-                half lum = dot(albedo, half3(0.299h, 0.587h, 0.114h));
-                albedo = lerp(lum.xxx, albedo, _Saturation);
-                albedo = saturate((albedo - 0.5h) * _Contrast + 0.5h);
-
                 half smoothness = saturate(baseSample.a * _SmoothnessScale);
+                half landWeight = saturate(1.0h - smoothness * 0.88h);
 
-                // 2) Triplanar Object-Space Normal Map -> World Space (works on ANY original mesh shape!)
-                float3 nOS = SampleTriplanarNormalOS(IN.posOS, normalize(IN.normalOS), _BumpScale, _TriplanarTiling);
+                // 2) Aligned 4K Equirectangular Macro-Normal + Close-Range 3D Micro-Relief
+                float microDetailVal;
+                float3 nOS = SampleAlignedSphericalNormalOS(dirOS, normalize(IN.normalOS), sphUV, duvdx, duvdy, _BumpScale, landWeight, microDetailVal);
                 float3 N = normalize(TransformObjectToWorldNormal(nOS));
                 float3 Ngeo = normalize(IN.normalWS);
                 float3 V = normalize(IN.viewDirWS);
+
+                // Subtle close-range photographic micro-albedo breakup on solid terrain (keeps oceans silky!)
+                float uvStep = max(length(duvdx), length(duvdy));
+                float closeFade = saturate(1.0 - smoothstep(0.0006, 0.0040, uvStep));
+                albedo *= (1.0h + (half)(microDetailVal * 0.11 * closeFade) * landWeight);
+
+                // Per-planet color grading (saturation + contrast)
+                half lum = dot(albedo, half3(0.299h, 0.587h, 0.114h));
+                albedo = lerp(lum.xxx, albedo, _Saturation);
+                albedo = saturate((albedo - 0.5h) * _Contrast + 0.5h);
 
                 // 3) Sun-oriented space lighting (Day/Night terminator!)
                 float3 toSun = _SunWorldPos.xyz - IN.posWS;
@@ -175,48 +242,50 @@ Shader "PlanetDiscover/Environment/RealisticPlanet"
 
                 half ndlGeo = dot(Ngeo, L);
                 half ndlDetail = dot(N, L);
-                // Smooth terminator wrap so relief pops dramatically near twilight
-                half dayMask = smoothstep(-0.14h, 0.24h, ndlGeo);
-                half diffuse = saturate(ndlDetail * 0.92h + 0.08h) * dayMask;
+                half dayMask = smoothstep(-0.14h, 0.22h, ndlGeo);
+                half diffuse = saturate(ndlDetail * 0.94h + 0.06h) * dayMask;
 
-                // Subtle twilight warm scattering right along the terminator band
-                half twilight = exp(-pow((ndlGeo - 0.02h) * 5.2h, 2.0h)) * 0.28h;
-                half3 twilightCol = lerp(_AtmosphereColor.rgb, half3(1.0h, 0.48h, 0.18h), 0.45h);
+                // Realistic twilight atmospheric scattering along the terminator band (explicit squaring — zero pow(neg) NaN!)
+                half twBand = (ndlGeo - 0.015h) * 5.6h;
+                half twilight = exp(-(twBand * twBand)) * 0.32h;
+                half3 twilightCol = lerp(_AtmosphereColor.rgb, half3(1.0h, 0.46h, 0.16h), 0.52h);
 
-                // 4) Blinn-Phong / GGX-like specular glint on oceans, ice, crystal & metallic surfaces
+                // 4) Crisp Orbital Ocean/Ice/Crystal Specular Sun Glint (Fresnel-weighted)
                 float3 H = normalize(L + V);
                 half ndh = saturate(dot(N, H));
-                half specPower = lerp(12.0h, 140.0h, smoothness * smoothness);
-                half specStrength = lerp(0.06h, 0.85h, smoothness);
-                half spec = pow(ndh, specPower) * specStrength * dayMask;
+                half ndv = saturate(dot(Ngeo, V));
+                half invNdv = max(1.0h - ndv, 0.0001h);
+                half fresnelSpec = lerp(0.25h, 1.0h, invNdv * invNdv * invNdv);
+                half specPower = lerp(16.0h, 185.0h, smoothness * smoothness);
+                half specStrength = lerp(0.05h, 0.95h, smoothness) * fresnelSpec;
+                half spec = pow(max(ndh, 0.0001h), specPower) * specStrength * dayMask;
                 half3 specCol = lerp(half3(1.0h, 0.97h, 0.92h), albedo, _Metallic);
 
-                // 5) Swirling meteorological cloud layer + subtle cloud shadow on terrain
+                // 5) Swirling 4K meteorological cloud shadow + optional baked-in thin haze
                 float2 cloudUV = float2(frac(sphUV.x + _Time.y * _CloudSpeed), sphUV.y);
-                float2 shadowUV = float2(frac(cloudUV.x - 0.004), saturate(cloudUV.y - 0.003));
-                half4 cloudSample = SAMPLE_TEXTURE2D(_CloudMap, sampler_CloudMap, cloudUV);
+                float2 shadowUV = float2(frac(cloudUV.x - 0.0035), saturate(cloudUV.y - 0.0025));
+                half4 cloudSample = SAMPLE_TEXTURE2D_GRAD(_CloudMap, sampler_CloudMap, cloudUV, duvdx, duvdy);
                 half cloudAlpha = saturate(cloudSample.a * _CloudOpacity);
-                half cloudShadow = SAMPLE_TEXTURE2D(_CloudMap, sampler_CloudMap, shadowUV).a * _CloudOpacity * 0.48h;
+                half cloudShadow = SAMPLE_TEXTURE2D_GRAD(_CloudMap, sampler_CloudMap, shadowUV, duvdx, duvdy).a * saturate(_CloudOpacity * 1.45h + 0.18h) * 0.36h;
 
-                half3 surfaceLit = albedo * (_AmbientSpace + diffuse * (1.0h - cloudShadow) * 1.28h);
+                half3 surfaceLit = albedo * (_AmbientSpace + diffuse * (1.0h - cloudShadow) * 1.30h);
                 surfaceLit += spec * specCol * (1.0h - cloudAlpha * 0.85h);
-                surfaceLit += twilight * twilightCol * albedo;
+                surfaceLit += twilight * twilightCol * (albedo * 0.85h + 0.15h);
 
-                // Clouds are softly lit by the sun and darken smoothly on the night hemisphere
-                half3 cloudLit = cloudSample.rgb * _CloudTint.rgb * (_AmbientSpace * 0.65h + saturate(ndlGeo * 0.85h + 0.15h) * dayMask * 1.25h);
+                // Clouds are softly lit by the sun and warm slightly at the twilight terminator
+                half3 cloudSunCol = lerp(half3(1.0h, 0.99h, 0.97h), half3(1.0h, 0.72h, 0.48h), twilight * 1.6h);
+                half3 cloudLit = cloudSample.rgb * _CloudTint.rgb * (_AmbientSpace * 0.55h + saturate(ndlGeo * 0.88h + 0.12h) * dayMask * 1.24h * cloudSunCol);
                 half3 litCol = lerp(surfaceLit, cloudLit, cloudAlpha);
 
                 // 6) Night-side Cities / Bioluminescence / Volcanic Magma / Rift Emission
-                half3 emTex = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, sphUV).rgb;
-                half nightFactor = lerp(1.0h, smoothstep(0.18h, -0.22h, ndlGeo), _NightOnlyEmission);
-                // Even always-on lava/crystals glow slightly more dramatically on the dark hemisphere
-                half emissiveBoost = lerp(1.0h, 1.38h, smoothstep(0.20h, -0.25h, ndlGeo));
+                half3 emTex = SAMPLE_TEXTURE2D_GRAD(_EmissionMap, sampler_EmissionMap, sphUV, duvdx, duvdy).rgb;
+                half nightFactor = lerp(1.0h, smoothstep(0.16h, -0.20h, ndlGeo), _NightOnlyEmission);
+                half emissiveBoost = lerp(1.0h, 1.42h, smoothstep(0.20h, -0.25h, ndlGeo));
                 half3 emission = emTex * _EmissionColor.rgb * _EmissionStrength * nightFactor * emissiveBoost * (1.0h - cloudAlpha * 0.55h);
 
                 // 7) Rayleigh Atmospheric Fresnel Rim Scattering (strongest on the sunlit limb!)
-                half ndv = saturate(dot(Ngeo, V));
-                half fresnel = pow(1.0h - ndv, _AtmospherePower);
-                half sunRimWeight = saturate(ndlGeo * 0.72h + 0.38h);
+                half fresnel = pow(invNdv, _AtmospherePower);
+                half sunRimWeight = saturate(ndlGeo * 0.76h + 0.34h);
                 half3 atmosphere = _AtmosphereColor.rgb * fresnel * _AtmosphereIntensity * sunRimWeight;
 
                 half3 finalRgb = litCol + emission + atmosphere;

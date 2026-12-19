@@ -736,7 +736,7 @@ namespace PlanetDiscover.Presentation.UI
             return _confederatedPlanetTexCache;
         }
 
-        /// <summary>Mesmo albedo do planeta no mundo 3D (Planeta Confederado idx=27, Cosmos GLB primeiro, legado como reserva).</summary>
+        /// <summary>Mesmo visual 4K do planeta no mundo 3D (prefere _tex RGB opaco para o disco 2D do Atlas Estelar, sem transparência do canal Smoothness).</summary>
         public static Texture2D LoadPlanetTexture(int visualIdx)
         {
             if (visualIdx == 27)
@@ -744,11 +744,20 @@ namespace PlanetDiscover.Presentation.UI
 
             int idx = Mathf.Clamp(visualIdx, 1, 26);
             if (TexCache.TryGetValue(idx, out var t)) return t;
-            string cosmos = idx == 26 ? "Textures/Planets/Cosmos/planet_cosmos_jupiter" : $"Textures/Planets/Cosmos/planet_cosmos_{idx:00}";
             int legacy = ((idx - 1) % 11) + 1;
-            t = Resources.Load<Texture2D>(cosmos + "_albedo")
-                ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacy}_albedo")
-                ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacy}_tex");
+            if (idx <= 11)
+            {
+                t = Resources.Load<Texture2D>($"Textures/Planets/planet_{idx}_tex")
+                    ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{idx}_albedo");
+            }
+            else
+            {
+                string cosmos = idx == 26 ? "Textures/Planets/Cosmos/planet_cosmos_jupiter" : $"Textures/Planets/Cosmos/planet_cosmos_{idx:00}";
+                t = Resources.Load<Texture2D>(cosmos + "_tex")
+                    ?? Resources.Load<Texture2D>(cosmos + "_albedo")
+                    ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacy}_tex")
+                    ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacy}_albedo");
+            }
             TexCache[idx] = t;
             return t;
         }

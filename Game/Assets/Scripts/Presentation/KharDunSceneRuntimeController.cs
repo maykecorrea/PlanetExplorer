@@ -6570,7 +6570,7 @@ namespace PlanetDiscover.Presentation
             { InitStep("hud.saves"); if (sliced) { yield return null; _initSw.Restart(); } }
 
             if (_toastText != null) yield break;
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
 
             var cGo = new GameObject("KharDunPhase1HudCanvas");
             cGo.transform.SetParent(transform, false);

@@ -270,11 +270,12 @@ namespace PlanetDiscover.Core.NoZero
             if (IsTemporalRiftVoid(x, z)) return -9.5f;
             if (IsOpticFiberTrench(x, z)) return -4.2f;
 
+            // Borda aberta em declive suave até o abismo crepuscular do Horizonte Sem Fim (sem paredão!)
             float edgeX = Math.Max(0f, Math.Abs(x) - 170f);
             float edgeZ = Math.Max(0f, Math.Abs(z) - 180f);
-            float rim = (edgeX + edgeZ) * 0.35f;
-            float facets = (float)(Math.Sin(x * 0.06) * Math.Cos(z * 0.06) * 1.1 + Math.Cos((x - z) * 0.03) * 0.9);
-            return -5.4f + rim + facets;
+            float openDrop = Math.Min(4.5f, (edgeX + edgeZ) * 0.08f);
+            float facets = (float)(Math.Sin(x * 0.06) * Math.Cos(z * 0.06) * 0.95 + Math.Cos((x - z) * 0.03) * 0.75);
+            return -5.4f - openDrop + facets;
         }
 
         /// <summary>

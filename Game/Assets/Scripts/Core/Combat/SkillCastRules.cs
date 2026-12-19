@@ -862,6 +862,7 @@ namespace PlanetDiscover.Core.Combat
 
             var passiveSpec = AetherChroniclesCatalog.ResolveEffectivePassiveSpecForUnit(caster);
             float classPassiveFastCast = passiveSpec != null ? SanitizeNonNegative(passiveSpec.FastCastBonusPercent) : 0f;
+            float astralFastCast = SanitizeNonNegative(caster.ActiveAstralPassiveBonuses.FastCastBonusPercent);
 
             long dexDelta = (long)caster.Dexterity - CombatUnitState.BaseAttributeBaseline;
             float dexFastCast = dexDelta > 0L ? (float)Math.Min(0.20, dexDelta * 0.004) : 0f;
@@ -875,6 +876,7 @@ namespace PlanetDiscover.Core.Combat
 
             float rawSpeedMod = gearFastCast
                 + classPassiveFastCast
+                + astralFastCast
                 + dexFastCast
                 + speedFastCast
                 + hasteBonus

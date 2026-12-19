@@ -296,7 +296,7 @@ namespace PlanetDiscover.Presentation
             loreRt.offsetMin = Vector2.zero;
             loreRt.offsetMax = Vector2.zero;
             _lore = loreGo.AddComponent<Text>();
-            _lore.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _lore.font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             _lore.fontSize = 36;
             _lore.alignment = TextAnchor.MiddleCenter;
             _lore.horizontalOverflow = HorizontalWrapMode.Wrap;

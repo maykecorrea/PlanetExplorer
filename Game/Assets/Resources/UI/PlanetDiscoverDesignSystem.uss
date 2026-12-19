@@ -18,13 +18,14 @@
     flex-grow: 1;
     position: relative;
     color: #F2F6FC;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
 }
 
 .pd-root Label {
     color: #ECF3FC;
     font-size: 14px;
-    -unity-font-style: bold;
+    -unity-font-style: normal;
 }
 
 .pd-root Button {
@@ -2960,9 +2961,11 @@ Scroller .unity-repeat-button,
 }
 
 .pd-root Button.pd-prof-activate-qlm.pd-qlm--active #QlmLabel {
-    color: #F6FFFD;
-    -unity-text-outline-width: 0.8px;
-    -unity-text-outline-color: rgba(2, 34, 34, 0.92);
+    color: #F8FFFE;
+    -unity-font-style: bold;
+    -unity-text-outline-width: 1.25px;
+    -unity-text-outline-color: rgba(1, 18, 22, 0.98);
+    text-shadow: 0 2px 5px rgba(1, 10, 14, 0.98);
 }
 
 .pd-root Button.pd-prof-activate-qlm.pd-qlm--active:hover #QlmLabel {

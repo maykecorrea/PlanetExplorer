@@ -700,6 +700,15 @@ namespace PlanetDiscover.Presentation
             var vfxLayers = ResolveHeroVfxLayers();
             vfxLayers?.StartCastChannelLoop(s.SkillId, spec.CastAnimationSchool, s.Element, _activeCast.TotalCastSeconds, ResolveCastCircleRadius(s));
 
+            if (SamuraiFlameBladeRules.ShouldUseSamuraiFlame(Hero?.ArcanaClassId, s.SkillId))
+            {
+                var flamePal = SamuraiFlameBladeRules.ResolveForSkill(s.SkillId);
+                _scene?.HeroWeapon?.IgniteWeaponFlame(
+                    flamePal,
+                    SamuraiFlameBladeRules.ComputePreCastIgniteDuration(flamePal, _activeCast.TotalCastSeconds),
+                    isPreCastCharge: true);
+            }
+
             var castHud = ResolveHeroCastBarHud();
             castHud?.BeginCastDisplay(_activeCast, s.DisplayName, s.OwnerClassId);
 
@@ -734,6 +743,7 @@ namespace PlanetDiscover.Presentation
                 SkillCastRules.TryCancelCast(_activeCast, "aborted", out _);
             ResolveHeroCastBarHud()?.Hide();
             ResolveHeroVfxLayers()?.CancelCastChannelLoop();
+            _scene?.HeroWeapon?.ExtinguishWeaponFlame(0.20f);
             if (_scene != null)
                 HeroCastAnimBridge.CancelCast(_scene.HeroAnimator);
             ClearActiveCastState();
@@ -746,6 +756,7 @@ namespace PlanetDiscover.Presentation
             SfxBus.RaiseCastInterrupt(sid, school, HeroPos, reason ?? "");
             ResolveHeroCastBarHud()?.InterruptCastDisplay(reason ?? "");
             ResolveHeroVfxLayers()?.CancelCastChannelLoop();
+            _scene?.HeroWeapon?.ExtinguishWeaponFlame(0.20f);
             if (_scene != null)
                 HeroCastAnimBridge.CancelCast(_scene.HeroAnimator);
             ClearActiveCastState();
@@ -1103,7 +1114,8 @@ namespace PlanetDiscover.Presentation
 
             float impact = PlaySkillGesture(s.SkillId, tp, s.Element);
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
-            _scene.HeroWeapon?.TriggerWeaponSwingTrail(impact + 0.22f, spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1.0f), 1.35f);
+            if (!SamuraiFlameBladeRules.ShouldUseSamuraiFlame(Hero?.ArcanaClassId, s.SkillId))
+                _scene.HeroWeapon?.TriggerWeaponSwingTrail(impact + 0.22f, spec != null ? spec.PrimaryColor : new Color(0.35f, 0.92f, 1.0f), 1.35f);
             SkillCastStart?.Invoke(s.SkillId, d.Type, hp, tp);
             float groundY = _scene.CurrentHeroGroundY;
             var slot = s;
@@ -1235,7 +1247,19 @@ namespace PlanetDiscover.Presentation
             if (!IsUsableStrikeClip(clip)) clip = "Sword_and_Shield_Pack_sword and shield power up";
             var info = anim.PlayTimedAction(clip, HeroMotionState.MagicCast1, SkillImpactSeconds, skillId, face,
                 HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f);
-            return info.Valid ? info.ImpactSeconds : 0f;
+            float impact = info.Valid ? info.ImpactSeconds : 0f;
+            if (SamuraiFlameBladeRules.ShouldUseSamuraiFlame(Hero?.ArcanaClassId, skillId))
+            {
+                var flamePal = SamuraiFlameBladeRules.ResolveForSkill(skillId);
+                _scene.HeroWeapon?.TriggerVolumetricFlameSwing(flamePal, Mathf.Max(0.42f, impact + 0.30f));
+                if (Application.isPlaying)
+                {
+                    Vector3 fwd = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
+                    PlanetDiscover.Presentation.Vfx.VolumetricFlameVfxLibrary.SpawnShapeForPalette(
+                        flamePal, HeroPos, face ?? (HeroPos + fwd * 3.2f), 2.7f);
+                }
+            }
+            return impact;
         }
 
         // ===== Resolução de acerto =====

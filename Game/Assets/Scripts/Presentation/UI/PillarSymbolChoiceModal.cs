@@ -60,7 +60,7 @@ namespace PlanetDiscover.Presentation.UI
         public void EnsureBuilt()
         {
             if (_canvas != null) return;
-            _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             var cgo = new GameObject("PillarPuzzleCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             cgo.transform.SetParent(transform, false);
             _canvas = cgo.GetComponent<Canvas>();
