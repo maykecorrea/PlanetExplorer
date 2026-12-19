@@ -51,7 +51,11 @@ namespace PlanetDiscover.Presentation.Party
             clickCatcher.raycastTarget = true;
             var catcherBtn = clickCatcher.gameObject.AddComponent<Button>();
             catcherBtn.transition = Selectable.Transition.None;
-            catcherBtn.onClick.AddListener(() => AdvanceRequested?.Invoke());
+            catcherBtn.onClick.AddListener(() =>
+            {
+                if (_hasActiveChoices) { CompleteTyping(); return; }
+                AdvanceRequested?.Invoke();
+            });
 
             // Faixas de cinema
             var top = PartyUiKit.Solid(_root, "LetterboxTop", new Color(0f, 0f, 0f, 0.86f));
@@ -88,15 +92,16 @@ namespace PlanetDiscover.Presentation.Party
             // Dicas de tecla (pd-frame-keycap)
             var hints = PartyUiKit.Place(PartyUiKit.Rect(_box, "Hints"), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(0f, 14f), new Vector2(560f, 40f));
+            _hintsRt = hints;
             var hl = hints.gameObject.AddComponent<HorizontalLayoutGroup>();
             hl.spacing = 8; hl.childAlignment = TextAnchor.MiddleCenter; hl.childControlWidth = false; hl.childControlHeight = false;
             hl.childForceExpandWidth = false; hl.childForceExpandHeight = false;
             PartyUiKit.Keycap(hints, "F", 34f);
-            HintLabel(hints, "Avançar");
-            PartyUiKit.Keycap(hints, "Clique", 34f);
+            HintLabel(hints, PlanetDiscover.Core.LocalizationCatalog.T("Avançar", "Advance"));
+            PartyUiKit.Keycap(hints, PlanetDiscover.Core.LocalizationCatalog.T("Clique", "Click"), 34f);
             HintLabel(hints, "  ");
             PartyUiKit.Keycap(hints, "Esc", 34f);
-            HintLabel(hints, "Pular");
+            HintLabel(hints, PlanetDiscover.Core.LocalizationCatalog.T("Pular", "Skip"));
 
             _leftPortrait = BuildPortrait(_box, "PortraitLeft", true, out _leftRaw, out _leftFallback);
             _rightPortrait = BuildPortrait(_box, "PortraitRight", false, out _rightRaw, out _rightFallback);
@@ -192,8 +197,140 @@ namespace PlanetDiscover.Presentation.Party
             PartyUiInputGate.Set("dialogue", false);
         }
 
+        private static bool IsHeroLine(Chapter01DialogueLine line, string heroName)
+        {
+            if (line == null) return false;
+            string k = (line.PortraitKey ?? "").Trim();
+            if (string.Equals(k, "hero", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(k, "protagonist", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(k, "player", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (IsValeriusLine(line)) return false;
+            if (!string.IsNullOrEmpty(k)) return false;
+            string sp = (line.Speaker ?? "").Trim();
+            if (string.IsNullOrEmpty(sp)) return false;
+            if (!string.IsNullOrEmpty(heroName) && sp.StartsWith(heroName, StringComparison.OrdinalIgnoreCase)) return true;
+            return sp.StartsWith("Kael", StringComparison.OrdinalIgnoreCase)
+                || sp.StartsWith("Aelira", StringComparison.OrdinalIgnoreCase)
+                || sp.StartsWith("Herói", StringComparison.OrdinalIgnoreCase)
+                || sp.StartsWith("Hero", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private Transform _choicesRoot;
+        private RectTransform _hintsRt;
+        private bool _hasActiveChoices;
+
+        /// <summary>
+        /// Abre o modal cinematográfico AAA do Koor com botões de escolha (usado em diálogos interativos das Fases 3–6 e NPCs):
+        /// retrato sem moldura à esquerda, placa flutuante de nome, máquina de escrever anti-pulo (52 chars/s), voz e botões
+        /// estilizados logo abaixo do texto.
+        /// </summary>
+        public void ShowInteractiveDialogue(
+            string speaker,
+            string portraitKey,
+            string body,
+            System.Collections.Generic.IList<(string Label, Action OnClick)> choices,
+            Action onClose,
+            string closeLabel = null)
+        {
+            if (!IsOpen) Open();
+            EnsureChoicesRoot();
+            ClearChoices();
+
+            bool hasChoices = choices != null && choices.Count > 0;
+            _hasActiveChoices = true;
+            _onInteractiveClosed = onClose;
+            if (_box != null)
+                _box.sizeDelta = new Vector2(1180f, hasChoices ? 328f : 268f);
+
+            var line = new Chapter01DialogueLine
+            {
+                Speaker = speaker ?? "",
+                PortraitKey = portraitKey ?? "",
+                Text = body ?? ""
+            };
+            ShowLineInternal(line, 0, 0, hasChoicesArea: true);
+
+            if (choices != null)
+            {
+                for (int i = 0; i < choices.Count; i++)
+                {
+                    var captured = choices[i].OnClick;
+                    AddChoiceButton(choices[i].Label, () => captured?.Invoke(), isClose: false);
+                }
+            }
+            AddChoiceButton(
+                string.IsNullOrEmpty(closeLabel) ? PlanetDiscover.Core.LocalizationCatalog.T("Fechar [Esc]", "Close [Esc]") : closeLabel,
+                () => { Close(); onClose?.Invoke(); },
+                isClose: true);
+
+            if (_choicesRoot != null) _choicesRoot.gameObject.SetActive(true);
+            if (_hintsRt != null) _hintsRt.gameObject.SetActive(false);
+        }
+
+        private void EnsureChoicesRoot()
+        {
+            if (_choicesRoot != null || _box == null) return;
+            var go = new GameObject("InteractiveChoices", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            go.transform.SetParent(_box, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(0f, 0f);
+            rt.anchorMax = new Vector2(1f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.offsetMin = new Vector2(250f, 18f);
+            rt.offsetMax = new Vector2(-46f, 66f);
+            var hlg = go.GetComponent<HorizontalLayoutGroup>();
+            hlg.spacing = 12f;
+            hlg.childAlignment = TextAnchor.MiddleRight;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = true;
+            _choicesRoot = go.transform;
+            go.SetActive(false);
+        }
+
+        private void ClearChoices()
+        {
+            if (_choicesRoot == null) return;
+            for (int i = _choicesRoot.childCount - 1; i >= 0; i--)
+                Destroy(_choicesRoot.GetChild(i).gameObject);
+        }
+
+        private void AddChoiceButton(string label, Action onClick, bool isClose)
+        {
+            if (_choicesRoot == null) return;
+            var go = new GameObject("ChoiceBtn", typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            go.transform.SetParent(_choicesRoot, false);
+            var le = go.GetComponent<LayoutElement>();
+            le.minWidth = isClose ? 154f : 200f;
+            le.preferredHeight = 44f;
+            le.flexibleWidth = isClose ? 0f : 1f;
+            var img = go.GetComponent<Image>();
+            img.color = isClose ? new Color(0.16f, 0.06f, 0.09f, 0.94f) : new Color(0.06f, 0.14f, 0.26f, 0.96f);
+            var outl = go.AddComponent<Outline>();
+            outl.effectColor = isClose ? new Color(0.88f, 0.36f, 0.44f, 0.85f) : new Color(0.94f, 0.78f, 0.36f, 0.88f);
+            outl.effectDistance = new Vector2(1.5f, -1.5f);
+            var btn = go.GetComponent<Button>();
+            btn.targetGraphic = img;
+            btn.onClick.AddListener(() => onClick?.Invoke());
+            var lbl = PartyUiKit.Label(go.transform, "Lbl", label ?? "", PartyUiKit.BodyFont, 16,
+                isClose ? new Color(1.00f, 0.86f, 0.88f, 1f) : new Color(1.00f, 0.96f, 0.84f, 1f),
+                TextAnchor.MiddleCenter, FontStyle.Bold);
+            PartyUiKit.Stretch((RectTransform)lbl.transform, 14, 2, 14, 2);
+        }
+
         /// <summary>Mostra uma fala (index/total para o contador).</summary>
         public void ShowLine(Chapter01DialogueLine line, int index, int total)
+        {
+            _hasActiveChoices = false;
+            if (_choicesRoot != null) _choicesRoot.gameObject.SetActive(false);
+            if (_hintsRt != null) _hintsRt.gameObject.SetActive(true);
+            if (_box != null) _box.sizeDelta = new Vector2(1180f, 236f);
+            ShowLineInternal(line, index, total, hasChoicesArea: false);
+        }
+
+        private void ShowLineInternal(Chapter01DialogueLine line, int index, int total, bool hasChoicesArea)
         {
             if (line == null) return;
             if (!IsOpen) Open();
@@ -202,33 +339,39 @@ namespace PlanetDiscover.Presentation.Party
             _visibleChars = 0f;
             _counterText.text = total > 0 ? $"{index + 1}/{total}" : "";
 
-            bool narrator = line.Speaker == "Crônicas de ANU";
+            bool narrator = string.Equals(line.Speaker, "Crônicas de ANU", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(line.PortraitKey, "narrator", StringComparison.OrdinalIgnoreCase)
+                || string.IsNullOrWhiteSpace(line.Speaker);
             bool isValerius = IsValeriusLine(line);
-            bool isHero = !narrator && !isValerius;
+            bool isHero = !narrator && IsHeroLine(line, _heroName);
+            bool isNpcLeft = !narrator && !isHero;
 
-            Texture leftTex = isValerius
-                ? (_valeriusTex ?? CharacterPortraitView.LoadForDialogueSpeaker(line.PortraitKey, line.Speaker, fallbackToHero: false))
+            Texture leftTex = isNpcLeft
+                ? (isValerius && _valeriusTex != null
+                    ? _valeriusTex
+                    : CharacterPortraitView.LoadForDialogueSpeaker(line.PortraitKey, line.Speaker, fallbackToHero: false))
                 : null;
             Texture rightTex = isHero
                 ? (CharacterPortraitView.LoadForDialogueSpeaker(line.PortraitKey, line.Speaker, fallbackToHero: false) ?? _heroTex ?? CharacterPortraitView.LoadPreferred("hero"))
                 : null;
 
-            _leftPortrait.gameObject.SetActive(isValerius);
+            _leftPortrait.gameObject.SetActive(isNpcLeft);
             _rightPortrait.gameObject.SetActive(isHero);
-            ApplyPortrait(_leftRaw, _leftFallback, leftTex, "V");
+            string npcInit = !string.IsNullOrWhiteSpace(CurrentSpeaker) ? CurrentSpeaker.Trim().Substring(0, 1).ToUpperInvariant() : "V";
+            ApplyPortrait(_leftRaw, _leftFallback, leftTex, npcInit);
             ApplyPortrait(_rightRaw, _rightFallback, rightTex, string.IsNullOrEmpty(_heroName) ? "K" : _heroName.Substring(0, 1));
 
             _namePlate.gameObject.SetActive(true);
             _nameText.text = narrator ? "Crônicas de ANU" : CurrentSpeaker;
             Color accent = narrator
                 ? GlobalCosmicChatTheme.NarratorAccentIndigo
-                : (isValerius ? GlobalCosmicChatTheme.MentorAccentGold : GlobalCosmicChatTheme.HeroAccentCyan);
+                : (isNpcLeft ? GlobalCosmicChatTheme.MentorAccentGold : GlobalCosmicChatTheme.HeroAccentCyan);
             _boxChrome?.SetAccent(accent);
             if (_namePlateBorder != null)
                 _namePlateBorder.color = new Color(accent.r, accent.g, accent.b, 0.90f);
             _nameText.color = narrator
                 ? GlobalCosmicChatTheme.SpeakerGoldText
-                : (isValerius ? GlobalCosmicChatTheme.SpeakerGoldText : GlobalCosmicChatTheme.SpeakerCyanText);
+                : (isNpcLeft ? GlobalCosmicChatTheme.SpeakerGoldText : GlobalCosmicChatTheme.SpeakerCyanText);
             var npRt = _namePlate;
             if (isHero)
             {
@@ -236,7 +379,7 @@ namespace PlanetDiscover.Presentation.Party
                 npRt.pivot = new Vector2(1f, 0.5f);
                 npRt.anchoredPosition = new Vector2(-240f, 0f);
             }
-            else if (isValerius)
+            else if (isNpcLeft)
             {
                 npRt.anchorMin = npRt.anchorMax = new Vector2(0f, 1f);
                 npRt.pivot = new Vector2(0f, 0.5f);
@@ -250,9 +393,10 @@ namespace PlanetDiscover.Presentation.Party
             }
 
             var bodyRt = (RectTransform)_bodyText.transform;
-            float l = isValerius ? 250f : 70f, r = isHero ? 250f : 70f;
+            float l = isNpcLeft ? 250f : 70f, r = isHero ? 250f : 70f;
             if (narrator) { l = 120f; r = 120f; }
-            bodyRt.offsetMin = new Vector2(l, 58f);
+            float bottomPad = hasChoicesArea ? 78f : 58f;
+            bodyRt.offsetMin = new Vector2(l, bottomPad);
             bodyRt.offsetMax = new Vector2(-r, -46f);
             _bodyText.fontStyle = narrator ? FontStyle.Italic : FontStyle.Normal;
             _bodyText.alignment = narrator ? TextAnchor.UpperCenter : TextAnchor.UpperLeft;
@@ -302,6 +446,8 @@ namespace PlanetDiscover.Presentation.Party
             }
         }
 
+        private Action _onInteractiveClosed;
+
         private void Update()
         {
             if (!IsOpen) return;
@@ -309,11 +455,22 @@ namespace PlanetDiscover.Presentation.Party
             if (Time.unscaledTime - _openedAt < 0.25f) return;
             if (DesktopInputRouter.WasCloseModalPressed())
             {
+                if (_hasActiveChoices)
+                {
+                    var cb = _onInteractiveClosed;
+                    _onInteractiveClosed = null;
+                    Close();
+                    cb?.Invoke();
+                    return;
+                }
                 SkipRequested?.Invoke();
                 return;
             }
             if (DesktopInputRouter.WasInteractOrConfirmPressed())
+            {
+                if (_hasActiveChoices) { CompleteTyping(); return; }
                 AdvanceRequested?.Invoke();
+            }
         }
 
         private void OnDisable()

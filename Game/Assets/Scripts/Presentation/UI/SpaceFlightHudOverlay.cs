@@ -1830,11 +1830,28 @@ namespace PlanetDiscover.Presentation.UI
             };
             _shortcutsBar.Add(_tutorialBtn);
 
-            _settingsBtn = CreateHudButton("⚙", new Color(0.12f, 0.20f, 0.36f, 0.94f));
+            _settingsBtn = CreateHudButton(string.Empty, new Color(0.12f, 0.20f, 0.36f, 0.94f));
             _settingsBtn.name = "SpaceBtnSettings";
             _settingsBtn.style.height = 34;
             _settingsBtn.style.width = 36;
             _settingsBtn.style.marginRight = 6;
+            _settingsBtn.style.alignItems = Align.Center;
+            _settingsBtn.style.justifyContent = Justify.Center;
+            var gearTex = SpaceFlightTutorialOverlay.LoadTutorialTexture(SpaceFlightTutorialOverlay.IconSettingsGear);
+            if (gearTex != null)
+            {
+                var gearIcon = new VisualElement();
+                gearIcon.pickingMode = PickingMode.Ignore;
+                gearIcon.style.width = 22;
+                gearIcon.style.height = 22;
+                gearIcon.style.backgroundImage = new StyleBackground(gearTex);
+                gearIcon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+                _settingsBtn.Add(gearIcon);
+            }
+            else
+            {
+                _settingsBtn.text = "CFG";
+            }
             _settingsBtn.clicked += () => _onOpenSettings?.Invoke();
             _shortcutsBar.Add(_settingsBtn);
 

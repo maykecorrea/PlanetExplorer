@@ -307,7 +307,7 @@ namespace PlanetDiscover.Core.Items
             int maxByGold = inventory != null ? Math.Max(0, inventory.Gold / unitPrice) : maxByStock;
 
             int maxByWeight = maxByStock;
-            if (inventory != null && row.Definition != null && row.Definition.Weight > 0.0001f)
+            if (inventory != null && !inventory.InfiniteBackpack && row.Definition != null && row.Definition.Weight > 0.0001f)
             {
                 float freeWeight = Math.Max(0f, inventory.MaxWeight - inventory.CurrentWeight);
                 maxByWeight = Math.Max(0, (int)Math.Floor(freeWeight / row.Definition.Weight));
@@ -427,7 +427,8 @@ namespace PlanetDiscover.Core.Items
 
         public static void ComputeBackpackCellUsage(InventorySystem inventory, out int usedCells, out int totalCells)
         {
-            totalCells = InventorySystem.GridColumns * InventorySystem.GridRows;
+            int rows = inventory != null ? inventory.EffectiveGridRows : InventorySystem.GridRows;
+            totalCells = InventorySystem.GridColumns * rows;
             usedCells = 0;
             if (inventory?.GridPlacements == null) return;
             for (int i = 0; i < inventory.GridPlacements.Count; i++)

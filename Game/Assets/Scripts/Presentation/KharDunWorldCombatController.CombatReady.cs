@@ -24,28 +24,33 @@ namespace PlanetDiscover.Presentation
             if (ha == null && pa == null) return;
 
             bool signal = false;
+            bool anyHostileNearby = false;
+            bool tookDamage = false;
             if (_heroDeathTimer <= 0f && Hero != null)
             {
                 int hp = Hero.CurrentHp;
-                if (_combatReadyLastHp >= 0 && hp < _combatReadyLastHp) signal = true; // levou dano
+                if (_combatReadyLastHp >= 0 && hp < _combatReadyLastHp) tookDamage = true; // levou dano
                 _combatReadyLastHp = hp;
 
-                signal |= HasLiveTarget;
-                signal |= _sinceLastBasic <= 1.5f;
-                signal |= ExternalCombatSignal();
-                if (!signal)
+                Vector3 hpos = HeroPos;
+                float r2 = HeroCombatReadyRules.AggroSenseMeters * HeroCombatReadyRules.AggroSenseMeters;
+                for (int i = 0; i < _enemies.Count; i++)
                 {
-                    Vector3 hpos = HeroPos;
-                    float r2 = HeroCombatReadyRules.AggroSenseMeters * HeroCombatReadyRules.AggroSenseMeters;
-                    for (int i = 0; i < _enemies.Count; i++)
-                    {
-                        var e = _enemies[i];
-                        if (!IsAlive(e) || e.T == null) continue;
-                        if (e.State != EnemyState.Chase && e.State != EnemyState.Attack) continue;
-                        Vector3 d = e.T.position - hpos; d.y = 0f;
-                        if (d.sqrMagnitude <= r2) { signal = true; break; }
-                    }
+                    var e = _enemies[i];
+                    if (!IsAlive(e) || e.T == null) continue;
+                    if (e.State != EnemyState.Chase && e.State != EnemyState.Attack) continue;
+                    Vector3 d = e.T.position - hpos; d.y = 0f;
+                    if (d.sqrMagnitude <= r2) { anyHostileNearby = true; break; }
                 }
+
+                signal = tookDamage || HasLiveTarget || anyHostileNearby || ExternalCombatSignal();
+                if (!signal && _sinceLastBasic <= 1.5f && (HasLiveTarget || anyHostileNearby))
+                    signal = true;
+
+                // Vitória limpa (sem alvo vivo, sem inimigo agressivo por perto e fora de engajamento):
+                // reduz a cauda residual para sair rapidamente da postura de combate ao invés de ficar 5.5s em guarda pós-batalha.
+                if (!signal && _combatReadyLinger > 0.55f)
+                    _combatReadyLinger = 0.55f;
             }
             else
             {

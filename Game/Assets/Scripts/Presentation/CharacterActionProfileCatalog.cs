@@ -381,6 +381,7 @@ namespace PlanetDiscover.Presentation
     {
         private static readonly Dictionary<string, CharacterMotionProfile> _profiles =
             new Dictionary<string, CharacterMotionProfile>(StringComparer.OrdinalIgnoreCase);
+        private static CharacterMotionProfile _specialCosmicMageProfile;
         private static readonly Dictionary<string, SkillChoreographySpec> _skills =
             new Dictionary<string, SkillChoreographySpec>(StringComparer.OrdinalIgnoreCase);
         private static bool _initialized;
@@ -398,8 +399,13 @@ namespace PlanetDiscover.Presentation
         public static CharacterMotionProfile GetProfile(string id)
         {
             EnsureInitialized();
-            if (!string.IsNullOrEmpty(id) && _profiles.TryGetValue(id, out var p))
-                return p;
+            if (!string.IsNullOrEmpty(id))
+            {
+                if (_profiles.TryGetValue(id, out var p))
+                    return p;
+                if (string.Equals(id.Trim(), "arconte_eter", StringComparison.OrdinalIgnoreCase) && _specialCosmicMageProfile != null)
+                    return _specialCosmicMageProfile;
+            }
             return _profiles["hero_prince_anu"];
         }
 
@@ -551,8 +557,10 @@ namespace PlanetDiscover.Presentation
                 bool avatarFemale = preset.StartsWith("F", StringComparison.OrdinalIgnoreCase);
 
                 modelResourcePath = "Models/Characters/Avatars/Avatar_" + preset;
-                if (!string.IsNullOrWhiteSpace(unit.ArcanaClassId) && _profiles.ContainsKey(unit.ArcanaClassId))
-                    profileId = unit.ArcanaClassId;
+                if (!string.IsNullOrWhiteSpace(unit.ArcanaClassId)
+                    && (_profiles.ContainsKey(unit.ArcanaClassId)
+                        || string.Equals(unit.ArcanaClassId.Trim(), "arconte_eter", StringComparison.OrdinalIgnoreCase)))
+                    profileId = unit.ArcanaClassId.Trim();
                 else
                     profileId = avatarFemale ? "hero_princess_anu" : "hero_prince_anu";
                 return;
@@ -632,8 +640,10 @@ namespace PlanetDiscover.Presentation
             }
 
             // 2. Fallback para unidades genéricas ou prévia direta de classe
-            if (!string.IsNullOrEmpty(unit.ArcanaClassId) && _profiles.ContainsKey(unit.ArcanaClassId))
-                return unit.ArcanaClassId;
+            if (!string.IsNullOrEmpty(unit.ArcanaClassId)
+                && (_profiles.ContainsKey(unit.ArcanaClassId)
+                    || string.Equals(unit.ArcanaClassId.Trim(), "arconte_eter", StringComparison.OrdinalIgnoreCase)))
+                return unit.ArcanaClassId.Trim();
 
             switch (unit.ActiveJob)
             {
@@ -1026,6 +1036,31 @@ namespace PlanetDiscover.Presentation
                 "Sword_and_Shield_Pack_sword and shield idle", "ANDARDOHEROI1", "Running",
                 "Sword_and_Shield_Pack_sword and shield power up", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3", "magiasummoner", "magiasummoner",
                 1.02f, 1.08f, 0.96f, -4f, 0.30f, "Arcano XXI (O Mundo) — síntese suprema unindo espada soberana e energia cósmica.");
+
+            // Classe Especial Secreta (23ª classe — fora de _profiles para preservar os 34 perfis base)
+            _specialCosmicMageProfile = new CharacterMotionProfile
+            {
+                ProfileId = "arconte_eter",
+                DisplayName = "Arconte do Éter",
+                ModelResourcePath = "Models/Characters/Classes/Class_21_NucleoPrimordial",
+                IdleClip = "Idle_Authored_arconte_eter",
+                IdleClipFallback = CharacterIdlePersonalityCatalog.IdleParadoMasculino,
+                CombatIdleClip = "ClassAnim_Stance_PsionicLevitate_M",
+                WalkClip = "ANDARDOHEROI1",
+                RunClip = "Running",
+                Attack1Clip = "ClassAnim_Combo_PsionicWave_3",
+                Attack2Clip = "ClassAnim_Spell_ChronoAstrolabe",
+                Attack3Clip = "ClassAnim_Spell_CosmicSummon",
+                CastDefaultClip = "ClassAnim_Spell_CosmicSummon",
+                AfkClip = "Idle_Authored_arconte_eter",
+                VictoryClip = "COMEMORACAO",
+                Attack1Speed = 1.04f,
+                Attack2Speed = 1.08f,
+                Attack3Speed = 1.00f,
+                SpineLeanDegrees = -5f,
+                StrikeLungeMeters = 0.22f,
+                PhilosophySignature = "Classe Secreta (Arconte do Éter) — postura de asas cósmicas assimétricas canalizando meteoros astrais."
+            };
         }
 
         // Idles autorados por classe (Blender, docs/hero_pose_pipeline): IdleClip = Idle_Authored_<id>, fallback = idle antigo.
@@ -1124,10 +1159,10 @@ namespace PlanetDiscover.Presentation
             AddSkill("saq_charm", "Capoeira_Pack_au", MagicArtEffectPattern.RoseStardustCharm, Hex("#FF6EB4"), Hex("#FFE08A"), 1.10f, 0.36f, 1.1f, 0.05f);
 
             // 7. Luminar (7 skills únicas)
-            AddSkill("lum_cure",    "Magic Heal", MagicArtEffectPattern.SolarEclipseCureColumn, Hex("#FFF4B8"), Hex("#52FFB8"), 1.0f, 0.38f, 1.15f, 0.06f);
+            AddSkill("lum_cure",    "Magic Heal", MagicArtEffectPattern.SolarEclipseCureColumn, Hex("#FFE47A"), Hex("#7CEEFF"), 1.0f, 0.38f, 1.15f, 0.06f);
             AddSkill("lum_raise",   "REVIVE", MagicArtEffectPattern.AuroraWingsResurrect, Hex("#FFFDF0"), Hex("#FFD75E"), 0.92f, 0.50f, 1.35f, 0.12f);
             AddSkill("lum_reraise", "blessing", MagicArtEffectPattern.PhoenixEmberReraise, Hex("#FFFFFF"), Hex("#FF9E42"), 1.05f, 0.40f, 1.1f, 0.08f);
-            AddSkill("lum_regen",   "QUANDORECEBEACURA", MagicArtEffectPattern.JadePollenCross, Hex("#38F2A6"), Hex("#FFF29C"), 1.0f, 0.36f, 1.15f, 0.04f);
+            AddSkill("lum_regen",   "QUANDORECEBEACURA", MagicArtEffectPattern.JadePollenCross, Hex("#22F288"), Hex("#9BFF52"), 1.0f, 0.36f, 1.18f, 0.06f);
             AddSkill("lum_prot",    "Sword_and_Shield_Pack_sword and shield casting", MagicArtEffectPattern.ConcentricAegisDome, Hex("#F5C747"), Hex("#C8DCFF"), 1.0f, 0.40f, 1.25f, 0.08f);
             AddSkill("lum_esuna",   "magic cast 1", MagicArtEffectPattern.LuminarPrismEsuna, Hex("#FFFFFF"), Hex("#7CEBFF"), 1.12f, 0.34f, 1.15f, 0.06f);
             AddSkill("lum_holy",    "magiasummoner", MagicArtEffectPattern.SolarOrbsHolyPillar, Hex("#FFF6C4"), Hex("#FFD03B"), 0.86f, 0.56f, 1.55f, 0.28f);

@@ -576,13 +576,13 @@ namespace PlanetDiscover.Presentation
                 input.Afterburner = kb.bKey.isPressed || CombatState.IsWarpSurgeActive || ActiveUniqueSkills.BonusSpeedMult > 1.08f;
                 input.Brake = kb.xKey.isPressed;
 
-                // Atalhos das 2 a 6 Habilidades Únicas exclusivas da Nave Pilotada ([1]..[6]) + Mina Cósmica [7] + [H] + Campanha Cósmica [K]
-                if (kb.digit1Key.wasPressedThisFrame) TriggerUniqueShipSkill(1);
-                if (kb.digit2Key.wasPressedThisFrame) TriggerUniqueShipSkill(2);
-                if (kb.digit3Key.wasPressedThisFrame) TriggerUniqueShipSkill(3);
-                if (kb.digit4Key.wasPressedThisFrame) TriggerUniqueShipSkill(4);
-                if (kb.digit5Key.wasPressedThisFrame) TriggerUniqueShipSkill(5);
-                if (kb.digit6Key.wasPressedThisFrame) TriggerUniqueShipSkill(6);
+                // Sistema clássico de armas da Nave-Mãe ANU ([1] Laser, [2] Mísseis, [3] Escudo, [4] Turbo, [5] Regen IA, [6]/[TAB] Dobra, [7] Mina) + [H] + [K]
+                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.LaserTwin);
+                if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.MissileSalvo);
+                if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.ForceFieldOvercharge);
+                if (kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.WarpSurge);
+                if (kb.digit5Key.wasPressedThisFrame || kb.numpad5Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.RegenAiPulse);
+                if (kb.digit6Key.wasPressedThisFrame || kb.numpad6Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.QuantumWarp);
                 if (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.CosmicMine);
                 if (kb.hKey.wasPressedThisFrame) DetonateAllActiveMinesRemotely();
                 if (kb.kKey.wasPressedThisFrame) OnCosmicStoryModalRequested?.Invoke();

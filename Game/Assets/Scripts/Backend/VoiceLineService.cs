@@ -226,10 +226,21 @@ namespace PlanetDiscover.Backend
         public static AudioClip LoadDropInVoiceClip(string resourceClipKey)
         {
             if (string.IsNullOrWhiteSpace(resourceClipKey)) return null;
-            return Resources.Load<AudioClip>("Audio/Voices/" + resourceClipKey)
-                ?? Resources.Load<AudioClip>("Audio/Bosses/" + resourceClipKey)
-                ?? Resources.Load<AudioClip>("Audio/VaelMora/" + resourceClipKey)
-                ?? Resources.Load<AudioClip>("Audio/KharDun/" + resourceClipKey);
+            if (!LocalizationCatalog.IsPortuguese(LocalizationCatalog.ActiveLanguage)
+                && !resourceClipKey.EndsWith("_en", StringComparison.OrdinalIgnoreCase))
+            {
+                var localizedClip = LoadDropInVoiceClipExact(resourceClipKey + "_en");
+                if (localizedClip != null) return localizedClip;
+            }
+            return LoadDropInVoiceClipExact(resourceClipKey);
+        }
+
+        private static AudioClip LoadDropInVoiceClipExact(string key)
+        {
+            return Resources.Load<AudioClip>("Audio/Voices/" + key)
+                ?? Resources.Load<AudioClip>("Audio/Bosses/" + key)
+                ?? Resources.Load<AudioClip>("Audio/VaelMora/" + key)
+                ?? Resources.Load<AudioClip>("Audio/KharDun/" + key);
         }
 
         private void PlayLineInternal(string characterId, string text, string resourceClipKey, float volume, Action<bool, string> onComplete)

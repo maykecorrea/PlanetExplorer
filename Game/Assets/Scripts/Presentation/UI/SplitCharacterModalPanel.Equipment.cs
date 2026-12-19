@@ -1816,10 +1816,14 @@ namespace PlanetDiscover.Presentation.UI
                 _heroStage?.RefreshEquippedLoadout(_unit);
                 RefreshActiveTabContent();
             }
-            else if (!string.IsNullOrEmpty(msg))
+            else
             {
-                _equipDrawerErrorMessage = msg;
-                _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.2f);
+                string errMsg = string.IsNullOrEmpty(msg)
+                    ? PlanetDiscover.Core.LocalizationCatalog.T("Não foi possível equipar este item.", "Could not equip this item.")
+                    : msg;
+                _equipDrawerErrorMessage = errMsg;
+                PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, _inventory ?? ResolveSession()?.Inventory, errMsg, isUnequip: false);
+                _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.2f);
                 RefreshActiveTabContent();
             }
         }
@@ -1828,6 +1832,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_unit == null) return;
             var inv = _inventory ?? ResolveSession()?.Inventory;
+            string currentEquippedId = EquipmentManager.GetEquippedItemId(_unit, slot);
             if (EquipmentManager.UnequipSlot(_unit, slot, inv, out string msg))
             {
                 _equipDrawerErrorMessage = "";
@@ -1841,10 +1846,16 @@ namespace PlanetDiscover.Presentation.UI
                     _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.8f);
                 RefreshActiveTabContent();
             }
-            else if (!string.IsNullOrEmpty(msg))
+            else
             {
-                _equipDrawerErrorMessage = msg;
-                _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.4f);
+                string errMsg = string.IsNullOrEmpty(msg)
+                    ? PlanetDiscover.Core.LocalizationCatalog.T("Não foi possível desequipar este item.", "Could not unequip this item.")
+                    : msg;
+                _equipDrawerErrorMessage = errMsg;
+                PotionActivationAlertModal.ShowEquipmentActionBlocked(
+                    !string.IsNullOrEmpty(currentEquippedId) ? ItemCatalog.Get(currentEquippedId) : null,
+                    _unit, inv, errMsg, isUnequip: true);
+                _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
                 RefreshActiveTabContent();
             }
         }

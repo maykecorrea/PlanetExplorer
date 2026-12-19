@@ -228,7 +228,6 @@ namespace PlanetDiscover.Presentation
             SyncArcanaClassPassives(force: true);
             BuildEnemiesFromSockets();
             SpawnCrabBossIfNeeded();
-            EnsureRetroactiveGenesisReward(); // feat/boss-genese: save que já venceu o Boss recebe a relíquia/skill
             if (Application.isPlaying) EnsureUi();
             if (Application.isPlaying) SkillWorldVfx.PrewarmCombatPools(); // DS-11: VFX do combate sem Instantiate no 1º golpe
             if (Application.isPlaying)
@@ -333,9 +332,10 @@ namespace PlanetDiscover.Presentation
             if (socketsRoot == null) return;
 
             EnsureCenarioCScarabGeneralSpawned(socketsRoot);
+            EnsureCenarioCCrystalBeetleAlphaSpawned(socketsRoot);
 
             // Candidatos: qualquer visual de inimigo pelo NOME (não só quem tem Animator). O caranguejo de lava
-            // (monster_devorador_crosta) e o Escaravelho General (monster_escaravelho_general) são registrados aqui.
+            // (monster_devorador_crosta), o Escaravelho General e o Besouro de Cristal são registrados aqui.
             Transform[] candidates = CollectEnemyVisualCandidates();
             bool anyEnemyColliderConverted = false;
             for (int i = 0; i < candidates.Length; i++)
@@ -363,11 +363,16 @@ namespace PlanetDiscover.Presentation
                 if (!isEncounter && !isMini) continue;
                 // Comuns e Generais sempre nascem no load, mesmo com a 1ª derrota gravada (EnemyRespawnRules.AlwaysSpawnOnMapLoad).
 
-                bool isScarabSocket = string.Equals(n, KharDunCrabRules.ScarabGeneralSocketName, StringComparison.OrdinalIgnoreCase)
-                                      || n.IndexOf("Scarab", StringComparison.OrdinalIgnoreCase) >= 0;
-                Transform visual = isScarabSocket
-                    ? FindMatchingScarabVisual(socket.position, candidates, used)
-                    : FindNearestEnemyVisual(socket.position, candidates, used);
+                string suggestedAsset = _scene.ResolveSocketAssetId(n);
+                bool isCrystalBeetleSocket = KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(n)
+                                             || KharDunCrabRules.IsCrystalBeetleName(suggestedAsset);
+                bool isScarabSocket = !isCrystalBeetleSocket && (string.Equals(n, KharDunCrabRules.ScarabGeneralSocketName, StringComparison.OrdinalIgnoreCase)
+                                      || n.IndexOf("Scarab", StringComparison.OrdinalIgnoreCase) >= 0);
+                Transform visual = isCrystalBeetleSocket
+                    ? FindMatchingCrystalBeetleVisual(socket.position, candidates, used)
+                    : (isScarabSocket
+                        ? FindMatchingScarabVisual(socket.position, candidates, used)
+                        : FindNearestEnemyVisual(socket.position, candidates, used));
                 if (visual == null) continue;
                 used.Add(visual);
 
@@ -375,9 +380,21 @@ namespace PlanetDiscover.Presentation
 
                 KharDunCrabCreatureAnimator crab = null;
                 KharDunLavaWolfAnimator wolf = null;
-                bool isScarabGeneral = KharDunCrabRules.IsScarabGeneralName(visual.name) || KharDunCrabRules.IsScarabGeneralName(species);
-                bool isCommonCrab = !isScarabGeneral && KharDunCrabRules.IsCommonCrabName(visual.name);
-                if (isScarabGeneral)
+                bool isCrystalBeetleAlpha = KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(n)
+                                            || KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(species);
+                bool isCrystalBeetle = isCrystalBeetleAlpha
+                                       || KharDunCrabRules.IsCrystalBeetleName(visual.name)
+                                       || KharDunCrabRules.IsCrystalBeetleName(species);
+                bool isScarabGeneral = !isCrystalBeetle && (KharDunCrabRules.IsScarabGeneralName(visual.name) || KharDunCrabRules.IsScarabGeneralName(species));
+                bool isCommonCrab = !isCrystalBeetle && !isScarabGeneral && KharDunCrabRules.IsCommonCrabName(visual.name);
+                if (isCrystalBeetle)
+                {
+                    string beetleResPath = "Models/KharDun/" + KharDunCrabRules.CrystalBeetleAssetId;
+                    KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, beetleResPath);
+                    crab = KharDunCrabCreatureAnimator.Attach(visual, beetleResPath, walkForward: true);
+                    if (crab != null) { visual = crab.transform; used.Add(visual); }
+                }
+                else if (isScarabGeneral)
                 {
                     string scarabResPath = "Models/KharDun/" + KharDunCrabRules.ScarabGeneralAssetId;
                     KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, scarabResPath);
@@ -391,7 +408,7 @@ namespace PlanetDiscover.Presentation
                     if (crab != null) { visual = crab.transform; used.Add(visual); }
                 }
 
-                bool isLavaWolf = !isCommonCrab && !isScarabGeneral && (KharDunLavaWolfRules.IsLavaWolfName(visual.name) || KharDunLavaWolfRules.IsLavaWolfName(species));
+                bool isLavaWolf = !isCrystalBeetle && !isCommonCrab && !isScarabGeneral && (KharDunLavaWolfRules.IsLavaWolfName(visual.name) || KharDunLavaWolfRules.IsLavaWolfName(species));
                 if (isLavaWolf)
                 {
                     KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, "Models/KharDun/" + KharDunLavaWolfRules.WolfAssetId);
@@ -422,14 +439,22 @@ namespace PlanetDiscover.Presentation
                     State = EnemyState.Idle,
                     AttackRange = isLavaWolf
                         ? KharDunLavaWolfRules.FireSpitAttackRangeMeters
-                        : (rank == MonsterCombatRank.General ? 3.35f : 2.75f),
+                        : (isCrystalBeetleAlpha
+                            ? 3.85f
+                            : (rank == MonsterCombatRank.General ? 3.35f : 2.75f)),
                     MoveSpeed = isLavaWolf
                         ? KharDunLavaWolfRules.MoveSpeedMetersPerSecond
-                        : (isScarabGeneral
-                            ? KharDunCrabRules.ScarabGeneralMoveSpeed
-                            : KharDunCrabRules.EnemyMoveSpeed(isCommonCrab, rank == MonsterCombatRank.General)),
+                        : (isCrystalBeetleAlpha
+                            ? KharDunCrabRules.CrystalBeetleAlphaMoveSpeed
+                            : (isCrystalBeetle
+                                ? KharDunCrabRules.CrystalBeetleMoveSpeed
+                                : (isScarabGeneral
+                                    ? KharDunCrabRules.ScarabGeneralMoveSpeed
+                                    : KharDunCrabRules.EnemyMoveSpeed(isCommonCrab, rank == MonsterCombatRank.General)))),
                     AttackCd = MonsterAttackRules.FirstAttackDelaySeconds
                 };
+                if (isCrystalBeetleAlpha) e.Radius = 1.45f;
+                else if (isCrystalBeetle) e.Radius = 0.78f;
                 e.Hp = e.MaxHp;
                 MonsterEmberGlow.AttachIfSupported(visual, species); // Colosso: ranhuras + coração pulsando e luz no peito (t535u)
                 if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(visual, out Bounds b))
@@ -506,6 +531,76 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
+        /// Garante que o Mini-Chefe gigante Besouro de Cristal Alfa (<c>Socket_MiniBoss_C_CrystalBeetleAlpha</c>)
+        /// nasça no fundo da caverna do Cenário C antes da Cidadela do Boss mesmo em cenas assadas antigas.
+        /// </summary>
+        private void EnsureCenarioCCrystalBeetleAlphaSpawned(GameObject socketsRoot)
+        {
+            if (_scene == null || _scene.SceneKind != KharDunSceneKind.CenarioC_CidadeDoKoorEColosso || socketsRoot == null)
+                return;
+
+            var gridC = _scene.GridC;
+            var def = gridC?.FindSocket(KharDunCrabRules.CrystalBeetleAlphaSocketName);
+            int gx = def != null ? def.GridX : 30;
+            int gy = def != null ? def.GridY : 36;
+            float yaw = def != null ? def.YawDegrees : 90f;
+            Vector3 worldPos = new Vector3(
+                KharDunCenarioCGridData.GridToWorldX(gx),
+                gridC != null ? gridC.GetWorldYAt(gx, gy) : 0.45f,
+                KharDunCenarioCGridData.GridToWorldZ(gy));
+
+            Transform alphaSocket = socketsRoot.transform.Find(KharDunCrabRules.CrystalBeetleAlphaSocketName);
+            if (alphaSocket == null)
+            {
+                var sockGo = new GameObject(KharDunCrabRules.CrystalBeetleAlphaSocketName);
+                sockGo.transform.SetParent(socketsRoot.transform, false);
+                sockGo.transform.position = worldPos;
+                sockGo.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                alphaSocket = sockGo.transform;
+            }
+
+            bool hasVisual = false;
+            Vector2 sock2 = new Vector2(alphaSocket.position.x, alphaSocket.position.z);
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (r == null) continue;
+                for (Transform t = r.transform; t != null; t = t.parent)
+                {
+                    if (KharDunCrabRules.IsCrystalBeetleName(t.name))
+                    {
+                        float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), sock2);
+                        if (d < 6.5f)
+                        {
+                            hasVisual = true;
+                            break;
+                        }
+                    }
+                }
+                if (hasVisual) break;
+            }
+            if (hasVisual) return;
+
+            string resPath = "Models/KharDun/" + KharDunCrabRules.CrystalBeetleAssetId;
+            var prefab = Resources.Load<GameObject>(resPath);
+            if (prefab == null) return;
+
+            var inst = Instantiate(prefab, alphaSocket.position, alphaSocket.rotation);
+            inst.name = KharDunCrabRules.CrystalBeetleAssetId + "_" + KharDunCrabRules.CrystalBeetleAlphaSocketName;
+            KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(inst, resPath);
+            HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(inst.transform, KharDunCrabRules.CrystalBeetleAlphaHeightMeters);
+
+            var auraGo = new GameObject("CrystalBeetleAlphaAuraLight");
+            auraGo.transform.SetParent(inst.transform, false);
+            auraGo.transform.localPosition = new Vector3(0f, 1.35f, 0.25f);
+            var auraLight = auraGo.AddComponent<Light>();
+            auraLight.type = LightType.Point;
+            auraLight.color = new Color(0.78f, 0.36f, 1.00f);
+            auraLight.intensity = 4.2f;
+            auraLight.range = 8.5f;
+            auraLight.shadows = LightShadows.None;
+        }
+
+        /// <summary>
         /// Mayke t410u: nunca nasce no ar. O FBX assado na cena podia ficar acima do terreno novo (zona A 4×)
         /// e só "caía" no 1º passo. Ancora o pé no chão (grid andável + raycast do terreno) já no load.
         /// </summary>
@@ -573,11 +668,34 @@ namespace PlanetDiscover.Presentation
                 if (_scene.IsHeroOrPartner(t)) continue;
                 if (!KharDunCrabRules.IsEnemyVisualName(t.name)) continue;
                 if (KharDunCrabRules.IsScarabGeneralName(t.name)) continue;
+                if (KharDunCrabRules.IsCrystalBeetleName(t.name)) continue;
                 if (used.Contains(t)) continue;
                 float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(socketPos.x, socketPos.z));
                 if (d < bestDist) { bestDist = d; best = t; }
             }
             return best;
+        }
+
+        private Transform FindMatchingCrystalBeetleVisual(Vector3 socketPos, Transform[] candidates, HashSet<Transform> used)
+        {
+            Transform bestNear = null;
+            float bestNearDist = 6.5f;
+            Vector2 s2 = new Vector2(socketPos.x, socketPos.z);
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                Transform t = candidates[i];
+                if (t == null || !t.gameObject.activeInHierarchy) continue;
+                if (_scene.IsHeroOrPartner(t)) continue;
+                if (!KharDunCrabRules.IsCrystalBeetleName(t.name)) continue;
+                if (used.Contains(t)) continue;
+                float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), s2);
+                if (d < bestNearDist)
+                {
+                    bestNearDist = d;
+                    bestNear = t;
+                }
+            }
+            return bestNear;
         }
 
         private Transform FindMatchingScarabVisual(Vector3 socketPos, Transform[] candidates, HashSet<Transform> used)
@@ -1066,8 +1184,13 @@ namespace PlanetDiscover.Presentation
             if (ha != null)
             {
                 var gesture = ResolveSupportGestureState(ha, s); // cura / buff / invocação; senão MagicHeal
-                var c = ha.GetLoadedClip(gesture);
-                var info = c != null ? ha.PlayTimedAction(HeroAnimationController.GetResourceNameOfClip(c), gesture,
+                string spellClip = ha.ResolveArcanaSpellClipForSkill(s.SkillId, out _);
+                if (string.IsNullOrEmpty(spellClip) || HeroAnimationController.LoadClipByResourceName(spellClip) == null)
+                {
+                    var c = ha.GetLoadedClip(gesture);
+                    spellClip = c != null ? HeroAnimationController.GetResourceNameOfClip(c) : null;
+                }
+                var info = !string.IsNullOrEmpty(spellClip) ? ha.PlayTimedAction(spellClip, gesture,
                     SkillImpactSeconds, s.SkillId, null, _combatFlow.ComputeAnimBlendSeconds(HeroAnimationController.StrikeBlendSeconds), 0.8f, 2.2f, 1.0f) : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }
@@ -1081,7 +1204,24 @@ namespace PlanetDiscover.Presentation
             HeroStrikeImpact?.Invoke(s.SkillId, HeroPos, false);
             var supportSpec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
             if (supportSpec != null)
-                AetherMagicArtEffect3DController.SpawnNow(supportSpec, HeroPos, HeroPos, _scene != null ? _scene.HeroTransform : null);
+            {
+                var artFx = AetherMagicArtEffect3DController.SpawnNow(supportSpec, HeroPos, HeroPos, _scene != null ? _scene.HeroTransform : null);
+                if (artFx != null)
+                    artFx.GetComponent<MagicArtEffectRunner>()?.SanitizeAntiTornadoAndScaleLimits(s.SkillId);
+            }
+            if (Application.isPlaying && !string.IsNullOrEmpty(s.SkillId))
+            {
+                var archetype = SkillVfxArchetypeCatalog.ResolveForSkill(s.SkillId, s.Element, s.IsHeal, s.IsSelfOrPartyBuff);
+                SkillVfxLayers.NoteSkillElement(s.SkillId, s.Element);
+                SkillVfxLayers.NoteSkillArchetype(s.SkillId, archetype);
+                Color primary = supportSpec != null ? supportSpec.PrimaryColor : new Color(0.35f, 0.92f, 1f);
+                Color secondary = supportSpec != null ? supportSpec.SecondaryColor : Color.white;
+                float scale = Mathf.Clamp(supportSpec != null ? supportSpec.Scale : 1.0f, 0.65f, 1.55f);
+                float groundY = _scene != null ? _scene.CurrentHeroGroundY : HeroPos.y;
+                Vector3 at = new Vector3(HeroPos.x, groundY + 0.30f, HeroPos.z);
+                SkillWorldVfx.SpawnArchetypeImpact(s.SkillId, HeroPos, at, groundY, primary, secondary, scale, 2.4f, 0.95f, s.Element);
+                SkillVfxLayers.PlayResidue(s.SkillId, at, groundY, 2.2f, 0.90f);
+            }
             if (TryApplyClonePathSupportSkill(s)) return;
             ApplySupportSkillStatuses(s); // Haste/Regen/Protect/Shell do registro e remove debuffs
             if (!s.IsHeal) { _scene.Toast($"{s.DisplayName} ativado."); return; }
@@ -1139,8 +1279,8 @@ namespace PlanetDiscover.Presentation
 
             Vector3 tp = EnemyPos(_target);
             bool inReach = AutoCombatRules.InReach(Flat2(HeroPos), Flat2(tp), bodyRadius, reachSurface, _autoInReach);
-            if (inReach && !CombatLineOfSightAndDetour.HasCombatLineOfSight(HeroPos, tp, _scene.HeroTransform, _target.T))
-                inReach = false; // obstáculo sólido no caminho: contorna pelo A* antes de golpear!
+            if (inReach && !HasClearAttackLineOfSight(HeroPos, tp, _scene.HeroTransform, _target.T))
+                inReach = false; // parede/obstáculo sólido (grid 2D ou física 3D) no caminho: contorna pelo A* antes de golpear!
             _autoInReach = inReach;
             if (playerSteering && slot == null) return;
             var autoAct = AutoCombatRules.Decide(IsTargetable(_target), IsHeroRooted, inReach);
@@ -1244,7 +1384,8 @@ namespace PlanetDiscover.Presentation
             HeroAnimationController anim,
             int step,
             WeaponBasicAttackProfile profile,
-            out HeroMotionState motionState)
+            out HeroMotionState motionState,
+            string equippedWeaponIdOrPath = null)
         {
             int visual = anim != null ? anim.AdvanceBasicVisualComboStep() : Mathf.Max(0, step);
             motionState = visual == 0 ? HeroMotionState.StrikeObject : visual == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack;
@@ -1273,7 +1414,7 @@ namespace PlanetDiscover.Presentation
 
             if (profile != null && profile.WeaponKind != WeaponKind.None && anim != null)
             {
-                string weaponClip = anim.ResolveWeaponComboClipForBasic(profile.WeaponKind, profile.IsTwoHanded, visual);
+                string weaponClip = anim.ResolveWeaponComboClipForBasic(profile.WeaponKind, profile.IsTwoHanded, visual, equippedWeaponIdOrPath);
                 if (!string.IsNullOrEmpty(weaponClip))
                 {
                     if (profile.IsRanged) motionState = profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb ? HeroMotionState.MagicCast1 : HeroMotionState.StrikeObject;
@@ -1283,7 +1424,7 @@ namespace PlanetDiscover.Presentation
 
             if (profile != null && profile.WeaponKind != WeaponKind.None && anim == null)
                 return WeaponMotionStyleCatalog.ResolveWeaponComboClip(
-                    WeaponMotionStyleCatalog.CategoryFor(profile.WeaponKind, profile.IsTwoHanded), visual, false);
+                    WeaponMotionStyleCatalog.CategoryFor(profile.WeaponKind, profile.IsTwoHanded, GunFamily.None, equippedWeaponIdOrPath), visual, false);
 
             return anim != null ? ResolveComboClip(anim, visual) : "Standing Melee Attack Downward";
         }
@@ -1303,7 +1444,7 @@ namespace PlanetDiscover.Presentation
         {
             var anim = _scene.HeroAnimator;
             Vector3 tp = EnemyPos(e);
-            if (e != null && !CombatLineOfSightAndDetour.HasCombatLineOfSight(HeroPos, tp, _scene.HeroTransform, e.T))
+            if (e != null && !HasClearAttackLineOfSight(HeroPos, tp, _scene.HeroTransform, e.T))
                 return;
             // Ciclo cheio (AttackTimingRules): antecipação → impacto no quadro do clip → recuperação até o próximo golpe.
             // Velocidade de Ataque alta (≥1,4x) vira combo de 2 golpes; ≥1,8x de 3. Média de dano do combo preservada.
@@ -1333,14 +1474,17 @@ namespace PlanetDiscover.Presentation
                 if (isSkill)
                 {
                     SkillVfxLayers.NoteSkillElement(skillId, effectiveElement); // a carga/resíduo da skill seguem o elemento
+                    string arcanaSpell = anim.ResolveArcanaSpellClipForSkill(skillId, out _);
                     var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
-                    clip = spec != null && IsUsableStrikeClip(spec.AnimationClip) ? spec.AnimationClip : anim.ActiveProfile?.CastDefaultClip;
+                    clip = !string.IsNullOrEmpty(arcanaSpell) && HeroAnimationController.LoadClipByResourceName(arcanaSpell) != null
+                        ? arcanaSpell
+                        : (spec != null && IsUsableStrikeClip(spec.AnimationClip) ? spec.AnimationClip : anim.ActiveProfile?.CastDefaultClip);
                     if (!IsUsableStrikeClip(clip)) clip = "Sword_and_Shield_Pack_sword and shield power up";
                     st = HeroMotionState.MagicCast1; desired = SkillImpactSeconds; maxTotal = 1.0f;
                 }
                 else
                 {
-                    clip = ResolveWeaponAwareComboClip(anim, step, basicProfile, out st);
+                    clip = ResolveWeaponAwareComboClip(anim, step, basicProfile, out st, Hero?.EquippedWeaponId);
                     var tempo = basicProfile != null ? AttackTimingRules.TempoFor(basicProfile.WeaponKind) : AttackTempoClass.Standard;
                     desired = AttackTimingRules.ImpactSecondsFor(basicCycle, BasicAttackInterval, tempo, finisher);
                     maxTotal = basicCycle;
@@ -1389,9 +1533,11 @@ namespace PlanetDiscover.Presentation
                     Apply = () =>
                     {
                         if (!IsAlive(e) || _heroDeathTimer > 0f) return;
-                        if (FlatDist(HeroPos, EnemyPos(e)) > launchAllowance) return;
+                        Vector3 epLaunch = EnemyPos(e);
+                        if (FlatDist(HeroPos, epLaunch) > launchAllowance) return;
+                        if (!HasClearAttackLineOfSight(HeroPos, epLaunch, _scene.HeroTransform, e.T)) return; // parede no meio bloqueia disparo
 
-                        Vector3 targetAimNow = EnemyPos(e) + Vector3.up * Mathf.Clamp(e.Height * 0.55f, 0.85f, 2.4f);
+                        Vector3 targetAimNow = epLaunch + Vector3.up * Mathf.Clamp(e.Height * 0.55f, 0.85f, 2.4f);
                         var runner = WeaponBasicProjectileRunner.EnsureFor(this);
                         if (runner == null)
                         {
@@ -1408,6 +1554,7 @@ namespace PlanetDiscover.Presentation
                             (shotIdx, totalShots, _) =>
                             {
                                 if (!IsAlive(e) || _heroDeathTimer > 0f) return;
+                                if (!HasClearAttackLineOfSight(HeroPos, EnemyPos(e), _scene.HeroTransform, e.T)) return;
                                 float shotPower = totalShots > 1 ? power * (1.12f / totalShots) : power;
                                 PerformHeroStrike(e, shotPower, false, effectiveElement, finisher && shotIdx == totalShots - 1, tag, forceMagicStat);
                             },
@@ -1425,7 +1572,7 @@ namespace PlanetDiscover.Presentation
                     if (!IsAlive(e) || _heroDeathTimer > 0f) return;
                     Vector3 epNow = EnemyPos(e);
                     if (FlatDist(HeroPos, epNow) > reach) return; // saiu do alcance: golpe no ar
-                    if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(HeroPos, epNow, _scene.HeroTransform, e.T)) return; // parede/obstáculo no meio
+                    if (!HasClearAttackLineOfSight(HeroPos, epNow, _scene.HeroTransform, e.T)) return; // parede/obstáculo no meio
                     PerformHeroStrike(e, power, isSkill, effectiveElement, finisher, tag, forceMagicStat);
                 }
             });
@@ -1486,7 +1633,9 @@ namespace PlanetDiscover.Presentation
         /// <summary>Impacto do golpe do herói (chamado no tempo do impacto do clip ou na chegada do projétil 3D): dano, reação, empurrão, hit-stop.</summary>
         private void PerformHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element, bool finisher = false, string tag = null, bool forceMagicStat = false)
         {
-            if (IsEmerging(e)) return; // ainda saindo da terra: invulnerável
+            if (e == null || IsEmerging(e)) return; // ainda saindo da terra: invulnerável
+            // Trava final absoluta contra ataque pelas paredes (2D WalkGrid + 3D Physics)
+            if (!HasClearAttackLineOfSight(HeroPos, EnemyPos(e), _scene != null ? _scene.HeroTransform : null, e.T)) return;
             var hero = Hero;
             if (hero != null)
             {
@@ -1614,7 +1763,7 @@ namespace PlanetDiscover.Presentation
                 ? (partnerProfile.ReachMeters + TargetBodyRadius(e))
                 : (e.IsBoss ? 5.5f : 3.5f);
             if (FlatDist(pt.position, EnemyPos(e)) > partnerReach) return;
-            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(pt.position, EnemyPos(e), pt, e.T)) return;
+            if (!HasClearAttackLineOfSight(pt.position, EnemyPos(e), pt, e.T)) return;
 
             _partnerAttackTimer = 0f;
             // Skill PRÓPRIA do herói que está no slot de parceiro (barra, recarga e MP dele) — nunca o Corte Solar fixo do Korr.
@@ -1983,7 +2132,7 @@ namespace PlanetDiscover.Presentation
             Vector3 huntGoal = HuntGoal(e, tp, seen);
             float dist = FlatDist(p, tp);
 
-            bool physicalLos = CombatLineOfSightAndDetour.HasCombatLineOfSight(p, tp, e.T, tt);
+            bool physicalLos = HasClearAttackLineOfSight(p, tp, e.T, tt);
 
             // Lobo Vulcânico RANGED: ataca de longe cuspindo fogo + ativa habilidade especial Rajada de Magma!
             if (e.IsRangedFireWolf)
@@ -2258,7 +2407,7 @@ namespace PlanetDiscover.Presentation
                 MonsterSwingArcFx.Play(feet, dir, e.Height, e.CurrentMove, hitIndex, Mathf.Max(0, e.StrikeCounter - 1));
             }
             if (FlatDist(p, tp) > e.AttackRange + EnemyDodgeExtraMeters) return; // esquivou saindo do alcance
-            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(p, tp, e.T, tt)) return; // obstáculo/parede no meio
+            if (!HasClearAttackLineOfSight(p, tp, e.T, tt)) return; // parede/obstáculo no meio
             if (EnemyStrikeMissedByBlind(e)) return; // Blind: 50% de erro no golpe físico
 
             var unit = targetPartner ? partner : Hero;
@@ -2791,17 +2940,34 @@ namespace PlanetDiscover.Presentation
 
             Session.Bestiary.RecordKill(e.SpeciesId, 1);
             Session.NotifyWorldEnemyDefeated(1, isBoss: e.IsBoss);
-            // Garante que o Chefe sempre drope o Super Baú se ainda não houver um Super Baú pendente no mapa
+            bool isCrystalBeetleMiniBoss = KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(e.SocketName)
+                                           || KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(e.SpeciesId);
+            bool hasPendingAlphaChest = false;
+            if (isCrystalBeetleMiniBoss && Session.TreasureChests != null)
+            {
+                var pending = Session.TreasureChests.GetPendingDynamicChestsForPlanet("planet_khardun");
+                for (int pi = 0; pi < pending.Count; pi++)
+                {
+                    if (pending[pi] != null && pending[pi].SourceEnemyName != null
+                        && pending[pi].SourceEnemyName.IndexOf(KharDunCrabRules.CrystalBeetleAlphaDisplayName, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        hasPendingAlphaChest = true;
+                        break;
+                    }
+                }
+            }
+            bool guaranteedMiniBossChest = isCrystalBeetleMiniBoss && !hasPendingAlphaChest;
+            // Garante que o Chefe e o Mini-Chefe Besouro de Cristal Alfa sempre dropem o Super Baú se não houver um pendente
             bool bossNeedsSuperChest = e.IsBoss && (Session.TreasureChests == null
                 || Session.TreasureChests.GetPendingDynamicChestsForPlanet("planet_khardun").Count == 0);
-            bool rollSuperChest = grantsRewards && (firstKillOfSocket || bossNeedsSuperChest);
+            bool rollSuperChest = guaranteedMiniBossChest || (grantsRewards && (firstKillOfSocket || bossNeedsSuperChest));
             TreasureChestWorldNode droppedSuperNode = null;
             Vector3 dropPos = ep;
             if (rollSuperChest)
             {
-                if (e.IsBoss && _scene != null && _scene.HeroTransform != null)
+                if ((e.IsBoss || isCrystalBeetleMiniBoss) && _scene != null && _scene.HeroTransform != null)
                 {
-                    // Desloca ~2,2 m na direção do herói para o Super Baú cair bem visível na frente do jogador (não escondido sob o corpo do Boss)
+                    // Desloca ~2,2 m na direção do herói para o Super Baú cair bem visível na frente do jogador (não escondido sob a carapaça)
                     Vector3 toHero = _scene.HeroTransform.position - ep;
                     toHero.y = 0f;
                     if (toHero.sqrMagnitude > 0.25f)
@@ -2819,7 +2985,8 @@ namespace PlanetDiscover.Presentation
             }
 
             bool superChest = rollSuperChest && Session.TryRollAndSpawnSuperChestFromKill(
-                effectiveRank, e.Name, dropPos.x, dropPos.z, out droppedSuperNode, "planet_khardun");
+                effectiveRank, e.Name, dropPos.x, dropPos.z, out droppedSuperNode, "planet_khardun",
+                deterministicRoll01: guaranteedMiniBossChest ? 0.0 : (double?)null);
             if (superChest && droppedSuperNode != null)
             {
                 droppedSuperNode.WorldY = dropPos.y;
@@ -2827,11 +2994,14 @@ namespace PlanetDiscover.Presentation
             }
             // No abate, apenas XP (e Pó de Estrela de Elite/Boss) entra imediatamente no feed; SOB e itens entram ao serem coletados do chão!
             if (grantsRewards && (xp > 0 || crystalDust > 0)) LootFeedOverlay.PresentKill(null, xp, 0, crystalDust);
-            if (superChest) _scene.Toast("★ SUPER BAÚ DO TESOURO DROPADO NA ARENA!");
+            if (superChest)
+                _scene.Toast(isCrystalBeetleMiniBoss
+                    ? "★ MINI-CHEFE DERROTADO! SUPER BAÚ DO TESOURO DROPADO NA CAVERNA!"
+                    : "★ SUPER BAÚ DO TESOURO DROPADO NA ARENA!");
             if (!e.IsPuzzleWave) _scene.NotifyEnemySocketCleared(e.SocketName);
 
             if (e.IsBoss) _scene.HeroAnimator?.TriggerActionAnimation(HeroMotionState.VictoryCelebration, 2.0f);
-            if (e.IsBoss) GrantGenesisReward(); // Cristal da Gênese Viva + Raízes da Gênese [X] (loot/XP do Boss seguem acima)
+            // Cristal da Gênese Viva (verde) é coletado exclusivamente no Altar do Cenário B — o Boss não dropa este cristal.
             ApplyDocumentedBalanceCurve(force: false);
         }
 

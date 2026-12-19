@@ -724,6 +724,50 @@ namespace PlanetDiscover.Presentation
             {
                 pet.Position += pet.Velocity * dt;
             }
+
+            // Separação física rígida de pets terrestres contra o Herói e outros pets (nunca entra nas pernas do herói)
+            if (def.Kind != PetMotionKind.HoverShip)
+            {
+                float minHeroDist = PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius
+                                    + PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.GroundPetBodyRadius;
+                Vector3 fromHero = pet.Position - heroFlat;
+                fromHero.y = 0f;
+                float dh = fromHero.magnitude;
+                if (dh < minHeroDist)
+                {
+                    Vector3 pushDir = dh > 1e-4f ? fromHero / dh : new Vector3(-heroFwd.z, 0f, heroFwd.x);
+                    if (pushDir.sqrMagnitude < 1e-4f) pushDir = Vector3.right;
+                    float pen = (minHeroDist - dh) + PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.SeparationEpsilon;
+                    if (PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.TryPickClearDisplacement(
+                            pet.Position.x, pet.Position.z, pushDir.x * pen, pushDir.z * pen,
+                            (cx, cz) => walkable == null || walkable(new Vector3(cx, 0f, cz)),
+                            out float rx, out float rz))
+                    {
+                        pet.Position = new Vector3(rx, 0f, rz);
+                    }
+                }
+                float minPetDist = PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.GroundPetBodyRadius * 2f;
+                for (int j = 0; j < _pets.Count; j++)
+                {
+                    if (j == index || _pets[j].Def.Kind == PetMotionKind.HoverShip) continue;
+                    Vector3 away = pet.Position - _pets[j].Position;
+                    away.y = 0f;
+                    float dp = away.magnitude;
+                    if (dp < minPetDist)
+                    {
+                        Vector3 pDir = dp > 1e-4f ? away / dp : Vector3.forward;
+                        float pen = (minPetDist - dp) * 0.55f + 0.004f;
+                        if (PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.TryPickClearDisplacement(
+                                pet.Position.x, pet.Position.z, pDir.x * pen, pDir.z * pen,
+                                (cx, cz) => walkable == null || walkable(new Vector3(cx, 0f, cz)),
+                                out float rx, out float rz))
+                        {
+                            pet.Position = new Vector3(rx, 0f, rz);
+                        }
+                    }
+                }
+            }
+
             speed = new Vector2(pet.Velocity.x, pet.Velocity.z).magnitude;
             pet.DistanceTravelled += speed * dt;
             float yawRate = Mathf.DeltaAngle(pet.PrevYaw, pet.Yaw) / dt;

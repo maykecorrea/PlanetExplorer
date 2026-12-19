@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.AureaNexo;
+using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -505,10 +506,29 @@ namespace PlanetDiscover.Presentation
             inst.name = assetId + "_" + def.Name;
             KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(inst, resPath);
 
+            bool isCrystalBeetle = KharDunCrabRules.IsCrystalBeetleName(assetId);
             float targetH = def.Category == KharDunCenarioCSocketCategory.MiniBoss
-                ? (KharDunCrabRules.IsScarabGeneralName(assetId) ? 2.85f : 3.25f)
-                : (KharDunCrabRules.IsCommonCrabName(assetId) ? 1.55f : 2.15f);
+                ? (isCrystalBeetle
+                    ? KharDunCrabRules.CrystalBeetleAlphaHeightMeters
+                    : (KharDunCrabRules.IsScarabGeneralName(assetId) ? 2.85f : 3.25f))
+                : (isCrystalBeetle
+                    ? KharDunCrabRules.CrystalBeetleCommonHeightMeters
+                    : (KharDunCrabRules.IsCommonCrabName(assetId) ? 1.55f : 2.15f));
             HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(inst.transform, targetH);
+
+            if (isCrystalBeetle && def.Category == KharDunCenarioCSocketCategory.MiniBoss)
+            {
+                // Aura cristalina ametista dedicada destacando o Mini-Chefe gigante no fundo da caverna
+                var auraGo = new GameObject("CrystalBeetleAlphaAuraLight");
+                auraGo.transform.SetParent(inst.transform, false);
+                auraGo.transform.localPosition = new Vector3(0f, 1.35f, 0.25f);
+                var auraLight = auraGo.AddComponent<Light>();
+                auraLight.type = LightType.Point;
+                auraLight.color = new Color(0.78f, 0.36f, 1.00f);
+                auraLight.intensity = 4.2f;
+                auraLight.range = 8.5f;
+                auraLight.shadows = LightShadows.None;
+            }
 
             foreach (var col in inst.GetComponentsInChildren<Collider>(true))
                 if (col != null) col.isTrigger = true;
@@ -634,7 +654,7 @@ namespace PlanetDiscover.Presentation
                 go.transform.position = pos + Vector3.up * 1.8f;
                 go.transform.localScale = new Vector3(0.85f, 1.8f, 0.85f);
             }
-            StripCollidersSafe(go);
+            ApplySmartSolidPropCollider(go, KharDunCenarioCPropRole.CitadelSentinel, resourcePath);
             SpawnedExpansionPropCount++;
         }
 
@@ -664,7 +684,7 @@ namespace PlanetDiscover.Presentation
 
                 float wx = KharDunCenarioCGridData.GridToWorldX(spec.GridX);
                 float wz = KharDunCenarioCGridData.GridToWorldZ(spec.GridY);
-                float floorY = grid.GetWorldYAt(gx, gy);
+                float floorY = ProbeWalkableFloorY(wx, wz, grid.GetWorldYAt(gx, gy));
                 Vector3 pos = new Vector3(wx, floorY + spec.VerticalOffsetMeters, wz);
 
                 var inst = Instantiate(prefab, pos, Quaternion.Euler(0f, spec.YawDegrees, 0f), dressRoot);
@@ -673,7 +693,12 @@ namespace PlanetDiscover.Presentation
                 string fileName = Path.GetFileNameWithoutExtension(spec.ResourcePath);
                 ApplyCuratedPropPbr(inst, spec.Library, fileName, spec.ColorVariant);
                 ScaleAndGroundProp(inst.transform, floorY + spec.VerticalOffsetMeters, spec.TargetHeightMeters, spec.Role);
-                StripCollidersSafe(inst);
+                ApplySmartSolidPropCollider(inst, spec.Role, spec.ResourcePath);
+
+                if (spec.ResourcePath.IndexOf("door_cosmic_portal_arch", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    CosmicPortalArchVfx.AttachIfNeeded(inst);
+                }
 
                 if (Mathf.Abs(spec.GentleSpinDegPerSec) > 0.01f)
                 {
@@ -717,6 +742,170 @@ namespace PlanetDiscover.Presentation
                 env.PulseAmount = ls.PulseCrystal ? 0.14f : 0.07f;
                 env.Priority = 2.0f;
             }
+        }
+
+        private static float ProbeWalkableFloorY(float worldX, float worldZ, float fallbackGridY)
+        {
+            if (Physics.Raycast(
+                new Vector3(worldX, fallbackGridY + 2.8f, worldZ),
+                Vector3.down,
+                out RaycastHit hit,
+                5.6f,
+                SolidWorldPropColliders.GroundPickLayerMask,
+                QueryTriggerInteraction.Ignore))
+            {
+                if (hit.normal.y > 0.65f && Mathf.Abs(hit.point.y - fallbackGridY) <= 1.25f)
+                    return hit.point.y;
+            }
+            return fallbackGridY;
+        }
+
+        /// <summary>
+        /// Aplica colisão sólida sob medida nos itens/props do cenário (Cidade do Koor, Galerias 5× e Cidadela):
+        /// - FloorInlay e flora rasteira/cogumelos: permanecem 100% andáveis (zero colisão);
+        /// - OverheadArch (portões/arcos): 2 BoxColliders finos APENAS nas colunas laterais externas (vão central 100% livre!);
+        /// - Demais itens sólidos (fonte, postes, casas, bancas, balcão, bigorna, bancos, caixotes, estátuas, pilares, cristais):
+        ///   CapsuleCollider suave (itens redondos/altos) ou BoxCollider orientado ao giro do prop (edifícios/móveis),
+        ///   na layer <see cref="SolidWorldPropColliders.ObstacleLayerName"/> para bloquear corpo sem atrapalhar clique no piso.
+        /// </summary>
+        public static int ApplySmartSolidPropCollider(GameObject go, KharDunCenarioCPropRole role, string resourcePath)
+        {
+            if (go == null) return 0;
+            StripCollidersSafe(go);
+
+            if (role == KharDunCenarioCPropRole.FloorInlay
+                || KharDunCenarioCEpicDressingCatalog.IsWalkableFloraOrMushroomPath(resourcePath))
+                return 0;
+
+            if (!TryComputeLocalMeshBounds(go.transform, out Bounds lb))
+                return 0;
+
+            Vector3 ls = go.transform.lossyScale;
+            float sx = Mathf.Max(1e-4f, Mathf.Abs(ls.x));
+            float sy = Mathf.Max(1e-4f, Mathf.Abs(ls.y));
+            float sz = Mathf.Max(1e-4f, Mathf.Abs(ls.z));
+            float wx = lb.size.x * sx;
+            float wy = lb.size.y * sy;
+            float wz = lb.size.z * sz;
+            if (wx < 0.08f && wz < 0.08f) return 0;
+
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+
+            if (role == KharDunCenarioCPropRole.OverheadArch)
+            {
+                // Arcos e portões monumentais: colisão SOMENTE nas duas colunas externas, deixando ≥60% do vão livre!
+                bool wideAlongX = wx >= wz;
+                float spanW = wideAlongX ? wx : wz;
+                if (spanW < 1.85f) return 0;
+
+                float jambWorldW = Mathf.Clamp(spanW * 0.19f, 0.32f, 0.90f);
+                float jambWorldD = Mathf.Clamp((wideAlongX ? wz : wx) * 0.78f, 0.32f, 1.35f);
+                float jambWorldH = Mathf.Max(2.2f, wy);
+
+                var jambHost = new GameObject("PD_ArchSideJambs");
+                jambHost.transform.SetParent(go.transform, false);
+                jambHost.transform.localPosition = Vector3.zero;
+                jambHost.transform.localRotation = Quaternion.identity;
+                jambHost.transform.localScale = Vector3.one;
+                jambHost.layer = obstacleLayer;
+
+                float localH = jambWorldH / sy;
+                float centerY = lb.min.y + localH * 0.5f;
+
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var box = jambHost.AddComponent<BoxCollider>();
+                    if (wideAlongX)
+                    {
+                        float localW = jambWorldW / sx;
+                        float localD = jambWorldD / sz;
+                        float offsetX = side * (lb.extents.x - localW * 0.5f);
+                        box.size = new Vector3(localW, localH, localD);
+                        box.center = new Vector3(lb.center.x + offsetX, centerY, lb.center.z);
+                    }
+                    else
+                    {
+                        float localW = jambWorldD / sx;
+                        float localD = jambWorldW / sz;
+                        float offsetZ = side * (lb.extents.z - localD * 0.5f);
+                        box.size = new Vector3(localW, localH, localD);
+                        box.center = new Vector3(lb.center.x, centerY, lb.center.z + offsetZ);
+                    }
+                }
+                return 2;
+            }
+
+            string low = (resourcePath ?? string.Empty).ToLowerInvariant();
+            bool useCapsule = low.Contains("fountain") || low.Contains("lamp") || low.Contains("lantern")
+                || low.Contains("pillar") || low.Contains("column") || low.Contains("statue")
+                || low.Contains("obelisk") || low.Contains("monument") || low.Contains("astrolabe")
+                || low.Contains("armillary") || low.Contains("beacon") || low.Contains("telescope")
+                || low.Contains("signpost") || low.Contains("crystal") || low.Contains("sword_rock")
+                || low.Contains("planter") || low.Contains("basin") || low.Contains("ore_pile");
+
+            var colHost = new GameObject("PD_SolidPropCol");
+            colHost.transform.SetParent(go.transform, false);
+            colHost.transform.localPosition = Vector3.zero;
+            colHost.transform.localRotation = Quaternion.identity;
+            colHost.transform.localScale = Vector3.one;
+            colHost.layer = obstacleLayer;
+
+            float effectiveWorldH = Mathf.Max(1.45f, wy);
+            float localColH = effectiveWorldH / sy;
+
+            if (useCapsule)
+            {
+                float footprintFactor = low.Contains("fountain") ? 0.42f
+                    : (low.Contains("lamp") || low.Contains("signpost") ? 0.24f : 0.36f);
+                float worldRadius = Mathf.Clamp(Mathf.Min(wx, wz) * footprintFactor, 0.22f, 1.65f);
+                float maxXZ = Mathf.Max(sx, sz);
+                var cap = colHost.AddComponent<CapsuleCollider>();
+                cap.direction = 1;
+                cap.radius = worldRadius / maxXZ;
+                float worldCapH = Mathf.Max(effectiveWorldH, worldRadius * 2f + 0.08f);
+                cap.height = worldCapH / sy;
+                cap.center = new Vector3(lb.center.x, lb.min.y + (worldCapH * 0.5f) / sy, lb.center.z);
+                return 1;
+            }
+
+            float inset = (low.Contains("building") || low.Contains("stall") || low.Contains("buttress") || low.Contains("ruined"))
+                ? 0.80f
+                : 0.86f;
+            var solidBox = colHost.AddComponent<BoxCollider>();
+            solidBox.size = new Vector3(
+                Mathf.Max(0.32f / sx, lb.size.x * inset),
+                localColH,
+                Mathf.Max(0.32f / sz, lb.size.z * inset));
+            solidBox.center = new Vector3(lb.center.x, lb.min.y + localColH * 0.5f, lb.center.z);
+            return 1;
+        }
+
+        private static bool TryComputeLocalMeshBounds(Transform root, out Bounds localBounds)
+        {
+            localBounds = default;
+            if (root == null) return false;
+            var filters = root.GetComponentsInChildren<MeshFilter>(true);
+            bool any = false;
+            Matrix4x4 invRoot = root.worldToLocalMatrix;
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                if (mf.transform.name.IndexOf("PortalVortex", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                Bounds mb = mf.sharedMesh.bounds;
+                Matrix4x4 toRoot = invRoot * mf.transform.localToWorldMatrix;
+                Vector3 c = mb.center;
+                Vector3 e = mb.extents;
+                for (int ix = -1; ix <= 1; ix += 2)
+                for (int iy = -1; iy <= 1; iy += 2)
+                for (int iz = -1; iz <= 1; iz += 2)
+                {
+                    Vector3 p = toRoot.MultiplyPoint3x4(new Vector3(c.x + ix * e.x, c.y + iy * e.y, c.z + iz * e.z));
+                    if (!any) { localBounds = new Bounds(p, Vector3.zero); any = true; }
+                    else localBounds.Encapsulate(p);
+                }
+            }
+            return any && localBounds.size.sqrMagnitude > 1e-6f;
         }
 
         private static void ScaleAndGroundProp(Transform tr, float targetBottomY, float targetHeightMeters, KharDunCenarioCPropRole role)

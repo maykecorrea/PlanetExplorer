@@ -766,9 +766,27 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case MagicArtEffectPattern.JadePollenCross:
-                    AddRing(tGround, Quaternion.identity, 28, 0.2f, 1.65f * _scale, 0.1f, 1.6f, 0.10f, 110f, c1, 0f, 0.95f);
-                    AddHelix(tGround, 1.25f * _scale, 0.65f * _scale, 2.0f, 2.0f, 0f, 140f, 0.08f, false, c2, 0.08f, 0.92f);
-                    AddBurst(_target, c1, 34, 0.14f, 2.2f, 1.05f);
+                    // 4 aglomerados cristalinos bio-esmeralda brotando ao redor + giroscópio orbital inclinado + pulso verde-limão (ZERO feixe/lótus/espiral!)
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float a = (k * 90f + 45f) * Mathf.Deg2Rad;
+                        Vector3 off = new Vector3(Mathf.Cos(a) * (1.35f * _scale), 0f, Mathf.Sin(a) * (1.35f * _scale));
+                        Quaternion outRot = Quaternion.Euler(14f, -a * Mathf.Rad2Deg + 90f, 0f);
+                        AddAaaAccent(VfxMeshKind.CrystalPillarCluster, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine,
+                            k % 2 == 0 ? c1 : c2, tGround + off - Vector3.up * 0.18f, tGround + off + Vector3.up * 0.10f,
+                            outRot, new Vector3(0f, 38f, 0f),
+                            new Vector3(0.32f, 0.14f, 0.32f), new Vector3(0.46f * _scale, 0.64f, 0.46f * _scale), new Vector3(0.38f, 0.48f, 0.38f),
+                            k * 0.05f, 0.98f, 2.5f);
+                    }
+                    AddAaaAccent(VfxMeshKind.ChronoRings, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps,
+                        c1, tGround + Vector3.up * 0.92f, tGround + Vector3.up * 1.04f, Quaternion.Euler(32f, 0f, -24f),
+                        new Vector3(0f, 185f, 65f),
+                        Vector3.one * 0.44f, Vector3.one * (1.30f * _scale), Vector3.one * (1.46f * _scale), 0.04f, 1.05f, 2.6f);
+                    AddRing(tGround, Quaternion.Euler(-34f, 45f, 22f), 32, 0.62f, 1.44f * _scale, 0.72f, 1.24f, 0.09f, -190f, c2, 0.08f, 0.96f);
+                    AddAaaAccent(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing,
+                        c1, tGround + Vector3.up * 0.08f, tGround + Vector3.up * 0.10f, Quaternion.identity, new Vector3(0f, 120f, 0f),
+                        Vector3.one * 0.34f, Vector3.one * (1.72f * _scale), Vector3.one * (2.15f * _scale), 0f, 0.82f, 2.5f);
+                    AddBurst(tGround + Vector3.up * 0.55f, c2, 30, 0.13f, 2.3f, 1.05f);
                     break;
 
                 case MagicArtEffectPattern.ConcentricAegisDome:

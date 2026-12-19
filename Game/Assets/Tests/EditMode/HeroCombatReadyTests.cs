@@ -83,5 +83,94 @@ namespace PlanetDiscover.Tests.EditMode
             }
             finally { Object.DestroyImmediate(go); }
         }
+
+        [Test]
+        public void EquippedWeapon_DrivesCombatReadyStanceAndBasicCombo_WhileSpellsFollowSkill()
+        {
+            var prefab = Resources.Load<GameObject>("Models/Characters/Avatars/Avatar_M01");
+            Assert.IsNotNull(prefab);
+            var go = Object.Instantiate(prefab);
+            try
+            {
+                var anim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
+                anim.LoadAllClipsFromResources();
+                anim.ApplyProfile("hero_prince_anu", combatStance: false);
+                Assert.IsTrue(anim.ApplyArcanaClassPersonality("psionico", isFemale: false));
+
+                // Equipa espada 2M: a guarda de combate e o combo básico devem seguir a ARMA, NÃO a pose psiônica de mãos na cabeça!
+                anim.ApplyWeaponMotionStyle(WeaponMotionStyle.TwoHandHeavy, refreshCurrentClip: false);
+                Assert.IsTrue(anim.HasEquippedWeapon);
+                Assert.IsTrue(anim.PreferWeaponCombo);
+
+                string weaponStance = anim.ResolveWeaponBoundCombatStanceClipName();
+                Assert.AreEqual(
+                    WeaponMotionStyleCatalog.GetPreset(WeaponMotionStyle.TwoHandHeavy).CombatIdleClip,
+                    weaponStance,
+                    "Com arma equipada, guarda de combate deve seguir a arma e nunca a pose desarmada da classe Arcana.");
+
+                anim.SetCombatReadyIdle(true);
+                for (int i = 0; i < 20; i++) anim.EvaluateGraphStepForBatch(Dt);
+                Assert.AreEqual(weaponStance, anim.ActiveClipResourceName);
+
+                // Fora de combate volta para o idle de exploração exclusivo da classe Arcana
+                anim.SetCombatReadyIdle(false);
+                for (int i = 0; i < 20; i++) anim.EvaluateGraphStepForBatch(Dt);
+                Assert.AreEqual("Idle_Authored_psionico", anim.ActiveClipResourceName);
+
+                // Já nas magias/skills, cada skill continua usando sua animação de SPELL única!
+                string spellA = anim.ResolveArcanaSpellClipForSkill("psi_mind_lance", out _);
+                string spellB = anim.ResolveArcanaSpellClipForSkill("psi_void_collapse", out _);
+                Assert.IsNotEmpty(spellA);
+                Assert.IsNotEmpty(spellB);
+                Assert.AreNotEqual(spellA, spellB, "Skills diferentes devem possuir animações de spell próprias!");
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void PostBattle_NeverStaysInRifleOrCombatIdle_WhenLeavingCombatWhileMovingOrSwappingWeapon()
+        {
+            var prefab = Resources.Load<GameObject>("Models/Characters/Avatars/Avatar_F01");
+            Assert.IsNotNull(prefab);
+            var go = Object.Instantiate(prefab);
+            try
+            {
+                var anim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
+                anim.LoadAllClipsFromResources();
+                anim.ApplyProfile("hero_princess_anu", combatStance: false);
+                Assert.IsTrue(anim.ApplyArcanaClassPersonality("luminar", isFemale: true));
+
+                // Entra em combate com rifle equipado (simula troca de arma ou classe tática em luta)
+                anim.SetEquippedWeaponModelPath("Models/Weapons/rifle_laser", "wpn_rifle_test", "Rifle Laser", false);
+                anim.ApplyWeaponMotionStyle(WeaponMotionStyle.RangedRifleOrBow, refreshCurrentClip: true);
+                anim.SetCombatReadyIdle(true);
+                for (int i = 0; i < 15; i++) anim.EvaluateGraphStepForBatch(Dt);
+                Assert.AreEqual(GunAnimationRules.RifleCombatIdleClip, anim.ActiveClipResourceName);
+
+                // Durante o combate, troca para desarmado / reaplica personalidade Arcana e sai de combate ENQUANTO corre
+                anim.SetEquippedWeaponModelPath(null, null, null, false);
+                anim.ApplyWeaponMotionStyle(WeaponMotionStyle.UnarmedOrFist, refreshCurrentClip: false);
+                anim.ApplyArcanaClassPersonality("luminar", isFemale: true, refreshCurrentClip: false);
+                for (int i = 0; i < 6; i++)
+                {
+                    anim.UpdateArenaCombatLocomotion(new Vector3(0f, 0f, 5.5f), 0f, 0f, Dt);
+                    anim.EvaluateGraphStepForBatch(Dt);
+                }
+                anim.SetCombatReadyIdle(false);
+
+                // Para de correr após a batalha -> DEVE restaurar o idle relaxado da classe, JAMAIS o idle da metralhadora!
+                for (int i = 0; i < 20; i++)
+                {
+                    anim.UpdateArenaCombatLocomotion(Vector3.zero, 0f, 0f, Dt);
+                    anim.EvaluateGraphStepForBatch(Dt);
+                }
+                Assert.IsFalse(anim.CombatReadyIdleActive);
+                Assert.AreEqual(HeroMotionState.IdleOrStop, anim.CurrentState);
+                Assert.AreNotEqual(GunAnimationRules.RifleCombatIdleClip, anim.ActiveClipResourceName);
+                Assert.AreNotEqual(HeroCombatReadyRules.GuardClipName, anim.ActiveClipResourceName);
+                Assert.AreEqual("Idle_Authored_luminar", anim.ActiveClipResourceName);
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
     }
 }

@@ -88,8 +88,10 @@ namespace PlanetDiscover.Presentation
                 if (!IsTargetable(e) || (e.IsBoss && !_bossEngaged)) continue;
                 bool engaged = e.IsBoss ? _bossEngaged : (e.State == EnemyState.Chase || e.State == EnemyState.Attack);
                 if (engagedOnly && !engaged && !e.IsGenesisNode) continue;
-                float surface = AutoCombatRules.SurfaceDistance(f, Flat2(EnemyPos(e)), TargetBodyRadius(e));
+                Vector3 ep = EnemyPos(e);
+                float surface = AutoCombatRules.SurfaceDistance(f, Flat2(ep), TargetBodyRadius(e));
                 if (surface > maxSurfaceDist) continue;
+                if (!HasClearAttackLineOfSight(from, ep, _scene != null ? _scene.HeroTransform : null, e.T)) continue;
                 float score = AutoCombatRules.TargetScore(surface, e.IsBoss, e.IsGenesisNode, engaged);
                 if (score < bestScore) { bestScore = score; best = e; }
             }

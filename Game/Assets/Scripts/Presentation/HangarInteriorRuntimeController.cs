@@ -777,7 +777,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            bool useBuiltIn = string.Equals(active.ShipId, PlayableShipCatalog.DefaultShipId, StringComparison.OrdinalIgnoreCase);
+            bool useBuiltIn = string.Equals(active.ShipId, PlayableShipCatalog.FalconShipId, StringComparison.OrdinalIgnoreCase);
             if (builtInFighter != null)
                 builtInFighter.gameObject.SetActive(useBuiltIn);
 

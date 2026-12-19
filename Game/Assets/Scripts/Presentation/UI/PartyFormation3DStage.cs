@@ -516,7 +516,7 @@ namespace PlanetDiscover.Presentation.UI
                     idleLookupId, i, usedIdleClips);
                 slot.IdleClipName = distinctIdleClip;
 
-                string sig = $"{unit.UnitId}|{unit.BodyPresetId}|{profileId}|{modelPath}|{distinctIdleClip}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}|{unit.EquippedHeadpieceId}|{unit.EquippedArmorId}|{unit.EquippedArmId}|{unit.EquippedForearmId}|{unit.EquippedGlovesId}|{unit.EquippedLegShinKneeId}|{unit.EquippedFeetId}";
+                string sig = $"{unit.UnitId}|{unit.ArcanaClassId}|{unit.BodyPresetId}|{profileId}|{modelPath}|{distinctIdleClip}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}|{unit.EquippedHeadpieceId}|{unit.EquippedArmorId}|{unit.EquippedArmId}|{unit.EquippedForearmId}|{unit.EquippedGlovesId}|{unit.EquippedLegShinKneeId}|{unit.EquippedFeetId}";
                 bool respawned = !string.Equals(slot.Signature, sig, StringComparison.Ordinal) || slot.CharacterGo == null;
                 if (respawned)
                 {
@@ -545,6 +545,14 @@ namespace PlanetDiscover.Presentation.UI
 
         private static string ResolveIdleLookupIdForSlot(string characterResourcePath, string profileId, CombatUnitState unit)
         {
+            // Prioridade 1: postura idle única e icônica da Classe Arcana ativa do membro (22 Arcanas + Arconte do Éter)
+            if (unit != null && !string.IsNullOrWhiteSpace(unit.ArcanaClassId))
+            {
+                string classIdleId = CharacterIdlePersonalityCatalog.ResolveUniqueClassIdleId(unit.ArcanaClassId);
+                if (!string.IsNullOrEmpty(classIdleId))
+                    return classIdleId;
+            }
+
             string idleProfileId = profileId;
             if (!string.IsNullOrEmpty(characterResourcePath)
                 && characterResourcePath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -1305,6 +1313,7 @@ namespace PlanetDiscover.Presentation.UI
                 anim = go.AddComponent<HeroAnimationController>();
             if (anim != null)
             {
+                anim.AutoSyncArcanaClassFromSession = false;
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
                 anim.SetFootPlantingEnabled(false);

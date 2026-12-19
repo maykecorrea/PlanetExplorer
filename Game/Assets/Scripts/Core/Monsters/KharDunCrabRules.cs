@@ -31,6 +31,18 @@ namespace PlanetDiscover.Core.Monsters
         public const string ScarabGeneralSpeciesId = "monster_escaravelho_general";
         public const string ScarabGeneralDisplayName = "Escaravelho Ósseo da Crosta";
         public const string ScarabGeneralSocketName = "Socket_MiniBoss_C_Scarab";
+
+        // Besouro de Cristal (fundo da caverna de Khar-Dûn Cenário C, antes do Boss) + Mini-Chefe Alfa (+4 níveis, bem maior, dropa Baú)
+        public const string CrystalBeetleAssetId = "monster_besouro_cristal";
+        public const string CrystalBeetleSpeciesId = "monster_besouro_cristal";
+        public const string CrystalBeetleDisplayName = "Besouro de Cristal";
+        public const string CrystalBeetleAlphaSpeciesId = "monster_besouro_cristal_alfa";
+        public const string CrystalBeetleAlphaDisplayName = "Besouro de Cristal Alfa";
+        public const string CrystalBeetleAlphaSocketName = "Socket_MiniBoss_C_CrystalBeetleAlpha";
+        public const int CrystalBeetleMiniBossLevelBonus = 4;
+        public const float CrystalBeetleCommonHeightMeters = 1.55f;
+        public const float CrystalBeetleAlphaHeightMeters = 3.25f;
+
         public const string BossAssetId = "boss_colosso_caranguejo_cosmico";
         public const string BossObjectName = "Boss_Colosso_Caranguejo_Cosmico";
         /// <summary>Prefab Variant do FBX sem a coroa de espadas (gerada em editor pelo KharDunBossCrownMeshBaker).</summary>
@@ -54,6 +66,8 @@ namespace PlanetDiscover.Core.Monsters
         public const float GeneralEnemyMoveSpeed = 4.6f;
         public const float CommonCrabMoveSpeed = 3.2f;
         public const float ScarabGeneralMoveSpeed = 4.4f;
+        public const float CrystalBeetleMoveSpeed = 4.35f;
+        public const float CrystalBeetleAlphaMoveSpeed = 4.05f;
 
         /// <summary>Velocidade de perseguição do inimigo do mundo: override só para o caranguejo comum (monster_devorador_crosta).</summary>
         public static float EnemyMoveSpeed(bool isCommonCrab, bool isGeneral)
@@ -85,9 +99,26 @@ namespace PlanetDiscover.Core.Monsters
             return Has(name, ScarabGeneralAssetId) || Has(name, "escaravelho") || Has(name, "scarab");
         }
 
+        /// <summary>Besouro de Cristal (comum ou Mini-Chefe Alfa do fundo da caverna antes do Boss).</summary>
+        public static bool IsCrystalBeetleName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return Has(name, CrystalBeetleAssetId) || Has(name, "besouro_cristal") || Has(name, "crystal_beetle") || Has(name, "crystalbeetle");
+        }
+
+        /// <summary>Socket ou espécie do Mini-Chefe gigante Besouro de Cristal Alfa (+4 níveis, drop garantido de Baú).</summary>
+        public static bool IsCrystalBeetleAlphaSocketOrSpecies(string socketOrSpecies)
+        {
+            if (string.IsNullOrEmpty(socketOrSpecies)) return false;
+            return string.Equals(socketOrSpecies, CrystalBeetleAlphaSocketName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(socketOrSpecies, CrystalBeetleAlphaSpeciesId, StringComparison.OrdinalIgnoreCase)
+                || Has(socketOrSpecies, "CrystalBeetleAlpha")
+                || Has(socketOrSpecies, "besouro_cristal_alfa");
+        }
+
         /// <summary>
-        /// Visual que pode virar inimigo de socket. Aceita caranguejos, escaravelho general e monstros da Horda; recusa Boss, NPCs, props,
-        /// placeholders, luzes e sockets.
+        /// Visual que pode virar inimigo de socket. Aceita caranguejos, escaravelho general, besouros de cristal e monstros da Horda;
+        /// recusa Boss, NPCs, props, placeholders, luzes e sockets.
         /// </summary>
         public static bool IsEnemyVisualName(string name)
         {
@@ -95,12 +126,14 @@ namespace PlanetDiscover.Core.Monsters
             if (IsBossCrabName(name)) return false;
             if (name.StartsWith("Socket_", StringComparison.Ordinal) || name.StartsWith("Light_", StringComparison.Ordinal)) return false;
             if (Has(name, "npc_") || Has(name, "prop_") || Has(name, "placeholder") || Has(name, "PlugAndPlay")) return false;
-            return IsCommonCrabName(name) || IsScarabGeneralName(name) || Has(name, "scout") || Has(name, "monster") || Has(name, "colosso") || Has(name, "crosta");
+            return IsCommonCrabName(name) || IsScarabGeneralName(name) || IsCrystalBeetleName(name) || Has(name, "scout") || Has(name, "monster") || Has(name, "colosso") || Has(name, "crosta");
         }
 
-        /// <summary>Espécie do inimigo comum de um socket a partir do asset sugerido no grid (caranguejo e escaravelho têm espécie e drops próprios).</summary>
+        /// <summary>Espécie do inimigo comum de um socket a partir do asset sugerido no grid (caranguejo, escaravelho e besouro de cristal têm espécie e drops próprios).</summary>
         public static string ResolveEncounterSpecies(string suggestedAssetId, string sceneDefaultSpecies)
         {
+            if (IsCrystalBeetleAlphaSocketOrSpecies(suggestedAssetId)) return CrystalBeetleAlphaSpeciesId;
+            if (IsCrystalBeetleName(suggestedAssetId)) return CrystalBeetleSpeciesId;
             if (IsScarabGeneralName(suggestedAssetId)) return ScarabGeneralSpeciesId;
             if (IsCommonCrabName(suggestedAssetId)) return CommonCrabSpeciesId;
             return sceneDefaultSpecies;

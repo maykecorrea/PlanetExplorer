@@ -949,7 +949,7 @@ namespace PlanetDiscover.Presentation.UI
             shipSensCard.Add(ssRow);
 
             var shipTutBtn = CreateSettingsActionButton(
-                LocalizationCatalog.T("🚀 REVER TUTORIAL DE CONTROLES DA NAVE", "🚀 REPLAY SHIP FLIGHT TUTORIAL"),
+                LocalizationCatalog.T("REVER TUTORIAL DE CONTROLES DA NAVE", "REPLAY SHIP FLIGHT TUTORIAL"),
                 "pd-settings-btn-sapphire",
                 () =>
                 {

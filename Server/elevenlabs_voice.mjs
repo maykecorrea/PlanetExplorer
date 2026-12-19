@@ -56,11 +56,11 @@ export const CHARACTER_VOICE_PROFILES = {
   },
   enemy_boss: {
     characterId: 'enemy_boss',
-    name: 'Arquiteto Sombrio',
-    voiceId: 'SOYHLrjzK2X1ezoPC6cr', // Harry - Fierce Warrior
-    stability: 0.40,
-    similarityBoost: 0.82,
-    style: 0.45,
+    name: 'Arquiteto Sombrio / Colosso',
+    voiceId: 'CstacWqMhJQlnfLPxRG4', // Will - Deep (grave ressonante para chefes colossais)
+    stability: 0.55,
+    similarityBoost: 0.85,
+    style: 0.35,
   },
   valerius_korr: {
     characterId: 'valerius_korr',

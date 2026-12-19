@@ -311,10 +311,15 @@ namespace PlanetDiscover.Presentation.UI
             _root.Add(stage);
         }
 
+        /// <summary>Sistema clássico de 7 armas da Nave-Mãe ANU (SpaceFlightHudOverlay) é o HUD oficial; mantém o dock flutuante oculto.</summary>
+        public const bool ShowFloatingUniqueSkillDock = false;
+
         private void BuildDynamicUniqueSkillDock()
         {
             _dockWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             _dockWrap.AddToClassList("armada-dock-wrap");
+            if (!ShowFloatingUniqueSkillDock)
+                _dockWrap.style.display = DisplayStyle.None;
 
             // Tooltip acima da barra
             _tooltipCard = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -338,9 +343,9 @@ namespace PlanetDiscover.Presentation.UI
             var strip = new VisualElement { pickingMode = PickingMode.Position };
             strip.AddToClassList("armada-ship-strip");
 
-            _shipCallsignLbl = new Label("XF-01");
+            _shipCallsignLbl = new Label("ANU-00");
             _shipCallsignLbl.AddToClassList("armada-ship-callsign");
-            _shipNameLbl = new Label("Falcon");
+            _shipNameLbl = new Label("Nave-Mãe ANU");
             _shipNameLbl.AddToClassList("armada-ship-name");
             _fleetCountPill = new Label("FROTA ANU: 0");
             _fleetCountPill.AddToClassList("armada-fleet-pill");

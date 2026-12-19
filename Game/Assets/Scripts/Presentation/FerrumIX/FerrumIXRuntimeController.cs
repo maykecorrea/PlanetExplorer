@@ -444,7 +444,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             Vector3 cur = _heroActor.position;
             if (wishDir.sqrMagnitude > 0.001f)
             {
-                Vector3 next = cur + wishDir * (speed * dt);
+                Vector3 next = SlideFerrumBodyStep(_heroActor, cur, cur + wishDir * (speed * dt), PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
                 bool gateBlocked = !_progress.RefineryGateOpened && next.z > 73.5f && cur.z <= 74.5f && Mathf.Abs(next.x) < 22f;
                 float nextFloorY = FerrumIXWorldData.SampleWalkableFloorY(next.x, next.z, out bool nextWalkable);
                 if (!gateBlocked && nextWalkable && Mathf.Abs(nextFloorY - _floorY) <= 2.8f)
@@ -515,6 +515,79 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     ApplyDamageToHero(Mathf.Max(12, _heroUnit != null ? _heroUnit.MaxHp / 18 : 25), "CALOR DA ESCÓRIA");
                 }
             }
+
+            EnforceFerrumCharacterBodySeparation();
+        }
+
+        private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _ferrumBodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(24);
+        private readonly List<WorldBodyHandle> _ferrumHandleScratch = new List<WorldBodyHandle>(24);
+
+        private Vector3 SlideFerrumBodyStep(Transform mover, Vector3 from, Vector3 desired, float moverRadius)
+        {
+            _ferrumBodyScratch.Clear();
+            if (_heroActor != null && _heroActor != mover && _heroActor.gameObject.activeInHierarchy)
+                _ferrumBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(_heroActor.position.x, _heroActor.position.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
+            if (_danteFollowActor != null && _danteFollowActor != mover && _danteFollowActor.gameObject.activeInHierarchy)
+                _ferrumBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(_danteFollowActor.position.x, _danteFollowActor.position.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ArmoredCompanionBodyRadius, true, 1.0f));
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || !e.Alive || e.Root == null || e.Root == mover || !e.Root.gameObject.activeInHierarchy) continue;
+                Vector3 ep = e.Root.position;
+                float dx = ep.x - from.x, dz = ep.z - from.z;
+                if (dx * dx + dz * dz > 144f) continue;
+                float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
+                _ferrumBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(ep.x, ep.z, r, false, 0f));
+            }
+            if (_ferrumBodyScratch.Count == 0) return desired;
+            return WorldCharacterBodyConflictResolver.SlideStepAroundBodies(from, desired, moverRadius, _ferrumBodyScratch, out _);
+        }
+
+        private void EnforceFerrumCharacterBodySeparation()
+        {
+            if (_heroActor == null) return;
+            _ferrumHandleScratch.Clear();
+            int heroIdx = 0;
+            _ferrumHandleScratch.Add(new WorldBodyHandle(_heroActor, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
+            int compIdx = -1;
+            if (_danteFollowActor != null && _danteFollowActor.gameObject.activeInHierarchy)
+            {
+                compIdx = _ferrumHandleScratch.Count;
+                _ferrumHandleScratch.Add(new WorldBodyHandle(_danteFollowActor, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ArmoredCompanionBodyRadius, true, 1.0f));
+            }
+            Vector3 hp = _heroActor.position;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || !e.Alive || e.Root == null || !e.Root.gameObject.activeInHierarchy) continue;
+                Vector3 ep = e.Root.position;
+                float dx = ep.x - hp.x, dz = ep.z - hp.z;
+                if (dx * dx + dz * dz > 64f) continue;
+                float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
+                _ferrumHandleScratch.Add(new WorldBodyHandle(e.Root, r, false, 0f));
+            }
+            if (_ferrumHandleScratch.Count < 2) return;
+            WorldCharacterBodyConflictResolver.ResolveWorldOverlaps(
+                _ferrumHandleScratch,
+                canStep: (idx, from, to) =>
+                {
+                    float fy = FerrumIXWorldData.SampleWalkableFloorY(to.x, to.z, out bool ok);
+                    return ok && Mathf.Abs(fy - from.y) <= 2.8f;
+                },
+                applyNewPos: (idx, p) =>
+                {
+                    float fy = FerrumIXWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                    float y = ok ? fy : p.y;
+                    if (idx == heroIdx)
+                    {
+                        _floorY = y;
+                        _heroActor.position = new Vector3(p.x, y + (_heroRig != null ? _heroRig.FootOffsetY : 0f), p.z);
+                    }
+                    else if (idx == compIdx)
+                    {
+                        _danteFollowActor.position = new Vector3(p.x, y, p.z);
+                    }
+                });
         }
 
         private void TickDanteCompanionFollowAndFire(float dt)
@@ -530,13 +603,17 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (delta.magnitude > 1.35f)
             {
                 Vector3 step = delta.normalized * Mathf.Min(delta.magnitude, HeroMoveSpeed * 1.15f * dt);
-                dPos.x += step.x;
-                dPos.z += step.z;
-                float fy = FerrumIXWorldData.SampleWalkableFloorY(dPos.x, dPos.z, out bool okStep);
-                dPos.y = okStep ? fy : _floorY;
-                _danteFollowActor.position = dPos;
+                Vector3 nextD = SlideFerrumBodyStep(_danteFollowActor, dPos, dPos + step, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ArmoredCompanionBodyRadius);
+                float fy = FerrumIXWorldData.SampleWalkableFloorY(nextD.x, nextD.z, out bool okStep);
+                if (okStep)
+                {
+                    dPos = new Vector3(nextD.x, fy, nextD.z);
+                    _danteFollowActor.position = dPos;
+                }
                 _danteFollowActor.rotation = Quaternion.Slerp(_danteFollowActor.rotation, Quaternion.LookRotation(delta.normalized, Vector3.up), 10f * dt);
             }
+            EnforceFerrumCharacterBodySeparation();
+            dPos = _danteFollowActor.position;
 
             // Dante dispara tiros de precisão contra o alvo ativo do jogador em combate!
             _danteFireCooldown -= dt;
@@ -959,12 +1036,27 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 _session.SaveFerrumIXProgress(_progress.ToSaveString());
         }
 
+        private float _smartPitchLiftDeg;
+        private float _smartCamDist = float.NaN;
+        private readonly Transform[] _camIgnore = new Transform[1];
+
         private void UpdateCameraTransform()
         {
             if (MainCamera == null || _heroActor == null) return;
-            Quaternion rot = Quaternion.Euler(OrbitPitchDegrees, OrbitYawDegrees, 0f);
+            _camIgnore[0] = _heroActor;
+            CameraCollisionRules.ResolveSmartCameraPose(
+                _heroActor.position, OrbitYawDegrees, OrbitPitchDegrees, OrbitDistanceMeters, 2.2f, _camIgnore,
+                out float smartPitch, out float smartDist);
+            float dt = Time.unscaledDeltaTime;
+            float targetLift = Mathf.Max(0f, smartPitch - OrbitPitchDegrees);
+            _smartPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, targetLift, dt);
+            _smartCamDist = float.IsNaN(_smartCamDist)
+                ? smartDist
+                : CameraCollisionRules.SmoothDistance(_smartCamDist, smartDist, dt);
+            float effPitch = Mathf.Clamp(OrbitPitchDegrees + _smartPitchLiftDeg, 4f, CameraCollisionRules.MaxSmartPitchDegrees);
+            Quaternion rot = Quaternion.Euler(effPitch, OrbitYawDegrees, 0f);
             Vector3 pivot = _heroActor.position + Vector3.up * 1.75f;
-            Vector3 camPos = pivot - (rot * Vector3.forward) * OrbitDistanceMeters;
+            Vector3 camPos = pivot - (rot * Vector3.forward) * _smartCamDist;
             MainCamera.transform.SetPositionAndRotation(camPos, rot);
         }
 
@@ -1066,28 +1158,41 @@ namespace PlanetDiscover.Presentation.FerrumIX
             _narrativeModalPanel.SetActive(false);
         }
 
+        private PartyDialogueBoxPanel _unifiedDialogueModal;
+
+        private PartyDialogueBoxPanel EnsureUnifiedDialogueModal()
+        {
+            if (_unifiedDialogueModal == null)
+            {
+                _unifiedDialogueModal = GetComponent<PartyDialogueBoxPanel>() ?? gameObject.AddComponent<PartyDialogueBoxPanel>();
+                _unifiedDialogueModal.Build(transform);
+            }
+            return _unifiedDialogueModal;
+        }
+
         private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
         {
-            if (_narrativeModalPanel == null) return;
-            _narrativeModalTitle.text = title;
-            _narrativeModalBody.text = body;
-            for (int i = _narrativeModalButtonsRoot.childCount - 1; i >= 0; i--)
-                Destroy(_narrativeModalButtonsRoot.GetChild(i).gameObject);
-
-            if (buttons != null)
-            {
-                for (int i = 0; i < buttons.Count; i++)
-                    AddModalButton(buttons[i].Label, buttons[i].OnClick, isDanger: false, seed: 11f + i * 5f);
-            }
-            AddModalButton(IsEnglish ? "Close [ESC]" : "Fechar [ESC]", CloseNarrativeModal, isDanger: true, seed: 89f);
-
-            _narrativeModalPanel.SetActive(true);
+            var modal = EnsureUnifiedDialogueModal();
+            if (modal == null) return;
+            if (_narrativeModalPanel != null) _narrativeModalPanel.SetActive(false);
             _narrativeModalOpen = true;
             UIInputBlocker.SetModalOpen("ferrum_ix_modal", true);
+            modal.ShowInteractiveDialogue(
+                speaker: title,
+                portraitKey: "",
+                body: body,
+                choices: buttons,
+                onClose: () =>
+                {
+                    _narrativeModalOpen = false;
+                    UIInputBlocker.SetModalOpen("ferrum_ix_modal", false);
+                },
+                closeLabel: IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
         }
 
         private void CloseNarrativeModal()
         {
+            if (_unifiedDialogueModal != null && _unifiedDialogueModal.IsOpen) _unifiedDialogueModal.Close();
             if (_narrativeModalPanel != null) _narrativeModalPanel.SetActive(false);
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("ferrum_ix_modal", false);

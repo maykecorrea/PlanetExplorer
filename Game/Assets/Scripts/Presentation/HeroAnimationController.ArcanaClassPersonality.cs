@@ -85,16 +85,22 @@ namespace PlanetDiscover.Presentation
                 genderSet.ExplorationIdleFallbackClip,
                 isFemale ? CharacterIdlePersonalityCatalog.IdleParadoFeminino : CharacterIdlePersonalityCatalog.IdleParadoMasculino);
 
-            // 2. Atualiza Pose de Combate (Combat Stance) épica da classe × gênero (NUNCA cajado horizontal!)
-            string combatClipName = ResolveFirstAvailableClipName(
-                genderSet.CombatStanceClip,
-                genderSet.CombatStanceFallbackClip,
-                ArcanaClassAnimationProfileCatalog.ResolveSafeUprightStaffCombatStance(profile.ClassId, isFemale));
+            // 2. Pose de Combate: se houver ARMA equipada, a guarda de combate SEMPRE segue a arma em punho;
+            //    desarmado usa a guarda épica da Classe Arcana × sexo!
+            string weaponCombatClip = HasEquippedWeapon ? ResolveWeaponBoundCombatStanceClipName() : null;
+            string combatClipName = !string.IsNullOrEmpty(weaponCombatClip)
+                ? ResolveFirstAvailableClipName(weaponCombatClip, HeroCombatReadyRules.GuardClipName, relaxedClipName)
+                : ResolveFirstAvailableClipName(
+                    genderSet.CombatStanceClip,
+                    genderSet.CombatStanceFallbackClip,
+                    ArcanaClassAnimationProfileCatalog.ResolveSafeUprightStaffCombatStance(profile.ClassId, isFemale));
 
             bool inCombatNow = IsInCombatStance || _combatReadyIdle;
             if (!_isMonsterHumanoidLocomotion)
             {
-                OverrideStateClip(HeroMotionState.IdleOrStop, inCombatNow ? combatClipName : relaxedClipName);
+                // IdleOrStop guarda SEMPRE o idle relaxado de exploração; a postura de combate é resolvida
+                // dinamicamente em PlayClipForCurrentState/SetCombatReadyIdle para nunca vazar após a batalha!
+                OverrideStateClip(HeroMotionState.IdleOrStop, relaxedClipName);
                 OverrideStateClip(HeroMotionState.SoldierIdle, combatClipName);
                 OverrideStateClip(HeroMotionState.AfkDanceMale, relaxedClipName);
                 OverrideStateClip(HeroMotionState.AfkDanceFemale, relaxedClipName);
@@ -138,7 +144,7 @@ namespace PlanetDiscover.Presentation
                 var targetClip = LoadClipByResourceName(inCombatNow ? combatClipName : relaxedClipName);
                 if (targetClip != null)
                 {
-                    float speed = inCombatNow ? genderSet.CombatStanceSpeed : genderSet.ExplorationIdleSpeed;
+                    float speed = inCombatNow ? (HasEquippedWeapon ? 1.0f : genderSet.CombatStanceSpeed) : genderSet.ExplorationIdleSpeed;
                     float startPhase = inCombatNow ? 0f : genderSet.ExplorationStartPhase01;
                     _activeDynamicClipName = GetResourceNameOfClip(targetClip);
                     PlaySpecificClip(targetClip, speed, instant: false, loop: true, blendSeconds: 0.22f, startNormalizedTime: startPhase);
@@ -309,15 +315,27 @@ namespace PlanetDiscover.Presentation
 
         private bool IsSceneMainHeroController()
         {
-            // Se o nome contém Hero/Avatar ou é o HeroAnimator do controlador da cena (e não parceiro/aliado/inimigo)
-            string n = gameObject.name ?? string.Empty;
-            if (n.IndexOf("Partner", StringComparison.OrdinalIgnoreCase) >= 0
-                || n.IndexOf("Ally", StringComparison.OrdinalIgnoreCase) >= 0
-                || n.IndexOf("Enemy", StringComparison.OrdinalIgnoreCase) >= 0
-                || n.IndexOf("Monster", StringComparison.OrdinalIgnoreCase) >= 0
-                || n.IndexOf("Npc", StringComparison.OrdinalIgnoreCase) >= 0)
+            // Se o nome contém parceiro/aliado/inimigo/palco 3D de UI, NÃO pode ser sequestrado pela classe do líder da sessão!
+            Transform cur = transform;
+            while (cur != null)
             {
-                return false;
+                string n = cur.name ?? string.Empty;
+                if (n.IndexOf("Partner", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Ally", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Enemy", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Monster", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Npc", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("FormationHero3D", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("PartyFormation", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("StageHero3D", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Hero3DInspection", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("HeroStage", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Preview", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Showcase", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return false;
+                }
+                cur = cur.parent;
             }
             return true;
         }

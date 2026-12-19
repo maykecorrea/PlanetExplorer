@@ -656,15 +656,17 @@ namespace PlanetDiscover.Presentation.Characters
             switch (slot)
             {
                 case EquipmentSlot.Armor:
+                    // Os 4 ossos verticais do tronco/pelve (Hips, Spine, Spine1, Spine2) compartilham o mesmo frame
+                    // anatômico local (X=largura, Y=altura, Z=profundidade). Incluir Hips evita cisalhamento na lombar;
+                    // LeftShoulder/RightShoulder têm eixos locais rotacionados 90° no Mixamo e não devem receber (ScaleX,Y,Z) bruto.
                     if (string.Equals(canonicalBoneName, "Spine1", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(canonicalBoneName, "Spine2", StringComparison.OrdinalIgnoreCase))
                     {
                         applyOffset = true;
                         return true;
                     }
-                    return string.Equals(canonicalBoneName, "Spine", StringComparison.OrdinalIgnoreCase)
-                           || string.Equals(canonicalBoneName, "LeftShoulder", StringComparison.OrdinalIgnoreCase)
-                           || string.Equals(canonicalBoneName, "RightShoulder", StringComparison.OrdinalIgnoreCase);
+                    return string.Equals(canonicalBoneName, "Hips", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(canonicalBoneName, "Spine", StringComparison.OrdinalIgnoreCase);
 
                 case EquipmentSlot.LegShinKnee:
                     return string.Equals(canonicalBoneName, "Hips", StringComparison.OrdinalIgnoreCase)

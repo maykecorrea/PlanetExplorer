@@ -88,10 +88,72 @@ namespace PlanetDiscover.Tests.EditMode
         {
             Assert.IsTrue(
                 SolidWorldPropColliders.IsExcludedSubtreeName(KharDunCenarioCExpansionBuilder.VisualOnlyDressingRootName),
-                "Contêiner decorativo do Cenário C deve ser ignorado pelo SolidWorldPropColliders (zero paredes invisíveis).");
+                "Contêiner decorativo do Cenário C deve ser ignorado pelo SolidWorldPropColliders (colisão sob medida é aplicada pelo builder).");
             Assert.IsTrue(
                 SolidWorldPropColliders.IsExcludedSubtreeName("GatePylons_CavernVisualOnly"),
-                "Contêiner visual dos pilares dos portões do Boss não deve receber BoxCollider bloqueando o portão.");
+                "Contêiner visual dos pilares dos portões do Boss não deve receber BoxCollider cego bloqueando o portão.");
+        }
+
+        [Test]
+        public void LakesideMushroomPlantation_CoversMultipleLagoons_AndSmartSolidCollidersBlockPropsWithoutBlockingArchesOrFlora()
+        {
+            var props = KharDunCenarioCEpicDressingCatalog.BuildAllProps();
+            int mushroomCount = props.Count(p =>
+                p.ResourcePath.IndexOf("mushroom", StringComparison.OrdinalIgnoreCase) >= 0);
+            Assert.GreaterOrEqual(mushroomCount, 28,
+                $"Esperado plantaçãozinha rica de cogumelos ao redor das lagoas (>= 28), encontrado {mushroomCount}.");
+
+            // 1) Item sólido (ex.: Fonte Cristalina da Cidade do Koor) recebe CapsuleCollider sólido
+            var fountain = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            fountain.transform.localScale = new Vector3(2.4f, 2.8f, 2.4f);
+            // 2) Edifício/balcão sólido recebe BoxCollider orientado
+            var stall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            stall.transform.localScale = new Vector3(3.0f, 3.2f, 2.2f);
+            // 3) Arco de passagem (OverheadArch) recebe EXATAMENTE 2 BoxColliders laterais (vão central livre!)
+            var arch = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            arch.transform.localScale = new Vector3(6.4f, 7.6f, 1.4f);
+            // 4) Cogumelo/flor de margem e FloorInlay permanecem 100% andáveis (0 colliders)
+            var mushroom = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mushroom.transform.localScale = new Vector3(0.9f, 1.0f, 0.9f);
+            var inlay = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            inlay.transform.localScale = new Vector3(3.2f, 0.14f, 3.2f);
+
+            try
+            {
+                int fc = KharDunCenarioCExpansionBuilder.ApplySmartSolidPropCollider(
+                    fountain, KharDunCenarioCPropRole.CityLandmark, "Models/AureaNexo/Props/prop_district_crystal_fountain");
+                Assert.AreEqual(1, fc);
+                Assert.IsNotNull(fountain.GetComponentInChildren<CapsuleCollider>(), "Fonte deve usar CapsuleCollider suave!");
+
+                int sc = KharDunCenarioCExpansionBuilder.ApplySmartSolidPropCollider(
+                    stall, KharDunCenarioCPropRole.CityLandmark, "Models/AureaNexo/Buildings/building_imperial_market_stall");
+                Assert.AreEqual(1, sc);
+                Assert.IsNotNull(stall.GetComponentInChildren<BoxCollider>(), "Banca/prédio deve usar BoxCollider sólido!");
+
+                int ac = KharDunCenarioCExpansionBuilder.ApplySmartSolidPropCollider(
+                    arch, KharDunCenarioCPropRole.OverheadArch, "Models/AureaNexo/Architecture/door_cosmic_portal_arch");
+                Assert.AreEqual(2, ac, "Arco de passagem deve ter 2 colisores nas colunas laterais deixando o vão central livre!");
+
+                int mc = KharDunCenarioCExpansionBuilder.ApplySmartSolidPropCollider(
+                    mushroom, KharDunCenarioCPropRole.WaterMargin, "Models/Stage01Props/prop_mushroom_bio_01");
+                Assert.AreEqual(0, mc, "Cogumelos de lagoa devem ser andáveis!");
+
+                int ic = KharDunCenarioCExpansionBuilder.ApplySmartSolidPropCollider(
+                    inlay, KharDunCenarioCPropRole.FloorInlay, "Models/AureaNexo/Architecture/arch_floor_star_inlay");
+                Assert.AreEqual(0, ic, "Mosaico de piso deve ser andável!");
+
+                var vfx = PlanetDiscover.Presentation.Vfx.CosmicPortalArchVfx.AttachIfNeeded(arch);
+                Assert.IsNotNull(vfx);
+                Assert.IsTrue(vfx.IsInitialized, "Portal cósmico deve inicializar vórtice animado!");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(fountain);
+                UnityEngine.Object.DestroyImmediate(stall);
+                UnityEngine.Object.DestroyImmediate(arch);
+                UnityEngine.Object.DestroyImmediate(mushroom);
+                UnityEngine.Object.DestroyImmediate(inlay);
+            }
         }
     }
 }

@@ -277,6 +277,13 @@ namespace PlanetDiscover.Core.Story
                 "Models/Props/ore_pile_unit", 154.0f, 52.4f, 45f, 1.05f);
             Add("Z2_Supply_AmberCrystalForge", Z2, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/Stage01Props/prop_orange_crystal_01", 166.0f, 43.2f, 30f, 2.0f, -0.06f, "amber");
+            // Plantaçãozinha bioluminescente abraçando a margem úmida da Lagoa da Fonte na Cidade do Koor
+            Add("Z2_LagoonMush_KoorSW", Z2, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 148.6f, 48.2f, 32f, 0.88f, -0.04f, "cyan");
+            Add("Z2_LagoonMush_KoorNE", Z2, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_02", 152.3f, 44.9f, -55f, 0.94f, -0.04f, "cyan");
+            Add("Z2_LagoonMush_KoorSE", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
+                "Models/KharDun/prop_cave_mushrooms", 152.7f, 48.5f, 120f, 0.85f, -0.04f);
 
             // =========================================================================
             // ZONA 3 — LOOPS E1..E5 & SALÃO DOS ECOS (RUÍNAS ANU AFUNDADAS, gx 121..160)
@@ -324,6 +331,10 @@ namespace PlanetDiscover.Core.Story
                 "Models/Props/resource_source_metals", 142.8f, 18.2f, 40f, 1.65f);
             Add("Z3_BioMush_EchoBasinN", Z3, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
                 "Models/Stage01Props/prop_mushroom_bio_02", 128.8f, 20.5f, 25f, 1.15f, -0.04f, "cyan");
+            Add("Z3_BioMush_EchoBasinN2", Z3, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 126.4f, 19.6f, 140f, 0.92f, -0.04f, "violet");
+            Add("Z3_CaveMush_EchoBasinS", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
+                "Models/KharDun/prop_cave_mushrooms", 126.8f, 53.2f, 40f, 0.98f, -0.04f);
             Add("Z3_CaveFlora_EchoBasinS", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
                 "Models/KharDun/prop_cave_flora", 129.2f, 52.8f, -65f, 1.25f);
             Add("Z3_LightPillar_EchoCenterN", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
@@ -390,19 +401,69 @@ namespace PlanetDiscover.Core.Story
                 "Models/Hangar/Props/hangar_forge_console", 113.0f, 60.5f, -90f, 1.85f);
             Add("Z4_WaterBasin_NorthWing", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
                 "Models/KharDun/prop_water_basin", 109.2f, 9.5f, 20f, 1.25f);
-            // Flora Aquática Bioluminescente & Cristais Espalhados Naturalmente
-            Add("Z4_AlienFlower_NorthA", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
-                "Models/Stage01Props/prop_flower_alien_01", 90.2f, 19.6f, 30f, 1.35f, -0.04f, "cyan");
-            Add("Z4_AlienFlower_SouthB", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
-                "Models/Stage01Props/prop_flower_alien_02", 90.8f, 53.2f, 145f, 1.40f, -0.04f, "violet");
+            // Flora Aquática Bioluminescente & Plantaçãozinha de Cogumelos ao Redor de TODAS as Lagoas Subterrâneas!
+            // — Lagoa 4A: Bacia NO do Salão Central das Águas (gx 90..96, gy 28..32)
             Add("Z4_BioMush_WatersCenter", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
-                "Models/Stage01Props/prop_mushroom_bio_01", 89.2f, 32.5f, -40f, 1.20f, -0.04f, "cyan");
+                "Models/Stage01Props/prop_mushroom_bio_01", 89.0f, 32.6f, -40f, 1.15f, -0.04f, "cyan");
+            Add("Z4_GroveMush_SalaoNO_W1", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_02", 88.8f, 30.8f, 25f, 0.92f, -0.04f, "cyan");
+            Add("Z4_GroveMush_SalaoNO_W2", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
+                "Models/KharDun/prop_cave_mushrooms", 88.9f, 29.0f, 105f, 0.86f, -0.04f);
+            Add("Z4_GroveMush_SalaoNO_N1", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 90.4f, 27.6f, 165f, 1.05f, -0.04f, "violet");
+            Add("Z4_GroveMush_SalaoNO_N2", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_02", 95.6f, 27.8f, -75f, 1.02f, -0.04f, "cyan");
+            Add("Z4_GroveMush_SalaoNO_E1", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
+                "Models/KharDun/prop_cave_mushrooms", 97.2f, 29.6f, 55f, 0.90f, -0.04f);
+            Add("Z4_GroveMush_SalaoNO_S1", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_02", 91.2f, 33.6f, 15f, 0.88f, -0.04f, "cyan");
+            Add("Z4_GroveFlower_SalaoNO_S2", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_flower_alien_01", 93.2f, 33.4f, -30f, 1.12f, -0.04f, "cyan");
+            // — Lagoa 4B: Bacia SE do Salão Central das Águas (gx 104..111, gy 40..44)
+            Add("Z4_GroveMush_SalaoSE_W1", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 103.3f, 42.2f, 40f, 1.08f, -0.04f, "cyan");
+            Add("Z4_GroveMush_SalaoSE_S1", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_02", 104.8f, 44.3f, 145f, 0.94f, -0.04f, "violet");
+            Add("Z4_GroveMush_SalaoSE_S2", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 110.2f, 44.3f, -110f, 0.96f, -0.04f, "cyan");
+            Add("Z4_GroveMush_SalaoSE_E1", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
+                "Models/KharDun/prop_cave_mushrooms", 112.0f, 40.8f, 70f, 0.92f, -0.04f);
+            Add("Z4_GroveFlower_SalaoSE_N1", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_flower_alien_02", 108.4f, 39.2f, -15f, 1.18f, -0.04f, "violet");
+            // — Lagoa 4C: Lago Raso da Ala Norte Alagada (gx 90..97, gy 11..19)
+            Add("Z4_AlienFlower_NorthA", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_flower_alien_01", 89.8f, 20.4f, 30f, 1.25f, -0.04f, "cyan");
+            Add("Z4_GroveMush_NorthLake_W1", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 89.2f, 12.6f, 65f, 1.04f, -0.04f, "cyan");
+            Add("Z4_GroveMush_NorthLake_W2", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_02", 89.1f, 16.0f, -20f, 0.96f, -0.04f, "violet");
+            Add("Z4_GroveMush_NorthLake_S1", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
+                "Models/KharDun/prop_cave_mushrooms", 92.6f, 20.2f, 130f, 0.92f, -0.04f);
+            Add("Z4_GroveMush_NorthLake_SE", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 96.4f, 20.1f, -95f, 1.12f, -0.04f, "cyan");
+            Add("Z4_GroveMush_NorthLake_E1", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_02", 97.8f, 14.4f, 10f, 0.98f, -0.04f, "cyan");
+            Add("Z4_GroveFlower_NorthLake_N1", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_flower_alien_02", 93.4f, 10.2f, 160f, 1.15f, -0.04f, "cyan");
+            // — Lagoa 4D: Espelho d'Água da Ala Sul Submersa (gx 91..97, gy 53..62)
+            Add("Z4_AlienFlower_SouthB", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_flower_alien_02", 89.8f, 52.4f, 145f, 1.28f, -0.04f, "violet");
+            Add("Z4_GroveMush_SouthLake_W1", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 90.2f, 55.8f, 45f, 1.06f, -0.04f, "cyan");
+            Add("Z4_GroveMush_SouthLake_W2", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_02", 90.3f, 59.6f, -55f, 0.95f, -0.04f, "violet");
+            Add("Z4_GroveMush_SouthLake_S1", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
+                "Models/KharDun/prop_cave_mushrooms", 93.6f, 62.8f, 95f, 0.94f, -0.04f);
+            Add("Z4_GroveMush_SouthLake_E1", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 97.6f, 61.6f, -140f, 1.08f, -0.04f, "cyan");
+            Add("Z4_GroveMush_SouthLake_NE", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_02", 97.4f, 53.0f, 20f, 0.90f, -0.04f, "cyan");
             Add("Z4_BioMush_SouthLake", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
-                "Models/Stage01Props/prop_mushroom_bio_02", 77.6f, 61.5f, 75f, 1.30f, -0.04f, "cyan");
+                "Models/Stage01Props/prop_mushroom_bio_02", 77.6f, 61.5f, 75f, 1.20f, -0.04f, "cyan");
             Add("Z4_CaveMush_NorthCorner", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
-                "Models/KharDun/prop_cave_mushrooms", 112.4f, 10.2f, 110f, 1.15f);
+                "Models/KharDun/prop_cave_mushrooms", 112.4f, 10.2f, 110f, 1.10f);
             Add("Z4_CaveFlora_WatersSE", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
-                "Models/KharDun/prop_cave_flora", 111.5f, 43.2f, -25f, 1.30f);
+                "Models/KharDun/prop_cave_flora", 111.5f, 43.2f, -25f, 1.25f);
             Add("Z4_Crystal_WatersEastN", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/KharDun/prop_crystal_cluster", 112.0f, 27.6f, 40f, 2.4f, -0.08f, "cyan");
             Add("Z4_Crystal_NorthWingW", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
@@ -456,7 +517,29 @@ namespace PlanetDiscover.Core.Story
             Add("Z5_Crystal_SouthAbyss", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/KharDun/prop_crystal_cluster", 63.6f, 49.0f, 140f, 2.6f, -0.08f, "cyan");
             Add("Z5_AlienFlower_AbyssSouth", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
-                "Models/Stage01Props/prop_flower_alien_01", 34.0f, 54.0f, 60f, 1.45f, -0.04f, "violet");
+                "Models/Stage01Props/prop_flower_alien_01", 34.4f, 54.0f, 60f, 1.32f, -0.04f, "violet");
+            // Plantaçãozinha de cogumelos bioluminescentes no Espelho Cristalino Norte (gx 46..54, gy 12..21)
+            Add("Z5_GroveMush_AbyssN_W1", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 45.4f, 13.8f, 35f, 1.05f, -0.04f, "cyan");
+            Add("Z5_GroveMush_AbyssN_W2", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_02", 45.5f, 19.2f, -50f, 0.96f, -0.04f, "violet");
+            Add("Z5_GroveMush_AbyssN_E1", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
+                "Models/KharDun/prop_cave_mushrooms", 54.6f, 12.6f, 125f, 0.92f, -0.04f);
+            Add("Z5_GroveMush_AbyssN_S1", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 51.2f, 21.8f, -15f, 1.02f, -0.04f, "cyan");
+            // Plantaçãozinha de cogumelos e flores no Grande Lago Subterrâneo Sul (gx 36..47, gy 51..61)
+            Add("Z5_GroveMush_AbyssS_W1", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_02", 35.2f, 51.8f, 80f, 1.02f, -0.04f, "cyan");
+            Add("Z5_GroveMush_AbyssS_W2", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 35.3f, 58.2f, -35f, 1.12f, -0.04f, "violet");
+            Add("Z5_GroveMush_AbyssS_S1", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
+                "Models/KharDun/prop_cave_mushrooms", 39.4f, 61.8f, 150f, 0.96f, -0.04f);
+            Add("Z5_GroveMush_AbyssS_S2", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_02", 44.2f, 61.6f, -110f, 1.05f, -0.04f, "cyan");
+            Add("Z5_GroveMush_AbyssS_E1", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_mushroom_bio_01", 47.6f, 52.8f, 20f, 0.98f, -0.04f, "cyan");
+            Add("Z5_GroveFlower_AbyssS_E2", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "Models/Stage01Props/prop_flower_alien_02", 47.8f, 58.6f, -75f, 1.22f, -0.04f, "violet");
             // AVENIDA DO COLOSSO (gx 27..47, gy 32..40): Procissão monumental de Estátuas Aladas + Espadas Gigantes!
             Add("Z5_Avenue_GuardianEastN", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
                 "Models/AureaNexo/Props/prop_winged_guardian_statue", 45.0f, 32.1f, 180f, 4.0f);
@@ -570,6 +653,17 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
+        /// True para flora/cogumelos delicados de margem de lagoa (andáveis, sem colisão, podem formar plantaçãozinha orgânica).
+        /// </summary>
+        public static bool IsWalkableFloraOrMushroomPath(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return false;
+            string low = resourcePath.ToLowerInvariant();
+            if (low.Contains("planter")) return false; // vaso/floreira pesada de pedra tem colisão sólida!
+            return low.Contains("mushroom") || low.Contains("flower") || low.Contains("cave_flora") || low.Contains("grass");
+        }
+
+        /// <summary>
         /// Valida matematicamente todo o catálogo contra o grid 180×74:
         /// limites do mapa, folga de sockets críticos, arena livre do Boss e ausência de sobreposição de IDs/mesmo asset.
         /// </summary>
@@ -638,18 +732,23 @@ namespace PlanetDiscover.Core.Story
                     }
                 }
 
-                // Anti-empilhamento: nunca dois props no mesmo lugar (< 2.0 m), nem mesmo modelo colado (< 4.2 m)
+                // Anti-empilhamento: flora/cogumelos em plantaçãozinha podem ficar próximos (>= 1.10m / mesmo asset >= 1.95m),
+                // enquanto estruturas/estátuas/edifícios exigem >= 1.90m (e mesmo modelo >= 4.20m).
+                bool pFlora = IsWalkableFloraOrMushroomPath(p.ResourcePath);
                 for (int j = i + 1; j < props.Count; j++)
                 {
                     var q = props[j];
                     if (p.Role == KharDunCenarioCPropRole.FloorInlay || q.Role == KharDunCenarioCPropRole.FloorInlay) continue;
+                    bool qFlora = IsWalkableFloraOrMushroomPath(q.ResourcePath);
                     float dx = (p.GridX - q.GridX) * KharDunCenarioCGridData.TileSizeMeters;
                     float dz = (p.GridY - q.GridY) * KharDunCenarioCGridData.TileSizeMeters;
                     float dist = (float)Math.Sqrt(dx * dx + dz * dz);
-                    if (dist < 1.9f)
-                        issues.Add($"Props '{p.Id}' e '{q.Id}' colados demais ({dist:F2}m).");
-                    if (string.Equals(p.ResourcePath, q.ResourcePath, StringComparison.OrdinalIgnoreCase) && dist < 4.2f)
-                        issues.Add($"Mesmo asset repetido perto demais: '{p.Id}' e '{q.Id}' ({dist:F2}m).");
+                    float minDist = (pFlora || qFlora) ? 1.10f : 1.90f;
+                    float sameAssetMin = (pFlora && qFlora) ? 1.95f : 4.20f;
+                    if (dist < minDist)
+                        issues.Add($"Props '{p.Id}' e '{q.Id}' colados demais ({dist:F2}m < {minDist:F2}m).");
+                    if (string.Equals(p.ResourcePath, q.ResourcePath, StringComparison.OrdinalIgnoreCase) && dist < sameAssetMin)
+                        issues.Add($"Mesmo asset repetido perto demais: '{p.Id}' e '{q.Id}' ({dist:F2}m < {sameAssetMin:F2}m).");
                 }
             }
 

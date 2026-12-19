@@ -377,7 +377,13 @@ namespace PlanetDiscover.Presentation.UI
                 float sc = pulseBase + amp * Mathf.Sin(t * 2.1f + i * 0.9f);
                 nv.HaloEl.style.scale = new Scale(new Vector3(sc, sc, 1f));
 
-                float opBase = nv.Data.IsActive ? 0.95f : (nv.Data.IsUnlocked ? 0.80f : (nv.Data.AllPrereqsSatisfied ? 0.72f : 0.36f));
+                float opBase = nv.Data.IsActive
+                    ? 0.95f
+                    : (nv.Data.IsUnlocked
+                        ? 0.80f
+                        : (nv.Data.Readiness == ArcanaUnlockReadiness.ReadyToClaim
+                            ? 0.84f
+                            : (nv.Data.Readiness == ArcanaUnlockReadiness.TrialAvailable ? 0.48f : 0.30f)));
                 float filterMult = filteredOut ? 0.18f : 1.0f;
                 nv.HaloEl.style.opacity = Mathf.Clamp01((opBase + 0.12f * Mathf.Sin(t * 2.8f + i * 1.3f)) * filterMult);
             }
@@ -642,15 +648,18 @@ namespace PlanetDiscover.Presentation.UI
             Action<string> onClickClass)
         {
             Color pillarCol = GetConstellationPillarColor(nodeData.Group);
-            bool readyToAwaken = !nodeData.IsUnlocked && nodeData.AllPrereqsSatisfied && nodeData.TotalPrereqCount > 0;
+            bool canClaimUnlock = nodeData.Readiness == ArcanaUnlockReadiness.ReadyToClaim;
+            bool trialAvailable = nodeData.Readiness == ArcanaUnlockReadiness.TrialAvailable;
+            bool trialInProgress = nodeData.Readiness == ArcanaUnlockReadiness.TrialInProgress;
+            Color amberCol = CosmicTheme.Hex(0xFFB84D);
 
             var nv = new ConstellationNodeVisual
             {
                 Data = nodeData
             };
 
-            // Halo orbital rotativo atrás dos Apex (G5/G4 Supremo), da classe ATIVA e de classes Prontas para despertar
-            if (nodeData.IsApex || nodeData.IsActive || readyToAwaken)
+            // Halo orbital rotativo atrás dos Apex (G5/G4 Supremo), da classe ATIVA e de classes prontas p/ desbloqueio ou provação
+            if (nodeData.IsApex || nodeData.IsActive || canClaimUnlock || trialAvailable)
             {
                 var haloTex = LoadConstellationHaloTexture(nodeData.Group);
                 if (haloTex != null)
@@ -662,7 +671,9 @@ namespace PlanetDiscover.Presentation.UI
                     };
                     halo.AddToClassList("pd-const-halo");
                     halo.style.backgroundImage = new StyleBackground(haloTex);
-                    halo.style.opacity = nodeData.IsActive ? 0.95f : (nodeData.IsUnlocked ? 0.78f : 0.38f);
+                    halo.style.opacity = nodeData.IsActive
+                        ? 0.95f
+                        : (nodeData.IsUnlocked ? 0.78f : (canClaimUnlock ? 0.84f : (trialAvailable ? 0.48f : 0.30f)));
                     halosLayer.Add(halo);
                     nv.HaloEl = halo;
                     nv.HaloBaseRotation = (nodeData.ArcanaNumber * 37f) % 360f;
@@ -703,7 +714,13 @@ namespace PlanetDiscover.Presentation.UI
                     artImg.sourceRect = new Rect(0f, topOffset, side, side);
                 }
                 if (!nodeData.IsUnlocked)
-                    artImg.tintColor = readyToAwaken ? new Color(0.96f, 0.94f, 1.0f, 0.98f) : new Color(0.80f, 0.84f, 0.92f, 0.90f);
+                {
+                    artImg.tintColor = canClaimUnlock
+                        ? new Color(0.97f, 1.0f, 0.96f, 0.98f)
+                        : ((trialAvailable || trialInProgress)
+                            ? new Color(0.88f, 0.93f, 1.0f, 0.94f)
+                            : new Color(0.76f, 0.80f, 0.88f, 0.86f));
+                }
                 portraitClip.Add(artImg);
             }
 
@@ -725,12 +742,14 @@ namespace PlanetDiscover.Presentation.UI
             var ringTex = LoadConstellationRingTexture(nodeData.Group);
             if (ringTex != null)
                 ringEl.style.backgroundImage = new StyleBackground(ringTex);
-            ringEl.style.opacity = nodeData.IsUnlocked ? 1.0f : (readyToAwaken ? 0.96f : 0.78f);
+            ringEl.style.opacity = nodeData.IsUnlocked
+                ? 1.0f
+                : (canClaimUnlock ? 0.98f : ((trialAvailable || trialInProgress) ? 0.90f : 0.72f));
             nv.RingOverlay = ringEl;
             medBox.Add(ringEl);
 
-            // Selo superior no aro (★ Ativo | ✦ Pronto | Cadeado vetorial para Bloqueado)
-            if (nodeData.IsActive || readyToAwaken || !nodeData.IsUnlocked)
+            // Selo superior no aro (★ Ativo | ✦ Desbloquear | ◆ Provação Disponível | Cadeado vetorial para Bloqueado / Em Provação)
+            if (nodeData.IsActive || !nodeData.IsUnlocked)
             {
                 var crest = new VisualElement { pickingMode = PickingMode.Ignore };
                 crest.AddToClassList("pd-const-crest-badge");
@@ -742,7 +761,7 @@ namespace PlanetDiscover.Presentation.UI
                     starLbl.style.color = CosmicTheme.Hex(0xFFE68A);
                     crest.Add(starLbl);
                 }
-                else if (readyToAwaken)
+                else if (canClaimUnlock)
                 {
                     SetBorderColor(crest.style, EmeraldGlow);
                     var readyLbl = new Label("✦") { pickingMode = PickingMode.Ignore };
@@ -750,13 +769,22 @@ namespace PlanetDiscover.Presentation.UI
                     readyLbl.style.color = EmeraldGlow;
                     crest.Add(readyLbl);
                 }
+                else if (trialAvailable)
+                {
+                    SetBorderColor(crest.style, EquilibrioConstColor);
+                    var trialLbl = new Label("◆") { pickingMode = PickingMode.Ignore };
+                    trialLbl.AddToClassList("pd-const-crest-glyph");
+                    trialLbl.style.color = EquilibrioConstColor;
+                    crest.Add(trialLbl);
+                }
                 else
                 {
-                    SetBorderColor(crest.style, new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.56f));
+                    Color lockTint = trialInProgress ? amberCol : pillarCol;
+                    SetBorderColor(crest.style, new Color(lockTint.r, lockTint.g, lockTint.b, trialInProgress ? 0.82f : 0.56f));
                     var lockCanvas = new VisualElement { pickingMode = PickingMode.Ignore };
                     lockCanvas.style.width = 14;
                     lockCanvas.style.height = 14;
-                    lockCanvas.generateVisualContent += ctx => DrawVectorPadlockIcon(ctx, pillarCol);
+                    lockCanvas.generateVisualContent += ctx => DrawVectorPadlockIcon(ctx, lockTint);
                     crest.Add(lockCanvas);
                 }
                 medBox.Add(crest);
@@ -787,9 +815,17 @@ namespace PlanetDiscover.Presentation.UI
             {
                 SetBorderColor(plate.style, new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.62f));
             }
-            else if (readyToAwaken)
+            else if (canClaimUnlock)
             {
-                SetBorderColor(plate.style, new Color(EmeraldGlow.r, EmeraldGlow.g, EmeraldGlow.b, 0.62f));
+                SetBorderColor(plate.style, new Color(EmeraldGlow.r, EmeraldGlow.g, EmeraldGlow.b, 0.78f));
+            }
+            else if (trialAvailable)
+            {
+                SetBorderColor(plate.style, new Color(EquilibrioConstColor.r, EquilibrioConstColor.g, EquilibrioConstColor.b, 0.58f));
+            }
+            else if (trialInProgress)
+            {
+                SetBorderColor(plate.style, new Color(amberCol.r, amberCol.g, amberCol.b, 0.62f));
             }
             nv.Nameplate = plate;
 
@@ -810,19 +846,43 @@ namespace PlanetDiscover.Presentation.UI
 
             if (nodeData.IsActive)
             {
-                var activeChip = new Label("[ATIVO]") { pickingMode = PickingMode.Ignore };
+                var activeChip = new Label("[ATIVO]") { name = "profession_chip_active_" + nodeData.ClassId, pickingMode = PickingMode.Ignore };
                 activeChip.AddToClassList("pd-const-state-chip");
                 activeChip.style.color = CosmicTheme.Hex(0x120D03);
                 activeChip.style.backgroundColor = CosmicTheme.Hex(0xF6C95E);
                 labelStack.Add(activeChip);
             }
-            else if (readyToAwaken)
+            else if (canClaimUnlock)
             {
-                var awakenChip = new Label("PRONTO") { pickingMode = PickingMode.Ignore };
-                awakenChip.AddToClassList("pd-const-state-chip");
-                awakenChip.style.color = CosmicTheme.Hex(0x031814);
-                awakenChip.style.backgroundColor = EmeraldGlow;
-                labelStack.Add(awakenChip);
+                var claimChip = new Label("✦ DESBLOQUEAR") { name = "profession_chip_ready_" + nodeData.ClassId, pickingMode = PickingMode.Ignore };
+                claimChip.AddToClassList("pd-const-state-chip");
+                claimChip.style.color = CosmicTheme.Hex(0x031814);
+                claimChip.style.backgroundColor = EmeraldGlow;
+                labelStack.Add(claimChip);
+            }
+            else if (trialInProgress)
+            {
+                var ev = nodeData.UnlockEvaluation;
+                string progTxt = ev != null && ev.TrialRequired > 0
+                    ? $"PROVAÇÃO {ev.TrialProgress}/{ev.TrialRequired}"
+                    : "EM PROVAÇÃO";
+                var progChip = new Label(progTxt) { name = "profession_chip_trial_progress_" + nodeData.ClassId, pickingMode = PickingMode.Ignore };
+                progChip.AddToClassList("pd-const-state-chip");
+                progChip.style.color = CosmicTheme.Hex(0xFFE09E);
+                progChip.style.backgroundColor = new Color(0.24f, 0.14f, 0.03f, 0.96f);
+                SetBorderWidth(progChip.style, 1f);
+                SetBorderColor(progChip.style, amberCol);
+                labelStack.Add(progChip);
+            }
+            else if (trialAvailable)
+            {
+                var trialChip = new Label("PROVAÇÃO") { name = "profession_chip_trial_available_" + nodeData.ClassId, pickingMode = PickingMode.Ignore };
+                trialChip.AddToClassList("pd-const-state-chip");
+                trialChip.style.color = CosmicTheme.Hex(0xB8FAFF);
+                trialChip.style.backgroundColor = new Color(0.05f, 0.18f, 0.24f, 0.96f);
+                SetBorderWidth(trialChip.style, 1f);
+                SetBorderColor(trialChip.style, EquilibrioConstColor);
+                labelStack.Add(trialChip);
             }
 
             root.Add(labelStack);
@@ -962,7 +1022,11 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (nv.RingOverlay != null)
                 {
-                    float baseRingOp = nv.Data.IsUnlocked ? 1.0f : (nv.Data.AllPrereqsSatisfied ? 0.96f : 0.78f);
+                    float baseRingOp = nv.Data.IsUnlocked
+                        ? 1.0f
+                        : (nv.Data.Readiness == ArcanaUnlockReadiness.ReadyToClaim
+                            ? 0.98f
+                            : ((nv.Data.Readiness == ArcanaUnlockReadiness.TrialAvailable || nv.Data.Readiness == ArcanaUnlockReadiness.TrialInProgress) ? 0.90f : 0.72f));
                     nv.RingOverlay.style.opacity = (isHovered || isPrereq) ? 1.0f : baseRingOp;
                 }
 
@@ -1060,9 +1124,19 @@ namespace PlanetDiscover.Presentation.UI
             _constellationTipAccent.style.backgroundColor = col;
             SetBorderColor(_constellationTooltip.style, new Color(col.r, col.g, col.b, 0.78f));
 
-            string statusTag = node.IsActive
-                ? "ATIVO"
-                : (node.IsUnlocked ? "DESBLOQUEADO" : (node.AllPrereqsSatisfied ? "PRONTO P/ PROVAÇÃO" : "BLOQUEADO"));
+            string statusTag;
+            if (node.IsActive) statusTag = "ATIVO";
+            else if (node.IsUnlocked) statusTag = "DESBLOQUEADO";
+            else
+            {
+                switch (node.Readiness)
+                {
+                    case ArcanaUnlockReadiness.ReadyToClaim: statusTag = "PRONTA P/ DESBLOQUEAR"; break;
+                    case ArcanaUnlockReadiness.TrialInProgress: statusTag = "PROVAÇÃO EM ANDAMENTO"; break;
+                    case ArcanaUnlockReadiness.TrialAvailable: statusTag = "PROVAÇÃO DISPONÍVEL"; break;
+                    default: statusTag = "BLOQUEADO"; break;
+                }
+            }
 
             _constellationTipKicker.text = $"{ArcanaProfessionCatalog.GroupTitlePt(node.Group)} · ARCANO {ArcanaProfessionCatalog.ToRomanArcana(node.ArcanaNumber)} · G{node.UnlockTier} · {statusTag}";
             _constellationTipKicker.style.color = col;
@@ -1098,18 +1172,54 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // Mostra também se há Provação de Desbloqueio pendente
-            if (!node.IsUnlocked && node.UnlockEvaluation != null && node.UnlockEvaluation.TrialQuest != null)
+            int extraTipLines = 0;
+            if (!node.IsUnlocked && node.UnlockEvaluation != null)
             {
-                var tq = node.UnlockEvaluation.TrialQuest;
-                bool trialDone = node.UnlockEvaluation.TrialStatus == SideQuestStatus.Completed;
-                var trialLbl = new Label((trialDone ? "✓ " : "◆ ") + $"Provação: {tq.Title} ({node.UnlockEvaluation.TrialProgress}/{node.UnlockEvaluation.TrialRequired})")
+                var ev = node.UnlockEvaluation;
+                if (ev.TrialQuest != null && ev.TrialQuest.RequiredStoryChapter > 0)
                 {
-                    pickingMode = PickingMode.Ignore
-                };
-                trialLbl.AddToClassList("pd-const-tip-req-line");
-                trialLbl.style.color = trialDone ? EmeraldGlow : CosmicTheme.Hex(0xA6C4E8);
-                _constellationTipReqsContainer.Add(trialLbl);
+                    var chLbl = new Label((ev.ChapterRequirementMet ? "✓ " : "✕ ") + $"História Principal: Capítulo {ev.TrialQuest.RequiredStoryChapter}")
+                    {
+                        pickingMode = PickingMode.Ignore
+                    };
+                    chLbl.AddToClassList("pd-const-tip-req-line");
+                    chLbl.style.color = ev.ChapterRequirementMet ? EmeraldGlow : CosmicTheme.Hex(0xFF9C72);
+                    _constellationTipReqsContainer.Add(chLbl);
+                    extraTipLines++;
+                }
+
+                if (ev.TrialQuest != null)
+                {
+                    var tq = ev.TrialQuest;
+                    bool trialDone = ev.TrialStatus == SideQuestStatus.Completed || ev.TrialStatus == SideQuestStatus.ReadyToClaim;
+                    string trialPrefix = trialDone
+                        ? "✓ "
+                        : (ev.TrialStatus == SideQuestStatus.Active ? "◎ " : (ev.TrialStatus == SideQuestStatus.Available ? "◆ " : "✕ "));
+                    string trialSuffix = ev.TrialStatus == SideQuestStatus.ReadyToClaim
+                        ? $" ({ev.TrialProgress}/{ev.TrialRequired} — Pronta p/ Resgate!)"
+                        : $" ({ev.TrialProgress}/{ev.TrialRequired})";
+                    var trialLbl = new Label(trialPrefix + $"Provação: {tq.Title}{trialSuffix}")
+                    {
+                        pickingMode = PickingMode.Ignore
+                    };
+                    trialLbl.AddToClassList("pd-const-tip-req-line");
+                    trialLbl.style.color = trialDone
+                        ? EmeraldGlow
+                        : (ev.TrialStatus == SideQuestStatus.Active
+                            ? CosmicTheme.Hex(0xFFB84D)
+                            : (ev.TrialStatus == SideQuestStatus.Available ? EquilibrioConstColor : CosmicTheme.Hex(0xFF9C72)));
+                    _constellationTipReqsContainer.Add(trialLbl);
+                    extraTipLines++;
+                }
+
+                if (node.Readiness == ArcanaUnlockReadiness.Locked && !string.IsNullOrEmpty(ev.BlockingReasonPt))
+                {
+                    var blockLbl = new Label($"⚠ {ev.BlockingReasonPt}") { pickingMode = PickingMode.Ignore };
+                    blockLbl.AddToClassList("pd-const-tip-req-line");
+                    blockLbl.style.color = CosmicTheme.Hex(0xFFB078);
+                    _constellationTipReqsContainer.Add(blockLbl);
+                    extraTipLines++;
+                }
             }
 
             // Lista classes que evoluem a partir desta
@@ -1130,15 +1240,22 @@ namespace PlanetDiscover.Presentation.UI
                 _constellationTipEvolves.style.display = DisplayStyle.None;
             }
 
-            _constellationTipHint.text = node.IsUnlocked
-                ? "Clique para inspecionar em 3D e ativar esta classe"
-                : "Clique para abrir o Ritual de Desbloqueio completo";
+            if (node.IsUnlocked)
+                _constellationTipHint.text = "Clique para inspecionar em 3D e ativar esta classe";
+            else if (node.Readiness == ArcanaUnlockReadiness.ReadyToClaim)
+                _constellationTipHint.text = "Clique para resgatar e desbloquear esta classe agora!";
+            else if (node.Readiness == ArcanaUnlockReadiness.TrialAvailable)
+                _constellationTipHint.text = "Clique para aceitar a Provação de Desbloqueio";
+            else if (node.Readiness == ArcanaUnlockReadiness.TrialInProgress)
+                _constellationTipHint.text = "Clique para acompanhar a Provação em andamento";
+            else
+                _constellationTipHint.text = "Clique para ver os requisitos pendentes";
 
             // Posicionamento inteligente dentro do palco monumental (nunca cobre cabeçalho nem sai da tela!)
             float sw = _constellationLastStageW > 120f ? _constellationLastStageW : ConstellationDefaultStageWidth;
             float sh = _constellationLastStageH > 120f ? _constellationLastStageH : ComputeConstellationStageHeight(sw);
             float tipW = 316f;
-            float estTipH = 166f + incoming.Count * 20f + (outgoing.Count > 0 ? 24f : 0f);
+            float estTipH = 166f + (incoming.Count + extraTipLines) * 20f + (outgoing.Count > 0 ? 24f : 0f);
 
             float x = nv.ScreenCenter.x + nv.RingDiameter * 0.58f + 16f;
             if (x + tipW > sw - 16f)
@@ -1538,18 +1655,28 @@ namespace PlanetDiscover.Presentation.UI
                 var nv = _constellationNodeVisuals[i];
                 var d = nv.Data;
                 bool isFocused = !string.IsNullOrEmpty(focusId) && string.Equals(d.ClassId, focusId, StringComparison.OrdinalIgnoreCase);
-                bool ready = !d.IsUnlocked && d.AllPrereqsSatisfied && d.TotalPrereqCount > 0;
-                if (!d.IsActive && !isFocused && !ready) continue;
+                bool canClaim = d.Readiness == ArcanaUnlockReadiness.ReadyToClaim;
+                bool trialAvail = d.Readiness == ArcanaUnlockReadiness.TrialAvailable;
+                bool trialProg = d.Readiness == ArcanaUnlockReadiness.TrialInProgress;
+                if (!d.IsActive && !isFocused && !canClaim && !trialAvail && !trialProg) continue;
                 if (_constellationPillarFilter.HasValue && d.Group != _constellationPillarFilter.Value && !isFocused) continue;
 
-                Color col = d.IsActive ? CosmicTheme.Gold : (ready ? EmeraldGlow : GetConstellationPillarColor(d.Group));
+                Color col = d.IsActive
+                    ? CosmicTheme.Gold
+                    : (canClaim
+                        ? EmeraldGlow
+                        : (trialProg
+                            ? CosmicTheme.Hex(0xFFB84D)
+                            : (trialAvail ? EquilibrioConstColor : GetConstellationPillarColor(d.Group))));
                 Vector2 c = nv.ScreenCenter;
                 float r = nv.RingDiameter * 0.43f;
                 float pulse = 0.5f + 0.5f * Mathf.Sin(t * 3.8f + i);
 
                 // Anel luminoso pulsante ao redor do medalhão monumental
-                p.lineWidth = d.IsActive ? 2.8f : 2.1f;
-                p.strokeColor = new Color(col.r, col.g, col.b, 0.38f + 0.36f * pulse);
+                float baseAlpha = (d.IsActive || canClaim || isFocused) ? 0.38f : 0.22f;
+                float pulseAlpha = (d.IsActive || canClaim || isFocused) ? 0.36f : 0.22f;
+                p.lineWidth = d.IsActive ? 2.8f : (canClaim ? 2.4f : 1.8f);
+                p.strokeColor = new Color(col.r, col.g, col.b, baseAlpha + pulseAlpha * pulse);
                 p.BeginPath();
                 p.Arc(c, r + 4.5f + pulse * 4.0f, 0f, 360f);
                 p.Stroke();

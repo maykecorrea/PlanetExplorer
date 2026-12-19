@@ -54,11 +54,34 @@ namespace PlanetDiscover.Core.Items
         public int Gold = 400;
         public int MaxSlots = 48;
         public float MaxWeight = BaseMaxWeight;
+        /// <summary>Modo mochila infinita (QA/ADM): remove limites de peso, slots e altura fixa 10×8, expandindo linhas dinamicamente.</summary>
+        public bool InfiniteBackpack;
         public GameLanguage PreferredLanguage = GameLanguage.BR;
         public List<ItemStack> Stacks = new List<ItemStack>();
         public List<InventoryGridPlacement> GridPlacements = new List<InventoryGridPlacement>();
         /// <summary>Itens que não couberam na grade após migrar pilhas ilegais (ex.: equipamento com Quantity &gt; MaxStack em save antigo). Persistido no save; sem perda.</summary>
         public List<ItemStack> OverflowMailbox = new List<ItemStack>();
+
+        /// <summary>Número efetivo de linhas da grade (8 no modo padrão; expande automaticamente quando InfiniteBackpack está ativo).</summary>
+        public int EffectiveGridRows
+        {
+            get
+            {
+                if (!InfiniteBackpack) return GridRows;
+                int maxRow = GridRows;
+                if (GridPlacements != null)
+                {
+                    for (int i = 0; i < GridPlacements.Count; i++)
+                    {
+                        var p = GridPlacements[i];
+                        if (p == null || p.Quantity <= 0) continue;
+                        int endY = p.GridY + Math.Max(1, p.Height);
+                        if (endY + 4 > maxRow) maxRow = endY + 4;
+                    }
+                }
+                return maxRow;
+            }
+        }
 
         public event Action<InventoryRejectReason, string> OnInventoryCapacityExceeded;
 
@@ -158,7 +181,9 @@ namespace PlanetDiscover.Core.Items
         public bool CanPlaceAt(int width, int height, int x, int y, string ignorePlacementId = null)
         {
             if (width < 1 || height < 1 || x < 0 || y < 0) return false;
-            if (x + width > GridColumns || y + height > GridRows) return false;
+            int rows = EffectiveGridRows;
+            if (x + width > GridColumns || (!InfiniteBackpack && y + height > rows)) return false;
+            if (InfiniteBackpack && y + height > rows + 16) return false;
             if (GridPlacements == null) return true;
 
             for (int i = 0; i < GridPlacements.Count; i++)
@@ -181,7 +206,8 @@ namespace PlanetDiscover.Core.Items
         {
             width = Math.Max(1, width);
             height = Math.Max(1, height);
-            for (int gy = 0; gy <= GridRows - height; gy++)
+            int rows = EffectiveGridRows;
+            for (int gy = 0; gy <= rows - height; gy++)
             {
                 for (int gx = 0; gx <= GridColumns - width; gx++)
                 {
@@ -192,6 +218,12 @@ namespace PlanetDiscover.Core.Items
                         return true;
                     }
                 }
+            }
+            if (InfiniteBackpack)
+            {
+                x = 0;
+                y = rows;
+                return true;
             }
             x = -1;
             y = -1;
@@ -246,6 +278,15 @@ namespace PlanetDiscover.Core.Items
 
         private bool TryRepack(List<InventoryGridPlacement> order, bool monotonic)
         {
+            int rows = EffectiveGridRows;
+            if (InfiniteBackpack)
+            {
+                int neededCells = 0;
+                for (int i = 0; i < order.Count; i++)
+                    neededCells += Math.Max(1, order[i].Width) * Math.Max(1, order[i].Height);
+                rows = Math.Max(rows, (neededCells / GridColumns) + 16);
+            }
+
             foreach (var pl in GridPlacements) { pl.GridX = -1000; pl.GridY = -1000; }
             int cursor = 0;   // índice de leitura (gy * colunas + gx) do último item posto
             foreach (var pl in order)
@@ -254,10 +295,10 @@ namespace PlanetDiscover.Core.Items
                 int px = -1, py = -1;
                 if (monotonic)
                 {
-                    for (int idx = cursor; idx < GridRows * GridColumns && px < 0; idx++)
+                    for (int idx = cursor; idx < rows * GridColumns && px < 0; idx++)
                     {
                         int gy = idx / GridColumns, gx = idx % GridColumns;
-                        if (gx + w > GridColumns || gy + h > GridRows) continue;
+                        if (gx + w > GridColumns || gy + h > rows) continue;
                         if (CanPlaceAt(w, h, gx, gy)) { px = gx; py = gy; cursor = idx; }
                     }
                 }
@@ -283,7 +324,7 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Verifica em tempo real (durante o Drag-and-Drop na grade 10×8) se soltar o item em (newX, newY)
+        /// Verifica em tempo real (durante o Drag-and-Drop na grade 10×N) se soltar o item em (newX, newY)
         /// resulta em movimento livre, troca 1-para-1 (Swap) com outro item, ou bloqueio.
         /// </summary>
         public bool CanMoveOrSwapPreview(string placementId, int newX, int newY, out bool willSwap)
@@ -296,7 +337,8 @@ namespace PlanetDiscover.Core.Items
 
             int pw = Math.Max(1, p.Width);
             int ph = Math.Max(1, p.Height);
-            if (newX < 0 || newY < 0 || newX + pw > GridColumns || newY + ph > GridRows)
+            int rows = EffectiveGridRows;
+            if (newX < 0 || newY < 0 || newX + pw > GridColumns || newY + ph > rows)
                 return false;
 
             var overlapping = FindOverlappingPlacements(pw, ph, newX, newY, placementId);
@@ -321,7 +363,7 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Executa Drag-and-Drop atômico na grade 10×8:
+        /// Executa Drag-and-Drop atômico na grade 10×N:
         /// - Se o destino estiver livre, move o item diretamente.
         /// - Se sobrepor exatamente 1 item que caiba na posição antiga, executa troca 1-para-1 (Swap)!
         /// </summary>
@@ -335,7 +377,8 @@ namespace PlanetDiscover.Core.Items
 
             int pw = Math.Max(1, p.Width);
             int ph = Math.Max(1, p.Height);
-            if (newX < 0 || newY < 0 || newX + pw > GridColumns || newY + ph > GridRows)
+            int rows = EffectiveGridRows;
+            if (newX < 0 || newY < 0 || newX + pw > GridColumns || newY + ph > rows)
                 return false;
 
             var overlapping = FindOverlappingPlacements(pw, ph, newX, newY, placementId);
@@ -387,7 +430,8 @@ namespace PlanetDiscover.Core.Items
 
         private bool CanPlaceAtIgnoringTwo(int width, int height, int x, int y, string ignoreIdA, string ignoreIdB)
         {
-            if (x < 0 || y < 0 || x + width > GridColumns || y + height > GridRows)
+            int rows = EffectiveGridRows;
+            if (x < 0 || y < 0 || x + width > GridColumns || y + height > rows)
                 return false;
             for (int i = 0; i < GridPlacements.Count; i++)
             {
@@ -442,15 +486,18 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            float addedWeight = Math.Max(0f, def.Weight) * quantity;
-            if (CurrentWeight + addedWeight > MaxWeight + 0.0001f)
+            if (!InfiniteBackpack)
             {
-                reason = InventoryRejectReason.WeightExceeded;
-                EmitCapacityExceeded(reason);
-                return false;
+                float addedWeight = Math.Max(0f, def.Weight) * quantity;
+                if (CurrentWeight + addedWeight > MaxWeight + 0.0001f)
+                {
+                    reason = InventoryRejectReason.WeightExceeded;
+                    EmitCapacityExceeded(reason);
+                    return false;
+                }
             }
 
-            // Simulação atômica (peso + merges em stacks existentes + células livres 10x8) antes de mutar qualquer lista
+            // Simulação atômica (peso + merges em stacks existentes + células livres) antes de mutar qualquer lista
             int remaining = quantity;
             for (int i = 0; i < Stacks.Count && remaining > 0; i++)
             {
@@ -471,7 +518,7 @@ namespace PlanetDiscover.Core.Items
             if (remaining > 0)
             {
                 int stacksNeeded = (remaining + maxStack - 1) / maxStack;
-                if (Stacks.Count + stacksNeeded > MaxSlots)
+                if (!InfiniteBackpack && Stacks.Count + stacksNeeded > MaxSlots)
                 {
                     reason = InventoryRejectReason.GridFull;
                     EmitCapacityExceeded(reason);
@@ -485,9 +532,19 @@ namespace PlanetDiscover.Core.Items
                     int add = Math.Min(simRem, maxStack);
                     if (!TryFindOpenCellOnMatrix(occupied, itemW, itemH, out int gx, out int gy))
                     {
-                        reason = InventoryRejectReason.GridFull;
-                        EmitCapacityExceeded(reason);
-                        return false;
+                        if (!InfiniteBackpack)
+                        {
+                            reason = InventoryRejectReason.GridFull;
+                            EmitCapacityExceeded(reason);
+                            return false;
+                        }
+                        occupied = GrowOccupancyMatrix(occupied, occupied.GetLength(1) + Math.Max(8, itemH + 4));
+                        if (!TryFindOpenCellOnMatrix(occupied, itemW, itemH, out gx, out gy))
+                        {
+                            reason = InventoryRejectReason.GridFull;
+                            EmitCapacityExceeded(reason);
+                            return false;
+                        }
                     }
                     MarkMatrix(occupied, gx, gy, itemW, itemH, true);
                     plannedCoords.Add((gx, gy, add));
@@ -595,10 +652,11 @@ namespace PlanetDiscover.Core.Items
                     Stacks.RemoveAt(i);
             }
 
+            int allowedRows = EffectiveGridRows;
             bool needsRebuild = GridPlacements.Count != Stacks.Count;
             if (!needsRebuild)
             {
-                bool[,] matrix = new bool[GridColumns, GridRows];
+                bool[,] matrix = new bool[GridColumns, allowedRows];
                 for (int i = 0; i < GridPlacements.Count; i++)
                 {
                     var p = GridPlacements[i];
@@ -610,7 +668,7 @@ namespace PlanetDiscover.Core.Items
                     }
                     int w = Math.Max(1, p.Width);
                     int h = Math.Max(1, p.Height);
-                    if (p.GridX < 0 || p.GridY < 0 || p.GridX + w > GridColumns || p.GridY + h > GridRows)
+                    if (p.GridX < 0 || p.GridY < 0 || p.GridX + w > GridColumns || p.GridY + h > allowedRows)
                     {
                         needsRebuild = true;
                         break;
@@ -638,7 +696,7 @@ namespace PlanetDiscover.Core.Items
             }
 
             GridPlacements.Clear();
-            bool[,] rebuilt = new bool[GridColumns, GridRows];
+            bool[,] rebuilt = new bool[GridColumns, allowedRows];
             var kept = new List<ItemStack>();
             for (int i = 0; i < Stacks.Count; i++)
             {
@@ -648,9 +706,22 @@ namespace PlanetDiscover.Core.Items
                 int h = def != null ? Math.Max(1, def.GridHeight) : 1;
                 if (!TryFindOpenCellOnMatrix(rebuilt, w, h, out int gx, out int gy))
                 {
-                    if (OverflowMailbox == null) OverflowMailbox = new List<ItemStack>();
-                    OverflowMailbox.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = st.Quantity });
-                    continue;
+                    if (InfiniteBackpack)
+                    {
+                        rebuilt = GrowOccupancyMatrix(rebuilt, rebuilt.GetLength(1) + Math.Max(8, h + 4));
+                        if (!TryFindOpenCellOnMatrix(rebuilt, w, h, out gx, out gy))
+                        {
+                            if (OverflowMailbox == null) OverflowMailbox = new List<ItemStack>();
+                            OverflowMailbox.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = st.Quantity });
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        if (OverflowMailbox == null) OverflowMailbox = new List<ItemStack>();
+                        OverflowMailbox.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = st.Quantity });
+                        continue;
+                    }
                 }
                 MarkMatrix(rebuilt, gx, gy, w, h, true);
                 kept.Add(st);
@@ -723,9 +794,22 @@ namespace PlanetDiscover.Core.Items
                     int chunk = Math.Min(max, remaining);
                     if (!TryFindOpenCellOnMatrix(matrix, w, h, out int gx, out int gy))
                     {
-                        still.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = remaining });
-                        remaining = 0;
-                        break;
+                        if (InfiniteBackpack)
+                        {
+                            matrix = GrowOccupancyMatrix(matrix, matrix.GetLength(1) + Math.Max(8, h + 4));
+                            if (!TryFindOpenCellOnMatrix(matrix, w, h, out gx, out gy))
+                            {
+                                still.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = remaining });
+                                remaining = 0;
+                                break;
+                            }
+                        }
+                        else
+                        {
+                            still.Add(new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = remaining });
+                            remaining = 0;
+                            break;
+                        }
                     }
                     MarkMatrix(matrix, gx, gy, w, h, true);
                     var placed = new ItemStack { ItemId = st.ItemId, Quality = st.Quality, Quantity = chunk };
@@ -771,7 +855,8 @@ namespace PlanetDiscover.Core.Items
 
         private bool[,] BuildOccupancyMatrix()
         {
-            bool[,] matrix = new bool[GridColumns, GridRows];
+            int rows = EffectiveGridRows;
+            bool[,] matrix = new bool[GridColumns, rows];
             for (int i = 0; i < GridPlacements.Count; i++)
             {
                 var p = GridPlacements[i];
@@ -781,11 +866,30 @@ namespace PlanetDiscover.Core.Items
             return matrix;
         }
 
+        private static bool[,] GrowOccupancyMatrix(bool[,] source, int newRows)
+        {
+            int cols = source != null ? source.GetLength(0) : GridColumns;
+            int oldRows = source != null ? source.GetLength(1) : GridRows;
+            int targetRows = Math.Max(oldRows, newRows);
+            bool[,] grown = new bool[cols, targetRows];
+            if (source != null)
+            {
+                for (int x = 0; x < cols; x++)
+                {
+                    for (int y = 0; y < oldRows; y++)
+                        grown[x, y] = source[x, y];
+                }
+            }
+            return grown;
+        }
+
         private static bool TryFindOpenCellOnMatrix(bool[,] matrix, int w, int h, out int x, out int y)
         {
-            for (int gy = 0; gy <= GridRows - h; gy++)
+            int cols = matrix.GetLength(0);
+            int rows = matrix.GetLength(1);
+            for (int gy = 0; gy <= rows - h; gy++)
             {
-                for (int gx = 0; gx <= GridColumns - w; gx++)
+                for (int gx = 0; gx <= cols - w; gx++)
                 {
                     bool free = true;
                     for (int dy = 0; dy < h && free; dy++)
@@ -814,14 +918,16 @@ namespace PlanetDiscover.Core.Items
 
         private static void MarkMatrix(bool[,] matrix, int gx, int gy, int w, int h, bool value)
         {
+            int cols = matrix.GetLength(0);
+            int rows = matrix.GetLength(1);
             for (int dy = 0; dy < h; dy++)
             {
                 int py = gy + dy;
-                if (py < 0 || py >= GridRows) continue;
+                if (py < 0 || py >= rows) continue;
                 for (int dx = 0; dx < w; dx++)
                 {
                     int px = gx + dx;
-                    if (px < 0 || px >= GridColumns) continue;
+                    if (px < 0 || px >= cols) continue;
                     matrix[px, py] = value;
                 }
             }

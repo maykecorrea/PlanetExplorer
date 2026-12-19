@@ -36,8 +36,9 @@ namespace PlanetDiscover.Core.Story
     [Serializable]
     public sealed class KharDunCenarioCBossDilemmaState
     {
+        public const float PostBossCollapseDelaySeconds = 5.0f;
         public const float DecisionTimeLimitSeconds = 7.0f;
-        public const float EvacuationEscapeTimeLimitSeconds = 25.0f;
+        public const float EvacuationEscapeTimeLimitSeconds = 120.0f;
         public const float SlowMotionTimeScale = 0.25f;
         public const string TremorVideoCueId = "cenarioC_colosso_tremor";
         public const string KoorFallsVideoCueId = "cenarioC_koor_falls";
@@ -61,13 +62,13 @@ namespace PlanetDiscover.Core.Story
         public bool DirectExitSealed;           // true na Opção 1 -> a saída da frente fecha!
         public bool MustBacktrackThroughEntry;  // true na Opção 1 -> precisa voltar pelo caminho de entrada!
         public bool AwaitingDwarfEvacuationTalk; // true na Opção 1 até conversar com O Anão na cidade!
-        public bool DwarfEvacuationTalked;       // true depois de falar com O Anão -> inicia contagem de 25s!
-        public bool EvacuationCountdownActive;   // true durante os 25s de fuga até o portal de entrada!
+        public bool DwarfEvacuationTalked;       // true depois de falar com O Anão!
+        public bool EvacuationCountdownActive;   // true durante os 2 minutos (120s) de fuga até falar com O Anão e sair pelo portal!
         public float RemainingEvacuationSeconds = EvacuationEscapeTimeLimitSeconds;
         public bool BacktrackEscapeCompleted;
 
         // Jornada de retorno pelos mapas após escapar da caverna (Cenário C -> Cenário B -> Cenário A -> Nave Acidentada):
-        // O timer de 25s serve APENAS para sair da caverna desabando; ao cruzar o portal de entrada do Cenário C,
+        // O timer de 2 minutos serve APENAS para sair da caverna desabando; ao cruzar o portal de entrada do Cenário C,
         // o cronômetro encerra e o herói faz o caminho de volta pelos mapas até a Nave Acidentada (diálogo + vídeo do Anão -> Nave-Mãe).
         public bool PendingReturnToCrashedShip;
         public bool DwarfShipRepairCutsceneCompleted;
@@ -104,7 +105,7 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
-        /// Após o vídeo de derrota do Boss: ativa o desabamento com pedras caindo do teto enquanto o jogador caminha até a porta de saída.
+        /// Após 5 segundos da derrota do Boss: ativa o desabamento com pedras caindo do teto da caverna.
         /// </summary>
         public void OnTremorVideoFinishedStartCollapse()
         {
@@ -160,13 +161,14 @@ namespace PlanetDiscover.Core.Story
                 IsCavernCollapsing = true;
                 AwaitingDwarfEvacuationTalk = true;
                 DwarfEvacuationTalked = false;
-                EvacuationCountdownActive = false;
+                // Inicia o timer de 2 minutos (120s) imediatamente ao fazer a escolha!
+                EvacuationCountdownActive = true;
                 RemainingEvacuationSeconds = EvacuationEscapeTimeLimitSeconds;
                 BacktrackEscapeCompleted = false;
                 KorrLoyaltyEarned = true;
                 KorrCityAbandoned = false;
                 FutureKorrConsequenceTag = ConsequenceKorrLoyal;
-                resultBanner = "Você escolheu salvar todos da Vila de Koor! A saída à frente desabou — corra de volta à cidade e fale com O Anão para evacuar!";
+                resultBanner = "Você escolheu salvar todos da Vila de Koor! Você tem 2 minutos — corra de volta à cidade, fale com O Anão e saia pela entrada!";
                 return true;
             }
 
@@ -194,7 +196,7 @@ namespace PlanetDiscover.Core.Story
 
         /// <summary>
         /// Chamado no instante em que o jogador conversa com O Anão durante o desabamento (Opção 1):
-        /// inicia a evacuação da vila e ativa a contagem regressiva de 25,0 segundos para escapar pela entrada original!
+        /// inicia a evacuação da vila mantendo ativo o cronômetro de 2 minutos até escapar pela entrada original!
         /// </summary>
         public bool TryStartDwarfEvacuationCountdown(out string message)
         {
@@ -206,15 +208,16 @@ namespace PlanetDiscover.Core.Story
 
             AwaitingDwarfEvacuationTalk = false;
             DwarfEvacuationTalked = true;
+            if (!EvacuationCountdownActive || RemainingEvacuationSeconds <= 0f)
+                RemainingEvacuationSeconds = EvacuationEscapeTimeLimitSeconds;
             EvacuationCountdownActive = true;
             IsCavernCollapsing = true;
-            RemainingEvacuationSeconds = EvacuationEscapeTimeLimitSeconds;
-            message = "O Anão começou a evacuar a Vila de Koor! O caminho da frente está bloqueado — volte pela entrada original em até 25 segundos!";
+            message = "O Anão começou a evacuar a Vila de Koor! Corra de volta pela entrada original da caverna antes do tempo acabar!";
             return true;
         }
 
         /// <summary>
-        /// Avança a contagem regressiva de 25,0 segundos após conversar com O Anão.
+        /// Avança a contagem regressiva de 2 minutos (120s) de fuga da caverna.
         /// Retorna true se o tempo zerar (jogador morre no desabamento e precisa matar o Boss de novo!).
         /// </summary>
         public bool TickEvacuationEscape(float deltaSeconds)
@@ -230,7 +233,7 @@ namespace PlanetDiscover.Core.Story
                 AwaitingDwarfEvacuationTalk = false;
                 DwarfEvacuationTalked = false;
                 Phase = CenarioCBossSequencePhase.TimedOutDeath;
-                BossDefeated = false; // Morreu nos 25s -> precisa matar o Boss de novo!
+                BossDefeated = false; // Morreu nos 2 minutos -> precisa matar o Boss de novo!
                 TimedOutDeathsCount++;
                 return true;
             }

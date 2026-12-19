@@ -34,6 +34,24 @@ namespace PlanetDiscover.Presentation
         private bool _activeLeftIsShield;
         private string _activeProfileId;
 
+        private struct WeaponMountSnapshot
+        {
+            public bool Valid;
+            public bool CanHolster;
+            public Transform DrawnBone;
+            public Vector3 DrawnLocalPos;
+            public Quaternion DrawnLocalRot;
+            public Vector3 DrawnLocalScale;
+            public Transform HolsterBone;
+            public Vector3 HolsterLocalPos;
+            public Quaternion HolsterLocalRot;
+            public Vector3 HolsterLocalScale;
+        }
+
+        private WeaponMountSnapshot _rightMount;
+        private WeaponMountSnapshot _leftMount;
+        private bool _weaponsHolstered;
+
         public GameObject RightHandWeapon => _rightHandWeapon;
         public GameObject LeftHandWeaponOrShield => _leftHandWeaponOrShield;
         public WeaponSwingTrailController RightHandTrail => _rightTrail;
@@ -47,7 +65,48 @@ namespace PlanetDiscover.Presentation
         public bool ActiveLeftIsShield => _activeLeftIsShield;
         public string ActiveProfileId => _activeProfileId;
 
-        /// <summary>Indica se o <see cref="Renderer"/> pertence a uma arma ou escudo atualmente acoplado nas mãos/antebraços.</summary>
+        /// <summary>True quando as armas estão embainhadas (quadril para 1M / costas para 2M e escudos) fora de combate.</summary>
+        public bool AreWeaponsHolstered => _weaponsHolstered;
+
+        /// <summary>Permite embainhar automaticamente em hubs/idle pacífico (desligado em vitrines de equipamento/Valerius).</summary>
+        public bool AllowAutoHolster { get; set; } = true;
+
+        /// <summary>True somente quando há arma realmente empunhada na mão direita (não embainhada no quadril/costas).</summary>
+        public bool IsRightWeaponDrawnInHand =>
+            _rightHandWeapon != null && _rightHandWeapon.activeInHierarchy && (!_weaponsHolstered || !_rightMount.CanHolster);
+
+        /// <summary>True somente quando há arma/escudo realmente empunhado na mão/antebraço esquerdo (não embainhado).</summary>
+        public bool IsLeftWeaponDrawnInHand =>
+            _leftHandWeaponOrShield != null && _leftHandWeaponOrShield.activeInHierarchy && (!_weaponsHolstered || !_leftMount.CanHolster);
+
+        /// <summary>
+        /// Alterna instantaneamente entre empunhadura de combate (mãos fechadas na empunhadura) e embainhado AAA
+        /// (adagas/espadas 1M/pistolas no quadril esquerdo/direito; armas 2M/cajados/arcos/rifles/escudos nas costas).
+        /// Mantém mãos 100% livres durante os 23 idles autorais de classe fora de combate!
+        /// </summary>
+        public void SetWeaponsHolstered(bool holstered)
+        {
+            if (_weaponsHolstered == holstered) return;
+            _weaponsHolstered = holstered;
+            ApplyMountState(_rightHandWeapon, _rightMount, holstered);
+            ApplyMountState(_leftHandWeaponOrShield, _leftMount, holstered);
+        }
+
+        private static void ApplyMountState(GameObject weaponGo, in WeaponMountSnapshot snap, bool holstered)
+        {
+            if (weaponGo == null || !snap.Valid) return;
+            bool useHolster = holstered && snap.CanHolster && snap.HolsterBone != null;
+            Transform targetBone = useHolster ? snap.HolsterBone : snap.DrawnBone;
+            if (targetBone == null) return;
+            Transform wt = weaponGo.transform;
+            if (wt.parent != targetBone)
+                wt.SetParent(targetBone, worldPositionStays: false);
+            wt.localPosition = useHolster ? snap.HolsterLocalPos : snap.DrawnLocalPos;
+            wt.localRotation = useHolster ? snap.HolsterLocalRot : snap.DrawnLocalRot;
+            wt.localScale = useHolster ? snap.HolsterLocalScale : snap.DrawnLocalScale;
+        }
+
+        /// <summary>Indica se o <see cref="Renderer"/> pertence a uma arma ou escudo atualmente acoplado nas mãos/antebraços/bainha.</summary>
         public bool OwnsRenderer(Renderer r)
         {
             if (r == null) return false;
@@ -864,9 +923,23 @@ namespace PlanetDiscover.Presentation
         private void RepositionEquippedShieldForGloveOffset()
         {
             if (!_activeLeftIsShield || _leftHandWeaponOrShield == null) return;
-            Transform bone = _leftHandWeaponOrShield.transform.parent;
+            Transform bone = _leftMount.Valid && _leftMount.DrawnBone != null
+                ? _leftMount.DrawnBone
+                : _leftHandWeaponOrShield.transform.parent;
             if (bone == null) return;
+            if (_weaponsHolstered && _leftMount.Valid && _leftMount.CanHolster)
+            {
+                // Calcula a nova posição desenhada sem tirar o escudo das costas enquanto embainhado
+                Transform prevParent = _leftHandWeaponOrShield.transform.parent;
+                Vector3 prevPos = _leftHandWeaponOrShield.transform.localPosition;
+                ApplyEquippedShieldLocalPosition(_leftHandWeaponOrShield.transform, bone);
+                _leftMount.DrawnLocalPos = _leftHandWeaponOrShield.transform.localPosition;
+                if (prevParent != null) _leftHandWeaponOrShield.transform.localPosition = prevPos;
+                return;
+            }
             ApplyEquippedShieldLocalPosition(_leftHandWeaponOrShield.transform, bone);
+            if (_leftMount.Valid)
+                _leftMount.DrawnLocalPos = _leftHandWeaponOrShield.transform.localPosition;
         }
 
         private void ApplyEquippedShieldLocalPosition(Transform shieldTransform, Transform bone)
@@ -938,6 +1011,7 @@ namespace PlanetDiscover.Presentation
             {
                 DetachAndDestroy(_rightHandWeapon);
                 _rightHandWeapon = null;
+                _rightMount = default;
                 _rightTrail = null;
                 _rightBladeAura = null;
                 _rightBowstring = null;
@@ -948,6 +1022,12 @@ namespace PlanetDiscover.Presentation
                     aw.Restart();
                     _rightHandWeapon = InstantiateOnHandBone(normRight, isLeftHand: false, isShield: false, deferMaterials: sliced);
                     AM("r.inst"); at.Append('{').Append(LastInstantiateTimings).Append("} ");
+                    if (_rightHandWeapon != null)
+                    {
+                        _rightMount = CaptureWeaponMountSnapshot(_rightHandWeapon, normRight, isLeftHand: false, isShield: false);
+                        if (_weaponsHolstered)
+                            ApplyMountState(_rightHandWeapon, _rightMount, holstered: true);
+                    }
                     if (sliced && _rightHandWeapon != null)
                     {
                         // materiais no frame seguinte — nada entre a instância e este ponto lê os materiais
@@ -1001,6 +1081,7 @@ namespace PlanetDiscover.Presentation
             {
                 DetachAndDestroy(_leftHandWeaponOrShield);
                 _leftHandWeaponOrShield = null;
+                _leftMount = default;
                 _leftTrail = null;
                 _leftBladeAura = null;
                 _leftBowstring = null;
@@ -1010,6 +1091,12 @@ namespace PlanetDiscover.Presentation
                 {
                     if (sliced) { yield return null; var pf = PrefetchModelAsync(normLeft, keep); while (pf.MoveNext()) yield return pf.Current; }
                     _leftHandWeaponOrShield = InstantiateOnHandBone(normLeft, isLeftHand: true, isShield: isOffhandShield, deferMaterials: sliced);
+                    if (_leftHandWeaponOrShield != null)
+                    {
+                        _leftMount = CaptureWeaponMountSnapshot(_leftHandWeaponOrShield, normLeft, isLeftHand: true, isShield: isOffhandShield);
+                        if (_weaponsHolstered)
+                            ApplyMountState(_leftHandWeaponOrShield, _leftMount, holstered: true);
+                    }
                     if (sliced && _leftHandWeaponOrShield != null) { yield return null; PreserveOrUpgradeWeaponMaterials(_leftHandWeaponOrShield, normLeft); }
                     if (sliced) yield return null;
                     if (_leftHandWeaponOrShield != null && !isOffhandShield)
@@ -1060,7 +1147,6 @@ namespace PlanetDiscover.Presentation
                     ? _activeRightModelPath
                     : (!hasShield ? _activeLeftModelPath : null);
                 var style = WeaponMotionStyleCatalog.ResolveStyleForWeapon(motionWeaponPath, hasShield);
-                heroAnim.ApplyWeaponMotionStyle(style, refreshCurrentClip: true);
                 string primaryEqId = _loadoutUnit != null
                     ? (!string.IsNullOrEmpty(_loadoutUnit.EquippedWeaponId) ? _loadoutUnit.EquippedWeaponId : _loadoutUnit.EquippedShieldOrOffhandId)
                     : null;
@@ -1068,6 +1154,7 @@ namespace PlanetDiscover.Presentation
                     ? PlanetDiscover.Core.Items.ItemCatalog.Get(primaryEqId) : null;
                 bool hasOffhandWeapon = !string.IsNullOrEmpty(_activeLeftModelPath) && !_activeLeftIsShield;
                 heroAnim.SetEquippedWeaponModelPath(motionWeaponPath, equippedDef?.Id, equippedDef?.Name, hasOffhandWeapon);
+                heroAnim.ApplyWeaponMotionStyle(style, refreshCurrentClip: true);
             }
             AM("style");
             LastAttachTimings = at.ToString().Trim();
@@ -1244,16 +1331,19 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                // Empunhadura anatômica cravada no centro da palma: lâmina sai limpa pelo lado do polegar
-                // apontando para frente (~12° abaixo da horizontal no idle, sem atravessar a coxa nem flutuar fora da mão)
-                float weaponScale = isFemaleFrame ? 0.76f : 0.84f;
+                // Empunhadura anatômica cravada no sulco médio da palma (Y=0.076m entre punho e nós dos dedos, Z=0.026m):
+                // lâmina sai limpa pelo lado do polegar com os 5 dedos fechados abraçando o cabo (zero arma no pulso!).
+                bool isDagger = WeaponMotionStyleCatalog.IsDaggerModelOrItemPath(resourcePath);
+                float weaponScale = isDagger
+                    ? (isFemaleFrame ? 0.64f : 0.70f)
+                    : (isFemaleFrame ? 0.76f : 0.84f);
                 inst.transform.localScale = targetScale * weaponScale;
                 inst.transform.localPosition = new Vector3(
-                    (isLeftHand ? 0.008f : -0.008f) * invX * rootScale,
-                    0.042f * invY * rootScale,
-                    0.028f * invZ * rootScale);
+                    (isLeftHand ? 0.006f : -0.006f) * invX * rootScale,
+                    0.076f * invY * rootScale,
+                    0.026f * invZ * rootScale);
                 // Rifles/canhões: cano ao longo dos dedos (como a pistola) para mirar no disparo e descansar apontado ao chão;
-                // lâminas/cajados/2 mãos: lâmina saindo pelo polegar (+78°).
+                // lâminas/adagas/cajados/2 mãos: lâmina saindo pelo polegar (+78°).
                 inst.transform.localRotation = WeaponHandOrientationRules.ResolveHandRotation(IsLongGunPath(resourcePath), isLeftHand);
                 WeaponGripCalibration.ApplyGripCenter(inst.transform, resourcePath);
             }
@@ -1804,6 +1894,173 @@ namespace PlanetDiscover.Presentation
             return null;
         }
 
+        private Transform FindHipsBone()
+        {
+            string[] candidates = { "mixamorig:Hips", "Hips", "Pelvis", "Bip01 Pelvis" };
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                var t = FindRecursive(transform, candidates[i]);
+                if (t != null) return t;
+            }
+            var anim = GetComponentInChildren<Animator>();
+            if (anim != null && anim.isHuman)
+            {
+                var hBone = anim.GetBoneTransform(HumanBodyBones.Hips);
+                if (hBone != null) return hBone;
+            }
+            return null;
+        }
+
+        private Transform FindChestBackBone()
+        {
+            string[] candidates = { "mixamorig:Spine2", "Spine2", "UpperChest", "mixamorig:Spine1", "Spine1", "Chest" };
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                var t = FindRecursive(transform, candidates[i]);
+                if (t != null) return t;
+            }
+            var anim = GetComponentInChildren<Animator>();
+            if (anim != null && anim.isHuman)
+            {
+                var hBone = anim.GetBoneTransform(HumanBodyBones.UpperChest)
+                    ?? anim.GetBoneTransform(HumanBodyBones.Chest)
+                    ?? anim.GetBoneTransform(HumanBodyBones.Spine);
+                if (hBone != null) return hBone;
+            }
+            return null;
+        }
+
+        private Transform FindLeftUpLegBone()
+        {
+            string[] candidates = { "mixamorig:LeftUpLeg", "LeftUpLeg", "Thigh_L", "Bip01 L Thigh" };
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                var t = FindRecursive(transform, candidates[i]);
+                if (t != null) return t;
+            }
+            var anim = GetComponentInChildren<Animator>();
+            if (anim != null && anim.isHuman)
+                return anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+            return null;
+        }
+
+        /// <summary>Armas 2M, cajados, lanças, foices, machados pesados e escudos embainham nas costas (Spine2).</summary>
+        public static bool IsTwoHandedOrBackHolsterWeaponPath(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return false;
+            string p = resourcePath.ToLowerInvariant();
+            return p.Contains("w2m_") || p.Contains("w2r_")
+                || p.Contains("espada_2m") || p.Contains("void_greatsword")
+                || p.Contains("cajado") || p.Contains("staff")
+                || p.Contains("lanca") || p.Contains("trident") || p.Contains("paladina_solar")
+                || p.Contains("foice") || p.Contains("marreta") || p.Contains("totem")
+                || p.Contains("machado") || p.Contains("axe")
+                || p.Contains("grao_arquiteto") || p.Contains("quebradora")
+                || p.Contains("mercenario") || p.Contains("corsario");
+        }
+
+        private WeaponMountSnapshot CaptureWeaponMountSnapshot(GameObject inst, string resourcePath, bool isLeftHand, bool isShield)
+        {
+            if (inst == null) return default;
+            Transform drawnBone = inst.transform.parent;
+            var snap = new WeaponMountSnapshot
+            {
+                Valid = drawnBone != null,
+                CanHolster = false,
+                DrawnBone = drawnBone,
+                DrawnLocalPos = inst.transform.localPosition,
+                DrawnLocalRot = inst.transform.localRotation,
+                DrawnLocalScale = inst.transform.localScale,
+            };
+            if (!snap.Valid || string.IsNullOrEmpty(resourcePath)) return snap;
+
+            bool isGlove = resourcePath.IndexOf("luva", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isTwinOrbs = !isShield && resourcePath.IndexOf("gemeos", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isFloatingOrb = !isShield && (isTwinOrbs || resourcePath.IndexOf("orbe_safira", StringComparison.OrdinalIgnoreCase) >= 0);
+            bool isFloatingGrimoire = !isShield && resourcePath.IndexOf("grimorio", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (isGlove || isFloatingOrb || isFloatingGrimoire)
+                return snap; // Manoplas vestidas e relíquias flutuantes nunca vão para bainha
+
+            bool isFemaleFrame = IsFemaleProtagonistFrame();
+            bool isBow = !isShield && WeaponEnergyBowstringVfx.IsBowWeaponPath(resourcePath);
+            bool isBackMount = isShield || isBow || IsLongGunPath(resourcePath) || IsTwoHandedOrBackHolsterWeaponPath(resourcePath);
+
+            Transform holsterBone = isBackMount
+                ? (FindChestBackBone() ?? FindHipsBone())
+                : (FindHipsBone() ?? FindChestBackBone());
+            if (holsterBone == null) return snap;
+
+            // Compensa exatamente a escala do osso de destino (Hips / Spine2) mantendo o tamanho real em metros da arma
+            Vector3 drawnParentLossy = drawnBone.lossyScale;
+            Vector3 weaponWorldScale = new Vector3(
+                Mathf.Abs(snap.DrawnLocalScale.x * drawnParentLossy.x),
+                Mathf.Abs(snap.DrawnLocalScale.y * drawnParentLossy.y),
+                Mathf.Abs(snap.DrawnLocalScale.z * drawnParentLossy.z));
+            Vector3 hLossy = holsterBone.lossyScale;
+            float hInvX = Mathf.Abs(hLossy.x) > 0.0001f ? 1f / hLossy.x : 1f;
+            float hInvY = Mathf.Abs(hLossy.y) > 0.0001f ? 1f / hLossy.y : 1f;
+            float hInvZ = Mathf.Abs(hLossy.z) > 0.0001f ? 1f / hLossy.z : 1f;
+            float rootScale = Mathf.Max(0.1f, transform.lossyScale.y);
+
+            Vector3 holsterScale = new Vector3(
+                weaponWorldScale.x * hInvX * 0.96f,
+                weaponWorldScale.y * hInvY * 0.96f,
+                weaponWorldScale.z * hInvZ * 0.96f);
+            if (snap.DrawnLocalScale.x < 0f) holsterScale.x = -Mathf.Abs(holsterScale.x);
+
+            snap.CanHolster = true;
+            snap.HolsterBone = holsterBone;
+            snap.HolsterLocalScale = holsterScale;
+
+            if (isBackMount)
+            {
+                // Direção real das costas no espaço local de Spine2 (imune a variações de eixo do rig)
+                Vector3 backLocal = holsterBone.InverseTransformDirection(-transform.forward);
+                float backSignZ = backLocal.z <= 0f ? -1f : 1f;
+
+                if (isShield)
+                {
+                    bool kiteFrontPosZ = resourcePath.IndexOf("eq_t4_escudo_lendario", StringComparison.OrdinalIgnoreCase) >= 0;
+                    float outBack = (isFemaleFrame ? 0.175f : 0.195f) * backSignZ;
+                    snap.HolsterLocalPos = new Vector3(0f, 0.055f * hInvY * rootScale, outBack * hInvZ * rootScale);
+                    snap.HolsterLocalRot = Quaternion.Euler(8f, kiteFrontPosZ ? 180f : 0f, 0f);
+                }
+                else
+                {
+                    float outBack = (isFemaleFrame ? 0.165f : 0.185f) * backSignZ;
+                    float lateral = (isLeftHand ? -0.025f : 0.025f);
+                    snap.HolsterLocalPos = new Vector3(
+                        lateral * hInvX * rootScale,
+                        0.080f * hInvY * rootScale,
+                        outBack * hInvZ * rootScale);
+                    snap.HolsterLocalRot = Quaternion.Euler(8f, 0f, isLeftHand ? 36f : -36f);
+                }
+            }
+            else
+            {
+                // Bainha lateral no quadril (mixamorig:Hips):
+                // Arma da mão direita vai no QUADRIL ESQUERDO (pronta para saque cruzado); offhand no QUADRIL DIREITO.
+                Transform leftLeg = FindLeftUpLegBone();
+                float leftHipSignX = (leftLeg != null && holsterBone.InverseTransformPoint(leftLeg.position).x >= 0f) ? 1f : -1f;
+                float sideSign = isLeftHand ? -leftHipSignX : leftHipSignX;
+                Vector3 fwdLocal = holsterBone.InverseTransformDirection(transform.forward);
+                float fwdSignZ = fwdLocal.z >= 0f ? 1f : -1f;
+
+                float hipOutX = (isFemaleFrame ? 0.185f : 0.210f) * sideSign;
+                float hipY = -0.020f;
+                float hipZ = 0.025f * fwdSignZ;
+
+                snap.HolsterLocalPos = new Vector3(
+                    hipOutX * hInvX * rootScale,
+                    hipY * hInvY * rootScale,
+                    hipZ * hInvZ * rootScale);
+                // Cabo apontando para frente-cima (pronto p/ saque) e lâmina inclinada para baixo-trás ao longo da coxa externa
+                snap.HolsterLocalRot = Quaternion.Euler(-142f * fwdSignZ, 16f * -sideSign, -12f * sideSign);
+            }
+
+            return snap;
+        }
+
         private static Transform FindRecursive(Transform root, string exactName)
         {
             if (root == null) return null;
@@ -1833,6 +2090,8 @@ namespace PlanetDiscover.Presentation
             DetachAndDestroy(_leftHandWeaponOrShield);
             _rightHandWeapon = null;
             _leftHandWeaponOrShield = null;
+            _rightMount = default;
+            _leftMount = default;
         }
 
         private static void DetachAndDestroy(GameObject go)

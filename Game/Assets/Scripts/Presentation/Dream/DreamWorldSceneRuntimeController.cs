@@ -83,7 +83,8 @@ namespace PlanetDiscover.Presentation.Dream
         private const float CompanionRadius = 0.38f;
         private const float CompanionMaxStepUp = 0.95f;
         private const float CompanionMaxSafeDrop = 3.2f;
-        private const float CompanionHeroClearance = 0.88f;
+        private const float CompanionHeroClearance = 0.96f;
+        private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _dreamBodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(2);
         private Transform _pendingTeleport;
         private SurrealTeleporter _talkingTp;
         private readonly List<Renderer> _hiddenBridgeRenderers = new List<Renderer>();
@@ -863,6 +864,26 @@ namespace PlanetDiscover.Presentation.Dream
                     var n = hit.normal; n.y = 0f; n.Normalize();
                     step -= n * Vector3.Dot(step, n); // desliza na parede
                 }
+                if (_partner != null && _partner.gameObject.activeInHierarchy)
+                {
+                    Vector3 pFeet = _partner.position - Vector3.up * _partnerFoot;
+                    if (Mathf.Abs(pFeet.y - feet.y) < 1.8f)
+                    {
+                        _dreamBodyScratch.Clear();
+                        _dreamBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(
+                            pFeet.x, pFeet.z,
+                            WorldCharacterBodyConflictResolver.ResolveCompanionRadius(_partner),
+                            movable: true, weight: 1.15f));
+                        if (PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ResolveMoveWithCircularSlide(
+                                feet.x, feet.z, feet.x + step.x, feet.z + step.z,
+                                PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius,
+                                _dreamBodyScratch, out float sx, out float sz))
+                        {
+                            step.x = sx - feet.x;
+                            step.z = sz - feet.z;
+                        }
+                    }
+                }
                 feet += step;
                 _hero.rotation = Quaternion.Slerp(_hero.rotation, Quaternion.LookRotation(dir), 12f * dt);
             }
@@ -1527,6 +1548,44 @@ namespace PlanetDiscover.Presentation.Dream
                 }
             }
 
+            // 3b) Separação rígida pós-passo (nunca permite Herói e Valerius permanecerem fundidos na mesma cota)
+            if (Mathf.Abs(pfeet.y - heroFeet.y) < 1.8f)
+            {
+                float heroR = PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius;
+                float partR = WorldCharacterBodyConflictResolver.ResolveCompanionRadius(_partner);
+                float minSep = heroR + partR;
+                float sdx = pfeet.x - heroFeet.x;
+                float sdz = pfeet.z - heroFeet.z;
+                float sDistSq = sdx * sdx + sdz * sdz;
+                if (sDistSq < minSep * minSep)
+                {
+                    float sDist = Mathf.Sqrt(sDistSq);
+                    float nx = sDist > 1e-4f ? sdx / sDist : -_hero.forward.x;
+                    float nz = sDist > 1e-4f ? sdz / sDist : -_hero.forward.z;
+                    float push = (minSep - sDist) + PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.SeparationEpsilon;
+                    if (PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.TryPickClearDisplacement(
+                            pfeet.x, pfeet.z, nx * push, nz * push,
+                            (cx, cz) =>
+                            {
+                                bool ch = SampleWalkableFloor(new Vector3(cx, pfeet.y + CompanionMaxStepUp + 0.15f, cz), out float cfy, 16f);
+                                if (!ch || cfy - pfeet.y > CompanionMaxStepUp) return false;
+                                if (_partnerGrounded && !inLift && (pfeet.y - cfy > CompanionMaxSafeDrop)) return false;
+                                float cBase = Mathf.Max(pfeet.y, cfy);
+                                return !Physics.CheckCapsule(
+                                    new Vector3(cx, cBase + 0.55f, cz),
+                                    new Vector3(cx, cBase + 1.55f, cz),
+                                    CompanionRadius * 0.85f,
+                                    GroundMask,
+                                    QueryTriggerInteraction.Ignore);
+                            },
+                            out float rx, out float rz))
+                    {
+                        pfeet.x = rx;
+                        pfeet.z = rz;
+                    }
+                }
+            }
+
             _partner.position = pfeet + Vector3.up * _partnerFoot;
 
             Vector3 face = actualVel.sqrMagnitude > 0.12f ? actualVel : (_hero.forward);
@@ -1705,14 +1764,32 @@ namespace PlanetDiscover.Presentation.Dream
 
         private void SnapCamera() => PlaceCamera(1f);
 
+        private float _dreamSmartPitchLift;
+        private float _dreamSmartDist = float.NaN;
+        private readonly Transform[] _dreamCamIgnore = new Transform[1];
+
         private void PlaceCamera(float lerp)
         {
             if (_cam == null || _hero == null) return;
-            var pivot = _hero.position - Vector3.up * _heroFoot + Vector3.up * 1.65f;
-            var rot = Quaternion.Euler(_camPitch, _camYaw, 0f);
+            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+            var pivot = feet + Vector3.up * 1.65f;
+            _dreamCamIgnore[0] = _hero;
+            CameraCollisionRules.ResolveSmartCameraPose(
+                feet, _camYaw, _camPitch, _camDist, 1.8f, _dreamCamIgnore,
+                out float smartPitch, out float smartDist);
+            float targetLift = Mathf.Max(0f, smartPitch - _camPitch);
+            float dt = Time.unscaledDeltaTime;
+            _dreamSmartPitchLift = lerp >= 0.999f
+                ? targetLift
+                : CameraCollisionRules.SmoothSmartPitchOffset(_dreamSmartPitchLift, targetLift, dt);
+            _dreamSmartDist = lerp >= 0.999f || float.IsNaN(_dreamSmartDist)
+                ? smartDist
+                : CameraCollisionRules.SmoothDistance(_dreamSmartDist, smartDist, dt);
+
+            var rot = Quaternion.Euler(Mathf.Clamp(_camPitch + _dreamSmartPitchLift, -15f, CameraCollisionRules.MaxSmartPitchDegrees), _camYaw, 0f);
             var back = rot * Vector3.back;
-            float dist = _camDist;
-            if (Physics.SphereCast(pivot, 0.3f, back, out var hit, _camDist, GroundMask, QueryTriggerInteraction.Ignore)) dist = Mathf.Max(1.2f, hit.distance - 0.1f);
+            float dist = _dreamSmartDist;
+            if (Physics.SphereCast(pivot, 0.3f, back, out var hit, dist, GroundMask, QueryTriggerInteraction.Ignore)) dist = Mathf.Max(1.2f, hit.distance - 0.1f);
             var want = pivot + back * dist;
             _cam.transform.position = Vector3.Lerp(_cam.transform.position, want, lerp);
             _cam.transform.rotation = Quaternion.LookRotation(pivot - _cam.transform.position, Vector3.up);

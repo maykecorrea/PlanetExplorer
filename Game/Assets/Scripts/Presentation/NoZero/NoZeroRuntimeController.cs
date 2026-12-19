@@ -456,7 +456,7 @@ namespace PlanetDiscover.Presentation.NoZero
             Vector3 cur = _heroActor.position;
             if (wishDir.sqrMagnitude > 0.001f)
             {
-                Vector3 next = cur + wishDir * (speed * dt);
+                Vector3 next = SlideNoZeroBodyStep(_heroActor, cur, cur + wishDir * (speed * dt), PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
                 bool gateBlocked = !_progress.MetronomeGateOpened && next.z > 73.5f && cur.z <= 74.5f && Mathf.Abs(next.x) < 22f;
                 float nextFloorY = NoZeroWorldData.SampleWalkableFloorY(next.x, next.z, out bool nextWalkable);
                 if (!gateBlocked && nextWalkable && Mathf.Abs(nextFloorY - _floorY) <= 2.8f)
@@ -525,6 +525,79 @@ namespace PlanetDiscover.Presentation.NoZero
                     ApplyDamageToHero(Mathf.Max(18, _heroUnit != null ? _heroUnit.MaxHp / 16 : 32), "DISTORÇÃO DE LOOP");
                 }
             }
+
+            EnforceNoZeroCharacterBodySeparation();
+        }
+
+        private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _noZeroBodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(24);
+        private readonly List<WorldBodyHandle> _noZeroHandleScratch = new List<WorldBodyHandle>(24);
+
+        private Vector3 SlideNoZeroBodyStep(Transform mover, Vector3 from, Vector3 desired, float moverRadius)
+        {
+            _noZeroBodyScratch.Clear();
+            if (_heroActor != null && _heroActor != mover && _heroActor.gameObject.activeInHierarchy)
+                _noZeroBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(_heroActor.position.x, _heroActor.position.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
+            if (_rheaFollowActor != null && _rheaFollowActor != mover && _rheaFollowActor.gameObject.activeInHierarchy)
+                _noZeroBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(_rheaFollowActor.position.x, _rheaFollowActor.position.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.CompanionBodyRadius, true, 1.0f));
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || !e.Alive || e.Root == null || e.Root == mover || !e.Root.gameObject.activeInHierarchy) continue;
+                Vector3 ep = e.Root.position;
+                float dx = ep.x - from.x, dz = ep.z - from.z;
+                if (dx * dx + dz * dz > 144f) continue;
+                float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
+                _noZeroBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(ep.x, ep.z, r, false, 0f));
+            }
+            if (_noZeroBodyScratch.Count == 0) return desired;
+            return WorldCharacterBodyConflictResolver.SlideStepAroundBodies(from, desired, moverRadius, _noZeroBodyScratch, out _);
+        }
+
+        private void EnforceNoZeroCharacterBodySeparation()
+        {
+            if (_heroActor == null) return;
+            _noZeroHandleScratch.Clear();
+            int heroIdx = 0;
+            _noZeroHandleScratch.Add(new WorldBodyHandle(_heroActor, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
+            int compIdx = -1;
+            if (_rheaFollowActor != null && _rheaFollowActor.gameObject.activeInHierarchy)
+            {
+                compIdx = _noZeroHandleScratch.Count;
+                _noZeroHandleScratch.Add(new WorldBodyHandle(_rheaFollowActor, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.CompanionBodyRadius, true, 1.0f));
+            }
+            Vector3 hp = _heroActor.position;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || !e.Alive || e.Root == null || !e.Root.gameObject.activeInHierarchy) continue;
+                Vector3 ep = e.Root.position;
+                float dx = ep.x - hp.x, dz = ep.z - hp.z;
+                if (dx * dx + dz * dz > 64f) continue;
+                float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
+                _noZeroHandleScratch.Add(new WorldBodyHandle(e.Root, r, false, 0f));
+            }
+            if (_noZeroHandleScratch.Count < 2) return;
+            WorldCharacterBodyConflictResolver.ResolveWorldOverlaps(
+                _noZeroHandleScratch,
+                canStep: (idx, from, to) =>
+                {
+                    float fy = NoZeroWorldData.SampleWalkableFloorY(to.x, to.z, out bool ok);
+                    return ok && Mathf.Abs(fy - from.y) <= 2.8f;
+                },
+                applyNewPos: (idx, p) =>
+                {
+                    float fy = NoZeroWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                    float y = ok ? fy : p.y;
+                    if (idx == heroIdx)
+                    {
+                        _floorY = y;
+                        _heroActor.position = new Vector3(p.x, y + (_heroRig != null ? _heroRig.FootOffsetY : 0f), p.z);
+                    }
+                    else if (idx == compIdx)
+                    {
+                        _rheaFollowActor.position = new Vector3(p.x, y, p.z);
+                    }
+                });
         }
 
         private void TickRheaCompanionFollowAndStrike(float dt)
@@ -540,13 +613,17 @@ namespace PlanetDiscover.Presentation.NoZero
             if (delta.magnitude > 1.35f)
             {
                 Vector3 step = delta.normalized * Mathf.Min(delta.magnitude, HeroMoveSpeed * 1.18f * dt);
-                rPos.x += step.x;
-                rPos.z += step.z;
-                float fy = NoZeroWorldData.SampleWalkableFloorY(rPos.x, rPos.z, out bool okStep);
-                rPos.y = okStep ? fy : _floorY;
-                _rheaFollowActor.position = rPos;
+                Vector3 nextR = SlideNoZeroBodyStep(_rheaFollowActor, rPos, rPos + step, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.CompanionBodyRadius);
+                float fy = NoZeroWorldData.SampleWalkableFloorY(nextR.x, nextR.z, out bool okStep);
+                if (okStep)
+                {
+                    rPos = new Vector3(nextR.x, fy, nextR.z);
+                    _rheaFollowActor.position = rPos;
+                }
                 _rheaFollowActor.rotation = Quaternion.Slerp(_rheaFollowActor.rotation, Quaternion.LookRotation(delta.normalized, Vector3.up), 11f * dt);
             }
+            EnforceNoZeroCharacterBodySeparation();
+            rPos = _rheaFollowActor.position;
 
             // Rhea Voss aplica Corte Desmontador que quebra escudos prismáticos e causa dano explosivo!
             _rheaStrikeCooldown -= dt;
@@ -986,12 +1063,27 @@ namespace PlanetDiscover.Presentation.NoZero
                 _session.SaveNoZeroProgress(_progress.ToSaveString());
         }
 
+        private float _smartPitchLiftDeg;
+        private float _smartCamDist = float.NaN;
+        private readonly Transform[] _camIgnore = new Transform[1];
+
         private void UpdateCameraTransform()
         {
             if (MainCamera == null || _heroActor == null) return;
-            Quaternion rot = Quaternion.Euler(OrbitPitchDegrees, OrbitYawDegrees, 0f);
+            _camIgnore[0] = _heroActor;
+            CameraCollisionRules.ResolveSmartCameraPose(
+                _heroActor.position, OrbitYawDegrees, OrbitPitchDegrees, OrbitDistanceMeters, 2.2f, _camIgnore,
+                out float smartPitch, out float smartDist);
+            float dt = Time.unscaledDeltaTime;
+            float targetLift = Mathf.Max(0f, smartPitch - OrbitPitchDegrees);
+            _smartPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, targetLift, dt);
+            _smartCamDist = float.IsNaN(_smartCamDist)
+                ? smartDist
+                : CameraCollisionRules.SmoothDistance(_smartCamDist, smartDist, dt);
+            float effPitch = Mathf.Clamp(OrbitPitchDegrees + _smartPitchLiftDeg, 4f, CameraCollisionRules.MaxSmartPitchDegrees);
+            Quaternion rot = Quaternion.Euler(effPitch, OrbitYawDegrees, 0f);
             Vector3 pivot = _heroActor.position + Vector3.up * 1.75f;
-            Vector3 camPos = pivot - (rot * Vector3.forward) * OrbitDistanceMeters;
+            Vector3 camPos = pivot - (rot * Vector3.forward) * _smartCamDist;
             MainCamera.transform.SetPositionAndRotation(camPos, rot);
         }
 
@@ -1093,28 +1185,41 @@ namespace PlanetDiscover.Presentation.NoZero
             _narrativeModalPanel.SetActive(false);
         }
 
+        private PartyDialogueBoxPanel _unifiedDialogueModal;
+
+        private PartyDialogueBoxPanel EnsureUnifiedDialogueModal()
+        {
+            if (_unifiedDialogueModal == null)
+            {
+                _unifiedDialogueModal = GetComponent<PartyDialogueBoxPanel>() ?? gameObject.AddComponent<PartyDialogueBoxPanel>();
+                _unifiedDialogueModal.Build(transform);
+            }
+            return _unifiedDialogueModal;
+        }
+
         private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
         {
-            if (_narrativeModalPanel == null) return;
-            _narrativeModalTitle.text = title;
-            _narrativeModalBody.text = body;
-            for (int i = _narrativeModalButtonsRoot.childCount - 1; i >= 0; i--)
-                Destroy(_narrativeModalButtonsRoot.GetChild(i).gameObject);
-
-            if (buttons != null)
-            {
-                for (int i = 0; i < buttons.Count; i++)
-                    AddModalButton(buttons[i].Label, buttons[i].OnClick, isDanger: false, seed: 11f + i * 5f);
-            }
-            AddModalButton(IsEnglish ? "Close [ESC]" : "Fechar [ESC]", CloseNarrativeModal, isDanger: true, seed: 89f);
-
-            _narrativeModalPanel.SetActive(true);
+            var modal = EnsureUnifiedDialogueModal();
+            if (modal == null) return;
+            if (_narrativeModalPanel != null) _narrativeModalPanel.SetActive(false);
             _narrativeModalOpen = true;
             UIInputBlocker.SetModalOpen("nozero_modal", true);
+            modal.ShowInteractiveDialogue(
+                speaker: title,
+                portraitKey: "",
+                body: body,
+                choices: buttons,
+                onClose: () =>
+                {
+                    _narrativeModalOpen = false;
+                    UIInputBlocker.SetModalOpen("nozero_modal", false);
+                },
+                closeLabel: IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
         }
 
         private void CloseNarrativeModal()
         {
+            if (_unifiedDialogueModal != null && _unifiedDialogueModal.IsOpen) _unifiedDialogueModal.Close();
             if (_narrativeModalPanel != null) _narrativeModalPanel.SetActive(false);
             _narrativeModalOpen = false;
             UIInputBlocker.SetModalOpen("nozero_modal", false);

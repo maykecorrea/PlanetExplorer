@@ -15,8 +15,9 @@ namespace PlanetDiscover.Presentation
         private static readonly float[] DetourAnglesDeg = { 0f, 28f, -28f, 56f, -56f, 84f, -84f, 112f, -112f, 140f, -140f };
 
         /// <summary>
-        /// Verifica se há linha de visão livre entre dois pontos de combate (na altura do tronco ~0,95 m),
-        /// retornando false se qualquer parede, raiz, tronco, pilar, rocha ou edificação sólida bloquear o segmento.
+        /// Verifica se há linha de visão livre entre dois pontos de combate (peito ~0,95 m + ombro ~1,45 m +
+        /// varredura esférica fina contra pilares e quinas), retornando false se qualquer parede, raiz, tronco,
+        /// pilar, rocha ou edificação sólida bloquear o segmento.
         /// Ignora triggers, terrenos/pisos planos caminháveis e os próprios atores/monstros.
         /// </summary>
         public static bool HasCombatLineOfSight(
@@ -26,9 +27,66 @@ namespace PlanetDiscover.Presentation
             Transform ignoreRootB = null,
             float rayHeight = 0.95f)
         {
-            Vector3 a = fromFeetOrPos + Vector3.up * rayHeight;
-            Vector3 b = toFeetOrPos + Vector3.up * rayHeight;
-            return !SegmentHitsWorldObstacle(a, b, out _, ignoreRootA, ignoreRootB, endpointTrim: 0.30f);
+            Vector3 aLow = fromFeetOrPos + Vector3.up * rayHeight;
+            Vector3 bLow = toFeetOrPos + Vector3.up * rayHeight;
+            if (SegmentHitsWorldObstacle(aLow, bLow, out _, ignoreRootA, ignoreRootB, endpointTrim: 0.10f))
+                return false;
+
+            // Segundo raio na altura do ombro/cabeça (~1,45 m) evita atravessar paredes/arcos com fresta inferior
+            Vector3 aHigh = fromFeetOrPos + Vector3.up * (rayHeight + 0.50f);
+            Vector3 bHigh = toFeetOrPos + Vector3.up * (rayHeight + 0.50f);
+            if (SegmentHitsWorldObstacle(aHigh, bHigh, out _, ignoreRootA, ignoreRootB, endpointTrim: 0.10f))
+                return false;
+
+            // SphereCast estreito (raio 0,12 m) pega frestas finas entre blocos/pilares de parede
+            if (SegmentSphereHitsWorldObstacle(aLow, bLow, 0.12f, out _, ignoreRootA, ignoreRootB, endpointTrim: 0.12f))
+                return false;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Guardião completo de Linha de Visão: exige segmento limpo TANTO na malha lógica de navegação 2D
+        /// (paredes de caverna/cidade/penhascos) QUANTO na física 3D (pilares, arcos, fontes, rochas e paredes sólidas).
+        /// </summary>
+        public static bool HasCombatLineOfSightWithGrid(
+            Vector3 fromFeetOrPos,
+            Vector3 toFeetOrPos,
+            Func<Vector3, Vector3, bool> gridLineClear,
+            Transform ignoreRootA = null,
+            Transform ignoreRootB = null,
+            float rayHeight = 0.95f)
+        {
+            if (gridLineClear != null && !gridLineClear(fromFeetOrPos, toFeetOrPos))
+                return false;
+            return HasCombatLineOfSight(fromFeetOrPos, toFeetOrPos, ignoreRootA, ignoreRootB, rayHeight);
+        }
+
+        /// <summary>
+        /// Recorta um ponto de mira/área no primeiro obstáculo sólido encontrado a partir da origem, impedindo que
+        /// telegráficos ou magias de área caiam do outro lado de uma parede.
+        /// </summary>
+        public static Vector3 ClampPointBeforeWall(
+            Vector3 originPos,
+            Vector3 desiredPos,
+            Transform ignoreRoot = null,
+            float rayHeight = 0.95f,
+            float pullbackMeters = 0.28f)
+        {
+            Vector3 a = originPos + Vector3.up * rayHeight;
+            Vector3 b = desiredPos + Vector3.up * rayHeight;
+            if (!SegmentHitsWorldObstacle(a, b, out Vector3 hitPt, ignoreRoot, null, endpointTrim: 0.08f))
+                return desiredPos;
+
+            Vector3 flatDelta = hitPt - originPos;
+            flatDelta.y = 0f;
+            float dist = flatDelta.magnitude;
+            if (dist <= pullbackMeters + 0.05f)
+                return new Vector3(originPos.x, desiredPos.y, originPos.z);
+
+            Vector3 clamped = originPos + (flatDelta / dist) * (dist - pullbackMeters);
+            clamped.y = desiredPos.y;
+            return clamped;
         }
 
         /// <summary>
@@ -68,6 +126,54 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < count; i++)
             {
                 var hit = RayHits[i];
+                if (!IsBlockingWorldObstacle(hit, ignoreRootA, ignoreRootB))
+                    continue;
+                if (hit.distance < closest)
+                {
+                    closest = hit.distance;
+                    hitPoint = hit.point;
+                    blocked = true;
+                }
+            }
+            return blocked;
+        }
+
+        private static bool SegmentSphereHitsWorldObstacle(
+            Vector3 startWorld,
+            Vector3 endWorld,
+            float radius,
+            out Vector3 hitPoint,
+            Transform ignoreRootA,
+            Transform ignoreRootB,
+            float endpointTrim)
+        {
+            hitPoint = endWorld;
+            Vector3 delta = endWorld - startWorld;
+            float dist = delta.magnitude;
+            if (dist <= Mathf.Max(0.10f, endpointTrim * 2f + radius + 0.05f))
+                return false;
+
+            Vector3 dir = delta / dist;
+            Vector3 castStart = startWorld + dir * endpointTrim;
+            float castDist = dist - endpointTrim * 2f;
+            if (castDist <= 0.05f)
+                return false;
+
+            int count = Physics.SphereCastNonAlloc(
+                castStart,
+                radius,
+                dir,
+                RayHits,
+                castDist,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+
+            float closest = float.MaxValue;
+            bool blocked = false;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = RayHits[i];
+                if (hit.distance <= 0.0001f) continue;
                 if (!IsBlockingWorldObstacle(hit, ignoreRootA, ignoreRootB))
                     continue;
                 if (hit.distance < closest)

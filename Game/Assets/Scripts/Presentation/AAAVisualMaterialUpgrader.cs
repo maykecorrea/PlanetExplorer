@@ -529,7 +529,12 @@ namespace PlanetDiscover.Presentation
             {
                 mat.EnableKeyword("_EMISSION");
                 mat.SetTexture("_EmissionMap", emissive);
-                mat.SetColor("_EmissionColor", new Color(1.75f, 1.75f, 1.75f, 1f));
+                float emGain = 1.25f;
+                if (string.Equals(charKey, "hero_male_v2", StringComparison.OrdinalIgnoreCase))
+                    emGain = 0.78f;
+                else if (charKey.IndexOf("ValeriusKorr", StringComparison.OrdinalIgnoreCase) >= 0)
+                    emGain = 0.88f;
+                mat.SetColor("_EmissionColor", new Color(emGain, emGain, emGain, 1f));
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
             else

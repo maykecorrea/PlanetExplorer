@@ -633,9 +633,10 @@ namespace PlanetDiscover.Presentation
         // Órbita livre (t532u): o pitch também gira com o arrasto, suavizado, dentro de CameraOrbitRules.Min/MaxPitch.
         private float _targetPitchDegrees = float.NaN;
         private float _currentPitchDegrees = float.NaN;
-        // Distância suavizada da colisão (NaN = ainda não amostrada). Entra rápido, sai suave.
+        // Distância suavizada da colisão (NaN = ainda não amostrada) e elevação inteligente do ângulo de pitch ao trombar em objetos.
         private float _collisionDistance = float.NaN;
-        private readonly Transform[] _cameraCollisionIgnore = new Transform[2];
+        private float _smartPitchLiftDeg;
+        private readonly Transform[] _cameraCollisionIgnore = new Transform[3];
         private Transform _heroActor;
         private HeroAnimationController _heroAnim;
         private CharacterWeaponAttachmentController _heroWeapon;
@@ -682,6 +683,10 @@ namespace PlanetDiscover.Presentation
         private Transform _hudCanvasRoot;
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
         private Text _toastText;
+        private GameObject _toastRootGo;
+        private CanvasGroup _toastCanvasGroup;
+        private GlobalCosmicChatTheme.UguiChatChrome _toastChrome;
+        private float _toastFade;
         private float _toastTimer;
         private bool _bossEntryTriggered;
         private readonly CenarioCBossArenaLockdown _arenaLockdown = new CenarioCBossArenaLockdown();
@@ -800,18 +805,18 @@ namespace PlanetDiscover.Presentation
                 float stepLen = Mathf.Min(dist - stopDistance, speed * dt);
                 Vector3 baseDir = flat / dist;
                 Vector3 step = baseDir * stepLen;
-                Vector3 cand = pp + step;
-                bool stepped = CanPartnerStep(pp, cand, out float gy) && CombatLineOfSightAndDetour.HasClearBodyStep(pp, cand, actor);
+                Vector3 cand = SlideActorAroundSolidBodies(actor, pp, pp + step);
+                bool stepped = CanActorStep(actor, pp, cand, out float gy) && CombatLineOfSightAndDetour.HasClearBodyStep(pp, cand, actor);
                 if (!stepped)
                 {
                     float[] angles = { 35f, -35f, 70f, -70f, 105f, -105f, 135f, -135f };
                     for (int ai = 0; ai < angles.Length; ai++)
                     {
                         Vector3 altDir = Quaternion.Euler(0f, angles[ai], 0f) * baseDir;
-                        Vector3 altCand = pp + altDir * stepLen;
-                        if (CanPartnerStep(pp, altCand, out gy) && CombatLineOfSightAndDetour.HasClearBodyStep(pp, altCand, actor))
+                        Vector3 altCand = SlideActorAroundSolidBodies(actor, pp, pp + altDir * stepLen);
+                        if (CanActorStep(actor, pp, altCand, out gy) && CombatLineOfSightAndDetour.HasClearBodyStep(pp, altCand, actor))
                         {
-                            step = altDir * stepLen;
+                            step = altCand - pp;
                             cand = altCand;
                             stepped = true;
                             break;
@@ -822,7 +827,7 @@ namespace PlanetDiscover.Presentation
                 {
                     float g = HeroRuntimeSpawnAndLocomotion.SampleGroundY(cand, gy, actor, _heroActor);
                     next = new Vector3(cand.x, g + _extraAllyFootOffsetY, cand.z);
-                    vel = step / dt;
+                    vel = (cand - pp) / dt;
                 }
                 Vector3 faceDir = vel.sqrMagnitude > 0.01f ? new Vector3(vel.x, 0f, vel.z).normalized : baseDir;
                 actor.rotation = Quaternion.Slerp(actor.rotation, Quaternion.LookRotation(faceDir, Vector3.up), Mathf.Clamp01(dt * 10f));
@@ -1779,7 +1784,7 @@ namespace PlanetDiscover.Presentation
                 if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.25f);
                 mat.EnableKeyword("_NORMALMAP");
             }
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.92f, 0.98f, 1.0f, 1f));
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.76f, 1.0f, 0.84f, 1f));
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.22f);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.92f);
             if (mat.HasProperty("_EmissionColor"))
@@ -1788,7 +1793,7 @@ namespace PlanetDiscover.Presentation
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 if (emissive != null && mat.HasProperty("_EmissionMap"))
                     mat.SetTexture("_EmissionMap", emissive);
-                mat.SetColor("_EmissionColor", new Color(0.55f, 1.75f, 2.35f));
+                mat.SetColor("_EmissionColor", new Color(0.18f, 1.85f, 0.78f));
             }
             _cachedDestinyCrystalMat = mat;
             return mat;
@@ -2526,7 +2531,9 @@ namespace PlanetDiscover.Presentation
                 if (ctrl != null)
                 {
                     // NPC (minerador, sucateiro, anão, Valerius): pose parada com o tronco no rumo; monstro não.
-                    ctrl.StanceYawCorrectionNpcOptIn = !(n.Contains("scout") || n.Contains("colosso") || n.Contains("stone_monster") || n.Contains("monster"));
+                    bool isNpc = !(n.Contains("scout") || n.Contains("colosso") || n.Contains("stone_monster") || n.Contains("monster"));
+                    ctrl.StanceYawCorrectionNpcOptIn = isNpc;
+                    if (isNpc) RegisterWorldNpcActor(go.transform);
                     _ambientHumanoidAnimators.Add(ctrl);
                     idx++;
                 }
@@ -2866,12 +2873,26 @@ namespace PlanetDiscover.Presentation
             EnsurePreloadRegistration();
             if (_toastTimer > 0f)
             {
-                _toastTimer -= Time.unscaledDeltaTime;
-                if (_toastTimer <= 0f && _toastText != null)
+                float toastDt = Time.unscaledDeltaTime;
+                _toastTimer -= toastDt;
+                if (_toastTimer <= 0f)
                 {
-                    _toastText.text = "";
-                    if (_toastText.transform.parent != null && _toastText.transform.parent.parent != null)
-                        _toastText.transform.parent.parent.gameObject.SetActive(false);
+                    if (_toastText != null) _toastText.text = "";
+                    if (_toastCanvasGroup != null) _toastCanvasGroup.alpha = 0f;
+                    var rootGo = _toastRootGo != null
+                        ? _toastRootGo
+                        : (_toastText != null && _toastText.transform.parent != null && _toastText.transform.parent.parent != null
+                            ? _toastText.transform.parent.parent.gameObject
+                            : null);
+                    if (rootGo != null) rootGo.SetActive(false);
+                }
+                else
+                {
+                    _toastFade = Mathf.Min(1f, _toastFade + toastDt / 0.18f);
+                    float outFade = _toastTimer < 0.45f ? Mathf.Clamp01(_toastTimer / 0.45f) : 1f;
+                    float alpha = _toastFade * outFade;
+                    if (_toastCanvasGroup != null) _toastCanvasGroup.alpha = alpha * 0.96f;
+                    _toastChrome?.TickPulse(Time.unscaledTime, alpha);
                 }
             }
 
@@ -3141,6 +3162,7 @@ namespace PlanetDiscover.Presentation
                 float spd = isSprinting ? EffectiveHeroMoveSpeed * 1.38f : EffectiveHeroMoveSpeed;
                 spd *= HeroStatusMoveMultiplier; // Slow 0,5x / congelado 0x (KharDunWorldCombatController.TickMapStatuses)
                 Vector3 delta = dir * (spd * dt);
+                delta = SlideHeroDeltaAroundSolidBodies(CameraFocusPoint, delta);
 
                 if (HeroRuntimeSpawnAndLocomotion.TryMoveWithSlide(CameraFocusPoint, delta, IsWorldPointWalkableForMove, out Vector3 nextPos, out float gridY))
                 {
@@ -3259,7 +3281,8 @@ namespace PlanetDiscover.Presentation
                     : partnerFlat;
                 float cx = candFlat.x, cz = candFlat.z;
                 PartnerFollowRules.ResolveHeroSeparation(_heroActor.position.x, _heroActor.position.z, ref cx, ref cz);
-                candFlat = new Vector3(cx, 0f, cz);
+                Vector3 slid = SlideActorAroundSolidBodies(actor, new Vector3(partnerFlat.x, curFeetY, partnerFlat.z), new Vector3(cx, curFeetY, cz));
+                candFlat = new Vector3(slid.x, 0f, slid.z);
 
                 if (IsWorldPointWalkable(new Vector3(candFlat.x, curFeetY, candFlat.z), out float pgY)
                     && pgY - curFeetY <= ExplorationMaxStepUpMeters + 0.25f)
@@ -3308,8 +3331,9 @@ namespace PlanetDiscover.Presentation
             // terrainOnly: o prop é testado pela cápsula abaixo; a célula inteira de 3,2 m "bloqueada por prop"
             // (só para o A* do clique) não pode virar parede invisível no movimento contínuo.
             if (_nav != null && !_nav.CanMoveWorld(CameraFocusPoint.x, CameraFocusPoint.z, worldPos.x, worldPos.z, terrainOnly: true)) return false;
-            // Monstro vivo é corpo sólido: não atravessa (afastar/contornar continua livre).
+            // Monstro vivo, companheiro ou NPC é corpo sólido: ninguém atravessa o corpo de outro (afastar/contornar é livre).
             if (_worldCombat != null && _worldCombat.IsHeroMoveBlockedByEnemyBody(CameraFocusPoint, worldPos)) return false;
+            if (IsHeroMoveBlockedByFriendlyOrNpcBody(CameraFocusPoint, worldPos)) return false;
             return !IsMoveBlockedByObstacle(CameraFocusPoint, worldPos, groundY);
         }
 
@@ -3618,7 +3642,8 @@ namespace PlanetDiscover.Presentation
                 return !(SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && IsPendingReturnToCrashedShip);
             return n == "Socket_CrystalBridge"
                 || n == "Socket_KorrShelter_CriasEFeridos"
-                || n == "Socket_MagmaRift_CrystalDrop";
+                || n == "Socket_MagmaRift_CrystalDrop"
+                || n == "Socket_CollapsingGallery_Korr";
         }
 
         private void ScanNearestInteractable()
@@ -3626,6 +3651,10 @@ namespace PlanetDiscover.Presentation
             _nearestInteractable = null;
             _nearestInteractableName = "";
             var socketsRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
+
+            bool dwarfWaitingByShip = SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave
+                && IsPendingReturnToCrashedShip
+                && (Session?.CenarioCBossDilemma == null || !Session.CenarioCBossDilemma.KorrCityAbandoned);
 
             float bestDist = float.MaxValue;
             if (socketsRoot != null)
@@ -3636,6 +3665,7 @@ namespace PlanetDiscover.Presentation
                     if (IsNonInteractivePropSocket(n)) continue;
                     if (IsDecorativeSocketWithoutAction(n)) continue;
                     if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
+                    if (n == "Socket_CrashedShip" && dwarfWaitingByShip) continue; // falar deve ser com O Anão, nunca com a nave
                     if (n.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)
                         && IsOpenedChestSocket(child, n))
                         continue;
@@ -3653,6 +3683,20 @@ namespace PlanetDiscover.Presentation
                         _nearestInteractable = child.gameObject;
                         _nearestInteractableName = n;
                     }
+                }
+            }
+
+            // No retorno ao Cenário A com O Anão salvo, o [F] Falar aponta diretamente para O Anão 3D ao lado da nave!
+            if (dwarfWaitingByShip && _cenarioAReturnDwarfActor != null && _cenarioAReturnDwarfActor.gameObject.activeInHierarchy)
+            {
+                float dDwarf = Vector3.Distance(
+                    new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
+                    new Vector3(_cenarioAReturnDwarfActor.position.x, 0f, _cenarioAReturnDwarfActor.position.z));
+                if (dDwarf < 4.5f && dDwarf < bestDist)
+                {
+                    bestDist = dDwarf;
+                    _nearestInteractable = _cenarioAReturnDwarfActor.gameObject;
+                    _nearestInteractableName = "Dwarf_ReturnByCrashedShip";
                 }
             }
 
@@ -3805,12 +3849,15 @@ namespace PlanetDiscover.Presentation
                         : PlanetDiscover.Core.LocalizationCatalog.T("Voltar para a Caverna (Cenário B)", "Return to Cavern (Zone B)");
                     text = WorldInteractPromptView.CurrentInteractText(exitLabel, socketIsName: false);
                 }
+                else if (_nearestInteractableName == "Dwarf_ReturnByCrashedShip")
+                {
+                    promptAccent = new Color(0.98f, 0.78f, 0.30f, 1f);
+                    string verb = PlanetDiscover.Core.LocalizationCatalog.T("Falar com O Anão", "Talk to the Dwarf");
+                    text = WorldInteractPromptView.CurrentInteractText(verb, socketIsName: false);
+                }
                 else if (_nearestInteractableName == "Socket_CrashedShip" && IsPendingReturnToCrashedShip)
                 {
-                    bool dwarfPresent = Session?.CenarioCBossDilemma == null || !Session.CenarioCBossDilemma.KorrCityAbandoned;
-                    string verb = dwarfPresent
-                        ? PlanetDiscover.Core.LocalizationCatalog.T("Falar com O Anão e Consertar a Nave", "Talk to the Dwarf & Repair Ship")
-                        : PlanetDiscover.Core.LocalizationCatalog.T("Embarcar na Nave-Mãe", "Board the Mothership");
+                    string verb = PlanetDiscover.Core.LocalizationCatalog.T("Embarcar na Nave-Mãe", "Board the Mothership");
                     text = WorldInteractPromptView.CurrentInteractText(verb, socketIsName: false);
                 }
                 else
@@ -3898,8 +3945,21 @@ namespace PlanetDiscover.Presentation
                 else FinishValeriusEncounterScene(false);
                 return;
             }
+            if (n == "Dwarf_ReturnByCrashedShip" && SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && IsPendingReturnToCrashedShip)
+            {
+                TriggerCrashedShipReturnSequence();
+                return;
+            }
             if (n == "Socket_CrashedShip" && SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && IsPendingReturnToCrashedShip)
             {
+                bool dwarfWaiting = Session?.CenarioCBossDilemma == null || !Session.CenarioCBossDilemma.KorrCityAbandoned;
+                if (dwarfWaiting)
+                {
+                    ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                        "Fale com O Anão ao lado da nave para consertá-la!",
+                        "Talk to the Dwarf beside the ship to repair it!"));
+                    return;
+                }
                 TriggerCrashedShipReturnSequence();
                 return;
             }
@@ -3971,6 +4031,9 @@ namespace PlanetDiscover.Presentation
                     Session.RecordCenarioBFloatingCrystalCollected();
                     ActivateCenarioBHiddenPortalAfterCrystalPickup();
                     SyncSceneVisualsWithProgress();
+                    bool en = Session != null && Session.ActiveLanguage == PlanetDiscover.Core.GameLanguage.EN;
+                    ShowToast(PlanetDiscover.Core.Combat.GenesisRootsSkill.FormatUnlockToast(
+                        en, PlanetDiscover.Presentation.Input.GameInputBindings.KeycapOf(PlanetDiscover.Presentation.Input.GameInputAction.GenesisRoots)));
                     PlayCenarioBCrystalGreenCutscene();
                 }
                 else ShowToast("Resolva os 4 Pilares para materializar a Ponte de Cristal primeiro!");
@@ -4004,7 +4067,7 @@ namespace PlanetDiscover.Presentation
                     if (evacRes.Ok)
                     {
                         SyncSceneVisualsWithProgress();
-                        ShowToast("O ANÃO: 'Vamos evacuar a Vila de Koor agora! O caminho da frente fechou — VOLTE PELA ENTRADA EM 25 SEGUNDOS!'");
+                        ShowToast("O ANÃO: 'Vamos evacuar a Vila de Koor agora! O caminho da frente fechou — CORRA PELA ENTRADA ANTES DO TEMPO ACABAR!'");
                         return;
                     }
                 }
@@ -4111,20 +4174,25 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // Clique direto no arco da entrada da caverna, ou na Nave Acidentada / Anão durante o retorno (Cenário A)
+            // Clique direto no arco da entrada da caverna, ou n'O Anão / Nave Acidentada durante o retorno (Cenário A)
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave &&
                 Physics.Raycast(ray, out RaycastHit archHit, 140f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
             {
                 Transform ht = archHit.collider != null ? archHit.collider.transform : null;
                 bool isCaveHit = false;
-                bool isShipOrReturnDwarfHit = false;
+                bool isReturnDwarfHit = false;
+                bool isShipHit = false;
                 for (Transform t = ht; t != null; t = t.parent)
                 {
                     string tn = t.name;
-                    if (tn == "Socket_CrashedShip" || tn == "Dwarf_ReturnByCrashedShip"
-                        || tn.IndexOf("crashed_ship", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (tn == "Dwarf_ReturnByCrashedShip")
                     {
-                        isShipOrReturnDwarfHit = true;
+                        isReturnDwarfHit = true;
+                        break;
+                    }
+                    if (tn == "Socket_CrashedShip" || tn.IndexOf("crashed_ship", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        isShipHit = true;
                         break;
                     }
                     if (tn == "Trigger_ToCenarioB" || tn == "Socket_CaveEntrance_Arch"
@@ -4135,8 +4203,29 @@ namespace PlanetDiscover.Presentation
                         break;
                     }
                 }
-                if (isShipOrReturnDwarfHit && IsPendingReturnToCrashedShip)
+                bool dwarfWaiting = Session?.CenarioCBossDilemma == null || !Session.CenarioCBossDilemma.KorrCityAbandoned;
+                if (isReturnDwarfHit && IsPendingReturnToCrashedShip && dwarfWaiting && _cenarioAReturnDwarfActor != null)
                 {
+                    float distXZ = Vector2.Distance(
+                        new Vector2(CameraFocusPoint.x, CameraFocusPoint.z),
+                        new Vector2(_cenarioAReturnDwarfActor.position.x, _cenarioAReturnDwarfActor.position.z));
+                    if (distXZ <= 5.5f)
+                    {
+                        _nearestInteractable = _cenarioAReturnDwarfActor.gameObject;
+                        _nearestInteractableName = "Dwarf_ReturnByCrashedShip";
+                        TryInteractNearest();
+                        return true;
+                    }
+                }
+                else if (isShipHit && IsPendingReturnToCrashedShip)
+                {
+                    if (dwarfWaiting)
+                    {
+                        ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                            "Fale com O Anão ao lado da nave para consertá-la!",
+                            "Talk to the Dwarf beside the ship to repair it!"));
+                        return true;
+                    }
                     Transform shipSock = FindSocket("Socket_CrashedShip");
                     if (shipSock != null)
                     {
@@ -4339,19 +4428,30 @@ namespace PlanetDiscover.Presentation
             if (isMini)
             {
                 string suggestedAsset = ResolveSocketAssetId(socketName);
-                bool isScarab = string.Equals(socketName, KharDunCrabRules.ScarabGeneralSocketName, StringComparison.OrdinalIgnoreCase)
-                                || KharDunCrabRules.IsScarabGeneralName(suggestedAsset);
-                if (isScarab)
+                bool isCrystalBeetleAlpha = KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(socketName)
+                                            || KharDunCrabRules.IsCrystalBeetleName(suggestedAsset);
+                bool isScarab = !isCrystalBeetleAlpha && (string.Equals(socketName, KharDunCrabRules.ScarabGeneralSocketName, StringComparison.OrdinalIgnoreCase)
+                                || KharDunCrabRules.IsScarabGeneralName(suggestedAsset));
+                if (isCrystalBeetleAlpha)
+                {
+                    speciesId = KharDunCrabRules.CrystalBeetleAlphaSpeciesId;
+                    displayName = $"{KharDunCrabRules.CrystalBeetleAlphaDisplayName} (MINI-CHEFE)";
+                    level = gridLevel > 0
+                        ? gridLevel
+                        : (KharDunCenarioCGridData.MaxNormalEnemyLevel + KharDunCrabRules.CrystalBeetleMiniBossLevelBonus);
+                }
+                else if (isScarab)
                 {
                     speciesId = KharDunCrabRules.ScarabGeneralSpeciesId;
                     displayName = KharDunCrabRules.ScarabGeneralDisplayName;
+                    level = gridLevel > 0 ? gridLevel : Mathf.Max(2, MaxEnemyLevel);
                 }
                 else
                 {
                     speciesId = SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso ? "monster_colosso_pedra_general" : "khardun_scout_strong";
                     displayName = ResolveMiniBossDisplayName();
+                    level = gridLevel > 0 ? gridLevel : Mathf.Max(2, MaxEnemyLevel);
                 }
-                level = gridLevel > 0 ? gridLevel : Mathf.Max(2, MaxEnemyLevel);
                 rank = MonsterCombatRank.General;
             }
             else
@@ -4479,14 +4579,7 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public bool CanPartnerStep(Vector3 from, Vector3 to, out float groundY)
         {
-            if (!IsWorldPointWalkable(to, out groundY)) return false;
-            if (_nav != null && !_nav.CanMoveWorld(from.x, from.z, to.x, to.z)) return false;
-            float baseY = Mathf.Max(groundY, from.y - _partnerFootOffsetY);
-            // Mesma cápsula do herói (fix/prop-collision): não entra no meio de colunas/props sólidos.
-            return !CharacterCollisionSweep.IsBlockedAt(
-                to, baseY,
-                CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                ExplorationMaxStepUpMeters, _heroActor, _partnerActor);
+            return CanActorStep(_partnerActor, from, to, out groundY);
         }
 
         public void SnapPartnerNearHeroIfFar(float meters)
@@ -4703,6 +4796,7 @@ namespace PlanetDiscover.Presentation
         public bool TryBlinkHeroTo(Vector3 dest, Vector3 lookAt)
         {
             if (_heroActor == null) return false;
+            dest = ResolveHeroBlinkAroundSolidBodies(CameraFocusPoint, dest);
             if (!IsWorldPointWalkable(dest, out float gridY)) return false;
             if (Mathf.Abs(gridY - _currentHeroGroundY) > 1.0f) return false;
             if (HasBlockingObstacleAt(dest, gridY)) return false;
@@ -5547,7 +5641,6 @@ namespace PlanetDiscover.Presentation
             float pitch = CameraPitchDegrees;
             if (!float.IsNaN(_currentPitchDegrees))
                 pitch = immediate ? _targetPitchDegrees : _currentPitchDegrees;
-            Quaternion rot = Quaternion.Euler(pitch, yaw, 0f);
 
             float dist = CameraDistance;
             if (immediate || !_cameraVisualFocusInitialized)
@@ -5570,7 +5663,8 @@ namespace PlanetDiscover.Presentation
                 _cameraVisualFocusPoint = CameraFocusPoint;
             }
 
-            dist = ResolveCameraCollision(rot, pitch, dist, immediate);
+            dist = ResolveCameraCollision(yaw, pitch, dist, immediate, out float effectivePitch);
+            Quaternion rot = Quaternion.Euler(effectivePitch, yaw, 0f);
             float closeT = 1f - Mathf.InverseLerp(MinCameraDistance, 9.5f, dist);
             float lookHeight = Mathf.Lerp(1.1f, 1.55f, closeT);
             Vector3 desiredCamPos = _cameraVisualFocusPoint + Vector3.up * Mathf.Lerp(0.25f, 1.15f, closeT) - (rot * Vector3.forward) * dist;
@@ -5581,20 +5675,36 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Encurta o braço da câmera se uma parede/rocha de ambiente estiver no caminho (cavernas, yaw 360°).
-        /// Não desce do zoom mínimo; o zoom máximo permanece o pedido. Entrada rápida, saída suave.
+        /// Câmera inteligente AAA: ao trombar com qualquer objeto sólido do mapa (parede, pilar, fonte, casa,
+        /// rocha ou desnível), eleva o ângulo de pitch automaticamente para manter o herói sempre enquadrado
+        /// por cima do obstáculo, só encurtando a distância se realmente não houver espaço acima (ex.: teto baixo).
         /// </summary>
-        private float ResolveCameraCollision(Quaternion rot, float pitch, float desired, bool immediate)
+        private float ResolveCameraCollision(float yaw, float pitch, float desired, bool immediate, out float effectivePitch)
         {
             _cameraCollisionIgnore[0] = _heroActor;
             _cameraCollisionIgnore[1] = _partnerActor;
-            float blocked = CameraCollisionRules.ResolveDistance(
-                _cameraVisualFocusPoint, rot, desired, MinCameraDistance, pitch, _cameraCollisionIgnore);
+            _cameraCollisionIgnore[2] = _extraAllyActor;
+            CameraCollisionRules.ResolveSmartCameraPose(
+                _cameraVisualFocusPoint, yaw, pitch, desired, MinCameraDistance, _cameraCollisionIgnore,
+                out float smartPitch, out float smartDist);
+            float targetLift = Mathf.Max(0f, smartPitch - pitch);
+            float dt = Time.unscaledDeltaTime;
             if (immediate || float.IsNaN(_collisionDistance))
-                _collisionDistance = blocked;
+            {
+                _smartPitchLiftDeg = targetLift;
+                effectivePitch = Mathf.Clamp(pitch + _smartPitchLiftDeg, 4f, CameraCollisionRules.MaxSmartPitchDegrees);
+                _collisionDistance = smartDist;
+            }
             else
-                _collisionDistance = CameraCollisionRules.SmoothDistance(
-                    _collisionDistance, blocked, Time.unscaledDeltaTime);
+            {
+                _smartPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, targetLift, dt);
+                effectivePitch = Mathf.Clamp(pitch + _smartPitchLiftDeg, 4f, CameraCollisionRules.MaxSmartPitchDegrees);
+                Quaternion effRot = Quaternion.Euler(effectivePitch, yaw, 0f);
+                float liveBlocked = CameraCollisionRules.ResolveDistance(
+                    _cameraVisualFocusPoint, effRot, desired, MinCameraDistance, effectivePitch, _cameraCollisionIgnore);
+                float targetDist = Mathf.Min(smartDist, liveBlocked);
+                _collisionDistance = CameraCollisionRules.SmoothDistance(_collisionDistance, targetDist, dt);
+            }
             return _collisionDistance;
         }
 
@@ -5842,6 +5952,8 @@ namespace PlanetDiscover.Presentation
             return res;
         }
 
+        private float _postBossCollapseDelayRemaining = -1f;
+
         public void OnCenarioCColossoDefeated()
         {
             if (Session == null) Session = new GameSession();
@@ -5858,10 +5970,10 @@ namespace PlanetDiscover.Presentation
                 KharDunCenarioCBossDilemmaState.TremorVideoCueId,
                 onFinished: () =>
                 {
-                    Session.BeginCenarioCCavernCollapseToDoor();
-                    EnsureCavernCollapseRocksController()?.SetCollapseActive(true, HeroTransform, _ => _currentHeroGroundY);
+                    // 5 segundos após derrotar o Boss, a caverna começa a desmoronar e abre a escolha automaticamente!
+                    _postBossCollapseDelayRemaining = KharDunCenarioCBossDilemmaState.PostBossCollapseDelaySeconds;
                     SyncSceneVisualsWithProgress();
-                    ShowToast("A CAVERNA ESTÁ DESMORONANDO! Corra até a porta de saída — siga o caminho no minimapa!");
+                    ShowToast("O Colosso Subterrâneo foi derrotado! A caverna começa a tremer...");
                 },
                 playVideoAudio: true);
         }
@@ -5899,7 +6011,10 @@ namespace PlanetDiscover.Presentation
             {
                 EnsureCavernCollapseRocksController()?.SetCollapseActive(true, HeroTransform, _ => _currentHeroGroundY);
                 SyncSceneVisualsWithProgress();
-                ShowToast("A saída à frente desabou! Corra de volta à Vila de Koor e converse com O Anão — siga o minimapa!");
+                var d = Session?.CenarioCBossDilemma;
+                if (d != null && d.EvacuationCountdownActive)
+                    SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(true, d.RemainingEvacuationSeconds, awaitingDwarfTalk: d.AwaitingDwarfEvacuationTalk);
+                ShowToast("A saída à frente desabou! Você tem 2 minutos — corra de volta à Vila de Koor e fale com O Anão!");
             }
         }
 
@@ -5909,6 +6024,22 @@ namespace PlanetDiscover.Presentation
                 return;
 
             var dilemma = Session.CenarioCBossDilemma;
+
+            // Etapa 1: 5 segundos após matar o Boss, a caverna começa a desmoronar e abre a escolha automaticamente (sem botão/porta no corredor!)
+            if (_postBossCollapseDelayRemaining > 0f)
+            {
+                _postBossCollapseDelayRemaining -= dt;
+                if (_postBossCollapseDelayRemaining <= 0f)
+                {
+                    _postBossCollapseDelayRemaining = -1f;
+                    Session.BeginCenarioCCavernCollapseToDoor();
+                    EnsureCavernCollapseRocksController()?.SetCollapseActive(true, HeroTransform, _ => _currentHeroGroundY);
+                    CombatCameraFeel.TriggerShake(0.45f, 0.70f);
+                    SyncSceneVisualsWithProgress();
+                    OpenCenarioCDoorDilemma();
+                }
+                return;
+            }
 
             if (dilemma.IsCavernCollapsing)
             {
@@ -5921,31 +6052,21 @@ namespace PlanetDiscover.Presentation
                 CavernCollapseRocks.SetCollapseActive(false);
             }
 
-            // Etapa 1: após vídeo da derrota do Boss, pedras caem até o jogador chegar perto da porta de saída
-            if (dilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor && HeroTransform != null)
+            // Fallback seguro para saves antigos carregados já em CavernCollapsingToDoor: abre a escolha direto sem depender do botão removido
+            if (dilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor && (SlowMoDilemmaOverlay == null || !SlowMoDilemmaOverlay.IsActive))
             {
-                Transform doorSock = FindSocket("Socket_CollapsingGallery_Korr");
-                if (doorSock != null)
-                {
-                    float distDoor = Vector2.Distance(
-                        new Vector2(HeroTransform.position.x, HeroTransform.position.z),
-                        new Vector2(doorSock.position.x, doorSock.position.z));
-                    if (distDoor <= 5.4f)
-                    {
-                        OpenCenarioCDoorDilemma();
-                        return;
-                    }
-                }
+                OpenCenarioCDoorDilemma();
+                return;
             }
 
-            // Etapa 2: após conversar com O Anão na cidade, contagem regressiva de 25s para sair pelo portal de entrada!
+            // Etapa 2: após escolher salvar a Vila de Koor, contagem regressiva de 2 minutos (120s) correndo até falar com O Anão e sair pelo portal de entrada!
             if (dilemma.EvacuationCountdownActive && !dilemma.BacktrackEscapeCompleted)
             {
                 if (SlowMoDilemmaOverlay == null)
                     SlowMoDilemmaOverlay = GetComponent<CenarioCSlowMoDilemmaOverlay>() ?? gameObject.AddComponent<CenarioCSlowMoDilemmaOverlay>();
 
-                // Chegou na entrada da caverna antes do tempo zerar -> escapa imediatamente!
-                if (HeroTransform != null)
+                // Chegou na entrada da caverna antes do tempo zerar (após avisar O Anão) -> escapa imediatamente!
+                if (HeroTransform != null && !dilemma.AwaitingDwarfEvacuationTalk)
                 {
                     Transform entrySock = FindSocket("Socket_EntryPortal_FromCenarioB");
                     if (entrySock != null)
@@ -5962,7 +6083,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 bool timedOut = Session.TickCenarioCEvacuationEscape(dt);
-                SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(!timedOut, dilemma.RemainingEvacuationSeconds);
+                SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(!timedOut, dilemma.RemainingEvacuationSeconds, awaitingDwarfTalk: dilemma.AwaitingDwarfEvacuationTalk);
                 if (timedOut)
                     HandleCenarioCCollapseTimedOutDeath();
             }
@@ -6315,6 +6436,7 @@ namespace PlanetDiscover.Presentation
 
         private void HandleCenarioCCollapseTimedOutDeath()
         {
+            _postBossCollapseDelayRemaining = -1f;
             CavernCollapseRocks?.SetCollapseActive(false);
             SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(false, 0f);
             _bossEntryTriggered = false;
@@ -6465,18 +6587,48 @@ namespace PlanetDiscover.Presentation
             // "Crônicas de ANU" sob o minimapa (HudQuestTrackerCard). Sem faixa solta no topo.
             _objectiveText = null;
 
-            // Toast central-superior na mesma família de moldura (+25% para folga vertical/horizontal no texto)
-            var toastGo = HudUiKit.CreateFramedRect(cGo.transform, "ToastText",
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -148f), new Vector2(700f, 126f), HudUiKit.TexBanner);
-            HudUiKit.ApplyCombatUiAlpha(toastGo);
-            var toastHost = HudUiKit.CreateInsetHost(toastGo.transform, "ToastInner", HudUiKit.InsetBanner);
-            _toastText = CreateHudText(toastHost, "Toast", "", font, 18, new Color(0.45f, 0.96f, 1f), Vector2.zero);
+            // Toast central-superior no novo padrão global AAA Cósmico-Obsidiana (substitui banner_checkpoint_saved antigo)
+            var toastGo = new GameObject("ToastText", typeof(RectTransform));
+            toastGo.transform.SetParent(cGo.transform, false);
+            var toastRt = (RectTransform)toastGo.transform;
+            toastRt.anchorMin = new Vector2(0.5f, 1f);
+            toastRt.anchorMax = new Vector2(0.5f, 1f);
+            toastRt.pivot = new Vector2(0.5f, 1f);
+            toastRt.anchoredPosition = new Vector2(0f, -138f);
+            toastRt.sizeDelta = new Vector2(760f, 96f);
+            _toastRootGo = toastGo;
+            _toastCanvasGroup = toastGo.AddComponent<CanvasGroup>();
+            _toastCanvasGroup.blocksRaycasts = false;
+            _toastCanvasGroup.interactable = false;
+            _toastCanvasGroup.alpha = 0f;
+            _toastChrome = GlobalCosmicChatTheme.ApplyToUguiBox(
+                toastRt,
+                existingBgImage: null,
+                accent: GlobalCosmicChatTheme.HeroAccentCyan,
+                frameInset: -10f,
+                framePpuMultiplier: 2.6f,
+                compact: false,
+                insertBehindChildren: false);
+            if (_toastChrome != null && _toastChrome.TopCrestOverlay != null)
+            {
+                var crestRt = (RectTransform)_toastChrome.TopCrestOverlay.transform;
+                crestRt.anchoredPosition = new Vector2(0f, 6f);
+                crestRt.sizeDelta = new Vector2(216f, 48f);
+            }
+            var toastInnerGo = new GameObject("ToastInner", typeof(RectTransform));
+            toastInnerGo.transform.SetParent(toastGo.transform, false);
+            var toastHost = (RectTransform)toastInnerGo.transform;
+            toastHost.anchorMin = Vector2.zero;
+            toastHost.anchorMax = Vector2.one;
+            toastHost.offsetMin = new Vector2(36f, 14f);
+            toastHost.offsetMax = new Vector2(-36f, -18f);
+            _toastText = CreateHudText(toastHost, "Toast", "", PartyUiKit.BodyFont, 20, GlobalCosmicChatTheme.BodyWhiteText, Vector2.zero);
             _toastText.resizeTextForBestFit = true;
-            _toastText.resizeTextMinSize = 13;
-            _toastText.resizeTextMaxSize = 18;
+            _toastText.resizeTextMinSize = 14;
+            _toastText.resizeTextMaxSize = 20;
             StretchHudText(_toastText);
-            HudUiKit.ApplyTopCenterSafeArea((RectTransform)toastGo.transform, 700f, 126f, -148f);
+            GlobalCosmicChatTheme.StyleUguiText(_toastText, isSpeaker: false, isHint: false, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
+            HudUiKit.ApplyTopCenterSafeArea(toastRt, 760f, 96f, -138f);
             toastGo.SetActive(false);
             { InitStep("hud.canvas"); if (sliced) { yield return null; _initSw.Restart(); } }
 
@@ -6498,15 +6650,59 @@ namespace PlanetDiscover.Presentation
             InitStep("hud.rail");
         }
 
+        public static void ResolveToastVisualPalette(string msg, out Color accent, out Color textColor)
+        {
+            string s = msg ?? "";
+            if (s.IndexOf("ERRADA", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("vermelho", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("MORREU", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("DESMORONANDO", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                accent = GlobalCosmicChatTheme.BossAccentCrimson;
+                textColor = new Color(1f, 0.88f, 0.90f, 1f);
+                return;
+            }
+            if (s.IndexOf("verde", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("ENIGMA RESOLVIDO", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("Ponte de Cristal", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("CONCLUÍDA", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                accent = new Color(0.28f, 0.96f, 0.68f, 1f);
+                textColor = new Color(0.88f, 1f, 0.94f, 1f);
+                return;
+            }
+            if (s.IndexOf("Valerius", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("O ANÃO", StringComparison.OrdinalIgnoreCase) >= 0
+                || s.IndexOf("Pilar aceso", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                accent = GlobalCosmicChatTheme.MentorAccentGold;
+                textColor = new Color(1f, 0.95f, 0.82f, 1f);
+                return;
+            }
+            accent = GlobalCosmicChatTheme.HeroAccentCyan;
+            textColor = GlobalCosmicChatTheme.BodyWhiteText;
+        }
+
         private void ShowToast(string msg)
         {
             if (CombatHitAnnouncement.ShouldSuppressToast(msg))
                 return;
             if (_toastText != null)
             {
+                ResolveToastVisualPalette(msg, out var accent, out var textColor);
                 _toastText.text = msg;
-                if (_toastText.transform.parent != null && _toastText.transform.parent.parent != null)
-                    _toastText.transform.parent.parent.gameObject.SetActive(true); // ToastText root (host -> inner -> text)
+                _toastText.color = textColor;
+                _toastChrome?.SetAccent(accent);
+                _toastFade = Application.isPlaying ? 0f : 1f;
+                if (_toastCanvasGroup != null)
+                    _toastCanvasGroup.alpha = Application.isPlaying ? 0f : 0.96f;
+                var rootGo = _toastRootGo != null
+                    ? _toastRootGo
+                    : (_toastText.transform.parent != null && _toastText.transform.parent.parent != null
+                        ? _toastText.transform.parent.parent.gameObject
+                        : null);
+                if (rootGo != null)
+                    rootGo.SetActive(true); // ToastText root (host -> inner -> text)
             }
             _toastTimer = 4.5f;
             PlanetDiscover.Presentation.Audio.SfxBus.RaiseToast(msg); // ui/error · notification · quest_complete (SfxEventRouter)
@@ -6628,11 +6824,13 @@ namespace PlanetDiscover.Presentation
                     return "Voltar para a Cratera da Nave (Cenário A)";
                 return "Sair da Caverna — Cratera da Nave (Cenário A)";
             }
+            if (socketName == "Dwarf_ReturnByCrashedShip")
+                return "O Anão — Falar e Consertar a Nave";
             if (socketName == "Socket_CrashedShip")
             {
                 if (session?.CenarioCBossDilemma != null && session.CenarioCBossDilemma.PendingReturnToCrashedShip)
                     return !session.CenarioCBossDilemma.KorrCityAbandoned
-                        ? "Nave ANU Acidentada — Falar com O Anão e Consertar"
+                        ? "Nave ANU Acidentada (fale com O Anão ao lado)"
                         : "Nave ANU Acidentada — Embarcar na Nave-Mãe";
                 return "Nave ANU Acidentada";
             }

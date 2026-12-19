@@ -438,23 +438,9 @@ namespace PlanetDiscover.Presentation
         public bool TickTacticalPauseFrame() => false;
         public void ForceExitTacticalPause() { }
 
-        // ===================== Recompensa + skill Raízes da Gênese [X] =====================
-
-        private void GrantGenesisReward()
-        {
-            var hero = Hero;
-            if (hero == null || Session == null) return;
-            if (!GenesisRootsSkill.GrantFromBossDefeat(hero, Session.Inventory)) return;
-            bool en = Session.ActiveLanguage == GameLanguage.EN;
-            _scene.Toast(GenesisRootsSkill.FormatUnlockToast(en, GameInputBindings.KeycapOf(GameInputAction.GenesisRoots)));
-        }
-
-        /// <summary>Saves que já derrotaram o Boss antes desta versão: entrega a relíquia/skill sem cerimônia.</summary>
-        private void EnsureRetroactiveGenesisReward()
-        {
-            if (_scene == null || Hero == null || !_scene.IsColossoAlreadyDefeated) return;
-            GenesisRootsSkill.GrantFromBossDefeat(Hero, Session?.Inventory);
-        }
+        // ===================== Skill Raízes da Gênese [X] (despertada pelo Cristal da Gênese Viva no Cenário B) =====================
+        // O Boss Devorador de Crosta não dropa mais o Cristal da Gênese Viva: a relíquia verde é coletada exclusivamente
+        // no Altar do Precipício da Caverna dos 4 Pilares (GameSession.RecordCenarioBFloatingCrystalCollected).
 
         private void TryCastGenesisRoots()
         {
@@ -522,7 +508,7 @@ namespace PlanetDiscover.Presentation
                 if (e.IsBoss && (!_bossEngaged || e.Boss.Brain.IsVanishedInSpecial)) continue;
                 Vector3 p = EnemyPos(e);
                 if (!GenesisRootsSkill.IsInWave(origin.x, origin.z, dir.x, dir.z, p.x, p.z, e.IsBoss ? BossBodyExtra : 0.4f)) continue;
-                if (!GridLineClear(origin, GroundAt(e))) continue;
+                if (!SkillLineClear(origin, GroundAt(e))) continue;
                 hits.Add(e);
             }
             foreach (var e in hits)

@@ -590,5 +590,53 @@ namespace PlanetDiscover.Tests.EditMode
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
             }
         }
+
+        [Test]
+        public void CrystalBeetle_DeepCavern_Assets_MiniBossAlpha_AndGuaranteedSuperChestDrop()
+        {
+            var grid = KharDunCenarioCGridData.Build();
+            var spawn = grid.Sockets.First(s => s.Name == "Socket_PlayerSpawn_CenarioC");
+            var alpha = grid.FindSocket(KharDunCrabRules.CrystalBeetleAlphaSocketName);
+            var boss = grid.Sockets.First(s => s.Category == KharDunCenarioCSocketCategory.FinalBoss);
+            var bossEntry = grid.FindSocket("Socket_Checkpoint_BossEntry");
+
+            Assert.NotNull(alpha, "Socket do Mini-Chefe Besouro de Cristal Alfa deve existir no fundo da caverna.");
+            Assert.IsTrue(grid.IsReachable(spawn.GridX, spawn.GridY, alpha.GridX, alpha.GridY), "Mini-Chefe deve ser alcançável a partir do spawn.");
+            Assert.Greater(alpha.GridX, bossEntry.GridX, "Mini-Chefe deve ficar antes do Checkpoint da entrada do Boss.");
+            Assert.Greater(alpha.GridX, boss.GridX, "Mini-Chefe deve ficar antes da Cidadela do Boss.");
+            Assert.AreEqual(KharDunCenarioCGridData.MaxNormalEnemyLevel + 4, alpha.SuggestedEnemyLevel,
+                "Mini-Chefe Besouro de Cristal Alfa deve ser exatamente 4 níveis mais forte que os monstros das profundezas (9 + 4 = 13).");
+            Assert.GreaterOrEqual(KharDunCrabRules.CrystalBeetleAlphaHeightMeters, KharDunCrabRules.CrystalBeetleCommonHeightMeters * 2.0f,
+                "Mini-Chefe Besouro de Cristal Alfa deve ser pelo menos 2x maior que os besouros comuns.");
+
+            // Todos os 3 grupos profundos E13, E14 e E15 antes do Boss devem usar o Besouro de Cristal (9 instâncias)
+            var deepBeetles = grid.Sockets.Where(s =>
+                s.Category == KharDunCenarioCSocketCategory.EncounterEnemy &&
+                KharDunCrabRules.IsCrystalBeetleName(s.SuggestedAssetId)).ToList();
+            Assert.AreEqual(9, deepBeetles.Count, "E13, E14 e E15 no fundo da caverna devem abrigar 9 Besouros de Cristal.");
+
+            // Modelo 3D FBX + 4 texturas PBR (incluindo emissivo roxo) + retrato no Bestiário presentes em Resources
+            Assert.NotNull(Resources.Load<GameObject>("Models/KharDun/" + KharDunCrabRules.CrystalBeetleAssetId), "FBX monster_besouro_cristal ausente.");
+            Assert.NotNull(Resources.Load<Texture2D>("Textures/KharDun/monster_besouro_cristal_albedo"), "Albedo do Besouro de Cristal ausente.");
+            Assert.NotNull(Resources.Load<Texture2D>("Textures/KharDun/monster_besouro_cristal_normal"), "Normal do Besouro de Cristal ausente.");
+            Assert.NotNull(Resources.Load<Texture2D>("Textures/KharDun/monster_besouro_cristal_metallic_smoothness"), "MetallicSmoothness ausente.");
+            Assert.NotNull(Resources.Load<Texture2D>("Textures/KharDun/monster_besouro_cristal_emissive"), "Emissive do Besouro de Cristal ausente.");
+            Assert.NotNull(Resources.Load<Texture2D>("Textures/UI/Bestiary/monster_besouro_cristal"), "Retrato de Bestiário ausente.");
+
+            // Drop 100% garantido de Super Baú do Tesouro ao derrotar o Mini-Chefe Alfa
+            var session = new GameSession();
+            bool dropped = session.TryRollAndSpawnSuperChestFromKill(
+                MonsterCombatRank.General,
+                $"{KharDunCrabRules.CrystalBeetleAlphaDisplayName} (MINI-CHEFE)",
+                KharDunCenarioCGridData.GridToWorldX(alpha.GridX),
+                KharDunCenarioCGridData.GridToWorldZ(alpha.GridY),
+                out var chestNode,
+                "planet_khardun",
+                deterministicRoll01: 0.0);
+            Assert.IsTrue(dropped, "Derrotar o Mini-Chefe Besouro de Cristal Alfa deve sempre dropar um Baú.");
+            Assert.NotNull(chestNode);
+            Assert.AreEqual(TreasureChestKind.Super, chestNode.Kind);
+            StringAssert.Contains(KharDunCrabRules.CrystalBeetleAlphaDisplayName, chestNode.SourceEnemyName);
+        }
     }
 }

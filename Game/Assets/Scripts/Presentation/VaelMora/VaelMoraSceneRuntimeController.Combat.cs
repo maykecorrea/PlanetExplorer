@@ -1266,7 +1266,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (_hero != null && Application.isPlaying)
                     {
                         var spec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
-                        if (spec != null) AetherMagicArtEffect3DController.SpawnNow(spec, _hero.position, _hero.position, _hero);
+                        if (spec != null)
+                        {
+                            var artFx = AetherMagicArtEffect3DController.SpawnNow(spec, _hero.position, _hero.position, _hero);
+                            if (artFx != null)
+                                artFx.GetComponent<MagicArtEffectRunner>()?.SanitizeAntiTornadoAndScaleLimits(s.SkillId);
+                        }
                         else AetherMagicArtEffect3DController.PlaySkillEffect(s.SkillId, _hero.position + Vector3.up, _hero.position + Vector3.up, this, _hero);
                         SpawnVmArchetypeSkillVfx(s, _hero.position, 2.4f, 0.95f);
                     }
@@ -1363,9 +1368,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             SkillVfxLayers.NoteSkillElement(skillId, element);
             if (_heroAnim == null) return 0.25f;
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
-            string clip = spec != null && KharDunWorldCombatController.IsUsableStrikeClip(spec.AnimationClip)
-                ? spec.AnimationClip
-                : _heroAnim.ActiveProfile?.CastDefaultClip;
+            string spellClip = _heroAnim.ResolveArcanaSpellClipForSkill(skillId, out _);
+            string clip = !string.IsNullOrEmpty(spellClip) && HeroAnimationController.LoadClipByResourceName(spellClip) != null
+                ? spellClip
+                : (spec != null && KharDunWorldCombatController.IsUsableStrikeClip(spec.AnimationClip)
+                    ? spec.AnimationClip
+                    : _heroAnim.ActiveProfile?.CastDefaultClip);
             if (!KharDunWorldCombatController.IsUsableStrikeClip(clip))
                 clip = "Sword_and_Shield_Pack_sword and shield power up";
             var info = _heroAnim.PlayTimedAction(clip, HeroMotionState.MagicCast1, 0.34f, skillId, face, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f);
@@ -1681,14 +1689,17 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void ApplySurfaceAreaSkill(ClassSkillBarSlotData s, SkillDeliverySpec spec, Vector3 center)
         {
-            if (Mode == VmMode.Dead) return;
+            if (Mode == VmMode.Dead || _hero == null) return;
+            Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
+            center = CombatLineOfSightAndDetour.ClampPointBeforeWall(heroFeet, center, _hero);
             CollectSurfaceMobCandidates(_vmSkillCands, _vmSkillPos, _vmSkillRadii);
             SkillDeliveryRules.ResolveAreaHits(center, spec.RadiusMeters, _vmSkillPos, _vmSkillRadii, HasVmSkillLineOfSight, _vmSkillHits);
             bool heavy = VaelMoraCombatRules.IsHeavySkill(s.PowerMultiplier) || s.AppliesKnockback;
             for (int i = 0; i < _vmSkillHits.Count; i++)
             {
                 var m = _vmSkillCands[_vmSkillHits[i]];
-                if (m.Alive) ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
+                if (m.Alive && m.T != null && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroFeet, m.T.position, _hero, m.T))
+                    ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
             }
             ApplySurfaceBossAreaDamage(s, spec, center);
             SpawnVmArchetypeSkillVfx(s, center + Vector3.up * 0.25f, Mathf.Max(2.2f, spec.VisualRadiusMeters), 1.05f);
@@ -1870,6 +1881,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (m == null || !m.Alive || m.T == null || _hero == null) return;
             Vector3 hp = _hero.position - Vector3.up * _heroFoot;
             Vector3 ep = m.T.position;
+            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(hp, ep, _hero, m.T)) return;
 
             float heightMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(hp.y, ep.y);
             var arc = TacticalTerrainRules.ComputeArc(hp.x, hp.z, ep.x, ep.z, m.T.eulerAngles.y);

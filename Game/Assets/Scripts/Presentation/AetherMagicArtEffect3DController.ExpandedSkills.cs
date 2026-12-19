@@ -422,11 +422,24 @@ namespace PlanetDiscover.Presentation
 
                 // ==================== 6. LUMINAR (5) ====================
                 case MagicArtEffectPattern.SolarEclipseRestorePillar:
-                    AddTranslucentRibbonCoil(tGround, c1, 0.85f * _scale, 0.56f, 160f, 0f, 0.88f);
-                    AddAaaAccent(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.AnuCircle,
-                        c2, tGround + Vector3.up * 0.04f, tGround + Vector3.up * 0.04f, Quaternion.identity, new Vector3(0f, -120f, 0f),
-                        Vector3.one * 0.3f, Vector3.one * (1.75f * _scale), Vector3.one * 2.0f, 0.06f, 0.85f, 2.5f);
-                    AddBurst(_target, c2, 24, 0.16f, 2.6f, 0.85f);
+                    // Feixe solar estreito focalizado (<= 3.1m) + Lótus dourado esculpido 3D + Selo celeste azul-ciano + cruz radiante no chão
+                    AddAaaAccent(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.CausticsFine,
+                        c1, tGround + Vector3.up * 3.1f, tGround + Vector3.up * 3.1f, Quaternion.LookRotation(Vector3.down, Vector3.forward), new Vector3(0f, 0f, 110f),
+                        new Vector3(0.24f, 0.24f, 3.1f), new Vector3(0.46f, 0.46f, 3.1f), new Vector3(0.10f, 0.10f, 3.1f), 0f, 0.86f, 2.7f);
+                    AddAaaAccent(VfxMeshKind.PetalLotusBloom, VfxShaderKind.EnergyFresnel, VfxTextureKind.ImpactStar,
+                        c1, tGround + Vector3.up * 0.06f, tGround + Vector3.up * 0.22f, Quaternion.identity, new Vector3(0f, 48f, 0f),
+                        Vector3.one * 0.36f, Vector3.one * (1.12f * _scale), Vector3.one * (1.28f * _scale), 0.04f, 0.92f, 2.6f);
+                    AddAaaAccent(VfxMeshKind.RuneCastCircle3D, VfxShaderKind.GroundRuneDecal, VfxTextureKind.AnuCircle,
+                        c2, tGround + Vector3.up * 0.05f, tGround + Vector3.up * 0.05f, Quaternion.identity, new Vector3(0f, -72f, 0f),
+                        Vector3.one * 0.35f, Vector3.one * (1.68f * _scale), Vector3.one * (1.92f * _scale), 0.02f, 0.96f, 2.5f);
+                    for (int arm = 0; arm < 4; arm++)
+                    {
+                        float a = arm * 90f * Mathf.Deg2Rad;
+                        Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                        AddBeam(tGround + Vector3.up * 0.12f, tGround + dir * (1.55f * _scale) + Vector3.up * 0.12f,
+                            6, 0f, 0f, 0.12f, 0.03f, true, arm % 2 == 0 ? c1 : c2, 0.06f + arm * 0.03f, 0.72f);
+                    }
+                    AddBurst(_target + Vector3.up * 0.35f, c1, 22, 0.15f, 2.4f, 0.85f);
                     return true;
 
                 case MagicArtEffectPattern.SolarGoldPhysicalAegis:

@@ -46,18 +46,25 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var session = new GameSession(7742);
             var initial = session.GetActivePilotShip();
+            Assert.AreEqual(PlayableShipCatalog.SovereignShipId, initial.ShipId);
             Assert.AreEqual(PlayableShipCatalog.DefaultShipId, initial.ShipId);
-            // Esquadrão inicial do Hangar libera 6 naves base (Falcon, Soberana, Águia Solar ANU + 3 Mk-I) e mantém Mk-II/Armada avançada bloqueadas
+            // Esquadrão inicial do Hangar libera 6 naves base (Nave-Mãe ANU, Falcon, Águia Solar ANU + 3 Mk-I) e mantém Mk-II/Armada avançada bloqueadas
             Assert.AreEqual(6, PlayableShipCatalog.GetUnlockedCount(session.Hangar), "6 naves base devem começar disponíveis com o esquadrão inicial.");
             Assert.IsFalse(PlayableShipCatalog.IsUnlocked(session.Hangar, "ship_vyper_mk2"));
 
-            // Trocar para a Soberana já desbloqueada funciona e altera os stats computados
-            var falconStats = session.GetMothershipStats();
-            var selSov = session.SelectPilotShip(PlayableShipCatalog.SovereignShipId);
-            Assert.IsTrue(selSov.Ok, selSov.Message);
+            // Migração automática de saves legados que caíram no Falcon sem escolha explícita do jogador
+            session.Hangar.SelectedPilotShipId = PlayableShipCatalog.FalconShipId;
+            session.Hangar.HasExplicitPilotShipSelection = false;
+            Assert.AreEqual(PlayableShipCatalog.SovereignShipId, session.GetActivePilotShip().ShipId);
+
+            // Trocar para a Falcon já desbloqueada funciona e altera os stats computados
             var sovStats = session.GetMothershipStats();
-            Assert.Greater(sovStats.MaxHullHp, falconStats.MaxHullHp, "Soberana deve ter casco maior que o Caça Leve.");
-            Assert.Greater(falconStats.CruiseSpeed, sovStats.CruiseSpeed, "Caça Leve deve ser mais rápido que a Soberana.");
+            var selFalcon = session.SelectPilotShip(PlayableShipCatalog.FalconShipId);
+            Assert.IsTrue(selFalcon.Ok, selFalcon.Message);
+            Assert.IsTrue(session.Hangar.HasExplicitPilotShipSelection);
+            var falconStats = session.GetMothershipStats();
+            Assert.Greater(sovStats.MaxHullHp, falconStats.MaxHullHp, "Nave-Mãe ANU (Soberana) deve ter casco maior que o Caça Leve.");
+            Assert.Greater(falconStats.CruiseSpeed, sovStats.CruiseSpeed, "Caça Leve deve ser mais rápido que a Nave-Mãe ANU.");
 
             // Tentar selecionar nave Mk-II bloqueada falha
             Assert.IsFalse(session.SelectPilotShip("ship_vyper_mk2").Ok);
@@ -112,8 +119,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(modal.Stage3D.ShipModel);
                 Assert.AreEqual(PlayableShipCatalog.DefaultShipId, modal.Stage3D.LoadedShipId);
 
-                modal.SelectInspectedShip(PlayableShipCatalog.SovereignShipId, triggerSweep: false);
-                Assert.AreEqual(PlayableShipCatalog.SovereignShipId, modal.Stage3D.LoadedShipId);
+                modal.SelectInspectedShip(PlayableShipCatalog.FalconShipId, triggerSweep: false);
+                Assert.AreEqual(PlayableShipCatalog.FalconShipId, modal.Stage3D.LoadedShipId);
                 Assert.IsNotNull(modal.Stage3D.ShipModel);
 
                 modal.Stage3D.ApplyCameraPreset(AceShipCameraPreset.AfterburnerRear, instant: true);

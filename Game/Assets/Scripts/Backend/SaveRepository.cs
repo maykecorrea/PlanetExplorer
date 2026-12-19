@@ -850,7 +850,14 @@ namespace PlanetDiscover.Backend
             session.RestorePhaseEnigmaSolvedFlags(snap.PhaseEnigmaSolvedFlags);
             session.LastLoadedPartyVitals = snap.PartyVitalsAtSave;
             if (Application.isPlaying && VpsAccountBackend.ActiveBackend != null && VpsAccountBackend.ActiveBackend.IsOnline)
+            {
                 VpsAccountBackend.ActiveBackend.SyncGameProfileAndClaimPortalPurchases(session);
+                if (QaSandboxAccountGrantRules.IsQaTesterEmail(VpsAccountBackend.ActiveBackend.ActiveRemoteEmail)
+                    && (session.Inventory == null || !session.Inventory.InfiniteBackpack))
+                {
+                    session.ApplyQaSandboxGrant(autoPersist: false);
+                }
+            }
         }
 
         public bool Save(GameSession session, string slotName = "save_slot_1")

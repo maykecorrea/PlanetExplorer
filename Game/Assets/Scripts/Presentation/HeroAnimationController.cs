@@ -496,7 +496,8 @@ namespace PlanetDiscover.Presentation
             if (ActiveWeaponPreset == null) return;
 
             var p = ActiveWeaponPreset;
-            OverrideStateClip(HeroMotionState.SoldierIdle, p.CombatIdleClip);
+            string weaponCombatIdle = ResolveWeaponBoundCombatStanceClipName() ?? p.CombatIdleClip;
+            OverrideStateClip(HeroMotionState.SoldierIdle, weaponCombatIdle);
             OverrideStateClip(HeroMotionState.RunBackward, p.RunBackClip);
             OverrideStateClip(HeroMotionState.WalkBackward, p.WalkBackClip);
             OverrideStateClip(HeroMotionState.WalkStrafeLeft, p.WalkLeftClip);
@@ -522,11 +523,38 @@ namespace PlanetDiscover.Presentation
             OverrideStateClip(HeroMotionState.ArcherSpecialDodge, p.DodgeClip);
             OverrideStateClip(HeroMotionState.Dying, p.DeathClip);
 
-            if (ActiveProfile == null)
+            if (HasEquippedWeapon)
+            {
+                // Regra do combate: ataque normal e guarda de combate são conectados à ARMA equipada;
+                // o que muda por classe/skill são as animações de SPELL!
+                // IdleOrStop permanece SEMPRE no idle relaxado — PlayClipForCurrentState resolve a guarda em combate.
+                if (ActiveProfile == null)
+                {
+                    if (IsInCombatStance)
+                    {
+                        OverrideStateClip(HeroMotionState.HeroWalk1, p.WalkForwardClip);
+                        OverrideStateClip(HeroMotionState.RunForward, p.RunForwardClip);
+                        OverrideStateClip(HeroMotionState.SprintForward, p.RunForwardClip);
+                    }
+                    else
+                    {
+                        OverrideStateClip(HeroMotionState.SprintForward, "Running");
+                    }
+                }
+                else
+                {
+                    OverrideStateClip(HeroMotionState.SprintForward, ActiveProfile.RunClip);
+                    OverrideStateClip(HeroMotionState.ArcherSpecialDodge, ActiveProfile.DodgeClip);
+                }
+
+                OverrideStateClip(HeroMotionState.StrikeObject, p.ComboHit1Clip);
+                OverrideStateClip(HeroMotionState.MeleeDownwardAttack, p.ComboHit2Clip);
+                OverrideStateClip(HeroMotionState.CriticalStepBackAttack, p.ComboHit3Clip);
+            }
+            else if (ActiveProfile == null)
             {
                 if (IsInCombatStance)
                 {
-                    OverrideStateClip(HeroMotionState.IdleOrStop, p.CombatIdleClip);
                     OverrideStateClip(HeroMotionState.HeroWalk1, p.WalkForwardClip);
                     OverrideStateClip(HeroMotionState.RunForward, p.RunForwardClip);
                     OverrideStateClip(HeroMotionState.SprintForward, p.RunForwardClip);
@@ -542,8 +570,7 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                // REGRA ABSOLUTA: cada um dos 34 personagens (Lendários, Arcanos e Protagonistas)
-                // SEMPRE preserva sua própria assinatura exclusiva de golpes, postura e personalidade!
+                // Desarmado: preserva a assinatura própria do perfil do personagem
                 OverrideStateClip(HeroMotionState.SprintForward, ActiveProfile.RunClip);
                 OverrideStateClip(HeroMotionState.StrikeObject, ActiveProfile.Attack1Clip);
                 OverrideStateClip(HeroMotionState.MeleeDownwardAttack, ActiveProfile.Attack2Clip);
@@ -622,23 +649,23 @@ namespace PlanetDiscover.Presentation
             if (!_isMonsterHumanoidLocomotion)
             {
                 string combatIdleClip = null;
-                if (_arcanaPersonalityActive && _activeArcanaGenderSet != null)
+                if (HasEquippedWeapon)
+                {
+                    combatIdleClip = ResolveWeaponBoundCombatStanceClipName()
+                        ?? ActiveWeaponPreset?.CombatIdleClip;
+                }
+                else if (_arcanaPersonalityActive && _activeArcanaGenderSet != null)
                 {
                     combatIdleClip = _activeArcanaGenderSet.CombatStanceClip;
-                }
-                else if (ActiveWeaponStyle == WeaponMotionStyle.ArcaneStaffOrOrb)
-                {
-                    combatIdleClip = ArcanaClassAnimationProfileCatalog.ResolveSafeUprightStaffCombatStance(
-                        ActiveArcanaClassId, ResolveEffectiveIsFemale());
                 }
                 else if (ActiveWeaponPreset != null)
                 {
                     combatIdleClip = ActiveWeaponPreset.CombatIdleClip;
                 }
 
-                if (inCombat && !string.IsNullOrEmpty(combatIdleClip))
-                    OverrideStateClip(HeroMotionState.IdleOrStop, combatIdleClip);
-                else if (!inCombat)
+                if (!string.IsNullOrEmpty(combatIdleClip))
+                    OverrideStateClip(HeroMotionState.SoldierIdle, combatIdleClip);
+                if (!inCombat)
                     OverrideStateClip(HeroMotionState.IdleOrStop, ResolveRelaxedIdleClipName());
 
                 if (ActiveWeaponPreset != null)
@@ -672,27 +699,35 @@ namespace PlanetDiscover.Presentation
 
             _comboWindowTimer = ComboWindowSeconds;
 
-            // Prioridade 1: Combo 3-Tempos exclusivo da Classe Arcana (Job Class) ativa!
-            // Prioridade 2: Assinatura do perfil (Lendário / Protagonista) ou preset da arma equipada.
+            // Prioridade 1 (com arma equipada): combo conectado à ARMA em punho (WeaponMotionStyleCatalog)!
+            // Prioridade 2 (desarmado): combo 3-tempos da Classe Arcana ou perfil do personagem.
             string clipName = null;
             float profileBaseSpeed = _comboStepIndex == 2 ? 1.05f : 1.16f;
-            string arcanaComboClip = ResolveArcanaComboClipForStep(_comboStepIndex, out var arcanaStep);
-            if (!string.IsNullOrEmpty(arcanaComboClip) && arcanaStep != null)
-            {
-                clipName = arcanaComboClip;
-                profileBaseSpeed = arcanaStep.PlaybackSpeed;
-            }
-            else if (ActiveProfile != null)
-            {
-                clipName = _comboStepIndex == 0 ? ActiveProfile.Attack1Clip
-                    : (_comboStepIndex == 1 ? ActiveProfile.Attack2Clip : ActiveProfile.Attack3Clip);
-                profileBaseSpeed = _comboStepIndex == 0 ? ActiveProfile.Attack1Speed
-                    : (_comboStepIndex == 1 ? ActiveProfile.Attack2Speed : ActiveProfile.Attack3Speed);
-            }
-            else if (ActiveWeaponPreset != null)
+            if (PreferWeaponCombo)
             {
                 clipName = _comboStepIndex == 0 ? ActiveWeaponPreset.ComboHit1Clip
                     : (_comboStepIndex == 1 ? ActiveWeaponPreset.ComboHit2Clip : ActiveWeaponPreset.ComboHit3Clip);
+            }
+            else
+            {
+                string arcanaComboClip = ResolveArcanaComboClipForStep(_comboStepIndex, out var arcanaStep);
+                if (!string.IsNullOrEmpty(arcanaComboClip) && arcanaStep != null)
+                {
+                    clipName = arcanaComboClip;
+                    profileBaseSpeed = arcanaStep.PlaybackSpeed;
+                }
+                else if (ActiveProfile != null)
+                {
+                    clipName = _comboStepIndex == 0 ? ActiveProfile.Attack1Clip
+                        : (_comboStepIndex == 1 ? ActiveProfile.Attack2Clip : ActiveProfile.Attack3Clip);
+                    profileBaseSpeed = _comboStepIndex == 0 ? ActiveProfile.Attack1Speed
+                        : (_comboStepIndex == 1 ? ActiveProfile.Attack2Speed : ActiveProfile.Attack3Speed);
+                }
+                else if (ActiveWeaponPreset != null)
+                {
+                    clipName = _comboStepIndex == 0 ? ActiveWeaponPreset.ComboHit1Clip
+                        : (_comboStepIndex == 1 ? ActiveWeaponPreset.ComboHit2Clip : ActiveWeaponPreset.ComboHit3Clip);
+                }
             }
 
             var clip = LoadClipByResourceName(clipName);
@@ -1111,8 +1146,8 @@ namespace PlanetDiscover.Presentation
             if (ActiveProfile == null) return;
 
             UseFemaleAfkDance = false;
-            string idleClipName = combatStance ? ActiveProfile.CombatIdleClip : ResolveRelaxedIdleClipName();
-            OverrideStateClip(HeroMotionState.IdleOrStop, idleClipName);
+            string relaxedIdleName = ResolveRelaxedIdleClipName();
+            OverrideStateClip(HeroMotionState.IdleOrStop, relaxedIdleName);
             OverrideStateClip(HeroMotionState.SoldierIdle, ActiveProfile.CombatIdleClip);
             OverrideStateClip(HeroMotionState.HeroWalk1, ActiveProfile.WalkClip);
             OverrideStateClip(HeroMotionState.RunForward, ActiveProfile.RunClip);
@@ -1126,8 +1161,8 @@ namespace PlanetDiscover.Presentation
             OverrideStateClip(HeroMotionState.MagicCast1, ActiveProfile.CastDefaultClip);
             OverrideStateClip(HeroMotionState.VictoryCelebration, ActiveProfile.VictoryClip);
             // Personagens parados permanecem exclusivamente no Idle oficial por gênero (dança removida!)
-            OverrideStateClip(HeroMotionState.AfkDanceMale, idleClipName);
-            OverrideStateClip(HeroMotionState.AfkDanceFemale, idleClipName);
+            OverrideStateClip(HeroMotionState.AfkDanceMale, relaxedIdleName);
+            OverrideStateClip(HeroMotionState.AfkDanceFemale, relaxedIdleName);
             OverrideStateClip(HeroMotionState.ReceiveDamage, ActiveProfile.HitClip);
             OverrideStateClip(HeroMotionState.Dying, ActiveProfile.DeathClip);
             EnsureFastGaitClip();
@@ -1547,18 +1582,35 @@ namespace PlanetDiscover.Presentation
             // aplicando a camada AAA de ergonomia de punho/antebraço + dedos e o clamp fisiológico cervical.
             ApplyStanceBodyYawCorrection();
 
+            if (_cachedWeaponController == null)
+            {
+                _cachedWeaponController = GetComponent<CharacterWeaponAttachmentController>()
+                    ?? GetComponentInChildren<CharacterWeaponAttachmentController>()
+                    ?? GetComponentInParent<CharacterWeaponAttachmentController>();
+            }
+
+            // Embainhamento automático AAA fora de combate (hubs como Nave-Mãe, Aurea Nexo e exploração pacífica):
+            // mantém os 23 idles autorais de classe com mãos 100% livres (adagas/1M no quadril; 2M/escudos nas costas)
+            // e saca instantaneamente para a mão fechada assim que entra em combate, golpe ou magia!
+            if (Application.isPlaying && !_useUnscaledTime && _cachedWeaponController != null
+                && _cachedWeaponController.AllowAutoHolster
+                && !CharacterWeaponAttachmentController.IsValeriusProfile(_cachedWeaponController.ActiveProfileId))
+            {
+                bool drawnForCombat = !IsDead && (IsInCombatStance || CombatReadyIdleActive || IsTimedActionActive
+                    || IsCastAnimationActive || _actionOverrideTimer > 0f);
+                _cachedWeaponController.SetWeaponsHolstered(!drawnForCombat);
+            }
+
             if (EnableAnatomicalHandAndArmPose && !IsDead && !_playbackFrozen && _animator != null)
             {
                 if (_anatomicalHandPose == null || _anatomicalHandPose.BoundAnimator != _animator)
                 {
-                    _anatomicalHandPose = new HumanoidAnatomicalHandAndArmPose(_animator, GetComponent<CharacterWeaponAttachmentController>());
+                    _anatomicalHandPose = new HumanoidAnatomicalHandAndArmPose(_animator, _cachedWeaponController);
                     _anatomicalHandPose.EnsureInitialized();
                 }
-                else if (_cachedWeaponController == null)
+                else if (_cachedWeaponController != null)
                 {
-                    _cachedWeaponController = GetComponent<CharacterWeaponAttachmentController>();
-                    if (_cachedWeaponController != null)
-                        _anatomicalHandPose.SetWeaponController(_cachedWeaponController);
+                    _anatomicalHandPose.SetWeaponController(_cachedWeaponController);
                 }
                 bool isFreeSwingAction = _actionOverrideTimer > 0f;
                 bool preserveUnarmedHands = IsPlayingOfficialGenderIdle();
@@ -2326,11 +2378,29 @@ namespace PlanetDiscover.Presentation
             _activeDynamicClipName = null;
             if (!_loadedClips.TryGetValue(CurrentState, out var clip) || clip == null)
                 return;
-            if (_combatReadyIdle && CurrentState == HeroMotionState.IdleOrStop)
-                clip = ResolveCombatReadyClip() ?? clip; // guarda de combate no parado (HeroAnimationController.CombatReady.cs)
+            float speed = 1.0f;
+            if (CurrentState == HeroMotionState.IdleOrStop && !_isMonsterHumanoidLocomotion)
+            {
+                if (_combatReadyIdle || IsInCombatStance)
+                {
+                    clip = ResolveCombatReadyClip() ?? clip; // guarda de combate no parado (HeroAnimationController.CombatReady.cs)
+                    if (!HasEquippedWeapon && _arcanaPersonalityActive && _activeArcanaGenderSet != null)
+                        speed = _activeArcanaGenderSet.CombatStanceSpeed;
+                }
+                else
+                {
+                    // Fora de combate: garante SEMPRE o idle relaxado (nunca vaza idle da metralhadora/guarda pós-batalha!)
+                    var healthy = EnsureRelaxedIdleSlotHealthy();
+                    if (healthy != null)
+                        clip = healthy;
+                    if (!_gunRelaxedIdleApplied && _arcanaPersonalityActive && _activeArcanaGenderSet != null)
+                        speed = _activeArcanaGenderSet.ExplorationIdleSpeed;
+                }
+            }
 
+            _activeDynamicClipName = GetResourceNameOfClip(clip);
             float blend = instant ? 0f : ResolveBlendDuration(previousState, CurrentState);
-            PlaySpecificClip(clip, 1.0f, instant, IsLoopingLocomotionState(CurrentState), blend, startNormalizedTime);
+            PlaySpecificClip(clip, speed, instant, IsLoopingLocomotionState(CurrentState), blend, startNormalizedTime);
         }
 
         // ===================== Locomoção medida (sem foot sliding) =====================

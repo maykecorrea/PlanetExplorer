@@ -479,6 +479,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     visualRoot.transform.localPosition = Vector3.zero;
                     visualRoot.transform.localRotation = Quaternion.identity;
                     NormalizeLoadedModel(visualRoot, spec);
+                    if (!string.IsNullOrEmpty(spec.AssetFileName) &&
+                        spec.AssetFileName.IndexOf("door_cosmic_portal_arch", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        PlanetDiscover.Presentation.Vfx.CosmicPortalArchVfx.AttachIfNeeded(visualRoot);
+                    }
                     loadedCustom = true;
                     report.CustomLoadedCount++;
                 }

@@ -36,6 +36,15 @@ namespace PlanetDiscover.Core.Combat
         public float RadarDifficulty;
     }
 
+    public enum ArcanaUnlockReadiness
+    {
+        Locked = 0,
+        TrialAvailable = 1,
+        TrialInProgress = 2,
+        ReadyToClaim = 3,
+        Unlocked = 4
+    }
+
     public sealed class ArcanaUnlockCheckItem
     {
         public string LabelPt;
@@ -46,11 +55,19 @@ namespace PlanetDiscover.Core.Combat
     {
         public bool IsUnlocked;
         public bool IsStarterClass;
+        public ArcanaUnlockReadiness Readiness;
+        public bool ChapterRequirementMet = true;
+        public bool AllLineagePrereqsMet = true;
+        public bool CrystallizedKillsMet = true;
+        public string BlockingReasonPt = "";
         public SideQuestDefinition TrialQuest;
         public SideQuestStatus TrialStatus;
         public int TrialProgress;
         public int TrialRequired;
         public List<ArcanaUnlockCheckItem> Requirements = new List<ArcanaUnlockCheckItem>();
+
+        public bool CanAcceptTrial => Readiness == ArcanaUnlockReadiness.TrialAvailable;
+        public bool CanClaimUnlock => Readiness == ArcanaUnlockReadiness.ReadyToClaim;
     }
 
     /// <summary>
@@ -173,6 +190,12 @@ namespace PlanetDiscover.Core.Combat
             return null;
         }
 
+        public static bool IsStarterClassId(string classId)
+        {
+            return string.Equals(classId, "sucateiro", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(classId, "bio_alquimista", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static ArcanaUnlockEvaluation EvaluateUnlock(
             string classId,
             SideQuestProgressState sideQuests,
@@ -185,12 +208,12 @@ namespace PlanetDiscover.Core.Combat
             var def = AetherChroniclesCatalog.GetClass(classId);
             if (def == null) return eval;
 
-            bool isStarter = string.Equals(classId, "sucateiro", StringComparison.OrdinalIgnoreCase)
-                          || string.Equals(classId, "bio_alquimista", StringComparison.OrdinalIgnoreCase);
+            bool isStarter = IsStarterClassId(classId);
             eval.IsStarterClass = isStarter;
 
             bool alreadyActive = unit != null && string.Equals(unit.ArcanaClassId, classId, StringComparison.OrdinalIgnoreCase);
             bool unlockedInState = isStarter || alreadyActive || (sideQuests != null && sideQuests.IsClassUnlocked(classId));
+            string firstBlocker = "";
 
             var trial = FindUnlockTrialForClass(classId);
             eval.TrialQuest = trial;
@@ -213,23 +236,35 @@ namespace PlanetDiscover.Core.Combat
                     eval.TrialProgress = 0;
                 }
 
+                bool chapterOk = unlockedInState || trial.RequiredStoryChapter <= 0 || currentChapterIndex >= trial.RequiredStoryChapter;
+                eval.ChapterRequirementMet = chapterOk;
                 if (trial.RequiredStoryChapter > 0)
                 {
+                    string chLabel = $"Alcançar o Capítulo {trial.RequiredStoryChapter} da História Principal";
                     eval.Requirements.Add(new ArcanaUnlockCheckItem
                     {
-                        LabelPt = $"Alcançar o Capítulo {trial.RequiredStoryChapter} da História Principal",
-                        Satisfied = unlockedInState || currentChapterIndex >= trial.RequiredStoryChapter
+                        LabelPt = chLabel,
+                        Satisfied = chapterOk
                     });
+                    if (!chapterOk && string.IsNullOrEmpty(firstBlocker))
+                        firstBlocker = $"Requer Capítulo {trial.RequiredStoryChapter} da História Principal";
                 }
 
+                bool trialDoneOrClaimable = unlockedInState
+                    || eval.TrialStatus == SideQuestStatus.Completed
+                    || eval.TrialStatus == SideQuestStatus.ReadyToClaim;
+                string trialSuffix = eval.TrialStatus == SideQuestStatus.ReadyToClaim && !unlockedInState
+                    ? $" ({eval.TrialProgress}/{eval.TrialRequired} — Pronta p/ Resgate!)"
+                    : $" ({eval.TrialProgress}/{eval.TrialRequired})";
                 eval.Requirements.Add(new ArcanaUnlockCheckItem
                 {
-                    LabelPt = $"Provação \"{trial.Title}\" ({trial.GiverName}): {trial.ObjectiveSummary} ({eval.TrialProgress}/{eval.TrialRequired})",
-                    Satisfied = unlockedInState || eval.TrialStatus == SideQuestStatus.Completed
+                    LabelPt = $"Provação \"{trial.Title}\" ({trial.GiverName}): {trial.ObjectiveSummary}{trialSuffix}",
+                    Satisfied = trialDoneOrClaimable
                 });
             }
 
-            // Pré-requisitos da linhagem arcana (ex.: Sucateiro Nv.2, Vanguarda Nv.4, Abates Cristalizados)
+            // Pré-requisitos da linhagem arcana (ex.: Sucateiro Nv.2, Vanguarda Nv.4) — estritamente isolados por classe!
+            bool allLineageOk = true;
             if (def.Prerequisites != null && def.Prerequisites.Count > 0)
             {
                 for (int i = 0; i < def.Prerequisites.Count; i++)
@@ -237,38 +272,136 @@ namespace PlanetDiscover.Core.Combat
                     var req = def.Prerequisites[i];
                     var reqDef = AetherChroniclesCatalog.GetClass(req.ClassId);
                     string reqName = reqDef != null ? reqDef.Name : req.ClassId;
-                    int curLv = GetUnitClassLevel(unit, req.ClassId, reqDef);
+                    int curLv = GetUnitClassLevel(unit, req.ClassId, reqDef, sideQuests);
+                    bool sat = unlockedInState || curLv >= req.RequiredLevel;
+                    if (!sat)
+                    {
+                        allLineageOk = false;
+                        if (string.IsNullOrEmpty(firstBlocker))
+                            firstBlocker = $"Requer {reqName} Nv. {req.RequiredLevel} (atual: {curLv})";
+                    }
                     eval.Requirements.Add(new ArcanaUnlockCheckItem
                     {
                         LabelPt = $"Dominar {reqName} até o Nível {req.RequiredLevel} (atual: {curLv})",
-                        Satisfied = unlockedInState || curLv >= req.RequiredLevel
+                        Satisfied = sat
                     });
                 }
             }
+            eval.AllLineagePrereqsMet = allLineageOk;
 
             if (def.RequiredCrystallizedKills > 0)
             {
+                int curKills = unit != null ? Math.Max(0, unit.CrystallizedKills) : 0;
+                bool killsOk = unlockedInState || curKills >= def.RequiredCrystallizedKills;
+                eval.CrystallizedKillsMet = killsOk;
                 eval.Requirements.Add(new ArcanaUnlockCheckItem
                 {
-                    LabelPt = $"Acumular {def.RequiredCrystallizedKills} abates cristalizados em combate",
-                    Satisfied = unlockedInState
+                    LabelPt = $"Acumular {def.RequiredCrystallizedKills} abates cristalizados em combate (atual: {curKills}/{def.RequiredCrystallizedKills})",
+                    Satisfied = killsOk
                 });
+                if (!killsOk && string.IsNullOrEmpty(firstBlocker))
+                    firstBlocker = $"Requer {def.RequiredCrystallizedKills} abates cristalizados ({curKills}/{def.RequiredCrystallizedKills})";
             }
 
             eval.IsUnlocked = unlockedInState || devOverride;
+            if (eval.IsUnlocked)
+            {
+                eval.Readiness = ArcanaUnlockReadiness.Unlocked;
+                eval.BlockingReasonPt = "";
+            }
+            else if (trial != null)
+            {
+                bool nonTrialReqsMet = eval.ChapterRequirementMet && eval.AllLineagePrereqsMet && eval.CrystallizedKillsMet;
+                if (eval.TrialStatus == SideQuestStatus.ReadyToClaim || eval.TrialStatus == SideQuestStatus.Completed)
+                {
+                    eval.Readiness = nonTrialReqsMet ? ArcanaUnlockReadiness.ReadyToClaim : ArcanaUnlockReadiness.Locked;
+                    eval.BlockingReasonPt = nonTrialReqsMet ? "" : firstBlocker;
+                }
+                else if (eval.TrialStatus == SideQuestStatus.Active)
+                {
+                    eval.Readiness = ArcanaUnlockReadiness.TrialInProgress;
+                    eval.BlockingReasonPt = !string.IsNullOrEmpty(firstBlocker)
+                        ? firstBlocker
+                        : $"Conclua a Provação: {trial.ObjectiveSummary} ({eval.TrialProgress}/{eval.TrialRequired})";
+                }
+                else if (eval.TrialStatus == SideQuestStatus.Available && nonTrialReqsMet)
+                {
+                    eval.Readiness = ArcanaUnlockReadiness.TrialAvailable;
+                    eval.BlockingReasonPt = $"Aceite e conclua a Provação \"{trial.Title}\"";
+                }
+                else
+                {
+                    eval.Readiness = ArcanaUnlockReadiness.Locked;
+                    eval.BlockingReasonPt = !string.IsNullOrEmpty(firstBlocker)
+                        ? firstBlocker
+                        : $"Conclua a Provação \"{trial.Title}\"";
+                }
+            }
+            else
+            {
+                bool allOk = eval.ChapterRequirementMet && eval.AllLineagePrereqsMet && eval.CrystallizedKillsMet;
+                eval.Readiness = allOk ? ArcanaUnlockReadiness.ReadyToClaim : ArcanaUnlockReadiness.Locked;
+                eval.BlockingReasonPt = allOk ? "" : firstBlocker;
+            }
+
             return eval;
         }
 
         public static int GetUnitClassLevel(CombatUnitState unit, string classId, ArcanaClassDefinition def)
         {
-            if (unit == null) return 0;
-            if (string.Equals(unit.ArcanaClassId, classId, StringComparison.OrdinalIgnoreCase))
-                return Math.Max(1, unit.Level);
-            if (def != null && unit.JobProgress != null)
+            return GetUnitClassLevel(unit, classId, def, sideQuests: null);
+        }
+
+        /// <summary>
+        /// Retorna o nível real de domínio da classe Arcana sem vazar níveis entre classes distintas que
+        /// compartilham o mesmo MappedCoreJob e sem jamais pontuar classes ainda bloqueadas.
+        /// </summary>
+        public static int GetUnitClassLevel(
+            CombatUnitState unit,
+            string classId,
+            ArcanaClassDefinition def,
+            SideQuestProgressState sideQuests)
+        {
+            if (unit == null || string.IsNullOrWhiteSpace(classId)) return 0;
+
+            bool isStarter = IsStarterClassId(classId);
+            bool isActive = string.Equals(unit.ArcanaClassId, classId, StringComparison.OrdinalIgnoreCase);
+            bool isUnlocked = isStarter || isActive || (sideQuests != null && sideQuests.IsClassUnlocked(classId));
+
+            // Classe bloqueada NUNCA satisfaz pré-requisitos nem empresta JobLevel de outra classe!
+            if (sideQuests != null && !isUnlocked)
+                return 0;
+
+            // 1) Fonte autoritativa isolada por Classe Arcana (zero colisão entre classes do mesmo MappedCoreJob!)
+            var arcProg = unit.FindArcanaClassProgress(classId);
+            if (arcProg != null)
+                return Math.Max(1, arcProg.MasteryLevel);
+
+            // 2) Fallback seguro para classe ativa sem registro ainda em ArcanaClassProgress (saves legados / testes)
+            if (isActive)
+            {
+                if (def != null && unit.JobProgress != null)
+                {
+                    var jp = unit.JobProgress.Find(j => j.Job == def.MappedCoreJob);
+                    if (jp != null && jp.TotalJpEarned > 0)
+                        return Math.Max(1, jp.JobLevel);
+                }
+                // Apenas classes iniciais sem tabela de JP (ex.: herói novo/testes unitários sem JobProgress)
+                // usam unit.Level como fallback; classes avançadas recém-ativadas começam honestamente no Nv. 1!
+                if (isStarter && (unit.JobProgress == null || unit.JobProgress.Count == 0))
+                    return Math.Max(1, unit.Level);
+                return 1;
+            }
+
+            // 3) Fallback legado para classes JÁ desbloqueadas em saves anteriores à tabela ArcanaClassProgress
+            bool hasPerClassTracking = unit.ArcanaClassProgress != null && unit.ArcanaClassProgress.Count > 0;
+            if (isUnlocked && !hasPerClassTracking && def != null && unit.JobProgress != null)
             {
                 var jp = unit.JobProgress.Find(j => j.Job == def.MappedCoreJob);
-                if (jp != null) return jp.JobLevel;
+                if (jp != null && jp.TotalJpEarned > 0)
+                    return Math.Max(1, jp.JobLevel);
             }
+
             return 0;
         }
 
@@ -298,9 +431,30 @@ namespace PlanetDiscover.Core.Combat
             // Trava permanentemente a Tier Base do personagem (Herdeiro / Único / Clone) ANTES de trocar a Classe Arcana
             SkillTreeSystem.EnsureBaseLineageLocked(unit);
 
+            // Preserva o domínio real da classe anterior (migrando de JobProgress em saves legados) antes de trocar
+            if (!string.IsNullOrWhiteSpace(unit.ArcanaClassId))
+            {
+                var prevArc = unit.FindArcanaClassProgress(unit.ArcanaClassId);
+                if (prevArc == null)
+                {
+                    prevArc = unit.GetOrCreateArcanaClassProgress(unit.ArcanaClassId);
+                    var prevDef = AetherChroniclesCatalog.GetClass(unit.ArcanaClassId);
+                    if (prevArc != null && prevDef != null && unit.JobProgress != null)
+                    {
+                        var prevJp = unit.JobProgress.Find(j => j.Job == prevDef.MappedCoreJob);
+                        if (prevJp != null && prevJp.TotalJpEarned > 0)
+                        {
+                            prevArc.TotalJpEarned = prevJp.TotalJpEarned;
+                            prevArc.MasteryLevel = Math.Max(1, prevJp.JobLevel);
+                        }
+                    }
+                }
+            }
+
             unit.ArcanaClassId = def.Id;
             unit.ActiveJob = def.MappedCoreJob;
             unit.GetOrCreateJobProgress(def.MappedCoreJob);
+            unit.GetOrCreateArcanaClassProgress(def.Id);
 
             unit.BaseMaxHp = prof.DefaultMaxHp + vitBonusHp;
             unit.BaseMaxMp = prof.DefaultMaxMp + intBonusMp;

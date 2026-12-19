@@ -8,10 +8,10 @@ namespace PlanetDiscover.Presentation
 {
     public enum WeaponEnchantGlowTier
     {
-        None = 0,         // +0..+1 : Aço puro / Preta (SEM brilho nem partículas na lâmina!)
-        Awakened = 1,     // +2..+4 : Despertar Luminoso (partículas sutis desde o +2, crescendo no +3 e +4!)
-        Vibrant = 2,      // +5..+7 : Colorida Viva (aura vibrante + motes orbitais + centelhas radiantes!)
-        Transcendent = 3  // +8..+17: Transcendental & Suprema Cósmica (brilho máximo + anel rúnico permanente + tempestade estelar!)
+        None = 0,         // +0     : Aço puro / Preta (SEM brilho nem partículas na lâmina!)
+        Awakened = 1,     // +1..+4 : Brisa translúcida bem sutil no +1 (partículas + fios geométricos leves) crescendo até +4!
+        Vibrant = 2,      // +5..+7 : Ressonância translúcida viva (fios geométricos + motes orbitais + centelhas!)
+        Transcendent = 3  // +8..+17: Transcendental & Suprema Cósmica (sempre translúcida: arma 100% visível + anel rúnico!)
     }
 
     public struct WeaponEnchantGlowProfile
@@ -27,6 +27,9 @@ namespace PlanetDiscover.Presentation
         public bool HasPermanentHiltRing;
         public bool HasBladeParticles;
         public float ParticleRate;
+        public bool HasGeometricFilaments;
+        public float GeometricFilamentRate;
+        public float GeometricFilamentLength;
         public bool HasOrbitingSparks;
         public float OrbitSparkRate;
         public float ParticleSize;
@@ -38,22 +41,20 @@ namespace PlanetDiscover.Presentation
         public float TintBlendWeight;
         public string ShortLabelPt;
 
-        public float TotalParticleRate => ParticleRate + OrbitSparkRate;
+        public float TotalParticleRate => ParticleRate + OrbitSparkRate + GeometricFilamentRate;
     }
 
     /// <summary>
-    /// Controlador Oficial AAA de Aura, Emissão de Lâmina e Partículas das Armas 3D Conectado ao Encantamento (+0 → +17):
-    /// - +0 e +1 : Lâmina limpa (SEM aura, SEM partículas, SEM emissão extra — aço puro).
-    /// - +2      : Despertar Sutil — já acende brilho suave na lâmina + bainha translúcida + partículas luminosas leves subindo!
-    /// - +3 → +4 : Escalada clara de brilho + partículas mais densas + centelhas estelares orbitais a partir do +4!
-    /// - +5 → +7 : Ressonância Viva — aura vibrante, motes orbitais rápidos, brilho HDR atravessando o Bloom e faíscas solares no +7!
-    /// - +8 → +17: Transcendental & Suprema Cósmica — brilho incandescente crescente até +17 + anel rúnico giratório permanente + tempestade de centelhas!
-    /// - 100% compatível com URP (habilita _EMISSION na superfície da arma, usa MeshAxis Z-up→Y-up sem achatar a bainha,
-    ///   e usa ParticleSystemScalingMode.Shape para funcionar em armas direita/esquerda, adagas, espadas, pistolas espelhadas e rigs Mixamo 0.01!).
+    /// Controlador Oficial AAA de Aura Translúcida, Fios Geométricos e Partículas das Armas 3D (+0 → +17):
+    /// - +0      : Lâmina limpa (SEM aura, SEM partículas, SEM fios geométricos, SEM emissão extra — aço puro).
+    /// - +1      : Bem fraquinho — névoa translúcida delicada de partículas finas + pequenos fios geométricos saindo!
+    /// - +2 → +7 : Escalada suave e contínua de partículas, fios geométricos e centelhas orbitais (+4+).
+    /// - +8 → +17: Transcendental & Suprema Cósmica — filigrana geométrica, anel rúnico leve e partículas prismáticas,
+    ///   SEMPRE com transparência controlada para que o modelo 3D da arma nunca seja encoberto pelo brilho!
     /// </summary>
     public sealed class WeaponBladeAuraController : MonoBehaviour
     {
-        public const int MinGlowEnhanceLevel = WeaponEnchantGlowRules.MinGlowEnhanceLevel; // 2
+        public const int MinGlowEnhanceLevel = WeaponEnchantGlowRules.MinGlowEnhanceLevel; // 1
         public const int MaxGlowEnhanceLevel = WeaponEnchantGlowRules.MaxGlowEnhanceLevel; // 17
 
         private struct WeaponSurfaceMatSlot
@@ -77,6 +78,7 @@ namespace PlanetDiscover.Presentation
         private MaterialPropertyBlock _combatRingMpb;
 
         private ParticleSystem _bladeParticles;
+        private ParticleSystem _geometricFilaments;
         private ParticleSystem _orbitSparks;
         private Light _glowLight;
 
@@ -98,13 +100,17 @@ namespace PlanetDiscover.Presentation
         private float _combatFlareDuration = 0.45f;
         private float _clock;
 
+        private static Mesh _geometricFiligreeMesh;
         private static Texture2D _softMoteTex;
+        private static Texture2D _geometricFilamentTex;
         private static Material _fallbackAdditiveMoteMat;
+        private static Material _geometricFilamentMat;
         private static Texture2D _cachedCausticsTex;
         private static bool _causticsTexLoaded;
         private static Texture2D _cachedRingTex;
         private static bool _ringTexLoaded;
         private static AnimationCurve _moteSizeCurve;
+        private static AnimationCurve _filamentSizeCurve;
         private static AnimationCurve _sparkSizeCurve;
 
         private static readonly int PropNoiseTex = Shader.PropertyToID("_NoiseTex");
@@ -128,14 +134,17 @@ namespace PlanetDiscover.Presentation
         public int DestinyResonanceCount => _destinyCount;
 
         public bool AreBladeParticlesActive => _bladeParticles != null && _profile.HasBladeParticles && _bladeParticles.emission.enabled && _bladeParticles.emission.rateOverTime.constant > 0f;
+        public bool AreGeometricFilamentsActive => _geometricFilaments != null && _profile.HasGeometricFilaments && _geometricFilaments.emission.enabled && _geometricFilaments.emission.rateOverTime.constant > 0f;
         public bool AreOrbitSparksActive => _orbitSparks != null && _profile.HasOrbitingSparks && _orbitSparks.emission.enabled && _orbitSparks.emission.rateOverTime.constant > 0f;
         public float ActiveParticleRate => _bladeParticles != null && _bladeParticles.emission.enabled ? _bladeParticles.emission.rateOverTime.constant : 0f;
+        public float ActiveGeometricFilamentRate => _geometricFilaments != null && _geometricFilaments.emission.enabled ? _geometricFilaments.emission.rateOverTime.constant : 0f;
         public float ActiveOrbitSparkRate => _orbitSparks != null && _orbitSparks.emission.enabled ? _orbitSparks.emission.rateOverTime.constant : 0f;
-        public float ActiveTotalParticleRate => ActiveParticleRate + ActiveOrbitSparkRate;
+        public float ActiveTotalParticleRate => ActiveParticleRate + ActiveOrbitSparkRate + ActiveGeometricFilamentRate;
         public float ActiveBladeSurfaceEmission => _profile.IsGlowVisible ? _profile.BladeSurfaceEmission : 0f;
         public float ActiveLightIntensity => (_glowLight != null && _glowLight.enabled) ? _glowLight.intensity : 0f;
         public int EnhancedWeaponMaterialCount => _surfaceSlots.Count;
         public ParticleSystem BladeParticles => _bladeParticles;
+        public ParticleSystem GeometricFilaments => _geometricFilaments;
         public ParticleSystem OrbitSparks => _orbitSparks;
         public Light GlowLight => _glowLight;
         public Transform SheathTransform => _sheathObj != null ? _sheathObj.transform : null;
@@ -166,8 +175,8 @@ namespace PlanetDiscover.Presentation
             => WeaponEnchantGlowRules.ResolveGlowLevel(enhanceLevel, destinyCount);
 
         /// <summary>
-        /// Tabela oficial progressiva de brilho, emissão de superfície e partículas da arma (+0 → +17).
-        /// Começa a brilhar e soltar partículas leves estritamente a partir do +2 e cresce monotonicamente até +17!
+        /// Tabela oficial progressiva de aura translúcida, fios geométricos e partículas da arma (+0 → +17).
+        /// Começa bem fraquinho no +1 e sobe suavemente até +17 (++), sempre mantendo a arma 3D 100% visível!
         /// </summary>
         public static WeaponEnchantGlowProfile EvaluateEnchantGlowProfile(int enhanceLevel)
         {
@@ -185,6 +194,9 @@ namespace PlanetDiscover.Presentation
                 HasPermanentHiltRing = spec.HasPermanentHiltRing,
                 HasBladeParticles = spec.HasBladeParticles,
                 ParticleRate = spec.ParticleRate,
+                HasGeometricFilaments = spec.HasGeometricFilaments,
+                GeometricFilamentRate = spec.GeometricFilamentRate,
+                GeometricFilamentLength = spec.GeometricFilamentLength,
                 HasOrbitingSparks = spec.HasOrbitingSparks,
                 OrbitSparkRate = spec.OrbitSparkRate,
                 ParticleSize = spec.ParticleSize,
@@ -229,41 +241,27 @@ namespace PlanetDiscover.Presentation
             float bladeLen = Mathf.Max(0.28f, Vector3.Distance(bladeBase, bladeTip));
             Vector3 bladeMid = (bladeBase + bladeTip) * 0.5f;
 
-            // 1. Bainha Cristalina Viva envolvendo toda a lâmina por FORA da malha sólida (MeshAxis corrige Z-up→Y-up antes da escala!)
+            // 1. Filigrana Geométrica Helicoidal Aberta (ZERO cone sólido tampando a lâmina!
+            //    3 fios geométricos cristalinos finos espiralando suavemente em torno da arma sempre visível!)
             if (_sheathObj != null) SafeDestroy(_sheathObj);
             _sheathObj = new GameObject("WeaponBladeAuraSheath");
             _sheathObj.transform.SetParent(weaponRoot, false);
+            _sheathObj.transform.localPosition = bladeBase;
             _sheathObj.transform.localRotation = Quaternion.identity;
 
-            Mesh spikeMesh = VfxObjectPoolAndLibrary.GetMesh(VfxMeshKind.ShardSpike);
-            bool usesSpike = spikeMesh != null;
             WeaponEnchantGlowRules.ComputeSheathFitScale(
-                bladeSpanX, bladeLen, bladeSpanZ, usesSpike,
+                bladeSpanX, bladeLen, bladeSpanZ, usesShardSpikeMesh: true,
                 out float sheathSx, out float sheathSy, out float sheathSz);
             _baseSheathScale = new Vector3(sheathSx, sheathSy, sheathSz);
-
-            GameObject sheathRenderHost;
-            if (usesSpike)
-            {
-                _sheathObj.transform.localPosition = bladeBase;
-                sheathRenderHost = new GameObject("MeshAxis");
-                sheathRenderHost.transform.SetParent(_sheathObj.transform, false);
-                sheathRenderHost.transform.localPosition = Vector3.zero;
-                sheathRenderHost.transform.localRotation = VfxMeshBasis.CorrectionRotation(VfxMeshKind.ShardSpike);
-                sheathRenderHost.transform.localScale = Vector3.one;
-                var smf = sheathRenderHost.AddComponent<MeshFilter>();
-                smf.sharedMesh = spikeMesh;
-            }
-            else
-            {
-                _sheathObj.transform.localPosition = bladeMid;
-                sheathRenderHost = _sheathObj;
-                var smf = sheathRenderHost.AddComponent<MeshFilter>();
-                var tmp = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                smf.sharedMesh = tmp.GetComponent<MeshFilter>().sharedMesh;
-                SafeDestroy(tmp);
-            }
             _sheathObj.transform.localScale = _baseSheathScale;
+
+            var sheathRenderHost = new GameObject("FiligreeMesh");
+            sheathRenderHost.transform.SetParent(_sheathObj.transform, false);
+            sheathRenderHost.transform.localPosition = Vector3.zero;
+            sheathRenderHost.transform.localRotation = Quaternion.identity;
+            sheathRenderHost.transform.localScale = Vector3.one;
+            var smf = sheathRenderHost.AddComponent<MeshFilter>();
+            smf.sharedMesh = GetOrCreateGeometricFiligreeMesh();
 
             _sheathMr = sheathRenderHost.AddComponent<MeshRenderer>();
             _sheathMr.sharedMaterial = VfxObjectPoolAndLibrary.GetTemplateMaterial(VfxShaderKind.EnergyFresnel);
@@ -271,13 +269,13 @@ namespace PlanetDiscover.Presentation
             _sheathMr.receiveShadows = false;
             _sheathMpb = new MaterialPropertyBlock();
 
-            // 2. Anel Rúnico Giratório na Empunhadura (MeshAxis separa correção Z-up do giro limpo em Y local!)
+            // 2. Anel Rúnico Giratório translúcido na Empunhadura (+8+)
             if (_combatRingObj != null) SafeDestroy(_combatRingObj);
             _combatRingObj = new GameObject("WeaponCombatHiltAuraRing");
             _combatRingObj.transform.SetParent(weaponRoot, false);
             _combatRingObj.transform.localPosition = bladeBase + new Vector3(0f, bladeLen * 0.14f, 0f);
             _combatRingObj.transform.localRotation = Quaternion.identity;
-            _combatRingObj.transform.localScale = Vector3.one * Mathf.Clamp(bladeLen * 0.48f, 0.28f, 0.72f);
+            _combatRingObj.transform.localScale = Vector3.one * Mathf.Clamp(bladeLen * 0.44f, 0.24f, 0.64f);
 
             var ringAxis = new GameObject("MeshAxis");
             ringAxis.transform.SetParent(_combatRingObj.transform, false);
@@ -293,13 +291,16 @@ namespace PlanetDiscover.Presentation
             _combatRingMr.receiveShadows = false;
             _combatRingMpb = new MaterialPropertyBlock();
 
-            // 3. Partículas Luminosas Ascendentes ao longo da lâmina (ATIVAS JÁ NO +2 e crescendo até +17!)
+            // 3. Névoa de Partículas Finas Ascendentes ao longo da lâmina (bem fraquinho no +1, crescendo até +17!)
             BuildPrimaryBladeMotes(weaponRoot, bladeMid, bladeSpanX, bladeLen, bladeSpanZ);
 
-            // 4. Centelhas Estelares Orbitais em volta da lâmina (despertam no +4 e crescem até +17!)
+            // 4. Pequenos Fios Geométricos Saindo da Arma (stretched diamond filaments translúcidos — +1 até +17!)
+            BuildGeometricFilamentEmitter(weaponRoot, bladeMid, bladeSpanX, bladeLen, bladeSpanZ);
+
+            // 5. Centelhas Estelares Orbitais sutis em volta da lâmina (+4 até +17!)
             BuildOrbitingSparkEmitter(weaponRoot, bladeMid, bladeSpanX, bladeLen, bladeSpanZ);
 
-            // 5. Luz Pontual Local suave na lâmina (ilumina mão/armadura sem sombras, ativa a partir de +2!)
+            // 6. Luz Pontual Local suave na lâmina (sem sombras, jamais estoura a arma!)
             BuildEnchantPointLight(weaponRoot, bladeMid);
 
             SetEnhanceLevel(initialEnhanceLevel);
@@ -450,6 +451,78 @@ namespace PlanetDiscover.Presentation
             psr.sharedMaterial = ResolveParticleMaterial(shapeMode: 2); // Mode 2 = 4-Point Diamond Starlight
         }
 
+        private void BuildGeometricFilamentEmitter(Transform weaponRoot, Vector3 bladeMid, float bladeSpanX, float bladeLen, float bladeSpanZ)
+        {
+            if (_geometricFilaments != null) SafeDestroy(_geometricFilaments.gameObject);
+            var fGo = new GameObject("WeaponEnchantGeometricFilaments");
+            fGo.transform.SetParent(weaponRoot, false);
+            fGo.transform.localPosition = bladeMid;
+            fGo.transform.localRotation = Quaternion.identity;
+            fGo.transform.localScale = Vector3.one;
+
+            _geometricFilaments = fGo.AddComponent<ParticleSystem>();
+            var main = _geometricFilaments.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.scalingMode = ParticleSystemScalingMode.Shape;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.38f, 0.78f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.10f, 0.28f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.016f, 0.030f);
+            main.maxParticles = 96;
+
+            var em = _geometricFilaments.emission;
+            em.enabled = false;
+            em.rateOverTime = 0f;
+
+            var shape = _geometricFilaments.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(
+                Mathf.Max(0.08f, bladeSpanX * 1.12f),
+                Mathf.Max(0.26f, bladeLen * 0.90f),
+                Mathf.Max(0.08f, bladeSpanZ * 1.12f));
+
+            var vel = _geometricFilaments.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.Local;
+            vel.x = new ParticleSystem.MinMaxCurve(-0.14f, 0.14f);
+            vel.y = new ParticleSystem.MinMaxCurve(0.24f, 0.56f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.14f, 0.14f);
+            vel.orbitalX = new ParticleSystem.MinMaxCurve(0f, 0f);
+            vel.orbitalY = new ParticleSystem.MinMaxCurve(0.95f, 2.25f);
+            vel.orbitalZ = new ParticleSystem.MinMaxCurve(0f, 0f);
+            vel.radial = new ParticleSystem.MinMaxCurve(0.08f, 0.24f);
+
+            var colLife = _geometricFilaments.colorOverLifetime;
+            colLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.74f, 0.16f), new GradientAlphaKey(0.48f, 0.68f), new GradientAlphaKey(0f, 1f) });
+            colLife.color = new ParticleSystem.MinMaxGradient(grad);
+
+            if (_filamentSizeCurve == null)
+            {
+                _filamentSizeCurve = new AnimationCurve(
+                    new Keyframe(0f, 0.15f),
+                    new Keyframe(0.18f, 1.0f),
+                    new Keyframe(0.75f, 0.65f),
+                    new Keyframe(1f, 0.0f));
+            }
+            var sizeLife = _geometricFilaments.sizeOverLifetime;
+            sizeLife.enabled = true;
+            sizeLife.size = new ParticleSystem.MinMaxCurve(1f, _filamentSizeCurve);
+
+            var psr = fGo.GetComponent<ParticleSystemRenderer>();
+            psr.renderMode = ParticleSystemRenderMode.Stretch;
+            psr.lengthScale = 3.6f;
+            psr.velocityScale = 0.22f;
+            psr.shadowCastingMode = ShadowCastingMode.Off;
+            psr.receiveShadows = false;
+            psr.sharedMaterial = ResolveGeometricFilamentMaterial();
+        }
+
         private void BuildEnchantPointLight(Transform weaponRoot, Vector3 bladeMid)
         {
             if (_glowLight != null) SafeDestroy(_glowLight.gameObject);
@@ -468,8 +541,9 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Atualiza brilho, emissão direta na lâmina, partículas, centelhas orbitais e luz ao vivo (+0..+17).
-        /// +0 e +1 ficam SEM brilho/partículas; já no +2 acende brilho suave + partículas leves e cresce até +17!
+        /// Atualiza aura translúcida, fios geométricos, partículas, centelhas orbitais e luz ao vivo (+0..+17).
+        /// +0 fica limpo; +1 desperta bem fraquinho (partículas finas + fios geométricos leves) e sobe até +17 (++),
+        /// sempre mantendo transparência controlada para que a arma 3D fique 100% visível!
         /// </summary>
         public void SetEnhanceLevel(int enhanceLevel)
         {
@@ -483,6 +557,11 @@ namespace PlanetDiscover.Presentation
             _profile = EvaluateEnchantGlowProfile(effectiveLevel);
             Color effCol = ResolveEffectiveEnchantColor();
             Color secCol = ResolveSecondarySparkColor(effCol);
+            float levelNorm = Mathf.Clamp01((effectiveLevel - 1) / 16f);
+            float softParticleAlpha = Mathf.Lerp(0.32f, 0.62f, levelNorm);
+            Color softMoteA = new Color(effCol.r, effCol.g, effCol.b, softParticleAlpha);
+            Color softMoteB = Color.Lerp(effCol, Color.white, 0.45f);
+            softMoteB.a = Mathf.Clamp01(softParticleAlpha * 0.90f);
 
             if (_sheathObj != null)
             {
@@ -503,29 +582,61 @@ namespace PlanetDiscover.Presentation
                 em.rateOverTime = _profile.ParticleRate;
 
                 var main = _bladeParticles.main;
-                float sz = Mathf.Max(0.03f, _profile.ParticleSize);
-                main.startSize = new ParticleSystem.MinMaxCurve(sz * 0.68f, sz * 1.32f);
-                float life = Mathf.Lerp(0.46f, 0.92f, Mathf.Clamp01((effectiveLevel - 2) / 15f));
-                main.startLifetime = new ParticleSystem.MinMaxCurve(life * 0.72f, life * 1.25f);
-                main.startColor = new ParticleSystem.MinMaxGradient(effCol, Color.Lerp(effCol, Color.white, 0.52f));
+                float sz = Mathf.Max(0.018f, _profile.ParticleSize);
+                main.startSize = new ParticleSystem.MinMaxCurve(sz * 0.65f, sz * 1.25f);
+                float life = Mathf.Lerp(0.42f, 0.86f, levelNorm);
+                main.startLifetime = new ParticleSystem.MinMaxCurve(life * 0.72f, life * 1.22f);
+                main.startColor = new ParticleSystem.MinMaxGradient(softMoteA, softMoteB);
 
                 var vel = _bladeParticles.velocityOverLifetime;
-                float rise = Mathf.Max(0.18f, _profile.ParticleRiseSpeed);
-                vel.y = new ParticleSystem.MinMaxCurve(rise * 0.65f, rise * 1.35f);
+                float rise = Mathf.Max(0.14f, _profile.ParticleRiseSpeed);
+                vel.y = new ParticleSystem.MinMaxCurve(rise * 0.65f, rise * 1.30f);
 
                 var noise = _bladeParticles.noise;
-                noise.strength = Mathf.Lerp(0.12f, 0.34f, Mathf.Clamp01((effectiveLevel - 2) / 15f));
+                noise.strength = Mathf.Lerp(0.08f, 0.26f, levelNorm);
 
                 if (_profile.HasBladeParticles)
                 {
                     bool wasPlaying = _bladeParticles.isPlaying;
                     if (!wasPlaying) _bladeParticles.Play();
                     if (Application.isPlaying && (!wasPlaying || levelRaised))
-                        _bladeParticles.Emit(Mathf.Clamp(Mathf.RoundToInt(_profile.ParticleRate * 0.42f), 3, 14));
+                        _bladeParticles.Emit(Mathf.Clamp(Mathf.RoundToInt(_profile.ParticleRate * 0.35f), 2, 10));
                 }
                 else
                 {
                     _bladeParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+            }
+
+            if (_geometricFilaments != null)
+            {
+                var em = _geometricFilaments.emission;
+                em.enabled = _profile.HasGeometricFilaments;
+                em.rateOverTime = _profile.GeometricFilamentRate;
+
+                var main = _geometricFilaments.main;
+                float width = Mathf.Lerp(0.012f, 0.026f, levelNorm);
+                main.startSize = new ParticleSystem.MinMaxCurve(width * 0.75f, width * 1.25f);
+                float fLife = Mathf.Lerp(0.32f, 0.72f, levelNorm);
+                main.startLifetime = new ParticleSystem.MinMaxCurve(fLife * 0.75f, fLife * 1.20f);
+                Color filA = new Color(effCol.r, effCol.g, effCol.b, Mathf.Lerp(0.36f, 0.66f, levelNorm));
+                Color filB = new Color(secCol.r, secCol.g, secCol.b, Mathf.Lerp(0.30f, 0.58f, levelNorm));
+                main.startColor = new ParticleSystem.MinMaxGradient(filA, filB);
+
+                var psr = _geometricFilaments.GetComponent<ParticleSystemRenderer>();
+                if (psr != null)
+                    psr.lengthScale = Mathf.Lerp(3.2f, 5.4f, Mathf.Clamp01((_profile.GeometricFilamentLength - 0.16f) / 0.28f));
+
+                if (_profile.HasGeometricFilaments)
+                {
+                    bool wasPlaying = _geometricFilaments.isPlaying;
+                    if (!wasPlaying) _geometricFilaments.Play();
+                    if (Application.isPlaying && (!wasPlaying || levelRaised))
+                        _geometricFilaments.Emit(Mathf.Clamp(Mathf.RoundToInt(_profile.GeometricFilamentRate * 0.35f), 1, 8));
+                }
+                else
+                {
+                    _geometricFilaments.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 }
             }
 
@@ -536,12 +647,15 @@ namespace PlanetDiscover.Presentation
                 em.rateOverTime = _profile.OrbitSparkRate;
 
                 var main = _orbitSparks.main;
-                float sz = Mathf.Max(0.04f, _profile.ParticleSize * 1.15f);
-                main.startSize = new ParticleSystem.MinMaxCurve(sz * 0.65f, sz * 1.38f);
-                main.startColor = new ParticleSystem.MinMaxGradient(secCol, Color.Lerp(effCol, Color.white, 0.65f));
+                float sz = Mathf.Max(0.026f, _profile.ParticleSize * 1.05f);
+                main.startSize = new ParticleSystem.MinMaxCurve(sz * 0.65f, sz * 1.30f);
+                Color sparkA = new Color(secCol.r, secCol.g, secCol.b, Mathf.Lerp(0.40f, 0.68f, levelNorm));
+                Color sparkB = Color.Lerp(effCol, Color.white, 0.55f);
+                sparkB.a = Mathf.Lerp(0.35f, 0.62f, levelNorm);
+                main.startColor = new ParticleSystem.MinMaxGradient(sparkA, sparkB);
 
                 var vel = _orbitSparks.velocityOverLifetime;
-                float orbSpeed = Mathf.Lerp(1.8f, 4.4f, Mathf.Clamp01((effectiveLevel - 4) / 13f));
+                float orbSpeed = Mathf.Lerp(1.6f, 3.8f, Mathf.Clamp01((effectiveLevel - 4) / 13f));
                 vel.orbitalY = new ParticleSystem.MinMaxCurve(orbSpeed * 0.75f, orbSpeed * 1.25f);
 
                 if (_profile.HasOrbitingSparks)
@@ -549,7 +663,7 @@ namespace PlanetDiscover.Presentation
                     bool wasPlaying = _orbitSparks.isPlaying;
                     if (!wasPlaying) _orbitSparks.Play();
                     if (Application.isPlaying && (!wasPlaying || levelRaised))
-                        _orbitSparks.Emit(Mathf.Clamp(Mathf.RoundToInt(_profile.OrbitSparkRate * 0.40f), 2, 10));
+                        _orbitSparks.Emit(Mathf.Clamp(Mathf.RoundToInt(_profile.OrbitSparkRate * 0.35f), 2, 8));
                 }
                 else
                 {
@@ -584,11 +698,11 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Inflama a aura da espada durante ataques/skills — respeitando a regra de começar a brilhar a partir do +2!
+        /// Realça suavemente a aura e os fios geométricos da arma durante ataques/skills (ativo a partir de +1!).
         /// </summary>
         public void TriggerCombatAuraFlare(float durationSeconds = 0.52f, Color? overrideColor = null)
         {
-            if (!_profile.IsGlowVisible) return; // +0 e +1 permanecem sem aura luminosa!
+            if (!_profile.IsGlowVisible) return; // +0 permanece aço puro sem aura luminosa
             _combatFlareDuration = Mathf.Max(0.18f, durationSeconds);
             _combatFlareTimer = _combatFlareDuration;
             if (overrideColor.HasValue)
@@ -597,9 +711,11 @@ namespace PlanetDiscover.Presentation
             if (Application.isPlaying)
             {
                 if (_bladeParticles != null && _profile.HasBladeParticles)
-                    _bladeParticles.Emit(Mathf.Clamp(Mathf.RoundToInt(_profile.ParticleRate * 0.35f), 4, 16));
+                    _bladeParticles.Emit(Mathf.Clamp(Mathf.RoundToInt(_profile.ParticleRate * 0.28f), 2, 12));
+                if (_geometricFilaments != null && _profile.HasGeometricFilaments)
+                    _geometricFilaments.Emit(Mathf.Clamp(Mathf.RoundToInt(_profile.GeometricFilamentRate * 0.32f), 2, 10));
                 if (_orbitSparks != null && _profile.HasOrbitingSparks)
-                    _orbitSparks.Emit(Mathf.Clamp(Mathf.RoundToInt(_profile.OrbitSparkRate * 0.30f), 3, 12));
+                    _orbitSparks.Emit(Mathf.Clamp(Mathf.RoundToInt(_profile.OrbitSparkRate * 0.25f), 2, 8));
             }
             ApplyAuraMaterialState(flareFactor: 1f);
         }
@@ -670,9 +786,16 @@ namespace PlanetDiscover.Presentation
                     _combatRingObj.SetActive(false);
             }
 
+            if (_sheathObj != null && _sheathObj.activeSelf)
+            {
+                // Giro lento da filigrana geométrica em volta da arma — mantém os fios vivos sem jamais tampar a lâmina
+                float filigreeSpin = 16f + _enhanceLevel * 1.9f + flare * 55f;
+                _sheathObj.transform.Rotate(0f, filigreeSpin * dt, 0f, Space.Self);
+            }
+
             if (_combatRingObj != null && _combatRingObj.activeSelf)
             {
-                float spinSpeed = _profile.HasPermanentHiltRing ? (115f + _enhanceLevel * 6f + flare * 200f) : 260f;
+                float spinSpeed = _profile.HasPermanentHiltRing ? (90f + _enhanceLevel * 5f + flare * 160f) : 210f;
                 _combatRingObj.transform.Rotate(0f, spinSpeed * dt, 0f, Space.Self);
             }
 
@@ -683,16 +806,14 @@ namespace PlanetDiscover.Presentation
         {
             if (!_profile.IsGlowVisible) return;
 
-            float breath = 0.88f + 0.14f * Mathf.Sin(_clock * (3.2f + _enhanceLevel * 0.22f));
+            float breath = 0.90f + 0.10f * Mathf.Sin(_clock * (2.6f + _enhanceLevel * 0.16f));
             Color enchantCol = ResolveEffectiveEnchantColor();
-            Color col = Color.Lerp(enchantCol, _combatAccentColor, flareFactor * 0.32f);
-            Color rim = new Color(col.r * 2.1f + 0.65f, col.g * 2.1f + 0.65f, col.b * 2.3f + 0.75f, 1f);
+            Color col = Color.Lerp(enchantCol, _combatAccentColor, flareFactor * 0.26f);
+            Color rim = new Color(col.r * 1.35f + 0.25f, col.g * 1.35f + 0.25f, col.b * 1.45f + 0.30f, 1f);
 
-            // Mantém progressão monotônica real em runtime: +2..+3 ficam sutis/elegantes, +4+ florescem acima do limiar Bloom!
-            float emission = (_profile.BaseEmission + flareFactor * (1.20f + _enhanceLevel * 0.12f)) * breath;
-            if (_profile.EnhanceLevel >= 5)
-                emission = EnchantedLookRules.MagicEmissionPower(col, emission);
-            float alpha = Mathf.Clamp01(_profile.BaseAlpha + flareFactor * 0.22f);
+            // Teto rígido de transparência e emissão suave: o brilho nunca encobre a malha 3D da arma!
+            float emission = Mathf.Min(2.15f, (_profile.BaseEmission + flareFactor * (0.38f + _enhanceLevel * 0.025f)) * breath);
+            float alpha = Mathf.Min(0.42f, _profile.BaseAlpha + flareFactor * 0.08f);
 
             var caustics = GetCachedCausticsTexture();
             if (_sheathMr != null && _sheathMpb != null)
@@ -712,20 +833,20 @@ namespace PlanetDiscover.Presentation
             if (_glowLight != null && _glowLight.enabled)
             {
                 _glowLight.color = col;
-                _glowLight.intensity = (_profile.LightIntensity + flareFactor * (0.75f + _enhanceLevel * 0.08f)) * breath;
+                _glowLight.intensity = Mathf.Min(1.05f, (_profile.LightIntensity + flareFactor * (0.28f + _enhanceLevel * 0.02f)) * breath);
             }
 
             if (_combatRingMr != null && _combatRingObj != null && _combatRingObj.activeSelf)
             {
                 var ringTex = GetCachedRingTexture();
-                float ringFactor = _profile.HasPermanentHiltRing ? Mathf.Max(0.75f, flareFactor) : flareFactor;
+                float ringFactor = _profile.HasPermanentHiltRing ? Mathf.Max(0.58f, flareFactor) : flareFactor;
                 _combatRingMpb.Clear();
                 if (ringTex != null) _combatRingMpb.SetTexture(PropMainTex, ringTex);
                 if (caustics != null) _combatRingMpb.SetTexture(PropNoiseTex, caustics);
                 _combatRingMpb.SetColor(PropColor, _profile.HasPermanentHiltRing ? enchantCol : _combatAccentColor);
-                _combatRingMpb.SetColor(PropAccentColor, new Color(2.8f, 2.4f, 1.4f, 1f));
-                _combatRingMpb.SetFloat(PropEmission, (2.2f + _enhanceLevel * 0.20f) * ringFactor);
-                _combatRingMpb.SetFloat(PropAlpha, Mathf.Clamp01(ringFactor * 0.92f));
+                _combatRingMpb.SetColor(PropAccentColor, new Color(1.55f, 1.38f, 0.95f, 1f));
+                _combatRingMpb.SetFloat(PropEmission, (1.15f + _enhanceLevel * 0.06f) * ringFactor);
+                _combatRingMpb.SetFloat(PropAlpha, Mathf.Min(0.52f, ringFactor * 0.50f));
                 _combatRingMr.SetPropertyBlock(_combatRingMpb);
             }
         }
@@ -800,7 +921,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            float surfIntensity = (_profile.BladeSurfaceEmission + flareFactor * (0.65f + _enhanceLevel * 0.06f)) * breath;
+            float surfIntensity = Mathf.Min(0.86f, (_profile.BladeSurfaceEmission + flareFactor * (0.20f + _enhanceLevel * 0.015f)) * breath);
             for (int i = 0; i < _surfaceSlots.Count; i++)
             {
                 var slot = _surfaceSlots[i];
@@ -809,11 +930,93 @@ namespace PlanetDiscover.Presentation
                 slot.InstanceMaterial.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
 
                 Color targetEm = slot.HasEmissionMap
-                    ? (slot.OriginalEmissionColor + enchantCol * (surfIntensity * 1.45f))
+                    ? (slot.OriginalEmissionColor + enchantCol * (surfIntensity * 1.15f))
                     : (enchantCol * surfIntensity);
                 targetEm.a = 1f;
                 slot.InstanceMaterial.SetColor(PropEmissionColor, targetEm);
             }
+        }
+
+        /// <summary>
+        /// Gera uma malha procedural aberta de filigrana geométrica (3 fios helicoidais facetados ultra-finos)
+        /// no volume normalizado X=[-0.24, 0.24], Y=[0, 1.35], Z=[-0.2078, 0.2078].
+        /// Substitui definitivamente o antigo cone sólido que escondia a arma!
+        /// </summary>
+        private static Mesh GetOrCreateGeometricFiligreeMesh()
+        {
+            if (_geometricFiligreeMesh != null) return _geometricFiligreeMesh;
+
+            const int strandCount = 3;
+            const int segsPerStrand = 22;
+            const float halfW = WeaponEnchantGlowRules.ShardSpikeHalfWidth;   // 0.24
+            const float halfD = WeaponEnchantGlowRules.ShardSpikeHalfDepth;   // 0.2078
+            const float totalLen = WeaponEnchantGlowRules.ShardSpikeLength;   // 1.35
+
+            var verts = new List<Vector3>(strandCount * (segsPerStrand + 1) * 4);
+            var uvs = new List<Vector2>(strandCount * (segsPerStrand + 1) * 4);
+            var tris = new List<int>(strandCount * segsPerStrand * 24);
+
+            for (int s = 0; s < strandCount; s++)
+            {
+                float baseAngle = s * (Mathf.PI * 2f / strandCount);
+                float turns = (s == 1) ? -1.15f : 1.35f; // contra-espiral elegante
+                float radiusMult = (s == 1) ? 0.92f : 1.0f;
+                int strandBaseVert = verts.Count;
+
+                for (int i = 0; i <= segsPerStrand; i++)
+                {
+                    float t = i / (float)segsPerStrand;
+                    // Afina suavemente nas pontas (base e ponta da lâmina) para silhueta geométrica de diamante
+                    float env = Mathf.Sin(t * Mathf.PI);
+                    float y = Mathf.Lerp(0.05f, totalLen - 0.03f, t);
+                    float taper = Mathf.Lerp(0.95f, 0.22f, t * t);
+                    float angle = baseAngle + t * turns * Mathf.PI * 2f;
+
+                    float rx = halfW * taper * radiusMult;
+                    float rz = halfD * taper * radiusMult;
+                    Vector3 center = new Vector3(Mathf.Cos(angle) * rx, y, Mathf.Sin(angle) * rz);
+
+                    // Fio facetado ultra-fino (largura geométrica ~0.015): >88% de espaço vazio mostrando a arma 3D!
+                    float wireW = (0.006f + 0.014f * env);
+                    Vector3 radialDir = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)).normalized;
+                    Vector3 sideDir = new Vector3(-radialDir.z, 0.25f, radialDir.x).normalized;
+
+                    verts.Add(center + radialDir * wireW);
+                    verts.Add(center + sideDir * (wireW * 0.72f));
+                    verts.Add(center - radialDir * (wireW * 0.55f));
+                    verts.Add(center - sideDir * (wireW * 0.72f));
+
+                    uvs.Add(new Vector2(0.0f, t));
+                    uvs.Add(new Vector2(0.33f, t));
+                    uvs.Add(new Vector2(0.66f, t));
+                    uvs.Add(new Vector2(1.0f, t));
+                }
+
+                for (int i = 0; i < segsPerStrand; i++)
+                {
+                    int ring0 = strandBaseVert + i * 4;
+                    int ring1 = ring0 + 4;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        int kNext = (k + 1) & 3;
+                        int a = ring0 + k;
+                        int b = ring0 + kNext;
+                        int c = ring1 + k;
+                        int d = ring1 + kNext;
+                        tris.Add(a); tris.Add(c); tris.Add(b);
+                        tris.Add(b); tris.Add(c); tris.Add(d);
+                    }
+                }
+            }
+
+            var mesh = new Mesh { name = "PD_WeaponEnchantGeometricFiligree" };
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            _geometricFiligreeMesh = mesh;
+            return _geometricFiligreeMesh;
         }
 
         private static void MeasureWeaponLocalBounds(
@@ -959,6 +1162,74 @@ namespace PlanetDiscover.Presentation
             return _fallbackAdditiveMoteMat;
         }
 
+        private static Material ResolveGeometricFilamentMaterial()
+        {
+            if (_geometricFilamentMat != null) return _geometricFilamentMat;
+            var tex = GetGeometricFilamentTexture();
+            var skillMat = SkillWorldVfx.MaterialFor(tex, additive: true);
+            if (skillMat != null && skillMat.shader != null && skillMat.shader.name.IndexOf("Error", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                _geometricFilamentMat = skillMat;
+                return _geometricFilamentMat;
+            }
+
+            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                ?? Shader.Find("Sprites/Default")
+                ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (sh != null)
+            {
+                var m = new Material(sh) { name = "WeaponBladeGeometricFilamentMat" };
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+                if (m.HasProperty("_Color")) m.SetColor("_Color", Color.white);
+                if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
+                if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 2f);
+                if (m.HasProperty("_SrcBlend")) m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                if (m.HasProperty("_DstBlend")) m.SetInt("_DstBlend", (int)BlendMode.One);
+                if (m.HasProperty("_ZWrite")) m.SetInt("_ZWrite", 0);
+                m.SetOverrideTag("RenderType", "Transparent");
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                m.EnableKeyword("_BLENDMODE_ADD");
+                m.renderQueue = 3052;
+                _geometricFilamentMat = m;
+            }
+            return _geometricFilamentMat ?? ResolveParticleMaterial(shapeMode: 0);
+        }
+
+        /// <summary>Textura geométrica de fio cristalino fino com losango central e pontas afiadas para partículas esticadas.</summary>
+        private static Texture2D GetGeometricFilamentTexture()
+        {
+            if (_geometricFilamentTex != null) return _geometricFilamentTex;
+            const int w = 64, h = 64;
+            _geometricFilamentTex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                name = "WeaponBladeGeometricFilamentTex",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float ny = ((y + 0.5f) / h) * 2f - 1f; // ao longo do comprimento do fio
+                float lenMask = Mathf.Clamp01(1f - Mathf.Abs(ny));
+                float taper = Mathf.Pow(lenMask, 0.72f);
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = ((x + 0.5f) / w) * 2f - 1f;
+                    // Fio central agudo + micro-faceta geométrica losangular no meio
+                    float coreWidth = Mathf.Max(0.05f, 0.14f * taper);
+                    float core = Mathf.Clamp01(1f - Mathf.Abs(nx) / coreWidth);
+                    float diamond = Mathf.Clamp01(1f - (Mathf.Abs(nx) * 2.4f + Mathf.Abs(ny) * 1.15f));
+                    float v = Mathf.Clamp01(core * core * 0.85f + diamond * diamond * 0.45f) * lenMask;
+                    px[y * w + x] = new Color(v, v, v, v);
+                }
+            }
+            _geometricFilamentTex.SetPixels(px);
+            _geometricFilamentTex.Apply(false, false);
+            return _geometricFilamentTex;
+        }
+
         private static Texture2D GetSoftMoteTexture()
         {
             if (_softMoteTex != null) return _softMoteTex;
@@ -1015,6 +1286,7 @@ namespace PlanetDiscover.Presentation
             if (_sheathObj != null) SafeDestroy(_sheathObj);
             if (_combatRingObj != null) SafeDestroy(_combatRingObj);
             if (_bladeParticles != null) SafeDestroy(_bladeParticles.gameObject);
+            if (_geometricFilaments != null) SafeDestroy(_geometricFilaments.gameObject);
             if (_orbitSparks != null) SafeDestroy(_orbitSparks.gameObject);
             if (_glowLight != null) SafeDestroy(_glowLight.gameObject);
         }

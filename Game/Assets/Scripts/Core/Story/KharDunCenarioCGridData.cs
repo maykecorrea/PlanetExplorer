@@ -374,9 +374,9 @@ namespace PlanetDiscover.Core.Story
             AddEncounterGroup("E10", 102, 57);         // Ala Sul Submersa Leste (Lv. 7)
             AddEncounterGroup("E11",  85, 57);         // Ala Sul Submersa Oeste (Lv. 7..8)
             AddEncounterGroup("E12",  59, 16);         // Galeria Cristalina Norte Leste (Lv. 8..9)
-            AddEncounterGroup("E13",  41, 17);         // Galeria Cristalina Norte Oeste (Lv. 9)
-            AddEncounterGroup("E14",  57, 36);         // Câmara dos Cristais Gigantes (Lv. 8..9)
-            AddEncounterGroup("E15",  54, 56);         // Lago Subterrâneo Sul (Lv. 8..9)
+            AddCrystalBeetleEncounterGroup("E13",  41, 17); // Fundo da Caverna — Galeria Cristalina Norte Oeste (Besouros de Cristal Lv. 9)
+            AddCrystalBeetleEncounterGroup("E14",  57, 36); // Fundo da Caverna — Câmara dos Cristais Gigantes (Besouros de Cristal Lv. 8..9)
+            AddCrystalBeetleEncounterGroup("E15",  54, 56); // Fundo da Caverna — Lago Subterrâneo Sul (Besouros de Cristal Lv. 8..9)
 
             // 2 Baús originais + 4 Novos Baús nas Galerias Profundas 5×
             AddSocket("Socket_Chest_C_North", KharDunCenarioCSocketCategory.TreasureChest, ox + 21, oy + 5, ChestYaw(ox + 21, oy + 5), 0,
@@ -397,6 +397,7 @@ namespace PlanetDiscover.Core.Story
             int lvScarab = MapDepthLevelRules.ComputeKharDunCenarioCLevel(ox + 26, oy + 9, isGeneral: true);
             int lvDeepGolem = MapDepthLevelRules.ComputeKharDunCenarioCLevel(82, 57, isGeneral: true);
             int lvAbyssScarab = MapDepthLevelRules.ComputeKharDunCenarioCLevel(39, 36, isGeneral: true);
+            int lvCrystalBeetleAlpha = MaxNormalEnemyLevel + PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleMiniBossLevelBonus; // 9 + 4 = Lv. 13!
             AddSocket("Socket_MiniBoss_C_Gate", KharDunCenarioCSocketCategory.MiniBoss, ox + 20, oy + 17, 90f, lvGate,
                 "monster_colosso_pedra_general", $"GENERAL (Lv. {lvGate}): Colosso de Pedra guardando a passagem para o Salão dos Ecos.");
             AddSocket("Socket_MiniBoss_C_Scarab", KharDunCenarioCSocketCategory.MiniBoss, ox + 26, oy + 9, 135f, lvScarab,
@@ -405,6 +406,9 @@ namespace PlanetDiscover.Core.Story
                 "monster_colosso_pedra_general", $"GENERAL DAS PROFUNDEZAS (Lv. {lvDeepGolem}): Colosso de Pedra da Ala Sul Submersa.");
             AddSocket("Socket_MiniBoss_C_AbyssScarab", KharDunCenarioCSocketCategory.MiniBoss, 39, 36, 90f, lvAbyssScarab,
                 "monster_escaravelho_general", $"GENERAL DO ABISMO (Lv. {lvAbyssScarab}): Escaravelho Ósseo guardando a Avenida do Colosso.");
+            AddSocket(PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAlphaSocketName, KharDunCenarioCSocketCategory.MiniBoss, 30, 36, 90f, lvCrystalBeetleAlpha,
+                PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAssetId,
+                $"MINI-CHEFE GIGANTE (Lv. {lvCrystalBeetleAlpha} · +4 acima dos monstros das profundezas): Besouro de Cristal Alfa bloqueando o fundo da caverna antes do Boss (drop garantido de Super Baú!).");
 
             // Checkpoint do Salão Central das Águas Subterrâneas, ao lado do pedestal de cristal com chifres (gx 100, gy 38),
             // na ilha elevada — 6,4 m a leste do pedestal para não esconder o prop (raio de limpeza 4,5 m).
@@ -434,6 +438,19 @@ namespace PlanetDiscover.Core.Story
                 "khardun_scout_strong", $"Encontro {tag} — inimigo 2 (Lv.{baseLevel}).");
             AddSocket($"Socket_Encounter_{tag}_Enemy_03", KharDunCenarioCSocketCategory.EncounterEnemy, cx + 1, cy + 1, 90f, leaderLevel,
                 "monster_besta_crosta", $"Encontro {tag} — inimigo 3 (Lv.{leaderLevel}).");
+        }
+
+        private void AddCrystalBeetleEncounterGroup(string tag, int cx, int cy)
+        {
+            int baseLevel = MapDepthLevelRules.ComputeKharDunCenarioCLevel(cx, cy, isGeneral: false, isBoss: false, isPackLeader: false);
+            int leaderLevel = MapDepthLevelRules.ComputeKharDunCenarioCLevel(cx, cy, isGeneral: false, isBoss: false, isPackLeader: true);
+            string assetId = PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAssetId;
+            AddSocket($"Socket_Encounter_{tag}_Enemy_01", KharDunCenarioCSocketCategory.EncounterEnemy, cx - 1, cy, 90f, baseLevel,
+                assetId, $"Encontro {tag} — Besouro de Cristal 1 (Lv.{baseLevel}).");
+            AddSocket($"Socket_Encounter_{tag}_Enemy_02", KharDunCenarioCSocketCategory.EncounterEnemy, cx + 1, cy - 1, 90f, baseLevel,
+                assetId, $"Encontro {tag} — Besouro de Cristal 2 (Lv.{baseLevel}).");
+            AddSocket($"Socket_Encounter_{tag}_Enemy_03", KharDunCenarioCSocketCategory.EncounterEnemy, cx + 1, cy + 1, 90f, leaderLevel,
+                assetId, $"Encontro {tag} — Besouro de Cristal 3 (Lv.{leaderLevel}).");
         }
 
         private float ChestYaw(int gx, int gy)

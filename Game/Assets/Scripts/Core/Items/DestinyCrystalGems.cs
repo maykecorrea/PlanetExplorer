@@ -325,8 +325,14 @@ namespace PlanetDiscover.Core.Items
         /// <summary>
         /// Sincroniza a posse dos cristais com a história (fragmentos coletados → item na bolsa) e aplica a regra de
         /// unicidade (cópias extras na bolsa são removidas). Chamado no load do save e quando a história concede um fragmento.
+        /// Quando <paramref name="suppressMatterCrystalForGenesis"/> é verdadeiro (coleta do cristal verde no Cenário B de Khar-Dûn),
+        /// não concede <c>crystal_01_materia</c> e remove qualquer cópia solta na bolsa (migrando saves antigos para o Cristal da Gênese Viva).
         /// </summary>
-        public static StorySyncReport SyncWithStory(MainStoryChroniclesState story, InventorySystem inv, IEnumerable<CombatUnitState> units)
+        public static StorySyncReport SyncWithStory(
+            MainStoryChroniclesState story,
+            InventorySystem inv,
+            IEnumerable<CombatUnitState> units,
+            bool suppressMatterCrystalForGenesis = false)
         {
             var rep = new StorySyncReport();
             if (inv == null) return rep;
@@ -335,6 +341,14 @@ namespace PlanetDiscover.Core.Items
             {
                 int socketed = CountSocketed(d.CrystalId, unitList);
                 int inBag = inv.GetCount(d.CrystalId);
+
+                if (suppressMatterCrystalForGenesis && d.FragmentNumber == 1)
+                {
+                    if (inBag > 0 && socketed == 0 && inv.RemoveItem(d.CrystalId, inBag))
+                        rep.DuplicatesRemoved += inBag;
+                    continue;
+                }
+
                 int allowedInBag = socketed > 0 ? 0 : 1;
                 if (inBag > allowedInBag)
                 {

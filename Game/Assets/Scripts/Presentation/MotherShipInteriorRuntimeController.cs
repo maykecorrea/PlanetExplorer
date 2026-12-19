@@ -133,6 +133,7 @@ namespace PlanetDiscover.Presentation
         private const float HeroJumpGravity = 22.0f;
         private PetCompanionController _petController;
         private DwarfBlacksmithLivingController _livingDwarf;
+        private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _dwarfBodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(1);
         public PetCompanionController PetController => _petController;
         public DwarfBlacksmithLivingController LivingDwarf => _livingDwarf;
 
@@ -1244,6 +1245,33 @@ namespace PlanetDiscover.Presentation
                         MotherShipNavigationRules.DefaultAgentRadius,
                         out float nextX, out float nextZ, out float navFloorY))
                 {
+                    if (_livingDwarf != null && _livingDwarf.gameObject.activeInHierarchy)
+                    {
+                        Vector3 dp = _livingDwarf.transform.position;
+                        if (Mathf.Abs(dp.y - currentFlatPos.y) < 3.0f)
+                        {
+                            _dwarfBodyScratch.Clear();
+                            _dwarfBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(
+                                dp.x, dp.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.NpcBodyRadius, false, 0f));
+                            if (PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ResolveMoveWithCircularSlide(
+                                    currentFlatPos.x, currentFlatPos.z, nextX, nextZ,
+                                    PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius,
+                                    _dwarfBodyScratch, out float sx, out float sz)
+                                && IsPointWalkableOnActiveDeck(new Vector3(sx, navFloorY, sz), out float slidY))
+                            {
+                                nextX = sx;
+                                nextZ = sz;
+                                navFloorY = slidY;
+                            }
+                            else if (PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.StepPenetratesAny(
+                                         currentFlatPos.x, currentFlatPos.z, nextX, nextZ,
+                                         PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, _dwarfBodyScratch))
+                            {
+                                nextX = currentFlatPos.x;
+                                nextZ = currentFlatPos.z;
+                            }
+                        }
+                    }
                     Vector3 nextFlat = new Vector3(nextX, navFloorY, nextZ);
                     float realY = SampleShipGroundY(nextFlat, navFloorY);
                     Vector3 stepFlat = new Vector3(nextX - currentFlatPos.x, 0f, nextZ - currentFlatPos.z);

@@ -945,28 +945,83 @@ namespace PlanetDiscover.Presentation.VaelMora
             return false;
         }
 
-        private Vector3 ResolveSafeSurfaceFollowOffset(Vector3 pivotPos, Quaternion pivotRot, Vector3 desiredLocal)
+        private float _smartCamPitchLiftDeg;
+        private float _smartCamDistance = float.NaN;
+
+        private float ProbeSurfaceObstacleDistance(Vector3 pivotEye, Vector3 worldDir, float desiredLen)
+        {
+            if (desiredLen <= 0.5f) return desiredLen;
+            int n = Physics.SphereCastNonAlloc(pivotEye, 0.35f, worldDir / desiredLen, _camHits, desiredLen, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            float nearest = float.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                if (ShouldIgnoreCameraHit(_camHits[i].collider)) continue;
+                if (_camHits[i].distance > 0.01f && _camHits[i].distance < nearest)
+                    nearest = _camHits[i].distance;
+            }
+            return nearest < float.MaxValue ? ClampSurfaceCollisionDistance(nearest, desiredLen) : desiredLen;
+        }
+
+        private Vector3 ResolveSafeSurfaceFollowOffset(Vector3 pivotPos, Quaternion pivotRot, Vector3 desiredLocal, float dt = -1f)
         {
             Vector3 pivotEye = pivotPos + Vector3.up * 1.4f;
-            Vector3 worldDir = pivotRot * desiredLocal;
-            float desiredLen = worldDir.magnitude;
-            if (desiredLen > 0.5f)
+            float basePitch = Mathf.Clamp(_camPitch, 6f, CameraCollisionRules.MaxSmartPitchDegrees);
+            float baseDist = Mathf.Max(MinSurfaceCamDistance, _camDistance);
+
+            Vector3 baseWorldDir = pivotRot * desiredLocal;
+            float desiredLen = baseWorldDir.magnitude;
+            float baseClear = ProbeSurfaceObstacleDistance(pivotEye, baseWorldDir, desiredLen);
+
+            float targetLift = 0f;
+            float targetDist = baseClear;
+
+            if (baseClear < desiredLen - 0.15f)
             {
-                int n = Physics.SphereCastNonAlloc(pivotEye, 0.35f, worldDir / desiredLen, _camHits, desiredLen, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                float nearest = float.MaxValue;
-                for (int i = 0; i < n; i++)
+                float bestPitch = basePitch;
+                float bestClear = baseClear;
+                for (float cand = basePitch + CameraCollisionRules.SmartPitchStepDegrees; cand <= CameraCollisionRules.MaxSmartPitchDegrees + 0.01f; cand += CameraCollisionRules.SmartPitchStepDegrees)
                 {
-                    if (ShouldIgnoreCameraHit(_camHits[i].collider)) continue;
-                    if (_camHits[i].distance > 0.01f && _camHits[i].distance < nearest)
-                        nearest = _camHits[i].distance;
+                    float p = Mathf.Min(cand, CameraCollisionRules.MaxSmartPitchDegrees);
+                    Vector3 candLocal = ComputeSurfaceFollowOffset(p, baseDist);
+                    Vector3 candWorld = pivotRot * candLocal;
+                    float candLen = candWorld.magnitude;
+                    float candClear = ProbeSurfaceObstacleDistance(pivotEye, candWorld, candLen);
+                    if (candClear >= candLen - 0.15f)
+                    {
+                        bestPitch = p;
+                        bestClear = candClear;
+                        break;
+                    }
+                    if (candClear > bestClear + 0.30f)
+                    {
+                        bestClear = candClear;
+                        bestPitch = p;
+                    }
                 }
-                if (nearest < float.MaxValue)
-                {
-                    float clamped = ClampSurfaceCollisionDistance(nearest, desiredLen);
-                    desiredLocal *= (clamped / desiredLen);
-                }
+                targetLift = Mathf.Max(0f, bestPitch - basePitch);
+                targetDist = bestClear;
             }
-            return ApplyTerrainFloorClearance(pivotPos, pivotRot, desiredLocal, VaelMoraWorldBuilder.TerrainHeight);
+
+            if (dt > 0f)
+            {
+                _smartCamPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartCamPitchLiftDeg, targetLift, dt);
+                _smartCamDistance = float.IsNaN(_smartCamDistance)
+                    ? targetDist
+                    : CameraCollisionRules.SmoothDistance(_smartCamDistance, targetDist, dt);
+            }
+            else
+            {
+                _smartCamPitchLiftDeg = targetLift;
+                _smartCamDistance = targetDist;
+            }
+
+            float effPitch = Mathf.Clamp(basePitch + _smartCamPitchLiftDeg, 6f, CameraCollisionRules.MaxSmartPitchDegrees);
+            Vector3 effLocal = ComputeSurfaceFollowOffset(effPitch, baseDist);
+            float effLen = effLocal.magnitude;
+            if (effLen > 0.05f && _smartCamDistance < effLen)
+                effLocal *= (_smartCamDistance / effLen);
+
+            return ApplyTerrainFloorClearance(pivotPos, pivotRot, effLocal, VaelMoraWorldBuilder.TerrainHeight);
         }
 
         private void SyncSurfaceCameraOffsetSafe(float dt)
@@ -981,7 +1036,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_vSurface == null || _serpCamS > 0.001f) return;
             var fol = _vSurfaceFollow != null ? _vSurfaceFollow : _vSurface.GetComponent<CinemachineFollow>();
             if (fol == null) return;
-            fol.FollowOffset = ResolveSafeSurfaceFollowOffset(_camPivot.position, _camPivot.rotation, CurrentSurfaceFollowOffset());
+            fol.FollowOffset = ResolveSafeSurfaceFollowOffset(_camPivot.position, _camPivot.rotation, CurrentSurfaceFollowOffset(), dt);
         }
 
         private void SnapSurfaceCameraToHero(bool arrivalFraming = false)
@@ -1208,6 +1263,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var delta = _heroVel * dt;
             if (delta.sqrMagnitude > 1e-6f)
             {
+                delta = SlideVaelMoraStepAroundSolidBodies(_hero, pos, delta, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
                 if (TryMove(pos, delta, out Vector3 np)) pos = np;
                 else { _heroVel = Vector3.zero; _clickMoveGoal = null; }
                 if (wish.sqrMagnitude > 0.01f) _hero.rotation = Quaternion.Slerp(_hero.rotation, Quaternion.LookRotation(wish), 1f - Mathf.Exp(-14f * dt));
@@ -1249,6 +1305,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             TickTemple(dt, pos);
             TickGuardiansSurface(dt, pos);
             TickSurfaceCombat(dt, pos);
+            EnforceVaelMoraCharacterBodySeparation();
             UpdateTargetHeaderHud(pos);
             UpdateSurfaceCombatOverlayUi(dt);
             if (Mode == VmMode.Arena) TickArena(dt, pos);
@@ -1485,6 +1542,106 @@ namespace PlanetDiscover.Presentation.VaelMora
         private float _valVy, _aurVy;
         private int _heroDetourSide = 1, _valDetourSide = 1, _aurDetourSide = -1;
 
+        private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _vmBodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(32);
+        private readonly List<WorldBodyHandle> _vmHandleScratch = new List<WorldBodyHandle>(32);
+
+        private void CollectVaelMoraSolidBodies(Transform excludeActor, Vector3 nearPos, List<PlanetDiscover.Core.Navigation.SolidBodyCircle> dst)
+        {
+            dst.Clear();
+            if (_hero != null && _hero != excludeActor && _hero.gameObject.activeInHierarchy)
+                dst.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(_hero.position.x, _hero.position.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, true, 1.35f));
+            if (_valerius != null && _valerius != excludeActor && _valerius.gameObject.activeInHierarchy)
+                dst.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(_valerius.position.x, _valerius.position.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ArmoredCompanionBodyRadius, true, 1.0f));
+            if (_aurelia != null && _aurelia != excludeActor && _aurelia.gameObject.activeInHierarchy)
+                dst.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(_aurelia.position.x, _aurelia.position.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.CompanionBodyRadius, IsAureliaRecruited, IsAureliaRecruited ? 1.0f : 0f));
+
+            const float maxMob2 = 12f * 12f;
+            for (int i = 0; i < SurfaceMobs.Count; i++)
+            {
+                var m = SurfaceMobs[i];
+                if (m == null || !m.Alive || m.T == null || m.T == excludeActor || !m.T.gameObject.activeInHierarchy) continue;
+                Vector3 mp = m.T.position;
+                float dx = mp.x - nearPos.x, dz = mp.z - nearPos.z;
+                if (dx * dx + dz * dz > maxMob2) continue;
+                dst.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(mp.x, mp.z, Mathf.Max(0.42f, m.Body), false, 0f));
+            }
+            if (World != null && World.CrystalGuardian != null && World.CrystalGuardian.gameObject.activeInHierarchy && (ArenaFight == null || !ArenaFight.Defeated))
+            {
+                Vector3 bp = World.CrystalGuardian.position;
+                float dx = bp.x - nearPos.x, dz = bp.z - nearPos.z;
+                if (dx * dx + dz * dz <= 14f * 14f)
+                    dst.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(bp.x, bp.z, ArenaGuardianBodyRadius, false, 0f));
+            }
+        }
+
+        private Vector3 SlideVaelMoraStepAroundSolidBodies(Transform mover, Vector3 feet, Vector3 delta, float moverRadius)
+        {
+            if (delta.sqrMagnitude < 1e-8f) return delta;
+            CollectVaelMoraSolidBodies(mover, feet, _vmBodyScratch);
+            if (_vmBodyScratch.Count == 0) return delta;
+            Vector3 slid = WorldCharacterBodyConflictResolver.SlideStepAroundBodies(
+                feet, feet + delta, moverRadius, _vmBodyScratch, out bool contacted);
+            return contacted ? new Vector3(slid.x - feet.x, delta.y, slid.z - feet.z) : delta;
+        }
+
+        private void EnforceVaelMoraCharacterBodySeparation()
+        {
+            if (_hero == null || Mode == VmMode.Abyss || Mode == VmMode.DiveTransition || Mode == VmMode.Dead) return;
+            _vmHandleScratch.Clear();
+
+            int heroIdx = -1, valIdx = -1, aurIdx = -1;
+            if (_hero.gameObject.activeInHierarchy)
+            {
+                heroIdx = _vmHandleScratch.Count;
+                _vmHandleScratch.Add(new WorldBodyHandle(_hero, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, movable: !RootSnared, weight: 1.35f));
+            }
+            if (_valerius != null && _valerius.gameObject.activeInHierarchy)
+            {
+                valIdx = _vmHandleScratch.Count;
+                _vmHandleScratch.Add(new WorldBodyHandle(_valerius, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ArmoredCompanionBodyRadius, movable: IsValeriusActiveInParty, weight: 1.0f));
+            }
+            if (_aurelia != null && _aurelia.gameObject.activeInHierarchy)
+            {
+                aurIdx = _vmHandleScratch.Count;
+                _vmHandleScratch.Add(new WorldBodyHandle(_aurelia, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.CompanionBodyRadius, movable: IsAureliaActiveInParty, weight: 1.0f));
+            }
+
+            Vector3 hp = _hero.position;
+            const float maxMob2 = 8f * 8f;
+            for (int i = 0; i < SurfaceMobs.Count; i++)
+            {
+                var m = SurfaceMobs[i];
+                if (m == null || !m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
+                Vector3 mp = m.T.position;
+                float dx = mp.x - hp.x, dz = mp.z - hp.z;
+                if (dx * dx + dz * dz > maxMob2) continue;
+                _vmHandleScratch.Add(new WorldBodyHandle(m.T, Mathf.Max(0.42f, m.Body), movable: false, weight: 0f));
+            }
+
+            if (_vmHandleScratch.Count < 2) return;
+
+            WorldCharacterBodyConflictResolver.ResolveWorldOverlaps(
+                _vmHandleScratch,
+                canStep: (idx, from, to) =>
+                {
+                    float foot = idx == heroIdx ? _heroFoot : (idx == valIdx ? _valFoot : _aurFoot);
+                    Vector3 fromFeet = from - Vector3.up * foot;
+                    Vector3 toFeet = to - Vector3.up * foot;
+                    if (IsHeroInAcid(toFeet)) return false;
+                    return TryMove(fromFeet, toFeet - fromFeet, out _);
+                },
+                applyNewPos: (idx, newPos) =>
+                {
+                    float foot = idx == heroIdx ? _heroFoot : (idx == valIdx ? _valFoot : _aurFoot);
+                    Vector3 feetPos = newPos - Vector3.up * foot;
+                    float gy = ProbeGround(feetPos, out bool found);
+                    float y = found ? gy : feetPos.y;
+                    _vmHandleScratch[idx].Transform.position = new Vector3(newPos.x, y + foot, newPos.z);
+                },
+                maxPushPerFrame: 0.75f,
+                iterations: 4);
+        }
+
         private void FollowSurface(Transform c, HeroAnimationController anim, float foot, float side, float back, float dt, Vector3? overrideTarget)
         {
             if (c == null) return;
@@ -1520,23 +1677,30 @@ namespace PlanetDiscover.Presentation.VaelMora
                     desiredMove = (to / dist) * Mathf.Min(dist, sp * dt);
                 }
 
-                // Separação física para nunca sobrepor o herói nem o outro aliado
+                // Separação física sólida + deslize tangencial para nunca sobrepor o herói, outro aliado nem monstros
+                float selfR = isVal
+                    ? PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ArmoredCompanionBodyRadius
+                    : PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.CompanionBodyRadius;
                 Vector3 fromHero = Flat(feet - heroFeet);
                 float hd = fromHero.magnitude;
-                if (hd > 1e-4f && hd < 0.90f)
-                    desiredMove += (fromHero / hd) * Mathf.Min(0.25f, (0.90f - hd) * 5f * dt);
+                float minHeroSep = PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius + selfR + 0.08f;
+                if (hd > 1e-4f && hd < minHeroSep)
+                    desiredMove += (fromHero / hd) * Mathf.Min(0.45f, (minHeroSep - hd) * 8f * dt + 0.02f);
 
                 Transform other = isVal ? _aurelia : _valerius;
-                if (other != null)
+                if (other != null && other.gameObject.activeInHierarchy)
                 {
                     Vector3 fromOther = Flat(feet - other.position);
                     float od = fromOther.magnitude;
-                    if (od > 1e-4f && od < 0.85f)
-                        desiredMove += (fromOther / od) * Mathf.Min(0.25f, (0.85f - od) * 5f * dt);
+                    float minAllySep = PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ArmoredCompanionBodyRadius
+                                       + PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.CompanionBodyRadius + 0.06f;
+                    if (od > 1e-4f && od < minAllySep)
+                        desiredMove += (fromOther / od) * Mathf.Min(0.45f, (minAllySep - od) * 8f * dt + 0.02f);
                 }
 
                 if (desiredMove.sqrMagnitude > 1e-6f)
                 {
+                    desiredMove = SlideVaelMoraStepAroundSolidBodies(c, feet, desiredMove, selfR);
                     bool movedOk = false;
                     if (TryMove(feet, desiredMove, out var moved) && !IsHeroInAcid(moved))
                     {

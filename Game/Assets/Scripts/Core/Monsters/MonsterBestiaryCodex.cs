@@ -470,6 +470,14 @@ namespace PlanetDiscover.Core.Monsters
             AddWithRank(KharDunCrabRules.CommonCrabSpeciesId, KharDunCrabRules.CommonCrabDisplayName, "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 1, 5, MonsterTier.Tier1_Normal, MonsterCombatRank.Soldier, KharDunCrabRules.CommonCrabAssetId,
                 MonsterBehaviorType.Aggressive, ElementType.Fire, ElementType.Water, "Caranguejo de carapaça vulcânica com rachaduras de lava; anda de lado pelas galerias e ataca com as pinças.",
                 D("ore_iron", 0.80f, 1, 2, 1), D("pot_heal", 0.40f, 1, 1, 1), D("ore_crystal", 0.25f, 1, 1, 1), D("eq_t1_md_explorador", 0.08f, 1, 1, 1));
+            // Besouro de Cristal das profundezas da caverna (antes do Boss) + Mini-Chefe Alfa (+4 níveis, gigante, dropa Super Baú garantido!)
+            AddWithRank(KharDunCrabRules.CrystalBeetleSpeciesId, KharDunCrabRules.CrystalBeetleDisplayName, "planet_khardun", "Khar-Dûn", PlanetBiome.Crystalline, 8, 9, MonsterTier.Tier2_Rare, MonsterCombatRank.Soldier, KharDunCrabRules.CrystalBeetleAssetId,
+                MonsterBehaviorType.Aggressive, ElementType.Earth, ElementType.Lightning, "Besouro rinoceronte de carapaça estelar e cristal ametista pulsante nas galerias mais profundas de Khar-Dûn antes da Cidadela do Boss.",
+                D("ore_crystal", 0.88f, 1, 3, 2), D("pot_heal_high", 0.45f, 1, 1, 2), D("eq_t2_hv_aegis", 0.16f, 1, 1, 2), D("ring_prot_t2", 0.14f, 1, 1, 2));
+            AddWithRank(KharDunCrabRules.CrystalBeetleAlphaSpeciesId, KharDunCrabRules.CrystalBeetleAlphaDisplayName, "planet_khardun", "Khar-Dûn", PlanetBiome.Crystalline, 13, 13, MonsterTier.Tier3_Epic, MonsterCombatRank.General, KharDunCrabRules.CrystalBeetleAssetId,
+                MonsterBehaviorType.Aggressive, ElementType.Earth, ElementType.Lightning, "MINI-CHEFE colossal (+4 níveis acima dos monstros das profundezas) guardando a entrada final antes do Boss: chifre de obsidiana, núcleo cristalino ametista e drop garantido de Super Baú do Tesouro.",
+                D("ore_crystal", 1.00f, 3, 5, 2), D("pot_heal_high", 0.75f, 1, 2, 2), D("pot_mana", 0.60f, 1, 2, 2),
+                D("eq_t3_hv_basalto", 0.34f, 1, 1, 3), D("ring_str_t2", 0.30f, 1, 1, 2), D("neck_van_break_armor_t2", 0.26f, 1, 1, 2));
             AddWithRank("khardun_crust_devourer", "Colosso Caranguejo Cósmico das Espadas", "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 6, 10, MonsterTier.Tier3_Epic, MonsterCombatRank.UniqueBoss, "boss_colosso_caranguejo_cosmico",
                 MonsterBehaviorType.Aggressive, ElementType.Earth, ElementType.Lightning, "BOSS ÚNICO da 1ª Fase: caranguejo cósmico gigante meio biológico, meio cristal, com espadas de guerreiros caídos cravadas nas costas.",
                 D("ore_crystal", 1.00f, 2, 4, 2), D("pot_heal_high", 0.70f, 1, 2, 2), D("pot_mana", 0.55f, 1, 2, 2), D("pot_iron_t1", 0.40f, 1, 1, 2),

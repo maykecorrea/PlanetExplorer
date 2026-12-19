@@ -240,6 +240,9 @@ namespace PlanetDiscover.Presentation
                 case MagicArtEffectPattern.ClockworkAccelerateRings:
                 case MagicArtEffectPattern.TurquoisePetalSanctuary:
                 case MagicArtEffectPattern.SolarGoldPhysicalAegis:
+                case MagicArtEffectPattern.SolarEclipseRestorePillar:
+                case MagicArtEffectPattern.SilverVioletArcaneShell:
+                case MagicArtEffectPattern.PureLightPurifyWave:
                 case MagicArtEffectPattern.JobAegisGuardDome:
                 case MagicArtEffectPattern.MedicMistBurst:
                     return true;

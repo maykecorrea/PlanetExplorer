@@ -2157,9 +2157,18 @@ namespace PlanetDiscover.Presentation
                 {
                     if (dilemma != null && dilemma.PendingReturnToCrashedShip)
                     {
-                        primarySocket = "Socket_CrashedShip";
-                        fallbackSocket = "Socket_PlayerSpawn";
-                        label = "NAVE ACIDENTADA";
+                        if (!dilemma.KorrCityAbandoned)
+                        {
+                            primarySocket = "Dwarf_ReturnByCrashedShip";
+                            fallbackSocket = "Socket_CrashedShip";
+                            label = "FALAR COM O ANÃO";
+                        }
+                        else
+                        {
+                            primarySocket = "Socket_CrashedShip";
+                            fallbackSocket = "Socket_PlayerSpawn";
+                            label = "NAVE ACIDENTADA";
+                        }
                         return true;
                     }
                     bool caveUnlocked = prog != null &&
@@ -2256,7 +2265,9 @@ namespace PlanetDiscover.Presentation
                         primarySocket = "Socket_EntryPortal_FromCenarioB";
                         fallbackSocket = "Socket_CollapsingGallery_Korr";
                         int secs = Mathf.Max(1, Mathf.CeilToInt(dilemma.RemainingEvacuationSeconds));
-                        label = $"SAIR DA CAVERNA ({secs}s)";
+                        int mins = secs / 60;
+                        int rem = secs % 60;
+                        label = $"SAIR DA CAVERNA ({mins:00}:{rem:00})";
                     }
                     else if (dilemma.PendingReturnToCrashedShip)
                     {

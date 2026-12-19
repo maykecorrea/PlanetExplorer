@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Playables;
 
 namespace PlanetDiscover.Presentation
 {
@@ -22,6 +23,12 @@ namespace PlanetDiscover.Presentation
             var fam = GunAnimationRules.FamilyForModelPath(modelPath, itemId, itemName, hasOffhandWeapon);
             if (fam == _gunFamily) return;
             _gunFamily = fam;
+            if (!GunAnimationRules.UsesUpperBodyAimLayer(_gunFamily))
+            {
+                _gunUpperWeight = 0f;
+                if (_graphInitialized && _gunLayer.IsValid())
+                    _gunLayer.SetInputWeight(1, 0f);
+            }
             RefreshGunCombatLocomotion();
         }
 
@@ -47,14 +54,21 @@ namespace PlanetDiscover.Presentation
                 // quadro -> personagem congelado/travando parado com arma de fogo fora de combate (regressão v107).
                 if (!GunAnimationRules.RelaxedIdleNeedsReplay(_gunRelaxedIdleApplied, ReferenceEquals(cur, clip)))
                     return;
-                if (!_gunRelaxedIdleApplied && cur != null && cur != clip)
+                if (!_gunRelaxedIdleApplied && cur != null && cur != clip
+                    && !IsCombatOrGunStanceClipName(GetResourceNameOfClip(cur)))
                     _gunSavedRelaxedIdle = cur;
                 _loadedClips[HeroMotionState.IdleOrStop] = clip;
                 _gunRelaxedIdleApplied = true;
             }
             else if (_gunRelaxedIdleApplied)
             {
-                if (_gunSavedRelaxedIdle != null) _loadedClips[HeroMotionState.IdleOrStop] = _gunSavedRelaxedIdle;
+                if (_gunSavedRelaxedIdle != null && !IsCombatOrGunStanceClipName(GetResourceNameOfClip(_gunSavedRelaxedIdle)))
+                    _loadedClips[HeroMotionState.IdleOrStop] = _gunSavedRelaxedIdle;
+                else
+                {
+                    var fallbackRelaxed = LoadClipByResourceName(ResolveRelaxedIdleClipName());
+                    if (fallbackRelaxed != null) _loadedClips[HeroMotionState.IdleOrStop] = fallbackRelaxed;
+                }
                 _gunSavedRelaxedIdle = null;
                 _gunRelaxedIdleApplied = false;
             }

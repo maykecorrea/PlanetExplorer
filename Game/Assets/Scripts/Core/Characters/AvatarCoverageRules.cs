@@ -387,11 +387,12 @@ namespace PlanetDiscover.Core.Characters
                     sx = Clamp(0.45f * chestWRatio + 0.35f * waistWRatio + 0.20f * shRatio, MinConformalScale, MaxConformalScale);
                     sy = Clamp(torsoHRatio, MinConformalScale, MaxConformalScale);
                     sz = Clamp(0.55f * chestDRatio + 0.45f * waistDRatio, MinConformalScale, MaxConformalScale);
-                    // Damping conformal suave (65% da diferença) para não exagerar proporções da escultura da placa
+                    // Damping conformal suave (65% da diferença) para não exagerar proporções da escultura da placa;
+                    // escala simétrica em torno da coluna sem deslocamento OffsetZ assimétrico (evita descolar costas/lombar).
                     sx = 1f + (sx - 1f) * 0.65f;
                     sy = 1f + (sy - 1f) * 0.55f;
                     sz = 1f + (sz - 1f) * 0.65f;
-                    offZ = Clamp((target.ChestDepthMeters - canonical.ChestDepthMeters) * 0.14f, -MaxDepthOffsetMeters, MaxDepthOffsetMeters);
+                    offZ = 0f;
                     break;
 
                 case EquipmentSlot.LegShinKnee:

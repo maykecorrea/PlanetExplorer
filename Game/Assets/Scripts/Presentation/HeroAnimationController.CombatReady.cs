@@ -16,58 +16,156 @@ namespace PlanetDiscover.Presentation
         /// <summary>True enquanto a guarda de combate está pedida (o clip só aparece no estado parado).</summary>
         public bool CombatReadyIdleActive => _combatReadyIdle;
 
+        /// <summary>True quando o nome de clip pertence a uma guarda/mira de combate ou rifle que jamais pode ficar presa em exploração.</summary>
+        internal static bool IsCombatOrGunStanceClipName(string clipName)
+        {
+            if (string.IsNullOrEmpty(clipName)) return false;
+            if (string.Equals(clipName, HeroCombatReadyRules.GuardClipName, System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clipName, GunAnimationRules.RifleCombatIdleClip, System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clipName, "Rifle_Idle_Espingarda", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clipName, GunAnimationRules.PistolCombatIdleClip, System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clipName, GunAnimationRules.DualPistolCombatIdleClip, System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(clipName, GunAnimationRules.BowCombatIdleClip, System.StringComparison.OrdinalIgnoreCase)
+                || clipName.StartsWith("ClassAnim_Stance_", System.StringComparison.OrdinalIgnoreCase)
+                || clipName.StartsWith("Sword_and_Shield_Pack_sword and shield idle", System.StringComparison.OrdinalIgnoreCase)
+                || clipName.StartsWith("Capoeira_Pack_ginga", System.StringComparison.OrdinalIgnoreCase))
+                return true;
+            return false;
+        }
+
+        /// <summary>Garante que o slot IdleOrStop contenha um clip relaxado de exploração válido (nunca uma pose de rifle/guarda).</summary>
+        private AnimationClip EnsureRelaxedIdleSlotHealthy()
+        {
+            if (_isMonsterHumanoidLocomotion)
+                return _loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var monsterClip) ? monsterClip : null;
+
+            if (_gunRelaxedIdleApplied && _loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var gunRelaxed)
+                && gunRelaxed != null && !IsCombatOrGunStanceClipName(GetResourceNameOfClip(gunRelaxed)))
+                return gunRelaxed;
+
+            if (_arcanaPersonalityActive && _activeArcanaGenderSet != null)
+            {
+                var arcanaClip = LoadClipByResourceName(ResolveArcanaExplorationIdleClipName());
+                if (arcanaClip != null)
+                {
+                    _loadedClips[HeroMotionState.IdleOrStop] = arcanaClip;
+                    return arcanaClip;
+                }
+            }
+
+            if (_loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var cur)
+                && cur != null && !IsCombatOrGunStanceClipName(GetResourceNameOfClip(cur)))
+                return cur;
+
+            var healed = LoadClipByResourceName(ResolveRelaxedIdleClipName());
+            if (healed != null)
+            {
+                _loadedClips[HeroMotionState.IdleOrStop] = healed;
+                return healed;
+            }
+            return cur;
+        }
+
         /// <summary>Liga/desliga a guarda no parado. Idempotente; seguro chamar todo quadro.</summary>
         public void SetCombatReadyIdle(bool on)
         {
-            if (_combatReadyIdle == on) { RefreshGunCombatLocomotion(); return; }
+            if (_combatReadyIdle == on)
+            {
+                RefreshGunCombatLocomotion();
+                if (!on && !IsInCombatStance && !_isMonsterHumanoidLocomotion)
+                    EnsureRelaxedIdleSlotHealthy();
+                return;
+            }
             _combatReadyIdle = on;
             RefreshGunCombatLocomotion();
+
+            // Ao sair de combate, cura o slot IdleOrStop SEMPRE — mesmo se o herói estiver correndo ou terminando uma skill!
+            AnimationClip healedRelaxed = null;
+            if (!on && !IsInCombatStance && !_isMonsterHumanoidLocomotion)
+                healedRelaxed = EnsureRelaxedIdleSlotHealthy();
+
             if (IsDead || !_graphInitialized || CurrentState != HeroMotionState.IdleOrStop) return;
             if (_actionOverrideTimer > 0f || IsTimedActionActive) return;
             AnimationClip clip = null;
             float speed = 1.0f;
-            if (on)
+            if (on || IsInCombatStance)
             {
                 clip = ResolveCombatReadyClip();
-                if (_arcanaPersonalityActive && _activeArcanaGenderSet != null)
+                if (!HasEquippedWeapon && _arcanaPersonalityActive && _activeArcanaGenderSet != null)
                     speed = _activeArcanaGenderSet.CombatStanceSpeed;
+            }
+            else if (_gunRelaxedIdleApplied && healedRelaxed != null)
+            {
+                clip = healedRelaxed;
             }
             else if (_arcanaPersonalityActive && _activeArcanaGenderSet != null)
             {
-                clip = LoadClipByResourceName(ResolveArcanaExplorationIdleClipName());
+                clip = LoadClipByResourceName(ResolveArcanaExplorationIdleClipName()) ?? healedRelaxed;
                 speed = _activeArcanaGenderSet.ExplorationIdleSpeed;
             }
             else
             {
-                _loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out clip);
+                clip = healedRelaxed ?? (_loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var c) ? c : null);
             }
             if (clip == null) return;
             _activeDynamicClipName = GetResourceNameOfClip(clip);
             PlaySpecificClip(clip, speed, instant: false, loop: true,
-                blendSeconds: on ? HeroCombatReadyRules.BlendInSeconds : HeroCombatReadyRules.BlendOutSeconds);
+                blendSeconds: (on || IsInCombatStance) ? HeroCombatReadyRules.BlendInSeconds : HeroCombatReadyRules.BlendOutSeconds);
         }
 
-        /// <summary>Clip de guarda da Classe Arcana ativa ou do estilo de arma (null se nenhum estiver disponível em Resources).</summary>
-        private AnimationClip ResolveCombatReadyClip()
+        /// <summary>
+        /// Resolve o nome do clip de guarda de combate conectado estritamente à arma equipada (nunca sequestrado
+        /// por posturas desarmadas/psiônicas da Classe Arcana). Retorna null quando desarmado.
+        /// </summary>
+        internal string ResolveWeaponBoundCombatStanceClipName()
         {
-            // 1. Armas de fogo: guarda de mira própria (pistola: slot único GunAnimationRules.PistolCombatIdleClip)
             string gunIdle = GunAnimationRules.CombatIdleClip(_gunFamily);
-            if (gunIdle != null)
-            {
-                var gc = LoadClipByResourceName(gunIdle);
-                if (gc != null) return gc;
-            }
+            if (!string.IsNullOrEmpty(gunIdle))
+                return gunIdle;
 
-            // 2. Personalidade da Classe Arcana (Job Class × Sexo): guarda épica única da classe!
-            var arcanaStance = ResolveArcanaCombatStanceClip();
-            if (arcanaStance != null) return arcanaStance;
+            if (!HasEquippedWeapon)
+                return null;
 
-            // 3. Trava anti-cajado-atravessado (22.png): ArcaneStaffOrOrb NUNCA cai em IdleSOLDADOPARADO horizontal!
+            // Cajado/Orbe: sempre postura vertical segura de cajado (nunca mãos nas têmporas nem cajado horizontal)
             if (ActiveWeaponStyle == WeaponMotionStyle.ArcaneStaffOrOrb)
             {
-                var uprightStaff = LoadClipByResourceName(
-                    ArcanaClassAnimationProfileCatalog.ResolveSafeUprightStaffCombatStance(ActiveArcanaClassId, ResolveEffectiveIsFemale()));
-                if (uprightStaff != null) return uprightStaff;
+                return ResolveEffectiveIsFemale()
+                    ? ArcanaClassAnimationProfileCatalog.StanceStaffArcaneF
+                    : ArcanaClassAnimationProfileCatalog.StanceStaffArcaneM;
+            }
+
+            string preset = ActiveWeaponPreset != null ? ActiveWeaponPreset.CombatIdleClip : null;
+            return HeroCombatReadyRules.ResolveClipName(ActiveWeaponStyle, preset);
+        }
+
+        /// <summary>
+        /// Clip de guarda de combate:
+        /// - Com arma equipada: SEMPRE conectado à arma em punho (espada, cajado, machado, arco, pistolas, etc.);
+        /// - Desarmado: usa a guarda de combate da Classe Arcana ativa (ex.: postura marcial/psiônica),
+        ///   nunca caindo em idle de rifle/metralhadora quando não há rifle equipado!
+        /// </summary>
+        private AnimationClip ResolveCombatReadyClip()
+        {
+            if (HasEquippedWeapon)
+            {
+                string weaponStance = ResolveWeaponBoundCombatStanceClipName();
+                var wc = LoadClipByResourceName(weaponStance);
+                if (wc != null) return wc;
+                return LoadClipByResourceName(HeroCombatReadyRules.GuardClipName);
+            }
+
+            // Desarmado: guarda épica única da Classe Arcana (Job Class × Sexo), evitando pose de metralhadora/rifle sem arma
+            var arcanaStance = ResolveArcanaCombatStanceClip();
+            if (arcanaStance != null)
+            {
+                string arcName = GetResourceNameOfClip(arcanaStance);
+                if (_gunFamily == GunFamily.Rifle
+                    || (!string.Equals(arcName, GunAnimationRules.RifleCombatIdleClip, System.StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(arcName, ArcanaClassAnimationProfileCatalog.StanceTacticalAimM, System.StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(arcName, ArcanaClassAnimationProfileCatalog.StanceTacticalAimF, System.StringComparison.OrdinalIgnoreCase)))
+                {
+                    return arcanaStance;
+                }
             }
 
             string preset = ActiveWeaponPreset != null ? ActiveWeaponPreset.CombatIdleClip : null;

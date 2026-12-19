@@ -1,11 +1,12 @@
 /* ============================================================================
- * Planet Discover — BARRA DE NAVEGAÇÃO CÓSMICA COMPACTA AAA (HEADER V3)
- * Arte panorâmica ultra-slim sem asas laterais desperdiçadas (97,8% área útil)
- * e perfil baixo (54px) para acomodar 8–10+ abas sem truncamento ("PROFISSÕES"):
- *   - frame_character_nav_bridge.png  (Ponte cósmica compacta 2048×92 · sem asas largas)
- *   - frame_nav_tab_active_crest.png  (Crista iluminada 512×108 encaixada por dentro)
+ * Planet Discover — BARRA DE NAVEGAÇÃO CÓSMICA COMPACTA AAA (HEADER V4)
+ * Arte panorâmica full-height (2048×96 · 21,33:1 · zero espaço morto vertical)
+ * e perfil equilibrado (60px / abas 48px) para 8–10+ abas perfeitamente alinhadas:
+ *   - frame_character_nav_bridge.png  (Ponte cósmica full-height 2048×96 RGBA)
+ *   - frame_nav_tab_active_crest.png  (Crista iluminada slim-border 512×108 RGBA)
  *   - 8 ícones quadrados 256×256 unificados (ouro envelhecido + obsidiana + ciano)
- * 100% blindado contra .pd-root Button (11), .pd-tabs-bar (10) e .pd-tab-btn-active (10)!
+ * 100% blindado contra .pd-root Button / :hover / :active / :focus,
+ * .pd-inventory-sidebar .pd-tab-btn e margens padrão do Unity Label!
  * ============================================================================ */
 
 #character_tabs_shortcut_row {
@@ -13,14 +14,14 @@
     flex-direction: row;
     align-items: center;
     flex-shrink: 0;
-    min-height: 54px;
-    height: 54px;
-    margin-top: 1px;
-    margin-bottom: 4px;
-    padding-top: 5px;
-    padding-bottom: 5px;
-    padding-left: 1.1%;
-    padding-right: 1.1%;
+    min-height: 60px;
+    height: 60px;
+    margin-top: 2px;
+    margin-bottom: 6px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    padding-left: 1.6%;
+    padding-right: 1.6%;
     overflow: visible;
     background-color: rgba(0, 0, 0, 0);
 }
@@ -28,9 +29,9 @@
 .pd-navbridge-art {
     position: absolute;
     left: 0;
-    top: -2px;
+    top: 0;
     right: 0;
-    bottom: -2px;
+    bottom: 0;
     background-size: 100% 100%;
     background-position: center;
     background-repeat: no-repeat;
@@ -38,34 +39,39 @@
 
 .pd-navbridge-energy-rail {
     position: absolute;
-    left: 1.1%;
-    top: 3px;
-    right: 1.1%;
-    bottom: 3px;
+    left: 1.6%;
+    top: 4px;
+    right: 1.6%;
+    bottom: 4px;
 }
 
-/* Container transparente — ocupa 97,8% da barra (suporta 8 a 10+ abas sem truncar) */
+/* Container transparente — ocupa 96,8% úteis entre as pontas cristalinas da ponte */
 #character_tabs_shortcut_row #character_sidebar_tabs.pd-tabs-bar {
     flex-direction: row;
     flex-wrap: nowrap;
     justify-content: space-between;
-    align-items: stretch;
+    align-items: center;
     flex-grow: 1;
     flex-shrink: 1;
     min-width: 0;
+    height: 48px;
+    min-height: 48px;
     margin-top: 0;
     margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 0;
     padding-top: 0;
     padding-bottom: 0;
-    padding-left: 1px;
-    padding-right: 1px;
+    padding-left: 2px;
+    padding-right: 2px;
     background-color: rgba(0, 0, 0, 0);
     border-width: 0;
+    border-color: rgba(0, 0, 0, 0);
     border-radius: 0;
     overflow: visible;
 }
 
-/* Cada aba compacta flutuando integrada ao canal abissal da ponte */
+/* Cada aba centralizada vertical e horizontalmente dentro do canal abissal */
 #character_tabs_shortcut_row Button.pd-tab-btn {
     position: relative;
     flex-direction: row;
@@ -75,50 +81,69 @@
     flex-shrink: 1;
     flex-basis: 0;
     min-width: 0;
-    min-height: 44px;
-    height: 44px;
+    min-height: 48px;
+    height: 48px;
     margin-top: 0;
     margin-bottom: 0;
-    margin-left: 1px;
-    margin-right: 1px;
-    padding-top: 1px;
-    padding-bottom: 1px;
-    padding-left: 3px;
-    padding-right: 3px;
+    margin-left: 2px;
+    margin-right: 2px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 6px;
+    padding-right: 6px;
     border-width: 0;
+    border-color: rgba(0, 0, 0, 0);
     border-radius: 0;
     background-color: rgba(0, 0, 0, 0);
-    background-size: 100% 100%;
-    background-position: center;
-    background-repeat: no-repeat;
+    background-image: none;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: none;
     overflow: visible;
-    transition-property: scale, translate;
-    transition-duration: 0.14s, 0.14s;
+    transition-property: scale;
+    transition-duration: 0.14s;
+}
+
+/* Blindagem total contra .pd-root Button:hover / :active / :focus (sem bloco quadrado nem salto Y) */
+#character_tabs_shortcut_row Button.pd-tab-btn:hover,
+#character_tabs_shortcut_row Button.pd-tab-btn:active,
+#character_tabs_shortcut_row Button.pd-tab-btn:focus {
+    background-color: rgba(0, 0, 0, 0);
+    background-image: none;
+    border-width: 0;
+    border-color: rgba(0, 0, 0, 0);
+    translate: 0 0;
+    text-shadow: none;
 }
 
 #character_tabs_shortcut_row Button.pd-tab-btn:hover {
-    background-color: rgba(0, 0, 0, 0);
-    scale: 1.02 1.02;
-}
-
-#character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active {
-    background-color: rgba(0, 0, 0, 0);
-    border-width: 0;
-    translate: 0 0;
-}
-
-#character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active:hover {
-    background-color: rgba(0, 0, 0, 0);
     scale: 1.015 1.015;
 }
 
-/* Crista encaixada por dentro dos trilhos ciano da barra (nunca sobrepõe as bordas externas) */
+#character_tabs_shortcut_row Button.pd-tab-btn:active {
+    scale: 0.99 0.99;
+}
+
+#character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active,
+#character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active:hover,
+#character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active:active,
+#character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active:focus {
+    background-color: rgba(0, 0, 0, 0);
+    background-image: none;
+    border-width: 0;
+    border-color: rgba(0, 0, 0, 0);
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: none;
+}
+
+/* Crista iluminada da aba ativa — ocupa 100% da aba (48px) com bordas finas e folga interna total */
 .pd-navbridge-tab-crest {
     position: absolute;
     left: 0;
-    top: 1px;
+    top: 0;
     right: 0;
-    bottom: 1px;
+    bottom: 0;
     background-size: 100% 100%;
     background-position: center;
     background-repeat: no-repeat;
@@ -131,23 +156,37 @@
 
 .pd-navbridge-tab-icon-wrap {
     position: relative;
-    margin-right: 4px;
+    margin-right: 7px;
     flex-shrink: 0;
+    align-self: center;
     overflow: visible;
     transition-property: scale;
     transition-duration: 0.14s;
 }
 
 #character_tabs_shortcut_row Button.pd-tab-btn:hover .pd-navbridge-tab-icon-wrap {
-    scale: 1.06 1.06;
+    scale: 1.05 1.05;
 }
 
 #character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active .pd-navbridge-tab-icon-wrap {
-    scale: 1.07 1.07;
+    scale: 1.04 1.04;
+}
+
+#character_tabs_shortcut_row #character_tab_text_col {
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    align-self: center;
+    margin: 0;
+    padding: 0;
+    flex-shrink: 1;
+    min-width: 0;
 }
 
 #character_tabs_shortcut_row Label#character_tab_label {
-    letter-spacing: 0.12px;
+    margin: 0;
+    padding: 0;
+    letter-spacing: 0.25px;
     -unity-font-style: bold;
     white-space: nowrap;
     -unity-text-align: middle-left;
@@ -158,13 +197,18 @@
 }
 
 #character_tabs_shortcut_row Label#character_tab_subtitle {
-    font-size: 9.5px;
-    letter-spacing: 0.1px;
+    font-size: 10px;
+    margin-top: 1px;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 0;
+    padding: 0;
+    letter-spacing: 0.12px;
+    -unity-font-style: normal;
     white-space: nowrap;
     -unity-text-align: middle-left;
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 100%;
-    margin-top: 0;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
 }

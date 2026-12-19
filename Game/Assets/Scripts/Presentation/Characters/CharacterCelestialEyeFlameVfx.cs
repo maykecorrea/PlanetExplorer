@@ -76,9 +76,9 @@ namespace PlanetDiscover.Presentation.Characters
         private CelestialEyeFlameArchetype _archetype = CelestialEyeFlameArchetype.None;
         private Transform _headBone;
         private GameObject _vfxRoot;
-        private Light _browLight;
-        private float _baseLightIntensity;
-        private ParticleSystem _emberPs;
+        private float _appliedCorneaIntensity;
+        private float _appliedWispIntensity;
+        private readonly List<ParticleSystem> _eyeParticleStreams = new List<ParticleSystem>(2);
         private int _lastSyncedLayer = -1;
         private bool _built;
 
@@ -88,6 +88,10 @@ namespace PlanetDiscover.Presentation.Characters
         public CelestialEyeFlameArchetype Archetype => _archetype;
         public bool IsBuilt => _built && _vfxRoot != null;
         public int ActiveFlameRendererCount => _slots.Count;
+        public int EyeParticleStreamCount => _eyeParticleStreams.Count;
+        public float CorneaIntensity => _appliedCorneaIntensity;
+        public float WispIntensity => _appliedWispIntensity;
+        public bool HasBrowPointLight => _vfxRoot != null && _vfxRoot.GetComponentInChildren<Light>(true) != null;
 
         /// <summary>
         /// Identifica se o personagem instanciado é Kael (<see cref="CelestialEyeFlameArchetype.KaelSolarGold"/>)
@@ -198,14 +202,6 @@ namespace PlanetDiscover.Presentation.Characters
                 slot.Mpb.SetFloat(PropCustomTime, t);
                 slot.Renderer.SetPropertyBlock(slot.Mpb);
             }
-
-            if (_browLight != null)
-            {
-                float organicPulse = 1f
-                    + 0.055f * Mathf.Sin(t * 6.4f + 0.4f)
-                    + 0.035f * Mathf.Sin(t * 12.1f + 1.9f);
-                _browLight.intensity = _baseLightIntensity * organicPulse;
-            }
         }
 
         private void OnDestroy()
@@ -216,6 +212,7 @@ namespace PlanetDiscover.Presentation.Characters
         private void CleanupBuiltObjects()
         {
             _slots.Clear();
+            _eyeParticleStreams.Clear();
             if (_vfxRoot != null)
             {
                 if (Application.isPlaying) Destroy(_vfxRoot);
@@ -231,8 +228,8 @@ namespace PlanetDiscover.Presentation.Characters
                 }
             }
             _ownedMaterials.Clear();
-            _browLight = null;
-            _emberPs = null;
+            _appliedCorneaIntensity = 0f;
+            _appliedWispIntensity = 0f;
             _built = false;
         }
 
@@ -266,62 +263,65 @@ namespace PlanetDiscover.Presentation.Characters
             // Mantém filhos diretamente em metros reais (compensa automaticamente escala 0,01 / 0,0094 do osso Mixamo!)
             _vfxRoot.transform.localScale = Vector3.one * unitsPerMeter;
 
-            // Resolve paletas & dimensões ultra-sutis e limpas
-            Color coreCol, flameCol, tipCol, lightCol, emberStartCol, emberEndCol;
+            // Paletas ricas em cor (sem branco estourado!) e dimensões delicadas estritamente na órbita ocular.
+            // ZERO PointLight na ponte nasal (evita 100% o efeito "farol de carro" de queda 1/d² no rosto em URP).
+            Color coreCol, flameCol, tipCol, emberStartCol, emberMidCol, emberEndCol;
             Vector3 leftEye, rightEye;
             bool includeThirdEye;
             float corneaW, corneaH, wispW, wispH, corneaIntensity, wispIntensity, sweepAngleDeg;
 
             if (_archetype == CelestialEyeFlameArchetype.KaelSolarGold)
             {
-                // Kael: ouro solar celestial ultra-limpo — núcleo champanhe-ouro, corpo ouro líquido, pontas âmbar etéreo
-                coreCol = new Color(1.00f, 0.96f, 0.78f, 1f);
-                flameCol = new Color(1.00f, 0.74f, 0.18f, 1f);
-                tipCol = new Color(0.88f, 0.42f, 0.05f, 1f);
-                lightCol = new Color(1.00f, 0.78f, 0.28f, 1f);
-                emberStartCol = new Color(1.00f, 0.88f, 0.48f, 0.64f);
-                emberEndCol = new Color(0.95f, 0.46f, 0.06f, 0f);
+                // Kael: energia dourada sutil nos olhos + partículas leves flutuando para fora (zero estouro branco)
+                coreCol = new Color(1.00f, 0.90f, 0.56f, 1f);
+                flameCol = new Color(0.98f, 0.68f, 0.16f, 1f);
+                tipCol = new Color(0.82f, 0.38f, 0.05f, 1f);
+                emberStartCol = new Color(1.00f, 0.86f, 0.42f, 0.72f);
+                emberMidCol = new Color(1.00f, 0.68f, 0.18f, 0.52f);
+                emberEndCol = new Color(0.92f, 0.44f, 0.06f, 0f);
 
                 leftEye = KaelLeftEyeMeters;
                 rightEye = KaelRightEyeMeters;
                 includeThirdEye = true;
 
-                corneaW = 0.036f;
-                corneaH = 0.017f;
-                wispW = 0.028f;
-                wispH = 0.036f;
-                corneaIntensity = 0.44f;
-                wispIntensity = 0.49f;
-                sweepAngleDeg = 46f;
-                _baseLightIntensity = 0.32f;
+                corneaW = 0.022f;
+                corneaH = 0.0095f;
+                wispW = 0.015f;
+                wispH = 0.021f;
+                corneaIntensity = 0.16f;
+                wispIntensity = 0.14f;
+                sweepAngleDeg = 48f;
             }
             else
             {
-                // Valerius Korr: fogo espectral azul-celeste limpo — núcleo gelo-celeste, corpo ciano elétrico, pontas safira
-                coreCol = new Color(0.88f, 0.98f, 1.00f, 1f);
-                flameCol = new Color(0.20f, 0.78f, 1.00f, 1f);
-                tipCol = new Color(0.06f, 0.34f, 0.94f, 1f);
-                lightCol = new Color(0.28f, 0.78f, 1.00f, 1f);
-                emberStartCol = new Color(0.68f, 0.95f, 1.00f, 0.68f);
-                emberEndCol = new Color(0.08f, 0.38f, 0.96f, 0f);
+                // Valerius Korr: energia espectral azul-celeste limpa nas fendas oculares + partículas leves
+                coreCol = new Color(0.64f, 0.92f, 1.00f, 1f);
+                flameCol = new Color(0.16f, 0.72f, 1.00f, 1f);
+                tipCol = new Color(0.05f, 0.30f, 0.88f, 1f);
+                emberStartCol = new Color(0.56f, 0.92f, 1.00f, 0.74f);
+                emberMidCol = new Color(0.20f, 0.72f, 1.00f, 0.52f);
+                emberEndCol = new Color(0.06f, 0.34f, 0.92f, 0f);
 
                 leftEye = KorrLeftEyeMeters;
                 rightEye = KorrRightEyeMeters;
                 includeThirdEye = false;
 
-                corneaW = 0.044f;
-                corneaH = 0.019f;
-                wispW = 0.034f;
-                wispH = 0.041f;
-                corneaIntensity = 0.52f;
-                wispIntensity = 0.55f;
+                corneaW = 0.028f;
+                corneaH = 0.011f;
+                wispW = 0.018f;
+                wispH = 0.024f;
+                corneaIntensity = 0.20f;
+                wispIntensity = 0.17f;
                 sweepAngleDeg = 50f;
-                _baseLightIntensity = 0.38f;
             }
 
-            Material flameMat = CreateEyeFlameMaterial(coreCol, flameCol, tipCol);
+            _appliedCorneaIntensity = corneaIntensity;
+            _appliedWispIntensity = wispIntensity;
 
-            // Olho Esquerdo (canto externo em -X -> flui suave para cima-esquerda rumo à têmpora)
+            Material flameMat = CreateEyeFlameMaterial(coreCol, flameCol, tipCol);
+            Material particleMat = CreateEmberParticleMaterial();
+
+            // Olho Esquerdo (canto externo em -X -> energia sutil + partículas leves saindo para cima-esquerda)
             BuildSingleEyeCluster(
                 "LeftEye",
                 leftEye,
@@ -332,8 +332,14 @@ namespace PlanetDiscover.Presentation.Characters
                 sweepAngleDeg,
                 phaseSeed: 0.37f,
                 flameMat);
+            BuildEyeEnergyParticleStream(
+                "LeftEyeEnergyParticles",
+                leftEye + new Vector3(-0.008f, 0.001f, 0.004f),
+                outwardSign: -1f,
+                emberStartCol, emberMidCol, emberEndCol,
+                particleMat);
 
-            // Olho Direito (canto externo em +X -> flui suave para cima-direita rumo à têmpora)
+            // Olho Direito (canto externo em +X -> energia sutil + partículas leves saindo para cima-direita)
             BuildSingleEyeCluster(
                 "RightEye",
                 rightEye,
@@ -344,31 +350,29 @@ namespace PlanetDiscover.Presentation.Characters
                 sweepAngleDeg,
                 phaseSeed: 2.83f,
                 flameMat);
+            BuildEyeEnergyParticleStream(
+                "RightEyeEnergyParticles",
+                rightEye + new Vector3(+0.008f, 0.001f, 0.004f),
+                outwardSign: +1f,
+                emberStartCol, emberMidCol, emberEndCol,
+                particleMat);
 
-            // Aura serena e centralizada na gema dourada do 3º olho do Kael (limpa, sem chama vertical excessiva)
+            // Brilho discreto na gema dourada do 3º olho do Kael (sem jamais se fundir aos olhos)
             if (includeThirdEye)
             {
                 CreateFlameQuad(
                     "ThirdEyeAura",
                     _vfxRoot.transform,
-                    KaelThirdEyeMeters + new Vector3(0f, 0f, 0.003f),
+                    KaelThirdEyeMeters + new Vector3(0f, 0f, 0.0025f),
                     Quaternion.Euler(0f, 180f, 0f),
-                    new Vector3(0.020f, 0.030f, 1f),
+                    new Vector3(0.011f, 0.015f, 1f),
                     flameMat,
                     isCorneaGlow: true,
-                    intensity: 0.34f,
+                    intensity: 0.11f,
                     driftDir: 0f,
                     phaseOffset: 5.11f,
                     useBottomPivot: false);
             }
-
-            // Micro-centelhas etéreas ultra-finas subindo suavemente dos cantos dos olhos
-            Vector3 eyeMid = (leftEye + rightEye) * 0.5f;
-            float halfEyeSpan = Mathf.Max(0.026f, Mathf.Abs(rightEye.x - leftEye.x) * 0.5f);
-            BuildSubtleEyeEmbers(eyeMid + new Vector3(0f, 0.006f, 0.006f), halfEyeSpan, emberStartCol, emberEndCol);
-
-            // Micro PointLight suave na frente da ponte nasal (banha levemente sobrancelhas, têmporas e borda do elmo)
-            BuildBrowMicroLight(eyeMid + new Vector3(0f, 0.008f, 0.058f), lightCol);
 
             _built = true;
         }
@@ -393,12 +397,12 @@ namespace PlanetDiscover.Presentation.Characters
             anchor.transform.localRotation = Quaternion.identity;
             anchor.transform.localScale = Vector3.one;
 
-            // 1) Brilho suave de fogo vivo em toda a fenda ocular (funciona com ou sem HDR Bloom)
+            // 1) Brilho contido na fenda ocular (mantém cor dourada/celeste sem clarear o rosto)
             CreateFlameQuad(
                 prefix + "_CorneaGlow",
                 anchor.transform,
-                new Vector3(0f, 0f, 0.0035f),
-                Quaternion.Euler(0f, 180f + outwardSign * 10f, outwardSign * 5f),
+                new Vector3(0f, 0f, 0.003f),
+                Quaternion.Euler(0f, 180f + outwardSign * 8f, outwardSign * 4f),
                 new Vector3(corneaW, corneaH, 1f),
                 sharedMat,
                 isCorneaGlow: true,
@@ -407,31 +411,30 @@ namespace PlanetDiscover.Presentation.Characters
                 phaseOffset: phaseSeed,
                 useBottomPivot: false);
 
-            // 2) Rastro principal de fogo etéreo varrendo elegantemente para o canto externo/têmpora
-            //    Com Y=180°, rotação Z = +outwardSign * sweepAngleDeg inclina o topo (+Y local) PARA FORA (templos)!
+            // 2) Filamento sutil de energia escapando pelo canto externo do olho rumo à têmpora
             CreateFlameQuad(
                 prefix + "_FlameWispA",
                 anchor.transform,
-                new Vector3(outwardSign * (corneaW * 0.24f), -0.0015f, 0.0045f),
+                new Vector3(outwardSign * (corneaW * 0.28f), -0.001f, 0.0038f),
                 Quaternion.Euler(-6f, 180f + outwardSign * 16f, outwardSign * sweepAngleDeg),
                 new Vector3(wispW, wispH, 1f),
                 sharedMat,
                 isCorneaGlow: false,
                 intensity: wispIntensity,
-                driftDir: -outwardSign * 0.22f,
+                driftDir: -outwardSign * 0.24f,
                 phaseOffset: phaseSeed + 0.65f,
                 useBottomPivot: true);
 
-            // 3) Segunda lâmina cruzada em profundidade (~32° de giro em Y) para leitura volumétrica limpa em 3/4 e perfil
+            // 3) Segunda lâmina cruzada ainda mais delicada para leitura limpa em 3/4 e perfil
             CreateFlameQuad(
                 prefix + "_FlameWispB",
                 anchor.transform,
-                new Vector3(outwardSign * (corneaW * 0.16f), 0.0005f, 0.0038f),
+                new Vector3(outwardSign * (corneaW * 0.20f), 0.0005f, 0.0032f),
                 Quaternion.Euler(-4f, 180f - outwardSign * 22f, outwardSign * (sweepAngleDeg * 0.72f)),
-                new Vector3(wispW * 0.84f, wispH * 0.76f, 1f),
+                new Vector3(wispW * 0.80f, wispH * 0.72f, 1f),
                 sharedMat,
                 isCorneaGlow: false,
-                intensity: wispIntensity * 0.56f,
+                intensity: wispIntensity * 0.48f,
                 driftDir: outwardSign * 0.16f,
                 phaseOffset: phaseSeed + 1.92f,
                 useBottomPivot: true);
@@ -484,13 +487,20 @@ namespace PlanetDiscover.Presentation.Characters
             });
         }
 
-        private void BuildSubtleEyeEmbers(Vector3 localPos, float halfEyeSpan, Color startCol, Color endCol)
+        private void BuildEyeEnergyParticleStream(
+            string goName,
+            Vector3 localPos,
+            float outwardSign,
+            Color startCol,
+            Color midCol,
+            Color endCol,
+            Material sharedParticleMat)
         {
-            var go = new GameObject("EyeMicroEmbers");
+            var go = new GameObject(goName);
             go.transform.SetParent(_vfxRoot.transform, false);
             go.transform.localPosition = localPos;
-            // Aponta o eixo Z da emissão para cima (+Y do rosto) para centelhas subirem suavemente
-            go.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            // Direciona suavemente para cima e para a têmpora externa de cada olho
+            go.transform.localRotation = Quaternion.Euler(-66f, outwardSign * 36f, 0f);
             go.transform.localScale = Vector3.one;
 
             var ps = go.AddComponent<ParticleSystem>();
@@ -499,24 +509,27 @@ namespace PlanetDiscover.Presentation.Characters
             var main = ps.main;
             main.loop = true;
             main.duration = 2.0f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.78f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.026f, 0.056f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.0014f, 0.0028f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 0.95f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.075f, 0.155f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.0045f, 0.0090f);
             main.startColor = startCol;
-            main.maxParticles = 12;
-            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.maxParticles = 14;
+            main.simulationSpace = Application.isPlaying
+                ? ParticleSystemSimulationSpace.World
+                : ParticleSystemSimulationSpace.Local;
             main.scalingMode = ParticleSystemScalingMode.Hierarchy;
             main.useUnscaledTime = true;
             main.playOnAwake = true;
 
             var emission = ps.emission;
             emission.enabled = true;
-            emission.rateOverTime = 5.0f;
+            emission.rateOverTime = 8.0f;
 
             var shape = ps.shape;
             shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(halfEyeSpan * 2.15f, 0.008f, 0.006f);
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 18f;
+            shape.radius = 0.0045f;
 
             var colLife = ps.colorOverLifetime;
             colLife.enabled = true;
@@ -525,14 +538,14 @@ namespace PlanetDiscover.Presentation.Characters
                 new[]
                 {
                     new GradientColorKey(startCol, 0f),
-                    new GradientColorKey(Color.Lerp(startCol, endCol, 0.55f), 0.55f),
+                    new GradientColorKey(midCol, 0.48f),
                     new GradientColorKey(endCol, 1f)
                 },
                 new[]
                 {
                     new GradientAlphaKey(0f, 0f),
-                    new GradientAlphaKey(0.85f, 0.18f),
-                    new GradientAlphaKey(0.45f, 0.65f),
+                    new GradientAlphaKey(0.74f, 0.16f),
+                    new GradientAlphaKey(0.42f, 0.62f),
                     new GradientAlphaKey(0f, 1f)
                 });
             colLife.color = new ParticleSystem.MinMaxGradient(grad);
@@ -540,16 +553,17 @@ namespace PlanetDiscover.Presentation.Characters
             var sizeLife = ps.sizeOverLifetime;
             sizeLife.enabled = true;
             var curve = new AnimationCurve(
-                new Keyframe(0f, 0.45f),
-                new Keyframe(0.22f, 1.0f),
-                new Keyframe(1f, 0.08f));
+                new Keyframe(0f, 0.40f),
+                new Keyframe(0.20f, 1.00f),
+                new Keyframe(0.70f, 0.55f),
+                new Keyframe(1f, 0.05f));
             sizeLife.size = new ParticleSystem.MinMaxCurve(1f, curve);
 
             var noise = ps.noise;
             noise.enabled = true;
-            noise.strength = 0.018f;
-            noise.frequency = 2.6f;
-            noise.scrollSpeed = 0.85f;
+            noise.strength = 0.032f;
+            noise.frequency = 2.4f;
+            noise.scrollSpeed = 0.90f;
             noise.quality = ParticleSystemNoiseQuality.Low;
 
             var pr = go.GetComponent<ParticleSystemRenderer>();
@@ -558,28 +572,11 @@ namespace PlanetDiscover.Presentation.Characters
                 pr.renderMode = ParticleSystemRenderMode.Billboard;
                 pr.shadowCastingMode = ShadowCastingMode.Off;
                 pr.receiveShadows = false;
-                pr.sharedMaterial = CreateEmberParticleMaterial(startCol);
+                pr.sharedMaterial = sharedParticleMat;
             }
 
             ps.Play();
-            _emberPs = ps;
-        }
-
-        private void BuildBrowMicroLight(Vector3 localPos, Color lightCol)
-        {
-            var go = new GameObject("EyeBrowMicroLight");
-            go.transform.SetParent(_vfxRoot.transform, false);
-            go.transform.localPosition = localPos;
-            go.transform.localRotation = Quaternion.identity;
-
-            var l = go.AddComponent<Light>();
-            l.type = LightType.Point;
-            l.color = lightCol;
-            l.range = 0.42f;
-            l.intensity = _baseLightIntensity;
-            l.shadows = LightShadows.None;
-            l.renderMode = LightRenderMode.Auto;
-            _browLight = l;
+            _eyeParticleStreams.Add(ps);
         }
 
         private void ComputeHeadLocalBasis(
@@ -657,12 +654,6 @@ namespace PlanetDiscover.Presentation.Characters
 
             _lastSyncedLayer = targetLayer;
             SetLayerRecursive(_vfxRoot.transform, targetLayer);
-
-            if (_browLight != null)
-            {
-                // Em câmeras isoladas (camada > 0, ex.: Formação/Ficha/Retrato), restringe a luz à camada do palco!
-                _browLight.cullingMask = targetLayer == 0 ? ~0 : (1 << targetLayer);
-            }
         }
 
         private static void SetLayerRecursive(Transform t, int layer)
@@ -728,20 +719,22 @@ namespace PlanetDiscover.Presentation.Characters
             return mat;
         }
 
-        private Material CreateEmberParticleMaterial(Color tint)
+        private Material CreateEmberParticleMaterial()
         {
             Shader sh = ResolveParticleShader();
-            var mat = new Material(sh) { name = $"PD_EyeEmber_{_archetype}" };
+            var mat = new Material(sh) { name = $"PD_EyeEnergyMote_{_archetype}" };
             Texture2D tex = GetSharedSoftSparkTexture();
             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
             if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
             if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f); // Additive
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f); // Alpha blend: partículas leves que nunca somam branco
             if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)BlendMode.One);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
             if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
             mat.renderQueue = (int)RenderQueue.Transparent + 26;
             _ownedMaterials.Add(mat);
             return mat;

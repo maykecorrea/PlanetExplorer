@@ -1031,12 +1031,44 @@ namespace PlanetDiscover.Backend
         public void RecalculateInventoryMaxWeight()
         {
             if (Inventory == null) return;
+            if (Inventory.InfiniteBackpack)
+            {
+                Inventory.MaxSlots = Math.Max(Inventory.MaxSlots, QaSandboxAccountGrantRules.InfiniteMaxSlots);
+                Inventory.MaxWeight = Math.Max(Inventory.MaxWeight, QaSandboxAccountGrantRules.InfiniteMaxWeight);
+                return;
+            }
             var leader = PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
             int str = leader != null ? leader.Strength : CombatUnitState.BaseAttributeBaseline;
             int sta = leader != null ? leader.Stamina : CombatUnitState.BaseAttributeBaseline;
             int bpTier = MedicalBackpack != null ? MedicalBackpack.Tier : 1;
             int siloLv = Upgrades != null ? Upgrades.SiloLevel : 1;
             Inventory.MaxWeight = InventorySystem.ComputeMaxWeight(str, sta, bpTier, siloLv);
+        }
+
+        /// <summary>
+        /// Aplica o pacote completo de testes QA (todas as classes, mochila infinita, todas as armas/armaduras, 9.999.999 Soberanos/Status/JB).
+        /// </summary>
+        public QaSandboxGrantSummary ApplyQaSandboxGrant(bool autoPersist = true)
+        {
+            var summary = QaSandboxAccountGrantRules.ApplyQaSandboxGrant(Inventory, SideQuests, PlayerSquad, ReserveSquad);
+            RecalculateInventoryMaxWeight();
+            if (autoPersist)
+                TryAutoPersistActiveCampaignSlot();
+            Log($"[QA] Conta sandbox aplicada: +{summary.ClassesUnlocked} classes, +{summary.EquipmentAdded} equipamentos ({summary.TotalEquipmentCatalogCount} no catálogo), Mochila ∞, {summary.Gold:N0} SOB / {summary.StatPoints:N0} Status / {summary.JobPoints:N0} JB.");
+            OnStateChanged?.Invoke();
+            return summary;
+        }
+
+        /// <summary>
+        /// Garante que a conta QA autorizada (2@gmail.com) receba o pacote completo automaticamente ao carregar/logar.
+        /// </summary>
+        public bool TryAutoApplyQaSandboxGrantForSignedInAccount(bool autoPersist = true)
+        {
+            string email = VpsAccountBackend.ActiveBackend != null ? VpsAccountBackend.ActiveBackend.ActiveRemoteEmail : null;
+            if (!QaSandboxAccountGrantRules.IsQaTesterEmail(email))
+                return false;
+            ApplyQaSandboxGrant(autoPersist);
+            return true;
         }
 
         public ActionResult SpendHeroAttributePoint(string unitId, CoreAttributeType attr)
@@ -1840,14 +1872,19 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Registra a coleta do Cristal Flutuante (Fragmento 1/7 — Cristal da Matéria) no Cenário B de Khar-Dûn,
-        /// sincronizando MainStory, gemas da Espada do Destino e HUD de missões imediatamente.
+        /// Registra a coleta do Cristal Flutuante Verde (Cristal da Gênese Viva — <c>relic_cristal_genese_viva</c>)
+        /// no Altar do Cenário B de Khar-Dûn, desbloqueando a habilidade Raízes da Gênese e sincronizando MainStory e HUD.
         /// </summary>
         public void RecordCenarioBFloatingCrystalCollected()
         {
             if (Chapter01Trilogy == null) Chapter01Trilogy = new Chapter01TrilogyProgressState();
             Chapter01Trilogy.CenarioBCrystalBridgeMaterialized = true;
             Chapter01Trilogy.CollectCenarioBFloatingCrystal();
+            var protagonist = (PlayerSquad != null && PlayerSquad.Count > 0) ? PlayerSquad[0] : null;
+            if (protagonist != null)
+                GenesisRootsSkill.GrantFromCenarioBPedestal(protagonist, Inventory);
+            else if (Inventory != null && Inventory.GetCount(GenesisRootsSkill.RelicItemId) <= 0)
+                Inventory.AddItem(GenesisRootsSkill.RelicItemId, 1);
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: true);
             OnStateChanged?.Invoke();
         }
@@ -4998,7 +5035,9 @@ namespace PlanetDiscover.Backend
                 return false;
 
             TreasureChests.AddPendingDynamicChest(spawnedChest);
-            string rankTag = rank == MonsterCombatRank.UniqueBoss ? "CHEFE (100%)" : "GENERAL (1%)";
+            string rankTag = rank == MonsterCombatRank.UniqueBoss
+                ? "CHEFE (100%)"
+                : (deterministicRoll01.HasValue && deterministicRoll01.Value <= 0.0 ? "MINI-CHEFE (100%)" : "GENERAL (1%)");
             Log($"👑 SUPER BAÚ DO TESOURO DROPADO [{rankTag}] por {spawnedChest.SourceEnemyName}! Clique no Super Baú brilhante para abrir (3× chance de raridade)!");
             OnSuperChestDropped?.Invoke(spawnedChest);
             OnStateChanged?.Invoke();
@@ -8355,25 +8394,40 @@ namespace PlanetDiscover.Backend
         /// <summary>
         /// Cristais do Destino como gemas: garante na bolsa todo cristal que a história já concedeu (idempotente, saves antigos
         /// migram no load) e aplica a unicidade (no máximo 1 cópia somando bolsa + encaixes de todos os heróis).
+        /// Quando o Cristal Flutuante Verde do Cenário B de Khar-Dûn foi coletado, garante o Cristal da Gênese Viva
+        /// (<c>relic_cristal_genese_viva</c>) e suprime <c>crystal_01_materia</c> da bolsa.
         /// </summary>
         public DestinyCrystalGems.StorySyncReport SyncDestinyCrystalGems()
         {
             var units = new List<CombatUnitState>();
             if (PlayerSquad != null) units.AddRange(PlayerSquad);
             if (ReserveSquad != null) units.AddRange(ReserveSquad);
-            return DestinyCrystalGems.SyncWithStory(MainStory, Inventory, units);
+
+            bool cenarioBCollected = Chapter01Trilogy != null && Chapter01Trilogy.CenarioBFloatingCrystalCollected;
+            if (cenarioBCollected && units.Count > 0)
+                GenesisRootsSkill.GrantFromCenarioBPedestal(units[0], Inventory);
+
+            bool suppressMatterCrystal = cenarioBCollected
+                || (Inventory != null && Inventory.GetCount(GenesisRootsSkill.RelicItemId) > 0);
+            if (!suppressMatterCrystal)
+            {
+                for (int i = 0; i < units.Count; i++)
+                    if (GenesisRootsSkill.IsUnlocked(units[i])) { suppressMatterCrystal = true; break; }
+            }
+
+            return DestinyCrystalGems.SyncWithStory(MainStory, Inventory, units, suppressMatterCrystalForGenesis: suppressMatterCrystal);
         }
 
         /// <summary>
         /// Itens históricos perdidos por versões antigas (antes da camada HISTÓRICO / ÚNICO dava para vender o Cristal da
-        /// Gênese Viva por 1 Soberano): se a história comprova a posse (skill Raízes da Gênese aprendida) e o item sumiu,
-        /// ele volta para a bolsa. Idempotente. Retorna quantos itens foram restaurados.
+        /// Gênese Viva por 1 Soberano): se a história comprova a posse (Altar do Cenário B ou skill Raízes da Gênese aprendida)
+        /// e o item sumiu, ele volta para a bolsa. Idempotente. Retorna quantos itens foram restaurados.
         /// </summary>
         public int RestoreLostHistoricalItems()
         {
             if (Inventory == null) return 0;
             int restored = 0;
-            bool genesis = false;
+            bool genesis = Chapter01Trilogy != null && Chapter01Trilogy.CenarioBFloatingCrystalCollected;
             if (PlayerSquad != null) foreach (var u in PlayerSquad) genesis |= GenesisRootsSkill.IsUnlocked(u);
             if (ReserveSquad != null) foreach (var u in ReserveSquad) genesis |= GenesisRootsSkill.IsUnlocked(u);
             if (genesis && Inventory.GetCount(GenesisRootsSkill.RelicItemId) <= 0 && Inventory.AddItem(GenesisRootsSkill.RelicItemId, 1))
@@ -9094,11 +9148,21 @@ namespace PlanetDiscover.Backend
                     $"Cannot switch {u.DisplayNameWithStars}'s class while '{skillTitle}' is on cooldown ({cdFormatted})!",
                     ActiveLanguage));
             }
-            if (!SideQuests.IsClassUnlocked(arcanaClassId))
+            bool isUnlocked = ArcanaProfessionCatalog.IsStarterClassId(arcanaClassId)
+                || SideQuests.IsClassUnlocked(arcanaClassId);
+            if (!isUnlocked)
                 return ActionResult.Fail($"A classe '{arcanaClassId}' ainda está bloqueada! Conclua a Missão Secundária de Classe dela para desbloquear.");
 
-            SkillTreeSystem.EnsureBaseLineageLocked(u);
-            u.ArcanaClassId = arcanaClassId;
+            if (ArcanaProfessionCatalog.GetProfile(arcanaClassId) != null)
+            {
+                if (!ArcanaProfessionCatalog.ApplyProfessionToUnit(u, arcanaClassId))
+                    return ActionResult.Fail($"Não foi possível aplicar a Classe Arcana '{arcanaClassId}'.");
+            }
+            else
+            {
+                SkillTreeSystem.EnsureBaseLineageLocked(u);
+                u.ArcanaClassId = arcanaClassId;
+            }
             string msg = $"{u.DisplayNameWithStars} assumiu a Classe Arcana [{arcanaClassId}]!";
             Log(msg);
             OnStateChanged?.Invoke();

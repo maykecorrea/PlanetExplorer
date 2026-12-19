@@ -496,8 +496,11 @@ namespace PlanetDiscover.Presentation
         private static readonly string[] AntimatterOrbComboClips = new string[] { "ClassAnim_Combo_PsionicWave_3", "MAGONEGRO", "magiasummoner" };
         private static readonly string[] AntimatterOrbFemaleComboClips = new string[] { "MAGIADEDEBUFF", "ClassAnim_Combo_PsionicWave_3", "magic cast 1" };
 
-        private static readonly string[] HiddenBladeComboClips = new string[] { "ClassAnim_Combo_DaggerFlurry_3", "Capoeira_Pack_martelo 3", "Sword_and_Shield_Pack_sword and shield slash (4)" };
-        private static readonly string[] HiddenBladeFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield slash (2)", "ClassAnim_Combo_DaggerFlurry_3", "Capoeira_Pack_queshada 2" };
+        private static readonly string[] DaggerComboClips = new string[] { "WeaponAnim_Dagger_Slash1_M", "WeaponAnim_Dagger_Backhand2_M", "WeaponAnim_Dagger_LungeStab3_M" };
+        private static readonly string[] DaggerFemaleComboClips = new string[] { "WeaponAnim_Dagger_Slash1_F", "WeaponAnim_Dagger_Backhand2_F", "WeaponAnim_Dagger_LungeStab3_F" };
+
+        private static readonly string[] HiddenBladeComboClips = new string[] { "WeaponAnim_Dagger_Slash1_M", "WeaponAnim_Dagger_Backhand2_M", "ClassAnim_Combo_DaggerFlurry_3" };
+        private static readonly string[] HiddenBladeFemaleComboClips = new string[] { "WeaponAnim_Dagger_Slash1_F", "WeaponAnim_Dagger_Backhand2_F", "WeaponAnim_Dagger_LungeStab3_F" };
 
         private static readonly string[] ScytheComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack 360 low", "Pro_Melee_Axe_Pack_standing melee attack backhand", "Pro_Melee_Axe_Pack_standing melee attack 360 high" };
         private static readonly string[] ScytheFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack 360 high", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 2", "Pro_Melee_Axe_Pack_standing melee attack horizontal" };
@@ -520,16 +523,27 @@ namespace PlanetDiscover.Presentation
         private static readonly string[] AnchorBladeComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3", "Pro_Melee_Axe_Pack_standing melee attack downward", "Pro_Melee_Axe_Pack_standing melee attack 360 high" };
         private static readonly string[] AnchorBladeFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee combo attack ver. 1", "Standing Melee Attack Downward", "Pro_Melee_Axe_Pack_standing melee attack horizontal" };
 
-        /// <summary>Categoria de golpe básico (desambigua 1M×2M e escudo 1M×torre; armas de fogo/arco delegam a GunAnimationRules).</summary>
+        /// <summary>Categoria de golpe básico (desambigua 1M×2M, adaga/faca e escudo 1M×torre; armas de fogo/arco delegam a GunAnimationRules).</summary>
         public enum WeaponComboCategory
         {
             Unarmed = 0, OneHandSword, Greatsword, Axe, Shield1H, TowerShield, Staff, Bow, Rifle, Pistol1H, DualPistols,
-            Spellbook, AntimatterOrb, HiddenBlade, Scythe, Whip, Trident, WarFans, Chakram, Rapier, AnchorBlade
+            Spellbook, AntimatterOrb, HiddenBlade, Scythe, Whip, Trident, WarFans, Chakram, Rapier, AnchorBlade, Dagger
         }
 
-        /// <summary>Categoria pelo WeaponKind (Core), 2 mãos e família de arma de fogo equipada.</summary>
-        public static WeaponComboCategory CategoryFor(PlanetDiscover.Core.Items.WeaponKind kind, bool twoHanded, GunFamily gun = GunFamily.None)
+        public static bool IsDaggerModelOrItemPath(string pathOrId)
         {
+            if (string.IsNullOrWhiteSpace(pathOrId)) return false;
+            string low = pathOrId.ToLowerInvariant();
+            return low.Contains("adaga") || low.Contains("dagger") || low.Contains("faca")
+                || low.Contains("kunai") || low.Contains("knife") || low.Contains("punhal");
+        }
+
+        /// <summary>Categoria pelo WeaponKind (Core), 2 mãos, família de arma de fogo e caminho/ID opcional (detecta adagas/facas).</summary>
+        public static WeaponComboCategory CategoryFor(PlanetDiscover.Core.Items.WeaponKind kind, bool twoHanded, GunFamily gun = GunFamily.None, string weaponPathOrId = null)
+        {
+            if (!twoHanded && IsDaggerModelOrItemPath(weaponPathOrId))
+                return WeaponComboCategory.Dagger;
+
             switch (kind)
             {
                 case PlanetDiscover.Core.Items.WeaponKind.Sword: return twoHanded ? WeaponComboCategory.Greatsword : WeaponComboCategory.OneHandSword;
@@ -558,6 +572,7 @@ namespace PlanetDiscover.Presentation
         {
             switch (category)
             {
+                case WeaponComboCategory.Dagger: return isFemale ? DaggerFemaleComboClips : DaggerComboClips;
                 case WeaponComboCategory.OneHandSword: return isFemale ? OneHandSwordFemaleComboClips : OneHandSwordComboClips;
                 case WeaponComboCategory.Greatsword: return isFemale ? GreatswordFemaleComboClips : GreatswordComboClips;
                 case WeaponComboCategory.Axe: return isFemale ? AxeFemaleComboClips : AxeComboClips;

@@ -188,7 +188,7 @@ namespace PlanetDiscover.Core.Cosmos
                 hangar.BattleFleet.Add(new CraftedBattleFleetShip
                 {
                     InstanceId = "bf_starter_falcon_01",
-                    ShipCatalogId = PlayableShipCatalog.DefaultShipId,
+                    ShipCatalogId = PlayableShipCatalog.FalconShipId,
                     CustomCallsign = "XF-01 · ASA ALFA",
                     DeployedInSpaceFleet = true,
                     WingRole = BattleFleetWingRole.Vanguard,

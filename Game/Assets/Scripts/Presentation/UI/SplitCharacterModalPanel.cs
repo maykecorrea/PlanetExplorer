@@ -1153,17 +1153,17 @@ namespace PlanetDiscover.Presentation.UI
                 p.Fill();
             }
 
-            // 3) Farol vivo deslizante sob a aba ativa (filamento ouro-ciano + realce superior)
+            // 3) Farol vivo deslizante sob a aba ativa (filamento ouro-ciano discreto integrado à borda da ponte)
             float cx = _navBridgeActiveVisualCenterX >= 0f
                 ? _navBridgeActiveVisualCenterX
                 : tabsLeft + (activeIdx + 0.5f) * slotW;
             float w = _navBridgeActiveVisualWidth > 10f ? _navBridgeActiveVisualWidth : slotW;
-            float half = Mathf.Max(22f, w * 0.42f);
+            float half = Mathf.Max(22f, w * 0.38f);
             float breath = 0.78f + 0.22f * Mathf.Sin(t * 2.8f);
-            float baseY = rect.height - 2.5f;
+            float baseY = rect.height - 1.5f;
 
             // Aura inferior quente suave
-            p.lineWidth = 5.0f;
+            p.lineWidth = 4.0f;
             p.strokeColor = new Color(0.98f, 0.78f, 0.28f, 0.16f * breath);
             p.BeginPath();
             p.MoveTo(new Vector2(cx - half, baseY));
@@ -1171,20 +1171,48 @@ namespace PlanetDiscover.Presentation.UI
             p.Stroke();
 
             // Filamento central ouro-ciano nítido
-            p.lineWidth = 1.8f;
-            p.strokeColor = new Color(1.00f, 0.88f, 0.48f, 0.90f * breath);
+            p.lineWidth = 1.6f;
+            p.strokeColor = new Color(1.00f, 0.88f, 0.48f, 0.88f * breath);
             p.BeginPath();
-            p.MoveTo(new Vector2(cx - half * 0.80f, baseY));
-            p.LineTo(new Vector2(cx + half * 0.80f, baseY));
+            p.MoveTo(new Vector2(cx - half * 0.78f, baseY));
+            p.LineTo(new Vector2(cx + half * 0.78f, baseY));
             p.Stroke();
 
             // Brilho ciano no trilho superior alinhado à aba ativa
-            p.lineWidth = 1.8f;
-            p.strokeColor = new Color(0.38f, 0.94f, 1.00f, 0.58f * breath);
+            p.lineWidth = 1.5f;
+            p.strokeColor = new Color(0.38f, 0.94f, 1.00f, 0.55f * breath);
             p.BeginPath();
-            p.MoveTo(new Vector2(cx - half * 0.55f, 2.5f));
-            p.LineTo(new Vector2(cx + half * 0.55f, 2.5f));
+            p.MoveTo(new Vector2(cx - half * 0.52f, 1.5f));
+            p.LineTo(new Vector2(cx + half * 0.52f, 1.5f));
             p.Stroke();
+        }
+
+        private static void PaintTabHoverAura(MeshGenerationContext ctx, Rect rect, bool hovered)
+        {
+            if (!hovered || rect.width <= 12f || rect.height <= 12f) return;
+            var p = ctx.painter2D;
+            p.lineCap = LineCap.Round;
+            Vector2 c = rect.center;
+            float rx = rect.width * 0.44f;
+            float ry = rect.height * 0.44f;
+
+            // Aura atmosférica radial suave sem retângulo duro (camadas concêntricas translúcidas)
+            p.fillColor = new Color(0.24f, 0.78f, 1.00f, 0.055f);
+            p.BeginPath(); p.Arc(c, Mathf.Min(rx, ry * 2.2f), 0f, 360f); p.Fill();
+
+            p.fillColor = new Color(0.36f, 0.86f, 1.00f, 0.050f);
+            p.BeginPath(); p.Arc(c, Mathf.Min(rx * 0.68f, ry * 1.45f), 0f, 360f); p.Fill();
+
+            // Filamento energético ciano sutil na base da aba em foco
+            float halfW = rect.width * 0.34f;
+            float y = rect.height - 2.0f;
+            p.lineWidth = 3.2f;
+            p.strokeColor = new Color(0.28f, 0.86f, 1.00f, 0.22f);
+            p.BeginPath(); p.MoveTo(new Vector2(c.x - halfW, y)); p.LineTo(new Vector2(c.x + halfW, y)); p.Stroke();
+
+            p.lineWidth = 1.5f;
+            p.strokeColor = new Color(0.54f, 0.94f, 1.00f, 0.82f);
+            p.BeginPath(); p.MoveTo(new Vector2(c.x - halfW * 0.82f, y)); p.LineTo(new Vector2(c.x + halfW * 0.82f, y)); p.Stroke();
         }
 
         private static void PaintActiveTabAstralHalo(MeshGenerationContext ctx, Rect rect)
@@ -1230,23 +1258,20 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.flexShrink = 1;
             btn.style.flexBasis = 0;
             btn.style.minWidth = 0;
-            btn.style.minHeight = 44;
+            btn.style.minHeight = 48;
+            btn.style.height = 48;
 
-            // Realce atmosférico sutil no hover (sem bloco retangular duro)
+            // Realce atmosférico AAA no hover via Painter2D (aura suave + filete ciano inferior, ZERO retângulo duro)
             var tabBacklight = new VisualElement { name = "character_tab_backlight", pickingMode = PickingMode.Ignore };
             tabBacklight.style.position = Position.Absolute;
-            tabBacklight.style.left = 3; tabBacklight.style.top = 3; tabBacklight.style.right = 3; tabBacklight.style.bottom = 3;
-            SetRadius(tabBacklight, 5f);
-            btn.RegisterCallback<PointerEnterEvent>(_ =>
+            tabBacklight.style.left = 2; tabBacklight.style.top = 1; tabBacklight.style.right = 2; tabBacklight.style.bottom = 1;
+            tabBacklight.style.backgroundColor = Color.clear;
+            tabBacklight.userData = false;
+            tabBacklight.generateVisualContent += ctx =>
             {
-                if (!btn.ClassListContains("pd-tab-btn-active"))
-                    tabBacklight.style.backgroundColor = new Color(0.28f, 0.84f, 1.00f, 0.08f);
-            });
-            btn.RegisterCallback<PointerLeaveEvent>(_ =>
-            {
-                if (!btn.ClassListContains("pd-tab-btn-active"))
-                    tabBacklight.style.backgroundColor = Color.clear;
-            });
+                bool isHovered = tabBacklight.userData is bool h && h;
+                PaintTabHoverAura(ctx, tabBacklight.contentRect, isHovered && !btn.ClassListContains("pd-tab-btn-active"));
+            };
             btn.Add(tabBacklight);
 
             // Crista iluminada AAA exibida exclusivamente na aba ativa (frame_nav_tab_active_crest.png)
@@ -1265,8 +1290,8 @@ namespace PlanetDiscover.Presentation.UI
 
             var glow = new VisualElement { name = "character_tab_glow", pickingMode = PickingMode.Ignore };
             glow.style.position = Position.Absolute;
-            // Expande só 3 px: com a escala 1.07 do emblema ativo, a borda direita fica em
-            // (21+3)*1.07 = 25,68 px do centro, antes do texto (21 + 6 px de margem = 27 px).
+            // Expande só 3 px: com a escala 1.04 do emblema ativo, a borda direita fica em
+            // (21+3)*1.04 = 24,96 px do centro, antes do texto (21 + 7 px de margem = 28 px).
             glow.style.left = -TabHaloExpand; glow.style.top = -TabHaloExpand;
             glow.style.right = -TabHaloExpand; glow.style.bottom = -TabHaloExpand;
             glow.style.overflow = Overflow.Hidden;
@@ -1275,12 +1300,13 @@ namespace PlanetDiscover.Presentation.UI
             glow.generateVisualContent += ctx => PaintActiveTabAstralHalo(ctx, glow.contentRect);
             iconWrap.Add(glow);
 
+            VisualElement iconEl = null;
             var iconTex = Resources.Load<Texture2D>(iconResourcePath);
             if (iconTex == null && tab == CharacterModalTab.Professions)
                 iconTex = GetOrCreateFallbackProfessionsTabIcon();
             if (iconTex != null)
             {
-                var iconEl = new VisualElement { name = "character_tab_icon", pickingMode = PickingMode.Ignore };
+                iconEl = new VisualElement { name = "character_tab_icon", pickingMode = PickingMode.Ignore };
                 iconEl.style.position = Position.Absolute;
                 iconEl.style.left = 0; iconEl.style.top = 0; iconEl.style.right = 0; iconEl.style.bottom = 0;
                 iconEl.style.backgroundImage = new StyleBackground(iconTex);
@@ -1289,26 +1315,57 @@ namespace PlanetDiscover.Presentation.UI
             }
             btn.Add(iconWrap);
 
-            // Coluna de texto limpa ao lado do emblema
+            // Coluna de texto limpa e perfeitamente centralizada ao lado do emblema (margens/paddings padrão zerados!)
             var textCol = new VisualElement { name = "character_tab_text_col", pickingMode = PickingMode.Ignore };
             textCol.style.flexDirection = FlexDirection.Column;
             textCol.style.justifyContent = Justify.Center;
             textCol.style.alignItems = Align.FlexStart;
+            textCol.style.alignSelf = Align.Center;
             textCol.style.flexShrink = 1;
             textCol.style.minWidth = 0;
+            textCol.style.marginTop = 0; textCol.style.marginBottom = 0;
+            textCol.style.paddingTop = 0; textCol.style.paddingBottom = 0;
 
             var lbl = new Label(label) { name = "character_tab_label", pickingMode = PickingMode.Ignore };
             lbl.style.fontSize = TabLabelFontSize;
-            lbl.style.color = new Color(0.82f, 0.90f, 0.98f, 0.95f);
+            lbl.style.color = new Color(0.84f, 0.92f, 0.99f, 0.95f);
+            lbl.style.marginTop = 0; lbl.style.marginBottom = 0; lbl.style.marginLeft = 0; lbl.style.marginRight = 0;
+            lbl.style.paddingTop = 0; lbl.style.paddingBottom = 0; lbl.style.paddingLeft = 0; lbl.style.paddingRight = 0;
             textCol.Add(lbl);
 
+            Label sub = null;
             if (!string.IsNullOrEmpty(subtitle))
             {
-                var sub = new Label(subtitle) { name = "character_tab_subtitle", pickingMode = PickingMode.Ignore };
-                sub.style.color = new Color(0.54f, 0.68f, 0.84f, 0.86f);
+                sub = new Label(subtitle) { name = "character_tab_subtitle", pickingMode = PickingMode.Ignore };
+                sub.style.color = new Color(0.56f, 0.70f, 0.86f, 0.88f);
+                sub.style.marginTop = 1; sub.style.marginBottom = 0; sub.style.marginLeft = 0; sub.style.marginRight = 0;
+                sub.style.paddingTop = 0; sub.style.paddingBottom = 0; sub.style.paddingLeft = 0; sub.style.paddingRight = 0;
                 textCol.Add(sub);
             }
             btn.Add(textCol);
+
+            btn.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                tabBacklight.userData = true;
+                tabBacklight.MarkDirtyRepaint();
+                if (!btn.ClassListContains("pd-tab-btn-active"))
+                {
+                    if (iconEl != null) iconEl.style.unityBackgroundImageTintColor = Color.white;
+                    lbl.style.color = Color.white;
+                    if (sub != null) sub.style.color = new Color(0.68f, 0.88f, 1.00f, 0.94f);
+                }
+            });
+            btn.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                tabBacklight.userData = false;
+                tabBacklight.MarkDirtyRepaint();
+                if (!btn.ClassListContains("pd-tab-btn-active"))
+                {
+                    if (iconEl != null) iconEl.style.unityBackgroundImageTintColor = new Color(0.86f, 0.92f, 0.99f, 0.92f);
+                    lbl.style.color = new Color(0.84f, 0.92f, 0.99f, 0.95f);
+                    if (sub != null) sub.style.color = new Color(0.56f, 0.70f, 0.86f, 0.88f);
+                }
+            });
 
             bar.Add(btn);
             _tabButtons[tab] = btn;
@@ -1341,14 +1398,18 @@ namespace PlanetDiscover.Presentation.UI
             }
             var backlight = btn.Q<VisualElement>("character_tab_backlight");
             if (backlight != null)
+            {
                 backlight.style.backgroundColor = Color.clear;
+                if (active) backlight.userData = false;
+                backlight.MarkDirtyRepaint();
+            }
             var icon = btn.Q<VisualElement>("character_tab_icon");
             if (icon != null)
-                icon.style.unityBackgroundImageTintColor = active ? Color.white : new Color(0.84f, 0.90f, 0.98f, 0.90f);
+                icon.style.unityBackgroundImageTintColor = active ? Color.white : new Color(0.86f, 0.92f, 0.99f, 0.92f);
             var lbl = btn.Q<Label>("character_tab_label");
             if (lbl != null)
             {
-                lbl.style.color = active ? CosmicTheme.Hex(0xFFF2BE) : new Color(0.82f, 0.90f, 0.98f, 0.94f);
+                lbl.style.color = active ? CosmicTheme.Hex(0xFFF2BE) : new Color(0.84f, 0.92f, 0.99f, 0.95f);
                 lbl.style.textShadow = active
                     ? new TextShadow { offset = Vector2.zero, blurRadius = 10f, color = new Color(1.00f, 0.82f, 0.34f, 0.85f) }
                     : new TextShadow { offset = new Vector2(0f, 1f), blurRadius = 4f, color = new Color(0f, 0f, 0f, 0.95f) };
@@ -1358,7 +1419,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 sub.style.color = active
                     ? CosmicTheme.Hex(0xF5D27E)
-                    : new Color(0.54f, 0.68f, 0.84f, 0.86f);
+                    : new Color(0.56f, 0.70f, 0.86f, 0.88f);
             }
             btn.style.borderTopColor = StyleKeyword.Null;
             btn.style.borderBottomColor = StyleKeyword.Null;
@@ -4344,8 +4405,17 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_headerWeightLabel != null)
             {
-                _headerWeightLabel.text = $"{curWeight:F1} / {maxWeight:F0} kg";
-                _headerWeightLabel.style.color = curWeight > maxWeight ? CosmicTheme.Life : CosmicTheme.TextTitle;
+                bool isInfinite = _inventory != null && _inventory.InfiniteBackpack;
+                _headerWeightLabel.text = isInfinite ? $"{curWeight:F1} / ∞ kg" : $"{curWeight:F1} / {maxWeight:F0} kg";
+                _headerWeightLabel.style.color = isInfinite
+                    ? CosmicTheme.Cyan
+                    : (curWeight > maxWeight ? CosmicTheme.Life : CosmicTheme.TextTitle);
+            }
+            if (_tabButtons.TryGetValue(CharacterModalTab.Inventory, out var invTabBtn) && invTabBtn != null)
+            {
+                var invSub = invTabBtn.Q<Label>("character_tab_subtitle");
+                if (invSub != null)
+                    invSub.text = (_inventory != null && _inventory.InfiniteBackpack) ? "Bolsa ∞" : "Bolsa 10×8";
             }
             if (_headerSovereignsLabel != null)
             {
@@ -4423,7 +4493,8 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderColor(gridBox.style, new Color(0.16f, 0.92f, 1.00f, 0.78f));
             SetBorderRadius(gridBox.style, 6f);
 
-            for (int r = 0; r < InventorySystem.GridRows; r++)
+            int totalRows = _inventory != null ? _inventory.EffectiveGridRows : InventorySystem.GridRows;
+            for (int r = 0; r < totalRows; r++)
             {
                 var rowEl = new VisualElement();
                 rowEl.AddToClassList("pd-tetris-row");
@@ -4473,7 +4544,7 @@ namespace PlanetDiscover.Presentation.UI
                             }
                         }
 
-                        if (_inventory != null && _inventory.CurrentWeight >= _inventory.MaxWeight)
+                        if (_inventory != null && !_inventory.InfiniteBackpack && _inventory.CurrentWeight >= _inventory.MaxWeight)
                         {
                             PlayOverloadVoiceLine();
                             _feedback?.ShowToast("Mochila cheia!", CombatFeedbackStyle.NormalDamage, 1.5f);
@@ -4711,7 +4782,20 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderRadius(_dragGhostEl.style, 4f);
             gridWrapper.Add(_dragGhostEl);
 
-            gridFrame.Add(gridWrapper);
+            if (totalRows > InventorySystem.GridRows)
+            {
+                var infiniteScroll = new ScrollView(ScrollViewMode.Vertical) { name = "inventory_infinite_scroll" };
+                infiniteScroll.style.maxHeight = InventorySystem.GridRows * cellStepY + 12f;
+                infiniteScroll.style.width = InventorySystem.GridColumns * cellStepX + 26f;
+                infiniteScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+                infiniteScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+                infiniteScroll.Add(gridWrapper);
+                gridFrame.Add(infiniteScroll);
+            }
+            else
+            {
+                gridFrame.Add(gridWrapper);
+            }
             fillHost.Add(gridFrame);
             fillHost.tooltip = "Clique direito no item para opções (Utilizar / Uso Rápido / Descartar) · Arraste para mover/trocar";
             root.Add(fillHost);
@@ -4854,8 +4938,12 @@ namespace PlanetDiscover.Presentation.UI
                     RebuildLeftContent();
                     return true;
                 }
-                if (!string.IsNullOrEmpty(eqMsg))
-                    _feedback?.ShowToast(eqMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                HideHoverComparisonTooltip();
+                string errMsg = string.IsNullOrEmpty(eqMsg)
+                    ? LocalizationCatalog.T("Não foi possível equipar este item.", "Could not equip this item.")
+                    : eqMsg;
+                PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, _inventory, errMsg, isUnequip: false);
+                _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
                 return false;
             }
 
@@ -5099,7 +5187,11 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     else
                     {
-                        _feedback?.ShowToast(string.IsNullOrEmpty(eqMsg) ? "Não foi possível equipar este item." : eqMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                        string errMsg = string.IsNullOrEmpty(eqMsg)
+                            ? LocalizationCatalog.T("Não foi possível equipar este item.", "Could not equip this item.")
+                            : eqMsg;
+                        PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, _inventory, errMsg, isUnequip: false);
+                        _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
                     }
                 }, height: 50f);
                 equipBtn.name = "ctx_btn_equip";
@@ -5123,7 +5215,11 @@ namespace PlanetDiscover.Presentation.UI
                         }
                         else
                         {
-                            _feedback?.ShowToast(string.IsNullOrEmpty(eqMsg) ? "Não foi possível equipar na Mão Esquerda." : eqMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
+                            string errMsg = string.IsNullOrEmpty(eqMsg)
+                                ? LocalizationCatalog.T("Não foi possível equipar na Mão Esquerda.", "Could not equip in Left Hand.")
+                                : eqMsg;
+                            PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, _inventory, errMsg, isUnequip: false);
+                            _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
                         }
                     }, height: 50f);
                     equipOffhandBtn.name = "ctx_btn_equip_offhand";
@@ -6386,8 +6482,9 @@ namespace PlanetDiscover.Presentation.UI
 
             int gx = Mathf.FloorToInt((local.x - 4f - (pw - 1) * cellStepX * 0.5f) / cellStepX);
             int gy = Mathf.FloorToInt((local.y - 4f - (ph - 1) * cellStepY * 0.5f) / cellStepY);
+            int maxRows = _inventory != null ? _inventory.EffectiveGridRows : InventorySystem.GridRows;
             gx = Mathf.Clamp(gx, 0, InventorySystem.GridColumns - pw);
-            gy = Mathf.Clamp(gy, 0, InventorySystem.GridRows - ph);
+            gy = Mathf.Clamp(gy, 0, Math.Max(0, maxRows - ph));
 
             if (_dragDropPreviewEl != null && _inventory != null)
             {

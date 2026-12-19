@@ -4,10 +4,10 @@ namespace PlanetDiscover.Core.Items
 {
     public enum WeaponEnchantGlowStage
     {
-        None = 0,          // +0..+1 : Aço puro (sem aura nem partículas)
-        Awakened = 1,      // +2..+4 : Despertar luminoso (partículas sutis desde o +2, crescendo no +3 e +4)
-        Vibrant = 2,       // +5..+7 : Ressonância viva (aura vibrante + motes orbitais + centelhas)
-        Transcendent = 3   // +8..+17: Transcendental & Suprema Cósmica (anel rúnico permanente + tempestade estelar)
+        None = 0,          // +0     : Aço puro (sem aura, partículas ou fios)
+        Awakened = 1,      // +1..+4 : Brisa translúcida bem sutil no +1 (partículas finas + fios geométricos leves) crescendo até +4
+        Vibrant = 2,       // +5..+7 : Ressonância translúcida viva (fios geométricos elegantes + motes orbitais + centelhas)
+        Transcendent = 3   // +8..+17: Transcendental & Suprema Cósmica (sempre translúcida: arma 100% visível + filigrana geométrica + anel rúnico)
     }
 
     public struct WeaponEnchantGlowSpec
@@ -22,6 +22,9 @@ namespace PlanetDiscover.Core.Items
         public float BladeSurfaceEmission;
         public bool HasBladeParticles;
         public float ParticleRate;
+        public bool HasGeometricFilaments;
+        public float GeometricFilamentRate;
+        public float GeometricFilamentLength;
         public bool HasOrbitingSparks;
         public float OrbitSparkRate;
         public float ParticleSize;
@@ -38,23 +41,30 @@ namespace PlanetDiscover.Core.Items
         public float TintBlendWeight;
         public string ShortLabelPt;
 
-        public float TotalParticleRate => ParticleRate + OrbitSparkRate;
+        public float TotalParticleRate => ParticleRate + OrbitSparkRate + GeometricFilamentRate;
     }
 
     /// <summary>
-    /// Regras puras (sem UnityEngine) da progressão visual de brilho e partículas das armas encantadas (+0 → +17):
-    /// - +0 e +1: lâmina limpa (ZERO aura, ZERO partículas, ZERO emissão extra).
-    /// - +2: desperta imediatamente brilho suave na lâmina + partículas luminosas sutis subindo pela lâmina.
-    /// - +3 → +4 → +5 → +7 → +8..+11 → +12..+17: escalada estritamente monotônica em emissão de bainha,
-    ///   brilho emissivo na superfície da arma, taxa/tamanho/velocidade de partículas, centelhas orbitais,
-    ///   luz local e anel rúnico permanente (+8+).
+    /// Regras puras (sem UnityEngine) da progressão visual AAA de aura suave, partículas e fios geométricos (+0 → +17):
+    /// - +0: aço puro (ZERO aura, ZERO partículas, ZERO fios geométricos, ZERO emissão extra).
+    /// - +1: desperta bem fraquinho — aura translúcida suave de partículas finas + pequenos fios geométricos saindo.
+    /// - +2 → +17 (++): escalada estritamente monotônica em intensidade, densidade de partículas e fios geométricos,
+    ///   SEMPRE respeitando o teto rígido de transparência (<see cref="MaxTransparentBaseAlpha"/> e
+    ///   <see cref="MaxTransparentBladeSurfaceEmission"/>) para que a malha 3D da arma nunca seja ofuscada!
     /// </summary>
     public static class WeaponEnchantGlowRules
     {
-        public const int MinGlowEnhanceLevel = 2;
+        public const int MinGlowEnhanceLevel = 1;
         public const int MaxGlowEnhanceLevel = BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel; // 17
 
-        // Dimensões reais medidas no vfx_shard_spike.fbx após rotação MeshAxis (-90° X):
+        /// <summary>Teto rígido de transparência da aura: o brilho NUNCA pode ser opaco ou mais forte que a arma 3D.</summary>
+        public const float MaxTransparentBaseAlpha = 0.34f;
+        /// <summary>Teto suave de emissão na superfície metálica da arma: mantém textura/relevo 100% legíveis até +17.</summary>
+        public const float MaxTransparentBladeSurfaceEmission = 0.72f;
+        /// <summary>Teto suave de emissão HDR da filigrana translúcida: evita bloco branco/estourado no Bloom.</summary>
+        public const float MaxTransparentBaseEmission = 1.65f;
+
+        // Dimensões de referência da malha de filigrana geométrica em espaço local Y-up (compatível com ComputeSheathFitScale):
         // X = [-0.24, +0.24] (halfW = 0.24), Y = [0.00, +1.35] (len = 1.35), Z = [-0.2078, +0.2078] (halfD = 0.2078).
         public const float ShardSpikeHalfWidth = 0.24f;
         public const float ShardSpikeHalfDepth = 0.2078f;
@@ -81,10 +91,13 @@ namespace PlanetDiscover.Core.Items
                     BaseEmission = 0f,
                     BaseAlpha = 0f,
                     SheathWidthMultiplier = 1.0f,
-                    SheathFresnelPower = 2.4f,
+                    SheathFresnelPower = 3.8f,
                     BladeSurfaceEmission = 0f,
                     HasBladeParticles = false,
                     ParticleRate = 0f,
+                    HasGeometricFilaments = false,
+                    GeometricFilamentRate = 0f,
+                    GeometricFilamentLength = 0f,
                     HasOrbitingSparks = false,
                     OrbitSparkRate = 0f,
                     ParticleSize = 0f,
@@ -105,10 +118,10 @@ namespace PlanetDiscover.Core.Items
 
             if (lv <= 4)
             {
-                // +2: despertar sutil com partículas leves já visíveis!
-                // +3: brilho e partículas claramente mais intensos
-                // +4: aura luminosa marcante + desperta centelhas orbitais
-                float t = (lv - 2) / 2f; // 0 (+2), 0.5 (+3), 1 (+4)
+                // +1: bem fraquinho — névoa translúcida delicada + poucos fios geométricos saindo da lâmina
+                // +2..+3: intensidade crescendo suavemente mantendo 100% de transparência sobre a arma
+                // +4: aura translúcida elegante + desperta centelhas orbitais finas
+                float t = (lv - 1) / 3f; // 0 (+1), 0.33 (+2), 0.67 (+3), 1.0 (+4)
                 bool awakenedSparks = lv >= 4;
                 GetPaletteForLevel(lv, out float tr, out float tg, out float tb, out float sr, out float sg, out float sb, out float blend);
                 return new WeaponEnchantGlowSpec
@@ -116,20 +129,23 @@ namespace PlanetDiscover.Core.Items
                     EnhanceLevel = lv,
                     Stage = WeaponEnchantGlowStage.Awakened,
                     IsGlowVisible = true,
-                    BaseEmission = Lerp(1.15f, 1.75f, t),
-                    BaseAlpha = Lerp(0.34f, 0.54f, t),
-                    SheathWidthMultiplier = Lerp(1.06f, 1.17f, t),
-                    SheathFresnelPower = Lerp(2.05f, 1.85f, t),
-                    BladeSurfaceEmission = Lerp(0.38f, 0.78f, t),
+                    BaseEmission = Lerp(0.36f, 0.72f, t),
+                    BaseAlpha = Lerp(0.09f, 0.18f, t),
+                    SheathWidthMultiplier = Lerp(1.03f, 1.12f, t),
+                    SheathFresnelPower = Lerp(3.80f, 3.25f, t),
+                    BladeSurfaceEmission = Lerp(0.08f, 0.22f, t),
                     HasBladeParticles = true,
-                    ParticleRate = Lerp(6.0f, 13.5f, t),
+                    ParticleRate = Lerp(2.5f, 10.0f, t),
+                    HasGeometricFilaments = true,
+                    GeometricFilamentRate = Lerp(2.2f, 6.4f, t),
+                    GeometricFilamentLength = Lerp(0.16f, 0.23f, t),
                     HasOrbitingSparks = awakenedSparks,
-                    OrbitSparkRate = awakenedSparks ? 4.0f : 0f,
-                    ParticleSize = Lerp(0.045f, 0.060f, t),
-                    ParticleRiseSpeed = Lerp(0.24f, 0.36f, t),
+                    OrbitSparkRate = awakenedSparks ? 3.2f : 0f,
+                    ParticleSize = Lerp(0.022f, 0.036f, t),
+                    ParticleRiseSpeed = Lerp(0.16f, 0.28f, t),
                     HasPermanentHiltRing = false,
-                    LightIntensity = Lerp(0.35f, 0.72f, t),
-                    LightRange = Lerp(1.15f, 1.50f, t),
+                    LightIntensity = Lerp(0.10f, 0.28f, t),
+                    LightRange = Lerp(0.85f, 1.24f, t),
                     TintR = tr,
                     TintG = tg,
                     TintB = tb,
@@ -137,15 +153,16 @@ namespace PlanetDiscover.Core.Items
                     SecondaryG = sg,
                     SecondaryB = sb,
                     TintBlendWeight = blend,
-                    ShortLabelPt = lv == 2
-                        ? "Despertar Sutil (+2 · Partículas Leves)"
-                        : (lv == 3 ? "Aura Desperta (+3 · Brilho Crescente)" : "Aura Luminosa (+4 · Centelhas Vivas)")
+                    ShortLabelPt = lv == 1
+                        ? "Brisa Translúcida (+1 · Fios Sutis)"
+                        : (lv == 2 ? "Despertar Suave (+2 · Partículas Leves)"
+                        : (lv == 3 ? "Aura Translúcida (+3 · Fios Geométricos)" : "Aura Luminosa (+4 · Centelhas Sutis)"))
                 };
             }
 
             if (lv <= 7)
             {
-                // +5..+7: Colorida Viva — brilho vibrante + motes orbitais + centelhas radiantes
+                // +5..+7: Ressonância Translúcida Viva — partículas e fios geométricos mais presentes, arma sempre visível
                 float t = (lv - 5) / 2f; // 0 (+5), 0.5 (+6), 1 (+7)
                 GetPaletteForLevel(lv, out float tr, out float tg, out float tb, out float sr, out float sg, out float sb, out float blend);
                 return new WeaponEnchantGlowSpec
@@ -153,20 +170,23 @@ namespace PlanetDiscover.Core.Items
                     EnhanceLevel = lv,
                     Stage = WeaponEnchantGlowStage.Vibrant,
                     IsGlowVisible = true,
-                    BaseEmission = Lerp(2.15f, 3.00f, t),
-                    BaseAlpha = Lerp(0.64f, 0.80f, t),
-                    SheathWidthMultiplier = Lerp(1.24f, 1.38f, t),
-                    SheathFresnelPower = Lerp(1.78f, 1.62f, t),
-                    BladeSurfaceEmission = Lerp(1.02f, 1.56f, t),
+                    BaseEmission = Lerp(0.82f, 1.06f, t),
+                    BaseAlpha = Lerp(0.20f, 0.25f, t),
+                    SheathWidthMultiplier = Lerp(1.16f, 1.24f, t),
+                    SheathFresnelPower = Lerp(3.15f, 2.95f, t),
+                    BladeSurfaceEmission = Lerp(0.28f, 0.42f, t),
                     HasBladeParticles = true,
-                    ParticleRate = Lerp(18.0f, 27.0f, t),
+                    ParticleRate = Lerp(13.5f, 21.0f, t),
+                    HasGeometricFilaments = true,
+                    GeometricFilamentRate = Lerp(8.2f, 12.2f, t),
+                    GeometricFilamentLength = Lerp(0.26f, 0.31f, t),
                     HasOrbitingSparks = true,
-                    OrbitSparkRate = Lerp(7.0f, 13.5f, t),
-                    ParticleSize = Lerp(0.068f, 0.082f, t),
-                    ParticleRiseSpeed = Lerp(0.42f, 0.54f, t),
+                    OrbitSparkRate = Lerp(5.2f, 9.6f, t),
+                    ParticleSize = Lerp(0.040f, 0.048f, t),
+                    ParticleRiseSpeed = Lerp(0.32f, 0.42f, t),
                     HasPermanentHiltRing = false,
-                    LightIntensity = Lerp(0.95f, 1.42f, t),
-                    LightRange = Lerp(1.70f, 2.10f, t),
+                    LightIntensity = Lerp(0.34f, 0.48f, t),
+                    LightRange = Lerp(1.36f, 1.62f, t),
                     TintR = tr,
                     TintG = tg,
                     TintB = tb,
@@ -175,12 +195,13 @@ namespace PlanetDiscover.Core.Items
                     SecondaryB = sb,
                     TintBlendWeight = blend,
                     ShortLabelPt = lv == 7
-                        ? "Fulgor Radiante (+7 · Centelhas Solares)"
-                        : $"Colorida Viva (+{lv} · Ressonância)"
+                        ? "Fulgor Translúcido (+7 · Fios Solares)"
+                        : $"Ressonância Suave (+{lv} · Filigrana)"
                 };
             }
 
-            // +8..+17: Transcendental (+8..+11) → Estelar (+12..+13) → Suprema Cósmica (+14..+17)
+            // +8..+17 (++): Transcendental (+8..+11) → Estelar (+12..+13) → Suprema Cósmica (+14..+17)
+            // Mesmo no máximo (+17), BaseAlpha <= 0.34 e BladeSurfaceEmission <= 0.72 para a arma nunca sumir no brilho!
             float hi = Clamp01((lv - 8) / 3f);        // 0 (+8) .. 1 (+11)
             float supra = lv > 11 ? Clamp01((lv - 11) / 6f) : 0f; // 0 (+11) .. 1 (+17)
             GetPaletteForLevel(lv, out float r, out float g, out float b, out float s2r, out float s2g, out float s2b, out float weight);
@@ -189,20 +210,23 @@ namespace PlanetDiscover.Core.Items
                 EnhanceLevel = lv,
                 Stage = WeaponEnchantGlowStage.Transcendent,
                 IsGlowVisible = true,
-                BaseEmission = Lerp(3.45f, 4.80f, hi) + supra * 2.15f,
-                BaseAlpha = Lerp(0.86f, 0.97f, hi) + supra * 0.03f,
-                SheathWidthMultiplier = Lerp(1.46f, 1.70f, hi) + supra * 0.32f,
-                SheathFresnelPower = Lerp(1.56f, 1.42f, hi) - supra * 0.14f,
-                BladeSurfaceEmission = Lerp(1.85f, 2.82f, hi) + supra * 1.83f,
+                BaseEmission = Lerp(1.16f, 1.38f, hi) + supra * 0.27f,
+                BaseAlpha = Lerp(0.265f, 0.300f, hi) + supra * 0.040f,
+                SheathWidthMultiplier = Lerp(1.27f, 1.36f, hi) + supra * 0.12f,
+                SheathFresnelPower = Lerp(2.88f, 2.74f, hi) - supra * 0.10f,
+                BladeSurfaceEmission = Lerp(0.47f, 0.58f, hi) + supra * 0.14f,
                 HasBladeParticles = true,
-                ParticleRate = Lerp(32.0f, 47.0f, hi) + supra * 25.0f,
+                ParticleRate = Lerp(25.0f, 35.0f, hi) + supra * 17.0f,
+                HasGeometricFilaments = true,
+                GeometricFilamentRate = Lerp(14.0f, 18.5f, hi) + supra * 6.5f,
+                GeometricFilamentLength = Lerp(0.33f, 0.38f, hi) + supra * 0.06f,
                 HasOrbitingSparks = true,
-                OrbitSparkRate = Lerp(17.0f, 29.0f, hi) + supra * 22.0f,
-                ParticleSize = Lerp(0.090f, 0.111f, hi) + supra * 0.031f,
-                ParticleRiseSpeed = Lerp(0.60f, 0.78f, hi) + supra * 0.24f,
+                OrbitSparkRate = Lerp(12.0f, 19.0f, hi) + supra * 9.0f,
+                ParticleSize = Lerp(0.052f, 0.060f, hi) + supra * 0.010f,
+                ParticleRiseSpeed = Lerp(0.46f, 0.56f, hi) + supra * 0.14f,
                 HasPermanentHiltRing = true,
-                LightIntensity = Lerp(1.68f, 2.42f, hi) + supra * 1.23f,
-                LightRange = Lerp(2.30f, 2.90f, hi) + supra * 0.95f,
+                LightIntensity = Lerp(0.54f, 0.66f, hi) + supra * 0.12f,
+                LightRange = Lerp(1.72f, 1.94f, hi) + supra * 0.22f,
                 TintR = r,
                 TintG = g,
                 TintB = b,
@@ -212,12 +236,12 @@ namespace PlanetDiscover.Core.Items
                 TintBlendWeight = weight,
                 ShortLabelPt = lv >= 14
                     ? $"Suprema Cósmica (+{lv} ✦)"
-                    : (lv >= 10 ? $"Divina Transcendental (+{lv} ★)" : $"Lendária Incandescente (+{lv})")
+                    : (lv >= 10 ? $"Divina Translúcida (+{lv} ★)" : $"Lendária Translúcida (+{lv})")
             };
         }
 
         /// <summary>
-        /// Calcula a escala local (X=largura, Y=comprimento ao longo da lâmina, Z=espessura) da bainha luminosa
+        /// Calcula a escala local (X=largura, Y=comprimento ao longo da lâmina, Z=espessura) da filigrana geométrica
         /// garantindo que ela envolva SEMPRE por fora da malha sólida da arma (nunca ocluída por dentro da lâmina).
         /// </summary>
         public static void ComputeSheathFitScale(
@@ -233,22 +257,22 @@ namespace PlanetDiscover.Core.Items
             float halfW = Math.Max(0.055f, bladeSpanX * 0.5f);
             float halfD = Math.Max(0.045f, bladeSpanZ * 0.5f);
 
-            // Folga mínima de ~28-35% fora da malha opaca para que o Fresnel brilhe visível em 360° sem Z-oclusão.
-            float targetHalfW = halfW * 1.32f + 0.016f;
-            float targetHalfD = halfD * 1.38f + 0.016f;
+            // Folga delicada (~22-28% fora da lâmina) para os fios geométricos orbitarem a arma sem formar cone gigante
+            float targetHalfW = halfW * 1.24f + 0.014f;
+            float targetHalfD = halfD * 1.28f + 0.014f;
 
             if (usesShardSpikeMesh)
             {
-                scaleX = Clamp(targetHalfW / ShardSpikeHalfWidth, 0.26f, 1.80f);
-                scaleY = Clamp((safeLen * 1.06f) / ShardSpikeLength, 0.24f, 2.60f);
-                scaleZ = Clamp(targetHalfD / ShardSpikeHalfDepth, 0.26f, 1.80f);
+                scaleX = Clamp(targetHalfW / ShardSpikeHalfWidth, 0.24f, 1.55f);
+                scaleY = Clamp((safeLen * 1.04f) / ShardSpikeLength, 0.24f, 2.50f);
+                scaleZ = Clamp(targetHalfD / ShardSpikeHalfDepth, 0.24f, 1.55f);
             }
             else
             {
                 // Fallback Capsule Unity padrão: raio = 0.5, altura total = 2.0
-                scaleX = Clamp(targetHalfW / 0.5f, 0.14f, 0.90f);
+                scaleX = Clamp(targetHalfW / 0.5f, 0.14f, 0.85f);
                 scaleY = Clamp((safeLen * 1.04f) / 2.0f, 0.16f, 1.80f);
-                scaleZ = Clamp(targetHalfD / 0.5f, 0.14f, 0.90f);
+                scaleZ = Clamp(targetHalfD / 0.5f, 0.14f, 0.85f);
             }
         }
 
@@ -258,12 +282,20 @@ namespace PlanetDiscover.Core.Items
             out float sr, out float sg, out float sb,
             out float blend)
         {
-            if (lv <= 2)
+            if (lv <= 1)
             {
-                // +2: Ciano Éter sutil
-                tr = 0.32f; tg = 0.92f; tb = 1.00f;
-                sr = 0.72f; sg = 0.98f; sb = 1.00f;
-                blend = 0.36f;
+                // +1: Brisa Prata-Ciano bem leve e delicada (preserva totalmente o visual da arma)
+                tr = 0.62f; tg = 0.92f; tb = 1.00f;
+                sr = 0.84f; sg = 0.96f; sb = 1.00f;
+                blend = 0.22f;
+                return;
+            }
+            if (lv == 2)
+            {
+                // +2: Ciano Éter suave
+                tr = 0.36f; tg = 0.90f; tb = 1.00f;
+                sr = 0.74f; sg = 0.98f; sb = 1.00f;
+                blend = 0.34f;
                 return;
             }
             if (lv == 3)

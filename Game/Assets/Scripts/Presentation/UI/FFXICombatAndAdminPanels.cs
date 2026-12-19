@@ -273,6 +273,16 @@ namespace PlanetDiscover.Presentation.UI
                 _engine?.Tick(1f);
                 RefreshLiveCombatData();
             });
+            AddActionBtn(tools, "[QA] CLASSES + MOCHILA ∞ + EQUIPES", () =>
+            {
+                var boot = FindFirstObjectByType<GameBootstrapController>();
+                if (boot != null && boot.Session != null)
+                {
+                    var s = boot.Session.ApplyQaSandboxGrant(autoPersist: true);
+                    if (_admHasteLabel != null)
+                        _admHasteLabel.text = $"[QA OK] +{s.ClassesUnlocked} classes · +{s.EquipmentAdded}/{s.TotalEquipmentCatalogCount} equipamentos · Mochila ∞ · {s.Gold:N0} SOB · {s.StatPoints:N0} Status · {s.JobPoints:N0} JB";
+                }
+            });
             card.Add(tools);
 
             overlay.Add(card);

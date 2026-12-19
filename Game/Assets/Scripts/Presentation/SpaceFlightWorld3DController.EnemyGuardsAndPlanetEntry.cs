@@ -3116,6 +3116,8 @@ namespace PlanetDiscover.Presentation
                 IsCrit = isCrit,
                 IsBig = isBig
             });
+            if (isCrit)
+                PlanetDiscover.Presentation.UI.CriticalHitImpactBannerOverlay.TriggerCritical();
         }
 
         private void TickDamagePopups(float dt)

@@ -160,10 +160,16 @@ namespace PlanetDiscover.Presentation
                 _steerAgents.Add(new SteerAgent(h.x, h.z, PartyBodyRadius, false));
             }
             var pu = PartnerUnit;
-            if (pu != null && !pu.IsDowned && _scene.PartnerTransform != null)
+            if (pu != null && !pu.IsDowned && _scene.PartnerTransform != null && _scene.PartnerTransform.gameObject.activeInHierarchy)
             {
                 Vector3 pp = _scene.PartnerTransform.position;
                 _steerAgents.Add(new SteerAgent(pp.x, pp.z, PartyBodyRadius, false));
+            }
+            var eu = _scene.ExtraAllyUnit;
+            if (eu != null && !eu.IsDowned && _scene.ExtraAllyTransform != null && _scene.ExtraAllyTransform.gameObject.activeInHierarchy)
+            {
+                Vector3 ep = _scene.ExtraAllyTransform.position;
+                _steerAgents.Add(new SteerAgent(ep.x, ep.z, PartyBodyRadius, false));
             }
             if (_boss != null && _boss.T != null && IsAlive(_boss))
             {

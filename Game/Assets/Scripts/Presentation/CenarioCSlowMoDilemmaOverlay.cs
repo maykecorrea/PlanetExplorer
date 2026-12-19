@@ -82,10 +82,22 @@ namespace PlanetDiscover.Presentation
             UpdateTimerVisuals(KharDunCenarioCBossDilemmaState.DecisionTimeLimitSeconds);
         }
 
+        /// <summary>Formata o cronômetro de evacuação (ex.: 02:00, 01:45, ou 00:08.4 nos últimos 10 segundos).</summary>
+        public static string FormatCountdownTimer(float remainingSeconds)
+        {
+            float clamped = Mathf.Max(0f, remainingSeconds);
+            if (clamped < 10f)
+                return $"00:{clamped:00.0}";
+            int total = Mathf.CeilToInt(clamped);
+            int mins = total / 60;
+            int secs = total % 60;
+            return $"{mins:00}:{secs:00}";
+        }
+
         /// <summary>
-        /// Exibe/atualiza a faixa cósmica de emergência no topo da tela durante a fuga de 25s após falar com O Anão.
+        /// Exibe/atualiza a faixa cósmica de emergência no topo da tela durante a fuga de 2 minutos da caverna.
         /// </summary>
-        public void UpdateEvacuationCountdownHud(bool active, float remainingSeconds)
+        public void UpdateEvacuationCountdownHud(bool active, float remainingSeconds, bool awaitingDwarfTalk = false)
         {
             if (!active)
             {
@@ -107,7 +119,7 @@ namespace PlanetDiscover.Presentation
 
             float clamped = Mathf.Clamp(remainingSeconds, 0f, KharDunCenarioCBossDilemmaState.EvacuationEscapeTimeLimitSeconds);
             float ratio = Mathf.Clamp01(clamped / KharDunCenarioCBossDilemmaState.EvacuationEscapeTimeLimitSeconds);
-            bool critical = clamped <= 8f;
+            bool critical = clamped <= 15f;
             float t = Time.unscaledTime;
             float pulse = 0.5f + 0.5f * Mathf.Sin(t * (critical ? 10f : 4.2f));
 
@@ -117,7 +129,7 @@ namespace PlanetDiscover.Presentation
             if (_evacTimerText != null)
             {
                 string prefix = L("DESABAMENTO! SAIA DA CAVERNA:");
-                _evacTimerText.text = $"{prefix} {clamped:0.0}s";
+                _evacTimerText.text = $"{prefix} {FormatCountdownTimer(clamped)}";
                 _evacTimerText.color = critical
                     ? Color.Lerp(CosmicTheme.Gold, Color.white, pulse * 0.65f)
                     : Color.Lerp(CosmicTheme.TextTitle, CosmicTheme.Gold, 0.55f + pulse * 0.35f);
@@ -130,7 +142,9 @@ namespace PlanetDiscover.Presentation
             }
 
             if (_evacSubtitleText != null)
-                _evacSubtitleText.text = L("VOLTE PELO CAMINHO ORIGINAL (ENTRADA DA CAVERNA) — SIGA O MINIMAPA!");
+                _evacSubtitleText.text = awaitingDwarfTalk
+                    ? L("CORRA ATÉ A VILA DE KOOR E FALE COM O ANÃO — DEPOIS SAIA PELA ENTRADA!")
+                    : L("VOLTE PELO CAMINHO ORIGINAL (ENTRADA DA CAVERNA) — SIGA O MINIMAPA!");
 
             if (_evacBarFill != null)
             {
@@ -349,7 +363,7 @@ namespace PlanetDiscover.Presentation
                 "BtnSaveCidadeDoKoor",
                 "1",
                 L("SALVAR TODOS DA VILA DE KOOR E TER QUE DAR A VOLTA"),
-                L("A saída da frente fecha — volte à cidade, fale com O Anão e saia pela entrada em 25s"),
+                L("A saída da frente fecha — você tem 2 minutos para falar com O Anão e sair pela entrada"),
                 new Vector2(0f, -38f),
                 font,
                 () => Choose(CenarioCDilemmaChoice.SaveCidadeDoKoor));

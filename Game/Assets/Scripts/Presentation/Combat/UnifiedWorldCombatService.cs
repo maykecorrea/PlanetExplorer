@@ -201,6 +201,12 @@ namespace PlanetDiscover.Presentation.Combat
                     _host.ShowCombatToast(_host.IsEnglish ? $"No target in range for {s.DisplayName}." : $"Nenhum alvo ao alcance para {s.DisplayName}.", 1.4f);
                     return false;
                 }
+                if (_host.HeroTransform != null
+                    && !CombatLineOfSightAndDetour.HasCombatLineOfSight(_host.HeroTransform.position, target.WorldPosition, _host.HeroTransform, target.Transform))
+                {
+                    _host.ShowCombatToast(_host.IsEnglish ? "Target blocked by wall!" : "Alvo bloqueado por parede!", 1.4f);
+                    return false;
+                }
             }
 
             string deliveryKind = SkillCastRules.InferDeliveryKind(s.SkillId, s.Description, s.RangeMax, s.IsHeal, s.IsSelfOrPartyBuff, s.IsAreaOfEffect);
@@ -384,8 +390,11 @@ namespace PlanetDiscover.Presentation.Combat
 
             if (_host.HeroAnimator != null)
             {
+                string spellClip = _host.HeroAnimator.ResolveArcanaSpellClipForSkill(s.SkillId, out _);
                 var chor = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
-                string clip = chor != null && !string.IsNullOrEmpty(chor.AnimationClip) ? chor.AnimationClip : _host.HeroAnimator.ActiveProfile?.CastDefaultClip;
+                string clip = !string.IsNullOrEmpty(spellClip) && HeroAnimationController.LoadClipByResourceName(spellClip) != null
+                    ? spellClip
+                    : (chor != null && !string.IsNullOrEmpty(chor.AnimationClip) ? chor.AnimationClip : _host.HeroAnimator.ActiveProfile?.CastDefaultClip);
                 if (!string.IsNullOrEmpty(clip))
                     _host.HeroAnimator.PlayTimedAction(clip, HeroMotionState.MagicCast1, 0.34f, s.SkillId, isSupport ? (Vector3?)null : aimPos, _fluidity.ComputeAnimBlendSeconds(), 0.8f, 2.2f, 1.0f);
             }
@@ -437,7 +446,9 @@ namespace PlanetDiscover.Presentation.Combat
 
             if (spec.Type == SkillDeliveryType.AreaAroundSelf || spec.Type == SkillDeliveryType.AreaAtTarget || spec.Type == SkillDeliveryType.GroundTarget)
             {
-                Vector3 center = spec.Type == SkillDeliveryType.AreaAroundSelf ? heroPos : aimPos;
+                Vector3 center = spec.Type == SkillDeliveryType.AreaAroundSelf
+                    ? heroPos
+                    : CombatLineOfSightAndDetour.ClampPointBeforeWall(heroPos, aimPos, heroTf);
                 float radius = Mathf.Max(3.2f, spec.RadiusMeters);
                 _targetBuffer.Clear();
                 _host.CollectAliveCombatTargets(_targetBuffer);
@@ -447,12 +458,15 @@ namespace PlanetDiscover.Presentation.Combat
                     if (t == null || !t.Alive) continue;
                     Vector3 d = t.WorldPosition - center; d.y = 0f;
                     if (d.magnitude > radius + 1.1f) continue;
+                    if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, t.WorldPosition, heroTf, t.Transform)) continue;
+                    if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(center, t.WorldPosition, heroTf, t.Transform)) continue;
                     ApplyOffensiveSkillHit(t, offense * statusMult, powerMult, s);
                 }
             }
             else if (target != null && target.Alive)
             {
-                ApplyOffensiveSkillHit(target, offense * statusMult, powerMult, s);
+                if (CombatLineOfSightAndDetour.HasCombatLineOfSight(heroPos, target.WorldPosition, heroTf, target.Transform))
+                    ApplyOffensiveSkillHit(target, offense * statusMult, powerMult, s);
             }
 
             _host.RefreshCombatHud();
@@ -487,6 +501,13 @@ namespace PlanetDiscover.Presentation.Combat
             if (target == null || !target.Alive) return false;
             var hero = _host.HeroUnit;
             if (hero == null) return false;
+
+            if (_host.HeroTransform != null
+                && !CombatLineOfSightAndDetour.HasCombatLineOfSight(_host.HeroTransform.position, target.WorldPosition, _host.HeroTransform, target.Transform))
+            {
+                _host.ShowCombatToast(_host.IsEnglish ? "Target blocked by wall!" : "Alvo bloqueado por parede!", 1.2f);
+                return false;
+            }
 
             float interval = AttackSpeedRules.IntervalSeconds(hero);
             _basicCooldown = interval;

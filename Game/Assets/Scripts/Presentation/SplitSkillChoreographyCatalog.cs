@@ -66,12 +66,13 @@ namespace PlanetDiscover.Presentation
             add("saq_steal_gear",   "Capoeira_Pack_troca 1",                            MagicArtEffectPattern.MagneticGearExtraction,  Hex("#DCE8FF"), Hex("#FFB842"), 1.22f, 0.28f, 1.15f, 0.12f);
             add("saq_phantom_heist","Capoeira_Pack_martelo do chau sem mao",            MagicArtEffectPattern.QuantumPhantomHeistBlades,Hex("#1AF0FF"), Hex("#FF58C8"), 1.34f, 0.30f, 1.58f, 0.30f);
 
-            // ==================== 6. LUMINAR (5) ====================
-            add("lum_restore",      "Magic Heal",                                       MagicArtEffectPattern.SolarEclipseRestorePillar,Hex("#FFF5BA"), Hex("#48FFB8"), 1.02f, 0.36f, 1.18f, 0.06f);
-            add("lum_protect",      "Sword_and_Shield_Pack_sword and shield casting",   MagicArtEffectPattern.SolarGoldPhysicalAegis,  Hex("#FFD447"), Hex("#FFF6C4"), 1.00f, 0.38f, 1.25f, 0.08f);
-            add("lum_shell",        "blessing",                                         MagicArtEffectPattern.SilverVioletArcaneShell, Hex("#DCE6FF"), Hex("#B066FF"), 1.00f, 0.38f, 1.25f, 0.08f);
-            add("lum_purify",       "magic cast 1",                                     MagicArtEffectPattern.PureLightPurifyWave,     Hex("#FFFFFF"), Hex("#82F2FF"), 1.12f, 0.32f, 1.22f, 0.06f);
-            add("lum_resurrect",    "REVIVE",                                           MagicArtEffectPattern.CelestialAuroraResurrect,Hex("#FFFDF0"), Hex("#FFD75E"), 0.90f, 0.50f, 1.45f, 0.14f);
+            // ==================== 6. LUMINAR (6) ====================
+            add("lum_restore",        "Magic Heal",                                       MagicArtEffectPattern.SolarEclipseRestorePillar,Hex("#FFE47A"), Hex("#7CEEFF"), 1.02f, 0.36f, 1.18f, 0.06f);
+            add("lum_protect",        "Sword_and_Shield_Pack_sword and shield casting",   MagicArtEffectPattern.SolarGoldPhysicalAegis,  Hex("#FFB82E"), Hex("#FFF0A8"), 1.00f, 0.38f, 1.25f, 0.08f);
+            add("lum_shell",          "blessing",                                         MagicArtEffectPattern.SilverVioletArcaneShell, Hex("#DCE6FF"), Hex("#A855FF"), 1.00f, 0.38f, 1.25f, 0.08f);
+            add("lum_purify",         "magic cast 1",                                     MagicArtEffectPattern.PureLightPurifyWave,     Hex("#E8FFFF"), Hex("#38E8FF"), 1.12f, 0.32f, 1.22f, 0.06f);
+            add("lum_sol_retrogrado", "blessing",                                         MagicArtEffectPattern.AstrolabeTimeShift,      Hex("#FFD04A"), Hex("#5A2298"), 0.94f, 0.42f, 1.34f, 0.14f);
+            add("lum_resurrect",      "REVIVE",                                           MagicArtEffectPattern.CelestialAuroraResurrect,Hex("#FFF5E4"), Hex("#FF9E64"), 0.90f, 0.50f, 1.45f, 0.14f);
 
             // ==================== 7. ARCANISTA DE PLASMA (1) ====================
             add("arc_toad",         "MAGIADEDEBUFF",                                    MagicArtEffectPattern.QuantumTransmuteRay,     Hex("#A64DFF"), Hex("#36F288"), 1.06f, 0.36f, 1.20f, 0.14f);

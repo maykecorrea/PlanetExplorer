@@ -126,71 +126,74 @@ Shader "PlanetDiscover/VFX/CelestialEyeFlame"
                     + 0.045 * sin(t * 6.4 + _PhaseOffset * 2.1)
                     + 0.028 * sin(t * 12.1 + _PhaseOffset * 4.7);
 
-                // Mode 1: Clean Living Molten-Light Cornea Glow (fills full eye cleanly without harsh pill core)
+                // Mode 1: Subtle Crystalline Eye-Socket Energy (tightly hugs iris, zero face-wash / zero Bloom blowout)
                 if (_Mode >= 0.5)
                 {
                     float2 c = (uv - 0.5) * 2.0;
-                    // Almond-shaped horizontal envelope following natural eye fissure
-                    c.x *= 0.88;
-                    c.y *= 1.32;
+                    // Almond-shaped horizontal envelope following natural eye fissure tightly
+                    c.x *= 1.05;
+                    c.y *= 1.55;
                     float r2 = dot(c, c);
-                    float edgeGuard = smoothstep(1.0, 0.18, r2);
+                    float edgeGuard = smoothstep(1.0, 0.28, r2);
 
-                    // Subtle upward-flowing liquid fire ripple inside the iris
-                    float irisFire = FlameFbm(float2(c.x * 2.8, c.y * 2.6 - t * (_Speed * 0.72)));
-                    float shimmer = lerp(0.82, 1.18, irisFire);
+                    // Delicate upward-flowing energy shimmer inside the iris
+                    float irisFire = FlameFbm(float2(c.x * 3.0, c.y * 2.8 - t * (_Speed * 0.65)));
+                    float shimmer = lerp(0.84, 1.14, irisFire);
 
-                    float outerGlow = exp(-r2 * 2.95) * edgeGuard;
-                    float midIris   = exp(-r2 * 7.60) * edgeGuard * shimmer;
-                    float coreGlint = exp(-r2 * 18.5) * edgeGuard;
+                    float outerGlow = exp(-r2 * 4.60) * edgeGuard;
+                    float midIris   = exp(-r2 * 10.5) * edgeGuard * shimmer;
+                    float coreGlint = exp(-r2 * 24.0) * edgeGuard;
 
-                    half3 col = _TipColor.rgb * (outerGlow * 0.48)
-                              + _FlameColor.rgb * (outerGlow * 0.62 + midIris * 0.78)
-                              + _CoreColor.rgb * (coreGlint * 0.52);
+                    half3 col = _TipColor.rgb * (outerGlow * 0.28)
+                              + _FlameColor.rgb * (outerGlow * 0.42 + midIris * 0.54)
+                              + _CoreColor.rgb * (coreGlint * 0.34);
                     col *= (_Intensity * flicker);
                     col *= IN.color.rgb * IN.color.a;
+                    // Hard anti-headlight ceiling: keeps eye energy rich in color and below URP Bloom white-clip
+                    col = min(col, half3(0.42, 0.42, 0.42));
                     return half4(col, 1.0);
                 }
 
-                // Mode 0: Ultra-Realistic Silky Ethereal Fire Wisp (continuous soft flame veil + gossamer filaments)
-                float h = uv.y; // 0 = outer eye socket base, 1 = dissolving ethereal tip
+                // Mode 0: Whisper-Thin Ethereal Energy Filament drifting off outer eye corner
+                float h = uv.y; // 0 = outer eye socket base, 1 = dissolving airy tip
 
-                // Graceful curved heat-stream drift
-                float curlSway = _DriftDir * (h * h * 0.30)
-                               + sin(h * 4.2 - t * (_Speed * 1.35) + _PhaseOffset) * (0.075 * h * _Turbulence);
+                // Graceful curved upward-outward energy drift
+                float curlSway = _DriftDir * (h * h * 0.34)
+                               + sin(h * 4.6 - t * (_Speed * 1.25) + _PhaseOffset) * (0.08 * h * _Turbulence);
                 float xCentered = (uv.x - 0.5) - curlSway;
 
-                // Domain-warped 2-pass FBM producing soft curling tongues of ethereal fire
-                float2 warpUv = float2(xCentered * 2.6 + 1.3, h * 2.2 - t * (_Speed * 0.78));
+                // Domain-warped 2-pass FBM producing delicate wisps of light energy
+                float2 warpUv = float2(xCentered * 2.8 + 1.3, h * 2.4 - t * (_Speed * 0.72));
                 float warp = (FlameFbm(warpUv) - 0.5) * 2.0;
-                float2 fbmUv = float2(xCentered * 3.8 + warp * (0.58 * _Turbulence), h * 3.1 - t * (_Speed * 1.15));
+                float2 fbmUv = float2(xCentered * 4.2 + warp * (0.55 * _Turbulence), h * 3.3 - t * (_Speed * 1.08));
                 float nPrimary = FlameFbm(fbmUv);
-                float nFine = FlameFbm(fbmUv * 1.85 + float2(-warp * 0.35, -t * (_Speed * 0.65)));
+                float nFine = FlameFbm(fbmUv * 1.90 + float2(-warp * 0.35, -t * (_Speed * 0.62)));
 
-                // Soft, wide feathered envelope: blooms cleanly out of eye corner and dissolves into fine vapor
-                float rootSoft = smoothstep(0.0, 0.24, h);
-                float tipSoft  = pow(saturate(1.0 - h), 1.48);
-                float halfWidth = lerp(0.40, 0.12, pow(h, 0.60));
+                // Narrow, delicate tapered veil that dissolves smoothly into the air
+                float rootSoft = smoothstep(0.0, 0.26, h);
+                float tipSoft  = pow(saturate(1.0 - h), 1.65);
+                float halfWidth = lerp(0.28, 0.08, pow(h, 0.65));
 
-                float lat = (xCentered + warp * (0.14 * _Turbulence * h)) / max(0.055, halfWidth);
-                float radialSoft = exp(-lat * lat * 2.75);
+                float lat = (xCentered + warp * (0.12 * _Turbulence * h)) / max(0.045, halfWidth);
+                float radialSoft = exp(-lat * lat * 3.40);
 
-                // Smooth volumetric vapor + delicate filament ribbons (ZERO harsh cartoon threshold cut!)
                 float envelope = radialSoft * rootSoft * tipSoft;
-                float vaporLayer = envelope * lerp(0.46, 1.28, nPrimary);
-                float filament   = pow(saturate(envelope * (0.58 + 1.18 * nPrimary * nFine)), 1.32);
-                float rootEmber  = exp(-lat * lat * 5.2) * smoothstep(0.02, 0.16, h) * smoothstep(0.50, 0.10, h) * lerp(0.60, 1.18, nFine);
+                float vaporLayer = envelope * lerp(0.36, 1.05, nPrimary);
+                float filament   = pow(saturate(envelope * (0.50 + 1.02 * nPrimary * nFine)), 1.42);
+                float rootEmber  = exp(-lat * lat * 6.4) * smoothstep(0.02, 0.16, h) * smoothstep(0.46, 0.10, h) * lerp(0.55, 1.05, nFine);
 
                 // Quad border safety fade (guarantees zero visible quad rectangle edges anywhere)
-                float borderGuard = smoothstep(0.0, 0.14, uv.x) * smoothstep(1.0, 0.86, uv.x)
-                                  * smoothstep(0.0, 0.08, uv.y) * smoothstep(1.0, 0.84, uv.y);
+                float borderGuard = smoothstep(0.0, 0.16, uv.x) * smoothstep(1.0, 0.84, uv.x)
+                                  * smoothstep(0.0, 0.10, uv.y) * smoothstep(1.0, 0.82, uv.y);
 
-                half3 rgb = _TipColor.rgb * (vaporLayer * 0.76)
-                          + _FlameColor.rgb * (vaporLayer * 0.66 + filament * 1.12)
-                          + _CoreColor.rgb * (rootEmber * 0.50 + filament * smoothstep(0.62, 0.14, h) * 0.36);
+                half3 rgb = _TipColor.rgb * (vaporLayer * 0.52)
+                          + _FlameColor.rgb * (vaporLayer * 0.46 + filament * 0.80)
+                          + _CoreColor.rgb * (rootEmber * 0.30 + filament * smoothstep(0.58, 0.14, h) * 0.22);
 
                 rgb *= (borderGuard * _Intensity * flicker);
                 rgb *= IN.color.rgb * IN.color.a;
+                // Hard anti-headlight ceiling for wispy filaments
+                rgb = min(rgb, half3(0.32, 0.32, 0.32));
                 return half4(rgb, 1.0);
             }
             ENDHLSL

@@ -86,6 +86,15 @@ namespace PlanetDiscover.Presentation
                 else EnsureGunUpperClip(clip);
             }
             float target = want ? 1f : 0f;
+            if (!GunAnimationRules.UsesUpperBodyAimLayer(_gunFamily))
+            {
+                if (_gunUpperWeight > 0f)
+                {
+                    _gunUpperWeight = 0f;
+                    _gunLayer.SetInputWeight(1, 0f);
+                }
+                return;
+            }
             if (!Mathf.Approximately(_gunUpperWeight, target))
             {
                 _gunUpperWeight = Mathf.MoveTowards(_gunUpperWeight, target, Mathf.Max(dt, 0f) / GunUpperBodyFadeSeconds);

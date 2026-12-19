@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -241,24 +242,29 @@ namespace PlanetDiscover.Tests.EditMode
             inst.StepSimulation(0.07f); // total 120ms -> disparou Stage 2, Stage 3 (sparks) e Stage 4 (blood)!
             Assert.AreEqual(prevBlood + 1, VisceralCombatImpactController.TotalBloodBurstsSpawned, "Sangue deve explodir após 105ms!");
 
-            // 3. Aura Viva da Espada conectada ao Encantamento (+0/+1 SEM brilho -> acende a partir do +2 -> cresce até +11 Divina!)
+            // 3. Aura Translúcida + Fios Geométricos da Espada conectada ao Encantamento (+0 aço puro -> +1 bem fraquinho -> +17 sempre translúcido!)
             var swordGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
             swordGo.transform.localScale = new Vector3(0.12f, 1.25f, 0.06f);
             var aura = swordGo.AddComponent<WeaponBladeAuraController>();
             aura.ConfigureForWeapon(swordGo.transform, "Models/Weapons/wpn_t4_espada_1m", initialEnhanceLevel: 0);
             Assert.IsTrue(aura.IsConfigured, "Aura viva da espada deve estar configurada!");
             Assert.IsFalse(aura.IsAuraCurrentlyVisible, "+0 NÃO deve ter brilho na lâmina!");
+            aura.TriggerCombatAuraFlare(0.5f);
+            Assert.IsFalse(aura.IsCombatFlareActive, "+0 não deve inflamar aura de encantamento!");
 
             aura.SetEnhanceLevel(1);
-            Assert.IsFalse(aura.IsAuraCurrentlyVisible, "+1 ainda NÃO deve brilhar — brilho começa no +2!");
-            aura.TriggerCombatAuraFlare(0.5f);
-            Assert.IsFalse(aura.IsCombatFlareActive, "+1 não deve inflamar aura de encantamento!");
+            Assert.IsTrue(aura.IsAuraCurrentlyVisible, "+1 deve despertar aura translúcida bem sutil!");
+            Assert.AreEqual(WeaponEnchantGlowTier.Awakened, aura.CurrentGlowProfile.Tier);
+            Assert.IsTrue(aura.CurrentGlowProfile.HasBladeParticles, "+1 já deve soltar partículas suaves!");
+            Assert.IsTrue(aura.CurrentGlowProfile.HasGeometricFilaments, "+1 já deve soltar fios geométricos sutis!");
+            Assert.LessOrEqual(aura.CurrentGlowProfile.BaseAlpha, 0.12f, "+1 deve ser bem fraquinho!");
+            float em1 = aura.CurrentGlowProfile.BaseEmission;
+            float rate1 = aura.CurrentGlowProfile.TotalParticleRate;
 
             aura.SetEnhanceLevel(2);
-            Assert.IsTrue(aura.IsAuraCurrentlyVisible, "+2 DEVE acender o primeiro brilho (Despertar Sutil)!");
-            Assert.AreEqual(WeaponEnchantGlowTier.Awakened, aura.CurrentGlowProfile.Tier);
-            Assert.IsTrue(aura.CurrentGlowProfile.HasBladeParticles, "+2 já DEVE soltar partículas sutis na lâmina!");
-            Assert.Greater(aura.CurrentGlowProfile.ParticleRate, 0f, "+2 já DEVE ter taxa positiva de partículas!");
+            Assert.IsTrue(aura.IsAuraCurrentlyVisible, "+2 deve escalar a aura suave!");
+            Assert.Greater(aura.CurrentGlowProfile.BaseEmission, em1);
+            Assert.Greater(aura.CurrentGlowProfile.TotalParticleRate, rate1);
             float em2 = aura.CurrentGlowProfile.BaseEmission;
             float rate2 = aura.CurrentGlowProfile.TotalParticleRate;
 
@@ -274,7 +280,7 @@ namespace PlanetDiscover.Tests.EditMode
             aura.SetEnhanceLevel(11);
             Assert.AreEqual(WeaponEnchantGlowTier.Transcendent, aura.CurrentGlowProfile.Tier);
             Assert.IsTrue(aura.IsPermanentHiltRingVisible, "+8..+11 deve ativar anel rúnico permanente na guarda!");
-            Assert.Greater(aura.CurrentGlowProfile.BaseEmission, 4.0f, "+11 deve atingir brilho máximo divino!");
+            Assert.LessOrEqual(aura.CurrentGlowProfile.BaseAlpha, WeaponEnchantGlowRules.MaxTransparentBaseAlpha + 0.001f, "+11 sempre translúcido!");
             float em11 = aura.CurrentGlowProfile.BaseEmission;
             float rate11 = aura.CurrentGlowProfile.TotalParticleRate;
 
@@ -282,6 +288,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(17, aura.CurrentEnhanceLevel, "+17 não deve ser truncado para +11!");
             Assert.Greater(aura.CurrentGlowProfile.BaseEmission, em11, "+17 deve brilhar mais forte que +11!");
             Assert.Greater(aura.CurrentGlowProfile.TotalParticleRate, rate11, "+17 deve emitir mais partículas que +11!");
+            Assert.LessOrEqual(aura.CurrentGlowProfile.BaseAlpha, WeaponEnchantGlowRules.MaxTransparentBaseAlpha + 0.001f, "+17 nunca pode ofuscar a arma 3D!");
             aura.TriggerCombatAuraFlare(0.5f);
             Assert.IsTrue(aura.IsCombatFlareActive, "Aura da espada encantada deve inflamar durante o ataque!");
 

@@ -843,7 +843,7 @@ namespace PlanetDiscover.Core.Cosmos
             // =========================================================================
             // 8 NAVES CLÁSSICAS EXISTENTES (todas garantidas com 2 a 5 habilidades únicas!)
             // =========================================================================
-            AddShip(map, PlayableShipCatalog.DefaultShipId, // ship_falcon_light — 2 skills
+            AddShip(map, PlayableShipCatalog.FalconShipId, // ship_falcon_light — 2 skills
                 Mk("cl_fl_burst", 1, "Canhões Gêmeos Falcão", "Falcon Twin Cannons", "GÊMEOS", "TWIN",
                     "Rajada rápida de laser tático do caça leve de reconhecimento.",
                     "Rapid tactical laser burst from the light recon starfighter.",

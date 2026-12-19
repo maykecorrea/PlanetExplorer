@@ -288,6 +288,16 @@ namespace PlanetDiscover.Presentation
             if (_mergeable) _baseScaleBias = 0.88f;
             LivePopups.Add(this);
 
+            if (CriticalHitImpactBannerRules.ShouldTriggerForHit(
+                isCritical,
+                isHeadshot,
+                amount,
+                isNonDamageCategory: _style.Category != DamagePopupCategory.Critical,
+                hasCustomLabel: !string.IsNullOrEmpty(customLabel)))
+            {
+                PlanetDiscover.Presentation.UI.CriticalHitImpactBannerOverlay.TriggerCritical(isHeadshot);
+            }
+
             // Pequena dispersão lateral alternada para múltiplos hits simultâneos nunca ficarem empilhados
             int slot = _scatterCounter++;
             float spreadX = ((slot % 5) - 2) * 0.24f;

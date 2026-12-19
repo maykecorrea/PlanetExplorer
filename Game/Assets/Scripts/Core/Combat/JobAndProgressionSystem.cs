@@ -152,6 +152,14 @@ namespace PlanetDiscover.Core.Combat
     }
 
     [Serializable]
+    public class ArcanaClassMasteryEntry
+    {
+        public string ClassId;
+        public int TotalJpEarned;
+        public int MasteryLevel = 1;
+    }
+
+    [Serializable]
     public class ActiveStatusEffect
     {
         public StatusEffectType Type;
@@ -729,6 +737,7 @@ namespace PlanetDiscover.Core.Combat
         public int HotbarVersion;
         public List<SkillRankEntry> SkillRanks = new List<SkillRankEntry>();
         public List<JobProgressEntry> JobProgress = new List<JobProgressEntry>();
+        public List<ArcanaClassMasteryEntry> ArcanaClassProgress = new List<ArcanaClassMasteryEntry>();
         public List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>();
         public List<SkillCooldownEntry> SkillCooldowns = new List<SkillCooldownEntry>();
         public QuantumRollbackSnapshot QuantumRollback = new QuantumRollbackSnapshot();
@@ -874,6 +883,24 @@ namespace PlanetDiscover.Core.Combat
             {
                 entry = new JobProgressEntry { Job = job, JobLevel = 1 };
                 JobProgress.Add(entry);
+            }
+            return entry;
+        }
+
+        public ArcanaClassMasteryEntry FindArcanaClassProgress(string classId)
+        {
+            if (string.IsNullOrWhiteSpace(classId) || ArcanaClassProgress == null) return null;
+            return ArcanaClassProgress.Find(a => a != null && string.Equals(a.ClassId, classId, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public ArcanaClassMasteryEntry GetOrCreateArcanaClassProgress(string classId)
+        {
+            if (ArcanaClassProgress == null) ArcanaClassProgress = new List<ArcanaClassMasteryEntry>();
+            var entry = FindArcanaClassProgress(classId);
+            if (entry == null && !string.IsNullOrWhiteSpace(classId))
+            {
+                entry = new ArcanaClassMasteryEntry { ClassId = classId.Trim(), MasteryLevel = 1 };
+                ArcanaClassProgress.Add(entry);
             }
             return entry;
         }
@@ -2685,7 +2712,18 @@ namespace PlanetDiscover.Core.Combat
             prog.AvailableJp += amount;
             prog.JobLevel = CalculateJobLevel(prog.TotalJpEarned);
             if (job == unit.ActiveJob)
+            {
                 unit.JobPoints = prog.AvailableJp;
+                if (!string.IsNullOrWhiteSpace(unit.ArcanaClassId))
+                {
+                    var arcProg = unit.GetOrCreateArcanaClassProgress(unit.ArcanaClassId);
+                    if (arcProg != null)
+                    {
+                        arcProg.TotalJpEarned += amount;
+                        arcProg.MasteryLevel = CalculateJobLevel(arcProg.TotalJpEarned);
+                    }
+                }
+            }
         }
 
         public static bool SwitchJob(CombatUnitState unit, JobType newJob, out string reason)

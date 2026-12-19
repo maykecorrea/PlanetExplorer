@@ -584,5 +584,60 @@ namespace PlanetDiscover.Tests.EditMode
                 PartyUiKit.ResetCacheForTests();
             }
         }
+
+        [Test]
+        public void CharacterBodyConflict_ResolverSeparatesOverlappingHeroAndValerius_AndTransfersPushWhenPartnerPinnedAgainstPillar()
+        {
+            var heroGo = new GameObject("Hero_BodyTest");
+            var valeriusGo = new GameObject("Valerius_BodyTest");
+            try
+            {
+                // Reproduz o caso exato do print: Herói e Valerius sobrepostos em frente a um pilar/escada atrás de Valerius (z <= -0.10 bloqueado).
+                heroGo.transform.position = new Vector3(0f, 0f, 0.12f);
+                valeriusGo.transform.position = new Vector3(0f, 0f, -0.05f);
+
+                float heroR = PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius;
+                float valR = PlanetDiscover.Presentation.WorldCharacterBodyConflictResolver.ResolveCompanionRadius(valeriusGo.transform);
+                Assert.AreEqual(PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ArmoredCompanionBodyRadius, valR, 1e-4f,
+                    "Valerius com armadura pesada usa raio ArmoredCompanionBodyRadius");
+
+                var handles = new List<PlanetDiscover.Presentation.WorldBodyHandle>
+                {
+                    new PlanetDiscover.Presentation.WorldBodyHandle(heroGo.transform, heroR, movable: true, weight: 1.0f),
+                    new PlanetDiscover.Presentation.WorldBodyHandle(valeriusGo.transform, valR, movable: true, weight: 1.15f)
+                };
+
+                // Valerius está encostado num pilar atrás dele (z < -0.08 bloqueado para Valerius),
+                // mas o Herói está livre em +Z. O resolvedor deve transferir a separação restante ao Herói ou desviar lateralmente!
+                bool anyResolved = false;
+                for (int frame = 0; frame < 2; frame++)
+                {
+                    if (PlanetDiscover.Presentation.WorldCharacterBodyConflictResolver.ResolveWorldOverlaps(
+                            handles,
+                            canStep: (idx, from, to) =>
+                            {
+                                if (idx == 1 && to.z < -0.08f) return false;
+                                return true;
+                            },
+                            applyNewPos: (idx, pos) => handles[idx].Transform.position = new Vector3(pos.x, handles[idx].Transform.position.y, pos.z)))
+                    {
+                        anyResolved = true;
+                    }
+                }
+
+                Assert.IsTrue(anyResolved, "Deve corrigir ativamente a sobreposição entre Herói e Valerius");
+                Vector2 delta = new Vector2(
+                    heroGo.transform.position.x - valeriusGo.transform.position.x,
+                    heroGo.transform.position.z - valeriusGo.transform.position.z);
+                float minDist = heroR + valR;
+                Assert.GreaterOrEqual(delta.magnitude, minDist - 0.01f,
+                    $"Herói e Valerius nunca podem permanecer fundidos (dist={delta.magnitude:F3} < min={minDist:F3})");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(heroGo);
+                UnityEngine.Object.DestroyImmediate(valeriusGo);
+            }
+        }
     }
 }

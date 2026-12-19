@@ -172,35 +172,40 @@ namespace PlanetDiscover.Core.Combat
                 "Ativação da Matriz Fantasma", "Grade Holográfica sob o Alvo", "Multiplicação em 4 Sombras", "4 Cortes Quânticos Simultâneos", "EXTRAÇÃO SUPREMA DE ENERGIA", "Explosão Cromática RGB", "Retorno Sem Vestígios",
                 MakeTemporal(TemporalDistortionMode.DimensionalPhaseRift, -0.30f, 0.45f, 0.072f, 0.028f, 0.60f, 0.22f, 0.50f, 0.18f, "FASE QUÂNTICA · 4 CORTES", "QUANTUM PHASE · 4 STRIKES"), 8);
 
-            // ==================== 7. LUMINAR (7) ====================
+            // ==================== 7. LUMINAR (8 — cada skill com UI-UX, solo, clima e paleta exclusivos!) ====================
             AddCustom5("lum_restore", "Luz Restauradora", "Solar Restore", "Luminar", SkillUiUxStyle.SolarCathedralHalo,
-                "#FFF5BA", "#48FFB8", "#FFFFFF", "stage_ground_sacred_cathedral", "stage_ground_sacred_cathedral",
+                "#FFE47A", "#7CEEFF", "#FFFFFF", "stage_weather_celestial_rays", "stage_ground_sacred_cathedral",
                 SkillWeatherMode.CelestialCrepuscularRays, SkillGroundMode.SacredCathedralRose,
-                "Prece do Eclipse Solar", "Rosácea de Luz em Cruz", "Feixes Solares Descendo", "Cura Luminosa em Área", "Poeira de Luz Curativa");
-            AddCustom5("lum_regen", "Campo de Nanoregeneração", "Jade Pollen Regen", "Luminar", SkillUiUxStyle.SolarCathedralHalo,
-                "#48FFB8", "#FFF2A8", "#78FFDA", "stage_genesis_crystal_roots", "stage_ground_sacred_cathedral",
+                "Prece do Eclipse Solar", "Rosácea Sagrada no Chão", "Feixes Solares Descendo", "Lótus de Cura em Área", "Pétalas de Luz Curativa");
+            AddCustom5("lum_regen", "Campo de Nanoregeneração", "Bio-Nano Regen Field", "Luminar", SkillUiUxStyle.BioAlchemyCentrifuge,
+                "#22F288", "#9BFF52", "#00E8A8", "stage_ground_bio_spore_pool", "stage_genesis_crystal_roots",
+                SkillWeatherMode.BioSporeAcidMist, SkillGroundMode.GenesisCrystalRoots,
+                "Ativação da Centrífuga Nano", "Raízes Esmeralda no Solo", "Nuvem de Esporos Vitais", "Anéis Orbitais de Regen", "Regeneração Celular Contínua");
+            AddCustom5("lum_protect", "Égide Física", "Solar Gold Protect", "Luminar", SkillUiUxStyle.AnuSovereignButterfly,
+                "#FFB82E", "#FFF0A8", "#FFFFFF", "stage_anu_butterfly_seal", "stage_anu_butterfly_seal",
+                SkillWeatherMode.SeismicDustSquall, SkillGroundMode.AnuButterflySeal,
+                "Selo Dourado da Égide", "Asas Protetoras no Chão", "Cúpula Dourada Concêntrica", "Blindagem Física Ativa", "Runas Solares Orbitais");
+            AddCustom5("lum_shell", "Domo Arcano", "Silver-Violet Shell", "Luminar", SkillUiUxStyle.PsionicMindEye,
+                "#DCE6FF", "#A855FF", "#FFFFFF", "stage_psionic_mind_iris", "stage_psionic_mind_iris",
+                SkillWeatherMode.PrismaticAuroraWave, SkillGroundMode.PsionicSynapseWeb,
+                "Convocação Prata-Violeta", "Teia Anti-Magia no Piso", "Véu Prismático Concêntrico", "Barreira Mágica Ativa", "Brilho Lunisolar");
+            AddCustom6("lum_purify", "Purgação Estelar", "Pure Light Purify", "Luminar", SkillUiUxStyle.NeonSynthEqualizer,
+                "#E8FFFF", "#38E8FF", "#FFF4B8", "stage_harmonic_neon_wave", "stage_weather_celestial_rays",
+                SkillWeatherMode.GlacialFrostFlurry, SkillGroundMode.HarmonicNeonRings,
+                "Abertura do Prisma Branco", "Ondas Harmônicas no Chão", "Dissipação de Névoas Sombrias", "Pulso Puro Eliminando Debuffs", "Chuva de Cristais Solares", "Santuário Purificado");
+            AddCustom6("lum_sol_retrogrado", "Sol Retrógrado", "Retrograde Sun", "Luminar", SkillUiUxStyle.ChronoAstrolabeDial,
+                "#FFD04A", "#5A2298", "#FFE89E", "stage_chrono_astrolabe_ring", "stage_solar_supernova_corona",
+                SkillWeatherMode.ChronoRainReverseUpward, SkillGroundMode.ChronoAstrolabeDial,
+                "Ignição do Sol Negro", "Astrolábio Reverso no Solo", "Luz Caindo Para Cima", "Rebobinamento de Feridas (3s)", "Clarão Invertido Cegante", "Ciclo Solar Restaurado",
+                MakeTemporal(TemporalDistortionMode.TimeRewindReverse, -0.45f, -1.0f, 0.082f, 0.024f, 0.92f, 0.25f, 0.72f, 0.26f, "SOL RETRÓGRADO · TEMPO -1.0x", "RETROGRADE SUN · TIME -1.0x"), 6);
+            AddCustom6("lum_resurrect", "Despertar Solar", "Celestial Resurrect", "Luminar", SkillUiUxStyle.CelestialSummonGrimoire,
+                "#FFF5E4", "#FF9E64", "#88F4FF", "stage_summon_constellation_gate", "stage_weather_celestial_rays",
+                SkillWeatherMode.PrismaticAuroraWave, SkillGroundMode.ConstellationPortal,
+                "Abertura dos Céus em Aurora", "Portal Estelar Sob o Aliado", "Asas Etéreas Descendo", "Ressurreição Completa (100% HP)", "Selo de Reraise Imortal", "Coro de Luz Solar");
+            AddCustom7("lum_holy", "Feixe Solar — Holy", "Solar Pillar Holy", "Luminar · ULTIMATE", SkillUiUxStyle.PrimordialGenesisCrown,
+                "#FFFDF0", "#FFD84D", "#64F4FF", "stage_solar_supernova_corona", "stage_ground_sacred_cathedral",
                 SkillWeatherMode.CelestialCrepuscularRays, SkillGroundMode.SacredCathedralRose,
-                "Sopro de Pólen Jade", "Jardim Sagrado no Solo", "Brisa Estelar Curativa", "Ativação de Regen em Cruz", "Cintilação Vital Contínua");
-            AddCustom5("lum_protect", "Égide Física", "Solar Gold Protect", "Luminar", SkillUiUxStyle.SolarCathedralHalo,
-                "#FFD447", "#FFF6C4", "#FFFFFF", "stage_ground_sacred_cathedral", "stage_ground_sacred_cathedral",
-                SkillWeatherMode.CelestialCrepuscularRays, SkillGroundMode.SacredCathedralRose,
-                "Selo Dourado da Catedral", "Anel de Proteção no Chão", "Cúpula Dourada Concêntrica", "Blindagem Física Ativa", "Runas Solares Orbitais");
-            AddCustom5("lum_shell", "Domo Arcano", "Silver-Violet Shell", "Luminar", SkillUiUxStyle.SolarCathedralHalo,
-                "#DCE6FF", "#B066FF", "#FFFFFF", "stage_ground_sacred_cathedral", "stage_psionic_mind_iris",
-                SkillWeatherMode.PrismaticAuroraWave, SkillGroundMode.SacredCathedralRose,
-                "Convocação Prata-Violeta", "Mandala Anti-Magia no Piso", "Véu Prismático Concêntrico", "Barreira Mágica Ativa", "Brilho Lunisolar");
-            AddCustom6("lum_purify", "Purgação Estelar", "Pure Light Purify", "Luminar", SkillUiUxStyle.SolarCathedralHalo,
-                "#FFFFFF", "#82F2FF", "#FFF4B8", "stage_ground_sacred_cathedral", "stage_weather_celestial_rays",
-                SkillWeatherMode.CelestialCrepuscularRays, SkillGroundMode.SacredCathedralRose,
-                "Abertura do Prisma Branco", "Círculo de Purgação no Chão", "Dissipação de Névoas Sombrias", "Onda Pura Eliminando Debuffs", "Chuva de Prismas Solares", "Santuário Purificado");
-            AddCustom6("lum_resurrect", "Despertar Solar", "Celestial Resurrect", "Luminar", SkillUiUxStyle.SolarCathedralHalo,
-                "#FFFDF0", "#FFD75E", "#88F4FF", "stage_weather_celestial_rays", "stage_solar_supernova_corona",
-                SkillWeatherMode.CelestialCrepuscularRays, SkillGroundMode.SacredCathedralRose,
-                "Abertura dos Céus em Aurora", "Altar Dourado Sob o Aliado", "Asas Etéreas Descendo", "Ressurreição Completa (100% HP)", "Selo de Reraise Imortal", "Coro de Luz Solar");
-            AddCustom7("lum_holy", "Feixe Solar — Holy", "Solar Pillar Holy", "Luminar · ULTIMATE", SkillUiUxStyle.SolarCathedralHalo,
-                "#FFFDF0", "#FFD84D", "#64F4FF", "stage_ground_sacred_cathedral", "stage_solar_supernova_corona",
-                SkillWeatherMode.CelestialCrepuscularRays, SkillGroundMode.SacredCathedralRose,
-                "Manifestação das 5 Esferas Solares", "Catedral de Luz Gravada no Solo", "Partição Total das Nuvens", "Convergência das Esferas no Zênite", "PILAR COLOSSAL HOLY!", "Onda Sagrada de Julgamento", "Chuva de Pétalas de Sol", null, 12);
+                "Manifestação das 5 Esferas Solares", "Coroa Solar Gravada no Solo", "Partição Total das Nuvens", "Convergência das Esferas no Zênite", "PILAR COLOSSAL HOLY!", "Onda Sagrada de Julgamento", "Chuva de Pétalas de Sol", null, 12);
 
             // ==================== 8. ARCANISTA DE PLASMA (7) ====================
             AddCustom5("arc_fire", "Explosão de Plasma Solar", "Solar Plasma Fire", "Arcanista de Plasma", SkillUiUxStyle.PlasmaReactorOverload,

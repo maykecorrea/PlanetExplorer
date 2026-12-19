@@ -333,8 +333,32 @@ namespace PlanetDiscover.Presentation
             Distance = Mathf.Lerp(Distance, desiredDist, t);
             PitchDegrees = Mathf.Lerp(PitchDegrees, desiredPitch, t);
 
-            Quaternion rot = Quaternion.Euler(PitchDegrees, YawDegrees, 0f);
-            Vector3 camPos = desiredFocus - (rot * Vector3.forward) * Distance;
+            float effPitch = PitchDegrees;
+            float effDist = Distance;
+            if (!IsStarMapView)
+            {
+                float dtCam = Time.unscaledDeltaTime;
+                CameraCollisionRules.ResolveSmartCameraPose(
+                    desiredFocus, YawDegrees, PitchDegrees, Distance, MinDistance, null,
+                    out float smartPitch, out float smartDist);
+                float targetLift = Mathf.Max(0f, smartPitch - PitchDegrees);
+                _smartPitchLiftDeg = t >= 0.999f
+                    ? targetLift
+                    : CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, targetLift, dtCam);
+                _smartCollisionDist = t >= 0.999f || float.IsNaN(_smartCollisionDist)
+                    ? smartDist
+                    : CameraCollisionRules.SmoothDistance(_smartCollisionDist, smartDist, dtCam);
+                effPitch = Mathf.Clamp(PitchDegrees + _smartPitchLiftDeg, CameraOrbitRules.MinPitchDegrees, CameraCollisionRules.MaxSmartPitchDegrees);
+                effDist = _smartCollisionDist;
+            }
+            else
+            {
+                _smartPitchLiftDeg = 0f;
+                _smartCollisionDist = float.NaN;
+            }
+
+            Quaternion rot = Quaternion.Euler(effPitch, YawDegrees, 0f);
+            Vector3 camPos = desiredFocus - (rot * Vector3.forward) * effDist;
             if (!IsStarMapView && camPos.y < desiredFocus.y + 0.30f)
                 camPos.y = desiredFocus.y + 0.30f;
 
@@ -363,5 +387,8 @@ namespace PlanetDiscover.Presentation
             TargetCamera.transform.position = Vector3.Lerp(TargetCamera.transform.position, camPos, t == 1f ? 1f : Mathf.Min(1f, t * 1.4f)) + shakeOffset;
             TargetCamera.transform.LookAt(desiredFocus + shakeOffset * 0.35f);
         }
+
+        private float _smartPitchLiftDeg;
+        private float _smartCollisionDist = float.NaN;
     }
 }

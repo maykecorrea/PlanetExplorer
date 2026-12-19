@@ -360,6 +360,111 @@ namespace PlanetDiscover.Presentation.UI
             return ShowInternalStatic(payload, existingBuff, onDismissed);
         }
 
+        public static PotionActivationAlertPayload BuildEquipmentActionBlockedPayload(
+            ItemDefinition def,
+            CombatUnitState unit,
+            InventorySystem inventory,
+            string reason,
+            bool isUnequip = false,
+            bool? portugueseOverride = null)
+        {
+            bool pt = portugueseOverride ?? LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+            string itemId = def != null ? def.Id : string.Empty;
+            string itemName = def != null ? def.Name : LocalizationCatalog.T("Equipamento", "Equipment");
+            string heroName = unit != null ? unit.DisplayNameWithStars : LocalizationCatalog.T("Herói", "Hero");
+
+            string cleanReason = !string.IsNullOrWhiteSpace(reason)
+                ? reason.Trim()
+                : (isUnequip
+                    ? LocalizationCatalog.T($"Não foi possível desequipar {itemName}.", $"Could not unequip {itemName}.")
+                    : LocalizationCatalog.T($"Não foi possível equipar {itemName} em {heroName}.", $"Could not equip {itemName} on {heroName}."));
+
+            string lower = cleanReason.ToLowerInvariant();
+            bool isWeightFull = lower.Contains("peso") || lower.Contains("weight") || lower.Contains("sobrecarg");
+            bool isBagSpaceFull = isWeightFull
+                || lower.Contains("espaço") || lower.Contains("espaco")
+                || lower.Contains("grade") || lower.Contains("bolsa")
+                || lower.Contains("mochila") || lower.Contains("cheia")
+                || lower.Contains("space") || lower.Contains("full")
+                || lower.Contains("bag") || lower.Contains("slot");
+
+            string kicker;
+            string seal;
+            string title;
+            string message;
+            string tipLine;
+            if (isBagSpaceFull)
+            {
+                kicker = LocalizationCatalog.T("✦  ALERTA DA MOCHILA  ✦", "✦  BACKPACK WARNING  ✦");
+                seal = isWeightFull
+                    ? LocalizationCatalog.T("◆ EXCESSO DE PESO", "◆ OVERWEIGHT")
+                    : LocalizationCatalog.T("◆ MOCHILA SEM ESPAÇO", "◆ BACKPACK FULL");
+                title = isWeightFull
+                    ? LocalizationCatalog.T("LIMITE DE PESO ATINGIDO!", "WEIGHT LIMIT REACHED!")
+                    : LocalizationCatalog.T("MOCHILA SEM ESPAÇO!", "NOT ENOUGH BAG SPACE!");
+                message = isUnequip
+                    ? LocalizationCatalog.T(
+                        $"Não há espaço livre na mochila para guardar {itemName}. {cleanReason}",
+                        $"There is not enough free space in your bag to store {itemName}. {cleanReason}")
+                    : LocalizationCatalog.T(
+                        $"Não foi possível equipar {itemName} porque o equipamento substituído (ou gemas) precisa voltar para a mochila e não há espaço livre. {cleanReason}",
+                        $"Could not equip {itemName} because the replaced gear (or gems) needs to return to your bag and there is not enough free space. {cleanReason}");
+                tipLine = LocalizationCatalog.T(
+                    "✦ Libere espaço na grade da mochila (venda, guarde ou descarte itens) e tente equipar novamente.",
+                    "✦ Free up space in your bag grid (sell, store, or discard items) and try equipping again.");
+            }
+            else
+            {
+                kicker = LocalizationCatalog.T("✦  AVISO DE EQUIPAMENTO  ✦", "✦  EQUIPMENT NOTICE  ✦");
+                seal = LocalizationCatalog.T("! AÇÃO BLOQUEADA", "! ACTION BLOCKED");
+                title = isUnequip
+                    ? LocalizationCatalog.T("NÃO FOI POSSÍVEL DESEQUIPAR", "COULD NOT UNEQUIP")
+                    : LocalizationCatalog.T("NÃO FOI POSSÍVEL EQUIPAR", "COULD NOT EQUIP");
+                message = cleanReason;
+                tipLine = LocalizationCatalog.T(
+                    "✦ Nenhum item foi alterado ou perdido.",
+                    "✦ No item was modified or lost.");
+            }
+
+            string bagTelemetry = string.Empty;
+            if (inventory != null)
+            {
+                float curW = inventory.CurrentWeight;
+                float maxW = inventory.MaxWeight;
+                int usedCells = inventory.UsedGridCells;
+                int totalCells = Math.Max(1, InventorySystem.GridColumns * inventory.EffectiveGridRows);
+                bagTelemetry = inventory.InfiniteBackpack || maxW > 100000f
+                    ? LocalizationCatalog.T($"Grade: {usedCells}/{totalCells} células", $"Grid: {usedCells}/{totalCells} cells")
+                    : LocalizationCatalog.T($"Grade: {usedCells}/{totalCells}  ·  Peso: {curW:0.0}/{maxW:0.0} kg", $"Grid: {usedCells}/{totalCells}  ·  Weight: {curW:0.0}/{maxW:0.0} kg");
+            }
+
+            return new PotionActivationAlertPayload
+            {
+                Status = PotionAlertStatus.Unavailable,
+                ItemId = itemId,
+                PotionName = itemName,
+                HeroName = heroName,
+                Category = PotionBuffCategory.None,
+                AccentColor = isBagSpaceFull
+                    ? new Color(1.00f, 0.56f, 0.24f, 1f)
+                    : new Color(0.96f, 0.36f, 0.42f, 1f),
+                Kicker = kicker,
+                StatusSealText = seal,
+                Title = title,
+                Message = message,
+                CategoryBadge = LocalizationCatalog.T("EQUIPAMENTO", "EQUIPMENT"),
+                TimerOrDurationLine = !string.IsNullOrEmpty(bagTelemetry) ? bagTelemetry : (pt ? $"Herói: {heroName}" : $"Hero: {heroName}"),
+                EffectSummaryLine = tipLine,
+                StockOrProtectionLine = LocalizationCatalog.T(
+                    $"✓ Equipamento preservado  ·  Herói: {heroName}",
+                    $"✓ Gear preserved  ·  Hero: {heroName}"),
+                ActionButtonLabel = LocalizationCatalog.T("✕  ENTENDIDO", "✕  UNDERSTOOD"),
+                KeyHintLabel = LocalizationCatalog.T("[ENTER / ESPAÇO / ESC]  fechar aviso", "[ENTER / SPACE / ESC]  dismiss notice"),
+                RemainingQuantity = inventory != null && !string.IsNullOrEmpty(itemId) ? inventory.GetCount(itemId) : 0,
+                RemainingSeconds = 0f
+            };
+        }
+
         public static PotionActivationAlertModal ShowUnavailable(
             ItemDefinition def,
             CombatUnitState unit,
@@ -368,6 +473,18 @@ namespace PlanetDiscover.Presentation.UI
             Action onDismissed = null)
         {
             var payload = BuildUnavailablePayload(def, unit, reason, remainingQty);
+            return ShowInternalStatic(payload, null, onDismissed);
+        }
+
+        public static PotionActivationAlertModal ShowEquipmentActionBlocked(
+            ItemDefinition def,
+            CombatUnitState unit,
+            InventorySystem inventory,
+            string reason,
+            bool isUnequip = false,
+            Action onDismissed = null)
+        {
+            var payload = BuildEquipmentActionBlockedPayload(def, unit, inventory, reason, isUnequip);
             return ShowInternalStatic(payload, null, onDismissed);
         }
 

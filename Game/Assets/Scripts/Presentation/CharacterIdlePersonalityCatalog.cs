@@ -744,6 +744,11 @@ namespace PlanetDiscover.Presentation
                     new UnityEngine.Vector3(0.3694f, 0.9693f, 0.1799f), new UnityEngine.Vector3(0.1400f, -0.8300f, 0.5400f), new UnityEngine.Vector3(-0.9840f, -0.0558f, 0.1693f),
                     UnityEngine.Vector3.zero,
                     new UnityEngine.Vector3(-0.3789f, 0.9576f, 0.1708f), new UnityEngine.Vector3(-0.1400f, -0.8300f, 0.5400f), new UnityEngine.Vector3(0.9840f, -0.0558f, 0.1693f));
+            Add("arconte_eter", UnarmedLook2, 0.86f, 0.44f, "Arconte do Éter (Classe Secreta): postura etérea assimétrica em asas cósmicas sustentando meteoros orbitais").Cfg(c =>
+            { c.MaxArmOutDegrees = 28f; c.PoleCarry = IdleWeaponCarry.PoleCradle; c.FacingFix = 0.95f; c.BreathPeriod = 5.0f; c.SwayAmount = 0.014f; c.HeadLookAmount = 0.05f; c.HeadLookPeriod = 10f; c.LivingMotionScale = 0f; })
+                .Heroic(0.95f);
+            MakeAuthored(_map["arconte_eter"], "Idle_Authored_arconte_eter", UnityEngine.Vector3.zero, 0.0f,
+                "Arconte do Éter (Classe Secreta — Desarmado): postura etérea assimétrica com braço direito em coroa astral alta e braço esquerdo aberto sustentando esfera orbital");
 
             // ===== 14 Avatares Customizáveis (M01..M07 · F01..F07) — Idles Naturais, Orgânicos e Individuais =====
             // Cada corpo tem ritmo de respiração, contrapposto, caimento natural dos braços/ombros, olhar e presença próprios
@@ -840,7 +845,6 @@ namespace PlanetDiscover.Presentation
             SsIdle3,
             SsIdle4,
             Negotiating,
-            "Idle_Combate_Guarda",
         };
 
         /// <summary>Pool verificado (Humanoid, loopTime=1, em pé) para personagens femininos e anti-duplicata no grupo.</summary>
@@ -975,6 +979,22 @@ namespace PlanetDiscover.Presentation
             return primary;
         }
 
+        /// <summary>
+        /// Resolve o ID canônico de classe para busca da postura idle exclusiva (22 Classes Arcanas + Classe Secreta arconte_eter).
+        /// Retorna null quando <paramref name="arcanaClassId"/> não corresponde a uma classe jogável com idle próprio
+        /// (por exemplo, "herdeiro_anu" mantém a postura canônica do Príncipe/Princesa de ANU).
+        /// </summary>
+        public static string ResolveUniqueClassIdleId(string arcanaClassId)
+        {
+            if (string.IsNullOrWhiteSpace(arcanaClassId)) return null;
+            Init();
+            string clean = arcanaClassId.Trim().ToLowerInvariant().Replace("-", "_").Replace(" ", "_");
+            string resolved = ResolveId(clean) ?? clean;
+            if (!PlanetDiscover.Core.Characters.ArcanaClassAnimationProfileCatalog.IsKnownArcanaClass(resolved))
+                return null;
+            return _map.ContainsKey(resolved) ? resolved : null;
+        }
+
         // ==================== REAÇÕES DE GUERREIRO / PERFIL (CLIQUE NO PALCO & ATITUDES DE IA — ZERO AJOELHAR/BLESSING) ====================
 
         public const string ReactionTauntBattlecry = "Pro_Melee_Axe_Pack_standing taunt battlecry";
@@ -1014,7 +1034,7 @@ namespace PlanetDiscover.Presentation
             { "corsario_estelar",       ReactionEquipUnderarm },
             { "cibermonge",             ReactionMonkStrike },
 
-            // 21 Classes Arcanas — compatíveis com o estilo marcial/tático/arcano de cada arquétipo
+            // 21 Classes Arcanas + Classe Secreta — compatíveis com o estilo marcial/tático/arcano de cada arquétipo
             { "vanguarda",              ReactionTauntChestThump },
             { "cavaleiro_vazio",        ReactionTauntBattlecry },
             { "ronin_cristal",          ReactionEndBattleSwordsman },
@@ -1036,6 +1056,7 @@ namespace PlanetDiscover.Presentation
             { "invocador_cosmico",      ReactionSummonCast },
             { "holografico",            ReactionTroopDrill2 },
             { "nucleo_primordial",      ReactionSwordShieldPowerUp },
+            { "arconte_eter",           ReactionSummonCast },
 
             // 14 Avatares customizados (M01..M07, F01..F07) — 1 postura de guerreiro distinta por corpo!
             { "avatar_m01", ReactionSwordShieldPowerUp },

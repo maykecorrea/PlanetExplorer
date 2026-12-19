@@ -769,6 +769,8 @@ namespace PlanetDiscover.Presentation.Party
             // Menus NÃO pausam o mundo (t536u): o parceiro só congela nas exceções (cutscene/loading/evento roteirizado).
             TickFollow(dt, Scene != null && (Scene.IsWorldFrozenByUi
                 || (Scene.WorldCombat != null && Scene.WorldCombat.IsPartnerHeldInPlace))); // raízes / Pausa Tática
+            // Passe duro pós-movimento: garante 0% de invasão de corpo entre Herói, Valerius, 3º membro, NPCs e monstros
+            Scene?.EnforceCharacterBodySeparation();
         }
 
         // ---------- Seguir ----------
@@ -890,12 +892,26 @@ namespace PlanetDiscover.Presentation.Party
             }
             else if (distHero < PartnerFollowRules.MinHeroSeparationMeters)
             {
-                // Mesmo parado, abre espaço físico se o herói caminhar diretamente para cima do parceiro
+                // Mesmo parado (ou com um pilar/escada logo atrás!), desvia em leque angular para abrir espaço físico real
                 float sx = pp.x, sz = pp.z;
                 PartnerFollowRules.ResolveHeroSeparation(hp.x, hp.z, ref sx, ref sz);
-                Vector3 sepCand = new Vector3(sx, pp.y, sz);
-                if (Scene.CanPartnerStep(pp, sepCand, out float sepGy))
+                float pushX = sx - pp.x;
+                float pushZ = sz - pp.z;
+                float sepGy = curFeetY;
+                if (CharacterBodyConflictRules.TryPickClearDisplacement(
+                        pp.x, pp.z, pushX, pushZ,
+                        (cx, cz) =>
+                        {
+                            var cand = new Vector3(cx, pp.y, cz);
+                            if (Flat(cand, hp) < distHero - 0.02f) return false;
+                            if (!Scene.CanPartnerStep(pp, cand, out float g)) return false;
+                            if (!CombatLineOfSightAndDetour.HasClearBodyStep(pp, cand, partner)) return false;
+                            sepGy = g;
+                            return true;
+                        },
+                        out float rx, out float rz))
                 {
+                    Vector3 sepCand = new Vector3(rx, pp.y, rz);
                     vel = (sepCand - pp) / dt; vel.y = 0f;
                     nextPos = sepCand;
                     targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(sepCand, sepGy, partner, hero);
@@ -984,6 +1000,7 @@ namespace PlanetDiscover.Presentation.Party
             next = from; groundY = from.y;
             float mag = new Vector2(step.x, step.z).magnitude;
             if (mag < 1e-5f) return false;
+            var partner = Scene.PartnerTransform;
             Vector3[] tries = { step, new Vector3(step.x, 0f, 0f), new Vector3(0f, 0f, step.z) };
             for (int i = 0; i < tries.Length; i++)
             {
@@ -991,11 +1008,11 @@ namespace PlanetDiscover.Presentation.Party
                 Vector3 cand = from + tries[i];
                 float cx = cand.x, cz = cand.z;
                 PartnerFollowRules.ResolveHeroSeparation(heroPos.x, heroPos.z, ref cx, ref cz);
-                cand = new Vector3(cx, from.y, cz);
-                if (Scene.CanPartnerStep(from, cand, out groundY) && CombatLineOfSightAndDetour.HasClearBodyStep(from, cand, Scene.PartnerTransform))
+                cand = Scene.SlideActorAroundSolidBodies(partner, from, new Vector3(cx, from.y, cz));
+                if (Scene.CanActorStep(partner, from, cand, out groundY) && CombatLineOfSightAndDetour.HasClearBodyStep(from, cand, partner))
                 { next = cand; return true; }
             }
-            // Leque angular de contorno para desviar suavemente de pilares, rochas e quinas
+            // Leque angular de contorno para desviar suavemente de pilares, rochas, herói, aliados e inimigos
             Vector3 dir = new Vector3(step.x, 0f, step.z) / mag;
             float[] angles = { 35f, -35f, 70f, -70f, 105f, -105f, 135f, -135f };
             for (int a = 0; a < angles.Length; a++)
@@ -1004,8 +1021,8 @@ namespace PlanetDiscover.Presentation.Party
                 Vector3 cand = from + rotStep;
                 float cx = cand.x, cz = cand.z;
                 PartnerFollowRules.ResolveHeroSeparation(heroPos.x, heroPos.z, ref cx, ref cz);
-                cand = new Vector3(cx, from.y, cz);
-                if (Scene.CanPartnerStep(from, cand, out groundY) && CombatLineOfSightAndDetour.HasClearBodyStep(from, cand, Scene.PartnerTransform))
+                cand = Scene.SlideActorAroundSolidBodies(partner, from, new Vector3(cx, from.y, cz));
+                if (Scene.CanActorStep(partner, from, cand, out groundY) && CombatLineOfSightAndDetour.HasClearBodyStep(from, cand, partner))
                 { next = cand; return true; }
             }
             return false;

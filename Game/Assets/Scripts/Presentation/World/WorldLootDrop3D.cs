@@ -656,17 +656,21 @@ namespace PlanetDiscover.Presentation
                 ?? Shader.Find("Sprites/Default")
                 ?? Shader.Find("Standard");
 
-            // 1) Anel luminoso raso no chão (deixa o item/pilha impossível de perder em terrenos escuros)
-            _ringGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            _ringGo.name = "LootGroundRing";
+            // 1) Halo suave raso no chão (sem borda dura de cilindro; usa textura radial gaussiana suave na cor da raridade)
+            _ringGo = new GameObject("LootGroundRing");
             _ringGo.transform.SetParent(transform, false);
-            _ringGo.transform.localPosition = new Vector3(0f, 0.015f, 0f);
-            _ringGo.transform.localScale = new Vector3(ringRadius * 2f, 0.008f, ringRadius * 2f);
-            Item3DMockFactory.StripPhysicsComponents(_ringGo);
+            _ringGo.transform.localPosition = new Vector3(0f, 0.020f, 0f);
+            float haloDiameter = Mathf.Max(0.58f, ringRadius * 2.15f);
+            _ringGo.transform.localScale = new Vector3(haloDiameter, 1f, haloDiameter);
+            var ringMf = _ringGo.AddComponent<MeshFilter>();
+            ringMf.sharedMesh = GetSharedGroundQuadMesh();
 
-            _ownedRingMat = CreateTransparentAdditiveMaterial(unlit, "PD_LootRing_" + DropUid,
-                new Color(color.r, color.g, color.b, Mathf.Clamp(0.24f * intensity, 0.14f, 0.42f)));
-            var ringMr = _ringGo.GetComponent<MeshRenderer>();
+            float ringAlpha = Mathf.Clamp(0.22f * intensity, 0.14f, 0.34f);
+            _ownedRingMat = CreateSoftParticleMaterial(
+                unlit,
+                "PD_LootGroundHalo_" + DropUid,
+                new Color(color.r, color.g, color.b, ringAlpha));
+            var ringMr = _ringGo.AddComponent<MeshRenderer>();
             if (ringMr != null)
             {
                 ringMr.sharedMaterial = _ownedRingMat;
@@ -674,40 +678,174 @@ namespace PlanetDiscover.Presentation
                 ringMr.receiveShadows = false;
             }
 
-            // 2) Feixe vertical suave de raridade / tesouro
-            _beamGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            _beamGo.name = "LootRarityBeam";
-            _beamGo.transform.SetParent(transform, false);
-            _beamGo.transform.localPosition = new Vector3(0f, beamHeight * 0.5f, 0f);
-            _beamGo.transform.localScale = new Vector3(beamRadius, beamHeight * 0.5f, beamRadius);
-            Item3DMockFactory.StripPhysicsComponents(_beamGo);
+            // 2) Partículas suaves subindo e sumindo delicadamente na cor da raridade do drop (substitui o antigo pilar de luz)
+            BuildSoftRarityRisingParticles(color, ringRadius, beamHeight, intensity, "LootRaritySoftMotes");
 
-            float beamAlpha = Mathf.Clamp(0.18f * intensity, 0.08f, 0.34f);
-            Color beamCol = new Color(color.r, color.g, color.b, beamAlpha);
-            // Perfil ENCANTADO: feixe Raro+ com núcleo HDR para florescer acima do limiar 1,10 (Normal/Mágico ficam discretos)
-            if (intensity >= 0.60f) beamCol = EnchantedLookRules.MagicAdditive(beamCol, beamAlpha);
-            _ownedBeamMat = CreateTransparentAdditiveMaterial(unlit, "PD_LootBeam_" + DropUid, beamCol);
-            var beamMr = _beamGo.GetComponent<MeshRenderer>();
-            if (beamMr != null)
-            {
-                beamMr.sharedMaterial = _ownedBeamMat;
-                beamMr.shadowCastingMode = ShadowCastingMode.Off;
-                beamMr.receiveShadows = false;
-            }
-
-            // 3) Luz pontual discreta para itens Raro+
+            // 3) Luz pontual suave na cor da raridade para itens Raro+
             if (intensity >= 0.60f)
             {
                 var lightGo = new GameObject("LootGlowLight");
                 lightGo.transform.SetParent(transform, false);
-                lightGo.transform.localPosition = new Vector3(0f, 0.45f, 0f);
+                lightGo.transform.localPosition = new Vector3(0f, 0.42f, 0f);
                 _glowLight = lightGo.AddComponent<Light>();
                 _glowLight.type = LightType.Point;
                 _glowLight.color = color;
-                _glowLight.range = Mathf.Lerp(2.2f, 4.2f, Mathf.Clamp01(intensity - 0.3f));
-                _glowLight.intensity = Mathf.Lerp(0.8f, 2.2f, Mathf.Clamp01(intensity));
+                _glowLight.range = Mathf.Lerp(1.8f, 3.4f, Mathf.Clamp01(intensity - 0.3f));
+                _glowLight.intensity = Mathf.Lerp(0.55f, 1.35f, Mathf.Clamp01(intensity));
                 _glowLight.shadows = LightShadows.None;
             }
+        }
+
+        private void BuildSoftRarityRisingParticles(Color rarityColor, float ringRadius, float riseHint, float intensity, string objectName)
+        {
+            var motesGo = new GameObject(objectName);
+            motesGo.transform.SetParent(transform, false);
+            motesGo.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+            _auraSparkles = motesGo.AddComponent<ParticleSystem>();
+
+            float rarityBoost = Mathf.Clamp01((intensity - 0.35f) / 0.90f);
+            float lifetimeMin = Mathf.Lerp(1.25f, 1.65f, rarityBoost);
+            float lifetimeMax = Mathf.Lerp(1.85f, 2.45f, rarityBoost);
+            float riseSpeedMin = Mathf.Lerp(0.32f, 0.48f, rarityBoost);
+            float riseSpeedMax = Mathf.Lerp(0.58f, 0.92f, rarityBoost);
+
+            var main = _auraSparkles.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(lifetimeMin, lifetimeMax);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(riseSpeedMin, riseSpeedMax);
+            main.startSize = new ParticleSystem.MinMaxCurve(
+                Mathf.Lerp(0.055f, 0.075f, rarityBoost),
+                Mathf.Lerp(0.115f, 0.165f, rarityBoost));
+            main.gravityModifier = -0.04f;
+            main.maxParticles = Mathf.RoundToInt(Mathf.Lerp(16f, 38f, rarityBoost));
+
+            Color softBright = Color.Lerp(rarityColor, Color.white, 0.32f);
+            Color softRich = new Color(rarityColor.r, rarityColor.g, rarityColor.b, 1f);
+            main.startColor = new ParticleSystem.MinMaxGradient(softBright, softRich);
+
+            var emission = _auraSparkles.emission;
+            emission.enabled = true;
+            emission.rateOverTime = Mathf.Lerp(5.5f, 14.5f, rarityBoost);
+
+            var shape = _auraSparkles.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = Mathf.Clamp(ringRadius * 0.72f, 0.18f, 0.42f);
+            shape.radiusThickness = 0.85f;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+
+            var colLife = _auraSparkles.colorOverLifetime;
+            colLife.enabled = true;
+            float peakAlpha = Mathf.Lerp(0.46f, 0.72f, rarityBoost);
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(softBright, 0.00f),
+                    new GradientColorKey(softRich, 0.42f),
+                    new GradientColorKey(rarityColor, 1.00f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.00f, 0.00f),
+                    new GradientAlphaKey(peakAlpha, 0.20f),
+                    new GradientAlphaKey(peakAlpha * 0.62f, 0.62f),
+                    new GradientAlphaKey(0.00f, 1.00f)
+                });
+            colLife.color = new ParticleSystem.MinMaxGradient(grad);
+
+            var sizeLife = _auraSparkles.sizeOverLifetime;
+            sizeLife.enabled = true;
+            var sizeCurve = new AnimationCurve(
+                new Keyframe(0.00f, 0.25f),
+                new Keyframe(0.24f, 1.00f),
+                new Keyframe(0.72f, 0.62f),
+                new Keyframe(1.00f, 0.05f));
+            sizeLife.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
+
+            var noise = _auraSparkles.noise;
+            noise.enabled = true;
+            noise.strength = 0.14f;
+            noise.frequency = 1.05f;
+            noise.scrollSpeed = 0.35f;
+            noise.damping = true;
+
+            Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                ?? Shader.Find("Particles/Standard Unlit")
+                ?? Shader.Find("Sprites/Default")
+                ?? Shader.Find("Universal Render Pipeline/Unlit");
+            _ownedSparkMat = CreateSoftParticleMaterial(
+                particleShader,
+                "PD_LootSoftMotes_" + DropUid,
+                Color.white);
+
+            var psr = motesGo.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                psr.renderMode = ParticleSystemRenderMode.Billboard;
+                psr.sharedMaterial = _ownedSparkMat;
+                psr.shadowCastingMode = ShadowCastingMode.Off;
+                psr.receiveShadows = false;
+                psr.sortingFudge = -0.15f;
+            }
+        }
+
+        private static Texture2D _sharedSoftOrbTex;
+        internal static Texture2D GetSharedSoftRadialOrbTexture()
+        {
+            if (_sharedSoftOrbTex != null) return _sharedSoftOrbTex;
+            const int sz = 64;
+            var tex = new Texture2D(sz, sz, TextureFormat.RGBA32, mipChain: false)
+            {
+                name = "PD_LootSoftRadialOrb",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            var px = new Color32[sz * sz];
+            float half = (sz - 1) * 0.5f;
+            for (int y = 0; y < sz; y++)
+            {
+                float dy = (y - half) / half;
+                for (int x = 0; x < sz; x++)
+                {
+                    float dx = (x - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    // Queda gaussiana ultra-suave (0 na borda r>=1, núcleo macio sem ponto duro)
+                    float falloff = Mathf.Clamp01(1f - r);
+                    float soft = falloff * falloff * (3f - 2f * falloff);
+                    float core = Mathf.Exp(-r * r * 4.2f);
+                    float a = Mathf.Clamp01(soft * 0.65f + core * 0.35f) * (r >= 1f ? 0f : 1f);
+                    byte ab = (byte)Mathf.RoundToInt(a * 255f);
+                    px[y * sz + x] = new Color32(255, 255, 255, ab);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            _sharedSoftOrbTex = tex;
+            return _sharedSoftOrbTex;
+        }
+
+        internal static Material CreateSoftParticleMaterial(Shader shader, string name, Color tint)
+        {
+            var mat = new Material(shader) { name = name, hideFlags = HideFlags.HideAndDontSave };
+            var tex = GetSharedSoftRadialOrbTexture();
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f); // Additive on URP Particles
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)BlendMode.One);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.EnableKeyword("_ALPHAPREMULTIPLY_OFF");
+            mat.renderQueue = 3020;
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
+            return mat;
         }
 
         private static Material CreateTransparentAdditiveMaterial(Shader shader, string name, Color color)
@@ -857,18 +995,17 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    float pulse = 1f + Mathf.Sin(t * 3.1f) * 0.08f;
-                    Vector3 baseS = _ringGo.transform.localScale;
-                    _ringGo.transform.localRotation = Quaternion.Euler(0f, t * 28f, 0f);
-                    float targetDiameter = 0.42f * 2f * pulse;
-                    _ringGo.transform.localScale = new Vector3(targetDiameter, baseS.y, targetDiameter);
+                    float pulse = 1f + Mathf.Sin(t * 2.6f) * 0.07f;
+                    _ringGo.transform.localRotation = Quaternion.Euler(0f, t * 22f, 0f);
+                    float targetDiameter = 0.84f * pulse;
+                    _ringGo.transform.localScale = new Vector3(targetDiameter, 1f, targetDiameter);
                 }
             }
 
             if (_glowLight != null)
             {
-                float baseInt = Kind == WorldLootKind.SobCoins ? _sobLightBaseIntensity * _sobAuraFade : 1.25f;
-                _glowLight.intensity = baseInt * (0.88f + 0.14f * Mathf.Sin(t * 3.4f));
+                float baseInt = Kind == WorldLootKind.SobCoins ? _sobLightBaseIntensity * _sobAuraFade : 0.92f;
+                _glowLight.intensity = baseInt * (0.88f + 0.14f * Mathf.Sin(t * 3.0f));
             }
         }
 

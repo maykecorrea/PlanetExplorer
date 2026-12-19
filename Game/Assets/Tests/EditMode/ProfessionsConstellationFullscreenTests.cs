@@ -214,5 +214,71 @@ namespace PlanetDiscover.Tests.EditMode
                 GameCursorTheme.ResetUiPointerForTests();
             }
         }
+
+        [Test]
+        public void ProfessionsConstellation_HonestReadinessUi_NeverFalselyHighlightsLockedClassesAndClaimsReadyTrials()
+        {
+            var holder = new GameObject("ProfessionsReadinessUiTestHolder");
+            try
+            {
+                var uiMgr = holder.AddComponent<UIThemeAndPanelManager>();
+                uiMgr.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                var hero = new CombatUnitState
+                {
+                    UnitId = "hero_readiness_ui",
+                    Name = "Kael",
+                    Level = 12,
+                    ArcanaClassId = "sucateiro",
+                    ActiveJob = JobType.Colonist
+                };
+                ExperienceSystem.GrantJobPoints(hero, JobType.Colonist, 150); // Sucateiro Nv.2
+
+                modal.Initialize(uiMgr, starterUnit: hero);
+                modal.Open(CharacterModalTab.Professions);
+
+                var panel = uiMgr.Root.Q("character_sidebar_panel");
+                var stage = panel.Q("professions_constellation_stage");
+                Assert.IsNotNull(stage);
+
+                // No Cap. 0, Atirador de Fótons (Cap.1) e Arcanista de Plasma (Cap.2) NÃO podem exibir chip PRONTO/DESBLOQUEAR!
+                Assert.IsNull(stage.Q("profession_chip_ready_atirador_fotons"),
+                    "Atirador de Fótons bloqueado por Capítulo 1 nunca pode exibir chip pronto/desbloquear.");
+                Assert.IsNull(stage.Q("profession_chip_ready_arcanista_plasma"),
+                    "Arcanista de Plasma bloqueado por Capítulo 2 nunca pode exibir chip pronto/desbloquear.");
+                Assert.IsNull(stage.Q("profession_chip_trial_available_arcanista_plasma"),
+                    "Arcanista de Plasma bloqueado por Capítulo 2 não pode exibir chip de provação disponível.");
+
+                // Popup de classe bloqueada por capítulo não exibe botão de aceitar nem resgatar, e mostra bloqueio explícito
+                modal.ShowProfessionUnlockModal("arcanista_plasma");
+                Assert.IsNull(panel.Q("profession_popup_accept_trial_btn"),
+                    "Classe bloqueada por capítulo não pode exibir botão de aceitar provação.");
+                Assert.IsNull(panel.Q("profession_popup_claim_unlock_btn"),
+                    "Classe bloqueada por capítulo não pode exibir botão de resgatar.");
+                Assert.IsNotNull(panel.Q("profession_popup_blocker_pill"),
+                    "Popup deve informar explicitamente o motivo do bloqueio.");
+
+                // Vanguarda (Cap. 0 + Sucateiro Nv.2) tem Provação disponível e exibe chip/botão de Provação (não DESBLOQUEAR)
+                modal.CloseProfessionUnlockModal();
+                Assert.IsNull(stage.Q("profession_chip_ready_vanguarda"),
+                    "Vanguarda sem provação concluída não deve exibir chip DESBLOQUEAR.");
+                Assert.IsNotNull(stage.Q("profession_chip_trial_available_vanguarda"),
+                    "Vanguarda elegível no Cap. 0 deve exibir chip PROVAÇÃO.");
+
+                modal.ShowProfessionUnlockModal("vanguarda");
+                Assert.IsNotNull(panel.Q("profession_popup_accept_trial_btn"),
+                    "Vanguarda com pré-requisitos e capítulo cumpridos deve exibir botão de aceitar provação.");
+
+                modal.Close();
+            }
+            finally
+            {
+                var stageRoot = GameObject.Find("Hero3DInspectionStageRoot");
+                if (stageRoot != null) Object.DestroyImmediate(stageRoot);
+                Object.DestroyImmediate(holder);
+                HudSafeArea.ResetForTests();
+                GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
     }
 }

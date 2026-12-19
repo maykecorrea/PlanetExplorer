@@ -41,7 +41,10 @@ namespace PlanetDiscover.Tests.EditMode
                     session.Inventory.Gold = 555;
                     Assert.IsTrue(session.EnterCenarioCBossArenaWithAutoCheckpoint(tempDir).Ok);
 
-                    // 1. Derrota do Boss -> vídeo da derrota -> inicia desabamento até a porta
+                    Assert.AreEqual(5.0f, KharDunCenarioCBossDilemmaState.PostBossCollapseDelaySeconds, 0.001f);
+                    Assert.AreEqual(120.0f, KharDunCenarioCBossDilemmaState.EvacuationEscapeTimeLimitSeconds, 0.001f);
+
+                    // 1. Derrota do Boss -> após 5s inicia desabamento -> abre dilema
                     session.CompleteCenarioCBossAndPlayTremorVideo();
                     session.BeginCenarioCCavernCollapseToDoor();
                     Assert.AreEqual(CenarioCBossSequencePhase.CavernCollapsingToDoor, session.CenarioCBossDilemma.Phase);
@@ -55,12 +58,14 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.AreEqual("Socket_CollapsingGallery_Korr", sock);
                     Assert.AreEqual("PORTA DE SAÍDA", lbl);
 
-                    // 2. Chega na porta -> abre dilema -> escolhe Salvar todos da Vila de Koor
+                    // 2. Abre dilema -> escolhe Salvar todos da Vila de Koor -> timer de 2 minutos (120s) inicia IMEDIATAMENTE!
                     session.BeginCenarioCSlowMoDecision();
                     Assert.IsTrue(session.ChooseCenarioCDilemmaOption(CenarioCDilemmaChoice.SaveCidadeDoKoor).Ok);
                     Assert.IsTrue(session.CenarioCBossDilemma.DirectExitSealed);
                     Assert.IsTrue(session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk);
-                    Assert.IsFalse(session.CenarioCBossDilemma.EvacuationCountdownActive);
+                    Assert.IsTrue(session.CenarioCBossDilemma.EvacuationCountdownActive);
+                    Assert.AreEqual(120.0f, session.CenarioCBossDilemma.RemainingEvacuationSeconds, 0.001f);
+                    Assert.AreEqual("02:00", CenarioCSlowMoDilemmaOverlay.FormatCountdownTimer(120.0f));
 
                     Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
                         KharDunSceneKind.CenarioC_CidadeDoKoorEColosso,
@@ -70,12 +75,13 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.AreEqual("Socket_NPC_DwarfMerchant", sock);
                     Assert.AreEqual("FALAR COM O ANÃO", lbl);
 
-                    // 3. Conversa com O Anão -> inicia contagem regressiva de 25s e minimapa aponta para a entrada original!
+                    // 3. Corre 10s até O Anão e conversa -> contagem de 2 minutos continua correndo e minimapa aponta para a entrada original!
+                    Assert.IsFalse(session.TickCenarioCEvacuationEscape(10.0f, tempDir));
                     Assert.IsTrue(session.TalkToDwarfForCenarioCEvacuation().Ok);
                     Assert.IsFalse(session.CenarioCBossDilemma.AwaitingDwarfEvacuationTalk);
                     Assert.IsTrue(session.CenarioCBossDilemma.DwarfEvacuationTalked);
                     Assert.IsTrue(session.CenarioCBossDilemma.EvacuationCountdownActive);
-                    Assert.AreEqual(25.0f, session.CenarioCBossDilemma.RemainingEvacuationSeconds, 0.001f);
+                    Assert.AreEqual(110.0f, session.CenarioCBossDilemma.RemainingEvacuationSeconds, 0.001f);
 
                     Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
                         KharDunSceneKind.CenarioC_CidadeDoKoorEColosso,
@@ -85,8 +91,8 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.AreEqual("Socket_EntryPortal_FromCenarioB", sock);
                     StringAssert.Contains("SAIR DA CAVERNA", lbl);
 
-                    // 4. Se demorar 24.5s ainda está vivo; mais 0.6s -> morre e precisa matar o Boss de novo!
-                    Assert.IsFalse(session.TickCenarioCEvacuationEscape(24.5f, tempDir));
+                    // 4. Se demorar 109.5s ainda está vivo; mais 0.6s -> morre e precisa matar o Boss de novo!
+                    Assert.IsFalse(session.TickCenarioCEvacuationEscape(109.5f, tempDir));
                     Assert.IsTrue(session.CenarioCBossDilemma.EvacuationCountdownActive);
 
                     bool diedEvent = false;
@@ -94,17 +100,17 @@ namespace PlanetDiscover.Tests.EditMode
                     session.Inventory.Gold = 999;
                     Assert.IsTrue(session.TickCenarioCEvacuationEscape(0.6f, tempDir));
                     Assert.IsTrue(diedEvent);
-                    Assert.IsFalse(session.CenarioCBossDilemma.BossDefeated, "Ao estourar 25s, o jogador precisa matar o Boss novamente.");
+                    Assert.IsFalse(session.CenarioCBossDilemma.BossDefeated, "Ao estourar 2 minutos, o jogador precisa matar o Boss novamente.");
                     Assert.IsFalse(session.CenarioCBossDilemma.EvacuationCountdownActive);
                     Assert.AreEqual(555, session.Inventory.Gold, "Checkpoint pré-Boss deve restaurar o estado antes da luta.");
 
-                    // 5. Segunda tentativa: vence dentro dos 25s -> escapa e salva O Anão na Nave-Mãe!
+                    // 5. Segunda tentativa: vence dentro dos 2 minutos -> escapa e salva O Anão na Nave-Mãe!
                     session.CompleteCenarioCBossAndPlayTremorVideo();
                     session.BeginCenarioCCavernCollapseToDoor();
                     session.BeginCenarioCSlowMoDecision();
                     Assert.IsTrue(session.ChooseCenarioCDilemmaOption(CenarioCDilemmaChoice.SaveCidadeDoKoor).Ok);
                     Assert.IsTrue(session.TalkToDwarfForCenarioCEvacuation().Ok);
-                    Assert.IsFalse(session.TickCenarioCEvacuationEscape(12.0f, tempDir));
+                    Assert.IsFalse(session.TickCenarioCEvacuationEscape(45.0f, tempDir));
                     Assert.IsTrue(session.CompleteCenarioCBacktrackEscapeToShip().Ok);
                     Assert.IsTrue(session.CenarioCBossDilemma.BacktrackEscapeCompleted);
                     Assert.IsFalse(session.CenarioCBossDilemma.IsCavernCollapsing);

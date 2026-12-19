@@ -408,5 +408,65 @@ namespace PlanetDiscover.Tests.EditMode
                 PlanetDiscover.Presentation.VfxPool.Clear();
             }
         }
+
+        [Test]
+        public void LuminarRestoreAndRegen_HaveCompletelyDistinctUxTooltipDynamicLightsAnd3dVfx()
+        {
+            AetherChroniclesCatalog.EnsureInitialized();
+            var restoreSlot = new ClassSkillBarSlotData { HasSkill = true, SkillId = "lum_restore", DisplayName = "Luz Restauradora", Element = ElementType.Light, IsHeal = true };
+            var regenSlot = new ClassSkillBarSlotData { HasSkill = true, SkillId = "lum_regen", DisplayName = "Campo de Nanoregeneração", Element = ElementType.Light, IsSelfOrPartyBuff = true };
+
+            string restoreLinePt = SkillTooltipFormatter.CinematicsLine(restoreSlot, english: false);
+            string regenLinePt = SkillTooltipFormatter.CinematicsLine(regenSlot, english: false);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(restoreLinePt));
+            Assert.IsFalse(string.IsNullOrWhiteSpace(regenLinePt));
+            Assert.AreNotEqual(restoreLinePt, regenLinePt,
+                "Tooltip UI-UX de lum_restore (Slot 5 RESTAURADORA) e lum_regen (Slot 6 CAMPO) nunca podem ser idênticos!");
+
+            string restoreLineEn = SkillTooltipFormatter.CinematicsLine(restoreSlot, english: true);
+            string regenLineEn = SkillTooltipFormatter.CinematicsLine(regenSlot, english: true);
+            Assert.AreNotEqual(restoreLineEn, regenLineEn, "Tooltip UI-UX EN de lum_restore e lum_regen precisa ser distinto!");
+
+            var restoreSpec = PlanetDiscover.Presentation.CharacterActionProfileCatalog.GetSkillChoreography("lum_restore");
+            var regenSpec = PlanetDiscover.Presentation.CharacterActionProfileCatalog.GetSkillChoreography("lum_regen");
+            var retroSpec = PlanetDiscover.Presentation.CharacterActionProfileCatalog.GetSkillChoreography("lum_sol_retrogrado");
+            Assert.IsNotNull(restoreSpec);
+            Assert.IsNotNull(regenSpec);
+            Assert.IsNotNull(retroSpec);
+            Assert.AreNotEqual(restoreSpec.VfxPattern, regenSpec.VfxPattern);
+            Assert.AreNotEqual(restoreSpec.VfxPattern, retroSpec.VfxPattern);
+            Assert.AreNotEqual(restoreSpec.PrimaryColor, regenSpec.PrimaryColor);
+            Assert.AreNotEqual(restoreSpec.SecondaryColor, regenSpec.SecondaryColor);
+
+            var restoreSchool = PlanetDiscover.Presentation.VfxElementalPresetBuilder.ResolveSchool(restoreSpec);
+            var regenSchool = PlanetDiscover.Presentation.VfxElementalPresetBuilder.ResolveSchool(regenSpec);
+            var retroSchool = PlanetDiscover.Presentation.VfxElementalPresetBuilder.ResolveSchool(retroSpec);
+            Assert.AreEqual(PlanetDiscover.Presentation.ElementalVfxPresetSchool.LightAnu, restoreSchool);
+            Assert.AreEqual(PlanetDiscover.Presentation.ElementalVfxPresetSchool.PoisonAcid, regenSchool);
+            Assert.AreEqual(PlanetDiscover.Presentation.ElementalVfxPresetSchool.QuantumTime, retroSchool);
+
+            var goRestore = PlanetDiscover.Presentation.AetherMagicArtEffect3DController.SpawnNow(restoreSpec, Vector3.zero, Vector3.zero);
+            var goRegen = PlanetDiscover.Presentation.AetherMagicArtEffect3DController.SpawnNow(regenSpec, Vector3.zero, Vector3.zero);
+            try
+            {
+                Assert.IsNotNull(goRestore);
+                Assert.IsNotNull(goRegen);
+                var rRestore = goRestore.GetComponent<PlanetDiscover.Presentation.MagicArtEffectRunner>();
+                var rRegen = goRegen.GetComponent<PlanetDiscover.Presentation.MagicArtEffectRunner>();
+                Assert.IsNotNull(rRestore);
+                Assert.IsNotNull(rRegen);
+                rRestore.SanitizeAntiTornadoAndScaleLimits("lum_restore");
+                rRegen.SanitizeAntiTornadoAndScaleLimits("lum_regen");
+                Assert.IsFalse(rRestore.ContainsBannedFunnelMeshForTests());
+                Assert.IsFalse(rRegen.ContainsBannedFunnelMeshForTests());
+                Assert.LessOrEqual(rRestore.GetMaxPooledMeshVerticalExtentForTests(), SkillVfxArchetypeCatalog.StandardImpactMaxHeightMeters + 0.05f);
+                Assert.LessOrEqual(rRegen.GetMaxPooledMeshVerticalExtentForTests(), SkillVfxArchetypeCatalog.StandardImpactMaxHeightMeters + 0.05f);
+            }
+            finally
+            {
+                if (goRestore != null) UnityEngine.Object.DestroyImmediate(goRestore);
+                if (goRegen != null) UnityEngine.Object.DestroyImmediate(goRegen);
+            }
+        }
     }
 }

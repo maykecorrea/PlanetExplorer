@@ -1016,7 +1016,7 @@ namespace PlanetDiscover.Presentation
             List<WorldEnemy> order = null;
             if (chain > 1)
             {
-                SkillHitRules.ResolveChain(hitIdx, chain, SkillHitRules.ChainJumpRadiusMeters, _skillPos, GridLineClear, _chainOrder);
+                SkillHitRules.ResolveChain(hitIdx, chain, SkillHitRules.ChainJumpRadiusMeters, _skillPos, SkillLineClear, _chainOrder);
                 order = new List<WorldEnemy>(_chainOrder.Count);
                 foreach (int i in _chainOrder) order.Add(_skillCands[i]);
             }
@@ -1619,7 +1619,7 @@ namespace PlanetDiscover.Presentation
                 sp.Center + Vector3.up * VfxGroundAlign.DefaultLift, Quaternion.identity, new Vector3(r / 1.2f, 1f, r / 1.2f), c1, c2, 0.65f, 2.1f, VfxTextureKind.QuantumClock);
 
             CollectSkillCandidates();
-            SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, GridLineClear, _skillHits);
+            SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, SkillLineClear, _skillHits);
             for (int i = 0; i < _skillHits.Count; i++)
             {
                 var e = _skillCands[_skillHits[i]];
@@ -1688,7 +1688,7 @@ namespace PlanetDiscover.Presentation
 
                 // 2º dano sísmico de cratera (75%) + Stun + Slow em todos no raio (incluindo Bosses!)
                 CollectSkillCandidates();
-                SkillDeliveryRules.ResolveAreaHits(sp.Center, sp.Spec.PrimaryRadiusMeters, _skillPos, _skillBody, GridLineClear, _skillHits);
+                SkillDeliveryRules.ResolveAreaHits(sp.Center, sp.Spec.PrimaryRadiusMeters, _skillPos, _skillBody, SkillLineClear, _skillHits);
                 for (int i = 0; i < _skillHits.Count; i++)
                 {
                     var e = _skillCands[_skillHits[i]];
@@ -1826,7 +1826,7 @@ namespace PlanetDiscover.Presentation
                 int tickIdx = sp.Stage;
                 sp.Stage++;
                 CollectSkillCandidates();
-                SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, GridLineClear, _skillHits);
+                SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, SkillLineClear, _skillHits);
                 for (int i = 0; i < _skillHits.Count; i++)
                 {
                     var e = _skillCands[_skillHits[i]];
@@ -1843,7 +1843,7 @@ namespace PlanetDiscover.Presentation
                 sp.Stage = 3;
                 float absorbedBonus = 1f + Mathf.Min(0.30f, sp.AbsorbedProjectiles * 0.10f);
                 CollectSkillCandidates();
-                SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, GridLineClear, _skillHits);
+                SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, SkillLineClear, _skillHits);
                 for (int i = 0; i < _skillHits.Count; i++)
                 {
                     var e = _skillCands[_skillHits[i]];
@@ -1898,7 +1898,7 @@ namespace PlanetDiscover.Presentation
 
             // Pré-calcula divisão cromática exata (ComputePrismBounceDamageSplit: soma 100% preservada em 3 impactos!)
             CollectSkillCandidates();
-            SkillDeliveryRules.ResolveAreaHits(sp.Center, 2.4f, _skillPos, _skillBody, GridLineClear, _skillHits);
+            SkillDeliveryRules.ResolveAreaHits(sp.Center, 2.4f, _skillPos, _skillBody, SkillLineClear, _skillHits);
             if (sp.PrimaryTarget != null && IsAlive(sp.PrimaryTarget))
                 CachePrismSplitForEnemy(sp, sp.PrimaryTarget);
             for (int i = 0; i < _skillHits.Count; i++)
@@ -1969,7 +1969,7 @@ namespace PlanetDiscover.Presentation
                 SkillChainJump?.Invoke(sp.SkillId, pC, tgtPt);
 
                 CollectSkillCandidates();
-                SkillDeliveryRules.ResolveAreaHits(sp.Center, 2.2f, _skillPos, _skillBody, GridLineClear, _skillHits);
+                SkillDeliveryRules.ResolveAreaHits(sp.Center, 2.2f, _skillPos, _skillBody, SkillLineClear, _skillHits);
                 var struck = new List<WorldEnemy>(4);
                 if (sp.PrimaryTarget != null && IsAlive(sp.PrimaryTarget)) struck.Add(sp.PrimaryTarget);
                 for (int i = 0; i < _skillHits.Count; i++)
@@ -2030,7 +2030,7 @@ namespace PlanetDiscover.Presentation
                 sp.Center, Quaternion.identity, new Vector3(r * 0.82f, 2.6f, r * 0.82f), c1, c2, 0.30f, 1.8f);
 
             CollectSkillCandidates();
-            SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, GridLineClear, _skillHits);
+            SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, SkillLineClear, _skillHits);
             for (int i = 0; i < _skillHits.Count; i++)
             {
                 var e = _skillCands[_skillHits[i]];
@@ -2182,7 +2182,7 @@ namespace PlanetDiscover.Presentation
 
             // Seleciona todos os inimigos no corredor A -> B e pré-calcula CRÍTICO GARANTIDO PELAS COSTAS!
             float corridorLen = Mathf.Max(7.0f, FlatDist(hp, anchorPos) + 1.5f);
-            SkillDeliveryRules.ResolveLineHits(hp, dir, corridorLen, halfW, _skillPos, _skillBody, GridLineClear, _skillHits);
+            SkillDeliveryRules.ResolveLineHits(hp, dir, corridorLen, halfW, _skillPos, _skillBody, SkillLineClear, _skillHits);
             var corridorEnemies = new List<WorldEnemy>(8);
             for (int i = 0; i < _skillHits.Count; i++)
             {
@@ -2302,7 +2302,7 @@ namespace PlanetDiscover.Presentation
                     HD2DCameraRig.TriggerGlobalMicroShake(0.48f, 0.32f);
 
                     CollectSkillCandidates();
-                    SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, GridLineClear, _skillHits);
+                    SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, SkillLineClear, _skillHits);
                     WorldEnemy anchor = null;
                     int primaryBaseDmg = 0;
                     for (int i = 0; i < _skillHits.Count; i++)
@@ -2441,7 +2441,7 @@ namespace PlanetDiscover.Presentation
                 if (b == 0)
                 {
                     CollectSkillCandidates();
-                    SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, GridLineClear, _skillHits);
+                    SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, SkillLineClear, _skillHits);
                     for (int i = 0; i < _skillHits.Count; i++)
                     {
                         var e = _skillCands[_skillHits[i]];
@@ -2534,7 +2534,7 @@ namespace PlanetDiscover.Presentation
 
             // 2. Levita inimigos deslocáveis e pré-calcula 2 empales de cristal (50% + 50%)
             CollectSkillCandidates();
-            SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, GridLineClear, _skillHits);
+            SkillDeliveryRules.ResolveAreaHits(sp.Center, r, _skillPos, _skillBody, SkillLineClear, _skillHits);
             for (int i = 0; i < _skillHits.Count; i++)
             {
                 var e = _skillCands[_skillHits[i]];

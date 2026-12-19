@@ -65,15 +65,15 @@ namespace PlanetDiscover.Presentation.UI
 
         public static readonly Color ReadyTitle = new Color(0.66f, 1.00f, 0.84f, 1f);
         public static readonly Color ReadyAccent = new Color(0.26f, 0.95f, 0.68f, 1f);
-        public static readonly Color ReadyCardBg = new Color(0.04f, 0.16f, 0.13f, 0.94f);
-        public static readonly Color ReadyCardBorder = new Color(0.32f, 0.94f, 0.70f, 0.68f);
+        public static readonly Color ReadyCardBg = new Color(0.032f, 0.145f, 0.125f, 0.94f);
+        public static readonly Color ReadyCardBorder = new Color(0.32f, 0.96f, 0.72f, 0.78f);
 
-        public static readonly Color MainCardBg = new Color(0.11f, 0.09f, 0.05f, 0.88f);
-        public static readonly Color MainCardBorder = new Color(0.90f, 0.72f, 0.32f, 0.44f);
-        public static readonly Color NormalCardBg = new Color(0.035f, 0.068f, 0.135f, 0.84f);
-        public static readonly Color NormalCardBorder = new Color(0.30f, 0.48f, 0.70f, 0.28f);
+        public static readonly Color MainCardBg = new Color(0.048f, 0.080f, 0.152f, 0.92f);
+        public static readonly Color MainCardBorder = new Color(0.94f, 0.76f, 0.34f, 0.58f);
+        public static readonly Color NormalCardBg = new Color(0.028f, 0.060f, 0.126f, 0.88f);
+        public static readonly Color NormalCardBorder = new Color(0.34f, 0.62f, 0.86f, 0.36f);
 
-        public static readonly Color BodyText = new Color(0.80f, 0.87f, 0.94f, 0.96f);
+        public static readonly Color BodyText = new Color(0.84f, 0.90f, 0.97f, 0.98f);
         public static readonly Color MutedText = new Color(0.58f, 0.68f, 0.78f, 0.92f);
         public static readonly Color RewardText = new Color(0.96f, 0.84f, 0.48f, 0.94f);
         public static readonly Color HeaderText = new Color(0.99f, 0.92f, 0.68f, 1f);

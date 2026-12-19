@@ -171,5 +171,50 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.GreaterOrEqual(bPreBoss, bTrench);
             Assert.AreEqual(3, bPreBoss);
         }
+
+        [Test]
+        public void CenarioC_CrystalBeetles_AndGiantMiniBossAlpha_LevelSizeBestiaryAndChestDrop()
+        {
+            var grid = KharDunCenarioCGridData.Build();
+            var spawn = grid.Sockets.First(s => s.Name == "Socket_PlayerSpawn_CenarioC");
+            var alpha = grid.FindSocket(PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAlphaSocketName);
+            var boss = grid.Sockets.First(s => s.Category == KharDunCenarioCSocketCategory.FinalBoss);
+
+            Assert.IsNotNull(alpha, "Mini-Chefe Besouro de Cristal Alfa deve existir no fundo da caverna antes do Boss.");
+            Assert.IsTrue(grid.IsReachable(spawn.GridX, spawn.GridY, alpha.GridX, alpha.GridY));
+            Assert.Greater(alpha.GridX, boss.GridX, "Mini-Chefe deve ficar antes da Cidadela do Boss.");
+            Assert.AreEqual(KharDunCenarioCGridData.MaxNormalEnemyLevel + 4, alpha.SuggestedEnemyLevel,
+                "Mini-Chefe Alfa deve ser +4 níveis mais forte que os besouros do fundo da caverna (9 + 4 = 13).");
+            Assert.GreaterOrEqual(
+                PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAlphaHeightMeters,
+                PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleCommonHeightMeters * 2.0f);
+
+            var deepBeetles = grid.Sockets.Where(s =>
+                s.Category == KharDunCenarioCSocketCategory.EncounterEnemy &&
+                PlanetDiscover.Core.Monsters.KharDunCrabRules.IsCrystalBeetleName(s.SuggestedAssetId)).ToList();
+            Assert.AreEqual(9, deepBeetles.Count, "E13, E14 e E15 no fundo da caverna devem abrigar 9 Besouros de Cristal.");
+            Assert.IsTrue(deepBeetles.All(b => b.SuggestedEnemyLevel <= KharDunCenarioCGridData.MaxNormalEnemyLevel));
+
+            PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.EnsureInitialized();
+            var commonEntry = PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster(PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleSpeciesId);
+            var alphaEntry = PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster(PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAlphaSpeciesId);
+            Assert.IsNotNull(commonEntry, "Besouro de Cristal deve constar no Bestiário.");
+            Assert.IsNotNull(alphaEntry, "Besouro de Cristal Alfa deve constar no Bestiário.");
+            Assert.AreEqual(PlanetDiscover.Core.Monsters.MonsterCombatRank.General, alphaEntry.Rank);
+
+            // Drop 100% garantido de Super Baú do Tesouro ao derrotar o Mini-Chefe Alfa (roll determinístico 0.0)
+            bool dropped = PlanetDiscover.Core.Items.TreasureChestCatalog.TryRollSuperChestDrop(
+                PlanetDiscover.Core.Monsters.MonsterCombatRank.General,
+                "planet_khardun",
+                PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAlphaDisplayName,
+                KharDunCenarioCGridData.GridToWorldX(alpha.GridX),
+                KharDunCenarioCGridData.GridToWorldZ(alpha.GridY),
+                new System.Random(42),
+                out var chest,
+                deterministicRoll01: 0.0);
+            Assert.IsTrue(dropped, "Derrotar o Mini-Chefe Alfa deve garantir drop de Super Baú.");
+            Assert.IsNotNull(chest);
+            Assert.AreEqual(PlanetDiscover.Core.Items.TreasureChestKind.Super, chest.Kind);
+        }
     }
 }

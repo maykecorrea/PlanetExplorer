@@ -34,13 +34,13 @@ namespace PlanetDiscover.Presentation
 
             if (combined.Contains("storm") || combined.Contains("thunder") || combined.Contains("lightning") || combined.Contains("volt") || combined.Contains("shock") || combined.Contains("arc"))
                 return ElementalVfxPresetSchool.StormLightning;
-            if (combined.Contains("chrono") || combined.Contains("quantum") || combined.Contains("time") || combined.Contains("stasis") || combined.Contains("rollback"))
+            if (combined.Contains("chrono") || combined.Contains("quantum") || combined.Contains("time") || combined.Contains("stasis") || combined.Contains("rollback") || combined.Contains("retro"))
                 return ElementalVfxPresetSchool.QuantumTime;
             if (combined.Contains("fire") || combined.Contains("flame") || combined.Contains("pyro") || combined.Contains("burn") || combined.Contains("flare") || combined.Contains("meteor") || combined.Contains("plasma"))
                 return ElementalVfxPresetSchool.FirePlasma;
             if (combined.Contains("ice") || combined.Contains("frost") || combined.Contains("cryo") || combined.Contains("bliz") || combined.Contains("glac"))
                 return ElementalVfxPresetSchool.IceCrystal;
-            if (combined.Contains("poison") || combined.Contains("venom") || combined.Contains("toxin") || combined.Contains("acid") || combined.Contains("bio") || combined.Contains("plague"))
+            if (combined.Contains("poison") || combined.Contains("venom") || combined.Contains("toxin") || combined.Contains("acid") || combined.Contains("bio") || combined.Contains("plague") || combined.Contains("pollen") || combined.Contains("regen") || combined.Contains("jade"))
                 return ElementalVfxPresetSchool.PoisonAcid;
             if (combined.Contains("void") || combined.Contains("dark") || combined.Contains("abyss") || combined.Contains("grav") || combined.Contains("shadow") || combined.Contains("doom") || combined.Contains("singul"))
                 return ElementalVfxPresetSchool.VoidGravity;

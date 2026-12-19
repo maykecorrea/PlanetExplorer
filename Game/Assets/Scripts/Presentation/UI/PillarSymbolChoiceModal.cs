@@ -1,6 +1,8 @@
 using System;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Party;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -10,9 +12,10 @@ namespace PlanetDiscover.Presentation.UI
     /// <summary>
     /// Modal emoldurado do Pilar do Enigma: mostra os 4 símbolos e pergunta "Qual você quer ativar?".
     /// Molduras do Mayke já no projeto, carregadas por OrnateUiFrames.Load (as mesmas do login/HUD): frame_login_glass_card, frame_card_slot, btn_login_gold_primary,
-    /// btn_primary_9slice e bg_dialogue_box. Ícones: icon_pillar_* (feat/hud-art) ou glifo desenhado por código.
+    /// btn_primary_9slice e tema global AAA (<see cref="GlobalCosmicChatTheme"/> + layout <see cref="PartyDialogueBoxPanel"/>).
+    /// Ícones: icon_pillar_* (feat/hud-art) ou glifo desenhado por código.
     /// uGUI próprio (não usa ExclusivePanelId). Teclas: 1–4 escolhe, Esc/Botão Dir. fecha, clique nos cartões.
-    /// Também mostra a fala curta do parceiro ("Deixa que eu resolvo.").
+    /// Também mostra a fala do parceiro Valerius Korr ("Deixa que eu resolvo.") na nova barra de diálogo AAA.
     /// </summary>
     public sealed class PillarSymbolChoiceModal : MonoBehaviour
     {
@@ -22,9 +25,15 @@ namespace PlanetDiscover.Presentation.UI
         public const string ArtCancelButton = "Textures/UI/panels/btn_primary_9slice";
         public const string ArtDialogueBox = "Textures/UI/panels/bg_dialogue_box";
         public const string ArtPartnerPortrait = "Textures/UI/Portraits/grao_arquiteto_lamina";
+        public const float DialogueCharsPerSecond = PartyDialogueBoxPanel.CharsPerSecond;
 
         private Canvas _canvas;
         private GameObject _modalRoot, _tabletRoot, _dialogueRoot;
+        private RectTransform _dialogueBox, _dialogueNamePlate, _dialoguePortraitRoot;
+        private CanvasGroup _dialogueGroup;
+        private GlobalCosmicChatTheme.UguiChatChrome _dialogueChrome;
+        private RawImage _dialoguePortraitRaw;
+        private Text _dialoguePortraitFallback;
         private Text _title, _attempts, _dialogueName, _dialogueText;
         private readonly Image[] _cardHighlights = new Image[4];
         private readonly RawImage[] _icons = new RawImage[4];
@@ -32,6 +41,10 @@ namespace PlanetDiscover.Presentation.UI
         private Action _onCancel;
         private Action _onTabletClose;
         private float _dialogueTimer;
+        private float _dialogueOpenedAt;
+        private float _dialogueFade;
+        private string _dialogueFullText = "";
+        private float _dialogueVisibleChars;
         private Action _onDialogueDone;
         private Font _font;
         private int _hover = -1;
@@ -41,6 +54,7 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsOpen => (_modalRoot != null && _modalRoot.activeSelf) || (_tabletRoot != null && _tabletRoot.activeSelf);
         public bool IsTabletOpen => _tabletRoot != null && _tabletRoot.activeSelf;
         public bool IsDialogueShowing => _dialogueRoot != null && _dialogueRoot.activeSelf;
+        public bool IsDialogueTyping => _dialogueVisibleChars < _dialogueFullText.Length;
         public Canvas Canvas => _canvas;
 
         public void EnsureBuilt()
@@ -167,53 +181,115 @@ namespace PlanetDiscover.Presentation.UI
             btn.onClick.AddListener(CloseTabletInscription);
         }
 
+        private int _lastDialogueAdvanceFrame = -1;
+
         private void BuildDialogue(Transform parent)
         {
-            _dialogueRoot = NewRect("PartnerLine", parent, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 250f), new Vector2(980f, 174f));
-            GlobalCosmicChatTheme.ApplyToUguiBox(
-                (RectTransform)_dialogueRoot.transform,
+            // Raiz em tela cheia com CanvasGroup (mesma linguagem cinematográfica do PartyDialogueBoxPanel)
+            _dialogueRoot = NewRect("PartnerLine", parent, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            _dialogueGroup = _dialogueRoot.AddComponent<CanvasGroup>();
+
+            // Clique em qualquer lugar completa a digitação e depois avança (com trava de frame contra disparo duplo)
+            var clickCatcher = PartyUiKit.Solid(_dialogueRoot.transform, "ClickCatcher", new Color(0f, 0f, 0f, 0.001f));
+            clickCatcher.raycastTarget = true;
+            var catcherBtn = clickCatcher.gameObject.AddComponent<Button>();
+            catcherBtn.transition = Selectable.Transition.None;
+            catcherBtn.onClick.AddListener(HandleDialogueAdvanceInput);
+
+            // Faixa escura inferior sutil para destacar a caixa acima do HUD de combate
+            var bottomShade = PartyUiKit.Solid(_dialogueRoot.transform, "LetterboxBottom", new Color(0f, 0f, 0f, 0.62f));
+            PartyUiKit.Place((RectTransform)bottomShade.transform,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
+                Vector2.zero, new Vector2(0f, 300f));
+
+            // Caixa principal — Tema Global AAA Cósmico-Obsidiana (mesmo padrão da nova barra PartyDialogueBoxPanel)
+            _dialogueBox = PartyUiKit.Place(
+                PartyUiKit.Rect(_dialogueRoot.transform, "DialogueBox"),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 52f), new Vector2(1180f, 232f));
+            _dialogueChrome = GlobalCosmicChatTheme.ApplyToUguiBox(
+                _dialogueBox,
                 existingBgImage: null,
                 accent: GlobalCosmicChatTheme.MentorAccentGold,
-                frameInset: -11f,
-                framePpuMultiplier: 3.1f,
+                frameInset: -12f,
+                framePpuMultiplier: 2.8f,
                 compact: false,
                 insertBehindChildren: false);
 
-            var portraitChrome = GlobalCosmicChatTheme.ApplyToUguiPortrait(
-                _dialogueRoot.transform,
-                "Portrait",
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(30f, 0f), new Vector2(124f, 124f),
-                accent: GlobalCosmicChatTheme.MentorAccentGold,
-                photoInset: 11f);
-            var faceTex = LoadArt(ArtPartnerPortrait) ?? CharacterPortraitView.LoadForDialogueSpeaker("valerius", KharDunPillarPuzzleData.PartnerName, fallbackToHero: false);
-            if (faceTex != null)
-                CharacterPortraitView.ApplyUnstretched(portraitChrome.Photo, faceTex);
-            else
-                portraitChrome.Photo.color = new Color(0.10f, 0.14f, 0.22f, 1f);
+            // Corpo do texto com fonte oficial e suporte a typewriter sem pulo de linha
+            _dialogueText = PartyUiKit.Label(_dialogueBox, "Line", "", PartyUiKit.BodyFont, 26,
+                GlobalCosmicChatTheme.BodyWhiteText, TextAnchor.MiddleLeft);
+            _dialogueText.resizeTextForBestFit = true;
+            _dialogueText.resizeTextMinSize = 18;
+            _dialogueText.resizeTextMaxSize = 26;
+            _dialogueText.lineSpacing = 1.15f;
+            PartyUiKit.Stretch((RectTransform)_dialogueText.transform, 256f, 58f, 64f, 48f);
+            GlobalCosmicChatTheme.StyleUguiText(_dialogueText, isSpeaker: false, isHint: false, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
 
-            _dialogueName = AddText(_dialogueRoot.transform, "Name", KharDunPillarPuzzleData.PartnerName.ToUpperInvariant(), 23, FontStyle.Bold, GlobalCosmicChatTheme.SpeakerGoldText, new Vector2(88f, 44f), new Vector2(730f, 34f));
-            _dialogueName.alignment = TextAnchor.MiddleLeft;
+            // Dicas de tecla estilizadas (keycaps pd-frame-keycap iguais ao PartyDialogueBoxPanel)
+            var hints = PartyUiKit.Place(
+                PartyUiKit.Rect(_dialogueBox, "Hints"),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 14f), new Vector2(440f, 40f));
+            var hl = hints.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hl.spacing = 8f;
+            hl.childAlignment = TextAnchor.MiddleCenter;
+            hl.childControlWidth = false;
+            hl.childControlHeight = false;
+            hl.childForceExpandWidth = false;
+            hl.childForceExpandHeight = false;
+            PartyUiKit.Keycap(hints, "F", 34f);
+            AddDialogueHintLabel(hints, "Avançar");
+            PartyUiKit.Keycap(hints, "Clique", 34f);
+
+            // Retrato SEM moldura do Valerius Korr (recorte oficial com alpha + borda inferior suave)
+            _dialoguePortraitRoot = PartyUiKit.Place(
+                PartyUiKit.Rect(_dialogueBox, "PortraitLeft"),
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(118f, 30f), new Vector2(236f, 252f));
+            var portraitMask = _dialoguePortraitRoot.gameObject.AddComponent<RectMask2D>();
+            portraitMask.softness = new Vector2Int(10, 46);
+            var portraitInner = PartyUiKit.Stretch(PartyUiKit.Rect(_dialoguePortraitRoot, "Inner"));
+            _dialoguePortraitRaw = portraitInner.gameObject.AddComponent<RawImage>();
+            _dialoguePortraitRaw.raycastTarget = false;
+            _dialoguePortraitRaw.color = Color.white;
+            _dialoguePortraitFallback = PartyUiKit.Label(portraitInner, "Initial", "", PartyUiKit.TitleFont, 72,
+                PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            PartyUiKit.Stretch((RectTransform)_dialoguePortraitFallback.transform);
+            RefreshPartnerPortrait();
+
+            // Placa flutuante obsidiana-ouro com o nome do falante na borda superior esquerda (padrão PartyDialogueBoxPanel)
+            _dialogueNamePlate = PartyUiKit.Place(
+                PartyUiKit.Rect(_dialogueBox, "NamePlate"),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                new Vector2(240f, 0f), new Vector2(380f, 52f));
+            GlobalCosmicChatTheme.CreateSlicedLayer(_dialogueNamePlate, "NamePlateShadow", GlobalCosmicChatTheme.DeepShadowSprite, new Color(0f, 0f, 0f, 0.85f), -12f);
+            GlobalCosmicChatTheme.CreateSlicedLayer(_dialogueNamePlate, "NamePlateBorder", GlobalCosmicChatTheme.RoundedSprite,
+                new Color(GlobalCosmicChatTheme.MentorAccentGold.r, GlobalCosmicChatTheme.MentorAccentGold.g, GlobalCosmicChatTheme.MentorAccentGold.b, 0.90f), -2f);
+            GlobalCosmicChatTheme.CreateSlicedLayer(_dialogueNamePlate, "NamePlateBody", GlobalCosmicChatTheme.DeepBlackCssBodySprite, Color.white, 0f);
+            _dialogueName = PartyUiKit.Label(_dialogueNamePlate, "Name", KharDunPillarPuzzleData.PartnerName,
+                PartyUiKit.TitleFont, 22, GlobalCosmicChatTheme.SpeakerGoldText, TextAnchor.MiddleCenter, FontStyle.Bold);
+            PartyUiKit.Stretch((RectTransform)_dialogueName.transform, 24f, 2f, 24f, 2f);
             GlobalCosmicChatTheme.StyleUguiText(_dialogueName, isSpeaker: true);
+        }
 
-            var divGo = new GameObject("SpeakerDivider", typeof(RectTransform), typeof(Image));
-            divGo.transform.SetParent(_dialogueRoot.transform, false);
-            var divRt = (RectTransform)divGo.transform;
-            divRt.anchorMin = divRt.anchorMax = new Vector2(0.5f, 0.5f);
-            divRt.anchoredPosition = new Vector2(88f, 24f);
-            divRt.sizeDelta = new Vector2(730f, 2f);
-            var divImg = divGo.GetComponent<Image>();
-            divImg.sprite = GlobalCosmicChatTheme.DividerGradientSprite;
-            divImg.color = new Color(GlobalCosmicChatTheme.MentorAccentGold.r, GlobalCosmicChatTheme.MentorAccentGold.g, GlobalCosmicChatTheme.MentorAccentGold.b, 0.85f);
-            divImg.raycastTarget = false;
+        private static void AddDialogueHintLabel(Transform parent, string label)
+        {
+            var t = PartyUiKit.Label(parent, "H", label, PartyUiKit.BodyFont, 15, PartyUiKit.TextSoft, TextAnchor.MiddleLeft);
+            ((RectTransform)t.transform).sizeDelta = new Vector2(12f + label.Length * 9f, 34f);
+        }
 
-            _dialogueText = AddText(_dialogueRoot.transform, "Line", "", 27, FontStyle.Normal, GlobalCosmicChatTheme.BodyWhiteText, new Vector2(88f, -14f), new Vector2(730f, 74f));
-            _dialogueText.alignment = TextAnchor.MiddleLeft;
-            GlobalCosmicChatTheme.StyleUguiText(_dialogueText, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
-
-            var skipTxt = AddText(_dialogueRoot.transform, "Skip", "[Clique / F] Continuar", 14, FontStyle.Bold, GlobalCosmicChatTheme.HintIceText, new Vector2(310f, -62f), new Vector2(300f, 22f));
-            skipTxt.alignment = TextAnchor.LowerRight;
-            GlobalCosmicChatTheme.StyleUguiText(skipTxt, isHint: true);
+        private void RefreshPartnerPortrait()
+        {
+            if (_dialoguePortraitRaw == null) return;
+            Texture2D faceTex = CharacterPortraitView.LoadPreferred(PartyDialogueBoxPanel.ValeriusStoryPortraitKey)
+                ?? CharacterPortraitView.LoadForDialogueSpeaker(PartyDialogueBoxPanel.ValeriusStoryPortraitKey, KharDunPillarPuzzleData.PartnerName, fallbackToHero: false)
+                ?? Resources.Load<Texture2D>(CharacterPortraitCatalog.ResourcePathForPortraitId(CharacterPortraitCatalog.ValeriusPortraitId))
+                ?? LoadArt(ArtPartnerPortrait);
+            CharacterPortraitView.ApplyUnstretched(_dialoguePortraitRaw, faceTex);
+            _dialoguePortraitRaw.color = faceTex != null ? Color.white : new Color(0f, 0f, 0f, 0f);
+            if (_dialoguePortraitFallback != null)
+                _dialoguePortraitFallback.text = faceTex != null ? "" : "V";
         }
 
         public void Open(int pillarIndex, int currentSymbol, int wrongAttempts, Action<CavernPillarSymbol> onChoose, Action onCancel)
@@ -260,9 +336,15 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_modalRoot != null) _modalRoot.SetActive(false);
             if (_tabletRoot != null) _tabletRoot.SetActive(false);
+            if (_dialogueRoot != null && _dialogueRoot.activeSelf)
+            {
+                _dialogueRoot.SetActive(false);
+                if (Application.isPlaying) VoiceLineService.Instance?.Stop();
+            }
             _onChoose = null;
             _onCancel = null;
             _onTabletClose = null;
+            _onDialogueDone = null;
         }
 
         private void Pick(int idx)
@@ -286,10 +368,86 @@ namespace PlanetDiscover.Presentation.UI
         public void ShowPartnerLine(string line, float seconds, Action onDone)
         {
             EnsureBuilt();
-            _dialogueText.text = "“" + line + "”";
-            _dialogueTimer = seconds;
+            UguiEventSystemBootstrap.Ensure();
+            RefreshPartnerPortrait();
+            _dialogueFullText = "“" + (line ?? "") + "”";
+            _dialogueTimer = Mathf.Max(0.4f, seconds);
+            _dialogueOpenedAt = Time.unscaledTime;
             _onDialogueDone = onDone;
             _dialogueRoot.SetActive(true);
+
+            if (Application.isPlaying)
+            {
+                _dialogueFade = 0f;
+                if (_dialogueGroup != null) _dialogueGroup.alpha = 0f;
+                _dialogueVisibleChars = 0f;
+                _dialogueText.text = "<color=#00000000>" + _dialogueFullText + "</color>";
+                string charId = VoiceLineService.ResolveCharacterId(
+                    KharDunPillarPuzzleData.PartnerName,
+                    PartyDialogueBoxPanel.ValeriusStoryPortraitKey,
+                    heroIsFemale: false);
+                VoiceLineService.EnsureGlobal()?.PlayLine(charId, line ?? "", null);
+            }
+            else
+            {
+                // EditMode / capturas em batch: visível e completo no mesmo frame sem depender de Update()
+                _dialogueFade = 1f;
+                if (_dialogueGroup != null) _dialogueGroup.alpha = 1f;
+                _dialogueVisibleChars = _dialogueFullText.Length;
+                _dialogueText.text = _dialogueFullText;
+            }
+        }
+
+        /// <summary>Avança o typewriter em EditMode/testes ou em runtime.</summary>
+        public void TickDialogueVisuals(float dt)
+        {
+            if (!IsDialogueShowing) return;
+            if (_dialogueFade < 1f)
+            {
+                _dialogueFade = Mathf.Min(1f, _dialogueFade + dt / 0.18f);
+                if (_dialogueGroup != null) _dialogueGroup.alpha = _dialogueFade;
+            }
+            _dialogueChrome?.TickPulse(Time.unscaledTime, _dialogueFade);
+            if (_dialogueVisibleChars < _dialogueFullText.Length)
+            {
+                _dialogueVisibleChars = Mathf.Min(_dialogueFullText.Length, _dialogueVisibleChars + dt * DialogueCharsPerSecond);
+                int n = Mathf.FloorToInt(_dialogueVisibleChars);
+                _dialogueText.text = n >= _dialogueFullText.Length
+                    ? _dialogueFullText
+                    : _dialogueFullText.Substring(0, n) + "<color=#00000000>" + _dialogueFullText.Substring(n) + "</color>";
+            }
+        }
+
+        private void HandleDialogueAdvanceInput()
+        {
+            if (!IsDialogueShowing) return;
+            if (Time.frameCount == _lastDialogueAdvanceFrame) return;
+            if (Application.isPlaying && Time.unscaledTime - _dialogueOpenedAt < 0.22f) return;
+            _lastDialogueAdvanceFrame = Time.frameCount;
+
+            if (IsDialogueTyping)
+            {
+                _dialogueVisibleChars = _dialogueFullText.Length;
+                _dialogueText.text = _dialogueFullText;
+                return;
+            }
+            FinishPartnerDialogue();
+        }
+
+        private void FinishPartnerDialogue()
+        {
+            if (!IsDialogueShowing) return;
+            _dialogueRoot.SetActive(false);
+            if (Application.isPlaying) VoiceLineService.Instance?.Stop();
+            var cb = _onDialogueDone;
+            _onDialogueDone = null;
+            cb?.Invoke();
+        }
+
+        private void OnDisable()
+        {
+            if (Application.isPlaying && IsDialogueShowing)
+                VoiceLineService.Instance?.Stop();
         }
 
         private void Update()
@@ -325,15 +483,14 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (IsDialogueShowing)
             {
-                _dialogueTimer -= Time.unscaledDeltaTime;
-                bool skip = (kb != null && (kb.fKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
-                            || (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame);
-                if (_dialogueTimer <= 0f || skip)
-                {
-                    _dialogueRoot.SetActive(false);
-                    var cb = _onDialogueDone; _onDialogueDone = null;
-                    cb?.Invoke();
-                }
+                float dt = Time.unscaledDeltaTime;
+                TickDialogueVisuals(dt);
+                _dialogueTimer -= dt;
+                bool advanceKey = kb != null && (kb.fKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.escapeKey.wasPressedThisFrame);
+                if (advanceKey)
+                    HandleDialogueAdvanceInput();
+                else if (_dialogueTimer <= 0f)
+                    FinishPartnerDialogue();
             }
         }
 

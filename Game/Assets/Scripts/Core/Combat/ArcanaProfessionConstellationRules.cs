@@ -25,6 +25,7 @@ namespace PlanetDiscover.Core.Combat
         public bool IsUnlocked;
         public bool IsActive;
         public bool AllPrereqsSatisfied;
+        public ArcanaUnlockReadiness Readiness;
         public int CurrentMasteryLevel;
         public int SatisfiedPrereqCount;
         public int TotalPrereqCount;
@@ -210,7 +211,7 @@ namespace PlanetDiscover.Core.Combat
 
                 var eval = ArcanaProfessionCatalog.EvaluateUnlock(prof.ClassId, sideQuests, unit, currentChapterIndex, devOverride);
                 bool isActive = unit != null && string.Equals(unit.ArcanaClassId, prof.ClassId, StringComparison.OrdinalIgnoreCase);
-                int curMastery = ArcanaProfessionCatalog.GetUnitClassLevel(unit, prof.ClassId, def);
+                int curMastery = ArcanaProfessionCatalog.GetUnitClassLevel(unit, prof.ClassId, def, sideQuests);
 
                 var node = new ArcanaConstellationNode
                 {
@@ -226,6 +227,7 @@ namespace PlanetDiscover.Core.Combat
                     IsApex = spec.IsApex,
                     IsUnlocked = eval != null && eval.IsUnlocked,
                     IsActive = isActive,
+                    Readiness = eval != null ? eval.Readiness : ArcanaUnlockReadiness.Locked,
                     CurrentMasteryLevel = curMastery,
                     UnlockEvaluation = eval
                 };
@@ -261,7 +263,7 @@ namespace PlanetDiscover.Core.Combat
                     if (fromNode == null || fromDef == null) continue;
 
                     totalPrereqs++;
-                    int curLv = ArcanaProfessionCatalog.GetUnitClassLevel(unit, req.ClassId, fromDef);
+                    int curLv = ArcanaProfessionCatalog.GetUnitClassLevel(unit, req.ClassId, fromDef, sideQuests);
                     bool satisfied = targetUnlockedReal || curLv >= req.RequiredLevel;
                     if (satisfied)
                     {

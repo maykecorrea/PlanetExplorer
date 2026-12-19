@@ -1695,6 +1695,7 @@ namespace PlanetDiscover.Core.Cosmos
         public List<string> UnlockedShipBlueprintIds = new List<string>();
         public int ShipForgeTotalCrafted;
         public string SelectedPilotShipId = PlayableShipCatalog.DefaultShipId;
+        public bool HasExplicitPilotShipSelection;
         public List<string> UnlockedPilotShipIds = new List<string>();
         public List<CraftedBattleFleetShip> BattleFleet = new List<CraftedBattleFleetShip>();
         public bool BattleFleetStarterSeeded;

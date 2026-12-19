@@ -85,6 +85,100 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        /// <summary>Distância máxima de elevação inteligente do ângulo de pitch ao trombar em qualquer objeto do mapa.</summary>
+        public const float MaxSmartPitchDegrees = 74f;
+        /// <summary>Passo em graus da busca de ângulo elevado livre acima de obstáculos.</summary>
+        public const float SmartPitchStepDegrees = 4f;
+        /// <summary>Subida rápida ao encontrar um obstáculo (mantém enquadramento sem atravessar o objeto).</summary>
+        public const float SmartPitchLiftRate = 11.5f;
+        /// <summary>Retorno suave ao ângulo desejado quando o obstáculo sai do caminho (evita "pulo").</summary>
+        public const float SmartPitchReturnRate = 3.6f;
+
+        /// <summary>
+        /// Suaviza o deslocamento extra de pitch da câmera inteligente: sobe rápido ao detectar objeto e desce suave ao limpar.
+        /// </summary>
+        public static float SmoothSmartPitchOffset(float currentOffsetDeg, float targetOffsetDeg, float dt)
+        {
+            if (float.IsNaN(currentOffsetDeg)) return targetOffsetDeg;
+            if (dt <= 0f) return currentOffsetDeg;
+            float rate = targetOffsetDeg > currentOffsetDeg ? SmartPitchLiftRate : SmartPitchReturnRate;
+            return Mathf.Lerp(currentOffsetDeg, targetOffsetDeg, 1f - Mathf.Exp(-rate * dt));
+        }
+
+        /// <summary>
+        /// Câmera Inteligente AAA: quando o braço da câmera tromba com qualquer objeto sólido do mapa (parede, pilar,
+        /// fonte, casa, arco, rocha ou desnível), eleva automaticamente o ângulo de pitch até encontrar uma linha de visão
+        /// desobstruída por cima do obstáculo, mantendo o personagem sempre bem enquadrado. Só encurta a distância como
+        /// último recurso (ex.: teto baixo de caverna).
+        /// </summary>
+        public static void ResolveSmartCameraPose(
+            Vector3 focus,
+            float yawDegrees,
+            float desiredPitchDegrees,
+            float desiredDistance,
+            float minDistance,
+            Transform[] ignore,
+            out float resolvedPitchDegrees,
+            out float resolvedDistance,
+            float maxSmartPitchDegrees = MaxSmartPitchDegrees)
+        {
+            float desired = Mathf.Max(0.05f, desiredDistance);
+            float basePitch = Mathf.Clamp(desiredPitchDegrees, 4f, maxSmartPitchDegrees);
+            Quaternion baseRot = Quaternion.Euler(basePitch, yawDegrees, 0f);
+            float baseDist = ResolveDistance(focus, baseRot, desired, minDistance, basePitch, ignore);
+
+            // Sem obstáculo no braço da câmera: mantém ângulo e distância pedidos pelo jogador
+            if (baseDist >= desired - 0.12f)
+            {
+                resolvedPitchDegrees = basePitch;
+                resolvedDistance = baseDist;
+                return;
+            }
+
+            // Trombou com objeto do mapa -> sobe o ângulo progressivamente para enxergar por cima mantendo o herói enquadrado!
+            float bestPitch = basePitch;
+            float bestDist = baseDist;
+            float maxPitch = Mathf.Max(basePitch, Mathf.Clamp(maxSmartPitchDegrees, 30f, 82f));
+
+            for (float candPitch = basePitch + SmartPitchStepDegrees; candPitch <= maxPitch + 0.01f; candPitch += SmartPitchStepDegrees)
+            {
+                float p = Mathf.Min(candPitch, maxPitch);
+                Quaternion candRot = Quaternion.Euler(p, yawDegrees, 0f);
+                float candDist = ResolveDistance(focus, candRot, desired, minDistance, p, ignore);
+
+                // Encontrou ângulo totalmente desobstruído por cima do objeto -> usa o menor lift necessário!
+                if (candDist >= desired - 0.12f)
+                {
+                    resolvedPitchDegrees = p;
+                    resolvedDistance = candDist;
+                    return;
+                }
+
+                // Caso haja teto ou obstáculo muito alto, guarda o ângulo elevado que oferece o maior enquadramento livre
+                if (candDist > bestDist + 0.30f)
+                {
+                    bestDist = candDist;
+                    bestPitch = p;
+                }
+            }
+
+            // Mesmo sob teto baixo onde distância não aumenta, um pequeno lift (+6°..+12° se livre) evita enquadramento travado no obstáculo
+            if (bestPitch <= basePitch + 0.01f && basePitch + 8f <= maxPitch)
+            {
+                float gentlePitch = Mathf.Min(basePitch + 8f, maxPitch);
+                Quaternion gentleRot = Quaternion.Euler(gentlePitch, yawDegrees, 0f);
+                float gentleDist = ResolveDistance(focus, gentleRot, desired, minDistance, gentlePitch, ignore);
+                if (gentleDist >= baseDist - 0.08f)
+                {
+                    bestPitch = gentlePitch;
+                    bestDist = gentleDist;
+                }
+            }
+
+            resolvedPitchDegrees = bestPitch;
+            resolvedDistance = bestDist;
+        }
+
         /// <summary>
         /// Distância no braço da câmera após o SphereCast. Sem obstáculo de ambiente devolve
         /// <paramref name="desiredDistance"/>. O resultado nunca é menor que o piso nem maior que o pedido.

@@ -669,7 +669,14 @@ namespace PlanetDiscover.Presentation.UI
         {
             EnsureBuilt();
             string resolvedIdleProfile = profileOrClassId;
-            if (!string.IsNullOrEmpty(characterResourcePath)
+            string classIdleFromUnit = unit != null
+                ? CharacterIdlePersonalityCatalog.ResolveUniqueClassIdleId(unit.ArcanaClassId)
+                : null;
+            if (!string.IsNullOrEmpty(classIdleFromUnit))
+            {
+                resolvedIdleProfile = classIdleFromUnit;
+            }
+            else if (!string.IsNullOrEmpty(characterResourcePath)
                 && characterResourcePath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 string presetId = (unit != null && !string.IsNullOrWhiteSpace(unit.BodyPresetId))
@@ -725,6 +732,7 @@ namespace PlanetDiscover.Presentation.UI
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
             if (anim != null)
             {
+                anim.AutoSyncArcanaClassFromSession = false;
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
                 anim.SetFootPlantingEnabled(false);
@@ -815,6 +823,12 @@ namespace PlanetDiscover.Presentation.UI
         public void RefreshEquippedLoadout(CombatUnitState unit)
         {
             if (_heroInstance == null || unit == null) return;
+            string desiredClassIdle = CharacterIdlePersonalityCatalog.ResolveUniqueClassIdleId(unit.ArcanaClassId);
+            if (!string.IsNullOrEmpty(desiredClassIdle)
+                && !string.Equals(_activeProfileId, desiredClassIdle, StringComparison.OrdinalIgnoreCase))
+            {
+                _activeProfileId = desiredClassIdle;
+            }
             string sig = BuildLoadoutSignature(unit, _activeProfileId)
                          + "|" + unit.EquippedHeadpieceId + "|" + unit.EquippedArmorId + "|"
                          + unit.EquippedArmId + "|" + unit.EquippedForearmId + "|"
@@ -849,6 +863,7 @@ namespace PlanetDiscover.Presentation.UI
             var anim = _heroInstance.GetComponent<HeroAnimationController>();
             if (anim != null)
             {
+                anim.AutoSyncArcanaClassFromSession = false;
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
                 if (!sameLoadout && _weaponController != null)
@@ -889,6 +904,7 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Idle oficial por gênero do personagem no pedestal (Masculino -> Idle_Parado_Masculino | Feminino -> Idle_Parado_Feminino).</summary>
         private void PlayShowcaseIdle(HeroAnimationController anim, float initialPoseSeconds)
         {
+            anim.AutoSyncArcanaClassFromSession = false;
             anim.BypassStanceYawCorrection = true;
             if (!anim.PlayPersonalityIdle(_activeProfileId, initialPoseSeconds, fullLayer: true))
                 anim.PlayMenuShowcaseIdle(CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(_activeProfileId), initialPoseSeconds);
@@ -897,7 +913,7 @@ namespace PlanetDiscover.Presentation.UI
         private static string BuildLoadoutSignature(CombatUnitState unit, string profileId)
         {
             if (unit == null) return profileId ?? string.Empty;
-            return $"{profileId}|{unit.UnitId}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}";
+            return $"{profileId}|{unit.ArcanaClassId}|{unit.UnitId}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}";
         }
 
         public int PreviewWeaponComboSwing()
@@ -924,6 +940,7 @@ namespace PlanetDiscover.Presentation.UI
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
             if (anim != null)
             {
+                anim.AutoSyncArcanaClassFromSession = false;
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
                 PlayShowcaseIdle(anim, 0.25f);
@@ -1003,6 +1020,7 @@ namespace PlanetDiscover.Presentation.UI
                 anim = _heroInstance.AddComponent<HeroAnimationController>();
             if (anim != null)
             {
+                anim.AutoSyncArcanaClassFromSession = false;
                 anim.UseUnscaledTime = true;
                 anim.SetFootPlantingEnabled(false);
             }
@@ -1026,7 +1044,7 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>
         /// Exibe o Avatar Customizado (14 corpos M01..F07) na Tela de Criação com a Classe G1 selecionada,
         /// simulando ao vivo Traje Base (#1A1D24), Armadura G1 ou Preview G5, sempre DESARMADO (ShowWeaponsOnStage=false + ClearWeapons),
-        /// aplicando o idle natural exclusivo de cada um dos 14 personagens (<c>avatar_m01..avatar_f07</c>).
+        /// aplicando a postura idle única da classe selecionada (com fallback no idle natural do corpo).
         /// </summary>
         public void SpawnCustomAvatarPreview(AvatarCustomizationData data, AvatarPreviewAttireMode attireMode)
         {
@@ -1049,9 +1067,12 @@ namespace PlanetDiscover.Presentation.UI
                     modelPath = data.IsFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base";
             }
 
-            // Cada um dos 14 corpos (M01..M07, F01..F07) usa seu próprio idle natural e relaxado no pedestal
+            // Prioriza a postura idle única da classe escolhida para diferenciar visualmente cada arquétipo já na criação!
+            string classIdleId = CharacterIdlePersonalityCatalog.ResolveUniqueClassIdleId(classId);
             string avatarIdleId = CharacterIdlePersonalityCatalog.ResolveId(data.BodyPresetId);
-            _activeProfileId = !string.IsNullOrEmpty(avatarIdleId) ? avatarIdleId : classId;
+            _activeProfileId = !string.IsNullOrEmpty(classIdleId)
+                ? classIdleId
+                : (!string.IsNullOrEmpty(avatarIdleId) ? avatarIdleId : classId);
             SpawnHeroInstanceInternal(modelPath);
 
             // Regra inviolável de vitrine: sempre desarmada (ShowWeaponsOnStage = false + ClearWeapons)
@@ -1064,13 +1085,14 @@ namespace PlanetDiscover.Presentation.UI
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
             if (anim != null)
             {
+                anim.AutoSyncArcanaClassFromSession = false;
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
                 anim.SetFootPlantingEnabled(false);
                 anim.ApplyProfile(
                     classId,
                     combatStance: false,
-                    preferredIdleClipOverride: CharacterIdlePersonalityCatalog.GetGenderIdleClip(data.IsFemale));
+                    preferredIdleClipOverride: ShowcaseIdleClipFor(_activeProfileId));
                 anim.ApplyWeaponMotionStyle(WeaponMotionStyle.UnarmedOrFist, refreshCurrentClip: false);
                 PlayShowcaseIdle(anim, 0.25f);
             }

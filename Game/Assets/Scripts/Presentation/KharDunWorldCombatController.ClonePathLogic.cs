@@ -352,7 +352,7 @@ namespace PlanetDiscover.Presentation
                             if (_heroDeathTimer > 0f) return;
                             SkillWorldVfx.Impact(originPos + Vector3.up * 0.5f, originPos.y, new Color(0.42f, 0.94f, 1f), new Color(0.76f, 0.48f, 1f), 1.45f, rad, 1f);
                             CollectSkillCandidates();
-                            SkillDeliveryRules.ResolveAreaHits(originPos, rad, _skillPos, _skillBody, GridLineClear, _skillHits);
+                            SkillDeliveryRules.ResolveAreaHits(originPos, rad, _skillPos, _skillBody, SkillLineClear, _skillHits);
                             if (_skillHits.Count > 0)
                             {
                                 var hitList = new List<WorldEnemy>(_skillHits.Count);
@@ -391,7 +391,7 @@ namespace PlanetDiscover.Presentation
                             ShowLineTelegraph(slot.SkillId, lineOrigin, end, spec.HalfWidthMeters, 0.24f, true);
                             SkillWorldVfx.Impact((lineOrigin + end) * 0.5f + Vector3.up * 0.6f, lineOrigin.y, new Color(0.76f, 0.46f, 1f), new Color(0.32f, 0.94f, 1f), 1.45f, 2.2f, 0.9f);
                             CollectSkillCandidates();
-                            SkillDeliveryRules.ResolveLineHits(lineOrigin, lineDir, len, spec.HalfWidthMeters, _skillPos, _skillBody, GridLineClear, _skillHits);
+                            SkillDeliveryRules.ResolveLineHits(lineOrigin, lineDir, len, spec.HalfWidthMeters, _skillPos, _skillBody, SkillLineClear, _skillHits);
                             if (_skillHits.Count > 0)
                             {
                                 var hitList = new List<WorldEnemy>(_skillHits.Count);
@@ -628,7 +628,7 @@ namespace PlanetDiscover.Presentation
             Vector3 hp = HeroPos;
             const float radius = 3.6f;
             CollectSkillCandidates();
-            SkillDeliveryRules.ResolveAreaHits(hp, radius, _skillPos, _skillBody, GridLineClear, _skillHits);
+            SkillDeliveryRules.ResolveAreaHits(hp, radius, _skillPos, _skillBody, SkillLineClear, _skillHits);
             if (_skillHits.Count == 0) return;
             SkillWorldVfx.GroundShockwave(new Vector3(hp.x, _scene.CurrentHeroGroundY + 0.08f, hp.z), radius, new Color(1f, 0.78f, 0.18f), new Color(1f, 0.42f, 0.10f), 0.35f);
             var hit = new List<WorldEnemy>(_skillHits.Count);
@@ -730,7 +730,7 @@ namespace PlanetDiscover.Presentation
 
             SkillWorldVfx.GroundShockwave(new Vector3(bh.Center.x, bh.Center.y + 0.1f, bh.Center.z), bh.Radius * 0.82f, new Color(0.76f, 0.22f, 1f), new Color(1f, 0.34f, 0.78f), 0.32f);
             CollectSkillCandidates();
-            SkillDeliveryRules.ResolveAreaHits(bh.Center, bh.Radius, _skillPos, _skillBody, GridLineClear, _skillHits);
+            SkillDeliveryRules.ResolveAreaHits(bh.Center, bh.Radius, _skillPos, _skillBody, SkillLineClear, _skillHits);
             if (_skillHits.Count == 0) return;
 
             var hit = new List<WorldEnemy>(_skillHits.Count);
@@ -752,7 +752,7 @@ namespace PlanetDiscover.Presentation
         {
             SkillWorldVfx.GroundShockwave(new Vector3(tz.Center.x, tz.Center.y + 0.08f, tz.Center.z), tz.Radius * 0.85f, new Color(0.32f, 0.96f, 0.46f), new Color(0.62f, 0.22f, 0.94f), 0.40f);
             CollectSkillCandidates();
-            SkillDeliveryRules.ResolveAreaHits(tz.Center, tz.Radius, _skillPos, _skillBody, GridLineClear, _skillHits);
+            SkillDeliveryRules.ResolveAreaHits(tz.Center, tz.Radius, _skillPos, _skillBody, SkillLineClear, _skillHits);
             if (_skillHits.Count == 0) return;
 
             var hit = new List<WorldEnemy>(_skillHits.Count);

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -10,32 +12,23 @@ using UnityEngine.UI;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Diálogo em balões de fala presos à cabeça de quem fala (Herói × Anão / Valerius Korr), com faixas de cinema,
-    /// texto datilografado, Enter/F/Espaço/clique para avançar e Esc para pular.
-    /// Visual AAA cósmico-neon: corpo preto profundo com efeito CSS de profundidade nas bordas (sombra externa difusa +
-    /// aura neon respirante + vinheta interna profunda), texto branco puro de alto contraste e artes personalizadas
-    /// de moldura do balão (<c>Textures/UI/Dialogue/dialogue_balloon_cosmic_frame</c>) e do medalhão de perfil
-    /// (<c>Textures/UI/Dialogue/dialogue_portrait_cosmic_frame</c>).
+    /// Overlay unificado de diálogo cinematográfico AAA no padrão oficial do diálogo do Koor
+    /// (<see cref="PartyDialogueBoxPanel"/> + <see cref="GlobalCosmicChatTheme"/>):
+    /// faixas de cinema, caixa cósmica inferior 1180×236 com fundo nebulosa + moldura 9-slice + crista estelar,
+    /// placa flutuante com o nome do falante (NPC/Mentor/Anão à esquerda em ouro; Herói à direita em ciano; Narrador ao centro),
+    /// retrato sem moldura com recorte suave (<c>RectMask2D</c>), máquina de escrever anti-pulo (52 chars/s),
+    /// contador 1/N, dicas de teclas ([F] Avançar [Clique] · [Esc] Pular) e voz sincronizada.
+    /// Mantém a API pública histórica (<c>Ensure</c>, <c>Begin</c>, <c>AdvanceLine</c>, <c>SkipAll</c>,
+    /// <c>ForceLayoutForCapture</c>, <c>Simulate</c>, <c>AnyActive</c>) para compatibilidade com cenas e testes.
     /// </summary>
     public sealed class SpeechBalloonDialogueOverlay : MonoBehaviour
     {
         public const string RootName = "SpeechBalloonDialogueCanvas";
         public const string CustomBalloonFrameResourcePath = GlobalCosmicChatTheme.BalloonFrameResourcePath;
         public const string CustomPortraitFrameResourcePath = GlobalCosmicChatTheme.PortraitFrameResourcePath;
+        public const int SortingOrder = PartyDialogueBoxPanel.SortingOrder;
 
-        private const float MaxTextWidth = 600f;
-        private const float PadX = 34f, PadTop = 52f, PadBottom = 42f;
-        private const float TailHeight = 28f;
-        private const float PortraitSize = 104f;
-        private const float PortraitPadRight = 18f;
-
-        // Paleta unificada do tema global cósmico-obsidiana
-        private static Color PureDeepBlackFill => GlobalCosmicChatTheme.PureDeepBlackFill;
-        private static Color HeroAccentCyan => GlobalCosmicChatTheme.HeroAccentCyan;
-        private static Color MentorAccentGold => GlobalCosmicChatTheme.MentorAccentGold;
-        private static Color NarratorAccentIndigo => GlobalCosmicChatTheme.NarratorAccentIndigo;
-
-        /// <summary>Algum diálogo em balão está aberto (o mapa trava o input enquanto isso).</summary>
+        /// <summary>Algum diálogo cinematográfico está aberto (o mapa trava o input enquanto isso).</summary>
         public static bool AnyActive { get; private set; }
 
         public bool IsActive => _seq != null && !_seq.IsFinished;
@@ -45,21 +38,22 @@ namespace PlanetDiscover.Presentation
         public event Action<bool> Finished;
 
         private SpeechBalloonSequence _seq;
-        private Func<EncounterSpeakerRole, Vector3?> _anchor;
-        private Camera _cam;
         private Action<bool> _onFinished;
         private Canvas _canvas;
-        private RectTransform _canvasRt, _balloon, _tailShadow, _tailBorder, _tail, _portraitFrame, _speakerDividerRt;
-        private RawImage _portraitRaw;
-        private Image _outerDepthShadow, _outerNeonHalo, _bg, _border, _customFrameImg, _portraitHaloImg, _portraitCustomRimImg, _speakerDividerImg, _tailBorderImg;
-        private Text _name, _text, _hint;
+        private CanvasGroup _group;
+        private RectTransform _root, _box, _leftPortrait, _rightPortrait, _namePlate;
+        private RawImage _leftRaw, _rightRaw;
+        private Text _nameText, _bodyText, _counterText, _leftFallback, _rightFallback;
+        private GlobalCosmicChatTheme.UguiChatChrome _boxChrome;
+        private Image _namePlateBorder;
         private RectTransform _barTop, _barBottom;
-        private Color _activeAccent = GlobalCosmicChatTheme.HeroAccentCyan;
+
+        private string _heroName = "Kael";
+        private string _fullText = "";
         private int _shownIndex = -1;
-        private float _popT;
-        private float _pulseT;
-        private int _ignoreInputFrames;
+        private float _fade;
         private float _barsT;
+        private int _ignoreInputFrames;
 
         public static SpeechBalloonDialogueOverlay Ensure(Transform owner)
         {
@@ -71,37 +65,47 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Abre o diálogo. <paramref name="headAnchor"/> devolve o ponto (mundo) acima da cabeça de quem fala, ou null
-        /// (narrador / ator ausente → legenda no topo). <paramref name="captureCamera"/> = desenhar no espaço da câmera
-        /// (capturas em batch); no jogo fica em overlay para não passar pelo pós-processamento.
+        /// Abre o diálogo unificado no modal inferior cinematográfico do Koor.
+        /// <paramref name="headAnchor"/> é aceito por compatibilidade de assinatura.
         /// </summary>
         public void Begin(IList<Chapter01DialogueLine> lines, Func<EncounterSpeakerRole, Vector3?> headAnchor, Camera cam,
             Action<bool> onFinished, bool captureCamera = false)
         {
             BuildUi(captureCamera ? cam : null);
-            _anchor = headAnchor;
-            _cam = cam;
             _onFinished = onFinished;
             _seq = new SpeechBalloonSequence(lines);
             _seq.Start();
             _shownIndex = -1;
-            _ignoreInputFrames = 2; // a tecla que fechou o vídeo não pula a 1ª fala
+            _ignoreInputFrames = 2;
+            _fade = 0f;
             _barsT = 0f;
-            _pulseT = 0f;
+            _heroName = GameSettingsManager.HeroGender == HeroProtagonistGender.Female ? "Aelira" : "Kael";
             if (_seq.IsFinished) { Complete(false); return; }
             _canvas.gameObject.SetActive(true);
             AnyActive = true;
+            PartyUiInputGate.Set("speech_dialogue", true);
             Refresh(0f);
         }
 
-        /// <summary>Avança/pula por código (testes, botão).</summary>
-        public void AdvanceLine() { if (IsActive && _seq.Advance()) Complete(false); }
-        public void SkipAll() { if (IsActive && _seq.Skip()) Complete(true); }
+        /// <summary>Avança em 2 passos (1º completa a digitação da fala; 2º vai para a próxima fala).</summary>
+        public void AdvanceLine()
+        {
+            if (!IsActive) return;
+            if (_seq.Advance()) Complete(false);
+            else Refresh(0f);
+        }
 
-        /// <summary>Capturas em batch (sem player loop): reaplica o CanvasScaler e o layout já com a câmera/RT final.</summary>
+        public void SkipAll()
+        {
+            if (IsActive && _seq.Skip()) Complete(true);
+        }
+
+        /// <summary>Capturas em batch (sem player loop): reaplica o CanvasScaler e estabiliza o fade.</summary>
         public void ForceLayoutForCapture()
         {
             if (_canvas == null) return;
+            _fade = 1f;
+            if (_group != null) _group.alpha = 1f;
             var scaler = _canvas.GetComponent<CanvasScaler>();
             if (scaler != null) { scaler.enabled = false; scaler.enabled = true; }
             Canvas.ForceUpdateCanvases();
@@ -109,8 +113,14 @@ namespace PlanetDiscover.Presentation
             Canvas.ForceUpdateCanvases();
         }
 
-        /// <summary>Simula tempo (capturas em batch): datilografa e reposiciona sem depender de Update.</summary>
-        public void Simulate(float dt) { if (IsActive) { _seq.Tick(dt); _barsT += dt; Refresh(dt); } }
+        /// <summary>Simula tempo (capturas em batch e testes EditMode).</summary>
+        public void Simulate(float dt)
+        {
+            if (!IsActive) return;
+            _seq.Tick(dt);
+            _barsT += dt;
+            Refresh(dt);
+        }
 
         private void Update()
         {
@@ -127,13 +137,9 @@ namespace PlanetDiscover.Presentation
             Refresh(dt);
         }
 
-        private void LateUpdate()
-        {
-            if (IsActive) Position(); // depois da câmera se mexer
-        }
-
         private static bool SkipPressed()
         {
+            if (DesktopInputRouter.WasCloseModalPressed()) return true;
             var kb = Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame) return true;
             var gp = Gamepad.current;
@@ -142,11 +148,10 @@ namespace PlanetDiscover.Presentation
 
         private static bool AdvancePressed()
         {
+            if (DesktopInputRouter.WasInteractOrConfirmPressed()) return true;
             var kb = Keyboard.current;
             if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame ||
                                kb.spaceKey.wasPressedThisFrame || kb.fKey.wasPressedThisFrame)) return true;
-            var m = Mouse.current;
-            if (m != null && m.leftButton.wasPressedThisFrame) return true;
             var gp = Gamepad.current;
             return gp != null && gp.buttonSouth.wasPressedThisFrame;
         }
@@ -155,6 +160,7 @@ namespace PlanetDiscover.Presentation
         {
             AnyActive = false;
             VoiceLineService.Instance?.Stop();
+            PartyUiInputGate.Set("speech_dialogue", false);
             if (_canvas != null) _canvas.gameObject.SetActive(false);
             var cb = _onFinished;
             _onFinished = null;
@@ -168,59 +174,100 @@ namespace PlanetDiscover.Presentation
             {
                 AnyActive = false;
                 VoiceLineService.Instance?.Stop();
+                PartyUiInputGate.Set("speech_dialogue", false);
                 _seq.Skip();
                 if (_canvas != null) _canvas.gameObject.SetActive(false);
             }
         }
 
-        // ------------------------------------------------------------------ layout
+        private static bool IsHeroRole(Chapter01DialogueLine line, EncounterSpeakerRole role)
+        {
+            if (line == null) return false;
+            string key = (line.PortraitKey ?? "").Trim();
+            if (string.Equals(key, "hero", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, "protagonist", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, "player", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (!string.IsNullOrEmpty(key)
+                && !string.Equals(key, "narrator", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return role == EncounterSpeakerRole.Hero;
+        }
+
         private void Refresh(float dt)
         {
-            var line = _seq.Current;
+            var line = _seq?.Current;
             if (line == null) return;
+
             var role = ValeriusEncounterDialogue.RoleOf(line);
+            bool narrator = role == EncounterSpeakerRole.Narrator
+                || string.Equals(line.Speaker, "Crônicas de ANU", StringComparison.OrdinalIgnoreCase);
+            bool isHero = !narrator && IsHeroRole(line, role);
+            bool isNpcLeft = !narrator && !isHero;
+
             if (_shownIndex != _seq.Index)
             {
                 _shownIndex = _seq.Index;
-                _popT = 0f;
-                _activeAccent = role == EncounterSpeakerRole.Mentor
-                    ? MentorAccentGold
-                    : (role == EncounterSpeakerRole.Narrator ? NarratorAccentIndigo : HeroAccentCyan);
+                _fullText = line.Text ?? "";
+                int total = _seq.Count;
+                _counterText.text = total > 0 ? $"{_seq.Index + 1}/{total}" : "";
 
-                _name.text = role == EncounterSpeakerRole.Narrator ? "" : line.Speaker.ToUpperInvariant();
-                _name.color = role == EncounterSpeakerRole.Mentor
-                    ? new Color(1.00f, 0.84f, 0.42f, 1f)
-                    : new Color(0.42f, 0.94f, 1.00f, 1f);
-                _text.color = Color.white;
-                _text.fontStyle = role == EncounterSpeakerRole.Narrator ? FontStyle.Italic : FontStyle.Normal;
+                Texture leftTex = isNpcLeft
+                    ? CharacterPortraitView.LoadForDialogueSpeaker(line.PortraitKey, line.Speaker, fallbackToHero: false)
+                    : null;
+                Texture rightTex = isHero
+                    ? (CharacterPortraitView.LoadForDialogueSpeaker(line.PortraitKey, line.Speaker, fallbackToHero: false)
+                        ?? CharacterPortraitView.LoadPreferred("hero"))
+                    : null;
 
-                if (_speakerDividerImg != null)
+                _leftPortrait.gameObject.SetActive(isNpcLeft);
+                _rightPortrait.gameObject.SetActive(isHero);
+                string npcInitial = !string.IsNullOrWhiteSpace(line.Speaker) ? line.Speaker.Trim().Substring(0, 1).ToUpperInvariant() : "N";
+                string heroInitial = !string.IsNullOrWhiteSpace(_heroName) ? _heroName.Substring(0, 1).ToUpperInvariant() : "K";
+                ApplyPortrait(_leftRaw, _leftFallback, leftTex, npcInitial);
+                ApplyPortrait(_rightRaw, _rightFallback, rightTex, heroInitial);
+
+                _namePlate.gameObject.SetActive(true);
+                _nameText.text = narrator ? LocalizationCatalog.T("Crônicas de ANU", "Chronicles of ANU") : (line.Speaker ?? "");
+                Color accent = narrator
+                    ? GlobalCosmicChatTheme.NarratorAccentIndigo
+                    : (isNpcLeft ? GlobalCosmicChatTheme.MentorAccentGold : GlobalCosmicChatTheme.HeroAccentCyan);
+                _boxChrome?.SetAccent(accent);
+                if (_namePlateBorder != null)
+                    _namePlateBorder.color = new Color(accent.r, accent.g, accent.b, 0.90f);
+                _nameText.color = narrator
+                    ? GlobalCosmicChatTheme.SpeakerGoldText
+                    : (isNpcLeft ? GlobalCosmicChatTheme.SpeakerGoldText : GlobalCosmicChatTheme.SpeakerCyanText);
+
+                if (isHero)
                 {
-                    _speakerDividerImg.gameObject.SetActive(role != EncounterSpeakerRole.Narrator);
-                    _speakerDividerImg.color = new Color(_activeAccent.r, _activeAccent.g, _activeAccent.b, 0.85f);
+                    _namePlate.anchorMin = _namePlate.anchorMax = new Vector2(1f, 1f);
+                    _namePlate.pivot = new Vector2(1f, 0.5f);
+                    _namePlate.anchoredPosition = new Vector2(-240f, 0f);
                 }
-                if (_tailBorderImg != null)
-                    _tailBorderImg.color = new Color(_activeAccent.r, _activeAccent.g, _activeAccent.b, 0.92f);
-                if (_border != null)
-                    _border.color = new Color(_activeAccent.r, _activeAccent.g, _activeAccent.b, 0.88f);
-                if (_portraitHaloImg != null)
-                    _portraitHaloImg.color = new Color(_activeAccent.r, _activeAccent.g, _activeAccent.b, 0.34f);
-
-                Texture2D portraitTex = role == EncounterSpeakerRole.Narrator
-                    ? null
-                    : CharacterPortraitView.LoadForDialogueSpeaker(line.PortraitKey, line.Speaker, fallbackToHero: role == EncounterSpeakerRole.Hero);
-                bool hasPortrait = portraitTex != null && _portraitFrame != null && _portraitRaw != null;
-                if (_portraitFrame != null)
+                else if (isNpcLeft)
                 {
-                    _portraitFrame.gameObject.SetActive(hasPortrait);
-                    if (hasPortrait)
-                    {
-                        CharacterPortraitView.ApplyUnstretched(_portraitRaw, portraitTex);
-                        _portraitRaw.color = Color.white;
-                    }
+                    _namePlate.anchorMin = _namePlate.anchorMax = new Vector2(0f, 1f);
+                    _namePlate.pivot = new Vector2(0f, 0.5f);
+                    _namePlate.anchoredPosition = new Vector2(240f, 0f);
                 }
-                SizeBalloonFor(line.Text, role, hasPortrait);
-                _hint.text = _seq.IsLastLine ? "[Enter] fechar    [Esc] pular" : "[Enter] continuar    [Esc] pular";
+                else
+                {
+                    _namePlate.anchorMin = _namePlate.anchorMax = new Vector2(0.5f, 1f);
+                    _namePlate.pivot = new Vector2(0.5f, 0.5f);
+                    _namePlate.anchoredPosition = Vector2.zero;
+                }
+
+                var bodyRt = (RectTransform)_bodyText.transform;
+                float l = isNpcLeft ? 250f : 70f;
+                float r = isHero ? 250f : 70f;
+                if (narrator) { l = 120f; r = 120f; }
+                bodyRt.offsetMin = new Vector2(l, 58f);
+                bodyRt.offsetMax = new Vector2(-r, -46f);
+                _bodyText.fontStyle = narrator ? FontStyle.Italic : FontStyle.Normal;
+                _bodyText.alignment = narrator ? TextAnchor.UpperCenter : TextAnchor.UpperLeft;
+                _bodyText.color = GlobalCosmicChatTheme.BodyWhiteText;
+
                 if (Application.isPlaying)
                 {
                     bool heroIsFemale = GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
@@ -229,315 +276,144 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // Pulso suave estilo CSS na aura externa das bordas (60 FPS)
-            _pulseT += dt;
-            if (_outerNeonHalo != null)
+            if (_fade < 1f)
             {
-                float breath = 0.24f + 0.08f * Mathf.Sin(_pulseT * 2.4f);
-                _outerNeonHalo.color = new Color(_activeAccent.r, _activeAccent.g, _activeAccent.b, breath);
+                _fade = Mathf.Min(1f, _fade + Mathf.Max(dt, 0.001f) / 0.18f);
+                if (_group != null) _group.alpha = _fade;
             }
+            _boxChrome?.TickPulse(Time.unscaledTime, _fade);
 
-            _text.text = line.Text.Substring(0, _seq.VisibleChars);
-            _hint.enabled = _seq.IsLineFullyRevealed;
-            _popT = Mathf.Min(1f, _popT + dt / 0.14f);
-            float s = Mathf.Lerp(0.88f, 1f, 1f - (1f - _popT) * (1f - _popT));
-            _balloon.localScale = new Vector3(s, s, 1f);
-            float bars = Mathf.Clamp01(_barsT / 0.35f);
-            _barTop.sizeDelta = new Vector2(0f, 84f * bars);
-            _barBottom.sizeDelta = new Vector2(0f, 84f * bars);
-            Position();
+            float bars = Mathf.Clamp01(_barsT / 0.28f);
+            if (_barTop != null) _barTop.sizeDelta = new Vector2(0f, 92f * bars);
+            if (_barBottom != null) _barBottom.sizeDelta = new Vector2(0f, 330f * bars);
+
+            // Typewriter anti-pulo idêntico ao diálogo do Koor (PartyDialogueBoxPanel)
+            int vis = Mathf.Clamp(_seq.VisibleChars, 0, _fullText.Length);
+            _bodyText.text = vis >= _fullText.Length
+                ? _fullText
+                : _fullText.Substring(0, vis) + "<color=#00000000>" + _fullText.Substring(vis) + "</color>";
         }
 
-        private void SizeBalloonFor(string full, EncounterSpeakerRole role, bool hasPortrait = false)
-        {
-            var settings = _text.GetGenerationSettings(new Vector2(MaxTextWidth, 0f));
-            settings.horizontalOverflow = HorizontalWrapMode.Overflow;
-            float oneLine = _text.cachedTextGeneratorForLayout.GetPreferredWidth(full, settings) / _text.pixelsPerUnit;
-            float w = Mathf.Clamp(oneLine + 4f, 260f, MaxTextWidth);
-            settings = _text.GetGenerationSettings(new Vector2(w, 0f));
-            float h = _text.cachedTextGeneratorForLayout.GetPreferredHeight(full, settings) / _text.pixelsPerUnit;
-            bool narrator = role == EncounterSpeakerRole.Narrator;
-            float top = narrator ? 30f : PadTop;
-            float leftPad = hasPortrait ? PadX + PortraitSize + PortraitPadRight : PadX;
-            float totalHeight = Mathf.Max(h + top + PadBottom, hasPortrait ? PortraitSize + 46f : 116f);
-            _balloon.sizeDelta = new Vector2(w + leftPad + PadX, totalHeight);
-
-            var nrt = _name.rectTransform;
-            nrt.offsetMin = new Vector2(leftPad, -42f);
-            nrt.offsetMax = new Vector2(-PadX, -14f);
-
-            if (_speakerDividerRt != null)
-            {
-                _speakerDividerRt.offsetMin = new Vector2(leftPad, -46f);
-                _speakerDividerRt.offsetMax = new Vector2(-PadX, -44f);
-            }
-
-            var trt = _text.rectTransform;
-            trt.offsetMin = new Vector2(leftPad, PadBottom);
-            trt.offsetMax = new Vector2(-PadX, -top);
-
-            bool showTail = !narrator;
-            _tail.gameObject.SetActive(showTail);
-            _tailBorder.gameObject.SetActive(showTail);
-            if (_tailShadow != null) _tailShadow.gameObject.SetActive(showTail);
-        }
-
-        private void Position()
-        {
-            var line = _seq?.Current;
-            if (line == null || _canvasRt == null) return;
-            var role = ValeriusEncounterDialogue.RoleOf(line);
-            Vector2 canvasSize = _canvasRt.rect.size;
-            Vector2 size = _balloon.sizeDelta;
-            float margin = 30f;
-            float barH = _barTop.sizeDelta.y;
-            Vector2 pos;
-            float tailX = 0f;
-            Vector3? world = role == EncounterSpeakerRole.Narrator ? null : _anchor?.Invoke(role);
-            bool anchored = false;
-            if (world.HasValue && _cam != null)
-            {
-                Vector3 sp = _cam.WorldToScreenPoint(world.Value);
-                if (sp.z > 0.1f)
-                {
-                    var uiCam = _canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _canvas.worldCamera;
-                    if (RectTransformUtility.ScreenPointToLocalPointInRectangle(_canvasRt, sp, uiCam, out Vector2 local))
-                    {
-                        // pivot do balão = centro-baixo; o rabicho aponta para a cabeça
-                        float minX = -canvasSize.x * 0.5f + margin + size.x * 0.5f;
-                        float maxX = canvasSize.x * 0.5f - margin - size.x * 0.5f;
-                        float minY = -canvasSize.y * 0.5f + margin + barH;
-                        float maxY = canvasSize.y * 0.5f - margin - barH - size.y;
-                        pos = new Vector2(Mathf.Clamp(local.x, minX, maxX), Mathf.Clamp(local.y + TailHeight, minY, maxY));
-                        tailX = Mathf.Clamp(local.x - pos.x, -size.x * 0.5f + 46f, size.x * 0.5f - 46f);
-                        anchored = true;
-                        _balloon.anchoredPosition = pos;
-                    }
-                }
-            }
-            if (!anchored)
-            {
-                _balloon.anchoredPosition = new Vector2(0f, canvasSize.y * 0.5f - barH - margin - size.y);
-            }
-            _tail.anchoredPosition = new Vector2(tailX, 2f);
-            _tailBorder.anchoredPosition = new Vector2(tailX, -1f);
-            if (_tailShadow != null) _tailShadow.anchoredPosition = new Vector2(tailX, -6f);
-
-            bool showTail = anchored && role != EncounterSpeakerRole.Narrator;
-            _tail.gameObject.SetActive(showTail);
-            _tailBorder.gameObject.SetActive(showTail);
-            if (_tailShadow != null) _tailShadow.gameObject.SetActive(showTail);
-        }
-
-        // ------------------------------------------------------------------ build
         private void BuildUi(Camera captureCam)
         {
             if (_canvas == null)
             {
-                var cGo = new GameObject("BalloonCanvas");
-                cGo.transform.SetParent(transform, false);
-                _canvas = cGo.AddComponent<Canvas>();
-                var scaler = cGo.AddComponent<CanvasScaler>();
-                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-                scaler.referenceResolution = new Vector2(1920f, 1080f);
-                scaler.matchWidthOrHeight = 0.5f;
-                _canvasRt = (RectTransform)cGo.transform;
-                Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                _canvas = PartyUiKit.CreateCanvas(transform, "UnifiedDialogueCanvas", SortingOrder);
+                _root = PartyUiKit.Stretch(PartyUiKit.Rect(_canvas.transform, "DialogueRoot"));
+                _group = _root.gameObject.AddComponent<CanvasGroup>();
 
-                _barTop = Bar(cGo.transform, "LetterboxTop", true);
-                _barBottom = Bar(cGo.transform, "LetterboxBottom", false);
-
-                var b = new GameObject("Balloon", typeof(RectTransform));
-                b.transform.SetParent(cGo.transform, false);
-                _balloon = (RectTransform)b.transform;
-                _balloon.anchorMin = _balloon.anchorMax = new Vector2(0.5f, 0.5f);
-                _balloon.pivot = new Vector2(0.5f, 0f);
-
-                // 1. Sombra CSS profunda externa (box-shadow: 0 18px 48px rgba(0,0,0,0.94))
-                _outerDepthShadow = PanelWithSprite(_balloon, "OuterCssDepthShadow", DeepShadowSprite, new Color(0f, 0f, 0f, 0.94f), -32f);
-                var shRt = (RectTransform)_outerDepthShadow.transform;
-                shRt.offsetMin = new Vector2(-30f, -38f);
-                shRt.offsetMax = new Vector2(30f, 22f);
-
-                // 2. Aura neon respirante CSS nas bordas (box-shadow: 0 0 32px rgba(accent, 0.28))
-                _outerNeonHalo = PanelWithSprite(_balloon, "OuterCssNeonHalo", DeepShadowSprite, new Color(HeroAccentCyan.r, HeroAccentCyan.g, HeroAccentCyan.b, 0.28f), -22f);
-
-                // 3. Rabicho preto profundo com borda neon e sombra
-                _tailShadow = Tail(_balloon, "TailShadow", new Color(0f, 0f, 0f, 0.72f), 46f, 34f, out _);
-                _tailBorder = Tail(_balloon, "TailBorder", HeroAccentCyan, 40f, 30f, out _tailBorderImg);
-
-                // 4. Borda CSS fina luminosa de apoio (fallback e brilho de profundidade sob a arte)
-                _border = PanelWithSprite(_balloon, "Border", RoundedSprite, new Color(HeroAccentCyan.r, HeroAccentCyan.g, HeroAccentCyan.b, 0.88f), -2.5f);
-
-                // 5. Corpo PRETO PROFUNDO com efeito CSS interno (inset box-shadow + brilho especular nas bordas)
-                _bg = PanelWithSprite(_balloon, "Body", DeepBlackCssBodySprite, Color.white, 0f);
-                _tail = Tail(_balloon, "Tail", PureDeepBlackFill, 32f, 25f, out _);
-
-                // 6. Arte personalizada AAA da moldura do chat (9-slice global sem distorção nos cantos)
-                var balloonFrame = GlobalCosmicChatTheme.BalloonFrameSprite;
-                if (balloonFrame != null)
+                // Clique em qualquer lugar completa/avança a fala (mesma lógica do Koor)
+                var clickCatcher = PartyUiKit.Solid(_root, "ClickCatcher", new Color(0f, 0f, 0f, 0.001f));
+                clickCatcher.raycastTarget = true;
+                var catcherBtn = clickCatcher.gameObject.AddComponent<Button>();
+                catcherBtn.transition = Selectable.Transition.None;
+                catcherBtn.onClick.AddListener(() =>
                 {
-                    _customFrameImg = PanelWithSprite(_balloon, "CustomCosmicBorderFrame", balloonFrame, Color.white, -13f);
-                    _customFrameImg.pixelsPerUnitMultiplier = 3.2f;
-                }
+                    if (_ignoreInputFrames <= 0) AdvanceLine();
+                });
 
-                // 7. Medalhão de perfil personalizado (fundo preto profundo + retrato recortado + moldura global AAA)
-                var pfGo = new GameObject("SpeakerPortraitFrame", typeof(RectTransform));
-                pfGo.transform.SetParent(_balloon, false);
-                _portraitFrame = (RectTransform)pfGo.transform;
-                _portraitFrame.anchorMin = new Vector2(0f, 0.5f);
-                _portraitFrame.anchorMax = new Vector2(0f, 0.5f);
-                _portraitFrame.pivot = new Vector2(0f, 0.5f);
-                _portraitFrame.anchoredPosition = new Vector2(PadX - 4f, 2f);
-                _portraitFrame.sizeDelta = new Vector2(PortraitSize, PortraitSize);
+                // Faixas cinematográficas superior e inferior
+                var top = PartyUiKit.Solid(_root, "LetterboxTop", new Color(0f, 0f, 0f, 0.86f));
+                _barTop = PartyUiKit.Place((RectTransform)top.transform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(0, 92));
+                var bottom = PartyUiKit.Solid(_root, "LetterboxBottom", new Color(0f, 0f, 0f, 0.78f));
+                _barBottom = PartyUiKit.Place((RectTransform)bottom.transform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(0.5f, 0), Vector2.zero, new Vector2(0, 330));
 
-                _portraitHaloImg = PanelWithSprite(_portraitFrame, "SpeakerPortraitHalo", DeepShadowSprite, new Color(HeroAccentCyan.r, HeroAccentCyan.g, HeroAccentCyan.b, 0.34f), -12f);
+                // Caixa principal — exatamente igual ao modal AAA do Koor (PartyDialogueBoxPanel)
+                _box = PartyUiKit.Place(PartyUiKit.Rect(_root, "DialogueBox"), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                    new Vector2(0f, 46f), new Vector2(1180f, 236f));
+                _boxChrome = GlobalCosmicChatTheme.ApplyToUguiBox(
+                    _box,
+                    existingBgImage: null,
+                    accent: GlobalCosmicChatTheme.MentorAccentGold,
+                    frameInset: -12f,
+                    framePpuMultiplier: 2.8f,
+                    compact: false,
+                    insertBehindChildren: false);
 
-                var pfBack = PanelWithSprite(_portraitFrame, "SpeakerPortraitBack", DeepBlackCssBodySprite, Color.white, 6f);
-                pfBack.raycastTarget = false;
+                _bodyText = PartyUiKit.Label(_box, "Body", "", PartyUiKit.BodyFont, 25, GlobalCosmicChatTheme.BodyWhiteText, TextAnchor.UpperLeft);
+                _bodyText.supportRichText = true;
+                _bodyText.resizeTextForBestFit = true;
+                _bodyText.resizeTextMinSize = 17;
+                _bodyText.resizeTextMaxSize = 25;
+                PartyUiKit.Stretch((RectTransform)_bodyText.transform, 250, 58, 250, 46);
+                _bodyText.lineSpacing = 1.12f;
+                GlobalCosmicChatTheme.StyleUguiText(_bodyText, isSpeaker: false, isHint: false, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
 
-                var maskGo = new GameObject("SpeakerPortraitMask", typeof(RectTransform), typeof(RectMask2D));
-                maskGo.transform.SetParent(_portraitFrame, false);
-                var maskRt = (RectTransform)maskGo.transform;
-                maskRt.anchorMin = Vector2.zero;
-                maskRt.anchorMax = Vector2.one;
-                maskRt.offsetMin = new Vector2(11f, 11f);
-                maskRt.offsetMax = new Vector2(-11f, -11f);
-                var rMask = maskGo.GetComponent<RectMask2D>();
-                rMask.softness = new Vector2Int(5, 5);
+                _counterText = PartyUiKit.Label(_box, "Counter", "", PartyUiKit.BodyFont, 15, GlobalCosmicChatTheme.HintIceText, TextAnchor.MiddleRight);
+                PartyUiKit.Place((RectTransform)_counterText.transform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(-34, -18), new Vector2(120, 26));
+                GlobalCosmicChatTheme.StyleUguiText(_counterText, isSpeaker: false, isHint: true);
 
-                var prGo = new GameObject("SpeakerPortraitPhoto", typeof(RectTransform));
-                prGo.transform.SetParent(maskRt, false);
-                var prRt = (RectTransform)prGo.transform;
-                prRt.anchorMin = Vector2.zero;
-                prRt.anchorMax = Vector2.one;
-                prRt.offsetMin = Vector2.zero;
-                prRt.offsetMax = Vector2.zero;
-                _portraitRaw = prGo.AddComponent<RawImage>();
-                _portraitRaw.raycastTarget = false;
+                // Dicas de teclas no estilo keycap do Koor
+                var hints = PartyUiKit.Place(PartyUiKit.Rect(_box, "Hints"), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                    new Vector2(0f, 14f), new Vector2(580f, 40f));
+                var hl = hints.gameObject.AddComponent<HorizontalLayoutGroup>();
+                hl.spacing = 8;
+                hl.childAlignment = TextAnchor.MiddleCenter;
+                hl.childControlWidth = false;
+                hl.childControlHeight = false;
+                hl.childForceExpandWidth = false;
+                hl.childForceExpandHeight = false;
+                PartyUiKit.Keycap(hints, "F", 34f);
+                HintLabel(hints, LocalizationCatalog.T("Avançar", "Advance"));
+                PartyUiKit.Keycap(hints, LocalizationCatalog.T("Clique", "Click"), 34f);
+                HintLabel(hints, "  ");
+                PartyUiKit.Keycap(hints, "Esc", 34f);
+                HintLabel(hints, LocalizationCatalog.T("Pular", "Skip"));
 
-                var portraitFrame = GlobalCosmicChatTheme.PortraitFrameSprite;
-                if (portraitFrame != null)
-                {
-                    var rimGo = new GameObject("SpeakerPortraitCustomRim", typeof(RectTransform), typeof(Image));
-                    rimGo.transform.SetParent(_portraitFrame, false);
-                    var rimRt = (RectTransform)rimGo.transform;
-                    rimRt.anchorMin = Vector2.zero;
-                    rimRt.anchorMax = Vector2.one;
-                    rimRt.offsetMin = Vector2.zero;
-                    rimRt.offsetMax = Vector2.zero;
-                    _portraitCustomRimImg = rimGo.GetComponent<Image>();
-                    _portraitCustomRimImg.sprite = portraitFrame;
-                    _portraitCustomRimImg.type = Image.Type.Simple;
-                    _portraitCustomRimImg.preserveAspect = true;
-                    _portraitCustomRimImg.color = Color.white;
-                    _portraitCustomRimImg.raycastTarget = false;
-                }
-                _portraitFrame.gameObject.SetActive(false);
+                _leftPortrait = BuildPortrait(_box, "PortraitLeft", true, out _leftRaw, out _leftFallback);
+                _rightPortrait = BuildPortrait(_box, "PortraitRight", false, out _rightRaw, out _rightFallback);
 
-                // 8. Nome do falante + linha divisória neon degradê
-                _name = MakeText(_balloon, "Speaker", font, 20, FontStyle.Bold, TextAnchor.UpperLeft);
-                var nrt = _name.rectTransform;
-                nrt.anchorMin = new Vector2(0f, 1f); nrt.anchorMax = new Vector2(1f, 1f); nrt.pivot = new Vector2(0f, 1f);
-                nrt.offsetMin = new Vector2(PadX, -42f); nrt.offsetMax = new Vector2(-PadX, -14f);
-                var nSh = _name.gameObject.AddComponent<Shadow>();
-                nSh.effectColor = new Color(0f, 0f, 0f, 0.95f);
-                nSh.effectDistance = new Vector2(1.5f, -1.5f);
-
-                var divGo = new GameObject("SpeakerDivider", typeof(RectTransform), typeof(Image));
-                divGo.transform.SetParent(_balloon, false);
-                _speakerDividerRt = (RectTransform)divGo.transform;
-                _speakerDividerRt.anchorMin = new Vector2(0f, 1f);
-                _speakerDividerRt.anchorMax = new Vector2(1f, 1f);
-                _speakerDividerRt.pivot = new Vector2(0f, 1f);
-                _speakerDividerRt.offsetMin = new Vector2(PadX, -46f);
-                _speakerDividerRt.offsetMax = new Vector2(-PadX, -44f);
-                _speakerDividerImg = divGo.GetComponent<Image>();
-                _speakerDividerImg.sprite = DividerGradientSprite;
-                _speakerDividerImg.type = Image.Type.Simple;
-                _speakerDividerImg.color = new Color(HeroAccentCyan.r, HeroAccentCyan.g, HeroAccentCyan.b, 0.85f);
-                _speakerDividerImg.raycastTarget = false;
-
-                // 9. Texto principal em BRANCO PURO de altíssimo contraste sobre fundo preto profundo
-                _text = MakeText(_balloon, "Line", font, 24, FontStyle.Normal, TextAnchor.UpperLeft);
-                _text.color = GlobalCosmicChatTheme.BodyWhiteText;
-                _text.lineSpacing = 1.12f;
-                var trt = _text.rectTransform;
-                trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
-                GlobalCosmicChatTheme.StyleUguiText(_text, isSpeaker: false, isHint: false, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
-
-                // 10. Dica de teclas nítida em branco-gelo/ciano no canto inferior direito
-                _hint = MakeText(_balloon, "Hint", font, 14, FontStyle.Bold, TextAnchor.LowerRight);
-                var hrt = _hint.rectTransform;
-                hrt.anchorMin = new Vector2(0f, 0f); hrt.anchorMax = new Vector2(1f, 0f); hrt.pivot = new Vector2(1f, 0f);
-                hrt.offsetMin = new Vector2(PadX, 14f); hrt.offsetMax = new Vector2(-24f, 34f);
-                GlobalCosmicChatTheme.StyleUguiText(_hint, isSpeaker: false, isHint: true);
+                _namePlate = PartyUiKit.Place(PartyUiKit.Rect(_box, "NamePlate"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                    new Vector2(240f, 0f), new Vector2(380f, 52f));
+                GlobalCosmicChatTheme.CreateSlicedLayer(_namePlate, "NamePlateShadow", GlobalCosmicChatTheme.DeepShadowSprite, new Color(0f, 0f, 0f, 0.85f), -12f);
+                _namePlateBorder = GlobalCosmicChatTheme.CreateSlicedLayer(_namePlate, "NamePlateBorder", GlobalCosmicChatTheme.RoundedSprite,
+                    new Color(GlobalCosmicChatTheme.MentorAccentGold.r, GlobalCosmicChatTheme.MentorAccentGold.g, GlobalCosmicChatTheme.MentorAccentGold.b, 0.90f), -2f);
+                GlobalCosmicChatTheme.CreateSlicedLayer(_namePlate, "NamePlateBody", GlobalCosmicChatTheme.DeepBlackCssBodySprite, Color.white, 0f);
+                _nameText = PartyUiKit.Label(_namePlate, "Name", "", PartyUiKit.TitleFont, 22, GlobalCosmicChatTheme.SpeakerGoldText, TextAnchor.MiddleCenter, FontStyle.Bold);
+                PartyUiKit.Stretch((RectTransform)_nameText.transform, 24, 2, 24, 2);
+                GlobalCosmicChatTheme.StyleUguiText(_nameText, isSpeaker: true);
             }
+
             if (captureCam != null)
             {
                 _canvas.renderMode = RenderMode.ScreenSpaceCamera;
                 _canvas.worldCamera = captureCam;
-                _canvas.planeDistance = Mathf.Max(captureCam.nearClipPlane + 0.05f, 0.5f);
+                _canvas.planeDistance = 1f;
             }
             else
             {
                 _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                _canvas.sortingOrder = 260;
             }
+            _canvas.sortingOrder = SortingOrder;
         }
 
-        private static RectTransform Bar(Transform parent, string name, bool top)
+        private static void HintLabel(Transform parent, string s)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = new Vector2(0f, top ? 1f : 0f);
-            rt.anchorMax = new Vector2(1f, top ? 1f : 0f);
-            rt.pivot = new Vector2(0.5f, top ? 1f : 0f);
-            rt.sizeDelta = Vector2.zero;
-            var img = go.GetComponent<Image>();
-            img.color = new Color(0f, 0f, 0f, 0.88f);
-            img.raycastTarget = false;
+            var t = PartyUiKit.Label(parent, "H", s, PartyUiKit.BodyFont, 15, PartyUiKit.TextSoft, TextAnchor.MiddleLeft);
+            ((RectTransform)t.transform).sizeDelta = new Vector2(s.Trim().Length == 0 ? 10 : 12 + s.Length * 9, 34);
+        }
+
+        private static RectTransform BuildPortrait(RectTransform box, string name, bool left, out RawImage raw, out Text fallback)
+        {
+            var rt = PartyUiKit.Place(PartyUiKit.Rect(box, name),
+                new Vector2(left ? 0f : 1f, 0.5f), new Vector2(left ? 0f : 1f, 0.5f), new Vector2(0.5f, 0.5f),
+                new Vector2(left ? 118f : -118f, 30f), new Vector2(236f, 252f));
+            var mask = rt.gameObject.AddComponent<RectMask2D>();
+            mask.softness = new Vector2Int(10, 46);
+            var inner = PartyUiKit.Stretch(PartyUiKit.Rect(rt, "Inner"));
+            raw = inner.gameObject.AddComponent<RawImage>();
+            raw.raycastTarget = false;
+            raw.color = Color.white;
+            fallback = PartyUiKit.Label(inner, "Initial", "", PartyUiKit.TitleFont, 72, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            PartyUiKit.Stretch((RectTransform)fallback.transform);
             return rt;
         }
 
-        private static Image PanelWithSprite(RectTransform parent, string name, Sprite sprite, Color c, float inset)
-            => GlobalCosmicChatTheme.CreateSlicedLayer(parent, name, sprite, c, inset);
-
-        private static RectTransform Tail(RectTransform parent, string name, Color c, float w, float h, out Image img)
+        private static void ApplyPortrait(RawImage raw, Text fallback, Texture tex, string initial)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
-            rt.pivot = new Vector2(0.5f, 1f);
-            rt.sizeDelta = new Vector2(w, h);
-            img = go.GetComponent<Image>();
-            img.sprite = TriangleSprite;
-            img.color = c;
-            img.raycastTarget = false;
-            return rt;
+            CharacterPortraitView.ApplyUnstretched(raw, tex);
+            raw.color = tex != null ? Color.white : new Color(0f, 0f, 0f, 0f);
+            fallback.text = tex != null ? "" : initial;
         }
-
-        private static Text MakeText(RectTransform parent, string name, Font font, int size, FontStyle style, TextAnchor align)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
-            go.transform.SetParent(parent, false);
-            var t = go.GetComponent<Text>();
-            t.font = font;
-            t.fontSize = size;
-            t.fontStyle = style;
-            t.alignment = align;
-            t.horizontalOverflow = HorizontalWrapMode.Wrap;
-            t.verticalOverflow = VerticalWrapMode.Overflow;
-            t.raycastTarget = false;
-            return t;
-        }
-
-        private static Sprite DeepBlackCssBodySprite => GlobalCosmicChatTheme.DeepBlackCssBodySprite;
-        private static Sprite DeepShadowSprite => GlobalCosmicChatTheme.DeepShadowSprite;
-        private static Sprite DividerGradientSprite => GlobalCosmicChatTheme.DividerGradientSprite;
-        private static Sprite RoundedSprite => GlobalCosmicChatTheme.RoundedSprite;
-        private static Sprite TriangleSprite => GlobalCosmicChatTheme.TailTriangleSprite;
     }
 }

@@ -382,6 +382,33 @@ namespace PlanetDiscover.Core.Characters
             "nucleo_primordial"
         };
 
+        public static readonly string[] All23PlayableClassIds =
+        {
+            "sucateiro",
+            "bio_alquimista",
+            "luminar",
+            "terraformador",
+            "vanguarda",
+            "emissario",
+            "sintetizador",
+            "lancador_orbital",
+            "cibermonge",
+            "psionico",
+            "cronomante_estelar",
+            "ronin_cristal",
+            "saqueador",
+            "cavaleiro_vazio",
+            "oraculo_quantico",
+            "arcanista_plasma",
+            "atirador_fotons",
+            "tecela_neon",
+            "espectro_fase",
+            "invocador_cosmico",
+            "holografico",
+            "nucleo_primordial",
+            "arconte_eter"
+        };
+
         /// <summary>Clips que JAMAIS devem ser usados como pose de combate, ataque ou conjuração de jogador.</summary>
         private static readonly HashSet<string> ForbiddenCombatOrSpellClips = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -397,6 +424,7 @@ namespace PlanetDiscover.Core.Characters
         };
 
         private static readonly List<ArcanaClassAnimationProfile> _all = new List<ArcanaClassAnimationProfile>(22);
+        private static ArcanaClassAnimationProfile _specialCosmicMageProfile;
         private static readonly Dictionary<string, ArcanaClassAnimationProfile> _byId =
             new Dictionary<string, ArcanaClassAnimationProfile>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<ArcanaSpellSchool, ArcanaSpellAnimationSpec> _spellSchools =
@@ -417,6 +445,12 @@ namespace PlanetDiscover.Core.Characters
         public static IReadOnlyList<ArcanaClassAnimationProfile> AllProfiles
         {
             get { EnsureInitialized(); return _all; }
+        }
+
+        /// <summary>Perfil de animação da 23ª Classe Especial Secreta (Arconte do Éter — arconte_eter).</summary>
+        public static ArcanaClassAnimationProfile SpecialCosmicMageProfile
+        {
+            get { EnsureInitialized(); return _specialCosmicMageProfile; }
         }
 
         public static IReadOnlyDictionary<ArcanaSpellSchool, ArcanaSpellAnimationSpec> AllSpellSchools
@@ -1127,7 +1161,7 @@ namespace PlanetDiscover.Core.Characters
             Add("sucateiro", 0, "Sucateiro", ArcanaAnimationArchetype.SurvivorVersatile, ArcanaSpellSchool.VanguardSeismic,
                 false, false, 3f,
                 "Idle_Authored_sucateiro", 1.00f, 0.02f, StanceBladeGuardM, "Sword_and_Shield_Pack_sword and shield idle (4)", "suc_m_pragmatic",
-                "Idle_Parado_Feminino", 1.02f, 0.07f, StanceBladeGuardF, "Sword_and_Shield_Pack_sword and shield idle (4)", "suc_f_agile_scout",
+                "Idle_Authored_sucateiro", 1.02f, 0.07f, StanceBladeGuardF, "Sword_and_Shield_Pack_sword and shield idle (4)", "suc_f_agile_scout",
                 "Pro_Melee_Axe_Pack_standing taunt chest thump", "Sword_and_Shield_Pack_sword and shield block idle", StanceBladeGuardM, "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1",
                 BuildCombo(
                     "Sword_and_Shield_Pack_sword and shield slash", "Standing Melee Attack Downward", 1.15f,
@@ -1364,6 +1398,57 @@ namespace PlanetDiscover.Core.Characters
                     "Sword_and_Shield_Pack_sword and shield slash (5)", ComboKatana3, 1.10f,
                     ComboStaff3, "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3", 1.12f,
                     SpellCosmicSummon, ComboPsionic3, 1.06f));
+
+            // 22. Classe Especial Secreta: Arconte do Éter (arconte_eter) — fora de _all para preservar ExpectedArcanaClassCount == 22
+            _specialCosmicMageProfile = new ArcanaClassAnimationProfile
+            {
+                ClassId = "arconte_eter",
+                ArcanaNumber = 22,
+                DisplayNamePt = "Arconte do Éter",
+                Archetype = ArcanaAnimationArchetype.CosmicSummoner,
+                DefaultSpellSchool = ArcanaSpellSchool.CosmicSummon,
+                UsesUprightStaffGrip = true,
+                UsesLevitatingCombatStance = true,
+                SpineLeanDegrees = -5f,
+                Male = new ArcanaGenderAnimationSet
+                {
+                    Gender = AvatarGenderArchetype.Male,
+                    ExplorationIdleClip = "Idle_Authored_arconte_eter",
+                    ExplorationIdleFallbackClip = "Idle_Parado_Masculino",
+                    ExplorationIdleSpeed = 0.92f,
+                    ExplorationStartPhase01 = 0.89f,
+                    CombatStanceClip = StancePsionicLevitateM,
+                    CombatStanceFallbackClip = StanceStaffArcaneM,
+                    CombatStanceSpeed = 1.00f,
+                    AttitudeBalancedClip = StancePsionicLevitateM,
+                    AttitudeAggressiveClip = SpellCosmicSummon,
+                    AttitudeDefensiveClip = StanceStaffArcaneM,
+                    AttitudePassiveClip = "Idle_Authored_arconte_eter",
+                    PosturePersonalityTag = "arc_eter_m_cosmic_archon"
+                },
+                Female = new ArcanaGenderAnimationSet
+                {
+                    Gender = AvatarGenderArchetype.Female,
+                    ExplorationIdleClip = "Idle_Authored_arconte_eter",
+                    ExplorationIdleFallbackClip = "Idle_Parado_Feminino",
+                    ExplorationIdleSpeed = 0.96f,
+                    ExplorationStartPhase01 = 0.97f,
+                    CombatStanceClip = StancePsionicLevitateF,
+                    CombatStanceFallbackClip = StanceStaffArcaneF,
+                    CombatStanceSpeed = 1.02f,
+                    AttitudeBalancedClip = StancePsionicLevitateF,
+                    AttitudeAggressiveClip = SpellCosmicSummon,
+                    AttitudeDefensiveClip = StanceStaffArcaneF,
+                    AttitudePassiveClip = "Idle_Authored_arconte_eter",
+                    PosturePersonalityTag = "arc_eter_f_cosmic_archon"
+                },
+                ComboSteps = BuildCombo(
+                    ComboPsionic3, ComboStaff1, 1.04f,
+                    SpellChronoAstrolabe, ComboStaff2, 1.06f,
+                    SpellCosmicSummon, ComboStaff3, 1.00f),
+                DefaultSpellSpec = GetSpellSchoolSpec(ArcanaSpellSchool.CosmicSummon)
+            };
+            _byId["arconte_eter"] = _specialCosmicMageProfile;
         }
 
         private static void RegisterFemaleComboVariants()
@@ -1418,6 +1503,7 @@ namespace PlanetDiscover.Core.Characters
             SetFemale("invocador_cosmico",  "magiasummoner", SpellCosmicSummon, "CastAnim_CosmicSummon_Release_F");
             SetFemale("holografico",        "CastAnim_PsionicDominion_Release_F", "CastAnim_NeonPhantomDance_Release_F", "CastAnim_BladeIaidoSlash_Release_F");
             SetFemale("nucleo_primordial",  "CastAnim_BladeIaidoSlash_Release_F", "CastAnim_PlasmaNova_Release_F", "CastAnim_CosmicSummon_Release_F");
+            SetFemale("arconte_eter",       "CastAnim_ChronoAstrolabe_Release_F", "CastAnim_PsionicDominion_Release_F", "CastAnim_CosmicSummon_Release_F");
         }
     }
 }

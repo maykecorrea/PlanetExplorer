@@ -1,0 +1,1351 @@
+{
+  "generatedFrom": "PlanetDiscover.Core.Items.QaSandboxAccountGrantRules",
+  "qaTesterEmail": "2@gmail.com",
+  "grantAmount": 9999999,
+  "arcanaClassIds": [
+    "sucateiro",
+    "bio_alquimista",
+    "vanguarda",
+    "atirador_fotons",
+    "cibermonge",
+    "saqueador",
+    "luminar",
+    "arcanista_plasma",
+    "psionico",
+    "cronomante_estelar",
+    "terraformador",
+    "lancador_orbital",
+    "emissario",
+    "invocador_cosmico",
+    "ronin_cristal",
+    "espectro_fase",
+    "oraculo_quantico",
+    "sintetizador",
+    "tecela_neon",
+    "holografico",
+    "cavaleiro_vazio",
+    "nucleo_primordial",
+    "arconte_eter"
+  ],
+  "jobTypes": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "equipmentCount": 187,
+  "equipment": [
+    {
+      "id": "arm_t1_traje_orbital",
+      "name": "Traje Orbital de Tit\u00E2nio",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "arm_t2_couraca_safira",
+      "name": "Coura\u00E7a de Liga Safira",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "arm_t3_exoplaca_quantica",
+      "name": "Exo-Placa Qu\u00E2ntica",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "arm_t4_manto_solar_anu",
+      "name": "Coura\u00E7a Solar de ANU",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "arm_t5_veste_horizonte",
+      "name": "Armadura do Horizonte de Eventos",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "arm_t6_regalia_primordial",
+      "name": "Reg\u00E1lia Soberana da Borboleta C\u00F3smica",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "boss_baluarte_eclipse_eterno",
+      "name": "Baluarte do Eclipse Perp\u00E9tuo",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "boss_coroa_oraculo_miragem",
+      "name": "Coroa do Or\u00E1culo da Miragem",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "boss_diadema_prisma_nozero",
+      "name": "Diadema Prism\u00E1tico de N\u00F3-Zero",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "boss_escudo_fornalha_kargos",
+      "name": "\u00C9gide da Fornalha de Kargos",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "boss_lamina_carapaca_colosso",
+      "name": "L\u00E2mina-Carapa\u00E7a do Colosso das Espadas",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "boss_manoplas_soberana_vyr",
+      "name": "Manoplas da Soberana de Vyr",
+      "slot": "Gloves",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "bot_t1_grevas_campo",
+      "name": "Botas de Campo Orbital",
+      "slot": "Feet",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "bot_t1_lt_espectro",
+      "name": "Botas do Espectro F\u00F3ton",
+      "slot": "Feet",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "bot_t1_md_explorador",
+      "name": "Botas do Explorador Estelar",
+      "slot": "Feet",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "bot_t2_botas_cineticas",
+      "name": "Botas Cin\u00E9ticas de Propuls\u00E3o",
+      "slot": "Feet",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "bot_t2_lt_falcao",
+      "name": "Botas do Falc\u00E3o Qu\u00E2ntico",
+      "slot": "Feet",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "bot_t2_md_vanguarda",
+      "name": "Botas Blindadas da Vanguarda",
+      "slot": "Feet",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "bot_t3_botas_antigrav",
+      "name": "Botas Antigravidade Safira",
+      "slot": "Feet",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "bot_t4_passos_estrela",
+      "name": "Botas Passos da Estrela",
+      "slot": "Feet",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "bot_t5_botas_taquion",
+      "name": "Botas T\u00E1quion do Vazio",
+      "slot": "Feet",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "bot_t6_botas_van_helsing_anu",
+      "name": "Botas Transcendentais de ANU",
+      "slot": "Feet",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "cal_t1_calcas_colono",
+      "name": "Cal\u00E7as Refor\u00E7adas de Colono",
+      "slot": "LegShinKnee",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "cal_t1_lt_espectro",
+      "name": "Cal\u00E7as do Espectro F\u00F3ton",
+      "slot": "LegShinKnee",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "cal_t1_md_explorador",
+      "name": "Cal\u00E7as do Explorador Estelar",
+      "slot": "LegShinKnee",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "cal_t2_grevas_obsidiana",
+      "name": "Cal\u00E7as Blindadas de Obsidiana",
+      "slot": "LegShinKnee",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "cal_t2_hv_colosso",
+      "name": "Cal\u00E7as Blindadas do Colosso Safira",
+      "slot": "LegShinKnee",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "cal_t2_lt_falcao",
+      "name": "Cal\u00E7as do Falc\u00E3o Qu\u00E2ntico",
+      "slot": "LegShinKnee",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "cal_t2_md_vanguarda",
+      "name": "Cal\u00E7as Blindadas da Vanguarda",
+      "slot": "LegShinKnee",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "cal_t3_calcas_grav_estavel",
+      "name": "Cal\u00E7as Estabilizadoras Gravitacionais",
+      "slot": "LegShinKnee",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "cal_t4_grevas_guardiao",
+      "name": "Grevas do Guardi\u00E3o Estelar",
+      "slot": "LegShinKnee",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "cal_t5_calcas_constelacao",
+      "name": "Cal\u00E7as da Constela\u00E7\u00E3o Viva",
+      "slot": "LegShinKnee",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "cal_t6_calcas_soberano_anu",
+      "name": "Cal\u00E7as Cibern\u00E9ticas do Soberano",
+      "slot": "LegShinKnee",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "elm_t1_lt_espectro",
+      "name": "Capuz \u0026 M\u00E1scara do Espectro F\u00F3ton",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "elm_t1_md_explorador",
+      "name": "Capacete do Explorador Estelar",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "elm_t1_visor_explorador",
+      "name": "Visor T\u00E1tico de Explorador",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "elm_t2_elmo_prism\u00E1tico",
+      "name": "Elmo Prism\u00E1tico de Obsidiana",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "elm_t2_lt_falcao",
+      "name": "Capacete do Falc\u00E3o Qu\u00E2ntico",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "elm_t2_md_vanguarda",
+      "name": "Capacete da Vanguarda",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "elm_t3_diadema_astral",
+      "name": "Diadema Astral de Cristal",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "elm_t4_coroa_estelar",
+      "name": "Coroa Estelar do Or\u00E1culo",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "elm_t5_mascara_singularidade",
+      "name": "M\u00E1scara da Singularidade",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "elm_t6_cocar_divino_anu",
+      "name": "Cocar C\u00F3smico do 3\u00BA Olho de ANU",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "eq_aetherstaff",
+      "name": "Cajado Aether",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "eq_antimatter_orb",
+      "name": "Orbe de Antimat\u00E9ria",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "eq_arm_vambrace",
+      "name": "Guarda-Bra\u00E7o Blindado (Bra\u00E7o)",
+      "slot": "Arm",
+      "w": 2,
+      "h": 1
+    },
+    {
+      "id": "eq_axe_plasma",
+      "name": "Machado Fendedor C\u00F3smico",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "eq_bow_cosmic",
+      "name": "Arco Composto \u0026 Flechas de Quartzo",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "eq_dual_pistols",
+      "name": "Pistolas Duplas de Plasma",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "eq_escudo_do_destino",
+      "name": "Escudo do Destino",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "eq_exoarmor",
+      "name": "Exoesqueleto T\u00E1tico (Corpo)",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_feet_boots",
+      "name": "Botas Propulsoras (P\u00E9s)",
+      "slot": "Feet",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "eq_forearm_bracer",
+      "name": "Bra\u00E7adeira Ciber-T\u00E1tica (Antebra\u00E7o)",
+      "slot": "Forearm",
+      "w": 2,
+      "h": 1
+    },
+    {
+      "id": "eq_head_cocar_tech",
+      "name": "Cocar C\u00F3smico Tup\u00E3 (Cabe\u00E7a)",
+      "slot": "Headpiece",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "eq_hidden_blade",
+      "name": "L\u00E2mina Oculta Retr\u00E1til (Arma Oculta)",
+      "slot": "HiddenWeapon",
+      "w": 2,
+      "h": 1
+    },
+    {
+      "id": "eq_leg_greaves",
+      "name": "Caneleira \u0026 Joelheira H\u00EDbrida (Perna)",
+      "slot": "LegShinKnee",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "eq_plasmablade",
+      "name": "L\u00E2mina de Plasma",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "eq_rifle_pulse",
+      "name": "Rifle de Pulso T\u00E1tico",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "eq_shield_aegis",
+      "name": "Escudo Aegis da Nave-M\u00E3e",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "eq_spellbook_void",
+      "name": "Grim\u00F3rio Estelar do Vazio",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "eq_sword_iron",
+      "name": "Espada de Liga Orbital",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "eq_t1_hv_bastiao",
+      "name": "Coura\u00E7a Pesada do Basti\u00E3o Orbital",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t1_hv_titaneo",
+      "name": "Placa Pesada de Tit\u00E2nio Denso",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t1_lt_arcano",
+      "name": "Manto Leve do Condu\u00EDte Et\u00E9reo",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t1_lt_espectro",
+      "name": "Veste Leve do Espectro F\u00F3ton",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t1_md_explorador",
+      "name": "Traje M\u00E9dio do Explorador Estelar",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t1_md_sentinela",
+      "name": "Armadura M\u00E9dia de Sentinela Safira",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t2_hv_aegis",
+      "name": "Armadura Pesada \u00C9gide Cristalina",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t2_hv_colosso",
+      "name": "Coura\u00E7a Pesada do Colosso Safira",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t2_lt_falcao",
+      "name": "Traje Leve do Falc\u00E3o Qu\u00E2ntico",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t2_lt_plasma",
+      "name": "Manto Leve de Fiss\u00E3o de Plasma",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t2_md_cronos",
+      "name": "Armadura M\u00E9dia de Fluxo Orbital",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t2_md_vanguarda",
+      "name": "Exo-Traje M\u00E9dio da Vanguarda",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t3_hv_basalto",
+      "name": "Placa Pesada de Obsidiana Viva",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t3_hv_fortaleza",
+      "name": "Coura\u00E7a Pesada Fortaleza de ANU",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t3_lt_lamina_luz",
+      "name": "Veste Leve da L\u00E2mina de F\u00F3ton",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t3_lt_nebulosa",
+      "name": "Manto Leve da Nebulosa Carmesim",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t3_md_arconte",
+      "name": "Armadura M\u00E9dia do Arconte Estelar",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t3_md_horizonte",
+      "name": "Traje M\u00E9dio do Horizonte Safira",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t4_hv_santuario",
+      "name": "Armadura Pesada do Santu\u00E1rio Dourado",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t4_hv_tita_solar",
+      "name": "Coura\u00E7a Pesada do Tit\u00E3 Solar",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t4_lt_eclipse",
+      "name": "Traje Leve do Ceifador do Eclipse",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t4_lt_supernova",
+      "name": "Manto Leve da Supernova Arcana",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t4_md_constelacao",
+      "name": "Armadura M\u00E9dia das Constela\u00E7\u00F5es",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t4_md_equilibrio",
+      "name": "Exo-Coura\u00E7a M\u00E9dia do Equil\u00EDbrio",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t5_hv_leviata",
+      "name": "Coura\u00E7a Pesada do Leviat\u00E3 C\u00F3smico",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t5_hv_monolito",
+      "name": "Armadura Pesada Mon\u00F3lito de ANU",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t5_lt_taquion",
+      "name": "Veste Leve do Assassino T\u00E1quion",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t5_lt_vazio_puro",
+      "name": "Manto Leve do Vazio Transcendental",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t5_md_espiral",
+      "name": "Exo-Traje M\u00E9dio da Espiral Temporal",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t5_md_infinito",
+      "name": "Armadura M\u00E9dia do Infinito Qu\u00E2ntico",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t6_hv_coracao_anu",
+      "name": "Armadura \u00DAnica Cora\u00E7\u00E3o de ANU",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t6_hv_deus_muralha",
+      "name": "Coura\u00E7a \u00DAnica do Arquiteto Eterno",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t6_lt_luz_zero",
+      "name": "Veste \u00DAnica da Velocidade Zero-G",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t6_lt_oraculo_sup",
+      "name": "Manto \u00DAnico da Consci\u00EAncia Estelar",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t6_md_borboleta",
+      "name": "Reg\u00E1lia \u00DAnica da Borboleta C\u00F3smica",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_t6_md_soberano",
+      "name": "Armadura \u00DAnica do Portador do Destino",
+      "slot": "Armor",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "eq_ultra_escudo_nacar",
+      "name": "\u00C9gide Espiral de N\u00E1car C\u00F3smico [3D]",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "esc_2m_t5_monolito_runico",
+      "name": "Mon\u00F3lito R\u00FAnico dos Guardi\u00F5es [2 M\u00E3os]",
+      "slot": "Shield",
+      "w": 2,
+      "h": 3
+    },
+    {
+      "id": "esc_t1_broquel_titanio",
+      "name": "Broquel de Tit\u00E2nio",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "esc_t1_escotilha_blindada",
+      "name": "Escudo Escotilha Blindada",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "esc_t2_casco_tartaruga_viva",
+      "name": "Escudo Casco da Tartaruga Viva",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "esc_t2_escudo_safira",
+      "name": "Escudo Hexagonal Safira",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "esc_t3_egide_obsidiana",
+      "name": "\u00C9gide de Obsidiana Qu\u00E2ntica",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "esc_t3_olho_observador",
+      "name": "Escudo Olho do Observador",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "esc_t4_muralha_solar",
+      "name": "Muralha Solar de ANU [3D]",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "esc_t4_sarcofago_farao",
+      "name": "Escudo-Torre do Sarc\u00F3fago Real",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "esc_t5_baluarte_cranio_abissal",
+      "name": "Baluarte do Cr\u00E2nio Abissal",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "esc_t6_baluarte_eterno",
+      "name": "Baluarte Eterno do Horizonte [\u00DAnico]",
+      "slot": "Shield",
+      "w": 2,
+      "h": 2
+    },
+    {
+      "id": "luv_t1_lt_espectro",
+      "name": "Luvas do Espectro F\u00F3ton",
+      "slot": "Gloves",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "luv_t1_luvas_taticas",
+      "name": "Luvas T\u00E1ticas de Ader\u00EAncia",
+      "slot": "Gloves",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "luv_t1_md_explorador",
+      "name": "Luvas do Explorador Estelar",
+      "slot": "Gloves",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "luv_t2_lt_falcao",
+      "name": "Manoplas do Falc\u00E3o Qu\u00E2ntico",
+      "slot": "Gloves",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "luv_t2_manoplas_titanio",
+      "name": "Manoplas de Tit\u00E2nio Ciano",
+      "slot": "Gloves",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "luv_t2_md_vanguarda",
+      "name": "Manoplas da Vanguarda",
+      "slot": "Gloves",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "luv_t3_luvas_conduite",
+      "name": "Luvas de Condu\u00EDte Qu\u00E2ntico",
+      "slot": "Gloves",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "luv_t4_manoplas_ouro_solar",
+      "name": "Manoplas de Ouro Solar [3D]",
+      "slot": "Gloves",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "luv_t5_luvas_arquiteto",
+      "name": "Manoplas do Tecel\u00E3o de Realidade",
+      "slot": "Gloves",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "luv_t6_manoplas_chi_primordial",
+      "name": "Manoplas do Chi Primordial",
+      "slot": "Gloves",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w1m_t1_adaga_obsidiana",
+      "name": "Adaga de Obsidiana Bruta",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t1_lamina_titanio",
+      "name": "L\u00E2mina Cin\u00E9tica de Tit\u00E2nio",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t1_maca_fungo_lunar",
+      "name": "Ma\u00E7a de Fungo Bioluminescente",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t1_machadinha_mercurio",
+      "name": "Machadinha de Metal L\u00EDquido",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t2_adaga_ametista",
+      "name": "Adaga de Cristal Ametista",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t2_adaga_veneno",
+      "name": "Adaga Curva de Veneno Abissal",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t2_espada_dente_marinho",
+      "name": "Espada Serrilhada de Presa Abissal",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t2_machadinha_fossil",
+      "name": "Machadinha F\u00F3ssil de Amonite",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t2_sabre_foton",
+      "name": "Sabre de F\u00F3tons Safira",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t3_espada_coral_sangue",
+      "name": "Espada de Coral Carmesim",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t3_espada_magma_quebrada",
+      "name": "L\u00E2mina de Magma Fraturada",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t3_katana_prisma",
+      "name": "Katana de Prisma Cristalino",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t3_maca_lagrimas_ouro",
+      "name": "Ma\u00E7a das L\u00E1grimas Douradas",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t3_maca_sino_vazio",
+      "name": "Ma\u00E7a Sino do Abismo",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t4_espada_esqueleto",
+      "name": "Espada da Espinha Necr\u00F3tica",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1m_t4_lamina_supernova",
+      "name": "Espada Curta da Supernova [3D]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1r_t1_grimorio_mumia",
+      "name": "Grim\u00F3rio das Faixas Antigas",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1r_t1_pistola_caracol_acido",
+      "name": "Pistola Bio-Caracol \u00C1cida",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1r_t1_pistola_pulso",
+      "name": "Pistola de Pulso Compacta",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1r_t2_grimorio_colmeia_dourada",
+      "name": "Grim\u00F3rio da Colmeia Dourada",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1r_t2_orbe_safira",
+      "name": "Orbe Flutuante Safira",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1r_t2_pistola_polvo_tinta",
+      "name": "Pistola Polvo Nebuloso",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1r_t3_grimorio_olho_abissal",
+      "name": "Grim\u00F3rio do Olho Abissal",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1r_t3_pistola_coracao_carmesim",
+      "name": "Pistola do Cora\u00E7\u00E3o Carmesim",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1r_t3_pistolas_quanticas",
+      "name": "Pistolas Qu\u00E2nticas G\u00EAmeas",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1r_t3_varinha_mao_luz",
+      "name": "Cetro da M\u00E3o Luminosa",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w1r_t4_grimorio_singular",
+      "name": "Grim\u00F3rio da Singularidade",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "w2m_t1_machado_orbital",
+      "name": "Machado Pesado Orbital",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2m_t1_marreta_forja_solar",
+      "name": "Marreta de Forja Industrial",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2m_t2_espad\u00E3o_vazio",
+      "name": "Espad\u00E3o de Obsidiana Bruta",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2m_t2_machado_gelo_glacial",
+      "name": "Machado de Cristal Glacial",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2m_t2_marreta_gravidade",
+      "name": "Marreta Qu\u00E2ntica de Impacto",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2m_t3_espada_brasa_vulcanica",
+      "name": "Espad\u00E3o da Brasa Vulc\u00E2nica",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2m_t3_machado_plasma",
+      "name": "Machado Gravitacional de Plasma",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2m_t3_machado_presa_predador",
+      "name": "Machado Presa do Predador",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2m_t4_alabarda_solar",
+      "name": "Lan\u00E7a Orbital Solar [3D]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2m_t4_espada_solar_2m",
+      "name": "Espad\u00E3o Solar de ANU [3D]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2m_t4_machado_mariposa_eclipse",
+      "name": "Machado Duplo da Mariposa C\u00F3smica",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2m_t4_martelo_tubarao_abissal",
+      "name": "Martelo do Tubar\u00E3o Abissal",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2m_t4_totem_tres_senhores",
+      "name": "Totem dos Tr\u00EAs Senhores Estelares",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t1_arco_composto",
+      "name": "Arco Composto Estelar",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t1_arco_ossos_primitivo",
+      "name": "Arco de Ossos Primitivos",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t1_rifle_repeticao_laton",
+      "name": "Espingarda Tripla de Lat\u00E3o",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t2_arco_galhada_ancestral",
+      "name": "Arco de Galhada Ancestral",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t2_cajado_eter",
+      "name": "Cajado de \u00C9ter Orbital",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t2_rifle_sonoro_osso",
+      "name": "Rifle Sonoro de Espinha",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t3_arco_escorpiao_veneno",
+      "name": "Arco do Escorpi\u00E3o Venenoso",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t3_cajado_mao_destruicao",
+      "name": "Cajado da M\u00E3o Incandescente",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t3_rifle_arraia_estelar",
+      "name": "Rifle Arraia Estelar",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t3_rifle_pulso_pesado",
+      "name": "Rifle Railgun de Pulso",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t4_arco_foton_soberano",
+      "name": "Rifle Gravitacional Lend\u00E1rio [3D]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t4_cajado_arcano_lendario",
+      "name": "Cajado do Olho Abissal [3D]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "w2r_t5_arco_nebula_eterna",
+      "name": "Arco da Nebulosa Eterna",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "wpn_espada_do_destino",
+      "name": "Espada do Destino",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "wpn_leg_corsario",
+      "name": "Tridente-B\u00FAssola do Cors\u00E1rio Estelar [3D \u00B7 \u00DAnica]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "wpn_leg_engenheiro",
+      "name": "Canh\u00E3o Gravitacional Singular [3D \u00B7 \u00DAnica]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "wpn_leg_gemeos",
+      "name": "Orbe Astrol\u00E1bio da Anomalia [3D \u00B7 \u00DAnica]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "wpn_leg_grao_arquiteto",
+      "name": "L\u00E2mina do Arquiteto Supremo \u2014 Asa de ANU [3D \u00B7 \u00DAnica]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "wpn_leg_hibrida",
+      "name": "Chicote Vivo Drac\u00F4nico Estelar [3D \u00B7 \u00DAnica]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "wpn_leg_inquisidor",
+      "name": "Rapieira Neural do Inquisidor [3D \u00B7 \u00DAnica]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "wpn_leg_mercenario",
+      "name": "\u00C2ncora Dimensional de Fenda [3D \u00B7 \u00DAnica]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "wpn_leg_paladina_solar",
+      "name": "Lan\u00E7a Solar de Solis [2 M\u00E3os \u00B7 3D \u00B7 \u00DAnica]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "wpn_leg_quebradora",
+      "name": "Desmontadora Vulc\u00E2nica Divina [3D \u00B7 \u00DAnica]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "wpn_ultra_espada_lira",
+      "name": "Espada-Lira Ressonante [3D]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "wpn_ultra_foice_abissal",
+      "name": "Foice do S\u00E9timo Vazio [3D]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "wpn_ultra_foice_ampulheta",
+      "name": "Foice da Ampulheta Eterna [3D]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 2
+    },
+    {
+      "id": "wpn_ultra_leques_eclipse",
+      "name": "Leques G\u00EAmeos do Eclipse Dourado [3D]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    },
+    {
+      "id": "wpn_ultra_meialua_runica",
+      "name": "Meia-Lua R\u00FAnica do Eclipse [3D]",
+      "slot": "Weapon",
+      "w": 1,
+      "h": 1
+    }
+  ]
+}

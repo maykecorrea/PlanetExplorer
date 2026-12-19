@@ -239,6 +239,13 @@ namespace PlanetDiscover.Presentation
             { "negociando", new ClipMotionData(8.300f, 0.005f, 0.355f, 0.257f, 0.289f, 0.317f, "RightHand") },
             { "parado", new ClipMotionData(8.300f, 0.044f, 0.767f, 0.261f, 0.305f, 0.434f, "LeftHand") },
             { "recebendodano", new ClipMotionData(1.400f, 0.543f, 0.607f, 0.333f, 0.429f, 0.714f, "LeftHand") },
+            { "WeaponAnim_Dagger_Slash1_M", new ClipMotionData(1.167f, 0.420f, 0.220f, 0.222f, 0.389f, 0.667f, "RightHand") },
+            { "WeaponAnim_Dagger_Slash1_F", new ClipMotionData(1.167f, 0.420f, 0.220f, 0.222f, 0.389f, 0.667f, "RightHand") },
+            { "WeaponAnim_Dagger_Backhand2_M", new ClipMotionData(1.167f, 0.440f, 0.195f, 0.194f, 0.389f, 0.694f, "RightHand") },
+            { "WeaponAnim_Dagger_Backhand2_F", new ClipMotionData(1.167f, 0.440f, 0.195f, 0.194f, 0.389f, 0.694f, "RightHand") },
+            { "WeaponAnim_Dagger_LungeStab3_M", new ClipMotionData(1.167f, 0.520f, 0.250f, 0.250f, 0.444f, 0.722f, "RightHand") },
+            { "WeaponAnim_Dagger_LungeStab3_F", new ClipMotionData(1.167f, 0.520f, 0.250f, 0.250f, 0.444f, 0.722f, "RightHand") },
+            { "ClassAnim_Combo_DaggerFlurry_3", new ClipMotionData(1.167f, 0.460f, 0.222f, 0.222f, 0.417f, 0.722f, "RightHand") },
         };
 
         public static int Count => _data.Count;

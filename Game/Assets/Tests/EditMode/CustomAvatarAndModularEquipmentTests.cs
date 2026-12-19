@@ -1500,6 +1500,10 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.AreEqual(expectedArchetype, vfx.Archetype, resPath);
                     Assert.IsTrue(vfx.IsBuilt, resPath);
                     Assert.AreEqual(expectedQuads, vfx.ActiveFlameRendererCount, resPath);
+                    Assert.IsFalse(vfx.HasBrowPointLight, $"Não pode existir PointLight estourando o rosto em {resPath}.");
+                    Assert.AreEqual(2, vfx.EyeParticleStreamCount, $"Cada olho deve emitir partículas leves próprias em {resPath}.");
+                    Assert.LessOrEqual(vfx.CorneaIntensity, 0.25f, $"Intensidade da córnea deve permanecer sutil em {resPath}.");
+                    Assert.LessOrEqual(vfx.WispIntensity, 0.22f, $"Intensidade do filamento ocular deve permanecer sutil em {resPath}.");
 
                     var vfxRoot = go.GetComponentsInChildren<Transform>(true);
                     Transform flameRoot = null;

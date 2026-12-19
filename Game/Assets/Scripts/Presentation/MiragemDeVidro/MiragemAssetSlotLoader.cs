@@ -118,6 +118,12 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
                     SanitizeAndFixMaterials(inst, spec);
                     NormalizeAndGround(inst, spec);
+                    string loadedPortalPath = pop.UsedDropInModel ? spec.DropInResourcePath : spec.FallbackResourcePath;
+                    if (!string.IsNullOrEmpty(loadedPortalPath) &&
+                        loadedPortalPath.IndexOf("door_cosmic_portal_arch", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        PlanetDiscover.Presentation.Vfx.CosmicPortalArchVfx.AttachIfNeeded(inst);
+                    }
 
                     if (!addColliders)
                     {

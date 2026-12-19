@@ -524,6 +524,7 @@ namespace PlanetDiscover.Presentation.UI
                 case "invocador_cosmico": return "Models/Characters/Classes/Class_19_InvocadorCosmico";
                 case "holografico": return "Models/Characters/Classes/Class_20_Holografico";
                 case "nucleo_primordial": return "Models/Characters/Classes/Class_21_NucleoPrimordial";
+                case "arconte_eter": return "Models/Characters/Classes/Class_21_NucleoPrimordial";
                 default: return "Models/Characters/Classes/Class_00_Sucateiro";
             }
         }
@@ -870,12 +871,30 @@ namespace PlanetDiscover.Presentation.UI
                         footerStatusLbl.text = "DESBLOQUEADA";
                         footerStatusLbl.style.color = EmeraldGlow;
                     }
+                    else if (ev.Readiness == ArcanaUnlockReadiness.ReadyToClaim)
+                    {
+                        footerStatusLbl.text = "✦ PRONTA P/ DESBLOQUEAR";
+                        footerStatusLbl.style.color = EmeraldGlow;
+                    }
+                    else if (ev.Readiness == ArcanaUnlockReadiness.TrialInProgress)
+                    {
+                        footerStatusLbl.text = $"◎ PROVAÇÃO EM ANDAMENTO ({ev.TrialProgress}/{ev.TrialRequired})";
+                        footerStatusLbl.style.color = CosmicTheme.Hex(0xFFB84D);
+                    }
+                    else if (ev.Readiness == ArcanaUnlockReadiness.TrialAvailable)
+                    {
+                        footerStatusLbl.text = "◆ PROVAÇÃO DISPONÍVEL";
+                        footerStatusLbl.style.color = EquilibrioConstColor;
+                    }
+                    else if (!string.IsNullOrEmpty(ev.BlockingReasonPt))
+                    {
+                        footerStatusLbl.text = $"BLOQUEADA · {ev.BlockingReasonPt.ToUpperInvariant()}";
+                        footerStatusLbl.style.color = CosmicTheme.Hex(0xFF9C72);
+                    }
                     else if (nodeSnap != null && nodeSnap.TotalPrereqCount > 0)
                     {
-                        footerStatusLbl.text = nodeSnap.AllPrereqsSatisfied
-                            ? $"REQUISITOS CUMPRIDOS ({nodeSnap.SatisfiedPrereqCount}/{nodeSnap.TotalPrereqCount}) · PRONTA P/ PROVAÇÃO"
-                            : $"BLOQUEADA · VÍNCULOS {nodeSnap.SatisfiedPrereqCount}/{nodeSnap.TotalPrereqCount}";
-                        footerStatusLbl.style.color = nodeSnap.AllPrereqsSatisfied ? EmeraldGlow : CosmicTheme.Hex(0xFF9C72);
+                        footerStatusLbl.text = $"BLOQUEADA · VÍNCULOS {nodeSnap.SatisfiedPrereqCount}/{nodeSnap.TotalPrereqCount}";
+                        footerStatusLbl.style.color = CosmicTheme.Hex(0xFF9C72);
                     }
                     else
                     {
@@ -890,7 +909,18 @@ namespace PlanetDiscover.Presentation.UI
                 if (footerPowFill != null)
                     footerPowFill.style.width = Length.Percent(Mathf.Clamp01(Mathf.Max(p.DefaultAtk, p.DefaultMag) / 58f) * 100f);
                 if (footerActionBtn != null)
-                    footerActionBtn.text = ev.IsUnlocked ? "INSPECIONAR E CONFIRMAR" : "VER COMO DESBLOQUEAR";
+                {
+                    if (ev.IsUnlocked)
+                        footerActionBtn.text = "INSPECIONAR E CONFIRMAR";
+                    else if (ev.CanClaimUnlock)
+                        footerActionBtn.text = "✦ DESBLOQUEAR AGORA";
+                    else if (ev.Readiness == ArcanaUnlockReadiness.TrialAvailable)
+                        footerActionBtn.text = "ACEITAR PROVAÇÃO";
+                    else if (ev.Readiness == ArcanaUnlockReadiness.TrialInProgress)
+                        footerActionBtn.text = "VER PROVAÇÃO";
+                    else
+                        footerActionBtn.text = "VER COMO DESBLOQUEAR";
+                }
             };
 
             // Constelação Cósmica AAA Monumental dos 22 Arcanos (ORDEM | EQUILÍBRIO | CAOS) + barra dedicada de legenda/filtros
@@ -1010,6 +1040,8 @@ namespace PlanetDiscover.Presentation.UI
                 var btnEval = ArcanaProfessionCatalog.EvaluateUnlock(_selectedMuralClassId, sideQuests, _unit, chapter, devOverride);
                 if (btnEval.IsUnlocked)
                     OpenProfessionDetail(_selectedMuralClassId);
+                else if (btnEval.CanClaimUnlock)
+                    TryClaimOrUnlockProfession(_selectedMuralClassId);
                 else
                     ShowProfessionUnlockModal(_selectedMuralClassId);
             })
@@ -1078,6 +1110,11 @@ namespace PlanetDiscover.Presentation.UI
             if (prof == null || def == null) return null;
 
             var eval = ArcanaProfessionCatalog.EvaluateUnlock(classId, sideQuests, _unit, chapter, devOverride);
+            if (eval.IsUnlocked)
+            {
+                _unlockPopupClassId = "";
+                return null;
+            }
             Color pillarCol = GetProfessionGroupColor(prof.Group);
 
             var backdrop = new VisualElement { name = "profession_unlock_popup_overlay" };
@@ -1215,9 +1252,11 @@ namespace PlanetDiscover.Presentation.UI
 
             var silPlaque = new VisualElement { pickingMode = PickingMode.Ignore };
             silPlaque.AddToClassList("pd-profunlock-locked-plaque");
-            var silTitle = new Label("MODELO 3D BLOQUEADO") { pickingMode = PickingMode.Ignore };
+            var silTitle = new Label(eval.CanClaimUnlock ? "✦ PRONTA PARA DESBLOQUEAR" : "MODELO 3D BLOQUEADO") { pickingMode = PickingMode.Ignore };
             silTitle.AddToClassList("pd-profunlock-locked-title");
-            var silSub = new Label("Desbloqueie para revelar o 3D") { pickingMode = PickingMode.Ignore };
+            if (eval.CanClaimUnlock)
+                silTitle.style.color = EmeraldGlow;
+            var silSub = new Label(eval.CanClaimUnlock ? "Resgate abaixo para revelar o 3D" : "Desbloqueie para revelar o 3D") { pickingMode = PickingMode.Ignore };
             silSub.AddToClassList("pd-profunlock-locked-sub");
             silPlaque.Add(silTitle);
             silPlaque.Add(silSub);
@@ -1260,8 +1299,10 @@ namespace PlanetDiscover.Presentation.UI
             var lockTitle = new Label("COMO DESBLOQUEAR ESTA PROFISSÃO");
             lockTitle.AddToClassList("pd-profunlock-req-title");
 
-            var reqCounter = new Label($"{doneReqs}/{totalReqs} CONCLUÍDOS");
+            var reqCounter = new Label(eval.CanClaimUnlock ? "✦ PRONTA P/ DESBLOQUEAR" : $"{doneReqs}/{totalReqs} CONCLUÍDOS");
             reqCounter.AddToClassList("pd-profunlock-req-counter");
+            if (eval.CanClaimUnlock)
+                reqCounter.style.color = EmeraldGlow;
 
             reqHdr.Add(lockTitle);
             reqHdr.Add(reqCounter);
@@ -1285,6 +1326,8 @@ namespace PlanetDiscover.Presentation.UI
                 var progFill = new VisualElement();
                 progFill.AddToClassList("pd-profunlock-progress-fill");
                 progFill.style.width = Length.Percent(pct * 100f);
+                if (eval.CanClaimUnlock)
+                    progFill.style.backgroundColor = EmeraldGlow;
                 progTrack.Add(progFill);
 
                 var progLbl = new Label($"{eval.TrialProgress} / {eval.TrialRequired} · {pctInt}%");
@@ -1330,34 +1373,65 @@ namespace PlanetDiscover.Presentation.UI
             var footerBtns = new VisualElement();
             footerBtns.AddToClassList("pd-profunlock-footer");
 
-            if (eval.TrialQuest != null && eval.TrialStatus == SideQuestStatus.Available)
+            var goldBtnTex = Resources.Load<Texture2D>(ProfUnlockBtnGoldResource);
+            if (eval.Readiness == ArcanaUnlockReadiness.ReadyToClaim)
             {
-                var acceptBtn = new Button(() =>
+                var claimBtn = new Button(() => TryClaimOrUnlockProfession(classId))
                 {
-                    var session = ResolveSession();
-                    if (session != null && session.SideQuests != null)
-                    {
-                        bool accepted = SideQuestCatalog.AcceptQuest(
-                            session.SideQuests, eval.TrialQuest.QuestId, GetCurrentStoryChapterIndex(), out string msg);
-                        _feedback?.ShowToast(
-                            accepted ? $"Provação aceita: {eval.TrialQuest.Title}!" : msg,
-                            accepted ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
-                        RefreshActiveTabContent();
-                    }
-                    else
-                    {
-                        _feedback?.ShowToast($"Procure {eval.TrialQuest.GiverName} para iniciar: {eval.TrialQuest.ObjectiveSummary}", CombatFeedbackStyle.AchievementToast, 2.2f);
-                    }
-                })
+                    name = "profession_popup_claim_unlock_btn",
+                    text = "✦ RESGATAR E DESBLOQUEAR CLASSE"
+                };
+                claimBtn.AddToClassList("pd-profunlock-btn-gold");
+                if (goldBtnTex != null)
+                    claimBtn.style.backgroundImage = new StyleBackground(goldBtnTex);
+                claimBtn.style.color = CosmicTheme.Hex(0xE8FFF4);
+                SetBorderColor(claimBtn.style, EmeraldGlow);
+                footerBtns.Add(claimBtn);
+            }
+            else if (eval.Readiness == ArcanaUnlockReadiness.TrialAvailable && eval.TrialQuest != null)
+            {
+                var trialDef = eval.TrialQuest;
+                var acceptBtn = new Button(() => AcceptProfessionTrialQuest(trialDef))
                 {
                     name = "profession_popup_accept_trial_btn",
                     text = "✦ ACEITAR PROVAÇÃO DE DESBLOQUEIO"
                 };
                 acceptBtn.AddToClassList("pd-profunlock-btn-gold");
-                var goldBtnTex = Resources.Load<Texture2D>(ProfUnlockBtnGoldResource);
                 if (goldBtnTex != null)
                     acceptBtn.style.backgroundImage = new StyleBackground(goldBtnTex);
                 footerBtns.Add(acceptBtn);
+            }
+            else if (eval.Readiness == ArcanaUnlockReadiness.TrialInProgress && eval.TrialQuest != null)
+            {
+                var trialDef = eval.TrialQuest;
+                var trackBtn = new Button(() => TrackProfessionTrialQuest(trialDef))
+                {
+                    name = "profession_popup_track_trial_btn",
+                    text = $"◎ EM ANDAMENTO ({eval.TrialProgress}/{eval.TrialRequired}) · RASTREAR"
+                };
+                trackBtn.AddToClassList("pd-profunlock-btn-gold");
+                if (goldBtnTex != null)
+                    trackBtn.style.backgroundImage = new StyleBackground(goldBtnTex);
+                footerBtns.Add(trackBtn);
+            }
+            else if (!string.IsNullOrEmpty(eval.BlockingReasonPt))
+            {
+                var blockerPill = new Label($"✕ {eval.BlockingReasonPt}") { name = "profession_popup_blocker_pill" };
+                blockerPill.style.fontSize = 12;
+                blockerPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+                blockerPill.style.color = CosmicTheme.Hex(0xFFB38A);
+                blockerPill.style.backgroundColor = new Color(0.18f, 0.08f, 0.06f, 0.90f);
+                blockerPill.style.paddingLeft = 12;
+                blockerPill.style.paddingRight = 12;
+                blockerPill.style.paddingTop = 8;
+                blockerPill.style.paddingBottom = 8;
+                blockerPill.style.marginRight = 10;
+                blockerPill.style.whiteSpace = WhiteSpace.Normal;
+                blockerPill.style.flexShrink = 1;
+                SetBorderWidth(blockerPill.style, 1f);
+                SetBorderColor(blockerPill.style, new Color(1.0f, 0.48f, 0.34f, 0.65f));
+                SetBorderRadius(blockerPill.style, 6f);
+                footerBtns.Add(blockerPill);
             }
 
             var inspectDetailsBtn = new Button(() => OpenProfessionDetail(classId))
@@ -1490,10 +1564,38 @@ namespace PlanetDiscover.Presentation.UI
             backBtn.style.fontSize = 12;
             backBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
 
-            string statusText = isCurrentActive
-                ? "PROFISSÃO ATIVA"
-                : (eval.IsUnlocked ? $"DESBLOQUEADA · {ArcanaProfessionCatalog.TierLabelPt(prof.UnlockTier)}" : $"BLOQUEADA · {ArcanaProfessionCatalog.TierLabelPt(prof.UnlockTier)}");
-            Color statusCol = isCurrentActive ? CosmicTheme.Gold : (eval.IsUnlocked ? EmeraldGlow : CosmicTheme.Hex(0xFF8A65));
+            string statusText;
+            Color statusCol;
+            if (isCurrentActive)
+            {
+                statusText = "PROFISSÃO ATIVA";
+                statusCol = CosmicTheme.Gold;
+            }
+            else if (eval.IsUnlocked)
+            {
+                statusText = $"DESBLOQUEADA · {ArcanaProfessionCatalog.TierLabelPt(prof.UnlockTier)}";
+                statusCol = EmeraldGlow;
+            }
+            else if (eval.CanClaimUnlock)
+            {
+                statusText = $"✦ PRONTA P/ DESBLOQUEAR · {ArcanaProfessionCatalog.TierLabelPt(prof.UnlockTier)}";
+                statusCol = EmeraldGlow;
+            }
+            else if (eval.Readiness == ArcanaUnlockReadiness.TrialInProgress)
+            {
+                statusText = $"EM PROVAÇÃO ({eval.TrialProgress}/{eval.TrialRequired}) · {ArcanaProfessionCatalog.TierLabelPt(prof.UnlockTier)}";
+                statusCol = CosmicTheme.Hex(0xFFB84D);
+            }
+            else if (eval.Readiness == ArcanaUnlockReadiness.TrialAvailable)
+            {
+                statusText = $"PROVAÇÃO DISPONÍVEL · {ArcanaProfessionCatalog.TierLabelPt(prof.UnlockTier)}";
+                statusCol = EquilibrioConstColor;
+            }
+            else
+            {
+                statusText = $"BLOQUEADA · {ArcanaProfessionCatalog.TierLabelPt(prof.UnlockTier)}";
+                statusCol = CosmicTheme.Hex(0xFF8A65);
+            }
             var statusChip = CosmicUi.Badge(statusText, statusCol, out _, size: 11);
 
             root.Add(BuildProfessionsStandardHeader(backBtn, statusChip));
@@ -1590,14 +1692,15 @@ namespace PlanetDiscover.Presentation.UI
             // Card de Desbloqueio (se bloqueada) OU Pronto para Ativar (se desbloqueada)
             if (!eval.IsUnlocked)
             {
-                var lockCard = CreateProfessionPanelCard(CosmicTheme.Hex(0xFF8A5B), "profession_unlock_requirements_card", withLoreFrame: true);
+                Color lockAccent = eval.CanClaimUnlock ? EmeraldGlow : CosmicTheme.Hex(0xFF8A5B);
+                var lockCard = CreateProfessionPanelCard(lockAccent, "profession_unlock_requirements_card", withLoreFrame: true);
                 lockCard.style.marginBottom = 10;
 
-                var lockHeader = new Label("COMO DESBLOQUEAR ESTA PROFISSÃO");
+                var lockHeader = new Label(eval.CanClaimUnlock ? "✦ PRONTA PARA DESBLOQUEAR" : "COMO DESBLOQUEAR ESTA PROFISSÃO");
                 lockHeader.style.fontSize = 13;
                 lockHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
                 lockHeader.style.letterSpacing = 1.2f;
-                lockHeader.style.color = CosmicTheme.Hex(0xFFB37A);
+                lockHeader.style.color = eval.CanClaimUnlock ? EmeraldGlow : CosmicTheme.Hex(0xFFB37A);
                 lockHeader.style.marginBottom = 8;
                 ApplyReadableTextShadow(lockHeader);
                 lockCard.Add(lockHeader);
@@ -1624,7 +1727,7 @@ namespace PlanetDiscover.Presentation.UI
                     var progFill = new VisualElement();
                     progFill.style.height = Length.Percent(100);
                     progFill.style.width = Length.Percent(pct * 100f);
-                    progFill.style.backgroundColor = CosmicTheme.Hex(0xFFB35C);
+                    progFill.style.backgroundColor = eval.CanClaimUnlock ? EmeraldGlow : CosmicTheme.Hex(0xFFB35C);
                     progTrack.Add(progFill);
                     lockCard.Add(progTrack);
                 }
@@ -1657,29 +1760,32 @@ namespace PlanetDiscover.Presentation.UI
                     lockCard.Add(reqRow);
                 }
 
-                // Botão para aceitar a Provação diretamente se estiver disponível
-                if (eval.TrialQuest != null && eval.TrialStatus == SideQuestStatus.Available)
+                // Ação contextual honesta conforme ArcanaUnlockReadiness
+                if (eval.Readiness == ArcanaUnlockReadiness.ReadyToClaim)
                 {
-                    var acceptBtn = new Button(() =>
+                    var claimBtn = new Button(() => TryClaimOrUnlockProfession(prof.ClassId))
                     {
-                        var session = ResolveSession();
-                        if (session != null && session.SideQuests != null)
-                        {
-                            bool accepted = SideQuestCatalog.AcceptQuest(
-                                session.SideQuests, eval.TrialQuest.QuestId, GetCurrentStoryChapterIndex(), out string msg);
-                            _feedback?.ShowToast(
-                                accepted ? $"Provação aceita: {eval.TrialQuest.Title}!" : msg,
-                                accepted ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
-                            RefreshActiveTabContent();
-                        }
-                        else
-                        {
-                            _feedback?.ShowToast($"Procure {eval.TrialQuest.GiverName} para iniciar: {eval.TrialQuest.ObjectiveSummary}", CombatFeedbackStyle.AchievementToast, 2.2f);
-                        }
-                    })
+                        name = "profession_claim_unlock_btn",
+                        text = "✦ RESGATAR E DESBLOQUEAR CLASSE"
+                    };
+                    claimBtn.style.height = 40;
+                    claimBtn.style.marginTop = 8;
+                    claimBtn.style.fontSize = 12;
+                    claimBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    claimBtn.style.color = CosmicTheme.Hex(0xE8FFF4);
+                    claimBtn.style.backgroundColor = new Color(0.04f, 0.28f, 0.20f, 0.96f);
+                    SetBorderWidth(claimBtn.style, 1.6f);
+                    SetBorderColor(claimBtn.style, EmeraldGlow);
+                    SetBorderRadius(claimBtn.style, 6f);
+                    lockCard.Add(claimBtn);
+                }
+                else if (eval.Readiness == ArcanaUnlockReadiness.TrialAvailable && eval.TrialQuest != null)
+                {
+                    var trialDef = eval.TrialQuest;
+                    var acceptBtn = new Button(() => AcceptProfessionTrialQuest(trialDef))
                     {
                         name = "profession_accept_trial_btn",
-                        text = "ACEITAR PROVAÇÃO DE DESBLOQUEIO"
+                        text = "✦ ACEITAR PROVAÇÃO DE DESBLOQUEIO"
                     };
                     acceptBtn.style.height = 38;
                     acceptBtn.style.marginTop = 8;
@@ -1691,6 +1797,43 @@ namespace PlanetDiscover.Presentation.UI
                     SetBorderColor(acceptBtn.style, CosmicTheme.Hex(0xFFB35C));
                     SetBorderRadius(acceptBtn.style, 6f);
                     lockCard.Add(acceptBtn);
+                }
+                else if (eval.Readiness == ArcanaUnlockReadiness.TrialInProgress && eval.TrialQuest != null)
+                {
+                    var trialDef = eval.TrialQuest;
+                    var trackBtn = new Button(() => TrackProfessionTrialQuest(trialDef))
+                    {
+                        name = "profession_track_trial_btn",
+                        text = $"◎ EM ANDAMENTO ({eval.TrialProgress}/{eval.TrialRequired}) · RASTREAR"
+                    };
+                    trackBtn.style.height = 38;
+                    trackBtn.style.marginTop = 8;
+                    trackBtn.style.fontSize = 11.5f;
+                    trackBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    trackBtn.style.color = CosmicTheme.Hex(0xFFE5A4);
+                    trackBtn.style.backgroundColor = new Color(0.24f, 0.15f, 0.04f, 0.94f);
+                    SetBorderWidth(trackBtn.style, 1.4f);
+                    SetBorderColor(trackBtn.style, CosmicTheme.Hex(0xFFB84D));
+                    SetBorderRadius(trackBtn.style, 6f);
+                    lockCard.Add(trackBtn);
+                }
+                else if (!string.IsNullOrEmpty(eval.BlockingReasonPt))
+                {
+                    var blockerLbl = new Label($"✕ {eval.BlockingReasonPt}") { name = "profession_detail_blocker_pill" };
+                    blockerLbl.style.marginTop = 8;
+                    blockerLbl.style.fontSize = 11.5f;
+                    blockerLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    blockerLbl.style.color = CosmicTheme.Hex(0xFFB38A);
+                    blockerLbl.style.backgroundColor = new Color(0.18f, 0.08f, 0.06f, 0.90f);
+                    blockerLbl.style.paddingLeft = 10;
+                    blockerLbl.style.paddingRight = 10;
+                    blockerLbl.style.paddingTop = 7;
+                    blockerLbl.style.paddingBottom = 7;
+                    blockerLbl.style.whiteSpace = WhiteSpace.Normal;
+                    SetBorderWidth(blockerLbl.style, 1f);
+                    SetBorderColor(blockerLbl.style, new Color(1.0f, 0.48f, 0.34f, 0.65f));
+                    SetBorderRadius(blockerLbl.style, 6f);
+                    lockCard.Add(blockerLbl);
                 }
 
                 scroll.Add(lockCard);
@@ -1723,9 +1866,17 @@ namespace PlanetDiscover.Presentation.UI
             _professionActivateBtnFx = null;
             var actionBtn = new Button(() =>
             {
+                if (eval.CanClaimUnlock)
+                {
+                    TryClaimOrUnlockProfession(prof.ClassId);
+                    return;
+                }
                 if (!eval.IsUnlocked)
                 {
-                    _feedback?.ShowToast("Conclua os requisitos listados acima para desbloquear esta profissão.", CombatFeedbackStyle.NormalDamage, 1.8f);
+                    string reason = !string.IsNullOrEmpty(eval.BlockingReasonPt)
+                        ? eval.BlockingReasonPt
+                        : "Conclua os requisitos listados acima para desbloquear esta profissão.";
+                    _feedback?.ShowToast(reason, CombatFeedbackStyle.NormalDamage, 2.2f);
                     return;
                 }
                 if (isCurrentActive) return;
@@ -1735,7 +1886,9 @@ namespace PlanetDiscover.Presentation.UI
                 name = "profession_activate_btn",
                 text = isCurrentActive
                     ? "★  PROFISSÃO ATIVA"
-                    : (eval.IsUnlocked ? "ATIVAR ESTA PROFISSÃO" : "BLOQUEADA — VER REQUISITOS")
+                    : (eval.IsUnlocked
+                        ? "ATIVAR ESTA PROFISSÃO"
+                        : (eval.CanClaimUnlock ? "✦ RESGATAR E DESBLOQUEAR" : "BLOQUEADA — VER REQUISITOS"))
             };
             actionBtn.style.height = 46;
             actionBtn.style.flexShrink = 0;
@@ -1770,6 +1923,12 @@ namespace PlanetDiscover.Presentation.UI
                     _professionActivateBtnFx.Label.style.color = new Color(0.96f, 1.00f, 0.99f, 1f);
                 }
                 _professionActivateBtnFx?.SetActive(true);
+            }
+            else if (eval.CanClaimUnlock)
+            {
+                actionBtn.style.color = CosmicTheme.Hex(0xE8FFF4);
+                actionBtn.style.backgroundColor = new Color(0.04f, 0.28f, 0.20f, 0.96f);
+                SetBorderColor(actionBtn.style, EmeraldGlow);
             }
             else
             {
@@ -3148,6 +3307,122 @@ namespace PlanetDiscover.Presentation.UI
             return card;
         }
 
+        /// <summary>
+        /// Resgata a Provação concluída (ou desbloqueia a classe quando todos os requisitos estiverem completos)
+        /// direto do painel de Profissões, fechando o popup de bloqueio e revelando a câmara 3D imediatamente.
+        /// </summary>
+        public bool TryClaimOrUnlockProfession(string classId)
+        {
+            if (string.IsNullOrEmpty(classId)) return false;
+            var def = AetherChroniclesCatalog.GetClass(classId);
+            if (def == null) return false;
+
+            var sideQuests = GetActiveSideQuestsState();
+            int chapter = GetCurrentStoryChapterIndex();
+            bool devOverride = DevModeController.IsDevModeEnabled;
+            var eval = ArcanaProfessionCatalog.EvaluateUnlock(classId, sideQuests, _unit, chapter, devOverride);
+
+            if (eval.IsUnlocked)
+            {
+                _unlockPopupClassId = "";
+                OpenProfessionDetail(classId);
+                return true;
+            }
+
+            if (!eval.CanClaimUnlock)
+            {
+                string reason = !string.IsNullOrEmpty(eval.BlockingReasonPt)
+                    ? eval.BlockingReasonPt
+                    : "Conclua todos os requisitos antes de desbloquear esta classe.";
+                _feedback?.ShowToast(reason, CombatFeedbackStyle.NormalDamage, 2.2f);
+                return false;
+            }
+
+            var session = ResolveSession();
+            if (eval.TrialQuest != null && eval.TrialStatus == SideQuestStatus.ReadyToClaim)
+            {
+                if (session != null)
+                {
+                    var res = session.ClaimSideQuest(eval.TrialQuest.QuestId);
+                    if (!res.Ok)
+                    {
+                        _feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage, 2.2f);
+                        return false;
+                    }
+                }
+                else if (sideQuests != null)
+                {
+                    var entry = sideQuests.AcceptedQuests.Find(a => string.Equals(a.QuestId, eval.TrialQuest.QuestId, StringComparison.OrdinalIgnoreCase));
+                    if (entry != null) entry.Completed = true;
+                    if (!sideQuests.CompletedQuestIds.Contains(eval.TrialQuest.QuestId))
+                        sideQuests.CompletedQuestIds.Add(eval.TrialQuest.QuestId);
+                    sideQuests.UnlockClass(classId);
+                }
+            }
+            else if (session != null && session.SideQuests != null)
+            {
+                session.SideQuests.UnlockClass(classId);
+                session.NotifyStateChanged();
+            }
+            else if (sideQuests != null)
+            {
+                sideQuests.UnlockClass(classId);
+            }
+
+            _unlockPopupClassId = "";
+            _professionUnlockPopupOverlay = null;
+            ClearProfessionSilhouetteAuraTarget();
+            _feedback?.ShowToast($"✦ Classe desbloqueada: {def.Name}!", CombatFeedbackStyle.AchievementToast, 2.4f);
+            OpenProfessionDetail(classId);
+            return true;
+        }
+
+        private void AcceptProfessionTrialQuest(SideQuestDefinition trial)
+        {
+            if (trial == null) return;
+            var session = ResolveSession();
+            if (session != null)
+            {
+                var res = session.AcceptSideQuest(trial.QuestId);
+                _feedback?.ShowToast(
+                    res.Ok ? $"Provação aceita: {trial.Title}!" : res.Message,
+                    res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
+                RefreshActiveTabContent();
+                return;
+            }
+
+            var sideQuests = GetActiveSideQuestsState();
+            if (sideQuests != null)
+            {
+                bool accepted = SideQuestCatalog.AcceptQuest(sideQuests, trial.QuestId, GetCurrentStoryChapterIndex(), out string msg);
+                _feedback?.ShowToast(
+                    accepted ? $"Provação aceita: {trial.Title}!" : msg,
+                    accepted ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
+                RefreshActiveTabContent();
+            }
+            else
+            {
+                _feedback?.ShowToast($"Procure {trial.GiverName} para iniciar: {trial.ObjectiveSummary}", CombatFeedbackStyle.AchievementToast, 2.2f);
+            }
+        }
+
+        private void TrackProfessionTrialQuest(SideQuestDefinition trial)
+        {
+            if (trial == null) return;
+            var session = ResolveSession();
+            if (session != null)
+            {
+                var res = session.TrackSideQuest(trial.QuestId);
+                _feedback?.ShowToast(
+                    res.Ok ? $"Rastreando Provação: {trial.Title}" : res.Message,
+                    res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
+            }
+            else
+            {
+                _feedback?.ShowToast($"Objetivo da Provação: {trial.ObjectiveSummary}", CombatFeedbackStyle.AchievementToast, 2.2f);
+            }
+        }
+
         public bool ActivateProfessionForHero(string classId)
         {
             if (_unit == null || string.IsNullOrEmpty(classId)) return false;
@@ -3175,9 +3450,14 @@ namespace PlanetDiscover.Presentation.UI
                 return false;
 
             var session = ResolveSession();
-            if (session != null && session.Party != null && session.Party.Leader != null &&
-                PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(_unit))
-                session.Party.Leader.ArcanaClassId = classId;
+            if (session != null)
+            {
+                session.SideQuests?.UnlockClass(classId);
+                if (session.Party != null && session.Party.Leader != null &&
+                    PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(_unit))
+                    session.Party.Leader.ArcanaClassId = classId;
+                session.NotifyStateChanged();
+            }
 
             var def = AetherChroniclesCatalog.GetClass(classId);
             string className = def != null ? def.Name : classId;

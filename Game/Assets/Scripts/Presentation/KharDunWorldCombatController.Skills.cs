@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
@@ -131,6 +132,39 @@ namespace PlanetDiscover.Presentation
         {
             var nav = Nav;
             return nav == null || nav.CanMoveWorld(fx, fz, tx, tz);
+        }
+
+        /// <summary>
+        /// Trava definitiva contra ataque pelas paredes: exige linha livre TANTO na malha lógica (paredes da caverna/cidade)
+        /// QUANTO nos colisores físicos 3D (pilares, arcos, fontes, rochas e muros).
+        /// </summary>
+        private bool HasClearAttackLineOfSight(Vector3 fromPos, Vector3 toPos, Transform ignoreA = null, Transform ignoreB = null)
+        {
+            return CombatLineOfSightAndDetour.HasCombatLineOfSightWithGrid(fromPos, toPos, GridLineClear, ignoreA, ignoreB);
+        }
+
+        private bool SkillLineClear(Vector3 a, Vector3 b)
+        {
+            return HasClearAttackLineOfSight(a, b, _scene != null ? _scene.HeroTransform : null, null);
+        }
+
+        private Vector3 ClampPointToClearLine(Vector3 originPos, Vector3 desiredPos)
+        {
+            Vector3 dir = desiredPos - originPos;
+            dir.y = 0f;
+            float dist = dir.magnitude;
+            if (dist < 0.05f) return desiredPos;
+            Vector3 gridClamped = SkillDeliveryRules.ResolveLineEnd(
+                new Vector3(originPos.x, desiredPos.y, originPos.z),
+                dir / dist,
+                dist,
+                SkillDeliveryRules.GridProbeStepMeters,
+                GridCanMove);
+            gridClamped.y = desiredPos.y;
+            return CombatLineOfSightAndDetour.ClampPointBeforeWall(
+                originPos,
+                gridClamped,
+                _scene != null ? _scene.HeroTransform : null);
         }
 
         // ===== Ponte Zero-Alloc de Animação de Conjuração (M3b2 <-> Wave 3 M2 HeroAnimationController) =====
@@ -507,7 +541,7 @@ namespace PlanetDiscover.Presentation
                 return heroGround;
 
             if (target != null && IsAlive(target))
-                return GroundAt(target);
+                return ClampPointToClearLine(hp, GroundAt(target));
 
             if (PhysicsDefyingSpellRules.TryGetSpec(s.SkillId, out var pSpec))
             {
@@ -524,7 +558,7 @@ namespace PlanetDiscover.Presentation
             }
 
             Vector3 fwd = _scene != null && _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
-            return heroGround + fwd * 4.0f;
+            return ClampPointToClearLine(hp, heroGround + fwd * 4.0f);
         }
 
         private Vector3 ResolveGroundAimPoint(float maxRangeMeters)
@@ -534,7 +568,8 @@ namespace PlanetDiscover.Presentation
             var mouse = UnityEngine.InputSystem.Mouse.current;
             Vector3 g = default;
             bool cursorOk = mouse != null && TryGetGroundPoint(mouse.position.ReadValue(), out g);
-            bool hasTarget = _target != null && IsTargetable(_target);
+            bool hasTarget = _target != null && IsTargetable(_target)
+                && HasClearAttackLineOfSight(hp, EnemyPos(_target), _scene != null ? _scene.HeroTransform : null, _target.T);
             switch (SkillDeliveryRules.ResolveGroundTargetAimSource(hasTarget, cursorOk))
             {
                 case GroundTargetAimSource.SelectedTarget: aim = GroundAt(_target); break;
@@ -543,9 +578,8 @@ namespace PlanetDiscover.Presentation
             }
             Vector3 dir = aim - hp; dir.y = 0f;
             float want = Mathf.Min(maxRangeMeters, dir.magnitude);
-            Vector3 center = SkillDeliveryRules.ResolveLineEnd(new Vector3(hp.x, aim.y, hp.z), dir, want, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
-            center.y = aim.y;
-            return center;
+            Vector3 targetPt = dir.sqrMagnitude > 0.0001f ? new Vector3(hp.x, aim.y, hp.z) + dir.normalized * want : new Vector3(hp.x, aim.y, hp.z);
+            return ClampPointToClearLine(hp, targetPt);
         }
 
         private void TryBeginOrExecuteSkillSlot(ClassSkillBarSlotData s, WorldEnemy target, bool isSupport, bool isFreeCast, bool cancelledRecovery)
@@ -575,13 +609,21 @@ namespace PlanetDiscover.Presentation
             if (!slot.IsUnlocked || Hero.GetEffectiveSkillCooldown(slot.SkillId) > 0.01f || Hero.CurrentMp < effMp) return;
             if (HeroSkillBlockedByStatus(slot) || HasCastInterruptingHardCc(Hero)) return;
 
+            // Impossível atacar através de paredes (nem 2D WalkGrid nem 3D Physics)
+            if (target != null && IsAlive(target)
+                && !HasClearAttackLineOfSight(HeroPos, EnemyPos(target), _scene != null ? _scene.HeroTransform : null, target.T))
+            {
+                _scene?.Toast(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
+                return;
+            }
+
             string deliveryKind = ResolveDeliveryKindForSlot(slot);
             var spec = SkillCastRules.ResolveSpec(slot.SkillId, slot.RequiredLevel, slot.MpCost, deliveryKind);
             float effectiveCast = SkillCastRules.ComputeEffectiveCastSeconds(Hero, spec.BaseCastSeconds);
 
             if (spec.BaseCastSeconds <= 0f || effectiveCast <= 0f)
             {
-                Vector3 aimPt = target != null && IsAlive(target) ? GroundAt(target) : ResolveCastAimPoint(slot, target, false, false);
+                Vector3 aimPt = target != null && IsAlive(target) ? ClampPointToClearLine(HeroPos, GroundAt(target)) : ResolveCastAimPoint(slot, target, false, false);
                 ExecuteInstantSkillPayload(slot, target, aimPt, range, isSupport: false, isFreeCast: false, cancelledRecovery: cancelledRecovery);
                 return;
             }
@@ -808,15 +850,22 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Alvo perdido em magia estritamente direcionada: tenta realocar perto; se não houver, cancela sem gastar MP/CD!
+            // Alvo perdido ou bloqueado por parede em magia direcionada: tenta realocar perto; senão cancela sem gastar MP/CD!
             bool requiresLivingTarget = !isSupport && !isFreeCast && !IsSelfOrGroundPhysicsSpell(slot.SkillId);
+            if (requiresLivingTarget && target != null && IsAlive(target)
+                && !HasClearAttackLineOfSight(HeroPos, EnemyPos(target), _scene != null ? _scene.HeroTransform : null, target.T))
+            {
+                HandleCastInterrupted("wall_blocked");
+                _scene?.Toast(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
+                return;
+            }
             if (requiresLivingTarget && (target == null || !IsAlive(target)))
             {
                 float searchRange = Mathf.Max(range, SlotRangeMeters(slot)) + 2.0f;
                 target = FindAutoTarget(HeroPos, searchRange, false);
                 if (target != null)
                 {
-                    aimPoint = GroundAt(target);
+                    aimPoint = ClampPointToClearLine(HeroPos, GroundAt(target));
                 }
                 else if (!PhysicsDefyingSpellRules.IsPhysicsDefyingSpell(slot.SkillId))
                 {
@@ -825,6 +874,8 @@ namespace PlanetDiscover.Presentation
                     return;
                 }
             }
+            if (!isSupport)
+                aimPoint = ClampPointToClearLine(HeroPos, aimPoint);
 
             // Deduz MP, Cooldown e GCD ESTRITAMENTE aqui via Core SkillCastRules.TryCommitCastCompletionResources!
             int effMp = EffectiveSkillMpCost(slot);
@@ -1021,6 +1072,8 @@ namespace PlanetDiscover.Presentation
             var d = SkillDeliveryRules.ForSlot(s);
             Vector3 hp = HeroPos;
             Vector3 tp = EnemyPos(e);
+            if (e != null && !HasClearAttackLineOfSight(hp, tp, _scene != null ? _scene.HeroTransform : null, e.T))
+                return true; // parede no caminho: impossível lançar skill direcionada através de paredes!
             RegisterCast(s);
             if (d.Type == SkillDeliveryType.Single || d.Type == SkillDeliveryType.BlinkStrike)
             {
@@ -1060,8 +1113,8 @@ namespace PlanetDiscover.Presentation
             {
                 case SkillDeliveryType.AreaAtTarget:
                 {
-                    // Cai onde foi mirado no início do gesto: dá para sair da área (Diablo)
-                    Vector3 center = GroundAt(e);
+                    // Cai onde foi mirado no início do gesto, recortado antes de qualquer parede
+                    Vector3 center = ClampPointToClearLine(hp, GroundAt(e));
                     ShowRingTelegraph(s.SkillId, center, d.VisualRadiusMeters, impact);
                     OnClonePathOffensiveCastStarted(s, d, hp, center, dir, impact);
                     _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkillWaves(slot, d, center) });
@@ -1077,7 +1130,7 @@ namespace PlanetDiscover.Presentation
                 case SkillDeliveryType.LineBeam:
                 {
                     Vector3 o = new Vector3(hp.x, groundY, hp.z);
-                    Vector3 end = SkillDeliveryRules.ResolveLineEnd(o, dir, d.RangeMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+                    Vector3 end = ClampPointToClearLine(o, o + dir * d.RangeMeters);
                     ShowLineTelegraph(s.SkillId, o, end, d.HalfWidthMeters, impact);
                     OnClonePathOffensiveCastStarted(s, d, hp, end, dir, impact);
                     if (SkillHitRules.IsChanneled(s.Description)) // "feixe contínuo": ticks reais, soma = fórmula
@@ -1089,7 +1142,7 @@ namespace PlanetDiscover.Presentation
                 case SkillDeliveryType.Projectile:
                 {
                     Vector3 o = new Vector3(hp.x, groundY, hp.z);
-                    Vector3 end = SkillDeliveryRules.ResolveLineEnd(o, dir, d.RangeMeters + WhiffExtraMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+                    Vector3 end = ClampPointToClearLine(o, o + dir * (d.RangeMeters + WhiffExtraMeters));
                     ShowLineTelegraph(s.SkillId, o, end, 0.12f, impact);
                     int shots = HeroHitCount(s); // "4 disparos": rajada, soma = fórmula
                     if (shots > 1)
@@ -1109,7 +1162,7 @@ namespace PlanetDiscover.Presentation
                 {
                     float stop = 1.1f + (e.IsBoss ? 1.2f : 0f); // mesma distância de contato do Passo Dimensional
                     float want = Mathf.Clamp(FlatDist(hp, tp) - stop, 0f, d.RangeMeters);
-                    Vector3 end = SkillDeliveryRules.ResolveLineEnd(hp, dir, want, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+                    Vector3 end = ClampPointToClearLine(hp, hp + dir * want);
                     ShowLineTelegraph(s.SkillId, new Vector3(hp.x, groundY, hp.z), new Vector3(end.x, groundY, end.z), 0.35f, impact * 0.45f);
                     float startAt = impact * 0.1f, dur = Mathf.Max(0.08f, impact * 0.8f);
                     _scene.HeroInputLockSeconds = Mathf.Max(_scene.HeroInputLockSeconds, startAt + dur);
@@ -1158,7 +1211,9 @@ namespace PlanetDiscover.Presentation
         private void ExecuteFreeCastAlreadyPaid(ClassSkillBarSlotData s, SkillDeliverySpec d, WorldEnemy e)
         {
             Vector3 hp = HeroPos;
-            Vector3 center = d.Type == SkillDeliveryType.GroundTarget && e != null ? GroundAt(e) : new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
+            Vector3 center = d.Type == SkillDeliveryType.GroundTarget && e != null
+                ? ClampPointToClearLine(hp, GroundAt(e))
+                : new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
             float impact = PlaySkillGesture(s.SkillId, center, s.Element);
             SkillCastStart?.Invoke(s.SkillId, d.Type, hp, center);
             ShowRingTelegraph(s.SkillId, center, d.VisualRadiusMeters, impact);
@@ -1206,9 +1261,12 @@ namespace PlanetDiscover.Presentation
             _suppressSkillFeedback = true;
             try
             {
+                Vector3 hp = HeroPos;
+                Transform heroTf = _scene != null ? _scene.HeroTransform : null;
                 foreach (var e in hit)
                 {
                     if (!IsAlive(e)) continue;
+                    if (!HasClearAttackLineOfSight(hp, EnemyPos(e), heroTf, e.T)) continue; // impossível acertar através de paredes!
                     if (_partLedger != null) ApplyLedgerPart(_partLedger, e, _partIndex); // onda/tick: só a parte k do total
                     else PerformHeroStrike(e, SkillPowerAgainst(s, e), true, s.Element, false, s.SkillId);
                 }
@@ -1219,8 +1277,9 @@ namespace PlanetDiscover.Presentation
         private void ApplyAreaSkill(ClassSkillBarSlotData s, SkillDeliverySpec d, Vector3 center)
         {
             if (_heroDeathTimer > 0f) return;
+            center = ClampPointToClearLine(HeroPos, center);
             CollectSkillCandidates();
-            SkillDeliveryRules.ResolveAreaHits(center, d.RadiusMeters, _skillPos, _skillBody, GridLineClear, _skillHits);
+            SkillDeliveryRules.ResolveAreaHits(center, d.RadiusMeters, _skillPos, _skillBody, SkillLineClear, _skillHits);
             ApplySkillHits(s);
             OnSkillImpactFeedback(s.SkillId, d.Type, center, d.VisualRadiusMeters);
         }
@@ -1231,7 +1290,7 @@ namespace PlanetDiscover.Presentation
             Vector3 hp = HeroPos;
             Vector3 o = new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
             CollectSkillCandidates();
-            SkillDeliveryRules.ResolveConeHits(o, dir, d.RangeMeters, d.ConeCosHalfAngle, _skillPos, _skillBody, GridLineClear, _skillHits);
+            SkillDeliveryRules.ResolveConeHits(o, dir, d.RangeMeters, d.ConeCosHalfAngle, _skillPos, _skillBody, SkillLineClear, _skillHits);
             ApplySkillHits(s);
             OnSkillImpactFeedback(s.SkillId, d.Type, o + dir * (d.RangeMeters * 0.5f), d.RangeMeters);
         }
@@ -1241,17 +1300,17 @@ namespace PlanetDiscover.Presentation
             if (_heroDeathTimer > 0f) return;
             Vector3 hp = HeroPos;
             Vector3 o = new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
-            // O feixe para na primeira célula 0/penhasco: quem está atrás do bloqueio não é atingido
-            Vector3 end = SkillDeliveryRules.ResolveLineEnd(o, dir, d.RangeMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+            // O feixe para na primeira parede 2D (célula 0/penhasco) ou colisor 3D: quem está atrás do bloqueio nunca é atingido
+            Vector3 end = ClampPointToClearLine(o, o + dir * d.RangeMeters);
             float len = SkillDeliveryRules.FlatDistance(o, end);
             CollectSkillCandidates();
-            SkillDeliveryRules.ResolveLineHits(o, dir, len, d.HalfWidthMeters, _skillPos, _skillBody, GridLineClear, _skillHits);
+            SkillDeliveryRules.ResolveLineHits(o, dir, len, d.HalfWidthMeters, _skillPos, _skillBody, SkillLineClear, _skillHits);
             ApplySkillHits(s);
             ShowLineTelegraph(s.SkillId, o, end, d.HalfWidthMeters, 0.18f, true);
             OnSkillImpactFeedback(s.SkillId, d.Type, (o + end) * 0.5f, len * 0.5f);
         }
 
-        // ===== Projétil: voo real, acerta o primeiro inimigo no caminho, para em célula 0/penhasco =====
+        // ===== Projétil: voo real, acerta o primeiro inimigo no caminho, para em parede 2D ou colisor 3D =====
         private void SpawnSkillProjectile(ClassSkillBarSlotData s, SkillDeliverySpec d, WorldEnemy e, CastLedger ledger = null, int part = -1)
         {
             if (_heroDeathTimer > 0f) return;
@@ -1261,7 +1320,7 @@ namespace PlanetDiscover.Presentation
             if (dir.sqrMagnitude < 0.0001f) dir = Vector3.forward;
             dir.Normalize();
             Vector3 o = new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
-            Vector3 end = SkillDeliveryRules.ResolveLineEnd(o, dir, d.RangeMeters + WhiffExtraMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+            Vector3 end = ClampPointToClearLine(o, o + dir * (d.RangeMeters + WhiffExtraMeters));
             var p = new SkillProjectile
             {
                 Slot = s, Spec = d, Pos = o, Dir = dir,
@@ -1282,11 +1341,20 @@ namespace PlanetDiscover.Presentation
 
         private void TickProjectiles(float dt)
         {
+            Transform heroTf = _scene != null ? _scene.HeroTransform : null;
             for (int i = _projectiles.Count - 1; i >= 0; i--)
             {
                 var p = _projectiles[i];
                 float step = Mathf.Min(p.Left, SkillDeliveryRules.ProjectileSpeedMetersPerSecond * dt);
                 Vector3 next = p.Pos + p.Dir * step;
+                bool blockedByGrid = !GridLineClear(p.Pos, next);
+                Vector3 wallHit = p.Pos;
+                if (blockedByGrid
+                    || CombatLineOfSightAndDetour.SegmentHitsWorldObstacle(p.Pos + Vector3.up * 0.95f, next + Vector3.up * 0.95f, out wallHit, heroTf, null, 0.04f))
+                {
+                    EndProjectile(i, p, blockedByGrid ? p.Pos : wallHit, false);
+                    continue;
+                }
                 CollectSkillCandidates();
                 int hit = SkillDeliveryRules.FirstHitAlongSegment(p.Pos, next, p.Spec.HalfWidthMeters, _skillPos, _skillBody);
                 if (hit >= 0)

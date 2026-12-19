@@ -56,11 +56,11 @@ namespace PlanetDiscover.Core.Combat
             "Perfect to hold targets while an ally prepares an area attack. (14 MP · CD 18 s)";
 
         public const string RelicDescriptionPt =
-            "Esmeralda translúcida com uma árvore dourada e raízes brancas envolvendo o núcleo, arrancada da carapaça do Devorador de Crosta. " +
+            "Esmeralda translúcida com uma árvore dourada e raízes brancas envolvendo o núcleo, recolhida no Altar do Precipício da Caverna dos 4 Pilares em Khar-Dûn. " +
             "Desperta na Espada do Destino a habilidade Raízes da Gênese. " +
             "Quando chega perto do receptor da nave, a seiva dourada pulsa na direção de Vael-Mora — como se as raízes reconhecessem um pântano de vidro que ainda não vimos.";
         public const string RelicDescriptionEn =
-            "Translucent emerald with a golden tree and white roots wrapping its core, torn from the Crust Devourer's carapace. " +
+            "Translucent emerald with a golden tree and white roots wrapping its core, recovered from the Precipice Altar of the Four Pillars Cavern in Khar-Dûn. " +
             "Awakens the Genesis Roots skill in the Sword of Destiny. " +
             "Near the ship's receiver, the golden sap pulses toward Vael-Mora — as if the roots recognized a glass swamp we have yet to see.";
 
@@ -88,8 +88,8 @@ namespace PlanetDiscover.Core.Combat
             return false;
         }
 
-        /// <summary>Recompensa do 1º Boss: aprende a skill e guarda a relíquia (uma vez). true = foi a primeira vez.</summary>
-        public static bool GrantFromBossDefeat(CombatUnitState hero, InventorySystem inventory)
+        /// <summary>Recompensa do Altar do Precipício no Cenário B (Khar-Dûn): entrega o Cristal da Gênese Viva (verde) e desperta Raízes da Gênese (uma vez). true = foi a primeira vez.</summary>
+        public static bool GrantFromCenarioBPedestal(CombatUnitState hero, InventorySystem inventory)
         {
             if (hero == null) return false;
             bool first = !IsUnlocked(hero);
@@ -98,6 +98,10 @@ namespace PlanetDiscover.Core.Combat
             if (inventory != null && inventory.GetCount(RelicItemId) <= 0) inventory.AddItem(RelicItemId, 1);
             return first;
         }
+
+        /// <summary>Alias de compatibilidade para testes unitários antigos; o Boss não concede mais o cristal (ele é coletado no Cenário B).</summary>
+        public static bool GrantFromBossDefeat(CombatUnitState hero, InventorySystem inventory)
+            => GrantFromCenarioBPedestal(hero, inventory);
 
         public static GenesisRootTargetClass Classify(bool isBoss, MonsterCombatRank rank)
         {
@@ -139,7 +143,7 @@ namespace PlanetDiscover.Core.Combat
         public static bool CanCast(CombatUnitState hero, float cooldownRemaining, out string reasonPt)
         {
             reasonPt = null;
-            if (!IsUnlocked(hero)) { reasonPt = "Raízes da Gênese: derrote o Devorador de Crosta para despertar o Cristal da Gênese Viva."; return false; }
+            if (!IsUnlocked(hero)) { reasonPt = "Raízes da Gênese: colete o Cristal da Gênese Viva no Altar do Precipício da Caverna dos 4 Pilares."; return false; }
             if (cooldownRemaining > 0.01f) { reasonPt = $"Raízes da Gênese recarregando ({cooldownRemaining:0}s)."; return false; }
             if (hero.CurrentMp < MpCost) { reasonPt = "MP insuficiente para Raízes da Gênese!"; return false; }
             return true;

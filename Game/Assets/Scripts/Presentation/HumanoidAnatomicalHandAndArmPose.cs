@@ -105,11 +105,11 @@ namespace PlanetDiscover.Presentation
                 case AnatomicalHandGripMode.WeaponPowerGrip:
                     switch (fingerIndex0To4)
                     {
-                        case 0: return new FingerCurlProfile(36f, 34f, 24f); // Polegar em oposição fechando o cabo
-                        case 1: return new FingerCurlProfile(60f, 72f, 44f); // Indicador firme no guarda-mão
-                        case 2: return new FingerCurlProfile(68f, 82f, 50f); // Médio abraçando o cabo
-                        case 3: return new FingerCurlProfile(74f, 86f, 54f); // Anelar
-                        default: return new FingerCurlProfile(78f, 88f, 56f); // Mindinho
+                        case 0: return new FingerCurlProfile(40f, 38f, 28f); // Polegar em oposição fechando o cabo
+                        case 1: return new FingerCurlProfile(68f, 82f, 52f); // Indicador firme no guarda-mão
+                        case 2: return new FingerCurlProfile(74f, 88f, 56f); // Médio abraçando o cabo
+                        case 3: return new FingerCurlProfile(78f, 92f, 60f); // Anelar
+                        default: return new FingerCurlProfile(82f, 94f, 62f); // Mindinho
                     }
                 case AnatomicalHandGripMode.ShieldGrip:
                     switch (fingerIndex0To4)
@@ -267,12 +267,13 @@ namespace PlanetDiscover.Presentation
         {
             if (_weapons != null)
             {
-                if (!isLeft && _weapons.RightHandWeapon != null && _weapons.RightHandWeapon.activeInHierarchy)
+                if (!isLeft && _weapons.IsRightWeaponDrawnInHand)
                     return AnatomicalHandGripMode.WeaponPowerGrip;
 
-                if (isLeft && _weapons.LeftHandWeaponOrShield != null && _weapons.LeftHandWeaponOrShield.activeInHierarchy)
+                if (isLeft && _weapons.IsLeftWeaponDrawnInHand)
                 {
-                    bool isShield = _weapons.LeftHandWeaponOrShield.name.IndexOf("Shield", StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool isShield = _weapons.ActiveLeftIsShield
+                        || (_weapons.LeftHandWeaponOrShield != null && _weapons.LeftHandWeaponOrShield.name.IndexOf("Shield", StringComparison.OrdinalIgnoreCase) >= 0);
                     return isShield ? AnatomicalHandGripMode.ShieldGrip : AnatomicalHandGripMode.WeaponPowerGrip;
                 }
             }
@@ -447,9 +448,16 @@ namespace PlanetDiscover.Presentation
             Vector3 handDirLocal = rig.Hand.InverseTransformDirection(handDirWorld);
             rig.HandAxisLocal = handDirLocal.sqrMagnitude > 1e-6f ? handDirLocal.normalized : Vector3.up;
 
-            // Calcula a direção palmar verdadeira da mão a partir dos ossos reais (100% agnóstico a roll!)
+            // Calcula a direção palmar verdadeira da mão a partir dos ossos rígidos da palma (Hand -> Middle1 e Index1 -> Pinky1).
+            // Nunca depende de middle2 (que dobra durante o clipe!), garantindo eixo palmar 100% imutável mesmo se
+            // EnsureInitialized rodar sobre um clipe já com dedos curvados (ex.: Idle_Authored_*).
             Vector3 palmDirWorld;
-            if (index1 != null && pinky1 != null)
+            if (index1 != null && pinky1 != null && middle1 != null)
+            {
+                Vector3 idxToPinky = pinky1.position - index1.position;
+                palmDirWorld = AnatomicalArmMath.ComputePalmarDirection(handDirWorld, idxToPinky, isLeft);
+            }
+            else if (index1 != null && pinky1 != null)
             {
                 Vector3 fDir = (middle2 != null && middle1 != null)
                     ? (middle2.position - middle1.position)
@@ -462,22 +470,80 @@ namespace PlanetDiscover.Presentation
                 palmDirWorld = -rig.Hand.up;
             }
 
+            Vector3 palmInHand = rig.Hand.InverseTransformDirection(palmDirWorld);
+            palmInHand = palmInHand.sqrMagnitude > 1e-6f ? palmInHand.normalized : Vector3.forward;
+            Vector3 palmCenterInHand = middle1 != null
+                ? Vector3.Lerp(Vector3.zero, rig.Hand.InverseTransformPoint(middle1.position), 0.55f) + palmInHand * 0.03f
+                : rig.HandAxisLocal * 0.05f + palmInHand * 0.03f;
+
             Vector3 palmCenterWorld = middle1 != null
                 ? Vector3.Lerp(rig.Hand.position, middle1.position, 0.55f) + palmDirWorld * 0.03f
                 : rig.Hand.position + handDirWorld.normalized * 0.05f + palmDirWorld * 0.03f;
 
-            // Calcula e armazena o eixo exato de flexão local para cada uma das 15 falanges
+            // Calcula e armazena o eixo exato de flexão local (em espaço de bind pose) para cada uma das 15 falanges
             for (int f = 0; f < 5; f++)
             {
                 var chain = rig.Fingers[f];
                 if (chain == null) continue;
                 bool isThumb = f == 0;
 
-                SetupPhalanxAxis(chain.Proximal, chain.Intermediate?.Bone, palmDirWorld, palmCenterWorld, isThumb, handDirWorld);
-                SetupPhalanxAxis(chain.Intermediate, chain.Distal?.Bone, palmDirWorld, palmCenterWorld, isThumb, handDirWorld);
-                Transform tipChild = chain.Distal?.Bone != null && chain.Distal.Bone.childCount > 0 ? chain.Distal.Bone.GetChild(0) : null;
-                SetupPhalanxAxis(chain.Distal, tipChild, palmDirWorld, palmCenterWorld, isThumb, handDirWorld);
+                bool directMixamoChain = chain.Proximal?.Bone != null && chain.Proximal.Bone.parent == rig.Hand
+                    && (chain.Intermediate?.Bone == null || chain.Intermediate.Bone.parent == chain.Proximal.Bone)
+                    && (chain.Distal?.Bone == null || chain.Intermediate?.Bone == null || chain.Distal.Bone.parent == chain.Intermediate.Bone);
+
+                if (directMixamoChain)
+                {
+                    Quaternion bind1 = chain.Proximal.BindLocalRot;
+                    Vector3 thumbTargetInHand = isThumb
+                        ? ((palmCenterInHand - chain.Proximal.Bone.localPosition).normalized * 0.72f + palmInHand * 0.68f).normalized
+                        : palmInHand;
+
+                    SetupPhalanxAxisFromBind(chain.Proximal, chain.Intermediate?.Bone, bind1, thumbTargetInHand, rig.HandAxisLocal);
+                    if (chain.Intermediate != null)
+                    {
+                        Quaternion bind2 = bind1 * chain.Intermediate.BindLocalRot;
+                        SetupPhalanxAxisFromBind(chain.Intermediate, chain.Distal?.Bone, bind2, thumbTargetInHand, rig.HandAxisLocal);
+                        if (chain.Distal != null)
+                        {
+                            Quaternion bind3 = bind2 * chain.Distal.BindLocalRot;
+                            Transform tipChild = chain.Distal.Bone != null && chain.Distal.Bone.childCount > 0 ? chain.Distal.Bone.GetChild(0) : null;
+                            SetupPhalanxAxisFromBind(chain.Distal, tipChild, bind3, thumbTargetInHand, rig.HandAxisLocal);
+                        }
+                    }
+                    else if (chain.Distal != null)
+                    {
+                        SetupPhalanxAxis(chain.Distal, chain.Distal.Bone != null && chain.Distal.Bone.childCount > 0 ? chain.Distal.Bone.GetChild(0) : null, palmDirWorld, palmCenterWorld, isThumb, handDirWorld);
+                    }
+                }
+                else
+                {
+                    SetupPhalanxAxis(chain.Proximal, chain.Intermediate?.Bone, palmDirWorld, palmCenterWorld, isThumb, handDirWorld);
+                    SetupPhalanxAxis(chain.Intermediate, chain.Distal?.Bone, palmDirWorld, palmCenterWorld, isThumb, handDirWorld);
+                    Transform tipChild = chain.Distal?.Bone != null && chain.Distal.Bone.childCount > 0 ? chain.Distal.Bone.GetChild(0) : null;
+                    SetupPhalanxAxis(chain.Distal, tipChild, palmDirWorld, palmCenterWorld, isThumb, handDirWorld);
+                }
             }
+        }
+
+        private static void SetupPhalanxAxisFromBind(
+            PhalanxRig ph,
+            Transform nextBone,
+            Quaternion bindRotFromHand,
+            Vector3 targetCurlInHand,
+            Vector3 fallbackForwardInHand)
+        {
+            if (ph == null || ph.Bone == null) return;
+
+            Vector3 boneDirLocal;
+            if (nextBone != null && nextBone.parent == ph.Bone && nextBone.localPosition.sqrMagnitude > 1e-8f)
+                boneDirLocal = nextBone.localPosition.normalized;
+            else if (ph.Bone.localPosition.sqrMagnitude > 1e-8f)
+                boneDirLocal = (Quaternion.Inverse(ph.BindLocalRot) * ph.Bone.localPosition).normalized;
+            else
+                boneDirLocal = (Quaternion.Inverse(bindRotFromHand) * fallbackForwardInHand).normalized;
+
+            Vector3 targetLocal = (Quaternion.Inverse(bindRotFromHand) * targetCurlInHand).normalized;
+            ph.CurlAxisLocal = AnatomicalArmMath.ComputeFingerCurlAxisLocal(boneDirLocal, targetLocal);
         }
 
         private static void SetupPhalanxAxis(

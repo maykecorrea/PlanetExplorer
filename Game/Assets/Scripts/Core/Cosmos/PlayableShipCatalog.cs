@@ -114,8 +114,9 @@ namespace PlanetDiscover.Core.Cosmos
     /// </summary>
     public static class PlayableShipCatalog
     {
-        public const string DefaultShipId = "ship_falcon_light";
         public const string SovereignShipId = "ship_sovereign_cosmic";
+        public const string FalconShipId = "ship_falcon_light";
+        public const string DefaultShipId = SovereignShipId;
 
         private static readonly List<PlayableShipDefinition> Catalog = BuildCatalog();
         private static readonly Dictionary<string, PlayableShipDefinition> ById = BuildIndex(Catalog);
@@ -165,6 +166,13 @@ namespace PlanetDiscover.Core.Cosmos
                         }
                     }
                 }
+            }
+
+            // Migração automática de saves legados que caíram no XF-01 Falcon como padrão antigo: devolve a Nave-Mãe ANU principal!
+            if (!hangar.HasExplicitPilotShipSelection
+                && string.Equals(hangar.SelectedPilotShipId, FalconShipId, StringComparison.OrdinalIgnoreCase))
+            {
+                hangar.SelectedPilotShipId = SovereignShipId;
             }
 
             if (string.IsNullOrWhiteSpace(hangar.SelectedPilotShipId) || TryGetExact(hangar.SelectedPilotShipId) == null)
@@ -237,6 +245,7 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             hangar.SelectedPilotShipId = def.ShipId;
+            hangar.HasExplicitPilotShipSelection = true;
             return new PlayableShipActionResult
             {
                 Ok = true,
@@ -269,7 +278,11 @@ namespace PlanetDiscover.Core.Cosmos
             EnsureInitialized(hangar);
             if (IsUnlocked(hangar, def.ShipId))
             {
-                if (autoSelect) hangar.SelectedPilotShipId = def.ShipId;
+                if (autoSelect)
+                {
+                    hangar.SelectedPilotShipId = def.ShipId;
+                    hangar.HasExplicitPilotShipSelection = true;
+                }
                 return new PlayableShipActionResult
                 {
                     Ok = true,
@@ -312,7 +325,10 @@ namespace PlanetDiscover.Core.Cosmos
 
             hangar.UnlockedPilotShipIds.Add(def.ShipId);
             if (autoSelect)
+            {
                 hangar.SelectedPilotShipId = def.ShipId;
+                hangar.HasExplicitPilotShipSelection = true;
+            }
 
             return new PlayableShipActionResult
             {
@@ -393,7 +409,34 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 new PlayableShipDefinition
                 {
-                    ShipId = DefaultShipId,
+                    ShipId = SovereignShipId,
+                    Callsign = "ANU-00",
+                    NamePt = "Nave-Mãe ANU · Soberana",
+                    NameEn = "ANU Mothership · Sovereign",
+                    RoleTagPt = "NAVE PRINCIPAL DE ANU · CAPITÂNIA",
+                    RoleTagEn = "ANU PRINCIPAL FLAGSHIP · MOTHERSHIP",
+                    BriefingPt = "Nave-Mãe principal da Aliança ANU equipada com 4 turbinas iônicas vetoriais, escudos prismáticos reforçados, arsenal clássico de 7 sistemas e reator de dobra quântica.",
+                    BriefingEn = "Principal ANU Alliance Mothership outfitted with quad vector ion thrusters, reinforced prismatic shielding, classic 7-system arsenal, and quantum warp core.",
+                    ShipClass = PlayableShipClass.CosmicFlagship,
+                    Rarity = EquipmentRarityTier.Normal,
+                    Tier = 1,
+                    UnlockedByDefault = true,
+                    ModelResourcePath = "Models/Ships/ship_cosmic_base",
+                    PbrTexturePrefix = "Textures/Ships/ship_cosmic_base",
+                    PortraitResourcePath = "Textures/UI/Ships/ship_sovereign_cosmic",
+                    OrientationMode = ShipModelOrientationMode.NormalizeIdentity,
+                    StageTargetRadius = 1.92f,
+                    FlightVisualRadius = 3.25f,
+                    HangarPadScaleMeters = 4.65f,
+                    AccentR = 0.98f, AccentG = 0.78f, AccentB = 0.28f,
+                    AttackMult = 1.08f, DefenseMult = 1.12f, HullHpMult = 1.14f, ShieldMult = 1.16f,
+                    EnergyMult = 1.08f, SpeedMult = 1.00f, AgilityMult = 1.00f, WarpMult = 1.12f, RegenMult = 1.10f,
+                    BonusCritChance = 0.02f,
+                    RatingSpeed = 66, RatingMobility = 68, RatingFirepower = 72, RatingArmor = 76, RatingShield = 78, RatingWarp = 76
+                },
+                new PlayableShipDefinition
+                {
+                    ShipId = FalconShipId,
                     Callsign = "XF-01",
                     NamePt = "Falcon · Caça Estelar Leve",
                     NameEn = "Falcon · Light Starfighter",
@@ -417,33 +460,6 @@ namespace PlanetDiscover.Core.Cosmos
                     EnergyMult = 1.04f, SpeedMult = 1.14f, AgilityMult = 1.24f, WarpMult = 1.04f, RegenMult = 1.00f,
                     BonusCritChance = 0.03f,
                     RatingSpeed = 76, RatingMobility = 84, RatingFirepower = 64, RatingArmor = 56, RatingShield = 62, RatingWarp = 68
-                },
-                new PlayableShipDefinition
-                {
-                    ShipId = SovereignShipId,
-                    Callsign = "ANU-00",
-                    NamePt = "Soberana · Cruzador Cósmico",
-                    NameEn = "Sovereign · Cosmic Cruiser",
-                    RoleTagPt = "NAVE CAPITÂNIA · EQUILIBRADA",
-                    RoleTagEn = "FLAGSHIP CRUISER · BALANCED",
-                    BriefingPt = "Nave-Mãe de assalto cósmico equipada com 4 turbinas iônicas vetoriais, escudos prismáticos reforçados e reator de dobra de longo alcance.",
-                    BriefingEn = "Cosmic assault flagship outfitted with quad vector ion thrusters, reinforced prismatic shielding, and long-range quantum warp core.",
-                    ShipClass = PlayableShipClass.CosmicFlagship,
-                    Rarity = EquipmentRarityTier.Normal,
-                    Tier = 1,
-                    UnlockedByDefault = true,
-                    ModelResourcePath = "Models/Ships/ship_cosmic_base",
-                    PbrTexturePrefix = "Textures/Ships/ship_cosmic_base",
-                    PortraitResourcePath = "Textures/UI/Ships/ship_sovereign_cosmic",
-                    OrientationMode = ShipModelOrientationMode.NormalizeIdentity,
-                    StageTargetRadius = 1.92f,
-                    FlightVisualRadius = 3.25f,
-                    HangarPadScaleMeters = 4.65f,
-                    AccentR = 0.98f, AccentG = 0.78f, AccentB = 0.28f,
-                    AttackMult = 1.08f, DefenseMult = 1.12f, HullHpMult = 1.14f, ShieldMult = 1.16f,
-                    EnergyMult = 1.08f, SpeedMult = 1.00f, AgilityMult = 1.00f, WarpMult = 1.12f, RegenMult = 1.10f,
-                    BonusCritChance = 0.02f,
-                    RatingSpeed = 66, RatingMobility = 68, RatingFirepower = 72, RatingArmor = 76, RatingShield = 78, RatingWarp = 76
                 },
                 new PlayableShipDefinition
                 {

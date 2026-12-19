@@ -488,5 +488,79 @@ namespace PlanetDiscover.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(lightCenter);
             }
         }
+
+        [Test]
+        public void PartnerEnigmaDialogueBar_UsesNewAaaGlobalCosmicTheme_FramelessPortrait_AndNamePlate()
+        {
+            var go = new UnityEngine.GameObject("PartnerEnigmaDialogueAaaTest");
+            try
+            {
+                var modal = go.AddComponent<PlanetDiscover.Presentation.UI.PillarSymbolChoiceModal>();
+                modal.ShowPartnerLine(KharDunPillarPuzzleData.PartnerLine, 3.4f, () => { });
+
+                Assert.IsTrue(modal.IsDialogueShowing, "A barra de diálogo do Valerius deve ficar ativa ao resolver o enigma.");
+                Assert.IsNotNull(modal.Canvas);
+
+                var partnerRoot = modal.Canvas.transform.Find("PartnerLine");
+                Assert.IsNotNull(partnerRoot, "Raiz PartnerLine deve existir.");
+                Assert.IsNotNull(partnerRoot.GetComponent<UnityEngine.CanvasGroup>(), "CanvasGroup cinematográfico para fade-in AAA.");
+
+                var dialogueBox = partnerRoot.Find("DialogueBox");
+                Assert.IsNotNull(dialogueBox, "Nova barra DialogueBox no padrão PartyDialogueBoxPanel deve existir.");
+                Assert.IsNotNull(dialogueBox.Find("GlobalChat_BodyBg"), "Fundo cósmico-obsidiana AAA deve estar aplicado.");
+                Assert.IsNotNull(dialogueBox.Find("GlobalChat_CosmicFrameArt"), "Moldura 9-slice AAA dialogue_balloon_cosmic_frame deve estar aplicada.");
+                Assert.IsNotNull(dialogueBox.Find("GlobalChat_TopCrestAAA"), "Crista estelar AAA dialogue_top_crest_aaa deve coroar a barra.");
+
+                var namePlate = dialogueBox.Find("NamePlate");
+                Assert.IsNotNull(namePlate, "Placa flutuante NamePlate obsidiana-ouro deve existir.");
+                var nameText = namePlate.Find("Name")?.GetComponent<UnityEngine.UI.Text>();
+                Assert.IsNotNull(nameText);
+                StringAssert.Contains("Valerius", nameText.text);
+
+                var lineText = dialogueBox.Find("Line")?.GetComponent<UnityEngine.UI.Text>();
+                Assert.IsNotNull(lineText);
+                StringAssert.Contains("Deixa que eu resolvo", lineText.text);
+
+                var portrait = dialogueBox.Find("PortraitLeft");
+                Assert.IsNotNull(portrait, "Retrato frameless do Valerius à esquerda deve existir.");
+                Assert.AreEqual(0, portrait.GetComponentsInChildren<UnityEngine.UI.Image>(true).Length,
+                    "Retrato do Valerius deve ser sem moldura/quadro (regra PartyDialogueBoxPanel).");
+                var raw = portrait.GetComponentInChildren<UnityEngine.UI.RawImage>(true);
+                Assert.IsNotNull(raw);
+                Assert.IsNotNull(raw.texture, "Retrato 2D oficial do Valerius Korr deve estar carregado.");
+
+                var hints = dialogueBox.Find("Hints");
+                Assert.IsNotNull(hints, "Barra de keycaps F/Clique deve existir.");
+                Assert.IsNotNull(hints.Find("Key_F"), "Keycap [F] deve existir.");
+                Assert.IsNotNull(hints.Find("Key_Clique"), "Keycap [Clique] deve existir.");
+
+                modal.Close();
+                Assert.IsFalse(modal.IsDialogueShowing, "Close() deve encerrar a barra de diálogo limpa.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void KharDunToastBanner_ContextualPalette_DistinguishesEnigmaStates()
+        {
+            PlanetDiscover.Presentation.KharDunSceneRuntimeController.ResolveToastVisualPalette(
+                "Os 4 Pilares ressoam em verde!", out var greenAccent, out _);
+            Assert.Greater(greenAccent.g, greenAccent.r, "Toast dos 4 pilares verdes deve pulsar em esmeralda.");
+
+            PlanetDiscover.Presentation.KharDunSceneRuntimeController.ResolveToastVisualPalette(
+                "COMBINAÇÃO ERRADA! A caverna sangra em vermelho — os mortos se levantam!", out var redAccent, out _);
+            Assert.AreEqual(PlanetDiscover.Presentation.UI.GlobalCosmicChatTheme.BossAccentCrimson, redAccent);
+
+            PlanetDiscover.Presentation.KharDunSceneRuntimeController.ResolveToastVisualPalette(
+                "Valerius gira os pilares um a um: [C] → [◇] → [^^] → [C*].", out var goldAccent, out _);
+            Assert.AreEqual(PlanetDiscover.Presentation.UI.GlobalCosmicChatTheme.MentorAccentGold, goldAccent);
+
+            PlanetDiscover.Presentation.KharDunSceneRuntimeController.ResolveToastVisualPalette(
+                "Mensagem padrão de exploração.", out var cyanAccent, out _);
+            Assert.AreEqual(PlanetDiscover.Presentation.UI.GlobalCosmicChatTheme.HeroAccentCyan, cyanAccent);
+        }
     }
 }

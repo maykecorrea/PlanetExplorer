@@ -59,10 +59,23 @@ namespace PlanetDiscover.Presentation
         /// Clip do golpe básico da arma para o passo visual, por gênero. Ignora candidatos ausentes/inutilizáveis e tenta
         /// os demais passos do mesmo conjunto; null quando nenhum clip da arma está disponível (o chamador usa o fallback).
         /// </summary>
-        public string ResolveWeaponComboClipForBasic(WeaponKind kind, bool twoHanded, int visualStep)
+        public string ResolveWeaponComboClipForBasic(WeaponKind kind, bool twoHanded, int visualStep, string weaponPathOrId = null)
         {
             bool isFemale = ResolveEffectiveIsFemale();
-            var category = WeaponMotionStyleCatalog.CategoryFor(kind, twoHanded, _gunFamily);
+            string resolvedPath = weaponPathOrId;
+            if (string.IsNullOrEmpty(resolvedPath))
+            {
+                var wc = _cachedWeaponController
+                    ?? GetComponent<CharacterWeaponAttachmentController>()
+                    ?? GetComponentInChildren<CharacterWeaponAttachmentController>()
+                    ?? GetComponentInParent<CharacterWeaponAttachmentController>();
+                if (wc != null)
+                {
+                    _cachedWeaponController = wc;
+                    resolvedPath = wc.ActiveRightModelPath;
+                }
+            }
+            var category = WeaponMotionStyleCatalog.CategoryFor(kind, twoHanded, _gunFamily, resolvedPath);
             var clips = WeaponMotionStyleCatalog.GetWeaponComboClips(category, isFemale);
             return PickFirstLoadableFrom(clips, visualStep);
         }

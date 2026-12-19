@@ -98,6 +98,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private float _cosmicOverviewBlend;
 
         private readonly List<RuntimeStation> _stations = new List<RuntimeStation>();
+        private readonly List<Transform> _npcBodyTransforms = new List<Transform>();
+        private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _npcBodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(32);
         private RuntimeStation _nearestStation;
         private List<AureaNexoContractOffer> _contracts;
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
@@ -503,10 +505,14 @@ namespace PlanetDiscover.Presentation.AureaNexo
             LastAssetLoadReport = _loader.PopulateSlots(_dropInSlotsRoot.transform, slots, addColliders: true);
 
             _stations.Clear();
+            _npcBodyTransforms.Clear();
             for (int i = 0; i < LastAssetLoadReport.Slots.Count; i++)
             {
                 var ps = LastAssetLoadReport.Slots[i];
-                if (!ps.Spec.IsInteractable || ps.RootObject == null) continue;
+                if (ps.RootObject == null) continue;
+                if (ps.Spec.Category == AureaNexoAssetCategory.Npc)
+                    _npcBodyTransforms.Add(ps.RootObject.transform);
+                if (!ps.Spec.IsInteractable) continue;
 
                 var comp = ps.RootObject.AddComponent<AureaNexoInteractableStation>();
                 comp.SlotId = ps.Spec.SlotId;
@@ -672,6 +678,36 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 float nx = cur.x + dir.x * speed * dt;
                 float nz = cur.z + dir.z * speed * dt;
                 AureaNexoWorldData.ClampWalkablePosition(cur.x, cur.z, nx, nz, out float cx, out float cz, out float fy);
+                if (_npcBodyTransforms.Count > 0)
+                {
+                    _npcBodyScratch.Clear();
+                    for (int n = 0; n < _npcBodyTransforms.Count; n++)
+                    {
+                        var npcTr = _npcBodyTransforms[n];
+                        if (npcTr == null || !npcTr.gameObject.activeInHierarchy) continue;
+                        Vector3 np = npcTr.position;
+                        if (Mathf.Abs(np.y - cur.y) > 2.5f) continue;
+                        _npcBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(
+                            np.x, np.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.NpcBodyRadius, movable: false, weight: 0f));
+                    }
+                    if (_npcBodyScratch.Count > 0)
+                    {
+                        if (PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ResolveMoveWithCircularSlide(
+                                cur.x, cur.z, cx, cz,
+                                PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius,
+                                _npcBodyScratch, out float sx, out float sz))
+                        {
+                            AureaNexoWorldData.ClampWalkablePosition(cur.x, cur.z, sx, sz, out cx, out cz, out fy);
+                        }
+                        if (PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.StepPenetratesAny(
+                                cur.x, cur.z, cx, cz,
+                                PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, _npcBodyScratch))
+                        {
+                            cx = cur.x;
+                            cz = cur.z;
+                        }
+                    }
+                }
                 _floorY = Mathf.Lerp(_floorY, fy, 1f - Mathf.Exp(-18f * dt));
                 Vector3 nextPos = new Vector3(cx, _floorY + footOff + _jumpOffsetY, cz);
                 worldDelta = nextPos - cur;
@@ -747,14 +783,28 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 _cosmicOverviewYaw += 3.8f * dt;
         }
 
+        private float _smartPitchLiftDeg;
+        private float _smartCamDist = float.NaN;
+        private readonly Transform[] _camIgnore = new Transform[1];
+
         private void UpdateCamera(float dt)
         {
             if (MainCamera == null || _heroActor == null) return;
             _cosmicOverviewBlend = Mathf.MoveTowards(_cosmicOverviewBlend, IsCosmicOverviewActive ? 1f : 0f, dt * 1.4f);
 
             Vector3 heroPivot = _heroActor.position + Vector3.up * 1.65f;
-            Quaternion orbitRot = Quaternion.Euler(OrbitPitchDegrees, OrbitYawDegrees, 0f);
-            Vector3 heroCamPos = heroPivot + orbitRot * (Vector3.back * OrbitDistanceMeters);
+            _camIgnore[0] = _heroActor;
+            CameraCollisionRules.ResolveSmartCameraPose(
+                _heroActor.position, OrbitYawDegrees, OrbitPitchDegrees, OrbitDistanceMeters, 2.2f, _camIgnore,
+                out float smartPitch, out float smartDist);
+            float targetLift = Mathf.Max(0f, smartPitch - OrbitPitchDegrees);
+            _smartPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, targetLift, dt);
+            _smartCamDist = float.IsNaN(_smartCamDist)
+                ? smartDist
+                : CameraCollisionRules.SmoothDistance(_smartCamDist, smartDist, dt);
+            float effPitch = Mathf.Clamp(OrbitPitchDegrees + _smartPitchLiftDeg, 4f, CameraCollisionRules.MaxSmartPitchDegrees);
+            Quaternion orbitRot = Quaternion.Euler(effPitch, OrbitYawDegrees, 0f);
+            Vector3 heroCamPos = heroPivot + orbitRot * (Vector3.back * _smartCamDist);
             Quaternion heroCamRot = Quaternion.LookRotation((heroPivot - heroCamPos).normalized, Vector3.up);
 
             // Pose Vista Cósmica Estelar elevada revelando o Grande Círculo e as Ruas em Estrela de 8 Pontas!

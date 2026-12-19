@@ -57,6 +57,7 @@ namespace PlanetDiscover.Backend
         public bool IsOnline => !string.IsNullOrEmpty(_playToken);
         public string ActivePlayToken => _playToken;
         public string ActiveRemoteAccountId => _activeRemoteAccountId;
+        public string ActiveRemoteEmail => _remoteEmail;
         public string ActiveApiBaseUrl => _api != null ? _api.BaseUrl : BackendEndpointConfig.DefaultProductionApiUrl;
         public string LastModeMessage { get; private set; } = "";
 

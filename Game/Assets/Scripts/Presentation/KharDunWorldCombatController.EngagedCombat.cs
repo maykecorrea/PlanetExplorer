@@ -85,15 +85,18 @@ namespace PlanetDiscover.Presentation
             WorldEnemy best = null;
             float bestDist = float.MaxValue;
             float radius = EngagedCombatRules.RadiusMeters;
-            Vector2 hp = Flat2(HeroPos);
+            Vector3 heroPos = HeroPos;
+            Vector2 hp = Flat2(heroPos);
             for (int i = -1; i < _enemies.Count; i++)
             {
                 var e = i < 0 ? _boss : _enemies[i];
                 if (e == null || !IsTargetable(e) || e == _engagedBlacklisted) continue;
                 if (e.IsBoss && !_bossEngaged) continue;
                 if (e.State == EnemyState.Return) continue; // voltando ao ponto de origem (leash)
-                float d = AutoCombatRules.SurfaceDistance(hp, Flat2(EnemyPos(e)), TargetBodyRadius(e));
+                Vector3 ep = EnemyPos(e);
+                float d = AutoCombatRules.SurfaceDistance(hp, Flat2(ep), TargetBodyRadius(e));
                 if (!EngagedCombatRules.IsWithinRadius(d, radius) || d >= bestDist) continue;
+                if (!HasClearAttackLineOfSight(heroPos, ep, _scene != null ? _scene.HeroTransform : null, e.T)) continue;
                 bestDist = d; best = e;
             }
             return best;

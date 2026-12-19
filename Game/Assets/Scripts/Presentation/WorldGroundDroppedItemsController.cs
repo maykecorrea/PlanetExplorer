@@ -301,10 +301,10 @@ namespace PlanetDiscover.Presentation
         private const float CollectFlightDuration = 0.18f;
 
         private GameObject _ringGo;
-        private GameObject _beamGo;
+        private ParticleSystem _rarityMotes;
         private Light _glowLight;
         private Material _ownedRingMat;
-        private Material _ownedBeamMat;
+        private Material _ownedMotesMat;
         private Color _accentColor = Color.white;
         private float _phase;
         private float _baseRingRadius = 0.42f;
@@ -423,7 +423,7 @@ namespace PlanetDiscover.Presentation
 
             var col = GetComponent<Collider>();
             if (col != null) col.enabled = false;
-            if (_beamGo != null) _beamGo.SetActive(false);
+            if (_rarityMotes != null) _rarityMotes.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             if (_ringGo != null) _ringGo.SetActive(false);
             if (_glowLight != null) _glowLight.enabled = false;
 
@@ -449,17 +449,20 @@ namespace PlanetDiscover.Presentation
                 ?? Shader.Find("Sprites/Default")
                 ?? Shader.Find("Standard");
 
-            _ringGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            // 1) Halo raso radial suave no chão (substitui cilindro rígido)
+            _ringGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
             _ringGo.name = "GroundDropRarityRing";
             _ringGo.transform.SetParent(transform, false);
-            _ringGo.transform.localPosition = new Vector3(0f, 0.015f, 0f);
-            _ringGo.transform.localScale = new Vector3(ringRadius * 2f, 0.008f, ringRadius * 2f);
+            _ringGo.transform.localPosition = new Vector3(0f, 0.020f, 0f);
+            _ringGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            float haloDiameter = Mathf.Max(0.58f, ringRadius * 2.15f);
+            _ringGo.transform.localScale = new Vector3(haloDiameter, haloDiameter, 1f);
             Item3DMockFactory.StripPhysicsComponents(_ringGo);
 
-            _ownedRingMat = CreateAdditiveMaterial(
+            _ownedRingMat = WorldLootDrop3D.CreateSoftParticleMaterial(
                 unlit,
                 "PD_GroundDropRing_" + DropId,
-                new Color(color.r, color.g, color.b, Mathf.Clamp(0.24f * intensity, 0.14f, 0.42f)));
+                new Color(color.r, color.g, color.b, Mathf.Clamp(0.22f * intensity, 0.14f, 0.34f)));
             var ringMr = _ringGo.GetComponent<MeshRenderer>();
             if (ringMr != null)
             {
@@ -468,51 +471,110 @@ namespace PlanetDiscover.Presentation
                 ringMr.receiveShadows = false;
             }
 
-            _beamGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            _beamGo.name = "GroundDropRarityBeam";
-            _beamGo.transform.SetParent(transform, false);
-            _beamGo.transform.localPosition = new Vector3(0f, beamHeight * 0.5f, 0f);
-            _beamGo.transform.localScale = new Vector3(beamRadius, beamHeight * 0.5f, beamRadius);
-            Item3DMockFactory.StripPhysicsComponents(_beamGo);
+            // 2) Partículas suaves subindo e sumindo na cor da raridade do drop (sem pilar rígido)
+            var motesGo = new GameObject("GroundDropRaritySoftMotes");
+            motesGo.transform.SetParent(transform, false);
+            motesGo.transform.localPosition = new Vector3(0f, 0.08f, 0f);
+            _rarityMotes = motesGo.AddComponent<ParticleSystem>();
 
-            float beamAlpha = Mathf.Clamp(0.18f * intensity, 0.08f, 0.36f);
-            Color beamCol = new Color(color.r, color.g, color.b, beamAlpha);
-            if (intensity >= 0.60f) beamCol = EnchantedLookRules.MagicAdditive(beamCol, beamAlpha);
-            _ownedBeamMat = CreateAdditiveMaterial(unlit, "PD_GroundDropBeam_" + DropId, beamCol);
-            var beamMr = _beamGo.GetComponent<MeshRenderer>();
-            if (beamMr != null)
+            float rarityBoost = Mathf.Clamp01((intensity - 0.35f) / 0.90f);
+            var main = _rarityMotes.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(
+                Mathf.Lerp(1.25f, 1.65f, rarityBoost),
+                Mathf.Lerp(1.85f, 2.45f, rarityBoost));
+            main.startSpeed = new ParticleSystem.MinMaxCurve(
+                Mathf.Lerp(0.32f, 0.48f, rarityBoost),
+                Mathf.Lerp(0.58f, 0.92f, rarityBoost));
+            main.startSize = new ParticleSystem.MinMaxCurve(
+                Mathf.Lerp(0.055f, 0.075f, rarityBoost),
+                Mathf.Lerp(0.115f, 0.165f, rarityBoost));
+            main.gravityModifier = -0.04f;
+            main.maxParticles = Mathf.RoundToInt(Mathf.Lerp(16f, 38f, rarityBoost));
+
+            Color softBright = Color.Lerp(color, Color.white, 0.32f);
+            Color softRich = new Color(color.r, color.g, color.b, 1f);
+            main.startColor = new ParticleSystem.MinMaxGradient(softBright, softRich);
+
+            var emission = _rarityMotes.emission;
+            emission.enabled = true;
+            emission.rateOverTime = Mathf.Lerp(5.5f, 14.5f, rarityBoost);
+
+            var shape = _rarityMotes.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = Mathf.Clamp(ringRadius * 0.72f, 0.18f, 0.42f);
+            shape.radiusThickness = 0.85f;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+
+            var colLife = _rarityMotes.colorOverLifetime;
+            colLife.enabled = true;
+            float peakAlpha = Mathf.Lerp(0.46f, 0.72f, rarityBoost);
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(softBright, 0.00f),
+                    new GradientColorKey(softRich, 0.42f),
+                    new GradientColorKey(color, 1.00f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.00f, 0.00f),
+                    new GradientAlphaKey(peakAlpha, 0.20f),
+                    new GradientAlphaKey(peakAlpha * 0.62f, 0.62f),
+                    new GradientAlphaKey(0.00f, 1.00f)
+                });
+            colLife.color = new ParticleSystem.MinMaxGradient(grad);
+
+            var sizeLife = _rarityMotes.sizeOverLifetime;
+            sizeLife.enabled = true;
+            var sizeCurve = new AnimationCurve(
+                new Keyframe(0.00f, 0.25f),
+                new Keyframe(0.24f, 1.00f),
+                new Keyframe(0.72f, 0.62f),
+                new Keyframe(1.00f, 0.05f));
+            sizeLife.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
+
+            var noise = _rarityMotes.noise;
+            noise.enabled = true;
+            noise.strength = 0.14f;
+            noise.frequency = 1.05f;
+            noise.scrollSpeed = 0.35f;
+            noise.damping = true;
+
+            Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                ?? Shader.Find("Particles/Standard Unlit")
+                ?? Shader.Find("Sprites/Default")
+                ?? unlit;
+            _ownedMotesMat = WorldLootDrop3D.CreateSoftParticleMaterial(
+                particleShader,
+                "PD_GroundDropMotes_" + DropId,
+                Color.white);
+            var psr = motesGo.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
             {
-                beamMr.sharedMaterial = _ownedBeamMat;
-                beamMr.shadowCastingMode = ShadowCastingMode.Off;
-                beamMr.receiveShadows = false;
+                psr.renderMode = ParticleSystemRenderMode.Billboard;
+                psr.sharedMaterial = _ownedMotesMat;
+                psr.shadowCastingMode = ShadowCastingMode.Off;
+                psr.receiveShadows = false;
+                psr.sortingFudge = -0.15f;
             }
 
             if (intensity >= 0.60f)
             {
                 var lightGo = new GameObject("GroundDropGlowLight");
                 lightGo.transform.SetParent(transform, false);
-                lightGo.transform.localPosition = new Vector3(0f, 0.45f, 0f);
+                lightGo.transform.localPosition = new Vector3(0f, 0.42f, 0f);
                 _glowLight = lightGo.AddComponent<Light>();
                 _glowLight.type = LightType.Point;
                 _glowLight.color = color;
-                _glowLight.range = Mathf.Lerp(2.2f, 4.2f, Mathf.Clamp01(intensity - 0.3f));
-                _glowLight.intensity = Mathf.Lerp(0.8f, 2.2f, Mathf.Clamp01(intensity));
+                _glowLight.range = Mathf.Lerp(1.8f, 3.4f, Mathf.Clamp01(intensity - 0.3f));
+                _glowLight.intensity = Mathf.Lerp(0.55f, 1.35f, Mathf.Clamp01(intensity));
                 _glowLight.shadows = LightShadows.None;
             }
-        }
-
-        private static Material CreateAdditiveMaterial(Shader shader, string matName, Color color)
-        {
-            var mat = new Material(shader) { name = matName, hideFlags = HideFlags.HideAndDontSave };
-            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)BlendMode.One);
-            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
-            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.renderQueue = 3015;
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
-            return mat;
         }
 
         private void Update()
@@ -561,21 +623,19 @@ namespace PlanetDiscover.Presentation
 
             if (_ringGo != null)
             {
-                float pulse = 1f + Mathf.Sin(t * 3.1f) * 0.08f;
-                Vector3 baseS = _ringGo.transform.localScale;
-                _ringGo.transform.localRotation = Quaternion.Euler(0f, t * 28f, 0f);
-                float diameter = _baseRingRadius * 2f * pulse;
-                _ringGo.transform.localScale = new Vector3(diameter, baseS.y, diameter);
+                float pulse = 1f + Mathf.Sin(t * 2.6f) * 0.07f;
+                float diameter = Mathf.Max(0.58f, _baseRingRadius * 2.15f) * pulse;
+                _ringGo.transform.localScale = new Vector3(diameter, diameter, 1f);
             }
 
             if (_glowLight != null)
-                _glowLight.intensity = 1.25f * (0.88f + 0.14f * Mathf.Sin(t * 3.4f));
+                _glowLight.intensity = 0.95f * (0.88f + 0.12f * Mathf.Sin(t * 3.0f));
         }
 
         private void OnDestroy()
         {
             DestroyOwnedMaterial(ref _ownedRingMat);
-            DestroyOwnedMaterial(ref _ownedBeamMat);
+            DestroyOwnedMaterial(ref _ownedMotesMat);
         }
 
         private static void DestroyOwnedMaterial(ref Material mat)
