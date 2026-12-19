@@ -609,6 +609,18 @@ button {
 }
 .portal-update-pill:hover { filter: brightness(1.1); }
 
+.portal-ver-chip {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: rgba(186, 210, 228, 0.72);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.20);
+  background: rgba(8, 15, 26, 0.55);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
 .portal-update-banner {
   position: relative;
   display: flex;
@@ -1203,6 +1215,20 @@ button {
 .shield-svg {
   color: var(--status-green);
   flex-shrink: 0;
+}
+
+.ready-shield-row.is-checking {
+  color: #7DD3FC;
+}
+.ready-shield-row.is-checking .shield-svg {
+  color: var(--cyan-ethereal);
+}
+
+.ready-shield-row.is-warning {
+  color: #FCD34D;
+}
+.ready-shield-row.is-warning .shield-svg {
+  color: var(--status-amber);
 }
 
 .inline-error {

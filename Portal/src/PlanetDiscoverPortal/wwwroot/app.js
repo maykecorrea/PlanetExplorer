@@ -203,6 +203,7 @@
   };
 
   let snapshot = isWebView ? null : PREVIEW_SNAPSHOT;
+  const pendingGameStates = {};
   let selectedGameId = 'planet-discover';
   let activeTopView = 'home';
   let activeSubFilter = 'all';
@@ -702,8 +703,11 @@
     btn.disabled = false;
     cancelBtn.classList.add('hidden');
     progBox.classList.add('hidden');
-    shieldRow.classList.remove('hidden');
+    shieldRow.classList.remove('hidden', 'is-checking', 'is-warning');
     isGameRunning = false;
+
+    const refreshBtnEl = $('refreshTopBtn');
+    if (refreshBtnEl) refreshBtnEl.classList.toggle('spinning', !!st.isCheckingUpdate);
 
     const isOffline = st.state === 'offline' || (st.statusText && st.statusText.toLowerCase().includes('manutenção'));
     srvDot.className = 'dot-status ' + (isOffline ? 'offline' : 'online');
@@ -765,8 +769,18 @@
         playUiSfx('play');
         post('play', { gameId: game.id, minimizeOnPlay: !!prefs.minimizeOnPlay });
       };
-      statusHint.textContent = 'Pronto para jogar';
-      shieldRow.title = `Versão ${st.installedVersion || 'atual'} validada com integridade Delta SHA-256`;
+      if (st.isCheckingUpdate) {
+        shieldRow.classList.add('is-checking');
+        statusHint.textContent = 'Verificando atualizações...';
+        shieldRow.title = 'Consultando servidor oficial de atualizações...';
+      } else if (st.updateCheckFailed) {
+        shieldRow.classList.add('is-warning');
+        statusHint.textContent = st.statusText || 'Sem conexão para verificar atualizações — clique em ↻';
+        shieldRow.title = st.statusText || 'Falha ao consultar atualizações no GitHub Releases';
+      } else {
+        statusHint.textContent = 'Pronto para jogar';
+        shieldRow.title = `Versão ${st.installedVersion || 'atual'} validada com integridade Delta SHA-256`;
+      }
     } else if (st.state === 'playing') {
       isGameRunning = true;
       btn.classList.add('state-running');
@@ -841,7 +855,9 @@
     $('drawerRemoteVer').textContent = st.remoteVersion ? `v${st.remoteVersion}` : '—';
     $('drawerTotalSize').textContent = fmtBytes(st.totalGameBytes);
     $('drawerDeltaSize').textContent = st.state === 'ready' ? '0 MB (Atualizado)' : fmtBytes(st.deltaDownloadBytes);
+    const pVerText = `Portal v${snapshot?.portalVersion || '1.0.0'}`;
     $('portalVersionFoot').textContent = `Portal Éter Partido v${snapshot?.portalVersion || '1.0.0'}`;
+    if ($('portalVerChip')) $('portalVerChip').textContent = pVerText;
 
     const req = game.minRequirements || {};
     $('reqList').innerHTML = `
@@ -1714,11 +1730,20 @@
       }
       if (msg.type === 'snapshot') {
         snapshot = msg.payload;
+        snapshot.states = snapshot.states || {};
+        for (const gid of Object.keys(pendingGameStates)) {
+          if (!snapshot.states[gid]) snapshot.states[gid] = pendingGameStates[gid];
+          delete pendingGameStates[gid];
+        }
         if (!selectedGameId && snapshot.catalog?.games?.length) {
           selectedGameId = snapshot.catalog.games[0].id;
         }
         renderAll();
-      } else if (msg.type === 'gameState' && snapshot) {
+      } else if (msg.type === 'gameState' && msg.payload?.gameId) {
+        if (!snapshot) {
+          pendingGameStates[msg.payload.gameId] = msg.payload;
+          return;
+        }
         snapshot.states = snapshot.states || {};
         snapshot.states[msg.payload.gameId] = msg.payload;
         renderFavoritesDock();

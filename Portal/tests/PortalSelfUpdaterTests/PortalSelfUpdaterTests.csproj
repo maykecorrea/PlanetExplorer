@@ -10,6 +10,10 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="..\..\src\PlanetDiscoverPortal\Models\PortalModels.cs" Link="PortalModels.cs" />
+    <Compile Include="..\..\src\PlanetDiscoverPortal\Services\ContentDefinedChunker.cs" Link="ContentDefinedChunker.cs" />
+    <Compile Include="..\..\src\PlanetDiscoverPortal\Services\DeltaPatchEngine.cs" Link="DeltaPatchEngine.cs" />
+    <Compile Include="..\..\src\PlanetDiscoverPortal\Services\PortalConfigStore.cs" Link="PortalConfigStore.cs" />
     <Compile Include="..\..\src\PlanetDiscoverPortal\Services\PortalSelfUpdater.cs" Link="PortalSelfUpdater.cs" />
+    <Compile Include="..\..\src\PlanetDiscoverPortal\Services\PortalCoordinator.cs" Link="PortalCoordinator.cs" />
   </ItemGroup>
 </Project>

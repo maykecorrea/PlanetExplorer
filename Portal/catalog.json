@@ -15,7 +15,7 @@
       "accentColor": "#1CE1B5",
       "secondaryColor": "#D4AF37",
       "badge": "DESTAQUE",
-      "manifestUrl": "https://github.com/maykecorrea/PlanetDiscover-Releases/releases/download/game-win64-latest/manifest.json",
+      "manifestUrl": "https://github.com/maykecorrea/PlanetDiscover-Releases/releases/download/game-win64-latest/manifest.v2.json",
       "executableRelativePath": "PlanetDiscover.exe",
       "defaultFolderName": "PlanetDiscover",
       "minRequirements": {

@@ -81,6 +81,8 @@ public partial class MainWindow : Window
         SourceInitialized += OnSourceInitialized;
         StateChanged += OnWindowStateChanged;
         Loaded += OnWindowLoaded;
+        Activated += (_, _) => _ = _coordinator.OnWindowActivatedAsync();
+        Closed += (_, _) => _coordinator.Dispose();
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -187,7 +189,7 @@ public partial class MainWindow : Window
         string wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
         core.SetVirtualHostNameToFolderMapping("portal.local", wwwroot, CoreWebView2HostResourceAccessKind.Allow);
         core.WebMessageReceived += OnWebMessageReceived;
-        core.NavigationCompleted += async (_, _) => await _coordinator.InitializeAsync();
+        core.NavigationCompleted += async (_, _) => await _coordinator.EnsureInitializedAsync();
         core.Navigate("https://portal.local/index.html");
     }
 
@@ -205,6 +207,7 @@ public partial class MainWindow : Window
                 case "ready":
                     SendEventToWebView("snapshot", _coordinator.GetFullSnapshotPayload());
                     SendEventToWebView("windowState", new { maximized = WindowState == WindowState.Maximized });
+                    _ = _coordinator.EnsureInitializedAsync();
                     _ = PushAccountStateAsync();
                     break;
                 case "windowDrag":
@@ -233,7 +236,7 @@ public partial class MainWindow : Window
                     Dispatcher.BeginInvoke(Close);
                     break;
                 case "refresh":
-                    _ = _coordinator.RefreshAllAsync();
+                    _ = _coordinator.RefreshAllAsync(userInitiated: true);
                     if (_accountService.HasSavedToken) _ = PushAccountStateAsync();
                     break;
                 case "updatePortal":

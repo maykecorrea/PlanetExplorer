@@ -12,10 +12,17 @@ public sealed class PortalConfigStore
     public string SettingsPath { get; }
     public PortalSettings Settings { get; private set; }
 
-    public PortalConfigStore()
+    public PortalConfigStore(string? customAppDataDir = null)
     {
-        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        AppDataDir = Path.Combine(localAppData, "PlanetDiscoverPortal");
+        if (!string.IsNullOrWhiteSpace(customAppDataDir))
+        {
+            AppDataDir = customAppDataDir;
+        }
+        else
+        {
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            AppDataDir = Path.Combine(localAppData, "PlanetDiscoverPortal");
+        }
         SettingsPath = Path.Combine(AppDataDir, "portal_settings.json");
         Directory.CreateDirectory(AppDataDir);
         Settings = Load();

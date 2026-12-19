@@ -214,7 +214,9 @@ jobs:
           $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path "Portal/out/portal-version.json" -Encoding UTF8
           Write-Host "[Manifest] Gerado portal-version.json para $repo@$versionTag (Setup=$setupSize B, Portable=$portableSize B)."
 
-      - name: Upload Portal Artifacts
+      - name: Upload Portal Artifacts (non-main branch artifact only)
+        if: github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: portal-installer-win64

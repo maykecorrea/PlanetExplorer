@@ -425,8 +425,262 @@ await RunTest("CI build-portal.yml & app.js static anti-regression guardrails", 
     string appJs = File.ReadAllText(appJsPath);
     Assert(!appJs.Contains("pState === 'error' ||"), "app.js portalNeedsUpdate must NEVER hijack Play button on Portal update error");
     Assert(appJs.Contains("post('dismissPortalUpdate')"), "app.js error banner must wire dismissPortalUpdate");
+    Assert(appJs.Contains("st.isCheckingUpdate"), "app.js must surface in-flight update checking state instead of falsely showing 'Pronto para jogar'");
+    Assert(appJs.Contains("st.updateCheckFailed"), "app.js must surface failed update check status instead of hiding errors behind 'Pronto para jogar'");
+    Assert(appJs.Contains("pendingGameStates"), "app.js must buffer early gameState messages before initial snapshot");
+
+    string catalogPath = Path.Combine(repoRoot!, "Portal", "catalog.json");
+    string catalogText = File.ReadAllText(catalogPath);
+    Assert(catalogText.Contains("game-win64-latest/manifest.v2.json"), "Portal/catalog.json must point directly to manifest.v2.json");
 
     return Task.CompletedTask;
+});
+
+string MakeGameManifestJson(string version, int buildNumber, string chunkSha, int compressedSize)
+{
+    var m = new DeltaManifest
+    {
+        SchemaVersion = 2,
+        GameId = "planet-discover",
+        Version = version,
+        BuildNumber = buildNumber,
+        ReleasedAt = "2026-12-19T02:00:00Z",
+        Changelog = $"Release {version}",
+        Executable = "StandaloneWindows64.exe",
+        TotalFiles = 1,
+        TotalBytes = 1024 * 1024,
+        TotalCompressedBytes = compressedSize,
+        Chunking = new ChunkingInfo { Algo = "gear-cdc-v1", Min = 262144, Avg = 1048576, Max = 4194304 },
+        Packs = new List<PackInfo>
+        {
+            new() { Name = $"pack_{buildNumber}_1.bin", Url = $"https://mock.gh/o/r/releases/download/game-win64-v{buildNumber}/pack_{buildNumber}_1.bin", Size = compressedSize }
+        },
+        Files = new List<ManifestFile>
+        {
+            new()
+            {
+                Path = "StandaloneWindows64.exe",
+                Size = 1024 * 1024,
+                Sha256 = chunkSha,
+                Chunks = new List<ManifestChunk>
+                {
+                    new() { Index = 0, Offset = 0, Size = 1024 * 1024, CompressedSize = compressedSize, Sha256 = chunkSha, Pack = 0, PackOffset = 0 }
+                }
+            }
+        }
+    };
+    return JsonSerializer.Serialize(m);
+}
+
+string MakeCatalogJson(string manifestUrl) => JsonSerializer.Serialize(new PortalCatalog
+{
+    PortalRepo = "o/r",
+    PortalReleaseTag = "portal-latest",
+    Games = new List<GameCatalogEntry>
+    {
+        new()
+        {
+            Id = "planet-discover",
+            Title = "Planets Discover",
+            Status = "available",
+            ManifestUrl = manifestUrl,
+            ExecutableRelativePath = "StandaloneWindows64.exe",
+            DefaultFolderName = "PlanetDiscover"
+        }
+    }
+});
+
+// =========================================================================
+// TEST 10: PortalCoordinator detects game update v0.1.137 -> v0.1.140 with delta bytes
+// =========================================================================
+await RunTest("PortalCoordinator detects v0.1.137 -> v0.1.140 update with exact delta estimate", async () =>
+{
+    string tmpRoot = MakeTempDir("t10");
+    try
+    {
+        string appDataDir = Path.Combine(tmpRoot, "appdata");
+        string gameDir = Path.Combine(tmpRoot, "game");
+        Directory.CreateDirectory(gameDir);
+        File.WriteAllText(Path.Combine(gameDir, "StandaloneWindows64.exe"), "exe");
+        File.WriteAllText(Path.Combine(gameDir, DeltaPatchEngine.InstalledManifestFileName),
+            MakeGameManifestJson("0.1.137", 137, "sha_old_137", 100_000));
+
+        string m140Json = MakeGameManifestJson("0.1.140", 140, "sha_new_140", 354_273_780);
+        string catJson = MakeCatalogJson("https://mock.gh/o/r/releases/download/game-win64-latest/manifest.v2.json");
+
+        var handler = new StubHttpHandler(req =>
+        {
+            string url = req.RequestUri!.ToString();
+            if (url.Contains("/catalog.json")) return JsonResponse(catJson);
+            if (url.Contains("/game-win64-latest/manifest.v2.json")) return JsonResponse(m140Json);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var http = new HttpClient(handler);
+        var store = new PortalConfigStore(appDataDir);
+        store.SetGameInstallDir("planet-discover", gameDir);
+        using var coord = new PortalCoordinator(http, store, "https://mock.raw/catalog.json", "https://mock.api", TimeSpan.Zero, enableBackgroundPoll: false);
+
+        await coord.InitializeAsync();
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(coord.GetFullSnapshotPayload()));
+        var st = doc.RootElement.GetProperty("states").GetProperty("planet-discover");
+        Assert(st.GetProperty("state").GetString() == "update_available", $"Expected update_available, got {st.GetProperty("state").GetString()}");
+        Assert(st.GetProperty("installedVersion").GetString() == "0.1.137", "Expected installedVersion 0.1.137");
+        Assert(st.GetProperty("remoteVersion").GetString() == "0.1.140", "Expected remoteVersion 0.1.140");
+        Assert(st.GetProperty("deltaDownloadBytes").GetInt64() == 354_273_780, "Expected exact delta bytes");
+        Assert(!st.GetProperty("isCheckingUpdate").GetBoolean(), "isCheckingUpdate must be false after check completes");
+        Assert(!st.GetProperty("updateCheckFailed").GetBoolean(), "updateCheckFailed must be false on success");
+    }
+    finally { Directory.Delete(tmpRoot, true); }
+});
+
+// =========================================================================
+// TEST 11: Transient HTTP 503/502 on manifest.v2.json retries and succeeds on 3rd attempt
+// =========================================================================
+await RunTest("PortalCoordinator retries transient 503 & 502 on manifest.v2.json and succeeds on attempt 3", async () =>
+{
+    string tmpRoot = MakeTempDir("t11");
+    try
+    {
+        string appDataDir = Path.Combine(tmpRoot, "appdata");
+        string gameDir = Path.Combine(tmpRoot, "game");
+        Directory.CreateDirectory(gameDir);
+        File.WriteAllText(Path.Combine(gameDir, "StandaloneWindows64.exe"), "exe");
+        File.WriteAllText(Path.Combine(gameDir, DeltaPatchEngine.InstalledManifestFileName),
+            MakeGameManifestJson("0.1.137", 137, "sha_old_137", 100_000));
+
+        string m140Json = MakeGameManifestJson("0.1.140", 140, "sha_new_140", 250_000);
+        string catJson = MakeCatalogJson("https://mock.gh/o/r/releases/download/game-win64-latest/manifest.v2.json");
+        int manifestHits = 0;
+
+        var handler = new StubHttpHandler(req =>
+        {
+            string url = req.RequestUri!.ToString();
+            if (url.Contains("/catalog.json")) return JsonResponse(catJson);
+            if (url.Contains("/game-win64-latest/manifest.v2.json"))
+            {
+                manifestHits++;
+                if (manifestHits == 1) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+                if (manifestHits == 2) return new HttpResponseMessage(HttpStatusCode.BadGateway);
+                return JsonResponse(m140Json);
+            }
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var http = new HttpClient(handler);
+        var store = new PortalConfigStore(appDataDir);
+        store.SetGameInstallDir("planet-discover", gameDir);
+        using var coord = new PortalCoordinator(http, store, "https://mock.raw/catalog.json", "https://mock.api", TimeSpan.Zero, enableBackgroundPoll: false);
+
+        await coord.InitializeAsync();
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(coord.GetFullSnapshotPayload()));
+        var st = doc.RootElement.GetProperty("states").GetProperty("planet-discover");
+        Assert(manifestHits == 3, $"Expected 3 attempts, got {manifestHits}");
+        Assert(st.GetProperty("state").GetString() == "update_available", "Expected update_available after retry recovery");
+        Assert(st.GetProperty("remoteVersion").GetString() == "0.1.140", "Expected remoteVersion 0.1.140");
+    }
+    finally { Directory.Delete(tmpRoot, true); }
+});
+
+// =========================================================================
+// TEST 12: Broken game-win64-latest (404) auto-heals via GitHub Releases API (game-win64-v140)
+// =========================================================================
+await RunTest("PortalCoordinator auto-heals 404 game-win64-latest via immutable game-win64-v* API discovery", async () =>
+{
+    string tmpRoot = MakeTempDir("t12");
+    try
+    {
+        string appDataDir = Path.Combine(tmpRoot, "appdata");
+        string gameDir = Path.Combine(tmpRoot, "game");
+        Directory.CreateDirectory(gameDir);
+        File.WriteAllText(Path.Combine(gameDir, "StandaloneWindows64.exe"), "exe");
+        File.WriteAllText(Path.Combine(gameDir, DeltaPatchEngine.InstalledManifestFileName),
+            MakeGameManifestJson("0.1.137", 137, "sha_old_137", 100_000));
+
+        string m140Json = MakeGameManifestJson("0.1.140", 140, "sha_new_140", 300_000);
+        string catJson = MakeCatalogJson("https://mock.gh/o/r/releases/download/game-win64-latest/manifest.v2.json");
+        string releasesApi = JsonSerializer.Serialize(new object[]
+        {
+            new
+            {
+                tag_name = "game-win64-v141",
+                draft = true, // Draft MUST be ignored
+                assets = new object[] { new { name = "manifest.v2.json", browser_download_url = "https://mock.gh/o/r/releases/download/game-win64-v141/manifest.v2.json" } }
+            },
+            new
+            {
+                tag_name = "game-win64-v140",
+                draft = false,
+                assets = new object[] { new { name = "manifest.v2.json", browser_download_url = "https://mock.gh/o/r/releases/download/game-win64-v140/manifest.v2.json" } }
+            },
+            new
+            {
+                tag_name = "game-win64-v137",
+                draft = false,
+                assets = new object[] { new { name = "manifest.v2.json", browser_download_url = "https://mock.gh/o/r/releases/download/game-win64-v137/manifest.v2.json" } }
+            }
+        });
+
+        var handler = new StubHttpHandler(req =>
+        {
+            string url = req.RequestUri!.ToString();
+            if (url.Contains("/catalog.json")) return JsonResponse(catJson);
+            if (url.Contains("/repos/o/r/releases?per_page=15")) return JsonResponse(releasesApi);
+            if (url.Contains("/game-win64-v140/manifest.v2.json")) return JsonResponse(m140Json);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var http = new HttpClient(handler);
+        var store = new PortalConfigStore(appDataDir);
+        store.SetGameInstallDir("planet-discover", gameDir);
+        using var coord = new PortalCoordinator(http, store, "https://mock.raw/catalog.json", "https://mock.api", TimeSpan.Zero, enableBackgroundPoll: false);
+
+        await coord.InitializeAsync();
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(coord.GetFullSnapshotPayload()));
+        var st = doc.RootElement.GetProperty("states").GetProperty("planet-discover");
+        Assert(st.GetProperty("state").GetString() == "update_available", "Expected update_available via API auto-heal");
+        Assert(st.GetProperty("remoteVersion").GetString() == "0.1.140", "Expected healed remoteVersion 0.1.140");
+    }
+    finally { Directory.Delete(tmpRoot, true); }
+});
+
+// =========================================================================
+// TEST 13: Offline / total manifest failure sets UpdateCheckFailed=true while keeping game playable
+// =========================================================================
+await RunTest("Total manifest fetch failure sets UpdateCheckFailed=true without blocking offline Play", async () =>
+{
+    string tmpRoot = MakeTempDir("t13");
+    try
+    {
+        string appDataDir = Path.Combine(tmpRoot, "appdata");
+        string gameDir = Path.Combine(tmpRoot, "game");
+        Directory.CreateDirectory(gameDir);
+        File.WriteAllText(Path.Combine(gameDir, "StandaloneWindows64.exe"), "exe");
+        File.WriteAllText(Path.Combine(gameDir, DeltaPatchEngine.InstalledManifestFileName),
+            MakeGameManifestJson("0.1.137", 137, "sha_old_137", 100_000));
+
+        string catJson = MakeCatalogJson("https://mock.gh/o/r/releases/download/game-win64-latest/manifest.v2.json");
+
+        var handler = new StubHttpHandler(req =>
+        {
+            string url = req.RequestUri!.ToString();
+            if (url.Contains("/catalog.json")) return JsonResponse(catJson);
+            return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        });
+
+        using var http = new HttpClient(handler);
+        var store = new PortalConfigStore(appDataDir);
+        store.SetGameInstallDir("planet-discover", gameDir);
+        using var coord = new PortalCoordinator(http, store, "https://mock.raw/catalog.json", "https://mock.api", TimeSpan.Zero, enableBackgroundPoll: false);
+
+        await coord.InitializeAsync();
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(coord.GetFullSnapshotPayload()));
+        var st = doc.RootElement.GetProperty("states").GetProperty("planet-discover");
+        Assert(st.GetProperty("state").GetString() == "ready", "Installed game must stay playable offline");
+        Assert(!st.GetProperty("isCheckingUpdate").GetBoolean(), "isCheckingUpdate must be false when done");
+        Assert(st.GetProperty("updateCheckFailed").GetBoolean(), "updateCheckFailed MUST be true so UI warns user instead of silently saying 'Pronto para jogar'");
+    }
+    finally { Directory.Delete(tmpRoot, true); }
 });
 
 Console.WriteLine($"\n=== PortalSelfUpdaterTests: {passed} PASS / {failed} FAIL ===");

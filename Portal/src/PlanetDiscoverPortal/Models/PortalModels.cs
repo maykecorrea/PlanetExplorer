@@ -156,6 +156,8 @@ public sealed class GameStateSnapshot
     [JsonPropertyName("resumedBytes")] public long ResumedBytes { get; set; }
     [JsonPropertyName("statusText")] public string StatusText { get; set; } = "";
     [JsonPropertyName("errorMessage")] public string ErrorMessage { get; set; } = "";
+    [JsonPropertyName("isCheckingUpdate")] public bool IsCheckingUpdate { get; set; }
+    [JsonPropertyName("updateCheckFailed")] public bool UpdateCheckFailed { get; set; }
 }
 
 public sealed class PortalReleaseInfo
