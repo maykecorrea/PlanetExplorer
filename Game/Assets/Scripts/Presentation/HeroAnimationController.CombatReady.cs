@@ -117,7 +117,7 @@ namespace PlanetDiscover.Presentation
         /// Resolve o nome do clip de guarda de combate conectado estritamente à arma equipada (nunca sequestrado
         /// por posturas desarmadas/psiônicas da Classe Arcana). Retorna null quando desarmado.
         /// </summary>
-        internal string ResolveWeaponBoundCombatStanceClipName()
+        public string ResolveWeaponBoundCombatStanceClipName()
         {
             string gunIdle = GunAnimationRules.CombatIdleClip(_gunFamily);
             if (!string.IsNullOrEmpty(gunIdle))
