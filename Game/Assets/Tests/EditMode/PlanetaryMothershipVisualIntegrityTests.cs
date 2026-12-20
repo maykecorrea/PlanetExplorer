@@ -47,6 +47,19 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void ShipMaterials_ResolveUrpLit_FromSerializedResourcesTemplate()
+        {
+            string assets = ResolveGameAssetsRoot();
+            string helper = File.ReadAllText(Path.Combine(assets, "Scripts", "Presentation", "PlayableShipVisualHelper.cs"));
+            StringAssert.Contains("Shader litShader = ResolveShipLitShader();", helper);
+            StringAssert.Contains("Resources.Load<Material>(\"HD2D_PBRNormalTemplate\")", helper);
+
+            string template = File.ReadAllText(Path.Combine(assets, "Resources", "HD2D_PBRNormalTemplate.mat"));
+            // guid oficial do shader "Universal Render Pipeline/Lit"
+            StringAssert.Contains("933532a4fcc9baf4fa0491de14d08ed7", template);
+        }
+
+        [Test]
         public void Mothership_FbxAndPbrTextures_Exist()
         {
             Assert.AreEqual("ship_anu_ark_planetary", SpaceFlightPhysicsWorld.PlanetaryMothershipShipId);

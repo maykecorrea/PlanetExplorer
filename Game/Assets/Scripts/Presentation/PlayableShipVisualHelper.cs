@@ -120,6 +120,23 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static Shader _cachedShipLitShader;
+
+        /// <summary>
+        /// Resolve o URP Lit a partir do material serializado em Resources (HD2D_PBRNormalTemplate / HD2D_LitTemplate),
+        /// que garante o shader incluído no Player build. Só depois tenta Shader.Find. Evita nave magenta por shader stripado.
+        /// </summary>
+        public static Shader ResolveShipLitShader()
+        {
+            if (_cachedShipLitShader != null) return _cachedShipLitShader;
+            var template = Resources.Load<Material>("HD2D_PBRNormalTemplate") ?? Resources.Load<Material>("HD2D_LitTemplate");
+            Shader sh = template != null && template.shader != null && template.shader.isSupported ? template.shader : null;
+            if (sh == null) sh = Shader.Find("Universal Render Pipeline/Lit");
+            if (sh == null) sh = Shader.Find("Standard");
+            _cachedShipLitShader = sh;
+            return sh;
+        }
+
         private static void ApplyShipMaterials(
             GameObject model,
             PlayableShipDefinition def,
@@ -128,7 +145,7 @@ namespace PlanetDiscover.Presentation
             List<Material> createdMaterialsOut)
         {
             if (model == null || def == null) return;
-            Shader litShader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Shader litShader = ResolveShipLitShader();
             if (litShader == null) return;
 
             Color accent = new Color(def.AccentR, def.AccentG, def.AccentB, 1f);
