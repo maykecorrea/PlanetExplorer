@@ -67,6 +67,7 @@ namespace PlanetDiscover.Presentation
         private GameObject _playerShipVisualGo;
         private string _builtPlayerShipId = "";
         private readonly List<Material> _playerShipRuntimeMats = new List<Material>();
+        private readonly List<Material> _mothershipRuntimeMats = new List<Material>();
         private ShipThrusterVfxRig _shipThruster;
         private ShipThrusterVfxRig _shipThrusterLower;
         private ShipThrusterVfxRig _shipThrusterPort;
@@ -339,6 +340,7 @@ namespace PlanetDiscover.Presentation
             _dualLaserVfx?.ForceStopImmediate();
             ApplyJetFlightCursorLock(false);
             ClearPlayerShipRuntimeMaterials();
+            ClearMothershipRuntimeMaterials();
             ClearCosmicCometsVisuals();
             ClearSpaceDebrisPool();
             ClearFleetBattleResources();
@@ -918,6 +920,7 @@ namespace PlanetDiscover.Presentation
         {
             if (PhysicsWorld == null || PhysicsWorld.OrbitalHubs == null) return;
             _planetaryMothershipVisual = null;
+            ClearMothershipRuntimeMaterials();
             var hubLoader = new PlanetDiscover.Presentation.AureaNexo.AureaNexoAssetSlotLoader();
             for (int i = 0; i < PhysicsWorld.OrbitalHubs.Count; i++)
             {
@@ -941,7 +944,9 @@ namespace PlanetDiscover.Presentation
                         targetRadius: 175f,
                         lockedHologram: false,
                         disableShadows: false,
-                        createdMaterialsOut: _playerShipRuntimeMats);
+                        // Lista PRÓPRIA da Nave-Mãe: nunca compartilhar com a lista da nave do jogador, senão o rebuild
+                        // dela destrói este material e a Nave-Mãe renderiza MAGENTA (material destruído/ausente).
+                        createdMaterialsOut: _mothershipRuntimeMats);
                     arkVisual.name = "PlanetaryMothership_CentralBase_3D";
                     Vector3 initVel = ToV3(hub.Velocity);
                     if (initVel.sqrMagnitude > 0.01f)
@@ -1320,6 +1325,16 @@ namespace PlanetDiscover.Presentation
                     SafeDestroy(_playerShipRuntimeMats[i]);
             }
             _playerShipRuntimeMats.Clear();
+        }
+
+        private void ClearMothershipRuntimeMaterials()
+        {
+            for (int i = 0; i < _mothershipRuntimeMats.Count; i++)
+            {
+                if (_mothershipRuntimeMats[i] != null)
+                    SafeDestroy(_mothershipRuntimeMats[i]);
+            }
+            _mothershipRuntimeMats.Clear();
         }
 
         private void BuildPlayerMothership()
