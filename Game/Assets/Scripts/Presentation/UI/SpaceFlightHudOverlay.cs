@@ -1228,7 +1228,8 @@ namespace PlanetDiscover.Presentation.UI
             var lockInfo = _flightCtrl.CurrentTargetLock;
 
             // 0. Mira Central Única (Mayke): ciano normal; troca diretamente para a mira vermelha/roxa quando alvo entra na mira!
-            bool hasLockProj = lockInfo.HasTarget && cam != null && TryProjectWorldToPanel(cam, lockInfo.WorldPos, out Vector2 lockProjPx);
+            Vector2 lockProjPx = default;
+            bool hasLockProj = lockInfo.HasTarget && cam != null && TryProjectWorldToPanel(cam, lockInfo.WorldPos, out lockProjPx);
             float panelCenterX = (_container != null && !float.IsNaN(_container.resolvedStyle.width) && _container.resolvedStyle.width > 10f) ? _container.resolvedStyle.width * 0.5f : 960f;
             float panelCenterY = (_container != null && !float.IsNaN(_container.resolvedStyle.height) && _container.resolvedStyle.height > 10f) ? _container.resolvedStyle.height * 0.5f : 540f;
             bool targetInReticle = hasLockProj && Vector2.Distance(lockProjPx, new Vector2(panelCenterX, panelCenterY)) <= 145f;

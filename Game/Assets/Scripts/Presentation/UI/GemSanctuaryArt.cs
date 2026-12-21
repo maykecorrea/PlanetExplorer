@@ -168,7 +168,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             switch (slot)
             {
-                case EquipmentSlot.Neck: return LoadSprite(TexIconEquipNecklace);
+                case EquipmentSlot.Necklace: return LoadSprite(TexIconEquipNecklace);
                 case EquipmentSlot.Ring: return LoadSprite(TexIconEquipRing);
                 default: return LoadSprite(TexIconEquipArmor);
             }

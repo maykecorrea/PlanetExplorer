@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Presentation.Party;
 
 namespace PlanetDiscover.Presentation.UI
 {
@@ -528,10 +529,11 @@ namespace PlanetDiscover.Presentation.UI
 
             coreVfxEl = new VisualElement { pickingMode = PickingMode.Ignore };
             coreVfxEl.AddToClassList("pd-gs-core-bezel");
-            coreVfxEl.generateVisualContent += ctx =>
+            var coreVfxLocal = coreVfxEl;
+            coreVfxLocal.generateVisualContent += ctx =>
                 GemSanctuaryArt.PaintCentralCoreVfx(
                     ctx,
-                    GemModalFrameArt.LocalRect(coreVfxEl),
+                    GemModalFrameArt.LocalRect(coreVfxLocal),
                     pal,
                     _gwArtTime,
                     GetSanctuaryCharge01(),
@@ -970,9 +972,10 @@ namespace PlanetDiscover.Presentation.UI
             // Bloom atmosférico feathered atrás do card (zero polígonos chapados)
             vfxLayer = new VisualElement { pickingMode = PickingMode.Ignore };
             vfxLayer.AddToClassList("pd-gs-abs-fill");
-            vfxLayer.generateVisualContent += ctx =>
+            var vfxLayerLocal = vfxLayer;
+            vfxLayerLocal.generateVisualContent += ctx =>
                 GemSanctuaryArt.PaintFusionResultModalBackdropGlow(
-                    ctx, GemModalFrameArt.LocalRect(vfxLayer), pal, data.IsSuccess, _sanctuaryResultElapsed, _gwArtTime);
+                    ctx, GemModalFrameArt.LocalRect(vfxLayerLocal), pal, data.IsSuccess, _sanctuaryResultElapsed, _gwArtTime);
             overlay.Add(vfxLayer);
 
             // Cartão principal com moldura 9-slice real + borda neon
@@ -1174,7 +1177,7 @@ namespace PlanetDiscover.Presentation.UI
                     heroBtn.Add(pImg);
                 }
 
-                var heroLbl = new Label($"{unit.DisplayName} · Nv.{unit.Level}") { pickingMode = PickingMode.Ignore };
+                var heroLbl = new Label($"{unit.Name} · Nv.{unit.Level}") { pickingMode = PickingMode.Ignore };
                 heroLbl.AddToClassList("pd-gs-hero-name");
                 ApplyHubFont(heroLbl, bodyFont);
                 heroBtn.Add(heroLbl);
@@ -1183,7 +1186,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var bonusBox = new VisualElement();
             bonusBox.AddToClassList("pd-gs-bonus-box");
-            var bHead = new Label($"+ BÔNUS ATIVO DE GEMAS — {(unit != null ? unit.DisplayName.ToUpperInvariant() : "HERÓI")}");
+            var bHead = new Label($"+ BÔNUS ATIVO DE GEMAS — {(unit != null ? unit.Name.ToUpperInvariant() : "HERÓI")}");
             bHead.AddToClassList("pd-gs-bonus-head");
             ApplyHubFont(bHead, bodyFont);
             bonusBox.Add(bHead);
@@ -1254,7 +1257,7 @@ namespace PlanetDiscover.Presentation.UI
                     meta.Add(eqName);
 
                     string slotLbl = GetSanctuarySlotLabel(slot);
-                    string tierTag = eqDef != null && eqDef.Tier > 0 ? $" · T{eqDef.Tier}" : "";
+                    string tierTag = eqDef != null && (int)eqDef.RarityTier > 0 ? $" · T{(int)eqDef.RarityTier}" : "";
                     var eqSub = new Label($"{slotLbl}{tierTag}\n{filled}/{unlocked} SOCKETS");
                     eqSub.AddToClassList("pd-gs-eq-sub");
                     ApplyHubFont(eqSub, bodyFont);
@@ -1645,15 +1648,14 @@ namespace PlanetDiscover.Presentation.UI
             switch (slot)
             {
                 case EquipmentSlot.Weapon: return "ARMA";
-                case EquipmentSlot.OffHand: return "SECUNDÁRIA";
-                case EquipmentSlot.Head: return "ELMO";
-                case EquipmentSlot.Body: return "ARMADURA";
-                case EquipmentSlot.Legs: return "PERNEIRA";
+                case EquipmentSlot.Shield: return "SECUNDÁRIA";
+                case EquipmentSlot.Headpiece: return "ELMO";
+                case EquipmentSlot.Armor: return "ARMADURA";
+                case EquipmentSlot.LegShinKnee: return "PERNEIRA";
                 case EquipmentSlot.Feet: return "BOTAS";
-                case EquipmentSlot.Hands: return "LUVAS";
-                case EquipmentSlot.Neck: return "COLAR";
+                case EquipmentSlot.Gloves: return "LUVAS";
+                case EquipmentSlot.Necklace: return "COLAR";
                 case EquipmentSlot.Ring: return "ANEL";
-                case EquipmentSlot.Back: return "CAPA";
                 default: return slot.ToString().ToUpperInvariant();
             }
         }
