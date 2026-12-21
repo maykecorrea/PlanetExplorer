@@ -50,6 +50,22 @@ namespace PlanetDiscover.Tests.EditMode
                 var boardsRow = panel.Q("astral_boards_tabs");
                 Assert.IsNotNull(boardsRow);
                 Assert.AreEqual(5, boardsRow.childCount, "Devem existir 5 abas de constelação no topo.");
+                foreach (var bDef in AstralPassiveCatalog.AllBoards)
+                {
+                    Assert.IsNotNull(boardsRow.Q($"astral_board_icon_{bDef.BoardId}"), $"Ícone visual da constelação {bDef.BoardId} deve existir na aba.");
+                    bool isUnlocked = AstralPassiveEvaluator.IsBoardUnlocked(unit, bDef.BoardId);
+                    var lockPill = boardsRow.Q($"astral_board_lock_pill_{bDef.BoardId}");
+                    if (isUnlocked)
+                        Assert.IsNull(lockPill, $"Constelação desbloqueada {bDef.BoardId} não deve exibir badge BLOQUEADO.");
+                    else
+                    {
+                        Assert.IsNotNull(lockPill, $"Constelação bloqueada {bDef.BoardId} deve exibir badge BLOQUEADO na frente.");
+                        Assert.IsNotNull(boardsRow.Q($"astral_board_lock_icon_{bDef.BoardId}"), $"Cadeado PNG deve aparecer na aba bloqueada {bDef.BoardId}.");
+                        var lockLbl = boardsRow.Q<Label>($"astral_board_lock_label_{bDef.BoardId}");
+                        Assert.IsNotNull(lockLbl);
+                        Assert.AreEqual("BLOQUEADO", lockLbl.text);
+                    }
+                }
 
                 var nodesLayer = panel.Q("astral_nodes_layer");
                 Assert.IsNotNull(nodesLayer);
@@ -88,6 +104,12 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PassivesNodeRareResource));
                 Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PassivesNodeEpicResource));
                 Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PassivesNodeKeystoneResource));
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PassivesBoardIconAnuResource));
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PassivesBoardIconKoorResource));
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PassivesBoardIconVaelResource));
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PassivesBoardIconAureaResource));
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PassivesBoardIconAetherResource));
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PassivesBoardLockedIconResource));
 
                 modal.Close();
             }

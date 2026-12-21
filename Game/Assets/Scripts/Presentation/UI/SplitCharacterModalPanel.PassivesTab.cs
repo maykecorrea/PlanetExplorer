@@ -27,6 +27,12 @@ namespace PlanetDiscover.Presentation.UI
         public const string PassivesNodeRareResource = "Textures/UI/Passives/node_socket_rare";
         public const string PassivesNodeEpicResource = "Textures/UI/Passives/node_socket_epic";
         public const string PassivesNodeKeystoneResource = "Textures/UI/Passives/node_socket_keystone";
+        public const string PassivesBoardIconAnuResource = "Textures/UI/Passives/board_icon_anu";
+        public const string PassivesBoardIconKoorResource = "Textures/UI/Passives/board_icon_koor";
+        public const string PassivesBoardIconVaelResource = "Textures/UI/Passives/board_icon_vael";
+        public const string PassivesBoardIconAureaResource = "Textures/UI/Passives/board_icon_aurea";
+        public const string PassivesBoardIconAetherResource = "Textures/UI/Passives/board_icon_aether";
+        public const string PassivesBoardLockedIconResource = "Textures/UI/Passives/icon_board_locked";
 
         private static StyleSheet _astralPassivesStylesheet;
         private static readonly Dictionary<string, Texture2D> AstralPassivesTexCache =
@@ -79,6 +85,18 @@ namespace PlanetDiscover.Presentation.UI
             var tex = Resources.Load<Texture2D>(resourcePath);
             if (tex != null) AstralPassivesTexCache[resourcePath] = tex;
             return tex;
+        }
+
+        public static string GetBoardIconResource(AstralBoardId boardId)
+        {
+            switch (boardId)
+            {
+                case AstralBoardId.KoorRockAegis: return PassivesBoardIconKoorResource;
+                case AstralBoardId.VaelTemporalFlow: return PassivesBoardIconVaelResource;
+                case AstralBoardId.AureaArcaneNexus: return PassivesBoardIconAureaResource;
+                case AstralBoardId.AetherZeroHorizon: return PassivesBoardIconAetherResource;
+                default: return PassivesBoardIconAnuResource;
+            }
         }
 
         private static string GetNodeSocketResource(AstralNodeTier tier)
@@ -445,9 +463,10 @@ namespace PlanetDiscover.Presentation.UI
             brand.Add(brandTitle);
             topBar.Add(brand);
 
-            // 5 Constelações no topo (Anu · Koor · Vael · Aurea · Éter)
+            // 5 Constelações no topo (Anu · Koor · Vael · Aurea · Éter) com emblema PNG exclusivo + badge BLOQUEADO
             var boardsRow = new VisualElement { name = "astral_boards_tabs" };
             boardsRow.AddToClassList("pd-astral-boards-row");
+            var lockTex = LoadAstralPassivesArt(PassivesBoardLockedIconResource);
             var allBoards = AstralPassiveCatalog.AllBoards;
             for (int i = 0; i < allBoards.Count; i++)
             {
@@ -455,21 +474,100 @@ namespace PlanetDiscover.Presentation.UI
                 bool unlocked = AstralPassiveEvaluator.IsBoardUnlocked(unit, b.BoardId);
                 bool isActive = b.BoardId == activeBoard.BoardId;
                 int activeCount = AstralPassiveEvaluator.GetActiveNodeCountInBoard(unit, b.BoardId);
+                int boardTotalNodes = b.Nodes != null ? b.Nodes.Count : 47;
 
                 string shortName = GetBoardShortName(b);
-                string tabText = unlocked
-                    ? $"{shortName} ({activeCount})"
-                    : $"{shortName} · Nv.{b.RequiredLevel}";
+                string tooltipStatus = unlocked
+                    ? LocAstral($"Desbloqueado ({activeCount}/{boardTotalNodes} nós)", $"Unlocked ({activeCount}/{boardTotalNodes} nodes)")
+                    : LocAstral($"Bloqueado — requer Nv. {b.RequiredLevel} (clique para pré-visualizar)", $"Locked — requires Lv. {b.RequiredLevel} (click to preview)");
 
                 var btn = new Button(() => SelectAstralBoard(b.BoardId))
                 {
                     name = $"astral_board_tab_{b.BoardId}",
-                    text = tabText,
-                    tooltip = $"{GetBoardFullTitle(b)} — {LocAstral(b.PrimaryHighlightsPt, b.PrimaryHighlightsEn)}"
+                    text = "",
+                    tooltip = $"{GetBoardFullTitle(b)} ({tooltipStatus}) — {LocAstral(b.PrimaryHighlightsPt, b.PrimaryHighlightsEn)}"
                 };
                 btn.AddToClassList("pd-astral-board-tab");
                 if (!unlocked) btn.AddToClassList("is-locked");
                 if (isActive) btn.AddToClassList("is-active");
+
+                // Medalhão visual exclusivo da constelação (+ mini cadeado PNG no canto quando bloqueada)
+                var iconWrap = new VisualElement { name = $"astral_board_icon_wrap_{b.BoardId}", pickingMode = PickingMode.Ignore };
+                iconWrap.AddToClassList("pd-astral-board-icon-wrap");
+                if (isActive && unlocked)
+                    iconWrap.style.borderTopColor = iconWrap.style.borderBottomColor =
+                        iconWrap.style.borderLeftColor = iconWrap.style.borderRightColor = ParseBoardAccentColor(b.AccentHex, CosmicTheme.Cyan);
+
+                var boardIcon = new VisualElement { name = $"astral_board_icon_{b.BoardId}", pickingMode = PickingMode.Ignore };
+                boardIcon.AddToClassList("pd-astral-board-icon");
+                var boardTex = LoadAstralPassivesArt(GetBoardIconResource(b.BoardId));
+                if (boardTex != null) boardIcon.style.backgroundImage = new StyleBackground(boardTex);
+                iconWrap.Add(boardIcon);
+
+                if (!unlocked)
+                {
+                    var cornerLock = new VisualElement { name = $"astral_board_corner_lock_{b.BoardId}", pickingMode = PickingMode.Ignore };
+                    cornerLock.AddToClassList("pd-astral-board-icon-lock-badge");
+                    if (lockTex != null) cornerLock.style.backgroundImage = new StyleBackground(lockTex);
+                    iconWrap.Add(cornerLock);
+                }
+                btn.Add(iconWrap);
+
+                // Bloco de título + status explícito à frente do ícone
+                var meta = new VisualElement { pickingMode = PickingMode.Ignore };
+                meta.AddToClassList("pd-astral-board-meta");
+
+                var headRow = new VisualElement { pickingMode = PickingMode.Ignore };
+                headRow.AddToClassList("pd-astral-board-head-row");
+
+                var nameLbl = new Label(shortName) { name = $"astral_board_name_{b.BoardId}", pickingMode = PickingMode.Ignore };
+                nameLbl.AddToClassList("pd-astral-board-name");
+                headRow.Add(nameLbl);
+
+                if (unlocked)
+                {
+                    var cntLbl = new Label($"({activeCount})") { pickingMode = PickingMode.Ignore };
+                    cntLbl.AddToClassList("pd-astral-board-count");
+                    headRow.Add(cntLbl);
+                }
+                else
+                {
+                    var reqLbl = new Label($"Nv.{b.RequiredLevel}") { pickingMode = PickingMode.Ignore };
+                    reqLbl.AddToClassList("pd-astral-board-req");
+                    headRow.Add(reqLbl);
+                }
+                meta.Add(headRow);
+
+                if (unlocked)
+                {
+                    var subLbl = new Label(LocAstral($"{activeCount}/{boardTotalNodes} nós", $"{activeCount}/{boardTotalNodes} nodes"))
+                    {
+                        pickingMode = PickingMode.Ignore
+                    };
+                    subLbl.AddToClassList("pd-astral-board-sub-unlocked");
+                    meta.Add(subLbl);
+                }
+                else
+                {
+                    var lockPill = new VisualElement { name = $"astral_board_lock_pill_{b.BoardId}", pickingMode = PickingMode.Ignore };
+                    lockPill.AddToClassList("pd-astral-board-lock-pill");
+
+                    var pillIcon = new VisualElement { name = $"astral_board_lock_icon_{b.BoardId}", pickingMode = PickingMode.Ignore };
+                    pillIcon.AddToClassList("pd-astral-board-lock-icon");
+                    if (lockTex != null) pillIcon.style.backgroundImage = new StyleBackground(lockTex);
+                    lockPill.Add(pillIcon);
+
+                    var pillText = new Label(LocAstral("BLOQUEADO", "LOCKED"))
+                    {
+                        name = $"astral_board_lock_label_{b.BoardId}",
+                        pickingMode = PickingMode.Ignore
+                    };
+                    pillText.AddToClassList("pd-astral-board-lock-text");
+                    lockPill.Add(pillText);
+                    meta.Add(lockPill);
+                }
+
+                btn.Add(meta);
                 boardsRow.Add(btn);
             }
             topBar.Add(boardsRow);
@@ -552,14 +650,34 @@ namespace PlanetDiscover.Presentation.UI
             // Banner de aviso quando o tabuleiro ainda está bloqueado por nível (mas permite inspecionar todos os nós!)
             if (!boardUnlocked)
             {
-                var lockBanner = new Label(LocAstral(
-                    $"{GetBoardFullTitle(board)} — Desbloqueia no Nv. {board.RequiredLevel} (pré-visualização liberada)",
-                    $"{GetBoardFullTitle(board)} — Unlocks at Lv. {board.RequiredLevel} (preview available)"))
+                var lockBanner = new VisualElement
                 {
                     name = "astral_board_lock_banner",
                     pickingMode = PickingMode.Ignore
                 };
                 lockBanner.AddToClassList("pd-astral-lock-banner");
+
+                var emblemEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                emblemEl.AddToClassList("pd-astral-lock-banner-emblem");
+                var boardTex = LoadAstralPassivesArt(GetBoardIconResource(board.BoardId));
+                if (boardTex != null) emblemEl.style.backgroundImage = new StyleBackground(boardTex);
+                lockBanner.Add(emblemEl);
+
+                var lockIconEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                lockIconEl.AddToClassList("pd-astral-lock-banner-lock");
+                var lockTex = LoadAstralPassivesArt(PassivesBoardLockedIconResource);
+                if (lockTex != null) lockIconEl.style.backgroundImage = new StyleBackground(lockTex);
+                lockBanner.Add(lockIconEl);
+
+                var lockTxt = new Label(LocAstral(
+                    $"BLOQUEADO · {GetBoardFullTitle(board)} — Desbloqueia no Nv. {board.RequiredLevel} (pré-visualização liberada)",
+                    $"LOCKED · {GetBoardFullTitle(board)} — Unlocks at Lv. {board.RequiredLevel} (preview available)"))
+                {
+                    pickingMode = PickingMode.Ignore
+                };
+                lockTxt.AddToClassList("pd-astral-lock-banner-text");
+                lockBanner.Add(lockTxt);
+
                 stage.Add(lockBanner);
             }
 
@@ -1223,9 +1341,18 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var loreCard = new VisualElement();
                 loreCard.AddToClassList("pd-astral-card");
+                var loreHeadRow = new VisualElement();
+                loreHeadRow.AddToClassList("pd-astral-lore-header-row");
+                var loreEmblem = new VisualElement { pickingMode = PickingMode.Ignore };
+                loreEmblem.AddToClassList("pd-astral-lore-emblem");
+                var boardTex = LoadAstralPassivesArt(GetBoardIconResource(board.BoardId));
+                if (boardTex != null) loreEmblem.style.backgroundImage = new StyleBackground(boardTex);
+                loreHeadRow.Add(loreEmblem);
                 var loreHead = new Label(GetBoardFullTitle(board).ToUpperInvariant());
                 loreHead.AddToClassList("pd-astral-card-heading");
-                loreCard.Add(loreHead);
+                loreHead.style.marginBottom = 0;
+                loreHeadRow.Add(loreHead);
+                loreCard.Add(loreHeadRow);
 
                 var loreText = new Label(LocAstral(board.LorePt, board.LoreEn));
                 loreText.AddToClassList("pd-astral-node-desc");

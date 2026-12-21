@@ -335,6 +335,12 @@ namespace PlanetDiscover.Tests.EditMode
                 "Game/Assets/Resources/Textures/UI/Passives/node_socket_rare.png",
                 "Game/Assets/Resources/Textures/UI/Passives/node_socket_epic.png",
                 "Game/Assets/Resources/Textures/UI/Passives/node_socket_keystone.png",
+                "Game/Assets/Resources/Textures/UI/Passives/board_icon_anu.png",
+                "Game/Assets/Resources/Textures/UI/Passives/board_icon_koor.png",
+                "Game/Assets/Resources/Textures/UI/Passives/board_icon_vael.png",
+                "Game/Assets/Resources/Textures/UI/Passives/board_icon_aurea.png",
+                "Game/Assets/Resources/Textures/UI/Passives/board_icon_aether.png",
+                "Game/Assets/Resources/Textures/UI/Passives/icon_board_locked.png",
                 "Game/Assets/Resources/UI/AstralPassiveBoard.uss",
                 "Game/Assets/Scripts/Core/Combat/AstralPassiveBoardSystem.cs",
                 "Game/Assets/Scripts/Presentation/UI/SplitCharacterModalPanel.PassivesTab.cs"
