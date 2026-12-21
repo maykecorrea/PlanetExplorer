@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -153,7 +154,7 @@ namespace PlanetDiscover.Presentation
                     for (int i = l.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); var tmp = l[i]; l[i] = l[j]; l[j] = tmp; }
                     var c = new Chunk { M = new Matrix4x4[l.Count] };
                     Vector3 mn = Vector3.positiveInfinity, mx = Vector3.negativeInfinity;
-                    var heightField = KharDunZoneAHeightField.Build();
+                    var heightField = new KharDunZoneAHeightField(KharDunCenarioAGridData.Build());
                     const int groundMask = ~((1 << 2) | (1 << 4));
                     for (int i = 0; i < l.Count; i++)
                     {
