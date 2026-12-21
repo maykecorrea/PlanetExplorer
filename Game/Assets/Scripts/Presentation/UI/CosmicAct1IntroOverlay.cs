@@ -144,15 +144,10 @@ namespace PlanetDiscover.Presentation.UI
             SetRadius(objBox, 8f);
 
             var body = new Label(
-                "Você decolou de Khar-Dûn pilotando o Caça de Batalha ANU-00 · Falcão Estelar.
-
-" +
-                "OBJETIVO PRINCIPAL:
-" +
-                "• Rompa o bloqueio hostil à frente com apoio do esquadrão aliado;
-" +
-                "• Derrote todas as naves inimigas do Ato 1;
-" +
+                "Você decolou de Khar-Dûn pilotando o Caça de Batalha ANU-00 · Falcão Estelar.\n\n" +
+                "OBJETIVO PRINCIPAL:\n" +
+                "• Rompa o bloqueio hostil à frente com apoio do esquadrão aliado;\n" +
+                "• Derrote todas as naves inimigas do Ato 1;\n" +
                 "• Libere a rota segura e acople na Nave-Mãe Planetária.");
             body.style.fontSize = 16;
             body.style.whiteSpace = WhiteSpace.Normal;
@@ -253,8 +248,8 @@ namespace PlanetDiscover.Presentation.UI
             string hero = string.IsNullOrWhiteSpace(heroDisplayName) ? "KAEL" : heroDisplayName.Trim().ToUpperInvariant();
             _dialogueLines = new[]
             {
-                ("ESQUADRÃO ALIADO ANU", ""Estamos aqui pra te apoiar, que a força da luz nos guie!"", new Color(0.28f, 0.92f, 1.00f, 1f)),
-                (hero + " · CAÇA ANU-00", ""Pela verdadeira vida, atacar!"", new Color(1.00f, 0.84f, 0.34f, 1f))
+                ("ESQUADRÃO ALIADO ANU", "\"Estamos aqui pra te apoiar, que a força da luz nos guie!\"", new Color(0.28f, 0.92f, 1.00f, 1f)),
+                (hero + " · CAÇA ANU-00", "\"Pela verdadeira vida, atacar!\"", new Color(1.00f, 0.84f, 0.34f, 1f))
             };
             _dialogueIndex = 0;
             _dialogueActive = true;
