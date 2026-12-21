@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -154,16 +153,12 @@ namespace PlanetDiscover.Presentation
                     for (int i = l.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); var tmp = l[i]; l[i] = l[j]; l[j] = tmp; }
                     var c = new Chunk { M = new Matrix4x4[l.Count] };
                     Vector3 mn = Vector3.positiveInfinity, mx = Vector3.negativeInfinity;
-                    var heightField = new KharDunZoneAHeightField(KharDunCenarioAGridData.Build());
-                    const int groundMask = ~((1 << 2) | (1 << 4));
                     for (int i = 0; i < l.Count; i++)
                     {
                         var ins = l[i];
-                        // Garante que cada planta/arbusto fique firmemente assentado no solo real (nunca flutuando como origami)
-                        float groundY = KharDunPhase1SkylineRules.LoweredOuterHeight(ins.Pos.x, ins.Pos.z, heightField.HeightAt(ins.Pos.x, ins.Pos.z));
-                        if (Physics.Raycast(new Vector3(ins.Pos.x, groundY + 12f, ins.Pos.z), Vector3.down, out var gHit, 28f, groundMask, QueryTriggerInteraction.Ignore))
-                            groundY = Mathf.Min(groundY, gHit.point.y);
-                        ins.Pos.y = groundY - 0.06f;
+                        // Pos.y já vem assado a partir do KharDunZoneAHeightField no .bytes; evita reconstruir o heightfield
+                        // por chunk ou disparar dezenas de milhares de Physics.Raycast síncronos no 1º frame de renderização.
+                        ins.Pos.y = KharDunPhase1SkylineRules.LoweredOuterHeight(ins.Pos.x, ins.Pos.z, ins.Pos.y) - 0.05f;
                         float tx = Mathf.Clamp(ins.TiltX, -10f, 10f);
                         float tz = Mathf.Clamp(ins.TiltZ, -10f, 10f);
                         c.M[i] = Matrix4x4.TRS(ins.Pos, Quaternion.Euler(tx, ins.Yaw, tz), Vector3.one * ins.Scale);

@@ -1904,8 +1904,8 @@ namespace PlanetDiscover.Presentation
             if (_flightCamera == null || _shipRoot == null) return;
             EnforceSpaceCameraSettings();
             Transform st = _shipRoot.transform;
-            _flightCamera.transform.position = st.position - st.forward * 12.5f + st.up * 3.8f;
-            _flightCamera.transform.LookAt(st.position + st.forward * 22f, st.up);
+            _flightCamera.transform.position = st.position - st.forward * 11.8f + st.up * 3.15f;
+            _flightCamera.transform.LookAt(st.position + st.forward * 24f + st.up * 1.45f, st.up);
             if (_spaceSkyDome != null) _spaceSkyDome.position = _flightCamera.transform.position;
             if (_deepStarsRoot != null) _deepStarsRoot.position = _flightCamera.transform.position;
             _cameraVel = Vector3.zero;
@@ -1925,8 +1925,8 @@ namespace PlanetDiscover.Presentation
             ComputeWormholeCameraParams(speedRatio, out float warpExtraDist, out float targetFov, out float warpRumble);
             ComputeBlackHoleAndMagneticCameraFeel(out float bhExtraFov, out float bhTremor);
             targetFov = Mathf.Clamp(targetFov + bhExtraFov, 52f, 108f);
-            float followDist = Mathf.Lerp(11.8f, 16.0f, speedRatio) + warpExtraDist;
-            Vector3 desiredPos = st.position - st.forward * followDist + st.up * 3.8f;
+            float followDist = Mathf.Lerp(11.4f, 15.6f, speedRatio) + warpExtraDist;
+            Vector3 desiredPos = st.position - st.forward * followDist + st.up * 3.15f;
 
             if (_cameraShakeTimer > 0f)
             {
@@ -1942,7 +1942,7 @@ namespace PlanetDiscover.Presentation
 
             _flightCamera.transform.position = Vector3.SmoothDamp(_flightCamera.transform.position, desiredPos, ref _cameraVel, 0.08f, float.PositiveInfinity, dt);
 
-            Vector3 lookTarget = st.position + st.forward * 24f;
+            Vector3 lookTarget = st.position + st.forward * 24f + st.up * 1.45f;
             Quaternion desiredRot = Quaternion.LookRotation((lookTarget - _flightCamera.transform.position).normalized, st.up);
             _flightCamera.transform.rotation = Quaternion.Slerp(_flightCamera.transform.rotation, desiredRot, Mathf.Clamp01(dt * 12.5f));
 

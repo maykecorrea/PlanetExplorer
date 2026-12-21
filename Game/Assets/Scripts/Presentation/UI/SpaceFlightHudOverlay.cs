@@ -39,6 +39,59 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Dictionary<string, Texture2D> SpaceArtCache =
             new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
+        public const string CosmicTopBarLeftArtResource = "Textures/UI/SpaceCombat/hud_cosmic_topbar_left";
+        public const string CosmicVitalsCenterArtResource = "Textures/UI/SpaceCombat/hud_cosmic_vitals_center";
+        public const string CosmicWingRightArtResource = "Textures/UI/SpaceCombat/hud_cosmic_wing_right";
+        public const string CosmicHexSlotArtResource = "Textures/UI/SpaceCombat/hud_cosmic_hex_slot";
+        public const string CosmicAtlasFrameArtResource = "Textures/UI/SpaceCombat/hud_cosmic_atlas_frame";
+        public const string CosmicBarEmeraldArtResource = "Textures/UI/SpaceCombat/hud_cosmic_bar_emerald";
+        public const string CosmicBarCyanArtResource = "Textures/UI/SpaceCombat/hud_cosmic_bar_cyan";
+        public const string CosmicBarEnergyArtResource = "Textures/UI/SpaceCombat/hud_cosmic_bar_energy";
+        public const string CosmicThrustRulerArtResource = "Textures/UI/SpaceCombat/hud_cosmic_thrust_ruler";
+        public const string CosmicBtnGoldArtResource = "Textures/UI/SpaceCombat/hud_cosmic_btn_gold";
+        public const string CosmicBtnDarkArtResource = "Textures/UI/SpaceCombat/hud_cosmic_btn_dark";
+        public const string CosmicPillAimArtResource = "Textures/UI/SpaceCombat/hud_cosmic_pill_aim";
+        public const string CosmicCrosshairArtResource = "Textures/UI/SpaceCombat/hud_cosmic_crosshair";
+        public const string CosmicRadarRingArtResource = "Textures/UI/SpaceCombat/hud_cosmic_radar_ring";
+        public const string CosmicLockAllyArtResource = "Textures/UI/SpaceCombat/hud_cosmic_lock_ally";
+        public const string CosmicLockHostileArtResource = "Textures/UI/SpaceCombat/hud_cosmic_lock_hostile";
+        public const string CosmicSunArtResource = "Textures/UI/SpaceCombat/hud_cosmic_sun";
+        public const string CosmicOctSlotEmptyArtResource = "Textures/UI/SpaceCombat/hud_cosmic_oct_slot_empty";
+        public const string CosmicFxLightningEmeraldResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_lightning_emerald";
+        public const string CosmicFxLightningCyanResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_lightning_cyan";
+        public const string CosmicFxLightningEnergyResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_lightning_energy";
+        public const string CosmicFxSparkTipResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_spark_tip";
+
+        public static string ResolveOctagonalSkillIconPath(MothershipSkillId id)
+        {
+            switch (id)
+            {
+                case MothershipSkillId.LaserTwin: return "Textures/UI/SpaceCombat/skill_space_laser_twin_oct";
+                case MothershipSkillId.MissileSalvo: return "Textures/UI/SpaceCombat/skill_space_missile_salvo_oct";
+                case MothershipSkillId.ForceFieldOvercharge: return "Textures/UI/SpaceCombat/skill_space_force_field_oct";
+                case MothershipSkillId.WarpSurge: return "Textures/UI/SpaceCombat/skill_space_warp_surge_oct";
+                case MothershipSkillId.RegenAiPulse: return "Textures/UI/SpaceCombat/skill_space_regen_ai_oct";
+                case MothershipSkillId.QuantumWarp: return "Textures/UI/SpaceCombat/skill_space_quantum_warp_oct";
+                case MothershipSkillId.CosmicMine: return "Textures/UI/SpaceCombat/skill_space_cosmic_mine_oct";
+                default: return CosmicOctSlotEmptyArtResource;
+            }
+        }
+
+        private static Color GetSkillSignatureTone(MothershipSkillId id)
+        {
+            switch (id)
+            {
+                case MothershipSkillId.LaserTwin: return new Color(0.84f, 0.36f, 1.00f, 1f);
+                case MothershipSkillId.MissileSalvo: return new Color(0.30f, 0.70f, 1.00f, 1f);
+                case MothershipSkillId.ForceFieldOvercharge: return new Color(0.22f, 0.94f, 1.00f, 1f);
+                case MothershipSkillId.WarpSurge: return new Color(0.94f, 0.36f, 0.98f, 1f);
+                case MothershipSkillId.RegenAiPulse: return new Color(0.20f, 0.96f, 0.74f, 1f);
+                case MothershipSkillId.QuantumWarp: return new Color(0.56f, 0.42f, 1.00f, 1f);
+                case MothershipSkillId.CosmicMine: return new Color(1.00f, 0.64f, 0.20f, 1f);
+                default: return Color.white;
+            }
+        }
+
         private UIThemeAndPanelManager _uiTheme;
         private GameObject _standaloneDocGo;
         private UIDocument _standaloneDoc;
@@ -176,8 +229,15 @@ namespace PlanetDiscover.Presentation.UI
         private Label _tooltipPhasesLbl;
         private MothershipSkillId? _hoveredSkill;
 
+        // Top-Left Controls Strip + Aim Assist Pill ([V])
+        private VisualElement _topLeftCluster;
+        private Button _aimAssistBtn;
+        private bool _lastAimAssistEnabled;
+
+        // Bottom-Center Vitals Cradle + Bottom-Right Ornate Hex Skills Wing
         private VisualElement _centerWrap;
         private VisualElement _combatDock;
+        private VisualElement _skillsRightDock;
         private readonly Button[] _fleetOrderBtns = new Button[3];
         private AnunnakiPlasmaBarElement _fleetSupremacyBar;
         private Label _fleetSupremacyLbl;
@@ -189,6 +249,19 @@ namespace PlanetDiscover.Presentation.UI
         private Label _shieldLbl;
         private AnunnakiPlasmaBarElement _energyPlasmaBar;
         private Label _energyLbl;
+        private VisualElement _hullCrystalFill;
+        private VisualElement _shieldCrystalFill;
+        private VisualElement _energyCrystalFill;
+        private Image _hullLightningImg;
+        private Image _shieldLightningImg;
+        private Image _energyLightningImg;
+        private Image _hullSparkTip;
+        private Image _shieldSparkTip;
+        private Image _energySparkTip;
+        private float _prevHullPct = -1f, _prevShieldPct = -1f, _prevEnergyPct = -1f;
+        private float _hullFlowPhase, _shieldFlowPhase, _energyFlowPhase;
+        private Texture2D _crosshairCyanTex;
+        private Texture2D _crosshairHostileTex;
         private Label _statsStripLbl;
         private int _lastHullInt = -1, _lastMaxHullInt = -1, _lastHullRegenTenths = -1;
         private int _lastShieldInt = -1, _lastMaxShieldInt = -1;
@@ -392,7 +465,9 @@ namespace PlanetDiscover.Presentation.UI
             }
             // Suprime HUD inferior/lateral/topo enquanto o Mapa Galáctico está aberto para nunca invadir a legenda
             var hudDisp = open ? DisplayStyle.None : DisplayStyle.Flex;
+            if (_topLeftCluster != null) _topLeftCluster.style.display = hudDisp;
             if (_centerWrap != null) _centerWrap.style.display = hudDisp;
+            if (_skillsRightDock != null) _skillsRightDock.style.display = hudDisp;
             if (_telCard != null) _telCard.style.display = hudDisp;
             if (_radarCard != null) _radarCard.style.display = hudDisp;
             if (_shortcutsBar != null) _shortcutsBar.style.display = hudDisp;
@@ -432,6 +507,30 @@ namespace PlanetDiscover.Presentation.UI
             // --- Telemetria Física AAA, Barras de Plasma Animadas & Modal de Propulsão ([U]) ---
             _propulsionControl?.Refresh(tel, _flightCtrl, FormatSpaceSpeed, FormatSpaceDistance);
 
+            // --- Pill Top-Left: Mira IA ([V]) ---
+            if (_aimAssistBtn != null)
+            {
+                bool aiOn = _flightCtrl.AiAimAssistEnabled;
+                if (aiOn != _lastAimAssistEnabled || string.IsNullOrEmpty(_aimAssistBtn.text))
+                {
+                    _lastAimAssistEnabled = aiOn;
+                    _aimAssistBtn.text = aiOn
+                        ? LocalizationCatalog.T("MIRA IA ATIVA [V]", "AI AIM ACTIVE [V]")
+                        : LocalizationCatalog.T("ATIVAR MIRA IA [V]", "ENABLE AI AIM [V]");
+                    _aimAssistBtn.style.unityBackgroundImageTintColor = aiOn
+                        ? new Color(0.86f, 1.00f, 0.96f, 1.00f)
+                        : Color.white;
+                    Color rim = aiOn
+                        ? new Color(0.32f, 0.98f, 0.92f, 0.96f)
+                        : new Color(0.40f, 0.72f, 0.96f, 0.72f);
+                    _aimAssistBtn.style.borderTopColor = rim; _aimAssistBtn.style.borderBottomColor = rim;
+                    _aimAssistBtn.style.borderLeftColor = rim; _aimAssistBtn.style.borderRightColor = rim;
+                    _aimAssistBtn.style.color = aiOn
+                        ? new Color(0.76f, 1.00f, 0.98f)
+                        : new Color(0.86f, 0.94f, 1.00f);
+                }
+            }
+
             // --- Barras de Casco, Campo de Força & Energia de Ataque (Plasma Anunnaki + GhostFill + Cache Zero-GC) ---
             float hudDt = Time.unscaledDeltaTime > 0.0001f ? Time.unscaledDeltaTime : 0.016f;
             float hullPct = stats.MaxHullHp > 0.1f ? Mathf.Clamp01(combat.CurrentHullHp / stats.MaxHullHp) : 1f;
@@ -442,6 +541,12 @@ namespace PlanetDiscover.Presentation.UI
             _hullPlasmaBar?.SetValue(hullPct, hudDt, overcharge01: combat.IsRegenPulseActive ? 0.90f : 0f);
             _shieldPlasmaBar?.SetValue(shieldPct, hudDt, overcharge01: combat.IsForceFieldOvercharged ? 1.00f : 0f);
             _energyPlasmaBar?.SetValue(energyPct, hudDt, overcharge01: combat.IsRegenPulseActive ? 0.75f : 0f);
+            if (_hullCrystalFill != null) _hullCrystalFill.style.width = Length.Percent(hullPct * 100f);
+            if (_shieldCrystalFill != null) _shieldCrystalFill.style.width = Length.Percent(shieldPct * 100f);
+            if (_energyCrystalFill != null) _energyCrystalFill.style.width = Length.Percent(energyPct * 100f);
+            UpdateCenterBarLightningFx(_hullLightningImg, _hullSparkTip, hullPct, ref _prevHullPct, ref _hullFlowPhase, hudDt, new Color(0.42f, 1.00f, 0.72f), new Color(1.00f, 0.34f, 0.28f));
+            UpdateCenterBarLightningFx(_shieldLightningImg, _shieldSparkTip, shieldPct, ref _prevShieldPct, ref _shieldFlowPhase, hudDt, new Color(0.44f, 0.96f, 1.00f), new Color(1.00f, 0.42f, 0.30f));
+            UpdateCenterBarLightningFx(_energyLightningImg, _energySparkTip, energyPct, ref _prevEnergyPct, ref _energyFlowPhase, hudDt, new Color(0.96f, 0.78f, 1.00f), new Color(1.00f, 0.56f, 0.22f));
 
             int curHullI = Mathf.RoundToInt(combat.CurrentHullHp);
             int maxHullI = Mathf.RoundToInt(stats.MaxHullHp);
@@ -649,20 +754,39 @@ namespace PlanetDiscover.Presentation.UI
                                     : new Color(0.22f, 0.92f, 1.00f)));
                     }
                 }
+                // 3 Estados de Cor nos 7 Botões Octogonais (Mayke):
+                // (1) ATIVO/PRONTO: colorido vibrante original (+ destaque/escala quando ativo)
+                // (2) CARREGANDO (cooldown / sem carga): mais escuro, dessaturado e sem brilho
+                // (3) SOBRECARREGADO: pulsando vermelho combinado com o tom próprio do botão
                 if (sw.IconImg != null)
                 {
-                    if (isChargeWeapon)
+                    Color skillTone = GetSkillSignatureTone(sw.Id);
+                    bool mineReadyRemote = isChargeWeapon && sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines;
+                    bool isRecharging = isChargeWeapon
+                        ? (!isOverloaded && !mineReadyRemote && (!enoughEnergy || (chargePct < 99.5f && !isLaserStreaming && cd > 0.04f)))
+                        : (cd > 0.04f || !enoughEnergy);
+
+                    if (isOverloaded)
                     {
-                        bool mineReadyRemote = sw.Id == MothershipSkillId.CosmicMine && activeMines >= SpaceFlightWorld3DController.MaxActiveCosmicMines;
-                        sw.IconImg.tintColor = isOverloaded
-                            ? new Color(0.84f, 0.30f, 0.28f, 0.94f)
-                            : ((!mineReadyRemote && !enoughEnergy) ? new Color(0.54f, 0.58f, 0.68f, 0.92f) : Color.white);
+                        Color redAlert = new Color(1.00f, 0.14f, 0.12f, 1.00f);
+                        Color blendedTone = Color.Lerp(skillTone, redAlert, 0.46f);
+                        sw.IconImg.tintColor = Color.Lerp(blendedTone, new Color(1.00f, 0.24f, 0.20f, 1.00f), overloadPulse);
+                        if (sw.Btn != null)
+                            sw.Btn.style.scale = new Scale(Vector3.one * Mathf.Lerp(0.98f, 1.05f, overloadPulse));
+                    }
+                    else if (isRecharging)
+                    {
+                        // Mais escuro e sem brilho enquanto recarrega
+                        sw.IconImg.tintColor = new Color(0.30f, 0.33f, 0.40f, 0.86f);
+                        if (sw.Btn != null)
+                            sw.Btn.style.scale = new Scale(Vector3.one * 0.97f);
                     }
                     else
                     {
-                        sw.IconImg.tintColor = cd > 0.04f
-                            ? new Color(0.45f, 0.50f, 0.60f, 0.92f)
-                            : (!enoughEnergy ? new Color(0.65f, 0.42f, 0.46f, 0.92f) : Color.white);
+                        // Ativo / Pronto: colorido vibrante original
+                        sw.IconImg.tintColor = Color.white;
+                        if (sw.Btn != null)
+                            sw.Btn.style.scale = new Scale(Vector3.one * (activeNow ? 1.06f : 1.00f));
                     }
                 }
 
@@ -1103,20 +1227,39 @@ namespace PlanetDiscover.Presentation.UI
             Camera cam = _flightCtrl.FlightCamera;
             var lockInfo = _flightCtrl.CurrentTargetLock;
 
-            // 0. Retícula Central reativa ao Feixe Sabre de Luz HDR (expande e brilha durante disparo/carga!)
+            // 0. Mira Central Única (Mayke): ciano normal; troca diretamente para a mira vermelha/roxa quando alvo entra na mira!
+            bool hasLockProj = lockInfo.HasTarget && cam != null && TryProjectWorldToPanel(cam, lockInfo.WorldPos, out Vector2 lockProjPx);
+            float panelCenterX = (_container != null && !float.IsNaN(_container.resolvedStyle.width) && _container.resolvedStyle.width > 10f) ? _container.resolvedStyle.width * 0.5f : 960f;
+            float panelCenterY = (_container != null && !float.IsNaN(_container.resolvedStyle.height) && _container.resolvedStyle.height > 10f) ? _container.resolvedStyle.height * 0.5f : 540f;
+            bool targetInReticle = hasLockProj && Vector2.Distance(lockProjPx, new Vector2(panelCenterX, panelCenterY)) <= 145f;
+
             if (_crosshairImg != null)
             {
+                if (_crosshairCyanTex == null) _crosshairCyanTex = LoadSpaceArt(CosmicCrosshairArtResource) ?? LoadSpaceArt(MothershipLoadoutSystem.CrosshairResourcePath);
+                if (_crosshairHostileTex == null) _crosshairHostileTex = LoadSpaceArt(CosmicLockHostileArtResource) ?? LoadSpaceArt(MothershipLoadoutSystem.LockReticleResourcePath);
+
                 bool laserActive = _flightCtrl.IsDualLaserBeamActive;
                 bool laserCrit = laserActive && _flightCtrl.DualLaserVfx != null && _flightCtrl.DualLaserVfx.IsCritSurge;
-                float pulseScale = laserActive
-                    ? (1.06f + Mathf.Clamp01(_flightCtrl.DualLaserVfx.CurrentWidthMultiplier) * 0.08f)
-                    : 1.0f;
-                _crosshairImg.style.scale = new Scale(new Vector3(pulseScale, pulseScale, 1f));
-                _crosshairImg.tintColor = laserCrit
-                    ? new Color(1.00f, 0.88f, 0.36f, 0.98f)
-                    : (laserActive
-                        ? new Color(0.76f, 0.99f, 1.00f, 0.98f)
-                        : new Color(0.56f, 0.96f, 1.00f, 0.88f));
+                if (targetInReticle && _crosshairHostileTex != null)
+                {
+                    if (_crosshairImg.image != _crosshairHostileTex)
+                        _crosshairImg.image = _crosshairHostileTex;
+                    float lockPulse = 1.06f + 0.06f * Mathf.Sin(Time.unscaledTime * 7.5f);
+                    _crosshairImg.style.scale = new Scale(new Vector3(lockPulse, lockPulse, 1f));
+                    _crosshairImg.tintColor = laserCrit ? new Color(1.00f, 0.88f, 0.42f, 1f) : Color.white;
+                }
+                else
+                {
+                    if (_crosshairCyanTex != null && _crosshairImg.image != _crosshairCyanTex)
+                        _crosshairImg.image = _crosshairCyanTex;
+                    float pulseScale = laserActive
+                        ? (1.06f + Mathf.Clamp01(_flightCtrl.DualLaserVfx.CurrentWidthMultiplier) * 0.08f)
+                        : 1.0f;
+                    _crosshairImg.style.scale = new Scale(new Vector3(pulseScale, pulseScale, 1f));
+                    _crosshairImg.tintColor = laserCrit
+                        ? new Color(1.00f, 0.88f, 0.36f, 0.98f)
+                        : (laserActive ? new Color(0.86f, 1.00f, 1.00f, 0.98f) : Color.white);
+                }
             }
 
             // 1. Hit-Marker reativo no centro da mira
@@ -1355,7 +1498,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void SyncPickAreas(bool register)
         {
-            VisualElement[] panels = { _shortcutsBar, _radarCard, _telCard, _mineRemoteDock, _combatDock, _dockCard, _expandedMapOverlay };
+            VisualElement[] panels = { _aimAssistBtn, _shortcutsBar, _radarCard, _telCard, _mineRemoteDock, _combatDock, _skillsRightDock, _dockCard, _expandedMapOverlay };
             for (int i = 0; i < panels.Length; i++)
             {
                 if (panels[i] == null) continue;
@@ -1473,6 +1616,10 @@ namespace PlanetDiscover.Presentation.UI
             _container.style.right = 0;
             _container.style.top = 0;
             _container.style.bottom = 0;
+            // Fonte personalizada do projeto (Planet Discover Modern UI) em toda a HUD cósmica
+            var hudFont = Resources.Load<Font>("Fonts/PlanetDiscoverRunic");
+            if (hudFont != null)
+                _container.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(hudFont));
             _container.style.display = DisplayStyle.None;
             _wormholeStyleSheet = Resources.Load<StyleSheet>(SpaceFlightWorld3DController.WormholeOverlayUssResource);
             if (_wormholeStyleSheet != null)
@@ -1520,13 +1667,13 @@ namespace PlanetDiscover.Presentation.UI
             _crosshairImg = new Image
             {
                 name = "SpaceCrosshairArt",
-                image = LoadSpaceArt(MothershipLoadoutSystem.CrosshairResourcePath),
+                image = LoadSpaceArt(CosmicCrosshairArtResource) ?? LoadSpaceArt(MothershipLoadoutSystem.CrosshairResourcePath),
                 scaleMode = ScaleMode.ScaleToFit,
-                tintColor = new Color(0.56f, 0.96f, 1.00f, 0.88f)
+                tintColor = new Color(0.88f, 0.98f, 1.00f, 0.92f)
             };
             _crosshairImg.pickingMode = PickingMode.Ignore;
-            _crosshairImg.style.width = 66;
-            _crosshairImg.style.height = 66;
+            _crosshairImg.style.width = 76;
+            _crosshairImg.style.height = 76;
             centerReticleWrap.Add(_crosshairImg);
 
             _hitMarkerRoot = new VisualElement { name = "SpaceHitMarkerRoot" };
@@ -1570,13 +1717,14 @@ namespace PlanetDiscover.Presentation.UI
             _lockReticleImg = new Image
             {
                 name = "SpaceTargetLockArt",
-                image = LoadSpaceArt(MothershipLoadoutSystem.LockReticleResourcePath),
+                image = LoadSpaceArt(CosmicLockHostileArtResource) ?? LoadSpaceArt(MothershipLoadoutSystem.LockReticleResourcePath),
                 scaleMode = ScaleMode.ScaleToFit,
-                tintColor = new Color(1.00f, 0.36f, 0.28f, 0.94f)
+                tintColor = Color.white
             };
             _lockReticleImg.pickingMode = PickingMode.Ignore;
             _lockReticleImg.style.width = 112;
             _lockReticleImg.style.height = 112;
+            _lockReticleImg.style.display = DisplayStyle.None;
             _lockBoxRoot.Add(_lockReticleImg);
 
             _lockRoleBadge = new Label("[ALVO]");
@@ -1773,7 +1921,102 @@ namespace PlanetDiscover.Presentation.UI
             _bossHpFill.style.backgroundColor = new Color(1.00f, 0.26f, 0.36f);
             bossHpBg.Add(_bossHpFill);
 
-            // ==================== TOP-RIGHT: BARRA DE ATALHOS (ESTILO MUNDO ABERTO) ====================
+            // ==================== TOP-LEFT: CONTROLES 6-DOF + PILL MIRA IA ([V]) ====================
+            _topLeftCluster = new VisualElement { name = "SpaceTopLeftCluster" };
+            _topLeftCluster.pickingMode = PickingMode.Ignore;
+            _topLeftCluster.style.position = Position.Absolute;
+            _topLeftCluster.style.top = 14;
+            _topLeftCluster.style.left = 18;
+            _topLeftCluster.style.flexDirection = FlexDirection.Column;
+            _topLeftCluster.style.alignItems = Align.FlexStart;
+            _container.Add(_topLeftCluster);
+
+            var topControlsCard = new VisualElement { name = "SpaceTopControlsCard" };
+            topControlsCard.pickingMode = PickingMode.Ignore;
+            topControlsCard.style.width = 656;
+            topControlsCard.style.paddingLeft = 38; topControlsCard.style.paddingRight = 32;
+            topControlsCard.style.paddingTop = 8; topControlsCard.style.paddingBottom = 8;
+            topControlsCard.style.flexDirection = FlexDirection.Column;
+            var topBarTex = LoadSpaceArt(CosmicTopBarLeftArtResource);
+            if (topBarTex != null)
+            {
+                topControlsCard.style.backgroundImage = new StyleBackground(topBarTex);
+                topControlsCard.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+            }
+            else
+            {
+                topControlsCard.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.86f);
+                topControlsCard.style.borderTopWidth = 1f; topControlsCard.style.borderBottomWidth = 1f;
+                topControlsCard.style.borderLeftWidth = 1f; topControlsCard.style.borderRightWidth = 1f;
+                Color topRim = new Color(0.86f, 0.68f, 0.30f, 0.72f);
+                topControlsCard.style.borderTopColor = topRim; topControlsCard.style.borderBottomColor = topRim;
+                topControlsCard.style.borderLeftColor = topRim; topControlsCard.style.borderRightColor = topRim;
+                topControlsCard.style.borderTopLeftRadius = 8; topControlsCard.style.borderTopRightRadius = 8;
+                topControlsCard.style.borderBottomLeftRadius = 8; topControlsCard.style.borderBottomRightRadius = 8;
+            }
+            _topLeftCluster.Add(topControlsCard);
+
+            var controlsTitle = new Label(LocalizationCatalog.T(
+                "NAVE-MÃE — COMBATE CÓSMICO 3D (6-DOF)",
+                "MOTHERSHIP — 3D COSMIC COMBAT (6-DOF)"));
+            controlsTitle.pickingMode = PickingMode.Ignore;
+            controlsTitle.style.fontSize = 10.5f;
+            controlsTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
+            controlsTitle.style.color = new Color(0.98f, 0.86f, 0.52f);
+            controlsTitle.style.marginBottom = 2;
+            controlsTitle.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 2f, color = Color.black };
+            topControlsCard.Add(controlsTitle);
+
+            var controlsLine1 = new Label(LocalizationCatalog.T(
+                "WASD: Voar · Espaço/Ctrl: Subir/Descer · Q/E: Roll · Mouse: Pilotar · SHIFT/ALT: Cursor · B: Turbo · X: Freio",
+                "WASD: Fly · Space/Ctrl: Up/Down · Q/E: Roll · Mouse: Steer · SHIFT/ALT: Cursor · B: Boost · X: Brake"));
+            controlsLine1.pickingMode = PickingMode.Ignore;
+            controlsLine1.style.fontSize = 9.5f;
+            controlsLine1.style.color = new Color(0.86f, 0.94f, 1.00f);
+            controlsLine1.style.whiteSpace = WhiteSpace.NoWrap;
+            controlsLine1.style.overflow = Overflow.Hidden;
+            controlsLine1.style.textOverflow = TextOverflow.Ellipsis;
+            topControlsCard.Add(controlsLine1);
+
+            var controlsLine2 = new Label(LocalizationCatalog.T(
+                "1–5: Skills · 7: Mina · H: Detonar · WASD+TAB: Dobra Livre · TAB parado: Base · U: Propulsão · R: Alvo · V: Mira IA · F: Pousar",
+                "1–5: Skills · 7: Mine · H: Detonate · WASD+TAB: Free Warp · Idle TAB: Base · U: Propulsion · R: Target · V: AI Aim · F: Land"));
+            controlsLine2.pickingMode = PickingMode.Ignore;
+            controlsLine2.style.fontSize = 9.5f;
+            controlsLine2.style.color = new Color(0.76f, 0.88f, 0.98f);
+            controlsLine2.style.whiteSpace = WhiteSpace.NoWrap;
+            controlsLine2.style.overflow = Overflow.Hidden;
+            controlsLine2.style.textOverflow = TextOverflow.Ellipsis;
+            topControlsCard.Add(controlsLine2);
+
+            _aimAssistBtn = CreateHudButton(
+                LocalizationCatalog.T("ATIVAR MIRA IA [V]", "ENABLE AI AIM [V]"),
+                Color.clear);
+            _aimAssistBtn.name = "SpaceBtnAimAssist";
+            _aimAssistBtn.style.height = 36;
+            _aimAssistBtn.style.minWidth = 196;
+            _aimAssistBtn.style.marginTop = 6;
+            _aimAssistBtn.style.paddingLeft = 34; _aimAssistBtn.style.paddingRight = 16;
+            _aimAssistBtn.style.fontSize = 10.5f;
+            var aimPillTex = LoadSpaceArt(CosmicPillAimArtResource);
+            if (aimPillTex != null)
+            {
+                _aimAssistBtn.style.backgroundColor = Color.clear;
+                _aimAssistBtn.style.borderTopWidth = 0; _aimAssistBtn.style.borderBottomWidth = 0;
+                _aimAssistBtn.style.borderLeftWidth = 0; _aimAssistBtn.style.borderRightWidth = 0;
+                _aimAssistBtn.style.backgroundImage = new StyleBackground(aimPillTex);
+                _aimAssistBtn.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+            }
+            _aimAssistBtn.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                _flightCtrl?.ToggleAiAimAssist();
+                RefreshNow();
+            };
+            _topLeftCluster.Add(_aimAssistBtn);
+            _lastAimAssistEnabled = false;
+
+            // ==================== TOP-RIGHT: BARRA DE ATALHOS (GILDED OBSIDIAN) ====================
             _shortcutsBar = new VisualElement { name = "SpaceShortcutsBar" };
             _shortcutsBar.style.position = Position.Absolute;
             _shortcutsBar.style.top = 14;
@@ -1782,10 +2025,20 @@ namespace PlanetDiscover.Presentation.UI
             _shortcutsBar.style.alignItems = Align.Center;
             _container.Add(_shortcutsBar);
 
-            _shipMenuBtn = CreateHudButton(LocalizationCatalog.T("[C] NAVE & EQUIPS", "[C] SHIP & GEAR"), new Color(0.54f, 0.36f, 0.08f, 0.96f));
+            var btnGoldTex = LoadSpaceArt(CosmicBtnGoldArtResource);
+            var btnDarkTex = LoadSpaceArt(CosmicBtnDarkArtResource);
+            _shipMenuBtn = CreateHudButton(LocalizationCatalog.T("[C] NAVE & EQUIPE", "[C] SHIP & CREW"), new Color(0.54f, 0.36f, 0.08f, 0.96f));
             _shipMenuBtn.name = "SpaceBtnShipMenu";
-            _shipMenuBtn.style.height = 34;
+            _shipMenuBtn.style.height = 36;
             _shipMenuBtn.style.marginRight = 6;
+            if (btnGoldTex != null)
+            {
+                _shipMenuBtn.style.backgroundColor = Color.clear;
+                _shipMenuBtn.style.borderTopWidth = 0; _shipMenuBtn.style.borderBottomWidth = 0;
+                _shipMenuBtn.style.borderLeftWidth = 0; _shipMenuBtn.style.borderRightWidth = 0;
+                _shipMenuBtn.style.backgroundImage = new StyleBackground(btnGoldTex);
+                _shipMenuBtn.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+            }
             Color goldRim = new Color(1.00f, 0.80f, 0.28f, 0.95f);
             _shipMenuBtn.style.borderTopColor = goldRim; _shipMenuBtn.style.borderBottomColor = goldRim;
             _shipMenuBtn.style.borderLeftColor = goldRim; _shipMenuBtn.style.borderRightColor = goldRim;
@@ -1856,7 +2109,7 @@ namespace PlanetDiscover.Presentation.UI
             _settingsBtn.clicked += () => _onOpenSettings?.Invoke();
             _shortcutsBar.Add(_settingsBtn);
 
-            _returnBtn = CreateHudButton(LocalizationCatalog.T("NAVE-MÃE · BASE", "MOTHERSHIP · BASE"), new Color(0.14f, 0.24f, 0.42f, 0.95f));
+            _returnBtn = CreateHudButton(LocalizationCatalog.T("[ESC] INTERIOR", "[ESC] INTERIOR"), new Color(0.12f, 0.18f, 0.32f, 0.95f));
             _returnBtn.name = "SpaceBtnReturnInterior";
             _returnBtn.style.height = 34;
             _returnBtn.clicked += () =>
@@ -1878,19 +2131,28 @@ namespace PlanetDiscover.Presentation.UI
             };
             _shortcutsBar.Add(_returnBtn);
 
-            // ==================== RIGHT: MAPA DO UNIVERSO COMPACTO (SEMPRE LIGADO) ====================
+            // ==================== RIGHT: ATLAS ESTELAR COMPACTO (MOLDURA DOURADA/OBSIDIANA) ====================
             _radarCard = CreateGlassPanel();
             _radarCard.name = "SpaceRadarCard";
             _radarCard.style.position = Position.Absolute;
-            _radarCard.style.top = 60;
+            _radarCard.style.top = 58;
             _radarCard.style.right = 18;
-            _radarCard.style.width = 332;
+            _radarCard.style.width = 326;
             _radarCard.style.flexDirection = FlexDirection.Column;
             _radarCard.style.overflow = Overflow.Hidden;
-            _radarCard.style.paddingLeft = 10;
-            _radarCard.style.paddingRight = 10;
-            _radarCard.style.paddingTop = 10;
-            _radarCard.style.paddingBottom = 10;
+            _radarCard.style.paddingLeft = 15;
+            _radarCard.style.paddingRight = 15;
+            _radarCard.style.paddingTop = 15;
+            _radarCard.style.paddingBottom = 14;
+            var atlasFrameTex = LoadSpaceArt(CosmicAtlasFrameArtResource);
+            if (atlasFrameTex != null)
+            {
+                _radarCard.style.backgroundColor = Color.clear;
+                _radarCard.style.borderTopWidth = 0; _radarCard.style.borderBottomWidth = 0;
+                _radarCard.style.borderLeftWidth = 0; _radarCard.style.borderRightWidth = 0;
+                _radarCard.style.backgroundImage = new StyleBackground(atlasFrameTex);
+                _radarCard.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+            }
             _container.Add(_radarCard);
 
             var mapHeader = new VisualElement();
@@ -1921,8 +2183,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_starMapSun3DStage == null)
                 _starMapSun3DStage = new SpaceStarMapSun3DStage();
             _compactMap = new SpaceUniverseStarMapView(() => _flightCtrl, () => _session, expanded: false, sharedSunStage: _starMapSun3DStage);
-            _compactMap.Root.style.height = 292;
-            _compactMap.Root.style.minHeight = 292;
+            _compactMap.Root.style.height = 266;
+            _compactMap.Root.style.minHeight = 266;
             _compactMap.Root.style.flexGrow = 0;
             _compactMap.Root.style.flexShrink = 0;
             WireStarMapEvents(_compactMap);
@@ -1946,7 +2208,15 @@ namespace PlanetDiscover.Presentation.UI
 
             _warpBtn = CreateHudButton("[TAB] DOBRA QUÂNTICA", new Color(0.74f, 0.52f, 0.10f, 0.96f));
             _warpBtn.name = "SpaceBtnWarp";
-            _warpBtn.style.height = 34;
+            _warpBtn.style.height = 38;
+            if (btnGoldTex != null)
+            {
+                _warpBtn.style.backgroundColor = Color.clear;
+                _warpBtn.style.borderTopWidth = 0; _warpBtn.style.borderBottomWidth = 0;
+                _warpBtn.style.borderLeftWidth = 0; _warpBtn.style.borderRightWidth = 0;
+                _warpBtn.style.backgroundImage = new StyleBackground(btnGoldTex);
+                _warpBtn.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+            }
             _warpBtn.style.flexShrink = 0;
             _warpBtn.style.marginTop = 6;
             _warpBtn.clicked += () =>
@@ -2176,20 +2446,25 @@ namespace PlanetDiscover.Presentation.UI
             _mineRemoteDock.Add(_mineRemoteDetonateBtn);
             _wasMineRemoteDockVisible = false;
 
-            // --- Dock Principal Inferior da Nave (Vitais + 7 Botões AAA com Arte 512x512 + 8 Pips + Cortina CD) ---
-            _combatDock = CreateGlassPanel();
-            _combatDock.name = "SpaceShipSkillsAndVitalsDock";
-            _combatDock.style.width = 780;
-            _combatDock.style.paddingLeft = 14; _combatDock.style.paddingRight = 14;
-            _combatDock.style.paddingTop = 10; _combatDock.style.paddingBottom = 10;
+            // --- Dock Inferior Central (Tri-Barra Simétrica Ornamentada: Casco / Campo de Força / Energia + Gema Central) ---
+            _combatDock = new VisualElement { name = "SpaceShipSkillsAndVitalsDock" };
+            _combatDock.pickingMode = PickingMode.Ignore;
+            _combatDock.style.width = 696;
             _combatDock.style.flexDirection = FlexDirection.Column;
+            _combatDock.style.alignItems = Align.Center;
             centerWrap.Add(_combatDock);
 
-            // Faixa compacta de Frota Orbital ([F1]/[F2]/[F3]) + Barra de Supremacia Orbital (Cabo de Guerra)
+            // Faixa compacta de Frota Orbital ([F1]/[F2]/[F3]) + Barra de Supremacia Orbital + Atributos
             var fleetRow = new VisualElement { name = "SpaceFleetSupremacyStrip" };
+            fleetRow.style.width = 580;
             fleetRow.style.flexDirection = FlexDirection.Row;
             fleetRow.style.alignItems = Align.Center;
-            fleetRow.style.marginBottom = 5;
+            fleetRow.style.marginBottom = 4;
+            fleetRow.style.paddingLeft = 8; fleetRow.style.paddingRight = 8;
+            fleetRow.style.paddingTop = 3; fleetRow.style.paddingBottom = 3;
+            fleetRow.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.72f);
+            fleetRow.style.borderTopLeftRadius = 6; fleetRow.style.borderTopRightRadius = 6;
+            fleetRow.style.borderBottomLeftRadius = 6; fleetRow.style.borderBottomRightRadius = 6;
             _combatDock.Add(fleetRow);
 
             SpaceFleetTacticalOrder[] orderEnums =
@@ -2232,7 +2507,7 @@ namespace PlanetDiscover.Presentation.UI
             supWrap.style.backgroundColor = new Color(0.03f, 0.05f, 0.10f, 0.94f);
             supWrap.style.borderTopWidth = 1f; supWrap.style.borderBottomWidth = 1f;
             supWrap.style.borderLeftWidth = 1f; supWrap.style.borderRightWidth = 1f;
-            Color supRim = new Color(0.32f, 0.86f, 1.00f, 0.45f);
+            Color supRim = new Color(0.86f, 0.68f, 0.30f, 0.55f);
             supWrap.style.borderTopColor = supRim; supWrap.style.borderBottomColor = supRim;
             supWrap.style.borderLeftColor = supRim; supWrap.style.borderRightColor = supRim;
             supWrap.style.borderTopLeftRadius = 4; supWrap.style.borderTopRightRadius = 4;
@@ -2260,55 +2535,179 @@ namespace PlanetDiscover.Presentation.UI
             _fleetSupremacyLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             supWrap.Add(_fleetSupremacyLbl);
 
-            // Linha de Vitais: Casco / Campo de Força / Energia (Barras de Plasma Anunnaki com GhostFill)
-            var vitalsRow = new VisualElement();
-            vitalsRow.pickingMode = PickingMode.Ignore;
-            vitalsRow.style.flexDirection = FlexDirection.Row;
-            vitalsRow.style.justifyContent = Justify.SpaceBetween;
-            vitalsRow.style.marginBottom = 6;
-            _combatDock.Add(vitalsRow);
+            // Moldura Real Tri-Barra com Cristal Azul (hud_cosmic_vitals_center.png + 3 Barras Cristalinas Reais)
+            var vitalsCradle = new VisualElement { name = "SpaceCosmicVitalsCradle" };
+            vitalsCradle.pickingMode = PickingMode.Ignore;
+            vitalsCradle.style.width = 720;
+            vitalsCradle.style.height = 248;
+            vitalsCradle.style.marginBottom = -28;
+            vitalsCradle.style.position = Position.Relative;
+            var vitalsTex = LoadSpaceArt(CosmicVitalsCenterArtResource);
+            if (vitalsTex != null)
+            {
+                vitalsCradle.style.backgroundImage = new StyleBackground(vitalsTex);
+                vitalsCradle.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+            }
+            _combatDock.Add(vitalsCradle);
 
-            BuildVitalBar(vitalsRow, new Color(0.12f, 0.78f, 0.48f), new Color(0.56f, 1.00f, 0.78f), out _hullPlasmaBar, out _hullLbl);
-            BuildVitalBar(vitalsRow, new Color(0.12f, 0.74f, 0.98f), new Color(0.62f, 0.98f, 1.00f), out _shieldPlasmaBar, out _shieldLbl);
-            BuildVitalBar(vitalsRow, new Color(0.94f, 0.62f, 0.14f), new Color(1.00f, 0.92f, 0.48f), out _energyPlasmaBar, out _energyLbl, isLast: true);
+            // 3 Canais Cristalinos encaixados exatamente nos 3 berços dourados da arte:
+            // Esquerda: CASCO (+8.5°) · Centro: CAMPO DE FORÇA (0°) · Direita: ENERGIA (-8.5°)
+            var centerSparkTex = LoadSpaceArt(CosmicFxSparkTipResource);
+            void MountCrystalVitalChannel(
+                float leftPct, float topPct, float widthPct, float angleDeg,
+                string barTexRes, string fxTexRes, Color fillCol, Color accentCol,
+                out AnunnakiPlasmaBarElement plasmaOut, out VisualElement crystalFillOut,
+                out Image lightningImgOut, out Image sparkTipOut, out Label lblOut)
+            {
+                var slot = new VisualElement();
+                slot.pickingMode = PickingMode.Ignore;
+                slot.style.position = Position.Absolute;
+                slot.style.left = Length.Percent(leftPct);
+                slot.style.top = Length.Percent(topPct);
+                slot.style.width = Length.Percent(widthPct);
+                slot.style.height = 24;
+                slot.style.rotate = new Rotate(Angle.Degrees(angleDeg));
+                slot.style.justifyContent = Justify.Center;
+                slot.style.overflow = Overflow.Hidden;
+                vitalsCradle.Add(slot);
 
-            // Faixa de atributos + botão rápido Menu da Nave
-            var infoRow = new VisualElement();
-            infoRow.style.flexDirection = FlexDirection.Row;
-            infoRow.style.justifyContent = Justify.SpaceBetween;
-            infoRow.style.alignItems = Align.Center;
-            infoRow.style.marginBottom = 7;
-            _combatDock.Add(infoRow);
+                plasmaOut = new AnunnakiPlasmaBarElement(fillCol, accentCol, segments: 0, slantPx: 3f);
+                plasmaOut.style.opacity = 0.28f;
+                slot.Add(plasmaOut);
+
+                crystalFillOut = new VisualElement();
+                crystalFillOut.pickingMode = PickingMode.Ignore;
+                crystalFillOut.style.position = Position.Absolute;
+                crystalFillOut.style.left = 0; crystalFillOut.style.top = 0; crystalFillOut.style.bottom = 0;
+                crystalFillOut.style.width = Length.Percent(100);
+                crystalFillOut.style.overflow = Overflow.Hidden;
+                var barTex = LoadSpaceArt(barTexRes);
+                if (barTex != null)
+                {
+                    var barImg = new Image { image = barTex, scaleMode = ScaleMode.StretchToFill };
+                    barImg.pickingMode = PickingMode.Ignore;
+                    barImg.style.position = Position.Absolute;
+                    barImg.style.left = 0; barImg.style.top = 0; barImg.style.bottom = 0;
+                    barImg.style.width = 216;
+                    crystalFillOut.Add(barImg);
+                }
+                else
+                {
+                    crystalFillOut.style.backgroundColor = fillCol;
+                }
+                lightningImgOut = new Image { image = LoadSpaceArt(fxTexRes), scaleMode = ScaleMode.StretchToFill };
+                lightningImgOut.pickingMode = PickingMode.Ignore;
+                lightningImgOut.style.position = Position.Absolute;
+                lightningImgOut.style.left = -16; lightningImgOut.style.top = -4; lightningImgOut.style.bottom = -4;
+                lightningImgOut.style.width = 248;
+                lightningImgOut.style.opacity = 0.72f;
+                crystalFillOut.Add(lightningImgOut);
+
+                slot.Add(crystalFillOut);
+
+                sparkTipOut = new Image { image = centerSparkTex, scaleMode = ScaleMode.ScaleToFit };
+                sparkTipOut.pickingMode = PickingMode.Ignore;
+                sparkTipOut.style.position = Position.Absolute;
+                sparkTipOut.style.width = 24; sparkTipOut.style.height = 24;
+                sparkTipOut.style.marginLeft = -12; sparkTipOut.style.top = 0;
+                sparkTipOut.style.left = Length.Percent(100);
+                sparkTipOut.style.opacity = 0.80f;
+                slot.Add(sparkTipOut);
+
+                lblOut = new Label();
+                lblOut.pickingMode = PickingMode.Ignore;
+                lblOut.style.position = Position.Absolute;
+                lblOut.style.left = 0; lblOut.style.right = 0;
+                lblOut.style.top = -18;
+                lblOut.style.fontSize = 9.5f;
+                lblOut.style.unityFontStyleAndWeight = FontStyle.Bold;
+                lblOut.style.color = Color.white;
+                lblOut.style.whiteSpace = WhiteSpace.NoWrap;
+                lblOut.style.unityTextAlign = TextAnchor.MiddleCenter;
+                lblOut.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 3f, color = Color.black };
+                slot.style.overflow = Overflow.Visible;
+                slot.Add(lblOut);
+            }
+
+            MountCrystalVitalChannel(4.8f, 18.5f, 26.8f, 11.2f, CosmicBarEmeraldArtResource, CosmicFxLightningEmeraldResource,
+                new Color(0.14f, 0.84f, 0.50f), new Color(0.58f, 1.00f, 0.78f),
+                out _hullPlasmaBar, out _hullCrystalFill, out _hullLightningImg, out _hullSparkTip, out _hullLbl);
+
+            MountCrystalVitalChannel(36.2f, 29.2f, 27.6f, 0f, CosmicBarCyanArtResource, CosmicFxLightningCyanResource,
+                new Color(0.16f, 0.78f, 1.00f), new Color(0.66f, 0.98f, 1.00f),
+                out _shieldPlasmaBar, out _shieldCrystalFill, out _shieldLightningImg, out _shieldSparkTip, out _shieldLbl);
+
+            MountCrystalVitalChannel(68.4f, 18.5f, 26.8f, -11.2f, CosmicBarEnergyArtResource, CosmicFxLightningEnergyResource,
+                new Color(0.72f, 0.34f, 0.96f), new Color(1.00f, 0.82f, 0.38f),
+                out _energyPlasmaBar, out _energyCrystalFill, out _energyLightningImg, out _energySparkTip, out _energyLbl);
 
             _statsStripLbl = new Label("ATQ 28 · DEF 14 · VEL 85 m/s");
             _statsStripLbl.pickingMode = PickingMode.Ignore;
-            _statsStripLbl.style.fontSize = 10;
+            _statsStripLbl.style.position = Position.Absolute;
+            _statsStripLbl.style.left = 0; _statsStripLbl.style.right = 0;
+            _statsStripLbl.style.top = 12;
+            _statsStripLbl.style.fontSize = 9;
             _statsStripLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _statsStripLbl.style.color = new Color(0.68f, 0.88f, 1.00f);
-            _statsStripLbl.style.whiteSpace = WhiteSpace.NoWrap;
-            _statsStripLbl.style.flexShrink = 1;
-            _statsStripLbl.style.overflow = Overflow.Hidden;
-            _statsStripLbl.style.textOverflow = TextOverflow.Ellipsis;
-            infoRow.Add(_statsStripLbl);
+            _statsStripLbl.style.color = new Color(0.88f, 0.84f, 0.68f);
+            _statsStripLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _statsStripLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 2f, color = Color.black };
+            vitalsCradle.Add(_statsStripLbl);
 
-            var quickGearBtn = CreateHudButton(LocalizationCatalog.T("EQUIPAR NAVE [C]", "SHIP GEAR [C]"), new Color(0.36f, 0.24f, 0.08f, 0.94f));
-            quickGearBtn.style.height = 22;
-            quickGearBtn.style.fontSize = 10;
-            quickGearBtn.style.paddingLeft = 8; quickGearBtn.style.paddingRight = 8;
-            quickGearBtn.clicked += () => _onOpenShipMenu?.Invoke();
-            infoRow.Add(quickGearBtn);
+            // ==================== BOTTOM-RIGHT: ASA REAL ORNAMENTADA COM OS 7 ÍCONES OCTOGONAIS CRISTALINOS ====================
+            _skillsRightDock = new VisualElement { name = "SpaceShipRightSkillsWing" };
+            _skillsRightDock.pickingMode = PickingMode.Position;
+            _skillsRightDock.style.position = Position.Absolute;
+            _skillsRightDock.style.right = 14;
+            _skillsRightDock.style.bottom = 10;
+            _skillsRightDock.style.width = 486;
+            _skillsRightDock.style.height = 274;
+            var rightWingTex = LoadSpaceArt(CosmicWingRightArtResource);
+            if (rightWingTex != null)
+            {
+                _skillsRightDock.style.backgroundImage = new StyleBackground(rightWingTex);
+                _skillsRightDock.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+            }
+            _container.Add(_skillsRightDock);
 
-            // Barra de 7 Botões AAA Clicáveis de Skills da Nave (Arte 512x512 + 8 Pips de Fase + Cortina CD + Buff Bar)
-            var skillsRow = new VisualElement { name = "SpaceShipSkillBar" };
-            skillsRow.style.flexDirection = FlexDirection.Row;
-            skillsRow.style.justifyContent = Justify.SpaceBetween;
-            _combatDock.Add(skillsRow);
+            var skillsBarRoot = new VisualElement { name = "SpaceShipSkillBar" };
+            skillsBarRoot.pickingMode = PickingMode.Ignore;
+            skillsBarRoot.style.position = Position.Absolute;
+            skillsBarRoot.style.left = 0; skillsBarRoot.style.right = 0;
+            skillsBarRoot.style.top = 0; skillsBarRoot.style.bottom = 0;
+            _skillsRightDock.Add(skillsBarRoot);
+
+            // Coordenadas exatas (cx%, cy%) medidas diretamente dos 7 encaixes octogonais em hud_cosmic_wing_right.png (1280x720)
+            Vector2[] socketCentersPct =
+            {
+                new Vector2(23.83f, 57.78f), // [1] LaserTwin
+                new Vector2(38.67f, 47.22f), // [2] MissileSalvo
+                new Vector2(53.20f, 37.50f), // [3] ForceFieldOvercharge
+                new Vector2(76.02f, 44.17f), // [4] WarpSurge
+                new Vector2(33.98f, 85.83f), // [5] RegenAiPulse
+                new Vector2(48.98f, 75.56f), // [TAB] QuantumWarp
+                new Vector2(63.36f, 62.78f)  // [7] CosmicMine
+            };
+            const float octW = 64f;
+            const float octH = 67f;
 
             var allSkills = MothershipLoadoutSystem.GetAllSkills();
             for (int i = 0; i < allSkills.Count; i++)
             {
                 var sk = allSkills[i];
                 var capturedId = sk.Id;
+                Vector2 sc = i < socketCentersPct.Length ? socketCentersPct[i] : new Vector2(50f, 50f);
+
+                var slotAnchor = new VisualElement();
+                slotAnchor.pickingMode = PickingMode.Ignore;
+                slotAnchor.style.position = Position.Absolute;
+                slotAnchor.style.left = Length.Percent(sc.x);
+                slotAnchor.style.top = Length.Percent(sc.y);
+                slotAnchor.style.width = octW;
+                slotAnchor.style.height = octH;
+                slotAnchor.style.marginLeft = -octW * 0.5f;
+                slotAnchor.style.marginTop = -octH * 0.5f;
+                slotAnchor.style.overflow = Overflow.Visible;
+                skillsBarRoot.Add(slotAnchor);
 
                 var btn = new Button(() =>
                 {
@@ -2322,25 +2721,20 @@ namespace PlanetDiscover.Presentation.UI
                     RefreshNow();
                 }) { name = "SpaceSkillBtn_" + sk.Id, focusable = false };
                 UIInputBlocker.AllowFreeCursorModifierClicks(btn);
-                btn.style.flexGrow = 1;
-                btn.style.flexBasis = 0;
-                btn.style.height = 82;
-                btn.style.marginTop = 0;
-                btn.style.marginBottom = 0;
-                btn.style.marginLeft = 0;
-                btn.style.marginRight = i < allSkills.Count - 1 ? 6 : 0;
-                btn.style.paddingTop = 0;
-                btn.style.paddingBottom = 0;
-                btn.style.paddingLeft = 0;
-                btn.style.paddingRight = 0;
+                btn.style.position = Position.Absolute;
+                btn.style.left = 0; btn.style.top = 0;
+                btn.style.width = octW;
+                btn.style.height = octH;
+                btn.style.marginTop = 0; btn.style.marginBottom = 0;
+                btn.style.marginLeft = 0; btn.style.marginRight = 0;
+                btn.style.paddingTop = 0; btn.style.paddingBottom = 0;
+                btn.style.paddingLeft = 0; btn.style.paddingRight = 0;
+                btn.style.backgroundColor = Color.clear;
+                btn.style.borderTopWidth = 0; btn.style.borderBottomWidth = 0;
+                btn.style.borderLeftWidth = 0; btn.style.borderRightWidth = 0;
                 btn.style.overflow = Overflow.Hidden;
-                btn.style.flexDirection = FlexDirection.Column;
-                btn.style.justifyContent = Justify.SpaceBetween;
-                btn.style.backgroundColor = new Color(0.04f, 0.08f, 0.16f, 0.98f);
-                btn.style.borderTopWidth = 1.8f; btn.style.borderBottomWidth = 1.8f;
-                btn.style.borderLeftWidth = 1.8f; btn.style.borderRightWidth = 1.8f;
-                btn.style.borderTopLeftRadius = 8; btn.style.borderTopRightRadius = 8;
-                btn.style.borderBottomLeftRadius = 8; btn.style.borderBottomRightRadius = 8;
+                btn.style.borderTopLeftRadius = 18; btn.style.borderTopRightRadius = 18;
+                btn.style.borderBottomLeftRadius = 18; btn.style.borderBottomRightRadius = 18;
 
                 if (capturedId == MothershipSkillId.LaserTwin)
                 {
@@ -2372,35 +2766,28 @@ namespace PlanetDiscover.Presentation.UI
                     }
                 });
 
-                // Arte AAA 512x512 em tela cheia do slot
+                // Ícone Octogonal Cristalino Real (Folha #7) com 3 estados dinâmicos de cor (Ativo / Carregando / Sobrecarregado)
                 var iconImg = new Image
                 {
                     name = "SpaceSkillArt_" + sk.Id,
-                    image = LoadSpaceArt(sk.IconResourcePath),
-                    scaleMode = ScaleMode.ScaleAndCrop
+                    image = LoadSpaceArt(ResolveOctagonalSkillIconPath(sk.Id)) ?? LoadSpaceArt(sk.IconResourcePath),
+                    scaleMode = ScaleMode.ScaleToFit
                 };
                 iconImg.pickingMode = PickingMode.Ignore;
                 iconImg.style.position = Position.Absolute;
-                iconImg.style.left = 0;
-                iconImg.style.right = 0;
-                iconImg.style.top = 0;
-                iconImg.style.bottom = 0;
+                iconImg.style.left = 0; iconImg.style.right = 0;
+                iconImg.style.top = 0; iconImg.style.bottom = 0;
                 btn.Add(iconImg);
 
-                // Topo: 8 pips de fase + badge de hotkey
-                var topOverlay = new VisualElement();
-                topOverlay.pickingMode = PickingMode.Ignore;
-                topOverlay.style.paddingLeft = 4; topOverlay.style.paddingRight = 4;
-                topOverlay.style.paddingTop = 3; topOverlay.style.paddingBottom = 2;
-                topOverlay.style.backgroundColor = new Color(0.02f, 0.05f, 0.12f, 0.62f);
-                btn.Add(topOverlay);
-
+                // 8 pips de fase discretos na borda superior do octógono
                 var pipsRow = new VisualElement();
                 pipsRow.pickingMode = PickingMode.Ignore;
+                pipsRow.style.position = Position.Absolute;
+                pipsRow.style.left = 12; pipsRow.style.right = 12;
+                pipsRow.style.top = 4;
                 pipsRow.style.flexDirection = FlexDirection.Row;
-                pipsRow.style.height = 3;
-                pipsRow.style.marginBottom = 2;
-                topOverlay.Add(pipsRow);
+                pipsRow.style.height = 2;
+                btn.Add(pipsRow);
 
                 var pips = new VisualElement[MothershipLoadoutSystem.PhasesPerSkill];
                 for (int p = 0; p < pips.Length; p++)
@@ -2408,47 +2795,25 @@ namespace PlanetDiscover.Presentation.UI
                     var pip = new VisualElement();
                     pip.pickingMode = PickingMode.Ignore;
                     pip.style.flexGrow = 1;
-                    pip.style.height = 3;
-                    pip.style.marginRight = p < pips.Length - 1 ? 2 : 0;
-                    pip.style.borderTopLeftRadius = 1; pip.style.borderTopRightRadius = 1;
-                    pip.style.borderBottomLeftRadius = 1; pip.style.borderBottomRightRadius = 1;
-                    pip.style.backgroundColor = new Color(0.18f, 0.28f, 0.42f, 0.45f);
+                    pip.style.height = 2;
+                    pip.style.marginRight = p < pips.Length - 1 ? 1 : 0;
+                    pip.style.backgroundColor = new Color(0.20f, 0.34f, 0.50f, 0.35f);
                     pipsRow.Add(pip);
                     pips[p] = pip;
                 }
 
-                var keyLbl = new Label($"[{sk.HotkeyLabel}]");
+                // Badge compacto de hotkey real no canto superior do octógono
+                var keyLbl = new Label(sk.HotkeyLabel);
                 keyLbl.pickingMode = PickingMode.Ignore;
-                keyLbl.style.fontSize = 9;
+                keyLbl.style.position = Position.Absolute;
+                keyLbl.style.left = 0; keyLbl.style.right = 0;
+                keyLbl.style.top = 7;
+                keyLbl.style.fontSize = 8.5f;
                 keyLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                keyLbl.style.color = new Color(0.70f, 0.94f, 1.00f);
-                keyLbl.style.alignSelf = Align.FlexStart;
-                keyLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 2f, color = Color.black };
-                topOverlay.Add(keyLbl);
-
-                // Base: scrim translúcido para legibilidade AAA do nome + custo/recarga + barra de carga/buff ativa
-                var bottomOverlay = new VisualElement();
-                bottomOverlay.pickingMode = PickingMode.Ignore;
-                bottomOverlay.style.paddingLeft = 4; bottomOverlay.style.paddingRight = 4;
-                bottomOverlay.style.paddingTop = 2; bottomOverlay.style.paddingBottom = 4;
-                bottomOverlay.style.alignItems = Align.Center;
-                bottomOverlay.style.backgroundColor = new Color(0.02f, 0.05f, 0.12f, 0.80f);
-                btn.Add(bottomOverlay);
-
-                var nameLbl = new Label(LocalizationCatalog.T(sk.ShortTagPt, sk.ShortTagEn));
-                nameLbl.pickingMode = PickingMode.Ignore;
-                nameLbl.style.fontSize = 10;
-                nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                nameLbl.style.color = Color.white;
-                nameLbl.style.whiteSpace = WhiteSpace.NoWrap;
-                nameLbl.style.overflow = Overflow.Hidden;
-                nameLbl.style.textOverflow = TextOverflow.Ellipsis;
-                nameLbl.style.marginTop = 0;
-                nameLbl.style.marginBottom = 0;
-                nameLbl.style.paddingTop = 0;
-                nameLbl.style.paddingBottom = 0;
-                nameLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 2f, color = Color.black };
-                bottomOverlay.Add(nameLbl);
+                keyLbl.style.color = new Color(1.00f, 0.92f, 0.56f);
+                keyLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                keyLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 3f, color = Color.black };
+                btn.Add(keyLbl);
 
                 string initialCostTxt = sk.Id == MothershipSkillId.LaserTwin
                     ? "100%"
@@ -2456,60 +2821,72 @@ namespace PlanetDiscover.Presentation.UI
                         ? $"100% · {SpaceWeaponChargeBank.MissileMaxConsecutiveShots}/{SpaceWeaponChargeBank.MissileMaxConsecutiveShots}"
                         : (sk.Id == MothershipSkillId.CosmicMine
                             ? $"100% · {SpaceWeaponChargeBank.MineMaxConsecutiveShots}/{SpaceWeaponChargeBank.MineMaxConsecutiveShots}"
-                            : (sk.EnergyCost > 0f ? $"{sk.EnergyCost:0} EN" : "+HP/EN")));
+                            : (sk.EnergyCost > 0.1f ? $"{sk.EnergyCost:0} EN" : LocalizationCatalog.T("LIVRE", "FREE"))));
+
                 var costLbl = new Label(initialCostTxt);
                 costLbl.pickingMode = PickingMode.Ignore;
-                costLbl.style.fontSize = 9;
+                costLbl.style.position = Position.Absolute;
+                costLbl.style.left = 6; costLbl.style.right = 6;
+                costLbl.style.bottom = 6;
+                costLbl.style.fontSize = 7.5f;
                 costLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                costLbl.style.color = new Color(0.56f, 0.92f, 1.00f);
+                costLbl.style.color = new Color(0.84f, 0.96f, 1.00f);
+                costLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                costLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 3f, color = Color.black };
                 costLbl.style.whiteSpace = WhiteSpace.NoWrap;
-                costLbl.style.overflow = Overflow.Hidden;
-                costLbl.style.textOverflow = TextOverflow.Ellipsis;
-                costLbl.style.marginTop = 0;
-                costLbl.style.marginBottom = 0;
-                costLbl.style.paddingTop = 0;
-                costLbl.style.paddingBottom = 0;
-                bottomOverlay.Add(costLbl);
+                btn.Add(costLbl);
 
-                // Barra de carga % / duração de buff ativo na borda inferior do slot
+                // Barra fina de carga/buff na base do octógono
                 var buffBarFill = new VisualElement();
                 buffBarFill.pickingMode = PickingMode.Ignore;
                 buffBarFill.style.position = Position.Absolute;
-                buffBarFill.style.left = 0;
-                buffBarFill.style.bottom = 0;
-                buffBarFill.style.height = 3;
-                buffBarFill.style.width = Length.Percent(SpaceWeaponChargeBank.IsChargeManagedWeapon(sk.Id) ? 100 : 0);
-                buffBarFill.style.backgroundColor = new Color(0.22f, 0.92f, 1.00f);
+                buffBarFill.style.left = 10;
+                buffBarFill.style.bottom = 3;
+                buffBarFill.style.height = 2.5f;
+                buffBarFill.style.width = Length.Percent(SpaceWeaponChargeBank.IsChargeManagedWeapon(sk.Id) ? 70 : 0);
+                buffBarFill.style.backgroundColor = GetSkillSignatureTone(sk.Id);
                 btn.Add(buffBarFill);
 
-                // Cortina animada de cooldown + contador centralizado em destaque
+                // Cortina de cooldown / sobrecarga + contador centralizado
                 var cdCurtain = new VisualElement();
                 cdCurtain.pickingMode = PickingMode.Ignore;
                 cdCurtain.style.position = Position.Absolute;
-                cdCurtain.style.left = 0;
-                cdCurtain.style.right = 0;
-                cdCurtain.style.bottom = 0;
+                cdCurtain.style.left = 4; cdCurtain.style.right = 4;
+                cdCurtain.style.bottom = 4;
                 cdCurtain.style.height = Length.Percent(0);
-                cdCurtain.style.backgroundColor = new Color(0.02f, 0.04f, 0.10f, 0.78f);
+                cdCurtain.style.backgroundColor = new Color(0.02f, 0.04f, 0.10f, 0.72f);
+                cdCurtain.style.borderBottomLeftRadius = 14; cdCurtain.style.borderBottomRightRadius = 14;
                 cdCurtain.style.display = DisplayStyle.None;
                 btn.Add(cdCurtain);
 
                 var cdBigLbl = new Label();
                 cdBigLbl.pickingMode = PickingMode.Ignore;
                 cdBigLbl.style.position = Position.Absolute;
-                cdBigLbl.style.left = 0;
-                cdBigLbl.style.right = 0;
-                cdBigLbl.style.top = 0;
-                cdBigLbl.style.bottom = 0;
+                cdBigLbl.style.left = 0; cdBigLbl.style.right = 0;
+                cdBigLbl.style.top = 0; cdBigLbl.style.bottom = 0;
                 cdBigLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-                cdBigLbl.style.fontSize = 18;
+                cdBigLbl.style.fontSize = 14;
                 cdBigLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 cdBigLbl.style.color = Color.white;
                 cdBigLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1.5f), blurRadius = 4f, color = Color.black };
                 cdBigLbl.style.display = DisplayStyle.None;
                 btn.Add(cdBigLbl);
 
-                skillsRow.Add(btn);
+                slotAnchor.Add(btn);
+
+                // Rótulo curto em português logo abaixo do octógono
+                var nameLbl = new Label(LocalizationCatalog.T(sk.ShortTagPt, sk.ShortTagEn));
+                nameLbl.pickingMode = PickingMode.Ignore;
+                nameLbl.style.position = Position.Absolute;
+                nameLbl.style.left = -10; nameLbl.style.right = -10;
+                nameLbl.style.top = octH - 2;
+                nameLbl.style.fontSize = 8.5f;
+                nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                nameLbl.style.color = new Color(0.98f, 0.94f, 0.82f);
+                nameLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                nameLbl.style.whiteSpace = WhiteSpace.NoWrap;
+                nameLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 3f, color = Color.black };
+                slotAnchor.Add(nameLbl);
 
                 _skillWidgets.Add(new SkillSlotWidgets
                 {
@@ -2526,13 +2903,49 @@ namespace PlanetDiscover.Presentation.UI
                 });
             }
 
-            _propulsionControl?.ModalScrim?.BringToFront();
+                        _propulsionControl?.ModalScrim?.BringToFront();
             _uniqueSkillUxOverlay = new SpaceShipSkillUxOverlay();
             _uniqueSkillUxOverlay.Mount(_container, _flightCtrl, _session, OpenCosmicStoryModal);
             _tutorialOverlay = new SpaceFlightTutorialOverlay(
                 _container,
                 onOpenSettings: () => _onOpenSettings?.Invoke());
             _isBuilt = true;
+        }
+
+        private static void UpdateCenterBarLightningFx(
+            Image lightningImg, Image sparkTip, float fill01, ref float prevFill01, ref float flowPhase,
+            float dt, Color growTint, Color drainTint)
+        {
+            if (lightningImg == null) return;
+            fill01 = Mathf.Clamp01(fill01);
+            float rate = prevFill01 >= 0f ? (fill01 - prevFill01) / Mathf.Max(0.004f, dt) : 0f;
+            prevFill01 = fill01;
+            bool growing = rate > 0.015f;
+            bool draining = rate < -0.015f;
+
+            float speed = growing ? 2.1f : (draining ? -2.6f : 0.45f);
+            flowPhase = (flowPhase + dt * speed) % 100f;
+            float crackle = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (draining ? 24f : (growing ? 16f : 7f)));
+            float shiftX = Mathf.Sin(flowPhase * 6.2831f) * (draining ? -10f : (growing ? 10f : 4f));
+
+            lightningImg.style.translate = new Translate(shiftX, 0f);
+            lightningImg.style.opacity = fill01 <= 0.02f ? 0f : (draining ? Mathf.Lerp(0.78f, 1.00f, crackle) : (growing ? Mathf.Lerp(0.72f, 0.98f, crackle) : Mathf.Lerp(0.45f, 0.70f, crackle)));
+            lightningImg.tintColor = draining
+                ? Color.Lerp(drainTint, Color.white, crackle * 0.45f)
+                : (growing ? Color.Lerp(growTint, Color.white, crackle * 0.40f) : Color.white);
+
+            if (sparkTip != null)
+            {
+                bool showTip = fill01 > 0.03f && (growing || draining || fill01 < 0.995f);
+                sparkTip.style.display = showTip ? DisplayStyle.Flex : DisplayStyle.None;
+                if (showTip)
+                {
+                    sparkTip.style.left = Length.Percent(fill01 * 100f);
+                    float s = draining ? Mathf.Lerp(1.05f, 1.38f, crackle) : (growing ? Mathf.Lerp(0.95f, 1.24f, crackle) : Mathf.Lerp(0.72f, 0.92f, crackle));
+                    sparkTip.style.scale = new Scale(new Vector3(s, s, 1f));
+                    sparkTip.tintColor = draining ? drainTint : growTint;
+                }
+            }
         }
 
         private static void BuildVitalBar(

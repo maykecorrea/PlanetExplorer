@@ -698,6 +698,7 @@ namespace PlanetDiscover.Core.Items
             Add(new ItemDefinition
             {
                 Id = "eq_exoarmor",
+                ResourceModelPath = "Models/Equipment/eq_t1_md_explorador", // DS-198: 3D real compatível (antes caía no mock procedural)
                 Name = "Exoesqueleto Tático (Corpo)",
                 Description = "Armadura peitoral recuperada da Nave-Mãe.",
                 Category = ItemCategory.Equipment,
@@ -753,6 +754,7 @@ namespace PlanetDiscover.Core.Items
             Add(new ItemDefinition
             {
                 Id = "eq_leg_greaves",
+                ResourceModelPath = "Models/Equipment/cal_t2_hv_colosso", // DS-198: 3D real compatível (antes caía no mock procedural)
                 Name = "Caneleira & Joelheira Híbrida (Perna)",
                 Description = "Proteção de perna, canela e joelho que facilita escalada.",
                 Category = ItemCategory.Equipment,
@@ -771,6 +773,7 @@ namespace PlanetDiscover.Core.Items
             Add(new ItemDefinition
             {
                 Id = "eq_feet_boots",
+                ResourceModelPath = "Models/Equipment/bot_t1_md_explorador", // DS-198: 3D real compatível (antes caía no mock procedural)
                 Name = "Botas Propulsoras (Pés)",
                 Description = "Botas leves de explorador que aumentam agilidade e defesa.",
                 Category = ItemCategory.Equipment,
@@ -791,6 +794,7 @@ namespace PlanetDiscover.Core.Items
             Add(new ItemDefinition
             {
                 Id = "eq_head_cocar_tech",
+                ResourceModelPath = "Models/Equipment/elm_t4_coroa_estelar", // DS-198: 3D real compatível (antes caía no mock procedural)
                 Name = "Cocar Cósmico Tupã (Cabeça)",
                 Description = "Adereço sagrado cyberpunk que amplia Poder Mágico, Sabedoria e Crítico.",
                 Category = ItemCategory.Equipment,

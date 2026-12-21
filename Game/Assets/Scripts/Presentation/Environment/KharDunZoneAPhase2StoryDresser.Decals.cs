@@ -162,7 +162,7 @@ namespace PlanetDiscover.Presentation
         {
             if (plan == null || plan.Decals.Count == 0) return;
 
-            var hf = new KharDunZoneAHeightField(grid);
+            var hf = KharDunZoneAHeightField.GetOrCreateShared(grid);
             var root = new GameObject("ZoneA_GroundDecals");
             root.transform.SetParent(transform, false);
 

@@ -68,7 +68,7 @@ namespace PlanetDiscover.Presentation
         {
             if (plan == null) return;
 
-            var hf = new KharDunZoneAHeightField(grid);
+            var hf = KharDunZoneAHeightField.GetOrCreateShared(grid);
             Vector2 ship = plan.ShipXZ;
             Vector2 hearth = FindSocketXZ(grid, "Socket_Camp_Hearth", plan.CampXZ);
             Vector2 cave = plan.CaveXZ;

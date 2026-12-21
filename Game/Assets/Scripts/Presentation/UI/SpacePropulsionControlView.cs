@@ -273,6 +273,27 @@ namespace PlanetDiscover.Presentation.UI
     {
         public const string StyleSheetResource = "UI/SpacePropulsionControl";
         public const string TelemetryFrameArtResource = "Textures/UI/SpaceCombat/hud_frame_space_telemetry";
+        public const string CosmicWingLeftArtResource = "Textures/UI/SpaceCombat/hud_cosmic_wing_left";
+        public const string CosmicBarLeftThrustCurvedResource = "Textures/UI/SpaceCombat/hud_cosmic_bar_left_thrust_curved";
+        public const string CosmicBarLeftTurboCurvedResource = "Textures/UI/SpaceCombat/hud_cosmic_bar_left_turbo_curved";
+        public const string CosmicBarLeftWarpCurvedResource = "Textures/UI/SpaceCombat/hud_cosmic_bar_left_warp_curved";
+        public const string CosmicFxLightningLeftThrustResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_lightning_left_thrust";
+        public const string CosmicFxLightningLeftTurboResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_lightning_left_turbo";
+        public const string CosmicFxLightningLeftWarpResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_lightning_left_warp";
+        public const string CosmicFxSparkTipResource = "Textures/UI/SpaceCombat/hud_cosmic_fx_spark_tip";
+
+        private sealed class CurvedChannelFx
+        {
+            public VisualElement ClipWrap;
+            public Image LightningImg;
+            public Image SparkTipImg;
+            public float PrevFill01 = -1f;
+            public float FlowPhase;
+            public float SmoothDelta;
+            public float YStartPct;
+            public float YMidPct;
+            public float YEndPct;
+        }
         public const string ModalFrameArtResource = "Textures/UI/SpaceCombat/modal_frame_space_propulsion";
         public const string BarBezelArtResource = "Textures/UI/SpaceCombat/hud_frame_space_bar_bezel";
         private const string ModalBlockerOwner = "SpacePropulsionControlModal";
@@ -303,6 +324,15 @@ namespace PlanetDiscover.Presentation.UI
         private Label _hudWarpFuelCaption;
         private Label _hudWarpFuelVal;
         private CosmicPlasmaBarElement _hudWarpFuelBar;
+        private CurvedChannelFx _curvedThrustFx;
+        private CurvedChannelFx _curvedTurboFx;
+        private CurvedChannelFx _curvedWarpFx;
+        private Label _wingThrustCaption;
+        private Label _wingThrustVal;
+        private Label _wingTurboVal;
+        private Label _wingWarpVal;
+        private Font _wingHudFont;
+        public const string WingHudFontResource = "Fonts/PlanetDiscoverRunic";
         private Label _hudOrbitMain;
         private Label _hudOrbitSub;
         private Label _hudKillsSub;
@@ -358,7 +388,7 @@ namespace PlanetDiscover.Presentation.UI
             if (sheet != null && rootForStyleSheet != null)
                 rootForStyleSheet.styleSheets.Add(sheet);
 
-            _hudFrameTex = Resources.Load<Texture2D>(TelemetryFrameArtResource);
+            _hudFrameTex = Resources.Load<Texture2D>(CosmicWingLeftArtResource) ?? Resources.Load<Texture2D>(TelemetryFrameArtResource);
             _modalFrameTex = Resources.Load<Texture2D>(ModalFrameArtResource);
             _barBezelTex = Resources.Load<Texture2D>(BarBezelArtResource);
 
@@ -407,9 +437,130 @@ namespace PlanetDiscover.Presentation.UI
                 frame.style.backgroundImage = new StyleBackground(_hudFrameTex);
             HudCard.Add(frame);
 
+            // 3 Canais Curvos Pré-Curvados (+3px mais largos) + Raios de Plasma Orgânicos Direcionais (1:1 com hud_cosmic_wing_left.png)
+            var curvedLayer = new VisualElement { name = "SpaceCosmicLeftCurvedBarsLayer", pickingMode = PickingMode.Ignore };
+            curvedLayer.style.position = Position.Absolute;
+            curvedLayer.style.left = 0; curvedLayer.style.right = 0;
+            curvedLayer.style.top = 0; curvedLayer.style.bottom = 0;
+            HudCard.Add(curvedLayer);
+
+            var sparkTex = Resources.Load<Texture2D>(CosmicFxSparkTipResource);
+            CurvedChannelFx MountCurvedChannel(
+                string nameTag, float leftPct, float topPct, float widthPct, float heightPct,
+                float yStartPct, float yMidPct, float yEndPct,
+                string barRes, string fxRes, float fullBoxW)
+            {
+                var box = new VisualElement { name = nameTag, pickingMode = PickingMode.Ignore };
+                box.style.position = Position.Absolute;
+                box.style.left = Length.Percent(leftPct);
+                box.style.top = Length.Percent(topPct);
+                box.style.width = Length.Percent(widthPct);
+                box.style.height = Length.Percent(heightPct);
+                box.style.overflow = Overflow.Visible;
+                curvedLayer.Add(box);
+
+                var clip = new VisualElement { pickingMode = PickingMode.Ignore };
+                clip.style.position = Position.Absolute;
+                clip.style.left = 0; clip.style.top = 0; clip.style.bottom = 0;
+                clip.style.width = Length.Percent(100);
+                clip.style.overflow = Overflow.Hidden;
+                box.Add(clip);
+
+                var barImg = new Image { image = Resources.Load<Texture2D>(barRes), scaleMode = ScaleMode.StretchToFill };
+                barImg.pickingMode = PickingMode.Ignore;
+                barImg.style.position = Position.Absolute;
+                barImg.style.left = 0; barImg.style.top = 0; barImg.style.bottom = 0;
+                barImg.style.width = fullBoxW;
+                clip.Add(barImg);
+
+                var fxImg = new Image { image = Resources.Load<Texture2D>(fxRes), scaleMode = ScaleMode.StretchToFill };
+                fxImg.pickingMode = PickingMode.Ignore;
+                fxImg.style.position = Position.Absolute;
+                fxImg.style.left = 0; fxImg.style.top = 0; fxImg.style.bottom = 0;
+                fxImg.style.width = fullBoxW;
+                fxImg.style.opacity = 0.72f;
+                clip.Add(fxImg);
+
+                var spImg = new Image { image = sparkTex, scaleMode = ScaleMode.ScaleToFit };
+                spImg.pickingMode = PickingMode.Ignore;
+                spImg.style.position = Position.Absolute;
+                spImg.style.width = 28; spImg.style.height = 28;
+                spImg.style.marginLeft = -14; spImg.style.marginTop = -14;
+                spImg.style.opacity = 0.85f;
+                box.Add(spImg);
+
+                return new CurvedChannelFx
+                {
+                    ClipWrap = clip,
+                    LightningImg = fxImg,
+                    SparkTipImg = spImg,
+                    YStartPct = yStartPct,
+                    YMidPct = yMidPct,
+                    YEndPct = yEndPct
+                };
+            }
+
+            _curvedThrustFx = MountCurvedChannel("SpaceCurvedThrustChannel", 18.75f, 10.34f, 64.38f, 46.51f, 14f, 62f, 88f, CosmicBarLeftThrustCurvedResource, CosmicFxLightningLeftThrustResource, 456f * 0.6438f);
+            _curvedTurboFx  = MountCurvedChannel("SpaceCurvedTurboChannel",  24.38f, 33.24f, 58.75f, 36.17f, 16f, 64f, 88f, CosmicBarLeftTurboCurvedResource,  CosmicFxLightningLeftTurboResource,  456f * 0.5875f);
+            _curvedWarpFx   = MountCurvedChannel("SpaceCurvedWarpChannel",   20.31f, 44.69f, 62.81f, 37.29f, 14f, 64f, 88f, CosmicBarLeftWarpCurvedResource,   CosmicFxLightningLeftWarpResource,   456f * 0.6281f);
+
+            // Textos da asa esquerda: rótulos inclinados seguindo a tangente das barras, 100% na placa escura.
+            // Coordenadas = centro do texto em % da asa (456x254), 1:1 com a prévia QA.
+            _wingHudFont = Resources.Load<Font>(WingHudFontResource);
+            if (_wingHudFont != null)
+                HudCard.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(_wingHudFont));
+
+            Label WingLabel(string nameTag, string text, float cxPct, float cyPct, float angleDeg, float fontPx, Color color, float spacing)
+            {
+                var lbl = new Label(text) { name = nameTag, pickingMode = PickingMode.Ignore };
+                lbl.AddToClassList("pd-sp-wing-label");
+                lbl.style.position = Position.Absolute;
+                lbl.style.left = Length.Percent(cxPct);
+                lbl.style.top = Length.Percent(cyPct);
+                lbl.style.translate = new Translate(Length.Percent(-50f), Length.Percent(-50f));
+                lbl.style.rotate = new Rotate(new Angle(angleDeg, AngleUnit.Degree));
+                lbl.style.transformOrigin = new TransformOrigin(Length.Percent(50f), Length.Percent(50f));
+                lbl.style.fontSize = fontPx;
+                lbl.style.color = color;
+                lbl.style.letterSpacing = spacing;
+                lbl.style.whiteSpace = WhiteSpace.NoWrap;
+                lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                lbl.style.marginLeft = 0; lbl.style.marginRight = 0; lbl.style.marginTop = 0; lbl.style.marginBottom = 0;
+                lbl.style.paddingLeft = 0; lbl.style.paddingRight = 0; lbl.style.paddingTop = 0; lbl.style.paddingBottom = 0;
+                lbl.style.textShadow = new TextShadow { offset = new Vector2(0f, 1f), blurRadius = 3f, color = new Color(0f, 0.01f, 0.04f, 0.96f) };
+                if (_wingHudFont != null)
+                    lbl.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(_wingHudFont));
+                curvedLayer.Add(lbl);
+                return lbl;
+            }
+
+            var ivory = new Color(1.00f, 0.965f, 0.875f, 1f);
+            var goldSoft = new Color(1.00f, 0.905f, 0.665f, 1f);
+            _wingThrustCaption = WingLabel("SpaceWingThrustCaption", LocalizationCatalog.T("EMPUXO", "THRUST") + " · 0.0 m/s", 35.0f, 39.0f, 20f, 10.5f, ivory, 0.7f);
+            WingLabel("SpaceWingTurboCaption", LocalizationCatalog.T("TURBO", "TURBO"), 54.0f, 52.5f, 14f, 10.5f, ivory, 1.1f);
+            WingLabel("SpaceWingWarpCaption", LocalizationCatalog.T("COMB. DOBRA", "WARP FUEL"), 45.0f, 61.5f, 13f, 10.5f, ivory, 1.0f);
+            _wingThrustVal = WingLabel("SpaceWingThrustValue", "100%", 68.0f, 56.5f, 6f, 11f, goldSoft, 0.5f);
+            _wingTurboVal = WingLabel("SpaceWingTurboValue", "100%", 77.5f, 58.5f, 5f, 10.5f, goldSoft, 0.5f);
+            _wingWarpVal = WingLabel("SpaceWingWarpValue", "100/100", 75.0f, 70.5f, 4f, 10.5f, goldSoft, 0.5f);
+
+            var wingFooter = new Label(LocalizationCatalog.T("[Z] RCS  ·  [O] ÓRBITA  ·  [U] PROPULSÃO", "[Z] RCS  ·  [O] ORBIT  ·  [U] PROPULSION")) { name = "SpaceWingFooterHints", pickingMode = PickingMode.Ignore };
+            wingFooter.AddToClassList("pd-sp-wing-footer");
+            wingFooter.style.position = Position.Absolute;
+            wingFooter.style.left = Length.Percent(50f);
+            wingFooter.style.top = Length.Percent(100f);
+            wingFooter.style.marginTop = 7f;
+            wingFooter.style.translate = new Translate(Length.Percent(-50f), 0f);
+            wingFooter.style.whiteSpace = WhiteSpace.NoWrap;
+            wingFooter.style.unityTextAlign = TextAnchor.MiddleCenter;
+            wingFooter.style.textShadow = new TextShadow { offset = new Vector2(0f, 1f), blurRadius = 4f, color = new Color(0f, 0.01f, 0.04f, 0.98f) };
+            if (_wingHudFont != null)
+                wingFooter.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(_wingHudFont));
+            HudCard.Add(wingFooter);
+
             // Topo: Velocidade + G / Gravidade
             var topRow = new VisualElement { pickingMode = PickingMode.Ignore };
             topRow.AddToClassList("pd-sp-hud-top");
+            topRow.style.display = DisplayStyle.None; // Asa cósmica: layout legado empilhado oculto
             HudCard.Add(topRow);
 
             _hudSpeedLabel = new Label("0.0 m/s") { pickingMode = PickingMode.Ignore };
@@ -435,6 +586,7 @@ namespace PlanetDiscover.Presentation.UI
             // Badges de Estágio + Limitador
             var stageRow = new VisualElement { pickingMode = PickingMode.Ignore };
             stageRow.AddToClassList("pd-sp-stage-row");
+            stageRow.style.display = DisplayStyle.None;
             HudCard.Add(stageRow);
 
             _hudStagePill = new Label("CRUZEIRO IÔNICO") { name = "SpacePropulsionStageBadge", pickingMode = PickingMode.Ignore };
@@ -446,27 +598,34 @@ namespace PlanetDiscover.Presentation.UI
             stageRow.Add(_hudLimitPill);
 
             // Barra 1: Velocidade / Empuxo com moldura & plasma CSS/Painter2D
-            HudCard.Add(BuildFramedBarGroup(
+            var legacyBar1 = BuildFramedBarGroup(
                 LocalizationCatalog.T("VELOCIDADE / EMPUXO", "VELOCITY / THRUST"),
                 null,
-                out _, out _hudSpeedBarVal, out _hudSpeedBar, large: false));
+                out _, out _hudSpeedBarVal, out _hudSpeedBar, large: false);
+            legacyBar1.style.display = DisplayStyle.None;
+            HudCard.Add(legacyBar1);
 
             // Barra 2: Pós-Combustor (Boost)
-            HudCard.Add(BuildFramedBarGroup(
-                LocalizationCatalog.T("TURBO IÔNICO", "ION BOOST"),
+            var legacyBar2 = BuildFramedBarGroup(
+                LocalizationCatalog.T("TURBO", "TURBO"),
                 "pd-sp-bar-caption--gold",
-                out _, out _hudBoostBarVal, out _hudBoostBar, large: false));
+                out _, out _hudBoostBarVal, out _hudBoostBar, large: false);
+            legacyBar2.style.display = DisplayStyle.None;
+            HudCard.Add(legacyBar2);
 
             // Barra 3: Combustível de Dobra Quântica
-            HudCard.Add(BuildFramedBarGroup(
+            var legacyBar3 = BuildFramedBarGroup(
                 LocalizationCatalog.T("COMB. DOBRA", "WARP FUEL"),
                 "pd-sp-bar-caption--warp",
-                out _hudWarpFuelCaption, out _hudWarpFuelVal, out _hudWarpFuelBar, large: false));
+                out _hudWarpFuelCaption, out _hudWarpFuelVal, out _hudWarpFuelBar, large: false);
+            legacyBar3.style.display = DisplayStyle.None;
+            HudCard.Add(legacyBar3);
             _hudWarpFuelCaption.name = "SpaceWarpFuelLabel";
 
             // Telemetria Orbital & Combate
             var orbitBox = new VisualElement { pickingMode = PickingMode.Ignore };
             orbitBox.AddToClassList("pd-sp-orbit-box");
+            orbitBox.style.display = DisplayStyle.None;
             HudCard.Add(orbitBox);
 
             _hudOrbitMain = new Label("ÓRBITA: —") { pickingMode = PickingMode.Ignore };
@@ -484,6 +643,7 @@ namespace PlanetDiscover.Presentation.UI
             // Botões rápidos [Z] RCS e [O] ÓRBITA
             var btnRow = new VisualElement();
             btnRow.AddToClassList("pd-sp-btn-row");
+            btnRow.style.display = DisplayStyle.None;
             HudCard.Add(btnRow);
 
             _hudRcsBtn = new Button(() =>
@@ -522,6 +682,7 @@ namespace PlanetDiscover.Presentation.UI
                 text = LocalizationCatalog.T("[U] CONTROLE DE PROPULSÃO", "[U] PROPULSION CONTROL")
             };
             _hudOpenModalBtn.AddToClassList("pd-sp-open-modal-btn");
+            _hudOpenModalBtn.style.display = DisplayStyle.None;
             HudCard.Add(_hudOpenModalBtn);
             UIInputBlocker.AllowFreeCursorModifierClicksInHierarchy(HudCard, disableFocusable: true);
         }
@@ -938,6 +1099,8 @@ namespace PlanetDiscover.Presentation.UI
                 : formatSpeed(tel.SpeedMetersPerSec);
 
             _hudSpeedLabel.text = speedText;
+            if (_wingThrustCaption != null)
+                _wingThrustCaption.text = LocalizationCatalog.T("EMPUXO", "THRUST") + " · " + speedText;
             _hudSpeedLabel.EnableInClassList("pd-sp-speed-value--warp", tel.WarpActive);
             _hudSpeedLabel.EnableInClassList("pd-sp-speed-value--boost", !tel.WarpActive && (combat.IsWarpSurgeActive || flightCtrl.ThrusterBoostBlend01 > 0.35f));
 
@@ -1009,11 +1172,13 @@ namespace PlanetDiscover.Presentation.UI
             float speedFill01 = tel.WarpActive ? 1f : Mathf.Clamp01(tel.SpeedOfLimit01);
             string speedPctStr = tel.WarpActive ? "∞ MAX" : $"{Mathf.RoundToInt(speedFill01 * 100f)}%";
             _hudSpeedBarVal.text = speedPctStr;
+            if (_wingThrustVal != null) _wingThrustVal.text = speedPctStr;
             _hudSpeedBar.SetState(speedFill01, speedTheme, infiniteWarp: tel.WarpActive);
 
             float boost01 = Mathf.Clamp01(tel.BoostEnergy01);
             var boostTheme = (tel.WarpActive || combat.IsWarpSurgeActive) ? CosmicPlasmaBarTheme.SolarOverdrive : CosmicPlasmaBarTheme.CyanIon;
             _hudBoostBarVal.text = $"{Mathf.RoundToInt(boost01 * 100f)}%";
+            if (_wingTurboVal != null) _wingTurboVal.text = _hudBoostBarVal.text;
             _hudBoostBar.SetState(boost01, boostTheme, infiniteWarp: false);
 
             float fuel01 = Mathf.Clamp01(tel.WarpFuel01);
@@ -1022,10 +1187,16 @@ namespace PlanetDiscover.Presentation.UI
                 : (tel.WarpFuelRegenPerSec > 0.05f ? $" (+{tel.WarpFuelRegenPerSec:0.#}/s)" : "");
             _hudWarpFuelCaption.text = LocalizationCatalog.T("COMB. DOBRA", "WARP FUEL");
             _hudWarpFuelVal.text = $"{tel.WarpFuel:0}/{tel.MaxWarpFuel:0}{rateStr}";
+            if (_wingWarpVal != null) _wingWarpVal.text = $"{tel.WarpFuel:0}/{tel.MaxWarpFuel:0}";
             var fuelTheme = tel.IsWarpFuelDepleted
                 ? CosmicPlasmaBarTheme.CriticalCrimson
                 : (tel.IsWarpFuelLow ? CosmicPlasmaBarTheme.SolarOverdrive : CosmicPlasmaBarTheme.CosmicWarp);
             _hudWarpFuelBar.SetState(fuel01, fuelTheme, infiniteWarp: false);
+
+            float fxDt = Time.unscaledDeltaTime > 0.0001f ? Time.unscaledDeltaTime : 0.016f;
+            UpdateCurvedChannelFx(_curvedThrustFx, speedFill01, fxDt, new Color(0.55f, 0.96f, 1.00f), new Color(1.00f, 0.72f, 0.36f));
+            UpdateCurvedChannelFx(_curvedTurboFx,  boost01,     fxDt, new Color(0.48f, 0.96f, 1.00f), new Color(1.00f, 0.58f, 0.32f));
+            UpdateCurvedChannelFx(_curvedWarpFx,   fuel01,      fxDt, new Color(0.84f, 0.64f, 1.00f), new Color(1.00f, 0.44f, 0.24f));
 
             string massSuffix = FormatBodyMassTag(tel.DominantBodyMassEarthUnits, tel.DominantGravityClass);
             _hudOrbitMain.text = tel.IsNearBlackHole
@@ -1105,6 +1276,51 @@ namespace PlanetDiscover.Presentation.UI
                 : (tel.IsWarpEscapeRequired
                     ? LocalizationCatalog.T("[TAB] FUGIR POR DOBRA!", "[TAB] WARP ESCAPE!")
                     : LocalizationCatalog.T("[TAB] ENGATAR DOBRA", "[TAB] ENGAGE WARP"));
+        }
+
+        private static void UpdateCurvedChannelFx(CurvedChannelFx fx, float fill01, float dt, Color growTint, Color drainTint)
+        {
+            if (fx == null || fx.ClipWrap == null) return;
+            fill01 = Mathf.Clamp01(fill01);
+            fx.ClipWrap.style.width = Length.Percent(fill01 * 100f);
+
+            float rawDelta = fx.PrevFill01 >= 0f ? (fill01 - fx.PrevFill01) / Mathf.Max(0.004f, dt) : 0f;
+            fx.PrevFill01 = fill01;
+            fx.SmoothDelta = Mathf.Lerp(fx.SmoothDelta, rawDelta, Mathf.Clamp01(dt * 10f));
+
+            bool growing = fx.SmoothDelta > 0.018f;
+            bool draining = fx.SmoothDelta < -0.018f;
+
+            float speed = growing ? 2.15f : (draining ? -2.65f : 0.48f);
+            fx.FlowPhase = (fx.FlowPhase + dt * speed) % 100f;
+
+            float crackle = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * (draining ? 24f : (growing ? 16f : 7f)));
+            if (fx.LightningImg != null)
+            {
+                float shiftPx = Mathf.Sin(fx.FlowPhase * 6.2831f) * (draining ? -9f : (growing ? 9f : 3.5f));
+                fx.LightningImg.style.translate = new Translate(shiftPx, 0f);
+                fx.LightningImg.style.opacity = fill01 <= 0.02f ? 0f : (draining ? Mathf.Lerp(0.74f, 1.00f, crackle) : (growing ? Mathf.Lerp(0.70f, 0.98f, crackle) : Mathf.Lerp(0.42f, 0.68f, crackle)));
+                fx.LightningImg.tintColor = draining
+                    ? Color.Lerp(drainTint, Color.white, crackle * 0.45f)
+                    : (growing ? Color.Lerp(growTint, Color.white, crackle * 0.40f) : Color.white);
+            }
+
+            if (fx.SparkTipImg != null)
+            {
+                bool showTip = fill01 > 0.03f && (growing || draining || fill01 < 0.995f);
+                fx.SparkTipImg.style.display = showTip ? DisplayStyle.Flex : DisplayStyle.None;
+                if (showTip)
+                {
+                    float t = fill01;
+                    float omt = 1f - t;
+                    float yPct = omt * omt * fx.YStartPct + 2f * omt * t * fx.YMidPct + t * t * fx.YEndPct;
+                    fx.SparkTipImg.style.left = Length.Percent(t * 100f);
+                    fx.SparkTipImg.style.top = Length.Percent(yPct);
+                    float s = draining ? Mathf.Lerp(1.05f, 1.38f, crackle) : (growing ? Mathf.Lerp(0.95f, 1.24f, crackle) : Mathf.Lerp(0.72f, 0.92f, crackle));
+                    fx.SparkTipImg.style.scale = new Scale(new Vector3(s, s, 1f));
+                    fx.SparkTipImg.tintColor = draining ? drainTint : growTint;
+                }
+            }
         }
 
         public static string FormatMagneticField(float gauss)

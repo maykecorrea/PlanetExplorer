@@ -41,7 +41,7 @@ namespace PlanetDiscover.Presentation.UI
     /// - Sub-Modal 2 (Ferreiro): Evolução de Armas (+0..+11) por sacrifício da mesma Tier + 6 Runas + Custos (Soberanos/Metais/Minerais)
     ///   e Aba de Desmontagem (taxa em Soberanos -> Metais + Minerais). Sem crafting de itens!
     /// </summary>
-    public sealed class DwarfMerchantAndBlacksmithModal : MonoBehaviour
+    public sealed partial class DwarfMerchantAndBlacksmithModal : MonoBehaviour
     {
         private UIThemeAndPanelManager _ui;
         private GameSession _session;
@@ -1247,6 +1247,9 @@ namespace PlanetDiscover.Presentation.UI
             titleWrap.Add(titleSub);
             topBar.Add(titleWrap);
 
+            if (_forgeTab == BlacksmithSubTab.GemWorkshop)
+                topBar.Add(BuildGemSanctuaryTopTrapezoidPlaque(CosmicNameStyle.DisplayFont));
+
             var rightBtns = new VisualElement();
             rightBtns.style.flexDirection = FlexDirection.Row;
             rightBtns.style.alignItems = Align.Center;
@@ -1295,9 +1298,10 @@ namespace PlanetDiscover.Presentation.UI
             var tabsBar = new VisualElement();
             tabsBar.style.flexDirection = FlexDirection.Row;
             tabsBar.style.alignItems = Align.Center;
-            tabsBar.Add(BuildMiniTab("FORJA (+0→+17)", _forgeTab == BlacksmithSubTab.EnhanceWeapon, "Textures/UI/panels/icon_anvil_hammer_forge", () => { _forgeTab = BlacksmithSubTab.EnhanceWeapon; RebuildView(); }));
-            tabsBar.Add(BuildMiniTab("GEMAS & RUNAS", _forgeTab == BlacksmithSubTab.GemWorkshop, "Textures/UI/panels/icon_rune_socket_slot", () => { _forgeTab = BlacksmithSubTab.GemWorkshop; RebuildView(); }));
-            tabsBar.Add(BuildMiniTab("DESMONTAR", _forgeTab == BlacksmithSubTab.DismantleGear, "Textures/UI/panels/icon_tab_dismantle", () => { _forgeTab = BlacksmithSubTab.DismantleGear; RebuildView(); }));
+            bool inGemSanctuary = _forgeTab == BlacksmithSubTab.GemWorkshop;
+            tabsBar.Add(BuildMiniTab("FORJA (+0→+17)", _forgeTab == BlacksmithSubTab.EnhanceWeapon, inGemSanctuary ? GemSanctuaryArt.ResourceFolder + GemSanctuaryArt.TexIconTabForge : "Textures/UI/panels/icon_anvil_hammer_forge", () => { _forgeTab = BlacksmithSubTab.EnhanceWeapon; RebuildView(); }));
+            tabsBar.Add(BuildMiniTab("GEMAS & RUNAS", _forgeTab == BlacksmithSubTab.GemWorkshop, inGemSanctuary ? GemSanctuaryArt.ResourceFolder + GemSanctuaryArt.TexIconTabGems : "Textures/UI/panels/icon_rune_socket_slot", () => { _forgeTab = BlacksmithSubTab.GemWorkshop; RebuildView(); }));
+            tabsBar.Add(BuildMiniTab("DESMONTAR", _forgeTab == BlacksmithSubTab.DismantleGear, inGemSanctuary ? GemSanctuaryArt.ResourceFolder + GemSanctuaryArt.TexIconTabDismantle : "Textures/UI/panels/icon_tab_dismantle", () => { _forgeTab = BlacksmithSubTab.DismantleGear; RebuildView(); }));
             navAndResRow.Add(tabsBar);
 
             var resBar = new VisualElement();
@@ -1308,10 +1312,10 @@ namespace PlanetDiscover.Presentation.UI
             resBar.style.paddingLeft = 10; resBar.style.paddingRight = 6;
             resBar.style.paddingTop = 4; resBar.style.paddingBottom = 4;
             SetForgeBorder(resBar, 1.2f, new Color(0.38f, 0.50f, 0.64f, 0.85f), 5f);
-            resBar.Add(BuildResourceBadge(CosmicTheme.IconCrystalDust, $"Pó de Estrela: {(_session?.CrystalDust ?? 0):N0}", new Color(0.76f, 0.48f, 1.0f)));
-            resBar.Add(BuildResourceBadge("Textures/UI/panels/loot_screen_04_icon_sovereign_coins", $"SOB: {(_session?.Inventory?.Gold ?? 0):N0}", new Color(0.98f, 0.85f, 0.36f)));
-            resBar.Add(BuildResourceBadge("Textures/UI/panels/icon_resource_metal", $"Metais: {(_session?.ResourceMine?.Metals ?? 0):N0}", new Color(0.76f, 0.88f, 0.98f)));
-            resBar.Add(BuildResourceBadge("Textures/UI/panels/icon_resource_mineral", $"Minerais: {(_session?.ResourceMine?.Minerals ?? 0):N0}", new Color(0.42f, 0.94f, 1.0f)));
+            resBar.Add(BuildResourceBadge(inGemSanctuary ? GemSanctuaryArt.ResourceFolder + GemSanctuaryArt.TexIconSob : "Textures/UI/panels/loot_screen_04_icon_sovereign_coins", $"SOB: {(_session?.Inventory?.Gold ?? 0):N0}", new Color(0.98f, 0.85f, 0.36f)));
+            resBar.Add(BuildResourceBadge(inGemSanctuary ? GemSanctuaryArt.ResourceFolder + GemSanctuaryArt.TexIconStardust : CosmicTheme.IconCrystalDust, $"Pó de Estrela: {(_session?.CrystalDust ?? 0):N0}", new Color(0.76f, 0.48f, 1.0f)));
+            resBar.Add(BuildResourceBadge(inGemSanctuary ? GemSanctuaryArt.ResourceFolder + GemSanctuaryArt.TexIconMetal : "Textures/UI/panels/icon_resource_metal", $"Metais: {(_session?.ResourceMine?.Metals ?? 0):N0}", new Color(0.76f, 0.88f, 0.98f)));
+            resBar.Add(BuildResourceBadge(inGemSanctuary ? GemSanctuaryArt.ResourceFolder + GemSanctuaryArt.TexIconMineral : "Textures/UI/panels/icon_resource_mineral", $"Minerais: {(_session?.ResourceMine?.Minerals ?? 0):N0}", new Color(0.42f, 0.94f, 1.0f)));
             navAndResRow.Add(resBar);
 
             root.Add(navAndResRow);
@@ -5215,6 +5219,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildGemWorkshopSubView(VisualElement root)
         {
+            BuildGemSanctuaryAaaView(root);
+            return;
             EnsureGemWorkshopStyleSheet();
 
             var titleFont = CosmicNameStyle.DisplayFont;

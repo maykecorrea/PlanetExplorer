@@ -38,6 +38,19 @@ namespace PlanetDiscover.Presentation
         private readonly float[] _sd;            // distância assinada (m): + dentro da rocha, - no andável
         private readonly List<Vector2> _calmPoints = new List<Vector2>();
 
+        private static KharDunZoneAHeightField _sharedDefault;
+
+        /// <summary>
+        /// Retorna uma instância compartilhada e cacheada do heightfield determinístico padrão da Zona A,
+        /// evitando reconstruções repetidas da grade de 155k vértices (~1 s cada) na entrada da cena.
+        /// </summary>
+        public static KharDunZoneAHeightField GetOrCreateShared(KharDunCenarioAGridData grid = null)
+        {
+            if (_sharedDefault == null)
+                _sharedDefault = new KharDunZoneAHeightField(grid ?? KharDunCenarioAGridData.Build());
+            return _sharedDefault;
+        }
+
         public Vector2 ShipXZ { get; }
         public Vector2 CaveXZ { get; }
 

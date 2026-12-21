@@ -86,7 +86,7 @@ namespace PlanetDiscover.Presentation
         private void SealZoneABoundaryWallsAndGroundOrphanSwords()
         {
             var scene = gameObject.scene;
-            var hf = new KharDunZoneAHeightField(KharDunCenarioAGridData.Build());
+            var hf = KharDunZoneAHeightField.GetOrCreateShared();
             var renderers = FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
 
             for (int i = 0; i < renderers.Length; i++)

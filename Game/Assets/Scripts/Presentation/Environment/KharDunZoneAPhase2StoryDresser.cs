@@ -118,7 +118,7 @@ namespace PlanetDiscover.Presentation
         public static ZoneAPhase2LayoutPlan BuildDeterministicPlan(KharDunCenarioAGridData grid)
         {
             grid ??= KharDunCenarioAGridData.Build();
-            var hf = new KharDunZoneAHeightField(grid);
+            var hf = KharDunZoneAHeightField.GetOrCreateShared(grid);
             var plan = new ZoneAPhase2LayoutPlan
             {
                 ShipXZ = hf.ShipXZ,

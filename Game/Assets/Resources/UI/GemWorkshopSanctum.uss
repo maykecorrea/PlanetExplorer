@@ -1566,7 +1566,7 @@ Scroller .unity-repeat-button {
     min-height: 0;
     flex-direction: column;
     margin: 6px;
-    padding: 16px 16px 14px 16px;
+    padding: 22px 20px 18px 20px;
 }
 
 .pd-gw-unified .pd-gw-columns {
@@ -1875,3 +1875,1000 @@ Scroller .unity-repeat-button {
 .pd-gw--wide .pd-gw-col-divider { width: 30px; }
 .pd-gw--wide .pd-gw-topbar-title { font-size: 24px; }
 
+
+
+/* === SANTUÁRIO DAS GEMAS AAA (CRUCÍBULO & CONDUTO DE ÉTER VIVO) === */
+.pd-gs-top-plaque {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 34px 7px 34px;
+    margin-left: 10px;
+    margin-right: 10px;
+    flex-shrink: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-top-plaque-main {
+    font-size: 11px;
+    letter-spacing: 1.2px;
+    color: #fff0b8;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #06080f;
+    text-shadow: 0 0 10px rgba(255, 214, 108, 0.55);
+}
+.pd-gs-top-plaque-sub {
+    font-size: 9.5px;
+    letter-spacing: 1.4px;
+    color: #efd084;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.pd-gs-viewport {
+    position: relative;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 6px;
+    background-color: #040710;
+}
+.pd-gs-stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+.pd-gs-altar-bg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-abs-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+/* CAMADA 30 — ALTAR INTERATIVO ANCORADO EM % EXATAS */
+Button.pd-gs-arc-pin {
+    position: absolute;
+    width: 110px;
+    height: 92px;
+    margin-left: -55px;
+    margin-top: -54px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    background-color: transparent;
+    border-width: 0;
+    padding: 0;
+}
+Button.pd-gs-arc-pin:hover {
+    background-color: transparent;
+    scale: 1.09 1.09;
+}
+Button.pd-gs-arc-pin--selected .pd-gs-arc-gem-img {
+    scale: 1.14 1.14;
+}
+.pd-gs-arc-pin-labels {
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 3px;
+}
+.pd-gs-arc-name {
+    font-size: 10.5px;
+    letter-spacing: 0.9px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #050810;
+    text-shadow: 0 0 10px rgba(255, 224, 150, 0.55);
+}
+.pd-gs-arc-stats {
+    font-size: 7.6px;
+    color: #d0e2f8;
+    -unity-text-align: middle-center;
+    -unity-text-outline-width: 0.8px;
+    -unity-text-outline-color: #04070e;
+    white-space: nowrap;
+}
+.pd-gs-arc-gem-img {
+    width: 48px;
+    height: 48px;
+}
+
+.pd-gs-enc-pin {
+    position: absolute;
+    left: 50%;
+    top: 37.5%;
+    width: 390px;
+    margin-left: -195px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 26px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-enc-title {
+    font-size: 11px;
+    letter-spacing: 1.3px;
+    color: #ffecaf;
+    -unity-font-style: bold;
+    text-shadow: 0 0 10px rgba(255, 210, 102, 0.5);
+}
+.pd-gs-enc-fam-inline {
+    font-size: 8.8px;
+    letter-spacing: 0.8px;
+    -unity-font-style: bold;
+    margin-top: 1px;
+}
+
+.pd-gs-core-pin {
+    position: absolute;
+    width: 186px;
+    height: 186px;
+    margin-left: -93px;
+    margin-top: -93px;
+    align-items: center;
+    justify-content: center;
+}
+.pd-gs-core-aura-gold {
+    position: absolute;
+    left: -34px;
+    top: -34px;
+    right: -34px;
+    bottom: -34px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-core-aura-crimson {
+    position: absolute;
+    left: -18px;
+    top: -18px;
+    right: -18px;
+    bottom: -18px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-core-aura-vortex {
+    position: absolute;
+    left: 20px;
+    top: 20px;
+    right: 20px;
+    bottom: 20px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-core-bezel {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+.pd-gs-core-gem-float {
+    width: 96px;
+    height: 96px;
+    align-items: center;
+    justify-content: center;
+}
+.pd-gs-core-gem-img {
+    width: 90px;
+    height: 90px;
+}
+
+.pd-gs-evo-pin {
+    position: absolute;
+    left: 50%;
+    top: 71.5%;
+    width: 360px;
+    margin-left: -180px;
+    align-items: center;
+}
+.pd-gs-evo-title {
+    font-size: 9.5px;
+    letter-spacing: 1px;
+    color: #ffe9ad;
+    -unity-font-style: bold;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #050810;
+    text-shadow: 0 0 8px rgba(255, 206, 94, 0.5);
+}
+
+Button.pd-gs-pedestal-pin {
+    position: absolute;
+    width: 68px;
+    height: 76px;
+    margin-left: -34px;
+    margin-top: -32px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    background-color: transparent;
+    border-width: 0;
+    padding: 0 0 2px 0;
+}
+Button.pd-gs-pedestal-pin:hover {
+    background-color: transparent;
+    scale: 1.10 1.10;
+}
+Button.pd-gs-pedestal-pin--selected .pd-gs-pedestal-gem {
+    scale: 1.14 1.14;
+}
+.pd-gs-pedestal-gem {
+    width: 48px;
+    height: 48px;
+}
+.pd-gs-pedestal-tier {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #fff6dc;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #050810;
+}
+.pd-gs-pedestal-qty {
+    position: absolute;
+    right: 2px;
+    top: -2px;
+    font-size: 8.5px;
+    -unity-font-style: bold;
+    color: #6df29c;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #04070e;
+}
+
+.pd-gs-compare-pin {
+    position: absolute;
+    left: 50%;
+    top: 86.2%;
+    width: 470px;
+    margin-left: -235px;
+    padding: 5px 18px;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #dff0ff;
+    -unity-text-align: middle-center;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-gs-cta-pin {
+    position: absolute;
+    left: 50%;
+    bottom: 1.6%;
+    width: 340px;
+    margin-left: -170px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+Button.pd-gs-cta-btn {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 244px;
+    height: 50px;
+    padding: 4px 24px;
+    background-color: transparent;
+    border-width: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+Button.pd-gs-cta-btn:hover {
+    background-color: transparent;
+    scale: 1.03 1.03;
+}
+.pd-gs-cta-main {
+    font-size: 12px;
+    letter-spacing: 1.2px;
+    -unity-font-style: bold;
+    color: #fff9e6;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #241403;
+    text-shadow: 0 0 10px rgba(255, 224, 128, 0.65);
+}
+.pd-gs-cta-sub {
+    font-size: 8.4px;
+    color: #ffefc4;
+    -unity-text-outline-width: 0.7px;
+    -unity-text-outline-color: #1c1003;
+}
+Button.pd-gs-currency-toggle {
+    height: 36px;
+    margin-left: 6px;
+    padding: 0 12px;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #ffe58f;
+    background-color: transparent;
+    border-width: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+Button.pd-gs-currency-toggle:hover {
+    background-color: transparent;
+    scale: 1.05 1.05;
+}
+Button.pd-gs-currency-toggle--dust {
+    color: #e4b8ff;
+}
+
+/* CAMADA 40 — HUD LATERAL COM MOLDURAS 9-SLICE REAIS */
+.pd-gs-hud-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    flex-direction: column;
+    padding: 8px 14px 10px 14px;
+}
+.pd-gs-subheader {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    margin-bottom: 6px;
+}
+.pd-gs-subheader-left {
+    flex-direction: column;
+}
+.pd-gs-title {
+    font-size: 15px;
+    letter-spacing: 1.4px;
+    color: #f4f7ff;
+    -unity-font-style: bold;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #050810;
+    text-shadow: 0 0 10px rgba(120, 210, 255, 0.45);
+}
+.pd-gs-subtitle {
+    font-size: 9px;
+    letter-spacing: 1.3px;
+    color: #9cb4d0;
+    -unity-text-outline-width: 0.7px;
+    -unity-text-outline-color: #050810;
+}
+.pd-gs-access-pill {
+    font-size: 10px;
+    letter-spacing: 1px;
+    -unity-font-style: bold;
+    color: #82ffad;
+    padding: 6px 18px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    text-shadow: 0 0 8px rgba(82, 255, 146, 0.65);
+}
+.pd-gs-access-pill--locked {
+    color: #ffbe6e;
+    background-color: rgba(54, 34, 14, 0.88);
+    border-width: 1px;
+    border-color: rgba(240, 174, 82, 0.72);
+    border-radius: 4px;
+}
+
+.pd-gs-side-row {
+    flex-direction: row;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+}
+.pd-gs-col-left {
+    width: 24.5%;
+    min-width: 250px;
+    max-width: 350px;
+    flex-shrink: 0;
+}
+.pd-gs-col-right {
+    width: 26%;
+    min-width: 270px;
+    max-width: 375px;
+    flex-shrink: 0;
+    flex-direction: column;
+    min-height: 0;
+}
+.pd-gs-panel {
+    position: relative;
+    flex-direction: column;
+    padding: 16px 16px 14px 16px;
+    min-height: 0;
+    overflow: hidden;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    -unity-slice-left: 28;
+    -unity-slice-right: 28;
+    -unity-slice-top: 28;
+    -unity-slice-bottom: 28;
+}
+.pd-gs-vault-panel {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-bottom: 8px;
+}
+.pd-gs-reactor-panel {
+    flex-shrink: 0;
+    min-height: 218px;
+}
+
+.pd-gs-panel-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    margin-bottom: 7px;
+}
+.pd-gs-panel-head-stack {
+    flex-direction: column;
+}
+.pd-gs-panel-title {
+    font-size: 12.5px;
+    letter-spacing: 1.1px;
+    color: #ffe9ad;
+    -unity-font-style: bold;
+    text-shadow: 0 0 8px rgba(255, 210, 108, 0.4);
+}
+.pd-gs-panel-kicker {
+    font-size: 8.5px;
+    letter-spacing: 1.3px;
+    color: #8ea5c4;
+}
+.pd-gs-count-chip {
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: #d8e7ff;
+    padding: 4px 11px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+Button.pd-gs-hero-selector {
+    flex-direction: row;
+    align-items: center;
+    height: 36px;
+    padding: 3px 26px 3px 6px;
+    margin-bottom: 7px;
+    background-color: transparent;
+    border-width: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    flex-shrink: 0;
+}
+Button.pd-gs-hero-selector:hover {
+    background-color: transparent;
+    scale: 1.01 1.01;
+}
+.pd-gs-hero-portrait {
+    width: 24px;
+    height: 24px;
+    border-radius: 3px;
+    margin-right: 8px;
+    border-width: 1px;
+    border-color: #d4ae58;
+}
+.pd-gs-hero-name {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #f2f6ff;
+    flex-grow: 1;
+    -unity-text-align: middle-left;
+}
+
+.pd-gs-bonus-box {
+    flex-direction: column;
+    background-color: rgba(8, 13, 24, 0.86);
+    border-width: 1px;
+    border-color: rgba(110, 146, 192, 0.34);
+    border-radius: 5px;
+    padding: 6px 8px;
+    margin-bottom: 7px;
+    flex-shrink: 0;
+}
+.pd-gs-bonus-head {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    color: #f4cd74;
+    margin-bottom: 2px;
+}
+.pd-gs-bonus-body {
+    font-size: 9.5px;
+    color: #b8c9e0;
+    white-space: normal;
+}
+
+.pd-gs-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+}
+
+.pd-gs-eq-card {
+    flex-direction: column;
+    padding: 9px 10px 8px 10px;
+    margin-bottom: 7px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    -unity-slice-left: 22;
+    -unity-slice-right: 22;
+    -unity-slice-top: 22;
+    -unity-slice-bottom: 22;
+}
+.pd-gs-eq-card--active {
+    border-width: 1px;
+    border-color: rgba(255, 214, 108, 0.75);
+    border-radius: 5px;
+}
+.pd-gs-eq-top {
+    flex-direction: row;
+    align-items: center;
+}
+.pd-gs-eq-icon-wrap {
+    width: 38px;
+    height: 38px;
+    border-radius: 4px;
+    background-color: rgba(6, 10, 20, 0.92);
+    border-width: 1px;
+    border-color: rgba(186, 150, 78, 0.50);
+    align-items: center;
+    justify-content: center;
+    margin-right: 7px;
+    flex-shrink: 0;
+}
+.pd-gs-eq-icon {
+    width: 32px;
+    height: 32px;
+}
+.pd-gs-eq-meta {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+.pd-gs-eq-name {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #f4f7ff;
+    white-space: normal;
+}
+.pd-gs-eq-sub {
+    font-size: 8.5px;
+    color: #8fa6c2;
+    margin-top: 1px;
+    white-space: normal;
+}
+Button.pd-gs-hex-socket {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    margin-left: 5px;
+    background-color: transparent;
+    border-width: 0;
+    padding: 0;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+Button.pd-gs-hex-socket:hover {
+    background-color: transparent;
+    scale: 1.10 1.10;
+}
+.pd-gs-hex-flare {
+    position: absolute;
+    left: -6px;
+    top: -6px;
+    right: -6px;
+    bottom: -6px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-eq-sockets {
+    flex-direction: column;
+    margin-top: 5px;
+}
+Button.pd-gs-sock-pill {
+    flex-direction: row;
+    align-items: center;
+    min-height: 21px;
+    padding: 2px 7px;
+    margin-top: 3px;
+    background-color: rgba(8, 13, 24, 0.90);
+    border-width: 1px;
+    border-color: rgba(96, 128, 168, 0.36);
+    border-radius: 4px;
+}
+Button.pd-gs-sock-pill:hover {
+    background-color: rgba(24, 38, 62, 0.95);
+    border-color: #f2cb6e;
+}
+Button.pd-gs-sock-pill--ready {
+    border-color: rgba(86, 224, 152, 0.72);
+    background-color: rgba(12, 34, 26, 0.92);
+}
+Button.pd-gs-sock-pill--filled {
+    border-color: rgba(242, 203, 110, 0.75);
+    background-color: rgba(34, 26, 14, 0.92);
+}
+.pd-gs-sock-pill-txt {
+    font-size: 9px;
+    color: #d6e6fa;
+}
+.pd-gs-sock-pill--locked {
+    font-size: 8.5px;
+    color: #6f8199;
+    padding: 2px 4px;
+}
+
+/* COLUNA DIREITA: Cofre Real (frame_vault_4slots.png) & Lista de Gemas */
+.pd-gs-empty-vault {
+    flex-grow: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 22px 22px;
+    min-height: 148px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-empty-vault-title {
+    font-size: 10.5px;
+    letter-spacing: 1px;
+    -unity-font-style: bold;
+    color: #eef4ff;
+    -unity-text-align: middle-center;
+    margin-bottom: 5px;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #050810;
+}
+.pd-gs-empty-vault-desc {
+    font-size: 9px;
+    color: #a6bdd8;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+Button.pd-gs-vault-row {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 8px;
+    margin-bottom: 5px;
+    background-color: rgba(11, 17, 31, 0.92);
+    border-width: 1px;
+    border-color: rgba(94, 124, 164, 0.42);
+    border-radius: 5px;
+}
+Button.pd-gs-vault-row:hover {
+    background-color: rgba(24, 34, 56, 0.96);
+    border-color: #f2cb6e;
+}
+Button.pd-gs-vault-row--selected {
+    background-color: rgba(30, 38, 60, 0.98);
+    border-color: #ffe28c;
+}
+.pd-gs-vault-icon {
+    width: 30px;
+    height: 30px;
+    margin-right: 8px;
+    flex-shrink: 0;
+}
+.pd-gs-vault-info {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+.pd-gs-vault-name {
+    font-size: 9.8px;
+    -unity-font-style: bold;
+    color: #f4f7ff;
+    -unity-text-align: middle-left;
+}
+.pd-gs-vault-bonus {
+    font-size: 8.2px;
+    color: #9eb6d4;
+    -unity-text-align: middle-left;
+    white-space: normal;
+}
+
+.pd-gs-vault-qty {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #ffe58f;
+    margin-left: 6px;
+    flex-shrink: 0;
+}
+
+/* Reator de Fusão: Manômetro de Bronze 3 Peças Reais */
+.pd-gs-reactor-emblem {
+    width: 28px;
+    height: 28px;
+}
+.pd-gs-reactor-body {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+}
+.pd-gs-manometer {
+    position: relative;
+    width: 96px;
+    height: 124px;
+    flex-shrink: 0;
+    margin-right: 8px;
+    align-items: center;
+    justify-content: center;
+}
+.pd-gs-gauge-housing {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-gauge-arc {
+    position: absolute;
+    left: 16px;
+    top: 28px;
+    right: 16px;
+    bottom: 28px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-gauge-needle {
+    position: absolute;
+    width: 18px;
+    height: 54px;
+    left: 39px;
+    top: 26px;
+    transform-origin: 50% 66%;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-manometer-readout {
+    position: absolute;
+    bottom: 28px;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #ffecaf;
+    -unity-text-align: middle-center;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #04070e;
+    text-shadow: 0 0 8px rgba(255, 212, 108, 0.55);
+}
+
+.pd-gs-fusion-table {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+.pd-gs-ft-row {
+    flex-direction: column;
+    padding: 3px 5px;
+    margin-bottom: 3px;
+    border-radius: 4px;
+    background-color: rgba(8, 12, 22, 0.78);
+}
+.pd-gs-ft-row:hover {
+    background-color: rgba(24, 36, 58, 0.94);
+}
+.pd-gs-ft-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+.pd-gs-ft-tier {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #f4f7ff;
+    min-width: 44px;
+}
+.pd-gs-ft-cost {
+    font-size: 8px;
+    color: #9cb2cc;
+    flex-grow: 1;
+    margin-left: 3px;
+    margin-right: 3px;
+}
+.pd-gs-ft-pct {
+    font-size: 9.8px;
+    -unity-font-style: bold;
+    min-width: 28px;
+    -unity-text-align: middle-right;
+}
+.pd-gs-ft-track {
+    height: 4px;
+    margin-top: 2px;
+    background-color: rgba(255, 255, 255, 0.10);
+    border-radius: 2px;
+    overflow: hidden;
+}
+.pd-gs-ft-fill {
+    height: 100%;
+    border-radius: 2px;
+}
+
+/* CAMADA 50 — MODAIS CINEMATOGRÁFICOS AAA DE SUCESSO & FALHA (ZERO BORDA 1PX EXTERNA) */
+.pd-gs-modal-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(3, 5, 11, 0.86);
+    align-items: center;
+    justify-content: center;
+}
+.pd-gs-modal-card {
+    width: 480px;
+    flex-direction: column;
+    align-items: center;
+    padding: 44px 36px 32px 36px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    -unity-slice-left: 28;
+    -unity-slice-right: 28;
+    -unity-slice-top: 28;
+    -unity-slice-bottom: 28;
+    border-width: 0;
+}
+.pd-gs-modal-card--success {
+    opacity: 1;
+}
+.pd-gs-modal-card--fail {
+    opacity: 1;
+}
+.pd-gs-modal-kicker {
+    font-size: 9.5px;
+    letter-spacing: 2.0px;
+    -unity-font-style: bold;
+    margin-bottom: 5px;
+}
+.pd-gs-modal-title {
+    font-size: 18px;
+    letter-spacing: 1.4px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #050810;
+    text-shadow: 0 0 12px rgba(255, 210, 108, 0.45);
+    margin-bottom: 10px;
+}
+.pd-gs-modal-gem-stage {
+    position: relative;
+    width: 186px;
+    height: 186px;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 8px;
+}
+.pd-gs-modal-gem-aura {
+    position: absolute;
+    left: -14px;
+    top: -14px;
+    right: -14px;
+    bottom: -14px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-modal-gem-flare {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    right: 6px;
+    bottom: 6px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+.pd-gs-modal-gem-img {
+    width: 112px;
+    height: 112px;
+}
+.pd-gs-modal-gem-name {
+    font-size: 13.5px;
+    letter-spacing: 1.2px;
+    color: #fff6dc;
+    -unity-font-style: bold;
+    margin-bottom: 12px;
+}
+.pd-gs-modal-detail-box {
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+    background-color: rgba(7, 11, 22, 0.84);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 0;
+    border-right-width: 0;
+    border-color: rgba(214, 174, 92, 0.34);
+    border-radius: 4px;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+}
+.pd-gs-modal-detail-box--fail {
+    background-color: rgba(20, 9, 13, 0.84);
+    border-color: rgba(204, 72, 60, 0.32);
+}
+.pd-gs-modal-detail-head {
+    font-size: 10px;
+    letter-spacing: 1.2px;
+    -unity-font-style: bold;
+    color: #ffe49a;
+    margin-bottom: 6px;
+}
+.pd-gs-modal-detail-head--fail {
+    font-size: 10px;
+    letter-spacing: 1.2px;
+    -unity-font-style: bold;
+    color: #f48678;
+    margin-bottom: 6px;
+}
+.pd-gs-modal-stat-prev {
+    font-size: 10.5px;
+    color: #a6bdd8;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 5px;
+}
+.pd-gs-modal-stat-new {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: #74f5aa;
+    -unity-text-align: middle-center;
+    text-shadow: 0 0 10px rgba(82, 245, 152, 0.42);
+}
+Button.pd-gs-modal-cta {
+    min-width: 244px;
+    height: 48px;
+    font-size: 12px;
+    letter-spacing: 1.3px;
+    -unity-font-style: bold;
+    color: #fff9e6;
+    background-color: transparent;
+    border-width: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #241403;
+}
+Button.pd-gs-modal-cta:hover {
+    background-color: transparent;
+    scale: 1.04 1.04;
+}

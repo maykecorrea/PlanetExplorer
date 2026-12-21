@@ -194,7 +194,8 @@ namespace PlanetDiscover.Core.Items
         {
             add(MakeGear("elm_t1_visor_explorador", "Visor Tático de Explorador", "Capacete leve com leitura básica de terreno.",
                 EquipmentSlot.Headpiece, EquipmentRarityTier.Normal, 120, 1.8f, 2, 2, 1, 0,
-                def: 5, mdef: 4, mp: 10, hit: 0.03f, thumb: "Textures/UI/Items/elm_t1_visor_explorador"));
+                def: 5, mdef: 4, mp: 10, hit: 0.03f,
+                modelPath: "Models/Equipment/elm_t1_md_explorador", thumb: "Textures/UI/Items/elm_t1_visor_explorador")); // DS-198: 3D real compatível
 
             add(MakeGear("elm_t1_md_explorador", "Capacete do Explorador Estelar", "Capacete médio branco-cerâmica com visor panorâmico do Conjunto Explorador Estelar (T1 Médio).",
                 EquipmentSlot.Headpiece, EquipmentRarityTier.Normal, 135, 1.9f, 2, 2, 1, 0,
