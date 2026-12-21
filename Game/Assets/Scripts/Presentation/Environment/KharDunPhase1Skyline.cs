@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
@@ -99,11 +98,11 @@ namespace PlanetDiscover.Presentation
 
                 // A) Veda segmentos de parede de borda com folga/saia no terreno e estilo de rocha desértica
                 bool isBoundaryWall =
-                    n.IndexOf("BoundaryWall", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("BorderWall", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("EdgeWall", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("Paredao", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("ZA_Borda", StringComparison.OrdinalIgnoreCase) >= 0;
+                    n.IndexOf("BoundaryWall", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("BorderWall", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("EdgeWall", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Paredao", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("ZA_Borda", System.StringComparison.OrdinalIgnoreCase) >= 0;
                 if (isBoundaryWall)
                 {
                     Vector3 sc = tr.localScale;
@@ -133,16 +132,16 @@ namespace PlanetDiscover.Presentation
 
                 // B) Corrige espada roxa/vazio flutuando no ar acima do cristal/chão em Areias de Khar-Dûn
                 bool isSwordMesh =
-                    n.IndexOf("void_greatsword", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("ValeriusLavaBlade_Kneel", StringComparison.OrdinalIgnoreCase) >= 0
-                    || n.IndexOf("prop_sword", StringComparison.OrdinalIgnoreCase) >= 0;
+                    n.IndexOf("void_greatsword", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("ValeriusLavaBlade_Kneel", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("prop_sword", System.StringComparison.OrdinalIgnoreCase) >= 0;
                 if (isSwordMesh)
                 {
                     if (tr.GetComponentInParent<CharacterWeaponAttachmentController>() != null) continue;
                     var kneel = tr.GetComponentInParent<KneelingBladePoseDriver>();
                     if (kneel != null && kneel.IsReady && kneel.gameObject.activeInHierarchy) continue;
 
-                    if (n.IndexOf("ValeriusLavaBlade_Kneel", StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (n.IndexOf("ValeriusLavaBlade_Kneel", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         mr.gameObject.SetActive(false);
                         continue;
