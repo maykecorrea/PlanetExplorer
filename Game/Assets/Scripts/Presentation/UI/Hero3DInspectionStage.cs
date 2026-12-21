@@ -77,13 +77,13 @@ namespace PlanetDiscover.Presentation.UI
         // Exposição calibrada: o RT do palco é LDR sem tonemapping, então a soma Key+Fill+Beauty+Rebote precisa
         // ficar perto de 1.0–1.6 de irradiância na pele; acima disso tons de pele "estouram" para branco/cinza.
         private const float BaseKeyIntensity = 2.0f;
-        private const float BaseRimIntensity = 0.85f;
-        private const float BaseFillIntensity = 0.38f;
-        private const float BaseFaceBeautyIntensity = 1.05f;
-        private const float BasePedestalBounceIntensity = 0.32f;
-        // Cor da Key com valor reduzido (≈55%): mantém intensidade nominal ≥ 2.0 do rig e brilho efetivo ≈ 1.1.
-        private static readonly Color BaseKeyColor = new Color(0.57f, 0.55f, 0.52f);
-        private static readonly Color BaseRimColor = new Color(0.36f, 0.92f, 1.0f);
+        private const float BaseRimIntensity = 0.78f;
+        private const float BaseFillIntensity = 0.30f;
+        private const float BaseFaceBeautyIntensity = 0.55f;
+        private const float BasePedestalBounceIntensity = 0.18f;
+        // Cor da Key quente-neutra calibrada (≈50%): mantém intensidade nominal ≥ 2.0 e brilho efetivo ≈ 1.0 sem estourar metais/pele.
+        private static readonly Color BaseKeyColor = new Color(0.50f, 0.48f, 0.44f);
+        private static readonly Color BaseRimColor = new Color(0.32f, 0.88f, 1.0f);
         private static readonly Color PulseRimColor = new Color(1.0f, 0.86f, 0.42f);
         private string _activeProfileId = "hero_prince_anu";
         private string _activeModelResourcePath = string.Empty;
@@ -376,7 +376,7 @@ namespace PlanetDiscover.Presentation.UI
             // TODAS as luzes ficam desligadas fora do render do palco para nunca afetar a cena do mundo!
             var keyLightGo = new GameObject("StageKeyLight");
             keyLightGo.transform.SetParent(_stageRoot.transform, false);
-            keyLightGo.transform.localRotation = Quaternion.Euler(18f, -158f, 0f);
+            keyLightGo.transform.localRotation = Quaternion.Euler(30f, -142f, 0f);
             var kl = keyLightGo.AddComponent<Light>();
             kl.type = LightType.Directional;
             kl.intensity = BaseKeyIntensity;
@@ -387,7 +387,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var rimLightGo = new GameObject("StageRimLight");
             rimLightGo.transform.SetParent(_stageRoot.transform, false);
-            rimLightGo.transform.localRotation = Quaternion.Euler(14f, 28f, 0f);
+            rimLightGo.transform.localRotation = Quaternion.Euler(18f, 34f, 0f);
             var rl = rimLightGo.AddComponent<Light>();
             rl.type = LightType.Directional;
             rl.intensity = BaseRimIntensity;
@@ -398,32 +398,32 @@ namespace PlanetDiscover.Presentation.UI
 
             var fillLightGo = new GameObject("StageFillLight");
             fillLightGo.transform.SetParent(_stageRoot.transform, false);
-            fillLightGo.transform.localRotation = Quaternion.Euler(8f, 144f, 0f);
+            fillLightGo.transform.localRotation = Quaternion.Euler(14f, 132f, 0f);
             var fl = fillLightGo.AddComponent<Light>();
             fl.type = LightType.Directional;
             fl.intensity = BaseFillIntensity;
-            fl.color = new Color(0.86f, 0.91f, 1.00f);
+            fl.color = new Color(0.76f, 0.85f, 1.00f);
             fl.shadows = LightShadows.None;
             fl.enabled = false;
             _fillLight = fl;
 
-            // Beauty Dish frontal de retrato: garante iluminação limpa no rosto, olhos, clavícula e tronco em Forward e Forward+
+            // Beauty Dish frontal de retrato suave: ilumina rosto/olhos sem estourar specular no peitoral
             var faceLightGo = new GameObject("StageFaceBeautyLight");
             faceLightGo.transform.SetParent(_stageRoot.transform, false);
-            faceLightGo.transform.localPosition = new Vector3(0.35f, 1.50f, 1.85f);
+            faceLightGo.transform.localPosition = new Vector3(0.42f, 1.68f, 2.10f);
             var fbl = faceLightGo.AddComponent<Light>();
             fbl.type = LightType.Point;
             fbl.range = 8.0f;
             fbl.intensity = BaseFaceBeautyIntensity;
-            fbl.color = new Color(1.00f, 0.95f, 0.90f);
+            fbl.color = new Color(1.00f, 0.94f, 0.88f);
             fbl.shadows = LightShadows.None;
             fbl.enabled = false;
             _faceBeautyLight = fbl;
 
-            // Rebote ciano vindo do disco luminoso do pedestal sagrado para pés, tornozelos e pernas
+            // Rebote ciano sutil do disco luminoso do pedestal para pés/grevas (sem brilho branco estourado nas botas!)
             var bounceLightGo = new GameObject("StagePedestalBounceLight");
             bounceLightGo.transform.SetParent(_stageRoot.transform, false);
-            bounceLightGo.transform.localPosition = new Vector3(0f, 0.24f, 0.58f);
+            bounceLightGo.transform.localPosition = new Vector3(0f, 0.16f, 0.72f);
             var pbl = bounceLightGo.AddComponent<Light>();
             pbl.type = LightType.Point;
             pbl.range = 5.5f;
@@ -564,7 +564,7 @@ namespace PlanetDiscover.Presentation.UI
                 _studioProbe.mode = UnityEngine.Rendering.ReflectionProbeMode.Custom;
                 _studioProbe.customBakedTexture = _studioCubemap;
                 _studioProbe.size = new Vector3(14f, 14f, 14f);
-                _studioProbe.intensity = 0.85f;
+                _studioProbe.intensity = 0.58f;
                 _studioProbe.boxProjection = false;
                 _studioProbe.importance = 100;
             }
@@ -603,28 +603,28 @@ namespace PlanetDiscover.Presentation.UI
                         float u = ((x + 0.5f) / size) * 2f - 1f;
                         Vector3 dir = CubemapFaceDirection(face, u, v);
 
-                        // Gradiente luminoso de estúdio cinematográfico (piso ciano-ardósia -> domo neutro-safira claro)
+                        // Gradiente de estúdio cinematográfico AAA (contraste escuro->médio para metal escovado sem clippar em branco!)
                         float up = Mathf.Clamp01(dir.y * 0.5f + 0.5f);
                         Color baseCol = Color.Lerp(
-                            new Color(0.14f, 0.22f, 0.30f, 1f),
-                            new Color(0.34f, 0.40f, 0.50f, 1f),
+                            new Color(0.10f, 0.15f, 0.22f, 1f),
+                            new Color(0.24f, 0.29f, 0.38f, 1f),
                             up);
 
-                        // Softbox de teto (realce amplo em cabelo, ombros, capacetes e lâminas)
+                        // Softbox de teto controlado (realce acetinado em ombros, capacetes e lâminas)
                         float topSoft = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, topDir)), 4f);
-                        baseCol += new Color(0.82f, 0.86f, 0.94f, 0f) * (topSoft * 0.78f);
+                        baseCol += new Color(0.82f, 0.86f, 0.94f, 0f) * (topSoft * 0.42f);
 
-                        // Painel Key quente frontal (brilho natural na pele e metais)
+                        // Painel Key quente frontal (brilho acetinado natural na pele e metais, sem estourar cromo!)
                         float keySpot = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, keyDir)), 7f);
-                        baseCol += new Color(1.00f, 0.94f, 0.84f, 0f) * (keySpot * 1.05f);
+                        baseCol += new Color(1.00f, 0.94f, 0.84f, 0f) * (keySpot * 0.62f);
 
-                        // Faixa Rim ciano-celestial (recorte de silhueta em bordas)
+                        // Faixa Rim ciano-celestial (recorte nítido de silhueta em bordas)
                         float rimStrip = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, rimDir)), 7f);
-                        baseCol += new Color(0.32f, 0.90f, 1.00f, 0f) * (rimStrip * 1.00f);
+                        baseCol += new Color(0.32f, 0.90f, 1.00f, 0f) * (rimStrip * 0.64f);
 
                         // Softbox Fill frontal suave
                         float fillBounce = Mathf.Pow(Mathf.Clamp01(Vector3.Dot(dir, fillDir)), 5f);
-                        baseCol += new Color(0.62f, 0.68f, 0.84f, 0f) * (fillBounce * 0.55f);
+                        baseCol += new Color(0.62f, 0.68f, 0.84f, 0f) * (fillBounce * 0.32f);
 
                         baseCol.r = Mathf.Clamp01(baseCol.r);
                         baseCol.g = Mathf.Clamp01(baseCol.g);
@@ -896,18 +896,31 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        /// <summary>Clip do idle do palco para o personagem: idle oficial por gênero (Idle_Parado_Masculino / Idle_Parado_Feminino).</summary>
-        public static string ShowcaseIdleClipFor(string profileOrClassId) =>
-            CharacterIdlePersonalityCatalog.GetIdleClip(profileOrClassId)
-            ?? CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(profileOrClassId);
+        /// <summary>Fallback heroico limpo do palco (evita Idle_Parado_Masculino que estica os braços para frente/lados no frame 173).</summary>
+        private static string ResolveCleanShowcaseFallbackClip(string profileOrClassId) =>
+            CharacterIdlePersonalityCatalog.IsFemaleCharacterId(profileOrClassId)
+                ? CharacterIdlePersonalityCatalog.IdleParadoFeminino
+                : CharacterIdlePersonalityCatalog.UnarmedIdle;
 
-        /// <summary>Idle oficial por gênero do personagem no pedestal (Masculino -> Idle_Parado_Masculino | Feminino -> Idle_Parado_Feminino).</summary>
+        /// <summary>Clip do idle do palco para o personagem: postura da classe/personalidade ou idle heroico limpo com braços relaxados.</summary>
+        public static string ShowcaseIdleClipFor(string profileOrClassId)
+        {
+            string clip = CharacterIdlePersonalityCatalog.GetIdleClip(profileOrClassId);
+            if (string.IsNullOrEmpty(clip)
+                || string.Equals(clip, CharacterIdlePersonalityCatalog.IdleParadoMasculino, StringComparison.OrdinalIgnoreCase))
+            {
+                return ResolveCleanShowcaseFallbackClip(profileOrClassId);
+            }
+            return clip;
+        }
+
+        /// <summary>Idle heroico limpo do personagem no pedestal (braços relaxados, nunca esticados à frente como zumbi).</summary>
         private void PlayShowcaseIdle(HeroAnimationController anim, float initialPoseSeconds)
         {
             anim.AutoSyncArcanaClassFromSession = false;
             anim.BypassStanceYawCorrection = true;
             if (!anim.PlayPersonalityIdle(_activeProfileId, initialPoseSeconds, fullLayer: true))
-                anim.PlayMenuShowcaseIdle(CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(_activeProfileId), initialPoseSeconds);
+                anim.PlayMenuShowcaseIdle(ResolveCleanShowcaseFallbackClip(_activeProfileId), initialPoseSeconds);
         }
 
         private static string BuildLoadoutSignature(CombatUnitState unit, string profileId)

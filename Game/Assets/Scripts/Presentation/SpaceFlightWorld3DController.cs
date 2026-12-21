@@ -259,9 +259,13 @@ namespace PlanetDiscover.Presentation
 
                 // Embarca a Frota de Batalha montada no Hangar ou inicia direto o Ato do Modo História Cósmico selecionado!
                 string pendingStoryAct = _session != null ? _session.PendingCosmicStoryActId : "";
+                if (string.IsNullOrWhiteSpace(pendingStoryAct) && _session?.Journey != null && _session.Journey.IsCosmicAct01Pending)
+                {
+                    pendingStoryAct = CosmicStoryCampaignCatalog.Act1Id;
+                }
                 if (!string.IsNullOrWhiteSpace(pendingStoryAct))
                 {
-                    _session.PendingCosmicStoryActId = "";
+                    if (_session != null) _session.PendingCosmicStoryActId = "";
                     StartCosmicStoryAct(pendingStoryAct);
                 }
                 else
@@ -275,13 +279,18 @@ namespace PlanetDiscover.Presentation
                 _suppressMouseFireUntilRelease = false;
                 _allowMouseWeaponFire = true;
                 GameSettingsManager.EnsureLoaded();
-                bool willShowFirstFlightTutorial = Application.isPlaying && !GameSettingsManager.HasSeenSpaceFlightTutorial;
-                ApplyJetFlightCursorLock(wantLocked: !willShowFirstFlightTutorial && !GameCursorTheme.IsUiPointerRequired);
+                bool willShowFirstFlightTutorial = Application.isPlaying && !GameSettingsManager.HasSeenSpaceFlightTutorial && !IsCosmicAct1IntroPaused;
+                ApplyJetFlightCursorLock(wantLocked: !IsCosmicAct1IntroPaused && !willShowFirstFlightTutorial && !GameCursorTheme.IsUiPointerRequired);
             }
             else
             {
                 if (IsInsideSecretPlanetSanctuary)
                     ExitSecretPlanetSanctuary();
+                IsCosmicAct1IntroPaused = false;
+                _act1WaitingForModal = false;
+                _act1CameraSettleTimer = -1f;
+                _act1IntroOverlay?.HideAll();
+                CleanupWarpMaterializations();
                 _pointerClickLatchedInFreeCursor = false;
                 _suppressMouseFireUntilRelease = false;
                 _allowMouseWeaponFire = true;
@@ -1250,41 +1259,69 @@ namespace PlanetDiscover.Presentation
         {
             var starsRoot = new GameObject("DeepStarfield3D").transform;
             starsRoot.SetParent(_worldRoot, false);
-            _deepStarsRoot = starsRoot; // t689u: segue a câmera (como o sky dome) para o céu estrelado cobrir o mapa 5x
+            _deepStarsRoot = starsRoot; // segue a câmera (como o sky dome) para o céu estrelado cobrir o mapa inteiro
 
-            var unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? _litTemplate?.shader;
-            Material MakeStarMat(Color col)
+            // Campo estelar AAA em partículas billboard com textura radial circular suave (ZERO quadrados brancos pixelados!)
+            var psGo = new GameObject("DeepStarfield3D_SoftGlow");
+            psGo.transform.SetParent(starsRoot, false);
+            var ps = psGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.maxParticles = 960;
+            main.startSpeed = 0f;
+            main.startLifetime = float.MaxValue;
+
+            var em = ps.emission;
+            em.enabled = false;
+            var sh = ps.shape;
+            sh.enabled = false;
+
+            var pr = psGo.GetComponent<ParticleSystemRenderer>();
+            if (pr != null)
             {
-                var m = unlitShader != null ? new Material(unlitShader) : new Material(_litTemplate);
-                m.SetColor("_BaseColor", col);
-                m.SetColor("_Color", col);
-                return m;
+                pr.renderMode = ParticleSystemRenderMode.Billboard;
+                pr.sharedMaterial = SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+                pr.shadowCastingMode = ShadowCastingMode.Off;
+                pr.receiveShadows = false;
+                pr.minParticleSize = 0.0012f;
+                pr.maxParticleSize = 0.0075f;
             }
 
-            Material[] starMats =
+            Color[] palette =
             {
-                MakeStarMat(new Color(0.92f, 0.96f, 1.00f)),
-                MakeStarMat(new Color(0.55f, 0.85f, 1.00f)),
-                MakeStarMat(new Color(1.00f, 0.88f, 0.64f))
+                new Color(0.94f, 0.97f, 1.00f, 0.95f),
+                new Color(0.62f, 0.88f, 1.00f, 0.90f),
+                new Color(1.00f, 0.90f, 0.68f, 0.92f),
+                new Color(0.84f, 0.78f, 1.00f, 0.82f)
             };
 
-            Mesh starMesh = GetOrCreateCachedSmoothSphereMesh(8, 6);
+            const int starCount = 900;
+            var stars = new ParticleSystem.Particle[starCount];
             var rng = new System.Random(42069);
-            for (int i = 0; i < 640; i++)
+            for (int i = 0; i < starCount; i++)
             {
                 double u = rng.NextDouble() * 2.0 - 1.0;
                 double theta = rng.NextDouble() * Math.PI * 2.0;
                 double s = Math.Sqrt(Math.Max(0.0, 1.0 - u * u));
-                // Posiciona o campo de estrelas 3D bem além da órbita mais externa (> 11,2 km) no mapa gigante 16×
                 float radius = 13500f + (float)rng.NextDouble() * 7500f;
                 Vector3 pos = new Vector3((float)(s * Math.Cos(theta)), (float)u, (float)(s * Math.Sin(theta))) * radius;
 
-                // Malha esférica suave compartilhada (nunca some por backface culling, zero primitivas)
-                var star = CreateMeshVisualObject($"DeepStar_{i}", starsRoot, starMesh, starMats[i % starMats.Length]);
-                star.transform.localPosition = pos;
-                float sz = 14f + (float)rng.NextDouble() * 20f;
-                star.transform.localScale = Vector3.one * sz;
+                Color c = palette[i % palette.Length];
+                float brightness = 0.55f + (float)rng.NextDouble() * 0.45f;
+                stars[i] = new ParticleSystem.Particle
+                {
+                    position = pos,
+                    velocity = Vector3.zero,
+                    startSize = 55f + (float)rng.NextDouble() * 110f,
+                    startColor = new Color(c.r * brightness, c.g * brightness, c.b * brightness, c.a),
+                    startLifetime = 100000f,
+                    remainingLifetime = 100000f
+                };
             }
+            ps.SetParticles(stars, starCount);
+            ps.Pause();
         }
 
         public void EnsureActivePlayerShipVisualSynced()
@@ -1315,6 +1352,73 @@ namespace PlanetDiscover.Presentation
 
             if (_shipEngineLight != null)
                 _shipEngineLight.color = Color.Lerp(new Color(0.22f, 0.86f, 1.00f), new Color(active.AccentR, active.AccentG, active.AccentB), 0.55f);
+
+            RecalibrateShipMuzzlesAndThrustersToBounds();
+        }
+
+        /// <summary>
+        /// Alinha dinamicamente os canhões laser (pontas reais das asas) e os 4 propulsores/trilhas azuis
+        /// (bocais traseiros reais) aos bounds do modelo 3D da nave ativa, eliminando tiros no ar acima do casco
+        /// e jatos tortos/deslocados para baixo.
+        /// </summary>
+        private void RecalibrateShipMuzzlesAndThrustersToBounds()
+        {
+            if (_shipVisualPivot == null || _playerShipVisualGo == null) return;
+
+            var renderers = _playerShipVisualGo.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Vector3 minL = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            Vector3 maxL = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || !r.enabled || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                Bounds wb = r.bounds;
+                Vector3 c = wb.center;
+                Vector3 e = wb.extents;
+                for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 lp = _shipVisualPivot.InverseTransformPoint(c + new Vector3(e.x * sx, e.y * sy, e.z * sz));
+                    minL = Vector3.Min(minL, lp);
+                    maxL = Vector3.Max(maxL, lp);
+                    hasBounds = true;
+                }
+            }
+            if (!hasBounds) return;
+
+            Vector3 center = (minL + maxL) * 0.5f;
+            Vector3 ext = (maxL - minL) * 0.5f;
+            if (ext.x < 0.2f || ext.z < 0.2f) return;
+
+            // Pontas exatas dos canhões nas asas (esquerda/direita) — nunca flutuando acima do meio da nave
+            float wingCannonX = ext.x * 0.82f;
+            float wingCannonY = center.y - ext.y * 0.06f;
+            float wingCannonZ = center.z + ext.z * 0.34f;
+            if (_leftLaserMuzzle != null)
+                _leftLaserMuzzle.localPosition = new Vector3(-wingCannonX, wingCannonY, wingCannonZ);
+            if (_rightLaserMuzzle != null)
+                _rightLaserMuzzle.localPosition = new Vector3(wingCannonX, wingCannonY, wingCannonZ);
+
+            // Bocais traseiros reais da nave — alinhados na traseira (-Z) sem deslocamento torto/para baixo
+            float rearZ = minL.z + Mathf.Min(0.12f, ext.z * 0.06f);
+            float nozzleSideX = ext.x * 0.24f;
+            Vector3 upperNozzle = new Vector3(center.x, center.y + ext.y * 0.12f, rearZ);
+            Vector3 lowerNozzle = new Vector3(center.x, center.y - ext.y * 0.10f, rearZ);
+            Vector3 portNozzle  = new Vector3(center.x - nozzleSideX, center.y, rearZ + ext.z * 0.05f);
+            Vector3 stbdNozzle  = new Vector3(center.x + nozzleSideX, center.y, rearZ + ext.z * 0.05f);
+
+            if (_shipThruster != null)          _shipThruster.transform.localPosition = upperNozzle;
+            if (_shipThrusterLower != null)     _shipThrusterLower.transform.localPosition = lowerNozzle;
+            if (_shipThrusterPort != null)      _shipThrusterPort.transform.localPosition = portNozzle;
+            if (_shipThrusterStarboard != null) _shipThrusterStarboard.transform.localPosition = stbdNozzle;
+
+            if (_shipTrail != null)          _shipTrail.transform.localPosition = upperNozzle + new Vector3(0f, 0f, -0.05f);
+            if (_shipTrailLower != null)     _shipTrailLower.transform.localPosition = lowerNozzle + new Vector3(0f, 0f, -0.05f);
+            if (_shipTrailPort != null)      _shipTrailPort.transform.localPosition = portNozzle + new Vector3(0f, 0f, -0.05f);
+            if (_shipTrailStarboard != null) _shipTrailStarboard.transform.localPosition = stbdNozzle + new Vector3(0f, 0f, -0.05f);
+            if (_shipEngineLight != null)    _shipEngineLight.transform.localPosition = new Vector3(center.x, center.y, rearZ - 0.30f);
         }
 
         private void ClearPlayerShipRuntimeMaterials()
@@ -1442,6 +1546,9 @@ namespace PlanetDiscover.Presentation
                 scale: 1.06f,
                 enableGroundWash: false);
             _shipThrusterStarboard.name = "ShipThruster_StarboardRear";
+
+            // Recalibra muzzles das asas e bocais traseiros aos bounds reais da nave ativa
+            RecalibrateShipMuzzlesAndThrustersToBounds();
 
             // Túnel de Linhas Estelares de Pós-Combustão / Dobra Quântica (Stretched Billboard)
             _warpStreakVfx = CreateWarpStarStreakSystem(_shipRoot.transform);
@@ -1602,7 +1709,7 @@ namespace PlanetDiscover.Presentation
         private static Texture2D CreateSoftSpaceDustTexture()
         {
             if (_softSpaceDustTex != null) return _softSpaceDustTex;
-            const int size = 32;
+            const int size = 128;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 name = "SpaceSoftStardustTex",
@@ -1617,8 +1724,15 @@ namespace PlanetDiscover.Presentation
                     float dx = (x - half) / half;
                     float dy = (y - half) / half;
                     float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    float falloff = Mathf.Clamp01(1f - r);
-                    float glow = falloff * falloff * falloff;
+                    if (r >= 0.96f)
+                    {
+                        tex.SetPixel(x, y, Color.clear);
+                        continue;
+                    }
+                    float normR = r / 0.96f;
+                    float core = Mathf.Exp(-normR * normR * 10.5f);
+                    float halo = Mathf.Pow(Mathf.Clamp01(1f - normR), 2.6f) * 0.55f;
+                    float glow = Mathf.Clamp01(core + halo);
                     tex.SetPixel(x, y, new Color(glow, glow, glow, glow));
                 }
             }

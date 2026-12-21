@@ -120,14 +120,7 @@ namespace PlanetDiscover.Presentation
                 additive: false, tint: new Color(0.90f, 0.80f, 0.66f, 0.38f),
                 blackCut: 0.05f, whiteCut: 0.30f, intensity: 0.95f, maxParticles: lowSpec ? 5 : 8);
 
-            // 4) Entrada da Caverna: feixe godray + partículas de cristal
-            SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_CaveEntranceGodray",
-                "Textures/Environment/ZoneA/VFX/vfx_flipbook_godray_beam",
-                new Vector3(cave.x - 4.5f, hf.HeightAt(cave.x - 4.5f, cave.y) + 3.8f, cave.y),
-                size: 5.2f, lifetime: 3.4f, rate: lowSpec ? 0.35f : 0.50f, speedUp: 0.04f,
-                additive: true, tint: new Color(1.0f, 0.88f, 0.64f, 0.42f),
-                blackCut: 0.06f, whiteCut: 0.32f, intensity: 1.05f, maxParticles: lowSpec ? 3 : 5);
-
+            // 4) Entrada da Caverna: apenas partículas sutis de cristal (feixe retangular amarelo removido para não vazar na rocha do portal)
             SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_CaveEntranceCrystals",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_crystal_sparkles",
                 new Vector3(cave.x - 4.8f, hf.HeightAt(cave.x - 4.8f, cave.y + 4.0f) + 1.5f, cave.y + 4.0f),

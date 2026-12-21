@@ -29,6 +29,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private SquadRtsCamera _cam;
         private SquadHud _hud;
+        private TerraNovaRtsHudOverlay _terraNovaHud;
         private PlanetaryConquestBaseUpgradeModalView _conquestModal;
         private bool _conquestModalWasOpen;
         private SquadFogAndMinimap _fog;
@@ -87,6 +88,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             EnsureEventSystem();
             _hud = SquadHud.Create(transform);
             _conquestModal = PlanetaryConquestBaseUpgradeModalView.Create(transform);
+            _heroFreeMoveEnabled = Sim.IsTerraNovaMode;
+            _terraNovaHud = TerraNovaRtsHudOverlay.Create(_hud.Root);
+            BindTerraNovaOverlay();
             _hud.MinimapImage.texture = _fog.MinimapTexture;
             _hud.OnHeroCardClicked = OnHeroCard;
             _hud.OnSelectionCardClicked = id => { Session.Selection.SetSingle(id); };
@@ -671,6 +675,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 : p.WaveConfig.FocusLane == SquadLaneId.Top ? "Topo"
                 : p.WaveConfig.FocusLane == SquadLaneId.Bot ? "Baixo" : "Meio";
             _hud.SetWaveStatus(p.WaveConfig.AutoWavesEnabled, p.WaveConfig.WavesDispatched + 1, p.WaveConfig.WaveTimer, laneStr);
+            if (_terraNovaHud != null) _terraNovaHud.Refresh(Sim, Human, _heroFreeMoveEnabled, dt);
 
             // Barras de vida flutuantes
             _hud.BeginBars();
@@ -781,7 +786,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             string stats;
             var queue = new List<(string, float)>();
             float xp01 = -1f;
-            if (en.IsResource) stats = en.ResourceType == PlanetResourceType.Metals ? "Veio de metal: coletores Warcraft extraem metal e levam até a base." : "Campo de cristal: coletores Warcraft extraem cristais e levam até a base.";
+            if (en.IsResource) stats = en.ResourceType == PlanetResourceType.Metals ? "Veio de metal: Robôs Mineradores extraem metal e levam até a base." : en.ResourceType == PlanetResourceType.OrganicMatter ? "Nódulo de Matéria Orgânica: Robôs Mineradores extraem matéria orgânica e entregam na base." : "Campo de minerais: Robôs Mineradores extraem minerais e levam até a base.";
             else if (en.IsBuilding)
             {
                 int dmg = Sim.EffectiveDamage(en);
@@ -828,18 +833,95 @@ namespace PlanetDiscover.Presentation.SquadBattle
             int camps = 0; foreach (var c in Sim.Camps) if (c.Cleared) camps++;
             int s = Mathf.FloorToInt(Sim.Time);
             string pName = string.IsNullOrEmpty(Sim.TargetPlanetName) ? "Fenda de Aurora" : Sim.TargetPlanetName;
-            string headline = Sim.IsPlanetaryConquestMode
+            string headline = Sim.IsTerraNovaMode
+                ? (victory ? "TERRA NOVA CONQUISTADA! A Base Inimiga foi destruída — Renda Passiva de Minerais & Matéria Orgânica por hora ATIVADA!" : "A Base ANU caiu em Terra Nova. Reorganize seus Robôs Mineradores, Soldados e Heróis!")
+                : Sim.IsPlanetaryConquestMode
                 ? (victory ? $"A Cidadela Arconde de {pName} foi destruída! Modo Base & Coletores Warcraft LIBERADOS!" : $"A Cidadela ANU caiu em {pName}. Reorganize suas 22 Classes, Monstros e Naves!")
                 : (victory ? "O Império Arconde foi expulso da Fenda de Aurora!" : "O Bastião ANU caiu na Fenda de Aurora.");
+            string passiveNote = (Sim.IsTerraNovaMode && victory)
+                ? "\n<color=#52f295>✦ Renda Passiva Permanente Desbloqueada:</color>  +120 Minerais/hora  ·  +80 Matéria Orgânica/hora enquanto joga!"
+                : "";
             string body = headline +
                 "\n\nDuração: " + (s / 60) + " min " + (s % 60) + " s" +
                 "\nInimigos derrotados: " + p.Kills + "   Perdas: " + p.Losses +
-                "\nCristais coletados: " + p.MineralsGathered + "   Metal coletado: " + p.MetalsGathered +
+                "\nMinerais coletados: " + p.MineralsGathered + "   Matéria Orgânica: " + p.OrganicGathered + "   Metais: " + p.MetalsGathered +
                 "\nAcampamentos limpos: " + camps + "   Maior nível de campeão: " + maxLvl +
-                "\n\n<color=#ffd77a>Espólios para sua Base Planetária:</color>  +" + metals + " Metais   +" + minerals + " Minerais   +" + organic + " Matéria Orgânica";
-            string cta = Sim.IsPlanetaryConquestMode && victory ? "✦ ENTRAR NO MODO BASE" : "Voltar à Campanha";
-            _hud.ShowModal(victory ? "CONQUISTA VITORIOSA" : "DERROTA", body,
+                "\n\n<color=#ffd77a>Espólios para sua Base Planetária:</color>  +" + metals + " Metais   +" + minerals + " Minerais   +" + organic + " Matéria Orgânica" +
+                passiveNote;
+            string cta = Sim.IsPlanetaryConquestMode && victory ? "✦ CONQUISTA CONCLUÍDA — ENTRAR NA COLÔNIA" : "Voltar à Campanha";
+            string modalTitle = (Sim.IsTerraNovaMode && victory) ? "✦ TERRA NOVA CONQUISTADA!" : (victory ? "CONQUISTA VITORIOSA" : "DERROTA");
+            _hud.ShowModal(modalTitle, body,
                 (cta, () => SquadBattleLauncher.Exit(true, metals, minerals, organic, victory)));
+        }
+
+        private void BindTerraNovaOverlay()
+        {
+            if (_terraNovaHud == null) return;
+            if (Sim.TerraNovaTutorial != null)
+            {
+                Sim.TerraNovaTutorial.OnStepChanged += next =>
+                {
+                    if (next == TerraNovaTutorialStep.Completed)
+                        _hud.PushAlert("⚔ TUTORIAL CONCLUÍDO! Batalha RTS ao vivo — destrua a Base Inimiga!", new Color(0.45f, 1f, 0.65f));
+                    else
+                        _hud.PushAlert("✦ " + Sim.TerraNovaTutorial.StepTitle, new Color(1f, 0.88f, 0.45f));
+                };
+            }
+            _terraNovaHud.OnEstablishOrUpgradeBase = () =>
+            {
+                bool ok = Sim.TryQuickEstablishOrUpgradeBase(Human, out string msg);
+                _hud.PushAlert(msg, ok ? new Color(0.55f, 1f, 0.72f) : new Color(1f, 0.55f, 0.45f));
+                var b = Sim.GetMainBase(Human);
+                if (ok && b != null) SpawnPillar(ToWorld(b.Pos), new Color(1f, 0.86f, 0.35f));
+                _panelTimer = 0f;
+            };
+            _terraNovaHud.OnTrainMinerRobot = () =>
+            {
+                bool ok = Sim.TryQuickTrainMinerRobot(Human, out string msg);
+                _hud.PushAlert(msg, ok ? new Color(0.45f, 1f, 0.78f) : new Color(1f, 0.55f, 0.45f));
+                _panelTimer = 0f;
+            };
+            _terraNovaHud.OnTrainSoldier = () =>
+            {
+                bool ok = Sim.TryQuickTrainSoldier(Human, out string msg);
+                _hud.PushAlert(msg, ok ? new Color(0.55f, 0.90f, 1f) : new Color(1f, 0.55f, 0.45f));
+                _panelTimer = 0f;
+            };
+            _terraNovaHud.OnUpgradeDefenseTower = () =>
+            {
+                bool ok = Sim.TryQuickBuildDefenseTower(Human, out string msg);
+                _hud.PushAlert(msg, ok ? new Color(0.75f, 0.90f, 1f) : new Color(1f, 0.55f, 0.45f));
+                _panelTimer = 0f;
+            };
+            _terraNovaHud.OnTroopsAttackEnemyBase = () =>
+            {
+                Sim.CommandBaseTroopsAttackEnemyBase(Human);
+                var eb = Sim.GetEnemyMainBase(Human);
+                if (eb != null) SpawnOrderMarker(ToWorld(eb.Pos), new Color(1f, 0.3f, 0.3f));
+            };
+            _terraNovaHud.OnTroopsDefendBase = () =>
+            {
+                Sim.CommandBaseTroopsDefendBase(Human);
+                var mb = Sim.GetMainBase(Human);
+                if (mb != null) SpawnOrderMarker(ToWorld(mb.Pos + new Vec2(10f, 10f)), new Color(0.45f, 0.85f, 1f));
+            };
+            _terraNovaHud.OnTroopsFollowHero = () =>
+            {
+                int leadId = Session.HeroIds.Count > 0 ? Session.HeroIds[0] : 0;
+                Sim.CommandBaseTroopsFollowHero(Human, leadId);
+                var h = Sim.GetAlive(leadId);
+                if (h != null) SpawnOrderMarker(ToWorld(h.Pos), new Color(0.88f, 0.65f, 1f));
+            };
+            _terraNovaHud.OnToggleHeroFreeMove = () =>
+            {
+                _heroFreeMoveEnabled = !_heroFreeMoveEnabled;
+                _hud.PushAlert(_heroFreeMoveEnabled ? "🎮 Movimento Livre do Esquadrão de Heróis (WASD) ATIVADO!" : "Modo Clássico RTS para Heróis ativado.", new Color(0.55f, 1f, 0.78f));
+            };
+            _terraNovaHud.OnSkipTutorial = () =>
+            {
+                Sim.TerraNovaTutorial?.Skip();
+                _hud.PushAlert("Tutorial pulado — Batalha RTS completa iniciada!", new Color(1f, 0.86f, 0.45f));
+            };
         }
 
         private void OpenPauseMenu()

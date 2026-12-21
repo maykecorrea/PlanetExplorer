@@ -39,6 +39,17 @@ namespace PlanetDiscover.Presentation
             if (_isMonsterHumanoidLocomotion)
                 return _loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var monsterClip) ? monsterClip : null;
 
+            if (HasEquippedWeapon)
+            {
+                string weaponRelaxedName = ResolveRelaxedIdleClipName();
+                var weaponRelaxed = LoadClipByResourceName(weaponRelaxedName);
+                if (weaponRelaxed != null)
+                {
+                    _loadedClips[HeroMotionState.IdleOrStop] = weaponRelaxed;
+                    return weaponRelaxed;
+                }
+            }
+
             if (_gunRelaxedIdleApplied && _loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var gunRelaxed)
                 && gunRelaxed != null && !IsCombatOrGunStanceClipName(GetResourceNameOfClip(gunRelaxed)))
                 return gunRelaxed;

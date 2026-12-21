@@ -176,7 +176,7 @@ namespace PlanetDiscover.Presentation
             {
                 Style = WeaponMotionStyle.SwordAndShield,
                 DisplayName = "Espada & Escudo",
-                RelaxedIdleClip = "parado",
+                RelaxedIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
                 // Andar/corrida retos (fix/hero-run-collision): "sword and shield walk/run" tinham o tronco girado 24°/25° (pico 60°).
                 // O sprint deste estilo já era "Running" (maior passada), então continua igual.
@@ -218,7 +218,7 @@ namespace PlanetDiscover.Presentation
             {
                 Style = WeaponMotionStyle.OneHandBlade,
                 DisplayName = "Lâmina Ágil 1 Mão",
-                RelaxedIdleClip = "parado",
+                RelaxedIdleClip = "Sword_and_Shield_Pack_sword and shield idle (4)",
                 CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle (4)",
                 WalkForwardClip = "ANDARDOHEROI1",
                 WalkBackClip = "Sword_and_Shield_Pack_sword and shield walk (2)",
@@ -298,7 +298,7 @@ namespace PlanetDiscover.Presentation
             {
                 Style = WeaponMotionStyle.RangedRifleOrBow,
                 DisplayName = "Rifle & Atirador Longo Alcance",
-                RelaxedIdleClip = "IdleSOLDADOPARADO",
+                RelaxedIdleClip = "Rifle_Idle_Espingarda",
                 CombatIdleClip = "Bow_Idle_Combate", // arco em pé; o idle Longbow segura o arco deitado atravessando o corpo
                 WalkForwardClip = "Longbow_Locomotion_Pack_standing walk forward",
                 WalkBackClip = "Longbow_Locomotion_Pack_standing walk back",
@@ -455,9 +455,13 @@ namespace PlanetDiscover.Presentation
                 VictoryClip = "Pro_Melee_Axe_Pack_standing taunt chest thump"
             };
 
-            // Garante que todos os 8 presets usem o idle parado oficial quando fora de combate
+            // Cada estilo de arma mantém seu próprio RelaxedIdleClip único (sem sobrescrever com idle genérico);
+            // garante apenas fallback limpo caso algum preset venha vazio.
             foreach (var preset in _presets.Values)
-                preset.RelaxedIdleClip = CharacterIdlePersonalityCatalog.IdleParadoMasculino;
+            {
+                if (string.IsNullOrWhiteSpace(preset.RelaxedIdleClip))
+                    preset.RelaxedIdleClip = CharacterIdlePersonalityCatalog.IdleParadoMasculino;
+            }
         }
 
         // =====================================================================================
@@ -468,20 +472,20 @@ namespace PlanetDiscover.Presentation
         // escolha de golpes da mesma arma (mais giro/leveza), nunca o mesmo clip na mesma posição.
         // =====================================================================================
 
-        private static readonly string[] UnarmedComboClips = new string[] { "golpedaclassemonk", "Capoeira_Pack_martelo 2", "Capoeira_Pack_chapa-giratoria" };
-        private static readonly string[] UnarmedFemaleComboClips = new string[] { "Capoeira_Pack_pontera", "Capoeira_Pack_meia lua de frente", "Capoeira_Pack_queshada 1" };
+        private static readonly string[] UnarmedComboClips = new string[] { "golpedaclassemonk", "Capoeira_Pack_martelo 2", "Capoeira_Pack_chapa-giratoria", "Capoeira_Pack_queshada 2" };
+        private static readonly string[] UnarmedFemaleComboClips = new string[] { "Capoeira_Pack_pontera", "Capoeira_Pack_meia lua de frente", "Capoeira_Pack_queshada 1", "Capoeira_Pack_armada" };
 
-        private static readonly string[] OneHandSwordComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield slash (2)", "Sword_and_Shield_Pack_sword and shield slash (3)", "Sword_and_Shield_Pack_sword and shield slash (4)" };
-        private static readonly string[] OneHandSwordFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield slash", "Sword_and_Shield_Pack_sword and shield attack (3)", "Sword_and_Shield_Pack_sword and shield slash (5)" };
+        private static readonly string[] OneHandSwordComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield slash (2)", "Sword_and_Shield_Pack_sword and shield slash (3)", "Sword_and_Shield_Pack_sword and shield slash (4)", "Sword_and_Shield_Pack_sword and shield attack (3)" };
+        private static readonly string[] OneHandSwordFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield slash", "Sword_and_Shield_Pack_sword and shield attack (3)", "Sword_and_Shield_Pack_sword and shield slash (5)", "Sword_and_Shield_Pack_sword and shield attack (4)" };
 
-        private static readonly string[] GreatswordComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Pro_Melee_Axe_Pack_standing melee attack downward", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 1" };
-        private static readonly string[] GreatswordFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack backhand", "Pro_Melee_Axe_Pack_standing melee attack 360 high", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 2" };
+        private static readonly string[] GreatswordComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Pro_Melee_Axe_Pack_standing melee attack downward", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 1", "Pro_Melee_Axe_Pack_standing melee attack 360 high" };
+        private static readonly string[] GreatswordFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack backhand", "Pro_Melee_Axe_Pack_standing melee attack 360 high", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 2", "Pro_Melee_Axe_Pack_standing melee attack downward" };
 
-        private static readonly string[] AxeComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack downward", "Pro_Melee_Axe_Pack_standing melee attack 360 low", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3" };
-        private static readonly string[] AxeFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Standing Melee Attack Downward", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 1" };
+        private static readonly string[] AxeComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack downward", "Pro_Melee_Axe_Pack_standing melee attack 360 low", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3", "Pro_Melee_Axe_Pack_standing melee attack 360 high" };
+        private static readonly string[] AxeFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Standing Melee Attack Downward", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 1", "Pro_Melee_Axe_Pack_standing melee attack backhand" };
 
-        private static readonly string[] Shield1HComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield attack", "Sword_and_Shield_Pack_sword and shield attack (2)", "Sword_and_Shield_Pack_sword and shield slash (5)" };
-        private static readonly string[] Shield1HFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield attack (3)", "Sword_and_Shield_Pack_sword and shield attack (4)", "Sword_and_Shield_Pack_sword and shield slash (2)" };
+        private static readonly string[] Shield1HComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield attack", "Sword_and_Shield_Pack_sword and shield attack (2)", "Sword_and_Shield_Pack_sword and shield slash (5)", "Sword_and_Shield_Pack_sword and shield kick" };
+        private static readonly string[] Shield1HFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield attack (3)", "Sword_and_Shield_Pack_sword and shield attack (4)", "Sword_and_Shield_Pack_sword and shield slash (2)", "Sword_and_Shield_Pack_sword and shield kick" };
 
         // Escudo de torre (2 mãos): pancada de escudo, esmagamento e investida — peso de muralha, distinto do escudo 1M.
         private static readonly string[] TwoHandShieldComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield kick", "Pro_Melee_Axe_Pack_standing melee attack downward", "Sword_and_Shield_Pack_sword and shield attack (4)" };

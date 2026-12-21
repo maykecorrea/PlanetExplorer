@@ -30,6 +30,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly List<GameObject> _ghostTiles = new List<GameObject>();
         private Material _tileOk, _tileBad;
         private List<SquadCommandButton> _currentCommands = new List<SquadCommandButton>();
+        private bool _heroFreeMoveEnabled;
 
         private static Vector2 MousePos() => Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
         private static bool Shift => Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
@@ -125,6 +126,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _subgroup = n > 0 ? (_subgroup + 1) % n : 0;
                 _panelTimer = 0f;
             }
+            if (KeyDown(Key.V))
+            {
+                _heroFreeMoveEnabled = !_heroFreeMoveEnabled;
+                _hud.PushAlert(_heroFreeMoveEnabled ? "🎮 Movimento Livre do Esquadrão de Heróis (WASD) ATIVADO!" : "Modo Clássico RTS para Heróis ativado.", new Color(0.55f, 1f, 0.78f));
+            }
+            if (_heroFreeMoveEnabled && !Ctrl && Session.HeroIds.Count > 0)
+            {
+                var kb = Keyboard.current;
+                Vector3 heroIn = Vector3.zero;
+                if (kb.wKey.isPressed) heroIn.z += 1f;
+                if (kb.sKey.isPressed) heroIn.z -= 1f;
+                if (kb.dKey.isPressed) heroIn.x += 1f;
+                if (kb.aKey.isPressed) heroIn.x -= 1f;
+                if (heroIn.sqrMagnitude > 0.01f)
+                {
+                    var rot = Quaternion.Euler(0f, _cam != null ? _cam.Yaw : 45f, 0f);
+                    Vector3 worldDir = rot * heroIn.normalized;
+                    Sim.MoveHeroSquadFreely(Human, Session.HeroIds, new Vec2(worldDir.x, worldDir.z), dt);
+                }
+            }
             if (KeyDown(Key.Space) && _lastAlertPos.HasValue) _cam.FlyTo(_lastAlertPos.Value);
             if (KeyDown(Key.Period)) SelectIdleWorker();
             if (Ctrl) return; // Ctrl+letra fica livre para o SO/editor
@@ -133,6 +154,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 if (c == null || string.IsNullOrEmpty(c.Hotkey) || c.Hotkey.Length != 1) continue;
                 if (!TryLetterKey(c.Hotkey[0], out Key k) || !KeyDown(k)) continue;
+                if (_heroFreeMoveEnabled && (k == Key.W || k == Key.A || k == Key.S || k == Key.D)) continue;
                 if (c.Enabled) c.OnClick?.Invoke();
                 else if (!string.IsNullOrEmpty(c.Tooltip)) _hud.SetCenterHint(FirstLine(c.Tooltip));
                 handledCommand = true;
@@ -292,6 +314,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (owned.Count == 0) return;
             var point = new Vec2(ground.x, ground.z);
             var type = SquadSmartCommand.Issue(Sim, owned, Human, point, clickedId, Shift);
+            if (type == SquadOrderType.Attack || type == SquadOrderType.AttackMove)
+                Sim.TerraNovaTutorial?.NotifyAttackCommandIssued();
             var clicked = clickedId != 0 ? Sim.GetAlive(clickedId) : null;
             Color c = type == SquadOrderType.Attack ? new Color(1f, 0.3f, 0.3f) : type == SquadOrderType.Gather ? SquadVisualKit.CrystalColor : new Color(0.4f, 1f, 0.5f);
             SpawnOrderMarker(clicked != null ? ToWorld(clicked.Pos) : ground, c);

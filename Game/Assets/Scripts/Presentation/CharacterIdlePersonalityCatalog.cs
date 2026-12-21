@@ -254,8 +254,8 @@ namespace PlanetDiscover.Presentation
             "koor_scavenger", "npc_koor_scavenger", "npc_koor_scavenger_b",
         };
 
-        /// <summary>Idle parado oficial para TODOS os personagens masculinos (Resources/Animations/Hero/Idle_Parado_Masculino.fbx).</summary>
-        public const string IdleParadoMasculino = "Idle_Parado_Masculino";
+        /// <summary>Idle parado limpo para personagens masculinos no menu/vitrine e desarmados (Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed idle.fbx).</summary>
+        public const string IdleParadoMasculino = "Pro_Melee_Axe_Pack_unarmed idle";
         /// <summary>Idle parado oficial para TODOS os personagens femininos (Resources/Animations/Hero/Idle_Parado_Feminino.fbx).</summary>
         public const string IdleParadoFeminino = "Idle_Parado_Feminino";
 

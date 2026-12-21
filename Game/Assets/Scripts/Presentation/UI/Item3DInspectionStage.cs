@@ -601,14 +601,30 @@ namespace PlanetDiscover.Presentation.UI
                     Quaternion baseRot = Item3DViewerOrientationRules.ResolveDisplayRotation(resolved.ResourcePath, resolved.AssetKey, resolved.ItemId);
                     var a = Instantiate(resolved.Prefab, _currentModel.transform);
                     a.name = "TwinA";
-                    a.transform.localPosition = new Vector3(-0.08f, 0.03f, -0.09f);
-                    a.transform.localRotation = baseRot * Quaternion.Euler(0f, -8f, 0f);
+                    a.transform.localPosition = Vector3.zero;
+                    a.transform.localRotation = baseRot * Quaternion.Euler(0f, -10f, 0f);
                     a.transform.localScale = Vector3.one;
+
+                    // Mede os bounds reais do prefab unitário para separar o par proporcionalmente (evita sobreposição ou corte fora da câmera)
+                    var singleBoundsList = new List<Bounds>(8);
+                    CollectRendererBounds(a, singleBoundsList);
+                    Vector3 singleSize = new Vector3(0.4f, 0.25f, 0.12f);
+                    if (singleBoundsList.Count > 0)
+                    {
+                        Bounds sb = singleBoundsList[0];
+                        for (int bi = 1; bi < singleBoundsList.Count; bi++) sb.Encapsulate(singleBoundsList[bi]);
+                        if (sb.size.sqrMagnitude > 1e-6f) singleSize = sb.size;
+                    }
+                    float maxDim = Mathf.Max(singleSize.x, Mathf.Max(singleSize.y, singleSize.z));
+                    float ox = Mathf.Max(singleSize.x * 0.14f, maxDim * 0.12f);
+                    float oy = Mathf.Max(singleSize.y * 0.24f, maxDim * 0.14f);
+                    float oz = Mathf.Max(singleSize.z * 0.70f, maxDim * 0.16f);
+                    a.transform.localPosition = new Vector3(-ox, oy, -oz);
 
                     var b = Instantiate(resolved.Prefab, _currentModel.transform);
                     b.name = "TwinB";
-                    b.transform.localPosition = new Vector3(0.08f, -0.03f, 0.09f);
-                    b.transform.localRotation = baseRot * Quaternion.Euler(0f, 8f, 0f);
+                    b.transform.localPosition = new Vector3(ox, -oy, oz);
+                    b.transform.localRotation = baseRot * Quaternion.Euler(0f, 10f, 0f);
                     b.transform.localScale = Vector3.one;
                 }
                 else

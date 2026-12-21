@@ -176,6 +176,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _tooltipPhasesLbl;
         private MothershipSkillId? _hoveredSkill;
 
+        private VisualElement _centerWrap;
         private VisualElement _combatDock;
         private readonly Button[] _fleetOrderBtns = new Button[3];
         private AnunnakiPlasmaBarElement _fleetSupremacyBar;
@@ -245,6 +246,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _flightCtrl.OnHardcoreKillEvent -= HandleHardcoreKillEvent;
                 _flightCtrl.OnCosmicStoryModalRequested -= OpenCosmicStoryModal;
+                _flightCtrl.OnRadarDiscoveryChanged -= RebuildRadarList;
             }
 
             _session = session;
@@ -258,6 +260,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _flightCtrl.OnHardcoreKillEvent += HandleHardcoreKillEvent;
                 _flightCtrl.OnCosmicStoryModalRequested += OpenCosmicStoryModal;
+                _flightCtrl.OnRadarDiscoveryChanged += RebuildRadarList;
             }
             RebuildRadarList();
             SetVisible(false);
@@ -383,7 +386,29 @@ namespace PlanetDiscover.Presentation.UI
             EnsureBuilt();
             _starMapExpandedOpen = open;
             if (_expandedMapOverlay != null)
+            {
                 _expandedMapOverlay.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+                if (open) _expandedMapOverlay.BringToFront();
+            }
+            // Suprime HUD inferior/lateral/topo enquanto o Mapa Galáctico está aberto para nunca invadir a legenda
+            var hudDisp = open ? DisplayStyle.None : DisplayStyle.Flex;
+            if (_centerWrap != null) _centerWrap.style.display = hudDisp;
+            if (_telCard != null) _telCard.style.display = hudDisp;
+            if (_radarCard != null) _radarCard.style.display = hudDisp;
+            if (_shortcutsBar != null) _shortcutsBar.style.display = hudDisp;
+            if (_hardcoreKillHud?.XpBottomLeftDock != null)
+                _hardcoreKillHud.XpBottomLeftDock.style.display = hudDisp;
+            _uniqueSkillUxOverlay?.SetVisible(!open);
+            if (open)
+            {
+                if (_dockCard != null) _dockCard.style.display = DisplayStyle.None;
+                if (_bossTopWrap != null) _bossTopWrap.style.display = DisplayStyle.None;
+                if (_autopilotPill != null) _autopilotPill.style.display = DisplayStyle.None;
+            }
+            else if (_bossTopWrap != null)
+            {
+                _bossTopWrap.style.display = DisplayStyle.Flex;
+            }
             if (_flightCtrl != null)
                 _flightCtrl.StarMapWantsCursor = open;
             if (open)
@@ -1115,7 +1140,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_bossTopWrap != null)
             {
                 bool killActive = _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible;
-                _bossTopWrap.style.top = killActive ? 88 : 14;
+                _bossTopWrap.style.top = killActive ? 202 : 118;
             }
             if (_bossBarCard != null)
             {
@@ -1286,6 +1311,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _flightCtrl.OnHardcoreKillEvent -= HandleHardcoreKillEvent;
                 _flightCtrl.OnCosmicStoryModalRequested -= OpenCosmicStoryModal;
+                _flightCtrl.OnRadarDiscoveryChanged -= RebuildRadarList;
             }
             _uniqueSkillUxOverlay?.Dispose();
             _uniqueSkillUxOverlay = null;
@@ -1856,32 +1882,40 @@ namespace PlanetDiscover.Presentation.UI
             _radarCard = CreateGlassPanel();
             _radarCard.name = "SpaceRadarCard";
             _radarCard.style.position = Position.Absolute;
-            _radarCard.style.top = 56;
+            _radarCard.style.top = 60;
             _radarCard.style.right = 18;
-            _radarCard.style.width = 320;
+            _radarCard.style.width = 332;
             _radarCard.style.flexDirection = FlexDirection.Column;
             _radarCard.style.overflow = Overflow.Hidden;
-            _radarCard.style.paddingLeft = 9;
-            _radarCard.style.paddingRight = 9;
-            _radarCard.style.paddingTop = 8;
-            _radarCard.style.paddingBottom = 9;
+            _radarCard.style.paddingLeft = 10;
+            _radarCard.style.paddingRight = 10;
+            _radarCard.style.paddingTop = 10;
+            _radarCard.style.paddingBottom = 10;
             _container.Add(_radarCard);
 
             var mapHeader = new VisualElement();
             mapHeader.style.flexDirection = FlexDirection.Row;
             mapHeader.style.alignItems = Align.Center;
+            mapHeader.style.minHeight = 26;
+            mapHeader.style.paddingTop = 2;
+            mapHeader.style.paddingBottom = 2;
             mapHeader.style.marginBottom = 6;
             mapHeader.style.flexShrink = 0;
             _radarCard.Add(mapHeader);
 
             _radarTitle = new Label("MAPA DO UNIVERSO");
             _radarTitle.pickingMode = PickingMode.Ignore;
-            _radarTitle.style.fontSize = 11;
+            _radarTitle.style.fontSize = 10;
             _radarTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             _radarTitle.style.color = new Color(0.32f, 0.92f, 1.00f);
             _radarTitle.style.flexGrow = 1;
             _radarTitle.style.flexShrink = 1;
+            _radarTitle.style.minWidth = 0;
+            _radarTitle.style.marginRight = 4;
+            _radarTitle.style.whiteSpace = WhiteSpace.NoWrap;
             _radarTitle.style.overflow = Overflow.Hidden;
+            _radarTitle.style.textOverflow = TextOverflow.Ellipsis;
+            _radarTitle.style.unityTextAlign = TextAnchor.MiddleLeft;
             mapHeader.Add(_radarTitle);
 
             if (_starMapSun3DStage == null)
@@ -1954,14 +1988,15 @@ namespace PlanetDiscover.Presentation.UI
             _telCard = _propulsionControl.HudCard;
 
             // ==================== BOTTOM-CENTER: ALERTA + ÓRBITA + TOOLTIP 8 FASES + FAIXA AO VIVO 8 FASES + DOCK AAA ====================
-            var centerWrap = new VisualElement();
-            centerWrap.pickingMode = PickingMode.Ignore;
-            centerWrap.style.position = Position.Absolute;
-            centerWrap.style.bottom = 14;
-            centerWrap.style.left = 0;
-            centerWrap.style.right = 0;
-            centerWrap.style.alignItems = Align.Center;
-            _container.Add(centerWrap);
+            _centerWrap = new VisualElement();
+            _centerWrap.pickingMode = PickingMode.Ignore;
+            _centerWrap.style.position = Position.Absolute;
+            _centerWrap.style.bottom = 14;
+            _centerWrap.style.left = 0;
+            _centerWrap.style.right = 0;
+            _centerWrap.style.alignItems = Align.Center;
+            _container.Add(_centerWrap);
+            var centerWrap = _centerWrap;
 
             _warningPill = new Label();
             _warningPill.pickingMode = PickingMode.Ignore;
@@ -2250,6 +2285,10 @@ namespace PlanetDiscover.Presentation.UI
             _statsStripLbl.style.fontSize = 10;
             _statsStripLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             _statsStripLbl.style.color = new Color(0.68f, 0.88f, 1.00f);
+            _statsStripLbl.style.whiteSpace = WhiteSpace.NoWrap;
+            _statsStripLbl.style.flexShrink = 1;
+            _statsStripLbl.style.overflow = Overflow.Hidden;
+            _statsStripLbl.style.textOverflow = TextOverflow.Ellipsis;
             infoRow.Add(_statsStripLbl);
 
             var quickGearBtn = CreateHudButton(LocalizationCatalog.T("EQUIPAR NAVE [C]", "SHIP GEAR [C]"), new Color(0.36f, 0.24f, 0.08f, 0.94f));
@@ -2285,7 +2324,7 @@ namespace PlanetDiscover.Presentation.UI
                 UIInputBlocker.AllowFreeCursorModifierClicks(btn);
                 btn.style.flexGrow = 1;
                 btn.style.flexBasis = 0;
-                btn.style.height = 78;
+                btn.style.height = 82;
                 btn.style.marginTop = 0;
                 btn.style.marginBottom = 0;
                 btn.style.marginLeft = 0;
@@ -2401,6 +2440,13 @@ namespace PlanetDiscover.Presentation.UI
                 nameLbl.style.fontSize = 10;
                 nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 nameLbl.style.color = Color.white;
+                nameLbl.style.whiteSpace = WhiteSpace.NoWrap;
+                nameLbl.style.overflow = Overflow.Hidden;
+                nameLbl.style.textOverflow = TextOverflow.Ellipsis;
+                nameLbl.style.marginTop = 0;
+                nameLbl.style.marginBottom = 0;
+                nameLbl.style.paddingTop = 0;
+                nameLbl.style.paddingBottom = 0;
                 nameLbl.style.textShadow = new TextShadow { offset = new Vector2(0, 1), blurRadius = 2f, color = Color.black };
                 bottomOverlay.Add(nameLbl);
 
@@ -2416,6 +2462,13 @@ namespace PlanetDiscover.Presentation.UI
                 costLbl.style.fontSize = 9;
                 costLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 costLbl.style.color = new Color(0.56f, 0.92f, 1.00f);
+                costLbl.style.whiteSpace = WhiteSpace.NoWrap;
+                costLbl.style.overflow = Overflow.Hidden;
+                costLbl.style.textOverflow = TextOverflow.Ellipsis;
+                costLbl.style.marginTop = 0;
+                costLbl.style.marginBottom = 0;
+                costLbl.style.paddingTop = 0;
+                costLbl.style.paddingBottom = 0;
                 bottomOverlay.Add(costLbl);
 
                 // Barra de carga % / duração de buff ativo na borda inferior do slot
@@ -2493,6 +2546,7 @@ namespace PlanetDiscover.Presentation.UI
             var wrap = new VisualElement();
             wrap.pickingMode = PickingMode.Ignore;
             wrap.style.flexGrow = 1;
+            wrap.style.flexBasis = 0;
             wrap.style.marginRight = isLast ? 0 : 8;
             wrap.style.height = 20;
             wrap.style.backgroundColor = new Color(0.035f, 0.055f, 0.11f, 0.96f);
@@ -2514,6 +2568,8 @@ namespace PlanetDiscover.Presentation.UI
             lblOut.style.fontSize = 9;
             lblOut.style.unityFontStyleAndWeight = FontStyle.Bold;
             lblOut.style.color = Color.white;
+            lblOut.style.whiteSpace = WhiteSpace.NoWrap;
+            lblOut.style.overflow = Overflow.Hidden;
             lblOut.style.unityTextAlign = TextAnchor.MiddleCenter;
             wrap.Add(lblOut);
 
@@ -2525,11 +2581,15 @@ namespace PlanetDiscover.Presentation.UI
             var b = CreateHudButton(glyph, new Color(0.05f, 0.16f, 0.30f, 0.94f));
             b.tooltip = tooltip;
             b.style.minWidth = 24;
-            b.style.height = 22;
+            b.style.height = 24;
+            b.style.paddingTop = 0;
+            b.style.paddingBottom = 0;
             b.style.paddingLeft = glyph.Length > 1 ? 6 : 0;
             b.style.paddingRight = glyph.Length > 1 ? 6 : 0;
             b.style.marginLeft = 3;
             b.style.fontSize = glyph.Length > 1 ? 10 : 13;
+            b.style.unityTextAlign = TextAnchor.MiddleCenter;
+            b.style.whiteSpace = WhiteSpace.NoWrap;
             b.style.flexShrink = 0;
             b.clicked += () =>
             {

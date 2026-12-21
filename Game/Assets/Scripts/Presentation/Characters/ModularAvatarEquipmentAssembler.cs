@@ -1049,7 +1049,7 @@ namespace PlanetDiscover.Presentation.Characters
                 ren.gameObject,
                 resourcePath ?? ren.name,
                 disableShadows: false,
-                emissionIntensity: 1.45f);
+                emissionIntensity: 1.00f);
 
             if (!boundPbr)
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(ren.gameObject, resourcePath ?? ren.name);

@@ -41,7 +41,11 @@ namespace PlanetDiscover.Presentation
         }
 
         private static bool IsShrubType(TypeDef t) =>
-            t != null && !string.IsNullOrEmpty(t.Name) && t.Name.StartsWith(ShrubTypePrefix, StringComparison.Ordinal);
+            t != null && !string.IsNullOrEmpty(t.Name) && (
+                t.Name.StartsWith(ShrubTypePrefix, StringComparison.OrdinalIgnoreCase)
+                || t.Name.StartsWith("Arbusto", StringComparison.OrdinalIgnoreCase)
+                || t.Name.StartsWith("Moita", StringComparison.OrdinalIgnoreCase)
+                || t.Name.StartsWith("Planta", StringComparison.OrdinalIgnoreCase));
 
         /// <summary>Chamado no fim do EnsureBuilt: tira os pedaços dos tipos de arbusto da lista antiga e os entrega ao kit.</summary>
         private void PrepareShrubs()

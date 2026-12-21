@@ -90,9 +90,23 @@ namespace PlanetDiscover.Core.Cosmos
         public const float ProductionCycleSeconds = 60f;
         public const int MaxColonyLevel = 5;
 
+        public const float DefaultTerraNovaMineralsPerHour = 120f;
+        public const float DefaultTerraNovaOrganicPerHour = 80f;
+
         public List<PlanetConquestRecord> Records = new List<PlanetConquestRecord>();
         public string ActiveConquestPlanetId = "";
         public string FirstBasePlanetId = "";
+
+        // Renda passiva persistente pós-conquista de Terra Nova (Minerais + Matéria Orgânica por hora de jogo)
+        public bool TerraNovaConquered;
+        public float TerraNovaMineralsPerHour = DefaultTerraNovaMineralsPerHour;
+        public float TerraNovaOrganicPerHour = DefaultTerraNovaOrganicPerHour;
+        public double TerraNovaPassivePlaytimeSeconds;
+        public float TerraNovaMineralsFractionalAccrual;
+        public float TerraNovaOrganicFractionalAccrual;
+        public int TerraNovaTotalPassiveMineralsCredited;
+        public int TerraNovaTotalPassiveOrganicCredited;
+        public string TerraNovaLastAccrualTimestampIso = "";
 
         public int TotalConqueredCount
         {
@@ -122,6 +136,10 @@ namespace PlanetDiscover.Core.Cosmos
                 GetOrCreateRecord(p);
             }
             MigrateRetiredGuardianStage();
+            if (IsPlanetConquered(RecommendedFirstBasePlanetId))
+                TerraNovaConquered = true;
+            if (TerraNovaMineralsPerHour <= 0f) TerraNovaMineralsPerHour = DefaultTerraNovaMineralsPerHour;
+            if (TerraNovaOrganicPerHour <= 0f) TerraNovaOrganicPerHour = DefaultTerraNovaOrganicPerHour;
         }
 
         /// <summary>Valor numérico do antigo passo "Purificar Terreno / Guardiões" (aposentado).</summary>
@@ -147,6 +165,15 @@ namespace PlanetDiscover.Core.Cosmos
             Records = new List<PlanetConquestRecord>();
             ActiveConquestPlanetId = "";
             FirstBasePlanetId = "";
+            TerraNovaConquered = false;
+            TerraNovaMineralsPerHour = DefaultTerraNovaMineralsPerHour;
+            TerraNovaOrganicPerHour = DefaultTerraNovaOrganicPerHour;
+            TerraNovaPassivePlaytimeSeconds = 0d;
+            TerraNovaMineralsFractionalAccrual = 0f;
+            TerraNovaOrganicFractionalAccrual = 0f;
+            TerraNovaTotalPassiveMineralsCredited = 0;
+            TerraNovaTotalPassiveOrganicCredited = 0;
+            TerraNovaLastAccrualTimestampIso = "";
             EnsureInitializedForGalaxy(galaxy);
         }
 
@@ -231,6 +258,8 @@ namespace PlanetDiscover.Core.Cosmos
 
             if (string.IsNullOrEmpty(FirstBasePlanetId))
                 FirstBasePlanetId = rec.PlanetId;
+            if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(rec.PlanetId))
+                TerraNovaConquered = true;
         }
 
         /// <summary>
@@ -366,6 +395,13 @@ namespace PlanetDiscover.Core.Cosmos
             if (!rec.IsConquered)
                 rec.Stage = PlanetConquestStage.ReadyForMothershipLanding;
 
+            if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planet.PlanetId))
+            {
+                TerraNovaConquered = true;
+                if (string.IsNullOrEmpty(TerraNovaLastAccrualTimestampIso))
+                    TerraNovaLastAccrualTimestampIso = DateTime.UtcNow.ToString("O");
+            }
+
             reason = $"Base Arconde destruída em {planet.Name}! Planeta liberado para fundação da Base ANU (Modo Base).";
             return true;
         }
@@ -456,6 +492,13 @@ namespace PlanetDiscover.Core.Cosmos
 
             if (isFirst)
                 FirstBasePlanetId = planet.PlanetId;
+
+            if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planet.PlanetId))
+            {
+                TerraNovaConquered = true;
+                if (string.IsNullOrEmpty(TerraNovaLastAccrualTimestampIso))
+                    TerraNovaLastAccrualTimestampIso = DateTime.UtcNow.ToString("O");
+            }
 
             if (string.Equals(ActiveConquestPlanetId, planet.PlanetId, StringComparison.OrdinalIgnoreCase))
                 ActiveConquestPlanetId = "";
@@ -562,6 +605,46 @@ namespace PlanetDiscover.Core.Cosmos
                 }
             }
             return cyclesCompleted;
+        }
+
+        /// <summary>
+        /// Gera renda passiva contínua de Minerais e Matéria Orgânica por hora de gameplay enquanto
+        /// Terra Nova estiver conquistada, creditando unidades inteiras com acumulador fracionário preciso.
+        /// </summary>
+        public bool TickTerraNovaPassiveIncome(float deltaSeconds, out int creditedMinerals, out int creditedOrganic)
+        {
+            creditedMinerals = 0;
+            creditedOrganic = 0;
+            if (!TerraNovaConquered || deltaSeconds <= 0f) return false;
+
+            float dt = Math.Min(deltaSeconds, 60f);
+            float minPerHour = TerraNovaMineralsPerHour > 0f ? TerraNovaMineralsPerHour : DefaultTerraNovaMineralsPerHour;
+            float orgPerHour = TerraNovaOrganicPerHour > 0f ? TerraNovaOrganicPerHour : DefaultTerraNovaOrganicPerHour;
+
+            TerraNovaPassivePlaytimeSeconds += dt;
+            TerraNovaMineralsFractionalAccrual += (dt / 3600f) * minPerHour;
+            TerraNovaOrganicFractionalAccrual += (dt / 3600f) * orgPerHour;
+
+            if (TerraNovaMineralsFractionalAccrual >= 1f)
+            {
+                creditedMinerals = (int)Math.Floor(TerraNovaMineralsFractionalAccrual);
+                TerraNovaMineralsFractionalAccrual -= creditedMinerals;
+                TerraNovaTotalPassiveMineralsCredited += creditedMinerals;
+            }
+
+            if (TerraNovaOrganicFractionalAccrual >= 1f)
+            {
+                creditedOrganic = (int)Math.Floor(TerraNovaOrganicFractionalAccrual);
+                TerraNovaOrganicFractionalAccrual -= creditedOrganic;
+                TerraNovaTotalPassiveOrganicCredited += creditedOrganic;
+            }
+
+            if (creditedMinerals > 0 || creditedOrganic > 0)
+            {
+                TerraNovaLastAccrualTimestampIso = DateTime.UtcNow.ToString("O");
+                return true;
+            }
+            return false;
         }
 
         public ColonyTributeSummary GetTotalPendingTributes()

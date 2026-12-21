@@ -1122,7 +1122,7 @@ namespace PlanetDiscover.Core.Characters
                     {
                         Gender = AvatarGenderArchetype.Male,
                         ExplorationIdleClip = idleM,
-                        ExplorationIdleFallbackClip = "Idle_Parado_Masculino",
+                        ExplorationIdleFallbackClip = "Pro_Melee_Axe_Pack_unarmed idle",
                         ExplorationIdleSpeed = idleSpdM,
                         ExplorationStartPhase01 = phaseM,
                         CombatStanceClip = stanceM,
@@ -1217,7 +1217,7 @@ namespace PlanetDiscover.Core.Characters
                 false, false, -2f,
                 "Idle_Authored_emissario", 0.97f, 0.21f, StanceTacticalAimM, "Rifle_Idle_Automatico", "emi_m_commander",
                 "Idle_Authored_emissario", 1.00f, 0.31f, StanceTacticalAimF, "Rifle_Idle_Automatico", "emi_f_diplomat_tactician",
-                "Pro_Melee_Axe_Pack_standing taunt battlecry", StanceTacticalAimM, StanceTacticalAimM, "Idle_Parado_Masculino",
+                "Pro_Melee_Axe_Pack_standing taunt battlecry", StanceTacticalAimM, StanceTacticalAimM, "Pro_Melee_Axe_Pack_unarmed idle",
                 BuildCombo(
                     "Rifle_Fire", ComboPsionic3, 1.12f,
                     SpellPsionicDominion, "Rifle_Fire", 1.14f,
@@ -1261,7 +1261,7 @@ namespace PlanetDiscover.Core.Characters
                 false, true, -3f,
                 "Idle_Authored_psionico", 0.94f, 0.37f, StancePsionicLevitateM, StanceStaffArcaneM, "psi_m_obsidian_sage",
                 "Idle_Authored_psionico", 0.98f, 0.47f, StancePsionicLevitateF, StanceStaffArcaneF, "psi_f_astral_seer",
-                SpellPsionicDominion, StancePsionicLevitateM, StancePsionicLevitateM, "Idle_Parado_Masculino",
+                SpellPsionicDominion, StancePsionicLevitateM, StancePsionicLevitateM, "Pro_Melee_Axe_Pack_unarmed idle",
                 BuildCombo(
                     ComboStaff2, SpellPsionicDominion, 1.06f,
                     SpellPsionicDominion, "MAGIADEDEBUFF", 1.08f,
@@ -1272,7 +1272,7 @@ namespace PlanetDiscover.Core.Characters
                 true, false, -4f,
                 "Idle_Authored_cronomante_estelar", 0.93f, 0.41f, StanceStaffArcaneM, StancePsionicLevitateM, "cro_m_time_architect",
                 "Idle_Authored_cronomante_estelar", 0.97f, 0.51f, StanceStaffArcaneF, StancePsionicLevitateF, "cro_f_orbit_weaver",
-                SpellChronoAstrolabe, StanceStaffArcaneM, StanceStaffArcaneM, "Idle_Parado_Masculino",
+                SpellChronoAstrolabe, StanceStaffArcaneM, StanceStaffArcaneM, "Pro_Melee_Axe_Pack_unarmed idle",
                 BuildCombo(
                     ComboStaff1, SpellChronoAstrolabe, 1.04f,
                     SpellChronoAstrolabe, ComboStaff2, 1.12f,
@@ -1327,7 +1327,7 @@ namespace PlanetDiscover.Core.Characters
                 true, false, 3f,
                 "Idle_Authored_arcanista_plasma", 1.01f, 0.61f, StanceStaffArcaneM, StanceStaffAlchemistM, "arc_m_supernova_mage",
                 "Idle_Authored_arcanista_plasma", 1.04f, 0.71f, StanceStaffArcaneF, StanceStaffAlchemistF, "arc_f_plasma_sorceress",
-                SpellPlasmaNova, StanceStaffArcaneM, StanceStaffArcaneM, "Idle_Parado_Masculino",
+                SpellPlasmaNova, StanceStaffArcaneM, StanceStaffArcaneM, "Pro_Melee_Axe_Pack_unarmed idle",
                 BuildCombo(
                     ComboStaff1, SpellPlasmaNova, 1.12f,
                     ComboStaff2, "magic cast 1", 1.16f,
@@ -1414,7 +1414,7 @@ namespace PlanetDiscover.Core.Characters
                 {
                     Gender = AvatarGenderArchetype.Male,
                     ExplorationIdleClip = "Idle_Authored_arconte_eter",
-                    ExplorationIdleFallbackClip = "Idle_Parado_Masculino",
+                    ExplorationIdleFallbackClip = "Pro_Melee_Axe_Pack_unarmed idle",
                     ExplorationIdleSpeed = 0.92f,
                     ExplorationStartPhase01 = 0.89f,
                     CombatStanceClip = StancePsionicLevitateM,

@@ -37,6 +37,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public const string ResCrystal = "res_cristal";
         public const string ResMetal = "res_metal";
+        public const string ResOrganic = "res_organico";
 
         public const int MaxSupply = 100;
 

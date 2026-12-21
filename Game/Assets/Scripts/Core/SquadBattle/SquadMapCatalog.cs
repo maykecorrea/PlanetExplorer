@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.Cosmos;
 
 namespace PlanetDiscover.Core.SquadBattle
 {
@@ -237,10 +238,17 @@ namespace PlanetDiscover.Core.SquadBattle
             int tier = Math.Max(1, planetTier);
             var anu = sim.Player(SquadFaction.Expedition);
             var archon = sim.Player(SquadFaction.Void);
+            bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planetId);
+            sim.IsTerraNovaMode = isTerraNova;
+            if (isTerraNova)
+                sim.TerraNovaTutorial = new TerraNovaRtsTutorialState();
+
             anu.Minerals = 650;
             anu.Metals = 320;
+            anu.Organic = 120;
             archon.Minerals = 550 + tier * 90;
             archon.Metals = 260 + tier * 60;
+            archon.Organic = 100;
 
             // Planetas de tier mais alto começam com fortificações Arconde mais robustas
             if (tier >= 4)
@@ -332,12 +340,15 @@ namespace PlanetDiscover.Core.SquadBattle
             sim.PlaceBuilding(SquadCatalog.ExpTower, SquadFaction.Expedition, start + new Vec2(24f, 6f), complete: true);
             sim.PlaceBuilding(SquadCatalog.ExpTower, SquadFaction.Expedition, new Vec2(m.WorldSize * 0.34f, m.WorldSize * 0.34f), complete: true);
 
-            // Linha de Cristais & Metais atrás da Cidadela ANU
+            // Linha de Cristais, Metais & Matéria Orgânica atrás da Cidadela ANU
             AddMineralArc(sim, main.Pos, 14f, 7, 1800, 200f);
             sim.SpawnResource(PlanetResourceType.Metals, main.Pos + new Vec2(3f, -15f), 1500);
             sim.SpawnResource(PlanetResourceType.Metals, main.Pos + new Vec2(-15f, 3f), 1500);
+            sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(-13f, -11f), 1400);
+            sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(8f, -14f), 1400);
+            sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(-14f, 8f), 1400);
 
-            // 5 Coletores Warcraft (3 Rovers Aranha + 1 Drone Flutuante + 1 Golem Indígena)
+            // 5 Robôs Mineradores / Coletores (Minerais, Matéria Orgânica e Metais)
             var collectorIds = new[]
             {
                 SquadCatalog.ExpWorker,
@@ -349,7 +360,7 @@ namespace PlanetDiscover.Core.SquadBattle
             for (int i = 0; i < collectorIds.Length; i++)
             {
                 var w = sim.SpawnUnit(collectorIds[i], SquadFaction.Expedition, main.Pos + new Vec2(5f + i * 1.1f, -5f - i * 0.7f));
-                var rType = i >= 3 ? PlanetResourceType.Metals : PlanetResourceType.Minerals;
+                var rType = i == 2 ? PlanetResourceType.OrganicMatter : (i >= 3 ? PlanetResourceType.Metals : PlanetResourceType.Minerals);
                 var node = sim.NearestResource(w.Pos, rType, 45f) ?? sim.NearestResource(w.Pos, PlanetResourceType.Minerals, 50f);
                 if (node != null) sim.IssueOrder(w, SquadOrder.Gather(node.Id));
             }

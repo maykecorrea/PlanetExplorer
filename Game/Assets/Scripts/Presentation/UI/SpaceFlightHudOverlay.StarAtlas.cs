@@ -82,18 +82,32 @@ namespace PlanetDiscover.Presentation.UI
             bool hasFirst = conquest != null && conquest.HasFirstBase;
             int planetCount = 0;
 
-            // 0. Base Central Móvel (Nave-Mãe Planetária vagando pelo espaço) + Hubs Orbitais fixados no topo do Atlas!
-            if (pw.OrbitalHubs != null && pw.OrbitalHubs.Count > 0)
+            var journey = _session?.Journey;
+            bool devRadarAll = DevModeController.IsDevModeEnabled;
+
+            // 0. Base Central Móvel (Nave-Mãe Planetária) + Hubs Orbitais filtrados pela descoberta progressiva do Radar!
+            var visibleHubs = new List<CelestialBodyPhysicsState>();
+            if (pw.OrbitalHubs != null)
+            {
+                for (int hi = 0; hi < pw.OrbitalHubs.Count; hi++)
+                {
+                    var h = pw.OrbitalHubs[hi];
+                    if (h == null) continue;
+                    if (journey == null || journey.IsBodyDiscoveredOnRadar(h.BodyId, isConquered: false, devOverride: devRadarAll))
+                        visibleHubs.Add(h);
+                }
+            }
+            if (visibleHubs.Count > 0)
             {
                 var hubHdr = BuildAtlasSectionHeader(
                     en ? "CENTRAL BASE & ORBITAL HUBS" : "BASE CENTRAL & HUBS ORBITAIS",
-                    pw.OrbitalHubs.Count.ToString(),
+                    visibleHubs.Count.ToString(),
                     new Color(0.24f, 0.96f, 0.88f));
                 _radarList.Add(hubHdr);
                 _atlasRows.Add(new AtlasListRow { Element = hubHdr, IsHeader = true, Section = StarMapSection.Exploration });
 
                 // Garante a Nave-Mãe Planetária sempre em 1º lugar
-                var sortedHubs = new List<CelestialBodyPhysicsState>(pw.OrbitalHubs);
+                var sortedHubs = visibleHubs;
                 sortedHubs.Sort((a, b) =>
                 {
                     bool aBase = a != null && string.Equals(a.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
@@ -213,10 +227,12 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var b = pw.Bodies[i];
                 if (b == null || b.IsStar) continue;
-                planetCount++;
-                var e = StarMapAtlasRules.Describe(b.BodyId, b.Name, en);
                 var rec = conquest != null ? conquest.GetRecord(b.BodyId) : null;
                 bool conq = rec != null && rec.IsConquered;
+                if (journey != null && !journey.IsBodyDiscoveredOnRadar(b.BodyId, conq, devRadarAll))
+                    continue;
+                planetCount++;
+                var e = StarMapAtlasRules.Describe(b.BodyId, b.Name, en);
                 bool first = hasFirst
                     ? string.Equals(b.BodyId, conquest.FirstBasePlanetId, StringComparison.OrdinalIgnoreCase)
                     : string.Equals(b.BodyId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
@@ -305,8 +321,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_radarTitle != null)
             {
                 _radarTitle.text = LocalizationCatalog.T(
-                    $"ATLAS ESTELAR · {planetCount - (secretTotal - secretFound)} PLANETAS · {pw.BlackHoles.Count} ANOMALIAS",
-                    $"STAR ATLAS · {planetCount - (secretTotal - secretFound)} PLANETS · {pw.BlackHoles.Count} ANOMALIES");
+                    $"ATLAS · {planetCount - (secretTotal - secretFound)}P · {pw.BlackHoles.Count} ANOMALIAS",
+                    $"ATLAS · {planetCount - (secretTotal - secretFound)}P · {pw.BlackHoles.Count} ANOMALIES");
             }
 
             ApplyAtlasListFilter();

@@ -2366,11 +2366,41 @@ namespace PlanetDiscover.Presentation
                 _nextChestScan = now + 2f;
                 _chests = UnityEngine.Object.FindObjectsByType<TreasureChestInteractable3D>(FindObjectsSortMode.None);
             }
+            var nav = Nav;
             for (int i = 0; i < _chests.Length; i++)
             {
                 var c = _chests[i];
                 if (c == null || c.IsOpened || !c.gameObject.activeInHierarchy) continue;
-                into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Chest, WorldX = c.transform.position.x, WorldZ = c.transform.position.z });
+                Vector3 pos = c.transform.position;
+                var col = c.GetComponent<Collider>();
+                if (col != null) pos = col.bounds.center;
+                float wx = pos.x, wz = pos.z;
+                // Se o pivô do baú encostar em uma célula de parede/beco fechado, ajusta o marcador para a célula andável acessível mais próxima
+                if (nav != null && nav.WorldToCell(wx, wz, out int cgx, out int cgy) && !nav.IsTerrainWalkable(cgx, cgy))
+                {
+                    bool foundWalkable = false;
+                    float bestD2 = float.MaxValue;
+                    int bestX = cgx, bestY = cgy;
+                    for (int rad = 1; rad <= 4 && !foundWalkable; rad++)
+                    {
+                        for (int dy = -rad; dy <= rad; dy++)
+                        for (int dx = -rad; dx <= rad; dx++)
+                        {
+                            if (Mathf.Abs(dx) != rad && Mathf.Abs(dy) != rad) continue;
+                            int nx = cgx + dx, ny = cgy + dy;
+                            if (nx < 0 || ny < 0 || nx >= nav.Width || ny >= nav.Height) continue;
+                            if (!nav.IsTerrainWalkable(nx, ny)) continue;
+                            float d2 = dx * dx + dy * dy;
+                            if (d2 < bestD2) { bestD2 = d2; bestX = nx; bestY = ny; foundWalkable = true; }
+                        }
+                    }
+                    if (foundWalkable)
+                    {
+                        wx = nav.OriginX + (bestX + 0.5f) * nav.TileSize;
+                        wz = nav.OriginZ + (bestY + 0.5f) * nav.TileSize;
+                    }
+                }
+                into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Chest, WorldX = wx, WorldZ = wz });
             }
             if (_ctrl.TryGetStartCheckpointWorldPosition(out float cpx, out float cpz)) // t673u: checkpoint inicial
                 into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Checkpoint, WorldX = cpx, WorldZ = cpz });

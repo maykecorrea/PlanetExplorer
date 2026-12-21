@@ -357,6 +357,13 @@ namespace PlanetDiscover.Presentation
             {
                 ActiveDeck = MotherShipDeckLevel.Level3_CrewQuarters;
                 _session.EnterMotherShipDeck(ActiveDeck);
+            if (_session.Journey != null)
+            {
+                _session.Journey.MotherShipDiscovered = true;
+                _session.Journey.MotherShipUnlocked = true;
+                _session.Journey.DiscoverRadarBody(PlanetDiscover.Core.Story.PlayerJourneyProgressState.MotherShipRadarId);
+            }
+            _session.GetOrCreateMothershipLoadout();
             }
 
             if (createHud)
@@ -1871,6 +1878,7 @@ namespace PlanetDiscover.Presentation
             }
 
             _session.ReconcileDwarfRescueStateForMotherShip();
+            if (_session.Journey != null) _session.Journey.MotherShipQuestTalkedToDwarf = true;
             _livingDwarf?.TriggerTradeCheer();
             var talkRes = _session.TalkToDwarfInShipEngineRoom(out var dialogueLines);
             if (dialogueLines != null && dialogueLines.Count > 0)
@@ -1942,6 +1950,16 @@ namespace PlanetDiscover.Presentation
 
         private void ShowReactorCoreStatus()
         {
+            if (_session?.Journey != null)
+            {
+                bool firstClick = !_session.Journey.MotherShipQuestClickedWarpDrive;
+                _session.Journey.MotherShipQuestClickedWarpDrive = true;
+                if (firstClick)
+                {
+                    _questTrackerCard?.Refresh(_session);
+                    ShowToast("✦ Etapa 2/5 concluída: Motor de Dobra da Nave-Mãe inspecionado!");
+                }
+            }
             if (_session?.Galaxy?.Ship == null)
             {
                 ShowToast("Núcleo Quântico estável em 100% de eficiência.");
@@ -2349,6 +2367,8 @@ namespace PlanetDiscover.Presentation
         private void LaunchSpaceFlight3DFromMotherShip()
         {
             if (_session == null) return;
+            if (_session.Journey != null)
+                _session.Journey.CompleteMotherShipBridgeLaunchAndRevealPlanet2();
             var launch = _session.LaunchIntoSpaceFlight3D();
             if (!launch.Ok)
             {

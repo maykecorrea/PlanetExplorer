@@ -318,6 +318,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _dockWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             _dockWrap.AddToClassList("armada-dock-wrap");
+            _dockWrap.style.bottom = 226;
             if (!ShowFloatingUniqueSkillDock)
                 _dockWrap.style.display = DisplayStyle.None;
 
@@ -768,6 +769,12 @@ namespace PlanetDiscover.Presentation.UI
             if (!string.IsNullOrEmpty(hex) && ColorUtility.TryParseHtmlString(hex, out Color c))
                 return c;
             return fallback;
+        }
+
+        public void SetVisible(bool visible)
+        {
+            if (_root != null)
+                _root.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         public void Dispose()

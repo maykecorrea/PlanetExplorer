@@ -75,6 +75,8 @@ namespace PlanetDiscover.Presentation.UI
         private bool _built;
 
         public bool IsReady => _built && _backdrop != null && _backdrop.parent != null;
+        private static ShipEquipmentModalView _activeInstance;
+        public static bool IsAnyOpen => _activeInstance != null && _activeInstance.IsOpen;
         public bool IsOpen => IsReady && _backdrop.style.display == DisplayStyle.Flex;
         public bool IsArsenalCatalogAllowed => false;
         public Ship3DInspectionStage ShipStage => _shipStage;
@@ -546,17 +548,39 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildFeedbackToast()
         {
+            _activeInstance = this;
             _feedbackToastHost = new VisualElement { name = "ShipFeedbackToast" };
             _feedbackToastHost.AddToClassList("shipmenu-feedback-toast");
             _feedbackToastHost.pickingMode = PickingMode.Ignore;
             _feedbackToastHost.style.display = DisplayStyle.None;
+            // Ancora no _backdrop (acima das bordas dos subpainéis) dentro da área segura para nunca vazar/cortar embaixo
+            _feedbackToastHost.style.position = Position.Absolute;
+            _feedbackToastHost.style.bottom = 32;
+            _feedbackToastHost.style.left = Length.Percent(50);
+            _feedbackToastHost.style.translate = new Translate(Length.Percent(-50f), 0);
+            _feedbackToastHost.style.maxWidth = 620;
+            _feedbackToastHost.style.paddingLeft = 18;
+            _feedbackToastHost.style.paddingRight = 18;
+            _feedbackToastHost.style.paddingTop = 9;
+            _feedbackToastHost.style.paddingBottom = 9;
+            _feedbackToastHost.style.borderTopLeftRadius = 10;
+            _feedbackToastHost.style.borderTopRightRadius = 10;
+            _feedbackToastHost.style.borderBottomLeftRadius = 10;
+            _feedbackToastHost.style.borderBottomRightRadius = 10;
+            _feedbackToastHost.style.borderTopWidth = 1.5f;
+            _feedbackToastHost.style.borderBottomWidth = 1.5f;
+            _feedbackToastHost.style.borderLeftWidth = 1.5f;
+            _feedbackToastHost.style.borderRightWidth = 1.5f;
+            _feedbackToastHost.style.backgroundColor = new Color(0.03f, 0.16f, 0.10f, 0.96f);
 
             _feedbackLbl = new Label();
             _feedbackLbl.AddToClassList("shipmenu-feedback-txt");
             _feedbackLbl.pickingMode = PickingMode.Ignore;
+            _feedbackLbl.style.whiteSpace = WhiteSpace.Normal;
+            _feedbackLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             _feedbackToastHost.Add(_feedbackLbl);
 
-            _window.Add(_feedbackToastHost);
+            _backdrop.Add(_feedbackToastHost);
         }
 
         public void RefreshAll()
@@ -1086,7 +1110,24 @@ namespace PlanetDiscover.Presentation.UI
             _feedbackLbl.EnableInClassList("shipmenu-feedback-txt--ok", !_feedbackIsError && hasMsg);
             _feedbackLbl.EnableInClassList("shipmenu-feedback-txt--err", _feedbackIsError && hasMsg);
             if (_feedbackToastHost != null)
+            {
                 _feedbackToastHost.style.display = hasMsg ? DisplayStyle.Flex : DisplayStyle.None;
+                if (hasMsg)
+                {
+                    Color bg = _feedbackIsError
+                        ? new Color(0.22f, 0.05f, 0.07f, 0.96f)
+                        : new Color(0.03f, 0.16f, 0.10f, 0.96f);
+                    Color bd = _feedbackIsError
+                        ? new Color(1.00f, 0.36f, 0.40f, 0.90f)
+                        : new Color(0.24f, 0.94f, 0.62f, 0.92f);
+                    _feedbackToastHost.style.backgroundColor = bg;
+                    _feedbackToastHost.style.borderTopColor = bd;
+                    _feedbackToastHost.style.borderBottomColor = bd;
+                    _feedbackToastHost.style.borderLeftColor = bd;
+                    _feedbackToastHost.style.borderRightColor = bd;
+                    _feedbackToastHost.BringToFront();
+                }
+            }
         }
 
         private static Texture2D LoadIcon(string resourcePath)

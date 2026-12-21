@@ -548,6 +548,8 @@ namespace PlanetDiscover.Presentation.UI
             _hudHost = new VisualElement { name = "SpaceHardcoreKillHudHost" };
             _hudHost.pickingMode = PickingMode.Ignore;
             _hudHost.AddToClassList("kill-hud-host");
+            // Posiciona abaixo do card de objetivo de missão (.story-hud-wrap top:12..106) para nunca cobrir o texto da missão
+            _hudHost.style.top = 124;
             containerRoot.Add(_hudHost);
 
             _hudModal = new VisualElement { name = "SpaceHardcoreKillHudModal" };

@@ -581,7 +581,7 @@ namespace PlanetDiscover.Editor
         {
             if (string.IsNullOrEmpty(path)) return false;
             string name = Path.GetFileName(path);
-            return string.Equals(name, "Idle_Parado_Masculino.fbx", StringComparison.OrdinalIgnoreCase)
+            return string.Equals(name, "Idle_Parado_Feminino.fbx", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, "Idle_Parado_Feminino.fbx", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, "Idle_Combate_Guarda.fbx", StringComparison.OrdinalIgnoreCase);
         }
@@ -605,7 +605,7 @@ namespace PlanetDiscover.Editor
                 return;
             }
 
-            // Idles oficiais de gênero (Idle_Parado_Masculino.fbx / Idle_Parado_Feminino.fbx):
+            // Idles oficiais de gênero (Idle_Parado_Feminino.fbx):
             // rig Mixamo 65 ossos em T-Pose horizontal puro (0,00° de diferença para Mixamo_TPose_Avatar.fbx).
             // Nunca copiar Hero_TPose_Avatar.fbx (-18° A-pose), senão Unity abre os braços +18° e torce punhos/pernas!
             if (IsPureMixamoGenderIdle(assetNormPath))

@@ -500,13 +500,12 @@ namespace PlanetDiscover.Core.Characters
         {
             var raw = AvatarCoverageRules.GetShaderCoveredZones(mountedMask);
 
-            // Suprime o vazamento de pintura preta por vértice no tronco/pescoço/deltoide quando a armadura
-            // 3D conformal já possui casca fechada e ajuste anatômico de 8-18 mm!
-            float torsoPaint = hasConformalClosedArmor ? 0f : raw.X;
+            // Mantém a segunda pele tática escura (#101218) no tronco interno (X) e nas pernas cobertas (Z)
+            // para que pele nua NUNCA vaze em dobras/axilas/coxas/canelas; com shoulderPaint (W) = 0, o shader
+            // PD_ModularBodyPBR decodifica torsoZone = saturate(2*R - 1), isolando o tronco interno sem manchar o deltoide!
+            float torsoPaint = raw.X;
             float shoulderPaint = hasConformalClosedArmor ? 0f : raw.W;
-
-            // Suprime também o serrilhado preto na cintura/tornozelo quando calça conformal fechada está montada
-            float legsPaint = hasConformalClosedPants ? 0f : raw.Z;
+            float legsPaint = raw.Z;
 
             // Braços só escurecem se houver manga explícita montada no slot Arm/Forearm
             float armsPaint = raw.Y;
@@ -613,56 +612,65 @@ namespace PlanetDiscover.Core.Characters
                 return new ArmorMaterialPbrProfile(
                     weight,
                     ArmorSurfaceSubRole.UnderSuit,
-                    metallic: 0.14f,
-                    smoothness: 0.30f,
-                    bumpScale: 0.95f,
-                    emissionIntensity: em);
+                    metallic: 0.06f,
+                    smoothness: 0.24f,
+                    bumpScale: 0.55f,
+                    emissionIntensity: Math.Min(em, 0.85f));
             }
 
             if (subRole == ArmorSurfaceSubRole.ArmorTrim)
             {
-                // Borda chanfrada de aço/titânio escovado escuro (espessura real de chapa forjada!)
+                // Borda chanfrada de aço/titânio escovado acetinado (espessura real de chapa forjada, sem estourar brilho!)
                 return new ArmorMaterialPbrProfile(
                     weight,
                     ArmorSurfaceSubRole.ArmorTrim,
-                    metallic: 0.78f,
-                    smoothness: 0.62f,
-                    bumpScale: 1.05f,
+                    metallic: 0.74f,
+                    smoothness: 0.54f,
+                    bumpScale: 0.62f,
                     emissionIntensity: 0f,
                     tintR: 0.22f,
                     tintG: 0.25f,
                     tintB: 0.31f);
             }
 
-            // Placas principais de armadura de guerra forjada (nunca papelão cinza fosco!)
+            // Placas principais de armadura AAA (metal escovado/acetinado Diablo 4/Aion 2 — sem cromo espelhado nem normal estourado!)
             switch (weight)
             {
                 case ArmorWeightClass.Heavy:
                     return new ArmorMaterialPbrProfile(
                         weight,
                         ArmorSurfaceSubRole.ArmorPlate,
-                        metallic: 0.82f,
-                        smoothness: 0.72f,
-                        bumpScale: 1.28f,
-                        emissionIntensity: Math.Max(em, 1.48f));
+                        metallic: 0.76f,
+                        smoothness: 0.56f,
+                        bumpScale: 0.68f,
+                        emissionIntensity: Math.Min(em, 1.05f),
+                        tintR: 0.94f,
+                        tintG: 0.94f,
+                        tintB: 0.95f);
 
                 case ArmorWeightClass.Light:
                     return new ArmorMaterialPbrProfile(
                         weight,
                         ArmorSurfaceSubRole.ArmorPlate,
-                        metallic: 0.54f,
-                        smoothness: 0.64f,
-                        bumpScale: 1.16f,
-                        emissionIntensity: Math.Max(em, 1.40f));
+                        metallic: 0.42f,
+                        smoothness: 0.44f,
+                        bumpScale: 0.58f,
+                        emissionIntensity: Math.Min(em, 0.92f),
+                        tintR: 0.95f,
+                        tintG: 0.95f,
+                        tintB: 0.95f);
 
-                default: // Medium (inclui eq_t1_md_explorador do print 33.png!)
+                default: // Medium (inclui Explorador / Vanguarda / Sentinela)
                     return new ArmorMaterialPbrProfile(
                         weight,
                         ArmorSurfaceSubRole.ArmorPlate,
-                        metallic: 0.72f,
-                        smoothness: 0.68f,
-                        bumpScale: 1.24f,
-                        emissionIntensity: Math.Max(em, 1.45f));
+                        metallic: 0.66f,
+                        smoothness: 0.52f,
+                        bumpScale: 0.64f,
+                        emissionIntensity: Math.Min(em, 0.98f),
+                        tintR: 0.94f,
+                        tintG: 0.94f,
+                        tintB: 0.95f);
             }
         }
     }

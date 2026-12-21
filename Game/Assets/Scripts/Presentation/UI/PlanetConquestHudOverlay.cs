@@ -178,8 +178,11 @@ namespace PlanetDiscover.Presentation.UI
             int minerals = _session.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
             int organic = _session.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
 
+            int tnPassMin = _session.PlanetConquest.TerraNovaTotalPassiveMineralsCredited;
+            int tnPassOrg = _session.PlanetConquest.TerraNovaTotalPassiveOrganicCredited;
             string sig = $"{planet.PlanetId}|{rec.Stage}|{rec.GroundBattleWon}|{rec.ColonyLevel}|{rec.AccumulatedSovereigns}|" +
                          $"{rec.TotalPendingResources}|{isHovering}|{isLandingFx}|{_session.PlanetConquest.HasFirstBase}|" +
+                         $"{_session.PlanetConquest.TerraNovaConquered}|{tnPassMin}|{tnPassOrg}|" +
                          $"{builtCount}/{totalPalette}|{gold}|{metals}|{minerals}|{organic}";
             if (!force && sig == _lastSignature) return;
             _lastSignature = sig;
@@ -268,7 +271,10 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
-                    _trackerObjective.text = $"Produção por ciclo: +{sovCycle} SOB · +{metCycle}M / +{minCycle}Min / +{orgCycle}Org  ·  [B] Modo Construção";
+                    string tnPassiveStr = _session.PlanetConquest.TerraNovaConquered
+                        ? $"  ·  Terra Nova: +{_session.PlanetConquest.TerraNovaMineralsPerHour:0} Min/h · +{_session.PlanetConquest.TerraNovaOrganicPerHour:0} Org/h (total +{tnPassMin}Min / +{tnPassOrg}Org)"
+                        : "";
+                    _trackerObjective.text = $"Produção por ciclo: +{sovCycle} SOB · +{metCycle}M / +{minCycle}Min / +{orgCycle}Org{tnPassiveStr}  ·  [B] Modo Construção";
                     ConfigureButton(_primaryActionBtn, false, "", null, null);
                 }
 

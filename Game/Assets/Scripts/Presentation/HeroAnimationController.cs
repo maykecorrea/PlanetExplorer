@@ -547,6 +547,7 @@ namespace PlanetDiscover.Presentation
                     OverrideStateClip(HeroMotionState.ArcherSpecialDodge, ActiveProfile.DodgeClip);
                 }
 
+                OverrideStateClip(HeroMotionState.IdleOrStop, ResolveRelaxedIdleClipName());
                 OverrideStateClip(HeroMotionState.StrikeObject, p.ComboHit1Clip);
                 OverrideStateClip(HeroMotionState.MeleeDownwardAttack, p.ComboHit2Clip);
                 OverrideStateClip(HeroMotionState.CriticalStepBackAttack, p.ComboHit3Clip);
@@ -1042,6 +1043,16 @@ namespace PlanetDiscover.Presentation
 
         private string ResolveRelaxedIdleClipName()
         {
+            // Com arma equipada em campo: usa sempre o idle parado único da arma (cada tipo de arma tem o seu).
+            if (HasEquippedWeapon)
+            {
+                string gunRelaxed = GunAnimationRules.RelaxedIdleClip(_gunFamily);
+                if (!string.IsNullOrEmpty(gunRelaxed) && LoadClipByResourceName(gunRelaxed) != null)
+                    return gunRelaxed;
+                if (ActiveWeaponPreset != null && !string.IsNullOrEmpty(ActiveWeaponPreset.RelaxedIdleClip)
+                    && LoadClipByResourceName(ActiveWeaponPreset.RelaxedIdleClip) != null)
+                    return ActiveWeaponPreset.RelaxedIdleClip;
+            }
             if (_arcanaPersonalityActive && _activeArcanaGenderSet != null)
             {
                 string arcanaIdle = ResolveArcanaExplorationIdleClipName();

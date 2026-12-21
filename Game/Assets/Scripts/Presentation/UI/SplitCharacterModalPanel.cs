@@ -6797,7 +6797,8 @@ namespace PlanetDiscover.Presentation.UI
                 tagsRow.style.flexDirection = FlexDirection.Row;
                 tagsRow.style.flexWrap = Wrap.Wrap;
                 tagsRow.style.alignItems = Align.Center;
-                tagsRow.style.marginTop = 4;
+                tagsRow.style.marginTop = 6;
+                tagsRow.style.marginBottom = 4;
 
                 if (isEquip && def.RequiredLevel > 1)
                     tagsRow.Add(BuildTooltipMicroChip($"NV. MÍN. {def.RequiredLevel}", isGold: false));
@@ -7141,9 +7142,11 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderWidth(chip.style, 1f);
             SetBorderColor(chip.style, isGold ? new Color(0.95f, 0.77f, 0.34f, 0.48f) : new Color(0.29f, 0.77f, 0.96f, 0.36f));
             SetBorderRadius(chip.style, 4f);
-            chip.style.paddingLeft = 6; chip.style.paddingRight = 6;
-            chip.style.paddingTop = 1; chip.style.paddingBottom = 1;
-            chip.style.marginRight = 5; chip.style.marginTop = 2;
+            chip.style.paddingLeft = 7; chip.style.paddingRight = 7;
+            chip.style.paddingTop = 2; chip.style.paddingBottom = 2;
+            chip.style.marginRight = 6; chip.style.marginTop = 3; chip.style.marginBottom = 2;
+            chip.style.whiteSpace = WhiteSpace.NoWrap;
+            chip.style.flexShrink = 0;
             return chip;
         }
 

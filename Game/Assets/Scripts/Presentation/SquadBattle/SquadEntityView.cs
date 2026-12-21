@@ -85,6 +85,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (e.IsResource)
             {
                 bool metal = e.DefId == SquadCatalog.ResMetal;
+                bool organic = e.DefId == SquadCatalog.ResOrganic;
+                Color organicColor = new Color(0.24f, 0.92f, 0.48f, 1f);
+                Color resColor = metal ? SquadVisualKit.MetalColor : organic ? organicColor : SquadVisualKit.CrystalColor;
                 var prefab = Resources.Load<GameObject>(metal ? "Models/Props/ore_pile_unit" : "Models/Props/CrystalCluster")
                           ?? Resources.Load<GameObject>("Models/TerraNova/tn_ore_crystal_node");
                 GameObject m;
@@ -95,15 +98,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 else
                 {
-                    m = SquadVisualKit.CreateFallbackMeshObject("Crystal", transform, Vector3.zero, new Vector3(0.8f, 1.6f, 0.8f), SquadVisualKit.Lit(SquadVisualKit.CrystalColor, 0f, 0.9f, SquadVisualKit.CrystalColor * 1.5f));
+                    m = SquadVisualKit.CreateFallbackMeshObject(organic ? "OrganicNode" : "Crystal", transform, Vector3.zero, new Vector3(0.8f, 1.6f, 0.8f), SquadVisualKit.Lit(resColor, 0f, 0.9f, resColor * 1.5f));
                 }
                 _model = m.transform;
-                SquadVisualKit.FitToHeight(_model, metal ? 1.1f : 2.2f);
+                SquadVisualKit.FitToHeight(_model, metal ? 1.1f : organic ? 1.7f : 2.2f);
                 _model.localRotation = Quaternion.Euler(0f, e.Id * 47f, 0f);
-                if (!metal) TintEmissive(_model, SquadVisualKit.CrystalColor, 1.2f);
-                VisualHeight = metal ? 1.1f : 2.2f;
+                if (!metal) TintEmissive(_model, resColor, 1.25f);
+                VisualHeight = metal ? 1.1f : organic ? 1.7f : 2.2f;
                 PickRadius = 1.2f;
-                _teamGlow = SquadVisualKit.GroundQuad("ResGlow", transform, 3.2f, SquadVisualKit.Transparent(new Color((metal ? SquadVisualKit.MetalColor : SquadVisualKit.CrystalColor).r, (metal ? SquadVisualKit.MetalColor : SquadVisualKit.CrystalColor).g, (metal ? SquadVisualKit.MetalColor : SquadVisualKit.CrystalColor).b, 0.35f), SquadVisualKit.GlowTexture, true));
+                _teamGlow = SquadVisualKit.GroundQuad("ResGlow", transform, 3.2f, SquadVisualKit.Transparent(new Color(resColor.r, resColor.g, resColor.b, 0.35f), SquadVisualKit.GlowTexture, true));
             }
             else if (e.IsBuilding)
             {

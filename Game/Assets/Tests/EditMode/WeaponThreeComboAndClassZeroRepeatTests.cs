@@ -57,19 +57,42 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
-        public void GunFamilies_HaveThreeDistinctFireClips_AndCycle()
+        public void GunFamilies_HaveFourDistinctFireClips_AndCycle()
         {
             foreach (var fam in new[] { GunFamily.Rifle, GunFamily.Pistol, GunFamily.DualPistol, GunFamily.Bow })
             {
                 foreach (bool female in new[] { false, true })
                 {
+                    var clips = GunAnimationRules.GetFireComboClips(fam, female);
+                    Assert.AreEqual(4, clips.Count, fam + (female ? "/F" : "/M") + " deve ter 4 tiros encadeados estilo Jhin");
                     var set = new HashSet<string>();
-                    for (int v = 0; v < 3; v++) set.Add(GunAnimationRules.ResolveFireComboClip(fam, v, female));
-                    Assert.AreEqual(3, set.Count, fam + (female ? "/F" : "/M"));
-                    Assert.AreEqual(GunAnimationRules.ResolveFireComboClip(fam, 0, female), GunAnimationRules.ResolveFireComboClip(fam, 3, female));
+                    for (int v = 0; v < 4; v++) set.Add(GunAnimationRules.ResolveFireComboClip(fam, v, female));
+                    Assert.AreEqual(4, set.Count, fam + (female ? "/F" : "/M"));
+                    Assert.AreEqual(GunAnimationRules.ResolveFireComboClip(fam, 0, female), GunAnimationRules.ResolveFireComboClip(fam, 4, female));
                 }
             }
             Assert.IsNull(GunAnimationRules.ResolveFireComboClip(GunFamily.None, 0, false));
+        }
+
+        [Test]
+        public void DeletedIdleParadoMasculino_NotReferenced_AndEveryWeaponHasUniqueStandingIdle()
+        {
+            Assert.AreNotEqual("Idle_Parado_Masculino", CharacterIdlePersonalityCatalog.IdleParadoMasculino);
+            var gunIdles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var fam in new[] { GunFamily.Pistol, GunFamily.DualPistol, GunFamily.Rifle, GunFamily.Bow })
+            {
+                string idle = GunAnimationRules.RelaxedIdleClip(fam);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(idle), fam + " sem idle parado");
+                Assert.AreNotEqual("Idle_Parado_Masculino", idle);
+                Assert.IsTrue(gunIdles.Add(idle), fam + " repete idle parado de outra família: " + idle);
+            }
+            foreach (WeaponMotionStyle st in Enum.GetValues(typeof(WeaponMotionStyle)))
+            {
+                var p = WeaponMotionStyleCatalog.GetPreset(st);
+                Assert.IsNotNull(p, st.ToString());
+                Assert.IsFalse(string.IsNullOrWhiteSpace(p.RelaxedIdleClip), st + " sem RelaxedIdleClip");
+                Assert.AreNotEqual("Idle_Parado_Masculino", p.RelaxedIdleClip, st + " ainda referencia Idle_Parado_Masculino");
+            }
         }
 
         [Test]

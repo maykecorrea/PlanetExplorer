@@ -66,6 +66,8 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             var r = SquadStructureUpgradeRules.TryUpgrade(this, f, branch);
             if (r != SquadCommandResult.Ok) Alert(f, SquadCommandResultText.Pt(r));
+            else if (f == HumanFaction && (branch == SquadStructureBranch.Citadel || branch == SquadStructureBranch.GroundBarracks))
+                TerraNovaTutorial?.NotifyBaseEstablished();
             return r;
         }
 
@@ -136,8 +138,8 @@ namespace PlanetDiscover.Core.SquadBattle
             var e = new SquadEntity
             {
                 Id = _nextId++, Kind = SquadEntityKind.Resource, Faction = SquadFaction.Neutral,
-                DefId = type == PlanetResourceType.Metals ? SquadCatalog.ResMetal : SquadCatalog.ResCrystal,
-                NamePt = type == PlanetResourceType.Metals ? "Veio de Metal" : "Campo de Cristal",
+                DefId = type == PlanetResourceType.Metals ? SquadCatalog.ResMetal : type == PlanetResourceType.OrganicMatter ? SquadCatalog.ResOrganic : SquadCatalog.ResCrystal,
+                NamePt = type == PlanetResourceType.Metals ? "Veio de Metal" : type == PlanetResourceType.OrganicMatter ? "Nódulo de Matéria Orgânica" : "Campo de Cristal",
                 ResourceType = type, ResourceAmount = amount, ResourceMax = amount, Pos = c, Radius = 0.9f, MaxHp = 1, Hp = 1,
             };
             Grid.Occupy(c, 1, e.Id);
@@ -368,6 +370,11 @@ namespace PlanetDiscover.Core.SquadBattle
             p.Minerals -= u.CostMinerals; p.Metals -= u.CostMetals;
             building.Production.Add(new SquadProductionItem { Id = unitId, Total = u.TrainSeconds, Remaining = u.TrainSeconds, CostMinerals = u.CostMinerals, CostMetals = u.CostMetals });
             RecomputeSupply();
+            if (building.Faction == HumanFaction && TerraNovaTutorial != null)
+            {
+                if (u.Role == SquadUnitRole.Worker) TerraNovaTutorial.NotifyMinerBuilt();
+                else TerraNovaTutorial.NotifySoldierTrained();
+            }
             return SquadCommandResult.Ok;
         }
 

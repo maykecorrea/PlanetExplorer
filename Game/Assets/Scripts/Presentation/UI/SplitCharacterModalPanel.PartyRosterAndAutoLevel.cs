@@ -234,17 +234,26 @@ namespace PlanetDiscover.Presentation.UI
                 string autoIcon = u.AutoLevelUpEnabled ? " [AUTO]" : "";
 
                 var capturedUnit = u;
+                // Corrige eventual typo legado "Koor" -> "Korr" (Valerius Korr) nas abas de heróis
+                string displayName = string.Equals(u.Name, "Koor", StringComparison.OrdinalIgnoreCase)
+                    ? "Korr"
+                    : (u.Name != null && u.Name.Contains("Valerius Koor") ? u.Name.Replace("Valerius Koor", "Valerius Korr") : u.Name);
                 var chipBtn = new Button(() => SelectRosterUnit(capturedUnit))
                 {
                     name = $"party_roster_chip_{u.UnitId}",
-                    text = $"{prefix}{u.Name} · Nv.{u.Level}{seasonalTag}{statusTag}{pendingBadge}{autoIcon}"
+                    text = $"{prefix}{displayName} · Nv.{u.Level}{seasonalTag}{statusTag}{pendingBadge}{autoIcon}"
                 };
-                chipBtn.style.height = 26;
+                chipBtn.style.height = 28;
+                chipBtn.style.paddingTop = 0;
+                chipBtn.style.paddingBottom = 0;
                 chipBtn.style.paddingLeft = 10;
                 chipBtn.style.paddingRight = 10;
                 chipBtn.style.marginRight = 6;
                 chipBtn.style.fontSize = 11f;
                 chipBtn.style.unityFontStyleAndWeight = isSelected ? FontStyle.Bold : FontStyle.Normal;
+                chipBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
+                chipBtn.style.alignItems = Align.Center;
+                chipBtn.style.justifyContent = Justify.Center;
                 chipBtn.style.whiteSpace = WhiteSpace.NoWrap;
                 chipBtn.style.flexShrink = 0;
                 SetBorderWidth(chipBtn.style, isSelected ? 1.6f : 1f);

@@ -63,17 +63,99 @@ namespace PlanetDiscover.Presentation
 
             ApplyAtmosphere();
             Material groundMat = LowerOuterMountains();
-            if (layerShader != null)
+            var effectiveLayerShader = layerShader ?? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit");
+            if (effectiveLayerShader != null)
             {
-                BuildSkirt(groundMat, layerShader);
-                BuildLayers(layerShader);
+                BuildSkirt(groundMat, effectiveLayerShader);
+                BuildLayers(effectiveLayerShader);
                 if (mistShader != null) BuildMist(mistShader);
             }
             BuildPerimeterColliders();
+            SealZoneABoundaryWallsAndGroundOrphanSwords();
             SetupSky(skyShader);
             SetupSunAndFill();
             CleanPost(true);
             BuildHorizonAtmosphericVeilsAndGroundCarpet();
+        }
+
+        /// <summary>
+        /// Veda frestas de céu em segmentos de muralhas de borda de Areias de Khar-Dûn (estendendo saia/sobreposição e
+        /// substituindo caixas chapadas preto/azul por rocha desértica quente) e aterra/limpa qualquer espada roxa
+        /// flutuante órfã acima dos cristais ou do solo.
+        /// </summary>
+        private void SealZoneABoundaryWallsAndGroundOrphanSwords()
+        {
+            var scene = gameObject.scene;
+            var hf = KharDunZoneAHeightField.Build();
+            var renderers = FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var mr = renderers[i];
+                if (mr == null || (scene.IsValid() && mr.gameObject.scene != scene)) continue;
+                var tr = mr.transform;
+                string n = tr.name;
+
+                // A) Veda segmentos de parede de borda com folga/saia no terreno e estilo de rocha desértica
+                bool isBoundaryWall =
+                    n.IndexOf("BoundaryWall", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("BorderWall", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("EdgeWall", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Paredao", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("ZA_Borda", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (isBoundaryWall)
+                {
+                    Vector3 sc = tr.localScale;
+                    tr.localScale = new Vector3(sc.x * 1.14f, sc.y * 1.08f, sc.z * 1.14f);
+                    Vector3 p = tr.position;
+                    float gy = hf.HeightAt(p.x, p.z);
+                    if (mr.bounds.min.y > gy - 1.2f)
+                        tr.position = new Vector3(p.x, p.y - (mr.bounds.min.y - (gy - 1.4f)), p.z);
+
+                    var mat = mr.sharedMaterial;
+                    if (mat != null)
+                    {
+                        Color col = mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : (mat.HasProperty("_Color") ? mat.GetColor("_Color") : Color.gray);
+                        bool flatDarkBlueOrBlack = (col.r < 0.14f && col.g < 0.18f && col.b < 0.34f) || (col.b > col.r * 1.35f && col.r < 0.25f);
+                        if (flatDarkBlueOrBlack)
+                        {
+                            var desertMat = Own(new Material(mat) { name = mat.name + "_DesertRock" });
+                            Color desertSandRock = new Color(0.46f, 0.34f, 0.24f, 1f);
+                            if (desertMat.HasProperty("_BaseColor")) desertMat.SetColor("_BaseColor", desertSandRock);
+                            if (desertMat.HasProperty("_Color")) desertMat.SetColor("_Color", desertSandRock);
+                            if (desertMat.HasProperty("_Smoothness")) desertMat.SetFloat("_Smoothness", 0.12f);
+                            mr.sharedMaterial = desertMat;
+                        }
+                    }
+                    continue;
+                }
+
+                // B) Corrige espada roxa/vazio flutuando no ar acima do cristal/chão em Areias de Khar-Dûn
+                bool isSwordMesh =
+                    n.IndexOf("void_greatsword", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("ValeriusLavaBlade_Kneel", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("prop_sword", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (isSwordMesh)
+                {
+                    if (tr.GetComponentInParent<CharacterWeaponAttachmentController>() != null) continue;
+                    var kneel = tr.GetComponentInParent<KneelingBladePoseDriver>();
+                    if (kneel != null && kneel.IsReady && kneel.gameObject.activeInHierarchy) continue;
+
+                    if (n.IndexOf("ValeriusLavaBlade_Kneel", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        mr.gameObject.SetActive(false);
+                        continue;
+                    }
+
+                    float gy = hf.HeightAt(tr.position.x, tr.position.z);
+                    float bottomY = mr.bounds.min.y;
+                    if (bottomY > gy + 0.35f)
+                    {
+                        float drop = bottomY - (gy - 0.10f);
+                        tr.position = new Vector3(tr.position.x, tr.position.y - drop, tr.position.z);
+                    }
+                }
+            }
         }
 
         private static Shader LoadShader(string res, string name)

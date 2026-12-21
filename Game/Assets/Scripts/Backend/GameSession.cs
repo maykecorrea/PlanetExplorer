@@ -2903,9 +2903,8 @@ namespace PlanetDiscover.Backend
             bool firstCompletion = !Journey.Chapter02Completed;
             Journey.PrologueCompleted = true;
             Journey.Chapter01Completed = true;
-            Journey.Chapter02Completed = true;
-            Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
-            Journey.MotherShipUnlocked = true;
+            Journey.OnPlanet2DestinyCrystalObtained();
+            Log("✦ 2º CRISTAL DO DESTINO OBTIDO! Terra Nova foi revelada no Radar Galáctico — siga até lá para a Batalha de Esquadrão!");
             Journey.RegisterConqueredPlanet(PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId);
             PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId, Galaxy);
             if (Chapter01Trilogy != null) Chapter01Trilogy.Phase1Completed = true;
@@ -3865,6 +3864,14 @@ namespace PlanetDiscover.Backend
             {
                 OnStateChanged?.Invoke();
             }
+
+            // 3c. Renda passiva de Terra Nova conquistada (Minerais + Matéria Orgânica por hora de jogo)
+            if (PlanetConquest != null && PlanetConquest.TickTerraNovaPassiveIncome(deltaSeconds, out int tnMin, out int tnOrg))
+            {
+                if (tnMin > 0) ResourceMine.AddResource(PlanetResourceType.Minerals, tnMin, Inventory);
+                if (tnOrg > 0) ResourceMine.AddResource(PlanetResourceType.OrganicMatter, tnOrg, Inventory);
+                OnStateChanged?.Invoke();
+            }
         }
 
         private void EnsureHeadquartersAtLanding(int tileX, int tileZ)
@@ -4691,26 +4698,25 @@ namespace PlanetDiscover.Backend
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             Journey.PrologueCompleted = true;
             Journey.Chapter01Completed = true;
-            Journey.MotherShipUnlocked = true;
-            Journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
+            Journey.CurrentStage = PlayerJourneyStage.CosmicAct01;
+            PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act1Id;
             if (Chapter01 != null) Chapter01.IsActive = false;
             if (Chapter01Trilogy != null) Chapter01Trilogy.Phase1Completed = true;
 
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: true);
             PlanetConquest?.EnsureInitializedForGalaxy(Galaxy);
+            GetOrCreateMothershipLoadout(); // Garante item inicial da nave no inventário desde o início!
 
             if (CenarioCBossDilemma.ChosenOption == CenarioCDilemmaChoice.SaveCidadeDoKoor && CenarioCBossDilemma.KorrLoyaltyEarned)
             {
                 if (KoorDwarfMerchant == null) KoorDwarfMerchant = new KoorDwarfMerchantSystem();
                 KoorDwarfMerchant.RelocateToShipEngineRoomAfterRescue();
-                EnterMotherShipDeck(MotherShipDeckLevel.Level2_EngineRoom);
                 OnStateChanged?.Invoke();
-                return ActionResult.Success("Cidade do Koor evacuada com sucesso! O Anão instalou sua oficina na Sala de Máquinas da Nave (sem juros e poções ilimitadas!).");
+                return ActionResult.Success("FASE 1 CONCLUÍDA! Decolando no Caça ANU-00 — Ato 1 do Cosmos: Chegar até a Nave-Mãe!");
             }
 
-            EnterMotherShipDeck(MotherShipDeckLevel.Level1_Cockpit);
             OnStateChanged?.Invoke();
-            return ActionResult.Success("Retorno à nave concluído.");
+            return ActionResult.Success("FASE 1 CONCLUÍDA! Decolando no Caça ANU-00 — Ato 1 do Cosmos: Chegar até a Nave-Mãe!");
         }
 
         /// <summary>
@@ -6250,6 +6256,7 @@ namespace PlanetDiscover.Backend
         {
             if (Hangar == null) Hangar = new HangarFleetManager();
             if (Hangar.MothershipLoadout == null) Hangar.MothershipLoadout = new MothershipLoadoutState();
+            MothershipLoadoutSystem.EnsureStarterModulesIfEmpty(Hangar.MothershipLoadout, Inventory);
             return Hangar.MothershipLoadout;
         }
 
@@ -6397,6 +6404,7 @@ namespace PlanetDiscover.Backend
             var loadout = GetOrCreateMothershipLoadout();
             bool ok = MothershipLoadoutSystem.Equip(loadout, itemId, Inventory, out string msg);
             if (!ok) return ActionResult.Fail(msg);
+            if (Journey != null) Journey.MotherShipQuestEquippedShipItem = true;
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -6449,6 +6457,7 @@ namespace PlanetDiscover.Backend
         {
             if (Hangar == null) Hangar = new HangarFleetManager();
             var res = ShipForgeBlueprintSystem.TryCraftShipModule(Hangar, ResourceMine, Inventory, itemId, autoEquip);
+            if (res.Ok && autoEquip && Journey != null) Journey.MotherShipQuestEquippedShipItem = true;
             if (res.Ok)
             {
                 Log(res.Message);
@@ -6826,6 +6835,7 @@ namespace PlanetDiscover.Backend
             int level = Upgrades != null ? Upgrades.ArmoryLabLevel : 1;
             var res = KitchenCookingSystem.Cook(recipeId, quantity, Inventory, level, location);
             if (!res.Ok) return ActionResult.Fail(res.Message);
+            if (res.CookedCount > 0 && Journey != null) Journey.MotherShipQuestCookedFirstDish = true;
             SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CraftItemsOrPotions, res.CookedCount);
             DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CraftItemOrPotion, res.CookedCount);
             Log(res.Message);
@@ -6843,6 +6853,7 @@ namespace PlanetDiscover.Backend
             var res = KitchenCookingSystem.CookWithOutcome(recipeId, quantity, Inventory, level, location, rng01);
             if (res.CookedCount > 0)
             {
+                if (Journey != null) Journey.MotherShipQuestCookedFirstDish = true;
                 SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CraftItemsOrPotions, res.CookedCount);
                 DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CraftItemOrPotion, res.CookedCount);
             }

@@ -741,6 +741,9 @@ namespace PlanetDiscover.Presentation
         public void OpenShipSelectModal(string preselectShipId = null)
         {
             if (_session == null) return;
+            if (_session.Journey != null)
+                _session.Journey.MotherShipQuestOpenedShipSelector = true;
+            _session.GetOrCreateMothershipLoadout();
             EnsureUiAndModals();
             if (_shipSelectModal == null) return;
             _shipEquipModal?.Hide();
@@ -872,6 +875,7 @@ namespace PlanetDiscover.Presentation
             _shipEquipModal?.Hide();
             _fleetBuilderModal?.Hide();
             _cosmicStoryModal?.Hide();
+            _session.GetOrCreateMothershipLoadout();
             _shipForgeModal.Open(_session, preselectItemId);
             if (_shipForgeModal.IsOpen)
             {

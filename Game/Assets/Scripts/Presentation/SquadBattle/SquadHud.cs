@@ -544,6 +544,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (t == null || !t.gameObject.activeInHierarchy) continue;
                 if (RectTransformUtility.RectangleContainsScreenPoint(t, screen, null)) return true;
             }
+            var tnOv = Root.GetComponentInChildren<TerraNovaRtsHudOverlay>(false);
+            if (tnOv != null && tnOv.IsPointerOver(screen)) return true;
             return false;
         }
 

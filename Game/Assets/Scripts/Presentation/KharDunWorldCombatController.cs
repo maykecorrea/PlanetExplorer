@@ -1397,7 +1397,28 @@ namespace PlanetDiscover.Presentation
             out HeroMotionState motionState,
             string equippedWeaponIdOrPath = null)
         {
-            int visual = anim != null ? anim.AdvanceBasicVisualComboStep() : Mathf.Max(0, step);
+            int variantCount = AttackTimingRules.MinVisualComboVariants;
+            if (profile != null)
+            {
+                bool isFemale = anim != null && anim.ResolveEffectiveIsFemale();
+                if (profile.IsRanged && (profile.ProjectileKind == WeaponBasicProjectileKind.Arrow || profile.ProjectileKind == WeaponBasicProjectileKind.PlasmaBolt))
+                {
+                    GunFamily g = profile.ProjectileKind == WeaponBasicProjectileKind.Arrow
+                        ? GunFamily.Bow
+                        : (anim != null && GunAnimationRules.IsGun(anim.EquippedGunFamily)
+                            ? anim.EquippedGunFamily
+                            : (profile.WeaponKind == WeaponKind.Rifle ? GunFamily.Rifle : GunFamily.Pistol));
+                    var gc = GunAnimationRules.GetFireComboClips(g, isFemale);
+                    if (gc != null && gc.Count > 0) variantCount = gc.Count;
+                }
+                else if (profile.WeaponKind != WeaponKind.None)
+                {
+                    var cat = WeaponMotionStyleCatalog.CategoryFor(profile.WeaponKind, profile.IsTwoHanded, anim != null ? anim.EquippedGunFamily : GunFamily.None, equippedWeaponIdOrPath);
+                    var wc = WeaponMotionStyleCatalog.GetWeaponComboClips(cat, isFemale);
+                    if (wc != null && wc.Count > 0) variantCount = wc.Count;
+                }
+            }
+            int visual = anim != null ? anim.AdvanceBasicVisualComboStep(variantCount) : Mathf.Max(0, step);
             motionState = visual == 0 ? HeroMotionState.StrikeObject : visual == 1 ? HeroMotionState.MeleeDownwardAttack : HeroMotionState.CriticalStepBackAttack;
 
             if (profile != null && profile.IsRanged

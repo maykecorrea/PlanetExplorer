@@ -35,9 +35,10 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>Velocidade de perseguição (m/s): rápida o bastante para alcançar a nave em cruzeiro sem ser instantânea.</summary>
         public static float PursuitSpeed(bool isBoss, float distanceToPlayer)
         {
-            float baseSpeed = isBoss ? 62f : 78f;
+            // Velocidade ~40% mais legível para dogfights táticos sem perseguição frenética
+            float baseSpeed = isBoss ? 38f : 48f;
             float far = Math.Max(0f, Math.Min(1f, (distanceToPlayer - 300f) / 900f));
-            return baseSpeed * (1f + 0.45f * far);
+            return baseSpeed * (1f + 0.35f * far);
         }
     }
 }

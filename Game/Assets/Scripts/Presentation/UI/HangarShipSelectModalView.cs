@@ -287,6 +287,8 @@ namespace PlanetDiscover.Presentation.UI
         private bool _built;
 
         public bool IsReady => _built && _backdrop != null && _backdrop.parent != null;
+        private static HangarShipSelectModalView _activeInstance;
+        public static bool IsAnyOpen => _activeInstance != null && _activeInstance.IsOpen;
         public bool IsOpen => IsReady && _backdrop.style.display == DisplayStyle.Flex;
         public bool IsCommissionModalOpen => IsReady && _commOverlay != null && _commOverlay.style.display == DisplayStyle.Flex;
         public string InspectedShipId => _inspectedShipId;
@@ -753,8 +755,12 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildLeftRosterWing()
         {
+            _activeInstance = this;
             var left = new VisualElement { name = "AceLeftRosterWing" };
             left.AddToClassList("ace-left-wing");
+            // Alarga o painel esquerdo para evitar truncamento "Devorador de Mu..." e garante respiro acima da barra inferior
+            left.style.width = 412;
+            left.style.bottom = 100;
 
             int totalCatalog = PlayableShipCatalog.GetAll().Count;
             var hdr = new VisualElement();
@@ -1233,6 +1239,12 @@ namespace PlanetDiscover.Presentation.UI
         {
             var bottom = new VisualElement { name = "AceBottomLaunchBar" };
             bottom.AddToClassList("ace-bottom-bar");
+            // Garante altura segura e respiro inferior para a barra de botões de câmera nunca cortar na borda de baixo
+            bottom.style.height = 84;
+            bottom.style.bottom = 4;
+            bottom.style.paddingTop = 6;
+            bottom.style.paddingBottom = 8;
+            bottom.style.overflow = Overflow.Visible;
 
             var camRow = new VisualElement();
             camRow.AddToClassList("ace-cam-controls");
@@ -1396,6 +1408,8 @@ namespace PlanetDiscover.Presentation.UI
 
                 var csBox = new VisualElement();
                 csBox.AddToClassList("ace-card-callsign-box");
+                csBox.style.width = 54;
+                csBox.style.marginRight = 8;
                 var csLbl = new Label(def.Callsign);
                 csLbl.AddToClassList("ace-card-callsign");
                 csLbl.style.color = new Color(def.AccentR, def.AccentG, def.AccentB, 1f);
@@ -1408,6 +1422,8 @@ namespace PlanetDiscover.Presentation.UI
                 body.AddToClassList("ace-card-body");
                 var nLbl = new Label(isPt ? def.NamePt : def.NameEn);
                 nLbl.AddToClassList("ace-card-name");
+                nLbl.style.fontSize = 11.5f;
+                nLbl.style.whiteSpace = WhiteSpace.Normal;
                 var rLbl = new Label(isPt ? def.RoleTagPt : def.RoleTagEn);
                 rLbl.AddToClassList("ace-card-role");
                 body.Add(nLbl);

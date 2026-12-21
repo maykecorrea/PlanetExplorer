@@ -213,7 +213,7 @@ namespace PlanetDiscover.Presentation.UI
             M("hints"); if (sliced) { yield return null; sw.Restart(); }
             var shortcuts = HudShortcutsMenu.Install(canvasRoot, _font);
             if (shortcuts != null && _showSkillSlots && _rightMedallionRt != null && _slots.Count > 0)
-                shortcuts.DockAfter(_rightMedallionRt, _slots[0].Root, 14f);
+                shortcuts.DockAfter(_rightMedallionRt, _slots[0].Root, 24f);
             M("shortcuts"); if (sliced) { yield return null; sw.Restart(); }
             Refresh(_session);
             M("refresh"); if (sliced) { yield return null; sw.Restart(); }

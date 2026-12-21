@@ -109,14 +109,14 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var fullArmorMask = BodyCoverageMask.Torso | BodyCoverageMask.Shoulders | BodyCoverageMask.Legs | BodyCoverageMask.Hands | BodyCoverageMask.Feet;
 
-            // Com armadura + calça conformais fechadas: _CoveredZones.X (tronco), .W (ombros) e .Z (pernas) devem ser 0
-            // para eliminar 100% o vazamento de triângulos pretos serrilhados no pescoço/clavícula/deltoide (print 33.png)!
+            // Com armadura + calça equipadas: _CoveredZones.W (deltoide) permanece 0 (sem mancha preta rasgada no ombro),
+            // enquanto .X (tronco interno via sat(2R-1)) e .Z (pernas) mantêm a segunda pele escura anti-clipping de pele nua!
             var safeZones = ArmorShaderCoveragePolicy.ComputeSafeShaderCoveredZones(
                 fullArmorMask, "Models/Equipment/eq_t1_md_explorador", AvatarGenderArchetype.Male,
                 hasConformalClosedArmor: true, hasConformalClosedPants: true);
-            Assert.AreEqual(0f, safeZones.X, 1e-5f, "Tronco não pode pintar segunda pele preta vazando na gola!");
+            Assert.AreEqual(1f, safeZones.X, 1e-5f, "Tronco interno deve ativar segunda pele tática para impedir pele nua sob o peitoral!");
             Assert.AreEqual(0f, safeZones.W, 1e-5f, "Deltoide não pode pintar mancha preta rasgada no ombro!");
-            Assert.AreEqual(0f, safeZones.Z, 1e-5f, "Pernas conformais fechadas não devem pintar serrilhado preto!");
+            Assert.AreEqual(1f, safeZones.Z, 1e-5f, "Pernas cobertas devem ativar segunda pele tática anti-clipping!");
             Assert.AreEqual(0f, safeZones.Y, 1e-5f, "Sem manga explícita, braços ficam limpos.");
 
             // Manga explícita continua suportada no canal Y
@@ -141,17 +141,21 @@ namespace PlanetDiscover.Tests.EditMode
             var suit = ArmorPbrProfileCatalog.ResolveProfile("eq_t1_md_explorador", ArmorSurfaceSubRole.UnderSuit);
             var trim = ArmorPbrProfileCatalog.ResolveProfile("eq_t1_md_explorador", ArmorSurfaceSubRole.ArmorTrim);
 
-            // Placas forjadas nunca são papelão opaco (0.44/0.56); hierarquia Heavy > Medium > Light > UnderSuit
-            Assert.GreaterOrEqual(heavy.Metallic, 0.80f);
+            // Placas forjadas AAA: metal escovado/acetinado (sem cromo espelhado); hierarquia Heavy > Medium > Light > UnderSuit
+            Assert.GreaterOrEqual(heavy.Metallic, 0.72f);
+            Assert.LessOrEqual(heavy.Metallic, 0.85f);
             Assert.Greater(heavy.Metallic, medium.Metallic);
             Assert.Greater(medium.Metallic, light.Metallic);
             Assert.Greater(light.Metallic, suit.Metallic);
 
-            // UnderSuit precisa ser fosco (smoothness <= 0.35), sem brilho plástico de saco de lixo
-            Assert.LessOrEqual(suit.Metallic, 0.16f);
-            Assert.LessOrEqual(suit.Smoothness, 0.35f);
-            Assert.GreaterOrEqual(medium.Smoothness, 0.65f);
-            Assert.GreaterOrEqual(trim.Metallic, 0.72f);
+            // UnderSuit fosco (couro/tecido), placas com smoothness acetinada e bumpScale calibrado sem ruído
+            Assert.LessOrEqual(suit.Metallic, 0.10f);
+            Assert.LessOrEqual(suit.Smoothness, 0.28f);
+            Assert.That(heavy.Smoothness, Is.InRange(0.48f, 0.64f));
+            Assert.That(medium.Smoothness, Is.InRange(0.46f, 0.60f));
+            Assert.LessOrEqual(heavy.BumpScale, 0.75f);
+            Assert.LessOrEqual(medium.BumpScale, 0.72f);
+            Assert.GreaterOrEqual(trim.Metallic, 0.70f);
 
             Assert.AreEqual(ArmorSurfaceSubRole.ArmorPlate, ArmorPbrProfileCatalog.ResolveSurfaceRole("eq_t1_md_explorador_ArmorPlate"));
             Assert.AreEqual(ArmorSurfaceSubRole.UnderSuit, ArmorPbrProfileCatalog.ResolveSurfaceRole("eq_t1_md_explorador_UnderSuit"));
@@ -272,8 +276,10 @@ namespace PlanetDiscover.Tests.EditMode
 
                     Assert.AreEqual(c.Item1, assembler.ActiveBodyPresetId);
                     Assert.GreaterOrEqual(assembler.MountedSlotCount, 4, c.Item1 + ": todas as 4 peças devem montar.");
-                    Assert.AreEqual(0f, assembler.LastAppliedShaderCoveredZones.X, 1e-5f,
-                        c.Item1 + ": _CoveredZones.X deve ser 0 para nunca gerar borda preta rasgada no peito/pescoço!");
+                    Assert.AreEqual(1f, assembler.LastAppliedShaderCoveredZones.X, 1e-5f,
+                        c.Item1 + ": _CoveredZones.X deve ser 1 (tronco interno via sat(2R-1), segunda pele tática anti-clipping)!");
+                    Assert.AreEqual(1f, assembler.LastAppliedShaderCoveredZones.Z, 1e-5f,
+                        c.Item1 + ": _CoveredZones.Z deve ser 1 (pernas com segunda pele tática anti-clipping)!");
                     Assert.AreEqual(0f, assembler.LastAppliedShaderCoveredZones.W, 1e-5f,
                         c.Item1 + ": _CoveredZones.W deve ser 0 para nunca pintar mancha preta no deltoide!");
                     Assert.IsTrue(assembler.TryGetActiveConformalFit(EquipmentSlot.Armor, out var armorFit),

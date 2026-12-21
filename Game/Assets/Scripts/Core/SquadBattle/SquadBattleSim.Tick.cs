@@ -100,17 +100,26 @@ namespace PlanetDiscover.Core.SquadBattle
             var u = SpawnUnitDef(def, b.Faction, b.Pos + toward * half, SquadEntityKind.Unit, null);
             Emit(new SquadEvent { Type = SquadEventType.TrainComplete, SourceId = u.Id, TargetId = b.Id, Faction = b.Faction, Text = def.NamePt, Point = u.Pos });
             RecomputeSupply();
-            if (b.HasRally)
+            if (u.IsWorker)
+            {
+                var rt = b.HasRally ? GetAlive(b.RallyTargetId) : null;
+                if (rt != null && rt.IsResource)
+                {
+                    IssueOrder(u, SquadOrder.Gather(rt.Id));
+                }
+                else
+                {
+                    var prefType = IsTerraNovaMode && (u.Id % 2 == 0) ? PlanetResourceType.OrganicMatter : PlanetResourceType.Minerals;
+                    var node = NearestResource(u.Pos, prefType, 40f) ?? NearestResource(u.Pos, PlanetResourceType.Minerals, 40f);
+                    if (node != null) IssueOrder(u, SquadOrder.Gather(node.Id));
+                    else if (b.HasRally) IssueOrder(u, SquadOrder.Move(b.RallyPoint));
+                }
+            }
+            else if (b.HasRally)
             {
                 var rt = GetAlive(b.RallyTargetId);
-                if (rt != null && rt.IsResource && u.IsWorker) IssueOrder(u, SquadOrder.Gather(rt.Id));
-                else if (rt != null && AreEnemies(u.Faction, rt.Faction) && !rt.IsResource) IssueOrder(u, SquadOrder.Attack(rt.Id));
-                else IssueOrder(u, u.IsWorker ? SquadOrder.Move(b.RallyPoint) : SquadOrder.AttackMove(b.RallyPoint));
-            }
-            else if (u.IsWorker)
-            {
-                var node = NearestResource(u.Pos, PlanetResourceType.Minerals, 30f);
-                if (node != null) IssueOrder(u, SquadOrder.Gather(node.Id));
+                if (rt != null && AreEnemies(u.Faction, rt.Faction) && !rt.IsResource) IssueOrder(u, SquadOrder.Attack(rt.Id));
+                else IssueOrder(u, SquadOrder.AttackMove(b.RallyPoint));
             }
             else if (IsPlanetaryConquestMode && !u.IsWorker)
             {
@@ -698,8 +707,8 @@ namespace PlanetDiscover.Core.SquadBattle
             var p = Player(w.Faction);
             int bonus = p.SumEffect(SquadUpgradeEffect.WorkerCarry)
                 + SquadStructureUpgradeRules.HarvesterCarryBonus(p.GetStructureLevel(SquadStructureBranch.MineRefinery));
-            int cap = (type == PlanetResourceType.Metals ? BaseCarryMetals : BaseCarryMinerals)
-                + (type == PlanetResourceType.Metals ? bonus / 2 : bonus);
+            int baseCap = type == PlanetResourceType.Metals ? BaseCarryMetals : type == PlanetResourceType.OrganicMatter ? BaseCarryOrganic : BaseCarryMinerals;
+            int cap = baseCap + (type == PlanetResourceType.Metals ? bonus / 2 : bonus);
             if (w.DefId == SquadConquestCatalog.ExpWorkerGolem)
                 cap = (int)Math.Round(cap * 1.5f);
             return cap;
@@ -717,9 +726,12 @@ namespace PlanetDiscover.Core.SquadBattle
                 {
                     var p = Player(w.Faction);
                     int amount = (int)Math.Round(w.Carry * p.IncomeMultiplier);
-                    if (w.CarryType == PlanetResourceType.Metals) { p.Metals += amount; p.MetalsGathered += amount; }
-                    else { p.Minerals += amount; p.MineralsGathered += amount; }
-                    Emit(new SquadEvent { Type = SquadEventType.ResourceDelivered, SourceId = w.Id, TargetId = drop.Id, Amount = amount, Faction = w.Faction, Point = drop.Pos });
+                    string resKind;
+                    if (w.CarryType == PlanetResourceType.Metals) { p.Metals += amount; p.MetalsGathered += amount; resKind = "metals"; }
+                    else if (w.CarryType == PlanetResourceType.OrganicMatter) { p.Organic += amount; p.OrganicGathered += amount; resKind = "organic"; }
+                    else { p.Minerals += amount; p.MineralsGathered += amount; resKind = "minerals"; }
+                    if (w.Faction == HumanFaction) TerraNovaTutorial?.NotifyResourceDelivered(w.CarryType, amount);
+                    Emit(new SquadEvent { Type = SquadEventType.ResourceDelivered, SourceId = w.Id, TargetId = drop.Id, Amount = amount, Faction = w.Faction, Point = drop.Pos, Text = resKind });
                     w.Carry = 0;
                     int back = w.GatherNodeId != 0 ? w.GatherNodeId : w.LastGatherNodeId;
                     if (w.Order.Type == SquadOrderType.ReturnCargo) { if (back != 0 && GetAlive(back) != null) BeginOrder(w, SquadOrder.Gather(back)); else CompleteOrder(w); }
@@ -932,7 +944,7 @@ namespace PlanetDiscover.Core.SquadBattle
             bool won = Winner == f;
             minerals = (won ? 120 : 30) + p.MineralsGathered / 20 + p.Kills * 2;
             metals = (won ? 80 : 20) + p.MetalsGathered / 10 + p.Kills;
-            organic = won ? 40 + Camps.FindAll(c => c.Cleared).Count * 15 : 10;
+            organic = (won ? 40 + Camps.FindAll(c => c.Cleared).Count * 15 : 10) + p.OrganicGathered / 15;
         }
     }
 }

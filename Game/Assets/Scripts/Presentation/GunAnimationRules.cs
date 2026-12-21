@@ -44,16 +44,18 @@ namespace PlanetDiscover.Presentation
         public const string BowCombatIdleClip = "Bow_Idle_Combate";
         public const string BowShootClip = "Bow_Shoot";
 
-        // ===== Combos de disparo (M2): 3 ataques básicos visualmente distintos por família, por gênero =====
-        // Passo 0 = clip Mixamo original do Mayke; passos 1/2 = variações autoradas no Blender (WeaponAnim_*).
-        public static readonly string[] RifleFireClips = new string[] { "Rifle_Fire", "WeaponAnim_Rifle_Burst_M", "WeaponAnim_Rifle_Snipe_M" };
-        public static readonly string[] RifleFemaleFireClips = new string[] { "Rifle_Fire", "WeaponAnim_Rifle_Burst_F", "WeaponAnim_Rifle_Snipe_F" };
-        public static readonly string[] PistolFireClips = new string[] { "Pistol_Fire", "WeaponAnim_Pistol_Snap_M", "WeaponAnim_Pistol_Fan_M" };
-        public static readonly string[] PistolFemaleFireClips = new string[] { "Pistol_Fire", "WeaponAnim_Pistol_Snap_F", "WeaponAnim_Pistol_Fan_F" };
-        public static readonly string[] DualPistolFireClips = new string[] { "DualPistol_Fire", "WeaponAnim_DualPistol_Cross_M", "WeaponAnim_DualPistol_Spin_M" };
-        public static readonly string[] DualPistolFemaleFireClips = new string[] { "DualPistol_Fire", "WeaponAnim_DualPistol_Cross_F", "WeaponAnim_DualPistol_Spin_F" };
-        public static readonly string[] BowShootClips = new string[] { "Bow_Shoot", "WeaponAnim_Bow_RapidShot_M", "WeaponAnim_Bow_PowerShot_M" };
-        public static readonly string[] BowFemaleShootClips = new string[] { "Bow_Shoot", "WeaponAnim_Bow_RapidShot_F", "WeaponAnim_Bow_PowerShot_F" };
+        public const string RifleRelaxedIdleClip = "Rifle_Idle_Espingarda";
+        public const string BowRelaxedIdleClip = "Longbow_Locomotion_Pack_standing idle 01";
+
+        // ===== Combos de disparo contínuos de 4 tiros (estilo Jhin): 0 -> 1 -> 2 -> 3 Finisher -> 0 =====
+        public static readonly string[] RifleFireClips = new string[] { "Rifle_Fire", "WeaponAnim_Rifle_Burst_M", "WeaponAnim_Rifle_Snipe_M", "WeaponAnim_Rifle_Finisher4_M" };
+        public static readonly string[] RifleFemaleFireClips = new string[] { "Rifle_Fire", "WeaponAnim_Rifle_Burst_F", "WeaponAnim_Rifle_Snipe_F", "WeaponAnim_Rifle_Finisher4_F" };
+        public static readonly string[] PistolFireClips = new string[] { "Pistol_Fire", "WeaponAnim_Pistol_Snap_M", "WeaponAnim_Pistol_Fan_M", "WeaponAnim_Pistol_Finisher4_M" };
+        public static readonly string[] PistolFemaleFireClips = new string[] { "Pistol_Fire", "WeaponAnim_Pistol_Snap_F", "WeaponAnim_Pistol_Fan_F", "WeaponAnim_Pistol_Finisher4_F" };
+        public static readonly string[] DualPistolFireClips = new string[] { "DualPistol_Fire", "WeaponAnim_DualPistol_Cross_M", "WeaponAnim_DualPistol_Spin_M", "WeaponAnim_DualPistol_Finisher4_M" };
+        public static readonly string[] DualPistolFemaleFireClips = new string[] { "DualPistol_Fire", "WeaponAnim_DualPistol_Cross_F", "WeaponAnim_DualPistol_Spin_F", "WeaponAnim_DualPistol_Finisher4_F" };
+        public static readonly string[] BowShootClips = new string[] { "Bow_Shoot", "WeaponAnim_Bow_RapidShot_M", "WeaponAnim_Bow_PowerShot_M", "Shooting Arrow" };
+        public static readonly string[] BowFemaleShootClips = new string[] { "Bow_Shoot", "WeaponAnim_Bow_RapidShot_F", "WeaponAnim_Bow_PowerShot_F", "Shooting Arrow" };
 
         /// <summary>Os 3 disparos básicos da família (por gênero); vazio se não for arma à distância.</summary>
         public static IReadOnlyList<string> GetFireComboClips(GunFamily f, bool isFemale)
@@ -123,11 +125,17 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>Idle relaxado (exploração) da família; null = mantém o idle normal do personagem.</summary>
+        /// <summary>Idle relaxado único por família de arma à distância (exploração); null apenas para GunFamily.None.</summary>
         public static string RelaxedIdleClip(GunFamily f)
         {
-            if (f == GunFamily.DualPistol) return DualPistolRelaxedIdleClip;
-            return IsGun(f) ? PistolRelaxedIdleClip : null;
+            switch (f)
+            {
+                case GunFamily.Pistol: return PistolRelaxedIdleClip;
+                case GunFamily.DualPistol: return DualPistolRelaxedIdleClip;
+                case GunFamily.Rifle: return RifleRelaxedIdleClip;
+                case GunFamily.Bow: return BowRelaxedIdleClip;
+                default: return null;
+            }
         }
 
         /// <summary>Clip de disparo do ataque básico; null se não for arma de fogo.</summary>

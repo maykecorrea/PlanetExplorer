@@ -231,47 +231,35 @@ namespace PlanetDiscover.Core.Cosmos
                     ActId = Act1Id,
                     ActNumber = 1,
                     CodeLabel = "ATO I",
-                    TitlePt = "Emboscada no Cinturão de Órion",
-                    TitleEn = "Ambush in the Orion Belt",
-                    SectorNamePt = "Cinturão de Órion · Fronteira ANU",
-                    SectorNameEn = "Orion Belt · ANU Frontier",
-                    BriefingPt = "Uma vanguarda de caças Arconte Foice do Vazio emboscou os batedores da Aliança ANU. Decole com sua frota montada no Hangar, coordene as ordens [F1]/[F2]/[F3] e rompa o cerco!",
-                    BriefingEn = "An Archon Void Scythe vanguard ambushed ANU scouts. Launch with your Hangar battle fleet, command [F1]/[F2]/[F3], and break the encirclement!",
-                    OpeningRadioSpeaker = "VALERIUS KORR · PONTE",
-                    OpeningRadioPt = "Atenção Frota ANU! Foices do Vazio saindo de dobra em 3... 2... 1! Formação de combate — protejam os flancos!",
-                    OpeningRadioEn = "Attention ANU Fleet! Void Scythes dropping out of warp in 3... 2... 1! Battle formation — guard the flanks!",
-                    VictoryRadioPt = "Setor de Órion limpo! Capturamos os esquemas da Foice do Vazio e da Fragata Astrolábio para o Estaleiro!",
-                    VictoryRadioEn = "Orion Sector clear! We captured Void Scythe and Astrolabe Frigate schematics for the Shipyard!",
+                    TitlePt = "Chegar até a Nave-Mãe",
+                    TitleEn = "Reach the MotherShip",
+                    SectorNamePt = "Corredor Orbital de Khar-Dûn · Rota da Nave-Mãe",
+                    SectorNameEn = "Khar-Dûn Orbital Corridor · MotherShip Route",
+                    BriefingPt = "Você escapou de Khar-Dûn no seu Caça de Batalha ANU-00. Com o apoio do esquadrão aliado que acabou de se materializar, destrua as naves inimigas à frente para liberar a rota e acoplar na Nave-Mãe!",
+                    BriefingEn = "You escaped Khar-Dûn in your ANU-00 Battle Fighter. With the allied squadron materializing beside you, destroy the hostile ships ahead to clear the route and dock at the MotherShip!",
+                    OpeningRadioSpeaker = "ESQUADRÃO ALIADO ANU",
+                    OpeningRadioPt = "Estamos aqui pra te apoiar, que a força da luz nos guie!",
+                    OpeningRadioEn = "We are here to support you, may the force of light guide us!",
+                    VictoryRadioPt = "Rota limpa! A Nave-Mãe Planetária foi revelada no radar — aproxime-se e acople para embarcar!",
+                    VictoryRadioEn = "Route clear! The Planetary MotherShip is now revealed on radar — approach and dock to board!",
                     RequiredPreviousActId = "",
                     RecommendedFleetSize = 2,
-                    RecommendedFleetPower = 1200,
+                    RecommendedFleetPower = 1000,
                     ArenaThemeHex = "#38E0FF",
                     InitialAlliedTeam = new List<CosmicStoryShipEntry>
                     {
-                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_solar_interceptor", Count = 2, StatScale = 0.95f },
-                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_astrolabe_frigate", Count = 1, StatScale = 1.0f }
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_solar_interceptor", Count = 3, StatScale = 0.90f }
                     },
                     Waves = new List<CosmicStoryWaveSpec>
                     {
                         new CosmicStoryWaveSpec
                         {
                             WaveIndex = 1,
-                            RadioWarningPt = "ONDA 1/2 — Esquadrão de Emboscada Foice do Vazio detectado!",
-                            RadioWarningEn = "WAVE 1/2 — Void Scythe Ambush Squadron detected!",
+                            RadioWarningPt = "ESQUADRÃO INIMIGO À FRENTE — Pela verdadeira vida, atacar!",
+                            RadioWarningEn = "HOSTILE SQUADRON AHEAD — For true life, attack!",
                             HostileShips = new List<CosmicStoryShipEntry>
                             {
-                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_void_scythe", Count = 4, StatScale = 0.90f }
-                            }
-                        },
-                        new CosmicStoryWaveSpec
-                        {
-                            WaveIndex = 2,
-                            RadioWarningPt = "ONDA 2/2 — Destróieres Lança-Relâmpago Arconte entrando na zona de tiro!",
-                            RadioWarningEn = "WAVE 2/2 — Archon Lightning Lance Destroyers entering firing range!",
-                            HostileShips = new List<CosmicStoryShipEntry>
-                            {
-                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_void_scythe", Count = 3, StatScale = 1.0f },
-                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_lightning_lance", Count = 2, StatScale = 1.05f, IsBoss = true, BossTitlePt = "Líder de Emboscada · Lança-Relâmpago", BossTitleEn = "Ambush Leader · Lightning Lance" }
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_void_scythe", Count = 5, StatScale = 0.92f }
                             }
                         }
                     },

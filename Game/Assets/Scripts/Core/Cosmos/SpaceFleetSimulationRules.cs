@@ -22,6 +22,14 @@ namespace PlanetDiscover.Core.Cosmos
         SiegeCruiser = 2
     }
 
+    /// <summary>IA multi-estado de voo espacial (substitui órbita infinita por passagens retas, curvas amplas e evasão ocasional).</summary>
+    public enum SpaceFlightAiManeuverState : byte
+    {
+        ApproachStraight = 0,
+        WideCurveTurn = 1,
+        OccasionalOrbitEvade = 2
+    }
+
     public struct SpaceFleetAgent
     {
         public CosmicVec3 Position;
@@ -41,6 +49,9 @@ namespace PlanetDiscover.Core.Cosmos
         public SpaceFleetShipClass ShipClass;
         public int TagId;
         public float SpecialSkillCooldown;
+        public SpaceFlightAiManeuverState AiState;
+        public float AiStateTimer;
+        public sbyte AiTurnSign;
         public byte Alive;
     }
 
@@ -105,9 +116,12 @@ namespace PlanetDiscover.Core.Cosmos
             CurrentOrder = order;
         }
 
+        /// <summary>Quando true (ex.: introdução do Ato 1 do Cosmos), naves voam em aproximação limpa sem abrir fogo.</summary>
+        public bool PauseCombatForIntro { get; set; }
+
         public void SetAlliedDamageBuff(float mult)
         {
-            _alliedDamageBuffMult = Math.Max(0.5f, Math.Min(3.0f, mult));
+            _alliedDamageBuffMult = Math.Max(0.25f, Math.Min(3.0f, mult));
         }
 
         public bool DamageAgent(int index, float amount, out bool killed)
@@ -198,13 +212,13 @@ namespace PlanetDiscover.Core.Cosmos
             switch (cls)
             {
                 case SpaceFleetShipClass.Frigate:
-                    hp = 950f; speed = 62f; turnDegPerSec = 42f; range = 950f; dmg = 26f; interval = 0.85f;
+                    hp = 1650f; speed = 40f; turnDegPerSec = 32f; range = 950f; dmg = 26f; interval = 0.90f;
                     break;
                 case SpaceFleetShipClass.SiegeCruiser:
-                    hp = 2600f; speed = 38f; turnDegPerSec = 20f; range = 1450f; dmg = 75f; interval = 1.90f;
+                    hp = 4500f; speed = 26f; turnDegPerSec = 16f; range = 1450f; dmg = 75f; interval = 1.95f;
                     break;
                 default:
-                    hp = 260f; speed = 112f; turnDegPerSec = 115f; range = 680f; dmg = 11f; interval = 0.42f;
+                    hp = 460f; speed = 66f; turnDegPerSec = 68f; range = 680f; dmg = 11f; interval = 0.48f;
                     break;
             }
         }
@@ -271,6 +285,9 @@ namespace PlanetDiscover.Core.Cosmos
                 ShipClass = shipClass,
                 TagId = tagId,
                 SpecialSkillCooldown = 4f + NextFloat01(ref seed) * 6f,
+                AiState = SpaceFlightAiManeuverState.ApproachStraight,
+                AiStateTimer = 3.2f + NextFloat01(ref seed) * 2.0f,
+                AiTurnSign = (sbyte)((idx & 1) == 0 ? 1 : -1),
                 Alive = 1
             };
 
@@ -434,16 +451,66 @@ namespace PlanetDiscover.Core.Cosmos
                         goalPos = mothershipPos;
                 }
 
-                // 2. Direção + Break-Off tangencial (< 95m) para dogfight fluido sem choque frontal
+                // 2. IA Multi-Estado de Dogfight (ApproachStraight -> WideCurveTurn -> OccasionalOrbitEvade; sem órbita infinita!)
                 CosmicVec3 toGoal = Sub(goalPos, self.Position);
                 float distToGoal = toGoal.Magnitude;
-                CosmicVec3 desiredDir = distToGoal > 0.1f ? Scale(toGoal, 1f / distToGoal) : self.Forward;
+                CosmicVec3 toGoalDir = distToGoal > 0.1f ? Scale(toGoal, 1f / distToGoal) : self.Forward;
+                CosmicVec3 desiredDir = toGoalDir;
 
-                if (hasCombatTarget && distToGoal < BreakOffRadiusMeters)
+                if (self.AiTurnSign == 0) self.AiTurnSign = (sbyte)((i & 1) == 0 ? 1 : -1);
+
+                if (hasCombatTarget)
                 {
-                    CosmicVec3 tangent = Cross(desiredDir, new CosmicVec3(0f, 1f, 0f));
-                    tangent = tangent.SqrMagnitude > 0.0001f ? tangent.Normalized : new CosmicVec3(1f, 0f, 0f);
-                    desiredDir = Add(tangent, new CosmicVec3(0f, 0.25f, 0f)).Normalized;
+                    self.AiStateTimer -= safeDt;
+                    CosmicVec3 lateral = Cross(toGoalDir, new CosmicVec3(0f, 1f, 0f));
+                    lateral = lateral.SqrMagnitude > 0.0001f ? lateral.Normalized : new CosmicVec3(1f, 0f, 0f);
+                    float sign = self.AiTurnSign;
+
+                    if (self.AiState == SpaceFlightAiManeuverState.ApproachStraight)
+                    {
+                        // Passagem de ataque reta e legível em direção ao alvo
+                        desiredDir = toGoalDir;
+                        if (distToGoal < BreakOffRadiusMeters || self.AiStateTimer <= 0f)
+                        {
+                            float roll = NextFloat01(ref rng);
+                            if (NextFloat01(ref rng) < 0.45f) self.AiTurnSign = (sbyte)(-self.AiTurnSign);
+                            if (roll < 0.22f && distToGoal < BreakOffRadiusMeters * 2.2f)
+                            {
+                                self.AiState = SpaceFlightAiManeuverState.OccasionalOrbitEvade;
+                                self.AiStateTimer = 1.8f + NextFloat01(ref rng) * 0.9f;
+                            }
+                            else
+                            {
+                                self.AiState = SpaceFlightAiManeuverState.WideCurveTurn;
+                                self.AiStateTimer = 2.8f + NextFloat01(ref rng) * 1.4f;
+                            }
+                        }
+                    }
+                    else if (self.AiState == SpaceFlightAiManeuverState.WideCurveTurn)
+                    {
+                        // Curva ampla e suave para reposicionar o próximo ataque frontal
+                        CosmicVec3 wideDir = Add(
+                            Add(Scale(toGoalDir, -0.30f), Scale(lateral, sign * 0.92f)),
+                            new CosmicVec3(0f, 0.14f * sign, 0f));
+                        desiredDir = wideDir.SqrMagnitude > 0.0001f ? wideDir.Normalized : lateral;
+                        if (self.AiStateTimer <= 0f || distToGoal > BreakOffRadiusMeters * 3.8f)
+                        {
+                            self.AiState = SpaceFlightAiManeuverState.ApproachStraight;
+                            self.AiStateTimer = 3.6f + NextFloat01(ref rng) * 2.0f;
+                        }
+                    }
+                    else // OccasionalOrbitEvade (breve arco evasivo ocasional, nunca trava em órbita eterna)
+                    {
+                        CosmicVec3 evadeDir = Add(
+                            Add(Scale(lateral, sign * 0.88f), Scale(toGoalDir, 0.20f)),
+                            new CosmicVec3(0f, 0.24f * sign, 0f));
+                        desiredDir = evadeDir.SqrMagnitude > 0.0001f ? evadeDir.Normalized : lateral;
+                        if (self.AiStateTimer <= 0f || distToGoal > BreakOffRadiusMeters * 2.6f)
+                        {
+                            self.AiState = SpaceFlightAiManeuverState.ApproachStraight;
+                            self.AiStateTimer = 3.4f + NextFloat01(ref rng) * 1.8f;
+                        }
+                    }
                 }
 
                 // 3. Separação Boids (anéis próximo/médio) + Evasão Keep-Out do planeta mais próximo
@@ -472,8 +539,8 @@ namespace PlanetDiscover.Core.Cosmos
                 self.Velocity = Scale(self.Forward, self.CruiseSpeed);
                 self.Position = Add(self.Position, Scale(self.Velocity, safeDt));
 
-                // 5. Disparo hitscan em cone de 18° com dispersão sutil
-                if (hasCombatTarget && self.FireCooldown <= 0f && _shotCount < _shots.Length)
+                // 5. Disparo hitscan em cone de 18° com dispersão sutil (pausado durante a introdução cinemática do Ato 1)
+                if (!PauseCombatForIntro && hasCombatTarget && self.FireCooldown <= 0f && _shotCount < _shots.Length)
                 {
                     CosmicVec3 toVictim = Sub(combatTargetPos, self.Position);
                     float victimDist = toVictim.Magnitude;

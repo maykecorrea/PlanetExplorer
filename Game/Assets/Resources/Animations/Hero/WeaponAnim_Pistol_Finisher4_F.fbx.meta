@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 23386abde7d5da0c3a3ccef19c066512
+guid: b54bc4f853ce2e14d00111faac6158fa
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
@@ -32,19 +32,19 @@ ModelImporter:
     extraUserProperties: []
     clipAnimations:
     - serializedVersion: 16
-      name: mixamo.com
-      takeName: mixamo.com
+      name: Scene
+      takeName: Scene
       internalID: -203655887218126122
-      firstFrame: 0
-      lastFrame: 344
+      firstFrame: 1
+      lastFrame: 35
       wrapMode: 0
       orientationOffsetY: 0
       level: 0
       cycleOffset: 0
       loop: 0
       hasAdditiveReferencePose: 0
-      loopTime: 1
-      loopBlend: 1
+      loopTime: 0
+      loopBlend: 0
       loopBlendOrientation: 1
       loopBlendPositionY: 1
       loopBlendPositionXZ: 0

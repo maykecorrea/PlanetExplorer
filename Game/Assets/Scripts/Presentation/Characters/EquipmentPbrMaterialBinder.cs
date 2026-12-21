@@ -407,6 +407,11 @@ namespace PlanetDiscover.Presentation.Characters
                 mat.EnableKeyword("_NORMALMAP");
             }
 
+            if (mat.HasProperty("_OcclusionStrength"))
+            {
+                mat.SetFloat("_OcclusionStrength", 0.90f);
+            }
+
             if (emissive != null && emissionIntensity > 0.01f && mat.HasProperty("_EmissionMap"))
             {
                 mat.SetTexture("_EmissionMap", emissive);

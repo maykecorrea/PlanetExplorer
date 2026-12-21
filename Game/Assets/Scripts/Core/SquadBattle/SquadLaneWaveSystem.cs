@@ -92,6 +92,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 var fac = (SquadFaction)f;
                 var p = sim.Player(fac);
                 if (p.Defeated || !p.WaveConfig.AutoWavesEnabled) continue;
+                if (fac == SquadFaction.Void && sim.TerraNovaTutorial != null && sim.TerraNovaTutorial.ShouldHoldEnemyWaves) continue;
 
                 p.WaveConfig.WaveTimer -= dt;
                 if (p.WaveConfig.WaveTimer > 0f) continue;

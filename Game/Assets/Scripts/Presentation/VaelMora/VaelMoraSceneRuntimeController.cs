@@ -2118,8 +2118,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 if (Progress != null && Progress.Chapter02Completed && Session.Journey != null)
                 {
-                    Session.Journey.Chapter02Completed = true;
-                    Session.Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
+                    Session.Journey.OnPlanet2DestinyCrystalObtained();
                     startDwarfMission = Session.Journey.IsDwarfForgeMissionActive;
                 }
 

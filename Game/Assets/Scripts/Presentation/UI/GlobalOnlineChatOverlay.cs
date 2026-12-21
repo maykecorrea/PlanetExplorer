@@ -20,7 +20,7 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public sealed class GlobalOnlineChatOverlay : MonoBehaviour
     {
-        public const int OverlaySortingOrder = 9840;
+        public const int OverlaySortingOrder = 9920;
         public const string StyleSheetResource = "UI/GlobalOnlineChatAndClans";
         private const string ChatTypingOwner = "GlobalOnlineChatInput";
         private const string ChatDraggingOwner = "GlobalOnlineChatDragging";
@@ -632,6 +632,10 @@ namespace PlanetDiscover.Presentation.UI
             if (_collapsed)
             {
                 _dock.EnableInClassList("pd-chat-dock--active", false);
+                _dock.style.backgroundColor = Color.clear;
+                _dock.style.borderTopWidth = 0f; _dock.style.borderBottomWidth = 0f;
+                _dock.style.borderLeftWidth = 0f; _dock.style.borderRightWidth = 0f;
+                _dock.style.overflow = Overflow.Visible;
                 _dock.pickingMode = PickingMode.Position;
                 if (_miniLauncherBtn != null)
                     _miniLauncherBtn.style.opacity = _miniLauncherAlpha;
@@ -640,6 +644,17 @@ namespace PlanetDiscover.Presentation.UI
 
             bool engaged = _isPointerOverDock || _isInputFocused || _isDragging || IsTutorialOpen;
             _dock.EnableInClassList("pd-chat-dock--active", engaged && _chromeAlpha > 0.15f);
+
+            // Fundo escuro semi-opaco + máscara de recorte para barras de vida inimigas (ex.: Foice do Vazio) nunca vazarem por trás do texto
+            float visAlpha = Mathf.Clamp01(Mathf.Max(_chromeAlpha, _feedAlpha));
+            _dock.style.overflow = Overflow.Hidden;
+            _dock.style.backgroundColor = new Color(0.025f, 0.055f, 0.115f, 0.90f * visAlpha);
+            float bw = visAlpha > 0.08f ? 1f : 0f;
+            Color bCol = new Color(0.24f, 0.78f, 1.00f, 0.36f * visAlpha);
+            _dock.style.borderTopWidth = bw; _dock.style.borderBottomWidth = bw;
+            _dock.style.borderLeftWidth = bw; _dock.style.borderRightWidth = bw;
+            _dock.style.borderTopColor = bCol; _dock.style.borderBottomColor = bCol;
+            _dock.style.borderLeftColor = bCol; _dock.style.borderRightColor = bCol;
 
             if (_header != null)
             {
@@ -691,7 +706,9 @@ namespace PlanetDiscover.Presentation.UI
                 || ClanManagementModalPanel.IsAnyOpen
                 || SaveLoadAlertModal.IsAnyOpen
                 || PotionActivationAlertModal.IsAnyOpen
-                || DwarfMerchantAndBlacksmithModal.IsAnyOpen;
+                || DwarfMerchantAndBlacksmithModal.IsAnyOpen
+                || HangarShipSelectModalView.IsAnyOpen
+                || ShipEquipmentModalView.IsAnyOpen;
             _dock.style.display = blockedByOverlay ? DisplayStyle.None : DisplayStyle.Flex;
             if (blockedByOverlay)
             {

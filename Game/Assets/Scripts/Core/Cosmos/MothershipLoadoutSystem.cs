@@ -1099,11 +1099,20 @@ namespace PlanetDiscover.Core.Cosmos
         /// </summary>
         public static void EnsureStarterModulesIfEmpty(MothershipLoadoutState loadout, InventorySystem inv)
         {
-            if (loadout == null || inv == null || loadout.StarterModulesGranted)
+            if (loadout == null || inv == null)
                 return;
 
+            bool hasAnyShipGear = loadout.HasAnyEquipped() || GetExclusiveShipItemsInInventory(inv, null).Count > 0;
+            if (loadout.StarterModulesGranted)
+            {
+                // Segurança anti-softlock: garante ao menos 1 item inicial da nave se o jogador estiver zerado
+                if (!hasAnyShipGear)
+                    inv.AddItem("ship_wpn_twin_laser", 1);
+                return;
+            }
+
             loadout.StarterModulesGranted = true;
-            if (loadout.HasAnyEquipped() || GetExclusiveShipItemsInInventory(inv, null).Count > 0)
+            if (hasAnyShipGear)
                 return;
 
             inv.AddItem("ship_wpn_twin_laser", 1);

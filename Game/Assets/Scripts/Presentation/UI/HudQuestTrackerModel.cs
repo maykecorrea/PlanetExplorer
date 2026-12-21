@@ -293,7 +293,56 @@ namespace PlanetDiscover.Presentation.UI
                 return entry;
             }
 
+            // Ato 1 do Cosmos (Passo 2): Chegar até a Nave-Mãe
+            if (phase1Completed && session.Journey != null && session.Journey.IsCosmicAct01Pending)
+            {
+                entry.SourceId = "cosmic_act01_reach_mothership";
+                entry.CategoryTag = "HISTÓRIA · ATO I COSMOS";
+                entry.Title = "Ato 1 do Cosmos: Chegar até a Nave-Mãe";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "Destrua o bloqueio inimigo com seu Caça ANU-00 e acople na Nave-Mãe Planetária.";
+                return entry;
+            }
+
+            // Missão Principal da Nave-Mãe (Passo 4): Explorar os 4 Módulos (5 etapas)
+            if (phase1Completed && session.Journey != null && session.Journey.IsMotherShipExploreQuestActive)
+            {
+                entry.SourceId = "mothership_explore_4_modules";
+                entry.CategoryTag = "HISTÓRIA · NAVE-MÃE";
+                entry.Title = "Nave-Mãe: Explorar os 4 Módulos";
+                entry.Current = session.Journey.MotherShipExploreCompletedCount;
+                entry.Required = 5;
+                entry.Objective = session.Journey.GetMotherShipExploreQuestObjectivePt();
+                return entry;
+            }
+
+            // Passo 5: Nave-Mãe concluída -> Chegar ao 2º Planeta (Vael-Mora)
             bool chapter02Completed = session.Journey != null && session.Journey.Chapter02Completed;
+            if (phase1Completed && !chapter02Completed && session.Journey != null && session.Journey.Planet2Discovered
+                && string.IsNullOrWhiteSpace(session.VaelMoraProgressSerialized))
+            {
+                entry.SourceId = "travel_to_planet2_vaelmora";
+                entry.CategoryTag = "HISTÓRIA · CAP. II";
+                entry.Title = "Chegar ao 2º Planeta: Vael-Mora";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "Vael-Mora foi revelado no Radar! Navegue no espaço e pouse no 2º Planeta para buscar o 2º Cristal do Destino.";
+                return entry;
+            }
+
+            // Passo 6 -> Passo 7: 2º Cristal do Destino obtido -> Missão Terra Nova (Batalha de Esquadrão)
+            if (chapter02Completed && session.Journey != null && session.Journey.TerraNovaMissionUnlocked
+                && !session.Journey.FirstPlanetConquered)
+            {
+                entry.SourceId = "terra_nova_squad_mission";
+                entry.CategoryTag = "HISTÓRIA · TERRA NOVA";
+                entry.Title = "Terra Nova: Batalha de Esquadrão";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "2º Cristal do Destino obtido! Terra Nova foi revelada no Radar — voe até lá para iniciar a conquista!";
+                return entry;
+            }
             if (!chapter02Completed && !string.IsNullOrWhiteSpace(session.VaelMoraProgressSerialized))
             {
                 var vm = VaelMoraProgress.FromSaveString(session.VaelMoraProgressSerialized);

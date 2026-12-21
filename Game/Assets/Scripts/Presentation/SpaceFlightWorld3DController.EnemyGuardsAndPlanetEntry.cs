@@ -92,6 +92,9 @@ namespace PlanetDiscover.Presentation
             public float RespawnTimer;
             public bool IsChasing;
             public bool IsAlive = true;
+            public SpaceFlightAiManeuverState AiState = SpaceFlightAiManeuverState.ApproachStraight;
+            public float AiStateTimer = 3.5f;
+            public float AiTurnSign = 1f;
         }
 
         private sealed class SpaceLaserBolt
@@ -1012,8 +1015,9 @@ namespace PlanetDiscover.Presentation
             string rolePt = isBoss ? "★ CAPITÂNIA" : (variant == 1 ? "PESADA" : (variant == 2 ? "SNIPER" : "CAÇA"));
             string roleEn = isBoss ? "★ FLAGSHIP" : (variant == 1 ? "HEAVY" : (variant == 2 ? "SNIPER" : "FIGHTER"));
 
-            float maxHp = isBoss ? 240f : (variant == 1 ? 105f : 62f);
-            float maxShield = isBoss ? 140f : (variant == 1 ? 45f : 0f);
+            // HP aumentado (+80%) para dogfights táticos e satisfatórios
+            float maxHp = isBoss ? 430f : (variant == 1 ? 190f : 112f);
+            float maxShield = isBoss ? 220f : (variant == 1 ? 75f : 0f);
 
             _enemyGuards.Add(new EnemyGuardShip
             {
@@ -1040,7 +1044,10 @@ namespace PlanetDiscover.Presentation
                 MaxShield = maxShield,
                 FireCooldown = 1.2f + (float)_enemyPatrolRng.NextDouble() * 1.2f,
                 RespawnTimer = 0f,
-                IsAlive = true
+                IsAlive = true,
+                AiState = SpaceFlightAiManeuverState.ApproachStraight,
+                AiStateTimer = 3.0f + (float)_enemyPatrolRng.NextDouble() * 2.0f,
+                AiTurnSign = (slotIndex % 2 == 0) ? 1f : -1f
             });
         }
 
@@ -1354,24 +1361,70 @@ namespace PlanetDiscover.Presentation
                 float guardAltOwn = PlanetOrbitZoneRules.Altitude(Vector3.Distance(prevPos, planetPos), surfR);
                 // Guardiãs do planeta engajam quando a nave do jogador entra no raio de alerta do SEU planeta
                 // (superfície + 1500 m), perseguem e atacam; soltam na trela ( +2100 m), na dobra e voltam à órbita.
-                guard.IsChasing = SpaceGuardAggroRules.ShouldEngage(
+                guard.IsChasing = !IsCosmicAct1IntroPaused && SpaceGuardAggroRules.ShouldEngage(
                     guard.IsChasing, playerAltOwn, guardAltOwn,
                     PhysicsWorld.Ship.WarpActive, _enemyReacquireCooldown, _spawnGraceTimer);
 
                 if (guard.IsChasing)
                 {
                     Vector3 toPlayer = playerPos - guard.Root.position;
-                    Vector3 dir = toPlayer.sqrMagnitude > 0.01f ? toPlayer.normalized : guard.Root.forward;
-                    Quaternion targetRot = Quaternion.LookRotation(dir, Vector3.up);
-                    guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, targetRot, Mathf.Clamp01(dt * 4.5f));
+                    Vector3 toPlayerDir = toPlayer.sqrMagnitude > 0.01f ? toPlayer.normalized : guard.Root.forward;
+                    Vector3 lateral = Vector3.Cross(toPlayerDir, Vector3.up);
+                    if (lateral.sqrMagnitude < 0.001f) lateral = Vector3.right;
+                    else lateral.Normalize();
 
-                    float desiredStandOff = guard.IsBoss ? 34f : 25f;
-                    float chaseSpd = SpaceGuardAggroRules.PursuitSpeed(guard.IsBoss, distToPlayer);
-                    if (distToPlayer > desiredStandOff)
-                        guard.Root.position += guard.Root.forward * (chaseSpd * dt);
-                    else
-                        guard.Root.position += guard.Root.right * ((guard.IsBoss ? 13f : 18f) * dt);
+                    guard.AiStateTimer -= dt;
+                    float breakOffDist = guard.IsBoss ? 58f : 42f;
+                    Vector3 desiredFlyDir = toPlayerDir;
+                    float speedMult = 1.0f;
 
+                    if (guard.AiState == SpaceFlightAiManeuverState.ApproachStraight)
+                    {
+                        desiredFlyDir = toPlayerDir;
+                        if (distToPlayer < breakOffDist || guard.AiStateTimer <= 0f)
+                        {
+                            double roll = _enemyPatrolRng.NextDouble();
+                            if (_enemyPatrolRng.NextDouble() < 0.45) guard.AiTurnSign = -guard.AiTurnSign;
+                            if (roll < 0.22 && distToPlayer < breakOffDist * 2.2f)
+                            {
+                                guard.AiState = SpaceFlightAiManeuverState.OccasionalOrbitEvade;
+                                guard.AiStateTimer = 1.8f + (float)_enemyPatrolRng.NextDouble() * 0.9f;
+                            }
+                            else
+                            {
+                                guard.AiState = SpaceFlightAiManeuverState.WideCurveTurn;
+                                guard.AiStateTimer = 2.8f + (float)_enemyPatrolRng.NextDouble() * 1.4f;
+                            }
+                        }
+                    }
+                    else if (guard.AiState == SpaceFlightAiManeuverState.WideCurveTurn)
+                    {
+                        desiredFlyDir = (-toPlayerDir * 0.30f + lateral * (guard.AiTurnSign * 0.92f) + Vector3.up * (0.12f * guard.AiTurnSign)).normalized;
+                        speedMult = 0.88f;
+                        if (guard.AiStateTimer <= 0f || distToPlayer > breakOffDist * 3.8f)
+                        {
+                            guard.AiState = SpaceFlightAiManeuverState.ApproachStraight;
+                            guard.AiStateTimer = 3.5f + (float)_enemyPatrolRng.NextDouble() * 1.8f;
+                        }
+                    }
+                    else // OccasionalOrbitEvade (breve arco evasivo ocasional — nunca orbita eternamente)
+                    {
+                        desiredFlyDir = (lateral * (guard.AiTurnSign * 0.85f) + toPlayerDir * 0.25f + Vector3.up * (0.20f * guard.AiTurnSign)).normalized;
+                        speedMult = 0.82f;
+                        if (guard.AiStateTimer <= 0f || distToPlayer > breakOffDist * 2.6f)
+                        {
+                            guard.AiState = SpaceFlightAiManeuverState.ApproachStraight;
+                            guard.AiStateTimer = 3.4f + (float)_enemyPatrolRng.NextDouble() * 1.6f;
+                        }
+                    }
+
+                    Quaternion targetRot = Quaternion.LookRotation(desiredFlyDir, Vector3.up);
+                    guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, targetRot, Mathf.Clamp01(dt * 2.8f));
+
+                    float chaseSpd = SpaceGuardAggroRules.PursuitSpeed(guard.IsBoss, distToPlayer) * speedMult;
+                    guard.Root.position += guard.Root.forward * (chaseSpd * dt);
+
+                    Vector3 dir = toPlayerDir;
                     guard.FireCooldown -= dt;
                     if (guard.FireCooldown <= 0f && distToPlayer <= fireRange)
                     {

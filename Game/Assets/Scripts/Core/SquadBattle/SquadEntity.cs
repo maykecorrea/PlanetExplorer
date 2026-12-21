@@ -205,6 +205,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public SquadFaction Faction;
         public int Minerals;
         public int Metals;
+        public int Organic;
         public int SupplyUsed;
         public int SupplyCap;
         public bool Defeated;
@@ -212,6 +213,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public int Losses;
         public int MineralsGathered;
         public int MetalsGathered;
+        public int OrganicGathered;
         public float IncomeMultiplier = 1f;
         public readonly Dictionary<string, int> UpgradeLevels = new Dictionary<string, int>(StringComparer.Ordinal);
         public readonly HashSet<string> ResearchInProgress = new HashSet<string>(StringComparer.Ordinal);

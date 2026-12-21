@@ -1406,10 +1406,15 @@ namespace PlanetDiscover.Presentation
                 Vector3 s = targetScale * pistolScale;
                 if (isLeftHand) s.x = -Mathf.Abs(s.x);
                 inst.transform.localScale = s;
+                // Calibração anatômica verificada no Blender com FBX real (w1r_t1_pistola_pulso) + 30 ossos de dedos:
+                // encaixa o cabo/coronha no centro da palma fechada (médio/anelar/mindinho abraçando o cabo, indicador no gatilho, polegar lateral).
+                float px = isFemaleFrame ? 0.078f : 0.095f;
+                float py = isFemaleFrame ? 0.098f : 0.118f;
+                float pz = isFemaleFrame ? 0.020f : 0.022f;
                 inst.transform.localPosition = new Vector3(
-                    (isLeftHand ? 0.010f : -0.010f) * invX * rootScale,
-                    0.046f * invY * rootScale,
-                    0.032f * invZ * rootScale);
+                    (isLeftHand ? px : -px) * invX * rootScale,
+                    py * invY * rootScale,
+                    pz * invZ * rootScale);
                 // v107: cano (+Y) ao longo dos dedos, mas com a coronha descendo pelo mindinho e o ferrolho do lado do polegar.
                 // Identidade deixava a coronha virada para o polegar = pistola de cabeça para baixo na mão (auditoria Blender).
                 inst.transform.localRotation = WeaponHandOrientationRules.ResolveHandRotation(isFirearm: true, isLeftHand);

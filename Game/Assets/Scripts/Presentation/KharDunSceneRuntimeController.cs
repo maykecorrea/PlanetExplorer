@@ -5903,6 +5903,27 @@ namespace PlanetDiscover.Presentation
             LoadMotherShipScene();
         }
 
+        private void LaunchCosmicAct1FromPhase1()
+        {
+            SharedPhase1Session = Session;
+            if (Session != null)
+            {
+                Session.PendingCosmicStoryActId = PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act1Id;
+                Session.LaunchIntoSpaceFlight3D();
+                Session.CurrentSaveLocationLabel = "Ato 1 do Cosmos — Rota da Nave-Mãe";
+            }
+            GameBootstrapController.PendingCrossScenePlanetResume = true;
+            GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = true;
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+            {
+                MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "cosmic_universe_map", Session);
+            }
+            else
+            {
+                LoadMotherShipScene();
+            }
+        }
+
         private void LoadMotherShipScene()
         {
             SharedPhase1Session = Session;
@@ -6427,11 +6448,11 @@ namespace PlanetDiscover.Presentation
             SlowMoDilemmaOverlay?.UpdateEvacuationCountdownHud(false, 0f);
             if (Session?.CenarioCBossDilemma != null && Session.CenarioCBossDilemma.MustBacktrackThroughEntry)
                 Session.Chapter01Trilogy?.CompleteBacktrackAndFinishPhase1(Session.CenarioCBossDilemma);
-            var shipRes = Session != null ? Session.CompleteCenarioCBacktrackEscapeToShip() : ActionResult.Success("FASE 1 CONCLUÍDA! Embarcando na Nave-Mãe...");
+            var shipRes = Session != null ? Session.CompleteCenarioCBacktrackEscapeToShip() : ActionResult.Success("FASE 1 CONCLUÍDA! Decolando no Caça ANU-00 para o Ato 1 do Cosmos!");
             SharedPhase1Session = Session;
             SyncSceneVisualsWithProgress();
-            ShowToast(shipRes.Ok ? shipRes.Message : "FASE 1 CONCLUÍDA! Embarcando na Nave-Mãe...");
-            LoadMotherShipScene();
+            ShowToast(shipRes.Ok ? shipRes.Message : "FASE 1 CONCLUÍDA! Decolando no Caça ANU-00 para o Ato 1 do Cosmos!");
+            LaunchCosmicAct1FromPhase1();
         }
 
         private void HandleCenarioCCollapseTimedOutDeath()

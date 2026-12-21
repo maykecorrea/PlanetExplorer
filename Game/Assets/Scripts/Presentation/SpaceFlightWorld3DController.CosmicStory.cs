@@ -37,11 +37,29 @@ namespace PlanetDiscover.Presentation
         public event Action<CosmicStoryActDefinition> OnCosmicStoryBattleStarted;
         public event Action<bool, CosmicStoryCompletionResult> OnCosmicStoryBattleEnded;
         public event Action<string, string, string> OnCommanderRadioTransmission;
+        public event Action OnRadarDiscoveryChanged;
+
+        /// <summary>True durante a abertura cinematográfica do Ato 1 do Cosmos (câmera limpa -> Modal Missão 1 -> materialização -> diálogo).</summary>
+        public bool IsCosmicAct1IntroPaused { get; private set; }
+
+        private sealed class WarpMaterializeEntry
+        {
+            public Transform ShipTransform;
+            public Vector3 TargetScale;
+            public GameObject BeamGo;
+            public Material BeamMat;
+            public float Elapsed;
+            public float Duration;
+        }
 
         private readonly List<int> _storyBossAgentIndices = new List<int>(4);
+        private readonly List<WarpMaterializeEntry> _activeWarpMaterializations = new List<WarpMaterializeEntry>(8);
         private float _storyWaveTransitionTimer;
         private int _storyLastAliveHostiles;
         private Vector3 _storyArenaCenterLocal;
+        private float _act1CameraSettleTimer = -1f;
+        private bool _act1WaitingForModal;
+        private PlanetDiscover.Presentation.UI.CosmicAct1IntroOverlay _act1IntroOverlay;
 
         public void PushCommanderRadio(string speaker, string message, string accentHex = "#38E0FF", float duration = 6.5f)
         {
@@ -52,9 +70,250 @@ namespace PlanetDiscover.Presentation
             OnCommanderRadioTransmission?.Invoke(LastRadioSpeaker, LastRadioMessage, LastRadioAccentHex);
         }
 
+        /// <summary>
+        /// Sequência reconstruída oficial do Ato 1 do Cosmos ("Chegar até a Nave-Mãe"):
+        /// 1) Câmera limpa na nave Caça ANU-00 (sem spawns aleatórios e sem aggro);
+        /// 2) Modal emoldurado da Missão 1;
+        /// 3) Ao confirmar: materialização VFX dos aliados + aproximação frontal inimiga + diálogo formatado no espaço;
+        /// 4) No instante em que o herói termina "Pela verdadeira vida, atacar!", o combate começa!
+        /// </summary>
+        public bool BeginCosmicAct1IntroSequence()
+        {
+            if (_worldRoot == null || PhysicsWorld?.Ship == null) return false;
+            var act = CosmicStoryCampaignCatalog.GetAct(CosmicStoryCampaignCatalog.Act1Id);
+            if (act == null) return false;
+
+            IsCosmicAct1IntroPaused = true;
+            IsCosmicStoryBattleActive = true;
+            ActiveCosmicStoryAct = act;
+            CosmicStoryCurrentWave = 0;
+            CosmicStoryEnemiesDestroyed = 0;
+            CosmicStoryTotalEnemiesInAct = CosmicStoryCampaignCatalog.GetTotalHostileShipsInAct(act);
+            CosmicStoryBattleResolved = false;
+            CosmicStoryVictory = false;
+            CosmicStoryBossAlive = false;
+            CosmicStoryActiveBossName = "";
+            CosmicStoryActiveBossHpNormalized = 0f;
+            _storyBossAgentIndices.Clear();
+            _storyWaveTransitionTimer = 0f;
+            CleanupWarpMaterializations();
+
+            SyncMothershipStatsToPhysics(refillVitals: true);
+            ActiveUniqueSkills.ResetRuntimeTimers();
+
+            // Limpa qualquer frota aleatória e prepara arena limpa do Ato 1
+            ClearFleetBattleResources();
+            _fleetEngine = new SpaceFleetSimulationEngine(MaxFleetAgentsCapacity, MaxInstancedFleetBoltsPerFaction);
+            _fleetEngine.SetTacticalOrder(SpaceFleetTacticalOrder.FreeBreakOrbit_F3);
+            _fleetEngine.PauseCombatForIntro = true;
+            _fleetEngine.SetAlliedDamageBuff(0.45f); // Aliados apoiam sem roubar todas as kills do jogador
+
+            var rootGo = new GameObject("OrbitalFleetBattleRoot");
+            _fleetRoot = rootGo.transform;
+            _fleetRoot.SetParent(_worldRoot, false);
+            _fleetRoot.localPosition = Vector3.zero;
+            EnsureFleetInstancedLaserResources();
+
+            _storyArenaCenterLocal = new Vector3(
+                PhysicsWorld.Ship.Position.X,
+                PhysicsWorld.Ship.Position.Y,
+                PhysicsWorld.Ship.Position.Z);
+
+            if (_session?.CosmicStory != null)
+                _session.CosmicStory.ActiveActId = act.ActId;
+
+            // Abre a câmera limpa primeiro por 0.65s antes de exibir o modal emoldurado da Missão 1
+            _act1CameraSettleTimer = 0.65f;
+            _act1WaitingForModal = true;
+            ApplyJetFlightCursorLock(wantLocked: false);
+            return true;
+        }
+
+        private void OnAct1Mission1ModalAccepted()
+        {
+            _act1WaitingForModal = false;
+            if (!IsCosmicStoryBattleActive || ActiveCosmicStoryAct == null || _fleetEngine == null || PhysicsWorld?.Ship == null)
+            {
+                IsCosmicAct1IntroPaused = false;
+                return;
+            }
+
+            Vector3 shipLocal = new Vector3(PhysicsWorld.Ship.Position.X, PhysicsWorld.Ship.Position.Y, PhysicsWorld.Ship.Position.Z);
+            Vector3 fwd = _shipRoot != null ? _shipRoot.transform.forward : Vector3.forward;
+            Vector3 right = _shipRoot != null ? _shipRoot.transform.right : Vector3.right;
+            _storyArenaCenterLocal = shipLocal;
+
+            // 1. Materializa caças aliados ao lado do jogador com VFX de teletransporte/materialização!
+            int allyIdx = 0;
+            if (ActiveCosmicStoryAct.InitialAlliedTeam != null)
+            {
+                for (int i = 0; i < ActiveCosmicStoryAct.InitialAlliedTeam.Count; i++)
+                {
+                    var entry = ActiveCosmicStoryAct.InitialAlliedTeam[i];
+                    if (entry == null) continue;
+                    for (int c = 0; c < entry.Count; c++)
+                    {
+                        float side = (allyIdx % 2 == 0) ? -1f : 1f;
+                        int rank = allyIdx / 2;
+                        Vector3 pos = shipLocal + right * (side * (48f + rank * 32f)) + fwd * (18f - rank * 20f) + Vector3.up * (((allyIdx % 3) - 1) * 10f);
+                        int prevCount = _fleetShipObjects.Count;
+                        int agentIdx = SpawnArmadaFleetShip(
+                            SpaceFleetFaction.AlliedAnu,
+                            entry.ShipCatalogId,
+                            pos,
+                            statScale: entry.StatScale,
+                            isPlayerHangarShip: false,
+                            isBoss: false,
+                            bossTitle: "",
+                            callsign: $"ANU-ALLY-{allyIdx + 1}",
+                            wingRole: BattleFleetWingRole.Escort);
+                        if (agentIdx >= 0 && _fleetShipObjects.Count > prevCount)
+                        {
+                            var allyGo = _fleetShipObjects[_fleetShipObjects.Count - 1];
+                            SpawnTeleportMaterializationVfx(allyGo, SpaceOriginOffset + pos);
+                        }
+                        allyIdx++;
+                    }
+                }
+            }
+
+            // 2. Spawna as naves inimigas à frente em aproximação frontal (combate ainda pausado durante o diálogo)
+            SpawnNextCosmicStoryWave();
+            if (_fleetEngine != null) _fleetEngine.PauseCombatForIntro = true;
+
+            // 3. Dispara o diálogo formatado no espaço: Aliados -> Herói ("Pela verdadeira vida, atacar!")
+            string heroName = _session?.Journey?.HeroName;
+            if (string.IsNullOrWhiteSpace(heroName) && _session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
+                heroName = _session.PlayerSquad[0].Name;
+
+            if (_act1IntroOverlay == null)
+                _act1IntroOverlay = PlanetDiscover.Presentation.UI.CosmicAct1IntroOverlay.Ensure(transform);
+
+            _act1IntroOverlay.StartInSpaceDialogue(heroName, OnAct1DialogueFinished);
+        }
+
+        private void OnAct1DialogueFinished()
+        {
+            // No instante exato em que o herói termina "Pela verdadeira vida, atacar!", o combate espacial começa!
+            IsCosmicAct1IntroPaused = false;
+            if (_fleetEngine != null)
+                _fleetEngine.PauseCombatForIntro = false;
+
+            ApplyJetFlightCursorLock(wantLocked: !GameCursorTheme.IsUiPointerRequired);
+            OnToastMessage?.Invoke(TLocal(
+                "✦ PELA VERDADEIRA VIDA, ATACAR! Destrua as naves inimigas para chegar até a Nave-Mãe!",
+                "✦ FOR TRUE LIFE, ATTACK! Destroy the hostile ships to reach the MotherShip!"));
+            if (ActiveCosmicStoryAct != null)
+                OnCosmicStoryBattleStarted?.Invoke(ActiveCosmicStoryAct);
+        }
+
+        private void SpawnTeleportMaterializationVfx(GameObject shipGo, Vector3 worldPos)
+        {
+            // Ondas de energia ciano + dourado de teletransporte/dobra
+            SpawnUniqueRingWaveVfx(worldPos, new Color(0.24f, 0.94f, 1.00f), 2.5f, 34f, 0.95f);
+            SpawnUniqueRingWaveVfx(worldPos, new Color(1.00f, 0.84f, 0.36f), 1.5f, 22f, 0.72f);
+
+            GameObject beamGo = null;
+            Material beamMat = null;
+            if (_fleetRoot != null)
+            {
+                beamGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                beamGo.name = "AlliedWarpMaterializeBeam";
+                beamGo.transform.position = worldPos;
+                beamGo.transform.localScale = new Vector3(5.5f, 45f, 5.5f);
+                var col = beamGo.GetComponent<Collider>();
+                if (col != null) SafeDestroy(col);
+                var mr = beamGo.GetComponent<MeshRenderer>();
+                if (mr != null)
+                {
+                    var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
+                    if (sh != null)
+                    {
+                        beamMat = new Material(sh);
+                        if (beamMat.HasProperty("_BaseColor")) beamMat.SetColor("_BaseColor", new Color(0.32f, 0.96f, 1.00f, 0.65f));
+                        if (beamMat.HasProperty("_Color")) beamMat.SetColor("_Color", new Color(0.32f, 0.96f, 1.00f, 0.65f));
+                        mr.sharedMaterial = beamMat;
+                    }
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                }
+            }
+
+            if (shipGo != null)
+            {
+                Vector3 targetScale = shipGo.transform.localScale;
+                shipGo.transform.localScale = targetScale * 0.05f;
+                _activeWarpMaterializations.Add(new WarpMaterializeEntry
+                {
+                    ShipTransform = shipGo.transform,
+                    TargetScale = targetScale,
+                    BeamGo = beamGo,
+                    BeamMat = beamMat,
+                    Elapsed = 0f,
+                    Duration = 0.95f
+                });
+            }
+            else if (beamGo != null)
+            {
+                SafeDestroy(beamGo);
+                if (beamMat != null) SafeDestroy(beamMat);
+            }
+        }
+
+        private void TickAct1IntroAndMaterializations(float dt)
+        {
+            if (_act1WaitingForModal && _act1CameraSettleTimer >= 0f)
+            {
+                _act1CameraSettleTimer -= dt;
+                if (_act1CameraSettleTimer <= 0f)
+                {
+                    _act1CameraSettleTimer = -1f;
+                    if (_act1IntroOverlay == null)
+                        _act1IntroOverlay = PlanetDiscover.Presentation.UI.CosmicAct1IntroOverlay.Ensure(transform);
+                    _act1IntroOverlay.ShowMission1Modal(OnAct1Mission1ModalAccepted);
+                }
+            }
+
+            for (int i = _activeWarpMaterializations.Count - 1; i >= 0; i--)
+            {
+                var m = _activeWarpMaterializations[i];
+                m.Elapsed += dt;
+                float t = Mathf.Clamp01(m.Elapsed / Mathf.Max(0.1f, m.Duration));
+                float ease = 1f - Mathf.Pow(1f - t, 3f);
+                if (m.ShipTransform != null)
+                    m.ShipTransform.localScale = Vector3.Lerp(m.TargetScale * 0.05f, m.TargetScale, ease);
+                if (m.BeamGo != null)
+                {
+                    float w = Mathf.Lerp(6.0f, 0.08f, t);
+                    m.BeamGo.transform.localScale = new Vector3(w, 45f * (1f - t * 0.4f), w);
+                }
+                if (t >= 1f)
+                {
+                    if (m.ShipTransform != null) m.ShipTransform.localScale = m.TargetScale;
+                    if (m.BeamGo != null) SafeDestroy(m.BeamGo);
+                    if (m.BeamMat != null) SafeDestroy(m.BeamMat);
+                    _activeWarpMaterializations.RemoveAt(i);
+                }
+            }
+        }
+
+        private void CleanupWarpMaterializations()
+        {
+            for (int i = 0; i < _activeWarpMaterializations.Count; i++)
+            {
+                var m = _activeWarpMaterializations[i];
+                if (m.ShipTransform != null) m.ShipTransform.localScale = m.TargetScale;
+                if (m.BeamGo != null) SafeDestroy(m.BeamGo);
+                if (m.BeamMat != null) SafeDestroy(m.BeamMat);
+            }
+            _activeWarpMaterializations.Clear();
+        }
+
         public bool StartCosmicStoryAct(string actId)
         {
             if (_worldRoot == null || PhysicsWorld?.Ship == null) return false;
+            if (string.Equals(actId, CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase))
+                return BeginCosmicAct1IntroSequence();
             var act = CosmicStoryCampaignCatalog.GetAct(actId);
             if (act == null) return false;
 
@@ -234,10 +493,16 @@ namespace PlanetDiscover.Presentation
 
         private void TickCosmicStoryBattle(float dt)
         {
+            TickAct1IntroAndMaterializations(dt);
+
             if (RadioDisplayTimer > 0f)
                 RadioDisplayTimer = Mathf.Max(0f, RadioDisplayTimer - dt);
 
             if (!IsCosmicStoryBattleActive || ActiveCosmicStoryAct == null || _fleetEngine == null)
+                return;
+
+            // Durante a introdução do Ato 1 (modal + diálogo), não avalia derrota/vitória ainda
+            if (IsCosmicAct1IntroPaused)
                 return;
 
             int aliveAllied = _fleetEngine.AliveAlliedCount;
@@ -315,6 +580,15 @@ namespace PlanetDiscover.Presentation
                         ? _session.CompleteCosmicStoryAct(ActiveCosmicStoryAct.ActId, CosmicStoryEnemiesDestroyed)
                         : new CosmicStoryCompletionResult { Ok = true, ActId = ActiveCosmicStoryAct.ActId };
 
+                    if (string.Equals(ActiveCosmicStoryAct.ActId, CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _session?.Journey?.CompleteCosmicAct01AndRevealMotherShip();
+                        OnRadarDiscoveryChanged?.Invoke();
+                        OnToastMessage?.Invoke(TLocal(
+                            "✦ ATO 1 CONCLUÍDO! A Nave-Mãe Planetária foi revelada no radar — aproxime-se e acople para embarcar!",
+                            "✦ ACT 1 COMPLETE! The Planetary MotherShip is now revealed on radar — approach and dock to board!"));
+                    }
+
                     PushCommanderRadio(
                         ActiveCosmicStoryAct.OpeningRadioSpeaker,
                         TLocal(ActiveCosmicStoryAct.VictoryRadioPt, ActiveCosmicStoryAct.VictoryRadioEn),
@@ -328,6 +602,11 @@ namespace PlanetDiscover.Presentation
 
         public void AbortCosmicStoryBattle()
         {
+            IsCosmicAct1IntroPaused = false;
+            _act1WaitingForModal = false;
+            _act1CameraSettleTimer = -1f;
+            _act1IntroOverlay?.HideAll();
+            CleanupWarpMaterializations();
             if (!IsCosmicStoryBattleActive) return;
             IsCosmicStoryBattleActive = false;
             ActiveCosmicStoryAct = null;

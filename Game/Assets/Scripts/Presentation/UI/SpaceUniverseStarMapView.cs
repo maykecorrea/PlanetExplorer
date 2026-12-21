@@ -492,6 +492,10 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
+                    var recPre = conquest?.GetRecord(b.BodyId);
+                    bool conqPre = recPre != null && recPre.IsConquered;
+                    if (session?.Journey != null && !session.Journey.IsBodyDiscoveredOnRadar(b.BodyId, conqPre, DevModeController.IsDevModeEnabled))
+                        continue;
                     var entry = StarMapAtlasRules.Describe(b.BodyId, b.Name, en);
                     m.Name = entry.DisplayName;
                     m.Subtitle = entry.Subtitle;
@@ -530,6 +534,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var h = pw.OrbitalHubs[i];
                 if (h == null) continue;
+                if (session?.Journey != null && !session.Journey.IsBodyDiscoveredOnRadar(h.BodyId, isConquered: false, devOverride: DevModeController.IsDevModeEnabled))
+                    continue;
                 bool isCentralMothership = string.Equals(h.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
                 bool isConfedCapital = StarMapAtlasRules.IsConfederatedCapitalPlanet(h.BodyId);
                 // Atualiza posição esquemática ao vivo para hubs móveis (ex.: Nave-Mãe Planetária vagando no espaço!)
