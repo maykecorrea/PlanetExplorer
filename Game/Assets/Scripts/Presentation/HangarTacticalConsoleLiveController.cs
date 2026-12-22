@@ -191,7 +191,7 @@ namespace PlanetDiscover.Presentation
         private readonly List<Material> _runtimeMaterials = new List<Material>();
         private readonly List<Mesh> _runtimeMeshes = new List<Mesh>();
         private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
-        private readonly MaterialPropertyBlock _mpb = new MaterialPropertyBlock();
+        private MaterialPropertyBlock _mpb = new MaterialPropertyBlock();
 
         private float[] _eqPeaks = new float[22];
         private readonly int[] _wireProjX = new int[ShipWireVerts.Length];
@@ -700,6 +700,7 @@ namespace PlanetDiscover.Presentation
 
         private void TickDeskLeds(float t)
         {
+            if (_mpb == null) _mpb = new MaterialPropertyBlock();
             for (int i = 0; i < _leds.Count; i++)
             {
                 var l = _leds[i];

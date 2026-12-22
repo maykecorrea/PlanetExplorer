@@ -1,0 +1,271 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Items;
+
+namespace PlanetDiscover.Core.Monsters
+{
+    public enum JackpotGoblinPhase
+    {
+        Emerging = 0,
+        IdleWaiting = 1,
+        Fleeing = 2,
+        Escaping = 3,
+        Dead = 4,
+        Escaped = 5
+    }
+
+    public sealed class JackpotLootBundle
+    {
+        public int SobAmount;
+        public readonly List<RolledDropResult> Items = new List<RolledDropResult>();
+    }
+
+    /// <summary>
+    /// Regras puras (sem Unity) do Monstro Jackpot ("Coletor Dourado" — inspirado no Treasure Goblin de Diablo III/IV):
+    /// - Aparece aleatoriamente em mapas jogáveis (chance baixa + cooldown global mínimo entre aparições);
+    /// - Estritamente proibido no modo Batalha de Esquadrões / base Terra Nova e na nave (ponte, hangar, voo espacial);
+    /// - Sai de um portal dourado, fica parado até apanhar ou o herói se aproximar, nunca ataca e foge inteligentemente;
+    /// - Timer de 60 segundos: solta loot proporcional ao dano enquanto apanha; se morrer antes do fim, dropa Jackpot massivo;
+    ///   se o tempo acabar, abre portal dourado e escapa.
+    /// </summary>
+    public static class JackpotGoblinRules
+    {
+        public const string AssetId = "monster_jackpot_goblin";
+        public const string ModelResourcePath = "Models/Monsters/monster_jackpot_goblin";
+        public const string TexturePrefix = "Textures/Monsters/monster_jackpot_goblin";
+        public const string SpeciesId = "jackpot_treasure_runner";
+        public const string DisplayNamePt = "Coletor Dourado";
+        public const string DisplayNameEn = "Gilded Collector";
+
+        public const float DurationSeconds = 60.0f;
+        public const float UrgentWarningSeconds = 10.0f;
+        public const float MinSpawnCooldownSeconds = 180.0f;
+        public const float InitialGraceAfterSceneLoadSeconds = 22.0f;
+        public const float SpawnCheckIntervalSeconds = 15.0f;
+        public const float SpawnChancePerCheck = 0.08f;
+
+        public const float AlertProximityRadiusMeters = 7.5f;
+        public const float FleeSpeedMetersPerSecond = 6.1f;
+        public const float TargetHeightMeters = 1.65f;
+        public const float CollisionRadiusMeters = 0.72f;
+        public const float PortalJumpSeconds = 0.78f;
+        public const float HitLootStepFraction = 0.10f; // a cada 10% de HP perdido, solta loot parcial
+
+        private static readonly HashSet<string> AllowedPlayableScenes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Scene_KharDun_CenarioA",
+            "Scene_KharDun_CenarioB",
+            "Scene_KharDun_CenarioC",
+            "Scene_VaelMora",
+            "Scene_SelvaVyr",
+            "Scene_FerrumIX",
+            "Scene_NoZero",
+            "Scene_MiragemDeVidro",
+            "Scene_DreamWorld"
+        };
+
+        private static readonly HashSet<string> ForbiddenScenes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "PlanetDiscover",
+            "Scene_MotherShip_Base",
+            "Scene_Hangar_360",
+            "Scene_AureaNexo",
+            "SampleScene"
+        };
+
+        /// <summary>
+        /// Verifica se a cena e o estado atual permitem o surgimento do Monstro Jackpot.
+        /// Proibido em: modo Batalha de Esquadrões / Terra Nova, nave-mãe, hangar, voo espacial e menus.
+        /// </summary>
+        public static bool IsSceneAllowed(
+            string sceneName,
+            bool isSquadBattleActive,
+            bool isTerraNovaActive,
+            bool isSpaceFlightOrShipMode)
+        {
+            if (isSquadBattleActive || isTerraNovaActive || isSpaceFlightOrShipMode)
+                return false;
+            if (string.IsNullOrWhiteSpace(sceneName))
+                return false;
+            if (ForbiddenScenes.Contains(sceneName))
+                return false;
+            return AllowedPlayableScenes.Contains(sceneName);
+        }
+
+        public static bool CanAttemptRandomSpawn(float elapsedSinceLastSpawnSeconds, bool alreadyActiveInScene, bool isBlockedByUiOrCutscene)
+        {
+            if (alreadyActiveInScene || isBlockedByUiOrCutscene)
+                return false;
+            return elapsedSinceLastSpawnSeconds >= MinSpawnCooldownSeconds;
+        }
+
+        public static bool RollSpawnChance(double uniform01)
+        {
+            return uniform01 >= 0.0 && uniform01 < SpawnChancePerCheck;
+        }
+
+        public static int ComputeMaxHpForLevel(int mapLevel)
+        {
+            int lv = Math.Max(1, mapLevel);
+            return Math.Max(220, 180 + lv * 42);
+        }
+
+        /// <summary>
+        /// Quantos marcos de loot parcial (a cada 10% de HP perdido) foram cruzados entre hpBefore e hpAfter.
+        /// Nunca excede 9 marcos parciais (o 10º é a morte, que dispara o Jackpot final).
+        /// </summary>
+        public static int CountCrossedHitLootMilestones(float maxHp, float hpBefore, float hpAfter)
+        {
+            if (maxHp <= 0.01f) return 0;
+            float beforeLost = Math.Clamp((maxHp - hpBefore) / maxHp, 0f, 0.999f);
+            float afterLost = Math.Clamp((maxHp - Math.Max(0f, hpAfter)) / maxHp, 0f, 0.999f);
+            int beforeBucket = Math.Min(9, (int)Math.Floor(beforeLost / HitLootStepFraction));
+            int afterBucket = Math.Min(9, (int)Math.Floor(afterLost / HitLootStepFraction));
+            return Math.Max(0, afterBucket - beforeBucket);
+        }
+
+        /// <summary>Loot solto no chão enquanto o jogador bate no Coletor Dourado (proporcional ao dano).</summary>
+        public static JackpotLootBundle ComputeIncrementalHitLoot(int mapLevel, int milestoneIndex, int seed)
+        {
+            int lv = Math.Max(1, mapLevel);
+            var rng = new Random(unchecked(seed * 48611 + milestoneIndex * 9973 + lv * 313));
+            var bundle = new JackpotLootBundle
+            {
+                SobAmount = Math.Max(25, 22 + lv * 10 + rng.Next(8, 26))
+            };
+
+            string[] ores = { "ore_iron", "ore_crystal", "ore_meteor" };
+            string oreId = lv >= 8 && rng.NextDouble() < 0.35
+                ? ores[2]
+                : (rng.NextDouble() < 0.55 ? ores[1] : ores[0]);
+            bundle.Items.Add(new RolledDropResult
+            {
+                ItemId = oreId,
+                Quantity = rng.Next(1, 3),
+                RarityTier = (EquipmentRarityTier)(oreId == "ore_meteor" ? 3 : (oreId == "ore_crystal" ? 2 : 1))
+            });
+
+            if (milestoneIndex % 2 == 0 || rng.NextDouble() < 0.55)
+            {
+                string potId = rng.NextDouble() < 0.35 ? "pot_heal_high" : (rng.NextDouble() < 0.65 ? "pot_heal" : "pot_mana");
+                bundle.Items.Add(new RolledDropResult
+                {
+                    ItemId = potId,
+                    Quantity = 1,
+                    RarityTier = (EquipmentRarityTier)(potId == "pot_heal_high" ? 2 : 1)
+                });
+            }
+
+            return bundle;
+        }
+
+        /// <summary>Explosão de Jackpot ao derrotar o Coletor Dourado antes do minuto acabar.</summary>
+        public static JackpotLootBundle ComputeJackpotKillLoot(int mapLevel, int seed)
+        {
+            int lv = Math.Max(1, mapLevel);
+            var rng = new Random(unchecked(seed * 73856093 + lv * 19349663));
+            var bundle = new JackpotLootBundle
+            {
+                SobAmount = Math.Max(450, 320 + lv * 95 + rng.Next(60, 180))
+            };
+
+            // Minerais fartos
+            bundle.Items.Add(new RolledDropResult { ItemId = "ore_crystal", Quantity = rng.Next(3, 6), RarityTier = (EquipmentRarityTier)2 });
+            bundle.Items.Add(new RolledDropResult { ItemId = "ore_iron", Quantity = rng.Next(3, 6), RarityTier = (EquipmentRarityTier)1 });
+            bundle.Items.Add(new RolledDropResult { ItemId = "ore_meteor", Quantity = rng.Next(2, 4), RarityTier = (EquipmentRarityTier)3 });
+
+            // Poções valiosas
+            string[] rarePots = { "pot_heal_high", "pot_mana_rare", "pot_fury_t1", "pot_panacea", "pot_vital_regen", "pot_supreme_anu" };
+            bundle.Items.Add(new RolledDropResult { ItemId = "pot_heal_high", Quantity = rng.Next(2, 4), RarityTier = (EquipmentRarityTier)2 });
+            bundle.Items.Add(new RolledDropResult { ItemId = rarePots[rng.Next(rarePots.Length)], Quantity = rng.Next(1, 3), RarityTier = (EquipmentRarityTier)3 });
+            bundle.Items.Add(new RolledDropResult { ItemId = "pot_ct", Quantity = rng.Next(1, 3), RarityTier = (EquipmentRarityTier)2 });
+
+            // Itens/equipamentos de destaque (Jackpot)
+            string[] gearPool = lv >= 6
+                ? new[] { "eq_t2_md_vanguarda", "ring_prot_t2", "ring_dex_t2", "eq_t2_hv_colosso", "pot_phoenix_serum" }
+                : new[] { "eq_t1_md_explorador", "eq_t2_md_vanguarda", "ring_prot_t2", "ring_dex_t2", "item_medkit" };
+            string gear1 = gearPool[rng.Next(gearPool.Length)];
+            string gear2 = gearPool[rng.Next(gearPool.Length)];
+            bundle.Items.Add(new RolledDropResult { ItemId = gear1, Quantity = 1, RarityTier = (EquipmentRarityTier)3 });
+            if (gear2 != gear1)
+                bundle.Items.Add(new RolledDropResult { ItemId = gear2, Quantity = 1, RarityTier = (EquipmentRarityTier)3 });
+
+            return bundle;
+        }
+
+        private static readonly float[] FleeCandidateAnglesDeg =
+        {
+            0f, 25f, -25f, 52f, -52f, 85f, -85f, 118f, -118f, 150f, -150f, 180f
+        };
+
+        /// <summary>
+        /// Fuga inteligente: escolhe a melhor direção andável para fugir do herói, evitando paredes e becos sem saída,
+        /// com preferência suave pela direção anterior para evitar zigue-zague errático.
+        /// </summary>
+        public static (float dx, float dz) ChooseBestFleeDirection(
+            float selfX,
+            float selfZ,
+            float heroX,
+            float heroZ,
+            float prevDirX,
+            float prevDirZ,
+            Func<float, float, bool> isWalkable)
+        {
+            float awayX = selfX - heroX;
+            float awayZ = selfZ - heroZ;
+            float len = (float)Math.Sqrt(awayX * awayX + awayZ * awayZ);
+            if (len < 0.001f)
+            {
+                awayX = 1f;
+                awayZ = 0f;
+            }
+            else
+            {
+                awayX /= len;
+                awayZ /= len;
+            }
+
+            if (isWalkable == null)
+                return (awayX, awayZ);
+
+            float bestScore = float.NegativeInfinity;
+            float bestX = awayX;
+            float bestZ = awayZ;
+
+            for (int i = 0; i < FleeCandidateAnglesDeg.Length; i++)
+            {
+                float rad = FleeCandidateAnglesDeg[i] * ((float)Math.PI / 180f);
+                float cos = (float)Math.Cos(rad);
+                float sin = (float)Math.Sin(rad);
+                float cx = awayX * cos - awayZ * sin;
+                float cz = awayX * sin + awayZ * cos;
+
+                bool step1 = isWalkable(selfX + cx * 1.4f, selfZ + cz * 1.4f);
+                if (!step1) continue;
+                bool step2 = isWalkable(selfX + cx * 3.0f, selfZ + cz * 3.0f);
+                bool step3 = isWalkable(selfX + cx * 4.8f, selfZ + cz * 4.8f);
+
+                // Pontuação: quanto mais longe do herói + caminho livre à frente + continuidade suave
+                float awayDot = cx * awayX + cz * awayZ;
+                float prevDot = cx * prevDirX + cz * prevDirZ;
+                float score = awayDot * 2.2f + (step2 ? 1.4f : 0f) + (step3 ? 0.9f : 0f) + prevDot * 0.45f;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestX = cx;
+                    bestZ = cz;
+                }
+            }
+
+            return (bestX, bestZ);
+        }
+
+        public static string FormatCountdown(float remainingSeconds)
+        {
+            int sec = Math.Max(0, (int)Math.Ceiling(remainingSeconds));
+            int m = sec / 60;
+            int s = sec % 60;
+            return $"{m:00}:{s:00}";
+        }
+    }
+}

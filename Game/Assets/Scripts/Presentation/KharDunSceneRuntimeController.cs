@@ -1059,6 +1059,9 @@ namespace PlanetDiscover.Presentation
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(IsDarkCavernScene);
             { InitStep("volumes"); if (sliced) { yield return null; _initSw.Restart(); } }
             EnsureDarkCavernRuntimeAtmosphere();
+            PlanetDiscover.Presentation.Environment.BiomeVisualPolishUtility.SetKharDunCavernBFloorFill(SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares);
+            if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
+                PlanetDiscover.Presentation.Environment.BiomeVisualPolishUtility.LiftKharDunCavernBPost();
             KharDunCavernEnclosureController.EnsureInScene(this);
             // Saneador de texturas: depois de todos os construtores (expansão 5×, paredões, água, props e cristais).
             if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso || SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
@@ -1980,7 +1983,7 @@ namespace PlanetDiscover.Presentation
                 for (int r = 0; r < renderers.Length; r++)
                 {
                     var mr = renderers[r];
-                    if (mr == null || !upgradedRenderers.Add(mr.GetInstanceID())) continue;
+                    if (mr == null || !upgradedRenderers.Add(Unity67IdCompat.LegacyInstanceId(mr))) continue;
 
                     if (isCluster)
                     {

@@ -502,7 +502,7 @@ namespace PlanetDiscover.Presentation
                 if (r.DoomKnockout && !e.IsBoss)
                 {
                     StatusPopup(EnemyPos(e), StatusEffectType.Doom, Mathf.Min(e.Height, 3.2f) + 0.9f);
-                    e.Hp = 0;
+                    if (!TryApplyJackpotEnemyDamage(e, Mathf.Max(1, e.Hp))) e.Hp = 0;
                     DropEnemyStatus(e, u);
                     OnEnemyKilled(e);
                     continue;
@@ -524,7 +524,7 @@ namespace PlanetDiscover.Presentation
                 brain.TakeDamage(amount, 0f, 0f);
                 e.Hp = brain.CurrentHp;
             }
-            else e.Hp = Mathf.Max(0, e.Hp - amount);
+            else if (!TryApplyJackpotEnemyDamage(e, amount)) e.Hp = Mathf.Max(0, e.Hp - amount);
             int dealt = before - e.Hp;
             RecordChronoEchoDamage(e, dealt, "status_dot");
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Hero, HeroPos, dealt);
@@ -747,7 +747,7 @@ namespace PlanetDiscover.Presentation
             if (FlatDist(e.T.position, EnemyPos(t)) > e.AttackRange + EnemyDodgeExtraMeters) return;
             if (EnemyStrikeMissedByBlind(e)) return;
             int dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(e.Level, t.Level, e.Atk, t.Def, false, 1f);
-            t.Hp = Mathf.Max(0, t.Hp - dmg);
+            if (!TryApplyJackpotEnemyDamage(t, dmg)) t.Hp = Mathf.Max(0, t.Hp - dmg);
             t.ShowBarTimer = 4f;
             Vector3 tp = EnemyPos(t);
             FloatingDamageNumberSystem.Spawn(tp + Vector3.up * Mathf.Min(t.Height, 3.2f), dmg, DamagePopupKind.Physical, false);
@@ -862,7 +862,8 @@ namespace PlanetDiscover.Presentation
             else
             {
                 dealt = amount;
-                e.Hp = Mathf.Max(0, e.Hp - dealt);
+                if (!TryApplyJackpotEnemyDamage(e, dealt, crit))
+                    e.Hp = Mathf.Max(0, e.Hp - dealt);
                 if (e.Hp > 0)
                 {
                     if (e.AttackImpactTimer < 0f) e.Anim?.TriggerTimedHitReact(hp);
@@ -890,7 +891,7 @@ namespace PlanetDiscover.Presentation
             {
                 EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
                     ep, e.Height, e.SpeciesId, e.Name, ep - hp, crit,
-                    targetKey: e.T != null ? e.T.GetInstanceID() : 0,
+                    targetKey: e.T != null ? Unity67IdCompat.LegacyInstanceId(e.T) : 0,
                     groundYSampler: (pt, defY) => SampleFluidFloorY(pt, e.IsBoss ? _bossGroundY : e.GroundY),
                     assetHint: e.T != null ? e.T.name : null);
             }

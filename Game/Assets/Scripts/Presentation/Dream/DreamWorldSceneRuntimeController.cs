@@ -1302,6 +1302,8 @@ namespace PlanetDiscover.Presentation.Dream
                 var runner = WeaponBasicProjectileRunner.EnsureFor(this);
                 Transform capturedEcho = aimedEcho;
                 Vector3 capturedFeet = heroFeet;
+                Vector3 capturedFwd = _hero.forward;
+                float capturedReach = heroAttackReach;
                 if (runner != null)
                 {
                     runner.LaunchWeaponBurst(
@@ -1329,12 +1331,18 @@ namespace PlanetDiscover.Presentation.Dream
                                         wetMod.Affinity == PlanetDiscover.Core.World.WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
                                         false, false, wetMod.ShortTagPt);
                             }
+                            // Coletor Dourado (Jackpot): o disparo à distância também o acerta se estiver no alcance e no cone da mira.
+                            if (_nightmare.TryHitJackpotRanged(capturedFeet, capturedFwd, capturedReach, shotDmg))
+                                FloatingDamageNumberSystem.Spawn(hitPos + Vector3.up * 0.45f, Mathf.RoundToInt(shotDmg),
+                                    FloatingDamageNumberSystem.ResolveKindFromHit(null, weaponProfile.ImpactElement, weaponProfile.UsesMagicStat));
                         },
                         comboStep);
                 }
-                else if (capturedEcho != null)
+                else
                 {
-                    _nightmare.ApplyRangedHeroHit(capturedEcho, capturedFeet, DreamNightmare.HeroAttackDamage);
+                    if (capturedEcho != null)
+                        _nightmare.ApplyRangedHeroHit(capturedEcho, capturedFeet, DreamNightmare.HeroAttackDamage);
+                    _nightmare.TryHitJackpotRanged(capturedFeet, capturedFwd, capturedReach, DreamNightmare.HeroAttackDamage);
                 }
             }
 

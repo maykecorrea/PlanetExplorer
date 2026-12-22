@@ -529,7 +529,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
 
                 // chamuscado (nave): escurece e acende grãos quentes
                 half scorch = scorchB;
-                albedo *= 1.0h - scorch * _ScorchDark * (1.0h - wr * 0.5h);
+                albedo *= 1.0h - scorch * min(_ScorchDark, 0.25h) * (1.0h - wr * 0.5h);
                 half embers = ash.a * scorch * (1.0h - wr) * volcW;
                 // caverna: cinza esfria (azul-grafite) na transição para a zona B
                 albedo = lerp(albedo, albedo * half3(0.80h, 0.90h, 1.08h), cave * _CaveCool);
@@ -537,7 +537,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                 half3 nWS = normalize(lerp(TopNormal(groundTN, N), rockN, wr));
 
                 SurfaceData sd = (SurfaceData)0;
-                sd.albedo = saturate(albedo);
+                sd.albedo = max(saturate(albedo), half3(0.15h, 0.12h, 0.095h));
                 sd.metallic = 0.0h;
                 sd.specular = half3(0,0,0);
                 sd.smoothness = lerp(lerp(0.06h, 0.03h, grassW), _RockSmoothness, wr);
@@ -562,7 +562,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
             #endif
                 id.fogCoord = InitializeInputDataFog(float4(P, 1.0), input.fogFactor);
                 id.vertexLighting = half3(0,0,0);
-                id.bakedGI = SampleSH(nWS);
+                id.bakedGI = max(SampleSH(nWS), half3(0.34h, 0.29h, 0.25h));
                 id.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
                 id.shadowMask = half4(1,1,1,1);
 

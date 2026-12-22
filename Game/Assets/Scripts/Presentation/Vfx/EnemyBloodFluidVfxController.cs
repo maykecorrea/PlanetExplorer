@@ -124,7 +124,7 @@ namespace PlanetDiscover.Presentation.Vfx
         public static EnemyBloodFluidVfxController FindForScene(Scene scene)
         {
             if (!scene.IsValid()) return null;
-            int handle = scene.handle;
+            int handle = scene.handle.LegacyHandle();
             var cached = FindForSceneHandle(handle);
             if (cached != null)
                 return cached;
@@ -137,7 +137,7 @@ namespace PlanetDiscover.Presentation.Vfx
                     ActiveControllers.RemoveAt(i);
                     continue;
                 }
-                if (candidate.gameObject.scene.handle == handle)
+                if (candidate.gameObject.scene.handle.LegacyHandle() == handle)
                 {
                     candidate.RegisterForSceneHandle(handle);
                     return candidate;
@@ -163,7 +163,7 @@ namespace PlanetDiscover.Presentation.Vfx
             ctrl.EnsureContainer();
             Scene boundScene = go.scene.IsValid() ? go.scene : scene;
             if (boundScene.IsValid())
-                ctrl.RegisterForSceneHandle(boundScene.handle);
+                ctrl.RegisterForSceneHandle(boundScene.handle.LegacyHandle());
             return ctrl;
         }
 
@@ -172,7 +172,7 @@ namespace PlanetDiscover.Presentation.Vfx
             if (!ActiveControllers.Contains(this))
                 ActiveControllers.Add(this);
             if (gameObject.scene.IsValid())
-                RegisterForSceneHandle(gameObject.scene.handle);
+                RegisterForSceneHandle(gameObject.scene.handle.LegacyHandle());
         }
 
         public void RegisterForSceneHandle(int handle)

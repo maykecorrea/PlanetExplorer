@@ -223,7 +223,7 @@ namespace PlanetDiscover.Presentation.Environment
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.startLifetime = new ParticleSystem.MinMaxCurve(3.4f, 6.2f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.08f, 0.24f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.28f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.58f);
             main.maxParticles = lowSpec ? 28 : 64;
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.32f, 0.96f, 0.56f, 0.52f),
@@ -259,11 +259,13 @@ namespace PlanetDiscover.Presentation.Environment
             var dotTex = CreateSoftGlowTex();
             if (_sporeMat.HasProperty("_BaseMap")) _sporeMat.SetTexture("_BaseMap", dotTex);
             if (_sporeMat.HasProperty("_MainTex")) _sporeMat.SetTexture("_MainTex", dotTex);
-            if (_sporeMat.HasProperty("_BaseColor")) _sporeMat.SetColor("_BaseColor", Color.white);
+            if (_sporeMat.HasProperty("_BaseColor")) _sporeMat.SetColor("_BaseColor", new Color(0.75f, 1.00f, 0.82f, 1f));
             if (_sporeMat.HasProperty("_Surface")) _sporeMat.SetFloat("_Surface", 1f);
             if (_sporeMat.HasProperty("_SrcBlend")) _sporeMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
             if (_sporeMat.HasProperty("_DstBlend")) _sporeMat.SetFloat("_DstBlend", (float)BlendMode.One);
             if (_sporeMat.HasProperty("_ZWrite")) _sporeMat.SetFloat("_ZWrite", 0f);
+            if (_sporeMat.HasProperty("_Blend")) _sporeMat.SetFloat("_Blend", 2f);
+            _sporeMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             rend.sharedMaterial = _sporeMat;
             rend.shadowCastingMode = ShadowCastingMode.Off;
             rend.receiveShadows = false;

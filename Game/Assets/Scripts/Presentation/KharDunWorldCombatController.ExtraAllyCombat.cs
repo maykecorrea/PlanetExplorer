@@ -191,7 +191,8 @@ namespace PlanetDiscover.Presentation
             {
                 float h = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(pY, eY);
                 dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(u.Level, e.Level, offense, e.Def, false, h, power);
-                e.Hp = Mathf.Max(0, e.Hp - dmg);
+                if (!TryApplyJackpotEnemyDamage(e, dmg))
+                    e.Hp = Mathf.Max(0, e.Hp - dmg);
             }
             if (!e.IsBoss && e.Hp > 0)
             {

@@ -5,7 +5,7 @@
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path "$PSScriptRoot\..").Path
-$UnityExe = Join-Path $RepoRoot "6000.3.28f1\Editor\Unity.exe"
+$UnityExe = Join-Path $RepoRoot "6000.7.1f1\Editor\Unity.exe"
 $GameDir = Join-Path $RepoRoot "Game"
 $BuildDir = Join-Path $GameDir "Builds\Windows64"
 $OutDir = Join-Path $PSScriptRoot "output"

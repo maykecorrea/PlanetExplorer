@@ -83,7 +83,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             _renderers = GetComponentsInChildren<Renderer>(true);
             _mpb = new MaterialPropertyBlock();
-            _seed = (GetInstanceID() & 1023) * 0.37f;
+            _seed = (Unity67IdCompat.LegacyInstanceId(this) & 1023) * 0.37f;
             GaitProfile = VaelMoraMobCombatRules.DetectGaitProfile(
                 gameObject.name,
                 Archetype == MobRigArchetype.Quadruped,

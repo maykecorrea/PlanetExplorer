@@ -43,6 +43,13 @@ namespace PlanetDiscover.Core.Monsters
         public const float CrystalBeetleCommonHeightMeters = 1.55f;
         public const float CrystalBeetleAlphaHeightMeters = 3.25f;
 
+        // Escorpião de Cristal das Dunas (área externa da 1ª fase — Khar-Dûn Cenário A, modelo 8.zip otimizado)
+        public const string CrystalScorpionAssetId = "monster_escorpiao_cristal";
+        public const string CrystalScorpionSpeciesId = "khardun_crystal_scorpion";
+        public const string CrystalScorpionDisplayName = "Escorpião de Cristal das Dunas";
+        public const float CrystalScorpionHeightMeters = 1.35f;
+        public const float CrystalScorpionMoveSpeed = 4.65f;
+
         public const string BossAssetId = "boss_colosso_caranguejo_cosmico";
         public const string BossObjectName = "Boss_Colosso_Caranguejo_Cosmico";
         /// <summary>Prefab Variant do FBX sem a coroa de espadas (gerada em editor pelo KharDunBossCrownMeshBaker).</summary>
@@ -106,6 +113,13 @@ namespace PlanetDiscover.Core.Monsters
             return Has(name, CrystalBeetleAssetId) || Has(name, "besouro_cristal") || Has(name, "crystal_beetle") || Has(name, "crystalbeetle");
         }
 
+        /// <summary>Escorpião de Cristal das Dunas (área externa da 1ª fase, Khar-Dûn Cenário A).</summary>
+        public static bool IsCrystalScorpionName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return Has(name, CrystalScorpionAssetId) || Has(name, "escorpiao_cristal") || Has(name, "crystal_scorpion") || Has(name, "crystalscorpion");
+        }
+
         /// <summary>Socket ou espécie do Mini-Chefe gigante Besouro de Cristal Alfa (+4 níveis, drop garantido de Baú).</summary>
         public static bool IsCrystalBeetleAlphaSocketOrSpecies(string socketOrSpecies)
         {
@@ -126,7 +140,7 @@ namespace PlanetDiscover.Core.Monsters
             if (IsBossCrabName(name)) return false;
             if (name.StartsWith("Socket_", StringComparison.Ordinal) || name.StartsWith("Light_", StringComparison.Ordinal)) return false;
             if (Has(name, "npc_") || Has(name, "prop_") || Has(name, "placeholder") || Has(name, "PlugAndPlay")) return false;
-            return IsCommonCrabName(name) || IsScarabGeneralName(name) || IsCrystalBeetleName(name) || Has(name, "scout") || Has(name, "monster") || Has(name, "colosso") || Has(name, "crosta");
+            return IsCommonCrabName(name) || IsScarabGeneralName(name) || IsCrystalBeetleName(name) || IsCrystalScorpionName(name) || Has(name, "scout") || Has(name, "monster") || Has(name, "colosso") || Has(name, "crosta");
         }
 
         /// <summary>Espécie do inimigo comum de um socket a partir do asset sugerido no grid (caranguejo, escaravelho e besouro de cristal têm espécie e drops próprios).</summary>
@@ -134,6 +148,7 @@ namespace PlanetDiscover.Core.Monsters
         {
             if (IsCrystalBeetleAlphaSocketOrSpecies(suggestedAssetId)) return CrystalBeetleAlphaSpeciesId;
             if (IsCrystalBeetleName(suggestedAssetId)) return CrystalBeetleSpeciesId;
+            if (IsCrystalScorpionName(suggestedAssetId)) return CrystalScorpionSpeciesId;
             if (IsScarabGeneralName(suggestedAssetId)) return ScarabGeneralSpeciesId;
             if (IsCommonCrabName(suggestedAssetId)) return CommonCrabSpeciesId;
             return sceneDefaultSpecies;

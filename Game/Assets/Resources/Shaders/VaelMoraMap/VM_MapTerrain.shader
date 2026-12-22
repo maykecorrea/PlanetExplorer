@@ -36,6 +36,8 @@ Shader "PlanetDiscover/VaelMora/MapTerrain"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             TEXTURE2D(_Moss); SAMPLER(sampler_Moss); TEXTURE2D(_MossN);
@@ -66,7 +68,7 @@ Shader "PlanetDiscover/VaelMora/MapTerrain"
                 float3 w = float3(mossH + moss.a * 0.55, stoneH + stone.a * 0.55, sandH + sand.a * 0.55);
                 float mx = max(w.x, max(w.y, w.z)); w = max(w - (mx - _BlendSharp), 0); w /= (w.x + w.y + w.z + 1e-4);
                 half3 alb = moss.rgb * w.x + stone.rgb * w.y + sand.rgb * w.z;
-                half3 tint = i.color.rgb * 2.2;
+                half3 tint = max(i.color.rgb * 2.2, half3(0.42, 0.52, 0.44));
                 alb *= lerp(1, tint, _TintAmount);
                 alb *= 0.78 + 0.34 * macro + 0.12 * (micro - 0.5);                // variação macro/micro
                 alb = lerp(alb, alb * half3(0.86, 0.9, 1.08), saturate(mid * 1.6 - 0.7)); // véus frios
@@ -74,7 +76,7 @@ Shader "PlanetDiscover/VaelMora/MapTerrain"
                 half3 nm = UnpackNormal(S2(TEXTURE2D_ARGS(_MossN, sampler_Moss), uv, mix2)) * w.x + UnpackNormal(S2(TEXTURE2D_ARGS(_StoneN, sampler_Moss), uv * 0.8, mix2)) * w.y
                          + UnpackNormal(S2(TEXTURE2D_ARGS(_SandN, sampler_Moss), uv * 1.1, mix2)) * w.z;
                 float3 n = normalize(n0 + float3(nm.x, 0, nm.y) * _NormalStrength);
-                InputData d = (InputData)0; d.positionWS = i.posWS; d.normalWS = n; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.posWS);
+                InputData d = (InputData)0; d.positionCS = i.positionCS; d.positionWS = i.posWS; d.normalWS = n; d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.posWS);
                 d.shadowCoord = TransformWorldToShadowCoord(i.posWS); d.fogCoord = i.fog; d.bakedGI = SampleSH(n);
                 d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS); d.shadowMask = half4(1, 1, 1, 1);
                 SurfaceData s = (SurfaceData)0; s.albedo = alb; s.metallic = 0; s.smoothness = lerp(0.12, 0.62, wet) + w.y * 0.06; s.occlusion = lerp(0.7, 1, saturate(moss.a * w.x + stone.a * w.y + sand.a * w.z + 0.3));

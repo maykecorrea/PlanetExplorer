@@ -72,7 +72,7 @@ namespace PlanetDiscover.Presentation
             anim._lastPos = wrapper.transform.position;
             anim._lastBodyWorldYaw = visual.eulerAngles.y;
             anim._hasLastBodyWorldYaw = true;
-            anim._phase = Mathf.Abs(visual.GetInstanceID() % 97) * 0.173f;
+            anim._phase = Mathf.Abs(Unity67IdCompat.LegacyInstanceId(visual) % 97) * 0.173f;
 
             // FBX rigado: toca os clipes. Sem rig/clipes: o Animator vazio do import Generic não anima nada; desliga
             // para não brigar com o pivô do movimento por código.

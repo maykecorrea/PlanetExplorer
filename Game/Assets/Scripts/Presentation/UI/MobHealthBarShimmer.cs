@@ -48,7 +48,7 @@ namespace PlanetDiscover.Presentation.UI
             _graphic = go.AddComponent<MobHealthBarShimmerGraphic>();
             _graphic.raycastTarget = false;
             _graphic.Owner = this;
-            _phase = CombatBarVisualRules.PhaseOffsetFor(fill.GetInstanceID());
+            _phase = CombatBarVisualRules.PhaseOffsetFor(Unity67IdCompat.LegacyInstanceId(fill));
             // O Image original só guarda os valores; quem desenha é o gráfico animado.
             fill.enabled = false;
             fill.canvasRenderer.SetAlpha(0f);

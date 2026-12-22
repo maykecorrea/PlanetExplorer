@@ -335,14 +335,14 @@ namespace PlanetDiscover.Presentation
         public static bool VerifyRuntime(GameObject go, string context)
         {
             if (!RuntimeChecksEnabled || go == null) return true;
-            int id = go.GetInstanceID();
+            int id = Unity67IdCompat.LegacyInstanceId(go);
             if (Verified.Contains(id)) return true;
             if (Reported.Contains(id)) return false;
             var scene = go.scene;
-            if (_cachedVisuals == null || _cachedSceneHandle != scene.handle || Time.frameCount - _cachedFrame > 600)
+            if (_cachedVisuals == null || _cachedSceneHandle != scene.handle.LegacyHandle() || Time.frameCount - _cachedFrame > 600)
             {
                 _cachedVisuals = CollectSceneVisuals(scene);
-                _cachedSceneHandle = scene.handle;
+                _cachedSceneHandle = scene.handle.LegacyHandle();
                 _cachedFrame = Time.frameCount;
             }
             var c = CheckSceneInteractable(go, _cachedVisuals);
@@ -358,7 +358,7 @@ namespace PlanetDiscover.Presentation
         public static bool VerifyRuntimePoint(Scene scene, string id, Vector3 point, float radius, string context)
         {
             if (!RuntimeChecksEnabled) return true;
-            int key = (scene.handle * 397) ^ (id ?? "").GetHashCode();
+            int key = (scene.handle.LegacyHandle() * 397) ^ (id ?? "").GetHashCode();
             if (Verified.Contains(key)) return true;
             if (Reported.Contains(key)) return false;
             var visuals = CollectSceneVisuals(scene);

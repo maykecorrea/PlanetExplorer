@@ -74,7 +74,7 @@ namespace PlanetDiscover.Presentation
         private void Build(Vector2 mouthSize)
         {
             _mouthSize = new Vector2(Mathf.Max(0.3f, mouthSize.x), Mathf.Max(0.3f, mouthSize.y));
-            _phase = Mathf.Abs(GetInstanceID() % 97) * 0.13f;
+            _phase = Mathf.Abs(Unity67IdCompat.LegacyInstanceId(this) % 97) * 0.13f;
             if (MistLoop == null) MistLoop = CreateMist("GoldMistLoop", burst: false);
             if (SparkLoop == null) SparkLoop = CreateSparks("GoldSparkLoop", burst: false);
             if (MistBurst == null) MistBurst = CreateMist("GoldMistBurst", burst: true);

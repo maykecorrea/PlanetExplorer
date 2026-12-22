@@ -37,6 +37,11 @@ namespace PlanetDiscover.Editor
             var importer = assetImporter as ModelImporter;
             if (importer == null) return;
 
+            // Migração Unity 6.7: animação que já tem .meta mantém o avatar de origem gravado nele
+            // (Hero_TPose_Avatar / Mixamo_TPose_Avatar). Antes, o HeroModelAndAnimationImporter rodava depois e
+            // sobrescrevia este Avatar do Hero_Male_Base; com a guarda de lá, este valor passava a vazar para o .meta.
+            if (!importer.importSettingsMissing) return;
+
             var sourceAvatar = AssetDatabase.LoadAssetAtPath<Avatar>(HeroBasePath);
             if (sourceAvatar == null) return;
 

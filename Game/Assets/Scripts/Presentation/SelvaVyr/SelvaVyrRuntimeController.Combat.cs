@@ -300,12 +300,16 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         {
             if (MainCamera == null) return;
             Ray ray = MainCamera.ScreenPointToRay(screenPos);
+            // Coletor Dourado (Jackpot): testa o clique nele mesmo que o Raycast simples não acerte nada.
+            if (EnsureCombatService().TryHandleJackpotClick(ray))
+                return;
             if (Physics.Raycast(ray, out var hit, 220f))
             {
                 var clickedEnemy = FindEnemyByTransform(hit.transform);
                 if (clickedEnemy != null && clickedEnemy.Alive)
                 {
                     _selectedEnemy = clickedEnemy;
+                    EnsureCombatService().CancelJackpotChase();
                     bool isDouble = string.Equals(_lastEnemyClickId, clickedEnemy.Spec.SpawnId, StringComparison.Ordinal)
                                  && (Time.unscaledTime - _lastEnemyClickTime) <= 0.45f;
                     _lastEnemyClickId = clickedEnemy.Spec.SpawnId;
@@ -320,6 +324,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 {
                     _moveTargetPos = new Vector3(hit.point.x, y, hit.point.z);
                     _hasMoveTarget = true;
+                    EnsureCombatService().CancelJackpotChase();
                 }
             }
         }
@@ -336,6 +341,13 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 bool on = AutoAttackToggleState.Toggle();
                 if (on && (_selectedEnemy == null || !_selectedEnemy.Alive))
                     _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 28f);
+            }
+
+            if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, _selectedEnemy, 3.5f, ref _moveTargetPos, ref _hasMoveTarget))
+            {
+                TickAllEnemiesAi(dt);
+                UpdateTargetHeaderAndOverheadBars();
+                return;
             }
 
             if (AutoAttackToggleState.Enabled && !svc.IsCastingActive)

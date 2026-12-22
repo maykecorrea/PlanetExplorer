@@ -73,6 +73,13 @@ namespace PlanetDiscover.Editor
             if (!norm.StartsWith(MonsterModelsFolder, StringComparison.OrdinalIgnoreCase) && !IsAuthoredIdle(norm)) return;
 
             var importer = (ModelImporter)assetImporter;
+            // Migração Unity 6.7: não materializa clipAnimations em modelos cujo .meta deixava a lista vazia
+            // (clipes padrão); só configura quando o .meta já define clipes ou o arquivo é novo.
+            var existingClips = importer.clipAnimations;
+            if (!importer.importSettingsMissing && (existingClips == null || existingClips.Length == 0)) return;
+            // Migração Unity 6.7: clipes já autorados no .meta são preservados (recriar a partir de defaultClipAnimations
+            // reordenava os clipes e trocava os internalID, ex.: monster_mechanical_dragon).
+            if (!importer.importSettingsMissing && existingClips != null && existingClips.Length > 0) return;
             var clips = importer.defaultClipAnimations;
             if (clips == null || clips.Length == 0) return;
 

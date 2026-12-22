@@ -1,0 +1,145 @@
+using System.Linq;
+using NUnit.Framework;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Story;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>
+    /// Validação dos novos monstros da 1ª fase (Escorpião de Cristal na área externa + Besouro de Cristal na caverna)
+    /// e da lógica completa do Monstro Jackpot ("Coletor Dourado", modelo 4.zip).
+    /// </summary>
+    public class NewMonstersAndJackpotGoblinTests
+    {
+        [Test]
+        public void Phase1_ExternalArea_HasCrystalScorpion_Walkable_AndRegistered()
+        {
+            var gridA = KharDunCenarioAGridData.Build();
+            var reach = gridA.ComputeReachableFromSpawn();
+            var scorpions = gridA.Sockets
+                .Where(s => s.Category == KharDunSocketCategory.EncounterEnemy &&
+                            KharDunCrabRules.IsCrystalScorpionName(s.SuggestedEnemyAssetId))
+                .ToList();
+
+            Assert.GreaterOrEqual(scorpions.Count, 5, "Área externa da 1ª fase deve conter vários Escorpiões de Cristal das Dunas.");
+            foreach (var s in scorpions)
+            {
+                Assert.IsTrue(gridA.Walkable[s.GridX, s.GridY], $"{s.Name} deve estar em tile andável.");
+                Assert.IsTrue(reach[s.GridX, s.GridY], $"{s.Name} deve ser alcançável a partir do spawn.");
+                Assert.AreEqual(KharDunCrabRules.CrystalScorpionSpeciesId,
+                    KharDunCrabRules.ResolveEncounterSpecies(s.SuggestedEnemyAssetId, "khardun_scout_weak"));
+            }
+
+            Assert.IsTrue(MonsterCatalog.Species.ContainsKey(KharDunCrabRules.CrystalScorpionSpeciesId));
+            Assert.IsNotNull(MonsterBestiaryCodex.GetMonster(KharDunCrabRules.CrystalScorpionSpeciesId));
+        }
+
+        [Test]
+        public void Phase1_Cavern_HasCrystalBeetle_EncountersAndMiniBossAlpha()
+        {
+            var gridC = KharDunCenarioCGridData.Build();
+            var beetles = gridC.Sockets
+                .Where(s => KharDunCrabRules.IsCrystalBeetleName(s.SuggestedAssetId))
+                .ToList();
+            Assert.GreaterOrEqual(beetles.Count, 10, "Caverna da 1ª fase deve ter os 9 Besouros de Cristal comuns + Mini-Chefe Alfa.");
+        }
+
+        [Test]
+        public void JackpotGoblin_SceneEligibility_BlocksSquadBattleTerraNovaAndShipModes()
+        {
+            // Proibidos: nave, hangar, menu/espaço, hub orbital, modo esquadrão e Terra Nova
+            Assert.IsFalse(JackpotGoblinRules.IsSceneAllowed("Scene_MotherShip_Base", false, false, false));
+            Assert.IsFalse(JackpotGoblinRules.IsSceneAllowed("Scene_Hangar_360", false, false, false));
+            Assert.IsFalse(JackpotGoblinRules.IsSceneAllowed("PlanetDiscover", false, false, false));
+            Assert.IsFalse(JackpotGoblinRules.IsSceneAllowed("Scene_AureaNexo", false, false, false));
+            Assert.IsFalse(JackpotGoblinRules.IsSceneAllowed("Scene_KharDun_CenarioA", true, false, false), "Bloqueado em Batalha de Esquadrões");
+            Assert.IsFalse(JackpotGoblinRules.IsSceneAllowed("Scene_KharDun_CenarioA", false, true, false), "Bloqueado em Terra Nova");
+            Assert.IsFalse(JackpotGoblinRules.IsSceneAllowed("Scene_KharDun_CenarioA", false, false, true), "Bloqueado em Voo Espacial/Nave");
+
+            // Permitidos: mapas jogáveis de exploração/combate
+            Assert.IsTrue(JackpotGoblinRules.IsSceneAllowed("Scene_KharDun_CenarioA", false, false, false));
+            Assert.IsTrue(JackpotGoblinRules.IsSceneAllowed("Scene_KharDun_CenarioB", false, false, false));
+            Assert.IsTrue(JackpotGoblinRules.IsSceneAllowed("Scene_KharDun_CenarioC", false, false, false));
+            Assert.IsTrue(JackpotGoblinRules.IsSceneAllowed("Scene_VaelMora", false, false, false));
+            Assert.IsTrue(JackpotGoblinRules.IsSceneAllowed("Scene_SelvaVyr", false, false, false));
+            Assert.IsTrue(JackpotGoblinRules.IsSceneAllowed("Scene_FerrumIX", false, false, false));
+            Assert.IsTrue(JackpotGoblinRules.IsSceneAllowed("Scene_NoZero", false, false, false));
+            Assert.IsTrue(JackpotGoblinRules.IsSceneAllowed("Scene_MiragemDeVidro", false, false, false));
+        }
+
+        [Test]
+        public void JackpotGoblin_CooldownChanceTimerAndProportionalLoot_WorkCorrectly()
+        {
+            Assert.IsFalse(JackpotGoblinRules.CanAttemptRandomSpawn(60f, false, false));
+            Assert.IsTrue(JackpotGoblinRules.CanAttemptRandomSpawn(JackpotGoblinRules.MinSpawnCooldownSeconds, false, false));
+            Assert.IsFalse(JackpotGoblinRules.CanAttemptRandomSpawn(300f, true, false));
+            Assert.IsFalse(JackpotGoblinRules.CanAttemptRandomSpawn(300f, false, true));
+
+            Assert.IsTrue(JackpotGoblinRules.RollSpawnChance(0.01));
+            Assert.IsFalse(JackpotGoblinRules.RollSpawnChance(0.50));
+            Assert.AreEqual("01:00", JackpotGoblinRules.FormatCountdown(60f));
+            Assert.AreEqual("00:10", JackpotGoblinRules.FormatCountdown(9.4f));
+
+            // Dano de 35% do HP deve cruzar 3 marcos parciais (10%, 20%, 30%)
+            int crossed = JackpotGoblinRules.CountCrossedHitLootMilestones(1000f, 1000f, 650f);
+            Assert.AreEqual(3, crossed);
+
+            var partial = JackpotGoblinRules.ComputeIncrementalHitLoot(5, 1, 12345);
+            Assert.Greater(partial.SobAmount, 0);
+            Assert.GreaterOrEqual(partial.Items.Count, 1);
+
+            var kill = JackpotGoblinRules.ComputeJackpotKillLoot(5, 12345);
+            Assert.Greater(kill.SobAmount, partial.SobAmount * 5, "Morte dentro do minuto deve dar Jackpot massivo de SOB.");
+            Assert.GreaterOrEqual(kill.Items.Count, 6, "Morte deve dropar vários minerais, poções e equipamentos.");
+            Assert.IsTrue(kill.Items.Any(i => i.ItemId.StartsWith("ore_")));
+            Assert.IsTrue(kill.Items.Any(i => i.ItemId.StartsWith("pot_")));
+        }
+
+        [Test]
+        public void JackpotGoblin_SmartFlee_AvoidsWallDirectlyBehindIt()
+        {
+            // Herói em (-5, 0), Jackpot em (0, 0) -> fuga reta seria +X, mas há parede em x > 0.8
+            var dir = JackpotGoblinRules.ChooseBestFleeDirection(
+                0f, 0f,
+                -5f, 0f,
+                1f, 0f,
+                (x, z) => x <= 0.8f);
+
+            Assert.Less(dir.dx, 0.5f, "Deve desviar da parede em +X em vez de bater nela.");
+            Assert.Greater(System.Math.Abs(dir.dz), 0.5f, "Deve contornar lateralmente pelo eixo Z.");
+        }
+    
+        [Test]
+        public void JackpotGoblin_LootItemIds_AllExistInItemCatalog()
+        {
+            var ids = new System.Collections.Generic.HashSet<string>();
+            for (int lv = 1; lv <= 30; lv++)
+            for (int seed = 1; seed <= 40; seed++)
+            {
+                for (int m = 1; m <= 9; m++)
+                    foreach (var it in JackpotGoblinRules.ComputeIncrementalHitLoot(lv, m, seed).Items) ids.Add(it.ItemId);
+                foreach (var it in JackpotGoblinRules.ComputeJackpotKillLoot(lv, seed).Items) ids.Add(it.ItemId);
+            }
+            Assert.Greater(ids.Count, 5);
+            foreach (var id in ids)
+                Assert.IsNotNull(ItemCatalog.Get(id), $"Item do Jackpot inexistente no catálogo: {id}");
+        }
+
+        [Test]
+        public void JackpotGoblin_HitLootMilestones_TenPercentSteps_NeverIncludeDeath()
+        {
+            Assert.AreEqual(1, JackpotGoblinRules.CountCrossedHitLootMilestones(1000f, 1000f, 899f));
+            Assert.AreEqual(0, JackpotGoblinRules.CountCrossedHitLootMilestones(1000f, 899f, 850f));
+            Assert.AreEqual(9, JackpotGoblinRules.CountCrossedHitLootMilestones(1000f, 1000f, 0f), "A morte não conta como marco parcial (o 10º é o Jackpot final).");
+            Assert.AreEqual(60f, JackpotGoblinRules.DurationSeconds);
+        }
+
+        [Test]
+        public void JackpotGoblin_DreamWorldAllowed_AureaNexoBlocked()
+        {
+            Assert.IsTrue(JackpotGoblinRules.IsSceneAllowed("Scene_DreamWorld", false, false, false));
+            Assert.IsFalse(JackpotGoblinRules.IsSceneAllowed("Scene_AureaNexo", false, false, false), "Áurea-Nexo é capital/hub sem combate de mapa.");
+        }
+    }
+}

@@ -132,7 +132,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 onComplete?.Invoke();
                 return null;
             }
-            int id = target.GetInstanceID();
+            int id = Unity67IdCompat.LegacyInstanceId(target);
             if (Active.TryGetValue(id, out var prev) && prev != null) prev.StopAndRestore();
             Active.Remove(id);
 
@@ -166,7 +166,7 @@ namespace PlanetDiscover.Presentation.Vfx
         }
 
         public static bool IsPlayingOn(Transform target) =>
-            target != null && Active.TryGetValue(target.GetInstanceID(), out var fx) && fx != null && !fx._completed;
+            target != null && Active.TryGetValue(Unity67IdCompat.LegacyInstanceId(target), out var fx) && fx != null && !fx._completed;
 
         /// <summary>Marca que a próxima cena deve materializar o herói ao chegar (ex.: feixe para a Nave-Mãe).</summary>
         public static void RequestArrivalOnNextScene() => _pendingArrivalAt = Time.realtimeSinceStartup;
@@ -199,7 +199,7 @@ namespace PlanetDiscover.Presentation.Vfx
             float autoRestoreAfter, bool waitForLoading)
         {
             _target = target;
-            _targetId = target.GetInstanceID();
+            _targetId = Unity67IdCompat.LegacyInstanceId(target);
             _mode = mode;
             _duration = TransporterBeamTimeline.ClampDuration(duration);
             _onComplete = onComplete;

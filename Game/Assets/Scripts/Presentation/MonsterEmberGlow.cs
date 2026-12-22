@@ -150,7 +150,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnEnable()
         {
-            _phase = (GetInstanceID() & 0xFFFF) / 65535f * (_profile != null ? _profile.PeriodSeconds : 60f / BeatsPerMinute); // cada monstro fora de fase
+            _phase = (Unity67IdCompat.LegacyInstanceId(this) & 0xFFFF) / 65535f * (_profile != null ? _profile.PeriodSeconds : 60f / BeatsPerMinute); // cada monstro fora de fase
             _dying = -1f;
         }
 

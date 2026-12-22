@@ -9,6 +9,7 @@ using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Loading;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -284,6 +285,7 @@ namespace PlanetDiscover.Presentation
                 EnsureUnifiedHangarHudAndSystems();
             }
 
+            BiomeVisualPolishUtility.EnsureBiomePostVolume(transform, "Hangar_BiomePostVolume", BiomePostPreset.Hangar);
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(false);
             OrbitYawDegrees = 180f;
             OrbitPitchDegrees = 15f;

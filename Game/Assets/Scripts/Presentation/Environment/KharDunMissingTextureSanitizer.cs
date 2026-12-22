@@ -255,7 +255,7 @@ namespace PlanetDiscover.Presentation.Environment
             var mesh = mf.sharedMesh;
             if (mesh == null || !mesh.isReadable) return;
             if (mesh.uv != null && mesh.uv.Length == mesh.vertexCount && mesh.vertexCount > 0) return;
-            if (!done.Add(mesh.GetInstanceID())) return;
+            if (!done.Add(Unity67IdCompat.LegacyInstanceId(mesh))) return;
             var verts = mesh.vertices;
             var norms = mesh.normals;
             var uvs = new Vector2[verts.Length];

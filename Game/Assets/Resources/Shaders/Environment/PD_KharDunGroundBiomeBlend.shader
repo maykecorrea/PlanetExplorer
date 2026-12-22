@@ -42,6 +42,7 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
         _HeightGradY("Altura (Y min, Y max) do gradiente", Vector) = (0,1,0,0)
         _HeightGradDark("Escurece no pé (0 = desligado)", Range(0,1)) = 0
         [HDR] _TopRimColor("Borda superior (emissão)", Color) = (0,0,0,0)
+        [HDR] _CaveReadableFill("Caverna B: preenchimento legível (emissão)", Color) = (0,0,0,0)
 
         [Header(Caverna)]
         _CaveMap("Caverna Albedo", 2D) = "white" {}
@@ -110,7 +111,10 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
             float4 _HeightGradY;
             half _HeightGradDark;
             half4 _TopRimColor;
+            half4 _CaveReadableFill;
         CBUFFER_END
+        // DS-228: preenchimento global so da caverna B (propriedades de material nao chegam a GPU neste shader). 0 = demais cenas iguais.
+        float4 _DS228CaveBFloorFill;
         ENDHLSL
 
         Pass
@@ -266,6 +270,11 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
                 half hg = smoothstep(_HeightGradY.x, _HeightGradY.y, input.positionWS.y);
                 albedo *= lerp(1.0h - _HeightGradDark, 1.0h + _HeightGradDark * 0.35h, hg);
                 albedo = saturate(albedo);
+                // DS-228: caverna B (global ligado so la) - pedra neutra/quente em vez de azulada; veios ciano preservados.
+                half dsCaveBAlb = dot(_DS228CaveBFloorFill.rgb, half3(1.0h, 1.0h, 1.0h)) > 0.0001h ? 1.0h : 0.0h;
+                half albL = dot(albedo, half3(0.299h, 0.587h, 0.114h));
+                half3 albWarm = lerp(half3(albL, albL, albL), albedo, 0.10h) * half3(1.16h, 1.0h, 0.72h);
+                albedo = lerp(albedo, lerp(albWarm, albedo, veinMask * b.z), dsCaveBAlb);
 
                 half3 nSand = UnpackNormalScale(SAMPLE_TEXTURE2D(_SandNormal, sampler_SandMap, uvSand), _NormalStrength);
                 half3 nRock = UnpackNormalScale(SAMPLE_TEXTURE2D(_RockNormal, sampler_SandMap, uvRock), _NormalStrength);
@@ -280,7 +289,9 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
                 surfaceData.metallic = 0.0h;
                 surfaceData.smoothness = dot(b, half3(_SandSmoothness, _RockSmoothness, _CaveSmoothness));
                 surfaceData.normalTS = normalTS;
-                surfaceData.emission = _VeinGlowColor.rgb * (veinMask * b.z)
+                surfaceData.emission = _DS228CaveBFloorFill.rgb * lerp(half3(0.35h, 0.35h, 0.35h), albedo, 0.65h)
+                                     + _CaveReadableFill.rgb * lerp(half3(0.35h, 0.35h, 0.35h), albedo, 0.65h)
+                                     + _VeinGlowColor.rgb * (veinMask * b.z)
                                      + _TopRimColor.rgb * (hg * hg * (0.35h + 0.65h * saturate(input.normalWS.y)));
                 surfaceData.occlusion = lerp(1.0h, saturate(input.color.a), _AOStrength);
                 surfaceData.alpha = 1.0h;
@@ -305,7 +316,9 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
             #endif
                 inputData.fogCoord = InitializeInputDataFog(float4(input.positionWS, 1.0), input.fogFactor);
                 inputData.vertexLighting = half3(0.0h, 0.0h, 0.0h);
-                inputData.bakedGI = SampleSH(inputData.normalWS);
+                half dsCaveBOn = dot(_DS228CaveBFloorFill.rgb, half3(1.0h, 1.0h, 1.0h)) > 0.0001h ? 1.0h : 0.0h;
+                // DS-228: piso de GI neutro/quente de pedra, so na caverna B (global ligado so la). Demais cenas: SampleSH puro.
+                inputData.bakedGI = lerp(max(SampleSH(inputData.normalWS), half3(0.22h, 0.34h, 0.54h)), max(SampleSH(inputData.normalWS), half3(0.27h, 0.25h, 0.225h)), dsCaveBOn);
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.positionCS);
                 inputData.shadowMask = half4(1.0h, 1.0h, 1.0h, 1.0h);
 

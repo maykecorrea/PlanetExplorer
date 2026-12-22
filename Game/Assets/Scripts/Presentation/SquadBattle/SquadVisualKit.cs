@@ -191,7 +191,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public static Material Transparent(Color c, Texture tex = null, bool additive = false, int queueOffset = 0)
         {
-            int texId = tex != null ? tex.GetInstanceID() : 0;
+            int texId = tex != null ? Unity67IdCompat.LegacyInstanceId(tex) : 0;
             string key = $"T_{c.r:F3}_{c.g:F3}_{c.b:F3}_{c.a:F3}_{texId}_{(additive ? 1 : 0)}_{queueOffset}";
             if (_transparentCache.TryGetValue(key, out var cached) && cached != null)
                 return cached;

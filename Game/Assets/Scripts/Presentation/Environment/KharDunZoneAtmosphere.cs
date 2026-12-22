@@ -199,13 +199,23 @@ namespace PlanetDiscover.Presentation
                 Sun.color = k.SunColor;
                 Sun.intensity = k.SunIntensity;
                 Sun.transform.rotation = Quaternion.Euler(k.SunEuler);
-                Sun.shadowStrength = k.SunShadowStrength;
+                Sun.shadowStrength = Mathf.Min(k.SunShadowStrength, 0.62f);
             }
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = k.AmbientSky;
-            RenderSettings.ambientEquatorColor = k.AmbientEquator;
-            RenderSettings.ambientGroundColor = k.AmbientGround;
+            // Piso mágico mínimo em cavernas (EnchantedLookRules: caverna = ciano/indigo, nunca breu absoluto)
+            RenderSettings.ambientSkyColor = new Color(
+                Mathf.Max(k.AmbientSky.r, 0.38f),
+                Mathf.Max(k.AmbientSky.g, 0.36f),
+                Mathf.Max(k.AmbientSky.b, 0.42f), 1f);
+            RenderSettings.ambientEquatorColor = new Color(
+                Mathf.Max(k.AmbientEquator.r, 0.32f),
+                Mathf.Max(k.AmbientEquator.g, 0.30f),
+                Mathf.Max(k.AmbientEquator.b, 0.35f), 1f);
+            RenderSettings.ambientGroundColor = new Color(
+                Mathf.Max(k.AmbientGround.r, 0.24f),
+                Mathf.Max(k.AmbientGround.g, 0.22f),
+                Mathf.Max(k.AmbientGround.b, 0.26f), 1f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = k.FogColor;
@@ -239,7 +249,7 @@ namespace PlanetDiscover.Presentation
                 if (profile.TryGet(out ColorAdjustments adj))
                 {
                     adj.active = true;
-                    adj.postExposure.Override(k.PostExposure);
+                    adj.postExposure.Override(Mathf.Max(k.PostExposure, 0.28f));
                     adj.saturation.Override(k.Saturation);
                     adj.contrast.Override(k.Contrast);
                     adj.colorFilter.Override(k.ColorFilter);
@@ -247,7 +257,7 @@ namespace PlanetDiscover.Presentation
                 else if (Application.isPlaying)
                 {
                     adj = profile.Add<ColorAdjustments>(true);
-                    adj.postExposure.Override(k.PostExposure);
+                    adj.postExposure.Override(Mathf.Max(k.PostExposure, 0.28f));
                     adj.saturation.Override(k.Saturation);
                     adj.contrast.Override(k.Contrast);
                     adj.colorFilter.Override(k.ColorFilter);

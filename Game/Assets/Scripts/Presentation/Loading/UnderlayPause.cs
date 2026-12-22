@@ -54,7 +54,7 @@ namespace PlanetDiscover.Presentation.Loading
                     cv.gameObject.SetActive(false); _oldCanvasGos.Add(cv.gameObject); deact++;
                     continue;
                 }
-                if (!cv.enabled || !_seen.Add(cv.GetInstanceID())) continue; // religado por outro sistema: não briga com ele
+                if (!cv.enabled || !_seen.Add(Unity67IdCompat.LegacyInstanceId(cv))) continue; // religado por outro sistema: não briga com ele
                 cv.enabled = false; _canvases.Add(cv);
             }
         }

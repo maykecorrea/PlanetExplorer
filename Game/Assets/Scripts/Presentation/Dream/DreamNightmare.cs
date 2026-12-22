@@ -187,6 +187,9 @@ namespace PlanetDiscover.Presentation.Dream
             if (attackPressed && heroAlive && _heroCd <= 0f)
             {
                 _heroCd = HeroAttackCooldown; heroAttackedNow = true;
+                var dreamJackpot = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveAny();
+                if (dreamJackpot != null && dreamJackpot.IsTargetable && Vector3.Distance(heroPos, dreamJackpot.WorldPosition) <= HeroAttackRange + 1.2f)
+                    dreamJackpot.ApplyDamage(Mathf.RoundToInt(HeroAttackDamage), false);
                 foreach (var e in _echoes)
                 {
                     if (e.DeathT >= 0f) continue;
@@ -295,6 +298,24 @@ namespace PlanetDiscover.Presentation.Dream
             return false;
         }
 
+        /// <summary>
+        /// Coletor Dourado (Jackpot) no Mundo dos Sonhos: dispara à distância acertam-no se ele estiver no alcance da arma
+        /// e no cone frontal da mira (mesmo dano do disparo). Retorna true se causou dano.
+        /// </summary>
+        public bool TryHitJackpotRanged(Vector3 fromPos, Vector3 forward, float reachMeters, float damage, float maxAngleDeg = 65f)
+        {
+            var jackpot = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveAny();
+            if (jackpot == null || !jackpot.IsTargetable) return false;
+            Vector3 to = jackpot.WorldPosition - fromPos;
+            to.y = 0f;
+            float d = to.magnitude;
+            if (d > reachMeters + PlanetDiscover.Core.Monsters.JackpotGoblinRules.CollisionRadiusMeters) return false;
+            Vector3 fwd = forward; fwd.y = 0f;
+            if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
+            if (d > 0.05f && Vector3.Angle(fwd.normalized, to / d) > maxAngleDeg) return false;
+            return jackpot.ApplyDamage(Mathf.Max(1, Mathf.RoundToInt(damage)), false) > 0;
+        }
+
         /// <summary>Localiza o Eco vivo mais próximo dentro do cone frontal até o alcance real da arma de longo alcance.</summary>
         public Transform FindBestAliveEchoInCone(Vector3 fromPos, Vector3 forward, float maxRange, float maxAngleDeg = 55f)
         {
@@ -338,6 +359,17 @@ namespace PlanetDiscover.Presentation.Dream
                 e.Windup = -1f;
                 if (e.Hp <= 0f) e.DeathT = 0f;
                 hits++;
+            }
+            // Coletor Dourado (Jackpot): habilidades da barra 1-8 também o atingem dentro do mesmo alcance/cone e com o mesmo dano.
+            var skillJackpot = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveAny();
+            if (skillJackpot != null && skillJackpot.IsTargetable)
+            {
+                var toJ = skillJackpot.WorldPosition - heroPos;
+                toJ.y = 0f;
+                bool inRange = toJ.magnitude <= range + PlanetDiscover.Core.Monsters.JackpotGoblinRules.CollisionRadiusMeters;
+                bool inCone = !(maxAngleDeg < 179f && toJ.sqrMagnitude > 0.01f && Vector3.Angle(heroForward, toJ) > maxAngleDeg);
+                if (inRange && inCone && skillJackpot.ApplyDamage(Mathf.Max(1, Mathf.RoundToInt(damage)), false) > 0)
+                    hits++;
             }
             return hits;
         }

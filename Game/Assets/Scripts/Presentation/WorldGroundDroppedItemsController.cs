@@ -849,7 +849,7 @@ namespace PlanetDiscover.Presentation
 
         private static void OnGlobalActiveSceneChanged(Scene previousScene, Scene nextScene)
         {
-            if (!previousScene.IsValid() || previousScene.handle == nextScene.handle) return;
+            if (!previousScene.IsValid() || previousScene.handle.LegacyHandle() == nextScene.handle.LegacyHandle()) return;
             var ctrl = FindForScene(previousScene);
             if (ctrl != null)
                 ctrl.ClearAllGroundDropsForMapExit();
@@ -864,7 +864,7 @@ namespace PlanetDiscover.Presentation
         public static WorldGroundDroppedItemsController FindForScene(Scene scene)
         {
             if (!scene.IsValid()) return null;
-            int handle = scene.handle;
+            int handle = scene.handle.LegacyHandle();
             var cached = FindForSceneHandle(handle);
             if (cached != null) return cached;
 
@@ -876,7 +876,7 @@ namespace PlanetDiscover.Presentation
                     ActiveControllers.RemoveAt(i);
                     continue;
                 }
-                if (candidate.gameObject.scene.handle == handle)
+                if (candidate.gameObject.scene.handle.LegacyHandle() == handle)
                 {
                     candidate.RegisterForSceneHandle(handle);
                     return candidate;
@@ -995,7 +995,7 @@ namespace PlanetDiscover.Presentation
 
         private void InitializeZoneForScene(Scene scene)
         {
-            RegisterForSceneHandle(scene.handle);
+            RegisterForSceneHandle(scene.handle.LegacyHandle());
             _sceneName = string.IsNullOrWhiteSpace(scene.name) ? "ActiveScene" : scene.name;
             RefreshZoneIdentity();
         }

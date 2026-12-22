@@ -436,9 +436,29 @@ namespace PlanetDiscover.Editor
                     mat.SetFloat("_OcclusionStrength", 0.78f);
             }
 
-            mat.DisableKeyword("_EMISSION");
-            mat.SetTexture("_EmissionMap", null);
-            mat.SetColor("_EmissionColor", Color.black);
+            var emissive = AssetDatabase.LoadAssetAtPath<Texture2D>($"{HeroPbrV2Dir}/{texPrefix}_emissive.png");
+            if (emissive != null)
+            {
+                mat.SetTexture("_EmissionMap", emissive);
+                mat.SetTextureScale("_EmissionMap", Vector2.one);
+                mat.SetTextureOffset("_EmissionMap", Vector2.zero);
+                Color curEm = mat.HasProperty("_EmissionColor") ? mat.GetColor("_EmissionColor") : Color.black;
+                if (curEm.maxColorComponent < 0.05f)
+                    curEm = new Color(1.75f, 1.75f, 1.75f, 1f);
+                mat.SetColor("_EmissionColor", curEm);
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                mat.EnableKeyword("_EMISSION");
+            }
+            else if (mat.HasProperty("_EmissionMap") && mat.GetTexture("_EmissionMap") != null)
+            {
+                mat.EnableKeyword("_EMISSION");
+            }
+            else
+            {
+                mat.DisableKeyword("_EMISSION");
+                mat.SetTexture("_EmissionMap", null);
+                mat.SetColor("_EmissionColor", Color.black);
+            }
 
             EditorUtility.SetDirty(mat);
             return mat;
@@ -874,7 +894,7 @@ namespace PlanetDiscover.Editor
                     if (spec.HasEmission)
                     {
                         mat.EnableKeyword("_EMISSION");
-                        mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                        mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                         if (albedo != null)
                         {
                             mat.SetTexture("_EmissionMap", albedo);
@@ -983,7 +1003,7 @@ namespace PlanetDiscover.Editor
                 if (emissive != null)
                 {
                     mat.EnableKeyword("_EMISSION");
-                    mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                    mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                     mat.SetTexture("_EmissionMap", emissive);
                     mat.SetColor("_EmissionColor", new Color(1.75f, 1.75f, 1.75f, 1f));
                 }
@@ -1329,7 +1349,7 @@ namespace PlanetDiscover.Editor
             if (emissive != null)
             {
                 mat.EnableKeyword("_EMISSION");
-                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                 mat.SetTexture("_EmissionMap", emissive);
                 mat.SetColor("_EmissionColor", new Color(1.75f, 1.75f, 1.75f, 1f));
             }

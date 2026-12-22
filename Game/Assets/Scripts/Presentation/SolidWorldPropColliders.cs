@@ -708,7 +708,7 @@ namespace PlanetDiscover.Presentation
         {
             if (col == null) return false;
             if (col is TerrainCollider) return true;
-            int id = col.GetInstanceID();
+            int id = Unity67IdCompat.LegacyInstanceId(col);
             if (GroundCache.TryGetValue(id, out bool g)) return g;
             g = false;
             for (Transform t = col.transform; t != null; t = t.parent)

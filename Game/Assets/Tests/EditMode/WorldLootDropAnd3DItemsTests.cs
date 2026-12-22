@@ -275,7 +275,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreSame(mgr1, found);
 
             // Simula explicitamente registro com handle negativo típico de Unity 6 LoadScene (-63240)
-            int originalHandle = scene.handle;
+            int originalHandle = scene.handle.LegacyHandle();
             mgr1.RegisterForSceneHandle(-63240);
             Assert.AreSame(mgr1, WorldLootDropManager.FindForSceneHandle(-63240),
                 "FindForSceneHandle precisa resolver managers registrados com handle negativo de cena.");

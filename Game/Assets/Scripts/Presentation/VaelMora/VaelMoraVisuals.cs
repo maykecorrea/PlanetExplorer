@@ -251,28 +251,31 @@ namespace PlanetDiscover.Presentation.VaelMora
         public static Material VertexColorLit()
         {
             if (Cache.TryGetValue("vtxlit", out var m) && m != null) return m;
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Lit");
-            if (sh == null) return Ground;
-            m = new Material(sh) { name = "VM_GroundVertexColor" };
-            var bedrock = Resources.Load<Texture2D>("Textures/PBR/ground_pbr_03_crystal_vein_bedrock");
-            var bedrockNorm = Resources.Load<Texture2D>("Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal");
+            // URP 17.7 (Unity 6.7): Particles/Lit opaco sem vertex-stream de partícula renderiza preto em MeshRenderer;
+            // usa URP/Lit PBR real com tiling fino de rocha musgosa/cristalina para o terreno 500x500.
+            m = new Material(LitShader) { name = "VM_GroundVertexColor" };
+            var bedrock = Resources.Load<Texture2D>("Textures/PBR/ground_pbr_03_crystal_vein_bedrock")
+                       ?? Resources.Load<Texture2D>("Textures/PBR/ground_rock");
+            var bedrockNorm = Resources.Load<Texture2D>("Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal")
+                           ?? Resources.Load<Texture2D>("Textures/PBR/ground_rock_normal");
+            Vector2 tile = new Vector2(46f, 46f);
+            Color tint = new Color(0.54f, 0.68f, 0.56f, 1f);
+            m.SetColor("_BaseColor", tint);
+            m.color = tint;
+            m.SetFloat("_Smoothness", 0.26f);
+            m.SetFloat("_Metallic", 0.04f);
             if (bedrock != null)
             {
                 m.SetTexture("_BaseMap", bedrock);
                 m.SetTexture("_MainTex", bedrock);
-                // Compensa a atenuação multiplicativa da textura escura sobre as cores de zona nos vértices
-                m.SetColor("_BaseColor", new Color(1.65f, 1.65f, 1.65f, 1f));
-                m.SetFloat("_Smoothness", 0.24f);
-            }
-            else
-            {
-                m.SetColor("_BaseColor", Color.white);
-                m.SetFloat("_Smoothness", 0.12f);
+                m.SetTextureScale("_BaseMap", tile);
+                m.mainTextureScale = tile;
             }
             if (bedrockNorm != null)
             {
                 m.SetTexture("_BumpMap", bedrockNorm);
-                m.SetFloat("_BumpScale", 0.95f);
+                m.SetTextureScale("_BumpMap", tile);
+                m.SetFloat("_BumpScale", 1.05f);
                 m.EnableKeyword("_NORMALMAP");
             }
             m.SetFloat("_Surface", 0f);

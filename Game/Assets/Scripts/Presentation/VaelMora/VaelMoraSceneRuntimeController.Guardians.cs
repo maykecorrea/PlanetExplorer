@@ -232,7 +232,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_atkImpactT >= 0f)
             {
                 _atkImpactT -= dt;
-                if (_atkImpactT < 0f) ResolveHeroStrikeSurface(feet, _atkHeavy);
+                if (_atkImpactT < 0f)
+                {
+                    ResolveHeroStrikeSurface(feet, _atkHeavy);
+                }
             }
             var cam = _cam.transform;
             bool hideLegacyLabels = _unifiedHudBuilt || IsSurfaceCombatOverlayActive;
@@ -721,7 +724,119 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (StrikeSerpentCombat(feet, reach, HeroHitOnElement(VaelMoraCombatRules.SerpentLevel, VaelMoraCombatRules.SerpentHeadDef, strikeElem, RelativeArc.Front, 1f, _curPower))) hitAny = true;
             }
             ResolveArenaStrike(feet, heavy, reach, ref hitAny);
+            // Coletor Dourado (Jackpot): golpe básico corpo a corpo/à distância e skills legadas (guardiões/arena/abismo)
+            // acertam-no dentro do alcance real e do ângulo do golpe, com o mesmo poder do golpe.
+            if (TryDamageJackpotFromHero(j =>
+                {
+                    Vector3 to = Flat(j.WorldPosition - feet);
+                    float d = to.magnitude;
+                    if (d > reach + JackpotBodyRadius) return false;
+                    return !(to.sqrMagnitude > 0.01f && Vector3.Angle(fwd, to) > _curHalfAngle);
+                }, _curPower, heavy))
+                hitAny = true;
             if (hitAny) _audio?.Play(_audio.Impact, heavy ? 0.9f : 0.6f, heavy ? 0.8f : 1f);
+        }
+
+        // ===== Coletor Dourado (Jackpot) em Vael Mora =====
+        private const float JackpotBodyRadius = PlanetDiscover.Core.Monsters.JackpotGoblinRules.CollisionRadiusMeters;
+
+        private PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor FindJackpotInThisScene()
+        {
+            var j = PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor.ActiveInScene(gameObject.scene);
+            return j != null && j.IsTargetable ? j : null;
+        }
+
+        /// <summary>Aplica ao Jackpot o dano de um golpe do herói (mesma fórmula dos mobs) se <paramref name="inShape"/> aceitar a posição dele.</summary>
+        private bool TryDamageJackpotFromHero(System.Func<PlanetDiscover.Presentation.Monsters.JackpotGoblinRuntimeActor, bool> inShape, float power, bool heavy)
+        {
+            var j = FindJackpotInThisScene();
+            if (j == null || _hero == null || Mode == VmMode.Dead) return false;
+            if (inShape != null && !inShape(j)) return false;
+            Vector3 hp = _hero.position - Vector3.up * _heroFoot;
+            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(hp, j.WorldPosition, _hero, j.transform)) return false;
+            int dmg = HeroHitOnElement(j.Level, Mathf.RoundToInt(j.Defense), ElementType.Physical, RelativeArc.Front, 1f, Mathf.Max(0.5f, power));
+            bool crit = _lastHitWasCrit;
+            int dealt = j.ApplyDamage(Mathf.Max(1, dmg), crit || heavy);
+            if (dealt > 0)
+                FloatingDamageNumberSystem.Spawn(j.WorldPosition + Vector3.up * (j.VisualHeightMeters + 0.35f), dealt,
+                    heavy ? DamagePopupKind.Physical : DamagePopupKind.Physical, crit);
+            return dealt > 0;
+        }
+
+        /// <summary>Ataque básico mirado em mob/boss (não passa por ResolveHeroStrikeSurface): acerta o Jackpot se ele estiver no alcance e no cone/linha da mira.</summary>
+        private void TryDamageJackpotFromTargetedBasic(float strikeReach, bool ranged, float power, bool finisher)
+        {
+            if (_hero == null) return;
+            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+            Vector3 fwd = Flat(_hero.forward);
+            if (fwd.sqrMagnitude < 0.001f) return;
+            fwd.Normalize();
+            float halfAngle = ranged ? 30f : 75f;
+            TryDamageJackpotFromHero(j =>
+            {
+                Vector3 to = Flat(j.WorldPosition - feet);
+                float d = to.magnitude;
+                if (d > strikeReach + JackpotBodyRadius) return false;
+                return !(to.sqrMagnitude > 0.01f && Vector3.Angle(fwd, to) > halfAngle);
+            }, power, finisher);
+        }
+
+        /// <summary>Skill de área (em volta de si / no alvo / no chão).</summary>
+        private void TryDamageJackpotInArea(Vector3 center, float radius, float power, bool heavy)
+        {
+            TryDamageJackpotFromHero(j => Vector3.Distance(Flat(center), Flat(j.WorldPosition)) <= radius + JackpotBodyRadius, power, heavy);
+        }
+
+        /// <summary>Skill em cone.</summary>
+        private void TryDamageJackpotInCone(Vector3 origin, Vector3 dir, float range, float cosHalfAngle, float power, bool heavy)
+        {
+            TryDamageJackpotFromHero(j =>
+            {
+                Vector3 to = Flat(j.WorldPosition - origin);
+                float d = to.magnitude;
+                if (d > range + JackpotBodyRadius) return false;
+                if (d <= JackpotBodyRadius) return true;
+                return Vector3.Dot(Flat(dir).normalized, to / d) >= cosHalfAngle;
+            }, power, heavy);
+        }
+
+        /// <summary>Skill em linha/feixe ou projétil (segmento com meia-largura).</summary>
+        private void TryDamageJackpotAlongSegment(Vector3 a, Vector3 b, float halfWidth, float power, bool heavy)
+        {
+            TryDamageJackpotFromHero(j =>
+            {
+                Vector3 p = Flat(j.WorldPosition);
+                Vector3 a2 = Flat(a), b2 = Flat(b);
+                Vector3 ab = b2 - a2;
+                float len2 = ab.sqrMagnitude;
+                float t = len2 > 0.0001f ? Mathf.Clamp01(Vector3.Dot(p - a2, ab) / len2) : 0f;
+                return Vector3.Distance(p, a2 + ab * t) <= halfWidth + JackpotBodyRadius;
+            }, power, heavy);
+        }
+
+        private static float SegmentDistanceXZ(Vector3 a, Vector3 b, Vector3 p)
+        {
+            Vector3 p2 = Flat(p), a2 = Flat(a), b2 = Flat(b);
+            Vector3 ab = b2 - a2;
+            float len2 = ab.sqrMagnitude;
+            float t = len2 > 0.0001f ? Mathf.Clamp01(Vector3.Dot(p2 - a2, ab) / len2) : 0f;
+            return Vector3.Distance(p2, a2 + ab * t);
+        }
+
+        /// <summary>Skill de alvo único / dash: acerta o Jackpot se ele for o alvo mais próximo do golpe (ou estiver junto do alvo).</summary>
+        private void TryDamageJackpotSingleTarget(SurfaceMob target, float range, float power, bool heavy)
+        {
+            if (_hero == null) return;
+            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+            TryDamageJackpotFromHero(j =>
+            {
+                float dj = Vector3.Distance(Flat(feet), Flat(j.WorldPosition));
+                if (dj > range + JackpotBodyRadius) return false;
+                if (target == null || !target.Alive || target.T == null) return true;
+                float dt2 = Vector3.Distance(Flat(feet), Flat(target.T.position));
+                bool nearTarget = Vector3.Distance(Flat(target.T.position), Flat(j.WorldPosition)) <= 2.2f;
+                return dj <= dt2 + 0.5f || nearTarget;
+            }, power, heavy);
         }
 
         private SurfaceMob _lockedTarget;
@@ -947,7 +1062,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
                             ep, MobHeight(m.Kind), mobSpecies, mobName, ep - from, isCrit,
-                            targetKey: m.T.GetInstanceID(),
+                            targetKey: Unity67IdCompat.LegacyInstanceId(m.T),
                             groundYSampler: (pt, defY) => { float gy = ProbeGround(pt + Vector3.up * 2.5f, out bool hit); return hit ? gy : defY; },
                             assetHint: m.Kind.ToString());
                     }
@@ -1154,7 +1269,29 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         // ================================================================ Árvore Ancestral
 
+        public const string TreeArrivalVideoSeenId = "video_tree_arrival_seen";
+        private bool _treeArrivalVideoPlaying;
+
+        /// <summary>1º contato com a Árvore Ancestral: vídeo de chegada (Video_Tree_Apresentacao) uma única vez, depois o diálogo de sempre.</summary>
         private void InteractTree()
+        {
+            if (Tree.IsResolved) return;
+            if (_treeArrivalVideoPlaying) return;
+            if (Application.isPlaying && Tree.Phase == GuardianPhase.Adormecido && Progress != null
+                && !Progress.SeenDialogueIds.Contains(TreeArrivalVideoSeenId) && BossVideoHook.Exists(BossVideoHook.TreeArrival)
+                && !BossVideoBlocking && !CutsceneVideoOverlayController.AnyPlaying)
+            {
+                Progress.SeenDialogueIds.Add(TreeArrivalVideoSeenId);
+                SaveVaelMoraProgressToSession();
+                _treeArrivalVideoPlaying = true;
+                PlayBossVideo(BossVideoHook.TreeArrival, LocalizationCatalog.T("ÁRVORE ANCESTRAL", "ANCESTRAL TREE", Lang), null,
+                    () => { _treeArrivalVideoPlaying = false; InteractTreeDialogue(); });
+                return;
+            }
+            InteractTreeDialogue();
+        }
+
+        private void InteractTreeDialogue()
         {
             if (Tree.IsResolved) return;
             if (Tree.Phase == GuardianPhase.Adormecido)

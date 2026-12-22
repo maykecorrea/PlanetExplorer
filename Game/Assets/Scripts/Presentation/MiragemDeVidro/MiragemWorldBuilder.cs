@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.World;
 using UnityEngine;
+using PlanetDiscover.Presentation.Environment;
 using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation.MiragemDeVidro
@@ -104,6 +105,24 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             RenderSettings.ambientSkyColor = new Color(0.24f, 0.56f, 0.64f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.56f, 0.45f, 0.54f, 1f);
             RenderSettings.ambientGroundColor = new Color(0.16f, 0.26f, 0.32f, 1f);
+            BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "Miragem_BiomePostVolume", BiomePostPreset.MiragemDeVidro);
+            BiomeVisualPolishUtility.PlaceDecorativeProps(root, "Miragem_CentralCloisterProps", new[]
+            {
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_glass_tree", new Vector3(-22f, 1.8f, 18f), 25f, 9.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_glass_tree", new Vector3(22f, 1.8f, 18f), 155f, 9.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(-14f, 1.8f, 8f), 0f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(14f, 1.8f, 8f), 180f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(-14f, 1.8f, -12f), 0f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(14f, 1.8f, -12f), 180f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_vitrified_shard", new Vector3(-20f, 1.8f, -4f), 40f, 5.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_vitrified_shard", new Vector3(20f, 1.8f, -4f), 215f, 5.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Architecture/arch_miragem_marble_pillar", new Vector3(-16f, 1.8f, 28f), 0f, 6.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Architecture/arch_miragem_marble_pillar", new Vector3(16f, 1.8f, 28f), 180f, 6.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_marble_bench", new Vector3(-15f, 1.8f, -2f), 90f, 1.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_marble_bench", new Vector3(15f, 1.8f, -2f), -90f, 1.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_mirror_obelisk", new Vector3(-24f, 1.8f, -20f), 30f, 6.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_mirror_obelisk", new Vector3(24f, 1.8f, -20f), 150f, 6.4f),
+            }, "MiragemDeVidro");
 
             // Luz solar dourada suave filtrada pelas auroras turquesa do deserto vitrificado
             var sunGo = new GameObject("Miragem_SolarGoldLight");
@@ -518,13 +537,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             var ren = go.GetComponent<ParticleSystemRenderer>();
             if (ren != null)
             {
-                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
-                if (sh != null)
-                {
-                    var m = new Material(sh) { name = "MAT_Miragem_LuminousMotes" };
-                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.42f, 0.96f, 0.94f, 0.92f));
-                    ren.sharedMaterial = m;
-                }
+                var m = BiomeVisualPolishUtility.CreateSoftParticleMaterial("MAT_Miragem_LuminousMotes", new Color(0.42f, 0.96f, 0.94f, 0.85f), additive: true);
+                if (m != null) ren.sharedMaterial = m;
             }
         }
 
@@ -589,10 +603,10 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                         barrier.transform.localPosition = new Vector3(0f, 4.8f, 0f);
                         barrier.transform.localScale = new Vector3(22f, 9.2f, 1.1f);
                         var bmr = barrier.GetComponent<MeshRenderer>();
-                        bmr.sharedMaterial = _loader.GetOrCreateMirageMaterial(
-                            "BlindSpotSealBarrier",
-                            new Color(0.68f, 0.26f, 1.00f, 0.72f), 0.2f, 0.95f,
-                            new Color(0.72f, 0.28f, 1.00f) * 2.4f);
+                        bmr.sharedMaterial = BiomeVisualPolishUtility.CreateTranslucentEnergyBarrierMaterial(
+                            "MAT_Miragem_BlindSpotSealBarrier",
+                            new Color(0.32f, 0.62f, 0.96f, 0.24f),
+                            new Color(0.40f, 0.84f, 0.98f) * 1.00f);
                         built.BlindSpotSealEnergyBarrier = barrier;
                         break;
                     }

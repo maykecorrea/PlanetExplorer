@@ -502,6 +502,18 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 hit = true;
             }
+            // Coletor Dourado (Jackpot) no abismo: mesmo alcance/direção do golpe (em volta se skill circular).
+            if (_hero != null)
+            {
+                Vector3 abyssFeet = _hero.position;
+                if (TryDamageJackpotFromHero(j =>
+                    {
+                        Vector3 d = j.WorldPosition - abyssFeet;
+                        if (d.magnitude > reach + JackpotBodyRadius + 1.0f) return false;
+                        return around || d.x * face >= -0.6f;
+                    }, _curPower, _atkHeavy))
+                    hit = true;
+            }
             // parede de cristal rachada: só golpe pesado/stagger/explosão
             if (!AbyssWall.Broken)
                 foreach (var piece in World.AbyssWallPieces)
@@ -789,7 +801,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Slime.Outcome == GuardianOutcome.ConvencidoEmPaz)
             {
                 VaelMoraVisuals.OverrideMaterials(World.CosmicSlime.gameObject, VaelMoraVisuals.Fresnel("slime_calm", new Color(0.3f, 0.9f, 1f), 0.7f));
-                PlayScene(VaelMoraDialogueCatalog.Cena5Slime, true, finish);
+                System.Action banquetDialogue = () => PlayScene(VaelMoraDialogueCatalog.Cena5Slime, true, finish);
+                // Banquete (rota pacífica): vídeo da entrega dos itens ao Glob antes das falas de desfecho. Derrota em combate não usa este vídeo.
+                if (Application.isPlaying && BossVideoHook.Exists(BossVideoHook.GlobDelivery))
+                    PlayBossVideo(BossVideoHook.GlobDelivery, LocalizationCatalog.T("GLOB, O GRANDE COMEDOR", "GLOB, THE GREAT DEVOURER", Lang), null, banquetDialogue);
+                else banquetDialogue();
             }
             else
             {

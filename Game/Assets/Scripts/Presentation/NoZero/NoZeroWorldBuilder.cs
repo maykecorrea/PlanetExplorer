@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.NoZero;
 using PlanetDiscover.Core.World;
 using UnityEngine;
+using PlanetDiscover.Presentation.Environment;
 using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation.NoZero
@@ -127,6 +128,24 @@ namespace PlanetDiscover.Presentation.NoZero
             // Pontos de luz marcando a identidade de cada uma das 4 zonas
             AddPointLight(root, "Light_04a_Plaza11Min", new Vector3(0f, 10f, -138f), new Color(0.42f, 0.76f, 1.00f), 3.2f, 55f);
             AddPointLight(root, "Light_04b_MirrorAvenue", new Vector3(-134f, 14f, 0f), new Color(0.84f, 0.38f, 1.00f), 3.6f, 64f);
+            AddPointLight(root, "Light_CentralNexus_CyanCore", new Vector3(0f, 11f, 8f), new Color(0.28f, 0.86f, 1.00f), 3.2f, 52f);
+            AddPointLight(root, "Light_CentralNexus_VioletRim", new Vector3(-20f, 9f, -12f), new Color(0.68f, 0.38f, 1.00f), 2.4f, 38f);
+            BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "NoZero_BiomePostVolume", BiomePostPreset.NoZero);
+            BiomeVisualPolishUtility.PlaceDecorativeProps(root, "NoZero_CentralTemporalProps", new[]
+            {
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Architecture/obelisk_nozero_chrono_pylon", new Vector3(-18f, 1.0f, 18f), 20f, 7.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Architecture/obelisk_nozero_chrono_pylon", new Vector3(18f, 1.0f, 18f), 160f, 7.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(-14f, 1.0f, 6f), 0f, 4.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(14f, 1.0f, 6f), 180f, 4.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(-14f, 1.0f, -12f), 0f, 4.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(14f, 1.0f, -12f), 180f, 4.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_floating_shard_obelisk", new Vector3(-24f, 1.0f, -2f), 45f, 6.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_floating_shard_obelisk", new Vector3(24f, 1.0f, -2f), 225f, 6.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_glass_sculpture_a", new Vector3(-18f, 1.0f, -22f), 30f, 4.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_glass_sculpture_b", new Vector3(18f, 1.0f, -22f), 150f, 4.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_quantum_node", new Vector3(-15f, 1.0f, 28f), 10f, 3.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_quantum_node", new Vector3(15f, 1.0f, 28f), 170f, 3.8f),
+            }, "NoZero");
             AddPointLight(root, "Light_04c_ServerBastion", new Vector3(134f, 14f, 4f), new Color(0.18f, 0.94f, 1.00f), 3.4f, 64f);
             AddPointLight(root, "Light_04d_PendulumArena", new Vector3(0f, 20f, 150f), new Color(0.74f, 0.44f, 1.00f), 4.4f, 78f);
         }
@@ -413,13 +432,8 @@ namespace PlanetDiscover.Presentation.NoZero
             var ren = go.GetComponent<ParticleSystemRenderer>();
             if (ren != null)
             {
-                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
-                if (sh != null)
-                {
-                    var m = new Material(sh) { name = "MAT_NoZero_TemporalPrisms" };
-                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.62f, 0.78f, 1.0f, 0.95f));
-                    ren.sharedMaterial = m;
-                }
+                var m = BiomeVisualPolishUtility.CreateSoftParticleMaterial("MAT_NoZero_TemporalPrisms", new Color(0.56f, 0.82f, 1.0f, 0.88f), additive: true);
+                if (m != null) ren.sharedMaterial = m;
             }
         }
 
@@ -484,10 +498,10 @@ namespace PlanetDiscover.Presentation.NoZero
                         barrier.transform.localPosition = new Vector3(0f, 4.6f, 0f);
                         barrier.transform.localScale = new Vector3(32f, 9.2f, 1.1f);
                         var bmr = barrier.GetComponent<MeshRenderer>();
-                        bmr.sharedMaterial = _loader.GetOrCreateCyberMaterial(
-                            "PhaseGateLockViolet",
-                            new Color(0.84f, 0.24f, 1.00f, 0.76f), 0.15f, 0.92f,
-                            new Color(0.84f, 0.24f, 1.00f) * 2.5f);
+                        bmr.sharedMaterial = BiomeVisualPolishUtility.CreateTranslucentEnergyBarrierMaterial(
+                            "MAT_NoZero_PhaseGateLock",
+                            new Color(0.46f, 0.24f, 0.92f, 0.24f),
+                            new Color(0.44f, 0.68f, 1.00f) * 1.05f);
                         built.PhaseGateEnergyBarrier = barrier;
                         break;
                     }

@@ -1553,6 +1553,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         {
                             if (!target.Alive || Mode == VmMode.Dead) return;
                             ApplySurfaceHeroStrikeOnMob(target, Mathf.Max(0.8f, s.PowerMultiplier), true, isHeavy, s.Element, s.SkillId, s.InflictsStatus);
+                            TryDamageJackpotSingleTarget(target, Mathf.Max(3.2f, spec.RangeMeters), Mathf.Max(0.8f, s.PowerMultiplier), isHeavy);
                         }
                     });
                     break;
@@ -1571,6 +1572,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             {
                                 if (!target.Alive || Mode == VmMode.Dead) return;
                                 ApplySurfaceHeroStrikeOnMob(target, perHitPower, true, isHeavy && lastPart, s.Element, s.SkillId, lastPart ? s.InflictsStatus : StatusEffectType.None);
+                                TryDamageJackpotSingleTarget(target, Mathf.Max(3.2f, spec.RangeMeters), perHitPower, isHeavy && lastPart);
                             }
                         });
                     }
@@ -1618,6 +1620,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             float power = finisher ? 1.25f : 1.0f;
             int capturedStep = _comboStep;
+            Vector3 capturedFeet = _hero != null ? _hero.position - Vector3.up * _heroFoot : Vector3.zero;
             _vmPendingHits.Add(new VmPendingHit
             {
                 Timer = impact,
@@ -1638,6 +1641,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             if (runner == null)
                             {
                                 ApplySurfaceHeroStrikeOnMob(target, power, false, finisher, elem, tag, StatusEffectType.None);
+                                TryDamageJackpotFromTargetedBasic(strikeReach, true, power, finisher);
                                 return;
                             }
 
@@ -1646,11 +1650,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                                 useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(_hero, _heroWeapon, _heroAnim, profile, aimPos, useOffHand),
                                 aimPos,
                                 () => target.Alive && target.T != null ? target.T.position + Vector3.up * (MobHeight(target.Kind) * 0.55f) : (Vector3?)null,
-                                (shotIdx, totalShots, _) =>
+                                (shotIdx, totalShots, hitPos) =>
                                 {
                                     if (Mode == VmMode.Dead || _hero == null || !target.Alive) return;
                                     float shotPower = totalShots > 1 ? power * (1.12f / totalShots) : power;
                                     ApplySurfaceHeroStrikeOnMob(target, shotPower, false, finisher && shotIdx == totalShots - 1, elem, tag, StatusEffectType.None);
+                                    // Jackpot: no impacto do projétil, se estiver na linha de tiro (herói -> ponto de impacto).
+                                    Vector3 impactAt = hitPos.sqrMagnitude > 0.0001f ? hitPos : target.T.position;
+                                    TryDamageJackpotAlongSegment(capturedFeet, impactAt, 0.9f, shotPower, finisher && shotIdx == totalShots - 1);
                                 },
                                 capturedStep);
                         }
@@ -1665,7 +1672,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         float dist = Vector3.Distance(Flat(curFeet), Flat(target.T.position));
                         if (dist <= strikeReach + target.Body)
+                        {
                             ApplySurfaceHeroStrikeOnMob(target, power, false, finisher, elem, tag, StatusEffectType.None);
+                            TryDamageJackpotFromTargetedBasic(strikeReach, false, power, finisher);
+                        }
                     }
                     else
                     {
@@ -1735,6 +1745,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (m.Alive && m.T != null && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroFeet, m.T.position, _hero, m.T))
                     ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
             }
+            TryDamageJackpotInArea(center, spec.RadiusMeters, Mathf.Max(0.75f, s.PowerMultiplier), heavy);
             ApplySurfaceBossAreaDamage(s, spec, center);
             SpawnVmArchetypeSkillVfx(s, center + Vector3.up * 0.25f, Mathf.Max(2.2f, spec.VisualRadiusMeters), 1.05f);
             _audio?.Play(_audio.Impact, 0.85f, 0.85f);
@@ -1752,6 +1763,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var m = _vmSkillCands[_vmSkillHits[i]];
                 if (m.Alive) ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
             }
+            TryDamageJackpotInCone(origin, dir, spec.RangeMeters, spec.ConeCosHalfAngle, Mathf.Max(0.75f, s.PowerMultiplier), heavy);
             ApplySurfaceBossConeDamage(s, spec, origin, dir);
             SpawnVmArchetypeSkillVfx(s, origin + dir * Mathf.Min(spec.RangeMeters * 0.65f, 4.5f) + Vector3.up * 0.35f, Mathf.Max(2.2f, spec.RangeMeters * 0.45f), 1.0f);
             _audio?.Play(_audio.Impact, 0.8f, 0.9f);
@@ -1769,6 +1781,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var m = _vmSkillCands[_vmSkillHits[i]];
                 if (m.Alive) ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
             }
+            TryDamageJackpotAlongSegment(origin, origin + dir * spec.RangeMeters, spec.HalfWidthMeters, Mathf.Max(0.75f, s.PowerMultiplier), heavy);
             ApplySurfaceBossLineDamage(s, spec, origin, dir);
             ShowVmLineTelegraph(s.SkillId, origin, origin + dir * spec.RangeMeters, spec.HalfWidthMeters, 0.18f, secondary: true);
             SpawnVmArchetypeSkillVfx(s, origin + dir * Mathf.Min(spec.RangeMeters * 0.55f, 5.5f) + Vector3.up * 0.4f, Mathf.Max(2.0f, spec.HalfWidthMeters * 2.2f), 1.0f);
@@ -1821,6 +1834,20 @@ namespace PlanetDiscover.Presentation.VaelMora
                     EndVmProjectile(i, p);
                     if (Application.isPlaying)
                         SkillWorldVfx.GroundShockwave(wallHit, 1.0f, new Color(0.75f, 0.92f, 1f), Color.white, 0.20f);
+                    continue;
+                }
+
+                // Coletor Dourado (Jackpot): projétil de skill colide com ele como com um mob (ou explode em área sobre ele).
+                var projJackpot = FindJackpotInThisScene();
+                if (projJackpot != null && SegmentDistanceXZ(p.Pos, next, projJackpot.WorldPosition) <= Mathf.Max(0.35f, p.Spec.HalfWidthMeters) + JackpotBodyRadius)
+                {
+                    Vector3 jat = projJackpot.WorldPosition;
+                    EndVmProjectile(i, p);
+                    bool jHeavy = VaelMoraCombatRules.IsHeavySkill(p.Slot.PowerMultiplier);
+                    if (p.Spec.RadiusMeters > 0f)
+                        ApplySurfaceAreaSkill(p.Slot, p.Spec, jat);
+                    else
+                        TryDamageJackpotInArea(jat, 0.5f, Mathf.Max(0.8f, p.Slot.PowerMultiplier), jHeavy);
                     continue;
                 }
 

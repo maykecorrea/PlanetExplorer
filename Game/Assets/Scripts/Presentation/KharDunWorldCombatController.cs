@@ -333,6 +333,8 @@ namespace PlanetDiscover.Presentation
 
             EnsureCenarioCScarabGeneralSpawned(socketsRoot);
             EnsureCenarioCCrystalBeetleAlphaSpawned(socketsRoot);
+            EnsureCenarioACrystalScorpionsSpawned(socketsRoot);
+            EnsurePhase1CustomMonstersAndBiomesSpawned(socketsRoot);
 
             // Candidatos: qualquer visual de inimigo pelo NOME (não só quem tem Animator). O caranguejo de lava
             // (monster_devorador_crosta), o Escaravelho General e o Besouro de Cristal são registrados aqui.
@@ -385,13 +387,24 @@ namespace PlanetDiscover.Presentation
                 bool isCrystalBeetle = isCrystalBeetleAlpha
                                        || KharDunCrabRules.IsCrystalBeetleName(visual.name)
                                        || KharDunCrabRules.IsCrystalBeetleName(species);
-                bool isScarabGeneral = !isCrystalBeetle && (KharDunCrabRules.IsScarabGeneralName(visual.name) || KharDunCrabRules.IsScarabGeneralName(species));
-                bool isCommonCrab = !isCrystalBeetle && !isScarabGeneral && KharDunCrabRules.IsCommonCrabName(visual.name);
+                bool isCrystalScorpion = !isCrystalBeetle
+                                         && (KharDunCrabRules.IsCrystalScorpionName(visual.name)
+                                             || KharDunCrabRules.IsCrystalScorpionName(species)
+                                             || KharDunCrabRules.IsCrystalScorpionName(suggestedAsset));
+                bool isScarabGeneral = !isCrystalBeetle && !isCrystalScorpion && (KharDunCrabRules.IsScarabGeneralName(visual.name) || KharDunCrabRules.IsScarabGeneralName(species));
+                bool isCommonCrab = !isCrystalBeetle && !isCrystalScorpion && !isScarabGeneral && KharDunCrabRules.IsCommonCrabName(visual.name);
                 if (isCrystalBeetle)
                 {
                     string beetleResPath = "Models/KharDun/" + KharDunCrabRules.CrystalBeetleAssetId;
                     KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, beetleResPath);
                     crab = KharDunCrabCreatureAnimator.Attach(visual, beetleResPath, walkForward: true);
+                    if (crab != null) { visual = crab.transform; used.Add(visual); }
+                }
+                else if (isCrystalScorpion)
+                {
+                    string scorpResPath = "Models/KharDun/" + KharDunCrabRules.CrystalScorpionAssetId;
+                    KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, scorpResPath);
+                    crab = KharDunCrabCreatureAnimator.Attach(visual, scorpResPath, walkForward: true);
                     if (crab != null) { visual = crab.transform; used.Add(visual); }
                 }
                 else if (isScarabGeneral)
@@ -408,7 +421,7 @@ namespace PlanetDiscover.Presentation
                     if (crab != null) { visual = crab.transform; used.Add(visual); }
                 }
 
-                bool isLavaWolf = !isCrystalBeetle && !isCommonCrab && !isScarabGeneral && (KharDunLavaWolfRules.IsLavaWolfName(visual.name) || KharDunLavaWolfRules.IsLavaWolfName(species));
+                bool isLavaWolf = !isCrystalBeetle && !isCrystalScorpion && !isCommonCrab && !isScarabGeneral && (KharDunLavaWolfRules.IsLavaWolfName(visual.name) || KharDunLavaWolfRules.IsLavaWolfName(species));
                 if (isLavaWolf)
                 {
                     KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, "Models/KharDun/" + KharDunLavaWolfRules.WolfAssetId);
@@ -448,13 +461,16 @@ namespace PlanetDiscover.Presentation
                             ? KharDunCrabRules.CrystalBeetleAlphaMoveSpeed
                             : (isCrystalBeetle
                                 ? KharDunCrabRules.CrystalBeetleMoveSpeed
-                                : (isScarabGeneral
-                                    ? KharDunCrabRules.ScarabGeneralMoveSpeed
-                                    : KharDunCrabRules.EnemyMoveSpeed(isCommonCrab, rank == MonsterCombatRank.General)))),
+                                : (isCrystalScorpion
+                                    ? KharDunCrabRules.CrystalScorpionMoveSpeed
+                                    : (isScarabGeneral
+                                        ? KharDunCrabRules.ScarabGeneralMoveSpeed
+                                        : KharDunCrabRules.EnemyMoveSpeed(isCommonCrab, rank == MonsterCombatRank.General))))),
                     AttackCd = MonsterAttackRules.FirstAttackDelaySeconds
                 };
                 if (isCrystalBeetleAlpha) e.Radius = 1.45f;
                 else if (isCrystalBeetle) e.Radius = 0.78f;
+                else if (isCrystalScorpion) e.Radius = 0.72f;
                 e.Hp = e.MaxHp;
                 MonsterEmberGlow.AttachIfSupported(visual, species); // Colosso: ranhuras + coração pulsando e luz no peito (t535u)
                 if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(visual, out Bounds b))
@@ -465,6 +481,7 @@ namespace PlanetDiscover.Presentation
                 SnapSpawnToGround(e, visual);
                 e.GroundY = visual.position.y - e.FootOffsetY;
                 e.Crab?.SyncPosition();
+                BindCustomMonsterProfile(e, visual.name, species, suggestedAsset);
                 ArmWorldEnemy(e);
                 _enemies.Add(e);
             }
@@ -598,6 +615,60 @@ namespace PlanetDiscover.Presentation
             auraLight.intensity = 4.2f;
             auraLight.range = 8.5f;
             auraLight.shadows = LightShadows.None;
+        }
+
+        /// <summary>
+        /// Garante que os sockets de Escorpião de Cristal das Dunas (<c>monster_escorpiao_cristal</c>) na área externa
+        /// da 1ª fase (Khar-Dûn Cenário A) exibam o modelo 3D real com texturas PBR e escala no chão, mesmo antes de
+        /// re-assar a cena no Unity Editor.
+        /// </summary>
+        private void EnsureCenarioACrystalScorpionsSpawned(GameObject socketsRoot)
+        {
+            if (_scene == null || _scene.SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave || socketsRoot == null) return;
+
+            string resPath = "Models/KharDun/" + KharDunCrabRules.CrystalScorpionAssetId;
+            var prefab = Resources.Load<GameObject>(resPath);
+            if (prefab == null) return;
+
+            var existingCandidates = CollectEnemyVisualCandidates();
+            foreach (Transform socket in socketsRoot.transform)
+            {
+                if (socket == null || !socket.name.StartsWith("Socket_Encounter_")) continue;
+                string suggested = _scene.ResolveSocketAssetId(socket.name);
+                if (!KharDunCrabRules.IsCrystalScorpionName(suggested)) continue;
+
+                Vector2 s2 = new Vector2(socket.position.x, socket.position.z);
+                bool alreadyScorpion = false;
+                Transform oldVisual = null;
+                float oldDist = 3.2f;
+                for (int i = 0; i < existingCandidates.Length; i++)
+                {
+                    var t = existingCandidates[i];
+                    if (t == null) continue;
+                    float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), s2);
+                    if (d < 3.2f && KharDunCrabRules.IsCrystalScorpionName(t.name))
+                    {
+                        alreadyScorpion = true;
+                        break;
+                    }
+                    if (d < oldDist)
+                    {
+                        oldDist = d;
+                        oldVisual = t;
+                    }
+                }
+                if (alreadyScorpion) continue;
+
+                if (oldVisual != null)
+                {
+                    oldVisual.gameObject.SetActive(false);
+                }
+
+                var inst = Instantiate(prefab, socket.position, socket.rotation);
+                inst.name = KharDunCrabRules.CrystalScorpionAssetId + "_" + socket.name;
+                KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(inst, resPath);
+                HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(inst.transform, KharDunCrabRules.CrystalScorpionHeightMeters);
+            }
         }
 
         /// <summary>
@@ -1728,6 +1799,18 @@ namespace PlanetDiscover.Presentation
                 e.Hp = brain.CurrentHp;
                 _bossEngaged = true;
             }
+            else if (e.IsJackpotGoblin && e.JackpotActor != null)
+            {
+                dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, offense, e.Def, crit, heightMult * arcMult, power);
+                dealt = WetEnvironmentElementalRules.ApplyToDamage(dealt, element, tag, WorldWeatherCombatContext.EffectiveWetness01, out wetMod);
+                dealt = e.JackpotActor.ApplyDamage(dealt, crit);
+                e.Hp = Mathf.Max(0, Mathf.RoundToInt(e.JackpotActor.Hp));
+                if (e.Hp <= 0)
+                {
+                    e.State = EnemyState.Dead;
+                    if (_target == e) _target = null;
+                }
+            }
             else
             {
                 dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, offense, e.Def, crit, heightMult * arcMult, power);
@@ -1765,7 +1848,7 @@ namespace PlanetDiscover.Presentation
             {
                 EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
                     ep, e.Height, e.SpeciesId, e.Name, ep - hp, crit,
-                    targetKey: e.T != null ? e.T.GetInstanceID() : 0,
+                    targetKey: e.T != null ? Unity67IdCompat.LegacyInstanceId(e.T) : 0,
                     groundYSampler: (pt, defY) => SampleFluidFloorY(pt, e.IsBoss ? _bossGroundY : e.GroundY),
                     assetHint: e.T != null ? e.T.name : null);
             }
@@ -1932,7 +2015,8 @@ namespace PlanetDiscover.Presentation
                 if (shotScale < 0.99f) dmg = Mathf.Max(1, Mathf.RoundToInt(dmg * shotScale));
                 if (Mathf.Abs(formOffenseMult - 1f) > 0.001f) dmg = Mathf.Max(1, Mathf.RoundToInt(dmg * formOffenseMult));
                 dmg = WetEnvironmentElementalRules.ApplyToDamage(dmg, el, null, WorldWeatherCombatContext.EffectiveWetness01, out _);
-                e.Hp = Mathf.Max(0, e.Hp - dmg);
+                if (!TryApplyJackpotEnemyDamage(e, dmg))
+                    e.Hp = Mathf.Max(0, e.Hp - dmg);
             }
             if (!e.IsBoss && e.Hp > 0)
             {
@@ -2009,6 +2093,7 @@ namespace PlanetDiscover.Presentation
                 var e = _enemies[i];
                 if (e.T == null) continue;
                 if (e.IsGenesisNode) { e.ShowBarTimer = Mathf.Max(e.ShowBarTimer, 1f); continue; } // Nódulo Vital: estático, sem IA
+                if (TickJackpotEnemy(e)) continue; // Coletor Dourado (Jackpot): nunca ataca, fuga controlada pelo JackpotGoblinRuntimeActor
                 if (TickEnemyRespawn(e, dt))
                 {
                     if (e.IsPhysicsLevitated) ForceRestoreEnemyGround(e);
@@ -2174,6 +2259,8 @@ namespace PlanetDiscover.Presentation
             float dist = FlatDist(p, tp);
 
             bool physicalLos = HasClearAttackLineOfSight(p, tp, e.T, tt);
+
+            if (TickCustomMonsterSkill(e, tp, dist, targetPartner, dt)) return;
 
             // Lobo Vulcânico RANGED: ataca de longe cuspindo fogo + ativa habilidade especial Rajada de Magma!
             if (e.IsRangedFireWolf)

@@ -15,8 +15,12 @@ namespace PlanetDiscover.Presentation.VaelMora
     {
         public const string Folder = "Videos/Bosses/";
         public const string TreeIntro = "Video_Tree_Intro.mp4", GlobForm12x = "Video_04_GlobForma12x.mp4", SerpentIntro = "Video_Serpent_Intro.mp4";
+        /// <summary>Chegada à Árvore Ancestral (personagem de costas andando até a árvore): toca no 1º contato, antes do diálogo. A intro atual (TreeIntro) continua antes da luta.</summary>
+        public const string TreeArrival = "Video_Tree_Apresentacao.mp4";
+        /// <summary>Banquete do Glob (rota pacífica): o Glob recebe os itens e libera a chave/baú. Toca antes das falas de desfecho da paz.</summary>
+        public const string GlobDelivery = "Video_Glob_Entrega_Itens.mp4";
         public const float Crossfade = 0.4f, PlaceholderSeconds = 3f;
-        public static readonly float[] KnownLengths = { 10.03f, 10.03f, 10.03f }; // TreeIntro, GlobForm12x, SerpentIntro
+        public static readonly float[] KnownLengths = { 10.03f, 10.03f, 10.03f, 8.55f, 10.03f }; // TreeIntro, GlobForm12x, SerpentIntro, TreeArrival, GlobDelivery
 
         public bool Playing { get; private set; }
         public bool IsPlaceholder { get; private set; }
@@ -28,7 +32,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public static string PathOf(string file) => System.IO.Path.Combine(Application.streamingAssetsPath, Folder + file);
         public static bool Exists(string file) => File.Exists(PathOf(file));
-        public static float KnownLength(string file) => file == TreeIntro ? KnownLengths[0] : file == GlobForm12x ? KnownLengths[1] : file == SerpentIntro ? KnownLengths[2] : PlaceholderSeconds;
+        public static float KnownLength(string file) => file == TreeIntro ? KnownLengths[0] : file == GlobForm12x ? KnownLengths[1] : file == SerpentIntro ? KnownLengths[2] : file == TreeArrival ? KnownLengths[3] : file == GlobDelivery ? KnownLengths[4] : PlaceholderSeconds;
 
         public static BossVideoHook Create()
         {

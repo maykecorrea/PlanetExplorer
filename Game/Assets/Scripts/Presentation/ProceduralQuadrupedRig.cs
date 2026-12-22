@@ -597,7 +597,7 @@ namespace PlanetDiscover.Presentation
                 }
                 footIdx[c] = fi;
             }
-            string key = src.GetInstanceID() + "|" + spec.Key;
+            string key = Unity67IdCompat.LegacyInstanceId(src) + "|" + spec.Key;
             if (!SoleMeshCache.TryGetValue(key, out Mesh mesh) || mesh == null)
             {
                 mesh = Instantiate(src); mesh.name = src.name + "_soleR5";

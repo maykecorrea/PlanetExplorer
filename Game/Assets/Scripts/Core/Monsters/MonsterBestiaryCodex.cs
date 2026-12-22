@@ -470,6 +470,10 @@ namespace PlanetDiscover.Core.Monsters
             AddWithRank(KharDunCrabRules.CommonCrabSpeciesId, KharDunCrabRules.CommonCrabDisplayName, "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 1, 5, MonsterTier.Tier1_Normal, MonsterCombatRank.Soldier, KharDunCrabRules.CommonCrabAssetId,
                 MonsterBehaviorType.Aggressive, ElementType.Fire, ElementType.Water, "Caranguejo de carapaça vulcânica com rachaduras de lava; anda de lado pelas galerias e ataca com as pinças.",
                 D("ore_iron", 0.80f, 1, 2, 1), D("pot_heal", 0.40f, 1, 1, 1), D("ore_crystal", 0.25f, 1, 1, 1), D("eq_t1_md_explorador", 0.08f, 1, 1, 1));
+            // Escorpião de Cristal das Dunas (área externa da 1ª fase — Khar-Dûn Cenário A)
+            AddWithRank(KharDunCrabRules.CrystalScorpionSpeciesId, KharDunCrabRules.CrystalScorpionDisplayName, "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 2, 5, MonsterTier.Tier2_Rare, MonsterCombatRank.Soldier, KharDunCrabRules.CrystalScorpionAssetId,
+                MonsterBehaviorType.Flanker, ElementType.Cosmic, ElementType.Fire, "Escorpião blindado branco e dourado com ferrão de cristal ciano que patrulha as dunas e ravinas externas de Khar-Dûn.",
+                D("ore_crystal", 0.65f, 1, 2, 2), D("ore_iron", 0.72f, 1, 2, 1), D("pot_heal", 0.42f, 1, 1, 1), D("eq_t1_md_explorador", 0.11f, 1, 1, 1));
             // Besouro de Cristal das profundezas da caverna (antes do Boss) + Mini-Chefe Alfa (+4 níveis, gigante, dropa Super Baú garantido!)
             AddWithRank(KharDunCrabRules.CrystalBeetleSpeciesId, KharDunCrabRules.CrystalBeetleDisplayName, "planet_khardun", "Khar-Dûn", PlanetBiome.Crystalline, 8, 9, MonsterTier.Tier2_Rare, MonsterCombatRank.Soldier, KharDunCrabRules.CrystalBeetleAssetId,
                 MonsterBehaviorType.Aggressive, ElementType.Earth, ElementType.Lightning, "Besouro rinoceronte de carapaça estelar e cristal ametista pulsante nas galerias mais profundas de Khar-Dûn antes da Cidadela do Boss.",

@@ -22,6 +22,20 @@ namespace PlanetDiscover.Core.Story
         EastPersonagem = 12  // Área do Personagem leste (x 62..71, y 21..33)
     }
 
+    public enum KharDunBiomeZone
+    {
+        DefaultDunes = 0,
+        CrashSite = 1,
+        Oasis = 2,              // Oásis da Miragem (água, palmeiras, pedras) — Sapos Autômatos & Ave Relojoeira
+        HostileGarden = 3,      // Jardim Hostil (flora/raízes) — Planta Carnívora & Escorpião de Cristal
+        SporeGrove = 4,         // Clareira de Esporos (gruta úmida) — Golem-Cogumelo
+        CrystalSpires = 5,      // Pináculos de Cristal (platô circular) — Vespa Mecânica & Dragãozinho de Cristal
+        CosmicRuins = 6,        // Praça do Obelisco Cósmico (ruínas circulares) — Olho Cósmico & Cavaleiro Espectral
+        BrokenBastion = 7,      // Bastião Quebrado (fortaleza arruinada) — Juggernaut Blindado
+        Quarry = 8,             // Pedreira do General (pedra cortada, blocos, andaimes) — General Dragão de 3 Cabeças Lv. 7
+        EastCavernApproach = 9  // Aproximação Leste (Entrada da Caverna & Pico de Valerius)
+    }
+
     public enum KharDunSocketCategory
     {
         PlayerSpawn = 0,
@@ -78,12 +92,14 @@ namespace PlanetDiscover.Core.Story
         // Faixas oficiais de nível vinculadas por cenário e escaladas por profundidade (MapDepthLevelRules)
         public const int CenarioAMinEnemyLevel = MapDepthLevelRules.CenarioAMinLevel; // 1
         public const int CenarioAMaxEnemyLevel = MapDepthLevelRules.CenarioAMaxLevel; // 5
-        public const int CenarioBMinEnemyLevel = 4;
-        public const int CenarioBMaxEnemyLevel = 6;
+        public const int CenarioBMinEnemyLevel = MapDepthLevelRules.CenarioBMinLevel; // 8
+        public const int CenarioBMaxEnemyLevel = MapDepthLevelRules.CenarioBMaxLevel; // 13
 
         public readonly KharDunTileKind[,] Kinds = new KharDunTileKind[Width, Height];
         public readonly int[,] ElevationSteps = new int[Width, Height];
         public readonly bool[,] Walkable = new bool[Width, Height];
+        public readonly KharDunBiomeZone[,] Biomes = new KharDunBiomeZone[Width, Height];
+        public readonly bool[,] WaterTiles = new bool[Width, Height];
         public readonly List<KharDunSocketDef> Sockets = new List<KharDunSocketDef>();
         public readonly List<KharDunArenaBounds> Arenas = new List<KharDunArenaBounds>();
 
@@ -120,6 +136,115 @@ namespace PlanetDiscover.Core.Story
                 ElevationSteps[x, y] = elev;
                 Walkable[x, y] = true;
             }
+        }
+
+
+        private void FillCircleWalkable(int cx, int cy, float radius, KharDunTileKind kind, int elev, KharDunBiomeZone biome = KharDunBiomeZone.DefaultDunes)
+        {
+            int r = (int)Math.Ceiling(radius);
+            float r2 = radius * radius;
+            for (int x = Math.Max(1, cx - r); x <= Math.Min(Width - 2, cx + r); x++)
+            for (int y = Math.Max(1, cy - r); y <= Math.Min(Height - 2, cy + r); y++)
+            {
+                float dx = x - cx, dy = y - cy;
+                if (dx * dx + dy * dy <= r2)
+                {
+                    Kinds[x, y] = kind;
+                    ElevationSteps[x, y] = elev;
+                    Walkable[x, y] = true;
+                    Biomes[x, y] = biome;
+                }
+            }
+        }
+
+        private void PaintBiomeRect(int x0, int x1, int y0, int y1, KharDunBiomeZone biome)
+        {
+            x0 = Math.Max(0, x0); x1 = Math.Min(Width - 1, x1);
+            y0 = Math.Max(0, y0); y1 = Math.Min(Height - 1, y1);
+            for (int x = x0; x <= x1; x++)
+            for (int y = y0; y <= y1; y++)
+                Biomes[x, y] = biome;
+        }
+
+        private void PaintBiomeCircle(int cx, int cy, float radius, KharDunBiomeZone biome)
+        {
+            int r = (int)Math.Ceiling(radius);
+            float r2 = radius * radius;
+            for (int x = Math.Max(0, cx - r); x <= Math.Min(Width - 1, cx + r); x++)
+            for (int y = Math.Max(0, cy - r); y <= Math.Min(Height - 1, cy + r); y++)
+            {
+                float dx = x - cx, dy = y - cy;
+                if (dx * dx + dy * dy <= r2) Biomes[x, y] = biome;
+            }
+        }
+
+        private void FillCurvedTrail(int x0, int y0, int x1, int y1, float bendX, float bendY, float halfWidth, KharDunTileKind kind, int elev, KharDunBiomeZone biome)
+        {
+            int steps = Math.Max(20, (Math.Abs(x1 - x0) + Math.Abs(y1 - y0)) * 3);
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                float u = 1f - t;
+                float px = u * u * x0 + 2f * u * t * bendX + t * t * x1;
+                float py = u * u * y0 + 2f * u * t * bendY + t * t * y1;
+                FillCircleWalkable((int)Math.Round(px), (int)Math.Round(py), halfWidth, kind, elev, biome);
+            }
+        }
+
+        private void CarveCircularLayoutAndBiomes()
+        {
+            // Pinta biomas base das zonas de história
+            PaintBiomeRect(0, 15, 10, 34, KharDunBiomeZone.CrashSite);
+            PaintBiomeRect(58, 71, 5, 34, KharDunBiomeZone.EastCavernApproach);
+
+            // 1) OÁSIS DA MIRAGEM (Norte-Oeste: bacia circular ampla com lagoa turquesa rasa + margens de palmeiras)
+            FillCircleWalkable(24, 7, 6.2f, KharDunTileKind.PathNorth, 1, KharDunBiomeZone.Oasis);
+            FillCircleWalkable(24, 7, 3.6f, KharDunTileKind.PathNorth, 0, KharDunBiomeZone.Oasis);
+            for (int x = 21; x <= 27; x++)
+            for (int y = 5; y <= 9; y++)
+            {
+                float d2 = (x - 24f) * (x - 24f) + (y - 7f) * (y - 7f);
+                if (d2 <= 8.5f) WaterTiles[x, y] = true; // água rasa andável do oásis
+            }
+            PaintBiomeCircle(24, 7, 8.5f, KharDunBiomeZone.Oasis);
+
+            // 2) JARDIM HOSTIL (Oeste-Centro: clareira circular de transição com trilha curva subindo ao Oásis)
+            FillCircleWalkable(21, 18, 5.2f, KharDunTileKind.PathMid, 1, KharDunBiomeZone.HostileGarden);
+            FillCurvedTrail(15, 16, 20, 9, 14.5f, 11.5f, 2.2f, KharDunTileKind.PathNorth, 1, KharDunBiomeZone.HostileGarden);
+            PaintBiomeCircle(21, 17, 7.2f, KharDunBiomeZone.HostileGarden);
+
+            // 3) CLAREIRA DE ESPOROS (Sudoeste: bacia circular de cogumelos e raízes)
+            FillCircleWalkable(21, 35, 6.0f, KharDunTileKind.PathSouth, 1, KharDunBiomeZone.SporeGrove);
+            FillCurvedTrail(15, 25, 19, 34, 13.5f, 30.0f, 2.2f, KharDunTileKind.PathSouth, 1, KharDunBiomeZone.SporeGrove);
+            PaintBiomeCircle(21, 35, 8.0f, KharDunBiomeZone.SporeGrove);
+
+            // 4) PINÁCULOS DE CRISTAL (Centro: platô circular com conexões diagonais Norte<->Centro e Centro<->Sul)
+            FillCircleWalkable(35, 21, 6.2f, KharDunTileKind.PathMid, 1, KharDunBiomeZone.CrystalSpires);
+            // Conexão curva Centro <-> Sul passando por x=25..26 (mantém bloco de rocha em (32,29) intocado!)
+            FillCurvedTrail(26, 23, 25, 34, 24.5f, 28.5f, 2.0f, KharDunTileKind.PathMid, 1, KharDunBiomeZone.CrystalSpires);
+            PaintBiomeCircle(35, 21, 7.5f, KharDunBiomeZone.CrystalSpires);
+
+            // 5) PRAÇA DO OBELISCO CÓSMICO (Centro-Norte & Centro-Leste: 2 praças circulares conectadas)
+            FillCircleWalkable(43, 8, 5.8f, KharDunTileKind.PathNorth, 1, KharDunBiomeZone.CosmicRuins);
+            FillCircleWalkable(49, 20, 5.5f, KharDunTileKind.PathMid, 2, KharDunBiomeZone.CosmicRuins);
+            // Trilha curva ligando Praça Norte (43,8) à Praça Leste (49,20) — mantém bloco de rocha em (28,13) intocado!
+            FillCurvedTrail(44, 10, 48, 18, 46.5f, 14.0f, 2.2f, KharDunTileKind.PathNorth, 1, KharDunBiomeZone.CosmicRuins);
+            PaintBiomeCircle(45, 13, 8.5f, KharDunBiomeZone.CosmicRuins);
+
+            // 6) BASTIÃO QUEBRADO (Sul-Centro: arena circular fortificada antes da Pedreira)
+            FillCircleWalkable(39, 37, 5.6f, KharDunTileKind.PathSouth, 1, KharDunBiomeZone.BrokenBastion);
+            PaintBiomeCircle(39, 37, 7.2f, KharDunBiomeZone.BrokenBastion);
+
+            // 7) PEDREIRA DO GENERAL (Extremo Sul-Leste: grande arena circular escavada em degraus para o Dragão de 3 Cabeças Lv. 7!)
+            FillCircleWalkable(53, 36, 6.8f, KharDunTileKind.ArenaMiniBoss, 1, KharDunBiomeZone.Quarry);
+            FillCircleWalkable(53, 36, 4.2f, KharDunTileKind.ArenaMiniBoss, 2, KharDunBiomeZone.Quarry);
+            // Rampa suave da Pedreira rumo à Junção Leste
+            FillCurvedTrail(56, 33, 59, 24, 58.5f, 28.5f, 2.3f, KharDunTileKind.PathSouth, 2, KharDunBiomeZone.Quarry);
+            PaintBiomeCircle(53, 36, 9.0f, KharDunBiomeZone.Quarry);
+
+            // Re-garante as duas massas de rocha de referência (28,13) e (32,29) como penhasco não-andável
+            Walkable[28, 13] = false; Kinds[28, 13] = KharDunTileKind.CliffRock; ElevationSteps[28, 13] = 5;
+            Walkable[32, 29] = false; Kinds[32, 29] = KharDunTileKind.CliffRock; ElevationSteps[32, 29] = 5;
         }
 
         private void RaiseTacticalPlatform(int x0, int x1, int y0, int y1, int elev)
@@ -267,6 +392,7 @@ namespace PlanetDiscover.Core.Story
             // Área "Personagem" (sudeste): x 62..70, y 21..33 (colada na entrada da caverna e junção!)
             FillWalkable(62, 70, 21, 33, KharDunTileKind.EastPersonagem, 2);
             RaiseTacticalPlatform(64, 69, 25, 31, 1); // Pequena clareira rebaixada ao redor do Personagem Leste
+            CarveCircularLayoutAndBiomes();
         }
 
         private void GenerateRockCliffsAndWalls()
@@ -437,7 +563,7 @@ namespace PlanetDiscover.Core.Story
             AddEncounterSocket("Socket_Encounter_C1_Enemy_02", 22, 5, 240f, "Batedor C1 #2", "khardun_scout_weak");
             AddEncounterSocket("Socket_Encounter_C1_Enemy_03", 21, 9, 270f, "Batedor C1 #3", "khardun_scout_strong");
             AddSocket("Socket_Chest_C", KharDunSocketCategory.Chest, 36, 14, ChestYaw(36, 14), "Baú C (bolso sem saída sul do caminho norte)");
-            AddMiniBossSocket("Socket_MiniBoss_C", 38, 4, 245f, "Mini Chefe C · Elite da Crosta", "monster_devorador_crosta");
+            AddMiniBossSocket("Socket_MiniBoss_C", 38, 4, 245f, "Mini Chefe C · Guardião do Oásis", "monster_garca_mecanica");
             AddSocket("Socket_Checkpoint_C", KharDunSocketCategory.Checkpoint, 52, 6, 180f, "Checkpoint Norte");
 
             // 3.3 Caminho do Meio (Central) — 3 encontros progressivos Lv. 1 → Lv. 2 → Lv. 3 → Mini Chefe Lv. 5
@@ -453,7 +579,7 @@ namespace PlanetDiscover.Core.Story
             AddEncounterSocket("Socket_Encounter_M3_Enemy_02", 44, 21, 270f, "Batedor M3 #2", "monster_devorador_crosta");
             AddEncounterSocket("Socket_Encounter_M3_Enemy_03", 43, 23, 270f, "Batedor M3 #3", "khardun_scout_strong");
 
-            AddMiniBossSocket("Socket_MiniBoss_M", 52, 20, 270f, "Mini Chefe M · Campeão da Horda", "khardun_scout_strong");
+            AddMiniBossSocket("Socket_MiniBoss_M", 52, 20, 270f, "Mini Chefe M · Arauto do Obelisco", "monster_cavaleiro_espectral");
             AddSocket("Socket_Chest_M", KharDunSocketCategory.Chest, 51, 28, ChestYaw(51, 28), "Baú M (bolso sem saída sul do caminho central)");
 
             // 3.4 Caminho de Baixo (Sul) — Progressão por profundidade: Lv. 1 → Lv. 2 → Lv. 3 → Mini Chefe Lv. 5
@@ -471,6 +597,8 @@ namespace PlanetDiscover.Core.Story
 
             AddSocket("Socket_Checkpoint_B", KharDunSocketCategory.Checkpoint, 47, 38, 0f, "Checkpoint Sul");
             AddMiniBossSocket("Socket_MiniBoss_B", 53, 38, 270f, "Mini Chefe B · Besta da Crosta", "monster_besta_crosta");
+            // GENERAL DA PEDREIRA — Dragão/Hidra de 3 Cabeças (Nível 7, bem forte, 2 skills + hit normal)
+            AddSocket("Socket_General_Pedreira_Dragao3Cabecas", KharDunSocketCategory.MiniBoss, 53, 37, 270f, "General da Pedreira · Dragão de 3 Cabeças (Lv. 7)", MapDepthLevelRules.CenarioAGeneralDragonLevel, "monster_dragao_tres_cabecas");
 
             // 3.5 Junção & Zona Leste
             AddSocket("Socket_Checkpoint_Juncao", KharDunSocketCategory.Checkpoint, 60, 21, 270f, "Checkpoint da Junção (alfinete preto)");
@@ -503,24 +631,26 @@ namespace PlanetDiscover.Core.Story
 
         public static readonly ZoneAPackDef[] ZoneAPacks =
         {
-            // Norte (progride Lv. 2 → Lv. 3 → Lv. 4 conforme entra rumo a Leste)
-            new ZoneAPackDef { Id = "N1", CenterX = 28, CenterY = 5,  Count = 4, MinLv = 2, MaxLv = 2, Assets = new[] { "khardun_scout_weak", "khardun_scout_strong", "monster_devorador_crosta" } },
-            new ZoneAPackDef { Id = "N2", CenterX = 45, CenterY = 5,  Count = 5, MinLv = 3, MaxLv = 3, Assets = new[] { "khardun_scout_strong", "khardun_scout_strong", "monster_devorador_crosta" } },
-            new ZoneAPackDef { Id = "N3", CenterX = 58, CenterY = 11, Count = 4, MinLv = 4, MaxLv = 4, Assets = new[] { "khardun_scout_strong", "monster_devorador_crosta" } },
-            // Sul (progride Lv. 1 na base → Lv. 2 na curva sul)
-            new ZoneAPackDef { Id = "S1", CenterX = 17, CenterY = 25, Count = 3, MinLv = 1, MaxLv = 1, Assets = new[] { "monster_devorador_crosta", "khardun_scout_weak" } },
-            new ZoneAPackDef { Id = "S2", CenterX = 20, CenterY = 38, Count = 4, MinLv = 2, MaxLv = 2, Assets = new[] { "khardun_scout_weak", "monster_devorador_crosta" } },
-            // Corredor leste (Lv. 4) e boca da caverna / pico de Valerius (Lv. 5)
-            new ZoneAPackDef { Id = "E1", CenterX = 58, CenterY = 27, Count = 5, MinLv = 4, MaxLv = 4, Assets = new[] { "khardun_scout_strong", "monster_devorador_crosta", "khardun_scout_strong" } },
-            new ZoneAPackDef { Id = "E2", CenterX = 59, CenterY = 34, Count = 4, MinLv = 4, MaxLv = 4, Assets = new[] { "monster_devorador_crosta", "khardun_scout_strong" } },
-            new ZoneAPackDef { Id = "K1", CenterX = 65, CenterY = 16, Count = 6, MinLv = 5, MaxLv = 5, Assets = new[] { "monster_devorador_crosta", "khardun_scout_strong", "monster_devorador_crosta" } },
-            // Soltos (escalados pela distância da nave: Lv. 1 → Lv. 2 → Lv. 4 → Lv. 5)
-            new ZoneAPackDef { Id = "L1", CenterX = 19, CenterY = 19, Count = 1, MinLv = 1, MaxLv = 1, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
-            new ZoneAPackDef { Id = "L2", CenterX = 57, CenterY = 15, Count = 1, MinLv = 4, MaxLv = 4, Assets = new[] { "khardun_scout_strong" }, Loose = true },
-            new ZoneAPackDef { Id = "L3", CenterX = 59, CenterY = 4,  Count = 1, MinLv = 4, MaxLv = 4, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
-            new ZoneAPackDef { Id = "L4", CenterX = 18, CenterY = 40, Count = 1, MinLv = 2, MaxLv = 2, Assets = new[] { "khardun_scout_weak" }, Loose = true },
-            new ZoneAPackDef { Id = "L5", CenterX = 33, CenterY = 37, Count = 1, MinLv = 2, MaxLv = 2, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
-            new ZoneAPackDef { Id = "L6", CenterX = 70, CenterY = 17, Count = 1, MinLv = 5, MaxLv = 5, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
+            // OÁSIS DA MIRAGEM (Norte-Oeste): Sapos Autômatos + Ave Relojoeira (Garça Mecânica) — Lv. 2..3
+            new ZoneAPackDef { Id = "N1", CenterX = 24, CenterY = 7,  Count = 4, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_sapo_automato", "monster_garca_mecanica", "monster_sapo_automato", "monster_garca_mecanica" } },
+            // PRAÇA DO OBELISCO CÓSMICO (Centro-Norte): Olho Cósmico + Cavaleiro Espectral — Lv. 4..5
+            new ZoneAPackDef { Id = "N2", CenterX = 43, CenterY = 8,  Count = 5, MinLv = 4, MaxLv = 5, Assets = new[] { "monster_olho_cosmico", "monster_cavaleiro_espectral", "monster_olho_cosmico", "monster_cavaleiro_espectral" } },
+            new ZoneAPackDef { Id = "N3", CenterX = 57, CenterY = 11, Count = 4, MinLv = 5, MaxLv = 6, Assets = new[] { "monster_cavaleiro_espectral", "monster_olho_cosmico", "monster_escorpiao_cristal" } },
+            // JARDIM HOSTIL & CLAREIRA DE ESPOROS (Oeste/Sudoeste): Planta Carnívora + Golem-Cogumelo + Escorpião — Lv. 1..3
+            new ZoneAPackDef { Id = "S1", CenterX = 19, CenterY = 26, Count = 3, MinLv = 1, MaxLv = 2, Assets = new[] { "monster_planta_carnivora", "monster_escorpiao_cristal", "monster_planta_carnivora" } },
+            new ZoneAPackDef { Id = "S2", CenterX = 21, CenterY = 36, Count = 4, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_golem_cogumelo", "monster_planta_carnivora", "monster_golem_cogumelo" } },
+            // PINÁCULOS DE CRISTAL & BASTIÃO QUEBRADO (Centro/Sul-Leste): Vespa Mecânica, Dragãozinho, Juggernaut — Lv. 3..6
+            new ZoneAPackDef { Id = "E1", CenterX = 35, CenterY = 21, Count = 5, MinLv = 3, MaxLv = 4, Assets = new[] { "monster_vespa_mecanica", "monster_dragaozinho_cristal", "monster_vespa_mecanica", "monster_dragaozinho_cristal" } },
+            new ZoneAPackDef { Id = "E2", CenterX = 39, CenterY = 37, Count = 4, MinLv = 5, MaxLv = 6, Assets = new[] { "monster_juggernaut_blindado", "monster_escorpiao_cristal", "monster_juggernaut_blindado" } },
+            // BOCA DA CAVERNA / APROXIMAÇÃO LESTE: Guardas de Elite Lv. 6..7
+            new ZoneAPackDef { Id = "K1", CenterX = 65, CenterY = 16, Count = 6, MinLv = 6, MaxLv = 7, Assets = new[] { "monster_juggernaut_blindado", "monster_cavaleiro_espectral", "monster_dragaozinho_cristal", "monster_escorpiao_cristal" } },
+            // SOLTOS (1 por região/bioma)
+            new ZoneAPackDef { Id = "L1", CenterX = 21, CenterY = 17, Count = 1, MinLv = 1, MaxLv = 2, Assets = new[] { "monster_planta_carnivora" }, Loose = true },
+            new ZoneAPackDef { Id = "L2", CenterX = 50, CenterY = 20, Count = 1, MinLv = 5, MaxLv = 5, Assets = new[] { "monster_olho_cosmico" }, Loose = true },
+            new ZoneAPackDef { Id = "L3", CenterX = 27, CenterY = 5,  Count = 1, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_garca_mecanica" }, Loose = true },
+            new ZoneAPackDef { Id = "L4", CenterX = 20, CenterY = 39, Count = 1, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_golem_cogumelo" }, Loose = true },
+            new ZoneAPackDef { Id = "L5", CenterX = 33, CenterY = 37, Count = 1, MinLv = 4, MaxLv = 4, Assets = new[] { "monster_escorpiao_cristal" }, Loose = true },
+            new ZoneAPackDef { Id = "L6", CenterX = 69, CenterY = 16, Count = 1, MinLv = 6, MaxLv = 7, Assets = new[] { "monster_dragaozinho_cristal" }, Loose = true },
         };
 
         private void RegisterZoneAMonsterPacks()

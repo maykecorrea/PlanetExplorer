@@ -1908,7 +1908,7 @@ namespace PlanetDiscover.Presentation
             _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             _animator.updateMode = _useUnscaledTime ? AnimatorUpdateMode.UnscaledTime : AnimatorUpdateMode.Normal;
 
-            _graph = PlayableGraph.Create("HeroAnim_" + GetInstanceID());
+            _graph = PlayableGraph.Create("HeroAnim_" + Unity67IdCompat.LegacyInstanceId(this));
             _graph.SetTimeUpdateMode(_useUnscaledTime ? DirectorUpdateMode.UnscaledGameTime : DirectorUpdateMode.GameTime);
             _mixer = AnimationMixerPlayable.Create(_graph, MixerSlotCount);
 

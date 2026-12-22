@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.SelvaVyr;
 using PlanetDiscover.Core.World;
 using UnityEngine;
+using PlanetDiscover.Presentation.Environment;
 using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation.SelvaVyr
@@ -145,6 +146,18 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             AddPointLight(root, "Light_06c_DraconicNursery", new Vector3(134f, 16f, 6f), new Color(0.46f, 0.94f, 1.00f), 3.4f, 64f);
             AddPointLight(root, "Light_06d_DredgeArena", new Vector3(0f, 22f, 148f), new Color(0.76f, 0.34f, 1.00f), 4.0f, 76f);
             AddPointLight(root, "Light_06d_DredgeFireGlow", new Vector3(0f, 14f, 166f), new Color(1.00f, 0.54f, 0.16f), 2.8f, 44f);
+            AddPointLight(root, "Light_CentralHub_EmeraldFill", new Vector3(0f, 11f, 8f), new Color(0.32f, 0.96f, 0.72f), 2.6f, 48f);
+            AddPointLight(root, "Light_CentralHub_WarmPollen", new Vector3(-18f, 8f, -12f), new Color(1.00f, 0.84f, 0.42f), 2.2f, 34f);
+            BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "SelvaVyr_BiomePostVolume", BiomePostPreset.SelvaVyr);
+            BiomeVisualPolishUtility.PlaceDecorativeProps(root, "SelvaVyr_CentralHubFoliage", new[]
+            {
+                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_canopy_tree_01", new Vector3(-24f, 1.4f, 18f), 25f, 12.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_canopy_tree_02", new Vector3(24f, 1.4f, 20f), 140f, 13.0f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_canopy_tree_01", new Vector3(-28f, 1.4f, -18f), 85f, 11.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_canopy_tree_02", new Vector3(28f, 1.4f, -16f), 210f, 12.0f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_giant_mushroom_01", new Vector3(-22f, 1.4f, 2f), 15f, 4.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_giant_mushroom_02", new Vector3(22f, 1.4f, 2f), 115f, 4.4f),
+            }, "SelvaVyr");
         }
 
         private void BuildJungleRavineTerrain(Transform root)
@@ -402,13 +415,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             var ren = pollenGo.GetComponent<ParticleSystemRenderer>();
             if (ren != null)
             {
-                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
-                if (sh != null)
-                {
-                    var m = new Material(sh) { name = "MAT_SelvaVyr_GoldenPollen" };
-                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.95f, 0.92f, 0.45f, 0.95f));
-                    ren.sharedMaterial = m;
-                }
+                var m = BiomeVisualPolishUtility.CreateSoftParticleMaterial("MAT_SelvaVyr_GoldenPollen", new Color(0.95f, 0.92f, 0.45f, 0.85f), additive: true);
+                if (m != null) ren.sharedMaterial = m;
             }
 
             // 2. Névoa Venenosa Violeta-Esmeralda rente ao solo do pântano
@@ -435,13 +443,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             var mRen = mistGo.GetComponent<ParticleSystemRenderer>();
             if (mRen != null)
             {
-                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
-                if (sh != null)
-                {
-                    var mm = new Material(sh) { name = "MAT_SelvaVyr_VenomMist" };
-                    if (mm.HasProperty("_BaseColor")) mm.SetColor("_BaseColor", new Color(0.42f, 0.86f, 0.64f, 0.35f));
-                    mRen.sharedMaterial = mm;
-                }
+                var mm = BiomeVisualPolishUtility.CreateSoftParticleMaterial("MAT_SelvaVyr_VenomMist", new Color(0.32f, 0.86f, 0.62f, 0.24f), additive: false);
+                if (mm != null) mRen.sharedMaterial = mm;
             }
         }
 
@@ -506,10 +509,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                         barrier.transform.localPosition = new Vector3(0f, 4.6f, 0f);
                         barrier.transform.localScale = new Vector3(30f, 9.2f, 1.4f);
                         var bmr = barrier.GetComponent<MeshRenderer>();
-                        bmr.sharedMaterial = _loader.GetOrCreateOrganicMaterial(
-                            "SporeBarrierLock",
-                            new Color(0.62f, 0.18f, 0.92f, 0.76f), 0.1f, 0.9f,
-                            new Color(0.66f, 0.22f, 0.96f) * 2.3f);
+                        bmr.sharedMaterial = BiomeVisualPolishUtility.CreateTranslucentEnergyBarrierMaterial(
+                            "MAT_SelvaVyr_SporeBarrierLock",
+                            new Color(0.44f, 0.18f, 0.78f, 0.24f),
+                            new Color(0.38f, 0.82f, 0.58f) * 0.95f);
                         built.DredgeBarrierSporeWall = barrier;
                         break;
                     }

@@ -1,0 +1,239 @@
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Environment;
+using PlanetDiscover.Presentation.Vfx;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    public sealed partial class KharDunWorldCombatController
+    {
+        private sealed partial class WorldEnemy
+        {
+            public MonsterCombatProfile CustomProfile;
+            public float CustomSkillCd = 4.0f;
+            public float CustomSkill2Cd = 9.0f;
+            public float CustomSkillTelegraphTimer = -1f;
+            public MonsterSkillSpec PendingCustomSkill;
+            public Vector3 PendingSkillTargetPos;
+        }
+
+        /// <summary>
+        /// Garante que o ambiente dos biomas da 1ª fase (Oásis, Pedreira, Pináculos, Obelisco, Esporos),
+        /// todos os novos monstros enviados pelo Mayke e o General Dragão de 3 Cabeças Lv. 7 na Pedreira
+        /// sejam instanciados com seus FBX rigados e texturas PBR.
+        /// </summary>
+        private void EnsurePhase1CustomMonstersAndBiomesSpawned(GameObject socketsRoot)
+        {
+            if (_scene == null || _scene.SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave || socketsRoot == null)
+                return;
+
+            var gridA = KharDunCenarioAGridData.Build();
+            if (gridA != null)
+            {
+                KharDunPhase1BiomeEnvironmentBuilder.EnsureBuiltForCurrentScene(gridA);
+            }
+
+            // 1. Garante o socket + modelo do General Dragão de 3 Cabeças (Lv. 7) na Pedreira
+            EnsureGeneralDragonQuarrySpawned(socketsRoot, gridA);
+
+            // 2. Instancia modelos rigados para todos os sockets da Zona A cujo asset pertença ao MonsterSkillCatalog
+            var existing = CollectEnemyVisualCandidates();
+            foreach (Transform socket in socketsRoot.transform)
+            {
+                if (socket == null) continue;
+                string suggested = _scene.ResolveSocketAssetId(socket.name);
+                if (!MonsterSkillCatalog.TryGetProfile(suggested, out var profile) || !profile.IsPhase1) continue;
+                if (profile.AssetId == MonsterSkillCatalog.GeneralDragonAssetId) continue;
+
+                var prefab = Resources.Load<GameObject>(profile.ModelResourcePath);
+                if (prefab == null) continue;
+
+                Vector2 s2 = new Vector2(socket.position.x, socket.position.z);
+                bool alreadySpawned = false;
+                Transform oldVisual = null;
+                float oldDist = 3.2f;
+                for (int i = 0; i < existing.Length; i++)
+                {
+                    var t = existing[i];
+                    if (t == null) continue;
+                    float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), s2);
+                    if (d < 3.2f && t.name.IndexOf(profile.AssetId, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        alreadySpawned = true;
+                        break;
+                    }
+                    if (d < oldDist) { oldDist = d; oldVisual = t; }
+                }
+                if (alreadySpawned) continue;
+
+                if (oldVisual != null) oldVisual.gameObject.SetActive(false);
+
+                var inst = Instantiate(prefab, socket.position, socket.rotation);
+                inst.name = profile.AssetId + "_" + socket.name;
+                KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(inst, profile.ModelResourcePath);
+                HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(inst.transform, profile.TargetHeightMeters);
+            }
+        }
+
+        private void EnsureGeneralDragonQuarrySpawned(GameObject socketsRoot, KharDunCenarioAGridData gridA)
+        {
+            Transform dragonSock = socketsRoot.transform.Find(MonsterSkillCatalog.GeneralDragonSocketName);
+            if (dragonSock == null)
+            {
+                var def = gridA?.Sockets.Find(s => s.Name == MonsterSkillCatalog.GeneralDragonSocketName);
+                int gx = def != null ? def.GridX : 53;
+                int gy = def != null ? def.GridY : 37;
+                float yaw = def != null ? def.YawDegrees : 270f;
+                var go = new GameObject(MonsterSkillCatalog.GeneralDragonSocketName);
+                go.transform.SetParent(socketsRoot.transform, false);
+                go.transform.position = new Vector3(
+                    KharDunCenarioAGridData.GridToWorldX(gx),
+                    gridA != null ? gridA.GetWorldYAt(gx, gy) : 0.9f,
+                    KharDunCenarioAGridData.GridToWorldZ(gy));
+                go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                dragonSock = go.transform;
+            }
+
+            if (!MonsterSkillCatalog.TryGetProfile(MonsterSkillCatalog.GeneralDragonAssetId, out var profile)) return;
+            var prefab = Resources.Load<GameObject>(profile.ModelResourcePath);
+            if (prefab == null) return;
+
+            Vector2 s2 = new Vector2(dragonSock.position.x, dragonSock.position.z);
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+            {
+                if (r == null) continue;
+                for (Transform t = r.transform; t != null; t = t.parent)
+                {
+                    if (t.name.IndexOf(MonsterSkillCatalog.GeneralDragonAssetId, System.StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        Vector2.Distance(new Vector2(t.position.x, t.position.z), s2) < 9.0f)
+                        return;
+                }
+            }
+
+            var inst = Instantiate(prefab, dragonSock.position, dragonSock.rotation);
+            inst.name = MonsterSkillCatalog.GeneralDragonAssetId;
+            KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(inst, profile.ModelResourcePath);
+            HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(inst.transform, profile.TargetHeightMeters);
+        }
+
+        private static void BindCustomMonsterProfile(WorldEnemy e, string visualName, string species, string suggestedAsset)
+        {
+            if (e == null) return;
+            if (!MonsterSkillCatalog.TryGetProfile(suggestedAsset, out var p) &&
+                !MonsterSkillCatalog.TryGetProfile(species, out p) &&
+                !MonsterSkillCatalog.TryGetProfile(visualName, out p))
+                return;
+
+            e.CustomProfile = p;
+            e.Name = p.DisplayName;
+            e.SpeciesId = p.SpeciesId;
+            e.MoveSpeed = p.MoveSpeed;
+            e.AttackRange = Mathf.Max(2.5f, p.NormalHitRangeMeters);
+            e.CustomSkillCd = p.PrimarySkill != null ? p.PrimarySkill.CooldownSeconds * 0.5f : 5f;
+            e.CustomSkill2Cd = p.SecondarySkill != null ? p.SecondarySkill.CooldownSeconds * 0.65f : 10f;
+
+            // General Dragão de 3 Cabeças (Lv. 7): status de General bem forte!
+            if (p.IsGeneral && p.AssetId == MonsterSkillCatalog.GeneralDragonAssetId)
+            {
+                e.Level = PlanetDiscover.Core.Combat.MapDepthLevelRules.CenarioAGeneralDragonLevel;
+                e.Rank = MonsterCombatRank.General;
+                e.MaxHp = Mathf.Max(e.MaxHp, 1650);
+                e.Hp = e.MaxHp;
+                e.Atk = Mathf.Max(e.Atk, 68);
+                e.Def = Mathf.Max(e.Def, 32);
+            }
+        }
+
+        /// <summary>
+        /// Executa a lógica real de skills dos monstros (1 skill para comuns, 2 skills para Generais) com
+        /// telegrafia no chão, animação, VFX em 4 fases (sprites 512×512) e dano em área/alcance.
+        /// Retorna true quando o monstro está telegrafando ou lançando sua skill neste frame.
+        /// </summary>
+        private bool TickCustomMonsterSkill(WorldEnemy e, Vector3 targetPos, float distToTarget, bool targetPartner, float dt)
+        {
+            var profile = e?.CustomProfile;
+            if (profile == null || profile.PrimarySkill == null) return false;
+
+            if (e.CustomSkillCd > 0f) e.CustomSkillCd = Mathf.Max(0f, e.CustomSkillCd - dt);
+            if (profile.SecondarySkill != null && e.CustomSkill2Cd > 0f)
+                e.CustomSkill2Cd = Mathf.Max(0f, e.CustomSkill2Cd - dt);
+
+            // Se já está telegrafando uma skill, aguarda o tempo de telegrafia e dispara o impacto
+            if (e.PendingCustomSkill != null)
+            {
+                FaceTowards(e, e.PendingSkillTargetPos, dt);
+                e.CustomSkillTelegraphTimer -= dt;
+                if (e.CustomSkillTelegraphTimer <= 0f)
+                {
+                    var skill = e.PendingCustomSkill;
+                    Vector3 impactPos = e.PendingSkillTargetPos;
+                    e.PendingCustomSkill = null;
+                    ResolveCustomMonsterSkillImpact(e, skill, impactPos, targetPartner);
+                }
+                return true;
+            }
+
+            if (IsCrowdControlled(e) || e.AttackImpactTimer >= 0f) return false;
+
+            // General prioriza Skill 2 quando pronta e em alcance; senão Skill 1
+            MonsterSkillSpec chosen = null;
+            bool isSecond = false;
+            if (profile.SecondarySkill != null && e.CustomSkill2Cd <= 0f && distToTarget <= profile.SecondarySkill.RangeMeters)
+            {
+                chosen = profile.SecondarySkill;
+                isSecond = true;
+            }
+            else if (e.CustomSkillCd <= 0f && distToTarget <= profile.PrimarySkill.RangeMeters)
+            {
+                chosen = profile.PrimarySkill;
+            }
+
+            if (chosen == null) return false;
+
+            e.PendingCustomSkill = chosen;
+            e.PendingSkillTargetPos = targetPos;
+            e.CustomSkillTelegraphTimer = Mathf.Max(0.35f, chosen.TelegraphSeconds);
+            if (isSecond) e.CustomSkill2Cd = chosen.CooldownSeconds;
+            else e.CustomSkillCd = chosen.CooldownSeconds;
+            e.AttackCd = Mathf.Max(e.AttackCd, chosen.TelegraphSeconds + 0.55f);
+
+            // Dispara coreografia VFX AAA de 4 fases (inclui telegrafia no chão!) + animação de golpe/skill
+            MonsterSkillVfxChoreographyController.Trigger(chosen, e.T.position, targetPos);
+            e.Crab?.PlayAttack();
+            return true;
+        }
+
+        private void ResolveCustomMonsterSkillImpact(WorldEnemy e, MonsterSkillSpec skill, Vector3 impactPos, bool targetPartner)
+        {
+            if (e == null || skill == null || !IsAlive(e)) return;
+            float aoe = Mathf.Max(1.8f, skill.AoeRadiusMeters);
+            int rawDmg = Mathf.Max(6, Mathf.RoundToInt(e.Atk * skill.DamageMultiplier));
+
+            // Aplica dano ao Herói se ele não desviou da área telegrafada
+            if (_heroDeathTimer <= 0f && Hero != null && !Hero.IsDowned && Hero.CurrentHp > 0)
+            {
+                float dHero = FlatDist(HeroPos, impactPos);
+                if (dHero <= aoe)
+                {
+                    int finalDmg = Mathf.Max(4, rawDmg - Mathf.RoundToInt(Hero.EffectiveDef * 0.45f));
+                    Hero.CurrentHp = Mathf.Max(0, Hero.CurrentHp - finalDmg);
+                    if (Hero.CurrentHp <= 0) Hero.IsDowned = true;
+                }
+            }
+
+            // Aplica dano ao Parceiro se estiver na área da skill
+            var partner = PartnerUnit;
+            if (partner != null && !partner.IsDowned && partner.CurrentHp > 0 && _scene != null && _scene.PartnerTransform != null)
+            {
+                float dPart = FlatDist(_scene.PartnerTransform.position, impactPos);
+                if (dPart <= aoe)
+                {
+                    int finalDmg = Mathf.Max(4, rawDmg - Mathf.RoundToInt(partner.EffectiveDef * 0.45f));
+                    partner.CurrentHp = Mathf.Max(0, partner.CurrentHp - finalDmg);
+                    if (partner.CurrentHp <= 0) partner.IsDowned = true;
+                }
+            }
+        }
+    }
+}

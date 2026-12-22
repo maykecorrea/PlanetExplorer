@@ -127,7 +127,7 @@ namespace PlanetDiscover.Presentation
                 for (int lvl = 0; lvl <= MaxAncestorLevels && t != null; lvl++, t = t.parent)
                 {
                     if (!TryClassify(t.name, out var kind)) continue;
-                    int id = t.GetInstanceID();
+                    int id = Unity67IdCompat.LegacyInstanceId(t);
                     if (props.TryGetValue(id, out var acc)) { acc.Bounds.Encapsulate(b); acc.Count++; props[id] = acc; }
                     else props[id] = new PropAcc { Kind = kind, Bounds = b, Count = 1 };
                     break;

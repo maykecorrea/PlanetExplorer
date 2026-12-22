@@ -2695,7 +2695,7 @@ namespace PlanetDiscover.Presentation
                     if (bolt.SpinVisualRoot != null)
                         bolt.SpinVisualRoot.Rotate(0f, 0f, 220f * dt, Space.Self);
                     if (bolt.NozzleLight != null)
-                        bolt.NozzleLight.intensity = 2.2f + Mathf.Sin(Time.time * 48f + bolt.Go.GetInstanceID() * 0.13f) * 0.40f;
+                        bolt.NozzleLight.intensity = 2.2f + Mathf.Sin(Time.time * 48f + Unity67IdCompat.LegacyInstanceId(bolt.Go) * 0.13f) * 0.40f;
 
                     Transform target = (bolt.LockedTarget != null && bolt.LockedTarget.IsAlive && bolt.LockedTarget.Root != null)
                         ? bolt.LockedTarget.Root

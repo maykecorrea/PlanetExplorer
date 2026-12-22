@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.FerrumIX;
 using PlanetDiscover.Core.World;
 using UnityEngine;
+using PlanetDiscover.Presentation.Environment;
 using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation.FerrumIX
@@ -174,6 +175,24 @@ namespace PlanetDiscover.Presentation.FerrumIX
             AddPointLight(root, "Light_SouthDomeCivic", new Vector3(-132f, 16f, 4f), new Color(0.36f, 0.88f, 1.00f), 3.4f, 58f);
             AddPointLight(root, "Light_PressureGrid", new Vector3(132f, 15f, 4f), new Color(1.00f, 0.56f, 0.22f), 3.2f, 62f);
             AddPointLight(root, "Light_FurnaceArena", new Vector3(0f, 22f, 146f), new Color(1.00f, 0.48f, 0.14f), 4.2f, 75f);
+            AddPointLight(root, "Light_CentralCrossroads_WarmForge", new Vector3(0f, 12f, 8f), new Color(1.00f, 0.64f, 0.28f), 3.0f, 52f);
+            AddPointLight(root, "Light_CentralCrossroads_CoolSteel", new Vector3(-22f, 10f, -14f), new Color(0.44f, 0.72f, 0.92f), 2.2f, 40f);
+            BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "FerrumIX_BiomePostVolume", BiomePostPreset.FerrumIX);
+            BiomeVisualPolishUtility.PlaceDecorativeProps(root, "FerrumIX_CentralIndustrialProps", new[]
+            {
+                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Props/prop_ferrum_slag_cliff", new Vector3(-28f, 3.0f, 20f), 25f, 8.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Props/prop_ferrum_slag_cliff", new Vector3(28f, 3.0f, 18f), 160f, 9.0f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Machinery/mach_ferrum_slag_crucible", new Vector3(-16f, 3.0f, 10f), 40f, 4.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Machinery/mach_ferrum_slag_crucible", new Vector3(17f, 3.0f, 12f), 210f, 4.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Props/prop_ferrum_sulfur_tank", new Vector3(-18f, 3.0f, -10f), 15f, 4.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Props/prop_ferrum_sulfur_tank", new Vector3(18f, 3.0f, -12f), 195f, 4.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Props/prop_ferrum_ballistic_crate", new Vector3(-14f, 3.0f, 2f), 12f, 2.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Props/prop_ferrum_ballistic_crate", new Vector3(14f, 3.0f, -2f), 102f, 2.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Machinery/mach_ferrum_welding_arm", new Vector3(-15f, 3.0f, 26f), 70f, 5.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Machinery/mach_ferrum_welding_arm", new Vector3(15f, 3.0f, 26f), 250f, 5.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Architecture/arch_ferrum_acid_pipe_wall", new Vector3(-26f, 3.0f, -20f), 90f, 6.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Architecture/arch_ferrum_acid_pipe_wall", new Vector3(26f, 3.0f, -20f), -90f, 6.2f),
+            }, "FerrumIX");
         }
 
         private void BuildVolcanicCanyonTerrain(Transform root)
@@ -250,7 +269,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             decksHost.transform.SetParent(root, false);
 
             var deckMat = _loader.GetOrCreateIndustrialMaterial(
-                "DeckSteel", new Color(0.32f, 0.31f, 0.34f, 1f), 0.72f, 0.38f, null,
+                "DeckSteel", new Color(0.56f, 0.53f, 0.54f, 1f), 0.34f, 0.44f, null,
                 "Textures/Hangar/hangar_deck_floor_albedo");
             var girderMat = _loader.GetOrCreateIndustrialMaterial(
                 "SteelGirder", new Color(0.22f, 0.21f, 0.23f, 1f), 0.80f, 0.34f, null,
@@ -435,13 +454,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
             var ren = go.GetComponent<ParticleSystemRenderer>();
             if (ren != null)
             {
-                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
-                if (sh != null)
-                {
-                    var m = new Material(sh) { name = "MAT_FerrumIX_Embers" };
-                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(1.0f, 0.62f, 0.18f, 0.95f));
-                    ren.sharedMaterial = m;
-                }
+                var m = BiomeVisualPolishUtility.CreateSoftParticleMaterial("MAT_FerrumIX_Embers", new Color(1.0f, 0.58f, 0.16f, 0.92f), additive: true);
+                if (m != null) ren.sharedMaterial = m;
             }
         }
 
@@ -506,10 +520,10 @@ namespace PlanetDiscover.Presentation.FerrumIX
                         barrier.transform.localPosition = new Vector3(0f, 4.5f, 0f);
                         barrier.transform.localScale = new Vector3(28f, 9.0f, 1.2f);
                         var bmr = barrier.GetComponent<MeshRenderer>();
-                        bmr.sharedMaterial = _loader.GetOrCreateIndustrialMaterial(
-                            "BlastGateLockLaser",
-                            new Color(1.00f, 0.24f, 0.12f, 0.72f), 0.1f, 0.9f,
-                            new Color(1.00f, 0.24f, 0.08f) * 2.4f);
+                        bmr.sharedMaterial = BiomeVisualPolishUtility.CreateTranslucentEnergyBarrierMaterial(
+                            "MAT_FerrumIX_BlastGateLock",
+                            new Color(0.95f, 0.34f, 0.10f, 0.24f),
+                            new Color(1.00f, 0.38f, 0.12f) * 1.05f);
                         built.BlastGateEnergyBarrier = barrier;
                         break;
                     }

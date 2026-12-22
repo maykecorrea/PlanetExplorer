@@ -113,6 +113,207 @@ namespace PlanetDiscover.Core.Monsters
                         new LootEntry { ItemId = "drop_slime", Chance = 0.50f, MinQty = 1, MaxQty = 1 }
                     }
                 },
+                ["khardun_crystal_scorpion"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "khardun_crystal_scorpion",
+                    Name = "Escorpião de Cristal das Dunas",
+                    NativeBiome = PlanetBiome.Arid,
+                    Behavior = MonsterBehaviorType.Flanker,
+                    BaseHp = 92,
+                    BaseAtk = 21,
+                    BaseMag = 14,
+                    BaseDef = 11,
+                    BaseSpeed = 13,
+                    SignatureSkillId = "skill_basic_strike",
+                    UniqueSpeciesSkillId = "skill_species_prism_shard",
+                    RemainsName = "Ferrão Cristalino de Escorpião das Dunas",
+                    StrongElement = ElementType.Cosmic,
+                    WeakElement = ElementType.Fire,
+                    AdvantageDescription = "Carapaça marfim-dourada e ferrão de cristal ciano: ágil nas dunas e resistente a energia Cósmica.",
+                    DisadvantageDescription = "Juntas mecânicas superaquecem sob Fogo (+45% dano).",
+                    LootTable = new List<LootEntry>
+                    {
+                        new LootEntry { ItemId = "ore_crystal", Chance = 0.65f, MinQty = 1, MaxQty = 2 },
+                        new LootEntry { ItemId = "ore_iron", Chance = 0.70f, MinQty = 1, MaxQty = 2 },
+                        new LootEntry { ItemId = "pot_heal", Chance = 0.42f, MinQty = 1, MaxQty = 1 }
+                    }
+                },
+                ["khardun_sapo_automato"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "khardun_sapo_automato", Name = "Sapo Autômato do Oásis",
+                    NativeBiome = PlanetBiome.Temperate, Behavior = MonsterBehaviorType.Flanker,
+                    BaseHp = 115, BaseAtk = 22, BaseMag = 18, BaseDef = 13, BaseSpeed = 12,
+                    SignatureSkillId = "ms_sapo_onda_safira", UniqueSpeciesSkillId = "ms_sapo_onda_safira",
+                    RemainsName = "Núcleo de Safira do Sapo Autômato", StrongElement = ElementType.Water, WeakElement = ElementType.Lightning,
+                    AdvantageDescription = "Oásis da Miragem: salta em terreno úmido e dispara Ondas de Safira.",
+                    DisadvantageDescription = "Engrenagens úmidas sofrem +45% de dano de Raio.",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_crystal", Chance = 0.65f, MinQty = 1, MaxQty = 2 }, new LootEntry { ItemId = "pot_heal", Chance = 0.45f, MinQty = 1, MaxQty = 1 } }
+                },
+                ["khardun_garca_mecanica"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "khardun_garca_mecanica", Name = "Ave Relojoeira do Oásis",
+                    NativeBiome = PlanetBiome.Temperate, Behavior = MonsterBehaviorType.Flanker,
+                    BaseHp = 125, BaseAtk = 26, BaseMag = 16, BaseDef = 11, BaseSpeed = 16,
+                    SignatureSkillId = "ms_garca_rasante_relojoeiro", UniqueSpeciesSkillId = "ms_garca_rasante_relojoeiro",
+                    RemainsName = "Pluma Relojoeira Dourada", StrongElement = ElementType.Water, WeakElement = ElementType.Fire,
+                    AdvantageDescription = "Patrulha o Oásis com rasantes velozes de lâminas douradas.",
+                    DisadvantageDescription = "Asas leves vulneráveis a Fogo (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_crystal", Chance = 0.70f, MinQty = 1, MaxQty = 2 }, new LootEntry { ItemId = "pot_heal", Chance = 0.40f, MinQty = 1, MaxQty = 1 } }
+                },
+                ["khardun_general_dragao_tres_cabecas"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "khardun_general_dragao_tres_cabecas", Name = "General Hidra-Dragão de 3 Cabeças",
+                    NativeBiome = PlanetBiome.Volcanic, Behavior = MonsterBehaviorType.Aggressive,
+                    BaseHp = 1650, BaseAtk = 68, BaseMag = 58, BaseDef = 32, BaseSpeed = 13,
+                    SignatureSkillId = "ms_hidra_sopro_triplo", UniqueSpeciesSkillId = "ms_hidra_cataclismo_engrenagem",
+                    RemainsName = "Coração Triplo da Pedreira", StrongElement = ElementType.Fire, WeakElement = ElementType.Water,
+                    AdvantageDescription = "General Nível 7 da Pedreira: 3 cabeças independentes, Sopro Triplo e Cataclismo das Engrenagens.",
+                    DisadvantageDescription = "Superaquecimento dos cilindros: vulnerável a Água/Gelo (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_crystal", Chance = 1.0f, MinQty = 4, MaxQty = 6 }, new LootEntry { ItemId = "ore_iron", Chance = 1.0f, MinQty = 4, MaxQty = 6 } }
+                },
+                ["khardun_planta_carnivora"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "khardun_planta_carnivora", Name = "Planta Carnívora da Fenda",
+                    NativeBiome = PlanetBiome.Temperate, Behavior = MonsterBehaviorType.Aggressive,
+                    BaseHp = 88, BaseAtk = 18, BaseMag = 15, BaseDef = 8, BaseSpeed = 9,
+                    SignatureSkillId = "ms_planta_esporo_acido", UniqueSpeciesSkillId = "ms_planta_esporo_acido",
+                    RemainsName = "Bulbo Ácido da Fenda", StrongElement = ElementType.Water, WeakElement = ElementType.Fire,
+                    AdvantageDescription = "Raízes ambulantes no Jardim Hostil com nuvem de esporos ácidos.",
+                    DisadvantageDescription = "Flora seca nas bordas: vulnerável a Fogo (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "drop_slime", Chance = 0.75f, MinQty = 1, MaxQty = 2 }, new LootEntry { ItemId = "pot_heal", Chance = 0.45f, MinQty = 1, MaxQty = 1 } }
+                },
+                ["khardun_golem_cogumelo"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "khardun_golem_cogumelo", Name = "Golem-Cogumelo Rúnico",
+                    NativeBiome = PlanetBiome.Crystalline, Behavior = MonsterBehaviorType.Aggressive,
+                    BaseHp = 165, BaseAtk = 25, BaseMag = 20, BaseDef = 18, BaseSpeed = 8,
+                    SignatureSkillId = "ms_golem_micelio_runico", UniqueSpeciesSkillId = "ms_golem_micelio_runico",
+                    RemainsName = "Chapéu Rúnico de Micélio", StrongElement = ElementType.Cosmic, WeakElement = ElementType.Fire,
+                    AdvantageDescription = "Armadura de pedra e esporos rúnicos com pulso sísmico de lentidão.",
+                    DisadvantageDescription = "Movimento pesado e vulnerável a Fogo (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_crystal", Chance = 0.75f, MinQty = 1, MaxQty = 2 }, new LootEntry { ItemId = "ore_iron", Chance = 0.65f, MinQty = 1, MaxQty = 2 } }
+                },
+                ["khardun_vespa_mecanica"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "khardun_vespa_mecanica", Name = "Vespa Mecânica Cristalina",
+                    NativeBiome = PlanetBiome.Crystalline, Behavior = MonsterBehaviorType.Artillery,
+                    BaseHp = 110, BaseAtk = 27, BaseMag = 22, BaseDef = 10, BaseSpeed = 17,
+                    SignatureSkillId = "ms_vespa_enxame_cristal", UniqueSpeciesSkillId = "ms_vespa_enxame_cristal",
+                    RemainsName = "Asa Prismática de Vespa", StrongElement = ElementType.Lightning, WeakElement = ElementType.Cosmic,
+                    AdvantageDescription = "Alta mobilidade aérea nos Pináculos com rajada de ferroadas.",
+                    DisadvantageDescription = "Chassi leve vulnerável a dano Cósmico (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_crystal", Chance = 0.70f, MinQty = 1, MaxQty = 2 } }
+                },
+                ["khardun_dragaozinho_cristal"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "khardun_dragaozinho_cristal", Name = "Dragãozinho de Cristal Jade",
+                    NativeBiome = PlanetBiome.Crystalline, Behavior = MonsterBehaviorType.Artillery,
+                    BaseHp = 148, BaseAtk = 31, BaseMag = 28, BaseDef = 15, BaseSpeed = 15,
+                    SignatureSkillId = "ms_dragaozinho_cristal_jade", UniqueSpeciesSkillId = "ms_dragaozinho_cristal_jade",
+                    RemainsName = "Escama de Cristal Jade", StrongElement = ElementType.Cosmic, WeakElement = ElementType.Lightning,
+                    AdvantageDescription = "Domina os Pináculos de Cristal com sopro prismático em leque.",
+                    DisadvantageDescription = "Cristais condutores sofrem +45% de Raio.",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_crystal", Chance = 0.80f, MinQty = 2, MaxQty = 3 } }
+                },
+                ["khardun_olho_cosmico"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "khardun_olho_cosmico", Name = "Olho Cósmico da Fenda",
+                    NativeBiome = PlanetBiome.Crystalline, Behavior = MonsterBehaviorType.Artillery,
+                    BaseHp = 160, BaseAtk = 28, BaseMag = 36, BaseDef = 14, BaseSpeed = 13,
+                    SignatureSkillId = "ms_olho_fenda_solar", UniqueSpeciesSkillId = "ms_olho_fenda_solar",
+                    RemainsName = "Lente de Obsidiana Solar", StrongElement = ElementType.Cosmic, WeakElement = ElementType.Water,
+                    AdvantageDescription = "Anéis gravitacionais ao redor do Obelisco Cósmico com rajada solar.",
+                    DisadvantageDescription = "Núcleo incandescente vulnerável a Água (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_crystal", Chance = 0.85f, MinQty = 2, MaxQty = 3 } }
+                },
+                ["khardun_cavaleiro_espectral"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "khardun_cavaleiro_espectral", Name = "Cavaleiro Espectral do Obelisco",
+                    NativeBiome = PlanetBiome.Arid, Behavior = MonsterBehaviorType.Flanker,
+                    BaseHp = 195, BaseAtk = 38, BaseMag = 24, BaseDef = 18, BaseSpeed = 15,
+                    SignatureSkillId = "ms_cavaleiro_corte_vazio", UniqueSpeciesSkillId = "ms_cavaleiro_corte_vazio",
+                    RemainsName = "Elmo Fendido do Vazio", StrongElement = ElementType.Cosmic, WeakElement = ElementType.Fire,
+                    AdvantageDescription = "Guardião veloz das Ruínas com Corte do Vazio que reduz armadura.",
+                    DisadvantageDescription = "Armadura etérea vulnerável a Fogo (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_iron", Chance = 0.85f, MinQty = 2, MaxQty = 3 } }
+                },
+                ["khardun_juggernaut_blindado"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "khardun_juggernaut_blindado", Name = "Juggernaut Blindado do Bastião",
+                    NativeBiome = PlanetBiome.Volcanic, Behavior = MonsterBehaviorType.Aggressive,
+                    BaseHp = 290, BaseAtk = 46, BaseMag = 18, BaseDef = 28, BaseSpeed = 10,
+                    SignatureSkillId = "ms_juggernaut_martelo_catedral", UniqueSpeciesSkillId = "ms_juggernaut_martelo_catedral",
+                    RemainsName = "Placa Catedral Blindada", StrongElement = ElementType.Fire, WeakElement = ElementType.Lightning,
+                    AdvantageDescription = "Colosso do Bastião Quebrado com impacto atordoante em área.",
+                    DisadvantageDescription = "Blindagem pesada vulnerável a Raio (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_iron", Chance = 0.90f, MinQty = 2, MaxQty = 4 } }
+                },
+                ["fase2_general_carapaca"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "fase2_general_carapaca", Name = "General Carapaça de Safira",
+                    NativeBiome = PlanetBiome.Crystalline, Behavior = MonsterBehaviorType.Aggressive,
+                    BaseHp = 4200, BaseAtk = 145, BaseMag = 95, BaseDef = 68, BaseSpeed = 14,
+                    SignatureSkillId = "ms_f2_carapaca_terremoto", UniqueSpeciesSkillId = "ms_f2_carapaca_muralha",
+                    RemainsName = "Carapaça Real de Safira", StrongElement = ElementType.Water, WeakElement = ElementType.Lightning,
+                    AdvantageDescription = "General da 2ª Fase (Lv. 22): Terremoto de Safira e Couraça Cristalina.",
+                    DisadvantageDescription = "Vulnerável a Raio (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_crystal", Chance = 1.0f, MinQty = 5, MaxQty = 8 } }
+                },
+                ["fase2_colosso_dourado"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "fase2_colosso_dourado", Name = "Colosso de Âmbar",
+                    NativeBiome = PlanetBiome.Arid, Behavior = MonsterBehaviorType.Aggressive,
+                    BaseHp = 1350, BaseAtk = 105, BaseMag = 60, BaseDef = 52, BaseSpeed = 12,
+                    SignatureSkillId = "ms_f2_colosso_erupcao_ouro", UniqueSpeciesSkillId = "ms_f2_colosso_erupcao_ouro",
+                    RemainsName = "Cristal de Âmbar Bruto", StrongElement = ElementType.Fire, WeakElement = ElementType.Water,
+                    AdvantageDescription = "Colosso inicial da 2ª Fase (Lv. 17–20).",
+                    DisadvantageDescription = "Vulnerável a Água (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_crystal", Chance = 0.85f, MinQty = 2, MaxQty = 4 } }
+                },
+                ["fase2_guerreiro_arvore"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "fase2_guerreiro_arvore", Name = "Guerreiro Árvore Cristalina",
+                    NativeBiome = PlanetBiome.Temperate, Behavior = MonsterBehaviorType.Aggressive,
+                    BaseHp = 1520, BaseAtk = 112, BaseMag = 75, BaseDef = 54, BaseSpeed = 12,
+                    SignatureSkillId = "ms_f2_arvore_raizes", UniqueSpeciesSkillId = "ms_f2_arvore_raizes",
+                    RemainsName = "Cervo-Galho Cristalino", StrongElement = ElementType.Water, WeakElement = ElementType.Fire,
+                    AdvantageDescription = "Guardião da Floresta da 2ª Fase (Lv. 20).",
+                    DisadvantageDescription = "Vulnerável a Fogo (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_crystal", Chance = 0.85f, MinQty = 2, MaxQty = 4 } }
+                },
+                ["fase2_mago_arvore"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "fase2_mago_arvore", Name = "Mago Árvore Arcano",
+                    NativeBiome = PlanetBiome.Temperate, Behavior = MonsterBehaviorType.Artillery,
+                    BaseHp = 1180, BaseAtk = 78, BaseMag = 128, BaseDef = 38, BaseSpeed = 13,
+                    SignatureSkillId = "ms_f2_mago_orbita_arcana", UniqueSpeciesSkillId = "ms_f2_mago_orbita_arcana",
+                    RemainsName = "Orbe do Cajado Silvestre", StrongElement = ElementType.Cosmic, WeakElement = ElementType.Fire,
+                    AdvantageDescription = "Conjurador da Floresta da 2ª Fase (Lv. 20).",
+                    DisadvantageDescription = "Vulnerável a Fogo (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_crystal", Chance = 0.90f, MinQty = 2, MaxQty = 4 } }
+                },
+                ["fase2_robo_sentinela"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "fase2_robo_sentinela", Name = "Robô Sentinela Rubi",
+                    NativeBiome = PlanetBiome.Crystalline, Behavior = MonsterBehaviorType.Artillery,
+                    BaseHp = 1240, BaseAtk = 96, BaseMag = 110, BaseDef = 46, BaseSpeed = 15,
+                    SignatureSkillId = "ms_f2_robo_varredura_laser", UniqueSpeciesSkillId = "ms_f2_robo_varredura_laser",
+                    RemainsName = "Lente Rubi de Sentinela", StrongElement = ElementType.Lightning, WeakElement = ElementType.Water,
+                    AdvantageDescription = "Patrulha inicial da 2ª Fase (Lv. 17–20) com varredura laser.",
+                    DisadvantageDescription = "Vulnerável a Água (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_iron", Chance = 0.85f, MinQty = 2, MaxQty = 4 } }
+                },
+                ["fase2_soldado_serpente"] = new MonsterSpeciesDefinition
+                {
+                    SpeciesId = "fase2_soldado_serpente", Name = "Soldado Serpente Real",
+                    NativeBiome = PlanetBiome.Temperate, Behavior = MonsterBehaviorType.Flanker,
+                    BaseHp = 1680, BaseAtk = 132, BaseMag = 92, BaseDef = 50, BaseSpeed = 16,
+                    SignatureSkillId = "ms_f2_serpente_lanca_veneno", UniqueSpeciesSkillId = "ms_f2_serpente_lanca_veneno",
+                    RemainsName = "Escama Real da Naja", StrongElement = ElementType.Water, WeakElement = ElementType.Fire,
+                    AdvantageDescription = "Elite do setor das cobras na 2ª Fase (Lv. 22).",
+                    DisadvantageDescription = "Vulnerável a Fogo (+45% dano).",
+                    LootTable = new List<LootEntry> { new LootEntry { ItemId = "ore_crystal", Chance = 0.90f, MinQty = 3, MaxQty = 5 } }
+                },
                 ["magma_stalker"] = new MonsterSpeciesDefinition
                 {
                     SpeciesId = "magma_stalker",

@@ -297,6 +297,9 @@ namespace PlanetDiscover.Presentation.FerrumIX
         {
             if (MainCamera == null) return;
             Ray ray = MainCamera.ScreenPointToRay(screenPos);
+            // Coletor Dourado (Jackpot): testa o clique nele mesmo que o Raycast simples não acerte nada.
+            if (EnsureCombatService().TryHandleJackpotClick(ray))
+                return;
             if (Physics.Raycast(ray, out var hit, 220f))
             {
                 // 1. Clicou em um inimigo? Seleciona — e clique duplo (2×) inicia Auto-Attack e perseguição!
@@ -304,6 +307,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 if (clickedEnemy != null && clickedEnemy.Alive)
                 {
                     _selectedEnemy = clickedEnemy;
+                    EnsureCombatService().CancelJackpotChase();
                     bool isDouble = string.Equals(_lastEnemyClickId, clickedEnemy.Spec.SpawnId, StringComparison.Ordinal)
                                  && (Time.unscaledTime - _lastEnemyClickTime) <= 0.45f;
                     _lastEnemyClickId = clickedEnemy.Spec.SpawnId;
@@ -319,6 +323,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 {
                     _moveTargetPos = new Vector3(hit.point.x, y, hit.point.z);
                     _hasMoveTarget = true;
+                    EnsureCombatService().CancelJackpotChase();
                 }
             }
         }
@@ -338,6 +343,13 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
 
             // Auto-Attack do Herói (sincronizado com AutoAttackToggleState + Medalhão do HUD)
+            if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, _selectedEnemy, 3.4f, ref _moveTargetPos, ref _hasMoveTarget))
+            {
+                TickAllEnemiesAi(dt);
+                UpdateTargetHeaderAndOverheadBars();
+                return;
+            }
+
             if (AutoAttackToggleState.Enabled && !svc.IsCastingActive)
             {
                 if (_selectedEnemy == null || !_selectedEnemy.Alive)

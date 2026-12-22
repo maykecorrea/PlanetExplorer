@@ -19,7 +19,7 @@ namespace PlanetDiscover.Presentation.Audio
         public void OnPointerEnter(PointerEventData eventData)
         {
             if (!Usable) return;
-            SfxEventRouter.Instance?.PlayUiHover(gameObject.GetInstanceID());
+            SfxEventRouter.Instance?.PlayUiHover(Unity67IdCompat.LegacyInstanceId(gameObject));
         }
 
         public void OnPointerClick(PointerEventData eventData)

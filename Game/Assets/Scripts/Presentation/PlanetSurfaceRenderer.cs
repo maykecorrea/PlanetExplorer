@@ -1554,7 +1554,7 @@ namespace PlanetDiscover.Presentation
 
         private Material GetSpriteCutoutMaterial(Texture2D tex)
         {
-            string key = tex.GetInstanceID().ToString();
+            string key = Unity67IdCompat.LegacyInstanceId(tex).ToString();
             if (_spriteMaterials.TryGetValue(key, out var mat)) return mat;
 
             mat = new Material(_cutoutTemplate);

@@ -420,8 +420,8 @@ namespace PlanetDiscover.Presentation.Audio
         private void ScanSocketsInScene(Scene scene, bool onlyNew)
         {
             if (!scene.IsValid() || !scene.isLoaded) return;
-            if (!onlyNew && !_scannedSocketScenes.Add(scene.handle)) return; // 1º scan desta cena já feito
-            _scannedSocketScenes.Add(scene.handle);
+            if (!onlyNew && !_scannedSocketScenes.Add(scene.handle.LegacyHandle())) return; // 1º scan desta cena já feito
+            _scannedSocketScenes.Add(scene.handle.LegacyHandle());
             var roots = scene.GetRootGameObjects();
             for (int r = 0; r < roots.Length; r++)
             {
@@ -435,7 +435,7 @@ namespace PlanetDiscover.Presentation.Audio
                     if (loop == null) continue;
                     if (HasSocketLoop(t)) continue; // já no cache (rescan de 5 s ou 1º scan parcial)
                     var src = _mx.StartLoop("world", loop, t, t.position, 0.7f);
-                    if (src != null) _socketLoops.Add(new SocketLoopEntry { T = t, Loop = src, SceneHandle = scene.handle });
+                    if (src != null) _socketLoops.Add(new SocketLoopEntry { T = t, Loop = src, SceneHandle = scene.handle.LegacyHandle() });
                 }
             }
         }
@@ -461,7 +461,7 @@ namespace PlanetDiscover.Presentation.Audio
 
         private void InvalidateSocketCache(Scene scene)
         {
-            int h = scene.handle;
+            int h = scene.handle.LegacyHandle();
             _scannedSocketScenes.Remove(h);
             for (int i = _socketLoops.Count - 1; i >= 0; i--)
             {

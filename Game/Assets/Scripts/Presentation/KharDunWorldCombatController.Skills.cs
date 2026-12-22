@@ -412,7 +412,7 @@ namespace PlanetDiscover.Presentation
                             monsterHit.Hp = brain.CurrentHp;
                         }
                     }
-                    else
+                    else if (!TryApplyJackpotEnemyDamage(monsterHit, cDmg, true))
                     {
                         monsterHit.Hp = Mathf.Max(0, monsterHit.Hp - cDmg);
                     }

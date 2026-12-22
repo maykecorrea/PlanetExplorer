@@ -504,7 +504,7 @@ namespace PlanetDiscover.Presentation
                 var sh = AdditiveParticleShader();
                 if (sh == null) return null;
                 if (tex == null) tex = AetherMagicArtEffect3DController.GetSoftGlowTexture();
-                int id = tex.GetInstanceID();
+                int id = Unity67IdCompat.LegacyInstanceId(tex);
                 if (_addMatByTex.TryGetValue(id, out var am) && am != null) return am;
                 am = new Material(sh) { name = "SkillVfxAdd_" + tex.name };
                 ConfigureAdditive(am, tex);
@@ -523,7 +523,7 @@ namespace PlanetDiscover.Presentation
                 }
                 return _plainMat;
             }
-            int tid = tex.GetInstanceID();
+            int tid = Unity67IdCompat.LegacyInstanceId(tex);
             if (_matByTex.TryGetValue(tid, out var m) && m != null) return m;
             m = new Material(shDef) { name = "SkillVfx_" + tex.name, mainTexture = tex };
             ConfigureAlphaBlended(m, tex);

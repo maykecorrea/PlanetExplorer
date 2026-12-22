@@ -142,6 +142,14 @@ namespace PlanetDiscover.Presentation.Dream
             foreach (var m in new[] { _porcelain, _gold, _pages, _pearl }) { m.SetFloat("_Crack", 0.12f); m.SetFloat("_Strata", 0f); m.SetFloat("_Bump", 0.25f); }
             foreach (var m in new[] { _book1, _book2, _book3, _door }) { m.SetFloat("_Crack", 0.25f); m.SetFloat("_Strata", 0.1f); m.SetFloat("_Bump", 0.4f); }
             foreach (var m in new[] { _isle, _isleWarm, _isleSea, _isleCocoon, _shadowStone, _wall }) { m.SetFloat("_DetailScale", 0.45f); m.SetFloat("_Crack", 0.6f); }
+            // DS228: devolve o brilho claro do topo das ilhas (nunca mais escuro que antes)
+            foreach (var m in new[] { _isle, _isleWarm, _isleSea, _isleCocoon })
+            {
+                if (m == null) continue;
+                var bc = m.GetColor("_BaseColor"); var tt = m.GetColor("_TopTint");
+                m.SetColor("_BaseColor", new Color(bc.r * 2.6f, bc.g * 2.6f, bc.b * 2.6f, bc.a));
+                m.SetColor("_TopTint", new Color(tt.r * 2.6f, tt.g * 2.6f, tt.b * 2.6f, tt.a));
+            }
             _gold.SetFloat("_EdgeGlow", 1.6f); _gold.SetFloat("_Wrap", 0.1f);
 
             _veilGold = DreamMaterials.Veil("Accent", p.VeilAccent, p.VeilAccent * 1.5f, 0.3f);

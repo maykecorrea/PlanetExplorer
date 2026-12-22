@@ -784,6 +784,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             float power = finisher ? 1.25f : 1.0f;
             int capturedStep = _comboStep;
+            Vector3 capturedFeet = _hero != null ? _hero.position - Vector3.up * _heroFoot : Vector3.zero;
             _vmPendingHits.Add(new VmPendingHit
             {
                 Timer = impact,
@@ -801,6 +802,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             if (runner == null)
                             {
                                 ApplyHeroDamageToBoss(kind, index, power, isSkill: false, heavy: finisher, elem, isRanged: true, reachMeters: strikeReach);
+                                TryDamageJackpotFromTargetedBasic(strikeReach, true, power, finisher);
                                 return;
                             }
 
@@ -819,6 +821,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                                     if (Mode == VmMode.Dead || _hero == null || !IsBossTargetValid(kind, index)) return;
                                     float shotPower = totalShots > 1 ? power * (1.12f / totalShots) : power;
                                     ApplyHeroDamageToBoss(kind, index, shotPower, isSkill: false, heavy: finisher && shotIdx == totalShots - 1, elem, isRanged: true, reachMeters: strikeReach + 6.0f);
+                                    Vector3 impactAt = _.sqrMagnitude > 0.0001f ? _ : curAim;
+                                    TryDamageJackpotAlongSegment(capturedFeet, impactAt, 0.9f, shotPower, finisher && shotIdx == totalShots - 1);
                                 },
                                 capturedStep);
                         }
@@ -832,6 +836,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (IsBossTargetValid(kind, index) && IsBossInStrikeReach(kind, index, curFeet, strikeReach, wasInReach: true))
                     {
                         ApplyHeroDamageToBoss(kind, index, power, isSkill: false, heavy: finisher, elem, isRanged: false, reachMeters: strikeReach);
+                        TryDamageJackpotFromTargetedBasic(strikeReach, false, power, finisher);
                     }
                     else
                     {

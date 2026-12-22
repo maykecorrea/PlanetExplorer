@@ -74,7 +74,7 @@ namespace PlanetDiscover.Presentation
         {
             if (!scene.IsValid()) return null;
 
-            int handle = scene.handle;
+            int handle = scene.handle.LegacyHandle();
             var cached = FindForSceneHandle(handle);
             if (cached != null)
                 return cached;
@@ -88,7 +88,7 @@ namespace PlanetDiscover.Presentation
                     ActiveManagers.RemoveAt(i);
                     continue;
                 }
-                if (candidate.gameObject.scene.handle == handle)
+                if (candidate.gameObject.scene.handle.LegacyHandle() == handle)
                 {
                     candidate.RegisterForSceneHandle(handle);
                     return candidate;
@@ -114,7 +114,7 @@ namespace PlanetDiscover.Presentation
             mgr.EnsureContainer();
             Scene boundScene = go.scene.IsValid() ? go.scene : scene;
             if (boundScene.IsValid())
-                mgr.RegisterForSceneHandle(boundScene.handle);
+                mgr.RegisterForSceneHandle(boundScene.handle.LegacyHandle());
             return mgr;
         }
 
@@ -123,7 +123,7 @@ namespace PlanetDiscover.Presentation
             if (!ActiveManagers.Contains(this))
                 ActiveManagers.Add(this);
             if (gameObject.scene.IsValid())
-                RegisterForSceneHandle(gameObject.scene.handle);
+                RegisterForSceneHandle(gameObject.scene.handle.LegacyHandle());
         }
 
         public void RegisterForSceneHandle(int handle)

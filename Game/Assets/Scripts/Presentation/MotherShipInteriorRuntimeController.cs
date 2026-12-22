@@ -13,6 +13,7 @@ using PlanetDiscover.Presentation.Dream;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Loading;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -376,7 +377,9 @@ namespace PlanetDiscover.Presentation
                 EnsureUiHostAndModals();
                 GameplayUiRuntime.Ensure(gameObject, _session);
             }
+            BiomeVisualPolishUtility.EnsureBiomePostVolume(transform, "MotherShip_BiomePostVolume", BiomePostPreset.MotherShip);
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(false);
+            BiomeVisualPolishUtility.ReassertMotherShipPost();
 
             SyncDwarfWorkshopVisibility();
             AttachDwarfNpcIdleAnimation();
@@ -2630,8 +2633,7 @@ namespace PlanetDiscover.Presentation
             DisableLegacyPlaceholderIfFound("Deck2_GoldRail_East");
             DisableLegacyPlaceholderIfFound("Deck2_GoldRail_West");
 
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.26f, 0.28f, 0.34f);
+            RenderSettings.ambientLight = new Color(0.28f, 0.31f, 0.36f);
 
             var deck1Parent = GameObject.Find("Deck1_Cockpit_Bridge") ?? new GameObject("Deck1_Cockpit_Bridge");
             var deck2Parent = GameObject.Find("Deck2_EngineRoom_And_DwarfBay") ?? new GameObject("Deck2_EngineRoom_And_DwarfBay");

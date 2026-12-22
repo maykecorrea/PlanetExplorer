@@ -10,6 +10,7 @@ using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
+using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -336,6 +337,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.02f, 0.03f, 0.07f);
             RenderSettings.fogDensity = 0.00042f;
+            BiomeVisualPolishUtility.EnsureBiomePostVolume(transform, "AureaNexo_BiomePostVolume", BiomePostPreset.AureaNexo);
 
             if (FindFirstObjectByType<Light>() == null)
             {

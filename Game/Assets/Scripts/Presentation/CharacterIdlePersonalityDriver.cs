@@ -215,7 +215,7 @@ namespace PlanetDiscover.Presentation
             {
                 // Pose já com a camada (Animator não reavaliou). Só reposiciona se a arma da mão foi trocada.
                 Transform w = FullLayer && _rHand != null ? FindChild(_rHand, "EquippedWeapon_R") : null;
-                if (w != null && w.GetInstanceID() != _weaponId && Weight > 0f) ApplyWeaponCarry();
+                if (w != null && Unity67IdCompat.LegacyInstanceId(w) != _weaponId && Weight > 0f) ApplyWeaponCarry();
                 return;
             }
             _wroteLast = false;
@@ -808,8 +808,8 @@ namespace PlanetDiscover.Presentation
                 _weapon = null; _weaponId = 0; ActiveWeaponFamily = IdleWeaponFamily.None; ActiveCarry = IdleWeaponCarry.None;
                 return;
             }
-            if (w.GetInstanceID() == _weaponId) return;
-            _weapon = w; _weaponId = w.GetInstanceID();
+            if (Unity67IdCompat.LegacyInstanceId(w) == _weaponId) return;
+            _weapon = w; _weaponId = Unity67IdCompat.LegacyInstanceId(w);
             _weaponDefPos = w.localPosition; _weaponDefRot = w.localRotation;
             MeasureWeaponLocalExtent(w, out _weaponMinY, out _weaponMaxY);
             var wc = GetComponent<CharacterWeaponAttachmentController>();

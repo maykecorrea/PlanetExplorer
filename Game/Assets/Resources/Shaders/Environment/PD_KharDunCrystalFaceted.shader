@@ -53,6 +53,9 @@ Shader "PlanetDiscover/KharDun/CrystalFaceted"
             float _TexScale;
             half _TexBlend;
         CBUFFER_END
+        // DS-228: caverna B (global ligado so la). Cristais de nucleo lilas (639) recebem as cores do cristal azul 389,
+        // com emissao reduzida para nao lavar. Fora da caverna B fica 0 e nada muda.
+        float _DS228CaveBCrystalBlue;
         ENDHLSL
 
         Pass
@@ -169,7 +172,13 @@ Shader "PlanetDiscover/KharDun/CrystalFaceted"
                 half fres = pow(1.0h - NdotV, _RimPower);
 
                 SurfaceData sd = (SurfaceData)0;
-                half3 bodyGrad = lerp(_DeepColor.rgb, _BaseColor.rgb * 1.45h, h);
+                half dsCrysBlue = (_DS228CaveBCrystalBlue > 0.5 && _CoreColor.r > _CoreColor.g) ? 1.0h : 0.0h;
+                half3 crBase = lerp(_BaseColor.rgb, half3(0.05h, 0.113h, 0.13h), dsCrysBlue);
+                half3 crDeep = lerp(_DeepColor.rgb, half3(0.0125h, 0.03h, 0.052h), dsCrysBlue);
+                half3 crCore = lerp(_CoreColor.rgb, half3(0.616h, 1.2656h, 1.4h), dsCrysBlue);
+                half3 crRim = lerp(_RimColor.rgb, half3(0.984h, 1.4944h, 1.6h), dsCrysBlue);
+                half crEmis = lerp(_EmissionStrength, _EmissionStrength * 0.45h, dsCrysBlue);
+                half3 bodyGrad = lerp(crDeep, crBase * 1.45h, h);
                 sd.albedo = lerp(bodyGrad, bodyGrad * texCol * 1.65h + texCol * 0.18h, _TexBlend) * facetK;
                 sd.metallic = 0.08h;
                 sd.specular = half3(0, 0, 0);
@@ -177,11 +186,11 @@ Shader "PlanetDiscover/KharDun/CrystalFaceted"
                 sd.normalTS = half3(0, 0, 1);
                 sd.occlusion = 1.0h;
 
-                half3 core = _CoreColor.rgb * (0.22h + tip * _TipBoost + veinGlow * 0.48h) * facetK * detailFactor;
+                half3 core = crCore * (0.22h + tip * _TipBoost + veinGlow * 0.48h) * facetK * detailFactor;
                 // "luz por dentro": faces vistas de frente mostram o núcleo, as de lado mostram o rim
                 core *= lerp(0.62h, 1.0h, NdotV);
-                half3 rim = _RimColor.rgb * fres * _RimStrength * (0.35h + 0.85h * h) * (0.75h + 0.45h * texLum);
-                sd.emission = (core * max(_EmissionStrength, 1.05h) + rim) * pulseK;
+                half3 rim = crRim * fres * _RimStrength * (0.35h + 0.85h * h) * (0.75h + 0.45h * texLum);
+                sd.emission = (core * max(crEmis, lerp(1.05h, 0.3h, dsCrysBlue)) + rim * lerp(1.0h, 0.35h, dsCrysBlue)) * pulseK;
                 sd.alpha = 1.0h;
 
                 InputData id = (InputData)0;
@@ -201,6 +210,14 @@ Shader "PlanetDiscover/KharDun/CrystalFaceted"
                 id.shadowMask = half4(1, 1, 1, 1);
 
                 half4 color = UniversalFragmentPBR(id, sd);
+                // DS-228: caverna B, cristal lilas: a luz difusa/ambiente lavava o corpo; escurece a luz e deixa a emissao dominar.
+                if (dsCrysBlue > 0.5h)
+                {
+                    half3 lit = max(color.rgb - sd.emission, 0.0h) * 0.12h;
+                    half eL = dot(sd.emission, half3(0.299h, 0.587h, 0.114h));
+                    half3 eDeep = half3(0.10h, 0.20h, 1.0h) * eL * 0.85h;
+                    color.rgb = lit + eDeep;
+                }
                 color.rgb = MixFog(color.rgb, id.fogCoord);
                 color.a = 1.0h;
                 return color;

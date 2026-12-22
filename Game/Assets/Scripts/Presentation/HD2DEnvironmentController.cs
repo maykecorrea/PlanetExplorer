@@ -193,6 +193,9 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public static void HarmonizeActiveSceneVolumes(bool? forceDarkCavern = null)
         {
+            // DS-228: preenchimento global do chao da caverna B; qualquer outra cena o zera (cenario B religa depois).
+            PlanetDiscover.Presentation.Environment.BiomeVisualPolishUtility.SetKharDunCavernBFloorFill(
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.Contains("CenarioB"));
             var env = FindFirstObjectByType<HD2DEnvironmentController>();
             bool isDark = forceDarkCavern ?? (env != null && env.IsDarkAtmosphereActive);
             float bloomScale = GameSettingsManager.BloomIntensityScale;
@@ -323,7 +326,7 @@ namespace PlanetDiscover.Presentation
 
             if (GlobalReflectionProbe != null && !Application.isBatchMode)
             {
-                int stateHash = (skyTex != null ? skyTex.GetInstanceID() : 0)
+                int stateHash = (skyTex != null ? Unity67IdCompat.LegacyInstanceId(skyTex) : 0)
                               ^ (Mathf.RoundToInt(exposure * 10f) << 4)
                               ^ (Mathf.RoundToInt(tint.r * 10f) << 8)
                               ^ (Mathf.RoundToInt(tint.b * 10f) << 12);

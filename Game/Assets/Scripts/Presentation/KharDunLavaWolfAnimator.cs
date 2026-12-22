@@ -62,7 +62,7 @@ namespace PlanetDiscover.Presentation
             anim._baseLocalRot = visual.localRotation;
             anim._baseLocalScale = visual.localScale;
             anim._lastPos = wrapper.transform.position;
-            anim._phase = Mathf.Abs(visual.GetInstanceID() % 89) * 0.197f;
+            anim._phase = Mathf.Abs(Unity67IdCompat.LegacyInstanceId(visual) % 89) * 0.197f;
 
             // Desliga Animator sem controller para não brigar com o movimento procedural
             var stray = visual.GetComponentInChildren<Animator>(true);

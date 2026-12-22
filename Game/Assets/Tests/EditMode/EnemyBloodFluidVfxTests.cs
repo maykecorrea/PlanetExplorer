@@ -4,6 +4,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Presentation.Vfx;
+using PlanetDiscover.Presentation;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -102,7 +103,7 @@ namespace PlanetDiscover.Tests.EditMode
                     "EnsureForScene não pode criar controladores duplicados na mesma cena.");
                 Assert.AreSame(ctrl, EnemyBloodFluidVfxController.FindForScene(scene));
 
-                int origHandle = scene.handle;
+                int origHandle = scene.handle.LegacyHandle();
                 ctrl.RegisterForSceneHandle(-42018);
                 Assert.AreSame(ctrl, EnemyBloodFluidVfxController.FindForSceneHandle(-42018),
                     "Controlador de fluido precisa resolver handles negativos de cena (Unity 6 runtime).");
