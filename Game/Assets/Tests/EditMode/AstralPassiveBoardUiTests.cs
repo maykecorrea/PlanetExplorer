@@ -120,5 +120,30 @@ namespace PlanetDiscover.Tests.EditMode
                 GameCursorTheme.ResetUiPointerForTests();
             }
         }
+
+        [Test]
+        public void ActiveNodes_CosmicFireVfx_PainterExists_AndParticleHashIsDeterministicInUnitRange()
+        {
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+            var painter = typeof(SplitCharacterModalPanel).GetMethod("PaintAstralCosmicFire", flags);
+            Assert.IsNotNull(painter, "Fogo Cósmico atrás dos nós ativos precisa existir (PaintAstralCosmicFire).");
+
+            var hash = typeof(SplitCharacterModalPanel).GetMethod("AstralFireHash01", flags);
+            Assert.IsNotNull(hash);
+
+            float min = 1f, max = 0f;
+            for (int n = 0; n < 2000; n++)
+            {
+                float a = (float)hash.Invoke(null, new object[] { n * 131 + 7 });
+                float b = (float)hash.Invoke(null, new object[] { n * 131 + 7 });
+                Assert.AreEqual(a, b, "Hash das partículas deve ser determinístico.");
+                Assert.GreaterOrEqual(a, 0f);
+                Assert.Less(a, 1f);
+                min = Mathf.Min(min, a);
+                max = Mathf.Max(max, a);
+            }
+            Assert.Less(min, 0.05f, "Brasas/chamas precisam de distribuição ampla.");
+            Assert.Greater(max, 0.95f, "Brasas/chamas precisam de distribuição ampla.");
+        }
     }
 }

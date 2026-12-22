@@ -919,10 +919,16 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (isActive)
                 {
-                    Color glowCol = (node.Tier == AstralNodeTier.Keystone || node.Tier == AstralNodeTier.Origin) ? gold : accent;
-                    float breathe = 0.18f + 0.08f * Mathf.Sin(t * 2.2f + i * 0.37f);
+                    bool isMajor = node.Tier == AstralNodeTier.Keystone || node.Tier == AstralNodeTier.Origin;
+                    Color glowCol = isMajor ? gold : accent;
+
+                    // Fogo Cósmico procedural atrás do nó ativo (aura + chamas + brasas + faíscas)
+                    int seed = i * 7919 + ((int)board.BoardId + 1) * 104729;
+                    PaintAstralCosmicFire(p, c, r, glowCol, isMajor, t, seed);
+
+                    float breathe = 0.10f + 0.05f * Mathf.Sin(t * 2.2f + i * 0.37f);
                     p.fillColor = new Color(glowCol.r, glowCol.g, glowCol.b, breathe);
-                    p.BeginPath(); p.Arc(c, r * 1.12f, 0f, 360f); p.Fill();
+                    p.BeginPath(); p.Arc(c, r * 1.08f, 0f, 360f); p.Fill();
                 }
                 else if (canUnlock)
                 {
@@ -956,6 +962,187 @@ namespace PlanetDiscover.Presentation.UI
                         p.BeginPath(); p.Arc(c, r * (1.0f + k * 1.1f), 0f, 360f); p.Stroke();
                     }
                 }
+            }
+        }
+
+        /// <summary>Hash PCG determinístico em [0,1) — pseudo-aleatório estável por nó/partícula, sem alocação.</summary>
+        private static float AstralFireHash01(int n)
+        {
+            unchecked
+            {
+                uint x = (uint)n * 747796405u + 2891336453u;
+                x = ((x >> (int)((x >> 28) + 4u)) ^ x) * 277803737u;
+                x = (x >> 22) ^ x;
+                return (x & 0xFFFFFFu) / 16777216f;
+            }
+        }
+
+        /// <summary>
+        /// Fogo Cósmico AAA atrás de um nó ativo da Matriz Astral (desenhado na camada de conduítes,
+        /// que fica ATRÁS dos soquetes). Camadas: aura respirante → línguas de chama externas (franja)
+        /// → núcleo incandescente → anel de calor → brasas subindo com balanço → faíscas estelares.
+        /// Tudo em Painter2D, 30 FPS (UpdateAstralPassivesVfx), determinístico por <paramref name="seed"/>.
+        /// </summary>
+        private static void PaintAstralCosmicFire(
+            Painter2D p,
+            Vector2 c,
+            float r,
+            Color baseCol,
+            bool isMajor,
+            float t,
+            int seed)
+        {
+            if (p == null || r < 4f) return;
+
+            Color white = Color.white;
+            Color violet = new Color(0.62f, 0.36f, 1.0f, 1f);
+            Color fringe = isMajor ? new Color(1.0f, 0.42f, 0.12f, 1f) : Color.Lerp(baseCol, violet, 0.30f);
+            Color mid = isMajor ? new Color(0.98f, 0.78f, 0.30f, 1f) : baseCol;
+            Color core = isMajor ? new Color(1.0f, 0.96f, 0.82f, 1f) : Color.Lerp(baseCol, white, 0.78f);
+            float seedF = (seed % 9973) * 0.0137f;
+            Vector2 up = new Vector2(0f, -1f);
+
+            // 1. Aura cósmica respirante (3 discos suaves deslocados para cima, como calor subindo)
+            float breath = 0.5f + 0.5f * Mathf.Sin(t * 2.6f + seedF);
+            for (int k = 0; k < 3; k++)
+            {
+                float kr = r * (1.62f - k * 0.18f + 0.05f * breath);
+                float ka = (0.06f + k * 0.04f) * (0.75f + 0.25f * breath);
+                Vector2 kc = c + up * (r * (0.16f - k * 0.04f));
+                p.fillColor = new Color(fringe.r, fringe.g, fringe.b, ka);
+                p.BeginPath(); p.Arc(kc, kr, 0f, 360f); p.Fill();
+            }
+
+            // 2. Línguas de chama radiais curvando para cima (franja externa → corpo quente → núcleo branco-incandescente)
+            int tongues = isMajor ? 11 : 8;
+            for (int layer = 0; layer < 3; layer++)
+            {
+                Color fc = layer == 0 ? fringe : (layer == 1 ? Color.Lerp(mid, core, 0.55f) : core);
+                float alpha = layer == 0 ? 0.42f : (layer == 1 ? 0.62f : 0.75f);
+                float widthMul = layer == 0 ? 1f : (layer == 1 ? 0.55f : 0.28f);
+                float lenMul = layer == 0 ? 1f : (layer == 1 ? 0.66f : 0.38f);
+
+                for (int k = 0; k < tongues; k++)
+                {
+                    float h1 = AstralFireHash01(seed + k * 131);
+                    float h2 = AstralFireHash01(seed + k * 131 + 17);
+                    float h3 = AstralFireHash01(seed + k * 131 + 53);
+
+                    float theta = ((k + h1 * 0.35f) / tongues) * Mathf.PI * 2f;
+                    Vector2 d = new Vector2(Mathf.Cos(theta), Mathf.Sin(theta));
+                    Vector2 n = new Vector2(-d.y, d.x);
+                    float upness = 0.5f - 0.5f * d.y; // 1 no topo, 0 na base
+
+                    float flicker = 0.72f + 0.28f * Mathf.Sin(t * (6.0f + 3.0f * h3) + h1 * 6.283f + seedF)
+                                    + 0.30f * (Mathf.PerlinNoise(t * 2.2f + h2 * 10f, seedF + k) - 0.5f);
+                    float len = r * (0.55f + 0.60f * h2) * Mathf.Max(0.30f, flicker)
+                                * Mathf.Lerp(0.35f, 1.45f, upness) * lenMul;
+                    float w = r * 0.30f * widthMul;
+
+                    Vector2 tipDir = (d + up * (0.9f * (0.3f + 0.7f * upness))).normalized;
+                    float sway = r * 0.11f * Mathf.Sin(t * 4.3f + h3 * 6.283f + seedF);
+
+                    Vector2 b = c + d * (r * 0.90f);
+                    Vector2 bl = b - n * w;
+                    Vector2 br = b + n * w;
+                    Vector2 tip = b + tipDir * len + n * sway;
+                    Vector2 cl = b - n * (w * 0.85f) + tipDir * (len * 0.48f) + n * (sway * 0.35f);
+                    Vector2 cr = b + n * (w * 0.85f) + tipDir * (len * 0.56f) + n * (sway * 0.60f);
+
+                    p.fillColor = new Color(fc.r, fc.g, fc.b, alpha * (0.70f + 0.30f * upness));
+                    p.BeginPath();
+                    p.MoveTo(bl);
+                    p.QuadraticCurveTo(cl, tip);
+                    p.QuadraticCurveTo(cr, br);
+                    p.LineTo(b - d * (r * 0.12f));
+                    p.ClosePath();
+                    p.Fill();
+                }
+            }
+
+            // 2b. Pluma central alta (labareda principal subindo do topo do nó)
+            {
+                float plumeFlick = 0.80f + 0.20f * Mathf.Sin(t * 5.1f + seedF)
+                                   + 0.25f * (Mathf.PerlinNoise(t * 1.7f, seedF) - 0.5f);
+                float plumeLen = r * (isMajor ? 2.0f : 1.6f) * plumeFlick;
+                float plumeW = r * (isMajor ? 0.50f : 0.42f);
+                float sway = r * 0.16f * Mathf.Sin(t * 3.1f + seedF * 1.7f);
+                Vector2 b = c + up * (r * 0.55f);
+                for (int layer = 0; layer < 3; layer++)
+                {
+                    float m = layer == 0 ? 1f : (layer == 1 ? 0.58f : 0.30f);
+                    Color fc = layer == 0 ? fringe : (layer == 1 ? Color.Lerp(mid, core, 0.6f) : core);
+                    Vector2 lt = b + up * (plumeLen * m) + new Vector2(sway * m, 0f);
+                    p.fillColor = new Color(fc.r, fc.g, fc.b, layer == 0 ? 0.36f : (layer == 1 ? 0.55f : 0.72f));
+                    p.BeginPath();
+                    p.MoveTo(b + new Vector2(-plumeW * m, 0f));
+                    p.QuadraticCurveTo(b + new Vector2(-plumeW * 0.8f * m + sway * 0.4f, -plumeLen * 0.55f * m), lt);
+                    p.QuadraticCurveTo(b + new Vector2(plumeW * 0.8f * m + sway * 0.7f, -plumeLen * 0.45f * m), b + new Vector2(plumeW * m, 0f));
+                    p.ClosePath();
+                    p.Fill();
+                }
+            }
+
+            // 3. Anel de calor incandescente colado ao soquete
+            float heat = 0.5f + 0.5f * Mathf.Sin(t * 7.3f + seedF * 2.1f);
+            p.lineWidth = 2.2f;
+            p.strokeColor = new Color(core.r, core.g, core.b, 0.30f + 0.25f * heat);
+            p.BeginPath(); p.Arc(c, r * 1.00f, 0f, 360f); p.Stroke();
+            p.lineWidth = 4.5f;
+            p.strokeColor = new Color(mid.r, mid.g, mid.b, 0.14f + 0.10f * heat);
+            p.BeginPath(); p.Arc(c, r * 1.04f, 0f, 360f); p.Stroke();
+
+            // 4. Brasas / pingos de fogo subindo com balanço senoidal e esfriando de branco-quente para a cor do tabuleiro
+            int embers = isMajor ? 16 : 11;
+            for (int k = 0; k < embers; k++)
+            {
+                float h1 = AstralFireHash01(seed * 3 + k * 977 + 5);
+                float h2 = AstralFireHash01(seed * 3 + k * 977 + 41);
+                float h3 = AstralFireHash01(seed * 3 + k * 977 + 89);
+
+                float speed = 0.30f + 0.42f * h2;
+                float phase = t * speed + h1;
+                phase -= Mathf.Floor(phase);
+
+                float x = c.x + (h3 - 0.5f) * r * 1.5f
+                          + Mathf.Sin(t * 2.4f + h1 * 6.283f) * r * 0.22f * phase;
+                float y = c.y + r * 0.35f - phase * r * (3.0f + 1.0f * h2);
+                float fadeIn = Mathf.Clamp01(phase * 6f);
+                float life = 1f - phase;
+                float a = fadeIn * life * life;
+                if (a < 0.02f) continue;
+
+                float size = Mathf.Lerp(3.4f, 1.0f, phase) * (0.70f + 0.60f * h3) * (isMajor ? 1.15f : 1f);
+                Color ec = Color.Lerp(core, fringe, Mathf.Clamp01(phase * 1.3f));
+                Vector2 ep = new Vector2(x, y);
+
+                p.fillColor = new Color(ec.r, ec.g, ec.b, a * 0.30f);
+                p.BeginPath(); p.Arc(ep, size * 2.6f, 0f, 360f); p.Fill();
+                p.fillColor = new Color(ec.r, ec.g, ec.b, Mathf.Min(1f, a * 1.1f));
+                p.BeginPath(); p.Arc(ep, size, 0f, 360f); p.Fill();
+            }
+
+            // 5. Faíscas estelares cintilantes (estrela de 4 pontas) orbitando a chama
+            int sparks = isMajor ? 4 : 2;
+            p.lineWidth = 1.2f;
+            for (int k = 0; k < sparks; k++)
+            {
+                float h1 = AstralFireHash01(seed * 7 + k * 613 + 3);
+                float h2 = AstralFireHash01(seed * 7 + k * 613 + 29);
+                float tw = Mathf.Sin(t * (3.2f + 2.5f * h2) + h1 * 20f);
+                if (tw <= 0.15f) continue;
+                tw = tw * tw * tw;
+
+                float ang = h1 * Mathf.PI * 2f + t * 0.6f * (h2 > 0.5f ? 1f : -1f);
+                float dist = r * (1.25f + 0.45f * h2);
+                Vector2 sp = c + new Vector2(Mathf.Cos(ang) * dist, Mathf.Sin(ang) * dist * 0.85f - r * 0.25f);
+                float arm = (2.5f + 3.5f * h2) * (0.6f + 0.4f * tw);
+
+                p.strokeColor = new Color(core.r, core.g, core.b, 0.85f * tw);
+                p.BeginPath(); p.MoveTo(sp + new Vector2(-arm, 0f)); p.LineTo(sp + new Vector2(arm, 0f)); p.Stroke();
+                p.BeginPath(); p.MoveTo(sp + new Vector2(0f, -arm)); p.LineTo(sp + new Vector2(0f, arm)); p.Stroke();
+                p.fillColor = new Color(white.r, white.g, white.b, 0.9f * tw);
+                p.BeginPath(); p.Arc(sp, 1.1f, 0f, 360f); p.Fill();
             }
         }
 
