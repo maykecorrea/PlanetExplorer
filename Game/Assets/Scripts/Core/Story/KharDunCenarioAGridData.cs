@@ -242,9 +242,28 @@ namespace PlanetDiscover.Core.Story
             FillCurvedTrail(56, 33, 59, 24, 58.5f, 28.5f, 2.3f, KharDunTileKind.PathSouth, 2, KharDunBiomeZone.Quarry);
             PaintBiomeCircle(53, 36, 9.0f, KharDunBiomeZone.Quarry);
 
+            RestoreArenaTacticalElevation();
+
             // Re-garante as duas massas de rocha de referência (28,13) e (32,29) como penhasco não-andável
             Walkable[28, 13] = false; Kinds[28, 13] = KharDunTileKind.CliffRock; ElevationSteps[28, 13] = 5;
             Walkable[32, 29] = false; Kinds[32, 29] = KharDunTileKind.CliffRock; ElevationSteps[32, 29] = 5;
+        }
+
+        private void RestoreArenaTacticalElevation()
+        {
+            RaiseTacticalPlatform(15, 20, 3, 6, 2);
+            RaiseTacticalPlatform(35, 42, 1, 4, 2);
+            RaiseTacticalPlatform(37, 41, 1, 2, 3);
+            RaiseTacticalPlatform(22, 26, 17, 19, 2);
+            RaiseTacticalPlatform(32, 36, 22, 24, 2);
+            RaiseTacticalPlatform(41, 46, 17, 19, 2);
+            RaiseTacticalPlatform(45, 47, 18, 23, 2);
+            RaiseTacticalPlatform(51, 55, 17, 19, 3);
+            RaiseTacticalPlatform(14, 17, 30, 34, 2);
+            RaiseTacticalPlatform(27, 31, 38, 42, 0);
+            RaiseTacticalPlatform(37, 42, 34, 36, 2);
+            RaiseTacticalPlatform(52, 57, 35, 41, 2);
+            RaiseTacticalPlatform(54, 57, 39, 42, 3);
         }
 
         private void RaiseTacticalPlatform(int x0, int x1, int y0, int y1, int elev)

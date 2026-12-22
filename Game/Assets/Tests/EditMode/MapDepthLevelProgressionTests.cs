@@ -22,38 +22,44 @@ namespace PlanetDiscover.Tests.EditMode
 
             Assert.GreaterOrEqual(soldiers.Count, 55);
 
-            // Faixas por distância à base (Socket_PlayerSpawn em 11,21)
-            double nearAvg = soldiers.Where(s => MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(s.GridX, s.GridY) < 17.5f)
-                                     .Average(s => s.SuggestedEnemyLevel);
-            double earlyMidAvg = soldiers.Where(s => { float d = MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(s.GridX, s.GridY); return d >= 17.5f && d < 29.0f; })
-                                         .Average(s => s.SuggestedEnemyLevel);
-            double midAvg = soldiers.Where(s => { float d = MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(s.GridX, s.GridY); return d >= 29.0f && d < 40.5f; })
-                                    .Average(s => s.SuggestedEnemyLevel);
-            double deepAvg = soldiers.Where(s => { float d = MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(s.GridX, s.GridY); return d >= 40.5f && d < 52.0f; })
-                                     .Average(s => s.SuggestedEnemyLevel);
-            double caveMouthAvg = soldiers.Where(s => MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(s.GridX, s.GridY) >= 52.0f)
-                                          .Average(s => s.SuggestedEnemyLevel);
+            // Faixas novas por distância à base (Socket_PlayerSpawn em 11,21), regra do Mayke: fase 1 externa Lv. 1..7
+            // - dist < 15.0: Lv. 1 | 15..23: Lv. 2 | 23..31.5: Lv. 3 | 31.5..40: Lv. 4 | 40..48: Lv. 5 | 48..55: Lv. 6 | >= 55: Lv. 7
+            double BandAvg(float minD, float maxD) => soldiers
+                .Where(s => { float d = MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(s.GridX, s.GridY); return d >= minD && d < maxD; })
+                .Average(s => s.SuggestedEnemyLevel);
+
+            double nearAvg = BandAvg(0f, 15.0f);
+            double lv2Avg = BandAvg(15.0f, 23.0f);
+            double lv3Avg = BandAvg(23.0f, 31.5f);
+            double lv4Avg = BandAvg(31.5f, 40.0f);
+            double lv5Avg = BandAvg(40.0f, 48.0f);
+            double lv6Avg = BandAvg(48.0f, 55.0f);
+            double caveMouthAvg = BandAvg(55.0f, float.MaxValue);
 
             Assert.AreEqual(1.0, nearAvg, 0.01, "Saída imediata da base deve ser Lv. 1.");
-            Assert.Greater(earlyMidAvg, nearAvg, "Trecho inicial-médio deve subir acima da base.");
-            Assert.Greater(midAvg, earlyMidAvg, "Meio do mapa deve subir acima do início.");
-            Assert.Greater(deepAvg, midAvg, "Fundo Leste deve subir acima do meio.");
-            Assert.Greater(caveMouthAvg, deepAvg, "Boca da caverna (K1/L6) deve ter o nível máximo de soldados.");
-            Assert.AreEqual(5.0, caveMouthAvg, 0.01, "Boca da caverna deve atingir Lv. 5.");
+            Assert.IsTrue(soldiers.Where(s => MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(s.GridX, s.GridY) < 15.0f)
+                                  .All(s => s.SuggestedEnemyLevel == 1), "Nenhum soldado acima de Lv. 1 colado na base.");
+            Assert.Greater(lv2Avg, nearAvg, "Trecho inicial-médio deve subir acima da base.");
+            Assert.Greater(lv3Avg, lv2Avg, "Meio do mapa deve subir acima do início.");
+            Assert.Greater(lv4Avg, lv3Avg, "Pináculos/Obelisco devem subir acima do meio.");
+            Assert.Greater(lv5Avg, lv4Avg, "Obelisco/Bastião devem subir acima dos Pináculos.");
+            Assert.Greater(lv6Avg, lv5Avg, "Entorno da Pedreira/Entrada Leste deve subir acima do Bastião.");
+            Assert.Greater(caveMouthAvg, lv6Avg, "Boca da caverna (K1/L6) deve ter o nível máximo de soldados.");
+            Assert.AreEqual(7.0, caveMouthAvg, 0.01, "Boca da caverna deve atingir Lv. 7.");
 
-            // Regressão direta do bug reportado: bando ZN2 (gx=45, gy=5) não pode mais nascer Lv. 1!
+            // Regressão direta do bug reportado: bando ZN2 (praça do Obelisco) não pode mais nascer Lv. 1!
             var zn2 = soldiers.Where(s => s.Name.StartsWith("Socket_Encounter_ZN2_")).ToList();
             Assert.AreEqual(5, zn2.Count);
             foreach (var s in zn2)
-                Assert.AreEqual(3, s.SuggestedEnemyLevel, $"{s.Name} no fundo norte deve ser Lv. 3.");
+                Assert.AreEqual(4, s.SuggestedEnemyLevel, $"{s.Name} no fundo norte deve ser Lv. 4.");
 
-            // Mini-Chefes sobem com a profundidade (C=4, M=5, B=5) e superam soldados do seu corredor
+            // Mini-Chefes sobem com a profundidade (C=5, M=6, B=6; base + 1) e superam soldados do seu corredor
             var mbC = grid.Sockets.First(s => s.Name == "Socket_MiniBoss_C");
             var mbM = grid.Sockets.First(s => s.Name == "Socket_MiniBoss_M");
             var mbB = grid.Sockets.First(s => s.Name == "Socket_MiniBoss_B");
-            Assert.AreEqual(4, mbC.SuggestedEnemyLevel);
-            Assert.AreEqual(5, mbM.SuggestedEnemyLevel);
-            Assert.AreEqual(5, mbB.SuggestedEnemyLevel);
+            Assert.AreEqual(5, mbC.SuggestedEnemyLevel);
+            Assert.AreEqual(6, mbM.SuggestedEnemyLevel);
+            Assert.AreEqual(6, mbB.SuggestedEnemyLevel);
 
             // Round-trip de posição de mundo para o nível de profundidade
             foreach (var s in soldiers)
@@ -93,11 +99,14 @@ namespace PlanetDiscover.Tests.EditMode
             var genAbyss = grid.Sockets.First(s => s.Name == "Socket_MiniBoss_C_AbyssScarab");
             var boss = grid.Sockets.First(s => s.Category == KharDunCenarioCSocketCategory.FinalBoss);
 
-            Assert.AreEqual(7, genGate.SuggestedEnemyLevel);
-            Assert.AreEqual(7, genScarab.SuggestedEnemyLevel);
-            Assert.AreEqual(8, genDeep.SuggestedEnemyLevel);
-            Assert.AreEqual(9, genAbyss.SuggestedEnemyLevel);
-            Assert.AreEqual(10, boss.SuggestedEnemyLevel);
+            // Faixas novas da caverna da 1ª fase: Lv. 8..13, Generais 11..13, Boss 15
+            Assert.AreEqual(11, genGate.SuggestedEnemyLevel);
+            Assert.AreEqual(11, genScarab.SuggestedEnemyLevel);
+            Assert.AreEqual(12, genDeep.SuggestedEnemyLevel);
+            Assert.AreEqual(13, genAbyss.SuggestedEnemyLevel);
+            Assert.AreEqual(15, boss.SuggestedEnemyLevel);
+            Assert.That(eastStart, Is.InRange(8.0, 13.0), "Caverna começa em Lv. 8..13.");
+            Assert.That(abyssPreBoss, Is.InRange(8.0, 13.0), "Pré-boss da caverna fica em Lv. 8..13.");
             Assert.Less(genAbyss.SuggestedEnemyLevel, boss.SuggestedEnemyLevel);
 
             // Round-trip de posição de mundo para o nível de profundidade dos Generais
