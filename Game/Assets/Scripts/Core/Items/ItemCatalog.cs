@@ -544,7 +544,10 @@ namespace PlanetDiscover.Core.Items
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.Shield,
                 WeaponKind = WeaponKind.Shield,
-                ResourceModelPath = "Models/Weapons/esc_t2_escudo_safira",
+                WeaponCategory = WeaponCombatCategory.ShieldOffHand,
+                VisualAssetId = "eq_shield_aegis",
+                ResourceModelPath = "Models/Weapons/eq_shield_aegis",
+                ThumbnailResourcePath = "Textures/UI/Items/eq_shield_aegis",
                 BonusDef = 11,
                 BonusMaxHp = 25
             });
@@ -2039,8 +2042,8 @@ namespace PlanetDiscover.Core.Items
                 WeaponKind = WeaponKind.Shield,
                 WeaponCategory = WeaponCombatCategory.ShieldOffHand,
                 IsTwoHanded = false,
-                VisualAssetId = "eq_ultra_escudo_nacar",
-                ResourceModelPath = "Models/Weapons/eq_ultra_escudo_nacar",
+                VisualAssetId = "eq_escudo_do_destino",
+                ResourceModelPath = "Models/Weapons/eq_escudo_do_destino",
                 ThumbnailResourcePath = "Textures/UI/Items/eq_escudo_do_destino",
                 GridWidth = 2,
                 GridHeight = 2,
