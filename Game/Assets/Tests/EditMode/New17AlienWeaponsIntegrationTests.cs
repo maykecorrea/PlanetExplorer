@@ -286,6 +286,8 @@ namespace PlanetDiscover.Tests.EditMode
                 "Models/Weapons/eq_ultra_escudo_nacar",
                 "Models/Weapons/esc_t5_baluarte_cranio_abissal",
                 "Models/Weapons/esc_t6_baluarte_eterno",
+                "Models/Weapons/eq_escudo_do_destino",
+                "Models/Weapons/eq_shield_aegis",
                 "Models/Weapons/esc_2m_t5_monolito_runico"
             };
 

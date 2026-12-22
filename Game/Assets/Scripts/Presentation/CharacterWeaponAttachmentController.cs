@@ -1517,6 +1517,10 @@ namespace PlanetDiscover.Presentation
                     return new ShieldMountCalibration(isFemaleFrame ? 0.62f : 0.70f, 0.096f, 0.005f, defaultClearance, standardFrontNegZ, true);
                 case "esc_t6_baluarte_eterno":
                     return new ShieldMountCalibration(isFemaleFrame ? 0.65f : 0.74f, 0.012f, 0.004f, defaultClearance, standardFrontNegZ, true);
+                case "eq_escudo_do_destino":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.68f : 0.78f, 0.036f, 0f, defaultClearance, standardFrontNegZ, true);
+                case "eq_shield_aegis":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.66f : 0.76f, 0.022f, 0f, defaultClearance, standardFrontNegZ, true);
                 case "esc_2m_t5_monolito_runico":
                     return new ShieldMountCalibration(isFemaleFrame ? 0.76f : 0.86f, 0.128f, 0.018f, defaultClearance, standardFrontNegZ, true);
             }
@@ -1737,6 +1741,7 @@ namespace PlanetDiscover.Presentation
             string weaponKey = ExtractWeaponBaseName(resourcePath);
             Texture2D albedoTex = null;
             Texture2D normalTex = null;
+            Texture2D metallicTex = null;
             Texture2D emissiveTex = null;
             if (!string.IsNullOrEmpty(weaponKey))
             {
@@ -1744,6 +1749,7 @@ namespace PlanetDiscover.Presentation
                     ?? Resources.Load<Texture2D>($"Textures/Weapons/{weaponKey}_texture_diffuse");
                 normalTex = Resources.Load<Texture2D>($"Textures/Weapons/{weaponKey}_normal")
                     ?? Resources.Load<Texture2D>($"Textures/Weapons/{weaponKey}_texture_normal");
+                metallicTex = Resources.Load<Texture2D>($"Textures/Weapons/{weaponKey}_metallic");
                 emissiveTex = Resources.Load<Texture2D>($"Textures/Weapons/{weaponKey}_emissive");
             }
 
@@ -1802,8 +1808,18 @@ namespace PlanetDiscover.Presentation
                             if (matInst.HasProperty("_MainTex")) matInst.SetTexture("_MainTex", albedoTex);
                             if (matInst.HasProperty("_BaseColor")) matInst.SetColor("_BaseColor", Color.white);
                             if (matInst.HasProperty("_Color")) matInst.SetColor("_Color", Color.white);
-                            if (matInst.HasProperty("_Metallic")) matInst.SetFloat("_Metallic", 0.56f);
-                            if (matInst.HasProperty("_Smoothness")) matInst.SetFloat("_Smoothness", 0.62f);
+                            if (metallicTex != null && matInst.HasProperty("_MetallicGlossMap"))
+                            {
+                                matInst.SetTexture("_MetallicGlossMap", metallicTex);
+                                matInst.EnableKeyword("_METALLICSPECGLOSSMAP");
+                                if (matInst.HasProperty("_Metallic")) matInst.SetFloat("_Metallic", 1.0f);
+                                if (matInst.HasProperty("_Smoothness")) matInst.SetFloat("_Smoothness", 0.90f);
+                            }
+                            else
+                            {
+                                if (matInst.HasProperty("_Metallic")) matInst.SetFloat("_Metallic", 0.56f);
+                                if (matInst.HasProperty("_Smoothness")) matInst.SetFloat("_Smoothness", 0.62f);
+                            }
 
                             if (normalTex != null && matInst.HasProperty("_BumpMap"))
                             {
