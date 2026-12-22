@@ -112,6 +112,7 @@ jobs:
           targetPlatform: StandaloneWindows64
           projectPath: Game
           unityVersion: 6000.7.1f1
+          containerRegistryImageVersion: '4'
 
       - name: Reclaim Fallback Swap & Check Disk After Unity Build
         if: always()
