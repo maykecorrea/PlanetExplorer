@@ -1123,6 +1123,7 @@ namespace PlanetDiscover.Presentation
                 _engineHumSource.playOnAwake = false;
                 _engineHumSource.spatialBlend = 0f;
                 _engineHumSource.clip = CreateProceduralEngineHumClip();
+                GameSettingsManager.RegisterAmbientSource(_engineHumSource);
             }
 
             if (_eventSfxSource == null)
@@ -1145,7 +1146,7 @@ namespace PlanetDiscover.Presentation
             {
                 float targetPitch = battle.TacticalSlowMoActive ? 0.56f : 1.00f;
                 _engineHumSource.pitch = Mathf.Lerp(_engineHumSource.pitch, targetPitch, Mathf.Clamp01(Time.unscaledDeltaTime * 7f));
-                float sfxVol = GameSettingsManager.SfxVolume;
+                float sfxVol = GameSettingsManager.AmbientVolume;
                 _engineHumSource.volume = (battle.Phase == OrbitalBattlePhase.Simulating3D ? 0.22f : 0.08f) * sfxVol;
                 if (Application.isPlaying && _root != null && _root.gameObject.activeSelf && !_engineHumSource.isPlaying)
                     _engineHumSource.Play();

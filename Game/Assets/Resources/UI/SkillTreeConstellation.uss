@@ -96,12 +96,12 @@
     position: relative;
     width: 96%;
     max-width: 640px;
-    min-height: 126px;
+    min-height: 148px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding-top: 46px;
-    padding-bottom: 18px;
+    padding-top: 62px;
+    padding-bottom: 32px;
     padding-left: 118px;
     padding-right: 118px;
     margin-bottom: 10px;
@@ -111,13 +111,13 @@
 }
 
 #skill_tree_sanctum_root Label.pd-st-branch-title {
-    font-size: 17px;
+    font-size: 16px;
     -unity-font-style: bold;
     letter-spacing: 2.2px;
     color: #eaf8ff;
     -unity-text-align: middle-center;
     text-shadow: 0 0 12px rgba(72, 224, 255, 0.58);
-    margin-bottom: 2px;
+    margin-bottom: 1px;
 }
 
 #skill_tree_sanctum_root Label.pd-st-branch-title--gold {
@@ -132,7 +132,7 @@
 }
 
 #skill_tree_sanctum_root Label.pd-st-branch-sub {
-    font-size: 9.5px;
+    font-size: 9px;
     -unity-font-style: bold;
     letter-spacing: 1.1px;
     color: #a8cce8;
@@ -164,7 +164,7 @@
     width: 78%;
     max-width: 310px;
     height: 4px;
-    margin-top: 5px;
+    margin-top: 1px;
     border-radius: 999px;
     background-color: rgba(3, 6, 14, 0.94);
     border-width: 1px;

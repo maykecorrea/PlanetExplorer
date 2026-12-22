@@ -1303,6 +1303,16 @@ namespace PlanetDiscover.Presentation.UI
                 wpn.ClearWeapons();
 
             string idleProfileId = ResolveIdleLookupIdForSlot(characterResourcePath, profileId, unit);
+            // Herói/membro com corpo de Avatar Customizado: sempre o idle relaxado do gênero (braços retos para baixo),
+            // nunca a postura autorada da classe (ex.: Idle_Authored_sucateiro) nem clip distinto de slot.
+            bool customAvatarSlot = !string.IsNullOrEmpty(characterResourcePath)
+                && characterResourcePath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (customAvatarSlot)
+            {
+                distinctIdleClip = characterResourcePath.IndexOf("Avatar_F", StringComparison.OrdinalIgnoreCase) >= 0
+                    ? CharacterIdlePersonalityCatalog.IdleParadoFeminino
+                    : CharacterIdlePersonalityCatalog.UnarmedIdle;
+            }
             string resolvedClip = !string.IsNullOrWhiteSpace(distinctIdleClip)
                 ? distinctIdleClip
                 : (CharacterIdlePersonalityCatalog.GetIdleClip(idleProfileId)

@@ -80,7 +80,9 @@ namespace PlanetDiscover.Presentation
             _activeArcanaGenderSet = genderSet;
 
             // 1. Atualiza Idle de Exploração (Parada) único da classe × gênero
-            string relaxedClipName = ResolveFirstAvailableClipName(
+            string relaxedClipName = UseCustomAvatarRelaxedIdle(out string customAvatarRelaxed)
+                ? customAvatarRelaxed
+                : ResolveFirstAvailableClipName(
                 genderSet.ExplorationIdleClip,
                 genderSet.ExplorationIdleFallbackClip,
                 isFemale ? CharacterIdlePersonalityCatalog.IdleParadoFeminino : CharacterIdlePersonalityCatalog.IdleParadoMasculino);
@@ -199,6 +201,7 @@ namespace PlanetDiscover.Presentation
         internal string ResolveArcanaExplorationIdleClipName()
         {
             if (!_arcanaPersonalityActive || _activeArcanaGenderSet == null) return null;
+            if (UseCustomAvatarRelaxedIdle(out string customAvatarRelaxed)) return customAvatarRelaxed;
             return ResolveFirstAvailableClipName(
                 _activeArcanaGenderSet.ExplorationIdleClip,
                 _activeArcanaGenderSet.ExplorationIdleFallbackClip,

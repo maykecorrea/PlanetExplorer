@@ -34,6 +34,16 @@ namespace PlanetDiscover.Core.Combat
     public static class CriticalHitImpactBannerRules
     {
         public const int SortingOrder = 275;
+
+        /// <summary>
+        /// Camada usada enquanto um menu/modal de interface está aberto: abaixo do painel principal de UI Toolkit
+        /// (<c>UIThemeAndPanelManager</c>, sortingOrder 200, que hospeda ficha/inventário e os demais menus exclusivos).
+        /// </summary>
+        public const int SortingOrderBehindMenus = 190;
+
+        /// <summary>Camada do banner: normal (275) em jogo; atrás dos menus (190) enquanto houver menu aberto.</summary>
+        public static int ResolveSortingOrder(bool interfaceMenuOpen)
+            => interfaceMenuOpen ? SortingOrderBehindMenus : SortingOrder;
         public const string ResourcePathPrefix = "Textures/UI/Combat/crit_hit_banner_";
         public const string FlankResourcePathPrefix = "Textures/UI/Combat/crit_hit_flank_";
         public const string BackResourcePathPrefix = "Textures/UI/Combat/crit_hit_back_";
@@ -156,9 +166,10 @@ namespace PlanetDiscover.Core.Combat
             bool showDamagePopups,
             bool cutscenePlaying,
             bool rewindPlaying,
-            bool loadingTransition)
+            bool loadingTransition,
+            bool interfaceMenuOpen = false)
         {
-            return !showDamagePopups || cutscenePlaying || rewindPlaying || loadingTransition;
+            return !showDamagePopups || cutscenePlaying || rewindPlaying || loadingTransition || interfaceMenuOpen;
         }
 
         /// <summary>

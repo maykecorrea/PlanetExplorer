@@ -130,38 +130,45 @@ namespace PlanetDiscover.Presentation
                 // Garante textura PBR em props legados assados que permaneceram na cena (nunca branco liso!)
                 RepairUntexturedLegacyKharDunPropIfNeeded(tr);
 
-                // Anel de bordas assado da planta 60×44 (Edge_*): são blocos de 12-14 m esticados na vertical (escala não
-                // uniforme) pensados para ficar FORA do mapa antigo. Na planta 5× (X -192..96, Z -24..94) o anel antigo cai
-                // dentro das galerias novas: o bloco gigante escuro com fendas brilhantes. Os paredões novos já são
-                // recriados pelo KharDunCavernEnclosureController, então o anel antigo some se tocar chão andável.
-                if (IsLegacyBakedEdgeRing(n) && LegacyEdgeIntrudesWalkable(tr, grid))
+                // Nunca toca em objetos criados por este builder ou pelo enclausuramento AAA novo
+                if (tr.IsChildOf(transform)) continue;
+
+                // Remove TODOS os blocos legados de borda (Edge_*), teto preto, fake glows e lanternas primitivas
+                // da planta antiga 60×44 — o KharDunCavernEnclosureController + catálogo limpo substituem tudo isso
+                // sem massas pretas esticadas nem poluição visual na Cidade do Koor.
+                if (IsLegacyBakedEdgeRing(n)
+                    || n.Equals("EnvF1_Bordas", StringComparison.Ordinal)
+                    || n.Equals("EnvF1_TetoEscuroDaCaverna", StringComparison.Ordinal)
+                    || n.Equals("EnvF1_FakeGlow", StringComparison.Ordinal)
+                    || n.Equals("EnvF1_GlowCristais", StringComparison.Ordinal)
+                    || n.Equals("LuzAAA_Lanternas", StringComparison.Ordinal))
                 {
                     tr.gameObject.SetActive(false);
+                    RetiredLegacyPropCount++;
                     continue;
                 }
 
-                // Desativa props de parede/pilares antigos que agora ficam dentro de passagens andáveis abertas
-                bool isLegacyBlockerProp =
+                // Remove entulho/construções bugadas e props aleatórios assados da cena antiga 60×44
+                // (preservando 100% de NPCs, sockets, baús, checkpoints, abrigo de Korr e portal de entrada)
+                bool isLegacyRandomClutter =
                     n.StartsWith("cave_wall_", StringComparison.OrdinalIgnoreCase) ||
                     n.StartsWith("prop_fissured_cliff_block", StringComparison.OrdinalIgnoreCase) ||
                     n.StartsWith("prop_cliff_ledge_block", StringComparison.OrdinalIgnoreCase) ||
+                    n.StartsWith("prop_stalagmite_", StringComparison.OrdinalIgnoreCase) ||
+                    n.StartsWith("prop_basalt_columns", StringComparison.OrdinalIgnoreCase) ||
+                    n.StartsWith("prop_crystal_cluster", StringComparison.OrdinalIgnoreCase) ||
+                    n.StartsWith("prop_crystal_pedestal", StringComparison.OrdinalIgnoreCase) ||
+                    n.StartsWith("prop_mine_support_arch", StringComparison.OrdinalIgnoreCase) ||
+                    n.StartsWith("camp_supplies_khardun", StringComparison.OrdinalIgnoreCase) ||
+                    n.StartsWith("prop_water_basin", StringComparison.OrdinalIgnoreCase) ||
                     n.StartsWith("BossGate0_Pylon", StringComparison.Ordinal) ||
                     n.StartsWith("BossGate1_Pylon", StringComparison.Ordinal);
 
-                if (isLegacyBlockerProp)
+                if (isLegacyRandomClutter && tr.GetComponentInParent<CheckpointMonolithVisual>() == null)
                 {
-                    Vector3 p = tr.position;
-                    // Antiga borda oeste aberta para a expansão 5× (X <= 6.5m) ou qualquer prop que agora caia sobre chão andável
-                    if (p.x <= 6.5f)
-                    {
-                        tr.gameObject.SetActive(false);
-                        continue;
-                    }
-                    if (KharDunCenarioCGridData.TryWorldToCell(p.x, p.z, out int gx, out int gy))
-                    {
-                        if (grid.Walkable[gx, gy] || n.StartsWith("BossGate", StringComparison.Ordinal))
-                            tr.gameObject.SetActive(false);
-                    }
+                    tr.gameObject.SetActive(false);
+                    RetiredLegacyPropCount++;
+                    continue;
                 }
             }
         }

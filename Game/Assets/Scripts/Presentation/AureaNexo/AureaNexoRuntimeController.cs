@@ -57,7 +57,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private const float MaxOrbitPitch = 64f;
         private const float MinOrbitDistance = 4.2f;
         private const float MaxOrbitDistance = 28.0f;
-        private const float SprintMultiplier = 1.75f;
+        private const float SprintMultiplier = TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier;
         private const float HeroJumpVelocity = 7.4f;
         private const float HeroJumpGravity = 22.0f;
         private const string ModalGateOwner = "AureaNexoRuntimeController";
@@ -129,6 +129,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void Start()
         {
+            HeroMoveSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec; // DS-215: mesma velocidade em todos os mapas
             InitializeHub();
         }
 

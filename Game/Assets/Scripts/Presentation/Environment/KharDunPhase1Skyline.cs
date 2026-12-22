@@ -669,6 +669,19 @@ namespace PlanetDiscover.Presentation
         }
 
         // ------------------------------------------------------------------ Horizonte AAA extra + tapete realista + passarelas madeira-areia
+        /// <summary>Ponta da ponte da caverna (lado da porta), em metros do pivô do arco, no eixo da boca (+Z local do socket).</summary>
+        private const float CaveBoardwalkDoorEndDistance = 6.5f;
+        private const float CaveBoardwalkLength = 8.2f;
+
+        private static float DistanceToSegmentXZ(float x, float z, Vector3 a, Vector3 b)
+        {
+            float abx = b.x - a.x, abz = b.z - a.z;
+            float len2 = abx * abx + abz * abz;
+            float t = len2 > 1e-6f ? Mathf.Clamp01(((x - a.x) * abx + (z - a.z) * abz) / len2) : 0f;
+            float dx = x - (a.x + abx * t), dz = z - (a.z + abz * t);
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
         private void BuildHorizonAtmosphericVeilsAndGroundCarpet()
         {
             Vector2 c = KharDunPhase1SkylineRules.MapCenter;
@@ -721,8 +734,16 @@ namespace PlanetDiscover.Presentation
                 addWalkableCollider: false,
                 deckElevationAboveGround: 0.045f);
 
-            Vector3 caveStart = new Vector3(Mathf.Clamp(caveXZ.x - 15f, 20f, KharDunPhase1SkylineRules.MapWidth - 20f), 0f, caveXZ.y - 0.8f);
-            Vector3 caveEnd = new Vector3(Mathf.Clamp(caveXZ.x - 6.8f, 20f, KharDunPhase1SkylineRules.MapWidth - 12f), 0f, caveXZ.y - 0.8f);
+            // Ponte da caverna alinhada à PORTA: a boca do cave_entrance_arch_khardun abre no +Z local do socket
+            // (yaw 225° => sudoeste). Antes ficava a oeste do arco (caveXZ.x-15 .. -6.8, z-0.8), torta e à esquerda dos degraus.
+            float caveYaw = 225f;
+            for (int i = 0; i < grid.Sockets.Count; i++)
+                if (grid.Sockets[i].Category == KharDunSocketCategory.CaveEntrance) { caveYaw = grid.Sockets[i].YawDegrees; break; }
+            float caveYawRad = caveYaw * Mathf.Deg2Rad;
+            Vector3 caveOutward = new Vector3(Mathf.Sin(caveYawRad), 0f, Mathf.Cos(caveYawRad));
+            // Ponta da porta encostada no pé do último degrau (~6,5 m do pivô do arco); 8,2 m de ponte como antes.
+            Vector3 caveEnd = new Vector3(caveXZ.x, 0f, caveXZ.y) + caveOutward * CaveBoardwalkDoorEndDistance;
+            Vector3 caveStart = caveEnd + caveOutward * CaveBoardwalkLength;
             WeatheredTimberWalkwayBuilder.BuildBoardwalk(
                 walkwaysRoot.transform,
                 "KD_Boardwalk_CaveApproach",
@@ -734,8 +755,9 @@ namespace PlanetDiscover.Presentation
                 addLowRailings: true,
                 addEndAprons: true,
                 addSideAprons: true,
-                addWalkableCollider: false,
-                deckElevationAboveGround: 0.045f);
+                addWalkableCollider: true,
+                deckElevationAboveGround: 0.045f,
+                addRailingColliders: true);
 
             // 2) Tapete GPU-instanciado de grama curva 3D, arbustos, rochas e cascalho de estepe em toda Zona A
             SteppeCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
@@ -752,7 +774,7 @@ namespace PlanetDiscover.Presentation
                     if (KharDunZoneAHeightField.InHillRect(x, z)) return true;
                     // Não brota dentro das passarelas de madeira
                     if (x >= trailStart.x - 0.5f && x <= trailEnd.x + 0.5f && Mathf.Abs(z - trailStart.z) < 2.2f) return true;
-                    if (x >= caveStart.x - 0.5f && x <= caveEnd.x + 0.5f && Mathf.Abs(z - caveStart.z) < 2.2f) return true;
+                    if (DistanceToSegmentXZ(x, z, caveStart, caveEnd) < 2.2f) return true;
                     for (int k = 0; k < keepOutSockets.Count; k++)
                     {
                         float dx = x - keepOutSockets[k].x;

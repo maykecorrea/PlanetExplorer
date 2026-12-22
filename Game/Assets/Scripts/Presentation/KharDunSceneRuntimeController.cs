@@ -887,6 +887,7 @@ namespace PlanetDiscover.Presentation
 
         private void Start()
         {
+            HeroMoveSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec; // DS-215: mesma velocidade em todos os mapas
             if (ShouldSkipInitForDiscardedPreload()) return; // cena pré-carregada errada, descartada sob o loading
             if (Application.isPlaying && SliceInitUnderLoading)
             {
@@ -2262,6 +2263,34 @@ namespace PlanetDiscover.Presentation
             // Sem efeito de propósito: o progresso de 1ª derrota não pode suprimir o spawn nem apagar a luz do socket.
         }
 
+        /// <summary>
+        /// Altura do piso real no spawn/load: usa <see cref="HeroRuntimeSpawnAndLocomotion.SampleGroundY"/> e, se o piso
+        /// (collider de chão) estiver acima da janela aceita por ele (fallback baixo demais), sobe o herói para a superfície
+        /// do chão em vez de deixá-lo enterrado. Só considera colliders de chão pisável, nunca props/telhados.
+        /// </summary>
+        private float SampleGroundYFromAbove(Vector3 worldPos, float fallbackY, Transform ignoreA, Transform ignoreB)
+        {
+            float sampled = HeroRuntimeSpawnAndLocomotion.SampleGroundY(worldPos, fallbackY, ignoreA, ignoreB);
+            var hits = Physics.RaycastAll(new Vector3(worldPos.x, 80f, worldPos.z), Vector3.down, 160f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (hits == null || hits.Length == 0) return sampled;
+            float bestGround = float.NegativeInfinity;
+            for (int i = 0; i < hits.Length; i++)
+            {
+                var col = hits[i].collider;
+                if (col == null || col.isTrigger) continue;
+                Transform tr = col.transform;
+                if (ignoreA != null && (tr == ignoreA || tr.IsChildOf(ignoreA))) continue;
+                if (ignoreB != null && (tr == ignoreB || tr.IsChildOf(ignoreB))) continue;
+                if (hits[i].normal.y < 0.45f) continue;
+                if (!SolidWorldPropColliders.IsWalkableGroundCollider(col)) continue;
+                if (hits[i].point.y > bestGround) bestGround = hits[i].point.y;
+            }
+            if (bestGround > sampled + 0.6f && bestGround < sampled + 30f)
+                return bestGround;
+            return sampled;
+        }
+
         private Vector3 ResolveDefaultSpawnPoint()
         {
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && _gridA != null)
@@ -2405,8 +2434,25 @@ namespace PlanetDiscover.Presentation
             Vector3 startPos = spawnedFromReturnJourney
                 ? defaultSpawn
                 : (_heroActor != null ? _heroActor.position : defaultSpawn);
-            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(startPos, IsWorldPointStandable, out Vector3 validSpawn, out float gridGroundY);
-            float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(validSpawn, gridGroundY, _heroActor, _partnerActor);
+            bool startStandable = HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(startPos, IsWorldPointStandable, out Vector3 validSpawn, out float gridGroundY)
+                && IsWorldPointStandable(validSpawn, out gridGroundY);
+            // Save/checkpoint/retorno com posição inválida (tile de grade gravado como metro, fora do mapa, dentro de rocha/duna,
+            // NaN): o snap de 9,6 m pode falhar e o fallback viraria a altura do spawn padrão, deixando o herói enterrado
+            // sob a rocha no "meio do nada". Nesse caso volta ao spawn padrão seguro da cena (Base / Cratera da Nave).
+            if (!startStandable || float.IsNaN(validSpawn.x) || float.IsNaN(validSpawn.z) || float.IsInfinity(validSpawn.x) || float.IsInfinity(validSpawn.z))
+            {
+                Vector3 safeSpawn = ResolveDefaultSpawnPoint();
+                HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(safeSpawn, IsWorldPointStandable, out validSpawn, out gridGroundY);
+                if (!IsWorldPointStandable(validSpawn, out float safeGridY))
+                {
+                    validSpawn = safeSpawn;
+                    gridGroundY = safeSpawn.y;
+                }
+                else gridGroundY = safeGridY;
+                if (spawnedFromReturnJourney)
+                    Debug.LogWarning($"[KharDunSpawn] Posição salva/retorno inválida ({startPos.x:0.0}, {startPos.z:0.0}); herói reposicionado no spawn seguro ({validSpawn.x:0.0}, {validSpawn.z:0.0}).");
+            }
+            float realGroundY = SampleGroundYFromAbove(validSpawn, gridGroundY, _heroActor, _partnerActor);
             _currentHeroGroundY = realGroundY;
             CameraFocusPoint = new Vector3(validSpawn.x, realGroundY, validSpawn.z);
             if (_heroActor != null)
@@ -6609,6 +6655,9 @@ namespace PlanetDiscover.Presentation
             _objectiveText = null;
 
             // Toast central-superior no novo padrão global AAA Cósmico-Obsidiana (substitui banner_checkpoint_saved antigo)
+            // Versão compacta e discreta (~40% mais estreita, ~46% mais baixa): moldura e crista proporcionais.
+            const float ToastWidth = 450f;
+            const float ToastHeight = 52f;
             var toastGo = new GameObject("ToastText", typeof(RectTransform));
             toastGo.transform.SetParent(cGo.transform, false);
             var toastRt = (RectTransform)toastGo.transform;
@@ -6616,7 +6665,7 @@ namespace PlanetDiscover.Presentation
             toastRt.anchorMax = new Vector2(0.5f, 1f);
             toastRt.pivot = new Vector2(0.5f, 1f);
             toastRt.anchoredPosition = new Vector2(0f, -138f);
-            toastRt.sizeDelta = new Vector2(760f, 96f);
+            toastRt.sizeDelta = new Vector2(ToastWidth, ToastHeight);
             _toastRootGo = toastGo;
             _toastCanvasGroup = toastGo.AddComponent<CanvasGroup>();
             _toastCanvasGroup.blocksRaycasts = false;
@@ -6626,30 +6675,50 @@ namespace PlanetDiscover.Presentation
                 toastRt,
                 existingBgImage: null,
                 accent: GlobalCosmicChatTheme.HeroAccentCyan,
-                frameInset: -10f,
+                frameInset: -5f,
                 framePpuMultiplier: 2.6f,
                 compact: false,
                 insertBehindChildren: false);
-            if (_toastChrome != null && _toastChrome.TopCrestOverlay != null)
+            if (_toastChrome != null)
             {
-                var crestRt = (RectTransform)_toastChrome.TopCrestOverlay.transform;
-                crestRt.anchoredPosition = new Vector2(0f, 6f);
-                crestRt.sizeDelta = new Vector2(216f, 48f);
+                // Moldura 9-slice ~2x mais fina para acompanhar o banner compacto (o tema limita a 2.2 fora do modo compact).
+                if (_toastChrome.CustomFrameOverlay != null)
+                    _toastChrome.CustomFrameOverlay.pixelsPerUnitMultiplier = 5.5f;
+                // Sombra/halo externos proporcionais ao banner menor.
+                if (_toastChrome.OuterDepthShadow != null)
+                {
+                    var shRt = (RectTransform)_toastChrome.OuterDepthShadow.transform;
+                    shRt.offsetMin = new Vector2(-13f, -16f);
+                    shRt.offsetMax = new Vector2(13f, 10f);
+                }
+                if (_toastChrome.OuterNeonHalo != null)
+                {
+                    var haloRt = (RectTransform)_toastChrome.OuterNeonHalo.transform;
+                    haloRt.offsetMin = new Vector2(-10f, -10f);
+                    haloRt.offsetMax = new Vector2(10f, 10f);
+                }
+                if (_toastChrome.TopCrestOverlay != null)
+                {
+                    var crestRt = (RectTransform)_toastChrome.TopCrestOverlay.transform;
+                    crestRt.anchoredPosition = new Vector2(0f, 3f);
+                    crestRt.sizeDelta = new Vector2(116f, 26f);
+                }
             }
             var toastInnerGo = new GameObject("ToastInner", typeof(RectTransform));
             toastInnerGo.transform.SetParent(toastGo.transform, false);
             var toastHost = (RectTransform)toastInnerGo.transform;
             toastHost.anchorMin = Vector2.zero;
             toastHost.anchorMax = Vector2.one;
-            toastHost.offsetMin = new Vector2(36f, 14f);
-            toastHost.offsetMax = new Vector2(-36f, -18f);
-            _toastText = CreateHudText(toastHost, "Toast", "", PartyUiKit.BodyFont, 20, GlobalCosmicChatTheme.BodyWhiteText, Vector2.zero);
-            _toastText.resizeTextForBestFit = true;
-            _toastText.resizeTextMinSize = 14;
-            _toastText.resizeTextMaxSize = 20;
+            toastHost.offsetMin = new Vector2(28f, 6f);
+            toastHost.offsetMax = new Vector2(-28f, -7f);
+            _toastText = CreateHudText(toastHost, "Toast", "", PartyUiKit.BodyFont, 14, GlobalCosmicChatTheme.BodyWhiteText, Vector2.zero);
             StretchHudText(_toastText);
+            _toastText.resizeTextForBestFit = true;
+            _toastText.resizeTextMinSize = 11;
+            _toastText.resizeTextMaxSize = 14;
+            _toastText.alignment = TextAnchor.MiddleCenter;
             GlobalCosmicChatTheme.StyleUguiText(_toastText, isSpeaker: false, isHint: false, colorOverride: GlobalCosmicChatTheme.BodyWhiteText);
-            HudUiKit.ApplyTopCenterSafeArea(toastRt, 760f, 96f, -138f);
+            HudUiKit.ApplyTopCenterSafeArea(toastRt, ToastWidth, ToastHeight, -138f);
             toastGo.SetActive(false);
             { InitStep("hud.canvas"); if (sliced) { yield return null; _initSw.Restart(); } }
 

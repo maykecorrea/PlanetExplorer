@@ -129,7 +129,7 @@ namespace PlanetDiscover.Presentation
         private void Update()
         {
             if (_ambientSource != null && _ambientSource.isPlaying)
-                _ambientSource.volume = Mathf.Clamp01(GameSettingsManager.SfxVolume * AmbientBaseVolume);
+                _ambientSource.volume = Mathf.Clamp01(GameSettingsManager.AmbientVolume * AmbientBaseVolume);
         }
 
         private void OnDisable() => SyncAmbientAudio(false);
@@ -155,8 +155,9 @@ namespace PlanetDiscover.Presentation
                 _ambientSource.loop = true;
                 _ambientSource.spatialBlend = 0f;
                 _ambientSource.playOnAwake = false;
+                GameSettingsManager.RegisterAmbientSource(_ambientSource);
             }
-            _ambientSource.volume = Mathf.Clamp01(GameSettingsManager.SfxVolume * AmbientBaseVolume);
+            _ambientSource.volume = Mathf.Clamp01(GameSettingsManager.AmbientVolume * AmbientBaseVolume);
             if (!_ambientSource.isPlaying) _ambientSource.Play();
         }
 

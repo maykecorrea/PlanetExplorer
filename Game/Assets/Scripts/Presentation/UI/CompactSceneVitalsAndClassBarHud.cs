@@ -37,12 +37,50 @@ namespace PlanetDiscover.Presentation.UI
             public Image HoverGlow;
             public Text EmptyGlyph;
             public Image LockIcon;
+            public Image TemporalGleam;
+            public RawImage TemporalFrame;
+            public int TemporalFxMode;
+            public float TemporalFxTimer;
+            public float TemporalFxDuration;
             public float HoverT;
             public float PressT;
             public ClassSkillBarSlotData Data;
             public string LastSkillId = "";
             public readonly SkillCooldownRadialModel Cd = new SkillCooldownRadialModel();
         }
+
+        private static Texture2D _hasteHudFrameTex;
+        private static Texture2D _foldHudFrameTex;
+        private static Texture2D _fractureHudFrameTex;
+        private static Texture2D _reversionHudFrameTex;
+        private static Texture2D _collapseHudUltFlashTex;
+        private static Texture2D _collapseLeftBracketTex;
+        private static Texture2D _collapseRightBracketTex;
+        private static Texture2D _collapseMetronomeBarTex;
+        private static Texture2D _collapseWaveDiamondTex;
+        private static Texture2D _collapseCutinBannerTex;
+        private static Texture2D _collapseCdRewindArcTex;
+        private static Texture2D _collapseHasteEmblemTex;
+
+        // Kit Screen-Space UI/UX da Ultimate Colapso Eterno da Realidade (ete_juizo_eternidade)
+        private GameObject _collapseOverlayRoot;
+        private Image _collapseStopVeil;
+        private RawImage _collapseLeftBracket;
+        private RawImage _collapseRightBracket;
+        private RawImage _collapseCutinBanner;
+        private Text _collapseCutinTitle;
+        private RawImage _collapseMetronomeBar;
+        private readonly RawImage[] _collapseWavePips = new RawImage[5];
+        private readonly float[] _collapseWavePipTimers = new float[5];
+        private readonly bool[] _collapseWavePipLit = new bool[5];
+        private RawImage _collapseHasteEmblem;
+        private Text _collapseHasteText;
+        private bool _collapseStopActive;
+        private float _collapseStopElapsed;
+        private float _collapseStopDuration = 3.5f;
+        private float _collapseCutinTimer = -1f;
+        private float _collapseHasteRemaining;
+        private float _collapseHasteDuration = 5.0f;
 
         public static CompactSceneVitalsAndClassBarHud ActiveInstance { get; private set; }
 
@@ -247,6 +285,8 @@ namespace PlanetDiscover.Presentation.UI
                 Refresh(_session);
             _frameDt = 0f;
             StepVitalBars(Time.unscaledDeltaTime);
+            UpdateTemporalSlotFeedbacks(Time.unscaledDeltaTime);
+            UpdateEternalCollapseHudOverlay(Time.unscaledDeltaTime);
             UpdateSlotInteraction(Time.unscaledDeltaTime);
             UpdateSkillTooltip(Time.unscaledDeltaTime);
             UpdateCardTooltip();
@@ -524,6 +564,584 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        /// <summary>
+        /// Feedback AAA nativo na HUD para as 3 habilidades temporais:
+        /// - Lâmina de Cronos: feixe especular diagonal rápido (180ms) cruzando o slot.
+        /// - Desaceleração/Estase: pulso azul-safira nos cantos/borda do slot (340ms).
+        /// - Aceleração: moldura dourada radiante (haste_8_hud_frame) piscando por 280ms nos OUTROS slots (sinalizando -4s recarga).
+        /// </summary>
+        public static void TriggerTemporalSlotFeedback(string skillId)
+        {
+            if (ActiveInstance != null && !string.IsNullOrEmpty(skillId))
+                ActiveInstance.TriggerTemporalSlotFeedbackInternal(skillId);
+        }
+
+        private void TriggerTemporalSlotFeedbackInternal(string skillId)
+        {
+            if (!_showSkillSlots || _slots.Count == 0) return;
+
+            bool isCronos   = string.Equals(skillId, ClonePathCatalog.EteLaminaCronos, StringComparison.OrdinalIgnoreCase);
+            bool isEstase   = string.Equals(skillId, ClonePathCatalog.EteCampoEstase, StringComparison.OrdinalIgnoreCase);
+            bool isHaste    = string.Equals(skillId, ClonePathCatalog.EtePulsoAceleracao, StringComparison.OrdinalIgnoreCase);
+            bool isFold      = string.Equals(skillId, ClonePathCatalog.EteDobraRealidade, StringComparison.OrdinalIgnoreCase);
+            bool isFracture  = string.Equals(skillId, ClonePathCatalog.EteFraturaEspaco, StringComparison.OrdinalIgnoreCase);
+            bool isReversion = string.Equals(skillId, ClonePathCatalog.EteReversaoQuantica, StringComparison.OrdinalIgnoreCase);
+            bool isCollapse  = string.Equals(skillId, ClonePathCatalog.EteJuizoEternidade, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(skillId, "ora_temporal_collapse", StringComparison.OrdinalIgnoreCase);
+            if (!isCronos && !isEstase && !isHaste && !isFold && !isFracture && !isReversion && !isCollapse) return;
+
+            if (isHaste && _hasteHudFrameTex == null)
+                _hasteHudFrameTex = Resources.Load<Texture2D>("VFX/TemporalSkills/haste_8_hud_frame");
+            if (isFold && _foldHudFrameTex == null)
+                _foldHudFrameTex = Resources.Load<Texture2D>("VFX/TemporalSkills/fold_a8_hud_frame");
+            if (isFracture && _fractureHudFrameTex == null)
+                _fractureHudFrameTex = Resources.Load<Texture2D>("VFX/TemporalSkills/fracture_a8_hud_frame");
+            if (isReversion && _reversionHudFrameTex == null)
+                _reversionHudFrameTex = Resources.Load<Texture2D>("VFX/TemporalSkills/reversion_a8_hud_frame");
+            if (isCollapse && _collapseHudUltFlashTex == null)
+                _collapseHudUltFlashTex = Resources.Load<Texture2D>("VFX/TemporalSkills/collapse_a8_hud_ult_flash");
+
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                var ui = _slots[i];
+                if (ui == null || ui.Data == null || !ui.Data.HasSkill) continue;
+                bool match = string.Equals(ui.Data.SkillId, skillId, StringComparison.OrdinalIgnoreCase);
+
+                if (isCronos && match)
+                {
+                    ui.TemporalFxMode = 1;
+                    ui.TemporalFxTimer = 0f;
+                    ui.TemporalFxDuration = 0.22f;
+                }
+                else if (isEstase && match)
+                {
+                    ui.TemporalFxMode = 2;
+                    ui.TemporalFxTimer = 0f;
+                    ui.TemporalFxDuration = 0.34f;
+                }
+                else if (isFold && match)
+                {
+                    // Moldura quadrada ametista-ouro (fold_a8_hud_frame) piscando ~280ms sobre o slot da Dobra da Realidade
+                    ui.TemporalFxMode = 5;
+                    ui.TemporalFxTimer = 0f;
+                    ui.TemporalFxDuration = 0.28f;
+                    if (ui.TemporalFrame != null && _foldHudFrameTex != null)
+                        ui.TemporalFrame.texture = _foldHudFrameTex;
+                }
+                else if (isFracture && match)
+                {
+                    // Moldura quadrada prismática (fracture_a8_hud_frame) piscando ~280ms sobre o slot da Fratura Espaço-Temporal
+                    ui.TemporalFxMode = 6;
+                    ui.TemporalFxTimer = 0f;
+                    ui.TemporalFxDuration = 0.28f;
+                    if (ui.TemporalFrame != null && _fractureHudFrameTex != null)
+                        ui.TemporalFrame.texture = _fractureHudFrameTex;
+                }
+                else if (isReversion && match)
+                {
+                    // Moldura quadrada jade-cerúleo-ouro (reversion_a8_hud_frame) piscando ~280ms sobre o slot da Reversão Quântica
+                    ui.TemporalFxMode = 7;
+                    ui.TemporalFxTimer = 0f;
+                    ui.TemporalFxDuration = 0.28f;
+                    if (ui.TemporalFrame != null && _reversionHudFrameTex != null)
+                        ui.TemporalFrame.texture = _reversionHudFrameTex;
+                }
+                else if (isCollapse && match)
+                {
+                    // Flash supremo de asas duplas douradas (collapse_a8_hud_ult_flash) incendiando o botão Ultimate [7]
+                    ui.TemporalFxMode = 8;
+                    ui.TemporalFxTimer = 0f;
+                    ui.TemporalFxDuration = 0.44f;
+                    if (ui.TemporalFrame != null && _collapseHudUltFlashTex != null)
+                    {
+                        ui.TemporalFrame.texture = _collapseHudUltFlashTex;
+                        ui.TemporalFrame.rectTransform.localRotation = Quaternion.identity;
+                    }
+                }
+                else if (isHaste)
+                {
+                    if (match)
+                    {
+                        ui.TemporalFxMode = 4;
+                        ui.TemporalFxTimer = 0f;
+                        ui.TemporalFxDuration = 0.28f;
+                    }
+                    else
+                    {
+                        // Moldura quadrada dourada (haste_8_hud_frame) pisca sobre TODOS os outros slots (destaque em recarga!)
+                        ui.TemporalFxMode = 3;
+                        ui.TemporalFxTimer = 0f;
+                        ui.TemporalFxDuration = 0.28f;
+                        if (ui.TemporalFrame != null && _hasteHudFrameTex != null)
+                            ui.TemporalFrame.texture = _hasteHudFrameTex;
+                    }
+                }
+            }
+        }
+
+        private void UpdateTemporalSlotFeedbacks(float dt)
+        {
+            if (!_showSkillSlots || _slots.Count == 0) return;
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                var ui = _slots[i];
+                if (ui == null || ui.TemporalFxMode == 0) continue;
+
+                ui.TemporalFxTimer += dt;
+                float u = ui.TemporalFxDuration > 0.001f ? Mathf.Clamp01(ui.TemporalFxTimer / ui.TemporalFxDuration) : 1f;
+                if (u >= 1f)
+                {
+                    ui.TemporalFxMode = 0;
+                    if (ui.TemporalGleam != null) ui.TemporalGleam.color = new Color(1f, 1f, 1f, 0f);
+                    if (ui.TemporalFrame != null)
+                    {
+                        ui.TemporalFrame.color = new Color(1f, 1f, 1f, 0f);
+                        ui.TemporalFrame.rectTransform.localRotation = Quaternion.identity;
+                        ui.TemporalFrame.rectTransform.localScale = Vector3.one;
+                    }
+                    continue;
+                }
+
+                if (ui.TemporalFxMode == 1 && ui.TemporalGleam != null)
+                {
+                    // Feixe especular diagonal (180ms) cruzando o ícone da Lâmina de Cronos
+                    float sweep = Mathf.Clamp01(ui.TemporalFxTimer / 0.18f);
+                    var rt = ui.TemporalGleam.rectTransform;
+                    rt.localRotation = Quaternion.Euler(0f, 0f, -45f);
+                    rt.sizeDelta = new Vector2(14f, 88f);
+                    rt.anchoredPosition = Vector2.Lerp(new Vector2(-38f, -38f), new Vector2(38f, 38f), sweep);
+                    float a = Mathf.Sin(sweep * Mathf.PI) * 0.92f;
+                    ui.TemporalGleam.color = new Color(0.85f, 0.98f, 1.0f, a);
+                }
+                else if (ui.TemporalFxMode == 2 && ui.TemporalGleam != null)
+                {
+                    // Pulso azul-safira de trava mecânica no slot da Estase
+                    var rt = ui.TemporalGleam.rectTransform;
+                    rt.localRotation = Quaternion.identity;
+                    rt.anchoredPosition = Vector2.zero;
+                    rt.sizeDelta = new Vector2(62f, 62f);
+                    float pulse = Mathf.Sin(u * Mathf.PI);
+                    ui.TemporalGleam.color = new Color(0.28f, 0.78f, 1.0f, pulse * 0.58f);
+                }
+                else if (ui.TemporalFxMode == 3 && ui.TemporalFrame != null)
+                {
+                    // Sprite (8) haste_8_hud_frame piscando sobre os outros slots da barra (avanço de recarga!)
+                    float boost = (ui.Data != null && ui.Data.IsOnCooldown) ? 1.0f : 0.72f;
+                    float env = u < 0.22f ? (u / 0.22f) : (1f - (u - 0.22f) / 0.78f);
+                    ui.TemporalFrame.color = new Color(1.0f, 0.96f, 0.78f, env * boost);
+                    float sc = Mathf.Lerp(1.16f, 1.02f, u);
+                    ui.TemporalFrame.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                }
+                else if (ui.TemporalFxMode == 4 && ui.TemporalGleam != null)
+                {
+                    // Clarão solar-ouro no próprio slot de Aceleração
+                    var rt = ui.TemporalGleam.rectTransform;
+                    rt.localRotation = Quaternion.identity;
+                    rt.anchoredPosition = Vector2.zero;
+                    rt.sizeDelta = new Vector2(62f, 62f);
+                    float env = Mathf.Sin(u * Mathf.PI);
+                    ui.TemporalGleam.color = new Color(1.0f, 0.92f, 0.55f, env * 0.62f);
+                }
+                else if (ui.TemporalFxMode == 5 && ui.TemporalFrame != null)
+                {
+                    // Sprite (8) fold_a8_hud_frame ametista-ouro piscando ~280ms no slot da Dobra da Realidade
+                    float env = u < 0.22f ? (u / 0.22f) : (1f - (u - 0.22f) / 0.78f);
+                    ui.TemporalFrame.color = new Color(1.0f, 0.94f, 1.0f, env);
+                    float sc = Mathf.Lerp(1.18f, 1.02f, u);
+                    ui.TemporalFrame.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                }
+                else if (ui.TemporalFxMode == 6 && ui.TemporalFrame != null)
+                {
+                    // Sprite (8) fracture_a8_hud_frame prismático piscando ~280ms no slot da Fratura Espaço-Temporal
+                    float env = u < 0.22f ? (u / 0.22f) : (1f - (u - 0.22f) / 0.78f);
+                    ui.TemporalFrame.color = new Color(0.96f, 1.0f, 1.0f, env);
+                    float sc = Mathf.Lerp(1.18f, 1.02f, u);
+                    ui.TemporalFrame.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                }
+                else if (ui.TemporalFxMode == 7 && ui.TemporalFrame != null)
+                {
+                    // Sprite (8) reversion_a8_hud_frame jade-cerúleo-ouro piscando ~280ms no slot da Reversão Quântica
+                    float env = u < 0.22f ? (u / 0.22f) : (1f - (u - 0.22f) / 0.78f);
+                    ui.TemporalFrame.color = new Color(0.94f, 1.0f, 0.96f, env);
+                    float sc = Mathf.Lerp(1.18f, 1.02f, u);
+                    ui.TemporalFrame.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                }
+                else if (ui.TemporalFxMode == 8 && ui.TemporalFrame != null)
+                {
+                    // Sprite (8) collapse_a8_hud_ult_flash: asas duplas douradas incendiando o botão Ultimate [7]
+                    float env = u < 0.18f ? (u / 0.18f) : (u < 0.55f ? 1.0f : (1f - (u - 0.55f) / 0.45f));
+                    ui.TemporalFrame.color = new Color(1.0f, 0.95f, 0.76f, env);
+                    float sc = u < 0.22f ? Mathf.Lerp(0.86f, 1.28f, u / 0.22f) : Mathf.Lerp(1.28f, 1.08f, (u - 0.22f) / 0.78f);
+                    ui.TemporalFrame.rectTransform.localRotation = Quaternion.identity;
+                    ui.TemporalFrame.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                }
+                else if (ui.TemporalFxMode == 9 && ui.TemporalFrame != null)
+                {
+                    // Sprite (6) collapse_ui6_cd_rewind_arc: varredura anti-horária de -30% CD simultânea em todos os slots
+                    float env = u < 0.22f ? (u / 0.22f) : (1f - (u - 0.22f) / 0.78f);
+                    float boost = (ui.Data != null && ui.Data.IsOnCooldown) ? 1.0f : 0.76f;
+                    float sc = Mathf.Lerp(0.78f, 1.22f, u);
+                    float rotZ = Mathf.Lerp(0f, 260f, u); // sentido anti-horário na tela!
+                    ui.TemporalFrame.color = new Color(0.95f, 1.0f, 0.88f, env * boost);
+                    ui.TemporalFrame.rectTransform.localRotation = Quaternion.Euler(0f, 0f, rotZ);
+                    ui.TemporalFrame.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                }
+            }
+        }
+
+        // =========================================================================
+        // KIT SCREEN-SPACE UI/UX — ULTIMATE: COLAPSO ETERNO DA REALIDADE
+        // =========================================================================
+
+        /// <summary>Ato I: fecha os arcos periféricos safira-ouro nas bordas da tela, dispara o Cut-In Anunnaki (450ms) e exibe o Metrônomo de 5 Ondas.</summary>
+        public static void TriggerEternalCollapseHudSequence(float stopDuration = 3.5f)
+        {
+            if (ActiveInstance != null)
+                ActiveInstance.StartEternalCollapseHudSequence(stopDuration);
+        }
+
+        /// <summary>Ato II: acende o diamante prismático da onda (0..4 => 1/5..5/5) no metrônomo acima da barra de skills.</summary>
+        public static void NotifyEternalCollapseWave(int waveIndex)
+        {
+            if (ActiveInstance != null)
+                ActiveInstance.LightEternalCollapseWavePip(waveIndex);
+        }
+
+        /// <summary>Ato IV: recolhe os arcos laterais, varre collapse_ui6_cd_rewind_arc (-30% CD) em todos os slots da hotbar e ativa o emblema Haste (5s).</summary>
+        public static void TriggerEternalCollapseClosingSweep(float hasteDuration = 5.0f)
+        {
+            if (ActiveInstance != null)
+                ActiveInstance.RunEternalCollapseClosingSweep(hasteDuration);
+        }
+
+        private void EnsureEternalCollapseOverlay()
+        {
+            if (_collapseOverlayRoot != null) return;
+            Transform root = _canvas != null ? _canvas.transform : transform;
+
+            if (_collapseLeftBracketTex == null) _collapseLeftBracketTex = Resources.Load<Texture2D>("VFX/TemporalSkills/collapse_ui1_left_bracket");
+            if (_collapseRightBracketTex == null) _collapseRightBracketTex = Resources.Load<Texture2D>("VFX/TemporalSkills/collapse_ui2_right_bracket");
+            if (_collapseMetronomeBarTex == null) _collapseMetronomeBarTex = Resources.Load<Texture2D>("VFX/TemporalSkills/collapse_ui3_metronome_bar");
+            if (_collapseWaveDiamondTex == null) _collapseWaveDiamondTex = Resources.Load<Texture2D>("VFX/TemporalSkills/collapse_ui4_wave_diamond");
+            if (_collapseCutinBannerTex == null) _collapseCutinBannerTex = Resources.Load<Texture2D>("VFX/TemporalSkills/collapse_ui5_cutin_banner");
+            if (_collapseCdRewindArcTex == null) _collapseCdRewindArcTex = Resources.Load<Texture2D>("VFX/TemporalSkills/collapse_ui6_cd_rewind_arc");
+            if (_collapseHasteEmblemTex == null) _collapseHasteEmblemTex = Resources.Load<Texture2D>("VFX/TemporalSkills/collapse_ui8_haste_emblem");
+
+            _collapseOverlayRoot = new GameObject("EternalCollapseScreenSpaceHud", typeof(RectTransform));
+            _collapseOverlayRoot.transform.SetParent(root, false);
+            var rootRt = (RectTransform)_collapseOverlayRoot.transform;
+            rootRt.anchorMin = Vector2.zero;
+            rootRt.anchorMax = Vector2.one;
+            rootRt.offsetMin = Vector2.zero;
+            rootRt.offsetMax = Vector2.zero;
+
+            // Véu sutil de vácuo temporal (contraste negativo sem obstruir combate)
+            var veilGo = new GameObject("TimeStopVeil", typeof(RectTransform), typeof(Image));
+            veilGo.transform.SetParent(_collapseOverlayRoot.transform, false);
+            var veilRt = (RectTransform)veilGo.transform;
+            veilRt.anchorMin = Vector2.zero; veilRt.anchorMax = Vector2.one;
+            veilRt.offsetMin = Vector2.zero; veilRt.offsetMax = Vector2.zero;
+            _collapseStopVeil = veilGo.GetComponent<Image>();
+            _collapseStopVeil.color = new Color(0.05f, 0.08f, 0.16f, 0f);
+            _collapseStopVeil.raycastTarget = false;
+
+            // Arco periférico esquerdo (collapse_ui1_left_bracket)
+            var leftGo = new GameObject("LeftBracket", typeof(RectTransform), typeof(RawImage));
+            leftGo.transform.SetParent(_collapseOverlayRoot.transform, false);
+            var leftRt = (RectTransform)leftGo.transform;
+            leftRt.anchorMin = new Vector2(0f, 0.08f);
+            leftRt.anchorMax = new Vector2(0f, 0.92f);
+            leftRt.pivot = new Vector2(0f, 0.5f);
+            leftRt.anchoredPosition = new Vector2(-80f, 0f);
+            leftRt.sizeDelta = new Vector2(180f, 0f);
+            _collapseLeftBracket = leftGo.GetComponent<RawImage>();
+            _collapseLeftBracket.texture = _collapseLeftBracketTex;
+            _collapseLeftBracket.color = new Color(1f, 1f, 1f, 0f);
+            _collapseLeftBracket.raycastTarget = false;
+
+            // Arco periférico direito (collapse_ui2_right_bracket)
+            var rightGo = new GameObject("RightBracket", typeof(RectTransform), typeof(RawImage));
+            rightGo.transform.SetParent(_collapseOverlayRoot.transform, false);
+            var rightRt = (RectTransform)rightGo.transform;
+            rightRt.anchorMin = new Vector2(1f, 0.08f);
+            rightRt.anchorMax = new Vector2(1f, 0.92f);
+            rightRt.pivot = new Vector2(1f, 0.5f);
+            rightRt.anchoredPosition = new Vector2(80f, 0f);
+            rightRt.sizeDelta = new Vector2(180f, 0f);
+            _collapseRightBracket = rightGo.GetComponent<RawImage>();
+            _collapseRightBracket.texture = _collapseRightBracketTex;
+            _collapseRightBracket.color = new Color(1f, 1f, 1f, 0f);
+            _collapseRightBracket.raycastTarget = false;
+
+            // Banner Cut-In Anunnaki no topo-centro (450ms, nunca tampa o centro da arena)
+            var bannerGo = new GameObject("CutinBanner", typeof(RectTransform), typeof(RawImage));
+            bannerGo.transform.SetParent(_collapseOverlayRoot.transform, false);
+            var bannerRt = (RectTransform)bannerGo.transform;
+            bannerRt.anchorMin = new Vector2(0.5f, 1f);
+            bannerRt.anchorMax = new Vector2(0.5f, 1f);
+            bannerRt.pivot = new Vector2(0.5f, 1f);
+            bannerRt.anchoredPosition = new Vector2(0f, -26f);
+            bannerRt.sizeDelta = new Vector2(460f, 152f);
+            _collapseCutinBanner = bannerGo.GetComponent<RawImage>();
+            _collapseCutinBanner.texture = _collapseCutinBannerTex;
+            _collapseCutinBanner.color = new Color(1f, 1f, 1f, 0f);
+            _collapseCutinBanner.raycastTarget = false;
+
+            _collapseCutinTitle = CreateLabel(bannerGo.transform, "CutinTitle",
+                LocalizationCatalog.IsEnglishActive ? "ETERNAL REALITY COLLAPSE" : "COLAPSO ETERNO DA REALIDADE",
+                15, FontStyle.Bold, new Color(1.0f, 0.91f, 0.62f, 0f),
+                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(44f, 22f), new Vector2(-44f, -22f));
+            if (PartyUiKit.TitleFont != null) _collapseCutinTitle.font = PartyUiKit.TitleFont;
+
+            // Metrônomo horizontal de 5 Ondas acima da barra de skills (collapse_ui3_metronome_bar)
+            var metroGo = new GameObject("WaveMetronomeBar", typeof(RectTransform), typeof(RawImage));
+            metroGo.transform.SetParent(_collapseOverlayRoot.transform, false);
+            var metroRt = (RectTransform)metroGo.transform;
+            metroRt.anchorMin = new Vector2(0.5f, 0f);
+            metroRt.anchorMax = new Vector2(0.5f, 0f);
+            metroRt.pivot = new Vector2(0.5f, 0.5f);
+            metroRt.anchoredPosition = new Vector2(0f, 198f);
+            metroRt.sizeDelta = new Vector2(316f, 118f);
+            _collapseMetronomeBar = metroGo.GetComponent<RawImage>();
+            _collapseMetronomeBar.texture = _collapseMetronomeBarTex;
+            _collapseMetronomeBar.color = new Color(1f, 1f, 1f, 0f);
+            _collapseMetronomeBar.raycastTarget = false;
+
+            // 5 diamantes prismáticos encaixados nas 5 cavidades em losango do metrônomo
+            const float pipSpacing = 41.5f;
+            for (int i = 0; i < 5; i++)
+            {
+                var pipGo = new GameObject($"WavePip_{i + 1}", typeof(RectTransform), typeof(RawImage));
+                pipGo.transform.SetParent(metroGo.transform, false);
+                var pipRt = (RectTransform)pipGo.transform;
+                pipRt.anchorMin = new Vector2(0.5f, 0.5f);
+                pipRt.anchorMax = new Vector2(0.5f, 0.5f);
+                pipRt.pivot = new Vector2(0.5f, 0.5f);
+                pipRt.anchoredPosition = new Vector2((i - 2) * pipSpacing, -2f);
+                pipRt.sizeDelta = new Vector2(34f, 34f);
+                var raw = pipGo.GetComponent<RawImage>();
+                raw.texture = _collapseWaveDiamondTex;
+                raw.color = new Color(1f, 0.96f, 0.80f, 0f);
+                raw.raycastTarget = false;
+                _collapseWavePips[i] = raw;
+            }
+
+            // Emblema alado Haste 5s (collapse_ui8_haste_emblem) acoplado ao lado direito da barra de skills
+            var hasteGo = new GameObject("HasteEmblemBadge", typeof(RectTransform), typeof(RawImage));
+            hasteGo.transform.SetParent(_collapseOverlayRoot.transform, false);
+            var hasteRt = (RectTransform)hasteGo.transform;
+            hasteRt.anchorMin = new Vector2(0.5f, 0f);
+            hasteRt.anchorMax = new Vector2(0.5f, 0f);
+            hasteRt.pivot = new Vector2(0.5f, 0.5f);
+            hasteRt.anchoredPosition = new Vector2(210f, 198f);
+            hasteRt.sizeDelta = new Vector2(68f, 68f);
+            _collapseHasteEmblem = hasteGo.GetComponent<RawImage>();
+            _collapseHasteEmblem.texture = _collapseHasteEmblemTex;
+            _collapseHasteEmblem.color = new Color(1f, 1f, 1f, 0f);
+            _collapseHasteEmblem.raycastTarget = false;
+
+            _collapseHasteText = CreateLabel(hasteGo.transform, "HasteTimerLabel", "HASTE 5.0s",
+                11, FontStyle.Bold, new Color(0.72f, 1.0f, 0.84f, 0f),
+                TextAnchor.MiddleCenter, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(-18f, -18f), new Vector2(18f, 0f));
+        }
+
+        private void StartEternalCollapseHudSequence(float stopDuration)
+        {
+            EnsureEternalCollapseOverlay();
+            _collapseStopActive = true;
+            _collapseStopElapsed = 0f;
+            _collapseStopDuration = Mathf.Max(1.5f, stopDuration);
+            _collapseCutinTimer = 0f;
+            for (int i = 0; i < 5; i++)
+            {
+                _collapseWavePipLit[i] = false;
+                _collapseWavePipTimers[i] = 0f;
+                if (_collapseWavePips[i] != null)
+                {
+                    _collapseWavePips[i].color = new Color(1f, 0.96f, 0.80f, 0f);
+                    _collapseWavePips[i].rectTransform.localScale = new Vector3(0.65f, 0.65f, 1f);
+                }
+            }
+        }
+
+        private void LightEternalCollapseWavePip(int waveIndex)
+        {
+            if (waveIndex < 0 || waveIndex >= 5) return;
+            EnsureEternalCollapseOverlay();
+            _collapseWavePipLit[waveIndex] = true;
+            _collapseWavePipTimers[waveIndex] = 0f;
+        }
+
+        private void RunEternalCollapseClosingSweep(float hasteDuration)
+        {
+            EnsureEternalCollapseOverlay();
+            // Acelera saída dos arcos laterais e dispara varredura anti-horária (-30% CD) em TODOS os outros slots!
+            _collapseHasteDuration = Mathf.Max(1f, hasteDuration);
+            _collapseHasteRemaining = _collapseHasteDuration;
+
+            if (_collapseCdRewindArcTex == null)
+                _collapseCdRewindArcTex = Resources.Load<Texture2D>("VFX/TemporalSkills/collapse_ui6_cd_rewind_arc");
+
+            if (_showSkillSlots && _slots.Count > 0)
+            {
+                for (int i = 0; i < _slots.Count; i++)
+                {
+                    var ui = _slots[i];
+                    if (ui == null || ui.Data == null || !ui.Data.HasSkill) continue;
+                    bool isUlt = string.Equals(ui.Data.SkillId, ClonePathCatalog.EteJuizoEternidade, StringComparison.OrdinalIgnoreCase);
+                    if (isUlt) continue;
+
+                    ui.TemporalFxMode = 9;
+                    ui.TemporalFxTimer = 0f;
+                    ui.TemporalFxDuration = 0.52f;
+                    if (ui.TemporalFrame != null && _collapseCdRewindArcTex != null)
+                        ui.TemporalFrame.texture = _collapseCdRewindArcTex;
+                }
+            }
+        }
+
+        private void UpdateEternalCollapseHudOverlay(float dt)
+        {
+            if (_collapseOverlayRoot == null) return;
+
+            // 1. Arcos periféricos + Véu de Stop + Metrônomo de 5 Ondas (3.5s + 0.35s fade-out)
+            if (_collapseStopActive)
+            {
+                _collapseStopElapsed += dt;
+                float totalOut = _collapseStopDuration + 0.35f;
+                if (_collapseStopElapsed >= totalOut)
+                {
+                    _collapseStopActive = false;
+                    if (_collapseStopVeil != null) _collapseStopVeil.color = new Color(0.05f, 0.08f, 0.16f, 0f);
+                    if (_collapseLeftBracket != null) _collapseLeftBracket.color = new Color(1f, 1f, 1f, 0f);
+                    if (_collapseRightBracket != null) _collapseRightBracket.color = new Color(1f, 1f, 1f, 0f);
+                    if (_collapseMetronomeBar != null) _collapseMetronomeBar.color = new Color(1f, 1f, 1f, 0f);
+                    for (int i = 0; i < 5; i++)
+                        if (_collapseWavePips[i] != null) _collapseWavePips[i].color = new Color(1f, 1f, 1f, 0f);
+                }
+                else
+                {
+                    float inK = Mathf.Clamp01(_collapseStopElapsed / 0.28f);
+                    float easeIn = 1f - (1f - inK) * (1f - inK);
+                    float outK = _collapseStopElapsed > _collapseStopDuration
+                        ? Mathf.Clamp01((_collapseStopElapsed - _collapseStopDuration) / 0.35f)
+                        : 0f;
+                    float vis = easeIn * (1f - outK);
+
+                    if (_collapseStopVeil != null)
+                        _collapseStopVeil.color = new Color(0.04f, 0.08f, 0.18f, vis * 0.16f);
+
+                    float slideOffset = Mathf.Lerp(78f, 0f, easeIn) + outK * 78f;
+                    if (_collapseLeftBracket != null)
+                    {
+                        _collapseLeftBracket.rectTransform.anchoredPosition = new Vector2(-slideOffset, 0f);
+                        _collapseLeftBracket.color = new Color(1f, 1f, 1f, vis * 0.92f);
+                    }
+                    if (_collapseRightBracket != null)
+                    {
+                        _collapseRightBracket.rectTransform.anchoredPosition = new Vector2(slideOffset, 0f);
+                        _collapseRightBracket.color = new Color(1f, 1f, 1f, vis * 0.92f);
+                    }
+                    if (_collapseMetronomeBar != null)
+                    {
+                        _collapseMetronomeBar.color = new Color(1f, 1f, 1f, vis * 0.96f);
+                        float mSc = Mathf.Lerp(0.90f, 1.0f, easeIn);
+                        _collapseMetronomeBar.rectTransform.localScale = new Vector3(mSc, mSc, 1f);
+                    }
+
+                    // Atualiza os 5 diamantes prismáticos do metrônomo
+                    for (int i = 0; i < 5; i++)
+                    {
+                        var pip = _collapseWavePips[i];
+                        if (pip == null) continue;
+                        if (_collapseWavePipLit[i])
+                        {
+                            _collapseWavePipTimers[i] += dt;
+                            float pu = Mathf.Clamp01(_collapseWavePipTimers[i] / 0.24f);
+                            // Micro-pulso elástico ao acender cada onda (1/5 -> 5/5)
+                            float sc = pu < 0.45f
+                                ? Mathf.Lerp(0.65f, 1.26f, pu / 0.45f)
+                                : Mathf.Lerp(1.26f, 1.04f, (pu - 0.45f) / 0.55f);
+                            pip.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                            pip.color = new Color(1.0f, 0.96f, 0.80f, vis);
+                        }
+                        else
+                        {
+                            pip.rectTransform.localScale = new Vector3(0.62f, 0.62f, 1f);
+                            pip.color = new Color(0.65f, 0.78f, 0.96f, vis * 0.14f);
+                        }
+                    }
+                }
+            }
+
+            // 2. Cut-In Anunnaki no topo-centro (~450ms de leitura limpa, total 0.68s)
+            if (_collapseCutinTimer >= 0f && _collapseCutinBanner != null)
+            {
+                _collapseCutinTimer += dt;
+                const float cutTotal = 0.68f;
+                if (_collapseCutinTimer >= cutTotal)
+                {
+                    _collapseCutinTimer = -1f;
+                    _collapseCutinBanner.color = new Color(1f, 1f, 1f, 0f);
+                    if (_collapseCutinTitle != null) _collapseCutinTitle.color = new Color(1f, 0.91f, 0.62f, 0f);
+                }
+                else
+                {
+                    float a;
+                    float sc;
+                    if (_collapseCutinTimer < 0.11f)
+                    {
+                        float k = _collapseCutinTimer / 0.11f;
+                        a = k;
+                        sc = Mathf.Lerp(1.16f, 1.0f, k * k);
+                    }
+                    else if (_collapseCutinTimer < 0.54f)
+                    {
+                        a = 1f;
+                        sc = 1.0f;
+                    }
+                    else
+                    {
+                        float k = (_collapseCutinTimer - 0.54f) / 0.14f;
+                        a = 1f - k;
+                        sc = Mathf.Lerp(1.0f, 0.94f, k);
+                    }
+                    _collapseCutinBanner.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                    _collapseCutinBanner.color = new Color(1f, 1f, 1f, a * 0.96f);
+                    if (_collapseCutinTitle != null)
+                        _collapseCutinTitle.color = new Color(1.0f, 0.92f, 0.64f, a);
+                }
+            }
+
+            // 3. Emblema alado Haste 5.0s (collapse_ui8_haste_emblem)
+            if (_collapseHasteRemaining > 0f && _collapseHasteEmblem != null)
+            {
+                _collapseHasteRemaining -= dt;
+                if (_collapseHasteRemaining <= 0f)
+                {
+                    _collapseHasteRemaining = 0f;
+                    _collapseHasteEmblem.color = new Color(1f, 1f, 1f, 0f);
+                    if (_collapseHasteText != null) _collapseHasteText.color = new Color(0.72f, 1f, 0.84f, 0f);
+                }
+                else
+                {
+                    float elapsedH = _collapseHasteDuration - _collapseHasteRemaining;
+                    float inA = Mathf.Clamp01(elapsedH / 0.18f);
+                    float outA = _collapseHasteRemaining < 0.45f ? (_collapseHasteRemaining / 0.45f) : 1f;
+                    float blink = _collapseHasteRemaining < 0.8f ? (0.68f + 0.32f * Mathf.Abs(Mathf.Sin(_collapseHasteRemaining * 16f))) : 1f;
+                    float a = inA * outA * blink;
+                    float bob = Mathf.Sin(elapsedH * 4.5f) * 3.0f;
+                    _collapseHasteEmblem.rectTransform.anchoredPosition = new Vector2(210f, 198f + bob);
+                    _collapseHasteEmblem.color = new Color(1f, 1f, 1f, a * 0.96f);
+                    if (_collapseHasteText != null)
+                    {
+                        _collapseHasteText.text = $"HASTE {_collapseHasteRemaining:0.0}s";
+                        _collapseHasteText.color = new Color(0.74f, 1.0f, 0.86f, a);
+                    }
+                }
+            }
+        }
+
         private static void ApplyReadyFlash(MiniSkillSlot ui)
         {
             float f = ui.Cd.ReadyFlash;
@@ -662,8 +1280,7 @@ namespace PlanetDiscover.Presentation.UI
                             meta = meta + "\n" + castLine;
                     }
                     _ttMeta.text = string.IsNullOrEmpty(cine) ? meta : (meta + "\n" + cine);
-                    string desc = d.Description ?? "";
-                    if (en) desc = LocalizationCatalog.TranslateText(desc);
+                    string desc = SkillPlayerTooltipText.DescribeForHud(d.SkillId, d.Description ?? "", en);
                     _ttDesc.text = desc;
                     _ttDesc.gameObject.SetActive(desc.Length > 0);
                     string state = SkillTooltipFormatter.StateLine(d);
@@ -1468,11 +2085,32 @@ namespace PlanetDiscover.Presentation.UI
                     lbl.horizontalOverflow = HorizontalWrapMode.Wrap;
                     lbl.verticalOverflow = VerticalWrapMode.Truncate;
 
+                    // Overlays nativos para feedback AAA das 3 skills temporais (feixe diagonal, trava safira e moldura de recarga)
+                    var tGleamGo = new GameObject("TemporalGleam", typeof(RectTransform), typeof(Image));
+                    tGleamGo.transform.SetParent(iconHost, false);
+                    var tGleamRt = (RectTransform)tGleamGo.transform;
+                    tGleamRt.anchorMin = tGleamRt.anchorMax = new Vector2(0.5f, 0.5f);
+                    tGleamRt.pivot = new Vector2(0.5f, 0.5f);
+                    tGleamRt.sizeDelta = new Vector2(14f, 88f);
+                    var tGleamImg = tGleamGo.GetComponent<Image>();
+                    tGleamImg.color = new Color(1f, 1f, 1f, 0f);
+                    tGleamImg.raycastTarget = false;
+
+                    var tFrameGo = new GameObject("TemporalFrame", typeof(RectTransform), typeof(RawImage));
+                    tFrameGo.transform.SetParent(slotGo.transform, false);
+                    var tFrameRt = (RectTransform)tFrameGo.transform;
+                    tFrameRt.anchorMin = Vector2.zero; tFrameRt.anchorMax = Vector2.one;
+                    tFrameRt.offsetMin = new Vector2(-4f, -4f); tFrameRt.offsetMax = new Vector2(4f, 4f);
+                    var tFrameImg = tFrameGo.GetComponent<RawImage>();
+                    tFrameImg.color = new Color(1f, 1f, 1f, 0f);
+                    tFrameImg.raycastTarget = false;
+
                     _slots.Add(new MiniSkillSlot
                     {
                         Icon = ico, CdFill = cdImg, CdText = cdTxt, Label = lbl, CostText = cost, CastText = castTxt,
                         Root = (RectTransform)slotGo.transform, Flash = flImg,
-                        HoverGlow = glImg, EmptyGlyph = emptyGlyph, LockIcon = lockImg
+                        HoverGlow = glImg, EmptyGlyph = emptyGlyph, LockIcon = lockImg,
+                        TemporalGleam = tGleamImg, TemporalFrame = tFrameImg
                     });
                 }
 

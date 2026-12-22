@@ -1043,6 +1043,8 @@ namespace PlanetDiscover.Presentation
 
         private string ResolveRelaxedIdleClipName()
         {
+            if (UseCustomAvatarRelaxedIdle(out string customRelaxedIdle))
+                return customRelaxedIdle;
             // Com arma equipada em campo: usa sempre o idle parado único da arma (cada tipo de arma tem o seu).
             if (HasEquippedWeapon)
             {
@@ -1095,8 +1097,74 @@ namespace PlanetDiscover.Presentation
         /// <paramref name="fullLayer"/> = true no palco 3D e na Nave-Mãe; em jogo use false.
         /// Retorna false (e cai no idle limpo compatível com o gênero) quando o id não está no catálogo.
         /// </summary>
+        // ===== Herói com Avatar Customizado (corpos Avatar_M01..M07 / F01..F07): idle SEMPRE com braços retos e relaxados =====
+        private int _customAvatarBodyCache = -1; // -1 desconhecido, 0 não, 1 masculino, 2 feminino
+
+        /// <summary>
+        /// True quando este Animator está num corpo de Avatar Customizado (malha AvatarBody_M01..M07 / AvatarBody_F01..F07).
+        /// Esses corpos nunca usam a postura autorada da Classe Arcana (ex.: Idle_Authored_sucateiro, braço direito dobrado
+        /// com a mão no quadril): o idle parado é sempre o idle relaxado do gênero.
+        /// </summary>
+        public bool IsCustomAvatarBody
+        {
+            get { bool female; return TryGetCustomAvatarBody(out female); }
+        }
+
+        private bool TryGetCustomAvatarBody(out bool female)
+        {
+            female = false;
+            if (_customAvatarBodyCache < 0)
+            {
+                int found = 0;
+                var smrs = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                for (int i = 0; i < smrs.Length && found == 0; i++)
+                {
+                    var smr = smrs[i];
+                    if (smr == null) continue;
+                    found = CustomAvatarBodyKindFromName(smr.name);
+                    if (found == 0 && smr.sharedMesh != null) found = CustomAvatarBodyKindFromName(smr.sharedMesh.name);
+                }
+                if (found != 0) _customAvatarBodyCache = found; // só memoriza quando achou (malha pode ainda não estar montada)
+                else return false;
+            }
+            female = _customAvatarBodyCache == 2;
+            return true;
+        }
+
+        private static int CustomAvatarBodyKindFromName(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return 0;
+            if (n.IndexOf("AvatarBody_F", StringComparison.OrdinalIgnoreCase) >= 0) return 2;
+            if (n.IndexOf("AvatarBody_M", StringComparison.OrdinalIgnoreCase) >= 0) return 1;
+            return 0;
+        }
+
+        /// <summary>Idle relaxado do gênero do corpo customizado (braços retos para baixo, respiração natural do clip).</summary>
+        private string CustomAvatarRelaxedIdleClip(bool female) => female
+            ? CharacterIdlePersonalityCatalog.IdleParadoFeminino
+            : CharacterIdlePersonalityCatalog.UnarmedIdle;
+
+        /// <summary>Regra do herói customizado (pt958u/pt963u): parado = SEMPRE o idle relaxado do gênero (braços retos para baixo),
+        /// com ou sem arma e também em guarda de combate — os idles de arma (espada+escudo agachado, ginga de capoeira...)
+        /// deixavam o corpo curvado e "pisoteando". Ataques/skills seguem os clips da arma normalmente.</summary>
+        private bool UseCustomAvatarRelaxedIdle(out string clipName)
+        {
+            clipName = null;
+            if (!TryGetCustomAvatarBody(out bool female)) return false;
+            clipName = CustomAvatarRelaxedIdleClip(female);
+            return true;
+        }
+
         public bool PlayPersonalityIdle(string characterId, float initialPoseSeconds = 0.25f, bool fullLayer = true)
         {
+            if (UseCustomAvatarRelaxedIdle(out string customRelaxed))
+            {
+                if (_idleDriver != null) _idleDriver.enabled = false;
+                _preferredIdleClipOverride = customRelaxed;
+                PlayMenuShowcaseIdle(customRelaxed, initialPoseSeconds);
+                BypassStanceYawCorrection = fullLayer;
+                return true;
+            }
             var p = CharacterIdlePersonalityCatalog.Get(characterId);
             if (p == null)
             {
@@ -2392,7 +2460,12 @@ namespace PlanetDiscover.Presentation
             float speed = 1.0f;
             if (CurrentState == HeroMotionState.IdleOrStop && !_isMonsterHumanoidLocomotion)
             {
-                if (_combatReadyIdle || IsInCombatStance)
+                string customRelaxedIdle;
+                if (UseCustomAvatarRelaxedIdle(out customRelaxedIdle) && LoadClipByResourceName(customRelaxedIdle) != null)
+                {
+                    clip = LoadClipByResourceName(customRelaxedIdle); // avatar customizado parado: idle relaxado mesmo em combate
+                }
+                else if (_combatReadyIdle || IsInCombatStance)
                 {
                     clip = ResolveCombatReadyClip() ?? clip; // guarda de combate no parado (HeroAnimationController.CombatReady.cs)
                     if (!HasEquippedWeapon && _arcanaPersonalityActive && _activeArcanaGenderSet != null)

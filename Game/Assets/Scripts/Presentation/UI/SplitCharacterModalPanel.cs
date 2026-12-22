@@ -3380,7 +3380,9 @@ namespace PlanetDiscover.Presentation.UI
             if (ClonePathCatalog.TryGetSkill(selectedNode.SkillId, out var cloneSpec))
             {
                 var pathDef = ClonePathCatalog.GetPath(cloneSpec.PathId);
-                string exText = LocalizationCatalog.IsPortuguese(UiLang) ? cloneSpec.ExclusiveTagPt : cloneSpec.ExclusiveTagEn;
+                string exText = SkillPlayerTooltipText.CloneExclusiveTag(cloneSpec.SkillId,
+                    LocalizationCatalog.IsPortuguese(UiLang) ? cloneSpec.ExclusiveTagPt : cloneSpec.ExclusiveTagEn,
+                    LocalizationCatalog.IsPortuguese(UiLang), UiLang);
                 var exChip = new Label($"✦ {exText}") { name = "skill_inspector_clone_exclusive_chip", userData = PreLocalizedText.Marker };
                 exChip.AddToClassList("pd-st-insp-exclusive-chip");
                 Color exCol = CosmicTheme.Cyan;

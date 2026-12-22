@@ -190,100 +190,57 @@ namespace PlanetDiscover.Core.Story
 
             // =========================================================================
             // ZONA 1 — ENTRADA LESTE & CORREDOR ANU INICIAL (gx 160..176, gy 28..42)
+            // Composição limpa e legível: portal monumental, marco de piso e pilares alinhados ao perímetro.
             // =========================================================================
             const KharDunCenarioCEpicZone Z1 = KharDunCenarioCEpicZone.EntryTunnel;
             Add("Z1_Arch_CosmicEntry", Z1, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.OverheadArch,
-                "Models/AureaNexo/Architecture/door_cosmic_portal_arch", 169.5f, 32.5f, 90f, 7.6f, -0.10f);
-            Add("Z1_Statue_GuardianNorth", Z1, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Props/prop_winged_guardian_statue", 168.0f, 29.3f, 180f, 3.3f);
-            Add("Z1_Statue_GuardianSouth", Z1, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Props/prop_winged_guardian_statue", 168.0f, 35.8f, 0f, 3.3f);
+                "Models/AureaNexo/Architecture/door_cosmic_portal_arch", 169.5f, 32.5f, 90f, 7.2f, -0.10f);
             Add("Z1_Pillar_RuinedEastA", Z1, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/VaelMora/pilar_anu_quebrado", 163.4f, 29.2f, 25f, 3.6f);
+                "Models/VaelMora/pilar_anu_quebrado", 163.4f, 29.2f, 25f, 3.4f);
             Add("Z1_Pillar_RuinedEastB", Z1, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/pilar_anu_quebrado", 165.4f, 39.2f, -40f, 3.1f);
-            Add("Z1_Wreckage_RelicNorth", Z1, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/wreckage_debris_03", 173.5f, 30.2f, 115f, 1.5f);
-            Add("Z1_Wreckage_RelicSouth", Z1, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/wreckage_debris_04", 163.2f, 36.2f, -35f, 1.4f);
             Add("Z1_Tablet_EntryLore", Z1, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.FloorInlay,
                 "Models/KharDun/floor_inscription_tablet", 169.0f, 32.5f, 90f, 0.22f, 0.02f);
             Add("Z1_Lamp_TurnToKoor", Z1, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 166.4f, 37.2f, -15f, 3.4f);
-            Add("Z1_Mushrooms_EntryNorth", Z1, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
-                "Models/KharDun/prop_cave_mushrooms", 174.2f, 35.1f, 30f, 0.95f);
+                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 166.4f, 37.2f, -15f, 3.35f);
             Add("Z1_BioMush_Bifurcation", Z1, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
-                "Models/Stage01Props/prop_mushroom_bio_01", 164.0f, 34.8f, 80f, 1.05f, -0.04f, "cyan");
-            Add("Z1_Flora_EntryCorner", Z1, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
-                "Models/KharDun/prop_cave_flora", 170.5f, 30.1f, 140f, 1.15f);
+                "Models/Stage01Props/prop_mushroom_bio_01", 164.0f, 34.8f, 80f, 1.00f, -0.04f, "cyan");
 
             // =========================================================================
-            // ZONA 2 — CIDADE DO KOOR: REFÚGIO SUBTERRÂNEO & BAZAR DOS ANÕES
+            // ZONA 2 — CIDADE DO KOOR: REFÚGIO SUBTERRÂNEO & OFICINA DO ANÃO (CLEAN AAA)
             // (gx 147..166, gy 40..53 — Merchant 157,47 | Checkpoint 162,45 | Shelter 152,50)
+            // Zero construções escuras/bugadas ou entulho aleatório: hierarquia limpa entre
+            // Oficina/Forja do Anão (foco quente), Praça da Fonte (foco frio) e corredores amplos.
             // =========================================================================
             const KharDunCenarioCEpicZone Z2 = KharDunCenarioCEpicZone.CidadeDoKoor;
-            // Arquitetura da cidade encaixada no perímetro rochoso do refúgio (dá profundidade de cidade viva!)
-            Add("Z2_Building_AetherForgeSE", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Buildings/building_hydro_aether_forge", 165.3f, 52.2f, -135f, 5.6f, -0.12f);
-            Add("Z2_Building_RefugeHouseNW", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Buildings/building_cosmic_apothecary_house1", 148.4f, 42.6f, 35f, 5.2f, -0.12f);
-            Add("Z2_Building_RefugeSpireSW", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Buildings/building_noble_spire_house2", 147.8f, 52.3f, 55f, 5.8f, -0.12f);
-            // Bazar & Oficina do Anão Comerciante (sem obstruir a aproximação ao NPC em 157,47!)
+            // Oficina & Forja do Anão (ponto focal central, sem obstruir a aproximação ao NPC em 157,47)
             Add("Z2_Dwarf_MerchantCounter", Z2, KharDunCenarioCAssetLibrary.ShipOrHangar, KharDunCenarioCPropRole.CityLandmark,
-                "Models/Ship/prop_dwarf_merchant_counter", 157.0f, 44.6f, 180f, 1.35f);
+                "Models/Ship/prop_dwarf_merchant_counter", 157.0f, 44.6f, 180f, 1.30f);
             Add("Z2_Dwarf_BlacksmithAnvil", Z2, KharDunCenarioCAssetLibrary.ShipOrHangar, KharDunCenarioCPropRole.CityLandmark,
-                "Models/Ship/prop_dwarf_blacksmith_anvil", 154.6f, 46.8f, 40f, 1.15f);
-            Add("Z2_Bazaar_MarketStallNorth", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Buildings/building_imperial_market_stall", 159.4f, 42.4f, 175f, 3.2f);
-            Add("Z2_Bazaar_MarketStallSouth", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Buildings/building_imperial_market_stall", 161.2f, 52.4f, 0f, 3.2f);
-            // Praça da Fonte, Mobiliário Urbano, Iluminação Quente & Suprimentos de Mineração
-            Add("Z2_City_CrystalFountain", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Props/prop_district_crystal_fountain", 150.2f, 46.8f, 0f, 2.85f);
+                "Models/Ship/prop_dwarf_blacksmith_anvil", 154.6f, 46.8f, 40f, 1.12f);
+            Add("Z2_Supply_OrePileDwarf", Z2, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.CityLandmark,
+                "Models/Props/ore_pile_unit", 154.0f, 52.4f, 45f, 1.00f);
             Add("Z2_City_StarFloorInlay", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.FloorInlay,
                 "Models/AureaNexo/Architecture/arch_floor_star_inlay", 157.0f, 48.6f, 0f, 0.14f, 0.01f);
+            // Praça da Fonte & Portão Oeste (silhueta limpa e leitura clara das rotas)
+            Add("Z2_City_CrystalFountain", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
+                "Models/AureaNexo/Props/prop_district_crystal_fountain", 150.2f, 46.8f, 0f, 2.70f);
             Add("Z2_City_VaultGateWest", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.OverheadArch,
-                "Models/AureaNexo/Architecture/arch_bridge_vault_gate", 147.2f, 46.0f, 90f, 6.2f, -0.10f);
+                "Models/AureaNexo/Architecture/arch_bridge_vault_gate", 147.2f, 46.0f, 90f, 5.8f, -0.10f);
+            // Iluminação arquitetônica simétrica nas bordas da praça
             Add("Z2_City_LampNorthGate", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 162.8f, 40.6f, 0f, 3.35f);
+                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 162.8f, 40.6f, 0f, 3.30f);
             Add("Z2_City_LampPlazaSouth", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 156.6f, 52.5f, 180f, 3.35f);
+                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 156.6f, 52.5f, 180f, 3.30f);
             Add("Z2_City_LampFountainSide", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 151.4f, 43.2f, 90f, 3.25f);
-            Add("Z2_City_LanternCageEast", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Props/prop_crystal_lantern_cage", 165.4f, 45.8f, -90f, 2.4f);
-            Add("Z2_City_LanternCageShelter", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Props/prop_crystal_lantern_cage", 152.5f, 52.6f, 0f, 2.3f);
-            Add("Z2_City_BenchSouth", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Props/prop_imperial_crystal_bench", 158.6f, 52.0f, 0f, 1.15f);
-            Add("Z2_City_BenchNorth", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Props/prop_imperial_crystal_bench", 154.5f, 42.3f, 180f, 1.15f);
-            Add("Z2_City_BalustradeSouth", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Props/prop_crystal_gold_balustrade", 155.8f, 50.8f, 0f, 1.25f);
-            Add("Z2_City_FloraPlanterA", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Props/prop_crystal_flora_planter", 156.6f, 42.3f, 10f, 1.55f);
-            Add("Z2_City_FloraPlanterB", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Props/prop_crystal_flora_planter", 150.2f, 49.4f, -20f, 1.55f);
-            Add("Z2_City_SignpostCrossroads", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Props/prop_crystal_street_signpost", 164.8f, 41.6f, -45f, 2.95f);
-            Add("Z2_Supply_EnergyContainer", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
-                "Models/AureaNexo/Tech/tech_crystal_energy_cargo_container", 165.0f, 49.2f, 90f, 1.75f);
-            Add("Z2_Supply_HangarCrate", Z2, KharDunCenarioCAssetLibrary.ShipOrHangar, KharDunCenarioCPropRole.CityLandmark,
-                "Models/Hangar/Props/hangar_cargo_crate", 163.2f, 51.8f, 18f, 1.35f);
-            Add("Z2_Supply_PowerCart", Z2, KharDunCenarioCAssetLibrary.ShipOrHangar, KharDunCenarioCPropRole.CityLandmark,
-                "Models/Hangar/Props/hangar_power_cart", 165.2f, 47.4f, -80f, 1.55f);
-            Add("Z2_Supply_OrePileDwarf", Z2, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.CityLandmark,
-                "Models/Props/ore_pile_unit", 154.0f, 52.4f, 45f, 1.05f);
+                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 151.4f, 43.2f, 90f, 3.20f);
+            // Nicho cristalino intencional no canto leste + margem sutil da fonte
             Add("Z2_Supply_AmberCrystalForge", Z2, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/Stage01Props/prop_orange_crystal_01", 166.0f, 43.2f, 30f, 2.0f, -0.06f, "amber");
-            // Plantaçãozinha bioluminescente abraçando a margem úmida da Lagoa da Fonte na Cidade do Koor
+                "Models/Stage01Props/prop_orange_crystal_01", 166.0f, 43.2f, 30f, 1.90f, -0.06f, "amber");
             Add("Z2_LagoonMush_KoorSW", Z2, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
-                "Models/Stage01Props/prop_mushroom_bio_01", 148.6f, 48.2f, 32f, 0.88f, -0.04f, "cyan");
+                "Models/Stage01Props/prop_mushroom_bio_01", 148.6f, 48.2f, 32f, 0.85f, -0.04f, "cyan");
             Add("Z2_LagoonMush_KoorNE", Z2, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
-                "Models/Stage01Props/prop_mushroom_bio_02", 152.3f, 44.9f, -55f, 0.94f, -0.04f, "cyan");
-            Add("Z2_LagoonMush_KoorSE", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
-                "Models/KharDun/prop_cave_mushrooms", 152.7f, 48.5f, 120f, 0.85f, -0.04f);
+                "Models/Stage01Props/prop_mushroom_bio_02", 152.3f, 44.9f, -55f, 0.90f, -0.04f, "cyan");
 
             // =========================================================================
             // ZONA 3 — LOOPS E1..E5 & SALÃO DOS ECOS (RUÍNAS ANU AFUNDADAS, gx 121..160)
@@ -295,10 +252,6 @@ namespace PlanetDiscover.Core.Story
                 "Models/VaelMora/Map/vm_temple_arch", 126.5f, 24.0f, 0f, 6.6f, -0.10f);
             Add("Z3_Arch_EchoHallSouth", Z3, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.OverheadArch,
                 "Models/VaelMora/Map/vm_temple_arch", 126.5f, 49.0f, 0f, 6.6f, -0.10f);
-            Add("Z3_Ruins_EchoNorthBuilding", Z3, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/VaelMora/Map/vm_ruined_building", 133.8f, 18.2f, -90f, 4.8f, -0.10f);
-            Add("Z3_Ruins_EchoSouthBuilding", Z3, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/VaelMora/Map/vm_ruined_building", 133.8f, 55.2f, -90f, 4.8f, -0.10f);
             Add("Z3_Buttress_EchoWestN", Z3, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/AureaNexo/Architecture/arch_flying_buttress", 121.8f, 28.2f, 90f, 6.2f, -0.12f);
             Add("Z3_Buttress_EchoWestS", Z3, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
@@ -311,22 +264,8 @@ namespace PlanetDiscover.Core.Story
                 "Models/KharDun/prop_sword_rock_a", 140.2f, 28.4f, 130f, 3.8f);
             Add("Z3_SwordRock_EchoHallB", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/KharDun/prop_sword_rock_b", 123.0f, 34.5f, 45f, 4.1f);
-            Add("Z3_MineArch_LoopCorridor", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.OverheadArch,
-                "Models/KharDun/prop_mine_support_arch", 150.5f, 31.5f, 0f, 4.8f, -0.08f);
-            Add("Z3_MineArch_SouthChestPath", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.OverheadArch,
-                "Models/KharDun/prop_mine_support_arch", 139.5f, 46.0f, 0f, 4.8f, -0.08f);
             Add("Z3_Pillar_BrokenLoopNorth", Z3, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/pilar_anu_quebrado", 150.5f, 24.4f, 70f, 3.4f);
-            Add("Z3_Vault_FallenBlockLoop", Z3, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/VaelMora/bloco_caido_cobertura", 145.2f, 35.6f, 15f, 1.85f);
-            Add("Z3_Debris_LoopE1", Z3, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/VaelMora/Map/vm_debris_09", 156.5f, 26.2f, 35f, 1.45f);
-            Add("Z3_Debris_LoopE3", Z3, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/VaelMora/Map/vm_debris_11", 143.2f, 23.0f, -55f, 1.55f);
-            Add("Z3_Debris_EchoNorth", Z3, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/VaelMora/Map/vm_debris_12", 122.2f, 17.5f, 110f, 1.75f);
-            Add("Z3_Debris_EchoSouth", Z3, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/VaelMora/Map/vm_debris_14", 122.2f, 54.8f, -20f, 1.75f);
             Add("Z3_MetalVein_NorthChest", Z3, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/Props/resource_source_metals", 142.8f, 18.2f, 40f, 1.65f);
             Add("Z3_BioMush_EchoBasinN", Z3, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
@@ -630,10 +569,11 @@ namespace PlanetDiscover.Core.Story
         {
             return new[]
             {
-                // Cidade do Koor — calor acolhedor de bazar subterrâneo + reflexo cristalino na fonte
-                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_KoorBazaarWarm", Zone = KharDunCenarioCEpicZone.CidadeDoKoor, GridX = 158.0f, GridY = 44.5f, HeightAboveFloor = 4.6f, R = 1.00f, G = 0.74f, B = 0.36f, Intensity = 11.5f, Range = 22f, PulseCrystal = false },
-                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_KoorFountainCyan", Zone = KharDunCenarioCEpicZone.CidadeDoKoor, GridX = 150.2f, GridY = 46.8f, HeightAboveFloor = 4.2f, R = 0.34f, G = 0.88f, B = 1.00f, Intensity = 9.5f, Range = 19f, PulseCrystal = true },
-                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_KoorForgeAmber", Zone = KharDunCenarioCEpicZone.CidadeDoKoor, GridX = 164.0f, GridY = 50.5f, HeightAboveFloor = 4.4f, R = 1.00f, G = 0.56f, B = 0.24f, Intensity = 10.5f, Range = 20f, PulseCrystal = false },
+                // Cidade do Koor — leitura limpa e equilibrada: foco quente na Oficina/Forja do Anão × cristais frios na fonte e corredor
+                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_KoorBazaarWarm", Zone = KharDunCenarioCEpicZone.CidadeDoKoor, GridX = 157.0f, GridY = 46.5f, HeightAboveFloor = 5.0f, R = 1.00f, G = 0.78f, B = 0.44f, Intensity = 15.0f, Range = 28f, PulseCrystal = false },
+                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_KoorFountainCyan", Zone = KharDunCenarioCEpicZone.CidadeDoKoor, GridX = 150.2f, GridY = 46.8f, HeightAboveFloor = 4.6f, R = 0.42f, G = 0.88f, B = 1.00f, Intensity = 11.5f, Range = 24f, PulseCrystal = true },
+                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_KoorForgeAmber", Zone = KharDunCenarioCEpicZone.CidadeDoKoor, GridX = 162.8f, GridY = 45.0f, HeightAboveFloor = 4.8f, R = 1.00f, G = 0.68f, B = 0.34f, Intensity = 13.5f, Range = 26f, PulseCrystal = false },
+                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_KoorEntryCorridor", Zone = KharDunCenarioCEpicZone.EntryTunnel, GridX = 167.5f, GridY = 34.5f, HeightAboveFloor = 5.0f, R = 0.70f, G = 0.84f, B = 1.00f, Intensity = 11.5f, Range = 24f, PulseCrystal = false },
                 // Salão dos Ecos
                 new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_EchoHallCenter", Zone = KharDunCenarioCEpicZone.LoopsAndEchoHall, GridX = 128.0f, GridY = 36.0f, HeightAboveFloor = 5.4f, R = 0.56f, G = 0.78f, B = 1.00f, Intensity = 12.0f, Range = 26f, PulseCrystal = true },
                 // Galerias das Águas Subterrâneas

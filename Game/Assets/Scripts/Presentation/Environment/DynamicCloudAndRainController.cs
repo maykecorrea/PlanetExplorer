@@ -737,6 +737,7 @@ namespace PlanetDiscover.Presentation.Environment
                 _rainAudioSource.playOnAwake = false;
                 _rainAudioSource.spatialBlend = 0f;
                 _rainAudioSource.volume = 0f;
+                GameSettingsManager.RegisterAmbientSource(_rainAudioSource);
             }
         }
 
@@ -791,7 +792,7 @@ namespace PlanetDiscover.Presentation.Environment
 
             if (_rainAudioSource != null)
             {
-                float targetVol = activeRain ? rain * 0.055f : 0f;
+                float targetVol = activeRain ? rain * 0.055f * GameSettingsManager.AmbientVolume : 0f;
                 _rainAudioSource.pitch = Mathf.Lerp(1f, reverseUp ? 0.65f : Mathf.Clamp(simSpeed, 0.55f, 1.35f), _skillWeatherWeight);
                 _rainAudioSource.volume = Mathf.MoveTowards(_rainAudioSource.volume, targetVol, 0.04f * dt);
                 if (targetVol > 0.002f && !_rainAudioSource.isPlaying) _rainAudioSource.Play();

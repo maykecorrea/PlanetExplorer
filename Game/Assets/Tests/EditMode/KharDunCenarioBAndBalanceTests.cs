@@ -274,11 +274,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(175f, PlanetDiscover.Presentation.Dream.DreamNightmare.EchoHp, 0.01f);
 
             // 4) Velocidade de movimento do herói (-50%) em Vael-Mora, Mundo dos Sonhos, Nado e Arena 360°
-            Assert.AreEqual(5.4f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.WalkSpeed, 0.01f);
-            Assert.AreEqual(7.6f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.SprintSpeed, 0.01f);
+            Assert.AreEqual(6.5f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.WalkSpeed, 0.01f); // DS-215: velocidade unificada = Areias de Khar-Dûn
+            Assert.AreEqual(6.5f * 1.38f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.SprintSpeed, 0.01f);
             Assert.AreEqual(3.75f, PlanetDiscover.Core.VaelMora.Aquatic2DParams.MaxSpeed, 0.01f);
-            Assert.AreEqual(5.4f, PlanetDiscover.Presentation.Dream.DreamWorldSceneRuntimeController.WalkSpeed, 0.01f);
-            Assert.AreEqual(7.6f, PlanetDiscover.Presentation.Dream.DreamWorldSceneRuntimeController.SprintSpeed, 0.01f);
+            Assert.AreEqual(6.5f, PlanetDiscover.Presentation.Dream.DreamWorldSceneRuntimeController.WalkSpeed, 0.01f); // DS-215: velocidade unificada = Areias de Khar-Dûn
+            Assert.AreEqual(6.5f * 1.38f, PlanetDiscover.Presentation.Dream.DreamWorldSceneRuntimeController.SprintSpeed, 0.01f);
             Assert.AreEqual(5.2f, CombatLogicSettings.CreateDefaults().HeroCombatMoveSpeed, 0.01f);
 
             // 5) Attack speed do herói (-75% -> intervalo 4x) em Khar-Dûn, Vael-Mora e Mundo dos Sonhos

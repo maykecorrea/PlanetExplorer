@@ -42,7 +42,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public Key TimeShiftKey = Key.U; // Z é da Pausa Tática no jogo todo (DS-16); Alternância Temporal / Anel = U
         public Key TacticalPauseKey = Key.Z; // mesma tecla da Pausa Tática do mapa (GameInputAction.TacticalPause)
 
-        public const float WalkSpeed = 5.4f, SprintSpeed = 7.6f;
+        public const float WalkSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec, SprintSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec * TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier;
         public const float HeroRadius = 0.38f;
 
         public GameSession Session;

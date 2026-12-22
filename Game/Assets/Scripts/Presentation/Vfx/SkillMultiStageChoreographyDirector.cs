@@ -175,6 +175,12 @@ namespace PlanetDiscover.Presentation.Vfx
             if (string.IsNullOrWhiteSpace(skillId)) return;
 
             string trimmed = skillId.Trim();
+            if (TemporalSkillsChoreographyController.IsTemporalChoreographySkill(trimmed))
+            {
+                TotalTriggeredCount++;
+                TemporalSkillsChoreographyController.Trigger(trimmed, casterPos, targetPos, explicitGroundY, null);
+                return;
+            }
             if (Application.isPlaying &&
                 string.Equals(_lastTriggeredSkillId, trimmed, StringComparison.OrdinalIgnoreCase) &&
                 Time.unscaledTime - _lastTriggeredUnscaledTime < 0.14f)

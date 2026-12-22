@@ -96,6 +96,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
         private void Awake()
         {
+            HeroMoveSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec; // DS-215: mesma velocidade em todos os mapas
             if (MainCamera == null) MainCamera = Camera.main;
             if (MainCamera == null)
             {
@@ -445,7 +446,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             }
 
             float castMoveMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
-            float speed = HeroMoveSpeed * (sprint ? 1.42f : 1.0f) * castMoveMult;
+            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult;
             Vector3 cur = _heroActor.position;
             if (wishDir.sqrMagnitude > 0.001f)
             {

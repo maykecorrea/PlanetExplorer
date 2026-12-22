@@ -6,7 +6,7 @@ namespace PlanetDiscover.Presentation.Audio
     /// <summary>
     /// Mixer AAA dos SFX: pool de AudioSources, pitch/volume ±5 % sem repetir a variação, limite de vozes por som,
     /// cooldown anti-spam, 3D com rolloff linear (monstros/mundo/Boss) e 2D (UI/ambiente), volume por categoria
-    /// multiplicado pelo slider de Efeitos (GameSettingsManager.SfxVolume; loops reajustam no OnSettingsChanged).
+    /// multiplicado pelo slider de Efeitos de Combate (GameSettingsManager.SfxVolume) ou, na categoria Ambiente e loops de fogueira/checkpoint, pelo slider Ambiente (GameSettingsManager.AmbientVolume); loops reajustam no OnSettingsChanged.
     /// Persistente (DontDestroyOnLoad); nasce sob demanda via Ensure().
     /// </summary>
     public sealed class SfxMixer : MonoBehaviour
@@ -34,7 +34,15 @@ namespace PlanetDiscover.Presentation.Audio
         }
 
         /// <summary>Volume final da categoria = slider de Efeitos × ganho da categoria.</summary>
-        public static float EffectiveVolume(SfxCategory c) => Mathf.Clamp01(GameSettingsManager.SfxVolume * Gains[(int)c]);
+        public static float EffectiveVolume(SfxCategory c) => EffectiveVolume(c, null);
+
+        /// <summary>Ambiente (amb_*, fogueira, hum do checkpoint) usa o slider Ambiente; o resto usa Efeitos de Combate (SFX).</summary>
+        public static bool IsAmbientSound(SfxCategory c, string name) =>
+            c == SfxCategory.Ambience
+            || (name != null && (name.StartsWith("campfire", System.StringComparison.Ordinal) || name.StartsWith("checkpoint_hum", System.StringComparison.Ordinal)));
+
+        public static float EffectiveVolume(SfxCategory c, string name) =>
+            Mathf.Clamp01((IsAmbientSound(c, name) ? GameSettingsManager.AmbientVolume : GameSettingsManager.SfxVolume) * Gains[(int)c]);
 
         public static SfxMixer Ensure()
         {
@@ -57,6 +65,7 @@ namespace PlanetDiscover.Presentation.Audio
         {
             public AudioSource Src;
             public SfxCategory Cat;
+            public string Name;
             public float BaseVolume;
         }
 
@@ -133,7 +142,7 @@ namespace PlanetDiscover.Presentation.Audio
         private AudioSource PlayClip(SfxCategory cat, string key, AudioClip clip, Vector3 pos, float volume)
         {
             if (!Application.isPlaying || clip == null) return null;
-            float baseVol = EffectiveVolume(cat) * Mathf.Max(0f, volume);
+            float baseVol = EffectiveVolume(cat, key) * Mathf.Max(0f, volume);
             if (baseVol <= 0.001f) return null;
 
             double now = Time.unscaledTimeAsDouble;
@@ -217,10 +226,10 @@ namespace PlanetDiscover.Presentation.Audio
             src.pitch = 1f;
             ConfigureSpatial(src, cat);
             if (cat != SfxCategory.Ambience) src.maxDistance = Mathf.Min(src.maxDistance, 35f);
-            src.volume = EffectiveVolume(cat) * Mathf.Max(0f, volume);
+            src.volume = EffectiveVolume(cat, name) * Mathf.Max(0f, volume);
             src.time = Random.Range(0f, clip.length * 0.9f); // loops iguais lado a lado não ficam em fase
             src.Play();
-            _loops.Add(new LoopVoice { Src = src, Cat = cat, BaseVolume = Mathf.Max(0f, volume) });
+            _loops.Add(new LoopVoice { Src = src, Cat = cat, Name = name, BaseVolume = Mathf.Max(0f, volume) });
             return src;
         }
 
@@ -240,7 +249,7 @@ namespace PlanetDiscover.Presentation.Audio
             {
                 var l = _loops[i];
                 if (l.Src == null) { _loops.RemoveAt(i); continue; }
-                l.Src.volume = EffectiveVolume(l.Cat) * l.BaseVolume;
+                l.Src.volume = EffectiveVolume(l.Cat, l.Name) * l.BaseVolume;
             }
         }
     }

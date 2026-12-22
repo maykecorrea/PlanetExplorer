@@ -375,8 +375,7 @@ namespace PlanetDiscover.Presentation.UI
             else if (d.IsSelfOrPartyBuff) Chip(row2, L("hotbar.picker.buff"), new Color(0.28f, 0.24f, 0.07f), GoldHi);
             if (d.IsAreaOfEffect) Chip(row2, L("hotbar.picker.aoe"), new Color(0.30f, 0.14f, 0.10f), new Color(1f, 0.72f, 0.55f));
 
-            string desc = d.Description ?? "";
-            if (en) desc = LocalizationCatalog.TranslateText(desc);
+            string desc = SkillPlayerTooltipText.DescribeForHud(d.SkillId, d.Description ?? "", en);
             var descTxt = Label(col, desc, 12, FontStyle.Normal, new Color(0.72f, 0.80f, 0.92f), TextAnchor.UpperLeft);
             descTxt.verticalOverflow = VerticalWrapMode.Truncate;
             var dle = descTxt.gameObject.AddComponent<LayoutElement>(); dle.flexibleHeight = 1f; dle.minHeight = 14f;

@@ -322,7 +322,7 @@ namespace PlanetDiscover.Presentation
                 if (_audioVolumeRefreshTimer <= 0f)
                 {
                     _audioVolumeRefreshTimer = 0.25f;
-                    _lavaAudioSource.volume = 0.42f * GameSettingsManager.SfxVolume;
+                    _lavaAudioSource.volume = 0.42f * GameSettingsManager.AmbientVolume;
                 }
             }
         }
@@ -1371,6 +1371,7 @@ namespace PlanetDiscover.Presentation
             go.transform.position = new Vector3(_forgeCenterXZ.x, _poolSurfaceY + 1.1f, _forgeCenterXZ.y);
 
             _lavaAudioSource = go.AddComponent<AudioSource>();
+            GameSettingsManager.RegisterAmbientSource(_lavaAudioSource);
             _lavaAudioSource.clip = clip;
             _lavaAudioSource.loop = true;
             _lavaAudioSource.playOnAwake = false;
@@ -1378,7 +1379,7 @@ namespace PlanetDiscover.Presentation
             _lavaAudioSource.rolloffMode = AudioRolloffMode.Logarithmic;
             _lavaAudioSource.minDistance = 2.6f;
             _lavaAudioSource.maxDistance = 22.0f;
-            _lavaAudioSource.volume = 0.42f * GameSettingsManager.SfxVolume;
+            _lavaAudioSource.volume = 0.42f * GameSettingsManager.AmbientVolume;
             if (Application.isPlaying)
                 _lavaAudioSource.Play();
         }

@@ -17,8 +17,13 @@ namespace PlanetDiscover.Presentation
         public const float WaterSurfaceY = 0.18f;
 
         // Velocidades canônicas em m/s (idênticas a Khar-Dûn 5.4 m/s / Vael-Mora 5.4..7.6 m/s)
-        public const float RunSpeedMetersPerSec = 5.40f;
-        public const float SprintSpeedMetersPerSec = 5.40f * 1.38f; // 7.452 m/s
+        // DS-215 (pt963u): fonte ÚNICA da velocidade de movimento do herói/party em TODOS os mapas.
+        // Referência = Areias de Khar-Dûn (Cenário A, 6,5 m/s; sprint ×1,38). Os valores serializados nas cenas
+        // (HeroMoveSpeed 9,5 em B/C, 6,8, 6,6, 6,2...) são sobrescritos por esta constante no Start de cada cena.
+        public const float UnifiedHeroMoveSpeedMetersPerSec = 6.50f;
+        public const float UnifiedHeroSprintMultiplier = 1.38f;
+        public const float RunSpeedMetersPerSec = UnifiedHeroMoveSpeedMetersPerSec;
+        public const float SprintSpeedMetersPerSec = UnifiedHeroMoveSpeedMetersPerSec * UnifiedHeroSprintMultiplier; // 8.97 m/s
         public const float WalkSpeedMetersPerSec = 2.40f;
         public const float CrouchSpeedMetersPerSec = 1.90f;
         public const float DodgeSpeedMetersPerSec = 13.50f;

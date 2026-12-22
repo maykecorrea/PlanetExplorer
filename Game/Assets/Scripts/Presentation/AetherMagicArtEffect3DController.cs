@@ -51,6 +51,12 @@ namespace PlanetDiscover.Presentation
         public static void PlaySkillEffect(SkillChoreographySpec spec, Vector3 casterPos, Vector3 targetPos, MonoBehaviour coroutineHost = null, Transform follow = null)
         {
             if (spec == null) return;
+            // As 3 habilidades temporais (Lâmina de Cronos, Estase e Aceleração) usam o controlador AAA exclusivo em 4 fases (24 sprites + HUD)!
+            if (PlanetDiscover.Presentation.Vfx.TemporalSkillsChoreographyController.IsTemporalChoreographySkill(spec.SkillId))
+            {
+                PlanetDiscover.Presentation.Vfx.TemporalSkillsChoreographyController.Trigger(spec.SkillId, casterPos, targetPos, null, follow);
+                return;
+            }
             // Dispara a Coreografia AAA em 5..7 Estágios (Solo + Clima + Ambiente + Distorção Temporal/Gravidade + UI-UX)!
             TriggerMultiStageOncePerFrame(spec.SkillId, casterPos, targetPos);
 

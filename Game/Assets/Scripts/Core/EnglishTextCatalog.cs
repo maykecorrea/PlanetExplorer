@@ -187,6 +187,8 @@ namespace PlanetDiscover.Core
             ["Mixagem de Áudio"] = "Audio Mixing",
             ["Música (BGM)"] = "Music (BGM)",
             ["Efeitos & Combate (SFX)"] = "Effects & Combat (SFX)",
+            ["Efeitos de Combate (SFX)"] = "Combat Effects (SFX)",
+            ["Ambiente"] = "Ambience",
             ["Vozes & Diálogos"] = "Voices & Dialogues",
             ["• Controla dublagens e falas dos personagens nos diálogos."] = "• Controls character voice lines during dialogues.",
             ["• As cutscenes pós-Boss mantêm sua trilha sonora (BGM) ativa sem conflito de áudio, e os efeitos de combate respondem em tempo real ao ajuste de SFX."] = "• Post-Boss cutscenes keep your game BGM active cleanly, and combat effects respond in real time to SFX volume.",

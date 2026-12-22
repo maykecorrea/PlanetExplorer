@@ -110,12 +110,12 @@ namespace PlanetDiscover.Tests
                 root.Query<Label>().ForEach(lbl =>
                 {
                     if (lbl.text == "Música (BGM)") hasMusic = true;
-                    if (lbl.text == "Efeitos & Combate (SFX)") hasSfx = true;
+                    if (lbl.text == "Efeitos de Combate (SFX)") hasSfx = true;
                     if (lbl.text == "Falas dos Personagens (Vozes)") hasVoices = true;
                 });
 
                 Assert.IsTrue(hasMusic, "Aba Áudio precisa do slider Música (BGM).");
-                Assert.IsTrue(hasSfx, "Aba Áudio precisa do slider Efeitos & Combate (SFX).");
+                Assert.IsTrue(hasSfx, "Aba Áudio precisa do slider Efeitos de Combate (SFX).");
                 Assert.IsTrue(hasVoices, "Aba Áudio precisa do slider Falas dos Personagens (Vozes).");
             }
             finally

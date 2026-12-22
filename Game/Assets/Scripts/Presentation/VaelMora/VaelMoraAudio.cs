@@ -33,13 +33,20 @@ namespace PlanetDiscover.Presentation.VaelMora
             a._reverb = listenerHost.gameObject.GetComponent<AudioReverbFilter>(); if (a._reverb == null) a._reverb = listenerHost.gameObject.AddComponent<AudioReverbFilter>();
             a._reverb.reverbPreset = AudioReverbPreset.Underwater; a._reverb.enabled = false;
             a._sfx = listenerHost.gameObject.AddComponent<AudioSource>(); a._sfx.playOnAwake = false; a._sfx.spatialBlend = 0f;
-            a._ambient = listenerHost.gameObject.AddComponent<AudioSource>(); a._ambient.loop = true; a._ambient.volume = 0.18f; a._ambient.spatialBlend = 0f;
+            a._ambient = listenerHost.gameObject.AddComponent<AudioSource>(); PlanetDiscover.Presentation.GameSettingsManager.RegisterAmbientSource(a._ambient); a._ambient.loop = true; a._ambient.volume = 0.18f; a._ambient.spatialBlend = 0f;
             var zoneGo = new GameObject("Temple_ReverbZone"); zoneGo.transform.position = templeCenter;
             a._templeZone = zoneGo.AddComponent<AudioReverbZone>(); a._templeZone.minDistance = 30f; a._templeZone.maxDistance = 40f;
             a._templeZone.reverbPreset = AudioReverbPreset.StoneCorridor;
             a.BuildClips();
             a._ambient.clip = a.AmbientDrone; if (Application.isPlaying) a._ambient.Play();
             return a;
+        }
+
+        private void OnEnable() { PlanetDiscover.Presentation.GameSettingsManager.OnSettingsChanged += RefreshAmbientVolume; RefreshAmbientVolume(); }
+        private void OnDisable()
+        {
+            PlanetDiscover.Presentation.GameSettingsManager.OnSettingsChanged -= RefreshAmbientVolume;
+            if (_ambient != null) PlanetDiscover.Presentation.GameSettingsManager.UnregisterAmbientSource(_ambient);
         }
 
         public void SetTempleLayerPast(bool past) { if (_templeZone != null) _templeZone.reverbPreset = past ? AudioReverbPreset.Concerthall : AudioReverbPreset.StoneCorridor; }
@@ -64,10 +71,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void RefreshAmbientVolume()
         {
             if (_ambient == null) return;
+            float ambVol = PlanetDiscover.Presentation.GameSettingsManager.AmbientVolume;
             if (_bgmDucking)
-                _ambient.volume = Underwater ? 0.11f : 0.045f;
+                _ambient.volume = (Underwater ? 0.11f : 0.045f) * ambVol;
             else
-                _ambient.volume = Underwater ? 0.22f : 0.18f;
+                _ambient.volume = (Underwater ? 0.22f : 0.18f) * ambVol;
         }
 
         public void Play(AudioClip c, float vol = 1f, float pitch = 1f) { if (c == null || _sfx == null) return; _sfx.pitch = pitch; _sfx.PlayOneShot(c, vol); }

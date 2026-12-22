@@ -27,7 +27,7 @@ namespace PlanetDiscover.Presentation.Dream
         public int DebugCrystals = 1;
 
         public const string ValeriusModelResourcePath = "Models/Characters/Legendaries/Legendary_02_ValeriusKorr";
-        public const float WalkSpeed = 5.4f, SprintSpeed = 7.6f, Gravity = 24f, HeroMaxHp = 200f;
+        public const float WalkSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec, SprintSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec * TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier, Gravity = 24f, HeroMaxHp = 200f;
         public float EffectiveWalkSpeed => WalkSpeed * (_session != null ? _session.HeroMovementSpeedMultiplier : 1f);
         public float EffectiveSprintSpeed => SprintSpeed * (_session != null ? _session.HeroMovementSpeedMultiplier : 1f);
         private const int IgnoreRaycastLayer = 2;

@@ -2119,11 +2119,15 @@ namespace PlanetDiscover.Presentation
                 {
                     float outBack = (isFemaleFrame ? 0.165f : 0.185f) * backSignZ;
                     float lateral = (isLeftHand ? -0.025f : 0.025f);
+                    // DS-212: o antigo Euler(8,-36) com Y=+0.08 deixava a arma quase horizontal atravessada sobre os ombros,
+                    // com a ponta/cabeça saindo na altura da orelha/cabeça (ex.: Maça Sino, lâmina-borboleta do Kael).
+                    // Agora a arma fica em diagonal descendo pelas costas: +Y do modelo aponta para baixo (X=90) com
+                    // inclinação de 30 graus, e o pivô desce 0.22 m para a ponta não passar do ombro.
                     snap.HolsterLocalPos = new Vector3(
                         lateral * hInvX * rootScale,
-                        0.080f * hInvY * rootScale,
+                        -0.220f * hInvY * rootScale,
                         outBack * hInvZ * rootScale);
-                    snap.HolsterLocalRot = Quaternion.Euler(8f, 0f, isLeftHand ? 36f : -36f);
+                    snap.HolsterLocalRot = Quaternion.Euler(90f, 0f, isLeftHand ? 30f : -30f);
                 }
             }
             else

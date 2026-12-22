@@ -62,7 +62,7 @@ namespace PlanetDiscover.Presentation
         private const float MinOrbitDistance = 2.4f;
         private const float MaxOrbitDistance = 11.5f;
         private const float WalkSpeedMultiplier = 0.55f;
-        private const float SprintSpeedMultiplier = 1.42f;
+        private const float SprintSpeedMultiplier = TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier;
         private const float HeroJumpVelocity = 7.0f;
         private const float HeroJumpGravity = 22.0f;
         private const string ModalGateOwner = "HangarInteriorRuntimeController";
@@ -250,6 +250,7 @@ namespace PlanetDiscover.Presentation
 
         private void Start()
         {
+            HeroMoveSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec; // DS-215: mesma velocidade em todos os mapas
             if (LoadingPreloadDirector.SuppressSceneInitialization) { enabled = false; return; }
             InitializeHangarRuntime(KharDunSceneRuntimeController.SharedPhase1Session, createHud: true);
         }

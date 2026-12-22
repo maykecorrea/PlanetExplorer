@@ -63,24 +63,13 @@ namespace PlanetDiscover.Presentation.UI
             return "";
         }
 
-        /// <summary>Linha de teatro AAA da skill: Arquétipo UI-UX · 5–7 Estágios · Clima · Solo · Distorção Temporal/Gravidade.</summary>
+        /// <summary>
+        /// Antes mostrava jargão interno de VFX (arquétipo · N Estágios · clima · escala temporal), que não ajuda o jogador.
+        /// Agora não exibe nada: o efeito da habilidade é explicado na descrição (SkillPlayerTooltipText).
+        /// </summary>
         public static string CinematicsLine(ClassSkillBarSlotData d, bool english = false)
         {
-            if (d == null || !d.HasSkill || string.IsNullOrEmpty(d.SkillId)) return "";
-            var profile = SkillCinematicsAndUxCatalog.GetProfile(d.SkillId);
-            if (profile == null) return "";
-
-            var sb = new StringBuilder(96);
-            string archetype = SkillCinematicsAndUxCatalog.GetUiUxArchetypeNamePt(profile.UiUxStyle);
-            Append(sb, $"✦ {archetype}");
-            Append(sb, english ? $"{profile.StageCount} Stages" : $"{profile.StageCount} Estágios");
-            if (profile.Weather != null)
-                Append(sb, english ? profile.Weather.LabelEn : profile.Weather.LabelPt);
-            if (profile.Ground != null)
-                Append(sb, english ? profile.Ground.LabelEn : profile.Ground.LabelPt);
-            if (profile.TemporalGravity != null && profile.TemporalGravity.HasTemporalOrGravityEffect)
-                Append(sb, english ? profile.TemporalGravity.StatusLabelEn : profile.TemporalGravity.StatusLabelPt);
-            return sb.ToString();
+            return "";
         }
 
         /// <summary>Nome PT-BR do elemento — delega ao mapa único <see cref="ElementDisplayNames"/>.</summary>

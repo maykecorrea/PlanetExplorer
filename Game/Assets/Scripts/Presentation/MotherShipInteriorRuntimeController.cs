@@ -319,6 +319,7 @@ namespace PlanetDiscover.Presentation
 
         private void Start()
         {
+            HeroMoveSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec; // DS-215: mesma velocidade em todos os mapas
             // cena pré-carregada errada sendo descartada sob o loading (t547u): não inicializa
             if (PlanetDiscover.Presentation.Loading.LoadingPreloadDirector.SuppressSceneInitialization) { enabled = false; return; }
             InitializeMotherShipRuntime(KharDunSceneRuntimeController.SharedPhase1Session, createHud: true);

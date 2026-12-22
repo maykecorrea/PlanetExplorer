@@ -103,7 +103,8 @@ namespace PlanetDiscover.Presentation.UI
                 showPopups,
                 CutsceneVideoOverlayController.AnyPlaying,
                 TimeLoopRewindOverlay.IsPlaying,
-                MapTransitionLoadingController.IsAnyTransitioning);
+                MapTransitionLoadingController.IsAnyTransitioning,
+                IsInterfaceMenuOpen());
             if (suppressed) return;
 
             var overlay = Ensure();
@@ -122,9 +123,39 @@ namespace PlanetDiscover.Presentation.UI
             else Object.DestroyImmediate(go);
         }
 
+        /// <summary>
+        /// true quando qualquer menu/modal de interface está aberto: estado central <see cref="MenuOpenState"/>
+        /// (painéis exclusivos: ficha/inventário, habilidades, loja/ferreiro, configurações…, modais de cena e mapa grande)
+        /// ou menu de gameplay "soft" (atalhos/IA em cenas unificadas).
+        /// </summary>
+        public static bool IsInterfaceMenuOpen()
+        {
+            if (MenuOpenState.IsAnyFullMenuOpen) return true;
+            try { return PlanetDiscover.Presentation.Input.UIInputBlocker.IsSoftMenuOpen; }
+            catch { return false; }
+        }
+
+        /// <summary>Camada atual do canvas do banner (diagnóstico/testes).</summary>
+        public int CurrentSortingOrder => _canvas != null ? _canvas.sortingOrder : CriticalHitImpactBannerRules.SortingOrder;
+
+        private void ApplyMenuLayerOrder(bool menuOpen)
+        {
+            if (_canvas == null) return;
+            int want = CriticalHitImpactBannerRules.ResolveSortingOrder(menuOpen);
+            if (_canvas.sortingOrder != want) _canvas.sortingOrder = want;
+        }
+
         public void PlayNow(GameLanguage language, bool isHeadshot, float unscaledTime, RelativeArc? attackArc = null)
         {
             EnsureBuilt();
+            bool menuOpen = IsInterfaceMenuOpen();
+            ApplyMenuLayerOrder(menuOpen);
+            if (menuOpen)
+            {
+                // Não dispara novo banner de crítico por cima de menu aberto.
+                HideImmediate();
+                return;
+            }
             float sinceLast = unscaledTime - _lastTriggerUnscaledTime;
 
             // Coalesce multi-crit AoE no mesmo frame: prioriza Back > Flank > Front e headshot
@@ -241,14 +272,26 @@ namespace PlanetDiscover.Presentation.UI
 
         private void Update()
         {
-            if (!_built || !_playing) return;
+            if (!_built) return;
+
+            // Menu/modal de interface aberto (ficha/inventário, habilidades, mercador/ferreiro, pausa, diálogo, mapa grande…):
+            // o banner de crítico nunca pode aparecer por cima — esconde o ativo e rebaixa a camada para trás dos menus.
+            bool menuOpen = IsInterfaceMenuOpen();
+            ApplyMenuLayerOrder(menuOpen);
+            if (menuOpen)
+            {
+                if (_playing || (_canvas != null && _canvas.enabled)) HideImmediate();
+                return;
+            }
+            if (!_playing) return;
 
             bool showPopups = CombatLogicSettings.Active == null || CombatLogicSettings.Active.ShowDamagePopups;
             bool suppressed = CriticalHitImpactBannerRules.ShouldSuppress(
                 showPopups,
                 CutsceneVideoOverlayController.AnyPlaying,
                 TimeLoopRewindOverlay.IsPlaying,
-                MapTransitionLoadingController.IsAnyTransitioning);
+                MapTransitionLoadingController.IsAnyTransitioning,
+                menuOpen);
             if (suppressed)
             {
                 HideImmediate();

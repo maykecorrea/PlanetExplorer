@@ -2432,6 +2432,7 @@ namespace PlanetDiscover.Presentation.UI
             string fullDesc = !string.IsNullOrWhiteSpace(sk.Mechanics)
                 ? sk.Mechanics
                 : (node != null && !string.IsNullOrWhiteSpace(node.DescriptionPt) ? node.DescriptionPt : "Habilidade exclusiva desta profissão arcana.");
+            fullDesc = SkillPlayerTooltipText.DescribePt(sk.Id, fullDesc);
             var descLbl = new Label(fullDesc) { name = "skill_hover_desc" };
             descLbl.style.fontSize = 16;
             descLbl.style.unityFontStyleAndWeight = FontStyle.Bold;

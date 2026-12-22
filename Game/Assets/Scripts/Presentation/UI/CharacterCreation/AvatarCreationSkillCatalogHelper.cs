@@ -666,8 +666,11 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
                     SourceOwnerTitle = ownerTitle,
                     CommandSetName = cmdSet,
                     DisplayName = displayName,
-                    Description = LocalizationCatalog.TranslateText(sk.Mechanics ?? string.Empty, lang),
-                    VfxFlavor = LocalizationCatalog.TranslateText(sk.Vfx3D ?? string.Empty, lang),
+                    Description = SkillPlayerTooltipText.HasText(sk.Id)
+                        ? SkillPlayerTooltipText.Describe(sk.Id, sk.Mechanics, lang)
+                        : LocalizationCatalog.TranslateText(SkillPlayerTooltipText.CleanFallback(sk.Mechanics ?? string.Empty), lang),
+                    // A descrição de VFX é nota interna de arte; não é mostrada ao jogador.
+                    VfxFlavor = string.Empty,
                     RequiredLevel = Mathf.Max(1, sk.RequiredLevel),
                     MpCost = mp,
                     CtCost = ct,
@@ -725,12 +728,15 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             string title = isEn && !string.IsNullOrEmpty(sk.TitleEn)
                 ? sk.TitleEn
                 : LocalizationCatalog.TranslateText(sk.TitlePt, lang);
-            string desc = isEn && !string.IsNullOrEmpty(sk.DescriptionEn)
-                ? sk.DescriptionEn
-                : LocalizationCatalog.TranslateText(sk.DescriptionPt, lang);
+            string desc = SkillPlayerTooltipText.HasText(sk.SkillId)
+                ? SkillPlayerTooltipText.Describe(sk.SkillId, sk.DescriptionPt, lang)
+                : (isEn && !string.IsNullOrEmpty(sk.DescriptionEn)
+                    ? sk.DescriptionEn
+                    : LocalizationCatalog.TranslateText(SkillPlayerTooltipText.CleanFallback(sk.DescriptionPt), lang));
             string tag = isEn && !string.IsNullOrEmpty(sk.ExclusiveTagEn)
                 ? sk.ExclusiveTagEn
                 : LocalizationCatalog.TranslateText(sk.ExclusiveTagPt, lang);
+            tag = SkillPlayerTooltipText.CloneExclusiveTag(sk.SkillId, tag, !isEn && LocalizationCatalog.IsPortuguese(lang), lang);
             string ownerTitle = isEn && !string.IsNullOrEmpty(pathDef.TitleEn)
                 ? pathDef.TitleEn
                 : LocalizationCatalog.TranslateText(pathDef.TitlePt, lang);

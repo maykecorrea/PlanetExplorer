@@ -99,7 +99,12 @@ namespace PlanetDiscover.Presentation
             if (_actionOverrideTimer > 0f || IsTimedActionActive) return;
             AnimationClip clip = null;
             float speed = 1.0f;
-            if (on || IsInCombatStance)
+            string customRelaxedIdle;
+            if (UseCustomAvatarRelaxedIdle(out customRelaxedIdle) && LoadClipByResourceName(customRelaxedIdle) != null)
+            {
+                clip = LoadClipByResourceName(customRelaxedIdle); // avatar customizado parado: idle relaxado mesmo em combate
+            }
+            else if (on || IsInCombatStance)
             {
                 clip = ResolveCombatReadyClip();
                 if (!HasEquippedWeapon && _arcanaPersonalityActive && _activeArcanaGenderSet != null)

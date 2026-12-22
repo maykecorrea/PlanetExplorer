@@ -56,6 +56,8 @@ namespace PlanetDiscover.Presentation.UI
         private Label _musicValueLbl;
         private Slider _sfxSlider;
         private Label _sfxValueLbl;
+        private Slider _ambientSlider;
+        private Label _ambientValueLbl;
         private Slider _voiceSlider;
         private Label _voiceValueLbl;
         private Slider _shipSensSlider;
@@ -763,7 +765,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var (sRow, sSlider, sLbl) = CreateCosmicSliderRow(
                 tabIndex: 1,
-                labelText: "Efeitos & Combate (SFX)",
+                labelText: "Efeitos de Combate (SFX)",
                 min: 0f,
                 max: 1f,
                 initialValue: GameSettingsManager.SfxVolume,
@@ -776,6 +778,22 @@ namespace PlanetDiscover.Presentation.UI
             _sfxSlider = sSlider;
             _sfxValueLbl = sLbl;
             audioCard.Add(sRow);
+
+            var (aRow, aSlider, aLbl) = CreateCosmicSliderRow(
+                tabIndex: 1,
+                labelText: "Ambiente",
+                min: 0f,
+                max: 1f,
+                initialValue: GameSettingsManager.AmbientVolume,
+                formatter: v => $"{Mathf.RoundToInt(v * 100f)}%",
+                onChanged: v => GameSettingsManager.SetAmbientVolume(v),
+                gradStart: new Color(0.14f, 0.56f, 0.92f, 1f),
+                gradMid: new Color(0.26f, 0.88f, 0.82f, 1f),
+                gradEnd: new Color(0.95f, 0.80f, 0.36f, 1f),
+                phaseOffset: 2.0f);
+            _ambientSlider = aSlider;
+            _ambientValueLbl = aLbl;
+            audioCard.Add(aRow);
 
             var (vRow, vSlider, vLbl) = CreateCosmicSliderRow(
                 tabIndex: 1,
@@ -1334,6 +1352,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_musicValueLbl != null) _musicValueLbl.text = $"{Mathf.RoundToInt(GameSettingsManager.MusicVolume * 100f)}%";
             if (_sfxSlider != null) _sfxSlider.SetValueWithoutNotify(GameSettingsManager.SfxVolume);
             if (_sfxValueLbl != null) _sfxValueLbl.text = $"{Mathf.RoundToInt(GameSettingsManager.SfxVolume * 100f)}%";
+            if (_ambientSlider != null) _ambientSlider.SetValueWithoutNotify(GameSettingsManager.AmbientVolume);
+            if (_ambientValueLbl != null) _ambientValueLbl.text = $"{Mathf.RoundToInt(GameSettingsManager.AmbientVolume * 100f)}%";
             if (_voiceSlider != null) _voiceSlider.SetValueWithoutNotify(GameSettingsManager.VoiceVolume);
             if (_voiceValueLbl != null) _voiceValueLbl.text = $"{Mathf.RoundToInt(GameSettingsManager.VoiceVolume * 100f)}%";
             if (_shipSensSlider != null) _shipSensSlider.SetValueWithoutNotify(GameSettingsManager.SpaceShipSensitivity);

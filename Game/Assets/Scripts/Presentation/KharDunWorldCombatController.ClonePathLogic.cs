@@ -120,7 +120,8 @@ namespace PlanetDiscover.Presentation
                     RefundOtherHeroCooldowns(hero, s.SkillId, 4.0f);
                     if (_scene.HeroTransform != null)
                         FloatingDamageNumberSystem.Spawn(_scene.HeroTransform.position + Vector3.up * 2.2f, 0, DamagePopupKind.Status, true, false, "✦ -4s RECARGA!");
-                    SkillWorldVfx.GroundShockwave(new Vector3(HeroPos.x, _scene.CurrentHeroGroundY + 0.08f, HeroPos.z), 4.2f, new Color(0.32f, 0.95f, 1f), new Color(1f, 0.88f, 0.45f), 0.45f);
+                    PlanetDiscover.Presentation.Vfx.TemporalSkillsChoreographyController.Trigger(
+                        ClonePathCatalog.EtePulsoAceleracao, HeroPos, HeroPos, _scene.CurrentHeroGroundY, _scene.HeroTransform);
                     _scene.Toast("✦ Pulso de Aceleração: Haste + -4s nas recargas!");
                     return true;
                 }
@@ -141,7 +142,8 @@ namespace PlanetDiscover.Presentation
                         HealUnit(p, Mathf.Max(1, healHp / 2), _scene.PartnerTransform);
                     }
                     if (Application.isPlaying)
-                        AetherMagicArtEffect3DController.PlayQuantumOracleEffect(HeroPos, isRollback: true);
+                        PlanetDiscover.Presentation.Vfx.TemporalSkillsChoreographyController.Trigger(
+                            ClonePathCatalog.EteReversaoQuantica, HeroPos, HeroPos, _scene.CurrentHeroGroundY, _scene.HeroTransform);
                     if (_scene.HeroTransform != null)
                         FloatingDamageNumberSystem.Spawn(_scene.HeroTransform.position + Vector3.up * 2.25f, 0, DamagePopupKind.Status, true, false, $"✦ +{restoreMp} MP · REVERSÃO!");
                     _scene.Toast($"✦ Reversão Quântica: +{healHp} HP · +{restoreMp} MP · Protect & Haste!");
@@ -331,7 +333,8 @@ namespace PlanetDiscover.Presentation
                         Apply = () =>
                         {
                             if (_heroDeathTimer > 0f) return;
-                            ClonePathWorldEffectsController.SpawnEternityClockDomeVisual(center, rad, 3.2f, isUltimate: false);
+                            PlanetDiscover.Presentation.Vfx.TemporalSkillsChoreographyController.Trigger(
+                                ClonePathCatalog.EteCampoEstase, HeroPos, center, center.y, null);
                         }
                     });
                     break;
@@ -343,7 +346,8 @@ namespace PlanetDiscover.Presentation
                     Vector3 originPos = new Vector3(casterPos.x, _scene.CurrentHeroGroundY, casterPos.z);
                     float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 3.2f;
                     var slot = s;
-                    ClonePathWorldEffectsController.SpawnRealityAfterimageVisual(originPos, 0.48f);
+                    PlanetDiscover.Presentation.Vfx.TemporalSkillsChoreographyController.Trigger(
+                        ClonePathCatalog.EteDobraRealidade, originPos, targetOrCenter, targetOrCenter.y, null);
                     _pendingHits.Add(new PendingHit
                     {
                         Timer = delay + 0.32f,
@@ -380,6 +384,9 @@ namespace PlanetDiscover.Presentation
                     var spec = d;
                     Vector3 lineOrigin = new Vector3(casterPos.x, _scene.CurrentHeroGroundY, casterPos.z);
                     Vector3 lineDir = forwardDir.sqrMagnitude > 0.001f ? forwardDir.normalized : Vector3.forward;
+                    float corridorRange = spec != null && spec.RangeMeters > 0.5f ? spec.RangeMeters : 7.0f;
+                    PlanetDiscover.Presentation.Vfx.TemporalSkillsChoreographyController.Trigger(
+                        ClonePathCatalog.EteFraturaEspaco, lineOrigin, lineOrigin + lineDir * corridorRange, lineOrigin.y, null);
                     _pendingHits.Add(new PendingHit
                     {
                         Timer = delay + 0.65f,
@@ -402,6 +409,9 @@ namespace PlanetDiscover.Presentation
                                     foreach (var foe in hitList)
                                     {
                                         if (!IsAlive(foe)) continue;
+                                        var foeStatus = EnemyStatus(foe, false);
+                                        if (foeStatus != null && (MapStatusRules.Has(foeStatus.Statuses, StatusEffectType.Slow) || MapStatusRules.Has(foeStatus.Statuses, StatusEffectType.Stop)))
+                                            PlanetDiscover.Presentation.Vfx.TemporalSkillsChoreographyController.PlayStasisShatterSynergy(EnemyPos(foe));
                                         float mult = SkillPowerAgainst(slot, foe) * 0.65f;
                                         PerformHeroStrike(foe, mult, true, ElementType.Cosmic, false, slot.SkillId);
                                     }
@@ -415,18 +425,38 @@ namespace PlanetDiscover.Presentation
 
                 case ClonePathCatalog.EteJuizoEternidade:
                 {
-                    // ULTIMATE AoE ETERNO: Domo Astrolábio Gigante (7.5m) + Stop global + Haste + -6s recargas!
+                    // ULTIMATE AoE ETERNO — Colapso Eterno da Realidade:
+                    // Coreografia AAA em 4 Atos (Eclipse + Stop 3.5s/5.0s + 5 Ondas + Quebra Estase 2x + Kit Screen-Space + Haste 5s + -6s CD!)
                     var slot = s;
                     Vector3 center = targetOrCenter;
                     float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 7.5f;
-                    _scene.Toast("✦ COLAPSO DA REALIDADE ETERNA!");
+                    _scene.Toast("✦ COLAPSO ETERNO DA REALIDADE!");
+
+                    // Coleta todos os inimigos vivos dentro do raio da Ultimate + flag de Estase (Slow/Stop)
+                    var collapseTargets = new List<PlanetDiscover.Presentation.Vfx.TemporalSkillsChoreographyController.CollapseAffectedEnemy>(12);
+                    for (int ei = -1; ei < _enemies.Count; ei++)
+                    {
+                        var foe = ei < 0 ? _boss : _enemies[ei];
+                        if (!IsAlive(foe) || IsCharmedEnemy(foe)) continue;
+                        Vector3 ep = EnemyPos(foe);
+                        if (FlatDist(center, ep) <= rad + 0.6f)
+                        {
+                            var st = EnemyStatus(foe, false);
+                            bool inStasis = st != null && (MapStatusRules.Has(st.Statuses, StatusEffectType.Slow) || MapStatusRules.Has(st.Statuses, StatusEffectType.Stop));
+                            collapseTargets.Add(new PlanetDiscover.Presentation.Vfx.TemporalSkillsChoreographyController.CollapseAffectedEnemy(
+                                foe.T, ep, inStasis, inStasis ? 5.0f : 3.5f));
+                        }
+                    }
+
+                    PlanetDiscover.Presentation.Vfx.TemporalSkillsChoreographyController.TriggerEternalCollapse(
+                        casterPos, center, rad, _scene.CurrentHeroGroundY, _scene.HeroTransform, collapseTargets);
+
                     _pendingHits.Add(new PendingHit
                     {
                         Timer = delay,
                         Apply = () =>
                         {
                             if (_heroDeathTimer > 0f) return;
-                            ClonePathWorldEffectsController.SpawnEternityClockDomeVisual(center, rad, 4.2f, isUltimate: true);
                             HD2DCameraRig.TriggerGlobalMicroShake(0.58f, 0.38f);
                             var hero = Hero;
                             if (hero != null)

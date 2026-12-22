@@ -653,11 +653,14 @@ namespace PlanetDiscover.Presentation
             Material cliffMat = CreateCavernRockAccentMaterial(isCenarioB);
 
             // Espaça formações de obsidiana com veios cristalinos ao longo dos paredões expostos (quebra silhueta reta!)
-            int step = width > 100 ? 5 : 4;
+            // No Cenário C, mantém a Cidade do Koor e o corredor de entrada 100% limpos (sem blocos rochosos aleatórios).
+            int step = width > 100 ? 8 : 4;
+            float spawnChance = isCenarioB ? 0.66f : 0.38f;
             for (int x = 2; x < width - 2; x += step)
             for (int y = 2; y < height - 2; y += step)
             {
                 if (!isWall[x, y]) continue;
+                if (!isCenarioB && x >= 143 && y >= 26 && y <= 57) continue;
                 bool nearWalkable = false;
                 for (int dx = -2; dx <= 2 && !nearWalkable; dx++)
                 for (int dy = -2; dy <= 2 && !nearWalkable; dy++)
@@ -667,7 +670,7 @@ namespace PlanetDiscover.Presentation
                         nearWalkable = true;
                 }
                 if (!nearWalkable) continue;
-                if (Hash01(x, y, 503) > 0.66f) continue;
+                if (Hash01(x, y, 503) > spawnChance) continue;
 
                 bool solidCore = isWall[x - 1, y] && isWall[x + 1, y] && isWall[x, y - 1] && isWall[x, y + 1];
                 if (!solidCore) continue;
@@ -827,8 +830,8 @@ namespace PlanetDiscover.Presentation
             // Neblina atmosférica profunda com contraste 3-tons (rocha violeta-índigo × névoa esmeralda × tochas âmbar)
             Color deepCavernFog = isCenarioB
                 ? new Color(0.056f, 0.068f, 0.140f, 1f)
-                : new Color(0.072f, 0.048f, 0.104f, 1f);
-            float targetFogDensity = isCenarioB ? 0.0038f : 0.0032f;
+                : new Color(0.068f, 0.058f, 0.106f, 1f);
+            float targetFogDensity = isCenarioB ? 0.0038f : 0.0025f;
 
             // Recalibra também o KharDunZoneAtmosphere (se existir na cena) para manter leitura cristalina
             // e aplicar SplitToning 3-tons (sombras índigo-violeta + realces esmeralda-dourados)
@@ -847,22 +850,22 @@ namespace PlanetDiscover.Presentation
                     var k = zoneAtmo.Keys[i];
                     k.FogDensity = Mathf.Min(k.FogDensity, targetFogDensity + 0.0008f);
                     k.FogColor = Color.Lerp(k.FogColor, deepCavernFog, 0.65f);
-                    k.SunIntensity = Mathf.Max(k.SunIntensity, isCenarioB ? 1.05f : 1.08f);
-                    k.SunShadowStrength = Mathf.Min(k.SunShadowStrength, 0.68f);
+                    k.SunIntensity = Mathf.Max(k.SunIntensity, isCenarioB ? 1.05f : 1.24f);
+                    k.SunShadowStrength = Mathf.Min(k.SunShadowStrength, isCenarioB ? 0.68f : 0.56f);
                     k.AmbientSky = new Color(
-                        Mathf.Max(k.AmbientSky.r, isCenarioB ? 0.30f : 0.36f),
-                        Mathf.Max(k.AmbientSky.g, isCenarioB ? 0.34f : 0.28f),
-                        Mathf.Max(k.AmbientSky.b, isCenarioB ? 0.54f : 0.48f),
+                        Mathf.Max(k.AmbientSky.r, isCenarioB ? 0.30f : 0.44f),
+                        Mathf.Max(k.AmbientSky.g, isCenarioB ? 0.34f : 0.40f),
+                        Mathf.Max(k.AmbientSky.b, isCenarioB ? 0.54f : 0.56f),
                         1f);
                     k.AmbientEquator = new Color(
-                        Mathf.Max(k.AmbientEquator.r, isCenarioB ? 0.23f : 0.27f),
-                        Mathf.Max(k.AmbientEquator.g, isCenarioB ? 0.26f : 0.21f),
-                        Mathf.Max(k.AmbientEquator.b, isCenarioB ? 0.40f : 0.36f),
+                        Mathf.Max(k.AmbientEquator.r, isCenarioB ? 0.23f : 0.33f),
+                        Mathf.Max(k.AmbientEquator.g, isCenarioB ? 0.26f : 0.30f),
+                        Mathf.Max(k.AmbientEquator.b, isCenarioB ? 0.40f : 0.44f),
                         1f);
                     k.AmbientGround = new Color(
-                        Mathf.Max(k.AmbientGround.r, isCenarioB ? 0.14f : 0.16f),
-                        Mathf.Max(k.AmbientGround.g, isCenarioB ? 0.15f : 0.12f),
-                        Mathf.Max(k.AmbientGround.b, isCenarioB ? 0.24f : 0.22f),
+                        Mathf.Max(k.AmbientGround.r, isCenarioB ? 0.14f : 0.21f),
+                        Mathf.Max(k.AmbientGround.g, isCenarioB ? 0.15f : 0.19f),
+                        Mathf.Max(k.AmbientGround.b, isCenarioB ? 0.24f : 0.29f),
                         1f);
                     k.Contrast = Mathf.Max(k.Contrast, 6f);
                     k.Saturation = Mathf.Max(k.Saturation, 5f);
@@ -907,13 +910,13 @@ namespace PlanetDiscover.Presentation
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = isCenarioB
                 ? new Color(0.30f, 0.34f, 0.54f)
-                : new Color(0.36f, 0.28f, 0.48f);
+                : new Color(0.44f, 0.40f, 0.56f);
             RenderSettings.ambientEquatorColor = isCenarioB
                 ? new Color(0.23f, 0.26f, 0.40f)
-                : new Color(0.27f, 0.21f, 0.36f);
+                : new Color(0.33f, 0.30f, 0.44f);
             RenderSettings.ambientGroundColor = isCenarioB
                 ? new Color(0.14f, 0.15f, 0.24f)
-                : new Color(0.16f, 0.12f, 0.22f);
+                : new Color(0.21f, 0.19f, 0.29f);
 
             Camera cam = runtime.TacticalCamera != null ? runtime.TacticalCamera : Camera.main;
             if (cam != null)
@@ -985,10 +988,10 @@ namespace PlanetDiscover.Presentation
                 mat.EnableKeyword("_NORMALMAP");
             }
 
-            // Tom rochoso mineral com matiz ardósia-violeta sutil para destacar as fendas, névoas esmeralda e tochas quentes
+            // Tom rochoso mineral com leitura limpa (sem paredes pretas opacas engolindo o cenário)
             Color tint = isCenarioB
                 ? new Color(0.82f, 0.86f, 1.00f, 1f)
-                : new Color(0.88f, 0.80f, 0.96f, 1f);
+                : new Color(0.95f, 0.90f, 1.00f, 1f);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", tint);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.36f);

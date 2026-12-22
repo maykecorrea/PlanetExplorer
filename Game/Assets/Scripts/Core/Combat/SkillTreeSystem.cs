@@ -2010,9 +2010,11 @@ namespace PlanetDiscover.Core.Combat
             string raw = LocalizationCatalog.IsPortuguese(language)
                 ? (node.DescriptionPt ?? node.DescriptionEn ?? "")
                 : (node.DescriptionEn ?? node.DescriptionPt ?? "");
+            if (SkillPlayerTooltipText.HasText(node.SkillId))
+                return SkillPlayerTooltipText.Describe(node.SkillId, raw, language);
             if (!LocalizationCatalog.IsPortuguese(language))
                 raw = LocalizationCatalog.TranslateText(raw, language);
-            return raw ?? string.Empty;
+            return SkillPlayerTooltipText.CleanFallback(raw ?? string.Empty);
         }
 
         /// <summary>

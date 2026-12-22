@@ -89,7 +89,10 @@ namespace PlanetDiscover.Presentation.Party
         /// <summary>O diretor move o parceiro (o seguir antigo do controlador de cena fica desligado).</summary>
         public bool OwnsPartnerMovement =>
             Scene != null && Scene.PartnerTransform != null && Scene.PartnerTransform.gameObject.activeInHierarchy
-            && IsValeriusInParty && HasActiveCompanionInSquad && Scene.IsActorActiveInParty(Scene.PartnerTransform);
+            // Antes exigia o Valerius no grupo: com só o Kael/Aelira de companheiro (parceiro de mundo antes do Valerius entrar),
+            // ou depois do [TAB] quando o corpo de parceiro passa a ser o do avatar/antigo líder, ninguém levava o parceiro
+            // até o alvo de combate e ele só seguia o herói sem lutar. Basta o corpo de parceiro ser um membro ativo da party.
+            && HasActiveCompanionInSquad && Scene.IsActorActiveInParty(Scene.PartnerTransform);
         public bool IsValeriusInParty => Progress != null && Progress.IsPartyMember(PartyCompanionIds.ValeriusKorr);
 
         private GameSession Session => Scene != null ? Scene.Session : null;
@@ -945,6 +948,14 @@ namespace PlanetDiscover.Presentation.Party
 
             // Encara a direção do passo; parado, encara o mesmo lado do herói (ou o alvo em combate)
             Vector3 face = vel.sqrMagnitude > 0.05f ? vel : (combat ? goal - partner.position : hero.forward);
+            // Parado em combate: encara o INIMIGO escolhido (o ponto de flanqueio fica ao lado do corpo e não diz para onde olhar).
+            if (combat && vel.sqrMagnitude <= 0.05f && Scene.WorldCombat != null
+                && Scene.WorldCombat.TryGetPartnerCombatTargetPos(out Vector3 combatTargetPos))
+            {
+                Vector3 toTarget = combatTargetPos - partner.position;
+                toTarget.y = 0f;
+                if (toTarget.sqrMagnitude > 0.0001f) face = toTarget;
+            }
             face.y = 0f;
             if (face.sqrMagnitude > 0.0001f)
                 partner.rotation = Quaternion.Slerp(partner.rotation, Quaternion.LookRotation(face.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));

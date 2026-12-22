@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
@@ -31,6 +32,7 @@ namespace PlanetDiscover.Presentation
     {
         private const string KeyMusicVol = "PD_Set_MusicVol";
         private const string KeySfxVol = "PD_Set_SfxVol";
+        public const string KeyAmbientVol = "PD_Set_AmbientVol";
         public const string KeyVoiceVol = VoiceLineService.VoiceVolumePrefKey;
         private const string KeyShadows = "PD_Set_Shadows";
         private const string KeySuperHd = "PD_Set_SuperHD";
@@ -58,6 +60,9 @@ namespace PlanetDiscover.Presentation
 
         public static float MusicVolume { get; private set; } = 0.80f;
         public static float SfxVolume { get; private set; } = 0.90f;
+        /// <summary>Volume independente do canal Ambiente (vento, deserto, fogueira, caverna, chuva, loops de bioma/espaço).</summary>
+        public static float AmbientVolume { get; private set; } = 0.90f;
+        private static readonly HashSet<AudioSource> AmbientSources = new HashSet<AudioSource>();
         public static float VoiceVolume { get; private set; } = VoiceLineService.DefaultVoiceVolume;
         public static bool ShadowsEnabled { get; private set; } = true;
         public static bool SuperHdEnabled { get; private set; } = true;
@@ -137,6 +142,7 @@ namespace PlanetDiscover.Presentation
             _loaded = true;
             MusicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeyMusicVol, 0.80f));
             SfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeySfxVol, 0.90f));
+            AmbientVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeyAmbientVol, 0.90f));
             VoiceVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeyVoiceVol, VoiceLineService.DefaultVoiceVolume));
             ShadowsEnabled = PlayerPrefs.GetInt(KeyShadows, 1) != 0;
             SuperHdEnabled = PlayerPrefs.GetInt(KeySuperHd, 1) != 0;
@@ -298,6 +304,7 @@ namespace PlanetDiscover.Presentation
             EnsureLoaded();
             MusicVolume = 0.80f;
             SfxVolume = 0.90f;
+            AmbientVolume = 0.90f;
             VoiceVolume = VoiceLineService.DefaultVoiceVolume;
             ShadowsEnabled = true;
             SuperHdEnabled = true;
@@ -314,6 +321,7 @@ namespace PlanetDiscover.Presentation
             CurrentLanguage = GameLanguage.BR;
             PlayerPrefs.SetFloat(KeyMusicVol, MusicVolume);
             PlayerPrefs.SetFloat(KeySfxVol, SfxVolume);
+            PlayerPrefs.SetFloat(KeyAmbientVol, AmbientVolume);
             PlayerPrefs.SetFloat(KeyVoiceVol, VoiceVolume);
             PlayerPrefs.SetInt(KeyShadows, 1);
             PlayerPrefs.SetInt(KeySuperHd, 1);
@@ -401,6 +409,26 @@ namespace PlanetDiscover.Presentation
             PlayerPrefs.SetFloat(KeySfxVol, SfxVolume);
             ApplyAudio();
             OnSettingsChanged?.Invoke();
+        }
+
+        public static void SetAmbientVolume(float value)
+        {
+            EnsureLoaded();
+            AmbientVolume = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(KeyAmbientVol, AmbientVolume);
+            ApplyAudio();
+            OnSettingsChanged?.Invoke();
+        }
+
+        /// <summary>Marca um AudioSource como som de ambiente: o ApplyAll não o sobrescreve; o dono aplica AmbientVolume.</summary>
+        public static void RegisterAmbientSource(AudioSource src)
+        {
+            if (src != null) AmbientSources.Add(src);
+        }
+
+        public static void UnregisterAmbientSource(AudioSource src)
+        {
+            if (src != null) AmbientSources.Remove(src);
         }
 
         public static void SetVoiceVolume(float value)
@@ -524,7 +552,7 @@ namespace PlanetDiscover.Presentation
 
         private static void ApplyAudio()
         {
-            float master = Mathf.Max(MusicVolume, Mathf.Max(SfxVolume, VoiceVolume));
+            float master = Mathf.Max(AmbientVolume, Mathf.Max(MusicVolume, Mathf.Max(SfxVolume, VoiceVolume)));
             // Cada canal (BGM, SFX, Vozes) aplica seu próprio volume 0..1; evitar atenuação quadrática no Listener.
             AudioListener.volume = master > 0.001f ? 1f : 0f;
 
@@ -537,6 +565,9 @@ namespace PlanetDiscover.Presentation
                 if (audioMgr != null && audioMgr.IsManagedSource(src))
                     continue;
                 if (src.name != null && src.name.StartsWith("SFXLoop_", StringComparison.Ordinal))
+                    continue;
+                AmbientSources.RemoveWhere(a => a == null);
+                if (AmbientSources.Contains(src))
                     continue;
                 var voiceSvc = src.GetComponent<VoiceLineService>();
                 if (voiceSvc != null)

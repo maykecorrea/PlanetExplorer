@@ -296,6 +296,15 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>Posição do inimigo que a IA do parceiro escolheu (para o corpo encarar o alvo parado em combate).</summary>
+        public bool TryGetPartnerCombatTargetPos(out Vector3 targetPos)
+        {
+            targetPos = Vector3.zero;
+            if (_partnerTarget == null || !IsAlive(_partnerTarget)) return false;
+            targetPos = EnemyPos(_partnerTarget);
+            return true;
+        }
+
         /// <summary>Alvo atual escolhido pela IA do parceiro (null = só acompanhando).</summary>
         private WorldEnemy SelectPartnerTarget(Vector3 partnerPos)
         {

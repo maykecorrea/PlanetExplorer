@@ -669,7 +669,9 @@ namespace PlanetDiscover.Presentation.UI
         {
             EnsureBuilt();
             string resolvedIdleProfile = profileOrClassId;
-            string classIdleFromUnit = unit != null
+            bool customAvatarStageModel = !string.IsNullOrEmpty(characterResourcePath)
+                && characterResourcePath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0;
+            string classIdleFromUnit = (unit != null && !customAvatarStageModel)
                 ? CharacterIdlePersonalityCatalog.ResolveUniqueClassIdleId(unit.ArcanaClassId)
                 : null;
             if (!string.IsNullOrEmpty(classIdleFromUnit))
@@ -739,7 +741,7 @@ namespace PlanetDiscover.Presentation.UI
                 anim.ApplyProfile(
                     !string.IsNullOrEmpty(profileOrClassId) ? profileOrClassId : _activeProfileId,
                     combatStance: false,
-                    preferredIdleClipOverride: ShowcaseIdleClipFor(_activeProfileId));
+                    preferredIdleClipOverride: customAvatarStageModel ? CustomAvatarStageRelaxedClip() : ShowcaseIdleClipFor(_activeProfileId));
                 if (_weaponController != null)
                 {
                     bool hasShield = ShowWeaponsOnStage
@@ -754,7 +756,7 @@ namespace PlanetDiscover.Presentation.UI
                             : WeaponMotionStyle.UnarmedOrFist,
                         refreshCurrentClip: false);
                 }
-                PlayShowcaseIdle(anim, 0.25f);
+                PlayStageIdleForCurrentModel(anim, 0.25f);
             }
             EvaluateHeroPoseForShowcase();
             FrameCameraOnHero();
@@ -880,10 +882,11 @@ namespace PlanetDiscover.Presentation.UI
                             : WeaponMotionStyle.UnarmedOrFist,
                         refreshCurrentClip: false);
                 }
+                string expectedStageIdle = IsCustomAvatarStageModel ? CustomAvatarStageRelaxedClip() : ShowcaseIdleClipFor(_activeProfileId);
                 if (anim.CurrentState == HeroMotionState.IdleOrStop &&
-                    !string.Equals(anim.ActiveClipResourceName, ShowcaseIdleClipFor(_activeProfileId), StringComparison.OrdinalIgnoreCase))
+                    !string.Equals(anim.ActiveClipResourceName, expectedStageIdle, StringComparison.OrdinalIgnoreCase))
                 {
-                    PlayShowcaseIdle(anim, 0.1f);
+                    PlayStageIdleForCurrentModel(anim, 0.1f);
                 }
             }
 
@@ -894,6 +897,40 @@ namespace PlanetDiscover.Presentation.UI
                 if (!Application.isPlaying || !_stageVisible)
                     RenderSingleFrame();
             }
+        }
+
+        /// <summary>True quando o modelo do palco é um corpo de Avatar Customizado (Avatar_M01..M07 / Avatar_F01..F07).</summary>
+        private bool IsCustomAvatarStageModel =>
+            !string.IsNullOrEmpty(_activeModelResourcePath)
+            && _activeModelResourcePath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        /// <summary>Idle relaxado do gênero para o corpo customizado do palco (braços retos para baixo).</summary>
+        private string CustomAvatarStageRelaxedClip()
+        {
+            bool female = _activeModelResourcePath.IndexOf("Avatar_F", StringComparison.OrdinalIgnoreCase) >= 0;
+            return female ? CharacterIdlePersonalityCatalog.IdleParadoFeminino : CharacterIdlePersonalityCatalog.UnarmedIdle;
+        }
+
+        /// <summary>
+        /// Palco 3D (Equipamento / Ficha / Inspeção / Criação): corpo customizado fica no idle relaxado do gênero,
+        /// nunca na postura autorada da classe (ex.: Idle_Authored_sucateiro com o braço direito dobrado).
+        /// </summary>
+        private void PlayCustomAvatarRelaxedStageIdle(HeroAnimationController anim, float initialPoseSeconds)
+        {
+            anim.AutoSyncArcanaClassFromSession = false;
+            anim.BypassStanceYawCorrection = true;
+            var driver = _heroInstance != null ? _heroInstance.GetComponent<CharacterIdlePersonalityDriver>() : null;
+            if (driver != null) driver.enabled = false;
+            anim.PlayMenuShowcaseIdle(CustomAvatarStageRelaxedClip(), initialPoseSeconds);
+        }
+
+        /// <summary>Idle do palco: corpo customizado = relaxado do gênero; demais personagens = postura do perfil.</summary>
+        private void PlayStageIdleForCurrentModel(HeroAnimationController anim, float initialPoseSeconds)
+        {
+            if (IsCustomAvatarStageModel)
+                PlayCustomAvatarRelaxedStageIdle(anim, initialPoseSeconds);
+            else
+                PlayShowcaseIdle(anim, initialPoseSeconds);
         }
 
         /// <summary>Fallback heroico limpo do palco (evita Idle_Parado_Masculino que estica os braços para frente/lados no frame 173).</summary>
@@ -956,7 +993,7 @@ namespace PlanetDiscover.Presentation.UI
                 anim.AutoSyncArcanaClassFromSession = false;
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
-                PlayShowcaseIdle(anim, 0.25f);
+                PlayStageIdleForCurrentModel(anim, 0.25f);
             }
             EvaluateHeroPoseForShowcase();
             FrameCameraOnHero();
@@ -1080,12 +1117,15 @@ namespace PlanetDiscover.Presentation.UI
                     modelPath = data.IsFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base";
             }
 
-            // Prioriza a postura idle única da classe escolhida para diferenciar visualmente cada arquétipo já na criação!
-            string classIdleId = CharacterIdlePersonalityCatalog.ResolveUniqueClassIdleId(classId);
+            // Tela de Criação de Personagem: o avatar (M01..M07 / F01..F07) fica SEMPRE no idle natural relaxado
+            // por gênero, com os dois braços soltos ao lado do corpo. A postura autorada da classe (ex.:
+            // Idle_Authored_sucateiro, com o braço direito dobrado e a mão no quadril) NÃO é usada aqui —
+            // ela continua valendo para o personagem em jogo e nos demais palcos.
             string avatarIdleId = CharacterIdlePersonalityCatalog.ResolveId(data.BodyPresetId);
-            _activeProfileId = !string.IsNullOrEmpty(classIdleId)
-                ? classIdleId
-                : (!string.IsNullOrEmpty(avatarIdleId) ? avatarIdleId : classId);
+            _activeProfileId = !string.IsNullOrEmpty(avatarIdleId) ? avatarIdleId : classId;
+            string creationIdleClip = data.IsFemale
+                ? CharacterIdlePersonalityCatalog.IdleParadoFeminino
+                : CharacterIdlePersonalityCatalog.UnarmedIdle;
             SpawnHeroInstanceInternal(modelPath);
 
             // Regra inviolável de vitrine: sempre desarmada (ShowWeaponsOnStage = false + ClearWeapons)
@@ -1105,9 +1145,12 @@ namespace PlanetDiscover.Presentation.UI
                 anim.ApplyProfile(
                     classId,
                     combatStance: false,
-                    preferredIdleClipOverride: ShowcaseIdleClipFor(_activeProfileId));
+                    preferredIdleClipOverride: creationIdleClip);
                 anim.ApplyWeaponMotionStyle(WeaponMotionStyle.UnarmedOrFist, refreshCurrentClip: false);
-                PlayShowcaseIdle(anim, 0.25f);
+                // Sem PlayPersonalityIdle: nenhum driver de personalidade/classe reescreve a pose do avatar na criação.
+                var creationIdleDriver = _heroInstance.GetComponent<CharacterIdlePersonalityDriver>();
+                if (creationIdleDriver != null) creationIdleDriver.enabled = false;
+                anim.PlayMenuShowcaseIdle(creationIdleClip, 0.25f);
             }
 
             EvaluateHeroPoseForShowcase();
