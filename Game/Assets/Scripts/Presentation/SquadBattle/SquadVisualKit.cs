@@ -32,6 +32,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public const string TnRtsNexusCorePath = "Models/TerraNova/tn_rts_nexus_core";
         public const string TnRtsTurretPylonPath = "Models/TerraNova/tn_rts_turret_pylon";
         public const string TnRtsArchonBastionPath = "Models/TerraNova/tn_rts_archon_bastion";
+        public const string TnColonyBeaconPath = "Models/TerraNova/tn_colony_beacon";
+        public const string TnCollectorRigPath = "Models/TerraNova/tn_collector_rig";
+        public const string TnBasePadPath = "Models/TerraNova/tn_base_pad";
+        public const string TnMagneticOrePodPath = "Models/TerraNova/tn_magnetic_ore_pod";
+        public const string TnAscensionPillarPath = "Models/TerraNova/tn_rts_ascension_pillar";
+        public const string TnBuildGhostHoloPath = "Models/TerraNova/tn_build_ghost_holo";
+        public const string HangarShipForgePath = "Models/Hangar/Props/hangar_ship_forge";
 
         public static Shader LitShader
         {
@@ -338,13 +345,30 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadCatalog.ExpMain:
                 case SquadCatalog.VoidMain:
                     return TnRtsNexusCorePath;
+                case SquadCatalog.ExpBarracks:
+                case SquadCatalog.VoidBarracks:
+                    return TnRtsArchonBastionPath;
                 case SquadCatalog.ExpTower:
                 case SquadCatalog.VoidTower:
+                    return TnRtsTurretPylonPath;
                 case SquadCatalog.ExpSupply:
                 case SquadCatalog.VoidSupply:
+                    return TnColonyBeaconPath;
+                case SquadCatalog.ExpForge:
+                case SquadCatalog.VoidForge:
+                    return HangarShipForgePath;
                 case SquadCatalog.ExpSanctum:
                 case SquadCatalog.VoidSanctum:
-                    return TnRtsTurretPylonPath;
+                    return TnAscensionPillarPath;
+                case SquadConquestCatalog.ExpMineRefinery:
+                case SquadConquestCatalog.VoidMineExtractor:
+                    return TnCollectorRigPath;
+                case SquadConquestCatalog.ExpShipHangar:
+                case SquadConquestCatalog.VoidShipyard:
+                    return TnBasePadPath;
+                case SquadConquestCatalog.ExpMonsterDen:
+                case SquadConquestCatalog.VoidMonsterPit:
+                    return TnMagneticOrePodPath;
                 default:
                     return TnRtsArchonBastionPath;
             }

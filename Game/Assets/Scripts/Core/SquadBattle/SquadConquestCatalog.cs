@@ -969,7 +969,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 expMain.NamePt = "Cidadela Soberana ANU";
                 expMain.StructureBranch = SquadStructureBranch.Citadel;
                 expMain.ModelPath = "Models/AureaNexo/Macro/building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire";
-                expMain.FallbackModelPath = "Models/Stage01Props/base_sovereign_citadel";
+                expMain.FallbackModelPath = "Models/TerraNova/tn_rts_nexus_core";
                 expMain.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel";
                 expMain.Trains = new[] { SquadCatalog.ExpWorker, ExpWorkerDrone, ExpWorkerGolem };
                 expMain.AttackDamage = 24;
@@ -985,7 +985,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 expBarracks.StructureBranch = SquadStructureBranch.GroundBarracks;
                 expBarracks.SpawnsAutoWaves = true;
                 expBarracks.ModelPath = "Models/AureaNexo/Buildings/building_conclave_citadel_north";
-                expBarracks.FallbackModelPath = "Models/Stage01Props/prop_cyberpunk_platform";
+                expBarracks.FallbackModelPath = "Models/TerraNova/tn_rts_archon_bastion";
                 expBarracks.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_barracks_classes";
                 var trains = new List<string>(expBarracks.Trains);
                 foreach (var u in _anuGroundClasses) if (!trains.Contains(u.Id)) trains.Add(u.Id);
@@ -998,7 +998,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 expForge.NamePt = "Forja Hidro-Éter ANU";
                 expForge.ModelPath = "Models/AureaNexo/Buildings/building_hydro_aether_forge";
-                expForge.FallbackModelPath = "Models/Stage01Props/base_warp_crucible";
+                expForge.FallbackModelPath = "Models/Hangar/Props/hangar_ship_forge";
                 expForge.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_barracks_classes";
             }
 
@@ -1007,7 +1007,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 expSanctum.NamePt = "Liceu Astral ANU";
                 expSanctum.ModelPath = "Models/AureaNexo/Macro/building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome";
-                expSanctum.FallbackModelPath = "Models/AureaNexo/Buildings/building_astral_lyceum_rotunda_dome";
+                expSanctum.FallbackModelPath = "Models/TerraNova/tn_rts_ascension_pillar";
                 expSanctum.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel";
             }
 
@@ -1016,7 +1016,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 expSupply.NamePt = "Obelisco de Éter ANU";
                 expSupply.ModelPath = "Models/AureaNexo/Macro/prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire";
-                expSupply.FallbackModelPath = "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk";
+                expSupply.FallbackModelPath = "Models/TerraNova/tn_colony_beacon";
                 expSupply.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_anu_citadel";
             }
 
@@ -1028,7 +1028,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 expTower.StructureBranch = SquadStructureBranch.Tower;
                 expTower.CanAttackAir = true;
                 expTower.ModelPath = "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk";
-                expTower.FallbackModelPath = "Models/Stage01Props/base_warp_crucible";
+                expTower.FallbackModelPath = "Models/TerraNova/tn_rts_turret_pylon";
                 expTower.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_tower_upgrade";
             }
 
@@ -1043,7 +1043,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 MaxHp = 1350, Armor = 5, FootprintTiles = 3, CostMinerals = 180, CostMetals = 60, BuildSeconds = 36f,
                 SpawnsAutoWaves = true, Trains = anuMonIds.ToArray(), SightRange = 12f,
                 ModelPath = "Models/Stage01Props/base_cosmic_bonsai",
-                FallbackModelPath = "Models/AureaNexo/Buildings/building_cosmic_apothecary_house1",
+                FallbackModelPath = "Models/TerraNova/tn_magnetic_ore_pod",
                 ModelHeight = 6.5f, IconKey = "icon_mod_monster_den",
                 ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_monster_den", XpValue = 110
             });
@@ -1058,7 +1058,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 MaxHp = 1450, Armor = 5, FootprintTiles = 3, CostMinerals = 210, CostMetals = 110, BuildSeconds = 40f,
                 SpawnsAutoWaves = true, Trains = anuShipIds.ToArray(), SightRange = 13f,
                 ModelPath = "Models/Stage01Props/base_hangar_crown",
-                FallbackModelPath = "Models/AureaNexo/Macro/building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof",
+                FallbackModelPath = "Models/TerraNova/tn_base_pad",
                 ModelHeight = 7.2f, IconKey = "icon_mod_ship_hangar",
                 ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_ship_hangar", XpValue = 125
             });
@@ -1072,7 +1072,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 IsDropoff = true, SupplyProvided = 4, Trains = new[] { SquadCatalog.ExpWorker, ExpWorkerDrone, ExpWorkerGolem },
                 SightRange = 12f,
                 ModelPath = "Models/Stage01Props/base_singularity_mine",
-                FallbackModelPath = "Models/Stage01Props/base_singularity_pad",
+                FallbackModelPath = "Models/TerraNova/tn_collector_rig",
                 ModelHeight = 6.2f, IconKey = "icon_mod_harvester_mine",
                 ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_harvester_mine", XpValue = 95
             });
@@ -1111,7 +1111,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 voidAltar.StructureBranch = SquadStructureBranch.GeneralAltar;
                 voidAltar.RevivesHeroes = true;
                 voidAltar.ModelPath = "Models/ArchonBase/archon_generals_altar";
-                voidAltar.FallbackModelPath = "Models/TerraNova/tn_rts_archon_bastion";
+                voidAltar.FallbackModelPath = "Models/SpaceProps/space_sanctum_altar";
                 voidAltar.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel";
             }
 
@@ -1120,7 +1120,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 voidObelisk.NamePt = "Obelisco de Guerra Arconde";
                 voidObelisk.ModelPath = "Models/ArchonBase/archon_war_obelisk";
-                voidObelisk.FallbackModelPath = "Models/TerraNova/tn_rts_turret_pylon";
+                voidObelisk.FallbackModelPath = "Models/SpaceProps/space_sanctum_crystal_pillar";
                 voidObelisk.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel";
             }
 
@@ -1129,7 +1129,7 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 voidPylon.NamePt = "Pilar de Sifão do Vazio";
                 voidPylon.ModelPath = "Models/ArchonBase/archon_void_pylon";
-                voidPylon.FallbackModelPath = "Models/TerraNova/tn_rts_turret_pylon";
+                voidPylon.FallbackModelPath = "Models/SpaceProps/space_colony_beacon";
                 voidPylon.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel";
             }
 
@@ -1141,7 +1141,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 voidTower.StructureBranch = SquadStructureBranch.Tower;
                 voidTower.CanAttackAir = true;
                 voidTower.ModelPath = "Models/ArchonBase/archon_crimson_spire_tower";
-                voidTower.FallbackModelPath = "Models/TerraNova/tn_rts_turret_pylon";
+                voidTower.FallbackModelPath = "Models/SpaceProps/space_orbital_turret";
                 voidTower.ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel";
             }
 
@@ -1155,7 +1155,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 MaxHp = 1350, Armor = 5, FootprintTiles = 3, CostMinerals = 180, CostMetals = 60, BuildSeconds = 36f,
                 SpawnsAutoWaves = true, Trains = arcMonIds.ToArray(), SightRange = 12f,
                 ModelPath = "Models/ArchonBase/archon_monster_abyss_pit",
-                FallbackModelPath = "Models/TerraNova/tn_rts_archon_bastion",
+                FallbackModelPath = "Models/TerraNova/tn_magnetic_ore_pod",
                 ModelHeight = 6.5f, IconKey = "icon_mod_archon_citadel",
                 ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel", XpValue = 110
             });
@@ -1170,7 +1170,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 MaxHp = 1450, Armor = 5, FootprintTiles = 3, CostMinerals = 210, CostMetals = 110, BuildSeconds = 40f,
                 SpawnsAutoWaves = true, Trains = arcShipIds.ToArray(), SightRange = 13f,
                 ModelPath = "Models/ArchonBase/archon_starship_dock",
-                FallbackModelPath = "Models/TerraNova/tn_rts_archon_bastion",
+                FallbackModelPath = "Models/SpaceProps/space_sanctum_platform",
                 ModelHeight = 7.4f, IconKey = "icon_mod_archon_citadel",
                 ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel", XpValue = 125
             });
@@ -1183,7 +1183,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 MaxHp = 1150, Armor = 5, FootprintTiles = 3, CostMinerals = 160, CostMetals = 40, BuildSeconds = 28f,
                 IsDropoff = true, SupplyProvided = 4, Trains = new[] { SquadCatalog.VoidWorker },
                 SightRange = 12f, ModelPath = "Models/ArchonBase/archon_dark_extractor",
-                FallbackModelPath = "Models/TerraNova/tn_rts_archon_bastion",
+                FallbackModelPath = "Models/SpaceProps/space_quantum_siphon",
                 ModelHeight = 6.2f, IconKey = "icon_mod_archon_citadel",
                 ThumbnailPath = "Textures/UI/PlanetaryConquest/Modules/icon_mod_archon_citadel", XpValue = 95
             });

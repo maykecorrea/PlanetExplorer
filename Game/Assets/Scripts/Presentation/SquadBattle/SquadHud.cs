@@ -363,7 +363,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             _minerals.text = "◆ Cristais  " + minerals;
             _metals.text = "Metal  " + metals;
-            _supply.text = "Suprimento  " + supplyUsed + "/" + supplyCap;
+            _supply.text = "População  " + supplyUsed + "/" + supplyCap;
             _supply.color = supplyUsed >= supplyCap ? new Color(1f, 0.4f, 0.4f) : Color.white;
             int s = Mathf.FloorToInt(seconds);
             _clock.text = (s / 60).ToString("00") + ":" + (s % 60).ToString("00");
@@ -538,7 +538,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public bool IsPointerOverHud(Vector2 screen)
         {
-            foreach (var rt in new[] { "BottomBar", "TopBar", "ConquestBar", "Modal", "Hero0", "Hero1", "Hero2", "Tooltip" })
+            foreach (var rt in new[] { "BottomBar", "TopBar", "ConquestBar", "Modal", "Hero0", "Hero1", "Hero2", "Tooltip", "TerraNovaRtsOverlay/TerraNovaRtsDock", "TerraNovaRtsOverlay/TerraNovaBuildStrip" })
             {
                 var t = Root.Find(rt) as RectTransform;
                 if (t == null || !t.gameObject.activeInHierarchy) continue;

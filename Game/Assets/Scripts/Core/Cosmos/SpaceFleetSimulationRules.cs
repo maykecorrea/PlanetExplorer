@@ -80,6 +80,18 @@ namespace PlanetDiscover.Core.Cosmos
         public const float EscortDomeRadiusMeters = 360f;
         public const float SeparationRadiusMeters = 40f;
         public const float BreakOffRadiusMeters = 95f;
+
+        // DS-224: dogfight legível — hostis mais lentos e mais resistentes; corridas de ataque retas + curvas amplas de retorno.
+        /// <summary>Multiplicador de velocidade de cruzeiro das naves hostis (≈ -38%).</summary>
+        public const float HostileSpeedMultiplier = 0.62f;
+        /// <summary>Multiplicador de casco das naves hostis (+90%).</summary>
+        public const float HostileHullMultiplier = 1.90f;
+        /// <summary>Multiplicador de taxa de giro das naves hostis (curvas mais amplas, raio maior).</summary>
+        public const float HostileTurnRateMultiplier = 0.42f;
+        /// <summary>Distância do alvo a partir da qual a curva ampla de retorno termina e começa nova corrida reta.</summary>
+        public const float WideTurnReengageDistanceMeters = 330f;
+        /// <summary>Duração máxima de segurança de uma curva ampla (s).</summary>
+        public const float WideTurnMaxSeconds = 7.5f;
         public const float FireConeMinCos = 0.951f; // ~18 graus
         public const float MothershipSupremacyWeight = 15f;
 
@@ -261,6 +273,13 @@ namespace PlanetDiscover.Core.Cosmos
             dmg *= Math.Max(0.25f, dmgScale);
             speed *= Math.Max(0.35f, speedScale);
             range *= Math.Max(0.50f, rangeScale);
+            if (faction == SpaceFleetFaction.HostileArchon)
+            {
+                // DS-224: inimigos mais lentos (fáceis de acompanhar na mira) e com mais vida (combate com peso)
+                hp *= HostileHullMultiplier;
+                speed *= HostileSpeedMultiplier;
+                turnDeg *= HostileTurnRateMultiplier;
+            }
 
             CosmicVec3 fwd = forward.SqrMagnitude > 0.0001f ? forward.Normalized : CosmicVec3.Forward;
             uint seed = (uint)((idx + 1) * 747796405u + 2891336453u);
@@ -465,50 +484,46 @@ namespace PlanetDiscover.Core.Cosmos
                     CosmicVec3 lateral = Cross(toGoalDir, new CosmicVec3(0f, 1f, 0f));
                     lateral = lateral.SqrMagnitude > 0.0001f ? lateral.Normalized : new CosmicVec3(1f, 0f, 0f);
                     float sign = self.AiTurnSign;
+                    float breakOff = self.Faction == SpaceFleetFaction.HostileArchon ? BreakOffRadiusMeters * 1.15f : BreakOffRadiusMeters;
+
+                    // Passou pelo alvo: está perto e o alvo ficou para trás do nariz da nave
+                    if (self.AiState == SpaceFlightAiManeuverState.ApproachStraight) self.AiStateTimer += 2f * safeDt; // conta o tempo da corrida (timer decresce 1x acima)
+                    float approachElapsed = self.AiState == SpaceFlightAiManeuverState.ApproachStraight ? self.AiStateTimer : 0f;
+                    // Passou pelo alvo só vale depois de 1,5 s de corrida (evita reentrar na curva logo ao voltar ainda de costas)
+                    bool passedTarget = approachElapsed > 1.5f && distToGoal < breakOff * 2.4f && Dot(self.Forward, toGoalDir) < -0.10f;
 
                     if (self.AiState == SpaceFlightAiManeuverState.ApproachStraight)
                     {
-                        // Passagem de ataque reta e legível em direção ao alvo
+                        // Corrida de ataque RETA contra o alvo (sem abortar por tempo enquanto ainda está longe)
                         desiredDir = toGoalDir;
-                        if (distToGoal < BreakOffRadiusMeters || self.AiStateTimer <= 0f)
+                        if (distToGoal < breakOff || passedTarget)
                         {
-                            float roll = NextFloat01(ref rng);
-                            if (NextFloat01(ref rng) < 0.45f) self.AiTurnSign = (sbyte)(-self.AiTurnSign);
-                            if (roll < 0.22f && distToGoal < BreakOffRadiusMeters * 2.2f)
-                            {
-                                self.AiState = SpaceFlightAiManeuverState.OccasionalOrbitEvade;
-                                self.AiStateTimer = 1.8f + NextFloat01(ref rng) * 0.9f;
-                            }
-                            else
-                            {
-                                self.AiState = SpaceFlightAiManeuverState.WideCurveTurn;
-                                self.AiStateTimer = 2.8f + NextFloat01(ref rng) * 1.4f;
-                            }
+                            if (NextFloat01(ref rng) < 0.35f) self.AiTurnSign = (sbyte)(-self.AiTurnSign);
+                            self.AiState = SpaceFlightAiManeuverState.WideCurveTurn;
+                            self.AiStateTimer = WideTurnMaxSeconds;
                         }
                     }
-                    else if (self.AiState == SpaceFlightAiManeuverState.WideCurveTurn)
+                    else
                     {
-                        // Curva ampla e suave para reposicionar o próximo ataque frontal
+                        // Curva ampla de passagem/retorno: afasta-se em arco largo e volta a encarar o alvo de frente.
+                        // (OccasionalOrbitEvade foi convertido no mesmo arco amplo — nunca gira colado em órbita.)
+                        float elapsed = WideTurnMaxSeconds - self.AiStateTimer;
+                        float outward = elapsed < 2.4f ? 0.50f : 0.22f; // sempre abre distância em arco largo (espiral de saída), nunca órbita fechada
                         CosmicVec3 wideDir = Add(
-                            Add(Scale(toGoalDir, -0.30f), Scale(lateral, sign * 0.92f)),
-                            new CosmicVec3(0f, 0.14f * sign, 0f));
+                            Add(Scale(toGoalDir, -outward), Scale(lateral, sign * 0.86f)),
+                            new CosmicVec3(0f, 0.10f * sign, 0f));
                         desiredDir = wideDir.SqrMagnitude > 0.0001f ? wideDir.Normalized : lateral;
-                        if (self.AiStateTimer <= 0f || distToGoal > BreakOffRadiusMeters * 3.8f)
+
+                        bool farEnough = distToGoal >= WideTurnReengageDistanceMeters && elapsed >= 2.6f;
+                        // Já está longe e de frente para o alvo: inicia a nova corrida reta
+                        bool facingBack = distToGoal >= breakOff * 2.2f && Dot(self.Forward, toGoalDir) > 0.80f && elapsed >= 2.6f;
+                        // Só reinicia a corrida quando está realmente longe; se o tempo máximo acabar ainda perto, estende a curva ampla
+                        if (self.AiStateTimer <= 0f && distToGoal < WideTurnReengageDistanceMeters * 0.8f)
+                            self.AiStateTimer = 2.5f;
+                        if (farEnough || facingBack || (self.AiStateTimer <= 0f && distToGoal >= breakOff * 1.8f))
                         {
                             self.AiState = SpaceFlightAiManeuverState.ApproachStraight;
-                            self.AiStateTimer = 3.6f + NextFloat01(ref rng) * 2.0f;
-                        }
-                    }
-                    else // OccasionalOrbitEvade (breve arco evasivo ocasional, nunca trava em órbita eterna)
-                    {
-                        CosmicVec3 evadeDir = Add(
-                            Add(Scale(lateral, sign * 0.88f), Scale(toGoalDir, 0.20f)),
-                            new CosmicVec3(0f, 0.24f * sign, 0f));
-                        desiredDir = evadeDir.SqrMagnitude > 0.0001f ? evadeDir.Normalized : lateral;
-                        if (self.AiStateTimer <= 0f || distToGoal > BreakOffRadiusMeters * 2.6f)
-                        {
-                            self.AiState = SpaceFlightAiManeuverState.ApproachStraight;
-                            self.AiStateTimer = 3.4f + NextFloat01(ref rng) * 1.8f;
+                            self.AiStateTimer = 0f;
                         }
                     }
                 }

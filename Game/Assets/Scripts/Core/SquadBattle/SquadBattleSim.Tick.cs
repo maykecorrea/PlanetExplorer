@@ -44,11 +44,42 @@ namespace PlanetDiscover.Core.SquadBattle
             if (e.Unit != null && !e.UnderConstruction)
             {
                 float regen = e.Unit.HpRegen * (e.Leashing ? 25f : 1f);
+                float manaRegen = e.Unit.ManaRegen;
+                // Regeneração acelerada estilo Warcraft 3 perto da Base Principal ou Santuário (Fonte aliada)
+                if (e.Faction != SquadFaction.Neutral && (e.Hp < e.MaxHp || (e.MaxMana > 0f && e.Mana < e.MaxMana)))
+                {
+                    bool nearFountain = IsNearAlliedHealingSource(e);
+                    if (nearFountain)
+                    {
+                        if (e.IsHero)
+                        {
+                            regen += Math.Max(14f, e.MaxHp * 0.055f);
+                            manaRegen += 5.0f;
+                        }
+                        else if (!e.IsWorker)
+                        {
+                            regen += 3.5f;
+                        }
+                    }
+                }
                 if (e.Hp < e.MaxHp) e.Hp = Math.Min(e.MaxHp, e.Hp + regen * dt);
-                if (e.MaxMana > 0f && e.Mana < e.MaxMana) e.Mana = Math.Min(e.MaxMana, e.Mana + e.Unit.ManaRegen * dt);
+                if (e.MaxMana > 0f && e.Mana < e.MaxMana) e.Mana = Math.Min(e.MaxMana, e.Mana + manaRegen * dt);
             }
             if (e.IsHero || (e.Unit != null && e.Unit.UnitAbilities.Length > 0))
                 for (int i = 0; i < e.AbilityCooldowns.Length; i++) if (e.AbilityCooldowns[i] > 0f) e.AbilityCooldowns[i] -= dt;
+        }
+
+        private bool IsNearAlliedHealingSource(SquadEntity unit)
+        {
+            const float radiusSqr = 15f * 15f;
+            for (int i = 0; i < Entities.Count; i++)
+            {
+                var b = Entities[i];
+                if (!b.Alive || !b.IsCompleteBuilding || b.Faction != unit.Faction || b.Building == null) continue;
+                if (!b.Building.IsMain && b.DefId != SquadCatalog.ExpSanctum && b.DefId != SquadCatalog.VoidSanctum) continue;
+                if (Vec2.SqrDistance(unit.Pos, b.Pos) <= radiusSqr) return true;
+            }
+            return false;
         }
 
         // ── Construções ─────────────────────────────────────────────────
@@ -446,7 +477,7 @@ namespace PlanetDiscover.Core.SquadBattle
             if (t.Faction != SquadFaction.Neutral && Time - _lastUnderAttackAlert[(int)t.Faction] > 10f && src != null && src.Faction != SquadFaction.Neutral)
             {
                 _lastUnderAttackAlert[(int)t.Faction] = Time;
-                Emit(new SquadEvent { Type = SquadEventType.UnderAttack, TargetId = t.Id, Point = t.Pos, Faction = t.Faction, Text = t.IsBuilding ? "Sua base está sob ataque!" : "Suas tropas estão sob ataque!" });
+                Emit(new SquadEvent { Type = SquadEventType.UnderAttack, TargetId = t.Id, Point = t.Pos, Faction = t.Faction, Text = (t.IsBuilding || t.IsWorker) ? "Nossa base está sob ataque!" : "Suas tropas estão sob ataque!" });
             }
             // Revide: quem apanha parado responde (WC3/SC).
             if (src != null && src.Alive && t.IsUnitLike && !t.IsWorker && t.TargetId == 0 &&
@@ -763,7 +794,10 @@ namespace PlanetDiscover.Core.SquadBattle
             w.Velocity = Vec2.Zero;
             Face(w, node.Pos);
             if (w.Carry > 0 && w.CarryType != node.ResourceType) { BeginOrder(w, SquadOrder.Return()); return; }
-            w.GatherTimer += dt * SquadStructureUpgradeRules.HarvesterSpeedMultiplier(Player(w.Faction).GetStructureLevel(SquadStructureBranch.MineRefinery));
+            var wp = Player(w.Faction);
+            float gatherSpeedMult = SquadStructureUpgradeRules.HarvesterSpeedMultiplier(wp.GetStructureLevel(SquadStructureBranch.MineRefinery))
+                * (1f + 0.10f * wp.SumEffect(SquadUpgradeEffect.WorkerCarry)); // +20% velocidade de mineração por nível
+            w.GatherTimer += dt * gatherSpeedMult;
             w.AttackAnimTimer = 0.3f;
             if (w.GatherTimer >= GatherSeconds)
             {

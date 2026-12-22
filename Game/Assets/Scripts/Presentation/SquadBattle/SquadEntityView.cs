@@ -88,8 +88,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 bool organic = e.DefId == SquadCatalog.ResOrganic;
                 Color organicColor = new Color(0.24f, 0.92f, 0.48f, 1f);
                 Color resColor = metal ? SquadVisualKit.MetalColor : organic ? organicColor : SquadVisualKit.CrystalColor;
-                var prefab = Resources.Load<GameObject>(metal ? "Models/Props/ore_pile_unit" : "Models/Props/CrystalCluster")
-                          ?? Resources.Load<GameObject>("Models/TerraNova/tn_ore_crystal_node");
+                var prefab = metal
+                    ? (Resources.Load<GameObject>("Models/Props/resource_source_metals") ?? Resources.Load<GameObject>("Models/Props/ore_pile_unit"))
+                    : organic
+                        ? (Resources.Load<GameObject>("Models/Props/resource_source_organics") ?? Resources.Load<GameObject>("Models/SelvaVyr/Props/prop_vyr_crystal_root_node") ?? Resources.Load<GameObject>("Models/Props/CrystalCluster"))
+                        : (Resources.Load<GameObject>("Models/TerraNova/tn_ore_crystal_node") ?? Resources.Load<GameObject>("Models/Props/CrystalCluster"));
                 GameObject m;
                 if (prefab != null)
                 {

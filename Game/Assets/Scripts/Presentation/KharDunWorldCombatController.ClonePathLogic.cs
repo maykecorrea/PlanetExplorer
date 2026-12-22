@@ -61,9 +61,41 @@ namespace PlanetDiscover.Presentation
         // 1. SUPORTES EXCLUSIVOS (Sol: Alvorada/Coroa | Vazio: Espectro | Eterno: Aceleração/Reversão)
         // =========================================================================
         /// <summary>Retorna true se a skill de suporte da Raiz do Clone consumiu toda a lógica exclusiva.</summary>
+        private void TriggerVanguardAegisFortressRich(Vector3 center, float radiusMeters)
+        {
+            var allies = new List<PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.AegisUnitBindInfo>(4);
+            if (_scene != null && _scene.PartnerTransform != null && FlatDist(center, _scene.PartnerTransform.position) <= 14.0f)
+                allies.Add(new PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.AegisUnitBindInfo(_scene.PartnerTransform, _scene.PartnerTransform.position));
+            if (_scene != null && _scene.ExtraAllyTransform != null && FlatDist(center, _scene.ExtraAllyTransform.position) <= 14.0f)
+                allies.Add(new PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.AegisUnitBindInfo(_scene.ExtraAllyTransform, _scene.ExtraAllyTransform.position));
+
+            var taunted = new List<PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.AegisUnitBindInfo>(12);
+            for (int ei = -1; ei < _enemies.Count; ei++)
+            {
+                var foe = ei < 0 ? _boss : _enemies[ei];
+                if (!IsAlive(foe) || IsCharmedEnemy(foe)) continue;
+                Vector3 ep = EnemyPos(foe);
+                if (FlatDist(center, ep) <= radiusMeters + 1.2f)
+                    taunted.Add(new PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.AegisUnitBindInfo(foe.T, ep));
+            }
+
+            PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.TriggerAegisFortress(
+                center, radiusMeters, _scene != null ? _scene.CurrentHeroGroundY : center.y,
+                _scene != null ? _scene.HeroTransform : null, allies, taunted);
+        }
+
         private bool TryApplyClonePathSupportSkill(ClassSkillBarSlotData s)
         {
-            if (s == null || string.IsNullOrEmpty(s.SkillId) || !ClonePathCatalog.IsClonePathSkill(s.SkillId))
+            if (s == null || string.IsNullOrEmpty(s.SkillId))
+                return false;
+
+            if (string.Equals(s.SkillId, PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.AegisFortressId, StringComparison.OrdinalIgnoreCase))
+            {
+                TriggerVanguardAegisFortressRich(HeroPos, 6.2f);
+                return false; // mantém ApplySupportSkillStatuses (Protect + Shell) e toast padrão
+            }
+
+            if (!ClonePathCatalog.IsClonePathSkill(s.SkillId))
                 return false;
 
             var hero = Hero;
@@ -159,7 +191,75 @@ namespace PlanetDiscover.Presentation
         // =========================================================================
         private void OnClonePathOffensiveCastStarted(ClassSkillBarSlotData s, SkillDeliverySpec d, Vector3 casterPos, Vector3 targetOrCenter, Vector3 forwardDir, float impactDelay)
         {
-            if (s == null || string.IsNullOrEmpty(s.SkillId) || !ClonePathCatalog.IsClonePathSkill(s.SkillId))
+            if (s == null || string.IsNullOrEmpty(s.SkillId))
+                return;
+
+            // Coreografia AAA exclusiva da árvore Vanguarda (Vanguard)
+            if (PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.IsVanguardChoreographySkill(s.SkillId))
+            {
+                if (string.Equals(s.SkillId, PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.SeismicCataclysmId, StringComparison.OrdinalIgnoreCase))
+                {
+                    Vector3 center = targetOrCenter;
+                    float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 5.2f;
+                    var knocked = new List<PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.SeismicKnockbackEnemy>(12);
+                    var hitFoes = new List<WorldEnemy>(12);
+                    var hitDirs = new List<Vector3>(12);
+
+                    for (int ei = -1; ei < _enemies.Count; ei++)
+                    {
+                        var foe = ei < 0 ? _boss : _enemies[ei];
+                        if (!IsAlive(foe) || IsCharmedEnemy(foe)) continue;
+                        Vector3 ep = EnemyPos(foe);
+                        if (FlatDist(center, ep) <= rad + 0.55f)
+                        {
+                            Vector3 away = new Vector3(ep.x - center.x, 0f, ep.z - center.z);
+                            if (away.sqrMagnitude < 0.0001f)
+                                away = forwardDir.sqrMagnitude > 0.0001f ? new Vector3(forwardDir.x, 0f, forwardDir.z) : Vector3.forward;
+                            away.Normalize();
+                            float pushDist = foe.IsBoss ? 0.85f : (foe.Rank == PlanetDiscover.Core.Monsters.MonsterCombatRank.General ? 1.55f : 2.35f);
+                            knocked.Add(new PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.SeismicKnockbackEnemy(
+                                foe.T, ep, away, pushDist));
+                            hitFoes.Add(foe);
+                            hitDirs.Add(away);
+                        }
+                    }
+
+                    PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.TriggerSeismicCataclysm(
+                        casterPos, center, rad, _scene.CurrentHeroGroundY, _scene.HeroTransform, knocked);
+
+                    float kbDelay = Mathf.Max(0.05f, impactDelay);
+                    _pendingHits.Add(new PendingHit
+                    {
+                        Timer = kbDelay,
+                        Apply = () =>
+                        {
+                            if (_heroDeathTimer > 0f) return;
+                            HD2DCameraRig.TriggerGlobalMicroShake(0.36f, 0.22f);
+                            for (int i = 0; i < hitFoes.Count; i++)
+                            {
+                                var foe = hitFoes[i];
+                                if (!IsAlive(foe) || foe.IsBoss) continue;
+                                float impulse = foe.Rank == PlanetDiscover.Core.Monsters.MonsterCombatRank.General ? 1.15f : 2.10f;
+                                foe.Knockback += hitDirs[i] * impulse;
+                            }
+                        }
+                    });
+                }
+                else if (string.Equals(s.SkillId, PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.AegisFortressId, StringComparison.OrdinalIgnoreCase))
+                {
+                    float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 6.2f;
+                    TriggerVanguardAegisFortressRich(targetOrCenter, rad);
+                }
+                else
+                {
+                    PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.Trigger(
+                        s.SkillId, casterPos, targetOrCenter, _scene != null ? _scene.CurrentHeroGroundY : casterPos.y,
+                        _scene != null ? _scene.HeroTransform : null);
+                }
+                return;
+            }
+
+            if (!ClonePathCatalog.IsClonePathSkill(s.SkillId))
                 return;
 
             string sid = s.SkillId.ToLowerInvariant();

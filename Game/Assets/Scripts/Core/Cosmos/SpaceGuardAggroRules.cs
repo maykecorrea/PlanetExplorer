@@ -36,9 +36,10 @@ namespace PlanetDiscover.Core.Cosmos
         public static float PursuitSpeed(bool isBoss, float distanceToPlayer)
         {
             // Velocidade ~40% mais legível para dogfights táticos sem perseguição frenética
-            float baseSpeed = isBoss ? 38f : 48f;
+            // DS-224: ~30% mais lentas que antes (38/48) para mira confortável
+            float baseSpeed = isBoss ? 27f : 34f;
             float far = Math.Max(0f, Math.Min(1f, (distanceToPlayer - 300f) / 900f));
-            return baseSpeed * (1f + 0.35f * far);
+            return baseSpeed * (1f + 0.30f * far);
         }
     }
 }

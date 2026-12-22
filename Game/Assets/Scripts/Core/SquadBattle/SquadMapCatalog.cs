@@ -263,15 +263,28 @@ namespace PlanetDiscover.Core.SquadBattle
             // ── BASE ARCONDE (NE) ────────────────────────────────────────────────
             BuildConquestArchonBase(sim, m, m.VoidStart);
 
-            // Expansões naturais ricas em Cristais & Metais nas laterais
+            // Expansões naturais (Minerais + Matéria Orgânica + Metais) nas laterais — estilo WC3/StarCraft
             var naturals = new[] { new Vec2(28f, ws * 0.50f), new Vec2(ws * 0.50f, 28f) };
             foreach (var n in naturals)
             {
-                AddMineralArc(sim, n, 7.5f, 5, 1400, 200f);
-                AddMineralArc(sim, Mirror(m, n), 7.5f, 5, 1400, 20f);
-                sim.SpawnResource(PlanetResourceType.Metals, n + new Vec2(7f, -4f), 1100);
-                sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, n + new Vec2(7f, -4f)), 1100);
+                AddMineralArc(sim, n, 7.5f, 5, 1500, 200f);
+                AddMineralArc(sim, Mirror(m, n), 7.5f, 5, 1500, 20f);
+                sim.SpawnResource(PlanetResourceType.Metals, n + new Vec2(7f, -4f), 1200);
+                sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, n + new Vec2(7f, -4f)), 1200);
+                sim.SpawnResource(PlanetResourceType.OrganicMatter, n + new Vec2(-5f, -6f), 1300);
+                sim.SpawnResource(PlanetResourceType.OrganicMatter, n + new Vec2(3f, 6f), 1300);
+                sim.SpawnResource(PlanetResourceType.OrganicMatter, Mirror(m, n + new Vec2(-5f, -6f)), 1300);
+                sim.SpawnResource(PlanetResourceType.OrganicMatter, Mirror(m, n + new Vec2(3f, 6f)), 1300);
             }
+
+            // Expansões disputadas de flanco (alta recompensa de Minerais & Orgânica para controle de território)
+            var contested = new Vec2(36f, ws - 36f);
+            AddMineralArc(sim, contested, 7f, 5, 1750, 120f);
+            AddMineralArc(sim, Mirror(m, contested), 7f, 5, 1750, 300f);
+            sim.SpawnResource(PlanetResourceType.OrganicMatter, contested + new Vec2(5f, 5f), 1500);
+            sim.SpawnResource(PlanetResourceType.OrganicMatter, Mirror(m, contested + new Vec2(5f, 5f)), 1500);
+            sim.SpawnResource(PlanetResourceType.Metals, contested + new Vec2(-5f, -5f), 1400);
+            sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, contested + new Vec2(-5f, -5f)), 1400);
 
             // Acampamentos neutros na selva entre rotas (XP de heróis & controle de mapa)
             AddCampPair(sim, m, "Charco dos Sapos", new Vec2(62f, 40f), "creep_sapo", "creep_sapo", "creep_sapo");
@@ -383,10 +396,12 @@ namespace PlanetDiscover.Core.SquadBattle
             sim.PlaceBuilding(SquadCatalog.VoidTower, SquadFaction.Void, start + new Vec2(-24f, -6f), complete: true);
             sim.PlaceBuilding(SquadCatalog.VoidTower, SquadFaction.Void, new Vec2(m.WorldSize * 0.66f, m.WorldSize * 0.66f), complete: true);
 
-            // Recursos da Base Arconde
+            // Recursos da Base Arconde (Minerais, Metais e Matéria Orgânica)
             AddMineralArc(sim, main.Pos, 14f, 7, 1800, 20f);
             sim.SpawnResource(PlanetResourceType.Metals, main.Pos + new Vec2(-3f, 15f), 1500);
             sim.SpawnResource(PlanetResourceType.Metals, main.Pos + new Vec2(15f, -3f), 1500);
+            sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(13f, 11f), 1400);
+            sim.SpawnResource(PlanetResourceType.OrganicMatter, main.Pos + new Vec2(-8f, 14f), 1400);
 
             for (int i = 0; i < StartWorkers; i++)
             {

@@ -560,6 +560,11 @@ namespace PlanetDiscover.Presentation
 
             if (DwarfWorkshopConditionalGroup != null)
                 DwarfWorkshopConditionalGroup.SetActive(!abandoned);
+
+            // DS-224 anti-softlock: se o Anão ficou na Cidade do Korr (oficina vazia), a etapa 1/5 "Falar com o Anão"
+            // não pode ser cumprida — considera concluída para a missão "Explorar os 4 Módulos" nunca travar.
+            if (abandoned && _session?.Journey != null && _session.Journey.Chapter01Completed && !_session.Journey.MotherShipQuestTalkedToDwarf)
+                _session.Journey.MotherShipQuestTalkedToDwarf = true;
         }
 
         private void AttachDwarfNpcIdleAnimation()
@@ -2368,6 +2373,19 @@ namespace PlanetDiscover.Presentation
         private void LaunchSpaceFlight3DFromMotherShip()
         {
             if (_session == null) return;
+            // DS-224: durante a missão "Explorar os 4 Módulos", zarpar só após cumprir as etapas anteriores (ordem cronológica).
+            var jq = _session.Journey;
+            if (jq != null && jq.IsMotherShipExploreQuestActive)
+            {
+                if (!jq.MotherShipQuestTalkedToDwarf && _session.CenarioCBossDilemma != null && _session.CenarioCBossDilemma.KorrCityAbandoned)
+                    jq.MotherShipQuestTalkedToDwarf = true;
+            }
+            if (jq != null && jq.IsMotherShipExploreQuestActive
+                && !(jq.MotherShipQuestTalkedToDwarf && jq.MotherShipQuestClickedWarpDrive && jq.MotherShipQuestCookedFirstDish && jq.MotherShipHangarStepCompleted))
+            {
+                ShowToast(jq.GetMotherShipExploreQuestObjectivePt());
+                return;
+            }
             if (_session.Journey != null)
                 _session.Journey.CompleteMotherShipBridgeLaunchAndRevealPlanet2();
             var launch = _session.LaunchIntoSpaceFlight3D();

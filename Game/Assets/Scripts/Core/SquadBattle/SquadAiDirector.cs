@@ -189,7 +189,51 @@ namespace PlanetDiscover.Core.SquadBattle
                 int desiredTowers = _sim.IsPlanetaryConquestMode ? (Difficulty == SquadAiDifficulty.Hard ? 5 : 4) : (Difficulty == SquadAiDifficulty.Hard ? 2 : 1);
                 if (_sim.CountOwned(Faction, SquadCatalog.TowerOf(Faction)) < desiredTowers && _sim.Time > (_sim.IsPlanetaryConquestMode ? 120f : 240f) && p.Minerals >= 250 && CountPendingBuildOrders(SquadCatalog.TowerOf(Faction)) == 0)
                 { if (TryBuild(main, SquadCatalog.TowerOf(Faction))) Log("constrói torre"); }
+                // Expansão natural estilo WC3/StarCraft quando a IA tem economia sobrando
+                if (_sim.Time > 140f && p.Minerals >= 480 && _sim.CountOwned(Faction, SquadCatalog.MainOf(Faction)) < 2 && CountPendingBuildOrders(SquadCatalog.MainOf(Faction)) == 0)
+                { if (TryExpandToNatural(main)) Log("expande para base natural"); }
             }
+        }
+
+        private bool TryExpandToNatural(SquadEntity main)
+        {
+            var mainDef = SquadCatalog.Building(SquadCatalog.MainOf(Faction));
+            if (mainDef == null || Me.Minerals < mainDef.CostMinerals || Me.Metals < mainDef.CostMetals) return false;
+            SquadEntity bestNode = null;
+            float bestDist = float.MaxValue;
+            foreach (var e in _sim.Entities)
+            {
+                if (!e.IsResource || !e.Alive || e.ResourceType != PlanetResourceType.Minerals) continue;
+                float d = Vec2.Distance(main.Pos, e.Pos);
+                if (d < 26f || d > 78f) continue;
+                bool enemyNear = false;
+                foreach (var o in _sim.Entities)
+                    if (o.Alive && o.IsBuilding && SquadBattleSim.AreEnemies(Faction, o.Faction) && Vec2.Distance(o.Pos, e.Pos) < 28f) { enemyNear = true; break; }
+                if (enemyNear) continue;
+                if (d < bestDist) { bestDist = d; bestNode = e; }
+            }
+            if (bestNode == null) return false;
+            var towardMain = (main.Pos - bestNode.Pos).Normalized;
+            for (float r = 7f; r <= 14f; r += 2f)
+            {
+                for (int k = 0; k < 8; k++)
+                {
+                    double a = Math.Atan2(towardMain.Z, towardMain.X) + (k - 3.5) * 0.45;
+                    var p = _sim.Grid.SnapBuildingCenter(bestNode.Pos + new Vec2((float)Math.Cos(a), (float)Math.Sin(a)) * r, mainDef.FootprintTiles);
+                    if (_sim.CanPlace(Faction, mainDef.Id, p) != SquadCommandResult.Ok) continue;
+                    if (!HasClearance(p, mainDef.FootprintTiles) || OverlapsPendingSite(p, mainDef.FootprintTiles)) continue;
+                    SquadEntity builder = null; float bd = float.MaxValue;
+                    foreach (var w in Mine(e => e.IsWorker))
+                    {
+                        if (w.Order.Type == SquadOrderType.Build) continue;
+                        float wd = Vec2.Distance(w.Pos, p);
+                        if (wd < bd) { bd = wd; builder = w; }
+                    }
+                    if (builder != null && _sim.OrderBuild(builder, mainDef.Id, p) == SquadCommandResult.Ok)
+                        return true;
+                }
+            }
+            return false;
         }
 
         private int CountPendingBuildOrders(string buildingId)
@@ -379,9 +423,13 @@ namespace PlanetDiscover.Core.SquadBattle
 
             UseHeroAbilities(heroes);
 
+            // Respeita o tutorial inicial de Terra Nova: segura ondas ofensivas até o jogador concluir passos iniciais
+            bool holdWavesForTutorial = _sim.TerraNovaTutorial != null && _sim.TerraNovaTutorial.ShouldHoldEnemyWaves;
+            if (holdWavesForTutorial) _attacking = false;
+
             // 3) Ataque em ondas (na Conquista Planetária, Generais Arconde acompanham a ofensiva mais cedo!)
             float effectiveFirstWave = _sim.IsPlanetaryConquestMode ? Math.Min(FirstWaveSeconds, 95f) : FirstWaveSeconds;
-            if (!_attacking && supply >= _attackThreshold && enemyBase != null && _sim.Time >= effectiveFirstWave)
+            if (!holdWavesForTutorial && !_attacking && supply >= _attackThreshold && enemyBase != null && _sim.Time >= effectiveFirstWave)
             {
                 _attacking = true; WavesLaunched++;
                 _attackThreshold += Difficulty == SquadAiDifficulty.Hard ? 8 : 6;

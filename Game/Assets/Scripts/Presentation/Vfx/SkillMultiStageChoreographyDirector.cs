@@ -181,6 +181,12 @@ namespace PlanetDiscover.Presentation.Vfx
                 TemporalSkillsChoreographyController.Trigger(trimmed, casterPos, targetPos, explicitGroundY, null);
                 return;
             }
+            if (VanguardSkillsChoreographyController.IsVanguardChoreographySkill(trimmed))
+            {
+                TotalTriggeredCount++;
+                VanguardSkillsChoreographyController.Trigger(trimmed, casterPos, targetPos, explicitGroundY, null);
+                return;
+            }
             if (Application.isPlaying &&
                 string.Equals(_lastTriggeredSkillId, trimmed, StringComparison.OrdinalIgnoreCase) &&
                 Time.unscaledTime - _lastTriggeredUnscaledTime < 0.14f)

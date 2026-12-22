@@ -253,7 +253,9 @@ namespace PlanetDiscover.Core.Story
 
             // Nave-Mãe: revelada ao concluir Ato 1 do Cosmos ou descobrir/desbloquear a Nave-Mãe
             if (string.Equals(id, MotherShipRadarId, StringComparison.OrdinalIgnoreCase))
-                return MotherShipDiscovered || CosmicAct01Completed || MotherShipUnlocked || Chapter02Completed;
+                // DS-224: MotherShipUnlocked é marcado ao concluir a Fase 1 (sincronização cronológica), então NÃO revela a Nave-Mãe;
+                // ela só aparece no radar após vencer o Ato 1 do Cosmos (ou embarcar nela / saves antigos pós-Cap. II).
+                return MotherShipDiscovered || CosmicAct01Completed || Chapter02Completed;
 
             // Planeta 2 (Vael-Mora): revelado ao zarpar da Ponte de Comando da Nave-Mãe
             if (string.Equals(id, Planet2VaelMoraId, StringComparison.OrdinalIgnoreCase))

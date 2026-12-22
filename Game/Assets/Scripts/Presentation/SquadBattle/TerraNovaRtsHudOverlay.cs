@@ -26,6 +26,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public Action OnTroopsFollowHero;
         public Action OnToggleHeroFreeMove;
         public Action OnSkipTutorial;
+        public Action<string> OnFreePlaceBuilding;
 
         private RectTransform _enemyBarRoot;
         private Image _enemyHpFill;
@@ -47,6 +48,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private bool _wasTutorialActive;
 
         private RectTransform _dockRoot;
+        private RectTransform _buildStrip;
+        private bool _buildStripOpen;
         private readonly Dictionary<string, (Button btn, Image bg, Outline glow)> _actionButtons =
             new Dictionary<string, (Button, Image, Outline)>(StringComparer.Ordinal);
         private Image _heroFreeMoveBg;
@@ -161,17 +164,50 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             _tutorialCard.gameObject.SetActive(false);
 
-            // ── 4. Dock Rápido de Ações RTS (Base + Tropas + Movimento Livre dos Heróis) ──
+            // ── 4. Dock Rápido de Ações RTS (Base + Construção Livre + Tropas + Movimento Livre dos Heróis) ──
             _dockRoot = MakePanel(root, "TerraNovaRtsDock",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 252f), new Vector2(1070f, 48f), BgDark);
+                new Vector2(0f, 252f), new Vector2(1196f, 48f), BgDark);
             AddBorder(_dockRoot.gameObject, new Color(0.32f, 0.44f, 0.62f, 0.75f));
 
             float x = 10f;
-            AddDockAction("base", "▲ Base+", new Color(0.16f, 0.24f, 0.38f, 0.95f), Gold, x, 114f, () => OnEstablishOrUpgradeBase?.Invoke()); x += 120f;
-            AddDockAction("miner", "⛏ Minerador", new Color(0.12f, 0.26f, 0.24f, 0.95f), Emerald, x, 128f, () => OnTrainMinerRobot?.Invoke()); x += 134f;
-            AddDockAction("soldier", "⚔ Soldado", new Color(0.16f, 0.22f, 0.36f, 0.95f), Cyan, x, 118f, () => OnTrainSoldier?.Invoke()); x += 124f;
-            AddDockAction("tower", "♜ Torre+", new Color(0.18f, 0.20f, 0.30f, 0.95f), new Color(0.85f, 0.88f, 0.98f), x, 102f, () => OnUpgradeDefenseTower?.Invoke()); x += 114f;
+            AddDockAction("base", "▲ Base+", new Color(0.16f, 0.24f, 0.38f, 0.95f), Gold, x, 106f, () => OnEstablishOrUpgradeBase?.Invoke()); x += 112f;
+            AddDockAction("build", "🏗 Construir", new Color(0.24f, 0.22f, 0.12f, 0.96f), Gold, x, 124f, ToggleBuildStrip); x += 130f;
+            AddDockAction("miner", "⛏ Minerador", new Color(0.12f, 0.26f, 0.24f, 0.95f), Emerald, x, 126f, () => OnTrainMinerRobot?.Invoke()); x += 132f;
+            AddDockAction("soldier", "⚔ Soldado", new Color(0.16f, 0.22f, 0.36f, 0.95f), Cyan, x, 116f, () => OnTrainSoldier?.Invoke()); x += 122f;
+            AddDockAction("tower", "♜ Torre+", new Color(0.18f, 0.20f, 0.30f, 0.95f), new Color(0.85f, 0.88f, 0.98f), x, 102f, () => OnUpgradeDefenseTower?.Invoke()); x += 112f;
+
+            // Faixa retrátil de Construção Livre (fantasma 3D no terreno, estilo WC3/StarCraft)
+            _buildStrip = MakePanel(root, "TerraNovaBuildStrip",
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                new Vector2(0f, 304f), new Vector2(960f, 44f), new Color(0.06f, 0.10f, 0.18f, 0.96f));
+            AddBorder(_buildStrip.gameObject, Gold);
+            var buildItems = new (string id, string label, Color txt)[]
+            {
+                (SquadCatalog.ExpMain, "Base/Expansão (400◆)", Gold),
+                (SquadCatalog.ExpBarracks, "Quartel (150◆)", Cyan),
+                (SquadCatalog.ExpTower, "Torre (120◆)", new Color(0.88f, 0.90f, 1f)),
+                (SquadCatalog.ExpSupply, "Alojamento +8Pop (100◆)", Emerald),
+                (SquadCatalog.ExpForge, "Forja/Upgrades (150◆)", new Color(1f, 0.78f, 0.45f)),
+                (SquadConquestCatalog.ExpMineRefinery, "Refinaria (160◆)", new Color(0.65f, 0.96f, 0.85f)),
+            };
+            float bx = 8f;
+            for (int bi = 0; bi < buildItems.Length; bi++)
+            {
+                var item = buildItems[bi];
+                float bw = 152f;
+                var bbtn = MakeButton(_buildStrip, "FreeBuild_" + item.id, new Vector2(bx, -5f), new Vector2(bw, 34f),
+                    new Color(0.14f, 0.20f, 0.32f, 0.96f), () =>
+                    {
+                        _buildStripOpen = false;
+                        _buildStrip.gameObject.SetActive(false);
+                        OnFreePlaceBuilding?.Invoke(item.id);
+                    });
+                MakeText((RectTransform)bbtn.transform, "Txt", item.label, 12, TextAnchor.MiddleCenter,
+                    Vector2.zero, new Vector2(bw - 4f, 32f), item.txt, FontStyle.Bold, centered: true);
+                bx += bw + 6f;
+            }
+            _buildStrip.gameObject.SetActive(false);
 
             // Separador visual
             MakePanel(_dockRoot, "Sep1", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0.5f),
@@ -189,6 +225,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             AddBorder(freeBtn.gameObject, Emerald);
             _heroFreeMoveTxt = MakeText((RectTransform)freeBtn.transform, "Txt", "Heróis: WASD ✓", 13, TextAnchor.MiddleCenter,
                 Vector2.zero, new Vector2(150f, 34f), Emerald, FontStyle.Bold, centered: true);
+        }
+
+        private void ToggleBuildStrip()
+        {
+            _buildStripOpen = !_buildStripOpen;
+            if (_buildStrip != null) _buildStrip.gameObject.SetActive(_buildStripOpen);
         }
 
         private void AddDockAction(string key, string label, Color bg, Color txtColor, float x, float w, Action onClick)

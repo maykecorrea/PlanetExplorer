@@ -129,6 +129,8 @@ namespace PlanetDiscover.Core.SquadBattle
             PushUnitsOutOf(e);
             Emit(new SquadEvent { Type = SquadEventType.BuildingPlaced, SourceId = e.Id, Point = c, Faction = faction });
             RecomputeSupply();
+            if (faction == HumanFaction && !complete && TerraNovaTutorial != null && (def.IsMain || def.Id == SquadCatalog.BarracksOf(faction)))
+                TerraNovaTutorial.NotifyBaseEstablished();
             return e;
         }
 
@@ -239,7 +241,12 @@ namespace PlanetDiscover.Core.SquadBattle
             if (e.Unit == null) return 0f;
             float spd = e.Unit.MoveSpeed * (e.RallyBuffTimer > 0f ? 1.15f : 1f);
             if (e.IsWorker && e.Faction != SquadFaction.Neutral)
-                spd *= SquadStructureUpgradeRules.HarvesterSpeedMultiplier(Player(e.Faction).GetStructureLevel(SquadStructureBranch.MineRefinery));
+            {
+                var wp = Player(e.Faction);
+                spd *= SquadStructureUpgradeRules.HarvesterSpeedMultiplier(wp.GetStructureLevel(SquadStructureBranch.MineRefinery));
+                int carryBonus = wp.SumEffect(SquadUpgradeEffect.WorkerCarry);
+                if (carryBonus > 0) spd *= 1f + 0.04f * carryBonus; // +8% move speed per upgrade level (AmountPerLevel=2)
+            }
             return spd;
         }
         public bool CanAttack(SquadEntity e) => e.Alive && (e.Unit != null

@@ -54,6 +54,7 @@ namespace PlanetDiscover.Presentation.UI
         private static Texture2D _fractureHudFrameTex;
         private static Texture2D _reversionHudFrameTex;
         private static Texture2D _collapseHudUltFlashTex;
+        private static readonly System.Collections.Generic.Dictionary<string, Texture2D> _vanguardHudFrameCache = new System.Collections.Generic.Dictionary<string, Texture2D>(8, StringComparer.OrdinalIgnoreCase);
         private static Texture2D _collapseLeftBracketTex;
         private static Texture2D _collapseRightBracketTex;
         private static Texture2D _collapseMetronomeBarTex;
@@ -576,6 +577,58 @@ namespace PlanetDiscover.Presentation.UI
                 ActiveInstance.TriggerTemporalSlotFeedbackInternal(skillId);
         }
 
+        /// <summary>
+        /// Feedback AAA nativo na HUD para habilidades da árvore Vanguarda:
+        /// - Cataclismo Sísmico (van_seismic_cataclysm): flash quadrado magma-ouro-violeta (~280ms)
+        ///   usando seismic_a8_hud_frame sobre o slot da habilidade na barra de ação.
+        /// </summary>
+        public static void TriggerVanguardSlotFeedback(string skillId)
+        {
+            if (ActiveInstance != null && !string.IsNullOrEmpty(skillId))
+                ActiveInstance.TriggerVanguardSlotFeedbackInternal(skillId);
+        }
+
+        private static string ResolveVanguardHudFrameResource(string skillId)
+        {
+            if (string.Equals(skillId, "van_seismic_cataclysm", StringComparison.OrdinalIgnoreCase)) return "VFX/VanguardSkills/seismic_a8_hud_frame";
+            if (string.Equals(skillId, "van_break_weapon", StringComparison.OrdinalIgnoreCase))      return "VFX/VanguardSkills/wbreak_a8";
+            if (string.Equals(skillId, "van_break_armor", StringComparison.OrdinalIgnoreCase))       return "VFX/VanguardSkills/cuirass_a8";
+            if (string.Equals(skillId, "van_kinetic_brake", StringComparison.OrdinalIgnoreCase))     return "VFX/VanguardSkills/kbrake_a8";
+            if (string.Equals(skillId, "van_aegis_fortress", StringComparison.OrdinalIgnoreCase))    return "VFX/VanguardSkills/aegis_a8";
+            if (string.Equals(skillId, "van_ether_drain", StringComparison.OrdinalIgnoreCase))       return "VFX/VanguardSkills/interf_a8";
+            return null;
+        }
+
+        private void TriggerVanguardSlotFeedbackInternal(string skillId)
+        {
+            if (!_showSkillSlots || _slots.Count == 0) return;
+
+            string resPath = ResolveVanguardHudFrameResource(skillId);
+            if (string.IsNullOrEmpty(resPath)) return;
+
+            if (!_vanguardHudFrameCache.TryGetValue(skillId, out var frameTex) || frameTex == null)
+            {
+                frameTex = Resources.Load<Texture2D>(resPath);
+                _vanguardHudFrameCache[skillId] = frameTex;
+            }
+
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                var ui = _slots[i];
+                if (ui == null || ui.Data == null || !ui.Data.HasSkill) continue;
+                if (!string.Equals(ui.Data.SkillId, skillId, StringComparison.OrdinalIgnoreCase)) continue;
+
+                ui.TemporalFxMode = 10;
+                ui.TemporalFxTimer = 0f;
+                ui.TemporalFxDuration = 0.28f;
+                if (ui.TemporalFrame != null && frameTex != null)
+                {
+                    ui.TemporalFrame.texture = frameTex;
+                    ui.TemporalFrame.rectTransform.localRotation = Quaternion.identity;
+                }
+            }
+        }
+
         private void TriggerTemporalSlotFeedbackInternal(string skillId)
         {
             if (!_showSkillSlots || _slots.Count == 0) return;
@@ -784,6 +837,15 @@ namespace PlanetDiscover.Presentation.UI
                     float rotZ = Mathf.Lerp(0f, 260f, u); // sentido anti-horário na tela!
                     ui.TemporalFrame.color = new Color(0.95f, 1.0f, 0.88f, env * boost);
                     ui.TemporalFrame.rectTransform.localRotation = Quaternion.Euler(0f, 0f, rotZ);
+                    ui.TemporalFrame.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                }
+                else if (ui.TemporalFxMode == 10 && ui.TemporalFrame != null)
+                {
+                    // Sprite (8) seismic_a8_hud_frame: flash quadrado magma-ouro-violeta (~280ms) no slot do Cataclismo Sísmico
+                    float env = u < 0.20f ? (u / 0.20f) : (1f - (u - 0.20f) / 0.80f);
+                    ui.TemporalFrame.color = new Color(1.0f, 0.92f, 0.84f, env);
+                    float sc = Mathf.Lerp(1.20f, 1.02f, u);
+                    ui.TemporalFrame.rectTransform.localRotation = Quaternion.identity;
                     ui.TemporalFrame.rectTransform.localScale = new Vector3(sc, sc, 1f);
                 }
             }

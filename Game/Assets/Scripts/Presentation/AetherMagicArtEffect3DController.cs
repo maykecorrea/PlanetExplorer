@@ -57,6 +57,11 @@ namespace PlanetDiscover.Presentation
                 PlanetDiscover.Presentation.Vfx.TemporalSkillsChoreographyController.Trigger(spec.SkillId, casterPos, targetPos, null, follow);
                 return;
             }
+            if (PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.IsVanguardChoreographySkill(spec.SkillId))
+            {
+                PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.Trigger(spec.SkillId, casterPos, targetPos, null, follow);
+                return;
+            }
             // Dispara a Coreografia AAA em 5..7 Estágios (Solo + Clima + Ambiente + Distorção Temporal/Gravidade + UI-UX)!
             TriggerMultiStageOncePerFrame(spec.SkillId, casterPos, targetPos);
 

@@ -1016,8 +1016,9 @@ namespace PlanetDiscover.Presentation
             string roleEn = isBoss ? "★ FLAGSHIP" : (variant == 1 ? "HEAVY" : (variant == 2 ? "SNIPER" : "FIGHTER"));
 
             // HP aumentado (+80%) para dogfights táticos e satisfatórios
-            float maxHp = isBoss ? 430f : (variant == 1 ? 190f : 112f);
-            float maxShield = isBoss ? 220f : (variant == 1 ? 75f : 0f);
+            // DS-224: +70% de vida/escudo para dogfights com peso e leitura
+            float maxHp = isBoss ? 730f : (variant == 1 ? 325f : 190f);
+            float maxShield = isBoss ? 375f : (variant == 1 ? 128f : 0f);
 
             _enemyGuards.Add(new EnemyGuardShip
             {
@@ -1374,52 +1375,47 @@ namespace PlanetDiscover.Presentation
                     else lateral.Normalize();
 
                     guard.AiStateTimer -= dt;
-                    float breakOffDist = guard.IsBoss ? 58f : 42f;
+                    float breakOffDist = guard.IsBoss ? 64f : 48f;
                     Vector3 desiredFlyDir = toPlayerDir;
                     float speedMult = 1.0f;
+
+                    // DS-224: corrida de ataque RETA + curva ampla de passagem/retorno (sem girar em órbita colada ao jogador)
+                    const float wideTurnMaxSeconds = 7.5f;
+                    if (guard.AiState == SpaceFlightAiManeuverState.ApproachStraight) guard.AiStateTimer += 2f * dt;
+                    float approachElapsed = guard.AiState == SpaceFlightAiManeuverState.ApproachStraight ? guard.AiStateTimer : 0f;
+                    bool passedPlayer = approachElapsed > 1.5f && distToPlayer < breakOffDist * 2.4f && Vector3.Dot(guard.Root.forward, toPlayerDir) < -0.10f;
 
                     if (guard.AiState == SpaceFlightAiManeuverState.ApproachStraight)
                     {
                         desiredFlyDir = toPlayerDir;
-                        if (distToPlayer < breakOffDist || guard.AiStateTimer <= 0f)
+                        if (distToPlayer < breakOffDist || passedPlayer)
                         {
-                            double roll = _enemyPatrolRng.NextDouble();
-                            if (_enemyPatrolRng.NextDouble() < 0.45) guard.AiTurnSign = -guard.AiTurnSign;
-                            if (roll < 0.22 && distToPlayer < breakOffDist * 2.2f)
-                            {
-                                guard.AiState = SpaceFlightAiManeuverState.OccasionalOrbitEvade;
-                                guard.AiStateTimer = 1.8f + (float)_enemyPatrolRng.NextDouble() * 0.9f;
-                            }
-                            else
-                            {
-                                guard.AiState = SpaceFlightAiManeuverState.WideCurveTurn;
-                                guard.AiStateTimer = 2.8f + (float)_enemyPatrolRng.NextDouble() * 1.4f;
-                            }
+                            if (_enemyPatrolRng.NextDouble() < 0.35) guard.AiTurnSign = -guard.AiTurnSign;
+                            guard.AiState = SpaceFlightAiManeuverState.WideCurveTurn;
+                            guard.AiStateTimer = wideTurnMaxSeconds;
                         }
                     }
-                    else if (guard.AiState == SpaceFlightAiManeuverState.WideCurveTurn)
+                    else
                     {
-                        desiredFlyDir = (-toPlayerDir * 0.30f + lateral * (guard.AiTurnSign * 0.92f) + Vector3.up * (0.12f * guard.AiTurnSign)).normalized;
-                        speedMult = 0.88f;
-                        if (guard.AiStateTimer <= 0f || distToPlayer > breakOffDist * 3.8f)
+                        float elapsed = wideTurnMaxSeconds - guard.AiStateTimer;
+                        float outward = elapsed < 2.4f ? 0.50f : 0.22f;
+                        Vector3 wide = -toPlayerDir * outward + lateral * (guard.AiTurnSign * 0.86f) + Vector3.up * (0.10f * guard.AiTurnSign);
+                        desiredFlyDir = wide.sqrMagnitude > 0.0001f ? wide.normalized : lateral;
+                        speedMult = 0.92f;
+                        bool farEnough = distToPlayer >= 300f && elapsed >= 2.6f;
+                        bool facingBack = distToPlayer >= breakOffDist * 2.2f && Vector3.Dot(guard.Root.forward, toPlayerDir) > 0.80f && elapsed >= 2.6f;
+                        if (guard.AiStateTimer <= 0f && distToPlayer < 240f)
+                            guard.AiStateTimer = 2.5f;
+                        if (farEnough || facingBack || (guard.AiStateTimer <= 0f && distToPlayer >= breakOffDist * 1.8f))
                         {
                             guard.AiState = SpaceFlightAiManeuverState.ApproachStraight;
-                            guard.AiStateTimer = 3.5f + (float)_enemyPatrolRng.NextDouble() * 1.8f;
-                        }
-                    }
-                    else // OccasionalOrbitEvade (breve arco evasivo ocasional — nunca orbita eternamente)
-                    {
-                        desiredFlyDir = (lateral * (guard.AiTurnSign * 0.85f) + toPlayerDir * 0.25f + Vector3.up * (0.20f * guard.AiTurnSign)).normalized;
-                        speedMult = 0.82f;
-                        if (guard.AiStateTimer <= 0f || distToPlayer > breakOffDist * 2.6f)
-                        {
-                            guard.AiState = SpaceFlightAiManeuverState.ApproachStraight;
-                            guard.AiStateTimer = 3.4f + (float)_enemyPatrolRng.NextDouble() * 1.6f;
+                            guard.AiStateTimer = 0f;
                         }
                     }
 
                     Quaternion targetRot = Quaternion.LookRotation(desiredFlyDir, Vector3.up);
-                    guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, targetRot, Mathf.Clamp01(dt * 2.8f));
+                    // DS-224: giro limitado em graus/s -> curvas amplas (antes Slerp 2.8 podia virar fechado)
+                    guard.Root.rotation = Quaternion.RotateTowards(guard.Root.rotation, targetRot, (guard.IsBoss ? 22f : 32f) * dt);
 
                     float chaseSpd = SpaceGuardAggroRules.PursuitSpeed(guard.IsBoss, distToPlayer) * speedMult;
                     guard.Root.position += guard.Root.forward * (chaseSpd * dt);

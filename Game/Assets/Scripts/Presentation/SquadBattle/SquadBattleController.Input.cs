@@ -28,7 +28,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private GameObject _ghost;
         private string _ghostId;
         private readonly List<GameObject> _ghostTiles = new List<GameObject>();
-        private Material _tileOk, _tileBad;
+        private Material _tileOk, _tileBad, _ghostOkMat, _ghostBadMat;
+        private readonly List<Renderer> _ghostRenderers = new List<Renderer>();
         private List<SquadCommandButton> _currentCommands = new List<SquadCommandButton>();
         private bool _heroFreeMoveEnabled;
 
@@ -405,9 +406,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SquadEntity best = null; float bd = float.MaxValue;
             foreach (var id in OwnedSelection(true))
             {
-                var e = Sim.Get(id);
-                if (!e.IsWorker) continue;
+                var e = Sim.GetAlive(id);
+                if (e == null || !e.IsWorker) continue;
                 float d = Vec2.SqrDistance(e.Pos, at) + (e.Order.Type == SquadOrderType.Build ? 10000f : 0f);
+                if (d < bd) { bd = d; best = e; }
+            }
+            if (best != null) return best;
+            // Fallback RTS: se nenhum coletor estiver selecionado (ex.: menu Construir no HUD), recruta o robô ocioso/disponível mais próximo!
+            foreach (var e in Sim.Entities)
+            {
+                if (!e.Alive || e.Faction != Human || !e.IsWorker) continue;
+                float penalty = e.Order.Type == SquadOrderType.Build ? 25000f : (e.Order.Type == SquadOrderType.None ? 0f : 400f);
+                float d = Vec2.SqrDistance(e.Pos, at) + penalty;
                 if (d < bd) { bd = d; best = e; }
             }
             return best;
@@ -426,16 +436,29 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _ghost = new GameObject("PlacementGhost");
                 _ghost.transform.SetParent(_world, false);
                 var vis = SquadVisualKit.BuildBuildingVisual(d, _ghost.transform);
-                var ghostMat = SquadVisualKit.Transparent(new Color(0.55f, 0.85f, 1f, 0.45f), null, false, 10);
-                foreach (var r in vis.GetComponentsInChildren<Renderer>())
+                _ghostOkMat = SquadVisualKit.Transparent(new Color(0.22f, 0.98f, 0.45f, 0.50f), null, false, 10);
+                _ghostBadMat = SquadVisualKit.Transparent(new Color(1f, 0.22f, 0.22f, 0.55f), null, false, 10);
+                var holoPrefab = Resources.Load<GameObject>(SquadVisualKit.TnBuildGhostHoloPath);
+                if (holoPrefab != null)
                 {
-                    var mats = new Material[r.sharedMaterials.Length];
-                    for (int i = 0; i < mats.Length; i++) mats[i] = ghostMat;
+                    var holo = Instantiate(holoPrefab, _ghost.transform);
+                    holo.name = "GhostHoloBase";
+                    foreach (var col in holo.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                    float fpSize = d.FootprintTiles * SquadGrid.TileSize;
+                    SquadVisualKit.FitToFootprint(holo.transform, fpSize * 1.05f, 0.9f);
+                }
+                _ghostRenderers.Clear();
+                foreach (var r in _ghost.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r == null) continue;
+                    var mats = new Material[Math.Max(1, r.sharedMaterials.Length)];
+                    for (int i = 0; i < mats.Length; i++) mats[i] = _ghostOkMat;
                     r.sharedMaterials = mats;
                     r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    _ghostRenderers.Add(r);
                 }
-                _tileOk = SquadVisualKit.Transparent(new Color(0.3f, 1f, 0.45f, 0.42f), null, false, 11);
-                _tileBad = SquadVisualKit.Transparent(new Color(1f, 0.25f, 0.25f, 0.5f), null, false, 11);
+                _tileOk = SquadVisualKit.Transparent(new Color(0.25f, 1f, 0.45f, 0.45f), null, false, 11);
+                _tileBad = SquadVisualKit.Transparent(new Color(1f, 0.25f, 0.25f, 0.52f), null, false, 11);
                 int n = d.FootprintTiles * d.FootprintTiles;
                 for (int i = 0; i < n; i++)
                     _ghostTiles.Add(SquadVisualKit.GroundQuad("T" + i, _world, SquadGrid.TileSize * 0.92f, _tileOk, 0.08f));
@@ -447,16 +470,30 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var center = Sim.Grid.SnapBuildingCenter(p, d.FootprintTiles);
             _ghost.transform.position = ToWorld(center);
             Sim.Grid.AnchorFor(center, d.FootprintTiles, out int ax, out int az);
+            bool allTilesOk = true;
             int k = 0;
             for (int z = 0; z < d.FootprintTiles; z++)
             for (int x = 0; x < d.FootprintTiles; x++)
             {
                 int tx = ax + x, tz = az + z;
                 bool ok = Sim.Grid.InBounds(tx, tz) && Sim.Grid.IsWalkable(tx, tz) && (!Sim.FogEnabled || Sim.Fog.IsExplored(Human, tx, tz));
+                if (!ok) allTilesOk = false;
                 var q = _ghostTiles[k++];
                 var c = Sim.Grid.TileCenter(tx, tz);
                 q.transform.position = new Vector3(c.X, 0.08f, c.Z);
                 q.GetComponent<MeshRenderer>().sharedMaterial = ok ? _tileOk : _tileBad;
+            }
+            var player = Sim.Player(Human);
+            bool canPlace = allTilesOk && player.Minerals >= d.CostMinerals && player.Metals >= d.CostMetals && Sim.CanPlace(Human, _placeId, center) == SquadCommandResult.Ok;
+            var activeMat = canPlace ? _ghostOkMat : _ghostBadMat;
+            for (int ri = 0; ri < _ghostRenderers.Count; ri++)
+            {
+                var r = _ghostRenderers[ri];
+                if (r == null) continue;
+                var mats = r.sharedMaterials;
+                if (mats.Length > 0 && mats[0] == activeMat) continue;
+                for (int mi = 0; mi < mats.Length; mi++) mats[mi] = activeMat;
+                r.sharedMaterials = mats;
             }
         }
 
@@ -464,6 +501,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_ghost != null) SquadVisualKit.SafeDestroy(_ghost);
             _ghost = null; _ghostId = null;
+            _ghostRenderers.Clear();
             foreach (var t in _ghostTiles) if (t != null) SquadVisualKit.SafeDestroy(t);
             _ghostTiles.Clear();
         }
@@ -514,6 +552,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     cmds.Add(Btn(up.NamePt, up.Hotkey, up.IconKey, tip, !maxed && r != SquadCommandResult.MissingRequirement && r != SquadCommandResult.Invalid && !p.ResearchInProgress.Contains(upId),
                         () => { var rr = Sim.TryResearch(prim, captured); if (rr != SquadCommandResult.Ok) _hud.SetCenterHint(SquadCommandResultText.Pt(rr)); _panelTimer = 0f; },
                         maxed ? null : Cost(up.CostMineralsAt(next), up.CostMetalsAt(next))));
+                }
+                if (prim.Building.IsMain)
+                {
+                    int curLv = p.GetStructureLevel(SquadStructureBranch.Citadel);
+                    if (curLv < prim.Building.MaxUpgradeLevel)
+                    {
+                        int nextLv = curLv + 1;
+                        var upgSpec = SquadStructureUpgradeRules.GetUpgradeSpec(p, SquadStructureBranch.Citadel);
+                        int costMin = upgSpec != null ? upgSpec.CostMinerals : 0;
+                        int costMet = upgSpec != null ? upgSpec.CostMetals : 0;
+                        var ur = Sim.CanUpgradeStructure(Human, SquadStructureBranch.Citadel);
+                        string tierTip = $"Evoluir Centro de Comando (Tier {curLv} → {nextLv})\nAumenta HP, blindagem e desbloqueia tecnologia avançada.";
+                        cmds.Add(Btn($"Tier {nextLv}", "U", "squad_exp_bastiao", tierTip, ur == SquadCommandResult.Ok || ur == SquadCommandResult.NotEnoughMinerals || ur == SquadCommandResult.NotEnoughMetals,
+                            () =>
+                            {
+                                var res = Sim.TryUpgradeStructure(Human, SquadStructureBranch.Citadel);
+                                if (res == SquadCommandResult.Ok)
+                                {
+                                    Sim.TerraNovaTutorial?.NotifyBaseEstablished();
+                                    SpawnPillar(ToWorld(prim.Pos), new Color(1f, 0.86f, 0.35f));
+                                }
+                                else _hud.SetCenterHint(SquadCommandResultText.Pt(res));
+                                _panelTimer = 0f;
+                            }, Cost(costMin, costMet)));
+                    }
                 }
                 if (prim.Building.Trains.Length > 0)
                     cmds.Add(Btn("Ponto de encontro", "Y", "squad_cmd_rally", "Ponto de encontro\nDefine para onde as unidades treinadas vão (botão direito também define).", true, () => BeginTarget(TargetKind.Rally, "Escolha o ponto de encontro.")));

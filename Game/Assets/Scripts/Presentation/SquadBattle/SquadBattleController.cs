@@ -917,6 +917,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _heroFreeMoveEnabled = !_heroFreeMoveEnabled;
                 _hud.PushAlert(_heroFreeMoveEnabled ? "🎮 Movimento Livre do Esquadrão de Heróis (WASD) ATIVADO!" : "Modo Clássico RTS para Heróis ativado.", new Color(0.55f, 1f, 0.78f));
             };
+            _terraNovaHud.OnFreePlaceBuilding = buildingId =>
+            {
+                BeginPlace(buildingId);
+                _panelTimer = 0f;
+            };
             _terraNovaHud.OnSkipTutorial = () =>
             {
                 Sim.TerraNovaTutorial?.Skip();
