@@ -16,6 +16,7 @@ permissions:
 
 env:
   RELEASES_REPO: maykecorrea/PlanetDiscover-Releases
+  UNITY_VERSION: 6000.7.1f1
 
 jobs:
   build-windows:
@@ -52,7 +53,8 @@ jobs:
             /home/linuxbrew \
             /usr/share/rust \
             /root/.rustup \
-            /root/.cargo
+            /root/.cargo \
+            /home/packer
           sudo docker system prune -af || true
           df -h / /mnt || df -h /
 
@@ -63,16 +65,24 @@ jobs:
             Game
             Portal/scripts
           sparse-checkout-cone-mode: true
+          persist-credentials: false
 
-      - name: Cache Library
-        uses: actions/cache@v4
+      - name: Save Changelog & Reclaim .git Disk Space
+        run: |
+          git log -1 --pretty=%B | head -n 8 > /tmp/pd_changelog.txt
+          du -sh .git Game || true
+          rm -rf .git
+          git init -q
+          df -h / /mnt || df -h /
+
+      - name: Restore Library Cache (${{ env.UNITY_VERSION }})
+        id: cache-lib
+        uses: actions/cache/restore@v4
         with:
           path: Game/Library
-          key: Library-Game-StandaloneWindows64-${{ hashFiles('Game/Assets/**', 'Game/Packages/**', 'Game/ProjectSettings/**') }}
+          key: Library-Game-StandaloneWindows64-${{ env.UNITY_VERSION }}-${{ hashFiles('Game/Assets/**', 'Game/Packages/**', 'Game/ProjectSettings/**') }}
           restore-keys: |
-            Library-Game-StandaloneWindows64-
-            Library-Game-
-            Library-
+            Library-Game-StandaloneWindows64-${{ env.UNITY_VERSION }}-
 
       - name: Configure Swap on /mnt (off root disk) & Check Resources
         run: |
@@ -92,8 +102,12 @@ jobs:
             sudo mkswap /mnt/swapfile
             sudo swapon /mnt/swapfile
           else
-            echo "[Swap] /mnt is not a separate mount; creating 10 GB fallback swap on /"
-            sudo fallocate -l 10G /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1M count=10240 status=none
+            AVAIL_GB=$(df -BG --output=avail / | tail -n1 | tr -dc '0-9')
+            SWAP_GB=10
+            if [ "$((AVAIL_GB - SWAP_GB))" -lt 26 ]; then SWAP_GB=$((AVAIL_GB - 26)); fi
+            if [ "$SWAP_GB" -lt 4 ]; then SWAP_GB=4; fi
+            echo "[Swap] /mnt is not a separate mount; creating ${SWAP_GB} GB fallback swap on / (avail=${AVAIL_GB}G)"
+            sudo fallocate -l "${SWAP_GB}G" /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1G count="${SWAP_GB}" status=none
             sudo chmod 600 /swapfile_unity
             sudo mkswap /swapfile_unity
             sudo swapon /swapfile_unity
@@ -132,8 +146,9 @@ jobs:
           sudo chmod +x /usr/bin/docker
           ls -l /usr/bin/docker /usr/bin/docker.real
 
-      # Passada 1: so importa os assets e sai. A Library importada fica no disco; a memoria volta ao sistema.
+      # Passada 1: so importa os assets e sai. Pula se ja houver cache exato da mesma versao do Unity.
       - name: Import Library (Unity pass 1, frees memory before player build)
+        if: steps.cache-lib.outputs.cache-hit != 'true'
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -142,9 +157,39 @@ jobs:
         with:
           targetPlatform: StandaloneWindows64
           projectPath: Game
-          unityVersion: 6000.7.1f1
+          unityVersion: ${{ env.UNITY_VERSION }}
           containerRegistryImageVersion: '4'
+          versioning: Custom
+          version: 0.1.${{ github.run_number }}
+          allowDirtyBuild: true
+          customParameters: -gc-helper-count 1
           buildMethod: PlanetDiscover.Editor.CiImportPrepass.Run
+
+      - name: Free Temp & Swap Before Saving Library Cache
+        if: steps.cache-lib.outputs.cache-hit != 'true'
+        run: |
+          sync
+          du -sh Game/Library || true
+          rm -rf Game/Temp Game/Logs Game/obj 2>/dev/null || true
+          sudo rm -rf /tmp/unity* /var/crash/* 2>/dev/null || true
+          sudo find /home/runner/work/_temp -maxdepth 2 -type f \( -name 'cache.tzst' -o -name '*.tzst' -o -name 'cache.tgz' \) -print -delete 2>/dev/null || true
+          sudo apt-get clean || true
+          sudo journalctl --vacuum-size=16M >/dev/null 2>&1 || true
+          # Remove temporariamente o swap extra para dar ~18-20 GB livres enquanto o cache/save compacta a Library.
+          if [ -f /swapfile_unity ]; then
+            sudo swapoff /swapfile_unity || true
+            sudo rm -f /swapfile_unity
+          fi
+          df -h / /mnt || df -h /
+
+      # Salva a Library ja importada ANTES da passada 2 e ANTES de Free Library Before Publishing.
+      - name: Save Library Cache (${{ env.UNITY_VERSION }})
+        if: steps.cache-lib.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: Game/Library
+          key: Library-Game-StandaloneWindows64-${{ env.UNITY_VERSION }}-${{ hashFiles('Game/Assets/**', 'Game/Packages/**', 'Game/ProjectSettings/**') }}
 
       - name: Resources Between Unity Passes
         run: |
@@ -153,12 +198,7 @@ jobs:
           swapon --show || true
           df -h / /mnt || df -h /
           du -sh Game/Library || true
-          echo "[Disk] Maiores diretorios antes da limpeza:"
-          sudo du -xh --max-depth=2 / 2>/dev/null | sort -rh | head -n 15 || true
-          sudo du -sh /home/runner/work/_temp 2>/dev/null || true
-          # Arquivo compactado do cache da Library (ja extraido) nao e mais necessario.
           sudo find /home/runner/work/_temp -maxdepth 2 -type f \( -name 'cache.tzst' -o -name '*.tzst' -o -name 'cache.tgz' \) -print -delete 2>/dev/null || true
-          # Pastas temporarias da primeira passada do Unity.
           rm -rf Game/Temp Game/Logs Game/obj 2>/dev/null || true
           sudo rm -rf /tmp/unity* /var/crash/* 2>/dev/null || true
           sudo apt-get clean || true
@@ -168,28 +208,34 @@ jobs:
           # Node e reinstalado depois pelo setup-node, se precisar.
           sudo rm -rf /opt/hostedtoolcache /usr/local/share/powershell /usr/share/swift /usr/local/julia* /usr/share/dotnet || true
           sudo rm -rf /home/packer /usr/local/lib/android || true
-          # A montagem do player estourou a memoria com swap total de 5 GB (swap usado 4,6 GB e subindo).
-          # Recria o swap extra com o maior tamanho que ainda deixa 6 GB livres para a saida do player.
-          if [ -f /swapfile_unity ]; then
-            sudo swapoff /swapfile_unity || true
-            sudo rm -f /swapfile_unity
+          # Se /mnt nao for disco separado, recria /swapfile_unity reservando disco para a saida do player (~6,5 GB + folga)
+          # e para a imagem Docker caso a passada 1 tenha sido pulada por cache hit.
+          if ! mountpoint -q /mnt; then
+            if [ -f /swapfile_unity ]; then
+              sudo swapoff /swapfile_unity || true
+              sudo rm -f /swapfile_unity
+            fi
+            RESERVE_GB=9
+            if ! docker image inspect "unityci/editor:ubuntu-${UNITY_VERSION}-windows-mono-4" >/dev/null 2>&1; then
+              RESERVE_GB=27
+            fi
+            AVAIL_GB=$(df -BG --output=avail / | tail -n1 | tr -dc '0-9')
+            EXTRA_GB=$((AVAIL_GB - RESERVE_GB))
+            if [ "$EXTRA_GB" -gt 12 ]; then EXTRA_GB=12; fi
+            if [ "$EXTRA_GB" -lt 6 ]; then EXTRA_GB=6; fi
+            echo "[Swap] Disco livre sem swap extra=${AVAIL_GB}G (reserva=${RESERVE_GB}G); criando swap extra de ${EXTRA_GB}G"
+            sudo fallocate -l "${EXTRA_GB}G" /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1G count="${EXTRA_GB}" status=none
+            sudo chmod 600 /swapfile_unity
+            sudo mkswap /swapfile_unity
+            sudo swapon /swapfile_unity
           fi
-          AVAIL_GB=$(df -BG --output=avail / | tail -n1 | tr -dc '0-9')
-          EXTRA_GB=$((AVAIL_GB - 6))
-          if [ "$EXTRA_GB" -gt 10 ]; then EXTRA_GB=10; fi
-          if [ "$EXTRA_GB" -lt 2 ]; then EXTRA_GB=2; fi
-          echo "[Swap] Disco livre sem swap extra=${AVAIL_GB}G; recriando swap extra de ${EXTRA_GB}G"
-          sudo fallocate -l "${EXTRA_GB}G" /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1G count="${EXTRA_GB}" status=none
-          sudo chmod 600 /swapfile_unity
-          sudo mkswap /swapfile_unity
-          sudo swapon /swapfile_unity
           swapon --show || true
           free -h
           echo "[Disk] Depois da limpeza:"
           df -h / /mnt || df -h /
           tail -n 5 /tmp/pd_resmon.log || true
 
-      # Passada 2: monta o player com a Library ja importada (limite de memoria padrao do GameCI, 95% da RAM).
+      # Passada 2: monta o player com a Library ja importada e workers reduzidos para conter o pico de RAM.
       - name: Build
         uses: game-ci/unity-builder@v4
         env:
@@ -199,10 +245,11 @@ jobs:
         with:
           targetPlatform: StandaloneWindows64
           projectPath: Game
-          unityVersion: 6000.7.1f1
+          unityVersion: ${{ env.UNITY_VERSION }}
           containerRegistryImageVersion: '4'
-          # Menos workers paralelos reduz o pico de memoria ao abrir as cenas.
-          customParameters: -job-worker-count 1
+          versioning: Custom
+          version: 0.1.${{ github.run_number }}
+          customParameters: -job-worker-count 1 -gc-helper-count 1
           # A 1a passada regrava materiais (.mat); sem isto o GameCI aborta com "Branch is dirty".
           allowDirtyBuild: true
 
@@ -230,7 +277,7 @@ jobs:
       - name: Free Library Before Publishing
         if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && success()
         run: |
-          # A Library nao entra no pacote publicado e ocupa cerca de 12 GB.
+          # Seguro apagar agora: o cache da Library ja foi salvo antes da passada 2.
           rm -rf Game/Library Game/Temp Game/Logs || true
           df -h / || true
 
@@ -256,7 +303,7 @@ jobs:
           LATEST_TAG="game-win64-latest"
           REPO="${RELEASES_REPO}"
           RELEASE_BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
-          CHANGELOG=$(git log -1 --pretty=%B | head -n 8)
+          CHANGELOG=$(cat /tmp/pd_changelog.txt 2>/dev/null || echo "Planet Discover build #${{ github.run_number }}")
 
           mkdir -p delta_prev delta_out
 
