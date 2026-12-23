@@ -164,17 +164,25 @@ jobs:
           sudo apt-get clean || true
           sudo journalctl --vacuum-size=16M >/dev/null 2>&1 || true
           docker system df || true
-          # O swap extra de 10 GB fica no mesmo disco do runner. Depois da importacao
-          # o swap usado cai para poucas centenas de MB, entao ele e trocado por 2 GB
-          # para liberar cerca de 8 GB antes de montar o player.
+          # Libera espaco do sistema que a montagem do player e a publicacao nao usam.
+          # Node e reinstalado depois pelo setup-node, se precisar.
+          sudo rm -rf /opt/hostedtoolcache /usr/local/share/powershell /usr/share/swift /usr/local/julia* /usr/share/dotnet || true
+          sudo rm -rf /home/packer /usr/local/lib/android || true
+          # A montagem do player estourou a memoria com swap total de 5 GB (swap usado 4,6 GB e subindo).
+          # Recria o swap extra com o maior tamanho que ainda deixa 6 GB livres para a saida do player.
           if [ -f /swapfile_unity ]; then
             sudo swapoff /swapfile_unity || true
             sudo rm -f /swapfile_unity
-            sudo fallocate -l 2G /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1M count=2048 status=none
-            sudo chmod 600 /swapfile_unity
-            sudo mkswap /swapfile_unity
-            sudo swapon /swapfile_unity
           fi
+          AVAIL_GB=$(df -BG --output=avail / | tail -n1 | tr -dc '0-9')
+          EXTRA_GB=$((AVAIL_GB - 6))
+          if [ "$EXTRA_GB" -gt 10 ]; then EXTRA_GB=10; fi
+          if [ "$EXTRA_GB" -lt 2 ]; then EXTRA_GB=2; fi
+          echo "[Swap] Disco livre sem swap extra=${AVAIL_GB}G; recriando swap extra de ${EXTRA_GB}G"
+          sudo fallocate -l "${EXTRA_GB}G" /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1G count="${EXTRA_GB}" status=none
+          sudo chmod 600 /swapfile_unity
+          sudo mkswap /swapfile_unity
+          sudo swapon /swapfile_unity
           swapon --show || true
           free -h
           echo "[Disk] Depois da limpeza:"
@@ -193,6 +201,8 @@ jobs:
           projectPath: Game
           unityVersion: 6000.7.1f1
           containerRegistryImageVersion: '4'
+          # Menos workers paralelos reduz o pico de memoria ao abrir as cenas.
+          customParameters: -job-worker-count 1
           # A 1a passada regrava materiais (.mat); sem isto o GameCI aborta com "Branch is dirty".
           allowDirtyBuild: true
 
@@ -216,6 +226,13 @@ jobs:
           name: build-StandaloneWindows64
           path: build
           retention-days: 3
+
+      - name: Free Library Before Publishing
+        if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && success()
+        run: |
+          # A Library nao entra no pacote publicado e ocupa cerca de 12 GB.
+          rm -rf Game/Library Game/Temp Game/Logs || true
+          df -h / || true
 
       - name: Setup Node.js for Delta Patch Publisher
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
