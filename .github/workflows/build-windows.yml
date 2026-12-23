@@ -100,8 +100,62 @@ jobs:
           fi
           sudo sysctl -w vm.swappiness=60 || true
           free -h
+          swapon --show || true
           df -h / /mnt || df -h /
 
+          # Monitor de recursos: registra memoria, swap e disco a cada 60 s no log da build.
+          cat > /tmp/pd_resmon.sh <<'MON'
+          #!/usr/bin/env bash
+          while true; do
+            m=$(free -m | awk '/^Mem:/ {printf "mem_used=%sMB mem_avail=%sMB", $3, $7} /^Swap:/ {printf " swap_used=%sMB/%sMB", $3, $2}')
+            d=$(df -BG --output=avail / | tail -n1 | tr -d ' ')
+            echo "[ResMon] $(date -u +%H:%M:%S) $m disk_avail=$d"
+            sleep 60
+          done
+          MON
+          chmod +x /tmp/pd_resmon.sh
+          nohup /tmp/pd_resmon.sh > /tmp/pd_resmon.log 2>&1 < /dev/null &
+          disown || true
+          echo $! > /tmp/pd_resmon.pid
+
+          # O GameCI fixa --memory (RAM) e deixa o padrao do Docker para RAM+swap (2x --memory, ~14,7 GB),
+          # menor que RAM + swap do runner. Um wrapper do docker libera o uso de todo o swap do runner.
+          if [ ! -e /usr/bin/docker.real ]; then sudo mv /usr/bin/docker /usr/bin/docker.real; fi
+          sudo tee /usr/bin/docker > /dev/null <<'WRAP'
+          #!/usr/bin/env bash
+          if [ "$1" = "run" ]; then
+            shift
+            exec /usr/bin/docker.real run --memory-swap=-1 "$@" 
+          fi
+          exec /usr/bin/docker.real "$@"
+          WRAP
+          sudo chmod +x /usr/bin/docker
+          ls -l /usr/bin/docker /usr/bin/docker.real
+
+      # Passada 1: so importa os assets e sai. A Library importada fica no disco; a memoria volta ao sistema.
+      - name: Import Library (Unity pass 1, frees memory before player build)
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: StandaloneWindows64
+          projectPath: Game
+          unityVersion: 6000.7.1f1
+          containerRegistryImageVersion: '4'
+          buildMethod: PlanetDiscover.Editor.CiImportPrepass.Run
+
+      - name: Resources Between Unity Passes
+        run: |
+          sync
+          free -h
+          swapon --show || true
+          df -h / /mnt || df -h /
+          du -sh Game/Library || true
+          tail -n 5 /tmp/pd_resmon.log || true
+
+      # Passada 2: monta o player com a Library ja importada (limite de memoria padrao do GameCI, 95% da RAM).
       - name: Build
         uses: game-ci/unity-builder@v4
         env:
@@ -113,11 +167,13 @@ jobs:
           projectPath: Game
           unityVersion: 6000.7.1f1
           containerRegistryImageVersion: '4'
-          dockerMemoryLimit: '12000m'
 
       - name: Reclaim Fallback Swap & Check Disk After Unity Build
         if: always()
         run: |
+          if [ -f /tmp/pd_resmon.pid ]; then kill "$(cat /tmp/pd_resmon.pid)" 2>/dev/null || true; fi
+          echo "===== Resource monitor (memory / swap / disk) ====="
+          cat /tmp/pd_resmon.log 2>/dev/null || true
           if [ -f /swapfile_unity ]; then
             sudo swapoff /swapfile_unity || true
             sudo rm -f /swapfile_unity
