@@ -14,14 +14,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   RELEASES_REPO: maykecorrea/PlanetDiscover-Releases
-  UNITY_VERSION: 6000.7.1f1
 
 jobs:
   build-windows:
     name: Build StandaloneWindows64
     runs-on: ubuntu-latest
+    timeout-minutes: 150
     steps:
       - name: Free Disk Space (ubuntu-latest)
         run: |
@@ -67,8 +71,16 @@ jobs:
           sparse-checkout-cone-mode: true
           persist-credentials: false
 
-      - name: Save Changelog & Reclaim .git Disk Space
+      - name: Read Unity Version from ProjectVersion.txt & Reclaim .git Disk Space
         run: |
+          set -euo pipefail
+          UNITY_VER=$(awk '/^m_EditorVersion:/ {print $2}' Game/ProjectSettings/ProjectVersion.txt | tr -d '\r')
+          if [ -z "${UNITY_VER}" ]; then
+            echo "::error::Nao foi possivel ler m_EditorVersion de Game/ProjectSettings/ProjectVersion.txt"
+            exit 1
+          fi
+          echo "UNITY_VERSION=${UNITY_VER}" >> "$GITHUB_ENV"
+          echo "[Unity] Versao detectada em ProjectVersion.txt: ${UNITY_VER}"
           git log -1 --pretty=%B | head -n 8 > /tmp/pd_changelog.txt
           du -sh .git Game || true
           rm -rf .git
@@ -103,7 +115,7 @@ jobs:
             sudo swapon /mnt/swapfile
           else
             AVAIL_GB=$(df -BG --output=avail / | tail -n1 | tr -dc '0-9')
-            SWAP_GB=10
+            SWAP_GB=8
             if [ "$((AVAIL_GB - SWAP_GB))" -lt 26 ]; then SWAP_GB=$((AVAIL_GB - 26)); fi
             if [ "$SWAP_GB" -lt 4 ]; then SWAP_GB=4; fi
             echo "[Swap] /mnt is not a separate mount; creating ${SWAP_GB} GB fallback swap on / (avail=${AVAIL_GB}G)"
@@ -117,7 +129,7 @@ jobs:
           swapon --show || true
           df -h / /mnt || df -h /
 
-          # Monitor de recursos: registra memoria, swap e disco a cada 60 s no log da build.
+          # Monitor de recursos: registra memoria, swap e disco a cada 60 s.
           cat > /tmp/pd_resmon.sh <<'MON'
           #!/usr/bin/env bash
           while true; do
@@ -139,7 +151,7 @@ jobs:
           #!/usr/bin/env bash
           if [ "$1" = "run" ]; then
             shift
-            exec /usr/bin/docker.real run --memory-swap=-1 "$@" 
+            exec /usr/bin/docker.real run --memory-swap=-1 "$@"
           fi
           exec /usr/bin/docker.real "$@"
           WRAP
@@ -191,13 +203,23 @@ jobs:
           path: Game/Library
           key: Library-Game-StandaloneWindows64-${{ env.UNITY_VERSION }}-${{ hashFiles('Game/Assets/**', 'Game/Packages/**', 'Game/ProjectSettings/**') }}
 
+      # Restaura o ShaderCache compilado (D3D11) APOS a passada 1 para nunca ser sobrescrito por uma Library mais antiga.
+      - name: Restore ShaderCache (dx11, ${{ env.UNITY_VERSION }})
+        id: cache-shaders
+        uses: actions/cache/restore@v4
+        with:
+          path: Game/Library/ShaderCache
+          key: ShaderCache-Win64-dx11-${{ env.UNITY_VERSION }}-${{ hashFiles('Game/Assets/Resources/Shaders/**', 'Game/Assets/Settings/**', 'Game/ProjectSettings/GraphicsSettings.asset', 'Game/ProjectSettings/ProjectSettings.asset', 'Game/Assets/Editor/CiShaderVariantStripper.cs') }}
+          restore-keys: |
+            ShaderCache-Win64-dx11-${{ env.UNITY_VERSION }}-
+
       - name: Resources Between Unity Passes
         run: |
           sync
           free -h
           swapon --show || true
           df -h / /mnt || df -h /
-          du -sh Game/Library || true
+          du -sh Game/Library Game/Library/ShaderCache 2>/dev/null || true
           sudo find /home/runner/work/_temp -maxdepth 2 -type f \( -name 'cache.tzst' -o -name '*.tzst' -o -name 'cache.tgz' \) -print -delete 2>/dev/null || true
           rm -rf Game/Temp Game/Logs Game/obj 2>/dev/null || true
           sudo rm -rf /tmp/unity* /var/crash/* 2>/dev/null || true
@@ -205,24 +227,24 @@ jobs:
           sudo journalctl --vacuum-size=16M >/dev/null 2>&1 || true
           docker system df || true
           # Libera espaco do sistema que a montagem do player e a publicacao nao usam.
-          # Node e reinstalado depois pelo setup-node, se precisar.
+          # Node e reinstalado depois pelo setup-node.
           sudo rm -rf /opt/hostedtoolcache /usr/local/share/powershell /usr/share/swift /usr/local/julia* /usr/share/dotnet || true
           sudo rm -rf /home/packer /usr/local/lib/android || true
-          # Se /mnt nao for disco separado, recria /swapfile_unity reservando disco para a saida do player (~6,5 GB + folga)
-          # e para a imagem Docker caso a passada 1 tenha sido pulada por cache hit.
+          # Se /mnt nao for disco separado, recria /swapfile_unity limitado a 8 GB e reservando 14 GB livres no /
+          # para o output do player (~5,5-6,5 GB), blobs de shader e compactacao do ShaderCache.
           if ! mountpoint -q /mnt; then
             if [ -f /swapfile_unity ]; then
               sudo swapoff /swapfile_unity || true
               sudo rm -f /swapfile_unity
             fi
-            RESERVE_GB=9
+            RESERVE_GB=14
             if ! docker image inspect "unityci/editor:ubuntu-${UNITY_VERSION}-windows-mono-4" >/dev/null 2>&1; then
-              RESERVE_GB=27
+              RESERVE_GB=29
             fi
             AVAIL_GB=$(df -BG --output=avail / | tail -n1 | tr -dc '0-9')
             EXTRA_GB=$((AVAIL_GB - RESERVE_GB))
-            if [ "$EXTRA_GB" -gt 12 ]; then EXTRA_GB=12; fi
-            if [ "$EXTRA_GB" -lt 6 ]; then EXTRA_GB=6; fi
+            if [ "$EXTRA_GB" -gt 8 ]; then EXTRA_GB=8; fi
+            if [ "$EXTRA_GB" -lt 4 ]; then EXTRA_GB=4; fi
             echo "[Swap] Disco livre sem swap extra=${AVAIL_GB}G (reserva=${RESERVE_GB}G); criando swap extra de ${EXTRA_GB}G"
             sudo fallocate -l "${EXTRA_GB}G" /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1G count="${EXTRA_GB}" status=none
             sudo chmod 600 /swapfile_unity
@@ -235,7 +257,7 @@ jobs:
           df -h / /mnt || df -h /
           tail -n 5 /tmp/pd_resmon.log || true
 
-      # Passada 2: monta o player com a Library ja importada e workers reduzidos para conter o pico de RAM.
+      # Passada 2: monta o player D3D11 com a Library ja importada, ShaderCache restaurado e workers reduzidos.
       - name: Build
         uses: game-ci/unity-builder@v4
         env:
@@ -263,7 +285,17 @@ jobs:
             sudo swapoff /swapfile_unity || true
             sudo rm -f /swapfile_unity
           fi
+          du -sh Game/Library/ShaderCache 2>/dev/null || true
           df -h / /mnt || df -h /
+
+      # Persiste o ShaderCache apos o Build (e apos liberar o swap, antes de apagar Game/Library).
+      - name: Save ShaderCache (dx11, ${{ env.UNITY_VERSION }})
+        if: success() && steps.cache-shaders.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: Game/Library/ShaderCache
+          key: ShaderCache-Win64-dx11-${{ env.UNITY_VERSION }}-${{ hashFiles('Game/Assets/Resources/Shaders/**', 'Game/Assets/Settings/**', 'Game/ProjectSettings/GraphicsSettings.asset', 'Game/ProjectSettings/ProjectSettings.asset', 'Game/Assets/Editor/CiShaderVariantStripper.cs') }}
 
       - name: Upload build (non-main branch artifact only)
         if: github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch'
@@ -277,7 +309,7 @@ jobs:
       - name: Free Library Before Publishing
         if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && success()
         run: |
-          # Seguro apagar agora: o cache da Library ja foi salvo antes da passada 2.
+          # Seguro apagar agora: Library e ShaderCache ja foram salvos.
           rm -rf Game/Library Game/Temp Game/Logs || true
           df -h / || true
 
@@ -287,7 +319,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Generate Delta Packs (content-defined chunks) & Publish to Public Releases Repo
+      - name: Generate Delta Packs & Publish (Atomic 2-Phase + Live HTTPS Smoke Gate)
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
@@ -305,10 +337,53 @@ jobs:
           RELEASE_BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
           CHANGELOG=$(cat /tmp/pd_changelog.txt 2>/dev/null || echo "Planet Discover build #${{ github.run_number }}")
 
+          upload_and_verify() {
+            local target_tag="$1"
+            local file_path="$2"
+            local file_name expected_size remote_size attempt sleep_sec
+            file_name="$(basename "${file_path}")"
+            expected_size="$(stat -c '%s' "${file_path}")"
+
+            for attempt in 1 2 3 4; do
+              echo "[Delta] (${attempt}/4) Enviando ${file_name} (${expected_size} B) para ${REPO}@${target_tag}..."
+              if gh release upload "${target_tag}" "${file_path}" -R "${REPO}" --clobber; then
+                remote_size="$(gh release view "${target_tag}" -R "${REPO}" --json assets --jq ".assets[] | select(.name == \"${file_name}\") | .size" || true)"
+                if [ "${remote_size}" = "${expected_size}" ]; then
+                  echo "[Delta] OK verificado na API: ${target_tag}/${file_name} (${remote_size} B)."
+                  return 0
+                fi
+                echo "[Delta] Tamanho divergente em ${target_tag}/${file_name} (esperado=${expected_size}, remoto=${remote_size:-AUSENTE})."
+              fi
+              if [ "${attempt}" -lt 4 ]; then
+                sleep_sec=$((attempt * 15))
+                echo "[Delta] Retentando ${file_name} em ${sleep_sec}s..."
+                sleep "${sleep_sec}"
+              fi
+            done
+            echo "::error::Falha definitiva ao enviar/verificar ${file_name} em ${REPO}@${target_tag}."
+            exit 1
+          }
+
+          assert_http_asset() {
+            local url="$1"
+            local attempt code
+            for attempt in 1 2 3 4 5; do
+              code="$(curl -sSL --retry 2 --retry-delay 3 -r 0-0 -o /dev/null -w '%{http_code}' "${url}?verify=$(date +%s)_${attempt}" || echo 000)"
+              if [ "${code}" = "200" ] || [ "${code}" = "206" ]; then
+                echo "[SmokeGate] OK HTTP ${code}: ${url}"
+                return 0
+              fi
+              echo "[SmokeGate] Tentativa ${attempt}/5 falhou para ${url} (HTTP ${code})."
+              if [ "${attempt}" -lt 5 ]; then sleep $((attempt * 5)); fi
+            done
+            echo "::error::Smoke Gate falhou para asset publico: ${url}"
+            exit 1
+          }
+
           mkdir -p delta_prev delta_out
 
-          # Manifesto v2 da versão anterior no repositório PÚBLICO de releases:
-          # blocos (por SHA-256) que já existem num pack público antigo NÃO são re-enviados.
+          # Manifesto v2 da versao anterior no repositorio PUBLICO de releases:
+          # blocos (por SHA-256) que ja existem num pack publico antigo NAO sao re-enviados.
           # NUNCA apague releases game-win64-v* antigas: o manifesto novo aponta para packs delas.
           gh release download "${LATEST_TAG}" -R "${REPO}" -p "manifest.v2.json" -D delta_prev || true
 
@@ -326,49 +401,73 @@ jobs:
             --prev-manifest "delta_prev/manifest.v2.json" \
             --changelog "${CHANGELOG}"
 
-          # Cria o release versionado no repositório público (packs novos + manifest.v2.json desta versão)
+          # FASE 1: release versionada nasce em draft; so fica publica apos TODOS os packs e manifesto verificados.
+          echo "=== FASE 1: Release imutavel ${REPO}@${TAG} (draft -> verify -> public) ==="
           if ! gh release view "${TAG}" -R "${REPO}" >/dev/null 2>&1; then
             gh release create "${TAG}" \
               -R "${REPO}" \
+              --draft \
               --target main \
               --title "Planet Discover Win64 v${VERSION}" \
               --notes "${CHANGELOG}" \
               --prerelease=false
           fi
 
-          # Sobe os packs novos (poucos arquivos de ~1 GB) com retry; o manifesto só vai DEPOIS dos packs.
           mapfile -t PACKS < <(find delta_out -maxdepth 1 -type f -name "pack_*.bin" | sort)
           echo "[Delta] Enviando ${#PACKS[@]} pack(s) para ${REPO}@${TAG}..."
           for PACK in "${PACKS[@]}"; do
-            ATTEMPT=1
-            until gh release upload "${TAG}" "${PACK}" -R "${REPO}" --clobber; do
-              if [ $ATTEMPT -ge 4 ]; then
-                echo "[Delta] Falha persistente ao enviar ${PACK} após ${ATTEMPT} tentativas."
-                exit 1
-              fi
-              SLEEP_SEC=$((ATTEMPT * 10))
-              echo "[Delta] ${PACK} falhou (tentativa ${ATTEMPT}); tentando novamente em ${SLEEP_SEC}s..."
-              sleep "${SLEEP_SEC}"
-              ATTEMPT=$((ATTEMPT + 1))
-            done
+            upload_and_verify "${TAG}" "${PACK}"
           done
-          gh release upload "${TAG}" "delta_out/manifest.v2.json" -R "${REPO}" --clobber
+          upload_and_verify "${TAG}" "delta_out/manifest.v2.json"
 
-          # Ponteiro estável game-win64-latest -> novo manifest.v2.json (o Portal lê este arquivo)
+          gh release edit "${TAG}" \
+            -R "${REPO}" \
+            --draft=false \
+            --title "Planet Discover Win64 v${VERSION}" \
+            --notes "${CHANGELOG}"
+
+          # FASE 2: espelha ponteiro estavel game-win64-latest apenas depois da release imutavel estar publica.
+          echo "=== FASE 2: Atualizando ponteiro estavel ${REPO}@${LATEST_TAG} ==="
           if ! gh release view "${LATEST_TAG}" -R "${REPO}" >/dev/null 2>&1; then
             gh release create "${LATEST_TAG}" \
               -R "${REPO}" \
               --target main \
               --title "Planet Discover Win64 — Latest Manifest" \
-              --notes "Ponteiro automático da versão mais recente para o Portal Planet Discover (v${VERSION})."
+              --notes "Ponteiro automatico da versao mais recente para o Portal Planet Discover (v${VERSION})."
           else
             gh release edit "${LATEST_TAG}" \
               -R "${REPO}" \
-              --notes "Última versão publicada: v${VERSION} (${TAG})."
+              --notes "Ultima versao publicada: v${VERSION} (${TAG})."
           fi
-          gh release upload "${LATEST_TAG}" "delta_out/manifest.v2.json" -R "${REPO}" --clobber
+          upload_and_verify "${LATEST_TAG}" "delta_out/manifest.v2.json"
 
-          # Smoke check HTTPS sem autenticação garantindo acesso público para o Portal dos jogadores
+          # FASE 3: Smoke Gate HTTPS publico sem token verificando JSON version e acessibilidade do 1o pack.
+          echo "=== FASE 3: Smoke Gate HTTPS End-to-End ==="
           PUBLIC_MANIFEST_URL="https://github.com/${REPO}/releases/download/${LATEST_TAG}/manifest.v2.json"
-          echo "[Delta] Validando download público sem token: ${PUBLIC_MANIFEST_URL}"
-          curl -fsSLI --retry 3 --retry-delay 5 -o /dev/null -w "[Delta] Public manifest OK: HTTP %{http_code}\n" "${PUBLIC_MANIFEST_URL}"
+          VERIFIED_VERSION=""
+          for MTRY in 1 2 3 4 5; do
+            rm -f /tmp/pd_live_manifest.json
+            if curl -fsSL -o /tmp/pd_live_manifest.json "${PUBLIC_MANIFEST_URL}?smoke=$(date +%s)_${MTRY}"; then
+              GOT_VER="$(node -e "try { const d = JSON.parse(require('fs').readFileSync('/tmp/pd_live_manifest.json','utf8')); console.log(d.version || ''); } catch { console.log(''); }")"
+            else
+              GOT_VER=""
+            fi
+            if [ "${GOT_VER}" = "${VERSION}" ]; then
+              VERIFIED_VERSION="${GOT_VER}"
+              echo "[SmokeGate] manifest.v2.json ao vivo OK: v${VERIFIED_VERSION}"
+              break
+            fi
+            echo "[SmokeGate] CDN ainda retornando '${GOT_VER}' (tentativa ${MTRY}/5)..."
+            if [ "${MTRY}" -lt 5 ]; then sleep $((MTRY * 5)); fi
+          done
+          if [ -z "${VERIFIED_VERSION}" ]; then
+            echo "::error::Smoke Gate falhou: ${PUBLIC_MANIFEST_URL} nao refletiu v${VERSION}."
+            exit 1
+          fi
+
+          if [ "${#PACKS[@]}" -gt 0 ]; then
+            FIRST_PACK_NAME="$(basename "${PACKS[0]}")"
+            assert_http_asset "${RELEASE_BASE_URL}/${FIRST_PACK_NAME}"
+          fi
+          assert_http_asset "https://github.com/${REPO}/releases/download/${TAG}/manifest.v2.json"
+          echo "[SUCCESS] Planet Discover Win64 v${VERSION} publicado atomicamente e validado!"

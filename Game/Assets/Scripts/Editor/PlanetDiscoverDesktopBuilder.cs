@@ -11,7 +11,7 @@ namespace PlanetDiscover.Editor
 {
     /// <summary>
     /// Pipeline oficial de compilação Desktop AAA Instalável / Steam do Planet Discover:
-    /// - Windows x64 (DirectX 11 / DirectX 12, LZ4HC fast load, FullScreenWindow nativo)
+    /// - Windows x64 (DirectX 11, LZ4HC fast load, FullScreenWindow nativo)
     /// - Linux x64 / Steam Deck (Vulkan / OpenGLCore, LZ4HC)
     /// Mantém 100% da qualidade gráfica URP HDR FP16, Sombras 4K, SSAO DepthNormals e Skybox 360°.
     /// </summary>
@@ -67,7 +67,7 @@ namespace PlanetDiscover.Editor
         {
             if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, BuildTarget.StandaloneLinux64))
             {
-                throw new Exception("Módulo 'Linux Build Support (Mono)' não está instalado na Unity 6000.3.28f1. Instale pelo Unity Hub -> Add Modules -> Linux Build Support e execute novamente.");
+                throw new Exception("Módulo 'Linux Build Support (Mono)' não está instalado nesta versão da Unity. Instale pelo Unity Hub -> Add Modules -> Linux Build Support e execute novamente.");
             }
 
             PrepareDesktopProjectSettings(BuildTarget.StandaloneLinux64);
@@ -132,10 +132,11 @@ namespace PlanetDiscover.Editor
             PlayerSettings.SetUseDefaultGraphicsAPIs(target, false);
             if (target == BuildTarget.StandaloneWindows64)
             {
+                // Direct3D11 apenas: evita dobrar variantes de shader (dx11+dx12) no cross-compile Linux do CI
+                // e casa com o último build estável publicado (D3D11 roda nativamente em 100% das GPUs Win10/11).
                 PlayerSettings.SetGraphicsAPIs(target, new[]
                 {
-                    GraphicsDeviceType.Direct3D11,
-                    GraphicsDeviceType.Direct3D12
+                    GraphicsDeviceType.Direct3D11
                 });
             }
             else if (target == BuildTarget.StandaloneLinux64)
