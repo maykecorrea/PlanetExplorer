@@ -164,6 +164,19 @@ jobs:
           sudo apt-get clean || true
           sudo journalctl --vacuum-size=16M >/dev/null 2>&1 || true
           docker system df || true
+          # O swap extra de 10 GB fica no mesmo disco do runner. Depois da importacao
+          # o swap usado cai para poucas centenas de MB, entao ele e trocado por 2 GB
+          # para liberar cerca de 8 GB antes de montar o player.
+          if [ -f /swapfile_unity ]; then
+            sudo swapoff /swapfile_unity || true
+            sudo rm -f /swapfile_unity
+            sudo fallocate -l 2G /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1M count=2048 status=none
+            sudo chmod 600 /swapfile_unity
+            sudo mkswap /swapfile_unity
+            sudo swapon /swapfile_unity
+          fi
+          swapon --show || true
+          free -h
           echo "[Disk] Depois da limpeza:"
           df -h / /mnt || df -h /
           tail -n 5 /tmp/pd_resmon.log || true
