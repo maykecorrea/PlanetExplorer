@@ -92,13 +92,13 @@ jobs:
             sudo mkswap /mnt/swapfile
             sudo swapon /mnt/swapfile
           else
-            echo "[Swap] /mnt is not a separate mount; creating 6 GB fallback swap on /"
-            sudo fallocate -l 6G /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1M count=6144 status=none
+            echo "[Swap] /mnt is not a separate mount; creating 16 GB fallback swap on /"
+            sudo fallocate -l 16G /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1M count=16384 status=none
             sudo chmod 600 /swapfile_unity
             sudo mkswap /swapfile_unity
             sudo swapon /swapfile_unity
           fi
-          sudo sysctl -w vm.swappiness=20 || true
+          sudo sysctl -w vm.swappiness=60 || true
           free -h
           df -h / /mnt || df -h /
 
@@ -113,6 +113,7 @@ jobs:
           projectPath: Game
           unityVersion: 6000.7.1f1
           containerRegistryImageVersion: '4'
+          dockerMemoryLimit: '12000m'
 
       - name: Reclaim Fallback Swap & Check Disk After Unity Build
         if: always()
