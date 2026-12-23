@@ -91,8 +91,12 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("m_FogKeepExp: 0", graphicsSettings);
             StringAssert.Contains("m_FogKeepExp2: 1", graphicsSettings);
 
-            Assert.IsTrue(File.Exists(Path.Combine(root, "Game", "Assets", "Editor", "CiShaderVariantStripper.cs")),
+            string stripperPath = Path.Combine(root, "Game", "Assets", "Editor", "CiShaderVariantStripper.cs");
+            Assert.IsTrue(File.Exists(stripperPath),
                 "CiShaderVariantStripper.cs deve existir para remover variantes XR/lightmap/APV/DBuffer sem uso.");
+            string stripperCode = File.ReadAllText(stripperPath);
+            StringAssert.DoesNotContain("ShaderKeyword.GetKeywordName(", stripperCode,
+                "Unity 6000.7+ removeu ShaderKeyword.GetKeywordName (error CS0619); use keywords[k].name.");
         }
     }
 }

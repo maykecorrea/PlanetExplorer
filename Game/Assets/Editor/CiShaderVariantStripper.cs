@@ -105,7 +105,7 @@ namespace PlanetDiscover.Editor
                 ShaderKeyword[] keywords = data[i].shaderKeywordSet.GetShaderKeywords();
                 for (int k = 0; k < keywords.Length; k++)
                 {
-                    string kwName = ShaderKeyword.GetKeywordName(shader, keywords[k]);
+                    string kwName = keywords[k].name;
                     if (!string.IsNullOrEmpty(kwName) && UnusedKeywords.Contains(kwName))
                     {
                         data.RemoveAt(i);
