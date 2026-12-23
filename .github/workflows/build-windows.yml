@@ -153,6 +153,19 @@ jobs:
           swapon --show || true
           df -h / /mnt || df -h /
           du -sh Game/Library || true
+          echo "[Disk] Maiores diretorios antes da limpeza:"
+          sudo du -xh --max-depth=2 / 2>/dev/null | sort -rh | head -n 15 || true
+          sudo du -sh /home/runner/work/_temp 2>/dev/null || true
+          # Arquivo compactado do cache da Library (ja extraido) nao e mais necessario.
+          sudo find /home/runner/work/_temp -maxdepth 2 -type f \( -name 'cache.tzst' -o -name '*.tzst' -o -name 'cache.tgz' \) -print -delete 2>/dev/null || true
+          # Pastas temporarias da primeira passada do Unity.
+          rm -rf Game/Temp Game/Logs Game/obj 2>/dev/null || true
+          sudo rm -rf /tmp/unity* /var/crash/* 2>/dev/null || true
+          sudo apt-get clean || true
+          sudo journalctl --vacuum-size=16M >/dev/null 2>&1 || true
+          docker system df || true
+          echo "[Disk] Depois da limpeza:"
+          df -h / /mnt || df -h /
           tail -n 5 /tmp/pd_resmon.log || true
 
       # Passada 2: monta o player com a Library ja importada (limite de memoria padrao do GameCI, 95% da RAM).
@@ -167,6 +180,8 @@ jobs:
           projectPath: Game
           unityVersion: 6000.7.1f1
           containerRegistryImageVersion: '4'
+          # A 1a passada regrava materiais (.mat); sem isto o GameCI aborta com "Branch is dirty".
+          allowDirtyBuild: true
 
       - name: Reclaim Fallback Swap & Check Disk After Unity Build
         if: always()
