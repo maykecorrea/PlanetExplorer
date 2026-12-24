@@ -200,14 +200,27 @@ namespace PlanetDiscover.Tests.EditMode
 
             var deepBeetles = grid.Sockets.Where(s =>
                 s.Category == KharDunCenarioCSocketCategory.EncounterEnemy &&
+                !PlanetDiscover.Core.Monsters.KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(s.Name) &&
                 PlanetDiscover.Core.Monsters.KharDunCrabRules.IsCrystalBeetleName(s.SuggestedAssetId)).ToList();
-            Assert.AreEqual(9, deepBeetles.Count, "E13, E14 e E15 no fundo da caverna devem abrigar 9 Besouros de Cristal.");
+            Assert.AreEqual(9, deepBeetles.Count, "E13, E14 e E15 no fundo da caverna devem abrigar 9 Besouros de Cristal comuns.");
             Assert.IsTrue(deepBeetles.All(b => b.SuggestedEnemyLevel <= KharDunCenarioCGridData.MaxNormalEnemyLevel));
+
+            var broodBeetles = grid.Sockets.Where(s =>
+                s.Category == KharDunCenarioCSocketCategory.EncounterEnemy &&
+                PlanetDiscover.Core.Monsters.KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(s.Name)).ToList();
+            Assert.AreEqual(PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleBroodCount, broodBeetles.Count,
+                "Arena ampliada do Mini-Chefe deve abrigar exatamente 23 filhotes de Besouro de Cristal.");
+            Assert.IsTrue(broodBeetles.All(b =>
+                b.SuggestedEnemyLevel >= PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleBroodMinLevel &&
+                b.SuggestedEnemyLevel <= PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleBroodMaxLevel));
 
             PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.EnsureInitialized();
             var commonEntry = PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster(PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleSpeciesId);
+            var broodEntry = PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster(PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleBroodSpeciesId);
             var alphaEntry = PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.GetMonster(PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAlphaSpeciesId);
             Assert.IsNotNull(commonEntry, "Besouro de Cristal deve constar no Bestiário.");
+            Assert.IsNotNull(broodEntry, "Besouro de Cristal Filhote deve constar no Bestiário.");
+            Assert.AreEqual(PlanetDiscover.Core.Monsters.MonsterCombatRank.Soldier, broodEntry.Rank);
             Assert.IsNotNull(alphaEntry, "Besouro de Cristal Alfa deve constar no Bestiário.");
             Assert.AreEqual(PlanetDiscover.Core.Monsters.MonsterCombatRank.General, alphaEntry.Rank);
 

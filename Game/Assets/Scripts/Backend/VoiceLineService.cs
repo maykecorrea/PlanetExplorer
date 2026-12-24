@@ -112,6 +112,9 @@ namespace PlanetDiscover.Backend
                 name.Contains("glob") || name.Contains("vael"))
                 return "enemy_boss";
 
+            if (key == "syraa_anu_ai" || key == "syraa" || name.Contains("syraa"))
+                return "syraa_anu_ai";
+
             if (key == "hero_aria" || key == "hero_princess_anu" || name.Contains("aelira") || name.Contains("aria") || name.Contains("princesa"))
                 return "hero_aria";
 
@@ -223,14 +226,40 @@ namespace PlanetDiscover.Backend
             return true;
         }
 
+        private static string GetLanguageClipSuffix(GameLanguage language)
+        {
+            switch (language)
+            {
+                case GameLanguage.BR: return "_br";
+                case GameLanguage.PT: return "_pt";
+                case GameLanguage.EN: return "_en";
+                case GameLanguage.FR: return "_fr";
+                case GameLanguage.AL: return "_al";
+                case GameLanguage.CH: return "_ch";
+                case GameLanguage.AR: return "_ar";
+                default: return "_en";
+            }
+        }
+
         public static AudioClip LoadDropInVoiceClip(string resourceClipKey)
         {
             if (string.IsNullOrWhiteSpace(resourceClipKey)) return null;
-            if (!LocalizationCatalog.IsPortuguese(LocalizationCatalog.ActiveLanguage)
-                && !resourceClipKey.EndsWith("_en", StringComparison.OrdinalIgnoreCase))
+            var lang = LocalizationCatalog.ActiveLanguage;
+            string suffix = GetLanguageClipSuffix(lang);
+            if (!resourceClipKey.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
             {
-                var localizedClip = LoadDropInVoiceClipExact(resourceClipKey + "_en");
-                if (localizedClip != null) return localizedClip;
+                var exactLangClip = LoadDropInVoiceClipExact(resourceClipKey + suffix);
+                if (exactLangClip != null) return exactLangClip;
+            }
+            if (LocalizationCatalog.IsPortuguese(lang))
+            {
+                var ptBase = LoadDropInVoiceClipExact(resourceClipKey);
+                if (ptBase != null) return ptBase;
+            }
+            if (!resourceClipKey.EndsWith("_en", StringComparison.OrdinalIgnoreCase))
+            {
+                var enClip = LoadDropInVoiceClipExact(resourceClipKey + "_en");
+                if (enClip != null) return enClip;
             }
             return LoadDropInVoiceClipExact(resourceClipKey);
         }

@@ -383,7 +383,9 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         {
             var mouse = Mouse.current;
             if (mouse == null) return;
-            if (mouse.rightButton.isPressed)
+            var kb = Keyboard.current;
+            bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+            if (mouse.rightButton.isPressed || (ctrl && (_orbitDragging || !UIInputBlocker.IsPointerOverUi())))
             {
                 Vector2 pos = mouse.position.ReadValue();
                 if (_orbitDragging)
@@ -417,7 +419,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
             }
 
-            bool sprint = kb != null && kb.leftShiftKey.isPressed;
+            bool sprint = DesktopInputRouter.IsSprintHeld();
 
             var mouse = Mouse.current;
             if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsPointerOverUi())

@@ -359,14 +359,16 @@ namespace PlanetDiscover.Presentation
             {
                 ActiveDeck = MotherShipDeckLevel.Level3_CrewQuarters;
                 _session.EnterMotherShipDeck(ActiveDeck);
+            }
+
             if (_session.Journey != null)
             {
+                _session.Journey.SyncFromCompletedCosmicActs(_session.CosmicStory?.CompletedActIds);
                 _session.Journey.MotherShipDiscovered = true;
                 _session.Journey.MotherShipUnlocked = true;
                 _session.Journey.DiscoverRadarBody(PlanetDiscover.Core.Story.PlayerJourneyProgressState.MotherShipRadarId);
             }
             _session.GetOrCreateMothershipLoadout();
-            }
 
             if (createHud)
                 EnsureEventSystem();
@@ -743,7 +745,19 @@ namespace PlanetDiscover.Presentation
             UpdatePetCompanion(0f);
             UpdateSmartShipCamera(0f, instant: true);
             CheckNearestInteraction(allowInputTrigger: false);
-            ShowToast($"Teletransporte Quântico: {deckLabel}");
+            _questTrackerCard?.Refresh(_session);
+            if (_session?.Journey != null && _session.Journey.IsMotherShipExploreQuestActive)
+            {
+                bool en = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+                string deckTutorial = PlayerJourneyProgressState.GetMotherShipDeckTutorialText((int)deck, en);
+                ShowToast(string.IsNullOrEmpty(deckTutorial)
+                    ? $"Teletransporte Quântico: {deckLabel}"
+                    : deckTutorial);
+            }
+            else
+            {
+                ShowToast($"Teletransporte Quântico: {deckLabel}");
+            }
 
             // Elevador quântico: o herói (e o pet) se materializam no novo deck — teletransporte estilo Star Trek.
             if (Application.isPlaying && _deckSwitchedOnce && previousDeck != deck)
@@ -1850,6 +1864,8 @@ namespace PlanetDiscover.Presentation
             {
                 _kitchenModal = GetComponent<KitchenCookingModalView>() ?? gameObject.AddComponent<KitchenCookingModalView>();
                 _kitchenModal.Initialize(_uiTheme, CloseKitchenCookingModal, ShowToast);
+                _kitchenModal.OnDishCooked -= HandleKitchenDishCooked;
+                _kitchenModal.OnDishCooked += HandleKitchenDishCooked;
             }
 
             if (_kitchenModal == null || !_kitchenModal.IsReady)
@@ -1870,9 +1886,17 @@ namespace PlanetDiscover.Presentation
         public void CloseKitchenCookingModal()
         {
             if (_kitchenModal != null) _kitchenModal.Hide();
+            _questTrackerCard?.Refresh(_session);
             bool anyModal = IsAnyModalOpen;
             UIInputBlocker.SetModalOpen(ModalGateOwner, anyModal);
             GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, anyModal);
+        }
+
+        private void HandleKitchenDishCooked()
+        {
+            _questTrackerCard?.Refresh(_session);
+            if (_session?.Journey != null && _session.Journey.IsMotherShipExploreQuestActive)
+                ShowToast("Etapa 3/5 concluida! Cozinha prepara buffs de viagem; Cabines restauram 100% HP/MP.");
         }
 
         private void OpenDwarfWorkshopModal()
@@ -1887,10 +1911,15 @@ namespace PlanetDiscover.Presentation
             }
 
             _session.ReconcileDwarfRescueStateForMotherShip();
+            bool firstDwarfVisit = _session.Journey != null && !_session.Journey.MotherShipQuestTalkedToDwarf;
             if (_session.Journey != null) _session.Journey.MotherShipQuestTalkedToDwarf = true;
             _livingDwarf?.TriggerTradeCheer();
             var talkRes = _session.TalkToDwarfInShipEngineRoom(out var dialogueLines);
-            if (dialogueLines != null && dialogueLines.Count > 0)
+            if (firstDwarfVisit && _session.Journey != null && _session.Journey.IsMotherShipExploreQuestActive)
+            {
+                ShowToast("Etapa 1/5 concluida! Oficina do Anao: Loja de itens, Forja +0->+17, Gemas e Reparo.");
+            }
+            else if (dialogueLines != null && dialogueLines.Count > 0)
             {
                 var first = dialogueLines[0];
                 ShowToast($"{first.Speaker}: \"{first.Text}\"");
@@ -1945,8 +1974,8 @@ namespace PlanetDiscover.Presentation
                 if (saveRes.Ok)
                 {
                     ShowToast(savedSlot >= 1
-                        ? $"✦ Jogo salvo automaticamente no Slot {savedSlot}! ([F] p/ 4 Slots)"
-                        : "✦ Jogo salvo automaticamente na Campanha! ([F] p/ 4 Slots)");
+                        ? $"Jogo salvo automaticamente no Slot {savedSlot}! ([F] p/ 4 Slots)"
+                        : "Jogo salvo automaticamente na Campanha! ([F] p/ 4 Slots)");
                 }
                 return;
             }
@@ -1966,7 +1995,7 @@ namespace PlanetDiscover.Presentation
                 if (firstClick)
                 {
                     _questTrackerCard?.Refresh(_session);
-                    ShowToast("✦ Etapa 2/5 concluída: Motor de Dobra da Nave-Mãe inspecionado!");
+                    ShowToast("Etapa 2/5 concluida! Motor de Dobra / Nucleo Quantico: Combustivel, Modos (Eco/Equilibrado/Sobrecarga) e Upgrades.");
                 }
             }
             if (_session?.Galaxy?.Ship == null)
@@ -2390,7 +2419,18 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             if (_session.Journey != null)
-                _session.Journey.CompleteMotherShipBridgeLaunchAndRevealPlanet2();
+            {
+                _session.Journey.CompleteMotherShipBridgeLaunch();
+                if (string.IsNullOrWhiteSpace(_session.PendingCosmicStoryActId))
+                {
+                    string pendingAct = _session.Journey.GetPendingInterleavedCosmicActId();
+                    if (!string.IsNullOrWhiteSpace(pendingAct)
+                        && !string.Equals(pendingAct, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _session.PendingCosmicStoryActId = pendingAct;
+                    }
+                }
+            }
             var launch = _session.LaunchIntoSpaceFlight3D();
             if (!launch.Ok)
             {
@@ -2452,7 +2492,18 @@ namespace PlanetDiscover.Presentation
             cardBtn.colors = cardColors;
             cardBtn.onClick.AddListener(LaunchSpaceFlight3DFromMotherShip);
 
-            // Badge superior esquerdo indicando Modo Nave 3D
+            string pendingActId = _session?.Journey != null ? _session.Journey.GetPendingInterleavedCosmicActId() : string.Empty;
+            if (_session?.Journey != null && _session.Journey.IsMotherShipExploreQuestActive && string.IsNullOrEmpty(pendingActId))
+                pendingActId = PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act2Id;
+            var pendingActDef = !string.IsNullOrEmpty(pendingActId)
+                && !string.Equals(pendingActId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase)
+                ? PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.GetAct(pendingActId)
+                : null;
+            string revealedNextBody = pendingActDef != null
+                ? PlayerJourneyProgressState.GetBodyDisplayNamePt(PlayerJourneyProgressState.GetRevealedPlanetIdForCosmicAct(pendingActDef.ActId))
+                : string.Empty;
+
+            // Badge superior esquerdo indicando Modo Nave 3D (ou próximo Ato Cósmico intercalado)
             var badgeGo = new GameObject("SpaceFlightModeBadge");
             badgeGo.transform.SetParent(heroCard.transform, false);
             var badgeRt = badgeGo.AddComponent<RectTransform>();
@@ -2460,10 +2511,13 @@ namespace PlanetDiscover.Presentation
             badgeRt.anchorMax = new Vector2(0f, 1f);
             badgeRt.pivot = new Vector2(0f, 1f);
             badgeRt.anchoredPosition = new Vector2(18f, -18f);
-            badgeRt.sizeDelta = new Vector2(292f, 30f);
+            badgeRt.sizeDelta = new Vector2(332f, 30f);
             CosmicOrnateGraphic.Create(badgeGo.transform, "OrnateFrame", CosmicOrnateStyle.Pill);
-            var badgeTxt = CreateText(badgeGo.transform, "BadgeLbl", "MODO NAVE 3D · ROTA PLANETÁRIA",
-                font, 11, new Color(0.54f, 0.96f, 1.00f), Vector2.zero, new Vector2(280f, 26f));
+            string badgeLabel = pendingActDef != null
+                ? $"PRÓXIMO: {pendingActDef.CodeLabel} CÓSMICO · DECOLAGEM 3D"
+                : "MODO NAVE 3D · ROTA PLANETÁRIA";
+            var badgeTxt = CreateText(badgeGo.transform, "BadgeLbl", badgeLabel,
+                font, 11, new Color(0.54f, 0.96f, 1.00f), Vector2.zero, new Vector2(320f, 26f));
             badgeTxt.raycastTarget = false;
 
             // Faixa inferior translúcida sobre a arte com o título VOO ESPACIAL
@@ -2491,15 +2545,18 @@ namespace PlanetDiscover.Presentation
             scrimLineImg.color = new Color(1.00f, 0.83f, 0.42f, 0.78f);
             scrimLineImg.raycastTarget = false;
 
-            var heroTitle = CreateText(scrimGo.transform, "SpaceFlightTitle", "VOO ESPACIAL",
-                font, 30, new Color(1.00f, 0.95f, 0.80f), new Vector2(0f, 18f), new Vector2(780f, 44f));
+            string titleLabel = pendingActDef != null ? $"{pendingActDef.CodeLabel}: {pendingActDef.TitlePt}" : "VOO ESPACIAL";
+            var heroTitle = CreateText(scrimGo.transform, "SpaceFlightTitle", titleLabel,
+                font, pendingActDef != null ? 24 : 30, new Color(1.00f, 0.95f, 0.80f), new Vector2(0f, 18f), new Vector2(780f, 44f));
             heroTitle.raycastTarget = false;
             var titleShadow = heroTitle.gameObject.AddComponent<Shadow>();
             titleShadow.effectColor = new Color(0.06f, 0.68f, 0.96f, 0.85f);
             titleShadow.effectDistance = new Vector2(0f, -2f);
 
-            var heroSub = CreateText(scrimGo.transform, "SpaceFlightSubtitle",
-                "Clique na imagem ou no botão abaixo para pilotar a Nave-Mãe pelo Espaço 3D — a única maneira de chegar nos planetas.",
+            string subLabel = pendingActDef != null
+                ? $"Sair da Nave-Mãe inicia {pendingActDef.CodeLabel} Cósmico! Vença para liberar {revealedNextBody} no Atlas Estelar."
+                : "Clique na imagem ou no botão abaixo para pilotar sua nave pelo Espaço 3D — a única maneira de chegar nos planetas.";
+            var heroSub = CreateText(scrimGo.transform, "SpaceFlightSubtitle", subLabel,
                 font, 13, new Color(0.76f, 0.94f, 1.00f), new Vector2(0f, -24f), new Vector2(780f, 36f));
             heroSub.fontStyle = FontStyle.Normal;
             heroSub.raycastTarget = false;
@@ -2517,8 +2574,11 @@ namespace PlanetDiscover.Presentation
             launchBtn.onClick.AddListener(LaunchSpaceFlight3DFromMotherShip);
             // Botão heroico: pontas em flecha, asas de ouro, energia pulsando e brilho correndo na borda
             CosmicOrnateGraphic.DressButton(launchBtn, CosmicOrnateStyle.HeroButton);
-            var btnLbl = CreateText(btnGo.transform, "Lbl", "DECOLAR — VOO ESPACIAL ▸",
-                font, 18, new Color(1.00f, 0.97f, 0.86f), Vector2.zero, new Vector2(400f, 44f));
+            string btnLabel = pendingActDef != null
+                ? $"SAIR DA NAVE -> {pendingActDef.CodeLabel} CÓSMICO"
+                : "DECOLAR — VOO ESPACIAL";
+            var btnLbl = CreateText(btnGo.transform, "Lbl", btnLabel,
+                font, 18, new Color(1.00f, 0.97f, 0.86f), Vector2.zero, new Vector2(416f, 44f));
             btnLbl.raycastTarget = false;
             var btnLblGlow = btnLbl.gameObject.AddComponent<Shadow>();
             btnLblGlow.effectColor = new Color(0.00f, 0.10f, 0.22f, 0.95f);
@@ -2592,6 +2652,7 @@ namespace PlanetDiscover.Presentation
                 _shipInfoModal = new MotherShipQuantumAndCommsModal(_uiTheme, onClosed: () =>
                 {
                     VoiceLineService.Instance?.Stop();
+                    _questTrackerCard?.Refresh(_session);
                     UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
                 });
             }
@@ -2609,6 +2670,8 @@ namespace PlanetDiscover.Presentation
             {
                 _kitchenModal = GetComponent<KitchenCookingModalView>() ?? gameObject.AddComponent<KitchenCookingModalView>();
                 _kitchenModal.Initialize(_uiTheme, CloseKitchenCookingModal, ShowToast);
+                _kitchenModal.OnDishCooked -= HandleKitchenDishCooked;
+                _kitchenModal.OnDishCooked += HandleKitchenDishCooked;
             }
         }
 
@@ -3526,6 +3589,8 @@ namespace PlanetDiscover.Presentation
                 {
                     _kitchenModal = GetComponent<KitchenCookingModalView>() ?? gameObject.AddComponent<KitchenCookingModalView>();
                     _kitchenModal.Initialize(_uiTheme, CloseKitchenCookingModal, ShowToast);
+                    _kitchenModal.OnDishCooked -= HandleKitchenDishCooked;
+                    _kitchenModal.OnDishCooked += HandleKitchenDishCooked;
                 }
             }
             catch (Exception ex)

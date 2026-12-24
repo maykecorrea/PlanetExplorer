@@ -48,6 +48,39 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void ShipAccelerationCurve_IsSmooth_AndReachesHigherNormalAndBoostTopSpeeds()
+        {
+            var world = new SpaceFlightPhysicsWorld(new StarGalaxySystem(7742), 7742);
+            world.Ship.Position = new CosmicVec3(45000f, 0f, 0f);
+            world.Ship.Velocity = CosmicVec3.Zero;
+            world.Ship.Orientation = CosmicQuat.Identity;
+            world.Ship.FlightAssistEnabled = false;
+
+            var burn = new SpaceFlightControlInput { ThrottleForward = 1f };
+            for (int i = 0; i < 20; i++) world.Step(burn, 0.05f); // 1s
+            float v1s = world.Ship.Velocity.Magnitude;
+            Assert.Greater(v1s, 35f);
+            Assert.Less(v1s, 55f, "Aceleração inicial deve ser progressiva sem tranco.");
+
+            for (int i = 0; i < 40; i++) world.Step(burn, 0.05f); // 3s total
+            float v3s = world.Ship.Velocity.Magnitude;
+            Assert.Greater(v3s, 80f);
+            Assert.Less(v3s, 160f, "Em 3s a nave ainda deve estar subindo gradualmente.");
+
+            for (int i = 0; i < 160; i++) world.Step(burn, 0.05f); // 11s total
+            Assert.GreaterOrEqual(world.Ship.Velocity.Magnitude, 235f, "Top speed de cruzeiro deve atingir ~240 m/s.");
+            Assert.LessOrEqual(world.Ship.Velocity.Magnitude, 240.5f);
+
+            // Agora valida Turbo / Afterburner até ~420 m/s dentro da reserva de energia
+            world.Ship.Velocity = CosmicVec3.Zero;
+            world.Ship.BoostEnergy = 1f;
+            var boostBurn = new SpaceFlightControlInput { ThrottleForward = 1f, Afterburner = true };
+            for (int i = 0; i < 200; i++) world.Step(boostBurn, 0.05f); // 10s total
+            Assert.GreaterOrEqual(world.Ship.Velocity.Magnitude, 405f, "Top speed em turbo deve atingir ~420 m/s.");
+            Assert.LessOrEqual(world.Ship.Velocity.Magnitude, 420.5f);
+        }
+
+        [Test]
         public void UniversalGravitation_And_KeplerThirdLaw_PullShipAndOrbitPlanetsCorrectly()
         {
             var world = new SpaceFlightPhysicsWorld(new StarGalaxySystem(7742), 7742);
@@ -1289,10 +1322,14 @@ namespace PlanetDiscover.Tests.EditMode
                 }, new Vector2(960f, 540f));
 
                 Assert.IsTrue(hud.IsHardcoreKillModalVisible);
-                Assert.IsTrue(hud.HardcoreKillHud.IsXpBarDockedBottomLeft, "Barra de XP espacial deve ficar ancorada no canto inferior esquerdo (abaixo do Chat), fora do banner superior.");
-                Assert.IsNotNull(hud.HardcoreKillHud.LoadedXpBarBezelTexture, "Moldura hud_frame_space_bar_bezel precisa carregar para a Barra de XP inferior esquerda.");
-                Assert.AreEqual(538f, SpaceHardcoreKillHudView.ComputeBottomLeftXpWidth(1920f), 0.5f, "Largura em 1920p deve respeitar a folga antes do dock central de skills.");
-                Assert.LessOrEqual(SpaceHardcoreKillHudView.ComputeBottomLeftXpWidth(1280f), 220f, "Largura em 1280p nunca deve colidir com o dock central de skills.");
+                Assert.IsTrue(hud.HardcoreKillHud.IsXpBarDockedTopLeft, "Barra de XP espacial deve ficar ancorada no canto superior esquerdo (substituindo texto/Mira IA).");
+                Assert.IsNotNull(hud.HardcoreKillHud.LoadedXpCrystalFrameTexture, "Moldura hud_space_xp_crystal_frame precisa carregar para a Barra de XP em cristal.");
+                Assert.AreEqual(560f, SpaceHardcoreKillHudView.ComputeTopLeftXpWidth(1920f), 0.5f, "Largura em 1920p deve respeitar folga antes do banner central.");
+                Assert.LessOrEqual(SpaceHardcoreKillHudView.ComputeTopLeftXpWidth(1280f), 404f, "Largura em 1280p nunca deve colidir com o banner central.");
+                KillXpPlasmaBarElement.EvaluateCrystalStagePalette(0.05f, out _, out Color earlyMid, out _, out _);
+                KillXpPlasmaBarElement.EvaluateCrystalStagePalette(0.95f, out _, out Color nearLvMid, out _, out _);
+                Assert.Greater(nearLvMid.r, earlyMid.r + 0.5f, "Cristal próximo ao Level Up deve evoluir de azul/safira para dourado solar.");
+                Assert.Greater(earlyMid.b, nearLvMid.b + 0.35f, "Cristal inicial deve ser predominante safira/ciano e perder azul ao virar dourado.");
                 Assert.AreEqual(2336f / 3162f, hud.HardcoreKillHud.XpBarTargetFill01, 0.005f);
                 StringAssert.Contains("SNIPER ESTELAR", hud.HardcoreKillHud.CurrentTargetHeadline);
                 StringAssert.Contains("74%", hud.HardcoreKillHud.CurrentXpLabel);

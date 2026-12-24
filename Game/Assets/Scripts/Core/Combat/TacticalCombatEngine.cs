@@ -882,7 +882,7 @@ namespace PlanetDiscover.Core.Combat
                     revivedNow = true;
                 }
 
-                float healRankMult = SkillTreeSystem.GetRankPowerMultiplier(attacker.GetSkillRank(skill.Id));
+                float healRankMult = SkillTreeSystem.GetEffectiveSkillPowerMultiplier(attacker, skill.Id);
                 float healNecklaceMult = attacker.GetEquippedSkillPowerMultiplier(skill.Id);
                 float healGearMult = 1f + GearPassiveEffectsEngine.Evaluate(attacker).HealingBonusPercent; // Cristal da Vida
                 int healAmt = Math.Max(10, (int)Math.Round((attacker.EffectiveMag * 1.4f + 15) * skill.PowerMultiplier * healRankMult * healNecklaceMult * healGearMult));
@@ -965,7 +965,7 @@ namespace PlanetDiscover.Core.Combat
             var attackerGear = GearPassiveEffectsEngine.Evaluate(attacker);
             var targetGear = GearPassiveEffectsEngine.Evaluate(target);
 
-            float rankMult = SkillTreeSystem.GetRankPowerMultiplier(attacker.GetSkillRank(skill.Id));
+            float rankMult = SkillTreeSystem.GetEffectiveSkillPowerMultiplier(attacker, skill.Id);
             float skillNecklaceMult = attacker.GetEquippedSkillPowerMultiplier(skill.Id);
             float defConversionBonus = attackerGear.ConvertDefToOffense25Pct ? attacker.EffectiveDef * 0.25f : 0f;
             float rawStat = skill.IsMagical

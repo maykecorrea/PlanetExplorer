@@ -9,7 +9,7 @@ namespace PlanetDiscover.Core.Story
         Camera = 1,
         /// <summary>Zoom, inclinação (pitch) e resetar a câmera para o ângulo padrão.</summary>
         CameraView = 2,
-        /// <summary>Correr (Ctrl) e esquivar (Shift).</summary>
+        /// <summary>Correr (Shift) e esquivar (Alt).</summary>
         Sprint = 3,
         Attack = 4,
         Skills = 5,
@@ -111,11 +111,11 @@ namespace PlanetDiscover.Core.Story
                 Row(TutorialSummaryGroup.Movement, "Câmera",
                     new[] { L(TutorialKeyAction.CameraLeft), L(TutorialKeyAction.CameraRight), L(TutorialKeyAction.CameraReset) },
                     new[] { L(TutorialKeyAction.PadCameraLeft), L(TutorialKeyAction.PadCameraRight), L(TutorialKeyAction.PadCameraLeftPs), L(TutorialKeyAction.PadCameraRightPs) },
-                    "Arrastar dir. gira e inclina · Roda dá zoom · Home reseta"),
+                    "Ctrl + mouse ou dir. gira · Roda dá zoom · Home reseta"),
                 Row(TutorialSummaryGroup.Movement, "Correr",
                     new[] { L(TutorialKeyAction.Sprint), L(TutorialKeyAction.SprintDodge) },
                     new[] { L(TutorialKeyAction.PadSprint), L(TutorialKeyAction.PadSprintPs) },
-                    "Ctrl corre · Shift esquiva"),
+                    "Shift corre · Alt esquiva"),
                 Row(TutorialSummaryGroup.Combat, "Atacar",
                     new[] { L(TutorialKeyAction.AttackClick), L(TutorialKeyAction.Attack) },
                     new[] { L(TutorialKeyAction.PadAttack), L(TutorialKeyAction.PadAttackPs) },
@@ -214,8 +214,8 @@ namespace PlanetDiscover.Core.Story
                     return new GameplayTutorialStepCopy(
                         step, Tx("Câmera: girar", "Camera: rotate"),
                         Tx(
-                            $"Aperte {L(TutorialKeyAction.CameraLeft)} ou {L(TutorialKeyAction.CameraRight)} (ou segure o botão direito e arraste para os lados) para girar a visão ao redor do herói. A volta é livre, 360°.",
-                            $"Press {L(TutorialKeyAction.CameraLeft)} or {L(TutorialKeyAction.CameraRight)} (or hold the right mouse button and drag sideways) to rotate the view around your hero. The turn is free, a full 360°."),
+                            $"Aperte {L(TutorialKeyAction.CameraLeft)} ou {L(TutorialKeyAction.CameraRight)}, segure Ctrl e mova o mouse (ou arraste com o botão direito) para girar a visão ao redor do herói. A volta é livre, 360°.",
+                            $"Press {L(TutorialKeyAction.CameraLeft)} or {L(TutorialKeyAction.CameraRight)}, hold Ctrl and move the mouse (or drag with the right mouse button) to rotate the view around your hero. The turn is free, a full 360°."),
                         new[] { L(TutorialKeyAction.CameraLeft), L(TutorialKeyAction.CameraRight), L(TutorialKeyAction.MouseRightDrag) },
                         new[] { L(TutorialKeyAction.PadCameraLeft), L(TutorialKeyAction.PadCameraRight) },
                         Tx(

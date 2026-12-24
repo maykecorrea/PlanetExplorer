@@ -126,7 +126,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             // Prompt [F] flutuante oficial (mesmo componente da Fase 1 / Nave-Mãe)
             _vmWorldPrompt.Ensure(unifiedHudRoot, font, () =>
             {
-                if (IsVaelMoraMenuOpen || Mode != VmMode.Surface) return;
+                if (IsVaelMoraMenuOpen) return;
+                if (Mode == VmMode.Abyss)
+                {
+                    TryTriggerAbyssFocusedInteract();
+                    return;
+                }
+                if (Mode != VmMode.Surface) return;
                 if (_focusLootDrop != null)
                     TryCollectFocusedVaelMoraLoot();
                 else if (_focus != null)
@@ -352,17 +358,24 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void UpdateWorldInteractPrompt(float dt)
         {
             if (_vmWorldPrompt == null) return;
-            bool canShow = Mode == VmMode.Surface && !IsVaelMoraMenuOpen;
+            bool isAbyss = Mode == VmMode.Abyss && !IsVaelMoraMenuOpen;
+            bool canShow = (Mode == VmMode.Surface || isAbyss) && !IsVaelMoraMenuOpen;
             string promptText = null;
             Vector3 worldPos = Vector3.zero;
             Color? promptAccent = null;
-            if (canShow && _focusLootDrop != null && _focusLootDrop.CanCollect)
+            if (isAbyss && !string.IsNullOrEmpty(_abyssPromptText))
+            {
+                promptText = _abyssPromptText;
+                worldPos = _abyssPromptWorldPos;
+                promptAccent = new Color(0.28f, 0.96f, 0.84f, 1f);
+            }
+            else if (!isAbyss && canShow && _focusLootDrop != null && _focusLootDrop.CanCollect)
             {
                 promptAccent = _focusLootDrop.PromptAccentColor;
                 promptText = WorldInteractPromptView.CurrentInteractText(_focusLootDrop.BuildPromptText(Lang), socketIsName: false);
                 worldPos = _focusLootDrop.GetPromptAnchorWorldPosition();
             }
-            else if (canShow && _focus != null)
+            else if (!isAbyss && canShow && _focus != null)
             {
                 promptText = PromptFor(_focus);
                 worldPos = _focus.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset;

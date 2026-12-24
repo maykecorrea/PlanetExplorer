@@ -752,7 +752,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             if (mouse != null)
             {
-                bool dragBtn = mouse.rightButton.isPressed || mouse.middleButton.isPressed;
+                bool ctrlOrbit = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+                bool dragBtn = mouse.rightButton.isPressed || mouse.middleButton.isPressed || (ctrlOrbit && (_orbitDragging || !UIInputBlocker.IsPointerOverUi()));
                 Vector2 ptr = mouse.position.ReadValue();
                 if (dragBtn)
                 {

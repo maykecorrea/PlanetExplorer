@@ -1063,6 +1063,147 @@ namespace PlanetDiscover.Core.Combat
             return rank <= 1 ? 1.0f : 1.0f + (rank - 1) * 0.15f;
         }
 
+        public static bool IsSkillAscended(CombatUnitState unit, string skillId)
+        {
+            return unit != null && unit.IsSkillTranscended(skillId);
+        }
+
+        /// <summary>Multiplicador real de poder: Nível na árvore × bônus lendário (1,65x se Ascendida).</summary>
+        public static float GetEffectiveSkillPowerMultiplier(CombatUnitState unit, string skillId)
+        {
+            if (unit == null) return 1.0f;
+            float rankMul = GetRankPowerMultiplier(unit.GetSkillRank(skillId));
+            return unit.IsSkillTranscended(skillId)
+                ? rankMul * SkillAscensionConstants.LegendaryPowerMultiplier
+                : rankMul;
+        }
+
+        public static float GetEffectiveCooldown(CombatUnitState unit, string skillId, float baseCooldown)
+        {
+            if (baseCooldown <= 0f) return 0f;
+            return unit != null && unit.IsSkillTranscended(skillId)
+                ? Math.Max(0.25f, baseCooldown * SkillAscensionConstants.LegendaryCooldownScale)
+                : baseCooldown;
+        }
+
+        public static int GetEffectiveMpCost(CombatUnitState unit, string skillId, int baseMpCost)
+        {
+            if (baseMpCost <= 0) return 0;
+            return unit != null && unit.IsSkillTranscended(skillId)
+                ? Math.Max(1, (int)Math.Round(baseMpCost * SkillAscensionConstants.LegendaryMpCostScale))
+                : baseMpCost;
+        }
+
+        public static int GetAscensionAvailableJp(CombatUnitState unit, SkillTreeNodeDefinition node)
+        {
+            if (unit == null || node == null) return 0;
+            var ownerProg = unit.JobProgress?.Find(j => j.Job == node.JobOwner);
+            int ownerJp = ownerProg != null ? Math.Max(0, ownerProg.AvailableJp) : 0;
+            int activeJp = Math.Max(0, unit.JobPoints);
+            var activeProg = unit.JobProgress?.Find(j => j.Job == unit.ActiveJob);
+            if (activeProg != null) activeJp = Math.Max(activeJp, Math.Max(0, activeProg.AvailableJp));
+            return Math.Max(ownerJp, activeJp);
+        }
+
+        public static bool CanAscendSkill(
+            CombatUnitState unit,
+            PlanetDiscover.Core.Items.InventorySystem inventory,
+            string skillId,
+            GameLanguage language,
+            out string reason)
+        {
+            EnsureInitialized();
+            bool isPt = LocalizationCatalog.IsPortuguese(language);
+            if (unit == null)
+            {
+                reason = isPt ? "Unidade inválida." : "Invalid unit.";
+                return false;
+            }
+            var node = GetNode(skillId);
+            if (node == null)
+            {
+                reason = isPt ? "Habilidade desconhecida." : "Unknown skill.";
+                return false;
+            }
+            if (unit.IsSkillTranscended(skillId))
+            {
+                reason = isPt ? "Habilidade já Ascendida ao Modo Lendário." : "Skill already Ascended to Legendary Mode.";
+                return false;
+            }
+            int curRank = GetRank(unit, skillId);
+            if (curRank < node.MaxRank)
+            {
+                reason = isPt
+                    ? $"Alcance o nível máximo ({curRank}/{node.MaxRank}) antes de ascender."
+                    : $"Reach max level ({curRank}/{node.MaxRank}) before ascending.";
+                return false;
+            }
+            int availJp = GetAscensionAvailableJp(unit, node);
+            if (availJp < SkillAscensionConstants.RequiredJp)
+            {
+                reason = isPt
+                    ? $"JP insuficiente: {availJp:N0} / {SkillAscensionConstants.RequiredJp:N0} JP."
+                    : $"Insufficient JP: {availJp:N0} / {SkillAscensionConstants.RequiredJp:N0} JP.";
+                return false;
+            }
+            int availSob = inventory != null ? inventory.Gold : 0;
+            if (availSob < SkillAscensionConstants.RequiredSovereigns)
+            {
+                reason = isPt
+                    ? $"Soberanos insuficientes: {availSob:N0} / {SkillAscensionConstants.RequiredSovereigns:N0} SOB."
+                    : $"Insufficient Sovereigns: {availSob:N0} / {SkillAscensionConstants.RequiredSovereigns:N0} SOB.";
+                return false;
+            }
+            reason = isPt ? "Pronta para Ascensão Lendária!" : "Ready for Legendary Ascension!";
+            return true;
+        }
+
+        public static bool TryAscendSkill(
+            CombatUnitState unit,
+            PlanetDiscover.Core.Items.InventorySystem inventory,
+            string skillId,
+            GameLanguage language,
+            out string reason)
+        {
+            if (!CanAscendSkill(unit, inventory, skillId, language, out reason))
+                return false;
+
+            var node = GetNode(skillId);
+            int jpCost = SkillAscensionConstants.RequiredJp;
+            int sobCost = SkillAscensionConstants.RequiredSovereigns;
+
+            // Desconta JP do maior pool elegível (ownerJob ou activeJob)
+            var ownerProg = unit.JobProgress?.Find(j => j.Job == node.JobOwner);
+            int ownerJp = ownerProg != null ? Math.Max(0, ownerProg.AvailableJp) : 0;
+            var activeProg = unit.GetOrCreateJobProgress(unit.ActiveJob);
+            int activeJp = Math.Max(Math.Max(0, activeProg.AvailableJp), Math.Max(0, unit.JobPoints));
+
+            if (node.JobOwner == unit.ActiveJob || activeJp >= jpCost)
+            {
+                int nextActive = Math.Max(0, activeJp - jpCost);
+                activeProg.AvailableJp = nextActive;
+                unit.JobPoints = nextActive;
+            }
+            else
+            {
+                var prog = unit.GetOrCreateJobProgress(node.JobOwner);
+                prog.AvailableJp = Math.Max(0, ownerJp - jpCost);
+            }
+
+            if (inventory != null)
+                inventory.Gold = Math.Max(0, inventory.Gold - sobCost);
+
+            unit.SetSkillTranscended(skillId, true);
+
+            var leg = SkillLegendaryAscensionCatalog.GetProfile(skillId);
+            bool isPt = LocalizationCatalog.IsPortuguese(language);
+            string legTitle = leg != null ? (isPt ? leg.LegendaryTitlePt : leg.LegendaryTitleEn) : (isPt ? node.TitlePt : node.TitleEn);
+            reason = isPt
+                ? $"{unit.DisplayNameWithStars}: {legTitle} — Ascendida ao Modo Lendário!"
+                : $"{unit.DisplayNameWithStars}: {legTitle} — Ascended to Legendary Mode!";
+            return true;
+        }
+
         public static bool CanUnlockOrUpgrade(CombatUnitState unit, string skillId, out string reason)
         {
             return CanUnlockOrUpgrade(unit, skillId, GameLanguage.BR, out reason);

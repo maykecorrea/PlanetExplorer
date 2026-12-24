@@ -249,7 +249,7 @@ namespace PlanetDiscover.Core.Combat
         /// </summary>
         public void TriggerSpecialLightOrb(float targetX, float targetZ)
         {
-            if (IsDead) return;
+            if (IsDead || Genesis.IsStaggered) return;
 
             RetreatOriginX = PosX;
             RetreatOriginZ = PosZ;
@@ -342,13 +342,14 @@ namespace PlanetDiscover.Core.Combat
             if (ExternalSlowRemaining > 0f) ExternalSlowRemaining = Math.Max(0f, ExternalSlowRemaining - dt);
             Genesis.Tick(dt, CurrentHp, HealFromNodes);
 
-            // 0) QUEBRA DE POSTURA: derrubado, sem IA nem golpes (a janela de dano do jogador)
-            if (Genesis.IsStaggered)
+            // 0) QUEBRA DE POSTURA: derrubado, sem IA nem golpes (a janela de dano do jogador).
+            // Nunca bloqueia o countdown de retorno se o Especial (sumido) estiver ativo — evita ficar invisível/inalvejável!
+            if (Genesis.IsStaggered && !IsVanishedInSpecial)
             {
-                if (CurrentMove != CrabBossMoveKind.Staggered && !IsVanishedInSpecial) EnterStagger();
+                if (CurrentMove != CrabBossMoveKind.Staggered) EnterStagger();
                 return;
             }
-            if (CurrentMove == CrabBossMoveKind.Staggered)
+            if (CurrentMove == CrabBossMoveKind.Staggered && !Genesis.IsStaggered)
             {
                 CurrentMove = CrabBossMoveKind.Idle;
                 AttackCooldown = Math.Max(AttackCooldown, 0.8f);
@@ -645,6 +646,54 @@ namespace PlanetDiscover.Core.Combat
             float dx = ax - bx;
             float dz = az - bz;
             return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+    }
+
+    /// <summary>
+    /// Regras puras (sem Unity) das correções de combate do Colosso Caranguejo:
+    /// - Stun só aplica se o golpe realmente conectou (respeita esquiva/i-frames, imunidade a debuff e DR pós-stun);
+    /// - Skills em fila não são descartadas ao esperar apenas o GCD global (só se o cooldown próprio estiver ativo);
+    /// - Recursos de skill direcionada (MP/CD/GCD) nunca são cobrados se o alvo sumiu ou está obstruído;
+    /// - Ponto fraco esmeralda só brilha quando a pinça está de fato regenerando com o Boss vivo e visível.
+    /// </summary>
+    public static class CrabBossCombatFixRules
+    {
+        public const float MaxRealtimeHeroStunSeconds = 1.5f;
+        public const float PostBossStunImmunitySeconds = 6.0f;
+
+        public static bool ShouldApplyBossStun(
+            bool partyHitLanded,
+            bool heroAlive,
+            bool hasDebuffImmunity,
+            bool gearBlocked,
+            float postStunImmunityRemaining)
+        {
+            if (!partyHitLanded || !heroAlive) return false;
+            if (hasDebuffImmunity || gearBlocked) return false;
+            return postStunImmunityRemaining <= 0.001f;
+        }
+
+        public static float ComputeRealtimeHeroStunSeconds(float rawStunSeconds)
+        {
+            if (rawStunSeconds <= 0f) return 0f;
+            return Math.Min(rawStunSeconds, MaxRealtimeHeroStunSeconds);
+        }
+
+        public static bool ShouldDropQueuedSkillForCooldown(float ownSkillCooldownRemaining, float effectiveCooldownRemaining)
+        {
+            // Se apenas o GCD global está segurando a habilidade, mantém na fila até liberar.
+            return ownSkillCooldownRemaining > 0.01f;
+        }
+
+        public static bool CanCommitSkillResources(bool requiresTarget, bool targetAlive, bool targetTargetable, bool hasClearLos)
+        {
+            if (!requiresTarget) return true;
+            return targetAlive && targetTargetable && hasClearLos;
+        }
+
+        public static bool ShouldDisplayWeakPointEmerald(bool clawIsWeakPoint, bool bossDead, bool bossVanished)
+        {
+            return clawIsWeakPoint && !bossDead && !bossVanished;
         }
     }
 }

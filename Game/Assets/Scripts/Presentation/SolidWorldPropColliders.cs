@@ -833,8 +833,7 @@ namespace PlanetDiscover.Presentation
                 return false;
             if (style == ColliderStyle.Capsule)
             {
-                float radius = 0.5f * Mathf.Max(lb.size.x, lb.size.z) * 0.5f;
-                if (radius < 0.05f) radius = 0.05f;
+                float radius = Mathf.Max(0.05f, Mathf.Max(lb.size.x, lb.size.z) * 0.34f);
                 var cap = go.AddComponent<CapsuleCollider>();
                 cap.direction = 1;
                 cap.center = lb.center;

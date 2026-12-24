@@ -94,18 +94,28 @@
 
 /* Controle flutuante de Detonação Remota [H] acoplado acima do Combat Dock */
 .mine-remote-dock {
+    position: absolute;
+    left: 20px;
+    bottom: 288px;
+    max-width: 452px;
     flex-direction: row;
     align-items: center;
-    justify-content: center;
-    margin-bottom: 5px;
+    justify-content: flex-start;
     padding-left: 10px;
     padding-right: 10px;
-    padding-top: 4px;
-    padding-bottom: 4px;
+    padding-top: 5px;
+    padding-bottom: 5px;
     background-color: rgba(8, 12, 28, 0.92);
     border-width: 1.6px;
     border-color: rgba(58, 222, 255, 0.78);
     border-radius: 10px;
+    transition-property: bottom;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-out;
+}
+
+.mine-remote-dock--chat-open {
+    bottom: 748px;
 }
 
 .mine-remote-dock--alert {

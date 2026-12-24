@@ -54,6 +54,7 @@ namespace PlanetDiscover.Core.VaelMora
         public bool Chapter02Completed;
         public bool DestinyCrystalClaimed;
         public bool HasCristalDaGeneseViva;  // vem de Khar-Dûn (feat/boss-genese) via inventário
+        public bool AbyssWallBroken;         // parede de cristal rachada do Abismo já foi quebrada
         public GuardianOutcome GiganteArvore;
         public GuardianOutcome Serpente;
         public GuardianOutcome Slime;
@@ -224,7 +225,7 @@ namespace PlanetDiscover.Core.VaelMora
             B("arr", ArrivalCutsceneSeen); B("aur", AureliaRecruited); B("scn", ScannerOutpostActivated); B("ring", RingAwakened); B("fts", FirstTimeShiftSeen);
             B("tmp", TempleSolved); B("mem", HasMemoriaIntactaAnu); B("eb", EastBridgeShortcutOpen); B("gp", GoldenPathsRevealed);
             B("imm", HasAcidImmunity); B("prism", RuinsPrismRelicOpened); B("gatearr", GateArrivalDialogueSeen); B("gate", GateOpened); B("cga", EnteredCrystalGuardianArena);
-            B("vael", VaelDefeated); B("ch2", Chapter02Completed); B("dc2", DestinyCrystalClaimed); B("gen", HasCristalDaGeneseViva);
+            B("vael", VaelDefeated); B("ch2", Chapter02Completed); B("dc2", DestinyCrystalClaimed); B("gen", HasCristalDaGeneseViva); B("abw", AbyssWallBroken);
             sb.Append("cc=").Append(CyanCrystalsCollected).Append(';');
             sb.Append("g0=").Append((int)GiganteArvore).Append(";g1=").Append((int)Serpente).Append(";g2=").Append((int)Slime).Append(';');
             sb.Append("anchor=").Append(LastAnchorId ?? "").Append(';');
@@ -265,6 +266,7 @@ namespace PlanetDiscover.Core.VaelMora
                     case "ch2": p.Chapter02Completed = on; break;
                     case "dc2": p.DestinyCrystalClaimed = on; break;
                     case "gen": p.HasCristalDaGeneseViva = on; break;
+                    case "abw": p.AbyssWallBroken = on; break;
                     case "cc": int.TryParse(v, out p.CyanCrystalsCollected); break;
                     case "g0": p.GiganteArvore = ParseOutcome(v); break;
                     case "g1": p.Serpente = ParseOutcome(v); break;

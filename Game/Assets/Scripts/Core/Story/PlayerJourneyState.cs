@@ -71,9 +71,19 @@ namespace PlanetDiscover.Core.Story
         /// <summary>Missão pós-2ª fase (Vael-Mora): falar com o Anão na Nave -> abrir Shopping de Itens -> ir à Forja e aprender como funciona.</summary>
         public DwarfForgeMissionStage DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
 
-        // ==================== PASSO 2: ATO 1 DO COSMOS (CAÇA ANU-00 -> NAVE-MÃE) ====================
-        /// <summary>True após concluir o Ato 1 do Cosmos (chegar até a Nave-Mãe após vencer a batalha espacial inicial).</summary>
+        // ==================== PASSO 2 & ATOS INTERCALADOS: ATOS CÓSMICOS I..VI ====================
+        /// <summary>True após concluir o Ato 1 do Cosmos (Proteger a Nave-Mãe).</summary>
         public bool CosmicAct01Completed;
+        /// <summary>True após concluir o Ato 2 do Cosmos (libera o Planeta 2: Vael-Mora).</summary>
+        public bool CosmicAct02Completed;
+        /// <summary>True após concluir o Ato 3 do Cosmos (libera o Planeta 3: Ferrum-IX).</summary>
+        public bool CosmicAct03Completed;
+        /// <summary>True após concluir o Ato 4 do Cosmos (libera o Planeta 4: Nó-Zero).</summary>
+        public bool CosmicAct04Completed;
+        /// <summary>True após concluir o Ato 5 do Cosmos (libera o Planeta 5: Miragem de Vidro).</summary>
+        public bool CosmicAct05Completed;
+        /// <summary>True após concluir o Ato 6 do Cosmos (libera o Planeta 6: Selva de Vyr).</summary>
+        public bool CosmicAct06Completed;
         /// <summary>True quando a Nave-Mãe foi descoberta/revelada no radar galáctico.</summary>
         public bool MotherShipDiscovered;
 
@@ -88,11 +98,11 @@ namespace PlanetDiscover.Core.Story
         public bool MotherShipQuestOpenedShipSelector;
         /// <summary>Etapa 4b/5: Ir ao Hangar, clicar na Forja e equipar o 1º item da nave.</summary>
         public bool MotherShipQuestEquippedShipItem;
-        /// <summary>Etapa 5/5: Ir à Ponte de Comando e Zarpar com a nave rumo ao 2º Planeta.</summary>
+        /// <summary>Etapa 5/5: Ir à Ponte de Comando e sair da Nave-Mãe para iniciar o Ato II do Cosmos.</summary>
         public bool MotherShipQuestLaunchedFromBridge;
 
         // ==================== PASSOS 5 & 6: DESCOBERTA PROGRESSIVA NO RADAR & TERRA NOVA ====================
-        /// <summary>True quando o 2º Planeta (Vael-Mora) é revelado no radar após zarpar da Ponte de Comando.</summary>
+        /// <summary>True quando o 2º Planeta (Vael-Mora) é revelado no radar após vencer o Ato II do Cosmos.</summary>
         public bool Planet2Discovered;
         /// <summary>True quando Terra Nova é revelada no radar após concluir o Planeta 2 (2º Cristal do Destino).</summary>
         public bool TerraNovaDiscovered;
@@ -110,6 +120,79 @@ namespace PlanetDiscover.Core.Story
         public bool IsBeamToMotherShipUnlocked => Chapter01Completed && (MotherShipUnlocked || MotherShipDiscovered);
 
         public bool IsCosmicAct01Pending => Chapter01Completed && !CosmicAct01Completed && !MotherShipDiscovered;
+        public bool IsCosmicAct02Pending => MotherShipQuestLaunchedFromBridge && !CosmicAct02Completed && !Chapter02Completed;
+        public bool IsCosmicAct03Pending => Chapter02Completed && !CosmicAct03Completed && !Chapter03Completed;
+        public bool IsCosmicAct04Pending => Chapter03Completed && !CosmicAct04Completed && !Chapter04Completed;
+        public bool IsCosmicAct05Pending => Chapter04Completed && !CosmicAct05Completed && !Chapter05Completed;
+        public bool IsCosmicAct06Pending => Chapter05Completed && !CosmicAct06Completed && !Chapter06Completed;
+
+        /// <summary>
+        /// Retorna o Ato Cósmico pendente atual na intercalação oficial:
+        /// Cap. I -> Ato I -> Nave-Mãe -> Ato II -> Cap. II -> Ato III -> Cap. III -> Ato IV -> Cap. IV -> Ato V -> Cap. V -> Ato VI -> Cap. VI.
+        /// </summary>
+        public string GetPendingInterleavedCosmicActId()
+        {
+            if (IsCosmicAct01Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act1Id;
+            if (IsCosmicAct02Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act2Id;
+            if (IsCosmicAct03Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act3Id;
+            if (IsCosmicAct04Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act4Id;
+            if (IsCosmicAct05Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act5Id;
+            if (IsCosmicAct06Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act6Id;
+            return string.Empty;
+        }
+
+        public static string GetNextCosmicActAfterChapter(int chapterNumber)
+        {
+            switch (chapterNumber)
+            {
+                case 1: return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act1Id;
+                case 2: return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act3Id;
+                case 3: return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act4Id;
+                case 4: return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act5Id;
+                case 5: return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act6Id;
+                default: return string.Empty;
+            }
+        }
+
+        public static string GetRevealedPlanetIdForCosmicAct(string actId)
+        {
+            if (string.IsNullOrWhiteSpace(actId)) return string.Empty;
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase))
+                return MotherShipRadarId;
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act2Id, StringComparison.OrdinalIgnoreCase))
+                return Planet2VaelMoraId;
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act3Id, StringComparison.OrdinalIgnoreCase))
+                return Planet3FerrumId;
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act4Id, StringComparison.OrdinalIgnoreCase))
+                return Planet4NoZeroId;
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act5Id, StringComparison.OrdinalIgnoreCase))
+                return Planet5MiragemId;
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act6Id, StringComparison.OrdinalIgnoreCase))
+                return Planet6SelvaVyrId;
+            return string.Empty;
+        }
+
+        public static string GetBodyDisplayNamePt(string bodyId)
+        {
+            if (string.Equals(bodyId, MotherShipRadarId, StringComparison.OrdinalIgnoreCase)) return "Nave-Mãe Planetária";
+            if (string.Equals(bodyId, Planet2VaelMoraId, StringComparison.OrdinalIgnoreCase)) return "Vael-Mora (Cap. II)";
+            if (string.Equals(bodyId, Planet3FerrumId, StringComparison.OrdinalIgnoreCase)) return "Ferrum-IX (Cap. III)";
+            if (string.Equals(bodyId, Planet4NoZeroId, StringComparison.OrdinalIgnoreCase)) return "Nó-Zero (Cap. IV)";
+            if (string.Equals(bodyId, Planet5MiragemId, StringComparison.OrdinalIgnoreCase)) return "Miragem de Vidro (Cap. V)";
+            if (string.Equals(bodyId, Planet6SelvaVyrId, StringComparison.OrdinalIgnoreCase)) return "Selva de Vyr (Cap. VI)";
+            return bodyId ?? "";
+        }
+
+        public static string GetBodyDisplayNameEn(string bodyId)
+        {
+            if (string.Equals(bodyId, MotherShipRadarId, StringComparison.OrdinalIgnoreCase)) return "Planetary Mothership";
+            if (string.Equals(bodyId, Planet2VaelMoraId, StringComparison.OrdinalIgnoreCase)) return "Vael-Mora (Ch. II)";
+            if (string.Equals(bodyId, Planet3FerrumId, StringComparison.OrdinalIgnoreCase)) return "Ferrum-IX (Ch. III)";
+            if (string.Equals(bodyId, Planet4NoZeroId, StringComparison.OrdinalIgnoreCase)) return "Node-Zero (Ch. IV)";
+            if (string.Equals(bodyId, Planet5MiragemId, StringComparison.OrdinalIgnoreCase)) return "Glass Mirage (Ch. V)";
+            if (string.Equals(bodyId, Planet6SelvaVyrId, StringComparison.OrdinalIgnoreCase)) return "Jungle of Vyr (Ch. VI)";
+            return bodyId ?? "";
+        }
 
         public bool MotherShipHangarStepCompleted => MotherShipQuestOpenedShipSelector && MotherShipQuestEquippedShipItem;
 
@@ -127,7 +210,7 @@ namespace PlanetDiscover.Core.Story
             }
         }
 
-        public bool IsMotherShipExploreQuestCompleted => MotherShipQuestLaunchedFromBridge || Chapter02Completed;
+        public bool IsMotherShipExploreQuestCompleted => MotherShipQuestLaunchedFromBridge || CosmicAct02Completed || Chapter02Completed;
 
         public bool IsMotherShipExploreQuestActive =>
             Chapter01Completed && (MotherShipDiscovered || MotherShipUnlocked) && !IsMotherShipExploreQuestCompleted;
@@ -135,35 +218,64 @@ namespace PlanetDiscover.Core.Story
         public string GetMotherShipExploreQuestObjectivePt()
         {
             if (!MotherShipQuestTalkedToDwarf)
-                return "1/5 · Fale com o Anão (Shopping) na Sala de Máquinas da Nave-Mãe.";
+                return "1/5 · Sala de Máquinas (Deck 2): fale com o Anão — Loja, Forja +0->+17, Gemas e Reparo.";
             if (!MotherShipQuestClickedWarpDrive)
-                return "2/5 · Clique no Motor de Dobra da Nave-Mãe (Sala de Máquinas).";
+                return "2/5 · Sala de Máquinas (Deck 2): inspecione o Motor de Dobra / Núcleo Quântico (Combustível, Modos e Upgrades).";
             if (!MotherShipQuestCookedFirstDish)
-                return "3/5 · Vá aos Dormitórios e cozinhe o seu 1º prato na Cozinha.";
+                return "3/5 · Dormitórios (Deck 3): use a Cozinha para preparar seu 1o prato (buffs) — aqui ficam as Cabines (100% HP/MP).";
             if (!MotherShipQuestOpenedShipSelector)
-                return "4/5 · Vá ao Hangar e clique no Seletor de Nave.";
+                return "4/5 · Hangar (Deck 4): clique no Seletor de Naves para trocar sua nave e organizar a Frota de Batalha.";
             if (!MotherShipQuestEquippedShipItem)
-                return "4/5 · No Hangar, abra a Forja e equipe o seu 1º item da nave.";
+                return "4/5 · Hangar (Deck 4): abra a Forja/Equipamento e equipe seu 1o módulo de nave.";
             if (!MotherShipQuestLaunchedFromBridge)
-                return "5/5 · Vá à Ponte de Comando e clique para Zarpar com a nave rumo ao 2º Planeta!";
-            return "Nave-Mãe pronta! Siga no espaço para o 2º Planeta (Vael-Mora).";
+                return "5/5 · Ponte de Comando (Deck 1): saia da Nave-Mãe pelo Mapa Estelar para iniciar o Ato II Cósmico!";
+            if (!CosmicAct02Completed && !Chapter02Completed)
+                return "Ato II Cósmico pronto! Vença o Bloqueio da Catedral Relâmpago para revelar o Planeta 2 (Vael-Mora).";
+            return "Nave-Mãe pronta! Siga pelo Atlas Estelar para o 2o Planeta (Vael-Mora).";
         }
 
         public string GetMotherShipExploreQuestObjectiveEn()
         {
             if (!MotherShipQuestTalkedToDwarf)
-                return "1/5 · Talk to the Dwarf (Shop) in the MotherShip Engine Room.";
+                return "1/5 · Engine Room (Deck 2): talk to the Dwarf — Shop, Forge +0->+17, Gems & Repair.";
             if (!MotherShipQuestClickedWarpDrive)
-                return "2/5 · Click the MotherShip Warp Drive (Engine Room).";
+                return "2/5 · Engine Room (Deck 2): inspect the Warp Drive / Quantum Core (Fuel, Modes & Upgrades).";
             if (!MotherShipQuestCookedFirstDish)
-                return "3/5 · Go to the Dormitories and cook your 1st dish in the Kitchen.";
+                return "3/5 · Dormitories (Deck 3): cook your 1st dish in the Kitchen (buffs) — Cabins restore 100% HP/MP.";
             if (!MotherShipQuestOpenedShipSelector)
-                return "4/5 · Go to the Hangar and click the Ship Selector.";
+                return "4/5 · Hangar (Deck 4): open the Ship Selector to switch ships and organize your Battle Fleet.";
             if (!MotherShipQuestEquippedShipItem)
-                return "4/5 · In the Hangar, open the Forge and equip your 1st ship item.";
+                return "4/5 · Hangar (Deck 4): open the Forge/Loadout and equip your 1st ship module.";
             if (!MotherShipQuestLaunchedFromBridge)
-                return "5/5 · Go to the Command Bridge and launch the ship toward Planet 2!";
-            return "MotherShip ready! Fly to Planet 2 (Vael-Mora).";
+                return "5/5 · Command Bridge (Deck 1): leave the Mothership via the Star Map to start Cosmic Act II!";
+            if (!CosmicAct02Completed && !Chapter02Completed)
+                return "Cosmic Act II ready! Clear the Lightning Cathedral Blockade to reveal Planet 2 (Vael-Mora).";
+            return "MotherShip ready! Fly via the Star Atlas to Planet 2 (Vael-Mora).";
+        }
+
+        public static string GetMotherShipDeckTutorialText(int deckNumber, bool en)
+        {
+            switch (deckNumber)
+            {
+                case 1:
+                    return en
+                        ? "Deck 1 - Command Bridge: Star Map & Launch console to leave the Mothership and enter space / Cosmic Acts."
+                        : "Deck 1 - Ponte de Comando: Mapa Estelar e Console para sair da Nave-Mãe e iniciar os Atos Cósmicos.";
+                case 2:
+                    return en
+                        ? "Deck 2 - Engine Room: Dwarf (Shop, Forge, Gems), Quantum Core/Warp Drive (Fuel & Upgrades) and Checkpoint."
+                        : "Deck 2 - Sala de Máquinas: Anão (Loja, Forja, Gemas), Núcleo Quântico/Motor de Dobra (Combustível e Upgrades) e Checkpoint.";
+                case 3:
+                    return en
+                        ? "Deck 3 - Dormitories: Kitchen (buff meals), Crew Cabins (100% HP/MP) and Captain Cabin (Dream World)."
+                        : "Deck 3 - Dormitórios: Cozinha (refeições com buff), Cabines (100% HP/MP) e Quarto do Capitão (Mundo dos Sonhos).";
+                case 4:
+                    return en
+                        ? "Deck 4 - Hangar 360: Ship Selector, Ship Forge/Modules, Battle Fleet builder and direct launch bay."
+                        : "Deck 4 - Hangar 360: Seletor de Naves, Forja/Equipamentos da Nave, Frota de Batalha e porta de decolagem.";
+                default:
+                    return string.Empty;
+            }
         }
 
         public void EnsureDwarfForgeMissionStartedAfterChapter02()
@@ -181,15 +293,106 @@ namespace PlanetDiscover.Core.Story
             DiscoverRadarBody(MotherShipRadarId);
         }
 
-        /// <summary>Marca a decolagem da Ponte de Comando da Nave-Mãe e revela o 2º Planeta (Vael-Mora).</summary>
-        public void CompleteMotherShipBridgeLaunchAndRevealPlanet2()
+        /// <summary>
+        /// Conclui o tutorial interno da Nave-Mãe ao sair pela Ponte de Comando (Deck 1).
+        /// NÃO revela o Planeta 2 ainda — o jogador precisa vencer o Ato II do Cosmos primeiro!
+        /// </summary>
+        public void CompleteMotherShipBridgeLaunch()
         {
             MotherShipDiscovered = true;
             MotherShipUnlocked = true;
             MotherShipQuestLaunchedFromBridge = true;
-            Planet2Discovered = true;
             DiscoverRadarBody(MotherShipRadarId);
+        }
+
+        /// <summary>Compatibilidade legada: marca a decolagem da Ponte e revela o 2º Planeta (use CompleteMotherShipBridgeLaunch no fluxo novo).</summary>
+        public void CompleteMotherShipBridgeLaunchAndRevealPlanet2()
+        {
+            CompleteMotherShipBridgeLaunch();
+            Planet2Discovered = true;
             DiscoverRadarBody(Planet2VaelMoraId);
+        }
+
+        /// <summary>
+        /// Sincroniza a progressão intercalada quando qualquer Ato Cósmico (I..VI) é concluído,
+        /// revelando automaticamente a Nave-Mãe (Ato I) ou o próximo Planeta da História (Atos II..VI).
+        /// Retorna o BodyId recém-revelado (ou vazio).
+        /// </summary>
+        public string CompleteCosmicActAndRevealNextPlanet(string actId)
+        {
+            if (string.IsNullOrWhiteSpace(actId)) return string.Empty;
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase))
+            {
+                CompleteCosmicAct01AndRevealMotherShip();
+                return MotherShipRadarId;
+            }
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act2Id, StringComparison.OrdinalIgnoreCase))
+            {
+                CosmicAct01Completed = true;
+                CosmicAct02Completed = true;
+                MotherShipDiscovered = true;
+                MotherShipUnlocked = true;
+                MotherShipQuestLaunchedFromBridge = true;
+                Planet2Discovered = true;
+                DiscoverRadarBody(MotherShipRadarId);
+                DiscoverRadarBody(Planet2VaelMoraId);
+                return Planet2VaelMoraId;
+            }
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act3Id, StringComparison.OrdinalIgnoreCase))
+            {
+                CosmicAct03Completed = true;
+                DiscoverRadarBody(Planet3FerrumId);
+                return Planet3FerrumId;
+            }
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act4Id, StringComparison.OrdinalIgnoreCase))
+            {
+                CosmicAct04Completed = true;
+                DiscoverRadarBody(Planet4NoZeroId);
+                return Planet4NoZeroId;
+            }
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act5Id, StringComparison.OrdinalIgnoreCase))
+            {
+                CosmicAct05Completed = true;
+                DiscoverRadarBody(Planet5MiragemId);
+                return Planet5MiragemId;
+            }
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act6Id, StringComparison.OrdinalIgnoreCase))
+            {
+                CosmicAct06Completed = true;
+                DiscoverRadarBody(Planet6SelvaVyrId);
+                return Planet6SelvaVyrId;
+            }
+            return string.Empty;
+        }
+
+        public void SyncFromCompletedCosmicActs(IEnumerable<string> completedActIds)
+        {
+            if (completedActIds == null) return;
+            foreach (var id in completedActIds)
+            {
+                if (!string.IsNullOrWhiteSpace(id))
+                    CompleteCosmicActAndRevealNextPlanet(id);
+            }
+        }
+
+        public bool IsStoryPlanetUnlockedByCosmicAct(string bodyId)
+        {
+            if (string.IsNullOrWhiteSpace(bodyId)) return false;
+            string id = bodyId.Trim();
+            if (string.Equals(id, Planet1KharDunId, StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(id, MotherShipRadarId, StringComparison.OrdinalIgnoreCase))
+                return MotherShipDiscovered || CosmicAct01Completed || Chapter02Completed;
+            if (string.Equals(id, Planet2VaelMoraId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct02Completed || Planet2Discovered || Chapter02Completed;
+            if (string.Equals(id, Planet3FerrumId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct03Completed || Chapter03Completed;
+            if (string.Equals(id, Planet4NoZeroId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct04Completed || Chapter04Completed;
+            if (string.Equals(id, Planet5MiragemId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct05Completed || Chapter05Completed;
+            if (string.Equals(id, Planet6SelvaVyrId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct06Completed || Chapter06Completed;
+            return true;
         }
 
         /// <summary>Passo 6 -> Passo 7: ao obter o 2º Cristal do Destino em Vael-Mora, revela Terra Nova e libera a missão.</summary>
@@ -222,12 +425,14 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
-        /// Regra progressiva oficial do Radar e Mapa Galáctico (Passo 5):
+        /// Regra progressiva intercalada oficial do Radar e Mapa Galáctico:
         /// - Início do jogo: SOMENTE o Planeta 1 (Khar-Dûn) aparece no radar.
-        /// - Descobrir/alcançar a Nave-Mãe (ou vencer Ato 1 do Cosmos): revela a Nave-Mãe no radar.
-        /// - Zarpar da Ponte de Comando da Nave-Mãe: revela o 2º Planeta (Vael-Mora).
-        /// - Concluir o 2º Planeta (2º Cristal do Destino): revela Terra Nova.
-        /// - Planetas futuros seguem a mesma regra orientada a dados via DiscoveredRadarBodyIds / capítulos.
+        /// - Vencer Ato 1 do Cosmos (ou embarcar na Nave-Mãe): revela a Nave-Mãe no radar e mapa.
+        /// - Sair da Nave-Mãe após concluir o tutorial dos módulos: inicia o Ato II do Cosmos (Planeta 2 continua oculto).
+        /// - Vencer Ato 2 do Cosmos: revela o Planeta 2 (Vael-Mora).
+        /// - Concluir Planeta 2: revela Terra Nova e habilita o Ato III (que revela Ferrum-IX).
+        /// - Sempre intercalado: Ato III -> Ferrum-IX -> Ato IV -> Nó-Zero -> Ato V -> Miragem de Vidro -> Ato VI -> Selva de Vyr.
+        /// Saves legados com capítulos já concluídos e DevMode preservam visibilidade total.
         /// </summary>
         public bool IsBodyDiscoveredOnRadar(string bodyId, bool isConquered = false, bool devOverride = false)
         {
@@ -241,7 +446,29 @@ namespace PlanetDiscover.Core.Story
             if (string.Equals(id, Planet1KharDunId, StringComparison.OrdinalIgnoreCase))
                 return true;
 
-            // Lista orientada a dados de corpos descobertos
+            // Nave-Mãe: revelada ao concluir Ato 1 do Cosmos ou embarcar/descobrir a Nave-Mãe (ou saves antigos pós-Cap. II).
+            if (string.Equals(id, MotherShipRadarId, StringComparison.OrdinalIgnoreCase))
+                return MotherShipDiscovered || CosmicAct01Completed || Chapter02Completed;
+
+            // Planeta 2 (Vael-Mora): revelado SOMENTE após vencer o Ato II do Cosmos (ou save legado pós-Cap. II).
+            if (string.Equals(id, Planet2VaelMoraId, StringComparison.OrdinalIgnoreCase))
+                return Planet2Discovered || CosmicAct02Completed || Chapter02Completed;
+
+            // Terra Nova: revelada ao concluir o Planeta 2 (2º Cristal do Destino)
+            if (string.Equals(id, TerraNovaRadarId, StringComparison.OrdinalIgnoreCase))
+                return TerraNovaDiscovered || TerraNovaMissionUnlocked || Chapter02Completed || FirstPlanetConquered;
+
+            // Planetas de capítulos futuros (sempre liberados pelo Ato Cósmico correspondente ou save legado já concluído)
+            if (string.Equals(id, Planet3FerrumId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct03Completed || Chapter03Completed;
+            if (string.Equals(id, Planet4NoZeroId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct04Completed || Chapter04Completed;
+            if (string.Equals(id, Planet5MiragemId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct05Completed || Chapter05Completed;
+            if (string.Equals(id, Planet6SelvaVyrId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct06Completed || Chapter06Completed;
+
+            // Lista orientada a dados de corpos descobertos (planetas de exploração, secretos revelados, etc.)
             if (DiscoveredRadarBodyIds != null)
             {
                 for (int i = 0; i < DiscoveredRadarBodyIds.Count; i++)
@@ -250,30 +477,6 @@ namespace PlanetDiscover.Core.Story
                         return true;
                 }
             }
-
-            // Nave-Mãe: revelada ao concluir Ato 1 do Cosmos ou descobrir/desbloquear a Nave-Mãe
-            if (string.Equals(id, MotherShipRadarId, StringComparison.OrdinalIgnoreCase))
-                // DS-224: MotherShipUnlocked é marcado ao concluir a Fase 1 (sincronização cronológica), então NÃO revela a Nave-Mãe;
-                // ela só aparece no radar após vencer o Ato 1 do Cosmos (ou embarcar nela / saves antigos pós-Cap. II).
-                return MotherShipDiscovered || CosmicAct01Completed || Chapter02Completed;
-
-            // Planeta 2 (Vael-Mora): revelado ao zarpar da Ponte de Comando da Nave-Mãe
-            if (string.Equals(id, Planet2VaelMoraId, StringComparison.OrdinalIgnoreCase))
-                return Planet2Discovered || MotherShipQuestLaunchedFromBridge || Chapter02Completed;
-
-            // Terra Nova: revelada ao concluir o Planeta 2 (2º Cristal do Destino)
-            if (string.Equals(id, TerraNovaRadarId, StringComparison.OrdinalIgnoreCase))
-                return TerraNovaDiscovered || TerraNovaMissionUnlocked || Chapter02Completed || FirstPlanetConquered;
-
-            // Planetas de capítulos futuros (descoberta progressiva em cadeia)
-            if (string.Equals(id, Planet3FerrumId, StringComparison.OrdinalIgnoreCase))
-                return Chapter02Completed && (FirstPlanetConquered || Chapter03Completed);
-            if (string.Equals(id, Planet4NoZeroId, StringComparison.OrdinalIgnoreCase))
-                return Chapter03Completed || Chapter04Completed;
-            if (string.Equals(id, Planet5MiragemId, StringComparison.OrdinalIgnoreCase))
-                return Chapter04Completed || Chapter05Completed;
-            if (string.Equals(id, Planet6SelvaVyrId, StringComparison.OrdinalIgnoreCase))
-                return Chapter05Completed || Chapter06Completed;
 
             // Demais planetas de exploração/hubs ficam ocultos até serem descobertos ou após concluir o arco inicial (Cap. II + Terra Nova)
             return Chapter02Completed && FirstPlanetConquered;

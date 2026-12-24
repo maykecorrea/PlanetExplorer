@@ -319,7 +319,11 @@ namespace PlanetDiscover.Presentation
         CloneEteDobraRealidade,      // ete_dobra_realidade
         CloneEteFraturaEspaco,       // ete_fratura_espaco
         CloneEteReversaoQuantica,    // ete_reversao_quantica
-        CloneEteJuizoEternidade      // ete_juizo_eternidade
+        CloneEteJuizoEternidade,     // ete_juizo_eternidade
+
+        // Valerius Korr — Expansão (Iaido Fantasma & Domínio da Fenda)
+        ValeriusPhantomIaidoDash,    // leg_orl_phantom_iaido
+        ValeriusRiftDominionSlash    // leg_orl_rift_dominion
     }
 
     public sealed class CharacterMotionProfile

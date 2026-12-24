@@ -295,6 +295,8 @@ namespace PlanetDiscover.Core.VaelMora
             Hits = Math.Min(HitsToBreak, Hits + (k == HitKind.Explosao ? 2 : 1));
             return Broken;
         }
+
+        public void ForceBreak() => Hits = HitsToBreak;
     }
 
     /// <summary>Âncora de Luz: cura o grupo, define respawn, aura segura onde slimes não entram.</summary>

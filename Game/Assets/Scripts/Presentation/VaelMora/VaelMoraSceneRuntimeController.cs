@@ -1243,7 +1243,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 wish = Vector3.zero;
             }
 
-            bool sprint = !keysBlocked && (DesktopInputRouter.IsSprintHeld() || GameInputBindings.IsHeld(GameInputAction.SprintDodge)) && wish.sqrMagnitude > 0.01f;
+            bool sprint = !keysBlocked && DesktopInputRouter.IsSprintHeld() && wish.sqrMagnitude > 0.01f;
             _dodgeCd -= dt; _dodgeT -= dt; _invulnT -= dt;
             if (!keysBlocked && GameInputBindings.WasPressed(GameInputAction.SprintDodge) && _dodgeCd <= 0f && wish.sqrMagnitude > 0.01f && !SerpentDodgeLocked)
             {
@@ -2474,6 +2474,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var cpIds = Session?.Chapter01Trilogy?.ActivatedCheckpointIds;
                 bool active = cpIds != null && cpIds.Contains(VaelMoraWorldBuilder.RuinsHouseCheckpointId);
                 World.RuinsHouseCheckpointVisual.SetActivated(active, instant: true);
+            }
+            if (Progress.AbyssWallBroken)
+            {
+                AbyssWall.ForceBreak();
+                if (World.AbyssWallPieces != null)
+                    for (int i = 0; i < World.AbyssWallPieces.Count; i++)
+                        if (World.AbyssWallPieces[i] != null) World.AbyssWallPieces[i].SetActive(false);
+                if (World.AbyssSecretFog != null) World.AbyssSecretFog.SetActive(false);
             }
         }
 

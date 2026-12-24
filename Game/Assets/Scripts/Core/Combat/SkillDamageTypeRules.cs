@@ -203,7 +203,8 @@ namespace PlanetDiscover.Core.Combat
         {
             if (unit == null) return 0;
             float power = ClassSkillBarAndCooldownSystem.ResolveCombatPowerMultiplier(skillId)
-                          * SkillTreeSystem.GetRankPowerMultiplier(Math.Max(1, rank));
+                          * SkillTreeSystem.GetRankPowerMultiplier(Math.Max(1, rank))
+                          * (unit.IsSkillTranscended(skillId) ? SkillAscensionConstants.LegendaryPowerMultiplier : 1.0f);
             int offense = WeaponBasicAttackDynamics.ResolveOffenseStat(unit, element);
             int lv = Math.Max(1, unit.Level);
             return CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(lv, lv, offense, 0, false, 1f, power);

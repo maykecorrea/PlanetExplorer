@@ -53,6 +53,15 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void EndGlobCombat()
         {
             if (_globHud != null) _globHud.Show(false);
+            foreach (var kv in _globProj) if (kv.Value != null && kv.Value.Alive) kv.Value.Age = kv.Value.Life;
+            _globProj.Clear();
+            for (int i = 0; i < _globWaves.Count; i++) if (_globWaves[i] != null && _globWaves[i].Alive) _globWaves[i].Age = _globWaves[i].Life;
+            _globWaves.Clear();
+            _globDashWarnT = 0f;
+            _globHasLastPos = false;
+            _globWasDefeated = false;
+            _globHalfHpBarkForm = 0;
+            _globVideoDone = false;
             ApplyGlobTitanLook(false);
             if (World != null && World.GlobTitanBackdrop != null) World.GlobTitanBackdrop.SetActive(false);
             if (GlobModel != null)
@@ -122,7 +131,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             GlobModelPlace(dt);
             // câmera: puxa para o centro da arena (referência mostra a câmara inteira)
             _sideTarget.position = Vector3.Lerp(LabToWorld(SwimX, SwimY), GW(1f, 0f), 0.7f);
-            RenderSettings.fog = true; RenderSettings.fogColor = new Color(0.05f, 0.24f, 0.26f);
+            if (_inBossChamber && Mode == VmMode.Abyss)
+            {
+                RenderSettings.fog = true;
+                RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, new Color(0.05f, 0.24f, 0.26f), 1f - Mathf.Exp(-6f * Mathf.Max(dt, 0.016f)));
+            }
             _globHud.Arrows(GlobCombat.VortexActive, Mathf.Sign(GlobCombat.BossX - l.x));
             _globDashWarnT -= dt; _globHud.DashEdge(_globDashWarnT > 0f, _globDashWarnSide);
             bool f2 = GlobCombat.Form == 2;

@@ -157,6 +157,11 @@
     translate: 0 -4px;
 }
 
+.pd-destiny-card:active {
+    scale: 0.99 0.99;
+    translate: 0 0;
+}
+
 .pd-destiny-card-glass {
     position: absolute;
     left: 0;

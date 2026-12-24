@@ -745,17 +745,28 @@ namespace PlanetDiscover.Presentation.UI
 
             card.Add(top);
 
-            var selectBtn = new Button(() =>
+            void ActivatePillar()
             {
+                if (_autoLevelUpModalBackdrop == null) return;
                 ApplyAutoLevelUpDestiny(enabled: true, mode, applyImmediately: true);
                 CloseAutoLevelUpDestinyModal();
-            })
+            }
+
+            // Clicar em qualquer área do card já ativa o pilar imediatamente (mesma ação do botão interno)
+            card.RegisterCallback<ClickEvent>(evt =>
+            {
+                evt.StopPropagation();
+                ActivatePillar();
+            });
+
+            var selectBtn = new Button(ActivatePillar)
             {
                 name = $"btn_select_{cardName}",
                 text = isCurrent
                     ? LocalizationCatalog.T("APLICAR NOVAMENTE", "APPLY AGAIN", lang)
                     : LocalizationCatalog.T($"ESCOLHER {shortTitle}", $"CHOOSE {shortTitle}", lang)
             };
+            selectBtn.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
             selectBtn.AddToClassList("pd-destiny-select-btn");
             selectBtn.AddToClassList(PDDesignSystem.TypoFixedClass);
             selectBtn.AddToClassList(SolidTextBackdrop.SkipClass);
@@ -892,16 +903,26 @@ namespace PlanetDiscover.Presentation.UI
                 _unit.AutoLevelUpEnabled = enabled;
                 _unit.AutoLevelUpDestiny = destiny;
                 if (enabled && applyImmediately)
+                {
                     ExperienceSystem.ApplyAutoLevelUp(_unit, GameSettingsManager.CurrentLanguage, out _, out _, out msg);
+                    int eqCount = _inventory != null
+                        ? EquipmentManager.AutoEquipBestFromInventory(_unit, _inventory, destiny, out _)
+                        : 0;
+                    if (eqCount > 0)
+                        msg = $"{msg} (+{eqCount} equip.)";
+                }
                 else
+                {
                     msg = enabled
                         ? $"Auto Evolução ({ExperienceSystem.GetAutoLevelUpDestinyTitle(destiny)}) ativada!"
                         : "Auto Evolução desligada (controle manual).";
+                }
             }
 
             if (!string.IsNullOrEmpty(msg))
                 _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 3.0f);
 
+            _heroStage?.RefreshEquippedLoadout(_unit);
             RefreshHeroInfo();
             RefreshHeaderResourceIndicators();
             RefreshPartyRosterSwitcherBar();

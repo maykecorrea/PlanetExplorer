@@ -657,6 +657,9 @@ namespace PlanetDiscover.Presentation
         private float _extraAllyVy;
         // Corpos de mundo por unidade da party (card da IA do Grupo): quem está em cada corpo após trocas de líder.
         private readonly Dictionary<Transform, CombatUnitState> _partyBodyUnits = new Dictionary<Transform, CombatUnitState>();
+        // Identidade imutável (UnitId) presa a cada corpo físico 3D: impede que reconstruções do mapa ou TAB troquem Orion ↔ Kael ↔ Valerius.
+        private readonly Dictionary<Transform, string> _partyBodyUnitIds = new Dictionary<Transform, string>();
+        private string _failedExtraSpawnUnitId;
         private Transform _partyBodyHeroSeen, _partyBodyPartnerSeen, _partyBodyExtraSeen;
         private float _fallbackPartnerVy;
         private PetCompanionController _petController;
@@ -1056,6 +1059,8 @@ namespace PlanetDiscover.Presentation
 
             // Props 3D (FBX sem collider de importação): precisa existir antes do spawn do herói.
             SolidWorldPropColliders.EnsureOnActiveScene();
+            var zoneVeg = FindFirstObjectByType<KharDunZoneAVegetation>();
+            if (zoneVeg != null) zoneVeg.EnsureSolidRockColliders();
             { InitStep("colliders"); if (sliced) { yield return null; _initSw.Restart(); } }
             RefreshPropNavigationBlocks();
             { InitStep("navblocks"); if (sliced) { yield return null; _initSw.Restart(); } }
@@ -1342,6 +1347,7 @@ namespace PlanetDiscover.Presentation
             if (_heroActor != null)
             {
                 _partyBodyUnits.Remove(_heroActor);
+                _partyBodyUnitIds.Remove(_heroActor);
                 _heroAnim?.DisposeGraphForBatch();
                 var oldGo = _heroActor.gameObject;
                 _heroActor = null;
@@ -1366,9 +1372,10 @@ namespace PlanetDiscover.Presentation
             _heroAnim = rig.AnimatorController;
             _heroWeapon = rig.WeaponController;
             _heroFootOffsetY = rig.FootOffsetY;
+            _failedExtraSpawnUnitId = null;
             if (_heroActor != null && Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0)
             {
-                _partyBodyUnits[_heroActor] = Session.PlayerSquad[0];
+                RegisterPartyBody(_heroActor, Session.PlayerSquad[0]);
                 RememberPartyBodyActors();
             }
 
@@ -2208,6 +2215,7 @@ namespace PlanetDiscover.Presentation
                                   ?? Resources.Load<GameObject>("Models/Stage01Props/base_checkpoint_anu")
                                   ?? Resources.Load<GameObject>("Models/Props/checkpoint_disc_anu");
 
+            bool addedCheckpointCollider = false;
             for (int i = 0; i < cpSockets.Count; i++)
             {
                 Transform cpSock = cpSockets[i];
@@ -2236,10 +2244,11 @@ namespace PlanetDiscover.Presentation
                     var box = cpSock.gameObject.AddComponent<BoxCollider>();
                     box.center = new Vector3(0f, 1.15f, 0f);
                     box.size = new Vector3(2.2f, 2.4f, 2.2f);
+                    addedCheckpointCollider = true;
                 }
             }
 
-            if (removedWrongPlaceholder)
+            if (removedWrongPlaceholder || addedCheckpointCollider)
                 RefreshPropNavigationBlocks();
         }
 
@@ -2444,6 +2453,9 @@ namespace PlanetDiscover.Presentation
             _heroAnim = rig.AnimatorController;
             _heroWeapon = rig.WeaponController;
             _heroFootOffsetY = rig.FootOffsetY;
+            _failedExtraSpawnUnitId = null;
+            if (_heroActor != null && Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0)
+                RegisterPartyBody(_heroActor, Session.PlayerSquad[0]);
 
             // Garante spawn em tile andável real + altura exata do piso 3D (zero afundamento!)
             Vector3 startPos = spawnedFromReturnJourney
@@ -2489,7 +2501,7 @@ namespace PlanetDiscover.Presentation
             if (partnerInParty && !leaderIsValerius)
             {
                 var existing = CompanionEscortService.FindExistingPartnerActor(_partnerActor);
-                if (existing != null)
+                if (existing != null && existing != _heroActor)
                 {
                     CompanionEscortService.ReleaseStationaryPoses(existing);
                     _partnerActor = existing;
@@ -2501,6 +2513,8 @@ namespace PlanetDiscover.Presentation
                         ignoreOther: _heroActor);
                     _partnerWeapon = ValeriusKnightIntroDirector.EquipValeriusLavaBlade(_partnerActor);
                     _partnerAnim?.EvaluateGraphStepForBatch(0.35f);
+                    var valUnit = FindRosterUnitByIdOrTag("party_valerius", "valerius");
+                    if (valUnit != null) RegisterPartyBody(_partnerActor, valUnit);
                 }
                 // Sempre ao lado do herói (saída da caverna, return journey, load). Antes só o
                 // return journey chamava Snap, e no Cenário A o placeholder nem era adotado.
@@ -2517,7 +2531,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // Protagonista oficial (Kael/Aelira) na PT desde o início: parceiro de mundo (ou seguidor extra com o Valerius)
+            // Protagonista oficial (Kael/Aelira) ou 3º membro ativo (ex.: Orion quando Kael/Valerius inicia como líder)
             EnsureProtagonistWorldActor();
             EnsurePartyBodyUnits();
 
@@ -2950,9 +2964,7 @@ namespace PlanetDiscover.Presentation
             }
             if (targetWeapon != null)
             {
-                string profileId = !string.IsNullOrEmpty(targetWeapon.ActiveProfileId)
-                    ? targetWeapon.ActiveProfileId
-                    : GameSettingsManager.GetActiveHeroProfileId();
+                string profileId = ResolveProfileIdForPartyBody(unit, targetWeapon.ActiveProfileId);
                 targetWeapon.ApplyLoadoutForUnit(unit, profileId, Session.WeaponEnchants);
             }
             if (isHeroBody)
@@ -4567,6 +4579,15 @@ namespace PlanetDiscover.Presentation
                 }
                 rank = MonsterCombatRank.General;
             }
+            else if (KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(socketName))
+            {
+                speciesId = KharDunCrabRules.CrystalBeetleBroodSpeciesId;
+                displayName = KharDunCrabRules.CrystalBeetleBroodDisplayName;
+                level = gridLevel > 0
+                    ? Mathf.Clamp(gridLevel, KharDunCrabRules.CrystalBeetleBroodMinLevel, KharDunCrabRules.CrystalBeetleBroodMaxLevel)
+                    : KharDunCrabRules.CrystalBeetleBroodMinLevel;
+                rank = MonsterCombatRank.Soldier;
+            }
             else
             {
                 // Caranguejo de lava (monster_devorador_crosta) tem espécie, nome e drops próprios (antes virava "Batedor").
@@ -4676,7 +4697,7 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void AdoptPartnerActor(Transform actor, string profileId)
         {
-            if (actor == null || actor == _heroActor || _partnerActor == actor) return;
+            if (actor == null || actor == _heroActor || actor == _extraAllyActor || _partnerActor == actor) return;
             DemoteProtagonistPartnerToExtraFollower();
             _partnerActor = actor;
             _ambientHumanoidAnimators.RemoveAll(a => a == null || a.transform == actor || a.transform.IsChildOf(actor));
@@ -4706,9 +4727,10 @@ namespace PlanetDiscover.Presentation
                         }
                     }
                 }
-                if (mapped != null) _partyBodyUnits[_partnerActor] = mapped;
+                if (mapped != null) RegisterPartyBody(_partnerActor, mapped);
             }
-            RememberPartyBodyActors();
+            if (IsPartyBodyMapCompleteAndDistinct())
+                RememberPartyBodyActors();
         }
 
         /// <summary>
@@ -4742,60 +4764,132 @@ namespace PlanetDiscover.Presentation
             && string.Equals(_partnerActor.name, HeroRuntimeSpawnAndLocomotion.RuntimeProtagonistPartnerName, StringComparison.Ordinal);
 
         /// <summary>
-        /// Kael/Aelira (companheiro permanente da PT) ganha corpo no mundo: é o parceiro de mundo (IA de combate) enquanto o Valerius
-        /// não entrou; com o Valerius no grupo, segue como acompanhante extra. Só aparece se estiver na PT ativa (não na reserva).
+        /// Garante corpo 3D distinto em cena para Kael/Aelira (permanente, legado ou sazonal) E para qualquer 3º membro
+        /// ativo da PT (ex.: Avatar customizado Orion quando o save foi carregado com Kael ou Valerius como líder).
+        /// Nunca destrói um corpo cujo UnitId ainda está ativo em PlayerSquad ou ReserveSquad.
         /// </summary>
         private void EnsureProtagonistWorldActor()
         {
-            if (_heroActor == null || Session?.PlayerSquad == null) return;
-            var ally = Session.FindProtagonistCompanion();
-            bool active = ally != null && Session.PlayerSquad.Contains(ally);
-            if (!active)
+            if (_heroActor == null || Session?.PlayerSquad == null || Session.PlayerSquad.Count == 0) return;
+
+            EnsurePartyBodyUnits();
+            ReleaseProtagonistWorldActors();
+
+            string heroId = GetKnownUnitIdForBody(_heroActor);
+            string partnerId = GetKnownUnitIdForBody(_partnerActor);
+            string extraId = GetKnownUnitIdForBody(_extraAllyActor);
+
+            bool valeriusInParty = (Session.Chapter01Trilogy != null
+                && Session.Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr))
+                || Session.IsUnitActiveInParty("party_valerius");
+
+            // Sem parceiro de mundo ainda (ex.: Kael/Aelira antes de Valerius, ou dupla [Orion, Kael] / [Kael, Orion]).
+            if (_partnerActor == null && !valeriusInParty && Session.PlayerSquad.Count > 1)
             {
-                ReleaseProtagonistWorldActors();
-                return;
+                var partnerCandidate = PartyLeaderSwitchRules.ResolveMissingWorldBodyUnit(
+                    Session.PlayerSquad, heroId, partnerId, extraId);
+                if (partnerCandidate != null
+                    && !string.Equals(_failedExtraSpawnUnitId, partnerCandidate.UnitId, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (SpawnProtagonistActor(partnerCandidate, out var go, out float _))
+                    {
+                        AdoptPartnerActor(go.transform, partnerCandidate.UnitId);
+                        SnapPartnerNearHero();
+                        _failedExtraSpawnUnitId = null;
+                        partnerId = GetKnownUnitIdForBody(_partnerActor);
+                    }
+                    else
+                    {
+                        _failedExtraSpawnUnitId = partnerCandidate.UnitId;
+                    }
+                }
             }
-            if (BodyIsUnit(_heroActor, ally))
-                return;
 
-            bool valeriusInParty = Session.Chapter01Trilogy != null
-                && Session.Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr);
-            bool slot2IsAlly = Session.PlayerSquad.Count > 1 && IsSameUnit(Session.PlayerSquad[1], ally);
-
-            if (!valeriusInParty && slot2IsAlly)
+            // Se o acompanhante extra atual está na Reserva e há outro membro ativo sem corpo, substitui pelo ativo.
+            if (_extraAllyActor != null && !IsActorActiveInParty(_extraAllyActor))
             {
-                if (_partnerActor != null) return; // já há parceiro de mundo (ex.: protagonista, ou troca de líder via TAB)
-                if (!SpawnProtagonistActor(ally, out var go, out float foot)) return;
-                AdoptPartnerActor(go.transform, ally.UnitId);
-                SnapPartnerNearHero();
-                return;
+                var neededForReserve = PartyLeaderSwitchRules.ResolveMissingWorldBodyUnit(
+                    Session.PlayerSquad, heroId, partnerId, null);
+                if (neededForReserve != null)
+                {
+                    EnsureExtraWorldBodyForUnit(neededForReserve, replaceExistingExtraIfDifferent: true);
+                    return;
+                }
             }
 
             if (_extraAllyActor != null) return;
-            if (_partnerActor != null && IsPartnerProtagonistActor) return;
-            if (!SpawnProtagonistActor(ally, out var extraGo, out float extraFoot)) return;
+
+            var missing = PartyLeaderSwitchRules.ResolveMissingWorldBodyUnit(
+                Session.PlayerSquad, heroId, partnerId, extraId);
+            if (missing == null) return;
+            if (string.Equals(_failedExtraSpawnUnitId, missing.UnitId, StringComparison.OrdinalIgnoreCase)) return;
+
+            EnsureExtraWorldBodyForUnit(missing, replaceExistingExtraIfDifferent: false);
+        }
+
+        private bool EnsureExtraWorldBodyForUnit(CombatUnitState targetUnit, bool replaceExistingExtraIfDifferent)
+        {
+            if (_heroActor == null || targetUnit == null || string.IsNullOrEmpty(targetUnit.UnitId))
+                return false;
+
+            if (_extraAllyActor != null)
+            {
+                if (BodyIsUnit(_extraAllyActor, targetUnit))
+                    return true;
+                if (!replaceExistingExtraIfDifferent)
+                    return false;
+                var oldExtra = _extraAllyActor;
+                _partyBodyUnits.Remove(oldExtra);
+                _partyBodyUnitIds.Remove(oldExtra);
+                _extraAllyAnim?.DisposeGraphForBatch();
+                _extraAllyActor = null;
+                _extraAllyAnim = null;
+                _extraAllyWeapon = null;
+                _extraAllyFootOffsetY = 0f;
+                if (Application.isPlaying) Destroy(oldExtra.gameObject);
+                else DestroyImmediate(oldExtra.gameObject);
+            }
+
+            if (!SpawnProtagonistActor(targetUnit, out var extraGo, out float extraFoot))
+            {
+                _failedExtraSpawnUnitId = targetUnit.UnitId;
+                return false;
+            }
+
+            _failedExtraSpawnUnitId = null;
             _extraAllyActor = extraGo.transform;
             _extraAllyFootOffsetY = extraFoot;
             _extraAllyAnim = _extraAllyActor.GetComponent<HeroAnimationController>();
             _extraAllyWeapon = _extraAllyActor.GetComponent<CharacterWeaponAttachmentController>();
             _extraAllyVy = 0f;
-            _partyBodyUnits[_extraAllyActor] = ally;
+            RegisterPartyBody(_extraAllyActor, targetUnit);
             RememberPartyBodyActors();
             PlaceExtraAllyBesideHero();
+            return true;
         }
 
-        private bool SpawnProtagonistActor(CombatUnitState ally, out GameObject go, out float footOffsetY)
+        private bool SpawnProtagonistActor(CombatUnitState unit, out GameObject go, out float footOffsetY)
         {
             go = null;
             footOffsetY = 0f;
-            if (_heroActor == null || ally == null) return false;
+            if (_heroActor == null || unit == null) return false;
             CompanionEscortRules.ComputeEscortSlot(
                 _heroActor.position.x, _heroActor.position.z, _heroActor.forward.x, _heroActor.forward.z,
                 out float sx, out float sz);
             Vector3 hint = new Vector3(sx, _currentHeroGroundY, sz);
             HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(hint, IsWorldPointStandable, out Vector3 valid, out float gridY);
-            go = CompanionEscortService.SpawnRuntimeProtagonist(
-                ally, Session.Avatar, valid, _heroActor.eulerAngles.y, _heroActor.parent, gridY, out footOffsetY, _heroActor);
+            bool fallbackFemale = Session?.Avatar != null ? Session.Avatar.IsFemale : (Session?.Journey != null && Session.Journey.HeroIsFemale);
+            go = CompanionEscortService.SpawnRuntimeSquadMember(
+                unit,
+                Session?.Avatar,
+                Session?.WeaponEnchants,
+                fallbackFemale,
+                valid,
+                _heroActor.eulerAngles.y,
+                _heroActor.parent,
+                gridY,
+                out footOffsetY,
+                _heroActor);
             return go != null;
         }
 
@@ -4836,20 +4930,36 @@ namespace PlanetDiscover.Presentation
 
         private void ReleaseProtagonistWorldActors()
         {
-            if (IsPartnerProtagonistActor)
+            bool changed = false;
+            if (IsPartnerProtagonistActor && _partnerActor != null)
             {
-                var gone = _partnerActor;
-                if (gone != null) _partyBodyUnits.Remove(gone);
-                _partnerActor = null; _partnerAnim = null; _partnerWeapon = null; _partnerFootOffsetY = 0f;
-                if (gone != null) Destroy(gone.gameObject);
+                string pId = GetKnownUnitIdForBody(_partnerActor);
+                if (!PartyLeaderSwitchRules.IsUnitInRoster(pId, Session?.PlayerSquad, Session?.ReserveSquad))
+                {
+                    var gone = _partnerActor;
+                    _partyBodyUnits.Remove(gone);
+                    _partyBodyUnitIds.Remove(gone);
+                    _partnerActor = null; _partnerAnim = null; _partnerWeapon = null; _partnerFootOffsetY = 0f;
+                    if (Application.isPlaying) Destroy(gone.gameObject);
+                    else DestroyImmediate(gone.gameObject);
+                    changed = true;
+                }
             }
             if (_extraAllyActor != null)
             {
-                _partyBodyUnits.Remove(_extraAllyActor);
-                Destroy(_extraAllyActor.gameObject);
-                _extraAllyActor = null; _extraAllyAnim = null; _extraAllyWeapon = null; _extraAllyFootOffsetY = 0f;
+                string xId = GetKnownUnitIdForBody(_extraAllyActor);
+                if (!string.IsNullOrEmpty(xId) && !PartyLeaderSwitchRules.IsUnitInRoster(xId, Session?.PlayerSquad, Session?.ReserveSquad))
+                {
+                    var gone = _extraAllyActor;
+                    _partyBodyUnits.Remove(gone);
+                    _partyBodyUnitIds.Remove(gone);
+                    _extraAllyActor = null; _extraAllyAnim = null; _extraAllyWeapon = null; _extraAllyFootOffsetY = 0f;
+                    if (Application.isPlaying) Destroy(gone.gameObject);
+                    else DestroyImmediate(gone.gameObject);
+                    changed = true;
+                }
             }
-            RememberPartyBodyActors();
+            if (changed) RememberPartyBodyActors();
         }
 
         /// <summary>
@@ -4859,6 +4969,8 @@ namespace PlanetDiscover.Presentation
         public void SpawnRuntimePartnerBesideHero()
         {
             if (_heroActor == null) return;
+            var valUnit = FindRosterUnitByIdOrTag("party_valerius", "valerius");
+            if (valUnit != null && HasBodyForUnit(valUnit)) return;
             DemoteProtagonistPartnerToExtraFollower();
             if (_partnerActor != null) return;
             CompanionEscortRules.ComputeEscortSlot(
@@ -4903,10 +5015,12 @@ namespace PlanetDiscover.Presentation
             }
             if (!CompanionEscortRules.ShouldFollow(CompanionEscortLocation.Exploration)) return;
 
-            if (_partnerActor == null)
+            var valUnit = FindRosterUnitByIdOrTag("party_valerius", "valerius");
+            bool valAlreadyHasBody = valUnit != null && HasBodyForUnit(valUnit);
+            if (_partnerActor == null && !valAlreadyHasBody)
             {
                 var existing = CompanionEscortService.FindExistingPartnerActor(null);
-                if (existing != null)
+                if (existing != null && existing != _heroActor && existing != _extraAllyActor)
                 {
                     CompanionEscortService.ReleaseStationaryPoses(existing);
                     AdoptPartnerActor(existing, PartyCompanionIds.ValeriusLegendaryId);
@@ -4916,7 +5030,7 @@ namespace PlanetDiscover.Presentation
                     SpawnRuntimePartnerBesideHero();
                 }
             }
-            else
+            else if (_partnerActor != null)
             {
                 CompanionEscortService.ReleaseStationaryPoses(_partnerActor);
             }
@@ -5107,13 +5221,18 @@ namespace PlanetDiscover.Presentation
         {
             if (Session?.PlayerSquad == null || Session.PlayerSquad.Count < 2)
                 return false;
-            if (_heroActor == null || _partnerActor == null)
+            if (_heroActor == null)
                 return false;
             if (IsAnyNonPartyModalOpen || PartyUiInputGate.IsBlocking)
                 return false;
 
-            // Sempre garante o mapa corpo ↔ unidade atualizado ANTES de girar a fila (2, 3 ou mais membros).
+            // Garante que todos os membros ativos (até 3, incluindo Kael/Aelira e Orion) tenham corpo 3D distinto antes da troca.
+            _failedExtraSpawnUnitId = null;
+            EnsureProtagonistWorldActor();
             EnsurePartyBodyUnits();
+            if (_partnerActor == null)
+                return false;
+
             var oldPartnerUnitBefore = _partnerActor != null && _partyBodyUnits.TryGetValue(_partnerActor, out var op) ? op : null;
 
             if (!PartyLeaderSwitchRules.TryCycleNextAliveLeader(
@@ -5128,8 +5247,14 @@ namespace PlanetDiscover.Presentation
                 return false;
             }
 
+            if (!HasBodyForUnit(newLeader))
+            {
+                EnsureExtraWorldBodyForUnit(newLeader, replaceExistingExtraIfDifferent: true);
+                EnsurePartyBodyUnits();
+            }
+
             Vector3 oldHeroPosBefore = _heroActor.position;
-            // 3+ membros com o acompanhante extra (Kael/Aelira): gira os corpos para que o corpo controlado seja o do novo líder.
+            // 3+ membros com o acompanhante extra (Kael/Aelira/Orion): gira os corpos para que o corpo controlado seja o do novo líder.
             bool bodiesRotated = _extraAllyActor != null && Session.PlayerSquad.Count > 2
                 && TryRotatePartyBodiesToLeader(previousIndexOfNewLeader, prevLeader, newLeader);
             return ApplyPartyLeaderSwapPresentation(bodiesRotated, newLeader, prevLeader, oldPartnerUnitBefore, oldHeroPosBefore);
@@ -5152,6 +5277,135 @@ namespace PlanetDiscover.Presentation
                 && string.Equals(a.UnitId, b.UnitId, StringComparison.OrdinalIgnoreCase);
         }
 
+        private void RegisterPartyBody(Transform actor, CombatUnitState unit)
+        {
+            if (actor == null || unit == null) return;
+            if (!string.IsNullOrEmpty(unit.UnitId))
+            {
+                List<Transform> dupKeys = null;
+                foreach (var kv in _partyBodyUnitIds)
+                {
+                    if (kv.Key != null && kv.Key != actor && string.Equals(kv.Value, unit.UnitId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (dupKeys == null) dupKeys = new List<Transform>(2);
+                        dupKeys.Add(kv.Key);
+                    }
+                }
+                if (dupKeys != null)
+                {
+                    for (int i = 0; i < dupKeys.Count; i++)
+                    {
+                        _partyBodyUnitIds.Remove(dupKeys[i]);
+                        _partyBodyUnits.Remove(dupKeys[i]);
+                    }
+                }
+                _partyBodyUnitIds[actor] = unit.UnitId;
+            }
+            _partyBodyUnits[actor] = unit;
+        }
+
+        private string InferUnitIdFromActorName(Transform actor)
+        {
+            if (actor == null) return null;
+            string n = actor.name ?? string.Empty;
+            if (string.Equals(n, HeroRuntimeSpawnAndLocomotion.RuntimeProtagonistPartnerName, StringComparison.Ordinal))
+            {
+                var comp = Session?.FindProtagonistCompanion();
+                if (comp != null && !string.IsNullOrEmpty(comp.UnitId)) return comp.UnitId;
+                if (Session?.PlayerSquad != null)
+                {
+                    for (int i = 0; i < Session.PlayerSquad.Count; i++)
+                    {
+                        var u = Session.PlayerSquad[i];
+                        if (u != null && PartyLeaderSwitchRules.IsCanonicalAllyUnit(u, out _))
+                            return u.UnitId;
+                    }
+                }
+                if (Session?.ReserveSquad != null)
+                {
+                    for (int i = 0; i < Session.ReserveSquad.Count; i++)
+                    {
+                        var u = Session.ReserveSquad[i];
+                        if (u != null && PartyLeaderSwitchRules.IsCanonicalAllyUnit(u, out _))
+                            return u.UnitId;
+                    }
+                }
+                return null;
+            }
+            if (string.Equals(n, HeroRuntimeSpawnAndLocomotion.RuntimeAvatarPartnerName, StringComparison.Ordinal))
+                return PlanetDiscover.Core.Characters.AvatarCustomizationData.AvatarLeaderUnitId;
+            for (int i = 0; i < CompanionEscortService.KnownPartnerActorNames.Length; i++)
+            {
+                if (string.Equals(n, CompanionEscortService.KnownPartnerActorNames[i], StringComparison.Ordinal))
+                    return FindRosterUnitByIdOrTag("party_valerius", "valerius")?.UnitId ?? "party_valerius";
+            }
+            if (n.StartsWith("Runtime_Partner_", StringComparison.Ordinal))
+            {
+                string suffix = n.Substring("Runtime_Partner_".Length);
+                if (!string.IsNullOrWhiteSpace(suffix) && Session?.FindRosterUnit(suffix) != null)
+                    return suffix;
+            }
+            return null;
+        }
+
+        private string GetKnownUnitIdForBody(Transform actor)
+        {
+            if (actor == null) return null;
+            if (_partyBodyUnitIds.TryGetValue(actor, out var fixedId) && !string.IsNullOrEmpty(fixedId))
+                return fixedId;
+            if (_partyBodyUnits.TryGetValue(actor, out var mapped) && mapped != null && !string.IsNullOrEmpty(mapped.UnitId))
+                return mapped.UnitId;
+            return InferUnitIdFromActorName(actor);
+        }
+
+        private bool HasBodyForUnit(CombatUnitState unit)
+        {
+            if (unit == null || string.IsNullOrEmpty(unit.UnitId)) return false;
+            if (_heroActor != null && string.Equals(GetKnownUnitIdForBody(_heroActor), unit.UnitId, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (_partnerActor != null && string.Equals(GetKnownUnitIdForBody(_partnerActor), unit.UnitId, StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (_extraAllyActor != null && string.Equals(GetKnownUnitIdForBody(_extraAllyActor), unit.UnitId, StringComparison.OrdinalIgnoreCase))
+                return true;
+            return false;
+        }
+
+        private string ResolveProfileIdForPartyBody(CombatUnitState unit, string fallbackActiveProfileId)
+        {
+            if (unit != null)
+            {
+                bool isMainHero = PartyLeaderSwitchRules.IsProtagonistUnit(unit);
+                bool fallbackFemale = Session?.Avatar != null ? Session.Avatar.IsFemale : (Session?.Journey != null && Session.Journey.HeroIsFemale);
+                CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                    unit, Session?.Avatar, isMainHero, fallbackFemale, out _, out string resolvedProfile);
+                if (!string.IsNullOrWhiteSpace(resolvedProfile))
+                    return resolvedProfile;
+            }
+            return !string.IsNullOrEmpty(fallbackActiveProfileId)
+                ? fallbackActiveProfileId
+                : GameSettingsManager.GetActiveHeroProfileId();
+        }
+
+        private bool IsPartyBodyMapCompleteAndDistinct()
+        {
+            if (_partyBodyUnits.Count == 0) return false;
+            if (_partyBodyHeroSeen != _heroActor || _partyBodyPartnerSeen != _partnerActor || _partyBodyExtraSeen != _extraAllyActor)
+                return false;
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Transform[] actors = { _heroActor, _partnerActor, _extraAllyActor };
+            for (int i = 0; i < actors.Length; i++)
+            {
+                var actor = actors[i];
+                if (actor == null) continue;
+                if (!_partyBodyUnits.TryGetValue(actor, out var unit) || unit == null)
+                    return false;
+                if (!string.IsNullOrEmpty(unit.UnitId) && !seen.Add(unit.UnitId))
+                    return false;
+            }
+            return true;
+        }
+
         private bool BodyMapContainsUnit(CombatUnitState candidate)
         {
             if (candidate == null) return false;
@@ -5168,7 +5422,23 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         private void ReconcilePartyBodyUnitsWithRoster()
         {
-            if (Session == null || _partyBodyUnits.Count == 0) return;
+            if (Session == null) return;
+            List<Transform> staleIdKeys = null;
+            foreach (var kv in _partyBodyUnitIds)
+            {
+                if (kv.Key == null)
+                {
+                    if (staleIdKeys == null) staleIdKeys = new List<Transform>(3);
+                    staleIdKeys.Add(kv.Key);
+                }
+            }
+            if (staleIdKeys != null)
+            {
+                for (int i = 0; i < staleIdKeys.Count; i++)
+                    _partyBodyUnitIds.Remove(staleIdKeys[i]);
+            }
+
+            if (_partyBodyUnits.Count == 0) return;
             List<Transform> staleKeys = null;
             List<KeyValuePair<Transform, CombatUnitState>> updates = null;
             foreach (var kv in _partyBodyUnits)
@@ -5199,11 +5469,39 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private CombatUnitState ResolveFixedUnitForActor(Transform actor, HashSet<string> claimedIds, Dictionary<Transform, CombatUnitState> prevMap)
+        {
+            if (actor == null || Session == null) return null;
+
+            if (_partyBodyUnitIds.TryGetValue(actor, out var fixedId) && !string.IsNullOrEmpty(fixedId))
+            {
+                var fixedLive = Session.FindRosterUnit(fixedId);
+                if (fixedLive != null && !claimedIds.Contains(fixedLive.UnitId))
+                    return fixedLive;
+            }
+
+            if (prevMap != null && prevMap.TryGetValue(actor, out var prev) && prev != null && !string.IsNullOrEmpty(prev.UnitId))
+            {
+                var livePrev = Session.FindRosterUnit(prev.UnitId) ?? prev;
+                if (livePrev != null && !claimedIds.Contains(livePrev.UnitId ?? string.Empty))
+                    return livePrev;
+            }
+
+            string inferredId = InferUnitIdFromActorName(actor);
+            if (!string.IsNullOrEmpty(inferredId))
+            {
+                var inferred = Session.FindRosterUnit(inferredId);
+                if (inferred != null && !claimedIds.Contains(inferred.UnitId))
+                    return inferred;
+            }
+            return null;
+        }
+
         private void EnsurePartyBodyUnits()
         {
             var squad = Session?.PlayerSquad;
             if (squad == null) return;
-            if (_partyBodyUnits.Count > 0 && _partyBodyHeroSeen == _heroActor && _partyBodyPartnerSeen == _partnerActor && _partyBodyExtraSeen == _extraAllyActor)
+            if (IsPartyBodyMapCompleteAndDistinct())
             {
                 ReconcilePartyBodyUnitsWithRoster();
                 return;
@@ -5211,76 +5509,108 @@ namespace PlanetDiscover.Presentation
 
             ReconcilePartyBodyUnitsWithRoster();
 
-            // Preserva mapeamentos já conhecidos por Transform para que mover um companheiro para Reserva e devolvê-lo
-            // NUNCA troque o corpo 3D do Valerius com o do Kael/Aelira!
-            var existingHero = _heroActor != null && _partyBodyUnits.TryGetValue(_heroActor, out var eh) ? eh : null;
-            var existingPartner = _partnerActor != null && _partyBodyUnits.TryGetValue(_partnerActor, out var ep) ? ep : null;
-            var existingExtra = _extraAllyActor != null && _partyBodyUnits.TryGetValue(_extraAllyActor, out var ex) ? ex : null;
-
+            // Preserva a identidade física conhecida por Transform para que mover um companheiro para Reserva,
+            // carregar save ou apertar TAB NUNCA troque o corpo 3D do Valerius, Orion ou Kael/Aelira!
+            var prevMap = new Dictionary<Transform, CombatUnitState>(_partyBodyUnits);
+            var claimedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             _partyBodyUnits.Clear();
-            if (_heroActor != null)
-            {
-                CombatUnitState heroU = existingHero != null && Session.FindRosterUnit(existingHero.UnitId) != null
-                    ? Session.FindRosterUnit(existingHero.UnitId)
-                    : (squad.Count > 0 ? squad[0] : existingHero);
-                if (heroU != null) _partyBodyUnits[_heroActor] = heroU;
-            }
-            if (_partnerActor != null)
-            {
-                CombatUnitState partnerU = existingPartner != null ? (Session.FindRosterUnit(existingPartner.UnitId) ?? existingPartner) : null;
-                if (partnerU != null && BodyMapContainsUnit(partnerU))
-                    partnerU = null;
 
-                if (partnerU == null)
+            // 1º passe: reserva identidades imutáveis/anteriores/por-nome antes de qualquer fallback posicional.
+            Transform[] actors = { _heroActor, _partnerActor, _extraAllyActor };
+            for (int i = 0; i < actors.Length; i++)
+            {
+                var actor = actors[i];
+                if (actor == null) continue;
+                var resolved = ResolveFixedUnitForActor(actor, claimedIds, prevMap);
+                if (resolved != null)
                 {
-                    if (IsPartnerProtagonistActor)
+                    _partyBodyUnits[actor] = resolved;
+                    if (!string.IsNullOrEmpty(resolved.UnitId))
                     {
-                        var comp = Session.FindProtagonistCompanion();
-                        if (comp != null && !BodyMapContainsUnit(comp)) partnerU = comp;
+                        _partyBodyUnitIds[actor] = resolved.UnitId;
+                        claimedIds.Add(resolved.UnitId);
                     }
-                    else
+                }
+            }
+
+            // 2º passe: apenas para atores ainda sem identidade resolvida.
+            if (_heroActor != null && !_partyBodyUnits.ContainsKey(_heroActor))
+            {
+                CombatUnitState heroU = null;
+                if (squad.Count > 0 && squad[0] != null && !claimedIds.Contains(squad[0].UnitId ?? string.Empty))
+                    heroU = squad[0];
+                else
+                {
+                    for (int k = 0; k < squad.Count; k++)
                     {
-                        var val = FindRosterUnitByIdOrTag("party_valerius", "valerius");
-                        if (val != null && !BodyMapContainsUnit(val)) partnerU = val;
+                        if (squad[k] != null && !claimedIds.Contains(squad[k].UnitId ?? string.Empty))
+                        { heroU = squad[k]; break; }
                     }
+                }
+                if (heroU != null)
+                {
+                    _partyBodyUnits[_heroActor] = heroU;
+                    if (!string.IsNullOrEmpty(heroU.UnitId))
+                    {
+                        _partyBodyUnitIds[_heroActor] = heroU.UnitId;
+                        claimedIds.Add(heroU.UnitId);
+                    }
+                }
+            }
+            if (_partnerActor != null && !_partyBodyUnits.ContainsKey(_partnerActor))
+            {
+                CombatUnitState partnerU = null;
+                if (IsPartnerProtagonistActor)
+                {
+                    var comp = Session.FindProtagonistCompanion();
+                    if (comp != null && !claimedIds.Contains(comp.UnitId ?? string.Empty)) partnerU = comp;
+                }
+                else
+                {
+                    var val = FindRosterUnitByIdOrTag("party_valerius", "valerius");
+                    if (val != null && !claimedIds.Contains(val.UnitId ?? string.Empty)) partnerU = val;
                 }
                 if (partnerU == null)
                 {
                     for (int k = 0; k < squad.Count; k++)
                     {
-                        if (squad[k] != null && !BodyMapContainsUnit(squad[k]))
-                        {
-                            partnerU = squad[k];
-                            break;
-                        }
+                        if (squad[k] != null && !claimedIds.Contains(squad[k].UnitId ?? string.Empty))
+                        { partnerU = squad[k]; break; }
                     }
                 }
-                if (partnerU != null) _partyBodyUnits[_partnerActor] = partnerU;
-            }
-            if (_extraAllyActor != null)
-            {
-                CombatUnitState extraU = existingExtra != null ? (Session.FindRosterUnit(existingExtra.UnitId) ?? existingExtra) : null;
-                if (extraU != null && BodyMapContainsUnit(extraU))
-                    extraU = null;
-
-                if (extraU == null)
+                if (partnerU != null)
                 {
-                    var ally = Session.FindProtagonistCompanion();
-                    if (ally != null && !BodyMapContainsUnit(ally))
-                        extraU = ally;
-                    else
+                    _partyBodyUnits[_partnerActor] = partnerU;
+                    if (!string.IsNullOrEmpty(partnerU.UnitId))
                     {
-                        for (int k = 0; k < squad.Count; k++)
-                        {
-                            if (squad[k] != null && !BodyMapContainsUnit(squad[k]))
-                            {
-                                extraU = squad[k];
-                                break;
-                            }
-                        }
+                        _partyBodyUnitIds[_partnerActor] = partnerU.UnitId;
+                        claimedIds.Add(partnerU.UnitId);
                     }
                 }
-                if (extraU != null) _partyBodyUnits[_extraAllyActor] = extraU;
+            }
+            if (_extraAllyActor != null && !_partyBodyUnits.ContainsKey(_extraAllyActor))
+            {
+                CombatUnitState extraU = null;
+                var ally = Session.FindProtagonistCompanion();
+                if (ally != null && !claimedIds.Contains(ally.UnitId ?? string.Empty))
+                    extraU = ally;
+                else
+                {
+                    for (int k = 0; k < squad.Count; k++)
+                    {
+                        if (squad[k] != null && !claimedIds.Contains(squad[k].UnitId ?? string.Empty))
+                        { extraU = squad[k]; break; }
+                    }
+                }
+                if (extraU != null)
+                {
+                    _partyBodyUnits[_extraAllyActor] = extraU;
+                    if (!string.IsNullOrEmpty(extraU.UnitId))
+                    {
+                        _partyBodyUnitIds[_extraAllyActor] = extraU.UnitId;
+                        claimedIds.Add(extraU.UnitId);
+                    }
+                }
             }
             RememberPartyBodyActors();
         }
@@ -5337,43 +5667,64 @@ namespace PlanetDiscover.Presentation
             return Session.PlayerSquad.Count > 1 && (Session.ReserveSquad == null || Session.ReserveSquad.Count == 0);
         }
 
+        private bool _syncingCompanions;
+
         /// <summary>
         /// Sincroniza a visibilidade 3D de TODOS os companheiros em cena (_partnerActor e _extraAllyActor)
-        /// diretamente por UnitId contra PlayerSquad vs ReserveSquad, reposicionando ao lado do herói ao voltar da Reserva.
+        /// diretamente por UnitId contra PlayerSquad vs ReserveSquad, garantindo que qualquer membro ativo faltando
+        /// (ex.: Kael/Aelira ou Orion após voltar da Reserva) receba seu corpo real ao lado do herói.
         /// </summary>
         public void SyncCompanionActorsWithActiveSquad()
         {
-            if (Session == null) return;
-            EnsurePartyBodyUnits();
-
-            if (_partnerActor != null)
+            if (Session == null || _syncingCompanions) return;
+            _syncingCompanions = true;
+            try
             {
-                bool shouldBeActive = IsActorActiveInParty(_partnerActor);
-                var go = _partnerActor.gameObject;
-                if (go.activeSelf != shouldBeActive)
+                EnsurePartyBodyUnits();
+                if (_heroActor != null && _extraAllyActor == null && Session.PlayerSquad != null && Session.PlayerSquad.Count > 1)
                 {
-                    go.SetActive(shouldBeActive);
-                    if (shouldBeActive)
+                    var missing = PartyLeaderSwitchRules.ResolveMissingWorldBodyUnit(
+                        Session.PlayerSquad,
+                        GetKnownUnitIdForBody(_heroActor),
+                        GetKnownUnitIdForBody(_partnerActor),
+                        GetKnownUnitIdForBody(_extraAllyActor));
+                    if (missing != null && !string.Equals(_failedExtraSpawnUnitId, missing.UnitId, StringComparison.OrdinalIgnoreCase))
+                        EnsureProtagonistWorldActor();
+                }
+
+                if (_partnerActor != null)
+                {
+                    bool shouldBeActive = IsActorActiveInParty(_partnerActor);
+                    var go = _partnerActor.gameObject;
+                    if (go.activeSelf != shouldBeActive)
                     {
-                        SnapPartnerNearHero();
-                        _partnerAnim?.ResetAlive(true);
+                        go.SetActive(shouldBeActive);
+                        if (shouldBeActive)
+                        {
+                            SnapPartnerNearHero();
+                            _partnerAnim?.ResetAlive(true);
+                        }
+                    }
+                }
+
+                if (_extraAllyActor != null)
+                {
+                    bool shouldBeActive = IsActorActiveInParty(_extraAllyActor);
+                    var go = _extraAllyActor.gameObject;
+                    if (go.activeSelf != shouldBeActive)
+                    {
+                        go.SetActive(shouldBeActive);
+                        if (shouldBeActive)
+                        {
+                            PlaceExtraAllyBesideHero();
+                            _extraAllyAnim?.ResetAlive(true);
+                        }
                     }
                 }
             }
-
-            if (_extraAllyActor != null)
+            finally
             {
-                bool shouldBeActive = IsActorActiveInParty(_extraAllyActor);
-                var go = _extraAllyActor.gameObject;
-                if (go.activeSelf != shouldBeActive)
-                {
-                    go.SetActive(shouldBeActive);
-                    if (shouldBeActive)
-                    {
-                        PlaceExtraAllyBesideHero();
-                        _extraAllyAnim?.ResetAlive(true);
-                    }
-                }
+                _syncingCompanions = false;
             }
         }
 
@@ -5483,14 +5834,24 @@ namespace PlanetDiscover.Presentation
         public bool TrySwitchControlAfterLeaderDeath()
         {
             var squad = Session?.PlayerSquad;
-            if (squad == null || squad.Count < 2 || _heroActor == null || _partnerActor == null) return false;
+            if (squad == null || squad.Count < 2 || _heroActor == null) return false;
             var dead = squad[0];
             if (dead == null || (!dead.IsDowned && dead.CurrentHp > 0)) return false;
 
+            _failedExtraSpawnUnitId = null;
+            EnsureProtagonistWorldActor();
             EnsurePartyBodyUnits();
+            if (_partnerActor == null) return false;
+
             var oldPartnerUnitBefore = _partnerActor != null && _partyBodyUnits.TryGetValue(_partnerActor, out var op) ? op : null;
             if (!PartyLeaderSwitchRules.TryCycleNextAliveLeader(squad, out var prevLeader, out var newLeader, out int previousIndexOfNewLeader))
                 return false;
+
+            if (!HasBodyForUnit(newLeader))
+            {
+                EnsureExtraWorldBodyForUnit(newLeader, replaceExistingExtraIfDifferent: true);
+                EnsurePartyBodyUnits();
+            }
 
             Vector3 oldHeroPosBefore = _heroActor.position;
             bool bodiesRotated = _extraAllyActor != null && squad.Count > 2
@@ -5539,7 +5900,7 @@ namespace PlanetDiscover.Presentation
         public bool TrySwitchControlledPartyMember(string memberId)
         {
             var squad = Session?.PlayerSquad;
-            if (squad == null || squad.Count < 2 || _heroActor == null || _partnerActor == null)
+            if (squad == null || squad.Count < 2 || _heroActor == null)
                 return false;
             if (IsAnyNonPartyModalOpen)
                 return false;
@@ -5556,12 +5917,23 @@ namespace PlanetDiscover.Presentation
             }
             if (target == null) return false;
 
+            _failedExtraSpawnUnitId = null;
+            EnsureProtagonistWorldActor();
             EnsurePartyBodyUnits();
+            if (_partnerActor == null)
+                return false;
+
             var oldPartnerUnitBefore = _partnerActor != null && _partyBodyUnits.TryGetValue(_partnerActor, out var op) ? op : null;
             int prevIdx = squad.IndexOf(target);
             Vector3 oldHeroPosBefore = _heroActor.position;
             if (!PartyLeaderSwitchRules.TryPromoteAliveLeader(squad, target, out var prevLeader))
                 return false;
+
+            if (!HasBodyForUnit(target))
+            {
+                EnsureExtraWorldBodyForUnit(target, replaceExistingExtraIfDifferent: true);
+                EnsurePartyBodyUnits();
+            }
 
             bool bodiesRotated = _extraAllyActor != null && squad.Count > 2
                 && TryRotatePartyBodiesToLeader(prevIdx, prevLeader, target);
@@ -5618,9 +5990,7 @@ namespace PlanetDiscover.Presentation
                 HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, newLeader, ResolveBodyAvatar(newLeader));
             if (_heroWeapon != null && !_heroWeapon.IsShowingLoadoutOf(newLeader))
             {
-                string profileId = !string.IsNullOrEmpty(_heroWeapon.ActiveProfileId)
-                    ? _heroWeapon.ActiveProfileId
-                    : GameSettingsManager.GetActiveHeroProfileId();
+                string profileId = ResolveProfileIdForPartyBody(newLeader, _heroWeapon.ActiveProfileId);
                 _heroWeapon.ApplyLoadoutForUnit(newLeader, profileId, Session?.WeaponEnchants);
             }
             GetComponent<EquipmentVisualSyncWatcher>()?.MarkSynced(newLeader);

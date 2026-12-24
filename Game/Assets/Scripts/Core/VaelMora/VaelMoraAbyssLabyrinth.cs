@@ -118,7 +118,7 @@ namespace PlanetDiscover.Core.VaelMora
         public static List<AbyssMarker> Markers()
         {
             var list = new List<AbyssMarker>();
-            int chest = 0, slime = 0;
+            int slime = 0;
             for (int r = 0; r < Height; r++)
                 for (int c = 0; c < Width; c++)
                 {
@@ -142,7 +142,7 @@ namespace PlanetDiscover.Core.VaelMora
             var chests = list.FindAll(m => m.Kind == AbyssMarkerKind.BauDeReliquia);
             foreach (var m in chests)
             {
-                if (CellAt(m.Col, m.Row) == AbyssCell.BolsaoSecreto || Map[m.Row][m.Col - 1] == 'S') m.Id = Chests[2].Id;
+                if (CellAt(m.Col, m.Row) == AbyssCell.BolsaoSecreto || (m.Col > 0 && Map[m.Row][m.Col - 1] == 'S')) m.Id = Chests[2].Id;
                 else if (m.Row >= 16) m.Id = Chests[1].Id;
                 else if (m.Col >= 50) m.Id = Chests[3].Id;
                 else m.Id = Chests[0].Id;

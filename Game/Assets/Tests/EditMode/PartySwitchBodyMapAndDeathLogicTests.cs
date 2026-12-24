@@ -191,5 +191,89 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(weaponDef.Id, restoredVal.EquippedWeaponId, "Equipamento do companheiro deve ser restaurado intacto.");
             Assert.AreEqual(expectedTotal - 1, session.Inventory.GetCount(weaponDef.Id), "Sem duplicação nem sumiço na mochila.");
         }
+
+        [Test]
+        public void ResolveMissingWorldBodyUnit_FindsKaelOrionOrSeasonalAlly_WithoutDuplicates()
+        {
+            var orion = new CombatUnitState
+            {
+                UnitId = AvatarCustomizationData.AvatarLeaderUnitId,
+                Name = "Orion",
+                BodyPresetId = "M03",
+                IsPlayerTeam = true,
+                BaseLineageId = "clone_soldado_vanguarda",
+                ArcanaClassId = AvatarCustomizationData.StarterClassSucateiro,
+                Level = 12,
+                BaseMaxHp = 300,
+                CurrentHp = 300
+            };
+            var valerius = new CombatUnitState
+            {
+                UnitId = "party_valerius",
+                Name = "Valerius Korr",
+                IsPlayerTeam = true,
+                BaseLineageId = "grao_arquiteto_lamina",
+                ArcanaClassId = "grao_arquiteto_lamina",
+                Level = 7,
+                BaseMaxHp = 200,
+                CurrentHp = 200
+            };
+            var kaelPermanent = new CombatUnitState
+            {
+                UnitId = AvatarCustomizationData.CanonicalAllyUnitIdKael,
+                Name = "Kael",
+                IsCanonicalAlly = true,
+                IsSeasonalEventMember = false,
+                SeasonalEventId = GameSession.ProtagonistPartyEventId,
+                IsPlayerTeam = true,
+                BaseLineageId = ClassSkillBarAndCooldownSystem.ProtagonistClassId,
+                ArcanaClassId = ClassSkillBarAndCooldownSystem.ProtagonistClassId,
+                Level = 11,
+                BaseMaxHp = 250,
+                CurrentHp = 250
+            };
+
+            // Caso 1: [Orion, Valerius, Kael] -> Kael falta corpo e é priorizado
+            var squad1 = new List<CombatUnitState> { orion, valerius, kaelPermanent };
+            var missing1 = PartyLeaderSwitchRules.ResolveMissingWorldBodyUnit(squad1, orion.UnitId, valerius.UnitId, null);
+            Assert.AreSame(kaelPermanent, missing1);
+
+            // Todos os 3 mapeados -> nada falta
+            Assert.IsNull(PartyLeaderSwitchRules.ResolveMissingWorldBodyUnit(squad1, orion.UnitId, valerius.UnitId, kaelPermanent.UnitId));
+
+            // Caso 2: Kael sazonal/sem SeasonalEventId -> AINDA precisa ganhar corpo próprio (nunca some!)
+            var kaelSeasonal = new CombatUnitState
+            {
+                UnitId = AvatarCustomizationData.CanonicalAllyUnitIdKael,
+                Name = "Kael",
+                IsCanonicalAlly = true,
+                IsSeasonalEventMember = true,
+                SeasonalEventId = "story_canonical_ally",
+                IsPlayerTeam = true,
+                BaseLineageId = ClassSkillBarAndCooldownSystem.ProtagonistClassId,
+                ArcanaClassId = ClassSkillBarAndCooldownSystem.ProtagonistClassId,
+                Level = 11,
+                BaseMaxHp = 250,
+                CurrentHp = 250
+            };
+            var squadSeasonal = new List<CombatUnitState> { orion, valerius, kaelSeasonal };
+            Assert.AreSame(kaelSeasonal, PartyLeaderSwitchRules.ResolveMissingWorldBodyUnit(squadSeasonal, orion.UnitId, valerius.UnitId, null));
+
+            // Caso 3: save carregado após TAB com [Kael, Valerius, Orion] -> Orion precisa ganhar o 3º corpo!
+            var squadKaelFirst = new List<CombatUnitState> { kaelPermanent, valerius, orion };
+            Assert.AreSame(orion, PartyLeaderSwitchRules.ResolveMissingWorldBodyUnit(squadKaelFirst, kaelPermanent.UnitId, valerius.UnitId, null));
+
+            // Identidade de protagonista/aliado canônico nunca se mistura
+            Assert.IsTrue(PartyLeaderSwitchRules.IsProtagonistUnit(orion));
+            Assert.IsFalse(PartyLeaderSwitchRules.IsProtagonistUnit(kaelPermanent));
+            Assert.IsTrue(PartyLeaderSwitchRules.IsCanonicalAllyUnit(kaelPermanent, out bool kaelFemale));
+            Assert.IsFalse(kaelFemale);
+
+            // IsUnitInRoster reconhece Ativo e Reserva, e só libera quem saiu do elenco inteiro
+            var reserve = new List<CombatUnitState> { kaelPermanent };
+            Assert.IsTrue(PartyLeaderSwitchRules.IsUnitInRoster(orion.UnitId, new List<CombatUnitState> { orion, valerius }, reserve));
+            Assert.IsTrue(PartyLeaderSwitchRules.IsUnitInRoster(kaelPermanent.UnitId, new List<CombatUnitState> { orion, valerius }, reserve));
+            Assert.IsFalse(PartyLeaderSwitchRules.IsUnitInRoster("party_removed", new List<CombatUnitState> { orion, valerius }, reserve));
+        }
     }
 }

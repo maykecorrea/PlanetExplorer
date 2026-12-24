@@ -50,7 +50,7 @@ namespace PlanetDiscover.Presentation.Input
         Journal = 38,
         /// <summary>Painel Controle da IA dos parceiros (feat/party-join). Padrão Y; D-pad ↑ no controle.</summary>
         PartyAI = 39,
-        /// <summary>Correr (Ctrl), separado da Esquiva (Shift).</summary>
+        /// <summary>Correr (Shift), separado da Esquiva (Alt) e da câmera (Ctrl).</summary>
         Sprint = 40,
         /// <summary>Poção de Mana (T).</summary>
         ManaPotion = 41,
@@ -120,11 +120,11 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.MoveLeft, "Mover esquerda", "Movimento", Key.A, GameInputContext.Movement, "", "Anda para a esquerda."),
             new GameInputActionInfo(GameInputAction.MoveBack, "Mover trás", "Movimento", Key.S, GameInputContext.Movement, "", "Anda para trás."),
             new GameInputActionInfo(GameInputAction.MoveRight, "Mover direita", "Movimento", Key.D, GameInputContext.Movement, "", "Anda para a direita."),
-            new GameInputActionInfo(GameInputAction.Sprint, "Correr", "Movimento", Key.LeftCtrl, GameInputContext.Movement | GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "", "Segure Ctrl para correr mais rápido."),
-            new GameInputActionInfo(GameInputAction.SprintDodge, "Esquivar", "Movimento", Key.LeftShift, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Faz uma esquiva rápida com Shift."),
+            new GameInputActionInfo(GameInputAction.Sprint, "Correr", "Movimento", Key.LeftShift, GameInputContext.Movement | GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "", "Segure Shift para correr mais rápido."),
+            new GameInputActionInfo(GameInputAction.SprintDodge, "Esquivar", "Movimento", Key.LeftAlt, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Faz uma esquiva rápida com Alt."),
             new GameInputActionInfo(GameInputAction.Walk, "Andar (passo)", "Movimento", Key.LeftAlt, GameInputContext.PlanetSurface, "", "Caminha devagar segurando Alt."),
-            new GameInputActionInfo(GameInputAction.CameraLeft, "Câmera esquerda", "Câmera", Key.Q, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Gira a câmera 90° para a esquerda."),
-            new GameInputActionInfo(GameInputAction.CameraRight, "Câmera direita", "Câmera", Key.E, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Gira a câmera 90° para a direita."),
+            new GameInputActionInfo(GameInputAction.CameraLeft, "Câmera esquerda", "Câmera", Key.Q, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Gira a câmera para a esquerda (ou segure Ctrl + mouse)."),
+            new GameInputActionInfo(GameInputAction.CameraRight, "Câmera direita", "Câmera", Key.E, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Gira a câmera para a direita (ou segure Ctrl + mouse)."),
             new GameInputActionInfo(GameInputAction.CameraReset, "Resetar câmera", "Câmera", Key.Home, GameInputContext.Movement | GameInputContext.WorldCombat, "No controle: clique no analógico direito (R3).", "Volta a câmera para o ângulo padrão: atrás do herói, levemente acima, com o horizonte à vista."),
             new GameInputActionInfo(GameInputAction.Interact, "Interagir", "Mundo", Key.F, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "Enter (Confirmar) também interage no mundo.", "Interage com o que está perto — baú, NPC, pilar ou portal."),
             new GameInputActionInfo(GameInputAction.Confirm, "Confirmar", "Geral", Key.Enter, GameInputContext.Always, "", "Confirma a escolha ou avança o diálogo."),
@@ -364,14 +364,21 @@ namespace PlanetDiscover.Presentation.Input
 
         /// <summary>
         /// Migra contas salvas antes das novas teclas padrão:
-        /// - Walk no LeftCtrl quando Sprint também está em LeftCtrl → LeftAlt.
+        /// - Walk no LeftCtrl → LeftAlt.
+        /// - Sprint no LeftCtrl (layout antigo) → LeftShift (libera Ctrl para a câmera); se SprintDodge estava no LeftShift padrão → LeftAlt.
         /// - Contas salvas no layout anterior (Jump em Space com Attack em None ou Space) → devolve Auto-Ataque para Space e move Pular para Backquote ('/~).
         /// </summary>
         void MigrateLegacyDefaults()
         {
             MigrateReservedDetonateKey();
-            if (GetKey(GameInputAction.Walk) == Key.LeftCtrl && GetKey(GameInputAction.Sprint) == Key.LeftCtrl)
+            if (GetKey(GameInputAction.Walk) == Key.LeftCtrl)
                 _keys[GameInputAction.Walk] = Key.LeftAlt;
+            if (GetKey(GameInputAction.Sprint) == Key.LeftCtrl)
+            {
+                _keys[GameInputAction.Sprint] = Key.LeftShift;
+                if (GetKey(GameInputAction.SprintDodge) == Key.LeftShift)
+                    _keys[GameInputAction.SprintDodge] = Key.LeftAlt;
+            }
             if (GetKey(GameInputAction.Jump) == Key.Space
                 && (GetKey(GameInputAction.Attack) == Key.None || GetKey(GameInputAction.Attack) == Key.Space))
             {

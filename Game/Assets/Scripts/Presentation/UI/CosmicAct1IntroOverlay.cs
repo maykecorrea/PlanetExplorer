@@ -118,7 +118,7 @@ namespace PlanetDiscover.Presentation.UI
             innerFrame.Add(badge);
 
             // Título principal
-            var title = new Label("CHEGAR ATÉ A NAVE-MÃE");
+            var title = new Label("PROTEGER A NAVE-MÃE");
             title.style.fontSize = 32;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.color = new Color(0.88f, 0.98f, 1.00f, 1f);
@@ -145,11 +145,11 @@ namespace PlanetDiscover.Presentation.UI
             SetRadius(objBox, 8f);
 
             var body = new Label(
-                "Você decolou de Khar-Dûn pilotando o Caça de Batalha ANU-00 · Falcão Estelar.\n\n" +
+                "A Nave-Mãe Planetária está sob ataque de um esquadrão Arconte!\n\n" +
                 "OBJETIVO PRINCIPAL:\n" +
-                "• Rompa o bloqueio hostil à frente com apoio do esquadrão aliado;\n" +
-                "• Derrote todas as naves inimigas do Ato 1;\n" +
-                "• Libere a rota segura e acople na Nave-Mãe Planetária.");
+                "• Proteja os escudos e o casco da Nave-Mãe (ela contra-ataca os hostis);\n" +
+                "• Abata pessoalmente 10 naves inimigas para cumprir a missão;\n" +
+                "• Após a vitória, atraque na Nave-Mãe Planetária.");
             body.style.fontSize = 16;
             body.style.whiteSpace = WhiteSpace.Normal;
             body.style.color = new Color(0.84f, 0.92f, 0.98f, 1f);
@@ -157,9 +157,9 @@ namespace PlanetDiscover.Presentation.UI
             objBox.Add(body);
             innerFrame.Add(objBox);
 
-            // Botão Iniciar Missão
+            // Botão Iniciar Defesa
             var startBtn = new Button(AcceptMission1) { name = "Mission1ConfirmButton" };
-            startBtn.text = "✦  INICIAR MISSÃO  ✦";
+            startBtn.text = "✦  INICIAR DEFESA  ✦";
             startBtn.style.width = 300;
             startBtn.style.height = 52;
             startBtn.style.fontSize = 18;
@@ -249,8 +249,8 @@ namespace PlanetDiscover.Presentation.UI
             string hero = string.IsNullOrWhiteSpace(heroDisplayName) ? "KAEL" : heroDisplayName.Trim().ToUpperInvariant();
             _dialogueLines = new[]
             {
-                ("ESQUADRÃO ALIADO ANU", "\"Estamos aqui pra te apoiar, que a força da luz nos guie!\"", new Color(0.28f, 0.92f, 1.00f, 1f)),
-                (hero + " · CAÇA ANU-00", "\"Pela verdadeira vida, atacar!\"", new Color(1.00f, 0.84f, 0.34f, 1f))
+                ("PONTE DA NAVE-MÃE ANU", "\"Escudos sob fogo pesado! Obrigado por chegar — nossas torres estão contra-atacando!\"", new Color(0.28f, 0.92f, 1.00f, 1f)),
+                (hero + " · CAÇA ANU-00", "\"Deixem comigo! Vou abater dez inimigos e proteger a Nave-Mãe!\"", new Color(1.00f, 0.84f, 0.34f, 1f))
             };
             _dialogueIndex = 0;
             _dialogueActive = true;

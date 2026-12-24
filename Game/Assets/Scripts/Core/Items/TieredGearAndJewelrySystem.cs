@@ -505,6 +505,8 @@ namespace PlanetDiscover.Core.Items
                 ["leg_mel_system_crash"] = "leg_mel_crush",
                 ["leg_mus_head"] = "leg_mus_arm",
                 ["leg_orl_armor_shatter"] = "leg_orl_all",
+                ["leg_orl_phantom_iaido"] = "leg_orl_all",
+                ["leg_orl_rift_dominion"] = "leg_orl_all",
                 ["leg_orl_solar_cleave"] = "leg_orl_all",
                 ["leg_orl_trinity_blade"] = "leg_orl_all",
                 ["leg_orl_void_siphon"] = "leg_orl_all",

@@ -745,7 +745,12 @@ namespace PlanetDiscover.Presentation
         {
             if (_session == null) return;
             if (_session.Journey != null)
+            {
+                bool firstTime = !_session.Journey.MotherShipQuestOpenedShipSelector;
                 _session.Journey.MotherShipQuestOpenedShipSelector = true;
+                if (firstTime && _session.Journey.IsMotherShipExploreQuestActive)
+                    ShowToast("Hangar 360: troque sua nave, monte a Frota de Batalha e abra a Forja/Equipamento para equipar 1 modulo!");
+            }
             _session.GetOrCreateMothershipLoadout();
             EnsureUiAndModals();
             if (_shipSelectModal == null) return;
@@ -959,6 +964,24 @@ namespace PlanetDiscover.Presentation
         public void LaunchSpaceFlight3DFromHangar()
         {
             if (_session == null) return;
+            var jq = _session.Journey;
+            if (jq != null && string.IsNullOrWhiteSpace(_session.PendingCosmicStoryActId))
+            {
+                if (jq.IsMotherShipExploreQuestActive
+                    && jq.MotherShipQuestTalkedToDwarf
+                    && jq.MotherShipQuestClickedWarpDrive
+                    && jq.MotherShipQuestCookedFirstDish
+                    && jq.MotherShipHangarStepCompleted)
+                {
+                    jq.CompleteMotherShipBridgeLaunch();
+                }
+                string nextAct = jq.GetPendingInterleavedCosmicActId();
+                if (!string.IsNullOrWhiteSpace(nextAct)
+                    && !string.Equals(nextAct, CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    _session.PendingCosmicStoryActId = nextAct;
+                }
+            }
             var res = _session.LaunchIntoSpaceFlight3D();
             if (!res.Ok)
             {
@@ -1253,7 +1276,8 @@ namespace PlanetDiscover.Presentation
 
             if (mouse != null && !UIInputBlocker.IsPointerOverUi())
             {
-                bool dragBtn = mouse.rightButton.isPressed || mouse.middleButton.isPressed;
+                bool ctrlOrbit = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+                bool dragBtn = mouse.rightButton.isPressed || mouse.middleButton.isPressed || ctrlOrbit;
                 Vector2 curPos = mouse.position.ReadValue();
                 if (dragBtn)
                 {

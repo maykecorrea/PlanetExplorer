@@ -472,48 +472,47 @@ namespace PlanetDiscover.Core.Story
                 "Models/Stage01Props/prop_mushroom_bio_01", 47.6f, 52.8f, 20f, 0.98f, -0.04f, "cyan");
             Add("Z5_GroveFlower_AbyssS_E2", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
                 "Models/Stage01Props/prop_flower_alien_02", 47.8f, 58.6f, -75f, 1.22f, -0.04f, "violet");
-            // AVENIDA DO COLOSSO (gx 27..47, gy 32..40): Procissão monumental de Estátuas Aladas + Espadas Gigantes!
+            // AVENIDA & ARENA AMPLIADA DO BESOURO DE CRISTAL ALFA (gx 21..38, gy 25..47 — centro 29,36 100% livre!)
             Add("Z5_Avenue_GuardianEastN", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
-                "Models/AureaNexo/Props/prop_winged_guardian_statue", 45.0f, 32.1f, 180f, 4.0f);
+                "Models/AureaNexo/Props/prop_winged_guardian_statue", 37.2f, 25.4f, 180f, 4.0f);
             Add("Z5_Avenue_GuardianEastS", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
-                "Models/AureaNexo/Props/prop_winged_guardian_statue", 45.0f, 39.9f, 0f, 4.0f);
+                "Models/AureaNexo/Props/prop_winged_guardian_statue", 37.2f, 46.6f, 0f, 4.0f);
             Add("Z5_Avenue_GuardianWestN", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
-                "Models/AureaNexo/Props/prop_winged_guardian_statue", 33.2f, 32.1f, 180f, 4.2f);
+                "Models/AureaNexo/Props/prop_winged_guardian_statue", 22.8f, 25.4f, 180f, 4.2f);
             Add("Z5_Avenue_GuardianWestS", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
-                "Models/AureaNexo/Props/prop_winged_guardian_statue", 33.2f, 39.9f, 0f, 4.2f);
+                "Models/AureaNexo/Props/prop_winged_guardian_statue", 22.8f, 46.6f, 0f, 4.2f);
             Add("Z5_Avenue_SwordRockN", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/prop_sword_rock_a", 30.0f, 32.1f, 155f, 4.3f);
+                "Models/KharDun/prop_sword_rock_a", 29.5f, 25.3f, 165f, 4.3f);
             Add("Z5_Avenue_SwordRockS", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/prop_sword_rock_b", 30.0f, 39.9f, -25f, 4.3f);
+                "Models/KharDun/prop_sword_rock_b", 29.5f, 46.7f, -15f, 4.3f);
             Add("Z5_Avenue_LightPillarN", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/cavern_light_pillar_4sides", 42.0f, 32.2f, 0f, 3.8f);
+                "Models/KharDun/cavern_light_pillar_4sides", 33.8f, 25.4f, 0f, 3.8f);
             Add("Z5_Avenue_LightPillarS", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/cavern_light_pillar_4sides", 42.0f, 39.8f, 0f, 3.8f);
+                "Models/KharDun/cavern_light_pillar_4sides", 33.8f, 46.6f, 0f, 3.8f);
             Add("Z5_Avenue_LampWest", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 28.5f, 32.3f, 180f, 3.7f);
+                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 21.8f, 32.0f, 90f, 3.7f);
             Add("Z5_Avenue_LampWestS", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 28.5f, 39.7f, 0f, 3.7f);
+                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 21.8f, 40.0f, 90f, 3.7f);
 
             // =========================================================================
-            // ZONA 6 — VESTÍBULO FINAL & CIDADELA FINAL DO BOSS
-            // (gx 3..26, gy 16..56 — Checkpoint 23,35 | Gate0 x=20,y=33..38 | Boss 11,36)
-            // Removidos: porta dupla fechada sobre a barreira do Boss e os 4 arcobotantes góticos de catedral.
+            // ZONA 6 — SANTUÁRIO DO CHECKPOINT (45,36) & CIDADELA FINAL DO BOSS
+            // (Checkpoint seguro ANTES do Mini-Chefe 29,36 | Gate0 x=20,y=33..38 | Boss 11,36)
             // =========================================================================
             const KharDunCenarioCEpicZone Z6 = KharDunCenarioCEpicZone.FinalBossCitadel;
             Add("Z6_Vestibule_SentinelNorth", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
-                "Models/AureaNexo/Props/prop_winged_guardian_statue", 24.4f, 30.3f, 180f, 4.1f);
+                "Models/AureaNexo/Props/prop_winged_guardian_statue", 42.6f, 32.4f, 180f, 4.1f);
             Add("Z6_Vestibule_SentinelSouth", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
-                "Models/AureaNexo/Props/prop_winged_guardian_statue", 24.4f, 40.7f, 0f, 4.1f);
+                "Models/AureaNexo/Props/prop_winged_guardian_statue", 42.6f, 39.6f, 0f, 4.1f);
             Add("Z6_Vestibule_LanternCageNE", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Props/prop_crystal_lantern_cage", 26.2f, 30.6f, -135f, 2.75f);
+                "Models/AureaNexo/Props/prop_crystal_lantern_cage", 48.2f, 32.6f, -135f, 2.75f);
             Add("Z6_Vestibule_LanternCageSE", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Props/prop_crystal_lantern_cage", 26.2f, 40.4f, -45f, 2.75f);
+                "Models/AureaNexo/Props/prop_crystal_lantern_cage", 48.2f, 39.4f, -45f, 2.75f);
             Add("Z6_Vestibule_AmberCrystalNW", Z6, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/Stage01Props/prop_orange_crystal_05", 21.4f, 30.4f, 40f, 2.4f, -0.06f, "amber");
+                "Models/Stage01Props/prop_orange_crystal_05", 38.6f, 28.4f, 40f, 2.4f, -0.06f, "amber");
             Add("Z6_Vestibule_SwordRelicSW", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/prop_sword_rock_b", 21.6f, 40.6f, 35f, 3.2f);
+                "Models/KharDun/prop_sword_rock_b", 38.6f, 43.6f, 35f, 3.2f);
             Add("Z6_Vestibule_FloorInscription", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.FloorInlay,
-                "Models/KharDun/floor_inscription_tablet", 25.4f, 35.5f, 90f, 0.20f, 0.02f);
+                "Models/KharDun/floor_inscription_tablet", 41.2f, 36.0f, 90f, 0.20f, 0.02f);
 
             // Cidadela Final do Colosso (APENAS perímetro externo — 100% da arena de luta livre!)
             Add("Z6_Citadel_BasaltNorthW", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CitadelSentinel,
@@ -578,9 +577,9 @@ namespace PlanetDiscover.Core.Story
                 new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_CrystalCathedral", Zone = KharDunCenarioCEpicZone.CrystalAbyssAndColossusAvenue, GridX = 57.0f, GridY = 36.0f, HeightAboveFloor = 5.6f, R = 0.68f, G = 0.56f, B = 1.00f, Intensity = 14.0f, Range = 28f, PulseCrystal = true },
                 new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_AbyssNorthGallery", Zone = KharDunCenarioCEpicZone.CrystalAbyssAndColossusAvenue, GridX = 50.0f, GridY = 16.0f, HeightAboveFloor = 5.2f, R = 0.42f, G = 0.92f, B = 1.00f, Intensity = 13.0f, Range = 28f, PulseCrystal = true },
                 new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_AbyssSouthLake", Zone = KharDunCenarioCEpicZone.CrystalAbyssAndColossusAvenue, GridX = 48.0f, GridY = 56.0f, HeightAboveFloor = 5.2f, R = 0.36f, G = 0.90f, B = 1.00f, Intensity = 13.0f, Range = 28f, PulseCrystal = true },
-                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_ColossusAvenue", Zone = KharDunCenarioCEpicZone.CrystalAbyssAndColossusAvenue, GridX = 38.0f, GridY = 36.0f, HeightAboveFloor = 5.6f, R = 0.86f, G = 0.58f, B = 1.00f, Intensity = 14.0f, Range = 28f, PulseCrystal = true },
-                // Vestíbulo Final (área do Checkpoint antes do Boss — iluminação dourada-ciano épica!)
-                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_FinalVestibuleWarm", Zone = KharDunCenarioCEpicZone.FinalBossCitadel, GridX = 24.5f, GridY = 35.5f, HeightAboveFloor = 5.4f, R = 1.00f, G = 0.76f, B = 0.42f, Intensity = 12.5f, Range = 24f, PulseCrystal = false },
+                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_ColossusAvenue", Zone = KharDunCenarioCEpicZone.CrystalAbyssAndColossusAvenue, GridX = 29.0f, GridY = 36.0f, HeightAboveFloor = 5.6f, R = 0.86f, G = 0.58f, B = 1.00f, Intensity = 14.0f, Range = 28f, PulseCrystal = true },
+                // Vestíbulo Final (Santuário seguro do Checkpoint ANTES do Mini-Chefe — iluminação dourada-ciano épica!)
+                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_FinalVestibuleWarm", Zone = KharDunCenarioCEpicZone.FinalBossCitadel, GridX = 45.0f, GridY = 36.0f, HeightAboveFloor = 5.4f, R = 1.00f, G = 0.76f, B = 0.42f, Intensity = 12.5f, Range = 24f, PulseCrystal = false },
             };
         }
 

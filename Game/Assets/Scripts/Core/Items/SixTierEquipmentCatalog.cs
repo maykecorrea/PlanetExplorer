@@ -637,18 +637,18 @@ namespace PlanetDiscover.Core.Items
                 modelPath: "Models/Weapons/wpn_leg_paladina_solar", ownerHero: "paladina_solar",
                 special: "Lança de 2 Mãos · Escala com o nível do portador (Lv.1→100) + Gemas progressivas (0→5) + Supernova Sagrada (+40% Luz e alcance estendido).", thumb: "Textures/UI/Items/wpn_leg_paladina_solar"));
 
-            add(MakeGear("wpn_leg_grao_arquiteto", "Lâmina do Arquiteto Supremo — Asa de ANU [3D · Única]", "Arma Única de Valerius Korr (Grão-Arquiteto): escala com o nível do portador e desperta 0→5 gemas.",
+            add(MakeGear("wpn_leg_grao_arquiteto", "Lâmina do Arquiteto Supremo — Asa de ANU [3D · Única]", "Arma Única (Espada de Fogo/Lava) de Valerius Korr (Grão-Arquiteto): escala com o nível do portador e desperta 0→5 gemas.",
                 EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 28000, 5.8f, 2, 3, 1, 0,
                 atk: 178, mag: 95, str: 20, dex: 16, sta: 14, spd: 3, crit: 0.22f, hit: 0.18f,
                 wKind: WeaponKind.Sword, wCat: WeaponCombatCategory.TwoHandMelee, twoHanded: true,
-                modelPath: "Models/Weapons/wpn_leg_grao_arquiteto", ownerHero: "grao_arquiteto_lamina",
-                special: "Escala Lv.1→100 + Gemas 0→5 + Arte Suprema da Lâmina (+45% Skillchain Lv.3/4 e corte AoE).", thumb: "Textures/UI/Items/wpn_leg_grao_arquiteto"));
+                modelPath: "Models/Weapons/void_greatsword", ownerHero: "grao_arquiteto_lamina",
+                special: "Espada de Lava · Escala Lv.1→100 + Gemas 0→5 + Arte Suprema da Lâmina (+45% Skillchain Lv.3/4 e corte AoE).", thumb: "Textures/UI/Items/wpn_leg_grao_arquiteto"));
 
             add(MakeGear("wpn_leg_quebradora", "Desmontadora Vulcânica Divina [3D · Única]", "Arma Única de Rhea Voss (Quebradora de Sistemas): escala com o nível do portador e desperta 0→5 gemas.",
                 EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 27500, 7.8f, 2, 3, 1, 0,
                 atk: 184, def: 20, str: 24, sta: 16, crit: 0.18f, hit: 0.14f,
                 wKind: WeaponKind.Axe, wCat: WeaponCombatCategory.TwoHandMelee, twoHanded: true,
-                modelPath: "Models/Weapons/wpn_leg_quebradora", ownerHero: "quebradora_sistemas",
+                modelPath: "Models/Weapons/wpn_ultra_espada_lira", ownerHero: "quebradora_sistemas",
                 special: "Escala Lv.1→100 + Gemas 0→5 + quebra 40% DEF/Escudo + explosão ígnea e Wall Slam.", thumb: "Textures/UI/Items/wpn_leg_quebradora"));
 
             add(MakeGear("wpn_leg_mercenario", "Âncora Dimensional de Fenda [3D · Única]", "Arma Única de Kieran Ashvale (Mercenário Dimensional): escala com o nível do portador e desperta 0→5 gemas.",

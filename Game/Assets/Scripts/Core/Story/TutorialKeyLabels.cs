@@ -169,7 +169,7 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.Potion: return "R";
                 case TutorialKeyAction.CameraLeft: return "Q";
                 case TutorialKeyAction.CameraRight: return "E";
-                case TutorialKeyAction.SprintDodge: return "Shift";
+                case TutorialKeyAction.SprintDodge: return "Alt";
                 case TutorialKeyAction.Inventory: return "I";
                 case TutorialKeyAction.CharacterSheet: return "C";
                 case TutorialKeyAction.Map: return "M";
@@ -189,7 +189,7 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.Consumables: return "F6";
                 case TutorialKeyAction.Journal: return "J";
                 case TutorialKeyAction.PartyAI: return "Y";
-                case TutorialKeyAction.Sprint: return "Ctrl";
+                case TutorialKeyAction.Sprint: return "Shift";
                 case TutorialKeyAction.ManaPotion: return "T";
                 case TutorialKeyAction.TacticalPause: return "Z";
                 case TutorialKeyAction.GenesisRoots: return "X";

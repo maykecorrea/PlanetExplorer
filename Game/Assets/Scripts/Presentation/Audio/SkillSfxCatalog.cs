@@ -200,7 +200,9 @@ namespace PlanetDiscover.Presentation.Audio
             Add("leg_pal_nova", "Light", null, null, "skills/support_heal", null, "status/confuse_apply");
             Add("leg_orl_solar_cleave", "Lightning", "skills/cast_lightning", null, "skills/area_lightning", null, null);
             Add("leg_orl_void_siphon", "Dark", "skills/cast_dark", null, "skills/impact_dark", null, null);
+            Add("leg_orl_phantom_iaido", "Lightning", "skills/cast_lightning", null, "skills/impact_lightning", null, null);
             Add("leg_orl_armor_shatter", "Physical", "skills/cast_physical", null, "skills/line_physical", null, "status/disable_apply");
+            Add("leg_orl_rift_dominion", "Cosmic", "skills/cast_cosmic", null, "skills/area_cosmic", null, "status/silence_apply");
             Add("leg_orl_trinity_blade", "Lightning", "skills/cast_lightning", null, "skills/impact_lightning", null, "status/stun_apply");
             Add("leg_mus_leg", "Physical", "skills/cast_physical", null, "skills/impact_physical", null, "status/immobilize_apply");
             Add("leg_mus_arm", "Physical", "skills/cast_physical", null, "skills/impact_physical", null, "status/disable_apply");

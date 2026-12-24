@@ -349,6 +349,54 @@
     -unity-font-style: bold;
 }
 
+.story-ms-def-box {
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top-width: 1px;
+    border-top-color: rgba(66, 206, 255, 0.28);
+}
+
+.story-ms-def-row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2px;
+}
+
+.story-ms-def-lbl {
+    font-size: 10px;
+    color: #9EEBFF;
+    -unity-font-style: bold;
+}
+
+.story-ms-kills-lbl {
+    font-size: 11px;
+    color: #FFE46E;
+    -unity-font-style: bold;
+}
+
+.story-ms-bar-bg {
+    height: 7px;
+    border-radius: 4px;
+    background-color: rgba(8, 16, 30, 0.92);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+    margin-bottom: 4px;
+}
+
+.story-ms-shield-fill {
+    height: 100%;
+    width: 100%;
+    background-color: #34E4FF;
+}
+
+.story-ms-hp-fill {
+    height: 100%;
+    width: 100%;
+    background-color: #46E8A2;
+}
+
 .story-hud-wave {
     font-size: 11px;
     color: #70EAFF;

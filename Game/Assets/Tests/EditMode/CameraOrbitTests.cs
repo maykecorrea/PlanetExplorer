@@ -124,7 +124,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var g = new CameraOrbitGestureState();
             Assert.AreEqual(Vector2.zero, Step(g, 0f, false, false, false, new Vector2(20f, 0f), ctrl: true, blocked: true).OrbitDelta);
-            Assert.AreEqual(Vector2.zero, Step(g, 0.01f, false, false, false, new Vector2(0.2f, 0f), ctrl: true).OrbitDelta, "Tremor < 0,5 px não gira (correr com Ctrl).");
+            Assert.AreEqual(Vector2.zero, Step(g, 0.01f, false, false, false, new Vector2(0.2f, 0f), ctrl: true).OrbitDelta, "Tremor < 0,5 px não gira a câmera.");
             Step(g, 0.02f, false, false, false, new Vector2(5f, 0f), ctrl: true);
             var over = Step(g, 0.03f, false, false, false, new Vector2(5f, 0f), ctrl: true, blocked: true);
             Assert.AreEqual(new Vector2(5f, 0f), over.OrbitDelta);

@@ -204,5 +204,53 @@ namespace PlanetDiscover.Tests
             }
             finally { UnityEngine.Object.DestroyImmediate(go); }
         }
+
+        [Test]
+        public void AllHeroes_ResolveCanonicalMainWeapon_AndKorrEquippedSwordUsesLavaBlade()
+        {
+            var val = new PlanetDiscover.Core.Combat.CombatUnitState
+            {
+                UnitId = "party_valerius",
+                Name = "Valerius Korr",
+                ArcanaClassId = "grao_arquiteto_lamina",
+                EquippedWeaponId = PlanetDiscover.Backend.GameSession.ValeriusUniqueSwordItemId
+            };
+            CharacterWeaponAttachmentController.ResolveLoadoutForUnit(
+                val, "sucateiro", null, out string activePid, out string valMain, out string valOff, out bool valDual, out _);
+            Assert.AreEqual("party_valerius", activePid);
+            Assert.AreEqual(CharacterWeaponAttachmentController.ValeriusLavaBladeResourcePath, valMain);
+            Assert.IsNull(valOff);
+            Assert.IsFalse(valDual);
+
+            Assert.AreEqual("Models/Weapons/void_greatsword", ItemCatalog.Get("wpn_leg_grao_arquiteto").ResourceModelPath);
+            Assert.AreEqual("Models/Weapons/wpn_ultra_espada_lira", ItemCatalog.Get("wpn_leg_quebradora").ResourceModelPath);
+
+            var expected = new (string Profile, string Main, string Off)[]
+            {
+                ("kael", "Models/Weapons/wpn_kael_asa_borboleta", null),
+                ("party_kael", "Models/Weapons/wpn_kael_asa_borboleta", null),
+                ("ally_kael_anu", "Models/Weapons/wpn_kael_asa_borboleta", null),
+                ("aelira", "Models/Weapons/wpn_t4_espada_2m", "Models/Weapons/eq_escudo_do_destino"),
+                ("party_aelira", "Models/Weapons/wpn_t4_espada_2m", "Models/Weapons/eq_escudo_do_destino"),
+                ("ally_aelira_anu", "Models/Weapons/wpn_t4_espada_2m", "Models/Weapons/eq_escudo_do_destino"),
+                ("party_valerius", "Models/Weapons/void_greatsword", null),
+                ("grao_arquiteto_lamina", "Models/Weapons/void_greatsword", null),
+                ("party_angelica", "Models/Weapons/wpn_leg_paladina_solar", null),
+                ("party_dante", "Models/Weapons/wpn_leg_engenheiro", null),
+                ("party_rhea", "Models/Weapons/wpn_ultra_espada_lira", null),
+                ("party_lucien", "Models/Weapons/wpn_leg_inquisidor", null),
+                ("party_nyra", "Models/Weapons/wpn_leg_hibrida", null),
+                ("party_kieran", "Models/Weapons/wpn_leg_mercenario", null),
+                ("party_selene", "Models/Weapons/wpn_leg_gemeos", null),
+                ("party_noxian", "Models/Weapons/wpn_leg_gemeos", null),
+                ("party_darian", "Models/Weapons/wpn_leg_corsario", null),
+            };
+            foreach (var row in expected)
+            {
+                CharacterWeaponAttachmentController.ResolveDefaultLoadoutForProfile(row.Profile, out string main, out string off, out _);
+                Assert.AreEqual(row.Main, main, $"Arma principal incorreta para {row.Profile}");
+                Assert.AreEqual(row.Off, off, $"Off-hand incorreta para {row.Profile}");
+            }
+        }
     }
 }

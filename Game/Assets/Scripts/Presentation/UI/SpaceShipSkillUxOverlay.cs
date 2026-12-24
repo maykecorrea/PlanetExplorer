@@ -236,6 +236,12 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _storyBossBox;
         private Label _storyBossLbl;
         private VisualElement _storyBossHpFill;
+        private VisualElement _storyMsDefenseBox;
+        private Label _storyMsShieldLbl;
+        private VisualElement _storyMsShieldFill;
+        private Label _storyMsHpLbl;
+        private VisualElement _storyMsHpFill;
+        private Label _storyPlayerKillsLbl;
 
         private VisualElement _radioCard;
         private Label _radioSpeakerLbl;
@@ -429,6 +435,44 @@ namespace PlanetDiscover.Presentation.UI
             _storyBossBox.Add(bBg);
             card.Add(_storyBossBox);
 
+            // Defesa da Nave-Mãe (Ato I): Escudo, Vida da Nave-Mãe e Abates do Jogador (X/10)
+            _storyMsDefenseBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            _storyMsDefenseBox.AddToClassList("story-ms-def-box");
+            _storyMsDefenseBox.style.display = DisplayStyle.None;
+
+            var msShieldRow = new VisualElement();
+            msShieldRow.AddToClassList("story-ms-def-row");
+            _storyMsShieldLbl = new Label("ESCUDO NAVE-MÃE: 2000/2000");
+            _storyMsShieldLbl.AddToClassList("story-ms-def-lbl");
+            _storyPlayerKillsLbl = new Label("SEUS ABATES: 0/10");
+            _storyPlayerKillsLbl.AddToClassList("story-ms-kills-lbl");
+            msShieldRow.Add(_storyMsShieldLbl);
+            msShieldRow.Add(_storyPlayerKillsLbl);
+            _storyMsDefenseBox.Add(msShieldRow);
+
+            var msShieldBg = new VisualElement();
+            msShieldBg.AddToClassList("story-ms-bar-bg");
+            _storyMsShieldFill = new VisualElement();
+            _storyMsShieldFill.AddToClassList("story-ms-shield-fill");
+            msShieldBg.Add(_storyMsShieldFill);
+            _storyMsDefenseBox.Add(msShieldBg);
+
+            var msHpRow = new VisualElement();
+            msHpRow.AddToClassList("story-ms-def-row");
+            _storyMsHpLbl = new Label("VIDA NAVE-MÃE: 5000/5000");
+            _storyMsHpLbl.AddToClassList("story-ms-def-lbl");
+            msHpRow.Add(_storyMsHpLbl);
+            _storyMsDefenseBox.Add(msHpRow);
+
+            var msHpBg = new VisualElement();
+            msHpBg.AddToClassList("story-ms-bar-bg");
+            _storyMsHpFill = new VisualElement();
+            _storyMsHpFill.AddToClassList("story-ms-hp-fill");
+            msHpBg.Add(_storyMsHpFill);
+            _storyMsDefenseBox.Add(msHpBg);
+
+            card.Add(_storyMsDefenseBox);
+
             _storyHudWrap.Add(card);
             _root.Add(_storyHudWrap);
 
@@ -466,7 +510,10 @@ namespace PlanetDiscover.Presentation.UI
                 UIInputBlocker.SwallowPointer();
                 _resultDismissed = true;
                 _resultBackdrop.style.display = DisplayStyle.None;
-                _onOpenCosmicStory?.Invoke();
+                if (_flightCtrl != null && _flightCtrl.IsMothershipDefenseMissionActive && _flightCtrl.CosmicStoryVictory)
+                    _flightCtrl.DockAndBoardMotherShipNow();
+                else
+                    _onOpenCosmicStory?.Invoke();
             }) { text = LocalizationCatalog.T("✦ SELECIONAR PRÓXIMO ATO", "✦ SELECT NEXT ACT") };
             _resultNextBtn.AddToClassList("story-result-btn");
 
@@ -725,22 +772,59 @@ namespace PlanetDiscover.Presentation.UI
                     _storyBossHpFill.style.width = Length.Percent(_flightCtrl.CosmicStoryActiveBossHpNormalized * 100f);
                 }
 
-                if (_flightCtrl.CosmicStoryBattleResolved && !_resultDismissed)
+                bool msDef = _flightCtrl.IsMothershipDefenseMissionActive;
+                if (_storyMsDefenseBox != null)
+                {
+                    _storyMsDefenseBox.style.display = msDef ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (msDef)
+                    {
+                        float sCur = Mathf.Ceil(_flightCtrl.MothershipDefenseShield);
+                        float sMax = Mathf.Max(1f, _flightCtrl.MothershipDefenseMaxShield);
+                        float hCur = Mathf.Ceil(_flightCtrl.MothershipDefenseHp);
+                        float hMax = Mathf.Max(1f, _flightCtrl.MothershipDefenseMaxHp);
+                        float hPct = _flightCtrl.MothershipDefenseHpNormalized;
+                        _storyMsShieldLbl.text = en
+                            ? $"MOTHERSHIP SHIELD: {sCur:0}/{sMax:0}"
+                            : $"ESCUDO NAVE-MÃE: {sCur:0}/{sMax:0}";
+                        _storyMsShieldFill.style.width = Length.Percent(_flightCtrl.MothershipDefenseShieldNormalized * 100f);
+                        _storyMsHpLbl.text = en
+                            ? $"MOTHERSHIP HULL: {hCur:0}/{hMax:0}"
+                            : $"VIDA NAVE-MÃE: {hCur:0}/{hMax:0}";
+                        _storyMsHpFill.style.width = Length.Percent(hPct * 100f);
+                        _storyMsHpFill.style.backgroundColor = hPct < 0.30f
+                            ? new Color(1.00f, 0.24f, 0.34f)
+                            : (hPct < 0.60f ? new Color(1.00f, 0.72f, 0.22f) : new Color(0.28f, 0.91f, 0.64f));
+                        _storyPlayerKillsLbl.text = en
+                            ? $"YOUR KILLS: {_flightCtrl.CosmicStoryPlayerKills}/{_flightCtrl.CosmicStoryPlayerKillsRequired}"
+                            : $"SEUS ABATES: {_flightCtrl.CosmicStoryPlayerKills}/{_flightCtrl.CosmicStoryPlayerKillsRequired}";
+                    }
+                }
+
+                if (_flightCtrl.CosmicStoryBattleResolved && !_flightCtrl.IsAct1CutscenePlaying && !_resultDismissed)
                 {
                     _resultBackdrop.style.display = DisplayStyle.Flex;
                     _resultTitle.text = _flightCtrl.CosmicStoryVictory
                         ? (en ? "✦ EPIC COSMIC VICTORY! ✦" : "✦ VITÓRIA CÓSMICA ÉPICA! ✦")
-                        : (en ? "FLAGSHIP DISABLED" : "NAVE-MÃE AVARIADA");
+                        : (msDef
+                            ? (en ? "MOTHERSHIP DESTROYED" : "NAVE-MÃE AVARIADA")
+                            : (en ? "FLAGSHIP DISABLED" : "NAVE-MÃE AVARIADA"));
                     _resultSummary.text = _flightCtrl.LastCosmicStoryCompletion.SummaryMessage ?? "";
+                    if (_resultNextBtn != null)
+                    {
+                        _resultNextBtn.text = (msDef && _flightCtrl.CosmicStoryVictory)
+                            ? (en ? "✦ BOARD MOTHERSHIP [F]" : "✦ EMBARCAR NA NAVE-MÃE [F]")
+                            : (en ? "✦ SELECT NEXT ACT" : "✦ SELECIONAR PRÓXIMO ATO");
+                    }
                 }
-                else if (!_flightCtrl.CosmicStoryBattleResolved)
+                else if (!_flightCtrl.CosmicStoryBattleResolved || _flightCtrl.IsAct1CutscenePlaying)
                 {
-                    _resultDismissed = false;
+                    if (!_flightCtrl.CosmicStoryBattleResolved) _resultDismissed = false;
                     _resultBackdrop.style.display = DisplayStyle.None;
                 }
             }
             else
             {
+                if (_storyMsDefenseBox != null) _storyMsDefenseBox.style.display = DisplayStyle.None;
                 _resultDismissed = false;
                 _resultBackdrop.style.display = DisplayStyle.None;
             }

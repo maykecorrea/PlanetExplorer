@@ -29,9 +29,16 @@ namespace PlanetDiscover.Presentation.VaelMora
         private bool _inBossChamber, _slimeIntroDone;
         private float _swimInvulnT, _slimeAtkCd = 4f, _slimeWaveT = -1f, _returnT = -1f;
         private GameObject _slimeWaveFx, _camParticles;
+        private ParticleSystem _swimTrailPs;
         private Light _caustA, _caustB;
         private Volume _abyssVolume;
         private VaelMoraInteractable _abyssFocus;
+        private string _abyssPromptText;
+        private Vector3 _abyssPromptWorldPos;
+        private bool _abyssPromptIsReturn;
+        private int _abyssPromptCrystalIndex = -1;
+        private bool _abyssControlsHintShown;
+        private float _acidDotAccum, _acidDotCd;
         private float _ax, _ay; // âncora ativa (local)
         private bool _anchorSet;
 
@@ -170,24 +177,27 @@ namespace PlanetDiscover.Presentation.VaelMora
         // ---------------------------------------------------------------- mergulho
         private void TryDive()
         {
-            if (!Progress.CanDiveIntoAbyss) { _audio.Play(_audio.AcidHiss); Die(Ui("vaelmora.ui.acid_death")); return; }
+            if (!Progress.CanDiveIntoAbyss) { _audio?.Play(_audio.AcidHiss); Die(Ui("vaelmora.ui.acid_death")); return; }
             Mode = VmMode.DiveTransition; _diveT = 0f;
-            _sideTarget.position = _hero.position;
-            _vSide.Lens.FieldOfView = 34f;
+            _abyssLookYaw = 0f; _abyssLookPitch = 0f;
+            if (_vSide != null) _vSide.Lens.Dutch = 0f;
+            if (_vBoss != null) _vBoss.Lens.Dutch = 0f;
+            if (_sideTarget != null && _hero != null) _sideTarget.position = _hero.position;
+            if (_vSide != null) _vSide.Lens.FieldOfView = 34f;
             SetActiveCam(_vSide); // blend ~1 s (CinemachineBrain.DefaultBlend)
-            _hud.Toast(Ui("vaelmora.ui.diving"), 1.5f);
+            _hud?.Toast(Ui("vaelmora.ui.diving"), 1.5f);
         }
 
         private void TickDiveTransition(float dt)
         {
             _diveT += dt;
-            _hero.position += Vector3.down * 2.2f * dt;
-            _hud.SetUnderwater(Mathf.Clamp01(_diveT));
+            if (_hero != null) _hero.position += Vector3.down * 2.2f * dt;
+            _hud?.SetUnderwater(Mathf.Clamp01(_diveT));
             if (_diveT >= 1f)
             {
                 VaelMoraAbyssLabyrinth.EntrancePoint(out float ex, out float ey);
                 EnterAbyssAt(ex, ey);
-                _hud.Banner(Ui("vaelmora.ui.abyss_title"), 2.5f);
+                _hud?.Banner(Ui("vaelmora.ui.abyss_title"), 2.5f);
             }
         }
 
@@ -201,10 +211,12 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (_caustA != null) { _caustA.enabled = on; _caustA.intensity = on ? 2.6f : 1.8f; }
             if (_caustB != null) { _caustB.enabled = on; _caustB.intensity = on ? 1.7f : 1.2f; }
-            var kl = World.LabyrinthRoot.Find("Abyss_KeyLight"); if (kl != null) { var l = kl.GetComponent<Light>(); l.enabled = on; l.intensity = 0.45f; }
+            var kl = World != null && World.LabyrinthRoot != null ? World.LabyrinthRoot.Find("Abyss_KeyLight") : null;
+            if (kl != null) { var l = kl.GetComponent<Light>(); if (l != null) { l.enabled = on; l.intensity = 0.45f; } }
             if (_abyssRim != null) _abyssRim.enabled = on;
             if (_abyssHeroLight != null) _abyssHeroLight.enabled = on;
             if (_sunLight != null) _sunLight.intensity = on ? 0.12f : 1.25f;
+            RenderSettings.fog = true;
             if (on)
             {
                 RenderSettings.ambientSkyColor = new Color(0.10f, 0.22f, 0.20f);
@@ -221,21 +233,104 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
+        private void ApplyAbyssWallBrokenVisuals()
+        {
+            if (World == null) return;
+            if (World.AbyssWallPieces != null)
+                for (int i = 0; i < World.AbyssWallPieces.Count; i++)
+                    if (World.AbyssWallPieces[i] != null) World.AbyssWallPieces[i].SetActive(false);
+            if (World.AbyssSecretFog != null) World.AbyssSecretFog.SetActive(false);
+        }
+
+        private void EnsureSwimTrailBubbles(bool active)
+        {
+            if (_hero == null) return;
+            if (_swimTrailPs == null && active)
+            {
+                var go = new GameObject("FX_SwimTrailBubbles");
+                go.transform.SetParent(_hero, false);
+                go.transform.localPosition = new Vector3(0f, 0.75f, -0.25f);
+                _swimTrailPs = go.AddComponent<ParticleSystem>();
+                var main = _swimTrailPs.main;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.8f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.45f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.13f);
+                main.startColor = new Color(0.80f, 1f, 0.94f, 0.62f);
+                main.maxParticles = 120;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                var em = _swimTrailPs.emission;
+                em.rateOverTime = 4f;
+                var sh = _swimTrailPs.shape;
+                sh.shapeType = ParticleSystemShapeType.Sphere;
+                sh.radius = 0.35f;
+                var vel = _swimTrailPs.velocityOverLifetime;
+                vel.enabled = true;
+                vel.space = ParticleSystemSimulationSpace.World;
+                vel.x = new ParticleSystem.MinMaxCurve(0f, 0f);
+                vel.y = new ParticleSystem.MinMaxCurve(0.55f, 1.25f);
+                vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+                var col = _swimTrailPs.colorOverLifetime;
+                col.enabled = true;
+                var grad = new Gradient();
+                grad.SetKeys(
+                    new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(0f, 1f) });
+                col.color = grad;
+                var r = go.GetComponent<ParticleSystemRenderer>();
+                r.sharedMaterial = VaelMoraVisuals.SoftParticle("swim_trail_bubbles", Color.white, softness: 0.65f, bubbleStyle: true);
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+            if (_swimTrailPs != null)
+            {
+                _swimTrailPs.gameObject.SetActive(active);
+                if (active) _swimTrailPs.Play();
+                else _swimTrailPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+        }
+
+        private void ClearAbyssTransientState()
+        {
+            _abyssLookYaw = 0f;
+            _abyssLookPitch = 0f;
+            if (_vSide != null) _vSide.Lens.Dutch = 0f;
+            if (_vBoss != null) _vBoss.Lens.Dutch = 0f;
+            _swimInvulnT = 0f;
+            _slimeWaveT = -1f;
+            _returnT = -1f;
+            _acidDotAccum = 0f;
+            _acidDotCd = 0f;
+            _abyssFocus = null;
+            _abyssPromptText = null;
+            _abyssPromptIsReturn = false;
+            _abyssPromptCrystalIndex = -1;
+            if (_slimeWaveFx != null) _slimeWaveFx.SetActive(false);
+        }
+
         private void EnterAbyssAt(float x, float y)
         {
+            ClearAbyssTransientState();
+            _inBossChamber = false;
+            if (Progress.AbyssWallBroken) { AbyssWall.ForceBreak(); ApplyAbyssWallBrokenVisuals(); }
             SwimX = x; SwimY = y; _swim.VelX = _swim.VelY = 0f; _swim.YawDegrees = 90f;
             for (int i = 0; i < 60; i++) _trail.Record(0.02f, x, y);
             Mode = VmMode.Abyss;
-            _audio.SetUnderwater(true);
-            _hud.SetUnderwater(1f);
-            _camParticles.SetActive(true);
+            _audio?.SetUnderwater(true);
+            _hud?.SetUnderwater(1f);
+            if (_camParticles != null) _camParticles.SetActive(true);
+            EnsureSwimTrailBubbles(true);
             SetSwimPoseWeight(1f);
             SetAbyssLighting(true);
-            _sideTarget.position = LabToWorld(x, y);
-            _vSide.PreviousStateIsValid = false;
+            if (_sideTarget != null) _sideTarget.position = LabToWorld(x, y);
+            if (_vSide != null) _vSide.PreviousStateIsValid = false;
             SetActiveCam(_vSide);
             PlaceSwimmers(0f);
             _petController?.SetVisible(false);
+            if (!_abyssControlsHintShown && _hud != null)
+            {
+                _abyssControlsHintShown = true;
+                _hud.Toast(Ui("vaelmora.ui.abyss_controls"), 5.5f);
+            }
         }
 
         /// <summary>Capturas/testes: simula o grupo nadando de (x,y) com velocidade (vx,vy) por n passos e aplica a pose de nado.</summary>
@@ -263,8 +358,12 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void ReturnToSurface()
         {
+            EndGlobCombat();
+            ClearAbyssTransientState();
             Mode = VmMode.Surface; _inBossChamber = false;
-            _audio.SetUnderwater(false); _hud.SetUnderwater(0f); _camParticles.SetActive(false);
+            _audio?.SetUnderwater(false); _hud?.SetUnderwater(0f); if (_camParticles != null) _camParticles.SetActive(false);
+            _hud?.SetProgress(-1f, null);
+            EnsureSwimTrailBubbles(false);
             SetSwimPoseWeight(0f);
             SetAbyssLighting(false);
             _cavernAtmoBlend = -1f;
@@ -295,19 +394,35 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void RespawnInAbyss()
         {
+            EndGlobCombat();
+            ClearAbyssTransientState();
             float x, y;
             if (_anchorSet) { x = _ax; y = _ay; } else VaelMoraAbyssLabyrinth.EntrancePoint(out x, out y);
-            if (_inBossChamber) { VaelMoraAbyssLabyrinth.BossExitPoint(out x, out y); x -= 2f; _inBossChamber = false; SetActiveCam(_vSide); }
+            if (_inBossChamber) { VaelMoraAbyssLabyrinth.BossExitPoint(out x, out y); x -= 2f; _inBossChamber = false; }
             Mode = VmMode.Abyss;
-            SwimX = x; SwimY = y; _swim.VelX = _swim.VelY = 0f;
+            SwimX = x; SwimY = y; _swim.VelX = _swim.VelY = 0f; _swim.YawDegrees = 90f;
+            _swimInvulnT = 1.5f;
             for (int i = 0; i < 60; i++) _trail.Record(0.02f, x, y);
+            _audio?.SetUnderwater(true);
+            _hud?.SetUnderwater(1f);
+            _hud?.SetProgress(-1f, null);
+            if (_camParticles != null) _camParticles.SetActive(true);
+            EnsureSwimTrailBubbles(true);
+            SetSwimPoseWeight(1f);
+            SetAbyssLighting(true);
+            if (_sideTarget != null) _sideTarget.position = LabToWorld(x, y);
+            if (_vSide != null) _vSide.PreviousStateIsValid = false;
+            SetActiveCam(_vSide);
+            PlaceSwimmers(0f);
+            _petController?.SetVisible(false);
         }
 
         // ---------------------------------------------------------------- loop submerso
         private void TickAbyss(float dt)
         {
             float t = Time.time;
-            _vSide.Lens.Dutch = Mathf.Sin(t * 0.7f) * 0.35f; // ondulação de tela bem sutil
+            if (_vSide != null) _vSide.Lens.Dutch = _inBossChamber ? 0f : Mathf.Sin(t * 0.7f) * 0.35f; // ondulação de tela bem sutil
+            if (_vBoss != null) _vBoss.Lens.Dutch = _inBossChamber ? Mathf.Sin(t * 0.5f) * 0.18f : 0f;
             if (_caustA != null) { var a = _caustA.GetUniversalAdditionalLightData(); if (a != null) a.lightCookieOffset = new Vector2(t * 0.35f, t * 0.12f); }
             if (_caustB != null) { var b = _caustB.GetUniversalAdditionalLightData(); if (b != null) b.lightCookieOffset = new Vector2(-t * 0.22f, t * 0.27f); }
             if (dt <= 0f) { PlaceSwimmers(0f); return; }
@@ -315,7 +430,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool inputBlocked = UIInputBlocker.AreGameplayKeysBlocked || IsVaelMoraMenuOpen;
             if (!IsVaelMoraMenuOpen)
             {
-                // Órbita/olhar global padrão com botão direito também no Abismo e Câmara do Boss
+                // Órbita/olhar global padrão com Ctrl/botão direito também no Abismo e Câmara do Boss
                 Vector2 abyssOrbit = CameraOrbitInput.Poll().OrbitDelta;
                 if (abyssOrbit.sqrMagnitude > 0f)
                 {
@@ -349,61 +464,111 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
             Vector2 mv = DebugMove ?? (inputBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector());
-            bool stroke = !inputBlocked && GameInputBindings.WasPressed(GameInputAction.SprintDodge);
-            if (stroke) { _swimInvulnT = 0.25f; _audio.Play(_audio.SwimStroke, 0.6f, Random.Range(0.9f, 1.1f)); EmitBubbles(); }
+            // Aceita tanto Alt (SprintDodge) quanto Shift (Sprint) para braçada responsiva com i-frames
+            bool stroke = !inputBlocked && (GameInputBindings.WasPressed(GameInputAction.SprintDodge) || GameInputBindings.WasPressed(GameInputAction.Sprint));
+            if (stroke) { _swimInvulnT = 0.25f; _audio?.Play(_audio.SwimStroke, 0.6f, Random.Range(0.9f, 1.1f)); EmitBubbles(); }
             _swimInvulnT -= dt; _invulnT -= dt;
             VaelMoraAbyssLabyrinth.CurrentForceAt(SwimX, SwimY, out float fx, out float fy);
             int strokesBefore = _swim.StrokeCount;
             _swim.Tick(dt, mv.x, mv.y, stroke, fx, fy);
-            if (_swim.StrokeCount != strokesBefore && !stroke) _audio.Play(_audio.SwimStroke, 0.35f);
-            // colisão com caixas lisas (eixos separados)
-            float nx = SwimX + _swim.VelX * dt, ny = SwimY + _swim.VelY * dt;
-            bool bx = SolidAt(nx, SwimY), by = SolidAt(SwimX, ny);
-            if (!bx) SwimX = nx; if (!by) SwimY = ny;
-            if (bx || by) _swim.OnBlocked(bx, by);
+            if (_swim.StrokeCount != strokesBefore && !stroke) _audio?.Play(_audio.SwimStroke, 0.35f);
+            // Limite de segurança contra empurrões extremos (Vórtice/Expel do Glob) + sub-passos para não atravessar paredes
+            const float maxAllowedVel = 18f;
+            float curSpd = _swim.Speed;
+            if (curSpd > maxAllowedVel) { float sk = maxAllowedVel / curSpd; _swim.VelX *= sk; _swim.VelY *= sk; }
+            MoveSwimmerWithSubsteps(dt);
+            if (_swimTrailPs != null)
+            {
+                var em = _swimTrailPs.emission;
+                em.rateOverTime = _swim.BubbleRate * 1.4f;
+            }
             _trail.Record(dt, SwimX, SwimY);
             PlaceSwimmers(dt);
-            _sideTarget.position = LabToWorld(SwimX, SwimY);
+            if (_sideTarget != null) _sideTarget.position = LabToWorld(SwimX, SwimY);
 
-            // entrou na câmara do boss?
+            // entrou ou saiu da câmara do boss?
             VaelMoraAbyssLabyrinth.BossExitPoint(out float bxp, out float byp);
             if (!_inBossChamber && SwimX > bxp + 3f)
             {
                 _inBossChamber = true;
                 _abyssLookYaw = 0f; _abyssLookPitch = 0f;
+                if (_vSide != null) _vSide.Lens.Dutch = 0f;
                 SetActiveCam(_vBoss);
                 _audio?.Play(_audio.SlimeBass, 0.72f);
-                if (!_slimeIntroDone) { _slimeIntroDone = true; PlayScene(VaelMoraDialogueCatalog.Cena5Slime, false, () => _hud.Toast(Ui("vaelmora.ui.slime_hint"), 5f)); return; }
+                if (!_slimeIntroDone && !Slime.IsResolved) { _slimeIntroDone = true; PlayScene(VaelMoraDialogueCatalog.Cena5Slime, false, () => _hud?.Toast(Ui("vaelmora.ui.slime_hint"), 5f)); return; }
             }
-            else if (_inBossChamber && SwimX < bxp - 1f) { _inBossChamber = false; _abyssLookYaw = 0f; _abyssLookPitch = 0f; SetActiveCam(_vSide); }
+            else if (_inBossChamber && SwimX < bxp - 1f)
+            {
+                _inBossChamber = false;
+                _abyssLookYaw = 0f; _abyssLookPitch = 0f;
+                _globDashWarnT = 0f;
+                _globHud?.Show(false);
+                _hud?.SetProgress(-1f, null);
+                SetAbyssLighting(true);
+                SetActiveCam(_vSide);
+            }
 
             TickAbyssCombat(dt);
             TickAbyssSlimes(dt);
             if (_inBossChamber) TickSlimeGuardian(dt);
             UpdateAbyssFocus();
-            if (!UIInputBlocker.AreConfirmKeysBlocked && !IsVaelMoraMenuOpen)
+            if (!UIInputBlocker.AreConfirmKeysBlocked && !IsVaelMoraMenuOpen && GameInputBindings.WasPressed(GameInputAction.Interact))
             {
-                if (_abyssFocus != null && GameInputBindings.WasPressed(GameInputAction.Interact)) HandleInteract(_abyssFocus);
-                if (GameInputBindings.WasPressed(GameInputAction.Potion)) DrinkPotion();
+                if (TryTriggerAbyssFocusedInteract()) return;
             }
-            VaelMoraAbyssLabyrinth.EntrancePoint(out float enx, out float eny);
-            if (_abyssFocus == null && (new Vector2(enx, eny) - new Vector2(SwimX, SwimY)).magnitude < 3f)
-            {
-                _hud.ShowPrompt("[F] " + Ui("vaelmora.ui.surface_return"));
-                if (!UIInputBlocker.AreConfirmKeysBlocked && !IsVaelMoraMenuOpen && GameInputBindings.WasPressed(GameInputAction.Interact)) { ReturnToSurface(); return; }
-            }
-            _hud.SetZone(_inBossChamber ? LocalizationCatalog.T("Abismo do Glob", "Glob's Abyss", Lang) : LocalizationCatalog.T("Labirinto do Abismo Ácido", "Acid Abyss Labyrinth", Lang));
+            if (!UIInputBlocker.AreConfirmKeysBlocked && !IsVaelMoraMenuOpen && GameInputBindings.WasPressed(GameInputAction.Potion))
+                DrinkPotion();
+            _hud?.SetZone(_inBossChamber ? LocalizationCatalog.T("Abismo do Glob", "Glob's Abyss", Lang) : LocalizationCatalog.T("Labirinto do Abismo Ácido", "Acid Abyss Labyrinth", Lang));
             _lastZoneLabel = null;
             _bannerZone = VaelMoraZone.AbismoSubmerso; _heroMovingForBanter = _swim.Speed > 0.5f; _acidImmuneContact = true;
-            _hud.SetObjective(Slime.IsResolved ? Ui("vaelmora.obj.return_surface") : Ui("vaelmora.obj.slime"));
+            _hud?.SetObjective(Slime.IsResolved ? Ui("vaelmora.obj.return_surface") : Ui("vaelmora.obj.slime"));
             if (_returnT >= 0f) { _returnT -= dt; if (_returnT < 0f) ReturnToSurface(); }
+        }
+
+        private void MoveSwimmerWithSubsteps(float dt)
+        {
+            float dx = _swim.VelX * dt;
+            float dy = _swim.VelY * dt;
+            float maxDelta = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy));
+            int steps = Mathf.Clamp(Mathf.CeilToInt(maxDelta / (SwimRadius * 0.65f)), 1, 8);
+            float sx = dx / steps, sy = dy / steps;
+            bool anyBx = false, anyBy = false;
+            for (int i = 0; i < steps; i++)
+            {
+                float nx = SwimX + sx;
+                bool bx = SolidAt(nx, SwimY);
+                if (!bx) SwimX = nx; else anyBx = true;
+
+                float ny = SwimY + sy;
+                bool by = SolidAt(SwimX, ny);
+                if (!by) SwimY = ny; else anyBy = true;
+            }
+            if (anyBx || anyBy) _swim.OnBlocked(anyBx, anyBy);
+        }
+
+        /// <summary>Filtra apenas colisores estruturais (rochas, parede quebrável, túneis e plataformas do Glob).
+        /// Ignora baús, âncoras, cristais decorativos/ressonantes e VFX para nunca prender o nadador.</summary>
+        private bool IsSolidAbyssWallCollider(Collider c)
+        {
+            if (c == null || c.isTrigger || World == null || World.LabyrinthRoot == null) return false;
+            if (!c.transform.IsChildOf(World.LabyrinthRoot)) return false;
+            if (c.GetComponentInParent<VaelMoraInteractable>() != null) return false;
+            if (World.CosmicSlime != null && c.transform.IsChildOf(World.CosmicSlime)) return false;
+            string n = c.gameObject.name;
+            if (n.StartsWith("PROC_labirinto_parede_cristal") || n.StartsWith("ART_labirinto_parede_cristal")
+                || n.StartsWith("PROC_bau_reliquia") || n.StartsWith("ART_bau_reliquia")
+                || n.StartsWith("PROC_labirinto_ancora_de_luz") || n.StartsWith("ART_labirinto_ancora_de_luz")
+                || n.StartsWith("PROC_abismo_cristal_ressonante") || n.StartsWith("ART_abismo_cristal_ressonante")
+                || n.StartsWith("FX_"))
+                return false;
+            return true;
         }
 
         public bool SolidAt(float x, float y)
         {
             var p = LabToWorld(x, y);
             var cols = Physics.OverlapSphere(p, SwimRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            foreach (var c in cols) if (c.transform.IsChildOf(World.LabyrinthRoot)) return true;
+            foreach (var c in cols) if (IsSolidAbyssWallCollider(c)) return true;
             return false;
         }
 
@@ -449,7 +614,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             var target = LabToWorld(x, y, z);
             var prev = a.position + a.rotation * Vector3.up * 0.9f;
             var vel = dt > 0f ? (target - prev) / dt : Vector3.zero;
-            float yaw = Mathf.Abs(vel.x) > 0.2f ? (vel.x > 0f ? 90f : -90f) : a.eulerAngles.y;
+            float curYaw = a.eulerAngles.y;
+            float desiredYaw = Mathf.Abs(vel.x) > 0.2f ? (vel.x > 0f ? 90f : -90f) : curYaw;
+            float yaw = dt > 0f ? Mathf.MoveTowardsAngle(curYaw, desiredYaw, 540f * dt) : desiredYaw;
             float sign = Mathf.Repeat(yaw + 180f, 360f) - 180f >= 0f ? 1f : -1f;
             float pitch = SwimStrokeCycle.BodyPitchDegrees(vel.x * sign, vel.y, Aquatic2DParams.MaxSpeed);
             var rot = Quaternion.Euler(0f, yaw, 0f) * Quaternion.Euler(pitch, 0f, 0f);
@@ -458,13 +625,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (pose != null) { pose.Intensity = Mathf.Clamp01(vel.magnitude / Aquatic2DParams.MaxSpeed); pose.Frozen = TacticalPaused; pose.Advance(dt); }
         }
 
-        private void EmitBubbles()
+        private void EmitBubbles(Vector3? worldOverride = null, Color? tint = null, int count = 18)
         {
-            var go = new GameObject("FX_SwimBubbles"); go.transform.position = LabToWorld(SwimX, SwimY);
+            var go = new GameObject("FX_SwimBubbles"); go.transform.position = worldOverride ?? LabToWorld(SwimX, SwimY);
             var ps = go.AddComponent<ParticleSystem>();
             var main = ps.main; main.startLifetime = 1.2f; main.startSpeed = new ParticleSystem.MinMaxCurve(1f, 3f); main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.18f);
-            main.startColor = new Color(0.85f, 1f, 0.95f, 0.8f); main.loop = false; main.duration = 0.2f; main.stopAction = ParticleSystemStopAction.Destroy;
-            var em = ps.emission; em.rateOverTime = 0f; em.SetBursts(new[] { new ParticleSystem.Burst(0f, 18) });
+            main.startColor = tint ?? new Color(0.85f, 1f, 0.95f, 0.8f); main.loop = false; main.duration = 0.2f; main.stopAction = ParticleSystemStopAction.Destroy;
+            var em = ps.emission; em.rateOverTime = 0f; em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Clamp(count, 4, 60)) });
             var col = ps.colorOverLifetime; col.enabled = true;
             var grad = new Gradient();
             grad.SetKeys(
@@ -486,6 +653,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             _atkImpactT -= dt;
             if (_atkImpactT >= 0f) return;
             float face = _swim.FacingSign, reach = CurrentReach(_atkHeavy ? 3.2f : 2.7f);
+            var wepProfile = ResolveHeroBasicWeaponProfile();
+            if (wepProfile != null && wepProfile.IsRanged)
+                reach = Mathf.Max(reach, wepProfile.ReachMeters * 0.85f);
             bool around = _curHalfAngle >= 179f;
             bool hit = false;
             foreach (var s in AbyssSlimes)
@@ -515,14 +685,16 @@ namespace PlanetDiscover.Presentation.VaelMora
                     hit = true;
             }
             // parede de cristal rachada: só golpe pesado/stagger/explosão
-            if (!AbyssWall.Broken)
+            if (!AbyssWall.Broken && World != null && World.AbyssWallPieces != null)
                 foreach (var piece in World.AbyssWallPieces)
                 {
+                    if (piece == null) continue;
                     var lp = piece.transform.localPosition;
                     if (Mathf.Abs(lp.x - SwimX) < reach + 2f && Mathf.Abs(lp.y - SwimY) < 3f)
                     {
                         bool counted = AbyssWall.Hit(_atkHeavy ? BreakableCrystalWall.HitKind.Pesado : BreakableCrystalWall.HitKind.Leve);
-                        _hud.Toast(counted ? string.Format(Ui("vaelmora.ui.wall_hit"), AbyssWall.Hits, BreakableCrystalWall.HitsToBreak) : Ui("vaelmora.ui.wall"), 1.6f);
+                        _hud?.Toast(counted ? string.Format(Ui("vaelmora.ui.wall_hit"), AbyssWall.Hits, BreakableCrystalWall.HitsToBreak) : Ui("vaelmora.ui.wall"), 1.6f);
+                        EmitBubbles(piece.transform.position, new Color(0.55f, 0.95f, 1f, 0.85f), counted ? 24 : 10);
                         if (AbyssWall.Broken) BreakAbyssWall();
                         hit = true;
                         break;
@@ -536,12 +708,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     var cp = World.SlimeChamberCrystals[i].position - World.LabyrinthOrigin;
                     if ((new Vector2(cp.x, cp.y) - new Vector2(SwimX, SwimY)).magnitude > reach + 1.5f) continue;
                     if (Slime.Phase == GuardianPhase.MissaoDePaz)
-                    {
-                        bool ok = Slime.StrikeCrystal(i);
-                        _hud.Toast(ok ? Ui("vaelmora.ui.crystal_stable") : (Slime.IsCrystalStable(i) ? "" : Ui("vaelmora.ui.crystal_offphase")), 1.4f);
-                        if (ok) OverrideCrystalStable(i);
-                        if (Slime.IsResolved) OnSlimeResolved();
-                    }
+                        StrikeResonantCrystal(i);
                     hit = true;
                 }
                 if (Slime.Phase == GuardianPhase.Combate && GlobCombat != null)
@@ -549,37 +716,59 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (StrikeGlob(reach, HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef))) hit = true;
                     goto glob_done;
                 }
-                var sc = World.CosmicSlime.position - World.LabyrinthOrigin;
-                if ((new Vector2(sc.x, sc.y) - new Vector2(SwimX, SwimY)).magnitude < reach + 5.0f)
+                if (World.CosmicSlime != null)
                 {
-                    bool wasPeace = Slime.Phase != GuardianPhase.Combate;
-                    int dealtSlime = Slime.ApplyDamageToBody(HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef));
-                    if (dealtSlime > 0)
-                        FloatingDamageNumberSystem.Spawn(World.CosmicSlime.position + Vector3.up * 1.5f, dealtSlime, DamagePopupKind.Physical, _lastHitWasCrit);
-                    if (wasPeace)
+                    var sc = World.CosmicSlime.position - World.LabyrinthOrigin;
+                    if ((new Vector2(sc.x, sc.y) - new Vector2(SwimX, SwimY)).magnitude < reach + 5.0f)
                     {
-                        _hud.Banner(Ui("vaelmora.ui.slime_angry"), 2.5f);
-                        ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena5GlobGanancia12xLine, 5.5f);
-                        _slimeAtkCd = 2f;
+                        bool wasPeace = Slime.Phase != GuardianPhase.Combate;
+                        int dealtSlime = Slime.ApplyDamageToBody(HeroHitOn(VaelMoraCombatRules.SlimeLevel, VaelMoraCombatRules.SlimeDef));
+                        if (dealtSlime > 0)
+                            FloatingDamageNumberSystem.Spawn(World.CosmicSlime.position + Vector3.up * 1.5f, dealtSlime, DamagePopupKind.Physical, _lastHitWasCrit);
+                        if (wasPeace)
+                        {
+                            _hud?.Banner(Ui("vaelmora.ui.slime_angry"), 2.5f);
+                            ShowBossCombatSubtitle(VaelMoraDialogueCatalog.Cena5GlobGanancia12xLine, 5.5f);
+                            _slimeAtkCd = 2f;
+                        }
+                        if (Slime.IsResolved) OnSlimeResolved();
+                        hit = true;
                     }
-                    if (Slime.IsResolved) OnSlimeResolved();
-                    hit = true;
                 }
             }
             glob_done:
             if (hit)
             {
-                _audio.Play(_audio.DeepImpact, _atkHeavy ? 1f : 0.7f, _atkHeavy ? 0.75f : 0.9f);
+                _audio?.Play(_audio.DeepImpact, _atkHeavy ? 1f : 0.7f, _atkHeavy ? 0.75f : 0.9f);
                 if (_atkHeavy) _swim.OnHeavyHitLanded(); // knockback aquático: o atacante recua
             }
         }
 
+        private void StrikeResonantCrystal(int i)
+        {
+            if (i < 0 || i >= World.SlimeChamberCrystals.Count || Slime.Phase != GuardianPhase.MissaoDePaz) return;
+            bool ok = Slime.StrikeCrystal(i);
+            _hud?.Toast(ok ? Ui("vaelmora.ui.crystal_stable") : (Slime.IsCrystalStable(i) ? "" : Ui("vaelmora.ui.crystal_offphase")), 1.4f);
+            if (ok)
+            {
+                OverrideCrystalStable(i);
+                _audio?.Play(_audio.Chime, 0.65f, 1.2f);
+                EmitBubbles(World.SlimeChamberCrystals[i].position, new Color(0.32f, 0.96f, 1f, 0.9f), 26);
+            }
+            else if (!Slime.IsCrystalStable(i))
+            {
+                _audio?.Play(_audio.Deny, 0.45f, 1.0f);
+            }
+            if (Slime.IsResolved) OnSlimeResolved();
+        }
+
         private void BreakAbyssWall()
         {
-            foreach (var p in World.AbyssWallPieces) p.SetActive(false);
-            if (World.AbyssSecretFog != null) World.AbyssSecretFog.SetActive(false);
-            _audio.Play(_audio.DeepImpact, 1f, 0.6f);
-            _hud.Toast(Ui("vaelmora.ui.wall_broken"), 3f);
+            Progress.AbyssWallBroken = true;
+            ApplyAbyssWallBrokenVisuals();
+            SaveVaelMoraProgressToSession();
+            _audio?.Play(_audio.DeepImpact, 1f, 0.6f);
+            _hud?.Toast(Ui("vaelmora.ui.wall_broken"), 3f);
         }
 
         private void TickAbyssSlimes(float dt)
@@ -587,13 +776,17 @@ namespace PlanetDiscover.Presentation.VaelMora
             System.Func<float, float, float, float, bool> los = (x0, y0, x1, y1) =>
             {
                 var a = LabToWorld(x0, y0); var b = LabToWorld(x1, y1);
-                int n = Physics.RaycastNonAlloc(a, (b - a).normalized, _hits, (b - a).magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-                for (int i = 0; i < n; i++) if (_hits[i].collider.transform.IsChildOf(World.LabyrinthRoot)) return false;
+                var delta = b - a;
+                float dist = delta.magnitude;
+                if (dist <= 0.01f) return true;
+                int n = Physics.RaycastNonAlloc(a, delta / dist, _hits, dist, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < n; i++) if (IsSolidAbyssWallCollider(_hits[i].collider)) return false;
                 return true;
             };
             System.Func<float, float, float, float, bool> blocked = (x, y, dx, dy) => SolidAt(x + dx * 0.9f, y + dy * 0.9f);
             System.Func<float, float, bool> safe = InAnyAnchorAura;
             var spawned = new List<(Slime2DBrain brain, int depthBonus)>();
+            bool inAnyAcidCloud = false;
             foreach (var s in AbyssSlimes)
             {
                 var b = s.Brain;
@@ -609,7 +802,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (s.Rig != null) AnimateAbyssMob(s, was, dt);
                 else
                 {
-                    s.Go.SetActive(b.State != SlimeAiState.Morto);
+                    bool alive = b.State != SlimeAiState.Morto;
+                    s.Go.SetActive(alive);
+                    if (!alive && s.Label != null) s.Label.text = "";
                     if (b.State == SlimeAiState.Telegrafando || b.State == SlimeAiState.Contraindo) s.Go.transform.localScale = Vector3.one * (1f + 0.15f * Mathf.Sin(Time.time * 30f));
                     else s.Go.transform.localScale = Vector3.one;
                 }
@@ -626,19 +821,22 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         int effLv = EffectiveMobLevel(def, s.DepthLevelBonus);
                         s.Label.text = d < 12f ? $"{LocalizationCatalog.T(def.NamePt, def.NameEn, Lang)} · Nv.{effLv}  {b.Hp}/{b.MaxHp}" : "";
-                        s.Label.transform.rotation = _cam.transform.rotation;
+                        if (_cam != null) s.Label.transform.rotation = _cam.transform.rotation;
                     }
                 }
-                // nuvem ácida (Ácido Comum ao morrer, ~2,5 s) — concentrada: fere mesmo com a Pele de Névoa (dano reduzido)
+                // nuvem ácida (Ácido Comum ao morrer, ~2,5 s): respeita AcidCloudRules (imunidade da Pele de Névoa = 0 dano)
                 if (b.AcidCloudRemaining > 0f)
                 {
-                    if (s.Cloud == null) s.Cloud = VaelMoraVisuals.Prim(PrimitiveType.Sphere, "FX_AcidCloud", World.LabyrinthRoot, new Vector3(b.X, b.Y, 0f), Vector3.one * 4f, VaelMoraVisuals.Transparent("acid_cloud", new Color(0.4f, 1f, 0.3f, 0.35f), new Color(0.2f, 0.8f, 0.2f)), false);
+                    if (s.Cloud == null) s.Cloud = VaelMoraVisuals.Prim(PrimitiveType.Sphere, "FX_AcidCloud", World.LabyrinthRoot, new Vector3(b.X, b.Y, 0f), Vector3.one * 4f, VaelMoraVisuals.Transparent("acid_cloud", new Color(0.32f, 0.96f, 0.36f, 0.34f), new Color(0.18f, 0.85f, 0.24f)), false);
                     s.Cloud.SetActive(true);
-                    if ((new Vector2(b.X, b.Y) - new Vector2(SwimX, SwimY)).sqrMagnitude < 4f) { _heroHp -= Hazard(AcidCloudRules.DamagePerSecondFor(Progress.HasAcidImmunity)) * dt; if (_heroHp <= 0f) Die(Ui("vaelmora.ui.party_down")); }
+                    float pulse = 3.8f + 0.35f * Mathf.Sin(Time.time * 5.5f);
+                    s.Cloud.transform.localPosition = new Vector3(b.X, b.Y, 0f);
+                    s.Cloud.transform.localScale = new Vector3(pulse, pulse, 2.2f);
+                    if ((new Vector2(b.X, b.Y) - new Vector2(SwimX, SwimY)).sqrMagnitude < 4f) inAnyAcidCloud = true;
                 }
                 else if (s.Cloud != null) s.Cloud.SetActive(false);
                 // estilhaços (Espinho-Cristal): arcos de ANU bloqueiam
-                while (s.ShardGos.Count < b.Shards.Count) s.ShardGos.Add(VaelMoraVisuals.Prim(PrimitiveType.Cube, "FX_CrystalShard", World.LabyrinthRoot, Vector3.zero, new Vector3(0.6f, 0.15f, 0.15f), VaelMoraVisuals.Crystal("shard", new Color(0.6f, 0.9f, 1f), new Color(0.8f, 1.6f, 2f)), false));
+                while (s.ShardGos.Count < b.Shards.Count) s.ShardGos.Add(VaelMoraVisuals.Prim(PrimitiveType.Cube, "FX_CrystalShard", World.LabyrinthRoot, Vector3.zero, new Vector3(0.68f, 0.14f, 0.14f), VaelMoraVisuals.Crystal("shard", new Color(0.55f, 0.92f, 1f), new Color(0.75f, 1.5f, 2f)), false));
                 for (int i = 0; i < s.ShardGos.Count; i++)
                 {
                     bool on = i < b.Shards.Count;
@@ -650,6 +848,27 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (ShardBlocked(sh.X, sh.Y)) { sh.Dead = true; continue; }
                     if ((new Vector2(sh.X, sh.Y) - new Vector2(SwimX, SwimY)).sqrMagnitude < 0.6f && _swimInvulnT <= 0f) { sh.Dead = true; DamageHero(MobHitOnHero(def, 1.4f, s.DepthLevelBonus), LabToWorld(sh.X, sh.Y)); }
                 }
+            }
+            if (inAnyAcidCloud)
+            {
+                float dps = AcidCloudRules.DamagePerSecondFor(Progress.HasAcidImmunity);
+                if (dps > 0f && !DebugGodMode && _swimInvulnT <= 0f)
+                {
+                    _acidDotAccum += Hazard(dps) * dt;
+                    _acidDotCd -= dt;
+                    if (_acidDotCd <= 0f && _acidDotAccum >= 1f)
+                    {
+                        float dmg = _acidDotAccum;
+                        _acidDotAccum = 0f;
+                        _acidDotCd = 0.45f;
+                        DamageHero(dmg, LabToWorld(SwimX, SwimY));
+                    }
+                }
+            }
+            else
+            {
+                _acidDotAccum = 0f;
+                _acidDotCd = 0f;
             }
             foreach (var m in spawned) AddAbyssSlime(m.brain, m.depthBonus);
         }
@@ -698,9 +917,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             var cols = Physics.OverlapSphere(LabToWorld(x, y), 0.25f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
             foreach (var c in cols)
             {
-                if (!c.transform.IsChildOf(World.LabyrinthRoot)) continue;
-                if (c.isTrigger && c.name != "ArchCover_ShardBlocker") continue;
-                return true;
+                if (c == null || !c.transform.IsChildOf(World.LabyrinthRoot)) continue;
+                if (c.isTrigger) { if (c.name == "ArchCover_ShardBlocker") return true; continue; }
+                if (IsSolidAbyssWallCollider(c)) return true;
             }
             return false;
         }
@@ -721,21 +940,70 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void UpdateAbyssFocus()
         {
-            if (_interactables.Count == 0) _interactables.AddRange(World.GetComponentsInChildren<VaelMoraInteractable>(true));
+            if (_interactables.Count == 0 && World != null) _interactables.AddRange(World.GetComponentsInChildren<VaelMoraInteractable>(true));
             var hp = LabToWorld(SwimX, SwimY);
             VaelMoraInteractable best = null; float bestD = float.MaxValue;
             foreach (var it in _interactables)
             {
-                if (it == null || !it.gameObject.activeInHierarchy || !it.transform.IsChildOf(World.LabyrinthRoot)) continue;
+                if (it == null || !it.gameObject.activeInHierarchy || World == null || World.LabyrinthRoot == null || !it.transform.IsChildOf(World.LabyrinthRoot)) continue;
                 if (it.Kind == VmInteractKind.SlimeCrystal) continue;
                 float d = Vector2.Distance(new Vector2(hp.x, hp.y), new Vector2(it.transform.position.x, it.transform.position.y + 1.9f));
                 if (d < Mathf.Min(it.Radius, 3.2f) && d < bestD) { best = it; bestD = d; }
             }
             if (best != null && best.Kind == VmInteractKind.AbyssChest && best.Id == VaelMoraAbyssLabyrinth.Chests[2].Id && !AbyssWall.Broken) best = null;
             _abyssFocus = best;
+            _abyssPromptIsReturn = false;
+            _abyssPromptCrystalIndex = -1;
             string prompt = best != null ? PromptFor(best) : null;
-            if (prompt == null && _inBossChamber && Slime.Phase == GuardianPhase.MissaoDePaz) prompt = Ui("vaelmora.ui.slime_crystal_prompt");
-            _hud.ShowPrompt(prompt);
+            Vector3 promptPos = best != null ? best.transform.position + Vector3.up * 2.2f : hp + Vector3.up * 2.0f;
+
+            if (string.IsNullOrEmpty(prompt))
+            {
+                VaelMoraAbyssLabyrinth.EntrancePoint(out float enx, out float eny);
+                if ((new Vector2(enx, eny) - new Vector2(SwimX, SwimY)).magnitude < 3.2f)
+                {
+                    _abyssPromptIsReturn = true;
+                    prompt = "[F] " + Ui("vaelmora.ui.surface_return");
+                    promptPos = LabToWorld(enx, eny) + Vector3.up * 1.9f;
+                }
+                else if (_inBossChamber && Slime.Phase == GuardianPhase.MissaoDePaz && World != null)
+                {
+                    float bestCrysD = float.MaxValue;
+                    for (int i = 0; i < World.SlimeChamberCrystals.Count; i++)
+                    {
+                        if (Slime.IsCrystalStable(i)) continue;
+                        var cPos = World.SlimeChamberCrystals[i].position;
+                        float d = Vector2.Distance(new Vector2(hp.x, hp.y), new Vector2(cPos.x, cPos.y));
+                        if (d < 4.6f && d < bestCrysD) { bestCrysD = d; _abyssPromptCrystalIndex = i; promptPos = cPos + Vector3.up * 2.0f; }
+                    }
+                    prompt = Ui("vaelmora.ui.slime_crystal_prompt");
+                    if (_abyssPromptCrystalIndex < 0) promptPos = hp + Vector3.up * 2.2f;
+                }
+            }
+
+            _abyssPromptText = prompt;
+            _abyssPromptWorldPos = promptPos;
+            _hud?.ShowPrompt(prompt);
+        }
+
+        private bool TryTriggerAbyssFocusedInteract()
+        {
+            if (_abyssFocus != null)
+            {
+                HandleInteract(_abyssFocus);
+                return false;
+            }
+            if (_abyssPromptIsReturn)
+            {
+                ReturnToSurface();
+                return true;
+            }
+            if (_abyssPromptCrystalIndex >= 0 && _inBossChamber && Slime.Phase == GuardianPhase.MissaoDePaz)
+            {
+                StrikeResonantCrystal(_abyssPromptCrystalIndex);
+                return false;
+            }
+            return false;
         }
 
         private void UseAnchor(VaelMoraInteractable it)
@@ -746,8 +1014,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             Progress.LastAnchorId = it.Id;
             SaveVaelMoraProgressToSession();
             Session?.RememberCheckpointSnapshot("VaelMora_AbyssAnchor_" + it.Id);
-            _hud.Toast(Ui("vaelmora.ui.anchor"), 3f);
-            _audio.Play(_audio.Chime, 0.6f);
+            EmitBubbles(it.transform.position + Vector3.up * 1.4f, new Color(1f, 0.88f, 0.45f, 0.9f), 22);
+            _hud?.Toast(Ui("vaelmora.ui.anchor"), 3f);
+            _audio?.Play(_audio.Chime, 0.6f);
         }
 
         // ---------------------------------------------------------------- Glob, o Grande Comedor
@@ -761,34 +1030,19 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Slime.Phase == GuardianPhase.Combate) { TickGlobKing(dt); SyncGlobProjectiles(); return; } // Rei Glob (GUARDIANS_DESIGN §3)
             float pulse = Slime.InStableWindow ? 0.92f : 1.08f;
             World.CosmicSlime.localScale = Vector3.Lerp(World.CosmicSlime.localScale, new Vector3(10f, 8f, 8f) * pulse, 1f - Mathf.Exp(-10f * dt));
-            for (int i = 0; i < World.SlimeChamberCrystals.Count; i++)
-                if (!Slime.IsCrystalStable(i)) World.SlimeChamberCrystals[i].localScale = Vector3.one * (Slime.InStableWindow ? 1f : 1.15f);
-            if (Slime.Phase == GuardianPhase.Combate)
+            var gm = GlobModel;
+            if (gm != null && !gm.IsDead)
             {
-                // onda de bolhas ácidas a partir do núcleo — braçada (Shift) dá i-frames curtos
-                _slimeAtkCd -= dt;
-                if (_slimeWaveT < 0f && _slimeAtkCd <= 0f) { _slimeWaveT = 0f; _slimeHit = false; }
-                if (_slimeWaveT >= 0f)
-                {
-                    _slimeWaveT += dt;
-                    float front = _slimeWaveT / 1.8f * 22f;
-                    if (_slimeWaveFx == null) _slimeWaveFx = VaelMoraVisuals.Prim(PrimitiveType.Sphere, "FX_SlimeAcidWave", World.LabyrinthRoot, Vector3.zero, Vector3.one, VaelMoraVisuals.Fresnel("slime_wave", new Color(0.4f, 1f, 0.4f), 0.35f), false);
-                    _slimeWaveFx.SetActive(true);
-                    _slimeWaveFx.transform.position = World.CosmicSlime.position; _slimeWaveFx.transform.localScale = new Vector3(front * 2f, front * 2f, 1f);
-                    var sc = World.CosmicSlime.position - World.LabyrinthOrigin;
-                    float hd = (new Vector2(sc.x, sc.y) - new Vector2(SwimX, SwimY)).magnitude;
-                    if (!_slimeHit && Mathf.Abs(hd - front) < 1.2f && _swimInvulnT <= 0f) { _slimeHit = true; DamageHero(Hazard(260f), World.CosmicSlime.position); }
-                    if (front >= 22f) { _slimeWaveT = -1f; _slimeWaveFx.SetActive(false); _slimeAtkCd = 4f; }
-                }
-                _hud.SetProgress(Slime.Hp / (float)Slime.MaxHp, LocalizationCatalog.T("Glob, o Grande Comedor", "Glob, the Great Devourer", Lang));
-                // Valerius ataca o núcleo de perto (lite)
-                _valAtkCd -= dt;
-                if (_valAtkCd <= 0f) { _valAtkCd = 1.3f; Slime.ApplyDamageToBody(70); if (Slime.IsResolved) OnSlimeResolved(); }
+                float yaw = 180f + Mathf.Clamp((GL.x - (World.CosmicSlime.localPosition.x)) * 1.4f, -12f, 12f);
+                gm.transform.localRotation = Quaternion.Slerp(gm.transform.localRotation, Quaternion.Euler(0f, yaw, 0f), 1f - Mathf.Exp(-4f * dt));
             }
-            else _hud.SetProgress(Slime.StableCount / (float)CosmicSlimeEncounter.CrystalCount, Ui("vaelmora.ui.crystals_stable"));
+            for (int i = 0; i < World.SlimeChamberCrystals.Count; i++)
+            {
+                float targetScale = Slime.IsCrystalStable(i) ? 1f : (Slime.InStableWindow ? 1f : 1.15f);
+                World.SlimeChamberCrystals[i].localScale = Vector3.Lerp(World.SlimeChamberCrystals[i].localScale, Vector3.one * targetScale, 1f - Mathf.Exp(-10f * dt));
+            }
+            _hud?.SetProgress(Slime.StableCount / (float)CosmicSlimeEncounter.CrystalCount, Ui("vaelmora.ui.crystals_stable"));
         }
-
-        private bool _slimeHit;
 
         private void OnSlimeResolved()
         {
@@ -796,11 +1050,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_slimeWaveFx != null) _slimeWaveFx.SetActive(false);
             EndGlobCombat();
             SaveVaelMoraProgressToSession();
-            _hud.SetProgress(-1f, null);
-            System.Action finish = () => { _hud.Banner(Ui("vaelmora.ui.key3"), 3f); _returnT = 4f; _hud.Toast(Ui("vaelmora.ui.bubble_return"), 4f); RefreshWorldFromProgress(); };
+            _hud?.SetProgress(-1f, null);
+            System.Action finish = () => { _hud?.Banner(Ui("vaelmora.ui.key3"), 3f); _returnT = 4f; _hud?.Toast(Ui("vaelmora.ui.bubble_return"), 4f); RefreshWorldFromProgress(); };
             if (Slime.Outcome == GuardianOutcome.ConvencidoEmPaz)
             {
-                VaelMoraVisuals.OverrideMaterials(World.CosmicSlime.gameObject, VaelMoraVisuals.Fresnel("slime_calm", new Color(0.3f, 0.9f, 1f), 0.7f));
+                if (World.CosmicSlime != null)
+                    VaelMoraVisuals.OverrideMaterials(World.CosmicSlime.gameObject, VaelMoraVisuals.Fresnel("slime_calm", new Color(0.3f, 0.9f, 1f), 0.7f));
                 System.Action banquetDialogue = () => PlayScene(VaelMoraDialogueCatalog.Cena5Slime, true, finish);
                 // Banquete (rota pacífica): vídeo da entrega dos itens ao Glob antes das falas de desfecho. Derrota em combate não usa este vídeo.
                 if (Application.isPlaying && BossVideoHook.Exists(BossVideoHook.GlobDelivery))
@@ -809,7 +1064,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             else
             {
-                World.CosmicSlime.gameObject.SetActive(false);
+                if (World.CosmicSlime != null) World.CosmicSlime.gameObject.SetActive(false);
                 PlayLines(VaelMoraDialogueCatalog.Cena5GlobDerrotaLines, finish);
             }
         }

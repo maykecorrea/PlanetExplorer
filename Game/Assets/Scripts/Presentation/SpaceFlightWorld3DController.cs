@@ -97,6 +97,7 @@ namespace PlanetDiscover.Presentation
         private Material _litTemplate;
         private Material _transparentTemplate;
         private Material _lineMat;
+        private Material _orbitLineMat;
         private Material _additiveTrailMat;
         private Shader _realisticPlanetShader;
         private Shader _atmosphereShader;
@@ -128,6 +129,7 @@ namespace PlanetDiscover.Presentation
             if (_transparentTemplate == null) _transparentTemplate = _litTemplate;
 
             _lineMat = new Material(Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit"));
+            _orbitLineMat = CreateOrbitRibbonMaterial();
             _additiveTrailMat = CreateAdditiveTrailMaterial();
             _realisticPlanetShader = Resources.Load<Shader>("Shaders/Environment/PD_RealisticPlanet")
                                   ?? Shader.Find("PlanetDiscover/Environment/RealisticPlanet");
@@ -257,16 +259,33 @@ namespace PlanetDiscover.Presentation
                 RelocateSectorRoamersAroundShip(reviveDead: true);
                 RefreshConquestRings();
 
-                // Embarca a Frota de Batalha montada no Hangar ou inicia direto o Ato do Modo História Cósmico selecionado!
+                GameSettingsManager.EnsureLoaded();
+                bool willShowFirstFlightTutorial = Application.isPlaying && !GameSettingsManager.HasSeenSpaceFlightTutorial;
+
+                // Embarca a Frota de Batalha montada no Hangar ou inicia o Ato do Modo História Cósmico selecionado
+                // (se for o Ato 1 e o tutorial ainda vai abrir, aguarda o jogador fechar o tutorial antes da cutscene/missão!)
                 string pendingStoryAct = _session != null ? _session.PendingCosmicStoryActId : "";
-                if (string.IsNullOrWhiteSpace(pendingStoryAct) && _session?.Journey != null && _session.Journey.IsCosmicAct01Pending)
+                if (string.IsNullOrWhiteSpace(pendingStoryAct) && _session?.Journey != null)
                 {
-                    pendingStoryAct = CosmicStoryCampaignCatalog.Act1Id;
+                    if (_session.Journey.IsCosmicAct01Pending)
+                        pendingStoryAct = CosmicStoryCampaignCatalog.Act1Id;
+                    else if (_session.Journey.IsCosmicAct02Pending)
+                        pendingStoryAct = CosmicStoryCampaignCatalog.Act2Id;
                 }
                 if (!string.IsNullOrWhiteSpace(pendingStoryAct))
                 {
                     if (_session != null) _session.PendingCosmicStoryActId = "";
-                    StartCosmicStoryAct(pendingStoryAct);
+                    bool isAct1 = string.Equals(pendingStoryAct, CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase);
+                    if (isAct1 && willShowFirstFlightTutorial)
+                    {
+                        IsCosmicStoryBattleActive = false;
+                        ActiveCosmicStoryAct = null;
+                        QueueAct1AfterTutorial();
+                    }
+                    else
+                    {
+                        StartCosmicStoryAct(pendingStoryAct);
+                    }
                 }
                 else
                 {
@@ -278,18 +297,19 @@ namespace PlanetDiscover.Presentation
                 _pointerClickLatchedInFreeCursor = false;
                 _suppressMouseFireUntilRelease = false;
                 _allowMouseWeaponFire = true;
-                GameSettingsManager.EnsureLoaded();
-                bool willShowFirstFlightTutorial = Application.isPlaying && !GameSettingsManager.HasSeenSpaceFlightTutorial && !IsCosmicAct1IntroPaused;
-                ApplyJetFlightCursorLock(wantLocked: !IsCosmicAct1IntroPaused && !willShowFirstFlightTutorial && !GameCursorTheme.IsUiPointerRequired);
+                ApplyJetFlightCursorLock(wantLocked: !IsCosmicAct1IntroPaused && !IsAct1CutscenePlaying && !willShowFirstFlightTutorial && !GameCursorTheme.IsUiPointerRequired);
             }
             else
             {
                 if (IsInsideSecretPlanetSanctuary)
                     ExitSecretPlanetSanctuary();
                 IsCosmicAct1IntroPaused = false;
+                IsAct1CutscenePlaying = false;
+                _pendingAct1AfterTutorial = false;
                 _act1WaitingForModal = false;
                 _act1CameraSettleTimer = -1f;
                 _act1IntroOverlay?.HideAll();
+                DestroyMothershipDefenseDome();
                 CleanupWarpMaterializations();
                 _pointerClickLatchedInFreeCursor = false;
                 _suppressMouseFireUntilRelease = false;
@@ -1132,16 +1152,17 @@ namespace PlanetDiscover.Presentation
             var lr = lineGo.AddComponent<LineRenderer>();
             lr.useWorldSpace = false;
             lr.loop = true;
-            lr.widthMultiplier = Mathf.Lerp(0.55f, 2.40f, Mathf.Clamp01(body.SemiMajorAxis / 18000f)) * 3f;
-            lr.material = _lineMat;
+            lr.textureMode = LineTextureMode.Stretch;
+            lr.widthMultiplier = Mathf.Lerp(0.42f, 1.35f, Mathf.Clamp01(body.SemiMajorAxis / 18000f));
+            lr.material = _orbitLineMat ?? _lineMat;
 
             bool isFirstBase = string.Equals(body.BodyId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
             bool isConfederatedCapital = string.Equals(body.BodyId, PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId, StringComparison.OrdinalIgnoreCase);
             Color c = isConfederatedCapital
-                ? new Color(0.98f, 0.84f, 0.36f, 0.42f)
+                ? new Color(1.00f, 0.86f, 0.42f, 0.36f)
                 : isFirstBase
-                    ? new Color(1.00f, 0.82f, 0.26f, 0.34f)
-                    : new Color(0.28f, 0.62f, 0.94f, 0.16f);
+                    ? new Color(0.98f, 0.80f, 0.34f, 0.28f)
+                    : new Color(0.30f, 0.72f, 1.00f, 0.16f);
             lr.startColor = c;
             lr.endColor = c;
 
@@ -1282,11 +1303,12 @@ namespace PlanetDiscover.Presentation
             if (pr != null)
             {
                 pr.renderMode = ParticleSystemRenderMode.Billboard;
-                pr.sharedMaterial = SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+                pr.sharedMaterial = CreateCosmicParticleMaterial(mode: 0f, spikeStrength: 0.35f, coreBoost: 1.65f, flowSpeed: 0f, name: "AAA_DeepStarfieldMat")
+                                 ?? SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
                 pr.shadowCastingMode = ShadowCastingMode.Off;
                 pr.receiveShadows = false;
-                pr.minParticleSize = 0.0012f;
-                pr.maxParticleSize = 0.0075f;
+                pr.minParticleSize = 0.0014f;
+                pr.maxParticleSize = 0.0095f;
             }
 
             Color[] palette =
@@ -1496,13 +1518,12 @@ namespace PlanetDiscover.Presentation
             shipFill.range = 18f;
             shipFill.shadows = LightShadows.None;
 
-            // 4 Rastros de plasma iônico aditivos alinhados aos 4 bocais traseiros circulares reais de ship_cosmic_base.fbx
-            // (central superior, central inferior e naceles traseiras bombordo/boreste — zero fogo nas asas!)
+            // 4 Rastros de plasma iônico cósmico (shader VFX_SpaceCosmicParticle Mode 2 — zero quadrados/bordas duras!)
             if (_additiveTrailMat == null) _additiveTrailMat = CreateAdditiveTrailMaterial();
-            _shipTrail = CreateShipPlasmaTrail("IonPlasmaTrail_CenterUpper", _shipVisualPivot, CenterMainNozzleOffset + new Vector3(0f, 0f, -0.05f), 0.58f, 0.92f);
-            _shipTrailLower = CreateShipPlasmaTrail("IonPlasmaTrail_CenterLower", _shipVisualPivot, CenterLowerNozzleOffset + new Vector3(0f, 0f, -0.05f), 0.34f, 0.78f);
-            _shipTrailPort = CreateShipPlasmaTrail("IonPlasmaTrail_PortRear", _shipVisualPivot, PortRearNozzleOffset + new Vector3(0f, 0f, -0.05f), 0.50f, 0.85f);
-            _shipTrailStarboard = CreateShipPlasmaTrail("IonPlasmaTrail_StarboardRear", _shipVisualPivot, StarboardRearNozzleOffset + new Vector3(0f, 0f, -0.05f), 0.50f, 0.85f);
+            _shipTrail = CreateShipPlasmaTrail("IonPlasmaTrail_CenterUpper", _shipVisualPivot, CenterMainNozzleOffset + new Vector3(0f, 0f, -0.05f), 0.48f, 0.78f);
+            _shipTrailLower = CreateShipPlasmaTrail("IonPlasmaTrail_CenterLower", _shipVisualPivot, CenterLowerNozzleOffset + new Vector3(0f, 0f, -0.05f), 0.28f, 0.64f);
+            _shipTrailPort = CreateShipPlasmaTrail("IonPlasmaTrail_PortRear", _shipVisualPivot, PortRearNozzleOffset + new Vector3(0f, 0f, -0.05f), 0.40f, 0.72f);
+            _shipTrailStarboard = CreateShipPlasmaTrail("IonPlasmaTrail_StarboardRear", _shipVisualPivot, StarboardRearNozzleOffset + new Vector3(0f, 0f, -0.05f), 0.40f, 0.72f);
 
             // Luz traseira centralizada no conjunto dos 4 bocais propulsores
             var engLightGo = new GameObject("IonEngineLight");
@@ -1559,26 +1580,32 @@ namespace PlanetDiscover.Presentation
             // Enxame de Nanorrobôs Esmeralda da IA Regenerativa ([5] Regen AI Pulse)
             _regenNaniteVfx = CreateRegenNaniteSwarmSystem(_shipVisualPivot);
 
-            // Poeira espacial aditiva circular suave (zero quadrados brancos!)
+            // Poeira espacial cósmica ultra-fina (agulhas luminosas esticadas pela velocidade — zero quadrados brancos!)
             var dustGo = new GameObject("SpaceVelocityDust");
             dustGo.transform.SetParent(_shipRoot.transform, false);
             _spaceDustVfx = dustGo.AddComponent<ParticleSystem>();
             var main = _spaceDustVfx.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = 1.6f;
+            main.startLifetime = 1.45f;
             main.startSpeed = 0f;
-            main.startSize = 0.14f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.045f, 0.115f);
             main.maxParticles = 140;
-            main.startColor = new Color(0.68f, 0.90f, 1.00f, 0.55f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.66f, 0.90f, 1.00f, 0.42f),
+                new Color(0.96f, 0.88f, 0.68f, 0.28f));
             var em = _spaceDustVfx.emission;
-            em.rateOverTime = 55f;
+            em.rateOverTime = 48f;
             var sh = _spaceDustVfx.shape;
             sh.shapeType = ParticleSystemShapeType.Sphere;
-            sh.radius = 24f;
+            sh.radius = 28f;
             var pr = dustGo.GetComponent<ParticleSystemRenderer>();
             if (pr != null)
             {
-                pr.sharedMaterial = SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+                pr.renderMode = ParticleSystemRenderMode.Stretch;
+                pr.velocityScale = 0.015f;
+                pr.lengthScale = 1.8f;
+                pr.sharedMaterial = CreateCosmicParticleMaterial(mode: 1f, spikeStrength: 0f, coreBoost: 1.35f, flowSpeed: 2.0f, name: "AAA_SpaceDustMat")
+                                 ?? SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
                 pr.shadowCastingMode = ShadowCastingMode.Off;
                 pr.receiveShadows = false;
             }
@@ -1591,19 +1618,62 @@ namespace PlanetDiscover.Presentation
             trailGo.transform.localPosition = localPos;
             var tr = trailGo.AddComponent<TrailRenderer>();
             tr.time = duration;
-            tr.minVertexDistance = 0.25f;
+            tr.minVertexDistance = 0.22f;
             tr.startWidth = width;
-            tr.endWidth = 0.02f;
+            tr.endWidth = 0.01f;
+            tr.textureMode = LineTextureMode.Stretch;
+            tr.numCornerVertices = 4;
+            tr.numCapVertices = 4;
             tr.material = _additiveTrailMat ?? _lineMat;
             tr.shadowCastingMode = ShadowCastingMode.Off;
             tr.receiveShadows = false;
-            tr.startColor = new Color(0.18f, 0.90f, 1.00f, 0.78f);
-            tr.endColor = new Color(0.08f, 0.42f, 0.96f, 0.0f);
+            tr.startColor = new Color(0.18f, 0.90f, 1.00f, 0.85f);
+            tr.endColor = new Color(0.32f, 0.16f, 0.98f, 0.0f);
             return tr;
+        }
+
+        private static Material CreateCosmicParticleMaterial(float mode, float spikeStrength, float coreBoost, float flowSpeed, string name)
+        {
+            var sh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceCosmicParticle")
+                  ?? Shader.Find("PlanetDiscover/VFX/SpaceCosmicParticle");
+            if (sh == null) return null;
+            var mat = new Material(sh) { name = name };
+            mat.SetFloat("_Mode", mode);
+            mat.SetFloat("_UseTex", 0f);
+            mat.SetFloat("_SpikeStrength", spikeStrength);
+            mat.SetFloat("_CoreBoost", coreBoost);
+            mat.SetFloat("_FlowSpeed", flowSpeed);
+            mat.SetColor("_TintColor", Color.white);
+            mat.renderQueue = (int)RenderQueue.Transparent + 20;
+            return mat;
+        }
+
+        private Material CreateOrbitRibbonMaterial()
+        {
+            var sh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceOrbitRibbon")
+                  ?? Shader.Find("PlanetDiscover/VFX/SpaceOrbitRibbon");
+            if (sh != null)
+            {
+                var mat = new Material(sh) { name = "AAA_SpaceOrbitRibbonMat" };
+                mat.SetColor("_BaseColor", Color.white);
+                mat.SetFloat("_PulseSpeed", 0.42f);
+                mat.SetFloat("_PulseFreq", 6.0f);
+                mat.SetFloat("_CoreSharpness", 28.0f);
+                mat.renderQueue = (int)RenderQueue.Transparent - 10;
+                return mat;
+            }
+            return _lineMat;
         }
 
         private Material CreateAdditiveTrailMaterial()
         {
+            var cosmicRibbon = CreateCosmicParticleMaterial(mode: 2f, spikeStrength: 0f, coreBoost: 1.75f, flowSpeed: 3.8f, name: "AAA_IonPlasmaRibbonMat");
+            if (cosmicRibbon != null)
+            {
+                cosmicRibbon.renderQueue = (int)RenderQueue.Transparent + 18;
+                return cosmicRibbon;
+            }
+
             var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
                   ?? Shader.Find("Particles/Standard Unlit")
                   ?? Shader.Find("Sprites/Default");
@@ -1617,6 +1687,10 @@ namespace PlanetDiscover.Presentation
             mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
             mat.SetInt("_DstBlend", (int)BlendMode.One);
             mat.SetInt("_ZWrite", 0);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.EnableKeyword("_BLENDMODE_ADD");
+            mat.DisableKeyword("_ALPHATEST_ON");
             mat.renderQueue = (int)RenderQueue.Transparent + 18;
             return mat;
         }
@@ -1635,7 +1709,7 @@ namespace PlanetDiscover.Presentation
             m.simulationSpace = ParticleSystemSimulationSpace.Local;
             m.startLifetime = new ParticleSystem.MinMaxCurve(0.32f, 0.62f);
             m.startSpeed = new ParticleSystem.MinMaxCurve(55f, 95f);
-            m.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.28f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.16f);
             m.maxParticles = 680;
             m.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.56f, 0.96f, 1.00f, 0.92f),
@@ -1653,10 +1727,11 @@ namespace PlanetDiscover.Presentation
             var pr = go.GetComponent<ParticleSystemRenderer>();
             if (pr != null)
             {
-                pr.sharedMaterial = SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+                pr.sharedMaterial = CreateCosmicParticleMaterial(mode: 1f, spikeStrength: 0f, coreBoost: 2.0f, flowSpeed: 4.5f, name: "AAA_WarpStreakMat")
+                                 ?? SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
                 pr.renderMode = ParticleSystemRenderMode.Stretch;
                 pr.velocityScale = 0.065f;
-                pr.lengthScale = 3.2f;
+                pr.lengthScale = 3.8f;
                 pr.shadowCastingMode = ShadowCastingMode.Off;
                 pr.receiveShadows = false;
             }
@@ -1676,7 +1751,7 @@ namespace PlanetDiscover.Presentation
             m.simulationSpace = ParticleSystemSimulationSpace.Local;
             m.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.25f);
             m.startSpeed = new ParticleSystem.MinMaxCurve(1.1f, 2.6f);
-            m.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.34f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.24f);
             m.maxParticles = 160;
             m.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.22f, 1.00f, 0.68f, 0.95f),
@@ -1697,7 +1772,8 @@ namespace PlanetDiscover.Presentation
             var pr = go.GetComponent<ParticleSystemRenderer>();
             if (pr != null)
             {
-                pr.sharedMaterial = SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+                pr.sharedMaterial = CreateCosmicParticleMaterial(mode: 0f, spikeStrength: 0.40f, coreBoost: 1.9f, flowSpeed: 0f, name: "AAA_RegenNaniteMat")
+                                 ?? SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
                 pr.shadowCastingMode = ShadowCastingMode.Off;
                 pr.receiveShadows = false;
             }
@@ -1858,17 +1934,17 @@ namespace PlanetDiscover.Presentation
                 // Simulação 3D de Buraco de Minhoca + Túnel de Linhas Estelares em Pós-Combustão / Dobra Quântica
                 SyncWormholeSpacetimeVisuals(dt);
 
-                Color liveTrailStart = Color.Lerp(new Color(0.16f, 0.90f, 1.00f, 0.82f), new Color(1.00f, 0.78f, 0.24f, 0.95f), _thrusterBoostBlend);
-                Color liveTrailEnd = Color.Lerp(new Color(0.08f, 0.42f, 0.96f, 0.0f), new Color(0.86f, 0.34f, 0.96f, 0.0f), _thrusterBoostBlend);
+                Color liveTrailStart = Color.Lerp(new Color(0.20f, 0.94f, 1.00f, 0.88f), new Color(1.00f, 0.84f, 0.28f, 0.96f), _thrusterBoostBlend);
+                Color liveTrailEnd = Color.Lerp(new Color(0.38f, 0.18f, 1.00f, 0.0f), new Color(0.88f, 0.26f, 0.98f, 0.0f), _thrusterBoostBlend);
                 if (_shipEngineLight != null)
                 {
                     _shipEngineLight.intensity = 2.8f + throttle * 3.8f + _thrusterBoostBlend * 2.6f;
                     _shipEngineLight.color = Color.Lerp(new Color(0.18f, 0.88f, 1.00f), new Color(1.00f, 0.76f, 0.24f), _thrusterBoostBlend);
                 }
-                SyncTrailColor(_shipTrail, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.54f, 0.90f, _thrusterBoostBlend));
-                SyncTrailColor(_shipTrailLower, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.32f, 0.56f, _thrusterBoostBlend));
-                SyncTrailColor(_shipTrailPort, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.46f, 0.78f, _thrusterBoostBlend));
-                SyncTrailColor(_shipTrailStarboard, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.46f, 0.78f, _thrusterBoostBlend));
+                SyncTrailColor(_shipTrail, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.46f, 0.80f, _thrusterBoostBlend));
+                SyncTrailColor(_shipTrailLower, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.26f, 0.50f, _thrusterBoostBlend));
+                SyncTrailColor(_shipTrailPort, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.38f, 0.68f, _thrusterBoostBlend));
+                SyncTrailColor(_shipTrailStarboard, liveTrailStart, liveTrailEnd, Mathf.Lerp(0.38f, 0.68f, _thrusterBoostBlend));
 
                 float effectiveThrottle = Mathf.Clamp(0.42f + throttle + (ship.WarpActive ? 0.55f : 0f) + (CombatState.IsWarpSurgeActive ? 0.42f : 0f), 0.25f, 1.85f);
                 Vector3 shipWorldPos = _shipRoot.transform.position;
@@ -1962,8 +2038,9 @@ namespace PlanetDiscover.Presentation
             var lr = go.AddComponent<LineRenderer>();
             lr.useWorldSpace = false;
             lr.loop = true;
+            lr.textureMode = LineTextureMode.Stretch;
             lr.widthMultiplier = width;
-            lr.material = _lineMat;
+            lr.material = _orbitLineMat ?? _lineMat;
             lr.startColor = color;
             lr.endColor = color;
             int segs = radius > 200f ? 160 : 48; // t689u: anéis de acoplagem agora têm km de raio

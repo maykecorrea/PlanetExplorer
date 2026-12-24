@@ -23,9 +23,10 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsFalse(string.IsNullOrWhiteSpace(spec.AnimationClip), $"Skill {kv.Key} sem clipe de animação!");
                 // As 8 skills do Herdeiro de ANU espelham de propósito a skill-fonte (mesmo ícone/arte,
                 // ClassSkillBarAndCooldownSystem.ProtagonistSkillIconAliases) até ganharem VFX próprio — não é Ctrl+C/Ctrl+V.
-                if (PlanetDiscover.Core.Combat.ClassSkillBarAndCooldownSystem.ProtagonistSkillIconAliases.TryGetValue(kv.Key, out var aliasSrc))
+                if (PlanetDiscover.Core.Combat.ClassSkillBarAndCooldownSystem.ProtagonistSkillIconAliases.TryGetValue(kv.Key, out var aliasSrc)
+                    && all.TryGetValue(aliasSrc, out var aliasSpec))
                 {
-                    Assert.AreEqual(all[aliasSrc].VfxPattern, spec.VfxPattern, $"{kv.Key} deve espelhar a arte de {aliasSrc}");
+                    Assert.AreEqual(aliasSpec.VfxPattern, spec.VfxPattern, $"{kv.Key} deve espelhar a arte de {aliasSrc}");
                     continue;
                 }
                 Assert.IsFalse(seenPatterns.ContainsKey(spec.VfxPattern),

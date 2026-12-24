@@ -175,6 +175,7 @@ namespace PlanetDiscover.Presentation
             _ownedPropMaterials.Clear();
             _propMaterialCache.Clear();
             _propBatches.Clear();
+            ClearInstancedPropColliders();
         }
 
         private void OnBeginCameraRendering(ScriptableRenderContext ctx, Camera cam)

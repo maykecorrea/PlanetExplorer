@@ -50,6 +50,13 @@ namespace PlanetDiscover.Presentation
         {
             public float NormScale;
             public float MinLocalY;
+            public Bounds CombinedLocalBounds;
+            public bool HasCombinedBounds;
+            public Mesh CollisionMesh;
+            public bool UsesColMesh;
+            public bool UsesNonConvexColMesh;
+            public Matrix4x4 Part0LocalMatrix = Matrix4x4.identity;
+            public bool ColMeshMatchesRootSpace = true;
             public readonly List<PropMeshPart> Parts = new List<PropMeshPart>(2);
         }
 
@@ -67,10 +74,15 @@ namespace PlanetDiscover.Presentation
             public readonly List<PropInstancedChunk> Chunks = new List<PropInstancedChunk>();
         }
 
+        public const string InstancedCollidersRootName = "ZoneA_InstancedPropColliders";
+
         private readonly List<PropInstancedBatch> _propBatches = new List<PropInstancedBatch>();
         private readonly List<Material> _ownedPropMaterials = new List<Material>();
         private readonly Dictionary<string, Material> _propMaterialCache = new Dictionary<string, Material>(StringComparer.Ordinal);
         private readonly Plane[] _frustumPlanes = new Plane[6];
+        private GameObject _propCollidersRoot;
+
+        public int ActiveColliderCount { get; private set; }
 
         private static readonly PropCatalogEntry[] DesertLateralPool =
         {
@@ -254,10 +266,30 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void ClearInstancedPropColliders()
+        {
+            ActiveColliderCount = 0;
+            if (_propCollidersRoot != null)
+            {
+                SafeDestroy(_propCollidersRoot);
+                _propCollidersRoot = null;
+            }
+            Transform existing = transform.Find(InstancedCollidersRootName);
+            if (existing != null)
+                SafeDestroy(existing.gameObject);
+        }
+
         private void BuildInstancedClusteredProps(ZoneAPhase2LayoutPlan plan)
         {
             _propBatches.Clear();
+            ClearInstancedPropColliders();
             if (plan == null || plan.ScatteredProps.Count == 0) return;
+
+            var colRoot = new GameObject(InstancedCollidersRootName);
+            colRoot.transform.SetParent(transform, false);
+            _propCollidersRoot = colRoot;
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+            int createdCols = 0;
 
             var templates = new Dictionary<string, PropAssetTemplate>(StringComparer.Ordinal);
             // Agrupa matrizes por (AssetKey, partIndex, chunkKey)
@@ -282,6 +314,9 @@ namespace PlanetDiscover.Presentation
                 Matrix4x4 groundShift = Matrix4x4.Translate(new Vector3(0f, -tpl.MinLocalY, 0f));
                 Matrix4x4 propRootM = worldTrs * groundShift;
 
+                if (TryCreateInstancedPropCollider(colRoot.transform, spec.AssetKey, i, spec.Position, tpl, propRootM, obstacleLayer))
+                    createdCols++;
+
                 long chunkKey = ((long)Mathf.FloorToInt(spec.Position.x / PropChunkSize) << 32)
                               ^ (uint)Mathf.FloorToInt(spec.Position.z / PropChunkSize);
 
@@ -296,6 +331,8 @@ namespace PlanetDiscover.Presentation
                     list.Add((propRootM * tpl.Parts[p].LocalMatrix, spec.Position));
                 }
             }
+
+            ActiveColliderCount = createdCols;
 
             foreach (var kv in chunked)
             {
@@ -332,6 +369,106 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>
+        /// Cria o collider físico real 1:1 para cada prop espalhado por GPU Instancing (pedras, colunas,
+        /// pedras com espadas, cristais, estalagmites e tronco de árvores), seguindo exatamente o estilo de
+        /// <see cref="SolidWorldPropColliders"/> e a mesma matriz <paramref name="propRootM"/> do desenho.
+        /// </summary>
+        private static bool TryCreateInstancedPropCollider(
+            Transform parent,
+            string assetKey,
+            int index,
+            Vector3 rootBasePos,
+            PropAssetTemplate tpl,
+            Matrix4x4 propRootM,
+            int obstacleLayer)
+        {
+            if (parent == null || tpl == null || !tpl.HasCombinedBounds) return false;
+            Bounds wb = TransformBounds(propRootM, tpl.CombinedLocalBounds);
+            var cat = SolidWorldPropColliders.CategoryFor(assetKey, wb.size);
+            if (!SolidWorldPropColliders.IsSolidCategory(cat)) return false;
+
+            var go = new GameObject($"Phase2Col_{assetKey}_{index}");
+            go.transform.SetParent(parent, false);
+            if (obstacleLayer > 0) go.layer = obstacleLayer;
+
+            if (cat == SolidWorldPropColliders.PropCollisionCategory.SolidTree)
+            {
+                // Árvore: apenas 1 cápsula vertical ancorada na base do tronco (permite passar sob a copa mesmo em árvore inclinada).
+                float foot = Mathf.Max(wb.size.x, wb.size.z);
+                float radius = Mathf.Clamp(foot * 0.12f, 0.18f, 0.70f);
+                float height = Mathf.Max(wb.size.y * 0.60f, radius * 2f + 0.10f);
+                go.transform.position = new Vector3(rootBasePos.x, wb.min.y, rootBasePos.z);
+                go.transform.rotation = Quaternion.identity;
+                go.transform.localScale = Vector3.one;
+                var cap = go.AddComponent<CapsuleCollider>();
+                cap.direction = 1;
+                cap.radius = radius;
+                cap.height = height;
+                cap.center = new Vector3(0f, height * 0.5f, 0f);
+                return true;
+            }
+
+            if (tpl.UsesColMesh && tpl.CollisionMesh != null)
+            {
+                Matrix4x4 colM = tpl.ColMeshMatchesRootSpace ? propRootM : (propRootM * tpl.Part0LocalMatrix);
+                ApplyWorldMatrix(go.transform, colM);
+                var mc = go.AddComponent<MeshCollider>();
+                mc.sharedMesh = tpl.CollisionMesh;
+                mc.convex = !tpl.UsesNonConvexColMesh;
+                return true;
+            }
+
+            ApplyWorldMatrix(go.transform, propRootM);
+            Bounds lb = tpl.CombinedLocalBounds;
+            var style = SolidWorldPropColliders.StyleFor(assetKey);
+            if (style == SolidWorldPropColliders.ColliderStyle.Capsule)
+            {
+                float radius = Mathf.Max(0.05f, Mathf.Max(lb.size.x, lb.size.z) * 0.34f);
+                var cap = go.AddComponent<CapsuleCollider>();
+                cap.direction = 1;
+                cap.center = lb.center;
+                cap.height = Mathf.Max(lb.size.y, radius * 2f);
+                cap.radius = radius;
+                return true;
+            }
+
+            float shrink = cat == SolidWorldPropColliders.PropCollisionCategory.SolidStructure
+                ? 1f
+                : (cat == SolidWorldPropColliders.PropCollisionCategory.SolidCrystal ? 0.78f : 0.85f);
+            var box = go.AddComponent<BoxCollider>();
+            box.center = lb.center;
+            box.size = new Vector3(lb.size.x * shrink, lb.size.y, lb.size.z * shrink);
+            return true;
+        }
+
+        private static void ApplyWorldMatrix(Transform tr, Matrix4x4 m)
+        {
+            Vector3 c0 = m.GetColumn(0);
+            Vector3 c1 = m.GetColumn(1);
+            Vector3 c2 = m.GetColumn(2);
+            float sx = Mathf.Max(1e-4f, c0.magnitude);
+            float sy = Mathf.Max(1e-4f, c1.magnitude);
+            float sz = Mathf.Max(1e-4f, c2.magnitude);
+            tr.position = m.GetColumn(3);
+            tr.rotation = Quaternion.LookRotation(c2 / sz, c1 / sy);
+            tr.localScale = new Vector3(sx, sy, sz);
+        }
+
+        private static Bounds TransformBounds(Matrix4x4 m, Bounds lb)
+        {
+            Vector3 c = m.MultiplyPoint3x4(lb.center);
+            Vector3 e = lb.extents;
+            Vector3 ax = m.MultiplyVector(new Vector3(e.x, 0f, 0f));
+            Vector3 ay = m.MultiplyVector(new Vector3(0f, e.y, 0f));
+            Vector3 az = m.MultiplyVector(new Vector3(0f, 0f, e.z));
+            Vector3 ext = new Vector3(
+                Mathf.Abs(ax.x) + Mathf.Abs(ay.x) + Mathf.Abs(az.x),
+                Mathf.Abs(ax.y) + Mathf.Abs(ay.y) + Mathf.Abs(az.y),
+                Mathf.Abs(ax.z) + Mathf.Abs(ay.z) + Mathf.Abs(az.z));
+            return new Bounds(c, ext * 2f);
+        }
+
         private PropAssetTemplate ExtractAssetTemplate(string resourcePath, string assetKey, float targetBaseHeight)
         {
             var prefab = LoadCachedModel(resourcePath);
@@ -344,8 +481,9 @@ namespace PlanetDiscover.Presentation
             if (pbrMat == null) return null;
 
             var tpl = new PropAssetTemplate();
-            float minY = float.PositiveInfinity;
-            float maxY = float.NegativeInfinity;
+            Bounds combined = default;
+            bool anyBounds = false;
+            bool capturedPart0 = false;
 
             for (int i = 0; i < mfs.Length; i++)
             {
@@ -354,17 +492,15 @@ namespace PlanetDiscover.Presentation
                 Mesh mesh = mf.sharedMesh;
                 Matrix4x4 localM = ComputeRelativeMatrix(mf.transform, prefab.transform);
 
-                Bounds lb = mesh.bounds;
-                Vector3 c = lb.center;
-                Vector3 e = lb.extents;
-                for (int sx = -1; sx <= 1; sx += 2)
-                    for (int sy = -1; sy <= 1; sy += 2)
-                        for (int sz = -1; sz <= 1; sz += 2)
-                        {
-                            Vector3 p = localM.MultiplyPoint3x4(new Vector3(c.x + e.x * sx, c.y + e.y * sy, c.z + e.z * sz));
-                            if (p.y < minY) minY = p.y;
-                            if (p.y > maxY) maxY = p.y;
-                        }
+                if (!capturedPart0)
+                {
+                    tpl.Part0LocalMatrix = localM;
+                    capturedPart0 = true;
+                }
+
+                Bounds rootPartBounds = TransformBounds(localM, mesh.bounds);
+                if (!anyBounds) { combined = rootPartBounds; anyBounds = true; }
+                else combined.Encapsulate(rootPartBounds);
 
                 int subCount = Mathf.Max(1, mesh.subMeshCount);
                 for (int s = 0; s < subCount; s++)
@@ -379,10 +515,25 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            if (tpl.Parts.Count == 0) return null;
-            float measuredH = (maxY > minY) ? (maxY - minY) : 1.5f;
+            if (tpl.Parts.Count == 0 || !anyBounds) return null;
+            tpl.CombinedLocalBounds = combined;
+            tpl.HasCombinedBounds = true;
+            float measuredH = combined.size.y > 0.05f ? combined.size.y : 1.5f;
             tpl.NormScale = measuredH > 0.05f ? (targetBaseHeight / measuredH) : 1f;
-            tpl.MinLocalY = (!float.IsNaN(minY) && !float.IsInfinity(minY)) ? minY : 0f;
+            tpl.MinLocalY = (!float.IsNaN(combined.min.y) && !float.IsInfinity(combined.min.y)) ? combined.min.y : 0f;
+
+            var colStyle = SolidWorldPropColliders.StyleFor(assetKey);
+            if (SolidWorldPropColliders.UsesColMesh(assetKey) &&
+                SolidWorldPropColliders.TryLoadCollisionMesh(assetKey, out Mesh colMesh) &&
+                colMesh != null)
+            {
+                tpl.CollisionMesh = colMesh;
+                tpl.UsesColMesh = true;
+                tpl.UsesNonConvexColMesh = colStyle == SolidWorldPropColliders.ColliderStyle.MeshAccurate;
+                float rootErr = (colMesh.bounds.size - combined.size).sqrMagnitude;
+                float part0Err = (colMesh.bounds.size - tpl.Parts[0].Mesh.bounds.size).sqrMagnitude;
+                tpl.ColMeshMatchesRootSpace = rootErr <= part0Err + 1e-4f;
+            }
             return tpl;
         }
 

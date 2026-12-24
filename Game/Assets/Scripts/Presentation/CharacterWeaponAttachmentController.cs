@@ -402,7 +402,9 @@ namespace PlanetDiscover.Presentation
         /// <summary>Deixa a espada de lava com a mesma aparência/escala 1,15× do vídeo (idempotente).</summary>
         private void ApplyValeriusLavaLookIfNeeded()
         {
-            if (_rightHandWeapon == null || !IsValeriusProfile(_activeProfileId)) return;
+            if (_rightHandWeapon == null) return;
+            bool isValeriusSwordItem = string.Equals(_loadoutWeaponId, "wpn_leg_grao_arquiteto", StringComparison.OrdinalIgnoreCase);
+            if (!IsValeriusProfile(_activeProfileId) && !isValeriusSwordItem) return;
             if (_activeRightModelPath != NormalizeModelPath(ValeriusLavaBladeResourcePath)) return;
             if (_rightHandWeapon.GetComponent<LavaBladeLook>() != null) return;
             _rightHandWeapon.transform.localScale *= 1.15f;
@@ -415,7 +417,7 @@ namespace PlanetDiscover.Presentation
             out string offHandResourcePath,
             out bool dualWieldMainOnLeft)
         {
-            mainHandResourcePath = "Models/Weapons/wpn_leg_grao_arquiteto";
+            mainHandResourcePath = "Models/Weapons/wpn_t4_espada_2m";
             offHandResourcePath = null;
             dualWieldMainOnLeft = false;
 
@@ -429,14 +431,20 @@ namespace PlanetDiscover.Presentation
                 case "hero_prince_anu":
                 case "hero_male":
                 case "kael":
+                case "party_kael":
+                case "ally_kael_anu":
                     // Espada canônica do Kael: lâmina alada de borboleta (ESPADA PRINCIPAL.glb).
                     mainHandResourcePath = "Models/Weapons/wpn_kael_asa_borboleta";
                     return;
                 case "hero_princess_anu":
                 case "hero_female":
                 case "aelira":
-                    mainHandResourcePath = "Models/Weapons/void_greatsword";
-                    offHandResourcePath = "Models/Weapons/eq_ultra_escudo_nacar";
+                case "party_aelira":
+                case "ally_aelira_anu":
+                case "herdeiro_anu":
+                    // Espada do Destino + Escudo do Destino canônicos do ItemCatalog (Kael recebe override da lâmina-borboleta).
+                    mainHandResourcePath = "Models/Weapons/wpn_t4_espada_2m";
+                    offHandResourcePath = "Models/Weapons/eq_escudo_do_destino";
                     return;
 
                 // ===== 9 HERÓIS LENDÁRIOS (SUAS 9 ARMAS ÚNICAS TIER 6) =====
@@ -453,13 +461,9 @@ namespace PlanetDiscover.Presentation
                     return;
                 case "grao_arquiteto_lamina":
                 case "grao_arconte_lamina":
-                    // Relíquia lendária da CLASSE (item "Lâmina do Arquiteto Supremo"). O personagem Valerius Korr, porém,
-                    // sempre empunha a Espada de Lava canônica em runtime (ver ApplyLoadoutForUnit/ApplyLoadoutForProfile).
-                    mainHandResourcePath = "Models/Weapons/wpn_leg_grao_arquiteto";
-                    return;
                 case "valerius_korr":
                 case "party_valerius":
-                    // Arma canônica de Valerius Korr (vídeo de intro, Cenários A/B/C): Espada de Lava (void_greatsword + LavaBladeLook).
+                    // Arma canônica de Valerius Korr (vídeo de intro, Cenários A/B/C e item wpn_leg_grao_arquiteto): Espada de Fogo/Lava (void_greatsword + LavaBladeLook).
                     mainHandResourcePath = ValeriusLavaBladeResourcePath;
                     return;
                 case "engenheiro_balistico":
@@ -492,6 +496,8 @@ namespace PlanetDiscover.Presentation
                 case "gemeo_abissal":
                 case "selene_vaelor":
                 case "noxian_vaelor":
+                case "party_selene":
+                case "party_noxian":
                     mainHandResourcePath = "Models/Weapons/wpn_leg_gemeos";
                     return;
                 case "corsario_estelar":
@@ -794,11 +800,13 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // Valerius Korr tem UMA arma canônica (Espada de Lava do vídeo de intro). Sem arma equipada pelo jogador
-            // (e desde que não tenha sido explicitamente desequipada), o padrão da CLASSE não pode substituí-la.
+            // Valerius Korr tem UMA arma canônica (Espada de Fogo/Lava do vídeo de intro). Quando está sem arma
+            // ou com a espada única dele (wpn_leg_grao_arquiteto), garante sempre void_greatsword + LavaBladeLook
+            // (desde que não tenha sido explicitamente desequipada nem substituída por outra arma do jogador).
             bool unitIsValerius = unit != null && (IsValeriusProfile(unit.UnitId) || IsValeriusProfile(unit.ArcanaClassId));
-            if ((IsValeriusProfile(fallbackProfileId) || unitIsValerius)
-                && (unit == null || (!unit.WeaponManuallyUnequipped && string.IsNullOrEmpty(unit.EquippedWeaponId) && string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))))
+            bool holdsValeriusOwnSword = unit != null && string.Equals(unit.EquippedWeaponId, "wpn_leg_grao_arquiteto", StringComparison.OrdinalIgnoreCase);
+            bool valeriusUsesCanonicalEmpty = unit == null || (!unit.WeaponManuallyUnequipped && string.IsNullOrEmpty(unit.EquippedWeaponId) && string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId));
+            if ((IsValeriusProfile(fallbackProfileId) || unitIsValerius) && (valeriusUsesCanonicalEmpty || holdsValeriusOwnSword))
             {
                 activeProfileId = "party_valerius";
                 mainPath = ValeriusLavaBladeResourcePath;

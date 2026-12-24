@@ -198,6 +198,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public bool IsReady => _built && _backdrop != null && _backdrop.parent != null;
         public bool IsOpen => IsReady && _backdrop.style.display == DisplayStyle.Flex;
+        public event Action OnDishCooked;
         public bool IsResultModalOpen => _resultOverlay != null && _resultOverlay.parent != null;
         public bool HasResultParticleBackdropBuilt => _resultNebulaPrimary != null && _resultParticles.Count >= 70;
         public int ResultParticleCount => _resultParticles.Count;
@@ -1767,6 +1768,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 SfxBus.RaisePickup();
                 TriggerActionBurst(3);
+                OnDishCooked?.Invoke();
                 _onStatusToast?.Invoke(res.Message);
                 RefreshAll();
                 ShowCookResultModal(res, info);
@@ -1775,6 +1777,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 SfxBus.RaisePickup();
                 TriggerActionBurst(2);
+                OnDishCooked?.Invoke();
                 _onStatusToast?.Invoke(res.Message);
                 RefreshAll();
                 ShowCookResultModal(res, info);

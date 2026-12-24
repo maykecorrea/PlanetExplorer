@@ -42,6 +42,18 @@ namespace PlanetDiscover.Core.Monsters
         public const int CrystalBeetleMiniBossLevelBonus = 4;
         public const float CrystalBeetleCommonHeightMeters = 1.55f;
         public const float CrystalBeetleAlphaHeightMeters = 3.25f;
+        public const string CrystalBeetleBroodSpeciesId = "monster_besouro_cristal_filhote";
+        public const string CrystalBeetleBroodDisplayName = "Besouro de Cristal Filhote";
+        public const string CrystalBeetleBroodSocketPrefix = "Socket_Encounter_BeetleBrood_";
+        public const int CrystalBeetleBroodCount = 23;
+        public const int CrystalBeetleBroodMinLevel = 11;
+        public const int CrystalBeetleBroodMaxLevel = 15;
+        public const float CrystalBeetleBroodHeightMeters = 0.68f;
+        public const float CrystalBeetleBroodRadiusMeters = 0.44f;
+        public const float CrystalBeetleBroodHpMultiplier = 0.30f;
+        public const float CrystalBeetleBroodAtkMultiplier = 0.38f;
+        public const float CrystalBeetleBroodDefMultiplier = 0.45f;
+        public const float CrystalBeetleBroodMoveSpeed = 3.65f;
 
         // Escorpião de Cristal das Dunas (área externa da 1ª fase — Khar-Dûn Cenário A, modelo 8.zip otimizado)
         public const string CrystalScorpionAssetId = "monster_escorpiao_cristal";
@@ -130,6 +142,16 @@ namespace PlanetDiscover.Core.Monsters
                 || Has(socketOrSpecies, "besouro_cristal_alfa");
         }
 
+        /// <summary>Socket ou espécie dos filhotes menores do Besouro de Cristal Alfa (Lv. 11–15, bem mais fracos).</summary>
+        public static bool IsCrystalBeetleBroodSocketOrSpecies(string socketOrSpecies)
+        {
+            if (string.IsNullOrEmpty(socketOrSpecies)) return false;
+            return socketOrSpecies.StartsWith(CrystalBeetleBroodSocketPrefix, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(socketOrSpecies, CrystalBeetleBroodSpeciesId, StringComparison.OrdinalIgnoreCase)
+                || Has(socketOrSpecies, "BeetleBrood")
+                || Has(socketOrSpecies, "besouro_cristal_filhote");
+        }
+
         /// <summary>
         /// Visual que pode virar inimigo de socket. Aceita caranguejos, escaravelho general, besouros de cristal e monstros da Horda;
         /// recusa Boss, NPCs, props, placeholders, luzes e sockets.
@@ -147,6 +169,7 @@ namespace PlanetDiscover.Core.Monsters
         public static string ResolveEncounterSpecies(string suggestedAssetId, string sceneDefaultSpecies)
         {
             if (IsCrystalBeetleAlphaSocketOrSpecies(suggestedAssetId)) return CrystalBeetleAlphaSpeciesId;
+            if (IsCrystalBeetleBroodSocketOrSpecies(suggestedAssetId)) return CrystalBeetleBroodSpeciesId;
             if (IsCrystalBeetleName(suggestedAssetId)) return CrystalBeetleSpeciesId;
             if (IsCrystalScorpionName(suggestedAssetId)) return CrystalScorpionSpeciesId;
             if (IsScarabGeneralName(suggestedAssetId)) return ScarabGeneralSpeciesId;

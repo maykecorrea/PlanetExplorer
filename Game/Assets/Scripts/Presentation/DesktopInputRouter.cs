@@ -171,7 +171,7 @@ namespace PlanetDiscover.Presentation
                 return true;
 
             var kb = Keyboard.current;
-            if (kb != null && kb.rightCtrlKey.isPressed && GameInputBindings.GetKey(GameInputAction.Sprint) == Key.LeftCtrl)
+            if (kb != null && kb.rightShiftKey.isPressed && GameInputBindings.GetKey(GameInputAction.Sprint) == Key.LeftShift)
                 return true;
 
             var gp = Gamepad.current;

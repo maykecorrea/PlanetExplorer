@@ -171,6 +171,94 @@ namespace PlanetDiscover.Presentation
                 _chunks[t] = chunks;
             }
             PrepareShrubs();
+            EnsureSolidRockColliders(perType, keepOut);
+        }
+
+        public const string RockCollidersRootName = "ZA_Veg_RockColliders";
+        public const float SolidRockGroupMinScale = 0.72f;
+        private GameObject _rockCollidersRoot;
+
+        /// <summary>
+        /// Garante colliders leves para grupos de pedras grandes (tipos 10 e 11 — "Pedras A/B") desenhados
+        /// via GPU instancing. Capim, arbustos, gravetos, pedrinhas e ossadas permanecem 100% sem collider.
+        /// </summary>
+        public int EnsureSolidRockColliders()
+        {
+            if (Data == null || Types == null || Types.Length <= 10) return 0;
+            var perType = Decode(Data.bytes);
+            var keepOut = CollectCheckpointKeepOuts();
+            return EnsureSolidRockColliders(perType, keepOut);
+        }
+
+        private List<Vector4> CollectCheckpointKeepOuts()
+        {
+            var keepOut = new List<Vector4>();
+            foreach (var mono in FindObjectsByType<CheckpointMonolithVisual>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (mono == null || (gameObject.scene.IsValid() && mono.gameObject.scene != gameObject.scene)) continue;
+                var p = mono.transform.position;
+                keepOut.Add(new Vector4(p.x, p.z, CheckpointMonolithVisual.VegetationKeepOutRadius * CheckpointMonolithVisual.VegetationKeepOutRadius, 0f));
+            }
+            return keepOut;
+        }
+
+        private int EnsureSolidRockColliders(List<List<Instance>> perType, List<Vector4> keepOut)
+        {
+            if (perType == null || Types == null) return 0;
+            Transform existing = transform.Find(RockCollidersRootName);
+            if (_rockCollidersRoot != null && existing == _rockCollidersRoot.transform)
+                return _rockCollidersRoot.transform.childCount;
+            if (existing != null)
+            {
+                if (Application.isPlaying) Destroy(existing.gameObject);
+                else DestroyImmediate(existing.gameObject);
+            }
+
+            var root = new GameObject(RockCollidersRootName);
+            root.transform.SetParent(transform, false);
+            _rockCollidersRoot = root;
+            int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
+            int count = 0;
+
+            for (int t = 10; t <= 11 && t < Types.Length && t < perType.Count; t++)
+            {
+                var list = perType[t];
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var ins = list[i];
+                    if (ins.Scale < SolidRockGroupMinScale) continue;
+                    bool blocked = false;
+                    for (int k = 0; k < keepOut.Count && !blocked; k++)
+                    {
+                        float dx = ins.Pos.x - keepOut[k].x, dz = ins.Pos.z - keepOut[k].y;
+                        blocked = dx * dx + dz * dz < keepOut[k].z;
+                    }
+                    if (blocked) continue;
+
+                    Vector3 pos = new Vector3(
+                        ins.Pos.x,
+                        KharDunPhase1SkylineRules.LoweredOuterHeight(ins.Pos.x, ins.Pos.z, ins.Pos.y) - 0.05f,
+                        ins.Pos.z);
+                    float tx = Mathf.Clamp(ins.TiltX, -10f, 10f);
+                    float tz = Mathf.Clamp(ins.TiltZ, -10f, 10f);
+
+                    var go = new GameObject($"RockGroupCol_{t}_{i}");
+                    go.transform.SetParent(root.transform, false);
+                    go.transform.position = pos;
+                    go.transform.rotation = Quaternion.Euler(tx, ins.Yaw, tz);
+                    go.transform.localScale = Vector3.one * ins.Scale;
+                    if (obstacleLayer > 0) go.layer = obstacleLayer;
+
+                    // Corpo central da pedra (r=0,38..0,50 m no gerador MakeRockGroup); satélites rasteiros ficam pisáveis.
+                    var cap = go.AddComponent<CapsuleCollider>();
+                    cap.direction = 1;
+                    cap.radius = 0.42f;
+                    cap.height = 0.78f;
+                    cap.center = new Vector3(0f, 0.25f, 0f);
+                    count++;
+                }
+            }
+            return count;
         }
 
         // ------------------------------------------------------------------ desenho

@@ -739,9 +739,7 @@ namespace PlanetDiscover.Presentation.Dream
                     _dreamTargetEcho = null;
                     _dreamAutoHuntChain = false;
                 }
-                sprint = DesktopInputRouter.IsSprintHeld()
-                         || GameInputBindings.IsHeld(GameInputAction.SprintDodge)
-                         || (kb != null && kb.leftShiftKey.isPressed);
+                sprint = DesktopInputRouter.IsSprintHeld();
             }
 
             TickDreamAutoAttackToggle(dt, talking || keysBlocked); // t812u

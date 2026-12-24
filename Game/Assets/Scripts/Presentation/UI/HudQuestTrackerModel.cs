@@ -305,29 +305,41 @@ namespace PlanetDiscover.Presentation.UI
                 return entry;
             }
 
-            // Missão Principal da Nave-Mãe (Passo 4): Explorar os 4 Módulos (5 etapas)
+            // Missão Principal da Nave-Mãe (Passo 4): Tutorial dos 4 Módulos (5 etapas -> sair da nave inicia Ato II)
             if (phase1Completed && session.Journey != null && session.Journey.IsMotherShipExploreQuestActive)
             {
                 entry.SourceId = "mothership_explore_4_modules";
                 entry.CategoryTag = "HISTÓRIA · NAVE-MÃE";
-                entry.Title = "Nave-Mãe: Explorar os 4 Módulos";
+                entry.Title = "Nave-Mãe: Tutorial dos Módulos";
                 entry.Current = session.Journey.MotherShipExploreCompletedCount;
                 entry.Required = 5;
                 entry.Objective = session.Journey.GetMotherShipExploreQuestObjectivePt();
                 return entry;
             }
 
-            // Passo 5: Nave-Mãe concluída -> Chegar ao 2º Planeta (Vael-Mora)
+            // Ato II do Cosmos (após sair da Nave-Mãe, antes de revelar o Planeta 2: Vael-Mora)
             bool chapter02Completed = session.Journey != null && session.Journey.Chapter02Completed;
-            if (phase1Completed && !chapter02Completed && session.Journey != null && session.Journey.Planet2Discovered
+            if (phase1Completed && !chapter02Completed && session.Journey != null && session.Journey.IsCosmicAct02Pending)
+            {
+                entry.SourceId = "cosmic_act02_cathedral_blockade";
+                entry.CategoryTag = "HISTÓRIA · ATO II COSMOS";
+                entry.Title = "Ato II do Cosmos: Catedral Relâmpago";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "Vença o Ato II no Espaço 3D ([K] Campanha Cósmica) para revelar o Planeta 2 (Vael-Mora) no Atlas Estelar!";
+                return entry;
+            }
+
+            // Passo 5: Ato II concluído -> Chegar ao 2º Planeta (Vael-Mora)
+            if (phase1Completed && !chapter02Completed && session.Journey != null && session.Journey.IsStoryPlanetUnlockedByCosmicAct(PlayerJourneyProgressState.Planet2VaelMoraId)
                 && string.IsNullOrWhiteSpace(session.VaelMoraProgressSerialized))
             {
                 entry.SourceId = "travel_to_planet2_vaelmora";
                 entry.CategoryTag = "HISTÓRIA · CAP. II";
-                entry.Title = "Chegar ao 2º Planeta: Vael-Mora";
+                entry.Title = "Chegar ao 2o Planeta: Vael-Mora";
                 entry.Current = 0;
                 entry.Required = 1;
-                entry.Objective = "Vael-Mora foi revelado no Radar! Navegue no espaço e pouse no 2º Planeta para buscar o 2º Cristal do Destino.";
+                entry.Objective = "Vael-Mora foi revelado no Atlas Estelar! Pouse para iniciar imediatamente a missão do 2o Cristal do Destino.";
                 return entry;
             }
 
@@ -340,7 +352,7 @@ namespace PlanetDiscover.Presentation.UI
                 entry.Title = "Terra Nova: Batalha de Esquadrão";
                 entry.Current = 0;
                 entry.Required = 1;
-                entry.Objective = "2º Cristal do Destino obtido! Terra Nova foi revelada no Radar — voe até lá para iniciar a conquista!";
+                entry.Objective = "2o Cristal obtido! Terra Nova está no Atlas Estelar — ou decole da Nave-Mãe para o Ato III do Cosmos!";
                 return entry;
             }
             if (!chapter02Completed && !string.IsNullOrWhiteSpace(session.VaelMoraProgressSerialized))
@@ -355,6 +367,32 @@ namespace PlanetDiscover.Presentation.UI
                     entry.Required = 3;
                     entry.Objective = vm.GetChronologicalObjectiveSummaryPt();
                     return entry;
+                }
+            }
+
+            if (session.Journey != null && session.Journey.IsDwarfForgeMissionActive)
+            {
+                session.Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
+                entry.SourceId = "post_ch2_dwarf_shop_forge";
+                entry.CategoryTag = "MISSÃO DA NAVE";
+                entry.Required = 3;
+                switch (session.Journey.DwarfForgeMission)
+                {
+                    case DwarfForgeMissionStage.OpenDwarfItemShop:
+                        entry.Title = "OFICINA DO ANÃO";
+                        entry.Objective = "No menu do Anão, clique em '1o · VENDA & COMPRA DE ITENS' para conhecer o Shopping.";
+                        entry.Current = 1;
+                        return entry;
+                    case DwarfForgeMissionStage.GoToForgeAndLearn:
+                        entry.Title = "FORJA DO ANÃO";
+                        entry.Objective = "Avance para a FORJA (+0 -> +11) do Anão para encantar armas, runas e desmontar.";
+                        entry.Current = 2;
+                        return entry;
+                    default:
+                        entry.Title = "OFICINA DO ANÃO";
+                        entry.Objective = "Na Nave-Mãe (Deck 2 — Sala de Máquinas), fale com o Anão [F] e abra o Shopping.";
+                        entry.Current = 0;
+                        return entry;
                 }
             }
 
@@ -373,6 +411,26 @@ namespace PlanetDiscover.Presentation.UI
                     return entry;
                 }
             }
+            if (chapter02Completed && !chapter03Completed && session.Journey != null && session.Journey.IsCosmicAct03Pending)
+            {
+                entry.SourceId = "cosmic_act03_aetherion_siege";
+                entry.CategoryTag = "HISTÓRIA · ATO III COSMOS";
+                entry.Title = "Ato III do Cosmos: Assalto a Aetherion";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "Saia da Nave-Mãe (ou abra [K] no espaço) e vença o Ato III para revelar Ferrum-IX (Cap. III)!";
+                return entry;
+            }
+            if (chapter02Completed && !chapter03Completed && session.Journey != null && session.Journey.CosmicAct03Completed)
+            {
+                entry.SourceId = "travel_to_planet3_ferrum";
+                entry.CategoryTag = "HISTÓRIA · CAP. III";
+                entry.Title = "Chegar ao 3o Planeta: Ferrum-IX";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "Ferrum-IX foi revelado no Atlas Estelar! Pouse para iniciar a missão do 3o Cristal.";
+                return entry;
+            }
 
             bool chapter04Completed = session.Journey != null && session.Journey.Chapter04Completed;
             if (!chapter04Completed && !string.IsNullOrWhiteSpace(session.NoZeroProgressSerialized))
@@ -388,6 +446,26 @@ namespace PlanetDiscover.Presentation.UI
                     entry.Objective = nz.GetChronologicalObjectiveSummaryPt();
                     return entry;
                 }
+            }
+            if (chapter03Completed && !chapter04Completed && session.Journey != null && session.Journey.IsCosmicAct04Pending)
+            {
+                entry.SourceId = "cosmic_act04_leviathan_horizon";
+                entry.CategoryTag = "HISTÓRIA · ATO IV COSMOS";
+                entry.Title = "Ato IV do Cosmos: Horizonte do Leviatã";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "Saia da Nave-Mãe (ou abra [K] no espaço) e vença o Ato IV para revelar Nó-Zero (Cap. IV)!";
+                return entry;
+            }
+            if (chapter03Completed && !chapter04Completed && session.Journey != null && session.Journey.CosmicAct04Completed)
+            {
+                entry.SourceId = "travel_to_planet4_nozero";
+                entry.CategoryTag = "HISTÓRIA · CAP. IV";
+                entry.Title = "Chegar ao 4o Planeta: Nó-Zero";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "Nó-Zero foi revelado no Atlas Estelar! Pouse para iniciar a missão do 4o Cristal.";
+                return entry;
             }
 
             bool chapter05Completed = session.Journey != null && session.Journey.Chapter05Completed;
@@ -405,6 +483,26 @@ namespace PlanetDiscover.Presentation.UI
                     return entry;
                 }
             }
+            if (chapter04Completed && !chapter05Completed && session.Journey != null && session.Journey.IsCosmicAct05Pending)
+            {
+                entry.SourceId = "cosmic_act05_planetary_ark_defense";
+                entry.CategoryTag = "HISTÓRIA · ATO V COSMOS";
+                entry.Title = "Ato V do Cosmos: Defesa da Arca";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "Saia da Nave-Mãe (ou abra [K] no espaço) e vença o Ato V para revelar Miragem de Vidro (Cap. V)!";
+                return entry;
+            }
+            if (chapter04Completed && !chapter05Completed && session.Journey != null && session.Journey.CosmicAct05Completed)
+            {
+                entry.SourceId = "travel_to_planet5_miragem";
+                entry.CategoryTag = "HISTÓRIA · CAP. V";
+                entry.Title = "Chegar ao 5o Planeta: Miragem de Vidro";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "Miragem de Vidro foi revelada no Atlas Estelar! Pouse para iniciar a missão do 5o Cristal.";
+                return entry;
+            }
 
             bool chapter06Completed = session.Journey != null && session.Journey.Chapter06Completed;
             if (!chapter06Completed && !string.IsNullOrWhiteSpace(session.SelvaVyrProgressSerialized))
@@ -421,31 +519,25 @@ namespace PlanetDiscover.Presentation.UI
                     return entry;
                 }
             }
-
-            if (session.Journey != null && session.Journey.IsDwarfForgeMissionActive)
+            if (chapter05Completed && !chapter06Completed && session.Journey != null && session.Journey.IsCosmicAct06Pending)
             {
-                session.Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
-                entry.SourceId = "post_ch2_dwarf_shop_forge";
-                entry.CategoryTag = "MISSÃO DA NAVE";
-                entry.Required = 3;
-                switch (session.Journey.DwarfForgeMission)
-                {
-                    case DwarfForgeMissionStage.OpenDwarfItemShop:
-                        entry.Title = "OFICINA DO ANÃO";
-                        entry.Objective = "No menu do Anão, clique em '1º · VENDA & COMPRA DE ITENS' para conhecer o Shopping.";
-                        entry.Current = 1;
-                        return entry;
-                    case DwarfForgeMissionStage.GoToForgeAndLearn:
-                        entry.Title = "FORJA DO ANÃO";
-                        entry.Objective = "Avance para a FORJA (+0 → +11) do Anão para encantar armas, runas e desmontar.";
-                        entry.Current = 2;
-                        return entry;
-                    default:
-                        entry.Title = "OFICINA DO ANÃO";
-                        entry.Objective = "Na Nave-Mãe (Deck 2 — Sala de Máquinas), fale com o Anão [F] e abra o Shopping.";
-                        entry.Current = 0;
-                        return entry;
-                }
+                entry.SourceId = "cosmic_act06_world_eater_twilight";
+                entry.CategoryTag = "HISTÓRIA · ATO VI COSMOS";
+                entry.Title = "Ato VI do Cosmos: Devorador de Mundos";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "Saia da Nave-Mãe (ou abra [K] no espaço) e vença o Ato VI para revelar Selva de Vyr (Cap. VI)!";
+                return entry;
+            }
+            if (chapter05Completed && !chapter06Completed && session.Journey != null && session.Journey.CosmicAct06Completed)
+            {
+                entry.SourceId = "travel_to_planet6_selvavyr";
+                entry.CategoryTag = "HISTÓRIA · CAP. VI";
+                entry.Title = "Chegar ao 6o Planeta: Selva de Vyr";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "Selva de Vyr foi revelada no Atlas Estelar! Pouse para iniciar a missão do 6o Cristal.";
+                return entry;
             }
 
             var ch = session.MainStory != null ? MainStoryChroniclesCatalog.GetCurrentChapter(session.MainStory) : null;

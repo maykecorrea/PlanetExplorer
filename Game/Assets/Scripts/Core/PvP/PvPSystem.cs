@@ -210,7 +210,7 @@ namespace PlanetDiscover.Core.PvP
                 EquippedArmorId = src.EquippedArmorId,
                 UnlockedSkillIds = new List<string>(src.UnlockedSkillIds),
                 SkillRanks = src.SkillRanks != null
-                    ? src.SkillRanks.ConvertAll(r => new SkillRankEntry { SkillId = r.SkillId, Rank = r.Rank })
+                    ? src.SkillRanks.ConvertAll(r => new SkillRankEntry { SkillId = r.SkillId, Rank = r.Rank, IsTranscended = r.IsTranscended })
                     : new List<SkillRankEntry>(),
                 JobProgress = new List<JobProgressEntry>(src.JobProgress),
                 BonusFlatAtk = src.BonusFlatAtk,

@@ -99,6 +99,99 @@ namespace PlanetDiscover.Presentation.Party
         }
 
         /// <summary>
+        /// Instancia qualquer membro ativo da party (Kael/Aelira, Avatar customizado, Valerius ou outro aliado)
+        /// como ator 3D de mundo, aplicando modelo, perfil, altura, armadura modular (quando aplicável) e arma real equipada.
+        /// </summary>
+        public static GameObject SpawnRuntimeSquadMember(
+            PlanetDiscover.Core.Combat.CombatUnitState unit,
+            PlanetDiscover.Core.Characters.AvatarCustomizationData avatar,
+            PlanetDiscover.Core.Items.WeaponEnchantProgressState weaponEnchants,
+            bool fallbackHeroIsFemale,
+            Vector3 position,
+            float yawDegrees,
+            Transform parent,
+            float fallbackGroundY,
+            out float footOffsetY,
+            Transform ignoreOther = null)
+        {
+            footOffsetY = 0f;
+            if (unit == null) return null;
+
+            bool isCanonicalAlly = PartyLeaderSwitchRules.IsCanonicalAllyUnit(unit, out bool allyFemale);
+            bool isMainHero = PartyLeaderSwitchRules.IsProtagonistUnit(unit);
+            bool isCustomAvatar = CharacterActionProfileCatalog.IsCustomAvatarUnit(unit, avatar, isMainHero);
+            bool isValerius = (!string.IsNullOrEmpty(unit.UnitId) && unit.UnitId.IndexOf("valerius", StringComparison.OrdinalIgnoreCase) >= 0)
+                || string.Equals(unit.BaseLineageId, PartyCompanionIds.ValeriusLegendaryId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(unit.ArcanaClassId, PartyCompanionIds.ValeriusLegendaryId, StringComparison.OrdinalIgnoreCase);
+
+            CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                unit, avatar, isMainHero: isMainHero, isFemaleHero: isCanonicalAlly ? allyFemale : fallbackHeroIsFemale,
+                out string model, out string profile);
+
+            bool unitIsFemale;
+            float targetHeight;
+            string objectName;
+            if (isCanonicalAlly)
+            {
+                unitIsFemale = allyFemale;
+                targetHeight = unitIsFemale ? HeroRuntimeSpawnAndLocomotion.DefaultFemaleHeightMeters : HeroRuntimeSpawnAndLocomotion.DefaultMaleHeightMeters;
+                objectName = HeroRuntimeSpawnAndLocomotion.RuntimeProtagonistPartnerName;
+            }
+            else if (isCustomAvatar)
+            {
+                string preset = !string.IsNullOrWhiteSpace(unit.BodyPresetId)
+                    ? unit.BodyPresetId
+                    : (avatar != null ? avatar.BodyPresetId : null);
+                unitIsFemale = !string.IsNullOrEmpty(preset)
+                    ? preset.StartsWith("F", StringComparison.OrdinalIgnoreCase)
+                    : (avatar != null ? avatar.IsFemale : fallbackHeroIsFemale);
+                targetHeight = unitIsFemale ? 1.72f : 1.82f;
+                objectName = HeroRuntimeSpawnAndLocomotion.RuntimeAvatarPartnerName;
+            }
+            else if (isValerius)
+            {
+                unitIsFemale = false;
+                targetHeight = HeroRuntimeSpawnAndLocomotion.DefaultPartnerHeightMeters;
+                objectName = HeroRuntimeSpawnAndLocomotion.RuntimeValeriusPartnerName;
+            }
+            else
+            {
+                unitIsFemale = CharacterIdlePersonalityCatalog.IsFemaleCharacterId(profile)
+                    || CharacterIdlePersonalityCatalog.IsFemaleCharacterId(model);
+                targetHeight = unitIsFemale ? HeroRuntimeSpawnAndLocomotion.DefaultFemaleHeightMeters : HeroRuntimeSpawnAndLocomotion.DefaultMaleHeightMeters;
+                objectName = "Runtime_Partner_" + (string.IsNullOrWhiteSpace(unit.UnitId) ? "Ally" : unit.UnitId);
+            }
+
+            var go = HeroRuntimeSpawnAndLocomotion.SpawnRuntimePartnerActor(
+                model,
+                objectName,
+                position,
+                yawDegrees,
+                parent,
+                profile,
+                fallbackGroundY,
+                out footOffsetY,
+                ignoreOther,
+                targetHeight);
+            if (go == null) return null;
+
+            if (isCustomAvatar)
+            {
+                HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(
+                    go, unit, avatar, sourceModelResourcePath: model);
+            }
+
+            var wpn = go.GetComponent<CharacterWeaponAttachmentController>()
+                ?? go.AddComponent<CharacterWeaponAttachmentController>();
+            wpn.ApplyLoadoutForUnit(unit, profile, weaponEnchants);
+
+            footOffsetY = HeroRuntimeSpawnAndLocomotion.ComputeFootOffsetY(go.transform);
+            float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(go.transform.position, fallbackGroundY, go.transform, ignoreOther);
+            go.transform.position = new Vector3(go.transform.position.x, groundY + footOffsetY, go.transform.position.z);
+            return go;
+        }
+
+        /// <summary>
         /// Instancia o protagonista oficial (Kael/Aelira) como ator de mundo, com o modelo/perfil canônico dele
         /// (Hero_Male_Base/Hero_Female_Base + hero_prince_anu/hero_princess_anu).
         /// </summary>
@@ -112,22 +205,8 @@ namespace PlanetDiscover.Presentation.Party
             out float footOffsetY,
             Transform ignoreOther = null)
         {
-            footOffsetY = 0f;
-            if (unit == null) return null;
             PartyLeaderSwitchRules.IsCanonicalAllyUnit(unit, out bool female);
-            CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
-                unit, avatar, isMainHero: false, isFemaleHero: female, out string model, out string profile);
-            return HeroRuntimeSpawnAndLocomotion.SpawnRuntimePartnerActor(
-                model,
-                HeroRuntimeSpawnAndLocomotion.RuntimeProtagonistPartnerName,
-                position,
-                yawDegrees,
-                parent,
-                profile,
-                fallbackGroundY,
-                out footOffsetY,
-                ignoreOther,
-                female ? HeroRuntimeSpawnAndLocomotion.DefaultFemaleHeightMeters : HeroRuntimeSpawnAndLocomotion.DefaultMaleHeightMeters);
+            return SpawnRuntimeSquadMember(unit, avatar, null, female, position, yawDegrees, parent, fallbackGroundY, out footOffsetY, ignoreOther);
         }
 
         public static GameObject SpawnRuntimeValerius(

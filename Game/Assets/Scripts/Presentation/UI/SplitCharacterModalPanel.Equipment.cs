@@ -1224,7 +1224,7 @@ namespace PlanetDiscover.Presentation.UI
                 SetBorderColor(card.style, def.RarityTier >= EquipmentRarityTier.Legendary ? tierColor : EquipSubtleBorder);
                 SetBorderRadius(card.style, 7f);
 
-                card.Add(BuildMiniEquipIcon(itemId, def, 44f));
+                card.Add(BuildMiniEquipIcon(itemId, def, 44f, showCompareArrow: true, compareSlot: drawerTargetSlot));
 
                 var info = new VisualElement();
                 info.style.flexGrow = 1; info.style.flexShrink = 1; info.style.minWidth = 0;
@@ -1943,7 +1943,7 @@ namespace PlanetDiscover.Presentation.UI
             return box;
         }
 
-        private VisualElement BuildMiniEquipIcon(string itemId, ItemDefinition def, float size)
+        private VisualElement BuildMiniEquipIcon(string itemId, ItemDefinition def, float size, bool showCompareArrow = false, EquipmentSlot compareSlot = EquipmentSlot.None)
         {
             var box = new VisualElement();
             box.style.width = size;
@@ -1969,6 +1969,10 @@ namespace PlanetDiscover.Presentation.UI
                 img.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
                 img.pickingMode = PickingMode.Ignore;
                 box.Add(img);
+            }
+            if (showCompareArrow)
+            {
+                TryAttachEquipComparisonArrow(box, def, _unit, isLargeTile: false, compareSlot: compareSlot, compactOverlay: true);
             }
             return box;
         }

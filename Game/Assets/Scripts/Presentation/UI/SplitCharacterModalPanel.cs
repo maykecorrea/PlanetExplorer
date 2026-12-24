@@ -113,6 +113,9 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _itemContextMenu;
         private Vector2 _itemContextLastPointerPos;
         private Color _itemContextAccent = CosmicTheme.Cyan;
+        private VisualElement _modalHeader;
+        private Label _modalHeaderTitle;
+        private Button _modalHeaderCloseBtn;
         private VisualElement _headerWeightChip;
         private Label _headerWeightLabel;
         private VisualElement _headerSovereignsChip;
@@ -583,21 +586,42 @@ namespace PlanetDiscover.Presentation.UI
             header.AddToClassList("pd-panel-header");
             header.style.flexDirection = FlexDirection.Row;
             header.style.alignItems = Align.Center;
+            header.style.flexShrink = 0;
+            header.style.minHeight = 46f;
+            header.style.paddingTop = 6f;
+            header.style.paddingBottom = 8f;
+            header.style.marginBottom = 8f;
+            header.style.overflow = Overflow.Visible;
+            _modalHeader = header;
 
             var title = new Label("FICHA / INVENTÁRIO");
             title.AddToClassList("pd-title");
+            title.AddToClassList(PDDesignSystem.TypoFixedClass);
             title.style.fontSize = 20;
             title.style.flexGrow = 0;
             title.style.flexShrink = 0;
+            title.style.marginTop = 0;
+            title.style.marginBottom = 0;
+            title.style.paddingTop = 0;
+            title.style.paddingBottom = 0;
             title.style.marginRight = CosmicTheme.Space16;
             title.style.whiteSpace = WhiteSpace.NoWrap;
-            title.style.overflow = Overflow.Hidden;
+            title.style.unityTextAlign = TextAnchor.MiddleLeft;
+            title.style.alignSelf = Align.Center;
+            title.style.overflow = Overflow.Visible;
+            _modalHeaderTitle = title;
 
             var headerStatsRow = new VisualElement { name = "character_header_stats" };
             headerStatsRow.style.flexDirection = FlexDirection.Row;
+            headerStatsRow.style.flexWrap = Wrap.Wrap;
             headerStatsRow.style.alignItems = Align.Center;
+            headerStatsRow.style.alignContent = Align.Center;
+            headerStatsRow.style.justifyContent = Justify.FlexStart;
             headerStatsRow.style.flexGrow = 1;
             headerStatsRow.style.flexShrink = 1;
+            headerStatsRow.style.minWidth = 0;
+            headerStatsRow.style.marginRight = 8f;
+            headerStatsRow.style.overflow = Overflow.Visible;
 
             _headerWeightChip = BuildHeaderWeightChip(out _headerWeightLabel);
             _headerSovereignsChip = BuildHeaderSovereignsChip(out _headerSovereignsLabel);
@@ -618,7 +642,20 @@ namespace PlanetDiscover.Presentation.UI
 
             var closeBtn = new Button(() => Close()) { text = "FECHAR (ESC)" };
             closeBtn.AddToClassList("pd-btn-secondary");
+            closeBtn.AddToClassList(PDDesignSystem.TypoFixedClass);
             closeBtn.style.flexShrink = 0;
+            closeBtn.style.minHeight = 32f;
+            closeBtn.style.paddingTop = 5f;
+            closeBtn.style.paddingBottom = 5f;
+            closeBtn.style.paddingLeft = 12f;
+            closeBtn.style.paddingRight = 12f;
+            closeBtn.style.marginTop = 2f;
+            closeBtn.style.marginBottom = 2f;
+            closeBtn.style.marginLeft = 4f;
+            closeBtn.style.marginRight = 0f;
+            closeBtn.style.whiteSpace = WhiteSpace.NoWrap;
+            closeBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _modalHeaderCloseBtn = closeBtn;
 
             header.Add(title);
             header.Add(headerStatsRow);
@@ -669,6 +706,7 @@ namespace PlanetDiscover.Presentation.UI
             split.style.flexDirection = FlexDirection.Row;
             split.style.flexGrow = 1;
             split.style.flexShrink = 1;
+            split.style.flexBasis = 0;
             split.style.minHeight = 0;
 
             _leftContentContainer = new VisualElement();
@@ -754,6 +792,109 @@ namespace PlanetDiscover.Presentation.UI
             }
             ApplyHeroStageSquareSize(stageSize);
             ApplyInventoryCellSizeFromLayout(screenWidth, screenHeight);
+            ApplyHeaderAndTabsResponsiveMetrics(screenWidth);
+        }
+
+        private void ApplyHeaderAndTabsResponsiveMetrics(float screenWidth)
+        {
+            bool ultraCompact = screenWidth < 1520f;
+            bool compact = screenWidth < 1760f;
+
+            if (_modalHeader != null)
+            {
+                _modalHeader.style.minHeight = ultraCompact ? 42f : (compact ? 44f : 48f);
+                _modalHeader.style.paddingTop = ultraCompact ? 4f : 6f;
+                _modalHeader.style.paddingBottom = ultraCompact ? 6f : 8f;
+                _modalHeader.style.paddingLeft = ultraCompact ? 6f : 8f;
+                _modalHeader.style.paddingRight = ultraCompact ? 6f : 8f;
+                _modalHeader.style.marginBottom = ultraCompact ? 6f : 8f;
+            }
+            if (_modalHeaderTitle != null)
+            {
+                _modalHeaderTitle.style.fontSize = ultraCompact ? 16f : (compact ? 17.5f : 20f);
+                _modalHeaderTitle.style.marginRight = ultraCompact ? 10f : (compact ? 12f : CosmicTheme.Space16);
+            }
+            if (_modalHeaderCloseBtn != null)
+            {
+                _modalHeaderCloseBtn.style.fontSize = ultraCompact ? 11.5f : (compact ? 12f : 13f);
+                _modalHeaderCloseBtn.style.minHeight = ultraCompact ? 28f : (compact ? 30f : 32f);
+                _modalHeaderCloseBtn.style.paddingLeft = _modalHeaderCloseBtn.style.paddingRight = ultraCompact ? 10f : 12f;
+                _modalHeaderCloseBtn.style.paddingTop = _modalHeaderCloseBtn.style.paddingBottom = ultraCompact ? 4f : 5f;
+            }
+
+            float chipFont = ultraCompact ? 11.5f : (compact ? 12f : 13.5f);
+            float chipIcon = ultraCompact ? 18f : (compact ? 19f : 22f);
+            float chipPadL = compact ? 6f : 8f;
+            float chipPadR = compact ? 8f : 10f;
+            float chipPadV = compact ? 3f : 4f;
+            float chipGapR = compact ? 6f : 8f;
+            float iconGapR = compact ? 5f : 7f;
+
+            ApplyHeaderChipMetrics(_headerWeightChip, _headerWeightLabel, "header_weight_icon", chipFont, chipIcon, chipPadL, chipPadR, chipPadV, chipGapR, iconGapR);
+            ApplyHeaderChipMetrics(_headerSovereignsChip, _headerSovereignsLabel, "header_sovereigns_icon", chipFont, chipIcon, chipPadL, chipPadR, chipPadV, chipGapR, iconGapR);
+            ApplyHeaderChipMetrics(_headerOrganicChip, _headerOrganicLabel, "header_organic_icon", chipFont, chipIcon, chipPadL, chipPadR, chipPadV, chipGapR, iconGapR);
+            ApplyHeaderChipMetrics(_headerMineralsChip, _headerMineralsLabel, "header_minerals_icon", chipFont, chipIcon, chipPadL, chipPadR, chipPadV, chipGapR, iconGapR);
+            ApplyHeaderChipMetrics(_headerCrystalsChip, _headerCrystalsLabel, "header_crystals_icon", chipFont, chipIcon, chipPadL, chipPadR, chipPadV, chipGapR, iconGapR);
+            ApplyHeaderChipMetrics(_headerSkillSpentChip, _headerSkillSpentLabel, null, chipFont, 0f, chipPadR, chipPadR, chipPadV, chipGapR, 0f);
+            ApplyHeaderChipMetrics(_headerSkillJpChip, _headerSkillJpLabel, null, chipFont, 0f, chipPadR, chipPadR, chipPadV, chipGapR, 0f);
+
+            float tabIcon = ultraCompact ? 30f : (compact ? 36f : TabIconSize);
+            float tabFont = ultraCompact ? 11.5f : (compact ? 13f : TabLabelFontSize);
+            float tabSubFont = ultraCompact ? 8.5f : (compact ? 9.5f : 10f);
+            float tabIconGap = ultraCompact ? 4f : (compact ? 5f : 7f);
+            float tabPadH = ultraCompact ? 3f : (compact ? 4f : 6f);
+            foreach (var kvp in _tabButtons)
+            {
+                var btn = kvp.Value;
+                if (btn == null) continue;
+                btn.style.paddingLeft = btn.style.paddingRight = tabPadH;
+                var iconWrap = btn.Q("character_tab_icon_wrap");
+                if (iconWrap != null)
+                {
+                    iconWrap.style.width = tabIcon;
+                    iconWrap.style.height = tabIcon;
+                    iconWrap.style.marginRight = tabIconGap;
+                }
+                var lbl = btn.Q<Label>("character_tab_label");
+                if (lbl != null) lbl.style.fontSize = tabFont;
+                var sub = btn.Q<Label>("character_tab_subtitle");
+                if (sub != null) sub.style.fontSize = tabSubFont;
+            }
+        }
+
+        private static void ApplyHeaderChipMetrics(
+            VisualElement chip,
+            Label label,
+            string iconName,
+            float fontSize,
+            float iconSize,
+            float padL,
+            float padR,
+            float padV,
+            float marginRight,
+            float iconGap)
+        {
+            if (chip == null) return;
+            chip.style.flexShrink = 0;
+            chip.style.marginLeft = 0f;
+            chip.style.marginRight = marginRight;
+            chip.style.marginTop = 2f;
+            chip.style.marginBottom = 2f;
+            chip.style.paddingLeft = padL;
+            chip.style.paddingRight = padR;
+            chip.style.paddingTop = padV;
+            chip.style.paddingBottom = padV;
+            if (label != null) label.style.fontSize = fontSize;
+            if (!string.IsNullOrEmpty(iconName) && iconSize > 0f)
+            {
+                var icon = chip.Q(iconName);
+                if (icon != null)
+                {
+                    icon.style.width = iconSize;
+                    icon.style.height = iconSize;
+                    icon.style.marginRight = iconGap;
+                }
+            }
         }
 
         private void UpdateHeroStageSizeForCurrentTab()
@@ -1760,7 +1901,8 @@ namespace PlanetDiscover.Presentation.UI
         /// True apenas quando a habilidade tiver sido transcendida (reservado para a mecânica de Transcendência;
         /// até lá, mesmo habilidades 5/5 ou capstones usam a borda simples azul).
         /// </summary>
-        public static bool IsSkillNodeTranscended(CombatUnitState unit, SkillTreeNodeDefinition node) => false;
+        public static bool IsSkillNodeTranscended(CombatUnitState unit, SkillTreeNodeDefinition node)
+            => unit != null && node != null && unit.IsSkillTranscended(node.SkillId);
 
         /// <summary>
         /// Resolve a moldura PNG do nó da Árvore de Habilidades:
@@ -1936,6 +2078,7 @@ namespace PlanetDiscover.Presentation.UI
             tabScroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
             tabScroll.style.flexGrow = 1;
             tabScroll.style.flexShrink = 1;
+            tabScroll.style.flexBasis = 0;
             tabScroll.style.minHeight = 0;
             tabScroll.contentContainer.style.height = Length.Percent(100);
             tabScroll.contentContainer.style.flexDirection = FlexDirection.Column;
@@ -1960,7 +2103,8 @@ namespace PlanetDiscover.Presentation.UI
             var treeScroll = new ScrollView(ScrollViewMode.Vertical) { name = "skill_tree_scroll" };
             treeScroll.style.flexGrow = 1;
             treeScroll.style.flexShrink = 1;
-            treeScroll.style.minHeight = 320;
+            treeScroll.style.flexBasis = 0;
+            treeScroll.style.minHeight = 180;
             treeScroll.verticalScrollerVisibility = ScrollerVisibility.AlwaysVisible;
             treeScroll.horizontalScrollerVisibility = ScrollerVisibility.Auto;
             treeScroll.mouseWheelScrollSize = 72f;
@@ -2698,6 +2842,180 @@ namespace PlanetDiscover.Presentation.UI
             int newRank = Mathf.Min(node.MaxRank, oldRank + 1);
             if (oldRank >= node.MaxRank) return;
             ShowSkillLevelUpModal(node, oldRank, newRank);
+        }
+
+        /// <summary>
+        /// Modal cósmico de confirmação para Ascensão Lendária (100.000 JP + 25.000.000 SOB).
+        /// Nada é gasto até o jogador confirmar; ao confirmar, ativa o Modo Lendário e a borda dourada.
+        /// </summary>
+        public void ShowSkillAscensionConfirmModal(SkillTreeNodeDefinition node)
+        {
+            if (node == null || _unit == null || _overlay == null) return;
+            var existing = _overlay.Q<VisualElement>("skill_ascension_confirm_backdrop");
+            existing?.RemoveFromHierarchy();
+
+            var leg = SkillLegendaryAscensionCatalog.GetProfile(node.SkillId);
+            var session = ResolveSession();
+            var inv = session != null ? session.Inventory : null;
+
+            var backdrop = new VisualElement { name = "skill_ascension_confirm_backdrop" };
+            backdrop.pickingMode = PickingMode.Position;
+            backdrop.style.position = Position.Absolute;
+            backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
+            backdrop.style.justifyContent = Justify.Center;
+            backdrop.style.alignItems = Align.Center;
+            backdrop.style.backgroundColor = new Color(0.01f, 0.016f, 0.045f, 0.80f);
+            backdrop.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.target == backdrop)
+                {
+                    evt.StopPropagation();
+                    backdrop.RemoveFromHierarchy();
+                }
+            });
+
+            var card = new VisualElement { name = "skill_ascension_confirm_modal" };
+            card.pickingMode = PickingMode.Position;
+            card.style.flexDirection = FlexDirection.Column;
+            card.style.alignItems = Align.Center;
+            card.style.width = 480;
+            card.style.maxWidth = Length.Percent(92);
+            card.style.paddingTop = 22;
+            card.style.paddingBottom = 20;
+            card.style.paddingLeft = 24;
+            card.style.paddingRight = 24;
+            card.style.backgroundColor = new Color(0.04f, 0.055f, 0.12f, 0.98f);
+            SetBorderWidth(card.style, 2f);
+            SetBorderColor(card.style, new Color(1f, 0.84f, 0.34f, 0.92f));
+            SetBorderRadius(card.style, 12f);
+
+            var crownTex = Resources.Load<Texture2D>(SkillAscensionConstants.CrownIconResourcePath);
+            if (crownTex != null)
+            {
+                var crown = new VisualElement { pickingMode = PickingMode.Ignore };
+                crown.style.width = 64;
+                crown.style.height = 64;
+                crown.style.marginBottom = 8;
+                crown.style.backgroundImage = new StyleBackground(crownTex);
+                crown.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                card.Add(crown);
+            }
+
+            var header = new Label("ASCENSÃO AO MODO LENDÁRIO");
+            header.style.fontSize = 11f;
+            header.style.letterSpacing = 1.6f;
+            header.style.unityFontStyleAndWeight = FontStyle.Bold;
+            header.style.color = CosmicTheme.Gold;
+            header.style.marginBottom = 4;
+            card.Add(header);
+
+            var titleLbl = new Label(leg != null ? leg.LegendaryTitlePt : SkillTreeSystem.GetLocalizedSkillTitle(node, UiLang));
+            titleLbl.style.fontSize = 18f;
+            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            titleLbl.style.color = Color.white;
+            titleLbl.style.whiteSpace = WhiteSpace.Normal;
+            titleLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            titleLbl.style.marginBottom = 6;
+            card.Add(titleLbl);
+
+            if (leg != null)
+            {
+                var effLbl = new Label(leg.EffectSummaryPt);
+                effLbl.style.fontSize = 12.5f;
+                effLbl.style.color = new Color(0.86f, 0.93f, 1f);
+                effLbl.style.whiteSpace = WhiteSpace.Normal;
+                effLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                effLbl.style.marginBottom = 10;
+                card.Add(effLbl);
+            }
+
+            var bonusBox = new Label("+65% Dano Final · -18% Recarga · -15% Custo MP\n+2 Estágios Cinematográficos · Borda Dourada Permanente");
+            bonusBox.style.fontSize = 12f;
+            bonusBox.style.unityFontStyleAndWeight = FontStyle.Bold;
+            bonusBox.style.color = new Color(0.45f, 0.98f, 0.78f);
+            bonusBox.style.unityTextAlign = TextAnchor.MiddleCenter;
+            bonusBox.style.whiteSpace = WhiteSpace.Normal;
+            bonusBox.style.paddingLeft = bonusBox.style.paddingRight = 12;
+            bonusBox.style.paddingTop = bonusBox.style.paddingBottom = 8;
+            bonusBox.style.marginBottom = 12;
+            bonusBox.style.backgroundColor = new Color(0.03f, 0.11f, 0.13f, 0.92f);
+            SetBorderWidth(bonusBox.style, 1f);
+            SetBorderColor(bonusBox.style, new Color(0.28f, 0.85f, 0.66f, 0.52f));
+            SetBorderRadius(bonusBox.style, 8f);
+            card.Add(bonusBox);
+
+            var costLbl = new Label($"Custo: {SkillAscensionConstants.RequiredJp.ToString("N0", PtBr)} JP  +  {SkillAscensionConstants.RequiredSovereigns.ToString("N0", PtBr)} Soberanos");
+            costLbl.style.fontSize = 13.5f;
+            costLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            costLbl.style.color = CosmicTheme.Gold;
+            costLbl.style.marginBottom = 14;
+            card.Add(costLbl);
+
+            var btnRow = new VisualElement();
+            btnRow.style.flexDirection = FlexDirection.Row;
+            btnRow.style.justifyContent = Justify.Center;
+            btnRow.style.alignItems = Align.Center;
+
+            var cancelBtn = new Button(() => backdrop.RemoveFromHierarchy()) { name = "skill_ascend_cancel_btn", text = "CANCELAR" };
+            cancelBtn.style.minWidth = 128;
+            cancelBtn.style.minHeight = 38;
+            cancelBtn.style.marginRight = 12;
+            cancelBtn.style.fontSize = 13f;
+            cancelBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            cancelBtn.style.color = CosmicTheme.TextMuted;
+            cancelBtn.style.backgroundColor = new Color(0.09f, 0.12f, 0.20f, 0.95f);
+            SetBorderWidth(cancelBtn.style, 1.2f);
+            SetBorderColor(cancelBtn.style, new Color(0.45f, 0.56f, 0.72f, 0.58f));
+            SetBorderRadius(cancelBtn.style, 8f);
+
+            var confirmBtn = new Button(() =>
+            {
+                bool ok;
+                string msg;
+                if (session != null && !string.IsNullOrEmpty(_unit.UnitId) && session.FindRosterUnit(_unit.UnitId) != null)
+                {
+                    var res = session.AscendUnitSkill(_unit.UnitId, node.SkillId);
+                    ok = res != null && res.Ok;
+                    msg = res != null ? res.Message : "";
+                    if (ok)
+                    {
+                        var rosterUnit = session.FindRosterUnit(_unit.UnitId);
+                        if (rosterUnit != null && !ReferenceEquals(rosterUnit, _unit))
+                            _unit = rosterUnit;
+                    }
+                }
+                else
+                {
+                    ok = SkillTreeSystem.TryAscendSkill(_unit, inv, node.SkillId, UiLang, out msg);
+                }
+
+                backdrop.RemoveFromHierarchy();
+                if (ok)
+                {
+                    TriggerQuickSkillNodeBurst(node, success: true, isMaxOrCapstone: true);
+                    _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 3.0f);
+                }
+                else
+                {
+                    _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                }
+                RefreshActiveTabContent();
+            }) { name = "skill_ascend_confirm_btn", text = "CONFIRMAR ASCENSÃO" };
+            confirmBtn.style.minWidth = 186;
+            confirmBtn.style.minHeight = 38;
+            confirmBtn.style.fontSize = 13f;
+            confirmBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            confirmBtn.style.color = new Color(0.08f, 0.05f, 0.01f);
+            confirmBtn.style.backgroundColor = new Color(0.96f, 0.74f, 0.18f, 0.98f);
+            SetBorderWidth(confirmBtn.style, 1.5f);
+            SetBorderColor(confirmBtn.style, new Color(1f, 0.94f, 0.62f, 1f));
+            SetBorderRadius(confirmBtn.style, 8f);
+
+            btnRow.Add(cancelBtn);
+            btnRow.Add(confirmBtn);
+            card.Add(btnRow);
+            backdrop.Add(card);
+            _overlay.Add(backdrop);
         }
 
         /// <summary>
@@ -3479,14 +3797,28 @@ namespace PlanetDiscover.Presentation.UI
                 metricsRow.Add(dmgChip);
             }
 
-            string powerText = isMaxed
-                ? $"Poder no ápice: x{curMult.ToString("F2", PtBr)}"
-                : $"Próximo nível ({nextRank}): poder x{nextMult.ToString("F2", PtBr)}";
+            bool isAscendedNow = isMaxed && IsSkillNodeTranscended(_unit, selectedNode);
+            var legProfile = isMaxed ? SkillLegendaryAscensionCatalog.GetProfile(selectedNode.SkillId) : null;
+            float effPowerMult = isAscendedNow ? curMult * SkillAscensionConstants.LegendaryPowerMultiplier : curMult;
+            var ascSession = ResolveSession();
+            int availSob = ascSession != null && ascSession.Inventory != null ? ascSession.Inventory.Gold : 0;
+            int ascAvailJp = isMaxed ? SkillTreeSystem.GetAscensionAvailableJp(_unit, selectedNode) : availableJp;
+            bool ascJpOk = ascAvailJp >= SkillAscensionConstants.RequiredJp;
+            bool ascSobOk = availSob >= SkillAscensionConstants.RequiredSovereigns;
+            string ascReason = "";
+            bool canAscend = isMaxed && !isAscendedNow && SkillTreeSystem.CanAscendSkill(
+                _unit, ascSession != null ? ascSession.Inventory : null, selectedNode.SkillId, UiLang, out ascReason);
+
+            string powerText = isAscendedNow
+                ? $"Poder Lendário: x{effPowerMult.ToString("F2", PtBr)}"
+                : (isMaxed
+                    ? $"Poder no ápice: x{curMult.ToString("F2", PtBr)}"
+                    : $"Próximo nível ({nextRank}): poder x{nextMult.ToString("F2", PtBr)}");
             metricsRow.Add(MakeMetricChip(
                 powerText,
-                new Color(0.45f, 0.98f, 0.78f, 1f),
-                new Color(0.03f, 0.13f, 0.13f, 0.92f),
-                new Color(0.28f, 0.85f, 0.66f, 0.56f)));
+                isAscendedNow ? CosmicTheme.Gold : new Color(0.45f, 0.98f, 0.78f, 1f),
+                isAscendedNow ? new Color(0.16f, 0.11f, 0.02f, 0.95f) : new Color(0.03f, 0.13f, 0.13f, 0.92f),
+                isAscendedNow ? new Color(1f, 0.84f, 0.34f, 0.82f) : new Color(0.28f, 0.85f, 0.66f, 0.56f)));
 
             if (selectedNode.Kind == SkillKind.Passive)
             {
@@ -3498,8 +3830,10 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                int displayMp = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, selectedNode.MpCost);
-                float displayCd = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, selectedNode.CooldownSeconds);
+                int baseMp = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, selectedNode.MpCost);
+                float baseCd = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, selectedNode.CooldownSeconds);
+                int displayMp = isAscendedNow ? SkillTreeSystem.GetEffectiveMpCost(_unit, selectedNode.SkillId, baseMp) : baseMp;
+                float displayCd = isAscendedNow ? SkillTreeSystem.GetEffectiveCooldown(_unit, selectedNode.SkillId, baseCd) : baseCd;
                 string cdStr = (displayCd - (int)displayCd) < 0.05f ? $"{(int)displayCd}s" : $"{displayCd:0.#}s";
                 metricsRow.Add(MakeMetricChip(
                     $"Custo: {displayMp} MP · Recarga: {cdStr}",
@@ -3524,7 +3858,7 @@ namespace PlanetDiscover.Presentation.UI
             leftCol.Add(bigIconWrap);
             leftCol.Add(textCol);
 
-            // --- Coluna 2 (Centro): Cofre de JP Disponível + Cartões de Requisitos de Evolução ---
+            // --- Coluna 2 (Centro): Cofre de JP + Requisitos OU Campo de Ascensão Lendária (quando nível máximo!) ---
             var centerCol = new VisualElement();
             centerCol.AddToClassList("pd-st-insp-divider-col");
             centerCol.name = "skill_inspector_col_center";
@@ -3532,160 +3866,268 @@ namespace PlanetDiscover.Presentation.UI
             centerCol.style.flexShrink = 1;
             centerCol.style.flexBasis = 240;
             centerCol.style.minWidth = 210;
-            centerCol.style.maxWidth = 420;
+            centerCol.style.maxWidth = 440;
             centerCol.style.marginTop = 2;
             centerCol.style.marginBottom = 2;
             centerCol.style.flexDirection = FlexDirection.Column;
             centerCol.style.justifyContent = Justify.Center;
 
-            var jpBalanceBox = new VisualElement { name = "skill_inspector_jp_box" };
-            jpBalanceBox.AddToClassList("pd-st-insp-jp-card");
-            jpBalanceBox.style.paddingTop = jpBalanceBox.style.paddingBottom = 4;
-            jpBalanceBox.style.marginBottom = 5;
-            jpBalanceBox.style.backgroundColor = hasEnoughJp
-                ? new Color(0.05f, 0.10f, 0.20f, 0.95f)
-                : new Color(0.16f, 0.05f, 0.08f, 0.95f);
-            SetBorderColor(jpBalanceBox.style, hasEnoughJp
-                ? new Color(0.96f, 0.80f, 0.30f, 0.66f)
-                : new Color(0.96f, 0.42f, 0.44f, 0.74f));
-
-            jpBalanceBox.style.flexWrap = Wrap.Wrap;
-            var jpLeft = new VisualElement();
-            jpLeft.style.flexDirection = FlexDirection.Column;
-            jpLeft.style.flexShrink = 0;
-            jpLeft.style.marginRight = 10;
-
-            var jpHeader = new Label("SALDO DISPONÍVEL (JP)");
-            jpHeader.style.fontSize = 10f;
-            jpHeader.style.whiteSpace = WhiteSpace.Normal;
-            jpHeader.style.letterSpacing = 1.1f;
-            jpHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
-            jpHeader.style.color = CosmicTheme.TextMuted;
-            jpHeader.style.marginBottom = 1;
-
-            var jpValue = new Label($"{availableJp.ToString("N0", PtBr)} JP") { name = "skill_inspector_jp_value" };
-            jpValue.style.fontSize = 17f;
-            jpValue.style.unityFontStyleAndWeight = FontStyle.Bold;
-            jpValue.style.color = hasEnoughJp ? CosmicTheme.Gold : new Color(0.98f, 0.50f, 0.50f, 1f);
-
-            jpLeft.Add(jpHeader);
-            jpLeft.Add(jpValue);
-
-            string jpStatusText = isMaxed
-                ? "✓ Ápice alcançado"
-                : (hasEnoughJp
-                    ? $"✓ Restam {(availableJp - selectedNode.JpCostPerRank).ToString("N0", PtBr)} JP"
-                    : $"Faltam {(selectedNode.JpCostPerRank - availableJp).ToString("N0", PtBr)} JP");
-            var jpStatus = new Label(jpStatusText) { name = "skill_inspector_jp_status" };
-            jpStatus.style.fontSize = 12f;
-            jpStatus.style.unityFontStyleAndWeight = FontStyle.Bold;
-            jpStatus.style.unityTextAlign = TextAnchor.MiddleRight;
-            jpStatus.style.whiteSpace = WhiteSpace.Normal;
-            jpStatus.style.flexShrink = 1;
-            jpStatus.style.flexGrow = 1;
-            jpStatus.style.minWidth = 0;
-            jpStatus.style.color = isMaxed
-                ? CosmicTheme.Gold
-                : (hasEnoughJp ? new Color(0.45f, 0.98f, 0.78f, 1f) : new Color(0.98f, 0.52f, 0.52f, 1f));
-
-            jpBalanceBox.Add(jpLeft);
-            jpBalanceBox.Add(jpStatus);
-            centerCol.Add(jpBalanceBox);
-
-            // Requisitos de evolução estruturados em cápsulas legíveis
-            var reqContainer = new VisualElement();
-            reqContainer.style.flexDirection = FlexDirection.Column;
-            reqContainer.style.flexGrow = 1;
-            reqContainer.style.flexShrink = 1;
-            reqContainer.style.minHeight = 0;
-            reqContainer.style.justifyContent = Justify.Center;
-
-            var reqHeader = new Label("REQUISITOS DE EVOLUÇÃO");
-            reqHeader.style.fontSize = 10.5f;
-            reqHeader.style.whiteSpace = WhiteSpace.Normal;
-            reqHeader.style.letterSpacing = 1.2f;
-            reqHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
-            reqHeader.style.color = CosmicTheme.Cyan;
-            reqHeader.style.marginBottom = 3;
-            reqContainer.Add(reqHeader);
-
-            // Lista com rolagem interna discreta: cresce com o conteúdo até ~150px e só então rola.
-            var reqList = new ScrollView(ScrollViewMode.Vertical) { name = "skill_inspector_req_scroll" };
-            reqList.AddToClassList("pd-st-insp-req-scroll");
-            reqList.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            reqList.verticalScrollerVisibility = ScrollerVisibility.Auto;
-            reqList.style.flexShrink = 1;
-            reqList.style.maxHeight = 78;
-            reqContainer.Add(reqList);
-
-            int heroLv = _unit != null ? _unit.Level : 1;
-            bool lvOk = heroLv >= selectedNode.RequiredLevel;
-            var lvRow = new VisualElement();
-            lvRow.AddToClassList("pd-st-insp-req-pill");
-            SetBorderColor(lvRow.style, lvOk ? new Color(0.28f, 0.85f, 0.62f, 0.44f) : new Color(0.96f, 0.44f, 0.44f, 0.46f));
-            var lvLbl = new Label($"{(lvOk ? "✓" : "✗")} Nível mínimo do herói: {selectedNode.RequiredLevel} (atual: {heroLv})");
-            lvLbl.style.fontSize = 12f;
-            lvLbl.style.whiteSpace = WhiteSpace.Normal;
-            lvLbl.style.flexShrink = 1;
-            lvLbl.style.minWidth = 0;
-            lvLbl.style.color = lvOk ? new Color(0.48f, 0.98f, 0.78f, 1f) : new Color(0.98f, 0.54f, 0.54f, 1f);
-            lvRow.Add(lvLbl);
-            reqList.Add(lvRow);
-
-            if (selectedNode.PrerequisiteSkillIds != null && selectedNode.PrerequisiteSkillIds.Count > 0)
+            if (isMaxed && legProfile != null)
             {
-                int reqPreRank = Mathf.Max(1, selectedNode.RequiredPrerequisiteRank);
-                for (int i = 0; i < selectedNode.PrerequisiteSkillIds.Count; i++)
+                var ascPanel = new VisualElement { name = "skill_ascension_panel" };
+                ascPanel.style.flexDirection = FlexDirection.Column;
+                ascPanel.style.paddingLeft = ascPanel.style.paddingRight = 10;
+                ascPanel.style.paddingTop = ascPanel.style.paddingBottom = 7;
+                ascPanel.style.backgroundColor = isAscendedNow
+                    ? new Color(0.16f, 0.11f, 0.02f, 0.96f)
+                    : new Color(0.05f, 0.08f, 0.16f, 0.96f);
+                SetBorderWidth(ascPanel.style, 1.5f);
+                SetBorderColor(ascPanel.style, isAscendedNow
+                    ? new Color(1f, 0.84f, 0.34f, 0.95f)
+                    : (canAscend ? new Color(1f, 0.82f, 0.32f, 0.85f) : new Color(0.46f, 0.62f, 0.86f, 0.56f)));
+                SetBorderRadius(ascPanel.style, 8f);
+
+                var ascHeaderRow = new VisualElement();
+                ascHeaderRow.style.flexDirection = FlexDirection.Row;
+                ascHeaderRow.style.alignItems = Align.Center;
+                ascHeaderRow.style.marginBottom = 4;
+
+                var crownTex = Resources.Load<Texture2D>(SkillAscensionConstants.CrownIconResourcePath);
+                if (crownTex != null)
                 {
-                    string preId = selectedNode.PrerequisiteSkillIds[i];
-                    var preNode = SkillTreeSystem.GetNode(preId);
-                    string preTitle = preNode != null ? SkillTreeSystem.GetLocalizedSkillTitle(preNode, UiLang) : preId;
-                    int preCur = SkillTreeSystem.GetRank(_unit, preId);
-                    bool preOk = preCur >= reqPreRank;
-
-                    var preBox = new VisualElement();
-                    preBox.AddToClassList("pd-st-insp-req-pill");
-                    SetBorderColor(preBox.style, preOk ? new Color(0.28f, 0.85f, 0.62f, 0.44f) : new Color(0.96f, 0.76f, 0.34f, 0.50f));
-
-                    var preRow = new Label($"{(preOk ? "✓" : "▸")} Requer: {preTitle} (Nv. {preCur}/{reqPreRank})");
-                    preRow.style.fontSize = 12f;
-                    preRow.style.whiteSpace = WhiteSpace.Normal;
-                    preRow.style.flexShrink = 1;
-                    preRow.style.minWidth = 0;
-                    preRow.style.color = preOk ? new Color(0.48f, 0.98f, 0.78f, 1f) : new Color(0.98f, 0.80f, 0.40f, 1f);
-                    preBox.Add(preRow);
-
-                    if (!preOk && visibleNodes.Exists(n => n.SkillId == preId))
-                    {
-                        string jumpId = preId;
-                        preBox.tooltip = "Clique para ir até a habilidade anterior";
-                        preBox.RegisterCallback<ClickEvent>(_ =>
-                        {
-                            _selectedSkillId = jumpId;
-                            RefreshActiveTabContent();
-                        });
-                    }
-                    reqList.Add(preBox);
+                    var crownImg = new VisualElement { name = "skill_ascension_crown_icon", pickingMode = PickingMode.Ignore };
+                    crownImg.style.width = 28;
+                    crownImg.style.height = 28;
+                    crownImg.style.marginRight = 8;
+                    crownImg.style.flexShrink = 0;
+                    crownImg.style.backgroundImage = new StyleBackground(crownTex);
+                    crownImg.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                    ascHeaderRow.Add(crownImg);
                 }
+
+                var ascHeaderText = new VisualElement();
+                ascHeaderText.style.flexDirection = FlexDirection.Column;
+                ascHeaderText.style.flexShrink = 1;
+                ascHeaderText.style.minWidth = 0;
+
+                var ascTitleLbl = new Label(isAscendedNow ? "LENDÁRIA · ASCENDIDA" : "ASCENSÃO · MODO LENDÁRIO")
+                {
+                    name = "skill_ascension_title"
+                };
+                ascTitleLbl.style.fontSize = 11.5f;
+                ascTitleLbl.style.letterSpacing = 1.0f;
+                ascTitleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                ascTitleLbl.style.color = CosmicTheme.Gold;
+                ascHeaderText.Add(ascTitleLbl);
+
+                var ascSubLbl = new Label(legProfile.LegendaryTitlePt);
+                ascSubLbl.style.fontSize = 11.5f;
+                ascSubLbl.style.whiteSpace = WhiteSpace.Normal;
+                ascSubLbl.style.color = new Color(0.92f, 0.96f, 1f);
+                ascHeaderText.Add(ascSubLbl);
+
+                ascHeaderRow.Add(ascHeaderText);
+                ascPanel.Add(ascHeaderRow);
+
+                if (isAscendedNow)
+                {
+                    var effLbl = new Label(legProfile.EffectSummaryPt);
+                    effLbl.style.fontSize = 11f;
+                    effLbl.style.whiteSpace = WhiteSpace.Normal;
+                    effLbl.style.color = new Color(1f, 0.92f, 0.68f);
+                    effLbl.style.marginBottom = 3;
+                    ascPanel.Add(effLbl);
+
+                    var bonusPill = new Label("+65% Dano · -18% Recarga · -15% MP · Efeito Lendário Ativo");
+                    bonusPill.style.fontSize = 10.5f;
+                    bonusPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    bonusPill.style.whiteSpace = WhiteSpace.Normal;
+                    bonusPill.style.color = new Color(0.45f, 0.98f, 0.78f);
+                    ascPanel.Add(bonusPill);
+                }
+                else
+                {
+                    var costRow = new VisualElement();
+                    costRow.style.flexDirection = FlexDirection.Row;
+                    costRow.style.flexWrap = Wrap.Wrap;
+                    costRow.style.marginBottom = 3;
+
+                    var jpPill = MakeMetricChip(
+                        $"JP: {ascAvailJp.ToString("N0", PtBr)} / {SkillAscensionConstants.RequiredJp.ToString("N0", PtBr)}",
+                        ascJpOk ? new Color(0.48f, 0.98f, 0.78f) : new Color(1f, 0.56f, 0.56f),
+                        ascJpOk ? new Color(0.03f, 0.14f, 0.12f, 0.92f) : new Color(0.18f, 0.05f, 0.07f, 0.92f),
+                        ascJpOk ? new Color(0.28f, 0.85f, 0.62f, 0.62f) : new Color(0.95f, 0.40f, 0.42f, 0.68f));
+                    jpPill.name = "skill_ascension_jp_req";
+                    costRow.Add(jpPill);
+
+                    var sobPill = MakeMetricChip(
+                        $"SOB: {availSob.ToString("N0", PtBr)} / {SkillAscensionConstants.RequiredSovereigns.ToString("N0", PtBr)}",
+                        ascSobOk ? new Color(0.48f, 0.98f, 0.78f) : new Color(1f, 0.56f, 0.56f),
+                        ascSobOk ? new Color(0.03f, 0.14f, 0.12f, 0.92f) : new Color(0.18f, 0.05f, 0.07f, 0.92f),
+                        ascSobOk ? new Color(0.28f, 0.85f, 0.62f, 0.62f) : new Color(0.95f, 0.40f, 0.42f, 0.68f));
+                    sobPill.name = "skill_ascension_sob_req";
+                    costRow.Add(sobPill);
+
+                    ascPanel.Add(costRow);
+
+                    var legDesc = new Label($"{legProfile.RealityEffectTagPt} · +65% Dano · -18% Recarga · -15% MP");
+                    legDesc.style.fontSize = 10.5f;
+                    legDesc.style.whiteSpace = WhiteSpace.Normal;
+                    legDesc.style.color = new Color(0.76f, 0.88f, 1f);
+                    ascPanel.Add(legDesc);
+                }
+
+                centerCol.Add(ascPanel);
             }
             else
             {
-                var rootBox = new VisualElement();
-                rootBox.AddToClassList("pd-st-insp-req-pill");
-                SetBorderColor(rootBox.style, new Color(0.28f, 0.85f, 0.62f, 0.44f));
-                var rootLbl = new Label("✓ Habilidade inicial do ramo (sem pré-requisito)");
-                rootLbl.style.fontSize = 12f;
-                rootLbl.style.whiteSpace = WhiteSpace.Normal;
-                rootLbl.style.flexShrink = 1;
-                rootLbl.style.minWidth = 0;
-                rootLbl.style.color = new Color(0.48f, 0.98f, 0.78f, 1f);
-                rootBox.Add(rootLbl);
-                reqList.Add(rootBox);
+                var jpBalanceBox = new VisualElement { name = "skill_inspector_jp_box" };
+                jpBalanceBox.AddToClassList("pd-st-insp-jp-card");
+                jpBalanceBox.style.paddingTop = jpBalanceBox.style.paddingBottom = 4;
+                jpBalanceBox.style.marginBottom = 5;
+                jpBalanceBox.style.backgroundColor = hasEnoughJp
+                    ? new Color(0.05f, 0.10f, 0.20f, 0.95f)
+                    : new Color(0.16f, 0.05f, 0.08f, 0.95f);
+                SetBorderColor(jpBalanceBox.style, hasEnoughJp
+                    ? new Color(0.96f, 0.80f, 0.30f, 0.66f)
+                    : new Color(0.96f, 0.42f, 0.44f, 0.74f));
+
+                jpBalanceBox.style.flexWrap = Wrap.Wrap;
+                var jpLeft = new VisualElement();
+                jpLeft.style.flexDirection = FlexDirection.Column;
+                jpLeft.style.flexShrink = 0;
+                jpLeft.style.marginRight = 10;
+
+                var jpHeader = new Label("SALDO DISPONÍVEL (JP)");
+                jpHeader.style.fontSize = 10f;
+                jpHeader.style.whiteSpace = WhiteSpace.Normal;
+                jpHeader.style.letterSpacing = 1.1f;
+                jpHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
+                jpHeader.style.color = CosmicTheme.TextMuted;
+                jpHeader.style.marginBottom = 1;
+
+                var jpValue = new Label($"{availableJp.ToString("N0", PtBr)} JP") { name = "skill_inspector_jp_value" };
+                jpValue.style.fontSize = 17f;
+                jpValue.style.unityFontStyleAndWeight = FontStyle.Bold;
+                jpValue.style.color = hasEnoughJp ? CosmicTheme.Gold : new Color(0.98f, 0.50f, 0.50f, 1f);
+
+                jpLeft.Add(jpHeader);
+                jpLeft.Add(jpValue);
+
+                string jpStatusText = hasEnoughJp
+                    ? $"✓ Restam {(availableJp - selectedNode.JpCostPerRank).ToString("N0", PtBr)} JP"
+                    : $"Faltam {(selectedNode.JpCostPerRank - availableJp).ToString("N0", PtBr)} JP";
+                var jpStatus = new Label(jpStatusText) { name = "skill_inspector_jp_status" };
+                jpStatus.style.fontSize = 12f;
+                jpStatus.style.unityFontStyleAndWeight = FontStyle.Bold;
+                jpStatus.style.unityTextAlign = TextAnchor.MiddleRight;
+                jpStatus.style.whiteSpace = WhiteSpace.Normal;
+                jpStatus.style.flexShrink = 1;
+                jpStatus.style.flexGrow = 1;
+                jpStatus.style.minWidth = 0;
+                jpStatus.style.color = hasEnoughJp ? new Color(0.45f, 0.98f, 0.78f, 1f) : new Color(0.98f, 0.52f, 0.52f, 1f);
+
+                jpBalanceBox.Add(jpLeft);
+                jpBalanceBox.Add(jpStatus);
+                centerCol.Add(jpBalanceBox);
+
+                // Requisitos de evolução estruturados em cápsulas legíveis
+                var reqContainer = new VisualElement();
+                reqContainer.style.flexDirection = FlexDirection.Column;
+                reqContainer.style.flexGrow = 1;
+                reqContainer.style.flexShrink = 1;
+                reqContainer.style.minHeight = 0;
+                reqContainer.style.justifyContent = Justify.Center;
+
+                var reqHeader = new Label("REQUISITOS DE EVOLUÇÃO");
+                reqHeader.style.fontSize = 10.5f;
+                reqHeader.style.whiteSpace = WhiteSpace.Normal;
+                reqHeader.style.letterSpacing = 1.2f;
+                reqHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
+                reqHeader.style.color = CosmicTheme.Cyan;
+                reqHeader.style.marginBottom = 3;
+                reqContainer.Add(reqHeader);
+
+                var reqList = new ScrollView(ScrollViewMode.Vertical) { name = "skill_inspector_req_scroll" };
+                reqList.AddToClassList("pd-st-insp-req-scroll");
+                reqList.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+                reqList.verticalScrollerVisibility = ScrollerVisibility.Auto;
+                reqList.style.flexGrow = 0;
+                reqList.style.flexShrink = 1;
+                reqList.style.maxHeight = 148f;
+                reqContainer.Add(reqList);
+
+                int heroLv = _unit != null ? _unit.Level : 1;
+                bool lvOk = heroLv >= selectedNode.RequiredLevel;
+                var lvRow = new VisualElement();
+                lvRow.AddToClassList("pd-st-insp-req-pill");
+                SetBorderColor(lvRow.style, lvOk ? new Color(0.28f, 0.85f, 0.62f, 0.44f) : new Color(0.96f, 0.44f, 0.44f, 0.46f));
+                var lvLbl = new Label($"{(lvOk ? "✓" : "✗")} Nível mínimo do herói: {selectedNode.RequiredLevel} (atual: {heroLv})");
+                lvLbl.style.fontSize = 12f;
+                lvLbl.style.whiteSpace = WhiteSpace.Normal;
+                lvLbl.style.flexShrink = 1;
+                lvLbl.style.minWidth = 0;
+                lvLbl.style.color = lvOk ? new Color(0.48f, 0.98f, 0.78f, 1f) : new Color(0.98f, 0.54f, 0.54f, 1f);
+                lvRow.Add(lvLbl);
+                reqList.Add(lvRow);
+
+                if (selectedNode.PrerequisiteSkillIds != null && selectedNode.PrerequisiteSkillIds.Count > 0)
+                {
+                    int reqPreRank = Mathf.Max(1, selectedNode.RequiredPrerequisiteRank);
+                    for (int i = 0; i < selectedNode.PrerequisiteSkillIds.Count; i++)
+                    {
+                        string preId = selectedNode.PrerequisiteSkillIds[i];
+                        var preNode = SkillTreeSystem.GetNode(preId);
+                        string preTitle = preNode != null ? SkillTreeSystem.GetLocalizedSkillTitle(preNode, UiLang) : preId;
+                        int preCur = SkillTreeSystem.GetRank(_unit, preId);
+                        bool preOk = preCur >= reqPreRank;
+
+                        var preBox = new VisualElement();
+                        preBox.AddToClassList("pd-st-insp-req-pill");
+                        SetBorderColor(preBox.style, preOk ? new Color(0.28f, 0.85f, 0.62f, 0.44f) : new Color(0.96f, 0.76f, 0.34f, 0.50f));
+
+                        var preRow = new Label($"{(preOk ? "✓" : "▸")} Requer: {preTitle} (Nv. {preCur}/{reqPreRank})");
+                        preRow.style.fontSize = 12f;
+                        preRow.style.whiteSpace = WhiteSpace.Normal;
+                        preRow.style.flexShrink = 1;
+                        preRow.style.minWidth = 0;
+                        preRow.style.color = preOk ? new Color(0.48f, 0.98f, 0.78f, 1f) : new Color(0.98f, 0.80f, 0.40f, 1f);
+                        preBox.Add(preRow);
+
+                        if (!preOk && visibleNodes.Exists(n => n.SkillId == preId))
+                        {
+                            string jumpId = preId;
+                            preBox.tooltip = "Clique para ir até a habilidade anterior";
+                            preBox.RegisterCallback<ClickEvent>(_ =>
+                            {
+                                _selectedSkillId = jumpId;
+                                RefreshActiveTabContent();
+                            });
+                        }
+                        reqList.Add(preBox);
+                    }
+                }
+                else
+                {
+                    var rootBox = new VisualElement();
+                    rootBox.AddToClassList("pd-st-insp-req-pill");
+                    SetBorderColor(rootBox.style, new Color(0.28f, 0.85f, 0.62f, 0.44f));
+                    var rootLbl = new Label("✓ Habilidade inicial do ramo (sem pré-requisito)");
+                    rootLbl.style.fontSize = 12f;
+                    rootLbl.style.whiteSpace = WhiteSpace.Normal;
+                    rootLbl.style.flexShrink = 1;
+                    rootLbl.style.minWidth = 0;
+                    rootLbl.style.color = new Color(0.48f, 0.98f, 0.78f, 1f);
+                    rootBox.Add(rootLbl);
+                    reqList.Add(rootBox);
+                }
+
+                centerCol.Add(reqContainer);
             }
 
-            centerCol.Add(reqContainer);
+            ScrollView reqListResponsive = centerCol.Q<ScrollView>("skill_inspector_req_scroll");
 
-            // --- Coluna 3 (Direita): Ação Principal com Botão Cristalino Ciano AAA ---
+            // --- Coluna 3 (Direita): Ação Principal (Evoluir OU Ascender ao Modo Lendário!) ---
             var rightCol = new VisualElement();
             rightCol.AddToClassList("pd-st-insp-divider-col");
             rightCol.name = "skill_inspector_col_right";
@@ -3700,9 +4142,11 @@ namespace PlanetDiscover.Presentation.UI
             rightCol.style.justifyContent = Justify.Center;
             rightCol.style.alignItems = Align.Stretch;
 
-            string progressHeaderText = isMaxed
-                ? "✦ Domínio Completo"
-                : $"Nível {curRank} → Nível {nextRank} (máx. {selectedNode.MaxRank})";
+            string progressHeaderText = isAscendedNow
+                ? "Ascensão Concluída"
+                : (isMaxed
+                    ? "Domínio Máximo Atingido"
+                    : $"Nível {curRank} → Nível {nextRank} (máx. {selectedNode.MaxRank})");
             var progressLbl = new Label(progressHeaderText);
             progressLbl.style.fontSize = 13f;
             progressLbl.style.whiteSpace = WhiteSpace.Normal;
@@ -3711,63 +4155,103 @@ namespace PlanetDiscover.Presentation.UI
             progressLbl.style.color = isMaxed ? CosmicTheme.Gold : CosmicTheme.TextTitle;
             progressLbl.style.marginBottom = 4;
 
-            string btnText;
+            Button actionBtn;
+            string hintText;
             if (isMaxed)
-                btnText = "NÍVEL MÁXIMO";
-            else if (canUpgrade)
-                btnText = curRank == 0
-                    ? $"APRENDER ({selectedNode.JpCostPerRank} JP)"
-                    : $"EVOLUIR ({selectedNode.JpCostPerRank} JP)";
-            else
-                btnText = "BLOQUEADA";
-
-            var learnBtn = new Button(() => TryUpgradeSkillFromTree(selectedNode)) { name = "skill_tree_upgrade_btn", text = btnText };
-            learnBtn.style.whiteSpace = WhiteSpace.Normal;
-            learnBtn.style.minHeight = 36;
-            learnBtn.style.paddingTop = learnBtn.style.paddingBottom = 4;
-            learnBtn.style.fontSize = 14f;
-            learnBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
-            learnBtn.style.color = canUpgrade ? Color.black : (isMaxed ? CosmicTheme.Gold : CosmicTheme.TextMuted);
-            learnBtn.style.textShadow = canUpgrade
-                ? new TextShadow { offset = Vector2.zero, blurRadius = 0f, color = Color.clear }
-                : default;
-
-            if (canUpgrade)
             {
-                var evolveBtnTex = Resources.Load<Texture2D>(SkillTreeEvolveBtnCyanResource);
-                if (evolveBtnTex != null)
-                    learnBtn.style.backgroundImage = new StyleBackground(evolveBtnTex);
+                string ascBtnText = isAscendedNow
+                    ? "MODO LENDÁRIO ATIVO"
+                    : "ASCENDER";
+                var capturedAscNode = selectedNode;
+                actionBtn = new Button(() =>
+                {
+                    if (isAscendedNow) return;
+                    if (!canAscend)
+                    {
+                        _feedback?.ShowToast(ascReason, CombatFeedbackStyle.NormalDamage, 2.0f);
+                        return;
+                    }
+                    ShowSkillAscensionConfirmModal(capturedAscNode);
+                }) { name = "skill_tree_ascend_btn", text = ascBtnText };
+                actionBtn.style.whiteSpace = WhiteSpace.Normal;
+                actionBtn.style.minHeight = 40;
+                actionBtn.style.paddingTop = actionBtn.style.paddingBottom = 5;
+                actionBtn.style.fontSize = 14f;
+                actionBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                actionBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
+                SetBorderWidth(actionBtn.style, 1.8f);
+                SetBorderRadius(actionBtn.style, 8f);
+
+                if (isAscendedNow)
+                {
+                    actionBtn.style.backgroundColor = new Color(0.24f, 0.16f, 0.03f, 0.96f);
+                    actionBtn.style.color = CosmicTheme.Gold;
+                    SetBorderColor(actionBtn.style, new Color(1f, 0.86f, 0.36f, 0.95f));
+                    hintText = "Borda dourada e Modo Lendário ativos";
+                }
+                else if (canAscend)
+                {
+                    actionBtn.style.backgroundColor = new Color(0.95f, 0.72f, 0.18f, 0.96f);
+                    actionBtn.style.color = new Color(0.08f, 0.05f, 0.01f);
+                    SetBorderColor(actionBtn.style, new Color(1f, 0.92f, 0.56f, 1f));
+                    hintText = "Desbloqueia o Modo Lendário e a borda dourada";
+                }
                 else
-                    CosmicSkin.Attach(learnBtn, CosmicSurface.Energy, CosmicTheme.Cyan).Chamfer = CosmicTheme.ChamferButton;
-            }
-            else if (isMaxed)
-            {
-                learnBtn.AddToClassList("pd-st-btn-maxed");
+                {
+                    actionBtn.style.backgroundColor = new Color(0.11f, 0.10f, 0.14f, 0.95f);
+                    actionBtn.style.color = new Color(0.88f, 0.76f, 0.44f);
+                    SetBorderColor(actionBtn.style, new Color(0.76f, 0.58f, 0.24f, 0.65f));
+                    actionBtn.tooltip = ascReason;
+                    hintText = ascReason;
+                }
             }
             else
             {
-                learnBtn.AddToClassList("pd-st-btn-locked");
+                string btnText = canUpgrade
+                    ? (curRank == 0 ? $"APRENDER ({selectedNode.JpCostPerRank} JP)" : $"EVOLUIR ({selectedNode.JpCostPerRank} JP)")
+                    : "BLOQUEADA";
+                actionBtn = new Button(() => TryUpgradeSkillFromTree(selectedNode)) { name = "skill_tree_upgrade_btn", text = btnText };
+                actionBtn.style.whiteSpace = WhiteSpace.Normal;
+                actionBtn.style.minHeight = 36;
+                actionBtn.style.paddingTop = actionBtn.style.paddingBottom = 4;
+                actionBtn.style.fontSize = 14f;
+                actionBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
+                actionBtn.style.color = canUpgrade ? Color.black : CosmicTheme.TextMuted;
+                actionBtn.style.textShadow = canUpgrade
+                    ? new TextShadow { offset = Vector2.zero, blurRadius = 0f, color = Color.clear }
+                    : default;
+
+                if (canUpgrade)
+                {
+                    var evolveBtnTex = Resources.Load<Texture2D>(SkillTreeEvolveBtnCyanResource);
+                    if (evolveBtnTex != null)
+                        actionBtn.style.backgroundImage = new StyleBackground(evolveBtnTex);
+                    else
+                        CosmicSkin.Attach(actionBtn, CosmicSurface.Energy, CosmicTheme.Cyan).Chamfer = CosmicTheme.ChamferButton;
+                }
+                else
+                {
+                    actionBtn.AddToClassList("pd-st-btn-locked");
+                }
+                if (!canUpgrade && !string.IsNullOrEmpty(reason))
+                    actionBtn.tooltip = reason;
+
+                hintText = canUpgrade
+                    ? "Dica: duplo clique no ícone evolui direto"
+                    : (!string.IsNullOrEmpty(reason) ? reason : "Cumpra os requisitos de evolução");
             }
 
-            if (!canUpgrade && !string.IsNullOrEmpty(reason))
-                learnBtn.tooltip = reason;
-
-            string hintText = isMaxed
-                ? "Habilidade evoluída ao máximo"
-                : (canUpgrade
-                    ? "Dica: duplo clique no ícone evolui direto"
-                    : (!string.IsNullOrEmpty(reason) ? reason : "Cumpra os requisitos de evolução"));
             var hintLbl = new Label(hintText);
             hintLbl.style.fontSize = 11f;
             hintLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             hintLbl.style.whiteSpace = WhiteSpace.Normal;
             hintLbl.style.marginTop = 3;
-            hintLbl.style.color = !canUpgrade && !isMaxed
-                ? new Color(0.98f, 0.64f, 0.56f, 0.96f)
+            hintLbl.style.color = (!canUpgrade && !isMaxed) || (isMaxed && !isAscendedNow && !canAscend)
+                ? new Color(0.98f, 0.72f, 0.50f, 0.96f)
                 : CosmicTheme.TextMuted;
 
             rightCol.Add(progressLbl);
-            rightCol.Add(learnBtn);
+            rightCol.Add(actionBtn);
             rightCol.Add(hintLbl);
 
             inspector.Add(leftCol);
@@ -3802,7 +4286,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (Mathf.Abs(w - lastInspW) > 0.5f)
                 {
                     lastInspW = w;
-                    ApplyInspectorResponsiveMetrics(inspector, inspFrame, inspBg, bigIconWrap, inspFrameTex != null, w);
+                    ApplyInspectorResponsiveMetrics(inspector, inspFrame, inspBg, bigIconWrap, reqListResponsive, inspFrameTex != null, w);
                 }
                 UpdateInspectorColumnDividers(leftCol, centerCol, rightCol);
             });
@@ -3818,9 +4302,9 @@ namespace PlanetDiscover.Presentation.UI
         private const float InspectorFrameSliceScaleMin = 0.24f;
 
         private static void ApplyInspectorResponsiveMetrics(
-            VisualElement inspector, VisualElement frame, VisualElement bg, VisualElement iconWrap, bool hasFrameArt, float width)
+            VisualElement inspector, VisualElement frame, VisualElement bg, VisualElement iconWrap, ScrollView reqList, bool hasFrameArt, float width)
         {
-            // Escala da moldura: 0.34 em janelas estreitas até 0.5 a partir de ~2000px.
+            // Escala da moldura: 0.24 em janelas estreitas até 0.30 em telas largas.
             float scale = Mathf.Clamp(width / 4000f, InspectorFrameSliceScaleMin, InspectorFrameSliceScaleMax);
             if (hasFrameArt)
                 frame.style.unitySliceScale = scale;
@@ -3841,10 +4325,13 @@ namespace PlanetDiscover.Presentation.UI
             bg.style.top = bgY;
             bg.style.bottom = bgY;
 
-            // Ícone um pouco menor em telas estreitas para sobrar espaço ao texto (mantém >=140 quando há largura).
+            // Ícone um pouco menor em telas estreitas para sobrar espaço ao texto.
             float icon = width < 900f ? 72f : 88f;
             iconWrap.style.width = icon;
             iconWrap.style.height = icon;
+
+            if (reqList != null)
+                reqList.style.maxHeight = width < 1300f ? 116f : 148f;
         }
 
         /// <summary>Divisor lateral só nas colunas que NÃO abrem uma linha (quando quebram de linha o divisor some).</summary>
@@ -4221,7 +4708,10 @@ namespace PlanetDiscover.Presentation.UI
             var chip = new VisualElement { name = "header_weight_chip" };
             chip.style.flexDirection = FlexDirection.Row;
             chip.style.alignItems = Align.Center;
-            chip.style.marginRight = CosmicTheme.Space12;
+            chip.style.flexShrink = 0;
+            chip.style.marginLeft = 0;
+            chip.style.marginRight = CosmicTheme.Space8;
+            chip.style.marginTop = chip.style.marginBottom = 2;
             chip.style.paddingLeft = CosmicTheme.Space8;
             chip.style.paddingRight = CosmicTheme.Space12;
             chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
@@ -4234,6 +4724,7 @@ namespace PlanetDiscover.Presentation.UI
             chip.Add(weightIcon);
 
             valueLabel = new Label("0,0 / 175 kg") { name = "header_weight_label" };
+            valueLabel.AddToClassList(PDDesignSystem.TypoFixedClass);
             valueLabel.style.fontSize = CosmicTheme.FontValue;
             valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             valueLabel.style.color = CosmicTheme.TextTitle;
@@ -4249,18 +4740,23 @@ namespace PlanetDiscover.Presentation.UI
             var chip = new VisualElement { name = "header_sovereigns_chip" };
             chip.style.flexDirection = FlexDirection.Row;
             chip.style.alignItems = Align.Center;
+            chip.style.flexShrink = 0;
+            chip.style.marginLeft = 0;
+            chip.style.marginRight = CosmicTheme.Space8;
+            chip.style.marginTop = chip.style.marginBottom = 2;
             chip.style.paddingLeft = CosmicTheme.Space8;
             chip.style.paddingRight = CosmicTheme.Space12;
             chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
             chip.tooltip = "SOB";
             CosmicSkin.Attach(chip, CosmicSurface.Badge, CosmicTheme.Gold).Chamfer = CosmicTheme.ChamferBadge;
 
-            var coinIcon = CosmicUi.ResourceIcon(CosmicTheme.IconSovereigns, 24f, CosmicTheme.Gold);
+            var coinIcon = CosmicUi.ResourceIcon(CosmicTheme.IconSovereigns, 22f, CosmicTheme.Gold);
             coinIcon.name = "header_sovereigns_icon";
             coinIcon.style.marginRight = CosmicTheme.Space8;
             chip.Add(coinIcon);
 
             valueLabel = new Label("0 SOB") { name = "header_sovereigns_label" };
+            valueLabel.AddToClassList(PDDesignSystem.TypoFixedClass);
             valueLabel.style.fontSize = CosmicTheme.FontValue;
             valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             valueLabel.style.color = CosmicTheme.Gold;
@@ -4277,19 +4773,23 @@ namespace PlanetDiscover.Presentation.UI
             var chip = new VisualElement { name = "header_organic_chip" };
             chip.style.flexDirection = FlexDirection.Row;
             chip.style.alignItems = Align.Center;
-            chip.style.marginLeft = CosmicTheme.Space8;
+            chip.style.flexShrink = 0;
+            chip.style.marginLeft = 0;
+            chip.style.marginRight = CosmicTheme.Space8;
+            chip.style.marginTop = chip.style.marginBottom = 2;
             chip.style.paddingLeft = CosmicTheme.Space8;
             chip.style.paddingRight = CosmicTheme.Space12;
             chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
             chip.tooltip = "Matéria Orgânica";
             CosmicSkin.Attach(chip, CosmicSurface.Badge, organicAccent).Chamfer = CosmicTheme.ChamferBadge;
 
-            var orgIcon = CosmicUi.ResourceIcon(CosmicTheme.IconOrganic, 24f, organicAccent);
+            var orgIcon = CosmicUi.ResourceIcon(CosmicTheme.IconOrganic, 22f, organicAccent);
             orgIcon.name = "header_organic_icon";
             orgIcon.style.marginRight = CosmicTheme.Space8;
             chip.Add(orgIcon);
 
             valueLabel = new Label("0 Orgânicos") { name = "header_organic_label" };
+            valueLabel.AddToClassList(PDDesignSystem.TypoFixedClass);
             valueLabel.style.fontSize = CosmicTheme.FontValue;
             valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             valueLabel.style.color = organicAccent;
@@ -4306,19 +4806,23 @@ namespace PlanetDiscover.Presentation.UI
             var chip = new VisualElement { name = "header_minerals_chip" };
             chip.style.flexDirection = FlexDirection.Row;
             chip.style.alignItems = Align.Center;
-            chip.style.marginLeft = CosmicTheme.Space8;
+            chip.style.flexShrink = 0;
+            chip.style.marginLeft = 0;
+            chip.style.marginRight = CosmicTheme.Space8;
+            chip.style.marginTop = chip.style.marginBottom = 2;
             chip.style.paddingLeft = CosmicTheme.Space8;
             chip.style.paddingRight = CosmicTheme.Space12;
             chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
             chip.tooltip = "Minerais";
             CosmicSkin.Attach(chip, CosmicSurface.Badge, mineralAccent).Chamfer = CosmicTheme.ChamferBadge;
 
-            var minIcon = CosmicUi.ResourceIcon(CosmicTheme.IconMinerals, 24f, mineralAccent);
+            var minIcon = CosmicUi.ResourceIcon(CosmicTheme.IconMinerals, 22f, mineralAccent);
             minIcon.name = "header_minerals_icon";
             minIcon.style.marginRight = CosmicTheme.Space8;
             chip.Add(minIcon);
 
             valueLabel = new Label("0 Minerais") { name = "header_minerals_label" };
+            valueLabel.AddToClassList(PDDesignSystem.TypoFixedClass);
             valueLabel.style.fontSize = CosmicTheme.FontValue;
             valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             valueLabel.style.color = mineralAccent;
@@ -4335,19 +4839,23 @@ namespace PlanetDiscover.Presentation.UI
             var chip = new VisualElement { name = "header_crystals_chip" };
             chip.style.flexDirection = FlexDirection.Row;
             chip.style.alignItems = Align.Center;
-            chip.style.marginLeft = CosmicTheme.Space8;
+            chip.style.flexShrink = 0;
+            chip.style.marginLeft = 0;
+            chip.style.marginRight = CosmicTheme.Space8;
+            chip.style.marginTop = chip.style.marginBottom = 2;
             chip.style.paddingLeft = CosmicTheme.Space8;
             chip.style.paddingRight = CosmicTheme.Space12;
             chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
             chip.tooltip = "Pó de Estrela — usado para evoluir o nível das armas (+0 → +17)";
             CosmicSkin.Attach(chip, CosmicSurface.Badge, crystalAccent).Chamfer = CosmicTheme.ChamferBadge;
 
-            var crysIcon = CosmicUi.ResourceIcon(CosmicTheme.IconCrystalDust, 24f, crystalAccent);
+            var crysIcon = CosmicUi.ResourceIcon(CosmicTheme.IconCrystalDust, 22f, crystalAccent);
             crysIcon.name = "header_crystals_icon";
             crysIcon.style.marginRight = CosmicTheme.Space8;
             chip.Add(crysIcon);
 
             valueLabel = new Label("0 Pó de Estrela") { name = "header_crystals_label" };
+            valueLabel.AddToClassList(PDDesignSystem.TypoFixedClass);
             valueLabel.style.fontSize = CosmicTheme.FontValue;
             valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             valueLabel.style.color = crystalAccent;
@@ -4369,7 +4877,10 @@ namespace PlanetDiscover.Presentation.UI
             var chip = new VisualElement { name = chipName };
             chip.style.flexDirection = FlexDirection.Row;
             chip.style.alignItems = Align.Center;
-            chip.style.marginLeft = CosmicTheme.Space8;
+            chip.style.flexShrink = 0;
+            chip.style.marginLeft = 0;
+            chip.style.marginRight = CosmicTheme.Space8;
+            chip.style.marginTop = chip.style.marginBottom = 2;
             chip.style.paddingLeft = CosmicTheme.Space12;
             chip.style.paddingRight = CosmicTheme.Space12;
             chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
@@ -4377,6 +4888,7 @@ namespace PlanetDiscover.Presentation.UI
             CosmicSkin.Attach(chip, CosmicSurface.Badge, borderAccent).Chamfer = CosmicTheme.ChamferBadge;
 
             valueLabel = new Label(initialText);
+            valueLabel.AddToClassList(PDDesignSystem.TypoFixedClass);
             valueLabel.style.fontSize = CosmicTheme.FontValue;
             valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             valueLabel.style.color = textColor;
@@ -4646,13 +5158,15 @@ namespace PlanetDiscover.Presentation.UI
                     Texture2D itemTex = ResolveItemIconTexture(p.ItemId);
                     if (itemTex != null)
                     {
+                        float iconPct = (pw >= 2 || ph >= 2) ? 84f : 92f;
                         var img = new Image { image = itemTex, scaleMode = ScaleMode.ScaleToFit };
-                        img.style.width = Length.Percent(100);
-                        img.style.height = Length.Percent(100);
-                        img.style.backgroundColor = Color.black;
+                        img.style.width = Length.Percent(iconPct);
+                        img.style.height = Length.Percent(iconPct);
+                        img.style.backgroundColor = Color.clear;
                         img.pickingMode = PickingMode.Ignore;
                         itemBox.Add(img);
                         TryAttachSkillNecklaceBadge(itemBox, def, badgeSize: 16);
+                        TryAttachEquipComparisonArrow(itemBox, def, _unit, isLargeTile: pw >= 2 || ph >= 2);
                     }
                     else
                     {
@@ -4662,6 +5176,7 @@ namespace PlanetDiscover.Presentation.UI
                         fallbackLbl.style.whiteSpace = WhiteSpace.Normal;
                         fallbackLbl.pickingMode = PickingMode.Ignore;
                         itemBox.Add(fallbackLbl);
+                        TryAttachEquipComparisonArrow(itemBox, def, _unit, isLargeTile: pw >= 2 || ph >= 2);
                     }
 
                     if (p.Quantity > 1)
@@ -8858,6 +9373,73 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderColor(badge.style, new Color(1f, 0.88f, 0.40f, 0.95f));
             SetBorderRadius(badge.style, badgeSize * 0.5f);
             badge.pickingMode = PickingMode.Ignore;
+            container.Add(badge);
+        }
+
+        private static Texture2D _equipCompareArrowUpTex;
+        private static Texture2D _equipCompareArrowDownTex;
+        private static bool _equipCompareArrowsLoaded;
+
+        private static Texture2D GetEquipCompareArrowTexture(bool isUpgrade)
+        {
+            if (!_equipCompareArrowsLoaded)
+            {
+                _equipCompareArrowsLoaded = true;
+                _equipCompareArrowUpTex = Resources.Load<Texture2D>("Textures/UI/Items/icon_equip_compare_up");
+                _equipCompareArrowDownTex = Resources.Load<Texture2D>("Textures/UI/Items/icon_equip_compare_down");
+            }
+            return isUpgrade ? _equipCompareArrowUpTex : _equipCompareArrowDownTex;
+        }
+
+        /// <summary>
+        /// Exibe uma setinha sutil porém bem visível (PNG real transparente: verde para melhor, vermelha para pior)
+        /// no canto superior direito, sobre a imagem 2D do equipamento.
+        /// </summary>
+        private static void TryAttachEquipComparisonArrow(
+            VisualElement container,
+            ItemDefinition def,
+            CombatUnitState unit,
+            bool isLargeTile,
+            EquipmentSlot compareSlot = EquipmentSlot.None,
+            bool compactOverlay = false)
+        {
+            if (container == null || def == null || unit == null) return;
+            var dir = ItemHoverComparisonEngine.ResolveInventoryArrowDirection(def, unit, compareSlot);
+            if (dir == ItemStatComparisonDirection.Neutral) return;
+
+            bool isUpgrade = dir == ItemStatComparisonDirection.Upgrade;
+            Texture2D arrowTex = GetEquipCompareArrowTexture(isUpgrade);
+            if (arrowTex == null) return;
+
+            float pillSize = compactOverlay ? 16f : (isLargeTile ? 24f : 20f);
+            float iconSize = compactOverlay ? 11f : (isLargeTile ? 17f : 14f);
+            float edgeOffset = compactOverlay ? 2f : (isLargeTile ? 6f : 4f);
+
+            var badge = new VisualElement
+            {
+                name = isUpgrade ? "equip_compare_arrow_up" : "equip_compare_arrow_down",
+                pickingMode = PickingMode.Ignore
+            };
+            badge.style.position = Position.Absolute;
+            badge.style.right = edgeOffset;
+            badge.style.top = edgeOffset;
+            badge.style.width = pillSize;
+            badge.style.height = pillSize;
+            badge.style.justifyContent = Justify.Center;
+            badge.style.alignItems = Align.Center;
+            badge.style.backgroundColor = new Color(0.016f, 0.032f, 0.063f, 0.72f);
+            SetBorderWidth(badge.style, 1f);
+            SetBorderColor(badge.style, isUpgrade
+                ? new Color(0.22f, 1.00f, 0.60f, 0.56f)
+                : new Color(1.00f, 0.30f, 0.38f, 0.56f));
+            SetBorderRadius(badge.style, pillSize * 0.5f);
+
+            var arrowImg = new Image { image = arrowTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+            arrowImg.style.width = iconSize;
+            arrowImg.style.height = iconSize;
+            arrowImg.style.backgroundColor = Color.clear;
+            badge.Add(arrowImg);
+
             container.Add(badge);
         }
 

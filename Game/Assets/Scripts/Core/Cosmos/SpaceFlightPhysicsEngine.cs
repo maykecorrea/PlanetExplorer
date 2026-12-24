@@ -309,13 +309,13 @@ namespace PlanetDiscover.Core.Cosmos
         // Velocidade angular no referencial local da nave (rad/s): X=Pitch, Y=Yaw, Z=Roll
         public CosmicVec3 LocalAngularVelocity = CosmicVec3.Zero;
 
-        // Parâmetros físicos (2ª Lei de Newton: F = m * a) — calibrados para pilotagem ágil de caça-capitânia
+        // Parâmetros físicos (2ª Lei de Newton: F = m * a) — aceleração progressiva e velocidade máxima espacial elevada
         public float Mass = 12f;
-        public float MainThrustForce = 820f;      // ~68.3 m/s²
-        public float RetroThrustForce = 580f;     // ~48.3 m/s²
-        public float StrafeThrustForce = 540f;    // ~45.0 m/s²
-        public float AfterburnerMultiplier = 2.15f;
-        public float BrakeDecelForce = 960f;
+        public float MainThrustForce = 468f;      // ~39.0 m/s² (arranque firme sem tranco, sobe suave até 240 m/s)
+        public float RetroThrustForce = 360f;     // ~30.0 m/s²
+        public float StrafeThrustForce = 340f;    // ~28.3 m/s²
+        public float AfterburnerMultiplier = 1.65f;
+        public float BrakeDecelForce = 680f;
 
         public float PitchAccelRad = 7.8f;
         public float YawAccelRad = 7.8f;
@@ -324,8 +324,8 @@ namespace PlanetDiscover.Core.Cosmos
         public float TurnSensitivityScale = 1.0f; // escala de agilidade ligada à configuração "Sensibilidade da Nave"
 
         // Limites de segurança relativística do motor iônico
-        public float MaxNormalSpeed = 85f;
-        public float MaxBoostSpeed = 175f;
+        public float MaxNormalSpeed = 240f;
+        public float MaxBoostSpeed = 420f;
         public float MaxWarpSpeed = 1850f;
 
         // Controle fino de Propulsão & Velocidade (Modal de Controle de Propulsão Next-Gen)
@@ -339,10 +339,10 @@ namespace PlanetDiscover.Core.Cosmos
         public float FlightAssistAngularDamp = 8.5f;
         public float PureNewtonAngularDamp = 0.65f;
 
-        // Energia de pós-combustão (0..1)
+        // Energia de pós-combustão (0..1) — dura ~10s para atingir e sustentar o top speed em turbo
         public float BoostEnergy = 1.0f;
-        public float BoostDrainPerSec = 0.24f;
-        public float BoostRegenPerSec = 0.16f;
+        public float BoostDrainPerSec = 0.10f;
+        public float BoostRegenPerSec = 0.18f;
 
         // Combustível de Dobra (FINITO — limita a duração da aceleração infinita do Buraco de Minhoca!)
         public float WarpFuel = 100f;
@@ -1125,7 +1125,7 @@ namespace PlanetDiscover.Core.Cosmos
             Ship.CurrentWarpFuelBurnPerSec = 0f;
             if (wasDirectional)
             {
-                float exitCap = Math.Max(Ship.MaxNormalSpeed, 85f) * 1.05f;
+                float exitCap = Math.Max(Ship.MaxNormalSpeed, 240f) * 1.05f;
                 if (Ship.Velocity.Magnitude > exitCap)
                     Ship.Velocity = Ship.Velocity.Normalized * exitCap;
             }
@@ -1429,8 +1429,13 @@ namespace PlanetDiscover.Core.Cosmos
 
                     float boostMult = usingBoost ? Ship.AfterburnerMultiplier : 1.0f;
                     float thrustScale = 0.55f + 0.45f * limiter;
+                    float activeCap = Math.Max(1f, (usingBoost ? Ship.MaxBoostSpeed : Ship.MaxNormalSpeed) * limiter);
+                    float fwdSpeed = Math.Max(0f, CosmicQuat.Dot(Ship.Velocity, Ship.Orientation.Forward));
+                    float speedFrac = Math.Max(0f, Math.Min(1f, fwdSpeed / activeCap));
+                    // Rampa progressiva: arranque suave sem tranco, perdendo empurrão aos poucos ao se aproximar do top speed
+                    float accelCurve = 1.0f - 0.58f * (float)Math.Pow(speedFrac, 1.35);
                     float fwdForce = effForward >= 0f
-                        ? effForward * Ship.MainThrustForce * boostMult * thrustScale
+                        ? effForward * Ship.MainThrustForce * boostMult * thrustScale * accelCurve
                         : effForward * Ship.RetroThrustForce;
                     float rightForce = input.StrafeRight * Ship.StrafeThrustForce * (usingBoost ? 1.35f : 1f);
                     float upForce = input.StrafeUp * Ship.StrafeThrustForce * (usingBoost ? 1.35f : 1f);

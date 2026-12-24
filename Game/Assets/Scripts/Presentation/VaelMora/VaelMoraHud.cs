@@ -152,9 +152,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         private Image _dlgAccent;
         private GameObject _toastFrameRoot;
         private bool _unifiedHudOffsetApplied;
+        private Canvas _underwaterCanvas;
         public bool SuppressLegacyPrompt { get; set; }
 
         public Canvas HudCanvas => _canvas;
+        public Canvas UnderwaterCanvas => _underwaterCanvas;
         public RectTransform DialoguePanelRect => _dlgPanel != null ? _dlgPanel.rectTransform : null;
         public bool IsUnifiedHudMode => _unifiedHudOffsetApplied;
 
@@ -183,6 +185,25 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
                 _canvas.worldCamera = null;
                 _canvas.sortingOrder = 125;
+            }
+
+            // Mantém a vinheta subaquática ATRÁS do HUD unificado (sortingOrder 80 < 100) para nunca lavar barras/ícones/minimapa
+            if (_underwater != null && _underwaterCanvas == null)
+            {
+                var uwGo = new GameObject("VaelMora_UnderwaterTint");
+                _underwaterCanvas = uwGo.AddComponent<Canvas>();
+                _underwaterCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                _underwaterCanvas.sortingOrder = 80;
+                var uwScaler = uwGo.AddComponent<CanvasScaler>();
+                uwScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                uwScaler.referenceResolution = new Vector2(1920f, 1080f);
+                uwScaler.matchWidthOrHeight = 0.5f;
+                var uwRt = _underwater.rectTransform;
+                uwRt.SetParent(uwGo.transform, false);
+                uwRt.anchorMin = Vector2.zero;
+                uwRt.anchorMax = Vector2.one;
+                uwRt.offsetMin = Vector2.zero;
+                uwRt.offsetMax = Vector2.zero;
             }
 
             if (!_unifiedHudOffsetApplied)
@@ -386,7 +407,23 @@ namespace PlanetDiscover.Presentation.VaelMora
             _bannerT = seconds;
         }
         public void SetPause(bool on, string label) { _pause.text = on ? label : ""; }
-        public void SetUnderwater(float a) { var c = _underwater.color; c.a = Mathf.Clamp01(a) * 0.55f; _underwater.color = c; }
+        public void SetUnderwater(float a)
+        {
+            if (_underwater == null) return;
+            var c = _underwater.color;
+            c.a = Mathf.Clamp01(a) * 0.42f;
+            _underwater.color = c;
+            if (_underwaterCanvas != null) _underwaterCanvas.enabled = c.a > 0.005f;
+        }
+        private void OnDestroy()
+        {
+            if (_underwaterCanvas != null)
+            {
+                if (Application.isPlaying) Destroy(_underwaterCanvas.gameObject);
+                else DestroyImmediate(_underwaterCanvas.gameObject);
+                _underwaterCanvas = null;
+            }
+        }
         public void SetProgress(float f01, string label)
         {
             bool on = f01 >= 0f;

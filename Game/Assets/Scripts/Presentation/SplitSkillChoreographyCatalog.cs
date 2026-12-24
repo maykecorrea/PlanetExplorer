@@ -174,10 +174,12 @@ namespace PlanetDiscover.Presentation
             add("nuc_big_bang",     "magiasummoner",                                    MagicArtEffectPattern.CosmicGenesisBigBang,    Hex("#FFFFFF"), Hex("#FFD44D"), 0.78f, 0.60f, 1.95f, 0.44f);
 
             // ==================== 21. HERÓIS LENDÁRIOS DESMEMBRADOS (23) ====================
-            // Valerius Korr (4)
+            // Valerius Korr (6)
             add("leg_orl_solar_cleave", "Standing Melee Attack Downward",               MagicArtEffectPattern.ValeriusSolarLightningCleave,Hex("#E6F2FF"), Hex("#FFD84D"), 1.14f, 0.32f, 1.48f, 0.26f);
             add("leg_orl_void_siphon",  "Pro_Melee_Axe_Pack_standing melee attack backhand", MagicArtEffectPattern.ValeriusShadowVoidSiphon, Hex("#8A38FF"), Hex("#D92448"), 1.08f, 0.34f, 1.42f, 0.24f);
+            add("leg_orl_phantom_iaido","ClassAnim_Combo_KatanaIaido_3",                MagicArtEffectPattern.ValeriusPhantomIaidoDash,    Hex("#48E8FF"), Hex("#FFD84D"), 1.24f, 0.26f, 1.44f, 0.24f);
             add("leg_orl_armor_shatter","Pro_Melee_Axe_Pack_standing melee attack horizontal", MagicArtEffectPattern.ValeriusSilverArmorRupture, Hex("#DCE8FF"), Hex("#FF9E38"), 1.06f, 0.36f, 1.48f, 0.26f);
+            add("leg_orl_rift_dominion","Pro_Melee_Axe_Pack_standing melee attack horizontal", MagicArtEffectPattern.ValeriusRiftDominionSlash,  Hex("#8A38FF"), Hex("#FFD84D"), 0.96f, 0.42f, 1.72f, 0.36f);
             add("leg_orl_trinity_blade","Pro_Melee_Axe_Pack_standing melee combo attack ver. 3", MagicArtEffectPattern.ValeriusTrinityStormArena, Hex("#FFFFFF"), Hex("#FFD04B"), 0.94f, 0.44f, 1.85f, 0.40f);
 
             // Dante Ferros (1)

@@ -51,6 +51,12 @@ namespace PlanetDiscover.Core.Cosmos
         // Ondas do Time Inimigo Arconte (com as novas naves 3D Arconte e Bosses!)
         public List<CosmicStoryWaveSpec> Waves = new List<CosmicStoryWaveSpec>();
 
+        // Defesa da Nave-Mãe (ex.: Ato I — vida, escudo, contra-ataque e meta de abates pessoais do jogador)
+        public bool ProtectMothershipObjective;
+        public int RequiredPlayerKills;
+        public float MothershipMaxHp;
+        public float MothershipMaxShield;
+
         // Recompensas épicas + projetos de naves liberados no Estaleiro do Hangar
         public int RewardSovereigns;
         public int RewardMetals;
@@ -231,35 +237,40 @@ namespace PlanetDiscover.Core.Cosmos
                     ActId = Act1Id,
                     ActNumber = 1,
                     CodeLabel = "ATO I",
-                    TitlePt = "Chegar até a Nave-Mãe",
-                    TitleEn = "Reach the MotherShip",
-                    SectorNamePt = "Corredor Orbital de Khar-Dûn · Rota da Nave-Mãe",
-                    SectorNameEn = "Khar-Dûn Orbital Corridor · MotherShip Route",
-                    BriefingPt = "Você escapou de Khar-Dûn no seu Caça de Batalha ANU-00. Com o apoio do esquadrão aliado que acabou de se materializar, destrua as naves inimigas à frente para liberar a rota e acoplar na Nave-Mãe!",
-                    BriefingEn = "You escaped Khar-Dûn in your ANU-00 Battle Fighter. With the allied squadron materializing beside you, destroy the hostile ships ahead to clear the route and dock at the MotherShip!",
-                    OpeningRadioSpeaker = "ESQUADRÃO ALIADO ANU",
-                    OpeningRadioPt = "Estamos aqui pra te apoiar, que a força da luz nos guie!",
-                    OpeningRadioEn = "We are here to support you, may the force of light guide us!",
-                    VictoryRadioPt = "Rota limpa! A Nave-Mãe Planetária foi revelada no radar — aproxime-se e acople para embarcar!",
-                    VictoryRadioEn = "Route clear! The Planetary MotherShip is now revealed on radar — approach and dock to board!",
+                    TitlePt = "Proteger a Nave-Mãe",
+                    TitleEn = "Protect the MotherShip",
+                    SectorNamePt = "Órbita de Khar-Dûn · Perímetro da Nave-Mãe Planetária",
+                    SectorNameEn = "Khar-Dûn Orbit · Planetary MotherShip Perimeter",
+                    BriefingPt = "A Nave-Mãe Planetária está sob ataque de um esquadrão Arconte! Proteja os escudos e o casco da Nave-Mãe enquanto ela contra-ataca — abata pessoalmente 10 naves inimigas para vencer e atracar na Nave-Mãe!",
+                    BriefingEn = "The Planetary MotherShip is under attack by an Archon squadron! Protect the MotherShip's shields and hull as it returns fire — personally destroy 10 hostile ships to win and dock at the MotherShip!",
+                    OpeningRadioSpeaker = "PONTE DA NAVE-MÃE ANU",
+                    OpeningRadioPt = "Alerta geral! Esquadrão Arconte atacando nosso casco! Proteja os escudos — abata 10 naves hostis!",
+                    OpeningRadioEn = "Red alert! Archon squadron striking our hull! Hold the shields — destroy 10 hostile ships!",
+                    VictoryRadioPt = "Batalha vencida! Perímetro seguro — iniciando aproximação e atracagem na Nave-Mãe Planetária!",
+                    VictoryRadioEn = "Battle won! Perimeter clear — initiating final approach and docking with the Planetary MotherShip!",
                     RequiredPreviousActId = "",
                     RecommendedFleetSize = 2,
                     RecommendedFleetPower = 1000,
                     ArenaThemeHex = "#38E0FF",
+                    ProtectMothershipObjective = true,
+                    RequiredPlayerKills = 10,
+                    MothershipMaxHp = 5000f,
+                    MothershipMaxShield = 2000f,
                     InitialAlliedTeam = new List<CosmicStoryShipEntry>
                     {
-                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_solar_interceptor", Count = 3, StatScale = 0.90f }
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_solar_interceptor", Count = 2, StatScale = 0.72f }
                     },
                     Waves = new List<CosmicStoryWaveSpec>
                     {
                         new CosmicStoryWaveSpec
                         {
                             WaveIndex = 1,
-                            RadioWarningPt = "ESQUADRÃO INIMIGO À FRENTE — Pela verdadeira vida, atacar!",
-                            RadioWarningEn = "HOSTILE SQUADRON AHEAD — For true life, attack!",
+                            RadioWarningPt = "ESQUADRÃO ARCONTE ATACANDO A NAVE-MÃE — Abata 10 naves inimigas!",
+                            RadioWarningEn = "ARCHON SQUADRON ATTACKING MOTHERSHIP — Destroy 10 hostile ships!",
                             HostileShips = new List<CosmicStoryShipEntry>
                             {
-                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_void_scythe", Count = 5, StatScale = 0.92f }
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_void_scythe", Count = 8, StatScale = 0.90f },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_lightning_lance", Count = 2, StatScale = 0.95f }
                             }
                         }
                     },

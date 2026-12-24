@@ -55,8 +55,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Key.T, map.GetKey(GameInputAction.ManaPotion));
             Assert.AreEqual(Key.Q, map.GetKey(GameInputAction.CameraLeft));
             Assert.AreEqual(Key.E, map.GetKey(GameInputAction.CameraRight));
-            Assert.AreEqual(Key.LeftCtrl, map.GetKey(GameInputAction.Sprint));
-            Assert.AreEqual(Key.LeftShift, map.GetKey(GameInputAction.SprintDodge));
+            Assert.AreEqual(Key.LeftShift, map.GetKey(GameInputAction.Sprint));
+            Assert.AreEqual(Key.LeftAlt, map.GetKey(GameInputAction.SprintDodge));
             Assert.AreEqual(Key.LeftAlt, map.GetKey(GameInputAction.Walk));
             Assert.AreEqual(Key.I, map.GetKey(GameInputAction.Inventory));
             Assert.AreEqual(Key.C, map.GetKey(GameInputAction.CharacterSheet));
@@ -71,7 +71,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("F", map.KeycapOf(GameInputAction.Interact));
             Assert.AreEqual("Espaço", map.KeycapOf(GameInputAction.Attack));
             Assert.AreEqual("'/~", map.KeycapOf(GameInputAction.Jump));
-            Assert.AreEqual("Shift", map.KeycapOf(GameInputAction.SprintDodge));
+            Assert.AreEqual("Shift", map.KeycapOf(GameInputAction.Sprint));
+            Assert.AreEqual("Alt", map.KeycapOf(GameInputAction.SprintDodge));
             Assert.AreEqual("Esc", map.KeycapOf(GameInputAction.Cancel));
         }
 

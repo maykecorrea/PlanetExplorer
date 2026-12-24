@@ -178,6 +178,45 @@ namespace PlanetDiscover.Core.Items
             return report;
         }
 
+        /// <summary>
+        /// Direção da seta sutil exibida sobre a miniatura 2D de um equipamento na bolsa/gaveta:
+        /// Verde (Upgrade) quando melhora o herói (incluindo espaço vazio com atributos positivos),
+        /// Vermelho (Downgrade) quando piora, e Neutral (sem seta) para não-equipáveis ou equivalentes.
+        /// Usa exatamente a mesma regra de <see cref="BuildComparison"/> e do hover tooltip.
+        /// </summary>
+        public static ItemStatComparisonDirection ResolveInventoryArrowDirection(
+            ItemDefinition candidate,
+            CombatUnitState unit,
+            EquipmentSlot forcedCompareSlot = EquipmentSlot.None)
+        {
+            if (candidate == null || unit == null || candidate.Category != ItemCategory.Equipment)
+                return ItemStatComparisonDirection.Neutral;
+            if (candidate.EquipSlot == EquipmentSlot.None || candidate.EquipSlot == EquipmentSlot.Backpack)
+                return ItemStatComparisonDirection.Neutral;
+
+            EquipmentSlot effectiveCompareSlot = forcedCompareSlot;
+            if (effectiveCompareSlot == EquipmentSlot.None && EquipmentManager.IsOneHandWeapon(candidate))
+                effectiveCompareSlot = EquipmentManager.ResolveQuickEquipTargetSlot(unit, candidate);
+
+            var report = BuildComparison(candidate, unit, 1, effectiveCompareSlot);
+            if (report == null || !report.IsEquippable)
+                return ItemStatComparisonDirection.Neutral;
+
+            switch (report.Verdict)
+            {
+                case ItemComparisonVerdict.Upgrade:
+                    return ItemStatComparisonDirection.Upgrade;
+                case ItemComparisonVerdict.Downgrade:
+                    return ItemStatComparisonDirection.Downgrade;
+                case ItemComparisonVerdict.EmptySlotEquip:
+                    if (report.NetScoreDelta > 0.5f) return ItemStatComparisonDirection.Upgrade;
+                    if (report.NetScoreDelta < -0.5f) return ItemStatComparisonDirection.Downgrade;
+                    return ItemStatComparisonDirection.Neutral;
+                default:
+                    return ItemStatComparisonDirection.Neutral;
+            }
+        }
+
         private static string GetCategoryDisplayNamePtBr(ItemCategory category)
         {
             switch (category)

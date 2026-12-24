@@ -225,7 +225,17 @@ namespace PlanetDiscover.Core.Combat
             "stage_draconic_breath_crest",
             "stage_genesis_crystal_roots",
             "stage_cyber_phase_glitch",
-            "stage_solar_supernova_corona"
+            "stage_solar_supernova_corona",
+            "stage_legendary_reality_fracture",
+            "stage_legendary_cosmic_singularity",
+            "stage_legendary_celestial_eclipse",
+            "stage_legendary_chrono_shatter",
+            "stage_astral_blade_tempest",
+            "stage_bio_alchemy_helix",
+            "stage_harmonic_astral_choir",
+            "stage_titan_orbital_bastion",
+            "stage_abyssal_prism_rift",
+            "stage_solar_phoenix_wings"
         };
 
         private static readonly Dictionary<string, SkillMasterUxProfile> _profiles =

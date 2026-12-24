@@ -24,6 +24,7 @@ namespace PlanetDiscover.Presentation.UI
             public StarMapSection Section;
             public string Name, Sub, Chapter;
             public bool IsBase;
+            public bool IsCentralBase;
             public bool Searchable;
         }
 
@@ -217,6 +218,7 @@ namespace PlanetDiscover.Presentation.UI
                         Sub = hubSub,
                         Chapter = badgeLabel,
                         IsBase = true,
+                        IsCentralBase = isCentralBase,
                         Searchable = true
                     });
                 }
@@ -597,7 +599,7 @@ namespace PlanetDiscover.Presentation.UI
                 bool isAnomaly = (int)r.Section == 99;
                 switch (_atlasFilter)
                 {
-                    case StarMapFilter.Story: show = r.Section == StarMapSection.Story; break;
+                    case StarMapFilter.Story: show = r.Section == StarMapSection.Story || r.IsCentralBase; break;
                     case StarMapFilter.Exploration: show = !isAnomaly && r.Section != StarMapSection.Story; break;
                     case StarMapFilter.MyBases: show = r.IsBase; break;
                     default: show = true; break;
@@ -745,13 +747,16 @@ namespace PlanetDiscover.Presentation.UI
             AddAtlasChip(chips, en ? "MY BASES" : "MINHAS BASES", StarMapFilter.MyBases);
             RefreshAtlasChips();
 
-            // Painel do planeta selecionado
+            // Painel do planeta selecionado com moldura AAA cósmica 9-slice
             _atlasDetails = new VisualElement { name = "StarAtlasDetails" };
             _atlasDetails.style.flexShrink = 0;
-            _atlasDetails.style.backgroundColor = new Color(0.02f, 0.05f, 0.12f, 0.92f);
-            _atlasDetails.style.paddingLeft = 10; _atlasDetails.style.paddingRight = 10; _atlasDetails.style.paddingTop = 9; _atlasDetails.style.paddingBottom = 10;
+            _atlasDetails.style.position = Position.Relative;
+            _atlasDetails.style.backgroundColor = new Color(0.02f, 0.045f, 0.11f, 0.94f);
+            _atlasDetails.style.paddingLeft = 14; _atlasDetails.style.paddingRight = 14; _atlasDetails.style.paddingTop = 12; _atlasDetails.style.paddingBottom = 13;
             SetRadius(_atlasDetails, 8);
-            SetBorder(_atlasDetails, 1f, new Color(1.00f, 0.80f, 0.30f, 0.70f));
+            var detailsFrame = ApplyStarAtlasPanelFrame(_atlasDetails, sliceScale: 0.15f, outsetPx: 3f);
+            if (detailsFrame == null)
+                SetBorder(_atlasDetails, 1.2f, new Color(1.00f, 0.80f, 0.30f, 0.72f));
             side.Add(_atlasDetails);
 
             _atlasDetailsEmpty = new Label(en ? "Select a planet on the map or in the list." : "Selecione um planeta no mapa ou na lista.");
@@ -814,9 +819,10 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             _atlasTravelBtn = CreateHudButton(en ? "TRAVEL" : "VIAJAR", new Color(0.08f, 0.42f, 0.58f, 0.98f));
-            _atlasTravelBtn.style.height = 34;
-            _atlasTravelBtn.style.marginTop = 9;
+            _atlasTravelBtn.style.height = 38;
+            _atlasTravelBtn.style.marginTop = 10;
             _atlasTravelBtn.style.fontSize = 13;
+            ApplyCosmicButtonArt(_atlasTravelBtn, CosmicBtnGoldArtResource, new Color(1.00f, 0.95f, 0.78f));
             _atlasTravelBtn.clicked += () =>
             {
                 UIInputBlocker.SwallowPointer();
@@ -824,6 +830,43 @@ namespace PlanetDiscover.Presentation.UI
             };
             _atlasDetailsBody.Add(_atlasTravelBtn);
             _atlasDetailsBody.style.display = DisplayStyle.None;
+            detailsFrame?.BringToFront();
+        }
+
+        internal static VisualElement ApplyStarAtlasPanelFrame(VisualElement host, float sliceScale, float outsetPx)
+        {
+            if (host == null) return null;
+            var tex = LoadSpaceArt(CosmicStarAtlasPanelFrameResource);
+            if (tex == null) return null;
+            var frame = new VisualElement { name = "StarAtlasBevelFrame" };
+            frame.pickingMode = PickingMode.Ignore;
+            frame.style.position = Position.Absolute;
+            frame.style.left = -outsetPx;
+            frame.style.right = -outsetPx;
+            frame.style.top = -outsetPx;
+            frame.style.bottom = -outsetPx;
+            frame.style.backgroundImage = new StyleBackground(tex);
+            frame.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+            frame.style.unitySliceLeft = 235;
+            frame.style.unitySliceRight = 235;
+            frame.style.unitySliceTop = 245;
+            frame.style.unitySliceBottom = 245;
+            frame.style.unitySliceScale = sliceScale;
+            host.Add(frame);
+            return frame;
+        }
+
+        private static void ApplyCosmicButtonArt(Button btn, string resourcePath, Color textColor)
+        {
+            if (btn == null) return;
+            var tex = LoadSpaceArt(resourcePath);
+            if (tex == null) return;
+            btn.style.backgroundColor = Color.clear;
+            btn.style.backgroundImage = new StyleBackground(tex);
+            btn.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+            SetBorder(btn, 0f, Color.clear);
+            btn.style.color = textColor;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
         }
 
         private void AddAtlasChip(VisualElement parent, string text, StarMapFilter filter)

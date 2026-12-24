@@ -21,6 +21,8 @@ namespace PlanetDiscover.Presentation
         public const string RuntimeValeriusPartnerName = "Runtime_Partner_ValeriusKorr";
         /// <summary>Ator do protagonista oficial (Kael/Aelira) que acompanha o herói desde o início (companheiro permanente da PT).</summary>
         public const string RuntimeProtagonistPartnerName = "Runtime_Partner_ProtagonistAnu";
+        /// <summary>Ator do Avatar customizado (Orion/etc.) quando outro membro (Kael/Aelira ou Valerius) inicia como líder.</summary>
+        public const string RuntimeAvatarPartnerName = "Runtime_Partner_AvatarHero";
 
         public delegate bool WalkableQuery(Vector3 worldPos, out float gridGroundY);
 

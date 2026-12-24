@@ -68,7 +68,8 @@ namespace PlanetDiscover.Tests.EditMode
                 BaseMaxHp = 130,
                 CurrentHp = 40,
                 BaseMaxMp = 40,
-                CurrentMp = 8
+                CurrentMp = 8,
+                AutoLevelUpEnabled = false
             };
 
             int hpBefore = unit.CurrentHp;

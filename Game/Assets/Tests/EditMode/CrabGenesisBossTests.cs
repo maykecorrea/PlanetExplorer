@@ -350,5 +350,81 @@ namespace PlanetDiscover.Tests.EditMode
             foreach (var m in new[] { CrabBossMoveKind.SeismicRootSlam, CrabBossMoveKind.Staggered, CrabBossMoveKind.PhaseShift, CrabBossMoveKind.CoreExposed })
                 Assert.IsFalse(string.IsNullOrEmpty(CrabBossCombatBrain.GetAnimationClipName(m)), m.ToString());
         }
+
+        // ───────── 6. Correções de Stun, Fila de Skill, Recursos e Retorno do Especial ─────────
+
+        [Test]
+        public void FixRules_ShouldApplyBossStun_RespectsDodgeImmunityGearAndPostStunDR()
+        {
+            Assert.IsFalse(CrabBossCombatFixRules.ShouldApplyBossStun(partyHitLanded: false, heroAlive: true, hasDebuffImmunity: false, gearBlocked: false, postStunImmunityRemaining: 0f), "esquiva/safe-area bloqueia stun");
+            Assert.IsFalse(CrabBossCombatFixRules.ShouldApplyBossStun(partyHitLanded: true, heroAlive: false, hasDebuffImmunity: false, gearBlocked: false, postStunImmunityRemaining: 0f), "herói morto não recebe stun");
+            Assert.IsFalse(CrabBossCombatFixRules.ShouldApplyBossStun(partyHitLanded: true, heroAlive: true, hasDebuffImmunity: true, gearBlocked: false, postStunImmunityRemaining: 0f), "imunidade a debuff bloqueia stun");
+            Assert.IsFalse(CrabBossCombatFixRules.ShouldApplyBossStun(partyHitLanded: true, heroAlive: true, hasDebuffImmunity: false, gearBlocked: true, postStunImmunityRemaining: 0f), "resistência de equipamento bloqueia stun");
+            Assert.IsFalse(CrabBossCombatFixRules.ShouldApplyBossStun(partyHitLanded: true, heroAlive: true, hasDebuffImmunity: false, gearBlocked: false, postStunImmunityRemaining: 2.5f), "DR pós-stun bloqueia permastun");
+            Assert.IsTrue(CrabBossCombatFixRules.ShouldApplyBossStun(partyHitLanded: true, heroAlive: true, hasDebuffImmunity: false, gearBlocked: false, postStunImmunityRemaining: 0f), "acerto limpo sem imunidade aplica stun");
+        }
+
+        [Test]
+        public void FixRules_ComputeRealtimeHeroStunSeconds_CapsAtMax()
+        {
+            Assert.AreEqual(0f, CrabBossCombatFixRules.ComputeRealtimeHeroStunSeconds(0f), 1e-4);
+            Assert.AreEqual(0f, CrabBossCombatFixRules.ComputeRealtimeHeroStunSeconds(-1f), 1e-4);
+            Assert.AreEqual(0.8f, CrabBossCombatFixRules.ComputeRealtimeHeroStunSeconds(0.8f), 1e-4);
+            Assert.AreEqual(CrabBossCombatFixRules.MaxRealtimeHeroStunSeconds, CrabBossCombatFixRules.ComputeRealtimeHeroStunSeconds(2.5f), 1e-4);
+        }
+
+        [Test]
+        public void FixRules_ShouldDropQueuedSkillForCooldown_WaitsDuringGlobalCooldownOnly()
+        {
+            Assert.IsFalse(CrabBossCombatFixRules.ShouldDropQueuedSkillForCooldown(ownSkillCooldownRemaining: 0f, effectiveCooldownRemaining: 0.9f), "GCD não deve descartar skill enfileirada");
+            Assert.IsTrue(CrabBossCombatFixRules.ShouldDropQueuedSkillForCooldown(ownSkillCooldownRemaining: 3.2f, effectiveCooldownRemaining: 3.2f), "cooldown próprio descarta fila");
+        }
+
+        [Test]
+        public void FixRules_CanCommitSkillResources_BlocksVanishedOrObstructedTarget()
+        {
+            Assert.IsTrue(CrabBossCombatFixRules.CanCommitSkillResources(requiresTarget: false, targetAlive: false, targetTargetable: false, hasClearLos: false));
+            Assert.IsFalse(CrabBossCombatFixRules.CanCommitSkillResources(requiresTarget: true, targetAlive: true, targetTargetable: false, hasClearLos: true), "boss sumido não cobra MP/CD");
+            Assert.IsFalse(CrabBossCombatFixRules.CanCommitSkillResources(requiresTarget: true, targetAlive: true, targetTargetable: true, hasClearLos: false), "LOS bloqueado não cobra MP/CD");
+            Assert.IsFalse(CrabBossCombatFixRules.CanCommitSkillResources(requiresTarget: true, targetAlive: false, targetTargetable: true, hasClearLos: true), "alvo morto não cobra MP/CD");
+            Assert.IsTrue(CrabBossCombatFixRules.CanCommitSkillResources(requiresTarget: true, targetAlive: true, targetTargetable: true, hasClearLos: true));
+        }
+
+        [Test]
+        public void FixRules_ShouldDisplayWeakPointEmerald_OnlyWhenRegeneratingAliveAndVisible()
+        {
+            Assert.IsTrue(CrabBossCombatFixRules.ShouldDisplayWeakPointEmerald(clawIsWeakPoint: true, bossDead: false, bossVanished: false));
+            Assert.IsFalse(CrabBossCombatFixRules.ShouldDisplayWeakPointEmerald(clawIsWeakPoint: false, bossDead: false, bossVanished: false));
+            Assert.IsFalse(CrabBossCombatFixRules.ShouldDisplayWeakPointEmerald(clawIsWeakPoint: true, bossDead: true, bossVanished: false));
+            Assert.IsFalse(CrabBossCombatFixRules.ShouldDisplayWeakPointEmerald(clawIsWeakPoint: true, bossDead: false, bossVanished: true));
+        }
+
+        [Test]
+        public void Brain_StaggerWhileVanishedInSpecial_StillCountsDownAndReturnsBoss()
+        {
+            var brain = new CrabBossCombatBrain(bossLevel: 6, startX: 0f, startZ: 0f) { BoundsHalfExtent = 40f };
+            // Força quebra de pinça e stagger ANTES de entrar no Especial para validar que TriggerSpecialLightOrb recusa.
+            for (int i = 0; i < 200 && !brain.Genesis.IsStaggered; i++) brain.TakeDamage(brain.MaxHp / 50, 0f, 0f, CrabHitZone.LeftClaw);
+            Assert.IsTrue(brain.Genesis.IsStaggered);
+            brain.TriggerSpecialLightOrb(8f, 8f);
+            Assert.IsFalse(brain.IsVanishedInSpecial, "derrubado não pode iniciar o Especial sumido");
+
+            // Agora espera o stagger passar, dispara o Especial, e garante que mesmo se Genesis entrar em stagger o countdown termina e retorna o Boss.
+            brain.Genesis.Tick(CrabGenesisTuning.StaggerSeconds + 0.1f, brain.CurrentHp, null);
+            Assert.IsFalse(brain.Genesis.IsStaggered);
+            brain.TriggerSpecialLightOrb(10f, 10f);
+            Assert.IsTrue(brain.IsVanishedInSpecial);
+
+            // Dano direto na pinça durante o vanish é ignorado, mas simulamos stagger via Genesis.OnDamageApplied caso um DoT/estado cruzasse o frame.
+            for (int i = 0; i < 200 && !brain.Genesis.IsStaggered; i++)
+                brain.Genesis.OnDamageApplied(brain.MaxHp / 50, CrabHitZone.RightClaw);
+            Assert.IsTrue(brain.Genesis.IsStaggered, "pré-condição: Boss entrou em stagger enquanto estava sumido");
+            int safety = 0;
+            while (brain.IsVanishedInSpecial && safety++ < 100)
+                brain.Tick(0.05f, 0f, 0f, 0f, 5, 6, out _);
+            Assert.IsFalse(brain.IsVanishedInSpecial, "countdown do Bolão de Luz deve sempre trazer o Boss de volta mesmo em stagger");
+            Assert.AreEqual(10f, brain.PosX, 0.01f);
+            Assert.AreEqual(10f, brain.PosZ, 0.01f);
+        }
     }
 }

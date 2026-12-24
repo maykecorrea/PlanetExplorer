@@ -3164,6 +3164,22 @@ namespace PlanetDiscover.Presentation
 
         private Material CreateBillboardAdditiveMat(Texture2D tex, Color hdrCol)
         {
+            var cosmicSh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceCosmicParticle")
+                        ?? Shader.Find("PlanetDiscover/VFX/SpaceCosmicParticle");
+            if (cosmicSh != null)
+            {
+                var cmat = new Material(cosmicSh);
+                bool hasCustomArt = tex != null && tex != _softSpaceDustTex;
+                cmat.SetFloat("_Mode", 0f);
+                cmat.SetFloat("_UseTex", hasCustomArt ? 1f : 0f);
+                cmat.SetFloat("_SpikeStrength", hasCustomArt ? 0f : 0.35f);
+                cmat.SetFloat("_CoreBoost", 1.0f);
+                if (hasCustomArt) cmat.SetTexture("_MainTex", tex);
+                cmat.SetColor("_TintColor", hdrCol);
+                cmat.renderQueue = (int)RenderQueue.Transparent + 25;
+                return cmat;
+            }
+
             var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
                   ?? Shader.Find("Universal Render Pipeline/Unlit")
                   ?? Shader.Find("Sprites/Default");
@@ -3181,6 +3197,10 @@ namespace PlanetDiscover.Presentation
             mat.SetInt("_DstBlend", (int)BlendMode.One);
             mat.SetInt("_ZWrite", 0);
             mat.SetInt("_Cull", (int)CullMode.Off);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.EnableKeyword("_BLENDMODE_ADD");
+            mat.DisableKeyword("_ALPHATEST_ON");
             mat.renderQueue = (int)RenderQueue.Transparent + 25;
             return mat;
         }
@@ -3379,7 +3399,7 @@ namespace PlanetDiscover.Presentation
             int shieldLevel = _session?.Upgrades != null ? _session.Upgrades.PlanetaryShieldLevel : 0;
             var galaxy = _session?.Galaxy;
 
-            // Fase 2 — Vael-Mora (Oceania Prime / planet_oceania): exige Capítulo I + requisitos StarGalaxySystem
+            // Fase 2 — Vael-Mora (Oceania Prime / planet_oceania): exige Capítulo I + Ato II do Cosmos + requisitos StarGalaxySystem
             if (string.Equals(planetId, TerraNovaOrbitalEntryRules.VaelMoraSpacePlanetId, StringComparison.OrdinalIgnoreCase))
             {
                 bool ch1Done = _session?.Journey != null && _session.Journey.Chapter01Completed;
@@ -3389,20 +3409,33 @@ namespace PlanetDiscover.Presentation
                     _lastPlanetGateBlockReasonEn = "LOCKED (Vael-Mora / Ch. II): Complete Chapter I (Khar-Dûn) before landing on Vael-Mora.";
                     return false;
                 }
+                bool act2OrLegacyDone = _session?.Journey != null && _session.Journey.IsStoryPlanetUnlockedByCosmicAct(TerraNovaOrbitalEntryRules.VaelMoraSpacePlanetId);
+                if (!act2OrLegacyDone)
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Vael-Mora / Cap. II): Conclua o tutorial da Nave-Mãe e vença o Ato II do Cosmos para liberar Vael-Mora.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Vael-Mora / Ch. II): Complete the Mothership tutorial and clear Cosmic Act II to unlock Vael-Mora.";
+                    return false;
+                }
                 if (galaxy != null && !galaxy.CanLandOnPlanet(TerraNovaOrbitalEntryRules.VaelMoraSpacePlanetId, warpDockLevel, shieldLevel, heroLevel, out _lastPlanetGateBlockReasonPt, out _lastPlanetGateBlockReasonEn))
                     return false;
                 return true;
             }
 
-            // Fase 3 — Ferrum-IX (planet_ferrum): exige Capítulo II + Nível/Dobra/Escudo via StarGalaxySystem
+            // Fase 3 — Ferrum-IX (planet_ferrum): exige Capítulo II + Ato III do Cosmos + Nível/Dobra/Escudo via StarGalaxySystem
             if (TerraNovaOrbitalEntryRules.IsFerrumPlanetId(planetId)
                 || string.Equals(planetId, "planet_ferrum", StringComparison.OrdinalIgnoreCase))
             {
                 bool ch2Done = _session?.Journey != null && _session.Journey.Chapter02Completed;
                 if (!ch2Done)
                 {
-                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Ferrum-IX / Cap. III): Conclua o Capítulo II (Vael-Mora) para liberar o pouso em Ferrum-IX.";
-                    _lastPlanetGateBlockReasonEn = "LOCKED (Ferrum-IX / Ch. III): Complete Chapter II (Vael-Mora) to unlock landing on Ferrum-IX.";
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Ferrum-IX / Cap. III): Conclua o Capítulo II (Vael-Mora) para liberar Ferrum-IX.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Ferrum-IX / Ch. III): Complete Chapter II (Vael-Mora) to unlock Ferrum-IX.";
+                    return false;
+                }
+                if (!_session.Journey.IsStoryPlanetUnlockedByCosmicAct("planet_ferrum"))
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Ferrum-IX / Cap. III): Vença o Ato III do Cosmos (Assalto a Aetherion) para liberar o pouso em Ferrum-IX.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Ferrum-IX / Ch. III): Clear Cosmic Act III (Assault on Aetherion) to unlock landing on Ferrum-IX.";
                     return false;
                 }
                 var ferrumNode = galaxy?.GetPlanet("planet_ferrum");
@@ -3417,15 +3450,21 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
-            // Fase 4 — Nó-Zero (Aetherion / planet_cristal): exige Capítulo III + Nível/Dobra/Escudo via StarGalaxySystem
+            // Fase 4 — Nó-Zero (Aetherion / planet_cristal): exige Capítulo III + Ato IV do Cosmos + Nível/Dobra/Escudo
             if (TerraNovaOrbitalEntryRules.IsNoZeroPlanetId(planetId)
                 || string.Equals(planetId, "planet_cristal", StringComparison.OrdinalIgnoreCase))
             {
                 bool ch3Done = _session?.Journey != null && _session.Journey.Chapter03Completed;
                 if (!ch3Done)
                 {
-                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Nó-Zero / Cap. IV): Conclua o Capítulo III (Ferrum-IX) para liberar o pouso em Nó-Zero.";
-                    _lastPlanetGateBlockReasonEn = "LOCKED (No-Zero / Ch. IV): Complete Chapter III (Ferrum-IX) to unlock landing on No-Zero.";
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Nó-Zero / Cap. IV): Conclua o Capítulo III (Ferrum-IX) para liberar Nó-Zero.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (No-Zero / Ch. IV): Complete Chapter III (Ferrum-IX) to unlock No-Zero.";
+                    return false;
+                }
+                if (!_session.Journey.IsStoryPlanetUnlockedByCosmicAct("planet_cristal"))
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Nó-Zero / Cap. IV): Vença o Ato IV do Cosmos (O Horizonte do Leviatã) para liberar o pouso em Nó-Zero.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (No-Zero / Ch. IV): Clear Cosmic Act IV (Horizon of the Leviathan) to unlock landing on No-Zero.";
                     return false;
                 }
                 var noZeroNode = galaxy?.GetPlanet("planet_cristal");
@@ -3440,15 +3479,21 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
-            // Fase 5 — Miragem de Vidro (Kharak Duna / planet_duna): exige Capítulo IV + Nível/Warp/Shield via StarGalaxySystem
+            // Fase 5 — Miragem de Vidro (Kharak Duna / planet_duna): exige Capítulo IV + Ato V do Cosmos + Nível/Warp/Shield
             if (TerraNovaOrbitalEntryRules.IsMiragemPlanetId(planetId)
                 || string.Equals(planetId, "planet_duna", StringComparison.OrdinalIgnoreCase))
             {
                 bool ch4Done = _session?.Journey != null && _session.Journey.Chapter04Completed;
                 if (!ch4Done)
                 {
-                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Miragem de Vidro / Cap. V): Conclua o Capítulo IV (Nó-Zero) para liberar o pouso em Miragem de Vidro.";
-                    _lastPlanetGateBlockReasonEn = "LOCKED (Glass Mirage / Ch. V): Complete Chapter IV (No-Zero) to unlock landing on Glass Mirage.";
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Miragem de Vidro / Cap. V): Conclua o Capítulo IV (Nó-Zero) para liberar Miragem de Vidro.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Glass Mirage / Ch. V): Complete Chapter IV (No-Zero) to unlock Glass Mirage.";
+                    return false;
+                }
+                if (!_session.Journey.IsStoryPlanetUnlockedByCosmicAct("planet_duna"))
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Miragem de Vidro / Cap. V): Vença o Ato V do Cosmos (Defesa da Arca Planetária) para liberar o pouso em Miragem de Vidro.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Glass Mirage / Ch. V): Clear Cosmic Act V (Defense of the Planetary Ark) to unlock landing on Glass Mirage.";
                     return false;
                 }
                 var miragemNode = galaxy?.GetPlanet("planet_duna");
@@ -3470,15 +3515,21 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
-            // Fase 6 — Selva de Vyr (planet_vyr): exige Capítulo V + Nível/Warp/Shield via StarGalaxySystem
+            // Fase 6 — Selva de Vyr (planet_vyr): exige Capítulo V + Ato VI do Cosmos + Nível/Warp/Shield
             if (TerraNovaOrbitalEntryRules.IsSelvaVyrPlanetId(planetId)
                 || string.Equals(planetId, "planet_vyr", StringComparison.OrdinalIgnoreCase))
             {
                 bool ch5Done = _session?.Journey != null && _session.Journey.Chapter05Completed;
                 if (!ch5Done)
                 {
-                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Selva de Vyr / Cap. VI): Conclua o Capítulo V (Miragem de Vidro) para liberar o pouso em Selva de Vyr.";
-                    _lastPlanetGateBlockReasonEn = "LOCKED (Vyr Jungle / Ch. VI): Complete Chapter V (Glass Mirage) to unlock landing on Vyr Jungle.";
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Selva de Vyr / Cap. VI): Conclua o Capítulo V (Miragem de Vidro) para liberar Selva de Vyr.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Vyr Jungle / Ch. VI): Complete Chapter V (Glass Mirage) to unlock Vyr Jungle.";
+                    return false;
+                }
+                if (!_session.Journey.IsStoryPlanetUnlockedByCosmicAct("planet_vyr"))
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Selva de Vyr / Cap. VI): Vença o Ato VI do Cosmos (Devorador de Mundos) para liberar o pouso em Selva de Vyr.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Vyr Jungle / Ch. VI): Clear Cosmic Act VI (World-Eater) to unlock landing on Vyr Jungle.";
                     return false;
                 }
                 var vyrNode = galaxy?.GetPlanet("planet_vyr");

@@ -6,11 +6,13 @@ using PlanetDiscover.Core.Cosmos;
 namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
-    /// Escala do cosmos (t689u): planetas 84x maiores, layout calibrado pelo voo de cruzeiro (sem dobra):
+    /// Escala do cosmos (t689u): planetas 84x maiores, layout calibrado originalmente em cruzeiro de referência (85 m/s, sem dobra):
     /// vizinhos mais próximos >= 10 s, média ~25 s, planeta mais distante de Terra Nova <= 2 min; sem sobreposição e precisão float segura.
+    /// Após reajuste de top speed da nave (85 -> 240 m/s), valida também os novos tempos reais de viagem.
     /// </summary>
     public class CosmicPlanetScaleTests
     {
+        private const float LayoutReferenceCruiseSpeed = 85f;
         private static float Dist(CosmicVec3 a, CosmicVec3 b) => CosmicVec3.Distance(a, b);
         private static float SurfaceGap(CelestialBodyPhysicsState a, CelestialBodyPhysicsState b) => Dist(a.Position, b.Position) - a.SurfaceRadius - b.SurfaceRadius;
 
@@ -55,7 +57,9 @@ namespace PlanetDiscover.Tests.EditMode
         public void CruiseFlightTimes_NearestNeighbours10s_Mean20to35s_FarthestFromTerraNova_Within2Min()
         {
             var w = new SpaceFlightPhysicsWorld();
+            float refCruise = LayoutReferenceCruiseSpeed;
             float cruise = w.Ship.MaxNormalSpeed;
+            Assert.GreaterOrEqual(cruise, 240f, "top speed de cruzeiro reajustado para >= 240 m/s");
             var planets = w.Bodies.FindAll(b => !b.IsStar);
             var nn = new List<float>();
             float maxCoord = 0f;
@@ -68,14 +72,19 @@ namespace PlanetDiscover.Tests.EditMode
                 maxCoord = Math.Max(maxCoord, Dist(a.Position, CosmicVec3.Zero));
             }
             nn.Sort();
-            Assert.GreaterOrEqual(nn[0] / cruise, 10f - 0.2f, "vizinhos mais próximos: >= ~10 s de voo de cruzeiro (superfície a superfície)");
+            Assert.GreaterOrEqual(nn[0] / refCruise, 10f - 0.2f, "escala do layout (ref. 85 m/s): vizinhos mais próximos >= ~10 s");
             float mean = 0f; foreach (var g in nn) mean += g; mean /= nn.Count;
-            Assert.That(mean / cruise, Is.InRange(20f, 35f), "média do vizinho mais próximo ~30 s");
+            Assert.That(mean / refCruise, Is.InRange(20f, 35f), "escala do layout (ref. 85 m/s): média do vizinho mais próximo ~20-35 s");
 
             var terra = w.GetBody("planet_terra_verde");
             float far = 0f;
             foreach (var p in planets) if (!ReferenceEquals(p, terra)) far = Math.Max(far, SurfaceGap(terra, p));
-            Assert.LessOrEqual(far / cruise, 120.5f, "planeta mais distante de Terra Nova a no máximo ~2 min");
+            Assert.LessOrEqual(far / refCruise, 120.5f, "escala do layout (ref. 85 m/s): planeta mais distante de Terra Nova <= ~2 min");
+
+            // Tempos reais no novo top speed de cruzeiro (240 m/s)
+            Assert.GreaterOrEqual(nn[0] / cruise, 3.0f, "vizinhos mais próximos permanecem bem separados no cruzeiro atual");
+            Assert.That(mean / cruise, Is.InRange(7f, 13f), "média de voo entre vizinhos no cruzeiro atual");
+            Assert.LessOrEqual(far / cruise, 45f, "planeta mais distante de Terra Nova <= 45 s no cruzeiro atual");
             Assert.Less(maxCoord, 20000f, "coordenadas dos planetas < 20 km: sem jitter float e sem floating origin");
         }
     }

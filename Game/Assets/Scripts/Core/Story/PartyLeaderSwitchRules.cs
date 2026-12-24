@@ -172,6 +172,81 @@ namespace PlanetDiscover.Core.Story
             return list;
         }
 
+        private static bool MatchesAnyUnitId(CombatUnitState unit, string idA, string idB, string idC)
+        {
+            if (unit == null || string.IsNullOrEmpty(unit.UnitId)) return false;
+            return (!string.IsNullOrEmpty(idA) && string.Equals(unit.UnitId, idA, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrEmpty(idB) && string.Equals(unit.UnitId, idB, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrEmpty(idC) && string.Equals(unit.UnitId, idC, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>
+        /// Escolhe o próximo membro ativo de <paramref name="playerSquad"/> que ainda não possui corpo 3D em cena
+        /// (ignora os UnitIds já ocupados por herói, parceiro ou acompanhante extra):
+        /// 1) Prioriza qualquer aliado canônico ativo (Kael/Aelira — permanente, legado ou sazonal);
+        /// 2) Em seguida o protagonista/Avatar customizado (ex.: save carregado com Kael ou Valerius como líder);
+        /// 3) Por fim o primeiro outro membro ativo sem corpo.
+        /// </summary>
+        public static CombatUnitState ResolveMissingWorldBodyUnit(
+            IList<CombatUnitState> playerSquad,
+            string heroUnitId,
+            string partnerUnitId,
+            string extraUnitId)
+        {
+            if (playerSquad == null || playerSquad.Count == 0) return null;
+
+            for (int i = 0; i < playerSquad.Count; i++)
+            {
+                var u = playerSquad[i];
+                if (u == null || string.IsNullOrEmpty(u.UnitId)) continue;
+                if (MatchesAnyUnitId(u, heroUnitId, partnerUnitId, extraUnitId)) continue;
+                if (IsCanonicalAllyUnit(u, out _)) return u;
+            }
+
+            for (int i = 0; i < playerSquad.Count; i++)
+            {
+                var u = playerSquad[i];
+                if (u == null || string.IsNullOrEmpty(u.UnitId)) continue;
+                if (MatchesAnyUnitId(u, heroUnitId, partnerUnitId, extraUnitId)) continue;
+                if (IsProtagonistUnit(u)) return u;
+            }
+
+            for (int i = 0; i < playerSquad.Count; i++)
+            {
+                var u = playerSquad[i];
+                if (u == null || string.IsNullOrEmpty(u.UnitId)) continue;
+                if (MatchesAnyUnitId(u, heroUnitId, partnerUnitId, extraUnitId)) continue;
+                return u;
+            }
+
+            return null;
+        }
+
+        /// <summary>True se a unidade identificada por <paramref name="unitId"/> ainda existe no elenco ativo ou na Reserva.</summary>
+        public static bool IsUnitInRoster(string unitId, IList<CombatUnitState> playerSquad, IList<CombatUnitState> reserveSquad)
+        {
+            if (string.IsNullOrEmpty(unitId)) return false;
+            if (playerSquad != null)
+            {
+                for (int i = 0; i < playerSquad.Count; i++)
+                {
+                    var u = playerSquad[i];
+                    if (u != null && string.Equals(u.UnitId, unitId, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            if (reserveSquad != null)
+            {
+                for (int i = 0; i < reserveSquad.Count; i++)
+                {
+                    var u = reserveSquad[i];
+                    if (u != null && string.Equals(u.UnitId, unitId, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>
         /// Resolve a chave de retrato canônica para o cartão principal (topo-esquerdo) ou barra lateral da party,
         /// garantindo que:

@@ -32,6 +32,10 @@ namespace PlanetDiscover.Presentation
         public const string VaelMoraAureliaIntroVideoRelativePath = "Cutscenes/aurelia_solis_intro.mp4";
         /// <summary>Vídeo cinematográfico de saída da Nave-Mãe exibido após o loading sempre que o jogador escolhe ir para o Modo Nave (SpaceFlight3D).</summary>
         public const string SpaceFlightLaunchVideoRelativePath = "Videos/mothership_launch_space_flight.mp4";
+        /// <summary>Vídeo de entrada do Ato I Cósmico: nossa nave chegando para proteger a Nave-Mãe sob ataque.</summary>
+        public const string CosmicAct1IntroVideoRelativePath = "Videos/cosmic_act1_protect_mothership_intro.mp4";
+        /// <summary>Vídeo de encerramento do Ato I Cósmico: vitória na defesa e atracagem na Nave-Mãe Planetária.</summary>
+        public const string CosmicAct1VictoryDockingVideoRelativePath = "Videos/cosmic_act1_victory_docking.mp4";
         /// <summary>
         /// Padrão das cutscenes in-game (Koor Falls, etc.): o vídeo fica mudo e a BGM do jogo continua.
         /// Exceções com áudio nativo e BGM suspensa: abertura, conserto da nave e a derrota do Colosso.
@@ -66,6 +70,15 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Disparado no instante em que o vídeo acaba, é pulado (Esc/botão), falha ou não existe.</summary>
         public event Action<StoryCutsceneOutcome> Completed;
+
+        public static CutsceneVideoOverlayController EnsureGlobal()
+        {
+            var existing = FindFirstObjectByType<CutsceneVideoOverlayController>();
+            if (existing != null) return existing;
+            var go = new GameObject("CutsceneVideoOverlayController");
+            if (Application.isPlaying) DontDestroyOnLoad(go);
+            return go.AddComponent<CutsceneVideoOverlayController>();
+        }
 
         public static string ResolveOpeningVideoAbsolutePath(GameLanguage language)
         {

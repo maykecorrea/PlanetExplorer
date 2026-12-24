@@ -230,6 +230,17 @@ namespace PlanetDiscover.Tests.EditMode
                 "Dar passo para sair de dentro de um obstáculo deve destravar o herói.");
         }
 
+        [Test]
+        public void EnsureOn_CapsuleCrystalAndStalagmite_UsesTightRadiusMatchingVisibleSilhouette()
+        {
+            var stalag = MeshObj(null, "prop_stalagmite_a", new Vector3(5f, 1.5f, 5f), new Vector3(2.0f, 3.0f, 2.0f));
+            Assert.AreEqual(1, SolidWorldPropColliders.EnsureOn(stalag));
+            var cap = stalag.GetComponent<CapsuleCollider>();
+            Assert.IsNotNull(cap, "Estalagmite usa CapsuleCollider.");
+            // Diâmetro horizontal local = 1.0 (escala 2.0 -> 2.0 m no mundo): raio 0.34 local = 0.68 m no mundo (~68% da largura).
+            Assert.AreEqual(0.34f, cap.radius, 0.02f);
+        }
+
 #if UNITY_EDITOR
         [Test]
         public void NoVegetationPrefabOrModel_HasACollider()

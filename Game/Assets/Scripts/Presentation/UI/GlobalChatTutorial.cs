@@ -77,6 +77,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _badge;
         private VisualElement _dots;
         private Label _title;
+        private AnuAiGuidePresenterStrip _syraaStrip;
         private Label _body;
         private Label _tip;
         private Label _keysHint;
@@ -220,6 +221,7 @@ namespace PlanetDiscover.Presentation.UI
             SetText(_badge, (_step + 1) + "/" + GlobalChatTutorialContent.StepCount);
             SetText(_title, s.Title);
             SetText(_tip, s.Tip);
+            _syraaStrip?.UpdateForTutorial(PlanetDiscover.Core.Story.AnuAiCompanionTutorialId.GlobalChat, _step, playVoice: _step == 0);
             _kicker.style.color = s.Accent;
             TutorialAaaTheme.ApplyModalFrame(_card, s.Accent, compact: true);
             _fullBody = s.Body ?? "";
@@ -452,6 +454,9 @@ namespace PlanetDiscover.Presentation.UI
             contentScroll.style.minHeight = 0;
             contentScroll.style.marginBottom = 10;
             contentScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+
+            _syraaStrip = new AnuAiGuidePresenterStrip("GlobalChatTutorialSyraaStrip");
+            contentScroll.Add(_syraaStrip);
 
             _body = new Label { pickingMode = PickingMode.Ignore };
             _body.enableRichText = true;

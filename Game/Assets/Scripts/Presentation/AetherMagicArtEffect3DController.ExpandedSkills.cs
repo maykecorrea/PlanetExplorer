@@ -1233,6 +1233,38 @@ namespace PlanetDiscover.Presentation
                     AddBurst(_target, c1, 44, 0.22f, 6.8f, 0.85f);
                     return true;
 
+                case MagicArtEffectPattern.ValeriusPhantomIaidoDash:
+                    // 3 pós-imagens diagonais de espada + raio dourado ligando a investida ao impacto
+                    for (int i = 0; i < 3; i++)
+                    {
+                        Vector3 lane = Vector3.Lerp(_caster, _target, (i + 1) / 3.0f);
+                        float roll = -26f + i * 26f;
+                        AddAaaAccent(VfxMeshKind.SlashArc, VfxShaderKind.ErosionSlash, VfxTextureKind.LightningHeavy,
+                            i == 1 ? Color.white : c1, lane + Vector3.up * 0.25f, lane + Vector3.up * 0.35f,
+                            lookRot * Quaternion.Euler(14f, 0f, roll), new Vector3(0f, 0f, 360f),
+                            Vector3.one * 0.55f, Vector3.one * ((1.55f + i * 0.25f) * _scale), Vector3.one * (2.2f * _scale),
+                            i * 0.07f, 0.44f, 3.6f);
+                    }
+                    AddBeam(_caster + Vector3.up * 0.4f, _target + Vector3.up * 0.3f, 12, 0.35f, 0.16f, 0.24f * _scale, 0.04f, false, c2, 0.04f, 0.42f);
+                    AddBurst(_target, c1, 32, 0.16f, 6.4f, 0.55f);
+                    return true;
+
+                case MagicArtEffectPattern.ValeriusRiftDominionSlash:
+                    // Portal dimensional violeta/dourado rasgando o espaço + corte duplo atravessando escudos + estilhaços
+                    AddAaaAccent(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShatterRing,
+                        c1, _target + Vector3.up * 0.35f, _target + Vector3.up * 0.45f,
+                        lookRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 0f, -220f),
+                        Vector3.one * 0.35f, Vector3.one * (2.1f * _scale), Vector3.one * (2.6f * _scale),
+                        0f, 0.68f, 3.4f);
+                    AddAaaAccent(VfxMeshKind.SlashDoubleCross, VfxShaderKind.ErosionSlash, VfxTextureKind.LightningHeavy,
+                        c2, _target + Vector3.up * 0.2f, _target + Vector3.up * 0.3f,
+                        lookRot * Quaternion.Euler(18f, 0f, 12f), new Vector3(0f, 380f, 0f),
+                        Vector3.one * 0.6f, Vector3.one * (2.35f * _scale), Vector3.one * (2.8f * _scale),
+                        0.08f, 0.58f, 3.6f);
+                    AddBeam(tGround + Vector3.up * 4.4f, tGround, 14, 0f, 0.20f, 0.34f * _scale, 0.07f, false, c1, 0.12f, 0.56f);
+                    AddBurst(_target, c2, 38, 0.20f, 6.6f, 0.72f);
+                    return true;
+
                 case MagicArtEffectPattern.DanteSupersonicHeadshot:
                     Vector3 targetHead = _target + Vector3.up * 0.62f;
                     AddAaaAccent(VfxMeshKind.ChronoRings, VfxShaderKind.EnergyFresnel, VfxTextureKind.QuantumClock,

@@ -52,6 +52,7 @@ namespace PlanetDiscover.Tests.EditMode
                 if (u == unit) eventLevels += gained;
             }
             ExperienceSystem.OnUnitLeveledUp += Handler;
+            unit.AutoLevelUpEnabled = false;
             try
             {
                 var (gained, _, _) = ExperienceSystem.AwardExperience(unit, 400, 50);
@@ -465,6 +466,7 @@ namespace PlanetDiscover.Tests.EditMode
             // Round-trip JsonUtility preserva atributos, skill ranks e GridPlacements
             var session = new GameSession(9191);
             var hero = session.PlayerSquad[0];
+            hero.AutoLevelUpEnabled = false;
             ExperienceSystem.AwardExperience(hero, 300, 100);
             session.SpendHeroAttributePoint(hero.UnitId, CoreAttributeType.Strength);
             hero.Resistances.Cosmic = 35;
@@ -652,6 +654,7 @@ namespace PlanetDiscover.Tests.EditMode
                 var repo = new LocalJsonSaveRepository(tempDir);
                 var diskSession = new GameSession(5051);
                 diskSession.ConfigureSaveRepository(repo);
+                diskSession.PlayerSquad[0].AutoLevelUpEnabled = false;
                 ExperienceSystem.AwardExperience(diskSession.PlayerSquad[0], 300, 10);
                 diskSession.SpendHeroAttributePoint(diskSession.PlayerSquad[0].UnitId, CoreAttributeType.Strength);
                 int expectedStr = diskSession.PlayerSquad[0].Strength;

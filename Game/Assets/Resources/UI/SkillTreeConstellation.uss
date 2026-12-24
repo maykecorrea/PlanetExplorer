@@ -48,7 +48,8 @@
 #skill_tree_sanctum_root #skill_tree_scroll {
     flex-grow: 1;
     flex-shrink: 1;
-    min-height: 320px;
+    flex-basis: 0;
+    min-height: 180px;
     margin-bottom: 6px;
     background-color: rgba(0, 0, 0, 0);
 }

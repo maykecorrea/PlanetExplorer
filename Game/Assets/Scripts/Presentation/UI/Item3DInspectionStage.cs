@@ -640,6 +640,8 @@ namespace PlanetDiscover.Presentation.UI
                 // Remove colisores, scripts de combate ou animators que possam mover o modelo fora do palco
                 Item3DMockFactory.StripPhysicsComponents(_currentModel);
                 BindExternalPbrMaterialsIfAvailable(_currentModel, resolved.AssetKey, resolved.ResourcePath, resolved.ItemDef);
+                if (string.Equals(resolved.ItemId, "wpn_leg_grao_arquiteto", StringComparison.OrdinalIgnoreCase))
+                    LavaBladeLook.Apply(_currentModel);
             }
             else
             {

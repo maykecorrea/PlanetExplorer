@@ -418,5 +418,62 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(PlanetDiscover.Core.Monsters.MonsterCombatRank.General, rank);
             Assert.GreaterOrEqual(level, 4);
         }
+
+        [Test]
+        public void Minimap_JackpotCollector_ShowsPulsingGoldenCrystal_ClampsWhenFar_AndHidesWhenGone()
+        {
+            Assert.IsNotNull(HudRightRailStyle.GoldenCrystalIcon, "Ícone de cristal dourado do minimapa precisa carregar.");
+
+            var heroGo = new GameObject("Hero_CollectorTest");
+            _spawned.Add(heroGo);
+            heroGo.transform.position = new Vector3(40f, 0f, 40f);
+
+            var src = new FakeMissionMinimapSource
+            {
+                Nav = OpenMap(100, 100, 2f),
+                Hero = heroGo.transform,
+                CameraYawDegrees = 0f
+            };
+            // Coletor dentro da área visível
+            src.Markers.Add(new KharDunHudMinimap.Marker
+            {
+                Kind = KharDunHudMinimap.MarkerKind.JackpotCollector,
+                WorldX = 52f,
+                WorldZ = 48f,
+                AlwaysVisible = true
+            });
+
+            var mm = KharDunHudMinimap.Build(NewCanvas(), null, src);
+            mm.Tick(0f, forceMarkers: true);
+
+            Assert.IsTrue(mm.HasActiveJackpotCollectorMarker, "Coletor Dourado deve aparecer imediatamente no minimapa.");
+            Assert.IsFalse(mm.IsJackpotCollectorClampedToEdge, "Coletor próximo (~14m) deve aparecer dentro do poço do minimapa.");
+            Assert.IsNotNull(mm.JackpotCollectorIconRect);
+            Assert.IsTrue(mm.JackpotCollectorIconRect.gameObject.activeSelf);
+            Assert.IsNotNull(mm.JackpotCollectorPulseRingRect);
+            Assert.IsTrue(mm.JackpotCollectorPulseRingRect.gameObject.activeSelf);
+            Assert.AreSame(HudRightRailStyle.GoldenCrystalIcon, mm.JackpotCollectorIconImage.sprite);
+
+            // Coletor bem longe e sob névoa de guerra: precisa atravessar a névoa e grudar na borda
+            src.Markers.Clear();
+            src.Markers.Add(new KharDunHudMinimap.Marker
+            {
+                Kind = KharDunHudMinimap.MarkerKind.JackpotCollector,
+                WorldX = 180f,
+                WorldZ = 40f,
+                AlwaysVisible = true
+            });
+            mm.Tick(0f, forceMarkers: true);
+            Assert.IsTrue(mm.HasActiveJackpotCollectorMarker);
+            Assert.IsTrue(mm.IsJackpotCollectorClampedToEdge, "Coletor distante (140m) deve ficar preso na borda do minimapa.");
+            Assert.Greater(mm.JackpotCollectorIconRect.anchoredPosition.x, 40f);
+
+            // Coletor derrotado/escapou: some imediatamente do minimapa
+            src.Markers.Clear();
+            mm.Tick(0f, forceMarkers: true);
+            Assert.IsFalse(mm.HasActiveJackpotCollectorMarker);
+            Assert.IsFalse(mm.JackpotCollectorIconRect.gameObject.activeSelf);
+            Assert.IsFalse(mm.JackpotCollectorPulseRingRect.gameObject.activeSelf);
+        }
     }
 }

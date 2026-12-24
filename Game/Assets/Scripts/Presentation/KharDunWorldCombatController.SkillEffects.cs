@@ -329,7 +329,7 @@ namespace PlanetDiscover.Presentation
                 }
                 if (!blockedByOther) return false;
             }
-            _scene.Toast(MapStatusRules.Has(h.Statuses, StatusEffectType.Silence) ? "Silenciado: só o ataque básico." : "Sem ação agora.");
+            ToastSkillBlocked(MapStatusRules.Has(h.Statuses, StatusEffectType.Silence) ? "Silenciado: só o ataque básico." : "Sem ação agora.");
             return true;
         }
 
@@ -356,7 +356,7 @@ namespace PlanetDiscover.Presentation
         {
             float power = s.PowerMultiplier;
             // Nível da skill na árvore (x1,00 / x1,15 / x1,30 ...): o painel da árvore mostra exatamente este valor.
-            if (!s.IsBasicFreeSkill && Hero != null) power *= SkillTreeSystem.GetRankPowerMultiplier(Hero.GetSkillRank(s.SkillId));
+            if (!s.IsBasicFreeSkill && Hero != null) power *= SkillTreeSystem.GetEffectiveSkillPowerMultiplier(Hero, s.SkillId);
             if (s.Element != ElementType.Physical && Hero != null) power *= MapStatusRules.MagicPowerMultiplier(Hero.Statuses); // Faith +20%
             var u = EnemyStatus(e, false);
             if (u != null && string.Equals(s.SkillId, SpecialCosmicMageClassSystem.SkillChain2Id, StringComparison.OrdinalIgnoreCase) &&
@@ -370,9 +370,11 @@ namespace PlanetDiscover.Presentation
             return power;
         }
 
-        /// <summary>Poder da cura (Faith +20% no poder mágico).</summary>
+        /// <summary>Poder da cura (Nível + Ascensão Lendária + Faith +20% no poder mágico).</summary>
         private float HeroHealPower(ClassSkillBarSlotData s)
-            => s.PowerMultiplier * (Hero != null ? MapStatusRules.MagicPowerMultiplier(Hero.Statuses) : 1f);
+            => s.PowerMultiplier
+               * (Hero != null ? SkillTreeSystem.GetEffectiveSkillPowerMultiplier(Hero, s.SkillId) : 1f)
+               * (Hero != null ? MapStatusRules.MagicPowerMultiplier(Hero.Statuses) : 1f);
 
         /// <summary>Acertos da skill pelo nível dela na árvore (faixa "3 a 9" linear; texto exato sem faixa).</summary>
         private int HeroHitCount(ClassSkillBarSlotData s)
@@ -1532,7 +1534,7 @@ namespace PlanetDiscover.Presentation
                 _scene?.FaceHeroTowards(resolvedCenter);
 
             PlaySkillGesture(slot.SkillId, resolvedCenter, slot.Element);
-            SkillMultiStageChoreographyDirector.TriggerSkillChoreography(slot.SkillId, hp, resolvedCenter, resolvedCenter.y);
+            SkillMultiStageChoreographyDirector.TriggerSkillChoreography(slot.SkillId, hp, resolvedCenter, resolvedCenter.y, Hero != null && Hero.IsSkillTranscended(slot.SkillId));
             SkillCastStart?.Invoke(slot.SkillId, SkillDeliveryType.AreaAtTarget, hp, resolvedCenter);
 
             Vector3 dir = resolvedCenter - hp;

@@ -42,6 +42,7 @@ namespace PlanetDiscover.Presentation.UI
         public const float BeamButtonSize = 48f;                                                         // botão compacto ao lado esquerdo do minimapa
         public const float BeamButtonGap = 8f;                                                           // folga entre o botão e a borda do minimapa
         public const string BeamToShipIconResource = "Textures/UI/Hud/icon_beam_to_ship";
+        public const string GoldenCrystalIconResource = "Textures/UI/Hud/icon_minimap_golden_crystal";
 
         // ===== Botão AAA de Modo de Câmera (ao lado esquerdo do minimapa, logo abaixo do BeamToShip) =====
         public const float CameraToggleGapFromMinimap = BeamButtonGap + 6f;                              // 14 (pílula CAM AUTO/LIVRE fica 8 px livre do minimapa)
@@ -584,6 +585,81 @@ namespace PlanetDiscover.Presentation.UI
                         float totalA = Mathf.Clamp01(Mathf.Max(alpha, beam));
                         Color col = Color.Lerp(NeonCyan, Color.white, alpha > 0.7f ? 0.45f : 0.15f);
                         px[y * n + x] = new Color(col.r, col.g, col.b, totalA);
+                    }
+                }
+                proc.SetPixels(px);
+                proc.Apply(false, true);
+                var sp = Sprite.Create(proc, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+                sp.name = proc.name;
+                Cache[key] = sp;
+                return sp;
+            }
+        }
+
+        /// <summary>
+        /// Ícone PNG real de cristal dourado facetado para marcar o Coletor Dourado (Jackpot) no minimapa
+        /// (carrega Textures/UI/Hud/icon_minimap_golden_crystal.png; gera fallback hexagonal dourado caso indisponível).
+        /// </summary>
+        public static Sprite GoldenCrystalIcon
+        {
+            get
+            {
+                const string key = "golden_crystal_icon";
+                if (Cache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+                var tex = Resources.Load<Texture2D>(GoldenCrystalIconResource);
+                if (tex != null)
+                {
+                    var loaded = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                    loaded.name = "PD_Rail_GoldenCrystalIcon";
+                    Cache[key] = loaded;
+                    return loaded;
+                }
+
+                // Fallback procedural nítido: cristal hexagonal vertical dourado com contorno escuro
+                const int n = 64;
+                var proc = new Texture2D(n, n, TextureFormat.RGBA32, false)
+                {
+                    filterMode = FilterMode.Bilinear,
+                    wrapMode = TextureWrapMode.Clamp,
+                    name = "PD_Rail_GoldenCrystalIcon_Proc"
+                };
+                var px = new Color[n * n];
+                Color darkRim = new Color(0.28f, 0.14f, 0.02f, 1f);
+                Color deepGold = new Color(0.95f, 0.62f, 0.10f, 1f);
+                Color brightGold = new Color(1f, 0.88f, 0.34f, 1f);
+                Color coreWhite = new Color(1f, 0.99f, 0.82f, 1f);
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float nx = ((x + 0.5f) / n - 0.5f) * 2f;
+                    float ny = ((y + 0.5f) / n - 0.5f) * 2f;
+                    float ax = Mathf.Abs(nx);
+                    float ay = Mathf.Abs(ny);
+                    // Hexágono alongado: ponta em y=±0.86, ombros em y=±0.42 e x=±0.42
+                    float dSide = ax - 0.42f;
+                    float dTip = (ax / 0.42f) * 0.44f + (ay - 0.42f) - 0.44f;
+                    float d = ay <= 0.42f ? dSide : Mathf.Max(dSide, dTip);
+                    if (d <= 0.06f)
+                    {
+                        float alpha = d <= 0f ? 1f : Mathf.Clamp01(1f - d / 0.06f);
+                        Color col;
+                        if (d > -0.055f)
+                            col = darkRim;
+                        else
+                        {
+                            float centerGlow = Mathf.Clamp01(1f - (ax * 1.4f + ay * 0.95f));
+                            float facet = (nx < 0f ? 0.16f : -0.08f) + (ny > 0f ? 0.12f : -0.10f);
+                            col = Color.Lerp(deepGold, brightGold, Mathf.Clamp01(centerGlow + facet));
+                            if (centerGlow > 0.52f)
+                                col = Color.Lerp(col, coreWhite, (centerGlow - 0.52f) * 1.9f);
+                        }
+                        col.a = alpha;
+                        px[y * n + x] = col;
+                    }
+                    else
+                    {
+                        px[y * n + x] = new Color(0f, 0f, 0f, 0f);
                     }
                 }
                 proc.SetPixels(px);

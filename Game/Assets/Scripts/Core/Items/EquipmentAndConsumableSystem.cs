@@ -730,6 +730,175 @@ namespace PlanetDiscover.Core.Items
             return true;
         }
 
+        private static readonly EquipmentSlot[] AutoEquipHeroSlots =
+        {
+            EquipmentSlot.Weapon,
+            EquipmentSlot.Shield,
+            EquipmentSlot.Armor,
+            EquipmentSlot.Headpiece,
+            EquipmentSlot.Forearm,
+            EquipmentSlot.Arm,
+            EquipmentSlot.Gloves,
+            EquipmentSlot.LegShinKnee,
+            EquipmentSlot.Feet,
+            EquipmentSlot.Necklace,
+            EquipmentSlot.Ring,
+            EquipmentSlot.Ring2,
+            EquipmentSlot.HiddenWeapon,
+            EquipmentSlot.Pet
+        };
+
+        /// <summary>
+        /// Pontuação determinística de um equipamento segundo o destino de Auto Evolução do herói.
+        /// </summary>
+        public static float ScoreItemForDestiny(ItemDefinition def, AutoLevelUpDestinyMode destiny, bool prefersMagic)
+        {
+            if (def == null) return 0f;
+            switch (destiny)
+            {
+                case AutoLevelUpDestinyMode.Aggressive:
+                    return def.BonusAtk * (prefersMagic ? 1.2f : 3.2f)
+                         + def.BonusMag * (prefersMagic ? 3.2f : 1.2f)
+                         + def.BonusDef * 1.0f
+                         + def.BonusMDef * 0.8f
+                         + def.BonusMaxHp * 0.25f
+                         + def.BonusMaxMp * 0.35f
+                         + def.BonusSpeed * 2.4f
+                         + def.BonusStr * (prefersMagic ? 0.6f : 2.2f)
+                         + def.BonusInt * (prefersMagic ? 2.2f : 0.6f)
+                         + def.BonusDex * 2.0f
+                         + def.BonusSta * 0.7f
+                         + def.BonusCritChance * 100f * 2.8f
+                         + def.BonusAttackSpeedPercent * 100f * 2.4f
+                         + def.BonusElementalResistPercent * 100f * 0.8f
+                         + def.BonusDebuffResistPercent * 100f * 0.7f
+                         + def.BoostedSkillPowerBonusPercent * 100f * 2.2f;
+                case AutoLevelUpDestinyMode.Defensive:
+                    return def.BonusAtk * 1.0f
+                         + def.BonusMag * 1.0f
+                         + def.BonusDef * 3.0f
+                         + def.BonusMDef * 2.6f
+                         + def.BonusMaxHp * 0.75f
+                         + def.BonusMaxMp * 0.65f
+                         + def.BonusSpeed * 1.6f
+                         + def.BonusStr * 0.6f
+                         + def.BonusInt * 0.8f
+                         + def.BonusDex * 0.9f
+                         + def.BonusSta * 2.6f
+                         + def.BonusCritChance * 100f * 0.8f
+                         + def.BonusAttackSpeedPercent * 100f * 0.9f
+                         + def.BonusElementalResistPercent * 100f * 2.4f
+                         + def.BonusDebuffResistPercent * 100f * 2.2f
+                         + def.BoostedSkillPowerBonusPercent * 100f * 1.2f;
+                default:
+                    return def.BonusAtk * 2.2f
+                         + def.BonusMag * 2.2f
+                         + def.BonusDef * 1.8f
+                         + def.BonusMDef * 1.6f
+                         + def.BonusMaxHp * 0.4f
+                         + def.BonusMaxMp * 0.5f
+                         + def.BonusSpeed * 2.5f
+                         + def.BonusStr * 1.5f
+                         + def.BonusInt * 1.5f
+                         + def.BonusDex * 1.5f
+                         + def.BonusSta * 1.5f
+                         + def.BonusCritChance * 100f * 1.8f
+                         + def.BonusAttackSpeedPercent * 100f * 1.8f
+                         + def.BonusElementalResistPercent * 100f * 1.4f
+                         + def.BonusDebuffResistPercent * 100f * 1.2f
+                         + def.BoostedSkillPowerBonusPercent * 100f * 1.6f;
+            }
+        }
+
+        /// <summary>
+        /// Equipa automaticamente os melhores equipamentos disponíveis na bolsa compartilhada para cada slot do herói,
+        /// respeitando o pilar de destino (Agressivo / Equilibrado / Defensivo), limite de peso/espaço e proteção 2M vs 1M+Escudo.
+        /// Nunca remove equipamentos de outros aliados nem substitui um item por outro equivalente/inferior.
+        /// </summary>
+        public static int AutoEquipBestFromInventory(
+            CombatUnitState unit,
+            InventorySystem inv,
+            AutoLevelUpDestinyMode destiny,
+            out List<string> equippedNames)
+        {
+            equippedNames = new List<string>();
+            if (unit == null || inv == null || inv.Stacks == null || inv.Stacks.Count == 0)
+                return 0;
+
+            bool prefersMagic = unit.BaseMag > unit.BaseAtk;
+            var candidateIds = new List<string>();
+            for (int s = 0; s < AutoEquipHeroSlots.Length; s++)
+            {
+                EquipmentSlot slot = AutoEquipHeroSlots[s];
+
+                // Não troca uma arma de 2 mãos por apenas um escudo/arma secundária
+                if (slot == EquipmentSlot.Shield && !string.IsNullOrEmpty(unit.EquippedWeaponId))
+                {
+                    var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
+                    if (OccupiesBothHands(mainDef)) continue;
+                }
+
+                string curId = GetEquippedItemId(unit, slot);
+                ItemDefinition curDef = !string.IsNullOrEmpty(curId) ? ItemCatalog.Get(curId) : null;
+                float curScore = curDef != null ? ScoreItemForDestiny(curDef, destiny, prefersMagic) : 0f;
+
+                float offhandScoreIfTwoHandSwap = 0f;
+                if (slot == EquipmentSlot.Weapon && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
+                {
+                    var offDef = ItemCatalog.Get(unit.EquippedShieldOrOffhandId);
+                    if (offDef != null)
+                        offhandScoreIfTwoHandSwap = ScoreItemForDestiny(offDef, destiny, prefersMagic);
+                }
+
+                candidateIds.Clear();
+                for (int i = 0; i < inv.Stacks.Count; i++)
+                {
+                    var st = inv.Stacks[i];
+                    if (st == null || st.Quantity <= 0 || string.IsNullOrEmpty(st.ItemId)) continue;
+                    var candDef = ItemCatalog.Get(st.ItemId);
+                    if (candDef == null || candDef.Category != ItemCategory.Equipment) continue;
+                    if (!CanEquipInSlot(unit, candDef, slot, out _)) continue;
+
+                    float candScore = ScoreItemForDestiny(candDef, destiny, prefersMagic);
+                    if (candScore <= 0.5f) continue;
+
+                    float baseline = curScore;
+                    if (slot == EquipmentSlot.Weapon && OccupiesBothHands(candDef))
+                        baseline = curScore + offhandScoreIfTwoHandSwap;
+
+                    if (candDef != null && curDef != null && string.Equals(candDef.Id, curDef.Id, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (candScore <= baseline + 0.5f)
+                        continue;
+
+                    if (!candidateIds.Contains(st.ItemId))
+                        candidateIds.Add(st.ItemId);
+                }
+
+                if (candidateIds.Count == 0) continue;
+
+                candidateIds.Sort((a, b) =>
+                {
+                    float sa = ScoreItemForDestiny(ItemCatalog.Get(a), destiny, prefersMagic);
+                    float sb = ScoreItemForDestiny(ItemCatalog.Get(b), destiny, prefersMagic);
+                    return sb.CompareTo(sa);
+                });
+
+                for (int c = 0; c < candidateIds.Count; c++)
+                {
+                    string pickId = candidateIds[c];
+                    var pickDef = ItemCatalog.Get(pickId);
+                    if (EquipItemInSlot(unit, pickId, slot, inv, out _))
+                    {
+                        equippedNames.Add(pickDef != null && !string.IsNullOrEmpty(pickDef.Name) ? pickDef.Name : pickId);
+                        break;
+                    }
+                }
+            }
+
+            return equippedNames.Count;
+        }
+
         public static bool UnequipSlot(CombatUnitState unit, EquipmentSlot slot, InventorySystem inv, out string reason)
         {
             if (unit == null)

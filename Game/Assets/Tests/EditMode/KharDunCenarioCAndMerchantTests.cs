@@ -62,14 +62,31 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            // 15 encontros comuns (E1..E15) × 3 inimigos = 45 sockets de inimigos comuns (Lv. 5..9 por profundidade)
-            var encounters = grid.Sockets.Where(s => s.Category == KharDunCenarioCSocketCategory.EncounterEnemy).ToList();
-            Assert.AreEqual(45, encounters.Count, "Cenário C 5× deve ter 15 encontros comuns (E1..E15) com 3 inimigos cada.");
-            foreach (var e in encounters)
+            // 15 encontros comuns (E1..E15) × 3 inimigos = 45 sockets regulares + 23 filhotes do Besouro de Cristal Alfa (Lv. 11..15)
+            var allEncounters = grid.Sockets.Where(s => s.Category == KharDunCenarioCSocketCategory.EncounterEnemy).ToList();
+            var broodEncounters = allEncounters.Where(s => KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(s.Name)).ToList();
+            var regularEncounters = allEncounters.Except(broodEncounters).ToList();
+            var bossEntry = grid.FindSocket("Socket_Checkpoint_BossEntry");
+
+            Assert.AreEqual(45, regularEncounters.Count, "Cenário C 5× deve ter 15 encontros comuns (E1..E15) com 3 inimigos cada.");
+            foreach (var e in regularEncounters)
             {
                 Assert.GreaterOrEqual(e.SuggestedEnemyLevel, KharDunCenarioCGridData.MinEnemyLevel);
                 Assert.LessOrEqual(e.SuggestedEnemyLevel, KharDunCenarioCGridData.MaxNormalEnemyLevel);
                 Assert.IsTrue(grid.IsReachable(spawn.GridX, spawn.GridY, e.GridX, e.GridY));
+            }
+
+            Assert.AreEqual(KharDunCrabRules.CrystalBeetleBroodCount, broodEncounters.Count,
+                "Arena do Besouro de Cristal Alfa deve ter exatamente 23 filhotes menores.");
+            foreach (var b in broodEncounters)
+            {
+                Assert.GreaterOrEqual(b.SuggestedEnemyLevel, KharDunCrabRules.CrystalBeetleBroodMinLevel);
+                Assert.LessOrEqual(b.SuggestedEnemyLevel, KharDunCrabRules.CrystalBeetleBroodMaxLevel);
+                Assert.IsTrue(grid.IsReachable(spawn.GridX, spawn.GridY, b.GridX, b.GridY));
+                float distCp = Vector2.Distance(
+                    new Vector2(KharDunCenarioCGridData.GridToWorldX(b.GridX), KharDunCenarioCGridData.GridToWorldZ(b.GridY)),
+                    new Vector2(KharDunCenarioCGridData.GridToWorldX(bossEntry.GridX), KharDunCenarioCGridData.GridToWorldZ(bossEntry.GridY)));
+                Assert.GreaterOrEqual(distCp, 17.0f, $"Filhote '{b.Name}' está perto demais do Checkpoint ({distCp:F1}m).");
             }
 
             // Boss removido do antigo ponto curto (LegacyOffsetX + 8) e relocado lá no extremo final Oeste (gx < 20)
@@ -602,18 +619,36 @@ namespace PlanetDiscover.Tests.EditMode
 
             Assert.NotNull(alpha, "Socket do Mini-Chefe Besouro de Cristal Alfa deve existir no fundo da caverna.");
             Assert.IsTrue(grid.IsReachable(spawn.GridX, spawn.GridY, alpha.GridX, alpha.GridY), "Mini-Chefe deve ser alcançável a partir do spawn.");
-            Assert.Greater(alpha.GridX, bossEntry.GridX, "Mini-Chefe deve ficar antes do Checkpoint da entrada do Boss.");
+            Assert.Less(alpha.GridX, bossEntry.GridX, "Checkpoint deve ficar ANTES do Mini-Chefe no caminho Leste→Oeste.");
+            float distAlphaToCheckpoint = Vector2.Distance(
+                new Vector2(KharDunCenarioCGridData.GridToWorldX(alpha.GridX), KharDunCenarioCGridData.GridToWorldZ(alpha.GridY)),
+                new Vector2(KharDunCenarioCGridData.GridToWorldX(bossEntry.GridX), KharDunCenarioCGridData.GridToWorldZ(bossEntry.GridY)));
+            Assert.GreaterOrEqual(distAlphaToCheckpoint, 20.0f,
+                $"Checkpoint deve ficar bem fora do alcance de combate do Mini-Chefe ({distAlphaToCheckpoint:F1}m < 20m; SightRange=13m).");
             Assert.Greater(alpha.GridX, boss.GridX, "Mini-Chefe deve ficar antes da Cidadela do Boss.");
             Assert.AreEqual(KharDunCenarioCGridData.MaxNormalEnemyLevel + 4, alpha.SuggestedEnemyLevel,
-                "Mini-Chefe Besouro de Cristal Alfa deve ser exatamente 4 níveis mais forte que os monstros das profundezas (9 + 4 = 13).");
+                "Mini-Chefe Besouro de Cristal Alfa deve ser exatamente 4 níveis mais forte que os monstros das profundezas.");
             Assert.GreaterOrEqual(KharDunCrabRules.CrystalBeetleAlphaHeightMeters, KharDunCrabRules.CrystalBeetleCommonHeightMeters * 2.0f,
                 "Mini-Chefe Besouro de Cristal Alfa deve ser pelo menos 2x maior que os besouros comuns.");
+            Assert.LessOrEqual(KharDunCrabRules.CrystalBeetleBroodHeightMeters, KharDunCrabRules.CrystalBeetleCommonHeightMeters * 0.6f,
+                "Filhotes devem ser claramente menores que os besouros comuns.");
 
-            // Todos os 3 grupos profundos E13, E14 e E15 antes do Boss devem usar o Besouro de Cristal (9 instâncias)
-            var deepBeetles = grid.Sockets.Where(s =>
+            int miniBossArenaTiles = 0;
+            for (int x = 21; x <= 38; x++)
+            for (int y = 25; y <= 47; y++)
+                if (grid.Kinds[x, y] == KharDunCenarioCTileKind.MiniBossArena && grid.Walkable[x, y]) miniBossArenaTiles++;
+            Assert.GreaterOrEqual(miniBossArenaTiles, 380, "Arena ampliada do Mini-Chefe deve ocupar gx 21..38, gy 25..47.");
+
+            // Os 3 grupos profundos E13, E14 e E15 abrigam 9 Besouros comuns + 23 filhotes rondando a arena do Alfa
+            var regularDeepBeetles = grid.Sockets.Where(s =>
                 s.Category == KharDunCenarioCSocketCategory.EncounterEnemy &&
+                !KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(s.Name) &&
                 KharDunCrabRules.IsCrystalBeetleName(s.SuggestedAssetId)).ToList();
-            Assert.AreEqual(9, deepBeetles.Count, "E13, E14 e E15 no fundo da caverna devem abrigar 9 Besouros de Cristal.");
+            Assert.AreEqual(9, regularDeepBeetles.Count, "E13, E14 e E15 no fundo da caverna devem abrigar 9 Besouros de Cristal comuns.");
+            var broodBeetles = grid.Sockets.Where(s =>
+                s.Category == KharDunCenarioCSocketCategory.EncounterEnemy &&
+                KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(s.Name)).ToList();
+            Assert.AreEqual(KharDunCrabRules.CrystalBeetleBroodCount, broodBeetles.Count, "Devem existir exatamente 23 Besouros de Cristal Filhote.");
 
             // Modelo 3D FBX + 4 texturas PBR (incluindo emissivo roxo) + retrato no Bestiário presentes em Resources
             Assert.NotNull(Resources.Load<GameObject>("Models/KharDun/" + KharDunCrabRules.CrystalBeetleAssetId), "FBX monster_besouro_cristal ausente.");

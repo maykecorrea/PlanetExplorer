@@ -436,8 +436,11 @@ namespace PlanetDiscover.Presentation.Combat
 
             if (Application.isPlaying && _host.CoroutineHost != null)
             {
+                bool isAsc = hero != null && hero.IsSkillTranscended(s.SkillId);
+                PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(
+                    s.SkillId, heroPos, isSupport ? heroPos : aimPos, null, isAsc);
                 AetherMagicArtEffect3DController.PlaySkillEffect(s.SkillId, heroPos + Vector3.up, isSupport ? heroPos + Vector3.up : aimPos + Vector3.up * 0.9f, _host.CoroutineHost, isSupport ? heroTf : null);
-                SpawnArchetypeVfx(s, isSupport ? heroPos : aimPos, isSupport ? 2.4f : Mathf.Max(2.2f, spec.VisualRadiusMeters), 1.05f);
+                SpawnArchetypeVfx(s, isSupport ? heroPos : aimPos, isSupport ? 2.4f : Mathf.Max(2.2f, spec.VisualRadiusMeters), isAsc ? 1.38f : 1.05f);
             }
 
             if (s.InflictsStatus != StatusEffectType.None && MapStatusRules.IsPositive(s.InflictsStatus) && MapStatusRules.IsSupportedOnMap(s.InflictsStatus))
@@ -447,7 +450,8 @@ namespace PlanetDiscover.Presentation.Combat
             {
                 if (s.IsHeal)
                 {
-                    int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.24f * Mathf.Max(1f, s.PowerMultiplier)));
+                    float healRankMul = !s.IsBasicFreeSkill && hero != null ? SkillTreeSystem.GetEffectiveSkillPowerMultiplier(hero, s.SkillId) : 1f;
+                    int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.24f * Mathf.Max(1f, s.PowerMultiplier) * healRankMul));
                     var squad = _host.Session?.PlayerSquad;
                     if (squad != null)
                     {
@@ -477,7 +481,8 @@ namespace PlanetDiscover.Presentation.Combat
             // Habilidade ofensiva: área ou alvo único
             float offense = WeaponBasicAttackDynamics.ResolveOffenseStat(hero, s.Element, usesMagicStat: s.Element != ElementType.Physical);
             float statusMult = hero.Statuses != null ? MapStatusRules.AttackMultiplier(hero.Statuses) : 1f;
-            float powerMult = Mathf.Max(1.15f, s.PowerMultiplier) * _fluidity.ComputeFlowWeaveMultiplier(isFinisher: false, consumeCounter: true);
+            float rankAscMult = !s.IsBasicFreeSkill && hero != null ? SkillTreeSystem.GetEffectiveSkillPowerMultiplier(hero, s.SkillId) : 1f;
+            float powerMult = Mathf.Max(1.15f, s.PowerMultiplier) * rankAscMult * _fluidity.ComputeFlowWeaveMultiplier(isFinisher: false, consumeCounter: true);
 
             if (spec.Type == SkillDeliveryType.AreaAroundSelf || spec.Type == SkillDeliveryType.AreaAtTarget || spec.Type == SkillDeliveryType.GroundTarget)
             {

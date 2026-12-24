@@ -610,9 +610,21 @@ namespace PlanetDiscover.Backend
 
         private void HandleExperienceUnitLeveledUp(CombatUnitState unit, int levelsGained)
         {
-            bool inRoster = (PlayerSquad != null && PlayerSquad.Contains(unit))
+            bool inActiveSquad = PlayerSquad != null && PlayerSquad.Contains(unit);
+            bool inRoster = inActiveSquad
                 || (ReserveSquad != null && ReserveSquad.Contains(unit));
             if (_disposed || unit == null || !inRoster) return;
+            if (inActiveSquad && unit.IsPlayerTeam && unit.AutoLevelUpEnabled && Inventory != null)
+            {
+                int eqCount = EquipmentManager.AutoEquipBestFromInventory(unit, Inventory, unit.AutoLevelUpDestiny, out var eqNames);
+                if (eqCount > 0)
+                {
+                    Log(LocalizationCatalog.T(
+                        $"Auto Equip ({unit.DisplayNameWithStars}): +{eqCount} item(ns) ({string.Join(", ", eqNames)}).",
+                        $"Auto Equip ({unit.DisplayNameWithStars}): +{eqCount} item(s) ({string.Join(", ", eqNames)}).",
+                        ActiveLanguage));
+                }
+            }
             RecalculateInventoryMaxWeight();
             OnUnitLeveledUp?.Invoke(unit, levelsGained);
         }
@@ -998,6 +1010,17 @@ namespace PlanetDiscover.Backend
             if (enabled && applyImmediately)
             {
                 ExperienceSystem.ApplyAutoLevelUp(u, ActiveLanguage, out _, out _, out msg);
+                if (Inventory != null)
+                {
+                    int eqCount = EquipmentManager.AutoEquipBestFromInventory(u, Inventory, destiny, out var eqNames);
+                    if (eqCount > 0)
+                    {
+                        msg += LocalizationCatalog.T(
+                            $" +{eqCount} equipamento(s) ({string.Join(", ", eqNames)}).",
+                            $" +{eqCount} equipment item(s) ({string.Join(", ", eqNames)}).",
+                            ActiveLanguage);
+                    }
+                }
             }
             else
             {
@@ -1149,6 +1172,19 @@ namespace PlanetDiscover.Backend
             if (u == null) return ActionResult.Fail("Unidade não encontrada.");
 
             bool ok = SkillTreeSystem.TryUnlockOrUpgrade(u, skillId, ActiveLanguage, out string msg);
+            if (!ok) return ActionResult.Fail(msg);
+
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult AscendUnitSkill(string unitId, string skillId)
+        {
+            var u = FindRosterUnit(unitId);
+            if (u == null) return ActionResult.Fail("Unidade não encontrada.");
+
+            bool ok = SkillTreeSystem.TryAscendSkill(u, Inventory, skillId, ActiveLanguage, out string msg);
             if (!ok) return ActionResult.Fail(msg);
 
             Log(msg);
@@ -2475,8 +2511,7 @@ namespace PlanetDiscover.Backend
             {
                 existing.IsSeasonalEventMember = true;
                 existing.SeasonalEventId = cleanEventId;
-                if (IsValeriusKorrUnit(existing)) EnsureValeriusUniqueSword(existing);
-                if (IsAureliaSolisUnit(existing)) EnsureAureliaUniqueSolarLance(existing);
+                EnsureUniqueWeaponForLegendaryUnit(existing);
                 OnStateChanged?.Invoke();
                 return existing;
             }
@@ -2491,8 +2526,7 @@ namespace PlanetDiscover.Backend
             unit.SeasonalEventId = cleanEventId;
             unit.BaseLineageId = leg != null ? leg.Id : legendaryId.Trim().ToLowerInvariant();
             unit.ArcanaClassId = unit.BaseLineageId;
-            if (IsValeriusKorrUnit(unit)) EnsureValeriusUniqueSword(unit);
-            if (IsAureliaSolisUnit(unit)) EnsureAureliaUniqueSolarLance(unit);
+            EnsureUniqueWeaponForLegendaryUnit(unit);
             AddEventCompanionToSquadOrReserve(unit);
 
             Log($"✦ [Evento: {cleanEventId}] Herói Lendário {unit.Name} entrou na Party!");
@@ -6387,6 +6421,16 @@ namespace PlanetDiscover.Backend
                 var deployed = HangarBattleFleetRules.GetDeployedFleet(Hangar);
                 for (int i = 0; i < deployed.Count; i++)
                     deployed[i].BattlesSurvived++;
+                string revealedBodyId = Journey != null ? Journey.CompleteCosmicActAndRevealNextPlanet(res.ActId) : string.Empty;
+                if (!string.IsNullOrEmpty(revealedBodyId))
+                {
+                    string revealName = PlayerJourneyProgressState.GetBodyDisplayNamePt(revealedBodyId);
+                    string revealNote = string.Equals(revealedBodyId, PlayerJourneyProgressState.MotherShipRadarId, StringComparison.OrdinalIgnoreCase)
+                        ? $" {revealName} revelada no Atlas Estelar!"
+                        : $" {revealName} revelado no Atlas Estelar — pouse para iniciar a missão inicial!";
+                    if (string.IsNullOrEmpty(res.SummaryMessage) || !res.SummaryMessage.Contains(revealName))
+                        res.SummaryMessage = (res.SummaryMessage ?? "") + revealNote;
+                }
                 Log(res.SummaryMessage);
                 OnStateChanged?.Invoke();
             }
@@ -6784,18 +6828,19 @@ namespace PlanetDiscover.Backend
             if (!caster.UnlockedSkillIds.Contains(skillId) && skillId != "skill_revive_spark")
                 return ActionResult.Fail($"{caster.DisplayNameWithStars} ainda não aprendeu {sk.Name}.");
 
-            if (caster.CurrentMp < sk.MpCost)
+            int effMp = SkillTreeSystem.GetEffectiveMpCost(caster, skillId, sk.MpCost);
+            if (caster.CurrentMp < effMp)
                 return ActionResult.Fail("Mana (MP) insuficiente! Recupere dormindo no acampamento ou na nave, ou com uma Poção de Mana.");
 
             if (target.CurrentHp >= target.MaxHp)
                 return ActionResult.Fail($"{target.DisplayNameWithStars} já está com HP completo.");
 
-            caster.CurrentMp -= sk.MpCost;
-            float rankMult = SkillTreeSystem.GetRankPowerMultiplier(caster.GetSkillRank(skillId));
+            caster.CurrentMp -= effMp;
+            float rankMult = SkillTreeSystem.GetEffectiveSkillPowerMultiplier(caster, skillId);
             int healAmt = Math.Max(12, (int)Math.Round((caster.EffectiveMag * 1.4f + 15) * sk.PowerMultiplier * rankMult));
             int before = target.CurrentHp;
             target.CurrentHp = Math.Min(target.MaxHp, target.CurrentHp + healAmt);
-            string msg = $"{caster.DisplayNameWithStars} conjurou {sk.Name} (-{sk.MpCost} MP) e curou +{target.CurrentHp - before} HP em {target.DisplayNameWithStars}!";
+            string msg = $"{caster.DisplayNameWithStars} conjurou {sk.Name} (-{effMp} MP) e curou +{target.CurrentHp - before} HP em {target.DisplayNameWithStars}!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -8589,6 +8634,34 @@ namespace PlanetDiscover.Backend
                     Inventory.AddItem(off, 1);
                 aurelia.EquippedShieldOrOffhandId = null;
             }
+        }
+
+        /// <summary>
+        /// Garante a arma única canônica correspondente a qualquer um dos 9 Heróis Lendários quando o slot está vazio
+        /// e não foi desequipado manualmente (nunca sobrescreve arma escolhida pelo jogador).
+        /// </summary>
+        public void EnsureUniqueWeaponForLegendaryUnit(CombatUnitState unit)
+        {
+            if (unit == null || unit.WeaponManuallyUnequipped) return;
+            if (IsValeriusKorrUnit(unit)) { EnsureValeriusUniqueSword(unit); return; }
+            if (IsAureliaSolisUnit(unit)) { EnsureAureliaUniqueSolarLance(unit); return; }
+            if (!string.IsNullOrEmpty(unit.EquippedWeaponId)) return;
+
+            string cls = (unit.ArcanaClassId ?? unit.BaseLineageId ?? string.Empty).Trim().ToLowerInvariant();
+            string uid = (unit.UnitId ?? string.Empty).Trim().ToLowerInvariant();
+            string weaponId = null;
+            if (cls == "engenheiro_balistico" || uid == "party_dante" || uid == "dante_ferros") weaponId = "wpn_leg_engenheiro";
+            else if (cls == "quebradora_sistemas" || uid == "party_rhea" || uid == "rhea_voss") weaponId = "wpn_leg_quebradora";
+            else if (cls == "inquisidor_psionico" || uid == "party_lucien" || uid == "lucien_vey") weaponId = "wpn_leg_inquisidor";
+            else if (cls == "hibrida_draconica" || uid == "party_nyra" || uid == "nyra_astria") weaponId = "wpn_leg_hibrida";
+            else if (cls == "mercenario_dimensional" || uid == "party_kieran" || uid == "kieran_ashvale") weaponId = "wpn_leg_mercenario";
+            else if (cls == "gemeos_anomalia" || cls == "gemea_celeste" || cls == "gemeo_abissal" || uid == "party_selene" || uid == "party_noxian" || uid == "selene_vaelor" || uid == "noxian_vaelor") weaponId = "wpn_leg_gemeos";
+            else if (cls == "corsario_estelar" || uid == "party_darian" || uid == "darian_locke") weaponId = "wpn_leg_corsario";
+
+            if (string.IsNullOrEmpty(weaponId) || ItemCatalog.Get(weaponId) == null) return;
+            unit.EquippedWeaponId = weaponId;
+            if (EquipmentManager.IsTwoHandedItem(ItemCatalog.Get(weaponId)))
+                unit.EquippedShieldOrOffhandId = null;
         }
 
         private static bool IsValeriusKorrUnit(CombatUnitState u)

@@ -2,8 +2,10 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Monsters;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -57,7 +59,7 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public sealed class KharDunHudMinimap : MonoBehaviour
     {
-        public enum MarkerKind { Enemy = 0, Boss = 1, Chest = 2, Ally = 3, Exit = 4, Base = 5, Mission = 6, Checkpoint = 7 }
+        public enum MarkerKind { Enemy = 0, Boss = 1, Chest = 2, Ally = 3, Exit = 4, Base = 5, Mission = 6, Checkpoint = 7, JackpotCollector = 8 }
 
         public struct Marker
         {
@@ -112,6 +114,17 @@ namespace PlanetDiscover.Presentation
         private float _missionWorldX;
         private float _missionWorldZ;
         private string _missionLabel = "";
+        private Image _jackpotPulseRing;
+        private Image _jackpotGlowHalo;
+        private Image _jackpotIcon;
+        private Text _jackpotTag;
+        private RectTransform _collectorLegendHost;
+        private bool _hasJackpotFromSource;
+        private float _jackpotSourceWorldX;
+        private float _jackpotSourceWorldZ;
+        private string _jackpotSourceLabel = "";
+        private bool _hasActiveJackpot;
+        private bool _jackpotClampedToEdge;
         private Image _glow;
         private RectTransform _zoomHost;
         // ===== Mapa de área grande (modo Expanded): relevo 3D leve, silhuetas de marcos, pan/zoom, recentrar =====
@@ -198,6 +211,11 @@ namespace PlanetDiscover.Presentation
             _missionBarText != null && _missionBar != null && _missionBar.gameObject.activeSelf ? _missionBarText.text : "";
         public RectTransform MissionPointerRect => _missionPointer;
         public RectTransform MissionBeaconRect => _missionBeacon;
+        public bool HasActiveJackpotCollectorMarker => _hasActiveJackpot;
+        public bool IsJackpotCollectorClampedToEdge => _jackpotClampedToEdge;
+        public RectTransform JackpotCollectorIconRect => _jackpotIcon != null ? (RectTransform)_jackpotIcon.transform : null;
+        public RectTransform JackpotCollectorPulseRingRect => _jackpotPulseRing != null ? (RectTransform)_jackpotPulseRing.transform : null;
+        public Image JackpotCollectorIconImage => _jackpotIcon;
 
         /// <summary>Registra o teletransporte quântico para a Nave-Mãe e exibe o botão compacto ao lado do minimapa.</summary>
         public void SetTeleportToShipHandler(Action onTeleportToShip, Func<bool> canTeleport = null)
@@ -588,6 +606,28 @@ namespace PlanetDiscover.Presentation
                 _alwaysVisibleTags.Add(bt);
             }
 
+            // ===== Coletor Dourado (Jackpot): cristal dourado real PNG com halo e onda de radar pulsando =====
+            _jackpotPulseRing = HudRightRailStyle.AddImage(_markers, "JackpotPulseRing", HudRightRailStyle.GlowRing, new Color(1f, 0.84f, 0.24f, 0.92f), sliced: false);
+            HudRightRailStyle.Place(_jackpotPulseRing, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(28f, 28f));
+            _jackpotPulseRing.gameObject.SetActive(false);
+
+            _jackpotGlowHalo = HudRightRailStyle.AddImage(_markers, "JackpotGlowHalo", HudRightRailStyle.GlowDot, new Color(1f, 0.78f, 0.16f, 0.65f), sliced: false);
+            HudRightRailStyle.Place(_jackpotGlowHalo, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(30f, 30f));
+            _jackpotGlowHalo.gameObject.SetActive(false);
+
+            _jackpotIcon = HudRightRailStyle.AddImage(_markers, "JackpotCrystalIcon", HudRightRailStyle.GoldenCrystalIcon, Color.white, sliced: false);
+            _jackpotIcon.preserveAspect = true;
+            HudRightRailStyle.Place(_jackpotIcon, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(26f, 26f));
+            _jackpotIcon.gameObject.SetActive(false);
+
+            _jackpotTag = HudRightRailStyle.AddText(_markers, "JackpotTag", _font, ResolveCollectorTagLabel(), 9, new Color(1f, 0.88f, 0.36f, 1f), TextAnchor.MiddleCenter);
+            _jackpotTag.horizontalOverflow = HorizontalWrapMode.Overflow;
+            var jtOut = _jackpotTag.gameObject.AddComponent<Outline>();
+            jtOut.effectColor = new Color(0.08f, 0.04f, 0.01f, 0.94f);
+            jtOut.effectDistance = new Vector2(1f, -1f);
+            HudRightRailStyle.Place(_jackpotTag, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(68f, 14f));
+            _jackpotTag.gameObject.SetActive(false);
+
             // Rodapé do mapa grande: legenda + dicas de controle
             _legend = HudRightRailStyle.AddText(_root, "Legend", _font,
                 "<color=#FF4D52>●</color> Inimigo    <color=#FF429E>◆</color> Chefe    <color=#FFD14D>◆</color> Baú    <color=#9980FF>◆</color> Saída    <color=#3DF594>◆</color> Base    <color=#FFD157>◆</color> Missão    <color=#66B3FF>●</color> Aliado",
@@ -597,6 +637,24 @@ namespace PlanetDiscover.Presentation
             var lrt = (RectTransform)_legend.transform;
             lrt.anchorMin = new Vector2(0f, 0f); lrt.anchorMax = new Vector2(0.62f, 0f); lrt.pivot = new Vector2(0f, 0f);
             lrt.offsetMin = new Vector2(18f, 6f); lrt.offsetMax = new Vector2(0f, ExpandedFooterHeight - 6f);
+
+            var legColGo = new GameObject("LegendCollector", typeof(RectTransform));
+            legColGo.transform.SetParent(_root, false);
+            _collectorLegendHost = (RectTransform)legColGo.transform;
+            _collectorLegendHost.anchorMin = new Vector2(0f, 0f);
+            _collectorLegendHost.anchorMax = new Vector2(0f, 0f);
+            _collectorLegendHost.pivot = new Vector2(0f, 0f);
+            _collectorLegendHost.anchoredPosition = new Vector2(540f, 6f);
+            _collectorLegendHost.sizeDelta = new Vector2(100f, ExpandedFooterHeight - 12f);
+            var legColIcon = HudRightRailStyle.AddImage(_collectorLegendHost, "Icon", HudRightRailStyle.GoldenCrystalIcon, Color.white, sliced: false);
+            legColIcon.preserveAspect = true;
+            HudRightRailStyle.Place(legColIcon, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(16f, 16f));
+            var legColLbl = HudRightRailStyle.AddText(_collectorLegendHost, "Label", _font, "Coletor", 12, new Color(1f, 0.88f, 0.42f, 0.95f), TextAnchor.MiddleLeft, FontStyle.Normal);
+            HudRightRailStyle.Place(legColLbl, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0f, 0.5f), new Vector2(18f, 0f), Vector2.zero);
+            ((RectTransform)legColLbl.transform).offsetMin = new Vector2(19f, 0f);
+            ((RectTransform)legColLbl.transform).offsetMax = Vector2.zero;
+            _collectorLegendHost.gameObject.SetActive(false);
+
             _hint = HudRightRailStyle.AddText(_root, "Hint", _font, "Arraste para mover  ·  Roda: zoom  ·  Duplo clique: centralizar  ·  N: ocultar",
                 11, new Color(0.62f, 0.80f, 0.92f, 0.80f), TextAnchor.MiddleRight, FontStyle.Normal);
             _hint.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -908,6 +966,15 @@ namespace PlanetDiscover.Presentation
             if (_recenterBtn != null) _recenterBtn.gameObject.SetActive(expanded);
             if (_zoomLabel != null) _zoomLabel.gameObject.SetActive(expanded);
             if (_legend != null) _legend.gameObject.SetActive(expanded);
+            if (_collectorLegendHost != null)
+            {
+                _collectorLegendHost.gameObject.SetActive(expanded);
+                if (expanded && _legend != null)
+                {
+                    float xAfterLegend = 18f + Mathf.Max(460f, _legend.preferredWidth) + 18f;
+                    _collectorLegendHost.anchoredPosition = new Vector2(xAfterLegend, 6f);
+                }
+            }
             if (_hint != null) _hint.gameObject.SetActive(expanded);
             if (_closeBtn != null) _closeBtn.gameObject.SetActive(expanded);
             if (_vignette != null) _vignette.gameObject.SetActive(expanded);
@@ -1736,6 +1803,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 _hasActiveMission = false;
+                _hasJackpotFromSource = false;
                 int used = 0;
                 int usedAlwaysTags = 0;
                 bool baseTagPlaced = false;
@@ -1750,6 +1818,14 @@ namespace PlanetDiscover.Presentation
                         _missionWorldZ = m.WorldZ;
                         _missionLabel = m.Label ?? "";
                         continue; // renderizado pela camada dedicada de Norte de Missão (sempre acima da névoa!)
+                    }
+                    if (m.Kind == MarkerKind.JackpotCollector)
+                    {
+                        _hasJackpotFromSource = true;
+                        _jackpotSourceWorldX = m.WorldX;
+                        _jackpotSourceWorldZ = m.WorldZ;
+                        _jackpotSourceLabel = m.Label ?? "";
+                        continue; // renderizado pela camada dedicada de cristal dourado pulsando (sempre acima da névoa!)
                     }
                     if (used >= _pool.Count) continue;
                     // escondido pela névoa? (aliado, Base, Checkpoint e marcadores AlwaysVisible como Bosses ativos sempre aparecem)
@@ -1866,6 +1942,9 @@ namespace PlanetDiscover.Presentation
 
             // ===== Norte de Missão em destaque (atualiza todo frame para rotação suave com a câmera!) =====
             UpdateMissionNorthVisual(missionLocal, hp, halfW, halfH);
+
+            // ===== Coletor Dourado (Jackpot): cristal dourado pulsando em todas as cenas jogáveis =====
+            UpdateJackpotCollectorVisual(ToLocal, halfW, halfH);
         }
 
         private void UpdateMissionRoutePathVisual(WalkGridNavGraph nav, Func<float, float, Vector2> toLocal, Vector2 missionLocalPos, float halfW, float halfH)
@@ -2037,6 +2116,131 @@ namespace PlanetDiscover.Presentation
             {
                 _missionBar.gameObject.SetActive(true);
                 _missionBarText.text = FormatMissionBanner(_missionLabel, Mathf.RoundToInt(distMeters), localPos);
+            }
+        }
+
+        private static string ResolveCollectorTagLabel(string overrideLabel = null)
+        {
+            if (!string.IsNullOrWhiteSpace(overrideLabel))
+                return overrideLabel.Trim().ToUpperInvariant();
+            return LocalizationCatalog.T("COLETOR", "COLLECTOR", GameSettingsManager.CurrentLanguage);
+        }
+
+        private bool TryResolveActiveJackpotWorldPos(out float wx, out float wz, out string label)
+        {
+            if (_hasJackpotFromSource)
+            {
+                wx = _jackpotSourceWorldX;
+                wz = _jackpotSourceWorldZ;
+                label = _jackpotSourceLabel;
+                return true;
+            }
+            if (Application.isPlaying)
+            {
+                var actor = JackpotGoblinRuntimeActor.ActiveInScene(gameObject.scene);
+                if (actor == null)
+                    actor = JackpotGoblinRuntimeActor.ActiveInScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+                if (actor != null && actor.Alive
+                    && actor.Phase != JackpotGoblinPhase.Escaped
+                    && actor.Phase != JackpotGoblinPhase.Dead)
+                {
+                    var pos = actor.transform.position;
+                    wx = pos.x;
+                    wz = pos.z;
+                    label = ResolveCollectorTagLabel();
+                    return true;
+                }
+            }
+            wx = 0f;
+            wz = 0f;
+            label = null;
+            return false;
+        }
+
+        private void UpdateJackpotCollectorVisual(Func<float, float, Vector2> toLocal, float halfW, float halfH)
+        {
+            bool active = TryResolveActiveJackpotWorldPos(out float wx, out float wz, out string label);
+            _hasActiveJackpot = active;
+            if (!active)
+            {
+                _jackpotClampedToEdge = false;
+                if (_jackpotPulseRing != null && _jackpotPulseRing.gameObject.activeSelf) _jackpotPulseRing.gameObject.SetActive(false);
+                if (_jackpotGlowHalo != null && _jackpotGlowHalo.gameObject.activeSelf) _jackpotGlowHalo.gameObject.SetActive(false);
+                if (_jackpotIcon != null && _jackpotIcon.gameObject.activeSelf) _jackpotIcon.gameObject.SetActive(false);
+                if (_jackpotTag != null && _jackpotTag.gameObject.activeSelf) _jackpotTag.gameObject.SetActive(false);
+                return;
+            }
+
+            Vector2 localPos = toLocal(wx, wz);
+            bool expanded = _mode == KharDunMinimapMode.Expanded;
+            float leftEdge = -Mathf.Max(10f, halfW - 12f);
+            float rightEdge = Mathf.Max(10f, halfW - 12f);
+            float bottomEdge = -Mathf.Max(10f, halfH - 14f);
+            float topMargin = _hasActiveMission ? (expanded ? 46f : 32f) : 14f;
+            float topEdge = Mathf.Max(10f, halfH - topMargin);
+
+            bool outOfView = localPos.x < leftEdge || localPos.x > rightEdge
+                          || localPos.y < bottomEdge || localPos.y > topEdge;
+            _jackpotClampedToEdge = outOfView;
+
+            Vector2 drawPos = localPos;
+            if (outOfView)
+            {
+                float tx = localPos.x > 1e-4f ? rightEdge / localPos.x
+                         : (localPos.x < -1e-4f ? leftEdge / localPos.x : float.MaxValue);
+                float ty = localPos.y > 1e-4f ? topEdge / localPos.y
+                         : (localPos.y < -1e-4f ? bottomEdge / localPos.y : float.MaxValue);
+                float k = Mathf.Min(tx, ty);
+                drawPos = localPos * k;
+            }
+
+            float now = Application.isPlaying ? Time.unscaledTime : 0.35f;
+            // Pulso duplo: batimento luminoso do cristal + onda de radar dourada expandindo
+            float pulse = 0.5f + 0.5f * Mathf.Sin(now * 5.2f);
+            float radarCycle = Mathf.Repeat(now * 1.15f, 1f);
+
+            float baseIconSz = expanded ? 36f : 28f;
+            float iconSz = baseIconSz + pulse * (expanded ? 7f : 5.5f);
+            float haloSz = baseIconSz * 1.45f + pulse * (expanded ? 16f : 12f);
+            // GlowRing desenha o anel em r=19.5/32 (~0.61 do raio do sprite): compensar para o radar nascer na borda do cristal e expandir para fora.
+            float ringSz = baseIconSz * 1.48f + radarCycle * (expanded ? 64f : 52f);
+
+            if (_jackpotPulseRing != null)
+            {
+                _jackpotPulseRing.gameObject.SetActive(true);
+                var prt = (RectTransform)_jackpotPulseRing.transform;
+                prt.anchoredPosition = drawPos;
+                prt.sizeDelta = new Vector2(ringSz, ringSz);
+                _jackpotPulseRing.color = new Color(1f, 0.84f, 0.24f, (1f - radarCycle) * 0.95f);
+            }
+            if (_jackpotGlowHalo != null)
+            {
+                _jackpotGlowHalo.gameObject.SetActive(true);
+                var hrt = (RectTransform)_jackpotGlowHalo.transform;
+                hrt.anchoredPosition = drawPos;
+                hrt.sizeDelta = new Vector2(haloSz, haloSz);
+                _jackpotGlowHalo.color = new Color(1f, 0.78f, 0.16f, 0.40f + pulse * 0.38f);
+            }
+            if (_jackpotIcon != null)
+            {
+                if (_jackpotIcon.sprite != HudRightRailStyle.GoldenCrystalIcon)
+                    _jackpotIcon.sprite = HudRightRailStyle.GoldenCrystalIcon;
+                _jackpotIcon.gameObject.SetActive(true);
+                var irt = (RectTransform)_jackpotIcon.transform;
+                irt.anchoredPosition = drawPos;
+                irt.sizeDelta = new Vector2(iconSz, iconSz);
+                _jackpotIcon.color = Color.Lerp(new Color(1f, 0.94f, 0.76f, 1f), Color.white, pulse);
+            }
+            if (_jackpotTag != null)
+            {
+                _jackpotTag.text = ResolveCollectorTagLabel(label);
+                _jackpotTag.gameObject.SetActive(true);
+                var trt = (RectTransform)_jackpotTag.transform;
+                float tagOffsetY = drawPos.y > topEdge - 20f ? -(baseIconSz * 0.5f + 10f) : (baseIconSz * 0.5f + 10f);
+                float tagX = Mathf.Clamp(drawPos.x, -Mathf.Max(12f, halfW - 34f), Mathf.Max(12f, halfW - 34f));
+                float tagY = Mathf.Clamp(drawPos.y + tagOffsetY, bottomEdge + 2f, topEdge - 2f);
+                trt.anchoredPosition = new Vector2(tagX, tagY);
+                _jackpotTag.color = Color.Lerp(new Color(1f, 0.80f, 0.24f, 0.92f), new Color(1f, 0.97f, 0.72f, 1f), pulse * 0.65f);
             }
         }
 
@@ -2354,6 +2558,11 @@ namespace PlanetDiscover.Presentation
                     if (e.T == null || e.Hp <= 0) continue;
                     if (e.State == KharDunWorldCombatController.SfxEnemyState.Dying || e.State == KharDunWorldCombatController.SfxEnemyState.Dead) continue;
                     if (!e.T.gameObject.activeInHierarchy) continue;
+                    if (e.SpeciesId == JackpotGoblinRules.SpeciesId)
+                    {
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.JackpotCollector, WorldX = e.T.position.x, WorldZ = e.T.position.z, AlwaysVisible = true });
+                        continue;
+                    }
                     into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Enemy, WorldX = e.T.position.x, WorldZ = e.T.position.z });
                 }
                 var boss = wc.SfxBossTransform;

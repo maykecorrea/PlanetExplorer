@@ -743,6 +743,8 @@ namespace PlanetDiscover.Core.Combat
                         sk.CooldownSeconds >= MinBasicCooldownSeconds
                             ? sk.CooldownSeconds
                             : ComputeScaledCooldownSeconds(sk.Id, sk.RequiredLevel, sk.MpCost, power, isAoeOrUlt, entryIdx));
+                if (!isBasic && unit != null)
+                    totalCd = SkillTreeSystem.GetEffectiveCooldown(unit, sk.Id, totalCd);
 
                 int tpCost = ComputeTpCost(sk);
                 int reqLevel = Math.Max(1, sk.RequiredLevel);
@@ -771,6 +773,8 @@ namespace PlanetDiscover.Core.Combat
                 ClassifyHealOrBuff(sk.Id, sk.Mechanics, sk.InflictsStatus, out bool isHeal, out bool isBuff);
                 bool knockback = descLower.Contains("empurr") || descLower.Contains("knockback") || descLower.Contains("arremess");
                 int resolvedMpCost = Math.Max(MinBasicMpCost, sk.MpCost);
+                if (!isBasic && unit != null)
+                    resolvedMpCost = SkillTreeSystem.GetEffectiveMpCost(unit, sk.Id, resolvedMpCost);
                 bool isAoeKeyword = HasAoeKeyword(descLower);
                 string deliveryKind = SkillCastRules.InferDeliveryKind(sk.Id, sk.Mechanics, Math.Max(1, sk.RangeMax), isHeal, isBuff, isAoeKeyword);
                 var castSpec = SkillCastRules.ResolveSpec(sk.Id, reqLevel, resolvedMpCost, deliveryKind);

@@ -654,8 +654,8 @@ namespace PlanetDiscover.Core.Cosmos
         public const float BaseMaxHullHp = 260f;
         public const float BaseMaxShieldHp = 140f;
         public const float BaseMaxAttackEnergy = 100f;
-        public const float BaseCruiseSpeed = 85f;
-        public const float BaseBoostSpeed = 175f;
+        public const float BaseCruiseSpeed = 240f;
+        public const float BaseBoostSpeed = 420f;
         public const float BaseWarpSpeed = 1850f;
         public const float BaseMaxWarpFuel = 100f;
         public const float BaseHullRegenPerSec = 2.5f;

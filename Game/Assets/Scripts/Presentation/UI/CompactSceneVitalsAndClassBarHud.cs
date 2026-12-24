@@ -197,6 +197,8 @@ namespace PlanetDiscover.Presentation.UI
         private void OnEnable()
         {
             ActiveInstance = this;
+            if (Application.isPlaying)
+                SkillStageLegendaryHudOverlay.EnsureMounted();
         }
 
         private void OnDisable()

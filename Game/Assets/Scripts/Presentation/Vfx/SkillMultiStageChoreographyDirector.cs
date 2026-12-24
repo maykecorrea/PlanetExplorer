@@ -24,6 +24,10 @@ namespace PlanetDiscover.Presentation.Vfx
         public Color SecondaryColor;
         public Color TertiaryColor;
         public int CastSequenceId;
+        public bool IsAscendedLegendary;
+        public string LegendaryModeTitle;
+        public string RealityEffectTag;
+        public string AccentColorHex;
     }
 
     /// <summary>
@@ -48,6 +52,8 @@ namespace PlanetDiscover.Presentation.Vfx
             public Color Secondary;
             public Color Tertiary;
             public int SequenceId;
+            public bool IsAscendedLegendary;
+            public SkillLegendaryModeProfile LegendaryProfile;
 
             // Visuais 3D vinculados (reciclados ao concluir)
             public GameObject GroundQuad;
@@ -171,6 +177,15 @@ namespace PlanetDiscover.Presentation.Vfx
         /// </summary>
         public static void TriggerSkillChoreography(string skillId, Vector3 casterPos, Vector3 targetPos, float? explicitGroundY = null)
         {
+            TriggerSkillChoreography(skillId, casterPos, targetPos, explicitGroundY, false);
+        }
+
+        /// <summary>
+        /// Dispara a coreografia completa, expandindo automaticamente para o MODO LENDÁRIO (+2 estágios,
+        /// fratura de realidade, raios fractais celestes e detritos extra) quando <paramref name="isAscended"/> é true.
+        /// </summary>
+        public static void TriggerSkillChoreography(string skillId, Vector3 casterPos, Vector3 targetPos, float? explicitGroundY, bool isAscended)
+        {
             if (!Application.isPlaying && !AllowEditModeForTests) return;
             if (string.IsNullOrWhiteSpace(skillId)) return;
 
@@ -179,14 +194,25 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 TotalTriggeredCount++;
                 TemporalSkillsChoreographyController.Trigger(trimmed, casterPos, targetPos, explicitGroundY, null);
-                return;
+                if (!isAscended)
+                {
+                    var baseProf = SkillCinematicsAndUxCatalog.GetProfile(trimmed);
+                    if (baseProf != null) PublishSnapshotForProfile(baseProf, 0f, 0f, false, null);
+                    return;
+                }
             }
-            if (VanguardSkillsChoreographyController.IsVanguardChoreographySkill(trimmed))
+            else if (VanguardSkillsChoreographyController.IsVanguardChoreographySkill(trimmed))
             {
                 TotalTriggeredCount++;
                 VanguardSkillsChoreographyController.Trigger(trimmed, casterPos, targetPos, explicitGroundY, null);
-                return;
+                if (!isAscended)
+                {
+                    var baseProf = SkillCinematicsAndUxCatalog.GetProfile(trimmed);
+                    if (baseProf != null) PublishSnapshotForProfile(baseProf, 0f, 0f, false, null);
+                    return;
+                }
             }
+
             if (Application.isPlaying &&
                 string.Equals(_lastTriggeredSkillId, trimmed, StringComparison.OrdinalIgnoreCase) &&
                 Time.unscaledTime - _lastTriggeredUnscaledTime < 0.14f)
@@ -195,11 +221,59 @@ namespace PlanetDiscover.Presentation.Vfx
             var profile = SkillCinematicsAndUxCatalog.GetProfile(trimmed);
             if (profile == null) return;
 
+            SkillLegendaryModeProfile legProfile = null;
+            if (isAscended)
+            {
+                legProfile = SkillLegendaryAscensionCatalog.GetProfile(trimmed);
+                var extended = SkillLegendaryAscensionCatalog.BuildExtendedProfile(profile);
+                if (extended != null) profile = extended;
+            }
+
             _lastTriggeredSkillId = trimmed;
             _lastTriggeredUnscaledTime = Application.isPlaying ? Time.unscaledTime : 0f;
 
             var inst = EnsureInstance();
-            inst.StartSequence(profile, casterPos, targetPos, explicitGroundY);
+            inst.StartSequence(profile, casterPos, targetPos, explicitGroundY, isAscended, legProfile);
+        }
+
+        public static void PublishExternalSnapshot(ActiveSkillStageSnapshot snapshot)
+        {
+            FeaturedSnapshot = snapshot;
+        }
+
+        private static void PublishSnapshotForProfile(
+            SkillMasterUxProfile profile, float elapsed, float duration,
+            bool isAscended, SkillLegendaryModeProfile legProfile)
+        {
+            if (profile == null) return;
+            float dur = duration > 0.1f ? duration : Mathf.Max(1.45f, profile.TotalDurationSeconds);
+            float u = Mathf.Clamp01(elapsed / dur);
+            int sIdx = profile.ResolveStageIndex(u);
+            var st = profile.Stages != null && profile.Stages.Length > 0 ? profile.Stages[sIdx] : null;
+            float stU = 0f;
+            if (st != null)
+            {
+                float stLen = Mathf.Max(0.01f, st.NormalizedEndT - st.NormalizedStartT);
+                stU = Mathf.Clamp01((u - st.NormalizedStartT) / stLen);
+            }
+            FeaturedSnapshot = new ActiveSkillStageSnapshot
+            {
+                IsActive = true,
+                Profile = profile,
+                CurrentStageIndex = sIdx,
+                TotalProgress01 = u,
+                StageProgress01 = stU,
+                ElapsedSeconds = elapsed,
+                TotalDurationSeconds = dur,
+                PrimaryColor = ParseHex(profile.PrimaryHex, new Color(0.32f, 0.92f, 1f)),
+                SecondaryColor = ParseHex(profile.SecondaryHex, new Color(1f, 0.84f, 0.36f)),
+                TertiaryColor = ParseHex(profile.TertiaryHex, Color.white),
+                CastSequenceId = ++_sequenceCounter,
+                IsAscendedLegendary = isAscended,
+                LegendaryModeTitle = legProfile != null ? legProfile.LegendaryTitlePt : "",
+                RealityEffectTag = legProfile != null ? legProfile.RealityEffectTagPt : (profile.TemporalGravity != null ? profile.TemporalGravity.StatusLabelPt : ""),
+                AccentColorHex = legProfile != null ? legProfile.AccentHex : profile.PrimaryHex
+            };
         }
 
         /// <summary>Pulso curto de distorção temporal & lente gravitacional na Esquiva Perfeita.</summary>
@@ -218,7 +292,9 @@ namespace PlanetDiscover.Presentation.Vfx
             FeaturedSnapshot = default;
         }
 
-        private void StartSequence(SkillMasterUxProfile profile, Vector3 casterPos, Vector3 targetPos, float? explicitGroundY)
+        private void StartSequence(
+            SkillMasterUxProfile profile, Vector3 casterPos, Vector3 targetPos,
+            float? explicitGroundY, bool isAscended = false, SkillLegendaryModeProfile legProfile = null)
         {
             EnsureSharedAssets();
             TotalTriggeredCount++;
@@ -247,17 +323,26 @@ namespace PlanetDiscover.Presentation.Vfx
                 Primary = c1,
                 Secondary = c2,
                 Tertiary = c3,
-                SequenceId = _sequenceCounter
+                SequenceId = _sequenceCounter,
+                IsAscendedLegendary = isAscended,
+                LegendaryProfile = legProfile
             };
 
             SpawnGroundLayer(seq);
-            if (!string.Equals(profile.SkillId, ClonePathCatalog.SolMantoSolar, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(profile.SkillId, ClonePathCatalog.SolMantoSolar, StringComparison.OrdinalIgnoreCase) || isAscended)
                 SpawnStageArtLayer(seq);
             SpawnMicroWeatherLayer(seq);
             if (profile.TemporalGravity != null && profile.TemporalGravity.HasTemporalOrGravityEffect)
                 SpawnTemporalDistortionLens(seq);
             if (profile.Ground != null && profile.Ground.LevitatingDebrisCount > 0)
                 SpawnLevitatingDebris(seq);
+
+            if (isAscended)
+            {
+                // Explosão inicial dourada/prismática de entrada do Modo Lendário
+                VisceralCombatImpactController.SpawnRealityDistortionCastStart(
+                    seq.TargetPos + Vector3.up * 0.4f, c1, maxRadius: 7.2f, duration: 0.56f, distortionStrength: 0.11f);
+            }
 
             if (EnvironmentColorTintEnabled)
                 CaptureEnvironmentIfNeeded();
@@ -317,7 +402,13 @@ namespace PlanetDiscover.Presentation.Vfx
                     PrimaryColor = top.Primary,
                     SecondaryColor = top.Secondary,
                     TertiaryColor = top.Tertiary,
-                    CastSequenceId = top.SequenceId
+                    CastSequenceId = top.SequenceId,
+                    IsAscendedLegendary = top.IsAscendedLegendary,
+                    LegendaryModeTitle = top.LegendaryProfile != null ? top.LegendaryProfile.LegendaryTitlePt : "",
+                    RealityEffectTag = top.LegendaryProfile != null
+                        ? top.LegendaryProfile.RealityEffectTagPt
+                        : (top.Profile.TemporalGravity != null ? top.Profile.TemporalGravity.StatusLabelPt : ""),
+                    AccentColorHex = top.LegendaryProfile != null ? top.LegendaryProfile.AccentHex : top.Profile.PrimaryHex
                 };
 
                 ApplyEnvironmentAndWeatherFor(top, u);
@@ -464,11 +555,19 @@ namespace PlanetDiscover.Presentation.Vfx
             // Clímax ou Mudança Climática: aciona raios celestes em tempestades e dilatação temporal em magias de tempo!
             if (st.Role == SkillStageRole.AtmosphereShift || st.Role == SkillStageRole.ClimaxRupture)
             {
-                if (prof.Weather != null && prof.Weather.Mode == SkillWeatherMode.IonizedThunderStorm)
+                bool weatherThunder = prof.Weather != null && prof.Weather.Mode == SkillWeatherMode.IonizedThunderStorm;
+                if (weatherThunder || (seq.IsAscendedLegendary && st.Role == SkillStageRole.ClimaxRupture))
                 {
-                    ProceduralFractalLightningRenderer.SpawnSkyStrike(
-                        seq.TargetPos + new Vector3(UnityEngine.Random.Range(-1.4f, 1.4f), 0f, UnityEngine.Random.Range(-1.4f, 1.4f)),
-                        seq.Primary, skyHeight: 16f, subBranches: 3, duration: 0.34f);
+                    int bolts = seq.IsAscendedLegendary && seq.LegendaryProfile != null
+                        ? Mathf.Clamp(seq.LegendaryProfile.SkyLightningBolts, 1, 4)
+                        : 1;
+                    for (int b = 0; b < bolts; b++)
+                    {
+                        Color boltCol = b % 2 == 0 ? seq.Primary : seq.Secondary;
+                        ProceduralFractalLightningRenderer.SpawnSkyStrike(
+                            seq.TargetPos + new Vector3(UnityEngine.Random.Range(-2.2f, 2.2f), 0f, UnityEngine.Random.Range(-2.2f, 2.2f)),
+                            boltCol, skyHeight: seq.IsAscendedLegendary ? 19f : 16f, subBranches: seq.IsAscendedLegendary ? 4 : 3, duration: seq.IsAscendedLegendary ? 0.44f : 0.34f);
+                    }
                 }
 
                 if (st.Role == SkillStageRole.ClimaxRupture && prof.TemporalGravity != null && prof.TemporalGravity.CameraTimeDilationSeconds > 0.05f)

@@ -244,42 +244,44 @@ namespace PlanetDiscover.Core.Story
             // =========================================================================
             // SETOR 3 (CENTRO-OESTE — gx 27..80, gy 4..69): ABISMO DOS CRISTAIS
             // =========================================================================
-            // 3A. Ponte & Desfiladeiro Central (liga Salão das Águas -> Câmara dos Cristais -> Vestíbulo Final)
+            // 3A. Ponte & Desfiladeiro Central (liga Salão das Águas -> Câmara dos Cristais -> Santuário Seguro -> Arena do Mini-Chefe -> Cidadela)
             CarveRect(66, 32, 90, 40, KharDunCenarioCTileKind.Corridor, 1);
             CarveRect(46, 28, 68, 44, KharDunCenarioCTileKind.Corridor, 1);
             CarveArena(53, 32, 62, 40, 1, 2);                                      // Encontro E14
             CarveRect(48, 29, 54, 33, KharDunCenarioCTileKind.Corridor, 0);        // poça cristalina NO
             CarveRect(60, 39, 66, 43, KharDunCenarioCTileKind.Corridor, 0);        // poça cristalina SE
-            CarveRect(27, 32, 48, 40, KharDunCenarioCTileKind.Corridor, 1);        // Avenida do Colosso
-            CarveRect(35, 33, 43, 39, KharDunCenarioCTileKind.MiniBossArena, 2);   // Guarda da Avenida (General Escaravelho do Abismo)
+            CarveRect(42, 32, 49, 40, KharDunCenarioCTileKind.MiniBossArena, 1);   // Santuário seguro do Checkpoint (antes do Mini-Chefe!)
+            CarveRect(43, 34, 47, 38, KharDunCenarioCTileKind.MiniBossArena, 2);   // Plataforma elevada do Checkpoint (fora do aggro!)
+            CarveRect(38, 33, 42, 39, KharDunCenarioCTileKind.MiniBossArena, 1);   // Passagem limpa do Checkpoint para a arena do Mini-Chefe
 
-            // 3B. Galeria Cristalina Norte (E12, E13 + Baú do Abismo Norte)
+            // 3B. Galeria Cristalina Norte (E12, E13 + Baú do Abismo Norte) — para em gy=22 para manter parede de rocha em gy=23..24!
             CarveRect(64, 11, 80, 19, KharDunCenarioCTileKind.Corridor, 1);
-            CarveRect(32, 8, 66, 24, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(32, 8, 66, 22, KharDunCenarioCTileKind.Corridor, 1);
             CarveArena(56, 12, 63, 20, 1, 2);                                      // Encontro E12
             CarveArena(37, 13, 45, 21, 1, 2);                                      // Encontro E13
             CarveRect(46, 12, 54, 21, KharDunCenarioCTileKind.Corridor, 0);        // espelho cristalino norte
             CarvePath(56, 22, 56, 30, 2, KharDunCenarioCTileKind.Corridor, 1);     // ligação norte ↔ centro
-            CarvePath(36, 22, 36, 34, 2, KharDunCenarioCTileKind.Corridor, 1);     // descida para Avenida do Colosso
+            CarvePath(44, 22, 44, 33, 2, KharDunCenarioCTileKind.Corridor, 1);     // descida passa pelo Santuário do Checkpoint antes do Mini-Chefe
             CarveRect(42, 3, 48, 8, KharDunCenarioCTileKind.ChestPocket, 2);       // Baú do Abismo Norte
             CarveRect(44, 7, 46, 10, KharDunCenarioCTileKind.Corridor, 1);
 
-            // 3C. Lago Subterrâneo Sul (E15 + Baú do Abismo Sul + acesso à Galeria Lateral)
+            // 3C. Lago Subterrâneo Sul (E15 + Baú do Abismo Sul + acesso à Galeria Lateral) — começa em gy=50 para manter parede em gy=48..49!
             CarveRect(64, 53, 78, 61, KharDunCenarioCTileKind.Corridor, 1);
-            CarveRect(32, 48, 66, 65, KharDunCenarioCTileKind.Corridor, 1);
+            CarveRect(32, 50, 66, 65, KharDunCenarioCTileKind.Corridor, 1);
             CarveArena(50, 52, 59, 60, 1, 2);                                      // Encontro E15
             CarveRect(36, 51, 47, 61, KharDunCenarioCTileKind.Corridor, 0);        // lago raso sul
             CarvePath(56, 42, 56, 51, 2, KharDunCenarioCTileKind.Corridor, 1);     // ligação centro ↔ sul
-            CarvePath(36, 38, 36, 50, 2, KharDunCenarioCTileKind.Corridor, 1);     // subida para Avenida do Colosso
+            CarvePath(44, 39, 44, 50, 2, KharDunCenarioCTileKind.Corridor, 1);     // subida passa pelo Santuário do Checkpoint antes do Mini-Chefe
             CarveRect(42, 65, 48, 70, KharDunCenarioCTileKind.ChestPocket, 2);     // Baú do Abismo Sul
             CarveRect(44, 63, 46, 66, KharDunCenarioCTileKind.Corridor, 1);
 
             // =========================================================================
-            // SETOR 4 (EXTREMO OESTE — gx 3..27, gy 16..56): CIDADELA FINAL DO COLOSSO!
+            // SETOR 4 (EXTREMO OESTE — gx 3..38, gy 16..56): ARENA DO MINI-CHEFE & CIDADELA FINAL DO COLOSSO!
             // =========================================================================
-            // 4A. Vestíbulo Final ANTES do Portão (Checkpoint de entrada fica aqui, fora da luta!)
-            CarveRect(21, 30, 27, 41, KharDunCenarioCTileKind.MiniBossArena, 1);
-            CarveRect(22, 33, 26, 38, KharDunCenarioCTileKind.MiniBossArena, 2);
+            // 4A. Grande Arena do Besouro de Cristal Alfa + 23 filhotes (gx 21..38, gy 25..47 = 28,8 m × 36,8 m!)
+            //     Mantém paredes de rocha em gy 48..49 isolando a Galeria Lateral e em gx 20 (exceto Portão 0) isolando a Cidadela do Boss.
+            CarveRect(21, 25, 38, 47, KharDunCenarioCTileKind.MiniBossArena, 1);
+            CarveRect(25, 31, 34, 41, KharDunCenarioCTileKind.MiniBossArena, 2);
 
             // 4B. Grande Cidadela Final do BOSS no extremo Oeste (x 3..19, y 16..56 -> ~675 tiles = 3,36× a arena antiga)
             CarveRect(3, 16, 19, 56, KharDunCenarioCTileKind.BossArena, 1);
@@ -392,32 +394,35 @@ namespace PlanetDiscover.Core.Story
             AddSocket("Socket_Chest_C_AbyssSouth", KharDunCenarioCSocketCategory.TreasureChest, 45, 67, ChestYaw(45, 67), 0,
                 "chest_cube", "Baú do Abismo Sul no Lago Subterrâneo.");
 
-            // Generais da Caverna (escalando com a profundidade: Lv. 7 → Lv. 8 → Lv. 9 antes do Boss Lv. 10)
+            // Generais da Caverna (escalando com a profundidade antes do Boss)
             int lvGate = MapDepthLevelRules.ComputeKharDunCenarioCLevel(ox + 20, oy + 17, isGeneral: true);
             int lvScarab = MapDepthLevelRules.ComputeKharDunCenarioCLevel(ox + 26, oy + 9, isGeneral: true);
             int lvDeepGolem = MapDepthLevelRules.ComputeKharDunCenarioCLevel(82, 57, isGeneral: true);
-            int lvAbyssScarab = MapDepthLevelRules.ComputeKharDunCenarioCLevel(39, 36, isGeneral: true);
-            int lvCrystalBeetleAlpha = MaxNormalEnemyLevel + PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleMiniBossLevelBonus; // 9 + 4 = Lv. 13!
+            int lvAbyssScarab = MapDepthLevelRules.ComputeKharDunCenarioCLevel(63, 36, isGeneral: true);
+            int lvCrystalBeetleAlpha = MaxNormalEnemyLevel + PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleMiniBossLevelBonus; // +4 níveis acima dos monstros das profundezas
             AddSocket("Socket_MiniBoss_C_Gate", KharDunCenarioCSocketCategory.MiniBoss, ox + 20, oy + 17, 90f, lvGate,
                 "monster_colosso_pedra_general", $"GENERAL (Lv. {lvGate}): Colosso de Pedra guardando a passagem para o Salão dos Ecos.");
             AddSocket("Socket_MiniBoss_C_Scarab", KharDunCenarioCSocketCategory.MiniBoss, ox + 26, oy + 9, 135f, lvScarab,
                 "monster_escaravelho_general", $"GENERAL (Lv. {lvScarab}): Escaravelho Ósseo do Loop Superior.");
             AddSocket("Socket_MiniBoss_C_DeepGolem", KharDunCenarioCSocketCategory.MiniBoss, 82, 57, 90f, lvDeepGolem,
                 "monster_colosso_pedra_general", $"GENERAL DAS PROFUNDEZAS (Lv. {lvDeepGolem}): Colosso de Pedra da Ala Sul Submersa.");
-            AddSocket("Socket_MiniBoss_C_AbyssScarab", KharDunCenarioCSocketCategory.MiniBoss, 39, 36, 90f, lvAbyssScarab,
-                "monster_escaravelho_general", $"GENERAL DO ABISMO (Lv. {lvAbyssScarab}): Escaravelho Ósseo guardando a Avenida do Colosso.");
-            AddSocket(PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAlphaSocketName, KharDunCenarioCSocketCategory.MiniBoss, 30, 36, 90f, lvCrystalBeetleAlpha,
+            AddSocket("Socket_MiniBoss_C_AbyssScarab", KharDunCenarioCSocketCategory.MiniBoss, 63, 36, 90f, lvAbyssScarab,
+                "monster_escaravelho_general", $"GENERAL DO ABISMO (Lv. {lvAbyssScarab}): Escaravelho Ósseo guardando a Câmara dos Cristais a leste do Santuário.");
+            AddSocket(PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAlphaSocketName, KharDunCenarioCSocketCategory.MiniBoss, 29, 36, 90f, lvCrystalBeetleAlpha,
                 PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAssetId,
-                $"MINI-CHEFE GIGANTE (Lv. {lvCrystalBeetleAlpha} · +4 acima dos monstros das profundezas): Besouro de Cristal Alfa bloqueando o fundo da caverna antes do Boss (drop garantido de Super Baú!).");
+                $"MINI-CHEFE GIGANTE (Lv. {lvCrystalBeetleAlpha} · +4 acima dos monstros das profundezas): Besouro de Cristal Alfa no centro da arena ampliada (drop garantido de Super Baú!).");
+
+            // 23 filhotes menores do Besouro de Cristal Alfa (Lv. 11–15, bem mais fracos) vagando pela arena ampliada em torno do Alfa
+            AddCrystalBeetleBroodSwarm();
 
             // Checkpoint do Salão Central das Águas Subterrâneas, ao lado do pedestal de cristal com chifres (gx 100, gy 38),
             // na ilha elevada — 6,4 m a leste do pedestal para não esconder o prop (raio de limpeza 4,5 m).
             AddSocket("Socket_Checkpoint_SalaoAguas", KharDunCenarioCSocketCategory.Checkpoint, 104, 38, 0f, 0,
                 "checkpoint_crystal_cube", "Checkpoint do Salão das Águas, ao lado do altar de cristal.");
 
-            // Auto-Checkpoint de entrada da Cidadela Final — FORA da câmara do BOSS (vestíbulo final x=23, y=35)
-            AddSocket("Socket_Checkpoint_BossEntry", KharDunCenarioCSocketCategory.Checkpoint, 23, 35, -90f, 0,
-                "checkpoint_boss_entry_auto", "Auto-Checkpoint no Vestíbulo Final antes da Cidadela do BOSS (no extremo Oeste da caverna 5×).");
+            // Auto-Checkpoint no Santuário Seguro ANTES do Besouro de Cristal Alfa (25,6 m a leste do Alfa, fora do alcance de combate!)
+            AddSocket("Socket_Checkpoint_BossEntry", KharDunCenarioCSocketCategory.Checkpoint, 45, 36, -90f, 0,
+                "checkpoint_boss_entry_auto", "Auto-Checkpoint no Santuário Seguro antes da arena do Besouro de Cristal Alfa e da Cidadela do BOSS.");
 
             // CIDADELA FINAL DO BOSS ÚNICO (EXATAMENTE NO FINAL EXTREMO OESTE DA FASE 5×!)
             AddSocket("Socket_Boss_ColossoSubterraneo", KharDunCenarioCSocketCategory.FinalBoss, 11, 36, 90f, BossEnemyLevel,
@@ -451,6 +456,34 @@ namespace PlanetDiscover.Core.Story
                 assetId, $"Encontro {tag} — Besouro de Cristal 2 (Lv.{baseLevel}).");
             AddSocket($"Socket_Encounter_{tag}_Enemy_03", KharDunCenarioCSocketCategory.EncounterEnemy, cx + 1, cy + 1, 90f, leaderLevel,
                 assetId, $"Encontro {tag} — Besouro de Cristal 3 (Lv.{leaderLevel}).");
+        }
+
+        private void AddCrystalBeetleBroodSwarm()
+        {
+            // Todos dentro de gx 22..33, gy 26..46 (>= 3 tiles do Alfa em 29,36 e >= 12 tiles = 19,2 m do Checkpoint em 45,36)
+            var positions = new (int x, int y, float yaw)[]
+            {
+                // Anel interno próximo ao Alfa (como filhotes em volta do líder)
+                (29, 32, 180f), (32, 33, -135f), (33, 36, -90f), (32, 39, -45f),
+                (29, 40,   0f), (26, 39,   45f), (25, 36,  90f), (26, 33, 135f),
+                // Anel médio/externo patrulhando toda a arena ampliada
+                (23, 27, 135f), (27, 26,  165f), (31, 27, -155f), (33, 29, -120f),
+                (25, 29, 120f), (29, 28,  180f), (22, 32,   90f), (22, 40,   90f),
+                (23, 45,  45f), (27, 46,   15f), (31, 45,  -25f), (33, 43,  -60f),
+                (25, 43,  55f), (29, 44,    0f), (23, 36,   90f)
+            };
+
+            string assetId = PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleAssetId;
+            string prefix = PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleBroodSocketPrefix;
+            int minLv = PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleBroodMinLevel;
+            int span = (PlanetDiscover.Core.Monsters.KharDunCrabRules.CrystalBeetleBroodMaxLevel - minLv) + 1;
+            for (int i = 0; i < positions.Length; i++)
+            {
+                int lv = minLv + (i % span); // 5×11, 5×12, 5×13, 4×14, 4×15 = 23 filhotes
+                var p = positions[i];
+                AddSocket($"{prefix}{i + 1:00}", KharDunCenarioCSocketCategory.EncounterEnemy, p.x, p.y, p.yaw, lv,
+                    assetId, $"Filhote {i + 1:00} do Besouro de Cristal Alfa (Lv.{lv}, versão menor e mais fraca).");
+            }
         }
 
         private float ChestYaw(int gx, int gy)

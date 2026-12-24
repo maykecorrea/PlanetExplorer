@@ -143,6 +143,42 @@ namespace PlanetDiscover.Presentation
             return CombatLineOfSightAndDetour.HasCombatLineOfSightWithGrid(fromPos, toPos, GridLineClear, ignoreA, ignoreB);
         }
 
+        /// <summary>
+        /// Variante consciente do raio corporal do Boss: testa o centro e, se apenas a quina de um degrau/prop
+        /// bloquear o segmento até o centro do Colosso, valida 3 pontos visíveis da borda frontal virada para o atacante.
+        /// Paredes sólidas e o portão selado continuam bloqueando 100% dos raios.
+        /// </summary>
+        private bool HasClearAttackLineOfSightForTarget(Vector3 fromPos, WorldEnemy e, Transform ignoreA = null)
+        {
+            if (e == null) return false;
+            Vector3 ep = EnemyPos(e);
+            if (HasClearAttackLineOfSight(fromPos, ep, ignoreA, e.T))
+                return true;
+            if (!e.IsBoss) return false;
+
+            // Tenta também a posição visual real (caso difira durante transição de animação) e a borda frontal do corpo do Boss.
+            Vector3 center = e.T != null ? new Vector3(e.T.position.x, _bossGroundY, e.T.position.z) : ep;
+            if ((center - ep).sqrMagnitude > 0.04f && HasClearAttackLineOfSight(fromPos, center, ignoreA, e.T))
+                return true;
+
+            Vector3 toFrom = fromPos - ep;
+            toFrom.y = 0f;
+            float dist = toFrom.magnitude;
+            if (dist <= 0.15f) return true;
+            Vector3 dir = toFrom / dist;
+            Vector3 side = new Vector3(-dir.z, 0f, dir.x);
+            float bodyR = Mathf.Min(dist - 0.1f, AutoCombatRules.BossBodyRadiusMeters * 0.85f);
+            if (bodyR <= 0.15f) return true;
+
+            Vector3 front = ep + dir * bodyR;
+            if (HasClearAttackLineOfSight(fromPos, front, ignoreA, e.T)) return true;
+            Vector3 flankL = ep + dir * (bodyR * 0.55f) + side * (bodyR * 0.65f);
+            if (HasClearAttackLineOfSight(fromPos, flankL, ignoreA, e.T)) return true;
+            Vector3 flankR = ep + dir * (bodyR * 0.55f) - side * (bodyR * 0.65f);
+            if (HasClearAttackLineOfSight(fromPos, flankR, ignoreA, e.T)) return true;
+            return false;
+        }
+
         private bool SkillLineClear(Vector3 a, Vector3 b)
         {
             return HasClearAttackLineOfSight(a, b, _scene != null ? _scene.HeroTransform : null, null);
@@ -569,7 +605,7 @@ namespace PlanetDiscover.Presentation
             Vector3 g = default;
             bool cursorOk = mouse != null && TryGetGroundPoint(mouse.position.ReadValue(), out g);
             bool hasTarget = _target != null && IsTargetable(_target)
-                && HasClearAttackLineOfSight(hp, EnemyPos(_target), _scene != null ? _scene.HeroTransform : null, _target.T);
+                && HasClearAttackLineOfSightForTarget(hp, _target, _scene != null ? _scene.HeroTransform : null);
             switch (SkillDeliveryRules.ResolveGroundTargetAimSource(hasTarget, cursorOk))
             {
                 case GroundTargetAimSource.SelectedTarget: aim = GroundAt(_target); break;
@@ -609,11 +645,17 @@ namespace PlanetDiscover.Presentation
             if (!slot.IsUnlocked || Hero.GetEffectiveSkillCooldown(slot.SkillId) > 0.01f || Hero.CurrentMp < effMp) return;
             if (HeroSkillBlockedByStatus(slot) || HasCastInterruptingHardCc(Hero)) return;
 
+            if (target != null && target.IsBoss && target.Boss != null && target.Boss.Brain != null && target.Boss.Brain.IsVanishedInSpecial)
+            {
+                ToastSkillBlocked("O Colosso sumiu para lançar o Bolão de Luz!");
+                return;
+            }
+
             // Impossível atacar através de paredes (nem 2D WalkGrid nem 3D Physics)
             if (target != null && IsAlive(target)
-                && !HasClearAttackLineOfSight(HeroPos, EnemyPos(target), _scene != null ? _scene.HeroTransform : null, target.T))
+                && !HasClearAttackLineOfSightForTarget(HeroPos, target, _scene != null ? _scene.HeroTransform : null))
             {
-                _scene?.Toast(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
+                ToastSkillBlocked(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
                 return;
             }
 
@@ -658,6 +700,20 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            bool targetAlive = target != null && IsAlive(target);
+            bool targetTargetable = targetAlive && IsTargetable(target);
+            bool hasLos = targetTargetable && HasClearAttackLineOfSightForTarget(HeroPos, target, _scene != null ? _scene.HeroTransform : null);
+            if (!CrabBossCombatFixRules.CanCommitSkillResources(requiresTarget: true, targetAlive, targetTargetable, hasLos))
+            {
+                if (target != null && target.IsBoss && target.Boss?.Brain != null && target.Boss.Brain.IsVanishedInSpecial)
+                    ToastSkillBlocked("O Colosso sumiu para lançar o Bolão de Luz!");
+                else if (targetTargetable && !hasLos)
+                    ToastSkillBlocked(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
+                else
+                    ToastSkillBlocked($"Sem alvo para {s.DisplayName}.");
+                return;
+            }
+
             int mp = EffectiveSkillMpCost(s);
             Hero.CurrentMp = Math.Max(0, Hero.CurrentMp - mp);
             if (s.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
@@ -665,7 +721,7 @@ namespace PlanetDiscover.Presentation
             _combatFlow.RegisterSkillCast(s.SkillId, s.CooldownTotalSeconds >= 60f, cancelledRecovery);
             if (!s.IsBasicFreeSkill) Session?.NotifyWorldSkillCast(1);
             Vector3 tp = target != null && IsAlive(target) ? EnemyPos(target) : aimPoint;
-            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, HeroPos, tp);
+            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, HeroPos, tp, null, Hero != null && Hero.IsSkillTranscended(s.SkillId));
             if (s.IsBasicFreeSkill || !TryStartTypedSkill(s, target, range))
                 StartHeroStrike(target, s.IsBasicFreeSkill ? s.PowerMultiplier : SkillPowerAgainst(s, target), !s.IsBasicFreeSkill, s.Element, s.SkillId, range);
             _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(HeroBasicAttackInterval, _combatFlow.Flow01);
@@ -792,7 +848,8 @@ namespace PlanetDiscover.Presentation
                 SkillCastRules.TryCancelCast(_activeCast, "dodge", out _);
                 HandleCastInterrupted("dodge");
                 _dodgeFromPad = padDodge;
-                _scene?.SuppressSprintUntilRelease();
+                if (padDodge || GameInputBindings.GetKey(GameInputAction.SprintDodge) == GameInputBindings.GetKey(GameInputAction.Sprint))
+                    _scene?.SuppressSprintUntilRelease();
                 StartDodge();
                 return;
             }
@@ -861,14 +918,23 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Alvo perdido ou bloqueado por parede em magia direcionada: tenta realocar perto; senão cancela sem gastar MP/CD!
+            // Alvo perdido, sumido (Bolão de Luz do Boss) ou bloqueado por parede em magia direcionada: tenta realocar perto; senão cancela sem gastar MP/CD!
             bool requiresLivingTarget = !isSupport && !isFreeCast && !IsSelfOrGroundPhysicsSpell(slot.SkillId);
-            if (requiresLivingTarget && target != null && IsAlive(target)
-                && !HasClearAttackLineOfSight(HeroPos, EnemyPos(target), _scene != null ? _scene.HeroTransform : null, target.T))
+            Transform heroTfCast = _scene != null ? _scene.HeroTransform : null;
+            if (requiresLivingTarget && target != null && IsAlive(target))
             {
-                HandleCastInterrupted("wall_blocked");
-                _scene?.Toast(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
-                return;
+                if (!IsTargetable(target))
+                {
+                    HandleCastInterrupted("target_untargetable");
+                    ToastSkillBlocked("O Colosso sumiu para lançar o Bolão de Luz!");
+                    return;
+                }
+                if (!HasClearAttackLineOfSightForTarget(HeroPos, target, heroTfCast))
+                {
+                    HandleCastInterrupted("wall_blocked");
+                    ToastSkillBlocked(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
+                    return;
+                }
             }
             if (requiresLivingTarget && (target == null || !IsAlive(target)))
             {
@@ -881,7 +947,7 @@ namespace PlanetDiscover.Presentation
                 else if (!PhysicsDefyingSpellRules.IsPhysicsDefyingSpell(slot.SkillId))
                 {
                     HandleCastInterrupted("no_target");
-                    _scene?.Toast("Alvo perdido — conjuração cancelada.");
+                    ToastSkillBlocked("Alvo perdido — conjuração cancelada.");
                     return;
                 }
             }
@@ -932,7 +998,7 @@ namespace PlanetDiscover.Presentation
             }
 
             Vector3 tp = target != null && IsAlive(target) ? EnemyPos(target) : aimPoint;
-            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(slot.SkillId, HeroPos, tp);
+            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(slot.SkillId, HeroPos, tp, null, Hero != null && Hero.IsSkillTranscended(slot.SkillId));
             if (slot.IsBasicFreeSkill || !TryStartTypedSkill(slot, target, range))
                 StartHeroStrike(target, slot.IsBasicFreeSkill ? slot.PowerMultiplier : SkillPowerAgainst(slot, target), !slot.IsBasicFreeSkill, slot.Element, slot.SkillId, range);
         }
@@ -958,7 +1024,7 @@ namespace PlanetDiscover.Presentation
                 ha.TimedActionElapsed,
                 ha.CurrentTimedAction.ImpactSeconds);
 
-            if (!IsHeroCastingActive && _queuedFreeCast != null && (!committed || canCancelBasicRecovery))
+            if (!IsHeroCastingActive && (_scene == null || _scene.HeroInputLockSeconds <= 0f) && _queuedFreeCast != null && (!committed || canCancelBasicRecovery))
             {
                 var q = _queuedFreeCast;
                 if (Hero.IsOnGlobalCooldown)
@@ -968,7 +1034,7 @@ namespace PlanetDiscover.Presentation
                 else
                 {
                     _queuedFreeCast = null;
-                    if (Hero.GetEffectiveSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= EffectiveSkillMpCost(q))
+                    if (!HeroSkillBlockedByStatus(q) && Hero.GetEffectiveSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= EffectiveSkillMpCost(q))
                     {
                         if (committed && canCancelBasicRecovery) ha.CancelTimedAction(blendToIdle: false);
                         WorldEnemy queuedTarget = _hovered ?? _target;
@@ -982,7 +1048,7 @@ namespace PlanetDiscover.Presentation
             HandleDodgeInput(committed);
 
             // Drena Input Buffer AAA com TTL (Relíquia [X] ou Skill [1-8] pressionada um instante antes do fim do CD/GCD!)
-            if (!IsHeroCastingActive && (!committed || canCancelBasicRecovery) && _heroDeathTimer <= 0f)
+            if (!IsHeroCastingActive && (_scene == null || _scene.HeroInputLockSeconds <= 0f) && (!committed || canCancelBasicRecovery) && _heroDeathTimer <= 0f)
             {
                 if (_fluidBuffer.HasBufferedRelic)
                 {
@@ -1066,7 +1132,7 @@ namespace PlanetDiscover.Presentation
             if (d.Type == SkillDeliveryType.GroundTarget) _scene.FaceHeroTowards(center);
 
             float impact = PlaySkillGesture(s.SkillId, d.Type == SkillDeliveryType.GroundTarget ? center : (Vector3?)null, s.Element);
-            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, hp, center, center.y);
+            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, hp, center, center.y, Hero != null && Hero.IsSkillTranscended(s.SkillId));
             SkillCastStart?.Invoke(s.SkillId, d.Type, hp, center);
             ShowRingTelegraph(s.SkillId, center, d.VisualRadiusMeters, impact);
             Vector3 castFwd = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
@@ -1083,8 +1149,19 @@ namespace PlanetDiscover.Presentation
             var d = SkillDeliveryRules.ForSlot(s);
             Vector3 hp = HeroPos;
             Vector3 tp = EnemyPos(e);
-            if (e != null && !HasClearAttackLineOfSight(hp, tp, _scene != null ? _scene.HeroTransform : null, e.T))
-                return true; // parede no caminho: impossível lançar skill direcionada através de paredes!
+            if (e != null)
+            {
+                if (!IsTargetable(e))
+                {
+                    ToastSkillBlocked("O Colosso sumiu para lançar o Bolão de Luz!");
+                    return true;
+                }
+                if (!HasClearAttackLineOfSightForTarget(hp, e, _scene != null ? _scene.HeroTransform : null))
+                {
+                    ToastSkillBlocked(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
+                    return true; // parede no caminho: impossível lançar skill direcionada através de paredes!
+                }
+            }
             RegisterCast(s);
             if (d.Type == SkillDeliveryType.Single || d.Type == SkillDeliveryType.BlinkStrike)
             {
@@ -1189,8 +1266,9 @@ namespace PlanetDiscover.Presentation
                         {
                             if (_heroDeathTimer > 0f) return;
                             Vector3 curPos = HeroPos;
-                            // Dispara a coreografia multi-estágio e propulsão cinética já na arrancada da Investida!
-                            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(slot.SkillId, curPos, dashTargetPt, groundY);
+                            // Dispara a coreografia multi-estágio (ou Modo Lendário se Ascendida!) já na arrancada da Investida!
+                            bool dashAscended = Hero != null && Hero.IsSkillTranscended(slot.SkillId);
+                            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(slot.SkillId, curPos, dashTargetPt, groundY, dashAscended);
                             SkillWorldVfx.CastFlash(curPos + Vector3.up * 0.95f, dashC1, dashScale * 0.68f);
                             SkillWorldVfx.GroundShockwave(new Vector3(curPos.x, groundY + 0.06f, curPos.z), 1.35f * dashScale, dashC1, dashC2, 0.30f);
                             VfxObjectPoolAndLibrary.SpawnHdrSparkBurst(null, curPos + Vector3.up * 0.85f, dashC1, 14, 5.2f * dashScale, 0.14f);
@@ -1206,7 +1284,8 @@ namespace PlanetDiscover.Presentation
                             if (!IsAlive(target) || _heroDeathTimer > 0f) return;
                             if (FlatDist(HeroPos, EnemyPos(target)) > reach) return; // parou num bloqueio longe do alvo
                             _suppressSkillFeedback = true;
-                            try { PerformHeroStrike(target, slot.PowerMultiplier, true, slot.Element, false, slot.SkillId); }
+                            float dashPow = slot.PowerMultiplier * (!slot.IsBasicFreeSkill && Hero != null ? SkillTreeSystem.GetEffectiveSkillPowerMultiplier(Hero, slot.SkillId) : 1f);
+                            try { PerformHeroStrike(target, dashPow, true, slot.Element, false, slot.SkillId); }
                             finally { _suppressSkillFeedback = false; }
                             OnSkillImpactFeedback(slot.SkillId, SkillDeliveryType.Dash, EnemyPos(target), 0f);
                         }
@@ -1290,7 +1369,7 @@ namespace PlanetDiscover.Presentation
                 foreach (var e in hit)
                 {
                     if (!IsAlive(e)) continue;
-                    if (!HasClearAttackLineOfSight(hp, EnemyPos(e), heroTf, e.T)) continue; // impossível acertar através de paredes!
+                    if (!HasClearAttackLineOfSightForTarget(hp, e, heroTf)) continue; // impossível acertar através de paredes!
                     if (_partLedger != null) ApplyLedgerPart(_partLedger, e, _partIndex); // onda/tick: só a parte k do total
                     else PerformHeroStrike(e, SkillPowerAgainst(s, e), true, s.Element, false, s.SkillId);
                 }
@@ -1584,7 +1663,8 @@ namespace PlanetDiscover.Presentation
                 _dodgeBuffered = true;
                 _dodgeFromPad = padPressed;
                 _fluidBuffer.Queue(BufferedCombatActionKind.Dodge, -1, padPressed);
-                _scene.SuppressSprintUntilRelease(); // fora de combate = correr (como antes)
+                if (padPressed || GameInputBindings.GetKey(GameInputAction.SprintDodge) == GameInputBindings.GetKey(GameInputAction.Sprint))
+                    _scene.SuppressSprintUntilRelease(); // evita que esquiva no mesmo botão da corrida vire corrida ao segurar
             }
 
             bool hasDodgeReq = _dodgeBuffered || _fluidBuffer.HasBufferedDodge;

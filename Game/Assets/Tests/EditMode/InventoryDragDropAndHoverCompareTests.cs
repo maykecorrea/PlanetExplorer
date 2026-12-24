@@ -139,5 +139,38 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(checked1H, 10, "Deve validar múltiplas armas de 1 mão.");
             Assert.Greater(checked2H, 10, "Deve validar múltiplas armas de 2 mãos.");
         }
+
+        [Test]
+        public void InventoryArrowDirection_MatchesUpgradeDowngradeEmptyEquivalentAndNonEquipment()
+        {
+            var unit = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(10);
+            var inv = new InventorySystem { MaxWeight = 500f };
+            var armorT1 = ItemCatalog.Get("eq_t1_md_explorador");
+            var armorT4 = ItemCatalog.Get("eq_t4_hv_tita_solar");
+            var pot = ItemCatalog.Get("pot_heal");
+            Assert.IsNotNull(armorT1);
+            Assert.IsNotNull(armorT4);
+            Assert.IsNotNull(pot);
+
+            // Null / consumível -> sem seta
+            Assert.AreEqual(ItemStatComparisonDirection.Neutral, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(null, unit));
+            Assert.AreEqual(ItemStatComparisonDirection.Neutral, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(armorT1, null));
+            Assert.AreEqual(ItemStatComparisonDirection.Neutral, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(pot, unit));
+
+            // Slot vazio com atributos positivos -> seta verde (Upgrade)
+            Assert.AreEqual(ItemStatComparisonDirection.Upgrade, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(armorT1, unit));
+
+            // T1 equipada: T4 -> verde, T1 (igual) -> sem seta
+            inv.AddItem(armorT1.Id, 1);
+            Assert.IsTrue(EquipmentManager.EquipItem(unit, armorT1.Id, inv, out _));
+            Assert.AreEqual(ItemStatComparisonDirection.Upgrade, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(armorT4, unit));
+            Assert.AreEqual(ItemStatComparisonDirection.Neutral, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(armorT1, unit));
+
+            // T4 equipada: T1 -> vermelha (Downgrade), T4 (igual) -> sem seta
+            inv.AddItem(armorT4.Id, 1);
+            Assert.IsTrue(EquipmentManager.EquipItem(unit, armorT4.Id, inv, out _));
+            Assert.AreEqual(ItemStatComparisonDirection.Downgrade, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(armorT1, unit));
+            Assert.AreEqual(ItemStatComparisonDirection.Neutral, ItemHoverComparisonEngine.ResolveInventoryArrowDirection(armorT4, unit));
+        }
     }
 }

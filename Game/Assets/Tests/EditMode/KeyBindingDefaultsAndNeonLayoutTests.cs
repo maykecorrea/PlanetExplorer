@@ -27,13 +27,13 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Potion_KeepsR_ManaPotionUsesT_SprintUsesCtrl_AndNoWeaponStanceOnZ()
+        public void Potion_KeepsR_ManaPotionUsesT_SprintUsesShift_DodgeUsesAlt_AndNoWeaponStanceOnZ()
         {
             var map = new InputBindingMap();
             Assert.AreEqual(Key.R, map.GetKey(GameInputAction.Potion));
             Assert.AreEqual(Key.T, map.GetKey(GameInputAction.ManaPotion));
-            Assert.AreEqual(Key.LeftCtrl, map.GetKey(GameInputAction.Sprint));
-            Assert.AreEqual(Key.LeftShift, map.GetKey(GameInputAction.SprintDodge));
+            Assert.AreEqual(Key.LeftShift, map.GetKey(GameInputAction.Sprint));
+            Assert.AreEqual(Key.LeftAlt, map.GetKey(GameInputAction.SprintDodge));
             Assert.AreEqual(Key.LeftAlt, map.GetKey(GameInputAction.Walk));
             foreach (var info in InputBindingMap.Catalog)
             {
@@ -42,7 +42,8 @@ namespace PlanetDiscover.Tests.EditMode
                 // Z nunca volta a ser "guardar espada"; desde o boss da Gênese (DS-16) é só a Pausa Tática do combate do mapa.
                 if (info.Action != GameInputAction.TacticalPause) Assert.AreNotEqual(Key.Z, info.DefaultKey, "Z não tem ação de guardar espada: " + info.Action);
             }
-            Assert.AreEqual("Ctrl", TutorialKeyLabels.GetDefault(TutorialKeyAction.Sprint));
+            Assert.AreEqual("Shift", TutorialKeyLabels.GetDefault(TutorialKeyAction.Sprint));
+            Assert.AreEqual("Alt", TutorialKeyLabels.GetDefault(TutorialKeyAction.SprintDodge));
             Assert.AreEqual("T", TutorialKeyLabels.GetDefault(TutorialKeyAction.ManaPotion));
             Assert.AreEqual("Alt", TutorialKeyLabels.GetDefault(TutorialKeyAction.Walk));
             Assert.AreEqual("X", TutorialKeyLabels.GetDefault(TutorialKeyAction.GenesisRoots));
@@ -60,8 +61,9 @@ namespace PlanetDiscover.Tests.EditMode
         public void LegacySave_WithWalkOnCtrl_MigratesToAlt_ButCustomKeysStay()
         {
             var map = new InputBindingMap();
-            map.LoadJson("{\"accountId\":\"t\",\"keys\":{\"Walk\":\"LeftCtrl\",\"Potion\":\"R\"}}");
-            Assert.AreEqual(Key.LeftCtrl, map.GetKey(GameInputAction.Sprint));
+            map.LoadJson("{\"accountId\":\"t\",\"keys\":{\"Walk\":\"LeftCtrl\",\"Sprint\":\"LeftCtrl\",\"SprintDodge\":\"LeftShift\",\"Potion\":\"R\"}}");
+            Assert.AreEqual(Key.LeftShift, map.GetKey(GameInputAction.Sprint));
+            Assert.AreEqual(Key.LeftAlt, map.GetKey(GameInputAction.SprintDodge));
             Assert.AreEqual(Key.LeftAlt, map.GetKey(GameInputAction.Walk));
             Assert.AreEqual(Key.R, map.GetKey(GameInputAction.Potion));
 

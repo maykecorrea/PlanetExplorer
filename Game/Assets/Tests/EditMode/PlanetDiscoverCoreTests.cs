@@ -194,6 +194,7 @@ namespace PlanetDiscover.Tests
                 IsPlayerTeam = true,
                 ActiveJob = JobType.Colonist,
                 Level = 1,
+                AutoLevelUpEnabled = false,
                 UnlockedSkillIds = new List<string> { "skill_basic_strike" }
             };
             ExperienceSystem.GrantJobPoints(unit, JobType.Colonist, 60);

@@ -95,6 +95,7 @@ namespace PlanetDiscover.Presentation.Party
         private Label _stepText;
         private Label _title;
         private Label _body;
+        private AnuAiGuidePresenterStrip _syraaStrip;
         private VisualElement _calloutBox;
         private Label _calloutText;
         private VisualElement _keysRow;
@@ -699,6 +700,9 @@ namespace PlanetDiscover.Presentation.Party
             contentScroll.style.marginBottom = 6;
             contentScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
 
+            _syraaStrip = new AnuAiGuidePresenterStrip("PartnerAiTutorialSyraaStrip");
+            contentScroll.Add(_syraaStrip);
+
             // Corpo explicativo
             _body = new Label { name = "PartnerAiTutorialBody", pickingMode = PickingMode.Ignore };
             _body.AddToClassList("pd-tut-body");
@@ -912,6 +916,7 @@ namespace PlanetDiscover.Presentation.Party
                 $"PARTY GUIDE  ·  STEP {displayStep} / {PartnerAiTutorialFlow.StepCount}"));
             SetLocalizedText(_title, c.Title);
             SetLocalizedText(_body, c.Body);
+            _syraaStrip?.UpdateForTutorial(AnuAiCompanionTutorialId.PartnerAi, clampedStepIdx, playVoice: clampedStepIdx == 0 || clampedStepIdx == 6);
 
             if (_calloutBox != null)
                 _calloutBox.style.borderLeftColor = c.AccentColor;

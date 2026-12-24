@@ -204,12 +204,16 @@ namespace PlanetDiscover.Presentation.UI
             _tooltip.pickingMode = PickingMode.Ignore;
             _tooltip.style.position = Position.Absolute;
             _tooltip.style.display = DisplayStyle.None;
-            _tooltip.style.backgroundColor = new Color(0.02f, 0.045f, 0.11f, 0.96f);
-            _tooltip.style.paddingLeft = 10; _tooltip.style.paddingRight = 10; _tooltip.style.paddingTop = 7; _tooltip.style.paddingBottom = 8;
-            SetRadius(_tooltip, 7);
-            SetBorder(_tooltip, 1, new Color(1.00f, 0.80f, 0.26f, 0.80f));
-            _tooltip.style.borderLeftWidth = 3;
-            _tooltip.style.maxWidth = expanded ? 310 : 236;
+            _tooltip.style.backgroundColor = new Color(0.018f, 0.04f, 0.105f, 0.96f);
+            _tooltip.style.paddingLeft = 14; _tooltip.style.paddingRight = 14; _tooltip.style.paddingTop = 10; _tooltip.style.paddingBottom = 11;
+            SetRadius(_tooltip, 6);
+            var tipFrame = SpaceFlightHudOverlay.ApplyStarAtlasPanelFrame(_tooltip, sliceScale: 0.10f, outsetPx: 2f);
+            if (tipFrame == null)
+            {
+                SetBorder(_tooltip, 1, new Color(1.00f, 0.80f, 0.26f, 0.80f));
+                _tooltip.style.borderLeftWidth = 3;
+            }
+            _tooltip.style.maxWidth = expanded ? 320 : 244;
             _tooltipTitle = new Label();
             _tooltipTitle.pickingMode = PickingMode.Ignore;
             _tooltipTitle.enableRichText = true;
@@ -225,6 +229,7 @@ namespace PlanetDiscover.Presentation.UI
             _tooltipBody.style.color = new Color(0.84f, 0.93f, 1.00f);
             _tooltipBody.style.marginTop = 3;
             _tooltip.Add(_tooltipBody);
+            tipFrame?.BringToFront();
             Root.Add(_tooltip);
 
             var rng = new System.Random(expanded ? 7177 : 3311);
@@ -565,7 +570,7 @@ namespace PlanetDiscover.Presentation.UI
                 m.Conquered = isCentralMothership || isConfedCapital;
                 m.Section = isConfedCapital ? StarMapSection.Story : StarMapSection.Exploration;
                 m.Dim = (Filter != StarMapFilter.All
-                         && !(Filter == StarMapFilter.Story && isConfedCapital)
+                         && !(Filter == StarMapFilter.Story && (isConfedCapital || isCentralMothership))
                          && !(Filter == StarMapFilter.Exploration && !isConfedCapital)
                          && !(Filter == StarMapFilter.MyBases && (isCentralMothership || isConfedCapital)))
                     || (hasQuery && !StarMapAtlasRules.MatchesSearch(q, m.Name, m.Subtitle, m.Chapter));
@@ -929,7 +934,7 @@ namespace PlanetDiscover.Presentation.UI
                 var m = _markers[Order[k]];
                 bool big = Prio[k] >= 6;
                 int fs = IsExpanded ? (Prio[k] >= 10 ? 14 : big ? 12 : 11) : (Prio[k] >= 10 ? 11 : 9);
-                string badge = (m.Kind == KindPlanet || m.IsPlanetHub) ? m.Chapter : (m.Kind == KindBlackHole ? m.Subtitle : "");
+                string badge = (m.Kind == KindPlanet || m.Kind == KindHub) ? m.Chapter : (m.Kind == KindBlackHole ? m.Subtitle : "");
                 if (m.Kind == KindPlanet && m.Section == StarMapSection.Secret) badge = en ? "SECRET" : "SECRETO";
                 if (!IsExpanded && Prio[k] < 10) badge = "";
                 float tw = m.Name.Length * fs * 0.62f + 6f;
@@ -993,7 +998,9 @@ namespace PlanetDiscover.Presentation.UI
                 slot.Name.style.color = nc;
                 if (bw > 0f)
                 {
-                    Color bc = m.Kind == KindBlackHole ? new Color(0.94f, 0.36f, 0.70f) : (m.Section == StarMapSection.Secret ? Violet : Gold);
+                    Color bc = m.Kind == KindBlackHole
+                        ? new Color(0.94f, 0.36f, 0.70f)
+                        : (m.Kind == KindHub ? m.Col : (m.Section == StarMapSection.Secret ? Violet : Gold));
                     slot.Badge.text = badge;
                     slot.Badge.style.color = bc;
                     slot.Badge.style.backgroundColor = new Color(bc.r * 0.25f, bc.g * 0.2f, bc.b * 0.12f, 0.85f);
@@ -1638,13 +1645,15 @@ namespace PlanetDiscover.Presentation.UI
             var box = new VisualElement { name = "StarMapLegend" };
             box.pickingMode = PickingMode.Ignore;
             box.style.position = Position.Absolute;
-            box.style.left = 10;
-            box.style.bottom = 10;
+            box.style.left = 54;
+            box.style.bottom = 14;
             box.style.flexDirection = FlexDirection.Column;
-            box.style.backgroundColor = new Color(0.015f, 0.04f, 0.10f, 0.86f);
-            box.style.paddingLeft = 10; box.style.paddingRight = 10; box.style.paddingTop = 6; box.style.paddingBottom = 6;
-            SetRadius(box, 8);
-            SetBorder(box, 1, new Color(0.30f, 0.76f, 0.96f, 0.35f));
+            box.style.backgroundColor = new Color(0.015f, 0.036f, 0.092f, 0.90f);
+            box.style.paddingLeft = 14; box.style.paddingRight = 14; box.style.paddingTop = 8; box.style.paddingBottom = 8;
+            SetRadius(box, 6);
+            var legendFrame = SpaceFlightHudOverlay.ApplyStarAtlasPanelFrame(box, sliceScale: 0.10f, outsetPx: 2f);
+            if (legendFrame == null)
+                SetBorder(box, 1, new Color(0.95f, 0.78f, 0.34f, 0.48f));
             var r1 = LegendRow(); var r2 = LegendRow();
             box.Add(r1); box.Add(r2);
             LegendItem(r1, 0, Gold, LocalizationCatalog.T("1ª base / capital", "1st base / capital"));
@@ -1655,6 +1664,7 @@ namespace PlanetDiscover.Presentation.UI
             LegendItem(r2, 4, new Color(0.36f, 0.82f, 1.00f), LocalizationCatalog.T("Exploração", "Exploration"));
             LegendItem(r2, 5, Violet, LocalizationCatalog.T("Secreto", "Secret"));
             LegendItem(r2, 6, Magenta, LocalizationCatalog.T("Anomalia", "Anomaly"));
+            legendFrame?.BringToFront();
             return box;
         }
 

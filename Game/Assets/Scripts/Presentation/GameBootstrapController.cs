@@ -1065,7 +1065,8 @@ namespace PlanetDiscover.Presentation
                     _surfaceRenderer?.LiveHeroAnimator?.TriggerJump(running);
                 }
                 bool dodgePressed = GameInputBindings.WasPressed(GameInputAction.SurfaceDodge)
-                    || GameInputBindings.WasPressed(GameInputAction.SprintDodge);
+                    || (GameInputBindings.GetKey(GameInputAction.SprintDodge) != GameInputBindings.GetKey(GameInputAction.Walk)
+                        && GameInputBindings.WasPressed(GameInputAction.SprintDodge));
                 if (!gameplayBlocked && dodgePressed && _heroDodgeTimer <= 0f && _heroDodgeCooldown <= 0f)
                 {
                     _isHeroCrouching = false;

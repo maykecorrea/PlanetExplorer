@@ -56,6 +56,7 @@ namespace PlanetDiscover.Presentation
         // VFX AAA do Especial "Bolão de Luz e Energia" (2.0s delay): telegraph rúnico, núcleo de plasma, impacto em pool
         private ColossoPowerVfx _powerVfx;
         private Vector3 _lastTargetPos;
+        private bool _wasVanishedInSpecial;
 
         /// <summary>VFX do Especial (para harness/testes).</summary>
         public ColossoPowerVfx PowerVfx => _powerVfx;
@@ -88,6 +89,7 @@ namespace PlanetDiscover.Presentation
             _smoothedPoseSoleCorr = 0f;
             _hasGroundedOnce = false;
             _deadFade01 = 0f;
+            _wasVanishedInSpecial = false;
 
             PlayAnimationForMove(Brain.CurrentMove, force: true);
             GroundImmediately();
@@ -134,6 +136,7 @@ namespace PlanetDiscover.Presentation
 
             if (Brain.IsVanishedInSpecial)
             {
+                _wasVanishedInSpecial = true;
                 // Recua rapidamente rente ao chão (nunca flutuando no céu!) antes de desaparecer durante o Bolão de Luz
                 bool stillRetreating = Brain.ActiveLightOrb.RemainingDelaySeconds > (CrabBossCombatBrain.SpecialOrbDelaySeconds - 0.25f);
                 SetBossRenderersVisible(stillRetreating);
@@ -144,12 +147,19 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
+                bool justReturnedFromVanish = _wasVanishedInSpecial;
+                _wasVanishedInSpecial = false;
                 SetBossRenderersVisible(true);
 
-                // Movimento horizontal suave em XZ
-                float horizBlend = Mathf.Clamp01(dt * 14f);
+                // Ao reaparecer do Bolão de Luz, cola imediatamente o corpo no centro exato do Brain (sem deslize/desync de hitbox).
+                float horizBlend = justReturnedFromVanish ? 1f : Mathf.Clamp01(dt * 14f);
                 float nextX = Mathf.Lerp(transform.position.x, Brain.PosX, horizBlend);
                 float nextZ = Mathf.Lerp(transform.position.z, Brain.PosZ, horizBlend);
+                if (justReturnedFromVanish)
+                {
+                    _currentWorldY = floorY + FootOffsetY + _smoothedPoseSoleCorr;
+                    _verticalVelocity = 0f;
+                }
 
                 // Reamostra o piso na posição horizontal real do Boss
                 float liveFloorY = SampleRealFloorY(nextX, nextZ);

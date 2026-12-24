@@ -207,14 +207,38 @@ namespace PlanetDiscover.Presentation
 
         private System.Func<int, bool> _hotbarCaster;
 
+        private float _bossPostStunImmunitySeconds;
+        private float _heroBossStunLockRemaining;
+        private float _skillBlockToastCd;
+
+        private void ToastSkillBlocked(string msg)
+        {
+            if (string.IsNullOrEmpty(msg) || _scene == null || _skillBlockToastCd > 0f) return;
+            _skillBlockToastCd = 0.85f;
+            _scene.Toast(msg);
+        }
+
+        private bool IsHeroCurrentlyStunned()
+        {
+            var h = Hero;
+            return _heroBossStunLockRemaining > 0f
+                || (h != null && MapStatusRules.Has(h.Statuses, StatusEffectType.Stun));
+        }
+
         /// <summary>
         /// Clique num slot da barra = mesma ação da tecla de atalho (TryUseSlot: nível/skill aprendida, silêncio,
-        /// MP, recarga, alvo). Fica de fora com herói caído ou ação travada.
+        /// MP, recarga, alvo). Durante travas curtas (esquiva/canal/stun), entra no buffer ou avisa o motivo.
         /// </summary>
         public bool TryCastHotbarSlot(int slotIndex)
         {
-            if (_scene == null || Hero == null || _heroDeathTimer > 0f || _scene.HeroInputLockSeconds > 0f) return false;
+            if (_scene == null || Hero == null || _heroDeathTimer > 0f) return false;
             if (slotIndex < 0 || slotIndex >= PlanetDiscover.Core.Combat.ClassSkillBarAndCooldownSystem.MaxBarSlots) return false;
+            if (_scene.HeroInputLockSeconds > 0f)
+            {
+                _fluidBuffer.Queue(BufferedCombatActionKind.SkillSlot, slotIndex);
+                if (IsHeroCurrentlyStunned()) ToastSkillBlocked("Atordoado — aguarde liberar!");
+                return true;
+            }
             TryUseSlot(slotIndex);
             return true;
         }
@@ -367,11 +391,12 @@ namespace PlanetDiscover.Presentation
 
                 string suggestedAsset = _scene.ResolveSocketAssetId(n);
                 bool isCrystalBeetleSocket = KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(n)
+                                             || KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(n)
                                              || KharDunCrabRules.IsCrystalBeetleName(suggestedAsset);
                 bool isScarabSocket = !isCrystalBeetleSocket && (string.Equals(n, KharDunCrabRules.ScarabGeneralSocketName, StringComparison.OrdinalIgnoreCase)
                                       || n.IndexOf("Scarab", StringComparison.OrdinalIgnoreCase) >= 0);
                 Transform visual = isCrystalBeetleSocket
-                    ? FindMatchingCrystalBeetleVisual(socket.position, candidates, used)
+                    ? FindMatchingCrystalBeetleVisual(socket.position, candidates, used, n)
                     : (isScarabSocket
                         ? FindMatchingScarabVisual(socket.position, candidates, used)
                         : FindNearestEnemyVisual(socket.position, candidates, used));
@@ -384,7 +409,11 @@ namespace PlanetDiscover.Presentation
                 KharDunLavaWolfAnimator wolf = null;
                 bool isCrystalBeetleAlpha = KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(n)
                                             || KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(species);
+                bool isCrystalBeetleBrood = !isCrystalBeetleAlpha
+                                            && (KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(n)
+                                                || KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(species));
                 bool isCrystalBeetle = isCrystalBeetleAlpha
+                                       || isCrystalBeetleBrood
                                        || KharDunCrabRules.IsCrystalBeetleName(visual.name)
                                        || KharDunCrabRules.IsCrystalBeetleName(species);
                 bool isCrystalScorpion = !isCrystalBeetle
@@ -430,6 +459,9 @@ namespace PlanetDiscover.Presentation
                 }
                 var baseEnemy = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(level, false, display);
                 var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(rank);
+                float broodHpMul = isCrystalBeetleBrood ? KharDunCrabRules.CrystalBeetleBroodHpMultiplier : 1f;
+                float broodAtkMul = isCrystalBeetleBrood ? KharDunCrabRules.CrystalBeetleBroodAtkMultiplier : 1f;
+                float broodDefMul = isCrystalBeetleBrood ? KharDunCrabRules.CrystalBeetleBroodDefMultiplier : 1f;
 
                 var e = new WorldEnemy
                 {
@@ -439,9 +471,9 @@ namespace PlanetDiscover.Presentation
                     Name = display,
                     Rank = rank,
                     Level = level,
-                    MaxHp = Mathf.Max(1, Mathf.RoundToInt(baseEnemy.BaseMaxHp * prof.HpMultiplier)),
-                    Atk = Mathf.Max(1, Mathf.RoundToInt(baseEnemy.BaseAtk * prof.AtkMultiplier)),
-                    Def = Mathf.Max(0, Mathf.RoundToInt(baseEnemy.BaseDef * prof.DefMultiplier)),
+                    MaxHp = Mathf.Max(1, Mathf.RoundToInt(baseEnemy.BaseMaxHp * prof.HpMultiplier * broodHpMul)),
+                    Atk = Mathf.Max(1, Mathf.RoundToInt(baseEnemy.BaseAtk * prof.AtkMultiplier * broodAtkMul)),
+                    Def = Mathf.Max(0, Mathf.RoundToInt(baseEnemy.BaseDef * prof.DefMultiplier * broodDefMul)),
                     T = visual,
                     Anim = (crab != null || wolf != null) ? null : (visual.GetComponent<HeroAnimationController>() ?? visual.GetComponentInParent<HeroAnimationController>()),
                     Crab = crab,
@@ -454,28 +486,33 @@ namespace PlanetDiscover.Presentation
                         ? KharDunLavaWolfRules.FireSpitAttackRangeMeters
                         : (isCrystalBeetleAlpha
                             ? 3.85f
-                            : (rank == MonsterCombatRank.General ? 3.35f : 2.75f)),
+                            : (isCrystalBeetleBrood
+                                ? 2.05f
+                                : (rank == MonsterCombatRank.General ? 3.35f : 2.75f))),
                     MoveSpeed = isLavaWolf
                         ? KharDunLavaWolfRules.MoveSpeedMetersPerSecond
                         : (isCrystalBeetleAlpha
                             ? KharDunCrabRules.CrystalBeetleAlphaMoveSpeed
-                            : (isCrystalBeetle
-                                ? KharDunCrabRules.CrystalBeetleMoveSpeed
-                                : (isCrystalScorpion
-                                    ? KharDunCrabRules.CrystalScorpionMoveSpeed
-                                    : (isScarabGeneral
-                                        ? KharDunCrabRules.ScarabGeneralMoveSpeed
-                                        : KharDunCrabRules.EnemyMoveSpeed(isCommonCrab, rank == MonsterCombatRank.General))))),
+                            : (isCrystalBeetleBrood
+                                ? KharDunCrabRules.CrystalBeetleBroodMoveSpeed
+                                : (isCrystalBeetle
+                                    ? KharDunCrabRules.CrystalBeetleMoveSpeed
+                                    : (isCrystalScorpion
+                                        ? KharDunCrabRules.CrystalScorpionMoveSpeed
+                                        : (isScarabGeneral
+                                            ? KharDunCrabRules.ScarabGeneralMoveSpeed
+                                            : KharDunCrabRules.EnemyMoveSpeed(isCommonCrab, rank == MonsterCombatRank.General)))))),
                     AttackCd = MonsterAttackRules.FirstAttackDelaySeconds
                 };
                 if (isCrystalBeetleAlpha) e.Radius = 1.45f;
+                else if (isCrystalBeetleBrood) e.Radius = KharDunCrabRules.CrystalBeetleBroodRadiusMeters;
                 else if (isCrystalBeetle) e.Radius = 0.78f;
                 else if (isCrystalScorpion) e.Radius = 0.72f;
                 e.Hp = e.MaxHp;
                 MonsterEmberGlow.AttachIfSupported(visual, species); // Colosso: ranhuras + coração pulsando e luz no peito (t535u)
                 if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(visual, out Bounds b))
                 {
-                    e.Height = Mathf.Max(1.2f, b.size.y);
+                    e.Height = Mathf.Max(isCrystalBeetleBrood ? 0.85f : 1.2f, b.size.y);
                     e.FootOffsetY = visual.position.y - b.min.y;
                 }
                 SnapSpawnToGround(e, visual);
@@ -558,7 +595,7 @@ namespace PlanetDiscover.Presentation
 
             var gridC = _scene.GridC;
             var def = gridC?.FindSocket(KharDunCrabRules.CrystalBeetleAlphaSocketName);
-            int gx = def != null ? def.GridX : 30;
+            int gx = def != null ? def.GridX : 29;
             int gy = def != null ? def.GridY : 36;
             float yaw = def != null ? def.YawDegrees : 90f;
             Vector3 worldPos = new Vector3(
@@ -575,22 +612,24 @@ namespace PlanetDiscover.Presentation
                 sockGo.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
                 alphaSocket = sockGo.transform;
             }
+            else if (Vector2.Distance(new Vector2(alphaSocket.position.x, alphaSocket.position.z), new Vector2(worldPos.x, worldPos.z)) > 0.25f)
+            {
+                alphaSocket.position = worldPos;
+                alphaSocket.rotation = Quaternion.Euler(0f, yaw, 0f);
+            }
 
             bool hasVisual = false;
-            Vector2 sock2 = new Vector2(alphaSocket.position.x, alphaSocket.position.z);
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 if (r == null) continue;
                 for (Transform t = r.transform; t != null; t = t.parent)
                 {
-                    if (KharDunCrabRules.IsCrystalBeetleName(t.name))
+                    if (KharDunCrabRules.IsCrystalBeetleName(t.name)
+                        && !KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(t.name)
+                        && t.name.IndexOf(KharDunCrabRules.CrystalBeetleAlphaSocketName, StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), sock2);
-                        if (d < 6.5f)
-                        {
-                            hasVisual = true;
-                            break;
-                        }
+                        hasVisual = true;
+                        break;
                     }
                 }
                 if (hasVisual) break;
@@ -747,8 +786,26 @@ namespace PlanetDiscover.Presentation
             return best;
         }
 
-        private Transform FindMatchingCrystalBeetleVisual(Vector3 socketPos, Transform[] candidates, HashSet<Transform> used)
+        private Transform FindMatchingCrystalBeetleVisual(Vector3 socketPos, Transform[] candidates, HashSet<Transform> used, string socketName = null)
         {
+            bool expectAlpha = KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(socketName);
+            bool expectBrood = KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(socketName);
+            string suffix = !string.IsNullOrEmpty(socketName) ? "_" + socketName : null;
+
+            if (suffix != null)
+            {
+                for (int i = 0; i < candidates.Length; i++)
+                {
+                    Transform t = candidates[i];
+                    if (t == null || !t.gameObject.activeInHierarchy) continue;
+                    if (_scene.IsHeroOrPartner(t)) continue;
+                    if (!KharDunCrabRules.IsCrystalBeetleName(t.name)) continue;
+                    if (used.Contains(t)) continue;
+                    if (t.name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+                        return t;
+                }
+            }
+
             Transform bestNear = null;
             float bestNearDist = 6.5f;
             Vector2 s2 = new Vector2(socketPos.x, socketPos.z);
@@ -759,6 +816,11 @@ namespace PlanetDiscover.Presentation
                 if (_scene.IsHeroOrPartner(t)) continue;
                 if (!KharDunCrabRules.IsCrystalBeetleName(t.name)) continue;
                 if (used.Contains(t)) continue;
+                bool isBroodVis = KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(t.name);
+                bool isAlphaVis = KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(t.name);
+                if (expectAlpha && isBroodVis) continue;
+                if (expectBrood && isAlphaVis) continue;
+                if (!expectAlpha && !expectBrood && (isBroodVis || isAlphaVis)) continue;
                 float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), s2);
                 if (d < bestNearDist)
                 {
@@ -999,6 +1061,18 @@ namespace PlanetDiscover.Presentation
         private void TickHeroCooldownsAndBuffs(float dt)
         {
             _basicCd = Mathf.Max(0f, _basicCd - dt);
+            if (_bossPostStunImmunitySeconds > 0f) _bossPostStunImmunitySeconds = Mathf.Max(0f, _bossPostStunImmunitySeconds - dt);
+            if (_heroBossStunLockRemaining > 0f)
+            {
+                _heroBossStunLockRemaining = Mathf.Max(0f, _heroBossStunLockRemaining - dt);
+                var activeHero = Hero;
+                if (activeHero == null || !MapStatusRules.Has(activeHero.Statuses, StatusEffectType.Stun))
+                {
+                    if (_scene != null && _scene.HeroInputLockSeconds > 0f)
+                        _scene.HeroInputLockSeconds = Mathf.Max(0f, _scene.HeroInputLockSeconds - _heroBossStunLockRemaining);
+                    _heroBossStunLockRemaining = 0f;
+                }
+            }
             var squad = Session.PlayerSquad;
             for (int s = 0; s < squad.Count; s++)
             {
@@ -1058,8 +1132,17 @@ namespace PlanetDiscover.Presentation
 
         private void HandleCombatInput()
         {
-            if (_scene.HeroInputLockSeconds > 0f) return;
             if (UIInputBlocker.AreGameplayKeysBlocked) return; // modal aberto ou clique recente na UI (não fecha-por-teclado)
+            if (_scene.HeroInputLockSeconds > 0f)
+            {
+                int lockedSlot = SkillHotbarInput.TryReadPressedSlot();
+                if (lockedSlot >= 0)
+                {
+                    _fluidBuffer.Queue(BufferedCombatActionKind.SkillSlot, lockedSlot);
+                    if (IsHeroCurrentlyStunned()) ToastSkillBlocked("Atordoado — aguarde liberar!");
+                }
+                return;
+            }
             var mouse = UnityEngine.InputSystem.Mouse.current;
             bool movingWithKeys = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f;
             if (!IsHeroCastingActive && movingWithKeys && !_clickedEnemyThisFrame)
@@ -1154,15 +1237,17 @@ namespace PlanetDiscover.Presentation
             var slots = Session.GetActiveHeroSkillBarSlots(Hero);
             if (slotIndex < 0 || slotIndex >= slots.Count) return;
             var s = slots[slotIndex];
-            if (!s.HasSkill) { _scene.Toast($"Slot {slotIndex + 1} vazio para a classe atual."); return; }
-            if (!s.IsUnlocked) { _scene.Toast(s.LockReasonPt); return; }
+            if (!s.HasSkill) { ToastSkillBlocked($"Slot {slotIndex + 1} vazio para a classe atual."); return; }
+            if (!s.IsUnlocked) { ToastSkillBlocked(s.LockReasonPt); return; }
             string tacticalBlock = ClassSkillBarAndCooldownSystem.WorldUseBlockReason(s, Session != null ? Session.ActiveLanguage : PlanetDiscover.Core.GameLanguage.BR);
-            if (!string.IsNullOrEmpty(tacticalBlock)) { _scene.Toast(tacticalBlock); return; }
+            if (!string.IsNullOrEmpty(tacticalBlock)) { ToastSkillBlocked(tacticalBlock); return; }
             int effMp = EffectiveSkillMpCost(s);
             if (IsHeroCastingActive)
             {
-                if (_activeCast != null && _activeCast.RemainingSeconds <= 0.25f && Hero.CurrentMp >= effMp)
+                if (_activeCast != null && _activeCast.RemainingSeconds <= 0.45f && Hero.CurrentMp >= effMp)
                     _fluidBuffer.Queue(BufferedCombatActionKind.SkillSlot, slotIndex);
+                else
+                    ToastSkillBlocked("Conjurando habilidade...");
                 return;
             }
             float cdRem = Hero.GetEffectiveSkillCooldown(s.SkillId);
@@ -1170,11 +1255,20 @@ namespace PlanetDiscover.Presentation
             {
                 // Tolerância de Input Buffer (0.25s): se a skill/GCD está quase pronto, entra na fila fluida!
                 if (CombatFluidityRules.IsWithinCooldownQueueTolerance(cdRem) && Hero.CurrentMp >= effMp)
+                {
                     _fluidBuffer.Queue(BufferedCombatActionKind.SkillSlot, slotIndex);
+                }
+                else
+                {
+                    float ownCd = Hero.GetSkillCooldown(s.SkillId);
+                    ToastSkillBlocked(ownCd > 0.01f
+                        ? $"{s.DisplayName} em recarga ({ownCd:0.0}s)."
+                        : $"Aguarde recarga global ({cdRem:0.0}s).");
+                }
                 return;
             }
             if (HeroSkillBlockedByStatus(s)) return; // Silence: só o básico (respeita GrantsSilenceImmunity)
-            if (Hero.CurrentMp < effMp) { _scene.Toast($"MP insuficiente para {s.DisplayName}!"); return; }
+            if (Hero.CurrentMp < effMp) { ToastSkillBlocked($"MP insuficiente para {s.DisplayName}!"); return; }
 
             if (IsSelfOrGroundPhysicsSpell(s.SkillId))
             {
@@ -1184,8 +1278,11 @@ namespace PlanetDiscover.Presentation
                     !string.IsNullOrEmpty(haPhys.CurrentTimedActionTag) && haPhys.CurrentTimedActionTag.StartsWith("basic_", StringComparison.Ordinal),
                     haPhys.TimedActionElapsed,
                     haPhys.CurrentTimedAction.ImpactSeconds);
-                if (haPhys != null && haPhys.IsActionCommitted && !canCancelBasicPhys) { _queuedFreeCast = s; return; }
+                if (haPhys != null && haPhys.IsActionCommitted && !canCancelBasicPhys) { _queuedSlot = -1; _queuedSupport = null; _queuedFreeCast = s; return; }
                 if (haPhys != null && canCancelBasicPhys) haPhys.CancelTimedAction(blendToIdle: false);
+                _queuedSlot = -1;
+                _queuedSupport = null;
+                _queuedFreeCast = null;
                 EnterEngagedCombat();
                 WorldEnemy physTarget = _hovered ?? _target;
                 if (physTarget != null && !IsTargetable(physTarget)) physTarget = null;
@@ -1201,14 +1298,17 @@ namespace PlanetDiscover.Presentation
                     !string.IsNullOrEmpty(ha.CurrentTimedActionTag) && ha.CurrentTimedActionTag.StartsWith("basic_", StringComparison.Ordinal),
                     ha.TimedActionElapsed,
                     ha.CurrentTimedAction.ImpactSeconds);
-                if (ha != null && ha.IsActionCommitted && !canCancelBasic) { _queuedSupport = s; return; }
+                if (ha != null && ha.IsActionCommitted && !canCancelBasic) { _queuedSlot = -1; _queuedFreeCast = null; _queuedSupport = s; return; }
                 if (ha != null && canCancelBasic) ha.CancelTimedAction(blendToIdle: false);
+                _queuedSlot = -1;
+                _queuedFreeCast = null;
+                _queuedSupport = null;
                 EnterEngagedCombat();
                 TryBeginOrExecuteSkillSlot(s, null, isSupport: true, isFreeCast: false, cancelledRecovery: canCancelBasic);
                 return;
             }
             EnterEngagedCombat(); // t667u: usar habilidade = combate engajado (ataca sozinho quem estiver no raio curto)
-            if (TryFreeCastSlot(s)) return; // área em volta de si / mira no chão: sem alvo
+            if (TryFreeCastSlot(s)) { _queuedSlot = -1; _queuedSupport = null; return; } // área em volta de si / mira no chão: sem alvo
             var tgt = _hovered ?? _target;
             float skillAutoRadius = Mathf.Max(AutoHuntChainRadiusMeters, Mathf.Min(SlotRangeMeters(s) + 1.0f, 12.0f));
             if (PhysicsDefyingSpellRules.TryGetSpec(s.SkillId, out var physTargetedSpec))
@@ -1224,15 +1324,25 @@ namespace PlanetDiscover.Presentation
                         !string.IsNullOrEmpty(haFwd.CurrentTimedActionTag) && haFwd.CurrentTimedActionTag.StartsWith("basic_", StringComparison.Ordinal),
                         haFwd.TimedActionElapsed,
                         haFwd.CurrentTimedAction.ImpactSeconds);
-                    if (haFwd != null && haFwd.IsActionCommitted && !canCancelFwd) { _queuedFreeCast = s; return; }
+                    if (haFwd != null && haFwd.IsActionCommitted && !canCancelFwd) { _queuedSlot = -1; _queuedSupport = null; _queuedFreeCast = s; return; }
                     if (haFwd != null && canCancelFwd) haFwd.CancelTimedAction(blendToIdle: false);
+                    _queuedSlot = -1;
+                    _queuedSupport = null;
+                    _queuedFreeCast = null;
                     TryBeginOrExecuteSkillSlot(s, null, isSupport: false, isFreeCast: true, cancelledRecovery: canCancelFwd);
                     return;
                 }
-                _scene.Toast($"Sem alvo para {s.DisplayName}.");
+                ToastSkillBlocked($"Sem alvo para {s.DisplayName}.");
+                return;
+            }
+            if (tgt == _boss && !IsTargetable(_boss))
+            {
+                ToastSkillBlocked("O Colosso sumiu para lançar o Bolão de Luz!");
                 return;
             }
             _target = tgt;
+            _queuedFreeCast = null;
+            _queuedSupport = null;
             _queuedSlot = slotIndex;
         }
 
@@ -1360,7 +1470,7 @@ namespace PlanetDiscover.Presentation
 
             Vector3 tp = EnemyPos(_target);
             bool inReach = AutoCombatRules.InReach(Flat2(HeroPos), Flat2(tp), bodyRadius, reachSurface, _autoInReach);
-            if (inReach && !HasClearAttackLineOfSight(HeroPos, tp, _scene.HeroTransform, _target.T))
+            if (inReach && !HasClearAttackLineOfSightForTarget(HeroPos, _target, _scene.HeroTransform))
                 inReach = false; // parede/obstáculo sólido (grid 2D ou física 3D) no caminho: contorna pelo A* antes de golpear!
             _autoInReach = inReach;
             if (playerSteering && slot == null) return;
@@ -1404,8 +1514,22 @@ namespace PlanetDiscover.Presentation
 
             if (slot != null)
             {
+                if (!slot.IsUnlocked) { ToastSkillBlocked(slot.LockReasonPt); _queuedSlot = -1; return; }
+                float ownCd = Hero.GetSkillCooldown(slot.SkillId);
+                float effCd = Hero.GetEffectiveSkillCooldown(slot.SkillId);
+                if (effCd > 0.01f)
+                {
+                    if (CrabBossCombatFixRules.ShouldDropQueuedSkillForCooldown(ownCd, effCd))
+                    {
+                        ToastSkillBlocked($"{slot.DisplayName} em recarga ({ownCd:0.0}s).");
+                        _queuedSlot = -1;
+                    }
+                    // Se apenas o GCD global está segurando a habilidade, mantém _queuedSlot ativo até liberar!
+                    return;
+                }
+                if (HeroSkillBlockedByStatus(slot)) { _queuedSlot = -1; return; }
                 int effMp = EffectiveSkillMpCost(slot);
-                if (!slot.IsUnlocked || Hero.GetEffectiveSkillCooldown(slot.SkillId) > 0.01f || Hero.CurrentMp < effMp) { _queuedSlot = -1; return; }
+                if (Hero.CurrentMp < effMp) { ToastSkillBlocked($"MP insuficiente para {slot.DisplayName}!"); _queuedSlot = -1; return; }
                 _queuedSlot = -1;
                 TryBeginOrExecuteTargetedSlot(slot, _target, range, canSkillCancel);
                 return;
@@ -1546,8 +1670,19 @@ namespace PlanetDiscover.Presentation
         {
             var anim = _scene.HeroAnimator;
             Vector3 tp = EnemyPos(e);
-            if (e != null && !HasClearAttackLineOfSight(HeroPos, tp, _scene.HeroTransform, e.T))
-                return;
+            if (e != null)
+            {
+                if (!IsTargetable(e))
+                {
+                    ToastSkillBlocked("O Colosso sumiu para lançar o Bolão de Luz!");
+                    return;
+                }
+                if (!HasClearAttackLineOfSightForTarget(HeroPos, e, _scene.HeroTransform))
+                {
+                    ToastSkillBlocked(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
+                    return;
+                }
+            }
             // Ciclo cheio (AttackTimingRules): antecipação → impacto no quadro do clip → recuperação até o próximo golpe.
             // Velocidade de Ataque alta (≥1,4x) vira combo de 2 golpes; ≥1,8x de 3. Média de dano do combo preservada.
             float basicCycle = HeroBasicAttackInterval;
@@ -1598,7 +1733,7 @@ namespace PlanetDiscover.Presentation
                 if (info.Valid) impactDelay = info.ImpactSeconds;
             }
             if (isSkill && !string.IsNullOrEmpty(skillId))
-                PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(skillId, HeroPos, tp, e.IsBoss ? _bossGroundY : e.GroundY);
+                PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(skillId, HeroPos, tp, e.IsBoss ? _bossGroundY : e.GroundY, Hero != null && Hero.IsSkillTranscended(skillId));
 
             bool useSamuraiFlame = !isRangedBasic && SamuraiFlameBladeRules.ShouldUseSamuraiFlame(Hero?.ArcanaClassId, isSkill ? skillId : null);
             if (useSamuraiFlame)
@@ -1648,9 +1783,14 @@ namespace PlanetDiscover.Presentation
                     Apply = () =>
                     {
                         if (!IsAlive(e) || _heroDeathTimer > 0f) return;
+                        if (!IsTargetable(e)) { ToastSkillBlocked("O Colosso sumiu para lançar o Bolão de Luz!"); return; }
                         Vector3 epLaunch = EnemyPos(e);
                         if (FlatDist(HeroPos, epLaunch) > launchAllowance) return;
-                        if (!HasClearAttackLineOfSight(HeroPos, epLaunch, _scene.HeroTransform, e.T)) return; // parede no meio bloqueia disparo
+                        if (!HasClearAttackLineOfSightForTarget(HeroPos, e, _scene.HeroTransform))
+                        {
+                            ToastSkillBlocked(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
+                            return; // parede no meio bloqueia disparo
+                        }
 
                         Vector3 targetAimNow = epLaunch + Vector3.up * Mathf.Clamp(e.Height * 0.55f, 0.85f, 2.4f);
                         var runner = WeaponBasicProjectileRunner.EnsureFor(this);
@@ -1669,7 +1809,8 @@ namespace PlanetDiscover.Presentation
                             (shotIdx, totalShots, _) =>
                             {
                                 if (!IsAlive(e) || _heroDeathTimer > 0f) return;
-                                if (!HasClearAttackLineOfSight(HeroPos, EnemyPos(e), _scene.HeroTransform, e.T)) return;
+                                if (!IsTargetable(e)) return;
+                                if (!HasClearAttackLineOfSightForTarget(HeroPos, e, _scene.HeroTransform)) return;
                                 float shotPower = totalShots > 1 ? power * (1.12f / totalShots) : power;
                                 PerformHeroStrike(e, shotPower, false, effectiveElement, finisher && shotIdx == totalShots - 1, tag, forceMagicStat);
                             },
@@ -1685,9 +1826,14 @@ namespace PlanetDiscover.Presentation
                 Apply = () =>
                 {
                     if (!IsAlive(e) || _heroDeathTimer > 0f) return;
+                    if (!IsTargetable(e)) { ToastSkillBlocked("O Colosso sumiu para lançar o Bolão de Luz!"); return; }
                     Vector3 epNow = EnemyPos(e);
                     if (FlatDist(HeroPos, epNow) > reach) return; // saiu do alcance: golpe no ar
-                    if (!HasClearAttackLineOfSight(HeroPos, epNow, _scene.HeroTransform, e.T)) return; // parede/obstáculo no meio
+                    if (!HasClearAttackLineOfSightForTarget(HeroPos, e, _scene.HeroTransform))
+                    {
+                        ToastSkillBlocked(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
+                        return; // parede/obstáculo no meio
+                    }
                     PerformHeroStrike(e, power, isSkill, effectiveElement, finisher, tag, forceMagicStat);
                 }
             });
@@ -1725,13 +1871,13 @@ namespace PlanetDiscover.Presentation
         private void TickPendingHits(float dt)
         {
             _sinceLastBasic += dt;
-            if (!IsHeroCastingActive && _queuedSupport != null && (_scene.HeroAnimator == null || !_scene.HeroAnimator.IsActionCommitted))
+            if (!IsHeroCastingActive && (_scene == null || _scene.HeroInputLockSeconds <= 0f) && _queuedSupport != null && (_scene.HeroAnimator == null || !_scene.HeroAnimator.IsActionCommitted))
             {
                 if (!Hero.IsOnGlobalCooldown)
                 {
                     var q = _queuedSupport;
                     _queuedSupport = null;
-                    if (_heroDeathTimer <= 0f && Hero.GetEffectiveSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= EffectiveSkillMpCost(q))
+                    if (_heroDeathTimer <= 0f && !HeroSkillBlockedByStatus(q) && Hero.GetEffectiveSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= EffectiveSkillMpCost(q))
                         TryBeginOrExecuteSkillSlot(q, null, isSupport: true, isFreeCast: false, cancelledRecovery: false);
                 }
             }
@@ -1749,8 +1895,17 @@ namespace PlanetDiscover.Presentation
         private void PerformHeroStrike(WorldEnemy e, float power, bool isSkill, ElementType element, bool finisher = false, string tag = null, bool forceMagicStat = false)
         {
             if (e == null || IsEmerging(e)) return; // ainda saindo da terra: invulnerável
+            if (!IsTargetable(e))
+            {
+                ToastSkillBlocked("O Colosso sumiu para lançar o Bolão de Luz!");
+                return;
+            }
             // Trava final absoluta contra ataque pelas paredes (2D WalkGrid + 3D Physics)
-            if (!HasClearAttackLineOfSight(HeroPos, EnemyPos(e), _scene != null ? _scene.HeroTransform : null, e.T)) return;
+            if (!HasClearAttackLineOfSightForTarget(HeroPos, e, _scene != null ? _scene.HeroTransform : null))
+            {
+                ToastSkillBlocked(LocalizationCatalog.T("Alvo bloqueado por parede!", "Target blocked by wall!"));
+                return;
+            }
             var hero = Hero;
             if (hero != null)
             {
@@ -1887,7 +2042,7 @@ namespace PlanetDiscover.Presentation
                 ? (partnerProfile.ReachMeters + TargetBodyRadius(e))
                 : (e.IsBoss ? 5.5f : 3.5f);
             if (FlatDist(pt.position, EnemyPos(e)) > partnerReach) return;
-            if (!HasClearAttackLineOfSight(pt.position, EnemyPos(e), pt, e.T)) return;
+            if (!HasClearAttackLineOfSightForTarget(pt.position, e, pt)) return;
 
             _partnerAttackTimer = 0f;
             // Skill PRÓPRIA do herói que está no slot de parceiro (barra, recarga e MP dele) — nunca o Corte Solar fixo do Korr.
@@ -2672,6 +2827,8 @@ namespace PlanetDiscover.Presentation
             _bufferedAttack = false;
             _queuedSupport = null;
             _scene.HeroInputLockSeconds = 0f;
+            _heroBossStunLockRemaining = 0f;
+            _bossPostStunImmunitySeconds = 0f;
             OnPartyLeaderSwapped(prevLeaderBecamePartner: false, prevPartnerBecameLeader: true);
             _scene.Toast(PlanetDiscover.Core.LocalizationCatalog.T(
                 $"✦ {dead?.Name} caiu! Controle assumido pelo próximo do grupo.",
@@ -2874,14 +3031,27 @@ namespace PlanetDiscover.Presentation
                 if (outcome.Move == CrabBossMoveKind.Charge) _boss.Boss.RaiseChargeImpact(strikeLanded && !_dodge.IsInvulnerable); // SFX: investida acertou/errou
                 if (strikeLanded)
                 {
-                    if (outcome.AppliedStatus == StatusEffectType.Stun)
+                    ApplyDamageToParty(hero, false, outcome.DamageDealt, new Vector3(brain.PosX, _bossGroundY, brain.PosZ));
+                    if (outcome.AppliedStatus == StatusEffectType.Stun &&
+                        CrabBossCombatFixRules.ShouldApplyBossStun(
+                            _lastPartyHitLanded,
+                            hero != null && hero.CurrentHp > 0,
+                            hero != null && hero.HasDebuffImmunity,
+                            hero != null && GearPassiveEffectsEngine.IsStatusBlockedByGear(hero, StatusEffectType.Stun, Session?.Rng),
+                            _bossPostStunImmunitySeconds))
                     {
-                        _scene.HeroInputLockSeconds = outcome.StunDurationSeconds;
+                        float stunSec = CrabBossCombatFixRules.ComputeRealtimeHeroStunSeconds(outcome.StunDurationSeconds);
+                        MapStatusRules.ApplyOrRefresh(hero.Statuses, StatusEffectType.Stun, stunSec);
+                        BindStatusVfx(_scene.HeroTransform, hero);
+                        StatusPopup(HeroPos, StatusEffectType.Stun, 2.2f);
+                        _scene.HeroInputLockSeconds = Mathf.Max(_scene.HeroInputLockSeconds, stunSec);
+                        _heroBossStunLockRemaining = stunSec;
+                        _bossPostStunImmunitySeconds = CrabBossCombatFixRules.PostBossStunImmunitySeconds;
                         _bossStunHardCcInterrupt = true;
                         _scene.ClearClickMove();
+                        ToastSkillBlocked($"Atordoado por {stunSec:0.0}s!");
                         DesktopInputRouter.TriggerRumble(0.80f, 0.45f, 0.32f);
                     }
-                    ApplyDamageToParty(hero, false, outcome.DamageDealt, new Vector3(brain.PosX, _bossGroundY, brain.PosZ));
                 }
                 // t531u: o aviso "X acertou ATAQUE causando N de dano" foi removido. Números flutuantes permanecem.
             }

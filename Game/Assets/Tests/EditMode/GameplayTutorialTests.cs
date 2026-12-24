@@ -407,7 +407,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("Espaço", TutorialKeyLabels.Get(TutorialKeyAction.Attack));
             Assert.AreEqual("Enter", TutorialKeyLabels.Get(TutorialKeyAction.Confirm));
             Assert.AreEqual("Esc", TutorialKeyLabels.Get(TutorialKeyAction.Cancel));
-            Assert.AreEqual("Shift", TutorialKeyLabels.Get(TutorialKeyAction.SprintDodge));
+            Assert.AreEqual("Shift", TutorialKeyLabels.Get(TutorialKeyAction.Sprint));
+            Assert.AreEqual("Alt", TutorialKeyLabels.Get(TutorialKeyAction.SprintDodge));
             Assert.AreEqual(4, (int)TutorialKeyAction.Interact, "Valores 0-35 devem coincidir com GameInputAction.");
             Assert.AreEqual(16, (int)TutorialKeyAction.Potion);
             Assert.AreEqual(19, (int)TutorialKeyAction.SprintDodge);

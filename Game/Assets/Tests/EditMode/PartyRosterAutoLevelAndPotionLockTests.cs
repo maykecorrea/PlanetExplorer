@@ -195,6 +195,38 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void AutoLevelUp_DefaultsTrue_AndAutoEquipsBestGearForDestiny()
+        {
+            var freshUnit = new CombatUnitState { UnitId = "def_auto", Name = "Default Hero", IsPlayerTeam = true };
+            Assert.IsTrue(freshUnit.AutoLevelUpEnabled, "Auto Level Up deve vir ligado por padrão.");
+            Assert.AreEqual(AutoLevelUpDestinyMode.Balanced, freshUnit.AutoLevelUpDestiny);
+
+            var session = new GameSession(8842);
+            var hero = session.PlayerSquad[0];
+            Assert.IsTrue(hero.AutoLevelUpEnabled, "Herói inicial da sessão deve iniciar com Auto Level Up ativo.");
+
+            session.Inventory.MaxWeight = 500f;
+            var armorT1 = ItemCatalog.Get("eq_t1_md_explorador");
+            var armorT4 = ItemCatalog.Get("eq_t4_hv_tita_solar");
+            Assert.IsNotNull(armorT1);
+            Assert.IsNotNull(armorT4);
+
+            // Adiciona T1 e T4 na bolsa e ativa Auto Evolução: deve equipar T4 (melhor) automaticamente
+            session.Inventory.AddItem(armorT1.Id, 1);
+            session.Inventory.AddItem(armorT4.Id, 1);
+            var cfg = session.ConfigureUnitAutoLevelUp(hero.UnitId, true, AutoLevelUpDestinyMode.Balanced, applyImmediately: true);
+            Assert.IsTrue(cfg.Ok);
+            Assert.AreEqual(armorT4.Id, hero.EquippedArmorId, "Auto Evolução deve equipar a melhor armadura (T4) da bolsa.");
+            Assert.AreEqual(1, session.Inventory.GetCount(armorT1.Id), "Item inferior (T1) permanece na bolsa.");
+
+            // Subir de nível com item ainda melhor no inventário também auto-equipa (sem jamais rebaixar)
+            int xpNeed = ExperienceSystem.XpForNextLevel(hero.Level);
+            ExperienceSystem.AwardExperience(hero, xpNeed + 10, 50);
+            Assert.AreEqual(0, hero.UnspentAttributePoints, "Ao subir de nível no modo padrão, pontos devem ser alocados automaticamente.");
+            Assert.AreEqual(armorT4.Id, hero.EquippedArmorId, "Não deve trocar T4 por T1 inferior.");
+        }
+
+        [Test]
         public void PartyTab_LoadsCosmicArt_Renders3DFormation_Picks3DCharacter_AndManagesIndividualAi()
         {
             // 1) Todas as artes AAA e USS dedicadas da aba GRUPO existem em Resources

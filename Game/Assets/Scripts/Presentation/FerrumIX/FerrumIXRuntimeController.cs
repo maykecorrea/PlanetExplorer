@@ -382,7 +382,9 @@ namespace PlanetDiscover.Presentation.FerrumIX
         {
             var mouse = Mouse.current;
             if (mouse == null) return;
-            if (mouse.rightButton.isPressed)
+            var kb = Keyboard.current;
+            bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+            if (mouse.rightButton.isPressed || (ctrl && (_orbitDragging || !UIInputBlocker.IsPointerOverUi())))
             {
                 Vector2 pos = mouse.position.ReadValue();
                 if (_orbitDragging)
@@ -416,7 +418,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
             }
 
-            bool sprint = kb != null && kb.leftShiftKey.isPressed;
+            bool sprint = DesktopInputRouter.IsSprintHeld();
 
             // Clique esquerdo: seleciona inimigo (2× ataca) ou move até o ponto clicado no solo
             var mouse = Mouse.current;

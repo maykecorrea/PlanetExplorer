@@ -538,7 +538,7 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
-        private void DamageSingleHostileFleetAgent(int index, float damage, bool isCrit = false)
+        private void DamageSingleHostileFleetAgent(int index, float damage, bool isCrit = false, bool fromPlayer = true)
         {
             if (_fleetEngine == null || index < 0 || index >= _fleetEngine.AgentCount) return;
             var agents = _fleetEngine.CurrentAgents;
@@ -546,19 +546,26 @@ namespace PlanetDiscover.Presentation
             if (_fleetEngine.DamageAgent(index, damage, out bool killed))
             {
                 bool isBoss = index < _fleetShipMetas.Count && _fleetShipMetas[index].IsBoss;
-                HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (isCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
-                HitMarkerTimer = killed ? 0.36f : 0.20f;
-                PushDamagePopup(wp + Vector3.up * 2.2f, isCrit ? $"{damage:0}!" : $"{damage:0}", isCrit ? new Color(1.00f, 0.86f, 0.26f) : new Color(0.45f, 0.94f, 1.00f), isCrit, isBig: isBoss || isCrit);
+                if (fromPlayer)
+                {
+                    HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (isCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
+                    HitMarkerTimer = killed ? 0.36f : 0.20f;
+                    PushDamagePopup(wp + Vector3.up * 2.2f, isCrit ? $"{damage:0}!" : $"{damage:0}", isCrit ? new Color(1.00f, 0.86f, 0.26f) : new Color(0.45f, 0.94f, 1.00f), isCrit, isBig: isBoss || isCrit);
+                }
 
                 if (killed)
                 {
-                    TotalSpaceKills++;
-                    CurrentKillStreak++;
+                    if (fromPlayer)
+                    {
+                        TotalSpaceKills++;
+                        CurrentKillStreak++;
+                    }
+                    NotifyHostileFleetAgentKilled(fromPlayer);
                     if (_lockedFleetHostileIndex == index) _lockedFleetHostileIndex = -1;
                     if (index < _fleetShipObjects.Count && _fleetShipObjects[index] != null)
                         _fleetShipObjects[index].SetActive(false);
                     SpawnSpaceExplosion(wp, scale: isBoss ? 3.2f : 1.35f, isBossExplosion: isBoss);
-                    if (_session != null)
+                    if (fromPlayer && _session != null)
                     {
                         int enemyLv = TerraNovaOrbitalEntryRules.ResolveSpaceEnemyLevel(
                             PhysicsWorld?.Telemetry.DominantBodyId,
@@ -688,9 +695,14 @@ namespace PlanetDiscover.Presentation
                     guardHostileWeight += g.IsBoss ? 10f : 2.5f;
             }
 
+            bool isMsDefense = IsMothershipDefenseMissionActive;
+            CosmicVec3 simAnchor = isMsDefense
+                ? new CosmicVec3(GetMothershipLocalPosition().x, GetMothershipLocalPosition().y, GetMothershipLocalPosition().z)
+                : shipLocal;
+
             int shotCount = _fleetEngine.Step(
                 dt,
-                shipLocal,
+                simAnchor,
                 nearestPlanetPos,
                 nearestKeepOut,
                 hasLockedEnemy,
@@ -742,7 +754,7 @@ namespace PlanetDiscover.Presentation
                         {
                             Vector3 tgtW = SpaceOriginOffset + new Vector3(agents[a.AssignedTargetIndex].Position.X, agents[a.AssignedTargetIndex].Position.Y, agents[a.AssignedTargetIndex].Position.Z);
                             SpawnUniqueBeamVfx(worldPos, tgtW, new Color(0.32f, 0.92f, 1.00f), new Color(1.00f, 0.84f, 0.30f), 1.35f, 0.55f);
-                            DamageSingleHostileFleetAgent(a.AssignedTargetIndex, a.WeaponDamage * 2.2f);
+                            DamageSingleHostileFleetAgent(a.AssignedTargetIndex, a.WeaponDamage * 2.2f, isCrit: false, fromPlayer: false);
                         }
                         else if (meta.IsBoss && a.Faction == SpaceFleetFaction.HostileArchon)
                         {
@@ -752,7 +764,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // 3. Processa disparos da frota -> ring-buffer GPU-Instanced + dano real [R] -> [F1]
+            // 3. Processa disparos da frota -> ring-buffer GPU-Instanced + dano real [R] -> [F1] + defesa da Nave-Mãe
             for (int s = 0; s < shotCount; s++)
             {
                 var shot = _fleetEngine.GetShotEvent(s);
@@ -776,12 +788,20 @@ namespace PlanetDiscover.Presentation
                          && _lockedFleetHostileIndex < _fleetEngine.AgentCount
                          && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Alive == 1)
                 {
-                    DamageSingleHostileFleetAgent(_lockedFleetHostileIndex, Mathf.Max(4f, shot.Damage * 0.55f));
+                    DamageSingleHostileFleetAgent(_lockedFleetHostileIndex, Mathf.Max(4f, shot.Damage * 0.55f), isCrit: false, fromPlayer: false);
                     hasLockedFleetFoe = _lockedFleetHostileIndex >= 0
                         && _lockedFleetHostileIndex < _fleetEngine.AgentCount
                         && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Alive == 1;
                 }
                 else if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimPlayerMothershipCode
+                         && isMsDefense
+                         && !IsCosmicAct1IntroPaused
+                         && !IsAct1CutscenePlaying)
+                {
+                    ApplyMothershipDefenseDamage(Mathf.Max(6f, shot.Damage * 0.85f));
+                }
+                else if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimPlayerMothershipCode
+                         && !isMsDefense
                          && _spawnGraceTimer <= 0f
                          && !CombatState.IsDamageImmune
                          && !ActiveUniqueSkills.PhaseInvulnerableActive)

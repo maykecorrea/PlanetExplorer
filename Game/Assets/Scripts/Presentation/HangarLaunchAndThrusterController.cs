@@ -23,9 +23,11 @@ namespace PlanetDiscover.Presentation
         private static Texture2D _softGlowTexture;
         private static Texture2D _turbulenceTexture;
         private static Shader _thrusterPlumeShader;
+        private static Shader _cosmicParticleShader;
         private static Mesh _sharedPlumeMesh;
         private static Mesh _sharedNozzleGlowMesh;
         private static Material _additiveParticleMat;
+        private static Material _emberParticleMat;
         private static Material _smokeParticleMat;
 
         private Transform _plumeRoot;
@@ -46,6 +48,7 @@ namespace PlanetDiscover.Presentation
         private Material _mach2Mat;
         private Light _thrusterLight;
         private ParticleSystem _exhaustPs;
+        private ParticleSystem _emberPs;
         private ParticleSystem _groundWashPs;
         private Transform _groundWashTransform;
 
@@ -147,8 +150,10 @@ namespace PlanetDiscover.Presentation
             _thrusterLight.intensity = 0f;
             _thrusterLight.shadows = LightShadows.None;
 
-            // 6. ParticleSystem de Jato de Íons & Faíscas Esticadas pela Velocidade
+            // 6. ParticleSystem de Jato de Plasma Iônico (agulhas cósmicas afiladas, zero quadrados!)
             _exhaustPs = CreateExhaustParticleSystem();
+            // 6b. Enxame secundário de micro-faíscas estelares redondas que acompanham a esteira
+            _emberPs = CreateIonEmberParticleSystem();
 
             // 7. ParticleSystem de Ground Wash (anel 360º de vapor no pad durante pouso SpaceX)
             if (enableGroundWash)
@@ -205,11 +210,15 @@ namespace PlanetDiscover.Presentation
 
                     if (_nozzleHalo != null)
                     {
-                        float haloRad = rad * (1.55f + b * 0.45f) * flicker;
+                        float haloRad = rad * (1.65f + b * 0.55f) * flicker;
                         _nozzleHalo.localPosition = new Vector3(0f, -0.05f * _baseScale, 0f);
                         _nozzleHalo.localScale = new Vector3(haloRad, haloRad * 0.42f, haloRad);
-                        if (_nozzleHaloMat != null && _nozzleHaloMat.HasProperty("_BaseColor"))
-                            _nozzleHaloMat.SetColor("_BaseColor", new Color(liveColor.r, liveColor.g, liveColor.b, 0.75f + b * 0.22f));
+                        if (_nozzleHaloMat != null)
+                        {
+                            Color nc = new Color(liveColor.r, liveColor.g, liveColor.b, 0.78f + b * 0.20f);
+                            if (_nozzleHaloMat.HasProperty("_TintColor")) _nozzleHaloMat.SetColor("_TintColor", nc * 1.65f);
+                            else if (_nozzleHaloMat.HasProperty("_BaseColor")) _nozzleHaloMat.SetColor("_BaseColor", nc);
+                        }
                     }
 
                     bool showMach = t > 0.52f || b > 0.15f;
@@ -238,13 +247,25 @@ namespace PlanetDiscover.Presentation
             if (_exhaustPs != null)
             {
                 var em = _exhaustPs.emission;
-                em.rateOverTime = active ? Mathf.Lerp(22f, 95f, Mathf.Clamp01((t + b * 0.5f) / 1.45f)) : 0f;
+                em.rateOverTime = active ? Mathf.Lerp(26f, 88f, Mathf.Clamp01((t + b * 0.5f) / 1.45f)) : 0f;
                 var main = _exhaustPs.main;
-                main.startSpeed = (3.8f + t * 5.8f + b * 4.5f) * _baseScale;
+                main.startSpeed = (6.2f + t * 8.5f + b * 6.5f) * _baseScale;
                 main.startColor = new ParticleSystem.MinMaxGradient(
-                    Color.Lerp(liveColor, Color.white, 0.55f),
-                    liveColor);
+                    Color.Lerp(liveColor, Color.white, 0.65f),
+                    Color.Lerp(liveColor, new Color(0.28f, 0.42f, 1.0f), 0.30f));
                 if (active && !_exhaustPs.isPlaying) _exhaustPs.Play();
+            }
+
+            if (_emberPs != null)
+            {
+                var em = _emberPs.emission;
+                em.rateOverTime = active ? Mathf.Lerp(10f, 38f, Mathf.Clamp01((t + b * 0.6f) / 1.45f)) : 0f;
+                var main = _emberPs.main;
+                main.startSpeed = (2.8f + t * 4.5f + b * 4.2f) * _baseScale;
+                main.startColor = new ParticleSystem.MinMaxGradient(
+                    Color.Lerp(liveColor, Color.white, 0.72f),
+                    Color.Lerp(liveColor, b > 0.25f ? new Color(0.95f, 0.42f, 1.0f) : new Color(0.25f, 0.55f, 1.0f), 0.45f));
+                if (active && !_emberPs.isPlaying) _emberPs.Play();
             }
 
             if (_groundWashPs != null && _groundWashTransform != null)
@@ -262,8 +283,10 @@ namespace PlanetDiscover.Presentation
         private static void UpdateMachColor(Material mat, Color col)
         {
             if (mat == null) return;
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(col.r, col.g, col.b, 0.72f));
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(col.r, col.g, col.b, 0.72f));
+            Color c = new Color(col.r, col.g, col.b, 0.72f);
+            if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", c * 1.45f);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
         }
 
         private void OnDestroy()
@@ -317,7 +340,7 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                mat = CreateTransparentEmissiveMaterial(new Color(outerHdr.r * 0.5f, outerHdr.g * 0.5f, outerHdr.b * 0.5f, alpha), 2.4f);
+                mat = CreateTransparentEmissiveMaterial(new Color(outerHdr.r * 0.5f, outerHdr.g * 0.5f, outerHdr.b * 0.5f, alpha), 2.4f, mode: 0f);
             }
             mr.sharedMaterial = mat;
             return go.transform;
@@ -332,7 +355,7 @@ namespace PlanetDiscover.Presentation
             mr = go.AddComponent<MeshRenderer>();
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
-            mat = CreateTransparentEmissiveMaterial(new Color(col.r, col.g, col.b, 0.80f), 2.8f);
+            mat = CreateTransparentEmissiveMaterial(new Color(col.r, col.g, col.b, 0.85f), 2.2f, mode: 0f);
             mr.sharedMaterial = mat;
             return go.transform;
         }
@@ -365,7 +388,7 @@ namespace PlanetDiscover.Presentation
                 go.AddComponent<MeshRenderer>();
             }
 
-            mat = CreateTransparentEmissiveMaterial(new Color(col.r, col.g, col.b, 0.78f), 3.2f);
+            mat = CreateTransparentEmissiveMaterial(new Color(col.r, col.g, col.b, 0.72f), 2.4f, mode: 3f);
             mr = null;
             var renderers = go.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
@@ -396,13 +419,13 @@ namespace PlanetDiscover.Presentation
             main.loop = true;
             main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.42f);
-            main.startSpeed = 5.4f * _baseScale;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.10f * _baseScale, 0.26f * _baseScale);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.14f, 0.30f);
+            main.startSpeed = 7.4f * _baseScale;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.055f * _baseScale, 0.135f * _baseScale);
             main.startColor = new ParticleSystem.MinMaxGradient(
-                Color.Lerp(_identityColor, Color.white, 0.55f),
+                Color.Lerp(_identityColor, Color.white, 0.65f),
                 _identityColor);
-            main.maxParticles = 180;
+            main.maxParticles = 160;
 
             var emission = ps.emission;
             emission.rateOverTime = 0f;
@@ -410,12 +433,12 @@ namespace PlanetDiscover.Presentation
             var shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 9f;
-            shape.radius = 0.15f * _baseScale;
+            shape.angle = 5.5f;
+            shape.radius = 0.12f * _baseScale;
 
             var sizeOverLife = ps.sizeOverLifetime;
             sizeOverLife.enabled = true;
-            var curve = new AnimationCurve(new Keyframe(0f, 0.95f), new Keyframe(0.30f, 1.15f), new Keyframe(1f, 0.04f));
+            var curve = new AnimationCurve(new Keyframe(0f, 0.90f), new Keyframe(0.22f, 1.10f), new Keyframe(1f, 0.02f));
             sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, curve);
 
             var colOverLife = ps.colorOverLifetime;
@@ -425,14 +448,14 @@ namespace PlanetDiscover.Presentation
                 new[]
                 {
                     new GradientColorKey(Color.white, 0f),
-                    new GradientColorKey(_identityColor, 0.35f),
-                    new GradientColorKey(new Color(0.95f, 0.55f, 0.16f), 0.85f),
-                    new GradientColorKey(new Color(0.2f, 0.2f, 0.25f), 1f)
+                    new GradientColorKey(_identityColor, 0.28f),
+                    new GradientColorKey(new Color(0.24f, 0.42f, 1.00f), 0.72f),
+                    new GradientColorKey(new Color(0.46f, 0.16f, 0.95f), 1f)
                 },
                 new[]
                 {
-                    new GradientAlphaKey(0.96f, 0f),
-                    new GradientAlphaKey(0.75f, 0.45f),
+                    new GradientAlphaKey(0.92f, 0f),
+                    new GradientAlphaKey(0.68f, 0.38f),
                     new GradientAlphaKey(0f, 1f)
                 });
             colOverLife.color = grad;
@@ -440,8 +463,65 @@ namespace PlanetDiscover.Presentation
             var psr = psGo.GetComponent<ParticleSystemRenderer>();
             psr.sharedMaterial = _additiveParticleMat;
             psr.renderMode = ParticleSystemRenderMode.Stretch;
-            psr.velocityScale = 0.085f;
-            psr.lengthScale = 1.85f;
+            psr.velocityScale = 0.042f;
+            psr.lengthScale = 2.6f;
+            psr.shadowCastingMode = ShadowCastingMode.Off;
+            psr.receiveShadows = false;
+            return ps;
+        }
+
+        private ParticleSystem CreateIonEmberParticleSystem()
+        {
+            var psGo = new GameObject("CosmicIonEmbers");
+            psGo.transform.SetParent(transform, false);
+            psGo.transform.localPosition = new Vector3(0f, -0.18f * _baseScale, 0f);
+            psGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+
+            var ps = psGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.62f);
+            main.startSpeed = 4.2f * _baseScale;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.05f * _baseScale, 0.14f * _baseScale);
+            main.maxParticles = 96;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 0f;
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 13f;
+            shape.radius = 0.16f * _baseScale;
+
+            var sizeOverLife = ps.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.75f), new Keyframe(0.35f, 1.0f), new Keyframe(1f, 0.0f)));
+
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(Color.white, 0f),
+                    new GradientColorKey(new Color(0.38f, 0.90f, 1.0f), 0.45f),
+                    new GradientColorKey(new Color(0.62f, 0.28f, 1.0f), 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.85f, 0f),
+                    new GradientAlphaKey(0.42f, 0.55f),
+                    new GradientAlphaKey(0f, 1f)
+                });
+            colOverLife.color = grad;
+
+            var psr = psGo.GetComponent<ParticleSystemRenderer>();
+            psr.sharedMaterial = _emberParticleMat;
+            psr.renderMode = ParticleSystemRenderMode.Billboard;
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
             return ps;
@@ -502,8 +582,20 @@ namespace PlanetDiscover.Presentation
             return ps;
         }
 
-        private static Material CreateTransparentEmissiveMaterial(Color col, float emissionMult)
+        private static Material CreateTransparentEmissiveMaterial(Color col, float emissionMult, float mode = 0f)
         {
+            if (_cosmicParticleShader != null)
+            {
+                var cmat = new Material(_cosmicParticleShader);
+                cmat.SetFloat("_Mode", mode);
+                cmat.SetFloat("_UseTex", 0f);
+                cmat.SetFloat("_SpikeStrength", mode < 0.5f ? 0.38f : 0f);
+                cmat.SetFloat("_CoreBoost", Mathf.Clamp(emissionMult * 0.72f, 0.9f, 3.2f));
+                cmat.SetColor("_TintColor", new Color(col.r, col.g, col.b, col.a));
+                cmat.renderQueue = (int)RenderQueue.Transparent + 14;
+                return cmat;
+            }
+
             var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
                          ?? Shader.Find("Universal Render Pipeline/Unlit")
                          ?? Shader.Find("Sprites/Default")
@@ -522,7 +614,10 @@ namespace PlanetDiscover.Presentation
             mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
             mat.SetInt("_DstBlend", (int)BlendMode.One);
             mat.SetInt("_ZWrite", 0);
+            mat.SetOverrideTag("RenderType", "Transparent");
             mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.EnableKeyword("_BLENDMODE_ADD");
+            mat.DisableKeyword("_ALPHATEST_ON");
             mat.renderQueue = (int)RenderQueue.Transparent + 12;
             return mat;
         }
@@ -533,6 +628,11 @@ namespace PlanetDiscover.Presentation
             {
                 _thrusterPlumeShader = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceThrusterPlume")
                                        ?? Shader.Find("PlanetDiscover/VFX/SpaceThrusterPlume");
+            }
+            if (_cosmicParticleShader == null)
+            {
+                _cosmicParticleShader = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceCosmicParticle")
+                                        ?? Shader.Find("PlanetDiscover/VFX/SpaceCosmicParticle");
             }
             if (_turbulenceTexture == null)
             {
@@ -567,20 +667,54 @@ namespace PlanetDiscover.Presentation
 
             if (_additiveParticleMat == null)
             {
-                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                         ?? Shader.Find("Particles/Standard Unlit")
-                         ?? Shader.Find("Sprites/Default")
-                         ?? Shader.Find("Standard");
-                _additiveParticleMat = new Material(sh);
-                _additiveParticleMat.mainTexture = _softGlowTexture;
-                _additiveParticleMat.SetTexture("_BaseMap", _softGlowTexture);
-                _additiveParticleMat.SetColor("_BaseColor", Color.white);
-                _additiveParticleMat.SetFloat("_Surface", 1f);
-                _additiveParticleMat.SetFloat("_Blend", 2f); // Additive in URP Particles/Unlit
-                _additiveParticleMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-                _additiveParticleMat.SetInt("_DstBlend", (int)BlendMode.One);
-                _additiveParticleMat.SetInt("_ZWrite", 0);
-                _additiveParticleMat.renderQueue = (int)RenderQueue.Transparent + 20;
+                if (_cosmicParticleShader != null)
+                {
+                    _additiveParticleMat = new Material(_cosmicParticleShader) { name = "AAA_ThrusterPlasmaNeedle" };
+                    _additiveParticleMat.SetFloat("_Mode", 1f);
+                    _additiveParticleMat.SetFloat("_UseTex", 0f);
+                    _additiveParticleMat.SetFloat("_CoreBoost", 2.0f);
+                    _additiveParticleMat.SetColor("_TintColor", Color.white);
+                    _additiveParticleMat.renderQueue = (int)RenderQueue.Transparent + 22;
+                }
+                else
+                {
+                    var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                             ?? Shader.Find("Particles/Standard Unlit")
+                             ?? Shader.Find("Sprites/Default")
+                             ?? Shader.Find("Standard");
+                    _additiveParticleMat = new Material(sh);
+                    _additiveParticleMat.mainTexture = _softGlowTexture;
+                    if (_additiveParticleMat.HasProperty("_BaseMap")) _additiveParticleMat.SetTexture("_BaseMap", _softGlowTexture);
+                    if (_additiveParticleMat.HasProperty("_BaseColor")) _additiveParticleMat.SetColor("_BaseColor", Color.white);
+                    if (_additiveParticleMat.HasProperty("_Surface")) _additiveParticleMat.SetFloat("_Surface", 1f);
+                    if (_additiveParticleMat.HasProperty("_Blend")) _additiveParticleMat.SetFloat("_Blend", 2f);
+                    _additiveParticleMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                    _additiveParticleMat.SetInt("_DstBlend", (int)BlendMode.One);
+                    _additiveParticleMat.SetInt("_ZWrite", 0);
+                    _additiveParticleMat.SetOverrideTag("RenderType", "Transparent");
+                    _additiveParticleMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    _additiveParticleMat.EnableKeyword("_BLENDMODE_ADD");
+                    _additiveParticleMat.DisableKeyword("_ALPHATEST_ON");
+                    _additiveParticleMat.renderQueue = (int)RenderQueue.Transparent + 20;
+                }
+            }
+
+            if (_emberParticleMat == null)
+            {
+                if (_cosmicParticleShader != null)
+                {
+                    _emberParticleMat = new Material(_cosmicParticleShader) { name = "AAA_ThrusterIonEmber" };
+                    _emberParticleMat.SetFloat("_Mode", 0f);
+                    _emberParticleMat.SetFloat("_UseTex", 0f);
+                    _emberParticleMat.SetFloat("_SpikeStrength", 0.45f);
+                    _emberParticleMat.SetFloat("_CoreBoost", 2.2f);
+                    _emberParticleMat.SetColor("_TintColor", Color.white);
+                    _emberParticleMat.renderQueue = (int)RenderQueue.Transparent + 24;
+                }
+                else
+                {
+                    _emberParticleMat = _additiveParticleMat;
+                }
             }
 
             if (_smokeParticleMat == null)
@@ -591,13 +725,17 @@ namespace PlanetDiscover.Presentation
                          ?? Shader.Find("Standard");
                 _smokeParticleMat = new Material(sh);
                 _smokeParticleMat.mainTexture = _softGlowTexture;
-                _smokeParticleMat.SetTexture("_BaseMap", _softGlowTexture);
-                _smokeParticleMat.SetColor("_BaseColor", Color.white);
-                _smokeParticleMat.SetFloat("_Surface", 1f);
-                _smokeParticleMat.SetFloat("_Blend", 0f); // Alpha blend
+                if (_smokeParticleMat.HasProperty("_BaseMap")) _smokeParticleMat.SetTexture("_BaseMap", _softGlowTexture);
+                if (_smokeParticleMat.HasProperty("_BaseColor")) _smokeParticleMat.SetColor("_BaseColor", Color.white);
+                if (_smokeParticleMat.HasProperty("_Surface")) _smokeParticleMat.SetFloat("_Surface", 1f);
+                if (_smokeParticleMat.HasProperty("_Blend")) _smokeParticleMat.SetFloat("_Blend", 0f); // Alpha blend
                 _smokeParticleMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
                 _smokeParticleMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
                 _smokeParticleMat.SetInt("_ZWrite", 0);
+                _smokeParticleMat.SetOverrideTag("RenderType", "Transparent");
+                _smokeParticleMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                _smokeParticleMat.DisableKeyword("_BLENDMODE_ADD");
+                _smokeParticleMat.DisableKeyword("_ALPHATEST_ON");
                 _smokeParticleMat.renderQueue = (int)RenderQueue.Transparent + 15;
             }
         }

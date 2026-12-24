@@ -45,6 +45,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _summaryList;
         private VisualElement _summaryHost;
         private Label _summaryFoot;
+        private AnuAiGuidePresenterStrip _syraaStrip;
         private Button _skipBtn;
         private Button _prevBtn;
         private Button _replayBtn;
@@ -387,6 +388,9 @@ namespace PlanetDiscover.Presentation.UI
             _stepScroll.style.marginBottom = 4;
             _stepScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
 
+            _syraaStrip = new AnuAiGuidePresenterStrip("GameplayTutorialSyraaStrip");
+            _stepScroll.Add(_syraaStrip);
+
             _body = new Label { name = "gameplay_tutorial_body" };
             _body.AddToClassList("pd-tut-body");
             _body.pickingMode = PickingMode.Ignore;
@@ -574,6 +578,8 @@ namespace PlanetDiscover.Presentation.UI
             _footer.style.display = (summary || string.IsNullOrEmpty(copy.Footer)) ? DisplayStyle.None : DisplayStyle.Flex;
             _body.style.display = DisplayStyle.Flex;
             _keysRow.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
+            if (_syraaStrip != null)
+                _syraaStrip.UpdateForTutorial(AnuAiCompanionTutorialId.Gameplay, summary ? 9 : stepIdx, playVoice: stepChanged && !confirm);
             if (_stepScroll != null)
             {
                 _stepScroll.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;

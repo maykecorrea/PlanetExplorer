@@ -312,6 +312,7 @@ namespace PlanetDiscover.Core.Combat
     {
         public string SkillId;
         public int Rank;
+        public bool IsTranscended;
     }
 
     [Serializable]
@@ -403,7 +404,7 @@ namespace PlanetDiscover.Core.Combat
         public int CommittedSpeedStat = BaseAttributeBaseline;
         public bool HasAttributeCommitBaseline;
         public int UnspentAttributePoints = 0;
-        public bool AutoLevelUpEnabled = false;
+        public bool AutoLevelUpEnabled = true;
         public AutoLevelUpDestinyMode AutoLevelUpDestiny = AutoLevelUpDestinyMode.Balanced;
         public ElementalResistanceProfile Resistances = new ElementalResistanceProfile();
 
@@ -777,6 +778,29 @@ namespace PlanetDiscover.Core.Combat
 
             if (clamped > 0 && UnlockedSkillIds != null && !UnlockedSkillIds.Exists(id => string.Equals(id, skillId, StringComparison.OrdinalIgnoreCase)))
                 UnlockedSkillIds.Add(skillId);
+        }
+
+        public bool IsSkillTranscended(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId) || SkillRanks == null) return false;
+            var entry = SkillRanks.Find(r => string.Equals(r.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
+            return entry != null && entry.IsTranscended;
+        }
+
+        public void SetSkillTranscended(string skillId, bool transcended)
+        {
+            if (string.IsNullOrEmpty(skillId)) return;
+            if (SkillRanks == null) SkillRanks = new List<SkillRankEntry>();
+            var entry = SkillRanks.Find(r => string.Equals(r.SkillId, skillId, StringComparison.OrdinalIgnoreCase));
+            if (entry != null)
+            {
+                entry.IsTranscended = transcended;
+            }
+            else if (transcended)
+            {
+                int rank = Math.Max(1, GetSkillRank(skillId));
+                SkillRanks.Add(new SkillRankEntry { SkillId = skillId, Rank = rank, IsTranscended = true });
+            }
         }
 
         /// <summary>Recarga global (GCD) de 1,0s aplicada a todas as habilidades após qualquer conjuração.</summary>
@@ -2138,7 +2162,7 @@ namespace PlanetDiscover.Core.Combat
 
             if (levelsGained > 0)
             {
-                if (unit.AutoLevelUpEnabled)
+                if (unit.AutoLevelUpEnabled && unit.IsPlayerTeam)
                     ApplyAutoLevelUp(unit, LocalizationCatalog.ActiveLanguage, out _, out _, out _);
                 OnUnitLeveledUp?.Invoke(unit, levelsGained);
             }

@@ -91,7 +91,7 @@ namespace PlanetDiscover.Presentation
                 Vector3 ep = EnemyPos(e);
                 float surface = AutoCombatRules.SurfaceDistance(f, Flat2(ep), TargetBodyRadius(e));
                 if (surface > maxSurfaceDist) continue;
-                if (!HasClearAttackLineOfSight(from, ep, _scene != null ? _scene.HeroTransform : null, e.T)) continue;
+                if (!HasClearAttackLineOfSightForTarget(from, e, _scene != null ? _scene.HeroTransform : null)) continue;
                 float score = AutoCombatRules.TargetScore(surface, e.IsBoss, e.IsGenesisNode, engaged);
                 if (score < bestScore) { bestScore = score; best = e; }
             }
@@ -214,6 +214,10 @@ namespace PlanetDiscover.Presentation
             return _scene.SetClickMoveDestination(tp, radius + standoff);
         }
 
-        private void TickAutoToastCooldown(float dt) { if (_autoToastCd > 0f) _autoToastCd -= dt; }
+        private void TickAutoToastCooldown(float dt)
+        {
+            if (_autoToastCd > 0f) _autoToastCd -= dt;
+            if (_skillBlockToastCd > 0f) _skillBlockToastCd -= dt;
+        }
     }
 }

@@ -78,6 +78,7 @@
     height: auto;
     flex-grow: 1;
     flex-shrink: 1;
+    flex-basis: 0;
     min-height: 0;
     overflow: hidden;
 }
@@ -121,10 +122,12 @@
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
+    flex-shrink: 0;
     padding-bottom: 10px;
     margin-bottom: 12px;
     border-bottom-width: 1px;
     border-bottom-color: rgba(202, 164, 72, 0.24);
+    overflow: visible;
 }
 
 .pd-title {

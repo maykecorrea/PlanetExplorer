@@ -605,7 +605,7 @@ namespace PlanetDiscover.Core.Combat
                 SkillWeatherMode.CelestialCrepuscularRays, SkillGroundMode.SacredCathedralRose,
                 "Despertar da Catedral Solar", "Trilha Sagrada de 5 Casas", "Abertura Total do Zênite", "5 Explosões Solares em Cascata", "SUPERNOVA SAGRADA!", "Cura Aliada + Confusão Inimiga", "Aurora Divina Triunfal", null, 12);
 
-            // ==================== L2. GRÃO-ARQUITETO DA LÂMINA — VALERIUS KORR (4) ====================
+            // ==================== L2. GRÃO-ARQUITETO DA LÂMINA — VALERIUS KORR (6) ====================
             AddCustom5("leg_orl_solar_cleave", "Corte Solar Supremo", "Archon Solar Cleave", "Lendário · Valerius Korr", SkillUiUxStyle.KineticComboSlashCard,
                 "#E6F2FF", "#FFD84D", "#48E8FF", "stage_kinetic_slash_crescent", "stage_ground_storm_circuit",
                 SkillWeatherMode.IonizedThunderStorm, SkillGroundMode.StormConduitGrid,
@@ -614,10 +614,18 @@ namespace PlanetDiscover.Core.Combat
                 "#8A38FF", "#D92448", "#E6F2FF", "stage_ground_void_abyss_rift", "stage_kinetic_slash_crescent",
                 SkillWeatherMode.AbyssalSkyEclipse, SkillGroundMode.VoidAbyssChasm,
                 "Reverso de Lâmina Sombria", "Fenda de Sifão no Piso", "Corte Abissal Duplo", "Dreno 100% HP & MP", "Vitalidade Restaurada");
+            AddCustom6("leg_orl_phantom_iaido", "Iaido Fantasma", "Phantom Iaido", "Lendário · Valerius Korr", SkillUiUxStyle.KineticComboSlashCard,
+                "#48E8FF", "#FFD84D", "#E6F2FF", "stage_kinetic_slash_crescent", "stage_ground_storm_circuit",
+                SkillWeatherMode.IonizedThunderStorm, SkillGroundMode.StormConduitGrid,
+                "Postura de Saque Relâmpago", "Três Pós-Imagens em Linha", "Avanço em Velocidade Extrema", "Corte Sincronizado de Aço & Raio", "Perfuração Físico-Elétrica", "Eco Trovejante");
             AddCustom6("leg_orl_armor_shatter", "Ruptura de Arquitetura", "Architecture Rupture", "Lendário · Valerius Korr", SkillUiUxStyle.KineticComboSlashCard,
                 "#DCE8FF", "#FF9E38", "#FFD84D", "stage_kinetic_slash_crescent", "stage_ground_magma_fissure",
                 SkillWeatherMode.SeismicDustSquall, SkillGroundMode.KineticCraterSlash,
                 "Leitura Estrutural do Alvo", "Linha de Ruptura no Solo", "Corte Prateado Perfurante", "Demolição (-40% DEF/MDEF)", "Desabilitação (Disable)", "Estilhaços de Blindagem");
+            AddCustom6("leg_orl_rift_dominion", "Domínio da Fenda", "Rift Dominion", "Lendário · Valerius Korr", SkillUiUxStyle.VoidSingularityHorizon,
+                "#8A38FF", "#FFD84D", "#48E8FF", "stage_ground_void_abyss_rift", "stage_summon_constellation_gate",
+                SkillWeatherMode.AbyssalSkyEclipse, SkillGroundMode.VoidAbyssChasm,
+                "Selo do Portal Dimensional", "Fenda Cósmica em Cone Frontal", "Ruptura do Tecido Espacial", "Corte que Atravessa Escudos", "Silenciamento Dimensional (Silence)", "Estilhaços de Espelho Estelar");
             AddCustom7("leg_orl_trinity_blade", "Trindade da Lâmina", "Trinity Storm Arena", "Lendário · Valerius Korr · ULT", SkillUiUxStyle.KineticComboSlashCard,
                 "#FFFFFF", "#FFD04B", "#48E8FF", "stage_kinetic_slash_crescent", "stage_solar_supernova_corona",
                 SkillWeatherMode.IonizedThunderStorm, SkillGroundMode.StormConduitGrid,
@@ -807,43 +815,364 @@ namespace PlanetDiscover.Core.Combat
             RegisterAlias("skill_leg_tempestade_anomalia","leg_gem_eclipse",      "Herança: Tempestade da Anomalia");
             RegisterAlias("skill_leg_pirataria_espacial", "leg_bal_star_salvo",   "Herança: Pirataria Espacial");
 
-            // Raiz de Habilidades do Personagem Principal (Clone): 3 Caminhos × 7 Skills = 21 perfis explícitos (5..7 estágios!)
+            // Raiz de Habilidades do Personagem Principal (Clone): 3 Caminhos × 7 Skills = 21 perfis exclusivos (7 estágios cada!)
             RegisterClonePathProfiles();
+
+            // 50 perfis artesanais únicos para Arcana e Lendários (zero fallback genérico!)
+            RegisterExpanded50Profiles();
         }
 
         private static void RegisterClonePathProfiles()
         {
-            // ---- O CAMINHO DO SOL (7 skills: Luz, Fogo & Cura Solar) ----
-            RegisterAlias(ClonePathCatalog.SolChamaAurora,        "arc_fire",             "Chama da Aurora");
-            RegisterAlias(ClonePathCatalog.SolRaioHelio,          "ter_solar_wind",       "Raio de Hélio");
-            RegisterAlias(ClonePathCatalog.SolBencaoAlvorada,     "lum_restore",          "Bênção da Alvorada");
-            RegisterAlias(ClonePathCatalog.SolPilaresFogo,        "inv_titan_solar",      "Pilares do Sol Nascente");
-            AddCustom5(ClonePathCatalog.SolMantoSolar, "Manto da Coroa Solar", "Solar Fire Crown", "Caminho do Sol", SkillUiUxStyle.SolarCathedralHalo,
-                "#E68A1E", "#FFAD33", "#B8420E", "stage_solar_supernova_corona", "stage_ground_sacred_cathedral",
-                SkillWeatherMode.HeatMirageEmbers, SkillGroundMode.SacredCathedralRose,
-                "Invocação da Coroa de Fogo", "Materialização Solar nos Céus", "Descida da Coroa Flamejante", "Coroação de Toda a Party", "Chama Protetora Contínua");
-            RegisterAlias(ClonePathCatalog.SolJulgamentoRadiante, "lum_holy",             "Julgamento Radiante");
-            RegisterAlias(ClonePathCatalog.SolSupernovaEterna,    "arc_flare",            "Supernova do Sol Central");
+            // Helper local para perfis bespoke de 7 estágios dos 3 Caminhos do Personagem Principal (Clone)
+            void AddClone7(
+                string id, string pt, string en, string ownerPt, SkillUiUxStyle style,
+                string hex1, string hex2, string hex3, float dur,
+                SkillWeatherMode weather, SkillGroundMode ground, string mainArt, string veilArt,
+                TemporalDistortionMode tempMode, float gravMul, float localTime, float refr, float chroma,
+                float clockAlpha, float desat, float camDil, float camSec, string statusPt, string statusEn,
+                int debris, float lift, int slamStage,
+                (string pt, string en, SkillStageRole role, string art, float fov, float shake, float light, float gscale)[] stages)
+            {
+                if (_profiles.ContainsKey(id)) _profiles.Remove(id);
+                _profiles[id] = new SkillMasterUxProfile
+                {
+                    SkillId = id,
+                    DisplayNamePt = pt,
+                    DisplayNameEn = en,
+                    OwnerLabelPt = ownerPt,
+                    UiUxStyle = style,
+                    PrimaryHex = hex1,
+                    SecondaryHex = hex2,
+                    TertiaryHex = hex3,
+                    TotalDurationSeconds = dur,
+                    Environment = MakeEnv(hex1, "#0B1124", 0.16f, 16f, 14f, 0.78f, pt, en, veilArt),
+                    Weather = MakeWeather(weather, 0.30f, 0.42f, 0.18f, 1.85f, localTime, statusPt, statusEn),
+                    Ground = MakeGround(ground, mainArt, 5.0f, 3.1f, 0.78f, debris, lift, slamStage, pt, en),
+                    TemporalGravity = MakeTemporal(tempMode, gravMul, localTime, refr, chroma, clockAlpha, desat, camDil, camSec, statusPt, statusEn),
+                    Stages = BuildStages(stages)
+                };
+            }
 
-            // ---- O CAMINHO DO VAZIO (7 skills: Invocações, Veneno, Debuffs, Meteoros & Buracos Negros) ----
-            RegisterAlias(ClonePathCatalog.VazToqueEntropia,      "esp_venom_blade",      "Toque da Entropia");
-            RegisterAlias(ClonePathCatalog.VazNevoaVenenosa,      "arc_pois",             "Névoa Pestilenta do Abismo");
-            RegisterAlias(ClonePathCatalog.VazInvocarEspectro,    "cav_sang",             "Invocar Espectro do Vazio");
-            RegisterAlias(ClonePathCatalog.VazMaldicaoAbissal,    "psi_confuse",          "Maldição do Abismo");
-            RegisterAlias(ClonePathCatalog.VazChuvaMeteoros,      "cro_meteor",           "Chuva de Meteoros Sombrios");
-            RegisterAlias(ClonePathCatalog.VazBuracoNegro,        "cro_gravity",          "Singularidade: Buraco Negro");
-            RegisterAlias(ClonePathCatalog.VazColapsoApocalipse,  "cav_colap",            "Eclipse do Buraco Negro Supremo");
+            // ---- O CAMINHO DO SOL (7 perfis únicos em 7 estágios) ----
+            AddClone7(ClonePathCatalog.SolChamaAurora, "Chama da Aurora", "Aurora Flame", "Caminho do Sol", SkillUiUxStyle.SolarCathedralHalo,
+                "#FF9E2C", "#FFE066", "#FFF7D6", 2.05f,
+                SkillWeatherMode.HeatMirageEmbers, SkillGroundMode.SacredCathedralRose, "stage_solar_phoenix_wings", "stage_weather_celestial_rays",
+                TemporalDistortionMode.MicroTimeDilate, 0.90f, 0.92f, 0.045f, 0.012f, 0.18f, 0.06f, 0.92f, 0.18f,
+                "Alvorada Incandescente", "Incandescent Dawn", 6, 1.4f, 5, new[]
+                {
+                    ("Centelha da Alvorada", "Dawn Spark", SkillStageRole.Ignition, "stage_solar_supernova_corona", -0.9f, 0.05f, 1.15f, 0.65f),
+                    ("Rosácea Solar no Solo", "Solar Rose Seal", SkillStageRole.GroundSeal, "stage_ground_sacred_cathedral", -0.5f, 0.07f, 1.45f, 0.95f),
+                    ("Brisa de Brasas Douradas", "Golden Ember Breeze", SkillStageRole.AtmosphereShift, "stage_weather_celestial_rays", 0.0f, 0.10f, 1.75f, 1.10f),
+                    ("Asas de Fênix em Carga", "Charging Phoenix Wings", SkillStageRole.VectorCharge, "stage_solar_phoenix_wings", 0.6f, 0.15f, 2.20f, 1.25f),
+                    ("Erupção da Aurora", "Aurora Eruption", SkillStageRole.ClimaxRupture, "stage_solar_supernova_corona", 2.4f, 0.28f, 2.85f, 1.50f),
+                    ("Onda de Calor Sagrado", "Sacred Heat Surge", SkillStageRole.AftermathSurge, "stage_solar_phoenix_wings", 1.1f, 0.16f, 1.85f, 1.55f),
+                    ("Cinzas Luminosas", "Luminous Ashes", SkillStageRole.HarmonicEcho, "stage_ground_sacred_cathedral", 0f, 0.03f, 0.95f, 1.05f)
+                });
 
-            // ---- O CAMINHO DO ETERNO (7 skills: Aceleração/Desaceleração Temporal & Realidade) ----
-            RegisterAlias(ClonePathCatalog.EteLaminaCronos,       "ora_chrono_dart",      "Lâmina de Cronos");
-            RegisterAlias(ClonePathCatalog.EtePulsoAceleracao,    "ora_accelerate_pulse", "Pulso de Aceleração");
-            RegisterAlias(ClonePathCatalog.EteCampoEstase,        "ora_time_dilation",    "Campo de Desaceleração");
-            RegisterAlias(ClonePathCatalog.EteDobraRealidade,     "anu_passo_dimensional","Dobra da Realidade");
-            RegisterAlias(ClonePathCatalog.EteFraturaEspaco,      "ora_echo_cast",        "Fratura do Espaço-Tempo");
-            RegisterAlias(ClonePathCatalog.EteReversaoQuantica,   "ora_rollback",         "Reversão Quântica");
-            RegisterAlias(ClonePathCatalog.EteJuizoEternidade,    "ora_temporal_collapse","Colapso da Realidade Eterna");
+            AddClone7(ClonePathCatalog.SolRaioHelio, "Raio de Hélio", "Helium Ray", "Caminho do Sol", SkillUiUxStyle.OrbitalBallisticHud,
+                "#FFD859", "#48E8FF", "#FFFFFF", 2.00f,
+                SkillWeatherMode.CelestialCrepuscularRays, SkillGroundMode.OrbitalTargetLock, "stage_orbital_reticle_hud", "stage_solar_supernova_corona",
+                TemporalDistortionMode.HasteOverclock, 1.05f, 1.25f, 0.055f, 0.015f, 0.20f, 0.08f, 0.94f, 0.20f,
+                "Feixe de Fusão Estelar", "Stellar Fusion Beam", 7, 1.5f, 5, new[]
+                {
+                    ("Trava Solar Orbital", "Orbital Solar Lock", SkillStageRole.Ignition, "stage_orbital_reticle_hud", -1.1f, 0.06f, 1.25f, 0.60f),
+                    ("Anel de Foco Prismático", "Prism Focus Ring", SkillStageRole.GroundSeal, "stage_harmonic_astral_choir", -0.6f, 0.08f, 1.55f, 0.92f),
+                    ("Abertura do Zênite", "Zenith Aperture", SkillStageRole.AtmosphereShift, "stage_legendary_celestial_eclipse", 0.1f, 0.11f, 1.90f, 1.08f),
+                    ("Compressão de Hélio", "Helium Compression", SkillStageRole.VectorCharge, "stage_solar_supernova_corona", 0.7f, 0.16f, 2.35f, 1.28f),
+                    ("Descarga de Fusão", "Fusion Discharge", SkillStageRole.ClimaxRupture, "stage_orbital_reticle_hud", 2.6f, 0.30f, 3.05f, 1.52f),
+                    ("Chicote de Plasma", "Plasma Whip", SkillStageRole.AftermathSurge, "stage_legendary_reality_fracture", 1.2f, 0.18f, 1.95f, 1.60f),
+                    ("Cintilação Ionizada", "Ionized Shimmer", SkillStageRole.HarmonicEcho, "stage_weather_celestial_rays", 0f, 0.03f, 0.90f, 1.05f)
+                });
 
-            // Ajusta cores, nomes EN e dono oficial de cada um dos 21 perfis da Raiz do Clone
+            AddClone7(ClonePathCatalog.SolBencaoAlvorada, "Bênção da Alvorada", "Dawn Blessing", "Caminho do Sol", SkillUiUxStyle.SolarCathedralHalo,
+                "#FFE285", "#7AE8FF", "#FFFFFF", 2.15f,
+                SkillWeatherMode.PrismaticAuroraWave, SkillGroundMode.SacredCathedralRose, "stage_harmonic_astral_choir", "stage_weather_celestial_rays",
+                TemporalDistortionMode.GravityLiftZeroG, -0.35f, 0.85f, 0.042f, 0.010f, 0.28f, 0.04f, 0.92f, 0.22f,
+                "Cura da Alvorada Celestial", "Celestial Dawn Mend", 6, 1.6f, 0, new[]
+                {
+                    ("Súplica Luminosa", "Luminous Prayer", SkillStageRole.Ignition, "stage_harmonic_astral_choir", -0.8f, 0.03f, 1.15f, 0.65f),
+                    ("Catedral no Solo", "Floor Cathedral", SkillStageRole.GroundSeal, "stage_ground_sacred_cathedral", -0.4f, 0.04f, 1.45f, 0.95f),
+                    ("Aurora Restauradora", "Restoring Aurora", SkillStageRole.AtmosphereShift, "stage_weather_celestial_rays", 0.2f, 0.05f, 1.80f, 1.12f),
+                    ("Coro das Asas Douradas", "Golden Wing Choir", SkillStageRole.VectorCharge, "stage_solar_phoenix_wings", 0.6f, 0.08f, 2.25f, 1.30f),
+                    ("Pulso de Vida Eterna", "Eternal Life Pulse", SkillStageRole.ClimaxRupture, "stage_legendary_celestial_eclipse", 1.8f, 0.14f, 2.75f, 1.55f),
+                    ("Pétalas de Luz", "Petals of Light", SkillStageRole.AftermathSurge, "stage_harmonic_astral_choir", 0.8f, 0.07f, 1.75f, 1.45f),
+                    ("Serenidade Solar", "Solar Serenity", SkillStageRole.HarmonicEcho, "stage_ground_sacred_cathedral", 0f, 0.01f, 1.00f, 1.10f)
+                });
+
+            AddClone7(ClonePathCatalog.SolPilaresFogo, "Pilares do Sol Nascente", "Pillars of Rising Sun", "Caminho do Sol", SkillUiUxStyle.TectonicSeismograph,
+                "#FF7B24", "#FFD859", "#FFF3C4", 2.30f,
+                SkillWeatherMode.HeatMirageEmbers, SkillGroundMode.MagmaFissureCracks, "stage_ground_magma_fissure", "stage_solar_phoenix_wings",
+                TemporalDistortionMode.GravityLiftZeroG, -0.65f, 0.88f, 0.060f, 0.016f, 0.20f, 0.08f, 0.88f, 0.26f,
+                "Erupção de Pilares Solares", "Solar Pillar Eruption", 12, 2.2f, 5, new[]
+                {
+                    ("Fissura do Sol Interior", "Inner Sun Fissure", SkillStageRole.Ignition, "stage_ground_magma_fissure", -1.2f, 0.10f, 1.25f, 0.68f),
+                    ("Geometria de Brasa", "Ember Geometry", SkillStageRole.GroundSeal, "stage_titan_orbital_bastion", -0.7f, 0.14f, 1.60f, 0.98f),
+                    ("Céu em Incandescência", "Incandescent Sky", SkillStageRole.AtmosphereShift, "stage_solar_phoenix_wings", 0.0f, 0.18f, 2.00f, 1.15f),
+                    ("Elevação dos Monólitos", "Monolith Elevation", SkillStageRole.VectorCharge, "stage_solar_supernova_corona", 0.8f, 0.24f, 2.45f, 1.32f),
+                    ("Colunas do Amanhecer", "Columns of Dawn", SkillStageRole.ClimaxRupture, "stage_legendary_celestial_eclipse", 3.0f, 0.36f, 3.15f, 1.62f),
+                    ("Cascata de Chamas", "Flame Cascade", SkillStageRole.AftermathSurge, "stage_ground_magma_fissure", 1.5f, 0.22f, 2.05f, 1.68f),
+                    ("Incenso Solar", "Solar Incense", SkillStageRole.HarmonicEcho, "stage_weather_celestial_rays", 0f, 0.04f, 0.95f, 1.10f)
+                });
+
+            AddClone7(ClonePathCatalog.SolMantoSolar, "Manto da Coroa Solar", "Solar Fire Crown", "Caminho do Sol", SkillUiUxStyle.SolarCathedralHalo,
+                "#E68A1E", "#FFAD33", "#FFF2B2", 2.35f,
+                SkillWeatherMode.HeatMirageEmbers, SkillGroundMode.SacredCathedralRose, "stage_solar_supernova_corona", "stage_solar_phoenix_wings",
+                TemporalDistortionMode.GravityLiftZeroG, -0.40f, 0.90f, 0.055f, 0.014f, 0.30f, 0.06f, 0.90f, 0.25f,
+                "Coroação das Asas Solares", "Solar Wing Coronation", 9, 1.9f, 0, new[]
+                {
+                    ("Invocação da Coroa de Fogo", "Fire Crown Invocation", SkillStageRole.Ignition, "stage_solar_supernova_corona", -1.0f, 0.06f, 1.25f, 0.70f),
+                    ("Selo da Catedral Solar", "Solar Cathedral Seal", SkillStageRole.GroundSeal, "stage_ground_sacred_cathedral", -0.5f, 0.08f, 1.55f, 1.00f),
+                    ("Materialização nos Céus", "Sky Materialization", SkillStageRole.AtmosphereShift, "stage_legendary_celestial_eclipse", 0.2f, 0.12f, 1.95f, 1.16f),
+                    ("Abertura das Asas de Fênix", "Phoenix Wings Unfurl", SkillStageRole.VectorCharge, "stage_solar_phoenix_wings", 0.9f, 0.18f, 2.50f, 1.35f),
+                    ("Descida da Coroa Flamejante", "Blazing Crown Descent", SkillStageRole.ClimaxRupture, "stage_solar_supernova_corona", 2.6f, 0.28f, 3.05f, 1.58f),
+                    ("Coroação da Esquadra", "Squad Coronation", SkillStageRole.AftermathSurge, "stage_harmonic_astral_choir", 1.1f, 0.14f, 1.95f, 1.52f),
+                    ("Chama Protetora Contínua", "Persistent Ward Flame", SkillStageRole.HarmonicEcho, "stage_solar_phoenix_wings", 0f, 0.03f, 1.10f, 1.12f)
+                });
+
+            AddClone7(ClonePathCatalog.SolJulgamentoRadiante, "Julgamento Radiante", "Radiant Judgment", "Caminho do Sol", SkillUiUxStyle.PrimordialGenesisCrown,
+                "#FFE066", "#FF8C32", "#FFFFFF", 2.40f,
+                SkillWeatherMode.CelestialCrepuscularRays, SkillGroundMode.SacredCathedralRose, "stage_legendary_celestial_eclipse", "stage_harmonic_astral_choir",
+                TemporalDistortionMode.MicroTimeDilate, 1.25f, 0.78f, 0.072f, 0.020f, 0.36f, 0.12f, 0.85f, 0.30f,
+                "Tribunal da Luz Absoluta", "Tribunal of Absolute Light", 10, 2.0f, 5, new[]
+                {
+                    ("Convocação do Tribunal", "Tribunal Summons", SkillStageRole.Ignition, "stage_harmonic_astral_choir", -1.2f, 0.07f, 1.30f, 0.65f),
+                    ("Círculo do Veredito", "Verdict Circle", SkillStageRole.GroundSeal, "stage_ground_sacred_cathedral", -0.7f, 0.10f, 1.65f, 0.96f),
+                    ("Alinhamento do Eclipse", "Eclipse Alignment", SkillStageRole.AtmosphereShift, "stage_legendary_celestial_eclipse", 0.2f, 0.14f, 2.10f, 1.18f),
+                    ("Espadas do Zênite", "Zenith Blades", SkillStageRole.VectorCharge, "stage_astral_blade_tempest", 0.9f, 0.20f, 2.55f, 1.36f),
+                    ("Sentença Radiante", "Radiant Sentence", SkillStageRole.ClimaxRupture, "stage_solar_phoenix_wings", 3.1f, 0.35f, 3.25f, 1.65f),
+                    ("Fratura de Glória", "Glory Fracture", SkillStageRole.AftermathSurge, "stage_legendary_reality_fracture", 1.5f, 0.22f, 2.15f, 1.68f),
+                    ("Eco da Sentença", "Verdict Echo", SkillStageRole.HarmonicEcho, "stage_weather_celestial_rays", 0f, 0.04f, 1.00f, 1.08f)
+                });
+
+            AddClone7(ClonePathCatalog.SolSupernovaEterna, "Supernova do Sol Central", "Central Sun Supernova", "Caminho do Sol", SkillUiUxStyle.PlasmaReactorOverload,
+                "#FFD859", "#FF5E1A", "#FFF8E1", 2.65f,
+                SkillWeatherMode.AbyssalSkyEclipse, SkillGroundMode.SacredCathedralRose, "stage_solar_supernova_corona", "stage_legendary_celestial_eclipse",
+                TemporalDistortionMode.SingularityCollapse, -1.35f, 0.68f, 0.095f, 0.028f, 0.44f, 0.20f, 0.78f, 0.38f,
+                "Colapso e Renascimento Solar", "Solar Collapse & Rebirth", 14, 2.8f, 6, new[]
+                {
+                    ("Ignição do Núcleo Central", "Central Core Ignition", SkillStageRole.Ignition, "stage_solar_supernova_corona", -1.6f, 0.10f, 1.35f, 0.72f),
+                    ("Selo da Coroa Infinita", "Infinite Crown Seal", SkillStageRole.GroundSeal, "stage_legendary_celestial_eclipse", -1.0f, 0.14f, 1.75f, 1.02f),
+                    ("Escurecimento Pré-Nova", "Pre-Nova Dimming", SkillStageRole.AtmosphereShift, "stage_abyssal_prism_rift", -0.3f, 0.18f, 0.85f, 1.15f),
+                    ("Compressão Estelar", "Stellar Compression", SkillStageRole.VectorCharge, "stage_legendary_cosmic_singularity", 0.5f, 0.26f, 2.65f, 1.38f),
+                    ("Detonação da Supernova", "Supernova Detonation", SkillStageRole.ClimaxRupture, "stage_solar_phoenix_wings", 3.8f, 0.45f, 3.45f, 1.75f),
+                    ("Ruptura Prismática", "Prismatic Rupture", SkillStageRole.AftermathSurge, "stage_legendary_reality_fracture", 2.0f, 0.30f, 2.35f, 1.78f),
+                    ("Alvorada Eterna", "Eternal Dawn", SkillStageRole.HarmonicEcho, "stage_harmonic_astral_choir", 0f, 0.05f, 1.15f, 1.18f)
+                });
+
+            // ---- O CAMINHO DO VAZIO (7 perfis únicos em 7 estágios) ----
+            AddClone7(ClonePathCatalog.VazToqueEntropia, "Toque da Entropia", "Entropy Touch", "Caminho do Vazio", SkillUiUxStyle.BioAlchemyCentrifuge,
+                "#A248FF", "#36E088", "#FF4088", 1.95f,
+                SkillWeatherMode.BioSporeAcidMist, SkillGroundMode.BioAcidMandala, "stage_bio_alchemy_helix", "stage_abyssal_prism_rift",
+                TemporalDistortionMode.DimensionalPhaseRift, 1.10f, 0.88f, 0.048f, 0.015f, 0.16f, 0.12f, 0.92f, 0.18f,
+                "Degradação Molecular", "Molecular Decay", 6, 1.1f, 5, new[]
+                {
+                    ("Contágio do Vazio", "Void Contagion", SkillStageRole.Ignition, "stage_bio_alchemy_helix", -0.8f, 0.05f, 1.10f, 0.62f),
+                    ("Círculo Entrópico", "Entropy Circle", SkillStageRole.GroundSeal, "stage_ground_bio_spore_pool", -0.4f, 0.07f, 1.35f, 0.90f),
+                    ("Névoa de Decadência", "Decay Mist", SkillStageRole.AtmosphereShift, "stage_abyssal_prism_rift", 0.0f, 0.10f, 1.65f, 1.06f),
+                    ("Corte da Hélice Negra", "Dark Helix Cut", SkillStageRole.VectorCharge, "stage_kinetic_slash_crescent", 0.6f, 0.15f, 2.05f, 1.24f),
+                    ("Desintegração Tátil", "Tactile Disintegration", SkillStageRole.ClimaxRupture, "stage_ground_void_abyss_rift", 2.2f, 0.28f, 2.65f, 1.48f),
+                    ("Esporos de Corrosão", "Corrosion Spores", SkillStageRole.AftermathSurge, "stage_bio_alchemy_helix", 1.0f, 0.14f, 1.65f, 1.50f),
+                    ("Cicatriz Entrópica", "Entropy Scar", SkillStageRole.HarmonicEcho, "stage_ground_bio_spore_pool", 0f, 0.03f, 0.85f, 1.02f)
+                });
+
+            AddClone7(ClonePathCatalog.VazNevoaVenenosa, "Névoa Pestilenta do Abismo", "Abyssal Plague Mist", "Caminho do Vazio", SkillUiUxStyle.BioAlchemyCentrifuge,
+                "#5CFF78", "#9B48FF", "#0E2018", 2.15f,
+                SkillWeatherMode.BioSporeAcidMist, SkillGroundMode.BioAcidMandala, "stage_ground_bio_spore_pool", "stage_bio_alchemy_helix",
+                TemporalDistortionMode.MicroTimeDilate, 0.95f, 0.82f, 0.052f, 0.016f, 0.14f, 0.18f, 0.90f, 0.22f,
+                "Praga do Abismo", "Abyssal Plague", 8, 1.3f, 0, new[]
+                {
+                    ("Ruptura de Ampola Abissal", "Abyssal Vial Burst", SkillStageRole.Ignition, "stage_bio_alchemy_helix", -0.9f, 0.05f, 1.05f, 0.68f),
+                    ("Poça de Miasma Vivo", "Living Miasma Pool", SkillStageRole.GroundSeal, "stage_ground_bio_spore_pool", -0.5f, 0.08f, 1.30f, 1.02f),
+                    ("Nuvem de Esporos", "Spore Cloud", SkillStageRole.AtmosphereShift, "stage_abyssal_prism_rift", 0.0f, 0.11f, 1.55f, 1.18f),
+                    ("Espiral de Toxina", "Toxin Spiral", SkillStageRole.VectorCharge, "stage_bio_alchemy_helix", 0.5f, 0.14f, 1.95f, 1.34f),
+                    ("Erupção Pestilenta", "Plague Eruption", SkillStageRole.ClimaxRupture, "stage_legendary_cosmic_singularity", 2.3f, 0.26f, 2.55f, 1.56f),
+                    ("Saturação Venenosa", "Venom Saturation", SkillStageRole.AftermathSurge, "stage_ground_bio_spore_pool", 1.1f, 0.15f, 1.65f, 1.60f),
+                    ("Resíduo Tóxico", "Toxic Residue", SkillStageRole.HarmonicEcho, "stage_ground_void_abyss_rift", 0f, 0.02f, 0.82f, 1.10f)
+                });
+
+            AddClone7(ClonePathCatalog.VazInvocarEspectro, "Invocar Espectro do Vazio", "Summon Void Wraith", "Caminho do Vazio", SkillUiUxStyle.CelestialSummonGrimoire,
+                "#9B48FF", "#FF2A6E", "#190B2E", 2.25f,
+                SkillWeatherMode.AbyssalSkyEclipse, SkillGroundMode.ConstellationPortal, "stage_summon_constellation_gate", "stage_abyssal_prism_rift",
+                TemporalDistortionMode.DimensionalPhaseRift, -0.55f, 0.76f, 0.068f, 0.020f, 0.24f, 0.22f, 0.88f, 0.26f,
+                "Manifestação Espectral", "Spectral Manifestation", 9, 1.8f, 0, new[]
+                {
+                    ("Traçado do Portal", "Portal Sketch", SkillStageRole.Ignition, "stage_summon_constellation_gate", -1.1f, 0.06f, 1.15f, 0.65f),
+                    ("Fenda das Sombras", "Shadow Rift", SkillStageRole.GroundSeal, "stage_ground_void_abyss_rift", -0.7f, 0.09f, 1.45f, 0.96f),
+                    ("Eclipse de Invocação", "Summoning Eclipse", SkillStageRole.AtmosphereShift, "stage_abyssal_prism_rift", 0.0f, 0.12f, 1.80f, 1.14f),
+                    ("Correntes do Espectro", "Wraith Chains", SkillStageRole.VectorCharge, "stage_legendary_cosmic_singularity", 0.7f, 0.17f, 2.20f, 1.32f),
+                    ("Despertar do Espectro", "Wraith Awakening", SkillStageRole.ClimaxRupture, "stage_astral_blade_tempest", 2.7f, 0.30f, 2.85f, 1.56f),
+                    ("Sopro do Além", "Breath Beyond", SkillStageRole.AftermathSurge, "stage_abyssal_prism_rift", 1.2f, 0.16f, 1.85f, 1.52f),
+                    ("Vínculo Sombrio", "Shadow Tether", SkillStageRole.HarmonicEcho, "stage_summon_constellation_gate", 0f, 0.03f, 0.95f, 1.06f)
+                });
+
+            AddClone7(ClonePathCatalog.VazMaldicaoAbissal, "Maldição do Abismo", "Abyssal Curse", "Caminho do Vazio", SkillUiUxStyle.PsionicMindEye,
+                "#D91E4B", "#7F2CFF", "#1C0826", 2.10f,
+                SkillWeatherMode.AbyssalSkyEclipse, SkillGroundMode.PsionicSynapseWeb, "stage_psionic_mind_iris", "stage_abyssal_prism_rift",
+                TemporalDistortionMode.ChronoFreezeStasis, 1.35f, 0.62f, 0.064f, 0.022f, 0.30f, 0.28f, 0.88f, 0.25f,
+                "Olho da Maldição", "Eye of the Curse", 7, 1.4f, 5, new[]
+                {
+                    ("Abertura da Íris Negra", "Dark Iris Opening", SkillStageRole.Ignition, "stage_psionic_mind_iris", -1.0f, 0.06f, 1.10f, 0.64f),
+                    ("Teia Neural Sombria", "Dark Neural Web", SkillStageRole.GroundSeal, "stage_ground_void_abyss_rift", -0.6f, 0.08f, 1.40f, 0.95f),
+                    ("Penumbra Mental", "Mental Penumbra", SkillStageRole.AtmosphereShift, "stage_abyssal_prism_rift", -0.2f, 0.11f, 1.65f, 1.12f),
+                    ("Eco da Sentença", "Curse Echo", SkillStageRole.VectorCharge, "stage_legendary_reality_fracture", 0.6f, 0.16f, 2.15f, 1.30f),
+                    ("Selo da Perdição", "Seal of Ruin", SkillStageRole.ClimaxRupture, "stage_legendary_celestial_eclipse", 2.5f, 0.29f, 2.75f, 1.54f),
+                    ("Colapso Psíquico", "Psychic Collapse", SkillStageRole.AftermathSurge, "stage_psionic_mind_iris", 1.1f, 0.17f, 1.75f, 1.50f),
+                    ("Ressonância Maldita", "Cursed Resonance", SkillStageRole.HarmonicEcho, "stage_ground_void_abyss_rift", 0f, 0.03f, 0.88f, 1.04f)
+                });
+
+            AddClone7(ClonePathCatalog.VazChuvaMeteoros, "Chuva de Meteoros Sombrios", "Dark Meteor Rain", "Caminho do Vazio", SkillUiUxStyle.VoidSingularityHorizon,
+                "#FF4A72", "#FF9A2E", "#4A127A", 2.45f,
+                SkillWeatherMode.GravityPressureSquall, SkillGroundMode.VoidAbyssChasm, "stage_ground_magma_fissure", "stage_legendary_cosmic_singularity",
+                TemporalDistortionMode.SingularityCollapse, 2.25f, 0.78f, 0.080f, 0.024f, 0.22f, 0.18f, 0.84f, 0.30f,
+                "Queda Orbital do Vazio", "Void Orbital Fall", 16, 2.6f, 5, new[]
+                {
+                    ("Marcação de Impacto", "Impact Marking", SkillStageRole.Ignition, "stage_orbital_reticle_hud", -1.3f, 0.08f, 1.20f, 0.68f),
+                    ("Cratera de Acreção", "Accretion Crater", SkillStageRole.GroundSeal, "stage_ground_void_abyss_rift", -0.8f, 0.12f, 1.55f, 1.00f),
+                    ("Céu em Fenda Rubra", "Crimson Rift Sky", SkillStageRole.AtmosphereShift, "stage_abyssal_prism_rift", -0.2f, 0.16f, 1.95f, 1.18f),
+                    ("Descida da Primeira Rocha", "First Rock Descent", SkillStageRole.VectorCharge, "stage_ground_magma_fissure", 0.7f, 0.24f, 2.45f, 1.38f),
+                    ("Barragem de Meteoros", "Meteor Barrage", SkillStageRole.ClimaxRupture, "stage_legendary_cosmic_singularity", 3.4f, 0.42f, 3.20f, 1.68f),
+                    ("Estilhaços Orbitais", "Orbital Shrapnel", SkillStageRole.AftermathSurge, "stage_legendary_reality_fracture", 1.8f, 0.28f, 2.15f, 1.72f),
+                    ("Poeira Sideral", "Sidereal Dust", SkillStageRole.HarmonicEcho, "stage_ground_void_abyss_rift", 0f, 0.05f, 0.90f, 1.12f)
+                });
+
+            AddClone7(ClonePathCatalog.VazBuracoNegro, "Singularidade: Buraco Negro", "Singularity: Black Hole", "Caminho do Vazio", SkillUiUxStyle.VoidSingularityHorizon,
+                "#FF3370", "#7E30FF", "#09040F", 2.55f,
+                SkillWeatherMode.AbyssalSkyEclipse, SkillGroundMode.GravitySingularityWell, "stage_legendary_cosmic_singularity", "stage_gravity_lensing_vortex",
+                TemporalDistortionMode.SingularityCollapse, 2.80f, 0.48f, 0.105f, 0.032f, 0.40f, 0.34f, 0.80f, 0.36f,
+                "Dobra do Horizonte de Eventos", "Event Horizon Bend", 18, 2.8f, 6, new[]
+                {
+                    ("Semente Gravitacional", "Gravity Seed", SkillStageRole.Ignition, "stage_gravity_lensing_vortex", -1.6f, 0.10f, 1.10f, 0.60f),
+                    ("Poço de Acreção", "Accretion Well", SkillStageRole.GroundSeal, "stage_ground_void_abyss_rift", -1.1f, 0.14f, 1.40f, 0.96f),
+                    ("Lenteamento do Céu", "Sky Lensing", SkillStageRole.AtmosphereShift, "stage_abyssal_prism_rift", -0.5f, 0.18f, 0.92f, 1.18f),
+                    ("Atração de Matéria", "Matter Infall", SkillStageRole.VectorCharge, "stage_legendary_cosmic_singularity", 0.4f, 0.25f, 2.40f, 1.42f),
+                    ("Horizonte Absoluto", "Absolute Horizon", SkillStageRole.ClimaxRupture, "stage_legendary_cosmic_singularity", 3.6f, 0.42f, 3.25f, 1.72f),
+                    ("Rasgo Prismático", "Prismatic Tear", SkillStageRole.AftermathSurge, "stage_legendary_reality_fracture", 1.9f, 0.28f, 2.25f, 1.75f),
+                    ("Eco de Radiação", "Radiation Echo", SkillStageRole.HarmonicEcho, "stage_gravity_lensing_vortex", 0f, 0.05f, 0.90f, 1.12f)
+                });
+
+            AddClone7(ClonePathCatalog.VazColapsoApocalipse, "Eclipse do Buraco Negro Supremo", "Supreme Black Hole Eclipse", "Caminho do Vazio", SkillUiUxStyle.VoidSingularityHorizon,
+                "#FF1E56", "#8B2BFF", "#FFD86B", 2.75f,
+                SkillWeatherMode.AbyssalSkyEclipse, SkillGroundMode.GravitySingularityWell, "stage_legendary_celestial_eclipse", "stage_legendary_cosmic_singularity",
+                TemporalDistortionMode.SingularityCollapse, 3.20f, 0.35f, 0.118f, 0.036f, 0.48f, 0.40f, 0.74f, 0.42f,
+                "Eclipse do Apocalipse · 3.2G", "Apocalypse Eclipse · 3.2G", 18, 3.1f, 6, new[]
+                {
+                    ("Apagamento da Luz", "Light Extinction", SkillStageRole.Ignition, "stage_legendary_celestial_eclipse", -1.9f, 0.12f, 0.85f, 0.70f),
+                    ("Abismo Sem Fundo", "Bottomless Abyss", SkillStageRole.GroundSeal, "stage_ground_void_abyss_rift", -1.2f, 0.16f, 1.30f, 1.05f),
+                    ("Ruptura de Portais", "Portal Fracture", SkillStageRole.AtmosphereShift, "stage_abyssal_prism_rift", -0.6f, 0.22f, 1.80f, 1.24f),
+                    ("Vórtice Devorador", "Devouring Vortex", SkillStageRole.VectorCharge, "stage_legendary_cosmic_singularity", 0.5f, 0.28f, 2.70f, 1.48f),
+                    ("Colapso do Apocalipse", "Apocalypse Collapse", SkillStageRole.ClimaxRupture, "stage_legendary_reality_fracture", 4.1f, 0.48f, 3.45f, 1.82f),
+                    ("Ejeção Relativística", "Relativistic Jet", SkillStageRole.AftermathSurge, "stage_legendary_cosmic_singularity", 2.2f, 0.32f, 2.40f, 1.80f),
+                    ("Silêncio Estelar", "Stellar Silence", SkillStageRole.HarmonicEcho, "stage_legendary_celestial_eclipse", 0f, 0.06f, 0.85f, 1.15f)
+                });
+
+            // ---- O CAMINHO DO ETERNO (7 perfis únicos em 7 estágios) ----
+            AddClone7(ClonePathCatalog.EteLaminaCronos, "Lâmina de Cronos", "Chronos Blade", "Caminho do Eterno", SkillUiUxStyle.ChronoAstrolabeDial,
+                "#FFD86B", "#48E8FF", "#FFFFFF", 1.95f,
+                SkillWeatherMode.ChronoRainFreeze, SkillGroundMode.ChronoAstrolabeDial, "stage_astral_blade_tempest", "stage_chrono_astrolabe_ring",
+                TemporalDistortionMode.MicroTimeDilate, -0.35f, 0.58f, 0.058f, 0.016f, 0.45f, 0.14f, 0.86f, 0.22f,
+                "Corte de Cronos · Dilatação", "Chronos Cut · Dilation", 7, 1.5f, 5, new[]
+                {
+                    ("Calibração do Ponteiro", "Hand Calibration", SkillStageRole.Ignition, "stage_chrono_astrolabe_ring", -0.9f, 0.05f, 1.15f, 0.62f),
+                    ("Mostrador no Solo", "Floor Dial", SkillStageRole.GroundSeal, "stage_chrono_astrolabe_ring", -0.5f, 0.07f, 1.45f, 0.92f),
+                    ("Pausa das Gotas", "Droplet Pause", SkillStageRole.AtmosphereShift, "stage_legendary_chrono_shatter", 0.0f, 0.09f, 1.75f, 1.10f),
+                    ("Saque Temporal", "Temporal Draw", SkillStageRole.VectorCharge, "stage_astral_blade_tempest", 0.6f, 0.14f, 2.20f, 1.26f),
+                    ("Fatia da Hora Zero", "Zero-Hour Slice", SkillStageRole.ClimaxRupture, "stage_kinetic_slash_crescent", 2.4f, 0.28f, 2.85f, 1.52f),
+                    ("Ecos de Lâminas", "Blade Echoes", SkillStageRole.AftermathSurge, "stage_legendary_reality_fracture", 1.1f, 0.16f, 1.85f, 1.50f),
+                    ("Retorno do Fluxo", "Flow Return", SkillStageRole.HarmonicEcho, "stage_chrono_astrolabe_ring", 0f, 0.02f, 0.95f, 1.05f)
+                });
+
+            AddClone7(ClonePathCatalog.EtePulsoAceleracao, "Pulso de Aceleração", "Acceleration Pulse", "Caminho do Eterno", SkillUiUxStyle.ChronoAstrolabeDial,
+                "#FFD86B", "#3CEEFF", "#FFF7D6", 2.05f,
+                SkillWeatherMode.PrismaticAuroraWave, SkillGroundMode.ChronoAstrolabeDial, "stage_legendary_chrono_shatter", "stage_chrono_astrolabe_ring",
+                TemporalDistortionMode.HasteOverclock, -0.50f, 1.75f, 0.068f, 0.020f, 0.62f, 0.08f, 0.95f, 0.20f,
+                "Overclock Temporal · 1.75x", "Temporal Overclock · 1.75x", 8, 1.7f, 0, new[]
+                {
+                    ("Destravamento do Relógio", "Clock Unlock", SkillStageRole.Ignition, "stage_chrono_astrolabe_ring", -1.0f, 0.05f, 1.25f, 0.68f),
+                    ("Espiral de Aceleração", "Acceleration Spiral", SkillStageRole.GroundSeal, "stage_legendary_chrono_shatter", -0.5f, 0.08f, 1.60f, 0.98f),
+                    ("Correntes de Aurora", "Aurora Currents", SkillStageRole.AtmosphereShift, "stage_harmonic_astral_choir", 0.3f, 0.11f, 1.95f, 1.15f),
+                    ("Sobrecarga dos Ponteiros", "Hand Overdrive", SkillStageRole.VectorCharge, "stage_legendary_chrono_shatter", 1.0f, 0.15f, 2.35f, 1.32f),
+                    ("Pulso de Haste Supremo", "Supreme Haste Pulse", SkillStageRole.ClimaxRupture, "stage_legendary_reality_fracture", 2.6f, 0.24f, 2.95f, 1.58f),
+                    ("Trilha de Luz Rápida", "Swift Light Trail", SkillStageRole.AftermathSurge, "stage_solar_supernova_corona", 1.3f, 0.14f, 1.95f, 1.54f),
+                    ("Sincronia da Esquadra", "Squad Sync", SkillStageRole.HarmonicEcho, "stage_chrono_astrolabe_ring", 0f, 0.02f, 1.05f, 1.10f)
+                });
+
+            AddClone7(ClonePathCatalog.EteCampoEstase, "Campo de Desaceleração", "Deceleration Field", "Caminho do Eterno", SkillUiUxStyle.ChronoAstrolabeDial,
+                "#52E8FF", "#FFD86B", "#D9F7FF", 2.25f,
+                SkillWeatherMode.ChronoRainFreeze, SkillGroundMode.ChronoAstrolabeDial, "stage_chrono_astrolabe_ring", "stage_legendary_chrono_shatter",
+                TemporalDistortionMode.ChronoFreezeStasis, 0.0f, 0.15f, 0.084f, 0.024f, 0.80f, 0.38f, 0.82f, 0.32f,
+                "Estase Temporal · 0.15x", "Temporal Stasis · 0.15x", 10, 1.9f, 0, new[]
+                {
+                    ("Selo da Ampulheta", "Hourglass Seal", SkillStageRole.Ignition, "stage_chrono_astrolabe_ring", -1.2f, 0.04f, 1.15f, 0.68f),
+                    ("Trama de Desaceleração", "Deceleration Grid", SkillStageRole.GroundSeal, "stage_legendary_chrono_shatter", -0.7f, 0.06f, 1.45f, 1.02f),
+                    ("Congelamento das Gotas", "Droplet Freeze", SkillStageRole.AtmosphereShift, "stage_ground_cryo_bloom", -0.2f, 0.07f, 1.75f, 1.18f),
+                    ("Cúpula do Tempo Lento", "Slow-Time Dome", SkillStageRole.VectorCharge, "stage_legendary_chrono_shatter", 0.4f, 0.10f, 2.15f, 1.38f),
+                    ("Paralisia do Instante", "Instant Paralysis", SkillStageRole.ClimaxRupture, "stage_legendary_reality_fracture", 2.4f, 0.22f, 2.75f, 1.60f),
+                    ("Suspensão de Estilhaços", "Shard Suspension", SkillStageRole.AftermathSurge, "stage_chrono_astrolabe_ring", 1.0f, 0.12f, 1.80f, 1.56f),
+                    ("Descongelamento Gradual", "Gradual Thaw", SkillStageRole.HarmonicEcho, "stage_ground_cryo_bloom", 0f, 0.02f, 0.95f, 1.10f)
+                });
+
+            AddClone7(ClonePathCatalog.EteDobraRealidade, "Dobra da Realidade", "Reality Fold", "Caminho do Eterno", SkillUiUxStyle.PhaseGlitchHoloGrid,
+                "#9B62FF", "#48F0FF", "#FFD86B", 2.15f,
+                SkillWeatherMode.BarometricWindVortex, SkillGroundMode.CyberHoloMatrix, "stage_abyssal_prism_rift", "stage_legendary_reality_fracture",
+                TemporalDistortionMode.DimensionalPhaseRift, -0.95f, 0.72f, 0.088f, 0.028f, 0.36f, 0.18f, 0.86f, 0.24f,
+                "Dobra Espacial · Salto", "Spatial Fold · Warp", 9, 1.8f, 5, new[]
+                {
+                    ("Fissura de Dobra", "Fold Fissure", SkillStageRole.Ignition, "stage_abyssal_prism_rift", -1.1f, 0.06f, 1.20f, 0.65f),
+                    ("Grade de Coordenadas", "Coordinate Grid", SkillStageRole.GroundSeal, "stage_cyber_phase_glitch", -0.6f, 0.08f, 1.50f, 0.94f),
+                    ("Inversão da Perspectiva", "Perspective Flip", SkillStageRole.AtmosphereShift, "stage_legendary_reality_fracture", 0.2f, 0.14f, 1.95f, 1.15f),
+                    ("Espelho Dimensional", "Dimensional Mirror", SkillStageRole.VectorCharge, "stage_abyssal_prism_rift", 0.9f, 0.18f, 2.40f, 1.32f),
+                    ("Travessia do Tecido", "Fabric Traversal", SkillStageRole.ClimaxRupture, "stage_legendary_reality_fracture", 3.0f, 0.34f, 3.05f, 1.60f),
+                    ("Onda de Refração", "Refraction Wave", SkillStageRole.AftermathSurge, "stage_cyber_phase_glitch", 1.4f, 0.18f, 1.95f, 1.55f),
+                    ("Costura Espacial", "Spatial Stitch", SkillStageRole.HarmonicEcho, "stage_chrono_astrolabe_ring", 0f, 0.03f, 0.92f, 1.05f)
+                });
+
+            AddClone7(ClonePathCatalog.EteFraturaEspaco, "Fratura do Espaço-Tempo", "Spacetime Fracture", "Caminho do Eterno", SkillUiUxStyle.ChronoAstrolabeDial,
+                "#FFD86B", "#B45EFF", "#48F0FF", 2.35f,
+                SkillWeatherMode.GravityPressureSquall, SkillGroundMode.ChronoAstrolabeDial, "stage_legendary_reality_fracture", "stage_abyssal_prism_rift",
+                TemporalDistortionMode.DimensionalPhaseRift, -1.25f, 0.55f, 0.098f, 0.030f, 0.54f, 0.22f, 0.80f, 0.30f,
+                "Fratura de Vidro Cósmico", "Cosmic Glass Fracture", 12, 2.4f, 6, new[]
+                {
+                    ("Tensão no Continuum", "Continuum Tension", SkillStageRole.Ignition, "stage_chrono_astrolabe_ring", -1.3f, 0.08f, 1.25f, 0.68f),
+                    ("Rachaduras no Chão", "Floor Cracks", SkillStageRole.GroundSeal, "stage_legendary_reality_fracture", -0.8f, 0.12f, 1.60f, 0.98f),
+                    ("Ruptura Prismática", "Prismatic Breach", SkillStageRole.AtmosphereShift, "stage_abyssal_prism_rift", -0.2f, 0.16f, 2.00f, 1.18f),
+                    ("Resonância de Ecos", "Echo Resonance", SkillStageRole.VectorCharge, "stage_legendary_chrono_shatter", 0.7f, 0.22f, 2.50f, 1.38f),
+                    ("Estilhaço Dimensional", "Dimensional Shatter", SkillStageRole.ClimaxRupture, "stage_legendary_reality_fracture", 3.4f, 0.40f, 3.25f, 1.68f),
+                    ("Cascata de Lâminas de Luz", "Light Shard Cascade", SkillStageRole.AftermathSurge, "stage_astral_blade_tempest", 1.7f, 0.24f, 2.15f, 1.66f),
+                    ("Reconstrução do Espaço", "Space Rebuild", SkillStageRole.HarmonicEcho, "stage_chrono_astrolabe_ring", 0f, 0.04f, 0.95f, 1.10f)
+                });
+
+            AddClone7(ClonePathCatalog.EteReversaoQuantica, "Reversão Quântica", "Quantum Rewind", "Caminho do Eterno", SkillUiUxStyle.ChronoAstrolabeDial,
+                "#48F0FF", "#FFD86B", "#E0F8FF", 2.40f,
+                SkillWeatherMode.ChronoRainReverseUpward, SkillGroundMode.ChronoAstrolabeDial, "stage_legendary_chrono_shatter", "stage_chrono_astrolabe_ring",
+                TemporalDistortionMode.TimeRewindReverse, -1.10f, -1.0f, 0.092f, 0.026f, 0.88f, 0.26f, 0.84f, 0.34f,
+                "Tempo Reverso · -1.0x", "Reverse Time · -1.0x", 10, 2.2f, 0, new[]
+                {
+                    ("Parada da Entropia", "Entropy Halt", SkillStageRole.Ignition, "stage_chrono_astrolabe_ring", -1.2f, 0.06f, 1.20f, 0.65f),
+                    ("Engrenagens Invertidas", "Inverted Gears", SkillStageRole.GroundSeal, "stage_legendary_chrono_shatter", -0.7f, 0.09f, 1.55f, 0.96f),
+                    ("Chuva Ascendente", "Upward Rain", SkillStageRole.AtmosphereShift, "stage_weather_celestial_rays", 0.0f, 0.12f, 1.85f, 1.16f),
+                    ("Retorno dos Fragmentos", "Fragment Return", SkillStageRole.VectorCharge, "stage_legendary_reality_fracture", 0.6f, 0.16f, 2.25f, 1.34f),
+                    ("Reversão Quântica", "Quantum Rewind", SkillStageRole.ClimaxRupture, "stage_legendary_chrono_shatter", 2.8f, 0.30f, 3.05f, 1.62f),
+                    ("Restauração de Origem", "Origin Restore", SkillStageRole.AftermathSurge, "stage_harmonic_astral_choir", 1.2f, 0.16f, 1.95f, 1.52f),
+                    ("Reinício do Ciclo", "Cycle Restart", SkillStageRole.HarmonicEcho, "stage_chrono_astrolabe_ring", 0f, 0.03f, 1.00f, 1.08f)
+                });
+
+            AddClone7(ClonePathCatalog.EteJuizoEternidade, "Colapso da Realidade Eterna", "Eternal Reality Collapse", "Caminho do Eterno", SkillUiUxStyle.ChronoAstrolabeDial,
+                "#FFD95A", "#A26BFF", "#48F0FF", 2.75f,
+                SkillWeatherMode.ChronoRainReverseUpward, SkillGroundMode.AntiGravityLevitatingDebris, "stage_legendary_reality_fracture", "stage_legendary_chrono_shatter",
+                TemporalDistortionMode.DimensionalPhaseRift, -1.75f, -0.55f, 0.116f, 0.035f, 0.95f, 0.32f, 0.74f, 0.42f,
+                "Realidade Reescrita · -1.75G", "Reality Rewritten · -1.75G", 18, 3.2f, 6, new[]
+                {
+                    ("Ruptura da Ampulheta Suprema", "Supreme Hourglass Break", SkillStageRole.Ignition, "stage_legendary_chrono_shatter", -1.8f, 0.10f, 1.20f, 0.72f),
+                    ("Astrolábio da Eternidade", "Astrolabe of Eternity", SkillStageRole.GroundSeal, "stage_chrono_astrolabe_ring", -1.2f, 0.14f, 1.65f, 1.06f),
+                    ("Céu Estilhaçado", "Shattered Sky", SkillStageRole.AtmosphereShift, "stage_legendary_reality_fracture", -0.5f, 0.20f, 2.15f, 1.26f),
+                    ("Eclipse do Tempo Zero", "Zero-Time Eclipse", SkillStageRole.VectorCharge, "stage_legendary_celestial_eclipse", 0.6f, 0.28f, 2.75f, 1.48f),
+                    ("Colapso da Realidade Eterna", "Eternal Reality Collapse", SkillStageRole.ClimaxRupture, "stage_legendary_reality_fracture", 4.2f, 0.48f, 3.45f, 1.82f),
+                    ("Singularidade Temporal", "Temporal Singularity", SkillStageRole.AftermathSurge, "stage_legendary_cosmic_singularity", 2.2f, 0.32f, 2.45f, 1.80f),
+                    ("Nova Constante Cósmica", "New Cosmic Constant", SkillStageRole.HarmonicEcho, "stage_harmonic_astral_choir", 0f, 0.05f, 1.05f, 1.16f)
+                });
+
+            // Sincroniza nomes oficiais com ClonePathCatalog sem sobrescrever nossas paletas exclusivas
             ClonePathCatalog.EnsureInitialized();
             foreach (var sk in ClonePathCatalog.AllSkills)
             {
@@ -852,11 +1181,6 @@ namespace PlanetDiscover.Core.Combat
                 p.DisplayNamePt = sk.TitlePt;
                 p.DisplayNameEn = sk.TitleEn;
                 p.OwnerLabelPt = pathDef != null ? pathDef.TitlePt : "Raiz do Clone";
-                if (pathDef != null)
-                {
-                    p.PrimaryHex = pathDef.AccentHex;
-                    p.SecondaryHex = pathDef.SecondaryHex;
-                }
             }
         }
 

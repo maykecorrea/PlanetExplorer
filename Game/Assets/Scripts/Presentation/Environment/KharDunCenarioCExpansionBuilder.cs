@@ -514,13 +514,17 @@ namespace PlanetDiscover.Presentation
             KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(inst, resPath);
 
             bool isCrystalBeetle = KharDunCrabRules.IsCrystalBeetleName(assetId);
+            bool isCrystalBeetleBrood = KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(def.Name)
+                                        || KharDunCrabRules.IsCrystalBeetleBroodSocketOrSpecies(assetId);
             float targetH = def.Category == KharDunCenarioCSocketCategory.MiniBoss
                 ? (isCrystalBeetle
                     ? KharDunCrabRules.CrystalBeetleAlphaHeightMeters
                     : (KharDunCrabRules.IsScarabGeneralName(assetId) ? 2.85f : 3.25f))
-                : (isCrystalBeetle
-                    ? KharDunCrabRules.CrystalBeetleCommonHeightMeters
-                    : (KharDunCrabRules.IsCommonCrabName(assetId) ? 1.55f : 2.15f));
+                : (isCrystalBeetleBrood
+                    ? KharDunCrabRules.CrystalBeetleBroodHeightMeters
+                    : (isCrystalBeetle
+                        ? KharDunCrabRules.CrystalBeetleCommonHeightMeters
+                        : (KharDunCrabRules.IsCommonCrabName(assetId) ? 1.55f : 2.15f)));
             HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(inst.transform, targetH);
 
             if (isCrystalBeetle && def.Category == KharDunCenarioCSocketCategory.MiniBoss)

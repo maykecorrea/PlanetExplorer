@@ -180,181 +180,270 @@ namespace PlanetDiscover.Presentation.UI
             if (w <= 6f || h <= 4f) return;
 
             var p = ctx.painter2D;
-            float bevel = Mathf.Min(10f, h * 0.34f);
+            float bevel = Mathf.Min(12f, h * 0.44f);
+            float fill01 = Mathf.Clamp01(_displayedFill01);
+            float nearLevel01 = Mathf.InverseLerp(0.72f, 1.0f, fill01);
+            float pulseSpeed = Mathf.Lerp(2.4f, 9.5f, nearLevel01);
+            float pulse01 = 0.5f + 0.5f * Mathf.Sin(_animTime * pulseSpeed);
 
-            // 1. Fundo translúcido interno (vidro escuro) com recorte hexagonal chanfrado
+            // 1. Leito interno de vidro obsidiana facetado (caverna onde o cristal cresce da esquerda para a direita)
             DrawChamferedRect(p, 0f, 0f, w, h, bevel);
-            p.fillColor = new Color(0.02f, 0.05f, 0.09f, 0.56f);
+            p.fillColor = new Color(0.015f, 0.032f, 0.068f, 0.88f);
             p.Fill();
 
-            // 2. Preenchimento em gradiente multi-faixa de plasma (#083b5c -> #0d88b5 -> #35e8ff -> #d4ffff)
-            float fillW = Mathf.Clamp(w * _displayedFill01, 0f, w);
+            // Facetas sutis gravadas no vidro vazio + linhas de contenção
+            p.strokeColor = new Color(0.28f, 0.56f, 0.78f, 0.12f);
+            p.lineWidth = 1f;
+            const float bgStep = 28f;
+            for (float bx = bevel; bx < w - bevel; bx += bgStep)
+            {
+                p.BeginPath();
+                p.MoveTo(new Vector2(bx, 1.5f));
+                p.LineTo(new Vector2(Mathf.Min(w - bevel * 0.5f, bx + 11f), h * 0.5f));
+                p.LineTo(new Vector2(bx, h - 1.5f));
+                p.Stroke();
+            }
+
+            float fillW = Mathf.Clamp(w * fill01, 0f, w);
             float consW = Mathf.Clamp(w * _displayedConsolidatedFill01, 0f, fillW);
             bool hasUnconsolidatedBand = (_unconsolidatedXp > 0L) && (fillW - consW > 1.5f);
 
+            // Paleta dinâmica do cristal: muda de cor continuamente conforme cresce rumo ao Level Up!
+            EvaluateCrystalStagePalette(fill01, out Color deepCol, out Color midCol, out Color brightCol, out Color coreCol);
+            if (_levelUpFlash01 > 0.01f)
+            {
+                Color ascGold = new Color(1.00f, 0.90f, 0.42f, 1.0f);
+                deepCol = Color.Lerp(deepCol, new Color(0.95f, 0.68f, 0.12f, 1.0f), _levelUpFlash01 * 0.85f);
+                midCol = Color.Lerp(midCol, ascGold, _levelUpFlash01 * 0.82f);
+                brightCol = Color.Lerp(brightCol, Color.white, _levelUpFlash01 * 0.75f);
+                coreCol = Color.white;
+            }
+            else if (_consolidateFlash01 > 0.01f)
+            {
+                midCol = Color.Lerp(midCol, new Color(1.00f, 0.88f, 0.42f, 1.0f), _consolidateFlash01 * 0.55f);
+                brightCol = Color.Lerp(brightCol, new Color(1.00f, 0.98f, 0.80f, 1.0f), _consolidateFlash01 * 0.55f);
+            }
+            if (_impactFlash01 > 0.01f)
+            {
+                midCol = Color.Lerp(midCol, brightCol, _impactFlash01 * 0.45f);
+                brightCol = Color.Lerp(brightCol, Color.white, _impactFlash01 * 0.35f);
+            }
+
             if (fillW > 2f)
             {
-                const int segs = 12;
-                float segW = fillW / segs;
-                for (int i = 0; i < segs; i++)
+                float tipLen = Mathf.Clamp(Mathf.Min(fillW * 0.42f, h * 0.82f), 2f, 24f);
+                float bodyEnd = Mathf.Max(0f, fillW - tipLen);
+                float midY = h * 0.5f;
+
+                // 2. Halo interno suave na base do cristal crescendo (intensifica perto do Level Up!)
+                DrawCrystalBodyPolygon(p, 0f, fillW, h, bevel, tipLen);
+                Color auraCol = new Color(midCol.r, midCol.g, midCol.b, 0.32f + nearLevel01 * 0.25f * pulse01 + _impactFlash01 * 0.20f);
+                p.fillColor = auraCol;
+                p.Fill();
+
+                // 3. Corpo principal do cristal: prisma lapidado em 3 planos (chanfro superior luminoso, núcleo radiante, chanfro inferior profundo)
+                float topFacetH = h * 0.27f;
+                float botFacetY = h * 0.63f;
+
+                // Constrói o polígono contínuo com ponta em lança (spearhead) sem serrilhado repetitivo
+                void DrawPrismSlice(float x0, float x1, float yTop, float yBot)
                 {
-                    float x0 = i * segW;
-                    float x1 = (i == segs - 1) ? fillW : (x0 + segW + 0.6f);
-                    float u = (i + 0.5f) / segs;
-                    float midX = (x0 + x1) * 0.5f;
-
-                    Color c = EvaluatePlasmaGradient(u);
-                    if (_levelUpFlash01 > 0.01f)
-                        c = Color.Lerp(c, new Color(1.00f, 0.86f, 0.32f, 0.98f), _levelUpFlash01 * 0.72f);
-                    if (_consolidateFlash01 > 0.01f)
-                        c = Color.Lerp(c, new Color(1.00f, 0.88f, 0.44f, 0.98f), _consolidateFlash01 * 0.62f);
-                    if (_impactFlash01 > 0.01f)
-                        c = Color.Lerp(c, Color.white, _impactFlash01 * 0.28f);
-
-                    // Faixa de XP ainda NÃO consolidado: efeito levemente escuro / sombreado
-                    if (hasUnconsolidatedBand && midX > consW)
-                        c = Color.Lerp(c * 0.52f, new Color(0.06f, 0.13f, 0.23f, 0.96f), 0.36f);
-
-                    float leftBevel = i == 0 ? Mathf.Min(bevel, (x1 - x0) * 0.85f) : 0f;
-                    float rightBevel = (i == segs - 1 && fillW >= w - 1f) ? Mathf.Min(bevel, (x1 - x0) * 0.85f) : 0f;
-                    DrawSegmentChamfered(p, x0, 0f, x1, h, leftBevel, rightBevel);
-                    p.fillColor = c;
+                    if (x1 <= x0 + 0.4f) return;
+                    float yMid = h * 0.5f;
+                    float tL = x0 > bodyEnd ? Mathf.Clamp01((x0 - bodyEnd) / Mathf.Max(1f, tipLen)) : 0f;
+                    float tR = x1 > bodyEnd ? Mathf.Clamp01((x1 - bodyEnd) / Mathf.Max(1f, tipLen)) : 0f;
+                    float yTL = Mathf.Lerp(yTop, yMid, tL);
+                    float yBL = Mathf.Lerp(yBot, yMid, tL);
+                    float yTR = Mathf.Lerp(yTop, yMid, tR);
+                    float yBR = Mathf.Lerp(yBot, yMid, tR);
+                    if (yBL - yTL < 0.2f && yBR - yTR < 0.2f) return;
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(x0, yTL));
+                    p.LineTo(new Vector2(x1, yTR));
+                    p.LineTo(new Vector2(x1, yBR));
+                    p.LineTo(new Vector2(x0, yBL));
+                    p.ClosePath();
                     p.Fill();
                 }
 
-                // 2B. Véu sombreado suave + hachura diagonal sutil exatamente sobre o trecho NÃO consolidado (consW .. fillW)
-                if (hasUnconsolidatedBand)
+                // Divide o comprimento crescido em duas bandas (salvo luminoso vs. pendente escurecido)
+                float savedEnd = hasUnconsolidatedBand ? Mathf.Clamp(consW, 0f, fillW) : fillW;
+                if (savedEnd > 0.5f)
                 {
-                    float ux0 = Mathf.Max(bevel * 0.35f, consW);
-                    float uRightBevel = fillW >= w - 1f ? Mathf.Min(bevel, (fillW - ux0) * 0.85f) : 0f;
-                    float uLeftBevel = ux0 <= bevel * 0.5f ? Mathf.Min(bevel, (fillW - ux0) * 0.85f) : 0f;
-                    DrawSegmentChamfered(p, ux0, 0f, fillW, h, uLeftBevel, uRightBevel);
-                    p.fillColor = new Color(0.02f, 0.05f, 0.11f, 0.38f);
+                    // Chanfro superior iluminado
+                    p.fillColor = Color.Lerp(brightCol, coreCol, 0.28f + 0.24f * nearLevel01 * pulse01);
+                    DrawPrismSlice(0f, savedEnd, 1.0f, topFacetH);
+                    // Coração cristalino central
+                    p.fillColor = Color.Lerp(midCol, brightCol, 0.44f);
+                    DrawPrismSlice(0f, savedEnd, topFacetH - 0.3f, botFacetY + 0.3f);
+                    // Chanfro inferior profundo
+                    p.fillColor = Color.Lerp(deepCol, midCol, 0.34f);
+                    DrawPrismSlice(0f, savedEnd, botFacetY, h - 1.0f);
+                }
+                if (hasUnconsolidatedBand && fillW > savedEnd + 0.5f)
+                {
+                    Color rBright = Color.Lerp(brightCol * 0.45f, new Color(0.14f, 0.24f, 0.38f, 0.94f), 0.38f);
+                    Color rMid = Color.Lerp(midCol * 0.42f, new Color(0.08f, 0.14f, 0.24f, 0.95f), 0.44f);
+                    Color rDeep = Color.Lerp(deepCol * 0.38f, new Color(0.04f, 0.08f, 0.15f, 0.96f), 0.48f);
+                    p.fillColor = rBright;
+                    DrawPrismSlice(savedEnd, fillW, 1.0f, topFacetH);
+                    p.fillColor = rMid;
+                    DrawPrismSlice(savedEnd, fillW, topFacetH - 0.3f, botFacetY + 0.3f);
+                    p.fillColor = rDeep;
+                    DrawPrismSlice(savedEnd, fillW, botFacetY, h - 1.0f);
+                }
+
+                // 3A. Cortes diagonais orgânicos de refração cristalina (facetas translúcidas de larguras variadas)
+                float[] cutStarts = { 0f, 36f, 82f, 126f, 176f, 218f, 272f, 318f, 360f };
+                float[] cutEnds = { 48f, 94f, 138f, 188f, 232f, 286f, 332f, 376f, 420f };
+                float[] cutAlphas = { 0.14f, 0.07f, 0.18f, 0.06f, 0.16f, 0.09f, 0.19f, 0.08f, 0.15f };
+                float cutLimit = Mathf.Min(bodyEnd, hasUnconsolidatedBand ? savedEnd : bodyEnd);
+                for (int c = 0; c < cutStarts.Length; c++)
+                {
+                    if (cutStarts[c] >= cutLimit) break;
+                    float xe = Mathf.Min(cutEnds[c], cutLimit);
+                    if (xe - cutStarts[c] < 8f) continue;
+                    const float skew = 9f;
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(cutStarts[c] + skew, 1.5f));
+                    p.LineTo(new Vector2(xe + skew * 0.4f, 1.5f));
+                    p.LineTo(new Vector2(xe - skew * 0.5f, h - 1.5f));
+                    p.LineTo(new Vector2(cutStarts[c] - skew * 0.2f, h - 1.5f));
+                    p.ClosePath();
+                    p.fillColor = new Color(coreCol.r, coreCol.g, coreCol.b, cutAlphas[c] + nearLevel01 * 0.06f * pulse01);
                     p.Fill();
 
-                    float darkStripeSpacing = 14f;
-                    float darkStripeWidth = 4.5f;
-                    float darkSlant = h * 0.65f;
-                    float darkScroll = (_animTime * 16f) % darkStripeSpacing;
-                    p.fillColor = new Color(0.01f, 0.02f, 0.06f, 0.32f);
-                    for (float sx = ux0 - darkSlant - darkStripeSpacing + darkScroll; sx < fillW + darkSlant; sx += darkStripeSpacing)
-                    {
-                        float topX0 = Mathf.Clamp(sx, ux0, fillW);
-                        float topX1 = Mathf.Clamp(sx + darkStripeWidth, ux0, fillW);
-                        float botX0 = Mathf.Clamp(sx - darkSlant, ux0, fillW);
-                        float botX1 = Mathf.Clamp(sx + darkStripeWidth - darkSlant, ux0, fillW);
-                        if (topX1 - topX0 < 0.8f && botX1 - botX0 < 0.8f) continue;
-
-                        p.BeginPath();
-                        p.MoveTo(new Vector2(topX0, 1f));
-                        p.LineTo(new Vector2(topX1, 1f));
-                        p.LineTo(new Vector2(botX1, h - 1f));
-                        p.LineTo(new Vector2(botX0, h - 1f));
-                        p.ClosePath();
-                        p.Fill();
-                    }
+                    p.strokeColor = new Color(coreCol.r, coreCol.g, coreCol.b, 0.24f + nearLevel01 * 0.10f);
+                    p.lineWidth = 1f;
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(xe + skew * 0.4f, 1.5f));
+                    p.LineTo(new Vector2(xe - skew * 0.5f, h - 1.5f));
+                    p.Stroke();
                 }
 
-                // 3. Faixas diagonais de plasma (-55°) correndo continuamente dentro da faixa consolidada
-                float brightEnd = hasUnconsolidatedBand ? consW : fillW;
-                if (brightEnd > 3f)
+                // Arestas horizontais sutis entre os 3 planos do cristal
+                float creaseTopEnd = bodyEnd + tipLen * 0.46f;
+                float creaseBotEnd = bodyEnd + tipLen * 0.58f;
+                p.lineWidth = 1f;
+                p.strokeColor = new Color(coreCol.r, coreCol.g, coreCol.b, hasUnconsolidatedBand ? 0.24f : 0.44f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(bevel * 0.45f, topFacetH));
+                p.LineTo(new Vector2(creaseTopEnd, topFacetH));
+                p.Stroke();
+
+                p.strokeColor = new Color(deepCol.r, deepCol.g, deepCol.b, 0.42f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(bevel * 0.45f, botFacetY));
+                p.LineTo(new Vector2(creaseBotEnd, botFacetY));
+                p.Stroke();
+
+                // 3B. Núcleo incandescente central (veio vivo de energia percorrendo o cristal)
+                float coreEnd = hasUnconsolidatedBand ? Mathf.Max(0f, consW) : fillW;
+                if (coreEnd > bevel)
                 {
-                    float stripeSpacing = 22f;
-                    float stripeWidth = 7.5f;
-                    float slant = h * 0.72f;
-                    float scroll = (_animTime * 48f) % stripeSpacing;
-                    p.fillColor = new Color(0.86f, 0.99f, 1.00f, 0.22f + _impactFlash01 * 0.14f);
-
-                    for (float sx = -slant - stripeSpacing + scroll; sx < brightEnd + slant; sx += stripeSpacing)
-                    {
-                        float topX0 = Mathf.Clamp(sx, bevel * 0.45f, brightEnd);
-                        float topX1 = Mathf.Clamp(sx + stripeWidth, bevel * 0.45f, brightEnd);
-                        float botX0 = Mathf.Clamp(sx - slant, bevel * 0.45f, brightEnd);
-                        float botX1 = Mathf.Clamp(sx + stripeWidth - slant, bevel * 0.45f, brightEnd);
-                        if (topX1 - topX0 < 0.8f && botX1 - botX0 < 0.8f) continue;
-
-                        p.BeginPath();
-                        p.MoveTo(new Vector2(topX0, 1f));
-                        p.LineTo(new Vector2(topX1, 1f));
-                        p.LineTo(new Vector2(botX1, h - 1f));
-                        p.LineTo(new Vector2(botX0, h - 1f));
-                        p.ClosePath();
-                        p.Fill();
-                    }
+                    float coreH = Mathf.Lerp(3.0f, 5.8f, fill01);
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(bevel * 0.45f, midY - coreH * 0.5f));
+                    p.LineTo(new Vector2(Mathf.Max(bevel * 0.45f, coreEnd - tipLen * 0.3f), midY - coreH * 0.38f));
+                    p.LineTo(new Vector2(coreEnd, midY));
+                    p.LineTo(new Vector2(Mathf.Max(bevel * 0.45f, coreEnd - tipLen * 0.3f), midY + coreH * 0.38f));
+                    p.LineTo(new Vector2(bevel * 0.45f, midY + coreH * 0.5f));
+                    p.ClosePath();
+                    p.fillColor = new Color(coreCol.r, coreCol.g, coreCol.b, 0.42f + 0.28f * pulse01 * (0.35f + 0.65f * fill01) + _impactFlash01 * 0.25f);
+                    p.Fill();
                 }
 
-                // 4. Onda de energia viajante (sweep brilhante contínuo)
-                float sweepCenter = ((_animTime * 0.78f) % 1.35f - 0.15f) * fillW;
-                float sweepHalf = Mathf.Max(22f, w * 0.10f);
-                float sw0 = Mathf.Clamp(sweepCenter - sweepHalf, bevel * 0.5f, fillW);
-                float sw1 = Mathf.Clamp(sweepCenter + sweepHalf, bevel * 0.5f, fillW);
+                // 4. Onda prismática viajante (luz refratada deslizando do cristal esquerdo até a ponta)
+                float sweepCenter = ((_animTime * Mathf.Lerp(0.45f, 1.05f, fill01)) % 1.35f - 0.15f) * fillW;
+                float sweepHalf = Mathf.Max(18f, w * 0.085f);
+                float sw0 = Mathf.Clamp(sweepCenter - sweepHalf, bevel * 0.4f, bodyEnd > 2f ? bodyEnd : fillW);
+                float sw1 = Mathf.Clamp(sweepCenter + sweepHalf, bevel * 0.4f, fillW);
                 if (sw1 > sw0 + 2f)
                 {
                     p.BeginPath();
-                    p.MoveTo(new Vector2(sw0, 1f));
-                    p.LineTo(new Vector2(sw1, 1f));
-                    p.LineTo(new Vector2(sw1, h - 1f));
-                    p.LineTo(new Vector2(sw0, h - 1f));
+                    p.MoveTo(new Vector2(sw0 + 4f, 1.5f));
+                    p.LineTo(new Vector2(sw1 + 4f, 1.5f));
+                    p.LineTo(new Vector2(sw1 - 4f, h - 1.5f));
+                    p.LineTo(new Vector2(sw0 - 4f, h - 1.5f));
                     p.ClosePath();
-                    p.fillColor = new Color(0.92f, 1.00f, 1.00f, hasUnconsolidatedBand && sw0 > consW ? 0.08f : 0.18f);
+                    p.fillColor = new Color(coreCol.r, coreCol.g, coreCol.b, hasUnconsolidatedBand && sw0 > consW ? 0.10f : (0.20f + 0.16f * _impactFlash01 + 0.14f * nearLevel01));
                     p.Fill();
                 }
 
-                // 5. Reflexo vítreo superior (highlight de tubo pressurizado)
-                float hlEnd = Mathf.Max(bevel, fillW - 2f);
-                p.BeginPath();
-                p.MoveTo(new Vector2(bevel * 0.75f, 1.5f));
-                p.LineTo(new Vector2(hlEnd, 1.5f));
-                p.LineTo(new Vector2(hlEnd, h * 0.34f));
-                p.LineTo(new Vector2(bevel * 0.45f, h * 0.34f));
-                p.ClosePath();
-                p.fillColor = new Color(1.00f, 1.00f, 1.00f, 0.20f);
-                p.Fill();
-
-                // 5B. Fronteira dourada de Checkpoint entre XP consolidado (salvo) e XP pendente (escuro)
+                // 5. Fronteira dourada de Checkpoint entre cristal salvo e XP pendente
                 if (hasUnconsolidatedBand && consW > 2f && consW < fillW - 2f)
                 {
                     p.BeginPath();
-                    p.MoveTo(new Vector2(consW - 1.2f, 1f));
-                    p.LineTo(new Vector2(consW + 1.2f, 1f));
-                    p.LineTo(new Vector2(consW + 1.2f, h - 1f));
-                    p.LineTo(new Vector2(consW - 1.2f, h - 1f));
+                    p.MoveTo(new Vector2(consW - 1.3f, 1f));
+                    p.LineTo(new Vector2(consW + 1.3f, 1f));
+                    p.LineTo(new Vector2(consW + 1.3f, h - 1f));
+                    p.LineTo(new Vector2(consW - 1.3f, h - 1f));
                     p.ClosePath();
-                    p.fillColor = new Color(1.00f, 0.84f, 0.36f, 0.90f);
+                    p.fillColor = new Color(1.00f, 0.86f, 0.36f, 0.94f);
                     p.Fill();
                 }
 
-                // 6. Centelha incandescente na ponta direita onde a barra termina!
-                float sparkX = Mathf.Clamp(fillW, bevel * 0.8f, w - 3f);
-                float pulse = 0.85f + Mathf.Sin(_animTime * 16f) * 0.15f;
-                p.BeginPath();
-                p.Arc(new Vector2(sparkX, h * 0.5f), h * 0.52f * pulse, Angle.Degrees(0f), Angle.Degrees(360f));
-                p.ClosePath();
-                p.fillColor = hasUnconsolidatedBand
-                    ? new Color(0.42f, 0.68f, 0.88f, 0.36f)
-                    : new Color(0.26f, 0.96f, 1.00f, 0.48f);
-                p.Fill();
+                // 6. Ponta em lança de cristal (spearhead) + halo pulsante quando o cristal avança!
+                float sparkX = Mathf.Clamp(fillW, bevel * 0.7f, w - 2f);
+                if (!hasUnconsolidatedBand)
+                {
+                    // Halo radial na ponta crescendo
+                    p.BeginPath();
+                    p.Arc(new Vector2(sparkX, midY), h * (0.44f + 0.24f * pulse01 + 0.22f * nearLevel01), Angle.Degrees(0f), Angle.Degrees(360f));
+                    p.ClosePath();
+                    p.fillColor = new Color(brightCol.r, brightCol.g, brightCol.b, 0.34f + 0.26f * pulse01 * (0.4f + 0.6f * nearLevel01));
+                    p.Fill();
 
-                p.BeginPath();
-                p.MoveTo(new Vector2(Mathf.Max(0f, sparkX - 2.6f), 1.5f));
-                p.LineTo(new Vector2(Mathf.Min(w, sparkX + 2.0f), 1.5f));
-                p.LineTo(new Vector2(Mathf.Min(w, sparkX + 2.0f), h - 1.5f));
-                p.LineTo(new Vector2(Mathf.Max(0f, sparkX - 2.6f), h - 1.5f));
-                p.ClosePath();
-                p.fillColor = hasUnconsolidatedBand
-                    ? new Color(0.76f, 0.88f, 0.98f, 0.82f)
-                    : new Color(0.96f, 1.00f, 1.00f, 0.95f);
-                p.Fill();
+                    // Losango-estrela lapidado na ponta
+                    float tipR = Mathf.Lerp(5.5f, 9.5f, fill01) * (0.90f + 0.18f * pulse01);
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(sparkX, midY - tipR));
+                    p.LineTo(new Vector2(Mathf.Min(w, sparkX + tipR * 0.85f), midY));
+                    p.LineTo(new Vector2(sparkX, midY + tipR));
+                    p.LineTo(new Vector2(Mathf.Max(0f, sparkX - tipR * 0.65f), midY));
+                    p.ClosePath();
+                    p.fillColor = Color.Lerp(brightCol, coreCol, 0.72f);
+                    p.Fill();
+                }
+
+                // 7. Centelhas internas em formato de mini-diamante flutuando dentro do cristal crescido
+                const int motes = 6;
+                for (int m = 0; m < motes; m++)
+                {
+                    float speed = 0.14f + (m % 3) * 0.06f + nearLevel01 * 0.18f;
+                    float frac = Mathf.Repeat((_animTime * speed) + m * 0.173f, 1f);
+                    float mx = Mathf.Lerp(bevel * 0.5f, Mathf.Max(bevel, coreEnd - 4f), frac);
+                    if (mx > coreEnd - 2f) continue;
+                    float my = midY + Mathf.Sin(_animTime * 2.8f + m * 1.9f) * (h * 0.26f);
+                    float ms = (1.6f + (m % 2) * 0.9f) * (0.7f + 0.6f * Mathf.Sin(_animTime * 5.0f + m * 2.3f));
+                    if (ms < 0.7f) continue;
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(mx, my - ms));
+                    p.LineTo(new Vector2(mx + ms * 0.8f, my));
+                    p.LineTo(new Vector2(mx, my + ms));
+                    p.LineTo(new Vector2(mx - ms * 0.8f, my));
+                    p.ClosePath();
+                    p.fillColor = new Color(coreCol.r, coreCol.g, coreCol.b, 0.55f + nearLevel01 * 0.35f);
+                    p.Fill();
+                }
+
+                // 8. Contorno sutil luminoso ao redor da massa de cristal (fica incandescente perto do Level Up!)
+                DrawCrystalBodyPolygon(p, 0f, fillW, h, bevel, tipLen);
+                p.strokeColor = hasUnconsolidatedBand
+                    ? new Color(0.56f, 0.76f, 0.94f, 0.42f)
+                    : Color.Lerp(brightCol, coreCol, 0.45f + 0.35f * nearLevel01 * pulse01);
+                p.lineWidth = 1.25f + nearLevel01 * 0.55f;
+                p.Stroke();
             }
 
-            // 7. Marcações de escala sutis sobre o vidro (mantém leitura técnica AAA)
-            p.strokeColor = new Color(0.46f, 0.94f, 1.00f, 0.22f);
+            // 9. Marcações de escala sutis no leito (10%..90%)
+            p.strokeColor = Color.Lerp(new Color(0.46f, 0.94f, 1.00f, 0.20f), new Color(1.00f, 0.88f, 0.44f, 0.34f), nearLevel01);
             p.lineWidth = 1f;
             const int ticks = 10;
             for (int t = 1; t < ticks; t++)
             {
                 float tx = w * (t / (float)ticks);
-                float tickLen = (t == 5) ? h * 0.28f : h * 0.16f;
+                float tickLen = (t == 5) ? h * 0.24f : h * 0.14f;
                 p.BeginPath();
                 p.MoveTo(new Vector2(tx, 1f));
                 p.LineTo(new Vector2(tx, 1f + tickLen));
@@ -364,16 +453,75 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        private static Color EvaluatePlasmaGradient(float u)
+        /// <summary>
+        /// Evolução cromática oficial do cristal de XP conforme ele cresce de 0% até o Level Up (100%):
+        /// Safira (0%) → Ciano-Esmeralda (28%) → Ametista Astral (56%) → Âmbar Solar (80%) → Ouro-Diamante (100%).
+        /// </summary>
+        public static void EvaluateCrystalStagePalette(
+            float progress01,
+            out Color deepCol,
+            out Color midCol,
+            out Color brightCol,
+            out Color coreCol)
         {
-            Color c0 = new Color(0.031f, 0.231f, 0.361f, 0.96f); // #083b5c
-            Color c1 = new Color(0.051f, 0.533f, 0.710f, 0.98f); // #0d88b5
-            Color c2 = new Color(0.208f, 0.910f, 1.000f, 0.99f); // #35e8ff
-            Color c3 = new Color(0.831f, 1.000f, 1.000f, 1.00f); // #d4ffff
+            float t = Mathf.Clamp01(progress01);
 
-            if (u < 0.42f) return Color.Lerp(c0, c1, u / 0.42f);
-            if (u < 0.85f) return Color.Lerp(c1, c2, (u - 0.42f) / 0.43f);
-            return Color.Lerp(c2, c3, (u - 0.85f) / 0.15f);
+            Color[] deepStops =
+            {
+                new Color(0.07f, 0.20f, 0.56f, 0.96f), // Safira
+                new Color(0.04f, 0.40f, 0.44f, 0.97f), // Ciano-Esmeralda
+                new Color(0.32f, 0.09f, 0.58f, 0.97f), // Ametista
+                new Color(0.62f, 0.22f, 0.04f, 0.98f), // Âmbar
+                new Color(0.84f, 0.52f, 0.05f, 0.99f)  // Ouro-Diamante
+            };
+            Color[] midStops =
+            {
+                new Color(0.15f, 0.58f, 0.98f, 0.98f),
+                new Color(0.10f, 0.86f, 0.64f, 0.98f),
+                new Color(0.70f, 0.28f, 1.00f, 0.98f),
+                new Color(1.00f, 0.56f, 0.12f, 0.99f),
+                new Color(1.00f, 0.84f, 0.24f, 1.00f)
+            };
+            Color[] brightStops =
+            {
+                new Color(0.58f, 0.92f, 1.00f, 1.00f),
+                new Color(0.58f, 1.00f, 0.86f, 1.00f),
+                new Color(0.92f, 0.66f, 1.00f, 1.00f),
+                new Color(1.00f, 0.86f, 0.38f, 1.00f),
+                new Color(1.00f, 0.96f, 0.72f, 1.00f)
+            };
+            Color[] coreStops =
+            {
+                new Color(0.90f, 0.98f, 1.00f, 1.00f),
+                new Color(0.92f, 1.00f, 0.97f, 1.00f),
+                new Color(0.99f, 0.94f, 1.00f, 1.00f),
+                new Color(1.00f, 0.97f, 0.84f, 1.00f),
+                new Color(1.00f, 1.00f, 1.00f, 1.00f)
+            };
+
+            float[] pos = { 0.00f, 0.28f, 0.56f, 0.80f, 1.00f };
+            int seg = 0;
+            while (seg < pos.Length - 2 && t > pos[seg + 1]) seg++;
+            float u = Mathf.InverseLerp(pos[seg], pos[seg + 1], t);
+
+            deepCol = Color.Lerp(deepStops[seg], deepStops[seg + 1], u);
+            midCol = Color.Lerp(midStops[seg], midStops[seg + 1], u);
+            brightCol = Color.Lerp(brightStops[seg], brightStops[seg + 1], u);
+            coreCol = Color.Lerp(coreStops[seg], coreStops[seg + 1], u);
+        }
+
+        private static void DrawCrystalBodyPolygon(Painter2D p, float x0, float fillW, float h, float bevel, float tipLen)
+        {
+            float leftBev = Mathf.Min(bevel, fillW * 0.6f);
+            float bodyEnd = Mathf.Max(x0 + leftBev, fillW - tipLen);
+            p.BeginPath();
+            p.MoveTo(new Vector2(x0 + leftBev, 1f));
+            p.LineTo(new Vector2(bodyEnd, 1f));
+            p.LineTo(new Vector2(fillW, h * 0.5f));
+            p.LineTo(new Vector2(bodyEnd, h - 1f));
+            p.LineTo(new Vector2(x0 + leftBev, h - 1f));
+            p.LineTo(new Vector2(x0, h * 0.5f));
+            p.ClosePath();
         }
 
         private static void DrawChamferedRect(Painter2D p, float x, float y, float w, float h, float bevel)
@@ -387,32 +535,20 @@ namespace PlanetDiscover.Presentation.UI
             p.LineTo(new Vector2(x, y + h * 0.5f));
             p.ClosePath();
         }
-
-        private static void DrawSegmentChamfered(Painter2D p, float x0, float y, float x1, float h, float leftBevel, float rightBevel)
-        {
-            p.BeginPath();
-            p.MoveTo(new Vector2(x0 + leftBevel, y));
-            p.LineTo(new Vector2(x1 - rightBevel, y));
-            if (rightBevel > 0.1f)
-                p.LineTo(new Vector2(x1, y + h * 0.5f));
-            p.LineTo(new Vector2(x1 - rightBevel, y + h));
-            p.LineTo(new Vector2(x0 + leftBevel, y + h));
-            if (leftBevel > 0.1f)
-                p.LineTo(new Vector2(x0, y + h * 0.5f));
-            p.ClosePath();
-        }
     }
 
     /// <summary>
-    /// Controlador AAA do Banner Superior de Abate/Alerta + Barra de XP em Plasma Permanente no Canto Inferior Esquerdo
-    /// (logo abaixo do Chat, simétrica ao dock central de skills da nave) + Popups Flutuantes Agrupados
-    /// (zero sobreposição, 100% pooled e responsivo em 1080p / 1440p / 4K).
+    /// Controlador AAA do Banner Superior de Abate/Alerta + Barra de XP em Cristal Crescente (canto superior esquerdo,
+    /// com moldura matching da nave <c>hud_space_xp_crystal_frame.png</c> e cristal que evolui de cor até o Level Up)
+    /// + Popups Flutuantes Agrupados (zero sobreposição, 100% pooled e responsivo em 1080p / 1440p / 4K).
     /// </summary>
     public sealed class SpaceHardcoreKillHudView
     {
         public const string StyleSheetResourcePath = "UI/SpaceHardcoreKillHud";
         public const string FrameTextureResourcePath = "Textures/UI/SpaceCombat/kill_xp_modal_frame";
         public const string XpBarBezelTextureResourcePath = "Textures/UI/SpaceCombat/hud_frame_space_bar_bezel";
+        public const string XpCrystalFrameTextureResourcePath = "Textures/UI/SpaceCombat/hud_space_xp_crystal_frame";
+        private const float XpCrystalFrameAspectRatio = 1024f / 189f;
 
         // Recorte exato do painel superior blindado de kill_xp_modal_frame.png (1024x438 -> Y=62..252, altura 190px)
         private const float TopBannerCropTopFraction = 62f / 438f;
@@ -420,10 +556,11 @@ namespace PlanetDiscover.Presentation.UI
         private const float TopBannerAspectRatio = 1024f / 190f;
 
         public const float XpDockLeftMarginPx = 16f;
+        public const float XpDockTopMarginPx = 8f;
         public const float XpDockBottomMarginPx = 14f;
-        public const float XpDockHeightPx = 64f;
+        public const float XpDockHeightPx = 104f;
         public const float XpDockMinWidthPx = 200f;
-        public const float XpDockMaxWidthPx = 540f;
+        public const float XpDockMaxWidthPx = 560f;
 
         private const float ModalAutoHideSeconds = 2.60f;
         private const float ModalFadeOutSeconds = 0.55f;
@@ -494,7 +631,14 @@ namespace PlanetDiscover.Presentation.UI
         public StyleSheet LoadedStyleSheet { get; }
         public Texture2D LoadedFrameTexture { get; }
         public Texture2D LoadedXpBarBezelTexture { get; }
+        public Texture2D LoadedXpCrystalFrameTexture { get; }
         public VisualElement XpBottomLeftDock => _xpBottomDock;
+        public VisualElement XpTopLeftDock => _xpBottomDock;
+        public bool IsXpBarDockedTopLeft =>
+            _xpBottomDock != null
+            && _xpBottomDock.parent != null
+            && _xpBottomDock.parent != _hudModal
+            && _xpBottomDock.ClassListContains("space-xp-dock--top-left");
         public bool IsXpBarDockedBottomLeft =>
             _xpBottomDock != null
             && _xpBottomDock.parent != null
@@ -520,9 +664,16 @@ namespace PlanetDiscover.Presentation.UI
         public static float ComputeBottomLeftXpWidth(float panelWidth)
         {
             if (float.IsNaN(panelWidth) || panelWidth <= 10f) panelWidth = 1920f;
-            // Dock central de skills da nave tem 780px (meia-largura = 390px); garante 16px na borda esquerda e 16px de respiro antes das skills.
             float avail = panelWidth * 0.5f - 390f - XpDockLeftMarginPx - 16f;
             return Mathf.Clamp(Mathf.Round(avail), XpDockMinWidthPx, XpDockMaxWidthPx);
+        }
+
+        public static float ComputeTopLeftXpWidth(float panelWidth)
+        {
+            if (float.IsNaN(panelWidth) || panelWidth <= 10f) panelWidth = 1920f;
+            // Canto superior esquerdo: mantém folga segura antes do Banner Central de Abates (largura máx 400px -> meia 200px) e dos atalhos direitos.
+            float avail = panelWidth * 0.5f - 220f - XpDockLeftMarginPx;
+            return Mathf.Clamp(Mathf.Round(avail), 320f, XpDockMaxWidthPx);
         }
 
         public SpaceHardcoreKillHudView(VisualElement containerRoot)
@@ -535,6 +686,7 @@ namespace PlanetDiscover.Presentation.UI
 
             LoadedFrameTexture = Resources.Load<Texture2D>(FrameTextureResourcePath);
             LoadedXpBarBezelTexture = Resources.Load<Texture2D>(XpBarBezelTextureResourcePath);
+            LoadedXpCrystalFrameTexture = Resources.Load<Texture2D>(XpCrystalFrameTextureResourcePath);
 
             // Camada de popups flutuantes agrupados (abaixo do banner superior, acima do 3D)
             _floatLayer = new VisualElement { name = "SpaceHardcoreKillFloatLayer" };
@@ -621,38 +773,31 @@ namespace PlanetDiscover.Presentation.UI
             _critBadgeLbl.style.display = DisplayStyle.None;
             rewardSlot.Add(_critBadgeLbl);
 
-            // BARRA DE XP PERMANENTE NO CANTO INFERIOR ESQUERDO (exatamente abaixo do Chat!)
-            _xpBottomDock = new VisualElement { name = "SpaceXpBottomLeftDock" };
+            // BARRA DE XP PERMANENTE EM CRISTAL CRESCENTE NO CANTO SUPERIOR ESQUERDO (mesma estética obsidiana-ouro-ciano da nave!)
+            float initW = ComputeTopLeftXpWidth(1920f);
+            float initH = Mathf.Round(initW / XpCrystalFrameAspectRatio);
+            _xpBottomDock = new VisualElement { name = "SpaceXpTopLeftCrystalDock" };
             _xpBottomDock.pickingMode = PickingMode.Ignore;
             _xpBottomDock.AddToClassList("space-xp-dock");
+            _xpBottomDock.AddToClassList("space-xp-dock--top-left");
             _xpBottomDock.style.left = XpDockLeftMarginPx;
-            _xpBottomDock.style.bottom = XpDockBottomMarginPx;
-            _xpBottomDock.style.width = ComputeBottomLeftXpWidth(1920f);
+            _xpBottomDock.style.top = XpDockTopMarginPx;
+            _xpBottomDock.style.bottom = StyleKeyword.Auto;
+            _xpBottomDock.style.width = initW;
+            _xpBottomDock.style.height = initH;
             containerRoot.Add(_xpBottomDock);
 
-            var xpHeader = new VisualElement { name = "SpaceXpBottomLeftHeader" };
-            xpHeader.pickingMode = PickingMode.Ignore;
-            xpHeader.AddToClassList("space-xp-dock__header");
-            _xpBottomDock.Add(xpHeader);
-
-            _xpHeaderLbl = new Label("✦ NV. 1 · EXP");
-            _xpHeaderLbl.pickingMode = PickingMode.Ignore;
-            _xpHeaderLbl.AddToClassList("space-xp-dock__title");
-            xpHeader.Add(_xpHeaderLbl);
-
-            _xpDeltaLbl = new Label("0%");
-            _xpDeltaLbl.pickingMode = PickingMode.Ignore;
-            _xpDeltaLbl.AddToClassList("kill-hud__xp-delta");
-            xpHeader.Add(_xpDeltaLbl);
-
-            var xpShell = new VisualElement { name = "SpaceXpBottomLeftShell" };
+            var xpShell = new VisualElement { name = "SpaceXpTopLeftShell" };
             xpShell.pickingMode = PickingMode.Ignore;
             xpShell.AddToClassList("space-xp-dock__shell");
+            xpShell.AddToClassList("space-xp-dock__shell--crystal");
             _xpBottomDock.Add(xpShell);
 
+            // Câmara encaixada atrás do recorte vazado exato da moldura hud_space_xp_crystal_frame.png
             var xpChamber = new VisualElement { name = "KillHudXpTrack" };
             xpChamber.pickingMode = PickingMode.Ignore;
             xpChamber.AddToClassList("space-xp-dock__chamber");
+            xpChamber.AddToClassList("space-xp-dock__chamber--crystal");
             xpShell.Add(xpChamber);
 
             _xpPlasmaBar = new KillXpPlasmaBarElement();
@@ -663,15 +808,26 @@ namespace PlanetDiscover.Presentation.UI
             xpLabelRow.AddToClassList("kill-hud__xp-label-row");
             xpChamber.Add(xpLabelRow);
 
+            var xpTextScrim = new VisualElement { name = "KillHudXpTextScrim" };
+            xpTextScrim.pickingMode = PickingMode.Ignore;
+            xpTextScrim.AddToClassList("kill-hud__xp-text-scrim");
+            xpLabelRow.Add(xpTextScrim);
+
             _xpMainLbl = new Label("NV.1 · EXP: 0 / 100 [ 0% ]");
             _xpMainLbl.pickingMode = PickingMode.Ignore;
             _xpMainLbl.AddToClassList("kill-hud__xp-main");
-            xpLabelRow.Add(_xpMainLbl);
+            xpTextScrim.Add(_xpMainLbl);
 
-            var xpBezel = new VisualElement { name = "SpaceXpBottomLeftBezel" };
+            // Moldura PNG real matching com a nave sobrepondo as bordas do cristal
+            var xpBezel = new VisualElement { name = "SpaceXpCrystalBezel" };
             xpBezel.pickingMode = PickingMode.Ignore;
             xpBezel.AddToClassList("space-xp-dock__bezel");
-            if (LoadedXpBarBezelTexture != null)
+            if (LoadedXpCrystalFrameTexture != null)
+            {
+                xpBezel.style.backgroundImage = new StyleBackground(LoadedXpCrystalFrameTexture);
+                xpBezel.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+            }
+            else if (LoadedXpBarBezelTexture != null)
             {
                 xpBezel.style.backgroundImage = new StyleBackground(LoadedXpBarBezelTexture);
                 xpBezel.style.unitySliceLeft = 140;
@@ -681,6 +837,23 @@ namespace PlanetDiscover.Presentation.UI
                 xpBezel.style.unitySliceScale = 0.28f;
             }
             xpShell.Add(xpBezel);
+
+            // Cabeçalho compacto logo acima da barra reta dourada da moldura (sem tampar os cristais)
+            var xpHeader = new VisualElement { name = "SpaceXpTopLeftHeader" };
+            xpHeader.pickingMode = PickingMode.Ignore;
+            xpHeader.AddToClassList("space-xp-dock__header");
+            xpHeader.AddToClassList("space-xp-dock__header--crystal");
+            xpShell.Add(xpHeader);
+
+            _xpHeaderLbl = new Label("✦ NV. 1 · EXP");
+            _xpHeaderLbl.pickingMode = PickingMode.Ignore;
+            _xpHeaderLbl.AddToClassList("space-xp-dock__title");
+            xpHeader.Add(_xpHeaderLbl);
+
+            _xpDeltaLbl = new Label("0%");
+            _xpDeltaLbl.pickingMode = PickingMode.Ignore;
+            _xpDeltaLbl.AddToClassList("kill-hud__xp-delta");
+            xpHeader.Add(_xpDeltaLbl);
         }
 
         private static Sprite GetOrCreateTopBannerSprite(Texture2D tex)
@@ -1100,7 +1273,9 @@ namespace PlanetDiscover.Presentation.UI
                 _bannerWidthPx = targetW;
                 _hudModal.style.width = targetW;
                 _hudModal.style.height = targetH;
-                _xpBottomDock.style.width = ComputeBottomLeftXpWidth(panelWidth);
+                float xpW = ComputeTopLeftXpWidth(panelWidth);
+                _xpBottomDock.style.width = xpW;
+                _xpBottomDock.style.height = Mathf.Round(xpW / XpCrystalFrameAspectRatio);
             }
 
             // 0. Barra de XP Permanente no Canto Inferior Esquerdo: plasma 60fps sempre vivo!
