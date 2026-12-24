@@ -517,7 +517,7 @@ namespace PlanetDiscover.Presentation.UI
             stepHdr.style.alignItems = Align.Center;
             stepHdr.style.marginBottom = 10;
 
-            _stepIconWrap = CreateIconMedallion(IconTune, 46f, TutorialAaaTheme.CyanGlow, "SpaceTutorialStepIconWrap");
+            _stepIconWrap = CreateIconMedallion(IconQuickTune, 46f, TutorialAaaTheme.CyanGlow, "SpaceTutorialStepIconWrap");
             _stepIconWrap.style.marginRight = 12;
             _stepIconWrap.style.flexShrink = 0;
             _stepIconImg = _stepIconWrap.childCount > 0 ? _stepIconWrap[0] : null;

@@ -748,7 +748,7 @@ namespace PlanetDiscover.Presentation
             _questTrackerCard?.Refresh(_session);
             if (_session?.Journey != null && _session.Journey.IsMotherShipExploreQuestActive)
             {
-                bool en = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+                bool en = !PlanetDiscover.Core.LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
                 string deckTutorial = PlayerJourneyProgressState.GetMotherShipDeckTutorialText((int)deck, en);
                 ShowToast(string.IsNullOrEmpty(deckTutorial)
                     ? $"Teletransporte Quântico: {deckLabel}"
