@@ -18,10 +18,11 @@ namespace PlanetDiscover.Presentation.ShipAlive
         public const string SpaceWindowShaderPath = "Shaders/ShipAlive/ShipAliveSpaceWindow";
         public static readonly int ShipTimeId = Shader.PropertyToID("_PDShipTime");
 
-        /// <summary>Decisão pura (testável) do nível: modo leve ou o nível de qualidade mais baixo (Mobile) => Low.</summary>
+        /// <summary>Decisão pura (testável) do nível: modo leve, Mobile (0) ou PC_Low (1 em 4 níveis) => Low.</summary>
         public static ShipAliveTier ResolveTier(bool lowSpec, int qualityLevel, int qualityLevelCount)
         {
             if (lowSpec) return ShipAliveTier.Low;
+            if (qualityLevelCount >= 4 && qualityLevel <= 1) return ShipAliveTier.Low;
             if (qualityLevelCount > 1 && qualityLevel <= 0) return ShipAliveTier.Low;
             return ShipAliveTier.High;
         }

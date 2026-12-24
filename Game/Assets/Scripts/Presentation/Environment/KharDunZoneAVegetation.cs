@@ -191,6 +191,7 @@ namespace PlanetDiscover.Presentation
         {
             if (cam == null || !isActiveAndEnabled) return;
             if (cam.cameraType == CameraType.Preview || cam.cameraType == CameraType.Reflection) return;
+            if ((cam.cullingMask & (1 << gameObject.layer)) == 0) return;
             if (gameObject.scene.IsValid() && cam.scene.IsValid() && cam.scene != gameObject.scene) return;
             Draw(cam);
         }
@@ -199,6 +200,9 @@ namespace PlanetDiscover.Presentation
         {
             EnsureBuilt();
             if (_chunks == null) return;
+            var qp = GameSettingsManager.ActiveQualityProfile;
+            float effDensity = DensityScale * qp.FoliageDensityScale;
+            float effDistance = DistanceScale * qp.FoliageDistanceScale;
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             Vector3 cp = cam.transform.position;
             for (int t = 0; t < Types.Length && t < _chunks.Length; t++)
@@ -206,12 +210,12 @@ namespace PlanetDiscover.Presentation
                 var td = Types[t];
                 var list = _chunks[t];
                 if (td == null || td.Mesh == null || td.Material == null || list == null) continue;
-                float far = td.DrawDistance * DistanceScale, full = td.FullDensityDistance * DistanceScale;
+                float far = td.DrawDistance * effDistance, full = td.FullDensityDistance * effDistance;
                 var rp = new RenderParams(td.Material)
                 {
                     camera = cam,
                     layer = gameObject.layer,
-                    shadowCastingMode = td.CastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off,
+                    shadowCastingMode = td.CastShadows && qp.ShadowsEnabled ? ShadowCastingMode.On : ShadowCastingMode.Off,
                     receiveShadows = true,
                     worldBounds = new Bounds(Vector3.zero, Vector3.one * 1e5f),
                 };
@@ -221,13 +225,13 @@ namespace PlanetDiscover.Presentation
                     if (d > far) continue;
                     if (!GeometryUtility.TestPlanesAABB(_planes, c.Bounds)) continue;
                     float frac = d <= full ? 1f : Mathf.Lerp(1f, 0.25f, (d - full) / Mathf.Max(1f, far - full));
-                    int count = Mathf.Clamp(Mathf.RoundToInt(c.M.Length * frac * DensityScale), 0, c.M.Length);
+                    int count = Mathf.Clamp(Mathf.RoundToInt(c.M.Length * frac * effDensity), 0, c.M.Length);
                     rp.worldBounds = c.Bounds;
                     for (int start = 0; start < count; start += 1023)
                         Graphics.RenderMeshInstanced(rp, td.Mesh, 0, c.M, Mathf.Min(1023, count - start), start);
                 }
             }
-            DrawShrubs(cam, cp);
+            DrawShrubs(cam, cp, effDensity, effDistance);
         }
     }
 }

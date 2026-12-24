@@ -609,15 +609,22 @@ namespace PlanetDiscover.Presentation
                 KharDunCenarioCEpicDressingCatalog.GetBossGatePylonSpec(
                     i, out string resPath, out var lib, out float targetH, out float extraZ);
 
-                var pillarPrefab = Resources.Load<GameObject>(resPath)
-                                   ?? Resources.Load<GameObject>("Models/KharDun/cavern_light_pillar_4sides");
+                var pillarPrefab = Resources.Load<GameObject>(resPath);
+                string actualResPath = resPath;
+                var actualLib = lib;
+                if (pillarPrefab == null)
+                {
+                    actualResPath = "Models/KharDun/cavern_light_pillar_4sides";
+                    actualLib = KharDunCenarioCAssetLibrary.KharDunNative;
+                    pillarPrefab = Resources.Load<GameObject>(actualResPath);
+                }
                 float gxW = KharDunCenarioCGridData.GridToWorldX(gx0) + 0.35f;
                 float zNorth = KharDunCenarioCGridData.GridToWorldZ(gy0) + extraZ;
                 float zSouth = KharDunCenarioCGridData.GridToWorldZ(gy1) - extraZ;
                 float py = grid.GetWorldYAt(gx0, (gy0 + gy1) / 2);
 
-                SpawnGatePylon(pylonsVisualContainer, pillarPrefab, resPath, lib, $"BossGate{i}_Pylon_North", new Vector3(gxW, py, zNorth), 180f, targetH, i == 0 ? 8f : 0f);
-                SpawnGatePylon(pylonsVisualContainer, pillarPrefab, resPath, lib, $"BossGate{i}_Pylon_South", new Vector3(gxW, py, zSouth), 0f, targetH, i == 0 ? -8f : 0f);
+                SpawnGatePylon(pylonsVisualContainer, pillarPrefab, actualResPath, actualLib, $"BossGate{i}_Pylon_North", new Vector3(gxW, py, zNorth), 180f, targetH, i == 0 ? 8f : 0f);
+                SpawnGatePylon(pylonsVisualContainer, pillarPrefab, actualResPath, actualLib, $"BossGate{i}_Pylon_South", new Vector3(gxW, py, zSouth), 0f, targetH, i == 0 ? -8f : 0f);
             }
         }
 
@@ -662,6 +669,7 @@ namespace PlanetDiscover.Presentation
                 go.transform.localScale = new Vector3(0.85f, 1.8f, 0.85f);
             }
             ApplySmartSolidPropCollider(go, KharDunCenarioCPropRole.CitadelSentinel, resourcePath);
+            AttachCavernLightPillarTipLightIfNeeded(go, resourcePath, "cyan");
             SpawnedExpansionPropCount++;
         }
 
@@ -701,6 +709,7 @@ namespace PlanetDiscover.Presentation
                 ApplyCuratedPropPbr(inst, spec.Library, fileName, spec.ColorVariant);
                 ScaleAndGroundProp(inst.transform, floorY + spec.VerticalOffsetMeters, spec.TargetHeightMeters, spec.Role);
                 ApplySmartSolidPropCollider(inst, spec.Role, spec.ResourcePath);
+                AttachCavernLightPillarTipLightIfNeeded(inst, spec.ResourcePath, spec.ColorVariant);
 
                 if (spec.ResourcePath.IndexOf("door_cosmic_portal_arch", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
@@ -798,6 +807,17 @@ namespace PlanetDiscover.Presentation
 
             int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
 
+            // Pontes/escadas/rampas nunca podem virar OverheadArch oco (só batentes laterais sem deck) nem Box sólido:
+            // isso deixava herói, parceiro e inimigos enterrados dentro dos degraus. Cria superfície caminhável na layer 0.
+            if (KharDunCenarioCEpicDressingCatalog.IsBridgeOrStairAssetPath(resourcePath))
+            {
+                if (role == KharDunCenarioCPropRole.OverheadArch)
+                {
+                    Debug.LogWarning($"[KharDunCenarioCExpansionBuilder] '{go.name}' ({resourcePath}) é ponte/escada/rampa mas veio como OverheadArch — gerando deck caminhável seguro.");
+                }
+                return AddWalkableBridgeOrStairColliders(go);
+            }
+
             if (role == KharDunCenarioCPropRole.OverheadArch)
             {
                 // Arcos e portões monumentais: colisão SOMENTE nas duas colunas externas, deixando ≥60% do vão livre!
@@ -885,6 +905,30 @@ namespace PlanetDiscover.Presentation
                 Mathf.Max(0.32f / sz, lb.size.z * inset));
             solidBox.center = new Vector3(lb.center.x, lb.min.y + localColH * 0.5f, lb.center.z);
             return 1;
+        }
+
+        private static int AddWalkableBridgeOrStairColliders(GameObject go)
+        {
+            if (go == null) return 0;
+            var filters = go.GetComponentsInChildren<MeshFilter>(true);
+            int added = 0;
+            for (int i = 0; i < filters.Length; i++)
+            {
+                var mf = filters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                if (mf.GetComponent<SkinnedMeshRenderer>() != null) continue;
+                var deckHost = new GameObject("PD_WalkableBridgeDeck");
+                deckHost.transform.SetParent(mf.transform, false);
+                deckHost.transform.localPosition = Vector3.zero;
+                deckHost.transform.localRotation = Quaternion.identity;
+                deckHost.transform.localScale = Vector3.one;
+                deckHost.layer = 0;
+                var mc = deckHost.AddComponent<MeshCollider>();
+                mc.sharedMesh = mf.sharedMesh;
+                mc.convex = false;
+                added++;
+            }
+            return added;
         }
 
         private static bool TryComputeLocalMeshBounds(Transform root, out Bounds localBounds)
@@ -1026,6 +1070,10 @@ namespace PlanetDiscover.Presentation
                     {
                         AssignSingleMaterial(inst, KharDunSceneRuntimeController.ResolveCrystalPedestalBasePbrMaterial());
                     }
+                    else if (assetFileName.Equals("cavern_light_pillar_4sides", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ApplyCavernLightPillarMultiSlotPbr(inst, v);
+                    }
                     else
                     {
                         var mat = ResolveKharDunNativePropPbr(assetFileName);
@@ -1060,6 +1108,146 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void ApplyCavernLightPillarMultiSlotPbr(GameObject inst, string crystalVariant)
+        {
+            if (inst == null) return;
+            var bodyMat = GetOrBuildLightPillarSlotMat(
+                "kd_lp_body",
+                "Textures/KharDun/khardun_cavern_wall_strata_albedo",
+                "Textures/KharDun/cavern_light_pillar_4sides_normal",
+                new Color(0.88f, 0.86f, 0.96f, 1f),
+                metallic: 0.12f, smoothness: 0.36f, bumpScale: 1.25f);
+            var basaltMat = GetOrBuildLightPillarSlotMat(
+                "kd_lp_basalt",
+                "Textures/KharDun/khardun_cavern_wall_strata_albedo",
+                "Textures/KharDun/cavern_light_pillar_4sides_normal",
+                new Color(0.56f, 0.54f, 0.66f, 1f),
+                metallic: 0.14f, smoothness: 0.32f, bumpScale: 1.25f);
+            var recessMat = GetOrBuildLightPillarSlotMat(
+                "kd_lp_recess",
+                "Textures/KharDun/khardun_cavern_wall_strata_albedo",
+                "Textures/KharDun/cavern_light_pillar_4sides_normal",
+                new Color(0.46f, 0.48f, 0.58f, 1f),
+                metallic: 0.22f, smoothness: 0.40f, bumpScale: 1.15f);
+            var giltMat = GetOrBuildLightPillarSlotMat(
+                "kd_lp_gilt",
+                "Textures/AureaNexo/tex_trim_antique_gold_filigree",
+                "Textures/AureaNexo/tex_trim_antique_gold_filigree_normal",
+                new Color(1.00f, 0.92f, 0.72f, 1f),
+                metallic: 0.86f, smoothness: 0.64f, bumpScale: 1.05f);
+            var collarMat = GetOrBuildLightPillarSlotMat(
+                "kd_lp_collar",
+                "Textures/AureaNexo/tex_trim_antique_gold_filigree",
+                "Textures/AureaNexo/tex_trim_antique_gold_filigree_normal",
+                new Color(0.88f, 0.86f, 0.80f, 1f),
+                metallic: 0.84f, smoothness: 0.62f, bumpScale: 0.95f);
+            var crystalMat = KharDunSceneRuntimeController.ResolveFacetedCrystalGemPbrMaterial(
+                string.IsNullOrEmpty(crystalVariant) ? "cyan" : crystalVariant);
+
+            var renderers = inst.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                var shared = r.sharedMaterials;
+                if (shared == null || shared.Length == 0)
+                {
+                    if (bodyMat != null) r.sharedMaterial = bodyMat;
+                }
+                else
+                {
+                    for (int m = 0; m < shared.Length; m++)
+                    {
+                        string mn = shared[m] != null ? shared[m].name : string.Empty;
+                        string low = mn.ToLowerInvariant();
+                        var part = PillarActivationGlow.ClassifyPart(mn);
+                        if (part == PillarActivationGlow.StoneEmissionPart.Crystal && crystalMat != null)
+                        {
+                            shared[m] = crystalMat;
+                        }
+                        else if (part == PillarActivationGlow.StoneEmissionPart.Trim)
+                        {
+                            shared[m] = low.Contains("collar") ? collarMat : giltMat;
+                        }
+                        else if (part == PillarActivationGlow.StoneEmissionPart.Recess && recessMat != null)
+                        {
+                            shared[m] = recessMat;
+                        }
+                        else if (low.Contains("basalt") && basaltMat != null)
+                        {
+                            shared[m] = basaltMat;
+                        }
+                        else if (bodyMat != null)
+                        {
+                            shared[m] = bodyMat;
+                        }
+                    }
+                    r.sharedMaterials = shared;
+                }
+                r.shadowCastingMode = ShadowCastingMode.On;
+                r.receiveShadows = true;
+            }
+        }
+
+        private Material GetOrBuildLightPillarSlotMat(
+            string key,
+            string albedoRes,
+            string normalRes,
+            Color baseTint,
+            float metallic,
+            float smoothness,
+            float bumpScale)
+        {
+            if (_pbrMatCache.TryGetValue(key, out var cached) && cached != null) return cached;
+            var alb = Resources.Load<Texture2D>(albedoRes) ?? Resources.Load<Texture2D>("Textures/KharDun/cavern_light_pillar_4sides_albedo");
+            var nrm = Resources.Load<Texture2D>(normalRes);
+            var mat = BuildLitMaterial(
+                "KD_LightPillar_" + key,
+                alb, nrm, null, null,
+                baseTint: baseTint,
+                metallic: metallic,
+                smoothness: smoothness,
+                bumpScale: bumpScale,
+                emissionColor: null);
+            _pbrMatCache[key] = mat;
+            return mat;
+        }
+
+        private static void AttachCavernLightPillarTipLightIfNeeded(GameObject inst, string resourcePath, string variant)
+        {
+            if (inst == null || string.IsNullOrEmpty(resourcePath)) return;
+            if (resourcePath.IndexOf("cavern_light_pillar_4sides", StringComparison.OrdinalIgnoreCase) < 0) return;
+            if (PerformanceProfile.IsLowSpec) return;
+            if (inst.transform.Find("Light_LightPillarTipGlow") != null) return;
+
+            if (!TryComputeRendererBounds(inst.transform, out Bounds b)) return;
+
+            bool isViolet = string.Equals(variant, "violet", StringComparison.OrdinalIgnoreCase);
+            bool isAmber = string.Equals(variant, "amber", StringComparison.OrdinalIgnoreCase);
+            var lg = new GameObject("Light_LightPillarTipGlow");
+            lg.transform.SetParent(inst.transform, true);
+            lg.transform.position = new Vector3(b.center.x, b.max.y + 0.35f, b.center.z);
+
+            var light = lg.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = isViolet
+                ? new Color(0.76f, 0.50f, 1.00f)
+                : (isAmber ? new Color(1.00f, 0.72f, 0.34f) : new Color(0.38f, 0.88f, 1.00f));
+            light.intensity = 9.5f;
+            light.range = 13.5f;
+            light.shadows = LightShadows.None;
+
+            var env = lg.AddComponent<KharDunEnvLight>();
+            env.LightMode = KharDunEnvLight.Mode.CrystalPulse;
+            env.BaseIntensity = 9.5f;
+            env.BaseRange = 13.5f;
+            env.PulseAmount = 0.14f;
+            env.PulseAnchor = inst.transform;
+            env.Priority = 1.85f;
+            env.AllowShadows = false;
+            env.CullDistance = 34f;
+        }
+
         private Material ResolveKharDunNativePropPbr(string assetFileName)
         {
             string key = "kd_" + assetFileName;
@@ -1073,19 +1261,20 @@ namespace PlanetDiscover.Presentation
             var metallicMap = Resources.Load<Texture2D>("Textures/KharDun/" + assetFileName + "_metallic_smoothness");
 
             bool isBioFlora = assetFileName.Contains("mushroom") || assetFileName.Contains("flora");
-            bool isLightPillar = assetFileName.Contains("light_pillar");
+            // Nunca aplica _EMISSION chapada sem _EmissionMap (deixava o pilar/flora inteiro chapado sem sombra nem textura).
+            Texture2D effectiveEmissive = emissive ?? (isBioFlora ? albedo : null);
+            Color? emColor = emissive != null
+                ? new Color(1.35f, 1.45f, 1.65f, 1f)
+                : (isBioFlora ? new Color(0.14f, 0.42f, 0.50f, 1f) : (Color?)null);
 
             var mat = BuildLitMaterial(
                 "KD_Epic_" + assetFileName,
-                albedo, normal, metallicMap, emissive,
+                albedo, normal, metallicMap, effectiveEmissive,
                 baseTint: new Color(0.92f, 0.92f, 0.96f, 1f),
                 metallic: isBioFlora ? 0.04f : 0.16f,
                 smoothness: isBioFlora ? 0.42f : 0.36f,
                 bumpScale: 1.15f,
-                emissionColor: emissive != null
-                    ? new Color(1.35f, 1.45f, 1.65f, 1f)
-                    : (isBioFlora ? new Color(0.10f, 0.36f, 0.44f, 1f)
-                    : (isLightPillar ? new Color(0.24f, 0.56f, 0.72f, 1f) : (Color?)null)));
+                emissionColor: emColor);
 
             _pbrMatCache[key] = mat;
             return mat;

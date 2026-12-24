@@ -31,6 +31,114 @@ namespace PlanetDiscover.Presentation.UI
         public const string MissionsHeroBannerFrameResource = "Textures/UI/Missions/frame_missions_hero_banner";
         public const string MissionsCardFrameResource = "Textures/UI/Missions/frame_missions_card";
         public const string MissionsVaultChestIconResource = "Textures/UI/Missions/icon_missions_vault_chest";
+        public const string MissionsCompassCrestIconResource = "Textures/UI/Missions/icon_missions_compass_crest";
+
+        private const string MissionsIconsFolder = "Textures/UI/Missions/Icons/";
+        private const string MissionsClassCardsFolder = "Textures/UI/Professions/Cards/card_";
+
+        private static string ResolveDailyMissionIconResource(DailyMissionInstance d)
+        {
+            if (d == null) return MissionsIconsFolder + "icon_daily_explore";
+            switch (d.TemplateId)
+            {
+                case "daily_harvest": return MissionsIconsFolder + "icon_daily_harvest";
+                case "daily_mine": return MissionsIconsFolder + "icon_daily_mine";
+                case "daily_combat": return MissionsIconsFolder + "icon_daily_combat";
+                case "daily_potion": return MissionsIconsFolder + "icon_daily_potion";
+                case "daily_farm_care": return MissionsIconsFolder + "icon_daily_farm_care";
+                case "daily_trade": return MissionsIconsFolder + "icon_daily_trade";
+                case "daily_magic": return MissionsIconsFolder + "icon_daily_magic";
+                case "daily_monsters": return MissionsIconsFolder + "icon_daily_monsters";
+                case "daily_craft": return MissionsIconsFolder + "icon_daily_craft";
+                case "daily_pvp": return MissionsIconsFolder + "icon_daily_pvp";
+                case "daily_explore": return MissionsIconsFolder + "icon_daily_explore";
+                case "daily_base": return MissionsIconsFolder + "icon_daily_base";
+            }
+
+            switch (d.TaskType)
+            {
+                case DailyTaskType.HarvestCrops: return MissionsIconsFolder + "icon_daily_harvest";
+                case DailyTaskType.MineResources: return MissionsIconsFolder + "icon_daily_mine";
+                case DailyTaskType.WinTacticalBattles: return MissionsIconsFolder + "icon_daily_combat";
+                case DailyTaskType.DrinkOrUsePotions: return MissionsIconsFolder + "icon_daily_potion";
+                case DailyTaskType.CareForFarmOrAnimals: return MissionsIconsFolder + "icon_daily_farm_care";
+                case DailyTaskType.CompleteTrade: return MissionsIconsFolder + "icon_daily_trade";
+                case DailyTaskType.CastMagicOrSkills: return MissionsIconsFolder + "icon_daily_magic";
+                case DailyTaskType.DefeatMonsters: return MissionsIconsFolder + "icon_daily_monsters";
+                case DailyTaskType.CraftItemOrPotion: return MissionsIconsFolder + "icon_daily_craft";
+                case DailyTaskType.PlayPvPOrTraining: return MissionsIconsFolder + "icon_daily_pvp";
+                case DailyTaskType.CollectBaseProduction: return MissionsIconsFolder + "icon_daily_base";
+                default: return MissionsIconsFolder + "icon_daily_explore";
+            }
+        }
+
+        private static string ResolveSideQuestIconResource(SideQuestDefinition q, out bool isClassPortrait)
+        {
+            isClassPortrait = false;
+            if (q != null && !string.IsNullOrWhiteSpace(q.UnlocksArcanaClassId))
+            {
+                string classCardPath = MissionsClassCardsFolder + q.UnlocksArcanaClassId.Trim().ToLowerInvariant();
+                if (LoadMissionsArt(classCardPath) != null)
+                {
+                    isClassPortrait = true;
+                    return classCardPath;
+                }
+            }
+
+            if (q == null) return MissionsIconsFolder + "icon_daily_explore";
+            switch (q.ObjectiveType)
+            {
+                case SideQuestObjectiveType.WinCombats: return MissionsIconsFolder + "icon_daily_combat";
+                case SideQuestObjectiveType.CastSkillsOrMagic: return MissionsIconsFolder + "icon_daily_magic";
+                case SideQuestObjectiveType.HarvestCrops: return MissionsIconsFolder + "icon_daily_harvest";
+                case SideQuestObjectiveType.MineResources: return MissionsIconsFolder + "icon_daily_mine";
+                case SideQuestObjectiveType.UseOrDrinkPotions: return MissionsIconsFolder + "icon_daily_potion";
+                case SideQuestObjectiveType.CraftItemsOrPotions: return MissionsIconsFolder + "icon_daily_craft";
+                case SideQuestObjectiveType.CompleteTrades: return MissionsIconsFolder + "icon_daily_trade";
+                case SideQuestObjectiveType.WinOrbitalBattles: return MissionsIconsFolder + "icon_daily_explore";
+                case SideQuestObjectiveType.DefeatMonsters: return MissionsIconsFolder + "icon_daily_monsters";
+                case SideQuestObjectiveType.UpgradeBase: return MissionsIconsFolder + "icon_daily_base";
+                case SideQuestObjectiveType.CompletePvPMatches: return MissionsIconsFolder + "icon_daily_pvp";
+                default: return MissionsIconsFolder + "icon_daily_explore";
+            }
+        }
+
+        private static string ResolveMainStoryChapterIconResource(ChronicleChapterDefinition ch)
+        {
+            if (ch == null || string.IsNullOrEmpty(ch.ChapterId))
+                return MissionsIconsFolder + "icon_daily_explore";
+            string id = ch.ChapterId.ToLowerInvariant();
+            if (id.Contains("khar_dun")) return MissionsIconsFolder + "icon_story_khardun";
+            if (id.Contains("vael_mora")) return MissionsIconsFolder + "icon_story_vaelmora";
+            if (id.Contains("ferrum")) return MissionsIconsFolder + "icon_daily_mine";
+            if (id.Contains("no_zero") || id.Contains("miragem")) return MissionsIconsFolder + "icon_story_enigma";
+            if (id.Contains("selva_vyr")) return MissionsIconsFolder + "icon_daily_monsters";
+            if (id.Contains("coracao_anu") || id.Contains("eclipse")) return MissionsIconsFolder + "icon_story_dilemma";
+            return MissionsIconsFolder + "icon_daily_explore";
+        }
+
+        private static VisualElement CreateMissionsThumb(string resourcePath, bool gold = false, bool ready = false, bool portrait = false, bool storyLarge = false, bool storySmall = false)
+        {
+            var frame = new VisualElement();
+            if (storyLarge || storySmall)
+            {
+                frame.AddToClassList("pd-missions-story-thumb-frame");
+                if (storySmall) frame.AddToClassList("pd-missions-story-thumb-sm");
+            }
+            else
+            {
+                frame.AddToClassList("pd-missions-row-thumb-frame");
+                if (ready) frame.AddToClassList("pd-missions-row-thumb-ready");
+                else if (gold) frame.AddToClassList("pd-missions-row-thumb-gold");
+            }
+
+            var img = new VisualElement { pickingMode = PickingMode.Ignore };
+            img.AddToClassList(storyLarge || storySmall ? "pd-missions-story-thumb-img" : "pd-missions-row-thumb-img");
+            if (portrait) img.AddToClassList("pd-missions-row-thumb-portrait");
+            ApplyMissionsFrame(img, resourcePath);
+            frame.Add(img);
+            return frame;
+        }
 
         private static StyleSheet _missionsStylesheet;
         private static readonly Dictionary<string, Texture2D> MissionsTexCache =
@@ -114,13 +222,13 @@ namespace PlanetDiscover.Presentation.UI
             shell.AddToClassList("pd-missions-shell");
             root.Add(shell);
 
-            // 1. BANNER MONUMENTAL DAS CRÔNICAS DE ANU
+            // 1. BANNER MONUMENTAL DAS CRÔNICAS DE ANU (9-SLICE LIMPO + BÚSSOLA SEM ESTICAR)
             shell.Add(BuildMissionsHeroBanner(s));
 
             // 2. SUB-ABAS GAMIFICADAS (HISTÓRIA · DIÁRIAS · SECUNDÁRIAS)
             shell.Add(BuildMissionsSubTabs(s));
 
-            // 3. TOAST DE FEEDBACK
+            // 3. TOAST COMPACTO CENTRALIZADO
             _missionsToastLabel = new Label(_missionsToastText) { name = "missions_journal_toast" };
             _missionsToastLabel.AddToClassList("pd-missions-toast");
             if (!string.IsNullOrWhiteSpace(_missionsToastText))
@@ -130,14 +238,15 @@ namespace PlanetDiscover.Presentation.UI
             }
             shell.Add(_missionsToastLabel);
 
-            // 4. CORPO ROLÁVEL
+            // 4. CORPO ROLÁVEL (com respiro lateral contra a barra de rolagem)
             var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "missions_journal_scroll" };
             scroll.AddToClassList("pd-missions-scroll");
             scroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
             scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             var content = scroll.contentContainer;
             content.style.flexDirection = FlexDirection.Column;
-            content.style.paddingRight = 6;
+            content.style.paddingRight = 12;
+            content.style.paddingBottom = 10;
             shell.Add(scroll);
 
             if (s == null)
@@ -164,14 +273,20 @@ namespace PlanetDiscover.Presentation.UI
         {
             var banner = new VisualElement { name = "missions_hero_banner" };
             banner.AddToClassList("pd-missions-hero-banner");
-            ApplyMissionsFrame(banner, MissionsHeroBannerFrameResource);
+            // Moldura 9-slice reta sem emblema central — evita achatar a estrela em Full HD / Ultrawide
+            ApplyMissionsFrame(banner, MissionsCardFrameResource);
+
+            var crestCrown = new VisualElement { name = "missions_hero_compass_crown", pickingMode = PickingMode.Ignore };
+            crestCrown.AddToClassList("pd-missions-hero-crest-crown");
+            ApplyMissionsFrame(crestCrown, MissionsCompassCrestIconResource);
+            banner.Add(crestCrown);
 
             var left = new VisualElement();
             left.AddToClassList("pd-missions-hero-left");
 
             var crestOrb = new VisualElement();
             crestOrb.AddToClassList("pd-missions-crest-orb");
-            var crestIcon = new VisualElement();
+            var crestIcon = new VisualElement { pickingMode = PickingMode.Ignore };
             crestIcon.AddToClassList("pd-missions-crest-icon");
             ApplyMissionsFrame(crestIcon, MissionsTabIconResource);
             crestOrb.Add(crestIcon);
@@ -185,7 +300,7 @@ namespace PlanetDiscover.Presentation.UI
             var gem = new VisualElement();
             gem.AddToClassList("pd-missions-eyebrow-gem");
             eyebrowRow.Add(gem);
-            var eyebrow = new Label("✦ CRÔNICAS DE ANU · CÓDICE DA EXPEDIÇÃO");
+            var eyebrow = new Label("CRÔNICAS DE ANU · CÓDICE DA EXPEDIÇÃO");
             eyebrow.AddToClassList("pd-missions-eyebrow");
             eyebrowRow.Add(eyebrow);
             meta.Add(eyebrowRow);
@@ -412,18 +527,23 @@ namespace PlanetDiscover.Presentation.UI
 
             var mainCard = CreateMissionsCard(gold: !ready, ready: ready);
             mainCard.name = "missions_main_chapter_card";
-            mainCard.Add(CreateMissionsTagRow($"◆ {ch.ActLabel}", ch.WorldName, emerald: ready));
+            mainCard.Add(CreateMissionsTagRow(ch.ActLabel, ch.WorldName, emerald: ready));
 
+            var mainHeaderRow = new VisualElement();
+            mainHeaderRow.AddToClassList("pd-missions-story-header-row");
+            mainHeaderRow.Add(CreateMissionsThumb(ResolveMainStoryChapterIconResource(ch), gold: true, storyLarge: true));
+            var mainHeaderMeta = new VisualElement { style = { flexDirection = FlexDirection.Column, flexGrow = 1, flexShrink = 1, minWidth = 0 } };
             var chTitle = new Label(ch.Title);
             chTitle.AddToClassList("pd-missions-card-title");
-            mainCard.Add(chTitle);
-
+            mainHeaderMeta.Add(chTitle);
             if (!string.IsNullOrWhiteSpace(ch.BoardSequenceSummary))
             {
                 var routeLbl = new Label("Rota: " + ch.BoardSequenceSummary);
                 routeLbl.AddToClassList("pd-missions-card-subtitle");
-                mainCard.Add(routeLbl);
+                mainHeaderMeta.Add(routeLbl);
             }
+            mainHeaderRow.Add(mainHeaderMeta);
+            mainCard.Add(mainHeaderRow);
 
             if (!string.IsNullOrWhiteSpace(ch.OpeningDialogue))
             {
@@ -443,7 +563,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var objHeader = new VisualElement();
             objHeader.AddToClassList("pd-missions-card-header");
-            var objLbl = new Label($"Objetivo Principal: {ch.ObjectiveSummary}");
+            var objLbl = new Label($"Objetivo: {ch.ObjectiveSummary}");
             objLbl.AddToClassList("pd-missions-card-subtitle");
             objLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             objLbl.style.color = ready ? new Color(0.56f, 1.00f, 0.80f, 1f) : new Color(0.95f, 0.97f, 1.00f, 1f);
@@ -459,52 +579,67 @@ namespace PlanetDiscover.Presentation.UI
             float ratio = req > 0 ? Mathf.Clamp01(curr / (float)req) : 0f;
             mainCard.Add(CreateMissionsProgressBar(ratio, ready ? "pd-missions-progress-fill-emerald" : null));
 
-            // Medalhões de Recompensa
+            // Medalhões de Recompensa compactos
             var rewRow = new VisualElement();
             rewRow.AddToClassList("pd-missions-rewards-row");
-            if (ch.RewardCrystalDust > 0) rewRow.Add(CreateMissionsRewardChip($"✦ +{ch.RewardCrystalDust} Pó de Estrela", "pd-missions-chip-dust"));
-            if (ch.RewardGold > 0) rewRow.Add(CreateMissionsRewardChip($"+{ch.RewardGold:N0} Soberanos", "pd-missions-chip-gold"));
-            if (ch.RewardXp > 0) rewRow.Add(CreateMissionsRewardChip($"★ +{ch.RewardXp} Experiência", "pd-missions-chip-xp"));
-            if (ch.RewardJp > 0) rewRow.Add(CreateMissionsRewardChip($"+{ch.RewardJp} Pontos de Classe", "pd-missions-chip-jp"));
+            if (ch.RewardCrystalDust > 0) rewRow.Add(CreateMissionsRewardChip($"+{ch.RewardCrystalDust} Pó", "pd-missions-chip-dust"));
+            if (ch.RewardGold > 0) rewRow.Add(CreateMissionsRewardChip($"+{ch.RewardGold:N0} SOB", "pd-missions-chip-gold"));
+            if (ch.RewardXp > 0) rewRow.Add(CreateMissionsRewardChip($"+{ch.RewardXp} XP", "pd-missions-chip-xp"));
+            if (ch.RewardJp > 0) rewRow.Add(CreateMissionsRewardChip($"+{ch.RewardJp} Classe", "pd-missions-chip-jp"));
             mainCard.Add(rewRow);
 
-            // Códice da Borboleta (Ensinamento do Capítulo)
+            // Códice da Borboleta (Ensinamento compacto do Capítulo)
             if (!string.IsNullOrWhiteSpace(ch.LifeLessonTitle) && !string.IsNullOrWhiteSpace(ch.LifeLessonTeaching))
             {
                 var codexBox = new VisualElement();
                 codexBox.AddToClassList("pd-missions-quote-box");
                 codexBox.style.borderLeftColor = new Color(0.46f, 0.86f, 1.00f, 0.85f);
-                var ct = new Label($"✦ Códice da Borboleta · {ch.LifeLessonTitle}");
+                var ct = new Label($"Códice da Borboleta · {ch.LifeLessonTitle}");
                 ct.AddToClassList("pd-missions-quote-speaker");
                 ct.style.color = new Color(0.62f, 0.92f, 1.00f, 1f);
                 ct.style.marginTop = 0;
                 codexBox.Add(ct);
                 var cb = new Label(ch.LifeLessonTeaching);
                 cb.AddToClassList("pd-missions-quote-text");
-                cb.style.marginTop = 3;
+                cb.style.marginTop = 2;
                 codexBox.Add(cb);
                 mainCard.Add(codexBox);
             }
 
-            var claimRow = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.FlexEnd, marginTop = 8 } };
-            var claimBtn = CreateMissionsCtaButton(
-                ready ? $"✦ CONCLUIR {ch.ActLabel} E RESGATAR" : "OBJETIVO EM ANDAMENTO",
+            var claimRow = new VisualElement
+            {
+                style =
+                {
+                    flexDirection = FlexDirection.Row,
+                    justifyContent = Justify.FlexEnd,
+                    marginTop = 8,
+                    marginBottom = 2,
+                    marginRight = 4,
+                    overflow = Overflow.Visible
+                }
+            };
+            var claimNode = CreateCosmicNeonClaimButton(
+                ready ? $"CONCLUIR {ch.ActLabel} E RESGATAR" : "OBJETIVO EM ANDAMENTO",
                 ready ? "pd-missions-cta-emerald" : "pd-missions-cta-locked",
                 () =>
                 {
                     var r = s.ClaimCurrentMainStoryChapter();
                     SetMissionsToast(r.Message, !r.Ok);
                     RefreshActiveTabContent();
-                });
-            claimBtn.name = "missions_claim_chapter_btn";
-            claimBtn.SetEnabled(ready);
-            claimRow.Add(claimBtn);
+                },
+                glowActive: ready,
+                neonPrimary: new Color(0.24f, 1.00f, 0.84f, 1f),
+                neonSecondary: new Color(0.62f, 0.34f, 1.00f, 1f),
+                neonAccent: new Color(0.32f, 0.90f, 1.00f, 1f),
+                buttonName: "missions_claim_chapter_btn",
+                enabled: ready);
+            claimRow.Add(claimNode);
             mainCard.Add(claimRow);
 
             mainCol.Add(mainCard);
             split.Add(mainCol);
 
-            // Coluna Direita: Enigma Integrado + Dilema de Peso Real
+            // Coluna Direita: Enigma Integrado + Dilema de Peso Real com artes próprias
             var sideCol = new VisualElement();
             sideCol.AddToClassList("pd-missions-col-side");
 
@@ -513,21 +648,30 @@ namespace PlanetDiscover.Presentation.UI
                 bool solved = s.MainStory != null && s.MainStory.ChapterPuzzleSolved;
                 var puzCard = CreateMissionsCard(ready: solved);
                 puzCard.name = "missions_enigma_card";
-                puzCard.Add(CreateMissionsTagRow("✦ ENIGMA INTEGRADO", solved ? "✓ DECIFRADO" : "PENDENTE", cyan: !solved, emerald: solved));
+                puzCard.Add(CreateMissionsTagRow("ENIGMA INTEGRADO", solved ? "✓ DECIFRADO" : "PENDENTE", cyan: !solved, emerald: solved));
+
+                var puzRow = new VisualElement();
+                puzRow.AddToClassList("pd-missions-story-header-row");
+                puzRow.style.marginBottom = solved ? 0 : 6;
+                puzRow.Add(CreateMissionsThumb(MissionsIconsFolder + "icon_story_enigma", storySmall: true));
+                var puzMeta = new VisualElement { style = { flexDirection = FlexDirection.Column, flexGrow = 1, flexShrink = 1, minWidth = 0 } };
                 var pt = new Label(ch.PuzzleTitle);
                 pt.AddToClassList("pd-missions-card-title");
                 pt.style.fontSize = 15;
-                puzCard.Add(pt);
+                puzMeta.Add(pt);
                 if (!string.IsNullOrWhiteSpace(ch.PuzzleDescription))
                 {
                     var pd = new Label(ch.PuzzleDescription);
                     pd.AddToClassList("pd-missions-card-subtitle");
-                    puzCard.Add(pd);
+                    puzMeta.Add(pd);
                 }
+                puzRow.Add(puzMeta);
+                puzCard.Add(puzRow);
+
                 if (!solved)
                 {
-                    var puzAct = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.FlexEnd, marginTop = 10 } };
-                    var puzBtn = CreateMissionsCtaButton("✦ DECIFRAR ENIGMA", "pd-missions-cta-cyan", () =>
+                    var puzAct = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.FlexEnd, marginTop = 4 } };
+                    var puzBtn = CreateMissionsCtaButton("DECIFRAR ENIGMA", "pd-missions-cta-cyan", () =>
                     {
                         var r = s.SolveCurrentMainStoryPuzzle();
                         SetMissionsToast(r.Message, !r.Ok);
@@ -547,15 +691,19 @@ namespace PlanetDiscover.Presentation.UI
                 string role = !string.IsNullOrWhiteSpace(ch.AnchorSpec.RoleTitle) ? ch.AnchorSpec.RoleTitle : "Personagem-Âncora";
                 dilCard.Add(CreateMissionsTagRow("DILEMA DE PESO REAL", role));
 
+                var dilRow = new VisualElement();
+                dilRow.AddToClassList("pd-missions-story-header-row");
+                dilRow.Add(CreateMissionsThumb(MissionsIconsFolder + "icon_story_dilemma", storySmall: true));
+                var dilMeta = new VisualElement { style = { flexDirection = FlexDirection.Column, flexGrow = 1, flexShrink = 1, minWidth = 0 } };
                 var dt = new Label(ch.AnchorSpec.AnchorNpcName);
                 dt.AddToClassList("pd-missions-card-title");
-                dt.style.fontSize = 15.5f;
-                dilCard.Add(dt);
-
+                dt.style.fontSize = 15;
+                dilMeta.Add(dt);
                 var dd = new Label(ch.AnchorSpec.DilemmaSummary);
                 dd.AddToClassList("pd-missions-card-subtitle");
-                dd.style.marginBottom = 10;
-                dilCard.Add(dd);
+                dilMeta.Add(dd);
+                dilRow.Add(dilMeta);
+                dilCard.Add(dilRow);
 
                 AddMissionsStancePillar(
                     dilCard, s, ChapterConsequenceStance.ShortcutAtCost,
@@ -595,11 +743,19 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var card = CreateMissionsCard(gold: true);
                 card.name = "missions_khardun_expedition_card";
-                card.Add(CreateMissionsTagRow("◆ EXPEDIÇÃO PLANETÁRIA · KHAR-DÛN", "CAPÍTULO I ATIVO", cyan: true));
+                card.style.paddingTop = 9;
+                card.style.paddingBottom = 9;
+
+                var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
+                row.Add(CreateMissionsThumb(MissionsIconsFolder + "icon_story_khardun", storySmall: true));
+                var meta = new VisualElement { style = { flexDirection = FlexDirection.Column, flexGrow = 1, flexShrink = 1, minWidth = 0 } };
+                meta.Add(CreateMissionsTagRow("EXPEDIÇÃO · KHAR-DÛN", "CAPÍTULO I ATIVO", cyan: true));
                 var t = new Label(s.Chapter01Trilogy.ActiveObjectiveText);
                 t.AddToClassList("pd-missions-card-title");
-                t.style.fontSize = 15.5f;
-                card.Add(t);
+                t.style.fontSize = 14.5f;
+                meta.Add(t);
+                row.Add(meta);
+                card.Add(row);
                 content.Add(card);
                 return;
             }
@@ -612,24 +768,32 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var card = CreateMissionsCard(gold: true);
                     card.name = "missions_vaelmora_expedition_card";
-                    card.Add(CreateMissionsTagRow("◆ EXPEDIÇÃO PLANETÁRIA · VAEL-MORA", $"CHAVES {vm.KeysOwned}/3", cyan: vm.KeysOwned < 3, emerald: vm.KeysOwned >= 3));
+                    card.style.paddingTop = 9;
+                    card.style.paddingBottom = 9;
+
+                    var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
+                    row.Add(CreateMissionsThumb(MissionsIconsFolder + "icon_story_vaelmora", storyLarge: true));
+                    var meta = new VisualElement { style = { flexDirection = FlexDirection.Column, flexGrow = 1, flexShrink = 1, minWidth = 0 } };
+                    meta.Add(CreateMissionsTagRow("EXPEDIÇÃO · VAEL-MORA", $"CHAVES {vm.KeysOwned}/3", cyan: vm.KeysOwned < 3, emerald: vm.KeysOwned >= 3));
 
                     var t = new Label(vm.GetChronologicalStepTitlePt());
                     t.AddToClassList("pd-missions-card-title");
-                    t.style.fontSize = 15.5f;
-                    card.Add(t);
+                    t.style.fontSize = 14.5f;
+                    meta.Add(t);
 
                     var sub = new Label(vm.GetChronologicalObjectiveSummaryPt());
                     sub.AddToClassList("pd-missions-card-subtitle");
-                    card.Add(sub);
+                    meta.Add(sub);
 
                     var keysRow = new VisualElement();
                     keysRow.AddToClassList("pd-missions-keys-row");
-                    AddKeyPill(keysRow, "Chave do Gigante Árvore", vm.HasKey(VaelMoraGuardian.GiganteArvore));
-                    AddKeyPill(keysRow, "Chave da Serpente Tricéfala", vm.HasKey(VaelMoraGuardian.SerpenteTresCabecas));
-                    AddKeyPill(keysRow, "Chave do Slime Cósmico", vm.HasKey(VaelMoraGuardian.SlimeCosmico));
-                    card.Add(keysRow);
+                    AddKeyPill(keysRow, "Gigante Árvore", vm.HasKey(VaelMoraGuardian.GiganteArvore));
+                    AddKeyPill(keysRow, "Serpente Tricéfala", vm.HasKey(VaelMoraGuardian.SerpenteTresCabecas));
+                    AddKeyPill(keysRow, "Slime Cósmico", vm.HasKey(VaelMoraGuardian.SlimeCosmico));
+                    meta.Add(keysRow);
 
+                    row.Add(meta);
+                    card.Add(row);
                     content.Add(card);
                 }
             }
@@ -707,29 +871,37 @@ namespace PlanetDiscover.Presentation.UI
             var board = s.DailyMissions;
             if (board == null || board.TodayMissions == null) return;
 
-            // Baú Cósmico Diário 5/5 com arte exclusiva
+            // Baú Cósmico Diário 5/5 com moldura 9-slice limpa e baú 92px (zero distorção!)
             int total = Math.Max(1, board.TodayMissions.Count);
             int claimed = board.ClaimedCountToday;
             int streakPct = Mathf.RoundToInt((board.StreakCrystalDustMultiplier - 1f) * 100f);
 
             var vault = new VisualElement { name = "missions_daily_vault_card" };
             vault.AddToClassList("pd-missions-vault-card");
-            ApplyMissionsFrame(vault, MissionsHeroBannerFrameResource);
+            ApplyMissionsFrame(vault, MissionsCardFrameResource);
 
-            var vaultLeft = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, flexGrow = 1, flexShrink = 1, marginRight = 14 } };
-            var chestIcon = new VisualElement();
+            var vaultLeft = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, flexGrow = 1, flexShrink = 1, minWidth = 0, marginRight = 16 } };
+            var chestIcon = new VisualElement { pickingMode = PickingMode.Ignore };
             chestIcon.AddToClassList("pd-missions-vault-icon");
             ApplyMissionsFrame(chestIcon, MissionsVaultChestIconResource);
             vaultLeft.Add(chestIcon);
 
-            var vaultMeta = new VisualElement { style = { flexDirection = FlexDirection.Column, flexGrow = 1, flexShrink = 1 } };
-            var vaultTitle = new Label($"★ BAÚ CÓSMICO DIÁRIO ({claimed}/{total})");
+            var vaultMeta = new VisualElement { style = { flexDirection = FlexDirection.Column, flexGrow = 1, flexShrink = 1, minWidth = 0 } };
+            var vaultTitleRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginBottom = 2 } };
+            var vaultTitle = new Label($"BAÚ CÓSMICO DIÁRIO ({claimed}/{total})");
             vaultTitle.AddToClassList("pd-missions-card-title");
-            vaultTitle.style.fontSize = 16;
-            vaultMeta.Add(vaultTitle);
+            vaultTitle.style.fontSize = 16.5f;
+            vaultTitle.style.marginBottom = 0;
+            vaultTitle.style.marginRight = 10;
+            vaultTitleRow.Add(vaultTitle);
+            var streakPill = new Label($"Sequência {board.DailyStreakDays}d · +{streakPct}% Pó");
+            streakPill.AddToClassList("pd-missions-tag-pill");
+            streakPill.AddToClassList("pd-missions-tag-gold");
+            vaultTitleRow.Add(streakPill);
+            vaultMeta.Add(vaultTitleRow);
 
-            var vaultSub = new Label($"Sequência ativa: {board.DailyStreakDays} dias (+{streakPct}% bônus de Pó de Estrela) · Prêmio 5/5: +{DailyMissionSystem.DailyChestBaseCrystalDust} Pó e +{DailyMissionSystem.DailyChestBaseGold:N0} Soberanos");
-            vaultSub.AddToClassList("pd-missions-card-subtitle");
+            var vaultSub = new Label($"Conclua as {total} tarefas diárias para ganhar +{DailyMissionSystem.DailyChestBaseCrystalDust} Pó de Estrela e +{DailyMissionSystem.DailyChestBaseGold:N0} SOB.");
+            vaultSub.AddToClassList("pd-missions-vault-sub");
             vaultMeta.Add(vaultSub);
 
             var pipsRow = new VisualElement();
@@ -748,18 +920,26 @@ namespace PlanetDiscover.Presentation.UI
 
             if (board.IsFullChestReady)
             {
-                var openBtn = CreateMissionsCtaButton("✦ ABRIR BAÚ 5/5", "pd-missions-cta-gold", () =>
-                {
-                    var r = s.ClaimDailyCompletionChest();
-                    SetMissionsToast(r.Message, !r.Ok);
-                    RefreshActiveTabContent();
-                });
-                openBtn.name = "missions_open_daily_chest_btn";
-                vault.Add(openBtn);
+                var openNode = CreateCosmicNeonClaimButton(
+                    "ABRIR BAÚ 5/5",
+                    "pd-missions-cta-gold",
+                    () =>
+                    {
+                        var r = s.ClaimDailyCompletionChest();
+                        SetMissionsToast(r.Message, !r.Ok);
+                        RefreshActiveTabContent();
+                    },
+                    glowActive: true,
+                    neonPrimary: new Color(1.00f, 0.84f, 0.28f, 1f),
+                    neonSecondary: new Color(0.28f, 0.90f, 1.00f, 1f),
+                    neonAccent: new Color(1.00f, 0.96f, 0.72f, 1f),
+                    buttonName: "missions_open_daily_chest_btn",
+                    enabled: true);
+                vault.Add(openNode);
             }
             else if (board.FullCompletionChestClaimed)
             {
-                var donePill = new Label("✓ BAÚ RESGATADO HOJE");
+                var donePill = new Label("✓ BAÚ RESGATADO");
                 donePill.AddToClassList("pd-missions-tag-pill");
                 donePill.AddToClassList("pd-missions-tag-emerald");
                 vault.Add(donePill);
@@ -772,58 +952,127 @@ namespace PlanetDiscover.Presentation.UI
             }
             content.Add(vault);
 
-            // Grade 2 colunas de missões diárias
-            var grid = new VisualElement { name = "missions_dailies_grid" };
-            grid.AddToClassList("pd-missions-grid-2col");
+            var secLbl = new Label("TAREFAS DE HOJE");
+            secLbl.AddToClassList("pd-missions-section-label");
+            content.Add(secLbl);
+
+            // Lista horizontal compacta com miniatura ilustrada em cada missão (zero card gigante / zero buraco!)
+            var list = new VisualElement { name = "missions_dailies_grid" };
+            list.AddToClassList("pd-missions-list");
 
             for (int i = 0; i < board.TodayMissions.Count; i++)
             {
                 var d = board.TodayMissions[i];
                 if (d == null) continue;
                 bool ready = d.IsReadyToClaim;
-                var card = CreateMissionsCard(ready: ready, done: d.Claimed);
-                card.AddToClassList("pd-missions-grid-card");
 
-                string statusTag = d.Claimed ? "✓ CONCLUÍDA" : (ready ? "✦ PRONTA!" : $"{d.CurrentCount} / {d.TargetCount}");
-                card.Add(CreateMissionsTagRow("MISSÃO DIÁRIA", statusTag, cyan: !ready && !d.Claimed, emerald: ready || d.Claimed));
+                var row = new VisualElement();
+                row.AddToClassList("pd-missions-list-row");
+                if (ready) row.AddToClassList("pd-missions-list-row-ready");
+                else if (d.Claimed) row.AddToClassList("pd-missions-list-row-done");
+                ApplyMissionsFrame(row, MissionsCardFrameResource);
 
+                // Arte ilustrativa da tarefa (64x64)
+                row.Add(CreateMissionsThumb(ResolveDailyMissionIconResource(d), gold: !d.Claimed && !ready, ready: ready));
+
+                // Corpo central: Título + objetivo conciso + barra inline com X / Y
+                var body = new VisualElement();
+                body.AddToClassList("pd-missions-row-body");
+
+                var titleLine = new VisualElement();
+                titleLine.AddToClassList("pd-missions-row-title-line");
                 var title = new Label(d.Title);
-                title.AddToClassList("pd-missions-card-title");
-                title.style.fontSize = 15;
-                card.Add(title);
+                title.AddToClassList("pd-missions-row-title");
+                titleLine.Add(title);
+                if (ready)
+                {
+                    var tag = new Label("PRONTA!");
+                    tag.AddToClassList("pd-missions-tag-pill");
+                    tag.AddToClassList("pd-missions-tag-emerald");
+                    titleLine.Add(tag);
+                }
+                body.Add(titleLine);
 
                 var desc = new Label(d.Description);
-                desc.AddToClassList("pd-missions-card-subtitle");
-                card.Add(desc);
+                desc.AddToClassList("pd-missions-row-desc");
+                body.Add(desc);
 
+                var progLine = new VisualElement();
+                progLine.AddToClassList("pd-missions-row-progress-line");
                 float ratio = d.TargetCount > 0 ? Mathf.Clamp01(d.CurrentCount / (float)d.TargetCount) : 1f;
-                card.Add(CreateMissionsProgressBar(ratio, ready || d.Claimed ? "pd-missions-progress-fill-emerald" : "pd-missions-progress-fill-cyan"));
+                var rail = CreateMissionsProgressBar(ratio, ready || d.Claimed ? "pd-missions-progress-fill-emerald" : "pd-missions-progress-fill-cyan");
+                rail.AddToClassList("pd-missions-progress-rail-inline");
+                progLine.Add(rail);
+                var countLbl = new Label($"{Math.Min(d.CurrentCount, d.TargetCount)} / {d.TargetCount}");
+                countLbl.AddToClassList("pd-missions-row-progress-count");
+                if (ready || d.Claimed) countLbl.AddToClassList("pd-missions-row-progress-count-done");
+                progLine.Add(countLbl);
+                body.Add(progLine);
+                row.Add(body);
 
-                var footer = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, justifyContent = Justify.SpaceBetween, marginTop = 6 } };
+                // Direita: Recompensas compactas + Botão/Status
+                var right = new VisualElement();
+                right.AddToClassList("pd-missions-row-right");
+
                 var rewRow = new VisualElement();
-                rewRow.AddToClassList("pd-missions-rewards-row");
-                rewRow.style.marginTop = 0;
+                rewRow.AddToClassList("pd-missions-row-rewards");
                 int dust = Mathf.Max(1, Mathf.RoundToInt(d.RewardCrystalDust * board.StreakCrystalDustMultiplier));
-                rewRow.Add(CreateMissionsRewardChip($"✦ +{dust} Pó", "pd-missions-chip-dust"));
-                if (d.RewardGold > 0) rewRow.Add(CreateMissionsRewardChip($"+{d.RewardGold:N0} Soberanos", "pd-missions-chip-gold"));
-                if (d.RewardJp > 0) rewRow.Add(CreateMissionsRewardChip($"+{d.RewardJp} Pontos de Classe", "pd-missions-chip-jp"));
-                footer.Add(rewRow);
+                var cDust = CreateMissionsRewardChip($"+{dust} Pó", "pd-missions-chip-dust");
+                cDust.AddToClassList("pd-missions-reward-chip-inline");
+                rewRow.Add(cDust);
+                if (d.RewardGold > 0)
+                {
+                    var cGold = CreateMissionsRewardChip($"+{d.RewardGold:N0} SOB", "pd-missions-chip-gold");
+                    cGold.AddToClassList("pd-missions-reward-chip-inline");
+                    rewRow.Add(cGold);
+                }
+                if (d.RewardJp > 0)
+                {
+                    var cJp = CreateMissionsRewardChip($"+{d.RewardJp} Classe", "pd-missions-chip-jp");
+                    cJp.AddToClassList("pd-missions-reward-chip-inline");
+                    rewRow.Add(cJp);
+                }
+                right.Add(rewRow);
 
+                var act = new VisualElement();
+                act.AddToClassList("pd-missions-row-action");
                 if (ready)
                 {
                     string tid = d.TemplateId;
-                    footer.Add(CreateMissionsCtaButton("✦ RESGATAR", "pd-missions-cta-emerald", () =>
-                    {
-                        var r = s.ClaimDailyMission(tid);
-                        SetMissionsToast(r.Message, !r.Ok);
-                        RefreshActiveTabContent();
-                    }));
+                    act.Add(CreateCosmicNeonClaimButton(
+                        "RESGATAR",
+                        "pd-missions-cta-emerald",
+                        () =>
+                        {
+                            var r = s.ClaimDailyMission(tid);
+                            SetMissionsToast(r.Message, !r.Ok);
+                            RefreshActiveTabContent();
+                        },
+                        glowActive: true,
+                        neonPrimary: new Color(0.24f, 1.00f, 0.84f, 1f),
+                        neonSecondary: new Color(0.62f, 0.34f, 1.00f, 1f),
+                        neonAccent: new Color(0.32f, 0.90f, 1.00f, 1f)));
                 }
-                card.Add(footer);
-                grid.Add(card);
+                else if (d.Claimed)
+                {
+                    var doneTag = new Label("✓ CONCLUÍDA");
+                    doneTag.AddToClassList("pd-missions-tag-pill");
+                    doneTag.AddToClassList("pd-missions-tag-emerald");
+                    act.Add(doneTag);
+                }
+                else
+                {
+                    var wipTag = new Label("EM CURSO");
+                    wipTag.AddToClassList("pd-missions-tag-pill");
+                    wipTag.AddToClassList("pd-missions-tag-cyan");
+                    act.Add(wipTag);
+                }
+                right.Add(act);
+                row.Add(right);
+                list.Add(row);
             }
 
-            content.Add(grid);
+            content.Add(list);
         }
 
         private void BuildMissionsSideQuestsSection(VisualElement content, GameSession s)
@@ -832,79 +1081,21 @@ namespace PlanetDiscover.Presentation.UI
             int chap = s.MainStory != null ? s.MainStory.CurrentChapterIndex : 0;
             var all = SideQuestCatalog.AllQuests;
 
-            var grid = new VisualElement { name = "missions_sidequests_grid" };
-            grid.AddToClassList("pd-missions-grid-2col");
-
-            int visibleCount = 0;
+            var classTrials = new List<SideQuestDefinition>();
+            var worldContracts = new List<SideQuestDefinition>();
             for (int i = 0; i < all.Count; i++)
             {
                 var q = all[i];
                 if (q == null) continue;
                 var status = SideQuestCatalog.GetStatus(s.SideQuests, q.QuestId, chap);
                 if (status == SideQuestStatus.Locked) continue;
-                visibleCount++;
-
-                var acc = s.SideQuests.AcceptedQuests?.Find(a => a.QuestId == q.QuestId);
-                int prog = acc != null ? acc.Progress : 0;
-                bool ready = status == SideQuestStatus.ReadyToClaim;
-                bool completed = status == SideQuestStatus.Completed;
-                bool hasClassUnlock = !string.IsNullOrWhiteSpace(q.UnlocksClassDisplayName);
-
-                var card = CreateMissionsCard(gold: hasClassUnlock && !ready && !completed, ready: ready, done: completed);
-                card.AddToClassList("pd-missions-grid-card");
-
-                string leftTag = hasClassUnlock ? $"✦ PROVA DE CLASSE · {q.UnlocksClassDisplayName}" : "◇ CONTRATO DO MUNDO";
-                string rightTag = completed ? "✓ CONCLUÍDA" : (ready ? "✦ PRONTA!" : (status == SideQuestStatus.Available ? "DISPONÍVEL" : $"{prog} / {q.RequiredCount}"));
-                card.Add(CreateMissionsTagRow(leftTag, rightTag, cyan: status == SideQuestStatus.Active, emerald: ready || completed));
-
-                var title = new Label(q.Title);
-                title.AddToClassList("pd-missions-card-title");
-                title.style.fontSize = 15;
-                card.Add(title);
-
-                var desc = new Label(q.ObjectiveSummary);
-                desc.AddToClassList("pd-missions-card-subtitle");
-                card.Add(desc);
-
-                if (status == SideQuestStatus.Active || ready || completed)
-                {
-                    float ratio = q.RequiredCount > 0 ? Mathf.Clamp01((completed ? q.RequiredCount : prog) / (float)q.RequiredCount) : 1f;
-                    card.Add(CreateMissionsProgressBar(ratio, ready || completed ? "pd-missions-progress-fill-emerald" : "pd-missions-progress-fill-cyan"));
-                }
-
-                var footer = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, justifyContent = Justify.SpaceBetween, marginTop = 6 } };
-                var rewRow = new VisualElement();
-                rewRow.AddToClassList("pd-missions-rewards-row");
-                rewRow.style.marginTop = 0;
-                if (q.RewardCrystalDust > 0) rewRow.Add(CreateMissionsRewardChip($"✦ +{q.RewardCrystalDust} Pó", "pd-missions-chip-dust"));
-                if (q.RewardGold > 0) rewRow.Add(CreateMissionsRewardChip($"+{q.RewardGold:N0} Soberanos", "pd-missions-chip-gold"));
-                if (q.RewardXp > 0) rewRow.Add(CreateMissionsRewardChip($"★ +{q.RewardXp} Experiência", "pd-missions-chip-xp"));
-                footer.Add(rewRow);
-
-                string qid = q.QuestId;
-                if (ready)
-                {
-                    footer.Add(CreateMissionsCtaButton("✦ RESGATAR", "pd-missions-cta-emerald", () =>
-                    {
-                        var r = s.ClaimSideQuest(qid);
-                        SetMissionsToast(r.Message, !r.Ok);
-                        RefreshActiveTabContent();
-                    }));
-                }
-                else if (status == SideQuestStatus.Available)
-                {
-                    footer.Add(CreateMissionsCtaButton("ACEITAR MISSÃO", "pd-missions-cta-cyan", () =>
-                    {
-                        var r = s.AcceptSideQuest(qid);
-                        SetMissionsToast(r.Message, !r.Ok);
-                        RefreshActiveTabContent();
-                    }));
-                }
-                card.Add(footer);
-                grid.Add(card);
+                if (!string.IsNullOrWhiteSpace(q.UnlocksClassDisplayName))
+                    classTrials.Add(q);
+                else
+                    worldContracts.Add(q);
             }
 
-            if (visibleCount == 0)
+            if (classTrials.Count == 0 && worldContracts.Count == 0)
             {
                 var emptyCard = CreateMissionsCard();
                 var emptyLbl = new Label("Avance na História Principal para desbloquear novas provas de classe e contratos.");
@@ -914,7 +1105,162 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            content.Add(grid);
+            var container = new VisualElement { name = "missions_sidequests_grid" };
+            container.AddToClassList("pd-missions-list");
+
+            if (classTrials.Count > 0)
+            {
+                var lbl = new Label("PROVAS DE DESBLOQUEIO DE CLASSE");
+                lbl.AddToClassList("pd-missions-section-label");
+                container.Add(lbl);
+                for (int i = 0; i < classTrials.Count; i++)
+                    container.Add(BuildSideQuestListRow(s, classTrials[i], chap));
+            }
+
+            if (worldContracts.Count > 0)
+            {
+                var lbl = new Label("CONTRATOS DO MUNDO");
+                lbl.AddToClassList("pd-missions-section-label");
+                if (classTrials.Count > 0) lbl.style.marginTop = 10;
+                container.Add(lbl);
+                for (int i = 0; i < worldContracts.Count; i++)
+                    container.Add(BuildSideQuestListRow(s, worldContracts[i], chap));
+            }
+
+            content.Add(container);
+        }
+
+        private VisualElement BuildSideQuestListRow(GameSession s, SideQuestDefinition q, int chap)
+        {
+            var status = SideQuestCatalog.GetStatus(s.SideQuests, q.QuestId, chap);
+            var acc = s.SideQuests.AcceptedQuests?.Find(a => a.QuestId == q.QuestId);
+            int prog = acc != null ? acc.Progress : 0;
+            bool ready = status == SideQuestStatus.ReadyToClaim;
+            bool completed = status == SideQuestStatus.Completed;
+            bool hasClassUnlock = !string.IsNullOrWhiteSpace(q.UnlocksClassDisplayName);
+
+            var row = new VisualElement();
+            row.AddToClassList("pd-missions-list-row");
+            if (ready) row.AddToClassList("pd-missions-list-row-ready");
+            else if (completed) row.AddToClassList("pd-missions-list-row-done");
+            else if (hasClassUnlock) row.AddToClassList("pd-missions-list-row-gold");
+            ApplyMissionsFrame(row, MissionsCardFrameResource);
+
+            string iconPath = ResolveSideQuestIconResource(q, out bool isClassPortrait);
+            row.Add(CreateMissionsThumb(iconPath, gold: hasClassUnlock && !completed, ready: ready, portrait: isClassPortrait));
+
+            var body = new VisualElement();
+            body.AddToClassList("pd-missions-row-body");
+
+            var titleLine = new VisualElement();
+            titleLine.AddToClassList("pd-missions-row-title-line");
+            string cleanTitle = q.Title ?? "";
+            if (hasClassUnlock && cleanTitle.StartsWith("[Classe] ", StringComparison.OrdinalIgnoreCase))
+                cleanTitle = cleanTitle.Substring("[Classe] ".Length).Trim();
+            var title = new Label(cleanTitle);
+            title.AddToClassList("pd-missions-row-title");
+            titleLine.Add(title);
+
+            if (hasClassUnlock)
+            {
+                var clsPill = new Label(q.UnlocksClassDisplayName);
+                clsPill.AddToClassList("pd-missions-tag-pill");
+                clsPill.AddToClassList("pd-missions-tag-gold");
+                titleLine.Add(clsPill);
+            }
+            body.Add(titleLine);
+
+            var desc = new Label(q.ObjectiveSummary);
+            desc.AddToClassList("pd-missions-row-desc");
+            body.Add(desc);
+
+            if (status == SideQuestStatus.Active || ready || completed)
+            {
+                var progLine = new VisualElement();
+                progLine.AddToClassList("pd-missions-row-progress-line");
+                int curDisp = completed ? q.RequiredCount : Math.Min(prog, q.RequiredCount);
+                float ratio = q.RequiredCount > 0 ? Mathf.Clamp01(curDisp / (float)q.RequiredCount) : 1f;
+                var rail = CreateMissionsProgressBar(ratio, ready || completed ? "pd-missions-progress-fill-emerald" : "pd-missions-progress-fill-cyan");
+                rail.AddToClassList("pd-missions-progress-rail-inline");
+                progLine.Add(rail);
+                var countLbl = new Label($"{curDisp} / {q.RequiredCount}");
+                countLbl.AddToClassList("pd-missions-row-progress-count");
+                if (ready || completed) countLbl.AddToClassList("pd-missions-row-progress-count-done");
+                progLine.Add(countLbl);
+                body.Add(progLine);
+            }
+            row.Add(body);
+
+            var right = new VisualElement();
+            right.AddToClassList("pd-missions-row-right");
+
+            var rewRow = new VisualElement();
+            rewRow.AddToClassList("pd-missions-row-rewards");
+            if (q.RewardCrystalDust > 0)
+            {
+                var cDust = CreateMissionsRewardChip($"+{q.RewardCrystalDust} Pó", "pd-missions-chip-dust");
+                cDust.AddToClassList("pd-missions-reward-chip-inline");
+                rewRow.Add(cDust);
+            }
+            if (q.RewardGold > 0)
+            {
+                var cGold = CreateMissionsRewardChip($"+{q.RewardGold:N0} SOB", "pd-missions-chip-gold");
+                cGold.AddToClassList("pd-missions-reward-chip-inline");
+                rewRow.Add(cGold);
+            }
+            if (q.RewardXp > 0)
+            {
+                var cXp = CreateMissionsRewardChip($"+{q.RewardXp} XP", "pd-missions-chip-xp");
+                cXp.AddToClassList("pd-missions-reward-chip-inline");
+                rewRow.Add(cXp);
+            }
+            right.Add(rewRow);
+
+            var act = new VisualElement();
+            act.AddToClassList("pd-missions-row-action");
+            string qid = q.QuestId;
+            if (ready)
+            {
+                act.Add(CreateCosmicNeonClaimButton(
+                    "RESGATAR",
+                    "pd-missions-cta-emerald",
+                    () =>
+                    {
+                        var r = s.ClaimSideQuest(qid);
+                        SetMissionsToast(r.Message, !r.Ok);
+                        RefreshActiveTabContent();
+                    },
+                    glowActive: true,
+                    neonPrimary: new Color(0.24f, 1.00f, 0.84f, 1f),
+                    neonSecondary: new Color(0.62f, 0.34f, 1.00f, 1f),
+                    neonAccent: new Color(0.32f, 0.90f, 1.00f, 1f)));
+            }
+            else if (status == SideQuestStatus.Available)
+            {
+                act.Add(CreateMissionsCtaButton("ACEITAR", "pd-missions-cta-cyan", () =>
+                {
+                    var r = s.AcceptSideQuest(qid);
+                    SetMissionsToast(r.Message, !r.Ok);
+                    RefreshActiveTabContent();
+                }));
+            }
+            else if (completed)
+            {
+                var doneTag = new Label("✓ CONCLUÍDA");
+                doneTag.AddToClassList("pd-missions-tag-pill");
+                doneTag.AddToClassList("pd-missions-tag-emerald");
+                act.Add(doneTag);
+            }
+            else
+            {
+                var wipTag = new Label("EM CURSO");
+                wipTag.AddToClassList("pd-missions-tag-pill");
+                wipTag.AddToClassList("pd-missions-tag-cyan");
+                act.Add(wipTag);
+            }
+            right.Add(act);
+            row.Add(right);
+            return row;
         }
 
         private static VisualElement CreateMissionsCard(bool gold = false, bool ready = false, bool done = false)
@@ -971,6 +1317,331 @@ namespace PlanetDiscover.Presentation.UI
             btn.AddToClassList("pd-missions-cta-btn");
             btn.AddToClassList(toneClass);
             return btn;
+        }
+
+        /// <summary>
+        /// Envolve o botão de resgate em uma aura cósmica neon animada (~30 FPS enquanto visível no painel):
+        /// bloom multicamadas pulsante (ciano/esmeralda + violeta cósmico ou ouro solar), dois cometas luminosos
+        /// percorrendo a borda arredondada, faíscas estelares e feixe diagonal translúcido sobre o botão.
+        /// Quando <paramref name="glowActive"/> é falso (bloqueado/em andamento), retorna apenas o botão normal.
+        /// </summary>
+        private static VisualElement CreateCosmicNeonClaimButton(
+            string text,
+            string toneClass,
+            Action onClick,
+            bool glowActive,
+            Color neonPrimary,
+            Color neonSecondary,
+            Color neonAccent,
+            string buttonName = null,
+            bool enabled = true)
+        {
+            var btn = CreateMissionsCtaButton(text, toneClass, onClick);
+            if (!string.IsNullOrEmpty(buttonName)) btn.name = buttonName;
+            btn.SetEnabled(enabled);
+
+            if (!glowActive)
+                return btn;
+
+            btn.AddToClassList("pd-missions-cta-cosmic-neon");
+
+            var wrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            wrap.AddToClassList("pd-missions-cta-neon-wrap");
+
+            var halo = new VisualElement { pickingMode = PickingMode.Ignore };
+            halo.AddToClassList("pd-missions-cta-neon-halo");
+
+            var sheen = new VisualElement { pickingMode = PickingMode.Ignore };
+            sheen.AddToClassList("pd-missions-cta-neon-sheen");
+
+            wrap.Add(halo);
+            wrap.Add(btn);
+            btn.Add(sheen);
+
+            float hoverBoost = 0f;
+            bool isHovered = false;
+            float phase = 0f;
+            float lastTime = Time.realtimeSinceStartup;
+
+            halo.generateVisualContent += ctx =>
+            {
+                PaintCosmicNeonHalo(ctx.painter2D, halo.contentRect, phase, hoverBoost, neonPrimary, neonSecondary, neonAccent);
+            };
+            sheen.generateVisualContent += ctx =>
+            {
+                PaintCosmicNeonSheen(ctx.painter2D, sheen.contentRect, phase, hoverBoost, neonPrimary, neonAccent);
+            };
+
+            btn.RegisterCallback<PointerEnterEvent>(_ => isHovered = true);
+            btn.RegisterCallback<PointerLeaveEvent>(_ => isHovered = false);
+
+            IVisualElementScheduledItem tick = null;
+            void Step()
+            {
+                float now = Time.realtimeSinceStartup;
+                float dt = Mathf.Clamp(now - lastTime, 0f, 0.1f);
+                lastTime = now;
+                phase += dt;
+                hoverBoost = Mathf.MoveTowards(hoverBoost, isHovered ? 1f : 0f, dt * 7f);
+
+                float pulse = 0.5f + 0.5f * Mathf.Sin(phase * 3.8f);
+                Color rim = Color.Lerp(neonPrimary, neonAccent, pulse * 0.6f + hoverBoost * 0.4f);
+                rim.a = Mathf.Clamp01(0.84f + 0.16f * pulse);
+                btn.style.borderTopColor = rim;
+                btn.style.borderBottomColor = rim;
+                btn.style.borderLeftColor = rim;
+                btn.style.borderRightColor = rim;
+
+                halo.MarkDirtyRepaint();
+                sheen.MarkDirtyRepaint();
+            }
+
+            wrap.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                lastTime = Time.realtimeSinceStartup;
+                if (tick == null)
+                    tick = wrap.schedule.Execute(Step).Every(33);
+                else
+                    tick.Resume();
+            });
+            wrap.RegisterCallback<DetachFromPanelEvent>(_ => tick?.Pause());
+
+            return wrap;
+        }
+
+        private static void PaintCosmicNeonHalo(
+            Painter2D p,
+            Rect fullRect,
+            float time,
+            float hoverBoost,
+            Color neonPrimary,
+            Color neonSecondary,
+            Color neonAccent)
+        {
+            if (p == null || fullRect.width < 40f || fullRect.height < 28f) return;
+
+            const float padX = 18f;
+            const float padY = 16f;
+            var btnRect = new Rect(fullRect.x + padX, fullRect.y + padY,
+                Mathf.Max(8f, fullRect.width - padX * 2f),
+                Mathf.Max(8f, fullRect.height - padY * 2f));
+            float radius = btnRect.height * 0.5f;
+
+            float pulse = 0.5f + 0.5f * Mathf.Sin(time * 3.6f);
+            float intensity = 0.85f + 0.30f * pulse + 0.42f * hoverBoost;
+            p.lineCap = LineCap.Round;
+            p.lineJoin = LineJoin.Round;
+
+            // 1) Bloom cósmico multicamadas respirando ao redor do botão
+            (float expand, float width, Color col, float alpha)[] layers =
+            {
+                (10.5f + pulse * 2.0f, 10.0f, neonSecondary, 0.14f),
+                (6.5f + pulse * 1.4f, 7.2f, Color.Lerp(neonSecondary, neonPrimary, 0.48f), 0.22f),
+                (3.0f + pulse * 0.8f, 4.6f, neonPrimary, 0.36f),
+                (0.5f, 2.2f, Color.Lerp(neonPrimary, neonAccent, 0.55f + 0.35f * pulse), 0.72f)
+            };
+
+            for (int i = 0; i < layers.Length; i++)
+            {
+                var l = layers[i];
+                var rr = new Rect(btnRect.x - l.expand, btnRect.y - l.expand,
+                    btnRect.width + l.expand * 2f, btnRect.height + l.expand * 2f);
+                Color c = l.col;
+                c.a = Mathf.Clamp01(l.alpha * intensity);
+                p.strokeColor = c;
+                p.lineWidth = l.width;
+                TracePillPath(p, rr, radius + l.expand);
+                p.Stroke();
+            }
+
+            // 2) Dois cometas neon percorrendo o perímetro em fases opostas (energia cósmica viva)
+            float cometSpeed = 0.42f;
+            float headA = Mathf.Repeat(time * cometSpeed, 1f);
+            float headB = Mathf.Repeat(headA + 0.5f, 1f);
+            PaintPillComet(p, btnRect, radius, headA, 0.20f, neonAccent, 3.2f, 0.92f * Mathf.Min(1.25f, intensity));
+            PaintPillComet(p, btnRect, radius, headB, 0.18f, neonSecondary, 3.0f, 0.82f * Mathf.Min(1.25f, intensity));
+
+            // 3) Faíscas estelares 4-pontas piscando suavemente na aura externa
+            for (int s = 0; s < 5; s++)
+            {
+                float seed = s * 0.21f + 0.07f;
+                float u = Mathf.Repeat(seed + time * 0.055f * (s % 2 == 0 ? 1f : -1f), 1f);
+                float twinkle = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(time * (3.1f + s * 0.8f) + s * 2.1f)), 2.2f);
+                if (twinkle < 0.08f) continue;
+
+                float outward = 6.5f + 5.0f * (0.5f + 0.5f * Mathf.Sin(time * 2.2f + s * 1.7f));
+                Vector2 pt = SamplePillPoint(btnRect, radius, u, out Vector2 nrm);
+                pt += nrm * outward;
+
+                Color sc = s % 2 == 0 ? neonAccent : Color.Lerp(neonPrimary, Color.white, 0.45f);
+                sc.a = Mathf.Clamp01((0.35f + 0.65f * twinkle) * Mathf.Min(1.3f, intensity));
+                float arm = 2.6f + 3.4f * twinkle + hoverBoost * 1.5f;
+                PaintFourPointSpark(p, pt, arm, sc);
+            }
+        }
+
+        private static void PaintCosmicNeonSheen(
+            Painter2D p,
+            Rect r,
+            float time,
+            float hoverBoost,
+            Color neonPrimary,
+            Color neonAccent)
+        {
+            if (p == null || r.width < 20f || r.height < 10f) return;
+
+            // Reflexo superior cristalino interno
+            float rimAlpha = 0.26f + 0.14f * (0.5f + 0.5f * Mathf.Sin(time * 3.6f)) + 0.18f * hoverBoost;
+            p.strokeColor = new Color(
+                Mathf.Lerp(neonAccent.r, 1f, 0.55f),
+                Mathf.Lerp(neonAccent.g, 1f, 0.55f),
+                Mathf.Lerp(neonAccent.b, 1f, 0.55f),
+                Mathf.Clamp01(rimAlpha));
+            p.lineWidth = 1.4f;
+            p.lineCap = LineCap.Round;
+            p.BeginPath();
+            p.MoveTo(new Vector2(r.x + r.height * 0.45f, r.y + 2.5f));
+            p.LineTo(new Vector2(r.xMax - r.height * 0.45f, r.y + 2.5f));
+            p.Stroke();
+
+            // Feixe diagonal de energia varrendo o botão periodicamente
+            float sweepPeriod = 2.35f;
+            float t = Mathf.Repeat(time / sweepPeriod, 1f);
+            if (t <= 0.68f)
+            {
+                float norm = t / 0.68f;
+                float cx = Mathf.Lerp(r.x - 42f, r.xMax + 42f, norm);
+                float slant = 16f;
+                float fade = Mathf.Sin(norm * Mathf.PI);
+
+                p.fillColor = new Color(neonPrimary.r, neonPrimary.g, neonPrimary.b, (0.14f + 0.10f * hoverBoost) * fade);
+                p.BeginPath();
+                p.MoveTo(new Vector2(cx - 22f + slant, r.y));
+                p.LineTo(new Vector2(cx + 22f + slant, r.y));
+                p.LineTo(new Vector2(cx + 22f - slant, r.yMax));
+                p.LineTo(new Vector2(cx - 22f - slant, r.yMax));
+                p.ClosePath();
+                p.Fill();
+
+                p.fillColor = new Color(1f, 1f, 1f, (0.20f + 0.12f * hoverBoost) * fade);
+                p.BeginPath();
+                p.MoveTo(new Vector2(cx - 6f + slant, r.y));
+                p.LineTo(new Vector2(cx + 6f + slant, r.y));
+                p.LineTo(new Vector2(cx + 6f - slant, r.yMax));
+                p.LineTo(new Vector2(cx - 6f - slant, r.yMax));
+                p.ClosePath();
+                p.Fill();
+            }
+        }
+
+        private static void PaintPillComet(
+            Painter2D p,
+            Rect rect,
+            float radius,
+            float headU,
+            float tailSpan,
+            Color color,
+            float headWidth,
+            float alpha)
+        {
+            const int segs = 12;
+            p.lineCap = LineCap.Round;
+            for (int i = 0; i < segs; i++)
+            {
+                float f0 = i / (float)segs;
+                float f1 = (i + 1) / (float)segs;
+                float u0 = Mathf.Repeat(headU - tailSpan * (1f - f0), 1f);
+                float u1 = Mathf.Repeat(headU - tailSpan * (1f - f1), 1f);
+                Vector2 a = SamplePillPoint(rect, radius, u0, out _);
+                Vector2 b = SamplePillPoint(rect, radius, u1, out _);
+
+                float tail = f1 * f1;
+                Color c = Color.Lerp(color, Color.white, tail * 0.45f);
+                c.a = Mathf.Clamp01(alpha * tail);
+                p.strokeColor = c;
+                p.lineWidth = Mathf.Lerp(0.9f, headWidth, tail);
+                p.BeginPath();
+                p.MoveTo(a);
+                p.LineTo(b);
+                p.Stroke();
+            }
+        }
+
+        private static void TracePillPath(Painter2D p, Rect r, float radius)
+        {
+            float rad = Mathf.Clamp(radius, 1f, Mathf.Min(r.width, r.height) * 0.5f);
+            float straight = Mathf.Max(0f, r.width - rad * 2f);
+            const int arcSteps = 7;
+
+            p.BeginPath();
+            p.MoveTo(new Vector2(r.x + rad, r.y));
+            p.LineTo(new Vector2(r.x + rad + straight, r.y));
+
+            Vector2 rc = new Vector2(r.xMax - rad, r.y + rad);
+            for (int i = 1; i <= arcSteps; i++)
+            {
+                float ang = Mathf.Lerp(-Mathf.PI * 0.5f, Mathf.PI * 0.5f, i / (float)arcSteps);
+                p.LineTo(new Vector2(rc.x + Mathf.Cos(ang) * rad, rc.y + Mathf.Sin(ang) * rad));
+            }
+
+            p.LineTo(new Vector2(r.x + rad, r.yMax));
+
+            Vector2 lc = new Vector2(r.x + rad, r.y + rad);
+            for (int i = 1; i <= arcSteps; i++)
+            {
+                float ang = Mathf.Lerp(Mathf.PI * 0.5f, Mathf.PI * 1.5f, i / (float)arcSteps);
+                p.LineTo(new Vector2(lc.x + Mathf.Cos(ang) * rad, lc.y + Mathf.Sin(ang) * rad));
+            }
+            p.ClosePath();
+        }
+
+        private static Vector2 SamplePillPoint(Rect r, float radius, float u01, out Vector2 outwardNormal)
+        {
+            float rad = Mathf.Clamp(radius, 1f, Mathf.Min(r.width, r.height) * 0.5f);
+            float straight = Mathf.Max(0f, r.width - rad * 2f);
+            float arcLen = Mathf.PI * rad;
+            float total = Math.Max(0.001f, straight * 2f + arcLen * 2f);
+            float d = Mathf.Repeat(u01, 1f) * total;
+
+            if (d < straight)
+            {
+                outwardNormal = new Vector2(0f, -1f);
+                return new Vector2(r.x + rad + d, r.y);
+            }
+            d -= straight;
+            if (d < arcLen)
+            {
+                float ang = Mathf.Lerp(-Mathf.PI * 0.5f, Mathf.PI * 0.5f, d / arcLen);
+                outwardNormal = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+                return new Vector2(r.xMax - rad + outwardNormal.x * rad, r.y + rad + outwardNormal.y * rad);
+            }
+            d -= arcLen;
+            if (d < straight)
+            {
+                outwardNormal = new Vector2(0f, 1f);
+                return new Vector2(r.xMax - rad - d, r.yMax);
+            }
+            d -= straight;
+            float lAng = Mathf.Lerp(Mathf.PI * 0.5f, Mathf.PI * 1.5f, Mathf.Clamp01(d / Mathf.Max(0.001f, arcLen)));
+            outwardNormal = new Vector2(Mathf.Cos(lAng), Mathf.Sin(lAng));
+            return new Vector2(r.x + rad + outwardNormal.x * rad, r.y + rad + outwardNormal.y * rad);
+        }
+
+        private static void PaintFourPointSpark(Painter2D p, Vector2 c, float arm, Color col)
+        {
+            p.fillColor = col;
+            float inner = arm * 0.24f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(c.x, c.y - arm));
+            p.LineTo(new Vector2(c.x + inner, c.y - inner));
+            p.LineTo(new Vector2(c.x + arm, c.y));
+            p.LineTo(new Vector2(c.x + inner, c.y + inner));
+            p.LineTo(new Vector2(c.x, c.y + arm));
+            p.LineTo(new Vector2(c.x - inner, c.y + inner));
+            p.LineTo(new Vector2(c.x - arm, c.y));
+            p.LineTo(new Vector2(c.x - inner, c.y - inner));
+            p.ClosePath();
+            p.Fill();
         }
     }
 }

@@ -1755,6 +1755,25 @@ namespace PlanetDiscover.Presentation.UI
         public const string SkillTreeRankCapsuleFrameResource = "Textures/UI/SkillTree/frame_skill_rank_capsule";
         public const string SkillTreeNameplateIdleFrameResource = "Textures/UI/SkillTree/frame_skill_nameplate_idle";
         public const string SkillTreeNameplateSelectedFrameResource = "Textures/UI/SkillTree/frame_skill_nameplate_selected";
+
+        /// <summary>
+        /// True apenas quando a habilidade tiver sido transcendida (reservado para a mecânica de Transcendência;
+        /// até lá, mesmo habilidades 5/5 ou capstones usam a borda simples azul).
+        /// </summary>
+        public static bool IsSkillNodeTranscended(CombatUnitState unit, SkillTreeNodeDefinition node) => false;
+
+        /// <summary>
+        /// Resolve a moldura PNG do nó da Árvore de Habilidades:
+        /// - Transcendida → borda dourada ornada com asas (<see cref="SkillTreeNodeCapstoneFrameResource"/>).
+        /// - Bloqueada → borda escura simples (<see cref="SkillTreeNodeLockedFrameResource"/>).
+        /// - Demais (disponível / aprendida / 5/5 / capstone não transcendida) → borda simples azul (<see cref="SkillTreeNodeActiveFrameResource"/>).
+        /// </summary>
+        public static string ResolveSkillNodeSocketResource(SkillTreeNodeDefinition node, SkillNodeUnlockState state, bool isTranscended)
+        {
+            if (isTranscended) return SkillTreeNodeCapstoneFrameResource;
+            if (state == SkillNodeUnlockState.Locked) return SkillTreeNodeLockedFrameResource;
+            return SkillTreeNodeActiveFrameResource;
+        }
         private static StyleSheet _skillTreeConstellationSheet;
         private VisualElement _skillTreeStarfieldLayer;
         private readonly List<VisualElement> _skillTreeEdgeLayers = new List<VisualElement>(4);
@@ -2247,31 +2266,38 @@ namespace PlanetDiscover.Presentation.UI
             nodeBox.style.height = size;
             nodeBox.tooltip = BuildSkillNodeHoverTooltip(node, curRank, state);
 
-            // Cores de estado
+            bool isTranscended = IsSkillNodeTranscended(_unit, node);
+
+            // Cores de estado (dourado da borda reservado para skills transcendidas)
             Color borderColor;
             Color glowColor;
-            switch (state)
+            if (isTranscended)
             {
-                case SkillNodeUnlockState.Maxed:
-                    borderColor = new Color(1.00f, 0.84f, 0.34f, 1.00f);
-                    glowColor = new Color(1.00f, 0.78f, 0.22f, 0.44f);
-                    break;
-                case SkillNodeUnlockState.Learned:
-                    borderColor = new Color(0.28f, 0.94f, 1.00f, 0.96f);
-                    glowColor = new Color(0.20f, 0.86f, 1.00f, 0.36f);
-                    break;
-                case SkillNodeUnlockState.Available:
-                    borderColor = new Color(0.32f, 1.00f, 0.78f, 1.00f);
-                    glowColor = new Color(0.20f, 0.96f, 0.72f, 0.42f);
-                    break;
-                case SkillNodeUnlockState.NeedJp:
-                    borderColor = new Color(0.45f, 0.68f, 0.92f, 0.85f);
-                    glowColor = new Color(0.30f, 0.56f, 0.90f, 0.20f);
-                    break;
-                default:
-                    borderColor = new Color(0.30f, 0.38f, 0.52f, 0.78f);
-                    glowColor = new Color(0.14f, 0.20f, 0.32f, 0.10f);
-                    break;
+                borderColor = new Color(1.00f, 0.84f, 0.34f, 1.00f);
+                glowColor = new Color(1.00f, 0.78f, 0.22f, 0.44f);
+            }
+            else
+            {
+                switch (state)
+                {
+                    case SkillNodeUnlockState.Maxed:
+                    case SkillNodeUnlockState.Learned:
+                        borderColor = new Color(0.28f, 0.94f, 1.00f, 0.96f);
+                        glowColor = new Color(0.20f, 0.86f, 1.00f, 0.36f);
+                        break;
+                    case SkillNodeUnlockState.Available:
+                        borderColor = new Color(0.32f, 1.00f, 0.78f, 1.00f);
+                        glowColor = new Color(0.20f, 0.96f, 0.72f, 0.42f);
+                        break;
+                    case SkillNodeUnlockState.NeedJp:
+                        borderColor = new Color(0.45f, 0.68f, 0.92f, 0.85f);
+                        glowColor = new Color(0.30f, 0.56f, 0.90f, 0.20f);
+                        break;
+                    default:
+                        borderColor = new Color(0.30f, 0.38f, 0.52f, 0.78f);
+                        glowColor = new Color(0.14f, 0.20f, 0.32f, 0.10f);
+                        break;
+                }
             }
 
             // Aura externa luminosa + retículos de seleção atrás/em torno do relicário
@@ -2287,7 +2313,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // Arte da skill preenchendo o interior do relicário com borda limpa
             var iconClip = new VisualElement { pickingMode = PickingMode.Ignore };
-            float inset = node.IsCapstone ? 5f : 3f;
+            float inset = isTranscended ? 5f : 3f;
             iconClip.style.position = Position.Absolute;
             iconClip.style.left = inset;
             iconClip.style.top = inset;
@@ -2308,12 +2334,10 @@ namespace PlanetDiscover.Presentation.UI
             }
             nodeBox.Add(iconClip);
 
-            // Moldura PNG Forjada AAA sobreposta às bordas do ícone (100% click-through)
-            bool useCapstoneFrame = node.IsCapstone || state == SkillNodeUnlockState.Maxed;
+            // Moldura PNG Forjada AAA: simples azul para skills normais/5/5; dourada alada apenas quando a skill transcender.
+            bool useCapstoneFrame = isTranscended;
             bool useLockedFrame = !useCapstoneFrame && state == SkillNodeUnlockState.Locked;
-            string socketRes = useCapstoneFrame
-                ? SkillTreeNodeCapstoneFrameResource
-                : (useLockedFrame ? SkillTreeNodeLockedFrameResource : SkillTreeNodeActiveFrameResource);
+            string socketRes = ResolveSkillNodeSocketResource(node, state, isTranscended);
             var socketTex = Resources.Load<Texture2D>(socketRes);
             if (socketTex != null)
             {
@@ -3259,9 +3283,8 @@ namespace PlanetDiscover.Presentation.UI
             }
             bigIconWrap.Add(bigIconArt);
 
-            string inspSocketRes = (selectedNode.IsCapstone || isMaxed)
-                ? SkillTreeNodeCapstoneFrameResource
-                : (state == SkillNodeUnlockState.Locked ? SkillTreeNodeLockedFrameResource : SkillTreeNodeActiveFrameResource);
+            bool inspTranscended = IsSkillNodeTranscended(_unit, selectedNode);
+            string inspSocketRes = ResolveSkillNodeSocketResource(selectedNode, state, inspTranscended);
             var inspSocketTex = Resources.Load<Texture2D>(inspSocketRes);
             if (inspSocketTex != null)
             {

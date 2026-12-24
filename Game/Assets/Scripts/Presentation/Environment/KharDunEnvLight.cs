@@ -244,7 +244,9 @@ namespace PlanetDiscover.Presentation
             }
             int n = BudgetLights.Count;
             if (_activeBuf.Length < n) { _activeBuf = new bool[n * 2]; _shadowBuf = new bool[n * 2]; }
-            KharDunLightingProfile.SelectBudget(BudgetInputs, MaxActiveDesktop, KharDunLightingProfile.MaxShadowedDesktop, _activeBuf, _shadowBuf);
+            int maxActive = PerformanceProfile.IsReducedQuality ? 4 : MaxActiveDesktop;
+            int maxShadowed = PerformanceProfile.IsReducedQuality ? 0 : KharDunLightingProfile.MaxShadowedDesktop;
+            KharDunLightingProfile.SelectBudget(BudgetInputs, maxActive, maxShadowed, _activeBuf, _shadowBuf);
 
             float lit = 0f;
             for (int i = 0; i < n; i++)

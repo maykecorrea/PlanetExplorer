@@ -20,10 +20,10 @@ namespace PlanetDiscover.Presentation.UI
     {
         private static CriticalHitImpactBannerOverlay _instance;
 
-        private const float BannerWidthRefPx = 580f;
-        private const float BannerHeightRefPx = 290f;
-        private const float FlashWidthRefPx = 760f;
-        private const float FlashHeightRefPx = 150f;
+        public const float BannerWidthRefPx = 270f;
+        public const float BannerHeightRefPx = 135f;
+        public const float FlashWidthRefPx = 360f;
+        public const float FlashHeightRefPx = 70f;
 
         private Canvas _canvas;
         private CanvasScaler _scaler;
@@ -492,12 +492,12 @@ namespace PlanetDiscover.Presentation.UI
                 else DestroyImmediate(strayRaycaster);
             }
 
-            // Âncora no terço superior central (y = 74% — abaixo da barra de alvo/chefe e acima do herói/hotbar)
+            // Âncora no terço superior central (y = 71% — abaixo do toast/barra de chefe e acima do herói/barra do alvo)
             var anchorGo = new GameObject("CriticalHitBannerAnchor", typeof(RectTransform));
             anchorGo.transform.SetParent(transform, false);
             _stageAnchor = (RectTransform)anchorGo.transform;
-            _stageAnchor.anchorMin = new Vector2(0.5f, 0.74f);
-            _stageAnchor.anchorMax = new Vector2(0.5f, 0.74f);
+            _stageAnchor.anchorMin = new Vector2(0.5f, 0.71f);
+            _stageAnchor.anchorMax = new Vector2(0.5f, 0.71f);
             _stageAnchor.pivot = new Vector2(0.5f, 0.5f);
             _stageAnchor.sizeDelta = new Vector2(BannerWidthRefPx, BannerHeightRefPx);
             _stageAnchor.anchoredPosition = Vector2.zero;
@@ -513,13 +513,13 @@ namespace PlanetDiscover.Presentation.UI
             subRt.anchorMin = new Vector2(0.5f, 0.5f);
             subRt.anchorMax = new Vector2(0.5f, 0.5f);
             subRt.pivot = new Vector2(0.5f, 0.5f);
-            subRt.sizeDelta = new Vector2(560f, 44f);
-            subRt.anchoredPosition = new Vector2(0f, -104f);
+            subRt.sizeDelta = new Vector2(320f, 26f);
+            subRt.anchoredPosition = new Vector2(0f, -50f);
 
             _positionalSubtitleText = subGo.GetComponent<Text>();
             _positionalSubtitleText.font = PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont
                 ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            _positionalSubtitleText.fontSize = 28;
+            _positionalSubtitleText.fontSize = 15;
             _positionalSubtitleText.fontStyle = FontStyle.BoldAndItalic;
             _positionalSubtitleText.alignment = TextAnchor.MiddleCenter;
             _positionalSubtitleText.horizontalOverflow = HorizontalWrapMode.Overflow;
@@ -528,11 +528,11 @@ namespace PlanetDiscover.Presentation.UI
             _positionalSubtitleText.enabled = false;
 
             _positionalSubtitleOutline = subGo.AddComponent<Outline>();
-            _positionalSubtitleOutline.effectDistance = new Vector2(2f, -2f);
+            _positionalSubtitleOutline.effectDistance = new Vector2(1.2f, -1.2f);
             _positionalSubtitleOutline.effectColor = new Color(1f, 0.30f, 0.22f, 0.85f);
 
             var subShadow = subGo.AddComponent<Shadow>();
-            subShadow.effectDistance = new Vector2(0f, -3f);
+            subShadow.effectDistance = new Vector2(0f, -1.5f);
             subShadow.effectColor = new Color(0.03f, 0.02f, 0.06f, 0.92f);
 
             _built = true;

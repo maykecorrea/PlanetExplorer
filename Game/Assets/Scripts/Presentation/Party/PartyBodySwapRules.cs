@@ -23,5 +23,16 @@ namespace PlanetDiscover.Presentation.Party
 
         /// <summary>Corpo assumido ainda marcado como morto (caiu e a unidade levantou por poção/reraise): levanta antes de controlar.</summary>
         public static bool ShouldReviveControlledBody(bool bodyIsDead, bool unitAlive) => bodyIsDead && unitAlive;
+
+        /// <summary>
+        /// Na troca simples de 2 corpos, só troca _heroActor ↔ _partnerActor quando não há mapa ainda ou quando
+        /// o corpo do parceiro pertence realmente ao novo líder (em grupos 4–5 o novo líder pode não ter corpo 3D ainda).
+        /// </summary>
+        public static bool ShouldSwapSimpleTwoBodyPair(bool hasBodyMap, bool partnerBodyIsNewLeader, bool controlledBodyIsNewLeader)
+            => !hasBodyMap || (partnerBodyIsNewLeader && !controlledBodyIsNewLeader);
+
+        /// <summary>Só troca o enmity entre herói e parceiro quando ambos realmente trocaram de posição e o novo parceiro está vivo.</summary>
+        public static bool ShouldSwapHeroAndPartnerEnmity(bool prevLeaderBecamePartner, bool prevPartnerBecameLeader, bool newPartnerAlive)
+            => prevLeaderBecamePartner && prevPartnerBecameLeader && newPartnerAlive;
     }
 }

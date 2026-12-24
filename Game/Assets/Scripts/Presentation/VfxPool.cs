@@ -13,7 +13,7 @@ namespace PlanetDiscover.Presentation
         public const float LowSpecCountScale = 0.45f;
         public static bool? ForceLowSpec;
 
-        public static bool LowSpec => ForceLowSpec ?? PerformanceProfile.IsLowSpec;
+        public static bool LowSpec => ForceLowSpec ?? PerformanceProfile.IsReducedQuality;
 
         /// <summary>Contagem escalada (mínimo 1 quando a original é ≥ 1).</summary>
         public static int Count(int n) => n <= 0 ? 0 : (LowSpec ? Mathf.Max(1, Mathf.RoundToInt(n * LowSpecCountScale)) : n);

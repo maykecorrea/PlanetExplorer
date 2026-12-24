@@ -797,7 +797,8 @@ namespace PlanetDiscover.Presentation.Party
             var anim = Scene.PartnerAnimator;
             if (hero == null || partner == null) return;
             if (anim != null && anim.IsDead) return; // caído fica onde caiu
-            var unit = Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 ? Session.PlayerSquad[1] : null;
+            var unit = Scene.GetActiveUnitForActor(partner)
+                ?? (Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 ? Session.PlayerSquad[1] : null);
             if (unit != null && unit.IsDowned) return;
 
             if (frozen)

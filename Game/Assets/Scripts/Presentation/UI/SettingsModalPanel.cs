@@ -33,6 +33,7 @@ namespace PlanetDiscover.Presentation.UI
         private readonly List<VisualElement> _tabPages = new List<VisualElement>();
 
         private readonly List<(GraphicsResolutionTier Tier, Button Btn)> _qualityButtons = new List<(GraphicsResolutionTier, Button)>();
+        private Label _qualitySummaryLbl;
         private readonly List<(int Fps, Button Btn)> _fpsButtons = new List<(int, Button)>();
         private readonly List<(float Scale, Button Btn)> _bloomPresetButtons = new List<(float, Button)>();
         private readonly List<(float Sens, Button Btn)> _shipSensPresetButtons = new List<(float, Button)>();
@@ -581,15 +582,15 @@ namespace PlanetDiscover.Presentation.UI
             displayCard.Add(vsyncRow);
 
             var (shRow, _) = CreateSettingsToggleRow(
-                "Sombras Dinâmicas 4K",
-                "Sombras suaves em personagens, construções e arenas.",
+                "Sombras Dinâmicas",
+                "Sombras suaves em personagens, construções e arenas (alcance automático por perfil).",
                 () => GameSettingsManager.ShadowsEnabled,
                 v => GameSettingsManager.SetShadowsEnabled(v));
             displayCard.Add(shRow);
 
             var (hdRow, _) = CreateSettingsToggleRow(
-                "Anti-Aliasing MSAA 4× & Super nitidez",
-                "Bordas mais suaves em modelos 3D e ambientes.",
+                "MSAA 4× & Super Nitidez",
+                "Suaviza bordas 3D conforme o motor ativo (FXAA no Desempenho, SMAA/2× no Equilibrado, MSAA 4× no Ultra).",
                 () => GameSettingsManager.SuperHdEnabled,
                 v => GameSettingsManager.SetSuperHdEnabled(v));
             displayCard.Add(hdRow);
@@ -622,6 +623,13 @@ namespace PlanetDiscover.Presentation.UI
                 qRow.Add(b);
             }
             displayCard.Add(qRow);
+            _qualitySummaryLbl = new Label(GameSettingsManager.GetQualityTierSummary(GameSettingsManager.ResolutionTier));
+            _qualitySummaryLbl.style.fontSize = 11;
+            _qualitySummaryLbl.style.color = new Color(0.72f, 0.84f, 0.96f, 0.88f);
+            _qualitySummaryLbl.style.marginTop = 2;
+            _qualitySummaryLbl.style.marginBottom = 8;
+            _qualitySummaryLbl.style.whiteSpace = WhiteSpace.Normal;
+            displayCard.Add(_qualitySummaryLbl);
 
             // Limite de Quadros (FPS)
             displayCard.Add(CreateSubLabel("LIMITE DE QUADROS (QUANDO VSYNC ESTIVER DESLIGADO)"));
@@ -1740,6 +1748,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             foreach (var (tier, btn) in _qualityButtons)
                 btn.EnableInClassList("pd-settings-chip--active", GameSettingsManager.ResolutionTier == tier);
+            if (_qualitySummaryLbl != null)
+                _qualitySummaryLbl.text = GameSettingsManager.GetQualityTierSummary(GameSettingsManager.ResolutionTier);
             foreach (var (fps, btn) in _fpsButtons)
                 btn.EnableInClassList("pd-settings-chip--active", GameSettingsManager.TargetFrameRate == fps);
             foreach (var (scale, btn) in _bloomPresetButtons)

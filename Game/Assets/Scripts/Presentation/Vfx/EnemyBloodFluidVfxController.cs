@@ -22,6 +22,8 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private const string ShaderResourcePath = "Shaders/VFX/VFX_EnemyFluidPuddle";
         private const string ShaderName = "PlanetDiscover/VFX/EnemyFluidPuddle";
+        private const string ParticleShaderResourcePath = "Shaders/VFX/VFX_EnemyFluidParticle";
+        private const string ParticleShaderName = "PlanetDiscover/VFX/EnemyFluidParticle";
         private const string TexRoot = "Textures/VFX/Blood/";
 
         private static readonly Dictionary<int, EnemyBloodFluidVfxController> BySceneHandle =
@@ -40,6 +42,13 @@ namespace PlanetDiscover.Presentation.Vfx
         private static readonly int PropWetness = Shader.PropertyToID("_Wetness");
         private static readonly int PropBumpScale = Shader.PropertyToID("_BumpScale");
         private static readonly int PropAlpha = Shader.PropertyToID("_Alpha");
+
+        private static readonly int PropParticleMode = Shader.PropertyToID("_Mode");
+        private static readonly int PropParticleTint = Shader.PropertyToID("_TintColor");
+        private static readonly int PropParticleGloss = Shader.PropertyToID("_GlossStrength");
+        private static readonly int PropParticleEmission = Shader.PropertyToID("_EmissionBoost");
+        private static readonly int PropSrcBlend = Shader.PropertyToID("_SrcBlend");
+        private static readonly int PropDstBlend = Shader.PropertyToID("_DstBlend");
 
         private sealed class PendingLanding
         {
@@ -79,21 +88,36 @@ namespace PlanetDiscover.Presentation.Vfx
         // Recursos compartilhados (zero vazamento de Material por morte)
         private static Mesh _sharedQuadMesh;
         private static Shader _puddleShader;
+        private static Shader _particleShader;
         private static Texture2D _splatTexA;
         private static Texture2D _splatTexB;
         private static Texture2D _normalTexA;
         private static Texture2D _normalTexB;
         private static Texture2D _flowNoiseTex;
         private static Texture2D _dropletSheetTex;
+        private static Texture2D _dropletStreakTex;
         private static Texture2D _burstMistTex;
         private static Texture2D _sparkArcTex;
         private static Texture2D _sparkNeedleTex;
         private static Material _puddleMatA;
         private static Material _puddleMatB;
-        private static Material _dropletMat;
+        private static Material _dropletStreakMat;
+        private static Material _dropletSplashMat;
         private static Material _mistMat;
         private static Material _sparkNeedleMat;
         private static Material _sparkArcMat;
+
+        public static Material GetSharedLiquidStreakMaterial()
+        {
+            EnsureSharedAssets();
+            return _dropletStreakMat;
+        }
+
+        public static Material GetSharedAdditiveSparkMaterial()
+        {
+            EnsureSharedAssets();
+            return _sparkNeedleMat;
+        }
 
         public int ActivePuddleCount => _activePuddles.Count;
         public int PendingLandingCount => _pendingLandings.Count;
@@ -564,12 +588,12 @@ namespace PlanetDiscover.Presentation.Vfx
             }
         }
 
-        // ==================== PARTÍCULAS AAA (POOLED VIA VfxPool) ====================
+        // ==================== PARTÍCULAS AAA (POOLED VIA VfxPool · SHADER TRANSPARENTE DEDICADO) ====================
 
         private void SpawnInternalMistBurst(Vector3 origin, EnemyFluidBurstPlan plan, float scale)
         {
             var pooled = VfxPool.Acquire("enemy_fluid_mist", () => new GameObject("VfxEnemyFluidMistBurst", typeof(ParticleSystem)));
-            pooled.SetSafetyLifetime(1.3f);
+            pooled.SetSafetyLifetime(1.1f);
             var go = pooled.gameObject;
             go.transform.position = origin;
             go.transform.rotation = Quaternion.identity;
@@ -579,45 +603,51 @@ namespace PlanetDiscover.Presentation.Vfx
             var main = ps.main;
             main.loop = false;
             main.playOnAwake = true;
-            main.duration = 0.7f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.56f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f * scale, 4.2f * scale);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.65f * scale, 1.45f * scale);
+            main.duration = 0.55f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.44f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.85f * scale, 2.35f * scale);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.34f * scale, 0.62f * scale);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-            main.gravityModifier = 0.45f;
-            main.startColor = ToColor(plan.Palette.MistColor);
-            main.maxParticles = 24;
+            main.gravityModifier = 0.22f;
+            Color brightC = ToColor(plan.Palette.DropletBrightColor);
+            Color mistC = ToColor(plan.Palette.MistColor);
+            Color softStart = Color.Lerp(brightC, mistC, 0.45f);
+            softStart.a = Mathf.Clamp(mistC.a * 0.78f, 0.28f, 0.52f);
+            main.startColor = softStart;
+            main.maxParticles = 16;
             main.stopAction = ParticleSystemStopAction.Callback;
 
             var em = ps.emission;
             em.rateOverTime = 0f;
             em.burstCount = 1;
-            em.SetBurst(0, new ParticleSystem.Burst(0f, (short)Mathf.Max(3, VfxQuality.Count(plan.MistParticleCount))));
+            em.SetBurst(0, new ParticleSystem.Burst(0f, (short)Mathf.Clamp(VfxQuality.Count(plan.MistParticleCount), 3, 8)));
 
             var shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = 0.24f * scale;
+            shape.radius = 0.20f * scale;
 
             var sizeLife = ps.sizeOverLifetime;
             sizeLife.enabled = true;
             var sizeCurve = new AnimationCurve(
-                new Keyframe(0f, 0.35f),
-                new Keyframe(0.28f, 1.15f),
-                new Keyframe(1f, 1.75f));
+                new Keyframe(0f, 0.42f),
+                new Keyframe(0.32f, 1.18f),
+                new Keyframe(1f, 1.62f));
             sizeLife.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
 
             var colLife = ps.colorOverLifetime;
             colLife.enabled = true;
             var grad = new Gradient();
-            Color baseC = ToColor(plan.Palette.MistColor);
+            Color endMist = Color.Lerp(mistC, brightC, 0.22f);
             grad.SetKeys(
-                new[] { new GradientColorKey(baseC, 0f), new GradientColorKey(ToColor(plan.Palette.DropletDarkColor), 1f) },
-                new[] { new GradientAlphaKey(baseC.a, 0f), new GradientAlphaKey(baseC.a * 0.72f, 0.40f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientColorKey(softStart, 0f), new GradientColorKey(endMist, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(softStart.a, 0.14f), new GradientAlphaKey(softStart.a * 0.55f, 0.52f), new GradientAlphaKey(0f, 1f) });
             colLife.color = new ParticleSystem.MinMaxGradient(grad);
 
             var psr = go.GetComponent<ParticleSystemRenderer>();
             psr.renderMode = ParticleSystemRenderMode.Billboard;
+            psr.minParticleSize = 0.002f;
+            psr.maxParticleSize = 0.44f;
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
             psr.sharedMaterial = _mistMat;
@@ -627,23 +657,24 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private void SpawnBallisticDropletsBurst(Vector3 origin, float groundY, Vector3 hitDir, EnemyFluidBurstPlan plan, bool isDeath)
         {
+            // CAMADA A: Gotas alongadas aerodinâmicas alinhadas estritamente à velocidade (vfx_fluid_droplet_streak.png)
             var pooled = VfxPool.Acquire("enemy_fluid_droplets", () => new GameObject("VfxEnemyFluidDroplets", typeof(ParticleSystem)));
-            pooled.SetSafetyLifetime(1.6f);
+            pooled.SetSafetyLifetime(1.4f);
             var go = pooled.gameObject;
             go.transform.position = origin;
             go.transform.rotation = isDeath
                 ? Quaternion.identity
-                : Quaternion.LookRotation((hitDir + Vector3.up * 0.38f).normalized, Vector3.up);
+                : Quaternion.LookRotation((hitDir + Vector3.up * 0.34f).normalized, Vector3.up);
 
             var ps = go.GetComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main;
             main.loop = false;
             main.playOnAwake = true;
-            main.duration = 0.9f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.32f, isDeath ? 0.78f : 0.48f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(plan.DropletSpeedMin, plan.DropletSpeedMax);
-            main.startSize = new ParticleSystem.MinMaxCurve(isDeath ? 0.16f : 0.11f, isDeath ? 0.44f : 0.28f);
+            main.duration = 0.85f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, isDeath ? 0.68f : 0.44f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(plan.DropletSpeedMin * 0.92f, plan.DropletSpeedMax * 1.05f);
+            main.startSize = new ParticleSystem.MinMaxCurve(isDeath ? 0.085f : 0.065f, isDeath ? 0.175f : 0.130f);
             main.gravityModifier = plan.GravityMetersPerSecondSq / 9.81f;
             main.startColor = new ParticleSystem.MinMaxGradient(
                 ToColor(plan.Palette.DropletBrightColor),
@@ -654,31 +685,106 @@ namespace PlanetDiscover.Presentation.Vfx
             var em = ps.emission;
             em.rateOverTime = 0f;
             em.burstCount = 1;
-            em.SetBurst(0, new ParticleSystem.Burst(0f, (short)Mathf.Max(6, VfxQuality.Count(plan.DropletParticleCount))));
+            em.SetBurst(0, new ParticleSystem.Burst(0f, (short)Mathf.Max(8, VfxQuality.Count(plan.DropletParticleCount))));
 
             var shape = ps.shape;
             shape.enabled = true;
             if (isDeath)
             {
                 shape.shapeType = ParticleSystemShapeType.Sphere;
-                shape.radius = 0.28f;
+                shape.radius = 0.24f;
             }
             else
             {
                 shape.shapeType = ParticleSystemShapeType.Cone;
-                shape.angle = 44f;
-                shape.radius = 0.14f;
+                shape.angle = 38f;
+                shape.radius = 0.12f;
             }
 
-            // Impulso suave para cima + vetor do golpe fatal para formar arco parabólico cinematográfico!
+            // Impulso parabólico cinematográfico na direção do golpe!
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.World;
-            vel.x = new ParticleSystem.MinMaxCurve(hitDir.x * (isDeath ? 1.45f : 0.8f));
-            vel.y = new ParticleSystem.MinMaxCurve(isDeath ? 2.4f : 1.1f);
-            vel.z = new ParticleSystem.MinMaxCurve(hitDir.z * (isDeath ? 1.45f : 0.8f));
+            vel.x = new ParticleSystem.MinMaxCurve(hitDir.x * (isDeath ? 1.35f : 0.75f));
+            vel.y = new ParticleSystem.MinMaxCurve(isDeath ? 2.15f : 1.05f);
+            vel.z = new ParticleSystem.MinMaxCurve(hitDir.z * (isDeath ? 1.35f : 0.75f));
 
-            // 2×2 sprite sheet aleatório por gota!
+            var sizeLife = ps.sizeOverLifetime;
+            sizeLife.enabled = true;
+            sizeLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.85f),
+                new Keyframe(0.22f, 1.05f),
+                new Keyframe(1f, 0.35f)));
+
+            var sheet = ps.textureSheetAnimation;
+            sheet.enabled = false;
+
+            // Colisão física com o solo para gotas baterem no chão!
+            ConfigureFloorCollision(ps, groundY + 0.03f, bounce: 0.16f, dampen: 0.72f, lifetimeLoss: 0.50f);
+
+            var colLife = ps.colorOverLifetime;
+            colLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0.96f, 0f), new GradientAlphaKey(0.92f, 0.72f), new GradientAlphaKey(0f, 1f) });
+            colLife.color = new ParticleSystem.MinMaxGradient(grad);
+
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            psr.renderMode = ParticleSystemRenderMode.Stretch;
+            psr.velocityScale = 0.042f;
+            psr.lengthScale = 2.0f;
+            psr.minParticleSize = 0.002f;
+            psr.maxParticleSize = 0.28f;
+            psr.shadowCastingMode = ShadowCastingMode.Off;
+            psr.receiveShadows = false;
+            psr.sharedMaterial = _dropletStreakMat;
+
+            ps.Play();
+
+            // CAMADA B: Respingos orgânicos esculpidos SEM esticar (Billboard com rotação livre; frames 0, 2 ou 3 — jamais a coroa 1 no ar!)
+            SpawnAirborneSplashBillboards(origin, hitDir, plan, isDeath);
+        }
+
+        private void SpawnAirborneSplashBillboards(Vector3 origin, Vector3 hitDir, EnemyFluidBurstPlan plan, bool isDeath)
+        {
+            var pooled = VfxPool.Acquire("enemy_fluid_splash_billboards", () => new GameObject("VfxEnemyFluidSplashBillboards", typeof(ParticleSystem)));
+            pooled.SetSafetyLifetime(1.0f);
+            var go = pooled.gameObject;
+            go.transform.position = origin;
+            go.transform.rotation = isDeath
+                ? Quaternion.identity
+                : Quaternion.LookRotation((hitDir + Vector3.up * 0.28f).normalized, Vector3.up);
+
+            var ps = go.GetComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = false;
+            main.playOnAwake = true;
+            main.duration = 0.55f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.20f, isDeath ? 0.42f : 0.28f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.1f, isDeath ? 3.2f : 2.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(isDeath ? 0.22f : 0.14f, isDeath ? 0.44f : 0.28f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.gravityModifier = 1.15f;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                ToColor(plan.Palette.DropletBrightColor),
+                ToColor(plan.Palette.DropletDarkColor));
+            main.maxParticles = 14;
+            main.stopAction = ParticleSystemStopAction.Callback;
+
+            var em = ps.emission;
+            em.rateOverTime = 0f;
+            em.burstCount = 1;
+            int count = isDeath ? 6 : 3;
+            em.SetBurst(0, new ParticleSystem.Burst(0f, (short)Mathf.Max(2, VfxQuality.Count(count))));
+
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = isDeath ? ParticleSystemShapeType.Sphere : ParticleSystemShapeType.Cone;
+            shape.radius = 0.18f;
+            shape.angle = 36f;
+
             var sheet = ps.textureSheetAnimation;
             sheet.enabled = true;
             sheet.mode = ParticleSystemAnimationMode.Grid;
@@ -686,64 +792,68 @@ namespace PlanetDiscover.Presentation.Vfx
             sheet.numTilesY = 2;
             sheet.timeMode = ParticleSystemAnimationTimeMode.Lifetime;
             sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f);
-            sheet.startFrame = new ParticleSystem.MinMaxCurve(0f, 3.99f);
+            // Frames 2 e 3 (arco chicoteado + nuvem de gotas) — nunca Frame 1 (coroa de chão)!
+            sheet.startFrame = new ParticleSystem.MinMaxCurve(2.0f, 3.99f);
 
-            // Colisão física com plano do solo para gotas baterem no chão e espalharem!
-            ConfigureFloorCollision(ps, groundY + 0.03f, bounce: 0.14f, dampen: 0.72f, lifetimeLoss: 0.45f);
+            var sizeLife = ps.sizeOverLifetime;
+            sizeLife.enabled = true;
+            sizeLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.55f),
+                new Keyframe(0.28f, 1.10f),
+                new Keyframe(1f, 0.78f)));
 
             var colLife = ps.colorOverLifetime;
             colLife.enabled = true;
             var grad = new Gradient();
             grad.SetKeys(
                 new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.95f, 0.72f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.86f, 0.55f), new GradientAlphaKey(0f, 1f) });
             colLife.color = new ParticleSystem.MinMaxGradient(grad);
 
             var psr = go.GetComponent<ParticleSystemRenderer>();
-            psr.renderMode = ParticleSystemRenderMode.Stretch;
-            psr.velocityScale = 0.085f;
-            psr.lengthScale = 1.75f;
+            psr.renderMode = ParticleSystemRenderMode.Billboard;
+            psr.minParticleSize = 0.002f;
+            psr.maxParticleSize = 0.34f;
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
-            psr.sharedMaterial = _dropletMat;
+            psr.sharedMaterial = _dropletSplashMat;
 
             ps.Play();
         }
 
         private void SpawnGroundImpactSplash(Vector3 groundPos, EnemyFluidPalette palette, float puddleRadius)
         {
+            // 1) Coroa líquida vertical assentada na superfície do chão (Frame 1 em Billboard sem esticar!)
             var pooled = VfxPool.Acquire("enemy_fluid_impact_crown", () => new GameObject("VfxEnemyFluidLandingSplash", typeof(ParticleSystem)));
-            pooled.SetSafetyLifetime(0.8f);
+            pooled.SetSafetyLifetime(0.65f);
             var go = pooled.gameObject;
-            go.transform.position = groundPos;
-            go.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+            float crownH = Mathf.Clamp(puddleRadius * 0.36f, 0.24f, 0.52f);
+            go.transform.position = groundPos + Vector3.up * (crownH * 0.36f);
+            go.transform.rotation = Quaternion.identity;
 
             var ps = go.GetComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main;
             main.loop = false;
             main.playOnAwake = true;
-            main.duration = 0.35f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.16f, 0.32f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.1f, 2.8f * Mathf.Clamp(puddleRadius, 0.6f, 1.8f));
-            main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.24f);
-            main.gravityModifier = 1.85f;
+            main.duration = 0.30f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.28f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.12f);
+            main.startSize = new ParticleSystem.MinMaxCurve(crownH * 0.90f, crownH * 1.15f);
+            main.gravityModifier = 0f;
             main.startColor = new ParticleSystem.MinMaxGradient(
                 ToColor(palette.DropletBrightColor),
                 ToColor(palette.DropletDarkColor));
-            main.maxParticles = 18;
+            main.maxParticles = 4;
             main.stopAction = ParticleSystemStopAction.Callback;
 
             var em = ps.emission;
             em.rateOverTime = 0f;
             em.burstCount = 1;
-            em.SetBurst(0, new ParticleSystem.Burst(0f, (short)Mathf.Max(4, VfxQuality.Count(10))));
+            em.SetBurst(0, new ParticleSystem.Burst(0f, 1));
 
             var shape = ps.shape;
-            shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 58f;
-            shape.radius = Mathf.Clamp(puddleRadius * 0.24f, 0.08f, 0.45f);
+            shape.enabled = false;
 
             var sheet = ps.textureSheetAnimation;
             sheet.enabled = true;
@@ -751,17 +861,83 @@ namespace PlanetDiscover.Presentation.Vfx
             sheet.numTilesX = 2;
             sheet.numTilesY = 2;
             sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f);
-            sheet.startFrame = new ParticleSystem.MinMaxCurve(1f); // quadrante coroa de splash!
+            sheet.startFrame = new ParticleSystem.MinMaxCurve(1f); // Frame 1 = Coroa de impacto!
+
+            var sizeLife = ps.sizeOverLifetime;
+            sizeLife.enabled = true;
+            sizeLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.45f),
+                new Keyframe(0.35f, 1.12f),
+                new Keyframe(1f, 0.85f)));
+
+            var colLife = ps.colorOverLifetime;
+            colLife.enabled = true;
+            var crownGrad = new Gradient();
+            crownGrad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.85f, 0.55f), new GradientAlphaKey(0f, 1f) });
+            colLife.color = new ParticleSystem.MinMaxGradient(crownGrad);
 
             var psr = go.GetComponent<ParticleSystemRenderer>();
-            psr.renderMode = ParticleSystemRenderMode.Stretch;
-            psr.velocityScale = 0.06f;
-            psr.lengthScale = 1.45f;
+            psr.renderMode = ParticleSystemRenderMode.VerticalBillboard;
+            psr.minParticleSize = 0.002f;
+            psr.maxParticleSize = 0.30f;
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
-            psr.sharedMaterial = _dropletMat;
-
+            psr.sharedMaterial = _dropletSplashMat;
             ps.Play();
+
+            // 2) Micro-gotas secundárias espirrando radialmente do ponto da poça
+            var beads = VfxPool.Acquire("enemy_fluid_impact_beads", () => new GameObject("VfxEnemyFluidLandingBeads", typeof(ParticleSystem)));
+            beads.SetSafetyLifetime(0.65f);
+            var bgo = beads.gameObject;
+            bgo.transform.position = groundPos;
+            bgo.transform.rotation = Quaternion.Euler(-90f, 0f, 0f);
+
+            var bps = bgo.GetComponent<ParticleSystem>();
+            bps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var bm = bps.main;
+            bm.loop = false;
+            bm.playOnAwake = true;
+            bm.duration = 0.32f;
+            bm.startLifetime = new ParticleSystem.MinMaxCurve(0.16f, 0.28f);
+            bm.startSpeed = new ParticleSystem.MinMaxCurve(1.1f, 2.4f * Mathf.Clamp(puddleRadius, 0.6f, 1.5f));
+            bm.startSize = new ParticleSystem.MinMaxCurve(0.055f, 0.105f);
+            bm.gravityModifier = 1.85f;
+            bm.startColor = new ParticleSystem.MinMaxGradient(
+                ToColor(palette.DropletBrightColor),
+                ToColor(palette.DropletDarkColor));
+            bm.maxParticles = 14;
+            bm.stopAction = ParticleSystemStopAction.Callback;
+
+            var bem = bps.emission;
+            bem.rateOverTime = 0f;
+            bem.burstCount = 1;
+            bem.SetBurst(0, new ParticleSystem.Burst(0f, (short)Mathf.Max(4, VfxQuality.Count(8))));
+
+            var bshape = bps.shape;
+            bshape.enabled = true;
+            bshape.shapeType = ParticleSystemShapeType.Cone;
+            bshape.angle = 56f;
+            bshape.radius = Mathf.Clamp(puddleRadius * 0.20f, 0.06f, 0.36f);
+
+            var bsheet = bps.textureSheetAnimation;
+            bsheet.enabled = false;
+
+            var bcol = bps.colorOverLifetime;
+            bcol.enabled = true;
+            bcol.color = new ParticleSystem.MinMaxGradient(crownGrad);
+
+            var bpsr = bgo.GetComponent<ParticleSystemRenderer>();
+            bpsr.renderMode = ParticleSystemRenderMode.Stretch;
+            bpsr.velocityScale = 0.036f;
+            bpsr.lengthScale = 1.75f;
+            bpsr.minParticleSize = 0.002f;
+            bpsr.maxParticleSize = 0.20f;
+            bpsr.shadowCastingMode = ShadowCastingMode.Off;
+            bpsr.receiveShadows = false;
+            bpsr.sharedMaterial = _dropletStreakMat;
+            bps.Play();
         }
 
         private void SpawnRobotElectricExplosion(Vector3 origin, float groundY, EnemyFluidBurstPlan plan, float scale)
@@ -784,7 +960,7 @@ namespace PlanetDiscover.Presentation.Vfx
             main.duration = 0.38f;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.14f, 0.30f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 1.1f);
-            main.startSize = new ParticleSystem.MinMaxCurve(1.15f * scale, 2.35f * scale);
+            main.startSize = new ParticleSystem.MinMaxCurve(1.05f * scale, 2.05f * scale);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             main.gravityModifier = 0f;
             main.startColor = new ParticleSystem.MinMaxGradient(
@@ -814,6 +990,8 @@ namespace PlanetDiscover.Presentation.Vfx
 
             var psr = go.GetComponent<ParticleSystemRenderer>();
             psr.renderMode = ParticleSystemRenderMode.Billboard;
+            psr.minParticleSize = 0.002f;
+            psr.maxParticleSize = 0.55f;
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
             psr.sharedMaterial = _sparkArcMat;
@@ -844,7 +1022,7 @@ namespace PlanetDiscover.Presentation.Vfx
             main.duration = 0.85f;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.36f, 0.92f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(4.8f * scale, 13.5f * scale);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.16f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.14f);
             main.gravityModifier = 1.65f;
             main.startColor = new ParticleSystem.MinMaxGradient(
                 ToColor(palette.SparkCoreColor),
@@ -884,8 +1062,10 @@ namespace PlanetDiscover.Presentation.Vfx
 
             var psr = go.GetComponent<ParticleSystemRenderer>();
             psr.renderMode = ParticleSystemRenderMode.Stretch;
-            psr.velocityScale = 0.11f;
-            psr.lengthScale = 3.2f;
+            psr.velocityScale = 0.085f;
+            psr.lengthScale = 2.6f;
+            psr.minParticleSize = 0.002f;
+            psr.maxParticleSize = 0.26f;
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
             psr.sharedMaterial = _sparkNeedleMat;
@@ -905,7 +1085,6 @@ namespace PlanetDiscover.Presentation.Vfx
             col.minKillSpeed = 0.25f;
             col.radiusScale = 0.25f;
             col.collidesWith = Physics.DefaultRaycastLayers;
-            // Mantém colisão barata em partículas mesmo em cenas lotadas
             col.quality = ParticleSystemCollisionQuality.Low;
         }
 
@@ -927,7 +1106,6 @@ namespace PlanetDiscover.Presentation.Vfx
             if (VfxGroundAlign.TrySampleGround(new Vector3(probePos.x, y, probePos.z), out Vector3 hitPt, out Vector3 hitNorm, maxUp: 1.5f, maxDown: 3.5f))
             {
                 normal = hitNorm;
-                // Usa a altura física do collider se estiver próxima do sampler do mapa
                 if (groundYSampler == null || Mathf.Abs(hitPt.y - y) < 1.25f)
                     y = hitPt.y;
             }
@@ -955,12 +1133,18 @@ namespace PlanetDiscover.Presentation.Vfx
                              ?? Shader.Find("Universal Render Pipeline/Unlit")
                              ?? Shader.Find("Sprites/Default");
 
+            if (_particleShader == null)
+                _particleShader = Resources.Load<Shader>(ParticleShaderResourcePath)
+                               ?? Shader.Find(ParticleShaderName)
+                               ?? Shader.Find("Sprites/Default");
+
             if (_splatTexA == null) _splatTexA = Resources.Load<Texture2D>(TexRoot + "vfx_fluid_puddle_splatter_a") ?? CreateFallbackWhiteTex();
             if (_splatTexB == null) _splatTexB = Resources.Load<Texture2D>(TexRoot + "vfx_fluid_puddle_splatter_b") ?? _splatTexA;
             if (_normalTexA == null) _normalTexA = Resources.Load<Texture2D>(TexRoot + "vfx_fluid_puddle_normal_a") ?? CreateFallbackNormalTex();
             if (_normalTexB == null) _normalTexB = Resources.Load<Texture2D>(TexRoot + "vfx_fluid_puddle_normal_b") ?? _normalTexA;
             if (_flowNoiseTex == null) _flowNoiseTex = Resources.Load<Texture2D>(TexRoot + "vfx_fluid_flow_noise") ?? CreateFallbackWhiteTex();
             if (_dropletSheetTex == null) _dropletSheetTex = Resources.Load<Texture2D>(TexRoot + "vfx_fluid_droplet_sheet") ?? CreateFallbackWhiteTex();
+            if (_dropletStreakTex == null) _dropletStreakTex = Resources.Load<Texture2D>(TexRoot + "vfx_fluid_droplet_streak") ?? _dropletSheetTex;
             if (_burstMistTex == null) _burstMistTex = Resources.Load<Texture2D>(TexRoot + "vfx_fluid_burst_mist") ?? CreateFallbackWhiteTex();
             if (_sparkArcTex == null) _sparkArcTex = Resources.Load<Texture2D>(TexRoot + "vfx_robot_spark_arc") ?? CreateFallbackWhiteTex();
             if (_sparkNeedleTex == null) _sparkNeedleTex = Resources.Load<Texture2D>(TexRoot + "vfx_robot_spark_needle") ?? CreateFallbackWhiteTex();
@@ -969,14 +1153,16 @@ namespace PlanetDiscover.Presentation.Vfx
                 _puddleMatA = CreatePuddleMaterial("MAT_EnemyFluidPuddle_A", _splatTexA, _normalTexA);
             if (_puddleMatB == null)
                 _puddleMatB = CreatePuddleMaterial("MAT_EnemyFluidPuddle_B", _splatTexB, _normalTexB);
-            if (_dropletMat == null)
-                _dropletMat = CreateParticleMaterial("MAT_EnemyFluidDroplets", _dropletSheetTex, additive: false);
+            if (_dropletStreakMat == null)
+                _dropletStreakMat = CreateParticleMaterial("MAT_EnemyFluidDropletStreak", _dropletStreakTex, mode: 0, additive: false, gloss: 1.25f, emission: 0.08f);
+            if (_dropletSplashMat == null)
+                _dropletSplashMat = CreateParticleMaterial("MAT_EnemyFluidDropletSplash", _dropletSheetTex, mode: 0, additive: false, gloss: 1.05f, emission: 0.06f);
             if (_mistMat == null)
-                _mistMat = CreateParticleMaterial("MAT_EnemyFluidMist", _burstMistTex, additive: false);
+                _mistMat = CreateParticleMaterial("MAT_EnemyFluidMist", _burstMistTex, mode: 1, additive: false, gloss: 0f, emission: 0.0f);
             if (_sparkNeedleMat == null)
-                _sparkNeedleMat = CreateParticleMaterial("MAT_RobotSparkNeedle", _sparkNeedleTex, additive: true);
+                _sparkNeedleMat = CreateParticleMaterial("MAT_RobotSparkNeedle", _sparkNeedleTex, mode: 2, additive: true, gloss: 0f, emission: 1.6f);
             if (_sparkArcMat == null)
-                _sparkArcMat = CreateParticleMaterial("MAT_RobotSparkArc", _sparkArcTex, additive: true);
+                _sparkArcMat = CreateParticleMaterial("MAT_RobotSparkArc", _sparkArcTex, mode: 2, additive: true, gloss: 0f, emission: 1.35f);
         }
 
         private static Material CreatePuddleMaterial(string matName, Texture2D splat, Texture2D normal)
@@ -989,24 +1175,27 @@ namespace PlanetDiscover.Presentation.Vfx
             return mat;
         }
 
-        private static Material CreateParticleMaterial(string matName, Texture2D tex, bool additive)
+        private static Material CreateParticleMaterial(string matName, Texture2D tex, int mode, bool additive, float gloss, float emission)
         {
-            Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                     ?? Shader.Find("Sprites/Default")
-                     ?? Shader.Find("Universal Render Pipeline/Unlit");
-            var mat = new Material(sh) { name = matName };
+            var mat = new Material(_particleShader) { name = matName };
             mat.mainTexture = tex;
+            if (mat.HasProperty(PropMainTex)) mat.SetTexture(PropMainTex, tex);
             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            if (mat.HasProperty(PropParticleTint)) mat.SetColor(PropParticleTint, Color.white);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
-            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f); // Transparent
-            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", additive ? 2f : 0f); // 0=Alpha, 2=Additive
-            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            if (mat.HasProperty(PropParticleMode)) mat.SetFloat(PropParticleMode, mode);
+            if (mat.HasProperty(PropParticleGloss)) mat.SetFloat(PropParticleGloss, gloss);
+            if (mat.HasProperty(PropParticleEmission)) mat.SetFloat(PropParticleEmission, emission);
+            if (mat.HasProperty(PropSrcBlend)) mat.SetFloat(PropSrcBlend, (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty(PropDstBlend)) mat.SetFloat(PropDstBlend, (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
             if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
             if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", (float)CullMode.Off);
-            if (additive) mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.renderQueue = (int)RenderQueue.Transparent + (additive ? 24 : 18);
+            // Garantia dupla para fallback Sprites/Default ou URP Particles/Unlit em qualquer cenário!
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)RenderQueue.Transparent + (additive ? 24 : (mode == 1 ? 16 : 20));
             return mat;
         }
 

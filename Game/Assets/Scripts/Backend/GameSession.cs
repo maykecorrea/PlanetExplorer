@@ -6564,7 +6564,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult StartUnitClassStudy(string unitId, JobType targetJob)
         {
-            var u = PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             if (u == null) return ActionResult.Fail("Soldado não encontrado.");
             bool ok = ExperienceSystem.StartClassStudy(u, targetJob, Rng, out _, out _, out string msg);
             if (ok)
@@ -6602,7 +6602,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult DeployWarriorToPlanet(string unitId, string targetPlanetId)
         {
-            var u = PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             bool ok = BarracksAndFleet.DeployWarriorToPlanet(u, targetPlanetId, Galaxy, Upgrades.WarpDockLevel, out string msg);
             if (ok)
             {
@@ -6655,7 +6655,7 @@ namespace PlanetDiscover.Backend
             if (CurrentMode == GameModeState.TacticalCombat || CurrentMode == GameModeState.PvPArena)
                 return ActionResult.Fail("Troque de equipamentos fora da batalha ativa.");
 
-            var u = PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             bool ok = EquipmentManager.EquipItem(u, itemId, Inventory, out string msg);
             if (!ok) return ActionResult.Fail(msg);
             SyncSquadWeaponMasteryBonuses();
@@ -6669,7 +6669,7 @@ namespace PlanetDiscover.Backend
             if (CurrentMode == GameModeState.TacticalCombat || CurrentMode == GameModeState.PvPArena)
                 return ActionResult.Fail("Desequipe itens fora da batalha ativa.");
 
-            var u = PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             bool ok = EquipmentManager.UnequipSlot(u, slot, Inventory, out string msg);
             if (!ok) return ActionResult.Fail(msg);
             SyncSquadWeaponMasteryBonuses();
@@ -6703,7 +6703,7 @@ namespace PlanetDiscover.Backend
             if (PotionBuffSystem.IsBuffPotion(itemId))
                 return DrinkBuffPotion(unitId, itemId);
 
-            var u = PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             bool inCombat = CurrentMode == GameModeState.TacticalCombat || CurrentMode == GameModeState.PvPArena;
             if (inCombat)
             {
@@ -6739,7 +6739,7 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public ActionResult DrinkBuffPotion(string unitId, string potionItemId)
         {
-            var u = PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             bool inCombat = CurrentMode == GameModeState.TacticalCombat || CurrentMode == GameModeState.PvPArena;
             if (inCombat)
             {
@@ -6770,8 +6770,10 @@ namespace PlanetDiscover.Backend
             if (CurrentMode == GameModeState.TacticalCombat || CurrentMode == GameModeState.PvPArena)
                 return ActionResult.Fail("Em combate, use as habilidades pela barra tática.");
 
-            var caster = PlayerSquad.Find(x => x.UnitId == casterUnitId && x.IsAlive);
-            var target = PlayerSquad.Find(x => x.UnitId == targetUnitId && x.IsAlive);
+            var caster = FindRosterUnit(casterUnitId);
+            if (caster != null && !caster.IsAlive) caster = null;
+            var target = FindRosterUnit(targetUnitId);
+            if (target != null && !target.IsAlive) target = null;
             if (caster == null || target == null)
                 return ActionResult.Fail("Conjurador ou alvo indisponível.");
 
@@ -6801,7 +6803,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult EatFoodBuff(string unitId, string foodItemId)
         {
-            var u = PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             bool ok = ConsumableAndFoodRules.EatBuffFood(u, foodItemId, Inventory, out string msg);
             if (!ok) return ActionResult.Fail(msg);
             Log(msg);
@@ -6811,7 +6813,7 @@ namespace PlanetDiscover.Backend
 
         public ActionResult DrinkBeverage(string unitId, string drinkItemId)
         {
-            var u = PlayerSquad.Find(x => x.UnitId == unitId);
+            var u = FindRosterUnit(unitId);
             bool ok = ConsumableAndFoodRules.DrinkBeverage(u, drinkItemId, Inventory, out string msg);
             if (!ok) return ActionResult.Fail(msg);
             Log(msg);
@@ -8627,10 +8629,32 @@ namespace PlanetDiscover.Backend
         /// inicial como itens reais equipados — inclusive ao migrar saves antigos onde o slot estava vazio,
         /// sem re-equipar caso o jogador já tenha desequipado para a bolsa, trocado por outro item ou equipado arma 2M.
         /// </summary>
+        private CombatUnitState FindProtagonistUnitInRoster()
+        {
+            if (PlayerSquad != null)
+            {
+                for (int i = 0; i < PlayerSquad.Count; i++)
+                {
+                    if (PlayerSquad[i] != null && PartyLeaderSwitchRules.IsProtagonistUnit(PlayerSquad[i]))
+                        return PlayerSquad[i];
+                }
+            }
+            if (ReserveSquad != null)
+            {
+                for (int i = 0; i < ReserveSquad.Count; i++)
+                {
+                    if (ReserveSquad[i] != null && PartyLeaderSwitchRules.IsProtagonistUnit(ReserveSquad[i]))
+                        return ReserveSquad[i];
+                }
+            }
+            return PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
+        }
+
         public void EnsureProtagonistStarterGear()
         {
-            if (PlayerSquad == null || PlayerSquad.Count == 0 || PlayerSquad[0] == null) return;
-            var leader = PlayerSquad[0];
+            if (PlayerSquad == null || PlayerSquad.Count == 0) return;
+            var protagonist = FindProtagonistUnitInRoster();
+            if (protagonist == null) return;
 
             // Quando o Avatar Customizável está ativo, NUNCA força Kael/Aelira na PT (eles são NPCs / aliados sazonais de eventos).
             // Se Kael/Aelira já estiver na PT por um evento ativo, apenas preserva suas relíquias sem re-inserir ninguém.
@@ -8648,35 +8672,35 @@ namespace PlanetDiscover.Backend
                         && (Inventory == null || Inventory.GetCount("key_anel_dimensional") == 0))
                         existingCanonicalAlly.EquippedRingId = "key_anel_dimensional";
                 }
-                if (string.IsNullOrEmpty(leader.EquippedPetId) && !HasAnyPetOwnedInSession())
-                    leader.EquippedPetId = StarterPetItemId;
+                if (string.IsNullOrEmpty(protagonist.EquippedPetId) && !HasAnyPetOwnedInSession())
+                    protagonist.EquippedPetId = StarterPetItemId;
                 return;
             }
 
-            if (string.IsNullOrEmpty(leader.EquippedWeaponId)
-                && !leader.WeaponManuallyUnequipped
+            if (string.IsNullOrEmpty(protagonist.EquippedWeaponId)
+                && !protagonist.WeaponManuallyUnequipped
                 && (Inventory == null || Inventory.GetCount("wpn_espada_do_destino") == 0))
             {
-                leader.EquippedWeaponId = "wpn_espada_do_destino";
+                protagonist.EquippedWeaponId = "wpn_espada_do_destino";
             }
 
-            if (string.IsNullOrEmpty(leader.EquippedShieldOrOffhandId)
-                && !leader.OffhandManuallyUnequipped
+            if (string.IsNullOrEmpty(protagonist.EquippedShieldOrOffhandId)
+                && !protagonist.OffhandManuallyUnequipped
                 && !HasAnyShieldOwnedInSession())
             {
-                var mainDef = !string.IsNullOrEmpty(leader.EquippedWeaponId) ? ItemCatalog.Get(leader.EquippedWeaponId) : null;
+                var mainDef = !string.IsNullOrEmpty(protagonist.EquippedWeaponId) ? ItemCatalog.Get(protagonist.EquippedWeaponId) : null;
                 if (mainDef == null || !mainDef.IsTwoHanded)
                 {
-                    leader.EquippedShieldOrOffhandId = StarterShieldItemId;
-                    if (leader.CurrentHp > 0)
-                        leader.CurrentHp = Math.Min(leader.MaxHp, leader.CurrentHp);
+                    protagonist.EquippedShieldOrOffhandId = StarterShieldItemId;
+                    if (protagonist.CurrentHp > 0)
+                        protagonist.CurrentHp = Math.Min(protagonist.MaxHp, protagonist.CurrentHp);
                 }
             }
 
-            if (string.IsNullOrEmpty(leader.EquippedPetId)
+            if (string.IsNullOrEmpty(protagonist.EquippedPetId)
                 && !HasAnyPetOwnedInSession())
             {
-                leader.EquippedPetId = StarterPetItemId;
+                protagonist.EquippedPetId = StarterPetItemId;
             }
         }
 

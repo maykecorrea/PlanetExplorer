@@ -155,5 +155,60 @@ namespace PlanetDiscover.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(inlay);
             }
         }
+
+        [Test]
+        public void BridgesAndStairs_NeverHollowOverheadArch_AndSampleGroundYClimbsMultiStepStairs()
+        {
+            Assert.IsTrue(KharDunCenarioCEpicDressingCatalog.IsBridgeOrStairAssetPath("Models/VaelMora/Map/vm_marble_bridge"));
+            Assert.IsTrue(KharDunCenarioCEpicDressingCatalog.IsBridgeOrStairAssetPath("Models/AureaNexo/Architecture/arch_bridge_ornate"));
+            Assert.IsTrue(KharDunCenarioCEpicDressingCatalog.IsBridgeOrStairAssetPath("Models/KharDun/prop_stone_stairs"));
+            Assert.IsTrue(KharDunCenarioCEpicDressingCatalog.IsBridgeOrStairAssetPath("Models/AureaNexo/Architecture/arch_stairs_grand"));
+            Assert.IsTrue(KharDunCenarioCEpicDressingCatalog.IsBridgeOrStairAssetPath("Models/AureaNexo/Architecture/arch_ramp_gold_rail"));
+            Assert.IsFalse(KharDunCenarioCEpicDressingCatalog.IsBridgeOrStairAssetPath("Models/AureaNexo/Architecture/arch_floor_bridge_grate"));
+            Assert.IsFalse(KharDunCenarioCEpicDressingCatalog.IsBridgeOrStairAssetPath("Models/AureaNexo/Architecture/door_cosmic_portal_arch"));
+
+            var props = KharDunCenarioCEpicDressingCatalog.BuildAllProps();
+            Assert.IsFalse(props.Any(p => KharDunCenarioCEpicDressingCatalog.IsBridgeOrStairAssetPath(p.ResourcePath) && p.Role != KharDunCenarioCPropRole.FloorInlay),
+                "Cenário C não pode posicionar pontes/escadas/rampas sobre pisos planos sem rampa/elevação.");
+
+            var bridge = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            bridge.transform.localScale = new Vector3(10f, 3.0f, 20f);
+            var step1 = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var step2 = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            try
+            {
+                int added = KharDunCenarioCExpansionBuilder.ApplySmartSolidPropCollider(
+                    bridge, KharDunCenarioCPropRole.OverheadArch, "Models/VaelMora/Map/vm_marble_bridge");
+                Assert.AreEqual(1, added, "Ponte/escada não pode virar batentes ocos (PD_ArchSideJambs) — precisa de MeshCollider caminhável.");
+                Assert.IsNull(bridge.transform.Find("PD_ArchSideJambs"));
+                var deckMc = bridge.GetComponentInChildren<MeshCollider>();
+                Assert.IsNotNull(deckMc);
+                Assert.AreEqual(0, deckMc.gameObject.layer, "Deck caminhável deve ficar na layer 0 (Default), não WorldObstacle.");
+
+                // Testa escada de 2 degraus reais acima do gridY=0 (0.50m e 1.00m) usando maxStepUp=0.60m
+                step1.transform.position = new Vector3(500f, 0.25f, 500f);
+                step1.transform.localScale = new Vector3(3f, 0.50f, 3f); // topo = 0.50m
+                step2.transform.position = new Vector3(500f, 0.50f, 504f);
+                step2.transform.localScale = new Vector3(3f, 1.00f, 3f); // topo = 1.00m
+                Physics.SyncTransforms();
+
+                float yStep1 = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(500f, 0f, 500f), 0f, null, null, 0.6f, 0f);
+                Assert.AreEqual(0.50f, yStep1, 0.02f);
+
+                // Sem currentY, o 2º degrau (1.00m > gridY + 0.60m) era rejeitado e afundava para 0!
+                float yStep2WithAnchor = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(500f, 0.50f, 504f), 0f, null, null, 0.6f, yStep1);
+                Assert.AreEqual(1.00f, yStep2WithAnchor, 0.02f, "Com currentY ancorado no 1º degrau, o ator deve subir suavemente ao 2º degrau.");
+
+                // Ao sair da escada para o vazio, deve retornar ao fallbackY (0f) e nunca flutuar.
+                float yOffStairs = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(520f, 1.00f, 520f), 0f, null, null, 0.6f, yStep2WithAnchor);
+                Assert.AreEqual(0f, yOffStairs, 0.02f);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(bridge);
+                UnityEngine.Object.DestroyImmediate(step1);
+                UnityEngine.Object.DestroyImmediate(step2);
+            }
+        }
     }
 }

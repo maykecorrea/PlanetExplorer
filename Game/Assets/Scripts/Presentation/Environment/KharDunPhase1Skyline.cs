@@ -60,14 +60,19 @@ namespace PlanetDiscover.Presentation
             var layerShader = LoadShader("Shaders/Environment/PD_KharDunSkylineLayer", "PlanetDiscover/KharDun/SkylineLayer");
             var mistShader = LoadShader("Shaders/Environment/PD_KharDunSkylineMist", "PlanetDiscover/KharDun/SkylineMist");
             var skyShader = LoadShader("Shaders/Environment/PD_KharDunSkyAAA", "PlanetDiscover/KharDun/SkyAAA");
+            var panoramaShader = LoadShader("Shaders/Environment/PD_HorizonParallaxPanorama", "PlanetDiscover/Environment/HorizonParallaxPanorama");
 
+            RemoveLegacyBlockyBorderRocks();
             ApplyAtmosphere();
             Material groundMat = LowerOuterMountains();
             var effectiveLayerShader = layerShader ?? Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit");
             if (effectiveLayerShader != null)
             {
                 BuildSkirt(groundMat, effectiveLayerShader);
-                BuildLayers(effectiveLayerShader);
+            }
+            if (!TryBuildPanoramicImageLayers(panoramaShader))
+            {
+                if (effectiveLayerShader != null) BuildLayers(effectiveLayerShader);
                 if (mistShader != null) BuildMist(mistShader);
             }
             BuildPerimeterColliders();
@@ -76,6 +81,46 @@ namespace PlanetDiscover.Presentation
             SetupSunAndFill();
             CleanPost(true);
             BuildHorizonAtmosphericVeilsAndGroundCarpet();
+        }
+
+        /// <summary>
+        /// Remove completamente as antigas pedras/paredões flutuantes de borda (<c>EnvF1_Bordas</c> / <c>Edge_prop_*</c>)
+        /// da superfície da Zona A — os colisores invisíveis em <see cref="BuildPerimeterColliders"/> preservam o limite jogável.
+        /// </summary>
+        private void RemoveLegacyBlockyBorderRocks()
+        {
+            var scene = gameObject.scene;
+            var faders = FindObjectsByType<KharDunEdgeOccluderFader>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < faders.Length; i++)
+            {
+                if (faders[i] != null && (!scene.IsValid() || faders[i].gameObject.scene == scene))
+                    faders[i].EdgeRenderers = new Renderer[0];
+            }
+
+            var toRemove = new List<GameObject>();
+            var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < allTransforms.Length; i++)
+            {
+                var tr = allTransforms[i];
+                if (tr == null || (scene.IsValid() && tr.gameObject.scene != scene)) continue;
+                string n = tr.name;
+                if (n.Equals("EnvF1_Bordas", System.StringComparison.OrdinalIgnoreCase)
+                    || n.StartsWith("Edge_prop_cliff_ledge_block", System.StringComparison.OrdinalIgnoreCase)
+                    || n.StartsWith("Edge_prop_fissured_cliff_block", System.StringComparison.OrdinalIgnoreCase)
+                    || n.StartsWith("Edge_prop_basalt_columns", System.StringComparison.OrdinalIgnoreCase)
+                    || n.StartsWith("Edge_prop_rock_cluster", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    toRemove.Add(tr.gameObject);
+                }
+            }
+            for (int i = 0; i < toRemove.Count; i++)
+            {
+                var go = toRemove[i];
+                if (go == null) continue;
+                go.SetActive(false);
+                if (Application.isPlaying) Destroy(go);
+                else DestroyImmediate(go);
+            }
         }
 
         /// <summary>
@@ -391,7 +436,227 @@ namespace PlanetDiscover.Presentation
             return m;
         }
 
-        // ------------------------------------------------------------------ camadas de silhueta
+        // ------------------------------------------------------------------ camadas panorâmicas AAA multi-camadas (imagens com movimento + parallax)
+        private struct PanoramaRingSpec
+        {
+            public string Name;
+            public string ResourcePath;
+            public float Radius;
+            public float BottomY;
+            public float TopY;
+            public float Parallax;
+            public float TileU;
+            public float OffsetU;
+            public float ScrollSpeed;
+            public float WaveAmp;
+            public float WaveSpeed;
+            public float HazeBlend;
+            public float SunRim;
+            public float BottomFade;
+            public float TopFade;
+            public float BottomMistHeight;
+            public float BottomMistStrength;
+            public float Opacity;
+            public float PulseAmp;
+            public float PulseSpeed;
+            public float EmberGlow;
+            public int RenderQueue;
+            public Color Tint;
+        }
+
+        private bool TryBuildPanoramicImageLayers(Shader panoramaShader)
+        {
+            if (panoramaShader == null) return false;
+            var farTex = Resources.Load<Texture2D>("Textures/Environment/HorizonAAA/tex_khardun_horizon_far_peaks");
+            var midTex = Resources.Load<Texture2D>("Textures/Environment/HorizonAAA/tex_khardun_horizon_mid_mesas");
+            var nearTex = Resources.Load<Texture2D>("Textures/Environment/HorizonAAA/tex_khardun_horizon_near_dunes");
+            if (farTex == null || midTex == null || nearTex == null) return false;
+
+            var veilTex = Resources.Load<Texture2D>("Textures/Environment/HorizonAAA/tex_khardun_horizon_drift_veil");
+            var cloudTex = Resources.Load<Texture2D>("Textures/Environment/HorizonAAA/tex_aaa_ethereal_horizon_clouds");
+
+            var rings = new List<PanoramaRingSpec>(6);
+            if (cloudTex != null)
+            {
+                rings.Add(new PanoramaRingSpec
+                {
+                    Name = "ZA_Panorama_0_NuvensAltas",
+                    ResourcePath = "Textures/Environment/HorizonAAA/tex_aaa_ethereal_horizon_clouds",
+                    Radius = 1120f, BottomY = 20f, TopY = 390f, Parallax = 0.90f,
+                    TileU = 2f, OffsetU = 0.12f, ScrollSpeed = 0.0018f, WaveAmp = 0.006f, WaveSpeed = 0.14f,
+                    HazeBlend = 0.25f, SunRim = 0.42f, BottomFade = 0.24f, TopFade = 0.30f,
+                    BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.46f,
+                    PulseAmp = 0.08f, PulseSpeed = 0.18f, EmberGlow = 0f, RenderQueue = 2910,
+                    Tint = new Color(1.00f, 0.96f, 0.92f, 1f)
+                });
+            }
+
+            rings.Add(new PanoramaRingSpec
+            {
+                Name = "ZA_Panorama_1_Cordilheira",
+                ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_far_peaks",
+                Radius = 980f, BottomY = -4f, TopY = 275f, Parallax = 0.80f,
+                TileU = 3f, OffsetU = 0.05f, ScrollSpeed = 0.00035f, WaveAmp = 0f, WaveSpeed = 0f,
+                HazeBlend = 0.30f, SunRim = 0.36f, BottomFade = 0f, TopFade = 0.02f,
+                BottomMistHeight = 0.28f, BottomMistStrength = 0.38f, Opacity = 0.98f,
+                PulseAmp = 0f, PulseSpeed = 0f, EmberGlow = 0.72f, RenderQueue = 2920,
+                Tint = new Color(0.96f, 0.94f, 0.98f, 1f)
+            });
+
+            if (veilTex != null)
+            {
+                rings.Add(new PanoramaRingSpec
+                {
+                    Name = "ZA_Panorama_2_BrumaFundo",
+                    ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_drift_veil",
+                    Radius = 835f, BottomY = -12f, TopY = 195f, Parallax = 0.68f,
+                    TileU = 3f, OffsetU = 0.0f, ScrollSpeed = 0.0052f, WaveAmp = 0.015f, WaveSpeed = 0.26f,
+                    HazeBlend = 0.45f, SunRim = 0.48f, BottomFade = 0.16f, TopFade = 0.22f,
+                    BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.42f,
+                    PulseAmp = 0.18f, PulseSpeed = 0.32f, EmberGlow = 0f, RenderQueue = 2930,
+                    Tint = new Color(1.06f, 0.96f, 0.86f, 1f)
+                });
+            }
+
+            rings.Add(new PanoramaRingSpec
+            {
+                Name = "ZA_Panorama_3_Mesas",
+                ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_mid_mesas",
+                Radius = 675f, BottomY = -4f, TopY = 165f, Parallax = 0.54f,
+                TileU = 3f, OffsetU = 0.34f, ScrollSpeed = -0.00018f, WaveAmp = 0f, WaveSpeed = 0f,
+                HazeBlend = 0.18f, SunRim = 0.26f, BottomFade = 0f, TopFade = 0.02f,
+                BottomMistHeight = 0.24f, BottomMistStrength = 0.30f, Opacity = 1.0f,
+                PulseAmp = 0f, PulseSpeed = 0f, EmberGlow = 0f, RenderQueue = 2940,
+                Tint = new Color(1.02f, 0.94f, 0.86f, 1f)
+            });
+
+            if (veilTex != null)
+            {
+                rings.Add(new PanoramaRingSpec
+                {
+                    Name = "ZA_Panorama_4_BrumaMedia",
+                    ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_drift_veil",
+                    Radius = 525f, BottomY = -10f, TopY = 104f, Parallax = 0.38f,
+                    TileU = 4f, OffsetU = 0.48f, ScrollSpeed = -0.0072f, WaveAmp = 0.018f, WaveSpeed = 0.35f,
+                    HazeBlend = 0.40f, SunRim = 0.38f, BottomFade = 0.16f, TopFade = 0.22f,
+                    BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.36f,
+                    PulseAmp = 0.20f, PulseSpeed = 0.40f, EmberGlow = 0f, RenderQueue = 2950,
+                    Tint = new Color(1.08f, 0.94f, 0.78f, 1f)
+                });
+            }
+
+            rings.Add(new PanoramaRingSpec
+            {
+                Name = "ZA_Panorama_5_Dunas",
+                ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_near_dunes",
+                Radius = 395f, BottomY = -4f, TopY = 66f, Parallax = 0.22f,
+                TileU = 4f, OffsetU = 0.18f, ScrollSpeed = 0f, WaveAmp = 0f, WaveSpeed = 0f,
+                HazeBlend = 0.08f, SunRim = 0.18f, BottomFade = 0f, TopFade = 0.02f,
+                BottomMistHeight = 0.18f, BottomMistStrength = 0.20f, Opacity = 1.0f,
+                PulseAmp = 0f, PulseSpeed = 0f, EmberGlow = 0f, RenderQueue = 2960,
+                Tint = new Color(1.00f, 0.93f, 0.84f, 1f)
+            });
+
+            Vector2 c = KharDunPhase1SkylineRules.MapCenter;
+            for (int i = 0; i < rings.Count; i++)
+            {
+                var spec = rings[i];
+                var tex = Resources.Load<Texture2D>(spec.ResourcePath);
+                if (tex == null) continue;
+                tex.wrapModeU = TextureWrapMode.Repeat;
+                tex.wrapModeV = TextureWrapMode.Clamp;
+
+                bool anchorDeep = spec.BottomFade <= 0.001f;
+                var mesh = BuildPanoramaCylinderMesh("Mesh_" + spec.Name, spec.Radius, spec.BottomY, spec.TopY, anchorDeep);
+                var go = new GameObject(spec.Name);
+                go.transform.SetParent(transform, false);
+                go.transform.position = new Vector3(c.x, 0f, c.y);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+
+                var mr = go.AddComponent<MeshRenderer>();
+                var mat = Own(new Material(panoramaShader) { name = "MAT_" + spec.Name });
+                mat.renderQueue = spec.RenderQueue;
+                mat.SetTexture("_MainTex", tex);
+                mat.SetColor("_Tint", spec.Tint);
+                mat.SetColor("_HazeColor", KharDunPhase1SkylineRules.SkyHorizonCool);
+                mat.SetColor("_HazeSunColor", KharDunPhase1SkylineRules.SkyHorizonWarm);
+                mat.SetFloat("_HazeBlend", spec.HazeBlend);
+                mat.SetFloat("_SunRimStrength", spec.SunRim);
+                mat.SetFloat("_ScrollSpeed", spec.ScrollSpeed);
+                mat.SetFloat("_VerticalWaveAmp", spec.WaveAmp);
+                mat.SetFloat("_VerticalWaveSpeed", spec.WaveSpeed);
+                mat.SetFloat("_TileU", spec.TileU);
+                mat.SetFloat("_TileV", 1f);
+                mat.SetFloat("_OffsetU", spec.OffsetU);
+                mat.SetFloat("_OffsetV", 0f);
+                mat.SetFloat("_BottomFade", spec.BottomFade);
+                mat.SetFloat("_TopFade", spec.TopFade);
+                mat.SetFloat("_BottomMistHeight", spec.BottomMistHeight);
+                mat.SetFloat("_BottomMistStrength", spec.BottomMistStrength);
+                mat.SetFloat("_Opacity", spec.Opacity);
+                mat.SetFloat("_PulseAmp", spec.PulseAmp);
+                mat.SetFloat("_PulseSpeed", spec.PulseSpeed);
+                mat.SetFloat("_EmberGlow", spec.EmberGlow);
+                mat.SetFloat("_FogMix", 0f);
+                _hazeMats.Add(mat);
+
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.lightProbeUsage = LightProbeUsage.Off;
+                mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                _parallax.Add(new ParallaxLayer { T = go.transform, Factor = spec.Parallax });
+            }
+
+            LayerCount = rings.Count;
+            return LayerCount > 0;
+        }
+
+        private Mesh BuildPanoramaCylinderMesh(string meshName, float radius, float bottomY, float topY, bool anchorDeep)
+        {
+            const int seg = 192;
+            float[] ys = anchorDeep ? new[] { -120f, bottomY, topY } : new[] { bottomY, topY };
+            float[] vs = anchorDeep ? new[] { 0.0f, 0.04f, 1.0f } : new[] { 0.0f, 1.0f };
+            int rows = ys.Length;
+
+            var verts = new Vector3[(seg + 1) * rows];
+            var uvs = new Vector2[verts.Length];
+            for (int i = 0; i <= seg; i++)
+            {
+                float u = i / (float)seg;
+                float a = u * Mathf.PI * 2f;
+                float cosA = Mathf.Cos(a);
+                float sinA = Mathf.Sin(a);
+                for (int k = 0; k < rows; k++)
+                {
+                    int idx = i * rows + k;
+                    verts[idx] = new Vector3(cosA * radius, ys[k], sinA * radius);
+                    uvs[idx] = new Vector2(u, vs[k]);
+                }
+            }
+
+            var tris = new int[seg * (rows - 1) * 6];
+            int t = 0;
+            for (int i = 0; i < seg; i++)
+            for (int k = 0; k < rows - 1; k++)
+            {
+                int a0 = i * rows + k;
+                int a1 = a0 + 1;
+                int b0 = (i + 1) * rows + k;
+                int b1 = b0 + 1;
+                tris[t++] = a0; tris[t++] = b0; tris[t++] = a1;
+                tris[t++] = a1; tris[t++] = b0; tris[t++] = b1;
+            }
+
+            var m = Own(new Mesh { name = meshName, indexFormat = IndexFormat.UInt32 });
+            m.vertices = verts;
+            m.SetUVs(0, uvs);
+            m.triangles = tris;
+            m.bounds = new Bounds(new Vector3(0f, (bottomY + topY) * 0.5f, 0f), new Vector3(radius * 3f, Mathf.Abs(topY - bottomY) * 2f + 280f, radius * 3f));
+            return m;
+        }
+
+        // ------------------------------------------------------------------ camadas de silhueta (fallback legado)
         private static readonly float[] Rows = { -1f, 0f, 0.3f, 0.6f, 0.85f, 1f };
 
         private void BuildLayers(Shader layerShader)
@@ -641,7 +906,7 @@ namespace PlanetDiscover.Presentation
         private void CleanPost(bool force)
         {
             if (!force && Time.unscaledTime < _nextPostRefresh) return;
-            _nextPostRefresh = Time.unscaledTime + 2f;
+            _nextPostRefresh = Time.unscaledTime + 8f;
             _volumes.Clear();
             _volumes.AddRange(FindObjectsByType<Volume>(FindObjectsSortMode.None));
             for (int i = 0; i < _volumes.Count; i++)

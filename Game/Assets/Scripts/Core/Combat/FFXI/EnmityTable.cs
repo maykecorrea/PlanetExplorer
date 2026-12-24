@@ -107,6 +107,48 @@ namespace PlanetDiscover.Core.Combat.FFXI
             AddEnmity(toUnitId, ceMove, veMove);
         }
 
+        /// <summary>Troca integralmente CE, VE e ordem da última ação entre dois UnitIds (ex.: troca [TAB] herói ↔ parceiro).</summary>
+        public void SwapUnitIds(string unitA, string unitB)
+        {
+            if (string.IsNullOrEmpty(unitA) || string.IsNullOrEmpty(unitB) || string.Equals(unitA, unitB, StringComparison.Ordinal))
+                return;
+            bool hasA = _entries.TryGetValue(unitA, out var entryA);
+            bool hasB = _entries.TryGetValue(unitB, out var entryB);
+            if (!hasA && !hasB) return;
+
+            float ceA = hasA ? entryA.CumulativeEnmity : 0f;
+            float veA = hasA ? entryA.VolatileEnmity : 0f;
+            long ordA = hasA ? entryA.LastActionOrder : 0L;
+
+            float ceB = hasB ? entryB.CumulativeEnmity : 0f;
+            float veB = hasB ? entryB.VolatileEnmity : 0f;
+            long ordB = hasB ? entryB.LastActionOrder : 0L;
+
+            if (hasB)
+            {
+                var targetA = GetOrCreate(unitA);
+                targetA.CumulativeEnmity = ceB;
+                targetA.VolatileEnmity = veB;
+                targetA.LastActionOrder = ordB;
+            }
+            else if (hasA)
+            {
+                _entries.Remove(unitA);
+            }
+
+            if (hasA)
+            {
+                var targetB = GetOrCreate(unitB);
+                targetB.CumulativeEnmity = ceA;
+                targetB.VolatileEnmity = veA;
+                targetB.LastActionOrder = ordA;
+            }
+            else if (hasB)
+            {
+                _entries.Remove(unitB);
+            }
+        }
+
         /// <summary>Decai VE em -60/s para todos os combatentes.</summary>
         public void Tick(float dt)
         {

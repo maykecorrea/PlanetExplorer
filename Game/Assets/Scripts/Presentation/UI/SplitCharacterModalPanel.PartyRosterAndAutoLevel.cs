@@ -324,13 +324,13 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (_unit.AutoLevelUpEnabled)
                 {
-                    string modeShort = ExperienceSystem.GetAutoLevelUpDestinyTitle(_unit.AutoLevelUpDestiny, GameLanguage.BR);
+                    string modeShort = ExperienceSystem.GetAutoLevelUpDestinyTitle(_unit.AutoLevelUpDestiny, UiLang);
                     _autoLevelUpOpenBtn.text = $"AUTO: {modeShort}";
                     PDDesignSystem.ApplyButtonStyle(_autoLevelUpOpenBtn, PDButtonStyle.Gold, height: 28f);
                 }
                 else
                 {
-                    _autoLevelUpOpenBtn.text = "AUTO EVOLUÇÃO: MANUAL";
+                    _autoLevelUpOpenBtn.text = LocalizationCatalog.T("AUTO EVOLUÇÃO: MANUAL", "AUTO LEVEL: MANUAL", UiLang);
                     PDDesignSystem.ApplyButtonStyle(_autoLevelUpOpenBtn, PDButtonStyle.Sapphire, height: 28f);
                 }
                 _autoLevelUpOpenBtn.style.fontSize = 10.5f;
@@ -476,9 +476,11 @@ namespace PlanetDiscover.Presentation.UI
             if (_overlay == null || _unit == null) return;
             CloseAutoLevelUpDestinyModal();
 
+            var lang = UiLang;
             var backdrop = new VisualElement { name = "auto_levelup_destiny_modal" };
             EnsureAutoEvolutionDestinyStylesheet(backdrop);
             backdrop.AddToClassList("pd-destiny-backdrop");
+            backdrop.AddToClassList(PDDesignSystem.TypoFixedClass);
             backdrop.style.display = DisplayStyle.Flex;
             backdrop.RegisterCallback<ClickEvent>(evt =>
             {
@@ -486,79 +488,126 @@ namespace PlanetDiscover.Presentation.UI
                     CloseAutoLevelUpDestinyModal();
             });
 
+            // Shell 100% transparente fora da moldura (sem caixa escura vazando atrás da crista/cantos)
             var shell = new VisualElement { name = "auto_levelup_destiny_shell" };
             shell.AddToClassList("pd-destiny-shell");
-            PDDesignSystem.AttachSoftModalBacklight(backdrop, shell);
+            shell.AddToClassList(PDDesignSystem.TypoFixedClass);
+            shell.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
 
-            // Moldura imperial 9-slice AAA com coroa astrolábio no topo
+            // 1. Vidro obsidiana chanfrado estritamente contido DENTRO da moldura principal
+            var innerGlass = new VisualElement { name = "auto_levelup_inner_glass", pickingMode = PickingMode.Ignore };
+            innerGlass.AddToClassList("pd-destiny-inner-glass");
+            innerGlass.generateVisualContent += PaintDestinyShellInnerGlass;
+            shell.Add(innerGlass);
+
+            // 2. Moldura imperial dourada/ciano com coroa astrolábio alada no topo
             var frameArt = new VisualElement { name = "auto_levelup_frame_art", pickingMode = PickingMode.Ignore };
             frameArt.AddToClassList("pd-destiny-frame-art");
             shell.Add(frameArt);
 
-            var kickerLbl = new Label("SISTEMA DE AUTO EVOLUÇÃO · PILARES DE ANU")
+            // 3. Cabeçalho limpo posicionado 100% ABAIXO da ponta inferior da crista alada
+            var header = new VisualElement { name = "auto_levelup_header", pickingMode = PickingMode.Ignore };
+            header.AddToClassList("pd-destiny-header");
+
+            var kickerRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            kickerRow.AddToClassList("pd-destiny-kicker-row");
+            var lineL = new VisualElement { pickingMode = PickingMode.Ignore };
+            lineL.AddToClassList("pd-destiny-kicker-line");
+            lineL.AddToClassList("pd-destiny-kicker-line--left");
+            var kickerLbl = new Label(LocalizationCatalog.T(
+                "SISTEMA DE AUTO EVOLUÇÃO  ·  PILARES DE ANU",
+                "AUTO EVOLUTION SYSTEM  ·  PILLARS OF ANU", lang))
             {
                 name = "auto_levelup_modal_kicker",
                 pickingMode = PickingMode.Ignore
             };
             kickerLbl.AddToClassList("pd-destiny-kicker");
-            shell.Add(kickerLbl);
+            kickerLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            var lineR = new VisualElement { pickingMode = PickingMode.Ignore };
+            lineR.AddToClassList("pd-destiny-kicker-line");
+            lineR.AddToClassList("pd-destiny-kicker-line--right");
+            kickerRow.Add(lineL);
+            kickerRow.Add(kickerLbl);
+            kickerRow.Add(lineR);
 
-            var titleLbl = new Label($"AUTO EVOLUÇÃO — DESTINO DE {_unit.Name.ToUpperInvariant()}")
+            string rawName = string.IsNullOrWhiteSpace(_unit.Name) ? "HERÓI" : _unit.Name;
+            if (string.Equals(rawName, "Koor", StringComparison.OrdinalIgnoreCase))
+                rawName = "Korr";
+            else if (rawName.Contains("Valerius Koor"))
+                rawName = rawName.Replace("Valerius Koor", "Valerius Korr");
+
+            var titleLbl = new Label(LocalizationCatalog.T(
+                $"AUTO EVOLUÇÃO — DESTINO DE {rawName.ToUpperInvariant()}",
+                $"AUTO EVOLUTION — {rawName.ToUpperInvariant()}'S DESTINY", lang))
             {
                 name = "auto_levelup_modal_title",
                 pickingMode = PickingMode.Ignore
             };
             titleLbl.AddToClassList("pd-destiny-title");
+            titleLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
 
-            var subLbl = new Label(
-                "Escolha o pilar astral que guiará automaticamente atributos e habilidades deste personagem ao subir de nível (e nos pontos pendentes agora):")
+            var subLbl = new Label(LocalizationCatalog.T(
+                "Escolha o pilar astral que guiará automaticamente atributos e habilidades ao subir de nível e nos pontos pendentes:",
+                "Choose the astral pillar that automatically guides attributes and skills on level up and pending points:", lang))
             {
                 name = "auto_levelup_modal_subtitle",
                 pickingMode = PickingMode.Ignore
             };
             subLbl.AddToClassList("pd-destiny-subtitle");
+            subLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
 
-            shell.Add(titleLbl);
-            shell.Add(subLbl);
+            header.Add(kickerRow);
+            header.Add(titleLbl);
+            header.Add(subLbl);
+            shell.Add(header);
 
-            // 3 Cartões/Pilares AAA lado a lado: 1º AGRESSIVO · 2º EQUILIBRADO · 3º DEFENSIVO
+            // 4. Três Pilares AAA lado a lado (sem bordas retangulares vazando fora do arco dourado)
             var cardsRow = new VisualElement { name = "auto_levelup_destiny_cards_row" };
             cardsRow.AddToClassList("pd-destiny-cards-row");
 
             cardsRow.Add(BuildAutoLevelDestinyCard(
                 AutoLevelUpDestinyMode.Aggressive,
                 "auto_destiny_card_aggressive",
-                "1º AGRESSIVO",
-                "OFENSIVA & CRÍTICO",
+                LocalizationCatalog.T("1º AGRESSIVO", "1ST AGGRESSIVE", lang),
+                LocalizationCatalog.T("OFENSIVA & CRÍTICO", "OFFENSE & CRIT", lang),
                 "Textures/UI/Destiny/crest_destiny_aggressive",
-                new Color(1.00f, 0.38f, 0.36f, 1f),
-                "• Atributos: Força/Inteligência, Destreza e Darma (Crítico)\n• Habilidades: prioriza ataques ativos de maior multiplicador e Supremas\n• Ideal para: explodir chefes e limpar ondas rápido",
-                marginRight: 16f));
+                new Color(1.00f, 0.36f, 0.34f, 1f),
+                LocalizationCatalog.T("Força/Inteligência, Destreza e Darma (Crítico)", "Strength/Intelligence, Dexterity & Dharma (Crit)", lang),
+                LocalizationCatalog.T("Prioriza ataques ativos de maior multiplicador e Supremas", "Prioritizes highest-multiplier active attacks & Capstones", lang),
+                LocalizationCatalog.T("Explodir chefes e limpar ondas rápido", "Bursting bosses and clearing waves fast", lang),
+                lang,
+                marginRight: 22f));
 
             cardsRow.Add(BuildAutoLevelDestinyCard(
                 AutoLevelUpDestinyMode.Balanced,
                 "auto_destiny_card_balanced",
-                "2º EQUILIBRADO",
-                "VERSÁTIL & COMPLETO",
+                LocalizationCatalog.T("2º EQUILIBRADO", "2ND BALANCED", lang),
+                LocalizationCatalog.T("VERSÁTIL & COMPLETO", "VERSATILE & FULL", lang),
                 "Textures/UI/Destiny/crest_destiny_balanced",
                 CosmicTheme.Cyan,
-                "• Atributos: equilíbrio entre Ataque, Vitalidade, Destreza, Sabedoria e Resistência\n• Habilidades: evolui a constelação inteira entre ativas e passivas\n• Ideal para: exploração longa e confrontos variados",
-                marginRight: 16f));
+                LocalizationCatalog.T("Equilíbrio entre Ataque, Vitalidade, Destreza, Sabedoria e Resistência", "Balance across Offense, Stamina, Dexterity, Wisdom & Resistance", lang),
+                LocalizationCatalog.T("Evolui a constelação inteira entre ativas e passivas", "Evolves the whole constellation across actives & passives", lang),
+                LocalizationCatalog.T("Exploração longa e confrontos variados", "Long exploration and varied encounters", lang),
+                lang,
+                marginRight: 22f));
 
             cardsRow.Add(BuildAutoLevelDestinyCard(
                 AutoLevelUpDestinyMode.Defensive,
                 "auto_destiny_card_defensive",
-                "3º DEFENSIVO",
-                "VANGUARDA & SUPORTE",
+                LocalizationCatalog.T("3º DEFENSIVO", "3RD DEFENSIVE", lang),
+                LocalizationCatalog.T("VANGUARDA & SUPORTE", "VANGUARD & SUPPORT", lang),
                 "Textures/UI/Destiny/crest_destiny_defensive",
-                new Color(0.24f, 0.92f, 0.64f, 1f),
-                "• Atributos: Vitalidade (HP/DEF), Resistência Elemental e Sabedoria (MP/Cura)\n• Habilidades: prioriza passivas, escudos, curas e proteção\n• Ideal para: segurar linha de frente e proteger o grupo",
+                new Color(0.24f, 0.90f, 0.62f, 1f),
+                LocalizationCatalog.T("Vitalidade (HP/DEF), Resistência Elemental e Sabedoria (MP/Cura)", "Stamina (HP/DEF), Elemental Resistance & Wisdom (MP/Heal)", lang),
+                LocalizationCatalog.T("Prioriza passivas, escudos, curas e proteção", "Prioritizes passives, shields, heals & protection", lang),
+                LocalizationCatalog.T("Segurar linha de frente e proteger o grupo", "Holding the frontline and protecting the party", lang),
+                lang,
                 marginRight: 0f));
 
             shell.Add(cardsRow);
 
-            // Rodapé moderno: Manual / Fechar
-            var footerRow = new VisualElement();
+            // 5. Rodapé limpo dentro da cavidade (bem acima da barra dourada inferior)
+            var footerRow = new VisualElement { name = "auto_levelup_footer" };
             footerRow.AddToClassList("pd-destiny-footer");
 
             var manualBtn = new Button(() =>
@@ -568,20 +617,22 @@ namespace PlanetDiscover.Presentation.UI
             })
             {
                 name = "btn_auto_levelup_disable",
-                text = "DESLIGAR AUTO EVOLUÇÃO (MANUAL)"
+                text = LocalizationCatalog.T("DESLIGAR AUTO EVOLUÇÃO (MANUAL)", "DISABLE AUTO EVOLUTION (MANUAL)", lang)
             };
-            PDDesignSystem.ApplyButtonStyle(manualBtn, PDButtonStyle.Neutral, height: 36f);
-            manualBtn.style.paddingLeft = manualBtn.style.paddingRight = 18;
+            manualBtn.AddToClassList("pd-destiny-footer-btn");
+            manualBtn.AddToClassList("pd-destiny-footer-btn--manual");
+            manualBtn.AddToClassList(PDDesignSystem.TypoFixedClass);
+            manualBtn.AddToClassList(SolidTextBackdrop.SkipClass);
             manualBtn.SetEnabled(_unit.AutoLevelUpEnabled);
-            manualBtn.style.opacity = _unit.AutoLevelUpEnabled ? 1f : 0.55f;
 
             var closeBtn = new Button(() => CloseAutoLevelUpDestinyModal())
             {
                 name = "btn_auto_levelup_close",
-                text = "FECHAR (ESC)"
+                text = LocalizationCatalog.T("FECHAR (ESC)", "CLOSE (ESC)", lang)
             };
-            PDDesignSystem.ApplyButtonStyle(closeBtn, PDButtonStyle.Neutral, height: 36f);
-            closeBtn.style.paddingLeft = closeBtn.style.paddingRight = 20;
+            closeBtn.AddToClassList("pd-destiny-footer-btn");
+            closeBtn.AddToClassList(PDDesignSystem.TypoFixedClass);
+            closeBtn.AddToClassList(SolidTextBackdrop.SkipClass);
 
             footerRow.Add(manualBtn);
             footerRow.Add(closeBtn);
@@ -590,7 +641,6 @@ namespace PlanetDiscover.Presentation.UI
             backdrop.Add(shell);
             _overlay.Add(backdrop);
             _autoLevelUpModalBackdrop = backdrop;
-            PDDesignSystem.BoostMenuTypography(shell);
         }
 
         private VisualElement BuildAutoLevelDestinyCard(
@@ -600,7 +650,10 @@ namespace PlanetDiscover.Presentation.UI
             string tag,
             string crestResourcePath,
             Color accent,
-            string bulletLines,
+            string attrsText,
+            string skillsText,
+            string idealText,
+            GameLanguage lang,
             float marginRight)
         {
             bool isCurrent = _unit != null && _unit.AutoLevelUpEnabled && _unit.AutoLevelUpDestiny == mode;
@@ -609,26 +662,37 @@ namespace PlanetDiscover.Presentation.UI
             card.AddToClassList("pd-destiny-card");
             if (isCurrent) card.AddToClassList("pd-destiny-card--active");
             card.style.marginRight = marginRight;
-            card.style.backgroundColor = isCurrent
-                ? new Color(accent.r * 0.16f + 0.04f, accent.g * 0.16f + 0.06f, accent.b * 0.16f + 0.11f, 0.97f)
-                : new Color(accent.r * 0.04f + 0.036f, accent.g * 0.04f + 0.058f, accent.b * 0.05f + 0.125f, 0.94f);
-            SetBorderColor(card.style, CosmicTheme.WithAlpha(accent, isCurrent ? 0.98f : 0.48f));
 
-            // Moldura octogonal tarô AAA por cima da base de obsidiana
+            // Vidro arqueado/octogonal desenhado via Painter2D ATRÁS da moldura PNG (zero quina vazando!)
+            var cardGlass = new VisualElement { name = $"{cardName}_glass", pickingMode = PickingMode.Ignore };
+            cardGlass.AddToClassList("pd-destiny-card-glass");
+            Color fillCol = isCurrent
+                ? new Color(accent.r * 0.14f + 0.025f, accent.g * 0.14f + 0.042f, accent.b * 0.14f + 0.095f, 0.92f)
+                : new Color(accent.r * 0.035f + 0.022f, accent.g * 0.035f + 0.040f, accent.b * 0.045f + 0.096f, 0.88f);
+            Color rimCol = CosmicTheme.WithAlpha(accent, isCurrent ? 0.82f : 0.28f);
+            cardGlass.generateVisualContent += mgc => PaintDestinyCardInnerGlass(mgc, cardGlass.contentRect, fillCol, rimCol, isCurrent);
+            card.Add(cardGlass);
+
+            // Moldura octogonal tarô AAA por cima do vidro arqueado
             var pillarFrame = new VisualElement { name = $"{cardName}_frame", pickingMode = PickingMode.Ignore };
             pillarFrame.AddToClassList("pd-destiny-card-frame");
             pillarFrame.style.unityBackgroundImageTintColor = isCurrent
-                ? Color.Lerp(Color.white, accent, 0.35f)
-                : new Color(0.88f, 0.90f, 0.96f, 0.85f);
+                ? Color.Lerp(Color.white, accent, 0.28f)
+                : new Color(0.92f, 0.94f, 0.98f, 0.96f);
             card.Add(pillarFrame);
 
             var top = new VisualElement { pickingMode = PickingMode.Ignore };
-            top.style.flexDirection = FlexDirection.Column;
+            top.AddToClassList("pd-destiny-card-top");
 
-            // Brasão AAA do Pilar no topo
+            // Brasão flutuante com halo radial suave (sem círculo de borda sufocando a arte)
             var crestWrap = new VisualElement { name = $"{cardName}_crest_wrap", pickingMode = PickingMode.Ignore };
             crestWrap.AddToClassList("pd-destiny-crest-wrap");
-            SetBorderColor(crestWrap.style, CosmicTheme.WithAlpha(accent, isCurrent ? 0.95f : 0.56f));
+            var crestGlow = new VisualElement { pickingMode = PickingMode.Ignore };
+            crestGlow.AddToClassList("pd-destiny-crest-glow");
+            Color glowTint = accent;
+            crestGlow.generateVisualContent += mgc => PaintDestinyCrestGlow(mgc, crestGlow.contentRect, glowTint, isCurrent);
+            crestWrap.Add(crestGlow);
+
             var crestTex = Resources.Load<Texture2D>(crestResourcePath);
             if (crestTex != null)
             {
@@ -639,22 +703,46 @@ namespace PlanetDiscover.Presentation.UI
             }
             top.Add(crestWrap);
 
-            // Pílula de arquétipo / estado ativo
-            var badge = new Label(isCurrent ? $"★ ATIVO · {tag}" : tag) { pickingMode = PickingMode.Ignore };
-            badge.AddToClassList("pd-destiny-pill");
-            badge.style.color = isCurrent ? Color.white : accent;
-            badge.style.backgroundColor = new Color(accent.r * 0.22f, accent.g * 0.22f, accent.b * 0.24f, isCurrent ? 0.85f : 0.42f);
-            SetBorderColor(badge.style, CosmicTheme.WithAlpha(accent, isCurrent ? 0.96f : 0.58f));
+            // Tag nítida sem oval esmagado e sem glifo Unicode (Zero Emoji / PNG Icon rule)
+            var pillWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            pillWrap.AddToClassList("pd-destiny-pill-wrap");
+            pillWrap.style.backgroundColor = new Color(accent.r * 0.24f, accent.g * 0.24f, accent.b * 0.26f, isCurrent ? 0.88f : 0.36f);
+            SetBorderColor(pillWrap.style, CosmicTheme.WithAlpha(accent, isCurrent ? 0.96f : 0.58f));
+
+            var pillDot = new VisualElement { pickingMode = PickingMode.Ignore };
+            pillDot.AddToClassList("pd-destiny-pill-dot");
+            pillDot.style.backgroundColor = isCurrent ? Color.white : accent;
+            pillWrap.Add(pillDot);
+
+            var pillText = new Label(isCurrent ? $"{LocalizationCatalog.T("ATIVO", "ACTIVE", lang)}  ·  {tag}" : tag)
+            {
+                pickingMode = PickingMode.Ignore
+            };
+            pillText.AddToClassList("pd-destiny-pill-text");
+            pillText.AddToClassList(PDDesignSystem.TypoFixedClass);
+            pillText.style.color = isCurrent ? Color.white : Color.Lerp(accent, Color.white, 0.22f);
+            pillWrap.Add(pillText);
+            top.Add(pillWrap);
 
             var head = new Label(shortTitle) { pickingMode = PickingMode.Ignore };
             head.AddToClassList("pd-destiny-card-title");
-
-            var desc = new Label(bulletLines) { pickingMode = PickingMode.Ignore };
-            desc.AddToClassList("pd-destiny-card-desc");
-
-            top.Add(badge);
+            head.AddToClassList(PDDesignSystem.TypoFixedClass);
+            head.style.textShadow = CosmicUi.Glow(accent, 8f, isCurrent ? 0.55f : 0.25f);
             top.Add(head);
-            top.Add(desc);
+
+            var divider = new VisualElement { pickingMode = PickingMode.Ignore };
+            divider.AddToClassList("pd-destiny-card-divider");
+            divider.style.backgroundColor = CosmicTheme.WithAlpha(accent, isCurrent ? 0.55f : 0.28f);
+            top.Add(divider);
+
+            // 3 linhas estruturadas (Atributos / Habilidades / Ideal Para)
+            var specs = new VisualElement { pickingMode = PickingMode.Ignore };
+            specs.AddToClassList("pd-destiny-specs");
+            specs.Add(BuildDestinySpecRow(LocalizationCatalog.T("ATRIBUTOS", "ATTRIBUTES", lang), attrsText, accent));
+            specs.Add(BuildDestinySpecRow(LocalizationCatalog.T("HABILIDADES", "SKILLS", lang), skillsText, accent));
+            specs.Add(BuildDestinySpecRow(LocalizationCatalog.T("IDEAL PARA", "IDEAL FOR", lang), idealText, accent));
+            top.Add(specs);
+
             card.Add(top);
 
             var selectBtn = new Button(() =>
@@ -664,17 +752,122 @@ namespace PlanetDiscover.Presentation.UI
             })
             {
                 name = $"btn_select_{cardName}",
-                text = isCurrent ? "APLICAR NOVAMENTE" : $"ESCOLHER {shortTitle}"
+                text = isCurrent
+                    ? LocalizationCatalog.T("APLICAR NOVAMENTE", "APPLY AGAIN", lang)
+                    : LocalizationCatalog.T($"ESCOLHER {shortTitle}", $"CHOOSE {shortTitle}", lang)
             };
             selectBtn.AddToClassList("pd-destiny-select-btn");
+            selectBtn.AddToClassList(PDDesignSystem.TypoFixedClass);
+            selectBtn.AddToClassList(SolidTextBackdrop.SkipClass);
             selectBtn.style.backgroundColor = isCurrent
-                ? new Color(accent.r * 0.42f, accent.g * 0.42f, accent.b * 0.42f, 0.96f)
-                : new Color(accent.r * 0.22f + 0.05f, accent.g * 0.22f + 0.07f, accent.b * 0.22f + 0.14f, 0.96f);
-            selectBtn.style.color = Color.white;
-            SetBorderColor(selectBtn.style, CosmicTheme.WithAlpha(accent, 0.88f));
+                ? new Color(accent.r * 0.44f, accent.g * 0.44f, accent.b * 0.44f, 0.96f)
+                : new Color(accent.r * 0.20f + 0.04f, accent.g * 0.20f + 0.06f, accent.b * 0.22f + 0.12f, 0.95f);
+            SetBorderColor(selectBtn.style, CosmicTheme.WithAlpha(accent, isCurrent ? 1f : 0.82f));
             card.Add(selectBtn);
 
             return card;
+        }
+
+        private static VisualElement BuildDestinySpecRow(string keyLabel, string valueText, Color accent)
+        {
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.AddToClassList("pd-destiny-spec-row");
+            row.style.borderLeftColor = CosmicTheme.WithAlpha(accent, 0.68f);
+
+            var key = new Label(keyLabel) { pickingMode = PickingMode.Ignore };
+            key.AddToClassList("pd-destiny-spec-key");
+            key.AddToClassList(PDDesignSystem.TypoFixedClass);
+            key.style.color = Color.Lerp(accent, Color.white, 0.35f);
+
+            var val = new Label(valueText) { pickingMode = PickingMode.Ignore };
+            val.AddToClassList("pd-destiny-spec-val");
+            val.AddToClassList(PDDesignSystem.TypoFixedClass);
+
+            row.Add(key);
+            row.Add(val);
+            return row;
+        }
+
+        private static void PaintDestinyShellInnerGlass(MeshGenerationContext mgc)
+        {
+            var ve = mgc.visualElement;
+            if (ve == null) return;
+            float w = ve.contentRect.width;
+            float h = ve.contentRect.height;
+            if (w <= 40f || h <= 40f) return;
+
+            // Contorno octogonal chanfrado exato medido em modal_destiny_frame.png (1280x720)
+            float l = w * 0.047f;
+            float r = w * 0.953f;
+            float t = h * 0.192f;
+            float b = h * 0.902f;
+            float cx = w * 0.026f;
+            float cy = h * 0.056f;
+
+            var p = mgc.painter2D;
+            p.fillColor = new Color(0.016f, 0.032f, 0.072f, 0.90f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(l + cx, t));
+            p.LineTo(new Vector2(r - cx, t));
+            p.LineTo(new Vector2(r, t + cy));
+            p.LineTo(new Vector2(r, b - cy));
+            p.LineTo(new Vector2(r - cx, b));
+            p.LineTo(new Vector2(l + cx, b));
+            p.LineTo(new Vector2(l, b - cy));
+            p.LineTo(new Vector2(l, t + cy));
+            p.ClosePath();
+            p.Fill();
+        }
+
+        private static void PaintDestinyCardInnerGlass(MeshGenerationContext mgc, Rect rect, Color fillCol, Color rimCol, bool isCurrent)
+        {
+            float w = rect.width;
+            float h = rect.height;
+            if (w <= 20f || h <= 20f) return;
+
+            // Contorno arqueado/octogonal exato medido em card_destiny_pillar_frame.png (512x680)
+            float xl = w * 0.118f;
+            float xr = w * 0.882f;
+            var p = mgc.painter2D;
+            p.fillColor = fillCol;
+            p.BeginPath();
+            p.MoveTo(new Vector2(w * 0.50f, h * 0.062f));
+            p.QuadraticCurveTo(new Vector2(w * 0.72f, h * 0.068f), new Vector2(w * 0.81f, h * 0.140f));
+            p.LineTo(new Vector2(xr, h * 0.198f));
+            p.LineTo(new Vector2(xr, h * 0.808f));
+            p.LineTo(new Vector2(w * 0.810f, h * 0.885f));
+            p.QuadraticCurveTo(new Vector2(w * 0.70f, h * 0.934f), new Vector2(w * 0.50f, h * 0.934f));
+            p.QuadraticCurveTo(new Vector2(w * 0.30f, h * 0.934f), new Vector2(w * 0.190f, h * 0.885f));
+            p.LineTo(new Vector2(xl, h * 0.808f));
+            p.LineTo(new Vector2(xl, h * 0.198f));
+            p.LineTo(new Vector2(w * 0.19f, h * 0.140f));
+            p.QuadraticCurveTo(new Vector2(w * 0.28f, h * 0.068f), new Vector2(w * 0.50f, h * 0.062f));
+            p.ClosePath();
+            p.Fill();
+
+            if (isCurrent)
+            {
+                p.strokeColor = rimCol;
+                p.lineWidth = 2.0f;
+                p.Stroke();
+            }
+        }
+
+        private static void PaintDestinyCrestGlow(MeshGenerationContext mgc, Rect rect, Color accent, bool isCurrent)
+        {
+            float w = rect.width;
+            float h = rect.height;
+            if (w <= 4f || h <= 4f) return;
+            var p = mgc.painter2D;
+            var c = new Vector2(w * 0.5f, h * 0.5f);
+            float maxR = Mathf.Min(w, h) * 0.5f;
+            float peak = isCurrent ? 0.22f : 0.12f;
+            p.fillColor = new Color(accent.r, accent.g, accent.b, peak * 0.35f);
+            p.BeginPath(); p.Arc(c, maxR, 0f, 360f); p.Fill();
+            p.fillColor = new Color(accent.r, accent.g, accent.b, peak * 0.65f);
+            p.BeginPath(); p.Arc(c, maxR * 0.68f, 0f, 360f); p.Fill();
+            p.fillColor = new Color(accent.r, accent.g, accent.b, peak);
+            p.BeginPath(); p.Arc(c, maxR * 0.42f, 0f, 360f); p.Fill();
         }
 
         public void CloseAutoLevelUpDestinyModal()

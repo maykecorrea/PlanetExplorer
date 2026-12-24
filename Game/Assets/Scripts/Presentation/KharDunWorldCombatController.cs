@@ -2672,7 +2672,7 @@ namespace PlanetDiscover.Presentation
             _bufferedAttack = false;
             _queuedSupport = null;
             _scene.HeroInputLockSeconds = 0f;
-            OnPartyLeaderSwapped();
+            OnPartyLeaderSwapped(prevLeaderBecamePartner: false, prevPartnerBecameLeader: true);
             _scene.Toast(PlanetDiscover.Core.LocalizationCatalog.T(
                 $"✦ {dead?.Name} caiu! Controle assumido pelo próximo do grupo.",
                 $"✦ {dead?.Name} fell! Control passed to the next party member."));
@@ -3191,6 +3191,9 @@ namespace PlanetDiscover.Presentation
 
             _scene.HeroAnimator?.ResetAlive(true);   // teleportados para o ponto seguro: sem blend do corpo deitado
             _scene.PartnerAnimator?.ResetAlive(true);
+            _scene.ExtraAllyAnimator?.ResetAlive(true);
+            if (_scene.HeroTransform != null)
+                PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.RegisterLiveHero(_scene.HeroTransform);
         }
 
         /// <summary>

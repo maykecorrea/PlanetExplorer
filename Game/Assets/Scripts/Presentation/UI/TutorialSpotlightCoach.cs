@@ -337,6 +337,8 @@ namespace PlanetDiscover.Presentation.UI
         public Vector2 PullbackDirection;
         /// <summary>0 = Esquerda do alvo, 1 = Direita do alvo, 2 = Acima do alvo, 3 = Abaixo do alvo.</summary>
         public int Edge;
+        /// <summary>Falso se nenhuma borda dentro da viewport consegue evitar o cartão de texto.</summary>
+        public bool IsValid;
     }
 
     /// <summary>
@@ -593,9 +595,21 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Anexa um cartão flutuante para ser posicionado automaticamente no quadrante oposto ao spotlight.</summary>
         public void BindCalloutCard(VisualElement card, float preferredWidth = 396f)
         {
+            if (_calloutCard != null)
+                _calloutCard.UnregisterCallback<GeometryChangedEvent>(OnCalloutCardGeometryChanged);
             _calloutCard = card;
             _calloutPreferredWidth = Mathf.Max(280f, preferredWidth);
             _autoPlaceCallout = card != null;
+            if (_calloutCard != null)
+                _calloutCard.RegisterCallback<GeometryChangedEvent>(OnCalloutCardGeometryChanged);
+        }
+
+        private void OnCalloutCardGeometryChanged(GeometryChangedEvent evt)
+        {
+            if (!_autoPlaceCallout || !_hasSpotlight || !_rectInitialized) return;
+            if (Mathf.Abs(evt.newRect.height - evt.oldRect.height) < 1f && Mathf.Abs(evt.newRect.width - evt.oldRect.width) < 1f)
+                return;
+            SyncImmediate();
         }
 
         /// <summary>Informa explicitamente o retângulo do cartão de texto (coordenadas locais top-down) para blindagem anti-sobreposição do ponteiro.</summary>
@@ -622,6 +636,7 @@ namespace PlanetDiscover.Presentation.UI
                 _targetElement = null;
                 _hasExplicitRect = false;
                 _rectInitialized = false;
+                ClearAvoidCardRect();
                 if (_pointerHost != null) _pointerHost.style.display = DisplayStyle.None;
                 StartAnimation();
                 SyncTargetRect(immediate: true);
@@ -1023,6 +1038,12 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
+            bool validPlacement = (!hasAvoid || !finalBounds.Overlaps(expandedAvoid))
+                                  && finalBounds.xMin >= viewportMargin - 0.5f
+                                  && finalBounds.yMin >= viewportMargin - 0.5f
+                                  && finalBounds.xMax <= vw - viewportMargin + 0.5f
+                                  && finalBounds.yMax <= vh - viewportMargin + 0.5f;
+
             // Calcula ângulo exato apontando da posição final do ponteiro diretamente para a borda mais próxima do alvo
             Vector2 aimTarget = ClosestPointOnRectBorder(hole, finalBounds.center);
             Vector2 toTarget = aimTarget - finalBounds.center;
@@ -1037,7 +1058,8 @@ namespace PlanetDiscover.Presentation.UI
                 TipPoint = aimTarget,
                 AngleDegrees = angleDeg,
                 PullbackDirection = normalizedPull,
-                Edge = edge
+                Edge = edge,
+                IsValid = validPlacement
             };
         }
 
@@ -1762,7 +1784,6 @@ namespace PlanetDiscover.Presentation.UI
         private void UpdateAnimatedPointer(Rect hole, float vw, float vh)
         {
             if (_pointerHost == null) return;
-            _pointerHost.style.display = DisplayStyle.Flex;
 
             Rect avoidRect = ResolveAvoidCardRect();
             _lastPointerPlacement = ComputePointerPlacement(
@@ -1771,6 +1792,15 @@ namespace PlanetDiscover.Presentation.UI
                 edgeGap: PointerEdgeGap,
                 viewportMargin: PointerViewportMargin,
                 maxTravel: PointerMaxTravel);
+
+            if (!_lastPointerPlacement.IsValid)
+            {
+                _pointerHost.style.display = DisplayStyle.None;
+                _currentPointerRect = default;
+                return;
+            }
+
+            _pointerHost.style.display = DisplayStyle.Flex;
 
             float t = Time.realtimeSinceStartup;
             float cycle = Mathf.Repeat(t / 1.35f, 1f);
@@ -1792,8 +1822,11 @@ namespace PlanetDiscover.Presentation.UI
             y = Mathf.Clamp(y, PointerViewportMargin, vh - PointerViewportMargin - DefaultPointerSize);
 
             Rect animatedRect = new Rect(x, y, DefaultPointerSize, DefaultPointerSize);
+            Rect expandedAvoid = (avoidRect.width > 4f && avoidRect.height > 4f)
+                ? ExpandRect(avoidRect, 8f)
+                : default;
             // Trava final: se o deslocamento animado encostar no cartão de texto, fixa na âncora segura
-            if (avoidRect.width > 4f && avoidRect.height > 4f && animatedRect.Overlaps(avoidRect))
+            if (expandedAvoid.width > 4f && expandedAvoid.height > 4f && animatedRect.Overlaps(expandedAvoid))
                 animatedRect = _lastPointerPlacement.Bounds;
 
             _currentPointerRect = animatedRect;

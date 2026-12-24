@@ -51,6 +51,13 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(PartyBodySwapRules.ShouldReviveControlledBody(bodyIsDead: true, unitAlive: true));
             Assert.IsFalse(PartyBodySwapRules.ShouldReviveControlledBody(true, false));
             Assert.IsFalse(PartyBodySwapRules.ShouldReviveControlledBody(false, true));
+            Assert.IsTrue(PartyBodySwapRules.ShouldSwapSimpleTwoBodyPair(hasBodyMap: false, partnerBodyIsNewLeader: false, controlledBodyIsNewLeader: false));
+            Assert.IsTrue(PartyBodySwapRules.ShouldSwapSimpleTwoBodyPair(true, true, false));
+            Assert.IsFalse(PartyBodySwapRules.ShouldSwapSimpleTwoBodyPair(true, false, false), "4o/5o membro sem corpo nao troca corpo errado");
+            Assert.IsFalse(PartyBodySwapRules.ShouldSwapSimpleTwoBodyPair(true, true, true));
+            Assert.IsTrue(PartyBodySwapRules.ShouldSwapHeroAndPartnerEnmity(true, true, true));
+            Assert.IsFalse(PartyBodySwapRules.ShouldSwapHeroAndPartnerEnmity(false, true, true));
+            Assert.IsFalse(PartyBodySwapRules.ShouldSwapHeroAndPartnerEnmity(true, true, false));
         }
 
         [Test]

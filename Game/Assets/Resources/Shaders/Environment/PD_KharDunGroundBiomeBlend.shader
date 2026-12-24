@@ -437,12 +437,12 @@ Shader "PlanetDiscover/KharDun/GroundBiomeBlend"
             )
             {
             #if defined(_GBUFFER_NORMALS_OCT)
-                float3 n = normalize(input.normalWS);
+                float3 n = normalize(input.normalWS + float3(0.0, 1e-5, 0.0));
                 float2 oct = PackNormalOctQuadEncode(n);
                 float2 remapped = saturate(oct * 0.5 + 0.5);
                 outNormalWS = half4(PackFloat2To888(remapped), 0.0);
             #else
-                outNormalWS = half4(NormalizeNormalPerPixel(input.normalWS), 0.0);
+                outNormalWS = half4(NormalizeNormalPerPixel(input.normalWS + float3(0.0, 1e-5, 0.0)), 0.0);
             #endif
             #ifdef _WRITE_RENDERING_LAYERS
                 outRenderingLayers = EncodeMeshRenderingLayer();

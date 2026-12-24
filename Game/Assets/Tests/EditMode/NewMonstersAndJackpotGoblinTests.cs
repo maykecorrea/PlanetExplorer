@@ -141,5 +141,28 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(JackpotGoblinRules.IsSceneAllowed("Scene_DreamWorld", false, false, false));
             Assert.IsFalse(JackpotGoblinRules.IsSceneAllowed("Scene_AureaNexo", false, false, false), "Áurea-Nexo é capital/hub sem combate de mapa.");
         }
+
+        [Test]
+        public void JackpotGoblin_OnlyFleesAndStartsTimerAfterBeingHit_AndAvoidsThinObstacles()
+        {
+            Assert.AreEqual(0f, JackpotGoblinRules.AlertProximityRadiusMeters, 0.0001f);
+            Assert.IsFalse(JackpotGoblinRules.ShouldStartFleeOnProximity(0.5f));
+            Assert.IsFalse(JackpotGoblinRules.ShouldStartFleeOnProximity(5.0f));
+            Assert.IsFalse(JackpotGoblinRules.ShouldStartFleeOnProximity(12.0f));
+
+            Assert.IsFalse(JackpotGoblinRules.ShouldTickEscapeCountdown(JackpotGoblinPhase.Emerging));
+            Assert.IsFalse(JackpotGoblinRules.ShouldTickEscapeCountdown(JackpotGoblinPhase.IdleWaiting));
+            Assert.IsTrue(JackpotGoblinRules.ShouldTickEscapeCountdown(JackpotGoblinPhase.Fleeing));
+            Assert.IsFalse(JackpotGoblinRules.ShouldTickEscapeCountdown(JackpotGoblinPhase.Escaping));
+            Assert.IsFalse(JackpotGoblinRules.ShouldTickEscapeCountdown(JackpotGoblinPhase.Dead));
+
+            // Pedra fina diretamente em +X entre 0.7m e 1.0m: precisa desviar sem atravessar
+            var dir = JackpotGoblinRules.ChooseBestFleeDirection(
+                0f, 0f,
+                -4f, 0f,
+                1f, 0f,
+                (x, z) => !(x > 0.7f && x < 1.0f && System.Math.Abs(z) < 0.3f));
+            Assert.Greater(System.Math.Abs(dir.dz), 0.35f, "Deve contornar obstáculo fino a 0.85 m.");
+        }
     }
 }

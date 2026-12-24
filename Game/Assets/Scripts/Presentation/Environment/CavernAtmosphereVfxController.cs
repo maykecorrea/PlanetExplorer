@@ -753,19 +753,30 @@ namespace PlanetDiscover.Presentation.Environment
 
             if (_particleGlowMat == null)
             {
-                Shader psh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                             ?? Shader.Find("Particles/Standard Unlit")
-                             ?? Shader.Find("Sprites/Default");
-                _particleGlowMat = new Material(psh) { name = "Mat_PD_CavernSporeGlow", renderQueue = 3060 };
+                var templateMat = Resources.Load<Material>("VFX/SkillVfxAdditive");
+                Shader psh = (templateMat != null && templateMat.shader != null && templateMat.shader.isSupported)
+                             ? templateMat.shader
+                             : (Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                                ?? Shader.Find("Particles/Standard Unlit")
+                                ?? Shader.Find("Sprites/Default"));
+                _particleGlowMat = new Material(psh) { name = "Mat_PD_CavernSporeGlow" };
                 var tex = GetSoftGlowParticleTexture();
                 if (_particleGlowMat.HasProperty("_BaseMap")) _particleGlowMat.SetTexture("_BaseMap", tex);
                 if (_particleGlowMat.HasProperty("_MainTex")) _particleGlowMat.SetTexture("_MainTex", tex);
                 if (_particleGlowMat.HasProperty("_BaseColor")) _particleGlowMat.SetColor("_BaseColor", Color.white);
+                if (_particleGlowMat.HasProperty("_Color")) _particleGlowMat.SetColor("_Color", Color.white);
                 if (_particleGlowMat.HasProperty("_Surface")) _particleGlowMat.SetFloat("_Surface", 1f);
                 if (_particleGlowMat.HasProperty("_Blend")) _particleGlowMat.SetFloat("_Blend", 2f); // Additive
+                if (_particleGlowMat.HasProperty("_BlendOp")) _particleGlowMat.SetFloat("_BlendOp", (float)BlendOp.Add);
+                if (_particleGlowMat.HasProperty("_AlphaClip")) _particleGlowMat.SetFloat("_AlphaClip", 0f);
                 if (_particleGlowMat.HasProperty("_SrcBlend")) _particleGlowMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
                 if (_particleGlowMat.HasProperty("_DstBlend")) _particleGlowMat.SetFloat("_DstBlend", (float)BlendMode.One);
                 if (_particleGlowMat.HasProperty("_ZWrite")) _particleGlowMat.SetFloat("_ZWrite", 0f);
+                _particleGlowMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                _particleGlowMat.DisableKeyword("_ALPHATEST_ON");
+                _particleGlowMat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                _particleGlowMat.SetOverrideTag("RenderType", "Transparent");
+                _particleGlowMat.renderQueue = (int)RenderQueue.Transparent + 60;
                 _ownedMaterials.Add(_particleGlowMat);
             }
         }
@@ -981,10 +992,38 @@ namespace PlanetDiscover.Presentation.Environment
             root.localPosition = localPos;
             root.localScale = Vector3.one * scale;
 
-            // Pedestal esculpido de ferro escuro + bacia de braseiro (sem colisores para não travar movimento)
-            CreateVisualPrimitive(PrimitiveType.Cylinder, "Pedestal", root, new Vector3(0f, 0.72f, 0f), new Vector3(0.24f, 0.72f, 0.24f), _sconceIronMat);
-            CreateVisualPrimitive(PrimitiveType.Cylinder, "BrazierCup", root, new Vector3(0f, 1.48f, 0f), new Vector3(0.56f, 0.14f, 0.56f), _sconceIronMat);
-            var flame = CreateVisualPrimitive(PrimitiveType.Sphere, "FlameCoreHDR", root, new Vector3(0f, 1.78f, 0f), new Vector3(0.32f, 0.48f, 0.32f), _sconceFlameMat);
+            // Braseiro esculpido de ferro escuro com haste fina, aro superior, leito de brasas e chama suave (zero esfera-ovo!)
+            CreateVisualPrimitive(PrimitiveType.Cylinder, "PedestalBase", root, new Vector3(0f, 0.12f, 0f), new Vector3(0.56f, 0.12f, 0.56f), _sconceIronMat);
+            CreateVisualPrimitive(PrimitiveType.Cylinder, "PedestalStem", root, new Vector3(0f, 0.76f, 0f), new Vector3(0.16f, 0.62f, 0.16f), _sconceIronMat);
+            CreateVisualPrimitive(PrimitiveType.Cylinder, "BrazierNeck", root, new Vector3(0f, 1.32f, 0f), new Vector3(0.32f, 0.08f, 0.32f), _sconceIronMat);
+            CreateVisualPrimitive(PrimitiveType.Cylinder, "BrazierCup", root, new Vector3(0f, 1.46f, 0f), new Vector3(0.62f, 0.11f, 0.62f), _sconceIronMat);
+            CreateVisualPrimitive(PrimitiveType.Cylinder, "EmberBed", root, new Vector3(0f, 1.54f, 0f), new Vector3(0.46f, 0.04f, 0.46f), _sconceFlameMat);
+
+            // Chama suave em 2 planos cruzados aditivos com textura radial (sem esfera sólida branca!)
+            var flame = new GameObject("FlameCoreHDR");
+            flame.transform.SetParent(root, false);
+            flame.transform.localPosition = new Vector3(0f, 1.88f, 0f);
+            flame.transform.localScale = new Vector3(0.76f, 0.96f, 0.76f);
+            for (int fp = 0; fp < 2; fp++)
+            {
+                var qgo = new GameObject($"FlameCard_{fp}");
+                qgo.transform.SetParent(flame.transform, false);
+                qgo.transform.localRotation = Quaternion.Euler(0f, fp * 90f, 0f);
+                qgo.AddComponent<MeshFilter>().sharedMesh = GetUnitQuadMesh();
+                var fmr = qgo.AddComponent<MeshRenderer>();
+                fmr.sharedMaterial = _glowAddMat;
+                fmr.shadowCastingMode = ShadowCastingMode.Off;
+                fmr.receiveShadows = false;
+                fmr.lightProbeUsage = LightProbeUsage.Off;
+                fmr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                _mpb.Clear();
+                _mpb.SetColor(PropCoreColor, new Color(1.00f, 0.72f, 0.24f, 0.95f));
+                _mpb.SetColor(PropEdgeColor, new Color(1.00f, 0.30f, 0.06f, 0.38f));
+                _mpb.SetFloat(PropDensity, 1.15f);
+                _mpb.SetFloat(PropNoiseScale, 4.2f);
+                _mpb.SetFloat(PropPhaseOffset, seed + fp * 2.1f);
+                fmr.SetPropertyBlock(_mpb);
+            }
 
             // Halo quente de luz de fogo pintando suavemente o piso/rocha ao redor do braseiro
             var floorHalo = new GameObject("TorchFloorGlowHalo");
@@ -1226,7 +1265,8 @@ namespace PlanetDiscover.Presentation.Environment
                 float r = Mathf.Sqrt(dx * dx + dy * dy);
                 float core = Mathf.Exp(-r * r * 9.5f);
                 float halo = Mathf.Pow(Mathf.Clamp01(1f - r), 2.4f) * 0.55f;
-                float a = Mathf.Clamp01(core + halo);
+                float edgeFade = Mathf.Clamp01(1f - Mathf.InverseLerp(0.72f, 0.94f, r));
+                float a = Mathf.Clamp01((core + halo) * edgeFade);
                 px[y * N + x] = new Color(1f, 1f, 1f, a);
             }
             s_softGlowParticleTex.SetPixels(px);

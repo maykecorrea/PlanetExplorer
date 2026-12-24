@@ -1,0 +1,380 @@
+/* ============================================================================
+   Planet Discover — Modal Épico de Morte / Laço Temporal (AAA)
+   Paleta estrita: Preto Obsidiana, Branco Porcelana, Vermelho Carmesim e Ouro
+   Imperial com acentos Neon (ZERO ciano / azul / roxo / verde).
+   Tipografia: PlanetDiscoverCosmicTitle (títulos/CTA) + PlanetDiscoverRunic.
+   ============================================================================ */
+
+.pd-dr-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    overflow: hidden;
+}
+
+.pd-dr-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: #030204;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 0.28s;
+    transition-timing-function: ease-out;
+}
+
+.pd-dr-scrim--entering {
+    opacity: 0;
+}
+
+.pd-dr-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-image: resource("Textures/UI/DeathRewind/bg_death_rewind_backdrop");
+    -unity-background-scale-mode: scale-and-crop;
+    opacity: 0.86;
+    scale: 1 1;
+}
+
+.pd-dr-vignette {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-dr-embers {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-dr-stage {
+    position: relative;
+    width: 100%;
+    max-width: 960px;
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+    scale: 1 1;
+    opacity: 1;
+    transition-property: scale, opacity;
+    transition-duration: 0.34s, 0.26s;
+    transition-timing-function: ease-out-back, ease-out;
+}
+
+.pd-dr-stage--entering {
+    scale: 0.90 0.90;
+    opacity: 0;
+}
+
+/* ---------- Brasão Cósmico: Caveira de Porcelana & Dois Anjos Serafins ---------- */
+.pd-dr-crest-wrap {
+    position: relative;
+    width: 660px;
+    height: 384px;
+    margin-bottom: -120px;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+}
+
+.pd-dr-astrolabe {
+    position: absolute;
+    left: 110px;
+    top: -12px;
+    width: 440px;
+    height: 400px;
+    overflow: visible;
+}
+
+.pd-dr-crest-image {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-dr-eye-pulse {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+/* ---------- Cartão Principal Octogonal (9-Slice Esculpido) ---------- */
+.pd-dr-card {
+    position: relative;
+    width: 856px;
+    max-width: 92%;
+    max-height: 76%;
+    padding-left: 64px;
+    padding-right: 64px;
+    padding-top: 138px;
+    padding-bottom: 42px;
+    flex-direction: column;
+    align-items: stretch;
+    background-image: resource("Textures/UI/DeathRewind/frame_death_rewind_card");
+    -unity-slice-left: 132;
+    -unity-slice-right: 132;
+    -unity-slice-top: 132;
+    -unity-slice-bottom: 132;
+    -unity-slice-scale: 0.48;
+    overflow: visible;
+}
+
+.pd-dr-card-wash {
+    position: absolute;
+    left: 38px;
+    top: 38px;
+    right: 38px;
+    bottom: 38px;
+    border-radius: 22px;
+    background-image: resource("Textures/UI/DeathRewind/bg_death_rewind_backdrop");
+    -unity-background-scale-mode: scale-and-crop;
+    opacity: 0.16;
+    overflow: hidden;
+}
+
+.pd-dr-card-rim-fx {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    overflow: visible;
+}
+
+/* ---------- Cabeçalho: Kicker + Título H1 ---------- */
+.pd-dr-kicker-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 8px;
+}
+
+.pd-dr-kicker-line {
+    height: 1px;
+    flex-grow: 1;
+    max-width: 120px;
+    background-color: rgba(232, 192, 104, 0.55);
+}
+
+.pd-dr-kicker-line--left {
+    margin-right: 14px;
+}
+
+.pd-dr-kicker-line--right {
+    margin-left: 14px;
+}
+
+.pd-dr-kicker {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 4px;
+    color: #F0CB75;
+    -unity-text-align: middle-center;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-dr-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 38px;
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    color: #FAF6F0;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-top: 2px;
+    margin-bottom: 12px;
+    padding: 0;
+}
+
+.pd-dr-divider {
+    width: 100%;
+    height: 18px;
+    margin-bottom: 14px;
+}
+
+/* ---------- Área de Conteúdo ---------- */
+.pd-dr-scroll {
+    flex-shrink: 1;
+    margin-bottom: 8px;
+}
+
+.pd-dr-body {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 16.5px;
+    color: #ECE7DF;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 16px;
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+/* ---------- Caixa de XP: Carmesim Neon (Perda) vs Branco/Ouro (Sem Perda) ---------- */
+.pd-dr-xp-box {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 18px;
+    margin-bottom: 12px;
+    border-radius: 4px;
+    border-left-width: 3px;
+    border-right-width: 1px;
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+}
+
+.pd-dr-xp-box--loss {
+    background-color: rgba(46, 6, 12, 0.88);
+    border-left-color: #FF2438;
+    border-top-color: rgba(255, 42, 62, 0.42);
+    border-right-color: rgba(255, 42, 62, 0.28);
+    border-bottom-color: rgba(255, 42, 62, 0.42);
+}
+
+.pd-dr-xp-box--safe {
+    background-color: rgba(22, 19, 14, 0.90);
+    border-left-color: #E8C773;
+    border-top-color: rgba(250, 244, 232, 0.30);
+    border-right-color: rgba(232, 199, 115, 0.28);
+    border-bottom-color: rgba(250, 244, 232, 0.26);
+}
+
+.pd-dr-xp-text {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 16px;
+    -unity-font-style: bold;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-dr-xp-text--loss {
+    color: #FFB6BC;
+}
+
+.pd-dr-xp-text--safe {
+    color: #F7F2E8;
+}
+
+/* ---------- Caixa de Dica: Ouro Imperial + Ícone PNG Diamante Real ---------- */
+.pd-dr-tip-box {
+    flex-direction: row;
+    align-items: center;
+    padding: 12px 18px;
+    margin-bottom: 6px;
+    border-radius: 4px;
+    background-color: rgba(22, 16, 7, 0.90);
+    border-left-width: 3px;
+    border-left-color: #DDA945;
+    border-top-width: 1px;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+    border-top-color: rgba(221, 169, 69, 0.32);
+    border-right-color: rgba(221, 169, 69, 0.22);
+    border-bottom-color: rgba(221, 169, 69, 0.32);
+}
+
+.pd-dr-tip-icon {
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    margin-right: 12px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-dr-tip-text {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 14.5px;
+    color: #F4E4BE;
+    white-space: normal;
+    -unity-text-align: middle-left;
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+}
+
+/* ---------- Rodapé: Botão Esculpido Preto/Ouro/Carmesim Neon + Dica ---------- */
+.pd-dr-btn-row {
+    align-items: center;
+    justify-content: center;
+    margin-top: 16px;
+}
+
+.pd-dr-btn {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    min-width: 248px;
+    height: 52px;
+    padding-left: 34px;
+    padding-right: 34px;
+    font-size: 17px;
+    -unity-font-style: bold;
+    letter-spacing: 3.2px;
+    color: #FFF6E2;
+    background-color: #0E090B;
+    border-width: 1.5px;
+    border-color: #E2B75B;
+    border-bottom-width: 2.5px;
+    border-bottom-color: #E62238;
+    border-radius: 3px;
+    scale: 1 1;
+    transition-property: background-color, border-color, color, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s;
+    transition-timing-function: ease-out;
+}
+
+.pd-dr-btn:hover {
+    background-color: rgba(66, 11, 18, 0.96);
+    border-color: #FFE49E;
+    border-bottom-color: #FF3B52;
+    color: #FFFFFF;
+    scale: 1.04 1.04;
+}
+
+.pd-dr-btn:active {
+    background-color: rgba(94, 14, 24, 0.98);
+    border-color: #FFFFFF;
+    scale: 0.97 0.97;
+}
+
+.pd-dr-hint {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12px;
+    letter-spacing: 1.2px;
+    color: rgba(224, 214, 198, 0.72);
+    -unity-text-align: middle-center;
+    margin-top: 10px;
+}

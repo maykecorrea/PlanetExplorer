@@ -120,12 +120,20 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsTargetOverheadVisible => _targetOverheadRoot != null && _targetOverheadRoot.gameObject.activeSelf;
         public bool IsTargetReticleVisible => _targetReticleRoot != null && _targetReticleRoot.gameObject.activeSelf;
 
+        public static Transform RegisteredHeroTransform => _registeredHeroTransform;
+
         /// <summary>Registra o Transform do herói vivo no mundo 3D para a barra aérea de HP e MP.</summary>
         public static void RegisterLiveHero(Transform heroTransform, float heightMeters = 0f)
         {
             if (heroTransform == null) return;
+            bool changed = !ReferenceEquals(_registeredHeroTransform, heroTransform);
             _registeredHeroTransform = heroTransform;
             _registeredHeroHeightOverride = heightMeters > 0.25f ? heightMeters : 0f;
+            if (changed && ActiveInstance != null)
+            {
+                ActiveInstance._cachedHeroBoundsTransform = null;
+                ActiveInstance._heroBoundsRefreshTimer = 0f;
+            }
         }
 
         /// <summary>Remove o registro do herói apenas se coincidir com o Transform informado.</summary>

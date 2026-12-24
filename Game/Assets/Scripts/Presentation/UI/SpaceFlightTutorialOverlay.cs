@@ -163,10 +163,6 @@ namespace PlanetDiscover.Presentation.UI
             _card.style.maxHeight = Length.Percent(94);
             _card.style.flexDirection = FlexDirection.Column;
             TutorialAaaTheme.ApplyModalFrame(_card, TutorialAaaTheme.CyanGlow, compact: false);
-            _card.style.paddingLeft = 28;
-            _card.style.paddingRight = 28;
-            _card.style.paddingTop = 22;
-            _card.style.paddingBottom = 20;
 
             // ---- Cabeçalho AAA ----
             var hdr = new VisualElement();

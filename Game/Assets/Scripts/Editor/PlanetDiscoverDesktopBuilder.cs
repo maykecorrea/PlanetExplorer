@@ -155,8 +155,12 @@ namespace PlanetDiscover.Editor
                 PlayerSettings.SetIcons(NamedBuildTarget.Standalone, new[] { appIcon }, IconKind.Any);
             }
 
-            // Garante qualidade PC (index 1) ativa como padrão Standalone
-            QualitySettings.SetQualityLevel(1, true);
+            // Garante qualidade PC_Ultra ativa como padrão Standalone (evita fixar index 1, que agora é PC_Low)
+            int ultraIdx = Array.IndexOf(QualitySettings.names, "PC_Ultra");
+            if (ultraIdx < 0 && QualitySettings.names.Length > 0)
+                ultraIdx = QualitySettings.names.Length - 1;
+            if (ultraIdx >= 0)
+                QualitySettings.SetQualityLevel(ultraIdx, true);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();

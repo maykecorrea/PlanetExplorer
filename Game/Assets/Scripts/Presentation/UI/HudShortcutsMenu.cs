@@ -338,13 +338,9 @@ namespace PlanetDiscover.Presentation.UI
         public static float ToggleHeight => HudUiKit.ActionSlotSize;
         public const float SlotPitch = 64f;
         public const float LastSlotCenterX = -224f + 7f * SlotPitch;
-        // Garante folga limpa após o medalhão direito PASSIVAS (centro X=334, pílula largura 88 -> borda direita X=378)
         public const float ToggleGapAfterSlot8 = 16f;
-        public const float RightPassivesMedallionClearanceX = 392f;
         public const float SlotRowBottom = 16f;
-        public static float ToggleLeftX => Mathf.Max(
-            LastSlotCenterX + HudUiKit.ActionSlotSize * 0.5f + ToggleGapAfterSlot8,
-            RightPassivesMedallionClearanceX);
+        public static float ToggleLeftX => LastSlotCenterX + HudUiKit.ActionSlotSize * 0.5f + ToggleGapAfterSlot8;
         public static float PanelBottomY => InventorySidebarLayout.SkillBarBottom + InventorySidebarLayout.SkillBarHeight + CosmicNeonTheme.PadS;
 
         const float OpenDuration = 0.22f;

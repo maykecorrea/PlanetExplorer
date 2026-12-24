@@ -265,7 +265,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
             half3 TopNormal(half3 tn, half3 N)
             {
                 half3 n = half3(tn.x + N.x, N.y * tn.z, tn.y + N.z);
-                return normalize(n);
+                return normalize(n + half3(0.0h, 1e-4h, 0.0h));
             }
 
             half4 EarthFrag(Varyings input) : SV_Target
@@ -274,7 +274,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
 
                 float3 P = input.positionWS;
-                half3 N = normalize(input.normalWS);
+                half3 N = normalize(input.normalWS + half3(0.0h, 1e-4h, 0.0h));
 
                 // ---------------- macro (quebra repetição em 3 escalas)
                 half3 macro = SAMPLE_TEXTURE2D(_MacroMap, sampler_AshMap, P.xz / _MacroScale).rgb;
@@ -460,8 +460,9 @@ Shader "PlanetDiscover/KharDun/DryEarth"
 
                 // ---------------- basalto (triplanar)
                 half3 an = abs(N);
-                half3 bw = pow(an, 4.0h);
-                bw /= (bw.x + bw.y + bw.z);
+                half3 an2 = an * an;
+                half3 bw = an2 * an2;
+                bw /= max(bw.x + bw.y + bw.z, 1e-4h);
                 float2 uvX = P.zy / _RockScale;
                 float2 uvY = P.xz / _RockScale + 0.5;
                 float2 uvZ = P.xy / _RockScale + 0.25;
@@ -495,7 +496,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                 half3 wX = half3(tX.xy + N.zy, abs(tX.z) * N.x).zyx;
                 half3 wY = half3(tY.xy + N.xz, abs(tY.z) * N.y).xzy;
                 half3 wZ = half3(tZ.xy + N.xy, abs(tZ.z) * N.z);
-                half3 rockN = normalize(wX * bw.x + wY * bw.y + wZ * bw.z);
+                half3 rockN = normalize(wX * bw.x + wY * bw.y + wZ * bw.z + half3(0.0h, 1e-4h, 0.0h));
 
                 // veios ciano: viram frestas escuras longe da caverna; perto da caverna acendem
                 half vein = saturate((rock.b - rock.r) * 3.2h - 0.2h);
@@ -534,7 +535,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                 // caverna: cinza esfria (azul-grafite) na transição para a zona B
                 albedo = lerp(albedo, albedo * half3(0.80h, 0.90h, 1.08h), cave * _CaveCool);
 
-                half3 nWS = normalize(lerp(TopNormal(groundTN, N), rockN, wr));
+                half3 nWS = normalize(lerp(TopNormal(groundTN, N), rockN, wr) + half3(0.0h, 1e-4h, 0.0h));
 
                 SurfaceData sd = (SurfaceData)0;
                 sd.albedo = max(saturate(albedo), half3(0.15h, 0.12h, 0.095h));
@@ -680,12 +681,12 @@ Shader "PlanetDiscover/KharDun/DryEarth"
             )
             {
             #if defined(_GBUFFER_NORMALS_OCT)
-                float3 n = normalize(input.normalWS);
+                float3 n = normalize(input.normalWS + float3(0.0, 1e-5, 0.0));
                 float2 oct = PackNormalOctQuadEncode(n);
                 float2 remapped = saturate(oct * 0.5 + 0.5);
                 outNormalWS = half4(PackFloat2To888(remapped), 0.0);
             #else
-                outNormalWS = half4(NormalizeNormalPerPixel(input.normalWS), 0.0);
+                outNormalWS = half4(NormalizeNormalPerPixel(input.normalWS + float3(0.0, 1e-5, 0.0)), 0.0);
             #endif
             #ifdef _WRITE_RENDERING_LAYERS
                 outRenderingLayers = EncodeMeshRenderingLayer();

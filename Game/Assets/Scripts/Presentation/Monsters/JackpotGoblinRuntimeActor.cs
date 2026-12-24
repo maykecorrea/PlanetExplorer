@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Combat;
+using PlanetDiscover.Presentation.UI;
 using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -16,16 +18,32 @@ namespace PlanetDiscover.Presentation.Monsters
     /// <summary>
     /// Ator 3D do Monstro Jackpot ("Coletor Dourado", modelo 4.zip -> <c>monster_jackpot_goblin</c>):
     /// - Abre um portal dourado, pula de dentro dele para o mundo e fecha o portal;
-    /// - Fica parado até levar dano ou o jogador chegar perto;
-    /// - Nunca ataca: apenas apanha e foge inteligentemente desviando de paredes;
-    /// - Timer visível de 1 minuto (HUD discreto padrão AAA, sem poluir a tela);
+    /// - Fica parado (agachado, com animação Legacy Idle) até o jogador bater nele;
+    /// - Nunca ataca: só começa a correr e inicia o timer de 60s após levar o primeiro golpe, respeitando paredes,
+    ///   pedras, props e o corpo do herói com colisão sólida + deslizamento tangencial;
     /// - Solta loot proporcional ao dano no chão enquanto apanha (via <see cref="WorldLootDropManager"/>);
     /// - Se morrer dentro de 1 minuto: explosão de Jackpot (muito SOB, minerais, poções e itens raros);
-    /// - Se o minuto acabar: abre novo portal dourado, pula para dentro e escapa.
+    /// - Se o minuto acabar: abre novo portal dourado em ponto livre, pula para dentro e escapa.
     /// Implementa <see cref="IWorldCombatTarget"/> para funcionar em todos os mapas jogáveis.
     /// </summary>
     public sealed class JackpotGoblinRuntimeActor : MonoBehaviour, IWorldCombatTarget
     {
+        private const float BodyRadius = JackpotGoblinRules.CollisionRadiusMeters;
+        private const float BodyHeight = JackpotGoblinRules.TargetHeightMeters;
+        private const float MaxStepUp = JackpotGoblinRules.MaxStepUpMeters;
+        private const float MaxStepHeightDelta = 1.25f;
+        private const float IdleLookAtHeroRangeMeters = 12.0f;
+
+        private static readonly float[] PortalCandidateAnglesDeg =
+        {
+            0f, 35f, -35f, 70f, -70f, 110f, -110f, 150f, -150f, 180f
+        };
+
+        private static readonly float[] SlideFallbackAnglesDeg =
+        {
+            55f, -55f, 90f, -90f, 125f, -125f
+        };
+
         // Chave = Scene (struct comparável por handle em 6.3 e 6.7); não usa scene.handle (SceneHandle no 6.7 não converte para int).
         private static readonly Dictionary<Scene, JackpotGoblinRuntimeActor> ActiveByScene =
             new Dictionary<Scene, JackpotGoblinRuntimeActor>(4);
@@ -83,6 +101,7 @@ namespace PlanetDiscover.Presentation.Monsters
         private Transform _heroTransform;
         private Func<Vector3, float, float> _groundYSampler;
         private Func<Vector3, bool> _walkableCheck;
+        private Func<Vector3, Vector3, bool> _navCanMove;
         private Action<string, float> _toastCallback;
         private bool _isEnglish;
         private Scene _registeredScene;
@@ -90,24 +109,32 @@ namespace PlanetDiscover.Presentation.Monsters
         private int _lootSeed;
         private int _milestonesDropped;
 
+        // Animações autorais Legacy (Blender -> FBX)
+        private Animation _legacyAnim;
+        private string _idleClip;
+        private string _runClip;
+        private string _hitClip;
+        private string _deathClip;
+        private bool _hasAuthoredAnim;
+        private float _hitAnimTimer;
+        private float _deathAnimDuration = 1.15f;
+
         private Vector3 _portalOriginPos;
         private Vector3 _landingPos;
         private Vector3 _escapePortalPos;
         private Vector3 _fleeDir = Vector3.forward;
         private float _phaseClock;
         private float _animClock;
+        private float _idleWaitElapsed;
         private float _hitFlashTimer;
         private float _stumbleTimer;
         private float _trailSparkTimer;
         private bool _urgentNotified;
+        private bool _aggroed;
         private Light _beaconLight;
         private ParticleSystem _fleeTrail;
 
-        // Estilos leves em cache para o indicador AAA de 1 minuto
-        private static GUIStyle _titleStyle;
-        private static GUIStyle _timerStyle;
-        private static GUIStyle _subStyle;
-        private static Texture2D _whiteTex;
+        private JackpotCollectorBannerHud _bannerHud;
 
         public static JackpotGoblinRuntimeActor SpawnInScene(
             Scene scene,
@@ -117,7 +144,8 @@ namespace PlanetDiscover.Presentation.Monsters
             Func<Vector3, float, float> groundYSampler,
             Func<Vector3, bool> walkableCheck,
             Action<string, float> toastCallback,
-            bool isEnglish)
+            bool isEnglish,
+            Func<Vector3, Vector3, bool> navCanMove = null)
         {
             if (!scene.IsValid()) return null;
             var existing = ActiveInScene(scene);
@@ -127,7 +155,7 @@ namespace PlanetDiscover.Presentation.Monsters
             SceneManager.MoveGameObjectToScene(root, scene);
 
             var actor = root.AddComponent<JackpotGoblinRuntimeActor>();
-            actor.Initialize(scene, landingPos, heroTransform, mapLevel, groundYSampler, walkableCheck, toastCallback, isEnglish);
+            actor.Initialize(scene, landingPos, heroTransform, mapLevel, groundYSampler, walkableCheck, toastCallback, isEnglish, navCanMove);
             return actor;
         }
 
@@ -139,7 +167,8 @@ namespace PlanetDiscover.Presentation.Monsters
             Func<Vector3, float, float> groundYSampler,
             Func<Vector3, bool> walkableCheck,
             Action<string, float> toastCallback,
-            bool isEnglish)
+            bool isEnglish,
+            Func<Vector3, Vector3, bool> navCanMove)
         {
             _registeredScene = scene;
             _registered = true;
@@ -154,9 +183,13 @@ namespace PlanetDiscover.Presentation.Monsters
             _heroTransform = heroTransform;
             _groundYSampler = groundYSampler;
             _walkableCheck = walkableCheck;
+            _navCanMove = navCanMove;
             _toastCallback = toastCallback;
             _isEnglish = isEnglish;
             RemainingSeconds = JackpotGoblinRules.DurationSeconds;
+            _idleWaitElapsed = 0f;
+            _hitAnimTimer = 0f;
+            _aggroed = false;
 
             float groundY = SampleGround(landingPos, landingPos.y);
             _landingPos = new Vector3(landingPos.x, groundY, landingPos.z);
@@ -166,27 +199,39 @@ namespace PlanetDiscover.Presentation.Monsters
             if (toHero.sqrMagnitude < 0.01f) toHero = Vector3.forward;
             toHero.Normalize();
 
-            // Portal abre 2,6 m atrás do ponto de pouso e o monstro salta para fora dele
-            _portalOriginPos = _landingPos - toHero * 2.6f;
-            _portalOriginPos.y = SampleGround(_portalOriginPos, groundY);
-            transform.position = _portalOriginPos;
-            transform.rotation = Quaternion.LookRotation(toHero, Vector3.up);
-            _fleeDir = -toHero;
-
             BuildModelAndAura();
 
+            // Portal abre 2,6 m atrás do ponto de pouso em posição livre de paredes/pedras
+            _portalOriginPos = FindSafePortalPoint(_landingPos, -toHero, 2.6f, out Vector3 portalBackDir);
+            Vector3 jumpForward = portalBackDir.sqrMagnitude > 0.001f ? -portalBackDir : toHero;
+            jumpForward.y = 0f;
+            if (jumpForward.sqrMagnitude < 0.001f) jumpForward = toHero;
+            jumpForward.Normalize();
+
+            transform.position = _portalOriginPos;
+            transform.rotation = Quaternion.LookRotation(jumpForward, Vector3.up);
+            _fleeDir = -toHero;
+
+            if (_hasAuthoredAnim)
+                PlayClip(_runClip ?? _idleClip, fadeSeconds: 0f, speed: 1.05f);
+
             // Abre o Portal Dourado de entrada!
-            GoldenJackpotPortalVfx.Spawn(_portalOriginPos, Quaternion.LookRotation(toHero, Vector3.up), holdSeconds: 1.05f, scale: 1.05f);
+            GoldenJackpotPortalVfx.Spawn(_portalOriginPos, Quaternion.LookRotation(jumpForward, Vector3.up), holdSeconds: 1.05f, scale: 1.05f);
             SfxBus.RaiseChestOpened(_landingPos, super: true);
 
             string msg = _isEnglish
-                ? "✦ GOLDEN PORTAL OPENED! Gilded Collector appeared — 60s to hunt it for JACKPOT loot!"
-                : "✦ PORTAL DOURADO ABERTO! Coletor Dourado apareceu — 60s para caçá-lo e levar o JACKPOT!";
+                ? "✦ GOLDEN PORTAL OPENED! Gilded Collector appeared — hit it to start the 60s JACKPOT chase!"
+                : "✦ PORTAL DOURADO ABERTO! Coletor Dourado apareceu — acerte-o para iniciar os 60s do JACKPOT!";
             _toastCallback?.Invoke(msg, 4.5f);
             SfxBus.RaiseCheckpointBanner(msg);
 
             Phase = JackpotGoblinPhase.Emerging;
             _phaseClock = 0f;
+
+            _bannerHud = JackpotCollectorBannerHud.Create();
+            if (_bannerHud != null && _registeredScene.IsValid())
+                SceneManager.MoveGameObjectToScene(_bannerHud.gameObject, _registeredScene);
+            SyncBannerHud();
         }
 
         private void BuildModelAndAura()
@@ -204,8 +249,12 @@ namespace PlanetDiscover.Presentation.Monsters
                 inst.transform.localRotation = Quaternion.identity;
                 ApplyJackpotPbrTextures(inst);
                 HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(inst.transform, JackpotGoblinRules.TargetHeightMeters);
+                foreach (var smr in inst.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    if (smr != null) smr.updateWhenOffscreen = true;
                 foreach (var col in inst.GetComponentsInChildren<Collider>(true))
                     if (col != null) col.isTrigger = true;
+                _legacyAnim = inst.GetComponent<Animation>() ?? inst.GetComponentInChildren<Animation>(true);
+                ConfigureLegacyClips();
             }
             else
             {
@@ -260,12 +309,53 @@ namespace PlanetDiscover.Presentation.Monsters
             var em = _fleeTrail.emission;
             em.rateOverTime = 10f;
             var psr = psGo.GetComponent<ParticleSystemRenderer>();
-            var unlit = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
+            var tmpl = Resources.Load<Material>("VFX/SkillVfxAdditive");
+            var unlit = (tmpl != null && tmpl.shader != null && tmpl.shader.isSupported)
+                ? tmpl.shader
+                : (Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default"));
             if (unlit != null)
             {
-                psr.material = new Material(unlit);
-                if (psr.material.HasProperty("_BaseColor")) psr.material.SetColor("_BaseColor", new Color(1f, 0.86f, 0.28f, 1f));
+                var trailMat = new Material(unlit) { name = "Mat_JackpotGoblinTrail" };
+                var tex = GetOrCreateSoftSparkTexture();
+                if (trailMat.HasProperty("_BaseMap")) trailMat.SetTexture("_BaseMap", tex);
+                if (trailMat.HasProperty("_MainTex")) trailMat.SetTexture("_MainTex", tex);
+                if (trailMat.HasProperty("_BaseColor")) trailMat.SetColor("_BaseColor", new Color(1f, 0.86f, 0.28f, 1f));
+                if (trailMat.HasProperty("_Color")) trailMat.SetColor("_Color", new Color(1f, 0.86f, 0.28f, 1f));
+                if (trailMat.HasProperty("_Surface")) trailMat.SetFloat("_Surface", 1f);
+                if (trailMat.HasProperty("_Blend")) trailMat.SetFloat("_Blend", 2f);
+                if (trailMat.HasProperty("_BlendOp")) trailMat.SetFloat("_BlendOp", (float)UnityEngine.Rendering.BlendOp.Add);
+                if (trailMat.HasProperty("_AlphaClip")) trailMat.SetFloat("_AlphaClip", 0f);
+                if (trailMat.HasProperty("_SrcBlend")) trailMat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                if (trailMat.HasProperty("_DstBlend")) trailMat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
+                if (trailMat.HasProperty("_ZWrite")) trailMat.SetFloat("_ZWrite", 0f);
+                trailMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                trailMat.DisableKeyword("_ALPHATEST_ON");
+                trailMat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                trailMat.SetOverrideTag("RenderType", "Transparent");
+                trailMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 50;
+                psr.material = trailMat;
             }
+        }
+
+        private static Texture2D s_softSparkTex;
+        private static Texture2D GetOrCreateSoftSparkTexture()
+        {
+            if (s_softSparkTex != null) return s_softSparkTex;
+            const int n = 32;
+            s_softSparkTex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float dx = ((x + 0.5f) / n) * 2f - 1f;
+                float dy = ((y + 0.5f) / n) * 2f - 1f;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                float a = Mathf.Clamp01(Mathf.Exp(-r * r * 6.5f) * (1f - Mathf.InverseLerp(0.70f, 0.96f, r)));
+                px[y * n + x] = new Color(1f, 1f, 1f, a);
+            }
+            s_softSparkTex.SetPixels(px);
+            s_softSparkTex.Apply(false, true);
+            return s_softSparkTex;
         }
 
         private static void ApplyJackpotPbrTextures(GameObject go)
@@ -304,6 +394,67 @@ namespace PlanetDiscover.Presentation.Monsters
             }
         }
 
+        private void ConfigureLegacyClips()
+        {
+            _idleClip = null;
+            _runClip = null;
+            _hitClip = null;
+            _deathClip = null;
+            _hasAuthoredAnim = false;
+            _deathAnimDuration = 1.15f;
+
+            if (_legacyAnim == null) return;
+            _legacyAnim.playAutomatically = false;
+            _legacyAnim.cullingType = AnimationCullingType.AlwaysAnimate;
+
+            foreach (AnimationState st in _legacyAnim)
+            {
+                if (st == null || st.clip == null) continue;
+                string lower = st.name.ToLowerInvariant();
+                if (string.IsNullOrEmpty(_idleClip) && lower.Contains("idle"))
+                {
+                    _idleClip = st.name;
+                    st.wrapMode = WrapMode.Loop;
+                    st.layer = 0;
+                }
+                else if (string.IsNullOrEmpty(_runClip) && (lower.Contains("run") || lower.Contains("walk")))
+                {
+                    _runClip = st.name;
+                    st.wrapMode = WrapMode.Loop;
+                    st.layer = 0;
+                }
+                else if (string.IsNullOrEmpty(_hitClip) && lower.Contains("hit"))
+                {
+                    _hitClip = st.name;
+                    st.wrapMode = WrapMode.Once;
+                    st.layer = 0;
+                }
+                else if (string.IsNullOrEmpty(_deathClip) && lower.Contains("death"))
+                {
+                    _deathClip = st.name;
+                    st.wrapMode = WrapMode.ClampForever;
+                    st.layer = 0;
+                    if (st.length > 0.2f)
+                        _deathAnimDuration = Mathf.Max(1.15f, st.length + 0.35f);
+                }
+            }
+
+            _hasAuthoredAnim = !string.IsNullOrEmpty(_idleClip) || !string.IsNullOrEmpty(_runClip);
+        }
+
+        private void PlayClip(string clipName, float fadeSeconds = 0.14f, float speed = 1f)
+        {
+            if (_legacyAnim == null || string.IsNullOrEmpty(clipName)) return;
+            var st = _legacyAnim[clipName];
+            if (st == null) return;
+            st.speed = speed;
+            if (_legacyAnim.IsPlaying(clipName)) return;
+            if (fadeSeconds <= 0.001f)
+                _legacyAnim.Play(clipName);
+            else
+                _legacyAnim.CrossFade(clipName, fadeSeconds);
+        }
+
         private void Update()
         {
             float dt = Time.deltaTime;
@@ -311,6 +462,7 @@ namespace PlanetDiscover.Presentation.Monsters
             _animClock += dt;
             if (_hitFlashTimer > 0f) _hitFlashTimer = Mathf.Max(0f, _hitFlashTimer - dt);
             if (_stumbleTimer > 0f) _stumbleTimer = Mathf.Max(0f, _stumbleTimer - dt);
+            if (_hitAnimTimer > 0f) _hitAnimTimer = Mathf.Max(0f, _hitAnimTimer - dt);
 
             switch (Phase)
             {
@@ -318,12 +470,13 @@ namespace PlanetDiscover.Presentation.Monsters
                     TickEmerging(dt);
                     break;
                 case JackpotGoblinPhase.IdleWaiting:
-                    TickCountdown(dt);
                     TickIdleWaiting(dt);
                     break;
                 case JackpotGoblinPhase.Fleeing:
-                    TickCountdown(dt);
-                    TickFleeing(dt);
+                    if (JackpotGoblinRules.ShouldTickEscapeCountdown(Phase))
+                        TickCountdown(dt);
+                    if (Phase == JackpotGoblinPhase.Fleeing)
+                        TickFleeing(dt);
                     break;
                 case JackpotGoblinPhase.Escaping:
                     TickEscaping(dt);
@@ -332,6 +485,7 @@ namespace PlanetDiscover.Presentation.Monsters
                     TickDeath(dt);
                     break;
             }
+            SyncBannerHud();
         }
 
         private void TickEmerging(float dt)
@@ -346,7 +500,9 @@ namespace PlanetDiscover.Presentation.Monsters
             {
                 float s = Mathf.Lerp(0.35f, 1.0f, Mathf.Min(1f, t * 2.2f));
                 _visualPivot.localScale = Vector3.one * s;
-                _visualPivot.localRotation = Quaternion.Euler(Mathf.Lerp(20f, 0f, t), 0f, 0f);
+                _visualPivot.localRotation = _hasAuthoredAnim
+                    ? Quaternion.identity
+                    : Quaternion.Euler(Mathf.Lerp(20f, 0f, t), 0f, 0f);
             }
 
             if (t >= 1f)
@@ -354,17 +510,24 @@ namespace PlanetDiscover.Presentation.Monsters
                 transform.position = _landingPos;
                 if (_visualPivot != null)
                 {
+                    _visualPivot.localPosition = Vector3.zero;
                     _visualPivot.localScale = Vector3.one;
                     _visualPivot.localRotation = Quaternion.identity;
                 }
                 Phase = JackpotGoblinPhase.IdleWaiting;
                 _phaseClock = 0f;
+                _idleWaitElapsed = 0f;
+
+                if (_aggroed && Hp > 0.01f)
+                    TriggerFlee();
+                else if (_hasAuthoredAnim && _hitAnimTimer <= 0f)
+                    PlayClip(_idleClip, fadeSeconds: 0.14f, speed: 1.0f);
             }
         }
 
         private void TickCountdown(float dt)
         {
-            if (!Alive) return;
+            if (!Alive || !JackpotGoblinRules.ShouldTickEscapeCountdown(Phase)) return;
             RemainingSeconds = Mathf.Max(0f, RemainingSeconds - dt);
 
             if (!_urgentNotified && RemainingSeconds <= JackpotGoblinRules.UrgentWarningSeconds)
@@ -384,23 +547,48 @@ namespace PlanetDiscover.Presentation.Monsters
 
         private void TickIdleWaiting(float dt)
         {
-            // Fica parado respirando / sacudindo a mochila até apanhar ou o herói chegar perto
-            if (_visualPivot != null)
+            // Fica parado (agachado, animação Idle) até o jogador bater nele — nunca foge por proximidade!
+            _idleWaitElapsed += dt;
+            if (_idleWaitElapsed >= JackpotGoblinRules.IdleUntouchedTimeoutSeconds)
             {
-                float bob = Mathf.Sin(_animClock * 3.4f) * 0.045f;
-                float sway = Mathf.Sin(_animClock * 1.9f) * 4.5f;
-                _visualPivot.localPosition = new Vector3(0f, bob, 0f);
-                _visualPivot.localRotation = Quaternion.Euler(0f, sway, Mathf.Sin(_animClock * 3.4f) * 2.0f);
+                BeginEscapePortal();
+                return;
             }
 
+            if (_visualPivot != null)
+            {
+                if (_hasAuthoredAnim)
+                {
+                    _visualPivot.localPosition = Vector3.zero;
+                    _visualPivot.localRotation = Quaternion.identity;
+                    if (_hitAnimTimer <= 0f)
+                        PlayClip(_idleClip, fadeSeconds: 0.14f, speed: 1.0f);
+                }
+                else
+                {
+                    float bob = Mathf.Sin(_animClock * 3.4f) * 0.045f;
+                    float sway = Mathf.Sin(_animClock * 1.9f) * 4.5f;
+                    _visualPivot.localPosition = new Vector3(0f, bob, 0f);
+                    _visualPivot.localRotation = Quaternion.Euler(0f, sway, Mathf.Sin(_animClock * 3.4f) * 2.0f);
+                }
+            }
+
+            // Gira suavemente para encarar o herói quando ele está por perto, mas permanece parado esperando o primeiro golpe
             if (_heroTransform != null)
             {
-                Vector3 d = _heroTransform.position - transform.position;
-                d.y = 0f;
-                if (d.magnitude <= JackpotGoblinRules.AlertProximityRadiusMeters)
+                Vector3 toHero = _heroTransform.position - transform.position;
+                toHero.y = 0f;
+                float sqrDist = toHero.sqrMagnitude;
+                if (sqrDist > 0.01f && sqrDist <= IdleLookAtHeroRangeMeters * IdleLookAtHeroRangeMeters)
                 {
-                    TriggerFlee();
+                    Quaternion targetRot = Quaternion.LookRotation(toHero.normalized, Vector3.up);
+                    transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Mathf.Clamp01(dt * 4.5f));
                 }
+            }
+
+            if (_beaconLight != null)
+            {
+                _beaconLight.intensity = 2.8f + Mathf.Sin(_animClock * 3.8f) * 0.4f + (_hitFlashTimer > 0f ? 2.5f : 0f);
             }
         }
 
@@ -410,14 +598,29 @@ namespace PlanetDiscover.Presentation.Monsters
             {
                 Phase = JackpotGoblinPhase.Fleeing;
                 _phaseClock = 0f;
+                _aggroed = true;
+                RemainingSeconds = JackpotGoblinRules.DurationSeconds;
+                _urgentNotified = false;
+
+                if (_heroTransform != null)
+                {
+                    Vector3 away = transform.position - _heroTransform.position;
+                    away.y = 0f;
+                    if (away.sqrMagnitude > 0.01f)
+                        _fleeDir = away.normalized;
+                }
+
                 if (_fleeTrail != null)
                 {
                     var em = _fleeTrail.emission;
                     em.rateOverTime = 28f;
                 }
+                if (_hasAuthoredAnim && _hitAnimTimer <= 0f)
+                    PlayClip(_runClip, fadeSeconds: 0.10f, speed: 1.05f);
+
                 string msg = _isEnglish
-                    ? "✦ The Gilded Collector spotted you and started running! Chase it!"
-                    : "✦ O Coletor Dourado saiu em disparada! Corra atrás dele!";
+                    ? "✦ The Gilded Collector is fleeing! Defeat it within 60s for JACKPOT loot!"
+                    : "✦ O Coletor Dourado saiu em disparada! Derrote em 60s para o JACKPOT!";
                 _toastCallback?.Invoke(msg, 2.6f);
             }
         }
@@ -431,41 +634,30 @@ namespace PlanetDiscover.Presentation.Monsters
                 pos.x, pos.z,
                 heroPos.x, heroPos.z,
                 _fleeDir.x, _fleeDir.z,
-                IsWalkableXZ);
+                (x, z) => IsFleeProbeClear(pos, x, z));
 
             Vector3 desired = new Vector3(best.dx, 0f, best.dz);
             if (desired.sqrMagnitude > 0.001f)
             {
                 desired.Normalize();
-                _fleeDir = Vector3.Slerp(_fleeDir, desired, Mathf.Clamp01(dt * 7.5f));
+                _fleeDir = Vector3.Slerp(_fleeDir, desired, Mathf.Clamp01(dt * 8.0f));
                 _fleeDir.y = 0f;
                 if (_fleeDir.sqrMagnitude > 0.001f) _fleeDir.Normalize();
             }
 
-            float speed = JackpotGoblinRules.FleeSpeedMetersPerSecond * (_stumbleTimer > 0f ? 0.55f : 1.0f);
-            Vector3 next = pos + _fleeDir * (speed * dt);
-            if (IsWalkableXZ(next.x, next.z))
+            float targetSpeed = JackpotGoblinRules.FleeSpeedMetersPerSecond * (_stumbleTimer > 0f ? 0.55f : 1.0f);
+            float stepDist = targetSpeed * dt;
+            float movedDist = 0f;
+
+            if (TryMoveSolidWithSlide(pos, _fleeDir * stepDist, out Vector3 resolved, out movedDist))
             {
-                next.y = SampleGround(next, pos.y);
-                transform.position = next;
-            }
-            else
-            {
-                // Fallback lateral caso encoste em quina estreita
-                Vector3 side = new Vector3(-_fleeDir.z, 0f, _fleeDir.x);
-                Vector3 alt1 = pos + side * (speed * dt * 0.8f);
-                Vector3 alt2 = pos - side * (speed * dt * 0.8f);
-                if (IsWalkableXZ(alt1.x, alt1.z))
+                transform.position = resolved;
+                if (movedDist > 0.001f && movedDist < stepDist * 0.6f)
                 {
-                    alt1.y = SampleGround(alt1, pos.y);
-                    transform.position = alt1;
-                    _fleeDir = side;
-                }
-                else if (IsWalkableXZ(alt2.x, alt2.z))
-                {
-                    alt2.y = SampleGround(alt2, pos.y);
-                    transform.position = alt2;
-                    _fleeDir = -side;
+                    Vector3 slideDir = resolved - pos;
+                    slideDir.y = 0f;
+                    if (slideDir.sqrMagnitude > 1e-6f)
+                        _fleeDir = Vector3.Slerp(_fleeDir, slideDir.normalized, Mathf.Clamp01(dt * 14f));
                 }
             }
 
@@ -475,14 +667,35 @@ namespace PlanetDiscover.Presentation.Monsters
                 transform.rotation = Quaternion.Slerp(transform.rotation, targetRot, Mathf.Clamp01(dt * 12f));
             }
 
-            // Animação procedural viva de corrida saltitante + recuo de dano
+            // Animação autoral Legacy (corrida agachada real do rig Blender) ou fallback procedural se o prefab faltar
             if (_visualPivot != null)
             {
-                float hop = Mathf.Abs(Mathf.Sin(_animClock * 11.5f)) * 0.19f;
-                float roll = Mathf.Sin(_animClock * 11.5f) * 8.5f;
-                float pitch = 11f + (_hitFlashTimer > 0f ? -16f : 0f);
-                _visualPivot.localPosition = new Vector3(0f, hop, 0f);
-                _visualPivot.localRotation = Quaternion.Euler(pitch, 0f, roll);
+                if (_hasAuthoredAnim)
+                {
+                    _visualPivot.localPosition = Vector3.zero;
+                    _visualPivot.localRotation = Quaternion.identity;
+                    if (_hitAnimTimer <= 0f)
+                    {
+                        float actualSpeed = dt > 1e-5f ? (movedDist / dt) : 0f;
+                        if (actualSpeed < 0.25f && !string.IsNullOrEmpty(_idleClip))
+                        {
+                            PlayClip(_idleClip, fadeSeconds: 0.14f, speed: 1.0f);
+                        }
+                        else
+                        {
+                            float animSpeed = Mathf.Clamp(actualSpeed / JackpotGoblinRules.FleeSpeedMetersPerSecond, 0.55f, 1.3f);
+                            PlayClip(_runClip ?? _idleClip, fadeSeconds: 0.10f, speed: animSpeed);
+                        }
+                    }
+                }
+                else
+                {
+                    float hop = Mathf.Abs(Mathf.Sin(_animClock * 11.5f)) * 0.19f;
+                    float roll = Mathf.Sin(_animClock * 11.5f) * 8.5f;
+                    float pitch = 11f + (_hitFlashTimer > 0f ? -16f : 0f);
+                    _visualPivot.localPosition = new Vector3(0f, hop, 0f);
+                    _visualPivot.localRotation = Quaternion.Euler(pitch, 0f, roll);
+                }
             }
 
             // Pulso da luz dourada
@@ -498,6 +711,154 @@ namespace PlanetDiscover.Presentation.Monsters
             }
         }
 
+        private bool IsFleeProbeClear(Vector3 origin, float x, float z)
+        {
+            Vector3 probe = new Vector3(x, origin.y, z);
+            if (!CanOccupyWorldPoint(probe, origin.y)) return false;
+            if (_navCanMove != null && !_navCanMove(origin, probe)) return false;
+            Vector3 rayA = origin + Vector3.up * 0.85f;
+            Vector3 rayB = new Vector3(x, origin.y + 0.85f, z);
+            if (CombatLineOfSightAndDetour.SegmentHitsWorldObstacle(rayA, rayB, out _, transform, _heroTransform, endpointTrim: 0.02f))
+                return false;
+            return true;
+        }
+
+        private bool TryMoveSolidWithSlide(Vector3 from, Vector3 delta, out Vector3 resolved, out float movedDist)
+        {
+            resolved = from;
+            movedDist = 0f;
+            delta.y = 0f;
+            float desiredDist = delta.magnitude;
+            if (desiredDist <= 1e-5f) return false;
+
+            if (TryEvaluateSolidStep(from, delta, out resolved, out movedDist))
+                return true;
+
+            // Deslizamento tangencial por eixo (X / Z)
+            bool hasX = Mathf.Abs(delta.x) > 1e-4f && TryEvaluateSolidStep(from, new Vector3(delta.x, 0f, 0f), out Vector3 candX, out float distX);
+            bool hasZ = Mathf.Abs(delta.z) > 1e-4f && TryEvaluateSolidStep(from, new Vector3(0f, 0f, delta.z), out Vector3 candZ, out float distZ);
+            if (hasX && (!hasZ || distX >= distZ))
+            {
+                resolved = candX;
+                movedDist = distX;
+                return true;
+            }
+            if (hasZ)
+            {
+                resolved = candZ;
+                movedDist = distZ;
+                return true;
+            }
+
+            // Contorno angular suave ao encostar em pedras/paredes diagonais ou no corpo do herói
+            Vector3 dir = delta / desiredDist;
+            float altLen = desiredDist * 0.85f;
+            for (int i = 0; i < SlideFallbackAnglesDeg.Length; i++)
+            {
+                Vector3 rotDir = Quaternion.Euler(0f, SlideFallbackAnglesDeg[i], 0f) * dir;
+                if (TryEvaluateSolidStep(from, rotDir * altLen, out resolved, out movedDist))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private bool TryEvaluateSolidStep(Vector3 from, Vector3 stepDelta, out Vector3 resolved, out float movedDist)
+        {
+            resolved = from;
+            movedDist = 0f;
+            Vector3 to = new Vector3(from.x + stepDelta.x, from.y, from.z + stepDelta.z);
+            if (!CanStepBetween(from, to, checkHeroBody: true))
+                return false;
+            float gy = SampleGround(to, from.y);
+            if (Mathf.Abs(gy - from.y) > MaxStepHeightDelta)
+                return false;
+            to.y = gy;
+            resolved = to;
+            movedDist = new Vector2(to.x - from.x, to.z - from.z).magnitude;
+            return true;
+        }
+
+        private bool CanOccupyWorldPoint(Vector3 pos, float fallbackY)
+        {
+            if (!IsWalkableXZ(pos.x, pos.z)) return false;
+            float gy = SampleGround(pos, fallbackY);
+            if (Mathf.Abs(gy - fallbackY) > MaxStepHeightDelta) return false;
+            return !CharacterCollisionSweep.IsBlockedAt(pos, gy, BodyRadius, BodyHeight, MaxStepUp, transform, _heroTransform);
+        }
+
+        private bool CanStepBetween(Vector3 from, Vector3 to, bool checkHeroBody)
+        {
+            if (_navCanMove != null && !_navCanMove(from, to)) return false;
+            if (!IsWalkableXZ(to.x, to.z)) return false;
+            float gy = SampleGround(to, from.y);
+            if (Mathf.Abs(gy - from.y) > MaxStepHeightDelta) return false;
+
+            float sweepGroundY = Mathf.Min(from.y, gy);
+            if (CharacterCollisionSweep.IsMoveBlockedBySolid(from, to, sweepGroundY, BodyRadius, BodyHeight, MaxStepUp, transform, _heroTransform))
+                return false;
+
+            Vector3 flat = to - from;
+            flat.y = 0f;
+            float dist = flat.magnitude;
+            if (dist > 0.01f)
+            {
+                Vector3 dir = flat / dist;
+                Vector3 rayA = from + Vector3.up * 0.85f;
+                Vector3 rayB = rayA + dir * (dist + BodyRadius);
+                if (CombatLineOfSightAndDetour.SegmentHitsWorldObstacle(rayA, rayB, out _, transform, _heroTransform, endpointTrim: 0.02f))
+                    return false;
+            }
+
+            if (checkHeroBody && _heroTransform != null)
+            {
+                float combinedR = BodyRadius + CharacterBodyConflictRules.HeroBodyRadius;
+                if (CharacterBodyConflictRules.StepPenetratesBody(
+                    from.x, from.z, to.x, to.z,
+                    _heroTransform.position.x, _heroTransform.position.z,
+                    combinedR))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private Vector3 FindSafePortalPoint(Vector3 origin, Vector3 preferredDir, float desiredDist, out Vector3 chosenDir)
+        {
+            Vector3 baseDir = preferredDir;
+            baseDir.y = 0f;
+            if (baseDir.sqrMagnitude < 0.001f) baseDir = Vector3.forward;
+            baseDir.Normalize();
+            chosenDir = baseDir;
+
+            float[] dists = { desiredDist, Mathf.Min(desiredDist, 1.4f) };
+            for (int dIdx = 0; dIdx < dists.Length; dIdx++)
+            {
+                float dist = dists[dIdx];
+                for (int i = 0; i < PortalCandidateAnglesDeg.Length; i++)
+                {
+                    Vector3 dir = Quaternion.Euler(0f, PortalCandidateAnglesDeg[i], 0f) * baseDir;
+                    Vector3 cand = origin + dir * dist;
+                    if (!IsWalkableXZ(cand.x, cand.z)) continue;
+                    float py = SampleGround(cand, origin.y);
+                    if (Mathf.Abs(py - origin.y) > 1.8f) continue;
+                    cand.y = py;
+                    if (_navCanMove != null && !_navCanMove(origin, cand)) continue;
+                    if (CharacterCollisionSweep.IsBlockedAt(cand, py, BodyRadius, BodyHeight, MaxStepUp, transform, _heroTransform))
+                        continue;
+                    if (!CharacterCollisionSweep.TrySweep(
+                        origin, cand, Mathf.Min(origin.y, py), out _,
+                        BodyRadius, BodyHeight, MaxStepUp, CharacterCollisionSweep.DefaultSkinMeters, transform, _heroTransform))
+                        continue;
+
+                    chosenDir = dir;
+                    return cand;
+                }
+            }
+
+            return origin;
+        }
+
         private void BeginEscapePortal()
         {
             if (Phase == JackpotGoblinPhase.Escaping || Phase == JackpotGoblinPhase.Dead) return;
@@ -508,10 +869,14 @@ namespace PlanetDiscover.Presentation.Monsters
             fwd.y = 0f;
             if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
             fwd.Normalize();
-            _escapePortalPos = _landingPos + fwd * 2.5f;
-            _escapePortalPos.y = SampleGround(_escapePortalPos, _landingPos.y);
 
-            GoldenJackpotPortalVfx.Spawn(_escapePortalPos, Quaternion.LookRotation(-fwd, Vector3.up), holdSeconds: 1.0f, scale: 1.05f);
+            _escapePortalPos = FindSafePortalPoint(_landingPos, fwd, 2.4f, out Vector3 portalDir);
+            if (portalDir.sqrMagnitude > 0.001f)
+                transform.rotation = Quaternion.LookRotation(portalDir, Vector3.up);
+            if (_hasAuthoredAnim)
+                PlayClip(_runClip ?? _idleClip, fadeSeconds: 0.10f, speed: 1.1f);
+
+            GoldenJackpotPortalVfx.Spawn(_escapePortalPos, Quaternion.LookRotation(-portalDir, Vector3.up), holdSeconds: 1.0f, scale: 1.05f);
             SfxBus.RaiseChestOpened(_escapePortalPos, super: false);
         }
 
@@ -545,12 +910,22 @@ namespace PlanetDiscover.Presentation.Monsters
         private void TickDeath(float dt)
         {
             _phaseClock += dt;
-            float t = Mathf.Clamp01(_phaseClock / 1.15f);
+            float total = _hasAuthoredAnim && !string.IsNullOrEmpty(_deathClip) ? _deathAnimDuration : 1.15f;
+            float t = Mathf.Clamp01(_phaseClock / total);
             if (_visualPivot != null)
             {
-                _visualPivot.localPosition = new Vector3(0f, -0.35f * t, 0f);
-                _visualPivot.localRotation = Quaternion.Euler(82f * t, 0f, 18f * t);
-                _visualPivot.localScale = Vector3.one * Mathf.Lerp(1f, 0.05f, Mathf.Max(0f, (t - 0.55f) / 0.45f));
+                if (_hasAuthoredAnim && !string.IsNullOrEmpty(_deathClip))
+                {
+                    _visualPivot.localPosition = Vector3.zero;
+                    _visualPivot.localRotation = Quaternion.identity;
+                    _visualPivot.localScale = Vector3.one * Mathf.Lerp(1f, 0.05f, Mathf.Max(0f, (t - 0.70f) / 0.30f));
+                }
+                else
+                {
+                    _visualPivot.localPosition = new Vector3(0f, -0.35f * t, 0f);
+                    _visualPivot.localRotation = Quaternion.Euler(82f * t, 0f, 18f * t);
+                    _visualPivot.localScale = Vector3.one * Mathf.Lerp(1f, 0.05f, Mathf.Max(0f, (t - 0.55f) / 0.45f));
+                }
             }
             if (_beaconLight != null) _beaconLight.intensity = Mathf.Lerp(7f, 0f, t);
             if (t >= 1f)
@@ -574,10 +949,21 @@ namespace PlanetDiscover.Presentation.Monsters
             Hp = Mathf.Max(0f, Hp - dealt);
             _hitFlashTimer = 0.22f;
             if (isCrit) _stumbleTimer = 0.35f;
+            _bannerHud?.NotifyHit();
 
-            // Se ainda estava parado, começa a correr imediatamente!
-            if (Phase == JackpotGoblinPhase.IdleWaiting)
-                TriggerFlee();
+            if (Hp > 0.01f)
+            {
+                _aggroed = true;
+                if (_hasAuthoredAnim && !string.IsNullOrEmpty(_hitClip))
+                {
+                    _hitAnimTimer = 0.30f;
+                    PlayClip(_hitClip, fadeSeconds: 0.05f, speed: 1.0f);
+                }
+
+                // Só começa a correr e dispara o timer de 60s após levar o primeiro golpe!
+                if (Phase == JackpotGoblinPhase.IdleWaiting)
+                    TriggerFlee();
+            }
 
             // Loot proporcional ao dano enquanto apanha (a cada 10% de HP perdido)
             int crossed = JackpotGoblinRules.CountCrossedHitLootMilestones(MaxHp, hpBefore, Hp);
@@ -594,6 +980,10 @@ namespace PlanetDiscover.Presentation.Monsters
             {
                 KillWithJackpot();
             }
+            else
+            {
+                SyncBannerHud();
+            }
 
             return dealt;
         }
@@ -604,6 +994,17 @@ namespace PlanetDiscover.Presentation.Monsters
             Alive = false;
             Phase = JackpotGoblinPhase.Dead;
             _phaseClock = 0f;
+            _hitAnimTimer = 0f;
+            _bannerHud?.DismissAndDestroy();
+            _bannerHud = null;
+
+            if (_fleeTrail != null)
+            {
+                var em = _fleeTrail.emission;
+                em.rateOverTime = 0f;
+            }
+            if (_hasAuthoredAnim && !string.IsNullOrEmpty(_deathClip))
+                PlayClip(_deathClip, fadeSeconds: 0.06f, speed: 1.0f);
 
             var jackpot = JackpotGoblinRules.ComputeJackpotKillLoot(Level, _lootSeed);
             DropLootBundle(jackpot);
@@ -645,106 +1046,25 @@ namespace PlanetDiscover.Presentation.Monsters
 
         private void OnDestroy()
         {
+            if (_bannerHud != null)
+            {
+                _bannerHud.DismissAndDestroy();
+                _bannerHud = null;
+            }
             if (_registered && ActiveByScene.TryGetValue(_registeredScene, out var cur) && cur == this)
                 ActiveByScene.Remove(_registeredScene);
             _registered = false;
         }
 
-        // ===== Indicador discreto e legível AAA (Timer 1 minuto + Barra de HP Dourada) =====
-        private void OnGUI()
+        private void SyncBannerHud()
         {
-            if (!Alive || Phase == JackpotGoblinPhase.Escaped || Phase == JackpotGoblinPhase.Dead) return;
-            EnsureGuiStyles();
-
-            float w = Mathf.Min(360f, Screen.width * 0.42f);
-            float h = 58f;
-            float x = (Screen.width - w) * 0.5f;
-            float y = 74f; // abaixo da barra superior, sem sobrepor header
-
-            bool urgent = RemainingSeconds <= JackpotGoblinRules.UrgentWarningSeconds;
-            float pulse = urgent ? (0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 10f)) : 1f;
-
-            // Fundo escuro translúcido + borda dourada
-            GUI.color = new Color(0.06f, 0.05f, 0.04f, 0.84f);
-            GUI.DrawTexture(new Rect(x, y, w, h), _whiteTex);
-
-            Color borderCol = urgent
-                ? new Color(1.0f, 0.36f, 0.16f, 0.95f * pulse)
-                : new Color(0.98f, 0.78f, 0.22f, 0.92f);
-            GUI.color = borderCol;
-            GUI.DrawTexture(new Rect(x, y, w, 2f), _whiteTex);
-            GUI.DrawTexture(new Rect(x, y + h - 2f, w, 2f), _whiteTex);
-            GUI.DrawTexture(new Rect(x, y, 2f, h), _whiteTex);
-            GUI.DrawTexture(new Rect(x + w - 2f, y, 2f, h), _whiteTex);
-            GUI.color = Color.white;
-
-            // Título + Cronômetro regressivo
-            string title = _isEnglish ? "✦ GILDED COLLECTOR (JACKPOT)" : "✦ COLETOR DOURADO (JACKPOT)";
-            GUI.Label(new Rect(x + 12f, y + 6f, w - 92f, 22f), title, _titleStyle);
-
-            _timerStyle.normal.textColor = urgent
-                ? new Color(1.0f, 0.42f, 0.22f, pulse)
-                : new Color(1.0f, 0.88f, 0.38f, 1f);
-            GUI.Label(new Rect(x + w - 82f, y + 5f, 70f, 24f), JackpotGoblinRules.FormatCountdown(RemainingSeconds), _timerStyle);
-
-            // Barra de HP dourada
-            float barX = x + 12f;
-            float barY = y + 30f;
-            float barW = w - 24f;
-            float barH = 10f;
-            GUI.color = new Color(0.18f, 0.14f, 0.08f, 0.95f);
-            GUI.DrawTexture(new Rect(barX, barY, barW, barH), _whiteTex);
-
-            float fill = MaxHp > 0.01f ? Mathf.Clamp01(Hp / MaxHp) : 0f;
-            GUI.color = new Color(1.0f, 0.78f, 0.16f, 1f);
-            GUI.DrawTexture(new Rect(barX, barY, barW * fill, barH), _whiteTex);
-            GUI.color = Color.white;
-
-            // Subtítulo contextual discreto
-            string sub = urgent
-                ? (_isEnglish ? "Opening escape portal soon!" : "Abrindo portal de fuga em breve!")
-                : (Phase == JackpotGoblinPhase.IdleWaiting
-                    ? (_isEnglish ? "Hit it before it escapes — drops loot on hit!" : "Ataque antes que fuja — solta loot a cada golpe!")
-                    : (_isEnglish ? "Chasing! Defeat before 00:00 for massive Jackpot!" : "Em fuga! Derrote antes de 00:00 para o Jackpot!"));
-            GUI.Label(new Rect(x + 12f, y + 41f, w - 24f, 16f), sub, _subStyle);
-        }
-
-        private static void EnsureGuiStyles()
-        {
-            if (_whiteTex == null)
+            if (_bannerHud == null) return;
+            bool visible = Alive && Phase != JackpotGoblinPhase.Escaped && Phase != JackpotGoblinPhase.Dead;
+            _bannerHud.SetState(visible, _isEnglish, Level, Hp, MaxHp, RemainingSeconds, Phase);
+            if (!visible)
             {
-                _whiteTex = new Texture2D(1, 1);
-                _whiteTex.SetPixel(0, 0, Color.white);
-                _whiteTex.Apply();
-            }
-            if (_titleStyle == null)
-            {
-                _titleStyle = new GUIStyle(GUI.skin.label)
-                {
-                    fontSize = 12,
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleLeft
-                };
-                _titleStyle.normal.textColor = new Color(1.0f, 0.90f, 0.45f, 1f);
-            }
-            if (_timerStyle == null)
-            {
-                _timerStyle = new GUIStyle(GUI.skin.label)
-                {
-                    fontSize = 14,
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleRight
-                };
-            }
-            if (_subStyle == null)
-            {
-                _subStyle = new GUIStyle(GUI.skin.label)
-                {
-                    fontSize = 10,
-                    fontStyle = FontStyle.Normal,
-                    alignment = TextAnchor.MiddleLeft
-                };
-                _subStyle.normal.textColor = new Color(0.90f, 0.86f, 0.76f, 0.92f);
+                _bannerHud.DismissAndDestroy();
+                _bannerHud = null;
             }
         }
     }

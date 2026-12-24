@@ -59,6 +59,67 @@ namespace PlanetDiscover.Tests.EditMode
         public void EditMode_NeverReportsLowSpec_SoUrpAssetIsNotDirtied()
         {
             Assert.IsFalse(PerformanceProfile.IsLowSpec);
+            Assert.IsFalse(PerformanceProfile.IsReducedQuality);
+        }
+
+        [Test]
+        public void QualityProfile_ThreeDedicatedEngines_KeepBeautyAndCutCostPerTier()
+        {
+            var low = GameSettingsManager.ComputeQualityProfile(GraphicsResolutionTier.Low, shadowsEnabled: true, superHdEnabled: true, isLowSpec: false);
+            Assert.AreEqual(1, low.QualityLevelIndex);
+            Assert.AreEqual(0.75f, low.RenderScale, 0.001f);
+            Assert.AreEqual(1, low.MsaaSamples);
+            Assert.AreEqual(0, low.AntiAliasing);
+            Assert.AreEqual(UnityEngine.Rendering.Universal.AntialiasingMode.FastApproximateAntialiasing, low.CameraAaMode);
+            Assert.IsTrue(low.SupportsHdr);
+            Assert.IsTrue(low.AllowPostProcess);
+            Assert.IsFalse(low.HighQualityBloom);
+            Assert.AreEqual(4, low.BloomMaxIterations);
+            Assert.IsTrue(low.DisableSsao);
+            Assert.IsFalse(low.SoftParticles);
+            Assert.IsFalse(low.RealtimeReflectionProbes);
+            Assert.AreEqual(1, low.ShadowCascades);
+            Assert.AreEqual(1024, low.MainShadowResolution);
+            Assert.LessOrEqual(low.MaxAdditionalLights, 4);
+            Assert.Less(low.FoliageDensityScale, 0.7f);
+
+            var med = GameSettingsManager.ComputeQualityProfile(GraphicsResolutionTier.Medium, shadowsEnabled: true, superHdEnabled: false, isLowSpec: false);
+            Assert.AreEqual(2, med.QualityLevelIndex);
+            Assert.AreEqual(0.88f, med.RenderScale, 0.001f);
+            Assert.AreEqual(UnityEngine.Rendering.Universal.AntialiasingMode.SubpixelMorphologicalAntiAliasing, med.CameraAaMode);
+            Assert.IsTrue(med.SupportsHdr);
+            Assert.IsTrue(med.HighQualityBloom);
+            Assert.AreEqual(5, med.BloomMaxIterations);
+            Assert.IsFalse(med.DisableSsao);
+            Assert.AreEqual(2, med.ShadowCascades);
+
+            var high = GameSettingsManager.ComputeQualityProfile(GraphicsResolutionTier.High, shadowsEnabled: true, superHdEnabled: true, isLowSpec: false);
+            Assert.AreEqual(3, high.QualityLevelIndex);
+            Assert.AreEqual(1.00f, high.RenderScale, 0.001f);
+            Assert.AreEqual(4, high.MsaaSamples);
+            Assert.AreEqual(UnityEngine.Rendering.Universal.AntialiasingMode.None, high.CameraAaMode);
+            Assert.AreEqual(4, high.ShadowCascades);
+            Assert.IsTrue(high.SupportsHdr);
+            Assert.IsTrue(high.HighQualityBloom);
+            Assert.AreEqual(6, high.BloomMaxIterations);
+            Assert.IsFalse(high.DisableSsao);
+            Assert.AreEqual(1.0f, high.FoliageDensityScale, 0.001f);
+
+            var sw = GameSettingsManager.ComputeQualityProfile(GraphicsResolutionTier.High, shadowsEnabled: true, superHdEnabled: true, isLowSpec: true);
+            Assert.AreEqual(PerformanceProfile.LowSpecRenderScale, sw.RenderScale, 0.001f);
+            Assert.IsFalse(sw.SupportsHdr);
+            Assert.IsFalse(sw.AllowPostProcess);
+            Assert.IsFalse(sw.ShadowsEnabled);
+            Assert.IsTrue(sw.DisableSsao);
+
+            string[] names = { "Mobile", "PC_Low", "PC_Medium", "PC_Ultra" };
+            Assert.AreEqual(1, GameSettingsManager.ResolveQualityLevelIndex(GraphicsResolutionTier.Low, names, 1));
+            Assert.AreEqual(2, GameSettingsManager.ResolveQualityLevelIndex(GraphicsResolutionTier.Medium, names, 2));
+            Assert.AreEqual(3, GameSettingsManager.ResolveQualityLevelIndex(GraphicsResolutionTier.High, names, 3));
+
+            Assert.AreEqual(PlanetDiscover.Presentation.ShipAlive.ShipAliveTier.Low, PlanetDiscover.Presentation.ShipAlive.ShipAliveKit.ResolveTier(false, 1, 4));
+            Assert.AreEqual(PlanetDiscover.Presentation.ShipAlive.ShipAliveTier.High, PlanetDiscover.Presentation.ShipAlive.ShipAliveKit.ResolveTier(false, 2, 4));
+            Assert.AreEqual(PlanetDiscover.Presentation.ShipAlive.ShipAliveTier.High, PlanetDiscover.Presentation.ShipAlive.ShipAliveKit.ResolveTier(false, 3, 4));
         }
 
         [Test]

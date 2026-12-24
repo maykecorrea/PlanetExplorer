@@ -115,12 +115,13 @@ namespace PlanetDiscover.Presentation.Monsters
                 out int mapLevel,
                 out Func<Vector3, float, float> groundSampler,
                 out Func<Vector3, bool> walkableCheck,
+                out Func<Vector3, Vector3, bool> navCanMove,
                 out Action<string, float> toastCb,
                 out bool isEnglish);
 
             if (hero == null) return null;
 
-            if (!TryFindValidGroundSpawnPoint(hero.position, groundSampler, walkableCheck, out Vector3 spawnPos))
+            if (!TryFindValidGroundSpawnPoint(hero, groundSampler, walkableCheck, navCanMove, out Vector3 spawnPos))
                 return null;
 
             _lastGlobalSpawnUnscaledTime = Time.unscaledTime;
@@ -132,7 +133,8 @@ namespace PlanetDiscover.Presentation.Monsters
                 groundSampler,
                 walkableCheck,
                 toastCb,
-                isEnglish);
+                isEnglish,
+                navCanMove);
 
             // Se estivermos em Khar-Dûn, registra imediatamente no KharDunWorldCombatController para alvo/skills/parceiro
             if (actor != null)
@@ -146,35 +148,53 @@ namespace PlanetDiscover.Presentation.Monsters
         }
 
         private bool TryFindValidGroundSpawnPoint(
-            Vector3 heroPos,
+            Transform hero,
             Func<Vector3, float, float> groundSampler,
             Func<Vector3, bool> walkableCheck,
+            Func<Vector3, Vector3, bool> navCanMove,
             out Vector3 found)
         {
             found = Vector3.zero;
-            for (int attempt = 0; attempt < 28; attempt++)
+            Vector3 heroPos = hero.position;
+            float r = JackpotGoblinRules.CollisionRadiusMeters;
+            float h = JackpotGoblinRules.TargetHeightMeters;
+            float step = JackpotGoblinRules.MaxStepUpMeters;
+
+            for (int attempt = 0; attempt < 36; attempt++)
             {
                 float angle = (float)(_rng.NextDouble() * Math.PI * 2.0);
-                float dist = 10.5f + (float)(_rng.NextDouble() * 7.5f);
+                float dist = 9.0f + (float)(_rng.NextDouble() * 8.0f);
                 Vector3 cand = new Vector3(
                     heroPos.x + Mathf.Cos(angle) * dist,
                     heroPos.y,
                     heroPos.z + Mathf.Sin(angle) * dist);
 
                 if (walkableCheck != null && !walkableCheck(cand)) continue;
-                // Garante também que o ponto 2,6 m atrás (onde o portal abre) e o entorno sejam andáveis
-                Vector3 toHero = (heroPos - cand); toHero.y = 0f;
+                float gy = groundSampler != null ? groundSampler(cand, heroPos.y) : heroPos.y;
+                if (Mathf.Abs(gy - heroPos.y) > 4.0f) continue;
+                cand.y = gy;
+
+                if (CharacterCollisionSweep.IsBlockedAt(cand, gy, r, h, step, hero))
+                    continue;
+
+                // Garante também que o ponto 2,6 m atrás (onde o portal abre) e o salto inteiro estejam livres de paredes/pedras
+                Vector3 toHero = heroPos - cand;
+                toHero.y = 0f;
                 if (toHero.sqrMagnitude > 0.01f)
                 {
                     toHero.Normalize();
-                    Vector3 portalBack = cand - toHero * 2.4f;
+                    Vector3 portalBack = cand - toHero * 2.6f;
+                    float py = groundSampler != null ? groundSampler(portalBack, gy) : gy;
+                    portalBack.y = py;
+                    if (Mathf.Abs(py - gy) > 1.8f) continue;
                     if (walkableCheck != null && !walkableCheck(portalBack)) continue;
+                    if (navCanMove != null && !navCanMove(portalBack, cand)) continue;
+                    if (CharacterCollisionSweep.IsBlockedAt(portalBack, py, r, h, step, hero)) continue;
+                    if (!CharacterCollisionSweep.TrySweep(portalBack, cand, Mathf.Min(py, gy), out _, r, h, step, CharacterCollisionSweep.DefaultSkinMeters, hero))
+                        continue;
                 }
 
-                float gy = groundSampler != null ? groundSampler(cand, heroPos.y) : heroPos.y;
-                if (Mathf.Abs(gy - heroPos.y) > 4.5f) continue;
-
-                found = new Vector3(cand.x, gy, cand.z);
+                found = cand;
                 return true;
             }
             return false;
@@ -185,6 +205,7 @@ namespace PlanetDiscover.Presentation.Monsters
             out int mapLevel,
             out Func<Vector3, float, float> groundSampler,
             out Func<Vector3, bool> walkableCheck,
+            out Func<Vector3, Vector3, bool> navCanMove,
             out Action<string, float> toastCb,
             out bool isEnglish)
         {
@@ -192,36 +213,46 @@ namespace PlanetDiscover.Presentation.Monsters
             mapLevel = 3;
             groundSampler = null;
             walkableCheck = null;
+            navCanMove = null;
             toastCb = null;
             isEnglish = false;
+
+            float r = JackpotGoblinRules.CollisionRadiusMeters;
+            float h = JackpotGoblinRules.TargetHeightMeters;
+            float step = JackpotGoblinRules.MaxStepUpMeters;
 
             // 1) Khar-Dûn (Cenários A, B, C)
             var kd = FindFirstObjectByType<KharDunSceneRuntimeController>();
             if (kd != null && kd.HeroTransform != null)
             {
                 hero = kd.HeroTransform;
+                Transform heroRef = hero;
+                Transform partnerRef = kd.PartnerTransform;
                 mapLevel = Mathf.Max(1, kd.MinEnemyLevel + 1);
                 var nav = kd.NavGraph;
                 if (nav != null)
                 {
+                    navCanMove = (a, b) => nav.CanMoveWorld(a.x, a.z, b.x, b.z);
                     walkableCheck = p =>
                     {
                         int gx = Mathf.FloorToInt((p.x - nav.OriginX) / nav.TileSize);
                         int gy = (nav.Height - 1) - Mathf.FloorToInt((p.z - nav.OriginZ) / nav.TileSize);
-                        return nav.IsWalkable(gx, gy);
+                        if (!nav.IsWalkable(gx, gy)) return false;
+                        float cellY = nav.CellWorldY(gx, gy);
+                        return !CharacterCollisionSweep.IsBlockedAt(p, cellY, r, h, step, heroRef, partnerRef);
                     };
                     groundSampler = (p, fb) =>
                     {
                         int gx = Mathf.FloorToInt((p.x - nav.OriginX) / nav.TileSize);
                         int gy = (nav.Height - 1) - Mathf.FloorToInt((p.z - nav.OriginZ) / nav.TileSize);
-                        if (nav.IsWalkable(gx, gy))
-                            return nav.CellWorldY(gx, gy);
-                        return RaycastGround(p, fb);
+                        float baseY = nav.IsWalkable(gx, gy) ? nav.CellWorldY(gx, gy) : fb;
+                        return HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(p.x, baseY, p.z), baseY, heroRef, partnerRef, step);
                     };
                 }
                 else
                 {
-                    groundSampler = RaycastGround;
+                    groundSampler = (p, fb) => HeroRuntimeSpawnAndLocomotion.SampleGroundY(p, fb, heroRef, partnerRef, step);
+                    walkableCheck = p => !CharacterCollisionSweep.IsBlockedAt(p, p.y, r, h, step, heroRef, partnerRef);
                 }
                 toastCb = (msg, dur) => kd.Toast(msg);
                 return;
@@ -234,10 +265,20 @@ namespace PlanetDiscover.Presentation.Monsters
                 if (monos[i] is IWorldCombatHost host && host.HeroTransform != null)
                 {
                     hero = host.HeroTransform;
+                    Transform heroRef = hero;
                     mapLevel = host.HeroUnit != null ? Mathf.Max(1, host.HeroUnit.Level) : 12;
                     isEnglish = host.IsEnglish;
-                    walkableCheck = p => { host.SampleGroundY(p, out bool w); return w; };
-                    groundSampler = (p, fb) => { float y = host.SampleGroundY(p, out bool w); return w ? y : fb; };
+                    walkableCheck = p =>
+                    {
+                        float y = host.SampleGroundY(p, out bool w);
+                        if (!w) return false;
+                        return !CharacterCollisionSweep.IsBlockedAt(p, y, r, h, step, heroRef);
+                    };
+                    groundSampler = (p, fb) =>
+                    {
+                        float y = host.SampleGroundY(p, out bool w);
+                        return w ? y : fb;
+                    };
                     toastCb = (msg, dur) => host.ShowCombatToast(msg, dur);
                     return;
                 }
@@ -248,14 +289,22 @@ namespace PlanetDiscover.Presentation.Monsters
             if (anim != null)
             {
                 hero = anim.transform;
-                groundSampler = RaycastGround;
-                walkableCheck = p => Physics.Raycast(p + Vector3.up * 6f, Vector3.down, 14f);
+                Transform heroRef = hero;
+                groundSampler = (p, fb) => RaycastGround(p, fb);
+                walkableCheck = p =>
+                {
+                    if (!Physics.Raycast(p + Vector3.up * 6f, Vector3.down, out RaycastHit hit, 14f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                        return false;
+                    if (!SolidWorldPropColliders.IsWalkableGroundCollider(hit.collider) && hit.normal.y < CharacterCollisionSweep.MinWalkableNormalY)
+                        return false;
+                    return !CharacterCollisionSweep.IsBlockedAt(p, hit.point.y, r, h, step, heroRef);
+                };
             }
         }
 
         private static float RaycastGround(Vector3 p, float fallbackY)
         {
-            if (Physics.Raycast(new Vector3(p.x, fallbackY + 6f, p.z), Vector3.down, out RaycastHit hit, 16f))
+            if (Physics.Raycast(new Vector3(p.x, fallbackY + 6f, p.z), Vector3.down, out RaycastHit hit, 16f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
                 return hit.point.y;
             return fallbackY;
         }

@@ -158,7 +158,7 @@ namespace PlanetDiscover.Presentation.Party
             Texture = new RenderTexture(size, size, 24, RenderTextureFormat.ARGB32)
             {
                 name = "PD_PartnerPortraitRT",
-                antiAliasing = 4,
+                antiAliasing = PerformanceProfile.IsReducedQuality ? 1 : 2,
                 useMipMap = false
             };
             Texture.Create();

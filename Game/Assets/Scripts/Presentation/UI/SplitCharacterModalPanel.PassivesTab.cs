@@ -33,6 +33,19 @@ namespace PlanetDiscover.Presentation.UI
         public const string PassivesBoardIconAureaResource = "Textures/UI/Passives/board_icon_aurea";
         public const string PassivesBoardIconAetherResource = "Textures/UI/Passives/board_icon_aether";
         public const string PassivesBoardLockedIconResource = "Textures/UI/Passives/icon_board_locked";
+        public const string PassivesGlyphAtkResource = "Textures/UI/Passives/Icons/glyph_atk";
+        public const string PassivesGlyphMagResource = "Textures/UI/Passives/Icons/glyph_mag";
+        public const string PassivesGlyphDefResource = "Textures/UI/Passives/Icons/glyph_def";
+        public const string PassivesGlyphHpResource = "Textures/UI/Passives/Icons/glyph_hp";
+        public const string PassivesGlyphMpResource = "Textures/UI/Passives/Icons/glyph_mp";
+        public const string PassivesGlyphCritResource = "Textures/UI/Passives/Icons/glyph_crit";
+        public const string PassivesGlyphSpeedResource = "Textures/UI/Passives/Icons/glyph_speed";
+        public const string PassivesGlyphAccuracyResource = "Textures/UI/Passives/Icons/glyph_accuracy";
+        public const string PassivesGlyphCooldownResource = "Textures/UI/Passives/Icons/glyph_cooldown";
+        public const string PassivesGlyphPenetrationResource = "Textures/UI/Passives/Icons/glyph_penetration";
+        public const string PassivesGlyphHealWardResource = "Textures/UI/Passives/Icons/glyph_heal_ward";
+        public const string PassivesGlyphKeystoneCrownResource = "Textures/UI/Passives/Icons/glyph_keystone_crown";
+        public const string PassivesGlyphOriginStarResource = "Textures/UI/Passives/Icons/glyph_origin_star";
 
         private static StyleSheet _astralPassivesStylesheet;
         private static readonly Dictionary<string, Texture2D> AstralPassivesTexCache =
@@ -108,6 +121,164 @@ namespace PlanetDiscover.Presentation.UI
                 case AstralNodeTier.Epic: return PassivesNodeEpicResource;
                 case AstralNodeTier.Keystone: return PassivesNodeKeystoneResource;
                 default: return PassivesNodeCommonResource;
+            }
+        }
+
+        /// <summary>
+        /// Escala percentual do ícone pintado dentro da abertura oca de cada moldura de tier.
+        /// Ajustada contra os recortes RGBA reais para manter respiro limpo nas bordas.
+        /// </summary>
+        public static float GetNodeIconScalePercent(AstralNodeTier tier)
+        {
+            switch (tier)
+            {
+                case AstralNodeTier.Origin: return 40f;
+                case AstralNodeTier.Keystone: return 44f;
+                case AstralNodeTier.Epic: return 46f;
+                case AstralNodeTier.Rare: return 58f;
+                default: return 62f;
+            }
+        }
+
+        /// <summary>
+        /// Mapeia cada nó para um dos 13 ícones pintados em Passives/Icons/ com base no
+        /// bônus real dominante do nó (evitando símbolos repetidos entre nós distintos).
+        /// </summary>
+        public static string ResolveNodeIconResource(AstralPassiveNodeDefinition node)
+        {
+            if (node == null) return PassivesGlyphAtkResource;
+            if (node.Tier == AstralNodeTier.Origin) return PassivesGlyphOriginStarResource;
+
+            if (node.Tier == AstralNodeTier.Keystone && !string.IsNullOrEmpty(node.TitleEn))
+            {
+                if (node.TitleEn.IndexOf("Equilibrium", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    node.TitleEn.IndexOf("Sovereign", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return PassivesGlyphKeystoneCrownResource;
+            }
+
+            if (node.DefPenetrationPercent > 0f || node.MDefPenetrationPercent > 0f || node.ExecuteBelow50HpBonusPercent > 0f)
+                return PassivesGlyphPenetrationResource;
+
+            if (node.CooldownReductionPercent > 0f || node.FastCastBonusPercent > 0f)
+                return PassivesGlyphCooldownResource;
+
+            if (node.CritChanceBonus > 0f || node.CritDamageBonusPercent > 0f)
+                return PassivesGlyphCritResource;
+
+            if (node.HitChanceBonus > 0f)
+                return PassivesGlyphAccuracyResource;
+
+            if (node.BonusSpeed > 0 || node.AttackSpeedBonusPercent > 0f || node.EvasionBonus > 0f)
+                return PassivesGlyphSpeedResource;
+
+            if (node.Archetype == AstralNodeArchetype.Defense &&
+                (node.PhysicalDamageReductionPercent > 0f || node.AllDamageReductionPercent > 0f || node.ElementalResistPercent > 0f))
+            {
+                if (node.ReflectMeleePercent > 0f && node.Tier == AstralNodeTier.Keystone)
+                    return PassivesGlyphHealWardResource;
+                return PassivesGlyphDefResource;
+            }
+
+            if (node.HealingBonusPercent > 0f || node.DebuffResistPercent > 0f || node.ReflectMeleePercent > 0f)
+                return PassivesGlyphHealWardResource;
+
+            if (node.Archetype == AstralNodeArchetype.Defense && node.BonusDef > 0)
+                return PassivesGlyphDefResource;
+
+            if (node.BonusMaxHp > 0 || node.HpRegenPerRoundPercent > 0f)
+                return PassivesGlyphHpResource;
+
+            if (node.BonusMaxMp > 0 || node.MpRegenPerRoundPercent > 0f || node.MpCostDiscountPercent > 0f)
+                return PassivesGlyphMpResource;
+
+            if (node.BonusAtk > 0 || node.PhysicalDamageBonusPercent > 0f)
+                return PassivesGlyphAtkResource;
+
+            if (node.BonusMag > 0 || node.MagicalDamageBonusPercent > 0f)
+                return PassivesGlyphMagResource;
+
+            if (node.BonusDef > 0 || node.AllDamageReductionPercent > 0f || node.PhysicalDamageReductionPercent > 0f || node.ElementalResistPercent > 0f)
+                return PassivesGlyphDefResource;
+
+            switch (node.Archetype)
+            {
+                case AstralNodeArchetype.Core: return PassivesGlyphOriginStarResource;
+                case AstralNodeArchetype.Keystone: return PassivesGlyphKeystoneCrownResource;
+                case AstralNodeArchetype.Offense: return PassivesGlyphAtkResource;
+                case AstralNodeArchetype.Defense: return PassivesGlyphDefResource;
+                case AstralNodeArchetype.Vitality: return PassivesGlyphHpResource;
+                case AstralNodeArchetype.Arcane: return PassivesGlyphMagResource;
+                case AstralNodeArchetype.Precision: return PassivesGlyphAccuracyResource;
+                case AstralNodeArchetype.Temporal: return PassivesGlyphCooldownResource;
+                default: return PassivesGlyphMagResource;
+            }
+        }
+
+        private static float GetInactiveSocketOpacity(AstralNodeTier tier)
+        {
+            switch (tier)
+            {
+                case AstralNodeTier.Origin: return 0.96f;
+                case AstralNodeTier.Keystone: return 0.94f;
+                case AstralNodeTier.Epic: return 0.89f;
+                case AstralNodeTier.Rare: return 0.84f;
+                default: return 0.78f;
+            }
+        }
+
+        private static VisualElement BuildAstralNodeIconElement(
+            AstralPassiveNodeDefinition node,
+            AstralPassiveBoardDefinition board,
+            bool isActive,
+            bool canUnlock,
+            bool isAdjacent,
+            string extraClass = null)
+        {
+            var iconTex = LoadAstralPassivesArt(ResolveNodeIconResource(node));
+            if (iconTex != null)
+            {
+                var iconEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                iconEl.AddToClassList(string.IsNullOrEmpty(extraClass) ? "pd-astral-node-icon" : extraClass);
+                float pct = GetNodeIconScalePercent(node.Tier);
+                iconEl.style.width = Length.Percent(pct);
+                iconEl.style.height = Length.Percent(pct);
+                iconEl.style.backgroundImage = new StyleBackground(iconTex);
+                if (isActive || canUnlock)
+                {
+                    iconEl.style.opacity = 1.0f;
+                    iconEl.style.unityBackgroundImageTintColor = Color.white;
+                }
+                else if (isAdjacent)
+                {
+                    iconEl.style.opacity = 0.94f;
+                    iconEl.style.unityBackgroundImageTintColor = new Color(0.95f, 0.97f, 1f, 1f);
+                }
+                else
+                {
+                    iconEl.style.opacity = GetInactiveSocketOpacity(node.Tier);
+                    iconEl.style.unityBackgroundImageTintColor = new Color(0.86f, 0.90f, 0.96f, 1f);
+                }
+                return iconEl;
+            }
+
+            // Fallback vetorial apenas se o PNG não estiver carregado
+            var glyph = new VisualElement { pickingMode = PickingMode.Ignore };
+            glyph.AddToClassList("pd-astral-node-glyph");
+            Color accent = ParseBoardAccentColor(board?.AccentHex, CosmicTheme.Cyan);
+            glyph.generateVisualContent += ctx =>
+                PaintAstralArchetypeGlyph(ctx, glyph.contentRect, node.Archetype, node.Tier, isActive, canUnlock, accent);
+            return glyph;
+        }
+
+        private static string GetTierAuraClass(AstralNodeTier tier)
+        {
+            switch (tier)
+            {
+                case AstralNodeTier.Origin: return "is-origin";
+                case AstralNodeTier.Keystone: return "is-keystone";
+                case AstralNodeTier.Epic: return "is-epic";
+                case AstralNodeTier.Rare: return "is-rare";
+                default: return "";
             }
         }
 
@@ -681,6 +852,9 @@ namespace PlanetDiscover.Presentation.UI
                 stage.Add(lockBanner);
             }
 
+            // Legenda de progressão visual dos 5 tiers no rodapé do palco
+            stage.Add(BuildAstralTierLegendStrip());
+
             // Tooltip flutuante ao passar o mouse sobre qualquer nó
             var tooltip = new VisualElement { name = "astral_hover_tooltip", pickingMode = PickingMode.Ignore };
             tooltip.AddToClassList("pd-astral-tooltip");
@@ -697,6 +871,74 @@ namespace PlanetDiscover.Presentation.UI
             stage.RegisterCallback<PointerLeaveEvent>(_ => HideAstralHoverTooltip());
 
             return stage;
+        }
+
+        private static VisualElement BuildAstralTierLegendStrip()
+        {
+            var strip = new VisualElement { name = "astral_tier_legend_strip", pickingMode = PickingMode.Ignore };
+            strip.AddToClassList("pd-astral-legend-strip");
+
+            var tiersRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            tiersRow.AddToClassList("pd-astral-legend-tiers");
+
+            AddTierLegendItem(tiersRow, AstralNodeTier.Common, PassivesGlyphAtkResource, LocAstral("Comum", "Common"), null);
+            AddTierLegendSep(tiersRow);
+            AddTierLegendItem(tiersRow, AstralNodeTier.Rare, PassivesGlyphDefResource, LocAstral("Raro", "Rare"), "is-rare");
+            AddTierLegendSep(tiersRow);
+            AddTierLegendItem(tiersRow, AstralNodeTier.Epic, PassivesGlyphMagResource, LocAstral("Épico", "Epic"), "is-epic");
+            AddTierLegendSep(tiersRow);
+            AddTierLegendItem(tiersRow, AstralNodeTier.Keystone, PassivesGlyphKeystoneCrownResource, LocAstral("Pedra-Chave", "Keystone"), "is-keystone");
+            AddTierLegendSep(tiersRow);
+            AddTierLegendItem(tiersRow, AstralNodeTier.Origin, PassivesGlyphOriginStarResource, LocAstral("Origem", "Origin"), "is-origin");
+
+            strip.Add(tiersRow);
+
+            var hint = new Label(LocAstral("[Duplo clique / F] Ativar", "[Double-click / F] Activate"))
+            {
+                pickingMode = PickingMode.Ignore
+            };
+            hint.AddToClassList("pd-astral-legend-hint");
+            strip.Add(hint);
+
+            return strip;
+        }
+
+        private static void AddTierLegendItem(VisualElement host, AstralNodeTier tier, string iconRes, string label, string labelClass)
+        {
+            var item = new VisualElement { pickingMode = PickingMode.Ignore };
+            item.AddToClassList("pd-astral-legend-item");
+
+            var sock = new VisualElement { pickingMode = PickingMode.Ignore };
+            sock.AddToClassList("pd-astral-legend-socket");
+            var sockTex = LoadAstralPassivesArt(GetNodeSocketResource(tier));
+            if (sockTex != null) sock.style.backgroundImage = new StyleBackground(sockTex);
+
+            var iconTex = LoadAstralPassivesArt(iconRes);
+            if (iconTex != null)
+            {
+                var icon = new VisualElement { pickingMode = PickingMode.Ignore };
+                icon.AddToClassList("pd-astral-legend-icon");
+                float pct = GetNodeIconScalePercent(tier);
+                icon.style.width = Length.Percent(pct);
+                icon.style.height = Length.Percent(pct);
+                icon.style.backgroundImage = new StyleBackground(iconTex);
+                sock.Add(icon);
+            }
+            item.Add(sock);
+
+            var lbl = new Label(label) { pickingMode = PickingMode.Ignore };
+            lbl.AddToClassList("pd-astral-legend-label");
+            if (!string.IsNullOrEmpty(labelClass)) lbl.AddToClassList(labelClass);
+            item.Add(lbl);
+
+            host.Add(item);
+        }
+
+        private static void AddTierLegendSep(VisualElement host)
+        {
+            var sep = new VisualElement { pickingMode = PickingMode.Ignore };
+            sep.AddToClassList("pd-astral-legend-sep");
+            host.Add(sep);
         }
 
         private Button CreateAstralNodeButton(
@@ -717,21 +959,35 @@ namespace PlanetDiscover.Presentation.UI
             btn.AddToClassList("pd-astral-node-btn");
             if (isSelected) btn.AddToClassList("is-selected");
 
-            // Soquete RGBA forjado por raridade
+            // Borda escalonada RGBA por tier (preserva cores e detalhes mesmo em pré-visualização!)
             var socket = new VisualElement { pickingMode = PickingMode.Ignore };
             socket.AddToClassList("pd-astral-node-socket");
             var sockTex = LoadAstralPassivesArt(GetNodeSocketResource(node.Tier));
             if (sockTex != null) socket.style.backgroundImage = new StyleBackground(sockTex);
-            socket.style.opacity = isActive ? 1.0f : (canUnlock ? 0.86f : (isAdjacent ? 0.68f : 0.42f));
+            if (isActive)
+            {
+                socket.style.opacity = 1.0f;
+                socket.style.unityBackgroundImageTintColor = Color.white;
+            }
+            else if (canUnlock)
+            {
+                socket.style.opacity = 0.98f;
+                socket.style.unityBackgroundImageTintColor = Color.white;
+            }
+            else if (isAdjacent)
+            {
+                socket.style.opacity = 0.92f;
+                socket.style.unityBackgroundImageTintColor = new Color(0.92f, 0.95f, 1f, 1f);
+            }
+            else
+            {
+                socket.style.opacity = GetInactiveSocketOpacity(node.Tier);
+                socket.style.unityBackgroundImageTintColor = new Color(0.84f, 0.88f, 0.96f, 1f);
+            }
             btn.Add(socket);
 
-            // Glifo vetorial nítido do arquétipo (Painter2D)
-            var glyph = new VisualElement { pickingMode = PickingMode.Ignore };
-            glyph.AddToClassList("pd-astral-node-glyph");
-            Color accent = ParseBoardAccentColor(board.AccentHex, CosmicTheme.Cyan);
-            glyph.generateVisualContent += ctx =>
-                PaintAstralArchetypeGlyph(ctx, glyph.contentRect, node.Archetype, node.Tier, isActive, canUnlock, accent);
-            btn.Add(glyph);
+            // Ícone pintado intuitivo correspondente ao bônus real dominante do nó (fallback Painter2D)
+            btn.Add(BuildAstralNodeIconElement(node, board, isActive, canUnlock, isAdjacent));
 
             btn.RegisterCallback<PointerEnterEvent>(_ =>
             {
@@ -771,15 +1027,15 @@ namespace PlanetDiscover.Presentation.UI
         private void LayoutAstralBoardNodes(AstralPassiveBoardDefinition board, float stageW, float stageH, bool boardUnlocked)
         {
             if (board == null) return;
-            float padX = 34f;
-            float topPad = boardUnlocked ? 24f : 52f;
-            float bottomPad = 24f;
+            float padX = 36f;
+            float topPad = boardUnlocked ? 26f : 56f;
+            float bottomPad = 52f;
             float availW = Mathf.Max(180f, stageW - padX * 2f);
             float availH = Mathf.Max(140f, stageH - topPad - bottomPad);
 
             float cellW = availW / AstralPassiveBoardDefinition.GridColumns;
             float cellH = availH / AstralPassiveBoardDefinition.GridRows;
-            float step = Mathf.Clamp(Mathf.Min(cellW, cellH), 42f, 92f);
+            float step = Mathf.Clamp(Mathf.Min(cellW, cellH), 42f, 94f);
 
             float gridW = step * AstralPassiveBoardDefinition.GridColumns;
             float gridH = step * AstralPassiveBoardDefinition.GridRows;
@@ -797,11 +1053,11 @@ namespace PlanetDiscover.Presentation.UI
 
                 float sizeRatio = node.Tier switch
                 {
-                    AstralNodeTier.Origin => 1.00f,
-                    AstralNodeTier.Keystone => 0.94f,
-                    AstralNodeTier.Epic => 0.86f,
-                    AstralNodeTier.Rare => 0.78f,
-                    _ => 0.72f
+                    AstralNodeTier.Origin => 1.10f,
+                    AstralNodeTier.Keystone => 1.08f,
+                    AstralNodeTier.Epic => 0.92f,
+                    AstralNodeTier.Rare => 0.80f,
+                    _ => 0.70f
                 };
                 float size = step * sizeRatio;
 
@@ -834,28 +1090,66 @@ namespace PlanetDiscover.Presentation.UI
             float t = Application.isPlaying ? Time.unscaledTime : 0.45f;
             Color accent = ParseBoardAccentColor(board.AccentHex, CosmicTheme.Cyan);
             Color gold = new Color(0.96f, 0.80f, 0.36f, 1f);
+            Color violet = new Color(0.72f, 0.42f, 1.0f, 1f);
+            Color teal = new Color(0.24f, 0.88f, 0.82f, 1f);
 
-            // 1. Anéis sutis de astrolábio cósmico centrados no Núcleo de Origem
+            // 1. Arquitetura celestial de astrolábio centrada no Núcleo de Origem
             Vector2 center = _astralNodeCenters.TryGetValue(board.OriginNodeId, out var oc)
                 ? oc
                 : new Vector2(rect.width * 0.5f, rect.height * 0.5f);
             float baseRadius = Mathf.Min(rect.width, rect.height) * 0.38f;
 
+            // Raios diagonais sutis ligando a Origem às 4 Pedras-Chave
+            p.lineWidth = 1.0f;
+            p.strokeColor = new Color(gold.r, gold.g, gold.b, 0.09f);
+            for (int i = 0; i < board.Nodes.Count; i++)
+            {
+                var n = board.Nodes[i];
+                if (n.Tier != AstralNodeTier.Keystone) continue;
+                if (!_astralNodeCenters.TryGetValue(n.Id, out var kc)) continue;
+                p.BeginPath(); p.MoveTo(center); p.LineTo(kc); p.Stroke();
+            }
+
             p.lineWidth = 1.15f;
             p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.14f);
-            p.BeginPath(); p.Arc(center, baseRadius * 0.58f, 0f, 360f); p.Stroke();
-            p.strokeColor = new Color(gold.r, gold.g, gold.b, 0.12f);
-            p.BeginPath(); p.Arc(center, baseRadius, 0f, 360f); p.Stroke();
+            p.BeginPath(); p.Arc(center, baseRadius * 0.46f, 0f, 360f); p.Stroke();
+            p.strokeColor = new Color(gold.r, gold.g, gold.b, 0.15f);
+            p.BeginPath(); p.Arc(center, baseRadius * 0.78f, 0f, 360f); p.Stroke();
+            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.11f);
+            p.BeginPath(); p.Arc(center, baseRadius * 1.08f, 0f, 360f); p.Stroke();
+
+            // Marcações radiais delicadas no anel celestial
+            p.lineWidth = 1.0f;
+            p.strokeColor = new Color(gold.r, gold.g, gold.b, 0.18f);
+            for (int k = 0; k < 24; k++)
+            {
+                float ang = (k * 15f) * Mathf.Deg2Rad;
+                Vector2 dir = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+                float inner = (k % 3 == 0) ? baseRadius * 0.73f : baseRadius * 0.755f;
+                p.BeginPath(); p.MoveTo(center + dir * inner); p.LineTo(center + dir * (baseRadius * 0.805f)); p.Stroke();
+            }
 
             // Arcos giratórios lentos no anel externo
-            float rotDeg = (t * 10f) % 360f;
+            float rotDeg = (t * 9f) % 360f;
             p.lineWidth = 2.0f;
-            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.24f);
+            p.strokeColor = new Color(accent.r, accent.g, accent.b, 0.25f);
             for (int k = 0; k < 4; k++)
             {
                 float a0 = rotDeg + k * 90f;
-                p.BeginPath(); p.Arc(center, baseRadius, a0, a0 + 26f); p.Stroke();
+                p.BeginPath(); p.Arc(center, baseRadius * 0.78f, a0, a0 + 28f); p.Stroke();
             }
+
+            // Cruzes sutis nos cantos da moldura do palco
+            float cOff = 18f, cLen = 10f;
+            p.lineWidth = 1.2f;
+            p.strokeColor = new Color(gold.r, gold.g, gold.b, 0.22f);
+            float rw = rect.width, rh = rect.height;
+            p.BeginPath();
+            p.MoveTo(new Vector2(cOff, cOff + cLen)); p.LineTo(new Vector2(cOff, cOff)); p.LineTo(new Vector2(cOff + cLen, cOff));
+            p.MoveTo(new Vector2(rw - cOff - cLen, cOff)); p.LineTo(new Vector2(rw - cOff, cOff)); p.LineTo(new Vector2(rw - cOff, cOff + cLen));
+            p.MoveTo(new Vector2(cOff, rh - 44f - cLen)); p.LineTo(new Vector2(cOff, rh - 44f)); p.LineTo(new Vector2(cOff + cLen, rh - 44f));
+            p.MoveTo(new Vector2(rw - cOff - cLen, rh - 44f)); p.LineTo(new Vector2(rw - cOff, rh - 44f)); p.LineTo(new Vector2(rw - cOff, rh - 44f - cLen));
+            p.Stroke();
 
             // 2. Conduítes ortogonais entre todos os pares adjacentes
             bool boardUnlocked = AstralPassiveEvaluator.IsBoardUnlocked(unit, board.BoardId);
@@ -899,13 +1193,13 @@ namespace PlanetDiscover.Presentation.UI
                 else
                 {
                     // Conduíte dormente
-                    p.lineWidth = 1.6f;
-                    p.strokeColor = new Color(0.36f, 0.48f, 0.66f, 0.24f);
+                    p.lineWidth = 1.8f;
+                    p.strokeColor = new Color(0.36f, 0.50f, 0.70f, 0.28f);
                     p.BeginPath(); p.MoveTo(p1); p.LineTo(p2); p.Stroke();
                 }
             }
 
-            // 3. Halos de estado atrás dos nós (ativo, fronteira comprável, selecionado, recém-ativado)
+            // 3. Auras épicas de tier + halos de estado atrás dos nós
             for (int i = 0; i < board.Nodes.Count; i++)
             {
                 var node = board.Nodes[i];
@@ -916,6 +1210,56 @@ namespace PlanetDiscover.Presentation.UI
                 bool isActive = AstralPassiveEvaluator.IsNodeActive(unit, node.Id);
                 bool canUnlock = !isActive && AstralPassiveEvaluator.CanUnlockNode(unit, node.Id, out _);
                 bool isSelected = string.Equals(node.Id, _astralSelectedNodeId, StringComparison.OrdinalIgnoreCase);
+
+                // Auras assinatura etéreas para Épico, Pedra-Chave e Origem (glow em 3 camadas suaves, sem disco duro!)
+                if (node.Tier == AstralNodeTier.Epic)
+                {
+                    float eb = 0.70f + 0.30f * Mathf.Sin(t * 2.4f + i * 0.9f);
+                    float ea = (isActive ? 0.11f : 0.055f) * eb;
+                    p.fillColor = new Color(violet.r, violet.g, violet.b, ea * 0.45f);
+                    p.BeginPath(); p.Arc(c, r * 1.18f, 0f, 360f); p.Fill();
+                    p.fillColor = new Color(violet.r, violet.g, violet.b, ea * 0.85f);
+                    p.BeginPath(); p.Arc(c, r * 0.96f, 0f, 360f); p.Fill();
+                    p.fillColor = new Color(violet.r, violet.g, violet.b, ea * 1.15f);
+                    p.BeginPath(); p.Arc(c, r * 0.74f, 0f, 360f); p.Fill();
+                    float eRot = (t * 14f + i * 60f) % 360f;
+                    p.lineWidth = 1.1f;
+                    p.strokeColor = new Color(violet.r, violet.g, violet.b, (isActive ? 0.48f : 0.24f) * eb);
+                    p.BeginPath(); p.Arc(c, r * 1.02f, eRot, eRot + 24f); p.Stroke();
+                    p.BeginPath(); p.Arc(c, r * 1.02f, eRot + 180f, eRot + 204f); p.Stroke();
+                }
+                else if (node.Tier == AstralNodeTier.Keystone)
+                {
+                    float kb = 0.74f + 0.26f * Mathf.Sin(t * 2.8f + i * 1.1f);
+                    float ka = (isActive ? 0.13f : 0.07f) * kb;
+                    p.fillColor = new Color(gold.r, gold.g * 0.78f, 0.20f, ka * 0.42f);
+                    p.BeginPath(); p.Arc(c, r * 1.24f, 0f, 360f); p.Fill();
+                    p.fillColor = new Color(gold.r, gold.g * 0.85f, 0.26f, ka * 0.80f);
+                    p.BeginPath(); p.Arc(c, r * 1.00f, 0f, 360f); p.Fill();
+                    p.fillColor = new Color(1f, 0.90f, 0.52f, ka * 1.10f);
+                    p.BeginPath(); p.Arc(c, r * 0.76f, 0f, 360f); p.Fill();
+                    float kRot = (t * 20f + i * 45f) % 360f;
+                    p.lineWidth = 1.25f;
+                    p.strokeColor = new Color(gold.r, gold.g, gold.b, (isActive ? 0.58f : 0.28f) * kb);
+                    p.BeginPath(); p.Arc(c, r * 1.08f, kRot, kRot + 34f); p.Stroke();
+                    p.BeginPath(); p.Arc(c, r * 1.08f, kRot + 180f, kRot + 214f); p.Stroke();
+                }
+                else if (node.Tier == AstralNodeTier.Origin)
+                {
+                    float ob = 0.76f + 0.24f * Mathf.Sin(t * 2.1f);
+                    float oa = (isActive ? 0.13f : 0.065f) * ob;
+                    p.fillColor = new Color(teal.r, teal.g, teal.b, oa * 0.42f);
+                    p.BeginPath(); p.Arc(c, r * 1.22f, 0f, 360f); p.Fill();
+                    p.fillColor = new Color(teal.r, teal.g, teal.b, oa * 0.82f);
+                    p.BeginPath(); p.Arc(c, r * 0.98f, 0f, 360f); p.Fill();
+                    p.fillColor = new Color(gold.r, gold.g, gold.b, oa * 0.75f);
+                    p.BeginPath(); p.Arc(c, r * 0.74f, 0f, 360f); p.Fill();
+                    float oRot = (-t * 16f) % 360f;
+                    p.lineWidth = 1.4f;
+                    p.strokeColor = new Color(gold.r, gold.g, gold.b, (isActive ? 0.64f : 0.36f) * ob);
+                    p.BeginPath(); p.Arc(c, r * 1.07f, oRot, oRot + 58f); p.Stroke();
+                    p.BeginPath(); p.Arc(c, r * 1.07f, oRot + 180f, oRot + 238f); p.Stroke();
+                }
 
                 if (isActive)
                 {
@@ -1306,12 +1650,26 @@ namespace PlanetDiscover.Presentation.UI
             if (_astralHoverTooltip == null || _astralBoardStage == null || node == null) return;
             _astralHoverTooltip.Clear();
 
+            var header = new VisualElement();
+            header.AddToClassList("pd-astral-tip-header");
+
+            var thumb = new VisualElement { pickingMode = PickingMode.Ignore };
+            thumb.AddToClassList("pd-astral-tip-thumb");
+            var sockTex = LoadAstralPassivesArt(GetNodeSocketResource(node.Tier));
+            if (sockTex != null) thumb.style.backgroundImage = new StyleBackground(sockTex);
+            thumb.Add(BuildAstralNodeIconElement(node, board, isActive: true, canUnlock: true, isAdjacent: true));
+            header.Add(thumb);
+
+            var headerMeta = new VisualElement();
+            headerMeta.AddToClassList("pd-astral-tip-header-meta");
+
             var title = new Label(GetNodeTitle(node));
             title.AddToClassList("pd-astral-tip-title");
-            _astralHoverTooltip.Add(title);
+            headerMeta.Add(title);
 
             var pills = new VisualElement();
             pills.AddToClassList("pd-astral-tip-pills");
+            pills.style.marginBottom = 0;
 
             var tierPill = new Label(GetTierLabel(node.Tier));
             tierPill.AddToClassList("pd-astral-pill");
@@ -1332,7 +1690,9 @@ namespace PlanetDiscover.Presentation.UI
                 cdPill.AddToClassList("is-gold");
                 pills.Add(cdPill);
             }
-            _astralHoverTooltip.Add(pills);
+            headerMeta.Add(pills);
+            header.Add(headerMeta);
+            _astralHoverTooltip.Add(header);
 
             string statsText = AstralPassiveEvaluator.FormatNodeStatLines(node, IsAstralPortuguese);
             if (!string.IsNullOrEmpty(statsText))
@@ -1379,7 +1739,7 @@ namespace PlanetDiscover.Presentation.UI
                 : new Vector2(stageW * 0.5f, stageH * 0.5f);
             float sz = _astralNodeSizes.TryGetValue(node.Id, out var s) ? s : 52f;
 
-            const float tipW = 276f;
+            const float tipW = 286f;
             const float tipEstH = 190f;
             float left = center.x + sz * 0.5f + 12f;
             if (left + tipW > stageW - 10f)
@@ -1443,7 +1803,8 @@ namespace PlanetDiscover.Presentation.UI
             scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             var content = scroll.contentContainer;
             content.style.flexDirection = FlexDirection.Column;
-            content.style.paddingRight = 4;
+            content.style.paddingRight = 6;
+            content.style.paddingBottom = 10;
 
             var selectedNode = AstralPassiveCatalog.GetNode(_astralSelectedNodeId) ??
                                AstralPassiveCatalog.GetNode(board.OriginNodeId);
@@ -1471,22 +1832,23 @@ namespace PlanetDiscover.Presentation.UI
             bool isActive = AstralPassiveEvaluator.IsNodeActive(unit, node.Id);
             bool canUnlock = !isActive && AstralPassiveEvaluator.CanUnlockNode(unit, node.Id, out _);
             bool boardUnlocked = AstralPassiveEvaluator.IsBoardUnlocked(unit, board.BoardId);
-            Color accent = ParseBoardAccentColor(board.AccentHex, CosmicTheme.Cyan);
 
-            // Emblema ampliado 96x96 do nó selecionado
+            // Emblema ampliado 94x94 do nó selecionado com aura do tier + ícone pintado intuitivo
             var emblemStage = new VisualElement();
             emblemStage.AddToClassList("pd-astral-emblem-stage");
+
+            var emblemAura = new VisualElement { pickingMode = PickingMode.Ignore };
+            emblemAura.AddToClassList("pd-astral-emblem-aura");
+            string auraClass = GetTierAuraClass(node.Tier);
+            if (!string.IsNullOrEmpty(auraClass)) emblemAura.AddToClassList(auraClass);
+            emblemStage.Add(emblemAura);
 
             var emblemFrame = new VisualElement { pickingMode = PickingMode.Ignore };
             emblemFrame.AddToClassList("pd-astral-emblem-frame");
             var sockTex = LoadAstralPassivesArt(GetNodeSocketResource(node.Tier));
             if (sockTex != null) emblemFrame.style.backgroundImage = new StyleBackground(sockTex);
 
-            var emblemGlyph = new VisualElement { pickingMode = PickingMode.Ignore };
-            emblemGlyph.AddToClassList("pd-astral-node-glyph");
-            emblemGlyph.generateVisualContent += ctx =>
-                PaintAstralArchetypeGlyph(ctx, emblemGlyph.contentRect, node.Archetype, node.Tier, isActive, canUnlock || !isActive, accent);
-            emblemFrame.Add(emblemGlyph);
+            emblemFrame.Add(BuildAstralNodeIconElement(node, board, isActive: true, canUnlock: canUnlock, isAdjacent: true));
             emblemStage.Add(emblemFrame);
             content.Add(emblemStage);
 
@@ -1837,19 +2199,36 @@ namespace PlanetDiscover.Presentation.UI
             var row = new VisualElement();
             row.AddToClassList("pd-astral-actions-row");
 
-            // Botão ↻ Redefinir Tabuleiro Atual (devolve 100% dos Pontos Astrais do tabuleiro)
+            bool boardUnlocked = AstralPassiveEvaluator.IsBoardUnlocked(unit, board.BoardId);
+            int investedInBoard = AstralPassiveEvaluator.GetActiveNodeCountInBoard(unit, board.BoardId);
+            bool hasResettablePoints = investedInBoard > 1;
+
+            // Botão RESET responsivo com ícone vetorial Painter2D (sem estouro de texto e zero glifo tofu)
             var resetBtn = new Button(() => ResetActiveAstralBoard())
             {
                 name = "astral_reset_board_btn",
-                text = LocAstral("RESET", "RESET"),
+                text = "",
                 tooltip = LocAstral(
                     $"Redefinir todos os nós de {GetBoardShortName(board)} e recuperar 100% dos pontos gastos",
                     $"Reset all nodes in {GetBoardShortName(board)} and refund 100% of spent points")
             };
             resetBtn.AddToClassList("pd-astral-reset-btn");
+            if (!hasResettablePoints) resetBtn.AddToClassList("is-empty");
+
+            var resetIcon = new VisualElement { pickingMode = PickingMode.Ignore };
+            resetIcon.AddToClassList("pd-astral-btn-icon");
+            Color resetInk = hasResettablePoints
+                ? new Color(0.99f, 0.78f, 0.78f, 1f)
+                : new Color(0.58f, 0.65f, 0.75f, 0.85f);
+            resetIcon.generateVisualContent += ctx => PaintResetArrowIcon(ctx.painter2D, resetIcon.contentRect, resetInk);
+            resetBtn.Add(resetIcon);
+
+            var resetLbl = new Label(LocAstral("RESET", "RESET")) { pickingMode = PickingMode.Ignore };
+            resetLbl.AddToClassList("pd-astral-btn-label");
+            resetBtn.Add(resetLbl);
             row.Add(resetBtn);
 
-            // Botão primário contextual ([F] Ativar Nó / Desativar Nó / Estado)
+            // Botão primário contextual ([F] Ativar Nó / Desativar Nó / Bloqueado com cadeado PNG)
             bool isActive = selectedNode != null && AstralPassiveEvaluator.IsNodeActive(unit, selectedNode.Id);
             AstralUnlockFailureReason failReason = AstralUnlockFailureReason.None;
             bool canUnlock = selectedNode != null && !isActive && AstralPassiveEvaluator.CanUnlockNode(unit, selectedNode.Id, out failReason);
@@ -1858,6 +2237,7 @@ namespace PlanetDiscover.Presentation.UI
             string primaryText;
             Action primaryAction;
             string primaryVariantClass = "";
+            bool showLockIcon = false;
 
             if (selectedNode == null)
             {
@@ -1890,42 +2270,67 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     if (selectedNode.Tier != AstralNodeTier.Origin)
                         SetAstralToast(LocAstral(
-                            "Desative os nós externos primeiro ou use para redefinir o tabuleiro.",
-                            "Refund outer nodes first or press to reset this board."), isError: true);
+                            "Desative os nós externos primeiro ou use RESET para redefinir o tabuleiro.",
+                            "Refund outer nodes first or use RESET to clear this board."), isError: true);
                 };
                 primaryVariantClass = "is-disabled";
             }
             else
             {
-                primaryText = failReason switch
+                if (failReason == AstralUnlockFailureReason.BoardLevelLocked)
                 {
-                    AstralUnlockFailureReason.BoardLevelLocked => LocAstral($"Requer Nv. {board.RequiredLevel}", $"Requires Lv. {board.RequiredLevel}"),
-                    AstralUnlockFailureReason.InsufficientAstralPoints => LocAstral($"Faltam Pontos ({selectedNode.PointCost} pt)", $"Need {selectedNode.PointCost} pt"),
-                    _ => LocAstral("Conecte um Nó Adjacente", "Link Adjacent Node")
-                };
+                    primaryText = LocAstral($"Requer Nv. {board.RequiredLevel}", $"Requires Lv. {board.RequiredLevel}");
+                    primaryVariantClass = "is-level-locked";
+                    showLockIcon = true;
+                }
+                else if (failReason == AstralUnlockFailureReason.InsufficientAstralPoints)
+                {
+                    primaryText = LocAstral($"Faltam Pontos ({selectedNode.PointCost} pt)", $"Need {selectedNode.PointCost} pt");
+                    primaryVariantClass = "is-disabled";
+                }
+                else
+                {
+                    primaryText = LocAstral("Conecte um Nó Adjacente", "Link Adjacent Node");
+                    primaryVariantClass = "is-disabled";
+                }
                 primaryAction = () => TryUnlockSelectedAstralNode();
-                primaryVariantClass = "is-disabled";
             }
 
             var primaryBtn = new Button(primaryAction)
             {
                 name = "astral_primary_action_btn",
-                text = primaryText
+                text = ""
             };
             primaryBtn.AddToClassList("pd-astral-primary-btn");
             if (!string.IsNullOrEmpty(primaryVariantClass))
                 primaryBtn.AddToClassList(primaryVariantClass);
+
+            if (showLockIcon)
+            {
+                var lockImg = new VisualElement { pickingMode = PickingMode.Ignore };
+                lockImg.AddToClassList("pd-astral-btn-icon");
+                var lockTex = LoadAstralPassivesArt(PassivesBoardLockedIconResource);
+                if (lockTex != null) lockImg.style.backgroundImage = new StyleBackground(lockTex);
+                primaryBtn.Add(lockImg);
+            }
+
+            var primaryLbl = new Label(primaryText) { pickingMode = PickingMode.Ignore };
+            primaryLbl.AddToClassList("pd-astral-primary-label");
+            primaryBtn.Add(primaryLbl);
             row.Add(primaryBtn);
 
             footer.Add(row);
 
-            // Botão secundário: Ativar Disponíveis (expande nós adjacentes em ondas enquanto houver pontos)
+            // Botão secundário: Ativar Disponíveis (visual discreto quando o tabuleiro estiver bloqueado ou sem pontos)
+            int availPts = AstralPassiveEvaluator.GetAvailablePoints(unit);
             var unlockAllBtn = new Button(() => TryUnlockAllAffordableInActiveBoard())
             {
                 name = "astral_unlock_all_btn",
                 text = LocAstral("✦ Ativar Nós Disponíveis no Tabuleiro", "✦ Activate Available Board Nodes")
             };
             unlockAllBtn.AddToClassList("pd-astral-secondary-btn");
+            if (!boardUnlocked || availPts <= 0)
+                unlockAllBtn.AddToClassList("is-locked");
             footer.Add(unlockAllBtn);
 
             // Toast inline
@@ -1943,6 +2348,35 @@ namespace PlanetDiscover.Presentation.UI
             footer.Add(_astralToastLabel);
 
             return footer;
+        }
+
+        private static void PaintResetArrowIcon(Painter2D p, Rect r, Color col)
+        {
+            if (p == null || r.width < 6f || r.height < 6f) return;
+            Vector2 c = r.center;
+            float rad = Mathf.Min(r.width, r.height) * 0.37f;
+            p.strokeColor = col;
+            p.fillColor = col;
+            p.lineWidth = 1.6f;
+            p.lineCap = LineCap.Round;
+            p.lineJoin = LineJoin.Round;
+
+            // Arco aberto no topo-esquerdo formando seta circular nítida
+            p.BeginPath();
+            p.Arc(c, rad, -145f, 155f);
+            p.Stroke();
+
+            // Ponta triangular da seta alinhada exatamente à tangente no início do arco (-145°)
+            float tipAng = -145f * Mathf.Deg2Rad;
+            Vector2 dir = new Vector2(Mathf.Cos(tipAng), Mathf.Sin(tipAng));
+            Vector2 fwd = new Vector2(dir.y, -dir.x); // tangente anti-horária (saída do arco)
+            Vector2 tip = c + dir * rad;
+            p.BeginPath();
+            p.MoveTo(tip + fwd * 1.6f);
+            p.LineTo(tip - fwd * 3.0f + dir * 2.6f);
+            p.LineTo(tip - fwd * 3.0f - dir * 2.6f);
+            p.ClosePath();
+            p.Fill();
         }
     }
 }

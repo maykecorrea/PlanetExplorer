@@ -190,11 +190,13 @@ namespace PlanetDiscover.Core.Story
 
             // =========================================================================
             // ZONA 1 — ENTRADA LESTE & CORREDOR ANU INICIAL (gx 160..176, gy 28..42)
-            // Composição limpa e legível: portal monumental, marco de piso e pilares alinhados ao perímetro.
+            // Composição limpa: sem portal falso no meio do corredor (a entrada real já tem arco + aura neon).
             // =========================================================================
             const KharDunCenarioCEpicZone Z1 = KharDunCenarioCEpicZone.EntryTunnel;
-            Add("Z1_Arch_CosmicEntry", Z1, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.OverheadArch,
-                "Models/AureaNexo/Architecture/door_cosmic_portal_arch", 169.5f, 32.5f, 90f, 7.2f, -0.10f);
+            Add("Z1_Basalt_EntryN", Z1, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/KharDun/prop_basalt_columns", 167.2f, 29.8f, 15f, 3.8f, -0.10f);
+            Add("Z1_Stalagmite_EntryS", Z1, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/KharDun/prop_stalagmite_a", 167.2f, 36.2f, -35f, 3.2f, -0.08f);
             Add("Z1_Pillar_RuinedEastA", Z1, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/pilar_anu_quebrado", 163.4f, 29.2f, 25f, 3.4f);
             Add("Z1_Pillar_RuinedEastB", Z1, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
@@ -209,11 +211,8 @@ namespace PlanetDiscover.Core.Story
             // =========================================================================
             // ZONA 2 — CIDADE DO KOOR: REFÚGIO SUBTERRÂNEO & OFICINA DO ANÃO (CLEAN AAA)
             // (gx 147..166, gy 40..53 — Merchant 157,47 | Checkpoint 162,45 | Shelter 152,50)
-            // Zero construções escuras/bugadas ou entulho aleatório: hierarquia limpa entre
-            // Oficina/Forja do Anão (foco quente), Praça da Fonte (foco frio) e corredores amplos.
             // =========================================================================
             const KharDunCenarioCEpicZone Z2 = KharDunCenarioCEpicZone.CidadeDoKoor;
-            // Oficina & Forja do Anão (ponto focal central, sem obstruir a aproximação ao NPC em 157,47)
             Add("Z2_Dwarf_MerchantCounter", Z2, KharDunCenarioCAssetLibrary.ShipOrHangar, KharDunCenarioCPropRole.CityLandmark,
                 "Models/Ship/prop_dwarf_merchant_counter", 157.0f, 44.6f, 180f, 1.30f);
             Add("Z2_Dwarf_BlacksmithAnvil", Z2, KharDunCenarioCAssetLibrary.ShipOrHangar, KharDunCenarioCPropRole.CityLandmark,
@@ -222,11 +221,13 @@ namespace PlanetDiscover.Core.Story
                 "Models/Props/ore_pile_unit", 154.0f, 52.4f, 45f, 1.00f);
             Add("Z2_City_StarFloorInlay", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.FloorInlay,
                 "Models/AureaNexo/Architecture/arch_floor_star_inlay", 157.0f, 48.6f, 0f, 0.14f, 0.01f);
-            // Praça da Fonte & Portão Oeste (silhueta limpa e leitura clara das rotas)
             Add("Z2_City_CrystalFountain", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
                 "Models/AureaNexo/Props/prop_district_crystal_fountain", 150.2f, 46.8f, 0f, 2.70f);
-            Add("Z2_City_VaultGateWest", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.OverheadArch,
-                "Models/AureaNexo/Architecture/arch_bridge_vault_gate", 147.2f, 46.0f, 90f, 5.8f, -0.10f);
+            // Saída oeste da Cidade do Koor emoldurada por 2 colunas limpas (sem bloco de túnel solto!)
+            Add("Z2_City_WestExitPillarN", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 147.8f, 42.6f, 0f, 4.6f);
+            Add("Z2_City_WestExitPillarS", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 147.8f, 49.4f, 0f, 4.6f);
             // Iluminação arquitetônica simétrica nas bordas da praça
             Add("Z2_City_LampNorthGate", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
                 "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 162.8f, 40.6f, 0f, 3.30f);
@@ -234,7 +235,6 @@ namespace PlanetDiscover.Core.Story
                 "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 156.6f, 52.5f, 180f, 3.30f);
             Add("Z2_City_LampFountainSide", Z2, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
                 "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 151.4f, 43.2f, 90f, 3.20f);
-            // Nicho cristalino intencional no canto leste + margem sutil da fonte
             Add("Z2_Supply_AmberCrystalForge", Z2, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/Stage01Props/prop_orange_crystal_01", 166.0f, 43.2f, 30f, 1.90f, -0.06f, "amber");
             Add("Z2_LagoonMush_KoorSW", Z2, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
@@ -243,27 +243,22 @@ namespace PlanetDiscover.Core.Story
                 "Models/Stage01Props/prop_mushroom_bio_02", 152.3f, 44.9f, -55f, 0.90f, -0.04f, "cyan");
 
             // =========================================================================
-            // ZONA 3 — LOOPS E1..E5 & SALÃO DOS ECOS (RUÍNAS ANU AFUNDADAS, gx 121..160)
+            // ZONA 3 — LOOPS E1..E5 & SALÃO DOS ECOS (LIMPO & NATURAL, gx 121..160)
+            // Removidos os 3 arcos caixotes flutuando na água/corredor e os 4 arcobotantes góticos fora de contexto.
             // =========================================================================
             const KharDunCenarioCEpicZone Z3 = KharDunCenarioCEpicZone.LoopsAndEchoHall;
-            Add("Z3_Arch_GeneralGateTemple", Z3, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.OverheadArch,
-                "Models/VaelMora/Map/vm_temple_arch", 136.0f, 32.0f, 90f, 6.8f, -0.10f);
-            Add("Z3_Arch_EchoHallNorth", Z3, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.OverheadArch,
-                "Models/VaelMora/Map/vm_temple_arch", 126.5f, 24.0f, 0f, 6.6f, -0.10f);
-            Add("Z3_Arch_EchoHallSouth", Z3, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.OverheadArch,
-                "Models/VaelMora/Map/vm_temple_arch", 126.5f, 49.0f, 0f, 6.6f, -0.10f);
-            Add("Z3_Buttress_EchoWestN", Z3, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Architecture/arch_flying_buttress", 121.8f, 28.2f, 90f, 6.2f, -0.12f);
-            Add("Z3_Buttress_EchoWestS", Z3, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Architecture/arch_flying_buttress", 121.8f, 44.2f, 90f, 6.2f, -0.12f);
-            Add("Z3_Buttress_EchoEastN", Z3, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Architecture/arch_flying_buttress", 134.8f, 26.8f, -90f, 6.0f, -0.12f);
-            Add("Z3_Buttress_EchoEastS", Z3, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Architecture/arch_flying_buttress", 134.8f, 46.2f, -90f, 6.0f, -0.12f);
+            Add("Z3_Basalt_EchoWestN", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/KharDun/prop_basalt_columns", 121.6f, 26.8f, 15f, 4.8f, -0.12f);
+            Add("Z3_Basalt_EchoWestS", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/KharDun/prop_basalt_columns", 121.6f, 45.2f, -20f, 4.8f, -0.12f);
+            Add("Z3_Stalagmite_EchoEastN", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/KharDun/prop_stalagmite_b", 134.8f, 26.2f, 45f, 4.2f, -0.10f);
+            Add("Z3_RockCluster_EchoEastS", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/KharDun/prop_rock_cluster", 134.8f, 46.8f, -35f, 2.3f, -0.08f);
             Add("Z3_SwordRock_GateGuardA", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/KharDun/prop_sword_rock_a", 140.2f, 28.4f, 130f, 3.8f);
             Add("Z3_SwordRock_EchoHallB", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/prop_sword_rock_b", 123.0f, 34.5f, 45f, 4.1f);
+                "Models/KharDun/prop_sword_rock_b", 122.4f, 31.0f, 45f, 4.1f);
             Add("Z3_Pillar_BrokenLoopNorth", Z3, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/pilar_anu_quebrado", 150.5f, 24.4f, 70f, 3.4f);
             Add("Z3_MetalVein_NorthChest", Z3, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
@@ -277,21 +272,24 @@ namespace PlanetDiscover.Core.Story
             Add("Z3_CaveFlora_EchoBasinS", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WaterMargin,
                 "Models/KharDun/prop_cave_flora", 129.2f, 52.8f, -65f, 1.25f);
             Add("Z3_LightPillar_EchoCenterN", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/cavern_light_pillar_4sides", 132.5f, 30.2f, 0f, 3.6f);
+                "Models/KharDun/cavern_light_pillar_4sides", 131.6f, 29.8f, 0f, 3.6f);
             Add("Z3_LightPillar_EchoCenterS", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/cavern_light_pillar_4sides", 132.5f, 42.2f, 0f, 3.6f);
+                "Models/KharDun/cavern_light_pillar_4sides", 131.6f, 42.2f, 0f, 3.6f);
 
             // =========================================================================
-            // ZONA 4 — GALERIAS DAS ÁGUAS SUBTERRÂNEAS (AQUEDUTO IMPERIAL, gx 72..120)
+            // ZONA 4 — GALERIAS DAS ÁGUAS SUBTERRÂNEAS (AQUEDUTO LIMPO, gx 72..120)
+            // Removidas: porta gótica fechada sem colisão/abertura, ponte aérea, bloco de túnel e nichos soltos.
             // =========================================================================
             const KharDunCenarioCEpicZone Z4 = KharDunCenarioCEpicZone.SubterraneanWaters;
-            // Grande Portal Gótico de Entrada para as Galerias Alagadas
-            Add("Z4_Arch_GothicWatersGate", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.OverheadArch,
-                "Models/AureaNexo/Architecture/door_gothic_arched_portal", 118.0f, 36.0f, 90f, 8.2f, -0.12f);
-            Add("Z4_Arch_NorthPassageBridge", Z4, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.OverheadArch,
-                "Models/VaelMora/Map/vm_broken_bridge", 116.5f, 20.5f, 90f, 5.2f, -0.10f);
-            Add("Z4_Arch_SouthPassageVault", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.OverheadArch,
-                "Models/AureaNexo/Architecture/arch_bridge_vault_gate", 116.5f, 52.0f, 90f, 6.4f, -0.10f);
+            // Entrada das Galerias Alagadas emoldurada por 2 colunas coríntias abertas (passagem 100% livre!)
+            Add("Z4_GatePillar_WatersN", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 117.6f, 32.6f, 0f, 5.2f);
+            Add("Z4_GatePillar_WatersS", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 117.6f, 39.4f, 0f, 5.2f);
+            Add("Z4_Stalagmite_NorthPassN", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/KharDun/prop_stalagmite_a", 116.5f, 17.6f, 25f, 3.6f, -0.08f);
+            Add("Z4_Basalt_SouthPassS", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/KharDun/prop_basalt_columns", 116.5f, 54.4f, -15f, 4.2f, -0.10f);
             // Dutos & Desaguadouros de Aqueduto embutidos nas paredes sobre as piscinas naturais!
             Add("Z4_Aqueduct_OutfallCenterNW", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/AureaNexo/Architecture/arch_duct_outfall_wall", 93.0f, 27.2f, 180f, 4.8f, -0.10f);
@@ -301,17 +299,17 @@ namespace PlanetDiscover.Core.Story
                 "Models/AureaNexo/Architecture/arch_duct_pipes_wall", 91.0f, 8.2f, 180f, 4.6f, -0.10f);
             Add("Z4_Aqueduct_PipesSouthLake", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/AureaNexo/Architecture/arch_duct_pipes_wall", 91.0f, 64.8f, 0f, 4.6f, -0.10f);
-            // Ilha Central do Salão das Águas: Monumento Astrolábio Soberano + 4 Colunas Coríntias!
+            // Ilha Central do Salão das Águas: Monumento Astrolábio + 4 Colunas Coríntias simétricas em piso SECO!
             Add("Z4_Monument_SovereignAstrolabe", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CityLandmark,
                 "Models/AureaNexo/Tech/tech_sovereign_astrolabe_monument", 97.6f, 38.4f, 0f, 4.0f, -0.04f, "cyan", 10f);
             Add("Z4_Pillar_IslandNW", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 95.2f, 32.2f, 0f, 4.8f);
+                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 96.4f, 32.6f, 0f, 4.8f);
             Add("Z4_Pillar_IslandNE", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 105.8f, 32.2f, 0f, 4.8f);
+                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 105.6f, 32.6f, 0f, 4.8f);
             Add("Z4_Pillar_IslandSW", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 95.2f, 39.8f, 0f, 4.8f);
+                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 96.4f, 39.2f, 0f, 4.8f);
             Add("Z4_Pillar_IslandSE", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 105.8f, 40.4f, 0f, 4.8f);
+                "Models/AureaNexo/Architecture/arch_pillar_corinthian", 105.6f, 39.2f, 0f, 4.8f);
             Add("Z4_FloorGrate_WaterBridgeN", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.FloorInlay,
                 "Models/AureaNexo/Architecture/arch_floor_bridge_grate", 100.0f, 26.0f, 0f, 0.16f, 0.02f);
             Add("Z4_FloorGrate_WaterBridgeS", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.FloorInlay,
@@ -320,18 +318,14 @@ namespace PlanetDiscover.Core.Story
                 "Models/AureaNexo/Props/prop_crystal_lantern_cage", 112.5f, 32.0f, 0f, 2.6f);
             Add("Z4_LanternCage_WatersWest", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/AureaNexo/Props/prop_crystal_lantern_cage", 89.2f, 40.5f, 90f, 2.6f);
-            // Nichos dos Baús Profundos Norte e Sul (molduras monumentais de Vael-Mora!)
-            Add("Z4_Arch_DeepNorthChestNiche", Z4, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.OverheadArch,
-                "Models/VaelMora/arena_nicho_arco", 96.0f, 8.6f, 180f, 5.4f, -0.10f);
-            Add("Z4_Arch_DeepSouthChestNiche", Z4, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.OverheadArch,
-                "Models/VaelMora/arena_nicho_arco", 96.0f, 64.4f, 0f, 5.4f, -0.10f);
+            // Marcos cristalinos dos corredores dos Baús Profundos Norte e Sul (sem nichos flutuantes!)
             Add("Z4_CrystalPillar_DeepNorth", Z4, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/arena_pilar_cristal", 99.0f, 8.8f, 0f, 3.8f);
             Add("Z4_CrystalPillar_DeepSouth", Z4, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/arena_pilar_cristal", 93.0f, 64.2f, 0f, 3.8f);
-            // Posto de Pesquisa Subterrâneo Abandonado (Ala Norte & Ala Sul — narrativa ambiental AAA!)
+            // Posto de Pesquisa Subterrâneo encostado nas margens secas (narrativa ambiental limpa!)
             Add("Z4_Tech_AstralBeaconNorth", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Tech/tech_astral_fast_travel_beacon", 79.6f, 16.8f, 45f, 3.2f, -0.05f, "cyan", 14f);
+                "Models/AureaNexo/Tech/tech_astral_fast_travel_beacon", 79.4f, 21.8f, 45f, 3.2f, -0.05f, "cyan", 14f);
             Add("Z4_Tech_ArmillarySouth", Z4, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/AureaNexo/Tech/tech_lyceum_celestial_armillary_sphere", 111.5f, 50.4f, -30f, 3.1f, -0.05f, "cyan", 12f);
             Add("Z4_Outpost_TacticalDeskS", Z4, KharDunCenarioCAssetLibrary.ShipOrHangar, KharDunCenarioCPropRole.WallPerimeter,
@@ -413,26 +407,29 @@ namespace PlanetDiscover.Core.Story
                 "Models/VaelMora/Map/vm_debris_16", 86.2f, 22.4f, 80f, 1.65f);
 
             // =========================================================================
-            // ZONA 5 — ABISMO DOS CRISTAIS & AVENIDA DO COLOSSO (CATEDRAL SUBTERRÂNEA, gx 27..72)
+            // ZONA 5 — ABISMO DOS CRISTAIS & AVENIDA DO COLOSSO (LIMPO & ÉPICO, gx 27..72)
+            // Removidos: caixote Portão de Luz solto, vitrais fechados flutuantes, pontes em piso plano e portal falso.
             // =========================================================================
             const KharDunCenarioCEpicZone Z5 = KharDunCenarioCEpicZone.CrystalAbyssAndColossusAvenue;
-            // Portão de Luz Monumental marcando a entrada do Abismo dos Cristais
-            Add("Z5_Arch_PortalOfLight", Z5, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.OverheadArch,
-                "Models/VaelMora/portao_de_luz_arco", 72.0f, 36.0f, 90f, 8.2f, -0.12f);
-            // Câmara dos Cristais Gigantes: Arcos de Vitral Cósmico nas paredes + Obeliscos + Relíquias
-            Add("Z5_WallArch_StainedGlassN", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Architecture/door_stained_glass_arch", 57.0f, 28.2f, 180f, 6.2f, -0.10f);
-            Add("Z5_WallArch_StainedGlassS", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Architecture/door_stained_glass_arch", 57.0f, 43.8f, 0f, 6.2f, -0.10f);
+            // Entrada do Abismo dos Cristais emoldurada por 2 pilares da serpente nas margens laterais
+            Add("Z5_Gate_SerpentPillarN", Z5, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/VaelMora/Map/vm_serpent_pillar", 72.0f, 32.6f, 90f, 4.8f, -0.08f);
+            Add("Z5_Gate_SerpentPillarS", Z5, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/VaelMora/Map/vm_serpent_pillar", 72.0f, 39.4f, 90f, 4.8f, -0.08f);
+            // Câmara dos Cristais Gigantes: nichos naturais de cristal + obeliscos + instrumentos em piso seco
+            Add("Z5_Crystal_ChamberNorthWall", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/KharDun/prop_crystal_cluster", 57.0f, 28.6f, 25f, 2.8f, -0.08f, "violet");
+            Add("Z5_Crystal_ChamberSouthWall", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/KharDun/prop_crystal_cluster", 57.0f, 43.4f, -155f, 2.8f, -0.08f, "cyan");
             Add("Z5_Obelisk_CrystalChamberNE", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk", 65.8f, 29.0f, -45f, 4.4f, -0.06f, "cyan", 8f);
             Add("Z5_Obelisk_CrystalChamberSW", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk", 47.4f, 43.0f, 135f, 4.4f, -0.06f, "violet", -8f);
             Add("Z5_Tech_HoloPillarChamber", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Tech/tech_prismatic_exchange_holo_pillar", 65.8f, 42.8f, 0f, 3.6f, -0.05f, "cyan", 10f);
+                "Models/AureaNexo/Tech/tech_prismatic_exchange_holo_pillar", 66.8f, 34.0f, 0f, 3.6f, -0.05f, "cyan", 10f);
             Add("Z5_Tech_BrassTelescopeN", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Tech/tech_astral_brass_telescope", 48.2f, 29.2f, 120f, 2.8f);
-            // Galeria Cristalina Norte & Lago Subterrâneo Sul: Ruínas Monumentais da Serpente + Cristais!
+                "Models/AureaNexo/Tech/tech_astral_brass_telescope", 47.2f, 34.2f, 120f, 2.8f);
+            // Galeria Cristalina Norte & Lago Subterrâneo Sul: Ruínas da Serpente encostadas nas paredes!
             Add("Z5_SerpentArch_NorthWing", Z5, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/Map/vm_serpent_wall_arch", 50.0f, 8.4f, 180f, 5.4f, -0.10f);
             Add("Z5_SerpentBroken_NorthWing", Z5, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
@@ -447,10 +444,6 @@ namespace PlanetDiscover.Core.Story
                 "Models/VaelMora/Map/vm_prism_pedestal", 42.4f, 8.6f, 0f, 2.8f);
             Add("Z5_PrismPedestal_AbyssSouth", Z5, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/Map/vm_prism_pedestal", 47.6f, 64.4f, 180f, 2.8f);
-            Add("Z5_OrnateBridge_AbyssLink", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.OverheadArch,
-                "Models/AureaNexo/Architecture/arch_bridge_ornate", 56.0f, 25.8f, 0f, 4.6f, -0.10f);
-            Add("Z5_MarbleBridge_SouthLink", Z5, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.OverheadArch,
-                "Models/VaelMora/Map/vm_marble_bridge", 56.0f, 46.5f, 0f, 4.4f, -0.10f);
             Add("Z5_Crystal_NorthAbyss", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/KharDun/prop_crystal_cluster", 63.6f, 9.2f, 20f, 2.7f, -0.08f, "violet");
             Add("Z5_Crystal_SouthAbyss", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
@@ -498,17 +491,15 @@ namespace PlanetDiscover.Core.Story
                 "Models/KharDun/cavern_light_pillar_4sides", 42.0f, 39.8f, 0f, 3.8f);
             Add("Z5_Avenue_LampWest", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 28.5f, 32.3f, 180f, 3.7f);
-            Add("Z5_Arch_VestibuleCosmicGate", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.OverheadArch,
-                "Models/AureaNexo/Architecture/door_cosmic_portal_arch", 27.0f, 35.5f, 90f, 9.0f, -0.12f);
+            Add("Z5_Avenue_LampWestS", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
+                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 28.5f, 39.7f, 0f, 3.7f);
 
             // =========================================================================
-            // ZONA 6 — VESTÍBULO FINAL (EXATA ÁREA DA 11.png!) & CIDADELA FINAL DO BOSS
+            // ZONA 6 — VESTÍBULO FINAL & CIDADELA FINAL DO BOSS
             // (gx 3..26, gy 16..56 — Checkpoint 23,35 | Gate0 x=20,y=33..38 | Boss 11,36)
+            // Removidos: porta dupla fechada sobre a barreira do Boss e os 4 arcobotantes góticos de catedral.
             // =========================================================================
             const KharDunCenarioCEpicZone Z6 = KharDunCenarioCEpicZone.FinalBossCitadel;
-            // Vestíbulo Final (substitui os 3 pedestais feios por Portão Imperial Duplo + Sentinelas Aladas + Lanternas!)
-            Add("Z6_Vestibule_ImperialDoubleGate", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.OverheadArch,
-                "Models/AureaNexo/Architecture/door_imperial_double_gate", 20.2f, 35.5f, 90f, 8.6f, -0.12f);
             Add("Z6_Vestibule_SentinelNorth", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
                 "Models/AureaNexo/Props/prop_winged_guardian_statue", 24.4f, 30.3f, 180f, 4.1f);
             Add("Z6_Vestibule_SentinelSouth", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
@@ -525,14 +516,14 @@ namespace PlanetDiscover.Core.Story
                 "Models/KharDun/floor_inscription_tablet", 25.4f, 35.5f, 90f, 0.20f, 0.02f);
 
             // Cidadela Final do Colosso (APENAS perímetro externo — 100% da arena de luta livre!)
-            Add("Z6_Citadel_ButtressNorthW", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
-                "Models/AureaNexo/Architecture/arch_flying_buttress", 7.8f, 16.3f, 180f, 7.2f, -0.12f);
-            Add("Z6_Citadel_ButtressNorthE", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
-                "Models/AureaNexo/Architecture/arch_flying_buttress", 15.6f, 16.3f, 180f, 7.2f, -0.12f);
-            Add("Z6_Citadel_ButtressSouthW", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
-                "Models/AureaNexo/Architecture/arch_flying_buttress", 7.8f, 55.7f, 0f, 7.2f, -0.12f);
-            Add("Z6_Citadel_ButtressSouthE", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.CitadelSentinel,
-                "Models/AureaNexo/Architecture/arch_flying_buttress", 15.6f, 55.7f, 0f, 7.2f, -0.12f);
+            Add("Z6_Citadel_BasaltNorthW", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CitadelSentinel,
+                "Models/KharDun/prop_basalt_columns", 7.8f, 16.6f, 180f, 6.2f, -0.12f);
+            Add("Z6_Citadel_BasaltNorthE", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CitadelSentinel,
+                "Models/KharDun/prop_basalt_columns", 15.6f, 16.6f, 160f, 6.2f, -0.12f);
+            Add("Z6_Citadel_BasaltSouthW", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CitadelSentinel,
+                "Models/KharDun/prop_basalt_columns", 7.8f, 55.4f, 10f, 6.2f, -0.12f);
+            Add("Z6_Citadel_BasaltSouthE", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CitadelSentinel,
+                "Models/KharDun/prop_basalt_columns", 15.6f, 55.4f, -25f, 6.2f, -0.12f);
             Add("Z6_Citadel_SerpentAltarNorth", Z6, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.CitadelSentinel,
                 "Models/VaelMora/Map/vm_serpent_altar", 11.6f, 16.5f, 180f, 3.6f, -0.08f);
             Add("Z6_Citadel_SerpentAltarSouth", Z6, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.CitadelSentinel,
@@ -575,9 +566,10 @@ namespace PlanetDiscover.Core.Story
                 new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_KoorForgeAmber", Zone = KharDunCenarioCEpicZone.CidadeDoKoor, GridX = 162.8f, GridY = 45.0f, HeightAboveFloor = 4.8f, R = 1.00f, G = 0.68f, B = 0.34f, Intensity = 13.5f, Range = 26f, PulseCrystal = false },
                 new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_KoorEntryCorridor", Zone = KharDunCenarioCEpicZone.EntryTunnel, GridX = 167.5f, GridY = 34.5f, HeightAboveFloor = 5.0f, R = 0.70f, G = 0.84f, B = 1.00f, Intensity = 11.5f, Range = 24f, PulseCrystal = false },
                 // Salão dos Ecos
-                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_EchoHallCenter", Zone = KharDunCenarioCEpicZone.LoopsAndEchoHall, GridX = 128.0f, GridY = 36.0f, HeightAboveFloor = 5.4f, R = 0.56f, G = 0.78f, B = 1.00f, Intensity = 12.0f, Range = 26f, PulseCrystal = true },
+                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_EchoHallCenter", Zone = KharDunCenarioCEpicZone.LoopsAndEchoHall, GridX = 128.0f, GridY = 36.0f, HeightAboveFloor = 5.4f, R = 0.56f, G = 0.78f, B = 1.00f, Intensity = 15.5f, Range = 30f, PulseCrystal = true },
                 // Galerias das Águas Subterrâneas
-                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_WatersGateEast", Zone = KharDunCenarioCEpicZone.SubterraneanWaters, GridX = 114.0f, GridY = 36.0f, HeightAboveFloor = 5.2f, R = 0.38f, G = 0.88f, B = 1.00f, Intensity = 13.5f, Range = 28f, PulseCrystal = true },
+                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_WatersGateApproach", Zone = KharDunCenarioCEpicZone.LoopsAndEchoHall, GridX = 121.0f, GridY = 36.0f, HeightAboveFloor = 5.2f, R = 0.62f, G = 0.80f, B = 1.00f, Intensity = 12.5f, Range = 26f, PulseCrystal = false },
+                new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_WatersGateEast", Zone = KharDunCenarioCEpicZone.SubterraneanWaters, GridX = 114.0f, GridY = 36.0f, HeightAboveFloor = 5.2f, R = 0.38f, G = 0.88f, B = 1.00f, Intensity = 16.0f, Range = 30f, PulseCrystal = true },
                 new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_WatersAstrolabe", Zone = KharDunCenarioCEpicZone.SubterraneanWaters, GridX = 99.0f, GridY = 36.5f, HeightAboveFloor = 5.5f, R = 0.45f, G = 0.92f, B = 1.00f, Intensity = 14.0f, Range = 28f, PulseCrystal = true },
                 new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_WatersNorthLake", Zone = KharDunCenarioCEpicZone.SubterraneanWaters, GridX = 95.0f, GridY = 15.0f, HeightAboveFloor = 5.2f, R = 0.36f, G = 0.90f, B = 1.00f, Intensity = 13.0f, Range = 28f, PulseCrystal = true },
                 new KharDunCenarioCEpicLightSpec { Name = "Light_Epic_WatersSouthLake", Zone = KharDunCenarioCEpicZone.SubterraneanWaters, GridX = 95.0f, GridY = 57.0f, HeightAboveFloor = 5.2f, R = 0.42f, G = 0.86f, B = 1.00f, Intensity = 13.0f, Range = 28f, PulseCrystal = true },
@@ -601,6 +593,25 @@ namespace PlanetDiscover.Core.Story
             string low = resourcePath.ToLowerInvariant();
             if (low.Contains("planter")) return false; // vaso/floreira pesada de pedra tem colisão sólida!
             return low.Contains("mushroom") || low.Contains("flower") || low.Contains("cave_flora") || low.Contains("grass");
+        }
+
+        /// <summary>
+        /// True para pontes, escadas ou rampas 3D elevadas (ex.: <c>vm_marble_bridge</c>, <c>arch_bridge_ornate</c>,
+        /// <c>prop_stone_stairs</c>, <c>arch_stairs_grand</c>), excluindo grades/mosaicos planos de piso.
+        /// Nunca devem usar <see cref="KharDunCenarioCPropRole.OverheadArch"/> (que remove o deck caminhável)
+        /// nem atravessar corredores planos onde enterrariam personagens/inimigos dentro dos degraus.
+        /// </summary>
+        public static bool IsBridgeOrStairAssetPath(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return false;
+            string low = resourcePath.ToLowerInvariant();
+            if (low.Contains("floor_bridge_grate") || low.Contains("floor_grate") || low.Contains("floor_inlay"))
+                return false;
+            return low.Contains("stair")
+                || low.Contains("escada")
+                || low.Contains("ramp")
+                || low.Contains("bridge")
+                || low.Contains("crystal_steps");
         }
 
         /// <summary>
@@ -639,6 +650,13 @@ namespace PlanetDiscover.Core.Story
 
                 if (p.TargetHeightMeters <= 0.05f || p.TargetHeightMeters > 12f)
                     issues.Add($"Prop '{p.Id}' com altura fora da faixa saudável: {p.TargetHeightMeters}m");
+
+                if (IsBridgeOrStairAssetPath(p.ResourcePath) && p.Role != KharDunCenarioCPropRole.FloorInlay)
+                {
+                    issues.Add(
+                        $"Prop '{p.Id}' usa ponte/escada/rampa ('{p.ResourcePath}') com Role={p.Role} sobre piso plano do Cenário C — " +
+                        "isso cria degraus ocos sem rampa caminhável ou bloqueia o corredor enterrando personagens e inimigos.");
+                }
 
                 // Nunca coloca prop no miolo de combate da arena do Boss (x 6..16, y 25..46)
                 if (p.Role != KharDunCenarioCPropRole.OverheadArch

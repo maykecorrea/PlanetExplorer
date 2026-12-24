@@ -94,6 +94,7 @@ namespace PlanetDiscover.Presentation
             {
                 if (m == null) continue;
                 if (on) m.EnableKeyword(AlphaToCoverageKeyword); else m.DisableKeyword(AlphaToCoverageKeyword);
+                if (m.HasProperty("_AlphaToMask")) m.SetFloat("_AlphaToMask", on ? 1f : 0f);
             }
         }
 

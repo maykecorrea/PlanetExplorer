@@ -87,5 +87,46 @@ namespace PlanetDiscover.Tests.EditMode
                 HudSafeArea.ResetForTests();
             }
         }
+
+        [Test]
+        public void TutorialModalSizes_LeaveRoomForNineSliceFramePadding_WithoutOverlap()
+        {
+            // frame_tutorial_modal_aaa.png consome paddingTop=76 + paddingBottom=32 = 108px (full) e 60+26 = 86px (compact)
+            Assert.GreaterOrEqual(GameplayTutorialLayout.StepCardHeight - 108f, 440f,
+                "StepCardHeight precisa sobrar >= 440px internos para header, título, corpo, keycaps, footer e botões.");
+            Assert.GreaterOrEqual(GameplayTutorialLayout.ConfirmHeight - 86f, 210f,
+                "ConfirmHeight precisa sobrar >= 210px internos para título, corpo e 2 botões.");
+        }
+
+        [Test]
+        public void ComputePointerPlacement_HidesWhenTrappedOverCard_AndNeverOverlapsGameplaySteps()
+        {
+            // Caso extremo: cartão ocupa quase toda a viewport ao redor do alvo -> IsValid deve ser false (esconde ponteiro!)
+            Rect giantCard = new Rect(40f, 40f, 1200f, 640f);
+            Rect trappedHole = new Rect(500f, 260f, 280f, 160f);
+            var trapped = TutorialSpotlightCoach.ComputePointerPlacement(trappedHole, giantCard, 1280f, 720f);
+            Assert.IsFalse(trapped.IsValid, "Quando não há borda livre fora do cartão, o ponteiro precisa se ocultar.");
+
+            // Todos os 11 passos do tutorial em 1280×720 e 1920×1080: se o ponteiro for válido, JAMAIS sobrepõe o cartão
+            foreach (var res in new[] { (1280f, 720f), (1920f, 1080f) })
+            {
+                foreach (GameplayTutorialStep step in System.Enum.GetValues(typeof(GameplayTutorialStep)))
+                {
+                    if (step == GameplayTutorialStep.Summary) continue;
+                    bool hasSpot = GameplayTutorialOverlay.TryResolveStepSpotlight(step, res.Item1, res.Item2, 0f, out Rect target, out _);
+                    if (!hasSpot) continue;
+                    var card = GameplayTutorialLayout.ComputeCardAvoidingSpotlight(res.Item1, res.Item2, 0f, false, target, true);
+                    Rect cardTopDown = GameplayTutorialLayout.ToTopDownRect(card, res.Item2);
+                    var placement = TutorialSpotlightCoach.ComputePointerPlacement(
+                        TutorialSpotlightCoach.ExpandRect(target, 8f), cardTopDown, res.Item1, res.Item2);
+                    if (placement.IsValid)
+                    {
+                        Assert.IsFalse(
+                            placement.Bounds.Overlaps(cardTopDown),
+                            $"Ponteiro sobrepôs o cartão no passo {step} em {res.Item1}×{res.Item2}: ptr={placement.Bounds} card={cardTopDown}");
+                    }
+                }
+            }
+        }
     }
 }

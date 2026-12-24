@@ -305,11 +305,17 @@ namespace PlanetDiscover.Presentation
                 SpawnRealityDistortionCastStart(hitCenter - Vector3.up * 1.05f, flashCol, maxRadius: 3.4f, duration: 0.26f, distortionStrength: 0.055f);
         }
 
-        // Um único material compartilhado para gotas de sangue (sem vazamento de Material por golpe).
+        // Um único material compartilhado via shader transparente dedicado (sem vazamento e zero quadrados opacos!).
         private static Material _sharedSparkMaterial;
         private static Material GetSharedSparkMaterial()
         {
             if (_sharedSparkMaterial != null) return _sharedSparkMaterial;
+            var sharedLiquid = PlanetDiscover.Presentation.Vfx.EnemyBloodFluidVfxController.GetSharedLiquidStreakMaterial();
+            if (sharedLiquid != null)
+            {
+                _sharedSparkMaterial = sharedLiquid;
+                return _sharedSparkMaterial;
+            }
             var dropTex = GetSoftDropTexture();
             _sharedSparkMaterial = new Material(GetSafeParticleShader())
             {
@@ -321,6 +327,9 @@ namespace PlanetDiscover.Presentation
             if (_sharedSparkMaterial.HasProperty("_MainTex")) _sharedSparkMaterial.SetTexture("_MainTex", dropTex);
             if (_sharedSparkMaterial.HasProperty("_Surface")) _sharedSparkMaterial.SetFloat("_Surface", 1f);
             if (_sharedSparkMaterial.HasProperty("_ZWrite")) _sharedSparkMaterial.SetInt("_ZWrite", 0);
+            _sharedSparkMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            _sharedSparkMaterial.SetOverrideTag("RenderType", "Transparent");
+            _sharedSparkMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 20;
             return _sharedSparkMaterial;
         }
 
@@ -360,11 +369,15 @@ namespace PlanetDiscover.Presentation
 
             var psr = go.GetComponent<ParticleSystemRenderer>();
             psr.renderMode = ParticleSystemRenderMode.Stretch;
-            psr.velocityScale = 0.08f;
+            psr.velocityScale = 0.06f;
             psr.lengthScale = 2.0f;
+            psr.minParticleSize = 0.002f;
+            psr.maxParticleSize = 0.22f;
             psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             psr.receiveShadows = false;
-            psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(1) ?? GetSharedSparkMaterial();
+            psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(1)
+                              ?? PlanetDiscover.Presentation.Vfx.EnemyBloodFluidVfxController.GetSharedAdditiveSparkMaterial()
+                              ?? GetSharedSparkMaterial();
 
             ps.Play();
             if (!Application.isPlaying) VfxPool.Release(pooled);
@@ -375,7 +388,7 @@ namespace PlanetDiscover.Presentation
             TotalBloodBurstsSpawned++;
             // VfxPool: sem Instantiate/Destroy por golpe; volta ao pool quando o sistema para.
             var pooled = VfxPool.Acquire("visceral_blood", () => new GameObject("VisceralBloodBurst", typeof(ParticleSystem)));
-            pooled.SetSafetyLifetime(1.1f);
+            pooled.SetSafetyLifetime(1.0f);
             var go = pooled.gameObject;
             go.transform.position = pos;
             var ps = go.GetComponent<ParticleSystem>();
@@ -383,39 +396,48 @@ namespace PlanetDiscover.Presentation
             var main = ps.main;
             main.loop = false;
             main.playOnAwake = true;
-            main.duration = 0.60f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.52f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(3.6f * intensity, 8.8f * intensity);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.36f);
-            main.gravityModifier = 1.65f;
-            Color darkBlood = new Color(bloodCol.r * 0.36f, bloodCol.g * 0.36f, bloodCol.b * 0.36f, 0.92f);
+            main.duration = 0.55f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.22f, 0.44f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3.4f * intensity, 7.6f * intensity);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.068f, 0.148f);
+            main.gravityModifier = 1.85f;
+            Color darkBlood = new Color(bloodCol.r * 0.42f, bloodCol.g * 0.42f, bloodCol.b * 0.42f, 0.96f);
             main.startColor = new ParticleSystem.MinMaxGradient(bloodCol, darkBlood);
-            main.maxParticles = 42;
+            main.maxParticles = 32;
             main.stopAction = ParticleSystemStopAction.Callback;
 
             var em = ps.emission;
             em.rateOverTime = 0f;
             em.burstCount = 1;
-            em.SetBurst(0, new ParticleSystem.Burst(0f, (short)VfxQuality.Count(Mathf.RoundToInt(22 * intensity))));
+            em.SetBurst(0, new ParticleSystem.Burst(0f, (short)VfxQuality.Count(Mathf.RoundToInt(18 * intensity))));
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 52f;
-            shape.radius = 0.16f;
-            go.transform.rotation = Quaternion.LookRotation((dir + Vector3.up * 0.35f).normalized, Vector3.up);
+            shape.angle = 40f;
+            shape.radius = 0.14f;
+            go.transform.rotation = Quaternion.LookRotation((dir + Vector3.up * 0.32f).normalized, Vector3.up);
+
+            var sizeLife = ps.sizeOverLifetime;
+            sizeLife.enabled = true;
+            sizeLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.85f),
+                new Keyframe(0.22f, 1.05f),
+                new Keyframe(1f, 0.32f)));
 
             var colLife = ps.colorOverLifetime;
             colLife.enabled = true;
             var grad = new Gradient();
             grad.SetKeys(
                 new[] { new GradientColorKey(bloodCol, 0f), new GradientColorKey(darkBlood, 1f) },
-                new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.85f, 0.55f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.88f, 0.62f), new GradientAlphaKey(0f, 1f) });
             colLife.color = new ParticleSystem.MinMaxGradient(grad);
 
             var psr = go.GetComponent<ParticleSystemRenderer>();
             psr.renderMode = ParticleSystemRenderMode.Stretch;
-            psr.velocityScale = 0.08f;
-            psr.lengthScale = 1.9f;
+            psr.velocityScale = 0.042f;
+            psr.lengthScale = 1.95f;
+            psr.minParticleSize = 0.002f;
+            psr.maxParticleSize = 0.26f;
             psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             psr.receiveShadows = false;
             psr.sharedMaterial = GetSharedSparkMaterial();

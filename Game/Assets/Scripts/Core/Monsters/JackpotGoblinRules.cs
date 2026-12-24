@@ -24,8 +24,9 @@ namespace PlanetDiscover.Core.Monsters
     /// Regras puras (sem Unity) do Monstro Jackpot ("Coletor Dourado" — inspirado no Treasure Goblin de Diablo III/IV):
     /// - Aparece aleatoriamente em mapas jogáveis (chance baixa + cooldown global mínimo entre aparições);
     /// - Estritamente proibido no modo Batalha de Esquadrões / base Terra Nova e na nave (ponte, hangar, voo espacial);
-    /// - Sai de um portal dourado, fica parado até apanhar ou o herói se aproximar, nunca ataca e foge inteligentemente;
-    /// - Timer de 60 segundos: solta loot proporcional ao dano enquanto apanha; se morrer antes do fim, dropa Jackpot massivo;
+    /// - Sai de um portal dourado, fica parado (agachado, sem fugir por proximidade) até o jogador bater nele;
+    /// - Nunca ataca: só começa a correr e inicia o timer de 60s após o primeiro golpe, desviando de paredes e obstáculos;
+    /// - Solta loot proporcional ao dano enquanto apanha; se morrer antes do fim, dropa Jackpot massivo;
     ///   se o tempo acabar, abre portal dourado e escapa.
     /// </summary>
     public static class JackpotGoblinRules
@@ -38,18 +39,27 @@ namespace PlanetDiscover.Core.Monsters
         public const string DisplayNameEn = "Gilded Collector";
 
         public const float DurationSeconds = 60.0f;
+        public const float IdleUntouchedTimeoutSeconds = 180.0f;
         public const float UrgentWarningSeconds = 10.0f;
         public const float MinSpawnCooldownSeconds = 180.0f;
         public const float InitialGraceAfterSceneLoadSeconds = 22.0f;
         public const float SpawnCheckIntervalSeconds = 15.0f;
         public const float SpawnChancePerCheck = 0.08f;
 
-        public const float AlertProximityRadiusMeters = 7.5f;
+        /// <summary>0 m = nunca foge por proximidade; só começa a correr quando leva dano do jogador.</summary>
+        public const float AlertProximityRadiusMeters = 0f;
         public const float FleeSpeedMetersPerSecond = 6.1f;
         public const float TargetHeightMeters = 1.65f;
-        public const float CollisionRadiusMeters = 0.72f;
+        public const float CollisionRadiusMeters = 0.68f;
+        public const float MaxStepUpMeters = 0.55f;
         public const float PortalJumpSeconds = 0.78f;
         public const float HitLootStepFraction = 0.10f; // a cada 10% de HP perdido, solta loot parcial
+
+        /// <summary>O Coletor Dourado só foge ao receber dano, nunca apenas por aproximação do herói.</summary>
+        public static bool ShouldStartFleeOnProximity(float distanceMeters) => false;
+
+        /// <summary>O cronômetro de 60 s da fuga só corre depois que o jogador acertou o Coletor Dourado.</summary>
+        public static bool ShouldTickEscapeCountdown(JackpotGoblinPhase phase) => phase == JackpotGoblinPhase.Fleeing;
 
         private static readonly HashSet<string> AllowedPlayableScenes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -240,10 +250,12 @@ namespace PlanetDiscover.Core.Monsters
                 float cx = awayX * cos - awayZ * sin;
                 float cz = awayX * sin + awayZ * cos;
 
-                bool step1 = isWalkable(selfX + cx * 1.4f, selfZ + cz * 1.4f);
+                bool step0 = isWalkable(selfX + cx * 0.85f, selfZ + cz * 0.85f);
+                if (!step0) continue;
+                bool step1 = isWalkable(selfX + cx * 1.8f, selfZ + cz * 1.8f);
                 if (!step1) continue;
-                bool step2 = isWalkable(selfX + cx * 3.0f, selfZ + cz * 3.0f);
-                bool step3 = isWalkable(selfX + cx * 4.8f, selfZ + cz * 4.8f);
+                bool step2 = isWalkable(selfX + cx * 3.2f, selfZ + cz * 3.2f);
+                bool step3 = isWalkable(selfX + cx * 4.6f, selfZ + cz * 4.6f);
 
                 // Pontuação: quanto mais longe do herói + caminho livre à frente + continuidade suave
                 float awayDot = cx * awayX + cz * awayZ;

@@ -33,6 +33,8 @@ namespace PlanetDiscover.Presentation
         private float _nextForcedApply;
         private KharDunLightingProfile.PostKey _lastApplied;
         private float _lastBloomScale = -1f;
+        private bool _lastHqBloom = true;
+        private int _lastBloomMaxIter = -1;
 
         public KharDunLightingProfile.PostKey Current => _current;
 
@@ -75,10 +77,13 @@ namespace PlanetDiscover.Presentation
 
             // Só escreve no perfil quando muda (ou 1x/s, para vencer quem resetar o bloom: Harmonize/Configurações).
             float scale = GameSettingsManager.BloomIntensityScale;
+            var qp = GameSettingsManager.ActiveQualityProfile;
             bool changed = Mathf.Abs(_current.BloomThreshold - _lastApplied.BloomThreshold) > 0.002f
                            || Mathf.Abs(_current.BloomIntensity - _lastApplied.BloomIntensity) > 0.002f
                            || Mathf.Abs(_current.BloomScatter - _lastApplied.BloomScatter) > 0.002f
-                           || Mathf.Abs(scale - _lastBloomScale) > 0.001f;
+                           || Mathf.Abs(scale - _lastBloomScale) > 0.001f
+                           || qp.HighQualityBloom != _lastHqBloom
+                           || qp.BloomMaxIterations != _lastBloomMaxIter;
             if (changed || Time.unscaledTime >= _nextForcedApply)
                 Apply(_current, false);
         }
@@ -111,11 +116,14 @@ namespace PlanetDiscover.Presentation
             k = EnchantedLookRules.Tame(k); // perfil ENCANTADO: bloom só no emissivo HDR
             _nextForcedApply = Time.unscaledTime + 1f;
             float scale = GameSettingsManager.BloomIntensityScale;
+            var qp = GameSettingsManager.ActiveQualityProfile;
             _lastBloomScale = scale;
+            _lastHqBloom = qp.HighQualityBloom;
+            _lastBloomMaxIter = qp.BloomMaxIterations;
 
             if (forceVolumeRefresh || !Application.isPlaying || Time.unscaledTime >= _nextVolumeRefresh)
             {
-                _nextVolumeRefresh = Time.unscaledTime + 2f;
+                _nextVolumeRefresh = Time.unscaledTime + 8f;
                 _volumes.Clear();
                 _volumes.AddRange(FindObjectsByType<Volume>(FindObjectsSortMode.None));
             }
@@ -134,7 +142,8 @@ namespace PlanetDiscover.Presentation
                     bloom.intensity.Override(k.BloomIntensity * scale);
                     bloom.scatter.Override(Mathf.Clamp01(k.BloomScatter));
                     bloom.tint.Override(k.BloomTint);
-                    bloom.highQualityFiltering.Override(true);
+                    bloom.highQualityFiltering.Override(qp.HighQualityBloom);
+                    bloom.maxIterations.Override(qp.BloomMaxIterations);
                 }
 
                 if (profile.TryGet(out Tonemapping tm))

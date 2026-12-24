@@ -226,40 +226,30 @@ namespace PlanetDiscover.EditorTools
         }
 
         // =====================================================================================
-        // ITEM 5 — 3 anéis de rocha (passe antigo) + fader de oclusão
+        // ITEM 5 — Anéis de rocha removidos na Zona A (substituídos pelo horizonte panorâmico AAA multi-camadas)
         // =====================================================================================
         private static int BuildZoneAEdgeRings(KharDunZoneAHeightField hf, SceneCtx ctx, Transform parent, Material kitMat)
         {
-            // anéis assentados na malha real das montanhas; afundam mais onde a montanha é alta (viram cristas, não torres)
-            ctx.GroundOverride = (x, z) =>
-            {
-                float h = hf.HeightAt(x, z);
-                return h - Mathf.Clamp(0.45f * (h - 3f), 0f, 12f);
-            };
-            var list = new List<Renderer>(256);
-            try { BuildEdges(ctx, parent, list); }
-            finally { ctx.GroundOverride = null; }
-            foreach (var r in list)
-            {
-                if (r == null) continue;
-                var mats = r.sharedMaterials;
-                for (int i = 0; i < mats.Length; i++) mats[i] = kitMat; // mesmas faixas de bioma do chão
-                r.sharedMaterials = mats;
-            }
+            var oldEdges = parent != null ? parent.Find("EnvF1_Bordas") : null;
+            if (oldEdges != null) UnityEngine.Object.DestroyImmediate(oldEdges.gameObject);
+            var existingEdges = GameObject.Find("EnvF1_Bordas");
+            if (existingEdges != null) UnityEngine.Object.DestroyImmediate(existingEdges);
 
             KharDunEdgeOccluderFader fader = null;
             foreach (var f in UnityEngine.Object.FindObjectsByType<KharDunEdgeOccluderFader>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             {
                 if (f == null) continue;
+                f.EdgeRenderers = new Renderer[0];
+                EditorUtility.SetDirty(f);
                 if (fader == null) fader = f;
-                else f.EdgeRenderers = new Renderer[0];
             }
-            if (fader == null) fader = parent.gameObject.AddComponent<KharDunEdgeOccluderFader>();
-            fader.enabled = true;
-            fader.EdgeRenderers = list.ToArray();
-            EditorUtility.SetDirty(fader);
-            Debug.Log($"[ZonaA·AAA] anéis de borda: {list.Count} renderers no fader ({fader.gameObject.name}).");
-            return list.Count;
+            if (fader == null && parent != null)
+            {
+                fader = parent.gameObject.AddComponent<KharDunEdgeOccluderFader>();
+                fader.EdgeRenderers = new Renderer[0];
+                EditorUtility.SetDirty(fader);
+            }
+            return 0;
         }
 
         // =====================================================================================

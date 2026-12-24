@@ -354,7 +354,59 @@ namespace PlanetDiscover.Presentation.AureaNexo
             var emTex = !string.IsNullOrEmpty(it.emissive) ? Resources.Load<Texture2D>(it.emissive) : null;
 
             // Se possui textura albedo real, usa branco puro para não escurecer o mapa difuso!
-            Color baseC = albedo != null ? Color.white : ParseColor(it.baseColor, new Color(0.85f, 0.85f, 0.88f, 1f));
+            Color rawBase = ParseColor(it.baseColor, new Color(0.85f, 0.85f, 0.88f, 1f));
+            bool isEmissiveSlot = it.emissionStrength > 0.02f;
+            float fallbackBumpScale = 0.85f;
+            if (albedo == null)
+            {
+                if (isEmissiveSlot)
+                {
+                    albedo = Resources.Load<Texture2D>("Textures/AureaNexo/tex_energy_crystal_cyan_veins");
+                    if (normal == null) normal = Resources.Load<Texture2D>("Textures/AureaNexo/tex_energy_crystal_cyan_veins_normal");
+                    if (emTex == null) emTex = Resources.Load<Texture2D>("Textures/AureaNexo/tex_energy_crystal_cyan_veins_emissive") ?? albedo;
+                }
+                else if (rawBase.r > 0.24f && rawBase.r > rawBase.b * 1.35f)
+                {
+                    albedo = Resources.Load<Texture2D>("Textures/AureaNexo/tex_trim_antique_gold_filigree");
+                    if (normal == null) normal = Resources.Load<Texture2D>("Textures/AureaNexo/tex_trim_antique_gold_filigree_normal");
+                    fallbackBumpScale = 0.95f;
+                }
+                else if (it.metallic >= 0.4f)
+                {
+                    albedo = Resources.Load<Texture2D>("Textures/AureaNexo/tex_floor_dock_heavy_metal");
+                    if (normal == null) normal = Resources.Load<Texture2D>("Textures/AureaNexo/tex_floor_dock_heavy_metal_normal");
+                    fallbackBumpScale = 0.90f;
+                }
+                else
+                {
+                    albedo = Resources.Load<Texture2D>("Textures/AureaNexo/tex_wall_dark_imperial_stone");
+                    if (normal == null) normal = Resources.Load<Texture2D>("Textures/AureaNexo/tex_wall_dark_imperial_stone_normal");
+                    fallbackBumpScale = 1.05f;
+                }
+            }
+
+            Color baseC;
+            if (albedo != null && !string.IsNullOrEmpty(it.albedo))
+            {
+                baseC = Color.white;
+            }
+            else if (albedo != null && isEmissiveSlot)
+            {
+                baseC = Color.Lerp(rawBase, Color.white, 0.35f);
+            }
+            else if (albedo != null)
+            {
+                // Ao multiplicar sobre textura PBR escura de fallback, evita esmagar o albedo em preto sólido.
+                baseC = new Color(
+                    Mathf.Clamp(rawBase.r * 1.55f + 0.22f, 0.36f, 1.0f),
+                    Mathf.Clamp(rawBase.g * 1.55f + 0.22f, 0.36f, 1.0f),
+                    Mathf.Clamp(rawBase.b * 1.55f + 0.22f, 0.36f, 1.0f),
+                    1f);
+            }
+            else
+            {
+                baseC = rawBase;
+            }
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseC);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseC);
 
@@ -366,17 +418,21 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (normal != null && mat.HasProperty("_BumpMap"))
             {
                 mat.SetTexture("_BumpMap", normal);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.85f);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", fallbackBumpScale);
                 mat.EnableKeyword("_NORMALMAP");
             }
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", Mathf.Clamp01(it.metallic));
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", Mathf.Clamp(it.smoothness, 0.08f, 0.92f));
 
-            if (it.emissionStrength > 0.02f && mat.HasProperty("_EmissionColor"))
+            if (isEmissiveSlot && mat.HasProperty("_EmissionColor"))
             {
-                Color emC = emTex != null ? Color.white : ParseColor(it.emissionColor, new Color(0.15f, 0.85f, 1f));
+                Color emC = !string.IsNullOrEmpty(it.emissive)
+                    ? Color.white
+                    : ParseColor(it.emissionColor, rawBase);
+                if (emC.maxColorComponent < 0.05f) emC = new Color(0.15f, 0.85f, 1f);
                 mat.EnableKeyword("_EMISSION");
-                mat.SetColor("_EmissionColor", emC * Mathf.Min(2.4f, it.emissionStrength));
+                float maxStr = emTex != null && string.IsNullOrEmpty(it.emissive) ? 1.55f : 2.4f;
+                mat.SetColor("_EmissionColor", emC * Mathf.Min(maxStr, it.emissionStrength));
                 if (emTex != null && mat.HasProperty("_EmissionMap"))
                     mat.SetTexture("_EmissionMap", emTex);
             }

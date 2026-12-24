@@ -204,7 +204,8 @@ namespace PlanetDiscover.Presentation.Environment
                         // Slot de cristal (facetas) num prop: não é superfície de cenário.
                         string smn = (sm.name ?? string.Empty).ToLowerInvariant();
                         if (smn.Contains("chalcedony") || smn.Contains("crystal") || smn.Contains("cristal") || smn.Contains("facet")) { anyBad = false; break; }
-                        if (IsErrorShader(sm) || !HasAlbedo(sm)) anyBad = true;
+                        if (IsErrorShader(sm)) { anyBad = true; continue; }
+                        if (!HasAlbedo(sm) && !IsEmissive(sm)) anyBad = true;
                     }
                 }
                 else anyBad = true;

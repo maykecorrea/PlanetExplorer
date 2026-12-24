@@ -47,6 +47,10 @@ namespace PlanetDiscover.Presentation
             get { if (Application.isPlaying) EnsureResolved(); return _reason; }
         }
 
+        /// <summary>True quando o modo leve automático está ativo OU quando o jogador selecionou o perfil DESEMPENHO (Low).</summary>
+        public static bool IsReducedQuality =>
+            IsLowSpec || (Application.isPlaying && GameSettingsManager.ResolutionTier == GraphicsResolutionTier.Low);
+
         public static bool MenuCapActive => _menuCapActive;
 
         public static bool IsSoftwareRenderer(string graphicsDeviceName)
@@ -190,30 +194,33 @@ namespace PlanetDiscover.Presentation
             LimitLights(cams.Length > 0 ? Camera.main : null);
         }
 
+        private static readonly System.Collections.Generic.List<Light> _extrasBuffer = new System.Collections.Generic.List<Light>(32);
+
         private static void LimitLights(Camera focus)
         {
             var lights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
             Vector3 center = focus != null ? focus.transform.position : Vector3.zero;
             // Mantém as N luzes não direcionais habilitadas mais próximas; as demais ficam desligadas.
             int kept = 0;
-            var extras = new System.Collections.Generic.List<Light>(lights.Length);
+            _extrasBuffer.Clear();
             for (int i = 0; i < lights.Length; i++)
             {
                 var l = lights[i];
                 if (l == null) continue;
                 if (l.shadows != LightShadows.None) l.shadows = LightShadows.None;
                 if (l.type != LightType.Directional && l.type != LightType.Rectangle && l.type != LightType.Disc)
-                    extras.Add(l);
+                    _extrasBuffer.Add(l);
             }
-            extras.Sort((a, b) =>
+            _extrasBuffer.Sort((a, b) =>
                 (a.transform.position - center).sqrMagnitude.CompareTo((b.transform.position - center).sqrMagnitude));
-            for (int i = 0; i < extras.Count; i++)
+            for (int i = 0; i < _extrasBuffer.Count; i++)
             {
-                var l = extras[i];
+                var l = _extrasBuffer[i];
                 bool keep = kept < LowSpecMaxExtraLights;
                 if (keep) kept++;
                 if (l.enabled != keep) l.enabled = keep;
             }
+            _extrasBuffer.Clear();
         }
 
         // ---------------------------------------------------------------------------------
@@ -246,12 +253,15 @@ namespace PlanetDiscover.Presentation
         private static void OnAnySceneLoaded(Scene s, LoadSceneMode m)
         {
             SetMenuCapActive(false);
+            if (!IsLowSpec)
+                GameSettingsManager.ReapplySceneGraphicsOnLoad();
         }
     }
 
-    /// <summary>Reaplica o modo leve ao carregar cenas e a cada ~1,5 s (a cena cria luzes/volumes em runtime).</summary>
+    /// <summary>Reaplica o modo leve ao carregar cenas e periodicamente (~10 s, sem causar travamentos por FindObjectsByType).</summary>
     public sealed class LowSpecRuntime : MonoBehaviour
     {
+        private const float RescanIntervalSeconds = 10f;
         private float _next;
 
         private void OnEnable()
@@ -269,13 +279,13 @@ namespace PlanetDiscover.Presentation
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
                 PerformanceProfile.ApplyLowSpecUrp(urp);
             PerformanceProfile.ApplyLowSpecToScene();
-            _next = Time.unscaledTime + 1.5f;
+            _next = Time.unscaledTime + RescanIntervalSeconds;
         }
 
         private void Update()
         {
             if (Time.unscaledTime < _next) return;
-            _next = Time.unscaledTime + 1.5f;
+            _next = Time.unscaledTime + RescanIntervalSeconds;
             PerformanceProfile.ApplyLowSpecToScene();
         }
     }

@@ -226,14 +226,15 @@ namespace PlanetDiscover.Presentation
                 var cam = Camera.main;
                 if (cam != null)
                 {
-                    cam.clearFlags = CameraClearFlags.SolidColor;
+                    if (RenderSettings.skybox == null && cam.clearFlags != CameraClearFlags.SolidColor)
+                        cam.clearFlags = CameraClearFlags.SolidColor;
                     cam.backgroundColor = k.FogColor;
                 }
             }
 
             if (forceVolumeRefresh || !Application.isPlaying || Time.unscaledTime >= _nextVolumeRefresh)
             {
-                _nextVolumeRefresh = Time.unscaledTime + 2f;
+                _nextVolumeRefresh = Time.unscaledTime + 8f;
                 _volumes.Clear();
                 _volumes.AddRange(FindObjectsByType<Volume>(FindObjectsSortMode.None));
             }

@@ -137,11 +137,13 @@ namespace PlanetDiscover.Presentation.Environment
             var tm = prof.Add<Tonemapping>(true);
             tm.mode.Override(TonemappingMode.Neutral);
 
+            var qp = GameSettingsManager.ActiveQualityProfile;
             var bl = prof.Add<Bloom>(true);
             bl.threshold.Override(1.14f);
             bl.intensity.Override(0.24f * GameSettingsManager.BloomIntensityScale);
             bl.scatter.Override(0.50f);
-            bl.highQualityFiltering.Override(true);
+            bl.highQualityFiltering.Override(qp.HighQualityBloom);
+            bl.maxIterations.Override(qp.BloomMaxIterations);
 
             var ca = prof.Add<ColorAdjustments>(true);
             var st = prof.Add<SplitToning>(true);

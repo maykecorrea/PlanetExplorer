@@ -568,6 +568,7 @@ namespace PlanetDiscover.Presentation
         {
             if (!_isVisible || cam == null || !isActiveAndEnabled) return;
             if (cam.cameraType == CameraType.Preview || cam.cameraType == CameraType.Reflection) return;
+            if ((cam.cullingMask & (1 << gameObject.layer)) == 0) return;
             if (gameObject.scene.IsValid() && cam.scene.IsValid() && cam.scene != gameObject.scene) return;
             DrawForCamera(cam);
         }
@@ -575,6 +576,9 @@ namespace PlanetDiscover.Presentation
         public void DrawForCamera(Camera cam)
         {
             if (cam == null || _types.Count == 0) return;
+            var qp = GameSettingsManager.ActiveQualityProfile;
+            float distScale = qp.FoliageDistanceScale;
+            float densScale = qp.FoliageDensityScale;
             GeometryUtility.CalculateFrustumPlanes(cam, _frustumPlanes);
             Vector3 cp = cam.transform.position;
 
@@ -587,13 +591,13 @@ namespace PlanetDiscover.Presentation
                 {
                     camera = cam,
                     layer = gameObject.layer,
-                    shadowCastingMode = batch.CastShadows ? ShadowCastingMode.On : ShadowCastingMode.Off,
+                    shadowCastingMode = batch.CastShadows && qp.ShadowsEnabled ? ShadowCastingMode.On : ShadowCastingMode.Off,
                     receiveShadows = true,
                     worldBounds = new Bounds(Vector3.zero, Vector3.one * 1e5f),
                 };
 
-                float far = batch.DrawDistance;
-                float full = batch.FullDensityDistance;
+                float far = batch.DrawDistance * distScale;
+                float full = batch.FullDensityDistance * distScale;
                 for (int c = 0; c < batch.Chunks.Count; c++)
                 {
                     var chunk = batch.Chunks[c];
@@ -602,7 +606,7 @@ namespace PlanetDiscover.Presentation
                     if (!GeometryUtility.TestPlanesAABB(_frustumPlanes, chunk.Bounds)) continue;
 
                     float frac = d <= full ? 1f : Mathf.Lerp(1f, 0.28f, (d - full) / Mathf.Max(1f, far - full));
-                    int count = Mathf.Clamp(Mathf.CeilToInt(chunk.Matrices.Length * frac), 1, chunk.Matrices.Length);
+                    int count = Mathf.Clamp(Mathf.CeilToInt(chunk.Matrices.Length * frac * densScale), 1, chunk.Matrices.Length);
                     Graphics.RenderMeshInstanced(rp, batch.Mesh, 0, chunk.Matrices, count);
                 }
             }

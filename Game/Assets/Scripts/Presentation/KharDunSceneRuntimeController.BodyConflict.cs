@@ -43,7 +43,8 @@ namespace PlanetDiscover.Presentation
             if (actor == _partnerActor)
             {
                 if (_partnerAnim != null && _partnerAnim.IsDead) return false;
-                var pu = Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 ? Session.PlayerSquad[1] : null;
+                var pu = GetActiveUnitForActor(_partnerActor)
+                    ?? (Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 ? Session.PlayerSquad[1] : null);
                 return pu == null || !pu.IsDowned;
             }
             if (actor == _extraAllyActor)
@@ -282,7 +283,7 @@ namespace PlanetDiscover.Presentation
             if (idx == heroIdx)
             {
                 float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(
-                    newPos, gridY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters);
+                    newPos, gridY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters, _currentHeroGroundY);
                 _currentHeroGroundY = realGroundY;
                 CameraFocusPoint = new Vector3(newPos.x, realGroundY, newPos.z);
                 _heroActor.position = new Vector3(newPos.x, realGroundY + _heroJumpOffsetY + _heroFootOffsetY, newPos.z);

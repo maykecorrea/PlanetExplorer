@@ -91,23 +91,23 @@ namespace PlanetDiscover.Tests.EditMode
                 string expectedCp = "✦ " + CombatPowerCalculator.Format(CombatPowerCalculator.Compute(hero), !LocalizationCatalog.IsEnglishActive);
                 Assert.AreEqual(expectedCp, compact.DockCombatPowerText.text);
 
-                // Medalhões gêmeos: Auto-Ataque à esquerda + Matriz Astral / Passivas à direita
+                // Medalhão esquerdo (Auto-Ataque) mantido; medalhão direito de Passivas removido do dock
                 Assert.IsNotNull(compact.LeftMedallionHost);
-                Assert.IsNotNull(compact.RightMedallionRect);
-                Assert.AreEqual(-compact.LeftMedallionHost.anchoredPosition.x, compact.RightMedallionRect.anchoredPosition.x, 0.01f,
-                    "Medalhões esquerdo e direito devem ter simetria espelhada exata.");
+                Assert.IsNull(bottomDock.Find("RightPassivesMedallion"),
+                    "O símbolo circular de PASSIVAS não deve mais aparecer à direita da barra de skills.");
 
                 var autoBtn = canvasGo.GetComponentInChildren<AutoAttackToggleButton>(true);
                 Assert.IsNotNull(autoBtn, "AutoAttackToggleButton deve ser acoplado automaticamente.");
                 Assert.IsTrue(autoBtn.IsDockedInActionBar, "AutoAttackToggleButton deve acoplar no LeftMedallionHost.");
                 Assert.AreSame(compact.LeftMedallionHost, autoBtn.transform.parent);
 
-                // Menu de Atalhos não colide com o medalhão direito e Barra de EXP não colide com o esquerdo
+                // Menu de Atalhos encosta logo após a prateleira de skills sem sobrepor e Barra de EXP não colide com o esquerdo
                 var shortcuts = canvasGo.GetComponentInChildren<HudShortcutsMenu>(true);
                 Assert.IsNotNull(shortcuts);
-                Assert.Greater(shortcuts.ToggleRect.anchoredPosition.x,
-                    compact.RightMedallionRect.anchoredPosition.x + compact.RightMedallionRect.sizeDelta.x * 0.5f,
-                    "Botão de Atalhos deve ficar à direita do medalhão de Passivas sem sobrepor.");
+                Assert.IsNotNull(compact.DockShelfRect);
+                float shelfRightCanvasX = 1920f * 0.5f + compact.DockShelfRect.anchoredPosition.x + compact.DockShelfRect.sizeDelta.x * 0.5f;
+                Assert.Greater(shortcuts.ToggleRect.anchoredPosition.x, shelfRightCanvasX,
+                    "Botão de Atalhos deve ficar logo à direita da prateleira de skills sem sobrepor.");
 
                 float expW1920 = CosmicExpBarView.ComputeResponsiveWidth(1920f);
                 Assert.Less(CosmicExpBarView.LeftMargin + expW1920,
@@ -146,7 +146,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(sideDock);
                 Assert.IsTrue(sideDock.IsUnifiedBottomDocked);
                 Assert.IsNull(compact.LeftMedallionHost);
-                Assert.IsNull(compact.RightMedallionRect);
+                Assert.IsNull(compact.DockShelfRect);
 
                 var autoBtn = canvasGo.GetComponentInChildren<AutoAttackToggleButton>(true);
                 Assert.IsNotNull(autoBtn);

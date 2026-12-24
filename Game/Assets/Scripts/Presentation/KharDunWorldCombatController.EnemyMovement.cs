@@ -547,7 +547,7 @@ namespace PlanetDiscover.Presentation
         {
             var nav = Nav;
             float gridY = nav != null && nav.WorldToCell(nx, nz, out int gx, out int gy) ? nav.CellWorldY(gx, gy) : e.GroundY;
-            float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(nx, gridY, nz), gridY, e.T, _scene.HeroTransform, 0.6f);
+            float groundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(nx, Mathf.Max(gridY, e.GroundY), nz), gridY, e.T, _scene.HeroTransform, 0.6f, e.GroundY);
             e.GroundY = groundY;
             float y = groundY + e.FootOffsetY;
             // Sem "degrau seco" andando (t410u): pequenas variações do terreno são suavizadas (~55 ms);

@@ -154,12 +154,11 @@ namespace PlanetDiscover.Presentation.UI
         public CosmicExpBarView ExpBarView => _expBarView;
         private RectTransform _bottomDockRt;
         private RectTransform _unifiedPotionHost;
+        private RectTransform _dockShelfRt;
         private RectTransform _leftMedallionHost;
-        private RectTransform _rightMedallionRt;
         private RectTransform _centerDiamondCrestRt;
         private Text _dockLevelText;
         private Text _dockCombatPowerText;
-        private Text _rightMedallionPillText;
         private PlayerCastBarHud _castBarHud;
 
         /// <summary>Posições X (centro do dock) dos 8 slots de skill na linha inferior (4 esq. + 4 dir., 62×62).</summary>
@@ -169,9 +168,9 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly float[] UnifiedPotionSlotCenterXs = { -222f, -158f, -94f, 94f, 158f, 222f };
 
         public RectTransform BottomDockRect => _bottomDockRt;
+        public RectTransform DockShelfRect => _dockShelfRt;
         public RectTransform UnifiedPotionHost => _unifiedPotionHost;
         public RectTransform LeftMedallionHost => _leftMedallionHost;
-        public RectTransform RightMedallionRect => _rightMedallionRt;
         public RectTransform CenterDiamondCrestRect => _centerDiamondCrestRt;
         public Text DockLevelText => _dockLevelText;
         public Text DockCombatPowerText => _dockCombatPowerText;
@@ -251,8 +250,8 @@ namespace PlanetDiscover.Presentation.UI
             }
             M("hints"); if (sliced) { yield return null; sw.Restart(); }
             var shortcuts = HudShortcutsMenu.Install(canvasRoot, _font);
-            if (shortcuts != null && _showSkillSlots && _rightMedallionRt != null && _slots.Count > 0)
-                shortcuts.DockAfter(_rightMedallionRt, _slots[0].Root, 24f);
+            if (shortcuts != null && _showSkillSlots && _dockShelfRt != null && _slots.Count > 0)
+                shortcuts.DockAfter(_dockShelfRt, _slots[0].Root, 14f);
             M("shortcuts"); if (sliced) { yield return null; sw.Restart(); }
             Refresh(_session);
             M("refresh"); if (sliced) { yield return null; sw.Restart(); }
@@ -383,12 +382,6 @@ namespace PlanetDiscover.Presentation.UI
                     string cpTxt = "✦ " + CombatPowerCalculator.Format(cp, !LocalizationCatalog.IsEnglishActive);
                     if (!string.Equals(_dockCombatPowerText.text, cpTxt, StringComparison.Ordinal))
                         _dockCombatPowerText.text = cpTxt;
-                }
-                if (_rightMedallionPillText != null)
-                {
-                    string passivesLbl = LocalizationCatalog.IsEnglishActive ? "PASSIVES" : "PASSIVAS";
-                    if (!string.Equals(_rightMedallionPillText.text, passivesLbl, StringComparison.Ordinal))
-                        _rightMedallionPillText.text = passivesLbl;
                 }
                 var expSeg = SessionUnconsolidatedXpRules.ComputeBarSegments(hero);
                 _expBarView?.SetExperience(hero.Level, hero.Experience, expReq, snap: heroChanged,
@@ -1958,34 +1951,6 @@ namespace PlanetDiscover.Presentation.UI
             rt.sizeDelta = new Vector2(Mathf.Max(8f, w), h);
         }
 
-        private sealed class DockMedallionHoverFx : MonoBehaviour, UnityEngine.EventSystems.IPointerEnterHandler, UnityEngine.EventSystems.IPointerExitHandler
-        {
-            public Image RimGlow;
-            public Outline PillOutline;
-            private bool _hover;
-            private float _t;
-
-            public void OnPointerEnter(UnityEngine.EventSystems.PointerEventData eventData) => _hover = true;
-            public void OnPointerExit(UnityEngine.EventSystems.PointerEventData eventData) => _hover = false;
-
-            private void Update()
-            {
-                float target = _hover ? 1f : 0f;
-                _t = HudUiKit.CheapMotion ? target : Mathf.MoveTowards(_t, target, Time.unscaledDeltaTime * 10f);
-                float s = 1f + 0.06f * _t;
-                transform.localScale = new Vector3(s, s, 1f);
-                if (RimGlow != null)
-                {
-                    Color c = Color.Lerp(new Color(0.42f, 0.84f, 1f, 0.34f), new Color(1.00f, 0.84f, 0.36f, 0.88f), _t);
-                    RimGlow.color = c;
-                }
-                if (PillOutline != null)
-                {
-                    PillOutline.effectColor = Color.Lerp(new Color(0.54f, 0.80f, 0.98f, 0.72f), new Color(1.00f, 0.86f, 0.42f, 0.98f), _t);
-                }
-            }
-        }
-
         private void OpenCharacterModalTabFromDock(CharacterModalTab tab)
         {
             var modal = FindFirstObjectByType<SplitCharacterModalPanel>(FindObjectsInactive.Include);
@@ -2020,12 +1985,11 @@ namespace PlanetDiscover.Presentation.UI
 
             // =========================================================================
             // CAMADA 1 (BASE): Prateleira Galáctica + 8 Slots de Habilidade (62×62)
-            // + Medalhões Gêmeos Laterais (Ataque Automático à esq. / Matriz Astral à dir.)
+            // + Medalhão Esquerdo (Ataque Automático)
             // =========================================================================
             _slots.Clear();
+            _dockShelfRt = null;
             _leftMedallionHost = null;
-            _rightMedallionRt = null;
-            _rightMedallionPillText = null;
 
             if (_showSkillSlots)
             {
@@ -2033,6 +1997,7 @@ namespace PlanetDiscover.Presentation.UI
                 var shelfGo = HudUiKit.CreateFramedRect(dock.transform, "DockShelfArt",
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                     new Vector2(0f, 0f), new Vector2(584f, 74f), HudUiKit.TexActionDockShelf);
+                _dockShelfRt = (RectTransform)shelfGo.transform;
                 var shelfRaw = shelfGo.GetComponentInChildren<RawImage>();
                 if (shelfRaw != null) shelfRaw.color = new Color(1f, 1f, 1f, 0.94f);
 
@@ -2184,9 +2149,6 @@ namespace PlanetDiscover.Presentation.UI
                 _leftMedallionHost.pivot = new Vector2(0.5f, 0.5f);
                 _leftMedallionHost.anchoredPosition = new Vector2(-334f, 42f);
                 _leftMedallionHost.sizeDelta = new Vector2(AutoAttackToggleButton.Size, AutoAttackToggleButton.Size);
-
-                // Medalhão Direito gêmeo: Matriz Astral / Passivas [C]
-                BuildRightPassivesMedallion(dock.transform);
             }
 
             // =========================================================================
@@ -2255,76 +2217,6 @@ namespace PlanetDiscover.Presentation.UI
 
             _castBarHud = PlayerCastBarHud.Build(_bottomDockRt, _font);
             BuildSkillTooltip(dock.transform);
-        }
-
-        private void BuildRightPassivesMedallion(Transform dockParent)
-        {
-            const float size = 72f;
-            var go = new GameObject("RightPassivesMedallion", typeof(RectTransform));
-            go.transform.SetParent(dockParent, false);
-            var rt = (RectTransform)go.transform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = new Vector2(334f, 42f);
-            rt.sizeDelta = new Vector2(size, size);
-            _rightMedallionRt = rt;
-
-            // Disco clicável obsidiana combinando com o medalhão esquerdo de Auto-Ataque
-            var disc = HudRightRailStyle.AddImage(rt, "HitDisc", HudRightRailStyle.GlowDot, new Color(0.025f, 0.038f, 0.088f, 0.94f), sliced: false);
-            HudRightRailStyle.Stretch(disc, 2f);
-            disc.raycastTarget = true;
-
-            // Moldura circular galáctica Anunnaki (idêntica ao medalhão esquerdo para simetria AAA)
-            var frameTex = Resources.Load<Texture2D>(AutoAttackToggleButton.MedallionFrameResource);
-            var frameGo = new GameObject("MedallionFrame", typeof(RectTransform), typeof(RawImage));
-            frameGo.transform.SetParent(rt, false);
-            var frameRaw = frameGo.GetComponent<RawImage>();
-            frameRaw.texture = frameTex;
-            frameRaw.color = frameTex != null ? Color.white : new Color(1f, 1f, 1f, 0f);
-            frameRaw.raycastTarget = false;
-            HudRightRailStyle.Stretch(frameRaw, -1f);
-
-            var rimGlow = HudRightRailStyle.AddImage(rt, "MedallionRimGlow", HudRightRailStyle.GlowRing, new Color(0.42f, 0.84f, 1f, 0.34f), sliced: false);
-            HudRightRailStyle.Stretch(rimGlow, -6f);
-
-            // Emblema da Matriz Astral / Passivas
-            var iconGo = new GameObject("PassivesIcon", typeof(RectTransform), typeof(RawImage));
-            iconGo.transform.SetParent(rt, false);
-            var irt = (RectTransform)iconGo.transform;
-            irt.anchorMin = irt.anchorMax = irt.pivot = new Vector2(0.5f, 0.5f);
-            irt.anchoredPosition = Vector2.zero;
-            irt.sizeDelta = new Vector2(44f, 44f);
-            var iconRaw = iconGo.GetComponent<RawImage>();
-            iconRaw.texture = HudUiKit.LoadTexture(SplitCharacterModalPanel.PassivesTabIconResource);
-            iconRaw.color = iconRaw.texture != null ? Color.white : new Color(1f, 1f, 1f, 0f);
-            iconRaw.raycastTarget = false;
-
-            // Pílula inferior gêmea ("PASSIVAS" / "PASSIVES") alinhada na mesma altura da pílula de Auto-Ataque
-            var pillBg = HudRightRailStyle.AddImage(rt, "PassivesStatusPill", HudRightRailStyle.Chip, new Color(0.035f, 0.065f, 0.145f, 0.96f));
-            HudRightRailStyle.Place(pillBg, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f), new Vector2(0f, -4f), new Vector2(88f, 19f));
-            pillBg.raycastTarget = false;
-            var pillOl = pillBg.gameObject.AddComponent<Outline>();
-            pillOl.effectColor = new Color(0.54f, 0.80f, 0.98f, 0.72f);
-            pillOl.effectDistance = new Vector2(1f, -1f);
-
-            _rightMedallionPillText = CreateLabel(pillBg.transform, "PassivesPillLabel",
-                LocalizationCatalog.IsEnglishActive ? "PASSIVES" : "PASSIVAS",
-                10, FontStyle.Bold, new Color(0.92f, 0.96f, 1f, 0.96f),
-                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(3f, 0f), new Vector2(-3f, 0f));
-            if (PartyUiKit.TitleFont != null) _rightMedallionPillText.font = PartyUiKit.TitleFont;
-
-            var btn = disc.gameObject.AddComponent<Button>();
-            btn.targetGraphic = disc;
-            btn.transition = Selectable.Transition.None;
-            btn.onClick.AddListener(() =>
-            {
-                PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel("passives_medallion", true);
-                OpenCharacterModalTabFromDock(CharacterModalTab.Passives);
-            });
-
-            var hoverFx = go.AddComponent<DockMedallionHoverFx>();
-            hoverFx.RimGlow = rimGlow;
-            hoverFx.PillOutline = pillOl;
         }
 
         private GameObject CreatePanel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,

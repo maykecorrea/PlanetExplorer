@@ -46,7 +46,7 @@ Shader "PlanetDiscover/KharDun/SkylineMist"
             half4 frag(V i) : SV_Target
             {
                 Light L = GetMainLight();
-                float3 v = normalize(i.positionWS - _WorldSpaceCameraPos.xyz);
+                float3 v = normalize(i.positionWS - _WorldSpaceCameraPos.xyz + float3(0.0, 1e-5, 0.0));
                 float warm = pow(saturate(dot(normalize(v.xz + 1e-5), normalize(L.direction.xz + 1e-5)) * 0.5 + 0.5), 3.0);
                 float3 haze = lerp(_HazeColor.rgb, _HazeSunColor.rgb, warm);
                 float y = i.uv.y;

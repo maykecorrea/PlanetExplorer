@@ -691,6 +691,14 @@ namespace PlanetDiscover.Presentation.Party
             divider.style.flexShrink = 0;
             _card.Add(divider);
 
+            // Conteúdo rolável: mantém cabeçalho no topo e botões/dica no rodapé sem sobrepor nem cortar em 720p
+            var contentScroll = new ScrollView(ScrollViewMode.Vertical) { name = "PartnerAiTutorialContentScroll" };
+            contentScroll.style.flexGrow = 1;
+            contentScroll.style.flexShrink = 1;
+            contentScroll.style.minHeight = 0;
+            contentScroll.style.marginBottom = 6;
+            contentScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+
             // Corpo explicativo
             _body = new Label { name = "PartnerAiTutorialBody", pickingMode = PickingMode.Ignore };
             _body.AddToClassList("pd-tut-body");
@@ -698,9 +706,8 @@ namespace PlanetDiscover.Presentation.Party
             _body.style.fontSize = 14f;
             _body.style.whiteSpace = WhiteSpace.Normal;
             _body.style.marginBottom = 10;
-            _body.style.flexGrow = 1;
-            _body.style.flexShrink = 1;
-            _card.Add(_body);
+            _body.style.flexShrink = 0;
+            contentScroll.Add(_body);
 
             // Caixa de destaque com caminho/atalho
             _calloutBox = new VisualElement { name = CalloutBoxName, pickingMode = PickingMode.Ignore };
@@ -722,7 +729,7 @@ namespace PlanetDiscover.Presentation.Party
             _calloutText.style.unityFontStyleAndWeight = FontStyle.Bold;
             _calloutText.style.whiteSpace = WhiteSpace.Normal;
             _calloutBox.Add(_calloutText);
-            _card.Add(_calloutBox);
+            contentScroll.Add(_calloutBox);
 
             // Linha de keycaps esculpidos em UI Toolkit
             _keysRow = new VisualElement { name = KeysRowName, pickingMode = PickingMode.Ignore };
@@ -742,9 +749,10 @@ namespace PlanetDiscover.Presentation.Party
             _keysRow.style.paddingBottom = 4;
             _keysRow.style.paddingLeft = 10;
             _keysRow.style.paddingRight = 10;
-            _keysRow.style.marginBottom = 10;
+            _keysRow.style.marginBottom = 4;
             _keysRow.style.flexShrink = 0;
-            _card.Add(_keysRow);
+            contentScroll.Add(_keysRow);
+            _card.Add(contentScroll);
 
             // Rodapé de ações AAA (Pular secundário + Próximo/Concluir primário)
             var actionsRow = new VisualElement { name = "PartnerAiTutorialActionsRow", pickingMode = PickingMode.Ignore };

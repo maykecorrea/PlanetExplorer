@@ -492,6 +492,8 @@ namespace PlanetDiscover.Presentation.UI
             _tutorialCard.style.position = Position.Absolute;
             _tutorialCard.style.width = 376;
             _tutorialCard.style.maxWidth = Length.Percent(90);
+            _tutorialCard.style.maxHeight = Length.Percent(90);
+            _tutorialCard.style.overflow = Overflow.Hidden;
             _tutorialCard.style.paddingLeft = 20;
             _tutorialCard.style.paddingRight = 20;
             _tutorialCard.style.paddingTop = 16;

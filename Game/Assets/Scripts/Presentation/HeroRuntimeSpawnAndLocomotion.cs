@@ -974,18 +974,24 @@ namespace PlanetDiscover.Presentation
             float fallbackY,
             Transform ignoreRootA = null,
             Transform ignoreRootB = null,
-            float maxStepUp = 2.2f)
+            float maxStepUp = 2.2f,
+            float currentY = float.NaN)
         {
-            float rayStartY = Mathf.Max(worldPos.y, fallbackY) + 3.5f;
+            // Ao subir escadas/pontes reais acima do gridY plano, ancora a janela de passo na altura atual do ator
+            // (currentY) para não rejeitar o 2º/3º degrau e teletransportá-lo para dentro da escada.
+            // Se não houver superfície válida abaixo, o retorno continua sendo fallbackY (nunca flutua no ar).
+            float stepAnchorY = float.IsNaN(currentY) ? fallbackY : Mathf.Max(fallbackY, currentY);
+            float rayStartY = Mathf.Max(worldPos.y, stepAnchorY) + 3.5f;
+            float minAcceptable = Mathf.Min(fallbackY, stepAnchorY) - 1.6f;
+            float maxAcceptable = stepAnchorY + maxStepUp;
+            float rayLen = Mathf.Max(12f, rayStartY - minAcceptable + 1f);
             Vector3 origin = new Vector3(worldPos.x, rayStartY, worldPos.z);
-            var hits = Physics.RaycastAll(origin, Vector3.down, 12f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            var hits = Physics.RaycastAll(origin, Vector3.down, rayLen, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             if (hits == null || hits.Length == 0)
                 return fallbackY;
 
             float bestY = float.NegativeInfinity;
             bool found = false;
-            float minAcceptable = fallbackY - 1.6f;
-            float maxAcceptable = fallbackY + maxStepUp;
 
             for (int i = 0; i < hits.Length; i++)
             {

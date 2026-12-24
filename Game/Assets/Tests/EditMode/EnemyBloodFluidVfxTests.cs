@@ -76,6 +76,7 @@ namespace PlanetDiscover.Tests.EditMode
         public void Resources_ContainAllGeneratedBloodVfxArtTexturesAndUrpShader()
         {
             Assert.IsNotNull(Resources.Load<Shader>("Shaders/VFX/VFX_EnemyFluidPuddle"), "Shader URP VFX_EnemyFluidPuddle faltando em Resources.");
+            Assert.IsNotNull(Resources.Load<Shader>("Shaders/VFX/VFX_EnemyFluidParticle"), "Shader URP VFX_EnemyFluidParticle faltando em Resources.");
             string[] expectedTex =
             {
                 "Textures/VFX/Blood/vfx_fluid_puddle_splatter_a",
@@ -84,6 +85,7 @@ namespace PlanetDiscover.Tests.EditMode
                 "Textures/VFX/Blood/vfx_fluid_puddle_normal_b",
                 "Textures/VFX/Blood/vfx_fluid_flow_noise",
                 "Textures/VFX/Blood/vfx_fluid_droplet_sheet",
+                "Textures/VFX/Blood/vfx_fluid_droplet_streak",
                 "Textures/VFX/Blood/vfx_fluid_burst_mist",
                 "Textures/VFX/Blood/vfx_robot_spark_arc",
                 "Textures/VFX/Blood/vfx_robot_spark_needle"

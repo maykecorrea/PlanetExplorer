@@ -41,6 +41,7 @@ namespace PlanetDiscover.Presentation.UI
         private Label _body;
         private VisualElement _keysRow;
         private Label _footer;
+        private ScrollView _stepScroll;
         private VisualElement _summaryList;
         private VisualElement _summaryHost;
         private Label _summaryFoot;
@@ -375,34 +376,29 @@ namespace PlanetDiscover.Presentation.UI
             divider.style.backgroundColor = new Color(0.88f, 0.72f, 0.34f, 0.42f);
             _card.Add(divider);
 
+            _stepScroll = new ScrollView(ScrollViewMode.Vertical)
+            {
+                name = "gameplay_tutorial_step_scroll",
+                pickingMode = PickingMode.Position
+            };
+            _stepScroll.style.flexGrow = 1;
+            _stepScroll.style.flexShrink = 1;
+            _stepScroll.style.minHeight = 0;
+            _stepScroll.style.marginBottom = 4;
+            _stepScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+
             _body = new Label { name = "gameplay_tutorial_body" };
             _body.AddToClassList("pd-tut-body");
             _body.pickingMode = PickingMode.Ignore;
             _body.style.color = new Color(0.92f, 0.96f, 1.00f, 1f);
-            _card.Add(_body);
+            _stepScroll.Add(_body);
 
             _keysRow = new VisualElement { name = "gameplay_tutorial_keys", pickingMode = PickingMode.Ignore };
             _keysRow.AddToClassList("pd-tut-keys");
             _keysRow.style.backgroundColor = new Color(0.036f, 0.068f, 0.135f, 0.90f);
             _keysRow.style.borderTopColor = _keysRow.style.borderBottomColor =
                 _keysRow.style.borderLeftColor = _keysRow.style.borderRightColor = new Color(0.32f, 0.78f, 0.98f, 0.34f);
-            _card.Add(_keysRow);
-
-            // Sem ScrollView: o resumo precisa caber inteiro em 1920×1080, sem barra.
-            var summaryHost = new VisualElement
-            {
-                name = "gameplay_tutorial_summary_list",
-                pickingMode = PickingMode.Ignore
-            };
-            summaryHost.AddToClassList("pd-tut-summary");
-            summaryHost.style.flexGrow = 1;
-            summaryHost.style.flexShrink = 1;
-            summaryHost.style.minHeight = 0;
-            summaryHost.style.flexDirection = FlexDirection.Column;
-            summaryHost.style.overflow = Overflow.Hidden;
-            _summaryHost = summaryHost;
-            _summaryList = summaryHost;
-            _card.Add(summaryHost);
+            _stepScroll.Add(_keysRow);
 
             _footer = new Label { name = "gameplay_tutorial_footer" };
             _footer.AddToClassList("pd-tut-footer");
@@ -410,7 +406,25 @@ namespace PlanetDiscover.Presentation.UI
             _footer.style.backgroundColor = new Color(0.045f, 0.105f, 0.195f, 0.88f);
             _footer.style.borderLeftColor = TutorialAaaTheme.CyanGlow;
             _footer.style.color = new Color(0.84f, 0.94f, 1.00f, 1f);
-            _card.Add(_footer);
+            _footer.style.marginBottom = 4;
+            _stepScroll.Add(_footer);
+            _card.Add(_stepScroll);
+
+            // Em 1920×1080 o resumo cabe inteiro sem barra; em telas menores (ex.: 1280×720) rola suave sem cortar linhas.
+            var summaryHost = new ScrollView(ScrollViewMode.Vertical)
+            {
+                name = "gameplay_tutorial_summary_list",
+                pickingMode = PickingMode.Position
+            };
+            summaryHost.AddToClassList("pd-tut-summary");
+            summaryHost.style.flexGrow = 1;
+            summaryHost.style.flexShrink = 1;
+            summaryHost.style.minHeight = 0;
+            summaryHost.style.flexDirection = FlexDirection.Column;
+            summaryHost.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            _summaryHost = summaryHost;
+            _summaryList = summaryHost;
+            _card.Add(summaryHost);
 
             _card.style.flexDirection = FlexDirection.Column;
 
@@ -500,11 +514,15 @@ namespace PlanetDiscover.Presentation.UI
             var body = new Label(GameplayTutorialCopy.SkipConfirmBody);
             body.AddToClassList("pd-tut-body");
             body.style.fontSize = 14;
+            body.style.flexGrow = 1;
+            body.style.flexShrink = 1;
+            body.style.minHeight = 0;
             body.pickingMode = PickingMode.Ignore;
             _confirm.Add(body);
 
             var row = new VisualElement();
             row.AddToClassList("pd-tut-actions");
+            row.style.flexShrink = 0;
 
             var no = new Button(FromUiButton(CancelSkip)) { name = "gameplay_tutorial_skip_no", text = GameplayTutorialCopy.SkipConfirmNo };
             no.AddToClassList("pd-tw-btn");
@@ -556,6 +574,11 @@ namespace PlanetDiscover.Presentation.UI
             _footer.style.display = (summary || string.IsNullOrEmpty(copy.Footer)) ? DisplayStyle.None : DisplayStyle.Flex;
             _body.style.display = DisplayStyle.Flex;
             _keysRow.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
+            if (_stepScroll != null)
+            {
+                _stepScroll.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
+                if (stepChanged && !summary) _stepScroll.scrollOffset = Vector2.zero;
+            }
             if (_summaryHost != null)
                 _summaryHost.style.display = summary ? DisplayStyle.Flex : DisplayStyle.None;
             _kicker.text = summary

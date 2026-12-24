@@ -18,6 +18,80 @@ namespace PlanetDiscover.Presentation
         Low = 2
     }
 
+    public readonly struct GraphicsQualityProfile
+    {
+        public readonly int QualityLevelIndex;
+        public readonly float RenderScale;
+        public readonly int MsaaSamples;
+        public readonly int AntiAliasing;
+        public readonly AntialiasingMode CameraAaMode;
+        public readonly AntialiasingQuality CameraAaQuality;
+        public readonly bool SupportsHdr;
+        public readonly bool AllowPostProcess;
+        public readonly bool HighQualityBloom;
+        public readonly int BloomMaxIterations;
+        public readonly bool ShadowsEnabled;
+        public readonly float ShadowDistance;
+        public readonly int ShadowCascades;
+        public readonly int MainShadowResolution;
+        public readonly int MaxAdditionalLights;
+        public readonly bool SoftParticles;
+        public readonly bool RealtimeReflectionProbes;
+        public readonly AnisotropicFiltering Anisotropic;
+        public readonly float LodBias;
+        public readonly float FoliageDensityScale;
+        public readonly float FoliageDistanceScale;
+        public readonly bool DisableSsao;
+
+        public GraphicsQualityProfile(
+            int qualityLevelIndex,
+            float renderScale,
+            int msaaSamples,
+            int antiAliasing,
+            AntialiasingMode cameraAaMode,
+            AntialiasingQuality cameraAaQuality,
+            bool supportsHdr,
+            bool allowPostProcess,
+            bool highQualityBloom,
+            int bloomMaxIterations,
+            bool shadowsEnabled,
+            float shadowDistance,
+            int shadowCascades,
+            int mainShadowResolution,
+            int maxAdditionalLights,
+            bool softParticles,
+            bool realtimeReflectionProbes,
+            AnisotropicFiltering anisotropic,
+            float lodBias,
+            float foliageDensityScale,
+            float foliageDistanceScale,
+            bool disableSsao)
+        {
+            QualityLevelIndex = qualityLevelIndex;
+            RenderScale = renderScale;
+            MsaaSamples = msaaSamples;
+            AntiAliasing = antiAliasing;
+            CameraAaMode = cameraAaMode;
+            CameraAaQuality = cameraAaQuality;
+            SupportsHdr = supportsHdr;
+            AllowPostProcess = allowPostProcess;
+            HighQualityBloom = highQualityBloom;
+            BloomMaxIterations = bloomMaxIterations;
+            ShadowsEnabled = shadowsEnabled;
+            ShadowDistance = shadowDistance;
+            ShadowCascades = shadowCascades;
+            MainShadowResolution = mainShadowResolution;
+            MaxAdditionalLights = maxAdditionalLights;
+            SoftParticles = softParticles;
+            RealtimeReflectionProbes = realtimeReflectionProbes;
+            Anisotropic = anisotropic;
+            LodBias = lodBias;
+            FoliageDensityScale = foliageDensityScale;
+            FoliageDistanceScale = foliageDistanceScale;
+            DisableSsao = disableSsao;
+        }
+    }
+
     public enum HeroProtagonistGender
     {
         Male = 0,
@@ -445,6 +519,7 @@ namespace PlanetDiscover.Presentation
             EnsureLoaded();
             ShadowsEnabled = enabled;
             PlayerPrefs.SetInt(KeyShadows, enabled ? 1 : 0);
+            PlayerPrefs.Save();
             ApplyGraphics();
             OnSettingsChanged?.Invoke();
         }
@@ -454,6 +529,7 @@ namespace PlanetDiscover.Presentation
             EnsureLoaded();
             SuperHdEnabled = enabled;
             PlayerPrefs.SetInt(KeySuperHd, enabled ? 1 : 0);
+            PlayerPrefs.Save();
             ApplyGraphics();
             OnSettingsChanged?.Invoke();
         }
@@ -463,6 +539,7 @@ namespace PlanetDiscover.Presentation
             EnsureLoaded();
             ResolutionTier = tier;
             PlayerPrefs.SetInt(KeyResTier, (int)tier);
+            PlayerPrefs.Save();
             ApplyGraphics();
             OnSettingsChanged?.Invoke();
         }
@@ -582,10 +659,264 @@ namespace PlanetDiscover.Presentation
             audioMgr?.SyncVolumes();
         }
 
+        public static int ResolveQualityLevelIndex(GraphicsResolutionTier tier, string[] names, int fallbackIndex)
+        {
+            string wanted = tier switch
+            {
+                GraphicsResolutionTier.Low => "PC_Low",
+                GraphicsResolutionTier.Medium => "PC_Medium",
+                _ => "PC_Ultra"
+            };
+            if (names != null)
+            {
+                for (int i = 0; i < names.Length; i++)
+                {
+                    if (string.Equals(names[i], wanted, StringComparison.OrdinalIgnoreCase))
+                        return i;
+                }
+            }
+            if (names != null && names.Length > 0)
+                return Mathf.Clamp(fallbackIndex, 0, names.Length - 1);
+            return fallbackIndex;
+        }
+
+        public static string GetQualityTierSummary(GraphicsResolutionTier tier)
+        {
+            return tier switch
+            {
+                GraphicsResolutionTier.Low => "Engine PC_Low: FSR 1.0 (75% nítido) · FXAA · HDR 32-bit + Bloom leve · Sombra 1K (1 cascata) · Sem SSAO.",
+                GraphicsResolutionTier.Medium => "Engine PC_Medium: FSR 1.0 (88%) · SMAA · HDR 32-bit + Bloom HQ · Sombra 2K (2 cascatas) · SSAO leve.",
+                _ => "Engine PC_Ultra: 100% Nativo · MSAA 2×/4× · HDR 32-bit + Bloom completo · Sombra 2K (4 cascatas) · SSAO + Reflexos."
+            };
+        }
+
+        /// <summary>Perfil efetivo puro (testável): mapeia DESEMPENHO/EQUILIBRADO/ULTRA AAA para 3 motores URP dedicados e bonitos.</summary>
+        public static GraphicsQualityProfile ComputeQualityProfile(
+            GraphicsResolutionTier tier,
+            bool shadowsEnabled,
+            bool superHdEnabled,
+            bool isLowSpec)
+        {
+            if (isLowSpec)
+            {
+                return new GraphicsQualityProfile(
+                    qualityLevelIndex: 1,
+                    renderScale: PerformanceProfile.LowSpecRenderScale,
+                    msaaSamples: 1,
+                    antiAliasing: 0,
+                    cameraAaMode: AntialiasingMode.None,
+                    cameraAaQuality: AntialiasingQuality.Low,
+                    supportsHdr: false,
+                    allowPostProcess: false,
+                    highQualityBloom: false,
+                    bloomMaxIterations: 3,
+                    shadowsEnabled: false,
+                    shadowDistance: 0f,
+                    shadowCascades: 1,
+                    mainShadowResolution: 512,
+                    maxAdditionalLights: PerformanceProfile.LowSpecMaxExtraLights,
+                    softParticles: false,
+                    realtimeReflectionProbes: false,
+                    anisotropic: AnisotropicFiltering.Disable,
+                    lodBias: 0.70f,
+                    foliageDensityScale: 0.45f,
+                    foliageDistanceScale: 0.55f,
+                    disableSsao: true);
+            }
+
+            return tier switch
+            {
+                // DESEMPENHO (PC_Low): ~44% menos pixels com FSR 1.0 + FXAA + 1 sombra 1K + HDR 32b/Bloom leve (zero SSAO) — rápido e bonito!
+                GraphicsResolutionTier.Low => new GraphicsQualityProfile(
+                    qualityLevelIndex: 1,
+                    renderScale: 0.75f,
+                    msaaSamples: 1,
+                    antiAliasing: 0,
+                    cameraAaMode: AntialiasingMode.FastApproximateAntialiasing,
+                    cameraAaQuality: AntialiasingQuality.Medium,
+                    supportsHdr: true,
+                    allowPostProcess: true,
+                    highQualityBloom: false,
+                    bloomMaxIterations: 4,
+                    shadowsEnabled: shadowsEnabled,
+                    shadowDistance: shadowsEnabled ? 42f : 0f,
+                    shadowCascades: 1,
+                    mainShadowResolution: 1024,
+                    maxAdditionalLights: 4,
+                    softParticles: false,
+                    realtimeReflectionProbes: false,
+                    anisotropic: AnisotropicFiltering.Enable,
+                    lodBias: 0.85f,
+                    foliageDensityScale: 0.58f,
+                    foliageDistanceScale: 0.68f,
+                    disableSsao: true),
+                // EQUILIBRADO (PC_Medium): FSR 1.0 88% + SMAA + 2 cascatas 2K + SSAO leve — ponto doce de beleza e FPS.
+                GraphicsResolutionTier.Medium => new GraphicsQualityProfile(
+                    qualityLevelIndex: 2,
+                    renderScale: superHdEnabled ? 0.92f : 0.88f,
+                    msaaSamples: superHdEnabled ? 2 : 1,
+                    antiAliasing: superHdEnabled ? 2 : 0,
+                    cameraAaMode: AntialiasingMode.SubpixelMorphologicalAntiAliasing,
+                    cameraAaQuality: superHdEnabled ? AntialiasingQuality.High : AntialiasingQuality.Medium,
+                    supportsHdr: true,
+                    allowPostProcess: true,
+                    highQualityBloom: true,
+                    bloomMaxIterations: 5,
+                    shadowsEnabled: shadowsEnabled,
+                    shadowDistance: shadowsEnabled ? 70f : 0f,
+                    shadowCascades: 2,
+                    mainShadowResolution: 2048,
+                    maxAdditionalLights: 6,
+                    softParticles: true,
+                    realtimeReflectionProbes: false,
+                    anisotropic: AnisotropicFiltering.ForceEnable,
+                    lodBias: 1.25f,
+                    foliageDensityScale: 0.82f,
+                    foliageDistanceScale: 0.88f,
+                    disableSsao: false),
+                // ULTRA AAA (PC_Ultra): nativo 100% + MSAA 2×/4× + 4 cascatas 2K + SSAO + reflexos em tempo real.
+                _ => new GraphicsQualityProfile(
+                    qualityLevelIndex: 3,
+                    renderScale: 1.00f,
+                    msaaSamples: superHdEnabled ? 4 : 2,
+                    antiAliasing: superHdEnabled ? 4 : 2,
+                    cameraAaMode: superHdEnabled ? AntialiasingMode.None : AntialiasingMode.SubpixelMorphologicalAntiAliasing,
+                    cameraAaQuality: AntialiasingQuality.High,
+                    supportsHdr: true,
+                    allowPostProcess: true,
+                    highQualityBloom: true,
+                    bloomMaxIterations: 6,
+                    shadowsEnabled: shadowsEnabled,
+                    shadowDistance: shadowsEnabled ? (superHdEnabled ? 100f : 85f) : 0f,
+                    shadowCascades: 4,
+                    mainShadowResolution: 2048,
+                    maxAdditionalLights: 8,
+                    softParticles: true,
+                    realtimeReflectionProbes: true,
+                    anisotropic: AnisotropicFiltering.ForceEnable,
+                    lodBias: superHdEnabled ? 1.80f : 1.65f,
+                    foliageDensityScale: 1.00f,
+                    foliageDistanceScale: 1.00f,
+                    disableSsao: false)
+            };
+        }
+
+        public static GraphicsQualityProfile ActiveQualityProfile =>
+            ComputeQualityProfile(ResolutionTier, ShadowsEnabled, SuperHdEnabled, PerformanceProfile.IsLowSpec);
+
+        private static void ApplyCameraPostAndAa(GraphicsQualityProfile p)
+        {
+            if (!Application.isPlaying) return;
+            var cams = UnityEngine.Object.FindObjectsByType<Camera>(FindObjectsSortMode.None);
+            for (int i = 0; i < cams.Length; i++)
+            {
+                var cam = cams[i];
+                if (cam == null || cam.targetTexture != null) continue;
+                bool wantMsaa = p.MsaaSamples > 1;
+                if (cam.allowHDR != p.SupportsHdr) cam.allowHDR = p.SupportsHdr;
+                if (cam.allowMSAA != wantMsaa) cam.allowMSAA = wantMsaa;
+                var data = cam.GetUniversalAdditionalCameraData();
+                if (data == null) continue;
+                if (data.renderPostProcessing != p.AllowPostProcess) data.renderPostProcessing = p.AllowPostProcess;
+                if (data.renderShadows != p.ShadowsEnabled) data.renderShadows = p.ShadowsEnabled;
+                if (data.antialiasing != p.CameraAaMode) data.antialiasing = p.CameraAaMode;
+                if (data.antialiasingQuality != p.CameraAaQuality) data.antialiasingQuality = p.CameraAaQuality;
+            }
+        }
+
+        private static Type _ssaoOverrideType;
+        private static bool _ssaoTypeResolved;
+
+        private static Type ResolveSsaoOverrideType()
+        {
+            if (_ssaoTypeResolved) return _ssaoOverrideType;
+            _ssaoTypeResolved = true;
+            try
+            {
+                _ssaoOverrideType = Type.GetType(
+                    "UnityEngine.Rendering.Universal.ScreenSpaceAmbientOcclusionVolumeOverride, Unity.RenderPipelines.Universal.Runtime",
+                    throwOnError: false);
+            }
+            catch { _ssaoOverrideType = null; }
+            return _ssaoOverrideType;
+        }
+
+        private static void ApplySsaoOverrideToSceneVolumes(bool disableSsao)
+        {
+            if (!Application.isPlaying) return;
+            var ssaoType = ResolveSsaoOverrideType();
+            if (ssaoType == null) return;
+            var intensityField = ssaoType.GetField("m_Intensity", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var volumes = UnityEngine.Object.FindObjectsByType<Volume>(FindObjectsSortMode.None);
+            for (int i = 0; i < volumes.Length; i++)
+            {
+                var vol = volumes[i];
+                if (vol == null || !vol.isGlobal) continue;
+                var profile = vol.profile;
+                if (profile == null) continue;
+                try
+                {
+                    if (disableSsao)
+                    {
+                        if (!profile.TryGet(ssaoType, out var comp) || comp == null)
+                            comp = profile.Add(ssaoType, false);
+                        if (comp != null)
+                        {
+                            comp.active = true;
+                            var param = intensityField?.GetValue(comp) as VolumeParameter<float>;
+                            if (param != null) param.Override(0f);
+                        }
+                    }
+                    else if (profile.TryGet(ssaoType, out var existing) && existing != null)
+                    {
+                        // Remove somente o override de intensidade zero criado pelo modo DESEMPENHO.
+                        var param = intensityField?.GetValue(existing) as VolumeParameter<float>;
+                        if (param != null && param.overrideState && Mathf.Approximately(param.value, 0f))
+                            profile.Remove(ssaoType);
+                    }
+                }
+                catch { }
+            }
+        }
+
+        /// <summary>Reaplica perfil gráfico/SSAO e sombras aos objetos da cena recém-carregada.</summary>
+        public static void ReapplySceneGraphicsOnLoad()
+        {
+            if (!Application.isPlaying) return;
+            EnsureLoaded();
+            ApplyGraphics();
+        }
+
         private static void ApplyGraphics()
         {
-            bool shadowsOn = ShadowsEnabled && !PerformanceProfile.IsLowSpec;
-            QualitySettings.shadows = shadowsOn ? UnityEngine.ShadowQuality.All : UnityEngine.ShadowQuality.Disable;
+            var p = ActiveQualityProfile;
+            bool runtimeOnly = Application.isPlaying;
+
+            // Troca o pipeline URP completo (PC_Low / PC_Medium / PC_Ultra) antes de ajustar overrides dinâmicos.
+            if (runtimeOnly)
+            {
+                string[] qNames = QualitySettings.names;
+                int targetLevel = ResolveQualityLevelIndex(
+                    PerformanceProfile.IsLowSpec ? GraphicsResolutionTier.Low : ResolutionTier,
+                    qNames,
+                    p.QualityLevelIndex);
+                if (qNames != null && targetLevel >= 0 && targetLevel < qNames.Length && QualitySettings.GetQualityLevel() != targetLevel)
+                    QualitySettings.SetQualityLevel(targetLevel, true);
+            }
+
+            QualitySettings.shadows = p.ShadowsEnabled ? UnityEngine.ShadowQuality.All : UnityEngine.ShadowQuality.Disable;
+            if (!Mathf.Approximately(QualitySettings.lodBias, p.LodBias))
+                QualitySettings.lodBias = p.LodBias;
+
+            // Somente em Play/Player: no Editor parado (testes EditMode/UI) mutar MSAA/HDR/cascades suja o asset URP do projeto.
+            if (runtimeOnly)
+            {
+                if (QualitySettings.antiAliasing != p.AntiAliasing) QualitySettings.antiAliasing = p.AntiAliasing;
+                if (QualitySettings.softParticles != p.SoftParticles) QualitySettings.softParticles = p.SoftParticles;
+                if (QualitySettings.realtimeReflectionProbes != p.RealtimeReflectionProbes) QualitySettings.realtimeReflectionProbes = p.RealtimeReflectionProbes;
+                if (QualitySettings.anisotropicFiltering != p.Anisotropic) QualitySettings.anisotropicFiltering = p.Anisotropic;
+                if (QualitySettings.pixelLightCount != p.MaxAdditionalLights) QualitySettings.pixelLightCount = p.MaxAdditionalLights;
+            }
 
             var lights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None);
             for (int i = 0; i < lights.Length; i++)
@@ -593,40 +924,33 @@ namespace PlanetDiscover.Presentation
                 var l = lights[i];
                 if (l == null) continue;
                 if (l.type == LightType.Directional)
-                    l.shadows = shadowsOn ? LightShadows.Soft : LightShadows.None;
+                {
+                    var wanted = p.ShadowsEnabled ? LightShadows.Soft : LightShadows.None;
+                    if (l.shadows != wanted) l.shadows = wanted;
+                }
             }
 
-            float baseScale = ResolutionTier switch
-            {
-                GraphicsResolutionTier.High => 1.00f,
-                GraphicsResolutionTier.Medium => 0.82f,
-                GraphicsResolutionTier.Low => 0.65f,
-                _ => 1.00f
-            };
-            float finalScale = SuperHdEnabled ? Mathf.Min(1.25f, baseScale * 1.15f) : baseScale;
-
-            QualitySettings.lodBias = ResolutionTier switch
-            {
-                GraphicsResolutionTier.High => SuperHdEnabled ? 2.0f : 1.5f,
-                GraphicsResolutionTier.Medium => 1.0f,
-                GraphicsResolutionTier.Low => 0.70f,
-                _ => 1.5f
-            };
-            // MSAA só em Play/Player: no Editor parado (testes EditMode/UI) trocar o MSAA invalida o backbuffer já criado
-            // ("BlitFinalToBackBuffer: Attachment 0 was created with 4 samples but 2...") e suja o asset URP do projeto.
-            bool applyMsaa = Application.isPlaying;
-            if (applyMsaa) QualitySettings.antiAliasing = SuperHdEnabled ? 4 : (ResolutionTier == GraphicsResolutionTier.Low ? 0 : 2);
             PerformanceProfile.ApplyFrameRate(VSyncEnabled, TargetFrameRate);
 
+            // Re-lê currentRenderPipeline APÓS QualitySettings.SetQualityLevel para configurar o URP ativo.
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
             {
-                urp.renderScale = finalScale;
-                if (applyMsaa) urp.msaaSampleCount = SuperHdEnabled ? 4 : (ResolutionTier == GraphicsResolutionTier.Low ? 1 : 2);
-                urp.shadowDistance = ShadowsEnabled
-                    ? (ResolutionTier == GraphicsResolutionTier.High ? (SuperHdEnabled ? 120f : 95f) : (ResolutionTier == GraphicsResolutionTier.Medium ? 70f : 45f))
-                    : 0f;
+                // Só escreve quando o valor realmente mudou (evita realocação desnecessária de RenderTextures e engasgos).
+                if (!Mathf.Approximately(urp.renderScale, p.RenderScale)) urp.renderScale = p.RenderScale;
+                if (!Mathf.Approximately(urp.shadowDistance, p.ShadowDistance)) urp.shadowDistance = p.ShadowDistance;
+                if (runtimeOnly)
+                {
+                    if (urp.msaaSampleCount != p.MsaaSamples) urp.msaaSampleCount = p.MsaaSamples;
+                    if (urp.supportsHDR != p.SupportsHdr) urp.supportsHDR = p.SupportsHdr;
+                    if (urp.shadowCascadeCount != p.ShadowCascades) urp.shadowCascadeCount = p.ShadowCascades;
+                    if (urp.mainLightShadowmapResolution != p.MainShadowResolution) urp.mainLightShadowmapResolution = p.MainShadowResolution;
+                    if (urp.maxAdditionalLightsCount != p.MaxAdditionalLights) urp.maxAdditionalLightsCount = p.MaxAdditionalLights;
+                }
                 PerformanceProfile.ApplyLowSpecUrp(urp);
             }
+
+            ApplyCameraPostAndAa(p);
+            ApplySsaoOverrideToSceneVolumes(p.DisableSsao);
         }
 
         private static void ApplyDisplayMode()

@@ -107,10 +107,52 @@ namespace PlanetDiscover.Presentation.Vfx
             shape.radius = 1.05f * _baseScale;
 
             var psr = psGo.GetComponent<ParticleSystemRenderer>();
-            psr.material = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? unlit);
-            if (psr.material.HasProperty("_BaseColor")) psr.material.SetColor("_BaseColor", new Color(1.0f, 0.86f, 0.28f, 1.0f));
+            var tmpl = Resources.Load<Material>("VFX/SkillVfxAdditive");
+            var pSh = (tmpl != null && tmpl.shader != null && tmpl.shader.isSupported)
+                ? tmpl.shader
+                : (Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? unlit);
+            var sparkMat = new Material(pSh) { name = "Mat_GoldenPortalSparks" };
+            var softTex = CreateSoftGlowTex();
+            if (sparkMat.HasProperty("_BaseMap")) sparkMat.SetTexture("_BaseMap", softTex);
+            if (sparkMat.HasProperty("_MainTex")) sparkMat.SetTexture("_MainTex", softTex);
+            if (sparkMat.HasProperty("_BaseColor")) sparkMat.SetColor("_BaseColor", new Color(1.0f, 0.86f, 0.28f, 1.0f));
+            if (sparkMat.HasProperty("_Color")) sparkMat.SetColor("_Color", new Color(1.0f, 0.86f, 0.28f, 1.0f));
+            if (sparkMat.HasProperty("_Surface")) sparkMat.SetFloat("_Surface", 1f);
+            if (sparkMat.HasProperty("_Blend")) sparkMat.SetFloat("_Blend", 2f);
+            if (sparkMat.HasProperty("_BlendOp")) sparkMat.SetFloat("_BlendOp", (float)BlendOp.Add);
+            if (sparkMat.HasProperty("_AlphaClip")) sparkMat.SetFloat("_AlphaClip", 0f);
+            if (sparkMat.HasProperty("_SrcBlend")) sparkMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (sparkMat.HasProperty("_DstBlend")) sparkMat.SetFloat("_DstBlend", (float)BlendMode.One);
+            if (sparkMat.HasProperty("_ZWrite")) sparkMat.SetFloat("_ZWrite", 0f);
+            sparkMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            sparkMat.DisableKeyword("_ALPHATEST_ON");
+            sparkMat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            sparkMat.SetOverrideTag("RenderType", "Transparent");
+            sparkMat.renderQueue = (int)RenderQueue.Transparent + 50;
+            psr.material = sparkMat;
 
             transform.localScale = Vector3.zero;
+        }
+
+        private static Texture2D _softGlowTex;
+        private static Texture2D CreateSoftGlowTex()
+        {
+            if (_softGlowTex != null) return _softGlowTex;
+            const int n = 32;
+            _softGlowTex = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float dx = ((x + 0.5f) / n) * 2f - 1f;
+                float dy = ((y + 0.5f) / n) * 2f - 1f;
+                float r = Mathf.Sqrt(dx * dx + dy * dy);
+                float a = Mathf.Clamp01(Mathf.Exp(-r * r * 6.5f) * (1f - Mathf.InverseLerp(0.70f, 0.96f, r)));
+                px[y * n + x] = new Color(1f, 1f, 1f, a);
+            }
+            _softGlowTex.SetPixels(px);
+            _softGlowTex.Apply(false, true);
+            return _softGlowTex;
         }
 
         private void Update()

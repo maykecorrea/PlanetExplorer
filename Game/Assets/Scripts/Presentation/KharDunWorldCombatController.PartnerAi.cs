@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
@@ -437,15 +438,18 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Sincroniza imediatamente o estado de combate quando o jogador aperta [TAB] para assumir outro personagem da Party:
-        /// limpa casts pendentes antigos, alinha os níveis de curva e inverte a trava visual de alvo dos inimigos engajados.
+        /// limpa casts e hits pendentes antigos, alinha os níveis de curva e mantém inimizade/alvo coerentes.
         /// </summary>
-        public void OnPartyLeaderSwapped()
+        public void OnPartyLeaderSwapped() => OnPartyLeaderSwapped(prevLeaderBecamePartner: true, prevPartnerBecameLeader: true);
+
+        public void OnPartyLeaderSwapped(bool prevLeaderBecamePartner, bool prevPartnerBecameLeader)
         {
             _queuedSlot = -1;
             _queuedSupport = null;
             _bufferedAttack = false;
-            // Skill/ataque guardado pelo herói anterior não pode sair pelo novo líder (skill de um saindo pelo outro).
+            // Skill/ataque guardado ou golpe em trânsito do herói anterior não pode sair pelo novo líder.
             _queuedFreeCast = null;
+            _pendingHits.Clear();
             _fluidBuffer.Clear();
             _basicCd = 0f;
             _partnerTarget = null;
@@ -458,15 +462,34 @@ namespace PlanetDiscover.Presentation
             _solarCrownRemaining = 0f;
 
             if (Hero != null) _appliedCurveLevel = Hero.Level;
-            if (PartnerUnit != null) _appliedPartnerCurveLevel = PartnerUnit.Level;
+            var partner = PartnerUnit;
+            if (partner != null) _appliedPartnerCurveLevel = partner.Level;
+            bool partnerAlive = partner != null && !partner.IsDowned && partner.CurrentHp > 0;
+            bool swapPair = PartyBodySwapRules.ShouldSwapHeroAndPartnerEnmity(prevLeaderBecamePartner, prevPartnerBecameLeader, partnerAlive);
 
             for (int i = -1; i < _enemies.Count; i++)
             {
                 var e = i < 0 ? _boss : _enemies[i];
                 if (e == null || !IsAlive(e)) continue;
                 bool engaged = e.IsBoss ? _bossEngaged : (e.State == EnemyState.Chase || e.State == EnemyState.Attack);
-                if (engaged)
+                if (!engaged) continue;
+
+                if (swapPair)
+                {
+                    e.Enmity.SwapUnitIds(HeroUnitId, PartnerUnitId);
                     e.AttackOnPartner = !e.AttackOnPartner;
+                }
+                else if (!partnerAlive)
+                {
+                    e.Enmity.TransferEnmity(PartnerUnitId, HeroUnitId, 1f);
+                    e.AttackOnPartner = false;
+                }
+                else
+                {
+                    e.Enmity.HalveEnmity(PartnerUnitId);
+                    string top = e.Enmity.GetTopHateUnitId(id => id == HeroUnitId || id == PartnerUnitId);
+                    e.AttackOnPartner = string.Equals(top, PartnerUnitId, StringComparison.Ordinal);
+                }
             }
         }
 

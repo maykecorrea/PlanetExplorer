@@ -84,7 +84,7 @@ namespace PlanetDiscover.Presentation
             if (a2c != _kit.AlphaToCoverage || f <= 1) _kit.SetAlphaToCoverage(a2c);
         }
 
-        private void DrawShrubs(Camera cam, Vector3 cp)
+        private void DrawShrubs(Camera cam, Vector3 cp, float effDensity, float effDistance)
         {
             if (_shrubChunks == null || _kit == null) return;
             RefreshShrubAlphaMode();
@@ -95,8 +95,10 @@ namespace PlanetDiscover.Presentation
                 _shrubCnt = new int[_shrubBuf.Length];
             }
             Array.Clear(_shrubCnt, 0, _shrubCnt.Length);
-            float far = _shrubFar * DistanceScale, full = _shrubFull * DistanceScale;
-            float sc = Mathf.Clamp(DistanceScale, 0.6f, 1.5f);
+            bool castShrubShadows = GameSettingsManager.ActiveQualityProfile.ShadowsEnabled;
+            bool nearShadowsOnly = PerformanceProfile.IsReducedQuality;
+            float far = _shrubFar * effDistance, full = _shrubFull * effDistance;
+            float sc = Mathf.Clamp(effDistance, 0.55f, 1.5f);
             float l0 = ShrubLod0Distance * sc, l1 = ShrubLod1Distance * sc;
             float hw = ShrubLodFadeHalfWidth;
             if (!Mathf.Approximately(l0, _lodFadeL0) || !Mathf.Approximately(l1, _lodFadeL1))
@@ -112,7 +114,7 @@ namespace PlanetDiscover.Presentation
                 if (d > far) continue;
                 if (!GeometryUtility.TestPlanesAABB(_planes, c.Bounds)) continue;
                 float frac = d <= full ? 1f : Mathf.Lerp(1f, 0.25f, (d - full) / Mathf.Max(1f, far - full));
-                int count = Mathf.Clamp(Mathf.RoundToInt(c.M.Length * frac * DensityScale), 0, c.M.Length);
+                int count = Mathf.Clamp(Mathf.RoundToInt(c.M.Length * frac * effDensity), 0, c.M.Length);
                 for (int i = 0; i < count; i++)
                 {
                     Vector3 p = c.M[i].GetColumn(3);
@@ -126,20 +128,20 @@ namespace PlanetDiscover.Presentation
                         if (DesertShrubKit.LodVisibility(lod, dist, l0, l1, hw) <= 0f) continue;
                         int slot = c.V[i] * DesertShrubKit.Lods + lod;
                         _shrubBuf[slot][_shrubCnt[slot]++] = c.M[i];
-                        if (_shrubCnt[slot] == BatchSize) FlushShrub(cam, slot, bounds);
+                        if (_shrubCnt[slot] == BatchSize) FlushShrub(cam, slot, bounds, castShrubShadows, nearShadowsOnly);
                     }
                 }
             }
-            for (int s = 0; s < _shrubCnt.Length; s++) if (_shrubCnt[s] > 0) FlushShrub(cam, s, bounds);
+            for (int s = 0; s < _shrubCnt.Length; s++) if (_shrubCnt[s] > 0) FlushShrub(cam, s, bounds, castShrubShadows, nearShadowsOnly);
         }
 
-        private void FlushShrub(Camera cam, int slot, Bounds bounds)
+        private void FlushShrub(Camera cam, int slot, Bounds bounds, bool castShrubShadows, bool nearShadowsOnly)
         {
             int n = _shrubCnt[slot];
             _shrubCnt[slot] = 0;
             if (n <= 0) return;
             int lod = slot % DesertShrubKit.Lods;
-            var shadows = lod <= 1 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            var shadows = castShrubShadows && (nearShadowsOnly ? lod == 0 : lod <= 1) ? ShadowCastingMode.On : ShadowCastingMode.Off;
             var rpWood = new RenderParams(_kit.WoodMaterials[lod]) { camera = cam, layer = gameObject.layer, shadowCastingMode = shadows, receiveShadows = true, worldBounds = bounds };
             var rpLeaf = new RenderParams(_kit.LeafMaterials[lod]) { camera = cam, layer = gameObject.layer, shadowCastingMode = shadows, receiveShadows = true, worldBounds = bounds };
             Graphics.RenderMeshInstanced(rpWood, _kit.Wood[slot], 0, _shrubBuf[slot], n);

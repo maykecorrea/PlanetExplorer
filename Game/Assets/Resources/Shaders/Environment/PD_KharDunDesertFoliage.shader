@@ -21,6 +21,7 @@ Shader "PlanetDiscover/KharDun/DesertFoliage"
         _LodFade("LOD fade (inStart, inEnd, outStart, outEnd) m", Vector) = (-100,-99,100000,100001)
         _FadeStart("Some a partir de (m)", Float) = 95
         _FadeEnd("Sumiu em (m)", Float) = 120
+        [HideInInspector] _AlphaToMask("AlphaToMask", Float) = 0
     }
 
     SubShader
@@ -95,7 +96,7 @@ Shader "PlanetDiscover/KharDun/DesertFoliage"
         {
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
-            AlphaToMask On
+            AlphaToMask [_AlphaToMask]
             HLSLPROGRAM
             #pragma target 3.0
             #pragma vertex Vert

@@ -374,6 +374,7 @@ namespace PlanetDiscover.Presentation.UI
             _card.style.position = Position.Absolute;
             _card.style.width = CardWidth;
             _card.style.maxWidth = Length.Percent(92);
+            _card.style.maxHeight = Length.Percent(90);
             _card.style.flexDirection = FlexDirection.Column;
             _card.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
             TutorialAaaTheme.ApplyModalFrame(_card, CosmicTheme.Gold, compact: true);
@@ -383,6 +384,7 @@ namespace PlanetDiscover.Presentation.UI
             topRow.style.justifyContent = Justify.SpaceBetween;
             topRow.style.alignItems = Align.Center;
             topRow.style.marginBottom = 8;
+            topRow.style.flexShrink = 0;
 
             var kickerCluster = new VisualElement { pickingMode = PickingMode.Ignore };
             kickerCluster.style.flexDirection = FlexDirection.Row;
@@ -419,6 +421,7 @@ namespace PlanetDiscover.Presentation.UI
             _title.style.color = TutorialAaaTheme.GoldBright;
             _title.style.whiteSpace = WhiteSpace.Normal;
             _title.style.marginBottom = 6;
+            _title.style.flexShrink = 0;
             _card.Add(_title);
 
             var divider = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -426,15 +429,23 @@ namespace PlanetDiscover.Presentation.UI
             divider.style.width = Length.Percent(100);
             divider.style.backgroundColor = new Color(0.88f, 0.72f, 0.34f, 0.36f);
             divider.style.marginBottom = 8;
+            divider.style.flexShrink = 0;
             _card.Add(divider);
+
+            var contentScroll = new ScrollView(ScrollViewMode.Vertical) { name = "LevelUpPointsTutorialScroll" };
+            contentScroll.style.flexGrow = 1;
+            contentScroll.style.flexShrink = 1;
+            contentScroll.style.minHeight = 0;
+            contentScroll.style.marginBottom = 10;
+            contentScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
 
             _body = new Label { pickingMode = PickingMode.Ignore };
             _body.enableRichText = true;
             _body.style.fontSize = 13.5f;
             _body.style.color = new Color(0.88f, 0.93f, 0.99f, 1f);
             _body.style.whiteSpace = WhiteSpace.Normal;
-            _body.style.marginBottom = 12;
-            _card.Add(_body);
+            _body.style.marginBottom = 10;
+            contentScroll.Add(_body);
 
             var tipBox = new VisualElement { pickingMode = PickingMode.Ignore };
             tipBox.style.backgroundColor = new Color(0.036f, 0.088f, 0.152f, 0.92f);
@@ -446,16 +457,18 @@ namespace PlanetDiscover.Presentation.UI
             tipBox.style.paddingBottom = 7;
             tipBox.style.borderTopRightRadius = 5;
             tipBox.style.borderBottomRightRadius = 5;
-            tipBox.style.marginBottom = 12;
+            tipBox.style.marginBottom = 2;
             _tip = new Label { pickingMode = PickingMode.Ignore };
             _tip.style.fontSize = 12;
             _tip.style.unityFontStyleAndWeight = FontStyle.Bold;
             _tip.style.color = new Color(0.58f, 0.94f, 1f, 1f);
             _tip.style.whiteSpace = WhiteSpace.Normal;
             tipBox.Add(_tip);
-            _card.Add(tipBox);
+            contentScroll.Add(tipBox);
+            _card.Add(contentScroll);
 
             var btnRow = new VisualElement();
+            btnRow.style.flexShrink = 0;
             btnRow.style.flexDirection = FlexDirection.Row;
             btnRow.style.justifyContent = Justify.SpaceBetween;
             btnRow.style.alignItems = Align.Center;
