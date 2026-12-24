@@ -858,7 +858,7 @@ namespace PlanetDiscover.Presentation
                 {
                     if (disableSsao)
                     {
-                        if (!profile.TryGet(ssaoType, out var comp) || comp == null)
+                        if (!profile.TryGet<VolumeComponent>(ssaoType, out var comp) || comp == null)
                             comp = profile.Add(ssaoType, false);
                         if (comp != null)
                         {
@@ -867,7 +867,7 @@ namespace PlanetDiscover.Presentation
                             if (param != null) param.Override(0f);
                         }
                     }
-                    else if (profile.TryGet(ssaoType, out var existing) && existing != null)
+                    else if (profile.TryGet<VolumeComponent>(ssaoType, out var existing) && existing != null)
                     {
                         // Remove somente o override de intensidade zero criado pelo modo DESEMPENHO.
                         var param = intensityField?.GetValue(existing) as VolumeParameter<float>;

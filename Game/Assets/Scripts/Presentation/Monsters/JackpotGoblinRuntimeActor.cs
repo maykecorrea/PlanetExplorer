@@ -735,8 +735,12 @@ namespace PlanetDiscover.Presentation.Monsters
                 return true;
 
             // Deslizamento tangencial por eixo (X / Z)
-            bool hasX = Mathf.Abs(delta.x) > 1e-4f && TryEvaluateSolidStep(from, new Vector3(delta.x, 0f, 0f), out Vector3 candX, out float distX);
-            bool hasZ = Mathf.Abs(delta.z) > 1e-4f && TryEvaluateSolidStep(from, new Vector3(0f, 0f, delta.z), out Vector3 candZ, out float distZ);
+            Vector3 candX = from;
+            float distX = 0f;
+            Vector3 candZ = from;
+            float distZ = 0f;
+            bool hasX = Mathf.Abs(delta.x) > 1e-4f && TryEvaluateSolidStep(from, new Vector3(delta.x, 0f, 0f), out candX, out distX);
+            bool hasZ = Mathf.Abs(delta.z) > 1e-4f && TryEvaluateSolidStep(from, new Vector3(0f, 0f, delta.z), out candZ, out distZ);
             if (hasX && (!hasZ || distX >= distZ))
             {
                 resolved = candX;

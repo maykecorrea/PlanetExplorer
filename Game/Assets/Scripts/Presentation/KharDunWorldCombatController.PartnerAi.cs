@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Party;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
