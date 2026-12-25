@@ -145,13 +145,68 @@ namespace PlanetDiscover.Core.Story
             return !s.CenarioBPillarPuzzleSolved && !s.CenarioBPillarWarActive;
         }
 
+        public static int CountActivated(Chapter01TrilogyProgressState s)
+        {
+            if (s == null) return 0;
+            Normalize(s);
+            int n = 0;
+            for (int i = 0; i < 4; i++) if (s.CenarioBPillarChosenSymbols[i] >= 0) n++;
+            return n;
+        }
+
+        /// <summary>Índice (0=NE, 1=SE, 2=NW, 3=SW) do próximo pilar ainda apagado na ordem canônica; -1 se todos estão acesos.</summary>
+        public static int NextUnactivatedPillarIndex(Chapter01TrilogyProgressState s)
+        {
+            if (s == null) return 0;
+            Normalize(s);
+            for (int i = 0; i < 4; i++) if (s.CenarioBPillarChosenSymbols[i] < 0) return i;
+            return -1;
+        }
+
+        public static string PillarCompassCode(int pillarIndex)
+        {
+            switch (pillarIndex)
+            {
+                case 0: return "NE";
+                case 1: return "SE";
+                case 2: return "NW";
+                default: return "SW";
+            }
+        }
+
+        public static string PillarOrderLabel(int pillarIndex)
+        {
+            switch (pillarIndex)
+            {
+                case 0: return "1º Nordeste (NE)";
+                case 1: return "2º Sudeste (SE)";
+                case 2: return "3º Noroeste (NW)";
+                default: return "4º Sudoeste (SW)";
+            }
+        }
+
+        public static string FormatNextPillarObjective(Chapter01TrilogyProgressState s)
+        {
+            int next = NextUnactivatedPillarIndex(s);
+            int done = CountActivated(s);
+            if (next < 0)
+                return "Todos os 4 pilares foram ativados.";
+            var sol = KharDunPillarPuzzleData.Solution;
+            string symName = KharDunPillarPuzzleData.SymbolName(sol[next]);
+            return $"Pilares {done}/4 ativados. Próximo: {PillarOrderLabel(next)} — {symName}.";
+        }
+
         /// <summary>Escolha no modal. Pode trocar o símbolo de um pilar enquanto faltam pilares; no 4º, avalia.</summary>
         public static PillarChoiceOutcome Choose(Chapter01TrilogyProgressState s, int pillarIndex, CavernPillarSymbol symbol)
         {
             if (!CanChoose(s, pillarIndex)) return PillarChoiceOutcome.Rejected;
             s.CenarioBPillarChosenSymbols[pillarIndex] = (int)symbol;
             SyncLegacyFaces(s);
-            if (!AllSet(s)) return PillarChoiceOutcome.PillarSet;
+            if (!AllSet(s))
+            {
+                s.ActiveObjectiveText = FormatNextPillarObjective(s);
+                return PillarChoiceOutcome.PillarSet;
+            }
 
             if (IsCorrect(s))
             {

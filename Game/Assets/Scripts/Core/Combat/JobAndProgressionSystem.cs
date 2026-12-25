@@ -2155,19 +2155,31 @@ namespace PlanetDiscover.Core.Combat
                 unit.BaseDef += job.DefGrowth;
                 unit.BaseSpeed += job.SpeedGrowth;
                 unit.UnspentAttributePoints += AttributePointsPerLevel;
-                // HP/MP do grupo não enchem no level up — só ao dormir, com poção ou cura.
-                unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
-                unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
             }
 
             if (levelsGained > 0)
             {
                 if (unit.AutoLevelUpEnabled && unit.IsPlayerTeam)
                     ApplyAutoLevelUp(unit, LocalizationCatalog.ActiveLanguage, out _, out _, out _);
+                RestoreFullVitalsAndNeedsOnLevelUp(unit);
                 OnUnitLeveledUp?.Invoke(unit, levelsGained);
             }
 
             return (levelsGained, xpAmount, adjustedJp);
+        }
+
+        /// <summary>
+        /// Restaura HP, MP, Fome e Sede para 100% exclusivamente na unidade viva que acabou de subir de nível.
+        /// </summary>
+        public static void RestoreFullVitalsAndNeedsOnLevelUp(CombatUnitState unit)
+        {
+            if (unit == null || !unit.IsAlive) return;
+            unit.CurrentHp = unit.MaxHp;
+            unit.CurrentMp = unit.MaxMp;
+            unit.Hunger = SurvivalNeedsSystem.MaxNeed;
+            unit.Thirst = SurvivalNeedsSystem.MaxNeed;
+            unit.DiedFromStarvationOrDehydration = false;
+            unit.SurvivalNeedsInitialized = true;
         }
 
         public static string GetAutoLevelUpDestinyTitle(AutoLevelUpDestinyMode mode, GameLanguage language = GameLanguage.BR)

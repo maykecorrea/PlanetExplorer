@@ -104,6 +104,7 @@ namespace PlanetDiscover.Presentation.UI
         // Full-Screen AAA CSS/USS Wormhole Spacetime Distortion Overlay (pickingMode = Ignore)
         private StyleSheet _wormholeStyleSheet;
         private VisualElement _wormholeFxRoot;
+        private TurboTimeDistortionElement _turboTimeCanvas;
         private VisualElement _wormholeStreaksPrimary;
         private VisualElement _wormholeStreaksSecondary;
         private VisualElement _wormholeChromaticCyan;
@@ -445,7 +446,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 RebuildRadarList();
                 RefreshNow();
-                if (Application.isPlaying)
+                if (Application.isPlaying && !CutsceneVideoOverlayController.AnyPlaying)
                     _tutorialOverlay?.ShowIfFirstTime();
             }
         }
@@ -3407,10 +3408,109 @@ namespace PlanetDiscover.Presentation.UI
             return btn;
         }
 
+        private sealed class TurboTimeDistortionElement : VisualElement
+        {
+            public float Intensity;
+            public float Phase;
+
+            public TurboTimeDistortionElement()
+            {
+                name = "TurboTimeDistortionCanvas";
+                pickingMode = PickingMode.Ignore;
+                style.position = Position.Absolute;
+                style.left = 0;
+                style.right = 0;
+                style.top = 0;
+                style.bottom = 0;
+                style.display = DisplayStyle.None;
+                generateVisualContent += OnGenerateVisualContent;
+            }
+
+            private void OnGenerateVisualContent(MeshGenerationContext ctx)
+            {
+                if (Intensity <= 0.02f) return;
+                float w = contentRect.width;
+                float h = contentRect.height;
+                if (w < 80f || h < 80f) return;
+
+                var p = ctx.painter2D;
+                float cx = w * 0.5f;
+                float cy = h * 0.46f; // ligeiramente centrado na nave
+                float minDim = Mathf.Min(w, h);
+                float k = Mathf.Clamp01(Intensity);
+                float t = Phase;
+
+                Color cyan = new Color(0.28f, 0.94f, 1.00f, k * 0.24f);
+                Color violet = new Color(0.68f, 0.36f, 1.00f, k * 0.19f);
+                Color gold = new Color(1.00f, 0.82f, 0.34f, k * 0.16f);
+
+                // 1. Arcos temporais contra-rotativos sutis ao redor da nave (centro 100% livre!)
+                float rInner = minDim * (0.20f + 0.015f * Mathf.Sin(t * 2.2f));
+                float rOuter = minDim * (0.31f + 0.025f * Mathf.Cos(t * 1.6f));
+                for (int i = 0; i < 3; i++)
+                {
+                    float a0 = i * 120f + t * 34f;
+                    p.lineWidth = 1.6f;
+                    p.strokeColor = i == 0 ? cyan : violet;
+                    p.BeginPath();
+                    p.Arc(new Vector2(cx, cy), rInner, a0, a0 + 52f);
+                    p.Stroke();
+
+                    float b0 = -t * 22f + i * 120f + 35f;
+                    p.lineWidth = 1.2f;
+                    p.strokeColor = i == 2 ? gold : cyan;
+                    p.BeginPath();
+                    p.Arc(new Vector2(cx, cy), rOuter, b0, b0 + 38f);
+                    p.Stroke();
+                }
+
+                // 2. 12 marcações discretas de relógio/astrolábio temporal na órbita média
+                for (int tick = 0; tick < 12; tick++)
+                {
+                    float a = (tick / 12f) * Mathf.PI * 2f + t * 0.22f;
+                    float pulse = 0.55f + 0.45f * Mathf.Sin(t * 4.5f + tick * 0.85f);
+                    float r0 = rOuter + 6f;
+                    float r1 = r0 + (tick % 3 == 0 ? 14f : 7f);
+                    p.lineWidth = tick % 3 == 0 ? 1.5f : 1.0f;
+                    p.strokeColor = new Color(
+                        tick % 3 == 0 ? gold.r : cyan.r,
+                        tick % 3 == 0 ? gold.g : cyan.g,
+                        tick % 3 == 0 ? gold.b : cyan.b,
+                        k * (tick % 3 == 0 ? 0.22f : 0.12f) * pulse);
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(cx + Mathf.Cos(a) * r0, cy + Mathf.Sin(a) * r0));
+                    p.LineTo(new Vector2(cx + Mathf.Cos(a) * r1, cy + Mathf.Sin(a) * r1));
+                    p.Stroke();
+                }
+
+                // 3. Linhas finas periféricas de cisalhamento tempo-velocidade saindo das bordas
+                float diag = Mathf.Sqrt(w * w + h * h) * 0.5f;
+                for (int s = 0; s < 14; s++)
+                {
+                    float a = (s / 14f) * Mathf.PI * 2f + Mathf.Sin(t * 0.7f + s) * 0.08f;
+                    float prog = Mathf.Repeat(t * 1.45f + s * 0.27f, 1f);
+                    float startR = Mathf.Lerp(diag * 0.54f, diag * 0.94f, prog);
+                    float len = Mathf.Lerp(18f, 64f, prog) * k;
+                    float sa = Mathf.Sin(prog * Mathf.PI) * k * 0.22f;
+                    p.lineWidth = 1.4f;
+                    p.strokeColor = (s % 2 == 0)
+                        ? new Color(0.45f, 0.94f, 1.00f, sa)
+                        : new Color(0.76f, 0.48f, 1.00f, sa * 0.85f);
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(cx + Mathf.Cos(a) * startR, cy + Mathf.Sin(a) * startR));
+                    p.LineTo(new Vector2(cx + Mathf.Cos(a) * (startR + len), cy + Mathf.Sin(a) * (startR + len)));
+                    p.Stroke();
+                }
+            }
+        }
+
         private void BuildWormholeCssOverlay()
         {
             var streaksTex = LoadSpaceArt(SpaceFlightWorld3DController.WormholeStreaksTexResource);
             var horizonTex = LoadSpaceArt(SpaceFlightWorld3DController.WormholeHorizonTexResource);
+
+            _turboTimeCanvas = new TurboTimeDistortionElement();
+            _container.Add(_turboTimeCanvas);
 
             _wormholeFxRoot = new VisualElement { name = "SpaceWormholeFxLayer" };
             _wormholeFxRoot.pickingMode = PickingMode.Ignore;
@@ -3506,7 +3606,54 @@ namespace PlanetDiscover.Presentation.UI
             float intensity = _flightCtrl.WormholeVisualIntensity01;
             float flash = _flightCtrl.WormholeLightFlash01;
             float portalPulse = _flightCtrl.WormholePortalPulse01;
+            float turbo = _flightCtrl.TurboVisualIntensity01;
             bool active = tel.WarpActive || intensity > 0.01f || flash > 0.01f;
+
+            // Camada periférica sutil de distorção do tempo na visão do usuário durante Turbo (oculta em Dobra total e em repouso)
+            if (_turboTimeCanvas != null)
+            {
+                bool showTurboLens = !active && turbo > 0.02f;
+                _turboTimeCanvas.style.display = showTurboLens ? DisplayStyle.Flex : DisplayStyle.None;
+                if (showTurboLens)
+                {
+                    _turboTimeCanvas.Intensity = turbo;
+                    _turboTimeCanvas.Phase = Time.unscaledTime;
+                    _turboTimeCanvas.MarkDirtyRepaint();
+                }
+            }
+
+            // Borda cromática ultra-leve durante Turbo mesmo sem Dobra completa
+            if (!active)
+            {
+                if (_wormholeLightFlashEl != null) _wormholeLightFlashEl.style.opacity = 0f;
+                if (_wormholePortalPulseEl != null) _wormholePortalPulseEl.style.opacity = 0f;
+
+                bool showTurboEdge = turbo > 0.08f;
+                _wormholeFxRoot.EnableInClassList("wormhole-fx-root--active", showTurboEdge);
+                _wormholeStreaksPrimary?.EnableInClassList("wormhole-streaks-layer--active", false);
+                _wormholeStreaksSecondary?.EnableInClassList("wormhole-streaks-layer-secondary--active", false);
+                _wormholeChromaticCyan?.EnableInClassList("wormhole-chromatic-frame--active", showTurboEdge);
+                _wormholeChromaticViolet?.EnableInClassList("wormhole-chromatic-frame-violet--active", showTurboEdge);
+                _wormholeBannerWrap?.EnableInClassList("wormhole-banner-wrap--active", false);
+
+                if (showTurboEdge)
+                {
+                    float tt = Time.unscaledTime;
+                    if (_wormholeStreaksPrimary != null) _wormholeStreaksPrimary.style.opacity = 0f;
+                    if (_wormholeStreaksSecondary != null) _wormholeStreaksSecondary.style.opacity = 0f;
+                    if (_wormholeChromaticCyan != null)
+                    {
+                        _wormholeChromaticCyan.style.translate = new Translate(Mathf.Sin(tt * 14f) * 2.2f * turbo, Mathf.Cos(tt * 11f) * 1.6f * turbo, 0f);
+                        _wormholeChromaticCyan.style.opacity = turbo * 0.28f;
+                    }
+                    if (_wormholeChromaticViolet != null)
+                    {
+                        _wormholeChromaticViolet.style.translate = new Translate(-Mathf.Sin(tt * 16f) * 2.6f * turbo, -Mathf.Cos(tt * 13f) * 1.8f * turbo, 0f);
+                        _wormholeChromaticViolet.style.opacity = turbo * 0.22f;
+                    }
+                }
+                return;
+            }
 
             _wormholeFxRoot.EnableInClassList("wormhole-fx-root--active", active);
             _wormholeStreaksPrimary?.EnableInClassList("wormhole-streaks-layer--active", tel.WarpActive || intensity > 0.12f);
@@ -3514,13 +3661,6 @@ namespace PlanetDiscover.Presentation.UI
             _wormholeChromaticCyan?.EnableInClassList("wormhole-chromatic-frame--active", tel.WarpActive || intensity > 0.10f);
             _wormholeChromaticViolet?.EnableInClassList("wormhole-chromatic-frame-violet--active", tel.WarpActive || intensity > 0.10f);
             _wormholeBannerWrap?.EnableInClassList("wormhole-banner-wrap--active", tel.WarpActive);
-
-            if (!active)
-            {
-                if (_wormholeLightFlashEl != null) _wormholeLightFlashEl.style.opacity = 0f;
-                if (_wormholePortalPulseEl != null) _wormholePortalPulseEl.style.opacity = 0f;
-                return;
-            }
 
             float t = Time.unscaledTime;
             float pulse = 0.5f + 0.5f * Mathf.Sin(t * 14f);
@@ -3531,14 +3671,14 @@ namespace PlanetDiscover.Presentation.UI
                 float s1 = Mathf.Lerp(0.84f, 1.14f, intensity) + Mathf.Sin(t * 11f) * 0.045f * intensity + flash * 0.22f;
                 _wormholeStreaksPrimary.style.scale = new Scale(new Vector3(s1, s1, 1f));
                 _wormholeStreaksPrimary.style.rotate = new Rotate(Angle.Degrees((t * 18f) % 360f));
-                _wormholeStreaksPrimary.style.opacity = Mathf.Clamp01(intensity * 0.88f + flash * 0.28f);
+                _wormholeStreaksPrimary.style.opacity = Mathf.Clamp01(intensity * 0.92f + flash * 0.22f);
             }
             if (_wormholeStreaksSecondary != null)
             {
                 float s2 = Mathf.Lerp(0.95f, 1.24f, intensity) + Mathf.Cos(t * 9f) * 0.055f * intensity;
                 _wormholeStreaksSecondary.style.scale = new Scale(new Vector3(s2, s2, 1f));
                 _wormholeStreaksSecondary.style.rotate = new Rotate(Angle.Degrees((-t * 26f) % 360f));
-                _wormholeStreaksSecondary.style.opacity = Mathf.Clamp01(intensity * 0.64f);
+                _wormholeStreaksSecondary.style.opacity = Mathf.Clamp01(intensity * 0.68f);
             }
 
             // Cisalhamento cromático dinâmico nas bordas da tela
@@ -3547,14 +3687,14 @@ namespace PlanetDiscover.Presentation.UI
                 float shearX = Mathf.Sin(t * 21f) * 4.5f * intensity;
                 float shearY = Mathf.Cos(t * 17f) * 3.5f * intensity;
                 _wormholeChromaticCyan.style.translate = new Translate(shearX, shearY, 0f);
-                _wormholeChromaticCyan.style.opacity = Mathf.Clamp01(intensity * (0.48f + pulse * 0.35f) + flash * 0.45f);
+                _wormholeChromaticCyan.style.opacity = Mathf.Clamp01(intensity * (0.48f + pulse * 0.35f) + flash * 0.38f);
             }
             if (_wormholeChromaticViolet != null)
             {
                 float shearX = -Mathf.Sin(t * 23f) * 5.0f * intensity;
                 float shearY = -Mathf.Cos(t * 19f) * 4.0f * intensity;
                 _wormholeChromaticViolet.style.translate = new Translate(shearX, shearY, 0f);
-                _wormholeChromaticViolet.style.opacity = Mathf.Clamp01(intensity * (0.42f + (1f - pulse) * 0.35f) + flash * 0.35f);
+                _wormholeChromaticViolet.style.opacity = Mathf.Clamp01(intensity * (0.42f + (1f - pulse) * 0.35f) + flash * 0.30f);
             }
 
             // Anel central de horizonte de eventos expandindo na entrada/saída
@@ -3566,16 +3706,19 @@ namespace PlanetDiscover.Presentation.UI
                 _wormholePortalPulseEl.style.opacity = Mathf.Clamp01(portalPulse * 0.78f);
             }
 
-            // "O mundo vira luz": clarão branco-ciano-dourado na travessia do horizonte de eventos
+            // "O mundo vira luz": clarão ciano-dourado curto e impactante sem lavar a tela em branco
             if (_wormholeLightFlashEl != null)
             {
-                float flashOpacity = Mathf.Pow(Mathf.Clamp01(flash), 1.45f) * 0.86f;
+                float flashOpacity = Mathf.Pow(Mathf.Clamp01(flash), 1.65f) * 0.52f;
                 _wormholeLightFlashEl.style.opacity = flashOpacity;
-                Color flashCol = Color.Lerp(
-                    new Color(0.66f, 0.94f, 1.00f, 1f),
-                    new Color(1.00f, 0.98f, 0.92f, 1f),
-                    Mathf.Clamp01(flash * 1.25f));
-                _wormholeLightFlashEl.style.backgroundColor = flashCol;
+                bool isBase = !tel.IsDirectionalWarp && _flightCtrl.IsWormholeBaseReturn;
+                Color flashTintA = isBase
+                    ? new Color(1.00f, 0.86f, 0.44f, 1f)
+                    : new Color(0.56f, 0.94f, 1.00f, 1f);
+                Color flashTintB = isBase
+                    ? new Color(1.00f, 0.97f, 0.84f, 1f)
+                    : new Color(0.96f, 0.99f, 1.00f, 1f);
+                _wormholeLightFlashEl.style.backgroundColor = Color.Lerp(flashTintA, flashTintB, Mathf.Clamp01(flash * 1.15f));
             }
 
             // Banner de telemetria relativística (velocidade crescente ao infinito + Combustível de Dobra finito)

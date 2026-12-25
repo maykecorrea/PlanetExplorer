@@ -481,7 +481,7 @@ namespace PlanetDiscover.Presentation.Party
             bool isLeader,
             Texture valeriusPortraitTex)
         {
-            bool female = s?.Journey != null && s.Journey.HeroIsFemale;
+            bool female = PartyLeaderSwitchRules.ResolveUnitIsFemale(u, s?.Journey != null && s.Journey.HeroIsFemale);
             bool isProtag = u == null || PartyLeaderSwitchRules.IsProtagonistUnit(u);
 
             string name;
@@ -531,10 +531,10 @@ namespace PlanetDiscover.Presentation.Party
                 RoleIcon = PartyLeaderSwitchRules.ResolveRoleIconForUnit(u),
                 Mp = u != null ? u.CurrentMp : 0,
                 MaxMp = u != null ? u.MaxMp : 0,
-                Hunger01 = u != null ? u.Hunger01 : 1f,
-                Thirst01 = u != null ? u.Thirst01 : 1f,
-                HasSurvivalData = u != null,
-                DiedFromSurvival = u != null && u.DiedFromStarvationOrDehydration,
+                Hunger01 = isLeader && u != null ? u.Hunger01 : 1f,
+                Thirst01 = isLeader && u != null ? u.Thirst01 : 1f,
+                HasSurvivalData = isLeader && u != null,
+                DiedFromSurvival = isLeader && u != null && u.DiedFromStarvationOrDehydration,
                 Level = u != null ? u.Level : 0,
                 Buffs = PlanetDiscover.Presentation.Party.HudPartyFrame.CollectBuffs(u)
             };
@@ -601,10 +601,10 @@ namespace PlanetDiscover.Presentation.Party
                 MaxMp = u != null ? u.MaxMp : 0,
                 PortraitKey = "valerius_korr",
                 RoleIcon = "tank",
-                Hunger01 = u != null ? u.Hunger01 : 1f,
-                Thirst01 = u != null ? u.Thirst01 : 1f,
-                HasSurvivalData = u != null,
-                DiedFromSurvival = u != null && u.DiedFromStarvationOrDehydration,
+                Hunger01 = 1f,
+                Thirst01 = 1f,
+                HasSurvivalData = false,
+                DiedFromSurvival = false,
                 Level = u != null ? u.Level : 0,
                 Buffs = PlanetDiscover.Presentation.Party.HudPartyFrame.CollectBuffs(u)
             };
@@ -882,7 +882,7 @@ namespace PlanetDiscover.Presentation.Party
                     {
                         vel = (next - pp) / dt; vel.y = 0f;
                         nextPos = next;
-                        targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(next, gy, partner, hero);
+                        targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(next, gy, partner, hero, 0.6f, curFeetY);
                         movedHorizontal = true;
                         _stuckTimer = 0f;
                     }
@@ -918,13 +918,13 @@ namespace PlanetDiscover.Presentation.Party
                     Vector3 sepCand = new Vector3(rx, pp.y, rz);
                     vel = (sepCand - pp) / dt; vel.y = 0f;
                     nextPos = sepCand;
-                    targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(sepCand, sepGy, partner, hero);
+                    targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(sepCand, sepGy, partner, hero, 0.6f, curFeetY);
                     movedHorizontal = true;
                 }
             }
 
             if (!movedHorizontal)
-                targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(nextPos, curFeetY, partner, hero);
+                targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(nextPos, curFeetY, partner, hero, 0.6f, curFeetY);
 
             // Gravidade física real (24 m/s²) em desníveis de descida e subida suave de degraus
             float resolvedFeetY;

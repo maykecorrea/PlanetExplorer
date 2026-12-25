@@ -91,6 +91,7 @@ namespace PlanetDiscover.Presentation
         private float _attackT = -1f, _hitT = -1f, _kickT = 9f, _kickSpeed;
         private Vector3 _kickDir;
         private bool _pendingAttack, _pendingHit;
+        private bool _warnedNonFinite;
 
         public int ActiveChainCount => _chains.Count;
         public int ActiveJointCount { get { int n = 0; foreach (var c in _chains) n += c.Joints.Count; return n; } }
@@ -172,10 +173,22 @@ namespace PlanetDiscover.Presentation
             if (_bind.TryGetValue(t, out var m)) return m;
             // fora do skin (pontas _4, HeadTop_End…): pai no bind × local atual (ossos não animados = repouso)
             Quaternion localRot = t.localRotation;
+            if (!IsFinite(localRot)) localRot = Quaternion.identity;
             foreach (var c in _chains) foreach (var j in c.Joints) if (j.Bone == t) localRot = j.RestLocalRot;
-            m = BindOf(t.parent) * Matrix4x4.TRS(t.localPosition, localRot, t.localScale);
+            Vector3 lp = IsFinite(t.localPosition) ? t.localPosition : Vector3.zero;
+            Vector3 ls = IsFinite(t.localScale) ? t.localScale : Vector3.one;
+            m = BindOf(t.parent) * Matrix4x4.TRS(lp, localRot, ls);
+            if (!IsFiniteMatrix(m)) m = Matrix4x4.identity;
             _bind[t] = m;
             return m;
+        }
+
+        private static Matrix4x4 SafeInverse(Matrix4x4 m)
+        {
+            if (!IsFiniteMatrix(m) || Mathf.Abs(m.determinant) <= 1e-10f)
+                return Matrix4x4.identity;
+            Matrix4x4 inv = m.inverse;
+            return IsFiniteMatrix(inv) ? inv : Matrix4x4.identity;
         }
 
         private void BuildBindData(Transform[] all)
@@ -185,33 +198,60 @@ namespace PlanetDiscover.Presentation
             {
                 var bones = _smr.bones; var bp = _smr.sharedMesh.bindposes;
                 for (int i = 0; i < bones.Length && i < bp.Length; i++)
-                    if (bones[i] != null) _bind[bones[i]] = bp[i].inverse;
+                {
+                    if (bones[i] == null) continue;
+                    Matrix4x4 inv = bp[i].inverse;
+                    if (Mathf.Abs(bp[i].determinant) > 1e-10f && IsFiniteMatrix(inv))
+                        _bind[bones[i]] = inv;
+                }
             }
             if (_smr == null || !_bind.ContainsKey(_head ?? transform))
             {
                 // sem skin: usa a hierarquia atual relativa à raiz
                 var rootInv = transform.worldToLocalMatrix;
-                foreach (var t in all) if (!_bind.ContainsKey(t)) _bind[t] = rootInv * t.localToWorldMatrix;
+                if (IsFiniteMatrix(rootInv))
+                {
+                    foreach (var t in all)
+                    {
+                        if (_bind.ContainsKey(t)) continue;
+                        Matrix4x4 bm = rootInv * t.localToWorldMatrix;
+                        if (IsFiniteMatrix(bm)) _bind[t] = bm;
+                    }
+                }
             }
 
-            Vector3 BP(Transform t) => BindOf(t).MultiplyPoint3x4(Vector3.zero);
+            Vector3 BP(Transform t)
+            {
+                Vector3 p = BindOf(t).MultiplyPoint3x4(Vector3.zero);
+                return IsFinite(p) ? p : Vector3.zero;
+            }
 
             _refLenBind = 1f;
             if (_spine2 != null && _neck != null && _head != null)
-                _refLenBind = Mathf.Max(1e-5f, Vector3.Distance(BP(_spine2), BP(_neck)) + Vector3.Distance(BP(_neck), BP(_head)));
+            {
+                float d = Vector3.Distance(BP(_spine2), BP(_neck)) + Vector3.Distance(BP(_neck), BP(_head));
+                _refLenBind = (IsFinite(d) && d > 1e-5f) ? d : 1f;
+            }
 
             // colisores (raios em metros do modelo de referência → razão do comprimento de referência)
             _colliders.Clear();
             Vector3 upBind = Vector3.up;
             var hips = FindBone("Hips");
-            if (hips != null && _head != null) upBind = (BP(_head) - BP(hips)).normalized;
+            if (hips != null && _head != null)
+            {
+                Vector3 rawUp = BP(_head) - BP(hips);
+                if (IsFinite(rawUp) && rawUp.sqrMagnitude > 1e-10f)
+                    upBind = rawUp.normalized;
+            }
             float u = _refLenBind / RefLenModelMeters; // unidades do bind por metro do modelo
+            if (!IsFinite(u) || u <= 1e-5f) u = 1f;
             if (_head != null)
             {
                 Vector3 headCenterBind = BP(_head) + upBind * (0.13f * u);
                 Vector3 neckTopBind = BP(_head) + upBind * (0.05f * u);
-                AddSphere(_head, BindOf(_head).inverse.MultiplyPoint3x4(headCenterBind), 0.095f);
-                if (_neck != null) AddCapsule(_neck, Vector3.zero, _head, BindOf(_head).inverse.MultiplyPoint3x4(neckTopBind), 0.05f);
+                Matrix4x4 headBindInv = SafeInverse(BindOf(_head));
+                AddSphere(_head, headBindInv.MultiplyPoint3x4(headCenterBind), 0.095f);
+                if (_neck != null) AddCapsule(_neck, Vector3.zero, _head, headBindInv.MultiplyPoint3x4(neckTopBind), 0.05f);
             }
             if (_spine2 != null && _neck != null) AddCapsule(_spine2, Vector3.zero, _neck, Vector3.zero, 0.11f);
             if (_spine1 != null && _spine2 != null) AddCapsule(_spine1, Vector3.zero, _spine2, Vector3.zero, 0.105f);
@@ -225,6 +265,7 @@ namespace PlanetDiscover.Presentation
 
             int nc = _colliders.Count;
             _colA = new Vector3[nc]; _colB = new Vector3[nc]; _colR = new float[nc]; _colSphere = new bool[nc];
+            Matrix4x4 spine2BindInv = _spine2 != null ? SafeInverse(BindOf(_spine2)) : Matrix4x4.identity;
 
             // repouso de cada junta: comprimento, posição no Spine2 e folga para os colisores (bind)
             foreach (var c in _chains)
@@ -233,15 +274,19 @@ namespace PlanetDiscover.Presentation
                 {
                     var j = c.Joints[i];
                     Vector3 pb = BP(j.Bone);
-                    j.RestLenBind = i > 0 ? Vector3.Distance(BP(c.Joints[i - 1].Bone), pb) : 0f;
-                    j.RestInSupport = _spine2 != null ? BindOf(_spine2).inverse.MultiplyPoint3x4(pb) : Vector3.zero;
+                    float segLen = i > 0 ? Vector3.Distance(BP(c.Joints[i - 1].Bone), pb) : 0f;
+                    j.RestLenBind = IsFinite(segLen) ? segLen : 0f;
+                    Vector3 ris = _spine2 != null ? spine2BindInv.MultiplyPoint3x4(pb) : Vector3.zero;
+                    j.RestInSupport = IsFinite(ris) ? ris : Vector3.zero;
                     j.RestColliderDist = new float[nc];
                     for (int k = 0; k < nc; k++)
                     {
                         var d = _colliders[k];
                         Vector3 a = BindOf(d.A).MultiplyPoint3x4(d.LocalA);
-                        if (d.B == null) j.RestColliderDist[k] = Vector3.Distance(pb, a);
-                        else j.RestColliderDist[k] = Vector3.Distance(pb, ClosestOnSegment(a, BindOf(d.B).MultiplyPoint3x4(d.LocalB), pb));
+                        float dist;
+                        if (d.B == null) dist = Vector3.Distance(pb, a);
+                        else dist = Vector3.Distance(pb, ClosestOnSegment(a, BindOf(d.B).MultiplyPoint3x4(d.LocalB), pb));
+                        j.RestColliderDist[k] = IsFinite(dist) ? dist : 0f;
                     }
                 }
             }
@@ -249,11 +294,14 @@ namespace PlanetDiscover.Presentation
 
         private void AddSphere(Transform a, Vector3 localA, float radiusMeters)
         {
+            if (!IsFinite(localA)) localA = Vector3.zero;
             _colliders.Add(new ColliderDef { A = a, LocalA = localA, RadiusRatio = radiusMeters / RefLenModelMeters });
         }
 
         private void AddCapsule(Transform a, Vector3 localA, Transform b, Vector3 localB, float radiusMeters)
         {
+            if (!IsFinite(localA)) localA = Vector3.zero;
+            if (!IsFinite(localB)) localB = Vector3.zero;
             _colliders.Add(new ColliderDef { A = a, LocalA = localA, B = b, LocalB = localB, RadiusRatio = radiusMeters / RefLenModelMeters });
         }
 
@@ -280,6 +328,38 @@ namespace PlanetDiscover.Presentation
         /// <summary>Tranco de dano recebido.</summary>
         public void NotifyHit() { _pendingHit = true; }
 
+        /// <summary>Restaura todas as juntas dinâmicas para a rotação de repouso e reinicia a simulação (auto-cura contra NaN).</summary>
+        public void ResetToRestPose()
+        {
+            foreach (var c in _chains)
+            {
+                foreach (var j in c.Joints)
+                {
+                    if (j.Bone == null) continue;
+                    Quaternion rot = IsFinite(j.RestLocalRot) ? j.RestLocalRot : Quaternion.identity;
+                    j.Bone.localRotation = rot;
+                    Vector3 bp = IsFinite(j.Bone.position) ? j.Bone.position : Vector3.zero;
+                    j.T = bp;
+                    j.TPrev = bp;
+                    j.P = bp;
+                    j.PP = bp;
+                }
+            }
+            _attackT = _hitT = -1f;
+            _kickT = 9f;
+            _headVel = Vector3.zero;
+            _kickDir = Vector3.forward;
+            _pendingAttack = _pendingHit = false;
+            _simReady = false;
+        }
+
+        private void WarnNonFiniteOnce(string reason)
+        {
+            if (_warnedNonFinite) return;
+            _warnedNonFinite = true;
+            Debug.LogWarning($"[ZeroGDreadlockPhysics] Valor não-finito detectado em '{name}' ({reason}); cadeias restauradas para a pose de repouso.");
+        }
+
         // ---------- simulação ----------
         private void LateUpdate()
         {
@@ -289,15 +369,39 @@ namespace PlanetDiscover.Presentation
             if (_smr != null && !_smr.isVisible) { _simReady = false; return; }
 
             float dt = Time.deltaTime;
-            if (dt <= 0f) return;
+            if (!IsFinite(dt) || dt <= 0f) return;
             dt = Mathf.Min(dt, 0.1f);
 
             float refLenWorld = RefLenWorld();
+            if (!IsFinite(refLenWorld) || refLenWorld <= 1e-4f || !IsFinite(_refLenBind) || _refLenBind <= 1e-5f)
+            {
+                WarnNonFiniteOnce("refLenWorld/refLenBind");
+                ResetToRestPose();
+                return;
+            }
             float scale = refLenWorld / RefLenModelMeters;     // metros do mundo por metro do modelo
             float bindToWorld = refLenWorld / _refLenBind;
+            if (!IsFinite(scale) || !IsFinite(bindToWorld) || scale <= 1e-5f)
+            {
+                WarnNonFiniteOnce("scale/bindToWorld");
+                ResetToRestPose();
+                return;
+            }
+
+            Vector3 root = transform.position;
+            Vector3 headPos = _head.position;
+            if (!IsFinite(root) || !IsFinite(headPos))
+            {
+                WarnNonFiniteOnce("root/headPos");
+                ResetToRestPose();
+                return;
+            }
 
             // 1) pose animada = repouso local das mechas presas à cabeça + apoio no tronco
-            foreach (var c in _chains) foreach (var j in c.Joints) j.Bone.localRotation = j.RestLocalRot;
+            foreach (var c in _chains)
+                foreach (var j in c.Joints)
+                    if (j.Bone != null)
+                        j.Bone.localRotation = IsFinite(j.RestLocalRot) ? j.RestLocalRot : Quaternion.identity;
             foreach (var c in _chains)
             {
                 int n = c.Joints.Count;
@@ -305,26 +409,30 @@ namespace PlanetDiscover.Presentation
                 for (int i = 0; i < n; i++)
                 {
                     var j = c.Joints[i];
-                    Vector3 headDriven = j.Bone.position;
+                    Vector3 headDriven = j.Bone != null && IsFinite(j.Bone.position) ? j.Bone.position : headPos;
                     Vector3 supDriven = _spine2 != null ? _spine2.TransformPoint(j.RestInSupport) : headDriven;
-                    j.Len = j.RestLenBind * bindToWorld;
+                    if (!IsFinite(supDriven)) supDriven = headDriven;
+                    float segLen = j.RestLenBind * bindToWorld;
+                    j.Len = (IsFinite(segLen) && segLen >= 0f) ? segLen : 0f;
                     if (i == 0) j.T = headDriven;
                     else
                     {
                         // direção do segmento = mistura (slerp) cabeça↔tronco; comprimento sempre o de repouso
                         float sw = _spine2 == null ? 0f : SupportWeightAt(i, n);
-                        Vector3 dh = (headDriven - prevHead).normalized;
-                        Vector3 ds = (supDriven - prevSup).normalized;
-                        Vector3 dir = sw > 0f ? Vector3.Slerp(dh, ds, sw).normalized : dh;
-                        j.T = c.Joints[i - 1].T + dir * j.Len;
+                        Vector3 rh = headDriven - prevHead;
+                        Vector3 rs = supDriven - prevSup;
+                        Vector3 dh = (IsFinite(rh) && rh.sqrMagnitude > 1e-10f) ? rh.normalized : Vector3.down;
+                        Vector3 ds = (IsFinite(rs) && rs.sqrMagnitude > 1e-10f) ? rs.normalized : dh;
+                        Vector3 dir = sw > 0f ? Vector3.Slerp(dh, ds, sw) : dh;
+                        dir = (IsFinite(dir) && dir.sqrMagnitude > 1e-10f) ? dir.normalized : dh;
+                        Vector3 nextT = c.Joints[i - 1].T + dir * j.Len;
+                        j.T = IsFinite(nextT) ? nextT : headDriven;
                     }
                     prevHead = headDriven; prevSup = supDriven;
                 }
             }
             UpdateColliders(scale);
 
-            Vector3 root = transform.position;
-            Vector3 headPos = _head.position;
             if (!_simReady || (root - _lastRoot).sqrMagnitude > (1.5f * scale) * (1.5f * scale))
             {
                 ResetParticles();
@@ -332,14 +440,23 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             Vector3 rootDelta = root - _lastRoot; _lastRoot = root;
-            _headVel = Vector3.Lerp(_headVel, (headPos - _lastHead) / dt, 0.5f); _lastHead = headPos;
+            if (!IsFinite(rootDelta)) rootDelta = Vector3.zero;
+            Vector3 rawHeadVel = (headPos - _lastHead) / dt;
+            _lastHead = headPos;
+            if (IsFinite(rawHeadVel))
+                _headVel = Vector3.Lerp(_headVel, rawHeadVel, 0.5f);
+            else
+                _headVel = Vector3.zero;
 
             // 2) eventos → envelopes e impulso suave
             if (_pendingAttack || _pendingHit)
             {
                 bool isHit = _pendingHit;
                 if (isHit) _hitT = 0f; else _attackT = 0f;
-                _kickDir = _headVel.magnitude > 0.25f * scale ? -_headVel.normalized : transform.forward;
+                Vector3 kickFallback = IsFinite(transform.forward) && transform.forward.sqrMagnitude > 1e-6f
+                    ? transform.forward.normalized
+                    : Vector3.forward;
+                _kickDir = (_headVel.magnitude > 0.25f * scale && IsFinite(_headVel)) ? -_headVel.normalized : kickFallback;
                 _kickSpeed = (isHit ? HitKick : AttackKick) * scale;
                 _kickT = 0f;
                 _pendingAttack = _pendingHit = false;
@@ -351,22 +468,37 @@ namespace PlanetDiscover.Presentation
             int steps = Mathf.Clamp(Mathf.CeilToInt(dt * SubstepHz - 1e-4f), 1, 4);
             float h = dt / steps;
             float h60 = h * 60f;
+            float safeKickWindow = Mathf.Max(1e-4f, KickWindow);
             Vector3 g = Vector3.down * Gravity * scale;
+            bool detectedNonFinite = false;
             foreach (var c in _chains)
             {
                 int n = c.Joints.Count;
-                for (int i = 1; i < n; i++) { c.Joints[i].P += rootDelta * Inertia; c.Joints[i].PP += rootDelta * Inertia; }
+                for (int i = 1; i < n; i++)
+                {
+                    c.Joints[i].P += rootDelta * Inertia;
+                    c.Joints[i].PP += rootDelta * Inertia;
+                    if (!IsFinite(c.Joints[i].P) || !IsFinite(c.Joints[i].PP))
+                    {
+                        c.Joints[i].P = c.Joints[i].T;
+                        c.Joints[i].PP = c.Joints[i].T;
+                        detectedNonFinite = true;
+                    }
+                }
                 for (int s = 0; s < steps; s++)
                 {
                     float a = (s + 1f) / steps;
                     var j0 = c.Joints[0];
-                    j0.P = Vector3.Lerp(j0.TPrev, j0.T, a);
+                    Vector3 p0 = Vector3.Lerp(j0.TPrev, j0.T, a);
+                    j0.P = IsFinite(p0) ? p0 : j0.T;
                     for (int i = 1; i < n; i++)
                     {
                         var j = c.Joints[i]; var jp = c.Joints[i - 1];
                         float depth = (float)i / (n - 1);
                         Vector3 tk = Vector3.Lerp(j.TPrev, j.T, a);
                         Vector3 tkParent = Vector3.Lerp(jp.TPrev, jp.T, a);
+                        if (!IsFinite(tk)) tk = j.T;
+                        if (!IsFinite(tkParent)) tkParent = jp.T;
 
                         float stiff = Stiffness * (1f - (1f - StiffnessTipScale) * depth);
                         stiff *= (1f - AttackLoosen * ea) * (1f + HitStiffBoost * eh);
@@ -376,29 +508,68 @@ namespace PlanetDiscover.Presentation
 
                         Vector3 v = (j.P - j.PP) * (1f - ds);
                         j.PP = j.P;
-                        j.P = j.P + v + (tk - j.P) * ks + g * (h * h * depth);
-                        if (_kickT < KickWindow) j.P += _kickDir * (_kickSpeed / KickWindow) * (h * h * depth);
+                        Vector3 nextP = j.P + v + (tk - j.P) * ks + g * (h * h * depth);
+                        if (_kickT < KickWindow && IsFinite(_kickDir) && IsFinite(_kickSpeed))
+                            nextP += _kickDir * (_kickSpeed / safeKickWindow) * (h * h * depth);
+                        if (!IsFinite(nextP))
+                        {
+                            detectedNonFinite = true;
+                            nextP = tk;
+                            j.PP = tk;
+                        }
+                        j.P = nextP;
 
                         // limite angular macio em relação à direção animada
-                        Vector3 restDir = (tk - tkParent);
+                        Vector3 restDir = tk - tkParent;
                         Vector3 d = j.P - jp.P;
-                        if (restDir.sqrMagnitude > 1e-10f && d.sqrMagnitude > 1e-10f)
+                        if (IsFinite(restDir) && IsFinite(d) && restDir.sqrMagnitude > 1e-10f && d.sqrMagnitude > 1e-10f)
                         {
                             float maxA = Mathf.Lerp(MaxAngleRoot, MaxAngleTip, depth) + AttackMaxAngleBonus * ea;
                             float ang = Vector3.Angle(restDir, d);
                             float soft = maxA * 0.55f;
-                            if (ang > soft)
+                            float denom = maxA - soft;
+                            if (IsFinite(ang) && ang > soft && ang > 1e-4f && denom > 1e-4f)
                             {
-                                float na = soft + (maxA - soft) * Tanh((ang - soft) / (maxA - soft));
-                                d = Vector3.Slerp(restDir.normalized, d.normalized, na / ang);
+                                float na = soft + denom * SafeTanh((ang - soft) / denom);
+                                float slerpT = Mathf.Clamp01(na / ang);
+                                Vector3 clamped = Vector3.Slerp(restDir.normalized, d.normalized, slerpT);
+                                if (IsFinite(clamped) && clamped.sqrMagnitude > 1e-10f)
+                                    d = clamped;
+                                else
+                                    d = restDir;
                             }
                         }
-                        Vector3 q = jp.P + d.normalized * j.Len;
+                        else if (IsFinite(restDir) && restDir.sqrMagnitude > 1e-10f)
+                        {
+                            d = restDir;
+                        }
+                        else
+                        {
+                            d = Vector3.down;
+                        }
+
+                        Vector3 dNorm = d.sqrMagnitude > 1e-10f ? d.normalized : Vector3.down;
+                        Vector3 q = jp.P + dNorm * j.Len;
                         q = PushOut(q, j, scale);
-                        j.P = jp.P + (q - jp.P).normalized * j.Len;
+                        Vector3 qp = q - jp.P;
+                        Vector3 finalP = (IsFinite(qp) && qp.sqrMagnitude > 1e-10f)
+                            ? jp.P + qp.normalized * j.Len
+                            : tk;
+                        if (!IsFinite(finalP))
+                        {
+                            detectedNonFinite = true;
+                            finalP = tk;
+                        }
+                        j.P = finalP;
                     }
                 }
                 foreach (var j in c.Joints) j.TPrev = j.T;
+            }
+            if (detectedNonFinite)
+            {
+                WarnNonFiniteOnce("VerletStep");
+                ResetToRestPose();
+                return;
             }
             _kickT += dt;
             if (_attackT >= 0f) { _attackT += dt; if (_attackT > AttackEnvelope) _attackT = -1f; }
@@ -410,11 +581,22 @@ namespace PlanetDiscover.Presentation
                 for (int i = 0; i < c.Joints.Count - 1; i++)
                 {
                     var bone = c.Joints[i].Bone;
-                    Vector3 cur = c.Joints[i + 1].Bone.position - bone.position;
+                    var childBone = c.Joints[i + 1].Bone;
+                    if (bone == null || childBone == null) continue;
+                    Vector3 cur = childBone.position - bone.position;
                     Vector3 want = c.Joints[i + 1].P - c.Joints[i].P;
-                    if (cur.sqrMagnitude < 1e-10f || want.sqrMagnitude < 1e-10f) continue;
-                    bone.rotation = Quaternion.FromToRotation(cur, want) * bone.rotation;
+                    if (!IsFinite(cur) || !IsFinite(want) || cur.sqrMagnitude < 1e-10f || want.sqrMagnitude < 1e-10f) continue;
+                    Quaternion targetRot = Quaternion.FromToRotation(cur, want) * bone.rotation;
+                    if (IsFinite(targetRot))
+                        bone.rotation = targetRot;
+                    else
+                        detectedNonFinite = true;
                 }
+            }
+            if (detectedNonFinite)
+            {
+                WarnNonFiniteOnce("BoneRotation");
+                ResetToRestPose();
             }
         }
 
@@ -434,13 +616,38 @@ namespace PlanetDiscover.Presentation
         }
 
         private static float SmoothStep01(float u) { u = Mathf.Clamp01(u); return u * u * (3f - 2f * u); }
-        private static float Tanh(float x) { float e = Mathf.Exp(2f * x); return (e - 1f) / (e + 1f); }
+
+        /// <summary>Tangente hiperbólica limitada em [-10, 10] para impedir overflow Inf/Inf = NaN em float32.</summary>
+        public static float SafeTanh(float x)
+        {
+            if (float.IsNaN(x)) return 0f;
+            if (x >= 10f) return 1f;
+            if (x <= -10f) return -1f;
+            float e = Mathf.Exp(2f * x);
+            return (e - 1f) / (e + 1f);
+        }
+
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+        private static bool IsFinite(Vector3 v) => IsFinite(v.x) && IsFinite(v.y) && IsFinite(v.z);
+        private static bool IsFinite(Quaternion q) =>
+            IsFinite(q.x) && IsFinite(q.y) && IsFinite(q.z) && IsFinite(q.w)
+            && (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w) > 1e-10f;
+        private static bool IsFiniteMatrix(Matrix4x4 m)
+        {
+            for (int i = 0; i < 16; i++)
+                if (!IsFinite(m[i])) return false;
+            return true;
+        }
 
         private float RefLenWorld()
         {
-            if (_spine2 != null && _neck != null)
-                return Mathf.Max(1e-4f, Vector3.Distance(_spine2.position, _neck.position) + Vector3.Distance(_neck.position, _head.position));
-            return RefLenModelMeters * transform.lossyScale.y;
+            if (_spine2 != null && _neck != null && _head != null)
+            {
+                float d = Vector3.Distance(_spine2.position, _neck.position) + Vector3.Distance(_neck.position, _head.position);
+                if (IsFinite(d) && d > 1e-4f) return d;
+            }
+            float sy = Mathf.Abs(transform.lossyScale.y);
+            return (IsFinite(sy) && sy > 1e-4f) ? RefLenModelMeters * sy : RefLenModelMeters;
         }
 
         private void UpdateColliders(float scale)
@@ -448,25 +655,37 @@ namespace PlanetDiscover.Presentation
             for (int k = 0; k < _colliders.Count; k++)
             {
                 var d = _colliders[k];
-                _colA[k] = d.A.TransformPoint(d.LocalA);
+                if (d.A == null) { _colR[k] = 0f; continue; }
+                Vector3 ca = d.A.TransformPoint(d.LocalA);
                 _colSphere[k] = d.B == null;
-                _colB[k] = d.B != null ? d.B.TransformPoint(d.LocalB) : _colA[k];
-                _colR[k] = d.RadiusRatio * RefLenModelMeters * scale;
+                Vector3 cb = d.B != null ? d.B.TransformPoint(d.LocalB) : ca;
+                if (!IsFinite(ca) || !IsFinite(cb)) { _colR[k] = 0f; continue; }
+                _colA[k] = ca;
+                _colB[k] = cb;
+                float r = d.RadiusRatio * RefLenModelMeters * scale;
+                _colR[k] = IsFinite(r) ? r : 0f;
             }
         }
 
         private Vector3 PushOut(Vector3 q, Joint j, float scale)
         {
-            float bindToWorld = RefLenWorld() / _refLenBind;
+            if (!IsFinite(q)) return IsFinite(j.T) ? j.T : Vector3.zero;
+            float bindToWorld = RefLenWorld() / Mathf.Max(1e-5f, _refLenBind);
+            if (!IsFinite(bindToWorld)) return q;
             for (int k = 0; k < _colR.Length; k++)
             {
+                if (_colR[k] <= 0f) continue;
                 // folga: se a mecha já encosta no corpo no repouso, o colisor não a empurra (sem tremor)
                 float r = Mathf.Min(_colR[k], j.RestColliderDist[k] * bindToWorld - 0.004f * scale);
                 if (r <= 0.005f * scale) continue;
                 Vector3 c = _colSphere[k] ? _colA[k] : ClosestOnSegment(_colA[k], _colB[k], q);
                 Vector3 diff = q - c;
                 float dist = diff.magnitude;
-                if (dist < r && dist > 1e-6f) q = c + diff * (r / dist);
+                if (IsFinite(dist) && dist < r && dist > 1e-6f)
+                {
+                    Vector3 pushed = c + diff * (r / dist);
+                    if (IsFinite(pushed)) q = pushed;
+                }
             }
             return q;
         }
@@ -475,13 +694,22 @@ namespace PlanetDiscover.Presentation
         {
             Vector3 ab = b - a;
             float t = Mathf.Clamp01(Vector3.Dot(p - a, ab) / Mathf.Max(1e-10f, ab.sqrMagnitude));
-            return a + ab * t;
+            Vector3 res = a + ab * t;
+            return IsFinite(res) ? res : a;
         }
 
         private void ResetParticles()
         {
             foreach (var c in _chains)
-                foreach (var j in c.Joints) { j.P = j.T; j.PP = j.T; j.TPrev = j.T; }
+            {
+                foreach (var j in c.Joints)
+                {
+                    Vector3 p = IsFinite(j.T) ? j.T : (j.Bone != null && IsFinite(j.Bone.position) ? j.Bone.position : Vector3.zero);
+                    j.P = p;
+                    j.PP = p;
+                    j.TPrev = p;
+                }
+            }
             _attackT = _hitT = -1f; _kickT = 9f;
         }
     }

@@ -387,6 +387,45 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void GenesisRoots_EntersNormalHotbarSlots_AndRespectsManualClear()
+        {
+            var s = new GameSession(51499);
+            var hero = s.PlayerSquad[0];
+            Assert.IsFalse(s.GetUnlockedHotbarSkills(hero).Exists(d => d.SkillId == GenesisRootsSkill.SkillId));
+
+            // Coleta do Cristal da Gênese Viva -> entra direto no 1º slot livre (slot 3 / índice 2)
+            Assert.IsTrue(GenesisRootsSkill.GrantFromCenarioBPedestal(hero, s.Inventory));
+            var slots = s.GetActiveHeroSkillBarSlots(hero);
+            Assert.AreEqual(GenesisRootsSkill.SkillId, slots[2].SkillId);
+            Assert.IsTrue(slots[2].IsUnlocked);
+            Assert.AreEqual(GenesisRootsSkill.MpCost, slots[2].MpCost);
+            Assert.AreEqual(GenesisRootsSkill.CooldownSeconds, slots[2].CooldownTotalSeconds, 0.01f);
+            Assert.AreEqual(GenesisRootsSkill.PowerMultiplier, slots[2].PowerMultiplier, 0.01f);
+            Assert.AreEqual("RAÍZES", slots[2].ShortLabel);
+            Assert.AreEqual("ROOTS", slots[2].ShortLabelEn);
+            Assert.IsTrue(slots[2].IsAreaOfEffect);
+            Assert.AreEqual(0f, slots[2].BaseCastSeconds, 0.001f);
+            Assert.AreEqual(GenesisRootsSkill.SkillId, slots[2].IconKey);
+
+            // Remover manualmente não faz voltar sozinha, mas segue listada no seletor
+            Assert.IsTrue(s.ClearHotbarSlot(2, hero).Ok);
+            Assert.IsFalse(s.GetActiveHeroSkillBarSlots(hero)[2].HasSkill);
+            var unlocked = s.GetUnlockedHotbarSkills(hero).Find(d => d.SkillId == GenesisRootsSkill.SkillId);
+            Assert.IsNotNull(unlocked);
+            Assert.AreEqual(-1, unlocked.SlotIndex);
+
+            // Pode mover para qualquer slot normal (ex.: slot 7 / índice 6)
+            Assert.IsTrue(s.AssignHotbarSlot(6, GenesisRootsSkill.SkillId, hero).Ok);
+            Assert.AreEqual(GenesisRootsSkill.SkillId, s.GetActiveHeroSkillBarSlots(hero)[6].SkillId);
+
+            // Save antigo (já tinha em UnlockedSkillIds, sem conhecer na barra) -> entra sozinho no 1º slot livre
+            var legacy = new GameSession(51500);
+            var legacyHero = legacy.PlayerSquad[0];
+            legacyHero.UnlockedSkillIds.Add(GenesisRootsSkill.SkillId);
+            Assert.AreEqual(GenesisRootsSkill.SkillId, legacy.GetActiveHeroSkillBarSlots(legacyHero)[2].SkillId);
+        }
+
+        [Test]
         public void LockIcon_IsDrawnSprite_NotAFontGlyph()
         {
             var sprite = HudUiKit.CreateLockSprite(32);

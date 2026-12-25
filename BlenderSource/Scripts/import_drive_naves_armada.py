@@ -39,7 +39,7 @@ SHIPS = [
     ("ship_anu_railgun_destroyer",    os.path.join(RAW_3D_DIR,    "LONGO ALCANCE.glb"),          None,                                                        0,     False, False),
     ("ship_anu_missile_cruiser",      os.path.join(EXTRACTED_DIR, "ship_02/base_basic_pbr.glb"), os.path.join(EXTRACTED_DIR, "ship_02/texture_emissive.png"), 24000, False, True),
     ("ship_anu_ziggurat_battlecruiser", os.path.join(EXTRACTED_DIR, "ship_06/base_basic_pbr.glb"), os.path.join(EXTRACTED_DIR, "ship_06/texture_emissive.png"), 26000, False, True),
-    ("ship_anu_ark_planetary",        os.path.join(EXTRACTED_DIR, "ship_11/base_basic_pbr.glb"), os.path.join(EXTRACTED_DIR, "ship_11/texture_emissive.png"), 28000, False, True),
+    ("ship_anu_ark_planetary",        os.path.join(EXTRACTED_DIR, "ship_11/base_basic_pbr.glb"), os.path.join(EXTRACTED_DIR, "ship_11/texture_emissive.png"), 140000, False, True),
     # --- ARMADA ARCONTE (5 naves novas) ---
     ("ship_archon_void_scythe",       os.path.join(RAW_3D_DIR,    "CAÇA ARCON.glb"),             None,                                                        0,     False, False),
     ("ship_archon_lightning_lance",   os.path.join(EXTRACTED_DIR, "ship_07/base_basic_pbr.glb"), os.path.join(EXTRACTED_DIR, "ship_07/texture_emissive.png"), 22000, False, True),
@@ -84,12 +84,14 @@ def write_folder_meta(folder_path: str, seed: str):
             )
 
 
-def write_meta_from_template(asset_path: str, template: str, seed: str, max_tex_size=None):
+def write_meta_from_template(asset_path: str, template: str, seed: str, max_tex_size=None, weld_vertices=None):
     if os.path.exists(asset_path + ".meta"):
         return
     txt = re.sub(r"guid:\s*[0-9a-f]+", f"guid: {make_guid(seed)}", template, count=1)
     if max_tex_size is not None:
         txt = re.sub(r"maxTextureSize:\s*\d+", f"maxTextureSize: {max_tex_size}", txt)
+    if weld_vertices is not None:
+        txt = re.sub(r"weldVertices:\s*\d+", f"weldVertices: {weld_vertices}", txt)
     with open(asset_path + ".meta", "w", encoding="utf-8") as f:
         f.write(txt)
 
@@ -107,7 +109,7 @@ def save_blender_image_to_png(img, out_path, max_size=1024, mode="RGB"):
     os.remove(tmp)
 
 
-def build_urp_metallic_gloss_from_gltf_mr(mr_img, out_path, max_size=1024):
+def build_urp_metallic_gloss_from_gltf_mr(mr_img, out_path, max_size=1024, smoothness_scale=1.0):
     """
     GLTF 2.0 MetallicRoughness map stores:
       G = Roughness, B = Metallic.
@@ -122,8 +124,8 @@ def build_urp_metallic_gloss_from_gltf_mr(mr_img, out_path, max_size=1024):
     if max(im.size) > max_size:
         im = im.resize((max_size, max_size), Image.LANCZOS)
     r, g, b = im.split()
-    # Metallic = B, Smoothness = 255 - G (slightly tempered so matte plates stay crisp, metals gleam)
-    smoothness = g.point(lambda v: max(0, min(255, 255 - v)))
+    # Metallic = B, Smoothness = (255 - G) * smoothness_scale (tempered for hero hulls so PlayableShipVisualHelper _Smoothness stays satin, not wet plastic)
+    smoothness = g.point(lambda v: max(0, min(255, int(round((255 - v) * smoothness_scale)))))
     urp = Image.merge("RGBA", (b, b, b, smoothness))
     urp.save(out_path, "PNG", optimize=True)
     os.remove(tmp)
@@ -131,6 +133,10 @@ def build_urp_metallic_gloss_from_gltf_mr(mr_img, out_path, max_size=1024):
 
 def process_ship(ship_id, glb_path, emissive_src, target_tris, flip_yaw_180, has_pbr_maps, overwrite_textures=False):
     print(f"\n=== PROCESSING {ship_id} ===", flush=True)
+    is_hero_ship = ship_id == "ship_anu_ark_planetary" or target_tris >= 100000
+    tex_max = 2048 if is_hero_ship else 1024
+    smoothness_scale = 0.78 if is_hero_ship else 1.0
+
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=glb_path)
 
@@ -147,26 +153,26 @@ def process_ship(ship_id, glb_path, emissive_src, target_tris, flip_yaw_180, has
         if diff_img is not None:
             p = os.path.join(OUT_TEXTURES, f"{ship_id}_albedo.png")
             if overwrite_textures or not os.path.exists(p):
-                save_blender_image_to_png(diff_img, p, max_size=1024, mode="RGB")
-            write_meta_from_template(p, ALBEDO_META_TEMPLATE, f"Textures/Ships/Armada/{ship_id}_albedo.png", max_tex_size=1024)
+                save_blender_image_to_png(diff_img, p, max_size=tex_max, mode="RGB")
+            write_meta_from_template(p, ALBEDO_META_TEMPLATE, f"Textures/Ships/Armada/{ship_id}_albedo.png", max_tex_size=tex_max)
         if norm_img is not None:
             p = os.path.join(OUT_TEXTURES, f"{ship_id}_normal.png")
             if overwrite_textures or not os.path.exists(p):
-                save_blender_image_to_png(norm_img, p, max_size=1024, mode="RGB")
-            write_meta_from_template(p, NORMAL_META_TEMPLATE, f"Textures/Ships/Armada/{ship_id}_normal.png", max_tex_size=1024)
+                save_blender_image_to_png(norm_img, p, max_size=tex_max, mode="RGB")
+            write_meta_from_template(p, NORMAL_META_TEMPLATE, f"Textures/Ships/Armada/{ship_id}_normal.png", max_tex_size=tex_max)
         if mr_img is not None:
             p = os.path.join(OUT_TEXTURES, f"{ship_id}_metallic.png")
             if overwrite_textures or not os.path.exists(p):
-                build_urp_metallic_gloss_from_gltf_mr(mr_img, p, max_size=1024)
-            write_meta_from_template(p, METALLIC_META_TEMPLATE, f"Textures/Ships/Armada/{ship_id}_metallic.png", max_tex_size=1024)
+                build_urp_metallic_gloss_from_gltf_mr(mr_img, p, max_size=tex_max, smoothness_scale=smoothness_scale)
+            write_meta_from_template(p, METALLIC_META_TEMPLATE, f"Textures/Ships/Armada/{ship_id}_metallic.png", max_tex_size=tex_max)
         if emissive_src and os.path.exists(emissive_src):
             p = os.path.join(OUT_TEXTURES, f"{ship_id}_emissive.png")
             if overwrite_textures or not os.path.exists(p):
                 em = Image.open(emissive_src).convert("RGB")
-                if max(em.size) > 1024:
-                    em = em.resize((1024, 1024), Image.LANCZOS)
+                if max(em.size) > tex_max:
+                    em = em.resize((tex_max, tex_max), Image.LANCZOS)
                 em.save(p, "PNG", optimize=True)
-            write_meta_from_template(p, ALBEDO_META_TEMPLATE, f"Textures/Ships/Armada/{ship_id}_emissive.png", max_tex_size=1024)
+            write_meta_from_template(p, ALBEDO_META_TEMPLATE, f"Textures/Ships/Armada/{ship_id}_emissive.png", max_tex_size=tex_max)
 
     # Bake world transforms into each mesh data & join into one clean object
     bpy.ops.object.select_all(action="DESELECT")
@@ -231,6 +237,8 @@ def process_ship(ship_id, glb_path, emissive_src, target_tris, flip_yaw_180, has
             mod = ship_obj.modifiers.new(name="GameDecimate", type="DECIMATE")
             mod.decimate_type = "COLLAPSE"
             mod.ratio = ratio
+            if is_hero_ship:
+                mod.delimit = {"UV"}
             mod.use_collapse_triangulate = True
             bpy.ops.object.modifier_apply(modifier=mod.name)
 
@@ -242,14 +250,31 @@ def process_ship(ship_id, glb_path, emissive_src, target_tris, flip_yaw_180, has
             bmesh.ops.delete(bm, geom=loose_v, context="VERTS")
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         final_bound = sum(1 for e in bm.edges if e.is_boundary)
+        sharp_count = 0
+        if is_hero_ship:
+            sharp_rad = math.radians(38.0)
+            for f in bm.faces:
+                f.smooth = True
+            for e in bm.edges:
+                if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > sharp_rad:
+                    e.smooth = False
+                    sharp_count += 1
         bm.to_mesh(ship_obj.data)
         bm.free()
         ship_obj.data.update()
 
+        if is_hero_ship and sharp_count > 0:
+            split_mod = ship_obj.modifiers.new(name="PreserveSharpCreases", type="EDGE_SPLIT")
+            split_mod.use_edge_angle = False
+            split_mod.use_edge_sharp = True
+            bpy.ops.object.modifier_apply(modifier=split_mod.name)
+            ship_obj.data.update()
+
         final_polys = len(ship_obj.data.polygons)
         final_verts = len(ship_obj.data.vertices)
-        print(f"  Mesh {ship_id}: {orig_polys:,} -> {final_polys:,} tris ({final_verts:,} verts, boundE={final_bound}), mats={[m.name for m in ship_obj.data.materials]}", flush=True)
-        assert final_verts < 65000, f"Mesh {ship_id} exceeded 16-bit vertex budget: {final_verts}"
+        print(f"  Mesh {ship_id}: {orig_polys:,} -> {final_polys:,} tris ({final_verts:,} verts, boundE={final_bound}, sharpE={sharp_count}), mats={[m.name for m in ship_obj.data.materials]}", flush=True)
+        if not is_hero_ship:
+            assert final_verts < 65000, f"Mesh {ship_id} exceeded 16-bit vertex budget: {final_verts}"
         assert final_bound < 2000, f"Mesh {ship_id} still has perforated boundary edges: {final_bound}"
     else:
         print(f"  Mesh {ship_id}: {orig_polys:,} tris ({len(ship_obj.data.vertices):,} verts, native multi-mat preserved), mats={[m.name for m in ship_obj.data.materials]}", flush=True)
@@ -273,7 +298,12 @@ def process_ship(ship_id, glb_path, emissive_src, target_tris, flip_yaw_180, has
         path_mode="STRIP",
         embed_textures=False,
     )
-    write_meta_from_template(fbx_path, FBX_META_TEMPLATE, f"Models/Ships/Armada/{ship_id}.fbx")
+    write_meta_from_template(
+        fbx_path,
+        FBX_META_TEMPLATE,
+        f"Models/Ships/Armada/{ship_id}.fbx",
+        weld_vertices=0 if is_hero_ship else None,
+    )
     print(f"  Exported {os.path.basename(fbx_path)} ({os.path.getsize(fbx_path)/1e6:.2f} MB)", flush=True)
 
     # Render crisp 512x512 transparent UI portrait (hero front-3/4 angle facing toward camera, backface culling ON!)

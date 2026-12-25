@@ -103,5 +103,58 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(File.Exists(sheet1), $"Spritesheet 4x2 ausente: {sheet1}");
             }
         }
+
+        [Test]
+        public void CustomMonsterClipRules_ParsesAllEmbeddedFbxTakes_AndProducesLiveMotionForAllPhase1Skills()
+        {
+            Assert.IsTrue(KharDunCustomMonsterClipRules.TryParseClipName("Armature|idle", out var c) && c == CustomMonsterClip.Idle);
+            Assert.IsTrue(KharDunCustomMonsterClipRules.TryParseClipName("monster_dragaozinho_cristal|walk", out c) && c == CustomMonsterClip.Walk);
+            Assert.IsTrue(KharDunCustomMonsterClipRules.TryParseClipName("attack", out c) && c == CustomMonsterClip.Attack);
+            Assert.IsTrue(KharDunCustomMonsterClipRules.TryParseClipName("skill", out c) && c == CustomMonsterClip.Skill);
+            Assert.IsTrue(KharDunCustomMonsterClipRules.TryParseClipName("skill2", out c) && c == CustomMonsterClip.Skill2);
+            Assert.IsTrue(KharDunCustomMonsterClipRules.TryParseClipName("hit", out c) && c == CustomMonsterClip.Hit);
+            Assert.IsTrue(KharDunCustomMonsterClipRules.TryParseClipName("death", out c) && c == CustomMonsterClip.Death);
+            Assert.IsTrue(KharDunCustomMonsterClipRules.TryParseClipName("fly", out c) && c == CustomMonsterClip.Walk);
+            Assert.IsFalse(KharDunCustomMonsterClipRules.TryParseClipName("__preview__Take", out _));
+
+            // Mistura: skill domina idle/walk; death domina tudo
+            var mSkill = KharDunCustomMonsterClipRules.EvaluateMix(4.5f, -1f, 0.35f, -1f, -1f, -1f);
+            Assert.Greater(mSkill.Skill, 0.9f);
+            Assert.Less(mSkill.Walk, 0.1f);
+            var mDead = KharDunCustomMonsterClipRules.EvaluateMix(4.5f, 0.2f, 0.2f, -1f, 0.1f, 0.5f);
+            Assert.AreEqual(1f, mDead.Death, 1e-4f);
+
+            // Entrega direcional correta para o Dragãozinho (sopro), Vespa (rajada), Garça (rasante) e Sapo (onda)
+            Assert.AreEqual(MonsterSkillVfxDelivery.DirectionalBreathJet, KharDunCustomMonsterClipRules.ResolveVfxDelivery("ms_dragaozinho_cristal_jade"));
+            Assert.AreEqual(MonsterSkillVfxDelivery.DirectionalBreathJet, KharDunCustomMonsterClipRules.ResolveVfxDelivery("ms_hidra_sopro_triplo"));
+            Assert.AreEqual(MonsterSkillVfxDelivery.ProjectileVolley, KharDunCustomMonsterClipRules.ResolveVfxDelivery("ms_vespa_enxame_cristal"));
+            Assert.AreEqual(MonsterSkillVfxDelivery.DashSlashTrail, KharDunCustomMonsterClipRules.ResolveVfxDelivery("ms_garca_rasante_relojoeiro"));
+            Assert.AreEqual(MonsterSkillVfxDelivery.ExpandingGroundPulse, KharDunCustomMonsterClipRules.ResolveVfxDelivery("ms_sapo_onda_safira"));
+
+            // Todos os 11 monstros da Fase 1 devem ter movimento visível tanto em locomoção quanto em telegrafia/disparo de skill
+            int checkedCount = 0;
+            foreach (var p in MonsterSkillCatalog.AllProfiles)
+            {
+                if (!p.IsPhase1) continue;
+                checkedCount++;
+
+                var walkA = KharDunCustomMonsterClipRules.EvaluateIdleAndWalkMotion(p.AnatomyArchetype, p.MoveSpeed, 0.1f, true);
+                var walkB = KharDunCustomMonsterClipRules.EvaluateIdleAndWalkMotion(p.AnatomyArchetype, p.MoveSpeed, 0.55f, true);
+                float walkDelta = Mathf.Abs(walkA.OffsetY - walkB.OffsetY) + Mathf.Abs(walkA.PitchDeg - walkB.PitchDeg)
+                                  + Mathf.Abs(walkA.RollDeg - walkB.RollDeg) + Mathf.Abs(walkA.WingSpreadDeg - walkB.WingSpreadDeg);
+                Assert.Greater(walkDelta, 0.05f, $"Monstro {p.AssetId} precisa de movimento vivo em locomoção.");
+
+                foreach (bool second in p.SecondarySkill != null ? new[] { false, true } : new[] { false })
+                {
+                    var kind = KharDunCustomMonsterClipRules.ResolveChoreography(p.AssetId, p.AnatomyArchetype, second);
+                    var tele = KharDunCustomMonsterClipRules.EvaluateSkillMotion(kind, 0.85f, 0f);
+                    var rel = KharDunCustomMonsterClipRules.EvaluateSkillMotion(kind, 1f, 0.25f);
+                    float skillMotion = Mathf.Abs(tele.OffsetY) + Mathf.Abs(tele.OffsetZ) + Mathf.Abs(tele.PitchDeg) + Mathf.Abs(tele.YawDeg)
+                                        + Mathf.Abs(rel.OffsetY) + Mathf.Abs(rel.OffsetZ) + Mathf.Abs(rel.PitchDeg) + Mathf.Abs(rel.YawDeg);
+                    Assert.Greater(skillMotion, 1.0f, $"Skill de {p.AssetId} (second={second}) precisa ter antecipação e impacto marcantes.");
+                }
+            }
+            Assert.AreEqual(11, checkedCount, "A Fase 1 deve validar exatamente os 11 monstros customizados.");
+        }
     }
 }

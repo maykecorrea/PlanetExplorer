@@ -636,6 +636,8 @@ namespace PlanetDiscover.Presentation
         // Distância suavizada da colisão (NaN = ainda não amostrada) e elevação inteligente do ângulo de pitch ao trombar em objetos.
         private float _collisionDistance = float.NaN;
         private float _smartPitchLiftDeg;
+        private float _smartYawOffsetDeg;
+        private readonly SmartCameraOccluderFader _smartOccluderFader = new SmartCameraOccluderFader();
         private readonly Transform[] _cameraCollisionIgnore = new Transform[3];
         private Transform _heroActor;
         private HeroAnimationController _heroAnim;
@@ -721,6 +723,7 @@ namespace PlanetDiscover.Presentation
         private string _lastSafeSocketName;
         private float _clickStuckTimer;
         private ValeriusMeditationHill.Result _meditationHill;
+        private LeapOfFaithController _leapOfFaith;
         private ValeriusKnightIntroDirector _knightIntro;
         /// <summary>Diretor do 1º encontro com Valerius (fade, vídeo, ele em pé ao lado do herói, câmera de diálogo).</summary>
         public ValeriusKnightIntroDirector KnightIntro => _knightIntro;
@@ -1043,6 +1046,15 @@ namespace PlanetDiscover.Presentation
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
             {
                 _meditationHill = ValeriusMeditationHill.Ensure();
+                if (_meditationHill != null && _meditationHill.Root != null)
+                {
+                    _leapOfFaith = gameObject.GetComponent<LeapOfFaithController>() ?? gameObject.AddComponent<LeapOfFaithController>();
+                    _leapOfFaith.EnsureBuiltOnHill(_meditationHill.Root.transform, pos =>
+                    {
+                        float fallbackY = IsWorldPointWalkable(pos, out float gy) ? gy : PlanetDiscover.Core.Navigation.LeapOfFaithRules.DefaultLandingY;
+                        return HeroRuntimeSpawnAndLocomotion.SampleGroundY(pos, fallbackY, _heroActor, _partnerActor);
+                    });
+                }
                 // 1º encontro (vídeo → em pé ao lado do herói → falas): ajoelhado só antes do vídeo
                 _knightIntro = ValeriusKnightIntroDirector.Ensure(this);
                 _knightIntro.ApplyProgressPose(Session?.Chapter01Trilogy);
@@ -1306,6 +1318,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_objectiveText != null && Session?.Chapter01Trilogy != null)
                 _objectiveText.text = Session.Chapter01Trilogy.ActiveObjectiveText;
+            Session?.NotifyStateChanged();
         }
 
         /// <summary>
@@ -1316,7 +1329,7 @@ namespace PlanetDiscover.Presentation
         public void RefreshPropNavigationBlocks()
         {
             if (_nav == null) return;
-            WalkGridPropOccupancy.Refresh(_nav, _heroActor, _partnerActor);
+            WalkGridPropOccupancy.Refresh(_nav, _heroActor, _partnerActor, _extraAllyActor);
             if (_arenaBarrier != null && _arenaLockdown != null && _arenaLockdown.BarrierActive)
                 _arenaBarrier.SetSolid(true, instant: true);
         }
@@ -1369,6 +1382,7 @@ namespace PlanetDiscover.Presentation
 
             _heroActor = rig.Transform;
             ApplyCenarioAHeroRim(rig.Transform); // AAA Fase 1: contorno âmbar do entardecer (só visual)
+            HeroRuntimeSpawnAndLocomotion.AuditAndHealActorRenderers(_heroActor, "KharDunHeroRespawn");
             _heroAnim = rig.AnimatorController;
             _heroWeapon = rig.WeaponController;
             _heroFootOffsetY = rig.FootOffsetY;
@@ -2450,6 +2464,7 @@ namespace PlanetDiscover.Presentation
 
             _heroActor = rig.Transform;
             ApplyCenarioAHeroRim(rig.Transform); // AAA Fase 1: contorno âmbar do entardecer (só visual)
+            HeroRuntimeSpawnAndLocomotion.AuditAndHealActorRenderers(_heroActor, "KharDunHeroSpawn");
             _heroAnim = rig.AnimatorController;
             _heroWeapon = rig.WeaponController;
             _heroFootOffsetY = rig.FootOffsetY;
@@ -2890,6 +2905,7 @@ namespace PlanetDiscover.Presentation
             // Cena saindo com modal aberto não pode deixar o portão estático fechado para a próxima cena.
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
             UIInputBlocker.SetSoftMenuOpen(SoftMenuGateOwner, false);
+            _smartOccluderFader.RestoreAll();
             UnregisterPreloadSource();
         }
 
@@ -2991,11 +3007,19 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Liga a inicialização fatiada no Start (padrão). Desligado = caminho síncrono antigo.</summary>
         public static bool SliceInitUnderLoading = true;
+        private float _nextActorVisibilityAuditTime;
 
         private void Update()
         {
             if (!_runtimeReady) return; // inicialização fatiada ainda rodando sob o loading
             EnsurePreloadRegistration();
+            if (Time.unscaledTime >= _nextActorVisibilityAuditTime)
+            {
+                _nextActorVisibilityAuditTime = Time.unscaledTime + 1.5f;
+                if (_heroActor != null) HeroRuntimeSpawnAndLocomotion.AuditAndHealActorRenderers(_heroActor, "KharDunHeroRuntime");
+                if (_partnerActor != null) HeroRuntimeSpawnAndLocomotion.AuditAndHealActorRenderers(_partnerActor, "KharDunPartnerRuntime");
+                if (_extraAllyActor != null) HeroRuntimeSpawnAndLocomotion.AuditAndHealActorRenderers(_extraAllyActor, "KharDunExtraRuntime");
+            }
             if (_toastTimer > 0f)
             {
                 float toastDt = Time.unscaledDeltaTime;
@@ -3062,9 +3086,18 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Não anula o hit-stop do HD2DCameraRig (ele mesmo devolve a escala ao terminar).
-            if (Time.timeScale < 0.99f && !HD2DCameraRig.IsGlobalHitStopActive)
+            // Não anula o hit-stop do HD2DCameraRig nem a câmera lenta do Salto da Fé (eles mesmos devolvem a escala ao terminar).
+            bool leapActive = _leapOfFaith != null && _leapOfFaith.IsLeaping;
+            if (Time.timeScale < 0.99f && !HD2DCameraRig.IsGlobalHitStopActive && !leapActive)
                 Time.timeScale = 1f;
+
+            if (leapActive)
+            {
+                _leapOfFaith.TickLeap(Time.unscaledDeltaTime);
+                _worldPrompt.Hide(Time.unscaledDeltaTime);
+                UpdateSceneBgm(Time.unscaledDeltaTime);
+                return;
+            }
 
             float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
             if (HeroInputLockSeconds > 0f) HeroInputLockSeconds = Mathf.Max(0f, HeroInputLockSeconds - dt);
@@ -3107,11 +3140,13 @@ namespace PlanetDiscover.Presentation
             var host = ui.BuildHost(
                 Session,
                 objective,
-                toggleMap: () => ShowToast("O mapa cósmico fica disponível depois da Fase 1."),
+                toggleMap: () => _railMinimap?.ToggleExpanded(),
                 quickSave: () => OpenSaveSlotsPanel($"{SceneKind} · Save Rápido"),
                 cycleMinimap: CycleRightRailMinimap,
                 tryCloseLegacy: () =>
                 {
+                    if (_railMinimap != null && _railMinimap.CloseExpandedIfOpen())
+                        return true;
                     if (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing)
                     {
                         _saveSlotsPanel.Close();
@@ -3268,7 +3303,7 @@ namespace PlanetDiscover.Presentation
             {
                 if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(CameraFocusPoint, IsWorldPointStandable, out Vector3 snapped, out float snapGridY))
                 {
-                    float snapRealY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(snapped, snapGridY, _heroActor, _partnerActor);
+                    float snapRealY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(snapped, snapGridY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters, _currentHeroGroundY);
                     _currentHeroGroundY = snapRealY;
                     CameraFocusPoint = new Vector3(snapped.x, snapRealY, snapped.z);
                     if (_heroActor != null)
@@ -3316,7 +3351,7 @@ namespace PlanetDiscover.Presentation
             else if (_heroActor != null)
             {
                 // Mantém aterramento exato mesmo parado
-                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(CameraFocusPoint, _currentHeroGroundY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters);
+                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(CameraFocusPoint, _currentHeroGroundY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters, _currentHeroGroundY);
                 _currentHeroGroundY = realGroundY;
                 _heroActor.position = new Vector3(CameraFocusPoint.x, realGroundY + _heroJumpOffsetY + _heroFootOffsetY, CameraFocusPoint.z);
             }
@@ -3416,7 +3451,7 @@ namespace PlanetDiscover.Presentation
                         partnerFlat, candFlat, Mathf.Max(curFeetY, pgY), out Vector3 stopped,
                         CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
                         ExplorationMaxStepUpMeters, CharacterCollisionSweep.DefaultSkinMeters,
-                        actor, _heroActor);
+                        actor, _heroActor, _partnerActor, _extraAllyActor);
                     newFlat = new Vector3(stopped.x, 0f, stopped.z);
                     if (dt > 0.0001f) partnerVel = (newFlat - partnerFlat) / dt;
                 }
@@ -3426,7 +3461,7 @@ namespace PlanetDiscover.Presentation
             }
 
             float fallbackGridY = IsWorldPointWalkable(new Vector3(newFlat.x, curFeetY, newFlat.z), out float fgY) ? fgY : curFeetY;
-            float targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(newFlat.x, Mathf.Max(fallbackGridY, curFeetY), newFlat.z), fallbackGridY, actor, _heroActor, 2.2f, curFeetY);
+            float targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(newFlat.x, Mathf.Max(fallbackGridY, curFeetY), newFlat.z), fallbackGridY, actor, _heroActor, ExplorationMaxStepUpMeters, curFeetY);
             float resolvedFeetY;
             if (targetGroundY < curFeetY - 0.12f && curFeetY - targetGroundY < 6.0f)
             {
@@ -3524,7 +3559,7 @@ namespace PlanetDiscover.Presentation
             return CharacterCollisionSweep.IsBlockedAt(
                 worldPos, groundY,
                 CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                ExplorationMaxStepUpMeters, _heroActor, _partnerActor);
+                ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor);
         }
 
         private bool IsMoveBlockedByObstacle(Vector3 fromPos, Vector3 toPos, float gridGroundY)
@@ -3533,7 +3568,7 @@ namespace PlanetDiscover.Presentation
             return CharacterCollisionSweep.IsMoveBlockedBySolid(
                 fromPos, toPos, groundY,
                 CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                ExplorationMaxStepUpMeters, _heroActor, _partnerActor);
+                ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor);
         }
 
         /// <summary>Célula andável e a cápsula do corpo não penetra um prop (usado no spawn/snap).</summary>
@@ -3861,6 +3896,25 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
+            // Poleiro do Salto da Fé (borda oeste do Pico de Valerius): só aparece no alto do platô!
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && _leapOfFaith != null && _leapOfFaith.Perch != null)
+            {
+                Vector3 heroCheckPos = _heroActor != null ? _heroActor.position : CameraFocusPoint;
+                if (_leapOfFaith.CanInteractFrom(heroCheckPos))
+                {
+                    Vector3 pp = _leapOfFaith.Perch.transform.position;
+                    float dLeap = Vector3.Distance(
+                        new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
+                        new Vector3(pp.x, 0f, pp.z));
+                    if (dLeap < bestDist)
+                    {
+                        bestDist = dLeap;
+                        _nearestInteractable = _leapOfFaith.Perch.gameObject;
+                        _nearestInteractableName = LeapOfFaithPerchInteractable.PerchObjectName;
+                    }
+                }
+            }
+
             // TRAVA: prompt "[F] ..." sem modelo 3D embaixo = erro alto no console (1× por objeto; só editor/dev build)
             if (_nearestInteractable != null)
                 InteractableVisualGuard.VerifyRuntime(_nearestInteractable, "prompt [F] em " + SceneKind);
@@ -3985,6 +4039,12 @@ namespace PlanetDiscover.Presentation
                     string verb = PlanetDiscover.Core.LocalizationCatalog.T("Embarcar na Nave-Mãe", "Board the Mothership");
                     text = WorldInteractPromptView.CurrentInteractText(verb, socketIsName: false);
                 }
+                else if (_nearestInteractableName == LeapOfFaithPerchInteractable.PerchObjectName)
+                {
+                    promptAccent = new Color(1.00f, 0.80f, 0.34f, 1f);
+                    string verb = PlanetDiscover.Core.LocalizationCatalog.T("Salto da Fé (Pular)", "Leap of Faith (Jump)");
+                    text = WorldInteractPromptView.CurrentInteractText(verb, socketIsName: false);
+                }
                 else
                 {
                     text = WorldInteractPromptView.CurrentInteractText(_nearestInteractableName, socketIsName: true);
@@ -3994,9 +4054,64 @@ namespace PlanetDiscover.Presentation
             _worldPrompt.Tick(cam, world, text, show, Time.unscaledDeltaTime);
         }
 
+        private void StartValeriusLeapOfFaith()
+        {
+            if (_leapOfFaith == null || _leapOfFaith.IsLeaping || _heroActor == null) return;
+            if (_heroAnim != null && _heroAnim.IsDead) return;
+            if (IsAnyNonPartyModalOpen) return;
+
+            ClearClickMove();
+            _worldCombat?.ExitEngagedCombat();
+            _heroJumpOffsetY = 0f;
+            _heroJumpVelocityY = 0f;
+
+            var activeLeader = Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null;
+            bool isFemale = activeLeader != null && CharacterIdlePersonalityCatalog.IsFemaleCharacterId(activeLeader.UnitId);
+            if (!isFemale && (activeLeader == null || PartyLeaderSwitchRules.IsProtagonistUnit(activeLeader)))
+                isFemale = Session?.Avatar != null ? Session.Avatar.IsFemale : (Session?.Journey != null && Session.Journey.HeroIsFemale);
+
+            Camera cam = TacticalCamera != null ? TacticalCamera : Camera.main;
+            _leapOfFaith.BeginLeap(
+                _heroActor,
+                _heroAnim,
+                _heroFootOffsetY,
+                isFemale,
+                cam,
+                pos =>
+                {
+                    float fallbackY = IsWorldPointWalkable(pos, out float gy) ? gy : PlanetDiscover.Core.Navigation.LeapOfFaithRules.DefaultLandingY;
+                    return HeroRuntimeSpawnAndLocomotion.SampleGroundY(pos, fallbackY, _heroActor, _partnerActor);
+                },
+                onComplete: (endPos, endYaw) =>
+                {
+                    _currentHeroGroundY = endPos.y;
+                    CameraFocusPoint = endPos;
+                    LastHeroVelocity = Vector3.zero;
+
+                    _targetYawDegrees = _currentYawDegrees = endYaw;
+                    _targetPitchDegrees = _currentPitchDegrees = CameraOrbitRules.ClampPitch(CameraDefaultPreset.PitchDegrees);
+                    _smartYawOffsetDeg = 0f;
+                    _smartPitchLiftDeg = 0f;
+                    _collisionDistance = float.NaN;
+
+                    NotifyCompanionsHeroRelocated(CompanionRelocateReason.Teleport);
+                    SnapPartnerNearHero();
+                    PlaceExtraAllyBesideHero();
+                    _petController?.NotifyHeroTeleported();
+                    ApplyCameraTransform(immediate: true);
+                    ScanNearestInteractable();
+                });
+        }
+
         private void TryInteractNearest()
         {
             if (Session == null) return;
+
+            if (_nearestInteractableName == LeapOfFaithPerchInteractable.PerchObjectName)
+            {
+                StartValeriusLeapOfFaith();
+                return;
+            }
 
             if (_nearestInteractable != null)
             {
@@ -4695,16 +4810,26 @@ namespace PlanetDiscover.Presentation
         /// Torna um ator já presente na cena o parceiro ativo (ex.: NPC_ValeriusKorr_Leste no Cenário A após entrar
         /// no grupo). Liga animação de locomoção e o combate do parceiro (PartnerTransform deixa de ser nulo).
         /// </summary>
-        public void AdoptPartnerActor(Transform actor, string profileId)
+        public void AdoptPartnerActor(Transform actor, string profileId, bool alreadyConfiguredBySpawn = false)
         {
             if (actor == null || actor == _heroActor || actor == _extraAllyActor || _partnerActor == actor) return;
             DemoteProtagonistPartnerToExtraFollower();
             _partnerActor = actor;
             _ambientHumanoidAnimators.RemoveAll(a => a == null || a.transform == actor || a.transform.IsChildOf(actor));
-            _partnerAnim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(
-                actor, profileId, _currentHeroGroundY, out _partnerFootOffsetY, _heroActor);
-            _partnerWeapon = actor.GetComponent<CharacterWeaponAttachmentController>()
-                ?? ValeriusKnightIntroDirector.EquipValeriusLavaBlade(actor);
+            if (alreadyConfiguredBySpawn)
+            {
+                _partnerAnim = actor.GetComponent<HeroAnimationController>();
+                _partnerFootOffsetY = HeroRuntimeSpawnAndLocomotion.ComputeFootOffsetY(actor);
+            }
+            else
+            {
+                _partnerAnim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(
+                    actor, profileId, _currentHeroGroundY, out _partnerFootOffsetY, _heroActor);
+            }
+            _partnerWeapon = actor.GetComponent<CharacterWeaponAttachmentController>();
+            if (_partnerWeapon == null && CharacterWeaponAttachmentController.IsValeriusProfile(profileId))
+                _partnerWeapon = ValeriusKnightIntroDirector.EquipValeriusLavaBlade(actor);
+            HeroRuntimeSpawnAndLocomotion.AuditAndHealActorRenderers(actor, "KharDunPartner:" + (profileId ?? "?"));
 
             if (Session != null)
             {
@@ -4791,9 +4916,10 @@ namespace PlanetDiscover.Presentation
                 if (partnerCandidate != null
                     && !string.Equals(_failedExtraSpawnUnitId, partnerCandidate.UnitId, StringComparison.OrdinalIgnoreCase))
                 {
-                    if (SpawnProtagonistActor(partnerCandidate, out var go, out float _))
+                    if (SpawnProtagonistActor(partnerCandidate, out var go, out float spawnedFootOffsetY))
                     {
-                        AdoptPartnerActor(go.transform, partnerCandidate.UnitId);
+                        AdoptPartnerActor(go.transform, partnerCandidate.UnitId, alreadyConfiguredBySpawn: true);
+                        _partnerFootOffsetY = spawnedFootOffsetY;
                         SnapPartnerNearHero();
                         _failedExtraSpawnUnitId = null;
                         partnerId = GetKnownUnitIdForBody(_partnerActor);
@@ -5234,6 +5360,7 @@ namespace PlanetDiscover.Presentation
                 return false;
 
             var oldPartnerUnitBefore = _partnerActor != null && _partyBodyUnits.TryGetValue(_partnerActor, out var op) ? op : null;
+            var savedOrder = CaptureSquadOrder(Session.PlayerSquad, out var savedNeeds);
 
             if (!PartyLeaderSwitchRules.TryCycleNextAliveLeader(
                 Session.PlayerSquad,
@@ -5257,7 +5384,12 @@ namespace PlanetDiscover.Presentation
             // 3+ membros com o acompanhante extra (Kael/Aelira/Orion): gira os corpos para que o corpo controlado seja o do novo líder.
             bool bodiesRotated = _extraAllyActor != null && Session.PlayerSquad.Count > 2
                 && TryRotatePartyBodiesToLeader(previousIndexOfNewLeader, prevLeader, newLeader);
-            return ApplyPartyLeaderSwapPresentation(bodiesRotated, newLeader, prevLeader, oldPartnerUnitBefore, oldHeroPosBefore);
+            if (!ApplyPartyLeaderSwapPresentation(bodiesRotated, newLeader, prevLeader, oldPartnerUnitBefore, oldHeroPosBefore))
+            {
+                RestoreSquadOrderAndNeeds(Session.PlayerSquad, savedOrder, savedNeeds);
+                return false;
+            }
+            return true;
         }
 
         private struct PartyBodySlot
@@ -5735,7 +5867,7 @@ namespace PlanetDiscover.Presentation
             _partyBodyExtraSeen = _extraAllyActor;
         }
 
-        /// <summary>Rearranja herói/parceiro/extra para o líder ficar no corpo que já é dele (3 membros). False = cai na troca simples.</summary>
+        /// <summary>Rearranja herói/parceiro/extra para o líder ficar no corpo que já é dele (3+ membros). False = cai na troca simples.</summary>
         private bool TryRotatePartyBodiesToLeader(int previousIndexOfNewLeader, CombatUnitState prevLeader, CombatUnitState newLeader)
         {
             if (previousIndexOfNewLeader < 1 || newLeader == null) return false;
@@ -5756,7 +5888,21 @@ namespace PlanetDiscover.Presentation
                 if (IsSameUnit(u, newLeader)) heroSlot = k;
                 if (squad.Count > 1 && IsSameUnit(u, squad[1])) partnerSlot = k;
             }
-            if (heroSlot < 0 || partnerSlot < 0 || heroSlot == partnerSlot) return false;
+            if (heroSlot < 0) return false;
+            if (partnerSlot < 0 || partnerSlot == heroSlot)
+            {
+                // Grupos com 4–5 membros: squad[1] pode não ter corpo 3D entre os 3 atores em cena.
+                // Mantém um slot ocupado diferente de heroSlot para que o novo líder ainda assuma seu próprio corpo.
+                partnerSlot = (heroSlot != 1 && slots[1].Actor != null) ? 1 : -1;
+                if (partnerSlot < 0)
+                {
+                    for (int k = 0; k < slots.Count; k++)
+                    {
+                        if (k != heroSlot && slots[k].Actor != null) { partnerSlot = k; break; }
+                    }
+                }
+                if (partnerSlot < 0 || partnerSlot == heroSlot) return false;
+            }
             int extraSlot = 3 - heroSlot - partnerSlot;
 
             var h = slots[heroSlot]; var p = slots[partnerSlot]; var x = slots[extraSlot];
@@ -5765,6 +5911,68 @@ namespace PlanetDiscover.Presentation
             _extraAllyActor = x.Actor; _extraAllyAnim = x.Anim; _extraAllyWeapon = x.Weapon ?? (x.Actor != null ? x.Actor.GetComponent<CharacterWeaponAttachmentController>() : null); _extraAllyFootOffsetY = x.Foot;
             RememberPartyBodyActors();
             return true;
+        }
+
+        private struct SquadNeedsSnapshot
+        {
+            public CombatUnitState Unit;
+            public float Hunger;
+            public float Thirst;
+            public float ShieldHours;
+            public float DrainReduction;
+            public string SourceName;
+            public bool DiedFromNeeds;
+            public bool Initialized;
+        }
+
+        private static List<CombatUnitState> CaptureSquadOrder(IList<CombatUnitState> squad, out List<SquadNeedsSnapshot> needs)
+        {
+            var order = new List<CombatUnitState>(squad.Count);
+            needs = new List<SquadNeedsSnapshot>(squad.Count);
+            for (int i = 0; i < squad.Count; i++)
+            {
+                var u = squad[i];
+                order.Add(u);
+                if (u != null)
+                {
+                    needs.Add(new SquadNeedsSnapshot
+                    {
+                        Unit = u,
+                        Hunger = u.Hunger,
+                        Thirst = u.Thirst,
+                        ShieldHours = u.HydrationShieldHours,
+                        DrainReduction = u.HydrationDrainReduction,
+                        SourceName = u.HydrationSourceName,
+                        DiedFromNeeds = u.DiedFromStarvationOrDehydration,
+                        Initialized = u.SurvivalNeedsInitialized
+                    });
+                }
+            }
+            return order;
+        }
+
+        private static void RestoreSquadOrderAndNeeds(IList<CombatUnitState> squad, List<CombatUnitState> order, List<SquadNeedsSnapshot> needs)
+        {
+            if (squad != null && order != null && squad.Count == order.Count)
+            {
+                for (int i = 0; i < order.Count; i++)
+                    squad[i] = order[i];
+            }
+            if (needs != null)
+            {
+                for (int i = 0; i < needs.Count; i++)
+                {
+                    var s = needs[i];
+                    if (s.Unit == null) continue;
+                    s.Unit.Hunger = s.Hunger;
+                    s.Unit.Thirst = s.Thirst;
+                    s.Unit.HydrationShieldHours = s.ShieldHours;
+                    s.Unit.HydrationDrainReduction = s.DrainReduction;
+                    s.Unit.HydrationSourceName = s.SourceName;
+                    s.Unit.DiedFromStarvationOrDehydration = s.DiedFromNeeds;
+                    s.Unit.SurvivalNeedsInitialized = s.Initialized;
+                }
+            }
         }
 
         /// <summary>
@@ -5844,6 +6052,7 @@ namespace PlanetDiscover.Presentation
             if (_partnerActor == null) return false;
 
             var oldPartnerUnitBefore = _partnerActor != null && _partyBodyUnits.TryGetValue(_partnerActor, out var op) ? op : null;
+            var savedOrder = CaptureSquadOrder(squad, out var savedNeeds);
             if (!PartyLeaderSwitchRules.TryCycleNextAliveLeader(squad, out var prevLeader, out var newLeader, out int previousIndexOfNewLeader))
                 return false;
 
@@ -5856,7 +6065,11 @@ namespace PlanetDiscover.Presentation
             Vector3 oldHeroPosBefore = _heroActor.position;
             bool bodiesRotated = _extraAllyActor != null && squad.Count > 2
                 && TryRotatePartyBodiesToLeader(previousIndexOfNewLeader, prevLeader, newLeader);
-            ApplyPartyLeaderSwapPresentation(bodiesRotated, newLeader, prevLeader, oldPartnerUnitBefore, oldHeroPosBefore);
+            if (!ApplyPartyLeaderSwapPresentation(bodiesRotated, newLeader, prevLeader, oldPartnerUnitBefore, oldHeroPosBefore))
+            {
+                RestoreSquadOrderAndNeeds(squad, savedOrder, savedNeeds);
+                return false;
+            }
 
             // Garante que o corpo do morto (agora companheiro) fique caído — NUNCA mata o novo líder vivo!
             var deadAnim = BodyAnimatorOf(prevLeader);
@@ -5926,6 +6139,7 @@ namespace PlanetDiscover.Presentation
             var oldPartnerUnitBefore = _partnerActor != null && _partyBodyUnits.TryGetValue(_partnerActor, out var op) ? op : null;
             int prevIdx = squad.IndexOf(target);
             Vector3 oldHeroPosBefore = _heroActor.position;
+            var savedOrder = CaptureSquadOrder(squad, out var savedNeeds);
             if (!PartyLeaderSwitchRules.TryPromoteAliveLeader(squad, target, out var prevLeader))
                 return false;
 
@@ -5937,7 +6151,12 @@ namespace PlanetDiscover.Presentation
 
             bool bodiesRotated = _extraAllyActor != null && squad.Count > 2
                 && TryRotatePartyBodiesToLeader(prevIdx, prevLeader, target);
-            return ApplyPartyLeaderSwapPresentation(bodiesRotated, target, prevLeader, oldPartnerUnitBefore, oldHeroPosBefore);
+            if (!ApplyPartyLeaderSwapPresentation(bodiesRotated, target, prevLeader, oldPartnerUnitBefore, oldHeroPosBefore))
+            {
+                RestoreSquadOrderAndNeeds(squad, savedOrder, savedNeeds);
+                return false;
+            }
+            return true;
         }
 
         private bool BodyIsUnit(Transform body, CombatUnitState unit)
@@ -6004,10 +6223,19 @@ namespace PlanetDiscover.Presentation
         {
             // Sem rotação dos 3 corpos: traz para o controle o corpo que é do novo líder (pode ser o do acompanhante extra).
             bool hasBodyMap = _partyBodyUnits.Count > 0;
+            bool heroBodyIsNew = BodyIsUnit(_heroActor, newLeader);
+            bool partnerBodyIsNew = BodyIsUnit(_partnerActor, newLeader);
+            bool extraBodyIsNew = BodyIsUnit(_extraAllyActor, newLeader);
+            if (!PartyBodySwapRules.CanCompleteControlledSwap(bodiesAlreadyRotated, hasBodyMap, heroBodyIsNew, partnerBodyIsNew, extraBodyIsNew))
+            {
+                Debug.LogWarning($"[PartySwap] Nenhum corpo 3D corresponde ao novo líder ({newLeader?.Name ?? "?"}, id={newLeader?.UnitId ?? "?"}): troca cancelada para evitar dessincronia HUD↔corpo.");
+                return false;
+            }
+
             bool swapWithExtra = !bodiesAlreadyRotated && _extraAllyActor != null && PartyBodySwapRules.ChooseBodyForNewLeader(
-                hasBodyMap, BodyIsUnit(_partnerActor, newLeader), BodyIsUnit(_extraAllyActor, newLeader)) == PartyBodySwapRules.BodyToControl.ExtraBody;
+                hasBodyMap, partnerBodyIsNew, extraBodyIsNew) == PartyBodySwapRules.BodyToControl.ExtraBody;
             bool swapWithPartner = !bodiesAlreadyRotated && !swapWithExtra && PartyBodySwapRules.ShouldSwapSimpleTwoBodyPair(
-                hasBodyMap, BodyIsUnit(_partnerActor, newLeader), BodyIsUnit(_heroActor, newLeader));
+                hasBodyMap, partnerBodyIsNew, heroBodyIsNew);
 
             Vector3 newHeroPos = bodiesAlreadyRotated
                 ? _heroActor.position
@@ -6045,6 +6273,7 @@ namespace PlanetDiscover.Presentation
                 PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.RegisterLiveHero(_heroActor);
             BindHeroPotionAura();
             RefreshControlledBodyAfterLeaderSwap(newLeader);
+            HeroRuntimeSpawnAndLocomotion.AuditAndHealActorRenderers(_heroActor, "KharDunHeroSwap:" + (newLeader?.UnitId ?? "?"));
 
             // Notifica combate (com o contexto exato de quem virou parceiro/líder), diretor da party e HUD compacto no mesmo frame
             var squadAfter = Session?.PlayerSquad;
@@ -6062,8 +6291,8 @@ namespace PlanetDiscover.Presentation
                 ? newLeader.Name
                 : (prevLeader != null ? prevLeader.Name : "Herói");
             ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
-                $"✦ Controle assumido: {targetName}",
-                $"✦ Now controlling: {targetName}"));
+                $"Controle assumido: {targetName}",
+                $"Now controlling: {targetName}"));
             return true;
         }
 
@@ -6305,6 +6534,9 @@ namespace PlanetDiscover.Presentation
             {
                 _currentYawDegrees = _targetYawDegrees;
                 _currentPitchDegrees = _targetPitchDegrees;
+                _smartYawOffsetDeg = 0f;
+                _smartPitchLiftDeg = 0f;
+                _collisionDistance = float.NaN;
                 ApplyCameraTransform(immediate: true);
             }
         }
@@ -6338,45 +6570,66 @@ namespace PlanetDiscover.Presentation
                 _cameraVisualFocusPoint = CameraFocusPoint;
             }
 
-            dist = ResolveCameraCollision(yaw, pitch, dist, immediate, out float effectivePitch);
-            Quaternion rot = Quaternion.Euler(effectivePitch, yaw, 0f);
-            float closeT = 1f - Mathf.InverseLerp(MinCameraDistance, 9.5f, dist);
-            float lookHeight = Mathf.Lerp(1.1f, 1.55f, closeT);
-            Vector3 desiredCamPos = _cameraVisualFocusPoint + Vector3.up * Mathf.Lerp(0.25f, 1.15f, closeT) - (rot * Vector3.forward) * dist;
-            float minCamY = _cameraVisualFocusPoint.y + 0.30f;
-            if (desiredCamPos.y < minCamY) desiredCamPos.y = minCamY;
+            float aimHeight = CameraCollisionRules.ComputeAimHeight(dist, MinCameraDistance);
+            Vector3 aimOrigin = _cameraVisualFocusPoint + Vector3.up * aimHeight;
+            float floorMinY = _cameraVisualFocusPoint.y + 0.42f;
+            float desiredDist = dist;
+            dist = ResolveCameraCollision(aimOrigin, yaw, pitch, desiredDist, floorMinY, immediate, out float effectiveYaw, out float effectivePitch);
+
+            Vector3 fullCandPos = CameraCollisionRules.ComputeCandidateCameraPosition(aimOrigin, effectiveYaw, effectivePitch, desiredDist, floorMinY);
+            Vector3 fullDelta = fullCandPos - aimOrigin;
+            float fullLen = fullDelta.magnitude;
+            Vector3 desiredCamPos = fullLen > 0.05f
+                ? aimOrigin + (fullDelta / fullLen) * Mathf.Min(dist, fullLen)
+                : fullCandPos;
+            if (desiredCamPos.y < floorMinY) desiredCamPos.y = floorMinY;
+
             TacticalCamera.transform.position = desiredCamPos;
-            TacticalCamera.transform.LookAt(_cameraVisualFocusPoint + Vector3.up * lookHeight);
+            TacticalCamera.transform.LookAt(aimOrigin);
+            _smartOccluderFader.Update(TacticalCamera, _cameraVisualFocusPoint, aimOrigin, _cameraCollisionIgnore, immediate);
         }
 
         /// <summary>
-        /// Câmera inteligente AAA: ao trombar com qualquer objeto sólido do mapa (parede, pilar, fonte, casa,
-        /// rocha ou desnível), eleva o ângulo de pitch automaticamente para manter o herói sempre enquadrado
-        /// por cima do obstáculo, só encurtando a distância se realmente não houver espaço acima (ex.: teto baixo).
+        /// Câmera livre inteligente AAA: mantém 100% do ângulo escolhido pelo jogador quando livre. Ao encontrar
+        /// obstáculo na linha real herói → câmera, eleva suavemente o pitch, desvia lateralmente em yaw ao redor de
+        /// penhascos altos e só encurta abaixo do zoom mínimo como último recurso (sem alterar _targetYaw/_targetPitch).
         /// </summary>
-        private float ResolveCameraCollision(float yaw, float pitch, float desired, bool immediate, out float effectivePitch)
+        private float ResolveCameraCollision(
+            Vector3 aimOrigin,
+            float yaw,
+            float pitch,
+            float desired,
+            float floorMinY,
+            bool immediate,
+            out float effectiveYaw,
+            out float effectivePitch)
         {
             _cameraCollisionIgnore[0] = _heroActor;
             _cameraCollisionIgnore[1] = _partnerActor;
             _cameraCollisionIgnore[2] = _extraAllyActor;
-            CameraCollisionRules.ResolveSmartCameraPose(
-                _cameraVisualFocusPoint, yaw, pitch, desired, MinCameraDistance, _cameraCollisionIgnore,
-                out float smartPitch, out float smartDist);
+            float emergencyFloor = Mathf.Min(desired, CameraCollisionRules.EmergencyMinDistance);
+            CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
+                aimOrigin, yaw, pitch, desired, MinCameraDistance, emergencyFloor, _smartYawOffsetDeg,
+                _cameraCollisionIgnore, out float smartYawOffset, out float smartPitch, out float smartDist,
+                floorMinY: floorMinY);
             float targetLift = Mathf.Max(0f, smartPitch - pitch);
             float dt = Time.unscaledDeltaTime;
             if (immediate || float.IsNaN(_collisionDistance))
             {
+                _smartYawOffsetDeg = smartYawOffset;
                 _smartPitchLiftDeg = targetLift;
-                effectivePitch = Mathf.Clamp(pitch + _smartPitchLiftDeg, 4f, CameraCollisionRules.MaxSmartPitchDegrees);
+                effectiveYaw = yaw + _smartYawOffsetDeg;
+                effectivePitch = Mathf.Clamp(pitch + _smartPitchLiftDeg, CameraOrbitRules.MinPitchDegrees, CameraCollisionRules.MaxSmartPitchDegrees);
                 _collisionDistance = smartDist;
             }
             else
             {
+                _smartYawOffsetDeg = CameraCollisionRules.SmoothSmartYawOffset(_smartYawOffsetDeg, smartYawOffset, dt);
                 _smartPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, targetLift, dt);
-                effectivePitch = Mathf.Clamp(pitch + _smartPitchLiftDeg, 4f, CameraCollisionRules.MaxSmartPitchDegrees);
-                Quaternion effRot = Quaternion.Euler(effectivePitch, yaw, 0f);
-                float liveBlocked = CameraCollisionRules.ResolveDistance(
-                    _cameraVisualFocusPoint, effRot, desired, MinCameraDistance, effectivePitch, _cameraCollisionIgnore);
+                effectiveYaw = yaw + _smartYawOffsetDeg;
+                effectivePitch = Mathf.Clamp(pitch + _smartPitchLiftDeg, CameraOrbitRules.MinPitchDegrees, CameraCollisionRules.MaxSmartPitchDegrees);
+                Vector3 effCamPos = CameraCollisionRules.ComputeCandidateCameraPosition(aimOrigin, effectiveYaw, effectivePitch, desired, floorMinY);
+                float liveBlocked = CameraCollisionRules.ResolveLineOfSightDistance(aimOrigin, effCamPos, emergencyFloor, _cameraCollisionIgnore);
                 float targetDist = Mathf.Min(smartDist, liveBlocked);
                 _collisionDistance = CameraCollisionRules.SmoothDistance(_collisionDistance, targetDist, dt);
             }

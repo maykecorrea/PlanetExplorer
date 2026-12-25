@@ -291,7 +291,8 @@ namespace PlanetDiscover.Presentation.Environment
         public static CavernAtmosphereVfxController BuildForKharDunZoneACavernMouth(
             Transform parent,
             Vector3 caveMouthPos,
-            Vector3 campPos)
+            Vector3 campPos,
+            float caveYawDegrees = 225f)
         {
             if (parent == null) return null;
             var existing = parent.GetComponentInChildren<CavernAtmosphereVfxController>(true);
@@ -300,11 +301,11 @@ namespace PlanetDiscover.Presentation.Environment
             var go = new GameObject("KharDun_ZoneA_AtmosphericGodRaysVFX");
             go.transform.SetParent(parent, false);
             var ctrl = go.AddComponent<CavernAtmosphereVfxController>();
-            ctrl.BuildZoneAAtmosphere(caveMouthPos, campPos);
+            ctrl.BuildZoneAAtmosphere(caveMouthPos, campPos, caveYawDegrees);
             return ctrl;
         }
 
-        private void BuildZoneAAtmosphere(Vector3 caveMouthPos, Vector3 campPos)
+        private void BuildZoneAAtmosphere(Vector3 caveMouthPos, Vector3 campPos, float caveYawDegrees)
         {
             EnsureSharedMaterials();
             bool lowSpec = PerformanceProfile.IsLowSpec;
@@ -313,15 +314,25 @@ namespace PlanetDiscover.Presentation.Environment
             var sconceRoot = CreateChild("ZoneA_CavernEntranceBraziers");
             var fxRoot = CreateChild("ZoneA_GoldenDustMotes");
 
-            // 3 feixes de luz dourados que DESCEM DO CÉU, na vertical (sem inclinação), até o chão da boca da caverna.
-            // O topo fica logo acima do ponto de impacto (mesmo X/Z) e bem acima da câmera, então o feixe nasce do céu
-            // e nunca do cenário/parede, qualquer que seja a câmera ou a rotação. A poça luminosa no chão é o impacto.
+            float yawRad = caveYawDegrees * Mathf.Deg2Rad;
+            Vector3 outward = new Vector3(Mathf.Sin(yawRad), 0f, Mathf.Cos(yawRad));
+            Vector3 side = new Vector3(Mathf.Cos(yawRad), 0f, -Mathf.Sin(yawRad));
+
+            Vector3 GroundAt(Vector3 p)
+            {
+                var terr = Terrain.activeTerrain;
+                if (terr != null)
+                    p.y = terr.SampleHeight(new Vector3(p.x, 0f, p.z)) + terr.transform.position.y;
+                return p;
+            }
+
+            // 3 feixes de luz dourados que DESCEM DO CÉU, na vertical (sem inclinação), alinhados ao eixo real (225°) da boca da caverna.
             const float SkyBeamHeight = 56f;
             Vector3[] rayHits =
             {
-                caveMouthPos + new Vector3(-4.2f, 0.1f, -0.4f),
-                caveMouthPos + new Vector3(-8.8f, 0.1f,  3.2f),
-                caveMouthPos + new Vector3(-7.4f, 0.1f, -4.6f),
+                GroundAt(caveMouthPos + outward * 4.4f) + new Vector3(0f, 0.1f, 0f),
+                GroundAt(caveMouthPos + outward * 10.6f + side * 3.0f) + new Vector3(0f, 0.1f, 0f),
+                GroundAt(caveMouthPos + outward * 10.6f - side * 3.0f) + new Vector3(0f, 0.1f, 0f),
             };
             for (int i = 0; i < (lowSpec ? 2 : rayHits.Length); i++)
             {
@@ -340,11 +351,11 @@ namespace PlanetDiscover.Presentation.Environment
                     planeCount: lowSpec ? 2 : 3);
             }
 
-            // Névoa misteriosa esmeralda-ciano saindo da boca da caverna + véu quente perto do acampamento
+            // Névoa misteriosa esmeralda-ciano saindo da boca da caverna (simétrica no eixo real) + véu quente perto do acampamento
             SpawnMistBlanket(
                 mistRoot, "ZoneA_CaveMouthCoolMist",
-                caveMouthPos + new Vector3(-4.5f, 0.15f, 0f),
-                radiusX: 12.5f, radiusZ: 10.5f,
+                GroundAt(caveMouthPos + outward * 5.0f) + new Vector3(0f, 0.15f, 0f),
+                radiusX: 11.5f, radiusZ: 11.5f,
                 coreColor: new Color(0.24f, 0.78f, 0.72f, 0.34f),
                 edgeColor: new Color(0.20f, 0.28f, 0.48f, 0.14f),
                 density: 0.65f, noiseScale: 2.1f, seed: 5.5f, stackedUpperLayer: !lowSpec);
@@ -357,15 +368,15 @@ namespace PlanetDiscover.Presentation.Environment
                 edgeColor: new Color(0.72f, 0.48f, 0.34f, 0.08f),
                 density: 0.50f, noiseScale: 1.7f, seed: 19.3f, stackedUpperLayer: false);
 
-            // 2 braseiros antigos flanqueando a entrada da caverna
-            SpawnTorchSconce(sconceRoot, "CaveMouth_Brazier_L", caveMouthPos + new Vector3(-3.8f, 0f, 4.6f), 1.15f, !lowSpec, 14f, 14f, useKharDunLightBudget: true, seed: 3.1f);
-            SpawnTorchSconce(sconceRoot, "CaveMouth_Brazier_R", caveMouthPos + new Vector3(-3.8f, 0f, -4.6f), 1.15f, !lowSpec, 14f, 14f, useKharDunLightBudget: true, seed: 7.4f);
+            // 2 braseiros antigos flanqueando simetricamente o arco da caverna no eixo 225°
+            SpawnTorchSconce(sconceRoot, "CaveMouth_Brazier_L", GroundAt(caveMouthPos + outward * 4.6f - side * 3.9f), 1.15f, !lowSpec, 14f, 14f, useKharDunLightBudget: true, seed: 3.1f);
+            SpawnTorchSconce(sconceRoot, "CaveMouth_Brazier_R", GroundAt(caveMouthPos + outward * 4.6f + side * 3.9f), 1.15f, !lowSpec, 14f, 14f, useKharDunLightBudget: true, seed: 7.4f);
 
             // Poeira dourada + partículas cintilantes na entrada da caverna
             SpawnAmbientSporeField(
                 fxRoot, "ZoneA_CaveGoldenMotes",
-                caveMouthPos + new Vector3(-5.5f, 3.8f, 0f),
-                new Vector3(22f, 6.8f, 18f),
+                GroundAt(caveMouthPos + outward * 6.5f) + new Vector3(0f, 3.8f, 0f),
+                new Vector3(20f, 6.8f, 20f),
                 colorA: new Color(1.00f, 0.88f, 0.52f, 0.82f),
                 colorB: new Color(0.45f, 0.96f, 1.00f, 0.72f),
                 maxParticles: lowSpec ? 26 : 56,

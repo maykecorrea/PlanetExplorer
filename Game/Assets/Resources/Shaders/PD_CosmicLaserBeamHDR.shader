@@ -2,22 +2,25 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
 {
     Properties
     {
-        [HDR] _CoreColor ("Core Color (HDR White)", Color) = (5.2, 6.0, 6.8, 1.0)
-        [HDR] _GlowColor ("Aura Color (HDR Cyan)", Color) = (0.08, 2.0, 4.4, 1.0)
-        [HDR] _CritCoreColor ("Crit Core Color (HDR Solar Gold)", Color) = (6.4, 5.4, 2.4, 1.0)
-        [HDR] _CritGlowColor ("Crit Aura Color (HDR Amber)", Color) = (4.2, 1.85, 0.25, 1.0)
-        _MainTex ("Beam Core / Arc Art (RGB)", 2D) = "white" {}
-        _NoiseTex ("Seamless Plasma Wave (RGB)", 2D) = "white" {}
-        _BeamMode ("Beam Layer Mode (0=Core, 1=Sheath, 2=Arc)", Float) = 0.0
-        _UseMainTex ("Blend Art Texture (0..1)", Range(0.0, 1.0)) = 0.72
-        _CoreSharpness ("Lightsaber Core Sharpness", Range(2.0, 24.0)) = 8.5
-        _AuraFalloff ("Outer Aura Falloff", Range(0.8, 6.0)) = 2.0
-        _ScrollSpeed ("Plasma Scroll Speed", Float) = 14.0
-        _Turbulence ("Plasma Edge Turbulence", Range(0.0, 0.45)) = 0.14
-        _InternalArcIntensity ("Internal Lightning Intensity", Range(0.0, 4.0)) = 1.85
-        _InternalArcFreq ("Internal Lightning Frequency", Float) = 9.0
+        [HDR] _CoreColor ("Core Color (HDR White-Cyan)", Color) = (6.2, 7.0, 8.2, 1.0)
+        [HDR] _GlowColor ("Inner Plasma Color (HDR Cyan)", Color) = (0.10, 2.05, 4.40, 1.0)
+        [HDR] _OuterColor ("Outer Corona Color (HDR Sapphire-Violet)", Color) = (0.34, 0.16, 1.85, 1.0)
+        [HDR] _CritCoreColor ("Crit Core Color (HDR Solar White)", Color) = (7.4, 6.2, 3.0, 1.0)
+        [HDR] _CritGlowColor ("Crit Plasma Color (HDR Molten Gold)", Color) = (4.8, 1.95, 0.22, 1.0)
+        [HDR] _CritOuterColor ("Crit Corona Color (HDR Deep Crimson)", Color) = (2.6, 0.32, 0.18, 1.0)
+        _MainTex ("Beam Core / Arc Art (RGBA Dark-Field)", 2D) = "black" {}
+        _NoiseTex ("Seamless Plasma Stream (RGBA Dark-Field)", 2D) = "black" {}
+        _BeamMode ("Beam Layer Mode (0=Core, 1=Sheath, 2=Arc, 3=Bridge)", Float) = 0.0
+        _BeamLengthMeters ("Beam World Length (Meters)", Float) = 120.0
+        _UseMainTex ("Blend Art Texture (0..1)", Range(0.0, 1.0)) = 0.85
+        _CoreSharpness ("Core Filament Sharpness", Range(4.0, 32.0)) = 16.0
+        _AuraFalloff ("Outer Corona Falloff", Range(0.8, 6.0)) = 2.6
+        _ScrollSpeed ("Plasma Scroll Speed (m/s)", Float) = 42.0
+        _Turbulence ("Plasma Edge Turbulence", Range(0.0, 0.50)) = 0.22
+        _InternalArcIntensity ("Internal Lightning Intensity", Range(0.0, 5.0)) = 2.85
+        _InternalArcFreq ("Internal Lightning Frequency", Float) = 0.42
         _CritBlend ("Critical Surge Blend", Range(0.0, 1.0)) = 0.0
-        _ChargePulse ("Ignition Pulse Boost", Range(0.0, 1.5)) = 0.0
+        _ChargePulse ("Ignition Pulse Boost", Range(0.0, 1.8)) = 0.0
     }
 
     SubShader
@@ -26,7 +29,7 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
         {
             "RenderPipeline" = "UniversalPipeline"
             "RenderType" = "Transparent"
-            "Queue" = "Transparent+20"
+            "Queue" = "Transparent+22"
             "IgnoreProjector" = "True"
         }
 
@@ -65,11 +68,14 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
             CBUFFER_START(UnityPerMaterial)
                 float4 _CoreColor;
                 float4 _GlowColor;
+                float4 _OuterColor;
                 float4 _CritCoreColor;
                 float4 _CritGlowColor;
+                float4 _CritOuterColor;
                 float4 _MainTex_ST;
                 float4 _NoiseTex_ST;
                 float  _BeamMode;
+                float  _BeamLengthMeters;
                 float  _UseMainTex;
                 float  _CoreSharpness;
                 float  _AuraFalloff;
@@ -109,7 +115,7 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
                 for (int i = 0; i < 3; i++)
                 {
                     v += amp * Noise2D(p);
-                    p *= 2.07;
+                    p *= 2.09;
                     amp *= 0.5;
                 }
                 return v;
@@ -126,72 +132,120 @@ Shader "PlanetDiscover/VFX/CosmicLaserBeamHDR"
 
             half4 frag(Varyings IN) : SV_Target
             {
-                float t = _Time.y * _ScrollSpeed;
+                float crit = saturate(_CritBlend);
+                float3 coreCol = lerp(_CoreColor.rgb, _CritCoreColor.rgb, crit);
+                float3 glowCol = lerp(_GlowColor.rgb, _CritGlowColor.rgb, crit);
+                float3 outerCol = lerp(_OuterColor.rgb, _CritOuterColor.rgb, crit);
+
+                float lenM = max(_BeamLengthMeters, 6.0);
+                // UV em metros reais: garante detalhe cinematográfico nítido de 2m até 420m (zero borrão esticado!)
+                float worldX = IN.uv.x * lenM;
+                float t = _Time.y;
+                float scroll = t * _ScrollSpeed;
                 float centeredY = (IN.uv.y - 0.5) * 2.0;
-                float3 coreCol = lerp(_CoreColor.rgb, _CritCoreColor.rgb, saturate(_CritBlend));
-                float3 glowCol = lerp(_GlowColor.rgb, _CritGlowColor.rgb, saturate(_CritBlend));
+                float absY = abs(centeredY);
 
-                // Fluxo de plasma correndo em alta velocidade da boca (uv.x = 0) até o alvo (uv.x = 1)
-                float2 flowUV = float2(IN.uv.x * 5.0 - t, centeredY * 2.0);
-                float plasmaNoise = Fbm2D(flowUV) * 2.0 - 1.0;
+                // Suavização precisa nas pontas (saída nítida no anel magnético + entrada quente no ápice)
+                float capFade = smoothstep(0.0, 0.012, IN.uv.x) * smoothstep(1.0, 0.975, IN.uv.x);
+                float edgeV = smoothstep(1.0, 0.72, absY);
 
-                float2 noiseUV = TRANSFORM_TEX(float2(IN.uv.x * 2.4 - t * 0.22, IN.uv.y), _NoiseTex);
-                float3 plasmaTex = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, noiseUV).rgb;
-                float texLum = max(plasmaTex.r, max(plasmaTex.g, plasmaTex.b));
+                // Pulso Mach / contas de compressão viajando do bocal até o foco em alta velocidade
+                float beadPhaseA = frac(worldX * 0.036 - t * 4.8);
+                float beadA = exp(-pow((beadPhaseA - 0.5) * 7.5, 2.0));
+                float beadPhaseB = frac(worldX * 0.068 - t * 7.6 + 0.41);
+                float beadB = exp(-pow((beadPhaseB - 0.5) * 8.5, 2.0)) * 0.65;
+                float surgeBead = 1.0 + (beadA * 0.95 + beadB * 0.55);
 
-                float2 mainUV = TRANSFORM_TEX(float2(IN.uv.x * 1.8 - t * 0.34, IN.uv.y), _MainTex);
-                float3 mainArt = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, mainUV).rgb;
-                float artLum = max(mainArt.r, max(mainArt.g, mainArt.b));
-
-                // Suavização nas pontas para evitar corte seco no bocal ou impacto
-                float capFade = smoothstep(0.0, 0.025, IN.uv.x) * smoothstep(1.0, 0.965, IN.uv.x);
+                // Aquecimento extra na boca do canhão e no ponto de convergência
+                float muzzleHeat = exp(-worldX * 0.16) * 0.75;
+                float apexHeat = exp(-(1.0 - IN.uv.x) * lenM * 0.10) * 0.65;
 
                 float3 hdrRgb = float3(0.0, 0.0, 0.0);
 
-                if (_BeamMode > 1.5)
+                if (_BeamMode > 2.5)
                 {
-                    // MODO 2 — FILAMENTO DE RAIO ELÉTRICO (Art + núcleo voltaico estalado 36 Hz)
-                    float flicker = 0.78 + 0.35 * Hash21(float2(floor(_Time.y * 36.0), floor(IN.uv.x * 8.0)));
-                    float radial = pow(saturate(1.0 - abs(centeredY)), 3.2);
-                    float artMix = lerp(radial, max(radial * 0.55, artLum * 1.35), _UseMainTex);
-                    float whiteCore = pow(saturate(artMix), 2.8);
-                    hdrRgb = (whiteCore * coreCol * 1.15 + artMix * glowCol * 1.45) * flicker;
+                    // MODO 3 — ARCO TESLA ENTRE OS DOIS CANHÕES (fino, volátil, alta voltagem 42 Hz)
+                    float flicker = 0.65 + 0.65 * Hash21(float2(floor(t * 42.0), floor(IN.uv.x * 10.0)));
+                    float2 bUV = float2(IN.uv.x * 1.4 - t * 6.5, IN.uv.y);
+                    float3 boltArt = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, bUV).rgb;
+                    float artLum = max(boltArt.r, max(boltArt.g, boltArt.b));
+                    float pinCore = pow(saturate(1.0 - absY), 6.0);
+                    float wisp = max(pinCore * 0.55, artLum * 1.85) * edgeV;
+                    hdrRgb = (pow(saturate(wisp), 2.2) * coreCol * 1.25 + wisp * glowCol * 1.35 + pow(wisp, 0.75) * outerCol * 0.55) * flicker;
+                    capFade = smoothstep(0.0, 0.04, IN.uv.x) * smoothstep(1.0, 0.96, IN.uv.x);
+                }
+                else if (_BeamMode > 1.5)
+                {
+                    // MODO 2 — FILAMENTOS DE RAIO FRACTAL (38 Hz estalado, dark-field zero neblina cinza)
+                    float tileX = worldX / 16.0;
+                    float flicker = 0.62 + 0.68 * Hash21(float2(floor(t * 38.0), floor(tileX * 2.5)));
+                    float2 uvA = float2(tileX - t * 2.8, IN.uv.y);
+                    float2 uvB = float2(tileX * 1.65 - t * 4.4, 1.0 - IN.uv.y);
+                    float3 artA = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uvA).rgb;
+                    float3 artB = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uvB).rgb;
+                    float artLum = max(max(artA.r, max(artA.g, artA.b)), max(artB.r, max(artB.g, artB.b)) * 0.75);
+                    float thinCore = pow(saturate(1.0 - absY), 10.0) * 0.35;
+                    float signal = lerp(thinCore, max(thinCore, artLum * 1.55), _UseMainTex) * edgeV;
+                    float hot = pow(saturate(signal), 2.4);
+                    hdrRgb = (hot * coreCol * 1.35 + signal * glowCol * 1.20 + pow(saturate(signal), 0.7) * outerCol * 0.65) * flicker * (0.9 + beadA * 0.65);
                 }
                 else if (_BeamMode > 0.5)
                 {
-                    // MODO 1 — BAINHA DE PLASMA VOLUMÉTRICA (Ondas turbulentas correndo sobre o sabre de luz)
-                    float2 sheathUV1 = float2(IN.uv.x * 3.2 - t * 0.30, saturate(IN.uv.y + plasmaNoise * 0.08));
-                    float2 sheathUV2 = float2(IN.uv.x * 5.0 - t * 0.52, saturate(1.0 - IN.uv.y + plasmaNoise * 0.06));
-                    float3 waveA = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, sheathUV1).rgb;
-                    float3 waveB = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, sheathUV2).rgb;
-                    float edgeMask = pow(saturate(1.0 - abs(centeredY)), 1.35);
-                    float sheathEnergy = max(max(waveA.g, waveA.b), max(waveB.g, waveB.b));
-                    float combined = lerp(edgeMask * (0.45 + 0.55 * saturate(plasmaNoise * 0.5 + 0.5)), sheathEnergy * edgeMask * 1.55, _UseMainTex);
-                    hdrRgb = combined * (glowCol * 0.85 + coreCol * 0.16);
+                    // MODO 1 — BAINHA DE PLASMA TURBULENTO (Ciano -> Safira -> Violeta profundo)
+                    float plasmaTile = worldX / 13.0;
+                    float turbN = Fbm2D(float2(worldX * 0.18 - scroll * 0.12, centeredY * 2.2)) * 2.0 - 1.0;
+                    float2 uv1 = float2(plasmaTile - scroll * 0.11, saturate(IN.uv.y + turbN * 0.08));
+                    float2 uv2 = float2(plasmaTile * 1.75 - scroll * 0.19, saturate(1.0 - IN.uv.y - turbN * 0.06));
+                    float3 p1 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uv1).rgb;
+                    float3 p2 = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, uv2).rgb;
+                    float pLum = saturate(max(max(p1.r, max(p1.g, p1.b)), max(p2.r, max(p2.g, p2.b)) * 0.85) * 1.35);
+
+                    float bodyMask = pow(saturate(1.0 - absY), 1.65) * edgeV;
+                    float outerMask = pow(saturate(1.0 - absY), 0.95) * (1.0 - pow(saturate(1.0 - absY), 2.4)) * edgeV;
+                    float combined = lerp(bodyMask * saturate(0.55 + turbN * 0.45), pLum * bodyMask * 1.65, _UseMainTex);
+
+                    hdrRgb = (combined * glowCol * 0.72)
+                           + (outerMask * (0.45 + 0.85 * pLum) * outerCol * 0.95)
+                           + (pow(saturate(combined), 2.6) * coreCol * 0.34);
+                    hdrRgb *= surgeBead;
                 }
                 else
                 {
-                    // MODO 0 — NÚCLEO SABRE DE LUZ HDR + ARCO ELÉTRICO INTERNO
-                    float warpedDist = saturate(abs(centeredY + plasmaNoise * _Turbulence));
-                    float coreMask = pow(saturate(1.0 - warpedDist), _CoreSharpness);
-                    float auraMask = pow(saturate(1.0 - warpedDist), _AuraFalloff) * (0.72 + 0.35 * texLum);
+                    // MODO 0 — NÚCLEO SABRE DE LUZ HIPER-NÍTIDO + VEIO ELÉTRICO INTERNO
+                    float coreTile = worldX / 11.0;
+                    float turbN = Fbm2D(float2(worldX * 0.24 - scroll * 0.16, centeredY * 2.8)) * 2.0 - 1.0;
+                    float warpedDist = saturate(abs(centeredY + turbN * _Turbulence * 0.45));
 
-                    // Filamento elétrico interno serpenteando por dentro do feixe em 24 Hz
-                    float arcWave = (Noise2D(float2(IN.uv.x * _InternalArcFreq - t * 1.65, floor(_Time.y * 24.0))) - 0.5) * 0.72;
-                    float internalArc = exp(-abs(centeredY - arcWave) * 20.0) * _InternalArcIntensity;
+                    float corePin = pow(saturate(1.0 - warpedDist), _CoreSharpness);
+                    float innerAura = pow(saturate(1.0 - warpedDist), _AuraFalloff);
+                    float outerHalo = pow(saturate(1.0 - absY), 1.25) * edgeV;
 
-                    float3 procBeam = (coreMask * coreCol)
-                                    + (auraMask * glowCol)
-                                    + (internalArc * (coreCol * 0.72 + glowCol));
+                    // Duas camadas de textura dark-field em contra-velocidade (zero haze branco!)
+                    float2 cUV = float2(coreTile - scroll * 0.14, IN.uv.y);
+                    float3 cArt = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, cUV).rgb;
+                    float cLum = max(cArt.r, max(cArt.g, cArt.b));
 
-                    // Enriquecimento com a textura real de sabre de luz do pacote gráfico
-                    float3 artBoost = (mainArt * (glowCol * 0.65 + coreCol * 0.28)) * saturate(1.0 - abs(centeredY) * 0.85);
-                    hdrRgb = lerp(procBeam, procBeam * 0.78 + artBoost * 1.15, _UseMainTex * 0.65);
+                    float2 nUV = float2(coreTile * 1.4 - scroll * 0.22, saturate(IN.uv.y + turbN * 0.05));
+                    float3 nArt = SAMPLE_TEXTURE2D(_NoiseTex, sampler_NoiseTex, nUV).rgb;
+                    float nLum = max(nArt.r, max(nArt.g, nArt.b));
+
+                    // Dois filamentos elétricos internos serpenteando em 28 Hz dentro do núcleo
+                    float stepT = floor(t * 28.0);
+                    float w1 = (Noise2D(float2(worldX * _InternalArcFreq - t * 18.0, stepT * 0.31)) - 0.5) * 0.68;
+                    float w2 = (Noise2D(float2(worldX * _InternalArcFreq * 1.6 - t * 24.0, stepT * 0.57 + 7.1)) - 0.5) * 0.85;
+                    float internalArc = (exp(-abs(centeredY - w1) * 28.0) + exp(-abs(centeredY - w2) * 34.0) * 0.72) * _InternalArcIntensity;
+
+                    float3 procBeam = (corePin * coreCol * surgeBead)
+                                    + (innerAura * glowCol * (0.58 + 0.65 * nLum))
+                                    + (outerHalo * outerCol * (0.28 + 0.55 * nLum))
+                                    + (internalArc * (coreCol * 0.68 + glowCol * 0.52));
+
+                    float3 artMix = (cArt * (coreCol * 0.42 + glowCol * 0.92)) * edgeV;
+                    hdrRgb = lerp(procBeam, procBeam * 0.76 + artMix * (0.95 + beadA * 0.45), _UseMainTex * 0.68);
                 }
 
-                // Pulso de ignição do Estágio 2 + multiplicação pelo Vertex Color (RGB + Alpha) em Blend One One
-                hdrRgb *= (1.0 + _ChargePulse * 0.55) * capFade * IN.color.rgb * IN.color.a;
-
+                float boost = (1.0 + _ChargePulse * 0.65 + muzzleHeat + apexHeat);
+                hdrRgb *= boost * capFade * IN.color.rgb * IN.color.a;
                 return half4(hdrRgb, 1.0);
             }
             ENDHLSL

@@ -32,15 +32,11 @@ namespace PlanetDiscover.Presentation.Party
         private const float BarRightMargin = 26f;
         private const float BarWidth = 220f;
         private const float HpBarHeight = 13f;
-        private const float MpBarHeight = 5f;
-        private const float NeedsBarHeight = 5f;
+        private const float MpBarHeight = 6f;
 
         private static readonly Color HpColor = new Color(0.76f, 0.16f, 0.20f);
         private static readonly Color HpLowColor = new Color(0.95f, 0.38f, 0.16f);
         private static readonly Color MpColor = new Color(0.18f, 0.48f, 0.90f);
-        private static readonly Color HungerColor = new Color(0.88f, 0.56f, 0.14f);
-        private static readonly Color ThirstColor = new Color(0.14f, 0.72f, 0.90f);
-        private static readonly Color NeedCritColor = new Color(0.98f, 0.22f, 0.20f);
         private static readonly Color TrackColor = new Color(0.025f, 0.04f, 0.075f, 0.92f);
         private static readonly Color NumberColor = new Color(0.99f, 0.96f, 0.88f);
 
@@ -58,8 +54,6 @@ namespace PlanetDiscover.Presentation.Party
             public RawImage Face;
             public Text Initial, Name, HpText;
             public RectTransform HpFill, MpFill, MpTrack;
-            public RectTransform NeedsRow;
-            public Image HungerFillImg, ThirstFillImg;
             public Image HpFillImg, Role, Mode;
             public GameObject ModeSocketGo;
             public string LastPortraitKey;
@@ -197,7 +191,7 @@ namespace PlanetDiscover.Presentation.Party
             r.Mode.preserveAspect = true;
 
             // HP: barra cristalina ANU rubi com brilho vítreo superior e número alinhado à direita.
-            float hpY = 23f;
+            float hpY = 20f;
             BuildAnuCrystalBar(body, "Hp", new Vector2(BarLeft, hpY), new Vector2(BarWidth, HpBarHeight), HpColor, HudTopLeftLayout.AnuGoldRim, out r.HpFill, out r.HpFillImg);
             r.HpText = PartyUiKit.Label(body, "HpTxt", "", PartyUiKit.BodyFont, 10, NumberColor, TextAnchor.MiddleRight, FontStyle.Bold, shadow: false);
             var ol = r.HpText.gameObject.AddComponent<Outline>();
@@ -206,14 +200,8 @@ namespace PlanetDiscover.Presentation.Party
             PartyUiKit.Place((RectTransform)r.HpText.transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(BarLeft, hpY - 1f), new Vector2(BarWidth - 6f, HpBarHeight + 2f));
 
-            // MP: canal cristalino azul-éter fino abaixo do HP.
-            r.MpTrack = BuildAnuCrystalBar(body, "Mp", new Vector2(BarLeft, hpY - MpBarHeight - 3f), new Vector2(BarWidth - 6f, MpBarHeight), MpColor, new Color(0.32f, 0.62f, 0.88f, 0.65f), out r.MpFill, out _);
-
-            // Fome (âmbar) e Sede (ciano) do aliado logo abaixo do MP.
-            r.NeedsRow = PartyUiKit.Place(PartyUiKit.Rect(body, "NeedsRow"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(BarLeft, 7f), new Vector2(BarWidth - 10f, NeedsBarHeight));
-            r.HungerFillImg = BuildMiniNeedBar(r.NeedsRow, "Hunger", 0f, 0.485f, HungerColor);
-            r.ThirstFillImg = BuildMiniNeedBar(r.NeedsRow, "Thirst", 0.515f, 1f, ThirstColor);
+            // MP: canal cristalino azul-éter abaixo do HP (sem Fome/Sede para companheiros da party).
+            r.MpTrack = BuildAnuCrystalBar(body, "Mp", new Vector2(BarLeft, hpY - MpBarHeight - 4f), new Vector2(BarWidth - 6f, MpBarHeight), MpColor, new Color(0.32f, 0.62f, 0.88f, 0.65f), out r.MpFill, out _);
 
             BuildLevelBadge(r, body);
             BuildBuffStrip(r);
@@ -378,36 +366,6 @@ namespace PlanetDiscover.Presentation.Party
         /// <summary>Altura total atual da lista (linhas + buffs).</summary>
         public float CurrentHeight => Root != null ? Root.sizeDelta.y : 0f;
 
-        private static Image BuildMiniNeedBar(RectTransform parent, string name, float leftAnchor, float rightAnchor, Color fillColor)
-        {
-            var track = PartyUiKit.Rect(parent, name + "Track");
-            track.anchorMin = new Vector2(leftAnchor, 0f);
-            track.anchorMax = new Vector2(rightAnchor, 1f);
-            track.offsetMin = Vector2.zero;
-            track.offsetMax = Vector2.zero;
-            var bg = track.gameObject.AddComponent<Image>();
-            bg.color = TrackColor;
-            bg.raycastTarget = false;
-            var rim = track.gameObject.AddComponent<Outline>();
-            rim.effectColor = new Color(fillColor.r, fillColor.g, fillColor.b, 0.36f);
-            rim.effectDistance = new Vector2(1f, -1f);
-
-            var fillRt = PartyUiKit.Rect(track, name + "Fill");
-            fillRt.anchorMin = Vector2.zero;
-            fillRt.anchorMax = Vector2.one;
-            fillRt.offsetMin = new Vector2(1f, 1f);
-            fillRt.offsetMax = new Vector2(-1f, -1f);
-            var fill = fillRt.gameObject.AddComponent<Image>();
-            fill.sprite = HudUiKit.WhiteSprite;
-            fill.type = Image.Type.Filled;
-            fill.fillMethod = Image.FillMethod.Horizontal;
-            fill.fillOrigin = 0;
-            fill.fillAmount = 1f;
-            fill.color = fillColor;
-            fill.raycastTarget = false;
-            return fill;
-        }
-
         private static RectTransform BuildAnuCrystalBar(RectTransform parent, string name, Vector2 pos, Vector2 size, Color color, Color rimColor,
             out RectTransform fillRt, out Image fillImg)
         {
@@ -498,9 +456,8 @@ namespace PlanetDiscover.Presentation.Party
                 if (hpTrack != null) hpTrack.sizeDelta = new Vector2(barW, HpBarHeight);
                 if (r.HpText != null)
                     PartyUiKit.Place((RectTransform)r.HpText.transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                        new Vector2(BarLeft, 22f), new Vector2(barW - 6f, HpBarHeight + 2f));
+                        new Vector2(BarLeft, 19f), new Vector2(barW - 6f, HpBarHeight + 2f));
                 if (r.MpTrack != null) r.MpTrack.sizeDelta = new Vector2(Mathf.Max(40f, barW - 6f), MpBarHeight);
-                if (r.NeedsRow != null) r.NeedsRow.sizeDelta = new Vector2(Mathf.Max(40f, barW - 10f), NeedsBarHeight);
             }
         }
 
@@ -537,25 +494,11 @@ namespace PlanetDiscover.Presentation.Party
             float hp = m.MaxHp > 0 ? Mathf.Clamp01(m.Hp / (float)m.MaxHp) : 0f;
             SetFill(r.HpFill, hp);
             r.HpFillImg.color = hp <= 0.25f ? HpLowColor : HpColor;
-            r.HpText.text = m.DiedFromSurvival ? "MORTO (FOME/SEDE)" : (m.IsDowned ? "CAÍDO" : Mathf.Max(0, m.Hp).ToString());
+            r.HpText.text = (m.IsLeader && m.DiedFromSurvival) ? "MORTO (FOME/SEDE)" : (m.IsDowned ? "CAÍDO" : Mathf.Max(0, m.Hp).ToString());
 
             bool hasMp = m.MaxMp > 0;
             r.MpTrack.gameObject.SetActive(hasMp);
             if (hasMp) SetFill(r.MpFill, Mathf.Clamp01(m.Mp / (float)m.MaxMp));
-
-            float hunger = m.HasSurvivalData ? Mathf.Clamp01(m.Hunger01) : 1f;
-            float thirst = m.HasSurvivalData ? Mathf.Clamp01(m.Thirst01) : 1f;
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7.5f);
-            if (r.HungerFillImg != null)
-            {
-                r.HungerFillImg.fillAmount = hunger;
-                r.HungerFillImg.color = hunger <= 0.25f ? Color.Lerp(HungerColor, NeedCritColor, 0.45f + 0.55f * pulse) : HungerColor;
-            }
-            if (r.ThirstFillImg != null)
-            {
-                r.ThirstFillImg.fillAmount = thirst;
-                r.ThirstFillImg.color = thirst <= 0.25f ? Color.Lerp(ThirstColor, NeedCritColor, 0.45f + 0.55f * pulse) : ThirstColor;
-            }
         }
 
         private static void SetFill(RectTransform fill, float f)

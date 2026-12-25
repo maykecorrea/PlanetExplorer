@@ -2,7 +2,8 @@
    PLANET DISCOVER — FORJA ESPACIAL AAA (HANGAR 360° · FUNDIÇÃO & BLUEPRINTS)
    Artes exclusivas em Resources/Textures/UI/ShipForge/:
      - bg_ship_forge_sanctum.png
-     - frame_ship_forge_modal.png
+     - frame_ship_forge_anu_slim.png (moldura fina cósmica ANU em tela cheia)
+     - frame_ship_forge_modal.png (legado preservado para contrato de testes)
      - frame_ship_forge_blueprint_modal.png
      - frame_ship_forge_card_unlocked.png / frame_ship_forge_card_locked.png
      - btn_ship_forge_craft.png / btn_ship_forge_unlock.png
@@ -19,10 +20,10 @@
     top: 0;
     right: 0;
     bottom: 0;
-    align-items: center;
+    align-items: stretch;
     justify-content: center;
-    background-color: rgba(2, 5, 11, 0.91);
-    padding: 18px 26px;
+    background-color: rgb(2, 5, 11);
+    padding: 0;
     -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
     -unity-font: resource("Fonts/PlanetDiscoverRunic");
 }
@@ -31,11 +32,11 @@
     position: relative;
     width: 100%;
     height: 100%;
-    max-width: 1760px;
-    max-height: 990px;
-    border-radius: 16px;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
     overflow: hidden;
-    background-color: rgb(5, 9, 17);
+    background-color: rgb(4, 8, 16);
     transition-property: opacity, scale;
     transition-duration: 0.18s;
     transition-timing-function: ease-out;
@@ -43,7 +44,7 @@
 
 #ShipForgeModalBackdrop .sf-shell--entering {
     opacity: 0;
-    scale: 0.985 0.985;
+    scale: 0.992 0.992;
 }
 
 #ShipForgeModalBackdrop .sf-bg-sanctum {
@@ -52,7 +53,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    opacity: 0.62;
+    opacity: 0.56;
     -unity-background-scale-mode: scale-and-crop;
 }
 
@@ -62,7 +63,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 8, 16, 0.58);
+    background-color: rgba(3, 7, 15, 0.64);
 }
 
 #ShipForgeModalBackdrop .sf-outer-frame {
@@ -73,11 +74,13 @@
     bottom: 0;
 }
 
+/* Safe-area calibrada pixel-a-pixel na moldura fina ANU (1920x1080):
+   laterais 27px, topo 27px (losango central 49px), base 28px, cantos diagonais 73px */
 #ShipForgeModalBackdrop .sf-window {
     position: relative;
     flex-grow: 1;
     flex-direction: column;
-    padding: 36px 46px 26px 46px;
+    padding: 46px 52px 46px 52px;
 }
 
 /* ---- Cabeçalho ---- */
@@ -85,9 +88,9 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: 10px;
-    border-bottom-width: 1.5px;
-    border-bottom-color: rgba(245, 185, 66, 0.36);
+    padding: 6px 34px 10px 34px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(56, 208, 255, 0.30);
     margin-bottom: 10px;
     flex-shrink: 0;
 }
@@ -95,11 +98,12 @@
 #ShipForgeModalBackdrop .sf-header-left {
     flex-direction: row;
     align-items: center;
+    flex-shrink: 0;
 }
 
 #ShipForgeModalBackdrop .sf-emblem {
-    width: 60px;
-    height: 60px;
+    width: 52px;
+    height: 52px;
     margin-right: 13px;
     flex-shrink: 0;
 }
@@ -109,26 +113,27 @@
 }
 
 #ShipForgeModalBackdrop Label.sf-kicker {
-    font-size: 10.5px;
+    font-size: 10px;
     -unity-font-style: bold;
     letter-spacing: 2.2px;
-    color: rgb(246, 200, 96);
+    color: rgb(118, 232, 255);
     margin-bottom: 1px;
 }
 
 #ShipForgeModalBackdrop Label.sf-title {
     -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    font-size: 27px;
+    font-size: 25px;
     -unity-font-style: normal;
-    letter-spacing: 1.8px;
-    color: rgb(255, 232, 162);
+    letter-spacing: 2px;
+    color: rgb(255, 234, 168);
     text-shadow: 0 2px 10px rgba(0, 0, 0, 0.96);
 }
 
 #ShipForgeModalBackdrop .sf-header-right {
     flex-direction: row;
     align-items: center;
+    flex-shrink: 0;
 }
 
 /* Barra dos 4 Recursos (Placas Chanfradas Cósmicas) */
@@ -141,24 +146,24 @@
 #ShipForgeModalBackdrop .sf-res-pill {
     flex-direction: row;
     align-items: center;
-    padding: 5px 11px 5px 7px;
+    padding: 5px 12px 5px 8px;
     margin-right: 7px;
-    border-radius: 9px;
-    background-color: rgba(7, 13, 24, 0.93);
-    border-width: 1.3px;
-    border-color: rgba(212, 175, 55, 0.38);
+    border-radius: 7px;
+    background-color: rgba(6, 12, 24, 0.94);
+    border-width: 1px;
+    border-color: rgba(212, 175, 55, 0.40);
 }
 
 #ShipForgeModalBackdrop .sf-res-pill--metals   { border-color: rgba(245, 158, 72, 0.56); }
-#ShipForgeModalBackdrop .sf-res-pill--minerals { border-color: rgba(56, 189, 248, 0.56); }
+#ShipForgeModalBackdrop .sf-res-pill--minerals { border-color: rgba(56, 189, 248, 0.58); }
 #ShipForgeModalBackdrop .sf-res-pill--organic  { border-color: rgba(52, 211, 153, 0.56); }
-#ShipForgeModalBackdrop .sf-res-pill--gold     { border-color: rgba(250, 212, 98, 0.72); background-color: rgba(28, 20, 7, 0.94); }
+#ShipForgeModalBackdrop .sf-res-pill--gold     { border-color: rgba(250, 212, 98, 0.72); background-color: rgba(24, 18, 7, 0.95); }
 
 #ShipForgeModalBackdrop .sf-res-icon {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     margin-right: 7px;
-    border-radius: 5px;
+    border-radius: 4px;
 }
 
 #ShipForgeModalBackdrop .sf-res-text {
@@ -169,7 +174,7 @@
     font-size: 8.5px;
     -unity-font-style: bold;
     letter-spacing: 1px;
-    color: rgb(162, 184, 212);
+    color: rgb(162, 186, 214);
 }
 
 #ShipForgeModalBackdrop Label.sf-res-val {
@@ -180,14 +185,14 @@
 
 #ShipForgeModalBackdrop Button.sf-header-btn {
     height: 36px;
-    padding: 0 13px;
+    padding: 0 14px;
     margin-right: 7px;
-    border-radius: 9px;
-    border-width: 1.4px;
+    border-radius: 7px;
+    border-width: 1.2px;
     border-color: rgba(56, 208, 255, 0.58);
-    background-color: rgba(9, 28, 48, 0.92);
+    background-color: rgba(8, 26, 46, 0.94);
     color: rgb(186, 244, 255);
-    font-size: 11.5px;
+    font-size: 11px;
     -unity-font-style: bold;
     letter-spacing: 0.9px;
     transition-property: background-color, border-color;
@@ -202,7 +207,7 @@
 
 #ShipForgeModalBackdrop Button.sf-header-btn--gold {
     border-color: rgba(248, 198, 86, 0.72);
-    background-color: rgba(46, 30, 8, 0.92);
+    background-color: rgba(42, 28, 8, 0.94);
     color: rgb(255, 234, 170);
 }
 
@@ -215,11 +220,11 @@
 #ShipForgeModalBackdrop Button.sf-close-btn {
     width: 36px;
     height: 36px;
-    border-radius: 9px;
-    border-width: 1.4px;
-    border-color: rgba(248, 113, 113, 0.58);
-    background-color: rgba(62, 16, 20, 0.92);
-    color: rgb(255, 212, 212);
+    border-radius: 7px;
+    border-width: 1.2px;
+    border-color: rgba(248, 113, 113, 0.62);
+    background-color: rgba(56, 14, 18, 0.94);
+    color: rgb(255, 214, 214);
     font-size: 16px;
     -unity-font-style: bold;
     padding: 0;
@@ -236,11 +241,11 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 7px 12px;
+    padding: 7px 14px;
     margin-bottom: 10px;
-    border-radius: 10px;
-    background-color: rgba(7, 15, 28, 0.88);
-    border-width: 1.2px;
+    border-radius: 8px;
+    background-color: rgba(6, 13, 25, 0.90);
+    border-width: 1px;
     border-color: rgba(56, 208, 255, 0.30);
     flex-shrink: 0;
 }
@@ -254,12 +259,12 @@
 #ShipForgeModalBackdrop .sf-loadout-chip {
     flex-direction: row;
     align-items: center;
-    padding: 4px 10px 4px 6px;
-    margin-right: 8px;
-    border-radius: 8px;
-    background-color: rgba(11, 21, 38, 0.92);
-    border-width: 1.2px;
-    border-color: rgba(148, 174, 210, 0.32);
+    padding: 5px 12px 5px 7px;
+    margin-right: 10px;
+    border-radius: 7px;
+    background-color: rgba(10, 20, 36, 0.92);
+    border-width: 1px;
+    border-color: rgba(148, 174, 210, 0.28);
     flex-grow: 1;
     flex-basis: 0;
     transition-property: border-color, background-color;
@@ -272,14 +277,14 @@
 }
 
 #ShipForgeModalBackdrop .sf-loadout-chip--active {
-    border-color: rgb(255, 212, 100);
-    background-color: rgba(46, 30, 10, 0.92);
+    border-color: rgb(246, 202, 98);
+    background-color: rgba(40, 26, 9, 0.94);
 }
 
 #ShipForgeModalBackdrop .sf-loadout-chip-ico {
-    width: 28px;
-    height: 28px;
-    margin-right: 8px;
+    width: 32px;
+    height: 32px;
+    margin-right: 9px;
     border-radius: 5px;
     flex-shrink: 0;
 }
@@ -291,14 +296,14 @@
 }
 
 #ShipForgeModalBackdrop Label.sf-loadout-chip-slot {
-    font-size: 8.5px;
+    font-size: 9px;
     -unity-font-style: bold;
-    letter-spacing: 0.9px;
-    color: rgb(125, 224, 255);
+    letter-spacing: 1px;
+    color: rgb(118, 228, 255);
 }
 
 #ShipForgeModalBackdrop Label.sf-loadout-chip-name {
-    font-size: 11px;
+    font-size: 12px;
     -unity-font-style: bold;
     color: rgb(246, 240, 224);
     overflow: hidden;
@@ -308,21 +313,22 @@
 #ShipForgeModalBackdrop .sf-power-badge {
     flex-direction: column;
     align-items: flex-end;
-    padding: 3px 12px;
+    padding: 3px 6px 3px 16px;
     border-left-width: 1px;
-    border-left-color: rgba(245, 198, 92, 0.35);
+    border-left-color: rgba(245, 198, 92, 0.36);
     flex-shrink: 0;
+    min-width: 132px;
 }
 
 #ShipForgeModalBackdrop Label.sf-power-kicker {
-    font-size: 8.5px;
+    font-size: 9px;
     -unity-font-style: bold;
-    letter-spacing: 1.1px;
+    letter-spacing: 1.2px;
     color: rgb(245, 200, 96);
 }
 
 #ShipForgeModalBackdrop Label.sf-power-val {
-    font-size: 16px;
+    font-size: 17px;
     -unity-font-style: bold;
     color: rgb(255, 240, 178);
 }
@@ -339,18 +345,18 @@
 #ShipForgeModalBackdrop .sf-tabs-row {
     flex-direction: row;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
 }
 
 #ShipForgeModalBackdrop Button.sf-tab-btn {
-    height: 33px;
-    padding: 0 13px;
-    margin-right: 6px;
-    border-radius: 8px;
-    border-width: 1.2px;
+    height: 34px;
+    padding: 0 14px;
+    margin-right: 7px;
+    border-radius: 7px;
+    border-width: 1px;
     border-color: rgba(212, 175, 55, 0.30);
-    background-color: rgba(9, 16, 30, 0.92);
-    color: rgb(166, 188, 214);
+    background-color: rgba(8, 15, 28, 0.92);
+    color: rgb(168, 190, 218);
     font-size: 11.5px;
     -unity-font-style: bold;
     letter-spacing: 0.7px;
@@ -363,12 +369,12 @@
 
 #ShipForgeModalBackdrop Button.sf-tab-btn--active {
     border-color: rgb(255, 214, 108);
-    background-color: rgba(82, 48, 10, 0.96);
+    background-color: rgba(74, 44, 9, 0.96);
     color: rgb(255, 246, 210);
 }
 
 #ShipForgeModalBackdrop Button.sf-tab-btn--bp {
-    border-color: rgba(56, 208, 255, 0.48);
+    border-color: rgba(56, 208, 255, 0.50);
     color: rgb(146, 232, 255);
 }
 
@@ -381,14 +387,15 @@
 #ShipForgeModalBackdrop .sf-toolbar-right {
     flex-direction: row;
     align-items: center;
+    flex-shrink: 0;
 }
 
 #ShipForgeModalBackdrop Button.sf-recycle-all-btn {
-    height: 31px;
-    padding: 0 11px;
+    height: 32px;
+    padding: 0 12px;
     margin-right: 8px;
-    border-radius: 8px;
-    border-width: 1.2px;
+    border-radius: 7px;
+    border-width: 1px;
     border-color: rgba(52, 211, 153, 0.68);
     background-color: rgba(8, 44, 34, 0.94);
     color: rgb(152, 252, 214);
@@ -405,21 +412,21 @@
 #ShipForgeModalBackdrop .sf-bp-progress-pill {
     flex-direction: row;
     align-items: center;
-    padding: 6px 13px;
-    border-radius: 8px;
-    background-color: rgba(8, 28, 48, 0.92);
-    border-width: 1.2px;
-    border-color: rgba(56, 208, 255, 0.52);
+    padding: 7px 14px;
+    border-radius: 7px;
+    background-color: rgba(7, 26, 46, 0.94);
+    border-width: 1px;
+    border-color: rgba(56, 208, 255, 0.54);
 }
 
 #ShipForgeModalBackdrop Label.sf-bp-progress-lbl {
     font-size: 11.5px;
     -unity-font-style: bold;
-    letter-spacing: 0.6px;
+    letter-spacing: 0.7px;
     color: rgb(142, 238, 255);
 }
 
-/* ---- Corpo em 2 Colunas ---- */
+/* ---- Corpo em 2 Colunas (Fullscreen 56% / 44%) ---- */
 #ShipForgeModalBackdrop .sf-body {
     flex-direction: row;
     flex-grow: 1;
@@ -427,15 +434,15 @@
 }
 
 #ShipForgeModalBackdrop .sf-left-col {
-    width: 54%;
+    width: 56%;
     min-height: 0;
     flex-direction: column;
-    margin-right: 16px;
-    padding: 12px;
-    border-radius: 12px;
-    background-color: rgba(6, 12, 22, 0.86);
-    border-width: 1.2px;
-    border-color: rgba(212, 175, 55, 0.30);
+    margin-right: 14px;
+    padding: 13px 12px 10px 14px;
+    border-radius: 10px;
+    background-color: rgba(5, 11, 21, 0.88);
+    border-width: 1px;
+    border-color: rgba(56, 208, 255, 0.28);
 }
 
 #ShipForgeModalBackdrop .sf-scroll {
@@ -450,19 +457,19 @@
     padding-right: 6px;
 }
 
-/* Card de Receita na Coluna Esquerda */
+/* Card de Receita na Coluna Esquerda (5 fileiras confortáveis em 1080p) */
 #ShipForgeModalBackdrop .sf-recipe-card {
     position: relative;
-    width: 48.5%;
-    min-height: 128px;
-    margin-right: 1.5%;
+    width: 48.7%;
+    min-height: 120px;
+    margin-right: 1.3%;
     margin-bottom: 10px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background-color: rgba(10, 18, 32, 0.95);
-    border-width: 1.4px;
-    border-left-width: 4px;
-    border-color: rgba(140, 168, 206, 0.32);
+    padding: 11px 13px;
+    border-radius: 9px;
+    background-color: rgba(9, 17, 30, 0.94);
+    border-width: 1px;
+    border-left-width: 3.5px;
+    border-color: rgba(140, 168, 206, 0.28);
     flex-direction: column;
     transition-property: border-color, background-color, scale;
     transition-duration: 0.14s;
@@ -474,27 +481,27 @@
 #ShipForgeModalBackdrop .sf-card--rarity-legendary { border-left-color: rgb(255, 206, 86); }
 
 #ShipForgeModalBackdrop .sf-recipe-card:hover {
-    background-color: rgba(18, 30, 50, 0.98);
+    background-color: rgba(17, 29, 48, 0.98);
     border-color: rgba(245, 206, 102, 0.78);
 }
 
 #ShipForgeModalBackdrop .sf-recipe-card--selected {
-    background-color: rgba(36, 25, 10, 0.97);
+    background-color: rgba(34, 24, 10, 0.97);
     border-color: rgb(255, 214, 102);
-    border-width: 2px;
-    border-left-width: 5px;
+    border-width: 1.6px;
+    border-left-width: 4.5px;
 }
 
 #ShipForgeModalBackdrop .sf-recipe-card--locked {
-    background-color: rgba(7, 15, 28, 0.92);
-    border-color: rgba(56, 189, 248, 0.42);
+    background-color: rgba(6, 14, 26, 0.92);
+    border-color: rgba(56, 189, 248, 0.36);
 }
 
 #ShipForgeModalBackdrop .sf-recipe-card--ready-bp {
-    background-color: rgba(8, 32, 52, 0.97);
+    background-color: rgba(8, 30, 50, 0.97);
     border-color: rgb(56, 232, 255);
-    border-width: 2px;
-    border-left-width: 5px;
+    border-width: 1.6px;
+    border-left-width: 4.5px;
 }
 
 #ShipForgeModalBackdrop .sf-card-top {
@@ -504,15 +511,15 @@
 }
 
 #ShipForgeModalBackdrop .sf-card-icon-box {
-    width: 56px;
-    height: 56px;
-    border-radius: 9px;
+    width: 60px;
+    height: 60px;
+    border-radius: 8px;
     background-color: rgba(4, 8, 16, 0.96);
-    border-width: 1.5px;
+    border-width: 1.2px;
     border-color: rgba(212, 175, 55, 0.45);
     align-items: center;
     justify-content: center;
-    margin-right: 10px;
+    margin-right: 11px;
     flex-shrink: 0;
     overflow: hidden;
 }
@@ -522,8 +529,8 @@
 #ShipForgeModalBackdrop .sf-card-icon-box--legendary { border-color: rgba(255, 206, 86, 0.85); }
 
 #ShipForgeModalBackdrop .sf-card-icon {
-    width: 50px;
-    height: 50px;
+    width: 52px;
+    height: 52px;
 }
 
 #ShipForgeModalBackdrop .sf-card-title-col {
@@ -580,7 +587,7 @@
 }
 
 #ShipForgeModalBackdrop Label.sf-card-name {
-    font-size: 13.5px;
+    font-size: 14px;
     -unity-font-style: bold;
     color: rgb(255, 248, 234);
     white-space: normal;
@@ -590,25 +597,25 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding-top: 6px;
+    padding-top: 7px;
     margin-top: auto;
     border-top-width: 1px;
     border-top-color: rgba(255, 255, 255, 0.09);
 }
 
 #ShipForgeModalBackdrop Label.sf-card-cost-line {
-    font-size: 10.5px;
-    color: rgb(184, 202, 226);
+    font-size: 11px;
+    color: rgb(188, 206, 230);
     white-space: normal;
     flex-shrink: 1;
-    margin-right: 6px;
+    margin-right: 8px;
 }
 
 #ShipForgeModalBackdrop Label.sf-status-badge {
     font-size: 9.5px;
     -unity-font-style: bold;
-    padding: 2px 8px;
-    border-radius: 6px;
+    padding: 3px 9px;
+    border-radius: 5px;
     flex-shrink: 0;
 }
 
@@ -617,28 +624,38 @@
 #ShipForgeModalBackdrop Label.sf-status-locked { background-color: rgba(56, 189, 248, 0.22); color: rgb(125, 224, 255); }
 #ShipForgeModalBackdrop Label.sf-status-decode { background-color: rgba(14, 165, 233, 0.40); color: rgb(224, 252, 255); }
 
-/* ---- Coluna Direita: Bancada & Inspetor da Forja ---- */
+/* ---- Coluna Direita: Bancada & Inspetor da Forja (Moldura Fina Cósmica ANU) ---- */
 #ShipForgeModalBackdrop .sf-right-col {
-    width: 46%;
+    flex-grow: 1;
+    width: auto;
+    min-width: 0;
     min-height: 0;
     flex-direction: column;
-    padding: 14px 18px;
-    border-radius: 12px;
-    background-color: rgba(7, 13, 24, 0.92);
-    border-width: 1.5px;
-    border-color: rgba(245, 185, 66, 0.42);
+    padding: 18px 20px 16px 20px;
+    border-radius: 10px;
+    background-color: rgba(6, 12, 23, 0.92);
+    border-width: 1.2px;
+    border-color: rgba(242, 198, 96, 0.42);
 }
 
 #ShipForgeModalBackdrop .sf-showcase-box {
     position: relative;
-    min-height: 214px;
-    border-radius: 12px;
-    background-color: rgba(4, 8, 16, 0.94);
-    margin-bottom: 10px;
+    min-height: 256px;
+    border-radius: 10px;
+    background-color: rgba(4, 9, 20, 0.96);
+    border-width: 1.4px;
+    border-top-width: 2px;
+    border-color: rgba(246, 202, 102, 0.62);
+    margin-bottom: 16px;
     align-items: center;
     justify-content: center;
     overflow: hidden;
     flex-shrink: 0;
+}
+
+#ShipForgeModalBackdrop .sf-showcase-box--locked {
+    background-color: rgba(4, 12, 26, 0.96);
+    border-color: rgba(56, 214, 255, 0.66);
 }
 
 #ShipForgeModalBackdrop .sf-showcase-vfx {
@@ -655,24 +672,22 @@
     top: 0;
     right: 0;
     bottom: 0;
+    display: none;
 }
 
 #ShipForgeModalBackdrop .sf-showcase-inner {
     position: relative;
     flex-direction: row;
     align-items: center;
-    padding-top: 34px;
-    padding-bottom: 26px;
-    padding-left: 14.5%;
-    padding-right: 14.5%;
+    padding: 26px 24px;
     width: 100%;
 }
 
 #ShipForgeModalBackdrop .sf-showcase-icon-wrap {
     position: relative;
-    width: 88px;
-    height: 88px;
-    margin-right: 14px;
+    width: 136px;
+    height: 136px;
+    margin-right: 22px;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
@@ -680,21 +695,22 @@
 
 #ShipForgeModalBackdrop .sf-showcase-burst {
     position: absolute;
-    left: -14px;
-    top: -14px;
-    right: -14px;
-    bottom: -14px;
-    opacity: 0.42;
+    left: -22px;
+    top: -22px;
+    right: -22px;
+    bottom: -22px;
+    opacity: 0.48;
 }
 
 #ShipForgeModalBackdrop .sf-showcase-icon {
-    width: 80px;
-    height: 80px;
+    width: 124px;
+    height: 124px;
 }
 
 #ShipForgeModalBackdrop .sf-showcase-info {
     flex-grow: 1;
     flex-shrink: 1;
+    min-width: 0;
     flex-direction: column;
 }
 
@@ -702,50 +718,50 @@
     flex-direction: row;
     align-items: center;
     flex-wrap: wrap;
-    margin-bottom: 4px;
-}
-
-#ShipForgeModalBackdrop Label.sf-insp-name {
-    font-size: 18.5px;
-    -unity-font-style: bold;
-    color: rgb(255, 246, 218);
-    white-space: normal;
-    margin-bottom: 3px;
-}
-
-#ShipForgeModalBackdrop Label.sf-insp-desc {
-    font-size: 11.5px;
-    color: rgb(190, 208, 230);
-    white-space: normal;
     margin-bottom: 5px;
 }
 
+#ShipForgeModalBackdrop Label.sf-insp-name {
+    font-size: 21px;
+    -unity-font-style: bold;
+    color: rgb(255, 246, 218);
+    white-space: normal;
+    margin-bottom: 4px;
+}
+
+#ShipForgeModalBackdrop Label.sf-insp-desc {
+    font-size: 12.5px;
+    color: rgb(194, 212, 234);
+    white-space: normal;
+    margin-bottom: 6px;
+}
+
 #ShipForgeModalBackdrop Label.sf-insp-stats {
-    font-size: 12px;
+    font-size: 13px;
     -unity-font-style: bold;
     color: rgb(104, 244, 204);
     white-space: normal;
 }
 
 #ShipForgeModalBackdrop Label.sf-insp-compare {
-    font-size: 10.5px;
+    font-size: 11.5px;
     color: rgb(245, 208, 122);
-    margin-top: 3px;
+    margin-top: 4px;
     white-space: normal;
 }
 
 #ShipForgeModalBackdrop .sf-delta-strip {
     flex-direction: row;
     flex-wrap: wrap;
-    margin-top: 5px;
+    margin-top: 6px;
 }
 
 #ShipForgeModalBackdrop Label.sf-delta-chip {
-    font-size: 10px;
+    font-size: 10.5px;
     -unity-font-style: bold;
-    padding: 2px 7px;
-    margin-right: 5px;
-    margin-bottom: 3px;
+    padding: 3px 8px;
+    margin-right: 6px;
+    margin-bottom: 4px;
     border-radius: 5px;
     background-color: rgba(16, 185, 129, 0.24);
     border-width: 1px;
@@ -764,17 +780,17 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 9px 12px;
-    margin-bottom: 10px;
-    border-radius: 10px;
-    background-color: rgba(9, 24, 42, 0.92);
-    border-width: 1.2px;
+    padding: 11px 14px;
+    margin-bottom: 14px;
+    border-radius: 9px;
+    background-color: rgba(8, 22, 40, 0.92);
+    border-width: 1px;
     border-color: rgba(56, 208, 255, 0.44);
     flex-shrink: 0;
 }
 
 #ShipForgeModalBackdrop .sf-bp-status-box--unlocked {
-    background-color: rgba(8, 34, 26, 0.90);
+    background-color: rgba(7, 32, 25, 0.90);
     border-color: rgba(52, 211, 153, 0.52);
 }
 
@@ -786,9 +802,9 @@
 }
 
 #ShipForgeModalBackdrop .sf-bp-mini-icon {
-    width: 40px;
-    height: 40px;
-    margin-right: 10px;
+    width: 44px;
+    height: 44px;
+    margin-right: 12px;
     flex-shrink: 0;
 }
 
@@ -798,27 +814,27 @@
 }
 
 #ShipForgeModalBackdrop Label.sf-bp-status-title {
-    font-size: 11.5px;
+    font-size: 12.5px;
     -unity-font-style: bold;
     color: rgb(224, 248, 255);
 }
 
 #ShipForgeModalBackdrop Label.sf-bp-status-sub {
-    font-size: 10.5px;
-    color: rgb(164, 198, 224);
+    font-size: 11px;
+    color: rgb(168, 202, 228);
     white-space: normal;
 }
 
 #ShipForgeModalBackdrop Button.sf-mini-btn {
-    height: 30px;
-    padding: 0 11px;
-    margin-left: 8px;
-    border-radius: 7px;
+    height: 32px;
+    padding: 0 13px;
+    margin-left: 10px;
+    border-radius: 6px;
     border-width: 1.2px;
     border-color: rgba(56, 208, 255, 0.68);
     background-color: rgba(12, 48, 76, 0.96);
     color: rgb(224, 252, 255);
-    font-size: 10.5px;
+    font-size: 11px;
     -unity-font-style: bold;
     flex-shrink: 0;
 }
@@ -833,45 +849,48 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 7px;
+    margin-bottom: 9px;
+    flex-shrink: 0;
 }
 
 #ShipForgeModalBackdrop Label.sf-section-hdr {
-    font-size: 10.5px;
+    font-size: 11px;
     -unity-font-style: bold;
     letter-spacing: 1.5px;
     color: rgb(245, 204, 108);
 }
 
 #ShipForgeModalBackdrop Label.sf-mat-shortfall-hdr {
-    font-size: 10.5px;
+    font-size: 11px;
     -unity-font-style: bold;
     color: rgb(255, 152, 152);
+    flex-shrink: 0;
 }
 
 #ShipForgeModalBackdrop Label.sf-mat-ready-hdr {
-    font-size: 10.5px;
+    font-size: 11px;
     -unity-font-style: bold;
     color: rgb(116, 246, 198);
+    flex-shrink: 0;
 }
 
 #ShipForgeModalBackdrop .sf-mat-grid {
     flex-direction: row;
     flex-wrap: wrap;
-    margin-bottom: 10px;
+    margin-bottom: 12px;
     flex-shrink: 0;
 }
 
 #ShipForgeModalBackdrop .sf-mat-tile {
-    width: 48.5%;
-    margin-right: 1.5%;
-    margin-bottom: 7px;
-    padding: 8px 10px;
+    width: 48.8%;
+    margin-right: 1.2%;
+    margin-bottom: 12px;
+    padding: 14px 15px;
     border-radius: 9px;
     flex-direction: row;
     align-items: center;
-    background-color: rgba(10, 18, 32, 0.94);
-    border-width: 1.2px;
+    background-color: rgba(9, 17, 30, 0.94);
+    border-width: 1px;
     border-color: rgba(52, 211, 153, 0.48);
 }
 
@@ -881,10 +900,10 @@
 }
 
 #ShipForgeModalBackdrop .sf-mat-icon {
-    width: 32px;
-    height: 32px;
-    margin-right: 9px;
-    border-radius: 6px;
+    width: 44px;
+    height: 44px;
+    margin-right: 13px;
+    border-radius: 7px;
     flex-shrink: 0;
 }
 
@@ -901,22 +920,22 @@
 }
 
 #ShipForgeModalBackdrop Label.sf-mat-name {
-    font-size: 10.5px;
-    color: rgb(186, 204, 226);
+    font-size: 11.5px;
+    color: rgb(188, 206, 230);
     -unity-font-style: bold;
 }
 
 #ShipForgeModalBackdrop Label.sf-mat-deficit {
-    font-size: 9.5px;
+    font-size: 10px;
     -unity-font-style: bold;
     color: rgb(255, 146, 146);
 }
 
 #ShipForgeModalBackdrop Label.sf-mat-qty {
-    font-size: 13.5px;
+    font-size: 16.5px;
     -unity-font-style: bold;
     color: rgb(116, 246, 198);
-    margin-bottom: 3px;
+    margin-bottom: 5px;
 }
 
 #ShipForgeModalBackdrop Label.sf-mat-qty--missing {
@@ -924,7 +943,7 @@
 }
 
 #ShipForgeModalBackdrop .sf-mat-bar-track {
-    height: 4px;
+    height: 5px;
     width: 100%;
     border-radius: 3px;
     background-color: rgba(255, 255, 255, 0.10);
@@ -944,15 +963,17 @@
 /* Botões Principais da Forja (PNG Esculpidos) */
 #ShipForgeModalBackdrop .sf-action-area {
     margin-top: auto;
+    padding-top: 8px;
     flex-direction: column;
     align-items: stretch;
+    flex-shrink: 0;
 }
 
 #ShipForgeModalBackdrop Label.sf-feedback {
-    font-size: 11.5px;
+    font-size: 12px;
     -unity-font-style: bold;
     color: rgb(146, 238, 255);
-    margin-bottom: 8px;
+    margin-bottom: 10px;
     white-space: normal;
     -unity-text-align: middle-center;
 }
@@ -968,23 +989,23 @@
 }
 
 #ShipForgeModalBackdrop Button.sf-primary-cta {
-    height: 60px;
-    min-width: 240px;
+    height: 64px;
+    min-width: 260px;
     flex-grow: 1;
-    padding: 0 34px;
+    padding: 0 38px;
     border-width: 0;
     background-color: rgba(0, 0, 0, 0);
     color: rgb(255, 250, 236);
-    font-size: 15.5px;
+    font-size: 16px;
     -unity-font-style: bold;
-    letter-spacing: 1.4px;
+    letter-spacing: 1.5px;
     text-shadow: 0 2px 5px rgba(18, 6, 0, 0.98);
     transition-property: scale;
     transition-duration: 0.14s;
 }
 
 #ShipForgeModalBackdrop Button.sf-primary-cta:hover {
-    scale: 1.025 1.025;
+    scale: 1.02 1.02;
 }
 
 #ShipForgeModalBackdrop Button.sf-primary-cta--disabled {
@@ -992,13 +1013,13 @@
 }
 
 #ShipForgeModalBackdrop Button.sf-secondary-cta {
-    height: 44px;
-    padding: 0 14px;
-    margin-left: 8px;
-    border-radius: 9px;
-    border-width: 1.4px;
+    height: 46px;
+    padding: 0 16px;
+    margin-left: 10px;
+    border-radius: 7px;
+    border-width: 1.2px;
     border-color: rgba(245, 206, 102, 0.58);
-    background-color: rgba(26, 20, 10, 0.94);
+    background-color: rgba(24, 18, 9, 0.94);
     color: rgb(255, 234, 174);
     font-size: 11.5px;
     -unity-font-style: bold;
@@ -1013,7 +1034,7 @@
 
 #ShipForgeModalBackdrop Button.sf-smelt-cta {
     border-color: rgba(251, 146, 60, 0.62);
-    background-color: rgba(48, 20, 10, 0.94);
+    background-color: rgba(46, 19, 10, 0.94);
     color: rgb(255, 208, 158);
 }
 
@@ -1044,10 +1065,10 @@
 
 #ShipForgeModalBackdrop .sf-submodal-card {
     position: relative;
-    width: 1120px;
-    max-width: 92%;
-    height: 670px;
-    max-height: 90%;
+    width: 1200px;
+    max-width: 94%;
+    height: 716px;
+    max-height: 92%;
     background-color: rgba(0, 0, 0, 0);
     overflow: visible;
     flex-direction: column;
@@ -1090,17 +1111,33 @@
     bottom: 0;
 }
 
+/* Camada superior que se estende para fora da moldura para partículas e martelo explodirem em todo lugar */
+#ShipForgeModalBackdrop .sf-submodal-burst-overlay {
+    position: absolute;
+    left: -150px;
+    right: -150px;
+    top: -150px;
+    bottom: -150px;
+    overflow: visible;
+}
+
+#ShipForgeModalBackdrop .sf-hammer-strike {
+    position: absolute;
+    width: 236px;
+    height: 236px;
+}
+
 #ShipForgeModalBackdrop .sf-submodal-content {
     position: absolute;
     left: 9.8%;
     right: 9.8%;
-    top: 27.5%;
-    bottom: 14.8%;
+    top: 26.8%;
+    bottom: 14.0%;
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
-    padding: 4px 10px 6px 10px;
-    overflow: hidden;
+    padding: 2px 10px 4px 10px;
+    overflow: visible;
 }
 
 #ShipForgeModalBackdrop .sf-sub-middle {
@@ -1113,12 +1150,183 @@
     justify-content: center;
 }
 
-#ShipForgeModalBackdrop Label.sf-sub-kicker {
+/* ---- Layout Horizontal AAA em Destaque (Prints 2 & 3) ---- */
+#ShipForgeModalBackdrop .sf-sub-split {
+    width: 100%;
+    flex-grow: 1;
+    min-height: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 6px 14px 6px;
+}
+
+#ShipForgeModalBackdrop .sf-sub-stage {
+    position: relative;
+    width: 40%;
+    min-width: 270px;
+    height: 100%;
+    max-height: 242px;
+    margin-right: 24px;
+    border-radius: 12px;
+    background-color: rgba(4, 9, 20, 0.90);
+    border-width: 1.4px;
+    border-top-width: 2px;
+    border-color: rgba(246, 202, 102, 0.60);
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow: visible;
+}
+
+#ShipForgeModalBackdrop .sf-sub-stage--holo {
+    background-color: rgba(3, 12, 26, 0.92);
+    border-color: rgba(56, 214, 255, 0.64);
+}
+
+#ShipForgeModalBackdrop .sf-sub-stage-burst {
+    position: absolute;
+    width: 236px;
+    height: 236px;
+    opacity: 0.56;
+}
+
+#ShipForgeModalBackdrop .sf-sub-stage-icon {
+    width: 186px;
+    height: 186px;
+    flex-shrink: 0;
+}
+
+#ShipForgeModalBackdrop .sf-sub-bp-inset {
+    position: absolute;
+    left: -14px;
+    top: -12px;
+    width: 86px;
+    height: 86px;
+    border-radius: 10px;
+    background-color: rgba(4, 15, 32, 0.96);
+    border-width: 1.6px;
+    border-color: rgba(88, 232, 255, 0.88);
+    padding: 5px;
+    align-items: center;
+    justify-content: center;
+}
+
+#ShipForgeModalBackdrop .sf-sub-bp-inset-img {
+    width: 72px;
+    height: 72px;
+}
+
+#ShipForgeModalBackdrop Label.sf-sub-stage-badge {
+    position: absolute;
+    bottom: -10px;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    padding: 3px 12px;
+    border-radius: 999px;
+    background-color: rgba(8, 16, 30, 0.98);
+    border-width: 1.2px;
+    border-color: rgba(246, 202, 102, 0.72);
+    color: rgb(255, 228, 146);
+}
+
+#ShipForgeModalBackdrop Label.sf-sub-stage-badge--holo {
+    border-color: rgba(56, 214, 255, 0.76);
+    color: rgb(146, 240, 255);
+}
+
+#ShipForgeModalBackdrop .sf-sub-info-col {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    height: 100%;
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+}
+
+#ShipForgeModalBackdrop Label.sf-sub-info-desc {
+    font-size: 12px;
+    color: rgb(198, 216, 238);
+    white-space: normal;
+    margin-bottom: 8px;
+}
+
+#ShipForgeModalBackdrop .sf-sub-stats-box {
+    flex-direction: column;
+    padding: 9px 13px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    background-color: rgba(8, 20, 36, 0.94);
+    border-width: 1px;
+    border-left-width: 3px;
+    border-color: rgba(52, 211, 153, 0.44);
+    border-left-color: rgb(74, 242, 198);
+}
+
+#ShipForgeModalBackdrop .sf-sub-stats-box--holo {
+    border-color: rgba(56, 208, 255, 0.44);
+    border-left-color: rgb(88, 232, 255);
+}
+
+#ShipForgeModalBackdrop Label.sf-sub-stats-txt {
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    color: rgb(116, 248, 210);
+    white-space: normal;
+}
+
+#ShipForgeModalBackdrop Label.sf-sub-delta-txt {
     font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(255, 216, 118);
+    margin-top: 3px;
+    white-space: normal;
+}
+
+#ShipForgeModalBackdrop Label.sf-sub-cost-kicker {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    color: rgb(245, 204, 108);
+    margin-bottom: 5px;
+}
+
+#ShipForgeModalBackdrop Label.sf-sub-cost-kicker--holo {
+    color: rgb(118, 228, 255);
+}
+
+#ShipForgeModalBackdrop .sf-sub-cost-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+
+#ShipForgeModalBackdrop .sf-sub-cost-tile {
+    width: 48.6%;
+    margin-right: 1.4%;
+    margin-bottom: 6px;
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 10px;
+    border-radius: 7px;
+    background-color: rgba(11, 20, 36, 0.96);
+    border-width: 1px;
+    border-color: rgba(245, 198, 92, 0.44);
+}
+
+#ShipForgeModalBackdrop .sf-sub-cost-tile--holo {
+    border-color: rgba(56, 208, 255, 0.42);
+}
+
+#ShipForgeModalBackdrop Label.sf-sub-kicker {
+    font-size: 10.5px;
     -unity-font-style: bold;
     letter-spacing: 2.2px;
     color: rgb(118, 238, 255);
-    margin-bottom: 3px;
+    margin-bottom: 2px;
     -unity-text-align: middle-center;
     flex-shrink: 0;
 }
@@ -1130,10 +1338,10 @@
 #ShipForgeModalBackdrop Label.sf-sub-title {
     -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    font-size: 22px;
+    font-size: 23px;
     -unity-font-style: normal;
     color: rgb(255, 232, 162);
-    margin-bottom: 10px;
+    margin-bottom: 6px;
     -unity-text-align: middle-center;
     white-space: normal;
     text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
@@ -1151,14 +1359,14 @@
 
 #ShipForgeModalBackdrop .sf-sub-burst-bg {
     position: absolute;
-    width: 184px;
-    height: 184px;
+    width: 196px;
+    height: 196px;
     opacity: 0.72;
 }
 
 #ShipForgeModalBackdrop .sf-sub-icon {
-    width: 90px;
-    height: 90px;
+    width: 108px;
+    height: 108px;
     border-radius: 11px;
     background-color: rgba(4, 9, 18, 0.94);
     border-width: 1.6px;
@@ -1205,9 +1413,9 @@
 }
 
 #ShipForgeModalBackdrop .sf-sub-chip-icon {
-    width: 18px;
-    height: 18px;
-    margin-right: 6px;
+    width: 22px;
+    height: 22px;
+    margin-right: 8px;
     flex-shrink: 0;
 }
 
@@ -1219,9 +1427,9 @@
 
 #ShipForgeModalBackdrop Toggle.sf-autoequip-toggle {
     margin-top: 2px;
-    margin-bottom: 8px;
+    margin-bottom: 2px;
     color: rgb(166, 244, 220);
-    font-size: 12.5px;
+    font-size: 12px;
     -unity-font-style: bold;
     flex-shrink: 0;
 }
@@ -1230,25 +1438,56 @@
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    margin-top: 8px;
+    margin-top: 10px;
     width: 100%;
-    max-width: 720px;
+    max-width: 820px;
     flex-shrink: 0;
+    overflow: visible;
+}
+
+/* Container dos efeitos vivos (brasas ou letras ANU vetoriais) atrás dos botões alados */
+#ShipForgeModalBackdrop .sf-cta-fx-wrap {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+}
+
+#ShipForgeModalBackdrop .sf-main-cta-wrap {
+    flex-grow: 1;
+}
+
+#ShipForgeModalBackdrop .sf-cta-back-fx {
+    position: absolute;
+    left: -120px;
+    right: -120px;
+    top: -96px;
+    bottom: -76px;
+    overflow: visible;
 }
 
 /* Botão principal alado dentro dos sub-modais: proporção nítida e padding livre das asas laterais */
 #ShipForgeModalBackdrop Button.sf-sub-primary-cta {
-    height: 58px;
-    min-width: 370px;
-    max-width: 450px;
+    height: 60px;
+    min-width: 390px;
+    max-width: 470px;
     flex-grow: 0;
-    padding: 0 66px;
+    padding: 0 68px;
     font-size: 13px;
-    letter-spacing: 1.2px;
+    letter-spacing: 1.25px;
     color: rgb(255, 252, 242);
     -unity-text-outline-width: 1px;
-    -unity-text-outline-color: rgba(4, 12, 24, 0.95);
-    text-shadow: 0 2px 5px rgba(2, 8, 18, 0.98);
+    -unity-text-outline-color: rgba(4, 12, 24, 0.96);
+    text-shadow: 0 2px 6px rgba(2, 8, 18, 1);
+}
+
+/* Contraste reforçado para o botão ciano luminoso (Print 4) */
+#ShipForgeModalBackdrop Button.sf-primary-cta--cyan {
+    color: rgb(244, 254, 255);
+    -unity-text-outline-width: 1.25px;
+    -unity-text-outline-color: rgba(2, 14, 28, 0.98);
+    text-shadow: 0 2px 7px rgba(0, 6, 18, 1);
 }
 
 #ShipForgeModalBackdrop Button.sf-secondary-cta--solo {
@@ -1363,6 +1602,7 @@
 
 /* ============================================================================
    SUB-MODAL 6: RESULTADO DA DECODIFICAÇÃO DE BLUEPRINT (SUCESSO / FALHA)
+   + OVERLAY DE VÍDEO DE TRANSIÇÃO (A ESPIRAL DA BORBOLETA)
    ============================================================================ */
 #ShipForgeModalBackdrop .sf-submodal-bg--success {
     background-color: rgba(5, 20, 26, 0.98);
@@ -1370,6 +1610,51 @@
 
 #ShipForgeModalBackdrop .sf-submodal-bg--error {
     background-color: rgba(24, 8, 12, 0.98);
+}
+
+#ShipForgeModalBackdrop .sf-sub-stage--success {
+    background-color: rgba(4, 22, 28, 0.94);
+    border-color: rgba(68, 245, 206, 0.72);
+}
+
+#ShipForgeModalBackdrop .sf-sub-stage--error {
+    background-color: rgba(30, 8, 14, 0.94);
+    border-color: rgba(248, 102, 118, 0.72);
+}
+
+#ShipForgeModalBackdrop .sf-sub-crest-inset {
+    position: absolute;
+    left: -14px;
+    top: -12px;
+    width: 80px;
+    height: 80px;
+    border-radius: 999px;
+    background-color: rgba(4, 14, 24, 0.96);
+    border-width: 1.6px;
+    border-color: rgba(68, 245, 206, 0.85);
+    padding: 4px;
+    align-items: center;
+    justify-content: center;
+}
+
+#ShipForgeModalBackdrop .sf-sub-crest-inset--error {
+    background-color: rgba(34, 8, 14, 0.96);
+    border-color: rgba(248, 102, 118, 0.85);
+}
+
+#ShipForgeModalBackdrop .sf-sub-crest-inset-img {
+    width: 68px;
+    height: 68px;
+}
+
+#ShipForgeModalBackdrop Label.sf-sub-stage-badge--success {
+    border-color: rgba(68, 245, 206, 0.78);
+    color: rgb(146, 255, 226);
+}
+
+#ShipForgeModalBackdrop Label.sf-sub-stage-badge--error {
+    border-color: rgba(248, 102, 118, 0.78);
+    color: rgb(255, 178, 186);
 }
 
 #ShipForgeModalBackdrop Label.sf-sub-kicker--success {
@@ -1384,9 +1669,9 @@
 
 #ShipForgeModalBackdrop .sf-sub-aura-bg {
     position: absolute;
-    width: 240px;
-    height: 240px;
-    opacity: 0.62;
+    width: 248px;
+    height: 248px;
+    opacity: 0.64;
 }
 
 #ShipForgeModalBackdrop .sf-sub-crest-icon {
@@ -1408,13 +1693,16 @@
 #ShipForgeModalBackdrop Label.sf-decode-pill {
     font-size: 10px;
     -unity-font-style: bold;
-    letter-spacing: 1.4px;
-    padding: 4px 14px;
+    letter-spacing: 1.3px;
+    padding: 6px 16px;
+    min-height: 24px;
     border-radius: 999px;
     border-width: 1.2px;
     margin-bottom: 8px;
-    -unity-text-align: middle-center;
+    align-self: flex-start;
+    -unity-text-align: middle-left;
     flex-shrink: 0;
+    white-space: nowrap;
 }
 
 #ShipForgeModalBackdrop Label.sf-decode-pill--success {
@@ -1431,11 +1719,10 @@
 
 #ShipForgeModalBackdrop .sf-decode-diag-box {
     width: 100%;
-    max-width: 720px;
-    padding: 11px 18px;
-    border-radius: 10px;
+    padding: 13px 16px;
+    border-radius: 9px;
     border-width: 1.2px;
-    margin-top: 2px;
+    margin-top: 4px;
     margin-bottom: 8px;
     flex-shrink: 1;
 }
@@ -1449,7 +1736,12 @@
     font-size: 12.5px;
     color: rgb(255, 214, 218);
     white-space: normal;
-    -unity-text-align: middle-center;
+    -unity-text-align: middle-left;
+}
+
+#ShipForgeModalBackdrop .sf-sub-cost-tile--missing {
+    background-color: rgba(46, 12, 18, 0.94);
+    border-color: rgba(248, 113, 113, 0.66);
 }
 
 #ShipForgeModalBackdrop .sf-sub-chip--missing {
@@ -1460,4 +1752,40 @@
 #ShipForgeModalBackdrop Label.sf-sub-chip-lbl--missing {
     color: rgb(255, 166, 172);
 }
+
+/* Overlay cinematográfico da transição de decodificação (MP4 dentro do sub-modal) */
+#ShipForgeModalBackdrop .sf-decode-video-overlay {
+    position: absolute;
+    left: 4.5%;
+    right: 4.5%;
+    top: 10.5%;
+    bottom: 5.5%;
+    border-radius: 10px;
+    background-color: rgb(4, 11, 24);
+    overflow: hidden;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+#ShipForgeModalBackdrop .sf-decode-video-img {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+#ShipForgeModalBackdrop Label.sf-decode-video-skip {
+    margin-bottom: 18px;
+    padding: 5px 16px;
+    border-radius: 999px;
+    background-color: rgba(4, 10, 22, 0.72);
+    border-width: 1px;
+    border-color: rgba(118, 232, 255, 0.45);
+    color: rgb(196, 244, 255);
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+}
+
 

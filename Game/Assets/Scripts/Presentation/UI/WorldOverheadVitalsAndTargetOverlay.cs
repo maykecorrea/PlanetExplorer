@@ -120,6 +120,26 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsTargetOverheadVisible => _targetOverheadRoot != null && _targetOverheadRoot.gameObject.activeSelf;
         public bool IsTargetReticleVisible => _targetReticleRoot != null && _targetReticleRoot.gameObject.activeSelf;
 
+        /// <summary>Retorna o retângulo em pixels de tela da placa de alvo selecionado para evitar sobreposição com barras de outros monstros.</summary>
+        public static bool TryGetActiveTargetScreenRect(out Rect screenRect)
+        {
+            var inst = ActiveInstance;
+            if (inst == null || inst._targetOverheadRoot == null || !inst._targetOverheadRoot.gameObject.activeInHierarchy)
+            {
+                screenRect = default;
+                return false;
+            }
+            var corners = new Vector3[4];
+            inst._targetOverheadRoot.GetWorldCorners(corners);
+            float minX = Mathf.Min(corners[0].x, corners[2].x);
+            float maxX = Mathf.Max(corners[0].x, corners[2].x);
+            float minY = Mathf.Min(corners[0].y, corners[2].y);
+            float maxY = Mathf.Max(corners[0].y, corners[2].y);
+            // Ajusta levemente a caixa ao redor da pílula + barra de HP + asas
+            screenRect = new Rect(minX, minY + 10f, Mathf.Max(120f, maxX - minX), Mathf.Max(42f, (maxY - minY) - 10f));
+            return true;
+        }
+
         public static Transform RegisteredHeroTransform => _registeredHeroTransform;
 
         /// <summary>Registra o Transform do herói vivo no mundo 3D para a barra aérea de HP e MP.</summary>

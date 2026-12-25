@@ -7,6 +7,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.TimeEvents;
+using PlanetDiscover.Core.World;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -118,7 +119,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void SurvivalNeeds_DrainsHeroAndSecondary_FoodAndDrinkRestore_AndZeroBothTriggersDeathAndCheckpointRewind()
+        public void SurvivalNeeds_HeroOnly_CompanionsAlwaysSatiated_PausedInMotherShip_AndZeroTriggersGameOverRewind()
         {
             using (var session = new GameSession())
             {
@@ -126,54 +127,95 @@ namespace PlanetDiscover.Tests.EditMode
                 var hero = session.PlayerSquad[0];
                 var ally = session.PlayerSquad[1];
 
+                // Fora da Nave-Mãe (exploração em planeta)
+                session.TravelFromMotherShipToPlanet(session.ActivePlanet.PlanetId);
+                Assert.IsFalse(session.IsInsideMotherShip);
+
                 // Grava um checkpoint inicial válido
                 session.RememberCheckpointSnapshot("Socket_Test_Camp");
 
-                // Drena 10 horas cósmicas em ambos (herói e secundário!)
+                // Drena 10 horas cósmicas: SOMENTE o personagem principal (índice 0) drena; companheiro fica em 100/100!
+                ally.Hunger = 40f;
+                ally.Thirst = 35f;
                 var r1 = SurvivalNeedsSystem.ApplyCosmicHoursDrain(session.PlayerSquad, 10f, isSleeping: false);
                 Assert.IsFalse(r1.TriggerGameOver);
                 Assert.Less(hero.Hunger, 100f);
                 Assert.Less(hero.Thirst, 100f);
-                Assert.Less(ally.Hunger, 100f);
-                Assert.Less(ally.Thirst, 100f);
+                Assert.AreEqual(100f, ally.Hunger, 0.001f, "Companheiro da party não sente Fome.");
+                Assert.AreEqual(100f, ally.Thirst, 0.001f, "Companheiro da party não sente Sede.");
+                Assert.IsFalse(ally.DiedFromStarvationOrDehydration);
 
-                // Alimentar & hidratar herói e personagem secundário funciona
+                // Alimentar/hidratar herói funciona; companheiro continua imune a morte por Fome/Sede
                 session.Inventory.AddItem("food_travel_ration", 2);
                 session.Inventory.AddItem("drink_purified_water", 2);
-                float allyHBefore = ally.Hunger;
-                float allyTBefore = ally.Thirst;
-                Assert.IsTrue(session.EatFoodBuff(ally.UnitId, "food_travel_ration").Ok);
-                Assert.IsTrue(session.EatFoodBuff(ally.UnitId, "drink_purified_water").Ok);
-                Assert.Greater(ally.Hunger, allyHBefore);
-                Assert.Greater(ally.Thirst, allyTBefore);
+                float heroHBefore = hero.Hunger;
+                float heroTBefore = hero.Thirst;
+                Assert.IsTrue(session.EatFoodBuff(hero.UnitId, "food_travel_ration").Ok);
+                Assert.IsTrue(session.EatFoodBuff(hero.UnitId, "drink_purified_water").Ok);
+                Assert.Greater(hero.Hunger, heroHBefore);
+                Assert.Greater(hero.Thirst, heroTBefore);
 
-                // Deixa personagem secundário chegar a 0 Fome & 0 Sede -> secundário morre!
+                // Mesmo se um save legado tentar deixar companheiro com 1/1, ele volta a 100/100 e vivo
                 ally.Hunger = 1f;
                 ally.Thirst = 1f;
-                hero.Hunger = 80f;
-                hero.Thirst = 80f;
+                hero.Hunger = 62f;
+                hero.Thirst = 58f;
                 var rSec = SurvivalNeedsSystem.ApplyCosmicHoursDrain(session.PlayerSquad, 2f, isSleeping: false);
-                Assert.IsFalse(ally.IsAlive, "Personagem secundário deve morrer ao zerar Fome e Sede!");
-                Assert.IsTrue(ally.DiedFromStarvationOrDehydration);
-                Assert.AreEqual(1, rSec.SecondaryDeathUnitIds.Count);
-                Assert.IsFalse(rSec.TriggerGameOver, "Enquanto o herói principal estiver vivo, não é Game Over imediato.");
+                Assert.IsTrue(ally.IsAlive, "Companheiro nunca morre de Fome e Sede.");
+                Assert.IsFalse(ally.DiedFromStarvationOrDehydration);
+                Assert.AreEqual(100f, ally.Hunger, 0.001f);
+                Assert.AreEqual(100f, ally.Thirst, 0.001f);
+                Assert.AreEqual(0, rSec.SecondaryDeathUnitIds.Count);
+                Assert.IsFalse(rSec.TriggerGameOver);
 
-                // Agora deixa o Herói Principal zerar Fome & Sede -> MORRE E GAME OVER -> volta ao último Checkpoint!
+                // Troca de personagem controlado ([TAB]): Fome/Sede acompanham o slot ativo (sem exploit de refill) e antigo líder fica 100/100
+                float leaderHBeforeSwap = session.PlayerSquad[0].Hunger;
+                float leaderTBeforeSwap = session.PlayerSquad[0].Thirst;
+                Assert.IsTrue(PartyLeaderSwitchRules.TryCycleNextAliveLeader(session.PlayerSquad, out var prevLead, out var newLead, out _));
+                Assert.AreEqual(leaderHBeforeSwap, newLead.Hunger, 0.01f);
+                Assert.AreEqual(leaderTBeforeSwap, newLead.Thirst, 0.01f);
+                Assert.AreEqual(100f, prevLead.Hunger, 0.01f);
+                Assert.AreEqual(100f, prevLead.Thirst, 0.01f);
+                // Retorna para o herói original
+                Assert.IsTrue(PartyLeaderSwitchRules.TryPromoteAliveLeader(session.PlayerSquad, hero, out _));
+                Assert.AreSame(hero, session.PlayerSquad[0]);
+
+                // Dentro da Nave-Mãe: dreno de Fome e Sede PARA COMPLETAMENTE (tanto em tick quanto ao dormir!)
+                session.EnterMotherShipDeck(MotherShipDeckLevel.Level3_CrewQuarters);
+                Assert.IsTrue(session.IsInsideMotherShip);
+                hero.Hunger = 30f;
+                hero.Thirst = 28f;
+                var rShipTick = session.TickCosmicTimeAndSurvival(session.Clock.SecondsPerGameHour * 8f, paused: false);
+                Assert.IsFalse(rShipTick.AnyChanged);
+                Assert.IsFalse(rShipTick.TriggerGameOver);
+                Assert.AreEqual(30f, hero.Hunger, 0.001f, "Fome do herói não pode baixar dentro da Nave-Mãe.");
+                Assert.AreEqual(28f, hero.Thirst, 0.001f, "Sede do herói não pode baixar dentro da Nave-Mãe.");
+
+                var rShipSleep = session.RestAtCampOrShip("Quarto do Capitão", "Socket_L3_CaptainCabin");
+                Assert.IsTrue(rShipSleep.Ok);
+                Assert.AreEqual(30f, hero.Hunger, 0.001f, "Dormir dentro da Nave-Mãe não pode drenar Fome.");
+                Assert.AreEqual(28f, hero.Thirst, 0.001f, "Dormir dentro da Nave-Mãe não pode drenar Sede.");
+
+                // Saindo novamente da Nave-Mãe: Fome/Sede voltam a drenar apenas no herói principal
+                session.TravelFromMotherShipToPlanet(session.ActivePlanet.PlanetId);
+                Assert.IsFalse(session.IsInsideMotherShip);
                 bool gameOverFired = false;
                 session.OnSurvivalGameOver += _ => gameOverFired = true;
                 hero.Hunger = 1f;
                 hero.Thirst = 1f;
                 var rHero = session.TickCosmicTimeAndSurvival(session.Clock.SecondsPerGameHour * 2f, paused: false);
-                Assert.IsTrue(rHero.TriggerGameOver, "Zerar Fome e Sede do herói deve disparar GAME OVER.");
+                Assert.IsTrue(rHero.TriggerGameOver, "Zerar Fome e Sede do herói fora da nave deve disparar GAME OVER.");
                 Assert.IsTrue(gameOverFired);
                 Assert.IsFalse(hero.IsAlive);
 
-                // Rewind para o último Checkpoint restaura herói & secundário vivos e com níveis seguros (sem loop de morte)
+                // Rewind para o último Checkpoint restaura herói com níveis seguros e companheiro em 100/100
                 Assert.IsTrue(session.TryRewindToLastCheckpoint(out _));
                 Assert.IsTrue(session.PlayerSquad[0].IsAlive);
                 Assert.GreaterOrEqual(session.PlayerSquad[0].Hunger, SurvivalNeedsSystem.PostRewindSafeMinimum);
                 Assert.GreaterOrEqual(session.PlayerSquad[0].Thirst, SurvivalNeedsSystem.PostRewindSafeMinimum);
                 Assert.IsFalse(session.PlayerSquad[0].DiedFromStarvationOrDehydration);
+                Assert.AreEqual(100f, session.PlayerSquad[1].Hunger, 0.001f);
+                Assert.AreEqual(100f, session.PlayerSquad[1].Thirst, 0.001f);
             }
         }
 
@@ -240,7 +282,8 @@ namespace PlanetDiscover.Tests.EditMode
                     HydrationDrainReduction = 0.50f,
                     HydrationShieldHours = 10f
                 };
-                SurvivalNeedsSystem.ApplyCosmicHoursDrain(new[] { unitNoShield, unitWithShield }, 4f);
+                SurvivalNeedsSystem.ApplyCosmicHoursDrain(new[] { unitNoShield }, 4f);
+                SurvivalNeedsSystem.ApplyCosmicHoursDrain(new[] { unitWithShield }, 4f);
                 Assert.Greater(unitWithShield.Thirst, unitNoShield.Thirst + 4f, "Escudo de Hidratação deve reduzir significativamente a drenagem de Sede.");
                 Assert.AreEqual(6f, unitWithShield.HydrationShieldHours, 0.01f);
 

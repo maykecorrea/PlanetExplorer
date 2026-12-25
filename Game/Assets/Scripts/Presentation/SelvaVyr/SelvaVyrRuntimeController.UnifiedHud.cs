@@ -227,7 +227,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             return ui.BuildHost(
                 _session,
                 CurrentSelvaVyrObjective(),
-                toggleMap: () => _minimap?.CycleMode(),
+                toggleMap: () => _minimap?.ToggleExpanded(),
                 quickSave: () => ActivateCheckpoint(
                     SelvaVyrIds.Checkpoint01Spores,
                     $"Selva de Vyr · {SelvaVyrWorldData.GetZoneDisplayName(CurrentZone)}",
@@ -235,6 +235,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
+                    if (_minimap != null && _minimap.CloseExpandedIfOpen()) return true;
                     if (_narrativeModalOpen) { CloseNarrativeModal(); return true; }
                     if (_saveSlotsModal != null && _saveSlotsModal.IsOpen) { _saveSlotsModal.Close(); return true; }
                     return false;

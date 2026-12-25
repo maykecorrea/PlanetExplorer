@@ -164,7 +164,7 @@ namespace PlanetDiscover.Presentation
             return !CharacterCollisionSweep.IsBlockedAt(
                 to, baseY,
                 CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                ExplorationMaxStepUpMeters, _heroActor, _partnerActor);
+                ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor);
         }
 
         /// <summary>Ajusta um destino de blink/teleporte curto do herói para não cair dentro de Valerius, aliado, NPC ou monstro.</summary>
@@ -257,7 +257,7 @@ namespace PlanetDiscover.Presentation
         private bool CanActorOccupySeparationSpot(int idx, int heroIdx, int partnerIdx, int extraIdx, Vector3 from, Vector3 to)
         {
             if (!IsWorldPointWalkable(to, out float gy)) return false;
-            if (_nav != null && !_nav.CanMoveWorld(from.x, from.z, to.x, to.z, terrainOnly: idx == heroIdx))
+            if (_nav != null && !_nav.CanMoveWorld(from.x, from.z, to.x, to.z, terrainOnly: true))
                 return false;
 
             float footOff = idx == heroIdx ? _heroFootOffsetY
@@ -267,7 +267,7 @@ namespace PlanetDiscover.Presentation
             if (CharacterCollisionSweep.IsBlockedAt(
                     to, baseY,
                     CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                    ExplorationMaxStepUpMeters, _heroActor, _partnerActor))
+                    ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor))
                 return false;
 
             var tr = _bodyHandleScratch[idx].Transform;
@@ -290,12 +290,16 @@ namespace PlanetDiscover.Presentation
             }
             else if (idx == partnerIdx)
             {
-                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(newPos, gridY, _partnerActor, _heroActor);
+                float curFeetY = _partnerActor.position.y - _partnerFootOffsetY;
+                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                    newPos, gridY, _partnerActor, _heroActor, ExplorationMaxStepUpMeters, curFeetY);
                 _partnerActor.position = new Vector3(newPos.x, realGroundY + _partnerFootOffsetY, newPos.z);
             }
             else if (idx == extraIdx)
             {
-                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(newPos, gridY, _extraAllyActor, _heroActor);
+                float curFeetY = _extraAllyActor.position.y - _extraAllyFootOffsetY;
+                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                    newPos, gridY, _extraAllyActor, _heroActor, ExplorationMaxStepUpMeters, curFeetY);
                 _extraAllyActor.position = new Vector3(newPos.x, realGroundY + _extraAllyFootOffsetY, newPos.z);
             }
         }

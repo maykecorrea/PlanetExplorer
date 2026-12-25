@@ -104,13 +104,21 @@ namespace PlanetDiscover.Presentation
             public Transform CometTailRoot;
             public Light NozzleLight;
             public Vector3 Velocity;
+            public Vector3 LaunchRight;
+            public Vector3 LaunchUp;
             public float LifeRemaining;
+            public float Age;
+            public float WeavePhase;
+            public float WeaveSign;
+            public float WeaveAmp;
+            public bool IgnitionDone;
             public bool FromPlayer;
             public bool IsHomingMissile;
             public bool IsCrit;
             public bool TerminalTriggered;
             public float Damage;
             public EnemyGuardShip LockedTarget;
+            public int LockedFleetHostileIndex = -1;
         }
 
         private sealed class LingeringCometTail
@@ -120,6 +128,7 @@ namespace PlanetDiscover.Presentation
         }
 
         private readonly List<LingeringCometTail> _lingeringCometTails = new List<LingeringCometTail>();
+        private int _missileSwarmSequence;
         private Mesh _missileHullMesh;
         private Mesh _missileWarheadMesh;
         private Mesh _missileBandMesh;
@@ -1925,32 +1934,59 @@ namespace PlanetDiscover.Presentation
         {
             if (_shipRoot == null || _worldRoot == null) return;
             Transform st = _shipRoot.transform;
-            float dmgPerMissile = Mathf.Max(34f, CurrentStats.Attack * 1.18f * Mathf.Max(1f, ActiveUniqueSkills.BonusAttackMult));
+            float dmgPerMissile = Mathf.Max(38f, CurrentStats.Attack * 1.24f * Mathf.Max(1f, ActiveUniqueSkills.BonusAttackMult));
             bool isCrit = ActiveUniqueSkills.ConsumeShieldPierceCrit()
-                       || UnityEngine.Random.value < (CurrentStats.CritChance + 0.08f + ActiveUniqueSkills.BonusCritChance);
-            if (isCrit) dmgPerMissile *= 1.45f;
+                       || UnityEngine.Random.value < (CurrentStats.CritChance + 0.10f + ActiveUniqueSkills.BonusCritChance);
+            if (isCrit) dmgPerMissile *= 1.48f;
 
+            // Distribuição inteligente de alvos: prioriza o alvo travado / assistido,
+            // mas alterna entre guardas ou naves inimigas próximas durante a salva
+            int swarmId = _missileSwarmSequence;
             EnemyGuardShip missileTarget = _lockedEnemy;
-            if (AiAimAssistEnabled && TryFindAiAimAssistTarget(260f, 0.848f, out EnemyGuardShip assistEnemy, out _, out _))
+            if (AiAimAssistEnabled && TryFindAiAimAssistTarget(300f, 0.80f, out EnemyGuardShip assistEnemy, out _, out _))
                 missileTarget = assistEnemy;
+            if (swarmId % 2 == 1)
+            {
+                EnemyGuardShip altGuard = FindAlternateAliveGuard(st.position, 320f, missileTarget, swarmId);
+                if (altGuard != null) missileTarget = altGuard;
+            }
 
+            // Ejeção a frio (Cold-Launch) estilo Ace Combat / Macross: 3 baias com leque lateral/superior dramático
             Vector3[] offsets =
             {
-                st.forward * 3.1f + st.up * 0.72f,
-                st.forward * 2.5f + st.right * 2.35f,
-                st.forward * 2.5f - st.right * 2.35f
+                st.forward * 2.9f + st.up * 1.05f,
+                st.forward * 2.2f + st.right * 2.75f + st.up * 0.35f,
+                st.forward * 2.2f - st.right * 2.75f + st.up * 0.35f
             };
+            float fanSign = (swarmId % 2 == 0) ? 1f : -1f;
             Vector3[] spreadDirs =
             {
-                (st.forward + st.up * 0.10f).normalized,
-                (st.forward + st.right * 0.22f + st.up * 0.06f).normalized,
-                (st.forward - st.right * 0.22f + st.up * 0.06f).normalized
+                (st.forward * 0.72f + st.up * 0.62f + st.right * (fanSign * 0.24f)).normalized,
+                (st.forward * 0.68f + st.right * 0.68f + st.up * 0.28f).normalized,
+                (st.forward * 0.68f - st.right * 0.68f + st.up * 0.28f).normalized
             };
             int slot = Mathf.Clamp(idx, 0, offsets.Length - 1);
             Vector3 launchPos = st.position + offsets[slot];
-            SpawnStarFlash(launchPos, new Color(1.00f, 0.68f, 0.18f), 2.2f, 0.18f, lightIntensity: 3.5f);
-            // Velocidade inicial reduzida (68 m/s) para silhueta 3D do míssil e cauda de cometa ficarem bem visíveis
-            SpawnLaserBolt(launchPos, spreadDirs[slot] * 68f, true, dmgPerMissile, isMissile: true, isCrit: isCrit, locked: missileTarget);
+
+            // Pulso frio ciano + micro anel de ejeção antes da ignição principal (0.24s)
+            SpawnStarFlash(launchPos, new Color(0.45f, 0.96f, 1.00f), 2.35f, 0.16f, lightIntensity: 3.4f);
+            SpawnSpaceShockwaveRing(launchPos, st.rotation, new Color(0.32f, 0.90f, 1.00f), 0.28f, 2.2f, 0.18f);
+            SpawnLaserBolt(launchPos, spreadDirs[slot] * 42f, true, dmgPerMissile, isMissile: true, isCrit: isCrit, locked: missileTarget);
+        }
+
+        private EnemyGuardShip FindAlternateAliveGuard(Vector3 fromPos, float maxRange, EnemyGuardShip exclude, int seed)
+        {
+            float maxSqr = maxRange * maxRange;
+            var candidates = new List<EnemyGuardShip>(4);
+            for (int i = 0; i < _enemyGuards.Count; i++)
+            {
+                var g = _enemyGuards[i];
+                if (g == null || !g.IsAlive || g.Root == null || g == exclude) continue;
+                if ((g.Root.position - fromPos).sqrMagnitude <= maxSqr)
+                    candidates.Add(g);
+            }
+            if (candidates.Count == 0) return null;
+            return candidates[Mathf.Abs(seed) % candidates.Count];
         }
 
         private void FireEnemyLaser(Vector3 origin, Vector3 direction, float damage = 11f)
@@ -1966,14 +2002,20 @@ namespace PlanetDiscover.Presentation
             var boltRoot = new GameObject(fromPlayer ? (isMissile ? "PlayerHomingMissile" : "PlayerLaserBolt") : "EnemyLaserBolt");
             boltRoot.transform.SetParent(_worldRoot, true);
             boltRoot.transform.position = worldPos;
-            boltRoot.transform.rotation = Quaternion.LookRotation(velocity.normalized, Vector3.up);
+            Vector3 safeDir = velocity.sqrMagnitude > 0.001f ? velocity.normalized : Vector3.forward;
+            boltRoot.transform.rotation = Quaternion.LookRotation(safeDir, Vector3.up);
 
             Transform spinVisualRoot = null;
             Transform cometTailRoot = null;
             Light nozzleLight = null;
+            int swarmIdx = 0;
+            int fleetIdx = -1;
 
             if (isMissile)
             {
+                swarmIdx = _missileSwarmSequence++;
+                if (locked == null && _lockedFleetHostileIndex >= 0)
+                    fleetIdx = _lockedFleetHostileIndex;
                 if (!TryBuildReal3DMissileWith4LayerCometTail(boltRoot.transform, out spinVisualRoot, out cometTailRoot, out nozzleLight))
                 {
                     BuildSculptedMissileAndCometTail(boltRoot.transform, out spinVisualRoot, out cometTailRoot);
@@ -2010,6 +2052,8 @@ namespace PlanetDiscover.Presentation
                 tr.endColor = new Color(outerColor.r, outerColor.g, outerColor.b, 0f);
             }
 
+            Vector3 shipRight = _shipRoot != null ? _shipRoot.transform.right : boltRoot.transform.right;
+            Vector3 shipUp = _shipRoot != null ? _shipRoot.transform.up : boltRoot.transform.up;
             _activeLasers.Add(new SpaceLaserBolt
             {
                 Go = boltRoot,
@@ -2017,12 +2061,20 @@ namespace PlanetDiscover.Presentation
                 CometTailRoot = cometTailRoot,
                 NozzleLight = nozzleLight,
                 Velocity = velocity,
-                LifeRemaining = isMissile ? 6.5f : 1.75f,
+                LaunchRight = shipRight,
+                LaunchUp = shipUp,
+                LifeRemaining = isMissile ? 7.2f : 1.75f,
+                Age = 0f,
+                WeavePhase = (swarmIdx * 1.6180339f) * Mathf.PI,
+                WeaveSign = (swarmIdx % 2 == 0) ? 1f : -1f,
+                WeaveAmp = 0.26f + (swarmIdx % 3) * 0.07f,
+                IgnitionDone = false,
                 FromPlayer = fromPlayer,
                 IsHomingMissile = isMissile,
                 IsCrit = isCrit,
                 Damage = damage,
-                LockedTarget = locked
+                LockedTarget = locked,
+                LockedFleetHostileIndex = fleetIdx
             });
         }
 
@@ -2154,14 +2206,47 @@ namespace PlanetDiscover.Presentation
 
             if (_cometTrailCoreMat == null)
             {
-                Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                         ?? Shader.Find("Sprites/Default")
-                         ?? Shader.Find("Universal Render Pipeline/Unlit");
-                if (sh != null)
+                Shader cosmicSh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceCosmicParticle")
+                               ?? Shader.Find("PlanetDiscover/VFX/SpaceCosmicParticle");
+                if (cosmicSh != null)
                 {
-                    _cometTrailCoreMat = CreateAdditiveCometParticleMat(sh, _cometGlowTex, 26);
-                    _cometTrailHazeMat = CreateAdditiveCometParticleMat(sh, _cometGlowTex, 24);
-                    _cometSparkMat = CreateAdditiveCometParticleMat(sh, _cometGlowTex, 28);
+                    _cometTrailCoreMat = new Material(cosmicSh) { name = "Mat_MissilePlasmaCoreRibbon" };
+                    _cometTrailCoreMat.SetFloat("_Mode", 2f); // Flowing Dual-Core Plasma Ribbon
+                    _cometTrailCoreMat.SetFloat("_UseTex", 0f);
+                    _cometTrailCoreMat.SetFloat("_CoreBoost", 2.15f);
+                    _cometTrailCoreMat.SetFloat("_FlowSpeed", 6.2f);
+                    _cometTrailCoreMat.SetFloat("_Softness", 2.2f);
+                    _cometTrailCoreMat.SetColor("_TintColor", new Color(0.76f, 0.96f, 1.00f, 0.96f));
+                    _cometTrailCoreMat.renderQueue = (int)RenderQueue.Transparent + 26;
+
+                    _cometTrailHazeMat = new Material(cosmicSh) { name = "Mat_MissileIonHazeRibbon" };
+                    _cometTrailHazeMat.SetFloat("_Mode", 2f);
+                    _cometTrailHazeMat.SetFloat("_UseTex", 0f);
+                    _cometTrailHazeMat.SetFloat("_CoreBoost", 1.15f);
+                    _cometTrailHazeMat.SetFloat("_FlowSpeed", 4.4f);
+                    _cometTrailHazeMat.SetFloat("_Softness", 2.5f);
+                    _cometTrailHazeMat.SetColor("_TintColor", new Color(0.32f, 0.62f, 1.00f, 0.34f));
+                    _cometTrailHazeMat.renderQueue = (int)RenderQueue.Transparent + 24;
+
+                    _cometSparkMat = new Material(cosmicSh) { name = "Mat_MissileIonPlasmaNeedles" };
+                    _cometSparkMat.SetFloat("_Mode", 1f); // Silky PlasmaNeedle (ZERO square edges!)
+                    _cometSparkMat.SetFloat("_UseTex", 0f);
+                    _cometSparkMat.SetFloat("_CoreBoost", 2.35f);
+                    _cometSparkMat.SetFloat("_Softness", 2.0f);
+                    _cometSparkMat.SetColor("_TintColor", new Color(1.00f, 0.96f, 0.92f, 1.00f));
+                    _cometSparkMat.renderQueue = (int)RenderQueue.Transparent + 28;
+                }
+                else
+                {
+                    Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                             ?? Shader.Find("Sprites/Default")
+                             ?? Shader.Find("Universal Render Pipeline/Unlit");
+                    if (sh != null)
+                    {
+                        _cometTrailCoreMat = CreateAdditiveCometParticleMat(sh, _cometGlowTex, 26);
+                        _cometTrailHazeMat = CreateAdditiveCometParticleMat(sh, _cometGlowTex, 24);
+                        _cometSparkMat = CreateAdditiveCometParticleMat(sh, _cometGlowTex, 28);
+                    }
                 }
             }
         }
@@ -2181,6 +2266,10 @@ namespace PlanetDiscover.Presentation
             mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
             mat.SetInt("_DstBlend", (int)BlendMode.One);
             mat.SetInt("_ZWrite", 0);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.EnableKeyword("_BLENDMODE_ADD");
+            mat.DisableKeyword("_ALPHATEST_ON");
             mat.renderQueue = (int)RenderQueue.Transparent + queueOffset;
             return mat;
         }
@@ -2200,130 +2289,125 @@ namespace PlanetDiscover.Presentation
             AddMissileMeshPart(visualGo.transform, "MissileNozzle", _missileNozzleMesh, _missileFinMat);
 
             var bandRenderer = AddMissileMeshPart(visualGo.transform, "MissileSeekerBand", _missileBandMesh, null);
-            ApplyAdditiveGlowMat(bandRenderer, new Color(1.00f, 0.80f, 0.24f, 0.95f), 2.8f);
+            ApplyAdditiveGlowMat(bandRenderer, new Color(0.42f, 0.96f, 1.00f, 0.95f), 2.8f);
 
-            // 2. Pluma Volumétrica de Fogo na Turbina Traseira (shader VFX_SpaceThrusterPlume em tons de cometa ígneo)
+            // 2. Pluma Volumétrica de Fogo na Turbina Traseira (shader VFX_SpaceThrusterPlume em tons ciano-ouro)
             var plumeHost = new GameObject("MissileCometFlamePlume");
             plumeHost.transform.SetParent(boltRoot, false);
             plumeHost.transform.localPosition = new Vector3(0f, 0f, -1.54f);
             plumeHost.transform.localRotation = Quaternion.FromToRotation(Vector3.down, Vector3.back);
 
             var outerFlame = AddMissileMeshPart(plumeHost.transform, "OuterFirePlume", _missileFlameConeMesh, _missileFlameOuterMat);
-            outerFlame.transform.localScale = new Vector3(0.38f, 3.65f, 0.38f);
+            outerFlame.transform.localScale = new Vector3(0.34f, 3.85f, 0.34f);
             if (_missileFlameOuterMat == null)
-                ApplyAdditiveGlowMat(outerFlame, new Color(1.00f, 0.48f, 0.08f, 0.72f), 2.8f);
+                ApplyAdditiveGlowMat(outerFlame, new Color(0.28f, 0.86f, 1.00f, 0.72f), 2.8f);
 
             var innerFlame = AddMissileMeshPart(plumeHost.transform, "InnerHotCore", _missileFlameConeMesh, _missileFlameCoreMat);
-            innerFlame.transform.localScale = new Vector3(0.20f, 2.35f, 0.20f);
+            innerFlame.transform.localScale = new Vector3(0.18f, 2.45f, 0.18f);
             if (_missileFlameCoreMat == null)
-                ApplyAdditiveGlowMat(innerFlame, new Color(1.00f, 0.95f, 0.75f, 0.92f), 3.6f);
+                ApplyAdditiveGlowMat(innerFlame, new Color(0.92f, 0.98f, 1.00f, 0.92f), 3.6f);
 
             var nozzleLightGo = new GameObject("MissileFlameLight");
             nozzleLightGo.transform.SetParent(boltRoot, false);
             nozzleLightGo.transform.localPosition = new Vector3(0f, 0f, -1.75f);
             var nLight = nozzleLightGo.AddComponent<Light>();
             nLight.type = LightType.Point;
-            nLight.color = new Color(1.00f, 0.56f, 0.14f);
-            nLight.range = 9.5f;
-            nLight.intensity = 2.6f;
+            nLight.color = new Color(0.42f, 0.90f, 1.00f);
+            nLight.range = 10.5f;
+            nLight.intensity = 2.2f;
             nLight.shadows = LightShadows.None;
 
-            // 3. Cauda de Cometa de Fogo destacável (fica levemente visível no espaço e some suavemente mesmo após impacto!)
+            // 3. Cauda de Plasma destacável (fica visível no espaço e evapora suavemente após impacto)
             var tailGo = new GameObject("MissileCometTailRoot");
             tailGo.transform.SetParent(boltRoot, false);
             tailGo.transform.localPosition = new Vector3(0f, 0f, -1.58f);
             cometTailRoot = tailGo.transform;
 
-            // Camada A: Núcleo ígneo brilhante do cometa (fino -> afunila suavemente)
             var coreTrail = tailGo.AddComponent<TrailRenderer>();
-            coreTrail.time = 1.45f;
-            coreTrail.minVertexDistance = 0.14f;
-            coreTrail.numCornerVertices = 4;
+            coreTrail.time = 1.40f;
+            coreTrail.minVertexDistance = 0.12f;
+            coreTrail.numCornerVertices = 6;
             coreTrail.numCapVertices = 4;
             coreTrail.material = _cometTrailCoreMat ?? _additiveTrailMat ?? _lineMat;
             coreTrail.shadowCastingMode = ShadowCastingMode.Off;
             coreTrail.receiveShadows = false;
             coreTrail.widthCurve = new AnimationCurve(
-                new Keyframe(0.00f, 0.54f),
-                new Keyframe(0.18f, 0.42f),
-                new Keyframe(0.58f, 0.20f),
+                new Keyframe(0.00f, 0.44f),
+                new Keyframe(0.20f, 0.30f),
+                new Keyframe(0.58f, 0.11f),
                 new Keyframe(1.00f, 0.00f));
             var coreGrad = new Gradient();
             coreGrad.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1.00f, 0.97f, 0.84f), 0.00f),
-                    new GradientColorKey(new Color(1.00f, 0.74f, 0.18f), 0.16f),
-                    new GradientColorKey(new Color(1.00f, 0.36f, 0.05f), 0.46f),
-                    new GradientColorKey(new Color(0.76f, 0.14f, 0.03f), 0.78f),
-                    new GradientColorKey(new Color(0.32f, 0.04f, 0.01f), 1.00f)
+                    new GradientColorKey(new Color(0.86f, 1.00f, 1.00f), 0.00f),
+                    new GradientColorKey(new Color(0.28f, 0.90f, 1.00f), 0.18f),
+                    new GradientColorKey(new Color(1.00f, 0.78f, 0.28f), 0.46f),
+                    new GradientColorKey(new Color(0.32f, 0.44f, 0.96f), 0.76f),
+                    new GradientColorKey(new Color(0.18f, 0.10f, 0.48f), 1.00f)
                 },
                 new[]
                 {
-                    new GradientAlphaKey(0.92f, 0.00f),
-                    new GradientAlphaKey(0.76f, 0.18f),
-                    new GradientAlphaKey(0.42f, 0.50f),
-                    new GradientAlphaKey(0.14f, 0.80f),
+                    new GradientAlphaKey(0.95f, 0.00f),
+                    new GradientAlphaKey(0.78f, 0.24f),
+                    new GradientAlphaKey(0.34f, 0.64f),
                     new GradientAlphaKey(0.00f, 1.00f)
                 });
             coreTrail.colorGradient = coreGrad;
 
-            // Camada B: Halo translúcido de fogo/cometa que permanece levemente notável por ~2,2s e desaparece suavemente
             var hazeGo = new GameObject("CometFireHazeRibbon");
             hazeGo.transform.SetParent(tailGo.transform, false);
             hazeGo.transform.localPosition = Vector3.zero;
             var hazeTrail = hazeGo.AddComponent<TrailRenderer>();
-            hazeTrail.time = 2.25f;
-            hazeTrail.minVertexDistance = 0.18f;
-            hazeTrail.numCornerVertices = 4;
-            hazeTrail.numCapVertices = 4;
+            hazeTrail.time = 1.85f;
+            hazeTrail.minVertexDistance = 0.16f;
+            hazeTrail.numCornerVertices = 5;
+            hazeTrail.numCapVertices = 3;
             hazeTrail.material = _cometTrailHazeMat ?? _additiveTrailMat ?? _lineMat;
             hazeTrail.shadowCastingMode = ShadowCastingMode.Off;
             hazeTrail.receiveShadows = false;
             hazeTrail.widthCurve = new AnimationCurve(
-                new Keyframe(0.00f, 0.72f),
-                new Keyframe(0.28f, 1.18f),
-                new Keyframe(0.70f, 0.86f),
+                new Keyframe(0.00f, 0.34f),
+                new Keyframe(0.32f, 0.54f),
+                new Keyframe(0.74f, 0.24f),
                 new Keyframe(1.00f, 0.00f));
             var hazeGrad = new Gradient();
             hazeGrad.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1.00f, 0.60f, 0.14f), 0.00f),
-                    new GradientColorKey(new Color(0.94f, 0.30f, 0.05f), 0.34f),
-                    new GradientColorKey(new Color(0.60f, 0.12f, 0.03f), 0.70f),
-                    new GradientColorKey(new Color(0.24f, 0.04f, 0.01f), 1.00f)
+                    new GradientColorKey(new Color(0.24f, 0.72f, 1.00f), 0.00f),
+                    new GradientColorKey(new Color(0.26f, 0.36f, 0.92f), 0.45f),
+                    new GradientColorKey(new Color(0.18f, 0.08f, 0.44f), 1.00f)
                 },
                 new[]
                 {
-                    new GradientAlphaKey(0.32f, 0.00f),
-                    new GradientAlphaKey(0.20f, 0.30f),
-                    new GradientAlphaKey(0.09f, 0.68f),
+                    new GradientAlphaKey(0.28f, 0.00f),
+                    new GradientAlphaKey(0.16f, 0.48f),
                     new GradientAlphaKey(0.00f, 1.00f)
                 });
             hazeTrail.colorGradient = hazeGrad;
 
-            // Camada C: Brasas e poeira incandescente de cometa flutuando suavemente no rastro e apagando
             var sparksGo = new GameObject("CometFireEmbers");
             sparksGo.transform.SetParent(tailGo.transform, false);
             sparksGo.transform.localPosition = Vector3.zero;
             var ps = sparksGo.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.95f, 1.85f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 4.8f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.48f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 1.05f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, 6.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.24f);
             main.maxParticles = 140;
-            main.startColor = new Color(1.00f, 0.76f, 0.26f, 0.90f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.56f, 0.98f, 1.00f, 0.95f),
+                new Color(1.00f, 0.78f, 0.28f, 0.92f));
 
             var emission = ps.emission;
-            emission.rateOverTime = 24f;
-            emission.rateOverDistance = 1.15f;
+            emission.rateOverTime = 48f;
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 18f;
-            shape.radius = 0.22f;
+            shape.angle = 16f;
+            shape.radius = 0.20f;
             shape.rotation = new Vector3(0f, 180f, 0f);
 
             var colOverLife = ps.colorOverLifetime;
@@ -2332,16 +2416,15 @@ namespace PlanetDiscover.Presentation
             sparkGrad.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1.00f, 0.95f, 0.72f), 0.00f),
-                    new GradientColorKey(new Color(1.00f, 0.56f, 0.12f), 0.30f),
-                    new GradientColorKey(new Color(0.84f, 0.18f, 0.04f), 0.72f),
-                    new GradientColorKey(new Color(0.32f, 0.04f, 0.01f), 1.00f)
+                    new GradientColorKey(new Color(0.84f, 1.00f, 1.00f), 0.00f),
+                    new GradientColorKey(new Color(1.00f, 0.78f, 0.28f), 0.34f),
+                    new GradientColorKey(new Color(0.32f, 0.62f, 1.00f), 0.74f),
+                    new GradientColorKey(new Color(0.18f, 0.14f, 0.56f), 1.00f)
                 },
                 new[]
                 {
-                    new GradientAlphaKey(0.88f, 0.00f),
-                    new GradientAlphaKey(0.62f, 0.35f),
-                    new GradientAlphaKey(0.22f, 0.75f),
+                    new GradientAlphaKey(0.92f, 0.00f),
+                    new GradientAlphaKey(0.68f, 0.42f),
                     new GradientAlphaKey(0.00f, 1.00f)
                 });
             colOverLife.color = new ParticleSystem.MinMaxGradient(sparkGrad);
@@ -2350,14 +2433,16 @@ namespace PlanetDiscover.Presentation
             sizeOverLife.enabled = true;
             sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
                 new Keyframe(0.00f, 1.00f),
-                new Keyframe(0.45f, 0.72f),
-                new Keyframe(1.00f, 0.10f)));
+                new Keyframe(0.50f, 0.58f),
+                new Keyframe(1.00f, 0.02f)));
 
             var psr = sparksGo.GetComponent<ParticleSystemRenderer>();
             if (psr != null)
             {
-                psr.renderMode = ParticleSystemRenderMode.Billboard;
-                psr.material = _cometSparkMat ?? _additiveTrailMat ?? _lineMat;
+                psr.renderMode = ParticleSystemRenderMode.Stretch;
+                psr.velocityScale = 0.045f;
+                psr.lengthScale = 2.6f;
+                psr.sharedMaterial = _cometSparkMat ?? _cometTrailCoreMat;
                 psr.shadowCastingMode = ShadowCastingMode.Off;
                 psr.receiveShadows = false;
             }
@@ -2646,27 +2731,129 @@ namespace PlanetDiscover.Presentation
 
         private Transform FindNearestAliveEnemy(Vector3 fromPos, float maxRange)
         {
-            Transform best = null;
+            var g = FindNearestAliveGuard(fromPos, maxRange);
+            return g != null ? g.Root : null;
+        }
+
+        private EnemyGuardShip FindNearestAliveGuard(Vector3 fromPos, float maxRange)
+        {
+            EnemyGuardShip best = null;
             float bestSqr = maxRange * maxRange;
             for (int i = 0; i < _enemyGuards.Count; i++)
             {
                 var g = _enemyGuards[i];
-                if (!g.IsAlive || g.Root == null) continue;
+                if (g == null || !g.IsAlive || g.Root == null) continue;
                 float sqr = (g.Root.position - fromPos).sqrMagnitude;
                 if (sqr < bestSqr)
                 {
                     bestSqr = sqr;
-                    best = g.Root;
+                    best = g;
                 }
             }
             return best;
+        }
+
+        private bool TryResolveMissileTargetKinematics(
+            SpaceLaserBolt bolt,
+            Vector3 curPos,
+            out Vector3 targetPos,
+            out Vector3 targetVel)
+        {
+            // 1. Guarda travado / retarget para guarda vivo mais próximo
+            if (bolt.LockedTarget == null || !bolt.LockedTarget.IsAlive || bolt.LockedTarget.Root == null)
+                bolt.LockedTarget = FindNearestAliveGuard(curPos, 340f);
+            if (bolt.LockedTarget != null && bolt.LockedTarget.IsAlive && bolt.LockedTarget.Root != null)
+            {
+                targetPos = bolt.LockedTarget.Root.position;
+                targetVel = bolt.LockedTarget.Velocity;
+                return true;
+            }
+
+            // 2. Frota hostil Arconte (Ato 1 / Batalhas de Frota)
+            if (_fleetEngine != null)
+            {
+                var agents = _fleetEngine.CurrentAgents;
+                int count = _fleetEngine.AgentCount;
+                int idx = bolt.LockedFleetHostileIndex;
+                if (idx >= 0 && idx < count && agents[idx].Alive != 0 && agents[idx].Faction == SpaceFleetFaction.HostileArchon)
+                {
+                    var a = agents[idx];
+                    targetPos = SpaceOriginOffset + new Vector3(a.Position.X, a.Position.Y, a.Position.Z);
+                    targetVel = new Vector3(a.Velocity.X, a.Velocity.Y, a.Velocity.Z);
+                    return true;
+                }
+
+                float bestSqr = 460f * 460f;
+                int bestIdx = -1;
+                Vector3 bestPos = Vector3.zero;
+                Vector3 bestVel = Vector3.zero;
+                for (int k = 0; k < count; k++)
+                {
+                    if (agents[k].Alive == 0 || agents[k].Faction != SpaceFleetFaction.HostileArchon) continue;
+                    Vector3 wp = SpaceOriginOffset + new Vector3(agents[k].Position.X, agents[k].Position.Y, agents[k].Position.Z);
+                    float sqr = (wp - curPos).sqrMagnitude;
+                    if (sqr < bestSqr)
+                    {
+                        bestSqr = sqr;
+                        bestIdx = k;
+                        bestPos = wp;
+                        bestVel = new Vector3(agents[k].Velocity.X, agents[k].Velocity.Y, agents[k].Velocity.Z);
+                    }
+                }
+                if (bestIdx >= 0)
+                {
+                    bolt.LockedFleetHostileIndex = bestIdx;
+                    targetPos = bestPos;
+                    targetVel = bestVel;
+                    return true;
+                }
+            }
+
+            targetPos = Vector3.zero;
+            targetVel = Vector3.zero;
+            return false;
+        }
+
+        private void SpawnMissileImpactVfxAndSplash(Vector3 hitPos, float baseDamage, bool isCrit, EnemyGuardShip directGuard)
+        {
+            CombatState.SetSkillPhase(MothershipSkillId.MissileSalvo, 5, 2.4f);
+            SpawnSpaceExplosion(hitPos, scale: 1.22f, isBossExplosion: false);
+            SpawnSpaceShockwaveRing(hitPos, Quaternion.Euler(35f, 20f, 0f),
+                new Color(0.28f, 0.92f, 1.00f), 0.7f, 15.5f, 0.42f);
+            SpawnSpaceShockwaveRing(hitPos, Quaternion.Euler(-45f, 110f, 0f),
+                isCrit ? new Color(1.00f, 0.84f, 0.28f) : new Color(0.56f, 0.36f, 1.00f), 0.9f, 12.5f, 0.36f);
+            SchedulePhaseFx(0.06f, () => CombatState.SetSkillPhase(MothershipSkillId.MissileSalvo, 6, 2.2f));
+
+            // Dano em área (Splash AoE radial = 14m, 55% do dano base) sem recursão
+            const float splashRadius = 14f;
+            float splashDmg = baseDamage * 0.55f;
+            float splashSqr = splashRadius * splashRadius;
+            for (int e = _enemyGuards.Count - 1; e >= 0; e--)
+            {
+                var other = _enemyGuards[e];
+                if (other == null || other == directGuard || !other.IsAlive || other.Root == null) continue;
+                float distSqr = (other.Root.position - hitPos).sqrMagnitude;
+                if (distSqr <= splashSqr)
+                {
+                    float falloff = Mathf.Lerp(1.0f, 0.55f, Mathf.Sqrt(distSqr) / splashRadius);
+                    var splashBolt = new SpaceLaserBolt
+                    {
+                        Damage = splashDmg * falloff,
+                        IsCrit = false,
+                        IsHomingMissile = false,
+                        FromPlayer = true
+                    };
+                    ApplyDamageToEnemyGuard(other, splashBolt, other.Root.position);
+                }
+            }
+            ApplyAreaDamageToHostileFleetAgents(hitPos, 18f, splashDmg);
         }
 
         private void TickActiveLasers(float dt)
         {
             Vector3 playerPos = _shipRoot != null ? _shipRoot.transform.position : Vector3.zero;
 
-            // Limpeza gradual das caudas de cometa destacadas após impacto ou fim de voo
+            // Limpeza gradual das caudas de plasma destacadas após impacto ou fim de voo
             for (int c = _lingeringCometTails.Count - 1; c >= 0; c--)
             {
                 var tail = _lingeringCometTails[c];
@@ -2682,6 +2869,7 @@ namespace PlanetDiscover.Presentation
             {
                 var bolt = _activeLasers[i];
                 bolt.LifeRemaining -= dt;
+                bolt.Age += dt;
                 if (bolt.Go == null || bolt.LifeRemaining <= 0f)
                 {
                     ReleaseBoltWithCometTail(bolt);
@@ -2689,38 +2877,109 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
 
-                // Mísseis teleguiados voam mais cadenciados (68 -> 84 -> 112 m/s) com rotação axial, PointLight oscilante (1.8..2.6) e arco suave de cometa
+                // =========================================================================
+                // MÍSSIL TELEGUIADO 3 FASES (Ace Combat / Macross Itano Circus):
+                // Fase 1 (0.00 -> 0.24s): Ejeção a frio lateral + abertura do leque
+                // Fase 2 (0.24s -> dist 32m): Ignição Mach + PN Lead-Pursuit + weave espiral
+                // Fase 3 (dist < 32m): Quebra sônica + mergulho terminal 155 m/s + AoE 14m
+                // =========================================================================
                 if (bolt.IsHomingMissile && bolt.FromPlayer)
                 {
-                    if (bolt.SpinVisualRoot != null)
-                        bolt.SpinVisualRoot.Rotate(0f, 0f, 220f * dt, Space.Self);
-                    if (bolt.NozzleLight != null)
-                        bolt.NozzleLight.intensity = 2.2f + Mathf.Sin(Time.time * 48f + Unity67IdCompat.LegacyInstanceId(bolt.Go) * 0.13f) * 0.40f;
+                    float curSpeed = bolt.Velocity.magnitude;
+                    Vector3 curDir = curSpeed > 0.01f ? (bolt.Velocity / curSpeed) : bolt.Go.transform.forward;
+                    float idSeed = Unity67IdCompat.LegacyInstanceId(bolt.Go) * 0.13f;
 
-                    Transform target = (bolt.LockedTarget != null && bolt.LockedTarget.IsAlive && bolt.LockedTarget.Root != null)
-                        ? bolt.LockedTarget.Root
-                        : FindNearestAliveEnemy(bolt.Go.transform.position, 280f);
-                    if (target != null)
+                    if (bolt.Age < 0.24f)
                     {
-                        float dist = Vector3.Distance(bolt.Go.transform.position, target.position);
-                        if (!bolt.TerminalTriggered && dist < 26f)
+                        // FASE 1: Cold-launch coast para longe do casco da nave antes da ignição
+                        if (bolt.SpinVisualRoot != null)
+                            bolt.SpinVisualRoot.Rotate(0f, 0f, 140f * dt, Space.Self);
+                        if (bolt.NozzleLight != null)
                         {
-                            bolt.TerminalTriggered = true;
-                            CombatState.SetSkillPhase(MothershipSkillId.MissileSalvo, 4, 2.2f);
-                            SpawnSpaceShockwaveRing(bolt.Go.transform.position, bolt.Go.transform.rotation,
-                                new Color(1.00f, 0.72f, 0.18f), 0.35f, 2.4f, 0.22f);
+                            bolt.NozzleLight.color = new Color(0.42f, 0.94f, 1.00f);
+                            bolt.NozzleLight.intensity = Mathf.Clamp(2.02f + Mathf.Sin(Time.time * 36f + idSeed) * 0.18f, 1.80f, 2.55f);
                         }
-                        float targetSpeed = bolt.TerminalTriggered ? 112f : 84f;
-                        float speed = Mathf.MoveTowards(bolt.Velocity.magnitude, targetSpeed, dt * 36f);
-                        Vector3 desiredDir = (target.position - bolt.Go.transform.position).normalized;
-                        Vector3 curDir = Vector3.Slerp(bolt.Velocity.normalized, desiredDir, Mathf.Clamp01(dt * 4.4f));
-                        bolt.Velocity = curDir * speed;
-                        bolt.Go.transform.rotation = Quaternion.LookRotation(curDir, Vector3.up);
+                        float coastSpeed = Mathf.MoveTowards(curSpeed, 50f, dt * 36f);
+                        bolt.Velocity = curDir * coastSpeed;
                     }
                     else
                     {
-                        float cruise = Mathf.MoveTowards(bolt.Velocity.magnitude, 80f, dt * 20f);
-                        bolt.Velocity = bolt.Velocity.normalized * cruise;
+                        // Disparo único da Ignição Principal (shockwave ciano + clarão branco-dourado)
+                        if (!bolt.IgnitionDone)
+                        {
+                            bolt.IgnitionDone = true;
+                            CombatState.SetSkillPhase(MothershipSkillId.MissileSalvo, 3, 2.2f);
+                            SpawnStarFlash(bolt.Go.transform.position - curDir * 1.4f, new Color(0.48f, 0.96f, 1.00f), 2.8f, 0.18f, lightIntensity: 3.6f);
+                            SpawnSpaceShockwaveRing(bolt.Go.transform.position - curDir * 1.5f, bolt.Go.transform.rotation,
+                                new Color(0.38f, 0.92f, 1.00f), 0.35f, 3.8f, 0.26f);
+                        }
+
+                        bool hasTarget = TryResolveMissileTargetKinematics(bolt, bolt.Go.transform.position, out Vector3 targetPos, out Vector3 targetVel);
+                        if (hasTarget)
+                        {
+                            Vector3 toTarget = targetPos - bolt.Go.transform.position;
+                            float dist = toTarget.magnitude;
+
+                            if (!bolt.TerminalTriggered && dist < 32f)
+                            {
+                                bolt.TerminalTriggered = true;
+                                CombatState.SetSkillPhase(MothershipSkillId.MissileSalvo, 4, 2.2f);
+                                SpawnSpaceShockwaveRing(bolt.Go.transform.position, bolt.Go.transform.rotation,
+                                    new Color(1.00f, 0.80f, 0.28f), 0.40f, 4.2f, 0.24f);
+                            }
+
+                            // True Proportional Navigation (Lead-Pursuit preditivo)
+                            float tGo = Mathf.Clamp(dist / Mathf.Max(45f, curSpeed), 0f, 1.4f);
+                            Vector3 aimPoint = targetPos + targetVel * (tGo * 0.72f);
+                            Vector3 aimDir = (aimPoint - bolt.Go.transform.position).sqrMagnitude > 0.01f
+                                ? (aimPoint - bolt.Go.transform.position).normalized
+                                : toTarget.normalized;
+
+                            // Weave espiral suave por míssil que zera completamente no mergulho terminal (dist < 32m)
+                            float weaveFade = bolt.TerminalTriggered ? 0f : Mathf.Clamp01((dist - 32f) / 50f);
+                            if (weaveFade > 0.01f)
+                            {
+                                Vector3 perpRight = Vector3.Cross(Vector3.up, aimDir);
+                                if (perpRight.sqrMagnitude < 0.01f) perpRight = bolt.LaunchRight;
+                                else perpRight.Normalize();
+                                Vector3 perpUp = Vector3.Cross(aimDir, perpRight).normalized;
+
+                                float omega = bolt.Age * 7.2f + bolt.WeavePhase;
+                                float lat = Mathf.Sin(omega) * bolt.WeaveSign * bolt.WeaveAmp * weaveFade;
+                                float vert = Mathf.Cos(omega * 0.82f) * bolt.WeaveAmp * 0.55f * weaveFade;
+                                aimDir = (aimDir + perpRight * lat + perpUp * vert).normalized;
+                            }
+
+                            float targetSpeed = bolt.TerminalTriggered ? 155f : 118f;
+                            float accelRate = bolt.TerminalTriggered ? 130f : 86f;
+                            float speed = Mathf.MoveTowards(curSpeed, targetSpeed, dt * accelRate);
+                            float turnRate = bolt.TerminalTriggered ? 11.5f : 6.4f;
+                            Vector3 newDir = Vector3.Slerp(curDir, aimDir, Mathf.Clamp01(dt * turnRate)).normalized;
+
+                            // Inclinação lateral (bank/roll) cinematográfica nas curvas
+                            float bankAngle = Mathf.Clamp(Vector3.Dot(Vector3.Cross(curDir, newDir), Vector3.up) * 1400f, -52f, 52f);
+                            bolt.Velocity = newDir * speed;
+                            bolt.Go.transform.rotation = Quaternion.LookRotation(newDir, Vector3.up) * Quaternion.Euler(0f, 0f, bankAngle);
+
+                            if (bolt.SpinVisualRoot != null)
+                                bolt.SpinVisualRoot.Rotate(0f, 0f, (bolt.TerminalTriggered ? 420f : 260f) * dt, Space.Self);
+                            if (bolt.NozzleLight != null)
+                            {
+                                bolt.NozzleLight.color = bolt.TerminalTriggered
+                                    ? new Color(1.00f, 0.82f, 0.36f)
+                                    : new Color(0.56f, 0.92f, 1.00f);
+                                bolt.NozzleLight.intensity = Mathf.Clamp(
+                                    (bolt.TerminalTriggered ? 2.34f : 2.18f) + Mathf.Sin(Time.time * 58f + idSeed) * 0.24f,
+                                    1.80f, 2.60f);
+                            }
+                        }
+                        else
+                        {
+                            float cruise = Mathf.MoveTowards(curSpeed, 108f, dt * 55f);
+                            bolt.Velocity = curDir * cruise;
+                            if (bolt.SpinVisualRoot != null)
+                                bolt.SpinVisualRoot.Rotate(0f, 0f, 220f * dt, Space.Self);
+                        }
                     }
                 }
 
@@ -2734,7 +2993,7 @@ namespace PlanetDiscover.Presentation
                     {
                         var guard = _enemyGuards[g];
                         if (!guard.IsAlive || guard.Root == null) continue;
-                        float rad = (guard.IsBoss ? 6.4f : 3.9f) + (bolt.IsHomingMissile ? 1.5f : 0f);
+                        float rad = (guard.IsBoss ? 6.4f : 3.9f) + (bolt.IsHomingMissile ? 1.8f : 0f);
                         if ((guard.Root.position - pos).sqrMagnitude <= rad * rad)
                         {
                             ApplyDamageToEnemyGuard(guard, bolt, pos);
@@ -2744,7 +3003,11 @@ namespace PlanetDiscover.Presentation
                     }
 
                     if (!hit)
+                    {
                         hit = TryHitHostileFleetWithPlayerBolt(pos, bolt.Damage);
+                        if (hit && bolt.IsHomingMissile)
+                            SpawnMissileImpactVfxAndSplash(pos, bolt.Damage, bolt.IsCrit, directGuard: null);
+                    }
 
                     if (hit)
                     {
@@ -2821,12 +3084,10 @@ namespace PlanetDiscover.Presentation
             if (remaining > 0f)
                 guard.Hp -= remaining;
 
-            // Fases 5 & 6 (Laser) ou 6 & 7 (Míssil): Impacto / Detonação Termobárica + Estilhaços
+            // Fases 5 & 6 (Laser) ou 6 & 7 (Míssil + Splash AoE radial 14m)
             if (bolt.IsHomingMissile)
             {
-                CombatState.SetSkillPhase(MothershipSkillId.MissileSalvo, 5, 2.4f);
-                SpawnSpaceExplosion(hitPos, scale: 1.05f, isBossExplosion: false);
-                SchedulePhaseFx(0.06f, () => CombatState.SetSkillPhase(MothershipSkillId.MissileSalvo, 6, 2.2f));
+                SpawnMissileImpactVfxAndSplash(hitPos, bolt.Damage, bolt.IsCrit, guard);
             }
             else
             {
@@ -3143,10 +3404,11 @@ namespace PlanetDiscover.Presentation
             var pr = go.GetComponent<ParticleSystemRenderer>();
             if (pr != null)
             {
-                pr.sharedMaterial = SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+                if (_cometSparkMat == null) EnsureSculptedMissileAssets();
+                pr.sharedMaterial = _cometSparkMat ?? SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
                 pr.renderMode = ParticleSystemRenderMode.Stretch;
-                pr.velocityScale = 0.07f;
-                pr.lengthScale = 2.2f;
+                pr.velocityScale = 0.055f;
+                pr.lengthScale = 2.6f;
                 pr.shadowCastingMode = ShadowCastingMode.Off;
                 pr.receiveShadows = false;
             }

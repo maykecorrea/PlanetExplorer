@@ -16,9 +16,11 @@ namespace PlanetDiscover.Presentation.UI
     {
         private static SkillStageLegendaryHudOverlay _instance;
         private UIDocument _uiDoc;
+        private PanelSettings _ownedPanelSettings;
         private VisualElement _root;
         private VisualElement _bannerCard;
         private VisualElement _emblemRing;
+        private VisualElement _skillIcon;
         private VisualElement _crownBadge;
         private VisualElement _edgeFractureLayer;
         private Label _modeTagLabel;
@@ -29,12 +31,23 @@ namespace PlanetDiscover.Presentation.UI
 
         private Texture2D _frameTex;
         private Texture2D _ringTex;
-        private Texture2D _flowTex;
         private Texture2D _crownTex;
+        private string _lastSkillIconId;
         private float _ringAngleDeg;
         private bool _lastWasLegendary;
         private float _edgePulse;
         private ActiveSkillStageSnapshot _renderSnap;
+
+        private const float BannerWidthPx = 500f;
+        private const float BannerHeightPx = 93f;
+        private const float SocketCenterX = 84f;   // 241 / 1440 * 500
+        private const float SocketCenterY = 46.5f; // 134 / 268 * 93
+
+        public static float ComputeBannerTopPx(bool targetHeaderVisible, float targetHeaderBottomY)
+        {
+            if (!targetHeaderVisible) return 18f;
+            return Mathf.Max(92f, targetHeaderBottomY + 8f);
+        }
 
         public static SkillStageLegendaryHudOverlay EnsureMounted(Transform parentHint = null)
         {
@@ -62,7 +75,6 @@ namespace PlanetDiscover.Presentation.UI
             _instance = this;
             _frameTex = Resources.Load<Texture2D>(SkillCinematicsAndUxCatalog.HudFrameResourcePath);
             _ringTex = Resources.Load<Texture2D>(SkillCinematicsAndUxCatalog.HudEmblemRingResourcePath);
-            _flowTex = Resources.Load<Texture2D>(SkillCinematicsAndUxCatalog.CombatFlowFrameResourcePath);
             _crownTex = Resources.Load<Texture2D>(SkillAscensionConstants.CrownIconResourcePath);
             BuildUi();
         }
@@ -70,16 +82,43 @@ namespace PlanetDiscover.Presentation.UI
         private void OnDestroy()
         {
             if (_instance == this) _instance = null;
+            if (_ownedPanelSettings != null)
+            {
+                if (Application.isPlaying) Destroy(_ownedPanelSettings);
+                else DestroyImmediate(_ownedPanelSettings);
+                _ownedPanelSettings = null;
+            }
+        }
+
+        private PanelSettings AcquirePanelSettings()
+        {
+            if (_ownedPanelSettings != null) return _ownedPanelSettings;
+            var sharedPs = Resources.Load<PanelSettings>("UI/RuntimePanelSettings");
+            if (sharedPs == null)
+            {
+                var found = Resources.FindObjectsOfTypeAll<PanelSettings>();
+                if (found != null && found.Length > 0) sharedPs = found[0];
+            }
+            _ownedPanelSettings = sharedPs != null
+                ? Instantiate(sharedPs)
+                : ScriptableObject.CreateInstance<PanelSettings>();
+            _ownedPanelSettings.name = "SkillStageLegendaryHud_PanelSettings";
+            if (_ownedPanelSettings.themeStyleSheet == null)
+            {
+                var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                if (defaultTheme != null) _ownedPanelSettings.themeStyleSheet = defaultTheme;
+            }
+            _ownedPanelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            _ownedPanelSettings.referenceResolution = new Vector2Int(1920, 1080);
+            _ownedPanelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            _ownedPanelSettings.match = 0.5f;
+            _ownedPanelSettings.sortingOrder = 190;
+            return _ownedPanelSettings;
         }
 
         private void BuildUi()
         {
-            var panelSettings = Resources.Load<PanelSettings>("UI/PlanetDiscoverPanelSettings");
-            if (panelSettings == null)
-            {
-                var found = Resources.FindObjectsOfTypeAll<PanelSettings>();
-                if (found != null && found.Length > 0) panelSettings = found[0];
-            }
+            var panelSettings = AcquirePanelSettings();
             if (panelSettings == null) return;
 
             _uiDoc = gameObject.GetComponent<UIDocument>() ?? gameObject.AddComponent<UIDocument>();
@@ -103,45 +142,48 @@ namespace PlanetDiscover.Presentation.UI
             _edgeFractureLayer.generateVisualContent += DrawLegendaryEdgeFracture;
             _root.Add(_edgeFractureLayer);
 
-            // Banner elegante no topo-centro abaixo da borda segura
+            // Moldura PNG chanfrada real (1440x268 -> 500x93, proporção 1:1) SEM borda retangular externa
             _bannerCard = new VisualElement { name = "skill_stage_hud_banner" };
             _bannerCard.pickingMode = PickingMode.Ignore;
             _bannerCard.style.position = Position.Absolute;
-            _bannerCard.style.top = 66;
-            _bannerCard.style.alignSelf = Align.Center;
+            _bannerCard.style.top = ComputeBannerTopPx(CombatTargetHeaderHud.AnyHeaderVisible, CombatTargetHeaderHud.ActiveHeaderBottomReferenceY);
             _bannerCard.style.left = Length.Percent(50);
             _bannerCard.style.translate = new Translate(Length.Percent(-50), 0);
-            _bannerCard.style.minWidth = 340;
-            _bannerCard.style.maxWidth = 540;
-            _bannerCard.style.paddingLeft = 18;
-            _bannerCard.style.paddingRight = 22;
-            _bannerCard.style.paddingTop = 10;
-            _bannerCard.style.paddingBottom = 10;
-            _bannerCard.style.flexDirection = FlexDirection.Row;
-            _bannerCard.style.alignItems = Align.Center;
-            _bannerCard.style.backgroundColor = new Color(0.03f, 0.05f, 0.11f, 0.84f);
-            _bannerCard.style.borderTopWidth = 1.5f;
-            _bannerCard.style.borderBottomWidth = 1.5f;
-            _bannerCard.style.borderLeftWidth = 1.5f;
-            _bannerCard.style.borderRightWidth = 1.5f;
-            _bannerCard.style.borderTopLeftRadius = 10;
-            _bannerCard.style.borderTopRightRadius = 10;
-            _bannerCard.style.borderBottomLeftRadius = 10;
-            _bannerCard.style.borderBottomRightRadius = 10;
+            _bannerCard.style.width = BannerWidthPx;
+            _bannerCard.style.height = BannerHeightPx;
+            _bannerCard.style.backgroundColor = _frameTex != null ? Color.clear : new Color(0.03f, 0.05f, 0.11f, 0.86f);
+            _bannerCard.style.borderTopWidth = 0;
+            _bannerCard.style.borderBottomWidth = 0;
+            _bannerCard.style.borderLeftWidth = 0;
+            _bannerCard.style.borderRightWidth = 0;
             _bannerCard.style.display = DisplayStyle.None;
             if (_frameTex != null)
             {
                 _bannerCard.style.backgroundImage = new StyleBackground(_frameTex);
+                _bannerCard.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
             }
 
-            // Anel giratório + Coroa de Ascensão PNG
+            // Encaixe circular exato à esquerda da moldura: ícone real da skill PNG + anel giratório (ou coroa no Modo Lendário)
             var iconWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            iconWrap.style.position = Position.Absolute;
             iconWrap.style.width = 48;
             iconWrap.style.height = 48;
-            iconWrap.style.marginRight = 12;
-            iconWrap.style.flexShrink = 0;
+            iconWrap.style.left = SocketCenterX - 24f;
+            iconWrap.style.top = SocketCenterY - 24f;
             iconWrap.style.alignItems = Align.Center;
             iconWrap.style.justifyContent = Justify.Center;
+
+            _skillIcon = new VisualElement { name = "skill_stage_icon", pickingMode = PickingMode.Ignore };
+            _skillIcon.style.position = Position.Absolute;
+            _skillIcon.style.width = 36;
+            _skillIcon.style.height = 36;
+            _skillIcon.style.borderTopLeftRadius = 18;
+            _skillIcon.style.borderTopRightRadius = 18;
+            _skillIcon.style.borderBottomLeftRadius = 18;
+            _skillIcon.style.borderBottomRightRadius = 18;
+            _skillIcon.style.overflow = Overflow.Hidden;
+            _skillIcon.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
+            iconWrap.Add(_skillIcon);
 
             _emblemRing = new VisualElement { pickingMode = PickingMode.Ignore };
             _emblemRing.style.position = Position.Absolute;
@@ -160,30 +202,44 @@ namespace PlanetDiscover.Presentation.UI
             iconWrap.Add(_crownBadge);
             _bannerCard.Add(iconWrap);
 
-            // Coluna de texto + barra de progresso de estágio
+            // Coluna de texto + barra de progresso alinhada à cavidade escura interna (334..1257 / 1440 * 500)
             var textCol = new VisualElement { pickingMode = PickingMode.Ignore };
-            textCol.style.flexGrow = 1;
+            textCol.style.position = Position.Absolute;
+            textCol.style.left = 122;
+            textCol.style.right = 70;
+            textCol.style.top = 12;
+            textCol.style.bottom = 14;
             textCol.style.flexDirection = FlexDirection.Column;
+            textCol.style.justifyContent = Justify.Center;
 
             _modeTagLabel = new Label { pickingMode = PickingMode.Ignore };
             _modeTagLabel.style.fontSize = 10;
             _modeTagLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             _modeTagLabel.style.color = new Color(1f, 0.85f, 0.42f);
-            _modeTagLabel.style.letterSpacing = 1.4f;
-            _modeTagLabel.style.marginBottom = 1;
+            _modeTagLabel.style.letterSpacing = 1.2f;
+            _modeTagLabel.style.marginBottom = 0;
+            _modeTagLabel.style.overflow = Overflow.Hidden;
+            _modeTagLabel.style.textOverflow = TextOverflow.Ellipsis;
+            _modeTagLabel.style.whiteSpace = WhiteSpace.NoWrap;
             textCol.Add(_modeTagLabel);
 
             _titleLabel = new Label { pickingMode = PickingMode.Ignore };
-            _titleLabel.style.fontSize = 16;
+            _titleLabel.style.fontSize = 15;
             _titleLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             _titleLabel.style.color = Color.white;
             _titleLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            _titleLabel.style.overflow = Overflow.Hidden;
+            _titleLabel.style.textOverflow = TextOverflow.Ellipsis;
+            _titleLabel.style.marginTop = -1;
             textCol.Add(_titleLabel);
 
             _stageLabel = new Label { pickingMode = PickingMode.Ignore };
             _stageLabel.style.fontSize = 11;
             _stageLabel.style.color = new Color(0.76f, 0.90f, 1f);
             _stageLabel.style.marginBottom = 4;
+            _stageLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            _stageLabel.style.overflow = Overflow.Hidden;
+            _stageLabel.style.textOverflow = TextOverflow.Ellipsis;
             textCol.Add(_stageLabel);
 
             _progressTrack = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -192,7 +248,7 @@ namespace PlanetDiscover.Presentation.UI
             _progressTrack.style.borderTopRightRadius = 3;
             _progressTrack.style.borderBottomLeftRadius = 3;
             _progressTrack.style.borderBottomRightRadius = 3;
-            _progressTrack.style.backgroundColor = new Color(0.08f, 0.14f, 0.24f, 0.9f);
+            _progressTrack.style.backgroundColor = new Color(0.06f, 0.11f, 0.20f, 0.92f);
             _progressTrack.style.overflow = Overflow.Hidden;
 
             _progressFill = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -236,26 +292,35 @@ namespace PlanetDiscover.Presentation.UI
 
             _bannerCard.style.display = DisplayStyle.Flex;
             _bannerCard.style.opacity = fade;
+            _bannerCard.style.top = ComputeBannerTopPx(
+                CombatTargetHeaderHud.AnyHeaderVisible,
+                CombatTargetHeaderHud.ActiveHeaderBottomReferenceY);
 
             Color accent = leg
                 ? ParseColor(snap.AccentColorHex, new Color(1f, 0.84f, 0.36f))
                 : snap.PrimaryColor;
             Color secondary = snap.SecondaryColor;
 
-            _bannerCard.style.borderTopColor = accent;
-            _bannerCard.style.borderBottomColor = accent;
-            _bannerCard.style.borderLeftColor = secondary;
-            _bannerCard.style.borderRightColor = secondary;
-
             if (leg != _lastWasLegendary)
             {
                 _lastWasLegendary = leg;
-                if (leg && _flowTex != null)
-                    _bannerCard.style.backgroundImage = new StyleBackground(_flowTex);
-                else if (_frameTex != null)
-                    _bannerCard.style.backgroundImage = new StyleBackground(_frameTex);
+                if (_frameTex != null)
+                {
+                    _bannerCard.style.unityBackgroundImageTintColor = leg
+                        ? new Color(1.18f, 1.02f, 0.72f, 1f)
+                        : Color.white;
+                }
             }
 
+            string skillId = snap.Profile.SkillId;
+            if (!string.Equals(_lastSkillIconId, skillId, StringComparison.Ordinal))
+            {
+                _lastSkillIconId = skillId;
+                var iconTex = CombatSkillIconResolver.Resolve(skillId);
+                _skillIcon.style.backgroundImage = iconTex != null ? new StyleBackground(iconTex) : StyleKeyword.None;
+            }
+
+            _skillIcon.style.display = leg ? DisplayStyle.None : DisplayStyle.Flex;
             _crownBadge.style.display = leg ? DisplayStyle.Flex : DisplayStyle.None;
             _ringAngleDeg = (_ringAngleDeg + (leg ? 135f : 68f) * dt) % 360f;
             _emblemRing.style.rotate = new Rotate(new Angle(_ringAngleDeg, AngleUnit.Degree));

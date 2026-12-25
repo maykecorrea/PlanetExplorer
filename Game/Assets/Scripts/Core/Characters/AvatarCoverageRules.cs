@@ -500,12 +500,14 @@ namespace PlanetDiscover.Core.Characters
         {
             var raw = AvatarCoverageRules.GetShaderCoveredZones(mountedMask);
 
-            // Mantém a segunda pele tática escura (#101218) no tronco interno (X) e nas pernas cobertas (Z)
-            // para que pele nua NUNCA vaze em dobras/axilas/coxas/canelas; com shoulderPaint (W) = 0, o shader
-            // PD_ModularBodyPBR decodifica torsoZone = saturate(2*R - 1), isolando o tronco interno sem manchar o deltoide!
-            float torsoPaint = raw.X;
+            // Suprime o vazamento de pintura preta fosca (#101218) por vértice no tronco/clavícula/pescoço/deltoide
+            // quando a armadura 3D conformal já possui casca fechada e ajuste anatômico de 8-18 mm
+            // (o vertex color R nos avatares chega a 0.81..1.00 até a clavícula, pintando faixa preta serrilhada!).
+            float torsoPaint = hasConformalClosedArmor ? 0f : raw.X;
             float shoulderPaint = hasConformalClosedArmor ? 0f : raw.W;
-            float legsPaint = raw.Z;
+
+            // Suprime também o serrilhado preto na cintura/tornozelo quando calça conformal fechada está montada
+            float legsPaint = hasConformalClosedPants ? 0f : raw.Z;
 
             // Braços só escurecem se houver manga explícita montada no slot Arm/Forearm
             float armsPaint = raw.Y;

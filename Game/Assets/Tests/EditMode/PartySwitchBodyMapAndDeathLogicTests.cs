@@ -275,5 +275,89 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(PartyLeaderSwitchRules.IsUnitInRoster(kaelPermanent.UnitId, new List<CombatUnitState> { orion, valerius }, reserve));
             Assert.IsFalse(PartyLeaderSwitchRules.IsUnitInRoster("party_removed", new List<CombatUnitState> { orion, valerius }, reserve));
         }
+
+        [Test]
+        public void ResolveUnitIsFemale_RespectsCanonicalAllyAndAvatarPreset_OverSessionFallback()
+        {
+            var kael = new CombatUnitState
+            {
+                UnitId = AvatarCustomizationData.CanonicalAllyUnitIdKael,
+                Name = "Kael",
+                IsCanonicalAlly = true,
+                BodyPresetId = ""
+            };
+            var aelira = new CombatUnitState
+            {
+                UnitId = AvatarCustomizationData.CanonicalAllyUnitIdAelira,
+                Name = "Aelira",
+                IsCanonicalAlly = true,
+                BodyPresetId = ""
+            };
+            var avatarMale = new CombatUnitState
+            {
+                UnitId = AvatarCustomizationData.AvatarLeaderUnitId,
+                Name = "Orion",
+                BodyPresetId = "M03"
+            };
+            var avatarFemale = new CombatUnitState
+            {
+                UnitId = AvatarCustomizationData.AvatarLeaderUnitId,
+                Name = "Aurelia",
+                BodyPresetId = "F02"
+            };
+            var legacyKael = new CombatUnitState
+            {
+                UnitId = "hero_lead",
+                Name = "Kael",
+                BodyPresetId = ""
+            };
+
+            Assert.IsFalse(PartyLeaderSwitchRules.ResolveUnitIsFemale(kael, fallbackHeroIsFemale: true), "Kael canônico em sessão feminina continua masculino (HERDEIRO DE ANU).");
+            Assert.IsTrue(PartyLeaderSwitchRules.ResolveUnitIsFemale(aelira, fallbackHeroIsFemale: false), "Aelira canônica em sessão masculina continua feminina (HERDEIRA DE ANU).");
+            Assert.IsFalse(PartyLeaderSwitchRules.ResolveUnitIsFemale(avatarMale, fallbackHeroIsFemale: true));
+            Assert.IsTrue(PartyLeaderSwitchRules.ResolveUnitIsFemale(avatarFemale, fallbackHeroIsFemale: false));
+            Assert.IsFalse(PartyLeaderSwitchRules.ResolveUnitIsFemale(legacyKael, fallbackHeroIsFemale: true));
+            Assert.IsTrue(PartyLeaderSwitchRules.ResolveUnitIsFemale(null, fallbackHeroIsFemale: true));
+            Assert.IsFalse(PartyLeaderSwitchRules.ResolveUnitIsFemale(null, fallbackHeroIsFemale: false));
+        }
+
+        [Test]
+        public void CanCompleteControlledSwap_RejectsSilentMismatchWhenBodyMapActive()
+        {
+            Assert.IsFalse(
+                PlanetDiscover.Presentation.Party.PartyBodySwapRules.CanCompleteControlledSwap(
+                    bodiesAlreadyRotated: false,
+                    hasBodyMap: true,
+                    heroBodyIsNewLeader: false,
+                    partnerBodyIsNewLeader: false,
+                    extraBodyIsNewLeader: false),
+                "Com mapa de corpos ativo, não deve trocar a HUD se nenhum corpo 3D pertencer ao novo líder.");
+            Assert.IsTrue(
+                PlanetDiscover.Presentation.Party.PartyBodySwapRules.CanCompleteControlledSwap(false, true, true, false, false));
+            Assert.IsTrue(
+                PlanetDiscover.Presentation.Party.PartyBodySwapRules.CanCompleteControlledSwap(false, true, false, true, false));
+            Assert.IsTrue(
+                PlanetDiscover.Presentation.Party.PartyBodySwapRules.CanCompleteControlledSwap(false, true, false, false, true));
+            Assert.IsTrue(
+                PlanetDiscover.Presentation.Party.PartyBodySwapRules.CanCompleteControlledSwap(true, true, false, false, false));
+            Assert.IsTrue(
+                PlanetDiscover.Presentation.Party.PartyBodySwapRules.CanCompleteControlledSwap(false, false, false, false, false));
+        }
+
+        [Test]
+        public void ZeroGDreadlockPhysics_SafeTanh_NeverProducesNaNOrInfinity()
+        {
+            float[] inputs = { float.NaN, float.NegativeInfinity, -1000f, -50f, -10f, -1f, 0f, 1f, 10f, 43.22f, 50f, 1000f, float.PositiveInfinity };
+            for (int i = 0; i < inputs.Length; i++)
+            {
+                float y = PlanetDiscover.Presentation.ZeroGDreadlockPhysics.SafeTanh(inputs[i]);
+                Assert.IsFalse(float.IsNaN(y), $"SafeTanh({inputs[i]}) retornou NaN");
+                Assert.IsFalse(float.IsInfinity(y), $"SafeTanh({inputs[i]}) retornou Infinity");
+                Assert.That(y, Is.InRange(-1f, 1f));
+            }
+            Assert.AreEqual(0f, PlanetDiscover.Presentation.ZeroGDreadlockPhysics.SafeTanh(0f), 1e-5f);
+            Assert.AreEqual(1f, PlanetDiscover.Presentation.ZeroGDreadlockPhysics.SafeTanh(43.22f), 1e-5f);
+            Assert.AreEqual(-1f, PlanetDiscover.Presentation.ZeroGDreadlockPhysics.SafeTanh(-43.22f), 1e-5f);
+        }
     }
 }

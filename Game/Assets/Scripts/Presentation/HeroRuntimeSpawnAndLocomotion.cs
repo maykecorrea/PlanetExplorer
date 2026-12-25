@@ -717,13 +717,97 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public static void ScaleUprightToTargetHeight(Transform root, float targetHeightMeters)
         {
-            if (root == null || targetHeightMeters <= 0.05f) return;
+            if (root == null || float.IsNaN(targetHeightMeters) || float.IsInfinity(targetHeightMeters) || targetHeightMeters <= 0.05f) return;
             if (!TryComputeCharacterBounds(root, out Bounds b)) return;
-            if (b.size.y > 0.05f)
+            if (float.IsNaN(b.size.y) || float.IsInfinity(b.size.y) || b.size.y <= 0.05f) return;
+            float factor = Mathf.Clamp(targetHeightMeters / b.size.y, 0.01f, 100f);
+            Vector3 nextScale = root.localScale * factor;
+            if (float.IsNaN(nextScale.x) || float.IsNaN(nextScale.y) || float.IsNaN(nextScale.z)
+                || float.IsInfinity(nextScale.x) || float.IsInfinity(nextScale.y) || float.IsInfinity(nextScale.z))
+                return;
+            root.localScale = nextScale;
+        }
+
+        private static readonly List<Transform> AuditedActorsWithIssues = new List<Transform>();
+
+        /// <summary>
+        /// Verifica e auto-recupera SkinnedMeshRenderers desabilitados, com forceRenderingOff,
+        /// escala degenerada/NaN ou bounds corrompidos (reiniciando ZeroGDreadlockPhysics quando necessário).
+        /// Registra aviso uma única vez por ator para diagnóstico em Player.log sem poluir o console.
+        /// </summary>
+        public static bool AuditAndHealActorRenderers(Transform root, string tag)
+        {
+            if (root == null) return false;
+            AuditedActorsWithIssues.RemoveAll(t => t == null);
+            bool healed = false;
+            string issues = null;
+
+            void Flag(string msg)
             {
-                float factor = Mathf.Clamp(targetHeightMeters / b.size.y, 0.01f, 100f);
-                root.localScale *= factor;
+                healed = true;
+                issues = string.IsNullOrEmpty(issues) ? msg : (issues + "; " + msg);
             }
+
+            Vector3 ls = root.localScale;
+            if (float.IsNaN(ls.x) || float.IsNaN(ls.y) || float.IsNaN(ls.z)
+                || float.IsInfinity(ls.x) || float.IsInfinity(ls.y) || float.IsInfinity(ls.z)
+                || Mathf.Abs(ls.x) < 1e-4f || Mathf.Abs(ls.y) < 1e-4f || Mathf.Abs(ls.z) < 1e-4f)
+            {
+                root.localScale = Vector3.one;
+                Flag($"localScale inválido ({ls}) -> restaurado para (1,1,1)");
+            }
+
+            var smrs = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            bool needsDreadReset = false;
+            for (int i = 0; i < smrs.Length; i++)
+            {
+                var smr = smrs[i];
+                if (smr == null) continue;
+                // Ignora submeshes de armadura/acessórios propositalmente ocultas pelo assembler modular
+                if (!smr.gameObject.activeInHierarchy) continue;
+
+                if (!smr.enabled)
+                {
+                    smr.enabled = true;
+                    Flag($"SMR '{smr.name}' estava desabilitado -> reabilitado");
+                }
+                if (smr.forceRenderingOff)
+                {
+                    smr.forceRenderingOff = false;
+                    Flag($"SMR '{smr.name}' estava com forceRenderingOff -> limpo");
+                }
+                Bounds b = smr.bounds;
+                bool badBounds = float.IsNaN(b.center.x) || float.IsNaN(b.center.y) || float.IsNaN(b.center.z)
+                    || float.IsInfinity(b.center.x) || float.IsInfinity(b.center.y) || float.IsInfinity(b.center.z)
+                    || float.IsNaN(b.size.x) || float.IsNaN(b.size.y) || float.IsNaN(b.size.z)
+                    || float.IsInfinity(b.size.x) || float.IsInfinity(b.size.y) || float.IsInfinity(b.size.z);
+                if (badBounds)
+                {
+                    needsDreadReset = true;
+                    Flag($"SMR '{smr.name}' com bounds não-finitos ({b.center}, {b.size})");
+                }
+                else if (b.size.y < 0.05f && smr.sharedMesh != null && smr.sharedMesh.vertexCount > 50)
+                {
+                    smr.updateWhenOffscreen = true;
+                    Flag($"SMR '{smr.name}' com altura degenerada ({b.size.y:0.000}) -> updateWhenOffscreen=true");
+                }
+            }
+
+            if (needsDreadReset)
+            {
+                var dreads = root.GetComponentsInChildren<ZeroGDreadlockPhysics>(true);
+                for (int i = 0; i < dreads.Length; i++)
+                    dreads[i]?.ResetToRestPose();
+                Flag("ZeroGDreadlockPhysics restaurado para Pose de Repouso");
+            }
+
+            if (healed && !AuditedActorsWithIssues.Contains(root))
+            {
+                if (AuditedActorsWithIssues.Count > 64) AuditedActorsWithIssues.Clear();
+                AuditedActorsWithIssues.Add(root);
+                Debug.LogWarning($"[ActorVisibilityAudit:{tag}] Auto-recuperação em '{root.name}': {issues}");
+            }
+            return healed;
         }
 
         /// <summary>

@@ -157,5 +157,27 @@ namespace PlanetDiscover.Tests.EditMode
                     $"{id} must not use generic stage_weather_celestial_rays fallback");
             }
         }
+
+        [Test]
+        public void SkillStageBanner_StaysBelowCombatTargetHeader_AndUsesCompactTopWhenHidden()
+        {
+            float hiddenBottom = PlanetDiscover.Presentation.UI.CombatTargetHeaderHud.ComputeHeaderBottomReferenceY(
+                isVisible: false, isBoss: false, hasCastBar: false, debuffCount: 0, hasStatusSummary: false);
+            Assert.AreEqual(0f, hiddenBottom, 0.01f);
+            Assert.AreEqual(18f, PlanetDiscover.Presentation.UI.SkillStageLegendaryHudOverlay.ComputeBannerTopPx(false, hiddenBottom), 0.01f);
+
+            float normalBottom = PlanetDiscover.Presentation.UI.CombatTargetHeaderHud.ComputeHeaderBottomReferenceY(
+                isVisible: true, isBoss: false, hasCastBar: false, debuffCount: 0, hasStatusSummary: false);
+            Assert.GreaterOrEqual(normalBottom, 87f);
+            float normalBannerTop = PlanetDiscover.Presentation.UI.SkillStageLegendaryHudOverlay.ComputeBannerTopPx(true, normalBottom);
+            Assert.GreaterOrEqual(normalBannerTop, normalBottom + 8f);
+            Assert.GreaterOrEqual(normalBannerTop, 92f);
+
+            float bossBottom = PlanetDiscover.Presentation.UI.CombatTargetHeaderHud.ComputeHeaderBottomReferenceY(
+                isVisible: true, isBoss: true, hasCastBar: true, debuffCount: 3, hasStatusSummary: true);
+            Assert.Greater(bossBottom, normalBottom);
+            float bossBannerTop = PlanetDiscover.Presentation.UI.SkillStageLegendaryHudOverlay.ComputeBannerTopPx(true, bossBottom);
+            Assert.GreaterOrEqual(bossBannerTop, bossBottom + 8f);
+        }
     }
 }

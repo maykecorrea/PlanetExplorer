@@ -1675,7 +1675,7 @@ namespace PlanetDiscover.Presentation
                 && _cachedWeaponController.AllowAutoHolster
                 && !CharacterWeaponAttachmentController.IsValeriusProfile(_cachedWeaponController.ActiveProfileId))
             {
-                bool drawnForCombat = !IsDead && (IsInCombatStance || CombatReadyIdleActive || IsTimedActionActive
+                bool drawnForCombat = !ForceHolsterWeaponsDuringOverride && !IsDead && (IsInCombatStance || CombatReadyIdleActive || IsTimedActionActive
                     || IsCastAnimationActive || _actionOverrideTimer > 0f);
                 _cachedWeaponController.SetWeaponsHolstered(!drawnForCombat);
             }
@@ -2068,6 +2068,42 @@ namespace PlanetDiscover.Presentation
             _actionOverrideTimer = Mathf.Max(0.25f, durationSeconds);
             IdleElapsedSeconds = 0f;
             PlayClipForCurrentState();
+        }
+
+        /// <summary>Mantém armas embainhadas (costas/cintura) durante sequências acrobáticas cinematográficas (ex.: Salto da Fé).</summary>
+        public bool ForceHolsterWeaponsDuringOverride { get; set; }
+
+        /// <summary>Reproduz um clip cinematográfico dedicado (ex.: LeapOfFaith_Dive_M/F) sem interferência do loop de exploração.</summary>
+        public bool PlayCinematicOneShot(string clipResourceName, float durationSeconds, float blendSeconds = 0.10f)
+        {
+            if (IsDead || string.IsNullOrEmpty(clipResourceName)) return false;
+            if (_loadedClips.Count == 0) LoadAllClipsFromResources();
+            if (!_graphInitialized) InitializePlayableGraph();
+
+            var clip = LoadClipByResourceName(clipResourceName);
+            if (clip == null) return false;
+
+            if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
+            if (_playbackFrozen) SetPlaybackFrozen(false);
+
+            _activeDynamicClipName = clipResourceName;
+            CurrentState = HeroMotionState.Jump;
+            _actionOverrideTimer = Mathf.Max(0.25f, durationSeconds);
+            IdleElapsedSeconds = 0f;
+            PlaySpecificClip(clip, 1.0f, instant: false, loop: false, blendSeconds: blendSeconds, startNormalizedTime: 0f);
+            return true;
+        }
+
+        /// <summary>Encerra um clip cinematográfico devolvendo suavemente o personagem ao Idle oficial.</summary>
+        public void ClearCinematicOneShot(float blendSeconds = 0.18f)
+        {
+            ForceHolsterWeaponsDuringOverride = false;
+            _activeDynamicClipName = null;
+            _actionOverrideTimer = 0f;
+            if (IsDead) return;
+            var prev = CurrentState;
+            CurrentState = HeroMotionState.IdleOrStop;
+            PlayClipForCurrentState(instant: false, previousState: prev);
         }
 
         /// <summary>

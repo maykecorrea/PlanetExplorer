@@ -1116,7 +1116,16 @@ namespace PlanetDiscover.Presentation
                     AM("r.inst"); at.Append('{').Append(LastInstantiateTimings).Append("} ");
                     if (_rightHandWeapon != null)
                     {
-                        _rightMount = CaptureWeaponMountSnapshot(_rightHandWeapon, normRight, isLeftHand: false, isShield: false);
+                        var rightDef = _loadoutUnit != null && !string.IsNullOrEmpty(_loadoutWeaponId)
+                            ? ItemCatalog.Get(_loadoutWeaponId)
+                            : null;
+                        _rightMount = CaptureWeaponMountSnapshot(
+                            _rightHandWeapon,
+                            normRight,
+                            isLeftHand: false,
+                            isShield: false,
+                            itemIsTwoHanded: rightDef != null ? (bool?)EquipmentManager.IsTwoHandedItem(rightDef) : null,
+                            isAttachToBothSides: rightDef != null && rightDef.AttachToBothSides);
                         if (_weaponsHolstered)
                             ApplyMountState(_rightHandWeapon, _rightMount, holstered: true);
                     }
@@ -1186,7 +1195,17 @@ namespace PlanetDiscover.Presentation
                     _leftHandWeaponOrShield = InstantiateOnHandBone(normLeft, isLeftHand: true, isShield: isOffhandShield, deferMaterials: sliced);
                     if (_leftHandWeaponOrShield != null)
                     {
-                        _leftMount = CaptureWeaponMountSnapshot(_leftHandWeaponOrShield, normLeft, isLeftHand: true, isShield: isOffhandShield);
+                        string leftItemId = _lastDualWield ? _loadoutWeaponId : _loadoutOffhandId;
+                        var leftDef = _loadoutUnit != null && !string.IsNullOrEmpty(leftItemId)
+                            ? ItemCatalog.Get(leftItemId)
+                            : null;
+                        _leftMount = CaptureWeaponMountSnapshot(
+                            _leftHandWeaponOrShield,
+                            normLeft,
+                            isLeftHand: true,
+                            isShield: isOffhandShield,
+                            itemIsTwoHanded: leftDef != null ? (bool?)EquipmentManager.IsTwoHandedItem(leftDef) : null,
+                            isAttachToBothSides: leftDef != null && leftDef.AttachToBothSides);
                         if (_weaponsHolstered)
                             ApplyMountState(_leftHandWeaponOrShield, _leftMount, holstered: true);
                     }
@@ -2058,13 +2077,14 @@ namespace PlanetDiscover.Presentation
             return null;
         }
 
-        /// <summary>Armas 2M, cajados, lanças, foices, machados pesados e escudos embainham nas costas (Spine2).</summary>
+        /// <summary>Armas 2M, cajados, lanças, foices, machados pesados, rifles e espadas-lira embainham nas costas (Spine2).</summary>
         public static bool IsTwoHandedOrBackHolsterWeaponPath(string resourcePath)
         {
             if (string.IsNullOrEmpty(resourcePath)) return false;
             string p = resourcePath.ToLowerInvariant();
+            if (p.Contains("machadinha")) return false; // Machadinhas 1M vão para a cintura (Hips)
             return p.Contains("w2m_") || p.Contains("w2r_")
-                || p.Contains("espada_2m") || p.Contains("void_greatsword")
+                || p.Contains("espada_2m") || p.Contains("espada_lira") || p.Contains("void_greatsword")
                 || p.Contains("cajado") || p.Contains("staff")
                 || p.Contains("lanca") || p.Contains("trident") || p.Contains("paladina_solar")
                 || p.Contains("foice") || p.Contains("marreta") || p.Contains("totem")
@@ -2073,7 +2093,93 @@ namespace PlanetDiscover.Presentation
                 || p.Contains("mercenario") || p.Contains("corsario");
         }
 
-        private WeaponMountSnapshot CaptureWeaponMountSnapshot(GameObject inst, string resourcePath, bool isLeftHand, bool isShield)
+        /// <summary>
+        /// Regra única de bainha: escudos e toda arma de 2 mãos (cajado, machado 2M, marreta, rifle, arco, espadão, lança,
+        /// foice, tridente, âncora, espada-lira) vão para as COSTAS (<c>Spine2</c>); toda arma de 1 mão (inclusive pares
+        /// duplos de pistolas/leques, um em cada quadril) vai para a CINTURA (<c>Hips</c>).
+        /// </summary>
+        public static bool ShouldHolsterOnBack(
+            string resourcePath,
+            bool isShield,
+            bool? itemIsTwoHanded = null,
+            bool isAttachToBothSides = false)
+        {
+            if (isShield) return true;
+            if (isAttachToBothSides) return false; // Ex.: Pistolas Quânticas Gêmeas / Leques Gêmeos -> 1 em cada quadril
+            if (itemIsTwoHanded.HasValue) return itemIsTwoHanded.Value;
+            bool isBow = WeaponEnergyBowstringVfx.IsBowWeaponPath(resourcePath);
+            return isBow || IsLongGunPath(resourcePath) || IsTwoHandedOrBackHolsterWeaponPath(resourcePath);
+        }
+
+        /// <summary>
+        /// Rotação canônica nas costas (<c>Spine2</c>): mantém o eixo <c>+Y</c> da arma (cabo → ponta/cabeça)
+        /// inclinado em diagonal plana sobre as escápulas — NUNCA em <c>X = 90°</c> atravessando a lombar na horizontal!
+        /// Ponta sobe acima do ombro direito (saque natural com a mão direita); <paramref name="backSignZ"/> inclina o topo
+        /// levemente para trás afastando-o da nuca/cabelo.
+        /// </summary>
+        public static Quaternion ResolveBackHolsterRotation(bool isLeftHand, bool isBow, float backSignZ, float rightSignX)
+        {
+            float rollDeg = isBow ? 26f : 32f;
+            float pitchX = 4f * (backSignZ <= 0f ? -1f : 1f);
+            float rollZ = (isLeftHand ? rollDeg : -rollDeg) * (rightSignX >= 0f ? 1f : -1f);
+            return Quaternion.Euler(pitchX, 0f, rollZ);
+        }
+
+        /// <summary>Rotação canônica na cintura (<c>Hips</c>): pistolas pendem quase verticais; lâminas/machadinhas descem para trás ao longo da coxa.</summary>
+        public static Quaternion ResolveHipHolsterRotation(bool isPistol, float sideSign, float fwdSignZ)
+        {
+            float f = fwdSignZ >= 0f ? 1f : -1f;
+            if (isPistol)
+                return Quaternion.Euler(-162f * f, 0f, -8f * sideSign);
+            return Quaternion.Euler(-142f * f, 16f * -sideSign, -12f * sideSign);
+        }
+
+        private static bool ComputeInstLocalBounds(GameObject inst, out Vector3 centerLocal, out Vector3 sizeLocal)
+        {
+            centerLocal = Vector3.zero;
+            sizeLocal = Vector3.zero;
+            if (inst == null) return false;
+            var mfs = inst.GetComponentsInChildren<MeshFilter>(true);
+            Vector3 min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
+            Vector3 max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
+            bool found = false;
+            for (int i = 0; i < mfs.Length; i++)
+            {
+                var mf = mfs[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                Matrix4x4 toInst = Matrix4x4.identity;
+                Transform cur = mf.transform;
+                while (cur != null && cur != inst.transform)
+                {
+                    toInst = Matrix4x4.TRS(cur.localPosition, cur.localRotation, cur.localScale) * toInst;
+                    cur = cur.parent;
+                }
+                Bounds b = mf.sharedMesh.bounds;
+                Vector3 c = b.center;
+                Vector3 e = b.extents;
+                for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 pt = toInst.MultiplyPoint3x4(new Vector3(c.x + sx * e.x, c.y + sy * e.y, c.z + sz * e.z));
+                    min = Vector3.Min(min, pt);
+                    max = Vector3.Max(max, pt);
+                    found = true;
+                }
+            }
+            if (!found) return false;
+            centerLocal = (min + max) * 0.5f;
+            sizeLocal = max - min;
+            return true;
+        }
+
+        private WeaponMountSnapshot CaptureWeaponMountSnapshot(
+            GameObject inst,
+            string resourcePath,
+            bool isLeftHand,
+            bool isShield,
+            bool? itemIsTwoHanded = null,
+            bool isAttachToBothSides = false)
         {
             if (inst == null) return default;
             Transform drawnBone = inst.transform.parent;
@@ -2097,7 +2203,8 @@ namespace PlanetDiscover.Presentation
 
             bool isFemaleFrame = IsFemaleProtagonistFrame();
             bool isBow = !isShield && WeaponEnergyBowstringVfx.IsBowWeaponPath(resourcePath);
-            bool isBackMount = isShield || isBow || IsLongGunPath(resourcePath) || IsTwoHandedOrBackHolsterWeaponPath(resourcePath);
+            bool isPistol = !isShield && resourcePath.IndexOf("pistola", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isBackMount = ShouldHolsterOnBack(resourcePath, isShield, itemIsTwoHanded, isAttachToBothSides);
 
             Transform holsterBone = isBackMount
                 ? (FindChestBackBone() ?? FindHipsBone())
@@ -2128,9 +2235,11 @@ namespace PlanetDiscover.Presentation
 
             if (isBackMount)
             {
-                // Direção real das costas no espaço local de Spine2 (imune a variações de eixo do rig)
+                // Direção real das costas e direita no espaço local de Spine2 (imune a variações de eixo do rig)
                 Vector3 backLocal = holsterBone.InverseTransformDirection(-transform.forward);
                 float backSignZ = backLocal.z <= 0f ? -1f : 1f;
+                Vector3 rightLocal = holsterBone.InverseTransformDirection(transform.right);
+                float rightSignX = rightLocal.x >= 0f ? 1f : -1f;
 
                 if (isShield)
                 {
@@ -2141,39 +2250,54 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    float outBack = (isFemaleFrame ? 0.165f : 0.185f) * backSignZ;
-                    float lateral = (isLeftHand ? -0.025f : 0.025f);
-                    // DS-212: o antigo Euler(8,-36) com Y=+0.08 deixava a arma quase horizontal atravessada sobre os ombros,
-                    // com a ponta/cabeça saindo na altura da orelha/cabeça (ex.: Maça Sino, lâmina-borboleta do Kael).
-                    // Agora a arma fica em diagonal descendo pelas costas: +Y do modelo aponta para baixo (X=90) com
-                    // inclinação de 30 graus, e o pivô desce 0.22 m para a ponta não passar do ombro.
+                    // Centraliza automaticamente o centro geométrico da arma (cajado, machado 2M, rifle, arco, espadão...)
+                    // no meio das costas (Spine2) com inclinação diagonal plana — zero travessia horizontal na lombar!
+                    bool hasBounds = ComputeInstLocalBounds(inst, out Vector3 centerLocal, out Vector3 sizeLocal);
+                    float scaleFactor = 0.96f;
+                    float halfDepthMeters = hasBounds
+                        ? Mathf.Clamp(sizeLocal.z * 0.5f * weaponWorldScale.z * scaleFactor, 0.015f, 0.065f)
+                        : 0.032f * rootScale;
+                    float worldLenMeters = hasBounds ? sizeLocal.y * weaponWorldScale.y * scaleFactor : 1.30f * rootScale;
+                    float outBack = ((isFemaleFrame ? 0.145f : 0.165f) * rootScale + halfDepthMeters) * backSignZ;
+                    float lateral = (isLeftHand ? -0.020f : 0.020f) * rightSignX * rootScale;
+                    float anchorY = (worldLenMeters > 1.85f * rootScale ? -0.060f : -0.010f) * rootScale;
+
+                    Quaternion holsterRot = ResolveBackHolsterRotation(isLeftHand, isBow, backSignZ, rightSignX);
+                    float xCenterWeight = (isBow || IsLongGunPath(resourcePath)) ? 1.0f : 0.35f;
+                    Vector3 scaledCenterMeters = hasBounds
+                        ? new Vector3(
+                            centerLocal.x * weaponWorldScale.x * scaleFactor * xCenterWeight * (holsterScale.x < 0f ? -1f : 1f),
+                            centerLocal.y * weaponWorldScale.y * scaleFactor,
+                            centerLocal.z * weaponWorldScale.z * scaleFactor)
+                        : Vector3.zero;
+                    Vector3 finalPosMeters = new Vector3(lateral, anchorY, outBack) - (holsterRot * scaledCenterMeters);
+
                     snap.HolsterLocalPos = new Vector3(
-                        lateral * hInvX * rootScale,
-                        -0.220f * hInvY * rootScale,
-                        outBack * hInvZ * rootScale);
-                    snap.HolsterLocalRot = Quaternion.Euler(90f, 0f, isLeftHand ? 30f : -30f);
+                        finalPosMeters.x * hInvX,
+                        finalPosMeters.y * hInvY,
+                        finalPosMeters.z * hInvZ);
+                    snap.HolsterLocalRot = holsterRot;
                 }
             }
             else
             {
-                // Bainha lateral no quadril (mixamorig:Hips):
-                // Arma da mão direita vai no QUADRIL ESQUERDO (pronta para saque cruzado); offhand no QUADRIL DIREITO.
+                // Bainha lateral na cintura (mixamorig:Hips):
+                // Arma da mão direita vai no QUADRIL ESQUERDO (pronta para saque cruzado); offhand/par duplo no QUADRIL DIREITO.
                 Transform leftLeg = FindLeftUpLegBone();
                 float leftHipSignX = (leftLeg != null && holsterBone.InverseTransformPoint(leftLeg.position).x >= 0f) ? 1f : -1f;
                 float sideSign = isLeftHand ? -leftHipSignX : leftHipSignX;
                 Vector3 fwdLocal = holsterBone.InverseTransformDirection(transform.forward);
                 float fwdSignZ = fwdLocal.z >= 0f ? 1f : -1f;
 
-                float hipOutX = (isFemaleFrame ? 0.185f : 0.210f) * sideSign;
-                float hipY = -0.020f;
-                float hipZ = 0.025f * fwdSignZ;
+                float hipOutX = (isFemaleFrame ? (isPistol ? 0.175f : 0.180f) : (isPistol ? 0.200f : 0.205f)) * sideSign;
+                float hipY = isPistol ? -0.010f : -0.020f;
+                float hipZ = (isPistol ? 0.020f : 0.025f) * fwdSignZ;
 
                 snap.HolsterLocalPos = new Vector3(
                     hipOutX * hInvX * rootScale,
                     hipY * hInvY * rootScale,
                     hipZ * hInvZ * rootScale);
-                // Cabo apontando para frente-cima (pronto p/ saque) e lâmina inclinada para baixo-trás ao longo da coxa externa
-                snap.HolsterLocalRot = Quaternion.Euler(-142f * fwdSignZ, 16f * -sideSign, -12f * sideSign);
+                snap.HolsterLocalRot = ResolveHipHolsterRotation(isPistol, sideSign, fwdSignZ);
             }
 
             return snap;

@@ -333,31 +333,43 @@ namespace PlanetDiscover.Presentation
             Distance = Mathf.Lerp(Distance, desiredDist, t);
             PitchDegrees = Mathf.Lerp(PitchDegrees, desiredPitch, t);
 
+            float effYaw = YawDegrees;
             float effPitch = PitchDegrees;
             float effDist = Distance;
+            float floorMinY = desiredFocus.y - 1.0f;
             if (!IsStarMapView)
             {
                 float dtCam = Time.unscaledDeltaTime;
-                CameraCollisionRules.ResolveSmartCameraPose(
-                    desiredFocus, YawDegrees, PitchDegrees, Distance, MinDistance, null,
-                    out float smartPitch, out float smartDist);
+                float emergencyFloor = Mathf.Min(Distance, CameraCollisionRules.EmergencyMinDistance);
+                CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
+                    desiredFocus, YawDegrees, PitchDegrees, Distance, MinDistance, emergencyFloor,
+                    _smartYawOffsetDeg, null, out float smartYawOffset, out float smartPitch, out float smartDist,
+                    floorMinY: floorMinY);
                 float targetLift = Mathf.Max(0f, smartPitch - PitchDegrees);
+                _smartYawOffsetDeg = t >= 0.999f
+                    ? smartYawOffset
+                    : CameraCollisionRules.SmoothSmartYawOffset(_smartYawOffsetDeg, smartYawOffset, dtCam);
                 _smartPitchLiftDeg = t >= 0.999f
                     ? targetLift
                     : CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, targetLift, dtCam);
-                _smartCollisionDist = t >= 0.999f || float.IsNaN(_smartCollisionDist)
-                    ? smartDist
-                    : CameraCollisionRules.SmoothDistance(_smartCollisionDist, smartDist, dtCam);
+                effYaw = YawDegrees + _smartYawOffsetDeg;
                 effPitch = Mathf.Clamp(PitchDegrees + _smartPitchLiftDeg, CameraOrbitRules.MinPitchDegrees, CameraCollisionRules.MaxSmartPitchDegrees);
+                Vector3 effFullPos = CameraCollisionRules.ComputeCandidateCameraPosition(desiredFocus, effYaw, effPitch, Distance, floorMinY);
+                float liveBlocked = CameraCollisionRules.ResolveLineOfSightDistance(desiredFocus, effFullPos, emergencyFloor, null);
+                float targetDist = Mathf.Min(smartDist, liveBlocked);
+                _smartCollisionDist = t >= 0.999f || float.IsNaN(_smartCollisionDist)
+                    ? targetDist
+                    : CameraCollisionRules.SmoothDistance(_smartCollisionDist, targetDist, dtCam);
                 effDist = _smartCollisionDist;
             }
             else
             {
+                _smartYawOffsetDeg = 0f;
                 _smartPitchLiftDeg = 0f;
                 _smartCollisionDist = float.NaN;
             }
 
-            Quaternion rot = Quaternion.Euler(effPitch, YawDegrees, 0f);
+            Quaternion rot = Quaternion.Euler(effPitch, effYaw, 0f);
             Vector3 camPos = desiredFocus - (rot * Vector3.forward) * effDist;
             if (!IsStarMapView && camPos.y < desiredFocus.y + 0.30f)
                 camPos.y = desiredFocus.y + 0.30f;
@@ -389,6 +401,7 @@ namespace PlanetDiscover.Presentation
         }
 
         private float _smartPitchLiftDeg;
+        private float _smartYawOffsetDeg;
         private float _smartCollisionDist = float.NaN;
     }
 }

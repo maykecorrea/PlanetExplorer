@@ -388,7 +388,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var host = ui.BuildHost(
                 Session,
                 CurrentObjective(),
-                toggleMap: () => _vmMinimap?.CycleMode(),
+                toggleMap: () => _vmMinimap?.ToggleExpanded(),
                 quickSave: () =>
                 {
                     if (Session == null) return;
@@ -399,6 +399,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 cycleMinimap: () => _vmMinimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
+                    if (_vmMinimap != null && _vmMinimap.CloseExpandedIfOpen())
+                        return true;
                     if (_vmAiPanel != null && _vmAiPanel.IsOpen)
                     {
                         _vmAiPanel.Close();

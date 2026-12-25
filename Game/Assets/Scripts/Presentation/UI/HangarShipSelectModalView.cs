@@ -210,6 +210,9 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _backdrop;
         private Image _stageImage;
         private AceTacticalReticleElement _reticleOverlay;
+        private VisualElement _lockedBayOverlay;
+        private Label _lockedBayTitleLbl;
+        private Label _lockedBayDescLbl;
 
         // Top Bar
         private Label _activeShipPillLbl;
@@ -564,6 +567,40 @@ namespace PlanetDiscover.Presentation.UI
             _reticleOverlay = new AceTacticalReticleElement { name = "AceTacticalReticle" };
             _reticleOverlay.AddToClassList("ace-reticle-layer");
             _backdrop.Add(_reticleOverlay);
+
+            // 3b. Selo de Sigilo da Armada exibido quando uma nave bloqueada está selecionada (zero malha 3D visível!)
+            _lockedBayOverlay = new VisualElement { name = "AceLockedBayOverlay", pickingMode = PickingMode.Ignore };
+            _lockedBayOverlay.AddToClassList("ace-locked-bay-overlay");
+            _lockedBayOverlay.style.display = DisplayStyle.None;
+
+            var lockedCard = new VisualElement { pickingMode = PickingMode.Ignore };
+            lockedCard.AddToClassList("ace-locked-bay-card");
+            var lockIconWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            lockIconWrap.AddToClassList("ace-locked-bay-icon-wrap");
+            var lockIcon = new Image
+            {
+                image = Resources.Load<Texture2D>(IconCommissionLockPath),
+                scaleMode = ScaleMode.ScaleToFit,
+                pickingMode = PickingMode.Ignore
+            };
+            lockIcon.AddToClassList("ace-locked-bay-icon");
+            lockIconWrap.Add(lockIcon);
+            lockedCard.Add(lockIconWrap);
+
+            var lockKicker = new Label(LocalizationCatalog.T("SIGILO DA ARMADA · ACESSO RESTRITO", "ARMADA CLASSIFIED · RESTRICTED"));
+            lockKicker.AddToClassList("ace-locked-bay-kicker");
+            _lockedBayTitleLbl = new Label(LocalizationCatalog.T("NAVE BLOQUEADA", "LOCKED SHIP"));
+            _lockedBayTitleLbl.AddToClassList("ace-locked-bay-title");
+            _lockedBayDescLbl = new Label(LocalizationCatalog.T(
+                "Desbloqueie esta aeronave para visualizar o chassi 3D.",
+                "Unlock this aircraft to reveal its 3D chassis."));
+            _lockedBayDescLbl.AddToClassList("ace-locked-bay-desc");
+
+            lockedCard.Add(lockKicker);
+            lockedCard.Add(_lockedBayTitleLbl);
+            lockedCard.Add(_lockedBayDescLbl);
+            _lockedBayOverlay.Add(lockedCard);
+            _backdrop.Add(_lockedBayOverlay);
 
             // 4. Barra Superior de Comando
             BuildTopCommandBar();
@@ -1365,6 +1402,27 @@ namespace PlanetDiscover.Presentation.UI
             _stage3D?.ShowShip(inspected, isLocked: !unlocked, triggerSweep: triggerSweep);
             if (_stageImage != null && _stage3D != null)
                 _stageImage.image = _stage3D.StageTexture;
+
+            if (_lockedBayOverlay != null)
+            {
+                _lockedBayOverlay.style.display = unlocked ? DisplayStyle.None : DisplayStyle.Flex;
+                if (!unlocked)
+                {
+                    if (_lockedBayTitleLbl != null)
+                        _lockedBayTitleLbl.text = $"{inspected.Callsign} · {(isPt ? "BLOQUEADA" : "LOCKED")}";
+                    if (_lockedBayDescLbl != null)
+                    {
+                        bool storyLocked = IsShipStoryLocked(inspected);
+                        _lockedBayDescLbl.text = storyLocked
+                            ? (isPt
+                                ? $"Complete {inspected.RequiredCosmicStoryActLabelPt} no Modo História Cósmico para revelar este chassi 3D."
+                                : $"Complete {inspected.RequiredCosmicStoryActLabelEn} in Cosmic Story Mode to reveal this 3D chassis.")
+                            : (isPt
+                                ? "Comissione esta aeronave no Hangar para liberar e visualizar o chassi 3D."
+                                : "Commission this aircraft in the Hangar to unlock and view its 3D chassis.");
+                    }
+                }
+            }
         }
 
         private void RefreshRosterList()
@@ -1886,10 +1944,27 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_commPortraitImg != null)
             {
-                Texture2D portrait = !string.IsNullOrEmpty(def.PortraitResourcePath)
-                    ? Resources.Load<Texture2D>(def.PortraitResourcePath)
-                    : null;
-                _commPortraitImg.image = portrait != null ? portrait : Resources.Load<Texture2D>(IconCommissionForgePath);
+                bool isUnlockedForPortrait = _session?.Hangar != null && PlayableShipCatalog.IsUnlocked(_session.Hangar, def.ShipId);
+                if (!isUnlockedForPortrait)
+                {
+                    _commPortraitImg.image = Resources.Load<Texture2D>(IconCommissionLockPath);
+                    _commPortraitImg.scaleMode = ScaleMode.ScaleToFit;
+                    _commPortraitImg.style.paddingLeft = 18;
+                    _commPortraitImg.style.paddingRight = 18;
+                    _commPortraitImg.style.paddingTop = 18;
+                    _commPortraitImg.style.paddingBottom = 18;
+                }
+                else
+                {
+                    Texture2D portrait = !string.IsNullOrEmpty(def.PortraitResourcePath)
+                        ? Resources.Load<Texture2D>(def.PortraitResourcePath)
+                        : null;
+                    _commPortraitImg.image = portrait != null ? portrait : Resources.Load<Texture2D>(IconCommissionForgePath);
+                    _commPortraitImg.style.paddingLeft = 0;
+                    _commPortraitImg.style.paddingRight = 0;
+                    _commPortraitImg.style.paddingTop = 0;
+                    _commPortraitImg.style.paddingBottom = 0;
+                }
             }
 
             if (_commKickerLbl != null)

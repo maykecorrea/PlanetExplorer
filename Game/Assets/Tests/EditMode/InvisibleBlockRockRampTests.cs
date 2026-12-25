@@ -85,5 +85,19 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(CharacterCollisionSweep.IsBlockedAt(new Vector3(0f, 0f, 1.1f), 0f), "encostado na parede");
             Assert.IsTrue(CharacterCollisionSweep.IsBlockedAt(new Vector3(0f, 0f, 0f), 0f), "dentro do bloco");
         }
+
+        [Test]
+        public void SideRayVerticalFace_DoesNotCountAsWalkableSurface()
+        {
+            // Parede quase vertical (run=0.05m, rise=2.4m -> normal.y ~ 0.02):
+            // Em z=-0.05 o raio central (i=0) erra a rampa, mas o raio frontal +z (i=3) atinge a face
+            // abaixo de limitY (0.62m). Nao pode liberar como chao caminhavel.
+            _go = MakeWedge(run: 0.05f, rise: 2.4f, width: 4f);
+            var col = _go.GetComponent<MeshCollider>();
+            Assert.IsFalse(CharacterCollisionSweep.IsWalkableSurfaceUnder(
+                col, new Vector3(0f, 0f, -0.05f), 0f,
+                radius: 0.06f, height: CharacterCollisionSweep.DefaultHeight,
+                maxStepUp: CharacterCollisionSweep.DefaultMaxStepUpMeters));
+        }
     }
 }

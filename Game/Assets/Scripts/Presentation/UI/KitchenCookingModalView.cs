@@ -1556,7 +1556,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var u = _session.PlayerSquad[i];
                 if (u == null) continue;
-                SurvivalNeedsSystem.EnsureInitialized(u);
+                bool isHeroLeader = i == 0;
+                if (isHeroLeader) SurvivalNeedsSystem.EnsureInitialized(u);
+                else SurvivalNeedsSystem.KeepCompanionSatiated(u);
                 string uid = u.UnitId;
                 bool isSel = selectedUnit != null && u.UnitId == selectedUnit.UnitId;
                 int buffCount = 0;
@@ -1566,13 +1568,23 @@ namespace PlanetDiscover.Presentation.UI
                         if (u.ActiveFoodBuffs[bIdx] != null && u.ActiveFoodBuffs[bIdx].RemainingSeconds > 0f)
                             buffCount++;
                 }
-                int hPct = Mathf.RoundToInt(u.Hunger);
-                int tPct = Mathf.RoundToInt(u.Thirst);
-                string hungerLbl = LocalizationCatalog.T("Fome", "Hunger");
-                string thirstLbl = LocalizationCatalog.T("Sede", "Thirst");
-                string label = buffCount > 0
-                    ? $"{u.Name}  ·  HP {u.CurrentHp}/{u.MaxHp}  ·  {hungerLbl} {hPct}%  ·  {thirstLbl} {tPct}%  ·  ★{buffCount}"
-                    : $"{u.Name}  ·  HP {u.CurrentHp}/{u.MaxHp}  ·  {hungerLbl} {hPct}%  ·  {thirstLbl} {tPct}%";
+                string label;
+                if (isHeroLeader)
+                {
+                    int hPct = Mathf.RoundToInt(u.Hunger);
+                    int tPct = Mathf.RoundToInt(u.Thirst);
+                    string hungerLbl = LocalizationCatalog.T("Fome", "Hunger");
+                    string thirstLbl = LocalizationCatalog.T("Sede", "Thirst");
+                    label = buffCount > 0
+                        ? $"{u.Name}  ·  HP {u.CurrentHp}/{u.MaxHp}  ·  {hungerLbl} {hPct}%  ·  {thirstLbl} {tPct}%  ·  ★{buffCount}"
+                        : $"{u.Name}  ·  HP {u.CurrentHp}/{u.MaxHp}  ·  {hungerLbl} {hPct}%  ·  {thirstLbl} {tPct}%";
+                }
+                else
+                {
+                    label = buffCount > 0
+                        ? $"{u.Name}  ·  HP {u.CurrentHp}/{u.MaxHp}  ·  ★{buffCount}"
+                        : $"{u.Name}  ·  HP {u.CurrentHp}/{u.MaxHp}";
+                }
 
                 var pill = new Button(() =>
                 {
@@ -1614,9 +1626,15 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             string nm = selectedUnit != null ? selectedUnit.Name : LocalizationCatalog.T("Herói", "Hero");
-            string emptyTxt = LocalizationCatalog.T(
-                $"{nm}: nenhum buff culinário ativo. Cozinhe e sirva pratos para amplificar atributos em combate e recuperar Fome/Sede!",
-                $"{nm}: no active culinary buffs. Cook and serve dishes to boost combat stats and restore Hunger/Thirst!");
+            bool isHeroLeader = _session?.PlayerSquad != null && _session.PlayerSquad.Count > 0
+                                && ReferenceEquals(_session.PlayerSquad[0], selectedUnit);
+            string emptyTxt = isHeroLeader
+                ? LocalizationCatalog.T(
+                    $"{nm}: nenhum buff culinário ativo. Cozinhe e sirva pratos para amplificar atributos em combate e recuperar Fome/Sede!",
+                    $"{nm}: no active culinary buffs. Cook and serve dishes to boost combat stats and restore Hunger/Thirst!")
+                : LocalizationCatalog.T(
+                    $"{nm}: nenhum buff culinário ativo. Sirva pratos ou bebidas para amplificar os atributos de combate!",
+                    $"{nm}: no active culinary buffs. Serve dishes or drinks to boost combat stats!");
             if (_unitBuffsLbl.text != emptyTxt) _unitBuffsLbl.text = emptyTxt;
         }
 

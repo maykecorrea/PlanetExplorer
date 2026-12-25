@@ -360,6 +360,21 @@ namespace PlanetDiscover.Presentation.UI
             _continueJourneyBtn.style.opacity = hasSavedGame ? 1.0f : 0.68f;
         }
 
+        public void SyncActiveAccountForMainMenu()
+        {
+            var acc = LocalAccountDatabaseService.ActiveLoggedInAccount ?? ActiveAccount;
+            if (acc != null && !string.IsNullOrEmpty(acc.Username))
+            {
+                ActiveAccount = acc;
+                if (_menuAccountBadgeLabel != null)
+                    _menuAccountBadgeLabel.text = $"CONTA: {acc.Username.ToUpperInvariant()}  ·  SAVE ISOLADO";
+            }
+            else if (_menuAccountBadgeLabel != null)
+            {
+                _menuAccountBadgeLabel.text = "CONTA: SESSÃO LOCAL";
+            }
+        }
+
         public void SetAuthMode(bool registerMode)
         {
             _isRegisterTabActive = registerMode;
@@ -586,9 +601,13 @@ namespace PlanetDiscover.Presentation.UI
             overlay.style.justifyContent = Justify.Center;
             overlay.style.backgroundColor = new Color(0.012f, 0.020f, 0.048f, 0.72f); // véu cósmico sobre o menu
 
-            var card = CreateFrontendCard(440f);
+            var card = CreateFrontendCard(500f);
             card.name = "email_prompt_card";
             ApplyLoginCardGlassFrame(card);
+            card.style.paddingTop = 58f;
+            card.style.paddingBottom = 60f;
+            card.style.paddingLeft = 54f;
+            card.style.paddingRight = 54f;
 
             var title = new Label("PROTEJA SUA CONTA");
             title.style.color = ColCyanAccent;
@@ -1432,11 +1451,11 @@ namespace PlanetDiscover.Presentation.UI
             card.style.borderBottomWidth = 0;
             card.style.borderLeftWidth = 0;
             card.style.borderRightWidth = 0;
-            // Padding calibrado à área de vidro interna de frame_login_glass_card.png (nunca invade as bordas douradas!)
-            card.style.paddingTop = 42;
-            card.style.paddingBottom = 50;
-            card.style.paddingLeft = 46;
-            card.style.paddingRight = 46;
+            // Padding calibrado à área de vidro interna de frame_login_glass_card.png (nunca invade as bordas douradas nem os chanfros!)
+            card.style.paddingTop = 74;
+            card.style.paddingBottom = 78;
+            card.style.paddingLeft = 64;
+            card.style.paddingRight = 64;
             card.style.alignItems = Align.Stretch;
             card.style.justifyContent = Justify.Center;
         }
@@ -1593,14 +1612,23 @@ namespace PlanetDiscover.Presentation.UI
         {
             var container = CreateFullscreenBackdrop(_ui, ResolveLoginBackdropKey(), Align.FlexStart, leftPercent: 5f, dimFullBackdrop: false);
             _loginBackdropElement = container;
-            var card = CreateFrontendCard(456f);
+            var card = CreateFrontendCard(580f);
+            card.style.width = 580f;
+            card.style.maxWidth = Length.Percent(92);
+            card.style.minHeight = 770f;
+            card.style.maxHeight = Length.Percent(94);
+            card.style.flexShrink = 0;
             ApplyLoginCardGlassFrame(card);
+            card.style.paddingTop = 74f;
+            card.style.paddingBottom = 78f;
+            card.style.paddingLeft = 64f;
+            card.style.paddingRight = 64f;
 
             var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
             if (logoTex != null)
             {
-                var logoEl = CreateAspectSafeLogo(logoTex, heightPx: 141f, horizontalBleedPx: 8f);
-                logoEl.style.marginBottom = 8;
+                var logoEl = CreateAspectSafeLogo(logoTex, heightPx: 148f, horizontalBleedPx: 0f);
+                logoEl.style.marginBottom = 12;
                 card.Add(logoEl);
             }
             else
@@ -1668,17 +1696,18 @@ namespace PlanetDiscover.Presentation.UI
             _passwordField.RegisterValueChangedCallback(_ => RefreshPasswordMatchHint());
             _confirmPasswordField.RegisterValueChangedCallback(_ => RefreshPasswordMatchHint());
 
-            _submitAuthBtn = CreateStyledButton("ENTRAR NO JOGO  ▸", ButtonVariant.GoldPrimary, TriggerAuthSubmit, height: 48f);
+            _submitAuthBtn = CreateStyledButton("ENTRAR NO JOGO  ▸", ButtonVariant.GoldPrimary, TriggerAuthSubmit, height: 50f);
             ApplyGoldPrimaryButtonArt(_submitAuthBtn);
+            _submitAuthBtn.style.height = 50f;
             _loginFormGroup.Add(_submitAuthBtn);
 
-            _forgotPasswordBtn = CreateStyledButton("RECUPERAR SENHA", ButtonVariant.SapphireAction, OpenPasswordRecoveryFromLogin, height: 36f);
+            _forgotPasswordBtn = CreateStyledButton("RECUPERAR SENHA", ButtonVariant.SapphireAction, OpenPasswordRecoveryFromLogin, height: 40f);
             CosmicUi.SetButtonIconAndText(_forgotPasswordBtn, CosmicUi.IconUiKeyRecover, "RECUPERAR SENHA", iconSizePx: 16f, gapPx: 7f);
             _forgotPasswordBtn.name = "login_forgot_password_btn";
-            _forgotPasswordBtn.style.marginBottom = 8;
+            _forgotPasswordBtn.style.marginBottom = 10;
             _loginFormGroup.Add(_forgotPasswordBtn);
 
-            var quitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 36f);
+            var quitBtn = CreateStyledButton("SAIR DO JOGO", ButtonVariant.DarkNeutral, GameSettingsManager.QuitGameSafely, height: 40f);
             quitBtn.style.marginBottom = 0;
             _loginFormGroup.Add(quitBtn);
 
@@ -1792,17 +1821,17 @@ namespace PlanetDiscover.Presentation.UI
         {
             var container = CreateFullscreenBackdrop(_ui, ResolveLoginBackdropKey(), Align.FlexStart, leftPercent: 4.8f, dimFullBackdrop: false);
             _mainMenuBackdropElement = container;
-            var card = CreateFrontendCard(496f);
+            var card = CreateFrontendCard(560f);
             ApplyLoginCardGlassFrame(card);
-            card.style.width = 496f;
+            card.style.width = 560f;
             card.style.maxWidth = Length.Percent(92);
-            card.style.minHeight = 786f;
-            card.style.maxHeight = Length.Percent(90);
+            card.style.minHeight = 820f;
+            card.style.maxHeight = Length.Percent(94);
             card.style.flexShrink = 0;
-            card.style.paddingTop = 68f;
-            card.style.paddingBottom = 74f;
-            card.style.paddingLeft = 48f;
-            card.style.paddingRight = 48f;
+            card.style.paddingTop = 76f;
+            card.style.paddingBottom = 82f;
+            card.style.paddingLeft = 62f;
+            card.style.paddingRight = 62f;
             card.style.justifyContent = Justify.Center;
 
             var kicker = new Label($"✦ {BackendEndpointConfig.GetBuildPlatformLabel().ToUpperInvariant()}  ·  v{BackendEndpointConfig.CurrentClientVersion}");
@@ -1819,7 +1848,7 @@ namespace PlanetDiscover.Presentation.UI
             var logoTex = _ui.LoadPanelArt("logo_planet_discover_title");
             if (logoTex != null)
             {
-                var logoEl = CreateAspectSafeLogo(logoTex, heightPx: 154f, horizontalBleedPx: 8f);
+                var logoEl = CreateAspectSafeLogo(logoTex, heightPx: 154f, horizontalBleedPx: 0f);
                 logoEl.style.marginBottom = 16;
                 card.Add(logoEl);
             }

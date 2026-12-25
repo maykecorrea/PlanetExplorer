@@ -241,6 +241,66 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(0.34f, cap.radius, 0.02f);
         }
 
+        [Test]
+        public void BiomeEnvironmentBuilder_ClassifyBiomeModelCollider_MatchesRules()
+        {
+            var none = PlanetDiscover.Presentation.Environment.KharDunPhase1BiomeEnvironmentBuilder.BiomeColliderKind.None;
+            var trunk = PlanetDiscover.Presentation.Environment.KharDunPhase1BiomeEnvironmentBuilder.BiomeColliderKind.TrunkOrPoleCapsule;
+            var crystal = PlanetDiscover.Presentation.Environment.KharDunPhase1BiomeEnvironmentBuilder.BiomeColliderKind.CrystalCapsule;
+            var arch = PlanetDiscover.Presentation.Environment.KharDunPhase1BiomeEnvironmentBuilder.BiomeColliderKind.OpenArchJambs;
+            var solid = PlanetDiscover.Presentation.Environment.KharDunPhase1BiomeEnvironmentBuilder.BiomeColliderKind.SolidBox;
+
+            System.Func<string, float, bool, bool, PlanetDiscover.Presentation.Environment.KharDunPhase1BiomeEnvironmentBuilder.BiomeColliderKind> classify =
+                PlanetDiscover.Presentation.Environment.KharDunPhase1BiomeEnvironmentBuilder.ClassifyBiomeModelCollider;
+
+            // Vegetação, detritos rasteiros, ferramentas, lajes rentes e cogumelos pequenos -> None
+            Assert.AreEqual(none, classify("drive_prop_08", 1.2f, true, false));
+            Assert.AreEqual(none, classify("veg_fern_01", 0.8f, false, true));
+            Assert.AreEqual(none, classify("veg_grass_tuft", 0.5f, false, false));
+            Assert.AreEqual(none, classify("veg_shrub_dry", 1.1f, false, false));
+            Assert.AreEqual(none, classify("veg_rooibos_bush", 1.4f, false, false));
+            Assert.AreEqual(none, classify("veg_didelta_01", 0.9f, false, false));
+            Assert.AreEqual(none, classify("veg_succulent_01", 0.4f, false, false));
+            Assert.AreEqual(none, classify("veg_iceplant_01", 0.3f, false, false));
+            Assert.AreEqual(none, classify("veg_dead_branch", 0.6f, false, false));
+            Assert.AreEqual(none, classify("reeds_juncos", 1.2f, false, false));
+            Assert.AreEqual(none, classify("quarry_rubble_small", 0.4f, false, false));
+            Assert.AreEqual(none, classify("prop_pickaxe", 0.9f, false, false));
+            Assert.AreEqual(none, classify("prop_sledgehammer", 1.0f, false, false));
+            Assert.AreEqual(none, classify("prop_wooden_ladder", 2.5f, false, false));
+            Assert.AreEqual(none, classify("drive_prop_10", 0.8f, false, false));
+            Assert.AreEqual(none, classify("drive_prop_11", 0.5f, false, false));
+            Assert.AreEqual(none, classify("drive_prop_14", 0.6f, false, false));
+            Assert.AreEqual(none, classify("drive_prop_13", 1.9f, false, false));
+            Assert.AreEqual(none, classify("custom_foliage_prop", 2.0f, false, true));
+
+            // Troncos, postes, lanternas, guindastes e cogumelos gigantes -> TrunkOrPoleCapsule
+            Assert.AreEqual(trunk, classify("palm_date_01", 7.0f, false, false));
+            Assert.AreEqual(trunk, classify("veg_island_tree_02", 6.5f, false, false));
+            Assert.AreEqual(trunk, classify("veg_quiver_tree_01", 5.0f, false, false));
+            Assert.AreEqual(trunk, classify("drive_prop_01", 8.0f, false, false));
+            Assert.AreEqual(trunk, classify("drive_prop_02", 3.5f, false, false));
+            Assert.AreEqual(trunk, classify("drive_prop_13", 3.2f, false, false));
+
+            // Cristais -> CrystalCapsule
+            Assert.AreEqual(crystal, classify("drive_prop_03", 4.0f, false, false));
+            Assert.AreEqual(crystal, classify("drive_prop_06", 3.0f, false, false));
+            Assert.AreEqual(crystal, classify("drive_prop_12", 2.8f, false, false));
+
+            // Arco com vão livre -> OpenArchJambs
+            Assert.AreEqual(arch, classify("ruin_vm_serpent_wall_arch", 4.5f, false, false));
+
+            // Pedras, paredões, ruínas, degraus e altar -> SolidBox
+            Assert.AreEqual(solid, classify("rock_boulder_04", 2.5f, false, false));
+            Assert.AreEqual(solid, classify("cliff_namaqualand_01", 9.0f, false, false));
+            Assert.AreEqual(solid, classify("quarry_rock_face_a", 7.0f, false, false));
+            Assert.AreEqual(solid, classify("quarry_modular_fort_01", 6.0f, false, false));
+            Assert.AreEqual(solid, classify("shore_rock_moss_01", 1.8f, false, false));
+            Assert.AreEqual(solid, classify("drive_prop_08", 3.4f, false, false));
+            Assert.AreEqual(solid, classify("drive_prop_16", 4.2f, false, false));
+            Assert.AreEqual(solid, classify("ruin_vm_serpent_wall_straight", 4.0f, false, false));
+        }
+
 #if UNITY_EDITOR
         [Test]
         public void NoVegetationPrefabOrModel_HasACollider()

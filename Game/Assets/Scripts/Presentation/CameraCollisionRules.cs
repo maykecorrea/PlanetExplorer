@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation
 {
@@ -6,8 +9,9 @@ namespace PlanetDiscover.Presentation
     /// Colisão AAA da câmera tática (órbita 360°, t532u): SphereCast do braço da câmera nas layers de ambiente
     /// (Default + WorldObstacle). Não acerta herói/inimigos/VFX/triggers nem os paredões de borda
     /// (<see cref="KharDunEdgeOccluderFader"/>, layer Ignore Raycast) — esses já somem (ShadowsOnly) quando
-    /// ficam entre a câmera e o herói. Aproxima rápido, afasta suave, nunca abaixo do zoom mínimo,
-    /// nunca além da distância pedida (o zoom máximo continua o de sempre).
+    /// ficam entre a câmera e o herói. Aproxima rápido, afasta suave, nunca abaixo do zoom mínimo na API clássica,
+    /// e na API inteligente (<see cref="ResolveSmartCameraPoseIntelligent"/>) também desvia lateralmente em yaw e
+    /// permite aproximação de emergência para que a câmera livre nunca fique presa atrás de penhascos ou paredes.
     /// </summary>
     public static class CameraCollisionRules
     {
@@ -15,6 +19,8 @@ namespace PlanetDiscover.Presentation
         public const float Skin = 0.08f;
         /// <summary>Altura do ombro/cabeça sobre o foco (pés). O cast começa um pouco além disto no braço, para não pegar o chão.</summary>
         public const float AimHeight = 1.35f;
+        /// <summary>Piso de emergência usado apenas pelo resolvedor inteligente quando todos os ângulos ainda batem numa parede.</summary>
+        public const float EmergencyMinDistance = 0.85f;
         /// <summary>Entrada no obstáculo: rápida, sem atravessar o frame seguinte.</summary>
         public const float PullInRate = 22f;
         /// <summary>Saída: lenta, sem "pop" ao deixar a parede.</summary>
@@ -89,10 +95,31 @@ namespace PlanetDiscover.Presentation
         public const float MaxSmartPitchDegrees = 74f;
         /// <summary>Passo em graus da busca de ângulo elevado livre acima de obstáculos.</summary>
         public const float SmartPitchStepDegrees = 4f;
+        /// <summary>Faixa de elevação suave tentada antes de desviar lateralmente em yaw (evita saltar direto para top-down em paredões altos).</summary>
+        public const float ModerateSmartPitchLiftDegrees = 28f;
         /// <summary>Subida rápida ao encontrar um obstáculo (mantém enquadramento sem atravessar o objeto).</summary>
         public const float SmartPitchLiftRate = 11.5f;
         /// <summary>Retorno suave ao ângulo desejado quando o obstáculo sai do caminho (evita "pulo").</summary>
         public const float SmartPitchReturnRate = 3.6f;
+        /// <summary>Desvio lateral máximo temporário em yaw para contornar paredões altos em modo livre.</summary>
+        public const float MaxSmartYawOffsetDegrees = 68f;
+        /// <summary>Velocidade de desvio lateral ao encontrar um obstáculo alto.</summary>
+        public const float SmartYawDodgeRate = 9.5f;
+        /// <summary>Retorno suave ao yaw escolhido pelo jogador assim que o obstáculo sai da linha de visão.</summary>
+        public const float SmartYawReturnRate = 3.2f;
+
+        private static readonly float[] SmartYawMagnitudes = { 18f, 34f, 52f, 68f };
+        private static readonly float[] SmartYawOrderScratch = new float[8];
+
+        /// <summary>
+        /// Altura consistente do ponto de mira acima do foco (pés): usada tanto no cast de colisão quanto no LookAt,
+        /// eliminando o desalinhamento entre o raio testado e a posição real da câmera.
+        /// </summary>
+        public static float ComputeAimHeight(float distance, float minDistance)
+        {
+            float closeT = 1f - Mathf.InverseLerp(minDistance, 9.5f, distance);
+            return Mathf.Lerp(1.22f, 1.55f, closeT);
+        }
 
         /// <summary>
         /// Suaviza o deslocamento extra de pitch da câmera inteligente: sobe rápido ao detectar objeto e desce suave ao limpar.
@@ -106,10 +133,225 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Câmera Inteligente AAA: quando o braço da câmera tromba com qualquer objeto sólido do mapa (parede, pilar,
-        /// fonte, casa, arco, rocha ou desnível), eleva automaticamente o ângulo de pitch até encontrar uma linha de visão
-        /// desobstruída por cima do obstáculo, mantendo o personagem sempre bem enquadrado. Só encurta a distância como
-        /// último recurso (ex.: teto baixo de caverna).
+        /// Suaviza o desvio lateral temporário em yaw da câmera inteligente: desvia rápido ao contornar obstáculo
+        /// e retorna suavemente a zero (yaw livre escolhido pelo jogador) quando a linha de visão abre.
+        /// </summary>
+        public static float SmoothSmartYawOffset(float currentOffsetDeg, float targetOffsetDeg, float dt)
+        {
+            if (float.IsNaN(currentOffsetDeg)) return targetOffsetDeg;
+            if (dt <= 0f) return currentOffsetDeg;
+            bool expanding = Mathf.Abs(targetOffsetDeg) > Mathf.Abs(currentOffsetDeg) + 0.05f
+                || (Mathf.Abs(targetOffsetDeg) > 0.5f && Mathf.Sign(targetOffsetDeg) != Mathf.Sign(currentOffsetDeg));
+            float rate = expanding ? SmartYawDodgeRate : SmartYawReturnRate;
+            return Mathf.Lerp(currentOffsetDeg, targetOffsetDeg, 1f - Mathf.Exp(-rate * dt));
+        }
+
+        /// <summary>
+        /// Ordena os desvios laterais (±18°, ±34°, ±52°, ±68°) dando preferência ao lado já usado no frame anterior
+        /// para evitar alternância esquerda/direita nas quinas de rochas e construções.
+        /// </summary>
+        public static int BuildPreferredYawOffsetOrder(float preferredYawOffsetDeg, float[] dst)
+        {
+            if (dst == null || dst.Length < SmartYawMagnitudes.Length * 2) return 0;
+            float firstSign = preferredYawOffsetDeg < -1f ? -1f : 1f;
+            int idx = 0;
+            for (int i = 0; i < SmartYawMagnitudes.Length; i++)
+            {
+                float mag = SmartYawMagnitudes[i];
+                dst[idx++] = mag * firstSign;
+                dst[idx++] = -mag * firstSign;
+            }
+            return idx;
+        }
+
+        /// <summary>
+        /// Calcula a posição candidata da câmera a partir do ponto exato de mira (peito/cabeça do herói),
+        /// respeitando o piso mínimo opcional (<paramref name="floorMinY"/>) antes do teste de linha de visão.
+        /// </summary>
+        public static Vector3 ComputeCandidateCameraPosition(
+            Vector3 aimOrigin, float yawDegrees, float pitchDegrees, float distance, float floorMinY)
+        {
+            Quaternion rot = Quaternion.Euler(pitchDegrees, yawDegrees, 0f);
+            Vector3 pos = aimOrigin - (rot * Vector3.forward) * Mathf.Max(0.05f, distance);
+            if (!float.IsNegativeInfinity(floorMinY) && pos.y < floorMinY)
+                pos.y = floorMinY;
+            return pos;
+        }
+
+        /// <summary>
+        /// Mede a distância livre exata entre <paramref name="aimOrigin"/> (peito/cabeça) e <paramref name="targetCamPos"/>.
+        /// Não pula os primeiros 1,35–2,6 m do braço (corrige o ponto cego atrás do herói).
+        /// </summary>
+        public static float ResolveLineOfSightDistance(
+            Vector3 aimOrigin,
+            Vector3 targetCamPos,
+            float floorDistance,
+            Transform[] ignore = null)
+        {
+            Vector3 delta = targetCamPos - aimOrigin;
+            float totalDist = delta.magnitude;
+            if (totalDist <= 0.05f) return totalDist;
+
+            float safeFloor = Mathf.Min(totalDist, Mathf.Max(0.05f, floorDistance));
+            Vector3 dir = delta / totalDist;
+            int mask = EnvironmentLayerMask;
+
+            int insideOrigin = Physics.OverlapSphereNonAlloc(aimOrigin, SphereRadius * 0.65f, OverlapBuffer, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < insideOrigin; i++)
+            {
+                if (!ShouldIgnoreCollider(OverlapBuffer[i], ignore))
+                    return safeFloor;
+            }
+
+            int count = Physics.SphereCastNonAlloc(aimOrigin, SphereRadius, dir, CastBuffer, totalDist, mask, QueryTriggerInteraction.Ignore);
+            float best = totalDist;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = CastBuffer[i];
+                if (ShouldIgnoreCollider(hit.collider, ignore)) continue;
+                // Ignora contato quase raso com o próprio piso logo abaixo dos pés quando o player olha para o céu.
+                if (hit.normal.y > 0.78f && hit.point.y <= aimOrigin.y - 0.80f && hit.distance <= 1.25f) continue;
+                if (hit.distance <= 0.001f) return safeFloor;
+                float resolved = hit.distance - Skin;
+                if (resolved < best) best = resolved;
+            }
+
+            return Mathf.Clamp(best, safeFloor, totalDist);
+        }
+
+        /// <summary>
+        /// Câmera Livre Inteligente AAA: preserva 100% do ângulo escolhido pelo jogador quando a linha de visão
+        /// está livre (inclusive pitch negativo / horizonte em modo livre). Ao encontrar qualquer obstáculo entre o
+        /// ponto real de mira (peito/cabeça) e a câmera:
+        /// 1) tenta elevação moderada de pitch (+4°..+28°);
+        /// 2) se ainda bloqueado (paredão/penhasco alto), desvia suavemente em yaw lateral (±18°..±68°);
+        /// 3) se ainda bloqueado, tenta elevação alta de pitch (até <paramref name="maxSmartPitchDegrees"/>);
+        /// 4) em último caso (beco/teto/caverna estreita), puxa até <paramref name="emergencyMinDistance"/>
+        ///    para nunca aprisionar a lente atrás ou dentro de uma parede sólida.
+        /// Nunca altera o ângulo-alvo manual do jogador — devolve apenas deslocamentos temporários.
+        /// </summary>
+        public static void ResolveSmartCameraPoseIntelligent(
+            Vector3 aimOrigin,
+            float yawDegrees,
+            float desiredPitchDegrees,
+            float desiredDistance,
+            float minDistance,
+            float emergencyMinDistance,
+            float preferredYawOffsetDeg,
+            Transform[] ignore,
+            out float resolvedYawOffsetDeg,
+            out float resolvedPitchDegrees,
+            out float resolvedDistance,
+            float maxSmartPitchDegrees = MaxSmartPitchDegrees,
+            float floorMinY = float.NegativeInfinity)
+        {
+            float desired = Mathf.Max(0.05f, desiredDistance);
+            float emergencyFloor = Mathf.Min(desired, Mathf.Max(0.25f, emergencyMinDistance));
+            float basePitch = Mathf.Clamp(desiredPitchDegrees, -12f, Mathf.Clamp(maxSmartPitchDegrees, 30f, 85f));
+            float maxPitch = Mathf.Max(basePitch, Mathf.Clamp(maxSmartPitchDegrees, 30f, 82f));
+            float clearThreshold = desired - 0.12f;
+
+            // Stage 0: ângulo livre pedido pelo jogador (inclusive pitch negativo/horizonte em CAM LIVRE).
+            Vector3 baseCamPos = ComputeCandidateCameraPosition(aimOrigin, yawDegrees, basePitch, desired, floorMinY);
+            float baseDist = ResolveLineOfSightDistance(aimOrigin, baseCamPos, emergencyFloor, ignore);
+            if (baseDist >= clearThreshold)
+            {
+                resolvedYawOffsetDeg = 0f;
+                resolvedPitchDegrees = basePitch;
+                resolvedDistance = desired;
+                return;
+            }
+
+            float bestYawOffset = 0f;
+            float bestPitch = basePitch;
+            float bestDist = baseDist;
+            float searchBasePitch = Mathf.Max(basePitch, 6f);
+            float moderateMaxPitch = Mathf.Min(maxPitch, searchBasePitch + ModerateSmartPitchLiftDegrees);
+
+            // Stage 1: elevação moderada de pitch (muros baixos, rochas, cercas, fontes, desníveis).
+            for (float candPitch = searchBasePitch + SmartPitchStepDegrees; candPitch <= moderateMaxPitch + 0.01f; candPitch += SmartPitchStepDegrees)
+            {
+                float p = Mathf.Min(candPitch, maxPitch);
+                Vector3 candPos = ComputeCandidateCameraPosition(aimOrigin, yawDegrees, p, desired, floorMinY);
+                float candDist = ResolveLineOfSightDistance(aimOrigin, candPos, emergencyFloor, ignore);
+                if (candDist >= clearThreshold)
+                {
+                    resolvedYawOffsetDeg = 0f;
+                    resolvedPitchDegrees = p;
+                    resolvedDistance = desired;
+                    return;
+                }
+                if (candDist > bestDist + 0.25f)
+                {
+                    bestYawOffset = 0f;
+                    bestPitch = p;
+                    bestDist = candDist;
+                }
+            }
+
+            // Stage 2: desvio lateral suave em yaw (penhascos altos/paredões/arcos) mantendo o horizonte agradável.
+            int yawCount = BuildPreferredYawOffsetOrder(preferredYawOffsetDeg, SmartYawOrderScratch);
+            float dodgeBasePitch = Mathf.Clamp(Mathf.Max(basePitch, 14f), 14f, maxPitch);
+            float dodgeLiftPitch = Mathf.Clamp(dodgeBasePitch + 16f, dodgeBasePitch, maxPitch);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float p = pass == 0 ? dodgeBasePitch : dodgeLiftPitch;
+                if (pass == 1 && Mathf.Abs(dodgeLiftPitch - dodgeBasePitch) < 1f) break;
+                for (int i = 0; i < yawCount; i++)
+                {
+                    float yOff = SmartYawOrderScratch[i];
+                    Vector3 candPos = ComputeCandidateCameraPosition(aimOrigin, yawDegrees + yOff, p, desired, floorMinY);
+                    float candDist = ResolveLineOfSightDistance(aimOrigin, candPos, emergencyFloor, ignore);
+                    if (candDist >= clearThreshold)
+                    {
+                        resolvedYawOffsetDeg = yOff;
+                        resolvedPitchDegrees = p;
+                        resolvedDistance = desired;
+                        return;
+                    }
+                    if (candDist > bestDist + 0.45f)
+                    {
+                        bestYawOffset = yOff;
+                        bestPitch = p;
+                        bestDist = candDist;
+                    }
+                }
+            }
+
+            // Stage 3: elevação alta de pitch (último recurso geométrico antes do pull-in de emergência).
+            for (float candPitch = moderateMaxPitch + SmartPitchStepDegrees; candPitch <= maxPitch + 0.01f; candPitch += SmartPitchStepDegrees)
+            {
+                float p = Mathf.Min(candPitch, maxPitch);
+                Vector3 candPos = ComputeCandidateCameraPosition(aimOrigin, yawDegrees, p, desired, floorMinY);
+                float candDist = ResolveLineOfSightDistance(aimOrigin, candPos, emergencyFloor, ignore);
+                if (candDist >= clearThreshold)
+                {
+                    resolvedYawOffsetDeg = 0f;
+                    resolvedPitchDegrees = p;
+                    resolvedDistance = desired;
+                    return;
+                }
+                if (candDist > bestDist + 0.30f)
+                {
+                    bestYawOffset = 0f;
+                    bestPitch = p;
+                    bestDist = candDist;
+                }
+            }
+
+            // Stage 4: pull-in de emergência — garante que a lente nunca fique atrás/dentro da parede sólida.
+            // Se a melhor distância estiver acima do zoom mínimo normal, respeita o zoom mínimo; senão aproxima até emergencyFloor.
+            float clampedFinal = bestDist >= minDistance - 0.05f
+                ? ClampResolved(bestDist, desired, minDistance)
+                : Mathf.Clamp(bestDist, emergencyFloor, desired);
+            resolvedYawOffsetDeg = bestYawOffset;
+            resolvedPitchDegrees = bestPitch;
+            resolvedDistance = clampedFinal;
+        }
+
+        /// <summary>
+        /// Câmera Inteligente AAA (overload clássico mantido para compatibilidade): quando o braço da câmera tromba
+        /// com qualquer objeto sólido do mapa, eleva automaticamente o ângulo de pitch para enxergar por cima.
         /// </summary>
         public static void ResolveSmartCameraPose(
             Vector3 focus,
@@ -216,6 +458,233 @@ namespace PlanetDiscover.Presentation
                 if (resolved < best) best = resolved;
             }
             return ClampResolved(best, desired, minDistance);
+        }
+    }
+
+    /// <summary>
+    /// Proteção final anti-oclusão para a câmera livre/inteligente (zero shader extra, estilo Diablo ShadowsOnly):
+    /// quando algum penhasco, rocha, muralha ou prop ainda cruza o segmento herói → câmera OU engole a lente
+    /// (ex.: casca visual ~18% mais larga que o BoxCollider de cliff_namaqualand), oculta temporariamente apenas
+    /// aquele renderer (preservando sua sombra) e restaura com histerese ao sair da frente.
+    /// Nunca oculta chão andável, terreno, rampas, lajes baixas nem os próprios heróis.
+    /// </summary>
+    public sealed class SmartCameraOccluderFader
+    {
+        private const float CastRadius = 0.34f;
+        private const float SkirtOverlapRadius = 3.0f;
+        private const float MeshOverlapRadius = 0.45f;
+        private const float BoundsPad = 0.35f;
+        private const float ReleaseDelaySeconds = 0.22f;
+        private const float MinOccluderTopAboveFeet = 0.65f;
+
+        private struct HiddenEntry
+        {
+            public ShadowCastingMode OriginalMode;
+            public bool OriginalEnabled;
+            public float LastSeenTime;
+        }
+
+        private readonly Dictionary<Renderer, HiddenEntry> _hidden = new Dictionary<Renderer, HiddenEntry>(16);
+        private readonly List<Renderer> _restoreScratch = new List<Renderer>(16);
+        private static readonly RaycastHit[] CastHits = new RaycastHit[32];
+        private static readonly Collider[] OverlapHits = new Collider[32];
+        private static readonly Collider[] MeshOverlapHits = new Collider[16];
+        private static readonly string[] SkipTokens =
+        {
+            "chao", "floor", "ground", "terrain", "walksurface", "bridgewalkabledeck",
+            "horizon", "skyline", "skirt", "bedrock", "laje", "slab", "degrau", "stair",
+            "plataforma", "platform", "water"
+        };
+
+        public int HiddenCount => _hidden.Count;
+
+        public void Update(Camera cam, Vector3 heroFeet, Vector3 heroAim, Transform[] ignore, bool immediate = false)
+        {
+            if (cam == null)
+            {
+                RestoreAll();
+                return;
+            }
+            Update(cam.transform.position, heroFeet, heroAim, ignore, immediate);
+        }
+
+        public void Update(Vector3 camPos, Vector3 heroFeet, Vector3 heroAim, Transform[] ignore, bool immediate = false)
+        {
+            float now = Time.unscaledTime;
+            int mask = CameraCollisionRules.EnvironmentLayerMask | (1 << KharDunEdgeOccluderFader.OccluderLayer);
+
+            Vector3 toCam = camPos - heroAim;
+            float dist = toCam.magnitude;
+            if (dist > 0.08f)
+            {
+                Vector3 dir = toCam / dist;
+                float castLen = Mathf.Max(0.05f, dist - 0.05f);
+                int hitCount = Physics.SphereCastNonAlloc(heroAim, CastRadius, dir, CastHits, castLen, mask, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < hitCount; i++)
+                {
+                    var hit = CastHits[i];
+                    if (ShouldSkipCollider(hit.collider, ignore)) continue;
+                    // Ignora piso raso quando o raio tangencia o chão próximo aos pés.
+                    if (hit.normal.y > 0.72f && hit.point.y <= heroFeet.y + MinOccluderTopAboveFeet) continue;
+                    HideVisualsForCollider(hit.collider, heroFeet, heroAim, camPos, requireBoundsHit: false, now);
+                }
+            }
+
+            // Captura cascas de penhascos/rochas cujo BoxCollider é mais estreito que a malha visual (ex.: 82% em cliff_namaqualand).
+            int overCount = Physics.OverlapSphereNonAlloc(camPos, SkirtOverlapRadius, OverlapHits, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < overCount; i++)
+            {
+                var col = OverlapHits[i];
+                if (ShouldSkipCollider(col, ignore)) continue;
+                bool isLargeMesh = col is MeshCollider;
+                if (isLargeMesh)
+                {
+                    Vector3 closest = col.ClosestPointOnBounds(camPos);
+                    if ((closest - camPos).sqrMagnitude > MeshOverlapRadius * MeshOverlapRadius) continue;
+                    HideVisualsForCollider(col, heroFeet, heroAim, camPos, requireBoundsHit: true, now, checkDirectMeshOverlap: true);
+                }
+                else
+                {
+                    HideVisualsForCollider(col, heroFeet, heroAim, camPos, requireBoundsHit: true, now);
+                }
+            }
+
+            if (_hidden.Count == 0) return;
+
+            _restoreScratch.Clear();
+            foreach (var kv in _hidden)
+            {
+                if (kv.Key == null)
+                {
+                    _restoreScratch.Add(kv.Key);
+                    continue;
+                }
+                float age = now - kv.Value.LastSeenTime;
+                if (immediate ? age > 0.0001f : age >= ReleaseDelaySeconds)
+                {
+                    RestoreRenderer(kv.Key, kv.Value);
+                    _restoreScratch.Add(kv.Key);
+                }
+            }
+            for (int i = 0; i < _restoreScratch.Count; i++)
+                _hidden.Remove(_restoreScratch[i]);
+        }
+
+        public void RestoreAll()
+        {
+            if (_hidden.Count == 0) return;
+            foreach (var kv in _hidden)
+            {
+                if (kv.Key != null) RestoreRenderer(kv.Key, kv.Value);
+            }
+            _hidden.Clear();
+        }
+
+        private static bool ShouldSkipCollider(Collider col, Transform[] ignore)
+        {
+            if (col == null || !col.enabled || col.isTrigger) return true;
+            if (col is TerrainCollider) return true;
+            if (CameraCollisionRules.ShouldIgnoreCollider(col, ignore)) return true;
+            if (SolidWorldPropColliders.IsWalkableGroundCollider(col)) return true;
+            return HasSkipToken(col.name) || (col.transform.parent != null && HasSkipToken(col.transform.parent.name));
+        }
+
+        private static bool HasSkipToken(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            string low = name.ToLowerInvariant();
+            for (int i = 0; i < SkipTokens.Length; i++)
+            {
+                if (low.Contains(SkipTokens[i])) return true;
+            }
+            return false;
+        }
+
+        private static Transform ResolveVisualRoot(Collider col)
+        {
+            string n = col.name;
+            if ((n == "PD_SolidCollider" || n == "PD_TrunkCollider") && col.transform.parent != null)
+                return col.transform.parent;
+            return col.transform;
+        }
+
+        private void HideVisualsForCollider(
+            Collider col,
+            Vector3 heroFeet,
+            Vector3 heroAim,
+            Vector3 camPos,
+            bool requireBoundsHit,
+            float now,
+            bool checkDirectMeshOverlap = false)
+        {
+            Transform root = ResolveVisualRoot(col);
+            var renderers = root.GetComponentsInChildren<Renderer>(false);
+            if (renderers == null || renderers.Length == 0) return;
+
+            Vector3 delta = camPos - heroAim;
+            float dist = delta.magnitude;
+            Ray segRay = dist > 0.05f ? new Ray(heroAim, delta / dist) : default;
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || !r.gameObject.activeInHierarchy) continue;
+                if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+                if (HasSkipToken(r.name)) continue;
+
+                Bounds b = r.bounds;
+                if (b.max.y <= heroFeet.y + MinOccluderTopAboveFeet) continue;
+
+                if (requireBoundsHit)
+                {
+                    Bounds expanded = b;
+                    expanded.Expand(checkDirectMeshOverlap ? MeshOverlapRadius : BoundsPad);
+                    bool insideCam = expanded.Contains(camPos);
+                    bool hitsSeg = dist > 0.05f && expanded.IntersectRay(segRay, out float hitDist) && hitDist >= 0f && hitDist <= dist + 0.05f;
+                    if (!insideCam && !hitsSeg) continue;
+                    // Para malha grande (ex.: maciço), exige sobreposição real com o collider (não apenas AABB solto).
+                    if (checkDirectMeshOverlap)
+                    {
+                        int overlapMask = CameraCollisionRules.EnvironmentLayerMask | (1 << KharDunEdgeOccluderFader.OccluderLayer);
+                        int nearCount = Physics.OverlapSphereNonAlloc(camPos, MeshOverlapRadius, MeshOverlapHits, overlapMask, QueryTriggerInteraction.Ignore);
+                        bool touched = false;
+                        for (int k = 0; k < nearCount; k++)
+                        {
+                            if (MeshOverlapHits[k] == col) { touched = true; break; }
+                        }
+                        if (!touched && !hitsSeg) continue;
+                    }
+                }
+
+                if (_hidden.TryGetValue(r, out var existing))
+                {
+                    existing.LastSeenTime = now;
+                    _hidden[r] = existing;
+                    continue;
+                }
+
+                // Não disputa renderers que já estão em ShadowsOnly por outro sistema (ex.: KharDunEdgeOccluderFader).
+                if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) continue;
+
+                var entry = new HiddenEntry
+                {
+                    OriginalMode = r.shadowCastingMode,
+                    OriginalEnabled = r.enabled,
+                    LastSeenTime = now
+                };
+                _hidden[r] = entry;
+                if (entry.OriginalMode == ShadowCastingMode.Off)
+                    r.enabled = false;
+                else
+                    r.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+            }
+        }
+
+        private static void RestoreRenderer(Renderer r, HiddenEntry entry)
+        {
+            if (r == null) return;
+            r.shadowCastingMode = entry.OriginalMode;
+            r.enabled = entry.OriginalEnabled;
         }
     }
 }

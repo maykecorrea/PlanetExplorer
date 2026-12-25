@@ -56,7 +56,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void LevelUpAndAttributeSpend_DoNotRefillCurrentHpOrMp()
+        public void LevelUp_RefillsFullVitalsAndNeeds_WhileManualAttributeSpendDoesNot()
         {
             var unit = new CombatUnitState
             {
@@ -69,25 +69,100 @@ namespace PlanetDiscover.Tests.EditMode
                 CurrentHp = 40,
                 BaseMaxMp = 40,
                 CurrentMp = 8,
+                Hunger = 18f,
+                Thirst = 12f,
+                SurvivalNeedsInitialized = true,
                 AutoLevelUpEnabled = false
             };
 
-            int hpBefore = unit.CurrentHp;
-            int mpBefore = unit.CurrentMp;
-            var (gained, _, _) = ExperienceSystem.AwardExperience(unit, 400, 50);
-            Assert.GreaterOrEqual(gained, 1);
-            Assert.AreEqual(hpBefore, unit.CurrentHp, "Level up não pode encher HP.");
-            Assert.AreEqual(mpBefore, unit.CurrentMp, "Level up não pode encher MP.");
-            Assert.LessOrEqual(unit.CurrentHp, unit.MaxHp);
-            Assert.LessOrEqual(unit.CurrentMp, unit.MaxMp);
+            var bystander = new CombatUnitState
+            {
+                UnitId = "ally_idle",
+                Name = "Aria",
+                IsPlayerTeam = true,
+                ActiveJob = JobType.BioMage,
+                Level = 1,
+                BaseMaxHp = 120,
+                CurrentHp = 35,
+                BaseMaxMp = 50,
+                CurrentMp = 10,
+                Hunger = 33f,
+                Thirst = 27f,
+                SurvivalNeedsInitialized = true,
+                AutoLevelUpEnabled = false
+            };
 
+            // Ganhar XP sem subir de nível NÃO enche HP/MP/Fome/Sede
+            var (noLevelGained, _, _) = ExperienceSystem.AwardExperience(unit, 1, 10, new[] { unit, bystander });
+            Assert.AreEqual(0, noLevelGained);
+            Assert.AreEqual(40, unit.CurrentHp);
+            Assert.AreEqual(8, unit.CurrentMp);
+            Assert.AreEqual(18f, unit.Hunger, 0.01f);
+            Assert.AreEqual(12f, unit.Thirst, 0.01f);
+
+            // Subir de nível enche 100% HP, MP, Fome e Sede apenas de quem upou
+            var (gained, _, _) = ExperienceSystem.AwardExperience(unit, 400, 50, new[] { unit, bystander });
+            Assert.GreaterOrEqual(gained, 1);
+            Assert.AreEqual(unit.MaxHp, unit.CurrentHp, "Level up deve encher HP.");
+            Assert.AreEqual(unit.MaxMp, unit.CurrentMp, "Level up deve encher MP.");
+            Assert.AreEqual(SurvivalNeedsSystem.MaxNeed, unit.Hunger, 0.01f, "Level up deve encher Fome.");
+            Assert.AreEqual(SurvivalNeedsSystem.MaxNeed, unit.Thirst, 0.01f, "Level up deve encher Sede.");
+            Assert.AreEqual(35, bystander.CurrentHp, "Quem não subiu de nível não pode receber cura.");
+            Assert.AreEqual(10, bystander.CurrentMp);
+            Assert.AreEqual(33f, bystander.Hunger, 0.01f);
+            Assert.AreEqual(27f, bystander.Thirst, 0.01f);
+
+            // Gastar atributos manualmente continua sem somar HP/MP atual
+            unit.CurrentHp = Math.Max(1, unit.MaxHp / 2);
+            unit.CurrentMp = Math.Max(0, unit.MaxMp / 3);
             Assert.Greater(unit.UnspentAttributePoints, 0);
-            int hpAfterLevel = unit.CurrentHp;
-            int mpAfterLevel = unit.CurrentMp;
+            int hpAfterDamage = unit.CurrentHp;
+            int mpAfterSpend = unit.CurrentMp;
             Assert.IsTrue(ExperienceSystem.SpendAttributePoint(unit, CoreAttributeType.Stamina, out _));
-            Assert.AreEqual(hpAfterLevel, unit.CurrentHp, "Gastar Stamina não pode somar HP atual.");
+            Assert.AreEqual(hpAfterDamage, unit.CurrentHp, "Gastar Stamina não pode somar HP atual.");
             Assert.IsTrue(ExperienceSystem.SpendAttributePoint(unit, CoreAttributeType.Intelligence, out _));
-            Assert.AreEqual(mpAfterLevel, unit.CurrentMp, "Gastar Inteligência não pode somar MP atual.");
+            Assert.AreEqual(mpAfterSpend, unit.CurrentMp, "Gastar Inteligência não pode somar MP atual.");
+
+            // No nível máximo, ganhar XP não dispara recarga
+            unit.Level = ProgressionBalanceCurve.MaxHeroLevel;
+            unit.Experience = 0;
+            unit.CurrentHp = 10;
+            unit.CurrentMp = 2;
+            unit.Hunger = 20f;
+            unit.Thirst = 15f;
+            var (maxLvGained, _, _) = ExperienceSystem.AwardExperience(unit, 999999, 10);
+            Assert.AreEqual(0, maxLvGained);
+            Assert.AreEqual(10, unit.CurrentHp);
+            Assert.AreEqual(2, unit.CurrentMp);
+            Assert.AreEqual(20f, unit.Hunger, 0.01f);
+            Assert.AreEqual(15f, unit.Thirst, 0.01f);
+        }
+
+        [Test]
+        public void LevelUp_WithAutoLevelUpAndAutoEquip_StillEndsAtFullHpMpHungerAndThirst()
+        {
+            var session = new GameSession(4242);
+            session.Clock.SyncWithRealWorldClock = false;
+            var hero = session.PlayerSquad[0];
+            session.Inventory.MaxWeight = 500f;
+            var armorT4 = ItemCatalog.Get("eq_t4_hv_tita_solar");
+            Assert.IsNotNull(armorT4);
+            session.Inventory.AddItem(armorT4.Id, 1);
+
+            hero.AutoLevelUpEnabled = true;
+            hero.CurrentHp = Math.Max(1, hero.MaxHp / 4);
+            hero.CurrentMp = Math.Max(0, hero.MaxMp / 5);
+            hero.Hunger = 14f;
+            hero.Thirst = 9f;
+            hero.SurvivalNeedsInitialized = true;
+
+            int xpNeed = ExperienceSystem.XpForNextLevel(hero.Level);
+            var (gained, _, _) = ExperienceSystem.AwardExperience(hero, xpNeed + 10, 50, session.PlayerSquad);
+            Assert.GreaterOrEqual(gained, 1);
+            Assert.AreEqual(hero.MaxHp, hero.CurrentHp, "Após Auto Evolução + Auto Equip no level up, HP deve estar 100%.");
+            Assert.AreEqual(hero.MaxMp, hero.CurrentMp, "Após Auto Evolução + Auto Equip no level up, MP deve estar 100%.");
+            Assert.AreEqual(SurvivalNeedsSystem.MaxNeed, hero.Hunger, 0.01f, "Fome deve estar 100%.");
+            Assert.AreEqual(SurvivalNeedsSystem.MaxNeed, hero.Thirst, 0.01f, "Sede deve estar 100%.");
         }
 
         [Test]

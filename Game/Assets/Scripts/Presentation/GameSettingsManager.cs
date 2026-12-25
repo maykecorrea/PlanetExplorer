@@ -123,7 +123,8 @@ namespace PlanetDiscover.Presentation
         private const string KeyScreenShake = "PD_Set_ScreenShake";
         public const string KeyCameraFollowMode = "PD_Set_CameraFollowMode";
         public const string KeySpaceShipSensitivity = SpaceShipSteeringRules.SensitivityPrefsKey;
-        public const string KeySpaceFlightTutorialSeen = "PD_Set_SpaceFlightTutorialSeen";
+        // Bump v2: garante que jogadores com o flag antigo (manual pré-SYRAA) recebam o novo tutorial interativo de 8 passos da SYRAA após o vídeo de lançamento.
+        public const string KeySpaceFlightTutorialSeen = "PD_Set_SpaceFlightTutorialSeen_v2";
         private const string KeyCombatLogicJson = "PD_Set_CombatLogicJson";
         public const string KeyHideLifeCrystalHint = "PD_Set_HideLifeCrystalHint";
         public const string KeyHideManaCrystalHint = "PD_Set_HideManaCrystalHint";

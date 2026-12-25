@@ -65,5 +65,24 @@ namespace PlanetDiscover.Tests.EditMode
             }
             finally { Object.DestroyImmediate(go); }
         }
+        [Test]
+        public void FlameFrameQuads4x3_ProducesTwelveDistinctUvTiles()
+        {
+            var quads = HeroSignatureSkillVfx.FlameFrameQuads4x3();
+            Assert.AreEqual(12, quads.Length);
+            var seen = new System.Collections.Generic.HashSet<string>();
+            for (int i = 0; i < quads.Length; i++)
+            {
+                Assert.IsNotNull(quads[i]);
+                var uvs = quads[i].uv;
+                Assert.AreEqual(4, uvs.Length);
+                foreach (var uv in uvs)
+                {
+                    Assert.That(uv.x, Is.InRange(0f, 1f));
+                    Assert.That(uv.y, Is.InRange(0f, 1f));
+                }
+                Assert.IsTrue(seen.Add($"{uvs[0].x:0.000},{uvs[0].y:0.000}"), $"Quadro {i} duplicado");
+            }
+        }
     }
 }

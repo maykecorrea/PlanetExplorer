@@ -230,5 +230,106 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(2, KharDunEdgeOccluderFader.OccluderLayer,
                 "O sistema já existente de fade (ShadowsOnly) cobre os paredões finos da borda; a colisão não compete com ele.");
         }
+
+        [Test]
+        public void SmartYawOffsetOrder_PrefersPreviousSideToPreventFlicker()
+        {
+            var buf = new float[8];
+            Assert.AreEqual(8, CameraCollisionRules.BuildPreferredYawOffsetOrder(0f, buf));
+            Assert.AreEqual(18f, buf[0], 1e-4f);
+            Assert.AreEqual(-18f, buf[1], 1e-4f);
+
+            Assert.AreEqual(8, CameraCollisionRules.BuildPreferredYawOffsetOrder(-20f, buf));
+            Assert.AreEqual(-18f, buf[0], 1e-4f);
+            Assert.AreEqual(18f, buf[1], 1e-4f);
+            Assert.AreEqual(-68f, buf[6], 1e-4f);
+            Assert.AreEqual(68f, buf[7], 1e-4f);
+        }
+
+        [Test]
+        public void SmoothSmartYawOffset_DodgesFasterThanItReturnsToFreeYaw()
+        {
+            const float dt = 1f / 60f;
+            float dodgeStep = CameraCollisionRules.SmoothSmartYawOffset(0f, 34f, dt);
+            float returnStep = 34f - CameraCollisionRules.SmoothSmartYawOffset(34f, 0f, dt);
+            Assert.Greater(dodgeStep, returnStep * 2f, "Desvia rápido ao detectar parede e retorna suave ao yaw livre do jogador.");
+            Assert.AreEqual(18f, CameraCollisionRules.SmoothSmartYawOffset(float.NaN, 18f, dt));
+            Assert.AreEqual(12f, CameraCollisionRules.SmoothSmartYawOffset(12f, 34f, 0f));
+
+            float s = 34f;
+            for (int i = 0; i < 180; i++) s = CameraCollisionRules.SmoothSmartYawOffset(s, 0f, dt);
+            Assert.AreEqual(0f, s, 0.05f, "Quando a visão limpa, retorna exatamente ao yaw manual (0 offset).");
+        }
+
+        [Test]
+        public void SmartPoseIntelligent_UnobstructedNegativePitch_StaysUntouched()
+        {
+            Vector3 aimOrigin = new Vector3(0f, 1.35f, 0f);
+            CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
+                aimOrigin, 45f, -6f, 10f, 1.6f, CameraCollisionRules.EmergencyMinDistance, 0f, null,
+                out float yawOff, out float resolvedPitch, out float resolvedDist, floorMinY: 0.42f);
+            Assert.AreEqual(0f, yawOff, 1e-4f);
+            Assert.AreEqual(-6f, resolvedPitch, 1e-4f, "Sem obstáculo, CAM LIVRE preserva inclusive pitch negativo.");
+            Assert.AreEqual(10f, resolvedDist, 1e-4f);
+        }
+
+        [Test]
+        public void SmartPoseIntelligent_TallWallDirectlyBehindHero_DodgesLaterallyInYaw()
+        {
+            Vector3 aimOrigin = new Vector3(0f, 1.35f, 0f);
+            Quaternion baseRot = Quaternion.Euler(18f, 0f, 0f);
+            Vector3 arm = -(baseRot * Vector3.forward);
+            // Paredão largo/alto logo atrás do herói (não dá para passar por cima em elevação moderada).
+            PlaceBox("TallCliffWall", aimOrigin + arm * 2.5f + Vector3.up * 6f, new Vector3(5f, 20f, 1.4f), 0);
+            Physics.SyncTransforms();
+
+            CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
+                aimOrigin, 0f, 18f, 10f, 1.6f, CameraCollisionRules.EmergencyMinDistance, 0f, null,
+                out float yawOff, out float resolvedPitch, out float resolvedDist, floorMinY: 0.42f);
+            Assert.Greater(Mathf.Abs(yawOff), 1f, "Diante de paredão alto, desvia lateralmente em yaw sem alterar o alvo manual.");
+            Assert.Greater(resolvedDist, 5f, "Mantém ótimo enquadramento contornando o penhasco.");
+            Assert.LessOrEqual(resolvedPitch, CameraCollisionRules.MaxSmartPitchDegrees);
+        }
+
+        [Test]
+        public void SmartPoseIntelligent_TightEnclosedBox_PullsBelowMinDistanceToEmergencyFloor()
+        {
+            Vector3 aimOrigin = new Vector3(0f, 1.35f, 0f);
+            // Caixa apertada fechando todos os lados a ~1,4 m (menor que minDistance = 2,2 m).
+            PlaceBox("Back", aimOrigin + new Vector3(0f, 0f, -1.4f), new Vector3(6f, 6f, 0.4f), 0);
+            PlaceBox("Left", aimOrigin + new Vector3(-1.4f, 0f, 0f), new Vector3(0.4f, 6f, 6f), 0);
+            PlaceBox("Right", aimOrigin + new Vector3(1.4f, 0f, 0f), new Vector3(0.4f, 6f, 6f), 0);
+            PlaceBox("Top", aimOrigin + new Vector3(0f, 1.4f, 0f), new Vector3(6f, 0.4f, 6f), 0);
+            Physics.SyncTransforms();
+
+            CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
+                aimOrigin, 0f, 18f, 8f, 2.2f, CameraCollisionRules.EmergencyMinDistance, 0f, null,
+                out _, out _, out float resolvedDist, floorMinY: 0.42f);
+            Assert.Less(resolvedDist, 2.2f, "Em beco apertado, puxa abaixo do zoom mínimo em vez de atravessar a parede.");
+            Assert.GreaterOrEqual(resolvedDist, CameraCollisionRules.EmergencyMinDistance - 0.01f);
+        }
+
+        [Test]
+        public void ComputeAimHeight_MatchesCloseAndFarRanges()
+        {
+            float nearH = CameraCollisionRules.ComputeAimHeight(1.6f, 1.6f);
+            float farH = CameraCollisionRules.ComputeAimHeight(12f, 1.6f);
+            Assert.AreEqual(1.55f, nearH, 0.01f);
+            Assert.AreEqual(1.22f, farH, 0.01f);
+        }
+
+        [Test]
+        public void FreeManualMode_NeverMutatesTargetYawOrPitch_WhenMoving()
+        {
+            float grace = 0f, yaw = 123f, pitch = -4f;
+            for (int i = 0; i < 60; i++)
+            {
+                CameraAutoFollowRules.StepFluidFollow(
+                    CameraFollowMode.FreeManual, 1f / 60f, false, true, true,
+                    Vector3.forward, Vector3.right, ref grace, ref yaw, ref pitch);
+            }
+            Assert.AreEqual(123f, yaw, 1e-4f, "Em CAM LIVRE, andar/combater nunca gira o yaw manual.");
+            Assert.AreEqual(-4f, pitch, 1e-4f, "Em CAM LIVRE, andar/combater nunca puxa o pitch manual.");
+        }
     }
 }

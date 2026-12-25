@@ -94,7 +94,7 @@ namespace PlanetDiscover.Presentation
                 var ray = new Ray(new Vector3(position.x + ox, originY, position.z + oz), Vector3.down);
                 if (!col.Raycast(ray, out RaycastHit hit, originY - groundY + 1f)) continue;
                 if (hit.point.y > limitY) return false;
-                if (i == 0 && hit.normal.y < MinWalkableNormalY) return false;
+                if (hit.normal.y < MinWalkableNormalY) return false;
                 hits++;
             }
             return hits > 0;

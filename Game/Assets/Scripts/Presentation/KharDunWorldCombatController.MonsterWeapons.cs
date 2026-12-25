@@ -20,8 +20,8 @@ namespace PlanetDiscover.Presentation
         {
             if (e == null || e.T == null) return;
             if (e.IsBoss) return; // chefes de corpo especial (caranguejo etc.) ficam de fora
-            // Sem rig humanoide, caranguejo ou lobo (malha estática/Generic): postura de combate procedural (t669u)
-            if (e.Anim == null && e.Crab == null && e.Wolf == null && e.Stance == null)
+            // Sem rig humanoide, caranguejo, lobo ou animador customizado (malha estática/Generic): postura de combate procedural (t669u)
+            if (e.Anim == null && e.Crab == null && e.Wolf == null && e.CustomAnim == null && e.Stance == null)
                 e.Stance = MonsterProceduralCombatStance.Attach(e.T, e.Height);
             KharDunMonsterReadability.Apply(e.T.gameObject); // piso de albedo + contorno (antes da arma: arma fica com o material dela)
             int variantIndex = MonsterWeaponCatalog.IsHumanoidCompatible(e.SpeciesId) ? _armedMonsterVariantCursor++ : -1;

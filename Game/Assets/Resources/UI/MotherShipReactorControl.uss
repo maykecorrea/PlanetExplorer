@@ -1,8 +1,8 @@
 /* ============================================================================
- * PLANET DISCOVER — CONSOLE AAA DO NÚCLEO QUÂNTICO & CONTROLE DO MOTOR
- * Sala de Máquinas (Deck 02) · Combustível de Dobra · Motor · Reator · Escudo
- * Estética Cósmica Imperial ANU: vidro obsidiana, titânio esculpido, ouro antigo,
- * plasma ciano/violeta/esmeralda/âmbar · 100% compatível com Unity 6 UI Toolkit.
+ * PLANET DISCOVER — CONSOLE ALIENÍGENA ANU · NÚCLEO QUÂNTICO & MOTOR (DECK 02)
+ * Estética: Tecnologia Futurista Ancestral ANU (obsidiana esculpida, ouro
+ * escovado, plasma ciano, violeta, esmeralda e âmbar solar).
+ * 100% compatível com Unity 6 UI Toolkit (sem linear-gradient nem box-shadow).
  * ============================================================================ */
 
 .pd-rc-backdrop {
@@ -11,17 +11,17 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(2, 5, 13, 0.86);
+    background-color: rgba(2, 5, 13, 0.88);
     align-items: center;
     justify-content: center;
-    padding: 16px;
+    padding: 14px;
 }
 
 .pd-rc-window {
     position: relative;
-    width: 1400px;
+    width: 1440px;
     max-width: 97%;
-    height: 860px;
+    height: 868px;
     max-height: 95%;
     background-color: rgba(0, 0, 0, 0);
     overflow: visible;
@@ -34,11 +34,11 @@
     top: 16px;
     right: 16px;
     bottom: 16px;
-    border-radius: 38px;
+    border-radius: 36px;
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
-    opacity: 0.44;
+    opacity: 0.56;
     overflow: hidden;
 }
 
@@ -48,8 +48,8 @@
     top: 16px;
     right: 16px;
     bottom: 16px;
-    border-radius: 38px;
-    background-color: rgba(4, 9, 22, 0.86);
+    border-radius: 36px;
+    background-color: rgba(3, 8, 19, 0.78);
     overflow: hidden;
 }
 
@@ -68,22 +68,22 @@
     position: relative;
     flex-grow: 1;
     flex-direction: column;
-    padding: 50px 54px 48px 54px;
+    padding: 46px 50px 42px 50px;
     min-height: 0;
     min-width: 0;
 }
 
 /* ============================================================================
-   1. CABEÇALHO DE COMANDO & FAIXA DE RECURSOS
+   1. CABEÇALHO COMPACTO & PLACAS DE RECURSOS + BOTÃO X ÚNICO
    ============================================================================ */
 .pd-rc-header {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 0 24px 12px 24px;
-    margin-bottom: 12px;
+    padding: 0 18px 10px 18px;
+    margin-bottom: 11px;
     border-bottom-width: 1px;
-    border-bottom-color: rgba(232, 192, 92, 0.34);
+    border-bottom-color: rgba(232, 192, 92, 0.36);
     flex-shrink: 0;
 }
 
@@ -95,9 +95,9 @@
 }
 
 .pd-rc-emblem-wrap {
-    width: 48px;
-    height: 48px;
-    margin-right: 12px;
+    width: 44px;
+    height: 44px;
+    margin-right: 11px;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
@@ -109,25 +109,39 @@
     min-width: 0;
 }
 
+.pd-rc-kicker-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 1px;
+}
+
+.pd-rc-kicker-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: rgb(62, 236, 255);
+    margin-right: 6px;
+}
+
 .pd-rc-kicker {
-    font-size: 10px;
+    font-size: 9.5px;
     -unity-font-style: bold;
-    letter-spacing: 2.2px;
-    color: rgb(94, 232, 255);
-    margin: 0 0 2px 0;
+    letter-spacing: 2.4px;
+    color: rgb(92, 234, 255);
+    margin: 0;
     padding: 0;
 }
 
 .pd-rc-title {
     -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    font-size: 21px;
+    font-size: 22px;
     -unity-font-style: bold;
-    letter-spacing: 1.8px;
-    color: rgb(252, 230, 162);
-    text-shadow: 0 2px 8px rgba(242, 196, 78, 0.45);
+    letter-spacing: 2px;
+    color: rgb(252, 228, 152);
+    text-shadow: 0 2px 10px rgba(242, 192, 74, 0.52);
     -unity-text-outline-width: 1px;
-    -unity-text-outline-color: rgba(4, 8, 18, 0.92);
+    -unity-text-outline-color: rgba(4, 8, 18, 0.94);
     margin: 0;
     padding: 0;
 }
@@ -141,47 +155,47 @@
 .pd-rc-res-strip {
     flex-direction: row;
     align-items: center;
-    margin-right: 10px;
+    margin-right: 12px;
 }
 
 .pd-rc-res-plaque {
     flex-direction: row;
     align-items: center;
-    height: 34px;
+    height: 32px;
     padding: 0 10px 0 7px;
     margin-left: 6px;
-    background-color: rgba(7, 15, 34, 0.92);
+    background-color: rgba(6, 13, 28, 0.92);
     border-top-width: 1px;
     border-bottom-width: 1px;
-    border-left-width: 2px;
+    border-left-width: 2.5px;
     border-right-width: 1px;
-    border-top-color: rgba(114, 186, 234, 0.24);
-    border-bottom-color: rgba(54, 212, 242, 0.22);
-    border-left-color: rgba(72, 224, 255, 0.72);
-    border-right-color: rgba(114, 186, 234, 0.20);
-    border-radius: 5px;
+    border-top-color: rgba(110, 184, 232, 0.24);
+    border-bottom-color: rgba(54, 212, 242, 0.24);
+    border-left-color: rgba(68, 224, 255, 0.78);
+    border-right-color: rgba(110, 184, 232, 0.18);
+    border-radius: 6px;
 }
 
 .pd-rc-res-plaque--gold {
-    border-left-color: rgba(248, 206, 86, 0.92);
-    border-top-color: rgba(248, 206, 86, 0.32);
-    background-color: rgba(24, 18, 7, 0.92);
+    border-left-color: rgba(248, 206, 86, 0.95);
+    border-top-color: rgba(248, 206, 86, 0.34);
+    background-color: rgba(22, 16, 6, 0.94);
 }
 
 .pd-rc-res-plaque--warp {
-    border-left-color: rgba(176, 114, 255, 0.92);
-    background-color: rgba(16, 10, 34, 0.92);
+    border-left-color: rgba(178, 114, 255, 0.95);
+    background-color: rgba(16, 10, 34, 0.94);
 }
 
 .pd-rc-res-icon {
-    width: 20px;
-    height: 20px;
+    width: 19px;
+    height: 19px;
     margin-right: 6px;
     flex-shrink: 0;
 }
 
 .pd-rc-res-val {
-    font-size: 13px;
+    font-size: 12.5px;
     -unity-font-style: bold;
     color: rgb(236, 246, 255);
     margin: 0;
@@ -189,41 +203,39 @@
 }
 
 .pd-rc-res-val--gold {
-    color: rgb(255, 220, 116);
+    color: rgb(255, 222, 120);
 }
 
 .pd-rc-res-val--warp {
-    color: rgb(220, 184, 255);
+    color: rgb(222, 184, 255);
 }
 
-.pd-rc-close-btn {
-    height: 34px;
-    padding: 0 15px;
-    background-color: rgba(44, 12, 24, 0.94);
-    border-width: 1.25px;
-    border-color: rgba(236, 98, 120, 0.68);
-    border-radius: 6px;
-    color: rgb(255, 224, 230);
-    font-size: 11.5px;
-    -unity-font-style: bold;
-    letter-spacing: 1.2px;
+.pd-rc-close-x-btn {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    margin: 0;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 10px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
     flex-shrink: 0;
-    transition-property: background-color, border-color, color, scale;
-    transition-duration: 0.16s;
+    transition-property: scale, opacity;
+    transition-duration: 0.14s;
 }
 
-.pd-rc-close-btn:hover {
-    background-color: rgba(138, 28, 48, 0.96);
-    border-color: rgba(255, 146, 164, 0.95);
-    color: rgb(255, 252, 254);
+.pd-rc-close-x-btn:hover {
+    scale: 1.09 1.09;
 }
 
-.pd-rc-close-btn:active {
-    scale: 0.97 0.97;
+.pd-rc-close-x-btn:active {
+    scale: 0.94 0.94;
 }
 
 /* ============================================================================
-   2. WORKSPACE EM 2 COLUNAS (TELEMETRIA À ESQUERDA · CONTROLES À DIREITA)
+   2. WORKSPACE EM 2 COLUNAS (HOLOSCÓPIO ANU À ESQUERDA · PAINÉIS À DIREITA)
    ============================================================================ */
 .pd-rc-workspace {
     flex-direction: row;
@@ -232,10 +244,10 @@
     min-width: 0;
 }
 
-/* ---- Coluna Esquerda: Núcleo Vivo Painter2D & Telemetria ---- */
+/* ---- Coluna Esquerda: Orbe Quântico Giratório + Telemetria Visual ---- */
 .pd-rc-left-col {
-    width: 392px;
-    margin-right: 18px;
+    width: 374px;
+    margin-right: 16px;
     flex-direction: column;
     flex-shrink: 0;
     min-height: 0;
@@ -243,19 +255,45 @@
 
 .pd-rc-holo-card {
     position: relative;
-    height: 266px;
+    height: 312px;
     margin-bottom: 10px;
-    background-color: rgba(4, 10, 24, 0.90);
-    border-width: 1.25px;
-    border-top-color: rgba(84, 228, 255, 0.50);
-    border-bottom-color: rgba(232, 190, 82, 0.42);
+    background-color: rgba(3, 8, 20, 0.90);
+    border-width: 1.5px;
+    border-top-color: rgba(242, 198, 90, 0.72);
+    border-bottom-color: rgba(74, 226, 255, 0.56);
     border-left-color: rgba(68, 198, 238, 0.28);
-    border-right-color: rgba(68, 198, 238, 0.28);
-    border-radius: 11px;
+    border-right-color: rgba(164, 108, 255, 0.30);
+    border-radius: 14px;
     overflow: hidden;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+}
+
+.pd-rc-holo-glow-back {
+    position: absolute;
+    width: 262px;
+    height: 262px;
+    border-radius: 131px;
+    background-color: rgba(46, 208, 255, 0.10);
+}
+
+.pd-rc-holo-glow-back--eco {
+    background-color: rgba(54, 240, 174, 0.13);
+}
+
+.pd-rc-holo-glow-back--overdrive {
+    background-color: rgba(255, 134, 42, 0.16);
+}
+
+.pd-rc-holo-orb-img {
+    position: absolute;
+    width: 260px;
+    height: 260px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+    opacity: 0.78;
 }
 
 .pd-rc-holo-canvas {
@@ -266,105 +304,113 @@
     bottom: 0;
 }
 
-.pd-rc-holo-overlay {
+.pd-rc-holo-medallion {
     position: relative;
+    width: 142px;
+    height: 142px;
+    border-radius: 71px;
+    background-color: rgba(3, 8, 19, 0.76);
+    border-width: 1.5px;
+    border-color: rgba(242, 200, 96, 0.42);
     align-items: center;
     justify-content: center;
     flex-direction: column;
+    padding: 6px;
 }
 
 .pd-rc-holo-mode-pill {
-    font-size: 9.5px;
+    font-size: 9px;
     -unity-font-style: bold;
     letter-spacing: 1.6px;
     color: rgb(116, 242, 255);
-    background-color: rgba(5, 18, 36, 0.92);
+    background-color: rgba(4, 18, 36, 0.94);
     border-width: 1px;
-    border-color: rgba(84, 232, 255, 0.58);
-    border-radius: 4px;
+    border-color: rgba(84, 232, 255, 0.64);
+    border-radius: 10px;
     padding: 2px 9px;
     margin-bottom: 4px;
 }
 
 .pd-rc-holo-mode-pill--eco {
     color: rgb(104, 252, 194);
-    border-color: rgba(74, 238, 174, 0.68);
-    background-color: rgba(6, 30, 24, 0.92);
+    border-color: rgba(74, 238, 174, 0.72);
+    background-color: rgba(6, 30, 24, 0.94);
 }
 
 .pd-rc-holo-mode-pill--overdrive {
     color: rgb(255, 198, 104);
-    border-color: rgba(255, 142, 62, 0.80);
-    background-color: rgba(42, 16, 8, 0.92);
+    border-color: rgba(255, 142, 62, 0.85);
+    background-color: rgba(44, 16, 6, 0.94);
 }
 
 .pd-rc-holo-fuel-big {
     -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    font-size: 27px;
+    font-size: 26px;
     -unity-font-style: bold;
-    color: rgb(246, 252, 255);
-    text-shadow: 0 2px 10px rgba(68, 228, 255, 0.72);
+    color: rgb(248, 253, 255);
+    text-shadow: 0 2px 12px rgba(68, 228, 255, 0.82);
     -unity-text-outline-width: 1px;
-    -unity-text-outline-color: rgba(4, 8, 18, 0.94);
+    -unity-text-outline-color: rgba(2, 6, 16, 0.96);
     margin: 0;
     padding: 0;
 }
 
 .pd-rc-holo-fuel-sub {
-    font-size: 11px;
+    font-size: 10.5px;
     -unity-font-style: bold;
-    letter-spacing: 1px;
-    color: rgb(164, 224, 248);
+    letter-spacing: 1.8px;
+    color: rgb(252, 222, 134);
     margin: 1px 0 0 0;
     padding: 0;
 }
 
-.pd-rc-holo-corner-tl {
+.pd-rc-holo-chip {
     position: absolute;
-    left: 10px;
-    top: 8px;
     font-size: 9.5px;
     -unity-font-style: bold;
     letter-spacing: 1.1px;
-    color: rgba(128, 220, 248, 0.88);
+    padding: 3px 8px;
+    border-radius: 5px;
+    background-color: rgba(4, 10, 24, 0.88);
+    border-width: 1px;
+    border-color: rgba(92, 178, 228, 0.30);
+}
+
+.pd-rc-holo-corner-tl {
+    left: 10px;
+    top: 9px;
+    color: rgba(132, 224, 250, 0.92);
+    border-color: rgba(78, 214, 248, 0.38);
 }
 
 .pd-rc-holo-corner-tr {
-    position: absolute;
     right: 10px;
-    top: 8px;
-    font-size: 9.5px;
-    -unity-font-style: bold;
-    letter-spacing: 1px;
-    color: rgb(255, 214, 120);
+    top: 9px;
+    color: rgb(255, 216, 122);
+    border-color: rgba(246, 198, 86, 0.44);
 }
 
 .pd-rc-holo-corner-bl {
-    position: absolute;
     left: 10px;
-    bottom: 8px;
-    font-size: 9.5px;
-    -unity-font-style: bold;
-    color: rgba(154, 198, 232, 0.88);
+    bottom: 9px;
+    color: rgb(166, 224, 252);
 }
 
 .pd-rc-holo-corner-br {
-    position: absolute;
     right: 10px;
-    bottom: 8px;
-    font-size: 9.5px;
-    -unity-font-style: bold;
-    color: rgb(146, 240, 212);
+    bottom: 9px;
+    color: rgb(138, 246, 206);
+    border-color: rgba(72, 228, 172, 0.36);
 }
 
 /* Status Operacional */
 .pd-rc-status-banner {
     flex-direction: row;
     align-items: center;
-    padding: 9px 12px;
+    padding: 7px 11px;
     margin-bottom: 10px;
-    background-color: rgba(7, 22, 36, 0.92);
+    background-color: rgba(6, 20, 34, 0.92);
     border-width: 1px;
     border-left-width: 3px;
     border-color: rgba(62, 214, 246, 0.36);
@@ -375,26 +421,26 @@
 
 .pd-rc-status-banner--eco {
     background-color: rgba(6, 28, 24, 0.92);
-    border-color: rgba(64, 228, 168, 0.40);
+    border-color: rgba(64, 228, 168, 0.42);
     border-left-color: rgb(68, 242, 178);
 }
 
 .pd-rc-status-banner--overdrive {
-    background-color: rgba(36, 18, 8, 0.92);
-    border-color: rgba(255, 168, 68, 0.48);
+    background-color: rgba(38, 18, 8, 0.92);
+    border-color: rgba(255, 168, 68, 0.50);
     border-left-color: rgb(255, 182, 72);
 }
 
 .pd-rc-status-banner--warn {
-    background-color: rgba(44, 12, 16, 0.94);
-    border-color: rgba(255, 94, 108, 0.62);
+    background-color: rgba(46, 12, 18, 0.94);
+    border-color: rgba(255, 94, 108, 0.66);
     border-left-color: rgb(255, 84, 102);
 }
 
 .pd-rc-status-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
     background-color: rgb(64, 238, 255);
     margin-right: 9px;
     flex-shrink: 0;
@@ -413,7 +459,7 @@
 }
 
 .pd-rc-status-text {
-    font-size: 10.5px;
+    font-size: 10px;
     -unity-font-style: bold;
     letter-spacing: 0.7px;
     color: rgb(216, 244, 255);
@@ -423,46 +469,65 @@
     padding: 0;
 }
 
-/* Matriz 2x2 de Multiplicadores Reais */
+/* Matriz 2x2 Visual de Multiplicadores (Ícone ANU + Número + Mini Barra) */
 .pd-rc-mult-grid {
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: space-between;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     flex-shrink: 0;
 }
 
 .pd-rc-mult-card {
-    width: 48.6%;
-    padding: 9px 11px;
+    width: 48.5%;
+    padding: 9px 10px;
     margin-bottom: 8px;
-    background-color: rgba(7, 14, 32, 0.92);
+    background-color: rgba(5, 12, 28, 0.92);
     border-width: 1px;
     border-top-width: 2px;
-    border-color: rgba(76, 134, 186, 0.28);
-    border-top-color: rgba(72, 224, 255, 0.68);
-    border-radius: 8px;
+    border-color: rgba(74, 134, 186, 0.28);
+    border-top-color: rgba(246, 178, 58, 0.85);
+    border-radius: 9px;
     flex-direction: column;
 }
 
 .pd-rc-mult-card--gold {
-    border-top-color: rgba(246, 202, 88, 0.78);
+    border-top-color: rgba(74, 228, 255, 0.88);
 }
 
 .pd-rc-mult-card--violet {
-    border-top-color: rgba(176, 118, 255, 0.78);
+    border-top-color: rgba(176, 114, 255, 0.88);
 }
 
 .pd-rc-mult-card--emerald {
-    border-top-color: rgba(72, 232, 174, 0.78);
+    border-top-color: rgba(66, 238, 176, 0.88);
+}
+
+.pd-rc-mult-top {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 3px;
+}
+
+.pd-rc-mult-icon {
+    width: 26px;
+    height: 26px;
+    margin-right: 8px;
+    flex-shrink: 0;
+}
+
+.pd-rc-mult-meta {
+    flex-direction: column;
+    flex-grow: 1;
+    min-width: 0;
 }
 
 .pd-rc-mult-k {
-    font-size: 9px;
+    font-size: 8.5px;
     -unity-font-style: bold;
-    letter-spacing: 1.1px;
-    color: rgb(146, 184, 218);
-    margin: 0 0 2px 0;
+    letter-spacing: 1.2px;
+    color: rgb(154, 192, 224);
+    margin: 0;
     padding: 0;
 }
 
@@ -471,46 +536,75 @@
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 18px;
     -unity-font-style: bold;
-    color: rgb(236, 248, 255);
+    color: rgb(240, 250, 255);
     margin: 0;
     padding: 0;
 }
 
 .pd-rc-mult-v--good {
-    color: rgb(98, 248, 190);
+    color: rgb(98, 250, 192);
 }
 
 .pd-rc-mult-v--hot {
     color: rgb(255, 176, 84);
 }
 
+.pd-rc-mult-bar-bg {
+    height: 4px;
+    border-radius: 2px;
+    background-color: rgba(24, 38, 66, 0.86);
+    overflow: hidden;
+    margin: 4px 0 4px 0;
+}
+
+.pd-rc-mult-bar-fill {
+    height: 4px;
+    border-radius: 2px;
+    background-color: rgb(246, 178, 58);
+}
+
+.pd-rc-mult-bar-fill--cyan {
+    background-color: rgb(72, 228, 255);
+}
+
+.pd-rc-mult-bar-fill--violet {
+    background-color: rgb(176, 114, 255);
+}
+
+.pd-rc-mult-bar-fill--emerald {
+    background-color: rgb(66, 238, 176);
+}
+
 .pd-rc-mult-sub {
-    font-size: 9.5px;
-    color: rgba(164, 198, 228, 0.85);
-    margin: 2px 0 0 0;
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: rgba(176, 208, 234, 0.86);
+    margin: 0;
     padding: 0;
 }
 
-/* Cartão Compacto de Comando & Órbita */
+/* Medallão Compacto de Comando & Órbita */
 .pd-rc-orbit-card {
     flex-direction: row;
     align-items: center;
     padding: 10px 12px;
-    background-color: rgba(7, 13, 29, 0.92);
+    background-color: rgba(6, 12, 28, 0.92);
     border-width: 1px;
-    border-color: rgba(224, 184, 82, 0.30);
-    border-radius: 9px;
+    border-left-width: 2.5px;
+    border-color: rgba(228, 188, 84, 0.34);
+    border-left-color: rgba(246, 204, 88, 0.86);
+    border-radius: 10px;
     flex-grow: 1;
-    min-height: 82px;
+    min-height: 76px;
 }
 
 .pd-rc-portrait-frame {
-    width: 62px;
-    height: 62px;
+    width: 56px;
+    height: 56px;
     margin-right: 12px;
-    border-radius: 8px;
-    border-width: 1.5px;
-    border-color: rgba(232, 192, 92, 0.64);
+    border-radius: 28px;
+    border-width: 2px;
+    border-color: rgba(242, 200, 92, 0.78);
     background-color: rgba(4, 8, 18, 0.96);
     overflow: hidden;
     flex-shrink: 0;
@@ -529,30 +623,53 @@
     min-width: 0;
 }
 
+.pd-rc-orbit-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+
 .pd-rc-orbit-commander {
-    font-size: 12px;
+    font-size: 12.5px;
     -unity-font-style: bold;
-    color: rgb(248, 224, 148);
-    margin: 0 0 3px 0;
+    color: rgb(252, 228, 152);
+    margin: 0;
     padding: 0;
 }
 
-.pd-rc-orbit-line {
-    font-size: 10.5px;
+.pd-rc-orbit-planet-pill {
+    font-size: 9px;
     -unity-font-style: bold;
-    color: rgb(174, 224, 248);
-    margin: 1px 0;
-    padding: 0;
-    white-space: normal;
+    letter-spacing: 0.8px;
+    color: rgb(116, 238, 255);
+    background-color: rgba(8, 28, 48, 0.92);
+    border-width: 1px;
+    border-color: rgba(74, 218, 252, 0.44);
+    border-radius: 10px;
+    padding: 2px 8px;
 }
 
-.pd-rc-orbit-line--muted {
-    color: rgb(156, 186, 214);
-    -unity-font-style: normal;
+.pd-rc-orbit-badges {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.pd-rc-mini-tier-pill {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: rgb(224, 240, 255);
+    background-color: rgba(14, 24, 48, 0.92);
+    border-width: 1px;
+    border-color: rgba(110, 162, 218, 0.30);
+    border-radius: 5px;
+    padding: 2px 7px;
+    margin-right: 5px;
+    margin-top: 2px;
 }
 
 /* ============================================================================
-   3. COLUNA DIREITA: ABAS & ÁREA INTERATIVA DE GERENCIAMENTO
+   3. COLUNA DIREITA: ABAS COM ÍCONES ANU & ÁREA INTERATIVA VISUAL-FIRST
    ============================================================================ */
 .pd-rc-right-col {
     flex-grow: 1;
@@ -565,27 +682,27 @@
 .pd-rc-tab-bar {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 12px;
+    margin-bottom: 11px;
     flex-shrink: 0;
 }
 
 .pd-rc-tab-btn {
+    position: relative;
     flex-grow: 1;
     flex-basis: 0;
-    height: 42px;
-    margin-right: 8px;
-    padding: 0 12px;
-    background-color: rgba(8, 16, 36, 0.92);
+    height: 50px;
+    margin-right: 9px;
+    padding: 0 14px;
+    background-color: rgba(7, 14, 32, 0.92);
     border-width: 1.25px;
-    border-bottom-width: 2px;
-    border-color: rgba(84, 142, 198, 0.30);
-    border-bottom-color: rgba(84, 142, 198, 0.36);
-    border-radius: 8px;
-    color: rgb(164, 198, 228);
-    font-size: 12px;
-    -unity-font-style: bold;
-    letter-spacing: 1.2px;
-    transition-property: background-color, border-color, color;
+    border-bottom-width: 2.5px;
+    border-color: rgba(84, 142, 198, 0.28);
+    border-bottom-color: rgba(84, 142, 198, 0.34);
+    border-radius: 10px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    transition-property: background-color, border-color, scale;
     transition-duration: 0.16s;
 }
 
@@ -594,35 +711,81 @@
 }
 
 .pd-rc-tab-btn:hover {
-    background-color: rgba(14, 28, 58, 0.95);
-    border-color: rgba(94, 226, 255, 0.54);
-    color: rgb(230, 246, 255);
+    background-color: rgba(13, 28, 56, 0.96);
+    border-color: rgba(94, 226, 255, 0.56);
+}
+
+.pd-rc-tab-btn:active {
+    scale: 0.98 0.98;
 }
 
 .pd-rc-tab-btn--active {
-    background-color: rgba(12, 34, 62, 0.98);
-    border-top-color: rgba(246, 206, 92, 0.86);
+    background-color: rgba(10, 32, 58, 0.98);
+    border-top-color: rgba(248, 206, 92, 0.88);
     border-left-color: rgba(84, 232, 255, 0.62);
     border-right-color: rgba(84, 232, 255, 0.62);
-    border-bottom-color: rgb(84, 236, 255);
-    color: rgb(255, 236, 174);
-    text-shadow: 0 0 10px rgba(248, 204, 84, 0.42);
+    border-bottom-color: rgb(74, 238, 255);
+}
+
+.pd-rc-tab-icon {
+    width: 30px;
+    height: 30px;
+    margin-right: 9px;
+    flex-shrink: 0;
+}
+
+.pd-rc-tab-label {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: rgb(164, 198, 228);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-rc-tab-btn:hover .pd-rc-tab-label {
+    color: rgb(232, 248, 255);
+}
+
+.pd-rc-tab-btn--active .pd-rc-tab-label {
+    color: rgb(255, 234, 168);
+    text-shadow: 0 0 10px rgba(248, 204, 84, 0.45);
+}
+
+.pd-rc-tab-key {
+    position: absolute;
+    right: 8px;
+    top: 6px;
+    font-size: 8.5px;
+    -unity-font-style: bold;
+    color: rgba(146, 188, 224, 0.72);
+    background-color: rgba(3, 8, 20, 0.82);
+    border-width: 1px;
+    border-color: rgba(92, 152, 206, 0.28);
+    border-radius: 3px;
+    padding: 0 4px;
+}
+
+.pd-rc-tab-btn--active .pd-rc-tab-key {
+    color: rgb(255, 226, 128);
+    border-color: rgba(246, 202, 86, 0.54);
 }
 
 .pd-rc-scroll {
     flex-grow: 1;
     min-height: 0;
-    padding-right: 4px;
+    padding-right: 2px;
 }
 
-/* Cartões de seção internos */
+/* Blocos de seção limpos */
 .pd-rc-section {
-    padding: 14px 16px;
-    margin-bottom: 12px;
-    background-color: rgba(6, 13, 30, 0.92);
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    background-color: rgba(5, 11, 26, 0.88);
     border-width: 1px;
-    border-color: rgba(74, 168, 224, 0.26);
-    border-radius: 10px;
+    border-top-color: rgba(232, 192, 88, 0.28);
+    border-color: rgba(74, 168, 224, 0.24);
+    border-radius: 12px;
     flex-direction: column;
 }
 
@@ -630,32 +793,40 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 10px;
+    margin-bottom: 9px;
 }
 
 .pd-rc-section-title {
-    font-size: 12px;
+    font-size: 11px;
     -unity-font-style: bold;
-    letter-spacing: 1.5px;
-    color: rgb(246, 218, 134);
+    letter-spacing: 1.8px;
+    color: rgb(248, 220, 134);
     margin: 0;
     padding: 0;
 }
 
 .pd-rc-section-meta {
-    font-size: 11px;
+    font-size: 9.5px;
     -unity-font-style: bold;
-    color: rgb(118, 224, 252);
+    letter-spacing: 1.2px;
+    color: rgb(118, 228, 255);
     margin: 0;
     padding: 0;
 }
 
-/* ---- TAB 1: COMBUSTÍVEL DE DOBRA ---- */
+/* ============================================================================
+   TAB 1: COMBUSTÍVEL — RESERVATÓRIO + 3 FONTES COM ARTE + 3 INJETORES COM ARTE
+   ============================================================================ */
 .pd-rc-fuel-hero-row {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 8px;
+    margin-bottom: 7px;
+}
+
+.pd-rc-fuel-hero-left {
+    flex-direction: row;
+    align-items: center;
 }
 
 .pd-rc-fuel-hero-val {
@@ -663,57 +834,49 @@
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
     font-size: 20px;
     -unity-font-style: bold;
-    color: rgb(104, 240, 255);
+    color: rgb(104, 242, 255);
+    margin-left: 12px;
 }
 
 .pd-rc-mini-link-btn {
+    flex-direction: row;
+    align-items: center;
     height: 28px;
-    padding: 0 12px;
-    background-color: rgba(24, 22, 10, 0.92);
+    padding: 0 11px;
+    background-color: rgba(28, 22, 8, 0.94);
     border-width: 1px;
-    border-color: rgba(242, 198, 86, 0.62);
-    border-radius: 5px;
-    color: rgb(252, 224, 134);
-    font-size: 10.5px;
+    border-color: rgba(244, 200, 86, 0.68);
+    border-radius: 6px;
+    color: rgb(255, 228, 138);
+    font-size: 10px;
     -unity-font-style: bold;
-    letter-spacing: 0.9px;
+    letter-spacing: 1.1px;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s;
 }
 
 .pd-rc-mini-link-btn:hover {
-    background-color: rgba(62, 46, 14, 0.96);
-    border-color: rgb(255, 226, 128);
-    color: rgb(255, 248, 220);
-}
-
-.pd-rc-fuel-sub-strip {
-    flex-direction: row;
-    justify-content: space-between;
-    margin-top: 8px;
-}
-
-.pd-rc-fuel-sub-chip {
-    font-size: 10.5px;
-    -unity-font-style: bold;
-    color: rgb(164, 206, 236);
+    background-color: rgba(64, 48, 14, 0.98);
+    border-color: rgb(255, 234, 144);
+    color: rgb(255, 250, 224);
 }
 
 .pd-rc-bar-shell {
     position: relative;
     width: 100%;
-    height: 36px;
+    height: 44px;
     justify-content: center;
     align-items: center;
-    margin-top: 2px;
-    margin-bottom: 4px;
+    margin: 2px 0 6px 0;
 }
 
 .pd-rc-bar-chamber {
     position: absolute;
-    left: 14px;
-    right: 14px;
-    top: 6px;
-    bottom: 6px;
-    border-radius: 5px;
+    left: 16px;
+    right: 16px;
+    top: 7px;
+    bottom: 7px;
+    border-radius: 6px;
     background-color: rgba(4, 8, 20, 0.96);
     overflow: hidden;
 }
@@ -737,34 +900,65 @@
     background-repeat: no-repeat;
 }
 
-.pd-rc-bar-center-val {
+/* Pill escura translúcida para 100% de leitura sobre plasma ciano brilhante */
+.pd-rc-bar-val-pill {
     position: relative;
-    font-size: 12px;
+    padding: 3px 14px;
+    border-radius: 12px;
+    background-color: rgba(3, 8, 20, 0.86);
+    border-width: 1px;
+    border-color: rgba(124, 236, 255, 0.56);
+}
+
+.pd-rc-bar-center-val {
+    font-size: 11.5px;
     -unity-font-style: bold;
-    letter-spacing: 1px;
-    color: rgb(250, 252, 255);
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
+    letter-spacing: 1.4px;
+    color: rgb(248, 253, 255);
     margin: 0;
     padding: 0;
 }
 
+.pd-rc-fuel-sub-strip {
+    flex-direction: row;
+    justify-content: flex-start;
+    margin-top: 2px;
+}
+
+.pd-rc-fuel-sub-chip {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    color: rgb(186, 224, 252);
+    background-color: rgba(8, 20, 42, 0.90);
+    border-width: 1px;
+    border-color: rgba(84, 158, 212, 0.28);
+    border-radius: 5px;
+    padding: 2px 9px;
+    margin-right: 7px;
+}
+
+/* 3 Cards de Fonte de Abastecimento (Arte Full-Bleed ANU) */
 .pd-rc-source-row {
     flex-direction: row;
     justify-content: space-between;
 }
 
 .pd-rc-source-card {
+    position: relative;
     flex-grow: 1;
     flex-basis: 0;
+    height: 170px;
     margin-right: 10px;
-    padding: 11px 12px;
-    background-color: rgba(9, 17, 38, 0.94);
-    border-width: 1.25px;
-    border-color: rgba(82, 144, 198, 0.30);
-    border-radius: 9px;
-    flex-direction: row;
-    align-items: center;
-    transition-property: background-color, border-color, scale;
+    padding: 0;
+    background-color: rgba(6, 12, 26, 0.96);
+    border-width: 1.5px;
+    border-color: rgba(86, 146, 202, 0.34);
+    border-radius: 12px;
+    overflow: hidden;
+    flex-direction: column;
+    justify-content: space-between;
+    transition-property: border-color, scale;
     transition-duration: 0.16s;
 }
 
@@ -773,72 +967,126 @@
 }
 
 .pd-rc-source-card:hover {
-    background-color: rgba(14, 28, 60, 0.96);
-    border-color: rgba(94, 226, 255, 0.56);
+    border-color: rgba(98, 232, 255, 0.78);
+    scale: 1.015 1.015;
+}
+
+.pd-rc-source-card:active {
+    scale: 0.98 0.98;
 }
 
 .pd-rc-source-card--selected {
-    background-color: rgba(14, 36, 68, 0.98);
-    border-color: rgb(88, 236, 255);
-    border-top-color: rgb(248, 206, 92);
+    border-width: 2px;
+    border-color: rgb(82, 238, 255);
+    border-top-color: rgb(252, 212, 98);
+    border-bottom-color: rgb(252, 212, 98);
 }
 
-.pd-rc-source-icon {
-    width: 34px;
-    height: 34px;
-    margin-right: 10px;
-    flex-shrink: 0;
+.pd-rc-card-bg-art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
 }
 
-.pd-rc-source-info {
-    flex-direction: column;
-    flex-grow: 1;
-    min-width: 0;
+.pd-rc-card-scrim-top {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 9px 10px 9px;
+    background-color: rgba(3, 8, 20, 0.56);
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+
+.pd-rc-card-scrim-bot {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 11px;
+    background-color: rgba(3, 8, 20, 0.86);
+    border-top-width: 1px;
+    border-top-color: rgba(242, 200, 92, 0.28);
+}
+
+.pd-rc-select-badge {
+    width: 14px;
+    height: 14px;
+    border-radius: 7px;
+    border-width: 1.5px;
+    border-color: rgba(146, 198, 234, 0.56);
+    background-color: rgba(4, 10, 22, 0.80);
+}
+
+.pd-rc-source-card--selected .pd-rc-select-badge {
+    border-color: rgb(255, 232, 134);
+    background-color: rgb(72, 238, 255);
+}
+
+.pd-rc-rate-pill {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: rgb(118, 240, 255);
+    background-color: rgba(4, 16, 32, 0.90);
+    border-width: 1px;
+    border-color: rgba(78, 218, 252, 0.44);
+    border-radius: 5px;
+    padding: 2px 7px;
 }
 
 .pd-rc-source-title {
-    font-size: 11.5px;
+    font-size: 12px;
     -unity-font-style: bold;
-    color: rgb(240, 248, 255);
+    letter-spacing: 1px;
+    color: rgb(246, 250, 255);
     margin: 0;
     padding: 0;
 }
 
-.pd-rc-source-rate {
-    font-size: 10px;
-    color: rgb(138, 212, 242);
-    margin: 2px 0;
-    padding: 0;
+.pd-rc-source-card--selected .pd-rc-source-title {
+    color: rgb(255, 230, 148);
 }
 
 .pd-rc-source-stock {
     font-size: 11px;
     -unity-font-style: bold;
-    color: rgb(248, 214, 118);
-    margin: 0;
-    padding: 0;
+    color: rgb(255, 222, 118);
+    background-color: rgba(24, 18, 6, 0.92);
+    border-width: 1px;
+    border-color: rgba(244, 198, 82, 0.46);
+    border-radius: 5px;
+    padding: 2px 8px;
 }
 
-/* Botões de Reabastecimento (+5 / +10 / 100%) */
+/* 3 Cards de Injeção de Plasma (+5 / +10 / MAX 100%) */
 .pd-rc-batch-row {
     flex-direction: row;
     justify-content: space-between;
 }
 
 .pd-rc-batch-card {
+    position: relative;
     flex-grow: 1;
     flex-basis: 0;
+    height: 162px;
     margin-right: 10px;
-    padding: 13px 14px;
-    background-color: rgba(9, 26, 48, 0.95);
+    padding: 0;
+    background-color: rgba(6, 16, 34, 0.96);
     border-width: 1.5px;
     border-color: rgba(68, 224, 255, 0.56);
-    border-top-color: rgba(246, 206, 92, 0.72);
-    border-radius: 9px;
+    border-top-color: rgba(248, 206, 92, 0.72);
+    border-radius: 12px;
+    overflow: hidden;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    transition-property: background-color, border-color, scale;
+    justify-content: space-between;
+    transition-property: border-color, scale, opacity;
     transition-duration: 0.16s;
 }
 
@@ -847,87 +1095,134 @@
 }
 
 .pd-rc-batch-card--full {
-    background-color: rgba(22, 16, 48, 0.96);
-    border-color: rgba(182, 120, 255, 0.74);
-    border-top-color: rgba(252, 214, 104, 0.86);
+    border-color: rgba(196, 128, 255, 0.78);
+    border-top-color: rgba(255, 218, 108, 0.92);
 }
 
 .pd-rc-batch-card:hover {
-    background-color: rgba(16, 48, 82, 0.98);
-    border-color: rgb(118, 246, 255);
+    border-color: rgb(124, 248, 255);
+    scale: 1.018 1.018;
 }
 
 .pd-rc-batch-card--full:hover {
-    background-color: rgba(40, 24, 82, 0.98);
-    border-color: rgb(212, 164, 255);
+    border-color: rgb(255, 226, 134);
 }
 
 .pd-rc-batch-card:active {
-    scale: 0.97 0.97;
+    scale: 0.975 0.975;
 }
 
 .pd-rc-batch-card--disabled {
-    background-color: rgba(12, 16, 28, 0.72);
     border-color: rgba(92, 108, 134, 0.28);
-    opacity: 0.62;
+    opacity: 0.56;
 }
 
 .pd-rc-batch-card--disabled:hover {
-    background-color: rgba(12, 16, 28, 0.72);
     border-color: rgba(92, 108, 134, 0.28);
+    scale: 1 1;
+}
+
+.pd-rc-batch-top {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    background-color: rgba(3, 8, 20, 0.62);
 }
 
 .pd-rc-batch-title {
     -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    font-size: 16px;
+    font-size: 20px;
     -unity-font-style: bold;
-    color: rgb(246, 252, 255);
-    margin: 0 0 3px 0;
+    letter-spacing: 1px;
+    color: rgb(252, 248, 232);
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+    margin: 0;
     padding: 0;
+}
+
+.pd-rc-batch-gain-row {
+    flex-direction: row;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background-color: rgba(4, 14, 30, 0.90);
+    border-width: 1px;
+    border-color: rgba(84, 228, 255, 0.44);
 }
 
 .pd-rc-batch-gain {
-    font-size: 11px;
+    font-size: 10.5px;
     -unity-font-style: bold;
-    color: rgb(104, 242, 255);
-    margin: 0 0 6px 0;
+    color: rgb(116, 246, 255);
+    margin: 0;
     padding: 0;
 }
 
-.pd-rc-batch-cost {
-    font-size: 11.5px;
+.pd-rc-batch-bot {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 11px;
+    background-color: rgba(3, 8, 20, 0.88);
+    border-top-width: 1px;
+    border-top-color: rgba(94, 224, 255, 0.28);
+}
+
+.pd-rc-batch-action-tag {
+    font-size: 9.5px;
     -unity-font-style: bold;
-    color: rgb(255, 220, 118);
-    background-color: rgba(4, 10, 24, 0.88);
+    letter-spacing: 1.4px;
+    color: rgb(164, 232, 255);
+}
+
+.pd-rc-batch-card--full .pd-rc-batch-action-tag {
+    color: rgb(255, 224, 134);
+}
+
+.pd-rc-batch-cost {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(255, 224, 120);
+    background-color: rgba(24, 18, 6, 0.94);
     border-width: 1px;
-    border-color: rgba(242, 198, 84, 0.34);
+    border-color: rgba(242, 198, 84, 0.56);
     border-radius: 5px;
     padding: 3px 10px;
 }
 
 .pd-rc-batch-cost--blocked {
-    color: rgb(255, 134, 146);
-    border-color: rgba(240, 96, 112, 0.42);
+    color: rgb(255, 138, 150);
+    background-color: rgba(42, 12, 18, 0.92);
+    border-color: rgba(240, 96, 112, 0.52);
 }
 
-/* ---- TAB 2: CONFIGURAÇÃO DO MOTOR & ALOCAÇÃO ---- */
+/* ============================================================================
+   TAB 2: MOTOR — 3 MODOS HERO COM ARTE + 3 CONDUÍTES ALIENÍGENAS
+   ============================================================================ */
 .pd-rc-modes-row {
     flex-direction: row;
     justify-content: space-between;
 }
 
 .pd-rc-mode-card {
+    position: relative;
     flex-grow: 1;
     flex-basis: 0;
+    height: 216px;
     margin-right: 10px;
-    padding: 12px 13px;
-    background-color: rgba(8, 15, 34, 0.94);
+    padding: 0;
+    background-color: rgba(6, 12, 28, 0.96);
     border-width: 1.5px;
-    border-color: rgba(82, 132, 186, 0.30);
-    border-radius: 9px;
+    border-color: rgba(84, 134, 188, 0.34);
+    border-radius: 13px;
+    overflow: hidden;
     flex-direction: column;
-    transition-property: background-color, border-color;
+    justify-content: space-between;
+    transition-property: border-color, scale;
     transition-duration: 0.16s;
 }
 
@@ -936,69 +1231,109 @@
 }
 
 .pd-rc-mode-card:hover {
-    background-color: rgba(14, 26, 54, 0.96);
-    border-color: rgba(104, 212, 248, 0.56);
+    border-color: rgba(110, 220, 255, 0.72);
+    scale: 1.012 1.012;
+}
+
+.pd-rc-mode-card:active {
+    scale: 0.98 0.98;
 }
 
 .pd-rc-mode-card--active-eco {
-    background-color: rgba(8, 36, 30, 0.98);
-    border-color: rgb(78, 244, 182);
+    border-width: 2.25px;
+    border-color: rgb(74, 248, 182);
 }
 
 .pd-rc-mode-card--active-balanced {
-    background-color: rgba(10, 32, 58, 0.98);
-    border-color: rgb(82, 232, 255);
-    border-top-color: rgb(248, 208, 92);
+    border-width: 2.25px;
+    border-color: rgb(78, 234, 255);
+    border-top-color: rgb(252, 212, 96);
 }
 
 .pd-rc-mode-card--active-overdrive {
-    background-color: rgba(48, 18, 10, 0.98);
-    border-color: rgb(255, 154, 62);
+    border-width: 2.25px;
+    border-color: rgb(255, 152, 54);
+    border-top-color: rgb(255, 214, 102);
 }
 
 .pd-rc-mode-top {
+    position: relative;
     flex-direction: row;
     align-items: center;
-    justify-content: space-between;
-    margin-bottom: 5px;
-}
-
-.pd-rc-mode-name {
-    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
-    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    font-size: 15px;
-    -unity-font-style: bold;
-    color: rgb(248, 250, 255);
-    margin: 0;
-    padding: 0;
+    justify-content: flex-end;
+    padding: 9px 10px;
 }
 
 .pd-rc-mode-tag {
     font-size: 9px;
     -unity-font-style: bold;
-    letter-spacing: 1px;
-    padding: 2px 7px;
-    border-radius: 4px;
-    background-color: rgba(10, 20, 42, 0.90);
-    color: rgb(146, 186, 222);
+    letter-spacing: 1.3px;
+    padding: 3px 9px;
+    border-radius: 10px;
+    background-color: rgba(5, 12, 26, 0.88);
+    border-width: 1px;
+    border-color: rgba(124, 178, 224, 0.36);
+    color: rgb(164, 202, 234);
 }
 
 .pd-rc-mode-tag--active {
-    background-color: rgba(246, 204, 86, 0.24);
-    color: rgb(255, 228, 134);
-    border-width: 1px;
-    border-color: rgba(248, 206, 92, 0.72);
+    background-color: rgba(246, 202, 82, 0.92);
+    color: rgb(20, 14, 4);
+    border-color: rgb(255, 240, 180);
 }
 
-.pd-rc-mode-desc {
-    font-size: 10.5px;
-    color: rgb(180, 214, 240);
-    white-space: normal;
-    margin: 0;
+.pd-rc-mode-bot {
+    position: relative;
+    padding: 10px 11px 11px 11px;
+    background-color: rgba(3, 8, 20, 0.88);
+    border-top-width: 1px;
+    border-top-color: rgba(255, 255, 255, 0.12);
+    flex-direction: column;
+}
+
+.pd-rc-mode-name {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 16px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: rgb(252, 250, 242);
+    margin: 0 0 6px 0;
     padding: 0;
 }
 
-/* Barras de Calibração de Energia (Impulso / Eficiência / Resfriamento) */
+.pd-rc-mode-chips {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.pd-rc-mode-chip {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    color: rgb(214, 236, 255);
+    background-color: rgba(12, 24, 48, 0.94);
+    border-width: 1px;
+    border-color: rgba(94, 162, 218, 0.34);
+    border-radius: 4px;
+    padding: 2px 6px;
+    margin-right: 4px;
+    margin-bottom: 3px;
+}
+
+.pd-rc-mode-chip--good {
+    color: rgb(118, 252, 198);
+    border-color: rgba(74, 232, 174, 0.44);
+    background-color: rgba(8, 32, 26, 0.94);
+}
+
+.pd-rc-mode-chip--hot {
+    color: rgb(255, 198, 108);
+    border-color: rgba(255, 152, 62, 0.50);
+    background-color: rgba(42, 18, 8, 0.94);
+}
+
+/* Conduítes de Calibração (12 Pips) */
 .pd-rc-cal-actions {
     flex-direction: row;
     align-items: center;
@@ -1006,52 +1341,93 @@
 
 .pd-rc-cal-action-btn {
     height: 26px;
-    padding: 0 10px;
+    padding: 0 11px;
     margin-left: 6px;
     background-color: rgba(12, 24, 48, 0.94);
     border-width: 1px;
-    border-color: rgba(84, 212, 248, 0.46);
-    border-radius: 5px;
-    color: rgb(186, 236, 255);
-    font-size: 10px;
+    border-color: rgba(84, 212, 248, 0.50);
+    border-radius: 6px;
+    color: rgb(198, 242, 255);
+    font-size: 9.5px;
     -unity-font-style: bold;
-    letter-spacing: 0.8px;
+    letter-spacing: 1.1px;
 }
 
 .pd-rc-cal-action-btn:hover {
     background-color: rgba(20, 48, 86, 0.98);
-    border-color: rgb(118, 242, 255);
-    color: rgb(255, 255, 255);
+    border-color: rgb(255, 224, 128);
+    color: rgb(255, 252, 232);
 }
 
 .pd-rc-channel-row {
-    padding: 10px 12px;
+    flex-direction: row;
+    align-items: center;
+    padding: 9px 12px;
     margin-bottom: 8px;
-    background-color: rgba(8, 15, 34, 0.92);
+    background-color: rgba(6, 13, 30, 0.94);
     border-width: 1px;
-    border-color: rgba(74, 132, 186, 0.26);
-    border-radius: 8px;
+    border-left-width: 2.5px;
+    border-color: rgba(74, 132, 186, 0.28);
+    border-left-color: rgba(246, 178, 58, 0.80);
+    border-radius: 10px;
+}
+
+.pd-rc-channel-row--eff {
+    border-left-color: rgba(168, 108, 255, 0.85);
+}
+
+.pd-rc-channel-row--cool {
+    border-left-color: rgba(54, 228, 180, 0.85);
+}
+
+.pd-rc-channel-icon-box {
+    width: 46px;
+    height: 46px;
+    margin-right: 12px;
+    border-radius: 9px;
+    background-color: rgba(3, 8, 18, 0.94);
+    border-width: 1px;
+    border-color: rgba(242, 200, 92, 0.42);
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    padding: 4px;
+}
+
+.pd-rc-channel-icon-img {
+    width: 100%;
+    height: 100%;
+}
+
+.pd-rc-channel-body {
     flex-direction: column;
+    flex-grow: 1;
+    min-width: 0;
 }
 
 .pd-rc-channel-top {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 7px;
+    margin-bottom: 6px;
 }
 
 .pd-rc-channel-name {
-    font-size: 12px;
+    font-size: 11.5px;
     -unity-font-style: bold;
-    letter-spacing: 0.8px;
-    color: rgb(238, 246, 255);
+    letter-spacing: 1.4px;
+    color: rgb(246, 248, 255);
 }
 
 .pd-rc-channel-impact {
-    font-size: 10.5px;
+    font-size: 10px;
     -unity-font-style: bold;
-    color: rgb(124, 228, 252);
+    color: rgb(124, 234, 255);
+    background-color: rgba(6, 22, 42, 0.92);
+    border-width: 1px;
+    border-color: rgba(74, 206, 244, 0.32);
+    border-radius: 4px;
+    padding: 1px 7px;
 }
 
 .pd-rc-channel-ctrl {
@@ -1065,37 +1441,37 @@
     padding: 0;
     background-color: rgba(14, 28, 56, 0.96);
     border-width: 1px;
-    border-color: rgba(86, 208, 248, 0.56);
-    border-radius: 5px;
-    color: rgb(232, 248, 255);
+    border-color: rgba(94, 214, 252, 0.56);
+    border-radius: 6px;
+    color: rgb(236, 250, 255);
     font-size: 15px;
     -unity-font-style: bold;
     flex-shrink: 0;
 }
 
 .pd-rc-step-btn:hover {
-    background-color: rgba(26, 62, 106, 0.98);
-    border-color: rgb(134, 244, 255);
+    background-color: rgba(24, 62, 108, 0.98);
+    border-color: rgb(252, 224, 128);
 }
 
 .pd-rc-pips-track {
     flex-direction: row;
     flex-grow: 1;
-    margin: 0 10px;
-    height: 20px;
+    margin: 0 9px;
+    height: 22px;
     align-items: center;
 }
 
 .pd-rc-pip {
     flex-grow: 1;
     flex-basis: 0;
-    height: 16px;
+    height: 18px;
     margin-right: 4px;
-    border-radius: 3px;
-    background-color: rgba(18, 28, 52, 0.92);
+    border-radius: 4px;
+    background-color: rgba(15, 24, 48, 0.94);
     border-width: 1px;
-    border-color: rgba(82, 118, 162, 0.30);
-    transition-property: background-color, border-color;
+    border-color: rgba(78, 114, 158, 0.30);
+    transition-property: background-color, border-color, scale;
     transition-duration: 0.14s;
 }
 
@@ -1104,22 +1480,23 @@
 }
 
 .pd-rc-pip:hover {
-    border-color: rgba(232, 246, 255, 0.72);
+    border-color: rgba(242, 248, 255, 0.80);
+    scale: 1 1.08;
 }
 
 .pd-rc-pip--filled-thrust {
-    background-color: rgb(246, 178, 58);
-    border-color: rgb(255, 224, 134);
+    background-color: rgb(246, 176, 54);
+    border-color: rgb(255, 232, 148);
 }
 
 .pd-rc-pip--filled-eff {
-    background-color: rgb(156, 102, 255);
-    border-color: rgb(214, 182, 255);
+    background-color: rgb(162, 104, 255);
+    border-color: rgb(222, 188, 255);
 }
 
 .pd-rc-pip--filled-cool {
-    background-color: rgb(44, 214, 174);
-    border-color: rgb(148, 252, 224);
+    background-color: rgb(42, 220, 178);
+    border-color: rgb(156, 255, 228);
 }
 
 .pd-rc-channel-val {
@@ -1127,12 +1504,14 @@
     margin-left: 8px;
     font-size: 12px;
     -unity-font-style: bold;
-    color: rgb(250, 228, 148);
+    color: rgb(252, 228, 144);
     -unity-text-align: middle-right;
     flex-shrink: 0;
 }
 
-/* ---- TAB 3: UPGRADES DE SUBSISTEMAS & ESCUDO ---- */
+/* ============================================================================
+   TAB 3: SUBSISTEMAS — GALERIA 2x2 DE RELÍQUIAS TECNOLÓGICAS ANU
+   ============================================================================ */
 .pd-rc-upg-grid {
     flex-direction: row;
     flex-wrap: wrap;
@@ -1141,95 +1520,101 @@
 
 .pd-rc-upg-card {
     width: 49%;
-    padding: 13px 14px;
     margin-bottom: 11px;
-    background-color: rgba(7, 14, 33, 0.95);
-    border-width: 1.25px;
-    border-top-width: 2.5px;
-    border-color: rgba(82, 146, 204, 0.30);
-    border-top-color: rgba(72, 224, 255, 0.78);
-    border-radius: 10px;
+    background-color: rgba(5, 11, 26, 0.96);
+    border-width: 1.5px;
+    border-color: rgba(74, 218, 255, 0.42);
+    border-top-color: rgba(248, 206, 92, 0.78);
+    border-radius: 13px;
+    overflow: hidden;
     flex-direction: column;
 }
 
 .pd-rc-upg-card--tank {
-    border-top-color: rgba(176, 114, 255, 0.84);
+    border-color: rgba(176, 114, 255, 0.48);
+    border-top-color: rgba(212, 162, 255, 0.85);
 }
 
 .pd-rc-upg-card--stab {
-    border-top-color: rgba(68, 232, 178, 0.84);
+    border-color: rgba(68, 232, 178, 0.48);
+    border-top-color: rgba(118, 250, 202, 0.85);
 }
 
 .pd-rc-upg-card--shield {
-    border-top-color: rgba(248, 206, 86, 0.86);
+    border-color: rgba(248, 206, 86, 0.56);
+    border-top-color: rgba(255, 228, 134, 0.92);
 }
 
-.pd-rc-upg-head {
+.pd-rc-upg-hero {
+    position: relative;
+    height: 132px;
+    width: 100%;
+    overflow: hidden;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.pd-rc-upg-hero-art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-rc-upg-hero-top {
+    position: relative;
     flex-direction: row;
     align-items: center;
-    margin-bottom: 8px;
-}
-
-.pd-rc-upg-icon {
-    width: 40px;
-    height: 40px;
-    margin-right: 10px;
-    border-radius: 7px;
-    border-width: 1px;
-    border-color: rgba(124, 204, 248, 0.36);
-    background-color: rgba(4, 10, 24, 0.96);
-    padding: 3px;
-    flex-shrink: 0;
-}
-
-.pd-rc-upg-title-col {
-    flex-direction: column;
-    flex-grow: 1;
-    min-width: 0;
+    justify-content: space-between;
+    padding: 8px 10px;
+    background-color: rgba(3, 8, 20, 0.56);
 }
 
 .pd-rc-upg-title {
-    font-size: 12.5px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 13px;
     -unity-font-style: bold;
-    letter-spacing: 0.7px;
-    color: rgb(248, 232, 176);
+    letter-spacing: 1px;
+    color: rgb(252, 236, 178);
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
     margin: 0;
     padding: 0;
 }
 
-.pd-rc-upg-sub {
-    font-size: 10px;
-    color: rgb(156, 194, 224);
-    white-space: normal;
-    margin: 2px 0 0 0;
-    padding: 0;
-}
-
 .pd-rc-upg-lv-pill {
-    font-size: 10.5px;
+    font-size: 10px;
     -unity-font-style: bold;
-    color: rgb(104, 240, 255);
-    background-color: rgba(8, 28, 48, 0.94);
+    letter-spacing: 0.7px;
+    color: rgb(255, 236, 158);
+    background-color: rgba(8, 20, 38, 0.92);
     border-width: 1px;
-    border-color: rgba(78, 224, 255, 0.50);
-    border-radius: 5px;
-    padding: 3px 8px;
+    border-color: rgba(248, 206, 92, 0.68);
+    border-radius: 6px;
+    padding: 2px 8px;
     flex-shrink: 0;
-    margin-left: 6px;
 }
 
 .pd-rc-upg-pips {
+    position: relative;
     flex-direction: row;
-    margin-bottom: 9px;
+    padding: 5px 10px 7px 10px;
+    background-color: rgba(3, 8, 20, 0.68);
 }
 
 .pd-rc-upg-pip {
     flex-grow: 1;
     flex-basis: 0;
-    height: 5px;
-    margin-right: 4px;
-    border-radius: 2px;
-    background-color: rgba(24, 38, 66, 0.90);
+    height: 6px;
+    margin-right: 5px;
+    border-radius: 3px;
+    background-color: rgba(24, 36, 62, 0.88);
+    border-width: 1px;
+    border-color: rgba(94, 134, 178, 0.24);
 }
 
 .pd-rc-upg-pip--last {
@@ -1237,15 +1622,36 @@
 }
 
 .pd-rc-upg-pip--on {
-    background-color: rgb(78, 234, 255);
+    background-color: rgb(78, 238, 255);
+    border-color: rgb(206, 252, 255);
+}
+
+.pd-rc-upg-card--tank .pd-rc-upg-pip--on {
+    background-color: rgb(186, 118, 255);
+    border-color: rgb(232, 202, 255);
+}
+
+.pd-rc-upg-card--stab .pd-rc-upg-pip--on {
+    background-color: rgb(66, 238, 176);
+    border-color: rgb(192, 255, 232);
+}
+
+.pd-rc-upg-card--shield .pd-rc-upg-pip--on {
+    background-color: rgb(248, 206, 86);
+    border-color: rgb(255, 244, 198);
+}
+
+.pd-rc-upg-body {
+    padding: 9px 11px 10px 11px;
+    flex-direction: column;
 }
 
 .pd-rc-upg-preview {
-    padding: 8px 10px;
-    margin-bottom: 9px;
-    background-color: rgba(4, 10, 24, 0.90);
+    padding: 6px 9px;
+    margin-bottom: 7px;
+    background-color: rgba(3, 9, 22, 0.92);
     border-width: 1px;
-    border-color: rgba(74, 148, 206, 0.24);
+    border-color: rgba(74, 148, 206, 0.26);
     border-radius: 7px;
     flex-direction: column;
 }
@@ -1258,34 +1664,29 @@
 }
 
 .pd-rc-upg-stat-before {
-    font-size: 10.5px;
-    color: rgb(164, 194, 222);
-}
-
-.pd-rc-upg-stat-arrow {
-    font-size: 11px;
-    -unity-font-style: bold;
-    color: rgb(248, 208, 92);
-    margin: 0 5px;
+    font-size: 10px;
+    color: rgb(164, 196, 226);
+    flex-shrink: 1;
 }
 
 .pd-rc-upg-stat-after {
     font-size: 10.5px;
     -unity-font-style: bold;
-    color: rgb(104, 248, 196);
+    color: rgb(104, 250, 198);
+    flex-shrink: 1;
 }
 
 .pd-rc-upg-delta {
-    font-size: 10px;
+    font-size: 9.5px;
     -unity-font-style: bold;
     color: rgb(252, 224, 134);
-    margin-top: 3px;
+    margin-top: 2px;
 }
 
 .pd-rc-cost-row {
     flex-direction: row;
     flex-wrap: wrap;
-    margin-bottom: 9px;
+    margin-bottom: 7px;
 }
 
 .pd-rc-cost-chip {
@@ -1293,16 +1694,16 @@
     align-items: center;
     padding: 2px 7px;
     margin-right: 5px;
-    margin-bottom: 4px;
-    background-color: rgba(8, 22, 34, 0.92);
+    margin-bottom: 3px;
+    background-color: rgba(7, 24, 22, 0.94);
     border-width: 1px;
-    border-color: rgba(74, 218, 168, 0.44);
-    border-radius: 4px;
+    border-color: rgba(72, 224, 174, 0.48);
+    border-radius: 5px;
 }
 
 .pd-rc-cost-chip--missing {
-    background-color: rgba(38, 12, 18, 0.92);
-    border-color: rgba(244, 96, 114, 0.56);
+    background-color: rgba(42, 12, 18, 0.94);
+    border-color: rgba(244, 96, 114, 0.58);
 }
 
 .pd-rc-cost-icon {
@@ -1315,7 +1716,7 @@
 .pd-rc-cost-txt {
     font-size: 10px;
     -unity-font-style: bold;
-    color: rgb(168, 248, 212);
+    color: rgb(164, 252, 214);
 }
 
 .pd-rc-cost-chip--missing .pd-rc-cost-txt {
@@ -1323,23 +1724,23 @@
 }
 
 .pd-rc-upg-btn {
-    height: 34px;
-    background-color: rgba(14, 52, 76, 0.96);
-    border-width: 1.25px;
-    border-color: rgba(84, 232, 255, 0.78);
-    border-top-color: rgba(248, 208, 92, 0.84);
-    border-radius: 6px;
-    color: rgb(255, 242, 198);
-    font-size: 11.5px;
+    height: 32px;
+    background-color: rgba(14, 52, 78, 0.98);
+    border-width: 1.5px;
+    border-color: rgba(84, 232, 255, 0.80);
+    border-top-color: rgba(252, 212, 96, 0.90);
+    border-radius: 7px;
+    color: rgb(255, 244, 202);
+    font-size: 11px;
     -unity-font-style: bold;
-    letter-spacing: 1px;
+    letter-spacing: 1.3px;
     transition-property: background-color, border-color, scale;
-    transition-duration: 0.15s;
+    transition-duration: 0.14s;
 }
 
 .pd-rc-upg-btn:hover {
-    background-color: rgba(22, 82, 118, 0.98);
-    border-color: rgb(142, 248, 255);
+    background-color: rgba(22, 86, 124, 0.98);
+    border-color: rgb(255, 232, 148);
     color: rgb(255, 255, 255);
 }
 
@@ -1348,32 +1749,32 @@
 }
 
 .pd-rc-upg-btn--disabled {
-    background-color: rgba(16, 22, 36, 0.78);
-    border-color: rgba(96, 112, 138, 0.34);
+    background-color: rgba(14, 20, 34, 0.78);
+    border-color: rgba(96, 112, 138, 0.30);
     color: rgb(146, 164, 188);
 }
 
 .pd-rc-upg-btn--disabled:hover {
-    background-color: rgba(16, 22, 36, 0.78);
-    border-color: rgba(96, 112, 138, 0.34);
+    background-color: rgba(14, 20, 34, 0.78);
+    border-color: rgba(96, 112, 138, 0.30);
     color: rgb(146, 164, 188);
 }
 
 .pd-rc-upg-btn--max {
-    background-color: rgba(14, 34, 28, 0.88);
-    border-color: rgba(78, 228, 174, 0.52);
-    color: rgb(134, 246, 204);
+    background-color: rgba(12, 36, 28, 0.92);
+    border-color: rgba(78, 234, 178, 0.60);
+    color: rgb(138, 250, 208);
 }
 
 /* ============================================================================
-   4. RODAPÉ DE TELEMETRIA & FEEDBACK AO VIVO
+   4. RODAPÉ SLIM DE TELEMETRIA AO VIVO (SEM BOTÃO FECHAR DUPLICADO)
    ============================================================================ */
 .pd-rc-footer {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 24px 0 24px;
-    margin-top: 10px;
+    padding: 9px 18px 0 18px;
+    margin-top: 8px;
     border-top-width: 1px;
     border-top-color: rgba(74, 196, 238, 0.24);
     flex-shrink: 0;
@@ -1385,8 +1786,8 @@
     flex-grow: 1;
     min-width: 0;
     margin-right: 12px;
-    padding: 6px 12px;
-    background-color: rgba(6, 15, 34, 0.92);
+    padding: 5px 12px;
+    background-color: rgba(5, 13, 30, 0.92);
     border-width: 1px;
     border-left-width: 3px;
     border-color: rgba(74, 186, 236, 0.30);
@@ -1395,21 +1796,21 @@
 }
 
 .pd-rc-feedback-pill--ok {
-    background-color: rgba(7, 30, 24, 0.94);
-    border-color: rgba(68, 232, 174, 0.44);
+    background-color: rgba(6, 28, 22, 0.94);
+    border-color: rgba(68, 232, 174, 0.46);
     border-left-color: rgb(74, 246, 184);
 }
 
 .pd-rc-feedback-pill--err {
-    background-color: rgba(42, 12, 18, 0.94);
-    border-color: rgba(244, 96, 116, 0.52);
+    background-color: rgba(44, 12, 18, 0.94);
+    border-color: rgba(244, 96, 116, 0.56);
     border-left-color: rgb(255, 92, 112);
 }
 
 .pd-rc-feedback-text {
-    font-size: 11px;
+    font-size: 10.5px;
     -unity-font-style: bold;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.6px;
     color: rgb(206, 238, 255);
     white-space: normal;
 }
@@ -1422,22 +1823,27 @@
     color: rgb(255, 178, 188);
 }
 
-.pd-rc-confirm-btn {
-    height: 34px;
-    padding: 0 20px;
-    background-color: rgba(14, 30, 58, 0.96);
-    border-width: 1.25px;
-    border-color: rgba(242, 200, 88, 0.64);
-    border-radius: 6px;
-    color: rgb(252, 230, 162);
-    font-size: 11.5px;
-    -unity-font-style: bold;
-    letter-spacing: 1.2px;
+.pd-rc-hotkey-strip {
+    flex-direction: row;
+    align-items: center;
     flex-shrink: 0;
 }
 
-.pd-rc-confirm-btn:hover {
-    background-color: rgba(24, 52, 92, 0.98);
-    border-color: rgb(255, 224, 128);
-    color: rgb(255, 252, 236);
+.pd-rc-hotkey-chip {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: rgb(176, 212, 238);
+    background-color: rgba(8, 18, 38, 0.90);
+    border-width: 1px;
+    border-color: rgba(110, 172, 224, 0.30);
+    border-radius: 4px;
+    padding: 3px 7px;
+    margin-left: 5px;
+}
+
+.pd-rc-hotkey-chip--esc {
+    color: rgb(255, 198, 206);
+    border-color: rgba(236, 98, 120, 0.44);
+    background-color: rgba(34, 12, 18, 0.88);
 }

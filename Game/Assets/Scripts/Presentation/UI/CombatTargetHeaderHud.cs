@@ -225,6 +225,50 @@ namespace PlanetDiscover.Presentation.UI
         public string DisplayedAggroHolderName => _totNameText != null ? _totNameText.text : "";
         public string FocusedAllyUnitId { get; private set; }
 
+        public static bool AnyHeaderVisible { get; private set; }
+        public static float ActiveHeaderBottomReferenceY { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticHeaderState()
+        {
+            AnyHeaderVisible = false;
+            ActiveHeaderBottomReferenceY = 0f;
+        }
+
+        /// <summary>Calcula (em pixels de referência 1080p) a base inferior ocupada pelo header de alvo + cast + debuffs + resumo.</summary>
+        public static float ComputeHeaderBottomReferenceY(bool isVisible, bool isBoss, bool hasCastBar, int debuffCount, bool hasStatusSummary)
+        {
+            if (!isVisible) return 0f;
+            const float rootTopMargin = 10f;
+            float barHeight = isBoss ? BossBarHeight : NormalBarHeight;
+            float barBottomFromRootTop = Mathf.Abs(BarTopOffset) + barHeight; // 68 (normal) / 70 (boss)
+            float crestBottomFromRootTop = Mathf.Abs(BarTopOffset) + barHeight * 0.5f + (isBoss ? 33f : 30f); // 77 / 81
+            float bottom = Mathf.Max(barBottomFromRootTop, crestBottomFromRootTop);
+            float belowY = Mathf.Abs(BarTopOffset) + barHeight + 6f;
+            if (hasCastBar)
+                bottom = Mathf.Max(bottom, belowY + 22f);
+            float debuffY = hasCastBar ? (belowY + 30f) : (belowY + 2f);
+            if (debuffCount > 0)
+                bottom = Mathf.Max(bottom, debuffY + 26f);
+            if (hasStatusSummary)
+                bottom = Mathf.Max(bottom, debuffY + 32f + 18f);
+            return rootTopMargin + bottom;
+        }
+
+        private void SyncStaticHeaderBounds()
+        {
+            bool vis = IsVisible;
+            AnyHeaderVisible = vis;
+            ActiveHeaderBottomReferenceY = ComputeHeaderBottomReferenceY(
+                vis,
+                _isBossStyle,
+                IsCastBarVisible,
+                ActiveDebuffBadgeCount,
+                _statusSummaryText != null && _statusSummaryText.gameObject.activeInHierarchy && !string.IsNullOrEmpty(_statusSummaryText.text));
+        }
+
+        // Reset de AnyHeaderVisible / ActiveHeaderBottomReferenceY ocorre no OnDestroy() principal.
+
         // Propriedades diagnósticas para validação automatizada do layout moderno
         public bool HasBackdropShadow => _shakeContainerRect != null && _shakeContainerRect.Find("Backdrop") != null;
         public float BarFrameWidth => _barFrameRect != null ? _barFrameRect.sizeDelta.x : 0f;
@@ -934,6 +978,7 @@ namespace PlanetDiscover.Presentation.UI
             if (arena == null)
             {
                 _rootPanel.SetActive(false);
+                SyncStaticHeaderBounds();
                 return;
             }
 
@@ -949,6 +994,7 @@ namespace PlanetDiscover.Presentation.UI
             if (target == null)
             {
                 _rootPanel.SetActive(false);
+                SyncStaticHeaderBounds();
                 return;
             }
 
@@ -1002,6 +1048,7 @@ namespace PlanetDiscover.Presentation.UI
                 _statusSummaryText.text = string.Join("  ", tags);
             else
                 _statusSummaryText.text = EnemyCombatBarRules.FormatStatusSummaryRichText(_sortedStatusScratch, maxEntries: 4, english: false);
+            SyncStaticHeaderBounds();
         }
 
         public void RefreshForTacticalCombat(TacticalCombatEngine combat, string selectedEnemyId = null, string activeAllyId = null)
@@ -1010,6 +1057,7 @@ namespace PlanetDiscover.Presentation.UI
             if (combat == null || combat.Units == null)
             {
                 _rootPanel.SetActive(false);
+                SyncStaticHeaderBounds();
                 return;
             }
 
@@ -1022,6 +1070,7 @@ namespace PlanetDiscover.Presentation.UI
             if (target == null)
             {
                 _rootPanel.SetActive(false);
+                SyncStaticHeaderBounds();
                 return;
             }
 
@@ -1043,6 +1092,7 @@ namespace PlanetDiscover.Presentation.UI
 
             RefreshStatusSquareBadges(target.Statuses, english: false);
             _statusSummaryText.text = EnemyCombatBarRules.FormatStatusSummaryRichText(_sortedStatusScratch, maxEntries: 4, english: false);
+            SyncStaticHeaderBounds();
         }
 
         private void RefreshStatusSquareBadges(List<ActiveStatusEffect> statuses, bool english = false)
@@ -1117,6 +1167,7 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrEmpty(targetId) || maxHp <= 0)
             {
                 _rootPanel.SetActive(false);
+                SyncStaticHeaderBounds();
                 return;
             }
             int allyMax = 100;
@@ -1174,6 +1225,7 @@ namespace PlanetDiscover.Presentation.UI
 
             RefreshStatusSquareBadges(statuses, english);
             _statusSummaryText.text = EnemyCombatBarRules.FormatStatusSummaryRichText(_sortedStatusScratch, maxEntries: 4, english: english);
+            SyncStaticHeaderBounds();
         }
 
         private static Sprite LoadCastFrameSprite(string resourcePath)
@@ -1311,11 +1363,17 @@ namespace PlanetDiscover.Presentation.UI
         public void Hide()
         {
             if (_rootPanel != null) _rootPanel.SetActive(false);
+            SyncStaticHeaderBounds();
         }
 
         private void Update()
         {
-            if (_rootPanel == null || !_rootPanel.activeSelf) return;
+            if (_rootPanel == null || !_rootPanel.activeSelf)
+            {
+                if (AnyHeaderVisible) SyncStaticHeaderBounds();
+                return;
+            }
+            SyncStaticHeaderBounds();
             float dt = Time.unscaledDeltaTime;
             if (dt <= 0f) return;
 
@@ -1523,6 +1581,11 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            if (IsVisible || AnyHeaderVisible)
+            {
+                AnyHeaderVisible = false;
+                ActiveHeaderBottomReferenceY = 0f;
+            }
             DestroyMaterialSafe(ref _hpLiquidMat);
             DestroyMaterialSafe(ref _totLiquidMat);
         }

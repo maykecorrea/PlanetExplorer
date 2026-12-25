@@ -190,6 +190,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private void OnDestroy()
         {
+            _smartOccluderFader.RestoreAll();
             _combatService?.Dispose();
             CleanupUnifiedFerrumHudSubscriptions();
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
@@ -1040,27 +1041,42 @@ namespace PlanetDiscover.Presentation.FerrumIX
         }
 
         private float _smartPitchLiftDeg;
+        private float _smartYawOffsetDeg;
         private float _smartCamDist = float.NaN;
+        private readonly SmartCameraOccluderFader _smartOccluderFader = new SmartCameraOccluderFader();
         private readonly Transform[] _camIgnore = new Transform[1];
 
         private void UpdateCameraTransform()
         {
             if (MainCamera == null || _heroActor == null) return;
             _camIgnore[0] = _heroActor;
-            CameraCollisionRules.ResolveSmartCameraPose(
-                _heroActor.position, OrbitYawDegrees, OrbitPitchDegrees, OrbitDistanceMeters, 2.2f, _camIgnore,
-                out float smartPitch, out float smartDist);
+            Vector3 feet = _heroActor.position;
+            Vector3 pivot = feet + Vector3.up * 1.75f;
+            float floorMinY = feet.y + 0.42f;
+            float emergencyFloor = Mathf.Min(OrbitDistanceMeters, CameraCollisionRules.EmergencyMinDistance);
+            CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
+                pivot, OrbitYawDegrees, OrbitPitchDegrees, OrbitDistanceMeters, 2.2f, emergencyFloor,
+                _smartYawOffsetDeg, _camIgnore, out float smartYawOffset, out float smartPitch, out float smartDist,
+                floorMinY: floorMinY);
             float dt = Time.unscaledDeltaTime;
             float targetLift = Mathf.Max(0f, smartPitch - OrbitPitchDegrees);
+            _smartYawOffsetDeg = CameraCollisionRules.SmoothSmartYawOffset(_smartYawOffsetDeg, smartYawOffset, dt);
             _smartPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, targetLift, dt);
+            float effYaw = OrbitYawDegrees + _smartYawOffsetDeg;
+            float effPitch = Mathf.Clamp(OrbitPitchDegrees + _smartPitchLiftDeg, CameraOrbitRules.MinPitchDegrees, CameraCollisionRules.MaxSmartPitchDegrees);
+            Vector3 effFullPos = CameraCollisionRules.ComputeCandidateCameraPosition(pivot, effYaw, effPitch, OrbitDistanceMeters, floorMinY);
+            float liveBlocked = CameraCollisionRules.ResolveLineOfSightDistance(pivot, effFullPos, emergencyFloor, _camIgnore);
+            float targetDist = Mathf.Min(smartDist, liveBlocked);
             _smartCamDist = float.IsNaN(_smartCamDist)
-                ? smartDist
-                : CameraCollisionRules.SmoothDistance(_smartCamDist, smartDist, dt);
-            float effPitch = Mathf.Clamp(OrbitPitchDegrees + _smartPitchLiftDeg, 4f, CameraCollisionRules.MaxSmartPitchDegrees);
-            Quaternion rot = Quaternion.Euler(effPitch, OrbitYawDegrees, 0f);
-            Vector3 pivot = _heroActor.position + Vector3.up * 1.75f;
-            Vector3 camPos = pivot - (rot * Vector3.forward) * _smartCamDist;
-            MainCamera.transform.SetPositionAndRotation(camPos, rot);
+                ? targetDist
+                : CameraCollisionRules.SmoothDistance(_smartCamDist, targetDist, dt);
+            Vector3 delta = effFullPos - pivot;
+            float fullLen = delta.magnitude;
+            Vector3 camPos = fullLen > 0.05f ? pivot + (delta / fullLen) * Mathf.Min(_smartCamDist, fullLen) : effFullPos;
+            if (camPos.y < floorMinY) camPos.y = floorMinY;
+            MainCamera.transform.position = camPos;
+            MainCamera.transform.LookAt(pivot);
+            _smartOccluderFader.Update(MainCamera, feet, pivot, _camIgnore);
         }
 
         private void UpdateZoneBannerAndHud()

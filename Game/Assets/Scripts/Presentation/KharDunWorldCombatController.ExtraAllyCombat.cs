@@ -199,6 +199,7 @@ namespace PlanetDiscover.Presentation
                 if (e.AttackImpactTimer < 0f) e.Anim?.TriggerTimedHitReact(attackerBody.position);
                 e.Crab?.PlayHit();
                 e.Wolf?.PlayHit();
+                e.CustomAnim?.PlayHit();
             }
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Partner, attackerBody.position, dmg, threatId);
             FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,

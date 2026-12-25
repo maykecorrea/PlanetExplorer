@@ -241,11 +241,11 @@ namespace PlanetDiscover.Core.Cosmos
                     TitleEn = "Protect the MotherShip",
                     SectorNamePt = "Órbita de Khar-Dûn · Perímetro da Nave-Mãe Planetária",
                     SectorNameEn = "Khar-Dûn Orbit · Planetary MotherShip Perimeter",
-                    BriefingPt = "A Nave-Mãe Planetária está sob ataque de um esquadrão Arconte! Proteja os escudos e o casco da Nave-Mãe enquanto ela contra-ataca — abata pessoalmente 10 naves inimigas para vencer e atracar na Nave-Mãe!",
-                    BriefingEn = "The Planetary MotherShip is under attack by an Archon squadron! Protect the MotherShip's shields and hull as it returns fire — personally destroy 10 hostile ships to win and dock at the MotherShip!",
+                    BriefingPt = "A Nave-Mãe Planetária está sob ataque de uma frota mista Arconte (Caças Foice do Vazio, Lanças-Relâmpago, Couraçados de Cerco e um Leviatã Batedor)! Proteja os escudos e o casco da Nave-Mãe enquanto ela contra-ataca — abata pessoalmente 10 naves inimigas para vencer e atracar na Nave-Mãe!",
+                    BriefingEn = "The Planetary MotherShip is under assault by a mixed Archon raiding fleet (Void Scythes, Lightning Lances, Siege Dreadnoughts and a Scout Leviathan)! Protect the MotherShip's shields and hull as it returns fire — personally destroy 10 hostile ships to win and dock at the MotherShip!",
                     OpeningRadioSpeaker = "PONTE DA NAVE-MÃE ANU",
-                    OpeningRadioPt = "Alerta geral! Esquadrão Arconte atacando nosso casco! Proteja os escudos — abata 10 naves hostis!",
-                    OpeningRadioEn = "Red alert! Archon squadron striking our hull! Hold the shields — destroy 10 hostile ships!",
+                    OpeningRadioPt = "Alerta geral! Caças, Lanças-Relâmpago, Dreadnoughts e um Leviatã Arconte atacando nosso casco! Proteja os escudos — abata 10 naves hostis!",
+                    OpeningRadioEn = "Red alert! Fighters, Lightning Lances, Dreadnoughts and an Archon Leviathan striking our hull! Hold the shields — destroy 10 hostile ships!",
                     VictoryRadioPt = "Batalha vencida! Perímetro seguro — iniciando aproximação e atracagem na Nave-Mãe Planetária!",
                     VictoryRadioEn = "Battle won! Perimeter clear — initiating final approach and docking with the Planetary MotherShip!",
                     RequiredPreviousActId = "",
@@ -258,19 +258,22 @@ namespace PlanetDiscover.Core.Cosmos
                     MothershipMaxShield = 2000f,
                     InitialAlliedTeam = new List<CosmicStoryShipEntry>
                     {
-                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_solar_interceptor", Count = 2, StatScale = 0.72f }
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_solar_interceptor", Count = 1, StatScale = 0.72f },
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_astrolabe_frigate", Count = 1, StatScale = 0.65f }
                     },
                     Waves = new List<CosmicStoryWaveSpec>
                     {
                         new CosmicStoryWaveSpec
                         {
                             WaveIndex = 1,
-                            RadioWarningPt = "ESQUADRÃO ARCONTE ATACANDO A NAVE-MÃE — Abata 10 naves inimigas!",
-                            RadioWarningEn = "ARCHON SQUADRON ATTACKING MOTHERSHIP — Destroy 10 hostile ships!",
+                            RadioWarningPt = "FROTA MISTA ARCONTE ATACANDO A NAVE-MÃE — Abata 10 naves inimigas!",
+                            RadioWarningEn = "MIXED ARCHON FLEET ATTACKING MOTHERSHIP — Destroy 10 hostile ships!",
                             HostileShips = new List<CosmicStoryShipEntry>
                             {
-                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_void_scythe", Count = 8, StatScale = 0.90f },
-                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_lightning_lance", Count = 2, StatScale = 0.95f }
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_void_scythe", Count = 4, StatScale = 0.85f },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_lightning_lance", Count = 3, StatScale = 0.45f },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_siege_dreadnought", Count = 2, StatScale = 0.28f },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_singularity_leviathan", Count = 1, StatScale = 0.30f }
                             }
                         }
                     },

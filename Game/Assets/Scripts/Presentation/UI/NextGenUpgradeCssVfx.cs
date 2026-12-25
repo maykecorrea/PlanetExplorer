@@ -260,6 +260,264 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
+        /// Descritor de ancoragem de um cristal vivo flutuante ao redor do Altar de Encantamento (sem alocações por frame).
+        /// </summary>
+        public struct LivingCrystalAnchor
+        {
+            public Vector2 Center;
+            public Vector2 Tip;
+            public bool IsCyan;
+            public float Glow01;
+            public int Side; // -1 esquerda, +1 direita
+            public int Row;  // 0..4 (topo -> base)
+        }
+
+        /// <summary>
+        /// Motor vetorial AAA (zero alocações por frame) para dar vida real aos 10 cristais do Altar da Forja:
+        /// 1) Pilar volumétrico suave emanando do sigilo do piso até o topo da abóbada;
+        /// 2) Halos radiais coloridos atrás de cada cristal (iluminando a pedra com ciano/âmbar);
+        /// 3) Astrolábio rúnico contra-rotativo + hexágono sagrado + 36 marcações de precisão;
+        /// 4) Conduítes Bézier energizados saindo da ponta EXATA de cada cristal até o anel dourado,
+        ///    com 2 pulsos de plasma em forma de diamante viajando continuamente para a arma;
+        /// 5) Micro-arcos elétricos orgânicos saltando entre cristais vizinhos;
+        /// 6) Poeira estelar e brasas cristalinas ascendentes em paralaxe.
+        /// </summary>
+        public static void PaintLivingCrystalAltarVfx(
+            Painter2D p,
+            Rect rect,
+            Vector2 center,
+            float ringRadius,
+            Vector2 floorCenter,
+            float time,
+            Color tierPrimary,
+            Color tierSecondary,
+            bool readyToForge,
+            int enhanceLevel,
+            float fxSurge01,
+            bool fxIsFail,
+            LivingCrystalAnchor[] anchors,
+            int anchorCount)
+        {
+            if (p == null || rect.width < 20f || rect.height < 20f || ringRadius < 16f)
+                return;
+
+            p.lineCap = LineCap.Round;
+            p.lineJoin = LineJoin.Round;
+
+            float tierBoost = Mathf.Clamp01(enhanceLevel / 14f);
+            float surge = Mathf.Clamp01(fxSurge01);
+            float speedMul = (readyToForge ? 1.65f : 1.0f) + surge * 2.2f + tierBoost * 0.45f;
+            float breath = 0.5f + 0.5f * Mathf.Sin(time * (readyToForge ? 2.8f : 1.65f));
+            float masterAlpha = Mathf.Clamp01((readyToForge ? 0.92f : 0.68f) + tierBoost * 0.16f + surge * 0.25f);
+
+            Color aetherCol = Color.Lerp(new Color(0.20f, 0.92f, 1.00f, 1f), tierPrimary, 0.36f + tierBoost * 0.40f);
+            Color forgeCol = fxIsFail
+                ? new Color(1.00f, 0.28f, 0.34f, 1f)
+                : Color.Lerp(new Color(1.00f, 0.64f, 0.20f, 1f), tierSecondary, 0.22f + tierBoost * 0.28f);
+            Color goldCol = new Color(1.00f, 0.86f, 0.46f, 1f);
+
+            // 1) Pilar volumétrico suave sob o sigilo atravessando a arma
+            float pillarBotW = ringRadius * 1.18f;
+            float pillarTopW = ringRadius * 0.62f;
+            float pillarTopY = Mathf.Max(0f, center.y - ringRadius * 1.55f);
+            float pillarBotY = Mathf.Min(rect.height, floorCenter.y + 8f);
+            p.fillColor = WithAlpha(aetherCol, (0.042f + 0.022f * breath + surge * 0.08f));
+            p.BeginPath();
+            p.MoveTo(new Vector2(floorCenter.x - pillarBotW, pillarBotY));
+            p.LineTo(new Vector2(center.x - pillarTopW, pillarTopY));
+            p.LineTo(new Vector2(center.x + pillarTopW, pillarTopY));
+            p.LineTo(new Vector2(floorCenter.x + pillarBotW, pillarBotY));
+            p.ClosePath();
+            p.Fill();
+
+            // Núcleo mais estreito dourado-ciano
+            p.fillColor = WithAlpha(goldCol, (0.032f + 0.018f * breath + surge * 0.07f));
+            p.BeginPath();
+            p.MoveTo(new Vector2(floorCenter.x - pillarBotW * 0.48f, pillarBotY));
+            p.LineTo(new Vector2(center.x - pillarTopW * 0.34f, pillarTopY));
+            p.LineTo(new Vector2(center.x + pillarTopW * 0.34f, pillarTopY));
+            p.LineTo(new Vector2(floorCenter.x + pillarBotW * 0.48f, pillarBotY));
+            p.ClosePath();
+            p.Fill();
+
+            // 2) Halos radiais respiratórios atrás do anel central
+            float haloBase = ringRadius * (0.98f + 0.03f * breath);
+            p.fillColor = WithAlpha(aetherCol, 0.065f + 0.035f * breath + surge * 0.14f);
+            p.BeginPath();
+            p.Arc(center, haloBase * 1.24f, Angle.Degrees(0f), Angle.Degrees(360f));
+            p.Fill();
+
+            p.fillColor = WithAlpha(forgeCol, 0.055f + 0.025f * (1f - breath) + surge * 0.10f);
+            p.BeginPath();
+            p.Arc(center, haloBase * 0.90f, Angle.Degrees(0f), Angle.Degrees(360f));
+            p.Fill();
+
+            // 3) Astrolábio rúnico contra-rotativo (hexágono sagrado + 3 arcos + 36 marcações)
+            float hexRot = (-time * 0.18f * speedMul);
+            float hexR = ringRadius * 0.78f;
+            p.lineWidth = 1.3f;
+            p.strokeColor = WithAlpha(goldCol, 0.24f + 0.16f * breath + surge * 0.30f);
+            p.BeginPath();
+            for (int i = 0; i < 6; i++)
+            {
+                float a = hexRot + i * (Mathf.PI / 3f);
+                Vector2 pt = center + new Vector2(Mathf.Cos(a) * hexR, Mathf.Sin(a) * hexR);
+                if (i == 0) p.MoveTo(pt);
+                else p.LineTo(pt);
+            }
+            p.ClosePath();
+            p.Stroke();
+
+            float arcOrbitDeg = (time * 18f * speedMul) % 360f;
+            float orbitR = ringRadius * 1.09f;
+            for (int i = 0; i < 3; i++)
+            {
+                float start = arcOrbitDeg + i * 120f;
+                float sweep = readyToForge ? 72f : 54f;
+                Color arcCol = (i == 1) ? forgeCol : aetherCol;
+                p.lineWidth = readyToForge ? 2.1f : 1.5f;
+                p.strokeColor = WithAlpha(arcCol, masterAlpha * 0.62f);
+                p.BeginPath();
+                p.Arc(center, orbitR, Angle.Degrees(start), Angle.Degrees(start + sweep));
+                p.Stroke();
+
+                float tipRad = (start + sweep) * Mathf.Deg2Rad;
+                Vector2 tipPt = center + new Vector2(Mathf.Cos(tipRad), Mathf.Sin(tipRad)) * orbitR;
+                DrawDiamond(p, tipPt, 3.0f + surge * 2f, 3.0f + surge * 2f, WithAlpha(Color.white, masterAlpha * 0.90f));
+            }
+
+            float tickRot = (-time * 0.12f * speedMul);
+            float tIn = ringRadius * 1.13f;
+            float tOut = ringRadius * 1.175f;
+            p.lineWidth = 1.1f;
+            for (int i = 0; i < 36; i++)
+            {
+                bool major = (i % 9) == 0;
+                bool mid = (i % 3) == 0;
+                float a = tickRot + (i / 36f) * Mathf.PI * 2f;
+                Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                float r0 = major ? tIn - 4f : (mid ? tIn - 1.5f : tIn);
+                float r1 = major ? tOut + 5f : (mid ? tOut + 2f : tOut);
+                p.strokeColor = WithAlpha(major ? goldCol : (mid ? aetherCol : forgeCol), major ? 0.68f * masterAlpha : 0.28f * masterAlpha);
+                p.BeginPath();
+                p.MoveTo(center + dir * r0);
+                p.LineTo(center + dir * r1);
+                p.Stroke();
+            }
+
+            // 4) Halos + Conduítes Bézier + Pulsos de Plasma saindo de cada Cristal Vivo -> Anel Dourado
+            if (anchors != null && anchorCount > 0)
+            {
+                for (int i = 0; i < anchorCount; i++)
+                {
+                    LivingCrystalAnchor cr = anchors[i];
+                    Color cCol = cr.IsCyan ? aetherCol : forgeCol;
+                    float g = Mathf.Clamp01(cr.Glow01);
+
+                    // Halo de luz colorido atrás do corpo do cristal (projeta glow no santuário)
+                    float haloSz = 42f + 16f * g + surge * 22f;
+                    p.fillColor = WithAlpha(cCol, (0.075f + 0.055f * g + surge * 0.12f) * masterAlpha);
+                    p.BeginPath();
+                    p.Arc(cr.Center, haloSz, Angle.Degrees(0f), Angle.Degrees(360f));
+                    p.Fill();
+
+                    p.fillColor = WithAlpha(Color.Lerp(cCol, Color.white, 0.45f), (0.09f + 0.07f * g + surge * 0.16f) * masterAlpha);
+                    p.BeginPath();
+                    p.Arc(cr.Tip, 12f + 5f * g + surge * 8f, Angle.Degrees(0f), Angle.Degrees(360f));
+                    p.Fill();
+
+                    // Alvo na borda exata do anel dourado
+                    Vector2 toCenter = center - cr.Tip;
+                    float dist = toCenter.magnitude;
+                    if (dist < 8f) continue;
+                    Vector2 dir = toCenter / dist;
+                    Vector2 ringTarget = center - dir * (ringRadius * 0.94f);
+                    Vector2 perp = new Vector2(-dir.y, dir.x) * cr.Side;
+                    float curveOffset = (cr.Row - 2) * 7f + Mathf.Sin(time * 2.1f + i * 1.37f) * 6.5f;
+                    Vector2 ctrlPt = Vector2.Lerp(cr.Tip, ringTarget, 0.48f) + perp * curveOffset;
+
+                    // Feixe externo difuso
+                    p.strokeColor = WithAlpha(cCol, (0.26f + 0.22f * g + surge * 0.42f) * masterAlpha);
+                    p.lineWidth = (readyToForge ? 6.5f : 4.5f) + surge * 5.0f;
+                    p.BeginPath();
+                    p.MoveTo(cr.Tip);
+                    p.QuadraticCurveTo(ctrlPt, ringTarget);
+                    p.Stroke();
+
+                    // Núcleo brilhante incandescente
+                    p.strokeColor = WithAlpha(Color.Lerp(cCol, Color.white, 0.65f), (0.58f + 0.30f * g + surge * 0.40f) * masterAlpha);
+                    p.lineWidth = (readyToForge ? 2.1f : 1.5f) + surge * 2.0f;
+                    p.BeginPath();
+                    p.MoveTo(cr.Tip);
+                    p.QuadraticCurveTo(ctrlPt, ringTarget);
+                    p.Stroke();
+
+                    // 2 pulsos de plasma em forma de diamante viajando do cristal até a arma
+                    int pulseCount = (readyToForge || surge > 0.1f) ? 3 : 2;
+                    for (int k = 0; k < pulseCount; k++)
+                    {
+                        float u = (time * (0.55f * speedMul) + i * 0.19f + k / (float)pulseCount) % 1f;
+                        float inv = 1f - u;
+                        Vector2 bp = (inv * inv) * cr.Tip + (2f * inv * u) * ctrlPt + (u * u) * ringTarget;
+                        float pa = Mathf.Sin(u * Mathf.PI) * masterAlpha;
+                        float psz = (readyToForge ? 4.2f : 3.2f) + surge * 2.6f;
+                        DrawDiamond(p, bp, psz, psz * 1.45f, WithAlpha(cCol, pa * 0.78f));
+                        DrawDiamond(p, bp, psz * 0.50f, psz * 0.72f, WithAlpha(Color.white, pa * 0.96f));
+                    }
+
+                    // Nó incandescente na junção com o anel dourado
+                    float nodeSz = (3.4f + 2.2f * g + surge * 4.0f);
+                    DrawDiamond(p, ringTarget, nodeSz, nodeSz, WithAlpha(cCol, 0.65f * masterAlpha));
+                    DrawDiamond(p, ringTarget, nodeSz * 0.48f, nodeSz * 0.48f, WithAlpha(Color.white, 0.95f * masterAlpha));
+                }
+
+                // 5) Micro-arcos elétricos saltando entre cristais vizinhos do mesmo lado
+                for (int i = 0; i < anchorCount; i++)
+                {
+                    int next = i + 1;
+                    if (next >= anchorCount) break;
+                    if (anchors[i].Side != anchors[next].Side) continue;
+                    float arcGate = Mathf.Sin(time * 4.3f + i * 2.91f);
+                    if (arcGate < (readyToForge ? 0.15f : 0.48f) && surge < 0.08f) continue;
+
+                    float aAlpha = Mathf.Clamp01((arcGate - 0.10f) * 1.5f + surge) * 0.58f * masterAlpha;
+                    Vector2 p0 = Vector2.Lerp(anchors[i].Center, anchors[i].Tip, 0.55f);
+                    Vector2 p3 = Vector2.Lerp(anchors[next].Center, anchors[next].Tip, 0.55f);
+                    float jitter1 = Mathf.Sin(time * 28f + i * 5.7f) * 9f;
+                    float jitter2 = Mathf.Cos(time * 24f + i * 3.3f) * 9f;
+                    Vector2 p1 = Vector2.Lerp(p0, p3, 0.33f) + new Vector2(jitter1, jitter2 * 0.5f);
+                    Vector2 p2 = Vector2.Lerp(p0, p3, 0.67f) + new Vector2(-jitter2, jitter1 * 0.5f);
+
+                    Color boltCol = (i % 2 == 0) ? aetherCol : forgeCol;
+                    p.strokeColor = WithAlpha(Color.Lerp(boltCol, Color.white, 0.45f), aAlpha);
+                    p.lineWidth = readyToForge ? 1.5f : 1.05f;
+                    p.BeginPath();
+                    p.MoveTo(p0);
+                    p.LineTo(p1);
+                    p.LineTo(p2);
+                    p.LineTo(p3);
+                    p.Stroke();
+                }
+            }
+
+            // 6) 24 partículas cristalinas / brasas ascendentes em paralaxe
+            const int moteCount = 24;
+            for (int i = 0; i < moteCount; i++)
+            {
+                float speed = 0.14f + (i % 5) * 0.038f;
+                float phase = (time * speed * (readyToForge ? 1.4f : 1.0f) + i * 0.173f) % 1f;
+                float mAlpha = Mathf.Sin(phase * Mathf.PI) * (0.48f + 0.28f * (i % 2)) * masterAlpha;
+                float spread = Mathf.Sin(i * 4.13f) * (rect.width * 0.42f);
+                float sway = Mathf.Sin(time * (1.5f + (i % 3) * 0.45f) + i * 2.1f) * 14f;
+                float x = center.x + spread + sway;
+                float y = rect.height * 0.92f - phase * (rect.height * 0.86f);
+                float sz = 2.0f + (i % 4) * 0.85f;
+                Color mc = (i % 3 == 0) ? forgeCol : ((i % 3 == 1) ? aetherCol : goldCol);
+                DrawDiamond(p, new Vector2(x, y), sz, sz * 1.55f, WithAlpha(mc, mAlpha));
+            }
+        }
+
+        /// <summary>
         /// Sequência completa de 6 fases de Upgrade Next-Gen (Convergência Quântica → Supernova/Flare Anamórfico →
         /// Ondas de Choque Cromáticas → Halo Rúnico Contra-Rotativo → Faíscas &amp; Cristais → Sheen Glassmórfico Diagonal).
         /// </summary>
@@ -1495,16 +1753,16 @@ namespace PlanetDiscover.Presentation.UI
                 Color gold = new Color(1.00f, 0.86f, 0.36f, 1f);
                 Color cyan = new Color(0.24f, 0.94f, 1.00f, 1f);
 
-                // Varredura especular diagonal na entrada e depois periodicamente
+                // Reflexo especular fino e suave restrito à área de vidro interna
                 if (elapsed < 0.72f)
                 {
-                    PaintDiagonalSheen(p, rect, elapsed / 0.72f, gold, cyan, Color.white, 0.48f);
+                    PaintDiagonalSheen(p, rect, elapsed / 0.72f, gold, cyan, Color.white, 0.22f);
                 }
                 else
                 {
-                    float cyc = ((elapsed - 0.72f) * 0.22f) % 1f;
-                    if (cyc < 0.30f)
-                        PaintDiagonalSheen(p, rect, cyc / 0.30f, gold, cyan, Color.white, 0.22f);
+                    float cyc = ((elapsed - 0.72f) * 0.20f) % 1f;
+                    if (cyc < 0.28f)
+                        PaintDiagonalSheen(p, rect, cyc / 0.28f, gold, cyan, Color.white, 0.10f);
                 }
             }
             else
@@ -1512,11 +1770,10 @@ namespace PlanetDiscover.Presentation.UI
                 Color crimson = new Color(0.95f, 0.24f, 0.28f, 1f);
                 Color magma = new Color(0.98f, 0.44f, 0.18f, 1f);
 
-                // Varredura sutil de entrada sem desenhar retângulos grossos sobre a moldura
                 if (elapsed < 0.48f)
                 {
                     float a = Mathf.Pow(1f - elapsed / 0.48f, 1.6f);
-                    PaintDiagonalSheen(p, rect, elapsed / 0.48f, crimson, magma, new Color(1f, 0.86f, 0.82f, 1f), 0.24f * a);
+                    PaintDiagonalSheen(p, rect, elapsed / 0.48f, crimson, magma, new Color(1f, 0.86f, 0.82f, 1f), 0.14f * a);
                 }
             }
         }

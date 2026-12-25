@@ -221,6 +221,7 @@ namespace PlanetDiscover.Presentation
                          (e.State == EnemyState.Idle || e.State == EnemyState.Chase || e.State == EnemyState.Attack);
             if (e.Crab != null) e.Crab.CombatAlert = alert;
             if (e.Wolf != null) e.Wolf.CombatAlert = alert;
+            if (e.CustomAnim != null) e.CustomAnim.CombatAlert = alert;
             if (e.Stance != null) e.Stance.Alert = alert;
             if (!alert) e.CombatIdleOn = false;
         }
@@ -251,6 +252,7 @@ namespace PlanetDiscover.Presentation
             e.LastAttackerTimer = 0f;
             if (e.Crab != null) e.Crab.CombatAlert = false;
             if (e.Wolf != null) e.Wolf.CombatAlert = false;
+            if (e.CustomAnim != null) e.CustomAnim.CombatAlert = false;
             if (e.Stance != null) e.Stance.Alert = false;
         }
     }

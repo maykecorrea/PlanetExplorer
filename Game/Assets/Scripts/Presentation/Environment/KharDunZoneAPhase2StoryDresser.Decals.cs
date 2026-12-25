@@ -69,10 +69,18 @@ namespace PlanetDiscover.Presentation
             Vector2 mid2 = new Vector2(KharDunCenarioAGridData.GridToWorldX(46f), KharDunCenarioAGridData.GridToWorldZ(21f));
             Vector2 eastJunc = new Vector2(KharDunCenarioAGridData.GridToWorldX(60f), KharDunCenarioAGridData.GridToWorldZ(19f));
 
+            float caveYawRad = GetCaveYawDegrees(grid) * Mathf.Deg2Rad;
+            Vector2 caveOutward = new Vector2(Mathf.Sin(caveYawRad), Mathf.Cos(caveYawRad));
+            Vector2 caveSide = new Vector2(Mathf.Cos(caveYawRad), -Mathf.Sin(caveYawRad));
+            Vector2 caveGate = cave + caveOutward * 26.2f;
+            Vector2 caveLanding = cave + caveOutward * 16.4f;
+
             AddLinearDecalChain(hf, plan, hearth, bif, ZoneADecalKind.FootprintTrail, 5, 2.2f, 4.2f, 0.72f);
             AddLinearDecalChain(hf, plan, bif, mid1, ZoneADecalKind.FootprintTrail, 5, 2.2f, 4.4f, 0.66f);
             AddLinearDecalChain(hf, plan, mid1, mid2, ZoneADecalKind.FootprintTrail, 6, 2.2f, 4.4f, 0.62f);
-            AddLinearDecalChain(hf, plan, eastJunc, cave, ZoneADecalKind.FootprintTrail, 5, 2.3f, 4.2f, 0.68f);
+            AddLinearDecalChain(hf, plan, eastJunc, caveGate, ZoneADecalKind.FootprintTrail, 3, 2.3f, 4.0f, 0.64f);
+            AddLinearDecalChain(hf, plan, caveGate, caveLanding, ZoneADecalKind.FootprintTrail, 3, 2.3f, 3.8f, 0.68f);
+            AddLinearDecalChain(hf, plan, caveLanding, cave + caveOutward * 3.0f, ZoneADecalKind.FootprintTrail, 2, 2.1f, 3.6f, 0.66f);
 
             // 4) Manchas de óleo junto à nave e destroços mecânicos (Wreckage 01..08)
             var rng = new System.Random(Seed + 71);
@@ -99,7 +107,7 @@ namespace PlanetDiscover.Presentation
                     0.78f));
             }
 
-            // 5) Rachaduras vulcânicas ao redor da cratera, ao longo das trilhas e na boca da caverna
+            // 5) Rachaduras vulcânicas ao redor da cratera, ao longo das trilhas e flanqueando simetricamente a entrada da caverna
             Vector2[] crackAnchors =
             {
                 ship + new Vector2(-6.5f, 4.2f),
@@ -108,8 +116,10 @@ namespace PlanetDiscover.Presentation
                 mid1 + new Vector2(-4.0f, -3.2f),
                 mid2 + new Vector2(3.5f, 3.0f),
                 eastJunc + new Vector2(-2.5f, -3.5f),
-                cave + new Vector2(-7.5f, -2.0f),
-                cave + new Vector2(-4.2f, 3.4f),
+                cave + caveOutward * 11.2f - caveSide * 5.8f,
+                cave + caveOutward * 11.2f + caveSide * 5.8f,
+                cave + caveOutward * 20.2f - caveSide * 6.0f,
+                cave + caveOutward * 20.2f + caveSide * 6.0f,
                 new Vector2(KharDunCenarioAGridData.GridToWorldX(26f), KharDunCenarioAGridData.GridToWorldZ(7f)),
                 new Vector2(KharDunCenarioAGridData.GridToWorldX(32f), KharDunCenarioAGridData.GridToWorldZ(37f)),
                 new Vector2(KharDunCenarioAGridData.GridToWorldX(48f), KharDunCenarioAGridData.GridToWorldZ(36f)),

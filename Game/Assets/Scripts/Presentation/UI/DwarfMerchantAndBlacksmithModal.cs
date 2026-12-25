@@ -62,6 +62,11 @@ namespace PlanetDiscover.Presentation.UI
         private string _forgeStatusWeaponId = "";
         private int _selectedGemUnitIndex;
         public const string ForgeEnergyAltarAssetResourcePath = "Textures/UI/panels/bg_blacksmith_forge_modal";
+        public const string ForgeSanctumVaultBgPath = "Textures/UI/Forge/forge_sanctum_vault_bg";
+        public const string ForgeCrystalWingCyanPath = "Textures/UI/Forge/crystal_wing_aether_cyan";
+        public const string ForgeCrystalWingAmberPath = "Textures/UI/Forge/crystal_wing_solar_amber";
+        public const string ForgeSacredRingArtPath = "Textures/UI/Forge/forge_altar_sacred_ring";
+        public const string ForgeFloorSigilArtPath = "Textures/UI/Forge/forge_altar_floor_sigil";
         public const string ForgeEnchantVideoRelativePath = "Videos/blacksmith_forge_enchant.mp4";
         private static readonly string[] ForgeEnchantVideoCandidates =
         {
@@ -95,6 +100,15 @@ namespace PlanetDiscover.Presentation.UI
         private bool _forgeReadyToForge;
         private int _forgeCurrentEnhanceLevel;
         private NextGenUpgradeCssVfx.UpgradePalette _forgeAmbientPalette;
+        private VisualElement _forgeAltarStage;
+        private VisualElement _forgeVaultBgLayer;
+        private VisualElement _forgeFloorSigilEl;
+        private VisualElement _forgeSacredRingEl;
+        private readonly VisualElement[] _forgeCrystalPivots = new VisualElement[10];
+        private readonly NextGenUpgradeCssVfx.LivingCrystalAnchor[] _forgeCrystalAnchors = new NextGenUpgradeCssVfx.LivingCrystalAnchor[10];
+        private int _forgeCrystalAnchorCount;
+        private Vector2 _forgeParallaxTarget;
+        private Vector2 _forgeParallaxCurrent;
         private VisualElement _forgeAmbientOverlay;
         private VisualElement _forgeBurstOverlay;
         private VisualElement _forgeWeaponFocalBox;
@@ -221,6 +235,8 @@ namespace PlanetDiscover.Presentation.UI
         private Texture2D _enchantParticleStreakTex;
         private VisualElement _enchantResultCard;
         private VisualElement _enchantResultCardVfx;
+        private VisualElement _enchantResultHaloRing;
+        private const string ForgeResult3DOwnerKey = "ForgeEnchantResult3D";
         private float _enchantResultElapsed;
 
         public const string ForgeResultModalSuccessArtPath = "Textures/UI/Forge/forge_result_modal_success";
@@ -402,6 +418,15 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ClearForgeLiveElementRefs()
         {
+            _forgeAltarStage = null;
+            _forgeVaultBgLayer = null;
+            _forgeFloorSigilEl = null;
+            _forgeSacredRingEl = null;
+            for (int i = 0; i < _forgeCrystalPivots.Length; i++)
+                _forgeCrystalPivots[i] = null;
+            _forgeCrystalAnchorCount = 0;
+            _forgeParallaxTarget = Vector2.zero;
+            _forgeParallaxCurrent = Vector2.zero;
             _forgeAmbientOverlay = null;
             _forgeBurstOverlay = null;
             _forgeWeaponFocalBox = null;
@@ -421,6 +446,7 @@ namespace PlanetDiscover.Presentation.UI
             _enchantResultParticles.Clear();
             _enchantResultCard = null;
             _enchantResultCardVfx = null;
+            _enchantResultHaloRing = null;
             _gemBurstOverlay = null;
             _gemHoloPlaque = null;
         }
@@ -428,6 +454,7 @@ namespace PlanetDiscover.Presentation.UI
         private void OnDestroy()
         {
             Item3DInspectionStage.ReleaseOwnerIfExists(ForgeFocal3DOwnerKey);
+            Item3DInspectionStage.ReleaseOwnerIfExists(ForgeResult3DOwnerKey);
             Item3DInspectionStage.ReleaseOwnerIfExists("UniversalShopInspector");
             ReleaseForgeEnchantVideoResources();
         }
@@ -1371,6 +1398,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_view == DwarfModalView.BlacksmithForge && _forgeTab == BlacksmithSubTab.EnhanceWeapon)
             {
+                UpdateLivingForgeAltar(safeDt);
                 _forgeAmbientOverlay?.MarkDirtyRepaint();
                 _forgeCtaFlameOverlay?.MarkDirtyRepaint();
                 _forgeCtaSheenOverlay?.MarkDirtyRepaint();
@@ -1389,6 +1417,148 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             ApplyForgeVfxVisualState();
+        }
+
+        private void UpdateLivingForgeAltar(float dt)
+        {
+            if (_forgeAltarStage == null) return;
+            Rect r = _forgeAltarStage.contentRect;
+            if (r.width < 32f || r.height < 32f) return;
+
+            float lerpK = 1f - Mathf.Exp(-7.5f * dt);
+            _forgeParallaxCurrent = Vector2.Lerp(_forgeParallaxCurrent, _forgeParallaxTarget, lerpK);
+
+            bool fxActive = _forgeFxKind == ForgeNextGenFxKind.WeaponUpgradeSuccess
+                         || _forgeFxKind == ForgeNextGenFxKind.WeaponUpgradeFail
+                         || _forgeFxKind == ForgeNextGenFxKind.SacrificeXp;
+            float fxT = fxActive ? Mathf.Clamp01(_forgeFxElapsed / Mathf.Max(0.05f, _forgeFxDuration)) : 0f;
+            float surge01 = 0f;
+            float recoilPx = 0f;
+            if (fxActive)
+            {
+                // Fase de convergência (0..0.22) puxa os cristais para dentro; impacto (0.22..1.0) expande com brilho!
+                if (fxT < 0.22f)
+                {
+                    float u = fxT / 0.22f;
+                    surge01 = u;
+                    recoilPx = -24f * (u * u);
+                }
+                else
+                {
+                    float u = (fxT - 0.22f) / 0.78f;
+                    surge01 = Mathf.Pow(1f - u, 1.8f);
+                    recoilPx = Mathf.Sin(u * Mathf.PI) * (_forgeFxKind == ForgeNextGenFxKind.WeaponUpgradeFail ? 12f : 26f) * (1f - u * 0.55f);
+                }
+            }
+
+            float tierBoost = Mathf.Clamp01(_forgeCurrentEnhanceLevel / 14f);
+            float t = _forgeAmbientTime;
+            float breath = 0.5f + 0.5f * Mathf.Sin(t * (_forgeReadyToForge ? 2.8f : 1.65f));
+            Vector2 center = new Vector2(r.width * 0.5f, r.height * 0.425f) + _forgeParallaxCurrent * 4f;
+            float minDim = Mathf.Min(r.width * 0.88f, r.height * 0.92f);
+            float ringDiameter = Mathf.Clamp(minDim * 0.62f, 180f, 356f);
+            float ringRadius = ringDiameter * 0.5f;
+
+            // 1) Fundo da abóbada com leve paralaxe
+            if (_forgeVaultBgLayer != null)
+            {
+                _forgeVaultBgLayer.style.translate = new Translate(-_forgeParallaxCurrent.x * 10f, -_forgeParallaxCurrent.y * 6f, 0f);
+            }
+
+            // 2) Sigilo no piso respirando suavemente
+            if (_forgeFloorSigilEl != null)
+            {
+                float sigW = Mathf.Clamp(r.width * 0.68f, 240f, 520f);
+                float sigH = sigW * 0.42f;
+                float sigScale = 1.0f + 0.025f * breath + surge01 * 0.09f;
+                _forgeFloorSigilEl.style.width = sigW;
+                _forgeFloorSigilEl.style.height = sigH;
+                _forgeFloorSigilEl.style.left = (r.width - sigW) * 0.5f + _forgeParallaxCurrent.x * 6f;
+                _forgeFloorSigilEl.style.top = Mathf.Min(r.height - sigH * 0.72f, r.height * 0.68f) + _forgeParallaxCurrent.y * 4f;
+                _forgeFloorSigilEl.style.scale = new Scale(new Vector2(sigScale, sigScale));
+                _forgeFloorSigilEl.style.opacity = Mathf.Clamp01((_forgeReadyToForge ? 0.94f : 0.74f) + 0.14f * breath + surge01 * 0.2f);
+            }
+
+            // 3) Anel Dourado Sagrado girando em tempo real
+            if (_forgeSacredRingEl != null)
+            {
+                float spinDeg = (t * ((_forgeReadyToForge ? 11f : 5.5f) + surge01 * 55f + tierBoost * 6f)) % 360f;
+                float rScale = 1.0f + 0.022f * breath + surge01 * 0.08f;
+                _forgeSacredRingEl.style.width = ringDiameter;
+                _forgeSacredRingEl.style.height = ringDiameter;
+                _forgeSacredRingEl.style.left = center.x - ringDiameter * 0.5f;
+                _forgeSacredRingEl.style.top = center.y - ringDiameter * 0.5f;
+                _forgeSacredRingEl.style.rotate = new Rotate(new Angle(spinDeg, AngleUnit.Degree));
+                _forgeSacredRingEl.style.scale = new Scale(new Vector2(rScale, rScale));
+                _forgeSacredRingEl.style.opacity = Mathf.Clamp01(0.84f + 0.16f * breath + surge01 * 0.16f);
+            }
+
+            // 4) 10 Cristais Vivos flutuando em leque simétrico (6 Ciano + 4 Âmbar Solar)
+            float readyPull = _forgeReadyToForge ? -10f : 0f;
+            float baseDist = Mathf.Max(ringRadius * 1.48f, r.width * 0.255f);
+            float maxEdgeX = r.width * 0.48f;
+            int idx = 0;
+            for (int sideIdx = 0; sideIdx < 2; sideIdx++)
+            {
+                int side = sideIdx == 0 ? -1 : 1; // -1 esquerda (aponta p/ direita), +1 direita (espelhado, aponta p/ esquerda)
+                for (int row = 0; row < 5; row++)
+                {
+                    var pivot = _forgeCrystalPivots[idx];
+                    if (pivot == null) { idx++; continue; }
+
+                    bool isCyan = (row % 2) == 0; // 0=topo, 2=meio, 4=base ciano; 1,3=âmbar
+                    float baseAngleDeg = row == 0 ? 33f : (row == 1 ? 16f : (row == 2 ? 0f : (row == 3 ? -16f : -33f)));
+                    float bladeW = Mathf.Clamp(r.width * (isCyan ? (row == 2 ? 0.24f : 0.255f) : 0.215f), 118f, 224f);
+                    float bladeH = bladeW * (160f / 512f);
+
+                    float phase = idx * 0.87f + row * 0.55f;
+                    float hoverRad = Mathf.Sin(t * (isCyan ? 1.55f : 1.95f) + phase) * 8.5f;
+                    float hoverY = Mathf.Cos(t * 1.25f + phase * 1.3f) * 4.5f;
+                    float swayDeg = Mathf.Sin(t * 1.7f + phase * 0.9f) * 2.4f;
+                    float glow01 = 0.5f + 0.5f * Mathf.Sin(t * (isCyan ? 2.4f : 2.9f) + phase);
+                    float scalePulse = 0.97f + 0.06f * glow01 + surge01 * 0.14f + (_forgeReadyToForge ? 0.03f : 0f);
+
+                    // Raio saindo do centro em direção ao cristal (esquerda: -180°, direita: 0°)
+                    float rayAngleDeg = side == -1 ? (180f - baseAngleDeg) : baseAngleDeg;
+                    float rayRad = rayAngleDeg * Mathf.Deg2Rad;
+                    float radialDist = Mathf.Min(
+                        baseDist * (row == 2 ? 1.03f : (isCyan ? 1.06f : 0.96f)) + hoverRad + readyPull + recoilPx,
+                        Mathf.Max(ringRadius * 1.25f, maxEdgeX - bladeW * 0.24f));
+
+                    Vector2 cPos = center + new Vector2(Mathf.Cos(rayRad) * radialDist, Mathf.Sin(rayRad) * radialDist + hoverY);
+                    cPos += _forgeParallaxCurrent * (isCyan ? 11f : 8f);
+
+                    // Rotação CSS (sentido horário em tela Y+ para baixo):
+                    // Esquerda aponta para direita (+X), logo topo gira +33° (p/ baixo);
+                    // Direita (espelhada) aponta para esquerda (-X), logo topo gira -33° (p/ baixo)!
+                    float rotDeg = side == -1 ? (baseAngleDeg + swayDeg) : -(baseAngleDeg + swayDeg);
+                    float rotRad = rotDeg * Mathf.Deg2Rad;
+                    Vector2 tipDir = side == -1
+                        ? new Vector2(Mathf.Cos(rotRad), Mathf.Sin(rotRad))
+                        : new Vector2(-Mathf.Cos(rotRad), -Mathf.Sin(rotRad));
+                    Vector2 tipPos = cPos + tipDir * (bladeW * 0.45f * scalePulse);
+
+                    pivot.style.width = bladeW;
+                    pivot.style.height = bladeH;
+                    pivot.style.left = cPos.x - bladeW * 0.5f;
+                    pivot.style.top = cPos.y - bladeH * 0.5f;
+                    pivot.style.rotate = new Rotate(new Angle(rotDeg, AngleUnit.Degree));
+                    pivot.style.scale = new Scale(new Vector2(scalePulse, scalePulse));
+                    pivot.style.opacity = Mathf.Clamp01((isCyan ? 0.90f : 0.88f) + 0.12f * glow01 + surge01 * 0.14f);
+
+                    _forgeCrystalAnchors[idx] = new NextGenUpgradeCssVfx.LivingCrystalAnchor
+                    {
+                        Center = cPos,
+                        Tip = tipPos,
+                        IsCyan = isCyan,
+                        Glow01 = glow01,
+                        Side = side,
+                        Row = row
+                    };
+                    idx++;
+                }
+            }
+            _forgeCrystalAnchorCount = idx;
         }
 
         private void ApplyForgeVfxVisualState()
@@ -1582,6 +1752,8 @@ namespace PlanetDiscover.Presentation.UI
             _enchantResultParticles.Clear();
             _enchantResultCard = null;
             _enchantResultCardVfx = null;
+            _enchantResultHaloRing = null;
+            Item3DInspectionStage.ReleaseOwnerIfExists(ForgeResult3DOwnerKey);
             RebuildView();
         }
 
@@ -1594,6 +1766,13 @@ namespace PlanetDiscover.Presentation.UI
             UpdateEnchantResultBackdropParticles(_enchantResultElapsed);
             _enchantResultConstellationVfx?.MarkDirtyRepaint();
             _enchantResultCardVfx?.MarkDirtyRepaint();
+            if (_enchantResultHaloRing != null)
+            {
+                float spinDeg = (_enchantResultElapsed * (_enchantResultModal.IsSuccess ? 10f : 4f)) % 360f;
+                float breath = 1f + 0.024f * Mathf.Sin(_enchantResultElapsed * 2.1f);
+                _enchantResultHaloRing.style.rotate = new Rotate(new Angle(spinDeg, AngleUnit.Degree));
+                _enchantResultHaloRing.style.scale = new Scale(new Vector2(breath, breath));
+            }
 
             if (_enchantResultCard != null)
             {
@@ -2191,9 +2370,9 @@ namespace PlanetDiscover.Presentation.UI
             var titleFont = CosmicNameStyle.DisplayFont;
             var bodyFont = PartyUiKit.BodyFont;
 
-            // Dimensões 4:3 (mesma proporção 1024x768 das molduras) com safe-area 100% interna às bordas esculpidas
-            const float cardW = 800f;
-            const float cardH = 600f;
+            // Modal amplo dando protagonismo total à imagem da arma (safe-area 108/108/108/92 preserva 100% dos testes EditMode)
+            const float cardW = 1160f;
+            const float cardH = 760f;
 
             var backdrop = new VisualElement { name = ok ? "enchant_result_modal_success_backdrop" : "enchant_result_modal_fail_backdrop" };
             backdrop.style.position = Position.Absolute;
@@ -2212,7 +2391,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
             });
 
-            // Camada AAA de fundo atrás do card: nebulosa volumétrica + anéis sutis de constelação + 92 partículas GPU
+            // Camada AAA de fundo atrás do card: nebulosa volumétrica + anéis sutis de constelação + partículas GPU
             var bgVfx = new VisualElement { name = "enchant_result_backdrop_vfx", pickingMode = PickingMode.Ignore };
             bgVfx.style.position = Position.Absolute;
             bgVfx.style.left = 0; bgVfx.style.top = 0; bgVfx.style.right = 0; bgVfx.style.bottom = 0;
@@ -2224,20 +2403,19 @@ namespace PlanetDiscover.Presentation.UI
             backdrop.Add(bgVfx);
             _enchantResultBackdropVfx = bgVfx;
 
-            // Card Principal com Arte Personalizada 4:3 (safe-area 108px laterais, >=104/108px topo, >=90px base)
             var card = new VisualElement { name = ok ? "enchant_result_modal_card_success" : "enchant_result_modal_card_fail" };
             card.AddToClassList("pd-enchant-result-card");
             card.AddToClassList(ok ? "pd-enchant-result-card--success" : "pd-enchant-result-card--fail");
             card.style.width = cardW;
             card.style.height = cardH;
             card.style.maxWidth = Length.Percent(94);
-            card.style.maxHeight = Length.Percent(92);
+            card.style.maxHeight = Length.Percent(93);
             card.style.position = Position.Relative;
-            card.style.flexDirection = FlexDirection.Column;
-            card.style.alignItems = Align.Center;
+            card.style.flexDirection = FlexDirection.Row;
+            card.style.alignItems = Align.Stretch;
             card.style.justifyContent = Justify.SpaceBetween;
-            card.style.paddingTop = ok ? 108 : 104;
-            card.style.paddingBottom = ok ? 90 : 94;
+            card.style.paddingTop = 108;
+            card.style.paddingBottom = 92;
             card.style.paddingLeft = 108;
             card.style.paddingRight = 108;
 
@@ -2250,10 +2428,11 @@ namespace PlanetDiscover.Presentation.UI
                 card.Add(bgImg);
             }
 
-            // Reflexo sutil glassmórfico interno
+            // Reflexo especular restrito ao vidro interno (nunca corta os cantos dourados da moldura!)
             var cardVfx = new VisualElement { name = "enchant_result_card_vfx", pickingMode = PickingMode.Ignore };
             cardVfx.style.position = Position.Absolute;
-            cardVfx.style.left = 0; cardVfx.style.top = 0; cardVfx.style.right = 0; cardVfx.style.bottom = 0;
+            cardVfx.style.left = 92; cardVfx.style.top = 92; cardVfx.style.right = 92; cardVfx.style.bottom = 86;
+            cardVfx.style.overflow = Overflow.Hidden;
             cardVfx.generateVisualContent += ctx =>
             {
                 NextGenUpgradeCssVfx.PaintEnchantResultModalCardOverlayVfx(
@@ -2266,24 +2445,155 @@ namespace PlanetDiscover.Presentation.UI
             _enchantResultCardVfx = cardVfx;
             _enchantResultCard = card;
 
-            // Botão Circular Discreto [✕] posicionado estritamente dentro da safe-area (sem tocar na gema do canto)
-            var closeX = new Button(CloseEnchantResultModal) { name = "btn_enchant_result_close_x", text = "✕" };
-            closeX.AddToClassList("pd-enchant-close-x");
-            closeX.AddToClassList(ok ? "pd-enchant-close-x--success" : "pd-enchant-close-x--fail");
-            closeX.style.position = Position.Absolute;
-            closeX.style.top = ok ? 94 : 92;
-            closeX.style.right = 98;
-            ApplyHubFont(closeX, bodyFont);
-            card.Add(closeX);
+            Color auraCol = ok
+                ? GetEnhanceStageAuraColor(data.NewLevel)
+                : new Color(0.95f, 0.34f, 0.32f, 1f);
+            bool hasRuneUnlock = data.UnlockedRuneSlot || data.UnlockedRuneSlotIndex > 0;
+            bool hasAuraUnlock = !string.IsNullOrWhiteSpace(data.UnlockedAuraLabel);
+            string displayWpnName = !string.IsNullOrWhiteSpace(data.WeaponName) ? data.WeaponName : "Arma Forjada";
 
-            // 1. Cabeçalho Limpo e Elegante (filetes finos + losango discreto + título Cinzel — ZERO ⚠)
+            // =========================================================================
+            // COLUNA ESQUERDA (~48%): PALCO HERO DO ITEM (IMAGEM ENORME 3D / 2D)
+            // =========================================================================
+            var heroCol = new VisualElement { name = "enchant_result_hero_stage", pickingMode = PickingMode.Ignore };
+            heroCol.style.width = Length.Percent(47.5f);
+            heroCol.style.position = Position.Relative;
+            heroCol.style.alignItems = Align.Center;
+            heroCol.style.justifyContent = Justify.Center;
+            heroCol.style.overflow = Overflow.Hidden;
+            heroCol.style.backgroundColor = ok
+                ? new Color(0.018f, 0.036f, 0.078f, 0.62f)
+                : new Color(0.056f, 0.020f, 0.028f, 0.62f);
+            SetForgeBorder(heroCol, 1.25f, new Color(auraCol.r, auraCol.g, auraCol.b, 0.42f), 14f);
+
+            // Halo radial suave de energia atrás do item
+            var radialGlow = new VisualElement { pickingMode = PickingMode.Ignore };
+            radialGlow.style.position = Position.Absolute;
+            radialGlow.style.width = 310; radialGlow.style.height = 310;
+            radialGlow.style.borderTopLeftRadius = 155; radialGlow.style.borderTopRightRadius = 155;
+            radialGlow.style.borderBottomLeftRadius = 155; radialGlow.style.borderBottomRightRadius = 155;
+            radialGlow.style.backgroundColor = new Color(auraCol.r, auraCol.g, auraCol.b, ok ? 0.12f : 0.10f);
+            heroCol.Add(radialGlow);
+
+            // Anel sagrado giratório atrás da arma
+            var haloRingTex = Resources.Load<Texture2D>(ForgeSacredRingArtPath);
+            if (haloRingTex != null)
+            {
+                var ringEl = new Image { image = haloRingTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                ringEl.name = "enchant_result_hero_ring";
+                ringEl.style.position = Position.Absolute;
+                ringEl.style.width = 380;
+                ringEl.style.height = 380;
+                ringEl.style.opacity = ok ? 0.85f : 0.34f;
+                if (!ok)
+                    ringEl.tintColor = new Color(1.00f, 0.42f, 0.34f, 1f);
+                heroCol.Add(ringEl);
+                _enchantResultHaloRing = ringEl;
+            }
+            else
+            {
+                _enchantResultHaloRing = null;
+            }
+
+            // Viewport 3D interativo gigante (fallback automático para arte 2D enorme 320x380!)
+            VisualElement result3D = null;
+            if (!string.IsNullOrEmpty(data.WeaponId))
+            {
+                var resOpts = Item3DViewportOptions.CreateDefault(ForgeResult3DOwnerKey, auraCol);
+                resOpts.LightingPreset = Item3DLightingPreset.ForgeWarm;
+                resOpts.Interactive = true;
+                resOpts.ShowCompactToolbar = false;
+                resOpts.ShowBadge = false;
+                resOpts.ShowStudioBackdrop = false;
+                resOpts.FillViewportCrop = true;
+                resOpts.CircularClip = true;
+                Item3DInspectionStage.UiHolderContext = null;
+                result3D = Item3DViewportFactory.TryCreateInteractive3DViewport(data.WeaponId, resOpts);
+            }
+
+            if (result3D != null)
+            {
+                var res3DBox = new VisualElement { name = "enchant_result_item_visual", pickingMode = PickingMode.Position };
+                res3DBox.style.width = 390;
+                res3DBox.style.height = 390;
+                res3DBox.style.maxWidth = Length.Percent(96);
+                res3DBox.style.maxHeight = Length.Percent(86);
+                res3DBox.style.alignItems = Align.Center;
+                res3DBox.style.justifyContent = Justify.Center;
+                res3DBox.Add(result3D);
+                heroCol.Add(res3DBox);
+                heroCol.pickingMode = PickingMode.Position;
+            }
+            else
+            {
+                Item3DInspectionStage.ReleaseOwnerIfExists(ForgeResult3DOwnerKey);
+                var wpnTex = !string.IsNullOrEmpty(data.WeaponId)
+                    ? SplitCharacterModalPanel.ResolveItemIconTexture(data.WeaponId)
+                    : null;
+                var imgWrap = new VisualElement { name = "enchant_result_item_visual", pickingMode = PickingMode.Ignore };
+                imgWrap.style.width = 330;
+                imgWrap.style.height = 380;
+                imgWrap.style.maxWidth = Length.Percent(90);
+                imgWrap.style.maxHeight = Length.Percent(78);
+                imgWrap.style.alignItems = Align.Center;
+                imgWrap.style.justifyContent = Justify.Center;
+                if (wpnTex != null)
+                {
+                    var wImg = new Image { image = wpnTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                    wImg.style.width = Length.Percent(100);
+                    wImg.style.height = Length.Percent(100);
+                    imgWrap.Add(wImg);
+                }
+                heroCol.Add(imgWrap);
+            }
+
+            // Placa compacta com nome da arma ancorada na base do palco hero
+            var heroBadge = new VisualElement { pickingMode = PickingMode.Ignore };
+            heroBadge.style.position = Position.Absolute;
+            heroBadge.style.bottom = 14;
+            heroBadge.style.flexDirection = FlexDirection.Row;
+            heroBadge.style.alignItems = Align.Center;
+            heroBadge.style.paddingLeft = 12; heroBadge.style.paddingRight = 12;
+            heroBadge.style.paddingTop = 4; heroBadge.style.paddingBottom = 4;
+            heroBadge.style.backgroundColor = new Color(0.018f, 0.030f, 0.060f, 0.92f);
+            SetForgeBorder(heroBadge, 1.2f, new Color(auraCol.r, auraCol.g, auraCol.b, 0.72f), 10f);
+
+            var badgeGem = new VisualElement { pickingMode = PickingMode.Ignore };
+            badgeGem.style.width = 6; badgeGem.style.height = 6;
+            badgeGem.style.marginRight = 7;
+            badgeGem.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
+            badgeGem.style.backgroundColor = auraCol;
+            heroBadge.Add(badgeGem);
+
+            var wpnNameLbl = new Label($"{displayWpnName}  +{data.NewLevel}") { pickingMode = PickingMode.Ignore };
+            wpnNameLbl.style.fontSize = 12f;
+            wpnNameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            wpnNameLbl.style.letterSpacing = 0.5f;
+            wpnNameLbl.style.color = new Color(0.99f, 0.95f, 0.84f);
+            ApplyHubFont(wpnNameLbl, bodyFont);
+            heroBadge.Add(wpnNameLbl);
+            heroCol.Add(heroBadge);
+
+            card.Add(heroCol);
+
+            // =========================================================================
+            // COLUNA DIREITA (~50%): CABEÇALHO COMPACTO, CHIPS, DESBLOQUEIOS & FECHAR
+            // =========================================================================
+            var infoCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            infoCol.style.width = Length.Percent(49.5f);
+            infoCol.style.flexDirection = FlexDirection.Column;
+            infoCol.style.justifyContent = Justify.Center;
+            infoCol.style.alignItems = Align.Center;
+            infoCol.style.paddingLeft = 10;
+            infoCol.style.paddingRight = 4;
+
+            // 1. Cabeçalho compacto e elegante
             var header = new VisualElement { pickingMode = PickingMode.Ignore };
             header.style.alignItems = Align.Center;
             header.style.width = Length.Percent(100);
+            header.style.marginBottom = 14;
             header.style.flexShrink = 0;
 
-            bool hasRuneUnlock = data.UnlockedRuneSlot || data.UnlockedRuneSlotIndex > 0;
-            bool hasAuraUnlock = !string.IsNullOrWhiteSpace(data.UnlockedAuraLabel);
             string kickerTxt = ok
                 ? (hasRuneUnlock
                     ? (pt ? "SLOT DE RUNA DESBLOQUEADO" : "RUNE SLOT UNLOCKED")
@@ -2297,8 +2607,8 @@ namespace PlanetDiscover.Presentation.UI
                         : (pt ? "ENCANTAMENTO FALHOU" : "ENCHANTMENT FAILED")));
 
             Color accentLine = ok
-                ? new Color(0.36f, 0.88f, 1.00f, 0.48f)
-                : new Color(0.94f, 0.42f, 0.36f, 0.48f);
+                ? new Color(0.36f, 0.88f, 1.00f, 0.46f)
+                : new Color(0.94f, 0.42f, 0.36f, 0.46f);
             Color accentGem = ok
                 ? new Color(1.00f, 0.88f, 0.48f, 0.92f)
                 : new Color(0.98f, 0.48f, 0.36f, 0.92f);
@@ -2310,25 +2620,25 @@ namespace PlanetDiscover.Presentation.UI
             kickerRow.style.marginBottom = 4;
 
             var lineL = new VisualElement { pickingMode = PickingMode.Ignore };
-            lineL.style.width = 44; lineL.style.height = 1; lineL.style.backgroundColor = accentLine;
+            lineL.style.width = 28; lineL.style.height = 1; lineL.style.backgroundColor = accentLine;
             var gemL = new VisualElement { pickingMode = PickingMode.Ignore };
-            gemL.style.width = 5; gemL.style.height = 5; gemL.style.marginLeft = 8; gemL.style.marginRight = 10;
+            gemL.style.width = 4; gemL.style.height = 4; gemL.style.marginLeft = 6; gemL.style.marginRight = 8;
             gemL.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
             gemL.style.backgroundColor = accentGem;
 
             var kickerLbl = new Label(kickerTxt) { name = "enchant_result_kicker_label", pickingMode = PickingMode.Ignore };
-            kickerLbl.style.fontSize = 10.5f;
+            kickerLbl.style.fontSize = 9.2f;
             kickerLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            kickerLbl.style.letterSpacing = 2.4f;
+            kickerLbl.style.letterSpacing = 2.0f;
             kickerLbl.style.color = ok ? new Color(0.56f, 0.94f, 1.00f) : new Color(0.96f, 0.66f, 0.60f);
             ApplyHubFont(kickerLbl, bodyFont);
 
             var gemR = new VisualElement { pickingMode = PickingMode.Ignore };
-            gemR.style.width = 5; gemR.style.height = 5; gemR.style.marginLeft = 10; gemR.style.marginRight = 8;
+            gemR.style.width = 4; gemR.style.height = 4; gemR.style.marginLeft = 8; gemR.style.marginRight = 6;
             gemR.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
             gemR.style.backgroundColor = accentGem;
             var lineR = new VisualElement { pickingMode = PickingMode.Ignore };
-            lineR.style.width = 44; lineR.style.height = 1; lineR.style.backgroundColor = accentLine;
+            lineR.style.width = 28; lineR.style.height = 1; lineR.style.backgroundColor = accentLine;
 
             kickerRow.Add(lineL);
             kickerRow.Add(gemL);
@@ -2343,84 +2653,28 @@ namespace PlanetDiscover.Presentation.UI
                     ? (pt ? "ITENS INSUFICIENTES" : "INSUFFICIENT MATERIALS")
                     : (pt ? "FORJA INSTÁVEL" : "UNSTABLE FORGE"));
             var titleLbl = new Label(titleTxt) { name = "enchant_result_title_label", pickingMode = PickingMode.Ignore };
-            titleLbl.style.fontSize = 21f;
+            titleLbl.style.fontSize = 18.5f;
             titleLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
-            titleLbl.style.letterSpacing = 1.8f;
+            titleLbl.style.letterSpacing = 1.6f;
             titleLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             titleLbl.style.color = ok ? new Color(1.00f, 0.94f, 0.72f) : new Color(1.00f, 0.84f, 0.80f);
-            titleLbl.style.unityTextOutlineWidth = 0.9f;
+            titleLbl.style.unityTextOutlineWidth = 0.8f;
             titleLbl.style.unityTextOutlineColor = new Color(0.04f, 0.04f, 0.06f, 1f);
             titleLbl.style.textShadow = new TextShadow
             {
                 offset = new Vector2(0f, 1f),
-                blurRadius = 10f,
-                color = ok ? new Color(0.22f, 0.78f, 1.00f, 0.52f) : new Color(0.92f, 0.24f, 0.22f, 0.56f)
+                blurRadius = 8f,
+                color = ok ? new Color(0.22f, 0.78f, 1.00f, 0.48f) : new Color(0.92f, 0.24f, 0.22f, 0.52f)
             };
             ApplyHubFont(titleLbl, titleFont);
             header.Add(titleLbl);
-            card.Add(header);
+            infoCol.Add(header);
 
-            // 2. Centro: Medalhão da Arma + Chips de Status + Painel Estruturado de Melhorias & Desbloqueios
-            var centerWrap = new VisualElement { pickingMode = PickingMode.Ignore };
-            centerWrap.style.width = Length.Percent(100);
-            centerWrap.style.flexDirection = FlexDirection.Column;
-            centerWrap.style.alignItems = Align.Center;
-            centerWrap.style.flexGrow = 1;
-            centerWrap.style.justifyContent = Justify.Center;
-
-            var weaponRow = new VisualElement { pickingMode = PickingMode.Ignore };
-            weaponRow.style.flexDirection = FlexDirection.Row;
-            weaponRow.style.alignItems = Align.Center;
-            weaponRow.style.justifyContent = Justify.Center;
-            weaponRow.style.width = Length.Percent(100);
-            weaponRow.style.marginBottom = 10;
-
-            var weaponMedal = new VisualElement { pickingMode = PickingMode.Ignore };
-            weaponMedal.style.width = 72; weaponMedal.style.height = 72;
-            weaponMedal.style.marginRight = 14;
-            weaponMedal.style.flexShrink = 0;
-            weaponMedal.style.paddingLeft = 6; weaponMedal.style.paddingRight = 6;
-            weaponMedal.style.paddingTop = 6; weaponMedal.style.paddingBottom = 6;
-            weaponMedal.style.alignItems = Align.Center;
-            weaponMedal.style.justifyContent = Justify.Center;
-            weaponMedal.style.backgroundColor = ok
-                ? new Color(0.04f, 0.08f, 0.18f, 0.92f)
-                : new Color(0.11f, 0.06f, 0.08f, 0.92f);
-            SetForgeBorder(weaponMedal, 1.6f,
-                ok ? new Color(0.98f, 0.82f, 0.36f, 0.82f) : new Color(0.92f, 0.36f, 0.32f, 0.72f), 10f);
-
-            var wpnTex = !string.IsNullOrEmpty(data.WeaponId)
-                ? SplitCharacterModalPanel.ResolveItemIconTexture(data.WeaponId)
-                : null;
-            if (wpnTex != null)
-            {
-                var wImg = new Image { image = wpnTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                wImg.style.width = Length.Percent(100);
-                wImg.style.height = Length.Percent(100);
-                weaponMedal.Add(wImg);
-            }
-            weaponRow.Add(weaponMedal);
-
-            var infoCol = new VisualElement { pickingMode = PickingMode.Ignore };
-            infoCol.style.flexGrow = 1;
-            infoCol.style.minWidth = 0;
-            infoCol.style.flexDirection = FlexDirection.Column;
-            infoCol.style.justifyContent = Justify.Center;
-
-            string displayWpnName = !string.IsNullOrWhiteSpace(data.WeaponName) ? data.WeaponName : "Arma Forjada";
-            var wpnNameLbl = new Label(displayWpnName) { pickingMode = PickingMode.Ignore };
-            wpnNameLbl.style.fontSize = 15f;
-            wpnNameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            wpnNameLbl.style.letterSpacing = 0.4f;
-            wpnNameLbl.style.color = new Color(0.98f, 0.96f, 0.92f);
-            wpnNameLbl.style.whiteSpace = WhiteSpace.Normal;
-            wpnNameLbl.style.marginBottom = 6;
-            ApplyHubFont(wpnNameLbl, bodyFont);
-            infoCol.Add(wpnNameLbl);
-
+            // 2. Chips compactos de Nível e Bônus (sem caixas gigantes vazias)
             var chipsRow = new VisualElement { pickingMode = PickingMode.Ignore };
             chipsRow.style.flexDirection = FlexDirection.Row;
             chipsRow.style.width = Length.Percent(100);
+            chipsRow.style.marginBottom = 10;
 
             if (ok)
             {
@@ -2433,14 +2687,14 @@ namespace PlanetDiscover.Presentation.UI
                 int deltaPct = Math.Max(0, newBonusPct - prevBonusPct);
 
                 chipsRow.Add(BuildEnchantStatChip(
-                    pt ? "NÍVEL DA ARMA" : "WEAPON LEVEL",
-                    $"+{data.PrevLevel}  →  +{data.NewLevel}",
+                    pt ? "NÍVEL" : "LEVEL",
+                    $"+{data.PrevLevel} → +{data.NewLevel}",
                     new Color(1.00f, 0.88f, 0.44f),
                     isFail: false,
-                    marginRight: 10,
+                    marginRight: 8,
                     bodyFont: bodyFont));
                 chipsRow.Add(BuildEnchantStatChip(
-                    pt ? "BÔNUS DE DANO" : "DAMAGE BONUS",
+                    pt ? "DANO" : "DAMAGE",
                     $"+{prevBonusPct}% → +{newBonusPct}%" + (deltaPct > 0 ? $" (+{deltaPct}%)" : ""),
                     new Color(0.42f, 0.98f, 0.78f),
                     isFail: false,
@@ -2451,23 +2705,23 @@ namespace PlanetDiscover.Presentation.UI
             {
                 chipsRow.Add(BuildEnchantStatChip(
                     data.Regressed
-                        ? (pt ? "NÍVEL RECUADO" : "LEVEL DROPPED")
-                        : (pt ? "NÍVEL PRESERVADO" : "LEVEL KEPT"),
+                        ? (pt ? "RECUADO" : "DROPPED")
+                        : (pt ? "PRESERVADO" : "KEPT"),
                     data.Regressed ? $"+{data.PrevLevel} → +{data.NewLevel}" : $"+{data.NewLevel}",
                     data.Regressed ? new Color(1.00f, 0.56f, 0.52f) : new Color(1.00f, 0.84f, 0.64f),
                     isFail: true,
-                    marginRight: 10,
+                    marginRight: 8,
                     bodyFont: bodyFont));
 
                 string secondCap = data.WasMissingMaterials
                     ? (pt ? "MOTIVO" : "REASON")
                     : (data.NextFervorBonusPct > 0.001f
-                        ? (pt ? "FERVOR DA BIGORNA" : "ANVIL FERVOR")
+                        ? (pt ? "FERVOR" : "FERVOR")
                         : (pt ? "STATUS" : "STATUS"));
                 string secondVal = data.WasMissingMaterials
                     ? (pt ? "FALTA MATERIAL" : "MISSING ITEMS")
                     : (data.NextFervorBonusPct > 0.001f
-                        ? $"+{Mathf.RoundToInt(data.NextFervorBonusPct * 100f)}% PRÓX. CHANCE"
+                        ? $"+{Mathf.RoundToInt(data.NextFervorBonusPct * 100f)}% PRÓX."
                         : (pt ? "NÃO APRIMORADO" : "NOT ENHANCED"));
                 Color secondCol = data.NextFervorBonusPct > 0.001f && !data.WasMissingMaterials
                     ? new Color(1.00f, 0.86f, 0.38f)
@@ -2482,30 +2736,28 @@ namespace PlanetDiscover.Presentation.UI
                     bodyFont: bodyFont));
             }
             infoCol.Add(chipsRow);
-            weaponRow.Add(infoCol);
-            centerWrap.Add(weaponRow);
 
+            // 3. Painel compacto de Melhorias & Desbloqueios
             if (ok)
             {
-                // Caixa AAA Estruturada: apresenta TUDO o que foi melhorado e desbloqueado na arma!
                 var unlocksBox = new VisualElement { name = "enchant_result_unlocks_box", pickingMode = PickingMode.Ignore };
                 unlocksBox.style.width = Length.Percent(100);
-                unlocksBox.style.paddingLeft = 16; unlocksBox.style.paddingRight = 16;
-                unlocksBox.style.paddingTop = 10; unlocksBox.style.paddingBottom = 10;
-                unlocksBox.style.backgroundColor = new Color(0.036f, 0.072f, 0.148f, 0.88f);
-                SetForgeBorder(unlocksBox, 1.1f, new Color(0.36f, 0.86f, 1.00f, 0.34f), 9f);
-                unlocksBox.style.borderLeftWidth = 3f;
+                unlocksBox.style.paddingLeft = 12; unlocksBox.style.paddingRight = 12;
+                unlocksBox.style.paddingTop = 9; unlocksBox.style.paddingBottom = 8;
+                unlocksBox.style.backgroundColor = new Color(0.032f, 0.064f, 0.132f, 0.88f);
+                SetForgeBorder(unlocksBox, 1.0f, new Color(0.36f, 0.86f, 1.00f, 0.34f), 9f);
+                unlocksBox.style.borderLeftWidth = 2.5f;
                 unlocksBox.style.borderLeftColor = new Color(0.40f, 0.94f, 1.00f, 0.90f);
 
-                var unlocksHdr = new Label(pt ? "MELHORIAS & DESBLOQUEIOS APLICADOS" : "APPLIED UPGRADES & UNLOCKS")
+                var unlocksHdr = new Label(pt ? "MELHORIAS APLICADAS" : "APPLIED UPGRADES")
                 {
                     pickingMode = PickingMode.Ignore
                 };
-                unlocksHdr.style.fontSize = 10f;
+                unlocksHdr.style.fontSize = 8.8f;
                 unlocksHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
                 unlocksHdr.style.letterSpacing = 1.6f;
                 unlocksHdr.style.color = new Color(0.62f, 0.92f, 1.00f);
-                unlocksHdr.style.marginBottom = 7;
+                unlocksHdr.style.marginBottom = 6;
                 ApplyHubFont(unlocksHdr, bodyFont);
                 unlocksBox.Add(unlocksHdr);
 
@@ -2515,7 +2767,7 @@ namespace PlanetDiscover.Presentation.UI
                     int dAtk = data.NewEffectiveAtk - data.PrevEffectiveAtk;
                     unlocksBox.Add(BuildEnchantResultUnlockRow(
                         pt ? "ATQ" : "ATK",
-                        $"{data.PrevEffectiveAtk:N0}  →  {data.NewEffectiveAtk:N0}  (+{dAtk:N0})",
+                        $"{data.PrevEffectiveAtk:N0} → {data.NewEffectiveAtk:N0} (+{dAtk:N0})",
                         new Color(0.42f, 0.98f, 0.76f),
                         new Color(0.06f, 0.22f, 0.18f, 0.92f),
                         bodyFont));
@@ -2526,7 +2778,7 @@ namespace PlanetDiscover.Presentation.UI
                     int dMag = data.NewEffectiveMag - data.PrevEffectiveMag;
                     unlocksBox.Add(BuildEnchantResultUnlockRow(
                         "MAG",
-                        $"{data.PrevEffectiveMag:N0}  →  {data.NewEffectiveMag:N0}  (+{dMag:N0})",
+                        $"{data.PrevEffectiveMag:N0} → {data.NewEffectiveMag:N0} (+{dMag:N0})",
                         new Color(0.56f, 0.86f, 1.00f),
                         new Color(0.06f, 0.18f, 0.30f, 0.92f),
                         bodyFont));
@@ -2536,7 +2788,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     unlocksBox.Add(BuildEnchantResultUnlockRow(
                         pt ? "PODER" : "POWER",
-                        $"×{data.PrevMultiplier:0.00}  →  ×{data.NewMultiplier:0.00}",
+                        $"×{data.PrevMultiplier:0.00} → ×{data.NewMultiplier:0.00}",
                         new Color(0.42f, 0.98f, 0.76f),
                         new Color(0.06f, 0.22f, 0.18f, 0.92f),
                         bodyFont));
@@ -2548,9 +2800,8 @@ namespace PlanetDiscover.Presentation.UI
                         ? data.UnlockedRuneSlotIndex
                         : BlacksmithEnchantAndDismantleSystem.GetUnlockedRuneSlotsForEnhanceLevel(data.NewLevel);
                     unlocksBox.Add(BuildEnchantResultUnlockRow(
-                        pt ? "LIBERADO" : "UNLOCKED",
-                        pt ? $"{slotIdx}º Slot de Runa desbloqueado! Já pode encaixar uma nova Runa."
-                           : $"Rune Slot #{slotIdx} unlocked! You can socket a new Rune now.",
+                        pt ? "RUNA" : "RUNE",
+                        pt ? $"{slotIdx}º Slot liberado!" : $"Rune Slot #{slotIdx} unlocked!",
                         new Color(1.00f, 0.88f, 0.38f),
                         new Color(0.28f, 0.20f, 0.05f, 0.94f),
                         bodyFont));
@@ -2559,7 +2810,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (hasAuraUnlock)
                 {
                     unlocksBox.Add(BuildEnchantResultUnlockRow(
-                        pt ? "VISUAL 3D" : "3D VISUAL",
+                        pt ? "AURA 3D" : "3D AURA",
                         data.UnlockedAuraLabel,
                         new Color(0.84f, 0.68f, 1.00f),
                         new Color(0.20f, 0.10f, 0.34f, 0.94f),
@@ -2572,31 +2823,30 @@ namespace PlanetDiscover.Presentation.UI
                     float sharedPct = data.NewTypeMasteryLevel * 2.5f;
                     unlocksBox.Add(BuildEnchantResultUnlockRow(
                         pt ? "MAESTRIA" : "MASTERY",
-                        pt ? $"{plural}: Nv. {data.PrevTypeMasteryLevel} → Nv. {data.NewTypeMasteryLevel} (+{sharedPct:0.#}% ATQ/MAG em todas)"
-                           : $"{plural}: Lv. {data.PrevTypeMasteryLevel} → Lv. {data.NewTypeMasteryLevel} (+{sharedPct:0.#}% ATK/MAG to all)",
+                        pt ? $"{plural}: Nv. {data.PrevTypeMasteryLevel} → {data.NewTypeMasteryLevel} (+{sharedPct:0.#}%)"
+                           : $"{plural}: Lv. {data.PrevTypeMasteryLevel} → {data.NewTypeMasteryLevel} (+{sharedPct:0.#}%)",
                         new Color(0.56f, 0.96f, 0.84f),
                         new Color(0.06f, 0.22f, 0.20f, 0.92f),
                         bodyFont));
                 }
 
-                centerWrap.Add(unlocksBox);
+                infoCol.Add(unlocksBox);
             }
             else
             {
-                // Caixa limpa e clara de diagnóstico de falha / Fervor da Bigorna
                 var detailBox = new VisualElement { name = "enchant_result_detail_box", pickingMode = PickingMode.Ignore };
                 detailBox.style.width = Length.Percent(100);
-                detailBox.style.paddingLeft = 18; detailBox.style.paddingRight = 18;
-                detailBox.style.paddingTop = 12; detailBox.style.paddingBottom = 12;
+                detailBox.style.paddingLeft = 14; detailBox.style.paddingRight = 14;
+                detailBox.style.paddingTop = 10; detailBox.style.paddingBottom = 10;
                 detailBox.style.backgroundColor = new Color(0.11f, 0.05f, 0.07f, 0.86f);
                 SetForgeBorder(detailBox, 1.0f, new Color(0.90f, 0.36f, 0.34f, 0.34f), 8f);
-                detailBox.style.borderLeftWidth = 3f;
+                detailBox.style.borderLeftWidth = 2.5f;
                 detailBox.style.borderLeftColor = new Color(0.96f, 0.40f, 0.34f, 0.90f);
 
                 var detailLbl = new Label(string.IsNullOrWhiteSpace(data.DetailMessage)
                     ? "A forja não conseguiu estabilizar o encantamento."
                     : data.DetailMessage) { pickingMode = PickingMode.Ignore };
-                detailLbl.style.fontSize = 12.5f;
+                detailLbl.style.fontSize = 11f;
                 detailLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
                 detailLbl.style.whiteSpace = WhiteSpace.Normal;
                 detailLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -2607,34 +2857,32 @@ namespace PlanetDiscover.Presentation.UI
                 if (!data.WasMissingMaterials && data.NextFervorBonusPct > 0.001f)
                 {
                     var fervorTip = new Label(pt
-                        ? $"Fervor da Bigorna ativo: sua próxima tentativa nesta arma ganha +{Mathf.RoundToInt(data.NextFervorBonusPct * 100f)}% de chance extra!"
-                        : $"Anvil Fervor active: your next attempt on this weapon gains +{Mathf.RoundToInt(data.NextFervorBonusPct * 100f)}% bonus chance!")
+                        ? $"Fervor da Bigorna: +{Mathf.RoundToInt(data.NextFervorBonusPct * 100f)}% na próxima tentativa."
+                        : $"Anvil Fervor: +{Mathf.RoundToInt(data.NextFervorBonusPct * 100f)}% on your next attempt.")
                     {
                         pickingMode = PickingMode.Ignore
                     };
-                    fervorTip.style.fontSize = 11.5f;
+                    fervorTip.style.fontSize = 10.5f;
                     fervorTip.style.unityFontStyleAndWeight = FontStyle.Bold;
                     fervorTip.style.whiteSpace = WhiteSpace.Normal;
                     fervorTip.style.unityTextAlign = TextAnchor.MiddleCenter;
                     fervorTip.style.color = new Color(1.00f, 0.88f, 0.44f);
-                    fervorTip.style.marginTop = 6;
+                    fervorTip.style.marginTop = 5;
                     ApplyHubFont(fervorTip, bodyFont);
                     detailBox.Add(fervorTip);
                 }
 
-                centerWrap.Add(detailBox);
+                infoCol.Add(detailBox);
             }
 
-            card.Add(centerWrap);
-
-            // 3. Rodapé: Botão Esculpido de Fechar proporcional e 100% dentro da cavidade inferior
+            // 4. Botão único, menor e proporcional de Fechar (sem botão X duplicado!)
             var closeBtn = new Button(CloseEnchantResultModal) { name = "btn_enchant_result_close" };
             closeBtn.AddToClassList("pd-enchant-close-btn");
             closeBtn.AddToClassList(ok ? "pd-enchant-close-btn--success" : "pd-enchant-close-btn--fail");
-            closeBtn.style.width = ok ? 240 : 208;
-            closeBtn.style.height = 52;
+            closeBtn.style.width = ok ? 168 : 156;
+            closeBtn.style.height = 38;
             closeBtn.style.flexShrink = 0;
-            closeBtn.style.marginTop = 8;
+            closeBtn.style.marginTop = 16;
             closeBtn.style.position = Position.Relative;
 
             var btnArt = Resources.Load<Texture2D>(ok ? ForgeResultCloseBtnSuccessArtPath : ForgeResultCloseBtnFailArtPath);
@@ -2653,21 +2901,22 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var closeBtnLbl = new Label(pt ? "FECHAR" : "CLOSE") { pickingMode = PickingMode.Ignore };
-            closeBtnLbl.style.fontSize = 13f;
+            closeBtnLbl.style.fontSize = 10.5f;
             closeBtnLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            closeBtnLbl.style.letterSpacing = 2.6f;
+            closeBtnLbl.style.letterSpacing = 2.0f;
             closeBtnLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             closeBtnLbl.style.color = ok ? new Color(1.00f, 0.97f, 0.86f) : new Color(0.98f, 0.90f, 0.88f);
             closeBtnLbl.style.textShadow = new TextShadow
             {
                 offset = new Vector2(0f, 1f),
-                blurRadius = 5f,
+                blurRadius = 4f,
                 color = new Color(0f, 0f, 0f, 0.95f)
             };
             ApplyHubFont(closeBtnLbl, bodyFont);
             closeBtn.Add(closeBtnLbl);
-            card.Add(closeBtn);
+            infoCol.Add(closeBtn);
 
+            card.Add(infoCol);
             backdrop.Add(card);
             return backdrop;
         }
@@ -2677,28 +2926,28 @@ namespace PlanetDiscover.Presentation.UI
             var row = new VisualElement { pickingMode = PickingMode.Ignore };
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.Center;
-            row.style.marginBottom = 5;
+            row.style.marginBottom = 4;
 
             var pill = new Label(badgeText) { pickingMode = PickingMode.Ignore };
             pill.style.flexShrink = 0;
-            pill.style.minWidth = 78;
-            pill.style.marginRight = 10;
-            pill.style.fontSize = 9.5f;
+            pill.style.minWidth = 66;
+            pill.style.marginRight = 8;
+            pill.style.fontSize = 8.5f;
             pill.style.unityFontStyleAndWeight = FontStyle.Bold;
             pill.style.letterSpacing = 0.8f;
             pill.style.unityTextAlign = TextAnchor.MiddleCenter;
             pill.style.color = accentCol;
             pill.style.backgroundColor = badgeBgCol;
-            pill.style.paddingLeft = 7; pill.style.paddingRight = 7;
+            pill.style.paddingLeft = 6; pill.style.paddingRight = 6;
             pill.style.paddingTop = 2; pill.style.paddingBottom = 2;
-            SetForgeBorder(pill, 1f, new Color(accentCol.r, accentCol.g, accentCol.b, 0.56f), 5f);
+            SetForgeBorder(pill, 1f, new Color(accentCol.r, accentCol.g, accentCol.b, 0.56f), 4f);
             ApplyHubFont(pill, bodyFont);
             row.Add(pill);
 
             var txt = new Label(description) { pickingMode = PickingMode.Ignore };
             txt.style.flexGrow = 1;
             txt.style.minWidth = 0;
-            txt.style.fontSize = 12f;
+            txt.style.fontSize = 10.8f;
             txt.style.unityFontStyleAndWeight = FontStyle.Bold;
             txt.style.color = new Color(0.95f, 0.97f, 1.00f);
             txt.style.whiteSpace = WhiteSpace.Normal;
@@ -2713,20 +2962,27 @@ namespace PlanetDiscover.Presentation.UI
             var chip = new VisualElement { pickingMode = PickingMode.Ignore };
             chip.AddToClassList("pd-enchant-stat-chip");
             if (isFail) chip.AddToClassList("pd-enchant-stat-chip--fail");
+            chip.style.flexGrow = 1;
+            chip.style.flexBasis = 0;
+            chip.style.paddingTop = 6;
+            chip.style.paddingBottom = 6;
+            chip.style.paddingLeft = 8;
+            chip.style.paddingRight = 8;
+            chip.style.minHeight = 0;
             chip.style.marginRight = marginRight;
 
             var capLbl = new Label(caption) { pickingMode = PickingMode.Ignore };
-            capLbl.style.fontSize = 9f;
+            capLbl.style.fontSize = 8.2f;
             capLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             capLbl.style.letterSpacing = 1.2f;
             capLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             capLbl.style.color = isFail ? new Color(0.88f, 0.68f, 0.66f) : new Color(0.68f, 0.84f, 0.96f);
-            capLbl.style.marginBottom = 3;
+            capLbl.style.marginBottom = 2;
             ApplyHubFont(capLbl, bodyFont);
             chip.Add(capLbl);
 
             var valLbl = new Label(value) { pickingMode = PickingMode.Ignore };
-            valLbl.style.fontSize = 13f;
+            valLbl.style.fontSize = 11.5f;
             valLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             valLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             valLbl.style.whiteSpace = WhiteSpace.Normal;
@@ -3760,25 +4016,54 @@ namespace PlanetDiscover.Presentation.UI
 
             centerCol.Add(altarHeaderCard);
 
-            // Palco Central do Altar: recorte simétrico de `bg_blacksmith_forge_modal` (centralizando exatamente o Anel Dourado!)
+            // Palco Central Vivo do Altar: Santuário ANU + Sigilo no Piso + 10 Cristais Vivos + Anel Sagrado Giratório + Conduítes Bézier
             var altarStage = new VisualElement();
             altarStage.name = "BlacksmithEnergyAltarStage";
             altarStage.style.flexGrow = 1;
             altarStage.style.flexShrink = 1;
             altarStage.style.minHeight = 220;
-            altarStage.style.backgroundColor = new Color(0.024f, 0.034f, 0.056f, 1.0f);
+            altarStage.style.backgroundColor = new Color(0.020f, 0.028f, 0.048f, 1.0f);
             altarStage.style.position = Position.Relative;
             altarStage.style.alignItems = Align.Center;
             altarStage.style.justifyContent = Justify.Center;
             altarStage.style.overflow = Overflow.Hidden;
             Color stageAuraColor = GetEnhanceStageAuraColor(curLv);
-            SetForgeBorder(altarStage, 2.0f, new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.88f), 8f);
+            SetForgeBorder(altarStage, 2.0f, new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.88f), 10f);
+            _forgeAltarStage = altarStage;
 
-            var altarAssetTex = Resources.Load<Texture2D>(ForgeEnergyAltarAssetResourcePath);
-            if (altarAssetTex != null)
+            // Paralaxe suave com o cursor sobre o palco do altar
+            altarStage.RegisterCallback<PointerMoveEvent>(evt =>
             {
-                // Recorta exatamente a área simétrica do Altar de Energia (0.024..0.636 X, 0.05..0.95 Y),
-                // removendo o painel vazio à direita da arte para que o Anel Dourado fique 100% centralizado!
+                Rect sr = altarStage.contentRect;
+                if (sr.width < 10f || sr.height < 10f) return;
+                float nx = Mathf.Clamp((evt.localPosition.x / sr.width - 0.5f) * 2f, -1f, 1f);
+                float ny = Mathf.Clamp((evt.localPosition.y / sr.height - 0.5f) * 2f, -1f, 1f);
+                _forgeParallaxTarget = new Vector2(nx, ny);
+            });
+            altarStage.RegisterCallback<PointerLeaveEvent>(_ => _forgeParallaxTarget = Vector2.zero);
+
+            // 1) Abóbada escura do Santuário ANU (com folga -16px para paralaxe; fallback seguro para bg_blacksmith_forge_modal)
+            var vaultTex = Resources.Load<Texture2D>(ForgeSanctumVaultBgPath);
+            var altarAssetTex = Resources.Load<Texture2D>(ForgeEnergyAltarAssetResourcePath);
+            if (vaultTex != null)
+            {
+                var vaultBg = new Image { image = vaultTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+                vaultBg.name = "BlacksmithVaultBackdrop";
+                vaultBg.style.position = Position.Absolute;
+                vaultBg.style.left = -16; vaultBg.style.right = -16;
+                vaultBg.style.top = -12; vaultBg.style.bottom = -12;
+                altarStage.Add(vaultBg);
+                _forgeVaultBgLayer = vaultBg;
+
+                var moodVeil = new VisualElement { pickingMode = PickingMode.Ignore };
+                moodVeil.style.position = Position.Absolute;
+                moodVeil.style.left = 0; moodVeil.style.right = 0;
+                moodVeil.style.top = 0; moodVeil.style.bottom = 0;
+                moodVeil.style.backgroundColor = new Color(0.016f, 0.028f, 0.055f, 0.34f);
+                altarStage.Add(moodVeil);
+            }
+            else if (altarAssetTex != null)
+            {
                 var altarBg = new Image
                 {
                     image = altarAssetTex,
@@ -3794,6 +4079,7 @@ namespace PlanetDiscover.Presentation.UI
                 altarBg.style.left = 0; altarBg.style.right = 0;
                 altarBg.style.top = 0; altarBg.style.bottom = 0;
                 altarStage.Add(altarBg);
+                _forgeVaultBgLayer = altarBg;
             }
 
             // Camada de vídeo do evento de encantamento (usada apenas se um vídeo existir em StreamingAssets)
@@ -3813,10 +4099,25 @@ namespace PlanetDiscover.Presentation.UI
             altarStage.Add(altarVideoImg);
             _forgeEnchantVideoImage = altarVideoImg;
 
+            // 2) Sigilo rúnico ANU projetado no piso sob a arma flutuante
+            var floorSigilTex = Resources.Load<Texture2D>(ForgeFloorSigilArtPath);
+            if (floorSigilTex != null)
+            {
+                var sigilEl = new Image { image = floorSigilTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                sigilEl.name = "BlacksmithFloorSigil";
+                sigilEl.style.position = Position.Absolute;
+                sigilEl.style.width = 440;
+                sigilEl.style.height = 185;
+                sigilEl.style.opacity = 0.78f;
+                altarStage.Add(sigilEl);
+                _forgeFloorSigilEl = sigilEl;
+            }
+
             _forgeCurrentEnhanceLevel = curLv;
             _forgeAmbientPalette = NextGenUpgradeCssVfx.GetWeaponEnhancePalette(curLv);
 
-            // Camada ambiente futurista (anéis orbitais, marcações de precisão e brilho vivo atrás da vitrine)
+            // 3) Camada vetorial Painter2D: pilar volumétrico, halos coloridos dos cristais, astrolábio contra-rotativo,
+            //    conduítes Bézier com pulsos de plasma viajando das pontas exatas dos cristais até a arma e brasas em paralaxe
             const float focalDiameter = 260f;
             var ambientOverlay = new VisualElement { name = "BlacksmithAltarAmbientLayer", pickingMode = PickingMode.Ignore };
             ambientOverlay.style.position = Position.Absolute;
@@ -3826,20 +4127,86 @@ namespace PlanetDiscover.Presentation.UI
             {
                 Rect r = ambientOverlay.contentRect;
                 if (r.width < 16f || r.height < 16f) return;
-                Vector2 c = new Vector2(r.width * 0.5f, r.height * 0.425f);
-                NextGenUpgradeCssVfx.PaintAltarAmbientAura(
+                Vector2 c = new Vector2(r.width * 0.5f, r.height * 0.425f) + _forgeParallaxCurrent * 4f;
+                float ringRad = Mathf.Clamp(Mathf.Min(r.width * 0.88f, r.height * 0.92f) * 0.62f, 180f, 356f) * 0.5f;
+                Vector2 floorC = new Vector2(r.width * 0.5f + _forgeParallaxCurrent.x * 6f, r.height * 0.84f);
+
+                bool fxActive = _forgeFxKind == ForgeNextGenFxKind.WeaponUpgradeSuccess
+                             || _forgeFxKind == ForgeNextGenFxKind.WeaponUpgradeFail
+                             || _forgeFxKind == ForgeNextGenFxKind.SacrificeXp;
+                float fxT = fxActive ? Mathf.Clamp01(_forgeFxElapsed / Mathf.Max(0.05f, _forgeFxDuration)) : 0f;
+                float surge01 = !fxActive ? 0f : (fxT < 0.22f ? fxT / 0.22f : Mathf.Pow(1f - (fxT - 0.22f) / 0.78f, 1.8f));
+
+                NextGenUpgradeCssVfx.PaintLivingCrystalAltarVfx(
                     ctx.painter2D,
                     r,
                     c,
-                    focalDiameter * 0.5f,
+                    ringRad,
+                    floorC,
                     _forgeAmbientTime,
                     _forgeAmbientPalette.Primary,
                     _forgeAmbientPalette.Secondary,
                     _forgeReadyToForge,
-                    _forgeCurrentEnhanceLevel);
+                    _forgeCurrentEnhanceLevel,
+                    surge01,
+                    fxActive && _forgeFxKind == ForgeNextGenFxKind.WeaponUpgradeFail,
+                    _forgeCrystalAnchors,
+                    _forgeCrystalAnchorCount);
             };
             altarStage.Add(ambientOverlay);
             _forgeAmbientOverlay = ambientOverlay;
+
+            // 4) Anel Sagrado Dourado giratório atrás da arma 3D
+            var sacredRingTex = Resources.Load<Texture2D>(ForgeSacredRingArtPath);
+            if (sacredRingTex != null)
+            {
+                var ringEl = new Image { image = sacredRingTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                ringEl.name = "BlacksmithSacredGoldenRing";
+                ringEl.style.position = Position.Absolute;
+                ringEl.style.width = 320;
+                ringEl.style.height = 320;
+                ringEl.style.opacity = 0.90f;
+                altarStage.Add(ringEl);
+                _forgeSacredRingEl = ringEl;
+            }
+
+            // 5) 10 Cristais Vivos Flutuantes (6 Ciano Éter + 4 Âmbar Solar) — lado direito espelhado no filho Image
+            var cyanBladeTex = Resources.Load<Texture2D>(ForgeCrystalWingCyanPath);
+            var amberBladeTex = Resources.Load<Texture2D>(ForgeCrystalWingAmberPath);
+            for (int i = 0; i < _forgeCrystalPivots.Length; i++)
+                _forgeCrystalPivots[i] = null;
+            _forgeCrystalAnchorCount = 0;
+
+            if (cyanBladeTex != null || amberBladeTex != null)
+            {
+                int cIdx = 0;
+                for (int sideIdx = 0; sideIdx < 2; sideIdx++)
+                {
+                    bool mirrorX = sideIdx == 1;
+                    for (int row = 0; row < 5; row++)
+                    {
+                        bool isCyan = (row % 2) == 0;
+                        var bladeTex = isCyan ? (cyanBladeTex ?? amberBladeTex) : (amberBladeTex ?? cyanBladeTex);
+                        var pivot = new VisualElement { name = $"BlacksmithLivingCrystal_{cIdx}", pickingMode = PickingMode.Ignore };
+                        pivot.style.position = Position.Absolute;
+                        pivot.style.alignItems = Align.Center;
+                        pivot.style.justifyContent = Justify.Center;
+                        pivot.style.overflow = Overflow.Visible;
+
+                        var bladeImg = new Image { image = bladeTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                        bladeImg.style.width = Length.Percent(100);
+                        bladeImg.style.height = Length.Percent(100);
+                        if (mirrorX)
+                            bladeImg.style.scale = new Scale(new Vector2(-1f, 1f));
+                        pivot.Add(bladeImg);
+
+                        altarStage.Add(pivot);
+                        _forgeCrystalPivots[cIdx] = pivot;
+                        cIdx++;
+                    }
+                }
+                altarStage.RegisterCallback<GeometryChangedEvent>(_ => UpdateLivingForgeAltar(0.016f));
+            }
 
             // Vitrine central limpa e ampliada (380x380 transparente sem textos/botões/barra, centrada em 50% X, 42.5% Y!)
             VisualElement forge3DViewport = null;
@@ -3868,7 +4235,6 @@ namespace PlanetDiscover.Presentation.UI
 
             if (forgeHas3D)
             {
-                // Host absoluto com bottom=15% -> centro vertical exato em (100% - 15%)/2 = 42.5% (centro do Anel Dourado em 720p..4K!)
                 var focalCenterHost = new VisualElement { name = "BlacksmithWeaponFocalHost", pickingMode = PickingMode.Ignore };
                 focalCenterHost.style.position = Position.Absolute;
                 focalCenterHost.style.left = 0;
@@ -3964,19 +4330,51 @@ namespace PlanetDiscover.Presentation.UI
                 _forgeHoloPlaque = plaque;
             }
 
-            // Placa flutuante sob o Anel no Altar
+            // Placa estilizada ANU de obsidiana & ouro com losangos cristalinos laterais (zero glifos Unicode)
+            var nameplate = new VisualElement { name = "BlacksmithWeaponNameplate", pickingMode = PickingMode.Ignore };
+            nameplate.style.position = Position.Absolute;
+            nameplate.style.bottom = 12;
+            nameplate.style.flexDirection = FlexDirection.Row;
+            nameplate.style.alignItems = Align.Center;
+            nameplate.style.paddingLeft = 14; nameplate.style.paddingRight = 14;
+            nameplate.style.paddingTop = 6; nameplate.style.paddingBottom = 6;
+            nameplate.style.backgroundColor = new Color(0.020f, 0.032f, 0.062f, 0.92f);
+            nameplate.style.borderTopColor = new Color(0.96f, 0.80f, 0.38f, 0.85f);
+            nameplate.style.borderBottomColor = new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.78f);
+            nameplate.style.borderLeftColor = new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.72f);
+            nameplate.style.borderRightColor = new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.72f);
+            nameplate.style.borderTopWidth = 1.6f; nameplate.style.borderBottomWidth = 1.6f;
+            nameplate.style.borderLeftWidth = 1.6f; nameplate.style.borderRightWidth = 1.6f;
+            nameplate.style.borderTopLeftRadius = 14f; nameplate.style.borderTopRightRadius = 14f;
+            nameplate.style.borderBottomLeftRadius = 14f; nameplate.style.borderBottomRightRadius = 14f;
+
+            var leftGem = new VisualElement { pickingMode = PickingMode.Ignore };
+            leftGem.style.width = 7; leftGem.style.height = 7;
+            leftGem.style.marginRight = 9;
+            leftGem.style.backgroundColor = stageAuraColor;
+            leftGem.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
+            nameplate.Add(leftGem);
+
             var altarBadge = new Label(targetDef != null ? $"{targetDef.Name}  (+{curLv} · Tier {reqTier})" : "Selecione uma Arma à Esquerda");
             altarBadge.pickingMode = PickingMode.Ignore;
-            altarBadge.style.position = Position.Absolute;
-            altarBadge.style.bottom = 14;
-            altarBadge.style.paddingLeft = 16; altarBadge.style.paddingRight = 16;
-            altarBadge.style.paddingTop = 6; altarBadge.style.paddingBottom = 6;
-            altarBadge.style.backgroundColor = new Color(0.030f, 0.044f, 0.078f, 1.0f);
             altarBadge.style.fontSize = 13.5f;
             altarBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
-            altarBadge.style.color = stageAuraColor;
-            SetForgeBorder(altarBadge, 1.4f, new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.88f), 6f);
-            altarStage.Add(altarBadge);
+            altarBadge.style.letterSpacing = 0.6f;
+            altarBadge.style.color = Color.Lerp(stageAuraColor, new Color(1.00f, 0.94f, 0.74f, 1f), 0.35f);
+            altarBadge.style.marginLeft = 0; altarBadge.style.marginRight = 0;
+            altarBadge.style.marginTop = 0; altarBadge.style.marginBottom = 0;
+            altarBadge.style.paddingLeft = 0; altarBadge.style.paddingRight = 0;
+            altarBadge.style.paddingTop = 0; altarBadge.style.paddingBottom = 0;
+            nameplate.Add(altarBadge);
+
+            var rightGem = new VisualElement { pickingMode = PickingMode.Ignore };
+            rightGem.style.width = 7; rightGem.style.height = 7;
+            rightGem.style.marginLeft = 9;
+            rightGem.style.backgroundColor = new Color(1.00f, 0.76f, 0.30f, 1f);
+            rightGem.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
+            nameplate.Add(rightGem);
+
+            altarStage.Add(nameplate);
 
             centerCol.Add(altarStage);
 

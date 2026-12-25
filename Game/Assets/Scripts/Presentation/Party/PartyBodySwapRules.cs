@@ -34,5 +34,20 @@ namespace PlanetDiscover.Presentation.Party
         /// <summary>Só troca o enmity entre herói e parceiro quando ambos realmente trocaram de posição e o novo parceiro está vivo.</summary>
         public static bool ShouldSwapHeroAndPartnerEnmity(bool prevLeaderBecamePartner, bool prevPartnerBecameLeader, bool newPartnerAlive)
             => prevLeaderBecamePartner && prevPartnerBecameLeader && newPartnerAlive;
+
+        /// <summary>
+        /// Evita troca silenciosa onde a HUD muda para o novo líder enquanto o corpo controlado permanece no personagem antigo
+        /// (ex.: "Kael" em cima do corpo do Orion). Com mapa de corpos ativo, pelo menos um dos corpos em cena precisa ser o novo líder.
+        /// </summary>
+        public static bool CanCompleteControlledSwap(
+            bool bodiesAlreadyRotated,
+            bool hasBodyMap,
+            bool heroBodyIsNewLeader,
+            bool partnerBodyIsNewLeader,
+            bool extraBodyIsNewLeader)
+        {
+            if (bodiesAlreadyRotated || !hasBodyMap) return true;
+            return heroBodyIsNewLeader || partnerBodyIsNewLeader || extraBodyIsNewLeader;
+        }
     }
 }

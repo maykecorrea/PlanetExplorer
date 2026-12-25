@@ -42,6 +42,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             public RectTransform OverheadRoot;
             public Image OverheadFill;
             public Text OverheadLabel;
+            public StyledEnemyOverheadBar OverheadStyled;
 
             string IWorldCombatTarget.SpawnId => Spec.SpawnId;
             string IWorldCombatTarget.SpeciesId => Spec.SpeciesId;
@@ -733,6 +734,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 _overheadBarsParent = g.transform;
             }
 
+            var layoutList = new List<EnemyOverheadLayoutItem>(_enemies.Count);
+            var barEnemies = new List<MiragemEnemyRuntime>(_enemies.Count);
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
@@ -747,42 +750,53 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
                     continue;
                 }
+                var rank = e.Spec.IsFinalBoss ? EnemyBarRank.Boss : (e.Spec.IsMiniBoss ? EnemyBarRank.EliteOrGeneral : EnemyBarRank.Normal);
+                string dName = IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt;
+                barEnemies.Add(e);
+                layoutList.Add(new EnemyOverheadLayoutItem
+                {
+                    AnchorScreenPos = new Vector2(sp.x, sp.y),
+                    HalfWidth = rank == EnemyBarRank.Boss ? 102f : Mathf.Clamp((dName != null ? dName.Length : 6) * 3.8f + 16f, 68f, 118f),
+                    ExtentUp = 27f,
+                    ExtentDown = 7f,
+                    Priority = EnemyOverheadBarStyleAndLayout.ComputePriority(false, rank, e.Hp < e.MaxHp, dist),
+                    ShowNameplate = true,
+                    Visible = true
+                });
+            }
 
-                if (e.OverheadRoot == null) CreateEnemyOverheadBar(e);
-                e.OverheadRoot.gameObject.SetActive(true);
-                e.OverheadRoot.position = new Vector3(sp.x, sp.y, 0f);
-                e.OverheadFill.fillAmount = Mathf.Clamp01(e.Hp / Mathf.Max(1f, e.MaxHp));
-                e.OverheadLabel.text = $"Nv.{e.Spec.Level} {(IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt)}";
+            if (layoutList.Count > 0)
+            {
+                Rect safeRect = EnemyOverheadBarStyleAndLayout.ComputeSafeViewportRect(Screen.width, Screen.height);
+                bool hasObs = WorldOverheadVitalsAndTargetOverlay.TryGetActiveTargetScreenRect(out Rect obsRect);
+                EnemyOverheadBarStyleAndLayout.ResolveLayout(layoutList, safeRect, hasObs, obsRect);
+                for (int i = 0; i < barEnemies.Count; i++)
+                {
+                    var e = barEnemies[i];
+                    var item = layoutList[i];
+                    if (!item.Visible)
+                    {
+                        if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
+                        continue;
+                    }
+                    if (e.OverheadRoot == null) CreateEnemyOverheadBar(e);
+                    e.OverheadRoot.gameObject.SetActive(true);
+                    e.OverheadRoot.position = new Vector3(item.ResolvedScreenPos.x, item.ResolvedScreenPos.y, 0f);
+                    var rank = e.Spec.IsFinalBoss ? EnemyBarRank.Boss : (e.Spec.IsMiniBoss ? EnemyBarRank.EliteOrGeneral : EnemyBarRank.Normal);
+                    string dName = IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt;
+                    e.OverheadStyled?.ApplyState(e, dName, e.Spec.Level, false, e.Hp / Mathf.Max(1f, e.MaxHp), Time.deltaTime, rank, e.Hp < e.MaxHp, false, item.ShowNameplate);
+                }
             }
         }
 
         private void CreateEnemyOverheadBar(MiragemEnemyRuntime e)
         {
-            var barGo = new GameObject("Bar_" + e.Spec.SpawnId, typeof(RectTransform), typeof(Image));
-            barGo.transform.SetParent(_overheadBarsParent, false);
-            var rt = barGo.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(e.Spec.IsFinalBoss ? 132f : 86f, 10f);
-            barGo.GetComponent<Image>().color = new Color(0.05f, 0.05f, 0.09f, 0.86f);
-
-            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
-            fillGo.transform.SetParent(barGo.transform, false);
-            var frt = fillGo.GetComponent<RectTransform>();
-            frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one;
-            frt.offsetMin = new Vector2(1f, 1f); frt.offsetMax = new Vector2(-1f, -1f);
-            var fill = fillGo.GetComponent<Image>();
-            fill.sprite = HudUiKit.WhiteSprite;
-            fill.type = Image.Type.Filled;
-            fill.fillMethod = Image.FillMethod.Horizontal;
-            fill.color = e.Spec.IsFinalBoss ? new Color(0.72f, 0.30f, 1.00f) : (e.Spec.IsMiniBoss ? new Color(0.22f, 0.92f, 0.88f) : new Color(0.92f, 0.24f, 0.36f));
-
-            var lbl = CreateUiText("Lbl", barGo.transform, _hudFont, 11, TextAnchor.LowerCenter,
-                e.Spec.IsFinalBoss ? new Color(0.86f, 0.72f, 1.00f) : Color.white,
-                new Vector2(0f, 14f), new Vector2(210f, 18f));
-            lbl.fontStyle = FontStyle.Bold;
-
-            e.OverheadRoot = rt;
-            e.OverheadFill = fill;
-            e.OverheadLabel = lbl;
+            var rank = e.Spec.IsFinalBoss ? EnemyBarRank.Boss : (e.Spec.IsMiniBoss ? EnemyBarRank.EliteOrGeneral : EnemyBarRank.Normal);
+            var styled = StyledEnemyOverheadBar.Build(_overheadBarsParent, _hudFont, "Bar_" + e.Spec.SpawnId, rank);
+            e.OverheadStyled = styled;
+            e.OverheadRoot = styled.RootRt;
+            e.OverheadFill = styled.BarFill;
+            e.OverheadLabel = styled.NameLabel;
         }
 
         private static void AddEnemyStatus(MiragemEnemyRuntime e, StatusEffectType status, float durationSec)

@@ -109,6 +109,8 @@ namespace PlanetDiscover.Presentation
         private bool _loadedSpaceOrdnancePrefabs;
         private Mesh _missileCrossedPlumeMesh;
         private Material _missileCrossedPlumeMat;
+        private Mesh _missileAfterburnerRingMesh;
+        private Material _missileAfterburnerRingMat;
         private Material _cometDarkSmokeMat;
         private Mesh _mineExplosionSphereMesh;
 
@@ -146,13 +148,16 @@ namespace PlanetDiscover.Presentation
             }
 
             if (_missileCrossedPlumeMesh == null)
-                _missileCrossedPlumeMesh = BuildCrossedPlumePlanesMesh("MissileCrossedPlumeMesh", length: 5.2f, width: 1.55f);
+                _missileCrossedPlumeMesh = BuildCrossedPlumePlanesMesh("MissileCrossedPlumeMesh", length: 6.4f, width: 1.48f);
+
+            if (_missileAfterburnerRingMesh == null)
+                _missileAfterburnerRingMesh = BuildCenteredQuadMesh("MissileAfterburnerRingMesh");
 
             if (_missileCrossedPlumeMat == null)
             {
                 var plumeSh = Resources.Load<Shader>(MissilePlumeShaderResource)
                            ?? Shader.Find("PlanetDiscover/VFX/MissileCometPlume")
-                           ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                           ?? Resources.Load<Shader>("Shaders/VFX/VFX_SpaceCosmicParticle")
                            ?? Shader.Find("Sprites/Default");
                 var flameTex = Resources.Load<Texture2D>(MissileFlameTexResource) ?? CreateSoftSpaceDustTexture();
                 var noiseTex = Resources.Load<Texture2D>("Textures/VFX/vfx_03b_fluid_wisps") ?? flameTex;
@@ -160,32 +165,98 @@ namespace PlanetDiscover.Presentation
                 if (_missileCrossedPlumeMat.HasProperty("_MainTex")) _missileCrossedPlumeMat.SetTexture("_MainTex", flameTex);
                 if (_missileCrossedPlumeMat.HasProperty("_BaseMap")) _missileCrossedPlumeMat.SetTexture("_BaseMap", flameTex);
                 if (_missileCrossedPlumeMat.HasProperty("_NoiseTex")) _missileCrossedPlumeMat.SetTexture("_NoiseTex", noiseTex);
-                if (_missileCrossedPlumeMat.HasProperty("_Intensity")) _missileCrossedPlumeMat.SetFloat("_Intensity", 1.75f);
-                if (_missileCrossedPlumeMat.HasProperty("_ScrollSpeed")) _missileCrossedPlumeMat.SetFloat("_ScrollSpeed", 4.1f);
-                if (_missileCrossedPlumeMat.HasProperty("_FlickerAmp")) _missileCrossedPlumeMat.SetFloat("_FlickerAmp", 0.14f);
+                if (_missileCrossedPlumeMat.HasProperty("_CoreTint")) _missileCrossedPlumeMat.SetColor("_CoreTint", new Color(0.42f, 2.38f, 3.45f, 1f));
+                if (_missileCrossedPlumeMat.HasProperty("_FireTint")) _missileCrossedPlumeMat.SetColor("_FireTint", new Color(2.90f, 1.72f, 0.52f, 1f));
+                if (_missileCrossedPlumeMat.HasProperty("_TailTint")) _missileCrossedPlumeMat.SetColor("_TailTint", new Color(0.36f, 0.86f, 2.65f, 1f));
+                if (_missileCrossedPlumeMat.HasProperty("_Intensity")) _missileCrossedPlumeMat.SetFloat("_Intensity", 1.95f);
+                if (_missileCrossedPlumeMat.HasProperty("_IgnitionBoost")) _missileCrossedPlumeMat.SetFloat("_IgnitionBoost", 0.15f);
+                if (_missileCrossedPlumeMat.HasProperty("_ScrollSpeed")) _missileCrossedPlumeMat.SetFloat("_ScrollSpeed", 5.4f);
+                if (_missileCrossedPlumeMat.HasProperty("_FlickerAmp")) _missileCrossedPlumeMat.SetFloat("_FlickerAmp", 0.16f);
+            }
+
+            if (_missileAfterburnerRingMat == null)
+            {
+                var cosmicSh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceCosmicParticle")
+                            ?? Shader.Find("PlanetDiscover/VFX/SpaceCosmicParticle");
+                if (cosmicSh != null)
+                {
+                    _missileAfterburnerRingMat = new Material(cosmicSh) { name = "Mat_MissileAfterburnerMachRing" };
+                    _missileAfterburnerRingMat.SetFloat("_Mode", 3f); // BokehRing
+                    _missileAfterburnerRingMat.SetFloat("_UseTex", 0f);
+                    _missileAfterburnerRingMat.SetFloat("_CoreBoost", 1.85f);
+                    _missileAfterburnerRingMat.SetColor("_TintColor", new Color(0.38f, 0.96f, 1.00f, 0.88f));
+                    _missileAfterburnerRingMat.renderQueue = (int)RenderQueue.Transparent + 26;
+                }
             }
 
             if (_cometDarkSmokeMat == null)
             {
-                // Segredo AAA de contraste: trilha sutil de fumaça escura-azulada (alpha ~0.14) atrás do fogo
-                var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                      ?? Shader.Find("Particles/Standard Unlit")
-                      ?? Shader.Find("Sprites/Default");
-                _cometDarkSmokeMat = new Material(sh) { name = "Mat_MissileCometContrastSmoke" };
-                var softTex = CreateSoftSpaceDustTexture();
-                _cometDarkSmokeMat.mainTexture = softTex;
-                if (_cometDarkSmokeMat.HasProperty("_BaseMap")) _cometDarkSmokeMat.SetTexture("_BaseMap", softTex);
-                if (_cometDarkSmokeMat.HasProperty("_BaseColor")) _cometDarkSmokeMat.SetColor("_BaseColor", Color.white);
-                if (_cometDarkSmokeMat.HasProperty("_Surface")) _cometDarkSmokeMat.SetFloat("_Surface", 1f);
-                if (_cometDarkSmokeMat.HasProperty("_Blend")) _cometDarkSmokeMat.SetFloat("_Blend", 0f); // Alpha blend
-                _cometDarkSmokeMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-                _cometDarkSmokeMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-                _cometDarkSmokeMat.SetInt("_ZWrite", 0);
-                _cometDarkSmokeMat.renderQueue = (int)RenderQueue.Transparent + 14;
+                // Elimina o antigo cone marrom opaco: usa VFX_SpaceCosmicParticle Mode 2 (PlasmaRibbon)
+                // como esteira ionizada safira-violeta translúcida (zero bordas retangulares ou poligonais!)
+                var cosmicSh = Resources.Load<Shader>("Shaders/VFX/VFX_SpaceCosmicParticle")
+                            ?? Shader.Find("PlanetDiscover/VFX/SpaceCosmicParticle");
+                if (cosmicSh != null)
+                {
+                    _cometDarkSmokeMat = new Material(cosmicSh) { name = "Mat_MissileIonWakeRibbon" };
+                    _cometDarkSmokeMat.SetFloat("_Mode", 2f); // Flowing Dual-Core Plasma Ribbon
+                    _cometDarkSmokeMat.SetFloat("_UseTex", 0f);
+                    _cometDarkSmokeMat.SetFloat("_CoreBoost", 1.18f);
+                    _cometDarkSmokeMat.SetFloat("_FlowSpeed", 4.8f);
+                    _cometDarkSmokeMat.SetFloat("_Softness", 2.4f);
+                    _cometDarkSmokeMat.SetColor("_TintColor", new Color(0.32f, 0.62f, 1.00f, 0.36f));
+                    _cometDarkSmokeMat.renderQueue = (int)RenderQueue.Transparent + 18;
+                }
+                else
+                {
+                    var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                          ?? Shader.Find("Sprites/Default");
+                    _cometDarkSmokeMat = new Material(sh) { name = "Mat_MissileIonWakeRibbonFallback" };
+                    var softTex = CreateSoftSpaceDustTexture();
+                    _cometDarkSmokeMat.mainTexture = softTex;
+                    if (_cometDarkSmokeMat.HasProperty("_BaseMap")) _cometDarkSmokeMat.SetTexture("_BaseMap", softTex);
+                    if (_cometDarkSmokeMat.HasProperty("_BaseColor")) _cometDarkSmokeMat.SetColor("_BaseColor", new Color(0.30f, 0.58f, 1.00f, 0.25f));
+                    if (_cometDarkSmokeMat.HasProperty("_Surface")) _cometDarkSmokeMat.SetFloat("_Surface", 1f);
+                    if (_cometDarkSmokeMat.HasProperty("_Blend")) _cometDarkSmokeMat.SetFloat("_Blend", 2f);
+                    _cometDarkSmokeMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                    _cometDarkSmokeMat.SetInt("_DstBlend", (int)BlendMode.One);
+                    _cometDarkSmokeMat.SetInt("_ZWrite", 0);
+                    _cometDarkSmokeMat.SetOverrideTag("RenderType", "Transparent");
+                    _cometDarkSmokeMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    _cometDarkSmokeMat.EnableKeyword("_BLENDMODE_ADD");
+                    _cometDarkSmokeMat.DisableKeyword("_ALPHATEST_ON");
+                    _cometDarkSmokeMat.renderQueue = (int)RenderQueue.Transparent + 18;
+                }
             }
 
             if (_mineExplosionSphereMesh == null)
                 _mineExplosionSphereMesh = BuildSmoothStarSphereMesh("CosmicMineExplosionSphereMesh", lonSegs: 40, latSegs: 28);
+        }
+
+        private static Mesh BuildCenteredQuadMesh(string name)
+        {
+            var m = new Mesh
+            {
+                name = name,
+                vertices = new[]
+                {
+                    new Vector3(-0.5f, -0.5f, 0f),
+                    new Vector3(-0.5f,  0.5f, 0f),
+                    new Vector3( 0.5f,  0.5f, 0f),
+                    new Vector3( 0.5f, -0.5f, 0f)
+                },
+                uv = new[]
+                {
+                    new Vector2(0f, 0f),
+                    new Vector2(0f, 1f),
+                    new Vector2(1f, 1f),
+                    new Vector2(1f, 0f)
+                },
+                colors = new[] { Color.white, Color.white, Color.white, Color.white },
+                triangles = new[] { 0, 1, 2, 0, 2, 3 }
+            };
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            return m;
         }
 
         /// <summary>
@@ -315,7 +386,7 @@ namespace PlanetDiscover.Presentation
             foreach (var c in inst.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
             EnhanceCosmicOrdnanceMaterials(inst, isMine: false);
 
-            // CAMADA 1: Jato rígido no bocal (Planos Cruzados '+' com textura 4:1 e shader scroll + Mach diamonds)
+            // CAMADA 1: Jato rígido no bocal (Planos Cruzados '+' dark-field Blend One One + Mach diamonds)
             var jetGo = new GameObject("MissileCrossedPlumeJet");
             jetGo.transform.SetParent(boltRoot, false);
             jetGo.transform.localPosition = new Vector3(0f, 0f, -1.66f);
@@ -326,14 +397,29 @@ namespace PlanetDiscover.Presentation
             jetMr.shadowCastingMode = ShadowCastingMode.Off;
             jetMr.receiveShadows = false;
 
+            // Anel Mach ciano axial na garganta do propulsor (zero arestas retangulares)
+            if (_missileAfterburnerRingMesh != null && _missileAfterburnerRingMat != null)
+            {
+                var ringGo = new GameObject("MissileAfterburnerAuraRing");
+                ringGo.transform.SetParent(boltRoot, false);
+                ringGo.transform.localPosition = new Vector3(0f, 0f, -1.78f);
+                ringGo.transform.localRotation = Quaternion.identity;
+                ringGo.transform.localScale = new Vector3(1.18f, 1.18f, 1f);
+                ringGo.AddComponent<MeshFilter>().sharedMesh = _missileAfterburnerRingMesh;
+                var ringMr = ringGo.AddComponent<MeshRenderer>();
+                ringMr.sharedMaterial = _missileAfterburnerRingMat;
+                ringMr.shadowCastingMode = ShadowCastingMode.Off;
+                ringMr.receiveShadows = false;
+            }
+
             // CAMADA 4: PointLight oscilante (1.8..2.6) atrás do propulsor para reflexo metálico em tempo real
             var lightGo = new GameObject("MissileOscillatingNozzleLight");
             lightGo.transform.SetParent(boltRoot, false);
             lightGo.transform.localPosition = new Vector3(0f, 0f, -2.05f);
             nozzleLight = lightGo.AddComponent<Light>();
             nozzleLight.type = LightType.Point;
-            nozzleLight.color = new Color(1.00f, 0.64f, 0.24f);
-            nozzleLight.range = 12.5f;
+            nozzleLight.color = new Color(0.42f, 0.90f, 1.00f);
+            nozzleLight.range = 14.5f;
             nozzleLight.intensity = 2.2f;
             nozzleLight.shadows = LightShadows.None;
 
@@ -343,99 +429,101 @@ namespace PlanetDiscover.Presentation
             tailGo.transform.localPosition = new Vector3(0f, 0f, -1.72f);
             cometTailRoot = tailGo.transform;
 
-            // CAMADA 2: Cauda de Cometa Curva (Branco-Ciano 0% -> Âmbar Quente 30% -> Laranja Escuro 70% -> Transparente 100%)
+            // CAMADA 2: Cauda de Plasma HDR (VFX_SpaceCosmicParticle Mode 2: Branco-Ciano -> Ciano -> Ouro -> Cobalto-Violeta -> Transparente)
             var coreTrail = tailGo.AddComponent<TrailRenderer>();
-            coreTrail.time = 1.65f;
-            coreTrail.minVertexDistance = 0.14f;
-            coreTrail.numCornerVertices = 4;
+            coreTrail.time = 1.40f;
+            coreTrail.minVertexDistance = 0.12f;
+            coreTrail.numCornerVertices = 6;
             coreTrail.numCapVertices = 4;
-            coreTrail.material = _cometTrailCoreMat ?? _additiveTrailMat ?? _lineMat;
+            coreTrail.material = _cometTrailCoreMat ?? _cometDarkSmokeMat ?? _additiveTrailMat ?? _lineMat;
             coreTrail.shadowCastingMode = ShadowCastingMode.Off;
             coreTrail.receiveShadows = false;
             coreTrail.widthCurve = new AnimationCurve(
-                new Keyframe(0.00f, 0.56f),
-                new Keyframe(0.22f, 0.42f),
-                new Keyframe(0.62f, 0.16f),
+                new Keyframe(0.00f, 0.44f),
+                new Keyframe(0.20f, 0.30f),
+                new Keyframe(0.58f, 0.11f),
                 new Keyframe(1.00f, 0.00f));
             var coreGrad = new Gradient();
             coreGrad.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(0.76f, 0.98f, 1.00f), 0.00f),
-                    new GradientColorKey(new Color(1.00f, 0.72f, 0.18f), 0.30f),
-                    new GradientColorKey(new Color(0.82f, 0.24f, 0.04f), 0.70f),
-                    new GradientColorKey(new Color(0.32f, 0.05f, 0.01f), 1.00f)
+                    new GradientColorKey(new Color(0.86f, 1.00f, 1.00f), 0.00f),
+                    new GradientColorKey(new Color(0.28f, 0.90f, 1.00f), 0.18f),
+                    new GradientColorKey(new Color(1.00f, 0.78f, 0.28f), 0.46f),
+                    new GradientColorKey(new Color(0.32f, 0.44f, 0.96f), 0.76f),
+                    new GradientColorKey(new Color(0.18f, 0.10f, 0.48f), 1.00f)
                 },
                 new[]
                 {
                     new GradientAlphaKey(0.95f, 0.00f),
-                    new GradientAlphaKey(0.80f, 0.28f),
-                    new GradientAlphaKey(0.34f, 0.68f),
+                    new GradientAlphaKey(0.78f, 0.24f),
+                    new GradientAlphaKey(0.34f, 0.64f),
                     new GradientAlphaKey(0.00f, 1.00f)
                 });
             coreTrail.colorGradient = coreGrad;
 
-            // CAMADA 3A (Segredo AAA de Contraste): Trilha sutil de fumaça escura/azulada (alpha 0.14) atrás do fogo!
+            // CAMADA 3A: Esteira Ionizada Safira-Violeta Translúcida (mantém o nome exigido pelo contrato de testes; ZERO cone marrom!)
             var smokeGo = new GameObject("CometContrastSmokeRibbon");
             smokeGo.transform.SetParent(tailGo.transform, false);
-            smokeGo.transform.localPosition = new Vector3(0f, 0f, -0.35f);
+            smokeGo.transform.localPosition = new Vector3(0f, 0f, -0.25f);
             var smokeTrail = smokeGo.AddComponent<TrailRenderer>();
-            smokeTrail.time = 2.40f;
-            smokeTrail.minVertexDistance = 0.20f;
-            smokeTrail.numCornerVertices = 3;
+            smokeTrail.time = 1.85f;
+            smokeTrail.minVertexDistance = 0.16f;
+            smokeTrail.numCornerVertices = 5;
+            smokeTrail.numCapVertices = 3;
             smokeTrail.material = _cometDarkSmokeMat;
             smokeTrail.shadowCastingMode = ShadowCastingMode.Off;
             smokeTrail.receiveShadows = false;
             smokeTrail.widthCurve = new AnimationCurve(
-                new Keyframe(0.00f, 0.62f),
-                new Keyframe(0.35f, 1.25f),
-                new Keyframe(0.80f, 1.55f),
-                new Keyframe(1.00f, 0.10f));
+                new Keyframe(0.00f, 0.34f),
+                new Keyframe(0.32f, 0.54f),
+                new Keyframe(0.74f, 0.24f),
+                new Keyframe(1.00f, 0.00f));
             var smokeGrad = new Gradient();
             smokeGrad.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(0.07f, 0.11f, 0.20f), 0.00f),
-                    new GradientColorKey(new Color(0.04f, 0.07f, 0.14f), 0.55f),
-                    new GradientColorKey(new Color(0.02f, 0.03f, 0.07f), 1.00f)
+                    new GradientColorKey(new Color(0.24f, 0.72f, 1.00f), 0.00f),
+                    new GradientColorKey(new Color(0.26f, 0.36f, 0.92f), 0.45f),
+                    new GradientColorKey(new Color(0.18f, 0.08f, 0.44f), 1.00f)
                 },
                 new[]
                 {
-                    new GradientAlphaKey(0.14f, 0.00f),
-                    new GradientAlphaKey(0.11f, 0.45f),
+                    new GradientAlphaKey(0.28f, 0.00f),
+                    new GradientAlphaKey(0.16f, 0.48f),
                     new GradientAlphaKey(0.00f, 1.00f)
                 });
             smokeTrail.colorGradient = smokeGrad;
 
-            // CAMADA 3B: Partículas GPU de Faíscas em World Space com turbulência espiral (45-60/s)
+            // CAMADA 3B: Partículas GPU de Agulhas Ionizadas (VFX_SpaceCosmicParticle Mode 1 — ZERO quadrados/confete!)
             var sparksGo = new GameObject("CometFireEmbers");
             sparksGo.transform.SetParent(tailGo.transform, false);
             sparksGo.transform.localPosition = Vector3.zero;
             var ps = sparksGo.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.85f, 1.65f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 5.2f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.34f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 1.05f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, 6.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.24f);
             main.maxParticles = 140;
             main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.68f, 0.96f, 1.00f, 0.95f),
-                new Color(1.00f, 0.62f, 0.14f, 0.92f));
+                new Color(0.56f, 0.98f, 1.00f, 0.95f),
+                new Color(1.00f, 0.78f, 0.28f, 0.92f));
 
             var em = ps.emission;
-            em.rateOverTime = 54f;
+            em.rateOverTime = 56f;
 
             var sh = ps.shape;
             sh.enabled = true;
             sh.shapeType = ParticleSystemShapeType.Cone;
-            sh.angle = 18f;
-            sh.radius = 0.24f;
+            sh.angle = 16f;
+            sh.radius = 0.20f;
 
             var noise = ps.noise;
             noise.enabled = true;
-            noise.strength = 1.65f;
-            noise.frequency = 1.8f;
-            noise.scrollSpeed = 1.4f;
+            noise.strength = 1.45f;
+            noise.frequency = 2.0f;
+            noise.scrollSpeed = 1.6f;
             noise.quality = ParticleSystemNoiseQuality.Medium;
 
             var colOver = ps.colorOverLifetime;
@@ -444,15 +532,15 @@ namespace PlanetDiscover.Presentation
             spGrad.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(0.75f, 0.98f, 1.00f), 0.00f),
-                    new GradientColorKey(new Color(1.00f, 0.72f, 0.18f), 0.30f),
-                    new GradientColorKey(new Color(0.92f, 0.26f, 0.04f), 0.72f),
-                    new GradientColorKey(new Color(0.28f, 0.04f, 0.01f), 1.00f)
+                    new GradientColorKey(new Color(0.84f, 1.00f, 1.00f), 0.00f),
+                    new GradientColorKey(new Color(1.00f, 0.78f, 0.28f), 0.34f),
+                    new GradientColorKey(new Color(0.32f, 0.62f, 1.00f), 0.74f),
+                    new GradientColorKey(new Color(0.18f, 0.14f, 0.56f), 1.00f)
                 },
                 new[]
                 {
                     new GradientAlphaKey(0.92f, 0.00f),
-                    new GradientAlphaKey(0.65f, 0.45f),
+                    new GradientAlphaKey(0.68f, 0.42f),
                     new GradientAlphaKey(0.00f, 1.00f)
                 });
             colOver.color = spGrad;
@@ -460,15 +548,15 @@ namespace PlanetDiscover.Presentation
             var sizeOver = ps.sizeOverLifetime;
             sizeOver.enabled = true;
             sizeOver.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
-                new Keyframe(0f, 1.0f), new Keyframe(0.55f, 0.62f), new Keyframe(1f, 0.04f)));
+                new Keyframe(0f, 1.0f), new Keyframe(0.50f, 0.58f), new Keyframe(1f, 0.02f)));
 
             var pr = sparksGo.GetComponent<ParticleSystemRenderer>();
             if (pr != null)
             {
-                pr.sharedMaterial = _cometSparkMat ?? SkillWorldVfx.MaterialFor(CreateSoftSpaceDustTexture(), additive: true);
+                pr.sharedMaterial = _cometSparkMat ?? _cometTrailCoreMat ?? _cometDarkSmokeMat;
                 pr.renderMode = ParticleSystemRenderMode.Stretch;
-                pr.velocityScale = 0.06f;
-                pr.lengthScale = 2.1f;
+                pr.velocityScale = 0.045f;
+                pr.lengthScale = 2.6f;
                 pr.shadowCastingMode = ShadowCastingMode.Off;
                 pr.receiveShadows = false;
             }

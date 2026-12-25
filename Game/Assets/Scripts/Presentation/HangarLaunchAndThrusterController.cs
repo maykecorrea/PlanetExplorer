@@ -172,30 +172,33 @@ namespace PlanetDiscover.Presentation
 
         public void ApplyState(float throttle, float groundWashIntensity, Vector3 padGroundWorldPos, float timeNow, float boostBlend)
         {
-            float t = Mathf.Clamp(throttle, 0f, 1.85f);
+            float t = Mathf.Clamp(throttle, 0f, 2.25f);
             float b = Mathf.Clamp01(boostBlend);
             bool active = t > 0.02f;
 
             float flicker = 1.0f
-                + Mathf.Sin((timeNow + _flickerSeed) * 52.0f) * 0.09f
-                + Mathf.Sin((timeNow + _flickerSeed) * 87.0f) * 0.05f;
+                + Mathf.Sin((timeNow + _flickerSeed) * (52.0f + b * 24.0f)) * (0.09f + b * 0.045f)
+                + Mathf.Sin((timeNow + _flickerSeed) * (87.0f + b * 36.0f)) * (0.05f + b * 0.025f);
 
             Color liveColor = Color.Lerp(_identityColor, _overdriveColor, b);
+            Color machColor = b > 0.35f
+                ? Color.Lerp(new Color(0.28f, 0.94f, 1.00f), _overdriveColor, 0.55f)
+                : liveColor;
 
             if (_plumeRoot != null)
             {
                 _plumeRoot.gameObject.SetActive(active);
                 if (active)
                 {
-                    float len = (0.72f + t * 1.48f + b * 0.95f) * flicker * _baseScale;
-                    float rad = (0.19f + t * 0.13f + b * 0.06f) * _baseScale;
+                    float len = (0.76f + t * 1.62f + b * 1.95f) * flicker * _baseScale;
+                    float rad = (0.19f + t * 0.135f + b * 0.085f) * _baseScale;
 
-                    // A malha ogival procedural vai de y=0 (bocal) até y=-1 (ponta) -> escala direta sem deslocar da boca!
+                    // Núcleo branco-ciano focado + envelope externo poderoso e vibrante em turbo
                     _innerCoreCone.localPosition = Vector3.zero;
-                    _innerCoreCone.localScale = new Vector3(rad * 0.62f, len * 0.72f, rad * 0.62f);
+                    _innerCoreCone.localScale = new Vector3(rad * 0.52f, len * 0.84f, rad * 0.52f);
 
                     _outerPlumeCone.localPosition = Vector3.zero;
-                    _outerPlumeCone.localScale = new Vector3(rad * 1.28f, len * 1.15f, rad * 1.28f);
+                    _outerPlumeCone.localScale = new Vector3(rad * 1.38f, len * 1.28f, rad * 1.38f);
 
                     if (_innerMat != null && _innerMat.HasProperty("_Throttle"))
                     {
@@ -210,29 +213,29 @@ namespace PlanetDiscover.Presentation
 
                     if (_nozzleHalo != null)
                     {
-                        float haloRad = rad * (1.65f + b * 0.55f) * flicker;
-                        _nozzleHalo.localPosition = new Vector3(0f, -0.05f * _baseScale, 0f);
-                        _nozzleHalo.localScale = new Vector3(haloRad, haloRad * 0.42f, haloRad);
+                        float haloRad = rad * (1.70f + b * 0.78f) * flicker;
+                        _nozzleHalo.localPosition = new Vector3(0f, -0.06f * _baseScale, 0f);
+                        _nozzleHalo.localScale = new Vector3(haloRad, haloRad * 0.45f, haloRad);
                         if (_nozzleHaloMat != null)
                         {
-                            Color nc = new Color(liveColor.r, liveColor.g, liveColor.b, 0.78f + b * 0.20f);
-                            if (_nozzleHaloMat.HasProperty("_TintColor")) _nozzleHaloMat.SetColor("_TintColor", nc * 1.65f);
+                            Color nc = new Color(machColor.r, machColor.g, machColor.b, 0.76f + b * 0.22f);
+                            if (_nozzleHaloMat.HasProperty("_TintColor")) _nozzleHaloMat.SetColor("_TintColor", nc * (1.60f + b * 0.48f));
                             else if (_nozzleHaloMat.HasProperty("_BaseColor")) _nozzleHaloMat.SetColor("_BaseColor", nc);
                         }
                     }
 
-                    bool showMach = t > 0.52f || b > 0.15f;
+                    bool showMach = t > 0.48f || b > 0.12f;
                     _machRing1.gameObject.SetActive(showMach);
                     _machRing2.gameObject.SetActive(showMach);
                     if (showMach)
                     {
-                        float pulse = 0.88f + Mathf.Sin((timeNow + _flickerSeed) * 64f) * 0.20f;
-                        _machRing1.localPosition = new Vector3(0f, -len * 0.30f, 0f);
-                        _machRing1.localScale = new Vector3(rad * 0.98f * pulse, rad * 0.45f, rad * 0.98f * pulse);
-                        _machRing2.localPosition = new Vector3(0f, -len * 0.58f, 0f);
-                        _machRing2.localScale = new Vector3(rad * 0.72f * pulse, rad * 0.38f, rad * 0.72f * pulse);
-                        UpdateMachColor(_mach1Mat, liveColor);
-                        UpdateMachColor(_mach2Mat, Color.Lerp(liveColor, Color.white, 0.45f));
+                        float pulse = 0.88f + Mathf.Sin((timeNow + _flickerSeed) * (64f + b * 24f)) * (0.20f + b * 0.12f);
+                        _machRing1.localPosition = new Vector3(0f, -len * 0.28f, 0f);
+                        _machRing1.localScale = new Vector3(rad * (1.06f + b * 0.34f) * pulse, rad * 0.48f, rad * (1.06f + b * 0.34f) * pulse);
+                        _machRing2.localPosition = new Vector3(0f, -len * 0.56f, 0f);
+                        _machRing2.localScale = new Vector3(rad * (0.78f + b * 0.28f) * pulse, rad * 0.40f, rad * (0.78f + b * 0.28f) * pulse);
+                        UpdateMachColor(_mach1Mat, machColor);
+                        UpdateMachColor(_mach2Mat, Color.Lerp(new Color(0.32f, 0.94f, 1.00f), Color.white, 0.35f));
                     }
                 }
             }
@@ -240,31 +243,32 @@ namespace PlanetDiscover.Presentation
             if (_thrusterLight != null)
             {
                 _thrusterLight.enabled = active;
-                _thrusterLight.color = Color.Lerp(liveColor, Color.white, 0.22f);
-                _thrusterLight.intensity = active ? Mathf.Clamp((t * 3.1f + b * 2.4f) * flicker, 0f, 6.8f) : 0f;
+                _thrusterLight.color = Color.Lerp(machColor, Color.white, 0.18f);
+                _thrusterLight.range = (8.5f + b * 5.2f) * _baseScale;
+                _thrusterLight.intensity = active ? Mathf.Clamp((t * 3.1f + b * 3.4f) * flicker, 0f, 8.4f) : 0f;
             }
 
             if (_exhaustPs != null)
             {
                 var em = _exhaustPs.emission;
-                em.rateOverTime = active ? Mathf.Lerp(26f, 88f, Mathf.Clamp01((t + b * 0.5f) / 1.45f)) : 0f;
+                em.rateOverTime = active ? Mathf.Lerp(26f, 145f, Mathf.Clamp01((t + b * 0.85f) / 1.85f)) : 0f;
                 var main = _exhaustPs.main;
-                main.startSpeed = (6.2f + t * 8.5f + b * 6.5f) * _baseScale;
+                main.startSpeed = (6.2f + t * 9.5f + b * 12.0f) * _baseScale;
                 main.startColor = new ParticleSystem.MinMaxGradient(
-                    Color.Lerp(liveColor, Color.white, 0.65f),
-                    Color.Lerp(liveColor, new Color(0.28f, 0.42f, 1.0f), 0.30f));
+                    Color.Lerp(new Color(0.45f, 0.96f, 1.00f), Color.white, 0.55f),
+                    Color.Lerp(liveColor, new Color(0.54f, 0.28f, 1.0f), 0.34f));
                 if (active && !_exhaustPs.isPlaying) _exhaustPs.Play();
             }
 
             if (_emberPs != null)
             {
                 var em = _emberPs.emission;
-                em.rateOverTime = active ? Mathf.Lerp(10f, 38f, Mathf.Clamp01((t + b * 0.6f) / 1.45f)) : 0f;
+                em.rateOverTime = active ? Mathf.Lerp(10f, 64f, Mathf.Clamp01((t + b * 0.9f) / 1.85f)) : 0f;
                 var main = _emberPs.main;
-                main.startSpeed = (2.8f + t * 4.5f + b * 4.2f) * _baseScale;
+                main.startSpeed = (2.8f + t * 5.2f + b * 8.5f) * _baseScale;
                 main.startColor = new ParticleSystem.MinMaxGradient(
-                    Color.Lerp(liveColor, Color.white, 0.72f),
-                    Color.Lerp(liveColor, b > 0.25f ? new Color(0.95f, 0.42f, 1.0f) : new Color(0.25f, 0.55f, 1.0f), 0.45f));
+                    Color.Lerp(liveColor, Color.white, 0.65f),
+                    Color.Lerp(liveColor, b > 0.25f ? new Color(0.84f, 0.34f, 1.0f) : new Color(0.25f, 0.62f, 1.0f), 0.48f));
                 if (active && !_emberPs.isPlaying) _emberPs.Play();
             }
 
@@ -839,6 +843,7 @@ namespace PlanetDiscover.Presentation
         public string ModelId;
         public GameObject RootGo;
         public ShipThrusterVfxRig ThrusterRig;
+        public Vfx.HangarIdleJetTurbineController IdleTurbines;
         public GameObject PadBeaconRing;
         public MeshRenderer PadBeaconRenderer;
     }
@@ -1103,6 +1108,13 @@ namespace PlanetDiscover.Presentation
                         timeNow);
                 }
 
+                // Enquanto estacionada no pad, mantém turbinas em marcha lenta (idle); reduz suavemente ao decolar/pousar
+                if (entry.IdleTurbines != null)
+                {
+                    float idleFade = 1.0f - Mathf.Clamp01((ship.ThrusterThrottle - 0.12f) / 0.35f);
+                    entry.IdleTurbines.SetIdleIntensityMultiplier(idleFade);
+                }
+
                 // Atualiza anel luminoso indicador do pad (space_starmap_warp_ring já é horizontal Y-up!)
                 if (entry.PadBeaconRing != null)
                 {
@@ -1165,6 +1177,7 @@ namespace PlanetDiscover.Presentation
                 targetRadius: padRadius,
                 lockedHologram: false,
                 disableShadows: false);
+            Vfx.HangarIdleJetTurbineController idleTurbines = null;
             if (model != null)
             {
                 model.name = "ShipModel";
@@ -1172,6 +1185,14 @@ namespace PlanetDiscover.Presentation
                 // InstantiateFittedShip entrega nariz em +Z e bocais em -Z; rotacionar -90 em X posiciona em decolagem vertical (+Y nariz, -Y bocais)!
                 model.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
                 StripCollidersRecursive(model);
+                idleTurbines = Vfx.HangarIdleJetTurbineController.AttachToFittedShip(
+                    model,
+                    resolvedShip,
+                    targetRadius: padRadius,
+                    hologramDim: false,
+                    includePointLight: false,
+                    includeParticles: true,
+                    globalIntensity: 0.90f);
             }
             else
             {
@@ -1227,6 +1248,7 @@ namespace PlanetDiscover.Presentation
                 ModelId = ship.VisualModelId,
                 RootGo = root,
                 ThrusterRig = rig,
+                IdleTurbines = idleTurbines,
                 PadBeaconRing = ring,
                 PadBeaconRenderer = mr
             };

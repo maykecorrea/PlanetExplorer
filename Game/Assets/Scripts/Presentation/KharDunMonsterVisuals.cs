@@ -70,10 +70,12 @@ namespace PlanetDiscover.Presentation
 
                 if (emi != null && mat.HasProperty("_EmissionColor"))
                 {
+                    bool isCosmicEye = assetKey.IndexOf("olho_cosmico", StringComparison.OrdinalIgnoreCase) >= 0;
+                    float emiBoost = isCosmicEye ? 2.35f : 1.85f;
                     mat.EnableKeyword("_EMISSION");
                     mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                     if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", emi);
-                    mat.SetColor("_EmissionColor", new Color(1.85f, 1.85f, 1.85f, 1f));
+                    mat.SetColor("_EmissionColor", new Color(emiBoost, emiBoost, emiBoost, 1f));
                 }
                 else if (isStoneGeneral && mat.HasProperty("_EmissionColor"))
                 {
@@ -99,6 +101,23 @@ namespace PlanetDiscover.Presentation
                     for (int m = 0; m < sharedArr.Length; m++)
                     {
                         var slotMat = sharedArr[m];
+                        // Preserva sub-materiais dedicados de lava/brasa (ex.: Magma Vent 1/2 da Besta da Crosta) com emissão HDR!
+                        if (slotMat != null && sharedArr.Length > 1
+                            && slotMat.name.IndexOf("magma vent", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            if (slotMat.HasProperty("_EmissionColor"))
+                            {
+                                var glowing = new Material(slotMat);
+                                Color baseC = glowing.HasProperty("_BaseColor") ? glowing.GetColor("_BaseColor")
+                                    : (glowing.HasProperty("_Color") ? glowing.GetColor("_Color") : new Color(1f, 0.38f, 0.08f));
+                                glowing.EnableKeyword("_EMISSION");
+                                glowing.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                                glowing.SetColor("_EmissionColor", baseC * 3.2f);
+                                sharedArr[m] = glowing;
+                                changed = true;
+                            }
+                            continue;
+                        }
                         bool hasTex = slotMat != null &&
                             ((slotMat.HasProperty("_BaseMap") && slotMat.GetTexture("_BaseMap") != null) ||
                              (slotMat.HasProperty("_MainTex") && slotMat.GetTexture("_MainTex") != null));

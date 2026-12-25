@@ -124,3 +124,250 @@
 #SettingsModalRoot.pd-settings-root--short .pd-settings-slider-block {
     padding: 7px 11px 6px 11px;
 }
+
+/* ── Botões Esculpidos ANU AAA (Placas 9-Slice + Contraste Escuro no Ouro) ─ */
+#SettingsModalRoot Button.pd-settings-btn-gold {
+    background-image: resource("Textures/UI/Settings/btn_settings_plate_gold");
+    background-color: transparent;
+    -unity-slice-left: 68;
+    -unity-slice-top: 32;
+    -unity-slice-right: 68;
+    -unity-slice-bottom: 32;
+    -unity-slice-scale: 0.42px;
+    -unity-background-image-tint-color: #FFFFFF;
+    border-width: 0;
+    border-radius: 6px;
+    padding-left: 24px;
+    padding-right: 24px;
+    color: #160E02;
+    text-shadow: 0 1px 0 rgba(255, 250, 224, 0.50);
+}
+#SettingsModalRoot Button.pd-settings-btn-gold:hover {
+    background-color: transparent;
+    -unity-background-image-tint-color: #FFF4D4;
+    color: #0B0700;
+    translate: 0 -1.5px;
+    scale: 1.018 1.018;
+}
+#SettingsModalRoot Button.pd-settings-btn-gold:active {
+    -unity-background-image-tint-color: #E2CFA0;
+    translate: 0 1px;
+    scale: 0.985 0.985;
+}
+/* Trava global: NUNCA texto branco em botão amarelo/dourado! */
+#SettingsModalRoot Button.pd-settings-btn-gold Label,
+#SettingsModalRoot Button.pd-settings-btn-gold #pd_btn_png_label,
+#SettingsModalRoot Button.pd-settings-btn-gold .unity-text-element {
+    color: #160E02;
+    text-shadow: 0 1px 0 rgba(255, 250, 224, 0.52);
+}
+#SettingsModalRoot Button.pd-settings-btn-gold:hover Label,
+#SettingsModalRoot Button.pd-settings-btn-gold:hover #pd_btn_png_label,
+#SettingsModalRoot Button.pd-settings-btn-gold:hover .unity-text-element {
+    color: #0A0600;
+}
+
+#SettingsModalRoot Button.pd-settings-btn-sapphire {
+    background-image: resource("Textures/UI/Settings/btn_settings_plate_sapphire");
+    background-color: transparent;
+    -unity-slice-left: 68;
+    -unity-slice-top: 32;
+    -unity-slice-right: 68;
+    -unity-slice-bottom: 32;
+    -unity-slice-scale: 0.42px;
+    -unity-background-image-tint-color: #FFFFFF;
+    border-width: 0;
+    border-radius: 6px;
+    padding-left: 24px;
+    padding-right: 24px;
+    color: #E6F7FF;
+    text-shadow: 0 1px 2px rgba(2, 8, 20, 0.85);
+}
+#SettingsModalRoot Button.pd-settings-btn-sapphire:hover {
+    background-color: transparent;
+    -unity-background-image-tint-color: #DDF7FF;
+    color: #FFFFFF;
+    translate: 0 -1.5px;
+    scale: 1.018 1.018;
+}
+#SettingsModalRoot Button.pd-settings-btn-sapphire:active {
+    -unity-background-image-tint-color: #B4D4E6;
+    translate: 0 1px;
+    scale: 0.985 0.985;
+}
+#SettingsModalRoot Button.pd-settings-btn-sapphire Label,
+#SettingsModalRoot Button.pd-settings-btn-sapphire #pd_btn_png_label {
+    color: #E8F7FF;
+    text-shadow: 0 1px 2px rgba(2, 8, 20, 0.85);
+}
+
+#SettingsModalRoot Button.pd-settings-btn-danger {
+    background-image: resource("Textures/UI/Settings/btn_settings_plate_crimson");
+    background-color: transparent;
+    -unity-slice-left: 68;
+    -unity-slice-top: 32;
+    -unity-slice-right: 68;
+    -unity-slice-bottom: 32;
+    -unity-slice-scale: 0.42px;
+    -unity-background-image-tint-color: #FFFFFF;
+    border-width: 0;
+    border-radius: 6px;
+    padding-left: 24px;
+    padding-right: 24px;
+    color: #FFECEF;
+    text-shadow: 0 1px 2px rgba(16, 2, 4, 0.85);
+}
+#SettingsModalRoot Button.pd-settings-btn-danger:hover {
+    background-color: transparent;
+    -unity-background-image-tint-color: #FFDCE0;
+    color: #FFFFFF;
+    translate: 0 -1.5px;
+    scale: 1.018 1.018;
+}
+#SettingsModalRoot Button.pd-settings-btn-danger:active {
+    -unity-background-image-tint-color: #CFAAAA;
+    translate: 0 1px;
+    scale: 0.985 0.985;
+}
+#SettingsModalRoot Button.pd-settings-btn-danger Label,
+#SettingsModalRoot Button.pd-settings-btn-danger #pd_btn_png_label {
+    color: #FFECEF;
+    text-shadow: 0 1px 2px rgba(16, 2, 4, 0.85);
+}
+
+/* ── Banner de Conta & Botões-Cartão da Aba Conta & Sistema ──────────────── */
+#SettingsModalRoot .pd-settings-account-banner {
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    background-color: #14110A;
+    border-color: rgba(232, 190, 82, 0.44);
+    border-left-width: 4px;
+    border-left-color: #F0C656;
+    border-radius: 10px;
+}
+#SettingsModalRoot .pd-settings-account-icon-wrap {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    border-radius: 19px;
+    background-color: rgba(238, 194, 78, 0.14);
+    border-width: 1px;
+    border-color: rgba(242, 204, 102, 0.52);
+    align-items: center;
+    justify-content: center;
+    margin-right: 12px;
+    flex-shrink: 0;
+}
+#SettingsModalRoot .pd-settings-account-icon {
+    width: 24px;
+    height: 24px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+#SettingsModalRoot .pd-settings-account-text-col {
+    flex-direction: column;
+    flex-grow: 1;
+    min-width: 0;
+    justify-content: center;
+}
+#SettingsModalRoot .pd-settings-account-kicker {
+    font-size: 9.5px;
+    letter-spacing: 1.4px;
+    -unity-font-style: bold;
+    color: rgba(244, 212, 128, 0.82);
+    margin: 0 0 1px 0;
+    padding: 0;
+}
+
+#SettingsModalRoot Button.pd-settings-session-btn {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 62px;
+    min-height: 62px;
+    padding: 0 24px 0 22px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    -unity-text-align: middle-left;
+    transition-property: -unity-background-image-tint-color, translate, scale;
+    transition-duration: 0.15s, 0.14s, 0.13s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+#SettingsModalRoot .pd-settings-session-crest {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    border-radius: 19px;
+    background-color: rgba(4, 12, 26, 0.56);
+    border-width: 1px;
+    border-color: rgba(114, 224, 255, 0.42);
+    align-items: center;
+    justify-content: center;
+    margin-right: 11px;
+    flex-shrink: 0;
+}
+#SettingsModalRoot Button.pd-settings-btn-gold .pd-settings-session-crest {
+    background-color: rgba(54, 34, 6, 0.16);
+    border-color: rgba(48, 30, 4, 0.45);
+}
+#SettingsModalRoot Button.pd-settings-btn-danger .pd-settings-session-crest {
+    background-color: rgba(34, 4, 8, 0.62);
+    border-color: rgba(255, 118, 128, 0.45);
+}
+#SettingsModalRoot .pd-settings-session-icon {
+    width: 28px;
+    height: 28px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+#SettingsModalRoot .pd-settings-session-textcol {
+    flex-direction: column;
+    flex-grow: 1;
+    min-width: 0;
+    justify-content: center;
+    align-items: flex-start;
+}
+#SettingsModalRoot .pd-settings-session-title {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin: 0;
+    padding: 0;
+    -unity-text-align: middle-left;
+}
+#SettingsModalRoot .pd-settings-session-sub {
+    font-size: 10px;
+    -unity-font-style: normal;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin: 1px 0 0 0;
+    padding: 0;
+    -unity-text-align: middle-left;
+}
+#SettingsModalRoot Button.pd-settings-btn-sapphire .pd-settings-session-sub {
+    color: rgba(190, 232, 255, 0.78);
+}
+#SettingsModalRoot Button.pd-settings-btn-danger .pd-settings-session-sub {
+    color: rgba(255, 210, 216, 0.78);
+}
+#SettingsModalRoot Button.pd-settings-btn-gold .pd-settings-session-title {
+    color: #140C02;
+    text-shadow: 0 1px 0 rgba(255, 250, 224, 0.55);
+}
+#SettingsModalRoot Button.pd-settings-btn-gold .pd-settings-session-sub {
+    color: #3A2506;
+    text-shadow: 0 1px 0 rgba(255, 250, 224, 0.30);
+}
+#SettingsModalRoot.pd-settings-root--narrow Button.pd-settings-session-btn {
+    height: 54px;
+    min-height: 54px;
+    padding: 0 12px 0 10px;
+}
+#SettingsModalRoot.pd-settings-root--narrow .pd-settings-session-sub {
+    display: none;
+}
+

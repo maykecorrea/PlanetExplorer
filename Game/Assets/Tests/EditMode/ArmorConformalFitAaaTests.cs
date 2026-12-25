@@ -109,14 +109,14 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var fullArmorMask = BodyCoverageMask.Torso | BodyCoverageMask.Shoulders | BodyCoverageMask.Legs | BodyCoverageMask.Hands | BodyCoverageMask.Feet;
 
-            // Com armadura + calça equipadas: _CoveredZones.W (deltoide) permanece 0 (sem mancha preta rasgada no ombro),
-            // enquanto .X (tronco interno via sat(2R-1)) e .Z (pernas) mantêm a segunda pele escura anti-clipping de pele nua!
+            // Com armadura + calça conformais fechadas: _CoveredZones.X/.Z/.W permanecem 0 (evita faixa preta
+            // serrilhada #101218 na clavícula, ombro, cintura e tornozelo), enquanto Shrink_Torso=100 evita clipping!
             var safeZones = ArmorShaderCoveragePolicy.ComputeSafeShaderCoveredZones(
                 fullArmorMask, "Models/Equipment/eq_t1_md_explorador", AvatarGenderArchetype.Male,
                 hasConformalClosedArmor: true, hasConformalClosedPants: true);
-            Assert.AreEqual(1f, safeZones.X, 1e-5f, "Tronco interno deve ativar segunda pele tática para impedir pele nua sob o peitoral!");
+            Assert.AreEqual(0f, safeZones.X, 1e-5f, "Armadura conformal fechada deve suprimir pintura preta no tronco/clavícula!");
             Assert.AreEqual(0f, safeZones.W, 1e-5f, "Deltoide não pode pintar mancha preta rasgada no ombro!");
-            Assert.AreEqual(1f, safeZones.Z, 1e-5f, "Pernas cobertas devem ativar segunda pele tática anti-clipping!");
+            Assert.AreEqual(0f, safeZones.Z, 1e-5f, "Calça conformal fechada deve suprimir serrilhado preto nas pernas!");
             Assert.AreEqual(0f, safeZones.Y, 1e-5f, "Sem manga explícita, braços ficam limpos.");
 
             // Manga explícita continua suportada no canal Y
@@ -201,6 +201,30 @@ namespace PlanetDiscover.Tests.EditMode
         public void All55EquipmentModels_ExistInResources_AndAreProperlySkinnedForMaleAndFemale()
         {
             var missing = new List<string>();
+            var refHipsScaleBySuffix = new Dictionary<string, (float BoneScale, float BindScale)>();
+            foreach (string suffix in new[] { "_M", "_F" })
+            {
+                var refPrefab = Resources.Load<GameObject>(suffix == "_F"
+                    ? "Models/Characters/Avatars/Avatar_F01"
+                    : "Models/Characters/Avatars/Avatar_M01");
+                if (refPrefab == null) continue;
+                var refSmr = refPrefab.GetComponentInChildren<SkinnedMeshRenderer>(true);
+                if (refSmr == null || refSmr.sharedMesh == null || refSmr.bones == null) continue;
+                var refBind = refSmr.sharedMesh.bindposes;
+                for (int bi = 0; bi < refSmr.bones.Length && bi < refBind.Length; bi++)
+                {
+                    var b = refSmr.bones[bi];
+                    if (b == null) continue;
+                    if (EquipmentFitRules.CanonicalBoneName(b.name).Equals("Hips", StringComparison.OrdinalIgnoreCase))
+                    {
+                        refHipsScaleBySuffix[suffix] = (
+                            Mathf.Max(1e-6f, b.lossyScale.magnitude),
+                            Mathf.Max(1e-6f, ((Vector3)refBind[bi].GetColumn(0)).magnitude));
+                        break;
+                    }
+                }
+            }
+
             for (int i = 0; i < EquipmentCatalogConformalRegistry.AllEntries.Length; i++)
             {
                 var entry = EquipmentCatalogConformalRegistry.AllEntries[i];
@@ -218,6 +242,34 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsNotNull(smr, resPath + " precisa possuir SkinnedMeshRenderer.");
                     Assert.IsNotNull(smr.sharedMesh, resPath + " sem Mesh válido.");
                     Assert.Greater(smr.sharedMesh.vertexCount, 100, resPath + " malha degenerada.");
+
+                    // Trava anti-encolhimento 100x (FBX_SCALE_NONE): garante que a escala de bindpose e dos ossos
+                    // acompanha o esqueleto canônico Avatar_M01/F01 (evita botas/luvas/calças invisíveis de 2mm!).
+                    if (refHipsScaleBySuffix.TryGetValue(suffix, out var refScales))
+                    {
+                        var eqBind = smr.sharedMesh.bindposes;
+                        int hipsIdx = -1;
+                        for (int bi = 0; bi < smr.bones.Length && bi < eqBind.Length; bi++)
+                        {
+                            if (smr.bones[bi] != null &&
+                                EquipmentFitRules.CanonicalBoneName(smr.bones[bi].name).Equals("Hips", StringComparison.OrdinalIgnoreCase))
+                            {
+                                hipsIdx = bi;
+                                break;
+                            }
+                        }
+                        if (hipsIdx >= 0)
+                        {
+                            float eqBoneScale = Mathf.Max(1e-6f, smr.bones[hipsIdx].lossyScale.magnitude);
+                            float eqBindScale = Mathf.Max(1e-6f, ((Vector3)eqBind[hipsIdx].GetColumn(0)).magnitude);
+                            float boneRatio = eqBoneScale / refScales.BoneScale;
+                            float bindRatio = eqBindScale / refScales.BindScale;
+                            Assert.That(boneRatio, Is.InRange(0.2f, 5.0f),
+                                $"{resPath}: escala do osso Hips ({eqBoneScale:G4}) diverge do avatar canônico ({refScales.BoneScale:G4}) — provável export FBX_SCALE_NONE!");
+                            Assert.That(bindRatio, Is.InRange(0.2f, 5.0f),
+                                $"{resPath}: escala de bindpose Hips ({eqBindScale:G4}) diverge do avatar canônico ({refScales.BindScale:G4}) — peça encolheria ou explodiria em runtime!");
+                        }
+                    }
 
                     if (entry.Slot == EquipmentSlot.Armor)
                     {
@@ -276,10 +328,10 @@ namespace PlanetDiscover.Tests.EditMode
 
                     Assert.AreEqual(c.Item1, assembler.ActiveBodyPresetId);
                     Assert.GreaterOrEqual(assembler.MountedSlotCount, 4, c.Item1 + ": todas as 4 peças devem montar.");
-                    Assert.AreEqual(1f, assembler.LastAppliedShaderCoveredZones.X, 1e-5f,
-                        c.Item1 + ": _CoveredZones.X deve ser 1 (tronco interno via sat(2R-1), segunda pele tática anti-clipping)!");
-                    Assert.AreEqual(1f, assembler.LastAppliedShaderCoveredZones.Z, 1e-5f,
-                        c.Item1 + ": _CoveredZones.Z deve ser 1 (pernas com segunda pele tática anti-clipping)!");
+                    Assert.AreEqual(0f, assembler.LastAppliedShaderCoveredZones.X, 1e-5f,
+                        c.Item1 + ": _CoveredZones.X deve ser 0 (sem faixa preta serrilhada na clavícula/tronco)!");
+                    Assert.AreEqual(0f, assembler.LastAppliedShaderCoveredZones.Z, 1e-5f,
+                        c.Item1 + ": _CoveredZones.Z deve ser 0 (sem serrilhado preto na cintura/tornozelo)!");
                     Assert.AreEqual(0f, assembler.LastAppliedShaderCoveredZones.W, 1e-5f,
                         c.Item1 + ": _CoveredZones.W deve ser 0 para nunca pintar mancha preta no deltoide!");
                     Assert.IsTrue(assembler.TryGetActiveConformalFit(EquipmentSlot.Armor, out var armorFit),

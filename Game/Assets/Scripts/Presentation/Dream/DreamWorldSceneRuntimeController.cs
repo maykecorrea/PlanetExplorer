@@ -228,6 +228,7 @@ namespace PlanetDiscover.Presentation.Dream
 
         private void OnDestroy()
         {
+            _dreamOccluderFader.RestoreAll();
             ClearDreamInputGates();
             DreamWorldState.ForcedAwake -= OnForcedAwake;
             LoadingSceneReadyGate.Release(this);
@@ -1796,7 +1797,9 @@ namespace PlanetDiscover.Presentation.Dream
         private void SnapCamera() => PlaceCamera(1f);
 
         private float _dreamSmartPitchLift;
+        private float _dreamSmartYawOffset;
         private float _dreamSmartDist = float.NaN;
+        private readonly SmartCameraOccluderFader _dreamOccluderFader = new SmartCameraOccluderFader();
         private readonly Transform[] _dreamCamIgnore = new Transform[1];
 
         private void PlaceCamera(float lerp)
@@ -1804,26 +1807,41 @@ namespace PlanetDiscover.Presentation.Dream
             if (_cam == null || _hero == null) return;
             Vector3 feet = _hero.position - Vector3.up * _heroFoot;
             var pivot = feet + Vector3.up * 1.65f;
+            float floorMinY = feet.y + 0.42f;
+            float emergencyFloor = Mathf.Min(_camDist, CameraCollisionRules.EmergencyMinDistance);
             _dreamCamIgnore[0] = _hero;
-            CameraCollisionRules.ResolveSmartCameraPose(
-                feet, _camYaw, _camPitch, _camDist, 1.8f, _dreamCamIgnore,
-                out float smartPitch, out float smartDist);
+            CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
+                pivot, _camYaw, _camPitch, _camDist, 1.8f, emergencyFloor,
+                _dreamSmartYawOffset, _dreamCamIgnore, out float smartYawOffset, out float smartPitch, out float smartDist,
+                floorMinY: floorMinY);
             float targetLift = Mathf.Max(0f, smartPitch - _camPitch);
             float dt = Time.unscaledDeltaTime;
+            _dreamSmartYawOffset = lerp >= 0.999f
+                ? smartYawOffset
+                : CameraCollisionRules.SmoothSmartYawOffset(_dreamSmartYawOffset, smartYawOffset, dt);
             _dreamSmartPitchLift = lerp >= 0.999f
                 ? targetLift
                 : CameraCollisionRules.SmoothSmartPitchOffset(_dreamSmartPitchLift, targetLift, dt);
+            float effYaw = _camYaw + _dreamSmartYawOffset;
+            float effPitch = Mathf.Clamp(_camPitch + _dreamSmartPitchLift, -12f, CameraCollisionRules.MaxSmartPitchDegrees);
+            Vector3 effFullPos = CameraCollisionRules.ComputeCandidateCameraPosition(pivot, effYaw, effPitch, _camDist, floorMinY);
+            float liveBlocked = CameraCollisionRules.ResolveLineOfSightDistance(pivot, effFullPos, emergencyFloor, _dreamCamIgnore);
+            float targetDist = Mathf.Min(smartDist, liveBlocked);
             _dreamSmartDist = lerp >= 0.999f || float.IsNaN(_dreamSmartDist)
-                ? smartDist
-                : CameraCollisionRules.SmoothDistance(_dreamSmartDist, smartDist, dt);
+                ? targetDist
+                : CameraCollisionRules.SmoothDistance(_dreamSmartDist, targetDist, dt);
 
-            var rot = Quaternion.Euler(Mathf.Clamp(_camPitch + _dreamSmartPitchLift, -15f, CameraCollisionRules.MaxSmartPitchDegrees), _camYaw, 0f);
-            var back = rot * Vector3.back;
+            Vector3 delta = effFullPos - pivot;
+            float fullLen = delta.magnitude;
             float dist = _dreamSmartDist;
-            if (Physics.SphereCast(pivot, 0.3f, back, out var hit, dist, GroundMask, QueryTriggerInteraction.Ignore)) dist = Mathf.Max(1.2f, hit.distance - 0.1f);
-            var want = pivot + back * dist;
+            Vector3 want = fullLen > 0.05f ? pivot + (delta / fullLen) * Mathf.Min(dist, fullLen) : effFullPos;
+            var back = (want - pivot).sqrMagnitude > 0.0001f ? (want - pivot).normalized : Vector3.back;
+            if (Physics.SphereCast(pivot, 0.3f, back, out var hit, dist, GroundMask, QueryTriggerInteraction.Ignore))
+                want = pivot + back * Mathf.Max(emergencyFloor, hit.distance - 0.1f);
+            if (want.y < floorMinY) want.y = floorMinY;
             _cam.transform.position = Vector3.Lerp(_cam.transform.position, want, lerp);
             _cam.transform.rotation = Quaternion.LookRotation(pivot - _cam.transform.position, Vector3.up);
+            _dreamOccluderFader.Update(_cam, feet, pivot, _dreamCamIgnore, lerp >= 0.999f);
         }
 
         // ------------------------------------------------------------------ decoração viva

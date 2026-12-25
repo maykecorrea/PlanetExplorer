@@ -98,7 +98,9 @@ namespace PlanetDiscover.Presentation
                 if (e.T != null) { e.HomeYaw = e.T.eulerAngles.y; e.HomeYawSet = true; } // direção original no mapa (renascimento)
                 e.Radius = e.Crab != null
                     ? (e.Rank == MonsterCombatRank.General ? 1.10f : 0.78f)
-                    : (e.Rank == MonsterCombatRank.General ? 0.7f : 0.45f);
+                    : (e.CustomAnim != null
+                        ? (e.Rank == MonsterCombatRank.General ? 1.35f : 0.72f)
+                        : (e.Rank == MonsterCombatRank.General ? 0.7f : 0.45f));
                 int seed = EnemyCrowdSteering.StableHash(e.Id);
                 e.Rng = new System.Random(seed);
                 // Escalona repath e sentidos: nunca todos no mesmo frame
@@ -525,17 +527,18 @@ namespace PlanetDiscover.Presentation
             Vector3 from = new Vector3(fromX, gy, fromZ);
             Transform hero = _scene != null ? _scene.HeroTransform : null;
             Transform partner = _scene != null ? _scene.PartnerTransform : null;
+            Transform extraAlly = _scene != null ? _scene.ExtraAllyTransform : null;
             if (!CharacterCollisionSweep.IsMoveBlockedBySolid(from, new Vector3(nx, gy, nz), gy,
                     CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner))
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner, extraAlly))
                 return;
             if (!CharacterCollisionSweep.IsMoveBlockedBySolid(from, new Vector3(nx, gy, fromZ), gy,
                     CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner))
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner, extraAlly))
             { nz = fromZ; return; }
             if (!CharacterCollisionSweep.IsMoveBlockedBySolid(from, new Vector3(fromX, gy, nz), gy,
                     CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner))
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters, e.T, hero, partner, extraAlly))
             { nx = fromX; return; }
             nx = fromX;
             nz = fromZ;

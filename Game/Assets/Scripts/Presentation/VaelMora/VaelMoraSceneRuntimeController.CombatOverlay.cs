@@ -38,6 +38,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private sealed class VmOverheadBarSlot
         {
+            public PlanetDiscover.Presentation.UI.StyledEnemyOverheadBar Styled;
             public GameObject Root;
             public Outline Border;
             public Image Fill;
@@ -46,8 +47,23 @@ namespace PlanetDiscover.Presentation.VaelMora
             public readonly List<VmDebuffBadgeSlot> Debuffs = new List<VmDebuffBadgeSlot>(EnemyCombatBarRules.MaxOverheadDebuffSlots);
         }
 
+        private struct VmOverheadCandidate
+        {
+            public object Owner;
+            public string Name;
+            public int Level;
+            public bool GrayLevel;
+            public float Hp01;
+            public EnemyBarRank Rank;
+            public bool InCombat;
+            public bool Hovered;
+            public List<ActiveStatusEffect> Statuses;
+        }
+
         private Canvas _vmCombatOverlayCanvas;
         private readonly List<VmOverheadBarSlot> _vmBarPool = new List<VmOverheadBarSlot>();
+        private readonly List<VmOverheadCandidate> _vmCandidatesScratch = new List<VmOverheadCandidate>(16);
+        private readonly List<EnemyOverheadLayoutItem> _vmLayoutScratch = new List<EnemyOverheadLayoutItem>(16);
         private readonly List<ActiveStatusEffect> _vmUiStatusScratch = new List<ActiveStatusEffect>(EnemyCombatBarRules.MaxOverheadDebuffSlots);
         private LineRenderer _vmHoverRing;
         private LineRenderer _vmTargetRing;
@@ -323,10 +339,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     Portrait = portraitTex,
                     PortraitKey = portraitKey,
                     RoleIcon = roleIcon,
-                    Hunger01 = u.Hunger01,
-                    Thirst01 = u.Thirst01,
-                    HasSurvivalData = true,
-                    DiedFromSurvival = u.DiedFromStarvationOrDehydration,
+                    Hunger01 = isLeader ? u.Hunger01 : 1f,
+                    Thirst01 = isLeader ? u.Thirst01 : 1f,
+                    HasSurvivalData = isLeader,
+                    DiedFromSurvival = isLeader && u.DiedFromStarvationOrDehydration,
                     Level = u != null ? u.Level : 0,
                     Buffs = PlanetDiscover.Presentation.Party.HudPartyFrame.CollectBuffs(u)
                 });
@@ -567,11 +583,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (!vmTargetPushed)
                 PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.ClearActiveSelectedTarget();
 
-            // Barras de HP + debuffs sobre a cabeça de TODOS os monstros em combate, focados, sob o mouse ou recém-atingidos — idênticas às de Khar-Dûn!
+            // Barras de HP + pílulas + debuffs sobre a cabeça dos monstros em Vael-Mora, com anti-sobreposição e área segura da HUD
             int used = 0;
+            _vmCandidatesScratch.Clear();
+            _vmLayoutScratch.Clear();
             if (cam != null && (Mode == VmMode.Surface || Mode == VmMode.Arena))
             {
                 int playerLv = vmPlayerLv;
+                Vector3 heroPosNow = HeroTransform != null ? HeroTransform.position : Vector3.zero;
                 for (int i = 0; i < SurfaceMobs.Count; i++)
                 {
                     var m = SurfaceMobs[i];
@@ -586,43 +605,41 @@ namespace PlanetDiscover.Presentation.VaelMora
                     Vector3 s = cam.WorldToScreenPoint(worldTop);
                     if (s.z <= 0f || s.z > 75f) continue;
 
-                    var bar = GetVmBar(used++);
-                    bar.Root.transform.position = new Vector3(s.x, s.y, 0f);
                     int maxHp = Mathf.Max(1, MobMaxHp(m));
-                    float hpPct = Mathf.Clamp01((float)m.Hp / maxHp);
-                    bar.Fill.fillAmount = hpPct;
-                    bar.Fill.color = hpPct <= 0.25f
-                        ? new Color(1.00f, 0.22f, 0.16f, 0.98f)
-                        : (m.Def.IsElite ? new Color(0.96f, 0.34f, 0.14f, 0.96f) : new Color(0.88f, 0.15f, 0.18f, 0.96f));
-                    if (bar.Border != null)
-                    {
-                        bar.Border.effectColor = isTargeted
-                            ? new Color(1.00f, 0.78f, 0.28f, 0.96f)
-                            : (isHovered ? new Color(1.00f, 0.36f, 0.32f, 0.92f)
-                            : (m.Aggro ? new Color(0.76f, 0.24f, 0.24f, 0.78f) : new Color(0.18f, 0.16f, 0.22f, 0.75f)));
-                    }
+                    int effLv = EffectiveMobLevel(m);
+                    var rank = m.Def.IsElite ? MonsterCombatRank.General : MonsterCombatRank.Soldier;
+                    var barRank = m.Def.IsElite ? EnemyBarRank.EliteOrGeneral : EnemyBarRank.Normal;
+                    bool gray = LevelGapRewardPolicy.ShouldGrayOutLevel(playerLv, effLv, false, rank);
+                    string mobName = LocalizationCatalog.T(m.Def.NamePt, m.Def.NameEn, Lang);
+                    bool showName = EnemyCombatBarRules.ShouldShowOverheadNameplate(m.Aggro, isHovered, isTargeted);
+                    bool hasDebuffs = m.Statuses != null && m.Statuses.Count > 0;
+                    float dist = Vector3.Distance(heroPosNow, m.T.position);
 
-                    if (EnemyCombatBarRules.ShouldShowOverheadNameplate(m.Aggro, isHovered, isTargeted))
+                    _vmCandidatesScratch.Add(new VmOverheadCandidate
                     {
-                        int effLv = EffectiveMobLevel(m);
-                        var rank = m.Def.IsElite ? MonsterCombatRank.General : MonsterCombatRank.Soldier;
-                        bool gray = LevelGapRewardPolicy.ShouldGrayOutLevel(playerLv, effLv, false, rank);
-                        string mobName = LocalizationCatalog.T(m.Def.NamePt, m.Def.NameEn, Lang);
-                        bar.Name.supportRichText = true;
-                        bar.Name.text = LevelGapRewardPolicy.FormatNameplate(mobName, effLv, gray);
-                        bar.Name.color = (isTargeted || isHovered)
-                            ? Color.white
-                            : new Color(0.94f, 0.88f, 0.84f, 0.90f);
-                    }
-                    else
+                        Owner = m,
+                        Name = mobName,
+                        Level = effLv,
+                        GrayLevel = gray,
+                        Hp01 = Mathf.Clamp01((float)m.Hp / maxHp),
+                        Rank = barRank,
+                        InCombat = m.Aggro,
+                        Hovered = isHovered,
+                        Statuses = m.Statuses
+                    });
+                    _vmLayoutScratch.Add(new EnemyOverheadLayoutItem
                     {
-                        bar.Name.text = "";
-                    }
-
-                    RefreshVmDebuffRow(bar, m.Statuses);
+                        AnchorScreenPos = new Vector2(s.x, s.y),
+                        HalfWidth = showName ? Mathf.Clamp(mobName.Length * 3.8f + 16f, 68f, 118f) : 72f,
+                        ExtentUp = showName ? 27f : 7f,
+                        ExtentDown = hasDebuffs ? 26f : 7f,
+                        Priority = EnemyOverheadBarStyleAndLayout.ComputePriority(isHovered, barRank, m.Aggro, dist),
+                        ShowNameplate = showName,
+                        Visible = true
+                    });
                 }
 
-                // Barras compactas sobre os Soldados vivos da Árvore Ancestral (facilita foco e leitura da vida deles!)
+                // Barras compactas sobre os Soldados vivos da Árvore Ancestral
                 if (Mode == VmMode.Surface && Tree.Phase == GuardianPhase.Combate && !Tree.IsResolved && TreeFight != null)
                 {
                     for (int i = 0; i < TreeFight.Soldiers.Count; i++)
@@ -631,26 +648,71 @@ namespace PlanetDiscover.Presentation.VaelMora
                         if (sol == null || !sol.Alive) continue;
                         bool lockedSol = _lockedBossKind == VmBossTargetKind.TreeSoldier && _lockedBossIndex == sol.Id;
                         if (lockedSol && vmTargetPushed) continue;
-                        Vector3 worldTop = GetTreeSoldierWorldPos(sol) + Vector3.up * (2.8f * sol.Scale + 0.45f);
+                        Vector3 solWorld = GetTreeSoldierWorldPos(sol);
+                        Vector3 worldTop = solWorld + Vector3.up * (2.8f * sol.Scale + 0.45f);
                         Vector3 sp = cam.WorldToScreenPoint(worldTop);
                         if (sp.z <= 0f || sp.z > 80f) continue;
 
-                        var bar = GetVmBar(used++);
-                        bar.Root.transform.position = new Vector3(sp.x, sp.y, 0f);
-                        bar.Fill.fillAmount = Mathf.Clamp01(sol.Hp / (float)Mathf.Max(1, sol.MaxHp));
-                        bar.Fill.color = new Color(0.88f, 0.15f, 0.18f, 0.96f);
-
                         bool focused = (_hoveredBossKind == VmBossTargetKind.TreeSoldier && _hoveredBossIndex == sol.Id) || lockedSol;
-                        if (bar.Border != null)
-                            bar.Border.effectColor = focused ? new Color(1.00f, 0.78f, 0.28f, 0.96f) : new Color(0.76f, 0.24f, 0.24f, 0.78f);
-
                         string sName = sol.Archer
                             ? LocalizationCatalog.T("Mago da Clareira", "Glade Mage", Lang)
                             : LocalizationCatalog.T("Lanceiro da Clareira", "Glade Lancer", Lang);
-                        bar.Name.supportRichText = true;
-                        bar.Name.text = LevelGapRewardPolicy.FormatNameplate(sName, VaelMoraCombatRules.TreeLevel, false);
-                        bar.Name.color = focused ? Color.white : new Color(0.94f, 0.88f, 0.84f, 0.90f);
-                        if (bar.DebuffRow != null) bar.DebuffRow.SetActive(false);
+                        float dist = Vector3.Distance(heroPosNow, solWorld);
+
+                        _vmCandidatesScratch.Add(new VmOverheadCandidate
+                        {
+                            Owner = sol,
+                            Name = sName,
+                            Level = VaelMoraCombatRules.TreeLevel,
+                            GrayLevel = false,
+                            Hp01 = Mathf.Clamp01(sol.Hp / (float)Mathf.Max(1, sol.MaxHp)),
+                            Rank = EnemyBarRank.Normal,
+                            InCombat = true,
+                            Hovered = focused,
+                            Statuses = null
+                        });
+                        _vmLayoutScratch.Add(new EnemyOverheadLayoutItem
+                        {
+                            AnchorScreenPos = new Vector2(sp.x, sp.y),
+                            HalfWidth = Mathf.Clamp(sName.Length * 3.8f + 16f, 68f, 118f),
+                            ExtentUp = 27f,
+                            ExtentDown = 7f,
+                            Priority = EnemyOverheadBarStyleAndLayout.ComputePriority(focused, EnemyBarRank.Normal, true, dist),
+                            ShowNameplate = true,
+                            Visible = true
+                        });
+                    }
+                }
+
+                if (_vmLayoutScratch.Count > 0)
+                {
+                    Rect safeRect = EnemyOverheadBarStyleAndLayout.ComputeSafeViewportRect(Screen.width, Screen.height);
+                    bool hasTargetObs = WorldOverheadVitalsAndTargetOverlay.TryGetActiveTargetScreenRect(out Rect targetObs);
+                    EnemyOverheadBarStyleAndLayout.ResolveLayout(_vmLayoutScratch, safeRect, hasTargetObs, targetObs);
+
+                    for (int i = 0; i < _vmCandidatesScratch.Count; i++)
+                    {
+                        var item = _vmLayoutScratch[i];
+                        if (!item.Visible) continue;
+                        var cand = _vmCandidatesScratch[i];
+                        var bar = GetVmBar(used++);
+                        bar.Root.transform.position = new Vector3(item.ResolvedScreenPos.x, item.ResolvedScreenPos.y, 0f);
+                        if (bar.Styled != null)
+                        {
+                            bar.Styled.ApplyState(
+                                cand.Owner,
+                                cand.Name,
+                                cand.Level,
+                                cand.GrayLevel,
+                                cand.Hp01,
+                                dt,
+                                cand.Rank,
+                                cand.InCombat,
+                                cand.Hovered,
+                                item.ShowNameplate);
+                        }
+                        if (cand.Statuses != null) RefreshVmDebuffRow(bar, cand.Statuses);
+                        else if (bar.DebuffRow != null) bar.DebuffRow.SetActive(false);
                     }
                 }
             }
@@ -693,24 +755,19 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             while (_vmBarPool.Count <= index)
             {
-                var root = MakeVmRect("EnemyHpBar", _vmCombatOverlayCanvas.transform, new Vector2(88f, 10f), new Color(0.04f, 0.03f, 0.06f, 0.86f));
-                var border = root.AddComponent<Outline>();
-                border.effectColor = new Color(0.76f, 0.24f, 0.24f, 0.82f);
-                border.effectDistance = new Vector2(1.1f, -1.1f);
-
-                var fill = MakeVmRect("Fill", root.transform, new Vector2(84f, 6f), new Color(0.88f, 0.15f, 0.18f, 0.96f)).GetComponent<Image>();
-                SetupVmFill(fill);
-                PlanetDiscover.Presentation.UI.MobHealthBarShimmer.Attach(fill); // t806u: efeito de cor animado
-                var label = MakeVmText("Name", root.transform, 12, new Vector2(236f, 18f));
-                label.fontStyle = FontStyle.Bold;
-                ((RectTransform)label.transform).anchoredPosition = new Vector2(0f, 15f);
-
+                var styled = PlanetDiscover.Presentation.UI.StyledEnemyOverheadBar.Build(
+                    _vmCombatOverlayCanvas.transform,
+                    PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont,
+                    "EnemyHpBar",
+                    PlanetDiscover.Presentation.UI.EnemyBarRank.Normal);
+                var root = styled.Root;
                 var slot = new VmOverheadBarSlot
                 {
+                    Styled = styled,
                     Root = root,
-                    Border = border,
-                    Fill = fill,
-                    Name = label
+                    Border = styled.BarOutline,
+                    Fill = styled.BarFill,
+                    Name = styled.NameLabel
                 };
 
                 var rowGo = new GameObject("OverheadDebuffs", typeof(RectTransform), typeof(HorizontalLayoutGroup));

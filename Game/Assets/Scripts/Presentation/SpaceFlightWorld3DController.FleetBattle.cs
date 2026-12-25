@@ -754,7 +754,8 @@ namespace PlanetDiscover.Presentation
                         {
                             Vector3 tgtW = SpaceOriginOffset + new Vector3(agents[a.AssignedTargetIndex].Position.X, agents[a.AssignedTargetIndex].Position.Y, agents[a.AssignedTargetIndex].Position.Z);
                             SpawnUniqueBeamVfx(worldPos, tgtW, new Color(0.32f, 0.92f, 1.00f), new Color(1.00f, 0.84f, 0.30f), 1.35f, 0.55f);
-                            DamageSingleHostileFleetAgent(a.AssignedTargetIndex, a.WeaponDamage * 2.2f, isCrit: false, fromPlayer: false);
+                            if (!IsCosmicAct1IntroPaused && !IsAct1CutscenePlaying)
+                                DamageSingleHostileFleetAgent(a.AssignedTargetIndex, a.WeaponDamage * 2.2f, isCrit: false, fromPlayer: false);
                         }
                         else if (meta.IsBoss && a.Faction == SpaceFleetFaction.HostileArchon)
                         {
@@ -775,7 +776,9 @@ namespace PlanetDiscover.Presentation
                 if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimLockedEnemyCode
                     && hasLockedGuard
                     && _lockedEnemy != null
-                    && _lockedEnemy.IsAlive)
+                    && _lockedEnemy.IsAlive
+                    && !IsCosmicAct1IntroPaused
+                    && !IsAct1CutscenePlaying)
                 {
                     _reusableFleetFocusBolt.Damage = Mathf.Max(2f, shot.Damage * 0.22f);
                     _reusableFleetFocusBolt.LockedTarget = _lockedEnemy;
@@ -784,6 +787,8 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimLockedEnemyCode
                          && hasLockedFleetFoe
+                         && !IsCosmicAct1IntroPaused
+                         && !IsAct1CutscenePlaying
                          && _lockedFleetHostileIndex >= 0
                          && _lockedFleetHostileIndex < _fleetEngine.AgentCount
                          && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Alive == 1)
@@ -794,11 +799,15 @@ namespace PlanetDiscover.Presentation
                         && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Alive == 1;
                 }
                 else if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimPlayerMothershipCode
-                         && isMsDefense
-                         && !IsCosmicAct1IntroPaused
-                         && !IsAct1CutscenePlaying)
+                         && isMsDefense)
                 {
                     ApplyMothershipDefenseDamage(Mathf.Max(6f, shot.Damage * 0.85f));
+                    if (_mothershipImpactVfxCooldown <= 0f)
+                    {
+                        _mothershipImpactVfxCooldown = 0.28f;
+                        SpawnUniqueRingWaveVfx(endW, new Color(1.00f, 0.28f, 0.48f), 4f, 24f, 0.36f);
+                        SpawnUniqueRingWaveVfx(endW, new Color(0.28f, 0.94f, 1.00f), 6f, 20f, 0.30f);
+                    }
                 }
                 else if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimPlayerMothershipCode
                          && !isMsDefense

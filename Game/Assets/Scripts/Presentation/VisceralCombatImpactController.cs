@@ -326,8 +326,14 @@ namespace PlanetDiscover.Presentation
             if (_sharedSparkMaterial.HasProperty("_BaseMap")) _sharedSparkMaterial.SetTexture("_BaseMap", dropTex);
             if (_sharedSparkMaterial.HasProperty("_MainTex")) _sharedSparkMaterial.SetTexture("_MainTex", dropTex);
             if (_sharedSparkMaterial.HasProperty("_Surface")) _sharedSparkMaterial.SetFloat("_Surface", 1f);
+            if (_sharedSparkMaterial.HasProperty("_Blend")) _sharedSparkMaterial.SetFloat("_Blend", 0f);
+            if (_sharedSparkMaterial.HasProperty("_SrcBlend")) _sharedSparkMaterial.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (_sharedSparkMaterial.HasProperty("_DstBlend")) _sharedSparkMaterial.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             if (_sharedSparkMaterial.HasProperty("_ZWrite")) _sharedSparkMaterial.SetInt("_ZWrite", 0);
+            if (_sharedSparkMaterial.HasProperty("_Cull")) _sharedSparkMaterial.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
             _sharedSparkMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            _sharedSparkMaterial.DisableKeyword("_BLENDMODE_ADD");
+            _sharedSparkMaterial.DisableKeyword("_BLENDMODE_ADDITIVE");
             _sharedSparkMaterial.SetOverrideTag("RenderType", "Transparent");
             _sharedSparkMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 20;
             return _sharedSparkMaterial;

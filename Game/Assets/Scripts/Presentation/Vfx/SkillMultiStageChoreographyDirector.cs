@@ -122,6 +122,8 @@ namespace PlanetDiscover.Presentation.Vfx
         private Material _temporalDistortMat;
         private Material _debrisMat;
         private Material _microWeatherMat;
+        private bool _warnedMissingGroundShader;
+        private bool _warnedMissingDistortShader;
 
         private readonly Stack<GameObject> _groundQuadPool = new Stack<GameObject>(8);
         private readonly Stack<GameObject> _stageQuadPool = new Stack<GameObject>(8);
@@ -500,7 +502,7 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 var tg = prof.TemporalGravity;
                 float env = u < 0.16f ? (u / 0.16f) : (u > 0.78f ? 1f - (u - 0.78f) / 0.22f : 1f);
-                float domeScale = Mathf.Lerp(2.4f, (prof.Ground != null ? prof.Ground.RadiusMeters : 4.5f) * 2.4f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u * 1.35f)));
+                float domeScale = Mathf.Lerp(1.2f, (prof.Ground != null ? prof.Ground.RadiusMeters : 4.5f) * 1.2f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u * 1.35f)));
                 seq.DistortionDome.transform.localScale = Vector3.one * domeScale;
                 seq.DistortionDome.transform.position = seq.TargetPos + Vector3.up * 1.35f;
 
@@ -512,13 +514,13 @@ namespace PlanetDiscover.Presentation.Vfx
                 float timeDir = tg.LocalTimeScale < -0.1f ? -1.4f : (tg.LocalTimeScale < 0.22f ? 0.15f : tg.LocalTimeScale);
 
                 seq.DistortionMpb.SetFloat(PropStageProgress, u);
-                seq.DistortionMpb.SetFloat(PropDistortionStrength, tg.RefractionStrength * env);
-                seq.DistortionMpb.SetFloat(PropChromaticSplit, tg.ChromaticSplit * env);
+                seq.DistortionMpb.SetFloat(PropDistortionStrength, tg.RefractionStrength * env * 0.5f);
+                seq.DistortionMpb.SetFloat(PropChromaticSplit, tg.ChromaticSplit * env * 0.5f);
                 seq.DistortionMpb.SetFloat(PropGravitySign, gravSign);
                 seq.DistortionMpb.SetFloat(PropTimeDirection, timeDir);
                 seq.DistortionMpb.SetFloat(PropClockOverlayAlpha, tg.ClockworkOverlayAlpha * env);
-                seq.DistortionMpb.SetFloat(PropDesaturateInside, tg.DesaturationInside * env);
-                seq.DistortionMpb.SetFloat(PropAlpha, env);
+                seq.DistortionMpb.SetFloat(PropDesaturateInside, tg.DesaturationInside * env * 0.5f);
+                seq.DistortionMpb.SetFloat(PropAlpha, env * 0.5f);
                 seq.DistortionMr.SetPropertyBlock(seq.DistortionMpb);
             }
 
@@ -788,6 +790,7 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private void SpawnGroundLayer(ActiveSequence seq)
         {
+            if (_groundMat == null) return;
             var go = AcquireQuad(_groundQuadPool, "SkillStage_GroundDecal", _groundMat);
             go.transform.position = new Vector3(seq.TargetPos.x, seq.GroundY + 0.055f, seq.TargetPos.z);
             go.transform.rotation = Quaternion.Euler(90f, UnityEngine.Random.Range(0f, 360f), 0f);
@@ -813,6 +816,7 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private void SpawnStageArtLayer(ActiveSequence seq)
         {
+            if (_stageArtMat == null) return;
             var go = AcquireQuad(_stageQuadPool, "SkillStage_ArtChoreography", _stageArtMat);
             go.transform.position = seq.TargetPos + Vector3.up * 0.4f;
             var mr = go.GetComponent<MeshRenderer>();
@@ -833,6 +837,7 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private void SpawnTemporalDistortionLens(ActiveSequence seq)
         {
+            if (_temporalDistortMat == null) return;
             var go = AcquireQuad(_distortQuadPool, "SkillStage_TemporalGravityLens", _temporalDistortMat);
             go.transform.position = seq.TargetPos + Vector3.up * 1.35f;
             var mr = go.GetComponent<MeshRenderer>();
@@ -841,8 +846,8 @@ namespace PlanetDiscover.Presentation.Vfx
                           || seq.Profile.TemporalGravity.Mode == TemporalDistortionMode.GravityLiftZeroG;
             var tex = LoadStageArt(isGravity ? "stage_gravity_lensing_vortex" : "stage_chrono_astrolabe_ring");
             if (tex != null) mpb.SetTexture(PropClockTex, tex);
-            mpb.SetColor(PropRimColor, seq.Primary * 1.55f);
-            mpb.SetColor(PropSecondaryColor, seq.Secondary * 1.35f);
+            mpb.SetColor(PropRimColor, seq.Primary * 0.775f);
+            mpb.SetColor(PropSecondaryColor, seq.Secondary * 0.675f);
             mr.SetPropertyBlock(mpb);
             go.SetActive(true);
 
@@ -1210,22 +1215,40 @@ namespace PlanetDiscover.Presentation.Vfx
 
             if (_groundMat == null)
             {
-                Shader sh = Shader.Find("PlanetDiscover/VFX/SkillGroundDynamicLayer")
-                            ?? Resources.Load<Shader>("Shaders/VFX/VFX_SkillGroundDynamicLayer")
-                            ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                            ?? Shader.Find("Sprites/Default");
-                _groundMat = new Material(sh) { name = "MAT_SkillStage_GroundDynamic" };
+                Shader sh = Resources.Load<Shader>("Shaders/VFX/VFX_SkillGroundDynamicLayer");
+                if (sh == null || !sh.isSupported)
+                    sh = Shader.Find("PlanetDiscover/VFX/SkillGroundDynamicLayer");
+                if (sh != null && sh.isSupported)
+                {
+                    _groundMat = new Material(sh) { name = "MAT_SkillStage_GroundDynamic" };
+                }
+                else if (!_warnedMissingGroundShader)
+                {
+                    _warnedMissingGroundShader = true;
+                    Debug.LogWarning("[SkillMultiStageChoreographyDirector] Shader VFX_SkillGroundDynamicLayer ausente/não suportado; layers de solo e arte serão omitidas em vez de renderizar quads sem máscara.");
+                }
             }
-            if (_stageArtMat == null)
+            if (_stageArtMat == null && _groundMat != null)
                 _stageArtMat = new Material(_groundMat) { name = "MAT_SkillStage_AirArt" };
 
             if (_temporalDistortMat == null)
             {
-                Shader sh = Shader.Find("PlanetDiscover/VFX/TemporalGravityDistortion")
-                            ?? Resources.Load<Shader>("Shaders/VFX/VFX_TemporalGravityDistortion")
-                            ?? Shader.Find("PlanetDiscover/VFX/RealityDistortionWave")
-                            ?? Shader.Find("Sprites/Default");
-                _temporalDistortMat = new Material(sh) { name = "MAT_SkillStage_TemporalGravity" };
+                Shader sh = Resources.Load<Shader>("Shaders/VFX/VFX_TemporalGravityDistortion");
+                if (sh == null || !sh.isSupported)
+                    sh = Shader.Find("PlanetDiscover/VFX/TemporalGravityDistortion");
+                if (sh == null || !sh.isSupported)
+                    sh = Resources.Load<Shader>("Shaders/VFX/VFX_RealityDistortionWave");
+                if (sh == null || !sh.isSupported)
+                    sh = Shader.Find("PlanetDiscover/VFX/RealityDistortionWave");
+                if (sh != null && sh.isSupported)
+                {
+                    _temporalDistortMat = new Material(sh) { name = "MAT_SkillStage_TemporalGravity" };
+                }
+                else if (!_warnedMissingDistortShader)
+                {
+                    _warnedMissingDistortShader = true;
+                    Debug.LogWarning("[SkillMultiStageChoreographyDirector] Shaders VFX_TemporalGravityDistortion/VFX_RealityDistortionWave ausentes/não suportados; lente de distorção será omitida.");
+                }
             }
             if (_debrisMat == null)
             {

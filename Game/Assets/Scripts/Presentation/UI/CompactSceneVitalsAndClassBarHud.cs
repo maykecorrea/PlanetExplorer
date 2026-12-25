@@ -318,7 +318,7 @@ namespace PlanetDiscover.Presentation.UI
             string className = (slotsData.Count > 0 && !string.IsNullOrEmpty(slotsData[0].OwnerClassName))
                 ? slotsData[0].OwnerClassName
                 : ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayName;
-            bool female = session.Journey != null && session.Journey.HeroIsFemale;
+            bool female = PartyLeaderSwitchRules.ResolveUnitIsFemale(hero, session.Journey != null && session.Journey.HeroIsFemale);
 
             if (hero != null)
             {
@@ -389,33 +389,38 @@ namespace PlanetDiscover.Presentation.UI
                 _expBarView?.SetExperience(hero.Level, hero.Experience, expReq, snap: heroChanged,
                     consolidatedFill01: expSeg.ConsolidatedFill01, unconsolidatedXp: expSeg.UnconsolidatedXp);
 
-                // Atualiza barras de Fome & Sede do herói (pulsa vermelho quando crítico <= 25%)
+                // Atualiza barras de Fome & Sede apenas do herói principal (pausado/estável dentro da Nave-Mãe; pulsa vermelho quando crítico fora dela)
                 SurvivalNeedsSystem.EnsureInitialized(hero);
+                bool pausedInShip = session.IsInsideMotherShip;
                 float hunger01 = hero.Hunger01;
                 float thirst01 = hero.Thirst01;
                 float pulseCrit = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7.5f);
                 if (_hungerFill != null)
                 {
                     _hungerFill.fillAmount = hunger01;
-                    Color baseH = new Color(0.96f, 0.62f, 0.14f, 1f);
+                    Color baseH = pausedInShip ? new Color(0.68f, 0.58f, 0.34f, 0.92f) : new Color(0.96f, 0.62f, 0.14f, 1f);
                     Color critH = new Color(0.98f, 0.22f, 0.20f, 1f);
-                    _hungerFill.color = hero.IsHungryWarning ? Color.Lerp(baseH, critH, 0.45f + 0.55f * pulseCrit) : baseH;
+                    _hungerFill.color = !pausedInShip && hero.IsHungryWarning ? Color.Lerp(baseH, critH, 0.45f + 0.55f * pulseCrit) : baseH;
                 }
                 if (_hungerText != null)
                 {
                     string ht = $"FOME {Mathf.RoundToInt(hero.Hunger)}%";
                     if (!string.Equals(_hungerText.text, ht, StringComparison.Ordinal))
                         _hungerText.text = ht;
-                    _hungerText.color = hero.IsHungryWarning ? new Color(1f, 0.72f, 0.68f) : new Color(1f, 0.94f, 0.80f);
+                    _hungerText.color = pausedInShip
+                        ? new Color(0.84f, 0.94f, 0.88f)
+                        : (hero.IsHungryWarning ? new Color(1f, 0.72f, 0.68f) : new Color(1f, 0.94f, 0.80f));
                 }
                 if (_thirstFill != null)
                 {
                     _thirstFill.fillAmount = thirst01;
-                    Color baseT = hero.HasHydrationShield
-                        ? new Color(0.24f, 0.96f, 1.00f, 1f)
-                        : new Color(0.18f, 0.82f, 0.98f, 1f);
+                    Color baseT = pausedInShip
+                        ? new Color(0.32f, 0.68f, 0.76f, 0.92f)
+                        : (hero.HasHydrationShield
+                            ? new Color(0.24f, 0.96f, 1.00f, 1f)
+                            : new Color(0.18f, 0.82f, 0.98f, 1f));
                     Color critT = new Color(0.98f, 0.22f, 0.24f, 1f);
-                    _thirstFill.color = hero.IsThirstyWarning ? Color.Lerp(baseT, critT, 0.45f + 0.55f * pulseCrit) : baseT;
+                    _thirstFill.color = !pausedInShip && hero.IsThirstyWarning ? Color.Lerp(baseT, critT, 0.45f + 0.55f * pulseCrit) : baseT;
                 }
                 if (_thirstText != null)
                 {
@@ -423,9 +428,11 @@ namespace PlanetDiscover.Presentation.UI
                     string tt = $"SEDE {Mathf.RoundToInt(hero.Thirst)}%{shieldMark}";
                     if (!string.Equals(_thirstText.text, tt, StringComparison.Ordinal))
                         _thirstText.text = tt;
-                    _thirstText.color = hero.IsThirstyWarning
-                        ? new Color(1f, 0.72f, 0.72f)
-                        : (hero.HasHydrationShield ? new Color(0.76f, 1f, 1f) : new Color(0.84f, 0.97f, 1f));
+                    _thirstText.color = pausedInShip
+                        ? new Color(0.82f, 0.95f, 0.96f)
+                        : (hero.IsThirstyWarning
+                            ? new Color(1f, 0.72f, 0.72f)
+                            : (hero.HasHydrationShield ? new Color(0.76f, 1f, 1f) : new Color(0.84f, 0.97f, 1f)));
                 }
             }
 

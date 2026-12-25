@@ -73,10 +73,15 @@ namespace PlanetDiscover.Presentation
             Vector2 hearth = FindSocketXZ(grid, "Socket_Camp_Hearth", plan.CampXZ);
             Vector2 cave = plan.CaveXZ;
 
+            float caveYaw = GetCaveYawDegrees(grid);
+            float caveYawRad = caveYaw * Mathf.Deg2Rad;
+            Vector2 caveOutward = new Vector2(Mathf.Sin(caveYawRad), Mathf.Cos(caveYawRad));
+            Vector2 caveSide = new Vector2(Mathf.Cos(caveYawRad), -Mathf.Sin(caveYawRad));
+
             // Feixes solares volumétricos diagonais, névoa da boca da caverna, braseiros antigos e partículas douradas (AAA)
             var caveWorld = new Vector3(cave.x, hf.HeightAt(cave.x, cave.y), cave.y);
             var campWorld = new Vector3(hearth.x, hf.HeightAt(hearth.x, hearth.y), hearth.y);
-            CavernAtmosphereVfxController.BuildForKharDunZoneACavernMouth(transform, caveWorld, campWorld);
+            CavernAtmosphereVfxController.BuildForKharDunZoneACavernMouth(transform, caveWorld, campWorld, caveYaw);
             EnhanceZoneACinematicGrading();
 
             var vfxShader = Resources.Load<Shader>("Shaders/Environment/PD_ZoneAFlipbookVfx")
@@ -120,11 +125,19 @@ namespace PlanetDiscover.Presentation
                 additive: false, tint: new Color(0.90f, 0.80f, 0.66f, 0.38f),
                 blackCut: 0.05f, whiteCut: 0.30f, intensity: 0.95f, maxParticles: lowSpec ? 5 : 8);
 
-            // 4) Entrada da Caverna: apenas partículas sutis de cristal (feixe retangular amarelo removido para não vazar na rocha do portal)
-            SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_CaveEntranceCrystals",
+            // 4) Entrada da Caverna: brilho simétrico sobre os dois santuários de cristal (eixo 225°)
+            Vector2 cryL = cave + caveOutward * 6.4f - caveSide * 7.0f;
+            Vector2 cryR = cave + caveOutward * 6.4f + caveSide * 7.0f;
+            SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_CaveEntranceCrystals_L",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_crystal_sparkles",
-                new Vector3(cave.x - 4.8f, hf.HeightAt(cave.x - 4.8f, cave.y + 4.0f) + 1.5f, cave.y + 4.0f),
-                size: 2.0f, lifetime: 2.4f, rate: lowSpec ? 0.6f : 1.0f, speedUp: 0.75f,
+                new Vector3(cryL.x, hf.HeightAt(cryL.x, cryL.y) + 1.45f, cryL.y),
+                size: 2.0f, lifetime: 2.4f, rate: lowSpec ? 0.5f : 0.9f, speedUp: 0.75f,
+                additive: true, tint: new Color(0.45f, 0.92f, 1.0f, 0.85f),
+                blackCut: 0.04f, whiteCut: 0.24f, intensity: 1.15f, maxParticles: lowSpec ? 5 : 8);
+            SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_CaveEntranceCrystals_R",
+                "Textures/Environment/ZoneA/VFX/vfx_flipbook_crystal_sparkles",
+                new Vector3(cryR.x, hf.HeightAt(cryR.x, cryR.y) + 1.45f, cryR.y),
+                size: 2.0f, lifetime: 2.4f, rate: lowSpec ? 0.5f : 0.9f, speedUp: 0.75f,
                 additive: true, tint: new Color(0.45f, 0.92f, 1.0f, 0.85f),
                 blackCut: 0.04f, whiteCut: 0.24f, intensity: 1.15f, maxParticles: lowSpec ? 5 : 8);
         }

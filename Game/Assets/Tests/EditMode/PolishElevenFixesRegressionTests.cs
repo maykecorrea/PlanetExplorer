@@ -75,10 +75,42 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void WeaponAttachmentHolster_ClassifiesHipVsBack_AndTogglesCleanly()
         {
+            // 1 mão -> CINTURA (Hips)
             Assert.IsFalse(CharacterWeaponAttachmentController.IsTwoHandedOrBackHolsterWeaponPath("Models/Weapons/w1m_t2_adaga_veneno"));
             Assert.IsFalse(CharacterWeaponAttachmentController.IsTwoHandedOrBackHolsterWeaponPath("Models/Weapons/w1m_t1_lamina_titanio"));
+            Assert.IsFalse(CharacterWeaponAttachmentController.IsTwoHandedOrBackHolsterWeaponPath("Models/Weapons/w1m_t1_machadinha_mercurio"));
+            Assert.IsFalse(CharacterWeaponAttachmentController.IsTwoHandedOrBackHolsterWeaponPath("Models/Weapons/w1m_t3_maca_sino_vazio"));
+            Assert.IsFalse(CharacterWeaponAttachmentController.IsTwoHandedOrBackHolsterWeaponPath("Models/Weapons/w1r_t1_pistola_pulso"));
+            Assert.IsFalse(CharacterWeaponAttachmentController.ShouldHolsterOnBack("Models/Weapons/w1r_t3_pistolas_quanticas", isShield: false, itemIsTwoHanded: true, isAttachToBothSides: true));
+            Assert.IsFalse(CharacterWeaponAttachmentController.ShouldHolsterOnBack("Models/Weapons/wpn_ultra_leques_eclipse", isShield: false, itemIsTwoHanded: false, isAttachToBothSides: true));
+            Assert.IsFalse(CharacterWeaponAttachmentController.ShouldHolsterOnBack("Models/Weapons/wpn_kael_asa_borboleta", isShield: false, itemIsTwoHanded: false));
+
+            // 2 mãos e escudos -> COSTAS (Spine2)
             Assert.IsTrue(CharacterWeaponAttachmentController.IsTwoHandedOrBackHolsterWeaponPath("Models/Weapons/wpn_t4_espada_2m"));
             Assert.IsTrue(CharacterWeaponAttachmentController.IsTwoHandedOrBackHolsterWeaponPath("Models/Weapons/wpn_t4_cajado_lendario"));
+            Assert.IsTrue(CharacterWeaponAttachmentController.IsTwoHandedOrBackHolsterWeaponPath("Models/Weapons/w2r_t3_cajado_mao_destruicao"));
+            Assert.IsTrue(CharacterWeaponAttachmentController.IsTwoHandedOrBackHolsterWeaponPath("Models/Weapons/w2m_t3_machado_plasma"));
+            Assert.IsTrue(CharacterWeaponAttachmentController.IsTwoHandedOrBackHolsterWeaponPath("Models/Weapons/w2m_t1_marreta_forja_solar"));
+            Assert.IsTrue(CharacterWeaponAttachmentController.IsTwoHandedOrBackHolsterWeaponPath("Models/Weapons/w2r_t3_rifle_pulso_pesado"));
+            Assert.IsTrue(CharacterWeaponAttachmentController.IsTwoHandedOrBackHolsterWeaponPath("Models/Weapons/wpn_ultra_espada_lira"));
+            Assert.IsTrue(CharacterWeaponAttachmentController.ShouldHolsterOnBack("Models/Weapons/wpn_t4_rifle_lendario", isShield: false, itemIsTwoHanded: true));
+            Assert.IsTrue(CharacterWeaponAttachmentController.ShouldHolsterOnBack("Models/Weapons/w2r_t1_arco_composto", isShield: false, itemIsTwoHanded: true));
+            Assert.IsTrue(CharacterWeaponAttachmentController.ShouldHolsterOnBack("Models/Weapons/esc_t1_broquel_titanio", isShield: true, itemIsTwoHanded: false));
+
+            // Trava geométrica: nas costas, +Y da arma desce/sobe em diagonal plana (NUNCA horizontal em X=90° atravessando a lombar)
+            Quaternion backRotR = CharacterWeaponAttachmentController.ResolveBackHolsterRotation(isLeftHand: false, isBow: false, backSignZ: -1f, rightSignX: 1f);
+            Vector3 backDirR = backRotR * Vector3.up;
+            Assert.Greater(backDirR.y, 0.78f, "Arma 2M nas costas deve ficar em diagonal vertical sobre as escápulas");
+            Assert.Greater(backDirR.x, 0.45f, "Ponta da arma 2M da mão direita deve subir sobre o ombro direito");
+            Assert.Less(Mathf.Abs(backDirR.z), 0.15f, "Arma 2M nas costas NÃO pode apontar na horizontal para fora das costas");
+
+            // Trava geométrica: na cintura, +Y aponta para baixo e para trás ao longo da coxa
+            Vector3 swordHipDir = CharacterWeaponAttachmentController.ResolveHipHolsterRotation(isPistol: false, sideSign: 1f, fwdSignZ: 1f) * Vector3.up;
+            Assert.Less(swordHipDir.y, -0.70f);
+            Assert.Less(swordHipDir.z, -0.45f);
+            Vector3 pistolHipDir = CharacterWeaponAttachmentController.ResolveHipHolsterRotation(isPistol: true, sideSign: 1f, fwdSignZ: 1f) * Vector3.up;
+            Assert.Less(pistolHipDir.y, -0.88f);
+            Assert.Less(pistolHipDir.z, -0.20f);
 
             var go = new GameObject("HolsterToggleTestHero");
             try

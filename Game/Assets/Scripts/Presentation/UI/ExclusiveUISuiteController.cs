@@ -108,6 +108,12 @@ namespace PlanetDiscover.Presentation.UI
 
             SettingsModal = gameObject.AddComponent<SettingsModalPanel>();
             SettingsModal.Initialize(ThemeManager);
+            SettingsModal.OnReturnToMainMenuRequested += () =>
+            {
+                _bootstrap?.PrepareReturnToMainMenuInPlace();
+                LoginAndMenu?.SyncActiveAccountForMainMenu();
+                LoginAndMenu?.RefreshContinueButtonAvailability(_bootstrap?.Session?.HasAnySavedGame() ?? false);
+            };
             SettingsModal.OnLogoutRequested += () => LoginAndMenu?.PerformExternalLogout();
             SettingsModal.OnReviewTutorialRequested += () =>
             {

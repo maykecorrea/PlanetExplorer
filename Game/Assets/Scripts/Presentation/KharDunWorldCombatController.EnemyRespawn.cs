@@ -166,6 +166,7 @@ namespace PlanetDiscover.Presentation
             e.Anim?.ResetAlive(true); // aparece já de pé (sem "levantar" do corpo deitado)
             e.Crab?.ResetAlive();
             e.Wolf?.ResetAlive();
+            e.CustomAnim?.ResetAlive();
             e.LastAttackerKind = EnemyPriorityTargetKind.None;
             e.LastAttackerTimer = 0f;
             e.WolfSpecialSkillCd = 3.2f;

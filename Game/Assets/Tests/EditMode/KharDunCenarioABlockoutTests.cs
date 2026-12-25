@@ -80,6 +80,30 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void Grid72x44_NoWalkableTwoStepInvisibleWalls()
+        {
+            var grid = KharDunCenarioAGridData.Build();
+            int[] dx = { 1, -1, 0, 0 };
+            int[] dy = { 0, 0, 1, -1 };
+            var bad = new List<string>();
+            for (int x = 0; x < KharDunCenarioAGridData.Width; x++)
+            for (int y = 0; y < KharDunCenarioAGridData.Height; y++)
+            {
+                if (!grid.Walkable[x, y]) continue;
+                for (int k = 0; k < 4; k++)
+                {
+                    int nx = x + dx[k], ny = y + dy[k];
+                    if (nx < 0 || nx >= KharDunCenarioAGridData.Width || ny < 0 || ny >= KharDunCenarioAGridData.Height) continue;
+                    if (!grid.Walkable[nx, ny]) continue;
+                    int diff = grid.ElevationSteps[nx, ny] - grid.ElevationSteps[x, y];
+                    if (diff >= 2)
+                        bad.Add($"({x},{y}) e={grid.ElevationSteps[x, y]} -> ({nx},{ny}) e={grid.ElevationSteps[nx, ny]} (+{diff})");
+                }
+            }
+            Assert.IsEmpty(bad, "Degraus >= 2 entre tiles andáveis viram parede invisível:\n" + string.Join("\n", bad));
+        }
+
+        [Test]
         public void Scene_KharDun_CenarioA_ExistsOnDisk()
         {
             string sceneFullPath = Path.Combine(Application.dataPath, "Scenes", "Scene_KharDun_CenarioA.unity");

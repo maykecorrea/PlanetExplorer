@@ -127,6 +127,7 @@ namespace PlanetDiscover.Presentation
         private GameObject _padCustomShipGo;
         private string _padCustomShipId = "";
         private readonly List<Material> _padShipMaterials = new List<Material>();
+        private Vfx.HangarIdleJetTurbineController _builtInFalconIdleTurbines;
         private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
         private Transform _heroActor;
         private PetCompanionController _petController;
@@ -413,11 +414,14 @@ namespace PlanetDiscover.Presentation
                     mat.color = baseCol;
                 }
 
+                bool isStarfighterMat = key.IndexOf("starfighter", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isDeckFloorMat = key.IndexOf("DeckFloor", StringComparison.OrdinalIgnoreCase) >= 0;
+
                 if (nrm != null && mat.HasProperty("_BumpMap"))
                 {
                     mat.EnableKeyword("_NORMALMAP");
                     mat.SetTexture("_BumpMap", nrm);
-                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 0.90f);
+                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", isStarfighterMat ? 1.28f : 0.96f);
                 }
 
                 if (met != null && mat.HasProperty("_MetallicGlossMap"))
@@ -425,7 +429,10 @@ namespace PlanetDiscover.Presentation
                     mat.EnableKeyword("_METALLICSPECGLOSSMAP");
                     mat.SetTexture("_MetallicGlossMap", met);
                     if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1.0f);
-                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", Mathf.Clamp01(e.smoothness > 0.05f ? e.smoothness : 0.65f));
+                    float sm = isStarfighterMat ? 0.86f
+                             : isDeckFloorMat ? 0.66f
+                             : Mathf.Clamp01(e.smoothness > 0.05f ? e.smoothness : 0.65f);
+                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", sm);
                 }
                 else
                 {
@@ -433,11 +440,18 @@ namespace PlanetDiscover.Presentation
                     if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", Mathf.Clamp01(e.smoothness));
                 }
 
+                if (mat.HasProperty("_EnvironmentReflections")) mat.SetFloat("_EnvironmentReflections", 1.0f);
+                if (mat.HasProperty("_SpecularHighlights")) mat.SetFloat("_SpecularHighlights", 1.0f);
+                mat.DisableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+                mat.DisableKeyword("_SPECULARHIGHLIGHTS_OFF");
+
                 if (emi != null && mat.HasProperty("_EmissionMap"))
                 {
                     mat.EnableKeyword("_EMISSION");
                     mat.SetTexture("_EmissionMap", emi);
-                    float emiScale = Mathf.Clamp(e.emissionStrength > 0.05f ? e.emissionStrength * 0.55f : 1.15f, 0.55f, 2.8f);
+                    float emiScale = isStarfighterMat
+                        ? 1.15f
+                        : Mathf.Clamp(e.emissionStrength > 0.05f ? e.emissionStrength * 0.55f : 1.15f, 0.55f, 2.8f);
                     mat.SetColor("_EmissionColor", Color.white * emiScale);
                 }
                 else if (e.emissionStrength > 0.01f && e.emissionColor != null && e.emissionColor.Length >= 3 && mat.HasProperty("_EmissionColor"))
@@ -473,12 +487,18 @@ namespace PlanetDiscover.Presentation
         }
 
         // =========================================================================
-        // 2. ILUMINAÇÃO ATMOSFÉRICA + VFX VIVO (FORJA FUNDIDA & CLARABOIA)
+        // 2. ILUMINAÇÃO ATMOSFÉRICA + IBL HDR + VFX VIVO (FORJA FUNDIDA & CLARABOIA)
         // =========================================================================
         private void EnsureLightsAndAtmosphereVfx()
         {
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.20f, 0.23f, 0.28f);
+            // IBL Trilight + Cubemap HDR de estúdio do Hangar: dá vida metálica espelhada AAA a TODAS as naves e ao piso!
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.30f, 0.37f, 0.48f);
+            RenderSettings.ambientEquatorColor = new Color(0.20f, 0.22f, 0.26f);
+            RenderSettings.ambientGroundColor = new Color(0.08f, 0.09f, 0.12f);
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = Vfx.HangarShipStudioEnvironment.GetOrCreateHangarStudioCubemap();
+            RenderSettings.reflectionIntensity = 1.45f;
             RenderSettings.fog = false;
 
             _lightsAndFxRoot = GameObject.Find("Hangar360_LightsAndVfx");
@@ -489,27 +509,166 @@ namespace PlanetDiscover.Presentation
                 // Rebote suave superior da claraboia central (sem estourar o ambiente subterrâneo)
                 var dirGo = new GameObject("Hangar_SkylightBounceDir");
                 dirGo.transform.SetParent(_lightsAndFxRoot.transform, false);
-                dirGo.transform.rotation = Quaternion.Euler(74f, -18f, 0f);
+                dirGo.transform.rotation = Quaternion.Euler(68f, -22f, 0f);
                 var dl = dirGo.AddComponent<Light>();
                 dl.type = LightType.Directional;
-                dl.color = new Color(0.80f, 0.90f, 1.00f);
-                dl.intensity = 0.42f;
+                dl.color = new Color(0.84f, 0.92f, 1.00f);
+                dl.intensity = 0.56f;
                 dl.shadows = LightShadows.Soft;
 
                 // Luzes pontuais calibradas com o rig Cycles (Unity = (-Xb, +Zb, -Yb))
-                AddPointLight("L_SkylightCenter",  new Vector3( 0.0f, 10.6f,  0.5f), new Color(0.76f, 0.88f, 1.00f), 16.0f, 26f);
-                AddPointLight("L_SkylightNorth",   new Vector3(-0.5f,  9.6f, -8.5f), new Color(0.78f, 0.88f, 1.00f), 12.0f, 24f);
-                AddPointLight("L_SkylightSouth",   new Vector3( 0.0f,  9.4f,  9.5f), new Color(0.78f, 0.88f, 1.00f), 13.0f, 24f);
-                _forgeGlowLight = AddPointLight("L_ForgeMoltenGlow", new Vector3(8.5f, 2.8f, -0.8f), new Color(1.00f, 0.48f, 0.12f), 18.0f, 18f);
-                _forgeUpperFillLight = AddPointLight("L_ForgeUpperFill",  new Vector3( 8.2f,  6.2f, -0.8f), new Color(1.00f, 0.56f, 0.20f),  9.0f, 16f);
-                _tacticalCyanLight = AddPointLight("L_TacticalCyan",    new Vector3(-6.8f,  2.8f,  1.5f), new Color(0.18f, 0.82f, 1.00f),  9.0f, 14f);
+                AddPointLight("L_SkylightCenter",  new Vector3( 0.0f, 10.6f,  0.5f), new Color(0.80f, 0.90f, 1.00f), 20.0f, 28f);
+                AddPointLight("L_SkylightNorth",   new Vector3(-0.5f,  9.6f, -8.5f), new Color(0.78f, 0.88f, 1.00f), 14.0f, 24f);
+                AddPointLight("L_SkylightSouth",   new Vector3( 0.0f,  9.4f,  9.5f), new Color(0.78f, 0.88f, 1.00f), 14.0f, 24f);
+                _forgeGlowLight = AddPointLight("L_ForgeMoltenGlow", new Vector3(8.5f, 2.8f, -0.8f), new Color(1.00f, 0.48f, 0.12f), 20.0f, 20f);
+                _forgeUpperFillLight = AddPointLight("L_ForgeUpperFill",  new Vector3( 8.2f,  6.2f, -0.8f), new Color(1.00f, 0.56f, 0.20f), 10.0f, 18f);
+                _tacticalCyanLight = AddPointLight("L_TacticalCyan",    new Vector3(-6.8f,  2.8f,  1.5f), new Color(0.18f, 0.82f, 1.00f), 10.5f, 16f);
                 AddPointLight("L_SouthAirlock",    new Vector3( 0.0f,  3.2f, 12.6f), new Color(0.52f, 0.88f, 1.00f), 10.0f, 15f);
                 AddPointLight("L_SouthMezzanine",  new Vector3( 0.0f,  6.8f, 12.8f), new Color(0.70f, 0.86f, 1.00f),  9.5f, 16f);
-                AddPointLight("L_NorthBlastDoor",  new Vector3(-1.8f,  5.5f,-13.0f), new Color(0.95f, 0.82f, 0.62f), 11.0f, 18f);
+                AddPointLight("L_NorthBlastDoor",  new Vector3(-1.8f,  5.5f,-13.0f), new Color(0.95f, 0.82f, 0.62f), 11.5f, 18f);
+
+                // Rig cinematográfico dedicado à nave estacionada (tira a traseira/turbinas da sombra total!)
+                BuildHeroShipPadShowcaseRig();
             }
+
+            // ReflectionProbe customizado cobrindo o centro do hangar e as aeronaves
+            Vfx.HangarShipStudioEnvironment.AttachHangarReflectionProbe(
+                _lightsAndFxRoot.transform,
+                new Vector3(-0.25f, 2.8f, 1.85f),
+                new Vector3(26f, 16f, 34f),
+                intensity: 1.65f);
 
             BuildForgeMoltenLavaAaaVfx();
             BuildTacticalConsoleLiveScreens();
+        }
+
+        private void BuildHeroShipPadShowcaseRig()
+        {
+            Vector3 padCenter = new Vector3(-0.25f, HangarInteriorGridData.FlightDaisFloorY + 1.65f, 1.85f);
+            if (_roomRoot != null)
+            {
+                foreach (Transform t in _roomRoot.GetComponentsInChildren<Transform>(true))
+                {
+                    if (string.Equals(t.name, "Anchor_Starfighter", StringComparison.OrdinalIgnoreCase))
+                    {
+                        padCenter = new Vector3(t.position.x, HangarInteriorGridData.FlightDaisFloorY + 1.65f, t.position.z);
+                        break;
+                    }
+                }
+            }
+
+            var rigRoot = new GameObject("Hangar_HeroShipShowcaseRig");
+            rigRoot.transform.SetParent(_lightsAndFxRoot.transform, false);
+
+            // 1) Key Spot superior destacando fuselagem, asas e derivas
+            var keySpot = AddSpotLight(rigRoot.transform, "L_HeroPadKeySpot",
+                padCenter + new Vector3(1.6f, 8.2f, 2.4f), padCenter,
+                new Color(0.92f, 0.96f, 1.00f), intensity: 46f, range: 22f, spotAngle: 62f, shadows: false);
+            keySpot.innerSpotAngle = 28f;
+
+            // 2) Rim traseiro frio destacando os bocais de turbina e o contorno da asa
+            var rearRim = AddSpotLight(rigRoot.transform, "L_HeroPadRearRimSpot",
+                padCenter + new Vector3(-2.8f, 3.8f, -6.2f), padCenter + new Vector3(0f, 0.1f, -1.2f),
+                new Color(0.62f, 0.86f, 1.00f), intensity: 28f, range: 18f, spotAngle: 72f, shadows: false);
+            rearRim.innerSpotAngle = 32f;
+
+            // 3) Rim quente âmbar vindo da Forja Fundida (+X) para contraste quente/frio AAA
+            AddChildPointLight(rigRoot.transform, "L_HeroPadForgeRim",
+                padCenter + new Vector3(5.6f, 1.9f, -1.2f), new Color(1.00f, 0.62f, 0.24f), 11.5f, 15f);
+
+            // 4) Preenchimento suave frio ciano vindo da Mesa Tática (-X)
+            AddChildPointLight(rigRoot.transform, "L_HeroPadCyanFill",
+                padCenter + new Vector3(-5.4f, 1.6f, 1.0f), new Color(0.32f, 0.82f, 1.00f), 7.8f, 14f);
+
+            // 5) Rebote baixo iluminando trens de pouso, pilones e mísseis sob as asas
+            AddChildPointLight(rigRoot.transform, "L_HeroPadUnderBounce",
+                padCenter + new Vector3(0.0f, -1.35f, -0.6f), new Color(0.55f, 0.72f, 0.92f), 4.4f, 9.5f);
+
+            // 6) Sombra de contato AO suave plantando fisicamente a aeronave no piso metálico
+            Shader fbUnlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            if (fbUnlit != null)
+            {
+                var aoGo = new GameObject("Hangar_HeroShipContactAO");
+                aoGo.transform.SetParent(rigRoot.transform, false);
+                aoGo.transform.position = new Vector3(padCenter.x, HangarInteriorGridData.FlightDaisFloorY + 0.018f, padCenter.z);
+                aoGo.transform.rotation = Quaternion.Euler(0f, 35f, 0f);
+                aoGo.transform.localScale = new Vector3(8.2f, 1f, 9.6f);
+                var aoMat = new Material(fbUnlit) { name = "Mat_HangarHeroShipContactAO" };
+                var aoTex = Vfx.HangarShipStudioEnvironment.GetOrCreateContactShadowTexture();
+                if (aoMat.HasProperty("_BaseMap")) aoMat.SetTexture("_BaseMap", aoTex);
+                if (aoMat.HasProperty("_MainTex")) aoMat.SetTexture("_MainTex", aoTex);
+                if (aoMat.HasProperty("_BaseColor")) aoMat.SetColor("_BaseColor", new Color(0f, 0f, 0f, 0.78f));
+                if (aoMat.HasProperty("_Surface")) aoMat.SetFloat("_Surface", 1f);
+                if (aoMat.HasProperty("_SrcBlend")) aoMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                if (aoMat.HasProperty("_DstBlend")) aoMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                if (aoMat.HasProperty("_ZWrite")) aoMat.SetInt("_ZWrite", 0);
+                aoMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                aoMat.renderQueue = (int)RenderQueue.Transparent - 20;
+                _runtimeMaterials.Add(aoMat);
+                aoGo.AddComponent<MeshFilter>().sharedMesh = Vfx.HangarShipStudioEnvironment.GetOrCreateGroundQuadMesh();
+                var aoMr = aoGo.AddComponent<MeshRenderer>();
+                aoMr.sharedMaterial = aoMat;
+                aoMr.shadowCastingMode = ShadowCastingMode.Off;
+                aoMr.receiveShadows = false;
+            }
+
+            // 7) Feixes volumétricos suaves da claraboia central descendo sobre o pad da nave
+            Shader shaftSh = Resources.Load<Shader>(Vfx.HangarIdleJetTurbineController.ParticleShaderResourcePath)
+                             ?? Shader.Find(Vfx.HangarIdleJetTurbineController.ParticleShaderName);
+            if (shaftSh != null && shaftSh.isSupported)
+            {
+                var shaftMat = new Material(shaftSh) { name = "Mat_HangarSkylightVolumetricShaft" };
+                shaftMat.SetFloat("_Mode", 3f);
+                shaftMat.SetColor("_CoreColor", new Color(0.62f, 0.86f, 1.00f, 1f));
+                shaftMat.SetColor("_TipColor", new Color(0.24f, 0.48f, 0.78f, 1f));
+                shaftMat.SetFloat("_Intensity", 0.55f);
+                shaftMat.SetFloat("_Alpha", 0.14f);
+                shaftMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                shaftMat.SetFloat("_DstBlend", (float)BlendMode.One);
+                shaftMat.renderQueue = (int)RenderQueue.Transparent + 12;
+                _runtimeMaterials.Add(shaftMat);
+
+                var shaftGo = new GameObject("Hangar_SkylightVolumetricShaft");
+                shaftGo.transform.SetParent(rigRoot.transform, false);
+                shaftGo.transform.position = new Vector3(padCenter.x, 6.2f, padCenter.z);
+                shaftGo.transform.rotation = Quaternion.Euler(4f, 0f, -5f);
+                shaftGo.transform.localScale = new Vector3(5.8f, 11.4f, 6.2f);
+                shaftGo.AddComponent<MeshFilter>().sharedMesh = Vfx.HangarShipStudioEnvironment.GetOrCreateLightShaftConeMesh();
+                var smr = shaftGo.AddComponent<MeshRenderer>();
+                smr.sharedMaterial = shaftMat;
+                smr.shadowCastingMode = ShadowCastingMode.Off;
+                smr.receiveShadows = false;
+            }
+        }
+
+        private Light AddSpotLight(Transform parent, string lightName, Vector3 pos, Vector3 target, Color col, float intensity, float range, float spotAngle, bool shadows)
+        {
+            var go = new GameObject(lightName);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.LookAt(target, Vector3.up);
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Spot;
+            l.color = col;
+            l.intensity = intensity;
+            l.range = range;
+            l.spotAngle = spotAngle;
+            l.shadows = shadows ? LightShadows.Soft : LightShadows.None;
+            return l;
+        }
+
+        private Light AddChildPointLight(Transform parent, string lightName, Vector3 pos, Color col, float intensity, float range)
+        {
+            var go = new GameObject(lightName);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = col;
+            l.intensity = intensity;
+            l.range = range;
+            l.shadows = LightShadows.None;
+            return l;
         }
 
         private Light AddPointLight(string lightName, Vector3 pos, Color col, float intensity, float range)
@@ -797,8 +956,25 @@ namespace PlanetDiscover.Presentation
             if (useBuiltIn)
             {
                 ClearCustomPadShip();
+                if (builtInFighter != null)
+                {
+                    if (_builtInFalconIdleTurbines == null)
+                    {
+                        _builtInFalconIdleTurbines = Vfx.HangarIdleJetTurbineController.AttachToBuiltInStarfighter(
+                            _roomRoot.transform,
+                            builtInFighter,
+                            active,
+                            includePointLight: true,
+                            includeParticles: true);
+                    }
+                    if (_builtInFalconIdleTurbines != null)
+                        _builtInFalconIdleTurbines.gameObject.SetActive(true);
+                }
                 return;
             }
+
+            if (_builtInFalconIdleTurbines != null)
+                _builtInFalconIdleTurbines.gameObject.SetActive(false);
 
             if (_padCustomShipGo != null && string.Equals(_padCustomShipId, active.ShipId, StringComparison.OrdinalIgnoreCase))
                 return;
@@ -821,13 +997,22 @@ namespace PlanetDiscover.Presentation
             padRoot.transform.position = padPos;
             padRoot.transform.rotation = Quaternion.Euler(0f, 35f, 0f);
 
-            PlayableShipVisualHelper.InstantiateFittedShip(
+            var shipWrapper = PlayableShipVisualHelper.InstantiateFittedShip(
                 active,
                 padRoot.transform,
                 targetRadius: active.HangarPadScaleMeters,
                 lockedHologram: false,
                 disableShadows: false,
                 createdMaterialsOut: _padShipMaterials);
+
+            Vfx.HangarIdleJetTurbineController.AttachToFittedShip(
+                shipWrapper,
+                active,
+                targetRadius: active.HangarPadScaleMeters,
+                hologramDim: false,
+                includePointLight: true,
+                includeParticles: true,
+                globalIntensity: 1.0f);
 
             _padCustomShipGo = padRoot;
         }
@@ -1243,7 +1428,10 @@ namespace PlanetDiscover.Presentation
             {
                 _worldPrompt.Hide(Time.unscaledDeltaTime);
                 if (DesktopInputRouter.WasCloseModalPressed())
+                {
+                    if (_shipEquipModal != null && _shipEquipModal.TryDismissEquipAlert()) return;
                     CloseShipEquipmentModal();
+                }
                 return;
             }
 

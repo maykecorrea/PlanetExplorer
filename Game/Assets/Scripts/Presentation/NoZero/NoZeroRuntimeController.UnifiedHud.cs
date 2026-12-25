@@ -205,7 +205,7 @@ namespace PlanetDiscover.Presentation.NoZero
             return ui.BuildHost(
                 _session,
                 CurrentNoZeroObjective(),
-                toggleMap: () => _minimap?.CycleMode(),
+                toggleMap: () => _minimap?.ToggleExpanded(),
                 quickSave: () => ActivateCheckpoint(
                     NoZeroIds.Checkpoint01Plaza,
                     $"Nó-Zero · {NoZeroWorldData.GetZoneDisplayName(CurrentZone)}",
@@ -213,6 +213,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
+                    if (_minimap != null && _minimap.CloseExpandedIfOpen()) return true;
                     if (_narrativeModalOpen) { CloseNarrativeModal(); return true; }
                     if (_saveSlotsModal != null && _saveSlotsModal.IsOpen) { _saveSlotsModal.Close(); return true; }
                     return false;

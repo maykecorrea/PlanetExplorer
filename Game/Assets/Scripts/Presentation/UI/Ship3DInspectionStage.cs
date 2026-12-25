@@ -17,21 +17,28 @@ namespace PlanetDiscover.Presentation.UI
         public const int StageTextureWidth = 1600;
         public const int StageTextureHeight = 760;
         public const float DefaultYawDegrees = -34f;
-        public const float DefaultPitchDegrees = 12f;
+        public const float DefaultPitchDegrees = 10f;
         public const float DefaultCamDistance = 5.15f;
         private const float MinCamDistance = 2.60f;
         private const float MaxCamDistance = 8.20f;
+        private const float TurntableY = -0.98f;
 
         private GameObject _stageRoot;
         private Camera _stageCam;
         private Transform _shipPivot;
+        private Transform _turntableRoot;
+        private Transform _outerCompassPivot;
         private GameObject _shipModel;
         private string _displayedShipId = "";
         private readonly List<Material> _shipRuntimeMats = new List<Material>();
+        private readonly List<Material> _stageRuntimeMats = new List<Material>();
+        private readonly List<LineRenderer> _turntableRings = new List<LineRenderer>();
+        private readonly List<Color> _turntableBaseColors = new List<Color>();
         private RenderTexture _renderTex;
         private Light _keyLight;
         private Light _rimLight;
         private Light _fillLight;
+        private Light _bounceLight;
         private readonly List<Light> _suppressedSceneLights = new List<Light>(8);
         private bool _stageLightsActive;
         private bool _savedFogEnabled;
@@ -40,12 +47,15 @@ namespace PlanetDiscover.Presentation.UI
         private float _pitchDegrees = DefaultPitchDegrees;
         private float _camDistance = DefaultCamDistance;
         private float _autoSpinSpeed = 12f;
+        private float _compassYaw;
         private float _equipPulseRemaining;
         private bool _stageVisible;
 
-        private const float EquipPulseDuration = 0.58f;
-        private const float BaseRimIntensity = 2.4f;
-        private static readonly Color BaseRimColor = new Color(0.24f, 0.88f, 1.00f);
+        private const float EquipPulseDuration = 0.62f;
+        private const float BaseRimIntensity = 3.6f;
+        private const float BaseBounceIntensity = 1.85f;
+        private static readonly Color BaseRimColor = new Color(0.20f, 0.88f, 1.00f);
+        private static readonly Color BaseBounceColor = new Color(0.18f, 0.88f, 1.00f);
         private static readonly Color PulseRimColor = new Color(1.00f, 0.82f, 0.28f);
 
         public RenderTexture StageTexture => _renderTex;
@@ -55,6 +65,8 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsStageVisible => _stageVisible;
         public float CurrentYawDegrees => _yawDegrees;
         public float CurrentPitchDegrees => _pitchDegrees;
+        public float CurrentZoomDistance => _camDistance;
+        public int CurrentZoomPercent => Mathf.RoundToInt((DefaultCamDistance / Mathf.Max(0.1f, _camDistance)) * 100f);
 
         public void EnsureBuilt()
         {
@@ -212,27 +224,56 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_stageVisible || _stageRoot == null) return;
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            float t = Time.unscaledTime;
             if (_autoSpinSpeed > 0f)
                 _yawDegrees += _autoSpinSpeed * dt;
             else
                 _autoSpinSpeed = Mathf.MoveTowards(_autoSpinSpeed, 8f, dt * 1.5f);
 
-            UpdateShipPose(Time.unscaledTime);
+            _compassYaw -= dt * 5.5f;
+            if (_outerCompassPivot != null)
+                _outerCompassPivot.localRotation = Quaternion.Euler(0f, _compassYaw, 0f);
 
+            UpdateShipPose(t);
+
+            float env = 0f;
             if (_equipPulseRemaining > 0f)
             {
                 _equipPulseRemaining = Mathf.Max(0f, _equipPulseRemaining - dt);
-                float env = Mathf.Sin((_equipPulseRemaining / EquipPulseDuration) * Mathf.PI);
+                env = Mathf.Sin((_equipPulseRemaining / EquipPulseDuration) * Mathf.PI);
                 if (_rimLight != null)
                 {
-                    _rimLight.intensity = BaseRimIntensity + env * 2.2f;
+                    _rimLight.intensity = BaseRimIntensity + env * 2.6f;
                     _rimLight.color = Color.Lerp(BaseRimColor, PulseRimColor, env * 0.85f);
                 }
-                if (_equipPulseRemaining <= 0f && _rimLight != null)
+                if (_bounceLight != null)
                 {
-                    _rimLight.intensity = BaseRimIntensity;
-                    _rimLight.color = BaseRimColor;
+                    _bounceLight.intensity = BaseBounceIntensity + env * 2.0f;
+                    _bounceLight.color = Color.Lerp(BaseBounceColor, PulseRimColor, env * 0.80f);
                 }
+                if (_turntableRoot != null)
+                {
+                    float s = 1f + env * 0.06f;
+                    _turntableRoot.localScale = new Vector3(s, 1f, s);
+                }
+                if (_equipPulseRemaining <= 0f)
+                {
+                    if (_rimLight != null) { _rimLight.intensity = BaseRimIntensity; _rimLight.color = BaseRimColor; }
+                    if (_bounceLight != null) { _bounceLight.intensity = BaseBounceIntensity; _bounceLight.color = BaseBounceColor; }
+                    if (_turntableRoot != null) _turntableRoot.localScale = Vector3.one;
+                }
+            }
+
+            float breathe = 0.86f + 0.14f * Mathf.Sin(t * 2.1f);
+            for (int i = 0; i < _turntableRings.Count; i++)
+            {
+                var ring = _turntableRings[i];
+                if (ring == null) continue;
+                Color baseCol = _turntableBaseColors[i];
+                Color c = env > 0f ? Color.Lerp(baseCol, PulseRimColor, env * 0.90f) : baseCol;
+                c.a = Mathf.Clamp01(c.a * (env > 0f ? (1f + env * 0.55f) : breathe));
+                ring.startColor = c;
+                ring.endColor = c;
             }
         }
 
@@ -356,29 +397,46 @@ namespace PlanetDiscover.Presentation.UI
                 disableShadows: true,
                 createdMaterialsOut: _shipRuntimeMats);
 
-            // Anel holográfico sutil sob a nave flutuando (enquadrado sem cortar na base)
-            var ringGo = new GameObject("ShipHoloPedestalRing");
-            ringGo.transform.SetParent(_stageRoot.transform, false);
-            ringGo.transform.localPosition = new Vector3(0f, -1.08f, 0f);
-            var lr = ringGo.AddComponent<LineRenderer>();
-            lr.useWorldSpace = false;
-            lr.loop = true;
-            lr.widthMultiplier = 0.032f;
-            lr.material = new Material(Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit"));
-            lr.startColor = new Color(0.22f, 0.88f, 1.00f, 0.72f);
-            lr.endColor = new Color(0.22f, 0.88f, 1.00f, 0.72f);
-            const int segs = 48;
-            lr.positionCount = segs;
-            for (int i = 0; i < segs; i++)
+            // Mesa holográfica giratória multicamada alinhada à doca seca 3D (bg_ship_drydock_bay.png)
+            _turntableRoot = new GameObject("ShipHoloTurntableRoot").transform;
+            _turntableRoot.SetParent(_stageRoot.transform, false);
+            _turntableRoot.localPosition = new Vector3(0f, TurntableY, 0f);
+            _turntableRings.Clear();
+            _turntableBaseColors.Clear();
+
+            _outerCompassPivot = new GameObject("OuterCompassPivot").transform;
+            _outerCompassPivot.SetParent(_turntableRoot, false);
+
+            var lineShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
+            AddHoloRing(_outerCompassPivot, "OuterCompassRing", 1.72f, 0.016f, 64, new Color(0.28f, 0.86f, 1.00f, 0.42f), lineShader);
+            AddHoloRing(_turntableRoot, "MidGlowHaloRing", 1.48f, 0.036f, 64, new Color(0.20f, 0.90f, 1.00f, 0.82f), lineShader);
+            AddHoloRing(_turntableRoot, "InnerPulseRing", 1.10f, 0.022f, 48, new Color(0.96f, 0.78f, 0.34f, 0.62f), lineShader);
+
+            // 8 traços radiais de bússola orbital (4 cardinais maiores + 4 diagonais)
+            for (int tIdx = 0; tIdx < 8; tIdx++)
             {
-                float a = (i / (float)segs) * Mathf.PI * 2f;
-                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * 1.52f, 0f, Mathf.Sin(a) * 1.52f));
+                bool cardinal = (tIdx % 2) == 0;
+                float a = (tIdx / 8f) * Mathf.PI * 2f;
+                float r0 = cardinal ? 1.50f : 1.62f;
+                float r1 = cardinal ? 1.90f : 1.80f;
+                Color tickCol = cardinal
+                    ? new Color(0.98f, 0.82f, 0.38f, 0.72f)
+                    : new Color(0.28f, 0.90f, 1.00f, 0.46f);
+                AddHoloSegment(
+                    _outerCompassPivot,
+                    "CompassTick_" + tIdx,
+                    new Vector3(Mathf.Cos(a) * r0, 0f, Mathf.Sin(a) * r0),
+                    new Vector3(Mathf.Cos(a) * r1, 0f, Mathf.Sin(a) * r1),
+                    cardinal ? 0.024f : 0.014f,
+                    tickCol,
+                    lineShader);
             }
 
-            // Iluminação 3 pontos espacial de estúdio (Key + Cyan Rim + Soft Fill)
-            _keyLight = AddStageLight("ShipKeyLight", new Vector3(3.2f, 4.2f, 4.0f), new Color(1.00f, 0.96f, 0.90f), 3.0f, 22f);
-            _rimLight = AddStageLight("ShipRimLight", new Vector3(-3.6f, 1.8f, -3.2f), BaseRimColor, BaseRimIntensity, 22f);
-            _fillLight = AddStageLight("ShipFillLight", new Vector3(0.5f, -2.5f, 3.5f), new Color(0.52f, 0.72f, 1.00f), 1.3f, 20f);
+            // Iluminação cinematográfica 4 pontos de estúdio (Warm Key + Electric Cyan Rim + Cool Indigo Fill + Drydock Bounce)
+            _keyLight = AddStageLight("ShipKeyLight", new Vector3(3.5f, 4.4f, 3.8f), new Color(1.00f, 0.94f, 0.84f), 3.4f, 24f);
+            _rimLight = AddStageLight("ShipRimLight", new Vector3(-3.8f, 2.0f, -3.2f), BaseRimColor, BaseRimIntensity, 24f);
+            _fillLight = AddStageLight("ShipFillLight", new Vector3(0.6f, -1.8f, 3.8f), new Color(0.36f, 0.56f, 0.98f), 0.95f, 22f);
+            _bounceLight = AddStageLight("ShipTurntableBounceLight", new Vector3(0f, -1.35f, 0f), BaseBounceColor, BaseBounceIntensity, 6.5f);
 
             var camGo = new GameObject("Ship3DStageCamera");
             camGo.transform.SetParent(_stageRoot.transform, false);
@@ -418,6 +476,59 @@ namespace PlanetDiscover.Presentation.UI
             l.range = range;
             l.shadows = LightShadows.None;
             return l;
+        }
+
+        private void AddHoloRing(Transform parent, string name, float radius, float width, int segs, Color col, Shader shader)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.loop = true;
+            lr.widthMultiplier = width;
+            lr.shadowCastingMode = ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            if (shader != null)
+            {
+                var mat = new Material(shader) { name = "Mat_" + name };
+                _stageRuntimeMats.Add(mat);
+                lr.sharedMaterial = mat;
+            }
+            lr.startColor = col;
+            lr.endColor = col;
+            lr.positionCount = segs;
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
+            }
+            _turntableRings.Add(lr);
+            _turntableBaseColors.Add(col);
+        }
+
+        private void AddHoloSegment(Transform parent, string name, Vector3 from, Vector3 to, float width, Color col, Shader shader)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = false;
+            lr.loop = false;
+            lr.widthMultiplier = width;
+            lr.shadowCastingMode = ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            if (shader != null)
+            {
+                var mat = new Material(shader) { name = "Mat_" + name };
+                _stageRuntimeMats.Add(mat);
+                lr.sharedMaterial = mat;
+            }
+            lr.startColor = col;
+            lr.endColor = col;
+            lr.positionCount = 2;
+            lr.SetPosition(0, from);
+            lr.SetPosition(1, to);
+            _turntableRings.Add(lr);
+            _turntableBaseColors.Add(col);
         }
 
         private static void FitShipModel(GameObject model, float targetRadius)
@@ -509,6 +620,15 @@ namespace PlanetDiscover.Presentation.UI
                 else DestroyImmediate(_shipRuntimeMats[i]);
             }
             _shipRuntimeMats.Clear();
+            for (int i = 0; i < _stageRuntimeMats.Count; i++)
+            {
+                if (_stageRuntimeMats[i] == null) continue;
+                if (Application.isPlaying) Destroy(_stageRuntimeMats[i]);
+                else DestroyImmediate(_stageRuntimeMats[i]);
+            }
+            _stageRuntimeMats.Clear();
+            _turntableRings.Clear();
+            _turntableBaseColors.Clear();
             if (_stageRoot != null)
             {
                 if (Application.isPlaying) Destroy(_stageRoot);

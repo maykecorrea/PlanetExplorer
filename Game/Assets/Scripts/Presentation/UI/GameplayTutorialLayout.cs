@@ -37,15 +37,41 @@ namespace PlanetDiscover.Presentation.UI
         public const float SkillDockHeight = InventorySidebarLayout.SkillBarHeight + 24f;
         public const float SkillDockBottom = InventorySidebarLayout.SkillBarBottom;
 
-        // HUD Aion (quando presente): minimapa e cartão "Crônicas de ANU" à direita
-        public const float MinimapWidth = InventorySidebarLayout.MinimapWidth;
-        public const float MinimapHeight = InventorySidebarLayout.MinimapHeight;
-        public const float MinimapRightMargin = InventorySidebarLayout.MinimapRightMargin;
-        public const float MinimapTopOffset = InventorySidebarLayout.MinimapTopOffset;
-        public const float QuestTrackerWidth = InventorySidebarLayout.QuestCardWidth;
-        public const float QuestTrackerHeight = 160f;
-        public const float QuestTrackerRight = 12f;
-        public const float QuestTrackerTop = InventorySidebarLayout.QuestCardTopOffset;
+        // HUD Aion (quando presente): minimapa e cartão "Crônicas de ANU" à direita (sincronizado com HudRightRailStyle)
+        public const float MinimapWidth = HudRightRailStyle.MinimapWidth;
+        public const float MinimapHeight = HudRightRailStyle.MinimapHeight;
+        public const float MinimapRightMargin = HudRightRailStyle.RightMargin;
+        public const float MinimapTopOffset = HudRightRailStyle.MinimapTop;
+        public const float QuestTrackerWidth = HudRightRailStyle.QuestRailWidth;
+        public const float QuestTrackerHeight = HudRightRailStyle.QuestRailMaxHeight;
+        public const float QuestTrackerRight = HudRightRailStyle.RightMargin;
+        public const float QuestTrackerTop = HudRightRailStyle.QuestRailTop;
+
+        // Retângulos exatos (top-down UI Toolkit) dos blocos reais do Dock Unificado Galáctico
+        public static UnityEngine.Rect BottomSkillsRowRect(float w, float h)
+        {
+            // CompactSceneVitalsAndClassBarHud: prateleira 584×74 + 8 slots (-242..+242) + medalhão AUTO ATAQUE (-334, Ø74)
+            return new UnityEngine.Rect(w * 0.5f - 376f, h - 88f, 668f, 80f);
+        }
+
+        public static UnityEngine.Rect UnifiedPotionDockRect(float w, float h)
+        {
+            // CompactSceneVitalsAndClassBarHud.UnifiedPotionHost: R/T/G | ◆ | V/F4/I (-222..+222, 54×54, bottom=88, height=60)
+            return new UnityEngine.Rect(w * 0.5f - 256f, h - 148f, 512f, 60f);
+        }
+
+        public static UnityEngine.Rect InteractPromptZoneRect(float w, float h)
+        {
+            // Acima das barras líquidas de HP/MP e do losango central (top ≈ h - 201)
+            return new UnityEngine.Rect(w * 0.5f - 190f, h - 294f, 380f, 76f);
+        }
+
+        public static UnityEngine.Rect MinimapAndQuestRailRect(float w, float rightInset)
+        {
+            var mini = HudRightRailStyle.MinimapRect(w, rightInset);
+            float totalH = (HudRightRailStyle.QuestRailTop + HudRightRailStyle.QuestRailMaxHeight) - mini.Top;
+            return new UnityEngine.Rect(mini.Left, mini.Top, mini.Width, totalH);
+        }
 
         public struct Rect
         {

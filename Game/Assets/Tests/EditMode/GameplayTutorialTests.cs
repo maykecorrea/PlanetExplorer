@@ -185,9 +185,14 @@ namespace PlanetDiscover.Tests.EditMode
             CollectionAssert.Contains(potion.Keycaps, "T");
             CollectionAssert.Contains(potion.Keycaps, "G");
             CollectionAssert.Contains(potion.Keycaps, "V");
+            CollectionAssert.Contains(potion.Keycaps, "F4");
+            CollectionAssert.Contains(potion.Keycaps, "I");
+            CollectionAssert.DoesNotContain(potion.Keycaps, "F6", "F6 abre o Clã, não Itens/Poções.");
             CollectionAssert.DoesNotContain(potion.Keycaps, "2");
             StringAssert.Contains("R", potion.Body);
+            StringAssert.Contains("F4", potion.Body);
             StringAssert.Contains("Uso Rápido", potion.Body);
+            StringAssert.DoesNotContain("barra lateral", potion.Body.ToLowerInvariant());
 
             var interact = GameplayTutorialCopy.Get(GameplayTutorialStep.Interact);
             CollectionAssert.Contains(interact.Keycaps, "F");
@@ -209,6 +214,8 @@ namespace PlanetDiscover.Tests.EditMode
             CollectionAssert.Contains(inv.Keycaps, "C");
             CollectionAssert.Contains(inv.Keycaps, "O");
             CollectionAssert.Contains(inv.Keycaps, "K");
+            CollectionAssert.Contains(inv.Keycaps, "P");
+            CollectionAssert.Contains(inv.Keycaps, "F6");
 
             var save = GameplayTutorialCopy.Get(GameplayTutorialStep.Save);
             CollectionAssert.Contains(save.Keycaps, "F5");
@@ -216,19 +223,21 @@ namespace PlanetDiscover.Tests.EditMode
             var cam = GameplayTutorialCopy.Get(GameplayTutorialStep.Camera);
             CollectionAssert.Contains(cam.Keycaps, "Q");
             CollectionAssert.Contains(cam.Keycaps, "E");
+            CollectionAssert.Contains(cam.Keycaps, "Ctrl + mouse");
             CollectionAssert.Contains(cam.Keycaps, "Botão Dir. + arrastar");
 
             // Zoom, inclinação e reset da câmera (t666u): teclas reais, nada inventado.
             var camView = GameplayTutorialCopy.Get(GameplayTutorialStep.CameraView);
             CollectionAssert.Contains(camView.Keycaps, "Roda do mouse");
+            CollectionAssert.Contains(camView.Keycaps, "Ctrl + mouse");
             CollectionAssert.Contains(camView.Keycaps, "Home");
             CollectionAssert.Contains(camView.GamepadCaps, "R3");
             StringAssert.Contains("Home", camView.Body);
             StringAssert.Contains("inclinar", camView.Body);
 
             var sprint = GameplayTutorialCopy.Get(GameplayTutorialStep.Sprint);
-            CollectionAssert.Contains(sprint.Keycaps, "Ctrl");
             CollectionAssert.Contains(sprint.Keycaps, "Shift");
+            CollectionAssert.Contains(sprint.Keycaps, "Alt");
 
             var mapMenus = GameplayTutorialCopy.Get(GameplayTutorialStep.MapMenus);
             foreach (var k in new[] { "M", "N", "J", "B", "Y", "Esc" })
@@ -267,6 +276,7 @@ namespace PlanetDiscover.Tests.EditMode
             CollectionAssert.Contains(potionRow.KeyboardCaps, "T");
             CollectionAssert.Contains(potionRow.KeyboardCaps, "G");
             CollectionAssert.Contains(potionRow.KeyboardCaps, "V");
+            CollectionAssert.Contains(potionRow.KeyboardCaps, "F4");
             CollectionAssert.DoesNotContain(potionRow.KeyboardCaps, "H", "H é a detonação de minas no voo espacial, não um 5º slot de poção.");
             CollectionAssert.DoesNotContain(potionRow.KeyboardCaps, "2");
             CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Correr").KeyboardCaps, "Shift");
@@ -276,6 +286,21 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(GameplayTutorialCopy.GroupMovement, GameplayTutorialCopy.GroupTitle(TutorialSummaryGroup.Movement));
             Assert.AreEqual(GameplayTutorialCopy.GroupCombat, GameplayTutorialCopy.GroupTitle(TutorialSummaryGroup.Combat));
             Assert.AreEqual(GameplayTutorialCopy.GroupInterface, GameplayTutorialCopy.GroupTitle(TutorialSummaryGroup.Interface));
+
+            // Verifica que cada um dos 11 passos possui spotlight correto (Poções no dock unificado, Salvar sem minimapa falso) e fala única da SYRAA.
+            Assert.IsTrue(GameplayTutorialOverlay.TryResolveStepSpotlight(GameplayTutorialStep.Potion, 1920f, 1080f, 0f, out Rect potSpot, out _));
+            Assert.Less(potSpot.center.x, 1200f, "Poções ficam no dock central unificado, nunca na lateral direita.");
+            Assert.Greater(potSpot.center.x, 720f, "Poções ficam no dock central unificado.");
+            Assert.IsFalse(GameplayTutorialOverlay.TryResolveStepSpotlight(GameplayTutorialStep.Save, 1920f, 1080f, 0f, out _, out _),
+                "Passo Salvar (F5) não deve apontar erroneamente para o minimapa.");
+            var syraaLines = new System.Collections.Generic.HashSet<string>();
+            for (int si = 0; si < GameplayTutorialFlow.InteractiveStepCount; si++)
+            {
+                var line = AnuAiGuideTutorialCatalog.GetCompanionLine(AnuAiCompanionTutorialId.Gameplay, si, PlanetDiscover.Core.GameLanguage.BR);
+                Assert.AreNotEqual("syraa_gp_summary", line.AudioId, $"Passo {si} não deve exibir a fala de resumo.");
+                Assert.IsTrue(syraaLines.Add(line.SpokenLine), $"Fala duplicada da SYRAA no passo {si}.");
+            }
+            Assert.AreEqual("syraa_gp_summary", AnuAiGuideTutorialCatalog.GetCompanionLine(AnuAiCompanionTutorialId.Gameplay, 11, PlanetDiscover.Core.GameLanguage.BR).AudioId);
         }
 
         [Test]

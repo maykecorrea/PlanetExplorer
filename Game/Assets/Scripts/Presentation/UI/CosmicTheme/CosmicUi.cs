@@ -412,11 +412,14 @@ namespace PlanetDiscover.Presentation.UI
             if (lbl == null)
             {
                 lbl = new Label { name = "pd_btn_png_label", pickingMode = PickingMode.Ignore };
+                lbl.AddToClassList("pd-btn-png-label");
                 lbl.style.marginTop = lbl.style.marginBottom = lbl.style.marginLeft = lbl.style.marginRight = 0;
                 lbl.style.paddingTop = lbl.style.paddingBottom = lbl.style.paddingLeft = lbl.style.paddingRight = 0;
                 lbl.style.unityTextAlign = TextAnchor.MiddleCenter;
                 btn.Add(lbl);
             }
+            if (btn.ClassListContains("pd-settings-styled"))
+                lbl.AddToClassList("pd-settings-styled");
             lbl.text = labelText ?? "";
         }
 

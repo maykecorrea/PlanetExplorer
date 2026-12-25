@@ -5,7 +5,7 @@ using PlanetDiscover.Core.Combat;
 namespace PlanetDiscover.Core.Items
 {
     /// <summary>
-    /// Relatório de um passo de atualização do Sistema de Fome e Sede (herói + personagens secundários).
+    /// Relatório de um passo de atualização do Sistema de Fome e Sede (somente o personagem principal/líder).
     /// </summary>
     public sealed class SurvivalTickReport
     {
@@ -18,14 +18,18 @@ namespace PlanetDiscover.Core.Items
     }
 
     /// <summary>
-    /// Motor puro (zero UnityEngine) do Sistema de Sobrevivência: Fome e Sede para o Personagem Principal
-    /// e todos os Personagens Secundários do esquadrão, sincronizado ao Relógio do Sol Central Cósmico.
+    /// Motor puro (zero UnityEngine) do Sistema de Sobrevivência: Fome e Sede exclusivamente para o
+    /// personagem principal controlado pelo jogador (índice 0 do esquadrão), sincronizado ao Relógio
+    /// do Sol Central Cósmico e pausado enquanto a tripulação está dentro da Nave-Mãe.
     ///
     /// Regras oficiais:
-    /// - Fome e Sede vão de 0 a 100 (100 = satisfeito/hidratado; 0 = faminto/desidratado).
-    /// - Drenam gradualmente conforme as horas cósmicas passam (e de forma moderada durante 12h de sono).
-    /// - Se um personagem ficar sem comer E sem beber (Fome == 0 e Sede == 0), ele morre.
-    /// - Se o personagem principal (ou todo o esquadrão) morrer de Fome e Sede -> GAME OVER,
+    /// - Apenas o líder/personagem do jogador (PlayerSquad[0]) sente Fome e Sede (0 a 100).
+    /// - Companheiros da party (índices >= 1) e reservas permanecem sempre saciados (100/100) e nunca
+    ///   sofrem dreno, alertas, penalidade de desidratação ou morte por inanição/desidratação.
+    /// - Dentro da Nave-Mãe (IsInsideMotherShip == true), Fome e Sede não drenam nem para o herói.
+    /// - Ao trocar de personagem controlado ([TAB]), Fome/Sede/Escudo de Hidratação acompanham o
+    ///   slot ativo para evitar reset indevido ou companheiro faminto fora de tela.
+    /// - Se o personagem principal ficar sem comer E sem beber (Fome == 0 e Sede == 0) -> GAME OVER,
     ///   retornando automaticamente ao último Checkpoint.
     /// </summary>
     public static class SurvivalNeedsSystem
@@ -77,25 +81,98 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Garante que, após um Game Over com retorno ao último Checkpoint, o esquadrão não volte
-        /// preso em um loop instantâneo de morte por fome/sede.
+        /// Mantém um companheiro da party/reserva totalmente saciado e livre de Fome/Sede.
+        /// </summary>
+        public static void KeepCompanionSatiated(CombatUnitState unit)
+        {
+            if (unit == null) return;
+            unit.Hunger = MaxNeed;
+            unit.Thirst = MaxNeed;
+            unit.DiedFromStarvationOrDehydration = false;
+            unit.SurvivalNeedsInitialized = true;
+        }
+
+        /// <summary>
+        /// Inicializa Fome/Sede no líder (índice 0) e mantém todos os demais membros da party
+        /// e reservas permanentemente saciados (sem Fome/Sede).
+        /// </summary>
+        public static void EnsureSquadCompanionsSatiated(
+            IList<CombatUnitState> playerSquad,
+            IEnumerable<CombatUnitState> reserveSquad = null)
+        {
+            if (playerSquad != null)
+            {
+                for (int i = 0; i < playerSquad.Count; i++)
+                {
+                    var u = playerSquad[i];
+                    if (u == null) continue;
+                    if (i == 0) EnsureInitialized(u);
+                    else KeepCompanionSatiated(u);
+                }
+            }
+            if (reserveSquad != null)
+            {
+                foreach (var r in reserveSquad)
+                    KeepCompanionSatiated(r);
+            }
+        }
+
+        /// <summary>
+        /// Transfere Fome, Sede e Escudo de Hidratação do líder anterior para o novo líder ao trocar
+        /// personagem controlado ([TAB]), mantendo o antigo líder (agora companheiro) saciado em 100/100.
+        /// </summary>
+        public static void TransferLeaderNeedsOnSwap(CombatUnitState previousLeader, CombatUnitState newLeader)
+        {
+            if (previousLeader == null || newLeader == null || ReferenceEquals(previousLeader, newLeader))
+                return;
+
+            EnsureInitialized(previousLeader);
+            EnsureInitialized(newLeader);
+
+            newLeader.Hunger = ClampNeed(previousLeader.Hunger);
+            newLeader.Thirst = ClampNeed(previousLeader.Thirst);
+            newLeader.HydrationShieldHours = previousLeader.HydrationShieldHours;
+            newLeader.HydrationDrainReduction = previousLeader.HydrationDrainReduction;
+            newLeader.HydrationSourceName = previousLeader.HydrationSourceName ?? "";
+            newLeader.DiedFromStarvationOrDehydration = false;
+            newLeader.SurvivalNeedsInitialized = true;
+
+            KeepCompanionSatiated(previousLeader);
+            previousLeader.HydrationShieldHours = 0f;
+            previousLeader.HydrationDrainReduction = 0f;
+            previousLeader.HydrationSourceName = "";
+        }
+
+        /// <summary>
+        /// Garante que, após um Game Over com retorno ao último Checkpoint, o líder não volte
+        /// preso em um loop instantâneo de morte por fome/sede e mantém companheiros em 100/100.
         /// </summary>
         public static void EnsurePostRewindSafeMinimum(IEnumerable<CombatUnitState> units)
         {
             if (units == null) return;
+            int idx = 0;
             foreach (var u in units)
             {
-                if (u == null) continue;
-                EnsureInitialized(u);
-                if (u.Hunger < PostRewindSafeMinimum) u.Hunger = PostRewindSafeMinimum;
-                if (u.Thirst < PostRewindSafeMinimum) u.Thirst = PostRewindSafeMinimum;
-                u.DiedFromStarvationOrDehydration = false;
+                if (u == null) { idx++; continue; }
+                if (idx == 0)
+                {
+                    EnsureInitialized(u);
+                    if (u.Hunger < PostRewindSafeMinimum) u.Hunger = PostRewindSafeMinimum;
+                    if (u.Thirst < PostRewindSafeMinimum) u.Thirst = PostRewindSafeMinimum;
+                    u.DiedFromStarvationOrDehydration = false;
+                }
+                else
+                {
+                    KeepCompanionSatiated(u);
+                }
+                idx++;
             }
         }
 
         /// <summary>
         /// Aplica o desgaste de Fome e Sede correspondente às horas cósmicas decorridas no Sol Central
-        /// para o Herói Principal (índice 0) e todos os Personagens Secundários (índices >= 1).
+        /// EXCLUSIVAMENTE para o personagem principal/líder (índice 0). Companheiros (índices >= 1) são
+        /// sempre mantidos em 100/100 sem alertas nem morte por Fome/Sede.
         /// </summary>
         public static SurvivalTickReport ApplyCosmicHoursDrain(
             IList<CombatUnitState> squad,
@@ -103,88 +180,74 @@ namespace PlanetDiscover.Core.Items
             bool isSleeping = false)
         {
             var report = new SurvivalTickReport();
-            if (squad == null || squad.Count == 0 || cosmicHoursElapsed <= 0f)
+            if (squad == null || squad.Count == 0)
                 return report;
+
+            for (int i = 1; i < squad.Count; i++)
+                KeepCompanionSatiated(squad[i]);
+
+            if (cosmicHoursElapsed <= 0f)
+                return report;
+
+            var hero = squad[0];
+            if (hero == null)
+                return report;
+            EnsureInitialized(hero);
+
+            if (!hero.IsAlive)
+            {
+                if (hero.DiedFromStarvationOrDehydration)
+                {
+                    string deadHeroName = hero.DisplayNameWithStars;
+                    report.TriggerGameOver = true;
+                    report.GameOverReason = $"GAME OVER — {deadHeroName} morreu de Fome e Sede! Retornando ao último Checkpoint...";
+                }
+                return report;
+            }
 
             float mult = isSleeping ? SleepDrainMultiplier : 1.0f;
             float baseHungerDrain = HungerDrainPerCosmicHour * cosmicHoursElapsed * mult;
             float baseThirstDrain = ThirstDrainPerCosmicHour * cosmicHoursElapsed * mult;
 
-            int aliveUnits = 0;
-            bool leaderDiedNow = false;
-            bool leaderAlreadyDeadFromSurvival = false;
+            float prevHunger = hero.Hunger;
+            float prevThirst = hero.Thirst;
 
-            for (int i = 0; i < squad.Count; i++)
+            float hDrain = baseHungerDrain * (prevThirst <= 0.01f ? ExhaustionCrossMultiplier : 1f);
+            float hydrationShieldMult = DrinkAndHydrationSystem.ComputeEffectiveThirstDrainMultiplier(hero);
+            float tDrain = baseThirstDrain * hydrationShieldMult * (prevHunger <= 0.01f ? ExhaustionCrossMultiplier : 1f);
+
+            hero.Hunger = ClampNeed(hero.Hunger - hDrain);
+            hero.Thirst = ClampNeed(hero.Thirst - tDrain);
+            DrinkAndHydrationSystem.TickHydrationShield(hero, cosmicHoursElapsed);
+
+            if (Math.Abs(hero.Hunger - prevHunger) > 0.0001f || Math.Abs(hero.Thirst - prevThirst) > 0.0001f)
+                report.AnyChanged = true;
+
+            // Avisos de limiar (25% e 10%) apenas para o personagem principal
+            if (prevHunger > LowWarningThreshold && hero.Hunger <= LowWarningThreshold)
+                report.WarningMessages.Add($"{hero.DisplayNameWithStars} está com Fome ({hero.Hunger:0}%)! Alimente-se logo.");
+            else if (prevHunger > CriticalWarningThreshold && hero.Hunger <= CriticalWarningThreshold)
+                report.WarningMessages.Add($"FOME CRÍTICA em {hero.DisplayNameWithStars} ({hero.Hunger:0}%)!");
+
+            if (prevThirst > LowWarningThreshold && hero.Thirst <= LowWarningThreshold)
+                report.WarningMessages.Add($"{hero.DisplayNameWithStars} está com Sede ({hero.Thirst:0}%)! Beba água logo.");
+            else if (prevThirst > CriticalWarningThreshold && hero.Thirst <= CriticalWarningThreshold)
+                report.WarningMessages.Add($"SEDE CRÍTICA em {hero.DisplayNameWithStars} ({hero.Thirst:0}%)!");
+
+            // Regra oficial: ficou sem comer E sem beber (Fome == 0 e Sede == 0) -> MORRE e GAME OVER!
+            if (hero.Hunger <= 0.01f && hero.Thirst <= 0.01f)
             {
-                var u = squad[i];
-                if (u == null) continue;
-                EnsureInitialized(u);
+                hero.Hunger = 0f;
+                hero.Thirst = 0f;
+                hero.HydrationShieldHours = 0f;
+                hero.HydrationDrainReduction = 0f;
+                hero.HydrationSourceName = "";
+                hero.CurrentHp = 0;
+                hero.IsDowned = true;
+                hero.DiedFromStarvationOrDehydration = true;
+                report.AnyChanged = true;
 
-                bool isLeader = i == 0;
-                if (!u.IsAlive)
-                {
-                    if (isLeader && u.DiedFromStarvationOrDehydration)
-                        leaderAlreadyDeadFromSurvival = true;
-                    continue;
-                }
-
-                float prevHunger = u.Hunger;
-                float prevThirst = u.Thirst;
-
-                float hDrain = baseHungerDrain * (prevThirst <= 0.01f ? ExhaustionCrossMultiplier : 1f);
-                float hydrationShieldMult = DrinkAndHydrationSystem.ComputeEffectiveThirstDrainMultiplier(u);
-                float tDrain = baseThirstDrain * hydrationShieldMult * (prevHunger <= 0.01f ? ExhaustionCrossMultiplier : 1f);
-
-                u.Hunger = ClampNeed(u.Hunger - hDrain);
-                u.Thirst = ClampNeed(u.Thirst - tDrain);
-                DrinkAndHydrationSystem.TickHydrationShield(u, cosmicHoursElapsed);
-
-                if (Math.Abs(u.Hunger - prevHunger) > 0.0001f || Math.Abs(u.Thirst - prevThirst) > 0.0001f)
-                    report.AnyChanged = true;
-
-                // Avisos de limiar (25% e 10%)
-                if (prevHunger > LowWarningThreshold && u.Hunger <= LowWarningThreshold)
-                    report.WarningMessages.Add($"{u.DisplayNameWithStars} está com Fome ({u.Hunger:0}%)! Alimente-se logo.");
-                else if (prevHunger > CriticalWarningThreshold && u.Hunger <= CriticalWarningThreshold)
-                    report.WarningMessages.Add($"FOME CRÍTICA em {u.DisplayNameWithStars} ({u.Hunger:0}%)!");
-
-                if (prevThirst > LowWarningThreshold && u.Thirst <= LowWarningThreshold)
-                    report.WarningMessages.Add($"{u.DisplayNameWithStars} está com Sede ({u.Thirst:0}%)! Beba água logo.");
-                else if (prevThirst > CriticalWarningThreshold && u.Thirst <= CriticalWarningThreshold)
-                    report.WarningMessages.Add($"SEDE CRÍTICA em {u.DisplayNameWithStars} ({u.Thirst:0}%)!");
-
-                // Regra oficial: ficou sem comer E sem beber (Fome == 0 e Sede == 0) -> MORRE!
-                if (u.Hunger <= 0.01f && u.Thirst <= 0.01f)
-                {
-                    u.Hunger = 0f;
-                    u.Thirst = 0f;
-                    u.HydrationShieldHours = 0f;
-                    u.HydrationDrainReduction = 0f;
-                    u.HydrationSourceName = "";
-                    u.CurrentHp = 0;
-                    u.IsDowned = true;
-                    u.DiedFromStarvationOrDehydration = true;
-                    report.AnyChanged = true;
-
-                    if (isLeader)
-                    {
-                        leaderDiedNow = true;
-                    }
-                    else
-                    {
-                        report.SecondaryDeathUnitIds.Add(u.UnitId ?? string.Empty);
-                        report.SecondaryDeathMessages.Add($"{u.DisplayNameWithStars} morreu de Fome e Sede!");
-                    }
-                }
-                else
-                {
-                    aliveUnits++;
-                }
-            }
-
-            if (leaderDiedNow || (aliveUnits == 0 && (report.SecondaryDeathUnitIds.Count > 0 || leaderAlreadyDeadFromSurvival)))
-            {
-                string heroName = squad[0] != null ? squad[0].DisplayNameWithStars : "Herói";
+                string heroName = hero.DisplayNameWithStars;
                 report.TriggerGameOver = true;
                 report.GameOverReason = $"GAME OVER — {heroName} morreu de Fome e Sede! Retornando ao último Checkpoint...";
             }

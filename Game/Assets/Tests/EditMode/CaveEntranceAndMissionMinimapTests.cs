@@ -120,6 +120,28 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("Socket_Pillar_NE", p);
             Assert.AreEqual("4 PILARES", lbl);
 
+            // Ativar cada pilar avança o objetivo e o pino do minimapa para o próximo pilar (SE -> NW -> SW)
+            Assert.AreEqual(PillarChoiceOutcome.PillarSet, KharDunPillarPuzzle.Choose(progB, 0, CavernPillarSymbol.ArcC));
+            Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
+                KharDunSceneKind.CenarioB_CavernaDos4Pilares, progB, null, out p, out _, out lbl));
+            Assert.AreEqual("Socket_Pillar_SE", p);
+            Assert.AreEqual("PILAR SE (2/4)", lbl);
+            StringAssert.Contains("2º Sudeste (SE)", progB.ActiveObjectiveText);
+
+            Assert.AreEqual(PillarChoiceOutcome.PillarSet, KharDunPillarPuzzle.Choose(progB, 1, CavernPillarSymbol.DiamondPrism));
+            Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
+                KharDunSceneKind.CenarioB_CavernaDos4Pilares, progB, null, out p, out _, out lbl));
+            Assert.AreEqual("Socket_Pillar_NW", p);
+            Assert.AreEqual("PILAR NW (3/4)", lbl);
+            StringAssert.Contains("3º Noroeste (NW)", progB.ActiveObjectiveText);
+
+            Assert.AreEqual(PillarChoiceOutcome.PillarSet, KharDunPillarPuzzle.Choose(progB, 2, CavernPillarSymbol.DestinyArrow));
+            Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
+                KharDunSceneKind.CenarioB_CavernaDos4Pilares, progB, null, out p, out _, out lbl));
+            Assert.AreEqual("Socket_Pillar_SW", p);
+            Assert.AreEqual("PILAR SW (4/4)", lbl);
+            StringAssert.Contains("4º Sudoeste (SW)", progB.ActiveObjectiveText);
+
             progB.CenarioBCrystalBridgeMaterialized = true;
             Assert.IsTrue(KharDunMinimapSceneSource.TryResolveMissionTarget(
                 KharDunSceneKind.CenarioB_CavernaDos4Pilares, progB, null, out p, out _, out lbl));

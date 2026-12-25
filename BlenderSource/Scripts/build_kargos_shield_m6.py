@@ -587,6 +587,18 @@ def main() -> None:
 
     shield = build_tower_shield_body(mat_steel, mat_brass, mat_magma, mat_leather)
 
+    # Renderiza QA antes da conversão de eixos de exportação
+    render_qa_preview(shield)
+
+    # Alinha ao padrão canônico dos 84 FBXs de Weapons (Blender: posY=frente, negY=alças;
+    # vértices em Y-up com altura=+Y e frente=-Z; nó com rotação +90°X para importação direta na Unity).
+    rot_z_180 = Matrix.Rotation(math.pi, 4, 'Z')
+    rot_x_neg90 = Matrix.Rotation(-math.pi * 0.5, 4, 'X')
+    shield.data.transform(rot_x_neg90 @ rot_z_180)
+    shield.data.update()
+    shield.rotation_mode = 'XYZ'
+    shield.rotation_euler = (math.pi * 0.5, 0.0, 0.0)
+
     OUT_FBX.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action='DESELECT')
     shield.select_set(True)
@@ -595,6 +607,10 @@ def main() -> None:
         filepath=str(OUT_FBX),
         use_selection=True,
         object_types={'MESH'},
+        use_space_transform=True,
+        bake_space_transform=False,
+        axis_forward='-Z',
+        axis_up='Y',
         apply_unit_scale=True,
         apply_scale_options='FBX_SCALE_ALL',
         use_mesh_modifiers=True,
@@ -603,8 +619,6 @@ def main() -> None:
     )
     write_meta_if_needed()
     print(f"[KARGOS_SHIELD] Exported {OUT_FBX} ({OUT_FBX.stat().st_size:,} bytes) + {OUT_META.name}")
-
-    render_qa_preview(shield)
 
 
 if __name__ == "__main__":

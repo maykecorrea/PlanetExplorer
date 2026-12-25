@@ -117,28 +117,28 @@
     transition-timing-function: ease-out;
 }
 
-/* Camada 4: "O mundo vira luz" — clarão branco-ciano-dourado de travessia do horizonte */
+/* Camada 4: "O mundo vira luz" — clarão branco-ciano-dourado curto e nítido (zero sopa branca) */
 .wormhole-light-flash {
     position: absolute;
     left: 0;
     right: 0;
     top: 0;
     bottom: 0;
-    background-color: rgba(232, 248, 255, 0.96);
+    background-color: rgba(214, 246, 255, 0.72);
     opacity: 0;
 }
 
-/* Camada 5: Banner Sci-Fi AAA de Telemetria da Dobra / Buraco de Minhoca */
+/* Camada 5: Banner Sci-Fi AAA de Telemetria da Dobra — posicionado acima dos vitais inferiores (zero sobreposição ao cabeçalho do Ato I!) */
 .wormhole-banner-wrap {
     position: absolute;
-    top: 66px;
+    bottom: 132px;
     left: 0;
     right: 0;
     align-items: center;
     opacity: 0;
-    translate: 0 -16px;
+    translate: 0 16px;
     transition-property: opacity, translate;
-    transition-duration: 0.30s;
+    transition-duration: 0.28s;
     transition-timing-function: ease-out;
 }
 

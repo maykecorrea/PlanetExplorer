@@ -156,6 +156,7 @@ namespace PlanetDiscover.Presentation
 
         private sealed class EnemyOverheadBarSlot
         {
+            public PlanetDiscover.Presentation.UI.StyledEnemyOverheadBar Styled;
             public GameObject Root;
             public Image Bg;
             public Outline Border;
@@ -167,6 +168,14 @@ namespace PlanetDiscover.Presentation
 
         private Canvas _canvas;
         private readonly List<EnemyOverheadBarSlot> _barPool = new List<EnemyOverheadBarSlot>();
+        private readonly List<WorldEnemy> _overheadEnemyScratch = new List<WorldEnemy>(16);
+        private readonly List<PlanetDiscover.Presentation.UI.EnemyOverheadLayoutItem> _overheadLayoutScratch =
+            new List<PlanetDiscover.Presentation.UI.EnemyOverheadLayoutItem>(16);
+        private readonly List<bool> _overheadShowNameScratch = new List<bool>(16);
+        private readonly List<bool> _overheadInCombatScratch = new List<bool>(16);
+        private readonly List<bool> _overheadHoveredScratch = new List<bool>(16);
+        private readonly List<PlanetDiscover.Presentation.UI.EnemyBarRank> _overheadRankScratch =
+            new List<PlanetDiscover.Presentation.UI.EnemyBarRank>(16);
         private CombatTargetHeaderHud _targetHeader;
         private WorldEnemy _headerShownEnemy;
         private Image _bossBarFill;
@@ -407,6 +416,8 @@ namespace PlanetDiscover.Presentation
 
                 KharDunCrabCreatureAnimator crab = null;
                 KharDunLavaWolfAnimator wolf = null;
+                KharDunCustomMonsterAnimator customAnim = null;
+                MonsterCombatProfile customProfile = null;
                 bool isCrystalBeetleAlpha = KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(n)
                                             || KharDunCrabRules.IsCrystalBeetleAlphaSocketOrSpecies(species);
                 bool isCrystalBeetleBrood = !isCrystalBeetleAlpha
@@ -416,13 +427,23 @@ namespace PlanetDiscover.Presentation
                                        || isCrystalBeetleBrood
                                        || KharDunCrabRules.IsCrystalBeetleName(visual.name)
                                        || KharDunCrabRules.IsCrystalBeetleName(species);
-                bool isCrystalScorpion = !isCrystalBeetle
+                bool hasCustomProfile = !isCrystalBeetle
+                                        && (MonsterSkillCatalog.TryGetProfile(suggestedAsset, out customProfile)
+                                            || MonsterSkillCatalog.TryGetProfile(species, out customProfile)
+                                            || MonsterSkillCatalog.TryGetProfile(visual.name, out customProfile));
+                bool isCrystalScorpion = !isCrystalBeetle && !hasCustomProfile
                                          && (KharDunCrabRules.IsCrystalScorpionName(visual.name)
                                              || KharDunCrabRules.IsCrystalScorpionName(species)
                                              || KharDunCrabRules.IsCrystalScorpionName(suggestedAsset));
-                bool isScarabGeneral = !isCrystalBeetle && !isCrystalScorpion && (KharDunCrabRules.IsScarabGeneralName(visual.name) || KharDunCrabRules.IsScarabGeneralName(species));
-                bool isCommonCrab = !isCrystalBeetle && !isCrystalScorpion && !isScarabGeneral && KharDunCrabRules.IsCommonCrabName(visual.name);
-                if (isCrystalBeetle)
+                bool isScarabGeneral = !isCrystalBeetle && !hasCustomProfile && !isCrystalScorpion && (KharDunCrabRules.IsScarabGeneralName(visual.name) || KharDunCrabRules.IsScarabGeneralName(species));
+                bool isCommonCrab = !isCrystalBeetle && !hasCustomProfile && !isCrystalScorpion && !isScarabGeneral && KharDunCrabRules.IsCommonCrabName(visual.name);
+                if (hasCustomProfile && customProfile != null)
+                {
+                    KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, customProfile.ModelResourcePath);
+                    customAnim = KharDunCustomMonsterAnimator.Attach(visual, customProfile);
+                    if (customAnim != null) { visual = customAnim.transform; used.Add(visual); }
+                }
+                else if (isCrystalBeetle)
                 {
                     string beetleResPath = "Models/KharDun/" + KharDunCrabRules.CrystalBeetleAssetId;
                     KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, beetleResPath);
@@ -450,7 +471,7 @@ namespace PlanetDiscover.Presentation
                     if (crab != null) { visual = crab.transform; used.Add(visual); }
                 }
 
-                bool isLavaWolf = !isCrystalBeetle && !isCrystalScorpion && !isCommonCrab && !isScarabGeneral && (KharDunLavaWolfRules.IsLavaWolfName(visual.name) || KharDunLavaWolfRules.IsLavaWolfName(species));
+                bool isLavaWolf = !hasCustomProfile && !isCrystalBeetle && !isCrystalScorpion && !isCommonCrab && !isScarabGeneral && (KharDunLavaWolfRules.IsLavaWolfName(visual.name) || KharDunLavaWolfRules.IsLavaWolfName(species));
                 if (isLavaWolf)
                 {
                     KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(visual.gameObject, "Models/KharDun/" + KharDunLavaWolfRules.WolfAssetId);
@@ -475,9 +496,10 @@ namespace PlanetDiscover.Presentation
                     Atk = Mathf.Max(1, Mathf.RoundToInt(baseEnemy.BaseAtk * prof.AtkMultiplier * broodAtkMul)),
                     Def = Mathf.Max(0, Mathf.RoundToInt(baseEnemy.BaseDef * prof.DefMultiplier * broodDefMul)),
                     T = visual,
-                    Anim = (crab != null || wolf != null) ? null : (visual.GetComponent<HeroAnimationController>() ?? visual.GetComponentInParent<HeroAnimationController>()),
+                    Anim = (crab != null || wolf != null || customAnim != null) ? null : (visual.GetComponent<HeroAnimationController>() ?? visual.GetComponentInParent<HeroAnimationController>()),
                     Crab = crab,
                     Wolf = wolf,
+                    CustomAnim = customAnim,
                     IsRangedFireWolf = isLavaWolf,
                     WolfSpecialSkillCd = 3.2f,
                     Home = visual.position,
@@ -508,6 +530,7 @@ namespace PlanetDiscover.Presentation
                 else if (isCrystalBeetleBrood) e.Radius = KharDunCrabRules.CrystalBeetleBroodRadiusMeters;
                 else if (isCrystalBeetle) e.Radius = 0.78f;
                 else if (isCrystalScorpion) e.Radius = 0.72f;
+                else if (customProfile != null) e.Radius = customProfile.IsGeneral ? 1.35f : 0.72f;
                 e.Hp = e.MaxHp;
                 MonsterEmberGlow.AttachIfSupported(visual, species); // Colosso: ranhuras + coração pulsando e luz no peito (t535u)
                 if (HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(visual, out Bounds b))
@@ -518,6 +541,7 @@ namespace PlanetDiscover.Presentation
                 SnapSpawnToGround(e, visual);
                 e.GroundY = visual.position.y - e.FootOffsetY;
                 e.Crab?.SyncPosition();
+                e.CustomAnim?.SyncPosition();
                 BindCustomMonsterProfile(e, visual.name, species, suggestedAsset);
                 ArmWorldEnemy(e);
                 _enemies.Add(e);
@@ -733,6 +757,31 @@ namespace PlanetDiscover.Presentation
             float groundNow = vp.y - e.FootOffsetY;
             float gridY = nav != null && nav.WorldToCell(vp.x, vp.z, out int gcx, out int gcy) ? nav.CellWorldY(gcx, gcy) : groundNow;
             float gy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(vp.x, gridY, vp.z), gridY, visual, _scene.HeroTransform, 0.6f);
+            if (CharacterCollisionSweep.IsBlockedAt(vp, gy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                    CharacterCollisionSweep.DefaultMaxStepUpMeters, visual, _scene.HeroTransform, _scene.PartnerTransform, _scene.ExtraAllyTransform))
+            {
+                bool foundClear = false;
+                for (float rad = 1.2f; rad <= 4.8f && !foundClear; rad += 1.2f)
+                {
+                    for (int a = 0; a < 12; a++)
+                    {
+                        float ang = (a / 12f) * Mathf.PI * 2f;
+                        Vector3 cand = new Vector3(vp.x + Mathf.Cos(ang) * rad, vp.y, vp.z + Mathf.Sin(ang) * rad);
+                        if (nav != null && (!nav.WorldToCell(cand.x, cand.z, out int cgx, out int cgy) || !nav.IsWalkable(cgx, cgy))) continue;
+                        float cGridY = nav != null && nav.WorldToCell(cand.x, cand.z, out int cgx2, out int cgy2) ? nav.CellWorldY(cgx2, cgy2) : gridY;
+                        float cGy = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(cand.x, cGridY, cand.z), cGridY, visual, _scene.HeroTransform, 0.6f);
+                        if (!CharacterCollisionSweep.IsBlockedAt(cand, cGy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                                CharacterCollisionSweep.DefaultMaxStepUpMeters, visual, _scene.HeroTransform, _scene.PartnerTransform, _scene.ExtraAllyTransform))
+                        {
+                            vp = cand;
+                            gridY = cGridY;
+                            gy = cGy;
+                            foundClear = true;
+                            break;
+                        }
+                    }
+                }
+            }
             if (Mathf.Abs(gy - groundNow) <= 0.03f && Mathf.Abs(vp.x - visual.position.x) <= 0.01f && Mathf.Abs(vp.z - visual.position.z) <= 0.01f)
                 return;
             visual.position = new Vector3(vp.x, gy + e.FootOffsetY, vp.z);
@@ -1269,6 +1318,13 @@ namespace PlanetDiscover.Presentation
             }
             if (HeroSkillBlockedByStatus(s)) return; // Silence: só o básico (respeita GrantsSilenceImmunity)
             if (Hero.CurrentMp < effMp) { ToastSkillBlocked($"MP insuficiente para {s.DisplayName}!"); return; }
+
+            if (GenesisRootsSkill.IsSkillId(s.SkillId))
+            {
+                EnterEngagedCombat();
+                TryCastGenesisRoots();
+                return;
+            }
 
             if (IsSelfOrGroundPhysicsSpell(s.SkillId))
             {
@@ -1978,6 +2034,7 @@ namespace PlanetDiscover.Presentation
                     if (e.AttackImpactTimer < 0f) e.Anim?.TriggerTimedHitReact(hp);
                     e.Crab?.PlayHit();
                     e.Wolf?.PlayHit();
+                    e.CustomAnim?.PlayHit();
                     float push = (finisher ? 0.55f : 0.22f) + (crit ? 0.15f : 0f) + (isSkill ? 0.2f : 0f);
                     if (e.Rank == MonsterCombatRank.General) push *= 0.5f;
                     Vector3 away = new Vector3(ep.x - hp.x, 0f, ep.z - hp.z);
@@ -2178,6 +2235,7 @@ namespace PlanetDiscover.Presentation
                 if (e.AttackImpactTimer < 0f) e.Anim?.TriggerTimedHitReact(pt.position);
                 e.Crab?.PlayHit();
                 e.Wolf?.PlayHit();
+                e.CustomAnim?.PlayHit();
             }
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Partner, pt.position, dmg);
             if (dmg > 0 && e == _headerShownEnemy && _targetHeader != null)
@@ -2662,6 +2720,10 @@ namespace PlanetDiscover.Presentation
                 e.Crab.PlayAttack();
                 impact = second ? MonsterAttackRules.CommonCrabComboImpactSeconds : MonsterAttackRules.CommonCrabImpactSeconds;
             }
+            if (e.CustomAnim != null)
+            {
+                e.CustomAnim.PlayAttack(impact);
+            }
             e.StrikeCounter++;
             return impact;
         }
@@ -3131,6 +3193,11 @@ namespace PlanetDiscover.Presentation
             {
                 e.Wolf.PlayDeath();
                 e.DyingTimer = e.Wolf.DeathDurationSeconds + 0.6f;
+            }
+            if (!e.IsBoss && e.CustomAnim != null)
+            {
+                e.CustomAnim.PlayDeath();
+                e.DyingTimer = e.CustomAnim.DeathDurationSeconds + 0.6f;
             }
 
             var prog = Session.Chapter01Trilogy;
@@ -3921,11 +3988,18 @@ namespace PlanetDiscover.Presentation
                 PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.ClearActiveSelectedTarget();
             }
 
-            // Barras de vida + debuffs sobre a cabeça de TODOS os monstros em combate, sob o cursor, focados ou recém-atingidos
+            // Barras de vida + pílulas + debuffs sobre a cabeça dos monstros, com anti-sobreposição e área segura da HUD
             int used = 0;
+            _overheadEnemyScratch.Clear();
+            _overheadLayoutScratch.Clear();
+            _overheadShowNameScratch.Clear();
+            _overheadInCombatScratch.Clear();
+            _overheadHoveredScratch.Clear();
+            _overheadRankScratch.Clear();
             if (cam != null)
             {
                 int playerLv = LevelGapRewardPolicy.ResolvePlayerLevel(Hero);
+                Vector3 heroPosNow = HeroPos;
                 for (int i = 0; i < _enemies.Count; i++)
                 {
                     var e = _enemies[i];
@@ -3939,37 +4013,68 @@ namespace PlanetDiscover.Presentation
                     Vector3 s = cam.WorldToScreenPoint(GroundAt(e) + Vector3.up * (e.Height + 0.38f));
                     if (s.z <= 0f) continue;
 
-                    var bar = GetBar(used++);
-                    bar.Root.transform.position = new Vector3(s.x, s.y, 0f);
-                    float hpPct = e.MaxHp > 0 ? Mathf.Clamp01((float)e.Hp / e.MaxHp) : 0f;
-                    bar.Fill.fillAmount = hpPct;
-                    bar.Fill.color = hpPct <= 0.25f
-                        ? new Color(1.00f, 0.22f, 0.16f, 0.98f)
-                        : (e.Rank == MonsterCombatRank.General ? new Color(0.96f, 0.34f, 0.14f, 0.96f) : new Color(0.88f, 0.15f, 0.18f, 0.96f));
-                    if (bar.Border != null)
-                    {
-                        bar.Border.effectColor = isTargeted
-                            ? new Color(1.00f, 0.78f, 0.28f, 0.96f)
-                            : (isHovered ? new Color(1.00f, 0.36f, 0.32f, 0.92f)
-                            : (isInCombat ? new Color(0.76f, 0.24f, 0.24f, 0.78f) : new Color(0.18f, 0.16f, 0.22f, 0.75f)));
-                    }
+                    var barRank = e.IsBoss || e.Rank == MonsterCombatRank.UniqueBoss
+                        ? PlanetDiscover.Presentation.UI.EnemyBarRank.Boss
+                        : (e.Rank == MonsterCombatRank.General
+                            ? PlanetDiscover.Presentation.UI.EnemyBarRank.EliteOrGeneral
+                            : PlanetDiscover.Presentation.UI.EnemyBarRank.Normal);
+                    bool showName = EnemyCombatBarRules.ShouldShowOverheadNameplate(isInCombat, isHovered, isTargeted);
+                    float dist = FlatDist(heroPosNow, EnemyPos(e));
+                    bool hasDebuffs = _enemyStatus.TryGetValue(e, out var stChk) && stChk != null && stChk.Statuses != null && stChk.Statuses.Count > 0;
+                    float halfW = barRank == PlanetDiscover.Presentation.UI.EnemyBarRank.Boss ? 102f
+                        : (showName ? Mathf.Clamp((e.Name != null ? e.Name.Length : 6) * 3.8f + 16f, 68f, 118f) : 72f);
 
-                    if (EnemyCombatBarRules.ShouldShowOverheadNameplate(isInCombat, isHovered, isTargeted))
+                    _overheadEnemyScratch.Add(e);
+                    _overheadShowNameScratch.Add(showName);
+                    _overheadInCombatScratch.Add(isInCombat);
+                    _overheadHoveredScratch.Add(isHovered);
+                    _overheadRankScratch.Add(barRank);
+                    _overheadLayoutScratch.Add(new PlanetDiscover.Presentation.UI.EnemyOverheadLayoutItem
                     {
+                        AnchorScreenPos = new Vector2(s.x, s.y),
+                        HalfWidth = halfW,
+                        ExtentUp = showName ? 27f : 7f,
+                        ExtentDown = hasDebuffs ? 26f : 7f,
+                        Priority = PlanetDiscover.Presentation.UI.EnemyOverheadBarStyleAndLayout.ComputePriority(isHovered, barRank, isInCombat, dist),
+                        ShowNameplate = showName,
+                        Visible = true
+                    });
+                }
+
+                if (_overheadLayoutScratch.Count > 0)
+                {
+                    Rect safeRect = PlanetDiscover.Presentation.UI.EnemyOverheadBarStyleAndLayout.ComputeSafeViewportRect(Screen.width, Screen.height);
+                    bool hasTargetObs = PlanetDiscover.Presentation.UI.WorldOverheadVitalsAndTargetOverlay.TryGetActiveTargetScreenRect(out Rect targetObs);
+                    PlanetDiscover.Presentation.UI.EnemyOverheadBarStyleAndLayout.ResolveLayout(_overheadLayoutScratch, safeRect, hasTargetObs, targetObs);
+
+                    for (int i = 0; i < _overheadEnemyScratch.Count; i++)
+                    {
+                        var item = _overheadLayoutScratch[i];
+                        if (!item.Visible) continue;
+
+                        var e = _overheadEnemyScratch[i];
+                        var bar = GetBar(used++);
+                        bar.Root.transform.position = new Vector3(item.ResolvedScreenPos.x, item.ResolvedScreenPos.y, 0f);
+                        float hpPct = e.MaxHp > 0 ? Mathf.Clamp01((float)e.Hp / e.MaxHp) : 0f;
                         bool grayLevel = LevelGapRewardPolicy.ShouldGrayOutLevel(playerLv, e.Level, e.IsBoss, e.Rank);
-                        bar.Name.supportRichText = true;
-                        bar.Name.text = LevelGapRewardPolicy.FormatNameplate(e.Name, e.Level, grayLevel);
-                        bar.Name.color = (isTargeted || isHovered)
-                            ? Color.white
-                            : new Color(0.94f, 0.88f, 0.84f, 0.90f);
-                    }
-                    else
-                    {
-                        bar.Name.text = "";
-                    }
+                        if (bar.Styled != null)
+                        {
+                            bar.Styled.ApplyState(
+                                e,
+                                e.Name,
+                                e.Level,
+                                grayLevel,
+                                hpPct,
+                                dt,
+                                _overheadRankScratch[i],
+                                _overheadInCombatScratch[i],
+                                _overheadHoveredScratch[i],
+                                item.ShowNameplate);
+                        }
 
-                    List<ActiveStatusEffect> eStatuses = _enemyStatus.TryGetValue(e, out var stU) && stU != null ? stU.Statuses : null;
-                    RefreshDebuffBadgeRow(bar.DebuffRow, bar.Debuffs, eStatuses, debuffsOnly: true, includeSecondsSuffix: false);
+                        List<ActiveStatusEffect> eStatuses = _enemyStatus.TryGetValue(e, out var stU) && stU != null ? stU.Statuses : null;
+                        RefreshDebuffBadgeRow(bar.DebuffRow, bar.Debuffs, eStatuses, debuffsOnly: true, includeSecondsSuffix: false);
+                    }
                 }
             }
             for (int i = used; i < _barPool.Count; i++) _barPool[i].Root.SetActive(false);
@@ -4120,29 +4225,22 @@ namespace PlanetDiscover.Presentation
         {
             while (_barPool.Count <= index)
             {
-                var root = MakeRect("EnemyHpBar", _canvas.transform, new Vector2(88f, 10f), new Color(0.04f, 0.03f, 0.06f, 0.86f));
-                var border = root.AddComponent<Outline>();
-                border.effectColor = new Color(0.76f, 0.24f, 0.24f, 0.82f);
-                border.effectDistance = new Vector2(1.1f, -1.1f);
-
-                var fill = MakeRect("Fill", root.transform, new Vector2(84f, 6f), new Color(0.88f, 0.15f, 0.18f, 0.96f)).GetComponent<Image>();
-                SetupFill(fill);
-
-                var label = MakeText("Name", root.transform, 12, new Vector2(236f, 18f));
-                label.fontStyle = FontStyle.Bold;
-                ((RectTransform)label.transform).anchoredPosition = new Vector2(0f, 15f);
-
-                PlanetDiscover.Presentation.UI.MobHealthBarShimmer.Attach(fill); // t806u: efeito de cor animado
+                var styled = PlanetDiscover.Presentation.UI.StyledEnemyOverheadBar.Build(
+                    _canvas.transform,
+                    PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont,
+                    "EnemyHpBar",
+                    PlanetDiscover.Presentation.UI.EnemyBarRank.Normal);
                 var slot = new EnemyOverheadBarSlot
                 {
-                    Root = root,
-                    Bg = root.GetComponent<Image>(),
-                    Border = border,
-                    Fill = fill,
-                    Name = label
+                    Styled = styled,
+                    Root = styled.Root,
+                    Bg = styled.BarFrame,
+                    Border = styled.BarOutline,
+                    Fill = styled.BarFill,
+                    Name = styled.NameLabel
                 };
                 // Fileira compacta de ícones de debuffs logo abaixo da barra de HP sobre o monstro
-                slot.DebuffRow = BuildDebuffRow("OverheadDebuffs", root.transform,
+                slot.DebuffRow = BuildDebuffRow("OverheadDebuffs", styled.Root.transform,
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 1f),
                     new Vector2(0f, -4f), EnemyCombatBarRules.MaxOverheadDebuffSlots, 18f, 3f, 8, slot.Debuffs);
                 slot.DebuffRow.SetActive(false);

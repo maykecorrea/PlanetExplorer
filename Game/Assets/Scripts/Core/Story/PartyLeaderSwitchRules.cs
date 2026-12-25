@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Characters;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
 
 namespace PlanetDiscover.Core.Story
 {
@@ -51,6 +52,35 @@ namespace PlanetDiscover.Core.Story
             else if (!string.IsNullOrEmpty(unit.BodyPresetId) && unit.BodyPresetId.StartsWith("F", StringComparison.OrdinalIgnoreCase))
                 allyIsFemale = true;
             return true;
+        }
+
+        /// <summary>
+        /// Resolve o gênero efetivo de uma unidade específica da party sem deixar o gênero do
+        /// protagonista/sessão (Journey.HeroIsFemale) vazar para aliados canônicos (Kael/Aelira) ou
+        /// avatares customizados com preset próprio.
+        /// </summary>
+        public static bool ResolveUnitIsFemale(CombatUnitState unit, bool fallbackHeroIsFemale)
+        {
+            if (unit == null) return fallbackHeroIsFemale;
+            if (IsCanonicalAllyUnit(unit, out bool allyFemale))
+                return allyFemale;
+
+            string preset = (unit.BodyPresetId ?? string.Empty).Trim();
+            if (preset.StartsWith("F", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (preset.StartsWith("M", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (IsProtagonistUnit(unit))
+            {
+                string nm = (unit.Name ?? string.Empty).Trim();
+                if (nm.IndexOf("aelira", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+                if (nm.IndexOf("kael", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return false;
+            }
+
+            return fallbackHeroIsFemale;
         }
 
         /// <summary>
@@ -135,6 +165,7 @@ namespace PlanetDiscover.Core.Story
             for (int i = 0; i < rotated.Count; i++)
                 playerSquad[i] = rotated[i];
 
+            SurvivalNeedsSystem.TransferLeaderNeedsOnSwap(previousLeader, newLeader);
             return true;
         }
 
@@ -159,6 +190,8 @@ namespace PlanetDiscover.Core.Story
                 rotated.Add(playerSquad[(idx + offset) % playerSquad.Count]);
             for (int i = 0; i < rotated.Count; i++)
                 playerSquad[i] = rotated[i];
+
+            SurvivalNeedsSystem.TransferLeaderNeedsOnSwap(previousLeader, target);
             return true;
         }
 

@@ -801,8 +801,7 @@ namespace PlanetDiscover.Backend
             session.SyncStoryPartySquadForChapter01();
             // Auto-cura e garante sequência cronológica estrita da história (Prólogo -> Cap. I -> Cap. II -> Cap. III..Epílogo)
             session.SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
-            SurvivalNeedsSystem.EnsureInitialized(session.PlayerSquad);
-            SurvivalNeedsSystem.EnsureInitialized(session.ReserveSquad);
+            SurvivalNeedsSystem.EnsureSquadCompanionsSatiated(session.PlayerSquad, session.ReserveSquad);
             SessionUnconsolidatedXpRules.EnsureBaselineInitialized(session.PlayerSquad);
             SessionUnconsolidatedXpRules.EnsureBaselineInitialized(session.ReserveSquad);
             // Engaste de Gemas: vincula saves antigos ao item equipado e devolve gemas órfãs/adulteradas à bolsa.

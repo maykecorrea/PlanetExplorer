@@ -209,15 +209,15 @@ namespace PlanetDiscover.Presentation.Environment
                     break;
 
                 case BiomePostPreset.Hangar:
-                    ca.postExposure.Override(0.22f);
-                    ca.contrast.Override(2f);
-                    ca.saturation.Override(4f);
-                    bl.intensity.Override(0.24f * GameSettingsManager.BloomIntensityScale);
-                    st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.32f, 0.36f, 0.44f, 1f)));
-                    st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.90f, 0.76f, 1f)));
-                    st.balance.Override(2f);
-                    vig.color.Override(new Color(0.05f, 0.05f, 0.08f, 1f));
-                    vig.intensity.Override(0.08f);
+                    ca.postExposure.Override(0.34f);
+                    ca.contrast.Override(12f);
+                    ca.saturation.Override(10f);
+                    bl.intensity.Override(0.34f * GameSettingsManager.BloomIntensityScale);
+                    st.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.30f, 0.36f, 0.46f, 1f)));
+                    st.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.90f, 0.74f, 1f)));
+                    st.balance.Override(4f);
+                    vig.color.Override(new Color(0.04f, 0.05f, 0.09f, 1f));
+                    vig.intensity.Override(0.11f);
                     break;
 
                 case BiomePostPreset.AureaNexo:

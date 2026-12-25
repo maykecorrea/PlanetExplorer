@@ -351,9 +351,18 @@ namespace PlanetDiscover.Presentation
                     var mat = new Material(sh);
                     var tex = GetOrCreateSoftMoteTexture();
                     if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+                    if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
                     mat.mainTexture = tex;
                     if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
                     if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f); // Additive
+                    if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                    if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)BlendMode.One);
+                    if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+                    if (mat.HasProperty("_Cull")) mat.SetInt("_Cull", (int)CullMode.Off);
+                    mat.SetOverrideTag("RenderType", "Transparent");
+                    mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    mat.EnableKeyword("_BLENDMODE_ADD");
+                    mat.renderQueue = (int)RenderQueue.Transparent;
                     psr.sharedMaterial = mat;
                 }
                 psr.shadowCastingMode = ShadowCastingMode.Off;

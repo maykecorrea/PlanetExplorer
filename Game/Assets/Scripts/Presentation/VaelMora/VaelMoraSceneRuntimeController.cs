@@ -131,6 +131,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void OnDestroy()
         {
+            _smartOccluderFader.RestoreAll();
             if (Session != null && Session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
                 Session.LiveWorldPoseSync = null;
             if (_subscribedPartySession != null)
@@ -948,9 +949,13 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         private float _smartCamPitchLiftDeg;
+        private float _smartCamYawOffsetDeg;
         private float _smartCamDistance = float.NaN;
+        private readonly float[] _smartYawOrderScratch = new float[8];
+        private readonly SmartCameraOccluderFader _smartOccluderFader = new SmartCameraOccluderFader();
+        private readonly Transform[] _surfaceCamIgnore = new Transform[3];
 
-        private float ProbeSurfaceObstacleDistance(Vector3 pivotEye, Vector3 worldDir, float desiredLen)
+        private float ProbeSurfaceObstacleDistance(Vector3 pivotEye, Vector3 worldDir, float desiredLen, float emergencyFloor = -1f)
         {
             if (desiredLen <= 0.5f) return desiredLen;
             int n = Physics.SphereCastNonAlloc(pivotEye, 0.35f, worldDir / desiredLen, _camHits, desiredLen, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
@@ -961,7 +966,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (_camHits[i].distance > 0.01f && _camHits[i].distance < nearest)
                     nearest = _camHits[i].distance;
             }
-            return nearest < float.MaxValue ? ClampSurfaceCollisionDistance(nearest, desiredLen) : desiredLen;
+            if (nearest >= float.MaxValue) return desiredLen;
+            if (emergencyFloor > 0f && nearest < MinSurfaceCamDistance)
+                return Mathf.Clamp(nearest - 0.12f, Mathf.Min(desiredLen, emergencyFloor), desiredLen);
+            return ClampSurfaceCollisionDistance(nearest, desiredLen);
         }
 
         private Vector3 ResolveSafeSurfaceFollowOffset(Vector3 pivotPos, Quaternion pivotRot, Vector3 desiredLocal, float dt = -1f)
@@ -969,44 +977,117 @@ namespace PlanetDiscover.Presentation.VaelMora
             Vector3 pivotEye = pivotPos + Vector3.up * 1.4f;
             float basePitch = Mathf.Clamp(_camPitch, 6f, CameraCollisionRules.MaxSmartPitchDegrees);
             float baseDist = Mathf.Max(MinSurfaceCamDistance, _camDistance);
+            float emergencyFloor = Mathf.Min(baseDist, CameraCollisionRules.EmergencyMinDistance);
 
             Vector3 baseWorldDir = pivotRot * desiredLocal;
             float desiredLen = baseWorldDir.magnitude;
-            float baseClear = ProbeSurfaceObstacleDistance(pivotEye, baseWorldDir, desiredLen);
+            float baseClear = ProbeSurfaceObstacleDistance(pivotEye, baseWorldDir, desiredLen, emergencyFloor);
 
             float targetLift = 0f;
+            float targetYawOffset = 0f;
             float targetDist = baseClear;
 
             if (baseClear < desiredLen - 0.15f)
             {
                 float bestPitch = basePitch;
+                float bestYawOff = 0f;
                 float bestClear = baseClear;
-                for (float cand = basePitch + CameraCollisionRules.SmartPitchStepDegrees; cand <= CameraCollisionRules.MaxSmartPitchDegrees + 0.01f; cand += CameraCollisionRules.SmartPitchStepDegrees)
+                bool foundClear = false;
+                float moderateMax = Mathf.Min(CameraCollisionRules.MaxSmartPitchDegrees, basePitch + CameraCollisionRules.ModerateSmartPitchLiftDegrees);
+
+                // Stage 1: elevação moderada de pitch (+4°..+28°)
+                for (float cand = basePitch + CameraCollisionRules.SmartPitchStepDegrees; cand <= moderateMax + 0.01f; cand += CameraCollisionRules.SmartPitchStepDegrees)
                 {
                     float p = Mathf.Min(cand, CameraCollisionRules.MaxSmartPitchDegrees);
                     Vector3 candLocal = ComputeSurfaceFollowOffset(p, baseDist);
                     Vector3 candWorld = pivotRot * candLocal;
                     float candLen = candWorld.magnitude;
-                    float candClear = ProbeSurfaceObstacleDistance(pivotEye, candWorld, candLen);
+                    float candClear = ProbeSurfaceObstacleDistance(pivotEye, candWorld, candLen, emergencyFloor);
                     if (candClear >= candLen - 0.15f)
                     {
                         bestPitch = p;
+                        bestYawOff = 0f;
                         bestClear = candClear;
+                        foundClear = true;
                         break;
                     }
                     if (candClear > bestClear + 0.30f)
                     {
                         bestClear = candClear;
                         bestPitch = p;
+                        bestYawOff = 0f;
                     }
                 }
+
+                // Stage 2: desvio lateral em yaw para contornar árvores/falésias altas
+                if (!foundClear)
+                {
+                    int yawCount = CameraCollisionRules.BuildPreferredYawOffsetOrder(_smartCamYawOffsetDeg, _smartYawOrderScratch);
+                    float dodgePitch = Mathf.Clamp(Mathf.Max(basePitch, 14f), 14f, CameraCollisionRules.MaxSmartPitchDegrees);
+                    for (int pass = 0; pass < 2 && !foundClear; pass++)
+                    {
+                        float p = pass == 0 ? dodgePitch : Mathf.Clamp(dodgePitch + 16f, dodgePitch, CameraCollisionRules.MaxSmartPitchDegrees);
+                        if (pass == 1 && p - dodgePitch < 1f) break;
+                        Vector3 candLocal = ComputeSurfaceFollowOffset(p, baseDist);
+                        for (int i = 0; i < yawCount; i++)
+                        {
+                            float yOff = _smartYawOrderScratch[i];
+                            Vector3 candWorld = Quaternion.Euler(0f, yOff, 0f) * (pivotRot * candLocal);
+                            float candLen = candWorld.magnitude;
+                            float candClear = ProbeSurfaceObstacleDistance(pivotEye, candWorld, candLen, emergencyFloor);
+                            if (candClear >= candLen - 0.15f)
+                            {
+                                bestPitch = p;
+                                bestYawOff = yOff;
+                                bestClear = candClear;
+                                foundClear = true;
+                                break;
+                            }
+                            if (candClear > bestClear + 0.45f)
+                            {
+                                bestClear = candClear;
+                                bestPitch = p;
+                                bestYawOff = yOff;
+                            }
+                        }
+                    }
+                }
+
+                // Stage 3: elevação alta de pitch
+                if (!foundClear)
+                {
+                    for (float cand = moderateMax + CameraCollisionRules.SmartPitchStepDegrees; cand <= CameraCollisionRules.MaxSmartPitchDegrees + 0.01f; cand += CameraCollisionRules.SmartPitchStepDegrees)
+                    {
+                        float p = Mathf.Min(cand, CameraCollisionRules.MaxSmartPitchDegrees);
+                        Vector3 candLocal = ComputeSurfaceFollowOffset(p, baseDist);
+                        Vector3 candWorld = pivotRot * candLocal;
+                        float candLen = candWorld.magnitude;
+                        float candClear = ProbeSurfaceObstacleDistance(pivotEye, candWorld, candLen, emergencyFloor);
+                        if (candClear >= candLen - 0.15f)
+                        {
+                            bestPitch = p;
+                            bestYawOff = 0f;
+                            bestClear = candClear;
+                            break;
+                        }
+                        if (candClear > bestClear + 0.30f)
+                        {
+                            bestClear = candClear;
+                            bestPitch = p;
+                            bestYawOff = 0f;
+                        }
+                    }
+                }
+
                 targetLift = Mathf.Max(0f, bestPitch - basePitch);
+                targetYawOffset = bestYawOff;
                 targetDist = bestClear;
             }
 
             if (dt > 0f)
             {
                 _smartCamPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartCamPitchLiftDeg, targetLift, dt);
+                _smartCamYawOffsetDeg = CameraCollisionRules.SmoothSmartYawOffset(_smartCamYawOffsetDeg, targetYawOffset, dt);
                 _smartCamDistance = float.IsNaN(_smartCamDistance)
                     ? targetDist
                     : CameraCollisionRules.SmoothDistance(_smartCamDistance, targetDist, dt);
@@ -1014,16 +1095,25 @@ namespace PlanetDiscover.Presentation.VaelMora
             else
             {
                 _smartCamPitchLiftDeg = targetLift;
+                _smartCamYawOffsetDeg = targetYawOffset;
                 _smartCamDistance = targetDist;
             }
 
             float effPitch = Mathf.Clamp(basePitch + _smartCamPitchLiftDeg, 6f, CameraCollisionRules.MaxSmartPitchDegrees);
-            Vector3 effLocal = ComputeSurfaceFollowOffset(effPitch, baseDist);
+            Vector3 effLocal = Quaternion.Euler(0f, _smartCamYawOffsetDeg, 0f) * ComputeSurfaceFollowOffset(effPitch, baseDist);
             float effLen = effLocal.magnitude;
-            if (effLen > 0.05f && _smartCamDistance < effLen)
-                effLocal *= (_smartCamDistance / effLen);
+            Vector3 effWorld = pivotRot * effLocal;
+            float liveClear = ProbeSurfaceObstacleDistance(pivotEye, effWorld, effLen, emergencyFloor);
+            float finalDist = Mathf.Min(_smartCamDistance, liveClear);
+            if (effLen > 0.05f && finalDist < effLen)
+                effLocal *= (finalDist / effLen);
 
-            return ApplyTerrainFloorClearance(pivotPos, pivotRot, effLocal, VaelMoraWorldBuilder.TerrainHeight);
+            Vector3 safeLocal = ApplyTerrainFloorClearance(pivotPos, pivotRot, effLocal, VaelMoraWorldBuilder.TerrainHeight);
+            _surfaceCamIgnore[0] = _hero;
+            _surfaceCamIgnore[1] = _valerius;
+            _surfaceCamIgnore[2] = _aurelia;
+            _smartOccluderFader.Update(pivotPos + pivotRot * safeLocal, pivotPos, pivotEye, _surfaceCamIgnore, dt <= 0f);
+            return safeLocal;
         }
 
         private void SyncSurfaceCameraOffsetSafe(float dt)

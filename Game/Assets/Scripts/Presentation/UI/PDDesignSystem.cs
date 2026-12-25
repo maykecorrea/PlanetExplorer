@@ -747,7 +747,13 @@ namespace PlanetDiscover.Presentation.UI
             // 3) Labels sem cor explícita dentro de modais escuros
             foreach (var lbl in root.Query<Label>().ToList())
             {
+                bool insideStyledButton = lbl.parent is Button pb && (
+                    pb.ClassListContains("pd-settings-styled") ||
+                    pb.ClassListContains("pd-btn-gold") ||
+                    pb.ClassListContains("pd-btn-primary"));
                 if (lbl.style.color.keyword == StyleKeyword.Null &&
+                    lbl.name != "pd_btn_png_label" &&
+                    !insideStyledButton &&
                     !lbl.ClassListContains("pd-title") &&
                     !lbl.ClassListContains("pd-subtitle") &&
                     !lbl.ClassListContains("pd-gold-accent") &&

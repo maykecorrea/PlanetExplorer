@@ -122,20 +122,45 @@ namespace PlanetDiscover.Presentation
             return d;
         }
 
+        private static float GetCaveYawDegrees(KharDunCenarioAGridData grid)
+        {
+            if (grid?.Sockets != null)
+            {
+                for (int i = 0; i < grid.Sockets.Count; i++)
+                    if (grid.Sockets[i].Category == KharDunSocketCategory.CaveEntrance)
+                        return grid.Sockets[i].YawDegrees;
+            }
+            return 225f;
+        }
+
+        private static bool InValeriusApproachPad(float x, float z)
+        {
+            float x0 = KharDunCenarioAGridData.GridToWorldX(61.0f);
+            float x1 = KharDunCenarioAGridData.GridToWorldX(64.5f);
+            float z0 = KharDunCenarioAGridData.GridToWorldZ(34.5f);
+            float z1 = KharDunCenarioAGridData.GridToWorldZ(31.0f);
+            return x >= x0 && x <= x1 && z >= z0 && z <= z1;
+        }
+
         private static void PlanClusteredProps(KharDunCenarioAGridData grid, KharDunZoneAHeightField hf, ZoneAPhase2LayoutPlan plan)
         {
-            var edgeCandidates = new List<Vector2>(512);
-            var caveCandidates = new List<Vector2>(96);
+            var edgeCandidates = new List<Vector2>(768);
+            var caveCandidates = new List<Vector2>(128);
+            float caveYaw = GetCaveYawDegrees(grid);
 
-            const float step = 4.2f;
+            const float step = 3.5f;
             for (float x = 4f; x < hf.Wm - 4f; x += step)
             {
                 for (float z = 4f; z < hf.Hm - 4f; z += step)
                 {
                     if (KharDunZoneAHeightField.InHillRect(x, z)) continue;
+                    if (InValeriusApproachPad(x, z)) continue;
+                    if (KharDunPhase1BiomeEnvironmentBuilder.IsInCaveForecourtCorridor(
+                        plan.CaveXZ, caveYaw, x, z, fwdMin: -3.0f, fwdMax: 29.0f, halfWidth: 10.5f, archRadius: 11.5f)) continue;
 
+                    // SignedDistAt > 0 = dentro da rocha / não-andável (zero props invadindo estradas ou praças!)
                     float sd = hf.SignedDistAt(x, z);
-                    if (sd < -1.15f || sd > 9.2f) continue;
+                    if (sd < 0.45f || sd > 9.2f) continue;
 
                     if (IsNearAnySocket(grid, x, z, 4.6f)) continue;
                     if (IsNearAnyArenaCenter(grid, x, z, 0.8f)) continue;
@@ -152,16 +177,16 @@ namespace PlanetDiscover.Presentation
             ShuffleDeterministic(edgeCandidates, rng);
             ShuffleDeterministic(caveCandidates, rng);
 
-            var placedClusterCenters = new List<Vector2>(110);
+            var placedClusterCenters = new List<Vector2>(140);
             int clusterId = 0;
 
             PlaceClustersFromPool(
                 grid, hf, plan, caveCandidates, placedClusterCenters, rng,
-                ref clusterId, maxClusters: 14, isCaveZone: true, minCenterSpacing: 6.2f);
+                ref clusterId, maxClusters: 16, isCaveZone: true, minCenterSpacing: 5.0f, caveYaw: caveYaw);
 
             PlaceClustersFromPool(
                 grid, hf, plan, edgeCandidates, placedClusterCenters, rng,
-                ref clusterId, maxClusters: 95, isCaveZone: false, minCenterSpacing: 7.4f);
+                ref clusterId, maxClusters: 120, isCaveZone: false, minCenterSpacing: 5.8f, caveYaw: caveYaw);
         }
 
         private static void PlaceClustersFromPool(
@@ -174,10 +199,12 @@ namespace PlanetDiscover.Presentation
             ref int clusterId,
             int maxClusters,
             bool isCaveZone,
-            float minCenterSpacing)
+            float minCenterSpacing,
+            float caveYaw)
         {
             float minSpacingSq = minCenterSpacing * minCenterSpacing;
             int created = 0;
+            bool guaranteedCaveStalagmite = false;
 
             for (int c = 0; c < candidates.Count && created < maxClusters; c++)
             {
@@ -217,11 +244,18 @@ namespace PlanetDiscover.Presentation
                     }
 
                     if (KharDunZoneAHeightField.InHillRect(posXZ.x, posXZ.y)) continue;
-                    float sd = hf.SignedDistAt(posXZ.x, posXZ.y);
-                    if (sd < -1.4f) continue;
-                    if (IsNearAnySocket(grid, posXZ.x, posXZ.y, 4.0f)) continue;
+                    if (InValeriusApproachPad(posXZ.x, posXZ.y)) continue;
+                    if (KharDunPhase1BiomeEnvironmentBuilder.IsInCaveForecourtCorridor(
+                        plan.CaveXZ, caveYaw, posXZ.x, posXZ.y, fwdMin: -3.0f, fwdMax: 29.0f, halfWidth: 10.5f, archRadius: 11.5f)) continue;
 
-                    PropCatalogEntry entry = pool[rng.Next(pool.Length)];
+                    float sd = hf.SignedDistAt(posXZ.x, posXZ.y);
+                    if (sd < 0.30f) continue;
+                    if (IsNearAnySocket(grid, posXZ.x, posXZ.y, 4.0f)) continue;
+                    if (IsNearAnyArenaCenter(grid, posXZ.x, posXZ.y, 0.5f)) continue;
+
+                    PropCatalogEntry entry = (isCaveZone && isAnchor && !guaranteedCaveStalagmite)
+                        ? CaveNeighborPool[0] // prop_stalagmite_a garantido nas encostas próximas da caverna
+                        : pool[rng.Next(pool.Length)];
                     if (string.Equals(entry.AssetKey, "prop_stalagmite_a", StringComparison.Ordinal) &&
                         Vector2.Distance(posXZ, plan.CaveXZ) > CaveStalagmiteMaxRadiusMeters)
                     {
@@ -233,6 +267,8 @@ namespace PlanetDiscover.Presentation
                     {
                         entry = DesertLateralPool[m % 2]; // prop_basalt_boulder / prop_rock_cluster
                     }
+                    if (isCaveZone && string.Equals(entry.AssetKey, "prop_stalagmite_a", StringComparison.Ordinal))
+                        guaranteedCaveStalagmite = true;
 
                     float scale = isAnchor
                         ? (1.50f + (float)rng.NextDouble() * 1.00f)
@@ -240,8 +276,12 @@ namespace PlanetDiscover.Presentation
                     scale = Mathf.Clamp(scale, 0.70f, 2.50f);
 
                     float yaw = (float)(rng.NextDouble() * 360.0);
-                    float tiltX = ((float)rng.NextDouble() - 0.5f) * 26f;
-                    float tiltZ = ((float)rng.NextDouble() - 0.5f) * 26f;
+                    bool uprightProp = entry.AssetKey.IndexOf("stalagmite", StringComparison.OrdinalIgnoreCase) >= 0
+                                    || entry.AssetKey.IndexOf("crystal", StringComparison.OrdinalIgnoreCase) >= 0
+                                    || entry.AssetKey.IndexOf("basalt_columns", StringComparison.OrdinalIgnoreCase) >= 0;
+                    float tiltSpan = uprightProp ? 9f : 18f;
+                    float tiltX = ((float)rng.NextDouble() - 0.5f) * tiltSpan;
+                    float tiltZ = ((float)rng.NextDouble() - 0.5f) * tiltSpan;
                     float y = hf.HeightAt(posXZ.x, posXZ.y) - 0.08f;
 
                     members.Add(new ZoneAPropPlacementSpec(

@@ -715,8 +715,12 @@ namespace PlanetDiscover.Presentation
             int idx = Mathf.Clamp(shapeMode, 0, _microParticleMats.Length - 1);
             if (_microParticleMats[idx] != null) return _microParticleMats[idx];
 
-            Shader sh = Shader.Find("PlanetDiscover/VFX/SkillMicroParticle")
-                ?? Resources.Load<Shader>("Shaders/VFX/VFX_SkillMicroParticle");
+            Shader sh = Resources.Load<Shader>("Shaders/VFX/VFX_SkillMicroParticle");
+            if (sh == null || !sh.isSupported)
+            {
+                Shader found = Shader.Find("PlanetDiscover/VFX/SkillMicroParticle");
+                if (found != null && found.isSupported) sh = found;
+            }
             if (sh != null && sh.isSupported)
             {
                 var mat = new Material(sh) { name = $"MAT_SkillMicroParticle_Mode{idx}" };

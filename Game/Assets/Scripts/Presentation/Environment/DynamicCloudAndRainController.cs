@@ -1042,6 +1042,11 @@ namespace PlanetDiscover.Presentation.Environment
             if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
             if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
             if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 0f);
+            if (m.HasProperty("_Cull")) m.SetInt("_Cull", (int)CullMode.Off);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_BLENDMODE_ADD");
+            m.DisableKeyword("_BLENDMODE_ADDITIVE");
             m.renderQueue = (int)RenderQueue.Transparent;
             return m;
         }

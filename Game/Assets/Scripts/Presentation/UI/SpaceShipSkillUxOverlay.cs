@@ -97,17 +97,120 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     case ShipSkillUxArchetype.MissileSalvoRadar:
                     {
-                        // Grade de travamento de 18 mísseis em anel tático
-                        float rad = minDim * 0.27f;
-                        p.lineWidth = 2.0f;
+                        // Radar tático AAA estilo Ace Combat / Macross: anéis segmentados, varredura giratória,
+                        // vetores curvos de lançamento e 12 retículos diamante com trava ciano/dourada
+                        float outerRad = minDim * (0.29f + t * 0.04f);
+                        float midRad = minDim * 0.21f;
+                        float innerRad = minDim * 0.11f;
+                        Color cWhite = new Color(0.88f, 0.98f, 1.00f, alpha * 0.86f);
+                        Color cSoft = new Color(Primary.r, Primary.g, Primary.b, alpha * 0.26f);
+
+                        // 1. Anel externo segmentado em 4 quadrantes contra-rotativos
+                        for (int q = 0; q < 4; q++)
+                        {
+                            float startA = q * 90f + t * 55f;
+                            p.lineWidth = 2.6f;
+                            p.strokeColor = (q % 2 == 0) ? c1 : c2;
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, cy), outerRad, startA, startA + 58f);
+                            p.Stroke();
+
+                            // Trilha fina de telemetria
+                            p.lineWidth = 1.2f;
+                            p.strokeColor = cSoft;
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, cy), outerRad + 11f, startA + 12f, startA + 76f);
+                            p.Stroke();
+                        }
+
+                        // 2. Anel intermediário tracejado (12 arcos) + anel interno de mira
+                        for (int d = 0; d < 12; d++)
+                        {
+                            float sa = d * 30f - t * 42f;
+                            p.lineWidth = 1.5f;
+                            p.strokeColor = cSoft;
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, cy), midRad, sa, sa + 16f);
+                            p.Stroke();
+                        }
+                        p.lineWidth = 1.8f;
                         p.strokeColor = c1;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), innerRad, -t * 95f, -t * 95f + 260f);
+                        p.Stroke();
+
+                        // 3. Varredura cônica luminosa girando (3 camadas de persistência)
+                        float sweepDeg = t * 420f;
+                        for (int trail = 0; trail < 3; trail++)
+                        {
+                            float ta = (sweepDeg - trail * 14f) * Mathf.Deg2Rad;
+                            float tailAlpha = alpha * (0.72f - trail * 0.22f);
+                            p.lineWidth = 3.0f - trail * 0.8f;
+                            p.strokeColor = new Color(Primary.r, Primary.g, Primary.b, tailAlpha);
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(cx + Mathf.Cos(ta) * (innerRad * 0.5f), cy + Mathf.Sin(ta) * (innerRad * 0.5f)));
+                            p.LineTo(new Vector2(cx + Mathf.Cos(ta) * outerRad, cy + Mathf.Sin(ta) * outerRad));
+                            p.Stroke();
+                        }
+
+                        // 4. Miras cardeais (cruz central vazada) + ticks radiais
+                        for (int k = 0; k < 8; k++)
+                        {
+                            float a = k * (Mathf.PI * 0.25f);
+                            float r0 = (k % 2 == 0) ? innerRad * 0.35f : outerRad - 7f;
+                            float r1 = (k % 2 == 0) ? innerRad * 0.90f : outerRad + 7f;
+                            p.lineWidth = (k % 2 == 0) ? 2.0f : 1.4f;
+                            p.strokeColor = (k % 2 == 0) ? cWhite : c1;
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(cx + Mathf.Cos(a) * r0, cy + Mathf.Sin(a) * r0));
+                            p.LineTo(new Vector2(cx + Mathf.Cos(a) * r1, cy + Mathf.Sin(a) * r1));
+                            p.Stroke();
+                        }
+
+                        // 5. 12 alvos em retículo diamante com arco de trajetória Itano saindo do centro
+                        float arcSpread = Mathf.Clamp01(t * 2.2f);
                         for (int m = 0; m < 12; m++)
                         {
-                            float a = (m / 12f) * Mathf.PI * 2f + t * 1.4f;
-                            Vector2 pt = new Vector2(cx + Mathf.Cos(a) * rad, cy + Mathf.Sin(a) * rad);
+                            float baseA = (m / 12f) * Mathf.PI * 2f + t * 0.55f;
+                            float pulse = 0.82f + 0.28f * Mathf.Sin(t * 14f + m * 1.15f);
+                            float targetRad = (m % 2 == 0) ? outerRad * 0.88f : midRad * 1.06f;
+                            Vector2 pt = new Vector2(cx + Mathf.Cos(baseA) * targetRad, cy + Mathf.Sin(baseA) * targetRad);
+
+                            // Curva de vetor de lançamento do míssil (centro -> flanco -> trava)
+                            if (m % 2 == 0)
+                            {
+                                float ctrlAng = baseA + (m % 4 == 0 ? 0.34f : -0.34f);
+                                Vector2 ctrlPt = new Vector2(cx + Mathf.Cos(ctrlAng) * (midRad * 0.72f), cy + Mathf.Sin(ctrlAng) * (midRad * 0.72f));
+                                Vector2 launchEnd = Vector2.Lerp(new Vector2(cx, cy), pt, arcSpread);
+                                p.lineWidth = 1.4f;
+                                p.strokeColor = new Color(Secondary.r, Secondary.g, Secondary.b, alpha * 0.36f);
+                                p.BeginPath();
+                                p.MoveTo(new Vector2(cx + Mathf.Cos(baseA) * 14f, cy + Mathf.Sin(baseA) * 14f));
+                                p.QuadraticCurveTo(ctrlPt, launchEnd);
+                                p.Stroke();
+                            }
+
+                            // Retículo diamante rotativo de trava (Cyan <-> Gold)
+                            float dSize = ((m % 2 == 0) ? 9.5f : 6.8f) * pulse;
+                            bool lockGold = (m % 3 == 0);
+                            p.lineWidth = lockGold ? 2.2f : 1.7f;
+                            p.strokeColor = lockGold ? c2 : c1;
                             p.BeginPath();
-                            p.Arc(pt, 7f, 0f, 360f);
+                            p.MoveTo(new Vector2(pt.x, pt.y - dSize));
+                            p.LineTo(new Vector2(pt.x + dSize, pt.y));
+                            p.LineTo(new Vector2(pt.x, pt.y + dSize));
+                            p.LineTo(new Vector2(pt.x - dSize, pt.y));
+                            p.ClosePath();
                             p.Stroke();
+
+                            // Núcleo de trava brilhante
+                            if (lockGold)
+                            {
+                                p.fillColor = cWhite;
+                                p.BeginPath();
+                                p.Arc(pt, 2.2f * pulse, 0f, 360f);
+                                p.Fill();
+                            }
                         }
                         break;
                     }

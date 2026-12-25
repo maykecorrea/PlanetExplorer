@@ -356,7 +356,7 @@ namespace PlanetDiscover.Presentation.Dream
             var host = ui.BuildHost(
                 _session,
                 objective,
-                toggleMap: () => _dreamMinimap?.CycleMode(),
+                toggleMap: () => _dreamMinimap?.ToggleExpanded(),
                 quickSave: () =>
                 {
                     if (_session == null) return;
@@ -366,6 +366,8 @@ namespace PlanetDiscover.Presentation.Dream
                 cycleMinimap: () => _dreamMinimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
+                    if (_dreamMinimap != null && _dreamMinimap.CloseExpandedIfOpen())
+                        return true;
                     if (_dreamAiPanel != null && _dreamAiPanel.IsOpen)
                     {
                         _dreamAiPanel.Close();
@@ -446,10 +448,10 @@ namespace PlanetDiscover.Presentation.Dream
                     Portrait = portraitTex,
                     PortraitKey = portraitKey,
                     RoleIcon = roleIcon,
-                    Hunger01 = u.Hunger01,
-                    Thirst01 = u.Thirst01,
-                    HasSurvivalData = true,
-                    DiedFromSurvival = u.DiedFromStarvationOrDehydration,
+                    Hunger01 = isLeader ? u.Hunger01 : 1f,
+                    Thirst01 = isLeader ? u.Thirst01 : 1f,
+                    HasSurvivalData = isLeader,
+                    DiedFromSurvival = isLeader && u.DiedFromStarvationOrDehydration,
                     Level = u != null ? u.Level : 0,
                     Buffs = PlanetDiscover.Presentation.Party.HudPartyFrame.CollectBuffs(u)
                 });

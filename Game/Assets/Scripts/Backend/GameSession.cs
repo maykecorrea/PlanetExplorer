@@ -371,8 +371,7 @@ namespace PlanetDiscover.Backend
             Party = new PartyGroupState();
 
             SeedStarterState();
-            SurvivalNeedsSystem.EnsureInitialized(PlayerSquad);
-            SurvivalNeedsSystem.EnsureInitialized(ReserveSquad);
+            SurvivalNeedsSystem.EnsureSquadCompanionsSatiated(PlayerSquad, ReserveSquad);
             KoorDwarfMerchant?.EnsureCuratedStockForCosmicDay(Clock.CosmicCycleDay);
             DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, galaxySeed);
             Clock.SetPlanetaryTimezone(ActivePlanet.PlanetaryTimezoneOffsetHours);
@@ -619,6 +618,7 @@ namespace PlanetDiscover.Backend
                 int eqCount = EquipmentManager.AutoEquipBestFromInventory(unit, Inventory, unit.AutoLevelUpDestiny, out var eqNames);
                 if (eqCount > 0)
                 {
+                    ExperienceSystem.RestoreFullVitalsAndNeedsOnLevelUp(unit);
                     Log(LocalizationCatalog.T(
                         $"Auto Equip ({unit.DisplayNameWithStars}): +{eqCount} item(ns) ({string.Join(", ", eqNames)}).",
                         $"Auto Equip ({unit.DisplayNameWithStars}): +{eqCount} item(s) ({string.Join(", ", eqNames)}).",
@@ -1490,18 +1490,18 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Avança o Relógio do Sol Central Cósmico e drena Fome &amp; Sede do Herói e de todos os
-        /// Personagens Secundários do esquadrão. Pausa automaticamente quando modais/cutscenes estão abertos.
+        /// Avança o Relógio do Sol Central Cósmico e drena Fome &amp; Sede apenas do personagem principal
+        /// (índice 0). Pausa automaticamente quando modais/cutscenes estão abertos e não drena Fome/Sede
+        /// enquanto a tripulação estiver dentro da Nave-Mãe.
         /// </summary>
         public SurvivalTickReport TickCosmicTimeAndSurvival(float deltaSeconds, bool paused = false)
         {
-            SurvivalNeedsSystem.EnsureInitialized(PlayerSquad);
-            SurvivalNeedsSystem.EnsureInitialized(ReserveSquad);
+            SurvivalNeedsSystem.EnsureSquadCompanionsSatiated(PlayerSquad, ReserveSquad);
             if (paused || deltaSeconds <= 0f || Clock == null)
                 return new SurvivalTickReport();
 
             float elapsedCosmicHours = Clock.TickAndGetElapsedHours(deltaSeconds, paused: false);
-            if (elapsedCosmicHours <= 0f)
+            if (elapsedCosmicHours <= 0f || IsInsideMotherShip)
                 return new SurvivalTickReport();
 
             var report = SurvivalNeedsSystem.ApplyCosmicHoursDrain(PlayerSquad, elapsedCosmicHours, isSleeping: false);
@@ -5683,19 +5683,23 @@ namespace PlanetDiscover.Backend
         /// <summary>
         /// Dorme/descansa no acampamento ou na nave:
         /// - Consome exatamente 12h do Relógio do Sol Central Cósmico (regra oficial).
-        /// - Aplica desgaste moderado de Fome &amp; Sede referente às 12h de sono.
+        /// - Fora da Nave-Mãe, aplica desgaste moderado de Fome &amp; Sede apenas ao personagem principal (índice 0).
+        /// - Dentro da Nave-Mãe, não há perda de Fome/Sede durante o descanso.
         /// - Se atravessar virada de 24h, rotaciona automaticamente o estoque do Anão.
         /// - Restaura HP/MP do grupo e grava o ponto de rewind (Checkpoint).
         /// </summary>
         public ActionResult RestAtCampOrShip(string placeLabel, string socketName = null)
         {
             string place = string.IsNullOrWhiteSpace(placeLabel) ? "camp" : placeLabel;
+            SurvivalNeedsSystem.EnsureSquadCompanionsSatiated(PlayerSquad, ReserveSquad);
             int daysCrossed = Clock != null ? Clock.SleepHours(GalacticClock.DefaultSleepHours) : 0;
 
-            var sleepSurvival = SurvivalNeedsSystem.ApplyCosmicHoursDrain(
-                PlayerSquad,
-                GalacticClock.DefaultSleepHours,
-                isSleeping: true);
+            var sleepSurvival = IsInsideMotherShip
+                ? new SurvivalTickReport()
+                : SurvivalNeedsSystem.ApplyCosmicHoursDrain(
+                    PlayerSquad,
+                    GalacticClock.DefaultSleepHours,
+                    isSleeping: true);
 
             if (sleepSurvival.TriggerGameOver)
             {
@@ -9462,7 +9466,7 @@ namespace PlanetDiscover.Backend
             PlayerSquad.Clear();
             if (squad != null && squad.Count > 0) PlayerSquad.AddRange(squad);
             SanitizePartyAndReserveRoster();
-            SurvivalNeedsSystem.EnsureInitialized(PlayerSquad);
+            SurvivalNeedsSystem.EnsureSquadCompanionsSatiated(PlayerSquad, ReserveSquad);
             BindInventoryEvents();
             RecalculateInventoryMaxWeight();
             Events.RestoreEvent(activeEvent);

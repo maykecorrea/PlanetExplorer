@@ -10,6 +10,7 @@ namespace PlanetDiscover.Presentation
     {
         private sealed partial class WorldEnemy
         {
+            public KharDunCustomMonsterAnimator CustomAnim;
             public MonsterCombatProfile CustomProfile;
             public float CustomSkillCd = 4.0f;
             public float CustomSkill2Cd = 9.0f;
@@ -31,7 +32,8 @@ namespace PlanetDiscover.Presentation
             var gridA = KharDunCenarioAGridData.Build();
             if (gridA != null)
             {
-                KharDunPhase1BiomeEnvironmentBuilder.EnsureBuiltForCurrentScene(gridA);
+                if (KharDunPhase1BiomeEnvironmentBuilder.EnsureBuiltForCurrentScene(gridA))
+                    _scene.RefreshPropNavigationBlocks();
             }
 
             // 1. Garante o socket + modelo do General Dragão de 3 Cabeças (Lv. 7) na Pedreira
@@ -147,7 +149,7 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Executa a lógica real de skills dos monstros (1 skill para comuns, 2 skills para Generais) com
-        /// telegrafia no chão, animação, VFX em 4 fases (sprites 512×512) e dano em área/alcance.
+        /// telegrafia no chão, animação real de skill + coreografia corporal/ossos, VFX direcional e dano em área.
         /// Retorna true quando o monstro está telegrafando ou lançando sua skill neste frame.
         /// </summary>
         private bool TickCustomMonsterSkill(WorldEnemy e, Vector3 targetPos, float distToTarget, bool targetPartner, float dt)
@@ -193,14 +195,21 @@ namespace PlanetDiscover.Presentation
 
             e.PendingCustomSkill = chosen;
             e.PendingSkillTargetPos = targetPos;
-            e.CustomSkillTelegraphTimer = Mathf.Max(0.35f, chosen.TelegraphSeconds);
+            float telegraph = Mathf.Max(0.35f, chosen.TelegraphSeconds);
+            e.CustomSkillTelegraphTimer = telegraph;
             if (isSecond) e.CustomSkill2Cd = chosen.CooldownSeconds;
             else e.CustomSkillCd = chosen.CooldownSeconds;
-            e.AttackCd = Mathf.Max(e.AttackCd, chosen.TelegraphSeconds + 0.55f);
+            e.AttackCd = Mathf.Max(e.AttackCd, telegraph + 0.55f);
 
-            // Dispara coreografia VFX AAA de 4 fases (inclui telegrafia no chão!) + animação de golpe/skill
-            MonsterSkillVfxChoreographyController.Trigger(chosen, e.T.position, targetPos);
-            e.Crab?.PlayAttack();
+            // Dispara coreografia VFX direcional AAA + animação real de Skill/Skill2 + movimento corporal por espécie!
+            MonsterSkillVfxChoreographyController.Trigger(chosen, e.T.position, targetPos, e.Height);
+            if (e.CustomAnim != null)
+            {
+                e.CustomAnim.CombatAlert = true;
+                e.CustomAnim.PlaySkill(isSecond, telegraph);
+            }
+            else
+                e.Crab?.PlayAttack();
             return true;
         }
 

@@ -62,7 +62,7 @@ namespace PlanetDiscover.Presentation.UI
             _panelSettings.referenceResolution = new Vector2Int(1920, 1080);
             _panelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
             _panelSettings.match = 0.5f;
-            _panelSettings.sortingOrder = 220;
+            _panelSettings.sortingOrder = 260;
             _doc.panelSettings = _panelSettings;
 
             _root = _doc.rootVisualElement;
@@ -80,7 +80,7 @@ namespace PlanetDiscover.Presentation.UI
             _missionModalBackdrop.style.position = Position.Absolute;
             _missionModalBackdrop.style.left = 0; _missionModalBackdrop.style.top = 0;
             _missionModalBackdrop.style.right = 0; _missionModalBackdrop.style.bottom = 0;
-            _missionModalBackdrop.style.backgroundColor = new Color(0.01f, 0.03f, 0.08f, 0.72f);
+            _missionModalBackdrop.style.backgroundColor = new Color(0.01f, 0.03f, 0.08f, 0.32f);
             _missionModalBackdrop.style.alignItems = Align.Center;
             _missionModalBackdrop.style.justifyContent = Justify.Center;
             _missionModalBackdrop.style.display = DisplayStyle.None;
@@ -90,7 +90,7 @@ namespace PlanetDiscover.Presentation.UI
             outerFrame.style.width = 760;
             outerFrame.style.paddingLeft = 8; outerFrame.style.paddingRight = 8;
             outerFrame.style.paddingTop = 8; outerFrame.style.paddingBottom = 8;
-            outerFrame.style.backgroundColor = new Color(0.03f, 0.07f, 0.14f, 0.96f);
+            outerFrame.style.backgroundColor = new Color(0.03f, 0.07f, 0.14f, 0.94f);
             SetBorder(outerFrame, 2.5f, new Color(0.95f, 0.78f, 0.34f, 0.95f));
             SetRadius(outerFrame, 14f);
 
@@ -98,14 +98,14 @@ namespace PlanetDiscover.Presentation.UI
             var innerFrame = new VisualElement { name = "Mission1InnerFrame" };
             innerFrame.style.paddingLeft = 34; innerFrame.style.paddingRight = 34;
             innerFrame.style.paddingTop = 28; innerFrame.style.paddingBottom = 28;
-            innerFrame.style.backgroundColor = new Color(0.04f, 0.09f, 0.18f, 0.98f);
+            innerFrame.style.backgroundColor = new Color(0.04f, 0.09f, 0.18f, 0.96f);
             innerFrame.style.flexDirection = FlexDirection.Column;
             innerFrame.style.alignItems = Align.Center;
             SetBorder(innerFrame, 1.5f, new Color(0.24f, 0.88f, 1.00f, 0.78f));
             SetRadius(innerFrame, 10f);
 
             // Selo superior da Missão
-            var badge = new Label("✦  MISSÃO 1  ·  ATO I DO COSMOS  ✦");
+            var badge = new Label(PlanetDiscover.Core.LocalizationCatalog.T("✦  MISSÃO 1  ·  ATO I DO COSMOS  ✦", "✦  MISSION 1  ·  COSMIC ACT I  ✦"));
             badge.style.fontSize = 14;
             badge.style.unityFontStyleAndWeight = FontStyle.Bold;
             badge.style.color = new Color(1.00f, 0.86f, 0.42f, 1f);
@@ -118,7 +118,7 @@ namespace PlanetDiscover.Presentation.UI
             innerFrame.Add(badge);
 
             // Título principal
-            var title = new Label("PROTEGER A NAVE-MÃE");
+            var title = new Label(PlanetDiscover.Core.LocalizationCatalog.T("PROTEGER A NAVE-MÃE", "PROTECT THE MOTHERSHIP"));
             title.style.fontSize = 32;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
             title.style.color = new Color(0.88f, 0.98f, 1.00f, 1f);
@@ -144,12 +144,17 @@ namespace PlanetDiscover.Presentation.UI
             SetBorder(objBox, 1f, new Color(0.24f, 0.88f, 1.00f, 0.42f));
             SetRadius(objBox, 8f);
 
-            var body = new Label(
-                "A Nave-Mãe Planetária está sob ataque de um esquadrão Arconte!\n\n" +
+            var body = new Label(PlanetDiscover.Core.LocalizationCatalog.T(
+                "A Nave-Mãe Planetária já está sob ataque de uma frota mista Arconte (Caças Foice do Vazio, Lanças-Relâmpago, Dreadnoughts de Cerco e um Leviatã Batedor)!\n\n" +
                 "OBJETIVO PRINCIPAL:\n" +
-                "• Proteja os escudos e o casco da Nave-Mãe (ela contra-ataca os hostis);\n" +
+                "• Proteja os escudos e o casco da Nave-Mãe (ela já está contra-atacando);\n" +
                 "• Abata pessoalmente 10 naves inimigas para cumprir a missão;\n" +
-                "• Após a vitória, atraque na Nave-Mãe Planetária.");
+                "• Após a vitória, atraque na Nave-Mãe Planetária.",
+                "The Planetary MotherShip is already under assault by a mixed Archon fleet (Void Scythes, Lightning Lances, Siege Dreadnoughts and a Scout Leviathan)!\n\n" +
+                "MAIN OBJECTIVE:\n" +
+                "• Protect the MotherShip's shields and hull (she is already returning fire);\n" +
+                "• Personally destroy 10 hostile ships to win the mission;\n" +
+                "• After victory, dock at the Planetary MotherShip."));
             body.style.fontSize = 16;
             body.style.whiteSpace = WhiteSpace.Normal;
             body.style.color = new Color(0.84f, 0.92f, 0.98f, 1f);
@@ -159,7 +164,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // Botão Iniciar Defesa
             var startBtn = new Button(AcceptMission1) { name = "Mission1ConfirmButton" };
-            startBtn.text = "✦  INICIAR DEFESA  ✦";
+            startBtn.text = PlanetDiscover.Core.LocalizationCatalog.T("✦  INICIAR DEFESA  ✦", "✦  START DEFENSE  ✦");
             startBtn.style.width = 300;
             startBtn.style.height = 52;
             startBtn.style.fontSize = 18;
@@ -184,7 +189,7 @@ namespace PlanetDiscover.Presentation.UI
             _dialogueBar.style.bottom = 54;
             _dialogueBar.style.paddingLeft = 26; _dialogueBar.style.paddingRight = 26;
             _dialogueBar.style.paddingTop = 18; _dialogueBar.style.paddingBottom = 18;
-            _dialogueBar.style.backgroundColor = new Color(0.03f, 0.07f, 0.15f, 0.94f);
+            _dialogueBar.style.backgroundColor = new Color(0.03f, 0.07f, 0.15f, 0.92f);
             _dialogueBar.style.flexDirection = FlexDirection.Column;
             _dialogueBar.style.display = DisplayStyle.None;
             SetBorder(_dialogueBar, 2f, new Color(0.28f, 0.90f, 1.00f, 0.90f));
@@ -196,13 +201,13 @@ namespace PlanetDiscover.Presentation.UI
             topRow.style.alignItems = Align.Center;
             topRow.style.marginBottom = 8;
 
-            _speakerBadge = new Label("ESQUADRÃO ALIADO ANU");
+            _speakerBadge = new Label(PlanetDiscover.Core.LocalizationCatalog.T("ESQUADRÃO ALIADO ANU", "ANU ALLIED SQUADRON"));
             _speakerBadge.style.fontSize = 14;
             _speakerBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
             _speakerBadge.style.color = new Color(0.32f, 0.94f, 1.00f, 1f);
             topRow.Add(_speakerBadge);
 
-            _continueHint = new Label("[ESPAÇO / CLIQUE] CONTINUAR ▸");
+            _continueHint = new Label(PlanetDiscover.Core.LocalizationCatalog.T("[ESPAÇO / CLIQUE] CONTINUAR ▸", "[SPACE / CLICK] CONTINUE ▸"));
             _continueHint.style.fontSize = 12;
             _continueHint.style.color = new Color(0.75f, 0.85f, 0.95f, 0.82f);
             topRow.Add(_continueHint);
@@ -249,8 +254,12 @@ namespace PlanetDiscover.Presentation.UI
             string hero = string.IsNullOrWhiteSpace(heroDisplayName) ? "KAEL" : heroDisplayName.Trim().ToUpperInvariant();
             _dialogueLines = new[]
             {
-                ("PONTE DA NAVE-MÃE ANU", "\"Escudos sob fogo pesado! Obrigado por chegar — nossas torres estão contra-atacando!\"", new Color(0.28f, 0.92f, 1.00f, 1f)),
-                (hero + " · CAÇA ANU-00", "\"Deixem comigo! Vou abater dez inimigos e proteger a Nave-Mãe!\"", new Color(1.00f, 0.84f, 0.34f, 1f))
+                (PlanetDiscover.Core.LocalizationCatalog.T("PONTE DA NAVE-MÃE ANU", "ANU MOTHERSHIP BRIDGE"),
+                 PlanetDiscover.Core.LocalizationCatalog.T("\"Escudos sob fogo pesado de várias classes Arconte! Nossas torres estão revidando!\"", "\"Shields under heavy fire from multiple Archon classes! Our turrets are returning fire!\""),
+                 new Color(0.28f, 0.92f, 1.00f, 1f)),
+                (hero + " · ANU-00",
+                 PlanetDiscover.Core.LocalizationCatalog.T("\"Deixem comigo! Vou abater dez naves inimigas e proteger a Nave-Mãe!\"", "\"Leave it to me! I'll take down ten hostile ships and protect the MotherShip!\""),
+                 new Color(1.00f, 0.84f, 0.34f, 1f))
             };
             _dialogueIndex = 0;
             _dialogueActive = true;

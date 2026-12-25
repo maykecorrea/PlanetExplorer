@@ -3694,7 +3694,8 @@ namespace PlanetDiscover.Presentation.UI
 
             var session = ResolveSession();
             bool isFemaleHero = session != null && session.Journey != null && session.Journey.HeroIsFemale;
-            SkillTreeSystem.ResolveCharacterBaseTier(_unit, isFemaleHero, out _, out _, out string baseTierTitlePt, out string baseTierSubPt);
+            bool isFemaleUnit = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.ResolveUnitIsFemale(_unit, isFemaleHero);
+            SkillTreeSystem.ResolveCharacterBaseTier(_unit, isFemaleUnit, out _, out _, out string baseTierTitlePt, out string baseTierSubPt);
 
             string subText = newProf != null
                 ? $"TIER BASE MANTIDA: {baseTierTitlePt}  ·  {newProf.RoleTitlePt} ({ArcanaProfessionCatalog.GroupTitlePt(newProf.Group)} · Grau {newProf.UnlockTier})"

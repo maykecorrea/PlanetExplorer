@@ -78,13 +78,13 @@ namespace PlanetDiscover.Presentation.Vfx
         {
             var mainGo = TryPlayInternal(CrownSkillId, caster, subtlePartyCrown: false, delaySeconds: 0f);
             if (!Application.isPlaying || partyMembers == null) return mainGo;
-            float delay = 0.22f;
+            float delay = 0.10f;
             for (int i = 0; i < partyMembers.Length; i++)
             {
                 var ally = partyMembers[i];
                 if (ally == null || ally == caster || !ally.gameObject.activeInHierarchy) continue;
                 TryPlayInternal(CrownSkillId, ally, subtlePartyCrown: true, delaySeconds: delay);
-                delay += 0.14f;
+                delay += 0.08f;
             }
             return mainGo;
         }
@@ -197,6 +197,8 @@ namespace PlanetDiscover.Presentation.Vfx
             return m;
         }
 
+        private static Mesh[] _flameFrameQuads;
+
         internal static Mesh Quad(bool bottomPivot)
         {
             ref Mesh slot = ref (bottomPivot ? ref _quadBottom : ref _quad);
@@ -208,6 +210,30 @@ namespace PlanetDiscover.Presentation.Vfx
             slot.triangles = new[] { 0, 2, 1, 2, 3, 1 };
             slot.RecalculateBounds();
             return slot;
+        }
+
+        /// <summary>12 quads com pivô na base e UV pré-mapeado para cada quadro do flipbook 4×3 de chamas (100% compatível com URP/SRP Batcher/D3D11).</summary>
+        internal static Mesh[] FlameFrameQuads4x3()
+        {
+            if (_flameFrameQuads != null && _flameFrameQuads.Length == 12 && _flameFrameQuads[0] != null)
+                return _flameFrameQuads;
+            _flameFrameQuads = new Mesh[12];
+            const int cols = 4, rows = 3;
+            const float du = 1f / cols, dv = 1f / rows;
+            for (int f = 0; f < 12; f++)
+            {
+                int col = f % cols;
+                int row = (rows - 1) - (f / cols); // linha superior primeiro
+                float u0 = col * du, u1 = u0 + du;
+                float v0 = row * dv, v1 = v0 + dv;
+                var m = new Mesh { name = "SigVfxFlameFrame_" + f, hideFlags = HideFlags.DontSave };
+                m.vertices = new[] { new Vector3(-0.5f, 0f, 0f), new Vector3(0.5f, 0f, 0f), new Vector3(-0.5f, 1f, 0f), new Vector3(0.5f, 1f, 0f) };
+                m.uv = new[] { new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u0, v1), new Vector2(u1, v1) };
+                m.triangles = new[] { 0, 2, 1, 2, 3, 1 };
+                m.RecalculateBounds();
+                _flameFrameQuads[f] = m;
+            }
+            return _flameFrameQuads;
         }
     }
 
@@ -230,18 +256,25 @@ namespace PlanetDiscover.Presentation.Vfx
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
-        // Coroa 3D esculpida (descida materializante + coroa sutil na cabeça da party toda)
-        private Transform _crown3DRoot, _halo, _haloB, _groundRing;
-        private MeshRenderer _crownMetalR, _crownFlameR, _haloR, _haloBR, _groundRingR;
-        private ParticleSystem _crownEmbersPs;
+        // Coroa de Fogo estilo Hellboy (anel oco de chamas vivas flutuando acima da cabeça de toda a party)
+        private const int FlameTongueCount = 12;
+        private Transform _crown3DRoot, _fireCrownBillboard, _halo, _groundRing;
+        private MeshRenderer _fireCrownBillboardR, _haloR, _groundRingR;
+        private MeshFilter[] _flameTongueFilters;
+        private MeshRenderer[] _flameTongueRenderers;
+        private Transform[] _flameTongueTransforms;
+        private float[] _flameTongueBaseHeight;
+        private float[] _flameTongueBaseWidth;
+        private float[] _flameTonguePhase;
+        private ParticleSystem _ringFlamesPs, _crownEmbersPs;
         // Sobrecarga
         private Transform _bolt, _boltB, _scorch;
         private MeshRenderer _boltR, _boltBR, _scorchR;
         private float _rezapTimer, _rezapAge = 1f;
         private float _lightBase;
 
-        private const float FadeOutSeconds = 1.1f;
-        private const float CrownDescentSeconds = 1.10f;
+        private const float FadeOutSeconds = 0.85f;
+        private const float CrownIgniteSeconds = 0.36f;
 
         // ================================================================ BUILD
         public void Build(HeroSignatureSkillVfx.Kind kind)
@@ -259,69 +292,102 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private void BuildCrown()
         {
-            // Luz âmbar suave e contida (ZERO estouro branco/bloom!)
-            _light.color = new Color(1f, 0.62f, 0.20f); _light.range = 3.2f; _lightBase = 1.05f;
-            _light.transform.localPosition = Vector3.up * 0.24f;
+            // Luz quente laranja-carmesim iluminando cabeça/ombros (estilo modo demônio do Hellboy)
+            _light.color = new Color(1f, 0.44f, 0.08f); _light.range = 3.6f; _lightBase = 1.65f;
+            _light.transform.localPosition = Vector3.up * 0.22f;
 
-            // 1) Modelo 3D real da Coroa de Fogo Solar (vfx_solar_fire_crown_3d.fbx)
-            _crown3DRoot = new GameObject("SolarFireCrown3DRoot").transform;
+            _crown3DRoot = new GameObject("HellboyFireCrownRoot").transform;
             _crown3DRoot.SetParent(_followRoot, false);
-            var crownPrefab = Resources.Load<GameObject>(HeroSignatureSkillVfx.CrownModelResourcePath);
-            if (crownPrefab != null)
+
+            // 1) Anel 3D oco com 12 línguas de fogo animadas (flipbook 4×3) — silhueta demoníaca de coroa em 360°
+            var frameQuads = HeroSignatureSkillVfx.FlameFrameQuads4x3();
+            var flameMat = HeroSignatureSkillVfx.AdditiveMaterial(HeroSignatureSkillVfx.TexFlameFlipbook);
+            _flameTongueFilters = new MeshFilter[FlameTongueCount];
+            _flameTongueRenderers = new MeshRenderer[FlameTongueCount];
+            _flameTongueTransforms = new Transform[FlameTongueCount];
+            _flameTongueBaseHeight = new float[FlameTongueCount];
+            _flameTongueBaseWidth = new float[FlameTongueCount];
+            _flameTonguePhase = new float[FlameTongueCount];
+
+            const float ringRadius = 0.26f;
+            for (int i = 0; i < FlameTongueCount; i++)
             {
-                var inst = Object.Instantiate(crownPrefab, _crown3DRoot);
-                inst.name = "SolarFireCrownMesh";
-                inst.transform.localPosition = Vector3.zero;
-                inst.transform.localRotation = Quaternion.identity;
-                inst.transform.localScale = Vector3.one;
-                foreach (var col in inst.GetComponentsInChildren<Collider>(true)) Object.Destroy(col);
-                var renderers = inst.GetComponentsInChildren<MeshRenderer>(true);
-                for (int i = 0; i < renderers.Length; i++)
-                {
-                    var mr = renderers[i];
-                    if (mr == null) continue;
-                    mr.shadowCastingMode = ShadowCastingMode.Off;
-                    mr.receiveShadows = false;
-                    bool isFlame = mr.gameObject.name.IndexOf("Flame", System.StringComparison.OrdinalIgnoreCase) >= 0;
-                    mr.sharedMaterial = HeroSignatureSkillVfx.CrownMeshMaterial(isFlame);
-                    if (isFlame) _crownFlameR = mr;
-                    else _crownMetalR = mr;
-                }
-            }
-            else
-            {
-                // Fallback limpo caso rodado sem Resources/Models/VFX em teste sintético: sprite 3D da coroa de fogo
-                var fb = MakeQuad("Crown3DFallbackArt", _crown3DRoot, HeroSignatureSkillVfx.TexCrown3DArt, false, out _crownFlameR);
-                fb.localPosition = Vector3.up * 0.14f;
-                fb.localScale = Vector3.one * 0.44f;
+                float angleDeg = i * (360f / FlameTongueCount);
+                float angleRad = angleDeg * Mathf.Deg2Rad;
+                // Dois "chifres" laterais/frontais mais altos + pontas alternadas como a coroa de fogo do Hellboy
+                bool isHornPeak = (i == 1 || i == 11);
+                bool isMajorSpike = (i % 2 == 0);
+                float h = isHornPeak ? 0.56f : (isMajorSpike ? 0.44f : 0.30f);
+                float w = isHornPeak ? 0.28f : (isMajorSpike ? 0.23f : 0.19f);
+
+                var go = new GameObject("CrownFlameTongue_" + i);
+                go.transform.SetParent(_crown3DRoot, false);
+                go.transform.localPosition = new Vector3(Mathf.Sin(angleRad) * ringRadius, -0.02f, Mathf.Cos(angleRad) * ringRadius);
+                go.transform.localRotation = Quaternion.Euler(14f, angleDeg, 0f); // levemente aberta para fora
+                go.transform.localScale = new Vector3(w, h, 1f);
+
+                var mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = frameQuads[i % frameQuads.Length];
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = flameMat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+
+                _flameTongueTransforms[i] = go.transform;
+                _flameTongueFilters[i] = mf;
+                _flameTongueRenderers[i] = mr;
+                _flameTongueBaseHeight[i] = h;
+                _flameTongueBaseWidth[i] = w;
+                _flameTonguePhase[i] = i * 1.13f;
             }
 
-            // 2) Brasas sutis e finas flutuando delicadamente ao redor da coroa (sem poluir o rosto)
-            _crownEmbersPs = MakePs("CrownEmbers", _crown3DRoot, HeroSignatureSkillVfx.TexEmbers, 1, 1, 22, true);
+            // 2) Billboard circular da coroa de fogo (vfx_coroa_fire_crown.png) para leitura nítida da câmera isométrica
+            _fireCrownBillboard = MakeQuad("FireCrownHaloBillboard", _crown3DRoot, HeroSignatureSkillVfx.TexCrownFire, false, out _fireCrownBillboardR);
+            _fireCrownBillboard.localPosition = Vector3.up * 0.17f;
+            _fireCrownBillboard.localScale = new Vector3(0.86f, 0.72f, 1f);
+
+            // 3) Aro horizontal incandescente na base da coroa (garante o formato de anel oco visto de cima)
+            _halo = MakeQuad("MoltenBaseRing", _crown3DRoot, HeroSignatureSkillVfx.TexHeatRing, false, out _haloR);
+            _halo.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            _halo.localScale = Vector3.one * 0.64f;
+            _halo.localPosition = Vector3.up * 0.01f;
+
+            // 4) Chamas orgânicas lambendo o topo do anel (ParticleSystem flipbook 4×3 em círculo)
+            _ringFlamesPs = MakePs("CrownRingFlames", _crown3DRoot, HeroSignatureSkillVfx.TexFlameFlipbook, 4, 3, 44, true);
+            {
+                var m = _ringFlamesPs.main;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.52f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(0.22f, 0.50f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.16f, 0.28f);
+                m.simulationSpace = ParticleSystemSimulationSpace.Local;
+                m.gravityModifier = -0.35f;
+                var e = _ringFlamesPs.emission; e.rateOverTime = 26f;
+                var s = _ringFlamesPs.shape; s.shapeType = ParticleSystemShapeType.Circle; s.radius = 0.25f; s.rotation = new Vector3(-90f, 0f, 0f);
+                var sz = _ringFlamesPs.sizeOverLifetime; sz.enabled = true;
+                sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.85f, 1f, 0.20f));
+                FireColorOverLife(_ringFlamesPs);
+            }
+
+            // 5) Brasas subindo em espiral a partir da coroa (sem poluir o rosto)
+            _crownEmbersPs = MakePs("CrownEmbers", _crown3DRoot, HeroSignatureSkillVfx.TexEmbers, 1, 1, 38, true);
             {
                 var m = _crownEmbersPs.main;
-                m.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.15f);
-                m.startSpeed = new ParticleSystem.MinMaxCurve(0.14f, 0.36f);
-                m.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.13f);
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.60f, 1.15f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(0.20f, 0.52f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.055f, 0.125f);
                 m.simulationSpace = ParticleSystemSimulationSpace.World;
                 m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                m.gravityModifier = -0.10f;
-                var e = _crownEmbersPs.emission; e.rateOverTime = 11f;
-                var s = _crownEmbersPs.shape; s.shapeType = ParticleSystemShapeType.Circle; s.radius = 0.22f; s.rotation = new Vector3(-90f, 0f, 0f);
-                var n = _crownEmbersPs.noise; n.enabled = true; n.strength = 0.18f; n.frequency = 0.9f; n.quality = ParticleSystemNoiseQuality.Low;
-                var rot = _crownEmbersPs.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-1.0f, 1.0f);
+                m.gravityModifier = -0.22f;
+                var e = _crownEmbersPs.emission; e.rateOverTime = 22f;
+                var s = _crownEmbersPs.shape; s.shapeType = ParticleSystemShapeType.Circle; s.radius = 0.28f; s.rotation = new Vector3(-90f, 0f, 0f);
+                var n = _crownEmbersPs.noise; n.enabled = true; n.strength = 0.28f; n.frequency = 1.15f; n.quality = ParticleSystemNoiseQuality.Low;
+                var rot = _crownEmbersPs.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-1.4f, 1.4f);
                 FireColorOverLife(_crownEmbersPs);
             }
 
-            // 3) Aro sutil de calor dourado na base da coroa (muito discreto, alpha controlado <= 0.32)
-            _halo = MakeQuad("HeatHalo", _crown3DRoot, HeroSignatureSkillVfx.TexHeatRing, false, out _haloR);
-            _halo.localRotation = Quaternion.Euler(90f, 0f, 0f); _halo.localScale = Vector3.one * 0.56f; _halo.localPosition = Vector3.up * 0.02f;
-            _haloB = MakeQuad("HeatHaloTilt", _crown3DRoot, HeroSignatureSkillVfx.TexCrown3DArt, false, out _haloBR);
-            _haloB.localRotation = Quaternion.identity; _haloB.localScale = Vector3.one * 0.58f; _haloB.localPosition = Vector3.up * 0.16f;
-
-            // 4) Anel sutil no chão no momento em que a coroa pousa sobre o conjurador (desligado nos aliados)
+            // 6) Anel quente no chão no instante da ignição (apenas no conjurador)
             _groundRing = MakeQuad("BurningGroundRing", _groundRoot, HeroSignatureSkillVfx.TexHeatRing, false, out _groundRingR);
-            _groundRing.localRotation = Quaternion.Euler(90f, 0f, 0f); _groundRing.localScale = Vector3.one * 2.6f; _groundRing.localPosition = Vector3.up * 0.04f;
+            _groundRing.localRotation = Quaternion.Euler(90f, 0f, 0f); _groundRing.localScale = Vector3.one * 2.5f; _groundRing.localPosition = Vector3.up * 0.04f;
         }
 
         private void BuildOvercharge()
@@ -409,16 +475,19 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (_crownEmbersPs != null)
                 {
                     var em = _crownEmbersPs.emission;
-                    em.rateOverTime = _isSubtlePartyCrown ? 5f : 11f;
+                    em.rateOverTime = _isSubtlePartyCrown ? 18f : 22f;
                     var main = _crownEmbersPs.main;
                     main.startSize = _isSubtlePartyCrown
-                        ? new ParticleSystem.MinMaxCurve(0.045f, 0.085f)
-                        : new ParticleSystem.MinMaxCurve(0.06f, 0.12f);
+                        ? new ParticleSystem.MinMaxCurve(0.05f, 0.11f)
+                        : new ParticleSystem.MinMaxCurve(0.055f, 0.125f);
+                }
+                if (_ringFlamesPs != null)
+                {
+                    var em = _ringFlamesPs.emission;
+                    em.rateOverTime = _isSubtlePartyCrown ? 22f : 26f;
                 }
                 if (_groundRing != null)
                     _groundRing.gameObject.SetActive(!_isSubtlePartyCrown);
-                if (_haloB != null)
-                    _haloB.gameObject.SetActive(!_isSubtlePartyCrown);
                 if (_crown3DRoot != null)
                     _crown3DRoot.gameObject.SetActive(_delaySeconds <= 0.001f);
             }
@@ -498,7 +567,8 @@ namespace PlanetDiscover.Presentation.Vfx
         private void SnapToCaster(bool hard)
         {
             if (Caster == null) return;
-            Vector3 headPos = _head != null ? _head.position + Vector3.up * 0.16f : Caster.position + Vector3.up * 1.92f;
+            // Flutua claramente acima do topo da cabeça/cabelo (estilo coroa de fogo do Hellboy)
+            Vector3 headPos = _head != null ? _head.position + Vector3.up * 0.28f : Caster.position + Vector3.up * 2.04f;
             if (EffectKind == HeroSignatureSkillVfx.Kind.Crown)
             {
                 _followRoot.position = headPos;
@@ -514,124 +584,103 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private void TickCrown(float fade)
         {
-            float flick = Mathf.PerlinNoise(_t * 8.5f, 0.37f);
-
-            if (_isSubtlePartyCrown)
-            {
-                // Aliados da PT: coroa de fogo 3D sutil materializando suavemente acima da cabeça
-                float u = Mathf.Clamp01(_t / 0.55f);
-                float ease = 1f - (1f - u) * (1f - u) * (1f - u);
-                float bob = Mathf.Sin(_t * 2.5f) * 0.016f;
-                float scale = 0.78f * Mathf.Lerp(1.14f, 1.0f, ease) * (1f + Mathf.Sin(_t * 4.2f) * 0.012f);
-
-                if (_crown3DRoot != null)
-                {
-                    _crown3DRoot.localPosition = Vector3.up * (Mathf.Lerp(0.46f, 0.02f, ease) + bob);
-                    _crown3DRoot.localRotation = Quaternion.Euler(0f, _t * 22f, 0f);
-                    _crown3DRoot.localScale = Vector3.one * scale;
-                }
-
-                float matA = Mathf.SmoothStep(0f, 1f, u) * fade;
-                SetTint(_crownMetalR, new Color(1.00f, 0.85f, 0.50f, 0.86f * matA));
-                SetTint(_crownFlameR, new Color(1.00f, 0.62f + flick * 0.12f, 0.18f, (0.52f + flick * 0.14f) * matA));
-
-                if (_halo != null)
-                {
-                    _halo.localRotation = Quaternion.Euler(90f, _t * 58f, 0f);
-                    _halo.localScale = Vector3.one * (0.40f * (1f + Mathf.Sin(_t * 5f) * 0.04f));
-                    SetTint(_haloR, new Color(1.00f, 0.66f, 0.24f, (0.14f + flick * 0.06f) * matA));
-                }
-                if (_haloB != null && _haloB.gameObject.activeSelf)
-                    _haloB.gameObject.SetActive(false);
-                if (_groundRing != null && _groundRing.gameObject.activeSelf)
-                    _groundRing.gameObject.SetActive(false);
-
-                if (_light != null)
-                {
-                    _light.range = 1.9f;
-                    _light.intensity = (0.30f + flick * 0.12f) * matA;
-                }
-                return;
-            }
-
-            // Conjurador: Fase 1 (0..1.10s) coroa de fogo 3D desce do alto materializando sobre o herói;
-            // Fase 2 (1.10s..10s) repousa flutuando sutilmente sobre a cabeça com brasa viva (sem clarão branco!)
-            float descentU = Mathf.Clamp01(_t / CrownDescentSeconds);
-            float descentEase = 1f - (1f - descentU) * (1f - descentU) * (1f - descentU);
-            float matAlpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(descentU / 0.78f)) * fade;
-            bool landed = descentU >= 0.999f;
-            if (landed && !_crownLanded)
+            float flick = Mathf.PerlinNoise(_t * 10.5f, 0.37f);
+            float igniteU = Mathf.Clamp01(_t / CrownIgniteSeconds);
+            float igniteEase = 1f - (1f - igniteU) * (1f - igniteU) * (1f - igniteU);
+            if (igniteU >= 0.999f && !_crownLanded)
                 _crownLanded = true;
 
-            float hoverBob = landed ? Mathf.Sin((_t - CrownDescentSeconds) * 2.6f) * 0.022f : 0f;
-            float crownY = Mathf.Lerp(2.35f, 0.03f, descentEase) + hoverBob;
-            float crownScale = Mathf.Lerp(1.44f, 1.00f, descentEase) * (1f + Mathf.Sin(_t * 4.6f) * 0.015f);
-            float descentSpin = Mathf.Lerp(200f, 0f, descentEase) + _t * 24f;
-            float descentTilt = Mathf.Lerp(14f, 0f, descentEase);
+            float memberScale = _isSubtlePartyCrown ? 0.94f : 1.00f;
+            float hoverBob = Mathf.Sin(_t * 3.1f + (_isSubtlePartyCrown ? 1.2f : 0f)) * 0.022f;
+            float popScale = memberScale * Mathf.Lerp(0.42f, 1.0f, igniteEase) * (1f + Mathf.Sin(_t * 6.0f) * 0.025f);
+            float matAlpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(igniteU / 0.65f)) * fade;
 
             if (_crown3DRoot != null)
             {
-                _crown3DRoot.localPosition = Vector3.up * crownY;
-                _crown3DRoot.localRotation = Quaternion.Euler(descentTilt, descentSpin, 0f);
-                _crown3DRoot.localScale = Vector3.one * crownScale;
+                _crown3DRoot.localPosition = Vector3.up * (Mathf.Lerp(-0.08f, 0.03f, igniteEase) + hoverBob);
+                _crown3DRoot.localRotation = Quaternion.Euler(0f, _t * 34f, 0f);
+                _crown3DRoot.localScale = Vector3.one * popScale;
             }
 
-            SetTint(_crownMetalR, new Color(1.00f, 0.88f, 0.55f, 0.95f * matAlpha));
-            SetTint(_crownFlameR, new Color(1.00f, 0.65f + flick * 0.14f, 0.20f, (0.68f + flick * 0.16f) * matAlpha));
+            // 1) Atualiza os 12 quadros flipbook 4×3 e a respiração das chamas demoníacas ao redor do anel
+            if (_flameTongueFilters != null && _flameTongueRenderers != null && _flameTongueTransforms != null)
+            {
+                var frameQuads = HeroSignatureSkillVfx.FlameFrameQuads4x3();
+                for (int i = 0; i < _flameTongueFilters.Length; i++)
+                {
+                    var mf = _flameTongueFilters[i];
+                    var mr = _flameTongueRenderers[i];
+                    var tr = _flameTongueTransforms[i];
+                    if (mf == null || mr == null || tr == null) continue;
 
+                    float phase = _flameTonguePhase[i];
+                    int frame = ((int)(_t * 16f + phase * 3.2f)) % 12;
+                    if (frame < 0) frame += 12;
+                    if (mf.sharedMesh != frameQuads[frame]) mf.sharedMesh = frameQuads[frame];
+
+                    float tongueFlick = 0.86f + 0.28f * Mathf.Sin(_t * 13.5f + phase) + 0.14f * (flick - 0.5f);
+                    tr.localScale = new Vector3(_flameTongueBaseWidth[i] * (0.94f + flick * 0.10f), _flameTongueBaseHeight[i] * tongueFlick, 1f);
+
+                    bool isHorn = (i == 1 || i == 11);
+                    Color fireCol = isHorn
+                        ? new Color(1.00f, 0.42f + flick * 0.14f, 0.06f, (0.92f + flick * 0.08f) * matAlpha)
+                        : new Color(1.00f, 0.56f + flick * 0.16f, 0.12f, (0.80f + flick * 0.15f) * matAlpha);
+                    SetTint(mr, fireCol);
+                }
+            }
+
+            // 2) Billboard da coroa de fogo jagged (sempre visível na perspectiva isométrica / 3ª pessoa)
+            if (_fireCrownBillboard != null)
+            {
+                var cam = Camera.main;
+                if (cam != null)
+                {
+                    Vector3 toCam = cam.transform.position - _fireCrownBillboard.position;
+                    Vector3 flat = new Vector3(toCam.x, 0f, toCam.z);
+                    if (flat.sqrMagnitude > 0.001f)
+                    {
+                        float yaw = Mathf.Atan2(-flat.x, -flat.z) * Mathf.Rad2Deg;
+                        float pitch = Mathf.Atan2(toCam.y, flat.magnitude) * Mathf.Rad2Deg;
+                        _fireCrownBillboard.rotation = Quaternion.Euler(Mathf.Clamp(pitch * 0.28f, -18f, 22f), yaw, Mathf.Sin(_t * 4.5f) * 2.5f);
+                    }
+                }
+                float bScale = 1f + Mathf.Sin(_t * 7.2f) * 0.045f + (flick - 0.5f) * 0.05f;
+                _fireCrownBillboard.localScale = new Vector3(0.88f * bScale, 0.76f * bScale, 1f);
+                SetTint(_fireCrownBillboardR, new Color(1.00f, 0.54f + flick * 0.14f, 0.10f, (0.76f + flick * 0.16f) * matAlpha));
+            }
+
+            // 3) Aro horizontal incandescente na base da coroa
             if (_halo != null)
             {
-                _halo.localRotation = Quaternion.Euler(90f, _t * 72f, 0f);
-                _halo.localScale = Vector3.one * Mathf.Lerp(0.75f, 0.50f, descentEase) * (1f + Mathf.Sin(_t * 5.2f) * 0.04f);
-                SetTint(_haloR, new Color(1.00f, 0.68f, 0.26f, (0.20f + flick * 0.08f) * matAlpha));
+                _halo.localRotation = Quaternion.Euler(90f, _t * 95f, 0f);
+                _halo.localScale = Vector3.one * (0.64f * (1f + Mathf.Sin(_t * 5.8f) * 0.05f));
+                SetTint(_haloR, new Color(1.00f, 0.44f + flick * 0.14f, 0.08f, (0.76f + flick * 0.16f) * matAlpha));
             }
 
-            // Emblema 3D translúcido só aparece delicadamente durante a materialização na descida e some ao pousar
-            if (_haloB != null)
+            // 4) Anel quente no chão no instante da ignição (apenas no conjurador)
+            if (_groundRing != null && !_isSubtlePartyCrown)
             {
-                bool showMatEmblem = !landed && descentU > 0.04f && descentU < 0.96f;
-                if (_haloB.gameObject.activeSelf != showMatEmblem)
-                    _haloB.gameObject.SetActive(showMatEmblem);
-                if (showMatEmblem)
-                {
-                    var cam = Camera.main;
-                    if (cam != null)
-                    {
-                        Vector3 toCam = cam.transform.position - _haloB.position;
-                        toCam.y = 0f;
-                        if (toCam.sqrMagnitude > 0.001f)
-                            _haloB.rotation = Quaternion.LookRotation(-toCam.normalized, Vector3.up);
-                    }
-                    float emblemBell = Mathf.Sin(descentU * Mathf.PI);
-                    _haloB.localScale = Vector3.one * Mathf.Lerp(0.86f, 0.52f, descentEase);
-                    SetTint(_haloBR, new Color(1.00f, 0.78f, 0.34f, 0.34f * emblemBell * fade));
-                }
+                float ringU = Mathf.Clamp01(_t / 0.55f);
+                float ringEase = 1f - (1f - ringU) * (1f - ringU);
+                _groundRing.localRotation = Quaternion.Euler(90f, -_t * 28f, 0f);
+                _groundRing.localScale = Vector3.one * Mathf.Lerp(0.75f, 2.50f, ringEase);
+                float ringFadeAfter = 1f - Mathf.Clamp01((_t - 1.4f) / 2.2f);
+                float ringA = (0.34f + Mathf.Sin(_t * 3.8f) * 0.05f) * ringEase * Mathf.Max(0.24f, ringFadeAfter) * fade;
+                SetTint(_groundRingR, new Color(1.00f, 0.42f, 0.10f, ringA));
             }
-
-            // Anel quente discreto no chão ao pousar (âmbar suave <= 0.32 alpha, zero disco branco!)
-            if (_groundRing != null)
+            else if (_groundRing != null && _groundRing.gameObject.activeSelf)
             {
-                float ringU = Mathf.Clamp01((_t - 0.68f) / 0.55f);
-                bool showRing = ringU > 0.01f;
-                if (_groundRing.gameObject.activeSelf != showRing)
-                    _groundRing.gameObject.SetActive(showRing);
-                if (showRing)
-                {
-                    float ringEase = 1f - (1f - ringU) * (1f - ringU);
-                    _groundRing.localRotation = Quaternion.Euler(90f, -_t * 20f, 0f);
-                    _groundRing.localScale = Vector3.one * Mathf.Lerp(0.8f, 2.35f, ringEase);
-                    float ringFadeAfterLand = 1f - Mathf.Clamp01((_t - 2.2f) / 2.4f);
-                    float ringA = (0.28f + Mathf.Sin(_t * 3.1f) * 0.05f) * ringEase * Mathf.Max(0.30f, ringFadeAfterLand) * fade;
-                    SetTint(_groundRingR, new Color(1.00f, 0.52f, 0.16f, ringA));
-                }
+                _groundRing.gameObject.SetActive(false);
             }
 
+            // 5) Luz pontual laranja-fogo sobre cada membro do grupo
             if (_light != null)
             {
-                _light.range = 3.0f;
-                _light.transform.localPosition = Vector3.up * (crownY + 0.18f);
-                float settleBoost = Mathf.Lerp(1.25f, 1.0f, descentEase);
-                _light.intensity = (0.78f + flick * 0.30f) * settleBoost * matAlpha;
+                _light.range = _isSubtlePartyCrown ? 3.0f : 3.6f;
+                _light.transform.localPosition = Vector3.up * 0.22f;
+                float igniteBoost = Mathf.Lerp(1.35f, 1.0f, igniteEase);
+                float baseI = _isSubtlePartyCrown ? 1.25f : 1.65f;
+                _light.intensity = (baseI + flick * 0.42f) * igniteBoost * matAlpha;
             }
         }
 

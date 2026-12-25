@@ -48,10 +48,6 @@ namespace PlanetDiscover.Presentation
         private Image _postureFill;
         private Text _postureText;
         private Text _genesisBanner;
-        private GameObject _relicRoot;
-        private Image _relicCdFill;
-        private Text _relicLabel;
-        private Text _relicTooltip;
 
         private CrabBossCombatBrain BossBrain => _boss != null && _boss.Boss != null ? _boss.Boss.Brain : null;
         private CrabGenesisMechanics Genesis => BossBrain?.Genesis;
@@ -547,7 +543,7 @@ namespace PlanetDiscover.Presentation
             _genesisVfx.transform.SetParent(transform, true);
         }
 
-        // ===================== HUD: postura, faixa da Gênese, botão da relíquia =====================
+        // ===================== HUD: postura e faixa da Gênese (Raízes da Gênese agora vive nos slots normais 1–8) =====================
 
         private void EnsureGenesisHud()
         {
@@ -566,30 +562,6 @@ namespace PlanetDiscover.Presentation
             var brt = (RectTransform)_genesisBanner.transform;
             brt.anchorMin = brt.anchorMax = new Vector2(0.5f, 0.5f); brt.anchoredPosition = new Vector2(0f, 170f);
             _genesisBanner.gameObject.SetActive(false);
-
-            _relicRoot = MakeRect("RelicSkill", _canvas.transform, new Vector2(64f, 64f), new Color(0.03f, 0.12f, 0.08f, 0.85f));
-            var rrt = (RectTransform)_relicRoot.transform;
-            rrt.anchorMin = rrt.anchorMax = new Vector2(0.5f, 0f); rrt.pivot = new Vector2(0.5f, 0f);
-            // Logo à direita da barra de 8 slots (760 px, centro inferior).
-            float relicX = InventorySidebarLayout.SkillBarWidth * 0.5f + 10f + 32f;
-            rrt.anchoredPosition = new Vector2(relicX, InventorySidebarLayout.SkillBarBottom + 16f);
-            var relicHit = _relicRoot.GetComponent<Image>();
-            if (relicHit != null) relicHit.raycastTarget = true;
-            var icon = Resources.Load<Texture2D>(GenesisRootsSkill.IconResource);
-            if (icon != null)
-            {
-                var img = MakeRect("Icon", _relicRoot.transform, new Vector2(58f, 58f), Color.white).GetComponent<Image>();
-                img.sprite = Sprite.Create(icon, new Rect(0, 0, icon.width, icon.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
-            }
-            _relicCdFill = MakeRect("Cooldown", _relicRoot.transform, new Vector2(64f, 64f), new Color(0f, 0f, 0f, 0.62f)).GetComponent<Image>();
-            SetupFill(_relicCdFill);
-            _relicCdFill.fillMethod = Image.FillMethod.Radial360;
-            _relicLabel = MakeText("Key", _relicRoot.transform, 13, new Vector2(64f, 64f));
-            _relicTooltip = MakeText("Tooltip", _relicRoot.transform, 13, new Vector2(420f, 96f));
-            _relicTooltip.alignment = TextAnchor.LowerCenter;
-            ((RectTransform)_relicTooltip.transform).anchoredPosition = new Vector2(0f, 86f);
-            _relicTooltip.gameObject.SetActive(false);
-            _relicRoot.SetActive(false);
         }
 
         private void UpdateGenesisHud()
@@ -624,24 +596,6 @@ namespace PlanetDiscover.Presentation
                 banner = en ? "Claw regenerating: focus the EMERALD weak point!" : "Pinça regenerando: foque o ponto fraco ESMERALDA!";
             _genesisBanner.gameObject.SetActive(banner != null);
             if (banner != null) _genesisBanner.text = banner;
-
-            var hero = Hero;
-            bool relic = hero != null && GenesisRootsSkill.IsUnlocked(hero);
-            _relicRoot.SetActive(relic);
-            if (relic)
-            {
-                float cd = hero.GetSkillCooldown(GenesisRootsSkill.SkillId);
-                _relicCdFill.fillAmount = Mathf.Clamp01(cd / GenesisRootsSkill.CooldownSeconds);
-                string cap = GameInputBindings.KeycapOf(GameInputAction.GenesisRoots);
-                _relicLabel.text = cd > 0.05f ? $"{cd:0}" : $"[{cap}]";
-                var mouse = UnityEngine.InputSystem.Mouse.current;
-                bool over = mouse != null && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)_relicRoot.transform, mouse.position.ReadValue(), null);
-                _relicTooltip.gameObject.SetActive(over);
-                if (over)
-                    _relicTooltip.text = $"<b>{GenesisRootsSkill.Name(en)}</b>  [{cap}]\n{GenesisRootsSkill.Description(en, hero.Name)}";
-                if (over && mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.AreGameplayKeysBlocked)
-                    TryCastGenesisRoots();
-            }
         }
     }
 }

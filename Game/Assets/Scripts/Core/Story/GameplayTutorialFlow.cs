@@ -109,9 +109,9 @@ namespace PlanetDiscover.Core.Story
                     new[] { "Stick" },
                     "Setas ou WASD (sem clique no chão)"),
                 Row(TutorialSummaryGroup.Movement, "Câmera",
-                    new[] { L(TutorialKeyAction.CameraLeft), L(TutorialKeyAction.CameraRight), L(TutorialKeyAction.CameraReset) },
+                    new[] { L(TutorialKeyAction.CameraLeft), L(TutorialKeyAction.CameraRight), "Ctrl + mouse", L(TutorialKeyAction.CameraReset) },
                     new[] { L(TutorialKeyAction.PadCameraLeft), L(TutorialKeyAction.PadCameraRight), L(TutorialKeyAction.PadCameraLeftPs), L(TutorialKeyAction.PadCameraRightPs) },
-                    "Ctrl + mouse ou dir. gira · Roda dá zoom · Home reseta"),
+                    "Ctrl + mouse ou dir. gira/inclina · Roda dá zoom · Home reseta"),
                 Row(TutorialSummaryGroup.Movement, "Correr",
                     new[] { L(TutorialKeyAction.Sprint), L(TutorialKeyAction.SprintDodge) },
                     new[] { L(TutorialKeyAction.PadSprint), L(TutorialKeyAction.PadSprintPs) },
@@ -119,28 +119,28 @@ namespace PlanetDiscover.Core.Story
                 Row(TutorialSummaryGroup.Combat, "Atacar",
                     new[] { L(TutorialKeyAction.AttackClick), L(TutorialKeyAction.Attack) },
                     new[] { L(TutorialKeyAction.PadAttack), L(TutorialKeyAction.PadAttackPs) },
-                    "Clique esq. ou dir. no inimigo para atacar"),
+                    "Clique, Espaço ou botão AUTO ATAQUE no dock"),
                 Row(TutorialSummaryGroup.Combat, "Habilidades",
                     new[] { L(TutorialKeyAction.Skill1), L(TutorialKeyAction.Skill2), L(TutorialKeyAction.Skill3), L(TutorialKeyAction.Skill4), "5–8", L(TutorialKeyAction.SkillMouse2) },
                     new[] { L(TutorialKeyAction.PadSkill), L(TutorialKeyAction.PadSkillPs) },
-                    "1–8 barra · Dir. = habilidade 2"),
+                    "1–8 barra · Dir. no mundo = skill 2 · Dir. no slot = trocar"),
                 Row(TutorialSummaryGroup.Combat, "Poção",
-                    new[] { L(TutorialKeyAction.Potion), L(TutorialKeyAction.ManaPotion), "G", "V" },
+                    new[] { L(TutorialKeyAction.Potion), L(TutorialKeyAction.ManaPotion), "G", "V", "F4" },
                     new[] { L(TutorialKeyAction.PadPotion), L(TutorialKeyAction.PadPotionDpad), L(TutorialKeyAction.PadPotionPs) },
-                    "4 slots rápidos · [I] dir. → Uso Rápido"),
+                    "5 slots acima das skills · dir. no slot ou [I] → Uso Rápido"),
                 Row(TutorialSummaryGroup.Combat, "Interagir",
                     new[] { L(TutorialKeyAction.Interact), L(TutorialKeyAction.Confirm) },
                     new[] { L(TutorialKeyAction.PadInteract), L(TutorialKeyAction.PadInteractPs) },
                     "Baús, NPCs, portais e checkpoints"),
-                Row(TutorialSummaryGroup.Interface, "Ficha e itens",
+                Row(TutorialSummaryGroup.Interface, "Ficha e Clã",
                     new[] { L(TutorialKeyAction.Inventory), L(TutorialKeyAction.CharacterSheet), L(TutorialKeyAction.SkillTree),
                             L(TutorialKeyAction.Attributes), L(TutorialKeyAction.Equipment), L(TutorialKeyAction.Consumables) },
                     new[] { L(TutorialKeyAction.PadInventory), L(TutorialKeyAction.PadInventoryPs) },
-                    "Inventário, ficha, skills, atributos, equip. e itens"),
+                    "Inventário, ficha, skills, atributos, equip. e Clã"),
                 Row(TutorialSummaryGroup.Interface, "Diário e mapa",
                     new[] { L(TutorialKeyAction.Bestiary), L(TutorialKeyAction.Journal), L(TutorialKeyAction.Map), L(TutorialKeyAction.Minimap) },
                     Array.Empty<string>(),
-                    "Bestiário, missões, mapa e minimapa"),
+                    "Bestiário, Crônicas (J), mapa e minimapa"),
                 Row(TutorialSummaryGroup.Interface, "Salvar",
                     new[] { L(TutorialKeyAction.QuickSave) },
                     new[] { L(TutorialKeyAction.PadSave), L(TutorialKeyAction.PadSavePs) },
@@ -152,7 +152,7 @@ namespace PlanetDiscover.Core.Story
                 Row(TutorialSummaryGroup.Interface, "Grupo e IA",
                     new[] { L(TutorialKeyAction.PartyAI), L(TutorialKeyAction.CycleUnit) },
                     Array.Empty<string>(),
-                    "IA dos parceiros (Y) · Trocar herói (Tab)")
+                    "IA dos parceiros (Y) · Trocar unidade tática (Tab)")
             };
         }
 
@@ -214,20 +214,20 @@ namespace PlanetDiscover.Core.Story
                     return new GameplayTutorialStepCopy(
                         step, Tx("Câmera: girar", "Camera: rotate"),
                         Tx(
-                            $"Aperte {L(TutorialKeyAction.CameraLeft)} ou {L(TutorialKeyAction.CameraRight)}, segure Ctrl e mova o mouse (ou arraste com o botão direito) para girar a visão ao redor do herói. A volta é livre, 360°.",
-                            $"Press {L(TutorialKeyAction.CameraLeft)} or {L(TutorialKeyAction.CameraRight)}, hold Ctrl and move the mouse (or drag with the right mouse button) to rotate the view around your hero. The turn is free, a full 360°."),
-                        new[] { L(TutorialKeyAction.CameraLeft), L(TutorialKeyAction.CameraRight), L(TutorialKeyAction.MouseRightDrag) },
+                            $"Segure Ctrl e mova o mouse, arraste com o botão direito ou aperte {L(TutorialKeyAction.CameraLeft)} / {L(TutorialKeyAction.CameraRight)} para girar a visão 360° ao redor do herói.",
+                            $"Hold Ctrl and move the mouse, drag with the right mouse button, or press {L(TutorialKeyAction.CameraLeft)} / {L(TutorialKeyAction.CameraRight)} to rotate the view a full 360° around your hero."),
+                        new[] { L(TutorialKeyAction.CameraLeft), L(TutorialKeyAction.CameraRight), "Ctrl + mouse", L(TutorialKeyAction.MouseRightDrag) },
                         new[] { L(TutorialKeyAction.PadCameraLeft), L(TutorialKeyAction.PadCameraRight) },
                         Tx(
-                            $"No PlayStation: {L(TutorialKeyAction.PadCameraLeftPs)} e {L(TutorialKeyAction.PadCameraRightPs)}. O analógico direito também gira. O botão do meio do mouse arrastando gira igual.",
-                            $"On PlayStation: {L(TutorialKeyAction.PadCameraLeftPs)} and {L(TutorialKeyAction.PadCameraRightPs)}. The right stick also rotates. Dragging with the middle mouse button rotates too."));
+                            $"No PlayStation: {L(TutorialKeyAction.PadCameraLeftPs)} e {L(TutorialKeyAction.PadCameraRightPs)}. O analógico direito e arrastar com o botão do meio também giram.",
+                            $"On PlayStation: {L(TutorialKeyAction.PadCameraLeftPs)} and {L(TutorialKeyAction.PadCameraRightPs)}. The right stick and middle-mouse drag also rotate."));
                 case GameplayTutorialStep.CameraView:
                     return new GameplayTutorialStepCopy(
                         step, Tx("Câmera: zoom, inclinação e reset", "Camera: zoom, tilt and reset"),
                         Tx(
-                            $"Role a roda do mouse para aproximar ou afastar. Segure o botão direito e arraste para cima ou para baixo para inclinar a câmera, do horizonte até uma visão de cima. Aperte {L(TutorialKeyAction.CameraReset)} para voltar ao ângulo padrão, atrás do herói.",
-                            $"Scroll the mouse wheel to zoom in or out. Hold the right mouse button and drag up or down to tilt the camera, from the horizon to a top-down view. Press {L(TutorialKeyAction.CameraReset)} to return to the default angle, behind your hero."),
-                        new[] { L(TutorialKeyAction.MouseWheel), L(TutorialKeyAction.MouseRightDrag), L(TutorialKeyAction.CameraReset) },
+                            $"Role a roda do mouse para aproximar ou afastar. Segure Ctrl + mouse (ou botão direito) e mova para cima/baixo para inclinar a câmera. Aperte {L(TutorialKeyAction.CameraReset)} para voltar ao ângulo padrão.",
+                            $"Scroll the mouse wheel to zoom in or out. Hold Ctrl + mouse (or right-click drag) up/down to tilt the camera. Press {L(TutorialKeyAction.CameraReset)} to return to the default angle."),
+                        new[] { L(TutorialKeyAction.MouseWheel), "Ctrl + mouse", L(TutorialKeyAction.MouseRightDrag), L(TutorialKeyAction.CameraReset) },
                         new[] { L(TutorialKeyAction.PadCameraStick), L(TutorialKeyAction.PadCameraReset) },
                         Tx(
                             $"No controle, o analógico direito gira (lados) e dá zoom (cima e baixo); clique nele ({L(TutorialKeyAction.PadCameraReset)}) para resetar a câmera.",
@@ -242,8 +242,8 @@ namespace PlanetDiscover.Core.Story
                         new[] { L(TutorialKeyAction.Sprint), L(TutorialKeyAction.SprintDodge) },
                         new[] { L(TutorialKeyAction.PadSprint), L(TutorialKeyAction.PadSprintPs) },
                         Tx(
-                            $"Em combate, apertar {L(TutorialKeyAction.SprintDodge)} (ou {L(TutorialKeyAction.PadSprint)} / {L(TutorialKeyAction.PadSprintPs)}) esquiva; para voltar a correr, solte e aperte de novo.",
-                            $"In combat, pressing {L(TutorialKeyAction.SprintDodge)} (or {L(TutorialKeyAction.PadSprint)} / {L(TutorialKeyAction.PadSprintPs)}) dodges; to run again, release and press it again."));
+                            $"Correr usa {L(TutorialKeyAction.Sprint)}, esquivar usa {L(TutorialKeyAction.SprintDodge)} (controle: {L(TutorialKeyAction.PadSprint)} / {L(TutorialKeyAction.PadSprintPs)}) e mover a câmera usa Ctrl + mouse.",
+                            $"Run uses {L(TutorialKeyAction.Sprint)}, dodge uses {L(TutorialKeyAction.SprintDodge)} (controller: {L(TutorialKeyAction.PadSprint)} / {L(TutorialKeyAction.PadSprintPs)}), and camera orbit uses Ctrl + mouse."));
                 case GameplayTutorialStep.Attack:
                     return new GameplayTutorialStepCopy(
                         step, Tx("Atacar e travar o alvo", "Attack and lock a target"),
@@ -253,30 +253,30 @@ namespace PlanetDiscover.Core.Story
                         new[] { L(TutorialKeyAction.AttackClick), L(TutorialKeyAction.Attack) },
                         new[] { L(TutorialKeyAction.PadAttack), L(TutorialKeyAction.PadAttackPs) },
                         Tx(
-                            $"Dica: segure {L(TutorialKeyAction.Attack)} (ou {L(TutorialKeyAction.PadAttack)} / Quadrado no controle) para atacar continuamente e travar o inimigo mais próximo; ao derrotá-lo, o auto-ataque foca o próximo. Aperte {L(TutorialKeyAction.CycleNearestTarget)} (ou Mouse 4) para pular para o próximo inimigo mais próximo — o alvo atual ganha um anel no chão.",
-                            $"Tip: hold {L(TutorialKeyAction.Attack)} (or {L(TutorialKeyAction.PadAttack)} / Square on a controller) to attack continuously and lock onto the nearest enemy; once it falls, auto-attack focuses the next one. Press {L(TutorialKeyAction.CycleNearestTarget)} (or Mouse 4) to jump to the next nearest enemy — your current target gets a ring on the ground."));
+                            $"Dica: segure {L(TutorialKeyAction.Attack)} (ou ligue o medalhão AUTO ATAQUE à esquerda das skills) para atacar continuamente. Aperte {L(TutorialKeyAction.CycleNearestTarget)} (ou Mouse 4) para trocar de alvo.",
+                            $"Tip: hold {L(TutorialKeyAction.Attack)} (or toggle the AUTO ATTACK medallion left of your skills) to fight continuously. Press {L(TutorialKeyAction.CycleNearestTarget)} (or Mouse 4) to switch targets."));
                 case GameplayTutorialStep.Skills:
                     return new GameplayTutorialStepCopy(
                         step, Tx("Habilidades", "Skills"),
                         Tx(
-                            $"Use as teclas {L(TutorialKeyAction.Skill1)} a {L(TutorialKeyAction.Skill8)} para soltar habilidades da barra. Um clique direito curto no mundo também usa a habilidade {L(TutorialKeyAction.Skill2)}.",
-                            $"Use keys {L(TutorialKeyAction.Skill1)} to {L(TutorialKeyAction.Skill8)} to cast skills from the bar. A short right-click on the world also casts skill {L(TutorialKeyAction.Skill2)}."),
+                            $"Use as teclas {L(TutorialKeyAction.Skill1)} a {L(TutorialKeyAction.Skill8)} para soltar habilidades da barra inferior. Um clique direito curto no mundo usa a habilidade {L(TutorialKeyAction.Skill2)}.",
+                            $"Use keys {L(TutorialKeyAction.Skill1)} to {L(TutorialKeyAction.Skill8)} to cast skills from the bottom bar. A short right-click on the world casts skill {L(TutorialKeyAction.Skill2)}."),
                         new[] { L(TutorialKeyAction.Skill1), L(TutorialKeyAction.Skill2), L(TutorialKeyAction.Skill3), L(TutorialKeyAction.Skill4), "5–8", L(TutorialKeyAction.SkillMouse2) },
                         new[] { L(TutorialKeyAction.PadSkill), L(TutorialKeyAction.PadSkillPs) },
                         Tx(
-                            "Clique com o botão direito em qualquer slot da barra inferior para trocar a habilidade daquele atalho.",
-                            "Right-click any slot on the bottom bar to change the skill assigned to that shortcut."));
+                            "Clique com o botão direito em qualquer slot da barra inferior para trocar a habilidade. O medalhão à esquerda liga o AUTO ATAQUE.",
+                            "Right-click any slot on the bottom bar to swap its skill. The medallion on the left toggles AUTO ATTACK."));
                 case GameplayTutorialStep.Potion:
                     return new GameplayTutorialStepCopy(
                         step, Tx("Poções nos Atalhos", "Quick-Slot Potions"),
                         Tx(
-                            $"Aperte {L(TutorialKeyAction.Potion)}, {L(TutorialKeyAction.ManaPotion)}, G ou V para usar os 4 slots rápidos da barra lateral. Para definir qual poção vai em cada tecla, abra o Inventário ({L(TutorialKeyAction.Inventory)}) ou Itens ({L(TutorialKeyAction.Consumables)}), clique com o botão direito na poção e escolha \"Uso Rápido\".",
-                            $"Press {L(TutorialKeyAction.Potion)}, {L(TutorialKeyAction.ManaPotion)}, G or V to use the 4 quick slots on the side bar. To assign a potion to any key, open Inventory ({L(TutorialKeyAction.Inventory)}) or Items ({L(TutorialKeyAction.Consumables)}), right-click the potion and choose \"Quick Use\"."),
-                        new[] { L(TutorialKeyAction.Potion), L(TutorialKeyAction.ManaPotion), "G", "V", L(TutorialKeyAction.Inventory), L(TutorialKeyAction.Consumables) },
+                            $"Aperte {L(TutorialKeyAction.Potion)}, {L(TutorialKeyAction.ManaPotion)}, G, V ou F4 para usar os 5 slots rápidos logo acima da barra de habilidades. Clique com o botão direito em qualquer slot (ou em uma poção no Inventário [{L(TutorialKeyAction.Inventory)}] → \"Uso Rápido\") para trocar o item.",
+                            $"Press {L(TutorialKeyAction.Potion)}, {L(TutorialKeyAction.ManaPotion)}, G, V or F4 to use the 5 quick slots right above your skill bar. Right-click any slot (or a potion in Inventory [{L(TutorialKeyAction.Inventory)}] → \"Quick Use\") to swap the item."),
+                        new[] { L(TutorialKeyAction.Potion), L(TutorialKeyAction.ManaPotion), "G", "V", "F4", L(TutorialKeyAction.Inventory) },
                         new[] { L(TutorialKeyAction.PadPotion), L(TutorialKeyAction.PadPotionDpad), L(TutorialKeyAction.PadPotionPs) },
                         Tx(
-                            $"Clicar em um slot da barra lateral direita usa o item na hora. A tecla {L(TutorialKeyAction.Consumables)} abre a aba de Itens e Poções.",
-                            $"Clicking a slot on the right side bar uses the item right away. The {L(TutorialKeyAction.Consumables)} key opens the Items and Potions tab."));
+                            $"O botão da Bolsa ({L(TutorialKeyAction.Inventory)}) fica logo ao lado das poções. Clicar em um slot usa a poção na hora.",
+                            $"The Bag button ({L(TutorialKeyAction.Inventory)}) sits right next to your potions. Clicking any slot uses the potion right away."));
                 case GameplayTutorialStep.Interact:
                     return new GameplayTutorialStepCopy(
                         step, Tx("Interagir", "Interact"),
@@ -286,15 +286,15 @@ namespace PlanetDiscover.Core.Story
                         new[] { L(TutorialKeyAction.Interact), L(TutorialKeyAction.Confirm) },
                         new[] { L(TutorialKeyAction.PadInteract), L(TutorialKeyAction.PadInteractPs) },
                         Tx(
-                            $"Sempre que algo interativo estiver ao alcance, o aviso [{L(TutorialKeyAction.Interact)}] aparece na tela.",
-                            $"Whenever something interactive is in reach, the [{L(TutorialKeyAction.Interact)}] prompt shows up on screen."));
+                            $"Sempre que algo interativo estiver ao alcance, o aviso [{L(TutorialKeyAction.Interact)}] aparece acima das barras de vida e mana.",
+                            $"Whenever something interactive is in reach, the [{L(TutorialKeyAction.Interact)}] prompt appears above your health and mana bars."));
                 case GameplayTutorialStep.Inventory:
                     return new GameplayTutorialStepCopy(
                         step, Tx("Inventário e ficha", "Inventory and hero sheet"),
                         Tx(
-                            $"Aperte {L(TutorialKeyAction.Inventory)} para abrir o inventário (bolsa 10×8), {L(TutorialKeyAction.CharacterSheet)} para a ficha do herói, {L(TutorialKeyAction.Equipment)} para equipamentos ou {L(TutorialKeyAction.SkillTree)} para habilidades.",
-                            $"Press {L(TutorialKeyAction.Inventory)} to open your inventory (10×8 bag), {L(TutorialKeyAction.CharacterSheet)} for the hero sheet, {L(TutorialKeyAction.Equipment)} for equipment or {L(TutorialKeyAction.SkillTree)} for skills."),
-                        new[] { L(TutorialKeyAction.Inventory), L(TutorialKeyAction.CharacterSheet), L(TutorialKeyAction.Equipment), L(TutorialKeyAction.SkillTree) },
+                            $"Clique no cartão do herói no topo esquerdo ou aperte {L(TutorialKeyAction.Inventory)} (Inventário 10×8), {L(TutorialKeyAction.CharacterSheet)} (Ficha), {L(TutorialKeyAction.Equipment)} (Equip.), {L(TutorialKeyAction.SkillTree)} (Habilidades), {L(TutorialKeyAction.Attributes)} (Atributos) ou {L(TutorialKeyAction.Consumables)} (Clã).",
+                            $"Click your hero card at the top left or press {L(TutorialKeyAction.Inventory)} (10×8 Bag), {L(TutorialKeyAction.CharacterSheet)} (Sheet), {L(TutorialKeyAction.Equipment)} (Gear), {L(TutorialKeyAction.SkillTree)} (Skills), {L(TutorialKeyAction.Attributes)} (Stats), or {L(TutorialKeyAction.Consumables)} (Clan)."),
+                        new[] { L(TutorialKeyAction.Inventory), L(TutorialKeyAction.CharacterSheet), L(TutorialKeyAction.Equipment), L(TutorialKeyAction.SkillTree), L(TutorialKeyAction.Attributes), L(TutorialKeyAction.Consumables) },
                         new[] { L(TutorialKeyAction.PadInventory), L(TutorialKeyAction.PadInventoryPs) },
                         Tx(
                             $"Dentro da ficha, use {L(TutorialKeyAction.CameraLeft)}/{L(TutorialKeyAction.CameraRight)} (ou LB/RB) para trocar de aba e clique direito nos itens para usar, equipar ou mandar ao Uso Rápido.",
@@ -303,13 +303,13 @@ namespace PlanetDiscover.Core.Story
                     return new GameplayTutorialStepCopy(
                         step, Tx("Mapa e menus", "Map and menus"),
                         Tx(
-                            $"Aperte {L(TutorialKeyAction.Map)} para o mapa cósmico e {L(TutorialKeyAction.Minimap)} para alternar o minimapa. {L(TutorialKeyAction.Journal)} abre o diário de missões, {L(TutorialKeyAction.Bestiary)} o bestiário e {L(TutorialKeyAction.PartyAI)} o controle da IA dos parceiros.",
-                            $"Press {L(TutorialKeyAction.Map)} for the cosmic map and {L(TutorialKeyAction.Minimap)} to cycle the minimap. {L(TutorialKeyAction.Journal)} opens the quest journal, {L(TutorialKeyAction.Bestiary)} the bestiary and {L(TutorialKeyAction.PartyAI)} the partner AI control."),
+                            $"À direita ficam o Minimapa ({L(TutorialKeyAction.Minimap)} alterna / {L(TutorialKeyAction.Map)} expande) e as Crônicas de ANU ({L(TutorialKeyAction.Journal)}). {L(TutorialKeyAction.Bestiary)} abre o bestiário e {L(TutorialKeyAction.PartyAI)} controla a IA dos parceiros.",
+                            $"On the right sit the Minimap ({L(TutorialKeyAction.Minimap)} toggles / {L(TutorialKeyAction.Map)} expands) and ANU Chronicles ({L(TutorialKeyAction.Journal)}). {L(TutorialKeyAction.Bestiary)} opens the bestiary and {L(TutorialKeyAction.PartyAI)} controls partner AI."),
                         new[] { L(TutorialKeyAction.Map), L(TutorialKeyAction.Minimap), L(TutorialKeyAction.Journal), L(TutorialKeyAction.Bestiary), L(TutorialKeyAction.PartyAI), L(TutorialKeyAction.Cancel) },
                         new[] { L(TutorialKeyAction.PadCancel), L(TutorialKeyAction.PadCancelPs) },
                         Tx(
-                            $"{L(TutorialKeyAction.Cancel)} abre as Configurações (e fecha o painel que estiver aberto). Lá, o botão Rever tutorial / Atalhos mostra tudo isto de novo.",
-                            $"{L(TutorialKeyAction.Cancel)} opens Settings (and closes whichever panel is open). There, the Review tutorial / Shortcuts button shows all this again."));
+                            $"{L(TutorialKeyAction.Cancel)} abre as Configurações (e fecha o painel aberto). Lá, o botão Rever tutorial / Atalhos mostra este guia de novo.",
+                            $"{L(TutorialKeyAction.Cancel)} opens Settings (and closes the open panel). There, Review tutorial / Shortcuts reopens this guide."));
                 case GameplayTutorialStep.Save:
                     return new GameplayTutorialStepCopy(
                         step, Tx("Salvar o jogo", "Save the game"),

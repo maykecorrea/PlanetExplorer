@@ -206,7 +206,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             return ui.BuildHost(
                 _session,
                 CurrentFerrumObjective(),
-                toggleMap: () => _minimap?.CycleMode(),
+                toggleMap: () => _minimap?.ToggleExpanded(),
                 quickSave: () => ActivateCheckpoint(
                     FerrumIXIds.Checkpoint01Platform,
                     $"Ferrum-IX · {FerrumIXWorldData.GetZoneDisplayName(CurrentZone)}",
@@ -214,6 +214,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
                 {
+                    if (_minimap != null && _minimap.CloseExpandedIfOpen()) return true;
                     if (_narrativeModalOpen) { CloseNarrativeModal(); return true; }
                     if (_saveSlotsModal != null && _saveSlotsModal.IsOpen) { _saveSlotsModal.Close(); return true; }
                     return false;

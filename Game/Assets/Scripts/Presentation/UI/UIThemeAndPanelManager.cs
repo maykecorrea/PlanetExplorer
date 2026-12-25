@@ -398,6 +398,8 @@ namespace PlanetDiscover.Presentation.UI
             PanelTransitionAnimator.ForceHidden(panelElement); // display None + estado lógico Hidden
         }
 
+        public bool HasPanel(ExclusivePanelId id) => _panels.ContainsKey(id);
+
         public void OpenExclusive(ExclusivePanelId id)
         {
             EnsureInitialized();

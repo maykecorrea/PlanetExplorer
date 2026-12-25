@@ -20,6 +20,7 @@ namespace PlanetDiscover.Core.Combat
         {
             if (sk == null || string.IsNullOrEmpty(sk.Id)) return false;
             if (ClassSkillBarAndCooldownSystem.IsBasicFreeSkill(sk.Id, poolIndex, sk.MpCost)) return true;
+            if (GenesisRootsSkill.IsSkillId(sk.Id)) return GenesisRootsSkill.IsUnlocked(unit);
             return unit != null && unit.GetSkillRank(sk.Id) > 0;
         }
 
@@ -109,9 +110,11 @@ namespace PlanetDiscover.Core.Combat
             }
 
             // Skill nova da classe (desbloqueada e nunca oferecida) -> próximo slot livre.
-            for (int p = 0; p < autoLimit; p++)
+            // Raízes da Gênese também entra sozinha no 1º slot livre na 1ª sincronização (inclusive em saves antigos).
+            for (int p = 0; p < pool.Count; p++)
             {
                 var sk = pool[p];
+                if (p >= autoLimit && !GenesisRootsSkill.IsSkillId(sk?.Id)) continue;
                 if (!IsUnlockedFor(unit, sk, p)) continue;
                 if (ContainsId(unit.HotbarKnownSkillIds, sk.Id)) continue;
                 unit.HotbarKnownSkillIds.Add(sk.Id);

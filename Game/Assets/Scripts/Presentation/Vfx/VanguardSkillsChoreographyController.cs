@@ -2079,9 +2079,12 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
                 if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
                 if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                mat.DisableKeyword("_BLENDMODE_ADD");
+                mat.DisableKeyword("_BLENDMODE_ADDITIVE");
                 mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             }
 
+            mat.SetOverrideTag("RenderType", "Transparent");
             mat.renderQueue = additive ? 3120 : 3080;
             _matCache[key] = mat;
             return mat;

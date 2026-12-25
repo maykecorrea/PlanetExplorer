@@ -27,7 +27,7 @@ namespace PlanetDiscover.Presentation.UI
         public const int StageTextureWidth = 1600;
         public const int StageTextureHeight = 900;
         private const float MinCamDistance = 3.20f;
-        private const float MaxCamDistance = 8.40f;
+        private const float MaxCamDistance = 10.20f;
         private const float PulseDuration = 0.65f;
 
         private GameObject _stageRoot;
@@ -36,6 +36,7 @@ namespace PlanetDiscover.Presentation.UI
         private Transform _ringOuter;
         private Transform _ringInner;
         private GameObject _shipModel;
+        private Vfx.HangarIdleJetTurbineController _idleTurbines;
         private RenderTexture _renderTex;
 
         private Light _keyLight;
@@ -50,6 +51,13 @@ namespace PlanetDiscover.Presentation.UI
 
         private bool _stageLightsActive;
         private bool _savedFogEnabled;
+        private AmbientMode _savedAmbientMode;
+        private Color _savedAmbientSky;
+        private Color _savedAmbientEquator;
+        private Color _savedAmbientGround;
+        private DefaultReflectionMode _savedReflMode;
+        private Texture _savedReflTex;
+        private float _savedReflIntensity;
         private bool _stageVisible;
 
         private string _loadedShipId = "";
@@ -58,10 +66,10 @@ namespace PlanetDiscover.Presentation.UI
 
         private float _yawDegrees = -34f;
         private float _targetYawDegrees = -34f;
-        private float _pitchDegrees = 13f;
-        private float _targetPitchDegrees = 13f;
-        private float _camDistance = 5.35f;
-        private float _targetCamDistance = 5.35f;
+        private float _pitchDegrees = 14f;
+        private float _targetPitchDegrees = 14f;
+        private float _camDistance = MaxCamDistance;
+        private float _targetCamDistance = MaxCamDistance;
         private float _entryOffsetZ;
         private float _entryRollDeg;
         private float _pulseRemaining;
@@ -73,6 +81,7 @@ namespace PlanetDiscover.Presentation.UI
         public GameObject ShipModel => _shipModel;
         public bool IsStageVisible => _stageVisible;
         public string LoadedShipId => _loadedShipId;
+        public bool IsShowingLockedState => _loadedLockedState;
         public float CurrentYawDegrees => _yawDegrees;
         public float CurrentPitchDegrees => _pitchDegrees;
         public float CurrentZoomNormalized => Mathf.InverseLerp(MaxCamDistance, MinCamDistance, _camDistance);
@@ -102,9 +111,11 @@ namespace PlanetDiscover.Presentation.UI
 
             bool sameVisual = string.Equals(_loadedShipId, def.ShipId, System.StringComparison.OrdinalIgnoreCase)
                            && _loadedLockedState == isLocked
-                           && _shipModel != null;
+                           && (isLocked || _shipModel != null);
 
-            _activeAccent = new Color(def.AccentR, def.AccentG, def.AccentB, 1f);
+            _activeAccent = isLocked
+                ? new Color(0.95f, 0.36f, 0.42f, 1f)
+                : new Color(def.AccentR, def.AccentG, def.AccentB, 1f);
             UpdateAccentVisuals();
 
             if (!sameVisual)
@@ -112,19 +123,40 @@ namespace PlanetDiscover.Presentation.UI
                 ClearShipModel();
                 _loadedShipId = def.ShipId;
                 _loadedLockedState = isLocked;
-                _shipModel = PlayableShipVisualHelper.InstantiateFittedShip(
-                    def,
-                    _shipPivot,
-                    targetRadius: def.StageTargetRadius,
-                    lockedHologram: isLocked,
-                    disableShadows: true,
-                    createdMaterialsOut: _shipMaterials);
 
-                if (triggerSweep)
+                // Nave bloqueada NÃO exibe malha 3D nem propulsores (mantém o chassi secreto até o desbloqueio!)
+                if (!isLocked)
                 {
-                    _entryOffsetZ = -1.15f;
-                    _entryRollDeg = -11f;
-                    _pulseRemaining = PulseDuration * 0.65f;
+                    _shipModel = PlayableShipVisualHelper.InstantiateFittedShip(
+                        def,
+                        _shipPivot,
+                        targetRadius: def.StageTargetRadius,
+                        lockedHologram: false,
+                        disableShadows: true,
+                        createdMaterialsOut: _shipMaterials);
+
+                    _idleTurbines = Vfx.HangarIdleJetTurbineController.AttachToFittedShip(
+                        _shipModel,
+                        def,
+                        targetRadius: def.StageTargetRadius,
+                        hologramDim: false,
+                        includePointLight: true,
+                        includeParticles: true,
+                        globalIntensity: 1.0f,
+                        localSimSpace: true);
+
+                    if (triggerSweep)
+                    {
+                        _entryOffsetZ = -1.15f;
+                        _entryRollDeg = -11f;
+                        _pulseRemaining = PulseDuration * 0.65f;
+                    }
+                }
+                else
+                {
+                    _entryOffsetZ = 0f;
+                    _entryRollDeg = 0f;
+                    _pulseRemaining = 0f;
                 }
             }
 
@@ -140,26 +172,26 @@ namespace PlanetDiscover.Presentation.UI
                 case AceShipCameraPreset.SideProfile:
                     _targetYawDegrees = 90f;
                     _targetPitchDegrees = 5f;
-                    _targetCamDistance = 5.65f;
+                    _targetCamDistance = MaxCamDistance;
                     _autoSpinEnabled = false;
                     break;
                 case AceShipCameraPreset.TopTactical:
                     _targetYawDegrees = -16f;
                     _targetPitchDegrees = 54f;
-                    _targetCamDistance = 6.25f;
+                    _targetCamDistance = MaxCamDistance;
                     _autoSpinEnabled = false;
                     break;
                 case AceShipCameraPreset.AfterburnerRear:
                     _targetYawDegrees = 152f;
                     _targetPitchDegrees = 11f;
-                    _targetCamDistance = 5.05f;
+                    _targetCamDistance = MaxCamDistance;
                     _autoSpinEnabled = false;
                     break;
                 case AceShipCameraPreset.HeroThreeQuarter:
                 default:
                     _targetYawDegrees = -34f;
-                    _targetPitchDegrees = 13f;
-                    _targetCamDistance = 5.35f;
+                    _targetPitchDegrees = 14f;
+                    _targetCamDistance = MaxCamDistance;
                     _autoSpinEnabled = true;
                     break;
             }
@@ -235,13 +267,18 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _pulseRemaining = Mathf.Max(0f, _pulseRemaining - dt);
                 float env = Mathf.Sin((_pulseRemaining / PulseDuration) * Mathf.PI);
+                if (_idleTurbines != null)
+                    _idleTurbines.SetIdleIntensityMultiplier(1.0f + env * 0.55f);
                 if (_rimAccentLight != null)
                 {
-                    _rimAccentLight.intensity = 3.1f + env * 3.8f;
+                    _rimAccentLight.intensity = 3.6f + env * 3.8f;
                     _rimAccentLight.color = Color.Lerp(_activeAccent, new Color(1.00f, 0.86f, 0.34f), env * 0.75f);
                 }
                 if (_pulseRemaining <= 0f)
+                {
+                    if (_idleTurbines != null) _idleTurbines.SetIdleIntensityMultiplier(1.0f);
                     UpdateAccentVisuals();
+                }
             }
         }
 
@@ -274,7 +311,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_rimAccentLight != null)
             {
                 _rimAccentLight.color = _activeAccent;
-                _rimAccentLight.intensity = 3.1f;
+                _rimAccentLight.intensity = 3.6f;
             }
             if (_innerRingLr != null)
             {
@@ -324,10 +361,10 @@ namespace PlanetDiscover.Presentation.UI
             BuildHoloRing("AceTurntableRingCore", 0.92f, 0.020f, new Color(1.00f, 0.76f, 0.24f, 0.45f), 40, -1.13f, out _);
 
             // Iluminação cinematográfica 4 pontos Ace Combat (Key frio + Rim assinatura + Contra-luz âmbar + Bounce inferior)
-            _keyLight = AddStageLight("AceKeyLight", new Vector3(3.8f, 5.2f, 4.4f), new Color(0.92f, 0.96f, 1.00f), 4.2f, 26f);
-            _rimAccentLight = AddStageLight("AceRimAccentLight", new Vector3(-4.4f, 2.2f, -3.6f), _activeAccent, 3.1f, 26f);
-            _amberSideLight = AddStageLight("AceAmberRimLight", new Vector3(4.2f, 1.4f, -2.8f), new Color(1.00f, 0.66f, 0.24f), 2.1f, 24f);
-            _underFillLight = AddStageLight("AceDeckBounceLight", new Vector3(0.0f, -3.2f, 2.8f), new Color(0.24f, 0.72f, 1.00f), 1.6f, 20f);
+            _keyLight = AddStageLight("AceKeyLight", new Vector3(3.8f, 5.2f, 4.4f), new Color(0.94f, 0.97f, 1.00f), 4.9f, 26f);
+            _rimAccentLight = AddStageLight("AceRimAccentLight", new Vector3(-4.4f, 2.2f, -3.6f), _activeAccent, 3.6f, 26f);
+            _amberSideLight = AddStageLight("AceAmberRimLight", new Vector3(4.2f, 1.4f, -2.8f), new Color(1.00f, 0.66f, 0.24f), 2.7f, 24f);
+            _underFillLight = AddStageLight("AceDeckBounceLight", new Vector3(0.0f, -3.2f, 2.8f), new Color(0.28f, 0.76f, 1.00f), 1.9f, 20f);
 
             var camGo = new GameObject("AceShip3DStageCamera");
             camGo.transform.SetParent(_stageRoot.transform, false);
@@ -396,7 +433,22 @@ namespace PlanetDiscover.Presentation.UI
             if (_stageLightsActive) return false;
             _stageLightsActive = true;
             _savedFogEnabled = RenderSettings.fog;
+            _savedAmbientMode = RenderSettings.ambientMode;
+            _savedAmbientSky = RenderSettings.ambientSkyColor;
+            _savedAmbientEquator = RenderSettings.ambientEquatorColor;
+            _savedAmbientGround = RenderSettings.ambientGroundColor;
+            _savedReflMode = RenderSettings.defaultReflectionMode;
+            _savedReflTex = RenderSettings.customReflectionTexture;
+            _savedReflIntensity = RenderSettings.reflectionIntensity;
+
             RenderSettings.fog = false;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.32f, 0.40f, 0.54f);
+            RenderSettings.ambientEquatorColor = new Color(0.22f, 0.24f, 0.30f);
+            RenderSettings.ambientGroundColor = new Color(0.08f, 0.10f, 0.14f);
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = Vfx.HangarShipStudioEnvironment.GetOrCreateHangarStudioCubemap();
+            RenderSettings.reflectionIntensity = 1.65f;
             _suppressedSceneLights.Clear();
 
             var sceneLights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
@@ -415,6 +467,13 @@ namespace PlanetDiscover.Presentation.UI
             if (!_stageLightsActive) return;
             _stageLightsActive = false;
             RenderSettings.fog = _savedFogEnabled;
+            RenderSettings.ambientMode = _savedAmbientMode;
+            RenderSettings.ambientSkyColor = _savedAmbientSky;
+            RenderSettings.ambientEquatorColor = _savedAmbientEquator;
+            RenderSettings.ambientGroundColor = _savedAmbientGround;
+            RenderSettings.defaultReflectionMode = _savedReflMode;
+            RenderSettings.customReflectionTexture = _savedReflTex;
+            RenderSettings.reflectionIntensity = _savedReflIntensity;
             for (int i = 0; i < _suppressedSceneLights.Count; i++)
             {
                 if (_suppressedSceneLights[i] != null)
@@ -449,6 +508,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ClearShipModel()
         {
+            _idleTurbines = null;
             if (_shipModel != null)
             {
                 if (Application.isPlaying) Destroy(_shipModel);

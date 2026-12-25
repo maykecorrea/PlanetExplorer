@@ -249,8 +249,8 @@ namespace PlanetDiscover.Presentation.UI
                 Notify(GameplayTutorialAction.Skill);
 
             var kb = Keyboard.current;
-            bool quickPotion3or4 = kb != null && (kb.gKey.wasPressedThisFrame || kb.vKey.wasPressedThisFrame);
-            if (DesktopInputRouter.WasUsePotionPressed() || DesktopInputRouter.WasUseManaPotionPressed() || quickPotion3or4)
+            bool quickPotionExtra = kb != null && (kb.gKey.wasPressedThisFrame || kb.vKey.wasPressedThisFrame || kb.f4Key.wasPressedThisFrame);
+            if (DesktopInputRouter.WasUsePotionPressed() || DesktopInputRouter.WasUseManaPotionPressed() || quickPotionExtra)
                 Notify(GameplayTutorialAction.Potion);
 
             if (DesktopInputRouter.WasQuickSavePressed())
@@ -258,6 +258,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.Inventory)
                 || PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.CharacterSheet)
+                || PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.Attributes)
                 || PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.Equipment)
                 || PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.SkillTree))
                 Notify(GameplayTutorialAction.OpenInventoryOrCharacter);
@@ -579,7 +580,7 @@ namespace PlanetDiscover.Presentation.UI
             _body.style.display = DisplayStyle.Flex;
             _keysRow.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
             if (_syraaStrip != null)
-                _syraaStrip.UpdateForTutorial(AnuAiCompanionTutorialId.Gameplay, summary ? 9 : stepIdx, playVoice: stepChanged && !confirm);
+                _syraaStrip.UpdateForTutorial(AnuAiCompanionTutorialId.Gameplay, summary ? GameplayTutorialFlow.InteractiveStepCount : stepIdx, playVoice: stepChanged && !confirm);
             if (_stepScroll != null)
             {
                 _stepScroll.style.display = summary ? DisplayStyle.None : DisplayStyle.Flex;
@@ -1106,9 +1107,8 @@ namespace PlanetDiscover.Presentation.UI
                     accent = CosmicTheme.Cyan;
                     return true;
                 case GameplayTutorialStep.MapMenus:
-                    // Minimapa (topo direito): mapa cósmico e menus
-                    var miniMap = HudRightRailStyle.MinimapRect(w, rightInset);
-                    target = new Rect(miniMap.Left, miniMap.Top, miniMap.Width, miniMap.Height);
+                    // Minimapa + Crônicas de ANU (topo/lateral direita)
+                    target = GameplayTutorialLayout.MinimapAndQuestRailRect(w, rightInset);
                     accent = CosmicTheme.Gold;
                     return true;
                 case GameplayTutorialStep.Attack:
@@ -1117,27 +1117,18 @@ namespace PlanetDiscover.Presentation.UI
                     accent = CosmicTheme.Gold;
                     return true;
                 case GameplayTutorialStep.Skills:
-                    // Dock inferior central das Habilidades (1–8)
-                    target = new Rect(
-                        (w - GameplayTutorialLayout.SkillDockWidth) * 0.5f,
-                        h - GameplayTutorialLayout.SkillDockBottom - GameplayTutorialLayout.SkillDockHeight,
-                        GameplayTutorialLayout.SkillDockWidth,
-                        GameplayTutorialLayout.SkillDockHeight);
+                    // Dock inferior central unificado: medalhão AUTO ATAQUE + 8 slots de habilidade
+                    target = GameplayTutorialLayout.BottomSkillsRowRect(w, h);
                     accent = CosmicTheme.Gold;
                     return true;
                 case GameplayTutorialStep.Potion:
-                    // Dock lateral direito de Poções / Uso Rápido (R, T, G, V)
-                    var dock = HudRightRailStyle.DockRect(w, h, rightInset);
-                    target = new Rect(dock.Left, dock.Top, dock.Width, dock.Height);
+                    // Prateleira unificada de 5 poções + Bolsa (R, T, G, V, F4, I) logo acima das skills
+                    target = GameplayTutorialLayout.UnifiedPotionDockRect(w, h);
                     accent = CosmicTheme.Cyan;
                     return true;
                 case GameplayTutorialStep.Interact:
-                    // Zona de interação [F] acima do dock central
-                    target = new Rect(
-                        (w - 360f) * 0.5f,
-                        h - GameplayTutorialLayout.SkillDockBottom - GameplayTutorialLayout.SkillDockHeight - 92f,
-                        360f,
-                        78f);
+                    // Zona de interação [F] acima das barras de HP/MP e do losango central
+                    target = GameplayTutorialLayout.InteractPromptZoneRect(w, h);
                     accent = CosmicTheme.Gold;
                     return true;
                 case GameplayTutorialStep.Inventory:
@@ -1150,11 +1141,9 @@ namespace PlanetDiscover.Presentation.UI
                     accent = CosmicTheme.Cyan;
                     return true;
                 case GameplayTutorialStep.Save:
-                    // Topo direito (Minimapa / atalho F5 de salvamento)
-                    var mini = HudRightRailStyle.MinimapRect(w, rightInset);
-                    target = new Rect(mini.Left, mini.Top, mini.Width, mini.Height);
-                    accent = CosmicTheme.Gold;
-                    return true;
+                    // Save manual (F5) abre modal central — não deve destacar o minimapa por engano
+                    target = default;
+                    return false;
                 default:
                     target = default;
                     return false;

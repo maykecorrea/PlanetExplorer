@@ -1245,14 +1245,32 @@ namespace PlanetDiscover.Presentation
                 var host = mf != null ? mf.gameObject : go;
                 var mc = host.AddComponent<MeshCollider>();
                 mc.sharedMesh = colMesh;
+                mc.convex = SolidWorldPropColliders.StyleFor(assetName) == SolidWorldPropColliders.ColliderStyle.ConvexColMesh;
                 return true;
             }
-            Bounds wb = RenderBounds(go);
+            bool anyLocal = false;
+            Bounds localBounds = default;
+            Matrix4x4 worldToRoot = go.transform.worldToLocalMatrix;
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf == null || mf.sharedMesh == null) continue;
+                var r = mf.GetComponent<Renderer>();
+                if (r != null && !r.enabled) continue;
+                Bounds mb = mf.sharedMesh.bounds;
+                Matrix4x4 toRoot = worldToRoot * mf.transform.localToWorldMatrix;
+                for (int ix = -1; ix <= 1; ix += 2)
+                for (int iy = -1; iy <= 1; iy += 2)
+                for (int iz = -1; iz <= 1; iz += 2)
+                {
+                    Vector3 pt = toRoot.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3(ix, iy, iz)));
+                    if (!anyLocal) { localBounds = new Bounds(pt, Vector3.zero); anyLocal = true; }
+                    else localBounds.Encapsulate(pt);
+                }
+            }
+            if (!anyLocal) return false;
             var box = go.AddComponent<BoxCollider>();
-            Vector3 lossy = go.transform.lossyScale;
-            box.center = go.transform.InverseTransformPoint(wb.center);
-            Vector3 sizeLocal = Quaternion.Inverse(go.transform.rotation) * wb.size;
-            box.size = new Vector3(Mathf.Abs(sizeLocal.x) / Mathf.Max(0.0001f, lossy.x), Mathf.Abs(sizeLocal.y) / Mathf.Max(0.0001f, lossy.y), Mathf.Abs(sizeLocal.z) / Mathf.Max(0.0001f, lossy.z)) * 0.88f;
+            box.center = localBounds.center;
+            box.size = new Vector3(localBounds.size.x * 0.88f, localBounds.size.y, localBounds.size.z * 0.88f);
             return true;
         }
 

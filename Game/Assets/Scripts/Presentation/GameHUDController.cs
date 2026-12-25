@@ -554,10 +554,11 @@ namespace PlanetDiscover.Presentation
                 if (u == null) continue;
                 bool isLeader = i == 0;
                 bool isProtag = PartyLeaderSwitchRules.IsProtagonistUnit(u);
-                string portraitKey = PartyPortraitResolver.ResolveKey(u, heroPortraitId, female, s.Avatar, i);
+                bool unitFemale = PartyLeaderSwitchRules.ResolveUnitIsFemale(u, female);
+                string portraitKey = PartyPortraitResolver.ResolveKey(u, heroPortraitId, unitFemale, s.Avatar, i);
                 string name = isProtag ? heroName : (!string.IsNullOrWhiteSpace(u.Name) ? u.Name.Trim() : PartyCompanionIds.ValeriusDisplayName);
                 string role = isProtag
-                    ? ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(female)
+                    ? ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(unitFemale)
                     : (!string.IsNullOrWhiteSpace(u.ArcanaClassId) ? PartyCompanionLore.Title(u.ArcanaClassId) : u.ActiveJob.ToString());
                 if (isLeader) role = LocalizationCatalog.T("Líder", "Leader", GameSettingsManager.CurrentLanguage) + " · " + role;
 
@@ -578,10 +579,10 @@ namespace PlanetDiscover.Presentation
                     Portrait = portraitTex,
                     PortraitKey = portraitKey,
                     RoleIcon = roleIcon,
-                    Hunger01 = u.Hunger01,
-                    Thirst01 = u.Thirst01,
-                    HasSurvivalData = true,
-                    DiedFromSurvival = u.DiedFromStarvationOrDehydration,
+                    Hunger01 = isLeader ? u.Hunger01 : 1f,
+                    Thirst01 = isLeader ? u.Thirst01 : 1f,
+                    HasSurvivalData = isLeader,
+                    DiedFromSurvival = isLeader && u.DiedFromStarvationOrDehydration,
                     Level = u.Level,
                     Buffs = HudPartyFrame.CollectBuffs(u)
                 });

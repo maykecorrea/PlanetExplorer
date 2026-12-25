@@ -216,6 +216,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
             if (_shipEquipModal != null && _shipEquipModal.IsOpen)
             {
+                if (_shipEquipModal.TryDismissEquipAlert()) return true;
                 _shipEquipModal.Hide();
                 return true;
             }

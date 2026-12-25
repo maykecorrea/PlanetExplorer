@@ -334,6 +334,18 @@ namespace PlanetDiscover.Presentation
 
         public void CycleMode() => SetMode(NextMode(_mode));
 
+        /// <summary>Atalho [M]: abre/fecha o mapa expandido da fase atual (nunca oculta o minimapa ao fechar).</summary>
+        public void ToggleExpanded() => SetMode(
+            _mode == KharDunMinimapMode.Expanded ? KharDunMinimapMode.Corner : KharDunMinimapMode.Expanded);
+
+        /// <summary>Fecha o mapa expandido da fase atual para o minimapa do canto; retorna true se consumiu o comando.</summary>
+        public bool CloseExpandedIfOpen()
+        {
+            if (_mode != KharDunMinimapMode.Expanded) return false;
+            SetMode(KharDunMinimapMode.Corner);
+            return true;
+        }
+
         public void SetMode(KharDunMinimapMode mode)
         {
             bool enteringExpanded = mode == KharDunMinimapMode.Expanded && _mode != KharDunMinimapMode.Expanded;
@@ -655,7 +667,7 @@ namespace PlanetDiscover.Presentation
             ((RectTransform)legColLbl.transform).offsetMax = Vector2.zero;
             _collectorLegendHost.gameObject.SetActive(false);
 
-            _hint = HudRightRailStyle.AddText(_root, "Hint", _font, "Arraste para mover  ·  Roda: zoom  ·  Duplo clique: centralizar  ·  N: ocultar",
+            _hint = HudRightRailStyle.AddText(_root, "Hint", _font, "Arraste para mover  ·  Roda: zoom  ·  Duplo clique: centralizar  ·  M: fechar  ·  N: ocultar",
                 11, new Color(0.62f, 0.80f, 0.92f, 0.80f), TextAnchor.MiddleRight, FontStyle.Normal);
             _hint.horizontalOverflow = HorizontalWrapMode.Overflow;
             var hrt = (RectTransform)_hint.transform;
@@ -2407,6 +2419,8 @@ namespace PlanetDiscover.Presentation
                     bool pillarsSolved = prog != null && (prog.CenarioBCrystalBridgeMaterialized || prog.CenarioBPillarPuzzleSolved);
                     bool tabletRead = prog != null && prog.CenarioBTabletRead;
 
+                    int activatedCount = prog != null ? KharDunPillarPuzzle.CountActivated(prog) : 0;
+                    int nextPillar = prog != null ? KharDunPillarPuzzle.NextUnactivatedPillarIndex(prog) : 0;
                     if (portalActive)
                     {
                         primarySocket = "Socket_HiddenPortal_West";
@@ -2419,11 +2433,13 @@ namespace PlanetDiscover.Presentation
                         fallbackSocket = "Socket_CrystalPedestal";
                         label = "CRISTAL FLUTUANTE";
                     }
-                    else if (tabletRead)
+                    else if (tabletRead || activatedCount > 0)
                     {
-                        primarySocket = "Socket_Pillar_NE";
-                        fallbackSocket = "Socket_PuzzlePillar_NE";
-                        label = "4 PILARES";
+                        int targetIdx = nextPillar >= 0 ? nextPillar : 0;
+                        string code = KharDunPillarPuzzle.PillarCompassCode(targetIdx);
+                        primarySocket = "Socket_Pillar_" + code;
+                        fallbackSocket = KharDunPillarPuzzleData.PillarSocketNames[targetIdx];
+                        label = activatedCount == 0 ? "4 PILARES" : $"PILAR {code} ({targetIdx + 1}/4)";
                     }
                     else
                     {
@@ -2522,7 +2538,8 @@ namespace PlanetDiscover.Presentation
                 sock = _ctrl.FindSocket(fallback);
             if (sock == null && primary == "Socket_HiddenPortal_West")
                 sock = _ctrl.FindSocket("Socket_Portal_ToCenarioC");
-            if (sock == null && (primary == "Socket_Pillar_NE" || fallback == "Socket_PuzzlePillar_NE"))
+            if (sock == null && ((primary != null && primary.StartsWith("Socket_Pillar_", StringComparison.Ordinal))
+                              || (fallback != null && fallback.StartsWith("Socket_PuzzlePillar_", StringComparison.Ordinal))))
             {
                 // Qualquer pilar do enigma disponível na cena serve como centro de referência
                 var root = _ctrl.GetSocketsRoot();
@@ -2569,6 +2586,9 @@ namespace PlanetDiscover.Presentation
                 if (boss != null && boss.gameObject.activeInHierarchy)
                     into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Boss, WorldX = boss.position.x, WorldZ = boss.position.z });
             }
+            var extraAlly = _ctrl.ExtraAllyTransform;
+            if (extraAlly != null && extraAlly != _ctrl.PartnerTransform && extraAlly.gameObject.activeInHierarchy)
+                into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Ally, WorldX = extraAlly.position.x, WorldZ = extraAlly.position.z });
             float now = Time.realtimeSinceStartup;
             if (now >= _nextChestScan)
             {

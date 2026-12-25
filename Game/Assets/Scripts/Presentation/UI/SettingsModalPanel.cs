@@ -413,6 +413,57 @@ namespace PlanetDiscover.Presentation.UI
             return btn;
         }
 
+        private static Button CreateSessionActionCardButton(
+            string titleText,
+            string subtitleText,
+            string iconResourcePath,
+            string variantClass,
+            Action onClick)
+        {
+            var btn = new Button(onClick) { text = string.Empty };
+            btn.AddToClassList("pd-settings-styled");
+            btn.AddToClassList("pd-settings-btn");
+            btn.AddToClassList("pd-settings-session-btn");
+            btn.AddToClassList(variantClass);
+            btn.AddToClassList(PDDesignSystem.TypoFixedClass);
+            btn.tooltip = string.IsNullOrEmpty(subtitleText) ? titleText : $"{titleText} — {subtitleText}";
+
+            var crest = new VisualElement { pickingMode = PickingMode.Ignore };
+            crest.AddToClassList("pd-settings-session-crest");
+            var iconTex = !string.IsNullOrEmpty(iconResourcePath)
+                ? Resources.Load<Texture2D>(iconResourcePath)
+                : null;
+            if (iconTex != null)
+            {
+                var iconEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                iconEl.AddToClassList("pd-settings-session-icon");
+                iconEl.style.backgroundImage = new StyleBackground(iconTex);
+                crest.Add(iconEl);
+            }
+            btn.Add(crest);
+
+            var textCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            textCol.AddToClassList("pd-settings-session-textcol");
+
+            var titleLbl = new Label(titleText ?? string.Empty) { name = "pd_btn_png_label", pickingMode = PickingMode.Ignore };
+            titleLbl.AddToClassList("pd-settings-session-title");
+            titleLbl.AddToClassList("pd-settings-styled");
+            titleLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            textCol.Add(titleLbl);
+
+            if (!string.IsNullOrEmpty(subtitleText))
+            {
+                var subLbl = new Label(subtitleText) { pickingMode = PickingMode.Ignore };
+                subLbl.AddToClassList("pd-settings-session-sub");
+                subLbl.AddToClassList("pd-settings-styled");
+                subLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+                textCol.Add(subLbl);
+            }
+
+            btn.Add(textCol);
+            return btn;
+        }
+
         private (VisualElement Row, Button ToggleBtn) CreateSettingsToggleRow(
             string labelText,
             string descText,
@@ -1232,12 +1283,32 @@ namespace PlanetDiscover.Presentation.UI
             var accountBanner = new VisualElement();
             accountBanner.AddToClassList("pd-settings-status-banner");
             accountBanner.AddToClassList("pd-settings-status-banner--gold");
+            accountBanner.AddToClassList("pd-settings-account-banner");
+            var accountIconTex = Resources.Load<Texture2D>("Textures/UI/Tabs/tab_settings_account_icon");
+            if (accountIconTex != null)
+            {
+                var accIconWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+                accIconWrap.AddToClassList("pd-settings-account-icon-wrap");
+                var accIcon = new VisualElement { pickingMode = PickingMode.Ignore };
+                accIcon.AddToClassList("pd-settings-account-icon");
+                accIcon.style.backgroundImage = new StyleBackground(accountIconTex);
+                accIconWrap.Add(accIcon);
+                accountBanner.Add(accIconWrap);
+            }
+            var accTextCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            accTextCol.AddToClassList("pd-settings-account-text-col");
+            var accKicker = new Label("SESSÃO CONECTADA") { pickingMode = PickingMode.Ignore };
+            accKicker.AddToClassList("pd-settings-account-kicker");
+            accKicker.AddToClassList("pd-settings-styled");
+            accKicker.AddToClassList(PDDesignSystem.TypoFixedClass);
+            accTextCol.Add(accKicker);
             _accountBadgeLbl = new Label();
             _accountBadgeLbl.name = "settings_account_badge";
             _accountBadgeLbl.AddToClassList("pd-settings-status-text");
             _accountBadgeLbl.AddToClassList("pd-settings-styled");
             _accountBadgeLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
-            accountBanner.Add(_accountBadgeLbl);
+            accTextCol.Add(_accountBadgeLbl);
+            accountBanner.Add(accTextCol);
             sysCard.Add(accountBanner);
 
             var btnRow = new VisualElement
@@ -1251,21 +1322,23 @@ namespace PlanetDiscover.Presentation.UI
                 }
             };
 
-            var menuBtn = CreateSettingsActionButton("◂  MENU PRINCIPAL", "pd-settings-btn-sapphire", () =>
-            {
-                OnReturnToMainMenuRequested?.Invoke();
-                _ui.OpenExclusive(ExclusivePanelId.MainMenu);
-            }, height: 42f);
-            menuBtn.style.flexGrow = 1;
-            menuBtn.style.flexBasis = 0;
-            menuBtn.style.minWidth = 0;
+            var menuBtn = CreateSessionActionCardButton(
+                "MENU PRINCIPAL",
+                "Voltar ao menu do jogo",
+                "Textures/UI/Icons/icon_settings_main_menu",
+                "pd-settings-btn-sapphire",
+                TriggerReturnToMainMenu);
+            menuBtn.name = "settings_main_menu_btn";
             menuBtn.style.marginRight = 10;
             btnRow.Add(menuBtn);
 
-            var quitBtn = CreateSettingsActionButton("SAIR PARA O DESKTOP", "pd-settings-btn-danger", GameSettingsManager.QuitGameSafely, height: 42f);
-            quitBtn.style.flexGrow = 1;
-            quitBtn.style.flexBasis = 0;
-            quitBtn.style.minWidth = 0;
+            var quitBtn = CreateSessionActionCardButton(
+                "SAIR PARA O DESKTOP",
+                "Encerrar o aplicativo",
+                "Textures/UI/Icons/icon_settings_quit_desktop",
+                "pd-settings-btn-danger",
+                GameSettingsManager.QuitGameSafely);
+            quitBtn.name = "settings_quit_desktop_btn";
             btnRow.Add(quitBtn);
             sysCard.Add(btnRow);
 
@@ -1281,21 +1354,23 @@ namespace PlanetDiscover.Presentation.UI
                 }
             };
 
-            var logoutBtn = CreateSettingsActionButton("LOGOUT", "pd-settings-btn-gold", TriggerLogoutFromSettings, height: 42f);
-            CosmicUi.SetButtonIconAndText(logoutBtn, "Textures/UI/Tabs/tab_settings_account_icon", "LOGOUT", iconSizePx: 16f, gapPx: 7f);
+            var logoutBtn = CreateSessionActionCardButton(
+                "LOGOUT",
+                "Trocar de conta ativa",
+                "Textures/UI/Icons/icon_settings_logout",
+                "pd-settings-btn-gold",
+                TriggerLogoutFromSettings);
             logoutBtn.name = "settings_logout_btn";
-            logoutBtn.style.flexGrow = 1;
-            logoutBtn.style.flexBasis = 0;
-            logoutBtn.style.minWidth = 0;
             logoutBtn.style.marginRight = 10;
             accountRow.Add(logoutBtn);
 
-            var recoverBtn = CreateSettingsActionButton("RECUPERAR SENHA", "pd-settings-btn-sapphire", OpenPasswordRecoveryFromSettings, height: 42f);
-            CosmicUi.SetButtonIconAndText(recoverBtn, CosmicUi.IconUiKeyRecover, "RECUPERAR SENHA", iconSizePx: 16f, gapPx: 7f);
+            var recoverBtn = CreateSessionActionCardButton(
+                "RECUPERAR SENHA",
+                "Redefinir acesso por e-mail",
+                CosmicUi.IconUiKeyRecover,
+                "pd-settings-btn-sapphire",
+                OpenPasswordRecoveryFromSettings);
             recoverBtn.name = "settings_recover_password_btn";
-            recoverBtn.style.flexGrow = 1;
-            recoverBtn.style.flexBasis = 0;
-            recoverBtn.style.minWidth = 0;
             accountRow.Add(recoverBtn);
             sysCard.Add(accountRow);
             leftCol.Add(sysCard);
@@ -1701,6 +1776,36 @@ namespace PlanetDiscover.Presentation.UI
             _passwordRecoveryOverlay.Open(prefill);
         }
 
+        public void TriggerReturnToMainMenu()
+        {
+            _passwordRecoveryOverlay?.Close();
+            GameInputBindings.CancelListen();
+            Time.timeScale = 1f;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+
+            OnReturnToMainMenuRequested?.Invoke();
+
+            if (_ui != null && _ui.HasPanel(ExclusivePanelId.MainMenu))
+            {
+                _ui.OpenExclusive(ExclusivePanelId.MainMenu);
+                return;
+            }
+
+            GameBootstrapController.PendingOpenMainMenuOnBoot = true;
+            GameBootstrapController.PendingCrossScenePlanetResume = false;
+            GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = false;
+            GameBootstrapController.PendingCrossSceneOrbitalCombatLaunch = false;
+            LoginAndMainMenuPanel.ForceOpenLoginScreenOnNextBoot = false;
+            _ui?.CloseAll();
+
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+            {
+                if (!MapTransitionLoadingController.TransitionToScene("PlanetDiscover"))
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("PlanetDiscover");
+            }
+        }
+
         public void TriggerLogoutFromSettings()
         {
             _passwordRecoveryOverlay?.Close();
@@ -1709,6 +1814,7 @@ namespace PlanetDiscover.Presentation.UI
             try { new LocalEncryptedAuthSessionStore().Clear(); } catch { /* ignora em headless */ }
             LocalAccountDatabaseService.LogoutActiveSession();
             GameInputBindings.LoadForAccount(InputBindingMap.DefaultAccountId);
+            GameBootstrapController.PendingOpenMainMenuOnBoot = false;
             LoginAndMainMenuPanel.ForceOpenLoginScreenOnNextBoot = true;
 
             if (OnLogoutRequested != null)

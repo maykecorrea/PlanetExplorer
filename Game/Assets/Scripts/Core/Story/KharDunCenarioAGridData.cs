@@ -264,6 +264,12 @@ namespace PlanetDiscover.Core.Story
             RaiseTacticalPlatform(37, 42, 34, 36, 2);
             RaiseTacticalPlatform(52, 57, 35, 41, 2);
             RaiseTacticalPlatform(54, 57, 39, 42, 3);
+            // Transições suaves de 1 degrau (0,45 m): remove paredões invisíveis em cima de rampas contínuas do terreno.
+            // MiniBoss_B / Pedreira SE (53,42)->(54,42) e leste (58,39..40)->(57,39..40), MiniBoss_M oeste (50,17..18)->(51,17..18) e C1 (21,6)->(20,6).
+            RaiseTacticalPlatform(53, 53, 42, 42, 2);
+            RaiseTacticalPlatform(58, 58, 39, 40, 2);
+            RaiseTacticalPlatform(50, 50, 17, 18, 2);
+            RaiseTacticalPlatform(21, 21, 6, 6, 1);
         }
 
         private void RaiseTacticalPlatform(int x0, int x1, int y0, int y1, int elev)

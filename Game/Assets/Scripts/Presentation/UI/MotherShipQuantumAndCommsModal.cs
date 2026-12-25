@@ -17,12 +17,12 @@ namespace PlanetDiscover.Presentation.UI
     }
 
     /// <summary>
-    /// Console AAA Completo do Núcleo Quântico &amp; Controle do Motor da Nave-Mãe (Sala de Máquinas · Deck 02).
-    /// Substitui integralmente o antigo modal estático por um painel interativo UI Toolkit + USS + Painter2D:
-    /// - Telemetria viva em Painter2D (anéis astrolábio rotativos, arcos de combustível e carga térmica, prisma do núcleo e ondas de choque);
-    /// - Reabastecimento real do Combustível de Dobra usando Células de Dobra, Minerais ou Soberanos (+5, +10, Completar 100%);
-    /// - Configuração do Motor &amp; Alocação de Energia (modos ECO / EQUILIBRADO / SOBRECARGA + calibração 12 pips de Impulso / Eficiência / Resfriamento);
-    /// - Upgrades de Subsistemas (Motor Warp, Tanque de Combustível, Estabilizador do Reator e Escudo Planetário) com prévia ao vivo Antes -> Depois.
+    /// Console Alienígena ANU do Núcleo Quântico &amp; Controle do Motor da Nave-Mãe (Sala de Máquinas · Deck 02).
+    /// Layout visual-first em UI Toolkit + USS + Painter2D com artes exclusivas ANU:
+    /// - Holoscópio vivo com orbe quântico giratório, anéis astrolábio duplos, estrela sagrada, arcos de combustível/calor e ondas de choque;
+    /// - Aba 1 (Combustível): reservatório animado com contraste alto + 3 cards ilustrados de fonte + 3 cards ilustrados de injeção (+5/+10/MAX);
+    /// - Aba 2 (Motor): 3 modos hero ilustrados (ECO / EQUILIBRADO / SOBRECARGA) com chips compactos + 3 conduítes de energia (12 pips);
+    /// - Aba 3 (Subsistemas): galeria 2x2 de relíquias ANU (Warp, Tanque, Estabilizador, Escudo) com setas Painter2D Antes-&gt;Depois e custos por ícone.
     /// </summary>
     public sealed class MotherShipQuantumAndCommsModal
     {
@@ -35,12 +35,44 @@ namespace PlanetDiscover.Presentation.UI
         public const string StabilizerIconResourcePath = "Textures/UI/SpaceCombat/icon_space_power_core";
         public const string ShieldIconResourcePath = "Textures/UI/SpaceCombat/gear_ship_shield_aegis";
 
+        // Novas artes ANU exclusivas (Textures/UI/MotherShipReactor/)
+        private const string ArtDir = "Textures/UI/MotherShipReactor/";
+        private const string CoreOrbArtPath = ArtDir + "anu_reactor_core_orb";
+        private const string CloseXArtPath = ArtDir + "anu_close_x";
+
+        private const string TabFuelIconPath = ArtDir + "anu_tab_fuel";
+        private const string TabEngineIconPath = ArtDir + "anu_tab_engine";
+        private const string TabUpgradesIconPath = ArtDir + "anu_tab_upgrades";
+
+        private const string SrcCellsArtPath = ArtDir + "anu_fuel_src_cells";
+        private const string SrcMineralsArtPath = ArtDir + "anu_fuel_src_minerals";
+        private const string SrcSovereignsArtPath = ArtDir + "anu_fuel_src_sovereigns";
+
+        private const string Inject5ArtPath = ArtDir + "anu_inject_5";
+        private const string Inject10ArtPath = ArtDir + "anu_inject_10";
+        private const string InjectMaxArtPath = ArtDir + "anu_inject_max";
+
+        private const string ModeEcoArtPath = ArtDir + "anu_mode_eco";
+        private const string ModeBalancedArtPath = ArtDir + "anu_mode_balanced";
+        private const string ModeOverdriveArtPath = ArtDir + "anu_mode_overdrive";
+
+        private const string ChanThrustIconPath = ArtDir + "anu_chan_thrust";
+        private const string ChanEffIconPath = ArtDir + "anu_chan_eff";
+        private const string ChanCoolIconPath = ArtDir + "anu_chan_cool";
+
+        private const string SubsysWarpArtPath = ArtDir + "anu_subsys_warp";
+        private const string SubsysTankArtPath = ArtDir + "anu_subsys_tank";
+        private const string SubsysStabilizerArtPath = ArtDir + "anu_subsys_stabilizer";
+        private const string SubsysShieldArtPath = ArtDir + "anu_subsys_shield";
+
         private readonly UIThemeAndPanelManager _uiTheme;
         private readonly Action _onClosed;
         private StyleSheet _sheet;
         private VisualElement _backdrop;
         private IVisualElementScheduledItem _animSchedule;
         private float _lastRealtimeTick;
+        private float _orbAngleDeg;
+        private float _orbBreathTime;
 
         // Estado vinculado da sessão (ou snapshot transitório no overload legado)
         private GameSession _session;
@@ -58,13 +90,15 @@ namespace PlanetDiscover.Presentation.UI
         private ReactorConsoleTab _activeTab = ReactorConsoleTab.Fuel;
         private FuelRefuelSource _selectedSource = FuelRefuelSource.WarpCells;
 
-        // Referências da UI para atualização em tempo real sem reconstrução total
+        // Referências da UI para atualização ao vivo sem reconstrução completa
         private Label _resGoldVal;
         private Label _resCellsVal;
         private Label _resMetalsVal;
         private Label _resMineralsVal;
         private Label _resOrganicVal;
 
+        private VisualElement _holoGlowBack;
+        private VisualElement _holoOrbImg;
         private ReactorCoreTelemetryCanvas _coreCanvas;
         private Label _holoModePill;
         private Label _holoFuelBig;
@@ -76,18 +110,16 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _statusBanner;
         private Label _statusText;
 
-        private Label _multCruiseVal;
-        private Label _multCruiseSub;
-        private Label _multWarpVal;
-        private Label _multWarpSub;
-        private Label _multBurnVal;
-        private Label _multBurnSub;
-        private Label _multRechargeVal;
-        private Label _multRechargeSub;
+        private MultCardRefs _multCruise;
+        private MultCardRefs _multWarp;
+        private MultCardRefs _multBurn;
+        private MultCardRefs _multRecharge;
 
         private Label _orbitCommanderLbl;
         private Label _orbitPlanetLbl;
-        private Label _orbitSystemsLbl;
+        private Label _orbitWarpPill;
+        private Label _orbitShieldPill;
+        private Label _orbitStabPill;
 
         private Button _tabFuelBtn;
         private Button _tabEngineBtn;
@@ -134,12 +166,22 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _feedbackPill;
         private Label _feedbackLbl;
 
+        private sealed class MultCardRefs
+        {
+            public Label Value;
+            public Label Sub;
+            public VisualElement Fill;
+        }
+
         private sealed class BatchCardRefs
         {
             public Button Root;
             public Label Title;
-            public Label Gain;
+            public Label GainDelta;
+            public VisualElement GainArrow;
+            public Label GainResult;
             public Label Cost;
+            public Label ActionTag;
         }
 
         private sealed class ModeCardRefs
@@ -162,8 +204,10 @@ namespace PlanetDiscover.Presentation.UI
             public VisualElement[] Pips;
             public Label PrimaryBefore;
             public Label PrimaryAfter;
+            public VisualElement PrimaryArrow;
             public Label SecondaryBefore;
             public Label SecondaryAfter;
+            public VisualElement SecondaryArrow;
             public Label DeltaLbl;
             public VisualElement CostRow;
             public Button ActionBtn;
@@ -195,6 +239,8 @@ namespace PlanetDiscover.Presentation.UI
             }
             _coreCanvas = null;
             _fuelPlasmaBar = null;
+            _holoOrbImg = null;
+            _holoGlowBack = null;
             _onClosed?.Invoke();
         }
 
@@ -227,14 +273,11 @@ namespace PlanetDiscover.Presentation.UI
 
             BuildConsoleUi();
             RefreshAll();
-            SetFeedback(
-                "ANU-OS · CONSOLE DO NÚCLEO QUÂNTICO ONLINE · GERENCIE COMBUSTÍVEL, MOTOR E SUBSISTEMAS",
-                isSuccess: false, isError: false);
+            SetFeedback("ANU-OS · NÚCLEO QUÂNTICO ONLINE", isSuccess: false, isError: false);
         }
 
         /// <summary>
-        /// Sobrecarga retrocompatível (mantida para testes e chamadas diretas de snapshot) abrindo
-        /// o novo Console AAA completo pré-preenchido com os parâmetros informados.
+        /// Sobrecarga retrocompatível abrindo o Console ANU pré-preenchido com os parâmetros informados.
         /// </summary>
         public void OpenReactorCore(
             string title,
@@ -288,6 +331,21 @@ namespace PlanetDiscover.Presentation.UI
             float safeDt = Mathf.Clamp(dt, 0f, 0.08f);
             _coreCanvas?.Tick(safeDt);
             _fuelPlasmaBar?.Tick(safeDt);
+
+            if (_holoOrbImg != null)
+            {
+                float speed = 10f;
+                if (_ship != null)
+                {
+                    var mode = MotherShipEngineControlSystem.EnsureConfig(_ship).DriveMode;
+                    speed = mode == MotherShipDriveMode.Overdrive ? 26f : (mode == MotherShipDriveMode.Eco ? 6f : 12f);
+                }
+                _orbAngleDeg = (_orbAngleDeg + safeDt * speed) % 360f;
+                _orbBreathTime += safeDt * (speed * 0.14f);
+                float breath = 1f + 0.025f * Mathf.Sin(_orbBreathTime);
+                _holoOrbImg.style.rotate = new Rotate(new Angle(_orbAngleDeg, AngleUnit.Degree));
+                _holoOrbImg.style.scale = new Scale(new Vector2(breath, breath));
+            }
         }
 
         public void SelectTab(ReactorConsoleTab tab)
@@ -334,7 +392,7 @@ namespace PlanetDiscover.Presentation.UI
                     ? new Color(1.0f, 0.56f, 0.22f, 1f)
                     : new Color(0.32f, 0.88f, 1.0f, 1f));
             _coreCanvas?.TriggerShockwave(wave);
-            string msg = $"Perfil do Motor alterado para {MotherShipEngineControlSystem.GetDriveModeNamePt(mode)} ({MotherShipEngineControlSystem.GetDriveModeSummaryPt(mode)}).";
+            string msg = $"MODO {MotherShipEngineControlSystem.GetDriveModeNamePt(mode)} ATIVADO ({MotherShipEngineControlSystem.GetDriveModeSummaryPt(mode)})";
             SetFeedback(msg, isSuccess: true, isError: false);
             NotifySessionChanged(msg);
         }
@@ -346,7 +404,7 @@ namespace PlanetDiscover.Presentation.UI
             MotherShipEngineControlSystem.ApplyRecommendedAllocation(_ship, cfg.DriveMode);
             RefreshAll();
             _coreCanvas?.TriggerShockwave(new Color(0.98f, 0.82f, 0.32f, 1f));
-            string msg = $"Calibração recomendada aplicada para o modo {MotherShipEngineControlSystem.GetDriveModeNamePt(cfg.DriveMode)} ({cfg.ThrusterPips}-{cfg.EfficiencyPips}-{cfg.CoolingPips}).";
+            string msg = $"PRESET {MotherShipEngineControlSystem.GetDriveModeNamePt(cfg.DriveMode)} · {cfg.ThrusterPips}-{cfg.EfficiencyPips}-{cfg.CoolingPips}";
             SetFeedback(msg, isSuccess: true, isError: false);
             NotifySessionChanged(msg);
         }
@@ -357,7 +415,7 @@ namespace PlanetDiscover.Presentation.UI
             MotherShipEngineControlSystem.ResetAllocationBalanced(_ship);
             RefreshAll();
             _coreCanvas?.TriggerShockwave(new Color(0.36f, 0.90f, 1.0f, 1f));
-            string msg = "Distribuição de energia reequilibrada para 4 · 4 · 4 (Orçamento 12/12).";
+            const string msg = "ENERGIA EQUILIBRADA · 4 · 4 · 4";
             SetFeedback(msg, isSuccess: true, isError: false);
             NotifySessionChanged(msg);
         }
@@ -436,7 +494,7 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // CONSTRUÇÃO DO CONSOLE AAA EM UI TOOLKIT + USS + PAINTER2D
+        // CONSTRUÇÃO DO CONSOLE ALIENÍGENA ANU EM UI TOOLKIT
         // =========================================================================
         private void BuildConsoleUi()
         {
@@ -478,42 +536,34 @@ namespace PlanetDiscover.Presentation.UI
             window.AddToClassList(CosmicThemeApplier.SkipClass);
             window.AddToClassList("pd-rc-window");
 
-            // Fundo arquitetônico da câmara do reator + véu obsidiana fosco
+            // Câmara de fundo + vidro obsidiana fosco
             var bgArt = new VisualElement { pickingMode = PickingMode.Ignore };
             bgArt.AddToClassList("pd-rc-bg-art");
-            var bgTex = Resources.Load<Texture2D>(BackgroundArtResourcePath);
-            if (bgTex != null)
-                bgArt.style.backgroundImage = new StyleBackground(bgTex);
+            SetBg(bgArt, BackgroundArtResourcePath);
             window.Add(bgArt);
 
             var bgGlass = new VisualElement { pickingMode = PickingMode.Ignore };
             bgGlass.AddToClassList("pd-rc-bg-glass");
             window.Add(bgGlass);
 
-            // Área segura interna (calibrada para nunca colidir com a moldura externa)
             var safe = new VisualElement { name = "reactor_console_safe_content" };
             safe.AddToClassList("pd-rc-safe-content");
             window.Add(safe);
 
-            // 1. Cabeçalho + Faixa de Recursos
             safe.Add(BuildHeader());
 
-            // 2. Workspace em 2 colunas
             var workspace = new VisualElement();
             workspace.AddToClassList("pd-rc-workspace");
             workspace.Add(BuildLeftTelemetryColumn());
             workspace.Add(BuildRightManagementColumn());
             safe.Add(workspace);
 
-            // 3. Rodapé de feedback ao vivo
             safe.Add(BuildFooter());
 
-            // Camada superior da moldura esculpida (alpha transparente no interior, picking ignore)
+            // Moldura esculpida ANU no topo (interior transparente, sem interceptar cliques)
             var shellFrame = new VisualElement { name = "reactor_console_shell_frame", pickingMode = PickingMode.Ignore };
             shellFrame.AddToClassList("pd-rc-shell-frame");
-            var shellTex = Resources.Load<Texture2D>(ShellFrameArtResourcePath);
-            if (shellTex != null)
-                shellFrame.style.backgroundImage = new StyleBackground(shellTex);
+            SetBg(shellFrame, ShellFrameArtResourcePath);
             window.Add(shellFrame);
 
             backdrop.Add(window);
@@ -521,7 +571,6 @@ namespace PlanetDiscover.Presentation.UI
             root.Add(backdrop);
             backdrop.BringToFront();
 
-            // Agenda animação fluida 60 FPS em PlayMode (em EditMode testes chamam Tick(dt) diretamente)
             _lastRealtimeTick = Time.realtimeSinceStartup;
             if (Application.isPlaying)
             {
@@ -546,18 +595,27 @@ namespace PlanetDiscover.Presentation.UI
 
             var emblemWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             emblemWrap.AddToClassList("pd-rc-emblem-wrap");
-            emblemWrap.Add(CosmicUi.CosmicOurosIcon(44f, "ship_ouros_emblem"));
+            emblemWrap.Add(CosmicUi.CosmicOurosIcon(42f, "ship_ouros_emblem"));
             left.Add(emblemWrap);
 
             var titleStack = new VisualElement();
             titleStack.AddToClassList("pd-rc-title-stack");
-            var kicker = new Label("SALA DE MÁQUINAS · DECK 02 · ENGENHARIA QUÂNTICA");
+
+            var kickerRow = new VisualElement();
+            kickerRow.AddToClassList("pd-rc-kicker-row");
+            var dot = new VisualElement { pickingMode = PickingMode.Ignore };
+            dot.AddToClassList("pd-rc-kicker-dot");
+            var kicker = new Label("DECK 02 · ENGENHARIA ANU");
             kicker.AddToClassList("pd-rc-kicker");
+            kickerRow.Add(dot);
+            kickerRow.Add(kicker);
+
             var title = new Label(string.IsNullOrWhiteSpace(_customTitle)
-                ? "NÚCLEO QUÂNTICO & CONTROLE DO MOTOR"
+                ? "NÚCLEO QUÂNTICO"
                 : _customTitle);
             title.AddToClassList("pd-rc-title");
-            titleStack.Add(kicker);
+
+            titleStack.Add(kickerRow);
             titleStack.Add(title);
             left.Add(titleStack);
             header.Add(left);
@@ -567,17 +625,27 @@ namespace PlanetDiscover.Presentation.UI
 
             var strip = new VisualElement();
             strip.AddToClassList("pd-rc-res-strip");
-
-            strip.Add(BuildResourcePlaque("ReactorRes_Gold", CosmicTheme.IconSovereignCoin3D, "SOB", "pd-rc-res-plaque--gold", "pd-rc-res-val--gold", out _resGoldVal));
+            strip.Add(BuildResourcePlaque("ReactorRes_Gold", CosmicTheme.IconSovereignCoin3D, "Soberanos", "pd-rc-res-plaque--gold", "pd-rc-res-val--gold", out _resGoldVal));
             strip.Add(BuildResourcePlaque("ReactorRes_Cells", WarpCellIconResourcePath, "Células de Dobra", "pd-rc-res-plaque--warp", "pd-rc-res-val--warp", out _resCellsVal));
             strip.Add(BuildResourcePlaque("ReactorRes_Metals", CosmicTheme.IconMetals, "Metais", null, null, out _resMetalsVal));
             strip.Add(BuildResourcePlaque("ReactorRes_Minerals", CosmicTheme.IconMinerals, "Minerais", null, null, out _resMineralsVal));
             strip.Add(BuildResourcePlaque("ReactorRes_Organic", CosmicTheme.IconOrganic, "Matéria Orgânica", null, null, out _resOrganicVal));
             right.Add(strip);
 
-            var closeBtn = new Button(Close) { text = "FECHAR [ESC]", name = "mothership_modal_close_btn" };
+            // Botão X único esculpido em obsidiana e ouro ANU (sem duplicar botão de fechar no rodapé)
+            var closeBtn = new Button(Close)
+            {
+                text = "",
+                name = "mothership_modal_close_btn",
+                tooltip = "Fechar [ESC]"
+            };
             closeBtn.AddToClassList(CosmicThemeApplier.SkipClass);
-            closeBtn.AddToClassList("pd-rc-close-btn");
+            closeBtn.AddToClassList("pd-rc-close-x-btn");
+            var closeTex = Resources.Load<Texture2D>(CloseXArtPath);
+            if (closeTex != null)
+                closeBtn.style.backgroundImage = new StyleBackground(closeTex);
+            else
+                closeBtn.text = "X";
             right.Add(closeBtn);
 
             header.Add(right);
@@ -618,45 +686,58 @@ namespace PlanetDiscover.Presentation.UI
             var col = new VisualElement();
             col.AddToClassList("pd-rc-left-col");
 
-            // 1. Holoscópio Vivo Painter2D do Reator
+            // 1. Holoscópio ANU com Orbe Quântico Giratório + Painter2D
             var holoCard = new VisualElement { name = "ReactorHoloTelemetryCard" };
             holoCard.AddToClassList("pd-rc-holo-card");
+
+            _holoGlowBack = new VisualElement { pickingMode = PickingMode.Ignore };
+            _holoGlowBack.AddToClassList("pd-rc-holo-glow-back");
+            holoCard.Add(_holoGlowBack);
+
+            _holoOrbImg = new VisualElement { name = "ReactorCoreOrbArt", pickingMode = PickingMode.Ignore };
+            _holoOrbImg.AddToClassList("pd-rc-holo-orb-img");
+            SetBg(_holoOrbImg, CoreOrbArtPath);
+            holoCard.Add(_holoOrbImg);
 
             _coreCanvas = new ReactorCoreTelemetryCanvas { name = "ReactorCorePainter2D" };
             _coreCanvas.AddToClassList("pd-rc-holo-canvas");
             holoCard.Add(_coreCanvas);
 
-            var cornerTl = new Label("NÚCLEO ANU · TELEMETRIA") { pickingMode = PickingMode.Ignore };
+            var cornerTl = new Label("NÚCLEO ANU") { pickingMode = PickingMode.Ignore };
+            cornerTl.AddToClassList("pd-rc-holo-chip");
             cornerTl.AddToClassList("pd-rc-holo-corner-tl");
             holoCard.Add(cornerTl);
 
             _holoCornerTemp = new Label("720 K") { name = "ReactorTempLabel", pickingMode = PickingMode.Ignore };
+            _holoCornerTemp.AddToClassList("pd-rc-holo-chip");
             _holoCornerTemp.AddToClassList("pd-rc-holo-corner-tr");
             holoCard.Add(_holoCornerTemp);
 
-            _holoCornerRange = new Label("ALCANCE 22 ly") { pickingMode = PickingMode.Ignore };
+            _holoCornerRange = new Label("22 ly") { pickingMode = PickingMode.Ignore };
+            _holoCornerRange.AddToClassList("pd-rc-holo-chip");
             _holoCornerRange.AddToClassList("pd-rc-holo-corner-bl");
             holoCard.Add(_holoCornerRange);
 
-            _holoCornerTank = new Label("TANQUE NV.1") { pickingMode = PickingMode.Ignore };
+            _holoCornerTank = new Label("NV. 1") { pickingMode = PickingMode.Ignore };
+            _holoCornerTank.AddToClassList("pd-rc-holo-chip");
             _holoCornerTank.AddToClassList("pd-rc-holo-corner-br");
             holoCard.Add(_holoCornerTank);
 
-            var overlay = new VisualElement { pickingMode = PickingMode.Ignore };
-            overlay.AddToClassList("pd-rc-holo-overlay");
+            var medallion = new VisualElement { pickingMode = PickingMode.Ignore };
+            medallion.AddToClassList("pd-rc-holo-medallion");
             _holoModePill = new Label("EQUILIBRADO") { name = "ReactorHoloModePill", pickingMode = PickingMode.Ignore };
             _holoModePill.AddToClassList("pd-rc-holo-mode-pill");
             _holoFuelBig = new Label("12 / 20") { name = "ReactorHoloFuelLabel", pickingMode = PickingMode.Ignore };
             _holoFuelBig.AddToClassList("pd-rc-holo-fuel-big");
-            _holoFuelSub = new Label("60% COMBUSTÍVEL") { pickingMode = PickingMode.Ignore };
+            _holoFuelSub = new Label("60%") { pickingMode = PickingMode.Ignore };
             _holoFuelSub.AddToClassList("pd-rc-holo-fuel-sub");
-            overlay.Add(_holoModePill);
-            overlay.Add(_holoFuelBig);
-            overlay.Add(_holoFuelSub);
-            holoCard.Add(overlay);
+            medallion.Add(_holoModePill);
+            medallion.Add(_holoFuelBig);
+            medallion.Add(_holoFuelSub);
+            holoCard.Add(medallion);
             col.Add(holoCard);
 
-            // 2. Banner de Status Operacional
+            // 2. Faixa curta de Status Operacional
             _statusBanner = new VisualElement { name = "ReactorStatusBanner" };
             _statusBanner.AddToClassList("pd-rc-status-banner");
             var dot = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -667,61 +748,112 @@ namespace PlanetDiscover.Presentation.UI
             _statusBanner.Add(_statusText);
             col.Add(_statusBanner);
 
-            // 3. Matriz 2x2 de Multiplicadores Computados
+            // 3. Matriz 2x2 Visual (Ícone ANU + Multiplicador + Barra)
             var multGrid = new VisualElement();
             multGrid.AddToClassList("pd-rc-mult-grid");
-            multGrid.Add(BuildMultCard("VELOC. CRUZEIRO", null, "ReactorMult_Cruise", out _multCruiseVal, out _multCruiseSub));
-            multGrid.Add(BuildMultCard("VELOC. DOBRA", "pd-rc-mult-card--gold", "ReactorMult_Warp", out _multWarpVal, out _multWarpSub));
-            multGrid.Add(BuildMultCard("CONSUMO DOBRA", "pd-rc-mult-card--violet", "ReactorMult_Burn", out _multBurnVal, out _multBurnSub));
-            multGrid.Add(BuildMultCard("RECARGA REATOR", "pd-rc-mult-card--emerald", "ReactorMult_Recharge", out _multRechargeVal, out _multRechargeSub));
+            multGrid.Add(BuildMultCard("CRUZEIRO", ChanThrustIconPath, null, null, "ReactorMult_Cruise", out _multCruise));
+            multGrid.Add(BuildMultCard("DOBRA", TabEngineIconPath, "pd-rc-mult-card--gold", "pd-rc-mult-bar-fill--cyan", "ReactorMult_Warp", out _multWarp));
+            multGrid.Add(BuildMultCard("CONSUMO", ChanEffIconPath, "pd-rc-mult-card--violet", "pd-rc-mult-bar-fill--violet", "ReactorMult_Burn", out _multBurn));
+            multGrid.Add(BuildMultCard("RECARGA", ChanCoolIconPath, "pd-rc-mult-card--emerald", "pd-rc-mult-bar-fill--emerald", "ReactorMult_Recharge", out _multRecharge));
             col.Add(multGrid);
 
-            // 4. Cartão de Comando & Órbita Atual
+            // 4. Medallão de Comando & Órbita
             var orbitCard = new VisualElement();
             orbitCard.AddToClassList("pd-rc-orbit-card");
             if (_portraitTex != null)
             {
                 var pFrame = new VisualElement { pickingMode = PickingMode.Ignore };
                 pFrame.AddToClassList("pd-rc-portrait-frame");
-                var pImg = new Image { image = _portraitTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                var pImg = new Image { image = _portraitTex, scaleMode = ScaleMode.ScaleToCrop, pickingMode = PickingMode.Ignore };
                 pImg.AddToClassList("pd-rc-portrait-img");
                 pFrame.Add(pImg);
                 orbitCard.Add(pFrame);
             }
             var oInfo = new VisualElement();
             oInfo.AddToClassList("pd-rc-orbit-info");
-            _orbitCommanderLbl = new Label($"{_commanderName} · COMANDO DA NAVE-MÃE");
+
+            var oTop = new VisualElement();
+            oTop.AddToClassList("pd-rc-orbit-top");
+            _orbitCommanderLbl = new Label(_commanderName);
             _orbitCommanderLbl.AddToClassList("pd-rc-orbit-commander");
-            _orbitPlanetLbl = new Label($"ÓRBITA ATUAL: {_orbitPlanetName}");
-            _orbitPlanetLbl.AddToClassList("pd-rc-orbit-line");
-            _orbitSystemsLbl = new Label("WARP TIER 1 · ESCUDO TIER 0");
-            _orbitSystemsLbl.AddToClassList("pd-rc-orbit-line");
-            _orbitSystemsLbl.AddToClassList("pd-rc-orbit-line--muted");
-            oInfo.Add(_orbitCommanderLbl);
-            oInfo.Add(_orbitPlanetLbl);
-            oInfo.Add(_orbitSystemsLbl);
+            _orbitPlanetLbl = new Label(_orbitPlanetName);
+            _orbitPlanetLbl.AddToClassList("pd-rc-orbit-planet-pill");
+            oTop.Add(_orbitCommanderLbl);
+            oTop.Add(_orbitPlanetLbl);
+
+            var badges = new VisualElement();
+            badges.AddToClassList("pd-rc-orbit-badges");
+            _orbitWarpPill = MakeTierPill("WARP T1");
+            _orbitShieldPill = MakeTierPill("ESC T0");
+            _orbitStabPill = MakeTierPill("ESTAB 1");
+            badges.Add(_orbitWarpPill);
+            badges.Add(_orbitShieldPill);
+            badges.Add(_orbitStabPill);
+
+            oInfo.Add(oTop);
+            oInfo.Add(badges);
             orbitCard.Add(oInfo);
             col.Add(orbitCard);
 
             return col;
         }
 
-        private static VisualElement BuildMultCard(string title, string modClass, string valName, out Label valLbl, out Label subLbl)
+        private static Label MakeTierPill(string text)
+        {
+            var l = new Label(text) { pickingMode = PickingMode.Ignore };
+            l.AddToClassList("pd-rc-mini-tier-pill");
+            return l;
+        }
+
+        private static VisualElement BuildMultCard(
+            string title,
+            string iconPath,
+            string modClass,
+            string fillModClass,
+            string valName,
+            out MultCardRefs refs)
         {
             var card = new VisualElement();
             card.AddToClassList("pd-rc-mult-card");
             if (!string.IsNullOrEmpty(modClass))
                 card.AddToClassList(modClass);
 
-            var k = new Label(title);
+            var top = new VisualElement { pickingMode = PickingMode.Ignore };
+            top.AddToClassList("pd-rc-mult-top");
+            var tex = Resources.Load<Texture2D>(iconPath);
+            if (tex != null)
+            {
+                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                img.AddToClassList("pd-rc-mult-icon");
+                top.Add(img);
+            }
+
+            var meta = new VisualElement { pickingMode = PickingMode.Ignore };
+            meta.AddToClassList("pd-rc-mult-meta");
+            var k = new Label(title) { pickingMode = PickingMode.Ignore };
             k.AddToClassList("pd-rc-mult-k");
-            valLbl = new Label("×1.00") { name = valName };
-            valLbl.AddToClassList("pd-rc-mult-v");
-            subLbl = new Label("");
-            subLbl.AddToClassList("pd-rc-mult-sub");
-            card.Add(k);
-            card.Add(valLbl);
-            card.Add(subLbl);
+            var v = new Label("×1.00") { name = valName, pickingMode = PickingMode.Ignore };
+            v.AddToClassList("pd-rc-mult-v");
+            meta.Add(k);
+            meta.Add(v);
+            top.Add(meta);
+            card.Add(top);
+
+            var barBg = new VisualElement { pickingMode = PickingMode.Ignore };
+            barBg.AddToClassList("pd-rc-mult-bar-bg");
+            var barFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            barFill.AddToClassList("pd-rc-mult-bar-fill");
+            if (!string.IsNullOrEmpty(fillModClass))
+                barFill.AddToClassList(fillModClass);
+            barFill.style.width = Length.Percent(50);
+            barBg.Add(barFill);
+            card.Add(barBg);
+
+            var sub = new Label("") { pickingMode = PickingMode.Ignore };
+            sub.AddToClassList("pd-rc-mult-sub");
+            card.Add(sub);
+
+            refs = new MultCardRefs { Value = v, Sub = sub, Fill = barFill };
             return card;
         }
 
@@ -730,13 +862,12 @@ namespace PlanetDiscover.Presentation.UI
             var col = new VisualElement();
             col.AddToClassList("pd-rc-right-col");
 
-            // Abas de navegação
             var tabBar = new VisualElement();
             tabBar.AddToClassList("pd-rc-tab-bar");
 
-            _tabFuelBtn = BuildTabButton("ReactorTab_Fuel", "COMBUSTÍVEL DE DOBRA", () => SelectTab(ReactorConsoleTab.Fuel), last: false);
-            _tabEngineBtn = BuildTabButton("ReactorTab_Engine", "CONFIGURAÇÃO DO MOTOR", () => SelectTab(ReactorConsoleTab.EngineConfig), last: false);
-            _tabUpgradesBtn = BuildTabButton("ReactorTab_Upgrades", "UPGRADES & ESCUDO", () => SelectTab(ReactorConsoleTab.Upgrades), last: true);
+            _tabFuelBtn = BuildTabButton("ReactorTab_Fuel", TabFuelIconPath, "COMBUSTÍVEL", "1", () => SelectTab(ReactorConsoleTab.Fuel), last: false);
+            _tabEngineBtn = BuildTabButton("ReactorTab_Engine", TabEngineIconPath, "MOTOR", "2", () => SelectTab(ReactorConsoleTab.EngineConfig), last: false);
+            _tabUpgradesBtn = BuildTabButton("ReactorTab_Upgrades", TabUpgradesIconPath, "SUBSISTEMAS", "3", () => SelectTab(ReactorConsoleTab.Upgrades), last: true);
             tabBar.Add(_tabFuelBtn);
             tabBar.Add(_tabEngineBtn);
             tabBar.Add(_tabUpgradesBtn);
@@ -758,16 +889,31 @@ namespace PlanetDiscover.Presentation.UI
             return col;
         }
 
-        private static Button BuildTabButton(string name, string text, Action onClick, bool last)
+        private static Button BuildTabButton(string name, string iconPath, string text, string hotkey, Action onClick, bool last)
         {
-            var btn = new Button(onClick) { text = text, name = name };
+            var btn = new Button(onClick) { text = "", name = name };
             btn.AddToClassList(CosmicThemeApplier.SkipClass);
             btn.AddToClassList("pd-rc-tab-btn");
             if (last) btn.AddToClassList("pd-rc-tab-btn--last");
+
+            var tex = Resources.Load<Texture2D>(iconPath);
+            if (tex != null)
+            {
+                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                img.AddToClassList("pd-rc-tab-icon");
+                btn.Add(img);
+            }
+            var lbl = new Label(text) { pickingMode = PickingMode.Ignore };
+            lbl.AddToClassList("pd-rc-tab-label");
+            btn.Add(lbl);
+
+            var key = new Label(hotkey) { pickingMode = PickingMode.Ignore };
+            key.AddToClassList("pd-rc-tab-key");
+            btn.Add(key);
             return btn;
         }
 
-        // ---- TAB 1: COMBUSTÍVEL DE DOBRA ----
+        // ---- TAB 1: COMBUSTÍVEL (ARQUITETURA DE CARDS ILUSTRADOS ANU) ----
         private VisualElement BuildFuelManagementPanel()
         {
             var panel = new VisualElement { name = "ReactorPanel_Fuel" };
@@ -779,9 +925,10 @@ namespace PlanetDiscover.Presentation.UI
             var heroRow = new VisualElement();
             heroRow.AddToClassList("pd-rc-fuel-hero-row");
             var leftHdr = new VisualElement();
-            var secTitle = new Label("RESERVATÓRIO DE COMBUSTÍVEL DE DOBRA");
+            leftHdr.AddToClassList("pd-rc-fuel-hero-left");
+            var secTitle = new Label("RESERVATÓRIO");
             secTitle.AddToClassList("pd-rc-section-title");
-            _fuelHeroValueLbl = new Label("12 / 20 CÉLULAS (60%)") { name = "ReactorFuelGaugeValue" };
+            _fuelHeroValueLbl = new Label("12 / 20") { name = "ReactorFuelGaugeValue" };
             _fuelHeroValueLbl.AddToClassList("pd-rc-fuel-hero-val");
             leftHdr.Add(secTitle);
             leftHdr.Add(_fuelHeroValueLbl);
@@ -789,11 +936,15 @@ namespace PlanetDiscover.Presentation.UI
 
             var expandBtn = new Button(() => SelectTab(ReactorConsoleTab.Upgrades))
             {
-                text = "EXPANDIR TANQUE ->",
+                text = "",
                 name = "ReactorQuickExpandTankBtn"
             };
             expandBtn.AddToClassList(CosmicThemeApplier.SkipClass);
             expandBtn.AddToClassList("pd-rc-mini-link-btn");
+            var expLbl = new Label("EXPANDIR") { pickingMode = PickingMode.Ignore };
+            expLbl.style.marginRight = 5;
+            expandBtn.Add(expLbl);
+            expandBtn.Add(new AnuChevronArrow(10f, 10f, new Color(1f, 0.88f, 0.44f, 1f)));
             heroRow.Add(expandBtn);
             gaugeSec.Add(heroRow);
 
@@ -803,11 +954,11 @@ namespace PlanetDiscover.Presentation.UI
 
             var subStrip = new VisualElement();
             subStrip.AddToClassList("pd-rc-fuel-sub-strip");
-            _fuelTankLvChip = new Label("TANQUE NV. 1 / 5");
+            _fuelTankLvChip = new Label("TANQUE 1/5");
             _fuelTankLvChip.AddToClassList("pd-rc-fuel-sub-chip");
-            _fuelSpaceCapChip = new Label("RESERVA ESPAÇO 3D: 100 un.");
+            _fuelSpaceCapChip = new Label("3D · 100 un.");
             _fuelSpaceCapChip.AddToClassList("pd-rc-fuel-sub-chip");
-            _fuelBurnChip = new Label("CONSUMO ATUAL: ×1.00");
+            _fuelBurnChip = new Label("QUEIMA ×1.00");
             _fuelBurnChip.AddToClassList("pd-rc-fuel-sub-chip");
             subStrip.Add(_fuelTankLvChip);
             subStrip.Add(_fuelSpaceCapChip);
@@ -815,26 +966,18 @@ namespace PlanetDiscover.Presentation.UI
             gaugeSec.Add(subStrip);
             panel.Add(gaugeSec);
 
-            // 2. Fonte de Abastecimento (Células / Minerais / Soberanos)
+            // 2. 3 Fontes com Arte Full-Bleed ANU
             var srcSec = new VisualElement();
             srcSec.AddToClassList("pd-rc-section");
-            var srcHdr = new VisualElement();
-            srcHdr.AddToClassList("pd-rc-section-header");
-            var srcTitle = new Label("1 · SELECIONE A FONTE DE REABASTECIMENTO");
-            srcTitle.AddToClassList("pd-rc-section-title");
-            var srcMeta = new Label("SÍNTESE DIRETA NO NÚCLEO");
-            srcMeta.AddToClassList("pd-rc-section-meta");
-            srcHdr.Add(srcTitle);
-            srcHdr.Add(srcMeta);
-            srcSec.Add(srcHdr);
+            srcSec.Add(BuildSectionHeader("1 · FONTE DE SÍNTESE", "TOQUE PARA SELECIONAR"));
 
             var srcRow = new VisualElement();
             srcRow.AddToClassList("pd-rc-source-row");
-            _srcCellsCard = BuildSourceCard("RefuelSource_WarpCells", WarpCellIconResourcePath, "CÉLULAS DE DOBRA", "1 Célula = +5 Comb.", last: false,
+            _srcCellsCard = BuildSourceCard("RefuelSource_WarpCells", SrcCellsArtPath, "CÉLULAS", "1 = +5", last: false,
                 () => SelectRefuelSource(FuelRefuelSource.WarpCells), out _srcCellsStockLbl);
-            _srcMineralsCard = BuildSourceCard("RefuelSource_Minerals", CosmicTheme.IconMinerals, "REFINO DE MINERAIS", "2 Minerais = +5 Comb.", last: false,
+            _srcMineralsCard = BuildSourceCard("RefuelSource_Minerals", SrcMineralsArtPath, "MINERAIS", "2 = +5", last: false,
                 () => SelectRefuelSource(FuelRefuelSource.Minerals), out _srcMineralsStockLbl);
-            _srcSovereignsCard = BuildSourceCard("RefuelSource_Sovereigns", CosmicTheme.IconSovereignCoin3D, "SOBERANOS (SOB)", "18 SOB = +1 Comb.", last: true,
+            _srcSovereignsCard = BuildSourceCard("RefuelSource_Sovereigns", SrcSovereignsArtPath, "SOBERANOS", "18 = +1", last: true,
                 () => SelectRefuelSource(FuelRefuelSource.Sovereigns), out _srcSovereignsStockLbl);
             srcRow.Add(_srcCellsCard);
             srcRow.Add(_srcMineralsCard);
@@ -842,24 +985,16 @@ namespace PlanetDiscover.Presentation.UI
             srcSec.Add(srcRow);
             panel.Add(srcSec);
 
-            // 3. Ações de Injeção (+5 / +10 / Completar 100%)
+            // 3. 3 Injetores de Plasma com Arte Full-Bleed ANU
             var actSec = new VisualElement();
             actSec.AddToClassList("pd-rc-section");
-            var actHdr = new VisualElement();
-            actHdr.AddToClassList("pd-rc-section-header");
-            var actTitle = new Label("2 · INJETAR COMBUSTÍVEL NO NÚCLEO");
-            actTitle.AddToClassList("pd-rc-section-title");
-            var actMeta = new Label("AÇÃO IMEDIATA · SEM DESPERDÍCIO");
-            actMeta.AddToClassList("pd-rc-section-meta");
-            actHdr.Add(actTitle);
-            actHdr.Add(actMeta);
-            actSec.Add(actHdr);
+            actSec.Add(BuildSectionHeader("2 · INJETOR QUÂNTICO", "CARGA DIRETA"));
 
             var batchRow = new VisualElement();
             batchRow.AddToClassList("pd-rc-batch-row");
-            _batchPlus5 = BuildBatchCard("RefuelBtn_Plus5", "+5 COMBUSTÍVEL", isFull: false, last: false, () => ExecuteRefuel(FuelRefuelBatch.Plus5));
-            _batchPlus10 = BuildBatchCard("RefuelBtn_Plus10", "+10 COMBUSTÍVEL", isFull: false, last: false, () => ExecuteRefuel(FuelRefuelBatch.Plus10));
-            _batchFull = BuildBatchCard("RefuelBtn_Full", "COMPLETAR 100%", isFull: true, last: true, () => ExecuteRefuel(FuelRefuelBatch.Full));
+            _batchPlus5 = BuildBatchCard("RefuelBtn_Plus5", Inject5ArtPath, "+5", "INJETAR", isFull: false, last: false, () => ExecuteRefuel(FuelRefuelBatch.Plus5));
+            _batchPlus10 = BuildBatchCard("RefuelBtn_Plus10", Inject10ArtPath, "+10", "INJETAR", isFull: false, last: false, () => ExecuteRefuel(FuelRefuelBatch.Plus10));
+            _batchFull = BuildBatchCard("RefuelBtn_Full", InjectMaxArtPath, "MAX", "100%", isFull: true, last: true, () => ExecuteRefuel(FuelRefuelBatch.Full));
             batchRow.Add(_batchPlus5.Root);
             batchRow.Add(_batchPlus10.Root);
             batchRow.Add(_batchFull.Root);
@@ -869,9 +1004,22 @@ namespace PlanetDiscover.Presentation.UI
             return panel;
         }
 
+        private static VisualElement BuildSectionHeader(string title, string meta)
+        {
+            var hdr = new VisualElement();
+            hdr.AddToClassList("pd-rc-section-header");
+            var t = new Label(title);
+            t.AddToClassList("pd-rc-section-title");
+            var m = new Label(meta);
+            m.AddToClassList("pd-rc-section-meta");
+            hdr.Add(t);
+            hdr.Add(m);
+            return hdr;
+        }
+
         private static Button BuildSourceCard(
             string name,
-            string iconPath,
+            string artPath,
             string title,
             string rateText,
             bool last,
@@ -883,30 +1031,41 @@ namespace PlanetDiscover.Presentation.UI
             btn.AddToClassList("pd-rc-source-card");
             if (last) btn.AddToClassList("pd-rc-source-card--last");
 
-            var tex = Resources.Load<Texture2D>(iconPath) ?? CosmicTheme.LoadIcon(iconPath);
-            if (tex != null)
-            {
-                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                img.AddToClassList("pd-rc-source-icon");
-                btn.Add(img);
-            }
+            var bg = new VisualElement { pickingMode = PickingMode.Ignore };
+            bg.AddToClassList("pd-rc-card-bg-art");
+            SetBg(bg, artPath);
+            btn.Add(bg);
 
-            var info = new VisualElement { pickingMode = PickingMode.Ignore };
-            info.AddToClassList("pd-rc-source-info");
+            var top = new VisualElement { pickingMode = PickingMode.Ignore };
+            top.AddToClassList("pd-rc-card-scrim-top");
+            var selDot = new VisualElement { pickingMode = PickingMode.Ignore };
+            selDot.AddToClassList("pd-rc-select-badge");
+            var rate = new Label(rateText) { pickingMode = PickingMode.Ignore };
+            rate.AddToClassList("pd-rc-rate-pill");
+            top.Add(selDot);
+            top.Add(rate);
+            btn.Add(top);
+
+            var bot = new VisualElement { pickingMode = PickingMode.Ignore };
+            bot.AddToClassList("pd-rc-card-scrim-bot");
             var t = new Label(title) { pickingMode = PickingMode.Ignore };
             t.AddToClassList("pd-rc-source-title");
-            var r = new Label(rateText) { pickingMode = PickingMode.Ignore };
-            r.AddToClassList("pd-rc-source-rate");
-            stockLbl = new Label("Estoque: 0") { pickingMode = PickingMode.Ignore };
+            stockLbl = new Label("0") { pickingMode = PickingMode.Ignore };
             stockLbl.AddToClassList("pd-rc-source-stock");
-            info.Add(t);
-            info.Add(r);
-            info.Add(stockLbl);
-            btn.Add(info);
+            bot.Add(t);
+            bot.Add(stockLbl);
+            btn.Add(bot);
             return btn;
         }
 
-        private static BatchCardRefs BuildBatchCard(string name, string title, bool isFull, bool last, Action onClick)
+        private static BatchCardRefs BuildBatchCard(
+            string name,
+            string artPath,
+            string title,
+            string actionTag,
+            bool isFull,
+            bool last,
+            Action onClick)
         {
             var btn = new Button(onClick) { text = "", name = name };
             btn.AddToClassList(CosmicThemeApplier.SkipClass);
@@ -914,72 +1073,98 @@ namespace PlanetDiscover.Presentation.UI
             if (isFull) btn.AddToClassList("pd-rc-batch-card--full");
             if (last) btn.AddToClassList("pd-rc-batch-card--last");
 
+            var bg = new VisualElement { pickingMode = PickingMode.Ignore };
+            bg.AddToClassList("pd-rc-card-bg-art");
+            SetBg(bg, artPath);
+            btn.Add(bg);
+
+            var top = new VisualElement { pickingMode = PickingMode.Ignore };
+            top.AddToClassList("pd-rc-batch-top");
             var titleLbl = new Label(title) { pickingMode = PickingMode.Ignore };
             titleLbl.AddToClassList("pd-rc-batch-title");
-            var gainLbl = new Label("") { pickingMode = PickingMode.Ignore };
-            gainLbl.AddToClassList("pd-rc-batch-gain");
+
+            var gainRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            gainRow.AddToClassList("pd-rc-batch-gain-row");
+            var gainDelta = new Label("") { pickingMode = PickingMode.Ignore };
+            gainDelta.AddToClassList("pd-rc-batch-gain");
+            var gainArrow = new AnuChevronArrow(9f, 9f, new Color(0.98f, 0.84f, 0.36f, 1f));
+            gainArrow.style.marginLeft = 4;
+            gainArrow.style.marginRight = 4;
+            var gainResult = new Label("") { pickingMode = PickingMode.Ignore };
+            gainResult.AddToClassList("pd-rc-batch-gain");
+            gainResult.style.color = new Color(0.45f, 0.98f, 0.78f, 1f);
+            gainRow.Add(gainDelta);
+            gainRow.Add(gainArrow);
+            gainRow.Add(gainResult);
+
+            top.Add(titleLbl);
+            top.Add(gainRow);
+            btn.Add(top);
+
+            var bot = new VisualElement { pickingMode = PickingMode.Ignore };
+            bot.AddToClassList("pd-rc-batch-bot");
+            var tagLbl = new Label(actionTag) { pickingMode = PickingMode.Ignore };
+            tagLbl.AddToClassList("pd-rc-batch-action-tag");
             var costLbl = new Label("") { pickingMode = PickingMode.Ignore };
             costLbl.AddToClassList("pd-rc-batch-cost");
-
-            btn.Add(titleLbl);
-            btn.Add(gainLbl);
-            btn.Add(costLbl);
+            bot.Add(tagLbl);
+            bot.Add(costLbl);
+            btn.Add(bot);
 
             return new BatchCardRefs
             {
                 Root = btn,
                 Title = titleLbl,
-                Gain = gainLbl,
-                Cost = costLbl
+                GainDelta = gainDelta,
+                GainArrow = gainArrow,
+                GainResult = gainResult,
+                Cost = costLbl,
+                ActionTag = tagLbl
             };
         }
 
-        // ---- TAB 2: CONFIGURAÇÃO DO MOTOR & ALOCAÇÃO DE ENERGIA ----
+        // ---- TAB 2: MOTOR & CONDUÍTES DE ENERGIA ----
         private VisualElement BuildEngineConfigPanel()
         {
             var panel = new VisualElement { name = "ReactorPanel_Engine" };
 
-            // 1. Perfil de Propulsão (ECO / EQUILIBRADO / SOBRECARGA)
             var modeSec = new VisualElement();
             modeSec.AddToClassList("pd-rc-section");
-            var modeHdr = new VisualElement();
-            modeHdr.AddToClassList("pd-rc-section-header");
-            var modeTitle = new Label("PERFIL DE PROPULSÃO DO MOTOR PRINCIPAL");
-            modeTitle.AddToClassList("pd-rc-section-title");
-            var modeMeta = new Label("MODO ATIVO SINCRONIZADO COM A NAVE");
-            modeMeta.AddToClassList("pd-rc-section-meta");
-            modeHdr.Add(modeTitle);
-            modeHdr.Add(modeMeta);
-            modeSec.Add(modeHdr);
+            modeSec.Add(BuildSectionHeader("PERFIL DE PROPULSÃO ANU", "SINCRONIZADO EM VOO 3D"));
 
             var modesRow = new VisualElement();
             modesRow.AddToClassList("pd-rc-modes-row");
-            _modeEco = BuildDriveModeCard("DriveModeBtn_Eco", "ECO", "Cruzeiro ×0.85 · Consumo -32% · Recarga +28% · Núcleo frio.", last: false,
-                () => ApplyDriveMode(MotherShipDriveMode.Eco));
-            _modeBalanced = BuildDriveModeCard("DriveModeBtn_Balanced", "EQUILIBRADO", "Cruzeiro ×1.00 · Dobra ×1.00 · Estabilidade Imperial ANU.", last: false,
-                () => ApplyDriveMode(MotherShipDriveMode.Balanced));
-            _modeOverdrive = BuildDriveModeCard("DriveModeBtn_Overdrive", "SOBRECARGA", "Cruzeiro ×1.32 · Dobra ×1.28 · Consumo +42% · Alto calor.", last: true,
-                () => ApplyDriveMode(MotherShipDriveMode.Overdrive));
+            _modeEco = BuildDriveModeCard(
+                "DriveModeBtn_Eco", ModeEcoArtPath, "ECO",
+                new[] { ("VEL ×0.85", ""), ("DOBRA -32%", "good"), ("REC +28%", "good"), ("FRIO", "good") },
+                last: false, () => ApplyDriveMode(MotherShipDriveMode.Eco));
+            _modeBalanced = BuildDriveModeCard(
+                "DriveModeBtn_Balanced", ModeBalancedArtPath, "EQUILIBRADO",
+                new[] { ("VEL ×1.00", ""), ("DOBRA ×1.00", ""), ("HARMONIA", "good"), ("ANU", "") },
+                last: false, () => ApplyDriveMode(MotherShipDriveMode.Balanced));
+            _modeOverdrive = BuildDriveModeCard(
+                "DriveModeBtn_Overdrive", ModeOverdriveArtPath, "SOBRECARGA",
+                new[] { ("VEL ×1.32", "hot"), ("DOBRA ×1.28", "good"), ("CONS +42%", "hot"), ("ALTO", "hot") },
+                last: true, () => ApplyDriveMode(MotherShipDriveMode.Overdrive));
             modesRow.Add(_modeEco.Root);
             modesRow.Add(_modeBalanced.Root);
             modesRow.Add(_modeOverdrive.Root);
             modeSec.Add(modesRow);
             panel.Add(modeSec);
 
-            // 2. Calibração de Alocação de Energia (12 Pips)
             var calSec = new VisualElement();
             calSec.AddToClassList("pd-rc-section");
             var calHdr = new VisualElement();
             calHdr.AddToClassList("pd-rc-section-header");
-            var calTitle = new Label("CALIBRAÇÃO DE ENERGIA DO REATOR (ORÇAMENTO 12 PIPS)");
+            var calTitle = new Label("CONDUÍTES DE ENERGIA · 12 PIPS");
             calTitle.AddToClassList("pd-rc-section-title");
 
             var calActions = new VisualElement();
             calActions.AddToClassList("pd-rc-cal-actions");
-            var presetBtn = new Button(ApplyRecommendedModeCalibration) { text = "PRESET DO MODO", name = "ReactorPresetCalBtn" };
+            var presetBtn = new Button(ApplyRecommendedModeCalibration) { text = "PRESET", name = "ReactorPresetCalBtn" };
             presetBtn.AddToClassList(CosmicThemeApplier.SkipClass);
             presetBtn.AddToClassList("pd-rc-cal-action-btn");
-            var resetBtn = new Button(ResetCalibrationBalanced) { text = "EQUILIBRAR 4-4-4", name = "ReactorResetCalBtn" };
+            var resetBtn = new Button(ResetCalibrationBalanced) { text = "4 · 4 · 4", name = "ReactorResetCalBtn" };
             resetBtn.AddToClassList(CosmicThemeApplier.SkipClass);
             resetBtn.AddToClassList("pd-rc-cal-action-btn");
             calActions.Add(presetBtn);
@@ -988,67 +1173,93 @@ namespace PlanetDiscover.Presentation.UI
             calHdr.Add(calActions);
             calSec.Add(calHdr);
 
-            calSec.Add(BuildChannelRow(
-                "Thrusters",
-                "IMPULSO DOS PROPULSORES",
-                EnginePowerChannel.Thrusters,
-                "pd-rc-pip--filled-thrust",
-                out _chanThrusters));
-            calSec.Add(BuildChannelRow(
-                "FuelEfficiency",
-                "EFICIÊNCIA DE COMBUSTÍVEL",
-                EnginePowerChannel.FuelEfficiency,
-                "pd-rc-pip--filled-eff",
-                out _chanEfficiency));
-            calSec.Add(BuildChannelRow(
-                "ReactorCooling",
-                "RESFRIAMENTO DO REATOR",
-                EnginePowerChannel.ReactorCooling,
-                "pd-rc-pip--filled-cool",
-                out _chanCooling));
+            calSec.Add(BuildChannelRow("Thrusters", ChanThrustIconPath, "IMPULSO", null, EnginePowerChannel.Thrusters, "pd-rc-pip--filled-thrust", out _chanThrusters));
+            calSec.Add(BuildChannelRow("FuelEfficiency", ChanEffIconPath, "EFICIÊNCIA", "pd-rc-channel-row--eff", EnginePowerChannel.FuelEfficiency, "pd-rc-pip--filled-eff", out _chanEfficiency));
+            calSec.Add(BuildChannelRow("ReactorCooling", ChanCoolIconPath, "RESFRIAMENTO", "pd-rc-channel-row--cool", EnginePowerChannel.ReactorCooling, "pd-rc-pip--filled-cool", out _chanCooling));
 
             _engineSpaceSyncLbl = new Label("") { name = "ReactorEngineSyncSummary" };
             _engineSpaceSyncLbl.AddToClassList("pd-rc-fuel-sub-chip");
-            _engineSpaceSyncLbl.style.marginTop = 4;
+            _engineSpaceSyncLbl.style.marginTop = 2;
+            _engineSpaceSyncLbl.style.alignSelf = Align.FlexStart;
             calSec.Add(_engineSpaceSyncLbl);
 
             panel.Add(calSec);
             return panel;
         }
 
-        private static ModeCardRefs BuildDriveModeCard(string name, string title, string desc, bool last, Action onClick)
+        private static ModeCardRefs BuildDriveModeCard(
+            string name,
+            string artPath,
+            string title,
+            (string txt, string kind)[] chips,
+            bool last,
+            Action onClick)
         {
             var btn = new Button(onClick) { text = "", name = name };
             btn.AddToClassList(CosmicThemeApplier.SkipClass);
             btn.AddToClassList("pd-rc-mode-card");
             if (last) btn.AddToClassList("pd-rc-mode-card--last");
 
+            var bg = new VisualElement { pickingMode = PickingMode.Ignore };
+            bg.AddToClassList("pd-rc-card-bg-art");
+            SetBg(bg, artPath);
+            btn.Add(bg);
+
             var top = new VisualElement { pickingMode = PickingMode.Ignore };
             top.AddToClassList("pd-rc-mode-top");
+            var tag = new Label("ATIVAR") { pickingMode = PickingMode.Ignore };
+            tag.AddToClassList("pd-rc-mode-tag");
+            top.Add(tag);
+            btn.Add(top);
+
+            var bot = new VisualElement { pickingMode = PickingMode.Ignore };
+            bot.AddToClassList("pd-rc-mode-bot");
             var n = new Label(title) { pickingMode = PickingMode.Ignore };
             n.AddToClassList("pd-rc-mode-name");
-            var tag = new Label("SELECIONAR") { pickingMode = PickingMode.Ignore };
-            tag.AddToClassList("pd-rc-mode-tag");
-            top.Add(n);
-            top.Add(tag);
+            var chipWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            chipWrap.AddToClassList("pd-rc-mode-chips");
+            for (int i = 0; i < chips.Length; i++)
+            {
+                var c = new Label(chips[i].txt) { pickingMode = PickingMode.Ignore };
+                c.AddToClassList("pd-rc-mode-chip");
+                if (chips[i].kind == "good") c.AddToClassList("pd-rc-mode-chip--good");
+                else if (chips[i].kind == "hot") c.AddToClassList("pd-rc-mode-chip--hot");
+                chipWrap.Add(c);
+            }
+            bot.Add(n);
+            bot.Add(chipWrap);
+            btn.Add(bot);
 
-            var d = new Label(desc) { pickingMode = PickingMode.Ignore };
-            d.AddToClassList("pd-rc-mode-desc");
-
-            btn.Add(top);
-            btn.Add(d);
             return new ModeCardRefs { Root = btn, Tag = tag };
         }
 
         private VisualElement BuildChannelRow(
             string key,
+            string iconPath,
             string label,
+            string modClass,
             EnginePowerChannel channel,
             string filledClass,
             out ChannelRowRefs refs)
         {
             var row = new VisualElement { name = $"ReactorChannel_{key}" };
             row.AddToClassList("pd-rc-channel-row");
+            if (!string.IsNullOrEmpty(modClass))
+                row.AddToClassList(modClass);
+
+            var iconBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            iconBox.AddToClassList("pd-rc-channel-icon-box");
+            var tex = Resources.Load<Texture2D>(iconPath);
+            if (tex != null)
+            {
+                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                img.AddToClassList("pd-rc-channel-icon-img");
+                iconBox.Add(img);
+            }
+            row.Add(iconBox);
+
+            var body = new VisualElement();
+            body.AddToClassList("pd-rc-channel-body");
 
             var top = new VisualElement();
             top.AddToClassList("pd-rc-channel-top");
@@ -1058,7 +1269,7 @@ namespace PlanetDiscover.Presentation.UI
             impactLbl.AddToClassList("pd-rc-channel-impact");
             top.Add(nameLbl);
             top.Add(impactLbl);
-            row.Add(top);
+            body.Add(top);
 
             var ctrl = new VisualElement();
             ctrl.AddToClassList("pd-rc-channel-ctrl");
@@ -1104,7 +1315,8 @@ namespace PlanetDiscover.Presentation.UI
             valLbl.AddToClassList("pd-rc-channel-val");
             ctrl.Add(valLbl);
 
-            row.Add(ctrl);
+            body.Add(ctrl);
+            row.Add(body);
 
             refs = new ChannelRowRefs
             {
@@ -1116,17 +1328,17 @@ namespace PlanetDiscover.Presentation.UI
             return row;
         }
 
-        // ---- TAB 3: UPGRADES DE SUBSISTEMAS & ESCUDO ----
+        // ---- TAB 3: SUBSISTEMAS — GALERIA 2x2 DE RELÍQUIAS ANU ----
         private VisualElement BuildSubsystemsUpgradePanel()
         {
             var panel = new VisualElement { name = "ReactorPanel_Upgrades" };
             var grid = new VisualElement();
             grid.AddToClassList("pd-rc-upg-grid");
 
-            grid.Add(BuildUpgradeCard(ShipSubsystemType.WarpDrive, "WarpDrive", WarpDriveIconResourcePath, null, out _upgWarp));
-            grid.Add(BuildUpgradeCard(ShipSubsystemType.FuelTank, "FuelTank", WarpCellIconResourcePath, "pd-rc-upg-card--tank", out _upgTank));
-            grid.Add(BuildUpgradeCard(ShipSubsystemType.ReactorStabilizer, "ReactorStabilizer", StabilizerIconResourcePath, "pd-rc-upg-card--stab", out _upgStabilizer));
-            grid.Add(BuildUpgradeCard(ShipSubsystemType.PlanetaryShield, "PlanetaryShield", ShieldIconResourcePath, "pd-rc-upg-card--shield", out _upgShield));
+            grid.Add(BuildUpgradeCard(ShipSubsystemType.WarpDrive, "WarpDrive", SubsysWarpArtPath, null, out _upgWarp));
+            grid.Add(BuildUpgradeCard(ShipSubsystemType.FuelTank, "FuelTank", SubsysTankArtPath, "pd-rc-upg-card--tank", out _upgTank));
+            grid.Add(BuildUpgradeCard(ShipSubsystemType.ReactorStabilizer, "ReactorStabilizer", SubsysStabilizerArtPath, "pd-rc-upg-card--stab", out _upgStabilizer));
+            grid.Add(BuildUpgradeCard(ShipSubsystemType.PlanetaryShield, "PlanetaryShield", SubsysShieldArtPath, "pd-rc-upg-card--shield", out _upgShield));
 
             panel.Add(grid);
             return panel;
@@ -1135,7 +1347,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement BuildUpgradeCard(
             ShipSubsystemType subsystem,
             string key,
-            string iconPath,
+            string heroArtPath,
             string modClass,
             out UpgradeCardRefs refs)
         {
@@ -1146,36 +1358,25 @@ namespace PlanetDiscover.Presentation.UI
             if (!string.IsNullOrEmpty(modClass))
                 card.AddToClassList(modClass);
 
-            var head = new VisualElement();
-            head.AddToClassList("pd-rc-upg-head");
-            var tex = Resources.Load<Texture2D>(iconPath) ?? CosmicTheme.LoadIcon(iconPath);
-            if (tex != null)
-            {
-                var iconWrap = new VisualElement { pickingMode = PickingMode.Ignore };
-                iconWrap.AddToClassList("pd-rc-upg-icon");
-                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                img.style.width = Length.Percent(100);
-                img.style.height = Length.Percent(100);
-                iconWrap.Add(img);
-                head.Add(iconWrap);
-            }
+            // Topo visual full-bleed com título + nível + 5 pips segmentados
+            var hero = new VisualElement { pickingMode = PickingMode.Ignore };
+            hero.AddToClassList("pd-rc-upg-hero");
+            var heroArt = new VisualElement { pickingMode = PickingMode.Ignore };
+            heroArt.AddToClassList("pd-rc-upg-hero-art");
+            SetBg(heroArt, heroArtPath);
+            hero.Add(heroArt);
 
-            var tCol = new VisualElement();
-            tCol.AddToClassList("pd-rc-upg-title-col");
-            var titleLbl = new Label(previewInit.TitlePt);
+            var heroTop = new VisualElement { pickingMode = PickingMode.Ignore };
+            heroTop.AddToClassList("pd-rc-upg-hero-top");
+            var titleLbl = new Label(previewInit.TitlePt) { pickingMode = PickingMode.Ignore };
             titleLbl.AddToClassList("pd-rc-upg-title");
-            var subLbl = new Label(previewInit.SubtitlePt);
-            subLbl.AddToClassList("pd-rc-upg-sub");
-            tCol.Add(titleLbl);
-            tCol.Add(subLbl);
-            head.Add(tCol);
-
-            var lvPill = new Label("Nv. 1 / 5") { name = $"UpgradeLv_{key}" };
+            var lvPill = new Label("NV. 1 / 5") { name = $"UpgradeLv_{key}", pickingMode = PickingMode.Ignore };
             lvPill.AddToClassList("pd-rc-upg-lv-pill");
-            head.Add(lvPill);
-            card.Add(head);
+            heroTop.Add(titleLbl);
+            heroTop.Add(lvPill);
+            hero.Add(heroTop);
 
-            var pipsRow = new VisualElement();
+            var pipsRow = new VisualElement { pickingMode = PickingMode.Ignore };
             pipsRow.AddToClassList("pd-rc-upg-pips");
             var pips = new VisualElement[5];
             for (int i = 0; i < 5; i++)
@@ -1186,7 +1387,12 @@ namespace PlanetDiscover.Presentation.UI
                 pipsRow.Add(p);
                 pips[i] = p;
             }
-            card.Add(pipsRow);
+            hero.Add(pipsRow);
+            card.Add(hero);
+
+            // Corpo compacto: diff visual Antes -> Depois (setas Painter2D) + custos por ícone + CTA
+            var body = new VisualElement();
+            body.AddToClassList("pd-rc-upg-body");
 
             var prevBox = new VisualElement();
             prevBox.AddToClassList("pd-rc-upg-preview");
@@ -1195,8 +1401,7 @@ namespace PlanetDiscover.Presentation.UI
             r1.AddToClassList("pd-rc-upg-stat-row");
             var pBefore = new Label("");
             pBefore.AddToClassList("pd-rc-upg-stat-before");
-            var arrow1 = new Label("->");
-            arrow1.AddToClassList("pd-rc-upg-stat-arrow");
+            var arrow1 = new AnuChevronArrow(10f, 10f, new Color(0.98f, 0.82f, 0.34f, 1f));
             var pAfter = new Label("");
             pAfter.AddToClassList("pd-rc-upg-stat-after");
             r1.Add(pBefore);
@@ -1208,8 +1413,7 @@ namespace PlanetDiscover.Presentation.UI
             r2.AddToClassList("pd-rc-upg-stat-row");
             var sBefore = new Label("");
             sBefore.AddToClassList("pd-rc-upg-stat-before");
-            var arrow2 = new Label("->");
-            arrow2.AddToClassList("pd-rc-upg-stat-arrow");
+            var arrow2 = new AnuChevronArrow(10f, 10f, new Color(0.98f, 0.82f, 0.34f, 1f));
             var sAfter = new Label("");
             sAfter.AddToClassList("pd-rc-upg-stat-after");
             r2.Add(sBefore);
@@ -1220,20 +1424,22 @@ namespace PlanetDiscover.Presentation.UI
             var deltaLbl = new Label("");
             deltaLbl.AddToClassList("pd-rc-upg-delta");
             prevBox.Add(deltaLbl);
-            card.Add(prevBox);
+            body.Add(prevBox);
 
             var costRow = new VisualElement();
             costRow.AddToClassList("pd-rc-cost-row");
-            card.Add(costRow);
+            body.Add(costRow);
 
             var btn = new Button(() => ExecuteSubsystemUpgrade(subsystem))
             {
-                text = "EVOLUIR SUBSISTEMA",
+                text = "EVOLUIR",
                 name = $"UpgradeBtn_{key}"
             };
             btn.AddToClassList(CosmicThemeApplier.SkipClass);
             btn.AddToClassList("pd-rc-upg-btn");
-            card.Add(btn);
+            body.Add(btn);
+
+            card.Add(body);
 
             refs = new UpgradeCardRefs
             {
@@ -1241,8 +1447,10 @@ namespace PlanetDiscover.Presentation.UI
                 Pips = pips,
                 PrimaryBefore = pBefore,
                 PrimaryAfter = pAfter,
+                PrimaryArrow = arrow1,
                 SecondaryBefore = sBefore,
                 SecondaryAfter = sAfter,
+                SecondaryArrow = arrow2,
                 DeltaLbl = deltaLbl,
                 CostRow = costRow,
                 ActionBtn = btn
@@ -1257,16 +1465,34 @@ namespace PlanetDiscover.Presentation.UI
 
             _feedbackPill = new VisualElement { name = "ReactorFeedbackPill" };
             _feedbackPill.AddToClassList("pd-rc-feedback-pill");
-            _feedbackLbl = new Label("ANU-OS · CONSOLE DO NÚCLEO QUÂNTICO PRONTO") { name = "ReactorFeedbackLabel" };
+            _feedbackLbl = new Label("ANU-OS · ONLINE") { name = "ReactorFeedbackLabel" };
             _feedbackLbl.AddToClassList("pd-rc-feedback-text");
             _feedbackPill.Add(_feedbackLbl);
             footer.Add(_feedbackPill);
 
-            var okBtn = new Button(Close) { text = "FECHAR [ESC]", name = "mothership_modal_confirm_btn" };
-            okBtn.AddToClassList(CosmicThemeApplier.SkipClass);
-            okBtn.AddToClassList("pd-rc-confirm-btn");
-            footer.Add(okBtn);
+            var hotkeys = new VisualElement();
+            hotkeys.AddToClassList("pd-rc-hotkey-strip");
+            hotkeys.Add(MakeHotkey("1 · COMB.", false));
+            hotkeys.Add(MakeHotkey("2 · MOTOR", false));
+            hotkeys.Add(MakeHotkey("3 · UPGR.", false));
+            hotkeys.Add(MakeHotkey("ESC · SAIR", true));
+            footer.Add(hotkeys);
             return footer;
+        }
+
+        private static Label MakeHotkey(string text, bool isEsc)
+        {
+            var l = new Label(text) { pickingMode = PickingMode.Ignore };
+            l.AddToClassList("pd-rc-hotkey-chip");
+            if (isEsc) l.AddToClassList("pd-rc-hotkey-chip--esc");
+            return l;
+        }
+
+        private static void SetBg(VisualElement el, string resourcePath)
+        {
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex != null)
+                el.style.backgroundImage = new StyleBackground(tex);
         }
 
         // =========================================================================
@@ -1277,7 +1503,6 @@ namespace PlanetDiscover.Presentation.UI
             if (!IsOpen || _ship == null) return;
             var tel = MotherShipEngineControlSystem.ComputeTelemetry(_ship, _upgrades);
 
-            // Header resources
             long gold = _inventory != null ? _inventory.Gold : 0;
             int cells = _inventory != null ? _inventory.GetCount(MotherShipEngineControlSystem.WarpCellItemId) : 0;
             int metals = MotherShipEngineControlSystem.GetAvailableResource(_inventory, _resourceMine, PlanetResourceType.Metals);
@@ -1290,20 +1515,24 @@ namespace PlanetDiscover.Presentation.UI
             if (_resMineralsVal != null) _resMineralsVal.text = $"{minerals}";
             if (_resOrganicVal != null) _resOrganicVal.text = $"{organic}";
 
-            // Left column: Holoscope + Status + Multipliers + Orbit
             _coreCanvas?.SetTelemetry(tel);
 
+            if (_holoGlowBack != null)
+            {
+                _holoGlowBack.EnableInClassList("pd-rc-holo-glow-back--eco", tel.DriveMode == MotherShipDriveMode.Eco);
+                _holoGlowBack.EnableInClassList("pd-rc-holo-glow-back--overdrive", tel.DriveMode == MotherShipDriveMode.Overdrive);
+            }
             if (_holoModePill != null)
             {
-                _holoModePill.text = $"MODO {MotherShipEngineControlSystem.GetDriveModeNamePt(tel.DriveMode)}";
+                _holoModePill.text = MotherShipEngineControlSystem.GetDriveModeNamePt(tel.DriveMode);
                 _holoModePill.EnableInClassList("pd-rc-holo-mode-pill--eco", tel.DriveMode == MotherShipDriveMode.Eco);
                 _holoModePill.EnableInClassList("pd-rc-holo-mode-pill--overdrive", tel.DriveMode == MotherShipDriveMode.Overdrive);
             }
             if (_holoFuelBig != null) _holoFuelBig.text = $"{tel.Fuel} / {tel.MaxFuel}";
-            if (_holoFuelSub != null) _holoFuelSub.text = $"{tel.FuelPercentInt}% COMBUSTÍVEL DE DOBRA";
+            if (_holoFuelSub != null) _holoFuelSub.text = $"{tel.FuelPercentInt}%";
             if (_holoCornerTemp != null) _holoCornerTemp.text = $"{tel.CoreTemperatureKelvin} K";
-            if (_holoCornerRange != null) _holoCornerRange.text = $"ALCANCE {tel.MaxWarpDistanceLy:0} ly";
-            if (_holoCornerTank != null) _holoCornerTank.text = $"TANQUE NV.{tel.FuelTankLevel}";
+            if (_holoCornerRange != null) _holoCornerRange.text = $"{tel.MaxWarpDistanceLy:0} ly";
+            if (_holoCornerTank != null) _holoCornerTank.text = $"NV. {tel.FuelTankLevel}";
 
             if (_statusBanner != null && _statusText != null)
             {
@@ -1316,41 +1545,20 @@ namespace PlanetDiscover.Presentation.UI
                 _statusBanner.EnableInClassList("pd-rc-status-banner--overdrive", !isWarn && tel.OperationalState == ReactorOperationalState.OverdriveActive);
             }
 
-            if (_multCruiseVal != null)
-            {
-                _multCruiseVal.text = $"×{tel.CruiseSpeedMultiplier:0.00}";
-                _multCruiseVal.EnableInClassList("pd-rc-mult-v--good", tel.CruiseSpeedMultiplier >= 1.12f);
-                _multCruiseVal.EnableInClassList("pd-rc-mult-v--hot", tel.CruiseSpeedMultiplier < 0.92f);
-            }
-            if (_multCruiseSub != null) _multCruiseSub.text = $"Impulso {tel.ThrusterPips}/8 · Warp Nv.{tel.WarpDockLevel}";
+            UpdateMultCard(_multCruise, $"×{tel.CruiseSpeedMultiplier:0.00}", $"IMP {tel.ThrusterPips}/8 · W{tel.WarpDockLevel}",
+                tel.CruiseSpeedMultiplier / 1.7f, tel.CruiseSpeedMultiplier >= 1.12f, tel.CruiseSpeedMultiplier < 0.92f);
+            UpdateMultCard(_multWarp, $"×{tel.WarpSpeedMultiplier:0.00}", $"T{tel.WarpTier} · {tel.MaxWarpDistanceLy:0} ly",
+                tel.WarpSpeedMultiplier / 1.8f, tel.WarpSpeedMultiplier >= 1.15f, false);
+            UpdateMultCard(_multBurn, $"×{tel.FuelBurnRateMultiplier:0.00}", $"EFI {tel.EfficiencyPips}/8 · E{tel.ReactorStabilizerLevel}",
+                tel.FuelBurnRateMultiplier / 1.6f, tel.FuelBurnRateMultiplier <= 0.90f, tel.FuelBurnRateMultiplier >= 1.18f);
+            UpdateMultCard(_multRecharge, $"×{tel.RechargeRateMultiplier:0.00}", $"RES {tel.CoolingPips}/8 · {tel.CoreTemperatureKelvin}K",
+                tel.RechargeRateMultiplier / 1.6f, tel.RechargeRateMultiplier >= 1.12f, tel.RechargeRateMultiplier < 0.88f);
 
-            if (_multWarpVal != null)
-            {
-                _multWarpVal.text = $"×{tel.WarpSpeedMultiplier:0.00}";
-                _multWarpVal.EnableInClassList("pd-rc-mult-v--good", tel.WarpSpeedMultiplier >= 1.15f);
-            }
-            if (_multWarpSub != null) _multWarpSub.text = $"Tier {tel.WarpTier} · Alcance {tel.MaxWarpDistanceLy:0} ly";
-
-            if (_multBurnVal != null)
-            {
-                _multBurnVal.text = $"×{tel.FuelBurnRateMultiplier:0.00}";
-                _multBurnVal.EnableInClassList("pd-rc-mult-v--good", tel.FuelBurnRateMultiplier <= 0.90f);
-                _multBurnVal.EnableInClassList("pd-rc-mult-v--hot", tel.FuelBurnRateMultiplier >= 1.18f);
-            }
-            if (_multBurnSub != null) _multBurnSub.text = $"Eficiência {tel.EfficiencyPips}/8 · Estab. Nv.{tel.ReactorStabilizerLevel}";
-
-            if (_multRechargeVal != null)
-            {
-                _multRechargeVal.text = $"×{tel.RechargeRateMultiplier:0.00}";
-                _multRechargeVal.EnableInClassList("pd-rc-mult-v--good", tel.RechargeRateMultiplier >= 1.12f);
-                _multRechargeVal.EnableInClassList("pd-rc-mult-v--hot", tel.RechargeRateMultiplier < 0.88f);
-            }
-            if (_multRechargeSub != null) _multRechargeSub.text = $"Resfriamento {tel.CoolingPips}/8 · {tel.CoreTemperatureKelvin} K";
-
-            if (_orbitCommanderLbl != null) _orbitCommanderLbl.text = $"{_commanderName} · COMANDO DA NAVE-MÃE";
-            if (_orbitPlanetLbl != null) _orbitPlanetLbl.text = $"ÓRBITA ATUAL: {_orbitPlanetName}";
-            if (_orbitSystemsLbl != null)
-                _orbitSystemsLbl.text = $"WARP TIER {tel.WarpTier} (Nv.{tel.WarpDockLevel}) · ESCUDO TIER {tel.ShieldTier} (Nv.{tel.PlanetaryShieldLevel}) · ESTAB. Nv.{tel.ReactorStabilizerLevel}";
+            if (_orbitCommanderLbl != null) _orbitCommanderLbl.text = _commanderName;
+            if (_orbitPlanetLbl != null) _orbitPlanetLbl.text = _orbitPlanetName.ToUpperInvariant();
+            if (_orbitWarpPill != null) _orbitWarpPill.text = $"WARP T{tel.WarpTier}";
+            if (_orbitShieldPill != null) _orbitShieldPill.text = $"ESC T{tel.ShieldTier}";
+            if (_orbitStabPill != null) _orbitStabPill.text = $"ESTAB {tel.ReactorStabilizerLevel}";
 
             RefreshFuelTab(tel);
             RefreshEngineTab(tel);
@@ -1358,10 +1566,23 @@ namespace PlanetDiscover.Presentation.UI
             UpdateTabVisibility();
         }
 
+        private static void UpdateMultCard(MultCardRefs card, string value, string sub, float bar01, bool good, bool hot)
+        {
+            if (card == null) return;
+            if (card.Value != null)
+            {
+                card.Value.text = value;
+                card.Value.EnableInClassList("pd-rc-mult-v--good", good);
+                card.Value.EnableInClassList("pd-rc-mult-v--hot", hot);
+            }
+            if (card.Sub != null) card.Sub.text = sub;
+            if (card.Fill != null) card.Fill.style.width = Length.Percent(Mathf.Clamp(bar01, 0.10f, 1f) * 100f);
+        }
+
         private void RefreshFuelTab(MotherShipEngineTelemetry tel)
         {
             if (_fuelHeroValueLbl != null)
-                _fuelHeroValueLbl.text = $"{tel.Fuel} / {tel.MaxFuel} CÉLULAS ({tel.FuelPercentInt}%)";
+                _fuelHeroValueLbl.text = $"{tel.Fuel} / {tel.MaxFuel}";
 
             if (_fuelPlasmaBar != null)
             {
@@ -1372,20 +1593,20 @@ namespace PlanetDiscover.Presentation.UI
                         : (tel.DriveMode == MotherShipDriveMode.Eco
                             ? CosmicPlasmaBarTheme.EmeraldOrbit
                             : CosmicPlasmaBarTheme.CyanIon));
-                _fuelPlasmaBar.SetState(tel.FuelRatio01, barTheme, $"{tel.FuelPercentInt}%  ·  {tel.Fuel} / {tel.MaxFuel} CÉLULAS");
+                _fuelPlasmaBar.SetState(tel.FuelRatio01, barTheme, $"{tel.FuelPercentInt}%  ·  {tel.Fuel} / {tel.MaxFuel}");
             }
 
-            if (_fuelTankLvChip != null) _fuelTankLvChip.text = $"TANQUE NV. {tel.FuelTankLevel} / {MotherShipEngineControlSystem.MaxFuelTankLevel}";
-            if (_fuelSpaceCapChip != null) _fuelSpaceCapChip.text = $"AUTONOMIA ESPAÇO 3D: {tel.SpaceFlightMaxWarpFuel:0} un.";
-            if (_fuelBurnChip != null) _fuelBurnChip.text = $"TAXA DE QUEIMA: ×{tel.FuelBurnRateMultiplier:0.00}";
+            if (_fuelTankLvChip != null) _fuelTankLvChip.text = $"TANQUE {tel.FuelTankLevel}/{MotherShipEngineControlSystem.MaxFuelTankLevel}";
+            if (_fuelSpaceCapChip != null) _fuelSpaceCapChip.text = $"3D · {tel.SpaceFlightMaxWarpFuel:0} un.";
+            if (_fuelBurnChip != null) _fuelBurnChip.text = $"QUEIMA ×{tel.FuelBurnRateMultiplier:0.00}";
 
             long cells = MotherShipEngineControlSystem.GetAvailableRefuelResource(_inventory, _resourceMine, FuelRefuelSource.WarpCells);
             long mins = MotherShipEngineControlSystem.GetAvailableRefuelResource(_inventory, _resourceMine, FuelRefuelSource.Minerals);
             long sob = MotherShipEngineControlSystem.GetAvailableRefuelResource(_inventory, _resourceMine, FuelRefuelSource.Sovereigns);
 
-            if (_srcCellsStockLbl != null) _srcCellsStockLbl.text = $"Estoque: {cells} un.";
-            if (_srcMineralsStockLbl != null) _srcMineralsStockLbl.text = $"Estoque: {mins} un.";
-            if (_srcSovereignsStockLbl != null) _srcSovereignsStockLbl.text = $"Saldo: {sob:N0} SOB";
+            if (_srcCellsStockLbl != null) _srcCellsStockLbl.text = $"{cells} un.";
+            if (_srcMineralsStockLbl != null) _srcMineralsStockLbl.text = $"{mins} un.";
+            if (_srcSovereignsStockLbl != null) _srcSovereignsStockLbl.text = $"{sob:N0}";
 
             _srcCellsCard?.EnableInClassList("pd-rc-source-card--selected", _selectedSource == FuelRefuelSource.WarpCells);
             _srcMineralsCard?.EnableInClassList("pd-rc-source-card--selected", _selectedSource == FuelRefuelSource.Minerals);
@@ -1403,18 +1624,33 @@ namespace PlanetDiscover.Presentation.UI
 
             if (q.IsTankFull)
             {
-                card.Gain.text = "TANQUE 100% CHEIO";
-                card.Cost.text = "COMPLETO";
+                card.GainDelta.text = "100%";
+                card.GainArrow.style.display = DisplayStyle.None;
+                card.GainResult.text = "CHEIO";
+                card.Cost.text = "OK";
+                card.ActionTag.text = "COMPLETO";
             }
             else
             {
-                card.Gain.text = $"+{q.FuelGain} -> {q.ResultFuel}/{q.MaxFuel}";
-                card.Cost.text = $"{q.CostAmount:N0} {q.CostUnitPt}";
+                card.GainDelta.text = $"+{q.FuelGain}";
+                card.GainArrow.style.display = DisplayStyle.Flex;
+                card.GainResult.text = $"{q.ResultFuel}/{q.MaxFuel}";
+                string unitShort = ShortCostUnit(q.CostUnitPt);
+                card.Cost.text = $"{q.CostAmount:N0} {unitShort}";
+                card.ActionTag.text = batch == FuelRefuelBatch.Full ? "COMPLETAR" : "INJETAR";
             }
 
             card.Root.EnableInClassList("pd-rc-batch-card--disabled", !q.CanRefuel);
             card.Cost.EnableInClassList("pd-rc-batch-cost--blocked", !q.CanRefuel && !q.IsTankFull);
-            card.Root.tooltip = q.CanRefuel ? $"Reabastecer +{q.FuelGain} combustível" : q.BlockedReasonPt;
+            card.Root.tooltip = q.CanRefuel ? $"Injetar +{q.FuelGain} ({q.CostAmount:N0} {q.CostUnitPt})" : q.BlockedReasonPt;
+        }
+
+        private static string ShortCostUnit(string unitPt)
+        {
+            if (string.IsNullOrEmpty(unitPt)) return "";
+            if (unitPt.StartsWith("Célula", StringComparison.OrdinalIgnoreCase)) return "CÉL";
+            if (unitPt.StartsWith("Minera", StringComparison.OrdinalIgnoreCase)) return "MIN";
+            return "SOB";
         }
 
         private void RefreshEngineTab(MotherShipEngineTelemetry tel)
@@ -1423,17 +1659,16 @@ namespace PlanetDiscover.Presentation.UI
             UpdateModeCard(_modeBalanced, tel.DriveMode == MotherShipDriveMode.Balanced, "pd-rc-mode-card--active-balanced");
             UpdateModeCard(_modeOverdrive, tel.DriveMode == MotherShipDriveMode.Overdrive, "pd-rc-mode-card--active-overdrive");
 
-            UpdateChannelRow(_chanThrusters, tel.ThrusterPips, $"Cruzeiro ×{tel.CruiseSpeedMultiplier:0.00} · Dobra ×{tel.WarpSpeedMultiplier:0.00}");
-            UpdateChannelRow(_chanEfficiency, tel.EfficiencyPips, $"Queima de Dobra ×{tel.FuelBurnRateMultiplier:0.00}");
-            UpdateChannelRow(_chanCooling, tel.CoolingPips, $"Recarga ×{tel.RechargeRateMultiplier:0.00} · Núcleo {tel.CoreTemperatureKelvin} K");
+            UpdateChannelRow(_chanThrusters, tel.ThrusterPips, $"CRU ×{tel.CruiseSpeedMultiplier:0.00} · DOB ×{tel.WarpSpeedMultiplier:0.00}");
+            UpdateChannelRow(_chanEfficiency, tel.EfficiencyPips, $"QUEIMA ×{tel.FuelBurnRateMultiplier:0.00}");
+            UpdateChannelRow(_chanCooling, tel.CoolingPips, $"REC ×{tel.RechargeRateMultiplier:0.00} · {tel.CoreTemperatureKelvin} K");
 
             if (_engineSpaceSyncLbl != null)
             {
                 string profName = tel.EquivalentSpaceProfile == SpacePropulsionProfile.Overdrive
                     ? "SOBRECARGA"
                     : (tel.EquivalentSpaceProfile == SpacePropulsionProfile.Tactical ? "TÁTICO / ECO" : "CRUZEIRO");
-                _engineSpaceSyncLbl.text =
-                    $"PERFIL DE VOO 3D: {profName} · CARGA TÉRMICA: {Mathf.RoundToInt(tel.ThermalLoad01 * 100f)}% ({tel.CoreTemperatureKelvin} K) · RESERVA 3D: {tel.SpaceFlightMaxWarpFuel:0} un.";
+                _engineSpaceSyncLbl.text = $"VOO 3D: {profName} · CALOR {Mathf.RoundToInt(tel.ThermalLoad01 * 100f)}% · {tel.SpaceFlightMaxWarpFuel:0} un.";
             }
         }
 
@@ -1443,7 +1678,7 @@ namespace PlanetDiscover.Presentation.UI
             card.Root.EnableInClassList(activeClass, active);
             if (card.Tag != null)
             {
-                card.Tag.text = active ? "ATIVO" : "SELECIONAR";
+                card.Tag.text = active ? "ATIVO" : "ATIVAR";
                 card.Tag.EnableInClassList("pd-rc-mode-tag--active", active);
             }
         }
@@ -1455,9 +1690,7 @@ namespace PlanetDiscover.Presentation.UI
             if (row.Value != null) row.Value.text = $"{pips} / {MotherShipEngineControlSystem.MaxChannelPips}";
             if (row.Pips == null) return;
             for (int i = 0; i < row.Pips.Length; i++)
-            {
                 row.Pips[i].EnableInClassList(row.FilledClass, i < pips);
-            }
         }
 
         private void RefreshUpgradesTab()
@@ -1473,32 +1706,36 @@ namespace PlanetDiscover.Presentation.UI
             if (card == null) return;
             var p = MotherShipEngineControlSystem.GetSubsystemPreview(_ship, _upgrades, _inventory, _resourceMine, subsystem);
 
-            card.LevelPill.text = $"Nv. {p.CurrentLevel} / {p.MaxLevel}";
+            card.LevelPill.text = $"NV. {p.CurrentLevel} / {p.MaxLevel}";
             for (int i = 0; i < card.Pips.Length; i++)
                 card.Pips[i].EnableInClassList("pd-rc-upg-pip--on", i < p.CurrentLevel);
 
             card.PrimaryBefore.text = p.CurrentPrimaryStatPt;
             card.PrimaryAfter.text = p.IsMaxLevel ? "MAX" : p.NextPrimaryStatPt;
+            card.PrimaryArrow.style.opacity = p.IsMaxLevel ? 0.35f : 1f;
+
             card.SecondaryBefore.text = p.CurrentSecondaryStatPt;
             card.SecondaryAfter.text = p.IsMaxLevel ? "MAX" : p.NextSecondaryStatPt;
+            card.SecondaryArrow.style.opacity = p.IsMaxLevel ? 0.35f : 1f;
+
             card.DeltaLbl.text = p.DeltaSummaryPt;
 
             card.CostRow.Clear();
             if (!p.IsMaxLevel)
             {
-                AddCostChip(card.CostRow, CosmicTheme.IconSovereignCoin3D, $"{p.GoldCost:N0} SOB", p.HaveGold >= p.GoldCost);
-                AddCostChip(card.CostRow, CosmicTheme.IconMetals, $"{p.MetalsCost} Met.", p.HaveMetals >= p.MetalsCost);
-                AddCostChip(card.CostRow, CosmicTheme.IconMinerals, $"{p.MineralsCost} Min.", p.HaveMinerals >= p.MineralsCost);
-                AddCostChip(card.CostRow, CosmicTheme.IconOrganic, $"{p.OrganicCost} Org.", p.HaveOrganic >= p.OrganicCost);
+                AddCostChip(card.CostRow, CosmicTheme.IconSovereignCoin3D, $"{p.GoldCost:N0}", "SOB", p.HaveGold >= p.GoldCost);
+                AddCostChip(card.CostRow, CosmicTheme.IconMetals, $"{p.MetalsCost}", "Metais", p.HaveMetals >= p.MetalsCost);
+                AddCostChip(card.CostRow, CosmicTheme.IconMinerals, $"{p.MineralsCost}", "Minerais", p.HaveMinerals >= p.MineralsCost);
+                AddCostChip(card.CostRow, CosmicTheme.IconOrganic, $"{p.OrganicCost}", "Matéria Orgânica", p.HaveOrganic >= p.OrganicCost);
             }
             else
             {
-                AddCostChip(card.CostRow, CosmicTheme.IconCosmicOurosEmblem, "ENGENHARIA COMPLETA", true);
+                AddCostChip(card.CostRow, CosmicTheme.IconCosmicOurosEmblem, "COMPLETO", "Nível Máximo", true);
             }
 
             if (p.IsMaxLevel)
             {
-                card.ActionBtn.text = "NÍVEL MÁXIMO";
+                card.ActionBtn.text = "MÁXIMO";
                 card.ActionBtn.EnableInClassList("pd-rc-upg-btn--max", true);
                 card.ActionBtn.EnableInClassList("pd-rc-upg-btn--disabled", false);
                 card.ActionBtn.tooltip = p.BlockedReasonPt;
@@ -1506,17 +1743,17 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 card.ActionBtn.text = p.CanAfford
-                    ? $"EVOLUIR PARA NV. {p.CurrentLevel + 1}"
-                    : $"RECURSOS INSUFICIENTES (NV. {p.CurrentLevel + 1})";
+                    ? $"EVOLUIR  NV. {p.CurrentLevel + 1}"
+                    : $"INSUFICIENTE · NV. {p.CurrentLevel + 1}";
                 card.ActionBtn.EnableInClassList("pd-rc-upg-btn--max", false);
                 card.ActionBtn.EnableInClassList("pd-rc-upg-btn--disabled", !p.CanAfford);
                 card.ActionBtn.tooltip = p.CanAfford ? p.DeltaSummaryPt : p.BlockedReasonPt;
             }
         }
 
-        private static void AddCostChip(VisualElement host, string iconPath, string text, bool enough)
+        private static void AddCostChip(VisualElement host, string iconPath, string text, string tooltip, bool enough)
         {
-            var chip = new VisualElement { pickingMode = PickingMode.Ignore };
+            var chip = new VisualElement { pickingMode = PickingMode.Ignore, tooltip = tooltip };
             chip.AddToClassList("pd-rc-cost-chip");
             if (!enough) chip.AddToClassList("pd-rc-cost-chip--missing");
 
@@ -1555,7 +1792,43 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // PAINTER2D: TELEMETRIA VIVA DO NÚCLEO QUÂNTICO (ANÉIS, ARCOS, CRISTAL, PULSO)
+        // PAINTER2D: SETA CHEVRON ANU (substitui ASCII "->" com nitidez vetorial)
+        // =========================================================================
+        private sealed class AnuChevronArrow : VisualElement
+        {
+            private readonly Color _color;
+
+            public AnuChevronArrow(float width, float height, Color color)
+            {
+                _color = color;
+                pickingMode = PickingMode.Ignore;
+                style.width = width;
+                style.height = height;
+                style.flexShrink = 0;
+                generateVisualContent += OnDraw;
+            }
+
+            private void OnDraw(MeshGenerationContext mgc)
+            {
+                Rect r = contentRect;
+                if (r.width <= 1f || r.height <= 1f) return;
+                var p = mgc.painter2D;
+                float mx = r.width * 0.5f;
+                float my = r.height * 0.5f;
+                p.strokeColor = _color;
+                p.lineWidth = 1.8f;
+                p.lineCap = LineCap.Round;
+                p.lineJoin = LineJoin.Round;
+                p.BeginPath();
+                p.MoveTo(new Vector2(mx - r.width * 0.24f, my - r.height * 0.34f));
+                p.LineTo(new Vector2(mx + r.width * 0.22f, my));
+                p.LineTo(new Vector2(mx - r.width * 0.24f, my + r.height * 0.34f));
+                p.Stroke();
+            }
+        }
+
+        // =========================================================================
+        // PAINTER2D: TELEMETRIA VIVA DO NÚCLEO QUÂNTICO ANU
         // =========================================================================
         private sealed class ReactorCoreTelemetryCanvas : VisualElement
         {
@@ -1599,8 +1872,8 @@ namespace PlanetDiscover.Presentation.UI
                 float k = 1f - Mathf.Exp(-8f * dt);
                 _fuelDisplay01 = Mathf.Lerp(_fuelDisplay01, _fuelTarget01, k);
                 _thermalDisplay01 = Mathf.Lerp(_thermalDisplay01, _thermalTarget01, k);
-                _angleOuter = (_angleOuter + dt * 0.42f * _spinRate) % (Mathf.PI * 2f);
-                _angleInner = (_angleInner - dt * 0.78f * _spinRate) % (Mathf.PI * 2f);
+                _angleOuter = (_angleOuter + dt * 0.40f * _spinRate) % (Mathf.PI * 2f);
+                _angleInner = (_angleInner - dt * 0.72f * _spinRate) % (Mathf.PI * 2f);
                 _pulseTime += dt * (2.6f * _spinRate);
                 if (_shockwave01 < 1f)
                     _shockwave01 = Mathf.Min(1f, _shockwave01 + dt * 1.9f);
@@ -1613,102 +1886,106 @@ namespace PlanetDiscover.Presentation.UI
                 if (r.width <= 10f || r.height <= 10f) return;
 
                 var p = mgc.painter2D;
-                Vector2 c = new Vector2(r.width * 0.5f, r.height * 0.52f);
-                float maxR = Mathf.Min(r.width, r.height) * 0.44f;
+                Vector2 c = new Vector2(r.width * 0.5f, r.height * 0.50f);
+                float maxR = Mathf.Min(r.width, r.height) * 0.45f;
 
                 Color primary = _mode == MotherShipDriveMode.Eco
-                    ? new Color(0.22f, 0.94f, 0.68f, 1f)
+                    ? new Color(0.22f, 0.96f, 0.70f, 1f)
                     : (_mode == MotherShipDriveMode.Overdrive
                         ? new Color(1.00f, 0.58f, 0.20f, 1f)
-                        : new Color(0.22f, 0.88f, 1.00f, 1f));
-                Color gold = new Color(0.96f, 0.80f, 0.34f, 1f);
+                        : new Color(0.24f, 0.90f, 1.00f, 1f));
+                Color gold = new Color(0.98f, 0.82f, 0.36f, 1f);
                 Color fuelCol = _fuelDisplay01 <= 0.25f
                     ? new Color(1.00f, 0.36f, 0.34f, 1f)
-                    : new Color(0.28f, 0.92f, 1.00f, 1f);
+                    : new Color(0.28f, 0.94f, 1.00f, 1f);
                 Color heatCol = _thermalDisplay01 >= 0.85f
                     ? new Color(1.00f, 0.30f, 0.36f, 1f)
                     : (_thermalDisplay01 >= 0.65f
                         ? new Color(1.00f, 0.72f, 0.24f, 1f)
-                        : new Color(0.32f, 0.92f, 0.72f, 1f));
+                        : new Color(0.30f, 0.94f, 0.72f, 1f));
 
                 float breath = 0.86f + 0.14f * Mathf.Sin(_pulseTime);
 
-                // 1) Halo suave de fundo do núcleo
-                DrawDisc(p, c, maxR * 0.82f, new Color(primary.r, primary.g, primary.b, 0.06f * breath));
-                DrawDisc(p, c, maxR * 0.52f, new Color(primary.r, primary.g, primary.b, 0.11f * breath));
-                DrawDisc(p, c, maxR * 0.34f, new Color(0.02f, 0.05f, 0.12f, 0.84f));
-
-                // 2) Anel astrolábio externo + 24 marcadores radiais
-                DrawCircleStroke(p, c, maxR, 1.2f, new Color(gold.r, gold.g, gold.b, 0.24f));
-                DrawCircleStroke(p, c, maxR * 0.86f, 1.0f, new Color(primary.r, primary.g, primary.b, 0.22f));
+                // Anéis astrolábio externos + 36 micro-marcações ANU
+                DrawCircleStroke(p, c, maxR, 1.4f, new Color(gold.r, gold.g, gold.b, 0.36f));
+                DrawCircleStroke(p, c, maxR * 0.91f, 1.0f, new Color(primary.r, primary.g, primary.b, 0.24f));
 
                 p.lineWidth = 1.2f;
-                for (int i = 0; i < 24; i++)
+                for (int i = 0; i < 36; i++)
                 {
-                    float a = _angleOuter + i * (Mathf.PI * 2f / 24f);
-                    bool major = (i % 6) == 0;
-                    float r0 = maxR * (major ? 0.91f : 0.95f);
-                    float r1 = maxR * 1.01f;
+                    float a = _angleOuter + i * (Mathf.PI * 2f / 36f);
+                    bool major = (i % 9) == 0;
+                    bool mid = (i % 3) == 0;
+                    float r0 = maxR * (major ? 0.90f : (mid ? 0.94f : 0.965f));
+                    float r1 = maxR * (major ? 1.03f : 1.005f);
                     p.strokeColor = major
-                        ? new Color(gold.r, gold.g, gold.b, 0.70f)
-                        : new Color(primary.r, primary.g, primary.b, 0.28f);
+                        ? new Color(gold.r, gold.g, gold.b, 0.88f)
+                        : new Color(primary.r, primary.g, primary.b, mid ? 0.42f : 0.18f);
                     p.BeginPath();
                     p.MoveTo(c + new Vector2(Mathf.Cos(a) * r0, Mathf.Sin(a) * r0));
                     p.LineTo(c + new Vector2(Mathf.Cos(a) * r1, Mathf.Sin(a) * r1));
                     p.Stroke();
                 }
 
-                // 3) Arco Esquerdo: Combustível de Dobra (135° -> 315° sentido horário pela esquerda)
-                float arcR = maxR * 0.78f;
-                DrawArc(p, c, arcR, 125f, 235f, 28, 7.5f, new Color(0.08f, 0.18f, 0.30f, 0.75f));
+                // Arco Esquerdo: Combustível de Dobra
+                float arcR = maxR * 0.82f;
+                DrawArc(p, c, arcR, 124f, 236f, 28, 7.5f, new Color(0.06f, 0.16f, 0.28f, 0.78f));
                 if (_fuelDisplay01 > 0.005f)
                 {
-                    float fuelEnd = Mathf.Lerp(125f, 235f, _fuelDisplay01);
-                    DrawArc(p, c, arcR, 125f, fuelEnd, 28, 7.5f, fuelCol);
-                    DrawArc(p, c, arcR, 125f, fuelEnd, 24, 2.5f, new Color(0.88f, 0.98f, 1f, 0.92f));
+                    float fuelEnd = Mathf.Lerp(124f, 236f, _fuelDisplay01);
+                    DrawArc(p, c, arcR, 124f, fuelEnd, 28, 7.5f, fuelCol);
+                    DrawArc(p, c, arcR, 124f, fuelEnd, 24, 2.2f, new Color(0.90f, 0.99f, 1f, 0.95f));
                 }
 
-                // 4) Arco Direito: Carga Térmica do Reator (55° -> -55° pela direita)
-                DrawArc(p, c, arcR, -55f, 55f, 24, 6.0f, new Color(0.14f, 0.14f, 0.24f, 0.72f));
+                // Arco Direito: Carga Térmica
+                DrawArc(p, c, arcR, -56f, 56f, 24, 6.5f, new Color(0.14f, 0.12f, 0.22f, 0.78f));
                 if (_thermalDisplay01 > 0.005f)
                 {
-                    float heatStart = 55f - 110f * _thermalDisplay01;
-                    DrawArc(p, c, arcR, heatStart, 55f, 24, 6.0f, heatCol);
+                    float heatStart = 56f - 112f * _thermalDisplay01;
+                    DrawArc(p, c, arcR, heatStart, 56f, 24, 6.5f, heatCol);
                 }
 
-                // 5) Hexágono quântico interno contra-rotativo
-                p.strokeColor = new Color(primary.r, primary.g, primary.b, 0.44f * breath);
-                p.lineWidth = 1.4f;
-                p.BeginPath();
-                float hexR = maxR * 0.62f;
+                // Hexágono quântico sagrado contra-rotativo + triângulo solar
+                p.strokeColor = new Color(primary.r, primary.g, primary.b, 0.42f * breath);
+                p.lineWidth = 1.25f;
+                DrawPolygon(p, c, maxR * 0.70f, 6, _angleInner);
+
+                p.strokeColor = new Color(gold.r, gold.g, gold.b, 0.34f * breath);
+                p.lineWidth = 1.0f;
+                DrawPolygon(p, c, maxR * 0.64f, 3, -_angleOuter * 1.1f);
+
+                // Satélites orbitais
                 for (int i = 0; i < 6; i++)
                 {
-                    float a = _angleInner + i * (Mathf.PI / 3f);
-                    Vector2 pt = c + new Vector2(Mathf.Cos(a) * hexR, Mathf.Sin(a) * hexR);
+                    float a = _angleOuter * 1.85f + i * (Mathf.PI / 3f);
+                    float orbitR = maxR * (i % 2 == 0 ? 0.72f : 0.95f);
+                    Vector2 mp = c + new Vector2(Mathf.Cos(a) * orbitR, Mathf.Sin(a) * orbitR);
+                    Color mc = i % 2 == 0 ? primary : gold;
+                    DrawDisc(p, mp, i % 2 == 0 ? 3.1f : 2.3f, new Color(mc.r, mc.g, mc.b, 0.92f));
+                }
+
+                // Onda de choque energética ao interagir
+                if (_shockwave01 < 1f)
+                {
+                    float ease = 1f - Mathf.Pow(1f - _shockwave01, 2.5f);
+                    float waveR = Mathf.Lerp(maxR * 0.34f, maxR * 1.20f, ease);
+                    float alpha = (1f - _shockwave01) * 0.90f;
+                    DrawCircleStroke(p, c, waveR, Mathf.Lerp(5.5f, 1.2f, ease), new Color(_shockwaveColor.r, _shockwaveColor.g, _shockwaveColor.b, alpha));
+                }
+            }
+
+            private static void DrawPolygon(Painter2D p, Vector2 c, float radius, int sides, float angleOffset)
+            {
+                p.BeginPath();
+                for (int i = 0; i < sides; i++)
+                {
+                    float a = angleOffset + i * (Mathf.PI * 2f / sides);
+                    Vector2 pt = c + new Vector2(Mathf.Cos(a) * radius, Mathf.Sin(a) * radius);
                     if (i == 0) p.MoveTo(pt);
                     else p.LineTo(pt);
                 }
                 p.ClosePath();
                 p.Stroke();
-
-                // 6) Partículas orbitais luminosas
-                for (int i = 0; i < 6; i++)
-                {
-                    float a = _angleOuter * 1.8f + i * (Mathf.PI / 3f);
-                    float orbitR = maxR * (i % 2 == 0 ? 0.67f : 0.91f);
-                    Vector2 mp = c + new Vector2(Mathf.Cos(a) * orbitR, Mathf.Sin(a) * orbitR);
-                    Color mc = i % 2 == 0 ? primary : gold;
-                    DrawDisc(p, mp, i % 2 == 0 ? 3.2f : 2.3f, new Color(mc.r, mc.g, mc.b, 0.88f));
-                }
-
-                // 7) Onda de choque luminosa ao reabastecer / configurar / evoluir
-                if (_shockwave01 < 1f)
-                {
-                    float ease = 1f - Mathf.Pow(1f - _shockwave01, 2.5f);
-                    float waveR = Mathf.Lerp(maxR * 0.30f, maxR * 1.18f, ease);
-                    float alpha = (1f - _shockwave01) * 0.85f;
-                    DrawCircleStroke(p, c, waveR, Mathf.Lerp(5f, 1.2f, ease), new Color(_shockwaveColor.r, _shockwaveColor.g, _shockwaveColor.b, alpha));
-                }
             }
 
             private static void DrawDisc(Painter2D p, Vector2 center, float radius, Color col)
@@ -1749,7 +2026,7 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // PAINTER2D: BARRA DE PLASMA ANIMADA DO RESERVATÓRIO DE COMBUSTÍVEL
+        // PAINTER2D: BARRA DE PLASMA ANIMADA COM PILL DE ALTO CONTRASTE
         // =========================================================================
         private sealed class ReactorPlasmaGaugeBar : VisualElement
         {
@@ -1781,9 +2058,12 @@ namespace PlanetDiscover.Presentation.UI
                     bezel.style.backgroundImage = new StyleBackground(bezelTex);
                 Add(bezel);
 
+                var valPill = new VisualElement { pickingMode = PickingMode.Ignore };
+                valPill.AddToClassList("pd-rc-bar-val-pill");
                 _centerLbl = new Label("") { pickingMode = PickingMode.Ignore };
                 _centerLbl.AddToClassList("pd-rc-bar-center-val");
-                Add(_centerLbl);
+                valPill.Add(_centerLbl);
+                Add(valPill);
             }
 
             public void SetState(float fill01, CosmicPlasmaBarTheme theme, string centerText)
@@ -1819,7 +2099,6 @@ namespace PlanetDiscover.Presentation.UI
                 float w = r.width, h = r.height;
 
                 ResolveColors(_theme, out Color bg, out Color mid, out Color core, out Color tip);
-
                 FillRect(p, 0f, 0f, w, h, bg);
 
                 p.strokeColor = new Color(1f, 1f, 1f, 0.08f);
@@ -1839,12 +2118,11 @@ namespace PlanetDiscover.Presentation.UI
                 FillRect(p, 0f, 0f, fillW, h, mid);
                 FillRect(p, 0f, h * 0.22f, fillW, h * 0.56f, core);
 
-                // Faixas diagonais de plasma correndo
-                float spacing = 24f;
-                float stripeW = 8f;
+                float spacing = 26f;
+                float stripeW = 9f;
                 float slant = h * 0.65f;
-                float offset = (_phase * 46f) % spacing;
-                p.fillColor = new Color(tip.r, tip.g, tip.b, 0.26f);
+                float offset = (_phase * 48f) % spacing;
+                p.fillColor = new Color(tip.r, tip.g, tip.b, 0.24f);
                 for (float sx = -spacing - slant + offset; sx < fillW + slant; sx += spacing)
                 {
                     float x0 = Mathf.Clamp(sx, 0f, fillW);
@@ -1861,14 +2139,12 @@ namespace PlanetDiscover.Presentation.UI
                     p.Fill();
                 }
 
-                // Reflexo vítreo superior + ponta incandescente
-                FillRect(p, 0f, 0f, fillW, h * 0.26f, new Color(1f, 1f, 1f, 0.20f));
+                FillRect(p, 0f, 0f, fillW, h * 0.24f, new Color(1f, 1f, 1f, 0.18f));
                 if (fillW > 5f && fillW < w - 1f)
-                    FillRect(p, fillW - 3f, 0f, 3f, h, new Color(1f, 1f, 1f, 0.92f));
+                    FillRect(p, fillW - 3f, 0f, 3f, h, new Color(1f, 1f, 1f, 0.94f));
 
-                // Clarão de injeção de plasma ao reabastecer
                 if (_surge01 < 1f)
-                    FillRect(p, 0f, 0f, fillW, h, new Color(0.86f, 0.99f, 1f, (1f - _surge01) * 0.45f));
+                    FillRect(p, 0f, 0f, fillW, h, new Color(0.86f, 0.99f, 1f, (1f - _surge01) * 0.48f));
             }
 
             private static void FillRect(Painter2D p, float x, float y, float w, float h, Color c)

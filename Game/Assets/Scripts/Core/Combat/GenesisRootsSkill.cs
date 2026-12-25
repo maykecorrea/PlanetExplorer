@@ -13,12 +13,15 @@ namespace PlanetDiscover.Core.Combat
     /// Habilidade Ativa da Espada do Destino desbloqueada pelo Cristal da Gênese Viva (recompensa do 1º Boss):
     /// "Raízes da Gênese" — o [Portador] crava a Espada do Destino no solo e solta uma onda de raízes douradas e
     /// esmeralda à frente. Dano moderado + Enraizamento (comum: preso; pesado/chefe: lento).
-    /// Fica num espaço próprio de relíquia (tecla [X] em Khar-Dûn, remapeável), fora da barra de 8 da classe.
+    /// Entra normalmente nos slots livres 1–8 da barra de habilidades (<see cref="SkillHotbarBindings"/>), mantendo [X] como atalho opcional em Khar-Dûn.
     /// </summary>
     public static class GenesisRootsSkill
     {
         public const string SkillId = "relic_raizes_genese";
         public const string RelicItemId = "relic_cristal_genese_viva";
+
+        public static bool IsSkillId(string skillId)
+            => !string.IsNullOrEmpty(skillId) && string.Equals(skillId, SkillId, StringComparison.OrdinalIgnoreCase);
 
         public const string NamePt = "Raízes da Gênese";
         public const string NameEn = "Genesis Roots";
@@ -96,6 +99,7 @@ namespace PlanetDiscover.Core.Combat
             if (hero.UnlockedSkillIds == null) hero.UnlockedSkillIds = new List<string>();
             if (first) hero.UnlockedSkillIds.Add(SkillId);
             if (inventory != null && inventory.GetCount(RelicItemId) <= 0) inventory.AddItem(RelicItemId, 1);
+            SkillHotbarBindings.BindNewlyLearnedSkill(hero, SkillId);
             return first;
         }
 
@@ -173,6 +177,23 @@ namespace PlanetDiscover.Core.Combat
                 IsAreaOfEffect = true,
                 Element = Element,
                 InflictsStatus = StatusEffectType.Immobilize
+            };
+        }
+
+        /// <summary>Entrada de catálogo para incluir Raízes da Gênese no pool normal da barra de 8 slots (mantendo DescriptionPt para tradução automática).</summary>
+        public static ArcanaSkillEntry ToArcanaEntry(bool english = false)
+        {
+            return new ArcanaSkillEntry
+            {
+                Id = SkillId,
+                Name = Name(english),
+                Mechanics = english ? DescriptionEn : DescriptionPt,
+                MpCost = MpCost,
+                RangeMax = 4,
+                Element = Element,
+                InflictsStatus = StatusEffectType.Immobilize,
+                RequiredLevel = 1,
+                CooldownSeconds = CooldownSeconds
             };
         }
 

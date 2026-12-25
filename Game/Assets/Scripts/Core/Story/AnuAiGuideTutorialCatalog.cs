@@ -748,7 +748,7 @@ namespace PlanetDiscover.Core.Story
             {
                 case AnuAiCompanionTutorialId.Gameplay:
                     if (stepIndex < 0) stepIndex = 0;
-                    if (stepIndex >= 9)
+                    if (stepIndex >= 11)
                         return new AnuAiGuideCompanionLine(
                             AnuAiGuideExpression.Proud,
                             Pick(lang,
@@ -760,31 +760,122 @@ namespace PlanetDiscover.Core.Story
                                 "战场直觉非常敏锐！所有快捷键都已在此归档，随时可查。",
                                 "حدسك الميداني حاد! ستظل كل الاختصارات محفوظة هنا متى احتجت إليها."),
                             "syraa_gp_summary");
-                    return new AnuAiGuideCompanionLine(
-                        stepIndex == 0 ? AnuAiGuideExpression.Idle : AnuAiGuideExpression.Tactical,
-                        Pick(lang,
-                            stepIndex == 0
-                                ? "Sou SYRAA, sua inteligência guia de ANU. Siga cada movimento que eu indicar para dominar este mundo."
-                                : "Estou lendo sua telemetria em tempo real — execute o gesto destacado para liberar o próximo passo.",
-                            stepIndex == 0
-                                ? "Sou SYRAA, a tua inteligência guia de ANU. Segue cada movimento que eu indicar para dominar este mundo."
-                                : "Estou a ler a tua telemetria em tempo real — executa o gesto destacado para avançar.",
-                            stepIndex == 0
-                                ? "I am SYRAA, your primordial ANU guide. Follow each cue I highlight and this world will bend to you."
-                                : "I am reading your telemetry live — perform the highlighted move to advance.",
-                            stepIndex == 0
-                                ? "Je suis SYRAA, votre guide primordiale d'ANU. Suivez mes repères pour maîtriser ce monde."
-                                : "J'analyse vos réflexes en direct — exécutez le geste indiqué pour avancer.",
-                            stepIndex == 0
-                                ? "Ich bin SYRAA, deine Ur-KI von ANU. Folge meinen Signalen, um diese Welt zu meistern."
-                                : "Ich lese deine Telemetrie live — führe die markierte Aktion aus.",
-                            stepIndex == 0
-                                ? "我是 SYRAA，您的阿努引导 AI。跟随我的指引，轻松掌控这片世界。"
-                                : "我正在实时读取您的动作数据，完成高亮操作即可继续。",
-                            stepIndex == 0
-                                ? "أنا SYRAA، ذكاء أنو المرشد. اتبع إشاراتي لتتقن هذا العالم سريعاً."
-                                : "أقرأ بياناتك مباشرةً — نفّذ الحركة المظللة للتقدم."),
-                        $"syraa_gp_step_{stepIndex:00}");
+                    AnuAiGuideExpression gpExpr = stepIndex == 0 ? AnuAiGuideExpression.Idle : AnuAiGuideExpression.Tactical;
+                    string gpLine;
+                    switch (stepIndex)
+                    {
+                        case 0:
+                            gpLine = Pick(lang,
+                                "Sou SYRAA, sua guia de ANU. Comece dando alguns passos com WASD ou as Setas.",
+                                "Sou SYRAA, a tua guia de ANU. Começa por dar alguns passos com WASD ou as Setas.",
+                                "I am SYRAA, your ANU guide. Start by taking a few steps with WASD or the Arrow keys.",
+                                "Je suis SYRAA, votre guide d'ANU. Faites quelques pas avec WASD ou les flèches.",
+                                "Ich bin SYRAA, deine ANU-Führerin. Mach ein paar Schritte mit WASD oder den Pfeilen.",
+                                "我是 SYRAA，您的阿努向导。先用 WASD 或方向键走几步吧。",
+                                "أنا SYRAA، مرشدة أنو. ابدأ ببعض الخطوات باستخدام WASD أو الأسهم.");
+                            break;
+                        case 1:
+                            gpLine = Pick(lang,
+                                "Gire a visão livremente em 360° segurando Ctrl + mouse, botão direito ou usando Q e E.",
+                                "Roda a visão livremente em 360° segurando Ctrl + rato, botão direito ou Q e E.",
+                                "Sweep the camera a full 360° by holding Ctrl + mouse, right-drag, or tapping Q and E.",
+                                "Faites pivoter la caméra à 360° avec Ctrl + souris, clic droit ou Q/E.",
+                                "Drehe die Kamera um 360° mit Strg + Maus, Rechtsklick oder Q/E.",
+                                "按住 Ctrl 加鼠标、右键拖动或按 Q/E，即可 360° 自由旋转视角。",
+                                "أدر الكاميرا بحرية 360° بالضغط على Ctrl + الفأرة أو السحب الأيمن أو Q وE.");
+                            break;
+                        case 2:
+                            gpLine = Pick(lang,
+                                "Aproxime com a roda do mouse, incline com Ctrl + mouse e aperte Home para centralizar.",
+                                "Aproxima com a roda do rato, inclina com Ctrl + rato e prime Home para centrar.",
+                                "Zoom with the wheel, tilt with Ctrl + mouse, and tap Home to reset behind your hero.",
+                                "Zoomez à la molette, inclinez avec Ctrl + souris et appuyez sur Home pour recentrer.",
+                                "Zoome mit dem Mausrad, neige mit Strg + Maus und drücke Pos1 zum Zentrieren.",
+                                "滚轮缩放，Ctrl + 鼠标俯仰，按 Home 一键恢复默认视角。",
+                                "قرّب بالعجلة، وأمل الكاميرا بـ Ctrl + الفأرة، واضغط Home لإعادتها.");
+                            break;
+                        case 3:
+                            gpLine = Pick(lang,
+                                "Segure Shift para ganhar fôlego e correr; Alt executa uma esquiva rápida.",
+                                "Segura Shift para correr; Alt executa uma esquiva rápida.",
+                                "Hold Shift to sprint forward; tap Alt for a crisp quick dodge.",
+                                "Maintenez Shift pour courir ; Alt déclenche une esquive rapide.",
+                                "Halte Shift zum Sprinten; Alt führt eine schnelle Rolle aus.",
+                                "按住 Shift 奔跑提速，轻按 Alt 立即闪避。",
+                                "اضغط مطولاً على Shift للجري، وAlt للمراوغة السريعة.");
+                            break;
+                        case 4:
+                            gpLine = Pick(lang,
+                                "Clique no inimigo, segure Espaço ou ative o medalhão AUTO ATAQUE à esquerda das skills.",
+                                "Clica no inimigo, segura Espaço ou ativa o medalhão AUTO ATAQUE à esquerda das skills.",
+                                "Click a foe, hold Space, or toggle the AUTO ATTACK medallion left of your skills.",
+                                "Cliquez sur un ennemi, maintenez Espace ou activez le médaillon AUTO-ATTAQUE.",
+                                "Klicke auf einen Gegner, halte Leertaste oder aktiviere AUTO-ANGRIFF links.",
+                                "点击敌人、按住空格，或开启技能栏左侧的自动攻击徽章。",
+                                "انقر على العدو، أو اضغط مطولاً على المسافة، أو فعّل شعار الهجوم التلقائي.");
+                            break;
+                        case 5:
+                            gpLine = Pick(lang,
+                                "Destaquei a barra de habilidades 1–8 e o Auto-Ataque logo abaixo. Botão direito no slot troca a magia!",
+                                "Destaquei a barra de habilidades 1–8 e o Auto-Ataque em baixo. Botão direito no slot troca a magia!",
+                                "I lit up skills 1–8 and Auto-Attack right below. Right-click any slot to swap its spell!",
+                                "J'ai mis en avant les sorts 1–8 et l'Auto-Attaque. Clic droit sur un slot pour changer !",
+                                "Unten leuchten Fertigkeiten 1–8 und Auto-Angriff. Rechtsklick tauscht einen Slot!",
+                                "下方高亮的是 1–8 技能栏与自动攻击。右键任意格子可更换技能！",
+                                "أضأتُ لك المهارات 1–8 والهجوم التلقائي بالأسفل. النقر الأيمن يبدّل المهارة!");
+                            break;
+                        case 6:
+                            gpLine = Pick(lang,
+                                "Suas 5 poções ficam ali embaixo, acima das skills: R, T, G, V e F4. Clique direito no slot para trocar!",
+                                "As tuas 5 poções ficam ali em baixo, acima das skills: R, T, G, V e F4. Botão direito no slot troca!",
+                                "Your 5 quick potions sit above the skills: R, T, G, V, and F4. Right-click a slot to swap!",
+                                "Vos 5 potions rapides sont au-dessus des sorts : R, T, G, V et F4. Clic droit pour changer !",
+                                "Deine 5 Trank-Slots liegen über den Skills: R, T, G, V und F4. Rechtsklick tauscht!",
+                                "5 个快捷药水格就在技能栏上方：R、T、G、V、F4，旁边还有背包 [I]。右键格子即可换药！",
+                                "جرعاتك الخمس السريعة فوق المهارات مباشرة: R وT وG وV وF4. انقر بزر الفأرة الأيمن للتبديل!");
+                            break;
+                        case 7:
+                            gpLine = Pick(lang,
+                                "Quando o aviso [F] aparecer acima da barra de vida, aperte F ou Enter para abrir ou conversar.",
+                                "Quando o aviso [F] surgir acima da barra de vida, prime F ou Enter para interagir.",
+                                "Whenever the [F] prompt rises above your health bars, press F or Enter to interact.",
+                                "Quand l'icône [F] apparaît au-dessus de vos barres, appuyez sur F ou Entrée.",
+                                "Sobald [F] über deinen Leisten erscheint, drücke F oder Enter zum Interagieren.",
+                                "当血条上方出现 [F] 提示时，按 F 或回车即可互动。",
+                                "عندما يظهر تنبيه [F] فوق شريط الصحة، اضغط F أو Enter للتفاعل.");
+                            break;
+                        case 8:
+                            gpLine = Pick(lang,
+                                "Clique no cartão do herói acima ou use I (Bolsa), C (Ficha), O (Equip.), K (Skills), P (Atrib.) e F6 (Clã).",
+                                "Clica no cartão acima ou usa I (Bolsa), C (Ficha), O (Equip.), K (Skills), P (Atrib.) e F6 (Clã).",
+                                "Click your hero card up left or tap I (Bag), C (Sheet), O (Gear), K (Skills), P (Stats), or F6 (Clan).",
+                                "Cliquez en haut à gauche ou utilisez I, C, O, K, P et F6 (Clan).",
+                                "Klicke oben links oder nutze I, C, O, K, P und F6 (Clan).",
+                                "点击左上角英雄卡，或按 I 背包、C 角色、O 装备、K 技能、P 属性、F6 公会。",
+                                "انقر بطاقة البطل بالأعلى أو استخدم I وC وO وK وP وF6 للعشيرة.");
+                            break;
+                        case 9:
+                            gpLine = Pick(lang,
+                                "À direita estão o Minimapa (N/M) e as Crônicas de ANU (J). Y ajusta a IA da equipe e B abre o Bestiário.",
+                                "À direita tens o Minimapa (N/M) e as Crónicas de ANU (J). Y ajusta a IA e B abre o Bestiário.",
+                                "On the right sit the Minimap (N/M) and ANU Chronicles (J). Y tunes party AI and B opens the Bestiary.",
+                                "À droite : Minicarte (N/M) et Chroniques (J). Y règle l'IA et B ouvre le Bestiaire.",
+                                "Rechts siehst du Minikarte (N/M) und Chroniken (J). Y steuert die KI, B das Bestiarium.",
+                                "右侧是小地图（N/M）与阿努编年史（J），Y 调节队友 AI，B 打开图鉴。",
+                                "على اليمين الخريطة المصغرة (N/M) والسجلات (J). Y لذكاء الفريق وB للوحوش.");
+                            break;
+                        default:
+                            gpLine = Pick(lang,
+                                "Último passo: aperte F5 quando quiser para abrir seus 4 slots de save manual e garantir seu progresso!",
+                                "Último passo: prime F5 quando quiseres para abrir os 4 slots de gravação manual!",
+                                "Final step: press F5 anytime to open your 4 manual save slots and lock in your progress!",
+                                "Dernière étape : appuyez sur F5 pour ouvrir vos 4 emplacements de sauvegarde manuelle !",
+                                "Letzter Schritt: Drücke F5 für deine 4 manuellen Speicherplätze!",
+                                "最后一步：随时按 F5 打开 4 个手动存档槽，安心保存进度！",
+                                "الخطوة الأخيرة: اضغط F5 في أي وقت لفتح 4 خانات حفظ يدوية وتأمين تقدمك!");
+                            break;
+                    }
+                    return new AnuAiGuideCompanionLine(gpExpr, gpLine, $"syraa_gp_step_{stepIndex:00}");
 
                 case AnuAiCompanionTutorialId.GlobalChat:
                     return new AnuAiGuideCompanionLine(

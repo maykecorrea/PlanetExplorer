@@ -582,6 +582,13 @@ namespace PlanetDiscover.Core.Combat
                 }
                 if (alreadyInPool) continue;
 
+                if (GenesisRootsSkill.IsSkillId(skillId))
+                {
+                    if (GenesisRootsSkill.IsUnlocked(unit))
+                        entries.Add(GenesisRootsSkill.ToArcanaEntry());
+                    continue;
+                }
+
                 var node = SkillTreeSystem.GetNode(skillId);
                 var jobSkill = JobCatalog.GetSkill(skillId);
                 if (node == null && jobSkill == null) continue;
@@ -729,13 +736,14 @@ namespace PlanetDiscover.Core.Combat
                 var sk = entries[entryIdx];
                 bool isBasic = IsBasicFreeSkill(sk.Id, entryIdx, sk.MpCost);
                 bool isSingleTargetUlt = SpecialCosmicMageClassSystem.IsDualMeteorSkill(sk.Id);
-                bool isAoeOrUlt = !isSingleTargetUlt && (sk.RequiredLevel >= 45 || sk.MpCost >= 24 ||
+                bool isGenesisRoots = GenesisRootsSkill.IsSkillId(sk.Id);
+                bool isAoeOrUlt = isGenesisRoots || (!isSingleTargetUlt && (sk.RequiredLevel >= 45 || sk.MpCost >= 24 ||
                     (sk.Mechanics != null && (sk.Mechanics.IndexOf("área", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                               sk.Mechanics.IndexOf("Ultimate", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                               sk.Mechanics.IndexOf("cruz", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                               sk.Mechanics.IndexOf("cone", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                               sk.Mechanics.IndexOf("leque", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                              sk.Mechanics.IndexOf("cadeia", StringComparison.OrdinalIgnoreCase) >= 0)));
+                                              sk.Mechanics.IndexOf("cadeia", StringComparison.OrdinalIgnoreCase) >= 0))));
                 float power = ComputeSkillPowerMultiplier(sk, isBasic);
                 float totalCd = isBasic
                     ? MinBasicCooldownSeconds
@@ -743,7 +751,7 @@ namespace PlanetDiscover.Core.Combat
                         sk.CooldownSeconds >= MinBasicCooldownSeconds
                             ? sk.CooldownSeconds
                             : ComputeScaledCooldownSeconds(sk.Id, sk.RequiredLevel, sk.MpCost, power, isAoeOrUlt, entryIdx));
-                if (!isBasic && unit != null)
+                if (!isBasic && !isGenesisRoots && unit != null)
                     totalCd = SkillTreeSystem.GetEffectiveCooldown(unit, sk.Id, totalCd);
 
                 int tpCost = ComputeTpCost(sk);
@@ -773,14 +781,17 @@ namespace PlanetDiscover.Core.Combat
                 ClassifyHealOrBuff(sk.Id, sk.Mechanics, sk.InflictsStatus, out bool isHeal, out bool isBuff);
                 bool knockback = descLower.Contains("empurr") || descLower.Contains("knockback") || descLower.Contains("arremess");
                 int resolvedMpCost = Math.Max(MinBasicMpCost, sk.MpCost);
-                if (!isBasic && unit != null)
+                if (!isBasic && !isGenesisRoots && unit != null)
                     resolvedMpCost = SkillTreeSystem.GetEffectiveMpCost(unit, sk.Id, resolvedMpCost);
                 bool isAoeKeyword = HasAoeKeyword(descLower);
                 string deliveryKind = SkillCastRules.InferDeliveryKind(sk.Id, sk.Mechanics, Math.Max(1, sk.RangeMax), isHeal, isBuff, isAoeKeyword);
                 var castSpec = SkillCastRules.ResolveSpec(sk.Id, reqLevel, resolvedMpCost, deliveryKind);
-                float effectiveCastSec = unit != null
-                    ? SkillCastRules.ComputeEffectiveCastSeconds(unit, castSpec.BaseCastSeconds)
-                    : castSpec.BaseCastSeconds;
+                float baseCastSec = isGenesisRoots ? 0f : castSpec.BaseCastSeconds;
+                float effectiveCastSec = isGenesisRoots
+                    ? 0f
+                    : (unit != null
+                        ? SkillCastRules.ComputeEffectiveCastSeconds(unit, castSpec.BaseCastSeconds)
+                        : castSpec.BaseCastSeconds);
 
                 slots.Add(new ClassSkillBarSlotData
                 {
@@ -813,7 +824,7 @@ namespace PlanetDiscover.Core.Combat
                     Element = sk.Element,
                     InflictsStatus = sk.InflictsStatus,
                     DamageType = isBasic ? SkillDamageType.Physical : ResolveDamageType(sk.Id, isHeal, isBuff, sk.Element),
-                    BaseCastSeconds = castSpec.BaseCastSeconds,
+                    BaseCastSeconds = baseCastSec,
                     CastTimeSeconds = effectiveCastSec,
                     CastMovementMode = castSpec.MovementMode,
                     CastAnimationSchool = castSpec.CastAnimationSchool,
@@ -903,6 +914,7 @@ namespace PlanetDiscover.Core.Combat
         public static float ResolveCombatPowerMultiplier(string skillId)
         {
             if (string.IsNullOrEmpty(skillId) || IsBasicFreeSkill(skillId)) return 1.0f;
+            if (GenesisRootsSkill.IsSkillId(skillId)) return GenesisRootsSkill.PowerMultiplier;
             if (ClonePathCatalog.TryGetSkill(skillId, out var csk)) return csk.PowerMultiplier;
             if (SpecialCosmicMageClassSystem.IsDualMeteorSkill(skillId)) return 5.20f;
 
@@ -941,6 +953,7 @@ namespace PlanetDiscover.Core.Combat
         private static float ComputeSkillPowerMultiplier(ArcanaSkillEntry sk, bool isBasic)
         {
             if (isBasic || sk == null) return 1.0f;
+            if (GenesisRootsSkill.IsSkillId(sk.Id)) return GenesisRootsSkill.PowerMultiplier;
             if (ClonePathCatalog.TryGetSkill(sk.Id, out var csk)) return csk.PowerMultiplier;
             if (SpecialCosmicMageClassSystem.IsDualMeteorSkill(sk.Id)) return 5.20f;
 
@@ -1014,6 +1027,7 @@ namespace PlanetDiscover.Core.Combat
                 ["anu_espiral_borboleta"]       = new[] { "BORBOLETA", "BUTTERFLY" },
                 ["anu_convergencia_prismatica"] = new[] { "PRISMA", "PRISM" },
                 ["anu_singularidade_soberana"]  = new[] { "SOBERANA", "SOVEREIGN" },
+                [GenesisRootsSkill.SkillId]     = new[] { "RAÍZES", "ROOTS" },
                 // 8 Magias Canônicas que Quebram as Leis da Física
                 ["cro_gravity_inversion"]       = new[] { "INVERSÃO", "ZERO-G" },
                 ["cav_singularity_fold"]        = new[] { "DOBRA", "SINGULAR" },

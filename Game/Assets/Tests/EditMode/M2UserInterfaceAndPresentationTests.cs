@@ -211,6 +211,37 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void M2_F4_Minimap_ToggleExpanded_And_CloseExpandedIfOpen()
+        {
+            var canvasGo = new GameObject("TestCanvasMapToggle", typeof(RectTransform), typeof(Canvas));
+            var font = Resources.Load<Font>("Fonts/PlanetDiscoverRunic");
+            var minimap = KharDunHudMinimap.Build(canvasGo.transform, font, new FakeMinimapSource());
+
+            Assert.AreEqual(KharDunMinimapMode.Corner, minimap.Mode);
+            Assert.IsFalse(minimap.CloseExpandedIfOpen());
+
+            // [M] abre Expanded e fecha para Corner (sem nunca ocultar para Hidden)
+            minimap.ToggleExpanded();
+            Assert.AreEqual(KharDunMinimapMode.Expanded, minimap.Mode);
+            Assert.IsTrue(MenuOpenState.BigMapOpen);
+
+            minimap.ToggleExpanded();
+            Assert.AreEqual(KharDunMinimapMode.Corner, minimap.Mode);
+            Assert.IsFalse(MenuOpenState.BigMapOpen);
+
+            // Mesmo se estava oculto ([N]), [M] abre Expanded e [ESC] fecha para Corner
+            minimap.SetMode(KharDunMinimapMode.Hidden);
+            minimap.ToggleExpanded();
+            Assert.AreEqual(KharDunMinimapMode.Expanded, minimap.Mode);
+            Assert.IsTrue(minimap.CloseExpandedIfOpen());
+            Assert.AreEqual(KharDunMinimapMode.Corner, minimap.Mode);
+            Assert.IsFalse(MenuOpenState.BigMapOpen);
+
+            if (Application.isPlaying) UnityEngine.Object.Destroy(canvasGo);
+            else UnityEngine.Object.DestroyImmediate(canvasGo);
+        }
+
+        [Test]
         public void M2_F5_ExclusiveUISuite_Registers_SplitCharacterModal_And_DockButton()
         {
             var suite = _holder.AddComponent<ExclusiveUISuiteController>();

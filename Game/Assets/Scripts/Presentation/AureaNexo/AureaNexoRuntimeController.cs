@@ -253,6 +253,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void OnDestroy()
         {
+            _smartOccluderFader.RestoreAll();
             CleanupNpcDialogue();
             CleanupUnifiedCityHudSubscriptions();
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
@@ -788,7 +789,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
         }
 
         private float _smartPitchLiftDeg;
+        private float _smartYawOffsetDeg;
         private float _smartCamDist = float.NaN;
+        private readonly SmartCameraOccluderFader _smartOccluderFader = new SmartCameraOccluderFader();
         private readonly Transform[] _camIgnore = new Transform[1];
 
         private void UpdateCamera(float dt)
@@ -796,20 +799,35 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (MainCamera == null || _heroActor == null) return;
             _cosmicOverviewBlend = Mathf.MoveTowards(_cosmicOverviewBlend, IsCosmicOverviewActive ? 1f : 0f, dt * 1.4f);
 
-            Vector3 heroPivot = _heroActor.position + Vector3.up * 1.65f;
+            Vector3 feet = _heroActor.position;
+            Vector3 heroPivot = feet + Vector3.up * 1.65f;
+            float floorMinY = feet.y + 0.42f;
+            float emergencyFloor = Mathf.Min(OrbitDistanceMeters, CameraCollisionRules.EmergencyMinDistance);
             _camIgnore[0] = _heroActor;
-            CameraCollisionRules.ResolveSmartCameraPose(
-                _heroActor.position, OrbitYawDegrees, OrbitPitchDegrees, OrbitDistanceMeters, 2.2f, _camIgnore,
-                out float smartPitch, out float smartDist);
+            CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
+                heroPivot, OrbitYawDegrees, OrbitPitchDegrees, OrbitDistanceMeters, 2.2f, emergencyFloor,
+                _smartYawOffsetDeg, _camIgnore, out float smartYawOffset, out float smartPitch, out float smartDist,
+                floorMinY: floorMinY);
             float targetLift = Mathf.Max(0f, smartPitch - OrbitPitchDegrees);
+            _smartYawOffsetDeg = CameraCollisionRules.SmoothSmartYawOffset(_smartYawOffsetDeg, smartYawOffset, dt);
             _smartPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, targetLift, dt);
+            float effYaw = OrbitYawDegrees + _smartYawOffsetDeg;
+            float effPitch = Mathf.Clamp(OrbitPitchDegrees + _smartPitchLiftDeg, CameraOrbitRules.MinPitchDegrees, CameraCollisionRules.MaxSmartPitchDegrees);
+            Vector3 effFullPos = CameraCollisionRules.ComputeCandidateCameraPosition(heroPivot, effYaw, effPitch, OrbitDistanceMeters, floorMinY);
+            float liveBlocked = CameraCollisionRules.ResolveLineOfSightDistance(heroPivot, effFullPos, emergencyFloor, _camIgnore);
+            float targetDist = Mathf.Min(smartDist, liveBlocked);
             _smartCamDist = float.IsNaN(_smartCamDist)
-                ? smartDist
-                : CameraCollisionRules.SmoothDistance(_smartCamDist, smartDist, dt);
-            float effPitch = Mathf.Clamp(OrbitPitchDegrees + _smartPitchLiftDeg, 4f, CameraCollisionRules.MaxSmartPitchDegrees);
-            Quaternion orbitRot = Quaternion.Euler(effPitch, OrbitYawDegrees, 0f);
-            Vector3 heroCamPos = heroPivot + orbitRot * (Vector3.back * _smartCamDist);
+                ? targetDist
+                : CameraCollisionRules.SmoothDistance(_smartCamDist, targetDist, dt);
+            Vector3 heroDelta = effFullPos - heroPivot;
+            float heroFullLen = heroDelta.magnitude;
+            Vector3 heroCamPos = heroFullLen > 0.05f ? heroPivot + (heroDelta / heroFullLen) * Mathf.Min(_smartCamDist, heroFullLen) : effFullPos;
+            if (heroCamPos.y < floorMinY) heroCamPos.y = floorMinY;
             Quaternion heroCamRot = Quaternion.LookRotation((heroPivot - heroCamPos).normalized, Vector3.up);
+            if (_cosmicOverviewBlend < 0.35f)
+                _smartOccluderFader.Update(heroCamPos, feet, heroPivot, _camIgnore);
+            else
+                _smartOccluderFader.RestoreAll();
 
             // Pose Vista Cósmica Estelar elevada revelando o Grande Círculo e as Ruas em Estrela de 8 Pontas!
             float rad = _cosmicOverviewYaw * Mathf.Deg2Rad;

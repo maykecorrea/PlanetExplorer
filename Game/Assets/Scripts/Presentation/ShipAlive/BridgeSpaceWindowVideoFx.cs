@@ -199,6 +199,7 @@ namespace PlanetDiscover.Presentation.ShipAlive
                 _player = _root.AddComponent<VideoPlayer>();
                 _player.playOnAwake = false;
                 _player.isLooping = true;
+                _player.playbackSpeed = 0.85f;
                 _player.skipOnDrop = true;
                 _player.waitForFirstFrame = false;
                 _player.audioOutputMode = VideoAudioOutputMode.None;
