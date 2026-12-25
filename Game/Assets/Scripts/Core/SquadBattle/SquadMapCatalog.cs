@@ -162,10 +162,52 @@ namespace PlanetDiscover.Core.SquadBattle
             return m;
         }
 
+        public static SquadMapLayout LayoutForTheater(SquadPlanetTheaterSpec spec)
+        {
+            if (spec == null) spec = SquadPlanetTheaterCatalog.GetForPlanet(null);
+            var m = new SquadMapLayout
+            {
+                Id = "conquista_" + (string.IsNullOrWhiteSpace(spec.PlanetId) ? "planet" : spec.PlanetId) + "_" + spec.LayoutKind.ToString().ToLowerInvariant(),
+                NamePt = "Conquista de " + (string.IsNullOrWhiteSpace(spec.PlanetNamePt) ? "Planeta Hostil" : spec.PlanetNamePt),
+                DescriptionPt = string.IsNullOrWhiteSpace(spec.DescriptionPt)
+                    ? $"Teatro {spec.LayoutKind} (Perigo {spec.DangerLevel}) — Base ANU vs Base Arconde com 2 Relés Táticos e ondas em 3 rotas."
+                    : spec.DescriptionPt,
+                WidthTiles = Math.Max(84, spec.WidthTiles),
+                HeightTiles = Math.Max(84, spec.HeightTiles),
+            };
+            m.ExpeditionStart = new Vec2(32f, 32f);
+            m.VoidStart = Mirror(m, m.ExpeditionStart);
+            return m;
+        }
+
+        /// <summary>Monta o teatro planetário completo diretamente a partir de um <see cref="PlanetNode"/>.</summary>
+        public static List<int> BuildForPlanet(
+            SquadBattleSim sim,
+            PlanetNode planet,
+            IList<SquadHeroDef> expeditionHeroes,
+            SquadHeroDef voidHero = null)
+        {
+            var spec = SquadPlanetTheaterCatalog.GetForPlanet(planet);
+            return BuildForPlanet(sim, spec, expeditionHeroes, voidHero);
+        }
+
+        /// <summary>Monta o teatro planetário completo a partir de uma <see cref="SquadPlanetTheaterSpec"/>.</summary>
+        public static List<int> BuildForPlanet(
+            SquadBattleSim sim,
+            SquadPlanetTheaterSpec spec,
+            IList<SquadHeroDef> expeditionHeroes,
+            SquadHeroDef voidHero = null)
+        {
+            if (spec == null) spec = SquadPlanetTheaterCatalog.GetForPlanet(null);
+            var layout = LayoutForTheater(spec);
+            int tier = Math.Max(1, spec.DangerLevel + (spec.Rarity == PlanetRarity.Legendary ? 1 : 0));
+            return BuildPlanetaryConquestInternal(sim, layout, spec, tier, expeditionHeroes, spec.BuildDefendingGenerals(), voidHero);
+        }
+
         /// <summary>
         /// Monta o campo de batalha completo da Conquista Planetária:
         /// Base ANU (SO) com modelos 3D da Terra Nova + Áurea-Nexo vs Base Arconde (NE) + Generais Especiais do Arconde,
-        /// 3 rotas com torres defensivas, 3 ramos de produção (Classes/Monstros/Naves), coletores Warcraft e ondas automáticas LoL.
+        /// 3 rotas com torres defensivas, 2 Relés Táticos neutros, perigo ambiental de bioma e ondas automáticas LoL.
         /// </summary>
         public static List<int> BuildPlanetaryConquest(
             SquadBattleSim sim,
@@ -176,16 +218,47 @@ namespace PlanetDiscover.Core.SquadBattle
             IList<SquadHeroDef> expeditionHeroes,
             IList<SquadArchonGeneralDef> defendingGenerals = null)
         {
+            var spec = SquadPlanetTheaterCatalog.GetForPlanetId(
+                planetId,
+                fallbackBiome: PlanetDiscover.Core.World.PlanetBiome.Temperate,
+                dangerLevel: Math.Max(1, Math.Min(4, planetTier)),
+                rarity: planetTier >= 4 ? PlanetRarity.Legendary : planetTier >= 2 ? PlanetRarity.Rare : PlanetRarity.Common,
+                displayName: planetName);
+            return BuildPlanetaryConquestInternal(sim, m, spec, planetTier, expeditionHeroes, defendingGenerals, voidHero: null);
+        }
+
+        private static List<int> BuildPlanetaryConquestInternal(
+            SquadBattleSim sim,
+            SquadMapLayout m,
+            SquadPlanetTheaterSpec spec,
+            int planetTier,
+            IList<SquadHeroDef> expeditionHeroes,
+            IList<SquadArchonGeneralDef> defendingGenerals,
+            SquadHeroDef voidHero)
+        {
             SquadConquestCatalog.EnsureInitialized();
+            string planetId = spec?.PlanetId ?? "";
+            string planetName = !string.IsNullOrWhiteSpace(spec?.PlanetNamePt) ? spec.PlanetNamePt : "Planeta Alvo";
+
             sim.IsPlanetaryConquestMode = true;
-            sim.TargetPlanetId = planetId ?? "";
-            sim.TargetPlanetName = string.IsNullOrWhiteSpace(planetName) ? "Planeta Alvo" : planetName;
+            sim.TargetPlanetId = planetId;
+            sim.TargetPlanetName = planetName;
             sim.ActiveMap = m;
+            sim.ActiveTheater = spec;
             sim.DefendingGenerals.Clear();
+            sim.Relays.Clear();
+
+            // Perigo ambiental do bioma
+            sim.ActiveHazardKind = spec != null ? spec.HazardKind : SquadBiomeHazardKind.None;
+            sim.ActiveHazardIntervalSeconds = spec != null ? spec.HazardIntervalSeconds : 0f;
+            sim.ActiveHazardRadius = spec != null ? spec.HazardRadius : 8.5f;
+            sim.ActiveHazardDamage = spec != null ? spec.HazardDamage : 75;
+            sim.BiomeHazardTelegraphActive = false;
+            sim.BiomeHazardTimer = sim.ActiveHazardIntervalSeconds > 0f ? Math.Max(8f, sim.ActiveHazardIntervalSeconds * 0.6f) : 0f;
 
             var generals = (defendingGenerals != null && defendingGenerals.Count > 0)
                 ? new List<SquadArchonGeneralDef>(defendingGenerals)
-                : SquadConquestCatalog.GetDefendingGeneralsForPlanet(planetId, planetTier);
+                : (spec != null ? spec.BuildDefendingGenerals() : SquadConquestCatalog.GetDefendingGeneralsForPlanet(planetId, planetTier));
             sim.DefendingGenerals.AddRange(generals);
 
             var heroIds = new List<int>();
@@ -196,46 +269,15 @@ namespace PlanetDiscover.Core.SquadBattle
             g.BlockRect(0, 0, 0, m.HeightTiles - 1);
             g.BlockRect(m.WidthTiles - 1, 0, m.WidthTiles - 1, m.HeightTiles - 1);
 
-            // Cordilheiras que delineiam claramente as 3 rotas (Topo, Meio, Baixo) — naves aéreas sobrevoam!
             float ws = m.WorldSize;
-            var ridges = new List<Vec2[]>
-            {
-                new[] { new Vec2(46f, 82f), new Vec2(62f, 108f) },
-                new[] { new Vec2(82f, 46f), new Vec2(108f, 62f) },
-                new[] { new Vec2(60f, 134f), new Vec2(82f, 128f) },
-            };
-            foreach (var seg in ridges)
-            {
-                AddRidge(sim, m, seg[0], seg[1]);
-                AddRidge(sim, m, Mirror(m, seg[0]), Mirror(m, seg[1]));
-            }
-
-            // Rochas e ruínas estratégicas
-            var rocks = new[] { new Vec2(56f, 24f), new Vec2(24f, 56f), new Vec2(78f, 94f), new Vec2(94f, 78f) };
-            foreach (var r in rocks)
-            {
-                AddRock(sim, m, r, 2.3f);
-                AddRock(sim, m, Mirror(m, r), 2.3f);
-            }
-
-            // Vegetação nas bordas
-            int seedHash = (planetId ?? "conquest").GetHashCode();
+            int seedHash = (planetId + "_" + (spec != null ? spec.LayoutKind.ToString() : "default")).GetHashCode();
             var rng = new Random(seedHash);
-            for (int i = 0; i < 84; i++)
-            {
-                float t = (float)rng.NextDouble();
-                int side = i % 4;
-                float inset = 5f + (float)rng.NextDouble() * 5.5f;
-                Vec2 p = side == 0 ? new Vec2(inset, t * ws)
-                    : side == 1 ? new Vec2(ws - inset, t * ws)
-                    : side == 2 ? new Vec2(t * ws, inset)
-                    : new Vec2(t * ws, ws - inset);
-                if (Vec2.Distance(p, m.ExpeditionStart) < 28f || Vec2.Distance(p, m.VoidStart) < 28f) continue;
-                m.Decor.Add(new SquadDecor { Kind = "tree", Pos = p, Scale = 0.85f + (float)rng.NextDouble() * 0.65f, YawDeg = (float)rng.NextDouble() * 360f });
-                g.BlockCircle(p, 1.1f);
-            }
+
+            var layoutKind = spec != null ? spec.LayoutKind : SquadTheaterLayoutKind.FendaDeAurora;
+            var relayCoords = BuildTheaterGeometryAndDecor(sim, m, layoutKind, rng);
 
             int tier = Math.Max(1, planetTier);
+            float aiMult = spec != null ? Math.Max(0.8f, spec.ArchonAiMultiplier) : 1.0f;
             var anu = sim.Player(SquadFaction.Expedition);
             var archon = sim.Player(SquadFaction.Void);
             bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planetId);
@@ -243,12 +285,12 @@ namespace PlanetDiscover.Core.SquadBattle
             if (isTerraNova)
                 sim.TerraNovaTutorial = new TerraNovaRtsTutorialState();
 
-            anu.Minerals = 650;
-            anu.Metals = 320;
-            anu.Organic = 120;
-            archon.Minerals = 550 + tier * 90;
-            archon.Metals = 260 + tier * 60;
-            archon.Organic = 100;
+            anu.Minerals = spec != null ? spec.StartMinerals : 650;
+            anu.Metals = spec != null ? spec.StartMetals : 320;
+            anu.Organic = spec != null ? spec.StartOrganic : 120;
+            archon.Minerals = (int)Math.Round((550 + tier * 90) * aiMult);
+            archon.Metals = (int)Math.Round((260 + tier * 60) * aiMult);
+            archon.Organic = (int)Math.Round(100 * aiMult);
 
             // Planetas de tier mais alto começam com fortificações Arconde mais robustas
             if (tier >= 4)
@@ -263,34 +305,16 @@ namespace PlanetDiscover.Core.SquadBattle
             // ── BASE ARCONDE (NE) ────────────────────────────────────────────────
             BuildConquestArchonBase(sim, m, m.VoidStart);
 
-            // Expansões naturais (Minerais + Matéria Orgânica + Metais) nas laterais — estilo WC3/StarCraft
-            var naturals = new[] { new Vec2(28f, ws * 0.50f), new Vec2(ws * 0.50f, 28f) };
-            foreach (var n in naturals)
-            {
-                AddMineralArc(sim, n, 7.5f, 5, 1500, 200f);
-                AddMineralArc(sim, Mirror(m, n), 7.5f, 5, 1500, 20f);
-                sim.SpawnResource(PlanetResourceType.Metals, n + new Vec2(7f, -4f), 1200);
-                sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, n + new Vec2(7f, -4f)), 1200);
-                sim.SpawnResource(PlanetResourceType.OrganicMatter, n + new Vec2(-5f, -6f), 1300);
-                sim.SpawnResource(PlanetResourceType.OrganicMatter, n + new Vec2(3f, 6f), 1300);
-                sim.SpawnResource(PlanetResourceType.OrganicMatter, Mirror(m, n + new Vec2(-5f, -6f)), 1300);
-                sim.SpawnResource(PlanetResourceType.OrganicMatter, Mirror(m, n + new Vec2(3f, 6f)), 1300);
-            }
+            // Expansões e acampamentos neutros específicos do layout e bioma
+            PopulateTheaterExpansionsAndCamps(sim, m, layoutKind, spec);
 
-            // Expansões disputadas de flanco (alta recompensa de Minerais & Orgânica para controle de território)
-            var contested = new Vec2(36f, ws - 36f);
-            AddMineralArc(sim, contested, 7f, 5, 1750, 120f);
-            AddMineralArc(sim, Mirror(m, contested), 7f, 5, 1750, 300f);
-            sim.SpawnResource(PlanetResourceType.OrganicMatter, contested + new Vec2(5f, 5f), 1500);
-            sim.SpawnResource(PlanetResourceType.OrganicMatter, Mirror(m, contested + new Vec2(5f, 5f)), 1500);
-            sim.SpawnResource(PlanetResourceType.Metals, contested + new Vec2(-5f, -5f), 1400);
-            sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, contested + new Vec2(-5f, -5f)), 1400);
-
-            // Acampamentos neutros na selva entre rotas (XP de heróis & controle de mapa)
-            AddCampPair(sim, m, "Charco dos Sapos", new Vec2(62f, 40f), "creep_sapo", "creep_sapo", "creep_sapo");
-            AddCampPair(sim, m, "Sucata Selvagem", new Vec2(42f, 94f), "creep_guaxinim", "creep_guaxinim", "creep_sapo");
-            AddCampPair(sim, m, "Toca Cristalina", new Vec2(94f, 42f), "creep_cao", "creep_cao", "creep_espreitador");
-            sim.AddCreepCamp("Altar do Dragão Cósmico", new Vec2(ws * 0.5f, ws * 0.5f), "creep_dragao");
+            // Garantir exatamente 2 Relés Táticos Neutros estratégicos e acessíveis em TODO mapa
+            string relayAName = (spec?.RelayNamesPt != null && spec.RelayNamesPt.Length > 0 && !string.IsNullOrWhiteSpace(spec.RelayNamesPt[0]))
+                ? spec.RelayNamesPt[0] : "Relé Tático Alfa";
+            string relayBName = (spec?.RelayNamesPt != null && spec.RelayNamesPt.Length > 1 && !string.IsNullOrWhiteSpace(spec.RelayNamesPt[1]))
+                ? spec.RelayNamesPt[1] : "Relé Tático Beta";
+            sim.AddControlRelay(relayAName, relayCoords.A, 8.5f);
+            sim.AddControlRelay(relayBName, relayCoords.B, 8.5f);
 
             // Heróis do Jogador (Party real)
             if (expeditionHeroes != null)
@@ -303,17 +327,24 @@ namespace PlanetDiscover.Core.SquadBattle
             }
 
             // Generais Especiais do Arconde (força contrária na Base Arconde)
+            int spawnedArchonHeroes = 0;
             for (int i = 0; i < generals.Count; i++)
             {
                 var gen = generals[i];
                 if (gen?.HeroDef == null) continue;
                 var gh = sim.SpawnHero(gen.HeroDef, m.VoidStart - new Vec2(12f + i * 2.5f, 10f - i * 2.2f));
-                if (gh != null && tier >= 3)
+                if (gh != null)
                 {
-                    gh.Level = Math.Min(SquadCombatRules.MaxHeroLevel, 1 + (tier - 2));
-                    sim.RefreshHeroStats(gh, true);
+                    spawnedArchonHeroes++;
+                    if (tier >= 3)
+                    {
+                        gh.Level = Math.Min(SquadCombatRules.MaxHeroLevel, 1 + (tier - 2));
+                        sim.RefreshHeroStats(gh, true);
+                    }
                 }
             }
+            if (spawnedArchonHeroes == 0 && voidHero != null)
+                sim.SpawnHero(voidHero, m.VoidStart - new Vec2(12f, 10f));
 
             // Pequena vanguarda inicial de cada lado
             sim.SpawnUnit("anu_cls_sucateiro", SquadFaction.Expedition, m.ExpeditionStart + new Vec2(15f, 15f));
@@ -329,12 +360,260 @@ namespace PlanetDiscover.Core.SquadBattle
             anu.WaveConfig.WaveIntervalSeconds = 26f;
             anu.WaveConfig.WaveTimer = 6f;
             archon.WaveConfig.AutoWavesEnabled = true;
-            archon.WaveConfig.WaveIntervalSeconds = Math.Max(18f, 28f - tier * 1.5f);
+            archon.WaveConfig.WaveIntervalSeconds = Math.Max(15f, (28f - tier * 1.5f) / Math.Max(0.9f, aiMult));
             archon.WaveConfig.WaveTimer = 6.5f;
 
             sim.RecomputeSupply();
             sim.Tick(SquadBattleSim.FixedStep);
             return heroIds;
+        }
+
+        private static (Vec2 A, Vec2 B) BuildTheaterGeometryAndDecor(SquadBattleSim sim, SquadMapLayout m, SquadTheaterLayoutKind kind, Random rng)
+        {
+            float ws = m.WorldSize;
+            Vec2 relayA;
+            Vec2 relayB;
+
+            switch (kind)
+            {
+                case SquadTheaterLayoutKind.ArquipelagoAbissal:
+                    relayA = BuildLayout_ArquipelagoAbissal(sim, m, ws);
+                    relayB = Mirror(m, relayA);
+                    break;
+                case SquadTheaterLayoutKind.CaldeiraVulcanica:
+                    relayA = BuildLayout_CaldeiraVulcanica(sim, m, ws);
+                    relayB = Mirror(m, relayA);
+                    break;
+                case SquadTheaterLayoutKind.LabirintoPrismas:
+                    relayA = BuildLayout_LabirintoPrismas(sim, m, ws);
+                    relayB = Mirror(m, relayA);
+                    break;
+                case SquadTheaterLayoutKind.CanyonDunas:
+                    relayA = BuildLayout_CanyonDunas(sim, m, ws);
+                    relayB = Mirror(m, relayA);
+                    break;
+                case SquadTheaterLayoutKind.CidadelaEclipse:
+                    relayA = BuildLayout_CidadelaEclipse(sim, m, ws);
+                    relayB = Mirror(m, relayA);
+                    break;
+                default:
+                    relayA = BuildLayout_FendaDeAurora(sim, m, ws);
+                    relayB = Mirror(m, relayA);
+                    break;
+            }
+
+            // Decor de borda adaptado ao layout (árvores / ruínas / rochas)
+            string edgeDecor = kind == SquadTheaterLayoutKind.CaldeiraVulcanica || kind == SquadTheaterLayoutKind.CanyonDunas ? "rock"
+                : kind == SquadTheaterLayoutKind.LabirintoPrismas || kind == SquadTheaterLayoutKind.CidadelaEclipse ? "ruin"
+                : "tree";
+            for (int i = 0; i < 72; i++)
+            {
+                float t = (float)rng.NextDouble();
+                int side = i % 4;
+                float inset = 5f + (float)rng.NextDouble() * 5.5f;
+                Vec2 p = side == 0 ? new Vec2(inset, t * ws)
+                    : side == 1 ? new Vec2(ws - inset, t * ws)
+                    : side == 2 ? new Vec2(t * ws, inset)
+                    : new Vec2(t * ws, ws - inset);
+                if (Vec2.Distance(p, m.ExpeditionStart) < 30f || Vec2.Distance(p, m.VoidStart) < 30f) continue;
+                if (Vec2.Distance(p, relayA) < 12f || Vec2.Distance(p, relayB) < 12f) continue;
+                m.Decor.Add(new SquadDecor { Kind = edgeDecor, Pos = p, Scale = 0.85f + (float)rng.NextDouble() * 0.65f, YawDeg = (float)rng.NextDouble() * 360f });
+                sim.Grid.BlockCircle(p, 1.1f);
+            }
+
+            return (relayA, relayB);
+        }
+
+        // Layout 1: Fenda de Aurora — 3 rotas equilibradas com cordilheiras espelhadas
+        private static Vec2 BuildLayout_FendaDeAurora(SquadBattleSim sim, SquadMapLayout m, float ws)
+        {
+            var ridges = new[]
+            {
+                new[] { new Vec2(46f, 82f), new Vec2(62f, 108f) },
+                new[] { new Vec2(82f, 46f), new Vec2(108f, 62f) },
+                new[] { new Vec2(60f, 134f), new Vec2(82f, 128f) },
+            };
+            foreach (var seg in ridges)
+            {
+                AddRidge(sim, m, seg[0], seg[1]);
+                AddRidge(sim, m, Mirror(m, seg[0]), Mirror(m, seg[1]));
+            }
+            var rocks = new[] { new Vec2(56f, 24f), new Vec2(24f, 56f), new Vec2(78f, 94f), new Vec2(94f, 78f) };
+            foreach (var r in rocks)
+            {
+                AddRock(sim, m, r, 2.3f);
+                AddRock(sim, m, Mirror(m, r), 2.3f);
+            }
+            return new Vec2(ws * 0.25f, ws * 0.72f);
+        }
+
+        // Layout 2: Arquipélago Abissal — ilhas ligadas por pontes estreitas e recifes
+        private static Vec2 BuildLayout_ArquipelagoAbissal(SquadBattleSim sim, SquadMapLayout m, float ws)
+        {
+            var reefs = new[]
+            {
+                new[] { new Vec2(ws * 0.22f, ws * 0.42f), new Vec2(ws * 0.34f, ws * 0.56f) },
+                new[] { new Vec2(ws * 0.42f, ws * 0.22f), new Vec2(ws * 0.56f, ws * 0.34f) },
+                new[] { new Vec2(ws * 0.40f, ws * 0.62f), new Vec2(ws * 0.46f, ws * 0.68f) },
+            };
+            foreach (var seg in reefs)
+            {
+                AddRidge(sim, m, seg[0], seg[1]);
+                AddRidge(sim, m, Mirror(m, seg[0]), Mirror(m, seg[1]));
+            }
+            var islets = new[] { new Vec2(ws * 0.38f, ws * 0.46f), new Vec2(ws * 0.46f, ws * 0.38f), new Vec2(ws * 0.28f, ws * 0.64f) };
+            foreach (var r in islets)
+            {
+                AddRock(sim, m, r, 2.8f);
+                AddRock(sim, m, Mirror(m, r), 2.8f);
+            }
+            return new Vec2(ws * 0.30f, ws * 0.78f);
+        }
+
+        // Layout 3: Caldeira Vulcânica — anel de basalto ao redor da bacia central com 4 passagens
+        private static Vec2 BuildLayout_CaldeiraVulcanica(SquadBattleSim sim, SquadMapLayout m, float ws)
+        {
+            float c = ws * 0.5f;
+            var arcs = new[]
+            {
+                new[] { new Vec2(c - 28f, c + 12f), new Vec2(c - 14f, c + 28f) },
+                new[] { new Vec2(c + 14f, c - 28f), new Vec2(c + 28f, c - 12f) },
+            };
+            foreach (var seg in arcs)
+            {
+                AddRidge(sim, m, seg[0], seg[1]);
+                AddRidge(sim, m, Mirror(m, seg[0]), Mirror(m, seg[1]));
+            }
+            var vents = new[]
+            {
+                new Vec2(c - 34f, c - 14f),
+                new Vec2(c - 14f, c - 34f),
+                new Vec2(c - 12f, c + 12f)
+            };
+            foreach (var v in vents)
+            {
+                AddRock(sim, m, v, 3.0f);
+                AddRock(sim, m, Mirror(m, v), 3.0f);
+            }
+            return new Vec2(c - 42f, c + 38f);
+        }
+
+        // Layout 4: Labirinto de Prismas — pilares angulados criando linhas de visão diagonais
+        private static Vec2 BuildLayout_LabirintoPrismas(SquadBattleSim sim, SquadMapLayout m, float ws)
+        {
+            var prisms = new[]
+            {
+                new[] { new Vec2(ws * 0.24f, ws * 0.56f), new Vec2(ws * 0.30f, ws * 0.44f) },
+                new[] { new Vec2(ws * 0.38f, ws * 0.68f), new Vec2(ws * 0.48f, ws * 0.62f) },
+                new[] { new Vec2(ws * 0.56f, ws * 0.24f), new Vec2(ws * 0.44f, ws * 0.30f) },
+                new[] { new Vec2(ws * 0.36f, ws * 0.34f), new Vec2(ws * 0.42f, ws * 0.40f) },
+            };
+            foreach (var seg in prisms)
+            {
+                AddRidge(sim, m, seg[0], seg[1]);
+                AddRidge(sim, m, Mirror(m, seg[0]), Mirror(m, seg[1]));
+            }
+            m.Decor.Add(new SquadDecor { Kind = "ruin", Pos = new Vec2(ws * 0.32f, ws * 0.72f), Scale = 2.1f, YawDeg = 45f });
+            m.Decor.Add(new SquadDecor { Kind = "ruin", Pos = Mirror(m, new Vec2(ws * 0.32f, ws * 0.72f)), Scale = 2.1f, YawDeg = 225f });
+            return new Vec2(ws * 0.28f, ws * 0.68f);
+        }
+
+        // Layout 5: Cânion de Dunas — paredes escalonadas desenhando curvas amplas e oásis
+        private static Vec2 BuildLayout_CanyonDunas(SquadBattleSim sim, SquadMapLayout m, float ws)
+        {
+            var dunes = new[]
+            {
+                new[] { new Vec2(ws * 0.20f, ws * 0.44f), new Vec2(ws * 0.40f, ws * 0.48f) },
+                new[] { new Vec2(ws * 0.44f, ws * 0.20f), new Vec2(ws * 0.48f, ws * 0.40f) },
+                new[] { new Vec2(ws * 0.26f, ws * 0.70f), new Vec2(ws * 0.34f, ws * 0.62f) },
+            };
+            foreach (var seg in dunes)
+            {
+                AddRidge(sim, m, seg[0], seg[1]);
+                AddRidge(sim, m, Mirror(m, seg[0]), Mirror(m, seg[1]));
+            }
+            AddRock(sim, m, new Vec2(ws * 0.36f, ws * 0.36f), 2.1f);
+            AddRock(sim, m, Mirror(m, new Vec2(ws * 0.36f, ws * 0.36f)), 2.1f);
+            return new Vec2(ws * 0.24f, ws * 0.76f);
+        }
+
+        // Layout 6: Cidadela Eclipse — muralhas concêntricas com avenida central e portões gêmeos
+        private static Vec2 BuildLayout_CidadelaEclipse(SquadBattleSim sim, SquadMapLayout m, float ws)
+        {
+            float c = ws * 0.5f;
+            var walls = new[]
+            {
+                new[] { new Vec2(c - 44f, c - 8f), new Vec2(c - 28f, c - 8f) },
+                new[] { new Vec2(c - 8f, c - 44f), new Vec2(c - 8f, c - 28f) },
+                new[] { new Vec2(c - 24f, c + 18f), new Vec2(c - 8f, c + 30f) },
+            };
+            foreach (var seg in walls)
+            {
+                AddRidge(sim, m, seg[0], seg[1]);
+                AddRidge(sim, m, Mirror(m, seg[0]), Mirror(m, seg[1]));
+            }
+            var obelisks = new[] { new Vec2(c - 18f, c - 18f), new Vec2(c - 32f, c + 32f) };
+            foreach (var o in obelisks)
+            {
+                sim.Grid.BlockCircle(o, 2.2f);
+                m.Decor.Add(new SquadDecor { Kind = "ruin", Pos = o, Scale = 2.6f, YawDeg = 30f });
+                var mo = Mirror(m, o);
+                sim.Grid.BlockCircle(mo, 2.2f);
+                m.Decor.Add(new SquadDecor { Kind = "ruin", Pos = mo, Scale = 2.6f, YawDeg = 210f });
+            }
+            return new Vec2(c - 40f, c + 28f);
+        }
+
+        private static void PopulateTheaterExpansionsAndCamps(
+            SquadBattleSim sim,
+            SquadMapLayout m,
+            SquadTheaterLayoutKind layoutKind,
+            SquadPlanetTheaterSpec spec)
+        {
+            float ws = m.WorldSize;
+            float natOffset = layoutKind == SquadTheaterLayoutKind.CaldeiraVulcanica ? 32f
+                : layoutKind == SquadTheaterLayoutKind.CanyonDunas ? 24f
+                : 28f;
+
+            // Expansões naturais (Minerais + Matéria Orgânica + Metais)
+            var naturals = new[] { new Vec2(natOffset, ws * 0.50f), new Vec2(ws * 0.50f, natOffset) };
+            int metBonus = layoutKind == SquadTheaterLayoutKind.CaldeiraVulcanica ? 400 : 0;
+            int minBonus = layoutKind == SquadTheaterLayoutKind.LabirintoPrismas ? 400 : 0;
+            int orgBonus = layoutKind == SquadTheaterLayoutKind.ArquipelagoAbissal ? 400 : 0;
+
+            foreach (var n in naturals)
+            {
+                AddMineralArc(sim, n, 7.5f, 5, 1500 + minBonus, 200f);
+                AddMineralArc(sim, Mirror(m, n), 7.5f, 5, 1500 + minBonus, 20f);
+                sim.SpawnResource(PlanetResourceType.Metals, n + new Vec2(7f, -4f), 1200 + metBonus);
+                sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, n + new Vec2(7f, -4f)), 1200 + metBonus);
+                sim.SpawnResource(PlanetResourceType.OrganicMatter, n + new Vec2(-5f, -6f), 1300 + orgBonus);
+                sim.SpawnResource(PlanetResourceType.OrganicMatter, n + new Vec2(3f, 6f), 1300 + orgBonus);
+                sim.SpawnResource(PlanetResourceType.OrganicMatter, Mirror(m, n + new Vec2(-5f, -6f)), 1300 + orgBonus);
+                sim.SpawnResource(PlanetResourceType.OrganicMatter, Mirror(m, n + new Vec2(3f, 6f)), 1300 + orgBonus);
+            }
+
+            // Expansões disputadas de flanco
+            var contested = layoutKind == SquadTheaterLayoutKind.CidadelaEclipse
+                ? new Vec2(42f, ws - 42f)
+                : new Vec2(36f, ws - 36f);
+            AddMineralArc(sim, contested, 7f, 5, 1750 + minBonus, 120f);
+            AddMineralArc(sim, Mirror(m, contested), 7f, 5, 1750 + minBonus, 300f);
+            sim.SpawnResource(PlanetResourceType.OrganicMatter, contested + new Vec2(5f, 5f), 1500 + orgBonus);
+            sim.SpawnResource(PlanetResourceType.OrganicMatter, Mirror(m, contested + new Vec2(5f, 5f)), 1500 + orgBonus);
+            sim.SpawnResource(PlanetResourceType.Metals, contested + new Vec2(-5f, -5f), 1400 + metBonus);
+            sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, contested + new Vec2(-5f, -5f)), 1400 + metBonus);
+
+            // Acampamentos neutros usando o pool do bioma
+            var pool = (spec?.CreepPool != null && spec.CreepPool.Length >= 3)
+                ? spec.CreepPool
+                : new[] { "creep_sapo", "creep_guaxinim", "creep_cao" };
+            string bossId = !string.IsNullOrWhiteSpace(spec?.BossCreepId) ? spec.BossCreepId : "creep_dragao";
+
+            AddCampPair(sim, m, "Guarda da Fronteira", new Vec2(62f, 40f), pool[0], pool[0], pool[0]);
+            AddCampPair(sim, m, "Covil dos Flancos", new Vec2(42f, 94f), pool[1], pool[1], pool[0]);
+            AddCampPair(sim, m, "Santuário Selvagem", new Vec2(94f, 42f), pool[2], pool[2], pool[1]);
+            sim.AddCreepCamp("Altar do Guardião Central", new Vec2(ws * 0.5f, ws * 0.5f), bossId);
         }
 
         private static void BuildConquestAnuBase(SquadBattleSim sim, SquadMapLayout m, Vec2 start)

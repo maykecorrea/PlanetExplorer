@@ -26,7 +26,13 @@ namespace PlanetDiscover.Presentation.Audio
         MiragemDeVidro = 13,
         NoZero = 14,
         AureaNexo = 15,
-        DreamWorld = 16
+        DreamWorld = 16,
+        SelvaVyr = 17,
+        FendaDestrocos = 18,
+        EclipsePerpetuo = 19,
+        MarDeNevoa = 20,
+        CoracaoAnu = 21,
+        PortoLivreAnu = 22
     }
 
     public enum BgmRadioCategory
@@ -185,8 +191,14 @@ namespace PlanetDiscover.Presentation.Audio
             { GameBgmTrack.FerrumIX,       new[] { "bgm_ferrum_ix" } },
             { GameBgmTrack.MiragemDeVidro, new[] { "bgm_miragem_vidro" } },
             { GameBgmTrack.NoZero,         new[] { "bgm_no_zero" } },
-            { GameBgmTrack.AureaNexo,      new[] { "bgm_aurea_nexo" } },
-            { GameBgmTrack.DreamWorld,     new[] { "bgm_dream_world" } }
+            { GameBgmTrack.AureaNexo,       new[] { "bgm_aurea_nexo" } },
+            { GameBgmTrack.DreamWorld,      new[] { "bgm_dream_world" } },
+            { GameBgmTrack.SelvaVyr,        new[] { "bgm_selva_vyr" } },
+            { GameBgmTrack.FendaDestrocos,  new[] { "bgm_space_exploration_v2", "bgm_tension_dungeon_v3" } },
+            { GameBgmTrack.EclipsePerpetuo, new[] { "bgm_dream_world", "bgm_no_zero" } },
+            { GameBgmTrack.MarDeNevoa,      new[] { "bgm_space_combat_v4", "bgm_tension_dungeon_v3" } },
+            { GameBgmTrack.CoracaoAnu,      new[] { "bgm_boss_battle_v1", "bgm_boss_battle_v3" } },
+            { GameBgmTrack.PortoLivreAnu,   new[] { "bgm_aurea_nexo", "bgm_mothership" } }
         };
 
         private readonly Dictionary<GameBgmTrack, List<string>> _zoneShuffleBags = new Dictionary<GameBgmTrack, List<string>>();
@@ -1150,6 +1162,12 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.NoZero: return "bgm_no_zero";
                 case GameBgmTrack.AureaNexo: return "bgm_aurea_nexo";
                 case GameBgmTrack.DreamWorld: return "bgm_dream_world";
+                case GameBgmTrack.SelvaVyr: return "bgm_selva_vyr";
+                case GameBgmTrack.FendaDestrocos: return "bgm_space_exploration_v2";
+                case GameBgmTrack.EclipsePerpetuo: return "bgm_dream_world";
+                case GameBgmTrack.MarDeNevoa: return "bgm_space_combat_v4";
+                case GameBgmTrack.CoracaoAnu: return "bgm_boss_battle_v1";
+                case GameBgmTrack.PortoLivreAnu: return "bgm_aurea_nexo";
                 default: return string.Empty;
             }
         }
@@ -1227,6 +1245,12 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.NoZero: return "Horizonte do Nó Zero";
                 case GameBgmTrack.AureaNexo: return "Sinfonia de Áurea-Nexo";
                 case GameBgmTrack.DreamWorld: return "Véu Onírico de ANU";
+                case GameBgmTrack.SelvaVyr: return "Copa-Mãe de Vyr";
+                case GameBgmTrack.FendaDestrocos: return "Deriva dos Destroços";
+                case GameBgmTrack.EclipsePerpetuo: return "Penumbra do Eclipse";
+                case GameBgmTrack.MarDeNevoa: return "Tempestade de Névoa Ômega";
+                case GameBgmTrack.CoracaoAnu: return "Coração Estilhaçado de ANU";
+                case GameBgmTrack.PortoLivreAnu: return "Alvorada do Porto Livre";
                 default: return "Silêncio Cósmico";
             }
         }
@@ -1251,6 +1275,12 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.NoZero: return "Fronteira Quântica";
                 case GameBgmTrack.AureaNexo: return "Capital Estelar · 9 Distritos";
                 case GameBgmTrack.DreamWorld: return "Mundo dos Sonhos · Ilhas Etéreas";
+                case GameBgmTrack.SelvaVyr: return "Fase 6 · Selva Venenosa de Vyr";
+                case GameBgmTrack.FendaDestrocos: return "Fase 7 · Fenda dos Destroços";
+                case GameBgmTrack.EclipsePerpetuo: return "Fase 8 · Santuário do Eclipse";
+                case GameBgmTrack.MarDeNevoa: return "Fase 9 · Mar de Névoa Ômega";
+                case GameBgmTrack.CoracaoAnu: return "Fase 10 · Coração de ANU";
+                case GameBgmTrack.PortoLivreAnu: return "Epílogo · Porto Livre de ANU";
                 default: return string.Empty;
             }
         }
@@ -1277,6 +1307,12 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.NoZero: return GameBgmTrack.DarkCavernAbyss;
                 case GameBgmTrack.AureaNexo: return GameBgmTrack.CosmicStarMap;
                 case GameBgmTrack.DreamWorld: return GameBgmTrack.DarkCavernAbyss;
+                case GameBgmTrack.SelvaVyr: return GameBgmTrack.VaelMora;
+                case GameBgmTrack.FendaDestrocos: return GameBgmTrack.CosmicStarMap;
+                case GameBgmTrack.EclipsePerpetuo: return GameBgmTrack.DreamWorld;
+                case GameBgmTrack.MarDeNevoa: return GameBgmTrack.SpaceCombat;
+                case GameBgmTrack.CoracaoAnu: return GameBgmTrack.BossBattle;
+                case GameBgmTrack.PortoLivreAnu: return GameBgmTrack.AureaNexo;
                 default: return GameBgmTrack.None;
             }
         }
@@ -1484,6 +1520,7 @@ namespace PlanetDiscover.Presentation.Audio
                     darkMode = true;
                     break;
                 case GameBgmTrack.BossBattle:
+                case GameBgmTrack.CoracaoAnu:
                     rootHz = 110.0f; // A2 épico
                     chordRatios = new[] { 1f, 1.189f, 1.498f, 2.0f };
                     pulseHz = 3.0f;
@@ -1491,6 +1528,7 @@ namespace PlanetDiscover.Presentation.Audio
                     break;
                 case GameBgmTrack.TacticalCombat:
                 case GameBgmTrack.SpaceCombat:
+                case GameBgmTrack.MarDeNevoa:
                     rootHz = 130.81f; // C3 tático
                     chordRatios = new[] { 1f, 1.189f, 1.498f, 1.782f };
                     pulseHz = 2.0f;
@@ -1498,6 +1536,7 @@ namespace PlanetDiscover.Presentation.Audio
                     break;
                 case GameBgmTrack.CosmicStarMap:
                 case GameBgmTrack.MiragemDeVidro:
+                case GameBgmTrack.FendaDestrocos:
                     rootHz = 146.83f; // D3 espacial etéreo
                     chordRatios = new[] { 1f, 1.498f, 2.0f, 2.245f };
                     pulseHz = 0.33f;
@@ -1523,18 +1562,20 @@ namespace PlanetDiscover.Presentation.Audio
                     amp = 0.34f;
                     break;
                 case GameBgmTrack.AureaNexo:
-                    rootHz = 146.83f; // D3 lídio imperial (Áurea-Nexo)
+                case GameBgmTrack.PortoLivreAnu:
+                    rootHz = 146.83f; // D3 lídio imperial (Áurea-Nexo / Porto Livre)
                     chordRatios = new[] { 1f, 1.26f, 1.498f, 1.888f, 2.245f }; // Dmaj9 majestoso
                     pulseHz = 0.5f;
                     amp = 0.32f;
                     break;
                 case GameBgmTrack.DreamWorld:
-                    rootHz = 92.50f; // F#2 onírico etéreo (Mundo dos Sonhos)
+                case GameBgmTrack.EclipsePerpetuo:
+                    rootHz = 92.50f; // F#2 onírico etéreo (Mundo dos Sonhos / Eclipse Perpétuo)
                     chordRatios = new[] { 1f, 1.189f, 1.498f, 1.782f, 2.245f }; // F#m9 flutuante
                     pulseHz = 0.25f;
                     amp = 0.30f;
                     break;
-                default: // TerraNovaBase / VaelMora
+                default: // TerraNovaBase / VaelMora / SelvaVyr
                     rootHz = 130.81f; // C3 calmo
                     chordRatios = new[] { 1f, 1.26f, 1.498f, 1.888f };
                     pulseHz = 0.66f;

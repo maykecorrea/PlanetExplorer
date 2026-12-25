@@ -285,6 +285,133 @@ namespace PlanetDiscover.Presentation.UI
                 });
             }
 
+            // Waypoints Orbitais de Campanha (Cap. IX Mar de Névoa Ômega & Epílogo Porto Livre de ANU)
+            var waypoints = StarMapAtlasRules.GetCampaignWaypoints();
+            if (waypoints != null && waypoints.Count > 0)
+            {
+                var visibleWaypoints = new List<OrbitalCampaignWaypoint>();
+                for (int wi = 0; wi < waypoints.Count; wi++)
+                {
+                    var wp = waypoints[wi];
+                    bool unlocked = StarMapAtlasRules.IsCampaignWaypointUnlocked(wp.WaypointId, _session?.CosmicStory, _session?.Journey) || devRadarAll;
+                    if (unlocked) visibleWaypoints.Add(wp);
+                }
+
+                if (visibleWaypoints.Count > 0)
+                {
+                    var wpHdr = BuildAtlasSectionHeader(
+                        en ? "CAMPAIGN WAYPOINTS" : "WAYPOINTS DA CAMPANHA",
+                        visibleWaypoints.Count.ToString(),
+                        AtlasGold);
+                    _radarList.Add(wpHdr);
+                    _atlasRows.Add(new AtlasListRow { Element = wpHdr, IsHeader = true, Section = StarMapSection.Story });
+
+                    for (int wi = 0; wi < visibleWaypoints.Count; wi++)
+                    {
+                        var wp = visibleWaypoints[wi];
+                        string wpId = wp.WaypointId;
+                        string anchorId = wp.AnchorBodyId;
+                        string wpName = en ? wp.DisplayNameEn : wp.DisplayNamePt;
+                        string wpSub = en ? wp.SubtitleEn : wp.SubtitlePt;
+                        string wpBadge = en ? wp.ChapterLabelEn : wp.ChapterLabelPt;
+                        var rowBtn = AtlasRowButton(new Color(0.16f, 0.12f, 0.04f, 0.94f), new Color(AtlasGold.r, AtlasGold.g, AtlasGold.b, 0.68f));
+                        rowBtn.name = "SpaceRadarWaypoint_" + wpId;
+                        rowBtn.Add(AtlasBadge(wpBadge, AtlasGold, 58));
+
+                        var col = new VisualElement();
+                        col.pickingMode = PickingMode.Ignore;
+                        col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.minWidth = 0;
+                        col.style.flexDirection = FlexDirection.Column;
+                        var nameLbl = AtlasNameLabel(wpName, new Color(1.00f, 0.90f, 0.52f));
+                        col.Add(nameLbl);
+                        if (!string.IsNullOrEmpty(wpSub))
+                            col.Add(AtlasSubLabel(wpSub, new Color(0.72f, 0.86f, 0.96f)));
+                        rowBtn.Add(col);
+
+                        var distCol = new VisualElement();
+                        distCol.pickingMode = PickingMode.Ignore;
+                        distCol.style.flexShrink = 0;
+                        distCol.style.alignItems = Align.FlexEnd;
+                        var distLbl = AtlasDistLabel(new Color(1.00f, 0.88f, 0.52f));
+                        var etaLbl = AtlasDistLabel(new Color(0.68f, 0.78f, 0.88f));
+                        etaLbl.style.fontSize = 9;
+                        etaLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
+                        distCol.Add(distLbl);
+                        distCol.Add(etaLbl);
+                        rowBtn.Add(distCol);
+
+                        rowBtn.tooltip = en
+                            ? $"Click: route to {wpName} via anchor ({anchorId})"
+                            : $"Clique: traçar rota até {wpName} via âncora ({anchorId})";
+                        rowBtn.clicked += () =>
+                        {
+                            UIInputBlocker.SwallowPointer();
+                            if (_flightCtrl == null) return;
+                            bool canLand = _flightCtrl.CanLandOnMappedPlanetNow(wpId, out string blockPt, out string blockEn);
+                            if (!canLand && !devRadarAll)
+                            {
+                                _flightCtrl.PushCommanderRadio(
+                                    en ? "CAMPAIGN WAYPOINT" : "WAYPOINT DA CAMPANHA",
+                                    en ? blockEn : blockPt,
+                                    "#FFB838",
+                                    6.5f);
+                                if (!string.IsNullOrEmpty(anchorId))
+                                    _expandedMap?.FocusBody(anchorId);
+                                return;
+                            }
+
+                            var anchorBody = !string.IsNullOrEmpty(anchorId) ? _flightCtrl.PhysicsWorld?.GetBody(anchorId) : null;
+                            string anchorName = anchorBody != null ? anchorBody.Name : anchorId;
+                            _flightCtrl.PushCommanderRadio(
+                                en ? "CAMPAIGN WAYPOINT" : "WAYPOINT DA CAMPANHA",
+                                en
+                                    ? $"Campaign waypoint locked: {wpName} via {anchorName}. Landing clears on arrival."
+                                    : $"Waypoint da campanha fixado: {wpName} via {anchorName}. Pouso liberado na chegada.",
+                                "#FFD858",
+                                6.5f);
+
+                            if (_flightCtrl.PhysicsWorld?.GetBody(wpId) != null)
+                            {
+                                ActivateStarMapBody(wpId);
+                                _expandedMap?.FocusBody(wpId);
+                            }
+                            else if (!string.IsNullOrEmpty(anchorId))
+                            {
+                                if (anchorBody != null && _flightCtrl.PhysicsWorld?.Ship != null)
+                                {
+                                    float dist = CosmicVec3.Distance(_flightCtrl.PhysicsWorld.Ship.Position, anchorBody.Position);
+                                    float arrive = SpaceAutopilotRules.ComputeArrivalRadius(anchorBody.DockingOrbitRadius, anchorBody.SurfaceRadius);
+                                    if (!_flightCtrl.PhysicsWorld.Ship.WarpActive && SpaceAutopilotRules.HasArrived(dist, arrive))
+                                    {
+                                        if (_flightCtrl.TryEnterPlanetFromRadarOrOrbit(anchorId))
+                                        {
+                                            if (_starMapExpandedOpen) SetStarMapExpanded(false);
+                                            RefreshNow();
+                                            return;
+                                        }
+                                    }
+                                }
+                                ActivateStarMapBody(anchorId);
+                                _expandedMap?.FocusBody(anchorId);
+                            }
+                        };
+
+                        _radarList.Add(rowBtn);
+                        _radarRows[wpId] = (rowBtn, nameLbl, distLbl);
+                        _radarEtaLbls[wpId] = etaLbl;
+                        _atlasRows.Add(new AtlasListRow
+                        {
+                            Element = rowBtn,
+                            Section = StarMapSection.Story,
+                            Name = wpName,
+                            Sub = wpSub,
+                            Chapter = wpBadge,
+                            Searchable = true
+                        });
+                    }
+                }
+            }
+
             // Anomalias (4 buracos negros — clique dobra até a borda segura de observação)
             if (pw.BlackHoles != null && pw.BlackHoles.Count > 0)
             {
@@ -691,6 +818,23 @@ namespace PlanetDiscover.Presentation.UI
                 if (!_blackHoleRadarRows.TryGetValue(bh.BodyId, out var entry)) continue;
                 float d = CosmicVec3.Distance(pw.Ship.Position, bh.Position);
                 entry.DistLbl.text = FormatSpaceDistance(d);
+            }
+
+            var wps = StarMapAtlasRules.GetCampaignWaypoints();
+            if (wps != null)
+            {
+                for (int i = 0; i < wps.Count; i++)
+                {
+                    var wp = wps[i];
+                    if (!_radarRows.TryGetValue(wp.WaypointId, out var entry)) continue;
+                    var anchor = pw.GetBody(wp.AnchorBodyId);
+                    if (anchor == null) continue;
+                    float d = CosmicVec3.Distance(pw.Ship.Position, anchor.Position);
+                    float alt = Mathf.Max(0f, PlanetOrbitZoneRules.Altitude(d, anchor.SurfaceRadius));
+                    entry.DistLbl.text = UniverseStarMapRules.FormatDistance(alt, en);
+                    if (_radarEtaLbls.TryGetValue(wp.WaypointId, out var etaLbl))
+                        etaLbl.text = "ETA " + UniverseStarMapRules.FormatEta(d / cruiseV);
+                }
             }
         }
 

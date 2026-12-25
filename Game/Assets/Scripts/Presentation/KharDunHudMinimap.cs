@@ -46,6 +46,35 @@ namespace PlanetDiscover.Presentation
         void CollectExtraBeamTargets(List<Transform> into);
     }
 
+    public struct HabitatMapLabel
+    {
+        public string Name;
+        public float WorldX;
+        public float WorldZ;
+        public Color Tint;
+        public bool Discovered;
+    }
+
+    public struct FastTravelMapPoint
+    {
+        public string CheckpointId;
+        public string Label;
+        public float WorldX;
+        public float WorldZ;
+        public bool Unlocked;
+    }
+
+    public interface IKharDunHabitatMapSource
+    {
+        void CollectHabitatLabels(List<HabitatMapLabel> into);
+    }
+
+    public interface IKharDunFastTravelSource
+    {
+        void CollectFastTravelPoints(List<FastTravelMapPoint> into);
+        bool TryFastTravelTo(string checkpointId);
+    }
+
     /// <summary>
     /// Minimapa holográfico das cenas de Khar-Dûn (Cratera, Caverna dos 4 Pilares, Cidade do Koor).
     /// Antes ele só existia no HUD do GameBootstrap (cena PlanetDiscover), que é destruído no LoadScene,
@@ -192,6 +221,59 @@ namespace PlanetDiscover.Presentation
         private readonly List<Image> _missionPathDots = new List<Image>(MissionPathDotPool);
         private readonly List<NavPoint> _missionPathPoints = new List<NavPoint>(128);
         private readonly List<Marker> _scratch = new List<Marker>(64);
+        // ===== Habitats & Viagem Rápida (modo Expanded [M]) =====
+        private sealed class FastTravelChipRef
+        {
+            public RectTransform Root;
+            public Button Button;
+            public Text Label;
+            public string CheckpointId;
+        }
+        private IKharDunHabitatMapSource _habitatSourceOverride;
+        private IKharDunFastTravelSource _fastTravelSourceOverride;
+        private RectTransform _habitatLabelRoot;
+        private readonly List<Text> _habitatLabelPool = new List<Text>(16);
+        private readonly List<HabitatMapLabel> _habitatLabels = new List<HabitatMapLabel>(16);
+        private RectTransform _fastTravelHost;
+        private Text _fastTravelHeader;
+        private readonly List<FastTravelChipRef> _fastTravelChips = new List<FastTravelChipRef>(12);
+        private readonly List<FastTravelMapPoint> _fastTravelPoints = new List<FastTravelMapPoint>(16);
+
+        public int ActiveHabitatLabelCount { get; private set; }
+        public int ActiveFastTravelChipCount { get; private set; }
+
+        public void SetHabitatMapSource(IKharDunHabitatMapSource source)
+        {
+            _habitatSourceOverride = source;
+            if (_mode == KharDunMinimapMode.Expanded) Tick(0f, forceMarkers: true);
+        }
+
+        public void SetFastTravelSource(IKharDunFastTravelSource source)
+        {
+            _fastTravelSourceOverride = source;
+            if (_mode == KharDunMinimapMode.Expanded) Tick(0f, forceMarkers: true);
+        }
+
+        public bool TriggerFastTravel(string checkpointId)
+        {
+            var source = ResolveFastTravelSource();
+            if (source == null || string.IsNullOrEmpty(checkpointId)) return false;
+            if (!source.TryFastTravelTo(checkpointId)) return false;
+            SetMode(KharDunMinimapMode.Corner);
+            return true;
+        }
+
+        private IKharDunHabitatMapSource ResolveHabitatMapSource()
+            => _habitatSourceOverride ?? (_src as IKharDunHabitatMapSource);
+
+        private IKharDunFastTravelSource ResolveFastTravelSource()
+            => _fastTravelSourceOverride ?? (_src as IKharDunFastTravelSource);
+
+        public static float EffectiveRevealMeters(WalkGridNavGraph nav)
+        {
+            if (nav == null) return RevealMeters;
+            return nav.TileSize >= 6f ? Mathf.Max(RevealMeters, nav.TileSize * 4.5f) : RevealMeters;
+        }
 
         public KharDunMinimapMode Mode => _mode;
         public bool IsVisible => _root != null && _root.gameObject.activeSelf;
@@ -507,6 +589,11 @@ namespace PlanetDiscover.Presentation
             _vignette.raycastTarget = false;
             HudRightRailStyle.Stretch((RectTransform)_vignette.transform);
             _vignette.gameObject.SetActive(false);
+            var hlGo = new GameObject("HabitatLabels", typeof(RectTransform));
+            hlGo.transform.SetParent(mask, false);
+            _habitatLabelRoot = (RectTransform)hlGo.transform;
+            HudRightRailStyle.Stretch(_habitatLabelRoot);
+            _habitatLabelRoot.gameObject.SetActive(false);
             var mk = new GameObject("Markers", typeof(RectTransform));
             mk.transform.SetParent(mask, false);
             _markers = (RectTransform)mk.transform;
@@ -551,6 +638,33 @@ namespace PlanetDiscover.Presentation
             _zoomLabel = HudRightRailStyle.AddText(_zoomHost, "ZoomLabel", _font, "100%", 11, new Color(0.70f, 0.92f, 1f, 0.9f), TextAnchor.MiddleRight);
             HudRightRailStyle.Place(_zoomLabel, Vector2.zero, Vector2.zero, new Vector2(1f, 0f), new Vector2(-6f, 0f), new Vector2(46f, 18f));
             _zoomLabel.gameObject.SetActive(false);
+
+            // Painel de Viagem Rápida (checkpoints desbloqueados, apenas no mapa expandido [M])
+            var ftGo = new GameObject("FastTravelPanel", typeof(RectTransform));
+            ftGo.transform.SetParent(_well, false);
+            _fastTravelHost = (RectTransform)ftGo.transform;
+            _fastTravelHost.anchorMin = _fastTravelHost.anchorMax = new Vector2(0f, 1f);
+            _fastTravelHost.pivot = new Vector2(0f, 1f);
+            _fastTravelHost.anchoredPosition = new Vector2(12f, -44f);
+            _fastTravelHost.sizeDelta = new Vector2(216f, 240f);
+            _fastTravelHeader = HudRightRailStyle.AddText(
+                _fastTravelHost,
+                "Header",
+                _font,
+                ResolveFastTravelHeaderLabel(),
+                10,
+                new Color(0.56f, 0.94f, 0.88f, 0.92f),
+                TextAnchor.MiddleLeft);
+            _fastTravelHeader.raycastTarget = false;
+            var ftHeaderRt = (RectTransform)_fastTravelHeader.transform;
+            ftHeaderRt.anchorMin = ftHeaderRt.anchorMax = new Vector2(0f, 1f);
+            ftHeaderRt.pivot = new Vector2(0f, 1f);
+            ftHeaderRt.anchoredPosition = Vector2.zero;
+            ftHeaderRt.sizeDelta = new Vector2(216f, 18f);
+            var ftOut = _fastTravelHeader.gameObject.AddComponent<Outline>();
+            ftOut.effectColor = new Color(0.02f, 0.04f, 0.08f, 0.90f);
+            ftOut.effectDistance = new Vector2(1f, -1f);
+            _fastTravelHost.gameObject.SetActive(false);
 
             for (int i = 0; i < MarkerPool; i++)
             {
@@ -949,6 +1063,170 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static string ResolveFastTravelHeaderLabel()
+        {
+            return LocalizationCatalog.T("VIAGEM RAPIDA", "FAST TRAVEL", GameSettingsManager.CurrentLanguage);
+        }
+
+        private void UpdateHabitatLabels(Func<float, float, Vector2> toLocal, float halfW, float halfH, bool expanded)
+        {
+            if (_habitatLabelRoot == null) return;
+            var source = expanded ? ResolveHabitatMapSource() : null;
+            if (!expanded || source == null)
+            {
+                ActiveHabitatLabelCount = 0;
+                if (_habitatLabelRoot.gameObject.activeSelf) _habitatLabelRoot.gameObject.SetActive(false);
+                for (int i = 0; i < _habitatLabelPool.Count; i++)
+                    if (_habitatLabelPool[i] != null && _habitatLabelPool[i].gameObject.activeSelf)
+                        _habitatLabelPool[i].gameObject.SetActive(false);
+                return;
+            }
+
+            if (!_habitatLabelRoot.gameObject.activeSelf) _habitatLabelRoot.gameObject.SetActive(true);
+            _habitatLabels.Clear();
+            source.CollectHabitatLabels(_habitatLabels);
+
+            while (_habitatLabelPool.Count < _habitatLabels.Count)
+            {
+                var lbl = HudRightRailStyle.AddText(
+                    _habitatLabelRoot,
+                    "HabitatLbl_" + _habitatLabelPool.Count,
+                    _font,
+                    "",
+                    12,
+                    new Color(0.84f, 0.94f, 1f, 0.72f),
+                    TextAnchor.MiddleCenter);
+                lbl.raycastTarget = false;
+                lbl.horizontalOverflow = HorizontalWrapMode.Overflow;
+                lbl.verticalOverflow = VerticalWrapMode.Overflow;
+                var outline = lbl.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0.02f, 0.04f, 0.08f, 0.88f);
+                outline.effectDistance = new Vector2(1f, -1f);
+                var rt = (RectTransform)lbl.transform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(180f, 22f);
+                lbl.gameObject.SetActive(false);
+                _habitatLabelPool.Add(lbl);
+            }
+
+            int fontSize = Mathf.Clamp(Mathf.RoundToInt(11f + _userZoom * 0.75f), 11, 15);
+            int used = 0;
+            for (int i = 0; i < _habitatLabels.Count; i++)
+            {
+                var h = _habitatLabels[i];
+                if (string.IsNullOrWhiteSpace(h.Name)) continue;
+
+                Vector2 p = toLocal(h.WorldX, h.WorldZ);
+                if (p.x < -halfW + 34f || p.x > halfW - 34f || p.y < -halfH + 18f || p.y > halfH - 22f)
+                    continue;
+
+                var lbl = _habitatLabelPool[used++];
+                lbl.text = h.Name.Trim().ToUpperInvariant();
+                lbl.fontSize = fontSize;
+
+                // Eleva levemente a luminancia da cor do habitat para legibilidade sobre o mapa holografico escuro.
+                Color baseTint = h.Tint.a > 0.01f ? h.Tint : new Color(0.68f, 0.86f, 0.96f, 1f);
+                Color readable = Color.Lerp(baseTint, Color.white, h.Discovered ? 0.42f : 0.25f);
+                readable.a = h.Discovered ? 0.80f : 0.44f;
+                lbl.color = readable;
+
+                ((RectTransform)lbl.transform).anchoredPosition = p;
+                if (!lbl.gameObject.activeSelf) lbl.gameObject.SetActive(true);
+            }
+
+            ActiveHabitatLabelCount = used;
+            for (int i = used; i < _habitatLabelPool.Count; i++)
+                if (_habitatLabelPool[i] != null && _habitatLabelPool[i].gameObject.activeSelf)
+                    _habitatLabelPool[i].gameObject.SetActive(false);
+        }
+
+        private void UpdateFastTravelPanel(bool expanded)
+        {
+            if (_fastTravelHost == null) return;
+            var source = expanded ? ResolveFastTravelSource() : null;
+            if (!expanded || source == null)
+            {
+                ActiveFastTravelChipCount = 0;
+                if (_fastTravelHost.gameObject.activeSelf) _fastTravelHost.gameObject.SetActive(false);
+                return;
+            }
+
+            _fastTravelPoints.Clear();
+            source.CollectFastTravelPoints(_fastTravelPoints);
+
+            int used = 0;
+            for (int i = 0; i < _fastTravelPoints.Count; i++)
+            {
+                var pt = _fastTravelPoints[i];
+                if (!pt.Unlocked || string.IsNullOrEmpty(pt.CheckpointId)) continue;
+
+                var chip = GetOrCreateFastTravelChip(used);
+                chip.CheckpointId = pt.CheckpointId;
+                chip.Label.text = string.IsNullOrWhiteSpace(pt.Label)
+                    ? pt.CheckpointId.ToUpperInvariant()
+                    : pt.Label.Trim().ToUpperInvariant();
+                chip.Root.anchoredPosition = new Vector2(0f, -22f - used * 26f);
+                if (!chip.Root.gameObject.activeSelf) chip.Root.gameObject.SetActive(true);
+                used++;
+            }
+
+            for (int i = used; i < _fastTravelChips.Count; i++)
+                if (_fastTravelChips[i]?.Root != null && _fastTravelChips[i].Root.gameObject.activeSelf)
+                    _fastTravelChips[i].Root.gameObject.SetActive(false);
+
+            ActiveFastTravelChipCount = used;
+            bool show = used > 0;
+            if (show)
+            {
+                if (_fastTravelHeader != null) _fastTravelHeader.text = ResolveFastTravelHeaderLabel();
+                _fastTravelHost.sizeDelta = new Vector2(216f, 24f + used * 26f);
+                _fastTravelHost.anchoredPosition = new Vector2(12f, _hasActiveMission ? -44f : -12f);
+                _fastTravelHost.SetAsLastSibling();
+            }
+            if (_fastTravelHost.gameObject.activeSelf != show)
+                _fastTravelHost.gameObject.SetActive(show);
+        }
+
+        private FastTravelChipRef GetOrCreateFastTravelChip(int index)
+        {
+            while (_fastTravelChips.Count <= index)
+            {
+                int slotIdx = _fastTravelChips.Count;
+                var bg = HudRightRailStyle.AddImage(_fastTravelHost, "FastTravelChip_" + slotIdx, HudRightRailStyle.Chip, new Color(0.86f, 0.98f, 1f, 0.94f));
+                bg.raycastTarget = true;
+                var rt = (RectTransform)bg.transform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+                rt.pivot = new Vector2(0f, 1f);
+                rt.sizeDelta = new Vector2(204f, 22f);
+
+                var btn = bg.gameObject.AddComponent<Button>();
+                btn.targetGraphic = bg;
+                var cb = btn.colors;
+                cb.normalColor = Color.white;
+                cb.highlightedColor = new Color(0.68f, 0.98f, 0.94f, 1f);
+                cb.pressedColor = new Color(0.42f, 0.86f, 0.84f, 1f);
+                btn.colors = cb;
+
+                var lbl = HudRightRailStyle.AddText(bg.transform, "Label", _font, "", 10, new Color(0.80f, 0.98f, 0.96f, 1f), TextAnchor.MiddleLeft);
+                lbl.raycastTarget = false;
+                lbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+                lbl.verticalOverflow = VerticalWrapMode.Truncate;
+                lbl.resizeTextForBestFit = true;
+                lbl.resizeTextMinSize = 8;
+                lbl.resizeTextMaxSize = 10;
+                var lrt = (RectTransform)lbl.transform;
+                lrt.anchorMin = Vector2.zero;
+                lrt.anchorMax = Vector2.one;
+                lrt.offsetMin = new Vector2(8f, 1f);
+                lrt.offsetMax = new Vector2(-8f, -1f);
+
+                var chip = new FastTravelChipRef { Root = rt, Button = btn, Label = lbl, CheckpointId = string.Empty };
+                btn.onClick.AddListener(() => TriggerFastTravel(chip.CheckpointId));
+                _fastTravelChips.Add(chip);
+            }
+            return _fastTravelChips[index];
+        }
+
         /// <summary>Tamanho, cabeçalho/rodapé e camadas que mudam entre o minimapa do canto e o mapa de área grande.</summary>
         private void ApplyChrome(bool expanded)
         {
@@ -992,6 +1270,8 @@ namespace PlanetDiscover.Presentation
             if (_vignette != null) _vignette.gameObject.SetActive(expanded);
             if (_dragSurface != null) _dragSurface.gameObject.SetActive(expanded);
             if (_lmRoot != null) _lmRoot.gameObject.SetActive(expanded);
+            if (_habitatLabelRoot != null && !expanded) _habitatLabelRoot.gameObject.SetActive(false);
+            if (_fastTravelHost != null && !expanded) _fastTravelHost.gameObject.SetActive(false);
         }
 
         private void LayoutExpandedRoot()
@@ -1671,7 +1951,7 @@ namespace PlanetDiscover.Presentation
             if (nav.WorldToCell(hp.x, hp.z, out int hgx, out int hgy) && (hgx != _lastHeroCellX || hgy != _lastHeroCellY))
             {
                 _lastHeroCellX = hgx; _lastHeroCellY = hgy;
-                bool newly = RevealWithLineOfSight(_fogCells, _visionCells, nav, _texW, _texH, PadCells, hgx, hgy, RevealMeters / nav.TileSize);
+                bool newly = RevealWithLineOfSight(_fogCells, _visionCells, nav, _texW, _texH, PadCells, hgx, hgy, EffectiveRevealMeters(nav) / nav.TileSize);
                 _fogDirty = true; // visão ativa mudou de posição -> redesenha halo claro + memória
                 if (newly)
                 {
@@ -1797,6 +2077,7 @@ namespace PlanetDiscover.Presentation
 
             float halfW = wellW * 0.5f - 4f, halfH = wellH * 0.5f - 4f;
             UpdateLandmarks(nav, ToLocal, pxPerCell, halfW, halfH, _mode == KharDunMinimapMode.Expanded);
+            UpdateHabitatLabels(ToLocal, halfW, halfH, _mode == KharDunMinimapMode.Expanded);
             _markerTimer -= dt;
             if (forceMarkers || _markerTimer <= 0f)
             {
@@ -1927,6 +2208,7 @@ namespace PlanetDiscover.Presentation
                         _alwaysVisibleTags[i].gameObject.SetActive(false);
                 for (int i = used; i < _pool.Count; i++)
                     if (_pool[i].gameObject.activeSelf) _pool[i].gameObject.SetActive(false);
+                UpdateFastTravelPanel(_mode == KharDunMinimapMode.Expanded);
             }
 
             // ===== Rota dourada A* no minimapa (mostra sempre o caminho exato até o objetivo ativo!) =====

@@ -3,8 +3,12 @@ using System.Linq;
 using NUnit.Framework;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.FerrumIX;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.NoZero;
+using PlanetDiscover.Core.SelvaVyr;
+using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.NoZero;
 using UnityEngine;
@@ -13,78 +17,142 @@ namespace PlanetDiscover.Tests.EditMode
 {
     public sealed class NoZeroPhase4Tests
     {
-        [Test]
-        public void WalkableFloor_ConnectsAllFourZonesContinuouslyWithoutGaps()
+        private static HashSet<(int, int)> ComputeReachable(float spawnX, float spawnZ, float step = 8f)
         {
-            // Spawn inicial em 04a Praça dos 11 Minutos (Y = 0.0m)
-            float ySpawn = NoZeroWorldData.SampleWalkableFloorY(
-                NoZeroWorldData.DefaultSpawnX, NoZeroWorldData.DefaultSpawnZ, out bool okSpawn);
-            Assert.IsTrue(okSpawn, "Ponto de spawn inicial deve ser caminhável.");
-            Assert.AreEqual(0f, ySpawn, 0.01f);
+            int ToCell(float v) => Mathf.RoundToInt(v / step);
+            float ToWorld(int c) => c * step;
+            int minC = ToCell(-NoZeroWorldData.HalfExtentMeters);
+            int maxC = ToCell(NoZeroWorldData.HalfExtentMeters);
 
-            // Eixo Sul -> Norte: 04a -> Ponte Central -> Nexus -> Viaduto -> Antecâmara -> Arena do Pêndulo Temporal
-            for (float z = -174f; z <= 184f; z += 4f)
-            {
-                NoZeroWorldData.SampleWalkableFloorY(0f, z, out bool ok);
-                Assert.IsTrue(ok, $"Eixo principal Sul->Norte interrompido em (0, {z}).");
-            }
+            var start = (ToCell(spawnX), ToCell(spawnZ));
+            var visited = new HashSet<(int, int)>();
+            var queue = new Queue<(int x, int z)>();
+            NoZeroWorldData.SampleWalkableFloorY(ToWorld(start.Item1), ToWorld(start.Item2), out bool sok);
+            Assert.IsTrue(sok, "Ponto de spawn inicial snapped no BFS deve ser caminhavel.");
+            visited.Add(start);
+            queue.Enqueue(start);
 
-            // Nexus -> Oeste até o coração da Avenida dos Reflexos (04b) e Torres Grave/Média
-            for (float x = 0f; x >= -164f; x -= 4f)
+            int[] dx = { 1, -1, 0, 0, 1, 1, -1, -1 };
+            int[] dz = { 0, 0, 1, -1, 1, -1, 1, -1 };
+            while (queue.Count > 0)
             {
-                NoZeroWorldData.SampleWalkableFloorY(x, 0f, out bool ok);
-                Assert.IsTrue(ok, $"Acesso Oeste para 04b Avenida dos Reflexos interrompido em ({x}, 0).");
+                var cur = queue.Dequeue();
+                float cy = NoZeroWorldData.SampleWalkableFloorY(ToWorld(cur.x), ToWorld(cur.z), out _);
+                for (int i = 0; i < 8; i++)
+                {
+                    int nx = cur.x + dx[i];
+                    int nz = cur.z + dz[i];
+                    if (nx < minC || nx > maxC || nz < minC || nz > maxC) continue;
+                    var key = (nx, nz);
+                    if (visited.Contains(key)) continue;
+                    float ny = NoZeroWorldData.SampleWalkableFloorY(ToWorld(nx), ToWorld(nz), out bool nok);
+                    if (!nok || Mathf.Abs(ny - cy) > 4.5f) continue;
+                    visited.Add(key);
+                    queue.Enqueue(key);
+                }
             }
-            for (float z = -48f; z <= 48f; z += 4f)
-            {
-                NoZeroWorldData.SampleWalkableFloorY(-134f, z, out bool ok);
-                Assert.IsTrue(ok, $"Avenida Norte-Sul dos Reflexos interrompida em (-134, {z}).");
-            }
+            return visited;
+        }
 
-            // Nexus -> Leste até a Bastilha dos Servidores (04c) e Torre Aguda / Paladino Abissal
-            for (float x = 0f; x <= 164f; x += 4f)
-            {
-                NoZeroWorldData.SampleWalkableFloorY(x, 0f, out bool ok);
-                Assert.IsTrue(ok, $"Acesso Leste para 04c Bastilha dos Servidores interrompido em ({x}, 0).");
-            }
-            for (float z = -48f; z <= 52f; z += 4f)
-            {
-                NoZeroWorldData.SampleWalkableFloorY(138f, z, out bool ok);
-                Assert.IsTrue(ok, $"Corredor Norte-Sul da Bastilha dos Servidores interrompido em (138, {z}).");
-            }
-
-            // Classificação canônica das 4 zonas
-            Assert.AreEqual(NoZeroZoneId.Zone04a_PracaOnzeMinutos, NoZeroWorldData.ClassifyZone(0f, -158f));
-            Assert.AreEqual(NoZeroZoneId.Zone04b_AvenidaDosReflexos, NoZeroWorldData.ClassifyZone(-140f, 6f));
-            Assert.AreEqual(NoZeroZoneId.Zone04c_BastilhaServidores, NoZeroWorldData.ClassifyZone(138f, 0f));
-            Assert.AreEqual(NoZeroZoneId.Zone04d_TorreMetronomo, NoZeroWorldData.ClassifyZone(0f, 150f));
+        private static bool IsNearReached(HashSet<(int, int)> reached, float x, float z, float step = 8f, int tol = 3)
+        {
+            int cx = Mathf.RoundToInt(x / step);
+            int cz = Mathf.RoundToInt(z / step);
+            for (int ix = -tol; ix <= tol; ix++)
+            for (int iz = -tol; iz <= tol; iz++)
+                if (reached.Contains((cx + ix, cz + iz))) return true;
+            return false;
         }
 
         [Test]
-        public void EnemySpawns_ProgressInLevelFromSouthPlazaToNorthMetronome()
+        public void WalkableFloor_1000mGyroscopeRings_ReachAllHabitatsShrinesCheckpointsAndOpenBorders()
+        {
+            Assert.AreEqual(500f, NoZeroWorldData.HalfExtentMeters, 0.01f);
+            Assert.AreEqual(OpenWorldTopologyKind.ConcentricOrbitalGyroscopeRings, NoZeroWorldData.Topology);
+            Assert.AreNotEqual(NoZeroWorldData.Topology, FerrumIXWorldData.Topology);
+            Assert.AreNotEqual(NoZeroWorldData.Topology, MiragemWorldData.Topology);
+            Assert.AreNotEqual(NoZeroWorldData.Topology, SelvaVyrWorldData.Topology);
+
+            // Spawn inicial na Doca de Memoria SO (Anel Externo, Y = 0.0m)
+            float ySpawn = NoZeroWorldData.SampleWalkableFloorY(
+                NoZeroWorldData.DefaultSpawnX, NoZeroWorldData.DefaultSpawnZ, out bool okSpawn);
+            Assert.IsTrue(okSpawn, "Ponto de spawn inicial deve ser caminhavel.");
+            Assert.AreEqual(0f, ySpawn, 0.01f);
+            Assert.IsFalse(NoZeroWorldData.IsTemporalRiftVoid(
+                NoZeroWorldData.DefaultSpawnX, NoZeroWorldData.DefaultSpawnZ), "Spawn nao pode cair no abismo temporal.");
+
+            var reached = ComputeReachable(NoZeroWorldData.DefaultSpawnX, NoZeroWorldData.DefaultSpawnZ);
+            Assert.Greater(reached.Count, 2000, "Os 3 aneis giroscopicos devem ter ampla area continua alcancavel.");
+
+            // 7 Habitats planetarios alcancaveis via BFS
+            var habitats = NoZeroWorldData.GetPlanetaryHabitats();
+            Assert.AreEqual(7, habitats.Count, "No-Zero deve ter exatamente 7 habitats.");
+            foreach (var h in habitats)
+                Assert.IsTrue(IsNearReached(reached, h.CenterX, h.CenterZ), $"Habitat {h.Id} inalcancavel via BFS.");
+
+            // 6 Santuarios de Lore alcancaveis e com fallback 3D existente em Resources
+            var shrines = NoZeroWorldData.GetLoreShrines();
+            Assert.AreEqual(6, shrines.Count, "No-Zero deve ter exatamente 6 santuarios de lore.");
+            foreach (var sh in shrines)
+            {
+                Assert.IsTrue(IsNearReached(reached, sh.PosX, sh.PosZ), $"Santuario {sh.ShrineId} inalcancavel via BFS.");
+                Assert.IsNotNull(Resources.Load<GameObject>(sh.FallbackModelPath),
+                    $"Modelo 3D de santuario faltando em Resources para {sh.ShrineId}: {sh.FallbackModelPath}");
+            }
+
+            // 5 Checkpoints de Fast-Travel alcancaveis
+            var checkpoints = NoZeroWorldData.GetWorldAssetSlots()
+                .Where(s => s.InteractKind == NoZeroInteractKind.Checkpoint).ToList();
+            Assert.AreEqual(5, checkpoints.Count, "No-Zero deve ter exatamente 5 checkpoints.");
+            foreach (var cp in checkpoints)
+                Assert.IsTrue(IsNearReached(reached, cp.PosX, cp.PosZ), $"Checkpoint {cp.InteractRefId} inalcancavel via BFS.");
+
+            Assert.IsTrue(IsNearReached(reached, NoZeroWorldData.ArenaCenterX, NoZeroWorldData.ArenaCenterZ),
+                "Disco Central do Santuario deve ser alcancavel via BFS.");
+
+            // Classificacao canonica radial das 4 zonas nos 3 aneis
+            Assert.AreEqual(NoZeroZoneId.Zone04a_PracaOnzeMinutos, NoZeroWorldData.ClassifyZone(-300f, -295f));
+            Assert.AreEqual(NoZeroZoneId.Zone04c_BastilhaServidores, NoZeroWorldData.ClassifyZone(300f, 295f));
+            Assert.AreEqual(NoZeroZoneId.Zone04b_AvenidaDosReflexos, NoZeroWorldData.ClassifyZone(-240f, 0f));
+            Assert.AreEqual(NoZeroZoneId.Zone04d_TorreMetronomo, NoZeroWorldData.ClassifyZone(0f, 0f));
+
+            // Bordas abertas (< 0f) em (±515, ±515)
+            float[] corners = { -515f, 515f };
+            foreach (float cx in corners)
+            foreach (float cz in corners)
+                Assert.Less(NoZeroWorldData.SampleTerrainVisualY(cx, cz), -3f, $"Borda ({cx},{cz}) deve abrir no abismo (< -3m).");
+        }
+
+        [Test]
+        public void EnemySpawns_ProgressInLevelRadiallyFromOuterRingsToCentralDisc()
         {
             var spawns = NoZeroWorldData.GetEnemySpawns();
-            Assert.GreaterOrEqual(spawns.Count, 18);
+            Assert.GreaterOrEqual(spawns.Count, 26);
 
+            var reached = ComputeReachable(NoZeroWorldData.DefaultSpawnX, NoZeroWorldData.DefaultSpawnZ);
             var ids = new HashSet<string>();
             foreach (var s in spawns)
             {
                 Assert.IsTrue(ids.Add(s.SpawnId), $"SpawnId duplicado: {s.SpawnId}");
                 NoZeroWorldData.SampleWalkableFloorY(s.PosX, s.PosZ, out bool walkable);
-                Assert.IsTrue(walkable, $"Inimigo {s.SpawnId} posicionado fora de piso caminhável ({s.PosX}, {s.PosZ}).");
+                Assert.IsTrue(walkable, $"Inimigo {s.SpawnId} posicionado fora de piso caminhavel ({s.PosX}, {s.PosZ}).");
+                Assert.AreEqual(s.Zone, NoZeroWorldData.ClassifyZone(s.PosX, s.PosZ),
+                    $"Inimigo {s.SpawnId} fora da zona declarada {s.Zone}.");
+                Assert.IsTrue(IsNearReached(reached, s.PosX, s.PosZ), $"Inimigo {s.SpawnId} inalcancavel via BFS.");
                 Assert.IsNotNull(
                     Resources.Load<GameObject>(s.DropInModelPath) ?? Resources.Load<GameObject>(s.FallbackModelPath),
                     $"Modelo 3D de inimigo faltando em Resources para {s.SpawnId}: {s.FallbackModelPath}");
             }
 
+            // Progressao radial real dos aneis giroscopicos: Anel Externo Oeste (04a) -> Anel Externo Leste (04c) -> Anel Medio (04b) -> Disco Central (04d)
             double avg04a = spawns.Where(e => e.Zone == NoZeroZoneId.Zone04a_PracaOnzeMinutos).Average(e => e.Level);
-            double avg04b = spawns.Where(e => e.Zone == NoZeroZoneId.Zone04b_AvenidaDosReflexos).Average(e => e.Level);
             double avg04c = spawns.Where(e => e.Zone == NoZeroZoneId.Zone04c_BastilhaServidores).Average(e => e.Level);
+            double avg04b = spawns.Where(e => e.Zone == NoZeroZoneId.Zone04b_AvenidaDosReflexos).Average(e => e.Level);
             double avg04d = spawns.Where(e => e.Zone == NoZeroZoneId.Zone04d_TorreMetronomo).Average(e => e.Level);
 
-            Assert.Less(avg04a, avg04b, "04b deve ter nível médio maior que 04a.");
-            Assert.Less(avg04b, avg04c, "04c deve ter nível médio maior que 04b.");
-            Assert.Less(avg04c, avg04d, "04d deve ter nível médio maior que 04c.");
+            Assert.Less(avg04a, avg04c, "Anel Externo Leste (04c) deve ter nivel medio maior que Anel Externo Oeste (04a).");
+            Assert.Less(avg04c, avg04b, "Anel Medio (04b) deve ter nivel medio maior que Anel Externo Leste (04c).");
+            Assert.Less(avg04b, avg04d, "Disco Central (04d) deve ter nivel medio maior que Anel Medio (04b).");
 
             var miniBoss = spawns.Single(e => e.IsMiniBoss);
             Assert.AreEqual(NoZeroIds.AbyssalPaladinSpeciesId, miniBoss.SpeciesId);
@@ -101,17 +169,19 @@ namespace PlanetDiscover.Tests.EditMode
             var slots = NoZeroWorldData.GetWorldAssetSlots();
             Assert.GreaterOrEqual(slots.Count, 65);
 
+            var reached = ComputeReachable(NoZeroWorldData.DefaultSpawnX, NoZeroWorldData.DefaultSpawnZ);
             var ids = new HashSet<string>();
             foreach (var s in slots)
             {
-                Assert.IsTrue(ids.Add(s.SlotId), $"SlotId duplicado em Nó-Zero: {s.SlotId}");
+                Assert.IsTrue(ids.Add(s.SlotId), $"SlotId duplicado em No-Zero: {s.SlotId}");
                 Assert.IsNotNull(
                     Resources.Load<GameObject>(s.DropInResourcePath) ?? Resources.Load<GameObject>(s.FallbackResourcePath),
                     $"Modelo 3D real faltando em Resources para slot {s.SlotId}: {s.FallbackResourcePath}");
                 if (s.IsInteractable)
                 {
-                    Assert.Less(s.ExpectedSizeX, 24f, $"Interagível excede 24m em X: {s.SlotId}");
-                    Assert.Less(s.ExpectedSizeZ, 24f, $"Interagível excede 24m em Z: {s.SlotId}");
+                    Assert.Less(s.ExpectedSizeX, 24f, $"Interagivel excede 24m em X: {s.SlotId}");
+                    Assert.Less(s.ExpectedSizeZ, 24f, $"Interagivel excede 24m em Z: {s.SlotId}");
+                    Assert.IsTrue(IsNearReached(reached, s.PosX, s.PosZ), $"Interagivel {s.SlotId} inalcancavel via BFS.");
                 }
             }
 
@@ -122,19 +192,19 @@ namespace PlanetDiscover.Tests.EditMode
                 var report = loader.PopulateSlots(host.transform, slots, addColliders: false);
                 Assert.AreEqual(slots.Count, report.Slots.Count);
                 Assert.AreEqual(0, report.ProceduralFallbackCount,
-                    "Todos os slots da 4ª Fase devem carregar modelos 3D reais (drop-in ou fallback curado, zero caixas cinzas).");
+                    "Todos os slots da 4a Fase devem carregar modelos 3D reais (drop-in ou fallback curado, zero caixas cinzas).");
 
                 foreach (var pop in report.Slots)
                 {
                     if (!pop.Spec.IsInteractable) continue;
                     var check = InteractableVisualGuard.CheckOwnVisual(pop.RootObject, requireActive: false);
                     Assert.IsTrue(check.Ok,
-                        $"Slot interagível {pop.Spec.SlotId} falhou no InteractableVisualGuard: {check.Reason}");
+                        $"Slot interagivel {pop.Spec.SlotId} falhou no InteractableVisualGuard: {check.Reason}");
                 }
             }
             finally
             {
-                Object.DestroyImmediate(host);
+                UnityEngine.Object.DestroyImmediate(host);
             }
         }
 

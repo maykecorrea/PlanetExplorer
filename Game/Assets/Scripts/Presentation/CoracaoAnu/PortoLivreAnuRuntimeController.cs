@@ -1,0 +1,907 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Combat.FFXI;
+using PlanetDiscover.Core.CoracaoAnu;
+using PlanetDiscover.Core.Navigation;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Environment;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.CoracaoAnu
+{
+    public sealed class PortoLivreInteractableStation : MonoBehaviour, IWorldInteractable
+    {
+        public PortoLivreInteractKind Kind;
+        public string RefId = "";
+        public string DisplayNamePt = "";
+        public string DisplayNameEn = "";
+        public string DialogueBodyPt = "";
+        public string DialogueBodyEn = "";
+        public float SearchRadiusMeters = 4.6f;
+        public float VisualSearchRadiusMeters => Mathf.Max(0.8f, SearchRadiusMeters);
+    }
+
+    internal sealed class PortoLivreMinimapSceneSource :
+        IKharDunMinimapSource,
+        IKharDunHabitatMapSource,
+        IKharDunFastTravelSource
+    {
+        private const int GridSize = 125;
+        private const float TileMeters = 8.0f;
+        private const float StepMeters = 0.5f;
+        private const float OriginMeters = -500.0f;
+
+        private readonly PortoLivreAnuRuntimeController _ctrl;
+        private readonly WalkGridNavGraph _nav;
+
+        public PortoLivreMinimapSceneSource(PortoLivreAnuRuntimeController ctrl)
+        {
+            _ctrl = ctrl;
+            _nav = new WalkGridNavGraph(
+                GridSize, GridSize, TileMeters, StepMeters,
+                walkable: (gx, gy) =>
+                {
+                    float wx = OriginMeters + (gx + 0.5f) * TileMeters;
+                    float wz = OriginMeters + ((GridSize - 1) - gy + 0.5f) * TileMeters;
+                    PortoLivreAnuWorldData.SampleWalkableFloorY(wx, wz, out bool ok);
+                    return ok;
+                },
+                elevationSteps: (gx, gy) =>
+                {
+                    float wx = OriginMeters + (gx + 0.5f) * TileMeters;
+                    float wz = OriginMeters + ((GridSize - 1) - gy + 0.5f) * TileMeters;
+                    float fy = PortoLivreAnuWorldData.SampleWalkableFloorY(wx, wz, out bool ok);
+                    return ok ? Mathf.RoundToInt(fy / StepMeters) : 0;
+                },
+                originX: OriginMeters,
+                originZ: OriginMeters);
+        }
+
+        public WalkGridNavGraph Nav => _nav;
+        public string ZoneTitle => _ctrl != null && _ctrl.HabitatDirector?.CurrentHabitat != null
+            ? $"PORTO LIVRE · {_ctrl.HabitatDirector.CurrentHabitat.GetName(false).ToUpperInvariant()}"
+            : "PORTO LIVRE DE ANU · EPILOGO";
+        public bool IsCave => false;
+        public Transform Hero => _ctrl != null ? _ctrl.HeroTransform : null;
+        public Transform Partner => null;
+        public float CameraYawDegrees => _ctrl != null && _ctrl.MainCamera != null
+            ? _ctrl.MainCamera.transform.eulerAngles.y
+            : (_ctrl != null ? _ctrl.OrbitYawDegrees : 0f);
+
+        public void CollectMarkers(List<KharDunHudMinimap.Marker> into)
+        {
+            if (_ctrl == null || into == null) return;
+            _ctrl.CollectPortoLivreMinimapMarkers(into);
+        }
+
+        public void CollectHabitatLabels(List<HabitatMapLabel> into)
+        {
+            if (_ctrl?.HabitatDirector != null)
+                _ctrl.HabitatDirector.CollectHabitatLabels(into);
+        }
+
+        public void CollectFastTravelPoints(List<FastTravelMapPoint> into)
+        {
+            if (_ctrl == null || into == null) return;
+            _ctrl.CollectFastTravelCheckpoints(into);
+        }
+
+        public bool TryFastTravelTo(string checkpointId)
+        {
+            return _ctrl != null && _ctrl.TryFastTravelToCheckpoint(checkpointId);
+        }
+    }
+
+    /// <summary>
+    /// Controlador Runtime do <b>Epilogo - Porto Livre de ANU</b> (<c>Scene_PortoLivreAnu.unity</c>, 1000m x 1000m):
+    /// - Capital costeira aberta em chunks 4x4 com 7 habitats, 6 santuarios de lore e tapete procedural AAA;
+    /// - Renderiza dinamicamente o Monumento escolhido (<c>mon_brasao_ponte</c>, <c>mon_circulo_dez</c>, <c>mon_flor_vyr</c>);
+    /// - Memorial de Pedra de ANU lendo epitafios reais de <see cref="MainStoryChroniclesState.FallenAnchorMemorial"/>;
+    /// - Spawna dinamicamente SOMENTE os NPCs Ancora salvos (<see cref="MainStoryChroniclesState.SavedAnchorNpcs"/>);
+    /// - Posiciona os 10 Herois da tripulacao com falas de epilogo;
+    /// - Inclui Portal Pos-Jogo das 22 Supremas Divindades, Portal de retorno a Nave-Mae e 5 checkpoints Fast-Travel [M].
+    /// </summary>
+    public sealed class PortoLivreAnuRuntimeController : MonoBehaviour
+    {
+        public Camera MainCamera;
+        public float HeroMoveSpeed = 6.8f;
+        public float OrbitYawDegrees = 0f;
+        public float OrbitPitchDegrees = 18f;
+        public float OrbitDistanceMeters = 10.6f;
+
+        public string ActiveMonumentId { get; private set; } = CoracaoAnuIds.MonumentCircleOfTenId;
+        public int SpawnedSavedAnchorCount { get; private set; }
+        public Transform HeroTransform => _heroActor;
+        public PlanetaryHabitatRuntimeDirector HabitatDirector => _habitatDirector;
+
+        private GameSession _session;
+        private CoracaoAnuProgress _progress;
+        private readonly CoracaoAnuAssetSlotLoader _loader = new CoracaoAnuAssetSlotLoader();
+        private readonly List<PortoLivreInteractableStation> _interactables = new List<PortoLivreInteractableStation>();
+        private readonly Dictionary<string, CheckpointMonolithVisual> _checkpoints = new Dictionary<string, CheckpointMonolithVisual>(StringComparer.OrdinalIgnoreCase);
+
+        private OpenWorldTerrainBuildResult _terrainResult;
+        private PlanetaryHabitatRuntimeDirector _habitatDirector;
+        private ProceduralFoliageCarpetController _foliageCarpet;
+        private Transform _shrinesHost;
+
+        private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
+        private Transform _heroActor;
+        private float _floorY;
+        private bool _orbitDragging;
+        private Vector2 _lastPointer;
+
+        private PortoLivreInteractableStation _nearestStation;
+        private HabitatLoreShrineStation _nearestShrine;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private bool _modalOpen;
+        private PartyDialogueBoxPanel _dialogueModal;
+        private GameplayUiRuntime _gameplayUi;
+        private SaveSlotsModalPanel _saveSlotsModal;
+        private KharDunHudMinimap _minimap;
+        private PortoLivreMinimapSceneSource _minimapSource;
+        private Canvas _hudCanvas;
+        private Font _hudFont;
+        private Text _zoneBannerText;
+        private GameObject _toastRootGo;
+        private Text _toastText;
+        private float _toastTimer;
+
+        private bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+        private bool IsUiBlockingMovement =>
+            _modalOpen || (_gameplayUi != null && _gameplayUi.IsBlockingWorld())
+            || (_saveSlotsModal != null && _saveSlotsModal.IsOpen) || UIInputBlocker.IsModalOpen;
+
+        private void Awake()
+        {
+            HeroMoveSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec;
+            if (MainCamera == null) MainCamera = Camera.main;
+            if (MainCamera == null)
+            {
+                var camGo = new GameObject("Main Camera");
+                camGo.tag = "MainCamera";
+                MainCamera = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+            MainCamera.farClipPlane = Mathf.Max(EndlessHorizonVistaRules.MinFarClipMeters, 3600f);
+            MainCamera.clearFlags = CameraClearFlags.Skybox;
+            MainCamera.backgroundColor = new Color(0.24f, 0.36f, 0.56f, 1f);
+        }
+
+        private void Start() => InitializeRuntime();
+
+        public void InitializeRuntime(GameSession injectedSession = null)
+        {
+            if (_heroActor != null) return;
+
+            _session = injectedSession ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession(11100);
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            _progress = CoracaoAnuProgress.FromSaveString(_session.CoracaoAnuProgressSerialized);
+
+            _session.CurrentSaveSceneName = CoracaoAnuIds.EpilogueSceneName;
+            _session.CurrentSaveLocationLabel = "Porto Livre de ANU - Capital Costeira";
+
+            ActiveMonumentId = ResolveChosenMonumentId();
+            BuildOpenHarborWorld();
+            SpawnHero();
+            InitializeHabitatsAndShrines();
+            BuildHud();
+            _gameplayUi = GameplayUiRuntime.Ensure(gameObject, _session);
+            _saveSlotsModal = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
+
+            if (Application.isPlaying)
+            {
+                GlobalOnlineChatOverlay.EnsureActive(_session);
+                var bgm = GameAudioManager.EnsureGlobal();
+                GameAudioManager.EnsureAudioListener(MainCamera);
+                if (bgm != null)
+                {
+                    bgm.SetBgmSuspended(false);
+                    bgm.PlayBgm(GameBgmTrack.PortoLivreAnu);
+                }
+            }
+
+            InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "PortoLivreAnu");
+            ShowToast(IsEnglish
+                ? "✦ Welcome to the Free Port of ANU - The Chronicles conclude under an open sky."
+                : "✦ Bem-vindo ao Porto Livre de ANU - As Cronicas se encerram sob um ceu aberto.", 5.2f);
+        }
+
+        private string ResolveChosenMonumentId()
+        {
+            string m = _session?.MainStory?.EpilogueMonumentId;
+            if (string.IsNullOrWhiteSpace(m)) m = _progress?.EpilogueMonumentId;
+            if (string.IsNullOrWhiteSpace(m)) return CoracaoAnuIds.MonumentCircleOfTenId;
+            return m.Trim();
+        }
+
+        private void BuildOpenHarborWorld()
+        {
+            var root = new GameObject("PortoLivreAnu_World3D");
+            root.transform.SetParent(transform, false);
+
+            // Iluminacao solar acolhedora de alvorada pos-Noite Eterna
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogColor = new Color(0.56f, 0.72f, 0.88f, 1f);
+            RenderSettings.fogDensity = 0.0009f;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.66f, 0.78f, 0.94f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.84f, 0.76f, 0.62f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.42f, 0.40f, 0.36f, 1f);
+
+            var sunGo = new GameObject("PortoLivre_DawnSun");
+            sunGo.transform.SetParent(root.transform, false);
+            sunGo.transform.rotation = Quaternion.Euler(28f, -35f, 0f);
+            var sun = sunGo.AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.color = new Color(1.00f, 0.94f, 0.80f, 1f);
+            sun.intensity = 1.75f;
+            sun.shadows = LightShadows.Soft;
+
+            EndlessHorizonVistaController.Attach(root.transform, EndlessHorizonBiome.Epilogue_PortoLivreGoldenHorizon, Vector3.zero, true, true);
+            BiomeVisualPolishUtility.EnsureBiomePostVolume(root.transform, "PortoLivre_PostVolume", BiomePostPreset.AureaNexo);
+
+            // Terreno costeiro 1000m x 1000m em chunks 4x4 (48x48 quads/chunk)
+            _terrainResult = OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
+                root.transform,
+                "PortoLivre_CoastalTerrain",
+                sizeMeters: PortoLivreAnuWorldData.HalfExtentMeters * 2f,
+                sampleVisualY: PortoLivreAnuWorldData.SampleTerrainVisualY,
+                sampleVertexColor: SampleCoastalTerrainColor,
+                uvMetersPerTile: 12f,
+                albedoTexPath: "Textures/PBR/ground_pbr_01_sovereign_plaza",
+                normalTexPath: "Textures/PBR/ground_pbr_01_sovereign_plaza_normal",
+                metallic: 0.12f,
+                smoothness: 0.42f,
+                tint: new Color(0.95f, 0.92f, 0.86f, 1f),
+                chunksPerSide: 4,
+                quadsPerChunk: 48,
+                addMeshColliders: false);
+
+            // Mar dourado aberto cercando o porto ate o horizonte
+            var seaGo = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Plane);
+            seaGo.name = "PortoLivre_GoldenHarborSea";
+            Destroy(seaGo.GetComponent<Collider>());
+            seaGo.transform.SetParent(root.transform, false);
+            seaGo.transform.position = new Vector3(0f, PortoLivreAnuWorldData.SeaLevelY, 0f);
+            seaGo.transform.localScale = new Vector3(360f, 1f, 360f);
+            var seaMat = _loader.GetOrCreateMaterial(
+                "HarborGoldenSea", new Color(0.18f, 0.50f, 0.68f, 1f), 0.25f, 0.88f,
+                new Color(0.24f, 0.56f, 0.72f) * 0.22f, "Textures/PBR/ground_water");
+            if (seaMat.HasProperty("_BaseMap")) seaMat.SetTextureScale("_BaseMap", new Vector2(48f, 48f));
+            var seaMr = seaGo.GetComponent<MeshRenderer>();
+            seaMr.sharedMaterial = seaMat;
+            seaMr.shadowCastingMode = ShadowCastingMode.Off;
+
+            // Tapete procedural AAA 1000m (excluindo mar e o centro de marmore do monumento)
+            _foliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
+                root.transform,
+                GroundCarpetBiome.VaelMoraEmerald,
+                new Bounds(Vector3.zero, new Vector3(1000f, 30f, 1000f)),
+                PortoLivreAnuWorldData.SampleTerrainVisualY,
+                isExcluded: (x, z) =>
+                {
+                    float y = PortoLivreAnuWorldData.SampleTerrainVisualY(x, z);
+                    if (y < 0.0f) return true;
+                    float r = Mathf.Sqrt(x * x + z * z);
+                    if (r < 95f) return true;
+                    // Mantem avenidas cardinais limpas
+                    if (Mathf.Abs(x) < 28f && z > -390f && z < 380f) return true;
+                    if (Mathf.Abs(z) < 28f && x > -380f && x < 380f) return true;
+                    return false;
+                },
+                maxTotalInstances: 22000);
+
+            var goldMat = _loader.GetOrCreateMaterial("HarborGold", new Color(1.00f, 0.84f, 0.36f), 0.7f, 0.82f, new Color(1.00f, 0.82f, 0.32f) * 1.1f);
+
+            // Props cenicos reais em todos os 7 habitats
+            var scenicProps = PortoLivreAnuWorldData.GetScenicProps();
+            var propsHost = new GameObject("PortoLivre_ScenicProps");
+            propsHost.transform.SetParent(root.transform, false);
+            for (int i = 0; i < scenicProps.Count; i++)
+            {
+                var sp = scenicProps[i];
+                _loader.SpawnStandaloneModel(propsHost.transform, sp.SlotId, sp.FallbackResourcePath, new Vector3(sp.PosX, sp.PosY, sp.PosZ), sp.YawDegrees, sp.ExpectedSizeY, sp.SolidCollider);
+            }
+
+            // 1. Monumento Cosmetico escolhido no centro da praca (0, 0)
+            float monY = PortoLivreAnuWorldData.SampleTerrainVisualY(0f, 0f);
+            string monModel = PortoLivreAnuWorldData.ResolveMonumentFallbackModelPath(ActiveMonumentId);
+            var monGo = _loader.SpawnStandaloneModel(root.transform, "ChosenMonument_" + ActiveMonumentId, monModel, new Vector3(0f, monY, 0f), 0f, 8.2f, true, true);
+            if (ActiveMonumentId == CoracaoAnuIds.MonumentVyrFlowerId)
+                _loader.SpawnStandaloneModel(monGo.transform, "VyrMonumentBase", "Models/AureaNexo/Props/prop_crystal_flora_planter", Vector3.zero, 0f, 2.0f);
+            AddStation(monGo, PortoLivreInteractKind.MonumentInspect, ActiveMonumentId,
+                $"Monumento: {PortoLivreAnuWorldData.GetMonumentTitlePt(ActiveMonumentId)}",
+                $"Monument: {PortoLivreAnuWorldData.GetMonumentTitleEn(ActiveMonumentId)}",
+                CoracaoAnuDialogueCatalog.GetMonumentDescription(ActiveMonumentId, false),
+                CoracaoAnuDialogueCatalog.GetMonumentDescription(ActiveMonumentId, true), 6.8f);
+            AddPointLight(monGo.transform, "MonumentGlow", new Vector3(0f, 5.2f, 0f),
+                ActiveMonumentId == CoracaoAnuIds.MonumentVyrFlowerId ? new Color(0.32f, 0.98f, 0.68f) : new Color(1.00f, 0.86f, 0.36f), 4.4f, 40f);
+
+            // 2. Jardim do Memorial de Pedra de ANU (NO)
+            float memX = -240f, memZ = 225f;
+            float memY = PortoLivreAnuWorldData.SampleTerrainVisualY(memX, memZ);
+            var memGo = _loader.SpawnStandaloneModel(root.transform, "MemorialPedraAnu", "Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk", new Vector3(memX, memY, memZ), 25f, 7.2f, true, true);
+            AddStation(memGo, PortoLivreInteractKind.StoneMemorial, "memorial_anu",
+                "Memorial de Pedra de ANU (Epitafios)", "Stone Memorial of ANU (Epitaphs)", "", "", 5.8f);
+
+            // 3. Pinaculo Astral: Portal Pos-Jogo das 22 Supremas Divindades (Norte)
+            float dX = 0f, dZ = 360f;
+            float dY = PortoLivreAnuWorldData.SampleTerrainVisualY(dX, dZ);
+            var deitiesGo = _loader.SpawnStandaloneModel(root.transform, "Portal_22SupremasDivindades", "Models/AureaNexo/Architecture/door_cosmic_portal_arch", new Vector3(dX, dY, dZ), 180f, 10.5f, true, true);
+            AddStation(deitiesGo, PortoLivreInteractKind.SupremeDeitiesPortal, "portal_22_deities",
+                "Portal Pos-Jogo: 22 Supremas Divindades", "Post-Game Portal: 22 Supreme Deities", "", "", 6.8f);
+            PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(deitiesGo, EtherealMistTheme.CosmicPortal, 1.35f, 0.95f);
+
+            // 4. Cais Sul: Portal de retorno a Nave-Mae
+            float sX = 0f, sZ = -368f;
+            float sY = PortoLivreAnuWorldData.SampleTerrainVisualY(sX, sZ);
+            var shipGo = _loader.SpawnStandaloneModel(root.transform, "Portal_MothershipReturn", "Models/AureaNexo/Tech/tech_astral_fast_travel_beacon", new Vector3(sX, sY, sZ), 0f, 4.8f, true, true);
+            AddStation(shipGo, PortoLivreInteractKind.MothershipReturnPortal, "return_mothership",
+                "Retornar a Nave-Mae Planetaria", "Return to Planetary Mothership", "", "", 5.4f);
+
+            // 5. 5 Checkpoints espalhados pelos distritos (Fast-Travel [M])
+            var cps = PortoLivreAnuWorldData.GetCheckpoints();
+            for (int i = 0; i < cps.Count; i++)
+            {
+                var cp = cps[i];
+                float cpY = PortoLivreAnuWorldData.SampleTerrainVisualY(cp.PosX, cp.PosZ);
+                var cpGo = _loader.SpawnStandaloneModel(root.transform, "CP_" + cp.CheckpointId, "Prefabs/World/PD_CheckpointMonolith", new Vector3(cp.PosX, cpY, cp.PosZ), cp.YawDegrees, 3.0f, true, true);
+                var vis = cpGo.GetComponentInChildren<CheckpointMonolithVisual>(true);
+                if (vis != null)
+                {
+                    _checkpoints[cp.CheckpointId] = vis;
+                    vis.SetActivated(_progress.ActivatedCheckpoints.Contains(cp.CheckpointId) || cp.CheckpointId == CoracaoAnuIds.Checkpoint03PortoLivre, true);
+                }
+                AddStation(cpGo, PortoLivreInteractKind.Checkpoint, cp.CheckpointId,
+                    $"Checkpoint · {cp.LabelPt}", $"Checkpoint · {cp.LabelEn}", "", "", 4.8f);
+            }
+
+            // 6. Os 10 Herois da Tripulacao com falas de epilogo
+            var crewHost = new GameObject("PortoLivre_TenCrewHeroes");
+            crewHost.transform.SetParent(root.transform, false);
+            var heroes = PortoLivreAnuWorldData.GetTenCrewHeroes();
+            for (int i = 0; i < heroes.Count; i++)
+            {
+                var h = heroes[i];
+                float hy = PortoLivreAnuWorldData.SampleTerrainVisualY(h.PosX, h.PosZ);
+                var hGo = _loader.SpawnStandaloneModel(crewHost.transform, "Crew_" + h.HeroKey, h.ModelResourcePath, new Vector3(h.PosX, hy, h.PosZ), h.YawDegrees, 1.85f, false, true);
+                AddStation(hGo, PortoLivreInteractKind.CrewHero, h.HeroKey,
+                    $"{h.DisplayNamePt} ({h.RolePt})", $"{h.DisplayNameEn} ({h.RoleEn})",
+                    h.EpilogueLinePt, h.EpilogueLineEn, 4.2f);
+            }
+
+            // 7. NPCs Ancora Vivos - spawnados dinamicamente SOMENTE para os salvos!
+            SpawnSavedAnchorNpcs(root.transform);
+
+            // Anel dourado decorativo ao redor do monumento central
+            var ring = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
+            ring.name = "MonumentGoldRing";
+            Destroy(ring.GetComponent<Collider>());
+            ring.transform.SetParent(root.transform, false);
+            ring.transform.position = new Vector3(0f, monY + 0.04f, 0f);
+            ring.transform.localScale = new Vector3(18f, 0.04f, 18f);
+            ring.GetComponent<MeshRenderer>().sharedMaterial = goldMat;
+
+            var shrinesHostGo = new GameObject("PortoLivre_LoreShrines");
+            shrinesHostGo.transform.SetParent(root.transform, false);
+            _shrinesHost = shrinesHostGo.transform;
+            _habitatDirector = root.AddComponent<PlanetaryHabitatRuntimeDirector>();
+        }
+
+        private static Color SampleCoastalTerrainColor(float x, float z)
+        {
+            float dist = Mathf.Sqrt(x * x + z * z);
+            Color marble = new Color(0.92f, 0.88f, 0.80f, 1f);
+            Color meadow = new Color(0.46f, 0.68f, 0.44f, 1f);
+            Color sand = new Color(0.86f, 0.78f, 0.58f, 1f);
+            Color shipyard = new Color(0.62f, 0.64f, 0.68f, 1f);
+
+            float plazaMask = 1f - PlanetaryHabitatSystem.Smoothstep(75f, 145f, dist);
+            float gardenMask = 1f - PlanetaryHabitatSystem.Smoothstep(55f, 155f, Vector2.Distance(new Vector2(x, z), new Vector2(-220f, -215f)));
+            float villageMask = 1f - PlanetaryHabitatSystem.Smoothstep(55f, 150f, Vector2.Distance(new Vector2(x, z), new Vector2(-275f, 0f)));
+            float yardMask = 1f - PlanetaryHabitatSystem.Smoothstep(55f, 155f, Vector2.Distance(new Vector2(x, z), new Vector2(280f, 0f)));
+            float shoreMask = PlanetaryHabitatSystem.Smoothstep(325f, 435f, dist);
+
+            Color c = Color.Lerp(marble, meadow, Mathf.Clamp01(gardenMask + villageMask * 0.65f));
+            c = Color.Lerp(c, shipyard, yardMask * 0.75f);
+            c = Color.Lerp(c, marble, plazaMask * 0.85f);
+            c = Color.Lerp(c, sand, shoreMask * 0.80f);
+            return c;
+        }
+
+        private void InitializeHabitatsAndShrines()
+        {
+            if (_habitatDirector == null) return;
+            _habitatDirector.Initialize(
+                _session,
+                "porto_livre_anu",
+                PortoLivreAnuWorldData.GetPlanetaryHabitats(),
+                PortoLivreAnuWorldData.GetLoreShrines(),
+                () => _heroActor != null ? _heroActor.position : Vector3.zero,
+                (msg, sec) => ShowToast(msg, sec),
+                IsEnglish,
+                _shrinesHost,
+                (x, z) => PortoLivreAnuWorldData.SampleTerrainVisualY(x, z));
+        }
+
+        private void SpawnSavedAnchorNpcs(Transform parent)
+        {
+            SpawnedSavedAnchorCount = 0;
+            var savedList = _session?.MainStory?.SavedAnchorNpcs;
+            if (savedList == null || savedList.Count == 0) return;
+
+            var catalog = PortoLivreAnuWorldData.GetAnchorVisualCatalog();
+            var host = new GameObject("PortoLivre_SavedAnchorNpcs");
+            host.transform.SetParent(parent, false);
+
+            for (int i = 0; i < catalog.Count; i++)
+            {
+                var spec = catalog[i];
+                AnchorFateRecord rec = savedList.Find(r => r != null && r.Survived && string.Equals(r.AnchorNpcId, spec.AnchorNpcId, StringComparison.OrdinalIgnoreCase));
+                if (rec == null) continue;
+
+                float ny = PortoLivreAnuWorldData.SampleTerrainVisualY(spec.PosX, spec.PosZ);
+                var npcGo = _loader.SpawnStandaloneModel(host.transform, "SavedAnchor_" + spec.AnchorNpcId, spec.ModelResourcePath, new Vector3(spec.PosX, ny, spec.PosZ), spec.YawDegrees, 1.85f, false, true);
+                string note = !string.IsNullOrWhiteSpace(rec.NoteOrEpitaph) ? rec.NoteOrEpitaph : $"{spec.DisplayNamePt} vive livre no Porto de ANU.";
+                AddStation(npcGo, PortoLivreInteractKind.SavedAnchorNpc, spec.AnchorNpcId,
+                    $"{spec.DisplayNamePt} (Salvo)", $"{spec.DisplayNameEn} (Saved)", note, note, 4.2f);
+                SpawnedSavedAnchorCount++;
+            }
+        }
+
+        private void AddStation(GameObject go, PortoLivreInteractKind kind, string refId, string namePt, string nameEn, string bodyPt, string bodyEn, float radius)
+        {
+            var st = go.AddComponent<PortoLivreInteractableStation>();
+            st.Kind = kind; st.RefId = refId;
+            st.DisplayNamePt = namePt; st.DisplayNameEn = nameEn;
+            st.DialogueBodyPt = bodyPt; st.DialogueBodyEn = bodyEn;
+            st.SearchRadiusMeters = radius;
+            _interactables.Add(st);
+        }
+
+        private void SpawnHero()
+        {
+            float sy = PortoLivreAnuWorldData.SampleWalkableFloorY(PortoLivreAnuWorldData.DefaultSpawnX, PortoLivreAnuWorldData.DefaultSpawnZ, out _);
+            _floorY = sy;
+            Vector3 spawnPos = new Vector3(PortoLivreAnuWorldData.DefaultSpawnX, sy, PortoLivreAnuWorldData.DefaultSpawnZ);
+            _heroRig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(null, spawnPos, 0f, _session, null, false, true);
+            if (_heroRig != null && _heroRig.Transform != null)
+            {
+                _heroActor = _heroRig.Transform;
+                _heroActor.name = "Hero_PortoLivreAnu";
+                _heroActor.position = new Vector3(spawnPos.x, sy + _heroRig.FootOffsetY, spawnPos.z);
+            }
+            else
+            {
+                var fb = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Capsule);
+                fb.name = "Hero_PortoLivreAnu"; fb.transform.position = spawnPos + Vector3.up;
+                _heroActor = fb.transform;
+            }
+        }
+
+        private void Update()
+        {
+            if (_heroActor == null) return;
+            float dt = Mathf.Min(0.05f, Time.deltaTime);
+            TickToast(dt);
+
+            var kb = Keyboard.current;
+            if (kb != null && kb.mKey.wasPressedThisFrame && !_modalOpen && (_saveSlotsModal == null || !_saveSlotsModal.IsOpen))
+            {
+                _minimap?.ToggleExpanded();
+            }
+
+            if (!IsUiBlockingMovement)
+            {
+                TickCameraOrbitInput();
+                TickLocomotion(dt);
+                TickInteraction(dt);
+            }
+            else
+            {
+                _worldPrompt.Hide(dt);
+                if (_modalOpen && kb != null && kb.escapeKey.wasPressedThisFrame) CloseModal();
+            }
+            UpdateCamera();
+            UpdateZoneBanner();
+        }
+
+        private void UpdateZoneBanner()
+        {
+            if (_zoneBannerText == null || _habitatDirector?.CurrentHabitat == null) return;
+            string habName = _habitatDirector.CurrentHabitat.GetName(IsEnglish).ToUpperInvariant();
+            _zoneBannerText.text = IsEnglish
+                ? $"FREE PORT OF ANU · {habName}"
+                : $"PORTO LIVRE DE ANU · {habName}";
+        }
+
+        private void TickCameraOrbitInput()
+        {
+            var mouse = Mouse.current; if (mouse == null) return;
+            if (mouse.rightButton.isPressed)
+            {
+                Vector2 pos = mouse.position.ReadValue();
+                if (_orbitDragging)
+                {
+                    Vector2 d = pos - _lastPointer;
+                    OrbitYawDegrees += d.x * 0.24f;
+                    OrbitPitchDegrees = Mathf.Clamp(OrbitPitchDegrees - d.y * 0.18f, 8f, 60f);
+                }
+                _orbitDragging = true; _lastPointer = pos;
+            }
+            else _orbitDragging = false;
+            float s = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(s) > 0.01f) OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - s * 0.012f, 5.5f, 22f);
+        }
+
+        private void TickLocomotion(float dt)
+        {
+            var kb = Keyboard.current; Vector2 move = Vector2.zero;
+            if (kb != null)
+            {
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
+            }
+            bool sprint = DesktopInputRouter.IsSprintHeld();
+            float habSpeed = _habitatDirector != null ? _habitatDirector.CurrentMoveSpeedMultiplier : 1f;
+            Vector3 wish = move.sqrMagnitude > 0.01f ? (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized : Vector3.zero;
+            Vector3 cur = _heroActor.position;
+            if (wish.sqrMagnitude > 0.001f)
+            {
+                Vector3 next = cur + wish * (HeroMoveSpeed * habSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * dt);
+                float ny = PortoLivreAnuWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
+                if (ok) { cur.x = next.x; cur.z = next.z; _floorY = ny; }
+                _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(wish, Vector3.up), 1f - Mathf.Exp(-12f * dt));
+            }
+            cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+            _heroActor.position = cur;
+            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+            animCtrl?.SetExplorationLocomotion(wish.sqrMagnitude > 0.01f ? (sprint ? 1f : 0.65f) : 0f, sprint, _floorY, dt);
+        }
+
+        private void TickInteraction(float dt)
+        {
+            _nearestStation = null;
+            _nearestShrine = null;
+            float best = float.MaxValue;
+            for (int i = 0; i < _interactables.Count; i++)
+            {
+                var st = _interactables[i];
+                if (st == null || !st.gameObject.activeInHierarchy) continue;
+                float d = Vector3.Distance(_heroActor.position, st.transform.position);
+                if (d <= st.SearchRadiusMeters && d < best) { best = d; _nearestStation = st; }
+            }
+            if (_nearestStation == null && _habitatDirector != null)
+            {
+                _nearestShrine = _habitatDirector.FindNearestShrine(_heroActor.position, 5.2f);
+            }
+
+            if (_nearestStation != null)
+                _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset,
+                    WorldInteractPromptView.CurrentInteractText(IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt, false), true, dt);
+            else if (_nearestShrine != null)
+                _worldPrompt.Tick(MainCamera, _nearestShrine.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset,
+                    WorldInteractPromptView.CurrentInteractText(_nearestShrine.GetTitle(IsEnglish), false), true, dt);
+            else _worldPrompt.Hide(dt);
+
+            var kb = Keyboard.current;
+            if (kb != null && kb.fKey.wasPressedThisFrame)
+            {
+                if (_nearestStation != null) HandleStation(_nearestStation);
+                else if (_nearestShrine != null) _habitatDirector?.TryReadShrine(_nearestShrine, out _);
+            }
+        }
+
+        private void HandleStation(PortoLivreInteractableStation st)
+        {
+            switch (st.Kind)
+            {
+                case PortoLivreInteractKind.Checkpoint:
+                    ActivateCheckpoint(st.RefId, IsEnglish ? st.DisplayNameEn : st.DisplayNamePt);
+                    break;
+                case PortoLivreInteractKind.MonumentInspect:
+                case PortoLivreInteractKind.CrewHero:
+                case PortoLivreInteractKind.SavedAnchorNpc:
+                    OpenModal(IsEnglish ? st.DisplayNameEn : st.DisplayNamePt, IsEnglish ? st.DialogueBodyEn : st.DialogueBodyPt, null);
+                    break;
+                case PortoLivreInteractKind.StoneMemorial:
+                    OpenStoneMemorialModal();
+                    break;
+                case PortoLivreInteractKind.SupremeDeitiesPortal:
+                    OpenSupremeDeitiesPortalModal();
+                    break;
+                case PortoLivreInteractKind.MothershipReturnPortal:
+                    ReturnToMotherShip();
+                    break;
+            }
+        }
+
+        private void OpenStoneMemorialModal()
+        {
+            bool en = IsEnglish;
+            var fallen = _session?.MainStory?.FallenAnchorMemorial;
+            var sb = new StringBuilder();
+            if (fallen == null || fallen.Count == 0)
+            {
+                sb.AppendLine(en
+                    ? "The Stone Memorial shines blank and unbroken. Every Anchor from the Prologue through Chapter X survived your journey!"
+                    : "O Memorial de Pedra brilha intacto. Nenhum Ancora caiu - todas as vidas do Prologo ao Cap. X sobreviveram a sua jornada!");
+            }
+            else
+            {
+                sb.AppendLine(en ? "In memory of those who fell along the path:" : "Em memoria de quem ficou pelo caminho:");
+                sb.AppendLine();
+                for (int i = 0; i < fallen.Count; i++)
+                {
+                    var rec = fallen[i];
+                    if (rec == null) continue;
+                    sb.Append("✦ ").Append(rec.AnchorNpcName).Append("\n  ").AppendLine(rec.NoteOrEpitaph);
+                }
+            }
+            OpenModal(en ? "Stone Memorial of ANU" : "Memorial de Pedra de ANU", sb.ToString(), null);
+        }
+
+        private void OpenSupremeDeitiesPortalModal()
+        {
+            _session?.CompleteEpiloguePortoLivre();
+            if (_progress != null)
+            {
+                _progress.EpilogueCompleted = true;
+                _session?.SaveCoracaoAnuProgress(_progress.ToSaveString());
+            }
+
+            bool en = IsEnglish;
+            var sb = new StringBuilder();
+            sb.AppendLine(CoracaoAnuDialogueCatalog.GetEpilogueClosing(en));
+            sb.AppendLine();
+            bool hasNucleo = _session?.SideQuests != null && _session.SideQuests.UnlockedArcanaClassIds.Contains(CoracaoAnuIds.NucleoPrimordialClassId);
+            sb.AppendLine(hasNucleo
+                ? (en ? "✦ Supreme Class UNLOCKED: Nucleo Primordial (Arcana XXI)" : "✦ Classe Suprema LIBERADA: Nucleo Primordial (Arcano XXI)")
+                : (en ? "Complete Chapter X to unlock Nucleo Primordial (Arcana XXI)." : "Conclua o Cap. X para liberar Nucleo Primordial (Arcano XXI)."));
+            sb.AppendLine();
+            var deities = SupremeDeityCatalog.All;
+            sb.AppendLine(en ? $"22 Supreme Deities Registered ({deities.Count}):" : $"22 Supremas Divindades Registradas ({deities.Count}):");
+            int shownDeities = 0;
+            foreach (var d in deities)
+            {
+                if (shownDeities++ >= 8) break;
+                sb.Append("· ").Append(d.DeityTitle).Append(" (").Append(d.ArcanaClassId).AppendLine(")");
+            }
+            if (deities.Count > 8) sb.AppendLine($"... (+{deities.Count - 8} na aba de Classes [K])");
+
+            var btns = new List<(string, Action)>
+            {
+                (en ? "✦ Open Classes & 22 Supreme Deities [K]" : "✦ Abrir Classes & 22 Supremas Divindades [K]", () =>
+                {
+                    CloseModal();
+                    _gameplayUi?.ToggleCharacterTab(_session, CharacterModalTab.SkillTree);
+                }),
+                (en ? "Return to Planetary Mothership" : "Retornar a Nave-Mae Planetaria", ReturnToMotherShip)
+            };
+            OpenModal(en ? "✦ Post-Game Portal - 22 Supreme Deities" : "✦ Portal Pos-Jogo - 22 Supremas Divindades", sb.ToString(), btns);
+        }
+
+        private void ActivateCheckpoint(string cpId, string label)
+        {
+            if (_session == null) return;
+            _progress.ActivatedCheckpoints.Add(cpId);
+            if (_checkpoints.TryGetValue(cpId, out var vis) && vis != null) vis.SetActivated(true, false);
+            _session.SaveCoracaoAnuProgress(_progress.ToSaveString());
+            _session.ActivateAndPersistCheckpoint(
+                cpId,
+                $"Porto Livre de ANU - {label}",
+                CoracaoAnuIds.EpilogueSceneName,
+                out _, _heroActor.position.x, _heroActor.position.z, _heroActor.eulerAngles.y);
+            ShowToast($"✦ Checkpoint Salvo: {label}!", 3.6f);
+            _saveSlotsModal?.Open(_session, label, () => ShowToast("Save sincronizado."));
+        }
+
+        internal void CollectFastTravelCheckpoints(List<FastTravelMapPoint> into)
+        {
+            if (into == null) return;
+            var cps = PortoLivreAnuWorldData.GetCheckpoints();
+            for (int i = 0; i < cps.Count; i++)
+            {
+                var cp = cps[i];
+                bool unlocked = cp.CheckpointId == CoracaoAnuIds.Checkpoint03PortoLivre
+                             || (_progress != null && _progress.ActivatedCheckpoints.Contains(cp.CheckpointId));
+                into.Add(new FastTravelMapPoint
+                {
+                    CheckpointId = cp.CheckpointId,
+                    Label = IsEnglish ? cp.LabelEn : cp.LabelPt,
+                    WorldX = cp.PosX,
+                    WorldZ = cp.PosZ,
+                    Unlocked = unlocked
+                });
+            }
+        }
+
+        internal bool TryFastTravelToCheckpoint(string checkpointId)
+        {
+            if (_heroActor == null || string.IsNullOrEmpty(checkpointId)) return false;
+            var cps = PortoLivreAnuWorldData.GetCheckpoints();
+            for (int i = 0; i < cps.Count; i++)
+            {
+                var cp = cps[i];
+                if (!string.Equals(cp.CheckpointId, checkpointId, StringComparison.OrdinalIgnoreCase)) continue;
+                float fy = PortoLivreAnuWorldData.SampleWalkableFloorY(cp.PosX, cp.PosZ, out _);
+                _floorY = fy;
+                _heroActor.position = new Vector3(cp.PosX, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), cp.PosZ);
+                _habitatDirector?.ForceEvaluateNow(snapFog: false);
+                ShowToast(IsEnglish ? $"Fast travel: {cp.LabelEn}" : $"Viagem rapida: {cp.LabelPt}", 2.8f);
+                return true;
+            }
+            return false;
+        }
+
+        internal void CollectPortoLivreMinimapMarkers(List<KharDunHudMinimap.Marker> into)
+        {
+            if (into == null) return;
+            for (int i = 0; i < _interactables.Count; i++)
+            {
+                var st = _interactables[i];
+                if (st == null || !st.gameObject.activeInHierarchy) continue;
+                Vector3 p = st.transform.position;
+                switch (st.Kind)
+                {
+                    case PortoLivreInteractKind.Checkpoint:
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Checkpoint, WorldX = p.x, WorldZ = p.z, Label = "CP", AlwaysVisible = true });
+                        break;
+                    case PortoLivreInteractKind.MothershipReturnPortal:
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Exit, WorldX = p.x, WorldZ = p.z, Label = "NAVE", AlwaysVisible = true });
+                        break;
+                    case PortoLivreInteractKind.SupremeDeitiesPortal:
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = "22 DIV", AlwaysVisible = true });
+                        break;
+                    case PortoLivreInteractKind.MonumentInspect:
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Mission, WorldX = p.x, WorldZ = p.z, Label = "MONUMENTO", AlwaysVisible = true });
+                        break;
+                    case PortoLivreInteractKind.CrewHero:
+                    case PortoLivreInteractKind.SavedAnchorNpc:
+                        into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Ally, WorldX = p.x, WorldZ = p.z });
+                        break;
+                }
+            }
+        }
+
+        public void ReturnToMotherShip()
+        {
+            if (_session != null)
+            {
+                _session.EnterMotherShipDeck(MotherShipDeckLevel.Level1_Cockpit);
+                KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            }
+            if (!MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", _session))
+                SceneManager.LoadScene("Scene_MotherShip_Base", LoadSceneMode.Single);
+        }
+
+        private void UpdateCamera()
+        {
+            if (MainCamera == null || _heroActor == null) return;
+            Vector3 pivot = _heroActor.position + Vector3.up * 1.75f;
+            Quaternion rot = Quaternion.Euler(OrbitPitchDegrees, OrbitYawDegrees, 0f);
+            MainCamera.transform.position = pivot + rot * (Vector3.back * OrbitDistanceMeters);
+            MainCamera.transform.LookAt(pivot);
+        }
+
+        private void BuildHud()
+        {
+            var canvasGo = new GameObject("PortoLivre_HudCanvas");
+            canvasGo.transform.SetParent(transform, false);
+            _hudCanvas = canvasGo.AddComponent<Canvas>();
+            _hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _hudCanvas.sortingOrder = 100;
+            canvasGo.AddComponent<GraphicRaycaster>();
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            _hudFont = PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            var banner = new GameObject("ZoneBanner", typeof(RectTransform));
+            banner.transform.SetParent(canvasGo.transform, false);
+            var brt = banner.GetComponent<RectTransform>();
+            brt.anchorMin = new Vector2(0.5f, 1f); brt.anchorMax = new Vector2(0.5f, 1f);
+            brt.anchoredPosition = new Vector2(0f, -24f); brt.sizeDelta = new Vector2(680f, 38f);
+            CosmicOrnateGraphic.Create(banner.transform, "BannerFrame", CosmicOrnateStyle.Header, 7f);
+            _zoneBannerText = CreateUiText("ZoneTitle", banner.transform, _hudFont, 15, TextAnchor.MiddleCenter,
+                new Color(1.00f, 0.90f, 0.52f), Vector2.zero, new Vector2(660f, 32f));
+            _zoneBannerText.fontStyle = FontStyle.Bold;
+            _zoneBannerText.text = IsEnglish ? "FREE PORT OF ANU · EPILOGUE" : "PORTO LIVRE DE ANU · EPILOGO";
+
+            _toastRootGo = new GameObject("ToastCard", typeof(RectTransform));
+            _toastRootGo.transform.SetParent(canvasGo.transform, false);
+            var trt = _toastRootGo.GetComponent<RectTransform>();
+            trt.anchorMin = new Vector2(0.5f, 0.86f); trt.anchorMax = new Vector2(0.5f, 0.86f);
+            trt.sizeDelta = new Vector2(820f, 44f);
+            CosmicOrnateGraphic.Create(_toastRootGo.transform, "ToastFrame", CosmicOrnateStyle.Pill, 13f);
+            _toastText = CreateUiText("ToastText", _toastRootGo.transform, _hudFont, 14, TextAnchor.MiddleCenter,
+                new Color(1.00f, 0.96f, 0.80f), Vector2.zero, new Vector2(780f, 38f));
+            _toastText.fontStyle = FontStyle.Bold;
+            _toastRootGo.SetActive(false);
+
+            _minimapSource = new PortoLivreMinimapSceneSource(this);
+            _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, _hudFont, _minimapSource);
+            _minimap?.SetHabitatMapSource(_habitatDirector != null ? (IKharDunHabitatMapSource)_habitatDirector : _minimapSource);
+            _minimap?.SetFastTravelSource(_minimapSource);
+            _minimap?.SetTeleportToShipHandler(ReturnToMotherShip, () => true);
+
+            _worldPrompt.Ensure(_hudCanvas.transform, _hudFont, () =>
+            {
+                if (_nearestStation != null) HandleStation(_nearestStation);
+                else if (_nearestShrine != null) _habitatDirector?.TryReadShrine(_nearestShrine, out _);
+            });
+        }
+
+        private void OpenModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        {
+            if (_dialogueModal == null)
+            {
+                _dialogueModal = GetComponent<PartyDialogueBoxPanel>() ?? gameObject.AddComponent<PartyDialogueBoxPanel>();
+                _dialogueModal.Build(transform);
+            }
+            _modalOpen = true;
+            UIInputBlocker.SetModalOpen("porto_livre_modal", true);
+            _dialogueModal.ShowInteractiveDialogue(title, "", body, buttons ?? new List<(string, Action)>(), () =>
+            {
+                _modalOpen = false;
+                UIInputBlocker.SetModalOpen("porto_livre_modal", false);
+            }, IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+        }
+
+        private void CloseModal()
+        {
+            if (_dialogueModal != null && _dialogueModal.IsOpen) _dialogueModal.Close();
+            _modalOpen = false;
+            UIInputBlocker.SetModalOpen("porto_livre_modal", false);
+        }
+
+        private void ShowToast(string msg, float seconds = 3.2f)
+        {
+            if (_toastText == null) return;
+            _toastText.text = msg;
+            if (_toastRootGo != null) _toastRootGo.SetActive(true);
+            _toastTimer = seconds;
+            SfxBus.RaiseToast(msg);
+        }
+
+        private void TickToast(float dt)
+        {
+            if (_toastTimer <= 0f) return;
+            _toastTimer -= dt;
+            if (_toastTimer <= 0f && _toastRootGo != null) _toastRootGo.SetActive(false);
+        }
+
+        private static void AddPointLight(Transform parent, string name, Vector3 pos, Color col, float intensity, float range)
+        {
+            var go = new GameObject(name); go.transform.SetParent(parent, false); go.transform.position = pos;
+            var l = go.AddComponent<Light>(); l.type = LightType.Point; l.color = col; l.intensity = intensity; l.range = range; l.shadows = LightShadows.None;
+        }
+
+        private static Text CreateUiText(string name, Transform parent, Font font, int fontSize, TextAnchor align, Color color, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>(); rt.anchoredPosition = pos; rt.sizeDelta = size;
+            var t = go.GetComponent<Text>(); t.font = font; t.fontSize = fontSize; t.alignment = align; t.color = color;
+            return t;
+        }
+    }
+}

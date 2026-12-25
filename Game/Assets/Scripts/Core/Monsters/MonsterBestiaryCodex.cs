@@ -175,6 +175,8 @@ namespace PlanetDiscover.Core.Monsters
         private static readonly List<BestiaryMonsterEntry> _entries = new List<BestiaryMonsterEntry>();
         private static readonly Dictionary<string, BestiaryMonsterEntry> _byId =
             new Dictionary<string, BestiaryMonsterEntry>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, string> _speciesAliases =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static bool _initialized;
 
         public static IReadOnlyList<BestiaryMonsterEntry> AllMonsters
@@ -186,11 +188,19 @@ namespace PlanetDiscover.Core.Monsters
             }
         }
 
+        public static string ResolveCanonicalSpeciesId(string speciesId)
+        {
+            EnsureInitialized();
+            if (string.IsNullOrWhiteSpace(speciesId)) return string.Empty;
+            string clean = speciesId.Trim();
+            return _speciesAliases.TryGetValue(clean, out string canonical) ? canonical : clean;
+        }
+
         public static BestiaryMonsterEntry GetMonster(string speciesId)
         {
             EnsureInitialized();
             if (string.IsNullOrWhiteSpace(speciesId)) return null;
-            return _byId.TryGetValue(speciesId, out var e) ? e : null;
+            return _byId.TryGetValue(speciesId.Trim(), out var e) ? e : null;
         }
 
         public static List<BestiaryMonsterEntry> GetMonstersForPlanet(string planetId)
@@ -434,6 +444,7 @@ namespace PlanetDiscover.Core.Monsters
             _initialized = true;
             _entries.Clear();
             _byId.Clear();
+            _speciesAliases.Clear();
 
             // 01. TERRA NOVA (Lv. 1–10 · T1–T2)
             Add("slime_sprout", "Slime Broto", "planet_terra_verde", "Terra Nova", PlanetBiome.Temperate, 1, 5, MonsterTier.Tier1_Normal, false,
@@ -633,6 +644,26 @@ namespace PlanetDiscover.Core.Monsters
                 MonsterBehaviorType.Artillery, ElementType.Cosmic, ElementType.Light, "Chefe Final Supremo empunhando os fragmentos corrompidos de ANU.",
                 D("pot_supreme_anu", 1.00f, 1, 2, 6), D("eq_t6_md_borboleta", 0.25f, 1, 1, 6), D("ring_prot_t6", 0.22f, 1, 1, 6), D("neck_skill_grad_tier3_t6", 0.20f, 1, 1, 6),
                 DBoss(BossUniqueItemRules.MedalhaoEterMalakorId, 0.50f));
+
+            // Aliases canônicos das Fases 7–10 (Fenda, Eclipse, Mar de Névoa e Coração de ANU).
+            // Apontam para as entradas oficiais em _byId sem duplicar AllMonsters (preserva 11 Chefes planetários e blindagem anti-mob comum).
+            RegisterSpeciesAlias("fenda_rift_hunter", "rift_corsair_raider");
+            RegisterSpeciesAlias("fenda_hull_raider", "rift_chrono_golem");
+            RegisterSpeciesAlias("fenda_dark_cruiser_commander", "rift_void_dreadnought");
+            RegisterSpeciesAlias("eclipse_bicephalous_vanguard", "eclipse_umbral_warden");
+            RegisterSpeciesAlias("nevoa_imperial_dreadnought_captain", "eclipse_umbral_warden");
+            RegisterSpeciesAlias("boss_arquiteto_malakor", "malakor_sovereign_eclipse");
+        }
+
+        private static void RegisterSpeciesAlias(string aliasSpeciesId, string canonicalSpeciesId)
+        {
+            if (string.IsNullOrWhiteSpace(aliasSpeciesId) || string.IsNullOrWhiteSpace(canonicalSpeciesId))
+                return;
+            if (!_byId.TryGetValue(canonicalSpeciesId, out var entry) || entry == null)
+                return;
+            string alias = aliasSpeciesId.Trim();
+            _speciesAliases[alias] = entry.SpeciesId;
+            _byId[alias] = entry;
         }
 
         private static MonsterDropEntry D(string itemId, float chance, int minQ, int maxQ, int displayTier)

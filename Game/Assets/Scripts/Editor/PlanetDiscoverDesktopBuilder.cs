@@ -180,7 +180,12 @@ namespace PlanetDiscover.Editor
             "Assets/Scenes/Scene_FerrumIX.unity",       // 3ª Fase · Capítulo III: Ferrum-IX (Fornalha Industrial)
             "Assets/Scenes/Scene_NoZero.unity",         // 4ª Fase · Capítulo IV: Nó-Zero (Megaestrutura dos Loops)
             "Assets/Scenes/Scene_MiragemDeVidro.unity", // 5ª Fase · Capítulo V: Miragem de Vidro (Oráculo Silencioso)
-            "Assets/Scenes/Scene_SelvaVyr.unity"        // 6ª Fase · Capítulo VI: Selva Venenosa de Vyr (Copa-Mãe)
+            "Assets/Scenes/Scene_SelvaVyr.unity",       // 6ª Fase · Capítulo VI: Selva Venenosa de Vyr (Copa-Mãe)
+            "Assets/Scenes/Scene_FendaDestrocos.unity", // 7ª Fase · Capítulo VII: Fenda dos Destroços (Kieran Ashvale)
+            "Assets/Scenes/Scene_EclipsePerpetuo.unity",// 8ª Fase · Capítulo VIII: Santuário do Eclipse Perpétuo (Selene & Noxian)
+            "Assets/Scenes/Scene_MarDeNevoa.unity",     // 9ª Fase · Capítulo IX: Mar de Névoa Ômega (Darian Locke)
+            "Assets/Scenes/Scene_CoracaoAnu.unity",     // 10ª Fase · Capítulo X: Coração Estilhaçado de ANU (Malakor)
+            "Assets/Scenes/Scene_PortoLivreAnu.unity"   // Epílogo · Porto Livre de ANU (Praça do Monumento & 22 Divindades)
         };
 
         public static string[] EnsureAllPlayableScenesInBuildSettings()

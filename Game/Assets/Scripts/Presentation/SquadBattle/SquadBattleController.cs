@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.SquadBattle;
 using PlanetDiscover.Presentation.UI.PlanetaryConquest;
 using UnityEngine;
@@ -17,8 +18,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public static SquadBattleController Active { get; private set; }
         public SquadBattleSession Session { get; private set; }
-        private SquadBattleSim Sim => Session.Sim;
-        private SquadFaction Human => Session.Human;
+
+        private SquadBattleSim _simOverride;
+        private SquadMapLayout _mapOverride;
+        private SquadAiDirector _aiOverride;
+        private SquadSelection _selectionOverride;
+        private List<int> _heroIdsOverride;
+        private readonly List<SquadEvent> _frameEventsOverride = new List<SquadEvent>();
+        private float _simAccumulator;
+        private bool _isSiegeDefense;
+
+        private SquadBattleSim Sim => _simOverride != null ? _simOverride : (Session != null ? Session.Sim : null);
+        private SquadMapLayout ActiveMap => _mapOverride != null ? _mapOverride : (Session != null ? Session.Map : null);
+        private SquadSelection ActiveSelection => _selectionOverride != null ? _selectionOverride : (Session != null ? Session.Selection : null);
+        private List<int> ActiveHeroIds => _heroIdsOverride != null ? _heroIdsOverride : (Session != null ? Session.HeroIds : null);
+        private List<SquadEvent> ActiveFrameEvents => _simOverride != null ? _frameEventsOverride : Session.FrameEvents;
+        private SquadFaction Human => Sim != null ? Sim.HumanFaction : SquadFaction.Expedition;
 
         private const string TnRtsLaneTilePath = "Models/TerraNova/tn_rts_lane_tile";
         private const string TnRtsCliffRidgePath = "Models/TerraNova/tn_rts_cliff_ridge";
@@ -26,6 +41,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private const string TnRtsCommandMarkerPath = "Models/TerraNova/tn_rts_command_marker";
         private const string TnRtsEnergyBoltPath = "Models/TerraNova/tn_rts_energy_bolt";
         private const string TnRtsAscensionPillarPath = "Models/TerraNova/tn_rts_ascension_pillar";
+
+        private sealed class RelayVisual
+        {
+            public int RelayId;
+            public GameObject Root;
+            public MeshRenderer[] PillarRenderers;
+            public MeshRenderer RingRenderer;
+            public MeshRenderer ProgressRenderer;
+            public Transform ProgressTransform;
+            public Material PillarMat;
+            public Material RingMat;
+            public Material ProgressMat;
+        }
 
         private SquadRtsCamera _cam;
         private SquadHud _hud;
@@ -41,6 +69,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly List<SquadEntityView> _dying = new List<SquadEntityView>();
         private readonly List<(GameObject go, int tx, int tz)> _decor = new List<(GameObject, int, int)>();
         private readonly List<FxItem> _fx = new List<FxItem>();
+        private readonly List<RelayVisual> _relayVisuals = new List<RelayVisual>();
+        private GameObject _hazardTelegraphGo;
+        private MeshRenderer _hazardTelegraphRenderer;
+        private Material _hazardTelegraphMat;
         private MaterialPropertyBlock _fxMpb;
         private float _panelTimer, _fogTimer, _miniTimer, _decorTimer;
         private bool _ended;
@@ -64,25 +96,89 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void Init(IList<string> partyIds, string protagonistName, SquadAiDifficulty difficulty)
         {
             var session = new SquadBattleSession(partyIds, protagonistName, difficulty);
-            InitWithSession(session, "Fenda de Aurora — destrua todas as construções do Império Arconde!");
+            _simOverride = null;
+            _mapOverride = null;
+            _aiOverride = null;
+            _selectionOverride = null;
+            _heroIdsOverride = null;
+            _isSiegeDefense = false;
+            InitWithActiveState(session, "Fenda de Aurora — destrua todas as construções do Império Arconde!");
         }
 
         public void InitPlanetaryConquest(string planetId, string planetName, int planetTier, IList<string> partyIds, string protagonistName, SquadAiDifficulty difficulty)
         {
-            var session = SquadBattleSession.CreatePlanetaryConquest(planetId, planetName, planetTier, partyIds, protagonistName, difficulty);
-            string pName = string.IsNullOrWhiteSpace(planetName) ? "Planeta Hostil" : planetName;
-            InitWithSession(session, $"CONQUISTA DE {pName.ToUpperInvariant()} — destrua a Cidadela Arconde (NE) para liberar o MODO BASE!");
+            InitPlanetaryConquestForPlanet(null, planetId, planetName, planetTier, partyIds, protagonistName, difficulty, 0, false);
         }
 
-        private void InitWithSession(SquadBattleSession session, string introAlert)
+        public void InitPlanetaryConquestForPlanet(
+            PlanetNode planet,
+            string planetId,
+            string planetName,
+            int planetTier,
+            IList<string> partyIds,
+            string protagonistName,
+            SquadAiDifficulty difficulty,
+            int initialBonusSupply,
+            bool isSiegeDefense)
+        {
+            SquadPlanetTheaterSpec theater = planet != null
+                ? SquadPlanetTheaterCatalog.GetForPlanet(planet)
+                : SquadPlanetTheaterCatalog.GetForPlanetId(
+                    planetId,
+                    dangerLevel: Mathf.Max(1, planetTier),
+                    displayName: planetName);
+            var map = SquadMapCatalog.LayoutForTheater(theater);
+            var sim = new SquadBattleSim(map.WidthTiles, map.HeightTiles, 1337);
+            sim.InitialBonusSupplyExpedition = Math.Max(0, initialBonusSupply);
+
+            var heroes = new List<SquadHeroDef>();
+            var ids = partyIds != null && partyIds.Count > 0 ? partyIds : (IList<string>)SquadHeroFactory.DefaultPartyIds;
+            foreach (var id in ids)
+            {
+                if (heroes.Count >= 3) break;
+                var h = SquadHeroFactory.BuildFromParty(id, SquadFaction.Expedition, protagonistName);
+                if (h != null) heroes.Add(h);
+            }
+
+            List<int> heroIds = planet != null
+                ? SquadMapCatalog.BuildForPlanet(sim, planet, heroes)
+                : SquadMapCatalog.BuildForPlanet(sim, theater, heroes);
+
+            sim.InitialBonusSupplyExpedition = Math.Max(0, initialBonusSupply);
+            sim.RecomputeSupply();
+            sim.Events.Clear();
+            sim.TacticalEvents.Clear();
+
+            Session = null;
+            _simOverride = sim;
+            _mapOverride = map;
+            _aiOverride = new SquadAiDirector(sim, SquadFaction.Void, difficulty);
+            _selectionOverride = new SquadSelection(SquadFaction.Expedition);
+            _heroIdsOverride = heroIds;
+            _simAccumulator = 0f;
+            _isSiegeDefense = isSiegeDefense;
+
+            string pName = planet != null && !string.IsNullOrWhiteSpace(planet.Name)
+                ? planet.Name
+                : (string.IsNullOrWhiteSpace(planetName) ? theater.PlanetNamePt : planetName);
+            if (string.IsNullOrWhiteSpace(pName)) pName = "Planeta Hostil";
+
+            string intro = isSiegeDefense
+                ? $"DEFESA DE {pName.ToUpperInvariant()} — expulse o cerco Arconde para restaurar 100% dos tributos!"
+                : $"CONQUISTA DE {pName.ToUpperInvariant()} — destrua a Cidadela Arconde (NE) para liberar o MODO BASE!";
+
+            InitWithActiveState(null, intro);
+        }
+
+        private void InitWithActiveState(SquadBattleSession session, string introAlert)
         {
             Active = this;
             Session = session;
             _fxMpb = new MaterialPropertyBlock();
             BuildWorld();
             foreach (var e in Sim.Entities) EnsureView(e);
-            var start = Session.Map.ExpeditionStart;
-            _cam = SquadRtsCamera.Create(transform, new Vector3(start.X + 8f, 0f, start.Z + 8f), Session.Map.WorldSize);
+            var start = ActiveMap.ExpeditionStart;
+            _cam = SquadRtsCamera.Create(transform, new Vector3(start.X + 8f, 0f, start.Z + 8f), ActiveMap.WorldSize);
             _cam.Cam.cullingMask = 1 << WorldLayer;
             SquadRtsCamera.CreatePostVolume(transform);
             EnsureEventSystem();
@@ -93,14 +189,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
             BindTerraNovaOverlay();
             _hud.MinimapImage.texture = _fog.MinimapTexture;
             _hud.OnHeroCardClicked = OnHeroCard;
-            _hud.OnSelectionCardClicked = id => { Session.Selection.SetSingle(id); };
+            _hud.OnSelectionCardClicked = id => { ActiveSelection.SetSingle(id); };
             _hud.OnQueueSlotClicked = OnQueueSlot;
             _hud.OnIdleWorkerClicked = SelectIdleWorker;
             _hud.OnMenuClicked = OpenPauseMenu;
             _hud.OnOpenConquestModal = OpenConquestCommandModal;
+            _hud.OnOrbitalStrikeClicked = BeginOrbitalStrikeMode;
+            _hud.OnAttackMoveClicked = BeginAttackMoveMode;
+            _hud.OnControlGroupClicked = RecallControlGroup;
             _hud.PushAlert(introAlert);
-            _hud.PushAlert("Use [U] Upgrades Nv.1→5 · [T] 22 Classes & Únicos · [Y] Monstros & Naves · [G] Base Arconde!", new Color(0.65f, 1f, 0.85f));
-            if (Session.HeroIds.Count > 0) Session.Selection.SetSingle(Session.HeroIds[0]);
+            _hud.PushAlert("Atalhos: [O] Ataque Orbital · [A] Atacar-Mover · Ctrl+1..4 Grupos · [U][T][Y][G] Modais", new Color(0.65f, 1f, 0.85f));
+            if (ActiveHeroIds.Count > 0) ActiveSelection.SetSingle(ActiveHeroIds[0]);
             SetLayerRecursive(gameObject, WorldLayer, includeUi: false);
             if (Application.isPlaying)
                 InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "SquadBattleController.Conquest");
@@ -131,6 +230,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 SquadVisualKit.SafeDestroy(_groundMat);
                 _groundMat = null;
             }
+            foreach (var rv in _relayVisuals)
+            {
+                if (rv.PillarMat != null) SquadVisualKit.SafeDestroy(rv.PillarMat);
+                if (rv.RingMat != null) SquadVisualKit.SafeDestroy(rv.RingMat);
+                if (rv.ProgressMat != null) SquadVisualKit.SafeDestroy(rv.ProgressMat);
+            }
+            _relayVisuals.Clear();
+            if (_hazardTelegraphMat != null)
+            {
+                SquadVisualKit.SafeDestroy(_hazardTelegraphMat);
+                _hazardTelegraphMat = null;
+            }
             if (_ownsGroundTex && _groundTex != null)
             {
                 SquadVisualKit.SafeDestroy(_groundTex);
@@ -154,22 +265,30 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         // ── Mundo ────────────────────────────────────────────────────
 
+        private static Color ToColor(SquadRgbFloat rgb, float a = 1f) => new Color(rgb.R, rgb.G, rgb.B, a);
+
         private void BuildWorld()
         {
             _world = new GameObject("World").transform; _world.SetParent(transform, false);
             _unitsRoot = new GameObject("Entities").transform; _unitsRoot.SetParent(_world, false);
             _fxRoot = new GameObject("Fx").transform; _fxRoot.SetParent(_world, false);
             _decorRoot = new GameObject("Decor").transform; _decorRoot.SetParent(_world, false);
-            float size = Session.Map.WorldSize;
+            float size = ActiveMap.WorldSize;
+            var palette = Sim.ActiveTheater != null ? Sim.ActiveTheater.Palette : null;
 
-            // Terreno: textura dedicada se existir (Resources/Textures/SquadBattle/Ground_FendaDeAurora), senão procedural.
+            // Terreno: textura dedicada se existir (Resources/Textures/SquadBattle/Ground_FendaDeAurora), senão procedural,
+            // tingida com a paleta cromática do SquadPlanetTheaterSpec para diferenciar cada bioma/teatro.
             var custom = Resources.Load<Texture2D>("Textures/SquadBattle/Ground_FendaDeAurora");
             _groundTex = BuildGroundTextureSafe(custom, out _ownsGroundTex);
             _groundMat = new Material(SquadVisualKit.LitShader) { name = "SquadGround" };
             var groundTexToUse = custom != null ? custom : _groundTex;
             _groundMat.SetTexture("_BaseMap", groundTexToUse);
             _groundMat.mainTexture = groundTexToUse;
-            _groundMat.SetColor("_BaseColor", Color.white);
+            Color groundTint = palette != null
+                ? Color.Lerp(Color.white, ToColor(palette.Ground) * 1.65f, 0.52f)
+                : Color.white;
+            groundTint.a = 1f;
+            _groundMat.SetColor("_BaseColor", groundTint);
             if (_groundMat.HasProperty("_Smoothness")) _groundMat.SetFloat("_Smoothness", 0.12f);
             SquadVisualKit.CreateQuadObject(
                 "Ground",
@@ -182,24 +301,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 receiveShadows: true);
 
             // Saia escura além do mapa
+            Color skirtColor = palette != null ? ToColor(palette.Fog) * 0.45f : new Color(0.05f, 0.07f, 0.08f);
+            skirtColor.a = 1f;
             SquadVisualKit.CreateQuadObject(
                 "Skirt",
                 _world,
                 new Vector3(size * 0.5f, -0.05f, size * 0.5f),
                 Quaternion.Euler(90f, 0f, 0f),
                 new Vector3(size * 4f, size * 4f, 1f),
-                SquadVisualKit.Lit(new Color(0.05f, 0.07f, 0.08f), 0f, 0.05f),
+                SquadVisualKit.Lit(skirtColor, 0f, 0.05f),
                 castShadows: false,
                 receiveShadows: false);
 
             // Lajes de estrada AAA (tn_rts_lane_tile, topo rigorosamente em Y <= 0.00m para nunca ocluir anéis Y=0.04m nem névoa Y=0.35m)
             SpawnRtsLaneFlagstones();
 
-            // Luz e atmosfera
+            // Luz e atmosfera guiadas pela paleta do teatro planetário
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.transform.SetParent(_world, false);
             sun.type = LightType.Directional;
-            sun.color = new Color(1f, 0.93f, 0.82f);
+            sun.color = palette != null ? Color.Lerp(new Color(1f, 0.93f, 0.82f), ToColor(palette.Light), 0.72f) : new Color(1f, 0.93f, 0.82f);
             sun.intensity = 1.35f;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.75f;
@@ -208,20 +329,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var rim = new GameObject("Rim").AddComponent<Light>();
             rim.transform.SetParent(_world, false);
             rim.type = LightType.Directional;
-            rim.color = new Color(0.45f, 0.6f, 1f);
+            rim.color = palette != null ? Color.Lerp(new Color(0.45f, 0.6f, 1f), ToColor(palette.Crystal), 0.40f) : new Color(0.45f, 0.6f, 1f);
             rim.intensity = 0.35f;
             rim.shadows = LightShadows.None;
             rim.cullingMask = 1 << WorldLayer;
             rim.transform.rotation = Quaternion.Euler(30f, 220f, 0f);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.42f, 0.5f, 0.62f);
-            RenderSettings.ambientEquatorColor = new Color(0.32f, 0.36f, 0.38f);
-            RenderSettings.ambientGroundColor = new Color(0.14f, 0.13f, 0.14f);
+            RenderSettings.ambientSkyColor = palette != null ? Color.Lerp(new Color(0.42f, 0.5f, 0.62f), ToColor(palette.Light), 0.40f) : new Color(0.42f, 0.5f, 0.62f);
+            RenderSettings.ambientEquatorColor = palette != null ? Color.Lerp(new Color(0.32f, 0.36f, 0.38f), ToColor(palette.Fog), 0.50f) : new Color(0.32f, 0.36f, 0.38f);
+            RenderSettings.ambientGroundColor = palette != null ? Color.Lerp(new Color(0.14f, 0.13f, 0.14f), ToColor(palette.Ground), 0.45f) : new Color(0.14f, 0.13f, 0.14f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.05f, 0.07f, 0.11f);
-            RenderSettings.fogStartDistance = 90f;
-            RenderSettings.fogEndDistance = 220f;
+            RenderSettings.fogColor = palette != null ? ToColor(palette.Fog) : new Color(0.05f, 0.07f, 0.11f);
+            RenderSettings.fogStartDistance = 86f;
+            RenderSettings.fogEndDistance = 215f;
             RenderSettings.skybox = null;
 
             // Decoração AAA (árvores, cordilheiras de basalto tn_rts_cliff_ridge, afloramentos tn_rts_boulder_cluster e cristais)
@@ -229,9 +350,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var crystal = Resources.Load<GameObject>("Models/Props/CrystalCluster");
             var cliffPrefab = Resources.Load<GameObject>(TnRtsCliffRidgePath);
             var boulderPrefab = Resources.Load<GameObject>(TnRtsBoulderClusterPath);
-            var rockMat = SquadVisualKit.Lit(new Color(0.24f, 0.23f, 0.27f), 0.05f, 0.18f);
+            Color rockCol = palette != null ? ToColor(palette.Rock) : new Color(0.24f, 0.23f, 0.27f);
+            var rockMat = SquadVisualKit.Lit(rockCol, 0.05f, 0.18f);
             int k = 0;
-            foreach (var d in Session.Map.Decor)
+            foreach (var d in ActiveMap.Decor)
             {
                 GameObject go;
                 if (d.Kind == "tree" && tree != null)
@@ -280,6 +402,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _decor.Add((go, Sim.Grid.TileX(d.Pos.X), Sim.Grid.TileZ(d.Pos.Z)));
             }
 
+            // Relés Táticos 3D (reutilizando modelos/cristais existentes) + telegraph de Perigo de Bioma
+            BuildRelayVisuals();
+            BuildBiomeHazardTelegraphVisual();
+
             _fog = new SquadFogAndMinimap(Sim, Human, custom != null && custom.isReadable ? custom : _groundTex, _world);
             var markerPrefab = Resources.Load<GameObject>(TnRtsCommandMarkerPath);
             if (markerPrefab != null)
@@ -297,16 +423,156 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _rallyMarker.SetActive(false);
         }
 
+        private void BuildRelayVisuals()
+        {
+            _relayVisuals.Clear();
+            if (Sim == null || Sim.Relays == null || Sim.Relays.Count == 0) return;
+            var pillarPrefab = Resources.Load<GameObject>(TnRtsAscensionPillarPath);
+            var crystalPrefab = Resources.Load<GameObject>("Models/Props/CrystalCluster");
+            for (int i = 0; i < Sim.Relays.Count; i++)
+            {
+                var r = Sim.Relays[i];
+                var root = new GameObject($"ControlRelay_{r.Id}");
+                root.transform.SetParent(_world, false);
+                root.transform.position = ToWorld(r.Pos);
+
+                Color neutralCol = new Color(1f, 0.82f, 0.28f, 1f);
+                var pillarMat = new Material(SquadVisualKit.Lit(neutralCol, 0.25f, 0.85f, neutralCol * 1.4f)) { name = $"RelayPillar_{r.Id}" };
+                GameObject pillarGo;
+                if (pillarPrefab != null)
+                {
+                    pillarGo = Instantiate(pillarPrefab, root.transform);
+                    pillarGo.name = "RelayPillar";
+                    foreach (var col in pillarGo.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                    SquadVisualKit.FitToHeight(pillarGo.transform, 4.2f);
+                }
+                else if (crystalPrefab != null)
+                {
+                    pillarGo = Instantiate(crystalPrefab, root.transform);
+                    pillarGo.name = "RelayCrystal";
+                    foreach (var col in pillarGo.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                    SquadVisualKit.FitToHeight(pillarGo.transform, 3.6f);
+                }
+                else
+                {
+                    pillarGo = SquadVisualKit.CreateFallbackMeshObject("RelayCore", root.transform, Vector3.zero, new Vector3(1.1f, 3.8f, 1.1f), pillarMat);
+                }
+
+                var renderers = pillarGo.GetComponentsInChildren<MeshRenderer>(true);
+                for (int ri = 0; ri < renderers.Length; ri++)
+                {
+                    if (renderers[ri] == null) continue;
+                    int slots = Math.Max(1, renderers[ri].sharedMaterials != null ? renderers[ri].sharedMaterials.Length : 1);
+                    var mats = new Material[slots];
+                    for (int si = 0; si < slots; si++) mats[si] = pillarMat;
+                    renderers[ri].sharedMaterials = mats;
+                }
+
+                float diameter = Mathf.Max(4f, r.CaptureRadius * 2f);
+                var ringMat = SquadVisualKit.CreateOwnedTransparent(new Color(neutralCol.r, neutralCol.g, neutralCol.b, 0.65f), SquadVisualKit.RingTexture, true, 12);
+                var ringGo = SquadVisualKit.GroundQuad("CaptureZoneRing", root.transform, diameter, ringMat, 0.045f);
+                var progMat = SquadVisualKit.CreateOwnedTransparent(new Color(neutralCol.r, neutralCol.g, neutralCol.b, 0.90f), SquadVisualKit.RingTexture, true, 13);
+                var progGo = SquadVisualKit.GroundQuad("CaptureProgressRing", root.transform, 1f, progMat, 0.055f);
+                progGo.transform.localScale = new Vector3(2f, 2f, 1f);
+
+                SetLayerRecursive(root, WorldLayer);
+                _relayVisuals.Add(new RelayVisual
+                {
+                    RelayId = r.Id,
+                    Root = root,
+                    PillarRenderers = renderers,
+                    RingRenderer = ringGo.GetComponent<MeshRenderer>(),
+                    ProgressRenderer = progGo.GetComponent<MeshRenderer>(),
+                    ProgressTransform = progGo.transform,
+                    PillarMat = pillarMat,
+                    RingMat = ringMat,
+                    ProgressMat = progMat
+                });
+            }
+        }
+
+        private void BuildBiomeHazardTelegraphVisual()
+        {
+            _hazardTelegraphMat = SquadVisualKit.CreateOwnedTransparent(new Color(1f, 0.42f, 0.16f, 0.85f), SquadVisualKit.RingTexture, true, 16);
+            _hazardTelegraphGo = SquadVisualKit.GroundQuad("BiomeHazardTelegraph", _fxRoot, 1f, _hazardTelegraphMat, 0.075f);
+            SetLayerRecursive(_hazardTelegraphGo, WorldLayer);
+            _hazardTelegraphGo.SetActive(false);
+            _hazardTelegraphRenderer = _hazardTelegraphGo.GetComponent<MeshRenderer>();
+        }
+
+        private void SyncRelayVisuals(float dt)
+        {
+            if (Sim == null || Sim.Relays == null) return;
+            for (int i = 0; i < _relayVisuals.Count; i++)
+            {
+                var rv = _relayVisuals[i];
+                SquadControlRelay relay = null;
+                for (int ri = 0; ri < Sim.Relays.Count; ri++)
+                {
+                    if (Sim.Relays[ri].Id == rv.RelayId) { relay = Sim.Relays[ri]; break; }
+                }
+                if (relay == null || rv.Root == null) continue;
+
+                Color targetCol;
+                if (relay.Contested) targetCol = new Color(1f, 0.86f, 0.25f, 1f);
+                else if (relay.Owner == Human) targetCol = new Color(0.28f, 1f, 0.72f, 1f);
+                else if (relay.Owner != SquadFaction.Neutral) targetCol = new Color(1f, 0.24f, 0.36f, 1f);
+                else if (relay.CapturingFaction == Human) targetCol = Color.Lerp(new Color(1f, 0.82f, 0.28f, 1f), new Color(0.28f, 1f, 0.72f, 1f), relay.CaptureProgress01);
+                else if (relay.CapturingFaction != SquadFaction.Neutral) targetCol = Color.Lerp(new Color(1f, 0.82f, 0.28f, 1f), new Color(1f, 0.24f, 0.36f, 1f), relay.CaptureProgress01);
+                else targetCol = new Color(1f, 0.82f, 0.28f, 1f);
+
+                rv.PillarMat.SetColor("_BaseColor", targetCol);
+                if (rv.PillarMat.HasProperty("_EmissionColor"))
+                    rv.PillarMat.SetColor("_EmissionColor", targetCol * (relay.Contested ? 2.4f : 1.5f));
+                rv.RingMat.SetColor("_BaseColor", new Color(targetCol.r, targetCol.g, targetCol.b, relay.Contested ? 0.90f : 0.62f));
+                rv.ProgressMat.SetColor("_BaseColor", new Color(targetCol.r, targetCol.g, targetCol.b, 0.92f));
+
+                float progDiameter = Mathf.Lerp(2.4f, Mathf.Max(4f, relay.CaptureRadius * 2f), Mathf.Clamp01(relay.CaptureProgress01));
+                float pulse = relay.Contested ? (1f + 0.08f * Mathf.Sin(Time.unscaledTime * 10f)) : 1f;
+                rv.ProgressTransform.localScale = new Vector3(progDiameter * pulse, progDiameter * pulse, 1f);
+            }
+        }
+
+        private void SyncBiomeHazardVisual(float dt)
+        {
+            if (_hazardTelegraphGo == null || Sim == null) return;
+            bool active = Sim.BiomeHazardTelegraphActive && Sim.ActiveHazardKind != SquadBiomeHazardKind.None;
+            if (_hazardTelegraphGo.activeSelf != active) _hazardTelegraphGo.SetActive(active);
+            if (!active) return;
+
+            _hazardTelegraphGo.transform.position = new Vector3(Sim.BiomeHazardTelegraphPos.X, 0.075f, Sim.BiomeHazardTelegraphPos.Z);
+            float t = Sim.BiomeHazardTelegraphTotal > 0.01f
+                ? 1f - Mathf.Clamp01(Sim.BiomeHazardTelegraphRemaining / Sim.BiomeHazardTelegraphTotal)
+                : 0.5f;
+            float size = Mathf.Max(3f, Sim.ActiveHazardRadius * 2f) * Mathf.Lerp(0.85f, 1.08f, t);
+            _hazardTelegraphGo.transform.localScale = new Vector3(size, size, 1f);
+            Color hc = HazardColor(Sim.ActiveHazardKind);
+            float alpha = 0.55f + 0.40f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 9f));
+            ApplyFxAlpha(_hazardTelegraphRenderer, hc, alpha);
+        }
+
+        private static Color HazardColor(SquadBiomeHazardKind kind)
+        {
+            switch (kind)
+            {
+                case SquadBiomeHazardKind.MagmaPulse: return new Color(1f, 0.36f, 0.12f, 1f);
+                case SquadBiomeHazardKind.IonicTide: return new Color(0.28f, 0.90f, 1f, 1f);
+                case SquadBiomeHazardKind.SporeStorm: return new Color(0.42f, 0.96f, 0.36f, 1f);
+                case SquadBiomeHazardKind.AetherFissure: return new Color(0.82f, 0.46f, 1f, 1f);
+                default: return new Color(1f, 0.65f, 0.25f, 1f);
+            }
+        }
+
         private void SpawnRtsLaneFlagstones()
         {
             var lanePrefab = Resources.Load<GameObject>(TnRtsLaneTilePath);
-            if (lanePrefab == null || Session == null || Session.Map == null) return;
+            if (lanePrefab == null || ActiveMap == null) return;
 
             var laneRoot = new GameObject("RtsLaneFlagstones").transform;
             laneRoot.SetParent(_world, false);
-            float world = Session.Map.WorldSize;
-            var a = Session.Map.ExpeditionStart;
-            var b = Session.Map.VoidStart;
+            float world = ActiveMap.WorldSize;
+            var a = ActiveMap.ExpeditionStart;
+            var b = ActiveMap.VoidStart;
             var waypoints = new[]
             {
                 new Vector3(a.X, 0f, a.Z),
@@ -337,7 +603,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 return custom;
             }
             ownsTexture = true;
-            return SquadVisualKit.BuildGroundTexture(Sim, Session.Map, 1024);
+            return SquadVisualKit.BuildGroundTexture(Sim, ActiveMap, 1024);
         }
 
         private SquadEntityView EnsureView(SquadEntity e)
@@ -354,17 +620,107 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void Update()
         {
-            if (Session == null) return;
+            if (Sim == null) return;
             float dt = Mathf.Min(0.1f, Time.unscaledDeltaTime);
-            Session.Paused = AnyModalOpen || _ended;
-            Session.Advance(dt);
-            foreach (var ev in Session.FrameEvents) HandleEvent(ev);
+            bool paused = AnyModalOpen || _ended;
+            if (_simOverride != null)
+            {
+                _frameEventsOverride.Clear();
+                if (!paused)
+                {
+                    _simAccumulator += dt;
+                    int guard = 0;
+                    while (_simAccumulator >= SquadBattleSim.FixedStep && guard++ < 12)
+                    {
+                        _simAccumulator -= SquadBattleSim.FixedStep;
+                        _simOverride.Tick(SquadBattleSim.FixedStep);
+                        _aiOverride?.Tick(SquadBattleSim.FixedStep);
+                        _frameEventsOverride.AddRange(_simOverride.Events);
+                        _simOverride.Events.Clear();
+                        _aiOverride?.OnEventsCleared();
+                    }
+                    ActiveSelection.Prune(_simOverride);
+                }
+            }
+            else if (Session != null)
+            {
+                Session.Paused = paused;
+                Session.Advance(dt);
+            }
+            foreach (var ev in ActiveFrameEvents) HandleEvent(ev);
+            if (Sim.TacticalEvents.Count > 0)
+            {
+                for (int i = 0; i < Sim.TacticalEvents.Count; i++)
+                    HandleTacticalEvent(Sim.TacticalEvents[i]);
+                Sim.TacticalEvents.Clear();
+            }
             SyncViews(dt);
+            SyncRelayVisuals(dt);
+            SyncBiomeHazardVisual(dt);
             TickFx(dt);
             if (!_ended) TickInput(dt);
             _cam.Tick(dt, _hud.IsPointerOverHud(MousePos()), !AnyModalOpen);
             RefreshHud(dt);
             _conquestModalWasOpen = _conquestModal != null && _conquestModal.IsOpen;
+        }
+
+        private void HandleTacticalEvent(SquadTacticalEvent ev)
+        {
+            var at = ToWorld(ev.Point);
+            switch (ev.Type)
+            {
+                case SquadTacticalEventType.RelayCaptured:
+                {
+                    Color col = ev.Faction == Human ? new Color(0.28f, 1f, 0.72f) : new Color(1f, 0.24f, 0.36f);
+                    SpawnPillar(at, col);
+                    SpawnRing(at, col, Mathf.Max(6f, ev.Radius * 1.4f), 0.9f);
+                    _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z));
+                    _lastAlertPos = at;
+                    if (!string.IsNullOrEmpty(ev.Text)) _hud?.PushAlert(ev.Text, col);
+                    break;
+                }
+                case SquadTacticalEventType.RelayNeutralized:
+                {
+                    Color col = new Color(1f, 0.84f, 0.30f);
+                    SpawnRing(at, col, Mathf.Max(5f, ev.Radius), 0.75f);
+                    _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z));
+                    if (!string.IsNullOrEmpty(ev.Text)) _hud?.PushAlert(ev.Text, col);
+                    break;
+                }
+                case SquadTacticalEventType.OrbitalStrikeTelegraph:
+                {
+                    Color col = ev.Faction == Human ? new Color(0.35f, 0.96f, 1f) : new Color(1f, 0.32f, 0.42f);
+                    SpawnRing(at, col, Mathf.Max(6f, ev.Radius * 2f), SquadBattleSim.OrbitalStrikeTelegraphSeconds);
+                    SpawnPillar(at, col);
+                    _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z));
+                    _lastAlertPos = at;
+                    _hud?.PushAlert(ev.Faction == Human ? "[ORBITAL] Feixe travado! Impacto em 1.8s." : "[ALERTA] Ataque orbital inimigo detectado!", col);
+                    break;
+                }
+                case SquadTacticalEventType.OrbitalStrikeImpact:
+                {
+                    Color col = ev.Faction == Human ? new Color(0.45f, 0.96f, 1f) : new Color(1f, 0.30f, 0.28f);
+                    SpawnPillar(at, Color.white);
+                    SpawnRing(at, col, Mathf.Max(10f, ev.Radius * 2.4f), 1.0f);
+                    SpawnBurst(at + Vector3.up * 2.5f, col, Mathf.Max(8f, ev.Radius * 1.4f), 0.95f);
+                    break;
+                }
+                case SquadTacticalEventType.BiomeHazardTelegraph:
+                {
+                    Color hc = HazardColor(ev.HazardKind);
+                    _fog?.Ping(new Vector2(ev.Point.X, ev.Point.Z));
+                    if (!string.IsNullOrEmpty(ev.Text)) _hud?.PushAlert(ev.Text, hc);
+                    break;
+                }
+                case SquadTacticalEventType.BiomeHazardStrike:
+                {
+                    Color hc = HazardColor(ev.HazardKind);
+                    SpawnPillar(at, hc);
+                    SpawnRing(at, hc, Mathf.Max(7f, ev.Radius * 2.1f), 0.85f);
+                    SpawnBurst(at + Vector3.up * 1.8f, hc, Mathf.Max(5f, ev.Radius * 1.1f), 0.75f);
+                    break;
+                }
+            }
         }
 
         private void SyncViews(float dt)
@@ -385,7 +741,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     bool live = e.Faction == Human || Sim.IsTileVisible(Human, Sim.Grid.TileX(e.Pos.X), Sim.Grid.TileZ(e.Pos.Z));
                     v.SetMemoryTint(visible && !live);
                 }
-                v.SetSelected(Session.Selection.Selected.Contains(e.Id));
+                v.SetSelected(ActiveSelection.Selected.Contains(e.Id));
                 v.Sync(e, dt, false);
             }
             for (int i = _dying.Count - 1; i >= 0; i--)
@@ -675,6 +1031,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 : p.WaveConfig.FocusLane == SquadLaneId.Top ? "Topo"
                 : p.WaveConfig.FocusLane == SquadLaneId.Bot ? "Baixo" : "Meio";
             _hud.SetWaveStatus(p.WaveConfig.AutoWavesEnabled, p.WaveConfig.WavesDispatched + 1, p.WaveConfig.WaveTimer, laneStr);
+            _hud.SetTacticalStatus(Sim, Human, ActiveSelection, IsAttackMoveModeActive, IsOrbitalStrikeModeActive);
             if (_terraNovaHud != null) _terraNovaHud.Refresh(Sim, Human, _heroFreeMoveEnabled, dt);
 
             // Barras de vida flutuantes
@@ -683,7 +1040,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             foreach (var e in Sim.Entities)
             {
                 if (e.IsResource || !e.Alive) continue;
-                bool sel = Session.Selection.Selected.Contains(e.Id);
+                bool sel = ActiveSelection.Selected.Contains(e.Id);
                 if (!showAll && !sel && e.Hp >= e.MaxHp - 0.5f && !e.IsHero && !(e.IsBuilding && e.UnderConstruction)) continue;
                 if (!Sim.IsVisibleTo(Human, e) || !_views.TryGetValue(e.Id, out var v)) continue;
                 var sp = _cam.Cam.WorldToScreenPoint(v.TopPosition);
@@ -696,10 +1053,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _hud.EndBars();
 
             _panelTimer -= dt;
-            if (_panelTimer <= 0f || _lastSelectionVersion != Session.Selection.Version)
+            if (_panelTimer <= 0f || _lastSelectionVersion != ActiveSelection.Version)
             {
                 _panelTimer = 0.12f;
-                _lastSelectionVersion = Session.Selection.Version;
+                _lastSelectionVersion = ActiveSelection.Version;
                 RefreshSelectionPanel();
                 _hud.SetCommands(BuildCommands());
                 RefreshHeroCards();
@@ -708,12 +1065,17 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _fogTimer -= dt;
             if (_fogTimer <= 0f) { _fogTimer = 0.08f; _fog.UpdateFog(0.08f); }
             _miniTimer -= dt;
-            if (_miniTimer <= 0f) { _miniTimer = 0.2f; _fog.UpdateMinimap(_cam, Session.Selection.Selected); }
+            if (_miniTimer <= 0f)
+            {
+                _miniTimer = 0.2f;
+                _fog.UpdateMinimap(_cam, ActiveSelection.Selected);
+                _hud.SetMinimapRelays(Sim.Relays, ActiveMap.WorldSize, Human);
+            }
         }
 
         private void RefreshRallyMarker()
         {
-            var prim = Session.Selection.Primary(Sim, _subgroup);
+            var prim = ActiveSelection.Primary(Sim, _subgroup);
             bool show = prim != null && prim.IsBuilding && prim.Faction == Human && prim.HasRally && prim.Building.Trains.Length > 0;
             _rallyMarker.SetActive(show);
             if (show) _rallyMarker.transform.position = ToWorld(prim.RallyPoint);
@@ -722,7 +1084,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private void RefreshHeroCards()
         {
             var cards = new List<SquadHeroCardData>();
-            foreach (var id in Session.HeroIds)
+            foreach (var id in ActiveHeroIds)
             {
                 var h = Sim.Get(id);
                 if (h == null) continue;
@@ -733,7 +1095,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     EntityId = id, Name = h.NamePt, Level = lvl, Hp01 = h.Hp01, Mp01 = h.MaxMana > 0 ? h.Mana / h.MaxMana : 0f,
                     Xp01 = next > cur ? (h.Xp - cur) / (float)(next - cur) : 1f, Dead = h.HeroDead, ReviveSeconds = h.ReviveTimer,
-                    Selected = Session.Selection.Selected.Contains(id),
+                    Selected = ActiveSelection.Selected.Contains(id),
                 });
             }
             _hud.SetHeroCards(cards);
@@ -758,7 +1120,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void RefreshSelectionPanel()
         {
-            var sel = Session.Selection;
+            var sel = ActiveSelection;
             var ids = new List<int>();
             foreach (var id in sel.Selected) if (Sim.GetAlive(id) != null) ids.Add(id);
             if (ids.Count == 0) { _hud.ShowNothing(); return; }
@@ -820,38 +1182,60 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 en.MaxMana > 0 ? en.Mana / en.MaxMana : -1f, xp01, stats, en.Faction == Human ? queue : null);
         }
 
-        // ── Fim de jogo ─────────────────────────────────────────────
+        // ── Fim de jogo (Vitória / Derrota RTS com SquadMatchReport) ─
 
         private void ShowEndScreen(bool victory)
         {
             if (_ended) return;
             _ended = true;
             if (_conquestModal != null && _conquestModal.IsOpen) _conquestModal.Close();
-            Sim.ComputeRewards(Human, out int metals, out int minerals, out int organic);
-            var p = Sim.Player(Human);
-            int maxLvl = 1; foreach (var id in Session.HeroIds) { var h = Sim.Get(id); if (h != null) maxLvl = Mathf.Max(maxLvl, h.Level); }
-            int camps = 0; foreach (var c in Sim.Camps) if (c.Cleared) camps++;
-            int s = Mathf.FloorToInt(Sim.Time);
-            string pName = string.IsNullOrEmpty(Sim.TargetPlanetName) ? "Fenda de Aurora" : Sim.TargetPlanetName;
-            string headline = Sim.IsTerraNovaMode
+
+            var report = Sim.BuildMatchReport(Human);
+            int metals = report.RewardMetals;
+            int minerals = report.RewardMinerals;
+            int organic = report.RewardOrganic;
+            int s = Mathf.FloorToInt(report.DurationSeconds);
+            string pName = !string.IsNullOrEmpty(report.PlanetNamePt)
+                ? report.PlanetNamePt
+                : (string.IsNullOrEmpty(Sim.TargetPlanetName) ? "Fenda de Aurora" : Sim.TargetPlanetName);
+
+            string headline = _isSiegeDefense
+                ? (victory
+                    ? $"CERCO ARCONDE EXPULSO EM {pName.ToUpperInvariant()}! Tributos restaurados para 100%."
+                    : $"As forças Arcondes mantêm o cerco em {pName}. Reorganize sua defesa e tente novamente.")
+                : Sim.IsTerraNovaMode
                 ? (victory ? "TERRA NOVA CONQUISTADA! A Base Inimiga foi destruída — Renda Passiva de Minerais & Matéria Orgânica por hora ATIVADA!" : "A Base ANU caiu em Terra Nova. Reorganize seus Robôs Mineradores, Soldados e Heróis!")
                 : Sim.IsPlanetaryConquestMode
                 ? (victory ? $"A Cidadela Arconde de {pName} foi destruída! Modo Base & Coletores Warcraft LIBERADOS!" : $"A Cidadela ANU caiu em {pName}. Reorganize suas 22 Classes, Monstros e Naves!")
                 : (victory ? "O Império Arconde foi expulso da Fenda de Aurora!" : "O Bastião ANU caiu na Fenda de Aurora.");
-            string passiveNote = (Sim.IsTerraNovaMode && victory)
+
+            string passiveNote = (Sim.IsTerraNovaMode && victory && !_isSiegeDefense)
                 ? "\n<color=#52f295>✦ Renda Passiva Permanente Desbloqueada:</color>  +120 Minerais/hora  ·  +80 Matéria Orgânica/hora enquanto joga!"
                 : "";
+
             string body = headline +
-                "\n\nDuração: " + (s / 60) + " min " + (s % 60) + " s" +
-                "\nInimigos derrotados: " + p.Kills + "   Perdas: " + p.Losses +
-                "\nMinerais coletados: " + p.MineralsGathered + "   Matéria Orgânica: " + p.OrganicGathered + "   Metais: " + p.MetalsGathered +
-                "\nAcampamentos limpos: " + camps + "   Maior nível de campeão: " + maxLvl +
-                "\n\n<color=#ffd77a>Espólios para sua Base Planetária:</color>  +" + metals + " Metais   +" + minerals + " Minerais   +" + organic + " Matéria Orgânica" +
+                $"\n\nDuração: {s / 60} min {s % 60:00} s" +
+                $"\nTropas treinadas: {report.TroopsTrained}   Inimigos derrotados: {report.Kills}   Perdas: {report.Losses}" +
+                $"\nCreeps eliminados: {report.CreepsKilled}   Generais Arcondes: {report.GeneralsDefeated}" +
+                $"\nRelés capturados: {report.RelaysCaptured}   Relés mantidos no fim: {report.RelaysHeldAtEnd}" +
+                $"\n\n<color=#ffd77a>Recompensas:</color>  +{report.RewardSovereigns} SOB   +{metals} Metais   +{minerals} Minerais   +{organic} Orgânicos   +{report.RewardCrystalDust} Pó" +
                 passiveNote;
-            string cta = Sim.IsPlanetaryConquestMode && victory ? "✦ CONQUISTA CONCLUÍDA — ENTRAR NA COLÔNIA" : "Voltar à Campanha";
-            string modalTitle = (Sim.IsTerraNovaMode && victory) ? "✦ TERRA NOVA CONQUISTADA!" : (victory ? "CONQUISTA VITORIOSA" : "DERROTA");
-            _hud.ShowModal(modalTitle, body,
-                (cta, () => SquadBattleLauncher.Exit(true, metals, minerals, organic, victory)));
+
+            string modalTitle = _isSiegeDefense
+                ? (victory ? "COLÔNIA DEFENDIDA" : "CERCO ATIVO")
+                : (victory ? "VITÓRIA RTS" : "DERROTA RTS");
+
+            if (victory && Sim.IsPlanetaryConquestMode && !_isSiegeDefense)
+            {
+                _hud.ShowModal(modalTitle, body,
+                    ("FUNDAR BASE", () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: true)),
+                    ("VOLTAR AO MAPA ESTELAR", () => SquadBattleLauncher.Exit(true, metals, minerals, organic, true, report, autoFoundBase: false)));
+            }
+            else
+            {
+                _hud.ShowModal(modalTitle, body,
+                    ("VOLTAR AO MAPA ESTELAR", () => SquadBattleLauncher.Exit(true, metals, minerals, organic, victory, report)));
+            }
         }
 
         private void BindTerraNovaOverlay()
@@ -862,7 +1246,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 Sim.TerraNovaTutorial.OnStepChanged += next =>
                 {
                     if (next == TerraNovaTutorialStep.Completed)
-                        _hud.PushAlert("⚔ TUTORIAL CONCLUÍDO! Batalha RTS ao vivo — destrua a Base Inimiga!", new Color(0.45f, 1f, 0.65f));
+                        _hud.PushAlert("[RTS] TUTORIAL CONCLUÍDO! Batalha RTS ao vivo — destrua a Base Inimiga!", new Color(0.45f, 1f, 0.65f));
                     else
                         _hud.PushAlert("✦ " + Sim.TerraNovaTutorial.StepTitle, new Color(1f, 0.88f, 0.45f));
                 };
@@ -907,7 +1291,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             };
             _terraNovaHud.OnTroopsFollowHero = () =>
             {
-                int leadId = Session.HeroIds.Count > 0 ? Session.HeroIds[0] : 0;
+                int leadId = ActiveHeroIds.Count > 0 ? ActiveHeroIds[0] : 0;
                 Sim.CommandBaseTroopsFollowHero(Human, leadId);
                 var h = Sim.GetAlive(leadId);
                 if (h != null) SpawnOrderMarker(ToWorld(h.Pos), new Color(0.88f, 0.65f, 1f));
@@ -915,7 +1299,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _terraNovaHud.OnToggleHeroFreeMove = () =>
             {
                 _heroFreeMoveEnabled = !_heroFreeMoveEnabled;
-                _hud.PushAlert(_heroFreeMoveEnabled ? "🎮 Movimento Livre do Esquadrão de Heróis (WASD) ATIVADO!" : "Modo Clássico RTS para Heróis ativado.", new Color(0.55f, 1f, 0.78f));
+                _hud.PushAlert(_heroFreeMoveEnabled ? "[WASD] Movimento Livre do Esquadrão de Heróis ATIVADO!" : "Modo Clássico RTS para Heróis ativado.", new Color(0.55f, 1f, 0.78f));
             };
             _terraNovaHud.OnFreePlaceBuilding = buildingId =>
             {
@@ -945,11 +1329,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             _hud.ShowModal("CONTROLES — CONQUISTA PLANETÁRIA",
                 "[U] Upgrades da Base (Nv.1→5)   •   [T] 22 Classes & 13 Heróis Únicos\n" +
-                "[Y] Monstros, Naves Aéreas & Coletores   •   [G] Base Arconde & 6 Generais\n" +
+                "[Y] Monstros, Naves Aéreas & Coletores   •   [G] Base Arconde & Generais\n" +
+                "[O] Ataque Orbital (clique no chão/minimapa)   •   [A] Atacar-Mover\n" +
                 "Arrastar: caixa de seleção   •   Botão direito: mover/atacar/coletar\n" +
-                "A: atacar-mover   S: parar   H: segurar posição   P: patrulhar   M: mover\n" +
+                "S: parar   H: segurar posição   P: patrulhar   M: mover\n" +
                 "Campeões: F1 / F2 / F3 (2x centraliza)   Q W E R: habilidades\n" +
-                "Ctrl+1..9 grava grupo, 1..9 chama   •   Alt: mostrar todas barras de vida\n" +
+                "Ctrl+1..4 salva grupo (1..4 seleciona)   •   Alt: todas barras de vida\n" +
                 "Esc: fechar modal / pausa   •   F11: ajuda",
                 ("Voltar", OpenPauseMenuFromHelp));
         }

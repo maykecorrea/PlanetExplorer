@@ -205,6 +205,87 @@ export const OFFICIAL_CHECKPOINT_DISCS = [
     posZ: 0,
     activationRadius: 8.0,
   },
+  {
+    discId: 'disc_11_ferrum_ix_refinery',
+    discName: 'Disco de Checkpoint — Ferrum-IX · Refinaria Central',
+    planetId: 'planet_ferrum',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 6.0,
+  },
+  {
+    discId: 'disc_12_no_zero_metronome',
+    discName: 'Disco de Checkpoint — Nó-Zero · Torre do Metrônomo',
+    planetId: 'planet_cristal',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 6.0,
+  },
+  {
+    discId: 'disc_13_miragem_cloister',
+    discName: 'Disco de Checkpoint — Miragem de Vidro · Claustro do Xadrez',
+    planetId: 'planet_duna',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 6.0,
+  },
+  {
+    discId: 'disc_14_selva_vyr_spores',
+    discName: 'Disco de Checkpoint — Selva de Vyr · Pântano de Esporos',
+    planetId: 'planet_vyr',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 6.0,
+  },
+  {
+    discId: 'disc_15_fenda_destrocos_hub',
+    discName: 'Disco de Checkpoint — Fenda dos Destroços · Cemitério de Cascos',
+    planetId: 'planet_fenda',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 6.0,
+  },
+  {
+    discId: 'disc_16_eclipse_sanctuary',
+    discName: 'Disco de Checkpoint — Santuário do Eclipse · Altar da Penumbra',
+    planetId: 'planet_eclipse',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 6.0,
+  },
+  {
+    discId: 'disc_17_mar_nevoa_convoy',
+    discName: 'Disco de Checkpoint — Mar de Névoa Ômega · Proa da Maré-Sem-Mapa',
+    planetId: 'planet_mar_nevoa',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 6.0,
+  },
+  {
+    discId: 'disc_18_coracao_anu_throne',
+    discName: 'Disco de Checkpoint — Coração Estilhaçado de ANU · Trono da Convergência',
+    planetId: 'planet_anu_core',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 8.0,
+  },
+  {
+    discId: 'disc_19_porto_livre_anu',
+    discName: 'Disco de Checkpoint — Porto Livre de ANU · Memorial Aberto',
+    planetId: 'planet_porto_livre',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 8.0,
+  },
 ];
 
 // =============================================================================
@@ -220,6 +301,9 @@ export function createCompleteGameDatabase(initialVault = null) {
     playerWeaponsAndCrystals: initialVault?.playerWeaponsAndCrystals || {}, // accountId -> Star Dust, 22 Class Weapons Tier 1-5, Legendary Inheritances
     cosmic4LayersAndPlanets: initialVault?.cosmic4LayersAndPlanets || {}, // accountId -> 4 Layers, 11 Planets, Quests, 9 Legendary Unlocks
     storyAndPlanetaryBase: initialVault?.storyAndPlanetaryBase || {}, // accountId -> Story Chronicles, Puzzles, Base Buildings, Pet
+    playerPlanetConquests: initialVault?.playerPlanetConquests || {}, // accountId -> { [planetId]: record }
+    playerCosmicActs: initialVault?.playerCosmicActs || {},           // accountId -> { [actId]: record }
+    playerSpaceBounties: initialVault?.playerSpaceBounties || {},     // accountId -> { [bountyId]: record }
     securityAuditLog: initialVault?.securityAuditLog || [],
   };
 
@@ -666,6 +750,131 @@ export function createCompleteGameDatabase(initialVault = null) {
         cosmic4LayersAndPlanets: db.cosmic4LayersAndPlanets[accountId] || null,
         storyAndPlanetaryBase: db.storyAndPlanetaryBase[accountId] || null,
       };
+    },
+
+    upsertStoryAndPlanetaryBase(accountId, patch = {}) {
+      if (!accountId) return { ok: false, error: 'accountId obrigatório.' };
+      const prev = db.storyAndPlanetaryBase[accountId] || {
+        currentChapterIndex: 0,
+        completedChapterIds: [],
+        swordFragmentsCollected: 0,
+        recruitedLegendaryIds: [],
+        solvedPuzzles: [],
+        baseBuildings: {},
+        updatedAtUtc: new Date().toISOString(),
+      };
+      const next = { ...prev, ...patch, updatedAtUtc: new Date().toISOString() };
+      db.storyAndPlanetaryBase[accountId] = next;
+      return { ok: true, storyAndPlanetaryBase: next };
+    },
+
+    upsertCosmic4LayersAndPlanets(accountId, patch = {}) {
+      if (!accountId) return { ok: false, error: 'accountId obrigatório.' };
+      const prev = db.cosmic4LayersAndPlanets[accountId] || {
+        activeLayer: 1,
+        visitedPlanetIds: [],
+        completedSecondaryQuestIds: [],
+        completedHiddenMissionIds: [],
+        unlockedLegendaryHeroIds: [],
+        completedCosmicActIds: [],
+        updatedAtUtc: new Date().toISOString(),
+      };
+      const next = { ...prev, ...patch, updatedAtUtc: new Date().toISOString() };
+      db.cosmic4LayersAndPlanets[accountId] = next;
+      return { ok: true, cosmic4LayersAndPlanets: next };
+    },
+
+    listPlanetConquests(accountId) {
+      if (!accountId) return [];
+      return Object.values(db.playerPlanetConquests[accountId] || {});
+    },
+
+    getPlanetConquest(accountId, planetId) {
+      if (!accountId || !planetId) return null;
+      return db.playerPlanetConquests[accountId]?.[String(planetId)] || null;
+    },
+
+    upsertPlanetConquest(accountId, planetId, patch = {}) {
+      if (!accountId || !planetId) return { ok: false, error: 'accountId e planetId obrigatórios.' };
+      const key = String(planetId);
+      if (!db.playerPlanetConquests[accountId]) db.playerPlanetConquests[accountId] = {};
+      const prev = db.playerPlanetConquests[accountId][key] || {
+        accountId,
+        planetId: key,
+        stage: 0,
+        orbitCleared: false,
+        groundBattleWon: false,
+        colonyLevel: 1,
+        siegeActive: false,
+      };
+      const next = { ...prev, ...patch, accountId, planetId: key, updatedAtUtc: new Date().toISOString() };
+      db.playerPlanetConquests[accountId][key] = next;
+      return { ok: true, record: next };
+    },
+
+    deletePlanetConquest(accountId, planetId) {
+      if (!accountId || !planetId) return { ok: false, error: 'accountId e planetId obrigatórios.' };
+      const map = db.playerPlanetConquests[accountId];
+      if (!map || !map[String(planetId)]) return { ok: false, error: 'Registro não encontrado.' };
+      delete map[String(planetId)];
+      return { ok: true };
+    },
+
+    listCosmicActs(accountId) {
+      if (!accountId) return [];
+      return Object.values(db.playerCosmicActs[accountId] || {});
+    },
+
+    getCosmicAct(accountId, actId) {
+      if (!accountId || !actId) return null;
+      return db.playerCosmicActs[accountId]?.[String(actId)] || null;
+    },
+
+    upsertCosmicAct(accountId, actId, patch = {}) {
+      if (!accountId || !actId) return { ok: false, error: 'accountId e actId obrigatórios.' };
+      const key = String(actId);
+      if (!db.playerCosmicActs[accountId]) db.playerCosmicActs[accountId] = {};
+      const prev = db.playerCosmicActs[accountId][key] || {
+        accountId,
+        actId: key,
+        clearsCount: 0,
+      };
+      const next = { ...prev, ...patch, accountId, actId: key, updatedAtUtc: new Date().toISOString() };
+      db.playerCosmicActs[accountId][key] = next;
+      return { ok: true, record: next };
+    },
+
+    listSpaceBounties(accountId) {
+      if (!accountId) return [];
+      return Object.values(db.playerSpaceBounties[accountId] || {});
+    },
+
+    getSpaceBounty(accountId, bountyId) {
+      if (!accountId || !bountyId) return null;
+      return db.playerSpaceBounties[accountId]?.[String(bountyId)] || null;
+    },
+
+    upsertSpaceBounty(accountId, bountyId, patch = {}) {
+      if (!accountId || !bountyId) return { ok: false, error: 'accountId e bountyId obrigatórios.' };
+      const key = String(bountyId);
+      if (!db.playerSpaceBounties[accountId]) db.playerSpaceBounties[accountId] = {};
+      const prev = db.playerSpaceBounties[accountId][key] || {
+        accountId,
+        bountyId: key,
+        status: 'active',
+        rewardGranted: false,
+      };
+      const next = { ...prev, ...patch, accountId, bountyId: key, updatedAtUtc: new Date().toISOString() };
+      db.playerSpaceBounties[accountId][key] = next;
+      return { ok: true, record: next };
+    },
+
+    deleteSpaceBounty(accountId, bountyId) {
+      if (!accountId || !bountyId) return { ok: false, error: 'accountId e bountyId obrigatórios.' };
+      const map = db.playerSpaceBounties[accountId];
+      if (!map || !map[String(bountyId)]) return { ok: false, error: 'Bounty não encontrada.' };
+      delete map[String(bountyId)];
+      return { ok: true };
     },
 
     getAvailableOfficialKeys() {

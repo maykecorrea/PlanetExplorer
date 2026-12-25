@@ -188,6 +188,8 @@ namespace PlanetDiscover.Presentation
         public static bool PendingCrossScenePlanetResume;
         public static bool PendingCrossSceneSpaceFlightLaunch;
         public static bool PendingCrossSceneOrbitalCombatLaunch;
+        /// <summary>Planeta opcional para abrir o Briefing de Conquista Planetária RTS logo após retomar de Scene_MotherShip_Base.</summary>
+        public static string PendingCrossSceneConquestPlanetId;
         /// <summary>
         /// Sinaliza que `PlanetDiscover.unity` está sendo carregada pelo botão MENU PRINCIPAL
         /// de outra cena: pula Idioma/Login e abre direto o Menu Principal com a conta ativa.
@@ -200,10 +202,12 @@ namespace PlanetDiscover.Presentation
             bool resumingFromOtherScene = !openMainMenuOnBoot && PendingCrossScenePlanetResume && KharDunSceneRuntimeController.SharedPhase1Session != null;
             bool launchSpaceFlightOnResume = PendingCrossSceneSpaceFlightLaunch;
             bool launchOrbitalCombatOnResume = PendingCrossSceneOrbitalCombatLaunch;
+            string pendingConquestPlanetId = PendingCrossSceneConquestPlanetId;
             PendingOpenMainMenuOnBoot = false;
             PendingCrossScenePlanetResume = false;
             PendingCrossSceneSpaceFlightLaunch = false;
             PendingCrossSceneOrbitalCombatLaunch = false;
+            PendingCrossSceneConquestPlanetId = null;
 
             Session = (resumingFromOtherScene || (openMainMenuOnBoot && KharDunSceneRuntimeController.SharedPhase1Session != null))
                 ? KharDunSceneRuntimeController.SharedPhase1Session
@@ -416,6 +420,8 @@ namespace PlanetDiscover.Presentation
                             if (nearDisc != null)
                                 _activeTerraNovaAutoCheckpointDiscId = nearDisc.DiscId;
                         }
+                        if (!string.IsNullOrWhiteSpace(pendingConquestPlanetId))
+                            OpenPlanetaryConquestBriefing(pendingConquestPlanetId);
                     }
                 }
                 RefreshVisualsNow();
@@ -1032,14 +1038,26 @@ namespace PlanetDiscover.Presentation
             string pid = planetId.Trim().ToLowerInvariant();
             if (pid.Contains("khardun"))
                 return GameBgmTrack.KharDunDesert;
-            if (pid.Contains("vaelmora") || pid.Contains("oceania") || pid.Contains("vyr"))
+            if (pid.Contains("vaelmora") || pid.Contains("oceania"))
                 return GameBgmTrack.VaelMora;
+            if (pid.Contains("vyr"))
+                return GameBgmTrack.SelvaVyr;
             if (pid.Contains("ferrum") || pid.Contains("vulcan"))
                 return GameBgmTrack.FerrumIX;
             if (pid.Contains("miragem") || pid.Contains("duna") || pid.Contains("kharak"))
                 return GameBgmTrack.MiragemDeVidro;
+            if (pid.Contains("fenda"))
+                return GameBgmTrack.FendaDestrocos;
+            if (pid.Contains("eclipse"))
+                return GameBgmTrack.EclipsePerpetuo;
+            if (pid.Contains("nevoa") || pid.Contains("mar_nevoa"))
+                return GameBgmTrack.MarDeNevoa;
+            if (pid.Contains("porto_livre"))
+                return GameBgmTrack.PortoLivreAnu;
+            if (pid.Contains("anu_core") || pid.Contains("coracao_anu"))
+                return GameBgmTrack.CoracaoAnu;
             if (pid.Contains("no_zero") || pid.Contains("no-zero") || pid.Contains("nozero") || pid.Contains("aetherion")
-                || pid.Contains("cristal") || pid.Contains("fenda") || pid.Contains("anu_core"))
+                || pid.Contains("cristal"))
                 return GameBgmTrack.NoZero;
             return GameBgmTrack.TerraNovaBase;
         }
@@ -3240,6 +3258,36 @@ namespace PlanetDiscover.Presentation
                     loadingMapId = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.LoadingMapId;
                     return true;
                 }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.SceneName;
+                    loadingMapId = "planet_fenda_destrocos";
+                    return true;
+                }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.SceneName;
+                    loadingMapId = "planet_santuario_eclipse";
+                    return true;
+                }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.SceneName;
+                    loadingMapId = "planet_mar_nevoa_omega";
+                    return true;
+                }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SceneName;
+                    loadingMapId = "planet_coracao_anu";
+                    return true;
+                }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.EpilogueSceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.EpilogueSceneName;
+                    loadingMapId = "planet_porto_livre";
+                    return true;
+                }
                 if (string.Equals(explicitScene, "Scene_MotherShip_Base", StringComparison.OrdinalIgnoreCase))
                 {
                     targetScene = "Scene_MotherShip_Base";
@@ -3337,6 +3385,57 @@ namespace PlanetDiscover.Presentation
             {
                 targetScene = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName;
                 loadingMapId = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.LoadingMapId;
+                return true;
+            }
+
+            bool savedInFenda = !string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                                && (session.CurrentSaveLocationLabel.IndexOf("Fenda dos Destroços", StringComparison.OrdinalIgnoreCase) >= 0
+                                    || session.CurrentSaveLocationLabel.IndexOf("Fenda dos Destrocos", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (savedInFenda)
+            {
+                targetScene = PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.SceneName;
+                loadingMapId = "planet_fenda_destrocos";
+                return true;
+            }
+
+            bool savedInEclipse = !string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                                  && (session.CurrentSaveLocationLabel.IndexOf("Eclipse Perpétuo", StringComparison.OrdinalIgnoreCase) >= 0
+                                      || session.CurrentSaveLocationLabel.IndexOf("Eclipse Perpetuo", StringComparison.OrdinalIgnoreCase) >= 0
+                                      || session.CurrentSaveLocationLabel.IndexOf("Santuário do Eclipse", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (savedInEclipse)
+            {
+                targetScene = PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.SceneName;
+                loadingMapId = "planet_santuario_eclipse";
+                return true;
+            }
+
+            bool savedInMarDeNevoa = !string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                                     && (session.CurrentSaveLocationLabel.IndexOf("Mar de Névoa", StringComparison.OrdinalIgnoreCase) >= 0
+                                         || session.CurrentSaveLocationLabel.IndexOf("Mar de Nevoa", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (savedInMarDeNevoa)
+            {
+                targetScene = PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.SceneName;
+                loadingMapId = "planet_mar_nevoa_omega";
+                return true;
+            }
+
+            bool savedInPortoLivre = !string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                                     && session.CurrentSaveLocationLabel.IndexOf("Porto Livre", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (savedInPortoLivre)
+            {
+                targetScene = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.EpilogueSceneName;
+                loadingMapId = "planet_porto_livre";
+                return true;
+            }
+
+            bool savedInCoracaoAnu = !string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                                     && (session.CurrentSaveLocationLabel.IndexOf("Coração Estilhaçado de ANU", StringComparison.OrdinalIgnoreCase) >= 0
+                                         || session.CurrentSaveLocationLabel.IndexOf("Coração de ANU", StringComparison.OrdinalIgnoreCase) >= 0
+                                         || session.CurrentSaveLocationLabel.IndexOf("Coracao de ANU", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (savedInCoracaoAnu)
+            {
+                targetScene = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SceneName;
+                loadingMapId = "planet_coracao_anu";
                 return true;
             }
 
@@ -4365,6 +4464,101 @@ namespace PlanetDiscover.Presentation
                 {
                     UnityEngine.SceneManagement.SceneManager.LoadScene(
                         PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName,
+                        UnityEngine.SceneManagement.LoadSceneMode.Single);
+                }
+                return;
+            }
+
+            // Capítulo VII — Fenda dos Destroços (planet_fenda): Kieran Ashvale · Piloto Vex · Relíquia Mapa do Eclipse
+            if (TerraNovaOrbitalEntryRules.IsFendaPlanetId(planetId)
+                && Application.CanStreamedLevelBeLoaded(PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.SceneName))
+            {
+                Session?.NotifyWorldPlanetVisited(PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.SpacePlanetId);
+                Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (!MapTransitionLoadingController.TransitionToScene(
+                    PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.SceneName,
+                    "planet_fenda_destrocos",
+                    Session))
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(
+                        PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.SceneName,
+                        UnityEngine.SceneManagement.LoadSceneMode.Single);
+                }
+                return;
+            }
+
+            // Capítulo VIII — Santuário do Eclipse Perpétuo (planet_eclipse): Selene & Noxian · Cristal da Polaridade 7/7
+            if (TerraNovaOrbitalEntryRules.IsEclipsePlanetId(planetId)
+                && Application.CanStreamedLevelBeLoaded(PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.SceneName))
+            {
+                Session?.NotifyWorldPlanetVisited(PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.SpacePlanetId);
+                Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (!MapTransitionLoadingController.TransitionToScene(
+                    PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.SceneName,
+                    "planet_santuario_eclipse",
+                    Session))
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(
+                        PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.SceneName,
+                        UnityEngine.SceneManagement.LoadSceneMode.Single);
+                }
+                return;
+            }
+
+            // Capítulo IX — Mar de Névoa Ômega (planet_mar_nevoa): Darian Locke · 180 Refugiados · Sextante Vivo
+            if (TerraNovaOrbitalEntryRules.IsMarDeNevoaPlanetId(planetId)
+                && Application.CanStreamedLevelBeLoaded(PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.SceneName))
+            {
+                Session?.NotifyWorldPlanetVisited(PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.SpaceAnchorPlanetId);
+                Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (!MapTransitionLoadingController.TransitionToScene(
+                    PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.SceneName,
+                    "planet_mar_nevoa_omega",
+                    Session))
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(
+                        PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.SceneName,
+                        UnityEngine.SceneManagement.LoadSceneMode.Single);
+                }
+                return;
+            }
+
+            // Capítulo X — Coração Estilhaçado de ANU (planet_anu_core): Arquiteto Malakor · 3 Visões · 3 Monumentos
+            if (TerraNovaOrbitalEntryRules.IsCoracaoAnuPlanetId(planetId)
+                && Application.CanStreamedLevelBeLoaded(PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SceneName))
+            {
+                Session?.NotifyWorldPlanetVisited(PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SpacePlanetId);
+                Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (!MapTransitionLoadingController.TransitionToScene(
+                    PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SceneName,
+                    "planet_coracao_anu",
+                    Session))
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(
+                        PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SceneName,
+                        UnityEngine.SceneManagement.LoadSceneMode.Single);
+                }
+                return;
+            }
+
+            // Epílogo — Porto Livre de ANU (planet_porto_livre): Praça do Monumento · Portal das 22 Supremas Divindades
+            if (TerraNovaOrbitalEntryRules.IsPortoLivrePlanetId(planetId)
+                && Application.CanStreamedLevelBeLoaded(PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.EpilogueSceneName))
+            {
+                Session?.NotifyWorldPlanetVisited(PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SpacePlanetId);
+                Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (!MapTransitionLoadingController.TransitionToScene(
+                    PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.EpilogueSceneName,
+                    "planet_porto_livre",
+                    Session))
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(
+                        PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.EpilogueSceneName,
                         UnityEngine.SceneManagement.LoadSceneMode.Single);
                 }
                 return;

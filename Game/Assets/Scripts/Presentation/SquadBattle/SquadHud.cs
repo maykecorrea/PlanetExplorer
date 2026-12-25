@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.SquadBattle;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -34,7 +35,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
     /// <summary>
     /// HUD RTS em uGUI (gerado em código, sem prefabs): barra de recursos, retratos dos campeões, minimapa,
     /// painel da seleção, fila de produção, cartão de comando 4x3 com atalhos e dicas, alertas, barras de vida
-    /// flutuantes, caixa de seleção e telas de pausa / vitória / derrota.
+    /// flutuantes, caixa de seleção, barra tática (Relés, Ataque Orbital [O], Attack-Move [A], Grupos [1..4],
+    /// banner de Perigo de Bioma) e telas de pausa / vitória / derrota.
     /// </summary>
     public sealed class SquadHud : MonoBehaviour
     {
@@ -51,10 +53,29 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public Action OnIdleWorkerClicked;
         public Action OnMenuClicked;
         public Action<int> OnOpenConquestModal; // 0=Upgrades, 1=Classes, 2=Monsters/Ships, 3=Archon
+        public Action OnOrbitalStrikeClicked;
+        public Action OnAttackMoveClicked;
+        public Action<int> OnControlGroupClicked; // 1..4
 
         private Font _font;
         private Text _minerals, _metals, _supply, _clock, _idleWorkers, _waveBadge;
         private RectTransform _conquestBar;
+        private RectTransform _tacticalBar;
+        private readonly Image[] _relayBg = new Image[2];
+        private readonly Text[] _relayTxt = new Text[2];
+        private Button _orbitalBtn;
+        private Image _orbitalBg;
+        private Text _orbitalTxt;
+        private Button _attackMoveBtn;
+        private Image _attackMoveBg;
+        private Text _attackMoveTxt;
+        private readonly Image[] _groupBg = new Image[4];
+        private readonly Text[] _groupTxt = new Text[4];
+        private RectTransform _hazardBanner;
+        private Text _hazardBannerTxt;
+        private Image _hazardBannerBorder;
+        private readonly List<Image> _minimapRelayDots = new List<Image>();
+
         private readonly List<Text> _alerts = new List<Text>();
         private readonly List<float> _alertTimes = new List<float>();
         private Text _centerHint;
@@ -133,12 +154,50 @@ namespace PlanetDiscover.Presentation.SquadBattle
             AddConquestBarBtn(_conquestBar, "BtnMonShips", 468f, 224f, "[Y] MONSTROS & NAVES", new Color(0.52f, 1f, 0.72f), () => OnOpenConquestModal?.Invoke(2));
             AddConquestBarBtn(_conquestBar, "BtnArchon", 700f, 212f, "[G] BASE ARCONDE", new Color(1f, 0.56f, 0.74f), () => OnOpenConquestModal?.Invoke(3));
 
+            // Barra Tática RTS: 2 Relés + Ataque Orbital [O] + Attack-Move [A] + Grupos de Controle [1..4]
+            _tacticalBar = Panel("TacticalBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -96f), new Vector2(920f, 34f), new Vector2(0.5f, 1f));
+            _tacticalBar.GetComponent<Image>().color = new Color(0.04f, 0.07f, 0.12f, 0.88f);
+            float tx = 8f;
+            for (int ri = 0; ri < 2; ri++)
+            {
+                var rPanel = Panel("RelayChip" + ri, _tacticalBar, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(tx, -3f), new Vector2(142f, 28f), new Vector2(0f, 1f));
+                _relayBg[ri] = rPanel.GetComponent<Image>();
+                _relayBg[ri].color = new Color(0.18f, 0.16f, 0.08f, 0.92f);
+                rPanel.gameObject.AddComponent<Outline>().effectColor = new Color(0.85f, 0.72f, 0.35f, 0.55f);
+                _relayTxt[ri] = Label(rPanel, "Txt", $"RELE {ri + 1}: NEUTRO", 11, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(142f, 28f), GoldText);
+                tx += 148f;
+            }
+            _orbitalBtn = MakeButton(_tacticalBar, "BtnOrbitalStrike", new Vector2(tx, -3f), new Vector2(190f, 28f), () => OnOrbitalStrikeClicked?.Invoke());
+            _orbitalBg = _orbitalBtn.GetComponent<Image>();
+            _orbitalTxt = Label((RectTransform)_orbitalBtn.transform, "Txt", "[O] ORBITAL: PRONTO", 12, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(190f, 28f), new Color(0.45f, 0.96f, 1f));
+            tx += 196f;
+            _attackMoveBtn = MakeButton(_tacticalBar, "BtnAttackMove", new Vector2(tx, -3f), new Vector2(150f, 28f), () => OnAttackMoveClicked?.Invoke());
+            _attackMoveBg = _attackMoveBtn.GetComponent<Image>();
+            _attackMoveTxt = Label((RectTransform)_attackMoveBtn.transform, "Txt", "[A] ATQ-MOVER", 12, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(150f, 28f), new Color(1f, 0.72f, 0.45f));
+            tx += 158f;
+            for (int gi = 0; gi < 4; gi++)
+            {
+                int groupNum = gi + 1;
+                var gb = MakeButton(_tacticalBar, "GroupChip" + groupNum, new Vector2(tx, -3f), new Vector2(60f, 28f), () => OnControlGroupClicked?.Invoke(groupNum));
+                _groupBg[gi] = gb.GetComponent<Image>();
+                _groupTxt[gi] = Label((RectTransform)gb.transform, "Txt", $"[{groupNum}]:0", 11, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(60f, 28f), new Color(0.76f, 0.86f, 0.96f));
+                tx += 65f;
+            }
+
+            // Banner de alerta de Perigo de Bioma
+            _hazardBanner = Panel("BiomeHazardBanner", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -134f), new Vector2(620f, 34f), new Vector2(0.5f, 1f));
+            _hazardBannerBorder = _hazardBanner.GetComponent<Image>();
+            _hazardBannerBorder.color = new Color(0.32f, 0.08f, 0.04f, 0.94f);
+            _hazardBanner.gameObject.AddComponent<Outline>().effectColor = new Color(1f, 0.48f, 0.18f, 0.95f);
+            _hazardBannerTxt = Label(_hazardBanner, "Txt", "", 15, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(620f, 34f), new Color(1f, 0.86f, 0.56f));
+            _hazardBanner.gameObject.SetActive(false);
+
             // Alertas
             for (int i = 0; i < 5; i++)
             {
                 var t = Label(Root, "Alert" + i, "", 22, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(1100f, 32f), GoldText);
                 var rt = t.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 1f);
-                rt.anchoredPosition = new Vector2(0f, -100f - i * 30f);
+                rt.anchoredPosition = new Vector2(0f, -172f - i * 30f);
                 t.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
                 _alerts.Add(t); _alertTimes.Add(-99f);
             }
@@ -357,11 +416,182 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 : "";
         }
 
+        public void SetTacticalStatus(
+            SquadBattleSim sim,
+            SquadFaction human,
+            SquadSelection selection,
+            bool attackMoveActive,
+            bool orbitalStrikeArmed)
+        {
+            if (sim == null) return;
+
+            // 1. Indicadores dos 2 Relés Táticos
+            for (int i = 0; i < 2; i++)
+            {
+                if (_relayBg[i] == null || _relayTxt[i] == null) continue;
+                bool exists = sim.Relays != null && i < sim.Relays.Count;
+                _relayBg[i].gameObject.SetActive(exists);
+                if (!exists) continue;
+                var r = sim.Relays[i];
+                string shortName = i == 0 ? "ALFA" : "BETA";
+                string ownerLabel;
+                Color bg, txtCol;
+                if (r.Contested)
+                {
+                    ownerLabel = "DISPUTA";
+                    bg = new Color(0.36f, 0.24f, 0.06f, 0.96f);
+                    txtCol = new Color(1f, 0.85f, 0.42f);
+                }
+                else if (r.Owner == human)
+                {
+                    ownerLabel = "ANU";
+                    bg = new Color(0.08f, 0.28f, 0.22f, 0.96f);
+                    txtCol = new Color(0.45f, 1f, 0.78f);
+                }
+                else if (r.Owner != SquadFaction.Neutral)
+                {
+                    ownerLabel = "ARCONDE";
+                    bg = new Color(0.34f, 0.08f, 0.12f, 0.96f);
+                    txtCol = new Color(1f, 0.56f, 0.62f);
+                }
+                else
+                {
+                    int pct = Mathf.RoundToInt(Mathf.Clamp01(r.CaptureProgress01) * 100f);
+                    ownerLabel = pct > 0 ? $"{pct}%" : "NEUTRO";
+                    bg = new Color(0.18f, 0.16f, 0.08f, 0.92f);
+                    txtCol = GoldText;
+                }
+                _relayBg[i].color = bg;
+                _relayTxt[i].color = txtCol;
+                _relayTxt[i].text = $"RELE {shortName}: {ownerLabel}";
+            }
+
+            // 2. Botão/Cooldown de Ataque Orbital [O]
+            if (_orbitalBg != null && _orbitalTxt != null)
+            {
+                bool ready = sim.CanCallOrbitalStrike(human);
+                float rem = sim.GetOrbitalStrikeCooldownRemaining(human);
+                if (orbitalStrikeArmed)
+                {
+                    _orbitalBg.color = new Color(0.10f, 0.36f, 0.46f, 0.98f);
+                    _orbitalTxt.color = new Color(1f, 0.96f, 0.56f);
+                    _orbitalTxt.text = "[O] MIRA ORBITAL ATIVA";
+                }
+                else if (ready)
+                {
+                    _orbitalBg.color = new Color(0.08f, 0.28f, 0.36f, 0.95f);
+                    _orbitalTxt.color = new Color(0.45f, 0.96f, 1f);
+                    _orbitalTxt.text = "[O] ORBITAL: PRONTO";
+                }
+                else
+                {
+                    _orbitalBg.color = new Color(0.12f, 0.13f, 0.18f, 0.90f);
+                    _orbitalTxt.color = new Color(0.62f, 0.68f, 0.78f);
+                    _orbitalTxt.text = $"[O] ORBITAL: {Mathf.CeilToInt(rem)}s";
+                }
+            }
+
+            // 3. Indicador de modo Attack-Move [A]
+            if (_attackMoveBg != null && _attackMoveTxt != null)
+            {
+                _attackMoveBg.color = attackMoveActive
+                    ? new Color(0.46f, 0.14f, 0.10f, 0.98f)
+                    : new Color(0.16f, 0.14f, 0.12f, 0.92f);
+                _attackMoveTxt.color = attackMoveActive
+                    ? new Color(1f, 0.92f, 0.62f)
+                    : new Color(1f, 0.72f, 0.45f);
+                _attackMoveTxt.text = attackMoveActive ? "[A] ATQ-MOVER: ON" : "[A] ATQ-MOVER";
+            }
+
+            // 4. Chips de Grupos de Controle [1..4]
+            if (selection != null)
+            {
+                for (int gi = 0; gi < 4; gi++)
+                {
+                    if (_groupBg[gi] == null || _groupTxt[gi] == null) continue;
+                    int cnt = selection.Group(gi + 1).Count;
+                    _groupBg[gi].color = cnt > 0
+                        ? new Color(0.14f, 0.26f, 0.38f, 0.95f)
+                        : new Color(0.09f, 0.11f, 0.16f, 0.85f);
+                    _groupTxt[gi].color = cnt > 0 ? Color.white : new Color(0.55f, 0.62f, 0.74f);
+                    _groupTxt[gi].text = $"[{gi + 1}]:{cnt}";
+                }
+            }
+
+            // 5. Banner de alerta de Perigo de Bioma
+            if (_hazardBanner != null && _hazardBannerTxt != null)
+            {
+                bool showHazard = sim.BiomeHazardTelegraphActive && sim.ActiveHazardKind != SquadBiomeHazardKind.None;
+                _hazardBanner.gameObject.SetActive(showHazard);
+                if (showHazard)
+                {
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 10f);
+                    _hazardBannerBorder.color = Color.Lerp(
+                        new Color(0.28f, 0.06f, 0.04f, 0.94f),
+                        new Color(0.48f, 0.14f, 0.05f, 0.96f),
+                        pulse);
+                    _hazardBannerTxt.text = $"[PERIGO DE BIOMA] {HazardNamePt(sim.ActiveHazardKind)} em {sim.BiomeHazardTelegraphRemaining:0.0}s!";
+                }
+            }
+        }
+
+        public void SetMinimapRelays(IList<SquadControlRelay> relays, float worldSize, SquadFaction human)
+        {
+            if (MinimapRect == null || relays == null || worldSize <= 0.01f) return;
+            while (_minimapRelayDots.Count < relays.Count)
+            {
+                var go = new GameObject("MiniRelay" + _minimapRelayDots.Count, typeof(RectTransform), typeof(Image));
+                go.transform.SetParent(MinimapRect, false);
+                var rt = (RectTransform)go.transform;
+                rt.anchorMin = rt.anchorMax = Vector2.zero;
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(10f, 10f);
+                rt.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                var img = go.GetComponent<Image>();
+                img.sprite = WhiteSprite;
+                img.raycastTarget = false;
+                go.AddComponent<Outline>().effectColor = Color.black;
+                _minimapRelayDots.Add(img);
+            }
+            for (int i = 0; i < _minimapRelayDots.Count; i++)
+            {
+                var dot = _minimapRelayDots[i];
+                bool active = i < relays.Count;
+                dot.gameObject.SetActive(active);
+                if (!active) continue;
+                var r = relays[i];
+                float u = Mathf.Clamp01(r.Pos.X / worldSize);
+                float v = Mathf.Clamp01(r.Pos.Z / worldSize);
+                var rect = MinimapRect.rect;
+                dot.rectTransform.anchoredPosition = new Vector2(u * rect.width, v * rect.height);
+                if (r.Contested)
+                {
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 9f);
+                    dot.color = Color.Lerp(new Color(1f, 0.86f, 0.25f), Color.white, pulse);
+                }
+                else if (r.Owner == human) dot.color = new Color(0.28f, 1f, 0.72f);
+                else if (r.Owner != SquadFaction.Neutral) dot.color = new Color(1f, 0.26f, 0.36f);
+                else dot.color = new Color(1f, 0.82f, 0.30f);
+            }
+        }
+
+        private static string HazardNamePt(SquadBiomeHazardKind kind)
+        {
+            switch (kind)
+            {
+                case SquadBiomeHazardKind.MagmaPulse: return "PULSO DE MAGMA";
+                case SquadBiomeHazardKind.IonicTide: return "MARÉ IÔNICA";
+                case SquadBiomeHazardKind.SporeStorm: return "TEMPESTADE DE ESPOROS";
+                case SquadBiomeHazardKind.AetherFissure: return "FISSURA DE ÉTER";
+                default: return "ANOMALIA";
+            }
+        }
+
         // ── Atualização ─────────────────────────────────────────────
 
         public void SetResources(int minerals, int metals, int supplyUsed, int supplyCap, float seconds, int idleWorkers)
         {
-            _minerals.text = "◆ Cristais  " + minerals;
+            _minerals.text = "[R] Cristais  " + minerals;
             _metals.text = "Metal  " + metals;
             _supply.text = "População  " + supplyUsed + "/" + supplyCap;
             _supply.color = supplyUsed >= supplyCap ? new Color(1f, 0.4f, 0.4f) : Color.white;
@@ -488,8 +718,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public void ShowNothing()
         {
-            ShowSingle("Expedição ANU", "◆", null, 0f, "Selecione unidades: arraste uma caixa ou clique.", -1f, -1f,
-                "Botão direito: mover/atacar/coletar.  [U] Upgrades  [T] 22 Classes  [Y] Monstros/Naves  [G] Base Arconde  [F11] Ajuda.", null);
+            ShowSingle("Expedição ANU", "ANU", null, 0f, "Selecione unidades: arraste uma caixa ou clique.", -1f, -1f,
+                "Botão direito: mover/atacar/coletar.  [U] Upgrades  [T] 22 Classes  [Y] Monstros/Naves  [G] Base Arconde  [O] Orbital  [A] Atq-Mover.", null);
             _selHpFill.transform.parent.gameObject.SetActive(false);
         }
 
@@ -538,7 +768,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         public bool IsPointerOverHud(Vector2 screen)
         {
-            foreach (var rt in new[] { "BottomBar", "TopBar", "ConquestBar", "Modal", "Hero0", "Hero1", "Hero2", "Tooltip", "TerraNovaRtsOverlay/TerraNovaRtsDock", "TerraNovaRtsOverlay/TerraNovaBuildStrip" })
+            foreach (var rt in new[] { "BottomBar", "TopBar", "ConquestBar", "TacticalBar", "Modal", "Hero0", "Hero1", "Hero2", "Tooltip", "TerraNovaRtsOverlay/TerraNovaRtsDock", "TerraNovaRtsOverlay/TerraNovaBuildStrip" })
             {
                 var t = Root.Find(rt) as RectTransform;
                 if (t == null || !t.gameObject.activeInHierarchy) continue;

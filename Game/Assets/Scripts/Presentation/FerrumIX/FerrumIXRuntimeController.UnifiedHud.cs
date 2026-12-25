@@ -12,16 +12,19 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation.FerrumIX
 {
     /// <summary>
-    /// Fonte oficial de minimapa holográfico AAA para <b>Ferrum-IX (3ª Fase · Cap. III)</b>:
-    /// projeta toda a planta industrial 400m×400m (<see cref="FerrumIXWorldData.SampleWalkableFloorY"/>),
-    /// Checkpoints, Baús, Chefes, Inimigos vivos, Dra. Neda, Dante Ferros, Extração e o ponto dourado dinâmico da Missão!
+    /// Fonte oficial de minimapa holográfico AAA para <b>Ferrum-IX (1000m × 1000m · Caldeira em Espiral)</b>:
+    /// implementa <see cref="IKharDunHabitatMapSource"/> e <see cref="IKharDunFastTravelSource"/> (5 checkpoints!).
     /// </summary>
-    internal sealed class FerrumIXMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource
+    internal sealed class FerrumIXMinimapSceneSource :
+        IKharDunMinimapSource,
+        IKharDunExtraBeamTargetsSource,
+        IKharDunHabitatMapSource,
+        IKharDunFastTravelSource
     {
-        private const int GridSize = 100;
-        private const float TileMeters = 4.0f;
+        private const int GridSize = 125;
+        private const float TileMeters = 8.0f;
         private const float StepMeters = 0.5f;
-        private const float OriginMeters = -200.0f; // -200m .. +200m (400m × 400m!)
+        private const float OriginMeters = -500.0f; // -500m .. +500m (1000m × 1000m)
 
         private readonly FerrumIXRuntimeController _ctrl;
         private readonly WalkGridNavGraph _nav;
@@ -71,6 +74,22 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (_ctrl != null && _ctrl.DanteTransform != null && into != null)
                 into.Add(_ctrl.DanteTransform);
         }
+
+        public void CollectHabitatLabels(List<HabitatMapLabel> into)
+        {
+            if (_ctrl?.HabitatDirector != null)
+                _ctrl.HabitatDirector.CollectHabitatLabels(into);
+        }
+
+        public void CollectFastTravelPoints(List<FastTravelMapPoint> into)
+        {
+            _ctrl?.CollectCheckpointFastTravelPoints(into);
+        }
+
+        public bool TryFastTravelTo(string checkpointId)
+        {
+            return _ctrl != null && _ctrl.TryFastTravelToCheckpoint(checkpointId);
+        }
     }
 
     public sealed partial class FerrumIXRuntimeController
@@ -94,25 +113,23 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             Font font = _hudFont ?? PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            // 1. HUD Unificado AAA (Cartão Soberano ANU + Vitais HP/MP/EXP + 8 Skills da Classe)
             _unifiedCompactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
                               ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             _unifiedCompactHud.Initialize(_hudCanvas.transform, _session, font, showSkillSlots: true);
 
-            // 2. Barra de Alvo / Chefe no topo central (Kargos, Andarilho, Monstros + Debuffs)
             _targetHeader = gameObject.GetComponent<CombatTargetHeaderHud>()
                          ?? gameObject.AddComponent<CombatTargetHeaderHud>();
             _targetHeader.Initialize(_hudCanvas.transform, font);
             _targetHeader.Hide();
 
-            // 3. Minimapa Holográfico 400m×400m + Teletransporte Star Trek à Nave-Mãe
             _minimapSource = new FerrumIXMinimapSceneSource(this);
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
+            _minimap?.SetHabitatMapSource(_minimapSource);
+            _minimap?.SetFastTravelSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(
                 ReturnToMotherShipFromFerrumIX,
                 () => _session?.Journey == null || _session.Journey.IsBeamToMotherShipUnlocked || true);
 
-            // 4. Rastreador Cósmico AAA "Crônicas de ANU" + Dock de Itens/Câmera + Botão Auto-Attack + Party Frame + Prompt [F]
             _questTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
                 _hudCanvas.transform,
                 _session,
@@ -135,13 +152,11 @@ namespace PlanetDiscover.Presentation.FerrumIX
             LowHpBloodOverlay.Ensure().BindSession(_session);
             LootFeedOverlay.Ensure();
 
-            // 5. Modais globais ([I/C/K/B/J/N/M/ESC/F5]) + Save Slots
             _saveSlotsModal = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
             _gameplayUi = EnsureGameplayUi();
             var shortcutsMenu = _hudCanvas.GetComponentInChildren<HudShortcutsMenu>(true) ?? FindFirstObjectByType<HudShortcutsMenu>();
             shortcutsMenu?.SetHostFactory(BuildFerrumShortcutHost);
 
-            // 6. Chat Online Global + Trilha oficial de Ferrum-IX (bgm_ferrum_ix.ogg) + Rádio Cósmica + Drops no Chão
             if (Application.isPlaying)
             {
                 GlobalOnlineChatOverlay.EnsureActive(_session);
@@ -166,7 +181,6 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 }
             }
 
-            // 7. Sincronia 3D ao vivo de equipamento / líder ao mexer na Ficha [I]/[C]
             if (_session != null)
             {
                 _session.OnStateChanged -= HandleSessionStateChangedInFerrum;
@@ -258,25 +272,68 @@ namespace PlanetDiscover.Presentation.FerrumIX
             _questTracker?.Refresh(_session);
         }
 
+        private bool TryFindInteractablePos(FerrumIXInteractKind kind, out Vector3 pos)
+        {
+            pos = Vector3.zero;
+            if (_world == null) return false;
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st != null && st.InteractKind == kind)
+                {
+                    pos = st.transform.position;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private (float x, float z, string label) ResolveLiveFerrumWaypoint()
+        {
+            if (_progress == null) return (FerrumIXWorldData.DefaultSpawnX, FerrumIXWorldData.DefaultSpawnZ, "FERRUM-IX");
+            if ((_progress.Chapter03Completed || _progress.KineticCrystalClaimed) && TryFindInteractablePos(FerrumIXInteractKind.MothershipExtractionPad, out var ext))
+                return (ext.x, ext.z, "EXTRAÇÃO");
+            if (_progress.KargosDefeated && TryFindInteractablePos(FerrumIXInteractKind.KineticCrystalAltar, out var alt))
+                return (alt.x, alt.z, "CRISTAL 3");
+            if (_progress.SiegeWalkerDefeated)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                    if (_enemies[i].Alive && _enemies[i].Spec.IsFinalBoss && _enemies[i].Root != null)
+                        return (_enemies[i].Root.position.x, _enemies[i].Root.position.z, "KARGOS");
+            }
+            if (_progress.RefineryGateOpened)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                    if (_enemies[i].Alive && _enemies[i].Spec.IsMiniBoss && _enemies[i].Root != null)
+                        return (_enemies[i].Root.position.x, _enemies[i].Root.position.z, "ANDARILHO");
+            }
+            if (!_progress.DanteRecruited && TryFindInteractablePos(FerrumIXInteractKind.DanteCompanion, out var dante))
+                return (dante.x, dante.z, "DANTE");
+            if (!_progress.ManometerAlphaEqualized && TryFindInteractablePos(FerrumIXInteractKind.ManometerAlpha, out var ma))
+                return (ma.x, ma.z, "MANÔM. A");
+            if (!_progress.ManometerBetaEqualized && TryFindInteractablePos(FerrumIXInteractKind.ManometerBeta, out var mb))
+                return (mb.x, mb.z, "MANÔM. B");
+            if (!_progress.ManometerGammaEqualized && TryFindInteractablePos(FerrumIXInteractKind.ManometerGamma, out var mg))
+                return (mg.x, mg.z, "MANÔM. G");
+            if (_progress.DilemmaChoice == FerrumIXDilemmaChoice.None && TryFindInteractablePos(FerrumIXInteractKind.DoctorNedaDilemma, out var neda))
+                return (neda.x, neda.z, "DRA. NEDA");
+            return (FerrumIXWorldData.BlastGateX, FerrumIXWorldData.BlastGateZ, "PORTÃO");
+        }
+
         internal void CollectFerrumMinimapMarkers(List<KharDunHudMinimap.Marker> into)
         {
             if (into == null) return;
 
-            // 1. Marcador dourado dinâmico do próximo objetivo cronológico
-            if (_progress != null)
+            var wp = ResolveLiveFerrumWaypoint();
+            into.Add(new KharDunHudMinimap.Marker
             {
-                var wp = _progress.GetNextObjectiveWaypoint();
-                into.Add(new KharDunHudMinimap.Marker
-                {
-                    Kind = KharDunHudMinimap.MarkerKind.Mission,
-                    WorldX = wp.x,
-                    WorldZ = wp.z,
-                    Label = wp.label,
-                    AlwaysVisible = true
-                });
-            }
+                Kind = KharDunHudMinimap.MarkerKind.Mission,
+                WorldX = wp.x,
+                WorldZ = wp.z,
+                Label = wp.label,
+                AlwaysVisible = true
+            });
 
-            // 2. Checkpoints, Baús, Aliados e Extração
             if (_world != null)
             {
                 for (int i = 0; i < _world.Interactables.Count; i++)
@@ -304,7 +361,6 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 }
             }
 
-            // 3. Inimigos vivos, Mini-Boss e Chefe Final General Kargos
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];

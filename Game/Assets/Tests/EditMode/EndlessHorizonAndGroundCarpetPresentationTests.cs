@@ -126,9 +126,9 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void VaelMoraTerrainEdge_SlopesOpenlyIntoLakeInsteadOf10mBoxWall()
         {
-            float borderY = VaelMoraWorldBuilder.TerrainHeight(1f, 250f);
+            float borderY = VaelMoraWorldBuilder.TerrainHeight(1f, 500f);
             Assert.Less(borderY, 0.2f, "Borda oeste de Vael-Mora não pode mais ter paredão de 10m fechando a visão");
-            float northBorderY = VaelMoraWorldBuilder.TerrainHeight(250f, 499f);
+            float northBorderY = VaelMoraWorldBuilder.TerrainHeight(500f, 999f);
             Assert.Less(northBorderY, 0.2f, "Borda norte de Vael-Mora deve abrir para o horizonte sem fim");
         }
 

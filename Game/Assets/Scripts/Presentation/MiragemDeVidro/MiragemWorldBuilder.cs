@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.World;
-using UnityEngine;
 using PlanetDiscover.Presentation.Environment;
+using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation.MiragemDeVidro
 {
-    /// <summary>Estação interativa [F] oficial de Miragem de Vidro (100% compatível com <see cref="InteractableVisualGuard"/>).</summary>
+    /// <summary>Estacao interativa [F] oficial de Miragem de Vidro (compativel com <see cref="InteractableVisualGuard"/>).</summary>
     public sealed class MiragemInteractableStation : MonoBehaviour, IWorldInteractable
     {
         public string SlotId = "";
@@ -26,6 +26,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         public MiragemAssetLoadReport AssetReport;
         public EndlessHorizonVistaController HorizonVista;
         public ProceduralFoliageCarpetController FoliageCarpet;
+        public OpenWorldTerrainBuildResult ChunkedTerrain;
+        public PlanetaryHabitatRuntimeDirector HabitatDirector;
         public readonly List<MiragemInteractableStation> Interactables = new List<MiragemInteractableStation>();
         public readonly Dictionary<MiragemInteractKind, Renderer> ChessBeacons = new Dictionary<MiragemInteractKind, Renderer>();
         public readonly Dictionary<string, GameObject> ChestRoots = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
@@ -43,11 +45,12 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
     }
 
     /// <summary>
-    /// Construtor 3D AAA da <b>5ª Fase — Miragem de Vidro ("Oráculo Silencioso")</b> fiel à arte <c>loading_miragem_vidro.jpg</c>:
-    /// deserto vitrificado solar-turquesa e mar de espelhos cintilantes, cais suspenso por correntes colossais douradas,
-    /// grande tabuleiro 8×8 de xadrez de vidro preto e ouro no Pátio Oeste, mosteiro translúcido de mármore branco a Leste,
-    /// prisma monumental de cristal turquesa, 4 esferas armilares celestiais girando sob auroras turquesa-ametista,
-    /// mantas etéreas planando no céu e todos os 89 slots 3D plug-and-play de <see cref="MiragemWorldData"/>.
+    /// Construtor 3D AAA da <b>5a Fase - Miragem de Vidro (1000m x 1000m)</b>,
+    /// topologia <see cref="OpenWorldTopologyKind.MirroredGlassKaleidoscopeOasis"/>:
+    /// terreno chunkado 4x4 via <see cref="OpenWorldTerrainMeshBuilder"/>, grande Mar de Vidro diagonal NO-SE,
+    /// Terracos Gemeos Espelhados (Mosteiros Dourados SO vs Quartzo Turquesa NE), ilha Oasis central (0, 0),
+    /// Tabuleiro Monumental 8x8 em (-60, 340), correntes douradas suspensas, armilares celestiais e
+    /// <see cref="PlanetaryHabitatRuntimeDirector"/> integrado.
     /// </summary>
     public sealed class MiragemWorldBuilder
     {
@@ -67,16 +70,18 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 Vector3.zero,
                 applySkybox: true,
                 addSkyFillLight: true);
-            BuildVitrifiedDesertTerrain(root.transform);
+
+            result.ChunkedTerrain = BuildVitrifiedDesertChunkedTerrain(root.transform);
             BuildMarbleDecksChessboardAndBridges(root.transform);
             BuildColossalGoldenChains(root.transform);
             BuildMirrorSeaAndPsychicRifts(root.transform, result);
             BuildCelestialArmillarySkyAndPrism(root.transform, result);
             BuildLuminousSandAndMirageParticles(root.transform);
+
             result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 root.transform,
                 GroundCarpetBiome.MiragemCrystalSteppe,
-                new Bounds(Vector3.zero, new Vector3(380f, 28f, 380f)),
+                new Bounds(Vector3.zero, new Vector3(MiragemWorldData.HalfExtentMeters * 2f, 36f, MiragemWorldData.HalfExtentMeters * 2f)),
                 (x, z) => MiragemWorldData.SampleTerrainVisualY(x, z),
                 isExcluded: (x, z) =>
                 {
@@ -84,12 +89,13 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     MiragemWorldData.SampleWalkableFloorY(x, z, out bool walkable);
                     return walkable;
                 },
-                maxTotalInstances: 9000);
+                maxTotalInstances: 24000);
 
-            // Popula todos os 89 slots 3D reais / plug-and-play
             var slotsHost = new GameObject("MiragemDeVidro_DropInAssets_3D");
             slotsHost.transform.SetParent(root.transform, false);
             result.AssetReport = _loader.PopulateSlots(slotsHost.transform, MiragemWorldData.GetWorldAssetSlots(), addColliders: true);
+
+            result.HabitatDirector = root.AddComponent<PlanetaryHabitatRuntimeDirector>();
 
             WireInteractablesAndLandmarks(result);
             return result;
@@ -99,32 +105,30 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.08f, 0.21f, 0.28f, 1f);
-            RenderSettings.fogDensity = 0.0020f;
+            RenderSettings.fogColor = new Color(0.10f, 0.24f, 0.30f, 1f);
+            RenderSettings.fogDensity = 0.0012f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.24f, 0.56f, 0.64f, 1f);
-            RenderSettings.ambientEquatorColor = new Color(0.56f, 0.45f, 0.54f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.56f, 0.46f, 0.54f, 1f);
             RenderSettings.ambientGroundColor = new Color(0.16f, 0.26f, 0.32f, 1f);
+
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "Miragem_BiomePostVolume", BiomePostPreset.MiragemDeVidro);
-            BiomeVisualPolishUtility.PlaceDecorativeProps(root, "Miragem_CentralCloisterProps", new[]
+            BiomeVisualPolishUtility.PlaceDecorativeProps(root, "Miragem_CentralOasisProps", new[]
             {
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_glass_tree", new Vector3(-22f, 1.8f, 18f), 25f, 9.5f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_glass_tree", new Vector3(22f, 1.8f, 18f), 155f, 9.5f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(-14f, 1.8f, 8f), 0f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(14f, 1.8f, 8f), 180f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(-14f, 1.8f, -12f), 0f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(14f, 1.8f, -12f), 180f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_vitrified_shard", new Vector3(-20f, 1.8f, -4f), 40f, 5.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_vitrified_shard", new Vector3(20f, 1.8f, -4f), 215f, 5.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Architecture/arch_miragem_marble_pillar", new Vector3(-16f, 1.8f, 28f), 0f, 6.8f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Architecture/arch_miragem_marble_pillar", new Vector3(16f, 1.8f, 28f), 180f, 6.8f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_marble_bench", new Vector3(-15f, 1.8f, -2f), 90f, 1.6f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_marble_bench", new Vector3(15f, 1.8f, -2f), -90f, 1.6f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_mirror_obelisk", new Vector3(-24f, 1.8f, -20f), 30f, 6.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_mirror_obelisk", new Vector3(24f, 1.8f, -20f), 150f, 6.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_glass_tree", new Vector3(-36f, 2.0f, 28f), 25f, 9.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_glass_tree", new Vector3(36f, 2.0f, 28f), 155f, 9.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(-20f, 2.0f, 14f), 0f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(20f, 2.0f, 14f), 180f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(-20f, 2.0f, -14f), 0f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(20f, 2.0f, -14f), 180f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_vitrified_shard", new Vector3(-32f, 2.0f, -8f), 40f, 5.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_vitrified_shard", new Vector3(32f, 2.0f, -8f), 215f, 5.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_marble_bench", new Vector3(-16f, 2.0f, -4f), 90f, 1.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_marble_bench", new Vector3(16f, 2.0f, -4f), -90f, 1.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_mirror_obelisk", new Vector3(-42f, 2.0f, -26f), 30f, 6.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_mirror_obelisk", new Vector3(42f, 2.0f, -26f), 150f, 6.8f),
             }, "MiragemDeVidro");
 
-            // Luz solar dourada suave filtrada pelas auroras turquesa do deserto vitrificado
             var sunGo = new GameObject("Miragem_SolarGoldLight");
             sunGo.transform.SetParent(root, false);
             sunGo.transform.rotation = Quaternion.Euler(34f, -42f, 0f);
@@ -134,7 +138,6 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             sun.intensity = 1.55f;
             sun.shadows = LightShadows.Soft;
 
-            // Reflexo luminoso turquesa-ametista vindo do espelho de areia vitrificada abaixo
             var bounceGo = new GameObject("Miragem_MirrorTurquoiseBounce");
             bounceGo.transform.SetParent(root, false);
             bounceGo.transform.rotation = Quaternion.Euler(-24f, 138f, 0f);
@@ -144,78 +147,47 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             bounce.intensity = 0.62f;
             bounce.shadows = LightShadows.None;
 
-            // Pontos de luz temáticos nas 4 zonas
-            AddPointLight(root, "Light_ChainPierSpawn", new Vector3(0f, 10f, -152f), new Color(1.00f, 0.84f, 0.48f), 2.8f, 48f);
-            AddPointLight(root, "Light_ChessboardCourtyard", new Vector3(-130f, 16f, 4f), new Color(0.32f, 0.94f, 0.88f), 3.4f, 65f);
-            AddPointLight(root, "Light_WhiteCryptNave", new Vector3(136f, 18f, 6f), new Color(0.95f, 0.96f, 1.00f), 3.6f, 68f);
-            AddPointLight(root, "Light_SilentOracleArena", new Vector3(0f, 24f, 150f), new Color(0.70f, 0.36f, 1.00f), 4.2f, 78f);
+            // Iluminacao dedicada nos 7 habitats
+            AddPointLight(root, "Light_PierSW", new Vector3(MiragemWorldData.PierCenterX, 14f, MiragemWorldData.PierCenterZ), new Color(1.00f, 0.84f, 0.48f), 3.0f, 95f);
+            AddPointLight(root, "Light_DunesSouth", new Vector3(MiragemWorldData.DunesCenterX, 16f, MiragemWorldData.DunesCenterZ), new Color(0.98f, 0.88f, 0.64f), 2.8f, 110f);
+            AddPointLight(root, "Light_OasisCenter", new Vector3(MiragemWorldData.OasisCenterX, 18f, MiragemWorldData.OasisCenterZ), new Color(0.32f, 0.96f, 0.94f), 3.2f, 110f);
+            AddPointLight(root, "Light_CloisterWest", new Vector3(MiragemWorldData.CloisterCenterX, 18f, MiragemWorldData.CloisterCenterZ), new Color(0.92f, 0.94f, 1.00f), 3.0f, 110f);
+            AddPointLight(root, "Light_ChessboardNorth", new Vector3(MiragemWorldData.ChessboardCenterX, 20f, MiragemWorldData.ChessboardCenterZ), new Color(0.36f, 0.94f, 0.92f), 3.4f, 120f);
+            AddPointLight(root, "Light_QuartzNeedlesEast", new Vector3(MiragemWorldData.QuartzNeedlesCenterX, 20f, MiragemWorldData.QuartzNeedlesCenterZ), new Color(0.56f, 0.98f, 0.96f), 3.4f, 120f);
+            AddPointLight(root, "Light_OracleArenaNE", new Vector3(MiragemWorldData.ArenaCenterX, 28f, MiragemWorldData.ArenaCenterZ), new Color(0.72f, 0.36f, 1.00f), 4.2f, 125f);
         }
 
-        private void BuildVitrifiedDesertTerrain(Transform root)
+        private static OpenWorldTerrainBuildResult BuildVitrifiedDesertChunkedTerrain(Transform root)
         {
-            const int res = 96;
-            const float size = MiragemWorldData.HalfExtentMeters * 2.2f; // 440m
-            const float half = size * 0.5f;
-            float step = size / res;
+            var colGoldSand = new Color(0.84f, 0.76f, 0.64f, 1f);
+            var colTurquoiseSalt = new Color(0.60f, 0.86f, 0.88f, 1f);
+            var colMirrorAbyss = new Color(0.18f, 0.74f, 0.82f, 1f);
+            var colPsychicRift = new Color(0.50f, 0.24f, 0.78f, 1f);
 
-            var verts = new Vector3[(res + 1) * (res + 1)];
-            var uvs = new Vector2[verts.Length];
-            var cols = new Color[verts.Length];
-            var tris = new int[res * res * 6];
-
-            for (int iz = 0; iz <= res; iz++)
-            {
-                float wz = -half + iz * step;
-                for (int ix = 0; ix <= res; ix++)
+            return OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
+                parent: root,
+                namePrefix: "MiragemDeVidro",
+                sizeMeters: MiragemWorldData.HalfExtentMeters * 2f,
+                sampleVisualY: (x, z) => MiragemWorldData.SampleTerrainVisualY(x, z),
+                sampleVertexColor: (x, z) =>
                 {
-                    float wx = -half + ix * step;
-                    int idx = iz * (res + 1) + ix;
-                    float y = MiragemWorldData.SampleTerrainVisualY(wx, wz);
-                    verts[idx] = new Vector3(wx, y, wz);
-                    uvs[idx] = new Vector2(ix * 0.45f, iz * 0.45f);
-                    cols[idx] = MiragemWorldData.IsMirrorAbyssChannel(wx, wz)
-                        ? new Color(0.22f, 0.78f, 0.84f, 1f)
-                        : new Color(0.76f, 0.72f, 0.68f, 1f);
-                }
-            }
-
-            int ti = 0;
-            for (int iz = 0; iz < res; iz++)
-            {
-                for (int ix = 0; ix < res; ix++)
-                {
-                    int a = iz * (res + 1) + ix;
-                    int b = a + 1;
-                    int c = a + (res + 1);
-                    int d = c + 1;
-                    tris[ti++] = a; tris[ti++] = c; tris[ti++] = b;
-                    tris[ti++] = b; tris[ti++] = c; tris[ti++] = d;
-                }
-            }
-
-            var mesh = new Mesh { name = "Miragem_VitrifiedDunesMesh" };
-            mesh.indexFormat = IndexFormat.UInt32;
-            mesh.vertices = verts;
-            mesh.uv = uvs;
-            mesh.colors = cols;
-            mesh.triangles = tris;
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-
-            var go = new GameObject("Miragem_VitrifiedDesertTerrain");
-            go.transform.SetParent(root, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            var duneMat = _loader.GetOrCreateMirageMaterial(
-                "VitrifiedQuartzSand",
-                new Color(0.74f, 0.78f, 0.80f, 1f),
-                0.35f, 0.68f, null,
-                "Textures/PBR/ground_pbr_04_quartz_singing_sand");
-            if (duneMat.HasProperty("_BaseMap"))
-                duneMat.SetTextureScale("_BaseMap", new Vector2(20f, 20f));
-            mr.sharedMaterial = duneMat;
-            mr.receiveShadows = true;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
+                    if (MiragemWorldData.IsMirrorAbyssChannel(x, z)) return colMirrorAbyss;
+                    if (MiragemWorldData.IsPsychicMirageRift(x, z)) return colPsychicRift;
+                    float t = PlanetaryHabitatSystem.Smoothstep(-160f, 160f, x + z);
+                    return Color.Lerp(colGoldSand, colTurquoiseSalt, t);
+                },
+                uvMetersPerTile: 12f,
+                albedoTexPath: "Textures/PBR/ground_pbr_04_quartz_singing_sand",
+                normalTexPath: null,
+                metallic: 0.32f,
+                smoothness: 0.66f,
+                tint: new Color(0.88f, 0.90f, 0.92f, 1f),
+                skipChunkPredicate: null,
+                chunksPerSide: 4,
+                quadsPerChunk: 48,
+                addMeshColliders: false,
+                originOffsetX: 0f,
+                originOffsetZ: 0f);
         }
 
         private void BuildMarbleDecksChessboardAndBridges(Transform root)
@@ -226,6 +198,9 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             var whiteMarbleMat = _loader.GetOrCreateMirageMaterial(
                 "WhiteMarbleDeck", new Color(0.92f, 0.94f, 0.97f, 1f), 0.18f, 0.78f, null,
                 "Textures/PBR/ground_pbr_01_sovereign_plaza");
+            var goldSandDeckMat = _loader.GetOrCreateMirageMaterial(
+                "GoldenMonasteryDeck", new Color(0.94f, 0.87f, 0.74f, 1f), 0.24f, 0.72f, null,
+                "Textures/PBR/ground_pbr_01_sovereign_plaza");
             var goldTrimMat = _loader.GetOrCreateMirageMaterial(
                 "GildedOracleTrim", new Color(0.95f, 0.78f, 0.34f, 1f), 0.86f, 0.76f,
                 new Color(0.55f, 0.42f, 0.14f) * 0.35f);
@@ -233,35 +208,37 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 "BlackGlassSquare", new Color(0.08f, 0.10f, 0.16f, 1f), 0.68f, 0.92f,
                 new Color(0.18f, 0.08f, 0.32f) * 0.25f);
             var crystalDeckMat = _loader.GetOrCreateMirageMaterial(
-                "CrystalOracleDeck", new Color(0.72f, 0.92f, 0.95f, 1f), 0.34f, 0.88f,
+                "CrystalOracleDeck", new Color(0.70f, 0.92f, 0.95f, 1f), 0.34f, 0.88f,
                 new Color(0.14f, 0.56f, 0.64f) * 0.32f,
                 "Textures/PBR/ground_crystal");
 
-            // 05a Cais da Ponte de Correntes
-            CreateMarbleDeckPlate(decksHost.transform, "Deck_05a_ChainPier", new Vector3(0f, -0.5f, -134f), new Vector3(96f, 1.0f, 96f), whiteMarbleMat, goldTrimMat);
-            // 3 Pontes Suspensas por Correntes sobre o Abismo Espelhado #1
-            CreateBridgeRamp(decksHost.transform, "Bridge_Chains_Center", new Vector3(0f, 0f, -88f), new Vector3(0f, 1.8f, -54f), 28f, whiteMarbleMat, goldTrimMat);
-            CreateBridgeRamp(decksHost.transform, "Bridge_Chains_West", new Vector3(-34f, 0f, -88f), new Vector3(-34f, 1.8f, -54f), 12f, whiteMarbleMat, goldTrimMat);
-            CreateBridgeRamp(decksHost.transform, "Bridge_Chains_East", new Vector3(34f, 0f, -88f), new Vector3(34f, 1.8f, -54f), 12f, whiteMarbleMat, goldTrimMat);
+            // 1. Terracos & Ilhas dos 7 Habitats (alinhados 1:1 com SampleWalkableFloorY)
+            CreateEllipseDeck(decksHost.transform, "Deck_01_PierSW", new Vector3(MiragemWorldData.PierCenterX, -0.55f, MiragemWorldData.PierCenterZ), 94f, 94f, 1.1f, goldSandDeckMat, goldTrimMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_02_DunesSouth", new Vector3(MiragemWorldData.DunesCenterX, 0.65f, MiragemWorldData.DunesCenterZ), 130f, 92f, 1.1f, goldSandDeckMat, goldTrimMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_03_OasisCenter", new Vector3(MiragemWorldData.OasisCenterX, 1.45f, MiragemWorldData.OasisCenterZ), 88f, 88f, 1.1f, crystalDeckMat, goldTrimMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_04_CloisterWest", new Vector3(MiragemWorldData.CloisterCenterX, 1.25f, MiragemWorldData.CloisterCenterZ), 102f, 102f, 1.1f, whiteMarbleMat, goldTrimMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_05_ChessboardNorth", new Vector3(MiragemWorldData.ChessboardCenterX, 2.05f, MiragemWorldData.ChessboardCenterZ), 122f, 98f, 1.1f, whiteMarbleMat, goldTrimMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_06_QuartzNeedlesEast", new Vector3(MiragemWorldData.QuartzNeedlesCenterX, 2.25f, MiragemWorldData.QuartzNeedlesCenterZ), 102f, 118f, 1.1f, crystalDeckMat, goldTrimMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_07a_AntechamberNE", new Vector3(MiragemWorldData.AntechamberCenterX, 3.45f, MiragemWorldData.AntechamberCenterZ), 50f, 50f, 1.1f, whiteMarbleMat, goldTrimMat);
+            CreateEllipseDeck(decksHost.transform, "Deck_07b_OracleArenaNE", new Vector3(MiragemWorldData.ArenaCenterX, 3.40f, MiragemWorldData.ArenaCenterZ), MiragemWorldData.ArenaRadius, MiragemWorldData.ArenaRadius, 1.2f, crystalDeckMat, goldTrimMat);
 
-            // Claustro Central dos Espelhos
-            CreateMarbleDeckPlate(decksHost.transform, "Deck_CentralMirrorCloister", new Vector3(0f, 1.3f, -3f), new Vector3(104f, 1.0f, 102f), whiteMarbleMat, goldTrimMat);
+            // Tabuleiro Monumental 8x8 de vidro preto e ouro no Habitat 5 (Norte)
+            BuildGrandBlackAndGoldChessboard(decksHost.transform, new Vector3(MiragemWorldData.ChessboardCenterX, 2.62f, MiragemWorldData.ChessboardCenterZ), blackGlassMat, whiteMarbleMat, goldTrimMat);
 
-            // 05b Passarela Oeste + Grande Pátio do Tabuleiro de Xadrez de Vidro Preto e Ouro!
-            CreateMarbleDeckPlate(decksHost.transform, "Bridge_05b_WestCauseway", new Vector3(-71f, 1.3f, 2f), new Vector3(46f, 1.0f, 48f), whiteMarbleMat, goldTrimMat);
-            CreateMarbleDeckPlate(decksHost.transform, "Deck_05b_ChessboardBase", new Vector3(-130f, 1.3f, 2f), new Vector3(88f, 1.0f, 112f), whiteMarbleMat, goldTrimMat);
-            BuildGrandBlackAndGoldChessboard(decksHost.transform, new Vector3(-130f, 1.82f, 4f), blackGlassMat, whiteMarbleMat, goldTrimMat);
-
-            // 05c Colunata Leste + Nave da Cripta Branca + Galeria Espelhada Nordeste
-            CreateBridgeRamp(decksHost.transform, "Bridge_05c_EastColonnade", new Vector3(50f, 1.8f, 2f), new Vector3(94f, 2.5f, 2f), 48f, whiteMarbleMat, goldTrimMat);
-            CreateMarbleDeckPlate(decksHost.transform, "Deck_05c_WhiteCryptNave", new Vector3(132f, 2.0f, 3f), new Vector3(80f, 1.0f, 114f), crystalDeckMat, goldTrimMat);
-            CreateBridgeRamp(decksHost.transform, "Bridge_05c_NorthGallery", new Vector3(122f, 2.5f, 53f), new Vector3(42f, 4.0f, 53f), 14f, crystalDeckMat, goldTrimMat);
-
-            // 05d Viaduto de Prisma + Antecâmara + Passarela + Arena Circular do Oráculo Silencioso!
-            CreateBridgeRamp(decksHost.transform, "Bridge_05d_GrandPrismViaduct", new Vector3(0f, 1.8f, 46f), new Vector3(0f, 4.0f, 80f), 32f, crystalDeckMat, goldTrimMat);
-            CreateMarbleDeckPlate(decksHost.transform, "Deck_05d_LabyrinthAntechamber", new Vector3(0f, 3.5f, 92f), new Vector3(100f, 1.0f, 36f), whiteMarbleMat, goldTrimMat);
-            CreateMarbleDeckPlate(decksHost.transform, "Bridge_05d_OracleArenaBridge", new Vector3(0f, 3.5f, 114f), new Vector3(36f, 1.0f, 16f), crystalDeckMat, goldTrimMat);
-            CreateOracleCylinderDeck(decksHost.transform, "Deck_05d_SilentOracleArena", new Vector3(MiragemWorldData.ArenaCenterX, 3.4f, MiragemWorldData.ArenaCenterZ), MiragemWorldData.ArenaRadius, 1.2f, crystalDeckMat, goldTrimMat);
+            // 2. Pontes Suspensas de Correntes & Bancos de Areia Cristalina (13 segmentos ciclicos)
+            CreateBridgeRamp(decksHost.transform, "Bridge_SW_Dunes", new Vector3(-264f, 0.0f, -340f), new Vector3(-52f, 1.2f, -340f), 50f, goldSandDeckMat, goldTrimMat);
+            CreateBridgeRamp(decksHost.transform, "Bridge_SW_Cloister", new Vector3(-340f, 0.0f, -260f), new Vector3(-330f, 1.8f, -10f), 46f, whiteMarbleMat, goldTrimMat);
+            CreateBridgeRamp(decksHost.transform, "ChainBridge_SW_Oasis", new Vector3(-276f, 0.0f, -276f), new Vector3(-56f, 2.0f, -56f), 34f, whiteMarbleMat, goldTrimMat);
+            CreateBridgeRamp(decksHost.transform, "Bridge_Dunes_Oasis", new Vector3(42f, 1.2f, -262f), new Vector3(16f, 2.0f, -72f), 32f, crystalDeckMat, goldTrimMat);
+            CreateBridgeRamp(decksHost.transform, "ChainBridge_Dunes_Quartz", new Vector3(148f, 1.2f, -290f), new Vector3(294f, 2.8f, -146f), 32f, crystalDeckMat, goldTrimMat);
+            CreateBridgeRamp(decksHost.transform, "ChainBridge_Cloister_Oasis", new Vector3(-238f, 1.8f, 56f), new Vector3(-72f, 2.0f, 18f), 32f, whiteMarbleMat, goldTrimMat);
+            CreateBridgeRamp(decksHost.transform, "Bridge_Cloister_Chessboard", new Vector3(-278f, 1.8f, 152f), new Vector3(-146f, 2.6f, 290f), 36f, whiteMarbleMat, goldTrimMat);
+            CreateBridgeRamp(decksHost.transform, "ChainBridge_Oasis_Chessboard", new Vector3(-16f, 2.0f, 74f), new Vector3(-48f, 2.6f, 252f), 32f, crystalDeckMat, goldTrimMat);
+            CreateBridgeRamp(decksHost.transform, "ChainBridge_Oasis_Quartz", new Vector3(76f, 2.0f, -14f), new Vector3(248f, 2.8f, -44f), 32f, crystalDeckMat, goldTrimMat);
+            CreateBridgeRamp(decksHost.transform, "ChainBridge_Oasis_Antechamber", new Vector3(52f, 2.0f, 52f), new Vector3(196f, 4.0f, 196f), 38f, crystalDeckMat, goldTrimMat);
+            CreateBridgeRamp(decksHost.transform, "Bridge_Chessboard_Antechamber", new Vector3(44f, 2.6f, 326f), new Vector3(186f, 4.0f, 240f), 32f, crystalDeckMat, goldTrimMat);
+            CreateBridgeRamp(decksHost.transform, "Bridge_Quartz_Antechamber", new Vector3(316f, 2.8f, 46f), new Vector3(240f, 4.0f, 186f), 32f, crystalDeckMat, goldTrimMat);
+            CreateBridgeRamp(decksHost.transform, "Bridge_Seal_ArenaNE", new Vector3(252f, 4.0f, 252f), new Vector3(290f, 4.0f, 290f), 36f, crystalDeckMat, goldTrimMat);
         }
 
         private static void BuildGrandBlackAndGoldChessboard(Transform parent, Vector3 center, Material blackMat, Material whiteMat, Material goldMat)
@@ -270,17 +247,16 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             boardHost.transform.SetParent(parent, false);
             boardHost.transform.position = center;
 
-            // Moldura dourada 68m × 68m envolvendo o tabuleiro de vidro preto e ouro
             var frame = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
             frame.name = "Chessboard_GoldBorder";
             DestroySafe(frame.GetComponent<Collider>());
             frame.transform.SetParent(boardHost.transform, false);
             frame.transform.localPosition = new Vector3(0f, -0.02f, 0f);
-            frame.transform.localScale = new Vector3(68f, 0.06f, 68f);
+            frame.transform.localScale = new Vector3(92f, 0.08f, 92f);
             frame.GetComponent<MeshRenderer>().sharedMaterial = goldMat;
 
             const int n = 8;
-            const float tileSize = 8.0f;
+            const float tileSize = 11.0f;
             float startOffset = -((n - 1) * tileSize) * 0.5f;
             for (int r = 0; r < n; r++)
             {
@@ -291,8 +267,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     tile.name = $"ChessTile_{r}_{c}";
                     DestroySafe(tile.GetComponent<Collider>());
                     tile.transform.SetParent(boardHost.transform, false);
-                    tile.transform.localPosition = new Vector3(startOffset + c * tileSize, 0.02f, startOffset + r * tileSize);
-                    tile.transform.localScale = new Vector3(tileSize - 0.18f, 0.05f, tileSize - 0.18f);
+                    tile.transform.localPosition = new Vector3(startOffset + c * tileSize, 0.03f, startOffset + r * tileSize);
+                    tile.transform.localScale = new Vector3(tileSize - 0.24f, 0.06f, tileSize - 0.24f);
                     var mr = tile.GetComponent<MeshRenderer>();
                     mr.sharedMaterial = isBlack ? blackMat : whiteMat;
                     mr.shadowCastingMode = ShadowCastingMode.Off;
@@ -315,28 +291,28 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             Vector3[,] anchors =
             {
-                { new Vector3(-46f, 0.5f, -172f), new Vector3(-86f, 56f, -158f) },
-                { new Vector3(46f, 0.5f, -172f),  new Vector3(86f, 56f, -158f) },
-                { new Vector3(-46f, 0.5f, -94f),  new Vector3(-76f, 54f, -84f) },
-                { new Vector3(46f, 0.5f, -94f),   new Vector3(76f, 54f, -84f) },
-                { new Vector3(-16f, 1.0f, -72f),  new Vector3(-68f, 52f, -78f) },
-                { new Vector3(16f, 1.0f, -72f),   new Vector3(68f, 52f, -78f) },
-                { new Vector3(-48f, 3.8f, 76f),   new Vector3(-78f, 60f, 68f) },
-                { new Vector3(48f, 3.8f, 76f),    new Vector3(78f, 60f, 68f) }
+                { new Vector3(-280f, 2f, -264f), new Vector3(-230f, 64f, -200f) },
+                { new Vector3(-118f, 3f, -118f), new Vector3(-120f, 62f, -120f) },
+                { new Vector3(-68f, 4f, -68f),   new Vector3(-120f, 62f, -120f) },
+                { new Vector3(68f, 4f, 68f),     new Vector3(160f, 68f, 120f) },
+                { new Vector3(196f, 6f, 196f),   new Vector3(160f, 68f, 120f) },
+                { new Vector3(160f, 2f, -280f),  new Vector3(120f, 64f, -160f) },
+                { new Vector3(280f, 4f, -158f),  new Vector3(210f, 66f, -240f) },
+                { new Vector3(-140f, 4f, 260f),  new Vector3(-150f, 68f, 180f) }
             };
 
             for (int c = 0; c < anchors.GetLength(0); c++)
             {
                 Vector3 a = anchors[c, 0];
                 Vector3 b = anchors[c, 1];
-                int links = 14;
+                int links = 16;
                 for (int i = 0; i < links; i++)
                 {
                     float t = (i + 0.5f) / links;
                     Vector3 p = Vector3.Lerp(a, b, t);
-                    p.y -= Mathf.Sin(t * Mathf.PI) * 4.2f; // curva catenária natural da corrente suspensa
+                    p.y -= Mathf.Sin(t * Mathf.PI) * 5.2f;
                     Vector3 nextP = Vector3.Lerp(a, b, Mathf.Min(1f, t + 0.05f));
-                    nextP.y -= Mathf.Sin(Mathf.Min(1f, t + 0.05f) * Mathf.PI) * 4.2f;
+                    nextP.y -= Mathf.Sin(Mathf.Min(1f, t + 0.05f) * Mathf.PI) * 5.2f;
                     Vector3 dir = (nextP - p).normalized;
 
                     var link = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
@@ -346,7 +322,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     link.transform.position = p;
                     if (dir.sqrMagnitude > 0.001f)
                         link.transform.rotation = Quaternion.LookRotation(dir, Vector3.up) * Quaternion.Euler(0f, 0f, (i % 2 == 0) ? 0f : 90f);
-                    link.transform.localScale = new Vector3(1.1f, 0.48f, 3.8f);
+                    link.transform.localScale = new Vector3(1.4f, 0.6f, 4.8f);
                     var mr = link.GetComponent<MeshRenderer>();
                     mr.sharedMaterial = chainGoldMat;
                     mr.shadowCastingMode = ShadowCastingMode.Off;
@@ -366,7 +342,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 new Color(0.14f, 0.58f, 0.66f) * 0.75f,
                 "Textures/PBR/ground_pbr_06_liquid_aether_shallows");
             if (mirrorMat.HasProperty("_BaseMap"))
-                mirrorMat.SetTextureScale("_BaseMap", new Vector2(18f, 18f));
+                mirrorMat.SetTextureScale("_BaseMap", new Vector2(36f, 36f));
             built.AnimatedMirrorMaterials.Add(mirrorMat);
 
             var psychicMat = _loader.GetOrCreateMirageMaterial(
@@ -377,18 +353,15 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 "Textures/PBR/mat_crystal_energy");
             built.AnimatedMirrorMaterials.Add(psychicMat);
 
-            // Espelho vitrificado sob a Ponte de Correntes
-            CreateReflectivePlane(mirrorHost.transform, "MirrorSea_01_SouthChains", new Vector3(0f, -4.4f, -72f), new Vector3(380f, 0.35f, 44f), mirrorMat);
-            // Espelho vitrificado sob o Viaduto de Prisma
-            CreateReflectivePlane(mirrorHost.transform, "MirrorSea_02_NorthOracle", new Vector3(0f, -4.2f, 61f), new Vector3(340f, 0.35f, 38f), mirrorMat);
-            // Lago Espelhado ao redor da Arena do Oráculo Silencioso (fiel ao reflexo de loading_miragem_vidro.jpg!)
-            CreateReflectivePlane(mirrorHost.transform, "MirrorSea_03_OracleSanctum", new Vector3(0f, -4.0f, 152f), new Vector3(280f, 0.35f, 150f), mirrorMat);
+            // Grande Mar de Vidro Refletivo diagonal (NO <-> SE)
+            CreateReflectivePlane(mirrorHost.transform, "MirrorSea_Diagonal_NW_SE", new Vector3(0f, -4.6f, 0f), new Vector3(1280f, 0.4f, 198f), mirrorMat, yawDegrees: 45f);
+            // Lago Espelhado ao redor da Arena do Parasita NE
+            CreateReflectivePlane(mirrorHost.transform, "MirrorSea_ArenaNE_Moat", new Vector3(MiragemWorldData.ArenaCenterX, -4.3f, MiragemWorldData.ArenaCenterZ), new Vector3(220f, 0.35f, 220f), mirrorMat, yawDegrees: 0f);
 
-            // Fendas de ilusão ametista flanqueando o Pátio do Tabuleiro e a Cripta Branca
-            CreateReflectivePlane(mirrorHost.transform, "PsychicRift_WestSouth", new Vector3(-115f, -2.9f, -62f), new Vector3(122f, 0.3f, 18f), psychicMat);
-            CreateReflectivePlane(mirrorHost.transform, "PsychicRift_WestNorth", new Vector3(-115f, -2.9f, 66f), new Vector3(122f, 0.3f, 18f), psychicMat);
-            CreateReflectivePlane(mirrorHost.transform, "PsychicRift_EastSouth", new Vector3(115f, -2.9f, -62f), new Vector3(122f, 0.3f, 18f), psychicMat);
-            CreateReflectivePlane(mirrorHost.transform, "PsychicRift_EastNorth", new Vector3(115f, -2.9f, 68f), new Vector3(122f, 0.3f, 18f), psychicMat);
+            // Fendas psiquicas ametista
+            CreateReflectivePlane(mirrorHost.transform, "PsychicRift_SW", new Vector3(-190f, -3.4f, -165f), new Vector3(145f, 0.3f, 30f), psychicMat, yawDegrees: 39f);
+            CreateReflectivePlane(mirrorHost.transform, "PsychicRift_NE", new Vector3(160f, -3.4f, 150f), new Vector3(145f, 0.3f, 30f), psychicMat, yawDegrees: 45f);
+            CreateReflectivePlane(mirrorHost.transform, "PsychicRift_NorthBoard", new Vector3(-55f, -3.4f, 462f), new Vector3(310f, 0.3f, 28f), psychicMat, yawDegrees: 0f);
         }
 
         private void BuildCelestialArmillarySkyAndPrism(Transform root, MiragemBuiltWorld built)
@@ -409,28 +382,28 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 new Color(0.24f, 0.86f, 0.88f) * 1.15f,
                 "Textures/PBR/mat_crystal_energy");
 
-            // Prisma Monumental Flutuante de Cristal Turquesa atrás da Arena (assinatura 1:1 de loading_miragem_vidro.jpg!)
+            // Prisma Monumental Flutuante atras da Catedral NE
             var prismRoot = new GameObject("Miragem_GiantGlassPrism");
             prismRoot.transform.SetParent(skyHost.transform, false);
-            prismRoot.transform.position = new Vector3(68f, 54f, 224f);
+            prismRoot.transform.position = new Vector3(398f, 92f, 424f);
             var upper = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
             upper.name = "PrismCore";
             DestroySafe(upper.GetComponent<Collider>());
             upper.transform.SetParent(prismRoot.transform, false);
             upper.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
-            upper.transform.localScale = new Vector3(38f, 66f, 38f);
+            upper.transform.localScale = new Vector3(54f, 96f, 54f);
             var pmr = upper.GetComponent<MeshRenderer>();
             pmr.sharedMaterial = prismCrystalMat;
             pmr.shadowCastingMode = ShadowCastingMode.Off;
             built.GiantGlassPrism = prismRoot.transform;
 
-            // 4 Esferas Armilares Celestiais flutuando no céu (1:1 com os 4 globos estelares de loading_miragem_vidro.jpg!)
+            // 4 Esferas Armilares Celestiais escaladas para o mundo 1000m
             Vector4[] armillaryOrbs =
             {
-                new Vector4(-148f, 96f, 88f, 22f),
-                new Vector4(-64f, 134f, 152f, 16f),
-                new Vector4(136f, 118f, 118f, 24f),
-                new Vector4(178f, 76f, 46f, 14f)
+                new Vector4(-320f, 148f, 220f, 32f),
+                new Vector4(-120f, 188f, 340f, 26f),
+                new Vector4(260f, 166f, 240f, 36f),
+                new Vector4(360f, 118f, -140f, 24f)
             };
             for (int i = 0; i < armillaryOrbs.Length; i++)
             {
@@ -440,7 +413,6 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 orbHost.transform.SetParent(skyHost.transform, false);
                 orbHost.transform.position = center;
 
-                // Núcleo luminoso estrelado
                 var core = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Sphere);
                 core.name = "StarCore";
                 DestroySafe(core.GetComponent<Collider>());
@@ -457,16 +429,12 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 cmr.sharedMaterial = cmat;
                 cmr.shadowCastingMode = ShadowCastingMode.Off;
 
-                // 3 Anéis armilares entrelaçados
-                var r1 = CreateSkyArmillaryRing(orbHost.transform, "RingA", rad, 0.9f, Quaternion.Euler(22f, 15f, 0f), goldRingMat);
-                var r2 = CreateSkyArmillaryRing(orbHost.transform, "RingB", rad * 0.82f, 0.7f, Quaternion.Euler(-48f, 60f, 25f), goldRingMat);
-                var r3 = CreateSkyArmillaryRing(orbHost.transform, "RingC", rad * 0.64f, 0.6f, Quaternion.Euler(70f, -30f, 55f), goldRingMat);
-                built.SkyArmillaryRings.Add(r1);
-                built.SkyArmillaryRings.Add(r2);
-                built.SkyArmillaryRings.Add(r3);
+                built.SkyArmillaryRings.Add(CreateSkyArmillaryRing(orbHost.transform, "RingA", rad, 1.2f, Quaternion.Euler(22f, 15f, 0f), goldRingMat));
+                built.SkyArmillaryRings.Add(CreateSkyArmillaryRing(orbHost.transform, "RingB", rad * 0.82f, 0.9f, Quaternion.Euler(-48f, 60f, 25f), goldRingMat));
+                built.SkyArmillaryRings.Add(CreateSkyArmillaryRing(orbHost.transform, "RingC", rad * 0.64f, 0.8f, Quaternion.Euler(70f, -30f, 55f), goldRingMat));
             }
 
-            // Faixas de Aurora Turquesa & Ametista pairando no céu noturno
+            // Faixas de Aurora sobre o horizonte norte
             var auroraMat = _loader.GetOrCreateMirageMaterial(
                 "AuroraCurtain",
                 new Color(0.18f, 0.92f, 0.78f, 0.75f),
@@ -478,31 +446,31 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 band.name = $"AuroraRibbon_{a + 1:00}";
                 DestroySafe(band.GetComponent<Collider>());
                 band.transform.SetParent(skyHost.transform, false);
-                band.transform.position = new Vector3(-160f + a * 80f, 148f + (a % 2) * 18f, 235f - Mathf.Abs(a - 2) * 28f);
+                band.transform.position = new Vector3(-340f + a * 170f, 220f + (a % 2) * 24f, 480f - Mathf.Abs(a - 2) * 48f);
                 band.transform.rotation = Quaternion.Euler(8f, -18f + a * 9f, 12f - a * 6f);
-                band.transform.localScale = new Vector3(110f, 28f, 0.8f);
+                band.transform.localScale = new Vector3(190f, 42f, 1.2f);
                 var amr = band.GetComponent<MeshRenderer>();
                 amr.sharedMaterial = auroraMat;
                 amr.shadowCastingMode = ShadowCastingMode.Off;
                 amr.receiveShadows = false;
             }
 
-            // Mantas etéreas / corujas prismáticas planando sobre o mosteiro
+            // Mantas etereas planando sobre o Mar de Vidro
             var faunaPrefab = Resources.Load<GameObject>("Models/AureaNexo/Fauna/fauna_ether_manta_ray")
                            ?? Resources.Load<GameObject>("Models/AureaNexo/Fauna/fauna_prism_imperial_owl");
             if (faunaPrefab != null)
             {
-                for (int i = 0; i < 6; i++)
+                for (int i = 0; i < 8; i++)
                 {
                     var creature = UnityEngine.Object.Instantiate(faunaPrefab, skyHost.transform);
                     creature.name = $"SkyEtherFauna_{i + 1:00}";
                     foreach (var c in creature.GetComponentsInChildren<Collider>(true)) DestroySafe(c);
-                    creature.transform.localScale = Vector3.one * (i % 2 == 0 ? 1.8f : 1.35f);
-                    float ang = (i / 6f) * Mathf.PI * 2f;
-                    float rad = 95f + (i % 3) * 34f;
-                    float h = 42f + (i % 3) * 14f;
-                    float spd = (i % 2 == 0 ? 1f : -1f) * (0.09f + (i % 3) * 0.025f);
-                    creature.transform.position = new Vector3(Mathf.Cos(ang) * rad, h, 18f + Mathf.Sin(ang) * rad);
+                    creature.transform.localScale = Vector3.one * (i % 2 == 0 ? 2.4f : 1.75f);
+                    float ang = (i / 8f) * Mathf.PI * 2f;
+                    float rad = 160f + (i % 4) * 58f;
+                    float h = 58f + (i % 3) * 18f;
+                    float spd = (i % 2 == 0 ? 1f : -1f) * (0.06f + (i % 3) * 0.018f);
+                    creature.transform.position = new Vector3(Mathf.Cos(ang) * rad, h, Mathf.Sin(ang) * rad);
                     built.SkyFauna.Add((creature.transform, ang, rad, h, spd));
                 }
             }
@@ -512,23 +480,23 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         {
             var go = new GameObject("Vfx_Miragem_LuminousSandAndMirrorMotes");
             go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(0f, 3f, 0f);
+            go.transform.position = new Vector3(0f, 4f, 0f);
             var ps = go.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
             main.playOnAwake = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(5.0f, 9.5f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.4f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.16f, 0.42f);
-            main.maxParticles = 340;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(6.0f, 11.0f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.52f);
+            main.maxParticles = 420;
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.32f, 0.96f, 0.90f, 0.88f),
                 new Color(0.76f, 0.48f, 1.00f, 0.82f));
             var emission = ps.emission;
-            emission.rateOverTime = 44f;
+            emission.rateOverTime = 52f;
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(360f, 26f, 360f);
+            shape.scale = new Vector3(880f, 34f, 880f);
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
             vel.x = new ParticleSystem.MinMaxCurve(0.6f, 1.8f);
@@ -581,7 +549,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                         DestroySafe(beacon.GetComponent<Collider>());
                         beacon.transform.SetParent(pop.RootObject.transform, false);
                         beacon.transform.localPosition = new Vector3(0f, 4.35f, 0f);
-                        beacon.transform.localScale = Vector3.one * 0.72f;
+                        beacon.transform.localScale = Vector3.one * 0.78f;
                         var mr = beacon.GetComponent<MeshRenderer>();
                         mr.sharedMaterial = new Material(_loader.GetOrCreateMirageMaterial(
                             "ChessBeacon_" + spec.SlotId,
@@ -596,12 +564,11 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     case MiragemInteractKind.LabyrinthSeal:
                     {
                         built.BlindSpotSealVisualRoot = pop.RootObject;
-                        // Barreira psíquica ametista bloqueando o Labirinto até abrir o Selo do Ponto Cego
                         var barrier = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
                         barrier.name = "BlindSpotSeal_PsychicBarrier";
                         barrier.transform.SetParent(pop.RootObject.transform, false);
                         barrier.transform.localPosition = new Vector3(0f, 4.8f, 0f);
-                        barrier.transform.localScale = new Vector3(22f, 9.2f, 1.1f);
+                        barrier.transform.localScale = new Vector3(36f, 9.5f, 1.2f);
                         var bmr = barrier.GetComponent<MeshRenderer>();
                         bmr.sharedMaterial = BiomeVisualPolishUtility.CreateTranslucentEnergyBarrierMaterial(
                             "MAT_Miragem_BlindSpotSealBarrier",
@@ -619,7 +586,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
                     case MiragemInteractKind.FutureCrystalAltar:
                         built.FutureCrystalAltarRoot = pop.RootObject;
-                        AddPointLight(pop.RootObject.transform, "FutureCrystalGlow", new Vector3(0f, 2.5f, 0f), new Color(0.68f, 0.30f, 1.00f), 3.8f, 26f);
+                        AddPointLight(pop.RootObject.transform, "FutureCrystalGlow", new Vector3(0f, 2.5f, 0f), new Color(0.68f, 0.30f, 1.00f), 3.8f, 28f);
                         PlanetDiscover.Presentation.Vfx.EtherealAssetMistAuraController.Attach(
                             pop.RootObject, PlanetDiscover.Core.World.EtherealMistTheme.TemporalAmethyst, 1.18f, 0.96f);
                         break;
@@ -635,41 +602,23 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             }
         }
 
-        private static void CreateMarbleDeckPlate(Transform parent, string name, Vector3 center, Vector3 size, Material deckMat, Material trimMat)
-        {
-            var plate = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
-            plate.name = name;
-            plate.transform.SetParent(parent, false);
-            plate.transform.position = center;
-            plate.transform.localScale = size;
-            plate.GetComponent<MeshRenderer>().sharedMaterial = deckMat;
-            plate.GetComponent<MeshRenderer>().receiveShadows = true;
-
-            var trim = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
-            trim.name = name + "_GoldTrim";
-            DestroySafe(trim.GetComponent<Collider>());
-            trim.transform.SetParent(parent, false);
-            trim.transform.position = center + new Vector3(0f, size.y * 0.5f + 0.03f, size.z * 0.5f - 0.35f);
-            trim.transform.localScale = new Vector3(size.x, 0.07f, 0.65f);
-            trim.GetComponent<MeshRenderer>().sharedMaterial = trimMat;
-        }
-
-        private static void CreateOracleCylinderDeck(Transform parent, string name, Vector3 center, float radius, float height, Material deckMat, Material trimMat)
+        private static void CreateEllipseDeck(Transform parent, string name, Vector3 center, float radiusX, float radiusZ, float height, Material deckMat, Material trimMat)
         {
             var cyl = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
             cyl.name = name;
             cyl.transform.SetParent(parent, false);
             cyl.transform.position = center;
-            cyl.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
-            cyl.GetComponent<MeshRenderer>().sharedMaterial = deckMat;
-            cyl.GetComponent<MeshRenderer>().receiveShadows = true;
+            cyl.transform.localScale = new Vector3(radiusX * 2f, height * 0.5f, radiusZ * 2f);
+            var mr = cyl.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = deckMat;
+            mr.receiveShadows = true;
 
             var rim = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
             rim.name = name + "_GoldRim";
             DestroySafe(rim.GetComponent<Collider>());
             rim.transform.SetParent(parent, false);
             rim.transform.position = center - new Vector3(0f, 0.05f, 0f);
-            rim.transform.localScale = new Vector3(radius * 2.04f, height * 0.48f, radius * 2.04f);
+            rim.transform.localScale = new Vector3(radiusX * 2.03f, height * 0.48f, radiusZ * 2.03f);
             rim.GetComponent<MeshRenderer>().sharedMaterial = trimMat;
         }
 
@@ -685,8 +634,10 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             deck.name = name;
             deck.transform.SetParent(parent, false);
             deck.transform.SetPositionAndRotation(mid, rot);
-            deck.transform.localScale = new Vector3(width, 1.0f, len + 1.5f);
-            deck.GetComponent<MeshRenderer>().sharedMaterial = deckMat;
+            deck.transform.localScale = new Vector3(width, 1.0f, len + 4.0f);
+            var mr = deck.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = deckMat;
+            mr.receiveShadows = true;
 
             for (int side = -1; side <= 1; side += 2)
             {
@@ -695,18 +646,18 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 DestroySafe(rail.GetComponent<Collider>());
                 rail.transform.SetParent(deck.transform, false);
                 rail.transform.localPosition = new Vector3(side * 0.48f, 1.05f, 0f);
-                rail.transform.localScale = new Vector3(0.032f, 1.15f, 1.0f);
+                rail.transform.localScale = new Vector3(0.025f, 1.15f, 1.0f);
                 rail.GetComponent<MeshRenderer>().sharedMaterial = railMat;
             }
         }
 
-        private static void CreateReflectivePlane(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)
+        private static void CreateReflectivePlane(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat, float yawDegrees)
         {
             var go = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
             go.name = name;
             DestroySafe(go.GetComponent<Collider>());
             go.transform.SetParent(parent, false);
-            go.transform.position = pos;
+            go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yawDegrees, 0f));
             go.transform.localScale = scale;
             var mr = go.GetComponent<MeshRenderer>();
             mr.sharedMaterial = mat;

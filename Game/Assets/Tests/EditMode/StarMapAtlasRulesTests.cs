@@ -52,7 +52,7 @@ namespace PlanetDiscover.Tests.EditMode
             story.Sort(StarMapAtlasRules.CompareForList);
             var labels = story.ConvertAll(s => s.ChapterLabel);
             CollectionAssert.AreEqual(
-                new[] { "INÍCIO", "CAP. I", "CAP. II", "CAP. III", "CAP. IV", "CAP. V", "CAP. VI", "CAP. VII", "CAP. VIII", "ENDGAME" },
+                new[] { "INÍCIO", "CAP. I", "CAP. II", "CAP. III", "CAP. IV", "CAP. V", "CAP. VI", "CAP. VII", "CAP. VIII", "CAP. X" },
                 labels);
             Assert.AreEqual("Khar-Dûn", story[1].DisplayName, "o rótulo (Cap. I) sai do nome e vira selo");
             Assert.AreEqual("Ferrum-IX", story[3].DisplayName);

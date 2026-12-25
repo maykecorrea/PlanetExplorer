@@ -18,12 +18,31 @@ namespace PlanetDiscover.Core.SquadBattle
         public const int BaseCarryMetals = 4;
         public const float CreepAggroRadius = 7.5f;
         public const float CreepLeashRadius = 15f;
+        public const float OrbitalStrikeBaseCooldownSeconds = 60f;
+        public const float OrbitalStrikeTelegraphSeconds = 1.8f;
+        public const float OrbitalStrikeRadius = 11f;
+        public const int OrbitalStrikeDamage = 480;
+        public const float RelaySinglePassiveBonus = 0.25f;
+        public const float RelayDualOrbitalCooldownFactor = 0.70f;
+        public const float RelayCaptureRatePerSecond = 0.22f;
 
         public readonly SquadGrid Grid;
         public readonly SquadFog Fog;
         public readonly List<SquadEntity> Entities = new List<SquadEntity>();
         public readonly List<SquadCreepCamp> Camps = new List<SquadCreepCamp>();
         public readonly List<SquadEvent> Events = new List<SquadEvent>();
+        public readonly List<SquadTacticalEvent> TacticalEvents = new List<SquadTacticalEvent>();
+        public readonly List<SquadControlRelay> Relays = new List<SquadControlRelay>();
+        public readonly List<SquadPendingOrbitalStrike> PendingOrbitalStrikes = new List<SquadPendingOrbitalStrike>();
+        public readonly float[] OrbitalStrikeCooldowns = new float[3];
+        public readonly int[] TroopsTrained = new int[3];
+        public readonly int[] CreepsKilled = new int[3];
+        public readonly int[] GeneralsDefeated = new int[3];
+        public readonly int[] RelaysCapturedCount = new int[3];
+        private readonly float[] _relayMineralsAccum = new float[3];
+        private readonly float[] _relayMetalsAccum = new float[3];
+        public int InitialBonusSupplyExpedition;
+
         public readonly SquadPlayerState[] Players = new SquadPlayerState[3];
         private readonly Dictionary<int, SquadEntity> _byId = new Dictionary<int, SquadEntity>();
         private readonly Random _rng;
@@ -43,7 +62,19 @@ namespace PlanetDiscover.Core.SquadBattle
         public string TargetPlanetId = "";
         public string TargetPlanetName = "";
         public SquadMapLayout ActiveMap;
+        public SquadPlanetTheaterSpec ActiveTheater;
         public readonly List<SquadArchonGeneralDef> DefendingGenerals = new List<SquadArchonGeneralDef>();
+
+        // Perigo ambiental de bioma
+        public SquadBiomeHazardKind ActiveHazardKind = SquadBiomeHazardKind.None;
+        public float ActiveHazardIntervalSeconds = 22f;
+        public float ActiveHazardRadius = 8.5f;
+        public int ActiveHazardDamage = 75;
+        public float BiomeHazardTimer = 14f;
+        public bool BiomeHazardTelegraphActive;
+        public Vec2 BiomeHazardTelegraphPos;
+        public float BiomeHazardTelegraphRemaining;
+        public float BiomeHazardTelegraphTotal = 2.0f;
 
         public SquadBattleSim(int widthTiles, int heightTiles, int seed = 1337)
         {
@@ -322,7 +353,12 @@ namespace PlanetDiscover.Core.SquadBattle
                         if (!item.IsUpgrade) { var u = SquadCatalog.Unit(item.Id); if (u != null) p.SupplyUsed += u.Supply; }
                 }
             }
-            for (int f = 1; f <= 2; f++) Players[f].SupplyCap = Math.Min(SquadCatalog.MaxSupply, Players[f].SupplyCap);
+            for (int f = 1; f <= 2; f++)
+            {
+                if (f == (int)SquadFaction.Expedition && InitialBonusSupplyExpedition > 0)
+                    Players[f].SupplyCap += InitialBonusSupplyExpedition;
+                Players[f].SupplyCap = Math.Min(SquadCatalog.MaxSupply, Players[f].SupplyCap);
+            }
         }
 
         public bool HasCompleted(SquadFaction f, string buildingId)
@@ -652,6 +688,252 @@ namespace PlanetDiscover.Core.SquadBattle
             DealDamage(src, t, Math.Max(1, (int)Math.Round(dmg)));
         }
 
+        // ── Relés Táticos, Ataque Orbital e Relatório da Partida ────────
+
+        public void EmitTactical(SquadTacticalEvent ev)
+        {
+            ev.Time = Time;
+            if (TacticalEvents.Count < 2000) TacticalEvents.Add(ev);
+        }
+
+        public SquadControlRelay AddControlRelay(string namePt, Vec2 pos, float captureRadius = 8.5f)
+        {
+            var safePos = Grid.NearestWalkable(pos, 18);
+            var relay = new SquadControlRelay
+            {
+                Id = Relays.Count + 1,
+                NamePt = string.IsNullOrWhiteSpace(namePt) ? $"Relé Tático {Relays.Count + 1}" : namePt,
+                Pos = safePos,
+                Owner = SquadFaction.Neutral,
+                CaptureProgress01 = 0f,
+                CapturingFaction = SquadFaction.Neutral,
+                CaptureRadius = Math.Max(4f, captureRadius)
+            };
+            Relays.Add(relay);
+            return relay;
+        }
+
+        public int CountRelaysOwnedBy(SquadFaction faction)
+        {
+            if (faction == SquadFaction.Neutral) return 0;
+            int count = 0;
+            for (int i = 0; i < Relays.Count; i++)
+                if (Relays[i] != null && Relays[i].Owner == faction) count++;
+            return count;
+        }
+
+        /// <summary>Controlar 1+ Relés Táticos concede +25% de geração passiva de recursos.</summary>
+        public float GetPassiveIncomeBonusMultiplier(SquadFaction faction)
+        {
+            return CountRelaysOwnedBy(faction) >= 1 ? 1f + RelaySinglePassiveBonus : 1f;
+        }
+
+        /// <summary>Cooldown efetivo do Ataque Orbital (60s base; -30% ao controlar 2 Relés Táticos).</summary>
+        public float GetOrbitalStrikeCooldownForFaction(SquadFaction faction)
+        {
+            return CountRelaysOwnedBy(faction) >= 2
+                ? OrbitalStrikeBaseCooldownSeconds * RelayDualOrbitalCooldownFactor
+                : OrbitalStrikeBaseCooldownSeconds;
+        }
+
+        public float GetOrbitalStrikeCooldownRemaining(SquadFaction faction)
+        {
+            if (faction == SquadFaction.Neutral) return OrbitalStrikeBaseCooldownSeconds;
+            return Math.Max(0f, OrbitalStrikeCooldowns[(int)faction]);
+        }
+
+        public bool CanCallOrbitalStrike(SquadFaction faction)
+        {
+            if (IsOver || faction == SquadFaction.Neutral) return false;
+            if (Players[(int)faction].Defeated) return false;
+            return OrbitalStrikeCooldowns[(int)faction] <= 0.001f;
+        }
+
+        public bool TryCallOrbitalStrike(SquadFaction faction, Vec2 targetPos)
+        {
+            return TryCallOrbitalStrike(faction, targetPos, out _);
+        }
+
+        public bool TryCallOrbitalStrike(SquadFaction faction, Vec2 targetPos, out string reason)
+        {
+            if (IsOver)
+            {
+                reason = "Partida já encerrada.";
+                return false;
+            }
+            if (faction == SquadFaction.Neutral)
+            {
+                reason = "Facção inválida para Ataque Orbital.";
+                return false;
+            }
+            if (Players[(int)faction].Defeated)
+            {
+                reason = "Facção derrotada.";
+                return false;
+            }
+            float rem = OrbitalStrikeCooldowns[(int)faction];
+            if (rem > 0.001f)
+            {
+                reason = $"Ataque Orbital em recarga ({rem:0.0}s).";
+                return false;
+            }
+
+            Vec2 clamped = ClampToWorld(targetPos);
+            float cd = GetOrbitalStrikeCooldownForFaction(faction);
+            OrbitalStrikeCooldowns[(int)faction] = cd;
+
+            PendingOrbitalStrikes.Add(new SquadPendingOrbitalStrike
+            {
+                Faction = faction,
+                TargetPos = clamped,
+                Radius = OrbitalStrikeRadius,
+                Damage = OrbitalStrikeDamage,
+                TimeRemaining = OrbitalStrikeTelegraphSeconds,
+                TotalTelegraph = OrbitalStrikeTelegraphSeconds
+            });
+
+            EmitTactical(new SquadTacticalEvent
+            {
+                Type = SquadTacticalEventType.OrbitalStrikeTelegraph,
+                Faction = faction,
+                Point = clamped,
+                Radius = OrbitalStrikeRadius,
+                Amount = OrbitalStrikeDamage,
+                Text = "orbital_strike_telegraph"
+            });
+            Emit(new SquadEvent
+            {
+                Type = SquadEventType.Cast,
+                Faction = faction,
+                Point = clamped,
+                Amount = OrbitalStrikeDamage,
+                Text = "orbital_strike_telegraph"
+            });
+            Alert(faction, "Ataque Orbital da Nave-Mãe confirmado! Impacto em 1,8s.", clamped);
+            reason = "Ataque Orbital agendado!";
+            return true;
+        }
+
+        /// <summary>Constrói o relatório completo de resultado e recompensas calculadas da partida.</summary>
+        public SquadMatchReport BuildMatchReport(SquadFaction faction = SquadFaction.Expedition)
+        {
+            int f = (int)faction;
+            var p = Player(faction);
+            bool won = Winner == faction;
+            int creeps = CreepsKilled[f];
+            int relaysCap = RelaysCapturedCount[f];
+            int relaysHeld = CountRelaysOwnedBy(faction);
+            int generals = GeneralsDefeated[f];
+            int troops = TroopsTrained[f];
+            int danger = ActiveTheater != null ? Math.Max(1, ActiveTheater.DangerLevel) : 1;
+            int rarityMult = ActiveTheater != null && ActiveTheater.Rarity == PlanetDiscover.Core.Base.PlanetRarity.Legendary ? 3
+                : ActiveTheater != null && ActiveTheater.Rarity == PlanetDiscover.Core.Base.PlanetRarity.Rare ? 2 : 1;
+
+            int sovReward = (won ? 280 + danger * 120 + rarityMult * 150 : 60 + danger * 20)
+                + p.Kills * 6 + creeps * 10 + relaysCap * 55 + generals * 120;
+            int metalsReward = (won ? 80 + danger * 16 : 20) + p.MetalsGathered / 10 + p.Kills + relaysCap * 10;
+            int mineralsReward = (won ? 120 + danger * 20 : 30) + p.MineralsGathered / 20 + p.Kills * 2 + relaysCap * 15;
+            int organicReward = (won ? 40 + Camps.FindAll(c => c.Cleared).Count * 15 : 10) + p.OrganicGathered / 15 + creeps * 2;
+            int dustReward = (won ? 40 + rarityMult * 25 + danger * 15 : 10) + generals * 20 + relaysCap * 8;
+
+            return new SquadMatchReport
+            {
+                PlanetId = TargetPlanetId ?? "",
+                PlanetNamePt = TargetPlanetName ?? "",
+                Faction = faction,
+                Winner = Winner,
+                Victory = won,
+                DurationSeconds = Time,
+                TroopsTrained = troops,
+                Kills = p.Kills,
+                Losses = p.Losses,
+                CreepsKilled = creeps,
+                RelaysCaptured = relaysCap,
+                RelaysHeldAtEnd = relaysHeld,
+                GeneralsDefeated = generals,
+                RewardSovereigns = sovReward,
+                RewardMetals = metalsReward,
+                RewardMinerals = mineralsReward,
+                RewardOrganic = organicReward,
+                RewardCrystalDust = dustReward
+            };
+        }
+
         private List<SquadEntity> Snapshot() => new List<SquadEntity>(Entities);
+    }
+
+    public enum SquadTacticalEventType
+    {
+        RelayCaptureProgress = 0,
+        RelayCaptured = 1,
+        RelayNeutralized = 2,
+        OrbitalStrikeTelegraph = 3,
+        OrbitalStrikeImpact = 4,
+        BiomeHazardTelegraph = 5,
+        BiomeHazardStrike = 6
+    }
+
+    [Serializable]
+    public struct SquadTacticalEvent
+    {
+        public SquadTacticalEventType Type;
+        public SquadFaction Faction;
+        public Vec2 Point;
+        public float Radius;
+        public int Amount;
+        public int RelayId;
+        public SquadBiomeHazardKind HazardKind;
+        public string Text;
+        public float Time;
+    }
+
+    [Serializable]
+    public sealed class SquadControlRelay
+    {
+        public int Id;
+        public string NamePt = "Relé Tático";
+        public Vec2 Pos;
+        public SquadFaction Owner = SquadFaction.Neutral;
+        public SquadFaction CapturingFaction = SquadFaction.Neutral;
+        public float CaptureProgress01;
+        public float CaptureRadius = 8.5f;
+        public bool Contested;
+        public bool EverCapturedByExpedition;
+        public bool EverCapturedByVoid;
+        public int TimesCaptured;
+    }
+
+    [Serializable]
+    public struct SquadPendingOrbitalStrike
+    {
+        public SquadFaction Faction;
+        public Vec2 TargetPos;
+        public float Radius;
+        public int Damage;
+        public float TimeRemaining;
+        public float TotalTelegraph;
+    }
+
+    [Serializable]
+    public sealed class SquadMatchReport
+    {
+        public string PlanetId = "";
+        public string PlanetNamePt = "";
+        public SquadFaction Faction;
+        public SquadFaction Winner;
+        public bool Victory;
+        public float DurationSeconds;
+        public int TroopsTrained;
+        public int Kills;
+        public int Losses;
+        public int CreepsKilled;
+        public int RelaysCaptured;
+        public int RelaysHeldAtEnd;
+        public int GeneralsDefeated;
+        public int RewardSovereigns;
+        public int RewardMetals;
+        public int RewardMinerals;
+        public int RewardOrganic;
+        public int RewardCrystalDust;
     }
 }

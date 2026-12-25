@@ -590,7 +590,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (cam != null && (Mode == VmMode.Surface || Mode == VmMode.Arena))
             {
                 int playerLv = vmPlayerLv;
-                Vector3 heroPosNow = HeroTransform != null ? HeroTransform.position : Vector3.zero;
+                Vector3 heroPosNow = _hero != null ? _hero.position : Vector3.zero;
                 for (int i = 0; i < SurfaceMobs.Count; i++)
                 {
                     var m = SurfaceMobs[i];

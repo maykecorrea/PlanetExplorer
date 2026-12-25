@@ -67,6 +67,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
         // Proximidade [F] & Modais Cósmicos Ornamentados AAA
         private MiragemInteractableStation _nearestStation;
+        private HabitatLoreShrineStation _nearestShrine;
         private WorldLootDrop3D _nearestLootDrop;
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
         private bool _narrativeModalOpen;
@@ -105,7 +106,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
+            MainCamera.farClipPlane = Mathf.Max(3600f, PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters);
             MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.05f, 0.14f, 0.22f, 1f);
         }
@@ -138,8 +139,25 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             var builder = new MiragemWorldBuilder();
             _world = builder.Build(transform);
 
-            // 2. Spawna o Herói no ponto inicial (ou pose restaurada do save!)
+            // 2. Spawna o Heroi no ponto inicial (ou pose restaurada do save)
             SpawnHeroAtStartOrSavedPose();
+
+            // 2b. Inicializa Diretor de Habitats (7 habitats, 6 santuarios de lore, fog lerp e recompensas)
+            if (_world?.HabitatDirector != null)
+            {
+                var shrinesHost = new GameObject("MiragemDeVidro_LoreShrines");
+                shrinesHost.transform.SetParent(_world.WorldRoot.transform, false);
+                _world.HabitatDirector.Initialize(
+                    _session,
+                    MiragemIds.SpacePlanetId,
+                    MiragemWorldData.GetPlanetaryHabitats(),
+                    MiragemWorldData.GetLoreShrines(),
+                    () => _heroActor != null ? _heroActor.position : new Vector3(MiragemWorldData.DefaultSpawnX, 0f, MiragemWorldData.DefaultSpawnZ),
+                    (msg, dur) => ShowToast(msg, dur),
+                    IsEnglish,
+                    shrinesHost.transform,
+                    (x, z) => MiragemWorldData.SampleWalkableFloorY(x, z, out _));
+            }
 
             // 3. Spawna os monstros progressivos (Lv. 54 -> 68), Mini-Boss Esfinge e Chefe Final Parasita Psíquico
             SpawnAllMiragemEnemies();
@@ -337,7 +355,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             var lucienPrefab = Resources.Load<GameObject>("Models/Characters/Legendaries/Legendary_04_LucienVey");
             if (lucienPrefab == null) return;
 
-            Vector3 pos = _heroActor != null ? _heroActor.position + new Vector3(2.2f, 0f, -1.8f) : new Vector3(2f, 0f, -158f);
+            Vector3 pos = _heroActor != null ? _heroActor.position + new Vector3(2.2f, 0f, -1.8f) : new Vector3(MiragemWorldData.DefaultSpawnX + 2f, 0f, MiragemWorldData.DefaultSpawnZ + 2f);
             var go = Instantiate(lucienPrefab);
             go.name = "Companion_LucienVey";
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
@@ -360,7 +378,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             if (_world.GiantGlassPrism != null)
             {
                 var p = _world.GiantGlassPrism.position;
-                _world.GiantGlassPrism.position = new Vector3(p.x, 54f + Mathf.Sin(t * 0.55f) * 2.6f, p.z);
+                _world.GiantGlassPrism.position = new Vector3(p.x, 92f + Mathf.Sin(t * 0.55f) * 3.2f, p.z);
                 _world.GiantGlassPrism.Rotate(Vector3.up, 2.2f * dt, Space.World);
             }
 
@@ -370,7 +388,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 if (f.Creature == null) continue;
                 float a = f.Angle + t * f.Speed;
                 float x = Mathf.Cos(a) * f.Radius;
-                float z = 18f + Mathf.Sin(a) * f.Radius;
+                float z = Mathf.Sin(a) * f.Radius;
                 f.Creature.position = new Vector3(x, f.Height + Mathf.Sin(t * 0.85f + i) * 2.1f, z);
                 Vector3 tan = new Vector3(-Mathf.Sin(a) * Mathf.Sign(f.Speed), 0f, Mathf.Cos(a) * Mathf.Sign(f.Speed));
                 if (tan.sqrMagnitude > 0.001f)
@@ -449,12 +467,13 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             }
 
             float castMoveMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
-            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult;
+            float habitatSpeedMult = _world?.HabitatDirector != null ? _world.HabitatDirector.CurrentMoveSpeedMultiplier : 1f;
+            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult * habitatSpeedMult;
             Vector3 cur = _heroActor.position;
             if (wishDir.sqrMagnitude > 0.001f)
             {
                 Vector3 next = SlideMiragemBodyStep(_heroActor, cur, cur + wishDir * (speed * dt), PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
-                bool sealBlocked = !_progress.LabyrinthSealOpened && next.z > 73.5f && cur.z <= 74.5f && Mathf.Abs(next.x) < 22f;
+                bool sealBlocked = MiragemWorldData.IsBlockedByBlindSpotSeal(_progress.LabyrinthSealOpened, cur.x, cur.z, next.x, next.z);
                 float nextFloorY = MiragemWorldData.SampleWalkableFloorY(next.x, next.z, out bool nextWalkable);
                 if (!sealBlocked && nextWalkable && Mathf.Abs(nextFloorY - _floorY) <= 2.8f)
                 {
@@ -642,6 +661,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         private void TickInteractionProximityAndPrompt(float dt)
         {
             _nearestStation = null;
+            _nearestShrine = null;
             _nearestLootDrop = null;
 
             var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
@@ -663,6 +683,9 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                         _nearestStation = st;
                     }
                 }
+
+                if (_nearestStation == null && _world.HabitatDirector != null)
+                    _nearestShrine = _world.HabitatDirector.FindNearestShrine(hp, 5.2f);
             }
 
             if (_nearestLootDrop != null)
@@ -675,6 +698,12 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 string label = IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt;
                 string txt = WorldInteractPromptView.CurrentInteractText(label, socketIsName: false);
                 _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
+            }
+            else if (_nearestShrine != null)
+            {
+                string label = _nearestShrine.GetTitle(IsEnglish);
+                string txt = WorldInteractPromptView.CurrentInteractText(label, socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestShrine.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
             }
             else
             {
@@ -699,7 +728,12 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 return;
             }
             if (_nearestStation != null)
+            {
                 HandleStationInteraction(_nearestStation);
+                return;
+            }
+            if (_nearestShrine != null && _world?.HabitatDirector != null)
+                _world.HabitatDirector.TryReadShrine(_nearestShrine, out _);
         }
 
         private void HandleStationInteraction(MiragemInteractableStation st)
@@ -817,7 +851,6 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             _progress.DilemmaChoice = choice;
             if (choice == MiragemDilemmaChoice.ShortcutCauterize && _session != null)
             {
-                if (_session.Inventory != null) _session.Inventory.Gold += 450;
                 if (_session.PlayerSquad != null)
                 {
                     bool spilloverApplied = false;
@@ -827,7 +860,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                         if (u == null) continue;
                         bool grantSpillover = !spilloverApplied;
                         if (grantSpillover) spilloverApplied = true;
-                        ExperienceSystem.AwardExperience(u, 300, 40, grantSpillover ? _session.PlayerSquad : null);
+                        ExperienceSystem.AwardExperience(u, 300, 0, grantSpillover ? _session.PlayerSquad : null);
                     }
                 }
             }

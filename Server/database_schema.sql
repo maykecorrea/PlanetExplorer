@@ -335,4 +335,183 @@ CREATE TABLE IF NOT EXISTS clan_wars (
     created_at                  TEXT NOT NULL
 );
 
+-- =============================================================================
+-- CRÔNICAS DE ANU — PROGRESSÃO HISTÓRICA, ANCORAS, QUESTS, DIÁRIAS & FASES
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS account_story_progress (
+    account_id                  TEXT PRIMARY KEY,
+    current_chapter_index       INTEGER NOT NULL DEFAULT 0,
+    current_chapter_progress    INTEGER NOT NULL DEFAULT 0,
+    chapter_puzzle_solved       INTEGER NOT NULL DEFAULT 0,
+    chapter_boss_defeated       INTEGER NOT NULL DEFAULT 0,
+    chapter_horde_cleared       INTEGER NOT NULL DEFAULT 0,
+    selected_stance             INTEGER NOT NULL DEFAULT 0,
+    sword_fragments_collected   INTEGER NOT NULL DEFAULT 0,
+    sovereign_sacrifice         INTEGER NOT NULL DEFAULT 0,
+    play_as_angelica            INTEGER NOT NULL DEFAULT 0,
+    active_bearer_name          TEXT NOT NULL DEFAULT 'Kael (Portador de ANU)',
+    chronicles_completed        INTEGER NOT NULL DEFAULT 0,
+    epilogue_monument_id        TEXT NOT NULL DEFAULT '',
+    completed_chapters_json     TEXT NOT NULL DEFAULT '[]',
+    recruited_legendaries_json  TEXT NOT NULL DEFAULT '[]',
+    unlocked_classes_json       TEXT NOT NULL DEFAULT '["sucateiro","bio_alquimista"]',
+    unlocked_lessons_json       TEXT NOT NULL DEFAULT '[]',
+    unlocked_cosmetics_json     TEXT NOT NULL DEFAULT '[]',
+    daily_streak_days           INTEGER NOT NULL DEFAULT 0,
+    last_daily_chest_day        TEXT NOT NULL DEFAULT '',
+    crystal_dust_earned_server  INTEGER NOT NULL DEFAULT 0,
+    sovereigns_earned_server    INTEGER NOT NULL DEFAULT 0,
+    updated_at                  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS account_anchor_fates (
+    account_id                  TEXT NOT NULL,
+    chapter_id                  TEXT NOT NULL,
+    anchor_npc_id               TEXT NOT NULL,
+    anchor_npc_name             TEXT NOT NULL,
+    survived                    INTEGER NOT NULL DEFAULT 0,
+    stance_used                 INTEGER NOT NULL DEFAULT 0,
+    note_or_epitaph             TEXT NOT NULL DEFAULT '',
+    recorded_at                 TEXT NOT NULL,
+    PRIMARY KEY (account_id, chapter_id)
+);
+
+CREATE TABLE IF NOT EXISTS account_quest_progress (
+    account_id                  TEXT NOT NULL,
+    quest_kind                  TEXT NOT NULL, -- side | pioneer | planetary | hidden | aurea
+    quest_id                    TEXT NOT NULL,
+    status                      TEXT NOT NULL DEFAULT 'active', -- accepted | active | completed | claimed
+    progress                    INTEGER NOT NULL DEFAULT 0,
+    target                      INTEGER NOT NULL DEFAULT 1,
+    reward_dust                 INTEGER NOT NULL DEFAULT 0,
+    reward_gold                 INTEGER NOT NULL DEFAULT 0,
+    chosen_option_id            TEXT NOT NULL DEFAULT '',
+    updated_at                  TEXT NOT NULL,
+    PRIMARY KEY (account_id, quest_kind, quest_id)
+);
+
+CREATE TABLE IF NOT EXISTS account_daily_missions (
+    account_id                  TEXT NOT NULL,
+    utc_day                     TEXT NOT NULL,
+    template_id                 TEXT NOT NULL,
+    progress                    INTEGER NOT NULL DEFAULT 0,
+    target                      INTEGER NOT NULL DEFAULT 1,
+    claimed                     INTEGER NOT NULL DEFAULT 0,
+    reward_dust                 INTEGER NOT NULL DEFAULT 0,
+    reward_gold                 INTEGER NOT NULL DEFAULT 0,
+    reward_jp                   INTEGER NOT NULL DEFAULT 0,
+    updated_at                  TEXT NOT NULL,
+    PRIMARY KEY (account_id, utc_day, template_id)
+);
+
+CREATE TABLE IF NOT EXISTS account_daily_chest_claims (
+    account_id                  TEXT NOT NULL,
+    utc_day                     TEXT NOT NULL,
+    streak_days                 INTEGER NOT NULL DEFAULT 1,
+    dust_awarded                INTEGER NOT NULL DEFAULT 150,
+    gold_awarded                INTEGER NOT NULL DEFAULT 500,
+    claimed_at                  TEXT NOT NULL,
+    PRIMARY KEY (account_id, utc_day)
+);
+
+CREATE TABLE IF NOT EXISTS account_cosmic_acts (
+    account_id                  TEXT NOT NULL,
+    act_id                      TEXT NOT NULL,
+    enemy_ships_destroyed       INTEGER NOT NULL DEFAULT 0,
+    revealed_body_id            TEXT NOT NULL DEFAULT '',
+    completed_at                TEXT NOT NULL,
+    PRIMARY KEY (account_id, act_id)
+);
+
+CREATE TABLE IF NOT EXISTS account_phase_progress (
+    account_id                  TEXT NOT NULL,
+    phase_id                    TEXT NOT NULL,
+    progress_serialized         TEXT NOT NULL DEFAULT '',
+    enigma_solved               INTEGER NOT NULL DEFAULT 0,
+    boss_defeated               INTEGER NOT NULL DEFAULT 0,
+    dilemma_choice              INTEGER NOT NULL DEFAULT 0,
+    completed                   INTEGER NOT NULL DEFAULT 0,
+    updated_at                  TEXT NOT NULL,
+    PRIMARY KEY (account_id, phase_id)
+);
+
+CREATE TABLE IF NOT EXISTS account_crew_scenes (
+    account_id                  TEXT NOT NULL,
+    scene_id                    TEXT NOT NULL,
+    reward_dust                 INTEGER NOT NULL DEFAULT 15,
+    reward_jp                   INTEGER NOT NULL DEFAULT 40,
+    watched_at                  TEXT NOT NULL,
+    PRIMARY KEY (account_id, scene_id)
+);
+
+-- =============================================================================
+-- CONQUISTA PLANETÁRIA (COLÔNIAS, TRIBUTOS & CERCOS) E MISSÕES ESPACIAIS (ATOS I-X & BOUNTIES)
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS player_planet_conquests (
+    account_id                  TEXT NOT NULL,
+    planet_id                   TEXT NOT NULL,
+    stage                       INTEGER NOT NULL DEFAULT 0,
+    orbit_cleared               INTEGER NOT NULL DEFAULT 0,
+    ground_battle_won           INTEGER NOT NULL DEFAULT 0,
+    ground_battles_won_count    INTEGER NOT NULL DEFAULT 0,
+    mothership_landed           INTEGER NOT NULL DEFAULT 0,
+    landing_tile_x              INTEGER NOT NULL DEFAULT 9,
+    landing_tile_z              INTEGER NOT NULL DEFAULT -2,
+    conquered_order             INTEGER NOT NULL DEFAULT 0,
+    conquered_timestamp_iso     TEXT NOT NULL DEFAULT '',
+    colony_level                INTEGER NOT NULL DEFAULT 1,
+    production_last_collected_ms INTEGER NOT NULL DEFAULT 0,
+    accumulated_sovereigns      INTEGER NOT NULL DEFAULT 0,
+    accumulated_metals          INTEGER NOT NULL DEFAULT 0,
+    accumulated_minerals        INTEGER NOT NULL DEFAULT 0,
+    accumulated_organic         INTEGER NOT NULL DEFAULT 0,
+    siege_active                INTEGER NOT NULL DEFAULT 0,
+    siege_strength              INTEGER NOT NULL DEFAULT 0,
+    siege_started_at_iso        TEXT NOT NULL DEFAULT '',
+    siege_expires_at_iso        TEXT NOT NULL DEFAULT '',
+    siege_last_resolved_at_iso  TEXT NOT NULL DEFAULT '',
+    total_battles_fought        INTEGER NOT NULL DEFAULT 0,
+    total_creeps_killed         INTEGER NOT NULL DEFAULT 0,
+    total_generals_defeated     INTEGER NOT NULL DEFAULT 0,
+    updated_at                  TEXT NOT NULL,
+    PRIMARY KEY (account_id, planet_id)
+);
+
+CREATE TABLE IF NOT EXISTS player_cosmic_acts (
+    account_id                  TEXT NOT NULL,
+    act_id                      TEXT NOT NULL,
+    act_number                  INTEGER NOT NULL DEFAULT 0,
+    best_player_kills           INTEGER NOT NULL DEFAULT 0,
+    best_objective_integrity01  REAL NOT NULL DEFAULT 0,
+    best_duration_seconds       REAL NOT NULL DEFAULT 0,
+    clears_count                INTEGER NOT NULL DEFAULT 1,
+    revealed_planet_id          TEXT NOT NULL DEFAULT '',
+    first_reward_granted        INTEGER NOT NULL DEFAULT 1,
+    total_sovereigns_awarded    INTEGER NOT NULL DEFAULT 0,
+    total_crystal_dust_awarded  INTEGER NOT NULL DEFAULT 0,
+    first_completed_at          TEXT NOT NULL,
+    last_completed_at           TEXT NOT NULL,
+    PRIMARY KEY (account_id, act_id)
+);
+
+CREATE TABLE IF NOT EXISTS player_space_bounties (
+    account_id                  TEXT NOT NULL,
+    bounty_id                   TEXT NOT NULL,
+    bounty_type                 TEXT NOT NULL, -- corsair_hunt | distress_beacon | convoy_intercept | anomaly_scan
+    utc_day                     TEXT NOT NULL,
+    sector_key                  TEXT NOT NULL DEFAULT '',
+    pilot_level                 INTEGER NOT NULL DEFAULT 1,
+    chapter_order               INTEGER NOT NULL DEFAULT 0,
+    status                      TEXT NOT NULL DEFAULT 'active', -- active | completed | failed
+    reward_sovereigns           INTEGER NOT NULL DEFAULT 0,
+    reward_pilot_xp             INTEGER NOT NULL DEFAULT 0,
+    reward_crystal_dust         INTEGER NOT NULL DEFAULT 0,
+    reward_blueprint_id         TEXT NOT NULL DEFAULT '',
+    elapsed_seconds             REAL NOT NULL DEFAULT 0,
+    reward_granted              INTEGER NOT NULL DEFAULT 0,
+    accepted_at                 TEXT NOT NULL,
+    completed_at                TEXT NOT NULL DEFAULT '',
+    updated_at                  TEXT NOT NULL,
+    PRIMARY KEY (account_id, bounty_id)
+);
 

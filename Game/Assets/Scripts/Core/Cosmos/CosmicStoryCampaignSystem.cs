@@ -121,11 +121,25 @@ namespace PlanetDiscover.Core.Cosmos
         public const string Act4Id = "cosmic_act_04_leviathan_horizon";
         public const string Act5Id = "cosmic_act_05_planetary_ark_defense";
         public const string Act6Id = "cosmic_act_06_world_eater_twilight";
+        public const string Act7Id = "cosmic_act_07_debris_rift_ambush";
+        public const string Act8Id = "cosmic_act_08_eclipse_fleet_clash";
+        public const string Act9Id = "cosmic_act_09_omega_storm_convoy";
+        public const string Act10Id = "cosmic_act_10_anu_core_convergence";
 
         private static readonly List<CosmicStoryActDefinition> Acts = BuildActs();
-        private static readonly Dictionary<string, CosmicStoryActDefinition> ById = BuildIndex(Acts);
+        private static readonly List<CosmicStoryActDefinition> ExtendedActs = BuildExtendedActs();
+        private static readonly Dictionary<string, CosmicStoryActDefinition> ById = BuildCombinedIndex(Acts, ExtendedActs);
 
         public static IReadOnlyList<CosmicStoryActDefinition> GetAllActs() => Acts;
+        public static IReadOnlyList<CosmicStoryActDefinition> GetExtendedActs() => ExtendedActs;
+
+        public static IReadOnlyList<CosmicStoryActDefinition> GetAllActsWithExtended()
+        {
+            var combined = new List<CosmicStoryActDefinition>(Acts.Count + ExtendedActs.Count);
+            combined.AddRange(Acts);
+            combined.AddRange(ExtendedActs);
+            return combined;
+        }
 
         public static CosmicStoryActDefinition GetAct(string actId)
         {
@@ -638,11 +652,258 @@ namespace PlanetDiscover.Core.Cosmos
             };
         }
 
-        private static Dictionary<string, CosmicStoryActDefinition> BuildIndex(List<CosmicStoryActDefinition> acts)
+        private static List<CosmicStoryActDefinition> BuildExtendedActs()
+        {
+            return new List<CosmicStoryActDefinition>
+            {
+                // ==================== ATO VII (LIBERA FENDA DOS DESTROÇOS — CAP. VII) ====================
+                new CosmicStoryActDefinition
+                {
+                    ActId = Act7Id,
+                    ActNumber = 7,
+                    CodeLabel = "ATO VII",
+                    TitlePt = "Emboscada na Fenda dos Destroços",
+                    TitleEn = "Ambush in the Debris Rift",
+                    SectorNamePt = "Fenda dos Destroços · Cemitério Dimensional de ANU",
+                    SectorNameEn = "Debris Rift · Dimensional Graveyard of ANU",
+                    BriefingPt = "Um Cruzador Sombrio de Malakor fechou uma bolha dimensional sobre o cemitério de cascos antigos! Rompa o bloqueio orbital para alcançar Kieran Ashvale e iniciar o Capítulo VII.",
+                    BriefingEn = "Malakor's Dark Cruiser sealed a dimensional bubble around the ancient hull graveyard! Break the orbital blockade to reach Kieran Ashvale and begin Chapter VII.",
+                    OpeningRadioSpeaker = "KIERAN ASHVALE · CANAL ABERTO",
+                    OpeningRadioPt = "Ótima hora para aparecer! Malakor decidiu economizar meu pagamento esmagando nós dois — derrubem essa escolta!",
+                    OpeningRadioEn = "Great timing! Malakor decided to save my second half by crushing us both — break that escort!",
+                    VictoryRadioPt = "Bolha estabilizada! Fenda dos Destroços revelada no Atlas Estelar!",
+                    VictoryRadioEn = "Bubble stabilized! Debris Rift revealed on the Star Atlas!",
+                    RequiredPreviousActId = Act6Id,
+                    RecommendedFleetSize = 10,
+                    RecommendedFleetPower = 19500,
+                    ArenaThemeHex = "#9B6BFF",
+                    InitialAlliedTeam = new List<CosmicStoryShipEntry>
+                    {
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_ziggurat_battlecruiser", Count = 2, StatScale = 1.45f },
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_railgun_destroyer", Count = 2, StatScale = 1.45f },
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_solar_interceptor", Count = 4, StatScale = 1.40f }
+                    },
+                    Waves = new List<CosmicStoryWaveSpec>
+                    {
+                        new CosmicStoryWaveSpec
+                        {
+                            WaveIndex = 1,
+                            RadioWarningPt = "ONDA 1/2 — Caçadores de Fenda cercando o rebocador civil de Vex!",
+                            RadioWarningEn = "WAVE 1/2 — Rift Hunters closing around Vex's civilian tug!",
+                            HostileShips = new List<CosmicStoryShipEntry>
+                            {
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_void_scythe", Count = 6, StatScale = 1.45f },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_lightning_lance", Count = 3, StatScale = 1.50f }
+                            }
+                        },
+                        new CosmicStoryWaveSpec
+                        {
+                            WaveIndex = 2,
+                            RadioWarningPt = "ONDA 2/2 — Cruzador Sombrio de Malakor bloqueando a saída!",
+                            RadioWarningEn = "WAVE 2/2 — Malakor's Dark Cruiser blocking the exit!",
+                            HostileShips = new List<CosmicStoryShipEntry>
+                            {
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_siege_dreadnought", Count = 2, StatScale = 1.60f, IsBoss = true, BossTitlePt = "CRUZADOR SOMBRIO · FENDA", BossTitleEn = "DARK CRUISER · RIFT" },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_void_scythe", Count = 4, StatScale = 1.50f }
+                            }
+                        }
+                    },
+                    RewardSovereigns = 6500,
+                    RewardMetals = 210,
+                    RewardMinerals = 175,
+                    RewardOrganic = 95,
+                    RewardCrystalDust = 220,
+                    UnlockedShipCatalogIds = new List<string>()
+                },
+
+                // ==================== ATO VIII (LIBERA SANTUÁRIO DO ECLIPSE — CAP. VIII) ====================
+                new CosmicStoryActDefinition
+                {
+                    ActId = Act8Id,
+                    ActNumber = 8,
+                    CodeLabel = "ATO VIII",
+                    TitlePt = "Asas do Eclipse Perpétuo",
+                    TitleEn = "Wings of the Perpetual Eclipse",
+                    SectorNamePt = "Órbita do Santuário do Eclipse · Faixa do Crepúsculo",
+                    SectorNameEn = "Eclipse Sanctuary Orbit · Twilight Band",
+                    BriefingPt = "As duas alas da elite de Malakor — Solar e Abissal — patrulham a faixa imóvel do crepúsculo! Abra caminho até Selene & Noxian Vaelor e os Fragmentos 7A & 7B.",
+                    BriefingEn = "Both wings of Malakor's elite — Solar and Abyssal — patrol the locked twilight band! Break through to reach Selene & Noxian Vaelor and Fragments 7A & 7B.",
+                    OpeningRadioSpeaker = "SELENE & NOXIAN VAELOR",
+                    OpeningRadioPt = "A frota bicéfala bloqueou o crepúsculo. Mantenham luz e sombra em equilíbrio — a entrada está logo à frente!",
+                    OpeningRadioEn = "The twin-winged fleet locked the twilight. Keep light and shadow balanced — the sanctuary awaits!",
+                    VictoryRadioPt = "Cinturão limpo! Santuário do Eclipse Perpétuo liberado no Atlas Estelar!",
+                    VictoryRadioEn = "Belt cleared! Perpetual Eclipse Sanctuary unlocked on the Star Atlas!",
+                    RequiredPreviousActId = Act7Id,
+                    RecommendedFleetSize = 12,
+                    RecommendedFleetPower = 22000,
+                    ArenaThemeHex = "#76F0D8",
+                    InitialAlliedTeam = new List<CosmicStoryShipEntry>
+                    {
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_ark_planetary", Count = 1, StatScale = 1.65f },
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_ziggurat_battlecruiser", Count = 2, StatScale = 1.50f },
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_missile_cruiser", Count = 2, StatScale = 1.50f }
+                    },
+                    Waves = new List<CosmicStoryWaveSpec>
+                    {
+                        new CosmicStoryWaveSpec
+                        {
+                            WaveIndex = 1,
+                            RadioWarningPt = "ONDA 1/2 — Ala Solar & Ala Abissal atacando em pinça!",
+                            RadioWarningEn = "WAVE 1/2 — Solar & Abyssal wings striking in a pincer!",
+                            HostileShips = new List<CosmicStoryShipEntry>
+                            {
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_lightning_lance", Count = 4, StatScale = 1.55f },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_void_scythe", Count = 6, StatScale = 1.55f }
+                            }
+                        },
+                        new CosmicStoryWaveSpec
+                        {
+                            WaveIndex = 2,
+                            RadioWarningPt = "ONDA 2/2 — Leviatã do Eclipse entrou na zona de penumbra!",
+                            RadioWarningEn = "WAVE 2/2 — Eclipse Leviathan entered the penumbra zone!",
+                            HostileShips = new List<CosmicStoryShipEntry>
+                            {
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_singularity_leviathan", Count = 1, StatScale = 1.90f, IsBoss = true, BossTitlePt = "LEVIATÃ DO ECLIPSE", BossTitleEn = "ECLIPSE LEVIATHAN" },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_siege_dreadnought", Count = 2, StatScale = 1.65f }
+                            }
+                        }
+                    },
+                    RewardSovereigns = 8800,
+                    RewardMetals = 260,
+                    RewardMinerals = 220,
+                    RewardOrganic = 120,
+                    RewardCrystalDust = 280,
+                    UnlockedShipCatalogIds = new List<string>()
+                },
+
+                // ==================== ATO IX (LIBERA MAR DE NÉVOA ÔMEGA — CAP. IX) ====================
+                new CosmicStoryActDefinition
+                {
+                    ActId = Act9Id,
+                    ActNumber = 9,
+                    CodeLabel = "ATO IX",
+                    TitlePt = "Tempestade no Mar de Névoa Ômega",
+                    TitleEn = "Storm in the Omega Mist Sea",
+                    SectorNamePt = "Mar de Névoa Ômega · Rota dos 3 Cargueiros",
+                    SectorNameEn = "Omega Mist Sea · Three-Freighter Lane",
+                    BriefingPt = "Um Encouraçado Imperial de Malakor cerca 3 cargueiros civis com 180 refugiados sob tempestade iônica! Junte-se à fragata Maré-Sem-Mapa de Darian Locke!",
+                    BriefingEn = "An Imperial Dreadnought traps 3 civilian freighters carrying 180 refugees inside the ionic storm! Join Darian Locke's Unmapped Tide frigate!",
+                    OpeningRadioSpeaker = "DARIAN LOCKE · MARÉ-SEM-MAPA",
+                    OpeningRadioPt = "Ao vento que ninguém comprou, capitão! Segurem o fogo longe dos três cargueiros civis!",
+                    OpeningRadioEn = "To the wind nobody bought, captain! Draw their fire away from the three civilian freighters!",
+                    VictoryRadioPt = "Comboio protegido! Mar de Névoa Ômega e o Sextante Vivo liberados!",
+                    VictoryRadioEn = "Convoy safe! Omega Mist Sea and the Living Sextant unlocked!",
+                    RequiredPreviousActId = Act8Id,
+                    RecommendedFleetSize = 12,
+                    RecommendedFleetPower = 24500,
+                    ArenaThemeHex = "#4CC9FF",
+                    ProtectMothershipObjective = true,
+                    RequiredPlayerKills = 12,
+                    MothershipMaxHp = 7500f,
+                    MothershipMaxShield = 3000f,
+                    InitialAlliedTeam = new List<CosmicStoryShipEntry>
+                    {
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_ark_planetary", Count = 1, StatScale = 1.75f },
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_railgun_destroyer", Count = 3, StatScale = 1.60f },
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_astrolabe_frigate", Count = 2, StatScale = 1.60f }
+                    },
+                    Waves = new List<CosmicStoryWaveSpec>
+                    {
+                        new CosmicStoryWaveSpec
+                        {
+                            WaveIndex = 1,
+                            RadioWarningPt = "ENCOURAÇADO IMPERIAL ATACANDO OS 3 CARGUEIROS — Abata 12 naves hostis!",
+                            RadioWarningEn = "IMPERIAL DREADNOUGHT ASSAULTING THE 3 FREIGHTERS — Destroy 12 hostile ships!",
+                            HostileShips = new List<CosmicStoryShipEntry>
+                            {
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_void_scythe", Count = 6, StatScale = 1.55f },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_lightning_lance", Count = 4, StatScale = 1.60f },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_siege_dreadnought", Count = 2, StatScale = 1.70f, IsBoss = true, BossTitlePt = "ENCOURAÇADO IMPERIAL", BossTitleEn = "IMPERIAL DREADNOUGHT" }
+                            }
+                        }
+                    },
+                    RewardSovereigns = 11200,
+                    RewardMetals = 320,
+                    RewardMinerals = 265,
+                    RewardOrganic = 145,
+                    RewardCrystalDust = 340,
+                    UnlockedShipCatalogIds = new List<string>()
+                },
+
+                // ==================== ATO X (LIBERA CORAÇÃO DE ANU — CLÍMAX CAP. X) ====================
+                new CosmicStoryActDefinition
+                {
+                    ActId = Act10Id,
+                    ActNumber = 10,
+                    CodeLabel = "ATO X",
+                    TitlePt = "Convergência no Coração de ANU",
+                    TitleEn = "Convergence at the Heart of ANU",
+                    SectorNamePt = "Coração Estilhaçado de ANU · Trono da Convergência",
+                    SectorNameEn = "Shattered Heart of ANU · Throne of Convergence",
+                    BriefingPt = "Os 10 heróis e todas as naves da Aliança cruzam a tempestade rumo aos destroços dourados de ANU para romper a guarda final de Arquiteto Malakor!",
+                    BriefingEn = "All 10 heroes and every allied ship cross the storm toward the golden shards of ANU to pierce Architect Malakor's final orbital guard!",
+                    OpeningRadioSpeaker = "OS 10 HERÓIS UNIDOS",
+                    OpeningRadioPt = "Pelo que perdemos. Por quem salvamos. Abram caminho até o Trono da Convergência!",
+                    OpeningRadioEn = "For what we lost. For whom we saved. Clear a path to the Throne of Convergence!",
+                    VictoryRadioPt = "Rota final aberta! Pousem no Coração de ANU para encerrar a Noite Eterna!",
+                    VictoryRadioEn = "Final route cleared! Land at the Heart of ANU to end the Eternal Night!",
+                    RequiredPreviousActId = Act9Id,
+                    RecommendedFleetSize = 14,
+                    RecommendedFleetPower = 28000,
+                    ArenaThemeHex = "#FFD858",
+                    InitialAlliedTeam = new List<CosmicStoryShipEntry>
+                    {
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_ark_planetary", Count = 1, StatScale = 1.90f },
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_ziggurat_battlecruiser", Count = 2, StatScale = 1.65f },
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_missile_cruiser", Count = 3, StatScale = 1.60f },
+                        new CosmicStoryShipEntry { ShipCatalogId = "ship_anu_solar_interceptor", Count = 4, StatScale = 1.55f }
+                    },
+                    Waves = new List<CosmicStoryWaveSpec>
+                    {
+                        new CosmicStoryWaveSpec
+                        {
+                            WaveIndex = 1,
+                            RadioWarningPt = "ONDA 1/2 — Guarnição de Estase bloqueando o Salão Flutuante!",
+                            RadioWarningEn = "WAVE 1/2 — Stasis Garrison blocking the Floating Hall!",
+                            HostileShips = new List<CosmicStoryShipEntry>
+                            {
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_void_scythe", Count = 6, StatScale = 1.60f },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_lightning_lance", Count = 4, StatScale = 1.65f },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_siege_dreadnought", Count = 2, StatScale = 1.70f }
+                            }
+                        },
+                        new CosmicStoryWaveSpec
+                        {
+                            WaveIndex = 2,
+                            RadioWarningPt = "ONDA FINAL 2/2 — ARQUITETO MALAKOR DESPERTOU A GUARDA SUPREMA!",
+                            RadioWarningEn = "FINAL WAVE 2/2 — ARCHITECT MALAKOR AWAKENED THE SUPREME GUARD!",
+                            HostileShips = new List<CosmicStoryShipEntry>
+                            {
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_singularity_leviathan", Count = 2, StatScale = 1.95f },
+                                new CosmicStoryShipEntry { ShipCatalogId = "ship_archon_world_eater", Count = 1, StatScale = 2.85f, IsBoss = true, BossTitlePt = "CIDADELA DE ESTASE · MALAKOR", BossTitleEn = "STASIS CITADEL · MALAKOR" }
+                            }
+                        }
+                    },
+                    RewardSovereigns = 18000,
+                    RewardMetals = 500,
+                    RewardMinerals = 420,
+                    RewardOrganic = 260,
+                    RewardCrystalDust = 620,
+                    UnlockedShipCatalogIds = new List<string>(),
+                    CompletionTitlePt = "Libertador da Borboleta Cósmica"
+                }
+            };
+        }
+
+        private static Dictionary<string, CosmicStoryActDefinition> BuildCombinedIndex(
+            List<CosmicStoryActDefinition> acts,
+            List<CosmicStoryActDefinition> extended)
         {
             var dict = new Dictionary<string, CosmicStoryActDefinition>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < acts.Count; i++)
                 dict[acts[i].ActId] = acts[i];
+            for (int i = 0; i < extended.Count; i++)
+                dict[extended[i].ActId] = extended[i];
             return dict;
         }
     }

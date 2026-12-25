@@ -77,6 +77,41 @@ namespace PlanetDiscover.Core.Cosmos
         public bool HasAny => Sovereigns > 0 || Metals > 0 || Minerals > 0 || Organic > 0;
     }
 
+    [Serializable]
+    public class ColonySiegeAlert
+    {
+        public string PlanetId = "";
+        public string PlanetName = "";
+        public int ColonyLevel = 1;
+        public string AttackerGeneralId = "";
+        public string TriggeredTimestampIso = "";
+        public float TributePenaltyFactor = PlanetConquestManager.SiegeTributeMultiplier;
+        public bool Active = true;
+    }
+
+    [Serializable]
+    public class ColonySiegeReward
+    {
+        public string PlanetId = "";
+        public string PlanetName = "";
+        public int Sovereigns;
+        public int CrystalDust;
+        public int Metals;
+        public int Minerals;
+        public int Organic;
+    }
+
+    [Serializable]
+    public class GalacticConquestBonuses
+    {
+        public int ConqueredColonyCount;
+        public float PassiveProductionMultiplier = 1f;
+        public float PassiveProductionBonusPct;
+        public float WarpFuelDiscountPct;
+        public float WarpFuelCostMultiplier = 1f;
+        public int InitialRtsSupplyBonus;
+    }
+
     /// <summary>
     /// Gerenciador mestre da conquista de planetas e produção passiva das colônias.
     /// Linha oficial: F1 (Khar-Dûn) -> Nave-Mãe -> Órbita -> Conquista Planetária (Modo StarCraft) ->
@@ -89,11 +124,18 @@ namespace PlanetDiscover.Core.Cosmos
         public const string Chapter01OriginPlanetId = "planet_khardun";
         public const float ProductionCycleSeconds = 60f;
         public const int MaxColonyLevel = 5;
+        public const int MinColonyLevelForSiege = 2;
+        public const float SiegeTributeMultiplier = 0.5f;
+        public const float PassiveProductionBonusPerColony = 0.04f;
+        public const float WarpFuelDiscountPctPerColony = 5f;
+        public const float MaxWarpFuelDiscountPct = 25f;
+        public const int InitialRtsSupplyBonusPerColony = 2;
 
         public const float DefaultTerraNovaMineralsPerHour = 120f;
         public const float DefaultTerraNovaOrganicPerHour = 80f;
 
         public List<PlanetConquestRecord> Records = new List<PlanetConquestRecord>();
+        public List<ColonySiegeAlert> ActiveSieges = new List<ColonySiegeAlert>();
         public string ActiveConquestPlanetId = "";
         public string FirstBasePlanetId = "";
 
@@ -127,6 +169,7 @@ namespace PlanetDiscover.Core.Cosmos
         public void EnsureInitializedForGalaxy(StarGalaxySystem galaxy)
         {
             if (Records == null) Records = new List<PlanetConquestRecord>();
+            if (ActiveSieges == null) ActiveSieges = new List<ColonySiegeAlert>();
             if (galaxy == null || galaxy.Planets == null) return;
 
             for (int i = 0; i < galaxy.Planets.Count; i++)
@@ -163,6 +206,7 @@ namespace PlanetDiscover.Core.Cosmos
         public void ResetForNewCampaign(StarGalaxySystem galaxy)
         {
             Records = new List<PlanetConquestRecord>();
+            ActiveSieges = new List<ColonySiegeAlert>();
             ActiveConquestPlanetId = "";
             FirstBasePlanetId = "";
             TerraNovaConquered = false;
@@ -575,13 +619,118 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
+        /// Calcula os bônus galácticos acumulados pelas colônias conquistadas:
+        /// +4% produção passiva por colônia, até -25% desconto em combustível warp e +2 suprimento inicial RTS por colônia.
+        /// </summary>
+        public GalacticConquestBonuses GetGalacticConquestBonuses()
+        {
+            int count = TotalConqueredCount;
+            float bonusPct = count * (PassiveProductionBonusPerColony * 100f);
+            float warpDiscountPct = Math.Min(MaxWarpFuelDiscountPct, count * WarpFuelDiscountPctPerColony);
+            return new GalacticConquestBonuses
+            {
+                ConqueredColonyCount = count,
+                PassiveProductionBonusPct = bonusPct,
+                PassiveProductionMultiplier = 1f + count * PassiveProductionBonusPerColony,
+                WarpFuelDiscountPct = warpDiscountPct,
+                WarpFuelCostMultiplier = Math.Max(0.75f, 1f - warpDiscountPct / 100f),
+                InitialRtsSupplyBonus = count * InitialRtsSupplyBonusPerColony
+            };
+        }
+
+        public ColonySiegeAlert GetActiveSiege(string planetId)
+        {
+            if (ActiveSieges == null || string.IsNullOrWhiteSpace(planetId)) return null;
+            for (int i = 0; i < ActiveSieges.Count; i++)
+            {
+                var s = ActiveSieges[i];
+                if (s != null && s.Active && string.Equals(s.PlanetId, planetId, StringComparison.OrdinalIgnoreCase))
+                    return s;
+            }
+            return null;
+        }
+
+        public bool IsPlanetUnderSiege(string planetId) => GetActiveSiege(planetId) != null;
+
+        /// <summary>
+        /// Verifica se há cerco ativo ou dispara um novo alerta de cerco em colônias conquistadas de Nv. 2+.
+        /// Enquanto cercada, o tributo cai pela metade (50%), mas a base NUNCA é deletada ou destruída.
+        /// </summary>
+        public bool TriggerOrCheckColonySiege(string planetId, StarGalaxySystem galaxy, out ColonySiegeAlert alert)
+        {
+            if (ActiveSieges == null) ActiveSieges = new List<ColonySiegeAlert>();
+            alert = GetActiveSiege(planetId);
+            if (alert != null) return true;
+
+            var rec = GetRecord(planetId);
+            if (rec == null || !rec.IsConquered || rec.ColonyLevel < MinColonyLevelForSiege)
+                return false;
+
+            var planet = galaxy != null ? galaxy.GetPlanet(planetId) : null;
+            string pName = planet != null ? planet.Name : rec.PlanetId;
+            string attackerId = !string.IsNullOrEmpty(rec.DefendingArchonGeneralId)
+                ? rec.DefendingArchonGeneralId
+                : (rec.ColonyLevel >= 4 ? "gen_archon_nyxara" : "gen_archon_vorath");
+
+            alert = new ColonySiegeAlert
+            {
+                PlanetId = rec.PlanetId,
+                PlanetName = pName,
+                ColonyLevel = rec.ColonyLevel,
+                AttackerGeneralId = attackerId,
+                TriggeredTimestampIso = DateTime.UtcNow.ToString("O"),
+                TributePenaltyFactor = SiegeTributeMultiplier,
+                Active = true
+            };
+            ActiveSieges.Add(alert);
+            return true;
+        }
+
+        /// <summary>
+        /// Encerra o cerco da colônia após vitória defensiva e concede recompensas de Soberanos, Pó de Cristal e recursos.
+        /// </summary>
+        public bool ResolveColonySiegeVictory(string planetId, out ColonySiegeReward reward, out string reason)
+        {
+            reward = null;
+            var siege = GetActiveSiege(planetId);
+            if (siege == null)
+            {
+                reason = "Nenhum cerco ativo nesta colônia.";
+                return false;
+            }
+
+            siege.Active = false;
+            ActiveSieges.Remove(siege);
+
+            var rec = GetRecord(planetId);
+            int lv = rec != null ? Math.Max(1, rec.ColonyLevel) : Math.Max(1, siege.ColonyLevel);
+            string pName = !string.IsNullOrWhiteSpace(siege.PlanetName) ? siege.PlanetName : planetId;
+
+            reward = new ColonySiegeReward
+            {
+                PlanetId = siege.PlanetId,
+                PlanetName = pName,
+                Sovereigns = 260 + lv * 140,
+                CrystalDust = 35 + lv * 20,
+                Metals = 6 + lv * 4,
+                Minerals = 6 + lv * 4,
+                Organic = 4 + lv * 3
+            };
+
+            reason = $"Cerco repelido em {pName}! Tributo integral restaurado (+{reward.Sovereigns} SOB, +{reward.CrystalDust} Pó de Cristal).";
+            return true;
+        }
+
+        /// <summary>
         /// Acumula produção passiva em tempo real em todos os planetas conquistados.
+        /// Aplica o bônus galáctico (+4%/colônia) e a penalidade de 50% caso a colônia esteja sob cerco.
         /// Retorna quantos ciclos foram fechados neste tick.
         /// </summary>
         public int TickColonyProduction(float deltaSeconds, StarGalaxySystem galaxy)
         {
             if (deltaSeconds <= 0f || Records == null || galaxy == null) return 0;
 
+            float galacticMult = GetGalacticConquestBonuses().PassiveProductionMultiplier;
             int cyclesCompleted = 0;
             for (int i = 0; i < Records.Count; i++)
             {
@@ -593,14 +742,25 @@ namespace PlanetDiscover.Core.Cosmos
                 {
                     rec.ProductionTimerSeconds -= ProductionCycleSeconds;
                     var planet = galaxy.GetPlanet(rec.PlanetId);
-                    var (sov, met, min, org) = ComputeCycleYield(planet, rec.ColonyLevel);
+                    var (rawSov, rawMet, rawMin, rawOrg) = ComputeCycleYield(planet, rec.ColonyLevel);
+                    float mult = galacticMult * (IsPlanetUnderSiege(rec.PlanetId) ? SiegeTributeMultiplier : 1f);
 
-                    // Teto de armazenamento por colônia (até 12 ciclos acumulados)
+                    int sov = rawSov > 0 ? Math.Max(1, (int)Math.Round(rawSov * mult)) : 0;
+                    int met = rawMet > 0 ? Math.Max(1, (int)Math.Round(rawMet * mult)) : 0;
+                    int min = rawMin > 0 ? Math.Max(1, (int)Math.Round(rawMin * mult)) : 0;
+                    int org = rawOrg > 0 ? Math.Max(1, (int)Math.Round(rawOrg * mult)) : 0;
+
+                    // Teto de armazenamento por colônia (até 12 ciclos acumulados sobre a produção base)
                     int capMult = 12;
-                    rec.AccumulatedSovereigns = Math.Min(sov * capMult, rec.AccumulatedSovereigns + sov);
-                    rec.AccumulatedMetals = Math.Min(Math.Max(20, met * capMult), rec.AccumulatedMetals + met);
-                    rec.AccumulatedMinerals = Math.Min(Math.Max(20, min * capMult), rec.AccumulatedMinerals + min);
-                    rec.AccumulatedOrganic = Math.Min(Math.Max(20, org * capMult), rec.AccumulatedOrganic + org);
+                    int sovCap = Math.Max(sov, (int)Math.Round(rawSov * galacticMult)) * capMult;
+                    int metCap = Math.Max(20, (int)Math.Round(rawMet * galacticMult) * capMult);
+                    int minCap = Math.Max(20, (int)Math.Round(rawMin * galacticMult) * capMult);
+                    int orgCap = Math.Max(20, (int)Math.Round(rawOrg * galacticMult) * capMult);
+
+                    rec.AccumulatedSovereigns = Math.Min(sovCap, rec.AccumulatedSovereigns + sov);
+                    rec.AccumulatedMetals = Math.Min(metCap, rec.AccumulatedMetals + met);
+                    rec.AccumulatedMinerals = Math.Min(minCap, rec.AccumulatedMinerals + min);
+                    rec.AccumulatedOrganic = Math.Min(orgCap, rec.AccumulatedOrganic + org);
                     cyclesCompleted++;
                 }
             }

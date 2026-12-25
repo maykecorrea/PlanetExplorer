@@ -238,6 +238,27 @@ namespace PlanetDiscover.Presentation
         public ScenarioMonumentalBoundaryBuilder.BoundaryBuildReport LastBoundaryReport { get; private set; }
         public bool IsWorldVisible { get; private set; } = true;
 
+        // Open-world 1000m x 1000m (-250..+250 tiles) habitat discovery and subtle fog tint state
+        public const float SurfaceHabitatPollIntervalSeconds = 0.25f;
+        public const float SurfaceFogLerpSpeed = 1.6f;
+        public event Action<string> OnSurfaceHabitatChangedToast;
+        public PlanetarySurfaceHabitatKind CurrentSurfaceHabitat => _currentSurfaceHabitat;
+        public string CurrentSurfaceHabitatName => _currentSurfaceHabitatName;
+
+        private PlanetarySurfaceHabitatKind _currentSurfaceHabitat = PlanetarySurfaceHabitatKind.ColonyHeartland;
+        private string _currentSurfaceHabitatName = string.Empty;
+        private string _surfaceHabitatPlanetKey = string.Empty;
+        private readonly HashSet<PlanetarySurfaceHabitatKind> _discoveredSurfaceHabitats = new HashSet<PlanetarySurfaceHabitatKind>();
+        private bool _hasBaseSurfaceFog;
+        private Color _baseSurfaceFogColor;
+        private float _baseSurfaceFogDensity;
+        private bool _hasTargetSurfaceFog;
+        private Color _targetSurfaceFogColor;
+        private float _targetSurfaceFogDensity;
+        private float _surfaceHabitatPollTimer;
+        private PlanetDiscover.Presentation.UI.CombatFloatingFeedbackController _cachedFeedbackController;
+        private bool _didSearchFeedbackController;
+
         /// <summary>
         /// Oculta/exibe APENAS os containers filhos do mundo 3D (NUNCA desativa this.gameObject / GameRoot,
         /// que também hospeda GameBootstrapController, UIDocument, ExclusiveUI e GameAudioManager!).
@@ -347,6 +368,14 @@ namespace PlanetDiscover.Presentation
                 _petController.UpdateLive(session, this, dt);
             if (_waterController != null && session != null && _liveHeroObject != null)
                 _waterController.TickWaterInteraction(_liveHeroObject.transform.position, dt);
+
+            if (!_isWhiteboxSandboxMode
+                && session != null
+                && session.CurrentMode == GameModeState.FarmAndExplore
+                && session.ActiveGrid != null)
+            {
+                UpdateSurfaceHabitatFeedback(session, session.ActiveGrid, dt, snapFog: false);
+            }
 
             if (session != null && session.CurrentMode == GameModeState.FreeRoamArenaCombat &&
                 session.PlayerSquad != null && session.PlayerSquad.Count > 0 &&
@@ -566,6 +595,17 @@ namespace PlanetDiscover.Presentation
                 _waterController?.SetColorPreset(_activeWaterPreset);
             }
             RealisticWaterSurfaceLibrary.EnsureCameraWaterFeatures(Camera.main);
+
+            if (!isWhitebox && !isChapter01Explore && Camera.main != null
+                && Camera.main.farClipPlane < EndlessHorizonVistaRules.MinFarClipMeters)
+            {
+                Camera.main.farClipPlane = EndlessHorizonVistaRules.MinFarClipMeters;
+            }
+            if (!isWhitebox && !isChapter01Explore && grid != null
+                && session != null && session.CurrentMode == GameModeState.FarmAndExplore)
+            {
+                UpdateSurfaceHabitatFeedback(session, grid, dt: 0f, snapFog: true);
+            }
 
             if (isWhitebox || isChapter01Explore)
             {
@@ -950,6 +990,169 @@ namespace PlanetDiscover.Presentation
                 if (kv.Value == null) continue;
                 var mr = kv.Value.GetComponent<MeshRenderer>();
                 if (mr != null) mr.enabled = false;
+            }
+        }
+
+        private void UpdateSurfaceHabitatFeedback(GameSession session, WorldGrid3D grid, float dt, bool snapFog)
+        {
+            if (session == null || grid == null) return;
+
+            if (_hasTargetSurfaceFog && dt > 0f && RenderSettings.fog)
+            {
+                float k = 1f - Mathf.Exp(-SurfaceFogLerpSpeed * dt);
+                RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, _targetSurfaceFogColor, k);
+                RenderSettings.fogDensity = Mathf.Lerp(RenderSettings.fogDensity, _targetSurfaceFogDensity, k);
+            }
+
+            if (!snapFog && dt > 0f)
+            {
+                _surfaceHabitatPollTimer -= dt;
+                if (_surfaceHabitatPollTimer > 0f) return;
+            }
+            _surfaceHabitatPollTimer = SurfaceHabitatPollIntervalSeconds;
+
+            string planetKey = session.ActivePlanet != null && !string.IsNullOrEmpty(session.ActivePlanet.PlanetId)
+                ? session.ActivePlanet.PlanetId
+                : $"seed_{grid.Seed}";
+            if (!string.Equals(_surfaceHabitatPlanetKey, planetKey, StringComparison.Ordinal))
+            {
+                _surfaceHabitatPlanetKey = planetKey;
+                _discoveredSurfaceHabitats.Clear();
+                // Preserva o nucleo da colonia (-16..+16) sem disparar toast no spawn inicial.
+                _discoveredSurfaceHabitats.Add(PlanetarySurfaceHabitatKind.ColonyHeartland);
+                _currentSurfaceHabitat = PlanetarySurfaceHabitatKind.ColonyHeartland;
+                _currentSurfaceHabitatName = string.Empty;
+                _baseSurfaceFogColor = RenderSettings.fogColor;
+                _baseSurfaceFogDensity = RenderSettings.fogDensity;
+                _hasBaseSurfaceFog = true;
+                _targetSurfaceFogColor = _baseSurfaceFogColor;
+                _targetSurfaceFogDensity = _baseSurfaceFogDensity;
+                _hasTargetSurfaceFog = true;
+            }
+            else if (!_hasBaseSurfaceFog)
+            {
+                _baseSurfaceFogColor = RenderSettings.fogColor;
+                _baseSurfaceFogDensity = RenderSettings.fogDensity;
+                _hasBaseSurfaceFog = true;
+            }
+
+            int half = PlanetSurfaceGenerator.OpenWorldHalfTiles;
+            int tx = Mathf.Clamp(Mathf.RoundToInt(session.HeroWorldX), -half, half);
+            int tz = Mathf.Clamp(Mathf.RoundToInt(session.HeroWorldZ), -half, half);
+            PlanetarySurfaceHabitatKind habitat = PlanetSurfaceGenerator.ClassifySurfaceHabitat(tx, tz, grid.Seed, grid.Biome);
+            bool isEnglish = session.ActiveLanguage == PlanetDiscover.Core.GameLanguage.EN;
+            string displayName = PlanetSurfaceGenerator.GetSurfaceHabitatDisplayName(habitat, grid.Biome, isEnglish);
+
+            _currentSurfaceHabitat = habitat;
+            _currentSurfaceHabitatName = displayName;
+
+            ComputeSurfaceHabitatFogTint(
+                habitat,
+                grid.Biome,
+                _baseSurfaceFogColor,
+                _baseSurfaceFogDensity,
+                out _targetSurfaceFogColor,
+                out _targetSurfaceFogDensity);
+            _hasTargetSurfaceFog = true;
+
+            if (snapFog && RenderSettings.fog)
+            {
+                RenderSettings.fogColor = _targetSurfaceFogColor;
+                RenderSettings.fogDensity = _targetSurfaceFogDensity;
+            }
+
+            if (habitat != PlanetarySurfaceHabitatKind.ColonyHeartland && _discoveredSurfaceHabitats.Add(habitat))
+            {
+                string toast = isEnglish
+                    ? $"[HABITAT DISCOVERED] {displayName} - Open Frontier"
+                    : $"[HABITAT DESCOBERTO] {displayName} - Fronteira Aberta";
+                DispatchSurfaceHabitatToast(toast);
+            }
+        }
+
+        private static void ComputeSurfaceHabitatFogTint(
+            PlanetarySurfaceHabitatKind habitat,
+            PlanetBiome biome,
+            Color baseColor,
+            float baseDensity,
+            out Color targetColor,
+            out float targetDensity)
+        {
+            if (habitat == PlanetarySurfaceHabitatKind.ColonyHeartland)
+            {
+                targetColor = baseColor;
+                targetDensity = baseDensity;
+                return;
+            }
+
+            Color accent;
+            float blend;
+            float densityScale;
+            switch (habitat)
+            {
+                case PlanetarySurfaceHabitatKind.CrystalVeinRidge:
+                    accent = new Color(0.46f, 0.72f, 0.88f, 1f);
+                    blend = 0.28f;
+                    densityScale = 1.04f;
+                    break;
+                case PlanetarySurfaceHabitatKind.AncientAnuRuins:
+                    accent = new Color(0.68f, 0.60f, 0.44f, 1f);
+                    blend = 0.30f;
+                    densityScale = 1.08f;
+                    break;
+                case PlanetarySurfaceHabitatKind.ApexPredatorBasin:
+                    accent = biome == PlanetBiome.Volcanic
+                        ? new Color(0.70f, 0.36f, 0.26f, 1f)
+                        : new Color(0.66f, 0.44f, 0.38f, 1f);
+                    blend = 0.34f;
+                    densityScale = 1.12f;
+                    break;
+                case PlanetarySurfaceHabitatKind.GeothermalOrTidalBasin:
+                    accent = biome == PlanetBiome.Oceanic
+                        ? new Color(0.36f, 0.68f, 0.74f, 1f)
+                        : new Color(0.74f, 0.50f, 0.36f, 1f);
+                    blend = 0.32f;
+                    densityScale = 1.10f;
+                    break;
+                case PlanetarySurfaceHabitatKind.HorizonOverlook:
+                    accent = new Color(0.70f, 0.76f, 0.88f, 1f);
+                    blend = 0.24f;
+                    densityScale = 0.90f;
+                    break;
+                case PlanetarySurfaceHabitatKind.FrontierWilds:
+                default:
+                    accent = biome == PlanetBiome.Arid
+                        ? new Color(0.74f, 0.62f, 0.46f, 1f)
+                        : new Color(0.56f, 0.68f, 0.64f, 1f);
+                    blend = 0.16f;
+                    densityScale = 1.02f;
+                    break;
+            }
+
+            targetColor = Color.Lerp(baseColor, accent, blend);
+            targetDensity = Mathf.Max(0f, baseDensity * densityScale);
+        }
+
+        private void DispatchSurfaceHabitatToast(string message)
+        {
+            if (string.IsNullOrEmpty(message)) return;
+            OnSurfaceHabitatChangedToast?.Invoke(message);
+
+            if (!Application.isPlaying) return;
+            if (_cachedFeedbackController == null && !_didSearchFeedbackController)
+            {
+                _didSearchFeedbackController = true;
+                var bootstrap = GetComponent<GameBootstrapController>();
+                _cachedFeedbackController = bootstrap != null && bootstrap.ExclusiveUI != null
+                    ? bootstrap.ExclusiveUI.Feedback
+                    : FindFirstObjectByType<PlanetDiscover.Presentation.UI.CombatFloatingFeedbackController>();
+            }
+            if (_cachedFeedbackController != null)
+            {
+                _cachedFeedbackController.ShowToast(
+                    message,
+                    PlanetDiscover.Presentation.UI.CombatFeedbackStyle.AchievementToast,
+                    3.6f);
             }
         }
 

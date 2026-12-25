@@ -279,8 +279,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     Zone = MiragemZoneId.Zone05d_LabirintoPsiquico,
                     Level = 65 + (i % 2),
                     IsHordeReinforcement = true,
-                    PosX = Mathf.Cos(angle) * 20f,
-                    PosZ = 92f + Mathf.Sin(angle) * 10f,
+                    PosX = MiragemWorldData.AntechamberCenterX + Mathf.Cos(angle) * 20f,
+                    PosZ = MiragemWorldData.AntechamberCenterZ + Mathf.Sin(angle) * 14f,
                     PatrolRadius = 8f,
                     DropInModelPath = isEye
                         ? $"{MiragemIds.DropInModelsRoot}/Monsters/monster_miragem_abyssal_eye"

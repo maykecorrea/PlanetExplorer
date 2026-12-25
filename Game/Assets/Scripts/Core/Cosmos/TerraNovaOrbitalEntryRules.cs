@@ -38,6 +38,21 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>Corpo do Voo Espacial 3D que abre a cena oficial da 6ª Fase — Selva Venenosa de Vyr (Cap. VI).</summary>
         public const string SelvaVyrSpacePlanetId = "planet_vyr";
 
+        /// <summary>Corpo do Voo Espacial 3D que abre a cena oficial da 7ª Fase — Fenda dos Destroços (Cap. VII).</summary>
+        public const string FendaSpacePlanetId = "planet_fenda";
+
+        /// <summary>Corpo do Voo Espacial 3D que abre a cena oficial da 8ª Fase — Santuário do Eclipse Perpétuo (Cap. VIII).</summary>
+        public const string EclipseSpacePlanetId = "planet_eclipse";
+
+        /// <summary>Setor orbital oficial da 9ª Fase — Mar de Névoa Ômega (Cap. IX).</summary>
+        public const string MarDeNevoaSpacePlanetId = "planet_mar_nevoa";
+
+        /// <summary>Corpo do Voo Espacial 3D que abre a cena oficial da 10ª Fase — Coração Estilhaçado de ANU (Cap. X).</summary>
+        public const string CoracaoAnuSpacePlanetId = "planet_anu_core";
+
+        /// <summary>Setor oficial do Epílogo — Porto Livre de ANU.</summary>
+        public const string PortoLivreSpacePlanetId = "planet_porto_livre";
+
         public static bool IsKharDunPlanetId(string planetId)
         {
             if (string.IsNullOrWhiteSpace(planetId)) return false;
@@ -94,21 +109,84 @@ namespace PlanetDiscover.Core.Cosmos
                 || string.Equals(id, "vyr", StringComparison.OrdinalIgnoreCase);
         }
 
+        public static bool IsFendaPlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string id = planetId.Trim();
+            return string.Equals(id, FendaSpacePlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_fenda_destrocos", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "fenda_destrocos", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "fenda-destrocos", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "fenda", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsEclipsePlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string id = planetId.Trim();
+            return string.Equals(id, EclipseSpacePlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_eclipse_perpetuo", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_santuario_eclipse", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "eclipse_perpetuo", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "eclipse-perpetuo", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "eclipse", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsMarDeNevoaPlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string id = planetId.Trim();
+            return string.Equals(id, MarDeNevoaSpacePlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_mar_de_nevoa", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_mar_nevoa_omega", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "mar_nevoa", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "mar_de_nevoa", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "mar-de-nevoa", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "mar_nevoa_omega", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsCoracaoAnuPlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string id = planetId.Trim();
+            return string.Equals(id, CoracaoAnuSpacePlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_coracao_anu", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "coracao_anu", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "coracao-anu", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "anu_core", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "anu-core", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsPortoLivrePlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string id = planetId.Trim();
+            return string.Equals(id, PortoLivreSpacePlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_porto_livre_anu", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "porto_livre", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "porto-livre", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "porto_livre_anu", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool IsPlayableSurfacePlanetId(string planetId)
         {
             if (string.IsNullOrWhiteSpace(planetId)) return false;
             if (IsTerraNovaPlanetId(planetId)) return true;
+            if (IsKharDunPlanetId(planetId)) return true;
             if (IsFerrumPlanetId(planetId)) return true;
             if (IsNoZeroPlanetId(planetId)) return true;
             if (IsMiragemPlanetId(planetId)) return true;
             if (IsSelvaVyrPlanetId(planetId)) return true;
+            if (IsFendaPlanetId(planetId)) return true;
+            if (IsEclipsePlanetId(planetId)) return true;
+            if (IsMarDeNevoaPlanetId(planetId)) return true;
+            if (IsCoracaoAnuPlanetId(planetId)) return true;
+            if (IsPortoLivrePlanetId(planetId)) return true;
             string id = planetId.Trim();
-            // IDs reais do Voo Espacial 3D (StarGalaxySystem): planet_khardun (Cap. I), planet_oceania (Cap. II),
-            // planet_ferrum (Cap. III), planet_cristal (Cap. IV), planet_duna (Cap. V) e planet_vyr (Cap. VI).
-            return string.Equals(id, PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(id, VaelMoraSpacePlanetId, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(id, "khar-dun", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(id, "khardun", StringComparison.OrdinalIgnoreCase)
+            // Capítulos I–X + Epílogo: planet_khardun, planet_oceania, planet_ferrum, planet_cristal,
+            // planet_duna, planet_vyr, planet_fenda, planet_eclipse, planet_mar_nevoa, planet_anu_core, planet_porto_livre.
+            return string.Equals(id, VaelMoraSpacePlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_vael_mora", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(id, "vael-mora", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(id, "vaelmora", StringComparison.OrdinalIgnoreCase);
         }

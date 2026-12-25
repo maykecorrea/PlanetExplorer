@@ -90,8 +90,93 @@ namespace PlanetDiscover.Core.Items
                 [MedalhaoEterMalakorId] = "malakor_sovereign_eclipse"
             };
 
+        private static readonly Dictionary<string, string[]> BossSourceAliasesByItemId =
+            new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+            {
+                [AnelSingularidadeFendaId] = new[]
+                {
+                    "rift_void_dreadnought",
+                    "fenda_dark_cruiser_commander"
+                },
+                [BaluarteEclipseEternoId] = new[]
+                {
+                    "eclipse_umbral_warden",
+                    "eclipse_bicephalous_vanguard",
+                    "nevoa_imperial_dreadnought_captain"
+                },
+                [MedalhaoEterMalakorId] = new[]
+                {
+                    "malakor_sovereign_eclipse",
+                    "boss_arquiteto_malakor"
+                }
+            };
+
         /// <summary>Todos os IDs canônicos exclusivos de Chefes registrados na tier ÚNICO DE CHEFE.</summary>
         public static IEnumerable<string> AllBossExclusiveIds => BossExclusiveIds;
+
+        /// <summary>
+        /// Verifica se <paramref name="speciesId"/> (ou seu alias canônico no Bestiário) é o Chefe fonte
+        /// oficial do item <see cref="EquipmentRarityTier.BossUnique"/> informado.
+        /// </summary>
+        public static bool IsBossSourceSpeciesForItem(string itemId, string speciesId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId) || string.IsNullOrWhiteSpace(speciesId))
+                return false;
+
+            string cleanItem = itemId.Trim();
+            string cleanSpecies = speciesId.Trim();
+            string canonicalSpecies = MonsterBestiaryCodex.ResolveCanonicalSpeciesId(cleanSpecies);
+
+            if (DefaultBossSourceByItemId.TryGetValue(cleanItem, out string defaultSrc))
+            {
+                if (string.Equals(defaultSrc, cleanSpecies, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(defaultSrc, canonicalSpecies, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+
+            if (BossSourceAliasesByItemId.TryGetValue(cleanItem, out string[] aliases))
+            {
+                for (int i = 0; i < aliases.Length; i++)
+                {
+                    if (string.Equals(aliases[i], cleanSpecies, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(aliases[i], canonicalSpecies, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Retorna o primeiro ID de item <see cref="EquipmentRarityTier.BossUnique"/> associado ao Chefe informado
+        /// (suporta os aliases canônicos das Fases 7–10). Retorna null para monstros comuns/elites.
+        /// </summary>
+        public static string GetCanonicalBossUniqueItemIdForSpecies(string speciesId)
+        {
+            if (string.IsNullOrWhiteSpace(speciesId)) return null;
+            string cleanSpecies = speciesId.Trim();
+            string canonicalSpecies = MonsterBestiaryCodex.ResolveCanonicalSpeciesId(cleanSpecies);
+
+            foreach (var kv in BossSourceAliasesByItemId)
+            {
+                var list = kv.Value;
+                for (int i = 0; i < list.Length; i++)
+                {
+                    if (string.Equals(list[i], cleanSpecies, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(list[i], canonicalSpecies, StringComparison.OrdinalIgnoreCase))
+                        return kv.Key;
+                }
+            }
+
+            foreach (var kv in DefaultBossSourceByItemId)
+            {
+                if (string.Equals(kv.Value, cleanSpecies, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(kv.Value, canonicalSpecies, StringComparison.OrdinalIgnoreCase))
+                    return kv.Key;
+            }
+
+            return null;
+        }
 
         /// <summary>Aplica automaticamente as flags e a raridade <see cref="EquipmentRarityTier.BossUnique"/> ao registrar no ItemCatalog.</summary>
         public static void ApplyFlags(ItemDefinition def)

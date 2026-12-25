@@ -11,10 +11,10 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Sala de Guerra Full-Screen AAA do **MODO HISTÓRIA CÓSMICO (6 Atos · Batalhas Épicas de Times)**:
+    /// Sala de Guerra Full-Screen AAA do **MODO HISTÓRIA CÓSMICO (10 Atos · Batalhas Épicas de Times)**:
     /// - Acessível tanto no Hangar 360° (seleciona Ato e decola com TODA a Frota de Batalha montada)
     ///   quanto diretamente no Espaço 3D ([K] ou botão na barra de skills).
-    /// - Exibe os 6 Atos, preview lado-a-lado do Time Aliança ANU (Jogador + Frota Construída + Reforços NPC)
+    /// - Exibe os 10 Atos (I–X), mecânica exclusiva de cada ato, pré-requisito, preview lado-a-lado do Time Aliança ANU
     ///   contra o Time Armada Arconte (Ondas + Bosses Capitânias), recompensas e projetos de naves liberados.
     /// </summary>
     public sealed class CosmicStoryCampaignModalView : MonoBehaviour
@@ -35,6 +35,9 @@ namespace PlanetDiscover.Presentation.UI
 
         private Label _dosTitleLbl;
         private Label _dosSectorLbl;
+        private Label _dosMechanicBadgeLbl;
+        private Label _dosMechanicSummaryLbl;
+        private Label _dosPrereqLbl;
         private Label _dosBriefingLbl;
         private Label _dosRadioLbl;
         private VisualElement _anuTeamList;
@@ -67,15 +70,16 @@ namespace PlanetDiscover.Presentation.UI
             EnsureBuilt();
             if (_backdrop == null) return;
 
-            // Seleciona automaticamente o primeiro Ato ainda não completado!
-            var acts = CosmicStoryCampaignCatalog.GetAllActs();
+            // Seleciona automaticamente o primeiro Ato ainda não completado dentre todos os 10 atos (I–X).
+            bool devAll = DevModeController.IsDevModeEnabled;
+            var acts = CosmicStoryCampaignCatalog.GetAllActsWithExtended();
             _selectedActId = acts[0].ActId;
             if (_session?.CosmicStory != null)
             {
                 for (int i = 0; i < acts.Count; i++)
                 {
                     if (!_session.CosmicStory.IsActCompleted(acts[i].ActId)
-                        && CosmicStoryCampaignCatalog.IsActUnlocked(_session.CosmicStory, acts[i].ActId))
+                        && CosmicStoryCampaignCatalog.IsActUnlocked(_session.CosmicStory, acts[i].ActId, devAll))
                     {
                         _selectedActId = acts[i].ActId;
                         break;
@@ -177,7 +181,7 @@ namespace PlanetDiscover.Presentation.UI
             bar.Add(left);
 
             var right = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
-            _progressPill = new Label("ATOS: 0 / 6");
+            _progressPill = new Label("ATOS: 0 / 10");
             _progressPill.AddToClassList("cstory-progress-pill");
             right.Add(_progressPill);
 
@@ -209,6 +213,30 @@ namespace PlanetDiscover.Presentation.UI
             _dosTitleLbl.AddToClassList("cstory-dos-title");
             _dosSectorLbl = new Label("");
             _dosSectorLbl.AddToClassList("cstory-dos-sector");
+
+            var mechRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, flexWrap = Wrap.Wrap, marginBottom = 6 } };
+            _dosMechanicBadgeLbl = new Label("");
+            _dosMechanicBadgeLbl.AddToClassList("cstory-progress-pill");
+            _dosMechanicBadgeLbl.style.marginBottom = 2;
+            _dosMechanicBadgeLbl.style.color = new Color(1.00f, 0.88f, 0.42f);
+            _dosMechanicBadgeLbl.style.borderTopColor = new Color(1.00f, 0.80f, 0.30f, 0.78f);
+            _dosMechanicBadgeLbl.style.borderBottomColor = new Color(1.00f, 0.80f, 0.30f, 0.78f);
+            _dosMechanicBadgeLbl.style.borderLeftColor = new Color(1.00f, 0.80f, 0.30f, 0.78f);
+            _dosMechanicBadgeLbl.style.borderRightColor = new Color(1.00f, 0.80f, 0.30f, 0.78f);
+            _dosPrereqLbl = new Label("");
+            _dosPrereqLbl.style.fontSize = 10;
+            _dosPrereqLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _dosPrereqLbl.style.color = new Color(0.68f, 0.90f, 1.00f);
+            _dosPrereqLbl.style.marginLeft = 4;
+            mechRow.Add(_dosMechanicBadgeLbl);
+            mechRow.Add(_dosPrereqLbl);
+
+            _dosMechanicSummaryLbl = new Label("");
+            _dosMechanicSummaryLbl.style.fontSize = 11;
+            _dosMechanicSummaryLbl.style.color = new Color(0.98f, 0.92f, 0.72f);
+            _dosMechanicSummaryLbl.style.whiteSpace = WhiteSpace.Normal;
+            _dosMechanicSummaryLbl.style.marginBottom = 6;
+
             _dosBriefingLbl = new Label("");
             _dosBriefingLbl.AddToClassList("cstory-dos-briefing");
             _dosRadioLbl = new Label("");
@@ -216,6 +244,8 @@ namespace PlanetDiscover.Presentation.UI
 
             dos.Add(_dosTitleLbl);
             dos.Add(_dosSectorLbl);
+            dos.Add(mechRow);
+            dos.Add(_dosMechanicSummaryLbl);
             dos.Add(_dosBriefingLbl);
             dos.Add(_dosRadioLbl);
 
@@ -269,7 +299,7 @@ namespace PlanetDiscover.Presentation.UI
             _startActBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
-                if (!CosmicStoryCampaignCatalog.IsActUnlocked(_session?.CosmicStory, _selectedActId))
+                if (!CosmicStoryCampaignCatalog.IsActUnlocked(_session?.CosmicStory, _selectedActId, DevModeController.IsDevModeEnabled))
                     return;
                 string actToRun = _selectedActId;
                 Hide();
@@ -286,7 +316,9 @@ namespace PlanetDiscover.Presentation.UI
         public void RefreshAll()
         {
             bool en = GameSettingsManager.CurrentLanguage == GameLanguage.EN;
-            var acts = CosmicStoryCampaignCatalog.GetAllActs();
+            bool pt = !en;
+            bool devAll = DevModeController.IsDevModeEnabled;
+            var acts = CosmicStoryCampaignCatalog.GetAllActsWithExtended();
             var prog = _session?.CosmicStory;
 
             int doneCount = 0;
@@ -299,7 +331,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var act = acts[i];
                 bool completed = prog != null && prog.IsActCompleted(act.ActId);
-                bool unlocked = CosmicStoryCampaignCatalog.IsActUnlocked(prog, act.ActId);
+                bool unlocked = CosmicStoryCampaignCatalog.IsActUnlocked(prog, act.ActId, devAll);
                 bool selected = string.Equals(_selectedActId, act.ActId, StringComparison.OrdinalIgnoreCase);
 
                 string actId = act.ActId;
@@ -314,12 +346,15 @@ namespace PlanetDiscover.Presentation.UI
                 if (completed) btn.AddToClassList("cstory-act-btn--done");
                 if (!unlocked) btn.AddToClassList("cstory-act-btn--locked");
 
-                string badge = completed ? "✓ CONCLUÍDO" : (unlocked ? "✦ DISPONÍVEL" : "◇ BLOQUEADO");
+                string badge = completed
+                    ? (en ? "✓ CLEARED" : "✓ CONCLUÍDO")
+                    : (unlocked ? (en ? "✦ AVAILABLE" : "✦ DISPONÍVEL") : (en ? "[LOCKED]" : "[BLOQUEADO]"));
+                string mechBadge = CosmicActMechanicsRules.GetBadgeLabel(act.ActId, pt);
                 var code = new Label($"{act.CodeLabel} · {badge}");
                 code.AddToClassList("cstory-act-code");
                 var name = new Label(en ? act.TitleEn : act.TitlePt);
                 name.AddToClassList("cstory-act-name");
-                var sec = new Label($"{(en ? act.SectorNameEn : act.SectorNamePt)} · {act.Waves.Count} Ondas");
+                var sec = new Label($"{(en ? act.SectorNameEn : act.SectorNamePt)} · {act.Waves.Count} {(en ? "Waves" : "Ondas")} · [{mechBadge}]");
                 sec.AddToClassList("cstory-act-sector");
 
                 btn.Add(code);
@@ -330,11 +365,36 @@ namespace PlanetDiscover.Presentation.UI
 
             // Dossiê do Ato Selecionado
             var cur = CosmicStoryCampaignCatalog.GetAct(_selectedActId);
-            bool curUnlocked = CosmicStoryCampaignCatalog.IsActUnlocked(prog, cur.ActId);
+            bool curUnlocked = CosmicStoryCampaignCatalog.IsActUnlocked(prog, cur.ActId, devAll);
             _dosTitleLbl.text = $"{cur.CodeLabel} — {(en ? cur.TitleEn : cur.TitlePt)}";
-            _dosSectorLbl.text = $"{(en ? cur.SectorNameEn : cur.SectorNamePt)} · {(en ? "Rec. Fleet" : "Frota Rec.")}: {cur.RecommendedFleetSize} naves ({cur.RecommendedFleetPower:N0} Poder)";
+            _dosSectorLbl.text = $"{(en ? cur.SectorNameEn : cur.SectorNamePt)} · {(en ? "Rec. Fleet" : "Frota Rec.")}: {cur.RecommendedFleetSize} {(en ? "ships" : "naves")} ({cur.RecommendedFleetPower:N0} {(en ? "Power" : "Poder")})";
+
+            if (_dosMechanicBadgeLbl != null)
+                _dosMechanicBadgeLbl.text = CosmicActMechanicsRules.GetBadgeLabel(cur.ActId, pt);
+            if (_dosMechanicSummaryLbl != null)
+                _dosMechanicSummaryLbl.text = CosmicActMechanicsRules.GetMechanicSummary(cur.ActId, pt);
+            if (_dosPrereqLbl != null)
+            {
+                if (string.IsNullOrEmpty(cur.RequiredPreviousActId))
+                {
+                    _dosPrereqLbl.text = en ? "PREREQUISITE: NONE (INITIAL ACT)" : "PRÉ-REQUISITO: NENHUM (ATO INICIAL)";
+                }
+                else
+                {
+                    var prevAct = CosmicStoryCampaignCatalog.GetAct(cur.RequiredPreviousActId);
+                    bool prevDone = prog != null && prog.IsActCompleted(cur.RequiredPreviousActId);
+                    string prevLabel = prevAct != null ? prevAct.CodeLabel : cur.RequiredPreviousActId;
+                    _dosPrereqLbl.text = en
+                        ? $"PREREQUISITE: {prevLabel} ({(prevDone ? "✓ MET" : "PENDING")})"
+                        : $"PRÉ-REQUISITO: {prevLabel} ({(prevDone ? "✓ OK" : "PENDENTE")})";
+                    _dosPrereqLbl.style.color = prevDone
+                        ? new Color(0.48f, 0.96f, 0.78f)
+                        : new Color(1.00f, 0.64f, 0.44f);
+                }
+            }
+
             _dosBriefingLbl.text = en ? cur.BriefingEn : cur.BriefingPt;
-            _dosRadioLbl.text = $"▸ {cur.OpeningRadioSpeaker}: \"{(en ? cur.OpeningRadioEn : cur.OpeningRadioPt)}\"";
+            _dosRadioLbl.text = $"> {cur.OpeningRadioSpeaker}: \"{(en ? cur.OpeningRadioEn : cur.OpeningRadioPt)}\"";
 
             // Time ANU
             _anuTeamList.Clear();
@@ -358,7 +418,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var e = cur.InitialAlliedTeam[i];
                 var d = PlayableShipCatalog.Get(e.ShipCatalogId);
-                AddTeamLine(_anuTeamList, $"◆ {e.Count}× {(en ? d.NameEn : d.NamePt)} (ANU NPC)");
+                AddTeamLine(_anuTeamList, $"   • {e.Count}x {(en ? d.NameEn : d.NamePt)} (ANU NPC)");
             }
 
             // Time Arconte
@@ -372,25 +432,37 @@ namespace PlanetDiscover.Presentation.UI
                     var hs = wave.HostileShips[h];
                     var d = PlayableShipCatalog.Get(hs.ShipCatalogId);
                     string bossTag = hs.IsBoss ? $" ★ BOSS ({(en ? hs.BossTitleEn : hs.BossTitlePt)})" : "";
-                    AddTeamLine(_archonTeamList, $"   • {hs.Count}× {(en ? d.NameEn : d.NamePt)}{bossTag}");
+                    AddTeamLine(_archonTeamList, $"   • {hs.Count}x {(en ? d.NameEn : d.NamePt)}{bossTag}");
                 }
             }
 
-            // Recompensas + Projetos de Naves Desbloqueados
+            // Recompensas + Projetos de Naves Desbloqueados + Planeta Revelado
             string unlockedNames = "";
-            for (int i = 0; i < cur.UnlockedShipCatalogIds.Count; i++)
+            if (cur.UnlockedShipCatalogIds != null)
             {
-                var d = PlayableShipCatalog.Get(cur.UnlockedShipCatalogIds[i]);
-                unlockedNames += (i > 0 ? ", " : "") + (en ? d.NameEn : d.NamePt);
+                for (int i = 0; i < cur.UnlockedShipCatalogIds.Count; i++)
+                {
+                    var d = PlayableShipCatalog.Get(cur.UnlockedShipCatalogIds[i]);
+                    unlockedNames += (i > 0 ? ", " : "") + (en ? d.NameEn : d.NamePt);
+                }
             }
+            string revealedId = PlanetDiscover.Core.Story.PlayerJourneyProgressState.GetRevealedPlanetIdForCosmicAct(cur.ActId);
+            string revealedSuffix = string.IsNullOrEmpty(revealedId)
+                ? ""
+                : (en
+                    ? $" | ATLAS: {PlanetDiscover.Core.Story.PlayerJourneyProgressState.GetBodyDisplayNameEn(revealedId)}"
+                    : $" | ATLAS: {PlanetDiscover.Core.Story.PlayerJourneyProgressState.GetBodyDisplayNamePt(revealedId)}");
+            string shipSuffix = string.IsNullOrEmpty(unlockedNames)
+                ? ""
+                : (en ? $" | ✦ UNLOCKS: {unlockedNames}" : $" | ✦ LIBERA NAVES: {unlockedNames}");
             _rewardsLbl.text = en
-                ? $"REWARDS: +{cur.RewardSovereigns:N0} SOB · +{cur.RewardMetals} Met · +{cur.RewardMinerals} Min · +{cur.RewardOrganic} Org · +{cur.RewardCrystalDust} Dust | ✦ UNLOCKS SHIPS: {unlockedNames}"
-                : $"RECOMPENSAS: +{cur.RewardSovereigns:N0} SOB · +{cur.RewardMetals} Met · +{cur.RewardMinerals} Min · +{cur.RewardOrganic} Org · +{cur.RewardCrystalDust} Pó | ✦ LIBERA NAVES: {unlockedNames}";
+                ? $"REWARDS: +{cur.RewardSovereigns:N0} SOB · +{cur.RewardMetals} Met · +{cur.RewardMinerals} Min · +{cur.RewardOrganic} Org · +{cur.RewardCrystalDust} Dust{shipSuffix}{revealedSuffix}"
+                : $"RECOMPENSAS: +{cur.RewardSovereigns:N0} SOB · +{cur.RewardMetals} Met · +{cur.RewardMinerals} Min · +{cur.RewardOrganic} Org · +{cur.RewardCrystalDust} Pó{shipSuffix}{revealedSuffix}";
 
             _startActBtn.SetEnabled(curUnlocked);
             _startActBtn.text = curUnlocked
                 ? (en ? $"✦ LAUNCH {cur.CodeLabel} ({deployedFleet.Count + 1} YOUR SHIPS)" : $"✦ INICIAR {cur.CodeLabel} ({deployedFleet.Count + 1} SUAS NAVES)")
-                : (en ? "◇ COMPLETE PREVIOUS ACT FIRST" : "◇ COMPLETE O ATO ANTERIOR PRIMEIRO");
+                : (en ? "COMPLETE PREVIOUS ACT FIRST" : "COMPLETE O ATO ANTERIOR PRIMEIRO");
         }
 
         private static void AddTeamLine(VisualElement parent, string text)

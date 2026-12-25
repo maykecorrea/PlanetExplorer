@@ -12,16 +12,20 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation.MiragemDeVidro
 {
     /// <summary>
-    /// Fonte oficial de minimapa holográfico AAA para <b>Miragem de Vidro (5ª Fase · Cap. V)</b>:
-    /// projeta toda a planta 400m×400m (<see cref="MiragemWorldData.SampleWalkableFloorY"/>),
-    /// Checkpoints, Baús, Chefes, Inimigos vivos, Noviço Elien, Lucien Vey, Extração e o ponto dourado dinâmico da Missão!
+    /// Fonte oficial de minimapa holografico AAA para <b>Miragem de Vidro (5a Fase - Cap. V, 1000m x 1000m)</b>:
+    /// grade 125x125 (8m/tile, origem -500m), 7 habitats (<see cref="IKharDunHabitatMapSource"/>) e
+    /// viagem rapida entre os 5 checkpoints (<see cref="IKharDunFastTravelSource"/>).
     /// </summary>
-    internal sealed class MiragemMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource
+    internal sealed class MiragemMinimapSceneSource :
+        IKharDunMinimapSource,
+        IKharDunExtraBeamTargetsSource,
+        IKharDunHabitatMapSource,
+        IKharDunFastTravelSource
     {
-        private const int GridSize = 100;
-        private const float TileMeters = 4.0f;
-        private const float StepMeters = 0.5f;
-        private const float OriginMeters = -200.0f; // -200m .. +200m (400m × 400m!)
+        public const int GridSize = 125;
+        public const float TileMeters = 8.0f;
+        public const float StepMeters = 0.5f;
+        public const float OriginMeters = -500.0f; // -500m .. +500m (1000m x 1000m)
 
         private readonly MiragemRuntimeController _ctrl;
         private readonly WalkGridNavGraph _nav;
@@ -51,8 +55,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
         public WalkGridNavGraph Nav => _nav;
         public string ZoneTitle => _ctrl != null
-            ? $"MIRAGEM DE VIDRO · {MiragemWorldData.GetZoneDisplayName(_ctrl.CurrentZone).ToUpperInvariant()}"
-            : "MIRAGEM DE VIDRO · ORÁCULO SILENCIOSO";
+            ? $"MIRAGEM DE VIDRO - {MiragemWorldData.GetZoneDisplayName(_ctrl.CurrentZone).ToUpperInvariant()}"
+            : "MIRAGEM DE VIDRO - ORACULO SILENCIOSO";
         public bool IsCave => false;
         public Transform Hero => _ctrl != null ? _ctrl.HeroTransform : null;
         public Transform Partner => _ctrl != null ? _ctrl.LucienTransform : null;
@@ -70,6 +74,42 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         {
             if (_ctrl != null && _ctrl.LucienTransform != null && into != null)
                 into.Add(_ctrl.LucienTransform);
+        }
+
+        public void CollectHabitatLabels(List<HabitatMapLabel> into)
+        {
+            if (_ctrl == null || into == null) return;
+            var dir = _ctrl.BuiltWorld?.HabitatDirector;
+            if (dir != null)
+            {
+                dir.CollectHabitatLabels(into);
+                return;
+            }
+            var habitats = MiragemWorldData.GetPlanetaryHabitats();
+            for (int i = 0; i < habitats.Count; i++)
+            {
+                var h = habitats[i];
+                if (h == null) continue;
+                into.Add(new HabitatMapLabel
+                {
+                    Name = h.GetName(false),
+                    WorldX = h.CenterX,
+                    WorldZ = h.CenterZ,
+                    Tint = new Color(h.FogTintRgb.R, h.FogTintRgb.G, h.FogTintRgb.B, 1f),
+                    Discovered = false
+                });
+            }
+        }
+
+        public void CollectFastTravelPoints(List<FastTravelMapPoint> into)
+        {
+            if (_ctrl == null || into == null) return;
+            _ctrl.CollectMiragemFastTravelPoints(into);
+        }
+
+        public bool TryFastTravelTo(string checkpointId)
+        {
+            return _ctrl != null && _ctrl.TryFastTravelToCheckpoint(checkpointId);
         }
     }
 
@@ -94,25 +134,27 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             Font font = _hudFont ?? PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            // 1. HUD Unificado AAA (Cartão Soberano ANU + Vitais HP/MP/EXP + 8 Skills da Classe)
+            // 1. HUD Unificado AAA
             _unifiedCompactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
                               ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             _unifiedCompactHud.Initialize(_hudCanvas.transform, _session, font, showSkillSlots: true);
 
-            // 2. Barra de Alvo / Chefe no topo central (Parasita Psíquico, Esfinge de Vidro, Monstros + Debuffs)
+            // 2. Barra de Alvo / Chefe no topo central
             _targetHeader = gameObject.GetComponent<CombatTargetHeaderHud>()
                          ?? gameObject.AddComponent<CombatTargetHeaderHud>();
             _targetHeader.Initialize(_hudCanvas.transform, font);
             _targetHeader.Hide();
 
-            // 3. Minimapa Holográfico 400m×400m + Teletransporte Star Trek à Nave-Mãe
+            // 3. Minimapa Holografico 1000m x 1000m + Habitats + Fast-Travel [M] + Teletransporte a Nave-Mae
             _minimapSource = new MiragemMinimapSceneSource(this);
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
+            _minimap?.SetHabitatMapSource(_minimapSource);
+            _minimap?.SetFastTravelSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(
                 ReturnToMotherShipFromMiragem,
                 () => _session?.Journey == null || _session.Journey.IsBeamToMotherShipUnlocked || true);
 
-            // 4. Rastreador Cósmico AAA "Crônicas de ANU" + Dock de Itens/Câmera + Auto-Attack + Party Frame + Prompt [F]
+            // 4. Rastreador, Dock de Itens, Auto-Attack, Party Frame & Prompt [F]
             _questTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
                 _hudCanvas.transform,
                 _session,
@@ -135,13 +177,13 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             LowHpBloodOverlay.Ensure().BindSession(_session);
             LootFeedOverlay.Ensure();
 
-            // 5. Modais globais ([I/C/K/B/J/N/M/ESC/F5]) + Save Slots
+            // 5. Modais globais + Save Slots
             _saveSlotsModal = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
             _gameplayUi = EnsureGameplayUi();
             var shortcutsMenu = _hudCanvas.GetComponentInChildren<HudShortcutsMenu>(true) ?? FindFirstObjectByType<HudShortcutsMenu>();
             shortcutsMenu?.SetHostFactory(BuildMiragemShortcutHost);
 
-            // 6. Chat Online Global + Trilha oficial de Miragem de Vidro (bgm_miragem_vidro.ogg) + Rádio Cósmica + Drops no Chão
+            // 6. Chat Online Global + Trilha oficial + Drops no Chao
             if (Application.isPlaying)
             {
                 GlobalOnlineChatOverlay.EnsureActive(_session);
@@ -166,7 +208,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 }
             }
 
-            // 7. Sincronia 3D ao vivo de equipamento / líder ao mexer na Ficha [I]/[C]
+            // 7. Sincronia 3D ao vivo de equipamento / lider
             if (_session != null)
             {
                 _session.OnStateChanged -= HandleSessionStateChangedInMiragem;
@@ -209,7 +251,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 toggleMap: () => _minimap?.ToggleExpanded(),
                 quickSave: () => ActivateCheckpoint(
                     MiragemIds.Checkpoint01Chains,
-                    $"Miragem de Vidro · {MiragemWorldData.GetZoneDisplayName(CurrentZone)}",
+                    $"Miragem de Vidro - {MiragemWorldData.GetZoneDisplayName(CurrentZone)}",
                     openSaveSlotsModal: false),
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
@@ -258,25 +300,106 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             _questTracker?.Refresh(_session);
         }
 
+        internal void CollectMiragemFastTravelPoints(List<FastTravelMapPoint> into)
+        {
+            if (into == null || _world == null) return;
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st == null || st.InteractKind != MiragemInteractKind.Checkpoint) continue;
+                bool unlocked = string.Equals(st.InteractRefId, MiragemIds.Checkpoint01Chains, StringComparison.OrdinalIgnoreCase)
+                             || (_progress != null && _progress.ActivatedCheckpoints.Contains(st.InteractRefId));
+                string label = IsEnglish ? st.DisplayNameEn : st.DisplayNamePt;
+                if (!string.IsNullOrEmpty(label))
+                {
+                    int sep = label.IndexOf('-');
+                    if (sep >= 0 && sep + 1 < label.Length)
+                        label = label.Substring(sep + 1).Trim();
+                }
+                Vector3 p = st.transform.position;
+                into.Add(new FastTravelMapPoint
+                {
+                    CheckpointId = st.InteractRefId,
+                    Label = label,
+                    WorldX = p.x,
+                    WorldZ = p.z,
+                    Unlocked = unlocked
+                });
+            }
+        }
+
+        internal bool TryFastTravelToCheckpoint(string checkpointId)
+        {
+            if (string.IsNullOrEmpty(checkpointId) || _world == null || _heroActor == null) return false;
+            bool unlocked = string.Equals(checkpointId, MiragemIds.Checkpoint01Chains, StringComparison.OrdinalIgnoreCase)
+                         || (_progress != null && _progress.ActivatedCheckpoints.Contains(checkpointId));
+            if (!unlocked)
+            {
+                ShowToast(IsEnglish ? "Activate this checkpoint first to fast-travel." : "Ative este checkpoint antes de viajar rapidamente.", 3.0f);
+                return false;
+            }
+
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st == null || st.InteractKind != MiragemInteractKind.Checkpoint) continue;
+                if (!string.Equals(st.InteractRefId, checkpointId, StringComparison.OrdinalIgnoreCase)) continue;
+
+                Vector3 dest = st.transform.position + new Vector3(2.8f, 0f, -2.8f);
+                float fy = MiragemWorldData.SampleWalkableFloorY(dest.x, dest.z, out bool ok);
+                if (!ok)
+                {
+                    dest = st.transform.position;
+                    fy = MiragemWorldData.SampleWalkableFloorY(dest.x, dest.z, out _);
+                }
+                _floorY = fy;
+                _heroActor.position = new Vector3(dest.x, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), dest.z);
+                _hasMoveTarget = false;
+                _world.HabitatDirector?.ForceEvaluateNow(snapFog: false);
+                _minimap?.CloseExpandedIfOpen();
+                ShowToast(IsEnglish ? $"Fast-traveled to {st.DisplayNameEn}" : $"Viagem rapida para {st.DisplayNamePt}", 3.0f);
+                return true;
+            }
+            return false;
+        }
+
+        private (float x, float z, string label) ResolveDynamicMiragemWaypoint()
+        {
+            if (_progress == null) return (MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ, "INICIO");
+
+            if (_progress.Chapter05Completed || _progress.CrystalClaimed)
+                return (-340f, -368f, "NAVE");
+            if (_progress.ParasiteBossDefeated)
+                return (354f, 354f, "CRISTAL 5/7");
+            if (_progress.LabyrinthSealOpened)
+                return (MiragemWorldData.ArenaCenterX, MiragemWorldData.ArenaCenterZ, "PARASITA");
+            if (!_progress.LucienRecruited)
+                return (-320f, -332f, "LUCIEN");
+            if (!_progress.ChessPuzzleSolved && _progress.DilemmaChoice == MiragemDilemmaChoice.None)
+                return (MiragemWorldData.ChessboardCenterX, MiragemWorldData.ChessboardCenterZ, "XADREZ 8x8");
+            if (_progress.DilemmaChoice == MiragemDilemmaChoice.None)
+                return (-336f, 92f, "ELIEN");
+            if (!_progress.SphinxMiniBossDefeated)
+                return (346f, -58f, "ESFINGE");
+            return (MiragemWorldData.SealGateX, MiragemWorldData.SealGateZ, "SELO NE");
+        }
+
         internal void CollectMiragemMinimapMarkers(List<KharDunHudMinimap.Marker> into)
         {
             if (into == null) return;
 
-            // 1. Marcador dourado dinâmico do próximo objetivo cronológico
-            if (_progress != null)
+            // 1. Marcador dourado dinamico sincronizado ao mundo 1000m x 1000m
+            var wp = ResolveDynamicMiragemWaypoint();
+            into.Add(new KharDunHudMinimap.Marker
             {
-                var wp = _progress.GetNextObjectiveWaypoint();
-                into.Add(new KharDunHudMinimap.Marker
-                {
-                    Kind = KharDunHudMinimap.MarkerKind.Mission,
-                    WorldX = wp.x,
-                    WorldZ = wp.z,
-                    Label = wp.label,
-                    AlwaysVisible = true
-                });
-            }
+                Kind = KharDunHudMinimap.MarkerKind.Mission,
+                WorldX = wp.x,
+                WorldZ = wp.z,
+                Label = wp.label,
+                AlwaysVisible = true
+            });
 
-            // 2. Checkpoints, Baús, Aliados e Extração
+            // 2. Checkpoints, Baus, Aliados e Extracao
             if (_world != null)
             {
                 for (int i = 0; i < _world.Interactables.Count; i++)
@@ -304,7 +427,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 }
             }
 
-            // 3. Inimigos vivos, Mini-Boss Esfinge e Chefe Final Parasita Psíquico
+            // 3. Inimigos vivos, Mini-Boss Esfinge e Chefe Final Parasita Psiquico
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];

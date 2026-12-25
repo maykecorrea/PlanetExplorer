@@ -196,8 +196,12 @@ namespace PlanetDiscover.Core.SquadBattle
 
             TerraNovaTutorial?.NotifyAttackCommandIssued();
             Alert(faction, troops.Count > 0
-                ? $"⚔ {troops.Count} tropas avançando contra a Base Inimiga!"
-                : "⚔ Ponto de ataque marcado na Base Inimiga! Novas tropas avançarão automaticamente.");
+                ? LocalizationCatalog.T(
+                    $"[ATAQUE] {troops.Count} tropas avançando contra a Base Inimiga!",
+                    $"[ATTACK] {troops.Count} troops advancing against the Enemy Base!")
+                : LocalizationCatalog.T(
+                    "[ATAQUE] Ponto de ataque marcado na Base Inimiga! Novas tropas avançarão automaticamente.",
+                    "[ATTACK] Attack point marked on the Enemy Base! New troops will advance automatically."));
             return troops.Count;
         }
 
@@ -219,8 +223,12 @@ namespace PlanetDiscover.Core.SquadBattle
             if (barracks != null) SetRally(barracks, defendPos, 0);
 
             Alert(faction, troops.Count > 0
-                ? $"🛡 {troops.Count} tropas recuando para defender a Base!"
-                : "🛡 Perímetro defensivo definido na Base.");
+                ? LocalizationCatalog.T(
+                    $"[DEFESA] {troops.Count} tropas recuando para defender a Base!",
+                    $"[DEFENSE] {troops.Count} troops falling back to defend the Base!")
+                : LocalizationCatalog.T(
+                    "[DEFESA] Perímetro defensivo definido na Base.",
+                    "[DEFENSE] Defensive perimeter set at the Base."));
             return troops.Count;
         }
 

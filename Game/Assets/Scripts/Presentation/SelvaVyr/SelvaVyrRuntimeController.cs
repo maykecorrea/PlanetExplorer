@@ -68,6 +68,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
         // Proximidade [F] & Modais Cósmicos Ornamentados AAA
         private SelvaVyrInteractableStation _nearestStation;
+        private HabitatLoreShrineStation _nearestShrine;
         private WorldLootDrop3D _nearestLootDrop;
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
         private bool _narrativeModalOpen;
@@ -107,7 +108,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
+            MainCamera.farClipPlane = Mathf.Max(3600f, PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters);
             MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.04f, 0.12f, 0.14f, 1f);
         }
@@ -140,8 +141,25 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             var builder = new SelvaVyrWorldBuilder();
             _world = builder.Build(transform);
 
-            // 2. Spawna o Herói no Cais de Raízes Vivas (ou pose restaurada do save!)
+            // 2. Spawna o Heroi no Cais de Raizes Vivas (ou pose restaurada do save)
             SpawnHeroAtStartOrSavedPose();
+
+            // 2b. Inicializa Diretor de Habitats (7 habitats, 6 santuarios de lore, fog lerp e mitigacao acida BioNectarSanctuary)
+            if (_world?.HabitatDirector != null)
+            {
+                var shrinesHost = new GameObject("SelvaVyr_LoreShrines");
+                shrinesHost.transform.SetParent(_world.WorldRoot.transform, false);
+                _world.HabitatDirector.Initialize(
+                    _session,
+                    SelvaVyrIds.SpacePlanetId,
+                    SelvaVyrWorldData.GetPlanetaryHabitats(),
+                    SelvaVyrWorldData.GetLoreShrines(),
+                    () => _heroActor != null ? _heroActor.position : new Vector3(SelvaVyrWorldData.DefaultSpawnX, 0f, SelvaVyrWorldData.DefaultSpawnZ),
+                    (msg, dur) => ShowToast(msg, dur),
+                    IsEnglish,
+                    shrinesHost.transform,
+                    (x, z) => SelvaVyrWorldData.SampleWalkableFloorY(x, z, out _));
+            }
 
             // 3. Spawna os monstros progressivos (Lv. 65 -> 78), Mini-Boss Soberana e Boss Final Alquimista Corrompido
             SpawnAllSelvaVyrEnemies();
@@ -331,7 +349,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             if (_world?.DredgeBarrierSporeWall != null)
                 _world.DredgeBarrierSporeWall.SetActive(!open);
             if (_world?.DredgeBarrierVisualRoot != null && open)
-                _world.DredgeBarrierVisualRoot.transform.position = new Vector3(0f, 14.5f, 74f);
+                _world.DredgeBarrierVisualRoot.transform.position = new Vector3(SelvaVyrWorldData.BarrierGateX, 14.5f, SelvaVyrWorldData.BarrierGateZ);
         }
 
         private void ActivateNyraCompanionInField()
@@ -343,7 +361,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             var nyraPrefab = Resources.Load<GameObject>("Models/Characters/Legendaries/Legendary_05_NyraAstria");
             if (nyraPrefab == null) return;
 
-            Vector3 pos = _heroActor != null ? _heroActor.position + new Vector3(2.2f, 0f, -1.8f) : new Vector3(2f, 0f, -158f);
+            Vector3 pos = _heroActor != null ? _heroActor.position + new Vector3(2.2f, 0f, -1.8f) : new Vector3(SelvaVyrWorldData.DefaultSpawnX + 2f, 0f, SelvaVyrWorldData.DefaultSpawnZ + 2f);
             var go = Instantiate(nyraPrefab);
             go.name = "Companion_NyraAstria";
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
@@ -444,12 +462,16 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             }
 
             float castMoveMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
-            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult;
+            float habitatSpeedMult = _world?.HabitatDirector != null ? _world.HabitatDirector.CurrentMoveSpeedMultiplier : 1f;
+            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult * habitatSpeedMult;
             Vector3 cur = _heroActor.position;
             if (wishDir.sqrMagnitude > 0.001f)
             {
                 Vector3 next = SlideSelvaVyrBodyStep(_heroActor, cur, cur + wishDir * (speed * dt), PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
-                bool barrierBlocked = !_progress.DredgeBarrierOpened && next.z > 71.5f && cur.z <= 72.5f && Mathf.Abs(next.x) < 24f;
+                bool barrierBlocked = !_progress.DredgeBarrierOpened
+                    && next.z > SelvaVyrWorldData.BarrierGateZ - 2.5f
+                    && cur.z <= SelvaVyrWorldData.BarrierGateZ - 1.5f
+                    && Mathf.Abs(next.x - SelvaVyrWorldData.BarrierGateX) < SelvaVyrWorldData.BarrierGateHalfWidth;
                 float nextFloorY = SelvaVyrWorldData.SampleWalkableFloorY(next.x, next.z, out bool nextWalkable);
                 if (!barrierBlocked && nextWalkable && Mathf.Abs(nextFloorY - _floorY) <= 2.8f)
                 {
@@ -511,8 +533,9 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 bool inSurfacePool = SelvaVyrWorldData.IsSurfaceAcidVenomPool(cur.x, cur.z);
                 bool inDeepLagoon = SelvaVyrWorldData.IsVenomLagoonOrGorge(cur.x, cur.z);
                 float checkY = SelvaVyrWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool onDeck);
-                bool exposedToVenom = (inSurfacePool && _floorY < 1.75f && cur.y <= _floorY + 0.65f)
-                                   || (inDeepLagoon && !onDeck && cur.y <= checkY + 0.5f);
+                bool acidMitigated = _world?.HabitatDirector != null && _world.HabitatDirector.IsAcidMitigated;
+                bool exposedToVenom = !acidMitigated && ((inSurfacePool && _floorY < 1.75f && cur.y <= _floorY + 0.65f)
+                                   || (inDeepLagoon && !onDeck && cur.y <= checkY + 0.5f));
                 if (exposedToVenom)
                 {
                     _venomHazardTick = 1.15f;
@@ -647,6 +670,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         private void TickInteractionProximityAndPrompt(float dt)
         {
             _nearestStation = null;
+            _nearestShrine = null;
             _nearestLootDrop = null;
 
             var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
@@ -668,6 +692,9 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                         _nearestStation = st;
                     }
                 }
+
+                if (_nearestStation == null && _world.HabitatDirector != null)
+                    _nearestShrine = _world.HabitatDirector.FindNearestShrine(hp, 5.2f);
             }
 
             if (_nearestLootDrop != null)
@@ -680,6 +707,12 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 string label = IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt;
                 string txt = WorldInteractPromptView.CurrentInteractText(label, socketIsName: false);
                 _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
+            }
+            else if (_nearestShrine != null)
+            {
+                string label = _nearestShrine.GetTitle(IsEnglish);
+                string txt = WorldInteractPromptView.CurrentInteractText(label, socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestShrine.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
             }
             else
             {
@@ -704,7 +737,12 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 return;
             }
             if (_nearestStation != null)
+            {
                 HandleStationInteraction(_nearestStation);
+                return;
+            }
+            if (_nearestShrine != null && _world?.HabitatDirector != null)
+                _world.HabitatDirector.TryReadShrine(_nearestShrine, out _);
         }
 
         private void HandleStationInteraction(SelvaVyrInteractableStation st)

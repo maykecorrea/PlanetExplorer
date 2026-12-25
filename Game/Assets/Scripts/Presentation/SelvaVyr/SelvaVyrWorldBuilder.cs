@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.SelvaVyr;
 using PlanetDiscover.Core.World;
-using UnityEngine;
 using PlanetDiscover.Presentation.Environment;
+using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation.SelvaVyr
 {
-    /// <summary>Estação interativa [F] oficial de Selva Venenosa de Vyr (100% compatível com <see cref="InteractableVisualGuard"/>).</summary>
+    /// <summary>Estacao interativa [F] oficial de Selva Venenosa de Vyr (compativel com <see cref="InteractableVisualGuard"/>).</summary>
     public sealed class SelvaVyrInteractableStation : MonoBehaviour, IWorldInteractable
     {
         public string SlotId = "";
@@ -26,6 +26,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         public SelvaVyrAssetLoadReport AssetReport;
         public EndlessHorizonVistaController HorizonVista;
         public ProceduralFoliageCarpetController FoliageCarpet;
+        public OpenWorldTerrainBuildResult ChunkedTerrain;
+        public PlanetaryHabitatRuntimeDirector HabitatDirector;
         public readonly List<SelvaVyrInteractableStation> Interactables = new List<SelvaVyrInteractableStation>();
         public readonly Dictionary<SelvaVyrInteractKind, Renderer> MotherFlowerBeacons = new Dictionary<SelvaVyrInteractKind, Renderer>();
         public readonly Dictionary<string, GameObject> ChestRoots = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
@@ -41,11 +43,11 @@ namespace PlanetDiscover.Presentation.SelvaVyr
     }
 
     /// <summary>
-    /// Construtor 3D AAA da <b>6ª Fase — Selva Venenosa de Vyr ("A Flor Dentro do Veneno")</b>
-    /// fiel à arte oficial <c>loading_selva_vyr.jpg</c>:
-    /// selva bioluminescente esmeralda, turquesa e violeta-tóxico sob a colossal Copa-Mãe,
-    /// passarelas elevadas de raízes vivas, lagoas e poças de veneno ácido com dano ambiental,
-    /// cascatas turquesa bioluminescentes, águas-vivas luminosas flutuantes, pólen dourado e névoa venenosa rente ao solo.
+    /// Construtor 3D AAA da <b>6a Fase - Selva Venenosa de Vyr (1000m x 1000m)</b>,
+    /// topologia <see cref="OpenWorldTopologyKind.TwoTierWetlandDeltaAndCanopy"/>:
+    /// terreno chunkado 4x4 via <see cref="OpenWorldTerrainMeshBuilder"/>, 6 ilhas de pantano organico (Nivel 1, Y=0..4m),
+    /// Rodovia Elevada de Raizes da Copa-Mae (Nivel 2, Y=+18m) sobre a lagoa acida bioluminescente,
+    /// 6 rampas suaves de raiz, aguas-vivas luminosas, cascatas turquesa e <see cref="PlanetaryHabitatRuntimeDirector"/>.
     /// </summary>
     public sealed class SelvaVyrWorldBuilder
     {
@@ -65,8 +67,9 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 Vector3.zero,
                 applySkybox: true,
                 addSkyFillLight: true);
-            BuildJungleRavineTerrain(root.transform);
-            BuildLivingRootDecksAndWalkways(root.transform);
+
+            result.ChunkedTerrain = BuildJungleRavineChunkedTerrain(root.transform);
+            BuildLivingRootDecksAndTwoTierCanopy(root.transform);
             BuildVenomLagoonsWaterfallsAndAcidPools(root.transform, result);
             BuildColossalCanopySkyAndJellyfish(root.transform, result);
             BuildGoldenPollenAndToxicMistParticles(root.transform);
@@ -76,9 +79,9 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             WeatheredTimberWalkwayBuilder.BuildBoardwalk(
                 timberRoot.transform,
                 "SV_Boardwalk_SwampDock",
-                new Vector3(0f, 0f, -158f),
-                new Vector3(0f, 0f, -146f),
-                widthMeters: 3.8f,
+                new Vector3(SelvaVyrWorldData.DeltaCenterX, 0f, SelvaVyrWorldData.DeltaCenterZ - 14f),
+                new Vector3(SelvaVyrWorldData.DeltaCenterX, 0f, SelvaVyrWorldData.DeltaCenterZ + 8f),
+                widthMeters: 4.2f,
                 GroundCarpetBiome.SelvaVyrRainforest,
                 (x, z) => 0f,
                 addLowRailings: true,
@@ -90,7 +93,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 root.transform,
                 GroundCarpetBiome.SelvaVyrRainforest,
-                new Bounds(Vector3.zero, new Vector3(380f, 28f, 380f)),
+                new Bounds(Vector3.zero, new Vector3(SelvaVyrWorldData.HalfExtentMeters * 2f, 44f, SelvaVyrWorldData.HalfExtentMeters * 2f)),
                 (x, z) => SelvaVyrWorldData.SampleTerrainVisualY(x, z),
                 isExcluded: (x, z) =>
                 {
@@ -98,12 +101,13 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     SelvaVyrWorldData.SampleWalkableFloorY(x, z, out bool walkable);
                     return walkable;
                 },
-                maxTotalInstances: 12000);
+                maxTotalInstances: 24000);
 
-            // Popula todos os slots 3D reais / plug-and-play (90+ slots!)
             var slotsHost = new GameObject("SelvaVyr_DropInAssets_3D");
             slotsHost.transform.SetParent(root.transform, false);
             result.AssetReport = _loader.PopulateSlots(slotsHost.transform, SelvaVyrWorldData.GetWorldAssetSlots(), addColliders: true);
+
+            result.HabitatDirector = root.AddComponent<PlanetaryHabitatRuntimeDirector>();
 
             WireInteractablesAndLandmarks(result);
             return result;
@@ -113,14 +117,13 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.06f, 0.19f, 0.17f, 1f);
-            RenderSettings.fogDensity = 0.0024f;
+            RenderSettings.fogColor = new Color(0.06f, 0.21f, 0.19f, 1f);
+            RenderSettings.fogDensity = 0.0014f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.18f, 0.36f, 0.44f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.16f, 0.48f, 0.38f, 1f);
             RenderSettings.ambientGroundColor = new Color(0.11f, 0.18f, 0.16f, 1f);
 
-            // Luar estrelado filtrado pela folhagem cristalina da Copa-Mãe
             var moonGo = new GameObject("SelvaVyr_CanopyMoonLight");
             moonGo.transform.SetParent(root, false);
             moonGo.transform.rotation = Quaternion.Euler(40f, -32f, 0f);
@@ -130,7 +133,6 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             moon.intensity = 1.50f;
             moon.shadows = LightShadows.Soft;
 
-            // Luz quente ascendente do pólen dourado e veios bioluminescentes da Copa-Mãe
             var pollenBounceGo = new GameObject("SelvaVyr_GoldenPollenUnderlight");
             pollenBounceGo.transform.SetParent(root, false);
             pollenBounceGo.transform.rotation = Quaternion.Euler(-24f, 148f, 0f);
@@ -140,103 +142,70 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             bounce.intensity = 0.58f;
             bounce.shadows = LightShadows.None;
 
-            // Pontos de luz temáticos nas 4 zonas (esmeralda/turquesa, dourado, vitral e violeta-tóxico)
-            AddPointLight(root, "Light_06a_SporeSwamp", new Vector3(0f, 10f, -150f), new Color(0.22f, 0.96f, 0.72f), 3.0f, 52f);
-            AddPointLight(root, "Light_06b_CanopyRoots", new Vector3(-134f, 16f, 4f), new Color(0.96f, 0.84f, 0.34f), 3.4f, 64f);
-            AddPointLight(root, "Light_06c_DraconicNursery", new Vector3(134f, 16f, 6f), new Color(0.46f, 0.94f, 1.00f), 3.4f, 64f);
-            AddPointLight(root, "Light_06d_DredgeArena", new Vector3(0f, 22f, 148f), new Color(0.76f, 0.34f, 1.00f), 4.0f, 76f);
-            AddPointLight(root, "Light_06d_DredgeFireGlow", new Vector3(0f, 14f, 166f), new Color(1.00f, 0.54f, 0.16f), 2.8f, 44f);
-            AddPointLight(root, "Light_CentralHub_EmeraldFill", new Vector3(0f, 11f, 8f), new Color(0.32f, 0.96f, 0.72f), 2.6f, 48f);
-            AddPointLight(root, "Light_CentralHub_WarmPollen", new Vector3(-18f, 8f, -12f), new Color(1.00f, 0.84f, 0.42f), 2.2f, 34f);
+            // Iluminacao dedicada nos 7 habitats
+            AddPointLight(root, "Light_DeltaSW", new Vector3(SelvaVyrWorldData.DeltaCenterX, 16f, SelvaVyrWorldData.DeltaCenterZ), new Color(0.22f, 0.96f, 0.72f), 3.2f, 105f);
+            AddPointLight(root, "Light_MangroveSE", new Vector3(SelvaVyrWorldData.MangroveCenterX, 16f, SelvaVyrWorldData.MangroveCenterZ), new Color(0.56f, 0.76f, 0.98f), 3.0f, 110f);
+            AddPointLight(root, "Light_MushroomsWest", new Vector3(SelvaVyrWorldData.MushroomCenterX, 18f, SelvaVyrWorldData.MushroomCenterZ), new Color(0.96f, 0.84f, 0.34f), 3.4f, 115f);
+            AddPointLight(root, "Light_CanopySkyway", new Vector3(0f, SelvaVyrWorldData.CanopyElevationY + 14f, 0f), new Color(0.32f, 0.98f, 0.76f), 3.8f, 140f);
+            AddPointLight(root, "Light_DraconicNurseryEast", new Vector3(SelvaVyrWorldData.NurseryCenterX, 18f, SelvaVyrWorldData.NurseryCenterZ), new Color(0.46f, 0.94f, 1.00f), 3.4f, 115f);
+            AddPointLight(root, "Light_NectarSpringNW", new Vector3(SelvaVyrWorldData.SpringCenterX, 18f, SelvaVyrWorldData.SpringCenterZ), new Color(0.58f, 1.00f, 0.78f), 3.2f, 110f);
+            AddPointLight(root, "Light_DredgeArenaNorth", new Vector3(SelvaVyrWorldData.ArenaCenterX, 26f, SelvaVyrWorldData.ArenaCenterZ), new Color(0.76f, 0.34f, 1.00f), 4.2f, 125f);
+            AddPointLight(root, "Light_DredgeFireGlow", new Vector3(SelvaVyrWorldData.ArenaCenterX, 16f, SelvaVyrWorldData.ArenaCenterZ + 22f), new Color(1.00f, 0.54f, 0.16f), 3.0f, 65f);
+
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "SelvaVyr_BiomePostVolume", BiomePostPreset.SelvaVyr);
-            BiomeVisualPolishUtility.PlaceDecorativeProps(root, "SelvaVyr_CentralHubFoliage", new[]
+            BiomeVisualPolishUtility.PlaceDecorativeProps(root, "SelvaVyr_CanopyRingFoliage", new[]
             {
-                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_canopy_tree_01", new Vector3(-24f, 1.4f, 18f), 25f, 12.5f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_canopy_tree_02", new Vector3(24f, 1.4f, 20f), 140f, 13.0f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_canopy_tree_01", new Vector3(-28f, 1.4f, -18f), 85f, 11.5f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_canopy_tree_02", new Vector3(28f, 1.4f, -16f), 210f, 12.0f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_giant_mushroom_01", new Vector3(-22f, 1.4f, 2f), 15f, 4.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_giant_mushroom_02", new Vector3(22f, 1.4f, 2f), 115f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_canopy_tree_01", new Vector3(-26f, SelvaVyrWorldData.CanopyElevationY, 22f), 25f, 12.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_canopy_tree_02", new Vector3(26f, SelvaVyrWorldData.CanopyElevationY, 24f), 140f, 13.0f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_giant_mushroom_01", new Vector3(-24f, SelvaVyrWorldData.CanopyElevationY, -18f), 15f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_giant_mushroom_02", new Vector3(24f, SelvaVyrWorldData.CanopyElevationY, -16f), 115f, 4.6f),
             }, "SelvaVyr");
         }
 
-        private void BuildJungleRavineTerrain(Transform root)
+        private static OpenWorldTerrainBuildResult BuildJungleRavineChunkedTerrain(Transform root)
         {
-            const int res = 96;
-            const float size = SelvaVyrWorldData.HalfExtentMeters * 2.2f; // 440m
-            const float half = size * 0.5f;
-            float step = size / res;
+            var colMoss = new Color(0.11f, 0.25f, 0.18f, 1f);
+            var colLagoon = new Color(0.16f, 0.72f, 0.58f, 1f);
+            var colDredge = new Color(0.24f, 0.18f, 0.26f, 1f);
 
-            var verts = new Vector3[(res + 1) * (res + 1)];
-            var uvs = new Vector2[verts.Length];
-            var cols = new Color[verts.Length];
-            var tris = new int[res * res * 6];
-
-            for (int iz = 0; iz <= res; iz++)
-            {
-                float wz = -half + iz * step;
-                for (int ix = 0; ix <= res; ix++)
+            return OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
+                parent: root,
+                namePrefix: "SelvaVyr",
+                sizeMeters: SelvaVyrWorldData.HalfExtentMeters * 2f,
+                sampleVisualY: (x, z) => SelvaVyrWorldData.SampleTerrainVisualY(x, z),
+                sampleVertexColor: (x, z) =>
                 {
-                    float wx = -half + ix * step;
-                    int idx = iz * (res + 1) + ix;
-                    float y = SelvaVyrWorldData.SampleTerrainVisualY(wx, wz);
-                    verts[idx] = new Vector3(wx, y, wz);
-                    uvs[idx] = new Vector2(ix * 0.45f, iz * 0.45f);
-                    cols[idx] = SelvaVyrWorldData.IsVenomLagoonOrGorge(wx, wz)
-                        ? new Color(0.18f, 0.72f, 0.56f, 1f)
-                        : new Color(0.10f, 0.22f, 0.17f, 1f);
-                }
-            }
-
-            int ti = 0;
-            for (int iz = 0; iz < res; iz++)
-            {
-                for (int ix = 0; ix < res; ix++)
-                {
-                    int a = iz * (res + 1) + ix;
-                    int b = a + 1;
-                    int c = a + (res + 1);
-                    int d = c + 1;
-                    tris[ti++] = a; tris[ti++] = c; tris[ti++] = b;
-                    tris[ti++] = b; tris[ti++] = c; tris[ti++] = d;
-                }
-            }
-
-            var mesh = new Mesh { name = "SelvaVyr_JungleRavineMesh" };
-            mesh.indexFormat = IndexFormat.UInt32;
-            mesh.vertices = verts;
-            mesh.uv = uvs;
-            mesh.colors = cols;
-            mesh.triangles = tris;
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-
-            var go = new GameObject("SelvaVyr_JungleTerrain");
-            go.transform.SetParent(root, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            var terrainMat = _loader.GetOrCreateOrganicMaterial(
-                "JungleMossFloor",
-                new Color(0.14f, 0.28f, 0.20f, 1f),
-                0.10f, 0.22f, null,
-                "Textures/PBR/ground_grass");
-            if (terrainMat.HasProperty("_BaseMap"))
-                terrainMat.SetTextureScale("_BaseMap", new Vector2(24f, 24f));
-            mr.sharedMaterial = terrainMat;
-            mr.receiveShadows = true;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
+                    if (SelvaVyrWorldData.IsVenomLagoonOrGorge(x, z)) return colLagoon;
+                    float dx = x - SelvaVyrWorldData.ArenaCenterX;
+                    float dz = z - SelvaVyrWorldData.ArenaCenterZ;
+                    float d = Mathf.Sqrt(dx * dx + dz * dz);
+                    float dredgeBlend = 1f - PlanetaryHabitatSystem.Smoothstep(90f, 220f, d);
+                    return Color.Lerp(colMoss, colDredge, dredgeBlend * 0.65f);
+                },
+                uvMetersPerTile: 12f,
+                albedoTexPath: "Textures/PBR/ground_grass",
+                normalTexPath: null,
+                metallic: 0.10f,
+                smoothness: 0.24f,
+                tint: new Color(0.72f, 0.88f, 0.80f, 1f),
+                skipChunkPredicate: null,
+                chunksPerSide: 4,
+                quadsPerChunk: 48,
+                addMeshColliders: false,
+                originOffsetX: 0f,
+                originOffsetZ: 0f);
         }
 
-        private void BuildLivingRootDecksAndWalkways(Transform root)
+        private void BuildLivingRootDecksAndTwoTierCanopy(Transform root)
         {
-            var decksHost = new GameObject("SelvaVyr_LivingRootDecksAndWalkways");
+            var decksHost = new GameObject("SelvaVyr_LivingRootDecksAndCanopy");
             decksHost.transform.SetParent(root, false);
 
             var mossDeckMat = _loader.GetOrCreateOrganicMaterial(
                 "MossyRootDeck", new Color(0.18f, 0.34f, 0.24f, 1f), 0.12f, 0.28f, null,
                 "Textures/PBR/ground_wood_path");
             var barkRailMat = _loader.GetOrCreateOrganicMaterial(
-                "LivingRootBark", new Color(0.20f, 0.18f, 0.14f, 1f), 0.18f, 0.30f, null,
+                "LivingRootBark", new Color(0.22f, 0.18f, 0.14f, 1f), 0.18f, 0.30f, null,
                 "Textures/PBR/mat_tree_bark");
             var bioVeinMat = _loader.GetOrCreateOrganicMaterial(
                 "BioVeinEmerald", new Color(0.20f, 0.94f, 0.68f, 1f), 0.15f, 0.85f,
@@ -245,35 +214,74 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 "NurseryStainedFloor", new Color(0.22f, 0.42f, 0.40f, 1f), 0.25f, 0.62f,
                 new Color(0.12f, 0.46f, 0.42f) * 0.45f,
                 "Textures/PBR/ground_crystal");
+            var canopyDeckMat = _loader.GetOrCreateOrganicMaterial(
+                "CanopySkywayDeck", new Color(0.24f, 0.42f, 0.32f, 1f), 0.18f, 0.45f,
+                new Color(0.12f, 0.48f, 0.34f) * 0.28f,
+                "Textures/PBR/ground_wood_path");
 
-            // 06a — Pântano de Esporos & Cais de Raízes Vivas (Y = 0.0m)
-            CreateDeckPlate(decksHost.transform, "Deck_06a_SporeSwamp", new Vector3(0f, -0.5f, -132.5f), new Vector3(104f, 1.0f, 105f), mossDeckMat, bioVeinMat);
+            // === NIVEL 1: 6 ILHAS DE PANTANO ORGANICO (Y = 0..4m) ===
+            CreateEllipseDeck(decksHost.transform, "Island_01_SporeDeltaSW", new Vector3(SelvaVyrWorldData.DeltaCenterX, -0.55f, SelvaVyrWorldData.DeltaCenterZ), 94f, 94f, 1.1f, mossDeckMat, bioVeinMat);
+            CreateEllipseDeck(decksHost.transform, "Island_02_MangroveSE", new Vector3(SelvaVyrWorldData.MangroveCenterX, 0.65f, SelvaVyrWorldData.MangroveCenterZ), 96f, 96f, 1.1f, mossDeckMat, bioVeinMat);
+            CreateEllipseDeck(decksHost.transform, "Island_03_MushroomsW", new Vector3(SelvaVyrWorldData.MushroomCenterX, 1.45f, SelvaVyrWorldData.MushroomCenterZ), 92f, 108f, 1.1f, mossDeckMat, bioVeinMat);
+            CreateEllipseDeck(decksHost.transform, "Island_04_DraconicNurseryE", new Vector3(SelvaVyrWorldData.NurseryCenterX, 2.05f, SelvaVyrWorldData.NurseryCenterZ), 92f, 108f, 1.1f, nurseryGlassMat, bioVeinMat);
+            CreateEllipseDeck(decksHost.transform, "Island_05_NectarSpringNW", new Vector3(SelvaVyrWorldData.SpringCenterX, 2.65f, SelvaVyrWorldData.SpringCenterZ), 90f, 90f, 1.1f, nurseryGlassMat, bioVeinMat);
+            CreateEllipseDeck(decksHost.transform, "Island_06a_DredgeAntechamber", new Vector3(SelvaVyrWorldData.AntechamberCenterX, 3.45f, SelvaVyrWorldData.AntechamberCenterZ), 48f, 48f, 1.1f, mossDeckMat, bioVeinMat);
+            CreateEllipseDeck(decksHost.transform, "Island_06b_DredgeArena", new Vector3(SelvaVyrWorldData.ArenaCenterX, 3.45f, SelvaVyrWorldData.ArenaCenterZ), SelvaVyrWorldData.ArenaRadius, SelvaVyrWorldData.ArenaRadius, 1.1f, mossDeckMat, bioVeinMat);
 
-            // 3 Pontes de Raízes sobre a Lagoa Sul de Veneno (0.0m -> 1.4m)
-            CreateRootWalkway(decksHost.transform, "Bridge_SouthLagoon_Center", new Vector3(0f, 0.0f, -82f), new Vector3(0f, 1.4f, -50f), 32f, mossDeckMat, barkRailMat);
-            CreateRootWalkway(decksHost.transform, "Bridge_SouthLagoon_West", new Vector3(-36f, 0.0f, -82f), new Vector3(-36f, 1.4f, -50f), 16f, mossDeckMat, barkRailMat);
-            CreateRootWalkway(decksHost.transform, "Bridge_SouthLagoon_East", new Vector3(36f, 0.0f, -82f), new Vector3(36f, 1.4f, -50f), 16f, mossDeckMat, barkRailMat);
+            // Pontes perimetrais de raizes (Nivel 1)
+            CreateRootWalkway(decksHost.transform, "Bridge_Delta_Mangrove", new Vector3(-238f, 0.0f, -342f), new Vector3(196f, 1.2f, -300f), 32f, mossDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "Bridge_Delta_Mushrooms", new Vector3(-330f, 0.0f, -276f), new Vector3(-348f, 2.0f, -54f), 32f, mossDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "Bridge_Mangrove_Nursery", new Vector3(298f, 1.2f, -204f), new Vector3(336f, 2.6f, -18f), 32f, mossDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "Bridge_Mushrooms_Spring", new Vector3(-342f, 2.0f, 134f), new Vector3(-296f, 3.2f, 228f), 32f, mossDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "Bridge_Spring_Antechamber", new Vector3(-198f, 3.2f, 298f), new Vector3(22f, 4.0f, 264f), 32f, mossDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "Bridge_Nursery_Antechamber", new Vector3(266f, 2.6f, 138f), new Vector3(96f, 4.0f, 238f), 32f, mossDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "Bridge_Barrier_Arena", new Vector3(60f, 4.0f, 296f), new Vector3(60f, 4.0f, 326f), 36f, mossDeckMat, barkRailMat);
 
-            // Clareira Bioluminescente Central (Y = 1.4m)
-            CreateDeckPlate(decksHost.transform, "Deck_CentralCanopyHub", new Vector3(0f, 0.9f, 0f), new Vector3(100f, 1.0f, 100f), mossDeckMat, bioVeinMat);
+            // === NIVEL 2: RODOVIA ELEVADA DA COPA-MAE (Y = +18m!) ===
+            float cy = SelvaVyrWorldData.CanopyElevationY;
+            CreateEllipseDeck(decksHost.transform, "Canopy_CentralSkySanctum", new Vector3(0f, cy - 0.55f, 0f), 44f, 44f, 1.1f, canopyDeckMat, bioVeinMat);
 
-            // 06b — Passarela Oeste + Terraço das Raízes da Copa-Mãe (Y = 2.0m) + Atalho NW
-            CreateRootWalkway(decksHost.transform, "Bridge_06b_WestRoots", new Vector3(-48f, 1.4f, 1f), new Vector3(-100f, 2.0f, 1f), 42f, mossDeckMat, barkRailMat);
-            CreateDeckPlate(decksHost.transform, "Deck_06b_MotherCanopyTerrace", new Vector3(-133.5f, 1.5f, 3f), new Vector3(83f, 1.0f, 122f), mossDeckMat, bioVeinMat);
-            CreateCylinderDeck(decksHost.transform, "Deck_06b_CanopyCrown", new Vector3(-134f, 1.45f, 4f), 44f, 1.1f, mossDeckMat, bioVeinMat);
-            CreateRootWalkway(decksHost.transform, "Bridge_06b_NorthShortcut", new Vector3(-120f, 2.0f, 54f), new Vector3(-40f, 4.0f, 54f), 16f, mossDeckMat, barkRailMat);
+            // Anel circular elevado (R = 82..114m) em 24 segmentos + pilares de raiz descendo ate a lagoa
+            const int ringSegments = 24;
+            float midR = (SelvaVyrWorldData.CanopyInnerRadius + SelvaVyrWorldData.CanopyOuterRadius) * 0.5f;
+            float ringWidth = SelvaVyrWorldData.CanopyOuterRadius - SelvaVyrWorldData.CanopyInnerRadius + 2f;
+            float segLen = (2f * Mathf.PI * midR / ringSegments) * 1.18f;
+            for (int i = 0; i < ringSegments; i++)
+            {
+                float a = (i / (float)ringSegments) * Mathf.PI * 2f;
+                Vector3 pos = new Vector3(Mathf.Cos(a) * midR, cy - 0.6f, Mathf.Sin(a) * midR);
+                var seg = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                seg.name = $"CanopyHighwayRing_{i:00}";
+                seg.transform.SetParent(decksHost.transform, false);
+                seg.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, -a * Mathf.Rad2Deg, 0f));
+                seg.transform.localScale = new Vector3(ringWidth, 1.2f, segLen);
+                seg.GetComponent<MeshRenderer>().sharedMaterial = canopyDeckMat;
 
-            // 06c — Passarela Leste + Berçário Dracônico de Vitral Orgânico (Y = 2.6m) + Atalho NE
-            CreateRootWalkway(decksHost.transform, "Bridge_06c_EastRoots", new Vector3(48f, 1.4f, 1f), new Vector3(98f, 2.6f, 1f), 46f, mossDeckMat, barkRailMat);
-            CreateDeckPlate(decksHost.transform, "Deck_06c_DraconicNursery", new Vector3(133.5f, 2.1f, 3f), new Vector3(83f, 1.0f, 118f), nurseryGlassMat, bioVeinMat);
-            CreateCylinderDeck(decksHost.transform, "Deck_06c_NurseryNest", new Vector3(134f, 2.05f, 6f), 44f, 1.1f, nurseryGlassMat, bioVeinMat);
-            CreateRootWalkway(decksHost.transform, "Bridge_06c_NorthShortcut", new Vector3(122f, 2.6f, 54f), new Vector3(40f, 4.0f, 54f), 16f, mossDeckMat, barkRailMat);
+                if (i % 3 == 0)
+                {
+                    var pillar = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
+                    pillar.name = $"CanopyRootPillar_{i:00}";
+                    DestroySafe(pillar.GetComponent<Collider>());
+                    pillar.transform.SetParent(decksHost.transform, false);
+                    pillar.transform.position = new Vector3(pos.x, (cy - 6f) * 0.5f, pos.z);
+                    pillar.transform.localScale = new Vector3(7.5f, (cy + 6f) * 0.5f, 7.5f);
+                    pillar.GetComponent<MeshRenderer>().sharedMaterial = barkRailMat;
+                }
+            }
 
-            // 06d — Grande Viaduto de Raízes + Antecâmara + Arena Circular da Draga Incendiária (Y = 4.0m)
-            CreateRootWalkway(decksHost.transform, "Bridge_06d_GrandRootViaduct", new Vector3(0f, 1.4f, 48f), new Vector3(0f, 4.0f, 80f), 36f, mossDeckMat, barkRailMat);
-            CreateDeckPlate(decksHost.transform, "Deck_06d_DredgeAntechamber", new Vector3(0f, 3.5f, 91f), new Vector3(100f, 1.0f, 42f), mossDeckMat, bioVeinMat);
-            CreateDeckPlate(decksHost.transform, "Deck_06d_ArenaApproach", new Vector3(0f, 3.5f, 114f), new Vector3(40f, 1.0f, 16f), mossDeckMat, bioVeinMat);
-            CreateCylinderDeck(decksHost.transform, "Deck_06d_DredgeArena", new Vector3(SelvaVyrWorldData.ArenaCenterX, 3.45f, SelvaVyrWorldData.ArenaCenterZ), SelvaVyrWorldData.ArenaRadius, 1.1f, mossDeckMat, bioVeinMat);
+            // 4 Passarelas radiais ligando o anel elevado ao santuario central da Copa-Mae
+            CreateRootWalkway(decksHost.transform, "CanopySpoke_N", new Vector3(0f, cy, 38f), new Vector3(0f, cy, 88f), 26f, canopyDeckMat, bioVeinMat);
+            CreateRootWalkway(decksHost.transform, "CanopySpoke_S", new Vector3(0f, cy, -38f), new Vector3(0f, cy, -88f), 26f, canopyDeckMat, bioVeinMat);
+            CreateRootWalkway(decksHost.transform, "CanopySpoke_E", new Vector3(38f, cy, 0f), new Vector3(88f, cy, 0f), 26f, canopyDeckMat, bioVeinMat);
+            CreateRootWalkway(decksHost.transform, "CanopySpoke_W", new Vector3(-38f, cy, 0f), new Vector3(-88f, cy, 0f), 26f, canopyDeckMat, bioVeinMat);
+
+            // 6 Rampas suaves de raiz conectando todas as 6 ilhas ao Nivel 2 (+18m)
+            CreateRootWalkway(decksHost.transform, "SkyRamp_Delta_Canopy", new Vector3(-246f, 0.0f, -298f), new Vector3(-72f, cy, -68f), 30f, canopyDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "SkyRamp_Mangrove_Canopy", new Vector3(206f, 1.2f, -220f), new Vector3(72f, cy, -68f), 28f, canopyDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "SkyRamp_Mushrooms_Canopy", new Vector3(-266f, 2.0f, 26f), new Vector3(-98f, cy, 10f), 28f, canopyDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "SkyRamp_Nursery_Canopy", new Vector3(258f, 2.6f, 60f), new Vector3(98f, cy, 22f), 28f, canopyDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "SkyRamp_Spring_Canopy", new Vector3(-212f, 3.2f, 244f), new Vector3(-66f, cy, 76f), 28f, canopyDeckMat, barkRailMat);
+            CreateRootWalkway(decksHost.transform, "SkyRamp_Antechamber_Canopy", new Vector3(44f, 4.0f, 218f), new Vector3(22f, cy, 96f), 30f, canopyDeckMat, barkRailMat);
         }
 
         private void BuildVenomLagoonsWaterfallsAndAcidPools(Transform root, SelvaVyrBuiltWorld built)
@@ -287,6 +295,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 0.10f, 0.92f,
                 new Color(0.12f, 0.82f, 0.68f) * 1.65f,
                 "Textures/PBR/ground_pbr_06_liquid_aether_shallows");
+            if (lagoonMat.HasProperty("_BaseMap"))
+                lagoonMat.SetTextureScale("_BaseMap", new Vector2(32f, 32f));
             built.PulsingVenomMaterials.Add(lagoonMat);
 
             var acidPoolMat = _loader.GetOrCreateOrganicMaterial(
@@ -296,22 +306,26 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 new Color(0.64f, 0.20f, 0.98f) * 2.0f);
             built.PulsingVenomMaterials.Add(acidPoolMat);
 
-            // Lagoas profundas de veneno bioluminescente sob as pontes de raízes
-            CreateGlowSlab(venomHost.transform, "VenomLagoon_01_South", new Vector3(0f, -3.6f, -66f), new Vector3(360f, 0.4f, 36f), lagoonMat);
-            CreateGlowSlab(venomHost.transform, "VenomLagoon_02_NorthGorge", new Vector3(0f, -3.4f, 60f), new Vector3(320f, 0.4f, 28f), lagoonMat);
-            CreateGlowSlab(venomHost.transform, "VenomBasin_03_DredgeMoat", new Vector3(0f, -3.2f, 152f), new Vector3(240f, 0.4f, 130f), lagoonMat);
+            // Grande Lagoa Bioluminescente Central sob a Copa-Mae + rios acidos
+            CreateAcidPoolDisc(venomHost.transform, "VenomLagoon_CentralDelta", new Vector3(0f, -3.6f, 0f), 240f, lagoonMat);
+            CreateGlowSlab(venomHost.transform, "VenomRiver_South", new Vector3(-10f, -3.8f, -335f), new Vector3(88f, 0.4f, 320f), lagoonMat);
+            CreateGlowSlab(venomHost.transform, "VenomRiver_East", new Vector3(332f, -3.8f, -122f), new Vector3(280f, 0.4f, 60f), lagoonMat);
+            CreateGlowSlab(venomHost.transform, "VenomRiver_West", new Vector3(-332f, -3.8f, 178f), new Vector3(280f, 0.4f, 56f), lagoonMat);
+            CreateAcidPoolDisc(venomHost.transform, "VenomBasin_DredgeMoat", new Vector3(SelvaVyrWorldData.ArenaCenterX, -3.4f, SelvaVyrWorldData.ArenaCenterZ), SelvaVyrWorldData.ArenaRadius + 38f, lagoonMat);
 
-            // 4 Cascatas Turquesa Bioluminescentes (assinatura visual da arte loading_selva_vyr.jpg!)
-            CreateWaterfallCurtain(venomHost.transform, "BioWaterfall_SW", new Vector3(-66f, 14f, -72f), new Vector3(10f, 38f, 2.4f), 25f, lagoonMat);
-            CreateWaterfallCurtain(venomHost.transform, "BioWaterfall_SE", new Vector3(66f, 15f, -70f), new Vector3(10f, 40f, 2.4f), -22f, lagoonMat);
-            CreateWaterfallCurtain(venomHost.transform, "BioWaterfall_NW", new Vector3(-64f, 18f, 60f), new Vector3(12f, 44f, 2.6f), 16f, lagoonMat);
-            CreateWaterfallCurtain(venomHost.transform, "BioWaterfall_NE", new Vector3(64f, 18f, 62f), new Vector3(12f, 44f, 2.6f), -28f, lagoonMat);
+            // 4 Cascatas Turquesa Bioluminescentes
+            CreateWaterfallCurtain(venomHost.transform, "BioWaterfall_SW", new Vector3(-165f, 16f, -185f), new Vector3(14f, 44f, 3.0f), 38f, lagoonMat);
+            CreateWaterfallCurtain(venomHost.transform, "BioWaterfall_SE", new Vector3(165f, 16f, -180f), new Vector3(14f, 44f, 3.0f), -35f, lagoonMat);
+            CreateWaterfallCurtain(venomHost.transform, "BioWaterfall_NW", new Vector3(-175f, 18f, 185f), new Vector3(16f, 48f, 3.2f), 25f, lagoonMat);
+            CreateWaterfallCurtain(venomHost.transform, "BioWaterfall_NE", new Vector3(185f, 18f, 165f), new Vector3(16f, 48f, 3.2f), -32f, lagoonMat);
 
-            // 4 Poças Superficiais de Veneno Ácido (dano ambiental ao pisar dentro; seguro fora e nas passarelas!)
-            CreateAcidPoolDisc(venomHost.transform, "AcidPool_06a_West", new Vector3(-28f, 0.06f, -134f), 8.2f, acidPoolMat);
-            CreateAcidPoolDisc(venomHost.transform, "AcidPool_06a_East", new Vector3(30f, 0.06f, -138f), 8.2f, acidPoolMat);
-            CreateAcidPoolDisc(venomHost.transform, "AcidPool_Hub_West", new Vector3(-32f, 1.46f, -24f), 7.2f, acidPoolMat);
-            CreateAcidPoolDisc(venomHost.transform, "AcidPool_Hub_East", new Vector3(32f, 1.46f, -22f), 7.2f, acidPoolMat);
+            // 6 Pocas superficiais de veneno acido alinhadas 1:1 com IsSurfaceAcidVenomPool
+            CreateAcidPoolDisc(venomHost.transform, "AcidPool_Mangrove_1", new Vector3(260f, 1.26f, -252f), 12.0f, acidPoolMat);
+            CreateAcidPoolDisc(venomHost.transform, "AcidPool_Mangrove_2", new Vector3(322f, 1.26f, -318f), 11.5f, acidPoolMat);
+            CreateAcidPoolDisc(venomHost.transform, "AcidPool_Delta_Outer", new Vector3(-384f, 0.06f, -296f), 10.5f, acidPoolMat);
+            CreateAcidPoolDisc(venomHost.transform, "AcidPool_Mushrooms_Outer", new Vector3(-398f, 2.06f, 22f), 11.0f, acidPoolMat);
+            CreateAcidPoolDisc(venomHost.transform, "AcidPool_Dredge_Entry", new Vector3(26f, 4.06f, 286f), 9.5f, acidPoolMat);
+            CreateAcidPoolDisc(venomHost.transform, "AcidPool_Nursery_Edge", new Vector3(304f, 2.66f, 122f), 9.5f, acidPoolMat);
         }
 
         private void BuildColossalCanopySkyAndJellyfish(Transform root, SelvaVyrBuiltWorld built)
@@ -319,7 +333,6 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             var skyHost = new GameObject("SelvaVyr_CanopySkyAndBioluminescentLife");
             skyHost.transform.SetParent(root, false);
 
-            // Copa cristalina luminosa da Copa-Mãe pairando sobre o horizonte Norte (loading_selva_vyr.jpg!)
             var crownMat = _loader.GetOrCreateOrganicMaterial(
                 "MotherCanopyFoliage",
                 new Color(0.24f, 0.88f, 0.82f, 1f),
@@ -331,33 +344,33 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 0.2f, 0.85f,
                 new Color(1.00f, 0.82f, 0.30f) * 1.9f);
 
+            // Grande Copa-Mae pairando sobre a Arena Norte
             var canopyCrown = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Sphere);
             canopyCrown.name = "ColossalMotherCanopy_LuminousCrown";
             DestroySafe(canopyCrown.GetComponent<Collider>());
             canopyCrown.transform.SetParent(skyHost.transform, false);
-            canopyCrown.transform.position = new Vector3(0f, 118f, 214f);
-            canopyCrown.transform.localScale = new Vector3(210f, 44f, 165f);
+            canopyCrown.transform.position = new Vector3(SelvaVyrWorldData.ArenaCenterX, 152f, 452f);
+            canopyCrown.transform.localScale = new Vector3(320f, 62f, 240f);
             var cmr = canopyCrown.GetComponent<MeshRenderer>();
             cmr.sharedMaterial = crownMat;
             cmr.shadowCastingMode = ShadowCastingMode.Off;
             cmr.receiveShadows = false;
 
-            // Luas distantes no céu estrelado sobre a Selva de Vyr
             var moonMat = _loader.GetOrCreateOrganicMaterial(
                 "VyrSkyMoon", new Color(0.32f, 0.44f, 0.54f, 1f), 0.1f, 0.35f, new Color(0.14f, 0.28f, 0.36f));
-            CreateSkyOrb(skyHost.transform, "SkyMoon_Primary", new Vector3(-92f, 182f, 250f), 26f, moonMat);
-            CreateSkyOrb(skyHost.transform, "SkyMoon_Secondary", new Vector3(-42f, 198f, 275f), 13f, moonMat);
+            CreateSkyOrb(skyHost.transform, "SkyMoon_Primary", new Vector3(-240f, 260f, 520f), 42f, moonMat);
+            CreateSkyOrb(skyHost.transform, "SkyMoon_Secondary", new Vector3(-110f, 290f, 560f), 22f, moonMat);
 
-            // 14 Águas-Vivas Bioluminescentes flutuantes (ícone mágico de loading_selva_vyr.jpg!)
+            // 18 Aguas-Vivas Bioluminescentes flutuando entre as 6 ilhas e a Copa-Mae
             var jellyBellMat = _loader.GetOrCreateOrganicMaterial(
                 "BioJellyfishBell", new Color(0.88f, 0.96f, 0.78f, 1f), 0.1f, 0.92f, new Color(0.88f, 0.95f, 0.62f) * 2.1f);
 
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < 18; i++)
             {
-                float ang = (i / 14f) * Mathf.PI * 2f;
-                float rad = 48f + (i % 4) * 34f;
-                float h = 22f + (i % 5) * 9f;
-                Vector3 basePos = new Vector3(Mathf.Cos(ang) * rad, h, -10f + Mathf.Sin(ang) * rad);
+                float ang = (i / 18f) * Mathf.PI * 2f;
+                float rad = 115f + (i % 4) * 78f;
+                float h = 28f + (i % 5) * 14f;
+                Vector3 basePos = new Vector3(Mathf.Cos(ang) * rad, h, Mathf.Sin(ang) * rad);
 
                 var jelly = new GameObject($"BioJellyfish_{i + 1:00}");
                 jelly.transform.SetParent(skyHost.transform, false);
@@ -367,7 +380,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 bell.name = "Bell";
                 DestroySafe(bell.GetComponent<Collider>());
                 bell.transform.SetParent(jelly.transform, false);
-                bell.transform.localScale = new Vector3(3.6f, 2.2f, 3.6f);
+                bell.transform.localScale = new Vector3(4.6f, 2.8f, 4.6f);
                 var bmr = bell.GetComponent<MeshRenderer>();
                 bmr.sharedMaterial = jellyBellMat;
                 bmr.shadowCastingMode = ShadowCastingMode.Off;
@@ -376,38 +389,37 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 tail.name = "Tendrils";
                 DestroySafe(tail.GetComponent<Collider>());
                 tail.transform.SetParent(jelly.transform, false);
-                tail.transform.localPosition = new Vector3(0f, -2.8f, 0f);
-                tail.transform.localScale = new Vector3(0.75f, 2.8f, 0.75f);
+                tail.transform.localPosition = new Vector3(0f, -3.4f, 0f);
+                tail.transform.localScale = new Vector3(0.95f, 3.4f, 0.95f);
                 var tmr = tail.GetComponent<MeshRenderer>();
                 tmr.sharedMaterial = goldenVeinMat;
                 tmr.shadowCastingMode = ShadowCastingMode.Off;
 
-                built.FloatingJellyfish.Add((jelly.transform, basePos, i * 0.75f, 2.2f + (i % 3) * 0.8f, 6f + (i % 3) * 2.5f, 0.32f + (i % 4) * 0.08f));
+                built.FloatingJellyfish.Add((jelly.transform, basePos, i * 0.72f, 2.8f + (i % 3) * 1.1f, 8f + (i % 3) * 3.5f, 0.24f + (i % 4) * 0.06f));
             }
         }
 
         private static void BuildGoldenPollenAndToxicMistParticles(Transform root)
         {
-            // 1. Pólen Dourado & Esporos Esmeralda ascendentes sob a Copa-Mãe
             var pollenGo = new GameObject("Vfx_SelvaVyr_GoldenPollenSpores");
             pollenGo.transform.SetParent(root, false);
-            pollenGo.transform.position = new Vector3(0f, 4f, 0f);
+            pollenGo.transform.position = new Vector3(0f, 8f, 0f);
             var ps = pollenGo.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
             main.playOnAwake = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(5.5f, 10.0f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.4f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.56f);
-            main.maxParticles = 340;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(6.0f, 11.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.65f);
+            main.maxParticles = 420;
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(1.00f, 0.88f, 0.36f, 0.92f),
                 new Color(0.22f, 0.98f, 0.74f, 0.88f));
             var emission = ps.emission;
-            emission.rateOverTime = 44f;
+            emission.rateOverTime = 52f;
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(360f, 28f, 360f);
+            shape.scale = new Vector3(880f, 38f, 880f);
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
             vel.y = new ParticleSystem.MinMaxCurve(0.6f, 1.8f);
@@ -419,26 +431,25 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 if (m != null) ren.sharedMaterial = m;
             }
 
-            // 2. Névoa Venenosa Violeta-Esmeralda rente ao solo do pântano
             var mistGo = new GameObject("Vfx_SelvaVyr_LowVenomMist");
             mistGo.transform.SetParent(root, false);
-            mistGo.transform.position = new Vector3(0f, 0.8f, -40f);
+            mistGo.transform.position = new Vector3(0f, 1.2f, 0f);
             var mps = mistGo.AddComponent<ParticleSystem>();
             var mMain = mps.main;
             mMain.loop = true;
             mMain.playOnAwake = true;
             mMain.startLifetime = new ParticleSystem.MinMaxCurve(6f, 11f);
             mMain.startSpeed = new ParticleSystem.MinMaxCurve(0.3f, 0.9f);
-            mMain.startSize = new ParticleSystem.MinMaxCurve(1.4f, 3.2f);
-            mMain.maxParticles = 160;
+            mMain.startSize = new ParticleSystem.MinMaxCurve(1.8f, 3.8f);
+            mMain.maxParticles = 220;
             mMain.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.48f, 0.22f, 0.86f, 0.32f),
-                new Color(0.14f, 0.82f, 0.56f, 0.28f));
+                new Color(0.48f, 0.22f, 0.86f, 0.30f),
+                new Color(0.14f, 0.82f, 0.56f, 0.26f));
             var mEm = mps.emission;
-            mEm.rateOverTime = 20f;
+            mEm.rateOverTime = 24f;
             var mShape = mps.shape;
             mShape.shapeType = ParticleSystemShapeType.Box;
-            mShape.scale = new Vector3(320f, 3.5f, 300f);
+            mShape.scale = new Vector3(840f, 4.5f, 840f);
 
             var mRen = mistGo.GetComponent<ParticleSystemRenderer>();
             if (mRen != null)
@@ -502,12 +513,11 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     case SelvaVyrInteractKind.DredgeSporeBarrier:
                     {
                         built.DredgeBarrierVisualRoot = pop.RootObject;
-                        // Cortina de esporos tóxicos violeta-ácido selando a entrada de 06d até abrir a comporta
                         var barrier = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
                         barrier.name = "DredgeSporeBarrier_ToxicLock";
                         barrier.transform.SetParent(pop.RootObject.transform, false);
                         barrier.transform.localPosition = new Vector3(0f, 4.6f, 0f);
-                        barrier.transform.localScale = new Vector3(30f, 9.2f, 1.4f);
+                        barrier.transform.localScale = new Vector3(38f, 9.5f, 1.4f);
                         var bmr = barrier.GetComponent<MeshRenderer>();
                         bmr.sharedMaterial = BiomeVisualPolishUtility.CreateTranslucentEnergyBarrierMaterial(
                             "MAT_SelvaVyr_SporeBarrierLock",
@@ -543,41 +553,23 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             }
         }
 
-        private static void CreateDeckPlate(Transform parent, string name, Vector3 center, Vector3 size, Material deckMat, Material veinMat)
-        {
-            var plate = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
-            plate.name = name;
-            plate.transform.SetParent(parent, false);
-            plate.transform.position = center;
-            plate.transform.localScale = size;
-            plate.GetComponent<MeshRenderer>().sharedMaterial = deckMat;
-            plate.GetComponent<MeshRenderer>().receiveShadows = true;
-
-            var trim = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
-            trim.name = name + "_BioVeinTrim";
-            DestroySafe(trim.GetComponent<Collider>());
-            trim.transform.SetParent(parent, false);
-            trim.transform.position = center + new Vector3(0f, size.y * 0.5f + 0.04f, size.z * 0.5f - 0.4f);
-            trim.transform.localScale = new Vector3(size.x, 0.08f, 0.72f);
-            trim.GetComponent<MeshRenderer>().sharedMaterial = veinMat;
-        }
-
-        private static void CreateCylinderDeck(Transform parent, string name, Vector3 center, float radius, float height, Material deckMat, Material veinMat)
+        private static void CreateEllipseDeck(Transform parent, string name, Vector3 center, float radiusX, float radiusZ, float height, Material deckMat, Material veinMat)
         {
             var cyl = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
             cyl.name = name;
             cyl.transform.SetParent(parent, false);
             cyl.transform.position = center;
-            cyl.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
-            cyl.GetComponent<MeshRenderer>().sharedMaterial = deckMat;
-            cyl.GetComponent<MeshRenderer>().receiveShadows = true;
+            cyl.transform.localScale = new Vector3(radiusX * 2f, height * 0.5f, radiusZ * 2f);
+            var mr = cyl.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = deckMat;
+            mr.receiveShadows = true;
 
             var rim = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
             rim.name = name + "_BioRim";
             DestroySafe(rim.GetComponent<Collider>());
             rim.transform.SetParent(parent, false);
             rim.transform.position = center - new Vector3(0f, 0.05f, 0f);
-            rim.transform.localScale = new Vector3(radius * 2.03f, height * 0.48f, radius * 2.03f);
+            rim.transform.localScale = new Vector3(radiusX * 2.03f, height * 0.48f, radiusZ * 2.03f);
             rim.GetComponent<MeshRenderer>().sharedMaterial = veinMat;
         }
 
@@ -593,8 +585,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             deck.name = name;
             deck.transform.SetParent(parent, false);
             deck.transform.SetPositionAndRotation(mid, rot);
-            deck.transform.localScale = new Vector3(width, 1.0f, len + 1.6f);
-            deck.GetComponent<MeshRenderer>().sharedMaterial = deckMat;
+            deck.transform.localScale = new Vector3(width, 1.0f, len + 4.0f);
+            var mr = deck.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = deckMat;
+            mr.receiveShadows = true;
 
             for (int side = -1; side <= 1; side += 2)
             {
@@ -603,7 +597,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 DestroySafe(rail.GetComponent<Collider>());
                 rail.transform.SetParent(deck.transform, false);
                 rail.transform.localPosition = new Vector3(side * 0.48f, 0.95f, 0f);
-                rail.transform.localScale = new Vector3(0.036f, 1.15f, 1.0f);
+                rail.transform.localScale = new Vector3(0.025f, 1.15f, 1.0f);
                 rail.GetComponent<MeshRenderer>().sharedMaterial = railMat;
             }
         }

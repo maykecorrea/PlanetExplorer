@@ -25,6 +25,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 else TickUnit(e, dt);
             }
             ResolveSeparation(dt);
+            TickRelays(dt);
+            TickOrbitalStrikes(dt);
+            TickBiomeHazard(dt);
 
             _supplyTimer -= dt;
             if (_supplyTimer <= 0f) { _supplyTimer = 0.5f; RecomputeSupply(); }
@@ -129,6 +132,7 @@ namespace PlanetDiscover.Core.SquadBattle
             Vec2 toward = b.HasRally ? (b.RallyPoint - b.Pos).Normalized : new Vec2(b.Faction == SquadFaction.Void ? -0.7f : 0.7f, b.Faction == SquadFaction.Void ? -0.7f : 0.7f);
             if (toward.SqrLength < 0.01f) toward = new Vec2(0, -1);
             var u = SpawnUnitDef(def, b.Faction, b.Pos + toward * half, SquadEntityKind.Unit, null);
+            TroopsTrained[(int)b.Faction]++;
             Emit(new SquadEvent { Type = SquadEventType.TrainComplete, SourceId = u.Id, TargetId = b.Id, Faction = b.Faction, Text = def.NamePt, Point = u.Pos });
             RecomputeSupply();
             if (u.IsWorker)
@@ -496,6 +500,8 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 var kp = Player(killer.Faction);
                 kp.Kills++;
+                if (t.IsCreep) CreepsKilled[(int)killer.Faction]++;
+                if (t.IsHero && AreEnemies(killer.Faction, t.Faction)) GeneralsDefeated[(int)killer.Faction]++;
                 int bounty = t.Unit != null ? t.Unit.BountyMinerals : 0;
                 if (bounty > 0 && (t.Faction == SquadFaction.Neutral || IsPlanetaryConquestMode)) kp.Minerals += bounty;
                 GrantKillXp(killer.Faction, t);
@@ -756,7 +762,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (DistanceEdge(w, drop) <= 0.9f || MoveTowards(w, drop.Pos, w.Radius + drop.Radius + 0.6f, dt))
                 {
                     var p = Player(w.Faction);
-                    int amount = (int)Math.Round(w.Carry * p.IncomeMultiplier);
+                    int amount = (int)Math.Round(w.Carry * p.IncomeMultiplier * GetPassiveIncomeBonusMultiplier(w.Faction));
                     string resKind;
                     if (w.CarryType == PlanetResourceType.Metals) { p.Metals += amount; p.MetalsGathered += amount; resKind = "metals"; }
                     else if (w.CarryType == PlanetResourceType.OrganicMatter) { p.Organic += amount; p.OrganicGathered += amount; resKind = "organic"; }
@@ -979,6 +985,317 @@ namespace PlanetDiscover.Core.SquadBattle
             minerals = (won ? 120 : 30) + p.MineralsGathered / 20 + p.Kills * 2;
             metals = (won ? 80 : 20) + p.MetalsGathered / 10 + p.Kills;
             organic = (won ? 40 + Camps.FindAll(c => c.Cleared).Count * 15 : 10) + p.OrganicGathered / 15;
+        }
+
+        // ── Relés Táticos Neutros (captura por proximidade) ─────────────
+
+        private void TickRelays(float dt)
+        {
+            if (Relays.Count == 0) return;
+
+            for (int r = 0; r < Relays.Count; r++)
+            {
+                var relay = Relays[r];
+                if (relay == null) continue;
+                float rSq = relay.CaptureRadius * relay.CaptureRadius;
+                int expCount = 0;
+                int voidCount = 0;
+
+                for (int i = 0; i < Entities.Count; i++)
+                {
+                    var e = Entities[i];
+                    if (!e.Alive || !e.IsUnitLike || e.IsWorker || e.Faction == SquadFaction.Neutral) continue;
+                    if (Vec2.SqrDistance(e.Pos, relay.Pos) > rSq) continue;
+                    if (e.Faction == SquadFaction.Expedition) expCount++;
+                    else if (e.Faction == SquadFaction.Void) voidCount++;
+                }
+
+                relay.Contested = expCount > 0 && voidCount > 0;
+                if (relay.Contested) continue;
+
+                SquadFaction presenter = expCount > 0 ? SquadFaction.Expedition
+                    : voidCount > 0 ? SquadFaction.Void
+                    : SquadFaction.Neutral;
+
+                if (presenter == SquadFaction.Neutral) continue;
+
+                if (relay.Owner == presenter)
+                {
+                    relay.CapturingFaction = presenter;
+                    if (relay.CaptureProgress01 < 1f)
+                        relay.CaptureProgress01 = Math.Min(1f, relay.CaptureProgress01 + RelayCaptureRatePerSecond * dt);
+                    continue;
+                }
+
+                if (relay.Owner != SquadFaction.Neutral)
+                {
+                    // Primeiro neutraliza o controle inimigo até 0%
+                    relay.CapturingFaction = presenter;
+                    relay.CaptureProgress01 = Math.Max(0f, relay.CaptureProgress01 - RelayCaptureRatePerSecond * 1.25f * dt);
+                    if (relay.CaptureProgress01 <= 0.0001f)
+                    {
+                        var oldOwner = relay.Owner;
+                        relay.Owner = SquadFaction.Neutral;
+                        relay.CaptureProgress01 = 0f;
+                        EmitTactical(new SquadTacticalEvent
+                        {
+                            Type = SquadTacticalEventType.RelayNeutralized,
+                            Faction = oldOwner,
+                            Point = relay.Pos,
+                            Radius = relay.CaptureRadius,
+                            RelayId = relay.Id,
+                            Text = "relay_neutralized"
+                        });
+                        Alert(oldOwner, relay.NamePt + " foi neutralizado!", relay.Pos);
+                    }
+                    continue;
+                }
+
+                // Relé neutro: progride captura 0..1 para o controlador presente
+                if (relay.CapturingFaction != presenter)
+                {
+                    relay.CaptureProgress01 = Math.Max(0f, relay.CaptureProgress01 - RelayCaptureRatePerSecond * 1.4f * dt);
+                    if (relay.CaptureProgress01 <= 0.0001f)
+                    {
+                        relay.CaptureProgress01 = 0f;
+                        relay.CapturingFaction = presenter;
+                    }
+                }
+                else
+                {
+                    float prev = relay.CaptureProgress01;
+                    relay.CaptureProgress01 = Math.Min(1f, relay.CaptureProgress01 + RelayCaptureRatePerSecond * dt);
+                    if (relay.CaptureProgress01 >= 1f && prev < 1f)
+                    {
+                        relay.Owner = presenter;
+                        relay.TimesCaptured++;
+                        RelaysCapturedCount[(int)presenter]++;
+                        if (presenter == SquadFaction.Expedition) relay.EverCapturedByExpedition = true;
+                        else if (presenter == SquadFaction.Void) relay.EverCapturedByVoid = true;
+
+                        EmitTactical(new SquadTacticalEvent
+                        {
+                            Type = SquadTacticalEventType.RelayCaptured,
+                            Faction = presenter,
+                            Point = relay.Pos,
+                            Radius = relay.CaptureRadius,
+                            RelayId = relay.Id,
+                            Text = "relay_captured"
+                        });
+                        Alert(presenter, relay.NamePt + " capturado! Bônus tático ativo.", relay.Pos);
+                    }
+                }
+            }
+
+            // Geração passiva contínua para quem segura Relés Táticos (+25% quando controla 1+)
+            for (int f = 1; f <= 2; f++)
+            {
+                var fac = (SquadFaction)f;
+                int owned = CountRelaysOwnedBy(fac);
+                if (owned <= 0) continue;
+
+                float bonusMult = GetPassiveIncomeBonusMultiplier(fac); // 1.25f com >= 1 relé
+                _relayMineralsAccum[f] += owned * 4.0f * bonusMult * dt;
+                _relayMetalsAccum[f] += owned * 1.5f * bonusMult * dt;
+
+                if (_relayMineralsAccum[f] >= 1f)
+                {
+                    int addMin = (int)Math.Floor(_relayMineralsAccum[f]);
+                    _relayMineralsAccum[f] -= addMin;
+                    Players[f].Minerals += addMin;
+                    Players[f].MineralsGathered += addMin;
+                }
+                if (_relayMetalsAccum[f] >= 1f)
+                {
+                    int addMet = (int)Math.Floor(_relayMetalsAccum[f]);
+                    _relayMetalsAccum[f] -= addMet;
+                    Players[f].Metals += addMet;
+                    Players[f].MetalsGathered += addMet;
+                }
+            }
+        }
+
+        // ── Ataque Orbital da Nave-Mãe ──────────────────────────────────
+
+        private void TickOrbitalStrikes(float dt)
+        {
+            for (int f = 1; f <= 2; f++)
+                if (OrbitalStrikeCooldowns[f] > 0f)
+                    OrbitalStrikeCooldowns[f] = Math.Max(0f, OrbitalStrikeCooldowns[f] - dt);
+
+            for (int i = PendingOrbitalStrikes.Count - 1; i >= 0; i--)
+            {
+                var strike = PendingOrbitalStrikes[i];
+                strike.TimeRemaining -= dt;
+                if (strike.TimeRemaining > 0f)
+                {
+                    PendingOrbitalStrikes[i] = strike;
+                    continue;
+                }
+
+                PendingOrbitalStrikes.RemoveAt(i);
+                ExecuteOrbitalStrikeImpact(strike);
+            }
+        }
+
+        private void ExecuteOrbitalStrikeImpact(SquadPendingOrbitalStrike strike)
+        {
+            EmitTactical(new SquadTacticalEvent
+            {
+                Type = SquadTacticalEventType.OrbitalStrikeImpact,
+                Faction = strike.Faction,
+                Point = strike.TargetPos,
+                Radius = strike.Radius,
+                Amount = strike.Damage,
+                Text = "orbital_strike_impact"
+            });
+            Emit(new SquadEvent
+            {
+                Type = SquadEventType.Cast,
+                Faction = strike.Faction,
+                Point = strike.TargetPos,
+                Amount = strike.Damage,
+                Text = "orbital_strike_impact"
+            });
+
+            var targets = Snapshot();
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var e = targets[i];
+                if (!e.Alive || e.IsResource || !AreEnemies(strike.Faction, e.Faction)) continue;
+                float dist = Vec2.Distance(e.Pos, strike.TargetPos);
+                if (dist > strike.Radius + e.Radius) continue;
+
+                float falloff = dist <= strike.Radius * 0.45f ? 1.0f : 0.72f;
+                float typeScale = e.IsBuilding ? 0.65f : (e.IsHero ? 0.85f : 1.0f);
+                int dmg = Math.Max(1, (int)Math.Round(strike.Damage * falloff * typeScale));
+                ApplyEnvironmentalOrOrbitalDamage(strike.Faction, e, dmg);
+            }
+        }
+
+        private void ApplyEnvironmentalOrOrbitalDamage(SquadFaction casterFaction, SquadEntity target, int dmg)
+        {
+            if (target == null || !target.Alive || target.IsResource) return;
+            bool wasAlive = target.Alive;
+            DealDamage(null, target, dmg);
+
+            // Atribui abate/XP/estatísticas à facção que chamou o Ataque Orbital
+            if (wasAlive && !target.Alive && casterFaction != SquadFaction.Neutral)
+            {
+                var kp = Player(casterFaction);
+                kp.Kills++;
+                if (target.IsCreep) CreepsKilled[(int)casterFaction]++;
+                if (target.IsHero && AreEnemies(casterFaction, target.Faction)) GeneralsDefeated[(int)casterFaction]++;
+                int bounty = target.Unit != null ? target.Unit.BountyMinerals : 0;
+                if (bounty > 0 && (target.Faction == SquadFaction.Neutral || IsPlanetaryConquestMode)) kp.Minerals += bounty;
+                GrantKillXp(casterFaction, target);
+            }
+        }
+
+        // ── Perigo Ambiental de Bioma ───────────────────────────────────
+
+        private void TickBiomeHazard(float dt)
+        {
+            if (ActiveHazardKind == SquadBiomeHazardKind.None || ActiveHazardIntervalSeconds <= 0f) return;
+
+            if (BiomeHazardTelegraphActive)
+            {
+                BiomeHazardTelegraphRemaining -= dt;
+                if (BiomeHazardTelegraphRemaining <= 0f)
+                {
+                    BiomeHazardTelegraphActive = false;
+                    ExecuteBiomeHazardStrike();
+                    BiomeHazardTimer = ActiveHazardIntervalSeconds;
+                }
+                return;
+            }
+
+            BiomeHazardTimer -= dt;
+            if (BiomeHazardTimer <= 0f)
+            {
+                BiomeHazardTelegraphPos = PickBiomeHazardTargetPos();
+                BiomeHazardTelegraphTotal = 2.0f;
+                BiomeHazardTelegraphRemaining = BiomeHazardTelegraphTotal;
+                BiomeHazardTelegraphActive = true;
+
+                EmitTactical(new SquadTacticalEvent
+                {
+                    Type = SquadTacticalEventType.BiomeHazardTelegraph,
+                    Faction = SquadFaction.Neutral,
+                    Point = BiomeHazardTelegraphPos,
+                    Radius = ActiveHazardRadius,
+                    Amount = ActiveHazardDamage,
+                    HazardKind = ActiveHazardKind,
+                    Text = "biome_hazard_telegraph"
+                });
+                Emit(new SquadEvent
+                {
+                    Type = SquadEventType.Alert,
+                    Faction = HumanFaction,
+                    Point = BiomeHazardTelegraphPos,
+                    Amount = ActiveHazardDamage,
+                    Text = "biome_hazard_telegraph"
+                });
+            }
+        }
+
+        private Vec2 PickBiomeHazardTargetPos()
+        {
+            float ws = ActiveMap != null ? ActiveMap.WorldSize : Grid.WorldWidth;
+            float minSafe = ws * 0.25f;
+            float maxSafe = ws * 0.75f;
+            float x = minSafe + (float)_rng.NextDouble() * (maxSafe - minSafe);
+            float z = minSafe + (float)_rng.NextDouble() * (maxSafe - minSafe);
+            return new Vec2(x, z);
+        }
+
+        private void ExecuteBiomeHazardStrike()
+        {
+            EmitTactical(new SquadTacticalEvent
+            {
+                Type = SquadTacticalEventType.BiomeHazardStrike,
+                Faction = SquadFaction.Neutral,
+                Point = BiomeHazardTelegraphPos,
+                Radius = ActiveHazardRadius,
+                Amount = ActiveHazardDamage,
+                HazardKind = ActiveHazardKind,
+                Text = "biome_hazard_strike"
+            });
+            Emit(new SquadEvent
+            {
+                Type = SquadEventType.Alert,
+                Faction = HumanFaction,
+                Point = BiomeHazardTelegraphPos,
+                Amount = ActiveHazardDamage,
+                Text = "biome_hazard_strike"
+            });
+
+            var targets = Snapshot();
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var e = targets[i];
+                if (!e.Alive || !e.IsUnitLike) continue;
+                if (Vec2.Distance(e.Pos, BiomeHazardTelegraphPos) > ActiveHazardRadius + e.Radius) continue;
+
+                switch (ActiveHazardKind)
+                {
+                    case SquadBiomeHazardKind.MagmaPulse:
+                        DealDamage(null, e, Math.Max(1, ActiveHazardDamage));
+                        break;
+                    case SquadBiomeHazardKind.IonicTide:
+                        DealDamage(null, e, Math.Max(1, (int)Math.Round(ActiveHazardDamage * 0.70f)));
+                        if (e.Alive) e.StunTimer = Math.Max(e.StunTimer, 1.2f);
+                        break;
+                    case SquadBiomeHazardKind.SporeStorm:
+                        DealDamage(null, e, Math.Max(1, (int)Math.Round(ActiveHazardDamage * 0.80f)));
+                        if (e.Alive && e.MaxMana > 0f) e.Mana = Math.Max(0f, e.Mana - 25f);
+                        break;
+                    case SquadBiomeHazardKind.AetherFissure:
+                        DealDamage(null, e, Math.Max(1, (int)Math.Round(ActiveHazardDamage * 1.15f)));
+                        if (e.Alive) e.StunTimer = Math.Max(e.StunTimer, 0.9f);
+                        break;
+                }
+            }
         }
     }
 }

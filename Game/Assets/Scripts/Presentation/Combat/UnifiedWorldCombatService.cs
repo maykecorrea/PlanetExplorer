@@ -44,6 +44,15 @@ namespace PlanetDiscover.Presentation.Combat
         private float _regenAcc;
         private System.Func<int, bool> _hotbarCallback;
 
+        private bool _combatBanterTriggered;
+        private float _combatIdleSeconds;
+        private bool _lowHpBanterArmed = true;
+        private string _lastHeroUnitId;
+        private int _lastHeroHp = -1;
+        private int _lastHeroPotionBuffCount;
+        private float _lastHeroPotionBuffSumSeconds;
+        private float _healSkillSuppressionSeconds;
+
         public CombatFluidityEngine Fluidity => _fluidity;
         public bool IsCastingActive => _activeCast != null && _activeCast.IsActive;
         public float BasicAttackCooldown => _basicCooldown;
@@ -75,6 +84,26 @@ namespace PlanetDiscover.Presentation.Combat
         {
             _fluidity.RegisterHeroDamaged();
             if (IsCastingActive) _heroTookHitDuringCast = true;
+            NotifyCombatEngagementActive();
+            CheckHeroLowHpBanter();
+        }
+
+        /// <summary>Notifica o diretor de banter vivo que o jogador consumiu uma poção durante o combate/exploração.</summary>
+        public void NotifyPotionUsed()
+        {
+            if (_host == null || _host.IsDeathRewinding) return;
+            CrewLiveBanterDirector.NotifyEvent(CrewLiveBanterEvent.PotionUsed, _host);
+        }
+
+        /// <summary>Notifica o diretor de banter vivo sobre o início de um confronto (ou horda brutal).</summary>
+        public void NotifyCombatStart(bool isBrutalHorde = false)
+        {
+            if (_host == null || _host.IsDeathRewinding) return;
+            _combatBanterTriggered = true;
+            _combatIdleSeconds = 0f;
+            CrewLiveBanterDirector.NotifyEvent(
+                isBrutalHorde ? CrewLiveBanterEvent.BrutalHordeStart : CrewLiveBanterEvent.CombatStart,
+                _host);
         }
 
         public void Tick(float dt, bool allowHotbarInput = true)
@@ -83,6 +112,19 @@ namespace PlanetDiscover.Presentation.Combat
 
             _fluidity.Tick(dt);
             _sinceLastBasic += dt;
+            if (_healSkillSuppressionSeconds > 0f)
+                _healSkillSuppressionSeconds = Mathf.Max(0f, _healSkillSuppressionSeconds - dt);
+
+            if (_combatBanterTriggered)
+            {
+                _combatIdleSeconds += dt;
+                if (_combatIdleSeconds >= 12f)
+                {
+                    _combatBanterTriggered = false;
+                    _combatIdleSeconds = 0f;
+                }
+            }
+
             if (_basicCooldown > 0f)
             {
                 float haste = _host.HeroUnit?.Statuses != null ? MapStatusRules.MoveSpeedMultiplier(_host.HeroUnit.Statuses) : 1f;
@@ -91,6 +133,7 @@ namespace PlanetDiscover.Presentation.Combat
 
             TickSquadCooldownsAndStatuses(dt);
             TickActiveCast(dt);
+            MonitorHeroPotionAndLowHpBanter();
 
             if (allowHotbarInput && !UIInputBlocker.AreGameplayKeysBlocked && !_host.IsDeathRewinding)
             {
@@ -450,6 +493,7 @@ namespace PlanetDiscover.Presentation.Combat
             {
                 if (s.IsHeal)
                 {
+                    _healSkillSuppressionSeconds = 1.0f;
                     float healRankMul = !s.IsBasicFreeSkill && hero != null ? SkillTreeSystem.GetEffectiveSkillPowerMultiplier(hero, s.SkillId) : 1f;
                     int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.24f * Mathf.Max(1f, s.PowerMultiplier) * healRankMul));
                     var squad = _host.Session?.PlayerSquad;
@@ -539,6 +583,9 @@ namespace PlanetDiscover.Presentation.Combat
             if (crit) raw *= 1.55f;
 
             target.ApplyDamageFromService(Mathf.RoundToInt(raw), crit, s.DisplayName, s.Element, arc);
+            NotifyCombatEngagementActive();
+            if (crit)
+                CrewLiveBanterDirector.NotifyEvent(CrewLiveBanterEvent.CritHit, _host);
 
             if (target.Alive && s.InflictsStatus != StatusEffectType.None && !MapStatusRules.IsPositive(s.InflictsStatus) && MapStatusRules.IsSupportedOnMap(s.InflictsStatus))
             {
@@ -779,6 +826,9 @@ namespace PlanetDiscover.Presentation.Combat
             if (crit) raw *= 1.50f;
 
             _fluidity.RegisterBasicHit(_comboStep, crit);
+            NotifyCombatEngagementActive();
+            if (crit)
+                CrewLiveBanterDirector.NotifyEvent(CrewLiveBanterEvent.CritHit, _host);
 
             ElementType impactEl = profile != null ? profile.ImpactElement : ElementType.Physical;
             if (profile != null && profile.IsRanged && Application.isPlaying && _host.CoroutineHost != null)
@@ -881,6 +931,8 @@ namespace PlanetDiscover.Presentation.Combat
                 session.NotifyWorldEnemyDefeated(1, isBoss: enemy.IsBoss || enemy.IsMiniBoss);
             }
 
+            TryTriggerVictoryBanter(enemy);
+
             return EnemyRespawnRules.CanRespawn(enemy.Rank) ? EnemyRespawnRules.RespawnSeconds(enemy.Rank) : -1f;
         }
 
@@ -914,7 +966,130 @@ namespace PlanetDiscover.Presentation.Combat
             CancelActiveCast("death", silent: true);
             _fluidity.Reset();
             ClearActiveTelegraphs();
+            _combatBanterTriggered = false;
+            _combatIdleSeconds = 0f;
+            _lowHpBanterArmed = true;
+            _healSkillSuppressionSeconds = 0f;
+            _lastHeroHp = -1;
+            _lastHeroUnitId = null;
+            _lastHeroPotionBuffCount = 0;
+            _lastHeroPotionBuffSumSeconds = 0f;
             _host.ResetAliveBossesAndTelegraphs();
+        }
+
+        private void NotifyCombatEngagementActive()
+        {
+            if (_host == null || _host.IsDeathRewinding) return;
+            _combatIdleSeconds = 0f;
+            if (_combatBanterTriggered) return;
+
+            _combatBanterTriggered = true;
+            bool brutalHorde = CountNearbyAliveEnemies(18f) >= 6;
+            CrewLiveBanterDirector.NotifyEvent(
+                brutalHorde ? CrewLiveBanterEvent.BrutalHordeStart : CrewLiveBanterEvent.CombatStart,
+                _host);
+        }
+
+        private int CountNearbyAliveEnemies(float radiusMeters)
+        {
+            if (_host == null) return 0;
+            var heroTf = _host.HeroTransform;
+            Vector3 heroPos = heroTf != null ? heroTf.position : Vector3.zero;
+            float rSq = radiusMeters * radiusMeters;
+            _targetBuffer.Clear();
+            _host.CollectAliveCombatTargets(_targetBuffer);
+
+            int count = 0;
+            for (int i = 0; i < _targetBuffer.Count; i++)
+            {
+                var t = _targetBuffer[i];
+                if (t == null || !t.Alive) continue;
+                if (heroTf == null)
+                {
+                    count++;
+                    continue;
+                }
+                Vector3 d = t.WorldPosition - heroPos;
+                d.y = 0f;
+                if (d.sqrMagnitude <= rSq) count++;
+            }
+            return count;
+        }
+
+        private void TryTriggerVictoryBanter(IWorldCombatTarget defeatedEnemy)
+        {
+            if (_host == null || _host.IsDeathRewinding) return;
+            bool isMajorDefeat = defeatedEnemy != null && (defeatedEnemy.IsBoss || defeatedEnemy.IsMiniBoss);
+            if (!isMajorDefeat && CountNearbyAliveEnemies(22f) > 0) return;
+
+            _combatBanterTriggered = false;
+            _combatIdleSeconds = 0f;
+            CrewLiveBanterDirector.NotifyEvent(CrewLiveBanterEvent.Victory, _host);
+        }
+
+        private void CheckHeroLowHpBanter()
+        {
+            if (_host == null || _host.IsDeathRewinding) return;
+            var hero = _host.HeroUnit;
+            if (hero == null || hero.MaxHp <= 0) return;
+
+            float ratio = (float)hero.CurrentHp / hero.MaxHp;
+            if (ratio >= 0.55f)
+            {
+                _lowHpBanterArmed = true;
+                return;
+            }
+            if (_lowHpBanterArmed && CrewLiveBanterDirector.IsLowHp(hero.CurrentHp, hero.MaxHp))
+            {
+                _lowHpBanterArmed = false;
+                CrewLiveBanterDirector.NotifyEvent(CrewLiveBanterEvent.LowHp, _host);
+            }
+        }
+
+        private void MonitorHeroPotionAndLowHpBanter()
+        {
+            var hero = _host != null ? _host.HeroUnit : null;
+            if (hero == null || _host.IsDeathRewinding) return;
+
+            int buffCount = 0;
+            float buffSum = 0f;
+            if (hero.ActivePotionBuffs != null)
+            {
+                for (int i = 0; i < hero.ActivePotionBuffs.Count; i++)
+                {
+                    var b = hero.ActivePotionBuffs[i];
+                    if (b == null || b.RemainingSeconds <= 0f) continue;
+                    buffCount++;
+                    buffSum += b.RemainingSeconds;
+                }
+            }
+
+            if (!string.Equals(_lastHeroUnitId, hero.UnitId, StringComparison.Ordinal))
+            {
+                _lastHeroUnitId = hero.UnitId;
+                _lastHeroHp = hero.CurrentHp;
+                _lastHeroPotionBuffCount = buffCount;
+                _lastHeroPotionBuffSumSeconds = buffSum;
+                _lowHpBanterArmed = !CrewLiveBanterDirector.IsLowHp(hero.CurrentHp, hero.MaxHp);
+                return;
+            }
+
+            bool potionBuffAdded = buffCount > _lastHeroPotionBuffCount
+                || buffSum > _lastHeroPotionBuffSumSeconds + 1.5f;
+            int hpGain = hero.CurrentHp - _lastHeroHp;
+            int healThreshold = Mathf.Max(25, Mathf.RoundToInt(hero.MaxHp * 0.15f));
+            bool instantHealPotion = _lastHeroHp >= 0
+                && _healSkillSuppressionSeconds <= 0f
+                && hpGain >= healThreshold;
+
+            _lastHeroHp = hero.CurrentHp;
+            _lastHeroPotionBuffCount = buffCount;
+            _lastHeroPotionBuffSumSeconds = buffSum;
+
+            if (potionBuffAdded || instantHealPotion)
+                CrewLiveBanterDirector.NotifyEvent(CrewLiveBanterEvent.PotionUsed, _host);
+
+            CheckHeroLowHpBanter();
         }
 
         private void ApplyPartyPositiveStatus(string skillId, StatusEffectType status)

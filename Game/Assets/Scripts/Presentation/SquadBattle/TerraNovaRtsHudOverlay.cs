@@ -96,20 +96,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void BuildUi(RectTransform root)
         {
-            // ── 1. Barra de HP da Base Inimiga (topo central, abaixo da ConquestBar) ──
+            // ── 1. Barra de HP da Base Inimiga (topo central, abaixo da TacticalBar) ──
             _enemyBarRoot = MakePanel(root, "TerraNovaEnemyBaseBar",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -88f), new Vector2(460f, 44f), BgDark);
+                new Vector2(0f, -138f), new Vector2(460f, 40f), BgDark);
             AddBorder(_enemyBarRoot.gameObject, new Color(0.85f, 0.26f, 0.30f, 0.85f));
 
             _enemyTitleText = MakeText(_enemyBarRoot, "Title", "BASE INIMIGA · CIDADELA ARCONDE", 13, TextAnchor.MiddleLeft,
-                new Vector2(12f, -4f), new Vector2(280f, 18f), new Color(1f, 0.72f, 0.76f), FontStyle.Bold);
+                new Vector2(12f, -3f), new Vector2(280f, 18f), new Color(1f, 0.72f, 0.76f), FontStyle.Bold);
             _enemyHpText = MakeText(_enemyBarRoot, "HpTxt", "2400 / 2400", 13, TextAnchor.MiddleRight,
-                new Vector2(-12f, -4f), new Vector2(150f, 18f), Color.white, FontStyle.Bold, anchorRight: true);
+                new Vector2(-12f, -3f), new Vector2(150f, 18f), Color.white, FontStyle.Bold, anchorRight: true);
 
             var hpBg = MakePanel(_enemyBarRoot, "HpBg",
                 new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 7f), new Vector2(-24f, 13f), new Color(0.14f, 0.05f, 0.07f, 1f));
+                new Vector2(0f, 6f), new Vector2(-24f, 12f), new Color(0.14f, 0.05f, 0.07f, 1f));
             var hpFillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
             hpFillGo.transform.SetParent(hpBg, false);
             var hfrt = (RectTransform)hpFillGo.transform;
@@ -122,10 +122,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _enemyHpFill.color = Crimson;
             _enemyHpFill.fillAmount = 1f;
 
-            // ── 2. Chip de Matéria Orgânica (topo esquerdo-centro, junto aos recursos) ──
+            // ── 2. Chip de Matéria Orgânica (à direita do card Hero0, sem sobreposição) ──
             _organicChip = MakePanel(root, "TerraNovaOrganicChip",
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(14f, -88f), new Vector2(215f, 32f), new Color(0.05f, 0.14f, 0.10f, 0.92f));
+                new Vector2(252f, -60f), new Vector2(215f, 32f), new Color(0.05f, 0.14f, 0.10f, 0.92f));
             AddBorder(_organicChip.gameObject, new Color(0.32f, 0.85f, 0.52f, 0.8f));
             _organicText = MakeText(_organicChip, "OrgTxt", "✦ Matéria Orgânica: 120", 14, TextAnchor.MiddleCenter,
                 Vector2.zero, new Vector2(210f, 30f), Emerald, FontStyle.Bold, centered: true);
@@ -167,15 +167,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
             // ── 4. Dock Rápido de Ações RTS (Base + Construção Livre + Tropas + Movimento Livre dos Heróis) ──
             _dockRoot = MakePanel(root, "TerraNovaRtsDock",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0f, 252f), new Vector2(1196f, 48f), BgDark);
+                new Vector2(0f, 252f), new Vector2(1252f, 48f), BgDark);
             AddBorder(_dockRoot.gameObject, new Color(0.32f, 0.44f, 0.62f, 0.75f));
 
             float x = 10f;
-            AddDockAction("base", "▲ Base+", new Color(0.16f, 0.24f, 0.38f, 0.95f), Gold, x, 106f, () => OnEstablishOrUpgradeBase?.Invoke()); x += 112f;
-            AddDockAction("build", "🏗 Construir", new Color(0.24f, 0.22f, 0.12f, 0.96f), Gold, x, 124f, ToggleBuildStrip); x += 130f;
-            AddDockAction("miner", "⛏ Minerador", new Color(0.12f, 0.26f, 0.24f, 0.95f), Emerald, x, 126f, () => OnTrainMinerRobot?.Invoke()); x += 132f;
-            AddDockAction("soldier", "⚔ Soldado", new Color(0.16f, 0.22f, 0.36f, 0.95f), Cyan, x, 116f, () => OnTrainSoldier?.Invoke()); x += 122f;
-            AddDockAction("tower", "♜ Torre+", new Color(0.18f, 0.20f, 0.30f, 0.95f), new Color(0.85f, 0.88f, 0.98f), x, 102f, () => OnUpgradeDefenseTower?.Invoke()); x += 112f;
+            AddDockAction("base", "[UP] Base+", new Color(0.16f, 0.24f, 0.38f, 0.95f), Gold, x, 106f, () => OnEstablishOrUpgradeBase?.Invoke()); x += 112f;
+            AddDockAction("build", "[B] Construir", new Color(0.24f, 0.22f, 0.12f, 0.96f), Gold, x, 124f, ToggleBuildStrip); x += 130f;
+            AddDockAction("miner", "[MINA] Minerador", new Color(0.12f, 0.26f, 0.24f, 0.95f), Emerald, x, 134f, () => OnTrainMinerRobot?.Invoke()); x += 140f;
+            AddDockAction("soldier", "[ATQ] Soldado", new Color(0.16f, 0.22f, 0.36f, 0.95f), Cyan, x, 118f, () => OnTrainSoldier?.Invoke()); x += 124f;
+            AddDockAction("tower", "[TORRE] Torre+", new Color(0.18f, 0.20f, 0.30f, 0.95f), new Color(0.85f, 0.88f, 0.98f), x, 116f, () => OnUpgradeDefenseTower?.Invoke()); x += 124f;
 
             // Faixa retrátil de Construção Livre (fantasma 3D no terreno, estilo WC3/StarCraft)
             _buildStrip = MakePanel(root, "TerraNovaBuildStrip",
@@ -184,12 +184,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             AddBorder(_buildStrip.gameObject, Gold);
             var buildItems = new (string id, string label, Color txt)[]
             {
-                (SquadCatalog.ExpMain, "Base/Expansão (400◆)", Gold),
-                (SquadCatalog.ExpBarracks, "Quartel (150◆)", Cyan),
-                (SquadCatalog.ExpTower, "Torre (120◆)", new Color(0.88f, 0.90f, 1f)),
-                (SquadCatalog.ExpSupply, "Alojamento +8Pop (100◆)", Emerald),
-                (SquadCatalog.ExpForge, "Forja/Upgrades (150◆)", new Color(1f, 0.78f, 0.45f)),
-                (SquadConquestCatalog.ExpMineRefinery, "Refinaria (160◆)", new Color(0.65f, 0.96f, 0.85f)),
+                (SquadCatalog.ExpMain, "Base/Expansão (400 [+])", Gold),
+                (SquadCatalog.ExpBarracks, "Quartel (150 [+])", Cyan),
+                (SquadCatalog.ExpTower, "Torre (120 [+])", new Color(0.88f, 0.90f, 1f)),
+                (SquadCatalog.ExpSupply, "Alojamento +8Pop (100 [+])", Emerald),
+                (SquadCatalog.ExpForge, "Forja/Upgrades (150 [+])", new Color(1f, 0.78f, 0.45f)),
+                (SquadConquestCatalog.ExpMineRefinery, "Refinaria (160 [+])", new Color(0.65f, 0.96f, 0.85f)),
             };
             float bx = 8f;
             for (int bi = 0; bi < buildItems.Length; bi++)
@@ -203,7 +203,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         _buildStrip.gameObject.SetActive(false);
                         OnFreePlaceBuilding?.Invoke(item.id);
                     });
-                MakeText((RectTransform)bbtn.transform, "Txt", item.label, 12, TextAnchor.MiddleCenter,
+                MakeText((RectTransform)bbtn.transform, "Txt", item.label, 11, TextAnchor.MiddleCenter,
                     Vector2.zero, new Vector2(bw - 4f, 32f), item.txt, FontStyle.Bold, centered: true);
                 bx += bw + 6f;
             }
@@ -214,8 +214,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 new Vector2(x, 0f), new Vector2(2f, 30f), new Color(0.45f, 0.55f, 0.72f, 0.45f));
             x += 10f;
 
-            AddDockAction("attack", "⚔ Atacar Base", new Color(0.42f, 0.12f, 0.16f, 0.96f), new Color(1f, 0.78f, 0.78f), x, 134f, () => OnTroopsAttackEnemyBase?.Invoke()); x += 140f;
-            AddDockAction("defend", "🛡 Defender", new Color(0.14f, 0.24f, 0.34f, 0.95f), new Color(0.76f, 0.92f, 1f), x, 112f, () => OnTroopsDefendBase?.Invoke()); x += 118f;
+            AddDockAction("attack", "[ATQ] Atacar Base", new Color(0.42f, 0.12f, 0.16f, 0.96f), new Color(1f, 0.78f, 0.78f), x, 142f, () => OnTroopsAttackEnemyBase?.Invoke()); x += 148f;
+            AddDockAction("defend", "[DEF] Defender", new Color(0.14f, 0.24f, 0.34f, 0.95f), new Color(0.76f, 0.92f, 1f), x, 124f, () => OnTroopsDefendBase?.Invoke()); x += 130f;
             AddDockAction("follow", "★ Seguir Herói", new Color(0.24f, 0.18f, 0.36f, 0.95f), new Color(0.92f, 0.80f, 1f), x, 132f, () => OnTroopsFollowHero?.Invoke()); x += 144f;
 
             // Toggle Movimento Livre dos Heróis (WASD)
@@ -330,7 +330,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         _completionBannerTimer -= dt;
                         _tutorialCard.gameObject.SetActive(true);
                         _tutSkipBtn.SetActive(false);
-                        _tutTitle.text = "⚔ BATALHA RTS INICIADA!";
+                        _tutTitle.text = "[RTS] BATALHA RTS INICIADA!";
                         _tutBody.text = "Suas tropas estão em combate! Mova seus Heróis livremente (WASD) e destrua a Base Inimiga para conquistar Terra Nova.";
                         _tutProgress.text = "Objetivo: Destruir a Cidadela Arconde (NE)";
                         for (int i = 0; i < 4; i++) _tutDots[i].color = Emerald;
@@ -360,6 +360,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_dockRoot != null && _dockRoot.gameObject.activeInHierarchy &&
                 RectTransformUtility.RectangleContainsScreenPoint(_dockRoot, screen, null)) return true;
+            if (_buildStrip != null && _buildStrip.gameObject.activeInHierarchy &&
+                RectTransformUtility.RectangleContainsScreenPoint(_buildStrip, screen, null)) return true;
+            if (_organicChip != null && _organicChip.gameObject.activeInHierarchy &&
+                RectTransformUtility.RectangleContainsScreenPoint(_organicChip, screen, null)) return true;
             if (_tutorialCard != null && _tutorialCard.gameObject.activeInHierarchy &&
                 RectTransformUtility.RectangleContainsScreenPoint(_tutorialCard, screen, null)) return true;
             if (_enemyBarRoot != null && _enemyBarRoot.gameObject.activeInHierarchy &&

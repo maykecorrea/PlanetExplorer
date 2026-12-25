@@ -277,8 +277,8 @@ namespace PlanetDiscover.Presentation.NoZero
                     Zone = NoZeroZoneId.Zone04d_TorreMetronomo,
                     Level = 41 + (i % 2),
                     IsHordeReinforcement = true,
-                    PosX = Mathf.Cos(angle) * 20f,
-                    PosZ = 90f + Mathf.Sin(angle) * 10f,
+                    PosX = Mathf.Cos(angle) * 24f,
+                    PosZ = Mathf.Sin(angle) * 24f,
                     PatrolRadius = 8f,
                     DropInModelPath = i % 2 == 0
                         ? $"{NoZeroIds.DropInModelsRoot}/Monsters/monster_nozero_loop_wraith"

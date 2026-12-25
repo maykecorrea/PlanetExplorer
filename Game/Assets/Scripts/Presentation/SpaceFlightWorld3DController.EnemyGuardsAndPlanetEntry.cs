@@ -3152,6 +3152,7 @@ namespace PlanetDiscover.Presentation
 
                 TotalSpaceKills++;
                 CurrentKillStreak++;
+                NotifySpaceBountyEnemyKilled(isHeavyOrConvoy: guard.IsBoss || isElite);
 
                 // t807u: abate de nave NPC (guarda/elite/boss) NÃO dispara Kill Cam; explosão e destroços acima seguem normais.
 
@@ -3811,6 +3812,106 @@ namespace PlanetDiscover.Presentation
                 }
                 if (galaxy != null && !galaxy.CanLandOnPlanet("planet_vyr", warpDockLevel, shieldLevel, heroLevel, out _lastPlanetGateBlockReasonPt, out _lastPlanetGateBlockReasonEn))
                     return false;
+                return true;
+            }
+
+            // Fase 7 — Fenda dos Destroços (planet_fenda): exige Capítulo VI + Ato VII do Cosmos + StarGalaxySystem
+            if (TerraNovaOrbitalEntryRules.IsFendaPlanetId(planetId)
+                || string.Equals(planetId, "planet_fenda", StringComparison.OrdinalIgnoreCase))
+            {
+                bool ch6Done = _session?.Journey != null && _session.Journey.Chapter06Completed;
+                if (!ch6Done)
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Fenda dos Destroços / Cap. VII): Conclua o Capítulo VI (Selva de Vyr) para liberar a Fenda dos Destroços.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Debris Rift / Ch. VII): Complete Chapter VI (Vyr Jungle) to unlock the Debris Rift.";
+                    return false;
+                }
+                if (!_session.Journey.IsStoryPlanetUnlockedByCosmicAct("planet_fenda"))
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Fenda dos Destroços / Cap. VII): Vença o Ato VII do Cosmos para liberar o pouso.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Debris Rift / Ch. VII): Clear Cosmic Act VII to unlock landing.";
+                    return false;
+                }
+                if (galaxy != null && !galaxy.CanLandOnPlanet("planet_fenda", warpDockLevel, shieldLevel, heroLevel, out _lastPlanetGateBlockReasonPt, out _lastPlanetGateBlockReasonEn))
+                    return false;
+                return true;
+            }
+
+            // Fase 8 — Santuário do Eclipse (planet_eclipse): exige Capítulo VII + Ato VIII do Cosmos + StarGalaxySystem
+            if (TerraNovaOrbitalEntryRules.IsEclipsePlanetId(planetId)
+                || string.Equals(planetId, "planet_eclipse", StringComparison.OrdinalIgnoreCase))
+            {
+                bool ch7Done = _session?.Journey != null && _session.Journey.Chapter07Completed;
+                if (!ch7Done)
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Santuário do Eclipse / Cap. VIII): Conclua o Capítulo VII (Fenda dos Destroços) para liberar o Eclipse.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Eclipse Sanctuary / Ch. VIII): Complete Chapter VII (Debris Rift) to unlock Eclipse.";
+                    return false;
+                }
+                if (!_session.Journey.IsStoryPlanetUnlockedByCosmicAct("planet_eclipse"))
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Santuário do Eclipse / Cap. VIII): Vença o Ato VIII do Cosmos para liberar o pouso.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Eclipse Sanctuary / Ch. VIII): Clear Cosmic Act VIII to unlock landing.";
+                    return false;
+                }
+                if (galaxy != null && !galaxy.CanLandOnPlanet("planet_eclipse", warpDockLevel, shieldLevel, heroLevel, out _lastPlanetGateBlockReasonPt, out _lastPlanetGateBlockReasonEn))
+                    return false;
+                return true;
+            }
+
+            // Fase 9 — Mar de Névoa Ômega (planet_mar_nevoa): exige Capítulo VIII + Ato IX do Cosmos
+            if (TerraNovaOrbitalEntryRules.IsMarDeNevoaPlanetId(planetId)
+                || string.Equals(planetId, "planet_mar_nevoa", StringComparison.OrdinalIgnoreCase))
+            {
+                bool ch8Done = _session?.Journey != null && _session.Journey.Chapter08Completed;
+                if (!ch8Done)
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Mar de Névoa Ômega / Cap. IX): Conclua o Capítulo VIII (Eclipse Perpétuo) para liberar o Mar de Névoa.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Omega Mist Sea / Ch. IX): Complete Chapter VIII (Perpetual Eclipse) to unlock the Mist Sea.";
+                    return false;
+                }
+                if (!_session.Journey.IsStoryPlanetUnlockedByCosmicAct("planet_mar_nevoa"))
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Mar de Névoa Ômega / Cap. IX): Vença o Ato IX do Cosmos (3 Cargueiros Civis) para liberar o pouso.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Omega Mist Sea / Ch. IX): Clear Cosmic Act IX (3 Civilian Freighters) to unlock landing.";
+                    return false;
+                }
+                return true;
+            }
+
+            // Fase 10 — Coração de ANU (planet_anu_core): exige Capítulo IX + Ato X do Cosmos + StarGalaxySystem
+            if (TerraNovaOrbitalEntryRules.IsCoracaoAnuPlanetId(planetId)
+                || string.Equals(planetId, "planet_anu_core", StringComparison.OrdinalIgnoreCase))
+            {
+                bool ch9Done = _session?.Journey != null && _session.Journey.Chapter09Completed;
+                if (!ch9Done)
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Coração de ANU / Cap. X): Conclua o Capítulo IX (Mar de Névoa Ômega) para liberar o Coração de ANU.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Heart of ANU / Ch. X): Complete Chapter IX (Omega Mist Sea) to unlock the Heart of ANU.";
+                    return false;
+                }
+                if (!_session.Journey.IsStoryPlanetUnlockedByCosmicAct("planet_anu_core"))
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Coração de ANU / Cap. X): Vença o Ato X do Cosmos (Cidadela de Estase) para liberar o pouso.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Heart of ANU / Ch. X): Clear Cosmic Act X (Stasis Citadel) to unlock landing.";
+                    return false;
+                }
+                if (galaxy != null && !galaxy.CanLandOnPlanet("planet_anu_core", warpDockLevel, shieldLevel, heroLevel, out _lastPlanetGateBlockReasonPt, out _lastPlanetGateBlockReasonEn))
+                    return false;
+                return true;
+            }
+
+            // Epílogo — Porto Livre de ANU (planet_porto_livre): exige Capítulo X concluído
+            if (TerraNovaOrbitalEntryRules.IsPortoLivrePlanetId(planetId)
+                || string.Equals(planetId, "planet_porto_livre", StringComparison.OrdinalIgnoreCase))
+            {
+                bool ch10Done = _session?.Journey != null && (_session.Journey.Chapter10Completed || _session.Journey.EpilogueCompleted);
+                if (!ch10Done)
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Porto Livre de ANU / Epílogo): Conclua o Capítulo X (Coração de ANU) para abrir o Porto Livre.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Free Port of ANU / Epilogue): Complete Chapter X (Heart of ANU) to open the Free Port.";
+                    return false;
+                }
                 return true;
             }
 

@@ -216,6 +216,26 @@ namespace PlanetDiscover.Presentation.UI
         private SpaceShipSkillUxOverlay _uniqueSkillUxOverlay;
         private CosmicStoryCampaignModalView _cosmicStoryModal;
         private Button _cosmicStoryShortcutBtn;
+        private Button _bountiesShortcutBtn;
+        private VisualElement _bountiesDrawer;
+        private Label _bountiesEventBannerLbl;
+        private ScrollView _bountiesListScroll;
+        private bool _bountiesDrawerOpen;
+
+        // Faixa Tática dos Atos Cósmicos II–X + Modal de Vitória/Derrota
+        private VisualElement _cosmicTacticalStrip;
+        private Label _cosmicTacticalBadgeLbl;
+        private Label _cosmicTacticalObjLbl;
+        private Label _cosmicTacticalAlertLbl;
+        private VisualElement _cosmicActSummaryBackdrop;
+        private Label _cosmicActSummaryTitleLbl;
+        private Label _cosmicActSummarySubLbl;
+        private Label _cosmicActSummaryBodyLbl;
+        private Button _cosmicActSummaryFlyBtn;
+        private Button _cosmicActSummaryRetryBtn;
+        private Button _cosmicActSummaryMothershipBtn;
+        private CosmicActCompletionSummary _lastCosmicActSummary;
+
         private VisualElement _telCard;
 
         // Bottom-Center Dock: Alert + Orbit Prompt + Hover Tooltip + Remote Mine Dock + Vitals + 7 AAA Art Skills
@@ -323,6 +343,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _flightCtrl.OnHardcoreKillEvent -= HandleHardcoreKillEvent;
                 _flightCtrl.OnCosmicStoryModalRequested -= OpenCosmicStoryModal;
+                _flightCtrl.OnCosmicActSummaryReady -= HandleCosmicActSummaryReady;
+                _flightCtrl.OnSpaceBountiesChanged -= RefreshBountiesDrawer;
                 _flightCtrl.OnRadarDiscoveryChanged -= RebuildRadarList;
             }
 
@@ -337,9 +359,12 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _flightCtrl.OnHardcoreKillEvent += HandleHardcoreKillEvent;
                 _flightCtrl.OnCosmicStoryModalRequested += OpenCosmicStoryModal;
+                _flightCtrl.OnCosmicActSummaryReady += HandleCosmicActSummaryReady;
+                _flightCtrl.OnSpaceBountiesChanged += RefreshBountiesDrawer;
                 _flightCtrl.OnRadarDiscoveryChanged += RebuildRadarList;
             }
             RebuildRadarList();
+            RefreshBountiesDrawer();
             SetVisible(false);
             if (Application.isPlaying && _session != null)
                 GlobalOnlineChatOverlay.EnsureActive(_session);
@@ -1061,6 +1086,9 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
+            // --- Faixa Tática dos Atos Cósmicos II–X (Pilones, Baterias, Comboio, Polaridade, EMP, Estase) ---
+            RefreshCosmicTacticalStrip();
+
             // --- Prompt de Pouso / Entrada em Planeta ou Nave-Mãe Planetária ([F]) ---
             bool canDock = !_flightCtrl.IsInsideMockPlanet && tel.IsInDockingOrbit && !string.IsNullOrEmpty(tel.DominantBodyId) &&
                            !string.Equals(tel.DominantBodyId, SpaceFlightPhysicsWorld.CentralSunId, StringComparison.OrdinalIgnoreCase);
@@ -1447,6 +1475,11 @@ namespace PlanetDiscover.Presentation.UI
                 if (IsPropulsionModalOpen || !UIInputBlocker.IsModalOpen)
                     TogglePropulsionModal();
             }
+            if (kb != null && kb.jKey.wasPressedThisFrame && !GameInputBindings.IsTextInputFocused())
+            {
+                if (_bountiesDrawerOpen || !UIInputBlocker.IsModalOpen)
+                    ToggleBountiesDrawer();
+            }
 
             RefreshNow();
             _propulsionControl?.TickPlasma(Time.unscaledDeltaTime);
@@ -1459,11 +1492,15 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _flightCtrl.OnHardcoreKillEvent -= HandleHardcoreKillEvent;
                 _flightCtrl.OnCosmicStoryModalRequested -= OpenCosmicStoryModal;
+                _flightCtrl.OnCosmicActSummaryReady -= HandleCosmicActSummaryReady;
+                _flightCtrl.OnSpaceBountiesChanged -= RefreshBountiesDrawer;
                 _flightCtrl.OnRadarDiscoveryChanged -= RebuildRadarList;
             }
             _uniqueSkillUxOverlay?.Dispose();
             _uniqueSkillUxOverlay = null;
             CloseCosmicStoryModal();
+            CloseCosmicActSummaryModal();
+            CloseBountiesDrawer();
             _hardcoreKillHud?.HideImmediate();
             _hardcoreKillHud = null;
             _propulsionControl?.Dispose();
@@ -1503,7 +1540,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void SyncPickAreas(bool register)
         {
-            VisualElement[] panels = { _aimAssistBtn, _shortcutsBar, _radarCard, _telCard, _mineRemoteDock, _combatDock, _skillsRightDock, _dockCard, _expandedMapOverlay };
+            VisualElement[] panels = { _aimAssistBtn, _shortcutsBar, _radarCard, _telCard, _mineRemoteDock, _combatDock, _skillsRightDock, _dockCard, _expandedMapOverlay, _bountiesDrawer, _cosmicActSummaryBackdrop };
             for (int i = 0; i < panels.Length; i++)
             {
                 if (panels[i] == null) continue;
@@ -1978,6 +2015,20 @@ namespace PlanetDiscover.Presentation.UI
                 OpenCosmicStoryModal();
             };
             _shortcutsBar.Add(_cosmicStoryShortcutBtn);
+
+            _bountiesShortcutBtn = CreateHudButton(LocalizationCatalog.T("[J] CONTRATOS", "[J] BOUNTIES"), new Color(0.08f, 0.30f, 0.38f, 0.96f));
+            _bountiesShortcutBtn.name = "SpaceBtnBounties";
+            _bountiesShortcutBtn.style.height = 34;
+            _bountiesShortcutBtn.style.marginRight = 6;
+            Color bntRim = new Color(0.28f, 0.94f, 0.80f, 0.92f);
+            _bountiesShortcutBtn.style.borderTopColor = bntRim; _bountiesShortcutBtn.style.borderBottomColor = bntRim;
+            _bountiesShortcutBtn.style.borderLeftColor = bntRim; _bountiesShortcutBtn.style.borderRightColor = bntRim;
+            _bountiesShortcutBtn.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                ToggleBountiesDrawer();
+            };
+            _shortcutsBar.Add(_bountiesShortcutBtn);
 
             _toggleRadarBtn = CreateHudButton(LocalizationCatalog.T("[M] MAPA", "[M] MAP"), new Color(0.08f, 0.26f, 0.44f, 0.94f));
             _toggleRadarBtn.name = "SpaceBtnToggleRadar";
@@ -2850,7 +2901,447 @@ namespace PlanetDiscover.Presentation.UI
                 _container,
                 onOpenSettings: () => _onOpenSettings?.Invoke(),
                 onClosed: () => _flightCtrl?.NotifySpaceFlightTutorialClosed());
+            BuildCosmicTacticalStripAndModals();
             _isBuilt = true;
+        }
+
+        private void BuildCosmicTacticalStripAndModals()
+        {
+            // 1. Faixa Tática dos Atos Cósmicos (topo-centro)
+            _cosmicTacticalStrip = CreateGlassPanel();
+            _cosmicTacticalStrip.name = "CosmicActTacticalStrip";
+            _cosmicTacticalStrip.pickingMode = PickingMode.Ignore;
+            _cosmicTacticalStrip.style.position = Position.Absolute;
+            _cosmicTacticalStrip.style.top = 58;
+            _cosmicTacticalStrip.style.left = Length.Percent(50);
+            _cosmicTacticalStrip.style.translate = new Translate(Length.Percent(-50), 0);
+            _cosmicTacticalStrip.style.minWidth = 360;
+            _cosmicTacticalStrip.style.maxWidth = 680;
+            _cosmicTacticalStrip.style.paddingLeft = 14; _cosmicTacticalStrip.style.paddingRight = 14;
+            _cosmicTacticalStrip.style.paddingTop = 7; _cosmicTacticalStrip.style.paddingBottom = 7;
+            _cosmicTacticalStrip.style.alignItems = Align.Center;
+            Color stripRim = new Color(1.00f, 0.80f, 0.30f, 0.86f);
+            SetBorder(_cosmicTacticalStrip, 1.3f, stripRim);
+            _cosmicTacticalStrip.style.display = DisplayStyle.None;
+            _container.Add(_cosmicTacticalStrip);
+
+            _cosmicTacticalBadgeLbl = new Label("");
+            _cosmicTacticalBadgeLbl.pickingMode = PickingMode.Ignore;
+            _cosmicTacticalBadgeLbl.style.fontSize = 10;
+            _cosmicTacticalBadgeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _cosmicTacticalBadgeLbl.style.color = new Color(1.00f, 0.88f, 0.40f);
+            _cosmicTacticalBadgeLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _cosmicTacticalStrip.Add(_cosmicTacticalBadgeLbl);
+
+            _cosmicTacticalObjLbl = new Label("");
+            _cosmicTacticalObjLbl.pickingMode = PickingMode.Ignore;
+            _cosmicTacticalObjLbl.style.fontSize = 12;
+            _cosmicTacticalObjLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _cosmicTacticalObjLbl.style.color = new Color(0.90f, 0.96f, 1.00f);
+            _cosmicTacticalObjLbl.style.whiteSpace = WhiteSpace.Normal;
+            _cosmicTacticalObjLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _cosmicTacticalStrip.Add(_cosmicTacticalObjLbl);
+
+            _cosmicTacticalAlertLbl = new Label("");
+            _cosmicTacticalAlertLbl.pickingMode = PickingMode.Ignore;
+            _cosmicTacticalAlertLbl.style.fontSize = 11;
+            _cosmicTacticalAlertLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _cosmicTacticalAlertLbl.style.color = new Color(1.00f, 0.46f, 0.36f);
+            _cosmicTacticalAlertLbl.style.marginTop = 2;
+            _cosmicTacticalAlertLbl.style.display = DisplayStyle.None;
+            _cosmicTacticalStrip.Add(_cosmicTacticalAlertLbl);
+
+            // 2. Gaveta compacta de Contratos Espaciais ([J])
+            _bountiesDrawer = CreateGlassPanel();
+            _bountiesDrawer.name = "SpaceBountiesDrawer";
+            _bountiesDrawer.style.position = Position.Absolute;
+            _bountiesDrawer.style.top = 58;
+            _bountiesDrawer.style.left = 18;
+            _bountiesDrawer.style.width = 340;
+            _bountiesDrawer.style.maxHeight = 460;
+            _bountiesDrawer.style.paddingLeft = 12; _bountiesDrawer.style.paddingRight = 12;
+            _bountiesDrawer.style.paddingTop = 10; _bountiesDrawer.style.paddingBottom = 10;
+            SetBorder(_bountiesDrawer, 1.3f, new Color(0.28f, 0.94f, 0.80f, 0.84f));
+            _bountiesDrawer.style.display = DisplayStyle.None;
+            _container.Add(_bountiesDrawer);
+
+            var bntHdr = new VisualElement();
+            bntHdr.style.flexDirection = FlexDirection.Row;
+            bntHdr.style.justifyContent = Justify.SpaceBetween;
+            bntHdr.style.alignItems = Align.Center;
+            bntHdr.style.marginBottom = 6;
+            var bntTitle = new Label(LocalizationCatalog.T("CONTRATOS ESPACIAIS [J]", "SPACE BOUNTIES [J]"));
+            bntTitle.style.fontSize = 12;
+            bntTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
+            bntTitle.style.color = new Color(0.46f, 0.98f, 0.86f);
+            bntHdr.Add(bntTitle);
+            var bntActions = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            var refreshBntBtn = CreateHudButton(LocalizationCatalog.T("ATUALIZAR", "REFRESH"), new Color(0.08f, 0.28f, 0.36f, 0.95f));
+            refreshBntBtn.style.height = 22;
+            refreshBntBtn.style.fontSize = 9;
+            refreshBntBtn.style.marginRight = 4;
+            refreshBntBtn.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                _flightCtrl?.RefreshSpaceBounties(syncRemote: true);
+                RefreshBountiesDrawer();
+            };
+            var closeBntBtn = CreateHudButton("✕", new Color(0.26f, 0.10f, 0.14f, 0.95f));
+            closeBntBtn.style.height = 22;
+            closeBntBtn.style.width = 24;
+            closeBntBtn.style.fontSize = 10;
+            closeBntBtn.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                CloseBountiesDrawer();
+            };
+            bntActions.Add(refreshBntBtn);
+            bntActions.Add(closeBntBtn);
+            bntHdr.Add(bntActions);
+            _bountiesDrawer.Add(bntHdr);
+
+            _bountiesEventBannerLbl = new Label("");
+            _bountiesEventBannerLbl.style.fontSize = 10;
+            _bountiesEventBannerLbl.style.color = new Color(1.00f, 0.88f, 0.44f);
+            _bountiesEventBannerLbl.style.whiteSpace = WhiteSpace.Normal;
+            _bountiesEventBannerLbl.style.marginBottom = 6;
+            _bountiesDrawer.Add(_bountiesEventBannerLbl);
+
+            _bountiesListScroll = new ScrollView(ScrollViewMode.Vertical);
+            _bountiesListScroll.style.flexGrow = 1;
+            _bountiesListScroll.style.maxHeight = 360;
+            _bountiesDrawer.Add(_bountiesListScroll);
+
+            // 3. Modal de Vitória / Derrota dos Atos Cósmicos II–X
+            _cosmicActSummaryBackdrop = new VisualElement { name = "CosmicActSummaryBackdrop", pickingMode = PickingMode.Position };
+            _cosmicActSummaryBackdrop.style.position = Position.Absolute;
+            _cosmicActSummaryBackdrop.style.left = 0; _cosmicActSummaryBackdrop.style.right = 0;
+            _cosmicActSummaryBackdrop.style.top = 0; _cosmicActSummaryBackdrop.style.bottom = 0;
+            _cosmicActSummaryBackdrop.style.backgroundColor = new Color(0.01f, 0.02f, 0.06f, 0.82f);
+            _cosmicActSummaryBackdrop.style.alignItems = Align.Center;
+            _cosmicActSummaryBackdrop.style.justifyContent = Justify.Center;
+            _cosmicActSummaryBackdrop.style.display = DisplayStyle.None;
+            _container.Add(_cosmicActSummaryBackdrop);
+
+            var card = CreateGlassPanel();
+            card.style.width = 560;
+            card.style.paddingLeft = 24; card.style.paddingRight = 24;
+            card.style.paddingTop = 20; card.style.paddingBottom = 20;
+            card.style.alignItems = Align.Center;
+            SetBorder(card, 2f, new Color(1.00f, 0.80f, 0.30f, 0.94f));
+            _cosmicActSummaryBackdrop.Add(card);
+
+            _cosmicActSummaryTitleLbl = new Label("");
+            _cosmicActSummaryTitleLbl.style.fontSize = 22;
+            _cosmicActSummaryTitleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _cosmicActSummaryTitleLbl.style.color = new Color(1.00f, 0.88f, 0.42f);
+            _cosmicActSummaryTitleLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            card.Add(_cosmicActSummaryTitleLbl);
+
+            _cosmicActSummarySubLbl = new Label("");
+            _cosmicActSummarySubLbl.style.fontSize = 12;
+            _cosmicActSummarySubLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _cosmicActSummarySubLbl.style.color = new Color(0.42f, 0.94f, 1.00f);
+            _cosmicActSummarySubLbl.style.marginTop = 4;
+            _cosmicActSummarySubLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            card.Add(_cosmicActSummarySubLbl);
+
+            _cosmicActSummaryBodyLbl = new Label("");
+            _cosmicActSummaryBodyLbl.style.fontSize = 12;
+            _cosmicActSummaryBodyLbl.style.color = new Color(0.92f, 0.96f, 1.00f);
+            _cosmicActSummaryBodyLbl.style.whiteSpace = WhiteSpace.Normal;
+            _cosmicActSummaryBodyLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _cosmicActSummaryBodyLbl.style.marginTop = 10;
+            _cosmicActSummaryBodyLbl.style.marginBottom = 16;
+            card.Add(_cosmicActSummaryBodyLbl);
+
+            var btnRow = new VisualElement();
+            btnRow.style.flexDirection = FlexDirection.Row;
+            btnRow.style.justifyContent = Justify.Center;
+            btnRow.style.flexWrap = Wrap.Wrap;
+            card.Add(btnRow);
+
+            _cosmicActSummaryFlyBtn = CreateHudButton(LocalizationCatalog.T("VOAR PARA PLANETA", "FLY TO PLANET"), new Color(0.56f, 0.36f, 0.08f, 0.98f));
+            _cosmicActSummaryFlyBtn.name = "CosmicSummaryBtnFlyPlanet";
+            _cosmicActSummaryFlyBtn.style.height = 38;
+            _cosmicActSummaryFlyBtn.style.marginRight = 8;
+            _cosmicActSummaryFlyBtn.style.marginBottom = 6;
+            _cosmicActSummaryFlyBtn.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                var s = _lastCosmicActSummary;
+                CloseCosmicActSummaryModal();
+                _flightCtrl?.AbortCosmicStoryBattle();
+                if (s != null && !string.IsNullOrEmpty(s.RevealedPlanetId))
+                {
+                    if (StarMapAtlasRules.TryGetCampaignWaypoint(s.RevealedPlanetId, out var wp))
+                        ActivateStarMapBody(wp.AnchorBodyId);
+                    else
+                        ActivateStarMapBody(s.RevealedPlanetId);
+                }
+            };
+            btnRow.Add(_cosmicActSummaryFlyBtn);
+
+            _cosmicActSummaryRetryBtn = CreateHudButton(LocalizationCatalog.T("TENTAR NOVAMENTE", "RETRY ACT"), new Color(0.46f, 0.14f, 0.22f, 0.98f));
+            _cosmicActSummaryRetryBtn.name = "CosmicSummaryBtnRetry";
+            _cosmicActSummaryRetryBtn.style.height = 38;
+            _cosmicActSummaryRetryBtn.style.marginRight = 8;
+            _cosmicActSummaryRetryBtn.style.marginBottom = 6;
+            _cosmicActSummaryRetryBtn.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                var s = _lastCosmicActSummary;
+                CloseCosmicActSummaryModal();
+                if (s != null && !string.IsNullOrEmpty(s.ActId))
+                    _flightCtrl?.StartCosmicStoryAct(s.ActId);
+            };
+            btnRow.Add(_cosmicActSummaryRetryBtn);
+
+            _cosmicActSummaryMothershipBtn = CreateHudButton(LocalizationCatalog.T("VOLTAR A NAVE-MAE", "RETURN TO MOTHERSHIP"), new Color(0.08f, 0.30f, 0.44f, 0.98f));
+            _cosmicActSummaryMothershipBtn.name = "CosmicSummaryBtnMotherShip";
+            _cosmicActSummaryMothershipBtn.style.height = 38;
+            _cosmicActSummaryMothershipBtn.style.marginBottom = 6;
+            _cosmicActSummaryMothershipBtn.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                CloseCosmicActSummaryModal();
+                _flightCtrl?.DockAndBoardMotherShipNow();
+            };
+            btnRow.Add(_cosmicActSummaryMothershipBtn);
+        }
+
+        private void RefreshCosmicTacticalStrip()
+        {
+            if (_cosmicTacticalStrip == null || _flightCtrl == null) return;
+            bool show = _flightCtrl.IsCosmicStoryBattleActive
+                && _flightCtrl.ActiveCosmicStoryAct != null
+                && !_flightCtrl.IsCosmicAct1IntroPaused
+                && !_flightCtrl.IsAct1CutscenePlaying
+                && !_starMapExpandedOpen;
+            _cosmicTacticalStrip.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!show) return;
+
+            bool en = AtlasEnglish;
+            var act = _flightCtrl.ActiveCosmicStoryAct;
+            string mechBadge = _flightCtrl.ActiveCosmicMechanicBadge;
+            if (string.IsNullOrEmpty(mechBadge))
+                mechBadge = CosmicActMechanicsRules.GetBadgeLabel(act.ActId, !en);
+
+            _cosmicTacticalBadgeLbl.text = $"{act.CodeLabel} · {mechBadge} · {(en ? "WAVE" : "ONDA")} {_flightCtrl.CosmicStoryCurrentWave}/{Math.Max(1, _flightCtrl.CosmicStoryTotalWaves)}";
+            string objText = _flightCtrl.ActiveCosmicMechanicObjectiveText;
+            if (string.IsNullOrEmpty(objText))
+                objText = en ? act.TitleEn : act.TitlePt;
+            _cosmicTacticalObjLbl.text = objText;
+
+            string alert = _flightCtrl.ActiveCosmicMechanicHazardAlert;
+            if (_flightCtrl.IsCosmicEmpWarningActive)
+                alert = en ? "ALERTA EMP IONICO! Escudos e energia sob drenagem!" : "ALERTA EMP IÔNICO! Escudos e energia sob drenagem!";
+            else if (_flightCtrl.IsCosmicChronoPulseWarningActive)
+                alert = en ? "CHRONO PULSE ALERT! Engage TURBO now!" : "ALERTA PULSO CRONO! Acione o TURBO agora!";
+
+            bool hasAlert = !string.IsNullOrEmpty(alert);
+            _cosmicTacticalAlertLbl.style.display = hasAlert ? DisplayStyle.Flex : DisplayStyle.None;
+            if (hasAlert)
+            {
+                _cosmicTacticalAlertLbl.text = alert;
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8f);
+                _cosmicTacticalAlertLbl.style.color = Color.Lerp(new Color(1.00f, 0.34f, 0.28f), new Color(1.00f, 0.86f, 0.34f), pulse);
+            }
+        }
+
+        private void HandleCosmicActSummaryReady(CosmicActCompletionSummary summary)
+        {
+            if (summary == null || !_isBuilt || _cosmicActSummaryBackdrop == null) return;
+            _lastCosmicActSummary = summary;
+            bool en = AtlasEnglish;
+
+            _cosmicActSummaryTitleLbl.text = summary.Victory
+                ? (en ? $"VICTORY — {summary.CodeLabel}" : $"VITÓRIA — {summary.CodeLabel}")
+                : (en ? $"DEFEAT — {summary.CodeLabel}" : $"DERROTA — {summary.CodeLabel}");
+            _cosmicActSummaryTitleLbl.style.color = summary.Victory
+                ? new Color(1.00f, 0.88f, 0.42f)
+                : new Color(1.00f, 0.42f, 0.48f);
+
+            _cosmicActSummarySubLbl.text = $"{(en ? summary.TitleEn : summary.TitlePt)} · [{summary.MechanicBadge}]";
+
+            string rewTxt = "";
+            if (summary.Victory && summary.CompletionResult.Ok)
+            {
+                var r = summary.CompletionResult;
+                rewTxt = en
+                    ? $"\n+{r.SovereignsAwarded:N0} SOB · +{r.MetalsAwarded} Met · +{r.MineralsAwarded} Min · +{r.OrganicAwarded} Org · +{r.CrystalDustAwarded} Dust"
+                    : $"\n+{r.SovereignsAwarded:N0} SOB · +{r.MetalsAwarded} Met · +{r.MineralsAwarded} Min · +{r.OrganicAwarded} Org · +{r.CrystalDustAwarded} Pó";
+            }
+            string destName = en ? summary.RevealedPlanetNameEn : summary.RevealedPlanetNamePt;
+            _cosmicActSummaryBodyLbl.text = $"{summary.Message}{rewTxt}\n{(en ? "Kills" : "Abates")}: {summary.PlayerKills} · {(en ? "Integrity" : "Integridade")}: {Mathf.RoundToInt(summary.ObjectiveIntegrity01 * 100f)}% · {summary.DurationSeconds:0}s";
+
+            bool hasDest = summary.Victory && !string.IsNullOrEmpty(summary.RevealedPlanetId);
+            _cosmicActSummaryFlyBtn.style.display = hasDest ? DisplayStyle.Flex : DisplayStyle.None;
+            if (hasDest)
+            {
+                string labelDest = string.IsNullOrEmpty(destName) ? summary.RevealedPlanetId : destName.ToUpperInvariant();
+                _cosmicActSummaryFlyBtn.text = en ? $"FLY TO {labelDest}" : $"VOAR PARA {labelDest}";
+            }
+            _cosmicActSummaryRetryBtn.style.display = summary.Victory ? DisplayStyle.None : DisplayStyle.Flex;
+
+            _cosmicActSummaryBackdrop.style.display = DisplayStyle.Flex;
+            _cosmicActSummaryBackdrop.BringToFront();
+            UIInputBlocker.SetModalOpen("SpaceCosmicActSummaryModal", true);
+            GameCursorTheme.SetUiPointerRequired("SpaceCosmicActSummaryModal", true);
+            SyncPickAreas(true);
+        }
+
+        private void CloseCosmicActSummaryModal()
+        {
+            if (_cosmicActSummaryBackdrop != null)
+                _cosmicActSummaryBackdrop.style.display = DisplayStyle.None;
+            UIInputBlocker.SetModalOpen("SpaceCosmicActSummaryModal", false);
+            GameCursorTheme.SetUiPointerRequired("SpaceCosmicActSummaryModal", false);
+            SyncPickAreas(_isVisible);
+        }
+
+        private void ToggleBountiesDrawer()
+        {
+            _bountiesDrawerOpen = !_bountiesDrawerOpen;
+            if (_bountiesDrawer != null)
+                _bountiesDrawer.style.display = _bountiesDrawerOpen ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_bountiesDrawerOpen)
+            {
+                _flightCtrl?.EnsureSpaceBountiesInitialized(syncRemote: true);
+                RefreshBountiesDrawer();
+                _bountiesDrawer?.BringToFront();
+            }
+            GameCursorTheme.SetUiPointerRequired("SpaceBountiesDrawer", _bountiesDrawerOpen);
+            SyncPickAreas(_isVisible);
+        }
+
+        private void CloseBountiesDrawer()
+        {
+            _bountiesDrawerOpen = false;
+            if (_bountiesDrawer != null)
+                _bountiesDrawer.style.display = DisplayStyle.None;
+            GameCursorTheme.SetUiPointerRequired("SpaceBountiesDrawer", false);
+        }
+
+        private void RefreshBountiesDrawer()
+        {
+            if (_bountiesListScroll == null || _flightCtrl == null) return;
+            bool en = AtlasEnglish;
+            var board = _flightCtrl.ActiveBountyBoard;
+            var evt = _flightCtrl.ActiveSectorEvent;
+
+            if (_bountiesEventBannerLbl != null)
+            {
+                _bountiesEventBannerLbl.text = evt != null
+                    ? $"{(en ? evt.TitleEn : evt.TitlePt)}: {(en ? evt.DescriptionEn : evt.DescriptionPt)}"
+                    : (en ? "No active sector event." : "Nenhum evento de setor ativo.");
+            }
+
+            _bountiesListScroll.Clear();
+            if (board == null) return;
+            board.EnsureInitialized();
+
+            // Ativos primeiro
+            for (int i = 0; i < board.ActiveBounties.Count; i++)
+                _bountiesListScroll.Add(BuildBountyRowCard(board.ActiveBounties[i], isActive: true, en));
+            for (int i = 0; i < board.AvailableBounties.Count; i++)
+                _bountiesListScroll.Add(BuildBountyRowCard(board.AvailableBounties[i], isActive: false, en));
+        }
+
+        private VisualElement BuildBountyRowCard(SpaceBountyContract c, bool isActive, bool en)
+        {
+            var card = new VisualElement();
+            card.style.paddingLeft = 8; card.style.paddingRight = 8;
+            card.style.paddingTop = 6; card.style.paddingBottom = 6;
+            card.style.marginBottom = 6;
+            card.style.backgroundColor = isActive ? new Color(0.06f, 0.22f, 0.26f, 0.94f) : new Color(0.05f, 0.10f, 0.20f, 0.90f);
+            SetRadius(card, 6);
+            SetBorder(card, 1f, isActive ? new Color(0.28f, 0.96f, 0.78f, 0.85f) : new Color(0.28f, 0.62f, 0.86f, 0.45f));
+
+            string kindLabel = SpaceBountyAndEventSystem.GetKindLabel(c.Kind, !en);
+            var hdr = new Label($"[{kindLabel}] {(en ? c.TitleEn : c.TitlePt)}");
+            hdr.style.fontSize = 10;
+            hdr.style.unityFontStyleAndWeight = FontStyle.Bold;
+            hdr.style.color = isActive ? new Color(0.56f, 1.00f, 0.86f) : Color.white;
+            hdr.style.whiteSpace = WhiteSpace.Normal;
+            card.Add(hdr);
+
+            var desc = new Label(en ? c.DescriptionEn : c.DescriptionPt);
+            desc.style.fontSize = 9;
+            desc.style.color = new Color(0.76f, 0.88f, 0.98f);
+            desc.style.whiteSpace = WhiteSpace.Normal;
+            desc.style.marginTop = 2;
+            card.Add(desc);
+
+            string prog = isActive
+                ? $" | {c.CurrentProgress}/{Math.Max(1, c.TargetCount)}"
+                : "";
+            var rew = new Label($"+{c.RewardSovereigns:N0} SOB · +{c.RewardPilotXp:N0} XP · +{c.RewardCrystalDust} {(en ? "Dust" : "Pó")}{prog}");
+            rew.style.fontSize = 9;
+            rew.style.unityFontStyleAndWeight = FontStyle.Bold;
+            rew.style.color = new Color(1.00f, 0.86f, 0.42f);
+            rew.style.marginTop = 2;
+            card.Add(rew);
+
+            string bountyId = c.BountyId;
+            if (c.Status == SpaceBountyStatus.Completed)
+            {
+                var doneLbl = new Label(en ? "✓ COMPLETED" : "✓ CONCLUÍDO");
+                doneLbl.style.fontSize = 9;
+                doneLbl.style.color = new Color(0.46f, 0.98f, 0.72f);
+                doneLbl.style.marginTop = 4;
+                card.Add(doneLbl);
+            }
+            else if (c.Status == SpaceBountyStatus.Expired)
+            {
+                var expLbl = new Label(en ? "EXPIRED" : "EXPIRADO");
+                expLbl.style.fontSize = 9;
+                expLbl.style.color = new Color(1.00f, 0.44f, 0.44f);
+                expLbl.style.marginTop = 4;
+                card.Add(expLbl);
+            }
+            else if (isActive)
+            {
+                var row = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 4 } };
+                bool ready = c.CurrentProgress >= Math.Max(1, c.TargetCount);
+                if (ready)
+                {
+                    var claimBtn = CreateHudButton(en ? "CLAIM" : "RESGATAR", new Color(0.10f, 0.48f, 0.30f, 0.96f));
+                    claimBtn.style.height = 22; claimBtn.style.fontSize = 9; claimBtn.style.flexGrow = 1;
+                    claimBtn.clicked += () =>
+                    {
+                        UIInputBlocker.SwallowPointer();
+                        _flightCtrl?.ClaimOrCompleteBounty(bountyId, out _);
+                        RefreshBountiesDrawer();
+                    };
+                    row.Add(claimBtn);
+                }
+                else
+                {
+                    var goBtn = CreateHudButton(en ? "NAVIGATE" : "IR AO ALVO", new Color(0.10f, 0.32f, 0.48f, 0.96f));
+                    goBtn.style.height = 22; goBtn.style.fontSize = 9; goBtn.style.flexGrow = 1;
+                    goBtn.clicked += () =>
+                    {
+                        UIInputBlocker.SwallowPointer();
+                        _flightCtrl?.TryNavigateToBounty(bountyId);
+                    };
+                    row.Add(goBtn);
+                }
+                card.Add(row);
+            }
+            else
+            {
+                var accBtn = CreateHudButton(en ? "ACCEPT" : "ACEITAR", new Color(0.10f, 0.36f, 0.42f, 0.96f));
+                accBtn.style.height = 22; accBtn.style.fontSize = 9; accBtn.style.marginTop = 4;
+                accBtn.clicked += () =>
+                {
+                    UIInputBlocker.SwallowPointer();
+                    _flightCtrl?.AcceptSpaceBounty(bountyId, out _);
+                    RefreshBountiesDrawer();
+                };
+                card.Add(accBtn);
+            }
+            return card;
         }
 
         private static void UpdateCenterBarLightningFx(

@@ -1,0 +1,507 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.World;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Estação interativa de santuário de lore de habitat planetário.
+    /// Garante compatibilidade integral com <see cref="InteractableVisualGuard"/> (visual 3D válido e footprint menor que 24m).
+    /// </summary>
+    public sealed class HabitatLoreShrineStation : MonoBehaviour, IWorldInteractable
+    {
+        public string ShrineId = string.Empty;
+        public string HabitatId = string.Empty;
+        public string TitlePt = string.Empty;
+        public string TitleEn = string.Empty;
+        public string LoreTextPt = string.Empty;
+        public string LoreTextEn = string.Empty;
+        public string FallbackModelPath = string.Empty;
+        public float SearchRadiusMeters = 4.5f;
+        public bool IsRead;
+
+        public float VisualSearchRadiusMeters => Mathf.Max(0.8f, SearchRadiusMeters);
+
+        public string GetTitle(bool english)
+        {
+            return english && !string.IsNullOrEmpty(TitleEn) ? TitleEn : (TitlePt ?? ShrineId ?? string.Empty);
+        }
+
+        public string GetLoreText(bool english)
+        {
+            return english && !string.IsNullOrEmpty(LoreTextEn) ? LoreTextEn : (LoreTextPt ?? string.Empty);
+        }
+    }
+
+    /// <summary>
+    /// Diretor reutilizável de habitats para cenas de mundo aberto (1000m x 1000m).
+    /// Avalia o habitat ativo a cada 0,25s, registra descobertas únicas com recompensa de XP e Pó de Cristal,
+    /// interpola suavemente a névoa atmosférica, instancia santuários de lore 3D e fornece rótulos ao minimapa.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class PlanetaryHabitatRuntimeDirector : MonoBehaviour, IKharDunHabitatMapSource
+    {
+        public const float PollIntervalSeconds = 0.25f;
+        public const float FogLerpSpeed = 1.8f;
+        public const float MaxShrineFootprintMeters = 12f;
+        public const float TargetShrineHeightMeters = 3.0f;
+
+        private static readonly string[] SafeShrineFallbackPaths =
+        {
+            "Models/KharDun/floor_inscription_tablet",
+            "Models/KharDun/prop_crystal_pedestal",
+            "Models/SpaceProps/space_mothership_checkpoint_pedestal",
+            "Models/SpaceProps/space_sanctum_crystal_pillar"
+        };
+
+        private GameSession _session;
+        private string _planetKey = string.Empty;
+        private IReadOnlyList<PlanetaryHabitatDef> _habitats;
+        private Func<Vector3> _heroPosProvider;
+        private Action<string, float> _toastCallback;
+        private bool _isEnglish;
+        private float _pollTimer;
+        private bool _hasTargetFog;
+        private Color _targetFogColor;
+        private bool _initialized;
+
+        private readonly List<HabitatLoreShrineStation> _shrineStations = new List<HabitatLoreShrineStation>();
+        private readonly List<GameObject> _spawnedShrineObjects = new List<GameObject>();
+        private readonly List<Material> _ownedMaterials = new List<Material>();
+
+        public PlanetaryHabitatDef CurrentHabitat { get; private set; }
+        public float CurrentMoveSpeedMultiplier =>
+            CurrentHabitat != null ? PlanetaryHabitatSystem.GetMoveSpeedMultiplier(CurrentHabitat.EnvironmentEffect) : 1.0f;
+        public bool IsAcidMitigated =>
+            CurrentHabitat != null && PlanetaryHabitatSystem.IsAcidMitigated(CurrentHabitat.EnvironmentEffect);
+        public string CurrentPolarityBonusLabel =>
+            CurrentHabitat != null ? PlanetaryHabitatSystem.GetPolarityBonusLabel(CurrentHabitat.EnvironmentEffect, _isEnglish) : string.Empty;
+        public int DiscoveredCount =>
+            DiscoveryProgress?.DiscoveredHabitatIds != null ? DiscoveryProgress.DiscoveredHabitatIds.Count : 0;
+        public int TotalHabitatCount => _habitats != null ? _habitats.Count : 0;
+        public float DiscoveryFraction => TotalHabitatCount > 0 ? Mathf.Clamp01((float)DiscoveredCount / TotalHabitatCount) : 0f;
+        public HabitatDiscoveryProgress DiscoveryProgress { get; private set; } = new HabitatDiscoveryProgress();
+        public IReadOnlyList<HabitatLoreShrineStation> LoreShrines => _shrineStations;
+        public string PlanetKey => _planetKey;
+
+        public void Initialize(
+            GameSession session,
+            string planetKey,
+            IReadOnlyList<PlanetaryHabitatDef> habitats,
+            IReadOnlyList<HabitatLoreShrineDef> shrines,
+            Func<Vector3> heroPosProvider,
+            Action<string, float> toastCallback,
+            bool isEnglish,
+            Transform shrinesParent = null,
+            Func<float, float, float> sampleGroundY = null)
+        {
+            ClearSpawnedShrines();
+
+            _session = session;
+            _planetKey = planetKey ?? string.Empty;
+            _habitats = habitats;
+            _heroPosProvider = heroPosProvider;
+            _toastCallback = toastCallback;
+            _isEnglish = isEnglish;
+            _pollTimer = PollIntervalSeconds;
+            _hasTargetFog = false;
+            CurrentHabitat = null;
+            DiscoveryProgress = new HabitatDiscoveryProgress();
+            _initialized = true;
+
+            if (shrinesParent != null && shrines != null && shrines.Count > 0)
+            {
+                BuildLoreShrines(shrinesParent, shrines, sampleGroundY);
+            }
+
+            if (_heroPosProvider != null && _habitats != null && _habitats.Count > 0)
+            {
+                EvaluateActiveHabitat(snapFog: true);
+            }
+        }
+
+        private void Update()
+        {
+            if (!_initialized) return;
+
+            float dt = Time.unscaledDeltaTime;
+            if (_hasTargetFog)
+            {
+                float k = 1f - Mathf.Exp(-FogLerpSpeed * Mathf.Max(0f, dt));
+                RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, _targetFogColor, k);
+            }
+
+            _pollTimer -= dt;
+            if (_pollTimer <= 0f)
+            {
+                _pollTimer = PollIntervalSeconds;
+                EvaluateActiveHabitat(snapFog: false);
+            }
+        }
+
+        /// <summary>Executa imediatamente a avaliação de habitat para a posição atual do herói.</summary>
+        public void ForceEvaluateNow(bool snapFog = false)
+        {
+            if (!_initialized) return;
+            _pollTimer = PollIntervalSeconds;
+            EvaluateActiveHabitat(snapFog);
+        }
+
+        /// <summary>Preenche os rótulos de habitat para renderização no mapa expandido [M] (<see cref="IKharDunHabitatMapSource"/>).</summary>
+        public void CollectHabitatLabels(List<HabitatMapLabel> into)
+        {
+            if (into == null || _habitats == null) return;
+            for (int i = 0; i < _habitats.Count; i++)
+            {
+                var h = _habitats[i];
+                if (h == null) continue;
+                bool discovered = DiscoveryProgress != null && DiscoveryProgress.HasDiscovered(h.Id);
+                into.Add(new HabitatMapLabel
+                {
+                    Name = h.GetName(_isEnglish),
+                    WorldX = h.CenterX,
+                    WorldZ = h.CenterZ,
+                    Tint = new Color(h.FogTintRgb.R, h.FogTintRgb.G, h.FogTintRgb.B, 1f),
+                    Discovered = discovered
+                });
+            }
+        }
+
+        /// <summary>Alias direto para coleta de rótulos de habitat no minimapa.</summary>
+        public void GetMinimapHabitatLabels(List<HabitatMapLabel> into) => CollectHabitatLabels(into);
+
+        /// <summary>Alias direto para preenchimento de rótulos de habitat no minimapa.</summary>
+        public void PopulateMinimapHabitatLabels(List<HabitatMapLabel> into) => CollectHabitatLabels(into);
+
+        /// <summary>Encontra o santuário de lore mais próximo dentro de <paramref name="maxDistanceMeters"/>.</summary>
+        public HabitatLoreShrineStation FindNearestShrine(Vector3 worldPos, float maxDistanceMeters = 5.0f)
+        {
+            HabitatLoreShrineStation best = null;
+            float bestDistSq = maxDistanceMeters * maxDistanceMeters;
+            for (int i = 0; i < _shrineStations.Count; i++)
+            {
+                var st = _shrineStations[i];
+                if (st == null || !st.gameObject.activeInHierarchy) continue;
+                float dx = st.transform.position.x - worldPos.x;
+                float dz = st.transform.position.z - worldPos.z;
+                float dSq = dx * dx + dz * dz;
+                if (dSq <= bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    best = st;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Registra a leitura de um santuário de lore e dispara o toast com o texto do marco.</summary>
+        public bool TryReadShrine(HabitatLoreShrineStation station, out bool isFirstRead)
+        {
+            isFirstRead = false;
+            if (station == null) return false;
+            if (DiscoveryProgress == null) DiscoveryProgress = new HabitatDiscoveryProgress();
+
+            DiscoveryProgress.TryMarkShrineRead(station.ShrineId, out isFirstRead);
+            station.IsRead = true;
+
+            string title = station.GetTitle(_isEnglish);
+            string lore = station.GetLoreText(_isEnglish);
+            string msg = string.IsNullOrEmpty(lore) ? $"[{title}]" : $"[{title}] {lore}";
+            _toastCallback?.Invoke(msg, 5.2f);
+            return true;
+        }
+
+        private void EvaluateActiveHabitat(bool snapFog)
+        {
+            if (_heroPosProvider == null || _habitats == null || _habitats.Count == 0) return;
+
+            Vector3 heroPos = _heroPosProvider();
+            PlanetaryHabitatDef next = PlanetaryHabitatSystem.EvaluatePrimaryHabitat(heroPos.x, heroPos.z, _habitats);
+            if (next == null) return;
+
+            bool habitatChanged = CurrentHabitat == null || !string.Equals(CurrentHabitat.Id, next.Id, StringComparison.Ordinal);
+            CurrentHabitat = next;
+
+            _targetFogColor = new Color(next.FogTintRgb.R, next.FogTintRgb.G, next.FogTintRgb.B, 1f);
+            _hasTargetFog = true;
+            if (snapFog)
+                RenderSettings.fogColor = _targetFogColor;
+
+            if (DiscoveryProgress == null) DiscoveryProgress = new HabitatDiscoveryProgress();
+            if (DiscoveryProgress.TryDiscoverHabitat(next.Id, out bool isFirst) && isFirst)
+            {
+                int xp = Mathf.Max(0, next.ExplorerXpReward);
+                int dust = Mathf.Max(0, next.ExplorerDustReward);
+                CreditDiscoveryRewards(xp, dust);
+
+                string name = next.GetName(_isEnglish);
+                string subtitle = next.GetSubtitle(_isEnglish);
+                string toast = _isEnglish
+                    ? $"[HABITAT DISCOVERED] {name} - {subtitle} (+{xp} XP · +{dust} Dust)"
+                    : $"[HABITAT DESCOBERTO] {name} - {subtitle} (+{xp} XP · +{dust} Po)";
+                _toastCallback?.Invoke(toast, 4.5f);
+            }
+            else if (habitatChanged)
+            {
+                // Mantém transição silenciosa de atmosfera sem poluir a tela com toasts repetidos.
+            }
+        }
+
+        private void CreditDiscoveryRewards(int xp, int dust)
+        {
+            if (_session == null) return;
+
+            bool changed = false;
+            if (dust > 0)
+            {
+                _session.CrystalDust += dust;
+                changed = true;
+            }
+
+            if (xp > 0 && _session.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var unit = _session.PlayerSquad[i];
+                    if (unit == null || !unit.IsAlive) continue;
+                    ExperienceSystem.AwardExperience(unit, xp, 0, null);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+                _session.NotifyStateChanged();
+        }
+
+        private void BuildLoreShrines(
+            Transform parent,
+            IReadOnlyList<HabitatLoreShrineDef> shrines,
+            Func<float, float, float> sampleGroundY)
+        {
+            for (int i = 0; i < shrines.Count; i++)
+            {
+                var def = shrines[i];
+                if (def == null) continue;
+
+                float y = sampleGroundY != null ? sampleGroundY(def.PosX, def.PosZ) : 0f;
+                var go = new GameObject($"HabitatLoreShrine_{def.ShrineId}");
+                go.transform.SetParent(parent, false);
+                go.transform.position = new Vector3(def.PosX, y, def.PosZ);
+
+                GameObject visual = InstantiateShrineVisual(go.transform, def.FallbackModelPath, def.ShrineId);
+                NormalizeShrineVisualScaleAndBounds(visual, go.transform.position);
+                EnsureValidMaterials(visual);
+
+                var station = go.AddComponent<HabitatLoreShrineStation>();
+                station.ShrineId = def.ShrineId ?? string.Empty;
+                station.HabitatId = def.HabitatId ?? string.Empty;
+                station.TitlePt = def.TitlePt ?? string.Empty;
+                station.TitleEn = def.TitleEn ?? string.Empty;
+                station.LoreTextPt = def.LoreTextPt ?? string.Empty;
+                station.LoreTextEn = def.LoreTextEn ?? string.Empty;
+                station.FallbackModelPath = def.FallbackModelPath ?? string.Empty;
+                station.SearchRadiusMeters = 4.5f;
+                station.IsRead = DiscoveryProgress != null && DiscoveryProgress.HasReadShrine(def.ShrineId);
+
+                _shrineStations.Add(station);
+                _spawnedShrineObjects.Add(go);
+            }
+        }
+
+        private GameObject InstantiateShrineVisual(Transform parent, string preferredPath, string shrineId)
+        {
+            GameObject prefab = null;
+            if (!string.IsNullOrEmpty(preferredPath))
+                prefab = Resources.Load<GameObject>(preferredPath);
+
+            if (prefab == null)
+            {
+                for (int i = 0; i < SafeShrineFallbackPaths.Length; i++)
+                {
+                    prefab = Resources.Load<GameObject>(SafeShrineFallbackPaths[i]);
+                    if (prefab != null) break;
+                }
+            }
+
+            if (prefab != null)
+            {
+                var inst = Instantiate(prefab, parent, false);
+                inst.name = $"ShrineVisual_{shrineId}";
+                StripUnexpectedRootColliders(inst);
+                return inst;
+            }
+
+            // Fallback procedural seguro para ambientes de teste sem assets carregados.
+            var fallback = new GameObject($"ShrineVisual_{shrineId}");
+            fallback.transform.SetParent(parent, false);
+
+            var mat = CreateSafeShrineMaterial($"MAT_HabitatShrine_{shrineId}", new Color(0.28f, 0.72f, 0.88f, 1f), new Color(0.18f, 0.64f, 0.92f));
+            var basePillar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            basePillar.name = "ShrinePedestal";
+            DestroySafe(basePillar.GetComponent<Collider>());
+            basePillar.transform.SetParent(fallback.transform, false);
+            basePillar.transform.localPosition = new Vector3(0f, 1.1f, 0f);
+            basePillar.transform.localScale = new Vector3(0.9f, 1.1f, 0.9f);
+            basePillar.GetComponent<MeshRenderer>().sharedMaterial = mat;
+
+            var cap = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cap.name = "ShrineBeacon";
+            DestroySafe(cap.GetComponent<Collider>());
+            cap.transform.SetParent(fallback.transform, false);
+            cap.transform.localPosition = new Vector3(0f, 2.55f, 0f);
+            cap.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
+            cap.transform.localScale = new Vector3(0.55f, 0.55f, 0.55f);
+            cap.GetComponent<MeshRenderer>().sharedMaterial = mat;
+
+            return fallback;
+        }
+
+        private static void NormalizeShrineVisualScaleAndBounds(GameObject visual, Vector3 rootWorldPos)
+        {
+            if (visual == null) return;
+            var renderers = visual.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0) return;
+
+            Bounds combined = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+                combined.Encapsulate(renderers[i].bounds);
+
+            float horiz = Mathf.Max(combined.size.x, combined.size.z);
+            float height = combined.size.y;
+            float scale = 1f;
+
+            if (horiz > MaxShrineFootprintMeters && horiz > 0.001f)
+            {
+                scale = MaxShrineFootprintMeters / horiz;
+            }
+            else if (height > 0.001f && height < 1.2f)
+            {
+                float up = TargetShrineHeightMeters / height;
+                if (horiz * up > MaxShrineFootprintMeters)
+                    up = MaxShrineFootprintMeters / Mathf.Max(horiz, 0.001f);
+                scale = up;
+            }
+
+            if (!Mathf.Approximately(scale, 1f))
+                visual.transform.localScale *= scale;
+
+            // Recalcula e assenta a base do santuário exatamente sobre o solo do ponto.
+            renderers = visual.GetComponentsInChildren<Renderer>(true);
+            combined = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+                combined.Encapsulate(renderers[i].bounds);
+
+            float deltaY = rootWorldPos.y - combined.min.y;
+            if (Mathf.Abs(deltaY) > 0.02f && Mathf.Abs(deltaY) < 25f)
+            {
+                Vector3 lp = visual.transform.localPosition;
+                lp.y += deltaY;
+                visual.transform.localPosition = lp;
+            }
+        }
+
+        private void EnsureValidMaterials(GameObject visual)
+        {
+            if (visual == null) return;
+            Material fallbackMat = null;
+            var renderers = visual.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                var mats = r.sharedMaterials;
+                bool needsReplace = mats == null || mats.Length == 0;
+                if (!needsReplace)
+                {
+                    for (int m = 0; m < mats.Length; m++)
+                    {
+                        if (mats[m] == null || InteractableVisualGuard.IsErrorShader(mats[m].shader))
+                        {
+                            needsReplace = true;
+                            break;
+                        }
+                    }
+                }
+                if (!needsReplace) continue;
+
+                if (fallbackMat == null)
+                    fallbackMat = CreateSafeShrineMaterial("MAT_HabitatShrine_Fallback", new Color(0.32f, 0.72f, 0.86f, 1f), new Color(0.14f, 0.56f, 0.82f));
+
+                int count = mats != null && mats.Length > 0 ? mats.Length : 1;
+                var fixedMats = new Material[count];
+                for (int m = 0; m < count; m++)
+                {
+                    fixedMats[m] = (mats != null && m < mats.Length && mats[m] != null && !InteractableVisualGuard.IsErrorShader(mats[m].shader))
+                        ? mats[m]
+                        : fallbackMat;
+                }
+                r.sharedMaterials = fixedMats;
+            }
+        }
+
+        private Material CreateSafeShrineMaterial(string matName, Color baseColor, Color emissionColor)
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit")
+                         ?? Shader.Find("Universal Render Pipeline/Simple Lit")
+                         ?? Shader.Find("Standard")
+                         ?? Shader.Find("Sprites/Default");
+            var mat = shader != null ? new Material(shader) : new Material(Shader.Find("Hidden/Internal-Colored"));
+            mat.name = matName;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseColor);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.25f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.65f);
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", emissionColor);
+            }
+            _ownedMaterials.Add(mat);
+            return mat;
+        }
+
+        private static void StripUnexpectedRootColliders(GameObject go)
+        {
+            if (go == null) return;
+            var cols = go.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] != null)
+                    DestroySafe(cols[i]);
+            }
+        }
+
+        private void ClearSpawnedShrines()
+        {
+            for (int i = 0; i < _spawnedShrineObjects.Count; i++)
+            {
+                if (_spawnedShrineObjects[i] != null)
+                    DestroySafe(_spawnedShrineObjects[i]);
+            }
+            _spawnedShrineObjects.Clear();
+            _shrineStations.Clear();
+
+            for (int i = 0; i < _ownedMaterials.Count; i++)
+            {
+                if (_ownedMaterials[i] != null)
+                    DestroySafe(_ownedMaterials[i]);
+            }
+            _ownedMaterials.Clear();
+        }
+
+        private void OnDestroy()
+        {
+            ClearSpawnedShrines();
+        }
+
+        private static void DestroySafe(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
+        }
+    }
+}

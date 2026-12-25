@@ -71,3 +71,5 @@ export const LEGENDARY_ARCHETYPES = [
   { id: 'gemeos_anomalia', name: 'Gêmeos da Anomalia', base: 'Rapha & Marach — Skyseer & Netherseer', commandSet: 'Tempestades da Anomalia' },
   { id: 'corsario_estelar', name: 'Corsário Estelar', base: 'Balthier — Sky Pirate', commandSet: 'Pirataria Espacial' },
 ];
+
+export * from './story_codex.mjs';

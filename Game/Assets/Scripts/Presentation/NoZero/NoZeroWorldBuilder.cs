@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.NoZero;
 using PlanetDiscover.Core.World;
-using UnityEngine;
 using PlanetDiscover.Presentation.Environment;
+using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace PlanetDiscover.Presentation.NoZero
@@ -23,6 +23,8 @@ namespace PlanetDiscover.Presentation.NoZero
     public sealed class NoZeroBuiltWorld
     {
         public GameObject WorldRoot;
+        public Transform LoreShrinesHost;
+        public OpenWorldTerrainBuildResult TerrainBuild;
         public NoZeroAssetLoadReport AssetReport;
         public EndlessHorizonVistaController HorizonVista;
         public ProceduralFoliageCarpetController FoliageCarpet;
@@ -31,6 +33,7 @@ namespace PlanetDiscover.Presentation.NoZero
         public readonly Dictionary<string, GameObject> ChestRoots = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, CheckpointMonolithVisual> Checkpoints = new Dictionary<string, CheckpointMonolithVisual>(StringComparer.OrdinalIgnoreCase);
         public GameObject PhaseGateVisualRoot;
+        public Vector3 PhaseGateClosedPosition;
         public GameObject PhaseGateEnergyBarrier;
         public GameObject PastCrystalAltarRoot;
         public GameObject RheaNpcRoot;
@@ -44,10 +47,11 @@ namespace PlanetDiscover.Presentation.NoZero
     }
 
     /// <summary>
-    /// Construtor 3D AAA da <b>4ª Fase — Nó-Zero ("Megaestrutura dos Loops")</b> fiel à arte <c>loading_no_zero.jpg</c>:
-    /// megaestrutura cyberpunk-cósmica de obsidiana espelhada, vidro prismático, violeta elétrico e ciano quântico;
-    /// anéis giroscópicos concêntricos colossais no céu noturno, fendas temporais luminosas, passarelas de fibra óptica,
-    /// cúpula de reflexos da Avenida Oeste, servidores quânticos a Leste e a Arena do Pêndulo Temporal ao Norte.
+    /// Construtor 3D AAA da <b>4ª Fase — Nó-Zero (1000m × 1000m · 3 Anéis Giroscópicos Concêntricos Flutuantes)</b>:
+    /// terreno abissal 4×4 via <see cref="OpenWorldTerrainMeshBuilder.BuildChunkedTerrain"/>,
+    /// Anel Externo (<c>R=388..446m, Y=0m</c>), Anel Médio (<c>R=214..266m, Y=+10m</c>),
+    /// Disco Central do Santuário (<c>R=0..72m, Y=+22m</c>), 4 Rampas Crono + 4 Pontes Douradas de Dados,
+    /// anéis giroscópicos celestes colossais, tapete GPU de 1000m e todos os slots plug-and-play de <see cref="NoZeroWorldData"/>.
     /// </summary>
     public sealed class NoZeroWorldBuilder
     {
@@ -60,6 +64,10 @@ namespace PlanetDiscover.Presentation.NoZero
             if (hostParent != null) root.transform.SetParent(hostParent, false);
             result.WorldRoot = root;
 
+            var shrinesHost = new GameObject("NoZero_LoreShrines_3D");
+            shrinesHost.transform.SetParent(root.transform, false);
+            result.LoreShrinesHost = shrinesHost.transform;
+
             ConfigureAtmosphereAndLighting(root.transform);
             result.HorizonVista = EndlessHorizonVistaController.Attach(
                 root.transform,
@@ -67,15 +75,15 @@ namespace PlanetDiscover.Presentation.NoZero
                 Vector3.zero,
                 applySkybox: true,
                 addSkyFillLight: true);
-            BuildObsidianAbyssSubstructure(root.transform);
-            BuildWalkableObsidianDecksAndFiberBridges(root.transform);
+            BuildObsidianAbyssSubstructure(root.transform, result);
+            BuildConcentricRingDecksAndBridges(root.transform);
             BuildTemporalRiftStreamsAndMirrorCanopy(root.transform, result);
             BuildConcentricGyroRingsAndPatrolShips(root.transform, result);
             BuildTemporalLoopPrismParticles(root.transform);
             result.FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 root.transform,
                 GroundCarpetBiome.NoZeroQuantumMoss,
-                new Bounds(Vector3.zero, new Vector3(380f, 28f, 380f)),
+                new Bounds(Vector3.zero, new Vector3(1000f, 68f, 1000f)),
                 (x, z) => NoZeroWorldData.SampleTerrainVisualY(x, z),
                 isExcluded: (x, z) =>
                 {
@@ -83,9 +91,8 @@ namespace PlanetDiscover.Presentation.NoZero
                     NoZeroWorldData.SampleWalkableFloorY(x, z, out bool walkable);
                     return walkable;
                 },
-                maxTotalInstances: 8500);
+                maxTotalInstances: 22000);
 
-            // Popula todos os 78 slots 3D reais / plug-and-play
             var slotsHost = new GameObject("NoZero_DropInAssets_3D");
             slotsHost.transform.SetParent(root.transform, false);
             result.AssetReport = _loader.PopulateSlots(slotsHost.transform, NoZeroWorldData.GetWorldAssetSlots(), addColliders: true);
@@ -98,14 +105,13 @@ namespace PlanetDiscover.Presentation.NoZero
         {
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.05f, 0.04f, 0.13f, 1f);
-            RenderSettings.fogDensity = 0.0022f;
+            RenderSettings.fogColor = new Color(0.06f, 0.06f, 0.17f, 1f);
+            RenderSettings.fogDensity = 0.00125f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.28f, 0.22f, 0.50f, 1f);
             RenderSettings.ambientEquatorColor = new Color(0.14f, 0.30f, 0.48f, 1f);
             RenderSettings.ambientGroundColor = new Color(0.07f, 0.05f, 0.15f, 1f);
 
-            // Luz estelar cósmica ciano-prata iluminando o vidro de obsidiana
             var starGo = new GameObject("NoZero_StarlightDirectional");
             starGo.transform.SetParent(root, false);
             starGo.transform.rotation = Quaternion.Euler(38f, -32f, 0f);
@@ -115,7 +121,6 @@ namespace PlanetDiscover.Presentation.NoZero
             star.intensity = 1.55f;
             star.shadows = LightShadows.Soft;
 
-            // Contraluz neon violeta-magenta emergindo das fendas temporais
             var neonGo = new GameObject("NoZero_VioletRiftBounceLight");
             neonGo.transform.SetParent(root, false);
             neonGo.transform.rotation = Quaternion.Euler(-24f, 148f, 0f);
@@ -125,103 +130,61 @@ namespace PlanetDiscover.Presentation.NoZero
             neon.intensity = 0.72f;
             neon.shadows = LightShadows.None;
 
-            // Pontos de luz marcando a identidade de cada uma das 4 zonas
-            AddPointLight(root, "Light_04a_Plaza11Min", new Vector3(0f, 10f, -138f), new Color(0.42f, 0.76f, 1.00f), 3.2f, 55f);
-            AddPointLight(root, "Light_04b_MirrorAvenue", new Vector3(-134f, 14f, 0f), new Color(0.84f, 0.38f, 1.00f), 3.6f, 64f);
-            AddPointLight(root, "Light_CentralNexus_CyanCore", new Vector3(0f, 11f, 8f), new Color(0.28f, 0.86f, 1.00f), 3.2f, 52f);
-            AddPointLight(root, "Light_CentralNexus_VioletRim", new Vector3(-20f, 9f, -12f), new Color(0.68f, 0.38f, 1.00f), 2.4f, 38f);
+            // Luzes pontuais nos 7 habitats dos anéis giroscópicos
+            AddPointLight(root, "Light_MemoryDock_SW", new Vector3(-300f, 14f, -295f), new Color(0.42f, 0.78f, 1.00f), 3.4f, 110f);
+            AddPointLight(root, "Light_Loop1100_NW", new Vector3(-300f, 14f, 295f), new Color(0.74f, 0.44f, 1.00f), 3.4f, 110f);
+            AddPointLight(root, "Light_HologramGardens_SE", new Vector3(300f, 14f, -295f), new Color(0.86f, 0.40f, 1.00f), 3.4f, 110f);
+            AddPointLight(root, "Light_ServerArchive_NE", new Vector3(300f, 14f, 295f), new Color(0.20f, 0.94f, 1.00f), 3.6f, 115f);
+            AddPointLight(root, "Light_MetronomeAve_W", new Vector3(-240f, 22f, 0f), new Color(0.48f, 0.72f, 1.00f), 3.4f, 110f);
+            AddPointLight(root, "Light_SolenneChamber_E", new Vector3(240f, 22f, 0f), new Color(0.92f, 0.50f, 1.00f), 3.8f, 115f);
+            AddPointLight(root, "Light_CentralSanctuary", new Vector3(0f, 38f, 0f), new Color(0.98f, 0.78f, 0.38f), 4.6f, 125f);
+
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "NoZero_BiomePostVolume", BiomePostPreset.NoZero);
             BiomeVisualPolishUtility.PlaceDecorativeProps(root, "NoZero_CentralTemporalProps", new[]
             {
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Architecture/obelisk_nozero_chrono_pylon", new Vector3(-18f, 1.0f, 18f), 20f, 7.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Architecture/obelisk_nozero_chrono_pylon", new Vector3(18f, 1.0f, 18f), 160f, 7.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(-14f, 1.0f, 6f), 0f, 4.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(14f, 1.0f, 6f), 180f, 4.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(-14f, 1.0f, -12f), 0f, 4.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(14f, 1.0f, -12f), 180f, 4.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_floating_shard_obelisk", new Vector3(-24f, 1.0f, -2f), 45f, 6.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_floating_shard_obelisk", new Vector3(24f, 1.0f, -2f), 225f, 6.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_glass_sculpture_a", new Vector3(-18f, 1.0f, -22f), 30f, 4.6f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_glass_sculpture_b", new Vector3(18f, 1.0f, -22f), 150f, 4.6f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_quantum_node", new Vector3(-15f, 1.0f, 28f), 10f, 3.8f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_quantum_node", new Vector3(15f, 1.0f, 28f), 170f, 3.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Architecture/obelisk_nozero_chrono_pylon", new Vector3(-28f, 22f, 28f), 20f, 7.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Architecture/obelisk_nozero_chrono_pylon", new Vector3(28f, 22f, 28f), 160f, 7.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(-20f, 22f, -14f), 0f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(20f, 22f, -14f), 180f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(-20f, 22f, 14f), 0f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(20f, 22f, 14f), 180f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_floating_shard_obelisk", new Vector3(-34f, 22f, 0f), 45f, 6.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_floating_shard_obelisk", new Vector3(34f, 22f, 0f), 225f, 6.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_glass_sculpture_a", new Vector3(-28f, 22f, -28f), 30f, 4.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_glass_sculpture_b", new Vector3(28f, 22f, -28f), 150f, 4.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_quantum_node", new Vector3(-284f, 0f, -310f), 10f, 3.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_quantum_node", new Vector3(284f, 0f, 284f), 170f, 3.8f),
             }, "NoZero");
-            AddPointLight(root, "Light_04c_ServerBastion", new Vector3(134f, 14f, 4f), new Color(0.18f, 0.94f, 1.00f), 3.4f, 64f);
-            AddPointLight(root, "Light_04d_PendulumArena", new Vector3(0f, 20f, 150f), new Color(0.74f, 0.44f, 1.00f), 4.4f, 78f);
         }
 
-        private void BuildObsidianAbyssSubstructure(Transform root)
+        private void BuildObsidianAbyssSubstructure(Transform root, NoZeroBuiltWorld built)
         {
-            const int res = 96;
-            const float size = NoZeroWorldData.HalfExtentMeters * 2.2f; // 440m
-            const float half = size * 0.5f;
-            float step = size / res;
-
-            var verts = new Vector3[(res + 1) * (res + 1)];
-            var uvs = new Vector2[verts.Length];
-            var cols = new Color[verts.Length];
-            var tris = new int[res * res * 6];
-
-            for (int iz = 0; iz <= res; iz++)
-            {
-                float wz = -half + iz * step;
-                for (int ix = 0; ix <= res; ix++)
+            built.TerrainBuild = OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
+                root,
+                "NoZero_ObsidianAbyss",
+                NoZeroWorldData.HalfExtentMeters * 2f,
+                (wx, wz) => NoZeroWorldData.SampleTerrainVisualY(wx, wz),
+                (wx, wz) =>
                 {
-                    float wx = -half + ix * step;
-                    int idx = iz * (res + 1) + ix;
-                    float y = NoZeroWorldData.SampleTerrainVisualY(wx, wz);
-                    verts[idx] = new Vector3(wx, y, wz);
-                    uvs[idx] = new Vector2(ix * 0.45f, iz * 0.45f);
-                    cols[idx] = NoZeroWorldData.IsTemporalRiftVoid(wx, wz)
-                        ? new Color(0.45f, 0.14f, 0.85f, 1f)
-                        : new Color(0.08f, 0.08f, 0.16f, 1f);
-                }
-            }
-
-            int ti = 0;
-            for (int iz = 0; iz < res; iz++)
-            {
-                for (int ix = 0; ix < res; ix++)
-                {
-                    int a = iz * (res + 1) + ix;
-                    int b = a + 1;
-                    int c = a + (res + 1);
-                    int d = c + 1;
-                    tris[ti++] = a; tris[ti++] = c; tris[ti++] = b;
-                    tris[ti++] = b; tris[ti++] = c; tris[ti++] = d;
-                }
-            }
-
-            var mesh = new Mesh { name = "NoZero_ObsidianAbyssMesh" };
-            mesh.indexFormat = IndexFormat.UInt32;
-            mesh.vertices = verts;
-            mesh.uv = uvs;
-            mesh.colors = cols;
-            mesh.triangles = tris;
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-
-            var go = new GameObject("NoZero_ObsidianAbyssTerrain");
-            go.transform.SetParent(root, false);
-            var mf = go.AddComponent<MeshFilter>();
-            mf.sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            var terrainMat = _loader.GetOrCreateCyberMaterial(
-                "ObsidianBedrock",
-                new Color(0.11f, 0.10f, 0.22f, 1f),
-                0.55f, 0.62f,
-                new Color(0.16f, 0.08f, 0.34f) * 0.4f,
-                "Textures/PBR/ground_pbr_03_crystal_vein_bedrock");
-            if (terrainMat.HasProperty("_BaseMap"))
-                terrainMat.SetTextureScale("_BaseMap", new Vector2(24f, 24f));
-            mr.sharedMaterial = terrainMat;
-            mr.receiveShadows = true;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
+                    if (NoZeroWorldData.IsOpticFiberTrench(wx, wz))
+                        return new Color(0.22f, 0.72f, 0.98f, 1f);
+                    if (NoZeroWorldData.IsTemporalRiftVoid(wx, wz))
+                        return new Color(0.32f, 0.10f, 0.62f, 1f);
+                    return new Color(0.08f, 0.08f, 0.18f, 1f);
+                },
+                uvMetersPerTile: 16f,
+                albedoTexPath: "Textures/PBR/ground_pbr_03_crystal_vein_bedrock",
+                metallic: 0.50f,
+                smoothness: 0.60f,
+                tint: new Color(0.68f, 0.66f, 0.92f, 1f),
+                chunksPerSide: 4,
+                quadsPerChunk: 48,
+                addMeshColliders: false);
         }
 
-        private void BuildWalkableObsidianDecksAndFiberBridges(Transform root)
+        private void BuildConcentricRingDecksAndBridges(Transform root)
         {
-            var decksHost = new GameObject("NoZero_ObsidianDecksAndFiberBridges");
+            var decksHost = new GameObject("NoZero_GyroscopeRingsAndBridges");
             decksHost.transform.SetParent(root, false);
 
             var obsidianDeckMat = _loader.GetOrCreateCyberMaterial(
@@ -240,35 +203,45 @@ namespace PlanetDiscover.Presentation.NoZero
                 new Color(0.76f, 0.30f, 1.00f, 1f),
                 0.40f, 0.90f,
                 new Color(0.74f, 0.28f, 1.00f) * 1.75f);
+            var goldBridgeMat = _loader.GetOrCreateCyberMaterial(
+                "GoldenDataBridge",
+                new Color(0.95f, 0.76f, 0.30f, 1f),
+                0.78f, 0.82f,
+                new Color(0.92f, 0.68f, 0.20f) * 0.85f,
+                "Textures/PBR/ground_pbr_01_sovereign_plaza");
 
-            // 04a Praça dos 11 Minutos (Y = 0.0m)
-            CreateDeckPlate(decksHost.transform, "Deck_04a_Plaza11Min", new Vector3(0f, -0.5f, -132.5f), new Vector3(96f, 1.0f, 105f), obsidianDeckMat, violetTrimMat);
+            // 1. Anel Externo 360° (R = 388..446m, Y = 0m)
+            CreateRingDeck(decksHost.transform, "OuterRing_Deck",
+                NoZeroWorldData.OuterRingInnerRadius, NoZeroWorldData.OuterRingOuterRadius,
+                NoZeroWorldData.OuterRingY, 1.4f, 72, obsidianDeckMat, violetTrimMat);
 
-            // 3 Passarelas de Fibra Óptica sobre a Fenda Temporal Sul (Y = 0.0 -> 1.0m)
-            CreateRampDeck(decksHost.transform, "Bridge_SouthRift_Center", new Vector3(0f, 0f, -82f), new Vector3(0f, 1.0f, -50f), 32f, obsidianDeckMat, cyanRailMat);
-            CreateRampDeck(decksHost.transform, "Bridge_SouthRift_West", new Vector3(-35f, 0f, -82f), new Vector3(-35f, 1.0f, -50f), 14f, obsidianDeckMat, violetTrimMat);
-            CreateRampDeck(decksHost.transform, "Bridge_SouthRift_East", new Vector3(35f, 0f, -82f), new Vector3(35f, 1.0f, -50f), 14f, obsidianDeckMat, violetTrimMat);
+            // 2. Anel Médio 360° (R = 214..266m, Y = +10m)
+            CreateRingDeck(decksHost.transform, "MiddleRing_Deck",
+                NoZeroWorldData.MiddleRingInnerRadius, NoZeroWorldData.MiddleRingOuterRadius,
+                NoZeroWorldData.MiddleRingY, 1.4f, 64, obsidianDeckMat, cyanRailMat);
 
-            // Anel Nexus Central dos Loops (Y = 1.0m)
-            CreateDeckPlate(decksHost.transform, "Deck_CentralNexusLoop", new Vector3(0f, 0.5f, -2f), new Vector3(104f, 1.0f, 100f), obsidianDeckMat, cyanRailMat);
+            // 3. Disco Central do Santuário (R = 0..72m, Y = +22m)
+            CreateCylinderDeck(decksHost.transform, "CentralSanctuary_Disc",
+                new Vector3(0f, NoZeroWorldData.CentralDiscY - 0.7f, 0f),
+                NoZeroWorldData.CentralDiscRadius, 1.4f, obsidianDeckMat, goldBridgeMat);
 
-            // 04b Passarela Oeste + Avenida dos Reflexos + Rotunda Espelhada (Y = 1.6m)
-            CreateRampDeck(decksHost.transform, "Bridge_04b_MirrorWalkway", new Vector3(-48f, 1.0f, 0f), new Vector3(-98f, 1.6f, 0f), 44f, obsidianDeckMat, violetTrimMat);
-            CreateDeckPlate(decksHost.transform, "Deck_04b_MirrorAvenue", new Vector3(-135.5f, 1.1f, 0f), new Vector3(79f, 1.0f, 116f), obsidianDeckMat, violetTrimMat);
-            CreateCylinderDeck(decksHost.transform, "Deck_04b_ReflectionRotunda", new Vector3(-134f, 1.05f, 0f), 44f, 1.1f, obsidianDeckMat, violetTrimMat);
+            // 4. Quatro Rampas Crono (Anel Externo -> Médio, N/S/L/O, Y = 0m -> +10m)
+            float rOut = NoZeroWorldData.OuterRingInnerRadius + 6f;
+            float rMidOut = NoZeroWorldData.MiddleRingOuterRadius - 6f;
+            float rampW = NoZeroWorldData.RampHalfWidth * 2f;
+            CreateRampDeck(decksHost.transform, "ChronoRamp_N", new Vector3(0f, 0f, rOut), new Vector3(0f, 10f, rMidOut), rampW, obsidianDeckMat, cyanRailMat);
+            CreateRampDeck(decksHost.transform, "ChronoRamp_S", new Vector3(0f, 0f, -rOut), new Vector3(0f, 10f, -rMidOut), rampW, obsidianDeckMat, cyanRailMat);
+            CreateRampDeck(decksHost.transform, "ChronoRamp_E", new Vector3(rOut, 0f, 0f), new Vector3(rMidOut, 10f, 0f), rampW, obsidianDeckMat, cyanRailMat);
+            CreateRampDeck(decksHost.transform, "ChronoRamp_W", new Vector3(-rOut, 0f, 0f), new Vector3(-rMidOut, 10f, 0f), rampW, obsidianDeckMat, cyanRailMat);
 
-            // 04c Passarela Quântica Leste + Retorno NE + Bastilha dos Servidores (Y = 2.4m)
-            CreateRampDeck(decksHost.transform, "Bridge_04c_ServerConduit", new Vector3(48f, 1.0f, 0f), new Vector3(98f, 2.4f, 0f), 48f, obsidianDeckMat, cyanRailMat);
-            CreateRampDeck(decksHost.transform, "Bridge_04c_NorthFiberLoop", new Vector3(48f, 1.0f, 39f), new Vector3(98f, 2.4f, 39f), 14f, obsidianDeckMat, cyanRailMat);
-            CreateDeckPlate(decksHost.transform, "Deck_04c_ServerBastion", new Vector3(134.5f, 1.9f, 2f), new Vector3(81f, 1.0f, 120f), obsidianDeckMat, cyanRailMat);
-
-            // 04d Viaduto do Cronômetro + Antecâmara + Rampa do Pêndulo + Arena do Pêndulo Temporal (Y = 3.2 -> 4.2m)
-            CreateRampDeck(decksHost.transform, "Bridge_04d_ChronosViaduct", new Vector3(0f, 1.0f, 46f), new Vector3(0f, 3.2f, 78f), 36f, obsidianDeckMat, violetTrimMat);
-            CreateDeckPlate(decksHost.transform, "Deck_04d_MetronomeAntechamber", new Vector3(0f, 2.7f, 89f), new Vector3(100f, 1.0f, 38f), obsidianDeckMat, violetTrimMat);
-            CreateRampDeck(decksHost.transform, "Bridge_04d_PendulumRamp", new Vector3(0f, 3.2f, 106f), new Vector3(0f, 4.2f, 118f), 40f, obsidianDeckMat, cyanRailMat);
-            CreateCylinderDeck(decksHost.transform, "Deck_04d_TemporalPendulumArena",
-                new Vector3(NoZeroWorldData.ArenaCenterX, 3.6f, NoZeroWorldData.ArenaCenterZ),
-                NoZeroWorldData.ArenaRadius, 1.2f, obsidianDeckMat, violetTrimMat);
+            // 5. Quatro Pontes Douradas de Dados (Anel Médio -> Disco Central, N/S/L/O, Y = +10m -> +22m)
+            float rMidIn = NoZeroWorldData.MiddleRingInnerRadius + 6f;
+            float rDisc = NoZeroWorldData.CentralDiscRadius - 4f;
+            float bridgeW = NoZeroWorldData.BridgeHalfWidth * 2f;
+            CreateRampDeck(decksHost.transform, "GoldenBridge_N", new Vector3(0f, 10f, rMidIn), new Vector3(0f, 22f, rDisc), bridgeW, goldBridgeMat, cyanRailMat);
+            CreateRampDeck(decksHost.transform, "GoldenBridge_S", new Vector3(0f, 10f, -rMidIn), new Vector3(0f, 22f, -rDisc), bridgeW, goldBridgeMat, cyanRailMat);
+            CreateRampDeck(decksHost.transform, "GoldenBridge_E", new Vector3(rMidIn, 10f, 0f), new Vector3(rDisc, 22f, 0f), bridgeW, goldBridgeMat, cyanRailMat);
+            CreateRampDeck(decksHost.transform, "GoldenBridge_W", new Vector3(-rMidIn, 10f, 0f), new Vector3(-rDisc, 22f, 0f), bridgeW, goldBridgeMat, cyanRailMat);
         }
 
         private void BuildTemporalRiftStreamsAndMirrorCanopy(Transform root, NoZeroBuiltWorld built)
@@ -291,33 +264,25 @@ namespace PlanetDiscover.Presentation.NoZero
             built.PulsingEnergyMaterials.Add(violetStreamMat);
             built.PulsingEnergyMaterials.Add(cyanStreamMat);
 
-            // Rios de energia temporal nas Fendas Sul, Norte e ao redor da Arena do Pêndulo
-            CreateEnergyPlane(riftHost.transform, "TemporalRift_01_South", new Vector3(0f, -6.2f, -66f), new Vector3(360f, 0.35f, 34f), violetStreamMat);
-            CreateEnergyPlane(riftHost.transform, "TemporalRift_02_North", new Vector3(0f, -6.0f, 59f), new Vector3(320f, 0.35f, 28f), cyanStreamMat);
-            CreateEnergyPlane(riftHost.transform, "TemporalRift_03_PendulumVoid", new Vector3(0f, -5.8f, 152f), new Vector3(240f, 0.35f, 136f), violetStreamMat);
+            // Anéis luminosos flutuando no abismo entre os decks
+            CreateEnergyRing(riftHost.transform, "AbyssFiberRing_Inner", 142f, -8.5f, 10f, 48, cyanStreamMat);
+            CreateEnergyRing(riftHost.transform, "AbyssFiberRing_Outer", 326f, -11.5f, 12f, 56, violetStreamMat);
 
-            // Canais de Fibra Óptica Luminosa flanqueando 04b (Oeste) e 04c (Leste)
-            CreateEnergyPlane(riftHost.transform, "FiberChannel_WestS", new Vector3(-115f, -3.2f, -68f), new Vector3(122f, 0.3f, 16f), violetStreamMat);
-            CreateEnergyPlane(riftHost.transform, "FiberChannel_WestN", new Vector3(-115f, -3.2f, 68f), new Vector3(122f, 0.3f, 16f), cyanStreamMat);
-            CreateEnergyPlane(riftHost.transform, "FiberChannel_EastS", new Vector3(115f, -3.2f, -68f), new Vector3(122f, 0.3f, 16f), cyanStreamMat);
-            CreateEnergyPlane(riftHost.transform, "FiberChannel_EastN", new Vector3(115f, -3.2f, 72f), new Vector3(122f, 0.3f, 16f), violetStreamMat);
+            // Feixes horizontais cruzando os 4 eixos cardeais acima das pontes
+            CreateEnergyBeam(riftHost.transform, "OpticRibbon_NorthSouth", new Vector3(0f, 42f, 0f), new Vector3(1.1f, 1.1f, 880f), 0f, violetStreamMat);
+            CreateEnergyBeam(riftHost.transform, "OpticRibbon_EastWest", new Vector3(0f, 42f, 0f), new Vector3(880f, 1.1f, 1.1f), 0f, cyanStreamMat);
 
-            // Feixes horizontais de fibra óptica cruzando a megaestrutura (fiel à loading_no_zero.jpg!)
-            CreateEnergyBeam(riftHost.transform, "OpticRibbon_WestToCenter", new Vector3(-92f, 18f, 0f), new Vector3(180f, 0.65f, 0.65f), 0f, violetStreamMat);
-            CreateEnergyBeam(riftHost.transform, "OpticRibbon_EastToCenter", new Vector3(92f, 20f, 4f), new Vector3(180f, 0.65f, 0.65f), 0f, cyanStreamMat);
-            CreateEnergyBeam(riftHost.transform, "OpticRibbon_SouthToNorth", new Vector3(0f, 24f, 10f), new Vector3(0.75f, 0.75f, 340f), 0f, violetStreamMat);
-
-            // Cúpula prismática translúcida coroando a Rotunda da Avenida dos Reflexos (Solenne)
+            // Cúpula prismática translúcida sobre a Câmara da Violinista Solenne (Anel Médio Leste)
             var domeGo = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Sphere);
-            domeGo.name = "Vfx_MirrorAvenuePrismCanopy";
+            domeGo.name = "Vfx_SolennePrismCanopy";
             DestroySafe(domeGo.GetComponent<Collider>());
             domeGo.transform.SetParent(riftHost.transform, false);
-            domeGo.transform.position = new Vector3(-134f, 1.6f, 0f);
-            domeGo.transform.localScale = new Vector3(84f, 48f, 84f);
+            domeGo.transform.position = new Vector3(240f, 10f, 0f);
+            domeGo.transform.localScale = new Vector3(92f, 54f, 92f);
             var mr = domeGo.GetComponent<MeshRenderer>();
             var sh = Resources.Load<Shader>("Shaders/Environment/PD_PlanetAtmosphere")
                   ?? Shader.Find("Universal Render Pipeline/Unlit");
-            var smat = new Material(sh) { name = "MAT_NoZero_MirrorCanopy" };
+            var smat = new Material(sh) { name = "MAT_NoZero_SolenneCanopy" };
             if (smat.HasProperty("_AtmosphereColor")) smat.SetColor("_AtmosphereColor", new Color(0.74f, 0.36f, 1.00f, 0.42f));
             if (smat.HasProperty("_FresnelPower")) smat.SetFloat("_FresnelPower", 2.9f);
             if (smat.HasProperty("_Intensity")) smat.SetFloat("_Intensity", 0.82f);
@@ -330,7 +295,6 @@ namespace PlanetDiscover.Presentation.NoZero
 
         private void BuildConcentricGyroRingsAndPatrolShips(Transform root, NoZeroBuiltWorld built)
         {
-            // Anéis Giroscópicos Concêntricos Colossais em violeta-elétrico & obsidiana (assinatura de loading_no_zero.jpg!)
             var skyHost = new GameObject("NoZero_ConcentricGyroRingsAndShips");
             skyHost.transform.SetParent(root, false);
 
@@ -347,58 +311,51 @@ namespace PlanetDiscover.Presentation.NoZero
                 new Color(0.18f, 0.86f, 1.00f) * 0.85f,
                 "Textures/PBR/mat_titanium_hull");
 
-            // 3 Anéis Horizontais Concêntricos acima da megaestrutura + 1 Grande Anel Vertical Metrônomo ao Norte
-            var ringA = CreateGyroRing(skyHost.transform, "GyroRing_Inner", new Vector3(0f, 128f, 40f), 148f, 10f, 6f, Quaternion.Euler(14f, 0f, -11f), cyanRingMat);
-            var ringB = CreateGyroRing(skyHost.transform, "GyroRing_Middle", new Vector3(0f, 146f, 52f), 205f, 13f, 8f, Quaternion.Euler(-16f, 18f, 13f), obsidianRingMat);
-            var ringC = CreateGyroRing(skyHost.transform, "GyroRing_Outer", new Vector3(0f, 168f, 68f), 268f, 16f, 9f, Quaternion.Euler(11f, -14f, -8f), obsidianRingMat);
-            var ringVertical = CreateGyroRing(skyHost.transform, "GyroRing_MetronomeVertical", new Vector3(0f, 118f, 185f), 112f, 11f, 7f, Quaternion.Euler(86f, 0f, 0f), obsidianRingMat);
-            built.ConcentricGyroRings.Add(ringA);
-            built.ConcentricGyroRings.Add(ringB);
-            built.ConcentricGyroRings.Add(ringC);
-            built.ConcentricGyroRings.Add(ringVertical);
+            built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_Inner", new Vector3(0f, 185f, 0f), 260f, 14f, 9f, Quaternion.Euler(14f, 0f, -11f), cyanRingMat));
+            built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_Middle", new Vector3(0f, 225f, 0f), 410f, 18f, 11f, Quaternion.Euler(-16f, 18f, 13f), obsidianRingMat));
+            built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_Outer", new Vector3(0f, 275f, 0f), 560f, 22f, 13f, Quaternion.Euler(11f, -14f, -8f), obsidianRingMat));
+            built.ConcentricGyroRings.Add(CreateGyroRing(skyHost.transform, "GyroRing_MetronomeVertical", new Vector3(0f, 195f, 440f), 175f, 14f, 9f, Quaternion.Euler(86f, 0f, 0f), obsidianRingMat));
 
-            // Fragmentos prismáticos flutuantes suspensos ao redor dos anéis (efeito gravidade zero)
             var shardMat = _loader.GetOrCreateCyberMaterial(
                 "FloatingGlassShard",
                 new Color(0.55f, 0.82f, 1.00f, 1f),
                 0.35f, 0.95f,
                 new Color(0.32f, 0.74f, 1.00f) * 0.85f,
                 "Textures/PBR/mat_crystal_energy");
-            for (int i = 0; i < 16; i++)
+            for (int i = 0; i < 20; i++)
             {
-                float ang = (i / 16f) * Mathf.PI * 2f;
-                float rad = 110f + (i % 4) * 28f;
-                float h = 24f + (i % 5) * 14f;
+                float ang = (i / 20f) * Mathf.PI * 2f;
+                float rad = 140f + (i % 4) * 95f;
+                float h = 38f + (i % 5) * 18f;
                 var shard = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
                 shard.name = $"FloatingGlassShard_{i + 1:00}";
                 DestroySafe(shard.GetComponent<Collider>());
                 shard.transform.SetParent(skyHost.transform, false);
-                Vector3 basePos = new Vector3(Mathf.Cos(ang) * rad, h, 10f + Mathf.Sin(ang) * rad);
+                Vector3 basePos = new Vector3(Mathf.Cos(ang) * rad, h, Mathf.Sin(ang) * rad);
                 shard.transform.position = basePos;
                 shard.transform.rotation = Quaternion.Euler(18f * (i % 3), ang * Mathf.Rad2Deg, 22f * ((i + 1) % 3));
-                shard.transform.localScale = new Vector3(2.4f + (i % 3), 12f + (i % 4) * 4.5f, 1.8f + (i % 2));
+                shard.transform.localScale = new Vector3(3.0f + (i % 3), 14f + (i % 4) * 5.0f, 2.2f + (i % 2));
                 var mr = shard.GetComponent<MeshRenderer>();
                 mr.sharedMaterial = shardMat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 built.FloatingCrystalShards.Add((shard.transform, basePos, i * 0.65f, 2.2f + (i % 3) * 0.9f));
             }
 
-            // Fragatas & patrulheiros cruzando os anéis giroscópicos no céu noturno
             var shipPrefab = Resources.Load<GameObject>("Models/AureaNexo/Ships/ship_imperial_merchant_frigate")
                           ?? Resources.Load<GameObject>("Models/AureaNexo/Ships/ship_imperial_cargo_freighter");
             if (shipPrefab != null)
             {
-                for (int i = 0; i < 6; i++)
+                for (int i = 0; i < 8; i++)
                 {
                     var ship = UnityEngine.Object.Instantiate(shipPrefab, skyHost.transform);
                     ship.name = $"NoZero_SkyPatrol_{i + 1:00}";
                     foreach (var c in ship.GetComponentsInChildren<Collider>(true)) DestroySafe(c);
-                    ship.transform.localScale = Vector3.one * (i % 2 == 0 ? 1.5f : 1.05f);
-                    float ang = (i / 6f) * Mathf.PI * 2f;
-                    float rad = 108f + (i % 3) * 34f;
-                    float h = 52f + (i % 3) * 16f;
-                    float spd = (i % 2 == 0 ? 1f : -1f) * (0.09f + (i % 3) * 0.025f);
-                    ship.transform.position = new Vector3(Mathf.Cos(ang) * rad, h, 20f + Mathf.Sin(ang) * rad);
+                    ship.transform.localScale = Vector3.one * (i % 2 == 0 ? 1.8f : 1.25f);
+                    float ang = (i / 8f) * Mathf.PI * 2f;
+                    float rad = 180f + (i % 3) * 115f;
+                    float h = 76f + (i % 3) * 22f;
+                    float spd = (i % 2 == 0 ? 1f : -1f) * (0.06f + (i % 3) * 0.02f);
+                    ship.transform.position = new Vector3(Mathf.Cos(ang) * rad, h, Mathf.Sin(ang) * rad);
                     built.SkyPatrolShips.Add((ship.transform, ang, rad, h, spd));
                 }
             }
@@ -408,26 +365,26 @@ namespace PlanetDiscover.Presentation.NoZero
         {
             var go = new GameObject("Vfx_NoZero_TemporalLoopPrisms");
             go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(0f, 3f, 0f);
+            go.transform.position = new Vector3(0f, 12f, 0f);
             var ps = go.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
             main.playOnAwake = true;
             main.startLifetime = new ParticleSystem.MinMaxCurve(5.0f, 9.5f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.2f, 3.6f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.16f, 0.44f);
-            main.maxParticles = 340;
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 3.8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.54f);
+            main.maxParticles = 420;
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.24f, 0.94f, 1.00f, 0.92f),
                 new Color(0.82f, 0.34f, 1.00f, 0.88f));
             var emission = ps.emission;
-            emission.rateOverTime = 44f;
+            emission.rateOverTime = 56f;
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(360f, 26f, 360f);
+            shape.scale = new Vector3(960f, 44f, 960f);
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
-            vel.y = new ParticleSystem.MinMaxCurve(1.0f, 2.4f);
+            vel.y = new ParticleSystem.MinMaxCurve(1.0f, 2.5f);
 
             var ren = go.GetComponent<ParticleSystemRenderer>();
             if (ren != null)
@@ -491,18 +448,33 @@ namespace PlanetDiscover.Presentation.NoZero
                     case NoZeroInteractKind.MetronomePhaseGate:
                     {
                         built.PhaseGateVisualRoot = pop.RootObject;
-                        // Cortina de Fase violeta bloqueando a passagem até abrir a Barreira do Metrônomo
-                        var barrier = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
-                        barrier.name = "MetronomePhaseGate_EnergyCurtain";
-                        barrier.transform.SetParent(pop.RootObject.transform, false);
-                        barrier.transform.localPosition = new Vector3(0f, 4.6f, 0f);
-                        barrier.transform.localScale = new Vector3(32f, 9.2f, 1.1f);
-                        var bmr = barrier.GetComponent<MeshRenderer>();
-                        bmr.sharedMaterial = BiomeVisualPolishUtility.CreateTranslucentEnergyBarrierMaterial(
+                        built.PhaseGateClosedPosition = pop.RootObject.transform.position;
+                        // Cortina energética circular em torno de todo o Disco Central (R = 72.5m)
+                        var barrierRoot = new GameObject("MetronomePhaseGate_EnergyRing");
+                        barrierRoot.transform.SetParent(built.WorldRoot.transform, false);
+                        barrierRoot.transform.position = new Vector3(0f, NoZeroWorldData.CentralDiscY + 4.8f, 0f);
+                        var barrierMat = BiomeVisualPolishUtility.CreateTranslucentEnergyBarrierMaterial(
                             "MAT_NoZero_PhaseGateLock",
                             new Color(0.46f, 0.24f, 0.92f, 0.24f),
                             new Color(0.44f, 0.68f, 1.00f) * 1.05f);
-                        built.PhaseGateEnergyBarrier = barrier;
+                        const int segs = 32;
+                        float r = NoZeroWorldData.CentralDiscRadius + 0.5f;
+                        float segLen = (2f * Mathf.PI * r / segs) * 1.06f;
+                        for (int s = 0; s < segs; s++)
+                        {
+                            float ang = (s / (float)segs) * Mathf.PI * 2f;
+                            var p = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                            p.name = $"BarrierSeg_{s:00}";
+                            DestroySafe(p.GetComponent<Collider>());
+                            p.transform.SetParent(barrierRoot.transform, false);
+                            p.transform.localPosition = new Vector3(Mathf.Cos(ang) * r, 0f, Mathf.Sin(ang) * r);
+                            p.transform.localRotation = Quaternion.Euler(0f, -ang * Mathf.Rad2Deg, 0f);
+                            p.transform.localScale = new Vector3(0.8f, 9.6f, segLen);
+                            var bmr = p.GetComponent<MeshRenderer>();
+                            bmr.sharedMaterial = barrierMat;
+                            bmr.shadowCastingMode = ShadowCastingMode.Off;
+                        }
+                        built.PhaseGateEnergyBarrier = barrierRoot;
                         break;
                     }
 
@@ -530,23 +502,66 @@ namespace PlanetDiscover.Presentation.NoZero
             }
         }
 
-        private static void CreateDeckPlate(Transform parent, string name, Vector3 center, Vector3 size, Material deckMat, Material neonTrimMat)
+        private static void CreateRingDeck(Transform parent, string name, float innerR, float outerR, float topY, float thickness, int segments, Material deckMat, Material trimMat)
         {
-            var plate = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
-            plate.name = name;
-            plate.transform.SetParent(parent, false);
-            plate.transform.position = center;
-            plate.transform.localScale = size;
-            plate.GetComponent<MeshRenderer>().sharedMaterial = deckMat;
-            plate.GetComponent<MeshRenderer>().receiveShadows = true;
+            var ringRoot = new GameObject(name);
+            ringRoot.transform.SetParent(parent, false);
+            float midR = (innerR + outerR) * 0.5f;
+            float width = outerR - innerR;
+            float segArc = (2f * Mathf.PI * midR / segments) * 1.14f;
 
-            var trim = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
-            trim.name = name + "_NeonTrim";
-            DestroySafe(trim.GetComponent<Collider>());
-            trim.transform.SetParent(parent, false);
-            trim.transform.position = center + new Vector3(0f, size.y * 0.5f + 0.04f, size.z * 0.5f - 0.35f);
-            trim.transform.localScale = new Vector3(size.x, 0.08f, 0.65f);
-            trim.GetComponent<MeshRenderer>().sharedMaterial = neonTrimMat;
+            for (int i = 0; i < segments; i++)
+            {
+                float ang = (i / (float)segments) * Mathf.PI * 2f;
+                Vector3 pos = new Vector3(Mathf.Cos(ang) * midR, topY - thickness * 0.5f, Mathf.Sin(ang) * midR);
+                Quaternion rot = Quaternion.Euler(0f, -ang * Mathf.Rad2Deg, 0f);
+
+                var seg = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                seg.name = $"Seg_{i:00}";
+                seg.transform.SetParent(ringRoot.transform, false);
+                seg.transform.SetPositionAndRotation(pos, rot);
+                seg.transform.localScale = new Vector3(width, thickness, segArc);
+                var mr = seg.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = deckMat;
+                mr.receiveShadows = true;
+
+                // Filetes neon nas bordas interna e externa
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    var rim = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                    rim.name = $"Rim_{(side < 0 ? "In" : "Out")}_{i:00}";
+                    DestroySafe(rim.GetComponent<Collider>());
+                    rim.transform.SetParent(seg.transform, false);
+                    rim.transform.localPosition = new Vector3(side * 0.49f, 0.54f, 0f);
+                    rim.transform.localScale = new Vector3(0.025f, 0.12f, 1.0f);
+                    var rmr = rim.GetComponent<MeshRenderer>();
+                    rmr.sharedMaterial = trimMat;
+                    rmr.shadowCastingMode = ShadowCastingMode.Off;
+                }
+            }
+        }
+
+        private static void CreateEnergyRing(Transform parent, string name, float radius, float y, float width, int segments, Material mat)
+        {
+            var ringRoot = new GameObject(name);
+            ringRoot.transform.SetParent(parent, false);
+            ringRoot.transform.position = new Vector3(0f, y, 0f);
+            float segLen = (2f * Mathf.PI * radius / segments) * 1.08f;
+            for (int i = 0; i < segments; i++)
+            {
+                float ang = (i / (float)segments) * Mathf.PI * 2f;
+                var seg = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
+                seg.name = $"Seg_{i:00}";
+                DestroySafe(seg.GetComponent<Collider>());
+                seg.transform.SetParent(ringRoot.transform, false);
+                seg.transform.localPosition = new Vector3(Mathf.Cos(ang) * radius, 0f, Mathf.Sin(ang) * radius);
+                seg.transform.localRotation = Quaternion.Euler(0f, -ang * Mathf.Rad2Deg, 0f);
+                seg.transform.localScale = new Vector3(width, 0.4f, segLen);
+                var mr = seg.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
         }
 
         private static void CreateCylinderDeck(Transform parent, string name, Vector3 center, float radius, float height, Material deckMat, Material neonRimMat)
@@ -580,7 +595,7 @@ namespace PlanetDiscover.Presentation.NoZero
             deck.name = name;
             deck.transform.SetParent(parent, false);
             deck.transform.SetPositionAndRotation(mid, rot);
-            deck.transform.localScale = new Vector3(width, 1.0f, len + 1.5f);
+            deck.transform.localScale = new Vector3(width, 1.0f, len + 2.5f);
             deck.GetComponent<MeshRenderer>().sharedMaterial = deckMat;
 
             for (int side = -1; side <= 1; side += 2)
@@ -593,20 +608,6 @@ namespace PlanetDiscover.Presentation.NoZero
                 rail.transform.localScale = new Vector3(0.025f, 0.95f, 1.0f);
                 rail.GetComponent<MeshRenderer>().sharedMaterial = railMat;
             }
-        }
-
-        private static void CreateEnergyPlane(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)
-        {
-            var go = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
-            go.name = name;
-            DestroySafe(go.GetComponent<Collider>());
-            go.transform.SetParent(parent, false);
-            go.transform.position = pos;
-            go.transform.localScale = scale;
-            var mr = go.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
         }
 
         private static void CreateEnergyBeam(Transform parent, string name, Vector3 pos, Vector3 scale, float yaw, Material mat)

@@ -343,33 +343,7 @@ namespace PlanetDiscover.Presentation.UI
                 return entry;
             }
 
-            // Passo 6 -> Passo 7: 2º Cristal do Destino obtido -> Missão Terra Nova (Batalha de Esquadrão)
-            if (chapter02Completed && session.Journey != null && session.Journey.TerraNovaMissionUnlocked
-                && !session.Journey.FirstPlanetConquered)
-            {
-                entry.SourceId = "terra_nova_squad_mission";
-                entry.CategoryTag = "HISTÓRIA · TERRA NOVA";
-                entry.Title = "Terra Nova: Batalha de Esquadrão";
-                entry.Current = 0;
-                entry.Required = 1;
-                entry.Objective = "2o Cristal obtido! Terra Nova está no Atlas Estelar — ou decole da Nave-Mãe para o Ato III do Cosmos!";
-                return entry;
-            }
-            if (!chapter02Completed && !string.IsNullOrWhiteSpace(session.VaelMoraProgressSerialized))
-            {
-                var vm = VaelMoraProgress.FromSaveString(session.VaelMoraProgressSerialized);
-                if (vm != null && !vm.Chapter02Completed && !vm.VaelDefeated)
-                {
-                    entry.SourceId = "chapter02_vaelmora";
-                    entry.CategoryTag = "HISTÓRIA · CAP. II";
-                    entry.Title = "Vael-Mora: O Portão de Luz";
-                    entry.Current = vm.KeysOwned;
-                    entry.Required = 3;
-                    entry.Objective = vm.GetChronologicalObjectiveSummaryPt();
-                    return entry;
-                }
-            }
-
+            // Passo 6 -> Pós-Cap. II: Oficina do Anão tem prioridade sobre o aviso geral de Terra Nova
             if (session.Journey != null && session.Journey.IsDwarfForgeMissionActive)
             {
                 session.Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
@@ -394,6 +368,34 @@ namespace PlanetDiscover.Presentation.UI
                         entry.Current = 0;
                         return entry;
                 }
+            }
+
+            if (!chapter02Completed && !string.IsNullOrWhiteSpace(session.VaelMoraProgressSerialized))
+            {
+                var vm = VaelMoraProgress.FromSaveString(session.VaelMoraProgressSerialized);
+                if (vm != null && !vm.Chapter02Completed && !vm.VaelDefeated)
+                {
+                    entry.SourceId = "chapter02_vaelmora";
+                    entry.CategoryTag = "HISTÓRIA · CAP. II";
+                    entry.Title = "Vael-Mora: O Portão de Luz";
+                    entry.Current = vm.KeysOwned;
+                    entry.Required = 3;
+                    entry.Objective = vm.GetChronologicalObjectiveSummaryPt();
+                    return entry;
+                }
+            }
+
+            // Passo 6 -> Passo 7: 2o Cristal do Destino obtido -> Missão Terra Nova (Batalha de Esquadrão)
+            if (chapter02Completed && session.Journey != null && session.Journey.TerraNovaMissionUnlocked
+                && !session.Journey.FirstPlanetConquered && !session.Journey.IsCosmicAct03Pending)
+            {
+                entry.SourceId = "terra_nova_squad_mission";
+                entry.CategoryTag = "HISTÓRIA · TERRA NOVA";
+                entry.Title = "Terra Nova: Batalha de Esquadrão";
+                entry.Current = 0;
+                entry.Required = 1;
+                entry.Objective = "2o Cristal obtido! Terra Nova está no Atlas Estelar — pouse para defender a colônia!";
+                return entry;
             }
 
             bool chapter03Completed = session.Journey != null && session.Journey.Chapter03Completed;
@@ -537,6 +539,107 @@ namespace PlanetDiscover.Presentation.UI
                 entry.Current = 0;
                 entry.Required = 1;
                 entry.Objective = "Selva de Vyr foi revelada no Atlas Estelar! Pouse para iniciar a missão do 6o Cristal.";
+                return entry;
+            }
+
+            // Capítulos VII–XI & Atos Cósmicos VII–X
+            bool ch07Done = session.Journey != null && session.Journey.Chapter07Completed;
+            if (!ch07Done && !string.IsNullOrWhiteSpace(session.FendaDestrocosProgressSerialized))
+            {
+                var fd = PlanetDiscover.Core.FendaDestrocos.FendaDestrocosProgress.FromSaveString(session.FendaDestrocosProgressSerialized);
+                if (fd != null && !fd.Chapter07Completed)
+                {
+                    entry.SourceId = "chapter07_fenda";
+                    entry.CategoryTag = "HISTÓRIA · CAP. VII";
+                    entry.Title = "Fenda dos Destroços: Kieran";
+                    entry.Current = fd.ProgressStepCount;
+                    entry.Required = PlanetDiscover.Core.FendaDestrocos.FendaDestrocosProgress.TotalProgressSteps;
+                    entry.Objective = fd.GetChronologicalObjectiveSummaryPt();
+                    return entry;
+                }
+            }
+            if (chapter06Completed && !ch07Done && session.Journey != null && session.Journey.IsCosmicAct07Pending)
+            {
+                entry.SourceId = "cosmic_act07_debris_rift_ambush";
+                entry.CategoryTag = "HISTÓRIA · ATO VII COSMOS";
+                entry.Title = "Ato VII do Cosmos: Fenda dos Destroços";
+                entry.Current = 0; entry.Required = 1;
+                entry.Objective = "Vença o Ato VII no espaço para liberar a Fenda dos Destroços (Cap. VII)!";
+                return entry;
+            }
+
+            bool ch08Done = session.Journey != null && session.Journey.Chapter08Completed;
+            if (!ch08Done && !string.IsNullOrWhiteSpace(session.EclipsePerpetuoProgressSerialized))
+            {
+                var ec = PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoProgress.FromSaveString(session.EclipsePerpetuoProgressSerialized);
+                if (ec != null && !ec.Chapter08Completed)
+                {
+                    entry.SourceId = "chapter08_eclipse";
+                    entry.CategoryTag = "HISTÓRIA · CAP. VIII";
+                    entry.Title = "Santuário do Eclipse: Polaridade 7/7";
+                    entry.Current = ec.ProgressStepCount;
+                    entry.Required = PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoProgress.TotalProgressSteps;
+                    entry.Objective = ec.GetChronologicalObjectiveSummaryPt();
+                    return entry;
+                }
+            }
+            if (ch07Done && !ch08Done && session.Journey != null && session.Journey.IsCosmicAct08Pending)
+            {
+                entry.SourceId = "cosmic_act08_eclipse_fleet_clash";
+                entry.CategoryTag = "HISTÓRIA · ATO VIII COSMOS";
+                entry.Title = "Ato VIII do Cosmos: Asas do Eclipse";
+                entry.Current = 0; entry.Required = 1;
+                entry.Objective = "Vença o Ato VIII no espaço para liberar o Santuário do Eclipse (Cap. VIII)!";
+                return entry;
+            }
+
+            bool ch09Done = session.Journey != null && session.Journey.Chapter09Completed;
+            if (!ch09Done && !string.IsNullOrWhiteSpace(session.MarDeNevoaProgressSerialized))
+            {
+                var mn = PlanetDiscover.Core.MarDeNevoa.MarDeNevoaProgress.FromSaveString(session.MarDeNevoaProgressSerialized);
+                if (mn != null && !mn.Chapter09Completed)
+                {
+                    entry.SourceId = "chapter09_mar_nevoa";
+                    entry.CategoryTag = "HISTÓRIA · CAP. IX";
+                    entry.Title = "Mar de Névoa Ômega: Darian";
+                    entry.Current = mn.ProgressStepCount;
+                    entry.Required = PlanetDiscover.Core.MarDeNevoa.MarDeNevoaProgress.TotalProgressSteps;
+                    entry.Objective = mn.GetChronologicalObjectiveSummaryPt();
+                    return entry;
+                }
+            }
+            if (ch08Done && !ch09Done && session.Journey != null && session.Journey.IsCosmicAct09Pending)
+            {
+                entry.SourceId = "cosmic_act09_omega_storm_convoy";
+                entry.CategoryTag = "HISTÓRIA · ATO IX COSMOS";
+                entry.Title = "Ato IX do Cosmos: Tempestade Ômega";
+                entry.Current = 0; entry.Required = 1;
+                entry.Objective = "Proteja os 3 cargueiros civis no Ato IX para liberar o Mar de Névoa Ômega (Cap. IX)!";
+                return entry;
+            }
+
+            bool ch10Done = session.Journey != null && session.Journey.Chapter10Completed;
+            if (!ch10Done && !string.IsNullOrWhiteSpace(session.CoracaoAnuProgressSerialized))
+            {
+                var ca = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuProgress.FromSaveString(session.CoracaoAnuProgressSerialized);
+                if (ca != null && !ca.Chapter10Completed)
+                {
+                    entry.SourceId = "chapter10_coracao_anu";
+                    entry.CategoryTag = "HISTÓRIA · CAP. X";
+                    entry.Title = "Coração de ANU: Malakor";
+                    entry.Current = ca.ProgressStepCount;
+                    entry.Required = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuProgress.TotalProgressSteps;
+                    entry.Objective = ca.GetChronologicalObjectiveSummaryPt();
+                    return entry;
+                }
+            }
+            if (ch09Done && !ch10Done && session.Journey != null && session.Journey.IsCosmicAct10Pending)
+            {
+                entry.SourceId = "cosmic_act10_anu_core_convergence";
+                entry.CategoryTag = "HISTÓRIA · ATO X COSMOS";
+                entry.Title = "Ato X do Cosmos: Convergência de ANU";
+                entry.Current = 0; entry.Required = 1;
+                entry.Objective = "Abra caminho até o Coração Estilhaçado de ANU (Cap. X)!";
                 return entry;
             }
 

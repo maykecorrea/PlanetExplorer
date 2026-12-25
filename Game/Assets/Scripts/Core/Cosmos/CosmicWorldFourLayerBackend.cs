@@ -486,5 +486,158 @@ namespace PlanetDiscover.Core.Cosmos
             message = $"Missão secreta '{planet.HiddenMissionTitle}' concluída com sucesso em {planet.PlanetName}!";
             return true;
         }
+
+        public bool TryCompleteSecondaryQuest(string planetId, out string questId, out string message)
+        {
+            questId = null;
+            var planet = Planets.Find(p => string.Equals(p.PlanetId, planetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(p.SecondaryQuestId, planetId, StringComparison.OrdinalIgnoreCase));
+            if (planet == null)
+            {
+                message = "Planeta/quest secundária não encontrado.";
+                return false;
+            }
+            planet.IsPlanetVisited = true;
+            planet.IsHiddenMissionDiscovered = true;
+            questId = planet.SecondaryQuestId;
+            if (planet.IsSecondaryQuestCompleted)
+            {
+                message = $"Quest planetária '{planet.SecondaryQuestTitle}' já foi concluída.";
+                return false;
+            }
+            planet.IsSecondaryQuestCompleted = true;
+            message = $"Quest planetária '{planet.SecondaryQuestTitle}' concluída em {planet.PlanetName}!";
+            return true;
+        }
+
+        public bool TryCompleteHiddenMission(string planetId, out string missionId, out string unlockedLegendaryHeroId, out string message)
+        {
+            missionId = null;
+            unlockedLegendaryHeroId = null;
+            var planet = Planets.Find(p => string.Equals(p.PlanetId, planetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(p.HiddenMissionId, planetId, StringComparison.OrdinalIgnoreCase));
+            if (planet == null)
+            {
+                message = "Missão escondida não encontrada.";
+                return false;
+            }
+            planet.IsPlanetVisited = true;
+            planet.IsHiddenMissionDiscovered = true;
+            missionId = planet.HiddenMissionId;
+            if (planet.IsHiddenMissionCompleted)
+            {
+                message = $"Missão escondida '{planet.HiddenMissionTitle}' já foi concluída.";
+                return false;
+            }
+            planet.IsHiddenMissionCompleted = true;
+            if (!string.IsNullOrEmpty(planet.UnlockableLegendaryHeroId) && !planet.IsLegendaryHeroUnlocked)
+            {
+                planet.IsLegendaryHeroUnlocked = true;
+                UnlockedLegendaryHeroIds.Add(planet.UnlockableLegendaryHeroId);
+                unlockedLegendaryHeroId = planet.UnlockableLegendaryHeroId;
+                OnLegendaryHeroUnlocked?.Invoke(planet, unlockedLegendaryHeroId);
+            }
+            message = $"Missão escondida '{planet.HiddenMissionTitle}' concluída em {planet.PlanetName}!";
+            return true;
+        }
+
+        public (int secondaryDone, int hiddenDone, int totalPlanets) GetProgressCounts()
+        {
+            int sq = 0, hm = 0;
+            for (int i = 0; i < Planets.Count; i++)
+            {
+                if (Planets[i].IsSecondaryQuestCompleted) sq++;
+                if (Planets[i].IsHiddenMissionCompleted) hm++;
+            }
+            return (sq, hm, Planets.Count);
+        }
+
+        public string ToSaveString()
+        {
+            var sb = new System.Text.StringBuilder(320);
+            sb.Append("v1|layer=").Append((int)ActiveLayer);
+            var visited = new List<string>();
+            var sqDone = new List<string>();
+            var hmDisc = new List<string>();
+            var hmDone = new List<string>();
+            var legs = new List<string>(UnlockedLegendaryHeroIds);
+            var defeated = new List<string>();
+
+            for (int i = 0; i < Planets.Count; i++)
+            {
+                var p = Planets[i];
+                if (p.IsPlanetVisited) visited.Add(p.PlanetId);
+                if (p.IsSecondaryQuestCompleted) sqDone.Add(p.SecondaryQuestId);
+                if (p.IsHiddenMissionDiscovered) hmDisc.Add(p.HiddenMissionId);
+                if (p.IsHiddenMissionCompleted) hmDone.Add(p.HiddenMissionId);
+            }
+            for (int i = 0; i < EnemyShips.Count; i++)
+                if (EnemyShips[i].IsDefeated) defeated.Add(EnemyShips[i].ShipId);
+
+            sb.Append("|vis=").Append(string.Join(",", visited));
+            sb.Append("|sq=").Append(string.Join(",", sqDone));
+            sb.Append("|hmd=").Append(string.Join(",", hmDisc));
+            sb.Append("|hm=").Append(string.Join(",", hmDone));
+            sb.Append("|leg=").Append(string.Join(",", legs));
+            sb.Append("|def=").Append(string.Join(",", defeated));
+            return sb.ToString();
+        }
+
+        public void LoadFromSaveString(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            var parts = raw.Split('|');
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var sqDone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var hmDisc = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var hmDone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var defeated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < parts.Length; i++)
+            {
+                int eq = parts[i].IndexOf('=');
+                if (eq <= 0) continue;
+                string k = parts[i].Substring(0, eq).Trim();
+                string v = parts[i].Substring(eq + 1).Trim();
+                if (string.IsNullOrEmpty(v)) continue;
+                switch (k)
+                {
+                    case "layer":
+                        if (int.TryParse(v, out int l) && l >= 1 && l <= 4) ActiveLayer = (CosmicMapLayer)l;
+                        break;
+                    case "vis":
+                        foreach (var id in v.Split(',')) if (!string.IsNullOrWhiteSpace(id)) visited.Add(id.Trim());
+                        break;
+                    case "sq":
+                        foreach (var id in v.Split(',')) if (!string.IsNullOrWhiteSpace(id)) sqDone.Add(id.Trim());
+                        break;
+                    case "hmd":
+                        foreach (var id in v.Split(',')) if (!string.IsNullOrWhiteSpace(id)) hmDisc.Add(id.Trim());
+                        break;
+                    case "hm":
+                        foreach (var id in v.Split(',')) if (!string.IsNullOrWhiteSpace(id)) hmDone.Add(id.Trim());
+                        break;
+                    case "leg":
+                        foreach (var id in v.Split(',')) if (!string.IsNullOrWhiteSpace(id)) UnlockedLegendaryHeroIds.Add(id.Trim());
+                        break;
+                    case "def":
+                        foreach (var id in v.Split(',')) if (!string.IsNullOrWhiteSpace(id)) defeated.Add(id.Trim());
+                        break;
+                }
+            }
+
+            for (int i = 0; i < Planets.Count; i++)
+            {
+                var p = Planets[i];
+                if (visited.Contains(p.PlanetId)) p.IsPlanetVisited = true;
+                if (sqDone.Contains(p.SecondaryQuestId)) p.IsSecondaryQuestCompleted = true;
+                if (hmDisc.Contains(p.HiddenMissionId)) p.IsHiddenMissionDiscovered = true;
+                if (hmDone.Contains(p.HiddenMissionId)) p.IsHiddenMissionCompleted = true;
+                if (!string.IsNullOrEmpty(p.UnlockableLegendaryHeroId) && UnlockedLegendaryHeroIds.Contains(p.UnlockableLegendaryHeroId))
+                    p.IsLegendaryHeroUnlocked = true;
+            }
+            for (int i = 0; i < EnemyShips.Count; i++)
+                if (defeated.Contains(EnemyShips[i].ShipId)) EnemyShips[i].IsDefeated = true;
+        }
     }
 }

@@ -75,7 +75,7 @@ namespace PlanetDiscover.Backend
     [Serializable]
     public class GameSaveSnapshot
     {
-        public int Version = 7;
+        public int Version = 8;
         public string CampaignId;
         public string AccountId;
         public int ActiveSaveSlot;
@@ -114,6 +114,11 @@ namespace PlanetDiscover.Backend
         public string NoZeroProgressSerialized;
         public string MiragemProgressSerialized;
         public string SelvaVyrProgressSerialized;
+        public string FendaDestrocosProgressSerialized;
+        public string EclipsePerpetuoProgressSerialized;
+        public string MarDeNevoaProgressSerialized;
+        public string CoracaoAnuProgressSerialized;
+        public string PlanetaryQuestsProgressSerialized;
         public PlayerJourneyProgressState Journey;
         public AvatarCustomizationData Avatar;
         public WeaponEnchantProgressState WeaponEnchants;
@@ -677,6 +682,11 @@ namespace PlanetDiscover.Backend
                 NoZeroProgressSerialized = session.NoZeroProgressSerialized ?? "",
                 MiragemProgressSerialized = session.MiragemProgressSerialized ?? "",
                 SelvaVyrProgressSerialized = session.SelvaVyrProgressSerialized ?? "",
+                FendaDestrocosProgressSerialized = session.FendaDestrocosProgressSerialized ?? "",
+                EclipsePerpetuoProgressSerialized = session.EclipsePerpetuoProgressSerialized ?? "",
+                MarDeNevoaProgressSerialized = session.MarDeNevoaProgressSerialized ?? "",
+                CoracaoAnuProgressSerialized = session.CoracaoAnuProgressSerialized ?? "",
+                PlanetaryQuestsProgressSerialized = session.PlanetaryQuestsProgressSerialized ?? "",
                 Journey = session.Journey,
                 Avatar = session.Avatar != null ? session.Avatar.Clone() : null,
                 WeaponEnchants = session.WeaponEnchants,
@@ -792,6 +802,11 @@ namespace PlanetDiscover.Backend
             session.RestoreNoZeroProgress(snap.NoZeroProgressSerialized);
             session.RestoreMiragemProgress(snap.MiragemProgressSerialized);
             session.RestoreSelvaVyrProgress(snap.SelvaVyrProgressSerialized);
+            session.RestoreFendaDestrocosProgress(snap.FendaDestrocosProgressSerialized);
+            session.RestoreEclipsePerpetuoProgress(snap.EclipsePerpetuoProgressSerialized);
+            session.RestoreMarDeNevoaProgress(snap.MarDeNevoaProgressSerialized);
+            session.RestoreCoracaoAnuProgress(snap.CoracaoAnuProgressSerialized);
+            session.RestorePlanetaryQuestsProgress(snap.PlanetaryQuestsProgressSerialized);
             session.RestoreJourneyState(snap.Journey);
             session.RestoreAvatarCustomization(snap.Avatar);
             session.RestoreWeaponEnchants(snap.WeaponEnchants);

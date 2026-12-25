@@ -279,8 +279,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     Zone = FerrumIXZoneId.Zone03d_NucleoDaRefinaria,
                     Level = 31 + (i % 2),
                     IsHordeReinforcement = true,
-                    PosX = Mathf.Cos(angle) * 22f,
-                    PosZ = 88f + Mathf.Sin(angle) * 10f,
+                    PosX = FerrumIXWorldData.AntechamberCenterX + Mathf.Cos(angle) * 18f,
+                    PosZ = FerrumIXWorldData.AntechamberCenterZ + Mathf.Sin(angle) * 16f,
                     PatrolRadius = 8f,
                     DropInModelPath = i % 2 == 0
                         ? "Models/Monsters/monster_slag_hound"

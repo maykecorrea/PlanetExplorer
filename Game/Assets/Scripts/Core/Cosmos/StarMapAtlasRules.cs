@@ -36,6 +36,30 @@ namespace PlanetDiscover.Core.Cosmos
     }
 
     /// <summary>
+    /// Waypoint orbital de campanha exibido no Atlas Estelar ancorado a um planeta existente
+    /// sem adicionar corpos a <see cref="StarGalaxySystem.Planets"/> (preserva invariante Count == 11).
+    /// </summary>
+    public struct OrbitalCampaignWaypoint
+    {
+        public string WaypointId;
+        public string AnchorBodyId;
+        public string RequiredActId;
+        public int ChapterOrder;
+        public string ChapterLabelPt;
+        public string ChapterLabelEn;
+        public string DisplayNamePt;
+        public string DisplayNameEn;
+        public string SubtitlePt;
+        public string SubtitleEn;
+        public string GuardiansPt;
+        public string GuardiansEn;
+        public float OffsetSchematicX;
+        public float OffsetSchematicY;
+        public bool IsEpilogue;
+        public bool RequiresChapter10OrEpilogue;
+    }
+
+    /// <summary>
     /// Regras puras do Atlas Estelar AAA (Voo Espacial 3D):
     /// - catálogo de seções (PLANETAS DA HISTÓRIA em ordem de capítulo, EXPLORAÇÃO, SECRETOS);
     /// - Vael-Mora (planet_oceania) exibido como CAP. II (o nome real do nó continua "Oceania Prime");
@@ -62,6 +86,48 @@ namespace PlanetDiscover.Core.Cosmos
             "cosmos_planet_17", // Nébula Draconis
             "cosmos_planet_19", // Forja de Éter
             "cosmos_planet_25"  // Trono das Estrelas
+        };
+
+        /// <summary>Waypoints orbitais de campanha (Cap. IX e Epílogo) ancorados sem alterar os 11 planetas do setor.</summary>
+        public static readonly OrbitalCampaignWaypoint[] OrbitalCampaignWaypoints =
+        {
+            new OrbitalCampaignWaypoint
+            {
+                WaypointId = "planet_mar_nevoa",
+                AnchorBodyId = "planet_eclipse",
+                RequiredActId = CosmicStoryCampaignCatalog.Act9Id,
+                ChapterOrder = 9,
+                ChapterLabelPt = "CAP. IX",
+                ChapterLabelEn = "CH. IX",
+                DisplayNamePt = "Mar de Névoa Ômega",
+                DisplayNameEn = "Omega Mist Sea",
+                SubtitlePt = "Rota dos 3 Cargueiros · Darian Locke",
+                SubtitleEn = "Three-Freighter Lane · Darian Locke",
+                GuardiansPt = "Tempestade Iônica · Encouraçado Imperial",
+                GuardiansEn = "Ionic Storm · Imperial Dreadnought",
+                OffsetSchematicX = 0.24f,
+                OffsetSchematicY = 0.16f,
+                IsEpilogue = false
+            },
+            new OrbitalCampaignWaypoint
+            {
+                WaypointId = "planet_porto_livre",
+                AnchorBodyId = "planet_anu_core",
+                RequiredActId = CosmicStoryCampaignCatalog.Act10Id,
+                ChapterOrder = 11,
+                ChapterLabelPt = "EPÍLOGO",
+                ChapterLabelEn = "EPILOGUE",
+                DisplayNamePt = "Porto Livre de ANU",
+                DisplayNameEn = "Free Port of ANU",
+                SubtitlePt = "Memorial de Pedra · Pós-Jogo",
+                SubtitleEn = "Stone Memorial · Post-Game",
+                GuardiansPt = "Porto Aberto · 22 Divindades",
+                GuardiansEn = "Open Harbor · 22 Divinities",
+                OffsetSchematicX = 0.26f,
+                OffsetSchematicY = -0.14f,
+                IsEpilogue = true,
+                RequiresChapter10OrEpilogue = true
+            }
         };
 
         private struct StoryDef
@@ -103,10 +169,82 @@ namespace PlanetDiscover.Core.Cosmos
                 SubPt = "Copa-Mãe · Nyra Astria", SubEn = "Mother-Canopy · Nyra Astria",
                 GuardPt = "Soberana Bioluminescente · Alquimista Corrompido", GuardEn = "Bioluminescent Sovereign · Corrupted Alchemist"
             },
-            ["planet_fenda"] = new StoryDef { Order = 7, LabelPt = "CAP. VII", LabelEn = "CH. VII" },
-            ["planet_eclipse"] = new StoryDef { Order = 8, LabelPt = "CAP. VIII", LabelEn = "CH. VIII" },
-            ["planet_anu_core"] = new StoryDef { Order = 99, LabelPt = "ENDGAME", LabelEn = "ENDGAME" }
+            ["planet_fenda"] = new StoryDef
+            {
+                Order = 7, LabelPt = "CAP. VII", LabelEn = "CH. VII", Display = "Fenda dos Destroços",
+                SubPt = "Cemitério Dimensional · Kieran Ashvale", SubEn = "Dimensional Graveyard · Kieran Ashvale",
+                GuardPt = "Caçadores de Fenda · Cruzador Sombrio de Malakor", GuardEn = "Rift Hunters · Malakor's Dark Cruiser"
+            },
+            ["planet_eclipse"] = new StoryDef
+            {
+                Order = 8, LabelPt = "CAP. VIII", LabelEn = "CH. VIII", Display = "Santuário do Eclipse",
+                SubPt = "Faixa do Crepúsculo · Selene & Noxian Vaelor", SubEn = "Twilight Band · Selene & Noxian Vaelor",
+                GuardPt = "Ala Solar & Abissal · Leviatã do Eclipse", GuardEn = "Solar & Abyssal Wings · Eclipse Leviathan"
+            },
+            ["planet_anu_core"] = new StoryDef
+            {
+                Order = 10, LabelPt = "CAP. X", LabelEn = "CH. X", Display = "Coração de ANU",
+                SubPt = "Trono da Convergência · Os 10 Heróis", SubEn = "Throne of Convergence · The 10 Heroes",
+                GuardPt = "Cidadela de Estase · Arquiteto Malakor", GuardEn = "Stasis Citadel · Architect Malakor"
+            }
         };
+
+        public static IReadOnlyList<OrbitalCampaignWaypoint> GetCampaignWaypoints() => OrbitalCampaignWaypoints;
+
+        public static bool IsCampaignWaypoint(string bodyId)
+        {
+            return TryGetCampaignWaypoint(bodyId, out _);
+        }
+
+        public static bool TryGetCampaignWaypoint(string bodyId, out OrbitalCampaignWaypoint waypoint)
+        {
+            if (!string.IsNullOrEmpty(bodyId))
+            {
+                for (int i = 0; i < OrbitalCampaignWaypoints.Length; i++)
+                {
+                    if (string.Equals(OrbitalCampaignWaypoints[i].WaypointId, bodyId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        waypoint = OrbitalCampaignWaypoints[i];
+                        return true;
+                    }
+                }
+            }
+            waypoint = default;
+            return false;
+        }
+
+        public static bool IsCampaignWaypointUnlocked(string waypointId, CosmicStoryCampaignProgressState storyProgress)
+        {
+            if (!TryGetCampaignWaypoint(waypointId, out var wp)) return false;
+            if (string.IsNullOrEmpty(wp.RequiredActId)) return true;
+            return storyProgress != null && storyProgress.IsActCompleted(wp.RequiredActId);
+        }
+
+        /// <summary>
+        /// Verifica desbloqueio de waypoint alinhado com <see cref="PlanetDiscover.Core.Story.PlayerJourneyProgressState.IsStoryPlanetUnlockedByCosmicAct"/>:
+        /// para o Epílogo (<c>planet_porto_livre</c>), exige <c>Chapter10Completed || EpilogueCompleted</c>.
+        /// </summary>
+        public static bool IsCampaignWaypointUnlocked(
+            string waypointId,
+            CosmicStoryCampaignProgressState storyProgress,
+            PlanetDiscover.Core.Story.PlayerJourneyProgressState journey)
+        {
+            if (!TryGetCampaignWaypoint(waypointId, out var wp)) return false;
+            if (wp.RequiresChapter10OrEpilogue)
+                return journey != null && (journey.Chapter10Completed || journey.EpilogueCompleted);
+            if (string.IsNullOrEmpty(wp.RequiredActId)) return true;
+            return storyProgress != null && storyProgress.IsActCompleted(wp.RequiredActId);
+        }
+
+        public static StarMapPoint GetCampaignWaypointSchematicPosition(OrbitalCampaignWaypoint waypoint, StarMapPoint anchorSchematicPos)
+        {
+            float x = anchorSchematicPos.X + waypoint.OffsetSchematicX;
+            float y = anchorSchematicPos.Y + waypoint.OffsetSchematicY;
+            float r = (float)Math.Sqrt(x * x + y * y);
+            float max = LayoutExtent * 0.96f;
+            if (r > max) { x *= max / r; y *= max / r; }
+            return new StarMapPoint(x, y);
+        }
 
         public static bool IsSecretPlanet(string bodyId)
         {
@@ -167,6 +305,21 @@ namespace PlanetDiscover.Core.Cosmos
                     Section = StarMapSection.Secret,
                     GuardiansPt = "Guardião do Éter · Altar do Arconte",
                     GuardiansEn = "Aether Guardian · Archon Altar"
+                };
+            }
+
+            if (TryGetCampaignWaypoint(bodyId, out var wp))
+            {
+                return new StarMapPlanetEntry
+                {
+                    BodyId = wp.WaypointId,
+                    DisplayName = english ? wp.DisplayNameEn : wp.DisplayNamePt,
+                    Subtitle = english ? wp.SubtitleEn : wp.SubtitlePt,
+                    ChapterLabel = english ? wp.ChapterLabelEn : wp.ChapterLabelPt,
+                    ChapterOrder = wp.ChapterOrder,
+                    Section = StarMapSection.Story,
+                    GuardiansPt = wp.GuardiansPt,
+                    GuardiansEn = wp.GuardiansEn
                 };
             }
 

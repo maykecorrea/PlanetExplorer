@@ -19,6 +19,10 @@ import { createPortalStore, createPortalStoreHttpHandler } from './portal_store.
 import { evaluateGemWorkbenchAccess, getDefaultGemRules, isPremiumActive } from './gem_sockets.mjs';
 import { evaluateBaseAction, getPublicBaseCatalogSummary, simulateBaseAction } from './terra_nova_base.mjs';
 import { createGroundDropsHttpHandler, createGroundDropsStore } from './world_ground_drops.mjs';
+import { createStoryProgressionHttpHandler, createStoryProgressionStore } from './story_progression.mjs';
+import { getFullStoryCodexSummary } from './story_codex.mjs';
+import { createPlanetConquestHttpHandler, createPlanetConquestStore } from './planet_conquest.mjs';
+import { createSpaceMissionsHttpHandler, createSpaceMissionsStore } from './space_missions.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PORT = Number(process.env.PORT || 4180);
@@ -67,6 +71,9 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
   const socialHandler = options.socialHandler || null;
   const factionConflictHandler = options.factionConflictHandler || null;
   const groundDropsHandler = options.groundDropsHandler || null;
+  const storyProgressionHandler = options.storyProgressionHandler || null;
+  const planetConquestHandler = options.planetConquestHandler || null;
+  const spaceMissionsHandler = options.spaceMissionsHandler || null;
   function sendJson(res, statusCode, payload) {
     res.writeHead(statusCode, {
       'Content-Type': 'application/json; charset=utf-8',
@@ -120,7 +127,32 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
       if (handled) return;
     }
 
+    if (storyProgressionHandler && (
+      pathname === '/api/codex/story' ||
+      pathname.startsWith('/api/story') ||
+      pathname.startsWith('/api/quests') ||
+      pathname.startsWith('/api/dailies') ||
+      pathname.startsWith('/api/cosmic') ||
+      pathname.startsWith('/api/phases/')
+    )) {
+      const handled = await storyProgressionHandler(req, res, pathname, url);
+      if (handled) return;
+    }
+
+    if (planetConquestHandler && pathname.startsWith('/api/conquest')) {
+      const handled = await planetConquestHandler(req, res, pathname, url);
+      if (handled) return;
+    }
+
+    if (spaceMissionsHandler && pathname.startsWith('/api/space')) {
+      const handled = await spaceMissionsHandler(req, res, pathname, url);
+      if (handled) return;
+    }
+
     try {
+      if (req.method === 'GET' && pathname === '/api/codex/story') {
+        return sendJson(res, 200, { ok: true, ...getFullStoryCodexSummary() });
+      }
       if (req.method === 'GET' && pathname === '/api/health') {
         return sendJson(res, 200, {
           ok: true,
@@ -537,6 +569,12 @@ async function startStandalone() {
   const groundDropsStore = createGroundDropsStore(accountsDb);
   setInterval(() => { try { groundDropsStore.purgeExpiredDrops(); } catch { /* ignore */ } }, 60 * 1000).unref();
   const groundDropsHandler = createGroundDropsHttpHandler(accountStore, groundDropsStore, { trustProxy });
+  const storyProgressionStore = createStoryProgressionStore(accountsDb);
+  const storyProgressionHandler = createStoryProgressionHttpHandler(accountStore, storyProgressionStore, { trustProxy });
+  const planetConquestStore = createPlanetConquestStore(accountsDb);
+  const planetConquestHandler = createPlanetConquestHttpHandler(accountStore, planetConquestStore, { trustProxy });
+  const spaceMissionsStore = createSpaceMissionsStore(accountsDb);
+  const spaceMissionsHandler = createSpaceMissionsHttpHandler(accountStore, spaceMissionsStore, { trustProxy });
 
   const server = createMatchApp(state, persist, {
     accountHandler,
@@ -544,6 +582,9 @@ async function startStandalone() {
     socialHandler,
     factionConflictHandler,
     groundDropsHandler,
+    storyProgressionHandler,
+    planetConquestHandler,
+    spaceMissionsHandler,
     accountStore,
   });
   const host = process.env.HOST || '0.0.0.0';

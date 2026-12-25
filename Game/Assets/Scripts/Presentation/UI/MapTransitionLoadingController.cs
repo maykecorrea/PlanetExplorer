@@ -212,6 +212,9 @@ namespace PlanetDiscover.Presentation.UI
             Register("planet_santuario_eclipse", "CAPÍTULO VIII", "SANTUÁRIO DO ECLIPSE",
                 "Luz e Sombra caminham juntas: Selene e Noxian harmonizam os Cristais da Polaridade.",
                 "Textures/UI/Loading/loading_santuario_eclipse", new Color(0.95f, 0.78f, 0.30f));
+            Register("planet_eclipse_perpetuo", "CAPÍTULO VIII", "SANTUÁRIO DO ECLIPSE PERPÉTUO",
+                "Luz e Sombra caminham juntas: Selene e Noxian harmonizam os Cristais da Polaridade.",
+                "Textures/UI/Loading/loading_santuario_eclipse", new Color(0.95f, 0.78f, 0.30f));
             Register("planet_eclipse", "CAPÍTULO VIII", "SANTUÁRIO DO ECLIPSE",
                 "Luz e Sombra caminham juntas: Selene e Noxian harmonizam os Cristais da Polaridade.",
                 "Textures/UI/Loading/loading_santuario_eclipse", new Color(0.95f, 0.78f, 0.30f));
@@ -219,12 +222,23 @@ namespace PlanetDiscover.Presentation.UI
             Register("planet_mar_nevoa_omega", "CAPÍTULO IX", "MAR DE NÉVOA ÔMEGA",
                 "Darian Locke conhece cada corrente estelar para romper o bloqueio rumo ao coração de ANU.",
                 "Textures/UI/Loading/loading_mar_nevoa_omega", new Color(0.30f, 0.65f, 1.0f));
+            Register("planet_mar_nevoa", "CAPÍTULO IX", "MAR DE NÉVOA ÔMEGA",
+                "Darian Locke conhece cada corrente estelar para romper o bloqueio rumo ao coração de ANU.",
+                "Textures/UI/Loading/loading_mar_nevoa_omega", new Color(0.30f, 0.65f, 1.0f));
+
             Register("planet_coracao_anu", "CAPÍTULO X · CLÍMAX", "CORAÇÃO ESTILHAÇADO DE ANU",
                 "Todos os 7 Cristais do Destino e os 9 Heróis Lendários convergem diante do Arquiteto Malakor.",
                 "Textures/UI/Loading/loading_coracao_anu", new Color(1.0f, 0.90f, 0.55f));
             Register("planet_anu_core", "CAPÍTULO X · CLÍMAX", "CORAÇÃO ESTILHAÇADO DE ANU",
                 "Todos os 7 Cristais do Destino e os 9 Heróis Lendários convergem diante do Arquiteto Malakor.",
                 "Textures/UI/Loading/loading_coracao_anu", new Color(1.0f, 0.90f, 0.55f));
+
+            Register("planet_porto_livre", "EPÍLOGO", "PORTO LIVRE DE ANU",
+                "O monumento escolhido ergue-se sobre a praça livre: os heróis descansam antes do desafio das 22 Supremas Divindades.",
+                "Textures/UI/Loading/loading_aurea_nexo", new Color(1.0f, 0.86f, 0.38f));
+            Register("porto_livre_anu", "EPÍLOGO", "PORTO LIVRE DE ANU",
+                "O monumento escolhido ergue-se sobre a praça livre: os heróis descansam antes do desafio das 22 Supremas Divindades.",
+                "Textures/UI/Loading/loading_aurea_nexo", new Color(1.0f, 0.86f, 0.38f));
 
             Register("cosmic_universe_map", "NAVEGAÇÃO ESTELAR", "MAPA CÓSMICO EM 4 CAMADAS",
                 "Alterne entre Sistema Solar, Galáxias, Nebulosas e Universo — respeite o nível mínimo de cada planeta.",
@@ -787,6 +801,16 @@ namespace PlanetDiscover.Presentation.UI
                 return PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LoadingMapId;
             if (string.Equals(sceneName, PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName, StringComparison.OrdinalIgnoreCase))
                 return PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.LoadingMapId;
+            if (string.Equals(sceneName, PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                return "planet_fenda_destrocos";
+            if (string.Equals(sceneName, PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                return "planet_santuario_eclipse";
+            if (string.Equals(sceneName, PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                return "planet_mar_nevoa_omega";
+            if (string.Equals(sceneName, PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                return "planet_coracao_anu";
+            if (string.Equals(sceneName, PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.EpilogueSceneName, StringComparison.OrdinalIgnoreCase))
+                return "planet_porto_livre";
             return "planet_terra_verde";
         }
 

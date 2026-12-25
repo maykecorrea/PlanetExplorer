@@ -12,17 +12,20 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation.SelvaVyr
 {
     /// <summary>
-    /// Fonte oficial de minimapa holográfico AAA para <b>Selva Venenosa de Vyr (6ª Fase · Cap. VI)</b>:
-    /// projeta toda a planta 400m×400m (<see cref="SelvaVyrWorldData.SampleWalkableFloorY"/>),
-    /// Checkpoints, Baús, Flores-Mãe, Cria Albina, Nyra Astria, Soberana Bioluminescente,
-    /// Alquimista Corrompido, Extração e o ponto dourado dinâmico da Missão!
+    /// Fonte oficial de minimapa holografico AAA para <b>Selva Venenosa de Vyr (6a Fase - Cap. VI, 1000m x 1000m)</b>:
+    /// grade 125x125 (8m/tile, origem -500m), 7 habitats (<see cref="IKharDunHabitatMapSource"/>) e
+    /// viagem rapida entre os 5 checkpoints (<see cref="IKharDunFastTravelSource"/>).
     /// </summary>
-    internal sealed class SelvaVyrMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource
+    internal sealed class SelvaVyrMinimapSceneSource :
+        IKharDunMinimapSource,
+        IKharDunExtraBeamTargetsSource,
+        IKharDunHabitatMapSource,
+        IKharDunFastTravelSource
     {
-        private const int GridSize = 100;
-        private const float TileMeters = 4.0f;
-        private const float StepMeters = 0.5f;
-        private const float OriginMeters = -200.0f; // -200m .. +200m (400m × 400m!)
+        public const int GridSize = 125;
+        public const float TileMeters = 8.0f;
+        public const float StepMeters = 0.5f;
+        public const float OriginMeters = -500.0f; // -500m .. +500m (1000m x 1000m)
 
         private readonly SelvaVyrRuntimeController _ctrl;
         private readonly WalkGridNavGraph _nav;
@@ -52,8 +55,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
         public WalkGridNavGraph Nav => _nav;
         public string ZoneTitle => _ctrl != null
-            ? $"SELVA DE VYR · {SelvaVyrWorldData.GetZoneDisplayName(_ctrl.CurrentZone).ToUpperInvariant()}"
-            : "SELVA VENENOSA DE VYR · COPA-MÃE";
+            ? $"SELVA DE VYR - {SelvaVyrWorldData.GetZoneDisplayName(_ctrl.CurrentZone).ToUpperInvariant()}"
+            : "SELVA VENENOSA DE VYR - COPA-MAE";
         public bool IsCave => false;
         public Transform Hero => _ctrl != null ? _ctrl.HeroTransform : null;
         public Transform Partner => _ctrl != null ? _ctrl.NyraTransform : null;
@@ -71,6 +74,42 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         {
             if (_ctrl != null && _ctrl.NyraTransform != null && into != null)
                 into.Add(_ctrl.NyraTransform);
+        }
+
+        public void CollectHabitatLabels(List<HabitatMapLabel> into)
+        {
+            if (_ctrl == null || into == null) return;
+            var dir = _ctrl.BuiltWorld?.HabitatDirector;
+            if (dir != null)
+            {
+                dir.CollectHabitatLabels(into);
+                return;
+            }
+            var habitats = SelvaVyrWorldData.GetPlanetaryHabitats();
+            for (int i = 0; i < habitats.Count; i++)
+            {
+                var h = habitats[i];
+                if (h == null) continue;
+                into.Add(new HabitatMapLabel
+                {
+                    Name = h.GetName(false),
+                    WorldX = h.CenterX,
+                    WorldZ = h.CenterZ,
+                    Tint = new Color(h.FogTintRgb.R, h.FogTintRgb.G, h.FogTintRgb.B, 1f),
+                    Discovered = false
+                });
+            }
+        }
+
+        public void CollectFastTravelPoints(List<FastTravelMapPoint> into)
+        {
+            if (_ctrl == null || into == null) return;
+            _ctrl.CollectSelvaVyrFastTravelPoints(into);
+        }
+
+        public bool TryFastTravelTo(string checkpointId)
+        {
+            return _ctrl != null && _ctrl.TryFastTravelToCheckpoint(checkpointId);
         }
     }
 
@@ -95,25 +134,27 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
             Font font = _hudFont ?? PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            // 1. HUD Unificado AAA (Cartão Soberano ANU + Vitais HP/MP/EXP + 8 Skills da Classe)
+            // 1. HUD Unificado AAA
             _unifiedCompactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
                               ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             _unifiedCompactHud.Initialize(_hudCanvas.transform, _session, font, showSkillSlots: true);
 
-            // 2. Barra de Alvo / Chefe no topo central (Alquimista Corrompido, Soberana, Monstros + Debuffs)
+            // 2. Barra de Alvo / Chefe no topo central
             _targetHeader = gameObject.GetComponent<CombatTargetHeaderHud>()
                          ?? gameObject.AddComponent<CombatTargetHeaderHud>();
             _targetHeader.Initialize(_hudCanvas.transform, font);
             _targetHeader.Hide();
 
-            // 3. Minimapa Holográfico 400m×400m + Teletransporte Star Trek à Nave-Mãe
+            // 3. Minimapa Holografico 1000m x 1000m + Habitats + Fast-Travel [M] + Teletransporte a Nave-Mae
             _minimapSource = new SelvaVyrMinimapSceneSource(this);
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
+            _minimap?.SetHabitatMapSource(_minimapSource);
+            _minimap?.SetFastTravelSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(
                 ReturnToMotherShipFromSelvaVyr,
                 () => _session?.Journey == null || _session.Journey.IsBeamToMotherShipUnlocked || true);
 
-            // 4. Rastreador Cósmico AAA "Crônicas de ANU" + Dock de Itens/Câmera + Botão Auto-Attack + Party Frame + Prompt [F]
+            // 4. Rastreador, Dock de Itens, Auto-Attack, Party Frame & Prompt [F]
             _questTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
                 _hudCanvas.transform,
                 _session,
@@ -136,13 +177,13 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             LowHpBloodOverlay.Ensure().BindSession(_session);
             LootFeedOverlay.Ensure();
 
-            // 5. Modais globais ([I/C/K/B/J/N/M/ESC/F5]) + Save Slots
+            // 5. Modais globais + Save Slots
             _saveSlotsModal = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
             _gameplayUi = EnsureGameplayUi();
             var shortcutsMenu = _hudCanvas.GetComponentInChildren<HudShortcutsMenu>(true) ?? FindFirstObjectByType<HudShortcutsMenu>();
             shortcutsMenu?.SetHostFactory(BuildSelvaVyrShortcutHost);
 
-            // 6. Chat Online Global + BGM Audio/BGM/bgm_selva_vyr (fallback automático para Audio/BGM/bgm_vaelmora via GameBgmTrack.VaelMora!)
+            // 6. Chat Online Global + BGM Audio/BGM/bgm_selva_vyr (fallback automatico para GameBgmTrack.VaelMora)
             if (Application.isPlaying)
             {
                 GlobalOnlineChatOverlay.EnsureActive(_session);
@@ -163,7 +204,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                             Track = GameBgmTrack.VaelMora,
                             Category = BgmRadioCategory.Nature,
                             Title = "Selva Venenosa de Vyr",
-                            Subtitle = "Capítulo VI · Copa-Mãe",
+                            Subtitle = "Capitulo VI - Copa-Mae",
                             IsCustomFile = false
                         });
                     }
@@ -187,7 +228,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 }
             }
 
-            // 7. Sincronia 3D ao vivo de equipamento / líder ao mexer na Ficha [I]/[C]
+            // 7. Sincronia 3D ao vivo de equipamento / lider
             if (_session != null)
             {
                 _session.OnStateChanged -= HandleSessionStateChangedInSelvaVyr;
@@ -230,7 +271,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 toggleMap: () => _minimap?.ToggleExpanded(),
                 quickSave: () => ActivateCheckpoint(
                     SelvaVyrIds.Checkpoint01Spores,
-                    $"Selva de Vyr · {SelvaVyrWorldData.GetZoneDisplayName(CurrentZone)}",
+                    $"Selva de Vyr - {SelvaVyrWorldData.GetZoneDisplayName(CurrentZone)}",
                     openSaveSlotsModal: false),
                 cycleMinimap: () => _minimap?.CycleMode(),
                 tryCloseLegacy: () =>
@@ -279,25 +320,110 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             _questTracker?.Refresh(_session);
         }
 
+        internal void CollectSelvaVyrFastTravelPoints(List<FastTravelMapPoint> into)
+        {
+            if (into == null || _world == null) return;
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st == null || st.InteractKind != SelvaVyrInteractKind.Checkpoint) continue;
+                bool unlocked = string.Equals(st.InteractRefId, SelvaVyrIds.Checkpoint01Spores, StringComparison.OrdinalIgnoreCase)
+                             || (_progress != null && _progress.ActivatedCheckpoints.Contains(st.InteractRefId));
+                string label = IsEnglish ? st.DisplayNameEn : st.DisplayNamePt;
+                if (!string.IsNullOrEmpty(label))
+                {
+                    int sep = label.IndexOf('-');
+                    if (sep >= 0 && sep + 1 < label.Length)
+                        label = label.Substring(sep + 1).Trim();
+                }
+                Vector3 p = st.transform.position;
+                into.Add(new FastTravelMapPoint
+                {
+                    CheckpointId = st.InteractRefId,
+                    Label = label,
+                    WorldX = p.x,
+                    WorldZ = p.z,
+                    Unlocked = unlocked
+                });
+            }
+        }
+
+        internal bool TryFastTravelToCheckpoint(string checkpointId)
+        {
+            if (string.IsNullOrEmpty(checkpointId) || _world == null || _heroActor == null) return false;
+            bool unlocked = string.Equals(checkpointId, SelvaVyrIds.Checkpoint01Spores, StringComparison.OrdinalIgnoreCase)
+                         || (_progress != null && _progress.ActivatedCheckpoints.Contains(checkpointId));
+            if (!unlocked)
+            {
+                ShowToast(IsEnglish ? "Activate this checkpoint first to fast-travel." : "Ative este checkpoint antes de viajar rapidamente.", 3.0f);
+                return false;
+            }
+
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st == null || st.InteractKind != SelvaVyrInteractKind.Checkpoint) continue;
+                if (!string.Equals(st.InteractRefId, checkpointId, StringComparison.OrdinalIgnoreCase)) continue;
+
+                Vector3 dest = st.transform.position + new Vector3(2.8f, 0f, -2.8f);
+                float fy = SelvaVyrWorldData.SampleWalkableFloorY(dest.x, dest.z, out bool ok);
+                if (!ok)
+                {
+                    dest = st.transform.position;
+                    fy = SelvaVyrWorldData.SampleWalkableFloorY(dest.x, dest.z, out _);
+                }
+                _floorY = fy;
+                _heroActor.position = new Vector3(dest.x, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), dest.z);
+                _hasMoveTarget = false;
+                _world.HabitatDirector?.ForceEvaluateNow(snapFog: false);
+                _minimap?.CloseExpandedIfOpen();
+                ShowToast(IsEnglish ? $"Fast-traveled to {st.DisplayNameEn}" : $"Viagem rapida para {st.DisplayNamePt}", 3.0f);
+                return true;
+            }
+            return false;
+        }
+
+        private (float x, float z, string label) ResolveDynamicSelvaVyrWaypoint()
+        {
+            if (_progress == null) return (SelvaVyrWorldData.DefaultSpawnX, SelvaVyrWorldData.DefaultSpawnZ, "INICIO");
+
+            if (_progress.Chapter06Completed || _progress.CrystalClaimed)
+                return (-320f, -396f, "NAVE");
+            if (_progress.AlchemistBossDefeated)
+                return (SelvaVyrWorldData.ArenaCenterX, 412f, "CRISTAL 6/7");
+            if (_progress.DredgeBarrierOpened)
+                return (SelvaVyrWorldData.ArenaCenterX, SelvaVyrWorldData.ArenaCenterZ, "ALQUIMISTA");
+            if (!_progress.NyraRecruited)
+                return (-300f, -350f, "NYRA");
+            if (!_progress.CanopyBreathSolved && _progress.DilemmaChoice == SelvaVyrDilemmaChoice.None)
+            {
+                if (!_progress.MotherFlowerAlphaPollinated) return (-276f, -330f, "FLOR ALFA");
+                if (!_progress.MotherFlowerBetaPollinated) return (-354f, -4f, "FLOR BETA");
+                return (-362f, 86f, "FLOR GAMA");
+            }
+            if (_progress.DilemmaChoice == SelvaVyrDilemmaChoice.None)
+                return (344f, 72f, "CRIA ALBINA");
+            if (!_progress.SovereignMiniBossDefeated)
+                return (358f, 122f, "SOBERANA");
+            return (SelvaVyrWorldData.BarrierGateX, SelvaVyrWorldData.BarrierGateZ, "BARREIRA");
+        }
+
         internal void CollectSelvaVyrMinimapMarkers(List<KharDunHudMinimap.Marker> into)
         {
             if (into == null) return;
 
-            // 1. Marcador dourado dinâmico do próximo objetivo cronológico
-            if (_progress != null)
+            // 1. Marcador dourado dinamico sincronizado ao mundo 1000m x 1000m
+            var wp = ResolveDynamicSelvaVyrWaypoint();
+            into.Add(new KharDunHudMinimap.Marker
             {
-                var wp = _progress.GetNextObjectiveWaypoint();
-                into.Add(new KharDunHudMinimap.Marker
-                {
-                    Kind = KharDunHudMinimap.MarkerKind.Mission,
-                    WorldX = wp.x,
-                    WorldZ = wp.z,
-                    Label = wp.label,
-                    AlwaysVisible = true
-                });
-            }
+                Kind = KharDunHudMinimap.MarkerKind.Mission,
+                WorldX = wp.x,
+                WorldZ = wp.z,
+                Label = wp.label,
+                AlwaysVisible = true
+            });
 
-            // 2. Checkpoints, Baús, Aliados e Extração
+            // 2. Checkpoints, Baus, Aliados e Extracao
             if (_world != null)
             {
                 for (int i = 0; i < _world.Interactables.Count; i++)

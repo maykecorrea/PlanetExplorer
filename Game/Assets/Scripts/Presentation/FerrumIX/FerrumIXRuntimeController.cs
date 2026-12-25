@@ -43,11 +43,14 @@ namespace PlanetDiscover.Presentation.FerrumIX
         public Transform DanteTransform => _danteFollowActor;
         public FerrumIXProgress Progress => _progress;
         public FerrumIXBuiltWorld BuiltWorld => _world;
+        public PlanetaryHabitatRuntimeDirector HabitatDirector => _habitatDirector;
 
         private GameSession _session;
         private CombatUnitState _heroUnit;
         private FerrumIXProgress _progress;
         private FerrumIXBuiltWorld _world;
+        private PlanetaryHabitatRuntimeDirector _habitatDirector;
+        private HabitatLoreShrineStation _nearestShrine;
 
         private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
         private Transform _heroActor;
@@ -105,7 +108,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 MainCamera = camGo.AddComponent<Camera>();
                 camGo.AddComponent<AudioListener>();
             }
-            MainCamera.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
+            MainCamera.farClipPlane = Mathf.Max(3600f, PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters);
             MainCamera.clearFlags = CameraClearFlags.Skybox;
             MainCamera.backgroundColor = new Color(0.22f, 0.12f, 0.07f, 1f);
         }
@@ -146,6 +149,20 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             // 4. Sincroniza estado visual salvo (manômetros, portão blindado, baús, checkpoints, cristal e Dante)
             ApplySavedWorldVisualState();
+
+            // 4.5. Inicializa Diretor de Habitats 1000m×1000m (7 habitats + 6 santuários de lore + fog/velocidade dinâmicos)
+            _habitatDirector = gameObject.GetComponent<PlanetaryHabitatRuntimeDirector>()
+                            ?? gameObject.AddComponent<PlanetaryHabitatRuntimeDirector>();
+            _habitatDirector.Initialize(
+                _session,
+                FerrumIXIds.SpacePlanetId,
+                FerrumIXWorldData.GetPlanetaryHabitats(),
+                FerrumIXWorldData.GetLoreShrines(),
+                () => _heroActor != null ? _heroActor.position : new Vector3(FerrumIXWorldData.DefaultSpawnX, 24f, FerrumIXWorldData.DefaultSpawnZ),
+                (msg, dur) => ShowToast(msg, dur),
+                IsEnglish,
+                _world.LoreShrinesHost,
+                (x, z) => FerrumIXWorldData.SampleWalkableFloorY(x, z, out _));
 
             // 5. Monta HUD Unificado AAA, Minimapa, Crônicas, Dock, Chat, Rádio e Modais Cósmicos
             BuildOverlayHudAndModal();
@@ -326,8 +343,11 @@ namespace PlanetDiscover.Presentation.FerrumIX
         {
             if (_world?.BlastGateEnergyBarrier != null)
                 _world.BlastGateEnergyBarrier.SetActive(!open);
-            if (_world?.BlastGateVisualRoot != null && open)
-                _world.BlastGateVisualRoot.transform.position = new Vector3(0f, 16.5f, 76f); // eleva o portão blindado!
+            if (_world?.BlastGateVisualRoot != null)
+            {
+                Vector3 basePos = _world.BlastGateClosedPosition;
+                _world.BlastGateVisualRoot.transform.position = open ? basePos + Vector3.up * 11.5f : basePos;
+            }
         }
 
         private void ActivateDanteCompanionInField()
@@ -339,7 +359,9 @@ namespace PlanetDiscover.Presentation.FerrumIX
             var dantePrefab = Resources.Load<GameObject>("Models/Characters/Legendaries/Legendary_03_DanteFerros");
             if (dantePrefab == null) return;
 
-            Vector3 pos = _heroActor != null ? _heroActor.position + new Vector3(2.2f, 0f, -1.8f) : new Vector3(2f, 0f, -155f);
+            Vector3 pos = _heroActor != null
+                ? _heroActor.position + new Vector3(2.2f, 0f, -1.8f)
+                : new Vector3(FerrumIXWorldData.DefaultSpawnX + 2f, 24f, FerrumIXWorldData.DefaultSpawnZ - 2f);
             var go = Instantiate(dantePrefab);
             go.name = "Companion_DanteFerros";
             foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
@@ -364,7 +386,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 if (f.Ship == null) continue;
                 float a = f.Angle + t * f.Speed;
                 float x = Mathf.Cos(a) * f.Radius;
-                float z = 20f + Mathf.Sin(a) * f.Radius;
+                float z = Mathf.Sin(a) * f.Radius;
                 f.Ship.position = new Vector3(x, f.Height + Mathf.Sin(t * 0.7f + i) * 1.8f, z);
                 Vector3 tan = new Vector3(-Mathf.Sin(a) * Mathf.Sign(f.Speed), 0f, Mathf.Cos(a) * Mathf.Sign(f.Speed));
                 if (tan.sqrMagnitude > 0.001f)
@@ -444,12 +466,13 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
 
             float castMoveMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
-            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult;
+            float habSpeedMult = _habitatDirector != null ? _habitatDirector.CurrentMoveSpeedMultiplier : 1f;
+            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMoveMult * habSpeedMult;
             Vector3 cur = _heroActor.position;
             if (wishDir.sqrMagnitude > 0.001f)
             {
                 Vector3 next = SlideFerrumBodyStep(_heroActor, cur, cur + wishDir * (speed * dt), PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
-                bool gateBlocked = !_progress.RefineryGateOpened && next.z > 73.5f && cur.z <= 74.5f && Mathf.Abs(next.x) < 22f;
+                bool gateBlocked = !_progress.RefineryGateOpened && FerrumIXWorldData.IsCrossingBlastGate(cur.x, cur.z, next.x, next.z);
                 float nextFloorY = FerrumIXWorldData.SampleWalkableFloorY(next.x, next.z, out bool nextWalkable);
                 if (!gateBlocked && nextWalkable && Mathf.Abs(nextFloorY - _floorY) <= 2.8f)
                 {
@@ -460,10 +483,12 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 else
                 {
                     // Tenta deslizar por eixo separado (X ou Z)
+                    bool gateBlockX = !_progress.RefineryGateOpened && FerrumIXWorldData.IsCrossingBlastGate(cur.x, cur.z, next.x, cur.z);
                     float yX = FerrumIXWorldData.SampleWalkableFloorY(next.x, cur.z, out bool okX);
-                    if (!gateBlocked && okX && Mathf.Abs(yX - _floorY) <= 2.8f) { cur.x = next.x; _floorY = yX; }
+                    if (!gateBlockX && okX && Mathf.Abs(yX - _floorY) <= 2.8f) { cur.x = next.x; _floorY = yX; }
+                    bool gateBlockZ = !_progress.RefineryGateOpened && FerrumIXWorldData.IsCrossingBlastGate(cur.x, cur.z, cur.x, next.z);
                     float yZ = FerrumIXWorldData.SampleWalkableFloorY(cur.x, next.z, out bool okZ);
-                    if (!gateBlocked && okZ && Mathf.Abs(yZ - _floorY) <= 2.8f) { cur.z = next.z; _floorY = yZ; }
+                    if (!gateBlockZ && okZ && Mathf.Abs(yZ - _floorY) <= 2.8f) { cur.z = next.z; _floorY = yZ; }
                 }
 
                 Quaternion targetRot = Quaternion.LookRotation(wishDir, Vector3.up);
@@ -640,6 +665,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
         {
             _nearestStation = null;
             _nearestLootDrop = null;
+            _nearestShrine = null;
 
             // 1. Prioriza coleta de loot físico 3D no chão (SOB / itens dropados de monstros e chefes)
             var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
@@ -664,6 +690,12 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 }
             }
 
+            // 3. Santuários de Lore de habitat (quando não houver loot ou estação mais próxima)
+            if (_nearestLootDrop == null && _nearestStation == null && _habitatDirector != null && _heroActor != null)
+            {
+                _nearestShrine = _habitatDirector.FindNearestShrine(_heroActor.position, 4.8f);
+            }
+
             if (_nearestLootDrop != null)
             {
                 string txt = WorldInteractPromptView.CurrentInteractText(_nearestLootDrop.BuildPromptText(GameSettingsManager.CurrentLanguage), socketIsName: false);
@@ -674,6 +706,13 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 string label = IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt;
                 string txt = WorldInteractPromptView.CurrentInteractText(label, socketIsName: false);
                 _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
+            }
+            else if (_nearestShrine != null)
+            {
+                string title = _nearestShrine.GetTitle(IsEnglish);
+                string prefix = IsEnglish ? "Read Lore Shrine" : "Ler Santuário de Lore";
+                string txt = WorldInteractPromptView.CurrentInteractText($"{prefix} · {title}", socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestShrine.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
             }
             else
             {
@@ -698,7 +737,14 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 return;
             }
             if (_nearestStation != null)
+            {
                 HandleStationInteraction(_nearestStation);
+                return;
+            }
+            if (_nearestShrine != null && _habitatDirector != null)
+            {
+                _habitatDirector.TryReadShrine(_nearestShrine, out _);
+            }
         }
 
         private void HandleStationInteraction(FerrumIXInteractableStation st)
@@ -1020,6 +1066,59 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             if (openSaveSlotsModal && _saveSlotsModal != null)
                 _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+        }
+
+        internal void CollectCheckpointFastTravelPoints(List<FastTravelMapPoint> into)
+        {
+            if (into == null || _world == null) return;
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st == null || st.InteractKind != FerrumIXInteractKind.Checkpoint) continue;
+                bool unlocked = _progress != null && _progress.ActivatedCheckpoints.Contains(st.InteractRefId);
+                into.Add(new FastTravelMapPoint
+                {
+                    CheckpointId = st.InteractRefId,
+                    Label = IsEnglish ? st.DisplayNameEn : st.DisplayNamePt,
+                    WorldX = st.transform.position.x,
+                    WorldZ = st.transform.position.z,
+                    Unlocked = unlocked
+                });
+            }
+        }
+
+        internal bool TryFastTravelToCheckpoint(string checkpointId)
+        {
+            if (string.IsNullOrEmpty(checkpointId) || _world == null || _heroActor == null || _progress == null)
+                return false;
+            if (!_progress.ActivatedCheckpoints.Contains(checkpointId))
+                return false;
+
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st == null || st.InteractKind != FerrumIXInteractKind.Checkpoint) continue;
+                if (!string.Equals(st.InteractRefId, checkpointId, StringComparison.OrdinalIgnoreCase)) continue;
+
+                Vector3 tp = st.transform.position + new Vector3(2.8f, 0f, 0f);
+                float fy = FerrumIXWorldData.SampleWalkableFloorY(tp.x, tp.z, out bool ok);
+                if (!ok)
+                {
+                    tp = st.transform.position;
+                    fy = FerrumIXWorldData.SampleWalkableFloorY(tp.x, tp.z, out _);
+                }
+                _floorY = fy;
+                _heroActor.position = new Vector3(tp.x, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), tp.z);
+                if (_danteFollowActor != null)
+                    _danteFollowActor.position = new Vector3(tp.x - 1.8f, fy, tp.z - 1.5f);
+                _hasMoveTarget = false;
+                _habitatDirector?.ForceEvaluateNow(snapFog: false);
+                ShowToast(IsEnglish
+                    ? $"[FAST TRAVEL] {st.DisplayNameEn}"
+                    : $"[VIAGEM RÁPIDA] {st.DisplayNamePt}", 3.0f);
+                return true;
+            }
+            return false;
         }
 
         public void ReturnToMotherShipFromFerrumIX()

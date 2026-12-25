@@ -71,6 +71,10 @@ namespace PlanetDiscover.Core.Monsters
             "Scene_FerrumIX",
             "Scene_NoZero",
             "Scene_MiragemDeVidro",
+            "Scene_FendaDestrocos",
+            "Scene_EclipsePerpetuo",
+            "Scene_MarDeNevoa",
+            "Scene_CoracaoAnu",
             "Scene_DreamWorld"
         };
 

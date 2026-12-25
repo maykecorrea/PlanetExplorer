@@ -2448,6 +2448,37 @@ namespace PlanetDiscover.Presentation
                 MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "cosmic_universe_map", _session);
         }
 
+        private static CosmicStoryActDefinition ResolveCosmicActIncludingExtended(string actId)
+        {
+            if (string.IsNullOrWhiteSpace(actId)) return null;
+            var allActs = PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.GetAllActsWithExtended();
+            for (int i = 0; i < allActs.Count; i++)
+            {
+                if (string.Equals(allActs[i].ActId, actId.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return allActs[i];
+            }
+            return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.GetAct(actId);
+        }
+
+        private void LaunchPlanetaryConquestFromMotherShip(string planetId, string planetName)
+        {
+            if (_session == null || string.IsNullOrWhiteSpace(planetId)) return;
+            _session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            _session.CurrentMode = GameModeState.FarmAndExplore;
+            if (_session.Galaxy?.Ship != null)
+                _session.Galaxy.Ship.CurrentPlanetId = planetId;
+            GameBootstrapController.PendingCrossScenePlanetResume = true;
+            GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = false;
+            GameBootstrapController.PendingCrossSceneOrbitalCombatLaunch = false;
+            GameBootstrapController.PendingCrossSceneConquestPlanetId = planetId;
+            if (_starMapOverlay != null)
+                _starMapOverlay.SetActive(false);
+            ShowToast($"Preparando Conquista Planetária RTS em {planetName}...");
+            if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+                MapTransitionLoadingController.TransitionToScene("PlanetDiscover", planetId, _session);
+        }
+
         private void OpenStarMapTravelModal()
         {
             if (_starMapOverlay == null || _starMapListRoot == null || _session == null) return;
@@ -2460,20 +2491,20 @@ namespace PlanetDiscover.Presentation
                 _spaceFlightBannerTex = Resources.Load<Texture2D>(SpaceFlightBannerResourcePath);
 
             // Moldura externa neon ciano do banner clicável (proporção exata 16:9 sem distorção)
+            // Compactada verticalmente com segurança para exibir Bônus de Império, Cercos e Atalho RTS abaixo.
             var frameGo = new GameObject("SpaceFlightHeroFrame");
             frameGo.transform.SetParent(_starMapListRoot, false);
             var frameRt = frameGo.AddComponent<RectTransform>();
-            frameRt.anchoredPosition = new Vector2(0f, 45f);
-            frameRt.sizeDelta = new Vector2(852f, 484f);
-            // Moldura ornamentada cósmica (ouro + ciano, gemas nos cantos e brasão) desenhada em vetor
+            frameRt.anchoredPosition = new Vector2(0f, 82f);
+            frameRt.sizeDelta = new Vector2(720f, 412f);
             CosmicOrnateGraphic.Create(frameGo.transform, "OrnateFrame", CosmicOrnateStyle.Card, 11f);
 
-            // Cartão clicável da arte VOO ESPACIAL (832 x 468 = 16:9 exato para 1024 x 576)
+            // Cartão clicável da arte VOO ESPACIAL (704 x 396 = 16:9 exato)
             var heroCard = new GameObject("SpaceFlightHeroCard");
             heroCard.transform.SetParent(frameGo.transform, false);
             var cardRt = heroCard.AddComponent<RectTransform>();
             cardRt.anchoredPosition = Vector2.zero;
-            cardRt.sizeDelta = new Vector2(832f, 468f);
+            cardRt.sizeDelta = new Vector2(704f, 396f);
 
             var heroArt = heroCard.AddComponent<RawImage>();
             heroArt.texture = _spaceFlightBannerTex;
@@ -2492,32 +2523,47 @@ namespace PlanetDiscover.Presentation
             cardBtn.colors = cardColors;
             cardBtn.onClick.AddListener(LaunchSpaceFlight3DFromMotherShip);
 
+            // Atos Cósmicos II-X intercalados (incluindo os estendidos VII-X via GetAllActsWithExtended)
+            var allCosmicActs = PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.GetAllActsWithExtended();
+            int completedActsCount = 0;
+            if (_session.CosmicStory != null && allCosmicActs != null)
+            {
+                for (int i = 0; i < allCosmicActs.Count; i++)
+                {
+                    if (_session.CosmicStory.IsActCompleted(allCosmicActs[i].ActId))
+                        completedActsCount++;
+                }
+            }
+
             string pendingActId = _session?.Journey != null ? _session.Journey.GetPendingInterleavedCosmicActId() : string.Empty;
             if (_session?.Journey != null && _session.Journey.IsMotherShipExploreQuestActive && string.IsNullOrEmpty(pendingActId))
                 pendingActId = PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act2Id;
+            if (string.IsNullOrEmpty(pendingActId) && !string.IsNullOrWhiteSpace(_session?.PendingCosmicStoryActId))
+                pendingActId = _session.PendingCosmicStoryActId;
+
             var pendingActDef = !string.IsNullOrEmpty(pendingActId)
                 && !string.Equals(pendingActId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase)
-                ? PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.GetAct(pendingActId)
+                ? ResolveCosmicActIncludingExtended(pendingActId)
                 : null;
             string revealedNextBody = pendingActDef != null
                 ? PlayerJourneyProgressState.GetBodyDisplayNamePt(PlayerJourneyProgressState.GetRevealedPlanetIdForCosmicAct(pendingActDef.ActId))
                 : string.Empty;
 
-            // Badge superior esquerdo indicando Modo Nave 3D (ou próximo Ato Cósmico intercalado)
+            // Badge superior esquerdo indicando Modo Nave 3D (ou próximo Ato Cósmico II-X)
             var badgeGo = new GameObject("SpaceFlightModeBadge");
             badgeGo.transform.SetParent(heroCard.transform, false);
             var badgeRt = badgeGo.AddComponent<RectTransform>();
             badgeRt.anchorMin = new Vector2(0f, 1f);
             badgeRt.anchorMax = new Vector2(0f, 1f);
             badgeRt.pivot = new Vector2(0f, 1f);
-            badgeRt.anchoredPosition = new Vector2(18f, -18f);
-            badgeRt.sizeDelta = new Vector2(332f, 30f);
+            badgeRt.anchoredPosition = new Vector2(16f, -14f);
+            badgeRt.sizeDelta = new Vector2(360f, 28f);
             CosmicOrnateGraphic.Create(badgeGo.transform, "OrnateFrame", CosmicOrnateStyle.Pill);
             string badgeLabel = pendingActDef != null
-                ? $"PRÓXIMO: {pendingActDef.CodeLabel} CÓSMICO · DECOLAGEM 3D"
-                : "MODO NAVE 3D · ROTA PLANETÁRIA";
+                ? $"PRÓXIMO: {pendingActDef.CodeLabel} CÓSMICO · ATOS {completedActsCount}/{allCosmicActs.Count}"
+                : $"MODO NAVE 3D · ATOS CÓSMICOS {completedActsCount}/{allCosmicActs.Count}";
             var badgeTxt = CreateText(badgeGo.transform, "BadgeLbl", badgeLabel,
-                font, 11, new Color(0.54f, 0.96f, 1.00f), Vector2.zero, new Vector2(320f, 26f));
+                font, 11, new Color(0.54f, 0.96f, 1.00f), Vector2.zero, new Vector2(346f, 24f));
             badgeTxt.raycastTarget = false;
 
             // Faixa inferior translúcida sobre a arte com o título VOO ESPACIAL
@@ -2528,9 +2574,9 @@ namespace PlanetDiscover.Presentation
             scrimRt.anchorMax = new Vector2(1f, 0f);
             scrimRt.pivot = new Vector2(0.5f, 0f);
             scrimRt.anchoredPosition = Vector2.zero;
-            scrimRt.sizeDelta = new Vector2(0f, 116f);
+            scrimRt.sizeDelta = new Vector2(0f, 102f);
             var scrimImg = scrimGo.AddComponent<Image>();
-            scrimImg.color = new Color(0.01f, 0.03f, 0.08f, 0.82f);
+            scrimImg.color = new Color(0.01f, 0.03f, 0.08f, 0.84f);
             scrimImg.raycastTarget = false;
 
             var scrimLineGo = new GameObject("ScrimAccentLine");
@@ -2547,17 +2593,17 @@ namespace PlanetDiscover.Presentation
 
             string titleLabel = pendingActDef != null ? $"{pendingActDef.CodeLabel}: {pendingActDef.TitlePt}" : "VOO ESPACIAL";
             var heroTitle = CreateText(scrimGo.transform, "SpaceFlightTitle", titleLabel,
-                font, pendingActDef != null ? 24 : 30, new Color(1.00f, 0.95f, 0.80f), new Vector2(0f, 18f), new Vector2(780f, 44f));
+                font, pendingActDef != null ? 21 : 27, new Color(1.00f, 0.95f, 0.80f), new Vector2(0f, 18f), new Vector2(672f, 38f));
             heroTitle.raycastTarget = false;
             var titleShadow = heroTitle.gameObject.AddComponent<Shadow>();
             titleShadow.effectColor = new Color(0.06f, 0.68f, 0.96f, 0.85f);
             titleShadow.effectDistance = new Vector2(0f, -2f);
 
             string subLabel = pendingActDef != null
-                ? $"Sair da Nave-Mãe inicia {pendingActDef.CodeLabel} Cósmico! Vença para liberar {revealedNextBody} no Atlas Estelar."
+                ? $"Sair da Nave-Mãe inicia {pendingActDef.CodeLabel} Cósmico. Vença para liberar {revealedNextBody} no Atlas Estelar."
                 : "Clique na imagem ou no botão abaixo para pilotar sua nave pelo Espaço 3D — a única maneira de chegar nos planetas.";
             var heroSub = CreateText(scrimGo.transform, "SpaceFlightSubtitle", subLabel,
-                font, 13, new Color(0.76f, 0.94f, 1.00f), new Vector2(0f, -24f), new Vector2(780f, 36f));
+                font, 12, new Color(0.76f, 0.94f, 1.00f), new Vector2(0f, -20f), new Vector2(672f, 34f));
             heroSub.fontStyle = FontStyle.Normal;
             heroSub.raycastTarget = false;
 
@@ -2565,30 +2611,114 @@ namespace PlanetDiscover.Presentation
             var btnGo = new GameObject("LaunchSpaceBtn");
             btnGo.transform.SetParent(_starMapListRoot, false);
             var btnRt = btnGo.AddComponent<RectTransform>();
-            btnRt.anchoredPosition = new Vector2(0f, -237f);
-            btnRt.sizeDelta = new Vector2(460f, 56f);
+            btnRt.anchoredPosition = new Vector2(0f, -154f);
+            btnRt.sizeDelta = new Vector2(456f, 48f);
             var btnImg = btnGo.AddComponent<Image>();
             btnImg.color = Color.white;
             var launchBtn = btnGo.AddComponent<Button>();
             launchBtn.targetGraphic = btnImg;
             launchBtn.onClick.AddListener(LaunchSpaceFlight3DFromMotherShip);
-            // Botão heroico: pontas em flecha, asas de ouro, energia pulsando e brilho correndo na borda
             CosmicOrnateGraphic.DressButton(launchBtn, CosmicOrnateStyle.HeroButton);
             string btnLabel = pendingActDef != null
                 ? $"SAIR DA NAVE -> {pendingActDef.CodeLabel} CÓSMICO"
                 : "DECOLAR — VOO ESPACIAL";
             var btnLbl = CreateText(btnGo.transform, "Lbl", btnLabel,
-                font, 18, new Color(1.00f, 0.97f, 0.86f), Vector2.zero, new Vector2(416f, 44f));
+                font, 16, new Color(1.00f, 0.97f, 0.86f), Vector2.zero, new Vector2(416f, 38f));
             btnLbl.raycastTarget = false;
             var btnLblGlow = btnLbl.gameObject.AddComponent<Shadow>();
             btnLblGlow.effectColor = new Color(0.00f, 0.10f, 0.22f, 0.95f);
             btnLblGlow.effectDistance = new Vector2(1.5f, -1.5f);
 
-            var hintTxt = CreateText(_starMapListRoot, "SpaceFlightHint",
-                "Aproxime-se de qualquer planeta com a Nave-Mãe no Espaço 3D para combater em órbita ou pousar.",
-                font, 12, new Color(0.56f, 0.76f, 0.90f, 0.92f), new Vector2(0f, -278f), new Vector2(832f, 22f));
-            hintTxt.fontStyle = FontStyle.Normal;
-            hintTxt.raycastTarget = false;
+            // Faixa de Bônus de Império Galáctico + Alerta de Cerco Arconde
+            var conquestMgr = _session.PlanetConquest;
+            conquestMgr?.EnsureInitializedForGalaxy(_session.Galaxy);
+            var empireBonuses = conquestMgr != null ? conquestMgr.GetGalacticConquestBonuses() : new GalacticConquestBonuses();
+            var activeSieges = new List<ColonySiegeAlert>();
+            if (conquestMgr?.ActiveSieges != null)
+            {
+                for (int i = 0; i < conquestMgr.ActiveSieges.Count; i++)
+                {
+                    var siege = conquestMgr.ActiveSieges[i];
+                    if (siege != null && siege.Active)
+                        activeSieges.Add(siege);
+                }
+            }
+
+            var empireGo = new GameObject("GalacticEmpireSummaryBar");
+            empireGo.transform.SetParent(_starMapListRoot, false);
+            var empireRt = empireGo.AddComponent<RectTransform>();
+            empireRt.anchoredPosition = new Vector2(0f, -206f);
+            empireRt.sizeDelta = new Vector2(832f, 40f);
+            var empireBg = empireGo.AddComponent<Image>();
+            bool hasSiege = activeSieges.Count > 0;
+            empireBg.color = hasSiege
+                ? new Color(0.28f, 0.08f, 0.08f, 0.92f)
+                : new Color(0.04f, 0.10f, 0.18f, 0.88f);
+            var empireOutline = empireGo.AddComponent<Outline>();
+            empireOutline.effectColor = hasSiege
+                ? new Color(0.96f, 0.36f, 0.24f, 0.85f)
+                : new Color(0.28f, 0.72f, 0.92f, 0.65f);
+            empireOutline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            string empireText = hasSiege
+                ? $"ALERTA DE CERCO ARCONDE em {activeSieges[0].PlanetName} (Tributo -50%) · Colônias: {empireBonuses.ConqueredColonyCount} · Prod. +{empireBonuses.PassiveProductionBonusPct:0}% · Warp -{empireBonuses.WarpFuelDiscountPct:0}% · RTS +{empireBonuses.InitialRtsSupplyBonus} Supr."
+                : $"IMPÉRIO GALÁCTICO · Colônias: {empireBonuses.ConqueredColonyCount} · Prod. Passiva: +{empireBonuses.PassiveProductionBonusPct:0}% · Combustível Warp: -{empireBonuses.WarpFuelDiscountPct:0}% · Supr. RTS Inicial: +{empireBonuses.InitialRtsSupplyBonus}";
+            var empireLbl = CreateText(empireGo.transform, "EmpireLbl", empireText,
+                font, 11,
+                hasSiege ? new Color(1.00f, 0.84f, 0.72f) : new Color(0.80f, 0.94f, 1.00f),
+                Vector2.zero, new Vector2(812f, 34f));
+            empireLbl.raycastTarget = false;
+
+            // Atalho rápido de Conquista Planetária RTS para planetas elegíveis com órbita limpa
+            var eligibleConquestPlanets = new List<PlanetNode>();
+            if (_session.Galaxy?.Planets != null && conquestMgr != null)
+            {
+                for (int i = 0; i < _session.Galaxy.Planets.Count; i++)
+                {
+                    var p = _session.Galaxy.Planets[i];
+                    if (p == null || string.IsNullOrWhiteSpace(p.PlanetId)) continue;
+                    if (!PlanetDiscover.Core.SquadBattle.SquadPlanetTheaterCatalog.IsConquerablePlanetId(p.PlanetId)) continue;
+                    var rec = conquestMgr.GetOrCreateRecord(p);
+                    if (rec == null || rec.IsConquered) continue;
+                    bool orbitCleared = rec.OrbitCleared || p.OrbitalDefenseCleared || DevModeController.IsDevModeEnabled;
+                    if (orbitCleared)
+                        eligibleConquestPlanets.Add(p);
+                }
+            }
+
+            if (eligibleConquestPlanets.Count > 0)
+            {
+                int showCount = Math.Min(3, eligibleConquestPlanets.Count);
+                float btnW = showCount == 1 ? 360f : (showCount == 2 ? 320f : 262f);
+                float gap = 14f;
+                float totalW = showCount * btnW + (showCount - 1) * gap;
+                float startX = -totalW * 0.5f + btnW * 0.5f;
+
+                for (int i = 0; i < showCount; i++)
+                {
+                    var p = eligibleConquestPlanets[i];
+                    string capturedId = p.PlanetId;
+                    string capturedName = string.IsNullOrWhiteSpace(p.Name) ? p.PlanetId : p.Name;
+                    float x = startX + i * (btnW + gap);
+                    CreateButton(
+                        _starMapListRoot,
+                        $"BtnQuickConquest_{capturedId}",
+                        $"CONQUISTA RTS: {capturedName.ToUpperInvariant()}",
+                        new Color(0.10f, 0.28f, 0.42f, 0.96f),
+                        new Vector2(x, -258f),
+                        new Vector2(btnW, 38f),
+                        font,
+                        () => LaunchPlanetaryConquestFromMotherShip(capturedId, capturedName));
+                }
+            }
+            else
+            {
+                var hintTxt = CreateText(_starMapListRoot, "SpaceFlightHint",
+                    "Aproxime-se de qualquer planeta com a Nave-Mãe no Espaço 3D para limpar a órbita e liberar a Conquista Planetária RTS.",
+                    font, 11, new Color(0.56f, 0.76f, 0.90f, 0.92f), new Vector2(0f, -258f), new Vector2(832f, 24f));
+                hintTxt.fontStyle = FontStyle.Normal;
+                hintTxt.raycastTarget = false;
+            }
 
             _starMapOverlay.SetActive(true);
         }

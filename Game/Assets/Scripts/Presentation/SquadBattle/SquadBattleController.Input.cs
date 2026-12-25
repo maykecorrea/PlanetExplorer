@@ -10,7 +10,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
     public sealed partial class SquadBattleController
     {
         private enum Mode { None, Target, Place }
-        private enum TargetKind { Move, AttackMove, Patrol, Cast, Gather, Rally }
+        private enum TargetKind { Move, AttackMove, Patrol, Cast, Gather, Rally, OrbitalStrike }
 
         private Mode _mode;
         private TargetKind _targetKind;
@@ -33,6 +33,48 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private List<SquadCommandButton> _currentCommands = new List<SquadCommandButton>();
         private bool _heroFreeMoveEnabled;
 
+        public bool IsAttackMoveModeActive => _mode == Mode.Target && _targetKind == TargetKind.AttackMove;
+        public bool IsOrbitalStrikeModeActive => _mode == Mode.Target && _targetKind == TargetKind.OrbitalStrike;
+
+        public void BeginAttackMoveMode()
+        {
+            if (_ended) return;
+            var units = OwnedSelection(true);
+            if (units.Count == 0)
+            {
+                _hud.SetCenterHint("Selecione unidades próprias para Atacar-Mover [A].");
+                return;
+            }
+            BeginTarget(TargetKind.AttackMove, "ATACAR-MOVER [A]: clique esquerdo no chão ou minimapa (botão direito cancela).");
+        }
+
+        public void BeginOrbitalStrikeMode()
+        {
+            if (_ended) return;
+            if (!Sim.CanCallOrbitalStrike(Human))
+            {
+                float rem = Sim.GetOrbitalStrikeCooldownRemaining(Human);
+                _hud.SetCenterHint($"Ataque Orbital recarregando ({Mathf.CeilToInt(rem)}s).");
+                return;
+            }
+            BeginTarget(TargetKind.OrbitalStrike, "ATAQUE ORBITAL [O]: clique esquerdo no alvo (chão ou minimapa) para disparar!");
+        }
+
+        private void RecallControlGroup(int g)
+        {
+            if (ActiveSelection.RecallGroup(Sim, g))
+            {
+                if (Time.unscaledTime - _groupTapTime[g] < 0.35f) CenterOnSelection();
+                _groupTapTime[g] = Time.unscaledTime;
+                _subgroup = 0;
+                _panelTimer = 0f;
+            }
+            else if (g >= 1 && g <= 4)
+            {
+                _hud.SetCenterHint($"Grupo [{g}] vazio — selecione unidades e pressione Ctrl+{g}.");
+            }
+        }
+
         private static Vector2 MousePos() => Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
         private static bool Shift => Keyboard.current != null && Keyboard.current.shiftKey.isPressed;
         private static bool Ctrl => Keyboard.current != null && Keyboard.current.ctrlKey.isPressed;
@@ -42,7 +84,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             var mouse = Mouse.current;
             if (mouse == null) return;
-            Session.Selection.Prune(Sim);
+            ActiveSelection.Prune(Sim);
             Vector2 mp = MousePos();
             bool overHud = _hud.IsPointerOverHud(mp);
             bool overMini = MinimapPoint(mp, out Vector3 miniWorld);
@@ -100,39 +142,45 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 else if (groundOk && (!overHud || overMini)) SmartCommand(ground, overMini ? 0 : PickEntity(mp));
             }
 
-            // ── Teclado ──
+            // ── Teclado (New Input System) ──
             if (Keyboard.current == null) return;
             for (int g = 1; g <= 9; g++)
             {
                 if (!KeyDown(Key.Digit1 + (g - 1))) continue;
-                if (Ctrl) { Session.Selection.AssignGroup(g, Sim); _hud.PushAlert("Grupo " + g + " definido.", new Color(0.8f, 0.9f, 1f)); }
-                else if (Shift) Session.Selection.AddToGroup(g, Sim);
-                else if (Session.Selection.RecallGroup(Sim, g))
+                if (Ctrl)
                 {
-                    if (Time.unscaledTime - _groupTapTime[g] < 0.35f) CenterOnSelection();
-                    _groupTapTime[g] = Time.unscaledTime;
-                    _subgroup = 0;
+                    ActiveSelection.AssignGroup(g, Sim);
+                    int cnt = ActiveSelection.Group(g).Count;
+                    _hud.PushAlert(cnt > 0 ? $"Grupo [{g}] salvo ({cnt} un.)." : $"Grupo [{g}] limpo.", new Color(0.8f, 0.9f, 1f));
+                }
+                else if (Shift)
+                {
+                    ActiveSelection.AddToGroup(g, Sim);
+                }
+                else
+                {
+                    RecallControlGroup(g);
                 }
             }
             for (int h = 0; h < 3; h++)
             {
-                if (!KeyDown(Key.F1 + h) || h >= Session.HeroIds.Count) continue;
+                if (!KeyDown(Key.F1 + h) || h >= ActiveHeroIds.Count) continue;
                 bool dbl = _lastHeroKey == h && Time.unscaledTime - _lastHeroKeyTime < 0.35f;
-                OnHeroCard(Session.HeroIds[h], dbl);
+                OnHeroCard(ActiveHeroIds[h], dbl);
                 _lastHeroKey = h; _lastHeroKeyTime = Time.unscaledTime;
             }
             if (KeyDown(Key.Tab))
             {
-                int n = Session.Selection.SubgroupKeys(Sim).Count;
+                int n = ActiveSelection.SubgroupKeys(Sim).Count;
                 _subgroup = n > 0 ? (_subgroup + 1) % n : 0;
                 _panelTimer = 0f;
             }
             if (KeyDown(Key.V))
             {
                 _heroFreeMoveEnabled = !_heroFreeMoveEnabled;
-                _hud.PushAlert(_heroFreeMoveEnabled ? "🎮 Movimento Livre do Esquadrão de Heróis (WASD) ATIVADO!" : "Modo Clássico RTS para Heróis ativado.", new Color(0.55f, 1f, 0.78f));
+                _hud.PushAlert(_heroFreeMoveEnabled ? "[WASD] Movimento Livre do Esquadrão de Heróis ATIVADO!" : "Modo Clássico RTS para Heróis ativado.", new Color(0.55f, 1f, 0.78f));
             }
-            if (_heroFreeMoveEnabled && !Ctrl && Session.HeroIds.Count > 0)
+            if (_heroFreeMoveEnabled && !Ctrl && ActiveHeroIds.Count > 0)
             {
                 var kb = Keyboard.current;
                 Vector3 heroIn = Vector3.zero;
@@ -144,26 +192,35 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     var rot = Quaternion.Euler(0f, _cam != null ? _cam.Yaw : 45f, 0f);
                     Vector3 worldDir = rot * heroIn.normalized;
-                    Sim.MoveHeroSquadFreely(Human, Session.HeroIds, new Vec2(worldDir.x, worldDir.z), dt);
+                    Sim.MoveHeroSquadFreely(Human, ActiveHeroIds, new Vec2(worldDir.x, worldDir.z), dt);
                 }
             }
             if (KeyDown(Key.Space) && _lastAlertPos.HasValue) _cam.FlyTo(_lastAlertPos.Value);
             if (KeyDown(Key.Period)) SelectIdleWorker();
             if (Ctrl) return; // Ctrl+letra fica livre para o SO/editor
             bool handledCommand = false;
-            foreach (var c in _currentCommands)
+            if (KeyDown(Key.O))
             {
-                if (c == null || string.IsNullOrEmpty(c.Hotkey) || c.Hotkey.Length != 1) continue;
-                if (!TryLetterKey(c.Hotkey[0], out Key k) || !KeyDown(k)) continue;
-                if (_heroFreeMoveEnabled && (k == Key.W || k == Key.A || k == Key.S || k == Key.D)) continue;
-                if (c.Enabled) c.OnClick?.Invoke();
-                else if (!string.IsNullOrEmpty(c.Tooltip)) _hud.SetCenterHint(FirstLine(c.Tooltip));
+                BeginOrbitalStrikeMode();
                 handledCommand = true;
-                break;
             }
             if (!handledCommand)
             {
-                if (KeyDown(Key.U)) OpenConquestCommandModal(0);
+                foreach (var c in _currentCommands)
+                {
+                    if (c == null || string.IsNullOrEmpty(c.Hotkey) || c.Hotkey.Length != 1) continue;
+                    if (!TryLetterKey(c.Hotkey[0], out Key k) || !KeyDown(k)) continue;
+                    if (_heroFreeMoveEnabled && (k == Key.W || k == Key.A || k == Key.S || k == Key.D)) continue;
+                    if (c.Enabled) c.OnClick?.Invoke();
+                    else if (!string.IsNullOrEmpty(c.Tooltip)) _hud.SetCenterHint(FirstLine(c.Tooltip));
+                    handledCommand = true;
+                    break;
+                }
+            }
+            if (!handledCommand)
+            {
+                if (KeyDown(Key.A) && !_heroFreeMoveEnabled) BeginAttackMoveMode();
+                else if (KeyDown(Key.U)) OpenConquestCommandModal(0);
                 else if (KeyDown(Key.T)) OpenConquestCommandModal(1);
                 else if (KeyDown(Key.Y)) OpenConquestCommandModal(2);
                 else if (KeyDown(Key.G)) OpenConquestCommandModal(3);
@@ -187,7 +244,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             RectTransformUtility.ScreenPointToLocalPointInRectangle(rt, screen, null, out Vector2 local);
             var r = rt.rect;
             float u = Mathf.Clamp01((local.x - r.xMin) / r.width), v = Mathf.Clamp01((local.y - r.yMin) / r.height);
-            float size = Session.Map.WorldSize;
+            float size = ActiveMap.WorldSize;
             world = new Vector3(u * size, 0f, v * size);
             return true;
         }
@@ -234,10 +291,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
             int id = PickEntity(mp);
             bool dbl = id != 0 && id == _lastClickId && Time.unscaledTime - _lastClickTime < 0.35f;
             _lastClickId = id; _lastClickTime = Time.unscaledTime;
-            if (id == 0) { if (!Shift) Session.Selection.Clear(); }
-            else if (dbl || Ctrl) Session.Selection.SelectSameType(Sim, id, OnScreenIds(), Shift);
-            else if (Shift) Session.Selection.Toggle(Sim, id);
-            else Session.Selection.SetSingle(id);
+            if (id == 0) { if (!Shift) ActiveSelection.Clear(); }
+            else if (dbl || Ctrl) ActiveSelection.SelectSameType(Sim, id, OnScreenIds(), Shift);
+            else if (Shift) ActiveSelection.Toggle(Sim, id);
+            else ActiveSelection.SetSingle(id);
             _subgroup = 0; _buildMenu = false; _panelTimer = 0f;
         }
 
@@ -255,13 +312,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (sp.z < 0f) continue;
                 if (sp.x >= min.x && sp.x <= max.x && sp.y >= min.y && sp.y <= max.y) cands.Add(e.Id);
             }
-            Session.Selection.ApplyBox(Sim, cands, Shift);
+            ActiveSelection.ApplyBox(Sim, cands, Shift);
             _subgroup = 0; _buildMenu = false; _panelTimer = 0f;
         }
 
         private void CenterOnSelection()
         {
-            var sel = Session.Selection.Selected;
+            var sel = ActiveSelection.Selected;
             if (sel.Count == 0) return;
             Vector3 sum = Vector3.zero; int n = 0;
             foreach (var id in sel) { var e = Sim.GetAlive(id); if (e != null) { sum += ToWorld(e.Pos); n++; } }
@@ -273,14 +330,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var h = Sim.Get(id);
             if (h == null) return;
             if (h.HeroDead) { _hud.SetCenterHint(h.NamePt + " renasce em " + Mathf.CeilToInt(h.ReviveTimer) + " s."); return; }
-            if (Shift) Session.Selection.Toggle(Sim, id); else Session.Selection.SetSingle(id);
+            if (Shift) ActiveSelection.Toggle(Sim, id); else ActiveSelection.SetSingle(id);
             if (dbl) _cam.FlyTo(ToWorld(h.Pos));
             _subgroup = 0; _buildMenu = false; _panelTimer = 0f;
         }
 
         private void OnQueueSlot(int index)
         {
-            var b = Session.Selection.Primary(Sim, _subgroup);
+            var b = ActiveSelection.Primary(Sim, _subgroup);
             if (b != null && b.IsBuilding && b.Faction == Human) { Sim.CancelProduction(b, index); _panelTimer = 0f; }
         }
 
@@ -291,7 +348,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             foreach (var e in Sim.Entities) if (e.Faction == Human && e.IsWorker && e.Alive && e.Order.Type == SquadOrderType.None) idle.Add(e);
             if (idle.Count == 0) { _hud.SetCenterHint("Nenhum coletor ocioso."); return; }
             var w = idle[_idleCursor++ % idle.Count];
-            if (Shift) Session.Selection.Toggle(Sim, w.Id); else Session.Selection.SetSingle(w.Id);
+            if (Shift) ActiveSelection.Toggle(Sim, w.Id); else ActiveSelection.SetSingle(w.Id);
             _cam.FlyTo(ToWorld(w.Pos));
             _panelTimer = 0f;
         }
@@ -301,7 +358,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private List<int> OwnedSelection(bool unitsOnly)
         {
             var list = new List<int>();
-            foreach (var id in Session.Selection.Selected)
+            foreach (var id in ActiveSelection.Selected)
             {
                 var e = Sim.GetAlive(id);
                 if (e != null && e.Faction == Human && (!unitsOnly || e.IsUnitLike)) list.Add(id);
@@ -367,11 +424,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             switch (_targetKind)
             {
+                case TargetKind.OrbitalStrike:
+                {
+                    if (Sim.TryCallOrbitalStrike(Human, point, out string orbitalReason))
+                    {
+                        SpawnRing(ground, new Color(0.35f, 0.96f, 1f), SquadBattleSim.OrbitalStrikeRadius * 2f, SquadBattleSim.OrbitalStrikeTelegraphSeconds);
+                        SpawnOrderMarker(ground, new Color(1f, 0.92f, 0.45f));
+                        keep = false;
+                    }
+                    else
+                    {
+                        _hud.SetCenterHint(string.IsNullOrEmpty(orbitalReason) ? "Ataque Orbital indisponível." : orbitalReason);
+                    }
+                    break;
+                }
                 case TargetKind.Move: Sim.IssueGroupOrder(units, SquadOrder.Move(point), Shift); SpawnOrderMarker(ground, new Color(0.4f, 1f, 0.5f)); break;
                 case TargetKind.Patrol: Sim.IssueGroupOrder(units, SquadOrder.Patrol(point), Shift); SpawnOrderMarker(ground, new Color(0.5f, 0.8f, 1f)); break;
                 case TargetKind.AttackMove:
                     if (clickedId != 0 && Sim.GetAlive(clickedId) != null && SquadBattleSim.AreEnemies(Human, Sim.Get(clickedId).Faction)) Sim.IssueGroupOrder(units, SquadOrder.Attack(clickedId), Shift);
                     else Sim.IssueGroupOrder(units, SquadOrder.AttackMove(point), Shift);
+                    Sim.TerraNovaTutorial?.NotifyAttackCommandIssued();
                     SpawnOrderMarker(ground, new Color(1f, 0.3f, 0.3f));
                     break;
                 case TargetKind.Gather:
@@ -523,7 +595,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             var cmds = new List<SquadCommandButton>();
             _currentCommands = cmds;
-            var prim = Session.Selection.Primary(Sim, _subgroup);
+            var prim = ActiveSelection.Primary(Sim, _subgroup);
             if (prim == null || prim.Faction != Human || !prim.Alive) { _buildMenu = false; return cmds; }
 
             if (prim.IsBuilding)
@@ -532,7 +604,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (prim.UnderConstruction) return cmds;
                 var p = Sim.Player(Human);
                 var sameType = new List<SquadEntity>();
-                foreach (var id in Session.Selection.Selected) { var b = Sim.GetAlive(id); if (b != null && b.Faction == Human && b.DefId == prim.DefId && b.IsCompleteBuilding) sameType.Add(b); }
+                foreach (var id in ActiveSelection.Selected) { var b = Sim.GetAlive(id); if (b != null && b.Faction == Human && b.DefId == prim.DefId && b.IsCompleteBuilding) sameType.Add(b); }
                 foreach (var uid in prim.Building.Trains)
                 {
                     var u = SquadCatalog.Unit(uid);

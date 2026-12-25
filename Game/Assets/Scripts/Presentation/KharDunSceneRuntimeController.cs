@@ -78,6 +78,39 @@ namespace PlanetDiscover.Presentation
         private CaveEntranceNeonGlowController _hiddenPortalNeonGlow;
         private CaveEntranceNeonGlowController _cenarioCExitNeonGlow;
         private CaveEntranceNeonGlowController _cenarioBReturnStairsGlow;
+        private KharDunOpenFrontierExtension _openFrontierExtension;
+        public KharDunOpenFrontierExtension OpenFrontierExtension => _openFrontierExtension;
+
+        private void EnsureOpenFrontierExtension()
+        {
+            if (SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave) return;
+
+            if (TacticalCamera != null
+                && TacticalCamera.farClipPlane < PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters)
+            {
+                TacticalCamera.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
+            }
+
+            if (_openFrontierExtension == null)
+            {
+                bool isEnglish = Session != null && Session.ActiveLanguage == PlanetDiscover.Core.GameLanguage.EN;
+                _openFrontierExtension = KharDunOpenFrontierExtension.Attach(
+                    transform,
+                    Session,
+                    () => _heroActor != null ? _heroActor.position : CameraFocusPoint,
+                    (msg, _dur) => ShowToast(msg),
+                    isEnglish);
+            }
+
+            BindOpenFrontierMinimapSource();
+        }
+
+        private void BindOpenFrontierMinimapSource()
+        {
+            if (_railMinimap == null || _openFrontierExtension == null || _openFrontierExtension.HabitatDirector == null)
+                return;
+            _railMinimap.SetHabitatMapSource(_openFrontierExtension.HabitatDirector);
+        }
         private Transform _cenarioAReturnDwarfActor;
         private bool _crashedShipReturnSequenceActive;
         private Vector3 _cameraVisualFocusPoint;
@@ -1116,6 +1149,7 @@ namespace PlanetDiscover.Presentation
             }
             { InitStep("atmosphere"); if (sliced) { yield return null; _initSw.Restart(); } }
             EnsureCaveEntranceNeonGlow();
+            EnsureOpenFrontierExtension();
             // Cristais e fogos iluminam de verdade (monstros e herói em volta), pisos do KharDunLightingProfile.
             KharDunSourceLightRig.Apply(IsDarkCavernScene);
             { InitStep("neon"); if (sliced) { yield return null; _initSw.Restart(); } }
@@ -1135,6 +1169,7 @@ namespace PlanetDiscover.Presentation
                 EnsureGameplayTutorial();
                 { InitStep("tutorial"); if (sliced) { yield return null; _initSw.Restart(); } }
             }
+            BindOpenFrontierMinimapSource();
             SyncSceneVisualsWithProgress();
             { InitStep("visuals"); if (sliced) { yield return null; _initSw.Restart(); } }
             ApplyCameraTransform(immediate: true);

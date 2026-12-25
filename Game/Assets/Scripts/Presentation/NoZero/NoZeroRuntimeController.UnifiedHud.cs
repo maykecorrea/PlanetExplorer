@@ -11,16 +11,19 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation.NoZero
 {
     /// <summary>
-    /// Fonte oficial de minimapa holográfico AAA para <b>Nó-Zero (4ª Fase · Cap. IV)</b>:
-    /// projeta toda a megaestrutura 400m×400m (<see cref="NoZeroWorldData.SampleWalkableFloorY"/>),
-    /// Checkpoints, Baús, Chefes, Inimigos vivos, Solenne, Rhea Voss, Extração e o ponto dourado dinâmico da Missão!
+    /// Fonte oficial de minimapa holográfico AAA para <b>Nó-Zero (1000m × 1000m · 3 Anéis Giroscópicos)</b>:
+    /// implementa <see cref="IKharDunHabitatMapSource"/> e <see cref="IKharDunFastTravelSource"/> (5 checkpoints!).
     /// </summary>
-    internal sealed class NoZeroMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource
+    internal sealed class NoZeroMinimapSceneSource :
+        IKharDunMinimapSource,
+        IKharDunExtraBeamTargetsSource,
+        IKharDunHabitatMapSource,
+        IKharDunFastTravelSource
     {
-        private const int GridSize = 100;
-        private const float TileMeters = 4.0f;
+        private const int GridSize = 125;
+        private const float TileMeters = 8.0f;
         private const float StepMeters = 0.5f;
-        private const float OriginMeters = -200.0f;
+        private const float OriginMeters = -500.0f; // -500m .. +500m (1000m × 1000m)
 
         private readonly NoZeroRuntimeController _ctrl;
         private readonly WalkGridNavGraph _nav;
@@ -70,6 +73,22 @@ namespace PlanetDiscover.Presentation.NoZero
             if (_ctrl != null && _ctrl.RheaTransform != null && into != null)
                 into.Add(_ctrl.RheaTransform);
         }
+
+        public void CollectHabitatLabels(List<HabitatMapLabel> into)
+        {
+            if (_ctrl?.HabitatDirector != null)
+                _ctrl.HabitatDirector.CollectHabitatLabels(into);
+        }
+
+        public void CollectFastTravelPoints(List<FastTravelMapPoint> into)
+        {
+            _ctrl?.CollectCheckpointFastTravelPoints(into);
+        }
+
+        public bool TryFastTravelTo(string checkpointId)
+        {
+            return _ctrl != null && _ctrl.TryFastTravelToCheckpoint(checkpointId);
+        }
     }
 
     public sealed partial class NoZeroRuntimeController
@@ -93,25 +112,23 @@ namespace PlanetDiscover.Presentation.NoZero
 
             Font font = _hudFont ?? PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            // 1. HUD Unificado AAA (Cartão Soberano ANU + Vitais HP/MP/EXP + 8 Skills da Classe)
             _unifiedCompactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
                               ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             _unifiedCompactHud.Initialize(_hudCanvas.transform, _session, font, showSkillSlots: true);
 
-            // 2. Barra de Alvo / Chefe no topo central (Sentinela do Ontem, Paladino Abissal, Monstros + Debuffs)
             _targetHeader = gameObject.GetComponent<CombatTargetHeaderHud>()
                          ?? gameObject.AddComponent<CombatTargetHeaderHud>();
             _targetHeader.Initialize(_hudCanvas.transform, font);
             _targetHeader.Hide();
 
-            // 3. Minimapa Holográfico 400m×400m + Teletransporte Star Trek à Nave-Mãe
             _minimapSource = new NoZeroMinimapSceneSource(this);
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
+            _minimap?.SetHabitatMapSource(_minimapSource);
+            _minimap?.SetFastTravelSource(_minimapSource);
             _minimap?.SetTeleportToShipHandler(
                 ReturnToMotherShipFromNoZero,
                 () => _session?.Journey == null || _session.Journey.IsBeamToMotherShipUnlocked || true);
 
-            // 4. Rastreador Cósmico AAA "Crônicas de ANU" + Dock de Itens/Câmera + Auto-Attack + Party + Prompt [F]
             _questTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
                 _hudCanvas.transform,
                 _session,
@@ -134,13 +151,11 @@ namespace PlanetDiscover.Presentation.NoZero
             LowHpBloodOverlay.Ensure().BindSession(_session);
             LootFeedOverlay.Ensure();
 
-            // 5. Modais globais ([I/C/K/B/J/N/M/ESC/F5]) + Save Slots
             _saveSlotsModal = gameObject.GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
             _gameplayUi = EnsureGameplayUi();
             var shortcutsMenu = _hudCanvas.GetComponentInChildren<HudShortcutsMenu>(true) ?? FindFirstObjectByType<HudShortcutsMenu>();
             shortcutsMenu?.SetHostFactory(BuildNoZeroShortcutHost);
 
-            // 6. Chat Online Global + Trilha oficial de Nó-Zero (Audio/BGM/bgm_no_zero) + Rádio Cósmica + Drops no Chão
             if (Application.isPlaying)
             {
                 GlobalOnlineChatOverlay.EnsureActive(_session);
@@ -165,7 +180,6 @@ namespace PlanetDiscover.Presentation.NoZero
                 }
             }
 
-            // 7. Sincronia 3D ao vivo de equipamento / líder ao mexer na Ficha [I]/[C]
             if (_session != null)
             {
                 _session.OnStateChanged -= HandleSessionStateChangedInNoZero;
@@ -257,25 +271,70 @@ namespace PlanetDiscover.Presentation.NoZero
             _questTracker?.Refresh(_session);
         }
 
+        private bool TryFindInteractablePos(NoZeroInteractKind kind, out Vector3 pos)
+        {
+            pos = Vector3.zero;
+            if (_world == null) return false;
+            for (int i = 0; i < _world.Interactables.Count; i++)
+            {
+                var st = _world.Interactables[i];
+                if (st != null && st.InteractKind == kind)
+                {
+                    pos = st.transform.position;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private (float x, float z, string label) ResolveLiveNoZeroWaypoint()
+        {
+            if (_progress == null) return (NoZeroWorldData.DefaultSpawnX, NoZeroWorldData.DefaultSpawnZ, "NÓ-ZERO");
+            if ((_progress.Chapter04Completed || _progress.CrystalClaimed) && TryFindInteractablePos(NoZeroInteractKind.MothershipExtractionPad, out var ext))
+                return (ext.x, ext.z, "EXTRAÇÃO");
+            if (_progress.SentinelBossDefeated && TryFindInteractablePos(NoZeroInteractKind.PastCrystalAltar, out var alt))
+                return (alt.x, alt.z, "CRISTAL 4");
+            if (_progress.MetronomeGateOpened)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                    if (_enemies[i].Alive && _enemies[i].Spec.IsFinalBoss && _enemies[i].Root != null)
+                        return (_enemies[i].Root.position.x, _enemies[i].Root.position.z, "SENTINELA");
+            }
+            if (!_progress.RheaRecruited && TryFindInteractablePos(NoZeroInteractKind.RheaCompanion, out var rhea))
+                return (rhea.x, rhea.z, "RHEA VOSS");
+            if (!_progress.FrequencyLowTuned && TryFindInteractablePos(NoZeroInteractKind.FrequencyTowerLow, out var fl))
+                return (fl.x, fl.z, "FREQ. GRAVE");
+            if (!_progress.FrequencyMidTuned && TryFindInteractablePos(NoZeroInteractKind.FrequencyTowerMid, out var fm))
+                return (fm.x, fm.z, "FREQ. MÉDIA");
+            if (!_progress.FrequencyHighTuned && TryFindInteractablePos(NoZeroInteractKind.FrequencyTowerHigh, out var fh))
+                return (fh.x, fh.z, "FREQ. AGUDA");
+            if (_progress.DilemmaChoice == NoZeroDilemmaChoice.None && TryFindInteractablePos(NoZeroInteractKind.SolenneDilemma, out var sol))
+                return (sol.x, sol.z, "SOLENNE");
+            if (!_progress.PaladinMiniBossDefeated)
+            {
+                for (int i = 0; i < _enemies.Count; i++)
+                    if (_enemies[i].Alive && _enemies[i].Spec.IsMiniBoss && _enemies[i].Root != null)
+                        return (_enemies[i].Root.position.x, _enemies[i].Root.position.z, "PALADINO");
+            }
+            if (TryFindInteractablePos(NoZeroInteractKind.MetronomePhaseGate, out var gate))
+                return (gate.x, gate.z, "BARREIRA");
+            return (0f, -80f, "BARREIRA");
+        }
+
         internal void CollectNoZeroMinimapMarkers(List<KharDunHudMinimap.Marker> into)
         {
             if (into == null) return;
 
-            // 1. Marcador dourado dinâmico do próximo objetivo cronológico
-            if (_progress != null)
+            var wp = ResolveLiveNoZeroWaypoint();
+            into.Add(new KharDunHudMinimap.Marker
             {
-                var wp = _progress.GetNextObjectiveWaypoint();
-                into.Add(new KharDunHudMinimap.Marker
-                {
-                    Kind = KharDunHudMinimap.MarkerKind.Mission,
-                    WorldX = wp.x,
-                    WorldZ = wp.z,
-                    Label = wp.label,
-                    AlwaysVisible = true
-                });
-            }
+                Kind = KharDunHudMinimap.MarkerKind.Mission,
+                WorldX = wp.x,
+                WorldZ = wp.z,
+                Label = wp.label,
+                AlwaysVisible = true
+            });
 
-            // 2. Checkpoints, Baús, Aliados e Extração
             if (_world != null)
             {
                 for (int i = 0; i < _world.Interactables.Count; i++)
@@ -303,7 +362,6 @@ namespace PlanetDiscover.Presentation.NoZero
                 }
             }
 
-            // 3. Inimigos vivos, Mini-Boss Paladino Abissal e Chefe Final Sentinela do Ontem
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];

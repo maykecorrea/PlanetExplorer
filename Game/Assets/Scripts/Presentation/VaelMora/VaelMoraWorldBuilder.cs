@@ -16,7 +16,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const float AcidSurfaceY = -0.7f;
         public const float RavineY = -40f;
         public static readonly Vector3 LabyrinthOriginWorld = new Vector3(0f, -400f, 0f);
-        public static readonly Vector3 GuardianArenaWorld = new Vector3(250f, 0f, 640f);
+        public static readonly Vector3 GuardianArenaWorld = new Vector3(500f, 0f, 1280f);
 
         public static VaelMoraWorld Build(Transform parent)
         {
@@ -24,7 +24,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             root.transform.SetParent(parent, false);
             var w = root.AddComponent<VaelMoraWorld>();
             w.Root = root.transform;
-            w.SurfaceRoot = new GameObject("10_Surface_500x500").transform; w.SurfaceRoot.SetParent(root.transform, false);
+            w.SurfaceRoot = new GameObject("10_Surface_1000x1000").transform; w.SurfaceRoot.SetParent(root.transform, false);
+            var mainCam = Camera.main;
+            if (mainCam != null && mainCam.farClipPlane < PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters)
+                mainCam.farClipPlane = PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters;
             BuildTerrainAndRiver(w);
             BuildBridgesAndRoutes(w);
             BuildMargem(w);
@@ -38,7 +41,38 @@ namespace PlanetDiscover.Presentation.VaelMora
             BuildSurfaceSwarmMobs(w);
             BuildLabyrinth(w);
             BuildGuardianArena(w);
+            AttachHabitats(w, session: null, heroPosProvider: null, toastCallback: null, isEnglish: false);
             return w;
+        }
+
+        /// <summary>Anexa ou reinicializa o diretor de habitats (10 regioes + 6 santuarios de lore) em Vael-Mora 1000x1000.</summary>
+        public static PlanetaryHabitatRuntimeDirector AttachHabitats(
+            VaelMoraWorld w,
+            PlanetDiscover.Backend.GameSession session,
+            System.Func<Vector3> heroPosProvider,
+            System.Action<string, float> toastCallback = null,
+            bool isEnglish = false)
+        {
+            if (w == null) return null;
+            var shrinesRoot = w.SurfaceRoot != null ? w.SurfaceRoot.Find("14_Habitat_LoreShrines") : null;
+            if (shrinesRoot == null && w.SurfaceRoot != null)
+            {
+                shrinesRoot = new GameObject("14_Habitat_LoreShrines").transform;
+                shrinesRoot.SetParent(w.SurfaceRoot, false);
+            }
+            var director = w.gameObject.GetComponent<PlanetaryHabitatRuntimeDirector>()
+                ?? w.gameObject.AddComponent<PlanetaryHabitatRuntimeDirector>();
+            director.Initialize(
+                session,
+                VaelMoraIds.LoadingMapId,
+                VaelMoraLayout.GetPlanetaryHabitats(),
+                VaelMoraLayout.GetLoreShrines(),
+                heroPosProvider,
+                toastCallback,
+                isEnglish,
+                shrinesRoot,
+                TerrainHeight);
+            return director;
         }
 
         // ------------------------------------------------------------------ terreno
@@ -57,10 +91,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             float n = Mathf.PerlinNoise(x * 0.02f, z * 0.02f) * 1.4f + Mathf.PerlinNoise(x * 0.08f, z * 0.08f) * 0.35f;
             float h = n * 0.6f;
             // Horizonte aberto AAA (sem paredões fechando a visão!): margens descem suavemente até o vale/lago distante (-1,15 m)
-            float edge = Mathf.Min(Mathf.Min(x, 500f - x), Mathf.Min(z, 500f - z));
-            if (edge < 22f)
+            float edge = Mathf.Min(Mathf.Min(x, VaelMoraLayout.Size - x), Mathf.Min(z, VaelMoraLayout.Size - z));
+            if (edge < 32f)
             {
-                float tEdge = Mathf.Clamp01(edge / 22f);
+                float tEdge = Mathf.Clamp01(edge / 32f);
                 tEdge = tEdge * tEdge * (3f - 2f * tEdge);
                 h = Mathf.Lerp(-1.15f, h, tEdge);
             }
@@ -143,7 +177,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             acidRenderer.sharedMaterial = Acid();
             acidRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             acidRenderer.receiveShadows = true;
-            var ravine = Sculpt(PrimitiveType.Plane, "Ravine_Darkness", w.SurfaceRoot, new Vector3(100f, RavineY + 0.5f, 250f), new Vector3(2.2f, 1f, 52f), Lit("ravine", new Color(0.02f, 0.03f, 0.03f)), false);
+            var ravine = Sculpt(PrimitiveType.Plane, "Ravine_Darkness", w.SurfaceRoot, new Vector3(VaelMoraLayout.ClearingChasm.A.X, RavineY + 0.5f, VaelMoraLayout.Center.Z), new Vector3(2.4f, 1f, VaelMoraLayout.Size / 10f + 4f), Lit("ravine", new Color(0.02f, 0.03f, 0.03f)), false);
             // vapor verde sobre o rio (partículas leves)
             foreach (var arm in VaelMoraLayout.RiverArms)
                 Vapor(w.SurfaceRoot, new Vector3((arm.A.X + arm.B.X) * 0.5f, AcidSurfaceY + 0.3f, (arm.A.Z + arm.B.Z) * 0.5f), new Vector3(24f, 1f, arm.Length * 0.8f), Quaternion.LookRotation(new Vector3(arm.B.X - arm.A.X, 0f, arm.B.Z - arm.A.Z)));
@@ -504,7 +538,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             var rest = SlotOrPrim(w, "ponto_descanso", root, G(VaelMoraLayout.RestPoint.X, VaelMoraLayout.RestPoint.Z), 3.2f, PrimitiveType.Cube, new Vector3(4f, 2.5f, 4f), Stone);
             AddSnugBoxCollider(rest, 0.74f);
             Interact(Anchor(root, "Rest_Interact", G(VaelMoraLayout.RestPoint.X, VaelMoraLayout.RestPoint.Z, 1f)), "rest_margem", VmInteractKind.Rest, 4f);
-            var crystalSpots = new[] { new VmVec2(210f, 88f), new VmVec2(292f, 96f), new VmVec2(318f, 64f), new VmVec2(186f, 52f), new VmVec2(236f, 112f), new VmVec2(270f, 120f) };
+            var sOff = VaelMoraLayout.LandingShip;
+            var crystalSpots = new[]
+            {
+                new VmVec2(sOff.X - 40f, sOff.Z + 54f), new VmVec2(sOff.X + 42f, sOff.Z + 62f), new VmVec2(sOff.X + 68f, sOff.Z + 30f),
+                new VmVec2(sOff.X - 64f, sOff.Z + 18f), new VmVec2(sOff.X - 14f, sOff.Z + 78f), new VmVec2(sOff.X + 20f, sOff.Z + 86f)
+            };
             for (int i = 0; i < crystalSpots.Length; i++)
             {
                 var c = SlotOrPrim(w, "cristal_ciano_nodulo", root, G(crystalSpots[i].X, crystalSpots[i].Z), 1.4f, PrimitiveType.Capsule, new Vector3(0.6f, 0.8f, 0.6f), Crystal("ciano", new Color(0.05f, 0.25f, 0.35f), new Color(0.3f, 1.4f, 2f)), i * 47f);
@@ -530,24 +569,28 @@ namespace PlanetDiscover.Presentation.VaelMora
             var ruinWallMat = LitPbr("margem_ruin_wall", "Textures/VaelMoraMap/T_Map_Layer_stone", new Color(0.46f, 0.45f, 0.40f), new Vector2(2.4f, 1.4f), 0.24f, 0.12f);
             var hullMat = LitPbr("wreck_hull", "Textures/PBR/mat_titanium_hull", new Color(0.55f, 0.58f, 0.62f), new Vector2(1.5f, 1.5f), 0.45f, 0.72f);
             var beaconMat = Crystal("margem_beacon", new Color(0.08f, 0.32f, 0.42f), new Color(0.35f, 1.45f, 1.95f));
+            float shipDx = VaelMoraLayout.LandingShip.X - 250f;
+            float shipDz = VaelMoraLayout.LandingShip.Z - 34f;
+            float spawnDx = VaelMoraLayout.PlayerSpawn.X - 250f;
+            float spawnDz = VaelMoraLayout.PlayerSpawn.Z - 58f;
 
             // 1) Afloramentos rochosos e grandes pedras emoldurando a clareira de chegada (esquerda, direita e fundo da nave)
             var rockClusters = new (float x, float z, float sx, float sy, float sz, float yaw)[]
             {
-                (226f, 44f, 4.8f, 2.8f, 3.9f, 22f),
-                (222f, 48f, 3.1f, 1.9f, 2.8f, 68f),
-                (232f, 32f, 5.4f, 3.2f, 4.2f, 114f),
-                (274f, 42f, 5.2f, 3.1f, 4.0f, 35f),
-                (279f, 48f, 3.4f, 2.0f, 2.9f, 145f),
-                (268f, 28f, 5.6f, 3.4f, 4.4f, 82f),
-                (218f, 70f, 5.8f, 3.6f, 4.6f, 18f),
-                (213f, 76f, 3.6f, 2.1f, 3.2f, 110f),
-                (284f, 72f, 5.6f, 3.4f, 4.2f, 152f),
-                (290f, 78f, 3.8f, 2.2f, 3.4f, 42f),
-                (228f, 96f, 4.4f, 2.6f, 3.8f, 76f),
-                (276f, 98f, 4.6f, 2.8f, 3.6f, 128f),
-                (204f, 60f, 6.4f, 4.1f, 5.0f, 55f),
-                (298f, 62f, 6.2f, 3.9f, 4.8f, 165f),
+                (226f + shipDx, 44f + shipDz, 4.8f, 2.8f, 3.9f, 22f),
+                (222f + shipDx, 48f + shipDz, 3.1f, 1.9f, 2.8f, 68f),
+                (232f + shipDx, 32f + shipDz, 5.4f, 3.2f, 4.2f, 114f),
+                (274f + shipDx, 42f + shipDz, 5.2f, 3.1f, 4.0f, 35f),
+                (279f + shipDx, 48f + shipDz, 3.4f, 2.0f, 2.9f, 145f),
+                (268f + shipDx, 28f + shipDz, 5.6f, 3.4f, 4.4f, 82f),
+                (218f + spawnDx, 70f + spawnDz, 5.8f, 3.6f, 4.6f, 18f),
+                (213f + spawnDx, 76f + spawnDz, 3.6f, 2.1f, 3.2f, 110f),
+                (284f + spawnDx, 72f + spawnDz, 5.6f, 3.4f, 4.2f, 152f),
+                (290f + spawnDx, 78f + spawnDz, 3.8f, 2.2f, 3.4f, 42f),
+                (228f + spawnDx, 96f + spawnDz, 4.4f, 2.6f, 3.8f, 76f),
+                (276f + spawnDx, 98f + spawnDz, 4.6f, 2.8f, 3.6f, 128f),
+                (204f + spawnDx, 60f + spawnDz, 6.4f, 4.1f, 5.0f, 55f),
+                (298f + spawnDx, 62f + spawnDz, 6.2f, 3.9f, 4.8f, 165f),
             };
             for (int i = 0; i < rockClusters.Length; i++)
             {
@@ -566,14 +609,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             // 2) Muralhas quebradas e pilares antigos de ANU formando um corredor monumental de entrada (longe da linha dourada central!)
             var walls = new (float x, float z, float wLen, float hWall, float thick, float yaw)[]
             {
-                (234f, 74f, 8.5f, 3.6f, 1.3f, 78f),
-                (266f, 74f, 8.5f, 3.4f, 1.3f, -78f),
-                (224f, 88f, 9.2f, 4.2f, 1.4f, 58f),
-                (278f, 88f, 9.0f, 4.0f, 1.4f, -58f),
-                (237f, 118f, 7.6f, 3.8f, 1.3f, 86f),
-                (263f, 118f, 7.6f, 3.8f, 1.3f, -86f),
-                (212f, 46f, 10.5f, 4.6f, 1.6f, 32f),
-                (288f, 46f, 10.5f, 4.4f, 1.6f, -32f),
+                (234f + spawnDx, 74f + spawnDz, 8.5f, 3.6f, 1.3f, 78f),
+                (266f + spawnDx, 74f + spawnDz, 8.5f, 3.4f, 1.3f, -78f),
+                (224f + spawnDx, 88f + spawnDz, 9.2f, 4.2f, 1.4f, 58f),
+                (278f + spawnDx, 88f + spawnDz, 9.0f, 4.0f, 1.4f, -58f),
+                (237f + spawnDx, 118f + spawnDz, 7.6f, 3.8f, 1.3f, 86f),
+                (263f + spawnDx, 118f + spawnDz, 7.6f, 3.8f, 1.3f, -86f),
+                (212f + shipDx, 46f + shipDz, 10.5f, 4.6f, 1.6f, 32f),
+                (288f + shipDx, 46f + shipDz, 10.5f, 4.4f, 1.6f, -32f),
             };
             for (int i = 0; i < walls.Length; i++)
             {
@@ -591,9 +634,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             // 3) Pilares quebrados com arte real de Vael-Mora emoldurando a avenida da nave até a ponte sul
             var pillarSpots = new (float x, float z, float h, float yaw)[]
             {
-                (238f, 62f, 5.4f, 18f), (262f, 62f, 5.8f, 198f),
-                (236f, 92f, 6.2f, 42f), (264f, 92f, 5.6f, 222f),
-                (238f, 134f, 6.5f, 12f), (262f, 134f, 6.0f, 192f),
+                (238f + spawnDx, 62f + spawnDz, 5.4f, 18f), (262f + spawnDx, 62f + spawnDz, 5.8f, 198f),
+                (236f + spawnDx, 92f + spawnDz, 6.2f, 42f), (264f + spawnDx, 92f + spawnDz, 5.6f, 222f),
+                (238f + spawnDx, 134f + spawnDz, 6.5f, 12f), (262f + spawnDx, 134f + spawnDz, 6.0f, 192f),
             };
             for (int i = 0; i < pillarSpots.Length; i++)
             {
@@ -606,14 +649,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             // 4) Estruturas de sinalização e destroços metálicos da nave (caixas de carga, placas inclinadas e balizas ciano)
             var wreckSpots = new (float x, float z, float sx, float sy, float sz, float yaw, bool hasBeacon)[]
             {
-                (234f, 48f, 3.4f, 1.3f, 2.2f, 28f, true),
-                (266f, 46f, 3.8f, 1.4f, 2.4f, -34f, true),
-                (228f, 60f, 2.6f, 1.1f, 3.8f, 64f, false),
-                (272f, 62f, 2.8f, 1.2f, 3.6f, -52f, false),
-                (218f, 36f, 4.2f, 1.5f, 2.6f, 15f, false),
-                (282f, 38f, 4.0f, 1.4f, 2.8f, 148f, false),
-                (242f, 22f, 3.2f, 1.2f, 4.4f, 82f, false),
-                (258f, 22f, 3.4f, 1.1f, 4.0f, -74f, false),
+                (234f + shipDx, 48f + shipDz, 3.4f, 1.3f, 2.2f, 28f, true),
+                (266f + shipDx, 46f + shipDz, 3.8f, 1.4f, 2.4f, -34f, true),
+                (228f + shipDx, 60f + shipDz, 2.6f, 1.1f, 3.8f, 64f, false),
+                (272f + shipDx, 62f + shipDz, 2.8f, 1.2f, 3.6f, -52f, false),
+                (218f + shipDx, 36f + shipDz, 4.2f, 1.5f, 2.6f, 15f, false),
+                (282f + shipDx, 38f + shipDz, 4.0f, 1.4f, 2.8f, 148f, false),
+                (242f + shipDx, 22f + shipDz, 3.2f, 1.2f, 4.4f, 82f, false),
+                (258f + shipDx, 22f + shipDz, 3.4f, 1.1f, 4.0f, -74f, false),
             };
             for (int i = 0; i < wreckSpots.Length; i++)
             {
@@ -661,7 +704,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var propsRoot = new GameObject("Margem_FloraAndRocks").transform;
             propsRoot.SetParent(root, false);
             var rng = new System.Random(4242);
-            var margemCenter = new VmVec2(250f, 100f);
+            var margemCenter = new VmVec2(VaelMoraLayout.PlayerSpawn.X, VaelMoraLayout.PlayerSpawn.Z + 42f);
 
             bool SafeSpot(VmVec2 p, float pathMin)
             {
@@ -694,7 +737,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             int trees = 0;
             for (int tries = 0; tries < 280 && trees < 18; tries++)
             {
-                var p = new VmVec2(174f + (float)rng.NextDouble() * 152f, 40f + (float)rng.NextDouble() * 140f);
+                var p = new VmVec2((margemCenter.X - 76f) + (float)rng.NextDouble() * 152f, (margemCenter.Z - 60f) + (float)rng.NextDouble() * 140f);
                 if (!SafeSpot(p, 5.8f)) continue;
                 GameObject pf = (trees % 3 == 0) ? lush1Pf : ((trees % 3 == 1) ? lush2Pf : deadPf);
                 if (pf == null) continue;
@@ -707,7 +750,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             int rocks = 0;
             for (int tries = 0; tries < 320 && rocks < 26; tries++)
             {
-                var p = new VmVec2(172f + (float)rng.NextDouble() * 156f, 38f + (float)rng.NextDouble() * 144f);
+                var p = new VmVec2((margemCenter.X - 78f) + (float)rng.NextDouble() * 156f, (margemCenter.Z - 62f) + (float)rng.NextDouble() * 144f);
                 if (!SafeSpot(p, 5.0f)) continue;
                 float h = 1.15f + (float)rng.NextDouble() * 2.1f;
                 SpawnProp(boulderPf, "Margem_Boulder_" + rocks, p, h, (float)rng.NextDouble() * 360f, true);
@@ -718,7 +761,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             int flora = 0;
             for (int tries = 0; tries < 420 && flora < 48; tries++)
             {
-                var p = new VmVec2(172f + (float)rng.NextDouble() * 156f, 38f + (float)rng.NextDouble() * 144f);
+                var p = new VmVec2((margemCenter.X - 78f) + (float)rng.NextDouble() * 156f, (margemCenter.Z - 62f) + (float)rng.NextDouble() * 144f);
                 if (!SafeSpot(p, 3.6f)) continue;
                 GameObject pf = (flora % 4) switch
                 {
@@ -755,7 +798,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 // Mantém o fluxo de rng determinístico e impede árvores sobre rios, pontes, trilha de raízes, corredor ou linha dourada
                 if (VaelMoraLayout.IsAcidWater(p) || VaelMoraLayout.IsChasm(p) || VaelMoraLayout.IsOnBridge(p, true)) continue;
                 if (rootTrail != null && rootTrail.Shape.DistanceTo(p) < rootTrail.Shape.HalfWidth + 5.5f) continue;
-                if (Mathf.Abs(p.Z - VaelMoraMapPlan.RootTrailCorridorZ) < 6.5f && p.X > 106f && p.X < 210f) continue;
+                if (Mathf.Abs(p.Z - VaelMoraLayout.Center.Z) < 6.5f && p.X > VaelMoraLayout.ClearingChasm.A.X + 12f && p.X < VaelMoraLayout.Center.X - 80f) continue;
                 if (VaelMoraMapPlan.DistanceToGoldenPaths(p) < VaelMoraMapPlan.PathClearance) continue;
                 var t = SlotOrPrim(w, varA ? "arvore_vidro_a" : "arvore_vidro_b", root, G(x, z, -0.14f), hTree, PrimitiveType.Capsule, new Vector3(1.2f, 6f, 1.2f), varA ? glassA : glassB, yawTree);
                 if (t != null && t.name.StartsWith("PROC_"))
@@ -768,19 +811,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (drone != null) drone.transform.rotation = Quaternion.Euler(0f, 30f, 38f);
             var trunk = Sculpt(PrimitiveType.Cylinder, "Glass_Tree_Through_Drone", root, G(VaelMoraLayout.GlassForestSwallowedDrone.X, VaelMoraLayout.GlassForestSwallowedDrone.Z, 6f), new Vector3(1.1f, 6f, 1.1f), glassA, true);
             VaelMoraMobObstacles.RegisterRuntimeObstacle(VaelMoraLayout.GlassForestSwallowedDrone.X, VaelMoraLayout.GlassForestSwallowedDrone.Z, 1.9f);
-            var trunkC = SlotOrPrim(w, "tronco_rachado", root, G(132f, 290f), 4f, PrimitiveType.Cylinder, new Vector3(2f, 2f, 2f), Lit("bark", new Color(0.3f, 0.25f, 0.2f)), 70f);
+            float bx = z2.Center.X - 158f;
+            float bz = z2.Center.Z - 252f;
+            var trunkC = SlotOrPrim(w, "tronco_rachado", root, G(132f + bx, 290f + bz), 4f, PrimitiveType.Cylinder, new Vector3(2f, 2f, 2f), Lit("bark", new Color(0.3f, 0.25f, 0.2f)), 70f);
             AddSnugBoxCollider(trunkC, 0.78f);
-            VaelMoraMobObstacles.RegisterRuntimeObstacle(132f, 290f, 2.4f);
-            var chest = SlotOrPrim(w, "bau_reliquia", root, G(129.5f, 292f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 160f);
+            VaelMoraMobObstacles.RegisterRuntimeObstacle(132f + bx, 290f + bz, 2.4f);
+            var chest = SlotOrPrim(w, "bau_reliquia", root, G(129.5f + bx, 292f + bz), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 160f);
             AddSnugBoxCollider(chest, 0.80f);
             Interact(chest, "vm_chest_bosque_tronco", VmInteractKind.Chest, 2.6f);
-            AddMob(root, VaelMoraMobKind.DroneOrdemCrepuscular, G(168f, 236f, 3f), "drone_bosque_1");
-            AddMob(root, VaelMoraMobKind.DroneOrdemCrepuscular, G(146f, 270f, 3f), "drone_bosque_2");
-            AddMob(root, VaelMoraMobKind.BrotoDeVidro, G(150f, 224f, 3.4f), "broto_1");
-            AddMob(root, VaelMoraMobKind.BrotoDeVidro, G(156f, 230f, 3.4f), "broto_2");
-            AddMob(root, VaelMoraMobKind.BrotoDeVidro, G(162f, 238f, 3.4f), "broto_3");
-            AddMob(root, VaelMoraMobKind.TroncoEscudo, G(176f, 262f), "tronco_1");
-            AddMob(root, VaelMoraMobKind.FlorEsporoTecelaDeRaiz, G(186f, 270f), "flor_1");
+            AddMob(root, VaelMoraMobKind.DroneOrdemCrepuscular, G(168f + bx, 236f + bz, 3f), "drone_bosque_1");
+            AddMob(root, VaelMoraMobKind.DroneOrdemCrepuscular, G(146f + bx, 270f + bz, 3f), "drone_bosque_2");
+            AddMob(root, VaelMoraMobKind.BrotoDeVidro, G(150f + bx, 224f + bz, 3.4f), "broto_1");
+            AddMob(root, VaelMoraMobKind.BrotoDeVidro, G(156f + bx, 230f + bz, 3.4f), "broto_2");
+            AddMob(root, VaelMoraMobKind.BrotoDeVidro, G(162f + bx, 238f + bz, 3.4f), "broto_3");
+            AddMob(root, VaelMoraMobKind.TroncoEscudo, G(176f + bx, 262f + bz), "tronco_1");
+            AddMob(root, VaelMoraMobKind.FlorEsporoTecelaDeRaiz, G(186f + bx, 270f + bz), "flor_1");
             AddPlacedMobs(root, VaelMoraZone.BosqueDeVidro);
         }
 
@@ -872,7 +917,13 @@ namespace PlanetDiscover.Presentation.VaelMora
         private static void BuildRuinas(VaelMoraWorld w)
         {
             var root = new GameObject("Zone3_RuinasAfundadas").transform; root.SetParent(w.SurfaceRoot, false);
-            var spots = new[] { new VmVec2(330f, 230f), new VmVec2(340f, 276f), new VmVec2(366f, 236f), new VmVec2(378f, 258f), new VmVec2(326f, 262f), new VmVec2(356f, 290f), new VmVec2(388f, 228f) };
+            float rx = VaelMoraLayout.RuinsPrismPedestal.X - 352f;
+            float rz = VaelMoraLayout.RuinsPrismPedestal.Z - 236f;
+            var spots = new[]
+            {
+                new VmVec2(330f + rx, 230f + rz), new VmVec2(340f + rx, 276f + rz), new VmVec2(366f + rx, 236f + rz),
+                new VmVec2(378f + rx, 258f + rz), new VmVec2(326f + rx, 262f + rz), new VmVec2(356f + rx, 290f + rz), new VmVec2(388f + rx, 228f + rz)
+            };
             for (int i = 0; i < spots.Length; i++)
             {
                 float gx = spots[i].X, gz = spots[i].Z;
@@ -886,7 +937,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             for (int i = 0; i < 6; i++)
             {
-                var blk = SlotOrPrim(w, "bloco_caido_cobertura", root, G(336f + i * 7f, 246f + (i % 2) * 14f, -0.10f), 2.2f, PrimitiveType.Cube, new Vector3(3f, 2f, 2f), Stone, i * 21f);
+                var blk = SlotOrPrim(w, "bloco_caido_cobertura", root, G(336f + rx + i * 7f, 246f + rz + (i % 2) * 14f, -0.10f), 2.2f, PrimitiveType.Cube, new Vector3(3f, 2f, 2f), Stone, i * 21f);
                 AddSnugBoxCollider(blk, 0.80f);
             }
             var ped = SlotOrPrim(w, "pedestal_prisma_secundario", root, G(VaelMoraLayout.RuinsPrismPedestal.X, VaelMoraLayout.RuinsPrismPedestal.Z), 1.6f, PrimitiveType.Cylinder, new Vector3(1.4f, 0.8f, 1.4f), Stone);
@@ -904,7 +955,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var relic = SlotOrPrim(w, "bau_reliquia", root, G(VaelMoraLayout.RuinsPrismPedestal.X, VaelMoraLayout.RuinsPrismPedestal.Z + 10f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 180f);
             AddSnugBoxCollider(relic, 0.80f);
             Interact(relic, "vm_chest_ruinas_prisma", VmInteractKind.Chest, 2.6f);
-            var insc = new[] { new VmVec2(334f, 240f), new VmVec2(372f, 280f), new VmVec2(394f, 246f) };
+            var insc = new[] { new VmVec2(334f + rx, 240f + rz), new VmVec2(372f + rx, 280f + rz), new VmVec2(394f + rx, 246f + rz) };
             for (int i = 0; i < 3; i++)
             {
                 var t = SlotOrPrim(w, "inscricao_ruinas", root, G(insc[i].X, insc[i].Z), 1.4f, PrimitiveType.Cube, new Vector3(2f, 1.4f, 0.4f), Stone, i * 60f);
@@ -915,7 +966,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             AddPlacedMobs(root, VaelMoraZone.RuinasAfundadas);
             // pegadas militares (narrativa ambiental do banter do Valerius)
             for (int i = 0; i < 10; i++)
-                Sculpt(PrimitiveType.Cube, "BootPrint_" + i, root, G(344f + i * 1.3f, 252f + (i % 2) * 0.5f, 0.03f), new Vector3(0.3f, 0.02f, 0.5f), Lit("print", new Color(0.2f, 0.18f, 0.16f)), false);
+                Sculpt(PrimitiveType.Cube, "BootPrint_" + i, root, G(344f + rx + i * 1.3f, 252f + rz + (i % 2) * 0.5f, 0.03f), new Vector3(0.3f, 0.02f, 0.5f), Lit("print", new Color(0.2f, 0.18f, 0.16f)), false);
 
             BuildRuinsHouseCheckpoint(w, root);
         }
@@ -977,8 +1028,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const float TempleIslandRadius = 8f;
         public const float TemplePitOuterRadius = 20f;
         public const float TemplePitFloorY = -2.5f;
-        public static readonly Vector2 TempleBridgeGapZ = new Vector2(408f, 418f);
-        public const float TempleBarrierZ = 423f;
+        public static readonly Vector2 TempleBridgeGapZ = new Vector2(VaelMoraLayout.TempleHallCenter.Z - 24f, VaelMoraLayout.TempleHallCenter.Z - 14f);
+        public static readonly float TempleBarrierZ = VaelMoraLayout.TempleHallCenter.Z - 9f;
 
         private static void BuildTemplo(VaelMoraWorld w)
         {
@@ -1031,8 +1082,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             Interact(Anchor(root, "Portico_Trigger", new Vector3(c.X, 1f, VaelMoraLayout.TemplePortico.Z + 4f)), "temple_portico", VmInteractKind.GateEnter, 0f).enabled = false; // só marcador
 
             // ponte principal (trechos firmes nas 2 camadas)
-            Sculpt(PrimitiveType.Cube, "MainBridge_SouthFirm", root, new Vector3(c.X, -0.25f, (402f + TempleBridgeGapZ.x) * 0.5f), new Vector3(4f, 0.5f, TempleBridgeGapZ.x - 402f), Marble, true);
-            Sculpt(PrimitiveType.Cube, "MainBridge_NorthFirm", root, new Vector3(c.X, -0.25f, (TempleBridgeGapZ.y + 424.5f) * 0.5f), new Vector3(4f, 0.5f, 424.5f - TempleBridgeGapZ.y), Marble, true);
+            float bridgeSouthZ = c.Z - 30f;
+            float bridgeNorthZ = c.Z - 7.5f;
+            Sculpt(PrimitiveType.Cube, "MainBridge_SouthFirm", root, new Vector3(c.X, -0.25f, (bridgeSouthZ + TempleBridgeGapZ.x) * 0.5f), new Vector3(4f, 0.5f, TempleBridgeGapZ.x - bridgeSouthZ), Marble, true);
+            Sculpt(PrimitiveType.Cube, "MainBridge_NorthFirm", root, new Vector3(c.X, -0.25f, (TempleBridgeGapZ.y + bridgeNorthZ) * 0.5f), new Vector3(4f, 0.5f, bridgeNorthZ - TempleBridgeGapZ.y), Marble, true);
 
             // ===== Layer_Passado =====
             var past = new GameObject("Layer_Passado").transform; past.SetParent(root, false); w.LayerPassado = past;
@@ -1130,7 +1183,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             // rampa de saída do fosso (oeste): ponta baixa no PitFloor (-2,5 m) e ponta alta encaixada no HallFloor (r = 20,8 m, y ≈ 0,0 m)
             Sculpt(PrimitiveType.Cube, "PitRamp_West", root, new Vector3(c.X - 15f, -1.42f, c.Z - 9.0f), new Vector3(3f, 0.4f, 11.2f), Marble, true, Quaternion.Euler(13.5f, 0f, 0f));
 
-            AddMob(past, VaelMoraMobKind.SentinelaDeCristal, new Vector3(c.X + 3f, 0.2f, 414f), "sentinela_ponte");
+            AddMob(past, VaelMoraMobKind.SentinelaDeCristal, new Vector3(c.X + 3f, 0.2f, c.Z - 18f), "sentinela_ponte");
             AddMob(past, VaelMoraMobKind.SentinelaDeCristal, new Vector3(c.X - 12f, 0.2f, c.Z + 14f), "sentinela_salao");
             past.gameObject.SetActive(false);
         }
@@ -1222,9 +1275,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
             w.PlaceholderLog.Add("veios_cristal_solo: procedural");
-            AddMob(root, VaelMoraMobKind.TroncoEscudo, G(72f, 300f), "tronco_clareira");
-            AddMob(root, VaelMoraMobKind.FlorEsporoTecelaDeRaiz, G(36f, 226f), "flor_clareira");
-            AddMob(root, VaelMoraMobKind.BrotoDeVidro, G(80f, 236f), "broto_clareira");
+            AddMob(root, VaelMoraMobKind.TroncoEscudo, G(a.X + 17f, a.Z + 38f), "tronco_clareira");
+            AddMob(root, VaelMoraMobKind.FlorEsporoTecelaDeRaiz, G(a.X - 19f, a.Z - 36f), "flor_clareira");
+            AddMob(root, VaelMoraMobKind.BrotoDeVidro, G(a.X + 25f, a.Z - 26f), "broto_clareira");
         }
 
         /// <summary>Placeholder da Árvore Ancestral seguindo o vídeo de intro (Video_Tree_Intro): treant humanoide de casca escura,
@@ -2183,7 +2236,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var d = VaelMoraLayout.AbyssDivePoint;
             // Píer/escada de basalto PBR posicionado exatamente na borda seca da lagoa (350,120 → ponto de mergulho),
             // com topo acima de qualquer ondulação da margem, escada suave de entrada e pilares fincados no leito do rio!
-            var pierA = new VmVec2(350f, 120f);
+            var pierA = new VmVec2(VaelMoraLayout.AbyssLagoonCenter.X - 82f, VaelMoraLayout.AbyssLagoonCenter.Z + 28f);
             var pierB = new VmVec2(d.X - 1.5f, d.Z - 1.5f);
             float shoreMaxY = 0.35f;
             for (int i = 0; i <= 8; i++)

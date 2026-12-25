@@ -47,6 +47,11 @@ namespace PlanetDiscover.Core.Story
         public const string Planet4NoZeroId = "planet_cristal";
         public const string Planet5MiragemId = "planet_duna";
         public const string Planet6SelvaVyrId = "planet_vyr";
+        public const string Planet7FendaId = "planet_fenda";
+        public const string Planet8EclipseId = "planet_eclipse";
+        public const string Planet9MarDeNevoaId = "planet_mar_nevoa";
+        public const string Planet10CoracaoAnuId = "planet_anu_core";
+        public const string PortoLivreRadarId = "planet_porto_livre";
 
         public PlayerJourneyStage CurrentStage = PlayerJourneyStage.TitleAndLogin;
         public bool HeroCreated;
@@ -61,6 +66,11 @@ namespace PlanetDiscover.Core.Story
         public bool Chapter04Completed;
         public bool Chapter05Completed;
         public bool Chapter06Completed;
+        public bool Chapter07Completed;
+        public bool Chapter08Completed;
+        public bool Chapter09Completed;
+        public bool Chapter10Completed;
+        public bool EpilogueCompleted;
         public bool MotherShipUnlocked;
         public bool FirstPlanetConquered;
         public List<string> ConqueredPlanetIds = new List<string>();
@@ -71,7 +81,7 @@ namespace PlanetDiscover.Core.Story
         /// <summary>Missão pós-2ª fase (Vael-Mora): falar com o Anão na Nave -> abrir Shopping de Itens -> ir à Forja e aprender como funciona.</summary>
         public DwarfForgeMissionStage DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
 
-        // ==================== PASSO 2 & ATOS INTERCALADOS: ATOS CÓSMICOS I..VI ====================
+        // ==================== PASSO 2 & ATOS INTERCALADOS: ATOS CÓSMICOS I..X ====================
         /// <summary>True após concluir o Ato 1 do Cosmos (Proteger a Nave-Mãe).</summary>
         public bool CosmicAct01Completed;
         /// <summary>True após concluir o Ato 2 do Cosmos (libera o Planeta 2: Vael-Mora).</summary>
@@ -84,6 +94,14 @@ namespace PlanetDiscover.Core.Story
         public bool CosmicAct05Completed;
         /// <summary>True após concluir o Ato 6 do Cosmos (libera o Planeta 6: Selva de Vyr).</summary>
         public bool CosmicAct06Completed;
+        /// <summary>True após concluir o Ato 7 do Cosmos (libera a Fenda dos Destroços — Cap. VII).</summary>
+        public bool CosmicAct07Completed;
+        /// <summary>True após concluir o Ato 8 do Cosmos (libera o Santuário do Eclipse — Cap. VIII).</summary>
+        public bool CosmicAct08Completed;
+        /// <summary>True após concluir o Ato 9 do Cosmos (libera o Mar de Névoa Ômega — Cap. IX).</summary>
+        public bool CosmicAct09Completed;
+        /// <summary>True após concluir o Ato 10 do Cosmos (libera o Coração de ANU — Cap. X).</summary>
+        public bool CosmicAct10Completed;
         /// <summary>True quando a Nave-Mãe foi descoberta/revelada no radar galáctico.</summary>
         public bool MotherShipDiscovered;
 
@@ -125,10 +143,14 @@ namespace PlanetDiscover.Core.Story
         public bool IsCosmicAct04Pending => Chapter03Completed && !CosmicAct04Completed && !Chapter04Completed;
         public bool IsCosmicAct05Pending => Chapter04Completed && !CosmicAct05Completed && !Chapter05Completed;
         public bool IsCosmicAct06Pending => Chapter05Completed && !CosmicAct06Completed && !Chapter06Completed;
+        public bool IsCosmicAct07Pending => Chapter06Completed && !CosmicAct07Completed && !Chapter07Completed;
+        public bool IsCosmicAct08Pending => Chapter07Completed && !CosmicAct08Completed && !Chapter08Completed;
+        public bool IsCosmicAct09Pending => Chapter08Completed && !CosmicAct09Completed && !Chapter09Completed;
+        public bool IsCosmicAct10Pending => Chapter09Completed && !CosmicAct10Completed && !Chapter10Completed;
 
         /// <summary>
         /// Retorna o Ato Cósmico pendente atual na intercalação oficial:
-        /// Cap. I -> Ato I -> Nave-Mãe -> Ato II -> Cap. II -> Ato III -> Cap. III -> Ato IV -> Cap. IV -> Ato V -> Cap. V -> Ato VI -> Cap. VI.
+        /// Cap. I -> Ato I -> Nave-Mãe -> Ato II -> Cap. II -> ... -> Ato VI -> Cap. VI -> Ato VII -> Cap. VII -> ... -> Ato X -> Cap. X.
         /// </summary>
         public string GetPendingInterleavedCosmicActId()
         {
@@ -138,6 +160,10 @@ namespace PlanetDiscover.Core.Story
             if (IsCosmicAct04Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act4Id;
             if (IsCosmicAct05Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act5Id;
             if (IsCosmicAct06Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act6Id;
+            if (IsCosmicAct07Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act7Id;
+            if (IsCosmicAct08Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act8Id;
+            if (IsCosmicAct09Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act9Id;
+            if (IsCosmicAct10Pending) return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act10Id;
             return string.Empty;
         }
 
@@ -150,6 +176,10 @@ namespace PlanetDiscover.Core.Story
                 case 3: return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act4Id;
                 case 4: return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act5Id;
                 case 5: return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act6Id;
+                case 6: return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act7Id;
+                case 7: return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act8Id;
+                case 8: return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act9Id;
+                case 9: return PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act10Id;
                 default: return string.Empty;
             }
         }
@@ -169,6 +199,14 @@ namespace PlanetDiscover.Core.Story
                 return Planet5MiragemId;
             if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act6Id, StringComparison.OrdinalIgnoreCase))
                 return Planet6SelvaVyrId;
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act7Id, StringComparison.OrdinalIgnoreCase))
+                return Planet7FendaId;
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act8Id, StringComparison.OrdinalIgnoreCase))
+                return Planet8EclipseId;
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act9Id, StringComparison.OrdinalIgnoreCase))
+                return Planet9MarDeNevoaId;
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act10Id, StringComparison.OrdinalIgnoreCase))
+                return Planet10CoracaoAnuId;
             return string.Empty;
         }
 
@@ -180,6 +218,11 @@ namespace PlanetDiscover.Core.Story
             if (string.Equals(bodyId, Planet4NoZeroId, StringComparison.OrdinalIgnoreCase)) return "Nó-Zero (Cap. IV)";
             if (string.Equals(bodyId, Planet5MiragemId, StringComparison.OrdinalIgnoreCase)) return "Miragem de Vidro (Cap. V)";
             if (string.Equals(bodyId, Planet6SelvaVyrId, StringComparison.OrdinalIgnoreCase)) return "Selva de Vyr (Cap. VI)";
+            if (string.Equals(bodyId, Planet7FendaId, StringComparison.OrdinalIgnoreCase)) return "Fenda dos Destroços (Cap. VII)";
+            if (string.Equals(bodyId, Planet8EclipseId, StringComparison.OrdinalIgnoreCase)) return "Santuário do Eclipse (Cap. VIII)";
+            if (string.Equals(bodyId, Planet9MarDeNevoaId, StringComparison.OrdinalIgnoreCase)) return "Mar de Névoa Ômega (Cap. IX)";
+            if (string.Equals(bodyId, Planet10CoracaoAnuId, StringComparison.OrdinalIgnoreCase)) return "Coração de ANU (Cap. X)";
+            if (string.Equals(bodyId, PortoLivreRadarId, StringComparison.OrdinalIgnoreCase)) return "Porto Livre de ANU (Epílogo)";
             return bodyId ?? "";
         }
 
@@ -191,6 +234,11 @@ namespace PlanetDiscover.Core.Story
             if (string.Equals(bodyId, Planet4NoZeroId, StringComparison.OrdinalIgnoreCase)) return "Node-Zero (Ch. IV)";
             if (string.Equals(bodyId, Planet5MiragemId, StringComparison.OrdinalIgnoreCase)) return "Glass Mirage (Ch. V)";
             if (string.Equals(bodyId, Planet6SelvaVyrId, StringComparison.OrdinalIgnoreCase)) return "Jungle of Vyr (Ch. VI)";
+            if (string.Equals(bodyId, Planet7FendaId, StringComparison.OrdinalIgnoreCase)) return "Debris Rift (Ch. VII)";
+            if (string.Equals(bodyId, Planet8EclipseId, StringComparison.OrdinalIgnoreCase)) return "Eclipse Sanctuary (Ch. VIII)";
+            if (string.Equals(bodyId, Planet9MarDeNevoaId, StringComparison.OrdinalIgnoreCase)) return "Omega Mist Sea (Ch. IX)";
+            if (string.Equals(bodyId, Planet10CoracaoAnuId, StringComparison.OrdinalIgnoreCase)) return "Heart of ANU (Ch. X)";
+            if (string.Equals(bodyId, PortoLivreRadarId, StringComparison.OrdinalIgnoreCase)) return "Free Port of ANU (Epilogue)";
             return bodyId ?? "";
         }
 
@@ -362,6 +410,30 @@ namespace PlanetDiscover.Core.Story
                 DiscoverRadarBody(Planet6SelvaVyrId);
                 return Planet6SelvaVyrId;
             }
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act7Id, StringComparison.OrdinalIgnoreCase))
+            {
+                CosmicAct07Completed = true;
+                DiscoverRadarBody(Planet7FendaId);
+                return Planet7FendaId;
+            }
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act8Id, StringComparison.OrdinalIgnoreCase))
+            {
+                CosmicAct08Completed = true;
+                DiscoverRadarBody(Planet8EclipseId);
+                return Planet8EclipseId;
+            }
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act9Id, StringComparison.OrdinalIgnoreCase))
+            {
+                CosmicAct09Completed = true;
+                DiscoverRadarBody(Planet9MarDeNevoaId);
+                return Planet9MarDeNevoaId;
+            }
+            if (string.Equals(actId, PlanetDiscover.Core.Cosmos.CosmicStoryCampaignCatalog.Act10Id, StringComparison.OrdinalIgnoreCase))
+            {
+                CosmicAct10Completed = true;
+                DiscoverRadarBody(Planet10CoracaoAnuId);
+                return Planet10CoracaoAnuId;
+            }
             return string.Empty;
         }
 
@@ -392,6 +464,16 @@ namespace PlanetDiscover.Core.Story
                 return CosmicAct05Completed || Chapter05Completed;
             if (string.Equals(id, Planet6SelvaVyrId, StringComparison.OrdinalIgnoreCase))
                 return CosmicAct06Completed || Chapter06Completed;
+            if (string.Equals(id, Planet7FendaId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct07Completed || Chapter07Completed;
+            if (string.Equals(id, Planet8EclipseId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct08Completed || Chapter08Completed;
+            if (string.Equals(id, Planet9MarDeNevoaId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct09Completed || Chapter09Completed;
+            if (string.Equals(id, Planet10CoracaoAnuId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct10Completed || Chapter10Completed;
+            if (string.Equals(id, PortoLivreRadarId, StringComparison.OrdinalIgnoreCase))
+                return Chapter10Completed || EpilogueCompleted;
             return true;
         }
 
@@ -431,7 +513,7 @@ namespace PlanetDiscover.Core.Story
         /// - Sair da Nave-Mãe após concluir o tutorial dos módulos: inicia o Ato II do Cosmos (Planeta 2 continua oculto).
         /// - Vencer Ato 2 do Cosmos: revela o Planeta 2 (Vael-Mora).
         /// - Concluir Planeta 2: revela Terra Nova e habilita o Ato III (que revela Ferrum-IX).
-        /// - Sempre intercalado: Ato III -> Ferrum-IX -> Ato IV -> Nó-Zero -> Ato V -> Miragem de Vidro -> Ato VI -> Selva de Vyr.
+        /// - Sempre intercalado: Ato III -> Ferrum-IX -> ... -> Ato VI -> Selva de Vyr -> Ato VII -> Fenda -> ... -> Ato X -> Coração de ANU -> Porto Livre.
         /// Saves legados com capítulos já concluídos e DevMode preservam visibilidade total.
         /// </summary>
         public bool IsBodyDiscoveredOnRadar(string bodyId, bool isConquered = false, bool devOverride = false)
@@ -467,6 +549,16 @@ namespace PlanetDiscover.Core.Story
                 return CosmicAct05Completed || Chapter05Completed;
             if (string.Equals(id, Planet6SelvaVyrId, StringComparison.OrdinalIgnoreCase))
                 return CosmicAct06Completed || Chapter06Completed;
+            if (string.Equals(id, Planet7FendaId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct07Completed || Chapter07Completed;
+            if (string.Equals(id, Planet8EclipseId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct08Completed || Chapter08Completed;
+            if (string.Equals(id, Planet9MarDeNevoaId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct09Completed || Chapter09Completed;
+            if (string.Equals(id, Planet10CoracaoAnuId, StringComparison.OrdinalIgnoreCase))
+                return CosmicAct10Completed || Chapter10Completed;
+            if (string.Equals(id, PortoLivreRadarId, StringComparison.OrdinalIgnoreCase))
+                return Chapter10Completed || EpilogueCompleted;
 
             // Lista orientada a dados de corpos descobertos (planetas de exploração, secretos revelados, etc.)
             if (DiscoveredRadarBodyIds != null)

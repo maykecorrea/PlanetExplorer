@@ -1,0 +1,1138 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.EclipsePerpetuo;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Combat;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.EclipsePerpetuo
+{
+    /// <summary>
+    /// Controlador Runtime AAA da <b>8a Fase — Capitulo VIII: Santuario do Eclipse Perpetuo ("A Danca do Crepusculo")</b>
+    /// (<c>Scene_EclipsePerpetuo.unity</c>).
+    /// </summary>
+    public sealed partial class EclipsePerpetuoRuntimeController : MonoBehaviour
+    {
+        public static string ReturnSceneName = "PlanetDiscover";
+
+        public Camera MainCamera;
+        public float HeroMoveSpeed = 6.8f;
+        public float OrbitYawDegrees = 0f;
+        public float OrbitPitchDegrees = 20f;
+        public float OrbitDistanceMeters = 10.4f;
+
+        public EclipsePerpetuoZoneId CurrentZone { get; private set; } = EclipsePerpetuoZoneId.Zone08a_EscadariaCrepusculo;
+        public Transform HeroTransform => _heroActor;
+        public Transform SeleneTransform => _seleneFollowActor;
+        public Transform NoxianTransform => _noxianFollowActor;
+        public EclipsePerpetuoProgress Progress => _progress;
+        public EclipsePerpetuoBuiltWorld BuiltWorld => _world;
+        public PlanetaryHabitatRuntimeDirector HabitatDirector => _habitatDirector;
+
+        private GameSession _session;
+        private CombatUnitState _heroUnit;
+        private EclipsePerpetuoProgress _progress;
+        private EclipsePerpetuoBuiltWorld _world;
+        private PlanetaryHabitatRuntimeDirector _habitatDirector;
+        private readonly EclipsePolarityBalanceEnigma _balanceEnigma = new EclipsePolarityBalanceEnigma();
+
+        private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
+        private Transform _heroActor;
+        private float _floorY;
+        private float _jumpVelY;
+        private bool _grounded = true;
+        private bool _orbitDragging;
+        private Vector2 _lastPointer;
+
+        private bool _hasMoveTarget;
+        private Vector3 _moveTargetPos;
+
+        private Transform _seleneFollowActor;
+        private Transform _noxianFollowActor;
+        private float _twinsSkillCooldown;
+
+        private EclipsePerpetuoInteractableStation _nearestStation;
+        private HabitatLoreShrineStation _nearestShrine;
+        private WorldLootDrop3D _nearestLootDrop;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private bool _narrativeModalOpen;
+        private Text _zoneBannerText;
+        private GameObject _toastRootGo;
+        private Text _toastText;
+        private float _toastTimer;
+        private float _polarityHazardTick;
+        private bool _isRewindingDeath;
+        private bool _usedDropInBgm;
+
+        private Canvas _hudCanvas;
+        private Font _hudFont;
+        private SaveSlotsModalPanel _saveSlotsModal;
+        private PartyDialogueBoxPanel _unifiedDialogueModal;
+
+        private bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+
+        private bool IsUiBlockingMovement =>
+            _narrativeModalOpen
+            || _isRewindingDeath
+            || IsGameplayUiBlockingWorld()
+            || (_saveSlotsModal != null && _saveSlotsModal.IsOpen)
+            || UIInputBlocker.IsModalOpen;
+
+        private void Awake()
+        {
+            HeroMoveSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec;
+            if (MainCamera == null) MainCamera = Camera.main;
+            if (MainCamera == null)
+            {
+                var camGo = new GameObject("Main Camera");
+                camGo.tag = "MainCamera";
+                MainCamera = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+            MainCamera.farClipPlane = Mathf.Max(MainCamera.farClipPlane, EndlessHorizonVistaRules.MinFarClipMeters);
+            MainCamera.clearFlags = CameraClearFlags.Skybox;
+            MainCamera.backgroundColor = new Color(0.08f, 0.06f, 0.14f, 1f);
+        }
+
+        private void Start() => InitializeRuntime();
+
+        public void InitializeRuntime(GameSession injectedSession = null)
+        {
+            if (_world != null) return;
+
+            _session = injectedSession ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession(8880);
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+
+            _progress = EclipsePerpetuoProgress.FromSaveString(_session.EclipsePerpetuoProgressSerialized);
+            _session.CurrentSaveSceneName = EclipsePerpetuoIds.SceneName;
+            _session.CurrentSaveLocationLabel = "Santuario do Eclipse — Portao Sul da Penumbra";
+            _session.NotifyWorldPlanetVisited(EclipsePerpetuoIds.SpacePlanetId);
+
+            if (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+            {
+                _heroUnit = _session.PlayerSquad[0];
+                KharDunWorldCombatController.ApplyCurveTo(_heroUnit);
+                if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
+            }
+
+            var builder = new EclipsePerpetuoWorldBuilder();
+            _world = builder.Build(transform);
+
+            SpawnHeroAtStartOrSavedPose();
+            SpawnAllEclipseEnemies();
+            ApplySavedWorldVisualState();
+
+            _habitatDirector = gameObject.GetComponent<PlanetaryHabitatRuntimeDirector>()
+                            ?? gameObject.AddComponent<PlanetaryHabitatRuntimeDirector>();
+            _habitatDirector.Initialize(
+                _session,
+                EclipsePerpetuoIds.SpacePlanetId,
+                EclipsePerpetuoWorldData.GetPlanetaryHabitats(),
+                EclipsePerpetuoWorldData.GetLoreShrines(),
+                heroPosProvider: () => _heroActor != null ? _heroActor.position : Vector3.zero,
+                toastCallback: (msg, dur) => ShowToast(msg, dur),
+                isEnglish: IsEnglish,
+                shrinesParent: _world.LoreShrinesRoot != null ? _world.LoreShrinesRoot.transform : null,
+                sampleGroundY: (x, z) => EclipsePerpetuoWorldData.SampleWalkableFloorY(x, z, out _));
+
+            BuildOverlayHudAndModal();
+            EnsureUnifiedEclipseHudAndSystems();
+
+            _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
+            if (Application.isPlaying)
+            {
+                _session.TryAutoSaveOnFirstPlanetEntry(
+                    EclipsePerpetuoIds.SpacePlanetId,
+                    "Santuario do Eclipse · Portao Sul da Penumbra",
+                    EclipsePerpetuoIds.SceneName,
+                    out _);
+            }
+
+            InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "EclipsePerpetuo");
+
+            if (!_progress.IntroSeen && Application.isPlaying)
+            {
+                _progress.IntroSeen = true;
+                PersistProgress();
+                ShowToast(IsEnglish
+                    ? "Welcome to the Perpetual Eclipse Sanctuary (Ch. VIII)! Meet Selene & Noxian [F]."
+                    : "Bem-vindo ao Santuario do Eclipse Perpetuo (Cap. VIII)! Fale com Selene & Noxian [F].", 4.8f);
+            }
+        }
+
+        private void SyncLiveHeroPoseToSession(GameSession targetSession)
+        {
+            if (targetSession == null || _heroActor == null) return;
+            targetSession.UpdateLiveHeroPose(
+                _heroActor.position.x,
+                _heroActor.position.z,
+                _heroActor.eulerAngles.y,
+                EclipsePerpetuoIds.SceneName);
+            targetSession.CurrentSaveLocationLabel = $"Eclipse Perpetuo · {EclipsePerpetuoWorldData.GetZoneDisplayName(CurrentZone)}";
+            if (_progress != null)
+                targetSession.SaveEclipsePerpetuoProgress(_progress.ToSaveString());
+        }
+
+        private void OnDestroy()
+        {
+            _smartOccluderFader.RestoreAll();
+            _combatService?.Dispose();
+            CleanupUnifiedEclipseHudSubscriptions();
+            if (_usedDropInBgm && GameAudioManager.Instance != null)
+                GameAudioManager.Instance.SetAutoEnvironmentMode();
+            if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
+                _session.LiveWorldPoseSync = null;
+        }
+
+        private void Update()
+        {
+            if (_world == null || _heroActor == null) return;
+            float dt = Mathf.Min(0.05f, Time.deltaTime);
+
+            TickAmbientWorldVfx(dt);
+            TickToast(dt);
+            PollGlobalShortcutsInEclipse();
+
+            if (!IsUiBlockingMovement)
+            {
+                TickCameraOrbitInput(dt);
+                TickHeroLocomotionAndGroundClick(dt);
+                TickTwinsCompanionFollow(dt);
+                TickCombatAndEnemies(dt);
+                TickInteractionProximityAndPrompt(dt);
+            }
+            else
+            {
+                _worldPrompt.Hide(dt);
+                var kb = Keyboard.current;
+                if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
+                    CloseNarrativeModal();
+            }
+
+            UpdateCameraTransform();
+            UpdateZoneBannerAndHud();
+        }
+
+        private void SpawnHeroAtStartOrSavedPose()
+        {
+            float sx = EclipsePerpetuoWorldData.DefaultSpawnX;
+            float sz = EclipsePerpetuoWorldData.DefaultSpawnZ;
+            float syaw = 0f;
+
+            if (_session != null && _session.ConsumePendingRestoreExactSavedPose())
+            {
+                bool matches = string.IsNullOrEmpty(_session.CurrentSaveSceneName)
+                    || string.Equals(_session.CurrentSaveSceneName, EclipsePerpetuoIds.SceneName, StringComparison.OrdinalIgnoreCase);
+                if (matches && (Mathf.Abs(_session.HeroWorldX) > 0.01f || Mathf.Abs(_session.HeroWorldZ) > 0.01f))
+                {
+                    float cy = EclipsePerpetuoWorldData.SampleWalkableFloorY(_session.HeroWorldX, _session.HeroWorldZ, out bool ok);
+                    if (ok) { sx = _session.HeroWorldX; sz = _session.HeroWorldZ; syaw = _session.HeroYawDegrees; _floorY = cy; }
+                }
+            }
+
+            _floorY = EclipsePerpetuoWorldData.SampleWalkableFloorY(sx, sz, out _);
+            Vector3 spawnPos = new Vector3(sx, _floorY, sz);
+
+            _heroRig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
+                null, spawnPos, syaw, _session, null, combatStance: true, equipWeapon: true);
+
+            if (_heroRig != null && _heroRig.Transform != null)
+            {
+                _heroActor = _heroRig.Transform;
+                _heroActor.name = "Hero_EclipsePerpetuo";
+                _heroActor.position = new Vector3(sx, _floorY + _heroRig.FootOffsetY, sz);
+                _heroActor.rotation = Quaternion.Euler(0f, syaw, 0f);
+                if (_heroUnit != null)
+                    HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, _heroUnit, _session?.Avatar);
+            }
+            else
+            {
+                var fb = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Capsule);
+                fb.name = "Hero_EclipsePerpetuo";
+                fb.transform.position = spawnPos + Vector3.up;
+                _heroActor = fb.transform;
+            }
+        }
+
+        private void ApplySavedWorldVisualState()
+        {
+            if (_world == null || _progress == null) return;
+
+            UpdatePolarityIndicators();
+            if (_progress.BalanceEnigmaSolved || _progress.DilemmaChoice != EclipsePerpetuoDilemmaChoice.None)
+                SetObsidianGateVisualOpen(true);
+
+            foreach (var cp in _world.Checkpoints)
+                if (cp.Value != null) cp.Value.SetActivated(_progress.ActivatedCheckpoints.Contains(cp.Key), instant: true);
+
+            foreach (var ch in _world.ChestRoots)
+                if (ch.Value != null && _progress.OpenedChests.Contains(ch.Key)) ch.Value.SetActive(false);
+
+            if (_world.PolarityCrystalAltarRoot != null)
+                _world.PolarityCrystalAltarRoot.SetActive(_progress.VanguardBossDefeated && !_progress.PolarityCrystalClaimed);
+
+            if (_progress.TwinsRecruited) ActivateTwinsCompanionsInField();
+        }
+
+        private void UpdatePolarityIndicators()
+        {
+            if (_world == null) return;
+            SetOrbColor(_world.SolarIndicatorRenderer, _progress.SolarReflectorsAligned
+                ? new Color(1.00f, 0.92f, 0.36f) : new Color(0.56f, 0.42f, 0.16f));
+            SetOrbColor(_world.ShadowIndicatorRenderer, _progress.ShadowAnchorsLocked
+                ? new Color(0.68f, 0.28f, 1.00f) : new Color(0.28f, 0.16f, 0.44f));
+            SetOrbColor(_world.PenumbraAltarRenderer, _progress.StablePenumbraCreated
+                ? new Color(0.96f, 0.92f, 1.00f) : new Color(0.64f, 0.50f, 0.68f));
+        }
+
+        private static void SetOrbColor(Renderer mr, Color col)
+        {
+            if (mr == null || mr.sharedMaterial == null) return;
+            if (mr.sharedMaterial.HasProperty("_BaseColor")) mr.sharedMaterial.SetColor("_BaseColor", col);
+            if (mr.sharedMaterial.HasProperty("_EmissionColor"))
+            {
+                mr.sharedMaterial.EnableKeyword("_EMISSION");
+                mr.sharedMaterial.SetColor("_EmissionColor", col * 2.5f);
+            }
+        }
+
+        private void SetObsidianGateVisualOpen(bool open)
+        {
+            if (_world?.ObsidianGateBarrierWall != null)
+                _world.ObsidianGateBarrierWall.SetActive(!open);
+            if (_world?.ObsidianGateRoot != null && open)
+                _world.ObsidianGateRoot.transform.position = new Vector3(
+                    EclipsePerpetuoWorldData.ObsidianGateX,
+                    15.2f,
+                    EclipsePerpetuoWorldData.ObsidianGateZ);
+        }
+
+        private void ActivateTwinsCompanionsInField()
+        {
+            if (_world?.SeleneNpcRoot != null) _world.SeleneNpcRoot.SetActive(false);
+            if (_world?.NoxianNpcStaticRoot != null) _world.NoxianNpcStaticRoot.SetActive(false);
+
+            if (_seleneFollowActor == null)
+            {
+                var selenePrefab = Resources.Load<GameObject>("Models/Characters/Legendaries/Legendary_08A_SeleneVaelor");
+                if (selenePrefab != null)
+                {
+                    var s = Instantiate(selenePrefab);
+                    s.name = "Companion_SeleneVaelor";
+                    foreach (var c in s.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                    s.transform.position = _heroActor != null ? _heroActor.position + new Vector3(-2.1f, 0f, -1.8f) : new Vector3(EclipsePerpetuoWorldData.DefaultSpawnX - 2f, 0f, EclipsePerpetuoWorldData.DefaultSpawnZ - 2f);
+                    _seleneFollowActor = s.transform;
+                }
+            }
+            if (_noxianFollowActor == null)
+            {
+                var noxianPrefab = Resources.Load<GameObject>("Models/Characters/Legendaries/Legendary_08B_NoxianVaelor");
+                if (noxianPrefab != null)
+                {
+                    var n = Instantiate(noxianPrefab);
+                    n.name = "Companion_NoxianVaelor";
+                    foreach (var c in n.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                    n.transform.position = _heroActor != null ? _heroActor.position + new Vector3(2.1f, 0f, -1.8f) : new Vector3(EclipsePerpetuoWorldData.DefaultSpawnX + 2f, 0f, EclipsePerpetuoWorldData.DefaultSpawnZ - 2f);
+                    _noxianFollowActor = n.transform;
+                }
+            }
+        }
+
+        private void TickAmbientWorldVfx(float dt)
+        {
+            if (_world == null) return;
+            float t = Time.time;
+
+            if (_habitatDirector?.CurrentHabitat != null)
+            {
+                var eff = _habitatDirector.CurrentHabitat.EnvironmentEffect;
+                var lt = _habitatDirector.CurrentHabitat.LightTintRgb;
+                float k = 1f - Mathf.Exp(-1.6f * dt);
+                if (_world.SolarKeyDirectionalLight != null)
+                {
+                    Color targetKey = new Color(lt.R, lt.G, lt.B, 1f);
+                    _world.SolarKeyDirectionalLight.color = Color.Lerp(_world.SolarKeyDirectionalLight.color, targetKey, k);
+                    float targetKeyInt = eff == HabitatEnvironmentEffect.SolarHeatPolarity ? 1.72f
+                        : (eff == HabitatEnvironmentEffect.UmbralChillPolarity ? 0.92f : 1.38f);
+                    _world.SolarKeyDirectionalLight.intensity = Mathf.Lerp(_world.SolarKeyDirectionalLight.intensity, targetKeyInt, k);
+                }
+                if (_world.UmbralFillDirectionalLight != null)
+                {
+                    float targetFillInt = eff == HabitatEnvironmentEffect.UmbralChillPolarity ? 1.05f
+                        : (eff == HabitatEnvironmentEffect.SolarHeatPolarity ? 0.35f : 0.68f);
+                    _world.UmbralFillDirectionalLight.intensity = Mathf.Lerp(_world.UmbralFillDirectionalLight.intensity, targetFillInt, k);
+                }
+            }
+
+            for (int i = 0; i < _world.OrbitingShards.Count; i++)
+            {
+                var s = _world.OrbitingShards[i];
+                if (s.Body == null) continue;
+                s.Body.position = new Vector3(s.BasePos.x, s.BasePos.y + Mathf.Sin(t * 0.8f + s.Phase) * s.BobAmp, s.BasePos.z);
+                s.Body.Rotate(Vector3.up, s.RotSpeed * dt, Space.Self);
+            }
+
+            float pulse = 0.85f + 0.25f * Mathf.Sin(t * 1.9f);
+            for (int i = 0; i < _world.PulsingPolarityMaterials.Count; i++)
+            {
+                var mat = _world.PulsingPolarityMaterials[i];
+                if (mat != null && mat.HasProperty("_EmissionColor"))
+                {
+                    Color baseCol = i == 0 ? new Color(0.38f, 0.20f, 0.72f) : new Color(1.00f, 0.58f, 0.18f);
+                    mat.SetColor("_EmissionColor", baseCol * (1.7f * pulse));
+                }
+            }
+        }
+
+        private void TickCameraOrbitInput(float dt)
+        {
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+            var kb = Keyboard.current;
+            bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+            if (mouse.rightButton.isPressed || (ctrl && (_orbitDragging || !UIInputBlocker.IsPointerOverUi())))
+            {
+                Vector2 pos = mouse.position.ReadValue();
+                if (_orbitDragging)
+                {
+                    Vector2 delta = pos - _lastPointer;
+                    OrbitYawDegrees += delta.x * 0.24f;
+                    OrbitPitchDegrees = Mathf.Clamp(OrbitPitchDegrees - delta.y * 0.18f, 8f, 62f);
+                }
+                _orbitDragging = true;
+                _lastPointer = pos;
+            }
+            else _orbitDragging = false;
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(scroll) > 0.01f)
+                OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.012f, 5.5f, 20f);
+        }
+
+        private void TickHeroLocomotionAndGroundClick(float dt)
+        {
+            var kb = Keyboard.current;
+            Vector2 move = Vector2.zero;
+            if (kb != null)
+            {
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
+            }
+            bool sprint = DesktopInputRouter.IsSprintHeld();
+
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsPointerOverUi())
+                HandleWorldLeftClick(mouse.position.ReadValue());
+
+            Vector3 wishDir = Vector3.zero;
+            if (move.sqrMagnitude > 0.01f)
+            {
+                _hasMoveTarget = false;
+                wishDir = (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized;
+            }
+            else if (_hasMoveTarget)
+            {
+                Vector3 toTarget = _moveTargetPos - _heroActor.position;
+                toTarget.y = 0f;
+                if (toTarget.magnitude > 0.9f) wishDir = toTarget.normalized;
+                else _hasMoveTarget = false;
+            }
+
+            float castMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
+            float habitatSpeedMult = _habitatDirector != null ? _habitatDirector.CurrentMoveSpeedMultiplier : 1f;
+            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMult * habitatSpeedMult;
+            Vector3 cur = _heroActor.position;
+            if (wishDir.sqrMagnitude > 0.001f)
+            {
+                Vector3 next = cur + wishDir * (speed * dt);
+                bool gateOpen = _progress.BalanceEnigmaSolved || _progress.DilemmaChoice != EclipsePerpetuoDilemmaChoice.None;
+                float gateZ = EclipsePerpetuoWorldData.ObsidianGateZ;
+                bool gateBlocked = (!gateOpen || HasAliveDilemmaWaveEnemies()) && next.z > gateZ - 2.0f && cur.z <= gateZ - 1.0f && Mathf.Abs(next.x) < 28f;
+                float nextY = EclipsePerpetuoWorldData.SampleWalkableFloorY(next.x, next.z, out bool nextOk);
+                if (!gateBlocked && nextOk && Mathf.Abs(nextY - _floorY) <= 2.8f)
+                {
+                    cur.x = next.x; cur.z = next.z; _floorY = nextY;
+                }
+                else
+                {
+                    float yX = EclipsePerpetuoWorldData.SampleWalkableFloorY(next.x, cur.z, out bool okX);
+                    if (!gateBlocked && okX && Mathf.Abs(yX - _floorY) <= 2.8f) { cur.x = next.x; _floorY = yX; }
+                    float yZ = EclipsePerpetuoWorldData.SampleWalkableFloorY(cur.x, next.z, out bool okZ);
+                    if (!gateBlocked && okZ && Mathf.Abs(yZ - _floorY) <= 2.8f) { cur.z = next.z; _floorY = yZ; }
+                }
+
+                _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(wishDir, Vector3.up), 1f - Mathf.Exp(-12f * dt));
+                if (GameSettingsManager.CameraMode == CameraFollowMode.FluidAutoFollow && !_orbitDragging && Mathf.Abs(move.x) > 0.15f)
+                    OrbitYawDegrees = Mathf.LerpAngle(OrbitYawDegrees, _heroActor.eulerAngles.y, 1f - Mathf.Exp(-2.4f * dt));
+            }
+
+            if (_grounded && kb != null && (kb.qKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame))
+            {
+                _jumpVelY = 6.8f; _grounded = false;
+            }
+            if (!_grounded)
+            {
+                _jumpVelY -= 19.5f * dt;
+                cur.y += _jumpVelY * dt;
+                float targetY = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+                if (cur.y <= targetY) { cur.y = targetY; _jumpVelY = 0f; _grounded = true; }
+            }
+            else cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+
+            _heroActor.position = cur;
+
+            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+            if (animCtrl != null)
+                animCtrl.SetExplorationLocomotion(wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f, sprint, _floorY, dt);
+
+            _polarityHazardTick -= dt;
+            if (_polarityHazardTick <= 0f)
+            {
+                bool inHazard = EclipsePerpetuoWorldData.IsSurfacePolarityHazard(cur.x, cur.z);
+                if (inHazard && _floorY < 3.0f && cur.y <= _floorY + 0.65f)
+                {
+                    _polarityHazardTick = 1.25f;
+                    ApplyDamageToHero(Mathf.Max(30, _heroUnit != null ? _heroUnit.MaxHp / 22 : 55), "DESEQUILIBRIO POLAR", cur.x < 0f ? DamagePopupKind.Fire : DamagePopupKind.Dark);
+                }
+            }
+        }
+
+        private void TickTwinsCompanionFollow(float dt)
+        {
+            if (_heroActor == null) return;
+            FollowSingleTwin(_seleneFollowActor, _heroActor.position - _heroActor.forward * 2.4f - _heroActor.right * 1.9f, dt);
+            FollowSingleTwin(_noxianFollowActor, _heroActor.position - _heroActor.forward * 2.4f + _heroActor.right * 1.9f, dt);
+
+            _twinsSkillCooldown -= dt;
+            if (_twinsSkillCooldown <= 0f && (_seleneFollowActor != null || _noxianFollowActor != null) && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            {
+                float d = _seleneFollowActor != null ? Vector3.Distance(_seleneFollowActor.position, _selectedEnemy.Root.position) : 99f;
+                if (d <= 24f)
+                {
+                    _twinsSkillCooldown = 2.5f;
+                    int dmg = Mathf.Max(130, (_heroUnit != null ? _heroUnit.EffectiveAtk : 300) * 6 / 10);
+                    DealDamageToEnemy(_selectedEnemy, dmg, isCrit: false, "GEMEOS · DANCA DO CREPUSCULO", ElementType.Light);
+                }
+            }
+        }
+
+        private void FollowSingleTwin(Transform twin, Vector3 desired, float dt)
+        {
+            if (twin == null) return;
+            float gy = EclipsePerpetuoWorldData.SampleWalkableFloorY(desired.x, desired.z, out bool ok);
+            desired.y = ok ? gy : _floorY;
+            Vector3 delta = desired - twin.position;
+            delta.y = 0f;
+            if (delta.magnitude > 1.35f)
+            {
+                Vector3 next = twin.position + delta.normalized * Mathf.Min(delta.magnitude, HeroMoveSpeed * 1.18f * dt);
+                float fy = EclipsePerpetuoWorldData.SampleWalkableFloorY(next.x, next.z, out bool okStep);
+                if (okStep) twin.position = new Vector3(next.x, fy, next.z);
+                twin.rotation = Quaternion.Slerp(twin.rotation, Quaternion.LookRotation(delta.normalized, Vector3.up), 10f * dt);
+            }
+        }
+
+        private void TickInteractionProximityAndPrompt(float dt)
+        {
+            _nearestStation = null;
+            _nearestShrine = null;
+            _nearestLootDrop = null;
+
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null && _heroActor != null)
+                _nearestLootDrop = lootMgr.FindNearestCollectible(_heroActor.position, 4.2f);
+
+            float bestDist = float.MaxValue;
+            if (_nearestLootDrop == null && _world != null && _heroActor != null)
+            {
+                for (int i = 0; i < _world.Interactables.Count; i++)
+                {
+                    var st = _world.Interactables[i];
+                    if (st == null || !st.gameObject.activeInHierarchy) continue;
+                    float d = Vector3.Distance(_heroActor.position, st.transform.position);
+                    if (d <= st.SearchRadiusMeters && d < bestDist) { bestDist = d; _nearestStation = st; }
+                }
+            }
+
+            if (_nearestLootDrop == null && _nearestStation == null && _habitatDirector != null && _heroActor != null)
+                _nearestShrine = _habitatDirector.FindNearestShrine(_heroActor.position, 4.8f);
+
+            if (_nearestLootDrop != null)
+            {
+                string txt = WorldInteractPromptView.CurrentInteractText(_nearestLootDrop.BuildPromptText(GameSettingsManager.CurrentLanguage), socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestLootDrop.transform.position + Vector3.up * 1.15f, txt, true, dt);
+            }
+            else if (_nearestStation != null)
+            {
+                string label = IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt;
+                string txt = WorldInteractPromptView.CurrentInteractText(label, socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
+            }
+            else if (_nearestShrine != null)
+            {
+                string label = _nearestShrine.GetTitle(IsEnglish);
+                string txt = WorldInteractPromptView.CurrentInteractText(IsEnglish ? $"Inspect: {label}" : $"Ler Marco: {label}", socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestShrine.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
+            }
+            else _worldPrompt.Hide(dt);
+
+            var kb = Keyboard.current;
+            if (kb != null && kb.fKey.wasPressedThisFrame) ExecuteCurrentInteract();
+        }
+
+        private void ExecuteCurrentInteract()
+        {
+            if (_nearestLootDrop != null)
+            {
+                var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+                if (lootMgr != null && _session != null)
+                {
+                    lootMgr.TryCollect(_nearestLootDrop, _session, _heroActor, msg => ShowToast(msg, 3.0f));
+                    _unifiedCompactHud?.Refresh(_session);
+                }
+                return;
+            }
+            if (_nearestStation != null)
+            {
+                HandleStationInteraction(_nearestStation);
+                return;
+            }
+            if (_nearestShrine != null && _habitatDirector != null)
+                _habitatDirector.TryReadShrine(_nearestShrine, out _);
+        }
+
+        private void HandleStationInteraction(EclipsePerpetuoInteractableStation st)
+        {
+            if (st == null) return;
+            switch (st.InteractKind)
+            {
+                case EclipsePerpetuoInteractKind.Checkpoint:
+                    ActivateCheckpoint(st.InteractRefId, IsEnglish ? st.DisplayNameEn : st.DisplayNamePt, openSaveSlotsModal: true);
+                    break;
+                case EclipsePerpetuoInteractKind.TwinsCompanion:
+                    OpenTwinsRecruitmentModal();
+                    break;
+                case EclipsePerpetuoInteractKind.IrmaOrlaDilemma:
+                    OpenIrmaOrlaDilemmaModal();
+                    break;
+                case EclipsePerpetuoInteractKind.SolarReflector:
+                    _balanceEnigma.PulseSolarReflector(25);
+                    _balanceEnigma.ApplyToProgress(_progress);
+                    UpdatePolarityIndicators();
+                    PersistProgress();
+                    ShowToast($"✦ Refletor Solar alinhado! Luz: {_balanceEnigma.LightCharge} | Sombra: {_balanceEnigma.ShadowCharge}", 3.6f);
+                    break;
+                case EclipsePerpetuoInteractKind.ShadowAnchor:
+                    _balanceEnigma.PulseShadowAnchor(25);
+                    _balanceEnigma.ApplyToProgress(_progress);
+                    UpdatePolarityIndicators();
+                    PersistProgress();
+                    ShowToast($"✦ Ancora de Sombra travada! Luz: {_balanceEnigma.LightCharge} | Sombra: {_balanceEnigma.ShadowCharge}", 3.6f);
+                    break;
+                case EclipsePerpetuoInteractKind.PenumbraAltar:
+                    HandlePenumbraAltarInteraction();
+                    break;
+                case EclipsePerpetuoInteractKind.ObsidianSanctumGate:
+                    HandleObsidianGateInteraction();
+                    break;
+                case EclipsePerpetuoInteractKind.TwilightHealingFountain:
+                    HealSquadAtDawnFountain();
+                    break;
+                case EclipsePerpetuoInteractKind.SuperChest:
+                    OpenPolarSuperChest(st.InteractRefId);
+                    break;
+                case EclipsePerpetuoInteractKind.PolarityCrystalAltar:
+                    ClaimPolarityCrystal07();
+                    break;
+                case EclipsePerpetuoInteractKind.MothershipExtractionPad:
+                    ReturnToMotherShipFromEclipsePerpetuo();
+                    break;
+            }
+        }
+
+        private void OpenTwinsRecruitmentModal()
+        {
+            bool en = IsEnglish;
+            var buttons = new List<(string, Action)>();
+            if (!_progress.TwinsRecruited)
+            {
+                buttons.Add((en ? "✦ Recruit Selene & Noxian Vaelor (Twins of the Anomaly)" : "✦ Recrutar Selene & Noxian Vaelor (Gemeos da Anomalia)", () =>
+                {
+                    _progress.TwinsRecruited = true;
+                    _session?.EnsureSeleneAndNoxianInPlayerSquad();
+                    ActivateTwinsCompanionsInField();
+                    PersistProgress();
+                    CloseNarrativeModal();
+                    ShowToast(en
+                        ? "✦ Selene & Noxian joined your squad with the Anomaly Astrolabe Orb!"
+                        : "✦ Selene & Noxian juntaram-se ao Esquadrao com o Orbe Astrolabio da Anomalia!", 4.5f);
+                }));
+            }
+            else
+            {
+                buttons.Add((en ? "Review the Scale of the Third Equilibrium" : "Fechar e Harmonizar a Balanca", CloseNarrativeModal));
+            }
+            OpenNarrativeModal(EclipsePerpetuoDialogueCatalog.GetTwinsIntroTitle(en), EclipsePerpetuoDialogueCatalog.GetTwinsIntroBody(en), buttons);
+        }
+
+        private void HandlePenumbraAltarInteraction()
+        {
+            bool ok = _balanceEnigma.TryLockPenumbra(out string feedback);
+            _balanceEnigma.ApplyToProgress(_progress);
+            UpdatePolarityIndicators();
+            if (ok)
+            {
+                _session?.MarkPhaseEnigmaSolved("eclipse_polarity_balance_enigma");
+                SetObsidianGateVisualOpen(true);
+            }
+            PersistProgress();
+            ShowToast(ok ? "✦ " + feedback : $"{feedback} (Luz: {_balanceEnigma.LightCharge} | Sombra: {_balanceEnigma.ShadowCharge})", 4.4f);
+        }
+
+        private void OpenIrmaOrlaDilemmaModal()
+        {
+            bool en = IsEnglish;
+            _progress.MetIrmaOrla = true;
+            var buttons = new List<(string, Action)>();
+
+            if (_progress.DilemmaChoice == EclipsePerpetuoDilemmaChoice.None)
+            {
+                if (_progress.CanChooseThirdWay)
+                {
+                    buttons.Add((en
+                        ? "✦ [THIRD WAY · AWAKENED] Stable Penumbra (1.6x · 5 Elites · Saves Orla +170 Dust)"
+                        : "✦ [TERCEIRA VIA · DESPERTO] Penumbra Estavel (1.6x · 5 Elites · Salva Orla +170 Po)",
+                        () => ResolveOrlaDilemma(EclipsePerpetuoDilemmaChoice.ThirdWayStablePenumbra)));
+                }
+                buttons.Add((en
+                    ? "[COMPASSION] Full Eclipse Trial (3.0x Brutal Horde · 10 Enemies · Boss 1.85x HP · +200 Dust)"
+                    : "[COMPAIXAO] Provacao do Eclipse Inteiro (Horda 3.0x · 10 Inimigos · Chefe 1.85x HP · +200 Po)",
+                    () => ResolveOrlaDilemma(EclipsePerpetuoDilemmaChoice.CompassionFullEclipse)));
+                buttons.Add((en
+                    ? "[SHORTCUT] Pure Polarity Shortcut (1.0x · 3 Enemies · +380 XP · Orla -> Memorial)"
+                    : "[ATALHO] Atalho da Polaridade Pura (1.0x · 3 Inimigos · +380 XP · Orla -> Memorial)",
+                    () => ResolveOrlaDilemma(EclipsePerpetuoDilemmaChoice.ShortcutPurePolarity)));
+            }
+            else
+            {
+                buttons.Add((en ? "Restore Squad at Dawn Fountain" : "Restaurar Esquadrao na Fonte da Aurora", () =>
+                {
+                    CloseNarrativeModal();
+                    HealSquadAtDawnFountain();
+                }));
+            }
+
+            OpenNarrativeModal(EclipsePerpetuoDialogueCatalog.GetOrlaDilemmaTitle(en), EclipsePerpetuoDialogueCatalog.GetOrlaDilemmaBody(_progress, en), buttons);
+        }
+
+        private void ResolveOrlaDilemma(EclipsePerpetuoDilemmaChoice choice)
+        {
+            _progress.DilemmaChoice = choice;
+            ChapterConsequenceStance stance;
+            if (choice == EclipsePerpetuoDilemmaChoice.ShortcutPurePolarity)
+            {
+                stance = ChapterConsequenceStance.ShortcutAtCost;
+                if (_session?.PlayerSquad != null)
+                {
+                    for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                        if (_session.PlayerSquad[i] != null) ExperienceSystem.AwardExperience(_session.PlayerSquad[i], 380, 0);
+                }
+            }
+            else if (choice == EclipsePerpetuoDilemmaChoice.CompassionFullEclipse)
+            {
+                stance = ChapterConsequenceStance.CompassionBrutalHorde;
+                if (_session != null) _session.CrystalDust += 200;
+            }
+            else
+            {
+                stance = ChapterConsequenceStance.AwakenedThirdWay;
+                if (_session != null) _session.CrystalDust += 170;
+            }
+
+            if (_session?.MainStory != null)
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(_session.MainStory, 8, stance);
+
+            SpawnDilemmaWaveForChoice(choice);
+            SetObsidianGateVisualOpen(true);
+            PersistProgress();
+            CloseNarrativeModal();
+
+            string msg = choice == EclipsePerpetuoDilemmaChoice.ThirdWayStablePenumbra
+                ? "✦ [DESPERTO] PENUMBRA ESTAVEL! 5 Guardioes Elite surgem — derrote-os para liberar o Motor!"
+                : choice == EclipsePerpetuoDilemmaChoice.CompassionFullEclipse
+                    ? "PROVACAO DO ECLIPSE INTEIRO (3.0x)! Horda de 10 inimigos + Vanguarda em Furia (1.85x HP)! Saida travada ate vencer!"
+                    : "ATALHO DA POLARIDADE PURA (+380 XP). Irma Orla registrada no Memorial. 3 sentinelas atacam!";
+            ShowToast(msg, 5.2f);
+        }
+
+        private void HandleObsidianGateInteraction()
+        {
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                ShowToast("Portao travado! Derrote a horda do dilema primeiro.", 3.6f);
+                return;
+            }
+            if (_progress.BalanceEnigmaSolved || _progress.DilemmaChoice != EclipsePerpetuoDilemmaChoice.None)
+            {
+                SetObsidianGateVisualOpen(true);
+                ShowToast("✦ Portao de Obsidiana aberto! Confronte a Vanguarda Bicefala (Lv. 88)!", 4.2f);
+            }
+            else
+            {
+                ShowToast("Portao selado! Harmonize o Altar da Penumbra (Centro) ou decida o dilema de Irma Orla (08c Leste).", 4.4f);
+            }
+        }
+
+        private void HealSquadAtDawnFountain()
+        {
+            if (_session?.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var u = _session.PlayerSquad[i];
+                    if (u == null) continue;
+                    u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp;
+                }
+            }
+            if (_heroActor != null)
+                FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, _heroUnit != null ? _heroUnit.MaxHp : 1400, DamagePopupKind.Heal);
+            _unifiedCompactHud?.Refresh(_session);
+            ShowToast("✦ Fonte da Aurora: 100% de HP/MP restaurados!", 3.0f);
+        }
+
+        private void OpenPolarSuperChest(string chestId)
+        {
+            if (string.IsNullOrEmpty(chestId) || _progress.OpenedChests.Contains(chestId)) return;
+            _progress.OpenedChests.Add(chestId);
+            if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null) go.SetActive(false);
+
+            var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
+            var res = TreasureChestCatalog.RollChestContents(
+                chestId, EclipsePerpetuoIds.SpacePlanetId, rng,
+                planetDangerLevel: 7,
+                chestKind: TreasureChestKind.Super,
+                displayName: "Super Bau do Cofre Polar");
+
+            int gold = res != null ? res.GoldEarned : 1450;
+            int dust = res != null ? res.CrystalDustEarned : 0;
+            string firstItem = "Reliquias da Polaridade";
+            if (_session?.Inventory != null)
+            {
+                _session.Inventory.Gold += gold;
+                _session.CrystalDust += dust;
+                if (res?.DroppedItems != null)
+                {
+                    for (int i = 0; i < res.DroppedItems.Count; i++)
+                    {
+                        var d = res.DroppedItems[i];
+                        if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
+                        _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
+                        if (i == 0) firstItem = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                    }
+                }
+            }
+            PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            ShowToast($"✦ SUPER BAU POLAR ABERTO: +{gold} SOB · {firstItem}!", 3.8f);
+        }
+
+        private void ClaimPolarityCrystal07()
+        {
+            if (!_progress.VanguardBossDefeated)
+            {
+                ShowToast(IsEnglish ? "Defeat the Bicephalous Vanguard first!" : "Derrote a Vanguarda Bicefala do Eclipse primeiro!", 3.0f);
+                return;
+            }
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                ShowToast("Horda do dilema ainda ativa! Derrote todos os inimigos primeiro.", 3.6f);
+                return;
+            }
+            if (_progress.PolarityCrystalClaimed) return;
+
+            _progress.Fragment7ALightClaimed = true;
+            _progress.Fragment7BShadowClaimed = true;
+            _progress.Chapter08Completed = true;
+            if (_world?.PolarityCrystalAltarRoot != null) _world.PolarityCrystalAltarRoot.SetActive(false);
+
+            if (_session != null)
+            {
+                _session.CompleteChapter08EclipsePerpetuo(out _);
+                _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act9Id;
+            }
+            PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
+
+            bool en = IsEnglish;
+            var buttons = new List<(string, Action)>
+            {
+                (en ? "✦ Return to Mothership (Launch Cosmic Act IX)" : "✦ Retornar a Nave-Mae (Ato IX do Cosmos)", ReturnToMotherShipFromEclipsePerpetuo),
+                (en ? "Continue Exploring Eclipse Sanctuary" : "Continuar Explorando o Santuario", CloseNarrativeModal)
+            };
+            OpenNarrativeModal(
+                en ? "Chapter VIII Complete — Polarity Crystal 7/7!" : "Capitulo VIII Concluido — Cristal da Polaridade 7/7!",
+                EclipsePerpetuoDialogueCatalog.GetLifeLessonTeaching(en),
+                buttons);
+        }
+
+        private void ActivateCheckpoint(string cpId, string label, bool openSaveSlotsModal)
+        {
+            if (_session == null) return;
+            _progress.ActivatedCheckpoints.Add(cpId);
+            if (_world != null && _world.Checkpoints.TryGetValue(cpId, out var vis) && vis != null)
+                vis.SetActivated(true, instant: false);
+
+            long consolidatedXp = SessionUnconsolidatedXpRules.ConsolidateSquad(_session.PlayerSquad, _session.ReserveSquad);
+            if (_session.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var u = _session.PlayerSquad[i];
+                    if (u == null) continue;
+                    u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp;
+                }
+            }
+
+            PersistProgress();
+            float px = _heroActor != null ? _heroActor.position.x : EclipsePerpetuoWorldData.DefaultSpawnX;
+            float pz = _heroActor != null ? _heroActor.position.z : EclipsePerpetuoWorldData.DefaultSpawnZ;
+            float pyaw = _heroActor != null ? _heroActor.eulerAngles.y : 0f;
+
+            _session.ActivateAndPersistCheckpoint(cpId, label, EclipsePerpetuoIds.SceneName, out int savedSlot, px, pz, pyaw);
+            _unifiedCompactHud?.Refresh(_session);
+            string xpNote = consolidatedXp > 0L ? $" (+{consolidatedXp:N0} XP consolidado)" : "";
+            ShowToast(savedSlot > 0 ? $"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!" : $"✦ Checkpoint Salvo{xpNote}!", 3.6f);
+
+            if (openSaveSlotsModal && _saveSlotsModal != null)
+                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+        }
+
+        public void ReturnToMotherShipFromEclipsePerpetuo()
+        {
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                ShowToast("Saida travada! Derrote a horda do dilema antes de retornar a Nave-Mae!", 3.8f);
+                return;
+            }
+            PersistProgress();
+            if (_session != null)
+            {
+                if (_progress != null && (_progress.Chapter08Completed || _progress.PolarityCrystalClaimed))
+                    _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act9Id;
+                _session.EnterMotherShipDeck(MotherShipDeckLevel.Level1_Cockpit);
+                KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            }
+            if (!MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", _session))
+                SceneManager.LoadScene("Scene_MotherShip_Base", LoadSceneMode.Single);
+        }
+
+        private void PersistProgress()
+        {
+            if (_session != null && _progress != null)
+                _session.SaveEclipsePerpetuoProgress(_progress.ToSaveString());
+        }
+
+        private float _smartPitchLiftDeg;
+        private float _smartYawOffsetDeg;
+        private float _smartCamDist = float.NaN;
+        private readonly SmartCameraOccluderFader _smartOccluderFader = new SmartCameraOccluderFader();
+        private readonly Transform[] _camIgnore = new Transform[1];
+
+        private void UpdateCameraTransform()
+        {
+            if (MainCamera == null || _heroActor == null) return;
+            _camIgnore[0] = _heroActor;
+            Vector3 feet = _heroActor.position;
+            Vector3 pivot = feet + Vector3.up * 1.75f;
+            float floorMinY = feet.y + 0.42f;
+            float emergencyFloor = Mathf.Min(OrbitDistanceMeters, CameraCollisionRules.EmergencyMinDistance);
+            CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
+                pivot, OrbitYawDegrees, OrbitPitchDegrees, OrbitDistanceMeters, 2.2f, emergencyFloor,
+                _smartYawOffsetDeg, _camIgnore, out float smartYawOffset, out float smartPitch, out float smartDist,
+                floorMinY: floorMinY);
+            float dt = Time.unscaledDeltaTime;
+            _smartYawOffsetDeg = CameraCollisionRules.SmoothSmartYawOffset(_smartYawOffsetDeg, smartYawOffset, dt);
+            _smartPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, Mathf.Max(0f, smartPitch - OrbitPitchDegrees), dt);
+            float effYaw = OrbitYawDegrees + _smartYawOffsetDeg;
+            float effPitch = Mathf.Clamp(OrbitPitchDegrees + _smartPitchLiftDeg, CameraOrbitRules.MinPitchDegrees, CameraCollisionRules.MaxSmartPitchDegrees);
+            Vector3 effFullPos = CameraCollisionRules.ComputeCandidateCameraPosition(pivot, effYaw, effPitch, OrbitDistanceMeters, floorMinY);
+            float liveBlocked = CameraCollisionRules.ResolveLineOfSightDistance(pivot, effFullPos, emergencyFloor, _camIgnore);
+            float targetDist = Mathf.Min(smartDist, liveBlocked);
+            _smartCamDist = float.IsNaN(_smartCamDist) ? targetDist : CameraCollisionRules.SmoothDistance(_smartCamDist, targetDist, dt);
+            Vector3 delta = effFullPos - pivot;
+            float fullLen = delta.magnitude;
+            Vector3 camPos = fullLen > 0.05f ? pivot + (delta / fullLen) * Mathf.Min(_smartCamDist, fullLen) : effFullPos;
+            if (camPos.y < floorMinY) camPos.y = floorMinY;
+            MainCamera.transform.position = camPos;
+            MainCamera.transform.LookAt(pivot);
+            _smartOccluderFader.Update(MainCamera, feet, pivot, _camIgnore);
+        }
+
+        public bool TryFastTravelToCheckpoint(string checkpointId)
+        {
+            if (string.IsNullOrEmpty(checkpointId) || _heroActor == null || _progress == null) return false;
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                ShowToast(IsEnglish ? "Fast-Travel locked during dilemma horde!" : "Viagem rapida bloqueada durante a horda do dilema!", 3.2f);
+                return false;
+            }
+            if (!_progress.ActivatedCheckpoints.Contains(checkpointId)) return false;
+
+            for (int i = 0; i < EclipsePerpetuoWorldData.FastTravelCheckpoints.Length; i++)
+            {
+                var cp = EclipsePerpetuoWorldData.FastTravelCheckpoints[i];
+                if (!string.Equals(cp.id, checkpointId, StringComparison.OrdinalIgnoreCase)) continue;
+                float fy = EclipsePerpetuoWorldData.SampleWalkableFloorY(cp.x, cp.z, out _);
+                _floorY = fy;
+                _hasMoveTarget = false;
+                _heroActor.position = new Vector3(cp.x, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), cp.z);
+                _habitatDirector?.ForceEvaluateNow(snapFog: true);
+                ShowToast(IsEnglish ? $"Fast-Travel: {cp.labelEn}" : $"Viagem Rapida: {cp.labelPt}", 3.0f);
+                return true;
+            }
+            return false;
+        }
+
+        private string _lastBannerHabitatId = "";
+
+        private void UpdateZoneBannerAndHud()
+        {
+            if (_heroActor == null) return;
+            var z = EclipsePerpetuoWorldData.ClassifyZone(_heroActor.position.x, _heroActor.position.z);
+            var hab = _habitatDirector?.CurrentHabitat;
+            string habId = hab != null ? hab.Id : "";
+            if (z != CurrentZone || !string.Equals(habId, _lastBannerHabitatId, StringComparison.Ordinal))
+            {
+                CurrentZone = z;
+                _lastBannerHabitatId = habId;
+                if (_zoneBannerText != null)
+                {
+                    if (hab != null)
+                    {
+                        string eff = _habitatDirector.CurrentPolarityBonusLabel;
+                        string suffix = string.IsNullOrEmpty(eff) ? "" : $" · {eff.ToUpperInvariant()}";
+                        _zoneBannerText.text = $"{hab.GetName(IsEnglish).ToUpperInvariant()}{suffix}";
+                    }
+                    else
+                    {
+                        _zoneBannerText.text = $"ECLIPSE PERPETUO · {EclipsePerpetuoWorldData.GetZoneDisplayName(z, IsEnglish).ToUpperInvariant()}";
+                    }
+                }
+            }
+        }
+
+        private void BuildOverlayHudAndModal()
+        {
+            var canvasGo = new GameObject("EclipsePerpetuo_HudCanvas");
+            canvasGo.transform.SetParent(transform, false);
+            _hudCanvas = canvasGo.AddComponent<Canvas>();
+            _hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _hudCanvas.sortingOrder = 100;
+            canvasGo.AddComponent<GraphicRaycaster>();
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            _hudFont = PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            var banner = new GameObject("ZoneBanner", typeof(RectTransform));
+            banner.transform.SetParent(canvasGo.transform, false);
+            var brt = banner.GetComponent<RectTransform>();
+            brt.anchorMin = new Vector2(0.5f, 1f);
+            brt.anchorMax = new Vector2(0.5f, 1f);
+            brt.anchoredPosition = new Vector2(0f, -24f);
+            brt.sizeDelta = new Vector2(580f, 38f);
+            CosmicOrnateGraphic.Create(banner.transform, "BannerFrame", CosmicOrnateStyle.Header, 7f);
+            _zoneBannerText = CreateUiText("ZoneTitle", banner.transform, _hudFont, 15, TextAnchor.MiddleCenter,
+                new Color(1.00f, 0.88f, 0.54f), Vector2.zero, new Vector2(560f, 32f));
+            _zoneBannerText.fontStyle = FontStyle.Bold;
+            _zoneBannerText.text = $"ECLIPSE PERPETUO · {EclipsePerpetuoWorldData.GetZoneDisplayName(CurrentZone, IsEnglish).ToUpperInvariant()}";
+
+            _toastRootGo = new GameObject("ToastCard", typeof(RectTransform));
+            _toastRootGo.transform.SetParent(canvasGo.transform, false);
+            var trt = _toastRootGo.GetComponent<RectTransform>();
+            trt.anchorMin = new Vector2(0.5f, 0.86f);
+            trt.anchorMax = new Vector2(0.5f, 0.86f);
+            trt.anchoredPosition = Vector2.zero;
+            trt.sizeDelta = new Vector2(780f, 44f);
+            CosmicOrnateGraphic.Create(_toastRootGo.transform, "ToastFrame", CosmicOrnateStyle.Pill, 13f);
+            _toastText = CreateUiText("ToastText", _toastRootGo.transform, _hudFont, 14, TextAnchor.MiddleCenter,
+                new Color(1.00f, 0.92f, 0.72f), Vector2.zero, new Vector2(740f, 38f));
+            _toastText.fontStyle = FontStyle.Bold;
+            _toastRootGo.SetActive(false);
+        }
+
+        private PartyDialogueBoxPanel EnsureUnifiedDialogueModal()
+        {
+            if (_unifiedDialogueModal == null)
+            {
+                _unifiedDialogueModal = GetComponent<PartyDialogueBoxPanel>() ?? gameObject.AddComponent<PartyDialogueBoxPanel>();
+                _unifiedDialogueModal.Build(transform);
+            }
+            return _unifiedDialogueModal;
+        }
+
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        {
+            var modal = EnsureUnifiedDialogueModal();
+            if (modal == null) return;
+            _narrativeModalOpen = true;
+            UIInputBlocker.SetModalOpen("eclipse_perpetuo_modal", true);
+            modal.ShowInteractiveDialogue(
+                speaker: title, portraitKey: "", body: body, choices: buttons,
+                onClose: () => { _narrativeModalOpen = false; UIInputBlocker.SetModalOpen("eclipse_perpetuo_modal", false); },
+                closeLabel: IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+        }
+
+        private void CloseNarrativeModal()
+        {
+            if (_unifiedDialogueModal != null && _unifiedDialogueModal.IsOpen) _unifiedDialogueModal.Close();
+            _narrativeModalOpen = false;
+            UIInputBlocker.SetModalOpen("eclipse_perpetuo_modal", false);
+        }
+
+        public void ShowToast(string msg, float seconds = 3.2f)
+        {
+            if (_toastText == null) return;
+            _toastText.text = msg;
+            if (_toastRootGo != null) _toastRootGo.SetActive(true);
+            _toastTimer = seconds;
+            SfxBus.RaiseToast(msg);
+        }
+
+        private void TickToast(float dt)
+        {
+            if (_toastTimer <= 0f) return;
+            _toastTimer -= dt;
+            if (_toastTimer <= 0f && _toastRootGo != null) _toastRootGo.SetActive(false);
+        }
+
+        private static Text CreateUiText(string name, Transform parent, Font font, int fontSize, TextAnchor align, Color color, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchoredPosition = pos; rt.sizeDelta = size;
+            var t = go.GetComponent<Text>();
+            t.font = font; t.fontSize = fontSize; t.alignment = align; t.color = color;
+            return t;
+        }
+    }
+}

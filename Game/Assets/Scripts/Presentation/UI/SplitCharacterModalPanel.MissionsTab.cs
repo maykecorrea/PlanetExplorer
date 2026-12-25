@@ -1,7 +1,16 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core.CoracaoAnu;
+using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.EclipsePerpetuo;
+using PlanetDiscover.Core.FendaDestrocos;
+using PlanetDiscover.Core.FerrumIX;
+using PlanetDiscover.Core.MarDeNevoa;
+using PlanetDiscover.Core.MiragemDeVidro;
+using PlanetDiscover.Core.NoZero;
 using PlanetDiscover.Core.Quests;
+using PlanetDiscover.Core.SelvaVyr;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.VaelMora;
 using UnityEngine;
@@ -145,6 +154,7 @@ namespace PlanetDiscover.Presentation.UI
             new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
         private int _missionsSubTabIndex;
+        private string _selectedCrewSceneId = "";
         private string _missionsFallbackObjective = "";
         private string _missionsToastText = "";
         private bool _missionsToastIsError;
@@ -261,9 +271,17 @@ namespace PlanetDiscover.Presentation.UI
             {
                 BuildMissionsDailiesSection(content, s);
             }
-            else
+            else if (_missionsSubTabIndex == 2)
             {
                 BuildMissionsSideQuestsSection(content, s);
+            }
+            else if (_missionsSubTabIndex == 3)
+            {
+                BuildMissionsCrewScenesSection(content, s);
+            }
+            else
+            {
+                BuildMissionsCosmosAndWorldsSection(content, s);
             }
 
             parent.Add(root);
@@ -438,17 +456,47 @@ namespace PlanetDiscover.Presentation.UI
                 if (mainReady) readyMain = 1;
             }
 
+            int unwatchedScenes = 0;
+            if (s?.MainStory != null)
+            {
+                var scenes = CrewDialogueAndBanterCatalog.Scenes;
+                for (int i = 0; i < scenes.Count; i++)
+                {
+                    var sc = scenes[i];
+                    if (CrewDialogueAndBanterCatalog.IsSceneUnlocked(sc, s.MainStory)
+                        && !CrewDialogueAndBanterCatalog.HasWatchedScene(s.MainStory, sc.SceneId))
+                        unwatchedScenes++;
+                }
+            }
+
+            int cosmosReady = 0;
+            if (s != null)
+            {
+                if (s.Story != null)
+                {
+                    var (_, _, pioneerReady) = StoryCampaignCatalog.GetObjectiveProgress(
+                        s.Story, s.GetHighestBaseUpgradeLevel());
+                    if (pioneerReady) cosmosReady++;
+                }
+                if (s.Journey != null && !string.IsNullOrEmpty(s.Journey.GetPendingInterleavedCosmicActId()))
+                    cosmosReady++;
+            }
+
             var bar = new VisualElement { name = "missions_subtabs_bar" };
             bar.AddToClassList("pd-missions-subtabs");
 
-            AddMissionsSubTab(bar, 0, "✦ HISTÓRIA PRINCIPAL", readyMain, isLast: false);
-            AddMissionsSubTab(bar, 1, "MISSÕES DIÁRIAS", readyDailies, isLast: false);
-            AddMissionsSubTab(bar, 2, "◇ SECUNDÁRIAS & CLASSES", readySides, isLast: true);
+            AddMissionsSubTab(bar, 0, "✦ HISTÓRIA", readyMain, isLast: false);
+            AddMissionsSubTab(bar, 1, "DIÁRIAS", readyDailies, isLast: false);
+            AddMissionsSubTab(bar, 2, "◇ SECUNDÁRIAS", readySides, isLast: false);
+            AddMissionsSubTab(bar, 3, "TRIPULAÇÃO", unwatchedScenes, isLast: false,
+                badgeOverride: unwatchedScenes == 1 ? "1 NOVA" : $"{unwatchedScenes} NOVAS");
+            AddMissionsSubTab(bar, 4, "★ COSMOS & MUNDOS", cosmosReady, isLast: true,
+                badgeOverride: cosmosReady == 1 ? "1 ATIVO" : $"{cosmosReady} ATIVOS");
 
             return bar;
         }
 
-        private void AddMissionsSubTab(VisualElement bar, int idx, string label, int readyCount, bool isLast)
+        private void AddMissionsSubTab(VisualElement bar, int idx, string label, int readyCount, bool isLast, string badgeOverride = null)
         {
             bool active = _missionsSubTabIndex == idx;
             var btn = new Button(() =>
@@ -471,7 +519,10 @@ namespace PlanetDiscover.Presentation.UI
 
             if (readyCount > 0)
             {
-                var badge = new Label(readyCount == 1 ? "PRONTA!" : $"{readyCount} PRONTAS!") { pickingMode = PickingMode.Ignore };
+                string badgeText = !string.IsNullOrEmpty(badgeOverride)
+                    ? badgeOverride
+                    : (readyCount == 1 ? "PRONTA!" : $"{readyCount} PRONTAS!");
+                var badge = new Label(badgeText) { pickingMode = PickingMode.Ignore };
                 badge.AddToClassList("pd-missions-ready-badge");
                 btn.Add(badge);
             }
@@ -495,7 +546,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildMissionsMainStorySection(VisualElement content, GameSession s)
         {
-            // Card vivo da expedição planetária atual (Vael-Mora com as 3 Chaves OU Khar-Dûn)
+            // Card vivo da expedição planetária atual (Fases I..X e Epílogo)
             BuildActivePlanetExpeditionCard(content, s);
 
             var ch = s.MainStory != null ? MainStoryChroniclesCatalog.GetCurrentChapter(s.MainStory) : null;
@@ -510,8 +561,16 @@ namespace PlanetDiscover.Presentation.UI
                 var doneSub = new Label($"Todos os {s.MainStory?.SwordFragmentsCollected ?? MainStoryChroniclesCatalog.TotalSwordFragments}/{MainStoryChroniclesCatalog.TotalSwordFragments} Fragmentos da Espada do Destino foram reunidos. O universo está livre para sua exploração.");
                 doneSub.AddToClassList("pd-missions-card-subtitle");
                 doneCard.Add(doneSub);
+                if (!string.IsNullOrWhiteSpace(s.MainStory?.EpilogueMonumentId))
+                {
+                    var monLbl = new Label($"Monumento do Porto Livre: {FormatMonumentLabel(s.MainStory.EpilogueMonumentId)}");
+                    monLbl.AddToClassList("pd-missions-card-subtitle");
+                    monLbl.style.color = new Color(1.00f, 0.88f, 0.56f, 1f);
+                    doneCard.Add(monLbl);
+                }
                 content.Add(doneCard);
                 BuildChapterTimelineStrip(content, s);
+                BuildChroniclesLegacySummary(content, s);
                 return;
             }
 
@@ -549,12 +608,13 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var quoteBox = new VisualElement();
                 quoteBox.AddToClassList("pd-missions-quote-box");
-                var qTxt = new Label($"\"{ch.OpeningDialogue}\"");
+                string bearerShort = s.MainStory != null ? s.MainStory.GetBearerShortName() : "Kael";
+                var qTxt = new Label($"\"{CrewDialogueAndBanterCatalog.FormatLineForBearer(ch.OpeningDialogue, bearerShort)}\"");
                 qTxt.AddToClassList("pd-missions-quote-text");
                 quoteBox.Add(qTxt);
                 if (!string.IsNullOrWhiteSpace(ch.SpeakerName))
                 {
-                    var qSpk = new Label("— " + ch.SpeakerName);
+                    var qSpk = new Label("— " + CrewDialogueAndBanterCatalog.FormatLineForBearer(ch.SpeakerName, bearerShort));
                     qSpk.AddToClassList("pd-missions-quote-speaker");
                     quoteBox.Add(qSpk);
                 }
@@ -606,18 +666,76 @@ namespace PlanetDiscover.Presentation.UI
                 mainCard.Add(codexBox);
             }
 
+            // Troca Soberana de Portador (Capítulo II — Vael-Mora)
+            if (ch.TriggersSovereignSacrifice && s.MainStory != null && !s.MainStory.SovereignSacrificeOccurred)
+            {
+                var bearerBox = new VisualElement();
+                bearerBox.name = "missions_bearer_choice_box";
+                bearerBox.AddToClassList("pd-missions-quote-box");
+                bearerBox.style.borderLeftColor = new Color(1.00f, 0.80f, 0.36f, 0.90f);
+                var bt = new Label("Sacrifício Soberano · Escolha o Portador Definitivo");
+                bt.AddToClassList("pd-missions-quote-speaker");
+                bt.style.marginTop = 0;
+                bearerBox.Add(bt);
+                var bd = new Label("Mantenha o protagonista atual ou assuma Angelica Solis como [Portador] definitivo (100% do progresso e equipamentos preservados).");
+                bd.AddToClassList("pd-missions-quote-text");
+                bearerBox.Add(bd);
+
+                var bRow = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginTop = 6 } };
+                var keepBtn = CreateMissionsCtaButton($"Manter {s.MainStory.GetBearerShortName()}", "pd-missions-cta-cyan", () =>
+                {
+                    var r = s.ChooseChapter2BearerIdentity(false);
+                    SetMissionsToast(r.Message, !r.Ok);
+                    RefreshActiveTabContent();
+                });
+                keepBtn.name = "missions_bearer_keep_btn";
+                keepBtn.style.marginRight = 8;
+                keepBtn.style.marginBottom = 4;
+                var angBtn = CreateMissionsCtaButton("Assumir Angelica Solis", "pd-missions-cta-gold", () =>
+                {
+                    var r = s.ChooseChapter2BearerIdentity(true);
+                    SetMissionsToast(r.Message, !r.Ok);
+                    RefreshActiveTabContent();
+                });
+                angBtn.name = "missions_bearer_angelica_btn";
+                angBtn.style.marginBottom = 4;
+                bRow.Add(keepBtn);
+                bRow.Add(angBtn);
+                bearerBox.Add(bRow);
+                mainCard.Add(bearerBox);
+            }
+
             var claimRow = new VisualElement
             {
                 style =
                 {
                     flexDirection = FlexDirection.Row,
+                    flexWrap = Wrap.Wrap,
                     justifyContent = Justify.FlexEnd,
+                    alignItems = Align.Center,
                     marginTop = 8,
                     marginBottom = 2,
                     marginRight = 4,
                     overflow = Overflow.Visible
                 }
             };
+
+            if (s.MainStory != null
+                && s.MainStory.SelectedChapterStance != ChapterConsequenceStance.None
+                && !s.MainStory.ChapterBossDefeated)
+            {
+                var bossBtn = CreateMissionsCtaButton("INICIAR CONFRONTO DO CAPÍTULO", "pd-missions-cta-gold", () =>
+                {
+                    var r = s.StartCurrentMainStoryBossEncounter();
+                    SetMissionsToast(r.Message, !r.Ok);
+                    RefreshActiveTabContent();
+                });
+                bossBtn.name = "missions_start_chapter_boss_btn";
+                bossBtn.style.marginRight = 8;
+                bossBtn.style.marginBottom = 4;
+                claimRow.Add(bossBtn);
+            }
+
             var claimNode = CreateCosmicNeonClaimButton(
                 ready ? $"CONCLUIR {ch.ActLabel} E RESGATAR" : "OBJETIVO EM ANDAMENTO",
                 ready ? "pd-missions-cta-emerald" : "pd-missions-cta-locked",
@@ -707,7 +825,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 AddMissionsStancePillar(
                     dilCard, s, ChapterConsequenceStance.ShortcutAtCost,
-                    "Atalho Direto (1.0× Inimigos)",
+                    "Atalho Direto (1.0x Inimigos)",
                     !string.IsNullOrWhiteSpace(ch.AnchorSpec.ShortcutOptionLabel) ? ch.AnchorSpec.ShortcutOptionLabel : "Caminho rápido com sacrifício do personagem-âncora.",
                     "pd-missions-stance-shortcut");
 
@@ -729,8 +847,87 @@ namespace PlanetDiscover.Presentation.UI
             split.Add(sideCol);
             content.Add(split);
 
-            // Linha do tempo de todos os capítulos da saga
+            // Linha do tempo de todos os capítulos da saga + Legado (Memorial, Vidas Salvas e Lições)
             BuildChapterTimelineStrip(content, s);
+            BuildChroniclesLegacySummary(content, s);
+        }
+
+        private static string FormatMonumentLabel(string monumentId)
+        {
+            if (string.IsNullOrWhiteSpace(monumentId)) return "Não erguido";
+            switch (monumentId.Trim().ToLowerInvariant())
+            {
+                case "mon_brasao_ponte": return "Brasão da Ponte";
+                case "mon_circulo_dez": return "Círculo dos Dez Heróis";
+                case "mon_flor_vyr": return "Flor Viva de Vyr";
+                default: return monumentId;
+            }
+        }
+
+        private static void BuildChroniclesLegacySummary(VisualElement content, GameSession s)
+        {
+            if (s?.MainStory == null) return;
+            var ms = s.MainStory;
+            int savedCount = ms.SavedAnchorNpcs != null ? ms.SavedAnchorNpcs.Count : 0;
+            int fallenCount = ms.FallenAnchorMemorial != null ? ms.FallenAnchorMemorial.Count : 0;
+            int lessonsCount = ms.UnlockedLifeLessons != null ? ms.UnlockedLifeLessons.Count : 0;
+            if (savedCount == 0 && fallenCount == 0 && lessonsCount == 0 && string.IsNullOrWhiteSpace(ms.EpilogueMonumentId))
+                return;
+
+            var card = CreateMissionsCard();
+            card.name = "missions_legacy_summary_card";
+            card.style.marginTop = 8;
+            card.Add(CreateMissionsTagRow(
+                "LEGADO DA ESPIRAL",
+                $"CÓDICE {lessonsCount}/11 · SALVOS {savedCount} · MEMORIAL {fallenCount}",
+                cyan: true));
+
+            if (!string.IsNullOrWhiteSpace(ms.EpilogueMonumentId))
+            {
+                var mon = new Label($"Monumento do Porto Livre: {FormatMonumentLabel(ms.EpilogueMonumentId)}");
+                mon.AddToClassList("pd-missions-card-subtitle");
+                mon.style.color = new Color(1.00f, 0.88f, 0.54f, 1f);
+                card.Add(mon);
+            }
+
+            if (savedCount > 0)
+            {
+                var names = new List<string>(savedCount);
+                for (int i = 0; i < savedCount; i++)
+                    if (ms.SavedAnchorNpcs[i] != null) names.Add(ms.SavedAnchorNpcs[i].AnchorNpcName);
+                var savedLbl = new Label("Vidas Salvas no Porto Livre: " + string.Join(", ", names));
+                savedLbl.AddToClassList("pd-missions-card-subtitle");
+                savedLbl.style.color = new Color(0.56f, 0.98f, 0.78f, 1f);
+                card.Add(savedLbl);
+            }
+
+            if (fallenCount > 0)
+            {
+                var names = new List<string>(fallenCount);
+                for (int i = 0; i < fallenCount; i++)
+                    if (ms.FallenAnchorMemorial[i] != null) names.Add(ms.FallenAnchorMemorial[i].AnchorNpcName);
+                var memLbl = new Label("Memorial de Pedra de ANU: " + string.Join(", ", names));
+                memLbl.AddToClassList("pd-missions-card-subtitle");
+                memLbl.style.color = new Color(0.98f, 0.66f, 0.58f, 1f);
+                card.Add(memLbl);
+            }
+
+            if (lessonsCount > 0)
+            {
+                var titles = new List<string>(lessonsCount);
+                for (int i = 0; i < lessonsCount; i++)
+                {
+                    var l = ms.UnlockedLifeLessons[i];
+                    if (l != null)
+                        titles.Add(l.AwakenedViaThirdWay ? $"{l.LessonTitle} [DESPERTO]" : l.LessonTitle);
+                }
+                var lesLbl = new Label("Códice da Borboleta: " + string.Join(" · ", titles));
+                lesLbl.AddToClassList("pd-missions-card-subtitle");
+                lesLbl.style.color = new Color(0.66f, 0.88f, 1.00f, 1f);
+                card.Add(lesLbl);
+            }
+
+            content.Add(card);
         }
 
         private void BuildActivePlanetExpeditionCard(VisualElement content, GameSession s)
@@ -741,22 +938,10 @@ namespace PlanetDiscover.Presentation.UI
                 || (s.Chapter01Trilogy != null && s.Chapter01Trilogy.Phase1Completed);
             if (!phase1Done && s.Chapter01Trilogy != null && !string.IsNullOrWhiteSpace(s.Chapter01Trilogy.ActiveObjectiveText))
             {
-                var card = CreateMissionsCard(gold: true);
-                card.name = "missions_khardun_expedition_card";
-                card.style.paddingTop = 9;
-                card.style.paddingBottom = 9;
-
-                var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
-                row.Add(CreateMissionsThumb(MissionsIconsFolder + "icon_story_khardun", storySmall: true));
-                var meta = new VisualElement { style = { flexDirection = FlexDirection.Column, flexGrow = 1, flexShrink = 1, minWidth = 0 } };
-                meta.Add(CreateMissionsTagRow("EXPEDIÇÃO · KHAR-DÛN", "CAPÍTULO I ATIVO", cyan: true));
-                var t = new Label(s.Chapter01Trilogy.ActiveObjectiveText);
-                t.AddToClassList("pd-missions-card-title");
-                t.style.fontSize = 14.5f;
-                meta.Add(t);
-                row.Add(meta);
-                card.Add(row);
-                content.Add(card);
+                AddSimpleExpeditionCard(content, "missions_khardun_expedition_card",
+                    MissionsIconsFolder + "icon_story_khardun",
+                    "EXPEDIÇÃO · KHAR-DÛN", "CAPÍTULO I ATIVO",
+                    s.Chapter01Trilogy.ActiveObjectiveText, null);
                 return;
             }
 
@@ -795,8 +980,140 @@ namespace PlanetDiscover.Presentation.UI
                     row.Add(meta);
                     card.Add(row);
                     content.Add(card);
+                    return;
                 }
             }
+
+            if ((s.Journey == null || !s.Journey.Chapter03Completed) && !string.IsNullOrWhiteSpace(s.FerrumIXProgressSerialized))
+            {
+                var p = FerrumIXProgress.FromSaveString(s.FerrumIXProgressSerialized);
+                if (p != null && !p.Chapter03Completed)
+                {
+                    AddSimpleExpeditionCard(content, "missions_ferrum_expedition_card",
+                        MissionsIconsFolder + "icon_daily_mine",
+                        "EXPEDIÇÃO · FERRUM-IX", p.PressureGridSolved ? "PRESSÃO OK" : "CAPÍTULO III",
+                        "Refinaria Cinética de Ferrum-IX", p.GetChronologicalObjectiveSummaryPt());
+                    return;
+                }
+            }
+            if ((s.Journey == null || !s.Journey.Chapter04Completed) && !string.IsNullOrWhiteSpace(s.NoZeroProgressSerialized))
+            {
+                var p = NoZeroProgress.FromSaveString(s.NoZeroProgressSerialized);
+                if (p != null && !p.Chapter04Completed)
+                {
+                    AddSimpleExpeditionCard(content, "missions_nozero_expedition_card",
+                        MissionsIconsFolder + "icon_story_enigma",
+                        "EXPEDIÇÃO · NÓ-ZERO", p.SymphonySolved ? "SINFONIA OK" : "CAPÍTULO IV",
+                        "Servidores do Loop de Nó-Zero", p.GetChronologicalObjectiveSummaryPt());
+                    return;
+                }
+            }
+            if ((s.Journey == null || !s.Journey.Chapter05Completed) && !string.IsNullOrWhiteSpace(s.MiragemProgressSerialized))
+            {
+                var p = MiragemProgress.FromSaveString(s.MiragemProgressSerialized);
+                if (p != null && !p.Chapter05Completed)
+                {
+                    AddSimpleExpeditionCard(content, "missions_miragem_expedition_card",
+                        MissionsIconsFolder + "icon_story_enigma",
+                        "EXPEDIÇÃO · MIRAGEM DE VIDRO", p.ChessPuzzleSolved ? "XADREZ OK" : "CAPÍTULO V",
+                        "Mosteiro Espelhado de Miragem de Vidro", p.GetChronologicalObjectiveSummaryPt());
+                    return;
+                }
+            }
+            if ((s.Journey == null || !s.Journey.Chapter06Completed) && !string.IsNullOrWhiteSpace(s.SelvaVyrProgressSerialized))
+            {
+                var p = SelvaVyrProgress.FromSaveString(s.SelvaVyrProgressSerialized);
+                if (p != null && !p.Chapter06Completed)
+                {
+                    AddSimpleExpeditionCard(content, "missions_selva_vyr_expedition_card",
+                        MissionsIconsFolder + "icon_daily_monsters",
+                        "EXPEDIÇÃO · SELVA DE VYR", p.CanopyBreathSolved ? "COPA OK" : "CAPÍTULO VI",
+                        "Copa-Mãe Venenosa de Vyr", p.GetChronologicalObjectiveSummaryPt());
+                    return;
+                }
+            }
+            if ((s.Journey == null || !s.Journey.Chapter07Completed) && !string.IsNullOrWhiteSpace(s.FendaDestrocosProgressSerialized))
+            {
+                var p = FendaDestrocosProgress.FromSaveString(s.FendaDestrocosProgressSerialized);
+                if (p != null && !p.Chapter07Completed)
+                {
+                    AddSimpleExpeditionCard(content, "missions_fenda_expedition_card",
+                        MissionsIconsFolder + "icon_daily_explore",
+                        "EXPEDIÇÃO · FENDA DOS DESTROÇOS", p.RealityAnchorsSolved ? "ÂNCORAS OK" : "CAPÍTULO VII",
+                        "Cemitério Orbital · Kieran Ashvale", p.GetChronologicalObjectiveSummaryPt());
+                    return;
+                }
+            }
+            if ((s.Journey == null || !s.Journey.Chapter08Completed) && !string.IsNullOrWhiteSpace(s.EclipsePerpetuoProgressSerialized))
+            {
+                var p = EclipsePerpetuoProgress.FromSaveString(s.EclipsePerpetuoProgressSerialized);
+                if (p != null && !p.Chapter08Completed)
+                {
+                    AddSimpleExpeditionCard(content, "missions_eclipse_expedition_card",
+                        MissionsIconsFolder + "icon_story_dilemma",
+                        "EXPEDIÇÃO · SANTUÁRIO DO ECLIPSE", p.BalanceEnigmaSolved ? "PENUMBRA OK" : "CAPÍTULO VIII",
+                        "Polaridade 7A+7B · Selene & Noxian", p.GetChronologicalObjectiveSummaryPt());
+                    return;
+                }
+            }
+            if ((s.Journey == null || !s.Journey.Chapter09Completed) && !string.IsNullOrWhiteSpace(s.MarDeNevoaProgressSerialized))
+            {
+                var p = MarDeNevoaProgress.FromSaveString(s.MarDeNevoaProgressSerialized);
+                if (p != null && !p.Chapter09Completed)
+                {
+                    AddSimpleExpeditionCard(content, "missions_mar_nevoa_expedition_card",
+                        MissionsIconsFolder + "icon_daily_explore",
+                        "EXPEDIÇÃO · MAR DE NÉVOA ÔMEGA", p.GravitySextantSolved ? "SEXTANTE OK" : "CAPÍTULO IX",
+                        "Tempestade Iônica · Darian Locke", p.GetChronologicalObjectiveSummaryPt());
+                    return;
+                }
+            }
+            if ((s.Journey == null || !s.Journey.EpilogueCompleted) && !string.IsNullOrWhiteSpace(s.CoracaoAnuProgressSerialized))
+            {
+                var p = CoracaoAnuProgress.FromSaveString(s.CoracaoAnuProgressSerialized);
+                if (p != null && !p.EpilogueCompleted)
+                {
+                    AddSimpleExpeditionCard(content, "missions_coracao_anu_expedition_card",
+                        MissionsIconsFolder + "icon_story_dilemma",
+                        p.Chapter10Completed ? "EPÍLOGO · PORTO LIVRE" : "EXPEDIÇÃO · CORAÇÃO DE ANU",
+                        p.ThreeVisionsSolved ? "TRÊS VISÕES OK" : (p.Chapter10Completed ? "PORTO LIVRE" : "CAPÍTULO X"),
+                        p.Chapter10Completed ? "Celebração no Porto Livre de ANU" : "Trono da Convergência · Arquiteto Malakor",
+                        p.GetChronologicalObjectiveSummaryPt());
+                }
+            }
+        }
+
+        private static void AddSimpleExpeditionCard(
+            VisualElement content,
+            string cardName,
+            string iconPath,
+            string tagLeft,
+            string tagRight,
+            string titleText,
+            string subtitleText)
+        {
+            var card = CreateMissionsCard(gold: true);
+            card.name = cardName;
+            card.style.paddingTop = 9;
+            card.style.paddingBottom = 9;
+
+            var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
+            row.Add(CreateMissionsThumb(iconPath, storySmall: true));
+            var meta = new VisualElement { style = { flexDirection = FlexDirection.Column, flexGrow = 1, flexShrink = 1, minWidth = 0 } };
+            meta.Add(CreateMissionsTagRow(tagLeft, tagRight, cyan: true));
+            var t = new Label(titleText ?? "");
+            t.AddToClassList("pd-missions-card-title");
+            t.style.fontSize = 14.5f;
+            meta.Add(t);
+            if (!string.IsNullOrWhiteSpace(subtitleText))
+            {
+                var sub = new Label(subtitleText);
+                sub.AddToClassList("pd-missions-card-subtitle");
+                meta.Add(sub);
+            }
+            row.Add(meta);
+            card.Add(row);
+            content.Add(card);
         }
 
         private static void AddKeyPill(VisualElement row, string label, bool owned)
@@ -1083,19 +1400,24 @@ namespace PlanetDiscover.Presentation.UI
 
             var classTrials = new List<SideQuestDefinition>();
             var worldContracts = new List<SideQuestDefinition>();
+            var lockedQuests = new List<SideQuestDefinition>();
             for (int i = 0; i < all.Count; i++)
             {
                 var q = all[i];
                 if (q == null) continue;
                 var status = SideQuestCatalog.GetStatus(s.SideQuests, q.QuestId, chap);
-                if (status == SideQuestStatus.Locked) continue;
-                if (!string.IsNullOrWhiteSpace(q.UnlocksClassDisplayName))
+                if (status == SideQuestStatus.Locked)
+                {
+                    lockedQuests.Add(q);
+                    continue;
+                }
+                if (q.Category == SideQuestCategory.ClassUnlockTrial)
                     classTrials.Add(q);
                 else
                     worldContracts.Add(q);
             }
 
-            if (classTrials.Count == 0 && worldContracts.Count == 0)
+            if (classTrials.Count == 0 && worldContracts.Count == 0 && lockedQuests.Count == 0)
             {
                 var emptyCard = CreateMissionsCard();
                 var emptyLbl = new Label("Avance na História Principal para desbloquear novas provas de classe e contratos.");
@@ -1110,7 +1432,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (classTrials.Count > 0)
             {
-                var lbl = new Label("PROVAS DE DESBLOQUEIO DE CLASSE");
+                var lbl = new Label($"PROVAS DE DESBLOQUEIO DE CLASSE ({classTrials.Count})");
                 lbl.AddToClassList("pd-missions-section-label");
                 container.Add(lbl);
                 for (int i = 0; i < classTrials.Count; i++)
@@ -1119,7 +1441,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (worldContracts.Count > 0)
             {
-                var lbl = new Label("CONTRATOS DO MUNDO");
+                var lbl = new Label($"CONTRATOS DO MUNDO ({worldContracts.Count})");
                 lbl.AddToClassList("pd-missions-section-label");
                 if (classTrials.Count > 0) lbl.style.marginTop = 10;
                 container.Add(lbl);
@@ -1127,7 +1449,451 @@ namespace PlanetDiscover.Presentation.UI
                     container.Add(BuildSideQuestListRow(s, worldContracts[i], chap));
             }
 
+            if (lockedQuests.Count > 0)
+            {
+                var lbl = new Label($"PROVAS & CONTRATOS BLOQUEADOS ({lockedQuests.Count})");
+                lbl.AddToClassList("pd-missions-section-label");
+                lbl.style.marginTop = 10;
+                container.Add(lbl);
+                for (int i = 0; i < lockedQuests.Count; i++)
+                    container.Add(BuildLockedSideQuestPreviewRow(lockedQuests[i]));
+            }
+
             content.Add(container);
+        }
+
+        private static VisualElement BuildLockedSideQuestPreviewRow(SideQuestDefinition q)
+        {
+            var row = new VisualElement();
+            row.AddToClassList("pd-missions-list-row");
+            row.style.opacity = 0.68f;
+            ApplyMissionsFrame(row, MissionsCardFrameResource);
+
+            string iconPath = ResolveSideQuestIconResource(q, out bool isClassPortrait);
+            row.Add(CreateMissionsThumb(iconPath, gold: false, ready: false, portrait: isClassPortrait));
+
+            var body = new VisualElement();
+            body.AddToClassList("pd-missions-row-body");
+
+            var titleLine = new VisualElement();
+            titleLine.AddToClassList("pd-missions-row-title-line");
+            var title = new Label(q.Title ?? "");
+            title.AddToClassList("pd-missions-row-title");
+            titleLine.Add(title);
+            if (!string.IsNullOrWhiteSpace(q.UnlocksClassDisplayName))
+            {
+                var clsPill = new Label(q.UnlocksClassDisplayName);
+                clsPill.AddToClassList("pd-missions-tag-pill");
+                titleLine.Add(clsPill);
+            }
+            body.Add(titleLine);
+
+            var desc = new Label($"Requer Capítulo {q.RequiredStoryChapter} · {q.ObjectiveSummary}");
+            desc.AddToClassList("pd-missions-row-desc");
+            body.Add(desc);
+            row.Add(body);
+
+            var right = new VisualElement();
+            right.AddToClassList("pd-missions-row-right");
+            var lockTag = new Label($"Requer Cap. {q.RequiredStoryChapter}");
+            lockTag.AddToClassList("pd-missions-tag-pill");
+            right.Add(lockTag);
+            row.Add(right);
+            return row;
+        }
+
+        private void BuildMissionsCrewScenesSection(VisualElement content, GameSession s)
+        {
+            var scenes = CrewDialogueAndBanterCatalog.Scenes;
+            if (scenes == null || scenes.Count == 0) return;
+
+            var ms = s.MainStory;
+            string bearerShort = ms != null ? ms.GetBearerShortName() : "Kael";
+            int watchedCount = 0;
+            for (int i = 0; i < scenes.Count; i++)
+                if (CrewDialogueAndBanterCatalog.HasWatchedScene(ms, scenes[i].SceneId)) watchedCount++;
+
+            var headerCard = CreateMissionsCard(gold: true);
+            headerCard.name = "missions_crew_header_card";
+            headerCard.Add(CreateMissionsTagRow(
+                "CONVÉS DA NAVE-MÃE · LIVRO II-B",
+                $"ASSISTIDAS {watchedCount}/{scenes.Count}",
+                cyan: watchedCount < scenes.Count,
+                emerald: watchedCount >= scenes.Count));
+            var hTitle = new Label("Conversas da Tripulação");
+            hTitle.AddToClassList("pd-missions-card-title");
+            headerCard.Add(hTitle);
+            var hSub = new Label($"Todas as {scenes.Count} cenas oficiais substituem [Portador] por {bearerShort}. Primeira visualização concede +{CrewDialogueAndBanterCatalog.FirstWatchCrystalDustReward} Pó de Cristal e +{CrewDialogueAndBanterCatalog.FirstWatchJpReward} JP.");
+            hSub.AddToClassList("pd-missions-card-subtitle");
+            headerCard.Add(hSub);
+            content.Add(headerCard);
+
+            // Se alguma cena estiver selecionada e desbloqueada, renderiza o leitor completo no topo
+            CrewDialogueSceneDefinition selected = !string.IsNullOrWhiteSpace(_selectedCrewSceneId)
+                ? CrewDialogueAndBanterCatalog.GetScene(_selectedCrewSceneId)
+                : null;
+            if (selected != null && CrewDialogueAndBanterCatalog.IsSceneUnlocked(selected, ms))
+            {
+                bool alreadyWatched = CrewDialogueAndBanterCatalog.HasWatchedScene(ms, selected.SceneId);
+                var reader = CreateMissionsCard(gold: !alreadyWatched, ready: alreadyWatched);
+                reader.name = "missions_crew_scene_reader";
+                reader.Add(CreateMissionsTagRow(
+                    $"CENA {selected.OrderNumber:00} · {selected.LocationLabel}",
+                    alreadyWatched ? "✓ VISTA" : $"✦ +{selected.RewardCrystalDust} Pó · +{selected.RewardJp} JP",
+                    emerald: alreadyWatched,
+                    cyan: !alreadyWatched));
+                var rTitle = new Label(selected.Title);
+                rTitle.AddToClassList("pd-missions-card-title");
+                reader.Add(rTitle);
+
+                for (int i = 0; i < selected.Lines.Count; i++)
+                {
+                    var line = selected.Lines[i];
+                    var qBox = new VisualElement();
+                    qBox.AddToClassList("pd-missions-quote-box");
+                    qBox.style.marginBottom = 5;
+                    string spk = CrewDialogueAndBanterCatalog.FormatLineForBearer(line.Speaker, bearerShort);
+                    string spkHeader = string.IsNullOrWhiteSpace(line.StageNote) ? spk : $"{spk} ({line.StageNote})";
+                    var spkLbl = new Label(spkHeader);
+                    spkLbl.AddToClassList("pd-missions-quote-speaker");
+                    spkLbl.style.marginTop = 0;
+                    qBox.Add(spkLbl);
+                    var txtLbl = new Label(CrewDialogueAndBanterCatalog.FormatLineForBearer(line.Text, bearerShort));
+                    txtLbl.AddToClassList("pd-missions-quote-text");
+                    qBox.Add(txtLbl);
+                    reader.Add(qBox);
+                }
+
+                var btnRow = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, justifyContent = Justify.FlexEnd, marginTop = 6 } };
+                string sid = selected.SceneId;
+                var watchBtn = CreateMissionsCtaButton(
+                    alreadyWatched ? "REVISITAR CENA" : $"CONCLUIR E RESGATAR (+{selected.RewardCrystalDust} Pó · +{selected.RewardJp} JP)",
+                    alreadyWatched ? "pd-missions-cta-cyan" : "pd-missions-cta-emerald",
+                    () =>
+                    {
+                        var r = s.WatchCrewDialogueScene(sid);
+                        SetMissionsToast(r.Message, !r.Ok);
+                        RefreshActiveTabContent();
+                    });
+                watchBtn.name = "missions_watch_crew_scene_btn";
+                watchBtn.style.marginRight = 8;
+                var closeReader = CreateMissionsCtaButton("FECHAR LEITURA", "pd-missions-cta-locked", () =>
+                {
+                    _selectedCrewSceneId = "";
+                    RefreshActiveTabContent();
+                });
+                closeReader.SetEnabled(true);
+                btnRow.Add(watchBtn);
+                btnRow.Add(closeReader);
+                reader.Add(btnRow);
+                content.Add(reader);
+            }
+
+            var list = new VisualElement { name = "missions_crew_scenes_list" };
+            list.AddToClassList("pd-missions-list");
+
+            for (int i = 0; i < scenes.Count; i++)
+            {
+                var sc = scenes[i];
+                bool unlocked = CrewDialogueAndBanterCatalog.IsSceneUnlocked(sc, ms);
+                bool watched = CrewDialogueAndBanterCatalog.HasWatchedScene(ms, sc.SceneId);
+
+                var row = new VisualElement();
+                row.AddToClassList("pd-missions-list-row");
+                if (watched) row.AddToClassList("pd-missions-list-row-done");
+                else if (unlocked) row.AddToClassList("pd-missions-list-row-ready");
+                else row.style.opacity = 0.68f;
+                ApplyMissionsFrame(row, MissionsCardFrameResource);
+
+                row.Add(CreateMissionsThumb(MissionsIconsFolder + "icon_story_dilemma", gold: unlocked && !watched, ready: watched));
+
+                var body = new VisualElement();
+                body.AddToClassList("pd-missions-row-body");
+                var titleLine = new VisualElement();
+                titleLine.AddToClassList("pd-missions-row-title-line");
+                var title = new Label($"{sc.OrderNumber:00}. {sc.Title}");
+                title.AddToClassList("pd-missions-row-title");
+                titleLine.Add(title);
+                body.Add(titleLine);
+
+                string parts = sc.Participants != null && sc.Participants.Length > 0
+                    ? CrewDialogueAndBanterCatalog.FormatLineForBearer(string.Join(", ", sc.Participants), bearerShort)
+                    : "";
+                var desc = new Label(string.IsNullOrEmpty(parts) ? sc.LocationLabel : $"{sc.LocationLabel} · {parts}");
+                desc.AddToClassList("pd-missions-row-desc");
+                body.Add(desc);
+                row.Add(body);
+
+                var right = new VisualElement();
+                right.AddToClassList("pd-missions-row-right");
+                if (unlocked)
+                {
+                    var rewRow = new VisualElement();
+                    rewRow.AddToClassList("pd-missions-row-rewards");
+                    if (!watched)
+                    {
+                        var cDust = CreateMissionsRewardChip($"+{sc.RewardCrystalDust} Pó", "pd-missions-chip-dust");
+                        cDust.AddToClassList("pd-missions-reward-chip-inline");
+                        rewRow.Add(cDust);
+                        var cJp = CreateMissionsRewardChip($"+{sc.RewardJp} JP", "pd-missions-chip-jp");
+                        cJp.AddToClassList("pd-missions-reward-chip-inline");
+                        rewRow.Add(cJp);
+                    }
+                    right.Add(rewRow);
+
+                    var act = new VisualElement();
+                    act.AddToClassList("pd-missions-row-action");
+                    string sid = sc.SceneId;
+                    act.Add(CreateMissionsCtaButton(
+                        watched ? "RELER" : "ASSISTIR",
+                        watched ? "pd-missions-cta-cyan" : "pd-missions-cta-emerald",
+                        () =>
+                        {
+                            _selectedCrewSceneId = sid;
+                            RefreshActiveTabContent();
+                        }));
+                    right.Add(act);
+                }
+                else
+                {
+                    string reqText = sc.UnlockRule == CrewSceneUnlockRule.AnyAnchorSaved
+                        ? "Salve 1 Âncora"
+                        : (sc.UnlockRule == CrewSceneUnlockRule.AnyAnchorFallen
+                            ? "Memorial"
+                            : (sc.UnlockRule == CrewSceneUnlockRule.EpilogueCompleted
+                                ? "Requer Epílogo"
+                                : $"Requer Cap. {sc.RequiredChapterIndex}"));
+                    var lockTag = new Label(reqText);
+                    lockTag.AddToClassList("pd-missions-tag-pill");
+                    right.Add(lockTag);
+                }
+                row.Add(right);
+                list.Add(row);
+            }
+
+            content.Add(list);
+        }
+
+        private void BuildMissionsCosmosAndWorldsSection(VisualElement content, GameSession s)
+        {
+            // 1. 10 Atos Cósmicos (I..X)
+            var allActs = CosmicStoryCampaignCatalog.GetAllActsWithExtended();
+            int actsDone = 0;
+            for (int i = 0; i < allActs.Count; i++)
+                if (s.CosmicStory != null && s.CosmicStory.IsActCompleted(allActs[i].ActId)) actsDone++;
+
+            var actsHeader = new Label($"ATOS CÓSMICOS DA FROTA ({actsDone}/{allActs.Count})");
+            actsHeader.AddToClassList("pd-missions-section-label");
+            content.Add(actsHeader);
+
+            var actsList = new VisualElement { name = "missions_cosmic_acts_list" };
+            actsList.AddToClassList("pd-missions-list");
+            for (int i = 0; i < allActs.Count; i++)
+            {
+                var act = allActs[i];
+                bool completed = s.CosmicStory != null && s.CosmicStory.IsActCompleted(act.ActId);
+                bool unlocked = CosmicStoryCampaignCatalog.IsActUnlocked(s.CosmicStory, act.ActId);
+
+                var row = new VisualElement();
+                row.AddToClassList("pd-missions-list-row");
+                if (completed) row.AddToClassList("pd-missions-list-row-done");
+                else if (unlocked) row.AddToClassList("pd-missions-list-row-gold");
+                else row.style.opacity = 0.68f;
+                ApplyMissionsFrame(row, MissionsCardFrameResource);
+
+                row.Add(CreateMissionsThumb(MissionsIconsFolder + "icon_daily_explore", gold: unlocked && !completed, ready: completed));
+
+                var body = new VisualElement();
+                body.AddToClassList("pd-missions-row-body");
+                var titleLine = new VisualElement();
+                titleLine.AddToClassList("pd-missions-row-title-line");
+                var title = new Label($"{act.CodeLabel} · {act.TitlePt}");
+                title.AddToClassList("pd-missions-row-title");
+                titleLine.Add(title);
+                body.Add(titleLine);
+
+                var desc = new Label($"{act.SectorNamePt} · {act.BriefingPt}");
+                desc.AddToClassList("pd-missions-row-desc");
+                body.Add(desc);
+                row.Add(body);
+
+                var right = new VisualElement();
+                right.AddToClassList("pd-missions-row-right");
+                var rewRow = new VisualElement();
+                rewRow.AddToClassList("pd-missions-row-rewards");
+                if (act.RewardCrystalDust > 0)
+                {
+                    var cd = CreateMissionsRewardChip($"+{act.RewardCrystalDust} Pó", "pd-missions-chip-dust");
+                    cd.AddToClassList("pd-missions-reward-chip-inline");
+                    rewRow.Add(cd);
+                }
+                if (act.RewardSovereigns > 0)
+                {
+                    var cs = CreateMissionsRewardChip($"+{act.RewardSovereigns:N0} SOB", "pd-missions-chip-gold");
+                    cs.AddToClassList("pd-missions-reward-chip-inline");
+                    rewRow.Add(cs);
+                }
+                right.Add(rewRow);
+
+                var tag = new Label(completed ? "✓ CONCLUÍDO" : (unlocked ? "DISPONÍVEL" : "BLOQUEADO"));
+                tag.AddToClassList("pd-missions-tag-pill");
+                if (completed) tag.AddToClassList("pd-missions-tag-emerald");
+                else if (unlocked) tag.AddToClassList("pd-missions-tag-cyan");
+                right.Add(tag);
+                row.Add(right);
+                actsList.Add(row);
+            }
+            content.Add(actsList);
+
+            // 2. 5 Missões Pioneiras da Colônia
+            var pioneerQuests = StoryCampaignCatalog.Quests;
+            var curPioneer = s.Story != null ? StoryCampaignCatalog.GetCurrentQuest(s.Story) : null;
+            var (pCur, pReq, pReady) = s.Story != null
+                ? StoryCampaignCatalog.GetObjectiveProgress(s.Story, s.GetHighestBaseUpgradeLevel())
+                : (0, 0, false);
+
+            int pDoneCount = s.Story?.CompletedQuestIds != null ? s.Story.CompletedQuestIds.Count : 0;
+            var pHeader = new Label($"MISSÕES PIONEIRAS DA COLÔNIA ({pDoneCount}/{pioneerQuests.Count})");
+            pHeader.AddToClassList("pd-missions-section-label");
+            pHeader.style.marginTop = 12;
+            content.Add(pHeader);
+
+            var pList = new VisualElement { name = "missions_pioneer_quests_list" };
+            pList.AddToClassList("pd-missions-list");
+            for (int i = 0; i < pioneerQuests.Count; i++)
+            {
+                var pq = pioneerQuests[i];
+                bool isDone = s.Story?.CompletedQuestIds != null && s.Story.CompletedQuestIds.Contains(pq.QuestId);
+                bool isCurrent = curPioneer != null && curPioneer.QuestId == pq.QuestId;
+
+                var row = new VisualElement();
+                row.AddToClassList("pd-missions-list-row");
+                if (isDone) row.AddToClassList("pd-missions-list-row-done");
+                else if (isCurrent && pReady) row.AddToClassList("pd-missions-list-row-ready");
+                else if (isCurrent) row.AddToClassList("pd-missions-list-row-gold");
+                else row.style.opacity = 0.68f;
+                ApplyMissionsFrame(row, MissionsCardFrameResource);
+
+                row.Add(CreateMissionsThumb(MissionsIconsFolder + "icon_daily_base", gold: isCurrent && !pReady, ready: isDone || (isCurrent && pReady)));
+
+                var body = new VisualElement();
+                body.AddToClassList("pd-missions-row-body");
+                var titleLine = new VisualElement();
+                titleLine.AddToClassList("pd-missions-row-title-line");
+                var title = new Label($"{pq.ChapterNumber}. {pq.ChapterTitle}");
+                title.AddToClassList("pd-missions-row-title");
+                titleLine.Add(title);
+                body.Add(titleLine);
+
+                var desc = new Label($"{pq.SpeakerName}: {pq.ObjectiveSummary}");
+                desc.AddToClassList("pd-missions-row-desc");
+                body.Add(desc);
+
+                if (isCurrent && pReq > 0)
+                {
+                    var progLine = new VisualElement();
+                    progLine.AddToClassList("pd-missions-row-progress-line");
+                    var rail = CreateMissionsProgressBar(Mathf.Clamp01(pCur / (float)pReq), pReady ? "pd-missions-progress-fill-emerald" : "pd-missions-progress-fill-cyan");
+                    rail.AddToClassList("pd-missions-progress-rail-inline");
+                    progLine.Add(rail);
+                    var cnt = new Label($"{pCur} / {pReq}");
+                    cnt.AddToClassList("pd-missions-row-progress-count");
+                    if (pReady) cnt.AddToClassList("pd-missions-row-progress-count-done");
+                    progLine.Add(cnt);
+                    body.Add(progLine);
+                }
+                row.Add(body);
+
+                var right = new VisualElement();
+                right.AddToClassList("pd-missions-row-right");
+                if (isDone)
+                {
+                    var dt = new Label("✓ CONCLUÍDA");
+                    dt.AddToClassList("pd-missions-tag-pill");
+                    dt.AddToClassList("pd-missions-tag-emerald");
+                    right.Add(dt);
+                }
+                else if (isCurrent && pReady)
+                {
+                    right.Add(CreateMissionsCtaButton("RESGATAR", "pd-missions-cta-emerald", () =>
+                    {
+                        var r = s.ClaimCurrentStoryQuest();
+                        SetMissionsToast(r.Message, !r.Ok);
+                        RefreshActiveTabContent();
+                    }));
+                }
+                else
+                {
+                    var st = new Label(isCurrent ? "EM CURSO" : "AGUARDANDO");
+                    st.AddToClassList("pd-missions-tag-pill");
+                    if (isCurrent) st.AddToClassList("pd-missions-tag-cyan");
+                    right.Add(st);
+                }
+                row.Add(right);
+                pList.Add(row);
+            }
+            content.Add(pList);
+
+            // 3. 22 Missões Planetárias & Escondidas (11 Mundos)
+            var cosmos = s.FourLayerCosmos;
+            if (cosmos?.Planets == null) return;
+            var (secDone, hidDone, totalWorlds) = cosmos.GetProgressCounts();
+            var wHeader = new Label($"11 MUNDOS · 22 MISSÕES PLANETÁRIAS & ESCONDIDAS (SEC {secDone}/{totalWorlds} · ESC {hidDone}/{totalWorlds})");
+            wHeader.AddToClassList("pd-missions-section-label");
+            wHeader.style.marginTop = 12;
+            content.Add(wHeader);
+
+            var wList = new VisualElement { name = "missions_planetary_22_list" };
+            wList.AddToClassList("pd-missions-list");
+            for (int i = 0; i < cosmos.Planets.Count; i++)
+            {
+                var pl = cosmos.Planets[i];
+                bool bothDone = pl.IsSecondaryQuestCompleted && pl.IsHiddenMissionCompleted;
+
+                var row = new VisualElement();
+                row.AddToClassList("pd-missions-list-row");
+                if (bothDone) row.AddToClassList("pd-missions-list-row-done");
+                else if (pl.IsPlanetVisited) row.AddToClassList("pd-missions-list-row-gold");
+                ApplyMissionsFrame(row, MissionsCardFrameResource);
+
+                row.Add(CreateMissionsThumb(MissionsIconsFolder + "icon_daily_explore", gold: pl.IsPlanetVisited && !bothDone, ready: bothDone));
+
+                var body = new VisualElement();
+                body.AddToClassList("pd-missions-row-body");
+                var titleLine = new VisualElement();
+                titleLine.AddToClassList("pd-missions-row-title-line");
+                var title = new Label(pl.PlanetName ?? pl.PlanetId);
+                title.AddToClassList("pd-missions-row-title");
+                titleLine.Add(title);
+                if (!string.IsNullOrWhiteSpace(pl.UnlockableLegendaryHeroName))
+                {
+                    var legPill = new Label(pl.IsLegendaryHeroUnlocked
+                        ? $"✓ {pl.UnlockableLegendaryHeroName}"
+                        : $"Lendário: {pl.UnlockableLegendaryHeroName}");
+                    legPill.AddToClassList("pd-missions-tag-pill");
+                    legPill.AddToClassList(pl.IsLegendaryHeroUnlocked ? "pd-missions-tag-emerald" : "pd-missions-tag-gold");
+                    titleLine.Add(legPill);
+                }
+                body.Add(titleLine);
+
+                string secStatus = pl.IsSecondaryQuestCompleted ? "✓" : "◇";
+                string hidStatus = pl.IsHiddenMissionCompleted ? "✓" : (pl.IsHiddenMissionDiscovered ? "✦" : "◇");
+                var desc = new Label($"{secStatus} Secundária: {pl.SecondaryQuestTitle}   |   {hidStatus} Escondida: {pl.HiddenMissionTitle}");
+                desc.AddToClassList("pd-missions-row-desc");
+                body.Add(desc);
+                row.Add(body);
+
+                var right = new VisualElement();
+                right.AddToClassList("pd-missions-row-right");
+                var stTag = new Label(bothDone ? "✓ COMPLETO" : (pl.IsPlanetVisited ? "VISITADO" : "INEXPLORADO"));
+                stTag.AddToClassList("pd-missions-tag-pill");
+                if (bothDone) stTag.AddToClassList("pd-missions-tag-emerald");
+                else if (pl.IsPlanetVisited) stTag.AddToClassList("pd-missions-tag-cyan");
+                right.Add(stTag);
+                row.Add(right);
+                wList.Add(row);
+            }
+            content.Add(wList);
         }
 
         private VisualElement BuildSideQuestListRow(GameSession s, SideQuestDefinition q, int chap)

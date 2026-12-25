@@ -282,8 +282,8 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                     Zone = SelvaVyrZoneId.Zone06d_SantuarioDragaAlquimica,
                     Level = 75 + (i % 2),
                     IsHordeReinforcement = true,
-                    PosX = Mathf.Cos(angle) * 24f,
-                    PosZ = 92f + Mathf.Sin(angle) * 12f,
+                    PosX = SelvaVyrWorldData.AntechamberCenterX + Mathf.Cos(angle) * 24f,
+                    PosZ = SelvaVyrWorldData.AntechamberCenterZ + Mathf.Sin(angle) * 14f,
                     PatrolRadius = 8f,
                     DropInModelPath = isWyvern
                         ? $"{SelvaVyrIds.DropInModelsRoot}/Monsters/monster_vyr_crystal_wyvern"

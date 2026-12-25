@@ -3,8 +3,12 @@ using System.Linq;
 using NUnit.Framework;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.FerrumIX;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.MiragemDeVidro;
+using PlanetDiscover.Core.NoZero;
+using PlanetDiscover.Core.SelvaVyr;
+using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.MiragemDeVidro;
 using UnityEngine;
@@ -13,67 +17,130 @@ namespace PlanetDiscover.Tests.EditMode
 {
     public sealed class MiragemDeVidroPhase5Tests
     {
-        [Test]
-        public void WalkableFloor_ConnectsAllFourZonesContinuouslyWithoutGaps()
+        private static HashSet<(int, int)> ComputeReachable(float spawnX, float spawnZ, float step = 8f)
         {
-            // Spawn inicial em 05a Ponte de Correntes (Y = 0.0m)
-            float ySpawn = MiragemWorldData.SampleWalkableFloorY(
-                MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ, out bool okSpawn);
-            Assert.IsTrue(okSpawn, "Ponto de spawn inicial deve ser caminhável.");
-            Assert.AreEqual(0f, ySpawn, 0.01f);
+            int ToCell(float v) => Mathf.RoundToInt(v / step);
+            float ToWorld(int c) => c * step;
+            int minC = ToCell(-MiragemWorldData.HalfExtentMeters);
+            int maxC = ToCell(MiragemWorldData.HalfExtentMeters);
 
-            // Eixo Sul -> Norte: 05a -> Ponte Central -> Claustro -> Viaduto de Prisma -> Antecâmara -> Arena do Oráculo
-            for (float z = -180f; z <= 186f; z += 4f)
-            {
-                MiragemWorldData.SampleWalkableFloorY(0f, z, out bool ok);
-                Assert.IsTrue(ok, $"Eixo principal Sul->Norte interrompido em (0, {z}).");
-            }
+            var start = (ToCell(spawnX), ToCell(spawnZ));
+            var visited = new HashSet<(int, int)>();
+            var queue = new Queue<(int x, int z)>();
+            MiragemWorldData.SampleWalkableFloorY(ToWorld(start.Item1), ToWorld(start.Item2), out bool sok);
+            Assert.IsTrue(sok, "Ponto de spawn inicial snapped no BFS deve ser caminhavel.");
+            visited.Add(start);
+            queue.Enqueue(start);
 
-            // Claustro -> Oeste até o coração do Pátio do Tabuleiro (05b)
-            for (float x = 0f; x >= -170f; x -= 4f)
+            int[] dx = { 1, -1, 0, 0, 1, 1, -1, -1 };
+            int[] dz = { 0, 0, 1, -1, 1, -1, 1, -1 };
+            while (queue.Count > 0)
             {
-                MiragemWorldData.SampleWalkableFloorY(x, 4f, out bool ok);
-                Assert.IsTrue(ok, $"Acesso Oeste para 05b Pátio do Tabuleiro interrompido em ({x}, 4).");
+                var cur = queue.Dequeue();
+                float cy = MiragemWorldData.SampleWalkableFloorY(ToWorld(cur.x), ToWorld(cur.z), out _);
+                for (int i = 0; i < 8; i++)
+                {
+                    int nx = cur.x + dx[i];
+                    int nz = cur.z + dz[i];
+                    if (nx < minC || nx > maxC || nz < minC || nz > maxC) continue;
+                    var key = (nx, nz);
+                    if (visited.Contains(key)) continue;
+                    float ny = MiragemWorldData.SampleWalkableFloorY(ToWorld(nx), ToWorld(nz), out bool nok);
+                    if (!nok || Mathf.Abs(ny - cy) > 4.5f) continue;
+                    visited.Add(key);
+                    queue.Enqueue(key);
+                }
             }
-            for (float z = -50f; z <= 54f; z += 4f)
-            {
-                MiragemWorldData.SampleWalkableFloorY(-130f, z, out bool ok);
-                Assert.IsTrue(ok, $"Pátio Norte-Sul do Tabuleiro interrompido em (-130, {z}).");
-            }
+            return visited;
+        }
 
-            // Claustro -> Leste até a Nave da Cripta Branca (05c)
-            for (float x = 0f; x <= 170f; x += 4f)
-            {
-                MiragemWorldData.SampleWalkableFloorY(x, 4f, out bool ok);
-                Assert.IsTrue(ok, $"Acesso Leste para 05c Cripta Branca interrompido em ({x}, 4).");
-            }
-            for (float z = -50f; z <= 56f; z += 4f)
-            {
-                MiragemWorldData.SampleWalkableFloorY(144f, z, out bool ok);
-                Assert.IsTrue(ok, $"Nave Norte-Sul da Cripta Branca interrompida em (144, {z}).");
-            }
-
-            // Classificação canônica das 4 zonas
-            Assert.AreEqual(MiragemZoneId.Zone05a_PonteDeCorrentes, MiragemWorldData.ClassifyZone(0f, -162f));
-            Assert.AreEqual(MiragemZoneId.Zone05b_PatioDoTabuleiro, MiragemWorldData.ClassifyZone(-130f, 4f));
-            Assert.AreEqual(MiragemZoneId.Zone05c_CriptaBranca, MiragemWorldData.ClassifyZone(144f, 8f));
-            Assert.AreEqual(MiragemZoneId.Zone05d_LabirintoPsiquico, MiragemWorldData.ClassifyZone(0f, 150f));
+        private static bool IsNearReached(HashSet<(int, int)> reached, float x, float z, float step = 8f, int tol = 3)
+        {
+            int cx = Mathf.RoundToInt(x / step);
+            int cz = Mathf.RoundToInt(z / step);
+            for (int ix = -tol; ix <= tol; ix++)
+            for (int iz = -tol; iz <= tol; iz++)
+                if (reached.Contains((cx + ix, cz + iz))) return true;
+            return false;
         }
 
         [Test]
-        public void EnemySpawns_ProgressInLevelFromSouthChainsToNorthOracleArena()
+        public void WalkableFloor_1000mMirrorOasis_ReachesAllHabitatsShrinesCheckpointsAndOpenBorders()
+        {
+            Assert.AreEqual(500f, MiragemWorldData.HalfExtentMeters, 0.01f);
+            Assert.AreEqual(OpenWorldTopologyKind.MirroredGlassKaleidoscopeOasis, MiragemWorldData.Topology);
+            Assert.AreNotEqual(MiragemWorldData.Topology, FerrumIXWorldData.Topology);
+            Assert.AreNotEqual(MiragemWorldData.Topology, NoZeroWorldData.Topology);
+            Assert.AreNotEqual(MiragemWorldData.Topology, SelvaVyrWorldData.Topology);
+
+            // Spawn inicial no Atracadouro das Correntes SO (Y = 0.0m) fora do abismo espelhado
+            float ySpawn = MiragemWorldData.SampleWalkableFloorY(
+                MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ, out bool okSpawn);
+            Assert.IsTrue(okSpawn, "Ponto de spawn inicial deve ser caminhavel.");
+            Assert.AreEqual(0f, ySpawn, 0.01f);
+            Assert.IsFalse(MiragemWorldData.IsMirrorAbyssChannel(
+                MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ), "Spawn nao pode cair no canal espelhado.");
+
+            var reached = ComputeReachable(MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ);
+            Assert.Greater(reached.Count, 2000, "Miragem de Vidro 1000m x 1000m deve ter ampla area continua alcancavel.");
+
+            // 7 Habitats planetarios alcancaveis via BFS
+            var habitats = MiragemWorldData.GetPlanetaryHabitats();
+            Assert.AreEqual(7, habitats.Count, "Miragem de Vidro deve ter exatamente 7 habitats.");
+            foreach (var h in habitats)
+                Assert.IsTrue(IsNearReached(reached, h.CenterX, h.CenterZ), $"Habitat {h.Id} inalcancavel via BFS.");
+
+            // 6 Santuarios de Lore alcancaveis e com fallback 3D existente em Resources
+            var shrines = MiragemWorldData.GetLoreShrines();
+            Assert.AreEqual(6, shrines.Count, "Miragem de Vidro deve ter exatamente 6 santuarios de lore.");
+            foreach (var sh in shrines)
+            {
+                Assert.IsTrue(IsNearReached(reached, sh.PosX, sh.PosZ), $"Santuario {sh.ShrineId} inalcancavel via BFS.");
+                Assert.IsNotNull(Resources.Load<GameObject>(sh.FallbackModelPath),
+                    $"Modelo 3D de santuario faltando em Resources para {sh.ShrineId}: {sh.FallbackModelPath}");
+            }
+
+            // 5 Checkpoints de Fast-Travel alcancaveis
+            var checkpoints = MiragemWorldData.GetWorldAssetSlots()
+                .Where(s => s.InteractKind == MiragemInteractKind.Checkpoint).ToList();
+            Assert.AreEqual(5, checkpoints.Count, "Miragem de Vidro deve ter exatamente 5 checkpoints.");
+            foreach (var cp in checkpoints)
+                Assert.IsTrue(IsNearReached(reached, cp.PosX, cp.PosZ), $"Checkpoint {cp.InteractRefId} inalcancavel via BFS.");
+
+            Assert.IsTrue(IsNearReached(reached, MiragemWorldData.ArenaCenterX, MiragemWorldData.ArenaCenterZ),
+                "Arena do Parasita Psiquico NE deve ser alcancavel via BFS.");
+            Assert.IsTrue(MiragemWorldData.IsBlockedByBlindSpotSeal(false, 260f, 260f, 280f, 280f));
+            Assert.IsFalse(MiragemWorldData.IsBlockedByBlindSpotSeal(true, 260f, 260f, 280f, 280f));
+
+            // Classificacao canonica das 4 zonas
+            Assert.AreEqual(MiragemZoneId.Zone05a_PonteDeCorrentes, MiragemWorldData.ClassifyZone(MiragemWorldData.PierCenterX, MiragemWorldData.PierCenterZ));
+            Assert.AreEqual(MiragemZoneId.Zone05b_PatioDoTabuleiro, MiragemWorldData.ClassifyZone(MiragemWorldData.ChessboardCenterX, MiragemWorldData.ChessboardCenterZ));
+            Assert.AreEqual(MiragemZoneId.Zone05c_CriptaBranca, MiragemWorldData.ClassifyZone(MiragemWorldData.QuartzNeedlesCenterX, MiragemWorldData.QuartzNeedlesCenterZ));
+            Assert.AreEqual(MiragemZoneId.Zone05d_LabirintoPsiquico, MiragemWorldData.ClassifyZone(MiragemWorldData.ArenaCenterX, MiragemWorldData.ArenaCenterZ));
+
+            // Bordas abertas (< -2f) em (±515, ±515)
+            float[] corners = { -515f, 515f };
+            foreach (float cx in corners)
+            foreach (float cz in corners)
+                Assert.Less(MiragemWorldData.SampleTerrainVisualY(cx, cz), -2f, $"Borda ({cx},{cz}) deve descer aberta (< -2m).");
+        }
+
+        [Test]
+        public void EnemySpawns_ProgressInLevelFromSouthWestPierToNorthEastOracleCrypt()
         {
             var spawns = MiragemWorldData.GetEnemySpawns();
-            Assert.GreaterOrEqual(spawns.Count, 16);
+            Assert.GreaterOrEqual(spawns.Count, 28);
 
+            var reached = ComputeReachable(MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ);
             var ids = new HashSet<string>();
             foreach (var s in spawns)
             {
                 Assert.IsTrue(ids.Add(s.SpawnId), $"SpawnId duplicado: {s.SpawnId}");
                 MiragemWorldData.SampleWalkableFloorY(s.PosX, s.PosZ, out bool walkable);
-                Assert.IsTrue(walkable, $"Inimigo {s.SpawnId} posicionado fora de piso caminhável ({s.PosX}, {s.PosZ}).");
+                Assert.IsTrue(walkable, $"Inimigo {s.SpawnId} posicionado fora de piso caminhavel ({s.PosX}, {s.PosZ}).");
                 Assert.AreEqual(s.Zone, MiragemWorldData.ClassifyZone(s.PosX, s.PosZ),
                     $"Inimigo {s.SpawnId} fora da zona declarada {s.Zone}.");
+                Assert.IsTrue(IsNearReached(reached, s.PosX, s.PosZ), $"Inimigo {s.SpawnId} inalcancavel via BFS.");
                 Assert.IsNotNull(
                     Resources.Load<GameObject>(s.DropInModelPath) ?? Resources.Load<GameObject>(s.FallbackModelPath),
                     $"Modelo 3D de inimigo faltando em Resources para {s.SpawnId}: {s.FallbackModelPath}");
@@ -84,9 +151,9 @@ namespace PlanetDiscover.Tests.EditMode
             double avg05c = spawns.Where(e => e.Zone == MiragemZoneId.Zone05c_CriptaBranca).Average(e => e.Level);
             double avg05d = spawns.Where(e => e.Zone == MiragemZoneId.Zone05d_LabirintoPsiquico).Average(e => e.Level);
 
-            Assert.Less(avg05a, avg05b, "05b deve ter nível médio maior que 05a.");
-            Assert.Less(avg05b, avg05c, "05c deve ter nível médio maior que 05b.");
-            Assert.Less(avg05c, avg05d, "05d deve ter nível médio maior que 05c.");
+            Assert.Less(avg05a, avg05b, "05b deve ter nivel medio maior que 05a.");
+            Assert.Less(avg05b, avg05c, "05c deve ter nivel medio maior que 05b.");
+            Assert.Less(avg05c, avg05d, "05d deve ter nivel medio maior que 05c.");
 
             var miniBoss = spawns.Single(e => e.IsMiniBoss);
             Assert.AreEqual(MiragemIds.OracleSphinxMiniBossId, miniBoss.SpeciesId);
@@ -101,8 +168,9 @@ namespace PlanetDiscover.Tests.EditMode
         public void WorldAssetSlots_AllFallbacksExist_AndInteractablesPassVisualGuard()
         {
             var slots = MiragemWorldData.GetWorldAssetSlots();
-            Assert.GreaterOrEqual(slots.Count, 65);
+            Assert.GreaterOrEqual(slots.Count, 80);
 
+            var reached = ComputeReachable(MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ);
             var ids = new HashSet<string>();
             foreach (var s in slots)
             {
@@ -112,8 +180,9 @@ namespace PlanetDiscover.Tests.EditMode
                     $"Modelo 3D real faltando em Resources para slot {s.SlotId}: {s.FallbackResourcePath}");
                 if (s.IsInteractable)
                 {
-                    Assert.Less(s.ExpectedSizeX, 24f, $"Interagível excede 24m em X: {s.SlotId}");
-                    Assert.Less(s.ExpectedSizeZ, 24f, $"Interagível excede 24m em Z: {s.SlotId}");
+                    Assert.Less(s.ExpectedSizeX, 24f, $"Interagivel excede 24m em X: {s.SlotId}");
+                    Assert.Less(s.ExpectedSizeZ, 24f, $"Interagivel excede 24m em Z: {s.SlotId}");
+                    Assert.IsTrue(IsNearReached(reached, s.PosX, s.PosZ), $"Interagivel {s.SlotId} inalcancavel via BFS.");
                 }
             }
 
@@ -124,19 +193,19 @@ namespace PlanetDiscover.Tests.EditMode
                 var report = loader.PopulateSlots(host.transform, slots, addColliders: false);
                 Assert.AreEqual(slots.Count, report.Slots.Count);
                 Assert.AreEqual(0, report.ProceduralFallbackCount,
-                    "Todos os slots da 5ª Fase devem carregar modelos 3D reais (drop-in ou fallback curado, zero caixas cinzas).");
+                    "Todos os slots da 5a Fase devem carregar modelos 3D reais (drop-in ou fallback curado, zero caixas cinzas).");
 
                 foreach (var pop in report.Slots)
                 {
                     if (!pop.Spec.IsInteractable) continue;
                     var check = InteractableVisualGuard.CheckOwnVisual(pop.RootObject, requireActive: false);
                     Assert.IsTrue(check.Ok,
-                        $"Slot interagível {pop.Spec.SlotId} falhou no InteractableVisualGuard: {check.Reason}");
+                        $"Slot interagivel {pop.Spec.SlotId} falhou no InteractableVisualGuard: {check.Reason}");
                 }
             }
             finally
             {
-                Object.DestroyImmediate(host);
+                UnityEngine.Object.DestroyImmediate(host);
             }
         }
 

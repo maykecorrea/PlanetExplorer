@@ -116,7 +116,16 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             string planetId = _planet != null ? _planet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId;
             string planetName = _planet != null ? _planet.Name : "Terra Nova";
             int tier = _planet != null ? Mathf.Max(1, _planet.DangerLevel) : 1;
-            var generals = SquadConquestCatalog.GetDefendingGeneralsForPlanet(planetId, tier);
+            var theater = _planet != null
+                ? SquadPlanetTheaterCatalog.GetForPlanet(_planet)
+                : SquadPlanetTheaterCatalog.GetForPlanetId(planetId, dangerLevel: tier, displayName: planetName);
+            var generals = theater != null ? theater.BuildDefendingGenerals() : null;
+            if (generals == null || generals.Count == 0)
+                generals = SquadConquestCatalog.GetDefendingGeneralsForPlanet(planetId, tier);
+            var galacticBonuses = _session != null && _session.PlanetConquest != null
+                ? _session.PlanetConquest.GetGalacticConquestBonuses()
+                : null;
+            bool underSiege = _session != null && _session.PlanetConquest != null && _session.PlanetConquest.IsPlanetUnderSiege(planetId);
 
             var overlay = new VisualElement();
             overlay.AddToClassList("pc-overlay-root");
@@ -145,22 +154,96 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             hLeft.AddToClassList("pc-header-left");
             header.Add(hLeft);
 
-            var kicker = new Label("✦ CONQUISTA PLANETÁRIA · MODO STARCRAFT + LOL + WARCRAFT ✦");
+            var kicker = new Label(underSiege
+                ? "✦ DEFESA DE COLÔNIA · CERCO ARCONDE ATIVO ✦"
+                : "✦ CONQUISTA PLANETÁRIA · MODO STARCRAFT + LOL + WARCRAFT ✦");
             kicker.AddToClassList("pc-kicker");
             hLeft.Add(kicker);
 
-            var title = new Label($"INVASÃO DE {planetName.ToUpperInvariant()}  (TIER {tier})");
+            string layoutLabel = theater != null ? FormatLayoutLabel(theater.LayoutKind) : "Fenda de Aurora";
+            var title = new Label(underSiege
+                ? $"DEFENDER {planetName.ToUpperInvariant()}  (TIER {tier})  ·  {layoutLabel.ToUpperInvariant()}"
+                : $"INVASÃO DE {planetName.ToUpperInvariant()}  (TIER {tier})  ·  {layoutLabel.ToUpperInvariant()}");
             title.AddToClassList("pc-title");
             hLeft.Add(title);
 
             string biomeLabel = _planet != null ? $"{_planet.Biome} · Raridade {_planet.Rarity} · Nível Mín. {_planet.RequiredMinLevel}" : "Setor Frontier";
-            var sub = new Label($"Destrua a Cidadela Arconde em 3 rotas para liberar o MODO BASE + Coletores Warcraft em {planetName} · {biomeLabel}");
+            var sub = new Label(underSiege
+                ? $"Expulse os Generais Arcondes em {layoutLabel} para restaurar 100% dos tributos e garantir bônus de defesa · {biomeLabel}"
+                : $"Destrua a Cidadela Arconde em {layoutLabel} para liberar o MODO BASE + Coletores Warcraft em {planetName} · {biomeLabel}");
             sub.AddToClassList("pc-subtitle");
             hLeft.Add(sub);
 
             var closeBtn = new Button(Close) { text = "✕" };
             closeBtn.AddToClassList("pc-close-btn");
             header.Add(closeBtn);
+
+            // Faixa tática do teatro: Perigo de Bioma + Bônus de Império Galáctico + Alerta de Cerco
+            var intelBar = new VisualElement();
+            intelBar.style.flexDirection = FlexDirection.Row;
+            intelBar.style.flexWrap = Wrap.Wrap;
+            intelBar.style.justifyContent = Justify.SpaceBetween;
+            intelBar.style.marginLeft = 18;
+            intelBar.style.marginRight = 18;
+            intelBar.style.marginTop = 8;
+            intelBar.style.marginBottom = 4;
+            intelBar.style.paddingLeft = 12;
+            intelBar.style.paddingRight = 12;
+            intelBar.style.paddingTop = 8;
+            intelBar.style.paddingBottom = 8;
+            intelBar.style.backgroundColor = new Color(0.05f, 0.08f, 0.15f, 0.92f);
+            intelBar.style.borderTopWidth = 1;
+            intelBar.style.borderBottomWidth = 1;
+            intelBar.style.borderLeftWidth = 1;
+            intelBar.style.borderRightWidth = 1;
+            intelBar.style.borderTopColor = new Color(0.32f, 0.52f, 0.78f, 0.55f);
+            intelBar.style.borderBottomColor = new Color(0.32f, 0.52f, 0.78f, 0.55f);
+            intelBar.style.borderLeftColor = new Color(0.32f, 0.52f, 0.78f, 0.55f);
+            intelBar.style.borderRightColor = new Color(0.32f, 0.52f, 0.78f, 0.55f);
+            shell.Add(intelBar);
+
+            var theaterInfoCol = new VisualElement();
+            theaterInfoCol.style.flexGrow = 1;
+            theaterInfoCol.style.marginRight = 12;
+            intelBar.Add(theaterInfoCol);
+
+            var theaterNameLbl = new Label($"TEATRO: {layoutLabel.ToUpperInvariant()}  ·  2 RELÉS TÁTICOS (+25% eco / -30% CD Orbital)");
+            theaterNameLbl.AddToClassList("pc-card-title");
+            theaterNameLbl.style.fontSize = 13;
+            theaterInfoCol.Add(theaterNameLbl);
+
+            string hazardText = theater != null && theater.HazardKind != SquadBiomeHazardKind.None
+                ? $"[ALERTA DE BIOMA] {FormatHazardLabel(theater.HazardKind)} a cada {theater.HazardIntervalSeconds:0}s (dano {theater.HazardDamage}, raio {theater.HazardRadius:0.#}m)"
+                : "Clima estável — sem perigo ambiental periódico neste teatro.";
+            var hazardLbl = new Label(hazardText);
+            hazardLbl.style.fontSize = 12;
+            hazardLbl.style.marginTop = 2;
+            hazardLbl.style.color = theater != null && theater.HazardKind != SquadBiomeHazardKind.None
+                ? new Color(1f, 0.68f, 0.34f, 1f)
+                : new Color(0.58f, 0.90f, 0.72f, 1f);
+            theaterInfoCol.Add(hazardLbl);
+
+            var empireCol = new VisualElement();
+            empireCol.style.justifyContent = Justify.Center;
+            empireCol.style.alignItems = Align.FlexEnd;
+            intelBar.Add(empireCol);
+
+            int colCount = galacticBonuses != null ? galacticBonuses.ConqueredColonyCount : 0;
+            float prodPct = galacticBonuses != null ? galacticBonuses.PassiveProductionBonusPct : 0f;
+            float warpPct = galacticBonuses != null ? galacticBonuses.WarpFuelDiscountPct : 0f;
+            int bonusSup = galacticBonuses != null ? galacticBonuses.InitialRtsSupplyBonus : 0;
+
+            var empireHead = new Label($"IMPÉRIO GALÁCTICO ({colCount} COLÔNIAS)");
+            empireHead.style.fontSize = 11;
+            empireHead.style.color = new Color(0.98f, 0.84f, 0.42f, 1f);
+            empireHead.style.unityFontStyleAndWeight = FontStyle.Bold;
+            empireCol.Add(empireHead);
+
+            var empireVals = new Label($"+{prodPct:0}% prod  /  -{warpPct:0}% warp  /  +{bonusSup} sup RTS inicial");
+            empireVals.style.fontSize = 12;
+            empireVals.style.marginTop = 2;
+            empireVals.style.color = new Color(0.55f, 0.95f, 1f, 1f);
+            empireCol.Add(empireVals);
 
             // 2 Columns: Base ANU vs Base Arconde
             var cols = new VisualElement();
@@ -313,9 +396,34 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 Close();
                 cb?.Invoke(planetId, diff);
             })
-            { text = "INICIAR CONQUISTA PLANETÁRIA" };
+            { text = underSiege ? "DEFENDER COLÔNIA AGORA" : "INICIAR CONQUISTA PLANETÁRIA" };
             launchBtn.AddToClassList("pc-cta-launch");
             ctaRow.Add(launchBtn);
+        }
+
+        private static string FormatLayoutLabel(SquadTheaterLayoutKind layout)
+        {
+            switch (layout)
+            {
+                case SquadTheaterLayoutKind.ArquipelagoAbissal: return "Arquipélago Abissal";
+                case SquadTheaterLayoutKind.CaldeiraVulcanica: return "Caldeira Vulcânica";
+                case SquadTheaterLayoutKind.LabirintoPrismas: return "Labirinto de Prismas";
+                case SquadTheaterLayoutKind.CanyonDunas: return "Cânion de Dunas";
+                case SquadTheaterLayoutKind.CidadelaEclipse: return "Cidadela do Eclipse";
+                default: return "Fenda de Aurora";
+            }
+        }
+
+        private static string FormatHazardLabel(SquadBiomeHazardKind hazard)
+        {
+            switch (hazard)
+            {
+                case SquadBiomeHazardKind.MagmaPulse: return "Pulso de Magma";
+                case SquadBiomeHazardKind.IonicTide: return "Maré Iônica (atordoamento)";
+                case SquadBiomeHazardKind.SporeStorm: return "Tempestade de Esporos (dreno de mana)";
+                case SquadBiomeHazardKind.AetherFissure: return "Fissura de Éter (atordoamento)";
+                default: return "Estável";
+            }
         }
 
         private void AddDifficultyButton(VisualElement parent, string label, SquadAiDifficulty d)

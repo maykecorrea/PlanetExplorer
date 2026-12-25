@@ -1,0 +1,1138 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.FendaDestrocos;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Combat;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.FendaDestrocos
+{
+    /// <summary>
+    /// Controlador Runtime AAA da <b>7a Fase — Capitulo VII: Fenda dos Destrocos ("O Mercenario Que Esqueceu de Cobrar")</b>
+    /// (<c>Scene_FendaDestrocos.unity</c>).
+    /// </summary>
+    public sealed partial class FendaDestrocosRuntimeController : MonoBehaviour
+    {
+        public static string ReturnSceneName = "PlanetDiscover";
+
+        public Camera MainCamera;
+        public float HeroMoveSpeed = 6.8f;
+        public float OrbitYawDegrees = 0f;
+        public float OrbitPitchDegrees = 20f;
+        public float OrbitDistanceMeters = 10.4f;
+
+        public FendaDestrocosZoneId CurrentZone { get; private set; } = FendaDestrocosZoneId.Zone07a_CemiterioDeCascos;
+        public Transform HeroTransform => _heroActor;
+        public Transform KieranTransform => _kieranFollowActor;
+        public FendaDestrocosProgress Progress => _progress;
+        public FendaDestrocosBuiltWorld BuiltWorld => _world;
+        public PlanetaryHabitatRuntimeDirector HabitatDirector => _habitatDirector;
+
+        private GameSession _session;
+        private CombatUnitState _heroUnit;
+        private FendaDestrocosProgress _progress;
+        private FendaDestrocosBuiltWorld _world;
+        private PlanetaryHabitatRuntimeDirector _habitatDirector;
+        private readonly FendaRealityAnchorEnigma _realityEnigma = new FendaRealityAnchorEnigma();
+
+        private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
+        private Transform _heroActor;
+        private float _floorY;
+        private float _jumpVelY;
+        private bool _grounded = true;
+        private bool _orbitDragging;
+        private Vector2 _lastPointer;
+
+        private bool _hasMoveTarget;
+        private Vector3 _moveTargetPos;
+
+        private Transform _kieranFollowActor;
+        private float _kieranSkillCooldown;
+
+        private FendaDestrocosInteractableStation _nearestStation;
+        private HabitatLoreShrineStation _nearestShrine;
+        private WorldLootDrop3D _nearestLootDrop;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private bool _narrativeModalOpen;
+        private Text _zoneBannerText;
+        private GameObject _toastRootGo;
+        private Text _toastText;
+        private float _toastTimer;
+        private float _riftHazardTick;
+        private bool _isRewindingDeath;
+        private bool _usedDropInBgm;
+
+        private Canvas _hudCanvas;
+        private Font _hudFont;
+        private SaveSlotsModalPanel _saveSlotsModal;
+        private PartyDialogueBoxPanel _unifiedDialogueModal;
+
+        private bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+
+        private bool IsUiBlockingMovement =>
+            _narrativeModalOpen
+            || _isRewindingDeath
+            || IsGameplayUiBlockingWorld()
+            || (_saveSlotsModal != null && _saveSlotsModal.IsOpen)
+            || UIInputBlocker.IsModalOpen;
+
+        private void Awake()
+        {
+            HeroMoveSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec;
+            if (MainCamera == null) MainCamera = Camera.main;
+            if (MainCamera == null)
+            {
+                var camGo = new GameObject("Main Camera");
+                camGo.tag = "MainCamera";
+                MainCamera = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+            MainCamera.farClipPlane = Mathf.Max(MainCamera.farClipPlane, EndlessHorizonVistaRules.MinFarClipMeters);
+            MainCamera.clearFlags = CameraClearFlags.Skybox;
+            MainCamera.backgroundColor = new Color(0.04f, 0.08f, 0.16f, 1f);
+        }
+
+        private void Start() => InitializeRuntime();
+
+        public void InitializeRuntime(GameSession injectedSession = null)
+        {
+            if (_world != null) return;
+
+            _session = injectedSession ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession(7770);
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+
+            _progress = FendaDestrocosProgress.FromSaveString(_session.FendaDestrocosProgressSerialized);
+            _session.CurrentSaveSceneName = FendaDestrocosIds.SceneName;
+            _session.CurrentSaveLocationLabel = "Fenda dos Destrocos — Docas dos Rebocadores Civis";
+            _session.NotifyWorldPlanetVisited(FendaDestrocosIds.SpacePlanetId);
+
+            if (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+            {
+                _heroUnit = _session.PlayerSquad[0];
+                KharDunWorldCombatController.ApplyCurveTo(_heroUnit);
+                if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
+            }
+
+            var builder = new FendaDestrocosWorldBuilder();
+            _world = builder.Build(transform);
+
+            SpawnHeroAtStartOrSavedPose();
+            SpawnAllFendaEnemies();
+            ApplySavedWorldVisualState();
+
+            _habitatDirector = gameObject.GetComponent<PlanetaryHabitatRuntimeDirector>()
+                            ?? gameObject.AddComponent<PlanetaryHabitatRuntimeDirector>();
+            _habitatDirector.Initialize(
+                _session,
+                FendaDestrocosIds.SpacePlanetId,
+                FendaDestrocosWorldData.GetPlanetaryHabitats(),
+                FendaDestrocosWorldData.GetLoreShrines(),
+                heroPosProvider: () => _heroActor != null ? _heroActor.position : Vector3.zero,
+                toastCallback: (msg, dur) => ShowToast(msg, dur),
+                isEnglish: IsEnglish,
+                shrinesParent: _world.LoreShrinesRoot != null ? _world.LoreShrinesRoot.transform : null,
+                sampleGroundY: (x, z) => FendaDestrocosWorldData.SampleWalkableFloorY(x, z, out _));
+
+            BuildOverlayHudAndModal();
+            EnsureUnifiedFendaHudAndSystems();
+
+            _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
+            if (Application.isPlaying)
+            {
+                _session.TryAutoSaveOnFirstPlanetEntry(
+                    FendaDestrocosIds.SpacePlanetId,
+                    "Fenda dos Destrocos · Docas dos Rebocadores Civis",
+                    FendaDestrocosIds.SceneName,
+                    out _);
+            }
+
+            InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "FendaDestrocos");
+
+            if (!_progress.IntroSeen && Application.isPlaying)
+            {
+                _progress.IntroSeen = true;
+                PersistProgress();
+                ShowToast(IsEnglish
+                    ? "Welcome to the Debris Rift (Ch. VII)! Speak with Kieran Ashvale [F] at the Tugboat Docks."
+                    : "Bem-vindo a Fenda dos Destrocos (Cap. VII)! Fale com Kieran Ashvale [F] nas Docas dos Rebocadores.", 4.8f);
+            }
+        }
+
+        private void SyncLiveHeroPoseToSession(GameSession targetSession)
+        {
+            if (targetSession == null || _heroActor == null) return;
+            targetSession.UpdateLiveHeroPose(
+                _heroActor.position.x,
+                _heroActor.position.z,
+                _heroActor.eulerAngles.y,
+                FendaDestrocosIds.SceneName);
+            targetSession.CurrentSaveLocationLabel = $"Fenda dos Destrocos · {FendaDestrocosWorldData.GetZoneDisplayName(CurrentZone)}";
+            if (_progress != null)
+                targetSession.SaveFendaDestrocosProgress(_progress.ToSaveString());
+        }
+
+        private void OnDestroy()
+        {
+            _smartOccluderFader.RestoreAll();
+            _combatService?.Dispose();
+            CleanupUnifiedFendaHudSubscriptions();
+            if (_usedDropInBgm && GameAudioManager.Instance != null)
+                GameAudioManager.Instance.SetAutoEnvironmentMode();
+            if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
+                _session.LiveWorldPoseSync = null;
+        }
+
+        private void Update()
+        {
+            if (_world == null || _heroActor == null) return;
+            float dt = Mathf.Min(0.05f, Time.deltaTime);
+
+            TickAmbientWorldVfx(dt);
+            TickToast(dt);
+            PollGlobalShortcutsInFenda();
+
+            if (!IsUiBlockingMovement)
+            {
+                TickCameraOrbitInput(dt);
+                TickHeroLocomotionAndGroundClick(dt);
+                TickKieranCompanionFollow(dt);
+                TickCombatAndEnemies(dt);
+                TickInteractionProximityAndPrompt(dt);
+            }
+            else
+            {
+                _worldPrompt.Hide(dt);
+                var kb = Keyboard.current;
+                if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
+                    CloseNarrativeModal();
+            }
+
+            UpdateCameraTransform();
+            UpdateZoneBannerAndHud();
+        }
+
+        private void SpawnHeroAtStartOrSavedPose()
+        {
+            float sx = FendaDestrocosWorldData.DefaultSpawnX;
+            float sz = FendaDestrocosWorldData.DefaultSpawnZ;
+            float syaw = 0f;
+
+            if (_session != null && _session.ConsumePendingRestoreExactSavedPose())
+            {
+                bool matches = string.IsNullOrEmpty(_session.CurrentSaveSceneName)
+                    || string.Equals(_session.CurrentSaveSceneName, FendaDestrocosIds.SceneName, StringComparison.OrdinalIgnoreCase);
+                if (matches && (Mathf.Abs(_session.HeroWorldX) > 0.01f || Mathf.Abs(_session.HeroWorldZ) > 0.01f))
+                {
+                    float cy = FendaDestrocosWorldData.SampleWalkableFloorY(_session.HeroWorldX, _session.HeroWorldZ, out bool ok);
+                    if (ok) { sx = _session.HeroWorldX; sz = _session.HeroWorldZ; syaw = _session.HeroYawDegrees; _floorY = cy; }
+                }
+            }
+
+            _floorY = FendaDestrocosWorldData.SampleWalkableFloorY(sx, sz, out _);
+            Vector3 spawnPos = new Vector3(sx, _floorY, sz);
+
+            _heroRig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
+                null, spawnPos, syaw, _session, null, combatStance: true, equipWeapon: true);
+
+            if (_heroRig != null && _heroRig.Transform != null)
+            {
+                _heroActor = _heroRig.Transform;
+                _heroActor.name = "Hero_FendaDestrocos";
+                _heroActor.position = new Vector3(sx, _floorY + _heroRig.FootOffsetY, sz);
+                _heroActor.rotation = Quaternion.Euler(0f, syaw, 0f);
+                if (_heroUnit != null)
+                    HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, _heroUnit, _session?.Avatar);
+            }
+            else
+            {
+                var fb = WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Capsule);
+                fb.name = "Hero_FendaDestrocos";
+                fb.transform.position = spawnPos + Vector3.up;
+                _heroActor = fb.transform;
+            }
+        }
+
+        private void ApplySavedWorldVisualState()
+        {
+            if (_world == null || _progress == null) return;
+
+            UpdateRealityBeaconColor(FendaDestrocosInteractKind.RealityBeaconAlpha, _progress.BeaconAlphaAnchored);
+            UpdateRealityBeaconColor(FendaDestrocosInteractKind.RealityBeaconBeta, _progress.BeaconBetaAnchored);
+            UpdateRealityBeaconColor(FendaDestrocosInteractKind.RealityBeaconGamma, _progress.BeaconGammaAnchored);
+
+            if (_progress.CruiserAirlockOpened) SetCruiserAirlockVisualOpen(true);
+
+            foreach (var cp in _world.Checkpoints)
+                if (cp.Value != null) cp.Value.SetActivated(_progress.ActivatedCheckpoints.Contains(cp.Key), instant: true);
+
+            foreach (var ch in _world.ChestRoots)
+                if (ch.Value != null && _progress.OpenedChests.Contains(ch.Key)) ch.Value.SetActive(false);
+
+            if (_world.EclipseMapConsoleRoot != null)
+                _world.EclipseMapConsoleRoot.SetActive(_progress.CommanderBossDefeated && !_progress.EclipseMapClaimed);
+
+            if (_progress.KieranRecruited) ActivateKieranCompanionInField();
+        }
+
+        private void UpdateRealityBeaconColor(FendaDestrocosInteractKind kind, bool anchored)
+        {
+            if (_world == null || !_world.RealityBeaconIndicators.TryGetValue(kind, out var mr) || mr == null || mr.sharedMaterial == null)
+                return;
+            Color col = anchored
+                ? new Color(1.00f, 0.88f, 0.30f, 1f)
+                : (kind == FendaDestrocosInteractKind.RealityBeaconBeta
+                    ? new Color(0.68f, 0.28f, 1.00f, 1f)
+                    : new Color(0.24f, 0.88f, 1.00f, 1f));
+            if (mr.sharedMaterial.HasProperty("_BaseColor")) mr.sharedMaterial.SetColor("_BaseColor", col);
+            if (mr.sharedMaterial.HasProperty("_EmissionColor"))
+            {
+                mr.sharedMaterial.EnableKeyword("_EMISSION");
+                mr.sharedMaterial.SetColor("_EmissionColor", col * 2.8f);
+            }
+        }
+
+        private void UpdatePlaneShifterRingColor()
+        {
+            var mr = _world?.PlaneShifterRingRenderer;
+            if (mr == null || mr.sharedMaterial == null) return;
+            Color col = _realityEnigma.ActivePlane == RiftRealityPlane.PlaneA_Hull
+                ? new Color(0.24f, 0.88f, 1.00f, 1f)
+                : new Color(0.72f, 0.28f, 1.00f, 1f);
+            if (mr.sharedMaterial.HasProperty("_BaseColor")) mr.sharedMaterial.SetColor("_BaseColor", col);
+            if (mr.sharedMaterial.HasProperty("_EmissionColor"))
+            {
+                mr.sharedMaterial.EnableKeyword("_EMISSION");
+                mr.sharedMaterial.SetColor("_EmissionColor", col * 2.6f);
+            }
+        }
+
+        private void SetCruiserAirlockVisualOpen(bool open)
+        {
+            if (_world?.CruiserAirlockShieldWall != null)
+                _world.CruiserAirlockShieldWall.SetActive(!open);
+            if (_world?.CruiserAirlockRoot != null && open)
+                _world.CruiserAirlockRoot.transform.position = new Vector3(
+                    FendaDestrocosWorldData.AirlockGateX,
+                    16.0f,
+                    FendaDestrocosWorldData.AirlockGateZ);
+        }
+
+        private void ActivateKieranCompanionInField()
+        {
+            if (_world?.KieranNpcRoot != null) _world.KieranNpcRoot.SetActive(false);
+            if (_kieranFollowActor != null) return;
+            var prefab = Resources.Load<GameObject>("Models/Characters/Legendaries/Legendary_07_KieranAshvale");
+            if (prefab == null) return;
+
+            Vector3 pos = _heroActor != null ? _heroActor.position + new Vector3(2.2f, 0f, -1.8f) : new Vector3(FendaDestrocosWorldData.DefaultSpawnX + 2f, 0f, FendaDestrocosWorldData.DefaultSpawnZ - 2f);
+            var go = Instantiate(prefab);
+            go.name = "Companion_KieranAshvale";
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            go.transform.position = pos;
+            _kieranFollowActor = go.transform;
+        }
+
+        private void TickAmbientWorldVfx(float dt)
+        {
+            if (_world == null) return;
+            float t = Time.time;
+
+            if (_habitatDirector?.CurrentHabitat != null && _world.KeyDirectionalLight != null)
+            {
+                var lt = _habitatDirector.CurrentHabitat.LightTintRgb;
+                Color targetLight = new Color(lt.R, lt.G, lt.B, 1f);
+                _world.KeyDirectionalLight.color = Color.Lerp(_world.KeyDirectionalLight.color, targetLight, 1f - Mathf.Exp(-1.6f * dt));
+            }
+
+            for (int i = 0; i < _world.FloatingDebris.Count; i++)
+            {
+                var d = _world.FloatingDebris[i];
+                if (d.Body == null) continue;
+                d.Body.position = new Vector3(d.BasePos.x, d.BasePos.y + Mathf.Sin(t * 0.7f + d.Phase) * d.BobAmp, d.BasePos.z);
+                d.Body.Rotate(Vector3.up, d.RotSpeed * dt, Space.Self);
+            }
+
+            float pulse = 0.85f + 0.25f * Mathf.Sin(t * 2.1f);
+            for (int i = 0; i < _world.PulsingRiftMaterials.Count; i++)
+            {
+                var mat = _world.PulsingRiftMaterials[i];
+                if (mat != null && mat.HasProperty("_EmissionColor"))
+                {
+                    Color baseCol = i == 0 ? new Color(0.18f, 0.56f, 1.00f) : new Color(0.68f, 0.22f, 1.00f);
+                    mat.SetColor("_EmissionColor", baseCol * (1.75f * pulse));
+                }
+            }
+        }
+
+        private void TickCameraOrbitInput(float dt)
+        {
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+            var kb = Keyboard.current;
+            bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+            if (mouse.rightButton.isPressed || (ctrl && (_orbitDragging || !UIInputBlocker.IsPointerOverUi())))
+            {
+                Vector2 pos = mouse.position.ReadValue();
+                if (_orbitDragging)
+                {
+                    Vector2 delta = pos - _lastPointer;
+                    OrbitYawDegrees += delta.x * 0.24f;
+                    OrbitPitchDegrees = Mathf.Clamp(OrbitPitchDegrees - delta.y * 0.18f, 8f, 62f);
+                }
+                _orbitDragging = true;
+                _lastPointer = pos;
+            }
+            else _orbitDragging = false;
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(scroll) > 0.01f)
+                OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.012f, 5.5f, 20f);
+        }
+
+        private void TickHeroLocomotionAndGroundClick(float dt)
+        {
+            var kb = Keyboard.current;
+            Vector2 move = Vector2.zero;
+            if (kb != null)
+            {
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
+            }
+            bool sprint = DesktopInputRouter.IsSprintHeld();
+
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsPointerOverUi())
+                HandleWorldLeftClick(mouse.position.ReadValue());
+
+            Vector3 wishDir = Vector3.zero;
+            if (move.sqrMagnitude > 0.01f)
+            {
+                _hasMoveTarget = false;
+                wishDir = (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized;
+            }
+            else if (_hasMoveTarget)
+            {
+                Vector3 toTarget = _moveTargetPos - _heroActor.position;
+                toTarget.y = 0f;
+                if (toTarget.magnitude > 0.9f) wishDir = toTarget.normalized;
+                else _hasMoveTarget = false;
+            }
+
+            float castMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
+            float habitatSpeedMult = _habitatDirector != null ? _habitatDirector.CurrentMoveSpeedMultiplier : 1f;
+            float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMult * habitatSpeedMult;
+            Vector3 cur = _heroActor.position;
+            if (wishDir.sqrMagnitude > 0.001f)
+            {
+                Vector3 next = SlideBodyStep(_heroActor, cur, cur + wishDir * (speed * dt), PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
+                bool airlockSealed = !_progress.CruiserAirlockOpened || HasAliveDilemmaWaveEnemies();
+                float curDistArena = Vector2.Distance(new Vector2(cur.x, cur.z), new Vector2(FendaDestrocosWorldData.ArenaCenterX, FendaDestrocosWorldData.ArenaCenterZ));
+                float nextDistArena = Vector2.Distance(new Vector2(next.x, next.z), new Vector2(FendaDestrocosWorldData.ArenaCenterX, FendaDestrocosWorldData.ArenaCenterZ));
+                bool airlockBlocked = airlockSealed && nextDistArena < FendaDestrocosWorldData.ArenaRadius + 24f && curDistArena >= FendaDestrocosWorldData.ArenaRadius + 22f;
+                float nextY = FendaDestrocosWorldData.SampleWalkableFloorY(next.x, next.z, out bool nextOk);
+                if (!airlockBlocked && nextOk && Mathf.Abs(nextY - _floorY) <= 2.8f)
+                {
+                    cur.x = next.x; cur.z = next.z; _floorY = nextY;
+                }
+                else
+                {
+                    float yX = FendaDestrocosWorldData.SampleWalkableFloorY(next.x, cur.z, out bool okX);
+                    if (!airlockBlocked && okX && Mathf.Abs(yX - _floorY) <= 2.8f) { cur.x = next.x; _floorY = yX; }
+                    float yZ = FendaDestrocosWorldData.SampleWalkableFloorY(cur.x, next.z, out bool okZ);
+                    if (!airlockBlocked && okZ && Mathf.Abs(yZ - _floorY) <= 2.8f) { cur.z = next.z; _floorY = yZ; }
+                }
+
+                _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(wishDir, Vector3.up), 1f - Mathf.Exp(-12f * dt));
+                if (GameSettingsManager.CameraMode == CameraFollowMode.FluidAutoFollow && !_orbitDragging && Mathf.Abs(move.x) > 0.15f)
+                    OrbitYawDegrees = Mathf.LerpAngle(OrbitYawDegrees, _heroActor.eulerAngles.y, 1f - Mathf.Exp(-2.4f * dt));
+            }
+
+            bool lowGrav = _habitatDirector?.CurrentHabitat != null
+                        && _habitatDirector.CurrentHabitat.EnvironmentEffect == HabitatEnvironmentEffect.ZeroGLowGravity;
+            if (_grounded && kb != null && (kb.qKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame))
+            {
+                _jumpVelY = lowGrav ? 7.6f : 6.8f; _grounded = false;
+            }
+            if (!_grounded)
+            {
+                _jumpVelY -= (lowGrav ? 13.8f : 19.5f) * dt;
+                cur.y += _jumpVelY * dt;
+                float targetY = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+                if (cur.y <= targetY) { cur.y = targetY; _jumpVelY = 0f; _grounded = true; }
+            }
+            else cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+
+            _heroActor.position = cur;
+
+            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+            if (animCtrl != null)
+                animCtrl.SetExplorationLocomotion(wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f, sprint, _floorY, dt);
+
+            _riftHazardTick -= dt;
+            if (_riftHazardTick <= 0f)
+            {
+                bool inAnomaly = FendaDestrocosWorldData.IsSurfaceRiftAnomaly(cur.x, cur.z);
+                if (inAnomaly && _floorY < 4.5f && cur.y <= _floorY + 0.65f)
+                {
+                    _riftHazardTick = 1.25f;
+                    ApplyDamageToHero(Mathf.Max(26, _heroUnit != null ? _heroUnit.MaxHp / 22 : 45), "DISTORCAO DE VACUO", DamagePopupKind.Dark);
+                }
+            }
+        }
+
+        private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _bodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(24);
+
+        private Vector3 SlideBodyStep(Transform mover, Vector3 from, Vector3 desired, float moverRadius)
+        {
+            _bodyScratch.Clear();
+            if (_kieranFollowActor != null && _kieranFollowActor != mover && _kieranFollowActor.gameObject.activeInHierarchy)
+                _bodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(_kieranFollowActor.position.x, _kieranFollowActor.position.z, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.CompanionBodyRadius, true, 1.0f));
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || !e.Alive || e.Root == null || !e.Root.gameObject.activeInHierarchy) continue;
+                Vector3 ep = e.Root.position;
+                if ((ep.x - from.x) * (ep.x - from.x) + (ep.z - from.z) * (ep.z - from.z) > 144f) continue;
+                float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
+                _bodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(ep.x, ep.z, r, false, 0f));
+            }
+            if (_bodyScratch.Count == 0) return desired;
+            return WorldCharacterBodyConflictResolver.SlideStepAroundBodies(from, desired, moverRadius, _bodyScratch, out _);
+        }
+
+        private void TickKieranCompanionFollow(float dt)
+        {
+            if (_kieranFollowActor == null || _heroActor == null) return;
+            Vector3 desired = _heroActor.position - _heroActor.forward * 2.5f + _heroActor.right * 1.9f;
+            float gy = FendaDestrocosWorldData.SampleWalkableFloorY(desired.x, desired.z, out bool ok);
+            desired.y = ok ? gy : _floorY;
+
+            Vector3 delta = desired - _kieranFollowActor.position;
+            delta.y = 0f;
+            if (delta.magnitude > 1.35f)
+            {
+                Vector3 next = _kieranFollowActor.position + delta.normalized * Mathf.Min(delta.magnitude, HeroMoveSpeed * 1.18f * dt);
+                float fy = FendaDestrocosWorldData.SampleWalkableFloorY(next.x, next.z, out bool okStep);
+                if (okStep) _kieranFollowActor.position = new Vector3(next.x, fy, next.z);
+                _kieranFollowActor.rotation = Quaternion.Slerp(_kieranFollowActor.rotation, Quaternion.LookRotation(delta.normalized, Vector3.up), 10f * dt);
+            }
+
+            _kieranSkillCooldown -= dt;
+            if (_kieranSkillCooldown <= 0f && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            {
+                if (Vector3.Distance(_kieranFollowActor.position, _selectedEnemy.Root.position) <= 22f)
+                {
+                    _kieranSkillCooldown = 2.6f;
+                    int dmg = Mathf.Max(110, (_heroUnit != null ? _heroUnit.EffectiveAtk : 260) * 6 / 10);
+                    DealDamageToEnemy(_selectedEnemy, dmg, isCrit: false, "KIERAN · CORTE DIMENSIONAL", ElementType.Dark);
+                }
+            }
+        }
+
+        private void TickInteractionProximityAndPrompt(float dt)
+        {
+            _nearestStation = null;
+            _nearestShrine = null;
+            _nearestLootDrop = null;
+
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null && _heroActor != null)
+                _nearestLootDrop = lootMgr.FindNearestCollectible(_heroActor.position, 4.2f);
+
+            float bestDist = float.MaxValue;
+            if (_nearestLootDrop == null && _world != null && _heroActor != null)
+            {
+                for (int i = 0; i < _world.Interactables.Count; i++)
+                {
+                    var st = _world.Interactables[i];
+                    if (st == null || !st.gameObject.activeInHierarchy) continue;
+                    float d = Vector3.Distance(_heroActor.position, st.transform.position);
+                    if (d <= st.SearchRadiusMeters && d < bestDist) { bestDist = d; _nearestStation = st; }
+                }
+            }
+
+            if (_nearestLootDrop == null && _nearestStation == null && _habitatDirector != null && _heroActor != null)
+                _nearestShrine = _habitatDirector.FindNearestShrine(_heroActor.position, 4.8f);
+
+            if (_nearestLootDrop != null)
+            {
+                string txt = WorldInteractPromptView.CurrentInteractText(_nearestLootDrop.BuildPromptText(GameSettingsManager.CurrentLanguage), socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestLootDrop.transform.position + Vector3.up * 1.15f, txt, true, dt);
+            }
+            else if (_nearestStation != null)
+            {
+                string label = IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt;
+                string txt = WorldInteractPromptView.CurrentInteractText(label, socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
+            }
+            else if (_nearestShrine != null)
+            {
+                string label = _nearestShrine.GetTitle(IsEnglish);
+                string txt = WorldInteractPromptView.CurrentInteractText(IsEnglish ? $"Inspect: {label}" : $"Ler Marco: {label}", socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestShrine.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
+            }
+            else _worldPrompt.Hide(dt);
+
+            var kb = Keyboard.current;
+            if (kb != null && kb.fKey.wasPressedThisFrame) ExecuteCurrentInteract();
+        }
+
+        private void ExecuteCurrentInteract()
+        {
+            if (_nearestLootDrop != null)
+            {
+                var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+                if (lootMgr != null && _session != null)
+                {
+                    lootMgr.TryCollect(_nearestLootDrop, _session, _heroActor, msg => ShowToast(msg, 3.0f));
+                    _unifiedCompactHud?.Refresh(_session);
+                }
+                return;
+            }
+            if (_nearestStation != null)
+            {
+                HandleStationInteraction(_nearestStation);
+                return;
+            }
+            if (_nearestShrine != null && _habitatDirector != null)
+                _habitatDirector.TryReadShrine(_nearestShrine, out _);
+        }
+
+        private void HandleStationInteraction(FendaDestrocosInteractableStation st)
+        {
+            if (st == null) return;
+            switch (st.InteractKind)
+            {
+                case FendaDestrocosInteractKind.Checkpoint:
+                    ActivateCheckpoint(st.InteractRefId, IsEnglish ? st.DisplayNameEn : st.DisplayNamePt, openSaveSlotsModal: true);
+                    break;
+                case FendaDestrocosInteractKind.KieranCompanion:
+                    OpenKieranRecruitmentModal();
+                    break;
+                case FendaDestrocosInteractKind.VexDilemma:
+                    OpenVexDilemmaModal();
+                    break;
+                case FendaDestrocosInteractKind.PlaneRiftShifter:
+                    _realityEnigma.TogglePlane();
+                    UpdatePlaneShifterRingColor();
+                    ShowToast(_realityEnigma.ActivePlane == RiftRealityPlane.PlaneA_Hull
+                        ? "✦ Plano ativo: PLANO A (Cascos Fisicos). Ancore Alfa e Gama!"
+                        : "✦ Plano ativo: PLANO B (Eco Dimensional). Ancore o Farol Beta!", 3.8f);
+                    break;
+                case FendaDestrocosInteractKind.RealityBeaconAlpha:
+                    HandleRealityBeacon(0);
+                    break;
+                case FendaDestrocosInteractKind.RealityBeaconBeta:
+                    HandleRealityBeacon(1);
+                    break;
+                case FendaDestrocosInteractKind.RealityBeaconGamma:
+                    HandleRealityBeacon(2);
+                    break;
+                case FendaDestrocosInteractKind.CruiserAirlockGate:
+                    HandleCruiserAirlockInteraction();
+                    break;
+                case FendaDestrocosInteractKind.RepairRelayFountain:
+                    HealSquadAtRepairRelay();
+                    break;
+                case FendaDestrocosInteractKind.TreasureChest:
+                case FendaDestrocosInteractKind.SuperChest:
+                    OpenFendaTreasureChest(st.InteractRefId, st.InteractKind == FendaDestrocosInteractKind.SuperChest);
+                    break;
+                case FendaDestrocosInteractKind.EclipseMapConsole:
+                    ClaimEclipseMapRelic();
+                    break;
+                case FendaDestrocosInteractKind.MothershipExtractionPad:
+                    ReturnToMotherShipFromFendaDestrocos();
+                    break;
+            }
+        }
+
+        private void OpenKieranRecruitmentModal()
+        {
+            bool en = IsEnglish;
+            var buttons = new List<(string, Action)>();
+            if (!_progress.KieranRecruited)
+            {
+                buttons.Add((en ? "✦ Recruit Kieran Ashvale (Dimensional Mercenary)" : "✦ Recrutar Kieran Ashvale (Mercenario Dimensional)", () =>
+                {
+                    _progress.KieranRecruited = true;
+                    _session?.EnsureKieranAshvaleInPlayerSquad();
+                    ActivateKieranCompanionInField();
+                    PersistProgress();
+                    CloseNarrativeModal();
+                    ShowToast(en
+                        ? "✦ Kieran Ashvale joined your squad with his Dimensional Anchor!"
+                        : "✦ Kieran Ashvale juntou-se ao Esquadrao com a Ancora Dimensional de Fenda!", 4.4f);
+                }));
+            }
+            else
+            {
+                buttons.Add((en ? "Shift Plane with Kieran" : "Fechar e Ancorar os 3 Farois", CloseNarrativeModal));
+            }
+            OpenNarrativeModal(FendaDestrocosDialogueCatalog.GetKieranIntroTitle(en), FendaDestrocosDialogueCatalog.GetKieranIntroBody(en), buttons);
+        }
+
+        private void HandleRealityBeacon(int beaconIdx)
+        {
+            bool ok = _realityEnigma.TryAnchorBeacon(beaconIdx, out string feedback);
+            _realityEnigma.ApplyToProgress(_progress);
+            UpdateRealityBeaconColor(FendaDestrocosInteractKind.RealityBeaconAlpha, _progress.BeaconAlphaAnchored);
+            UpdateRealityBeaconColor(FendaDestrocosInteractKind.RealityBeaconBeta, _progress.BeaconBetaAnchored);
+            UpdateRealityBeaconColor(FendaDestrocosInteractKind.RealityBeaconGamma, _progress.BeaconGammaAnchored);
+
+            if (_progress.RealityAnchorsSolved)
+                _session?.MarkPhaseEnigmaSolved("fenda_reality_anchors_enigma");
+
+            PersistProgress();
+            ShowToast(ok ? "✦ " + feedback : feedback, 4.4f);
+        }
+
+        private void OpenVexDilemmaModal()
+        {
+            bool en = IsEnglish;
+            _progress.MetVex = true;
+            var buttons = new List<(string, Action)>();
+
+            if (_progress.DilemmaChoice == FendaDestrocosDilemmaChoice.None)
+            {
+                if (_progress.CanChooseThirdWay)
+                {
+                    buttons.Add((en
+                        ? "✦ [THIRD WAY · AWAKENED] Phase Anchors (1.6x · 5 Elites · Saves Vex +145 Dust)"
+                        : "✦ [TERCEIRA VIA · DESPERTO] Ancoras de Fase (1.6x · 5 Elites · Salva Vex +145 Po)",
+                        () => ResolveVexDilemma(FendaDestrocosDilemmaChoice.ThirdWayPhaseAnchors)));
+                }
+                buttons.Add((en
+                    ? "[COMPASSION] Extended Hand Trial (2.8x Brutal Horde · 9 Enemies · Boss 1.75x HP · +175 Dust)"
+                    : "[COMPAIXAO] Provacao da Mao Estendida (Horda 2.8x · 9 Inimigos · Chefe 1.75x HP · +175 Po)",
+                    () => ResolveVexDilemma(FendaDestrocosDilemmaChoice.CompassionExtendedHand)));
+                buttons.Add((en
+                    ? "[SHORTCUT] Pragmatic Shortcut (1.0x · 3 Enemies · +550 SOB · Vex -> Memorial)"
+                    : "[ATALHO] Atalho Pragmatico (1.0x · 3 Inimigos · +550 SOB · Vex -> Memorial)",
+                    () => ResolveVexDilemma(FendaDestrocosDilemmaChoice.ShortcutPragmatic)));
+            }
+            else
+            {
+                buttons.Add((en ? "Repair Squad at Tugboat Relay" : "Reparar Esquadrao na Estacao do Rebocador", () =>
+                {
+                    CloseNarrativeModal();
+                    HealSquadAtRepairRelay();
+                }));
+            }
+
+            OpenNarrativeModal(FendaDestrocosDialogueCatalog.GetVexDilemmaTitle(en), FendaDestrocosDialogueCatalog.GetVexDilemmaBody(_progress, en), buttons);
+        }
+
+        private void ResolveVexDilemma(FendaDestrocosDilemmaChoice choice)
+        {
+            _progress.DilemmaChoice = choice;
+            ChapterConsequenceStance stance;
+            if (choice == FendaDestrocosDilemmaChoice.ShortcutPragmatic)
+            {
+                stance = ChapterConsequenceStance.ShortcutAtCost;
+                if (_session?.Inventory != null) _session.Inventory.Gold += 550;
+            }
+            else if (choice == FendaDestrocosDilemmaChoice.CompassionExtendedHand)
+            {
+                stance = ChapterConsequenceStance.CompassionBrutalHorde;
+                if (_session != null) _session.CrystalDust += 175;
+            }
+            else
+            {
+                stance = ChapterConsequenceStance.AwakenedThirdWay;
+                if (_session != null) _session.CrystalDust += 145;
+            }
+
+            if (_session?.MainStory != null)
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(_session.MainStory, 7, stance);
+
+            SpawnDilemmaWaveForChoice(choice);
+            PersistProgress();
+            CloseNarrativeModal();
+
+            string msg = choice == FendaDestrocosDilemmaChoice.ThirdWayPhaseAnchors
+                ? "✦ [DESPERTO] TERCEIRA VIA ATIVADA! 5 Guardioes Elite surgem — derrote-os para liberar a Eclusa!"
+                : choice == FendaDestrocosDilemmaChoice.CompassionExtendedHand
+                    ? "PROVACAO DA MAO ESTENDIDA (2.8x)! Horda de 9 invasores + Chefe em Furia (1.75x HP)! Saida travada ate vencer!"
+                    : "ATALHO PRAGMATICO (+550 SOB). Piloto-Batedora Vex registrada no Memorial. 3 batedores atacam!";
+            ShowToast(msg, 5.2f);
+        }
+
+        private void HandleCruiserAirlockInteraction()
+        {
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                ShowToast($"Eclusa travada! Derrote a onda do dilema primeiro ({CountAliveDilemmaWaveEnemies()} restantes).", 3.8f);
+                return;
+            }
+            if (_progress.CruiserAirlockOpened)
+            {
+                ShowToast(IsEnglish ? "Dark Cruiser Airlock is already open." : "A Eclusa do Cruzador Sombrio ja esta aberta.", 2.4f);
+                return;
+            }
+            if (!_progress.CanOpenCruiserAirlock)
+            {
+                ShowToast(IsEnglish
+                    ? $"Airlock sealed! Anchor all 3 Jump Beacons ({_progress.AnchoredBeaconsCount}/3) or decide Vex's dilemma (07b West)."
+                    : $"Eclusa selada! Ancore os 3 Farois ({_progress.AnchoredBeaconsCount}/3 em 07c) ou decida o dilema de Vex (07b Oeste).", 4.4f);
+                return;
+            }
+
+            _progress.CruiserAirlockOpened = true;
+            SetCruiserAirlockVisualOpen(true);
+            PersistProgress();
+            ShowToast("✦ ECLUSA DO CRUZADOR ABERTA! Enfrente o Comandante do Cruzador Sombrio (Lv. 82)!", 4.6f);
+        }
+
+        private void HealSquadAtRepairRelay()
+        {
+            if (_session?.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var u = _session.PlayerSquad[i];
+                    if (u == null) continue;
+                    u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp;
+                }
+            }
+            if (_heroActor != null)
+                FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, _heroUnit != null ? _heroUnit.MaxHp : 1200, DamagePopupKind.Heal);
+            _unifiedCompactHud?.Refresh(_session);
+            ShowToast("✦ Estacao de Reparo: 100% de HP/MP restaurados!", 3.0f);
+        }
+
+        private void OpenFendaTreasureChest(string chestId, bool isSuper)
+        {
+            if (string.IsNullOrEmpty(chestId) || _progress.OpenedChests.Contains(chestId)) return;
+            _progress.OpenedChests.Add(chestId);
+            if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null) go.SetActive(false);
+
+            var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
+            var res = TreasureChestCatalog.RollChestContents(
+                chestId, FendaDestrocosIds.SpacePlanetId, rng,
+                planetDangerLevel: 6,
+                chestKind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
+                displayName: isSuper ? "Super Bau do Cofre do Cruzador" : "Bau dos Cascos Partidos");
+
+            int gold = res != null ? res.GoldEarned : (isSuper ? 1200 : 540);
+            int dust = res != null ? res.CrystalDustEarned : 0;
+            string firstItem = "Reliquias da Fenda";
+            if (_session?.Inventory != null)
+            {
+                _session.Inventory.Gold += gold;
+                _session.CrystalDust += dust;
+                if (res?.DroppedItems != null)
+                {
+                    for (int i = 0; i < res.DroppedItems.Count; i++)
+                    {
+                        var d = res.DroppedItems[i];
+                        if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
+                        _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
+                        if (i == 0) firstItem = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                    }
+                }
+            }
+            PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            ShowToast($"✦ {(isSuper ? "SUPER BAU" : "BAU")} ABERTO: +{gold} SOB · {firstItem}!", 3.8f);
+        }
+
+        private void ClaimEclipseMapRelic()
+        {
+            if (!_progress.CommanderBossDefeated)
+            {
+                ShowToast(IsEnglish ? "Defeat the Dark Cruiser Commander first!" : "Derrote o Comandante do Cruzador Sombrio primeiro!", 3.0f);
+                return;
+            }
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                ShowToast($"Horda do dilema ainda ativa! Derrote os {CountAliveDilemmaWaveEnemies()} inimigos restantes primeiro.", 3.6f);
+                return;
+            }
+            if (_progress.EclipseMapClaimed) return;
+
+            _progress.EclipseMapClaimed = true;
+            _progress.Chapter07Completed = true;
+            if (_world?.EclipseMapConsoleRoot != null) _world.EclipseMapConsoleRoot.SetActive(false);
+
+            if (_session != null)
+            {
+                _session.CompleteChapter07FendaDestrocos(out _);
+                _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act8Id;
+            }
+            PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
+
+            bool en = IsEnglish;
+            var buttons = new List<(string, Action)>
+            {
+                (en ? "✦ Return to Mothership (Launch Cosmic Act VIII)" : "✦ Retornar a Nave-Mae (Ato VIII do Cosmos)", ReturnToMotherShipFromFendaDestrocos),
+                (en ? "Continue Exploring Debris Rift" : "Continuar Explorando a Fenda", CloseNarrativeModal)
+            };
+            OpenNarrativeModal(
+                en ? "Chapter VII Complete — Eclipse Map Secured" : "Capitulo VII Concluido — Mapa do Eclipse",
+                FendaDestrocosDialogueCatalog.GetVictoryLine(en) + "\n\n" + FendaDestrocosDialogueCatalog.GetLifeLessonTeaching(en),
+                buttons);
+        }
+
+        private void ActivateCheckpoint(string cpId, string label, bool openSaveSlotsModal)
+        {
+            if (_session == null) return;
+            _progress.ActivatedCheckpoints.Add(cpId);
+            if (_world != null && _world.Checkpoints.TryGetValue(cpId, out var vis) && vis != null)
+                vis.SetActivated(true, instant: false);
+
+            long consolidatedXp = SessionUnconsolidatedXpRules.ConsolidateSquad(_session.PlayerSquad, _session.ReserveSquad);
+            if (_session.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var u = _session.PlayerSquad[i];
+                    if (u == null) continue;
+                    u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp;
+                }
+            }
+
+            PersistProgress();
+            float px = _heroActor != null ? _heroActor.position.x : FendaDestrocosWorldData.DefaultSpawnX;
+            float pz = _heroActor != null ? _heroActor.position.z : FendaDestrocosWorldData.DefaultSpawnZ;
+            float pyaw = _heroActor != null ? _heroActor.eulerAngles.y : 0f;
+
+            _session.ActivateAndPersistCheckpoint(cpId, label, FendaDestrocosIds.SceneName, out int savedSlot, px, pz, pyaw);
+            _unifiedCompactHud?.Refresh(_session);
+            string xpNote = consolidatedXp > 0L ? $" (+{consolidatedXp:N0} XP consolidado)" : "";
+            ShowToast(savedSlot > 0 ? $"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!" : $"✦ Checkpoint Salvo{xpNote}!", 3.6f);
+
+            if (openSaveSlotsModal && _saveSlotsModal != null)
+                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+        }
+
+        public void ReturnToMotherShipFromFendaDestrocos()
+        {
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                ShowToast($"Saida travada! Derrote a horda do dilema ({CountAliveDilemmaWaveEnemies()} restantes) primeiro!", 3.8f);
+                return;
+            }
+            PersistProgress();
+            if (_session != null)
+            {
+                if (_progress != null && (_progress.Chapter07Completed || _progress.EclipseMapClaimed))
+                    _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act8Id;
+                _session.EnterMotherShipDeck(MotherShipDeckLevel.Level1_Cockpit);
+                KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            }
+            if (!MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", _session))
+                SceneManager.LoadScene("Scene_MotherShip_Base", LoadSceneMode.Single);
+        }
+
+        private void PersistProgress()
+        {
+            if (_session != null && _progress != null)
+                _session.SaveFendaDestrocosProgress(_progress.ToSaveString());
+        }
+
+        private float _smartPitchLiftDeg;
+        private float _smartYawOffsetDeg;
+        private float _smartCamDist = float.NaN;
+        private readonly SmartCameraOccluderFader _smartOccluderFader = new SmartCameraOccluderFader();
+        private readonly Transform[] _camIgnore = new Transform[1];
+
+        private void UpdateCameraTransform()
+        {
+            if (MainCamera == null || _heroActor == null) return;
+            _camIgnore[0] = _heroActor;
+            Vector3 feet = _heroActor.position;
+            Vector3 pivot = feet + Vector3.up * 1.75f;
+            float floorMinY = feet.y + 0.42f;
+            float emergencyFloor = Mathf.Min(OrbitDistanceMeters, CameraCollisionRules.EmergencyMinDistance);
+            CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
+                pivot, OrbitYawDegrees, OrbitPitchDegrees, OrbitDistanceMeters, 2.2f, emergencyFloor,
+                _smartYawOffsetDeg, _camIgnore, out float smartYawOffset, out float smartPitch, out float smartDist,
+                floorMinY: floorMinY);
+            float dt = Time.unscaledDeltaTime;
+            _smartYawOffsetDeg = CameraCollisionRules.SmoothSmartYawOffset(_smartYawOffsetDeg, smartYawOffset, dt);
+            _smartPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, Mathf.Max(0f, smartPitch - OrbitPitchDegrees), dt);
+            float effYaw = OrbitYawDegrees + _smartYawOffsetDeg;
+            float effPitch = Mathf.Clamp(OrbitPitchDegrees + _smartPitchLiftDeg, CameraOrbitRules.MinPitchDegrees, CameraCollisionRules.MaxSmartPitchDegrees);
+            Vector3 effFullPos = CameraCollisionRules.ComputeCandidateCameraPosition(pivot, effYaw, effPitch, OrbitDistanceMeters, floorMinY);
+            float liveBlocked = CameraCollisionRules.ResolveLineOfSightDistance(pivot, effFullPos, emergencyFloor, _camIgnore);
+            float targetDist = Mathf.Min(smartDist, liveBlocked);
+            _smartCamDist = float.IsNaN(_smartCamDist) ? targetDist : CameraCollisionRules.SmoothDistance(_smartCamDist, targetDist, dt);
+            Vector3 delta = effFullPos - pivot;
+            float fullLen = delta.magnitude;
+            Vector3 camPos = fullLen > 0.05f ? pivot + (delta / fullLen) * Mathf.Min(_smartCamDist, fullLen) : effFullPos;
+            if (camPos.y < floorMinY) camPos.y = floorMinY;
+            MainCamera.transform.position = camPos;
+            MainCamera.transform.LookAt(pivot);
+            _smartOccluderFader.Update(MainCamera, feet, pivot, _camIgnore);
+        }
+
+        public bool TryFastTravelToCheckpoint(string checkpointId)
+        {
+            if (string.IsNullOrEmpty(checkpointId) || _heroActor == null || _progress == null) return false;
+            if (HasAliveDilemmaWaveEnemies())
+            {
+                ShowToast(IsEnglish ? "Fast-Travel locked during dilemma horde!" : "Viagem rapida bloqueada durante a horda do dilema!", 3.2f);
+                return false;
+            }
+            if (!_progress.ActivatedCheckpoints.Contains(checkpointId)) return false;
+
+            for (int i = 0; i < FendaDestrocosWorldData.FastTravelCheckpoints.Length; i++)
+            {
+                var cp = FendaDestrocosWorldData.FastTravelCheckpoints[i];
+                if (!string.Equals(cp.id, checkpointId, StringComparison.OrdinalIgnoreCase)) continue;
+                float fy = FendaDestrocosWorldData.SampleWalkableFloorY(cp.x, cp.z, out _);
+                _floorY = fy;
+                _hasMoveTarget = false;
+                _heroActor.position = new Vector3(cp.x, fy + (_heroRig != null ? _heroRig.FootOffsetY : 0f), cp.z);
+                _habitatDirector?.ForceEvaluateNow(snapFog: true);
+                ShowToast(IsEnglish ? $"Fast-Travel: {cp.labelEn}" : $"Viagem Rapida: {cp.labelPt}", 3.0f);
+                return true;
+            }
+            return false;
+        }
+
+        private string _lastBannerHabitatId = "";
+
+        private void UpdateZoneBannerAndHud()
+        {
+            if (_heroActor == null) return;
+            var z = FendaDestrocosWorldData.ClassifyZone(_heroActor.position.x, _heroActor.position.z);
+            var hab = _habitatDirector?.CurrentHabitat;
+            string habId = hab != null ? hab.Id : "";
+            if (z != CurrentZone || !string.Equals(habId, _lastBannerHabitatId, StringComparison.Ordinal))
+            {
+                CurrentZone = z;
+                _lastBannerHabitatId = habId;
+                if (_zoneBannerText != null)
+                {
+                    if (hab != null)
+                    {
+                        string eff = _habitatDirector.CurrentPolarityBonusLabel;
+                        string suffix = string.IsNullOrEmpty(eff) ? "" : $" · {eff.ToUpperInvariant()}";
+                        _zoneBannerText.text = $"{hab.GetName(IsEnglish).ToUpperInvariant()}{suffix}";
+                    }
+                    else
+                    {
+                        _zoneBannerText.text = $"FENDA DOS DESTROCOS · {FendaDestrocosWorldData.GetZoneDisplayName(z, IsEnglish).ToUpperInvariant()}";
+                    }
+                }
+            }
+        }
+
+        private void BuildOverlayHudAndModal()
+        {
+            var canvasGo = new GameObject("FendaDestrocos_HudCanvas");
+            canvasGo.transform.SetParent(transform, false);
+            _hudCanvas = canvasGo.AddComponent<Canvas>();
+            _hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _hudCanvas.sortingOrder = 100;
+            canvasGo.AddComponent<GraphicRaycaster>();
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            _hudFont = PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            var banner = new GameObject("ZoneBanner", typeof(RectTransform));
+            banner.transform.SetParent(canvasGo.transform, false);
+            var brt = banner.GetComponent<RectTransform>();
+            brt.anchorMin = new Vector2(0.5f, 1f);
+            brt.anchorMax = new Vector2(0.5f, 1f);
+            brt.anchoredPosition = new Vector2(0f, -24f);
+            brt.sizeDelta = new Vector2(580f, 38f);
+            CosmicOrnateGraphic.Create(banner.transform, "BannerFrame", CosmicOrnateStyle.Header, 7f);
+            _zoneBannerText = CreateUiText("ZoneTitle", banner.transform, _hudFont, 15, TextAnchor.MiddleCenter,
+                new Color(0.56f, 0.90f, 1.00f), Vector2.zero, new Vector2(560f, 32f));
+            _zoneBannerText.fontStyle = FontStyle.Bold;
+            _zoneBannerText.text = $"FENDA DOS DESTROCOS · {FendaDestrocosWorldData.GetZoneDisplayName(CurrentZone, IsEnglish).ToUpperInvariant()}";
+
+            _toastRootGo = new GameObject("ToastCard", typeof(RectTransform));
+            _toastRootGo.transform.SetParent(canvasGo.transform, false);
+            var trt = _toastRootGo.GetComponent<RectTransform>();
+            trt.anchorMin = new Vector2(0.5f, 0.86f);
+            trt.anchorMax = new Vector2(0.5f, 0.86f);
+            trt.anchoredPosition = Vector2.zero;
+            trt.sizeDelta = new Vector2(780f, 44f);
+            CosmicOrnateGraphic.Create(_toastRootGo.transform, "ToastFrame", CosmicOrnateStyle.Pill, 13f);
+            _toastText = CreateUiText("ToastText", _toastRootGo.transform, _hudFont, 14, TextAnchor.MiddleCenter,
+                new Color(0.84f, 0.94f, 1.00f), Vector2.zero, new Vector2(740f, 38f));
+            _toastText.fontStyle = FontStyle.Bold;
+            _toastRootGo.SetActive(false);
+        }
+
+        private PartyDialogueBoxPanel EnsureUnifiedDialogueModal()
+        {
+            if (_unifiedDialogueModal == null)
+            {
+                _unifiedDialogueModal = GetComponent<PartyDialogueBoxPanel>() ?? gameObject.AddComponent<PartyDialogueBoxPanel>();
+                _unifiedDialogueModal.Build(transform);
+            }
+            return _unifiedDialogueModal;
+        }
+
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        {
+            var modal = EnsureUnifiedDialogueModal();
+            if (modal == null) return;
+            _narrativeModalOpen = true;
+            UIInputBlocker.SetModalOpen("fenda_destrocos_modal", true);
+            modal.ShowInteractiveDialogue(
+                speaker: title, portraitKey: "", body: body, choices: buttons,
+                onClose: () => { _narrativeModalOpen = false; UIInputBlocker.SetModalOpen("fenda_destrocos_modal", false); },
+                closeLabel: IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+        }
+
+        private void CloseNarrativeModal()
+        {
+            if (_unifiedDialogueModal != null && _unifiedDialogueModal.IsOpen) _unifiedDialogueModal.Close();
+            _narrativeModalOpen = false;
+            UIInputBlocker.SetModalOpen("fenda_destrocos_modal", false);
+        }
+
+        public void ShowToast(string msg, float seconds = 3.2f)
+        {
+            if (_toastText == null) return;
+            _toastText.text = msg;
+            if (_toastRootGo != null) _toastRootGo.SetActive(true);
+            _toastTimer = seconds;
+            SfxBus.RaiseToast(msg);
+        }
+
+        private void TickToast(float dt)
+        {
+            if (_toastTimer <= 0f) return;
+            _toastTimer -= dt;
+            if (_toastTimer <= 0f && _toastRootGo != null) _toastRootGo.SetActive(false);
+        }
+
+        private static Text CreateUiText(string name, Transform parent, Font font, int fontSize, TextAnchor align, Color color, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchoredPosition = pos; rt.sizeDelta = size;
+            var t = go.GetComponent<Text>();
+            t.font = font; t.fontSize = fontSize; t.alignment = align; t.color = color;
+            return t;
+        }
+    }
+}

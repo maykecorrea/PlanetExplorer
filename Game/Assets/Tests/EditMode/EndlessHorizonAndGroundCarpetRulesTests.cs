@@ -1,6 +1,10 @@
 using System;
 using NUnit.Framework;
+using PlanetDiscover.Core.CoracaoAnu;
+using PlanetDiscover.Core.EclipsePerpetuo;
+using PlanetDiscover.Core.FendaDestrocos;
 using PlanetDiscover.Core.FerrumIX;
+using PlanetDiscover.Core.MarDeNevoa;
 using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.NoZero;
 using PlanetDiscover.Core.SelvaVyr;
@@ -11,21 +15,28 @@ namespace PlanetDiscover.Tests.EditMode
     public sealed class EndlessHorizonAndGroundCarpetRulesTests
     {
         [Test]
-        public void AllSevenHorizonBiomes_HaveOrderedParallaxAerialHazeAndOpenProfiles()
+        public void AllTwelveHorizonBiomes_HaveOrderedParallaxAerialHazeAndOpenProfiles()
         {
-            foreach (EndlessHorizonBiome biome in Enum.GetValues(typeof(EndlessHorizonBiome)))
+            var allBiomes = (EndlessHorizonBiome[])Enum.GetValues(typeof(EndlessHorizonBiome));
+            Assert.AreEqual(12, allBiomes.Length, "Devem existir exatamente 12 biomas de horizonte sem fim (incl. Phase7..Epilogue).");
+            Assert.AreEqual(3600f, EndlessHorizonVistaRules.MinFarClipMeters, 0.01f, "MinFarClipMeters deve ser 3600m.");
+
+            foreach (EndlessHorizonBiome biome in allBiomes)
             {
                 var spec = EndlessHorizonVistaRules.GetSpec(biome);
                 Assert.NotNull(spec, $"{biome} spec missing");
+                Assert.AreEqual(biome, spec.Biome, $"{biome} spec deve corresponder ao enum solicitado");
                 Assert.AreEqual(4, spec.Layers.Length, $"{biome} deve ter 4 camadas de silhueta");
                 Assert.AreEqual(3, spec.MistBands.Length, $"{biome} deve ter 3 faixas de bruma");
-                Assert.Greater(spec.ExpanseOuterRadiusMeters, 1500f, $"{biome} saia deve cobrir o horizonte");
-                Assert.Less(spec.Layers[spec.Layers.Length - 1].RadiusMeters + 200f, EndlessHorizonVistaRules.MinFarClipMeters,
-                    $"{biome} última camada deve caber dentro do farClipPlane");
+                Assert.GreaterOrEqual(spec.ExpanseInnerRadiusMeters, 520f, $"{biome} raio interno da saia deve limpar o mundo 1000m");
+                Assert.GreaterOrEqual(spec.ExpanseOuterRadiusMeters, 2800f, $"{biome} saia deve cobrir >= 2800m ate o horizonte");
+                Assert.GreaterOrEqual(spec.Layers[0].RadiusMeters, 740f, $"{biome} camada 0 deve liberar a diagonal de 707.11m");
+                Assert.Less(spec.Layers[3].RadiusMeters + 200f, 3600f,
+                    $"{biome} ultima camada + 200m deve caber dentro do farClipPlane (3600m)");
                 Assert.LessOrEqual(spec.GroundMist.Opacity01, EndlessHorizonVistaRules.MaxGroundMistOpacity,
-                    $"{biome} neblina rasteira deve manter transparência suave");
+                    $"{biome} neblina rasteira deve manter transparencia suave");
                 Assert.LessOrEqual(spec.CloudVeil.Opacity01, EndlessHorizonVistaRules.MaxCloudVeilOpacity,
-                    $"{biome} véu de nuvens 360 deve manter transparência suave");
+                    $"{biome} veu de nuvens 360 deve manter transparencia suave");
 
                 float prevRadius = 0f;
                 float prevHaze = -1f;
@@ -34,15 +45,15 @@ namespace PlanetDiscover.Tests.EditMode
                 {
                     var l = spec.Layers[i];
                     Assert.Greater(l.RadiusMeters, prevRadius, $"{biome} camada {i} raio crescente");
-                    Assert.Greater(l.AerialHaze01, prevHaze, $"{biome} camada {i} perspectiva aérea crescente");
+                    Assert.Greater(l.AerialHaze01, prevHaze, $"{biome} camada {i} perspectiva aerea crescente");
                     Assert.Greater(l.ParallaxFactor, prevParallax, $"{biome} camada {i} parallax crescente");
                     Assert.Less(l.ParallaxFactor, 1f, $"{biome} camada {i} parallax < 1");
-                    Assert.LessOrEqual(l.MinHeightMeters / l.MaxHeightMeters, 0.65f, $"{biome} camada {i} não pode ser paredão contínuo");
+                    Assert.LessOrEqual(l.MinHeightMeters / l.MaxHeightMeters, 0.65f, $"{biome} camada {i} nao pode ser paredao continuo");
 
-                    // Perfil deve ser contínuo/periódico em 0 e 2π e variar (vales + cumes)
+                    // Perfil deve ser continuo/periodico em 0 e 2pi e variar (vales + cumes)
                     float h0 = EndlessHorizonVistaRules.EvaluateSilhouetteHeight01(l, 0f, spec.LandmarkAngleRad, out _);
                     float h2Pi = EndlessHorizonVistaRules.EvaluateSilhouetteHeight01(l, (float)(Math.PI * 2.0), spec.LandmarkAngleRad, out _);
-                    Assert.AreEqual(h0, h2Pi, 1e-3f, $"{biome} camada {i} sem costura em 0/2π");
+                    Assert.AreEqual(h0, h2Pi, 1e-3f, $"{biome} camada {i} sem costura em 0/2pi");
 
                     float mn = 1f, mx = 0f;
                     for (int s = 0; s < 72; s++)
@@ -75,11 +86,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsFalse(string.IsNullOrEmpty(pal.SoilApronTextureResource));
                 Assert.IsFalse(string.IsNullOrEmpty(pal.SoilApronNormalResource));
 
-                // Inclinação acima de MaxRockSlopeDegrees não planta nada
+                // Inclinacao acima de MaxRockSlopeDegrees nao planta nada
                 var cliff = GroundFoliageAndRockRules.EvaluateCell(biome, 12, 34, 24f, 68f, 62f, 1f);
-                Assert.AreEqual(GroundDetailPropKind.None, cliff.Kind, $"{biome} não pode plantar em penhasco vertical");
+                Assert.AreEqual(GroundDetailPropKind.None, cliff.Kind, $"{biome} nao pode plantar em penhasco vertical");
 
-                // Inclinação entre MaxGrassSlopeDegrees e MaxRockSlopeDegrees nunca planta grama/samambaia (só rocha/seixo)
+                // Inclinacao entre MaxGrassSlopeDegrees e MaxRockSlopeDegrees nunca planta grama/samambaia (so rocha/seixo)
                 for (int x = 0; x < 40; x++)
                 {
                     var steep = GroundFoliageAndRockRules.EvaluateCell(biome, x, 7, x * 2.5f, 17f, 42f, 1.5f);
@@ -106,13 +117,22 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Phases3To6_PerimeterTerrainDropsOpenlyInsteadOfBlockingBoxWalls()
+        public void Phases3To10AndPortoLivre_PerimeterTerrainDropsOpenlyAt515Meters()
         {
-            // Antes os 4 mundos subiam paredões de +30m..+45m na borda (±215m). Agora abrem em declive suave para o horizonte sem fim!
-            Assert.Less(FerrumIXWorldData.SampleTerrainVisualY(215f, 215f), 0f, "Ferrum-IX borda deve descer aberta sem paredão");
-            Assert.Less(NoZeroWorldData.SampleTerrainVisualY(215f, 215f), -3f, "Nó-Zero borda deve descer aberta sem paredão");
-            Assert.Less(MiragemWorldData.SampleTerrainVisualY(215f, 215f), -2f, "Miragem borda deve descer aberta sem paredão");
-            Assert.Less(SelvaVyrWorldData.SampleTerrainVisualY(215f, 215f), 0f, "Selva Vyr borda deve descer aberta sem paredão");
+            float[] coords = { -515f, 515f };
+            foreach (float x in coords)
+            foreach (float z in coords)
+            {
+                Assert.Less(FerrumIXWorldData.SampleTerrainVisualY(x, z), 0f, $"Ferrum-IX borda ({x},{z}) deve descer aberta sem paredao");
+                Assert.Less(NoZeroWorldData.SampleTerrainVisualY(x, z), -3f, $"No-Zero borda ({x},{z}) deve descer aberta sem paredao");
+                Assert.Less(MiragemWorldData.SampleTerrainVisualY(x, z), -2f, $"Miragem borda ({x},{z}) deve descer aberta sem paredao");
+                Assert.Less(SelvaVyrWorldData.SampleTerrainVisualY(x, z), 0f, $"Selva Vyr borda ({x},{z}) deve descer aberta sem paredao");
+                Assert.Less(FendaDestrocosWorldData.SampleTerrainVisualY(x, z), 0f, $"Fenda dos Destrocos borda ({x},{z}) deve descer aberta sem paredao");
+                Assert.Less(EclipsePerpetuoWorldData.SampleTerrainVisualY(x, z), 0f, $"Eclipse Perpetuo borda ({x},{z}) deve descer aberta sem paredao");
+                Assert.Less(MarDeNevoaWorldData.SampleTerrainVisualY(x, z), 0f, $"Mar de Nevoa borda ({x},{z}) deve descer aberta sem paredao");
+                Assert.Less(CoracaoAnuWorldData.SampleTerrainVisualY(x, z), 0f, $"Coracao de ANU borda ({x},{z}) deve descer aberta sem paredao");
+                Assert.Less(PortoLivreAnuWorldData.SampleTerrainVisualY(x, z), 0f, $"Porto Livre borda ({x},{z}) deve descer aberta sem paredao");
+            }
         }
     }
 }

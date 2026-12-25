@@ -205,22 +205,33 @@ namespace PlanetDiscover.Presentation.VaelMora
             var vg = prof.Add<Vignette>(true); vg.intensity.value = 0.14f; vg.color.value = new Color(0.05f, 0.03f, 0.08f);
             var smh = prof.Add<ShadowsMidtonesHighlights>(true); smh.shadows.value = new Vector4(0.92f, 0.9f, 1.08f, 0f); smh.highlights.value = new Vector4(1.04f, 1f, 0.96f, 0f);
             _volume.sharedProfile = prof;
-            foreach (var cam in Camera.allCameras) EnableCameraFeatures(cam);
+            foreach (var cam in Camera.allCameras)
+            {
+                if (cam != null && cam.farClipPlane < EndlessHorizonVistaRules.MinFarClipMeters)
+                    cam.farClipPlane = EndlessHorizonVistaRules.MinFarClipMeters;
+                EnableCameraFeatures(cam);
+            }
         }
 
         private void BuildGroundFoliageAndTimberWalkways()
         {
             float SampleY(float x, float z) => VaelMoraWorldBuilder.TerrainHeight(x, z);
+            var spawn = VaelMoraLayout.PlayerSpawn;
+            var center = VaelMoraLayout.Center;
+            var pSouth = VaelMoraLayout.GetRoute("ponte_sul")?.Shape.B ?? new VmVec2(center.X, center.Z - 74f);
+            var pNorth = VaelMoraLayout.GetRoute("ponte_norte")?.Shape.B ?? new VmVec2(center.X, center.Z + 74f);
+            var pEast = VaelMoraLayout.GetRoute("ponte_leste")?.Shape.B ?? new VmVec2(center.X + 74f, center.Z);
+            var pWest = VaelMoraLayout.GetRoute("ponte_oeste")?.Shape.B ?? new VmVec2(center.X - 74f, center.Z);
 
-            // 1) Decks & passarelas rústicas de madeira envelhecida com saia suave de terra/musgo (fiel ao print 4!)
+            // 1) Decks & passarelas rústicas de madeira envelhecida com saia suave de terra/musgo
             var walkwaysRoot = new GameObject("VM_TimberWalkways_AAA");
             walkwaysRoot.transform.SetParent(_root, false);
 
             WeatheredTimberWalkwayBuilder.BuildBoardwalk(
                 walkwaysRoot.transform,
                 "VM_Boardwalk_MargemArrival",
-                new Vector3(250f, 0f, 65.5f),
-                new Vector3(250f, 0f, 76.5f),
+                new Vector3(spawn.X, 0f, spawn.Z + 7.5f),
+                new Vector3(spawn.X, 0f, spawn.Z + 18.5f),
                 widthMeters: 4.0f,
                 GroundCarpetBiome.VaelMoraEmerald,
                 SampleY,
@@ -233,8 +244,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             WeatheredTimberWalkwayBuilder.BuildBoardwalk(
                 walkwaysRoot.transform,
                 "VM_Boardwalk_ShoreLookout",
-                new Vector3(236.5f, 0f, 64.0f),
-                new Vector3(228.5f, 0f, 72.5f),
+                new Vector3(spawn.X - 13.5f, 0f, spawn.Z + 6.0f),
+                new Vector3(spawn.X - 21.5f, 0f, spawn.Z + 14.5f),
                 widthMeters: 3.2f,
                 GroundCarpetBiome.VaelMoraEmerald,
                 SampleY,
@@ -245,40 +256,41 @@ namespace PlanetDiscover.Presentation.VaelMora
                 deckElevationAboveGround: 0.05f);
 
             // Saias orgânicas de musgo/terra nos encontros das 4 pontes centrais com a margem
-            WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_South", new Vector3(250f, 0f, 203.5f), Vector3.forward, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
-            WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_North", new Vector3(250f, 0f, 296.5f), Vector3.back, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
-            WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_East", new Vector3(296.5f, 0f, 250f), Vector3.left, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
-            WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_West", new Vector3(203.5f, 0f, 250f), Vector3.right, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
+            WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_South", new Vector3(pSouth.X, 0f, pSouth.Z - 0.5f), Vector3.forward, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
+            WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_North", new Vector3(pNorth.X, 0f, pNorth.Z + 0.5f), Vector3.back, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
+            WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_East", new Vector3(pEast.X + 0.5f, 0f, pEast.Z), Vector3.left, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
+            WeatheredTimberWalkwayBuilder.BuildStandaloneSoilApron(walkwaysRoot.transform, "VM_BridgeApron_West", new Vector3(pWest.X - 0.5f, 0f, pWest.Z), Vector3.right, 8.2f, GroundCarpetBiome.VaelMoraEmerald, SampleY);
 
-            // 2) Tapete GPU-instanciado AAA de grama multi-lâmina, samambaias, pedras musgosas e seixos (fiel ao print 1!)
+            // 2) Tapete GPU-instanciado AAA de grama multi-lâmina, samambaias, pedras musgosas e seixos (~960m para mundo aberto 1000x1000)
+            float carpetSpan = Mathf.Max(468f, VaelMoraLayout.Size - 40f);
             FoliageCarpet = ProceduralFoliageCarpetController.AttachAndPopulate(
                 _root,
                 GroundCarpetBiome.VaelMoraEmerald,
-                new Bounds(new Vector3(250f, 2f, 250f), new Vector3(468f, 24f, 468f)),
+                new Bounds(new Vector3(center.X, 2f, center.Z), new Vector3(carpetSpan, 24f, carpetSpan)),
                 SampleY,
                 isExcluded: (x, z) =>
                 {
                     var p = new VmVec2(x, z);
                     if (VaelMoraLayout.IsAcidWater(p, false) || VaelMoraLayout.IsChasm(p) || VaelMoraLayout.IsOnBridge(p, true)) return true;
                     if (VaelMoraLayout.IsInsideSerpentSanctuary(p, 3f)) return true;
-                    if (VmVec2.Distance(p, VaelMoraLayout.Center) < VaelMoraLayout.GateIslandRadius + 2f) return true;
-                    if (VmVec2.Distance(p, VaelMoraLayout.PlayerSpawn) < 5.2f) return true;
+                    if (VmVec2.Distance(p, center) < VaelMoraLayout.GateIslandRadius + 2f) return true;
+                    if (VmVec2.Distance(p, spawn) < 5.2f) return true;
                     // Limpo sobre o deck de chegada na Margem
-                    if (Mathf.Abs(x - 250f) < 2.4f && z >= 65f && z <= 77f) return true;
+                    if (Mathf.Abs(x - spawn.X) < 2.4f && z >= spawn.Z + 7f && z <= spawn.Z + 19f) return true;
                     // Sem grama no pátio de mármore interno do Templo
-                    if (VmVec2.Distance(p, new VmVec2(250f, 432f)) < 24f) return true;
+                    if (VmVec2.Distance(p, VaelMoraLayout.TempleHallCenter) < 24f) return true;
                     return false;
                 },
                 localDensityBoost: (x, z) =>
                 {
-                    // Margens próximas ao rio/lago ganham vegetação ainda mais luxuriante (como no print Aion 2!)
+                    // Margens próximas ao rio/lago ganham vegetação ainda mais luxuriante
                     bool nearShore = VaelMoraLayout.IsAcidWater(new VmVec2(x + 6f, z), false)
                         || VaelMoraLayout.IsAcidWater(new VmVec2(x - 6f, z), false)
                         || VaelMoraLayout.IsAcidWater(new VmVec2(x, z + 6f), false)
                         || VaelMoraLayout.IsAcidWater(new VmVec2(x, z - 6f), false);
                     return nearShore ? 1.45f : 1.0f;
                 },
-                maxTotalInstances: 16500);
+                maxTotalInstances: 22000);
         }
 
         /// <summary>O controlador do Abismo restaura a névoa padrão da superfície ao sair do labirinto; o mapa reaplica a dele.</summary>
@@ -286,7 +298,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public static void ApplyFog()
         {
-            RenderSettings.fogColor = MapFog; RenderSettings.fogStartDistance = 45f; RenderSettings.fogEndDistance = 380f;
+            RenderSettings.fogColor = MapFog; RenderSettings.fogStartDistance = 65f; RenderSettings.fogEndDistance = 760f;
         }
 
         private void BuildAnchors()

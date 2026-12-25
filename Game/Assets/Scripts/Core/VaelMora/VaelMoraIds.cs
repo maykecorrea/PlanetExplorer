@@ -51,7 +51,7 @@ namespace PlanetDiscover.Core.VaelMora
         /// <summary>Id já existente no MapTransitionLoadingController (tela de loading "VAEL-MORA").</summary>
         public const string LoadingMapId = "planet_vael_mora";
         public const string ChapterId = "anu_02_vael_mora";
-        public const float MapSizeMeters = 500f;
+        public const float MapSizeMeters = 1000f;
 
         /// <summary>
         /// Gancho de Khar-Dûn: o Cristal da Gênese Viva. O boss e a skill são de outro agente (branch feat/boss-genese);

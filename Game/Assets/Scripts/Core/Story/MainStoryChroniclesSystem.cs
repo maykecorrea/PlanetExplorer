@@ -297,7 +297,7 @@ namespace PlanetDiscover.Core.Story
                 ActLabel = "CAPÍTULO I",
                 Title = "O Ferro que Aprendeu a Escutar",
                 WorldName = "Khar-Dûn (Mundo de Energia Densa)",
-                TargetPlanetId = "planet_terra_verde",
+                TargetPlanetId = "planet_khardun",
                 BoardSequenceSummary = "01a Cratera → 01b Cemitério de Lâminas → 01c Cavernas Ressonantes → 01d Bocca de Ferro",
                 CausalHookToNextWorld = "Fragmento 1 (Matéria) ativa o receptor da nave e capta um Sinal Real de ANU vindo de Vael-Mora.",
                 FeaturedLegendaryId = "grao_arquiteto_lamina",
@@ -672,7 +672,7 @@ namespace PlanetDiscover.Core.Story
                 ActLabel = "CAPÍTULO VII",
                 Title = "O Mercenário que Esqueceu de Cobrar",
                 WorldName = "Fenda dos Destroços (Cemitério Dimensional)",
-                TargetPlanetId = "planet_terra_verde",
+                TargetPlanetId = "planet_fenda",
                 BoardSequenceSummary = "07a Convés Invadido → 07b Cemitério de Naves → 07c Passarela sobre o Abismo",
                 CausalHookToNextWorld = "Kieran escapa da emboscada com a equipe e entrega o mapa roubado do Santuário do Eclipse.",
                 FeaturedLegendaryId = "mercenario_dimensional",
@@ -734,7 +734,7 @@ namespace PlanetDiscover.Core.Story
                 ActLabel = "CAPÍTULO VIII",
                 Title = "A Dança do Crepúsculo",
                 WorldName = "Santuário do Eclipse Perpétuo",
-                TargetPlanetId = "planet_terra_verde",
+                TargetPlanetId = "planet_eclipse",
                 BoardSequenceSummary = "08a Escadaria do Crepúsculo → 08b Ala Solar & Ala Abissal → 08c Motor da Penumbra",
                 CausalHookToNextWorld = "Fragmentos 7A & 7B completam os 7 encaixes da Espada; o Anel acende a rota para ANU através do Mar de Névoa Ômega.",
                 FeaturedLegendaryId = "gemeos_anomalia",
@@ -796,7 +796,7 @@ namespace PlanetDiscover.Core.Story
                 ActLabel = "CAPÍTULO IX",
                 Title = "O Vento que Ninguém Comprou",
                 WorldName = "Mar de Névoa Ômega",
-                TargetPlanetId = "planet_terra_verde",
+                TargetPlanetId = "planet_mar_nevoa",
                 BoardSequenceSummary = "09a Proa da Maré-Sem-Mapa → 09b Tempestade Iônica & Encouraçado Imperial",
                 CausalHookToNextWorld = "Darian Locke usa o Sextante Vivo para rasgar a tempestade iônica e conduzir todos os 10 heróis ao Coração de ANU.",
                 FeaturedLegendaryId = "corsario_estelar",
@@ -858,7 +858,7 @@ namespace PlanetDiscover.Core.Story
                 ActLabel = "CAPÍTULO X (CLÍMAX)",
                 Title = "A Borboleta no Centro do Tempo",
                 WorldName = "O Coração Estilhaçado de ANU",
-                TargetPlanetId = "planet_terra_verde",
+                TargetPlanetId = "planet_anu_core",
                 BoardSequenceSummary = "10a Ruínas Flutuantes de ANU → 10b Trono da Convergência (Passado, Presente & Futuro)",
                 CausalHookToNextWorld = "Todos os 10 heróis derrotam Malakor; [Portador] abre a mão renunciando ao controle absoluto e desperta a Borboleta Cósmica.",
                 FeaturedLegendaryId = "hero_prince_anu",
@@ -927,7 +927,7 @@ namespace PlanetDiscover.Core.Story
                 ActLabel = "EPÍLOGO",
                 Title = "Sem Mapa e Sem Medo",
                 WorldName = "Porto Livre de ANU",
-                TargetPlanetId = "planet_terra_verde",
+                TargetPlanetId = "planet_porto_livre",
                 BoardSequenceSummary = "Praça do Porto Livre (Vidas Salvas) · Mirante do Memorial de Pedra · Pós-Jogo das 22 Divindades",
                 CausalHookToNextWorld = "O casulo ficou para trás. A viagem, finalmente, é livre.",
                 SpeakerName = "Memória da Borboleta Cósmica",
@@ -1086,10 +1086,121 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
+        /// Grava de forma idempotente o destino do Personagem-Âncora (Salvo vs Memorial de ANU),
+        /// a Lição do Espelho da Consciência e a assinatura cosmética do capítulo.
+        /// </summary>
+        public static bool RecordAnchorFateAndLesson(
+            MainStoryChroniclesState state,
+            int chapterIndex,
+            ChapterConsequenceStance stance,
+            string cosmeticSignatureOverride = null)
+        {
+            if (state == null || chapterIndex < 0 || chapterIndex >= Chapters.Count) return false;
+            EnsureStateLists(state);
+            var ch = Chapters[chapterIndex];
+            bool changed = false;
+
+            if (ch.AnchorSpec != null && stance != ChapterConsequenceStance.None)
+            {
+                var spec = ch.AnchorSpec;
+                bool alreadySaved = state.SavedAnchorNpcs.Exists(r => r != null && string.Equals(r.ChapterId, ch.ChapterId, StringComparison.OrdinalIgnoreCase));
+                bool alreadyFallen = state.FallenAnchorMemorial.Exists(r => r != null && string.Equals(r.ChapterId, ch.ChapterId, StringComparison.OrdinalIgnoreCase));
+
+                if (!alreadySaved && !alreadyFallen)
+                {
+                    if (stance == ChapterConsequenceStance.CompassionBrutalHorde)
+                    {
+                        state.CompassionTrialsCompleted++;
+                        string sig = !string.IsNullOrEmpty(cosmeticSignatureOverride) ? cosmeticSignatureOverride : spec.CompassionCosmeticSignature;
+                        if (!string.IsNullOrEmpty(sig) && !state.UnlockedCosmeticSignatures.Contains(sig))
+                            state.UnlockedCosmeticSignatures.Add(sig);
+                        state.SavedAnchorNpcs.Add(new AnchorFateRecord
+                        {
+                            ChapterId = ch.ChapterId,
+                            AnchorNpcId = spec.AnchorNpcId,
+                            AnchorNpcName = spec.AnchorNpcName,
+                            RoleTitle = spec.RoleTitle,
+                            Survived = true,
+                            StanceUsed = stance,
+                            NoteOrEpitaph = spec.SavedEpilogueNote
+                        });
+                        changed = true;
+                    }
+                    else if (stance == ChapterConsequenceStance.AwakenedThirdWay)
+                    {
+                        state.ThirdWayAwakenings++;
+                        string sig = !string.IsNullOrEmpty(cosmeticSignatureOverride) ? cosmeticSignatureOverride : spec.ThirdWayCosmeticSignature;
+                        if (!string.IsNullOrEmpty(sig) && !state.UnlockedCosmeticSignatures.Contains(sig))
+                            state.UnlockedCosmeticSignatures.Add(sig);
+                        state.SavedAnchorNpcs.Add(new AnchorFateRecord
+                        {
+                            ChapterId = ch.ChapterId,
+                            AnchorNpcId = spec.AnchorNpcId,
+                            AnchorNpcName = spec.AnchorNpcName,
+                            RoleTitle = spec.RoleTitle,
+                            Survived = true,
+                            StanceUsed = stance,
+                            NoteOrEpitaph = spec.SavedEpilogueNote
+                        });
+                        changed = true;
+                    }
+                    else
+                    {
+                        state.ShortcutsTaken++;
+                        state.FallenAnchorMemorial.Add(new AnchorFateRecord
+                        {
+                            ChapterId = ch.ChapterId,
+                            AnchorNpcId = spec.AnchorNpcId,
+                            AnchorNpcName = spec.AnchorNpcName,
+                            RoleTitle = spec.RoleTitle,
+                            Survived = false,
+                            StanceUsed = ChapterConsequenceStance.ShortcutAtCost,
+                            NoteOrEpitaph = spec.FallenMemorialEpitaph
+                        });
+                        changed = true;
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(ch.LifeLessonTitle))
+            {
+                var existingLesson = state.UnlockedLifeLessons.Find(l => l != null && l.ChapterId == ch.ChapterId);
+                if (existingLesson == null)
+                {
+                    state.UnlockedLifeLessons.Add(new LifeLessonRecord
+                    {
+                        ChapterId = ch.ChapterId,
+                        LessonTitle = ch.LifeLessonTitle,
+                        LessonTeaching = ch.LifeLessonTeaching,
+                        AwakenedViaThirdWay = stance == ChapterConsequenceStance.AwakenedThirdWay
+                    });
+                    changed = true;
+                }
+                else if (stance == ChapterConsequenceStance.AwakenedThirdWay && !existingLesson.AwakenedViaThirdWay)
+                {
+                    existingLesson.AwakenedViaThirdWay = true;
+                    changed = true;
+                }
+            }
+
+            return changed;
+        }
+
+        private static ChapterConsequenceStance MapPhaseDilemmaIntToStance(int rawChoice)
+        {
+            switch (rawChoice)
+            {
+                case 1: return ChapterConsequenceStance.ShortcutAtCost;
+                case 2: return ChapterConsequenceStance.CompassionBrutalHorde;
+                case 3: return ChapterConsequenceStance.AwakenedThirdWay;
+                default: return ChapterConsequenceStance.None;
+            }
+        }
+
+        /// <summary>
         /// Motor único de sincronização cronológica da campanha no backend:
-        /// conecta Prólogo → Capítulo I (Khar-Dûn A/B/C) → Nave-Mãe → Capítulo II (Vael-Mora) →
-        /// Oficina do Anão → Capítulos III–X → Epílogo em sequência estrita e auto-repara saves
-        /// legados cujo <see cref="MainStoryChroniclesState.CurrentChapterIndex"/> havia travado em 0.
+        /// conecta Prólogo → Capítulos I–X → Epílogo em sequência estrita e auto-repara saves
+        /// legados cujo <see cref="MainStoryChroniclesState.CurrentChapterIndex"/> havia travado.
         /// </summary>
         public static bool SynchronizeChronologicalProgress(
             MainStoryChroniclesState mainStory,
@@ -1097,7 +1208,15 @@ namespace PlanetDiscover.Core.Story
             Chapter01TrilogyProgressState trilogy,
             KharDunCenarioCBossDilemmaState cenarioCDilemma = null,
             PlanetDiscover.Core.VaelMora.VaelMoraProgress vaelMora = null,
-            PlanetDiscover.Core.Quests.SideQuestProgressState sideQuests = null)
+            PlanetDiscover.Core.Quests.SideQuestProgressState sideQuests = null,
+            PlanetDiscover.Core.FerrumIX.FerrumIXProgress ferrumIX = null,
+            PlanetDiscover.Core.NoZero.NoZeroProgress noZero = null,
+            PlanetDiscover.Core.MiragemDeVidro.MiragemProgress miragem = null,
+            PlanetDiscover.Core.SelvaVyr.SelvaVyrProgress selvaVyr = null,
+            PlanetDiscover.Core.FendaDestrocos.FendaDestrocosProgress fenda = null,
+            PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoProgress eclipse = null,
+            PlanetDiscover.Core.MarDeNevoa.MarDeNevoaProgress marDeNevoa = null,
+            PlanetDiscover.Core.CoracaoAnu.CoracaoAnuProgress coracaoAnu = null)
         {
             if (mainStory == null) return false;
             EnsureStateLists(mainStory);
@@ -1111,19 +1230,48 @@ namespace PlanetDiscover.Core.Story
                     journeyChapter01Completed: journey != null && journey.Chapter01Completed);
             }
 
-            bool chapter06Done = (journey != null && journey.Chapter06Completed)
+            bool epilogueDone = (journey != null && journey.EpilogueCompleted)
+                || (coracaoAnu != null && coracaoAnu.EpilogueCompleted)
+                || mainStory.CompletedChapterIds.Contains("anu_11_epilogo");
+
+            bool chapter10Done = epilogueDone
+                || (journey != null && journey.Chapter10Completed)
+                || (coracaoAnu != null && (coracaoAnu.Chapter10Completed || coracaoAnu.ButterflyAwakened))
+                || mainStory.CompletedChapterIds.Contains("anu_10_coracao_anu");
+
+            bool chapter09Done = chapter10Done
+                || (journey != null && journey.Chapter09Completed)
+                || (marDeNevoa != null && (marDeNevoa.Chapter09Completed || marDeNevoa.LivingSextantClaimed))
+                || mainStory.CompletedChapterIds.Contains("anu_09_mar_nevoa");
+
+            bool chapter08Done = chapter09Done
+                || (journey != null && journey.Chapter08Completed)
+                || (eclipse != null && (eclipse.Chapter08Completed || eclipse.PolarityCrystalClaimed))
+                || mainStory.CompletedChapterIds.Contains("anu_08_eclipse_perpetuo");
+
+            bool chapter07Done = chapter08Done
+                || (journey != null && journey.Chapter07Completed)
+                || (fenda != null && (fenda.Chapter07Completed || fenda.EclipseMapClaimed))
+                || mainStory.CompletedChapterIds.Contains("anu_07_fenda_destrocos");
+
+            bool chapter06Done = chapter07Done
+                || (journey != null && journey.Chapter06Completed)
+                || (selvaVyr != null && (selvaVyr.Chapter06Completed || selvaVyr.CrystalClaimed))
                 || mainStory.CompletedChapterIds.Contains("anu_06_selva_vyr");
 
             bool chapter05Done = chapter06Done
                 || (journey != null && journey.Chapter05Completed)
+                || (miragem != null && (miragem.Chapter05Completed || miragem.CrystalClaimed))
                 || mainStory.CompletedChapterIds.Contains("anu_05_miragem_vidro");
 
             bool chapter04Done = chapter05Done
                 || (journey != null && journey.Chapter04Completed)
+                || (noZero != null && (noZero.Chapter04Completed || noZero.CrystalClaimed))
                 || mainStory.CompletedChapterIds.Contains("anu_04_no_zero");
 
             bool chapter03Done = chapter04Done
                 || (journey != null && journey.Chapter03Completed)
+                || (ferrumIX != null && (ferrumIX.Chapter03Completed || ferrumIX.KineticCrystalClaimed))
                 || mainStory.CompletedChapterIds.Contains("anu_03_ferrum_ix");
 
             bool vaelMoraDone = chapter03Done
@@ -1237,45 +1385,122 @@ namespace PlanetDiscover.Core.Story
                 changed |= RecordChapterCompletedSilently(mainStory, 2, sideQuests);
             }
 
-            // 6b. Avança Capítulos III–VI (Ferrum-IX → Nó-Zero → Miragem de Vidro → Selva de Vyr)
+            // 6b. Espelha progresso vivo & dilemas das Fases 3–10 (Ferrum-IX .. Coração de ANU)
+            if (ferrumIX != null)
+            {
+                if (ferrumIX.DanteRecruited && !mainStory.RecruitedLegendaryIds.Contains("engenheiro_balistico")) { mainStory.RecruitedLegendaryIds.Add("engenheiro_balistico"); changed = true; }
+                if (ferrumIX.PressureGridSolved && mainStory.CurrentChapterIndex == 3 && !mainStory.ChapterPuzzleSolved) { mainStory.ChapterPuzzleSolved = true; changed = true; }
+                if (ferrumIX.KargosDefeated && mainStory.CurrentChapterIndex == 3 && !mainStory.ChapterBossDefeated) { mainStory.ChapterBossDefeated = true; changed = true; }
+                if (ferrumIX.DilemmaChoice != PlanetDiscover.Core.FerrumIX.FerrumIXDilemmaChoice.None)
+                    changed |= RecordAnchorFateAndLesson(mainStory, 3, MapPhaseDilemmaIntToStance((int)ferrumIX.DilemmaChoice));
+            }
+            if (noZero != null)
+            {
+                if (noZero.RheaRecruited && !mainStory.RecruitedLegendaryIds.Contains("quebradora_sistemas")) { mainStory.RecruitedLegendaryIds.Add("quebradora_sistemas"); changed = true; }
+                if (noZero.SymphonySolved && mainStory.CurrentChapterIndex == 4 && !mainStory.ChapterPuzzleSolved) { mainStory.ChapterPuzzleSolved = true; changed = true; }
+                if (noZero.SentinelBossDefeated && mainStory.CurrentChapterIndex == 4 && !mainStory.ChapterBossDefeated) { mainStory.ChapterBossDefeated = true; changed = true; }
+                if (noZero.DilemmaChoice != PlanetDiscover.Core.NoZero.NoZeroDilemmaChoice.None)
+                    changed |= RecordAnchorFateAndLesson(mainStory, 4, MapPhaseDilemmaIntToStance((int)noZero.DilemmaChoice));
+            }
+            if (miragem != null)
+            {
+                if (miragem.LucienRecruited && !mainStory.RecruitedLegendaryIds.Contains("inquisidor_psionico")) { mainStory.RecruitedLegendaryIds.Add("inquisidor_psionico"); changed = true; }
+                if (miragem.ChessPuzzleSolved && mainStory.CurrentChapterIndex == 5 && !mainStory.ChapterPuzzleSolved) { mainStory.ChapterPuzzleSolved = true; changed = true; }
+                if (miragem.ParasiteBossDefeated && mainStory.CurrentChapterIndex == 5 && !mainStory.ChapterBossDefeated) { mainStory.ChapterBossDefeated = true; changed = true; }
+                if (miragem.DilemmaChoice != PlanetDiscover.Core.MiragemDeVidro.MiragemDilemmaChoice.None)
+                    changed |= RecordAnchorFateAndLesson(mainStory, 5, MapPhaseDilemmaIntToStance((int)miragem.DilemmaChoice));
+            }
+            if (selvaVyr != null)
+            {
+                if (selvaVyr.NyraRecruited && !mainStory.RecruitedLegendaryIds.Contains("hibrida_draconica")) { mainStory.RecruitedLegendaryIds.Add("hibrida_draconica"); changed = true; }
+                if (selvaVyr.CanopyBreathSolved && mainStory.CurrentChapterIndex == 6 && !mainStory.ChapterPuzzleSolved) { mainStory.ChapterPuzzleSolved = true; changed = true; }
+                if (selvaVyr.AlchemistBossDefeated && mainStory.CurrentChapterIndex == 6 && !mainStory.ChapterBossDefeated) { mainStory.ChapterBossDefeated = true; changed = true; }
+                if (selvaVyr.DilemmaChoice != PlanetDiscover.Core.SelvaVyr.SelvaVyrDilemmaChoice.None)
+                    changed |= RecordAnchorFateAndLesson(mainStory, 6, MapPhaseDilemmaIntToStance((int)selvaVyr.DilemmaChoice));
+            }
+            if (fenda != null)
+            {
+                if (fenda.KieranRecruited && !mainStory.RecruitedLegendaryIds.Contains("mercenario_dimensional")) { mainStory.RecruitedLegendaryIds.Add("mercenario_dimensional"); changed = true; }
+                if (fenda.RealityAnchorsSolved && mainStory.CurrentChapterIndex == 7 && !mainStory.ChapterPuzzleSolved) { mainStory.ChapterPuzzleSolved = true; changed = true; }
+                if (fenda.CommanderBossDefeated && mainStory.CurrentChapterIndex == 7 && !mainStory.ChapterBossDefeated) { mainStory.ChapterBossDefeated = true; changed = true; }
+                if (fenda.DilemmaChoice != PlanetDiscover.Core.FendaDestrocos.FendaDestrocosDilemmaChoice.None)
+                    changed |= RecordAnchorFateAndLesson(mainStory, 7, MapPhaseDilemmaIntToStance((int)fenda.DilemmaChoice));
+            }
+            if (eclipse != null)
+            {
+                if (eclipse.TwinsRecruited && !mainStory.RecruitedLegendaryIds.Contains("gemeos_anomalia")) { mainStory.RecruitedLegendaryIds.Add("gemeos_anomalia"); changed = true; }
+                if (eclipse.BalanceEnigmaSolved && mainStory.CurrentChapterIndex == 8 && !mainStory.ChapterPuzzleSolved) { mainStory.ChapterPuzzleSolved = true; changed = true; }
+                if (eclipse.VanguardBossDefeated && mainStory.CurrentChapterIndex == 8 && !mainStory.ChapterBossDefeated) { mainStory.ChapterBossDefeated = true; changed = true; }
+                if (eclipse.DilemmaChoice != PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoDilemmaChoice.None)
+                    changed |= RecordAnchorFateAndLesson(mainStory, 8, MapPhaseDilemmaIntToStance((int)eclipse.DilemmaChoice));
+            }
+            if (marDeNevoa != null)
+            {
+                if (marDeNevoa.DarianRecruited && !mainStory.RecruitedLegendaryIds.Contains("corsario_estelar")) { mainStory.RecruitedLegendaryIds.Add("corsario_estelar"); changed = true; }
+                if (marDeNevoa.GravitySextantSolved && mainStory.CurrentChapterIndex == 9 && !mainStory.ChapterPuzzleSolved) { mainStory.ChapterPuzzleSolved = true; changed = true; }
+                if (marDeNevoa.DreadnoughtBossDefeated && mainStory.CurrentChapterIndex == 9 && !mainStory.ChapterBossDefeated) { mainStory.ChapterBossDefeated = true; changed = true; }
+                if (marDeNevoa.DilemmaChoice != PlanetDiscover.Core.MarDeNevoa.MarDeNevoaDilemmaChoice.None)
+                    changed |= RecordAnchorFateAndLesson(mainStory, 9, MapPhaseDilemmaIntToStance((int)marDeNevoa.DilemmaChoice));
+            }
+            if (coracaoAnu != null)
+            {
+                if (coracaoAnu.ThreeVisionsSolved && mainStory.CurrentChapterIndex == 10 && !mainStory.ChapterPuzzleSolved) { mainStory.ChapterPuzzleSolved = true; changed = true; }
+                if (coracaoAnu.MalakorDefeated && mainStory.CurrentChapterIndex == 10 && !mainStory.ChapterBossDefeated) { mainStory.ChapterBossDefeated = true; changed = true; }
+                if (!string.IsNullOrEmpty(coracaoAnu.EpilogueMonumentId) && string.IsNullOrEmpty(mainStory.EpilogueMonumentId))
+                {
+                    mainStory.EpilogueMonumentId = coracaoAnu.EpilogueMonumentId;
+                    changed = true;
+                }
+                if (coracaoAnu.DilemmaChoice != PlanetDiscover.Core.CoracaoAnu.CoracaoAnuDilemmaChoice.None)
+                    changed |= RecordAnchorFateAndLesson(mainStory, 10, MapPhaseDilemmaIntToStance((int)coracaoAnu.DilemmaChoice));
+            }
+
+            // 6c. Avança Capítulos III–XI (Ferrum-IX .. Epílogo Porto Livre)
             if (chapter03Done)
             {
-                if (journey != null)
-                {
-                    journey.Chapter03Completed = true;
-                    journey.MotherShipUnlocked = true;
-                }
+                if (journey != null) { journey.Chapter03Completed = true; journey.MotherShipUnlocked = true; }
                 changed |= RecordChapterCompletedSilently(mainStory, 3, sideQuests);
             }
-
             if (chapter04Done)
             {
-                if (journey != null)
-                {
-                    journey.Chapter04Completed = true;
-                    journey.MotherShipUnlocked = true;
-                }
+                if (journey != null) { journey.Chapter04Completed = true; journey.MotherShipUnlocked = true; }
                 changed |= RecordChapterCompletedSilently(mainStory, 4, sideQuests);
             }
-
             if (chapter05Done)
             {
-                if (journey != null)
-                {
-                    journey.Chapter05Completed = true;
-                    journey.MotherShipUnlocked = true;
-                }
+                if (journey != null) { journey.Chapter05Completed = true; journey.MotherShipUnlocked = true; }
                 changed |= RecordChapterCompletedSilently(mainStory, 5, sideQuests);
             }
-
             if (chapter06Done)
             {
-                if (journey != null)
-                {
-                    journey.Chapter06Completed = true;
-                    journey.MotherShipUnlocked = true;
-                }
+                if (journey != null) { journey.Chapter06Completed = true; journey.MotherShipUnlocked = true; }
                 changed |= RecordChapterCompletedSilently(mainStory, 6, sideQuests);
+            }
+            if (chapter07Done)
+            {
+                if (journey != null) { journey.Chapter07Completed = true; journey.MotherShipUnlocked = true; }
+                changed |= RecordChapterCompletedSilently(mainStory, 7, sideQuests);
+            }
+            if (chapter08Done)
+            {
+                if (journey != null) { journey.Chapter08Completed = true; journey.MotherShipUnlocked = true; }
+                changed |= RecordChapterCompletedSilently(mainStory, 8, sideQuests);
+            }
+            if (chapter09Done)
+            {
+                if (journey != null) { journey.Chapter09Completed = true; journey.MotherShipUnlocked = true; }
+                changed |= RecordChapterCompletedSilently(mainStory, 9, sideQuests);
+            }
+            if (chapter10Done)
+            {
+                if (journey != null) { journey.Chapter10Completed = true; journey.MotherShipUnlocked = true; }
+                changed |= RecordChapterCompletedSilently(mainStory, 10, sideQuests);
+            }
+            if (epilogueDone)
+            {
+                if (journey != null) { journey.EpilogueCompleted = true; journey.MotherShipUnlocked = true; }
+                changed |= RecordChapterCompletedSilently(mainStory, 11, sideQuests);
+                if (!mainStory.ChroniclesCompleted) { mainStory.ChroniclesCompleted = true; changed = true; }
             }
 
             // 7. Garante que CurrentChapterIndex nunca aponte para capítulo já concluído (Cap. III..Epílogo)

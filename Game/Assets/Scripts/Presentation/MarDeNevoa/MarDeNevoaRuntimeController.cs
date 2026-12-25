@@ -1,0 +1,901 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.MarDeNevoa;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.MarDeNevoa
+{
+    /// <summary>
+    /// Controlador Runtime da <b>9a Fase — Capitulo IX: Mar de Nevoa Omega</b> (<c>Scene_MarDeNevoa.unity</c>):
+    /// - Zonas 09a-09d com zonas periodicas de raio/EMP na tempestade ionica;
+    /// - Enigma do Sextante da Mare Gravitacional (<see cref="MarDeNevoaSextantEnigma"/>);
+    /// - Recrutamento de <b>Darian Locke</b> (<c>corsario_estelar</c>, <c>wpn_leg_corsario</c>);
+    /// - Dilema dos 180 Refugiados (Atalho / Horda Brutal real / Terceira Via);
+    /// - Chefe <c>nevoa_imperial_dreadnought_captain</c> + Reliquia <c>relic_sextante_vivo</c>;
+    /// - Ao retornar a Nave-Mae apos concluir, seta <c>PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act10Id</c>.
+    /// </summary>
+    public sealed partial class MarDeNevoaRuntimeController : MonoBehaviour
+    {
+        public Camera MainCamera;
+        public float HeroMoveSpeed = 6.8f;
+        public float OrbitYawDegrees = 0f;
+        public float OrbitPitchDegrees = 20f;
+        public float OrbitDistanceMeters = 10.6f;
+
+        public MarDeNevoaZoneId CurrentZone { get; private set; } = MarDeNevoaZoneId.Zone09a_ProaMareSemMapa;
+        public Transform HeroTransform => _heroActor;
+        public Transform DarianTransform => _darianFollowActor;
+        public MarDeNevoaProgress Progress => _progress;
+        public MarDeNevoaBuiltWorld BuiltWorld => _world;
+
+        private GameSession _session;
+        private CombatUnitState _heroUnit;
+        private MarDeNevoaProgress _progress;
+        private MarDeNevoaBuiltWorld _world;
+        private readonly MarDeNevoaSextantEnigma _sextantEnigma = new MarDeNevoaSextantEnigma();
+
+        private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
+        private Transform _heroActor;
+        private float _floorY;
+        private float _jumpVelY;
+        private bool _grounded = true;
+        private bool _orbitDragging;
+        private Vector2 _lastPointer;
+
+        private bool _hasMoveTarget;
+        private Vector3 _moveTargetPos;
+
+        private Transform _darianFollowActor;
+        private float _darianCooldown;
+
+        private MarDeNevoaInteractableStation _nearestStation;
+        private HabitatLoreShrineStation _nearestShrine;
+        private WorldLootDrop3D _nearestLootDrop;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private bool _narrativeModalOpen;
+        private PartyDialogueBoxPanel _unifiedDialogueModal;
+        private Text _zoneBannerText;
+        private GameObject _toastRootGo;
+        private Text _toastText;
+        private float _toastTimer;
+        private float _empHazardTick;
+        private bool _isRewindingDeath;
+
+        private Canvas _hudCanvas;
+        private Font _hudFont;
+        private SaveSlotsModalPanel _saveSlotsModal;
+
+        private bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+
+        private bool IsUiBlockingMovement =>
+            _narrativeModalOpen
+            || _isRewindingDeath
+            || IsGameplayUiBlockingWorld()
+            || (_saveSlotsModal != null && _saveSlotsModal.IsOpen)
+            || UIInputBlocker.IsModalOpen;
+
+        private void Awake()
+        {
+            HeroMoveSpeed = TerraNovaLocomotionRules.UnifiedHeroMoveSpeedMetersPerSec;
+            if (MainCamera == null) MainCamera = Camera.main;
+            if (MainCamera == null)
+            {
+                var camGo = new GameObject("Main Camera");
+                camGo.tag = "MainCamera";
+                MainCamera = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+            MainCamera.farClipPlane = Mathf.Max(PlanetDiscover.Core.World.EndlessHorizonVistaRules.MinFarClipMeters, 3600f);
+            MainCamera.clearFlags = CameraClearFlags.Skybox;
+            MainCamera.backgroundColor = new Color(0.05f, 0.12f, 0.18f, 1f);
+        }
+
+        private void Start() => InitializeRuntime();
+
+        public void InitializeRuntime(GameSession injectedSession = null)
+        {
+            if (_world != null) return;
+
+            _session = injectedSession ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession(9090);
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+
+            _progress = MarDeNevoaProgress.FromSaveString(_session.MarDeNevoaProgressSerialized);
+            SyncEnigmaFromProgress();
+
+            _session.CurrentSaveSceneName = MarDeNevoaIds.SceneName;
+            _session.CurrentSaveLocationLabel = "Mar de Nevoa Omega — 09a Proa";
+            _session.NotifyWorldPlanetVisited(MarDeNevoaIds.SpaceAnchorPlanetId);
+
+            if (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+            {
+                _heroUnit = _session.PlayerSquad[0];
+                KharDunWorldCombatController.ApplyCurveTo(_heroUnit);
+                if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
+            }
+
+            _world = new MarDeNevoaWorldBuilder().Build(transform);
+            SpawnHeroAtStartOrSavedPose();
+            SpawnAllMarDeNevoaEnemies();
+            ApplySavedWorldVisualState();
+
+            _world.HabitatDirector?.Initialize(
+                _session,
+                MarDeNevoaIds.SectorId,
+                MarDeNevoaWorldData.GetPlanetaryHabitats(),
+                MarDeNevoaWorldData.GetLoreShrines(),
+                () => _heroActor != null ? _heroActor.position : Vector3.zero,
+                (msg, sec) => ShowToast(msg, sec),
+                IsEnglish,
+                _world.ShrinesHost,
+                (x, z) => MarDeNevoaWorldData.SampleWalkableFloorY(x, z, out _));
+
+            BuildOverlayHud();
+            EnsureUnifiedMarDeNevoaHudAndSystems();
+
+            _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
+            InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "MarDeNevoa");
+
+            if (!_progress.IntroSeen && Application.isPlaying)
+            {
+                _progress.IntroSeen = true;
+                PersistProgress();
+                ShowToast(IsEnglish
+                    ? "✦ Omega Mist Sea (Ch. IX)! Speak with Darian Locke [F] on the bow deck."
+                    : "✦ Mar de Nevoa Omega (Cap. IX)! Fale com Darian Locke [F] na proa da fragata.", 4.6f);
+            }
+        }
+
+        private void SyncEnigmaFromProgress()
+        {
+            if (_progress == null) return;
+            if (_progress.CurrentAlphaAligned) _sextantEnigma.AlignCurrent(0);
+            if (_progress.CurrentBetaAligned) _sextantEnigma.AlignCurrent(1);
+            if (_progress.CurrentGammaAligned) _sextantEnigma.AlignCurrent(2);
+            if (_progress.ConvoyMaskedByEclipse) _sextantEnigma.TryActivateEclipseMask(out _);
+        }
+
+        private void SyncLiveHeroPoseToSession(GameSession targetSession)
+        {
+            if (targetSession == null || _heroActor == null) return;
+            targetSession.UpdateLiveHeroPose(_heroActor.position.x, _heroActor.position.z, _heroActor.eulerAngles.y, MarDeNevoaIds.SceneName);
+            targetSession.CurrentSaveLocationLabel = $"Mar de Nevoa · {MarDeNevoaWorldData.GetZoneDisplayName(CurrentZone)}";
+            if (_progress != null) targetSession.SaveMarDeNevoaProgress(_progress.ToSaveString());
+        }
+
+        private void OnDestroy()
+        {
+            _smartOccluderFader.RestoreAll();
+            _combatService?.Dispose();
+            CleanupUnifiedMarDeNevoaHudSubscriptions();
+            if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
+                _session.LiveWorldPoseSync = null;
+        }
+
+        private void Update()
+        {
+            if (_world == null || _heroActor == null) return;
+            float dt = Mathf.Min(0.05f, Time.deltaTime);
+
+            TickIonicStormHazards(dt);
+            TickToast(dt);
+            PollGlobalShortcutsInMarDeNevoa();
+
+            if (!IsUiBlockingMovement)
+            {
+                TickCameraOrbitInput();
+                TickHeroLocomotion(dt);
+                TickDarianCompanion(dt);
+                TickCombatAndEnemies(dt);
+                TickInteractionProximity(dt);
+            }
+            else
+            {
+                _worldPrompt.Hide(dt);
+                var kb = Keyboard.current;
+                if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
+                    CloseNarrativeModal();
+            }
+
+            UpdateCameraTransform();
+            UpdateZoneBanner();
+        }
+
+        private void SpawnHeroAtStartOrSavedPose()
+        {
+            float sx = MarDeNevoaWorldData.DefaultSpawnX;
+            float sz = MarDeNevoaWorldData.DefaultSpawnZ;
+            float syaw = 0f;
+
+            if (_session != null && _session.ConsumePendingRestoreExactSavedPose())
+            {
+                if (string.Equals(_session.CurrentSaveSceneName, MarDeNevoaIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    MarDeNevoaWorldData.SampleWalkableFloorY(_session.HeroWorldX, _session.HeroWorldZ, out bool ok);
+                    if (ok) { sx = _session.HeroWorldX; sz = _session.HeroWorldZ; syaw = _session.HeroYawDegrees; }
+                }
+            }
+
+            _floorY = MarDeNevoaWorldData.SampleWalkableFloorY(sx, sz, out _);
+            Vector3 spawnPos = new Vector3(sx, _floorY, sz);
+            _heroRig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(null, spawnPos, syaw, _session, null, true, true);
+            if (_heroRig != null && _heroRig.Transform != null)
+            {
+                _heroActor = _heroRig.Transform;
+                _heroActor.name = "Hero_MarDeNevoa";
+                _heroActor.position = new Vector3(sx, _floorY + _heroRig.FootOffsetY, sz);
+                _heroActor.rotation = Quaternion.Euler(0f, syaw, 0f);
+                if (_heroUnit != null) HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, _heroUnit, _session?.Avatar);
+            }
+            else
+            {
+                var fb = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Capsule);
+                fb.name = "Hero_MarDeNevoa";
+                fb.transform.position = spawnPos + Vector3.up;
+                _heroActor = fb.transform;
+            }
+        }
+
+        private void ApplySavedWorldVisualState()
+        {
+            if (_world == null || _progress == null) return;
+            UpdateSextantBeacon(MarDeNevoaInteractKind.SextantCurrentAlpha, _progress.CurrentAlphaAligned);
+            UpdateSextantBeacon(MarDeNevoaInteractKind.SextantCurrentBeta, _progress.CurrentBetaAligned);
+            UpdateSextantBeacon(MarDeNevoaInteractKind.SextantCurrentGamma, _progress.CurrentGammaAligned);
+            UpdateSextantBeacon(MarDeNevoaInteractKind.EclipseMaskConsole, _progress.ConvoyMaskedByEclipse);
+
+            if (_world.EclipseShieldDome != null)
+                _world.EclipseShieldDome.SetActive(_progress.ConvoyMaskedByEclipse);
+
+            foreach (var cp in _world.Checkpoints)
+                if (cp.Value != null) cp.Value.SetActivated(_progress.ActivatedCheckpoints.Contains(cp.Key), instant: true);
+
+            foreach (var ch in _world.ChestRoots)
+                if (ch.Value != null && _progress.OpenedChests.Contains(ch.Key)) ch.Value.SetActive(false);
+
+            if (_world.LivingSextantAltarRoot != null)
+                _world.LivingSextantAltarRoot.SetActive(_progress.DreadnoughtBossDefeated && !_progress.LivingSextantClaimed);
+
+            if (_progress.DarianRecruited) ActivateDarianInField();
+        }
+
+        private void UpdateSextantBeacon(MarDeNevoaInteractKind kind, bool active)
+        {
+            if (_world == null || !_world.SextantBeacons.TryGetValue(kind, out var mr) || mr == null || mr.sharedMaterial == null) return;
+            Color col = active ? new Color(1.00f, 0.86f, 0.28f) : new Color(0.28f, 0.76f, 1.00f);
+            if (mr.sharedMaterial.HasProperty("_BaseColor")) mr.sharedMaterial.SetColor("_BaseColor", col);
+            if (mr.sharedMaterial.HasProperty("_EmissionColor"))
+            {
+                mr.sharedMaterial.EnableKeyword("_EMISSION");
+                mr.sharedMaterial.SetColor("_EmissionColor", col * 2.8f);
+            }
+        }
+
+        private void ActivateDarianInField()
+        {
+            if (_world?.DarianNpcRoot != null) _world.DarianNpcRoot.SetActive(false);
+            if (_darianFollowActor != null) return;
+            var prefab = Resources.Load<GameObject>("Models/Characters/Legendaries/Legendary_09_DarianLocke");
+            if (prefab == null) return;
+            var go = Instantiate(prefab);
+            go.name = "Companion_DarianLocke";
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            go.transform.position = _heroActor != null ? _heroActor.position + new Vector3(2.4f, 0f, -1.8f) : Vector3.zero;
+            _darianFollowActor = go.transform;
+        }
+
+        private void TickIonicStormHazards(float dt)
+        {
+            if (_world == null) return;
+            float t = Time.time;
+            for (int i = 0; i < _world.StormZones.Count; i++)
+            {
+                var sv = _world.StormZones[i];
+                int state = sv.Zone.EvaluateState(t);
+                if (state == 0)
+                {
+                    if (sv.BoltColumn != null) sv.BoltColumn.SetActive(false);
+                    if (sv.StrikeLight != null) sv.StrikeLight.intensity = 0f;
+                    sv.RingMaterial.SetColor("_BaseColor", new Color(0.16f, 0.44f, 0.66f, 0.5f));
+                    sv.RingMaterial.SetColor("_EmissionColor", new Color(0.10f, 0.36f, 0.56f) * 0.6f);
+                }
+                else if (state == 1)
+                {
+                    if (sv.BoltColumn != null) sv.BoltColumn.SetActive(false);
+                    float pulse = 0.7f + 0.3f * Mathf.Sin(t * 16f);
+                    if (sv.StrikeLight != null) sv.StrikeLight.intensity = 1.6f * pulse;
+                    sv.RingMaterial.SetColor("_BaseColor", new Color(0.32f, 0.88f, 1.00f, 0.85f));
+                    sv.RingMaterial.SetColor("_EmissionColor", new Color(0.28f, 0.86f, 1.00f) * (2.2f * pulse));
+                }
+                else
+                {
+                    if (sv.BoltColumn != null) sv.BoltColumn.SetActive(true);
+                    if (sv.StrikeLight != null) sv.StrikeLight.intensity = 8.5f;
+                    sv.RingMaterial.SetColor("_BaseColor", new Color(0.92f, 0.98f, 1.00f, 1f));
+                    sv.RingMaterial.SetColor("_EmissionColor", new Color(0.68f, 0.94f, 1.00f) * 5.0f);
+                }
+            }
+
+            if (_heroActor == null || IsUiBlockingMovement) return;
+            _empHazardTick -= dt;
+            if (_empHazardTick <= 0f)
+            {
+                if (MarDeNevoaWorldData.IsPointInActiveIonicStrike(_heroActor.position.x, _heroActor.position.z, t, out _))
+                {
+                    _empHazardTick = 0.95f;
+                    int empDmg = Mathf.Max(35, _heroUnit != null ? _heroUnit.MaxHp / 14 : 60);
+                    ApplyDamageToHero(empDmg, "RAIO IONICO EMP", DamagePopupKind.Lightning);
+                }
+            }
+        }
+
+        private void TickCameraOrbitInput()
+        {
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+            var kb = Keyboard.current;
+            bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
+            if (mouse.rightButton.isPressed || (ctrl && (_orbitDragging || !UIInputBlocker.IsPointerOverUi())))
+            {
+                Vector2 pos = mouse.position.ReadValue();
+                if (_orbitDragging)
+                {
+                    Vector2 delta = pos - _lastPointer;
+                    OrbitYawDegrees += delta.x * 0.24f;
+                    OrbitPitchDegrees = Mathf.Clamp(OrbitPitchDegrees - delta.y * 0.18f, 8f, 62f);
+                }
+                _orbitDragging = true;
+                _lastPointer = pos;
+            }
+            else _orbitDragging = false;
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(scroll) > 0.01f)
+                OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.012f, 5.5f, 20f);
+        }
+
+        private void TickHeroLocomotion(float dt)
+        {
+            var kb = Keyboard.current;
+            Vector2 move = Vector2.zero;
+            if (kb != null)
+            {
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
+            }
+            bool sprint = DesktopInputRouter.IsSprintHeld();
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsPointerOverUi())
+                HandleWorldLeftClick(mouse.position.ReadValue());
+
+            Vector3 wish = Vector3.zero;
+            if (move.sqrMagnitude > 0.01f)
+            {
+                _hasMoveTarget = false;
+                wish = (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized;
+            }
+            else if (_hasMoveTarget)
+            {
+                Vector3 to = _moveTargetPos - _heroActor.position; to.y = 0f;
+                if (to.magnitude > 0.9f) wish = to.normalized;
+                else _hasMoveTarget = false;
+            }
+
+            float habSpeed = _world?.HabitatDirector != null ? _world.HabitatDirector.CurrentMoveSpeedMultiplier : 1f;
+            float speed = HeroMoveSpeed * habSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f);
+            Vector3 cur = _heroActor.position;
+            if (wish.sqrMagnitude > 0.001f)
+            {
+                Vector3 next = cur + wish * (speed * dt);
+                float nextY = MarDeNevoaWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
+                if (ok && Mathf.Abs(nextY - _floorY) <= 2.8f) { cur.x = next.x; cur.z = next.z; _floorY = nextY; }
+                else
+                {
+                    float yX = MarDeNevoaWorldData.SampleWalkableFloorY(next.x, cur.z, out bool okX);
+                    if (okX && Mathf.Abs(yX - _floorY) <= 2.8f) { cur.x = next.x; _floorY = yX; }
+                    float yZ = MarDeNevoaWorldData.SampleWalkableFloorY(cur.x, next.z, out bool okZ);
+                    if (okZ && Mathf.Abs(yZ - _floorY) <= 2.8f) { cur.z = next.z; _floorY = yZ; }
+                }
+                _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(wish, Vector3.up), 1f - Mathf.Exp(-12f * dt));
+            }
+
+            if (_grounded && kb != null && (kb.qKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame))
+            {
+                _jumpVelY = 6.8f; _grounded = false;
+            }
+            if (!_grounded)
+            {
+                _jumpVelY -= 19.5f * dt;
+                cur.y += _jumpVelY * dt;
+                float g = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+                if (cur.y <= g) { cur.y = g; _jumpVelY = 0f; _grounded = true; }
+            }
+            else cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+
+            _heroActor.position = cur;
+            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+            animCtrl?.SetExplorationLocomotion(wish.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f, sprint, _floorY, dt);
+        }
+
+        private void TickDarianCompanion(float dt)
+        {
+            if (_darianFollowActor == null || _heroActor == null) return;
+            Vector3 desired = _heroActor.position - _heroActor.forward * 2.5f + _heroActor.right * 2.0f;
+            float gy = MarDeNevoaWorldData.SampleWalkableFloorY(desired.x, desired.z, out bool ok);
+            desired.y = ok ? gy : _floorY;
+            Vector3 d = desired - _darianFollowActor.position; d.y = 0f;
+            if (d.magnitude > 1.4f)
+            {
+                Vector3 next = _darianFollowActor.position + d.normalized * Mathf.Min(d.magnitude, HeroMoveSpeed * 1.18f * dt);
+                float ny = MarDeNevoaWorldData.SampleWalkableFloorY(next.x, next.z, out bool okS);
+                if (okS) _darianFollowActor.position = new Vector3(next.x, ny, next.z);
+                _darianFollowActor.rotation = Quaternion.Slerp(_darianFollowActor.rotation, Quaternion.LookRotation(d.normalized, Vector3.up), 10f * dt);
+            }
+
+            _darianCooldown -= dt;
+            if (_darianCooldown <= 0f && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            {
+                if (Vector3.Distance(_darianFollowActor.position, _selectedEnemy.Root.position) <= 22f)
+                {
+                    _darianCooldown = 2.8f;
+                    int dmg = Mathf.Max(100, (_heroUnit != null ? _heroUnit.EffectiveAtk : 260) * 65 / 100);
+                    DealDamageToEnemy(_selectedEnemy, dmg, false, "DARIAN · DISPARO CORSARIO", ElementType.Lightning);
+                }
+            }
+        }
+
+        private void TickInteractionProximity(float dt)
+        {
+            _nearestStation = null;
+            _nearestShrine = null;
+            _nearestLootDrop = null;
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null && _heroActor != null)
+                _nearestLootDrop = lootMgr.FindNearestCollectible(_heroActor.position, 4.2f);
+
+            float best = float.MaxValue;
+            if (_nearestLootDrop == null && _world != null && _heroActor != null)
+            {
+                for (int i = 0; i < _world.Interactables.Count; i++)
+                {
+                    var st = _world.Interactables[i];
+                    if (st == null || !st.gameObject.activeInHierarchy) continue;
+                    float d = Vector3.Distance(_heroActor.position, st.transform.position);
+                    if (d <= st.SearchRadiusMeters && d < best) { best = d; _nearestStation = st; }
+                }
+                if (_nearestStation == null && _world.HabitatDirector != null)
+                    _nearestShrine = _world.HabitatDirector.FindNearestShrine(_heroActor.position, 5.2f);
+            }
+
+            if (_nearestLootDrop != null)
+                _worldPrompt.Tick(MainCamera, _nearestLootDrop.transform.position + Vector3.up * 1.15f,
+                    WorldInteractPromptView.CurrentInteractText(_nearestLootDrop.BuildPromptText(GameSettingsManager.CurrentLanguage), false), true, dt);
+            else if (_nearestStation != null)
+                _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset,
+                    WorldInteractPromptView.CurrentInteractText(IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt, false), true, dt);
+            else if (_nearestShrine != null)
+                _worldPrompt.Tick(MainCamera, _nearestShrine.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset,
+                    WorldInteractPromptView.CurrentInteractText(_nearestShrine.GetTitle(IsEnglish), false), true, dt);
+            else
+                _worldPrompt.Hide(dt);
+
+            var kb = Keyboard.current;
+            if (kb != null && kb.fKey.wasPressedThisFrame) ExecuteCurrentInteract();
+        }
+
+        private void ExecuteCurrentInteract()
+        {
+            if (_nearestLootDrop != null)
+            {
+                var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+                if (lootMgr != null && _session != null)
+                {
+                    lootMgr.TryCollect(_nearestLootDrop, _session, _heroActor, msg => ShowToast(msg, 3.0f));
+                    _unifiedCompactHud?.Refresh(_session);
+                }
+                return;
+            }
+            if (_nearestStation != null) HandleStation(_nearestStation);
+            else if (_nearestShrine != null) _world?.HabitatDirector?.TryReadShrine(_nearestShrine, out _);
+        }
+
+        private void HandleStation(MarDeNevoaInteractableStation st)
+        {
+            switch (st.InteractKind)
+            {
+                case MarDeNevoaInteractKind.Checkpoint:
+                    ActivateCheckpoint(st.InteractRefId, IsEnglish ? st.DisplayNameEn : st.DisplayNamePt, true);
+                    break;
+                case MarDeNevoaInteractKind.DarianCompanion:
+                    OpenDarianModal();
+                    break;
+                case MarDeNevoaInteractKind.SextantCurrentAlpha:
+                    AlignSextantCurrent(0, st.InteractKind, "Corrente Ionica Norte (Alfa)");
+                    break;
+                case MarDeNevoaInteractKind.SextantCurrentBeta:
+                    AlignSextantCurrent(1, st.InteractKind, "Corrente Ionica Sul (Beta)");
+                    break;
+                case MarDeNevoaInteractKind.SextantCurrentGamma:
+                    AlignSextantCurrent(2, st.InteractKind, "Corrente Ionica Zenite (Gama)");
+                    break;
+                case MarDeNevoaInteractKind.EclipseMaskConsole:
+                    ActivateEclipseMask();
+                    break;
+                case MarDeNevoaInteractKind.ConvoyDilemma:
+                    OpenConvoyDilemmaModal();
+                    break;
+                case MarDeNevoaInteractKind.TreasureChest:
+                case MarDeNevoaInteractKind.SuperChest:
+                    OpenChest(st.InteractRefId, st.InteractKind == MarDeNevoaInteractKind.SuperChest);
+                    break;
+                case MarDeNevoaInteractKind.LivingSextantAltar:
+                    ClaimLivingSextant();
+                    break;
+                case MarDeNevoaInteractKind.MothershipExtractionPad:
+                    ReturnToMotherShipFromMarDeNevoa();
+                    break;
+            }
+        }
+
+        private void OpenDarianModal()
+        {
+            bool en = IsEnglish;
+            var btns = new List<(string, Action)>();
+            if (!_progress.DarianRecruited)
+            {
+                btns.Add((en ? "✦ Recruit Darian Locke (Star Corsair · 9/9)" : "✦ Recrutar Darian Locke (Corsario Estelar · 9/9)", () =>
+                {
+                    _progress.DarianRecruited = true;
+                    _session?.EnsureDarianLockeInPlayerSquad();
+                    ActivateDarianInField();
+                    PersistProgress();
+                    CloseNarrativeModal();
+                    ShowToast(en
+                        ? "✦ Darian Locke joined your squad (corsario_estelar · wpn_leg_corsario)!"
+                        : "✦ Darian Locke juntou-se ao esquadrao (corsario_estelar · wpn_leg_corsario)!", 4.5f);
+                }));
+            }
+            else
+            {
+                btns.Add((en ? "Steady on course!" : "Seguir rumo na tempestade!", CloseNarrativeModal));
+            }
+            OpenNarrativeModal(MarDeNevoaDialogueCatalog.GetDarianIntroTitle(en), MarDeNevoaDialogueCatalog.GetDarianIntroBody(en), btns);
+        }
+
+        private void AlignSextantCurrent(int idx, MarDeNevoaInteractKind kind, string labelPt)
+        {
+            _sextantEnigma.AlignCurrent(idx);
+            _sextantEnigma.ApplyToProgress(_progress);
+            UpdateSextantBeacon(kind, true);
+            PersistProgress();
+            ShowToast($"✦ {labelPt} alinhada ao Sextante Vivo!", 3.6f);
+        }
+
+        private void ActivateEclipseMask()
+        {
+            if (!_sextantEnigma.TryActivateEclipseMask(out string feedback))
+            {
+                ShowToast(feedback, 4.0f);
+                return;
+            }
+            _sextantEnigma.ApplyToProgress(_progress);
+            UpdateSextantBeacon(MarDeNevoaInteractKind.EclipseMaskConsole, true);
+            if (_world?.EclipseShieldDome != null) _world.EclipseShieldDome.SetActive(true);
+            PersistProgress();
+            ShowToast("✦ " + feedback, 4.8f);
+        }
+
+        private void OpenConvoyDilemmaModal()
+        {
+            bool en = IsEnglish;
+            _progress.FreightersContacted = true;
+            var btns = new List<(string, Action)>();
+            if (_progress.DilemmaChoice == MarDeNevoaDilemmaChoice.None)
+            {
+                if (_progress.CanChooseThirdWay)
+                {
+                    btns.Add((en
+                        ? "✦ [THIRD WAY] Gravity Sextant (1.6x tactical · Saves 180 Refugees)"
+                        : "✦ [TERCEIRA VIA] Sextante da Mare (1.6x tatico · Salva os 180 Refugiados)",
+                        () => ResolveConvoyDilemma(MarDeNevoaDilemmaChoice.ThirdWayGravitySextant)));
+                }
+                btns.Add((en
+                    ? "[COMPASSION] Full Tide Trial (Brutal Horde 9x + Enraged Boss · +240 Dust · Saves 180)"
+                    : "[COMPAIXAO] Provacao da Mare Inteira (Horda 9x + Chefe em Furia · +240 Po · Salva 180)",
+                    () => ResolveConvoyDilemma(MarDeNevoaDilemmaChoice.CompassionFullTide)));
+                btns.Add((en
+                    ? "[SHORTCUT] Calm Rift (+900 SOB · Sacrifices 180 Refugees)"
+                    : "[ATALHO] Fenda Calma (+900 SOB · Sacrifica os 180 Refugiados)",
+                    () => ResolveConvoyDilemma(MarDeNevoaDilemmaChoice.ShortcutCalmRift)));
+            }
+            else
+            {
+                btns.Add((en ? "Confront the Dreadnought Captain" : "Enfrentar o Capitao do Encouracado", CloseNarrativeModal));
+            }
+            OpenNarrativeModal(MarDeNevoaDialogueCatalog.GetConvoyDilemmaTitle(en), MarDeNevoaDialogueCatalog.GetConvoyDilemmaBody(_progress, en), btns);
+        }
+
+        private void ResolveConvoyDilemma(MarDeNevoaDilemmaChoice choice)
+        {
+            _progress.DilemmaChoice = choice;
+            ChapterConsequenceStance stance;
+            if (choice == MarDeNevoaDilemmaChoice.ShortcutCalmRift)
+            {
+                stance = ChapterConsequenceStance.ShortcutAtCost;
+                if (_session?.Inventory != null) _session.Inventory.Gold += 900;
+            }
+            else if (choice == MarDeNevoaDilemmaChoice.CompassionFullTide)
+            {
+                stance = ChapterConsequenceStance.CompassionBrutalHorde;
+                if (_session != null) _session.CrystalDust += 240;
+            }
+            else
+            {
+                stance = ChapterConsequenceStance.AwakenedThirdWay;
+                if (_session != null) _session.CrystalDust += 200;
+            }
+
+            if (_session?.MainStory != null)
+                MainStoryChroniclesCatalog.RecordAnchorFateAndLesson(_session.MainStory, 9, stance);
+
+            ApplyDilemmaStateToBossAndHorde();
+            PersistProgress();
+            CloseNarrativeModal();
+
+            string msg = choice == MarDeNevoaDilemmaChoice.ThirdWayGravitySextant
+                ? "✦ TERCEIRA VIA ATIVADA! Os 3 cargueiros civis estao mascarados pelo eclipse!"
+                : choice == MarDeNevoaDilemmaChoice.CompassionFullTide
+                    ? "PROVACAO DA MARE INTEIRA! Horda brutal de 9 inimigos e Capitao em furia no conves!"
+                    : "ATALHO DA FENDA CALMA (+900 SOB). O silencio dos cargueiros fica gravado no Memorial.";
+            ShowToast(msg, 5.0f);
+        }
+
+        private void ClaimLivingSextant()
+        {
+            if (!_progress.DreadnoughtBossDefeated)
+            {
+                ShowToast(IsEnglish ? "Defeat the Imperial Dreadnought Captain first!" : "Derrote o Capitao do Encouracado Imperial primeiro!", 3.0f);
+                return;
+            }
+            if (_progress.LivingSextantClaimed) return;
+
+            _progress.LivingSextantClaimed = true;
+            _progress.Chapter09Completed = true;
+            if (_world?.LivingSextantAltarRoot != null) _world.LivingSextantAltarRoot.SetActive(false);
+
+            _session?.CompleteChapter09MarDeNevoa(out _);
+            if (_session != null) _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act10Id;
+            PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
+
+            bool en = IsEnglish;
+            var btns = new List<(string, Action)>
+            {
+                (en ? "✦ Return to MotherShip (Next: Cosmic Act X)" : "✦ Retornar a Nave-Mae (Libera Ato Cosmico X)", ReturnToMotherShipFromMarDeNevoa),
+                (en ? "Continue Exploring" : "Continuar Explorando", CloseNarrativeModal)
+            };
+            OpenNarrativeModal(
+                en ? "✦ Living Sextant Claimed — Chapter IX Complete!" : "✦ Sextante Vivo Conquistado — Capitulo IX Completo!",
+                en ? "All 9 Legendary Heroes stand united. Return to the MotherShip to launch Cosmic Act X — Convergence at the Heart of ANU!"
+                   : "Os 9 Herois Lendarios estao unidos! Retorne a Nave-Mae para iniciar o Ato Cosmico X — Convergencia no Coracao de ANU!",
+                btns);
+        }
+
+        private void OpenChest(string chestId, bool isSuper)
+        {
+            if (string.IsNullOrEmpty(chestId) || _progress.OpenedChests.Contains(chestId)) return;
+            _progress.OpenedChests.Add(chestId);
+            if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null) go.SetActive(false);
+
+            var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
+            var res = TreasureChestCatalog.RollChestContents(
+                chestId, "planet_anu_core", rng, planetDangerLevel: 6,
+                chestKind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
+                displayName: isSuper ? "Super Bau do Porao Corsario" : "Bau do Mar de Nevoa");
+
+            int gold = res != null ? res.GoldEarned : (isSuper ? 1400 : 620);
+            int dust = res != null ? res.CrystalDustEarned : (isSuper ? 80 : 30);
+            if (_session?.Inventory != null)
+            {
+                _session.Inventory.Gold += gold;
+                _session.CrystalDust += dust;
+                if (res?.DroppedItems != null)
+                    foreach (var d in res.DroppedItems)
+                        if (d != null && !string.IsNullOrEmpty(d.ItemId))
+                            _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
+            }
+            PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            ShowToast($"✦ {(isSuper ? "SUPER BAU" : "BAU")} ABERTO: +{gold} SOB · +{dust} Po!", 3.8f);
+        }
+
+        private void ActivateCheckpoint(string cpId, string label, bool openModal)
+        {
+            if (_session == null) return;
+            _progress.ActivatedCheckpoints.Add(cpId);
+            if (_world != null && _world.Checkpoints.TryGetValue(cpId, out var vis) && vis != null)
+                vis.SetActivated(true, instant: false);
+            if (_session.PlayerSquad != null)
+                foreach (var u in _session.PlayerSquad)
+                    if (u != null) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
+            PersistProgress();
+            float px = _heroActor != null ? _heroActor.position.x : MarDeNevoaWorldData.DefaultSpawnX;
+            float pz = _heroActor != null ? _heroActor.position.z : MarDeNevoaWorldData.DefaultSpawnZ;
+            _session.ActivateAndPersistCheckpoint(cpId, label, MarDeNevoaIds.SceneName, out _, px, pz, _heroActor != null ? _heroActor.eulerAngles.y : 0f);
+            _unifiedCompactHud?.Refresh(_session);
+            ShowToast($"✦ Checkpoint Salvo: {label}", 3.4f);
+            if (openModal && _saveSlotsModal != null)
+                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+        }
+
+        public void ReturnToMotherShipFromMarDeNevoa()
+        {
+            PersistProgress();
+            if (_session != null)
+            {
+                if (_progress != null && (_progress.LivingSextantClaimed || _progress.Chapter09Completed))
+                    _session.PendingCosmicStoryActId = CosmicStoryCampaignCatalog.Act10Id;
+                _session.EnterMotherShipDeck(PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit);
+                KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            }
+            if (!MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", _session))
+                SceneManager.LoadScene("Scene_MotherShip_Base", LoadSceneMode.Single);
+        }
+
+        private void PersistProgress()
+        {
+            if (_session != null && _progress != null)
+                _session.SaveMarDeNevoaProgress(_progress.ToSaveString());
+        }
+
+        private float _smartPitchLiftDeg;
+        private float _smartYawOffsetDeg;
+        private float _smartCamDist = float.NaN;
+        private readonly SmartCameraOccluderFader _smartOccluderFader = new SmartCameraOccluderFader();
+        private readonly Transform[] _camIgnore = new Transform[1];
+
+        private void UpdateCameraTransform()
+        {
+            if (MainCamera == null || _heroActor == null) return;
+            _camIgnore[0] = _heroActor;
+            Vector3 feet = _heroActor.position;
+            Vector3 pivot = feet + Vector3.up * 1.75f;
+            float floorMinY = feet.y + 0.42f;
+            float emergencyFloor = Mathf.Min(OrbitDistanceMeters, CameraCollisionRules.EmergencyMinDistance);
+            CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
+                pivot, OrbitYawDegrees, OrbitPitchDegrees, OrbitDistanceMeters, 2.2f, emergencyFloor,
+                _smartYawOffsetDeg, _camIgnore, out float smartYawOffset, out float smartPitch, out float smartDist, floorMinY: floorMinY);
+            float dt = Time.unscaledDeltaTime;
+            _smartYawOffsetDeg = CameraCollisionRules.SmoothSmartYawOffset(_smartYawOffsetDeg, smartYawOffset, dt);
+            _smartPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, Mathf.Max(0f, smartPitch - OrbitPitchDegrees), dt);
+            float effYaw = OrbitYawDegrees + _smartYawOffsetDeg;
+            float effPitch = Mathf.Clamp(OrbitPitchDegrees + _smartPitchLiftDeg, CameraOrbitRules.MinPitchDegrees, CameraCollisionRules.MaxSmartPitchDegrees);
+            Vector3 effFullPos = CameraCollisionRules.ComputeCandidateCameraPosition(pivot, effYaw, effPitch, OrbitDistanceMeters, floorMinY);
+            float liveBlocked = CameraCollisionRules.ResolveLineOfSightDistance(pivot, effFullPos, emergencyFloor, _camIgnore);
+            float targetDist = Mathf.Min(smartDist, liveBlocked);
+            _smartCamDist = float.IsNaN(_smartCamDist) ? targetDist : CameraCollisionRules.SmoothDistance(_smartCamDist, targetDist, dt);
+            Vector3 delta = effFullPos - pivot;
+            float len = delta.magnitude;
+            Vector3 camPos = len > 0.05f ? pivot + (delta / len) * Mathf.Min(_smartCamDist, len) : effFullPos;
+            if (camPos.y < floorMinY) camPos.y = floorMinY;
+            MainCamera.transform.position = camPos;
+            MainCamera.transform.LookAt(pivot);
+            _smartOccluderFader.Update(MainCamera, feet, pivot, _camIgnore);
+        }
+
+        private void UpdateZoneBanner()
+        {
+            if (_heroActor == null) return;
+            var z = MarDeNevoaWorldData.ClassifyZone(_heroActor.position.x, _heroActor.position.z);
+            if (z != CurrentZone)
+            {
+                CurrentZone = z;
+                if (_zoneBannerText != null)
+                    _zoneBannerText.text = $"MAR DE NEVOA · {MarDeNevoaWorldData.GetZoneDisplayName(z, IsEnglish).ToUpperInvariant()}";
+            }
+        }
+
+        private void BuildOverlayHud()
+        {
+            var canvasGo = new GameObject("MarDeNevoa_HudCanvas");
+            canvasGo.transform.SetParent(transform, false);
+            _hudCanvas = canvasGo.AddComponent<Canvas>();
+            _hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _hudCanvas.sortingOrder = 100;
+            canvasGo.AddComponent<GraphicRaycaster>();
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            _hudFont = PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            var banner = new GameObject("ZoneBanner", typeof(RectTransform));
+            banner.transform.SetParent(canvasGo.transform, false);
+            var brt = banner.GetComponent<RectTransform>();
+            brt.anchorMin = new Vector2(0.5f, 1f); brt.anchorMax = new Vector2(0.5f, 1f);
+            brt.anchoredPosition = new Vector2(0f, -24f); brt.sizeDelta = new Vector2(600f, 38f);
+            CosmicOrnateGraphic.Create(banner.transform, "BannerFrame", CosmicOrnateStyle.Header, 7f);
+            _zoneBannerText = CreateUiText("ZoneTitle", banner.transform, _hudFont, 15, TextAnchor.MiddleCenter,
+                new Color(0.52f, 0.88f, 1.00f), Vector2.zero, new Vector2(580f, 32f));
+            _zoneBannerText.fontStyle = FontStyle.Bold;
+            _zoneBannerText.text = $"MAR DE NEVOA · {MarDeNevoaWorldData.GetZoneDisplayName(CurrentZone, IsEnglish).ToUpperInvariant()}";
+
+            _toastRootGo = new GameObject("ToastCard", typeof(RectTransform));
+            _toastRootGo.transform.SetParent(canvasGo.transform, false);
+            var trt = _toastRootGo.GetComponent<RectTransform>();
+            trt.anchorMin = new Vector2(0.5f, 0.86f); trt.anchorMax = new Vector2(0.5f, 0.86f);
+            trt.sizeDelta = new Vector2(820f, 44f);
+            CosmicOrnateGraphic.Create(_toastRootGo.transform, "ToastFrame", CosmicOrnateStyle.Pill, 13f);
+            _toastText = CreateUiText("ToastText", _toastRootGo.transform, _hudFont, 14, TextAnchor.MiddleCenter,
+                new Color(0.84f, 0.96f, 1.00f), Vector2.zero, new Vector2(780f, 38f));
+            _toastText.fontStyle = FontStyle.Bold;
+            _toastRootGo.SetActive(false);
+        }
+
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        {
+            if (_unifiedDialogueModal == null)
+            {
+                _unifiedDialogueModal = GetComponent<PartyDialogueBoxPanel>() ?? gameObject.AddComponent<PartyDialogueBoxPanel>();
+                _unifiedDialogueModal.Build(transform);
+            }
+            _narrativeModalOpen = true;
+            UIInputBlocker.SetModalOpen("mar_nevoa_modal", true);
+            _unifiedDialogueModal.ShowInteractiveDialogue(title, "", body, buttons, () =>
+            {
+                _narrativeModalOpen = false;
+                UIInputBlocker.SetModalOpen("mar_nevoa_modal", false);
+            }, IsEnglish ? "Close [ESC]" : "Fechar [ESC]");
+        }
+
+        private void CloseNarrativeModal()
+        {
+            if (_unifiedDialogueModal != null && _unifiedDialogueModal.IsOpen) _unifiedDialogueModal.Close();
+            _narrativeModalOpen = false;
+            UIInputBlocker.SetModalOpen("mar_nevoa_modal", false);
+        }
+
+        public void ShowToast(string msg, float seconds = 3.2f)
+        {
+            if (_toastText == null) return;
+            _toastText.text = msg;
+            if (_toastRootGo != null) _toastRootGo.SetActive(true);
+            _toastTimer = seconds;
+            SfxBus.RaiseToast(msg);
+        }
+
+        private void TickToast(float dt)
+        {
+            if (_toastTimer <= 0f) return;
+            _toastTimer -= dt;
+            if (_toastTimer <= 0f && _toastRootGo != null) _toastRootGo.SetActive(false);
+        }
+
+        private static Text CreateUiText(string name, Transform parent, Font font, int fontSize, TextAnchor align, Color color, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchoredPosition = pos; rt.sizeDelta = size;
+            var t = go.GetComponent<Text>();
+            t.font = font; t.fontSize = fontSize; t.alignment = align; t.color = color;
+            return t;
+        }
+    }
+}

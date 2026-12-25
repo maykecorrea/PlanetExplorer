@@ -1,0 +1,735 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Base;
+using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.World;
+
+namespace PlanetDiscover.Core.SquadBattle
+{
+    /// <summary>Seis arquiteturas táticas distintas para os mapas de Conquista Planetária.</summary>
+    public enum SquadTheaterLayoutKind
+    {
+        FendaDeAurora = 0,
+        ArquipelagoAbissal = 1,
+        CaldeiraVulcanica = 2,
+        LabirintoPrismas = 3,
+        CanyonDunas = 4,
+        CidadelaEclipse = 5
+    }
+
+    /// <summary>Perigos ambientais periódicos de bioma no modo Conquista Planetária.</summary>
+    public enum SquadBiomeHazardKind
+    {
+        None = 0,
+        MagmaPulse = 1,
+        IonicTide = 2,
+        SporeStorm = 3,
+        AetherFissure = 4
+    }
+
+    /// <summary>Cor RGB normalizada (0..1) em C# puro, sem depender de UnityEngine.</summary>
+    [Serializable]
+    public struct SquadRgbFloat
+    {
+        public float R;
+        public float G;
+        public float B;
+
+        public SquadRgbFloat(float r, float g, float b)
+        {
+            R = r;
+            G = g;
+            B = b;
+        }
+
+        public override string ToString() => $"({R:0.00}, {G:0.00}, {B:0.00})";
+    }
+
+    /// <summary>Paleta cromática pura C# do teatro de guerra planetário (terreno, névoa, luz, rochas e cristais).</summary>
+    [Serializable]
+    public sealed class SquadTheaterPalette
+    {
+        public SquadRgbFloat Ground;
+        public SquadRgbFloat GroundAlt;
+        public SquadRgbFloat Fog;
+        public SquadRgbFloat Light;
+        public SquadRgbFloat Rock;
+        public SquadRgbFloat Crystal;
+    }
+
+    /// <summary>Especificação completa de um teatro de guerra planetário (layout, bioma, perigo, economia, IA e generais).</summary>
+    public sealed class SquadPlanetTheaterSpec
+    {
+        public string PlanetId;
+        public string PlanetNamePt;
+        public SquadTheaterLayoutKind LayoutKind;
+        public PlanetBiome Biome;
+        public int DangerLevel = 1;
+        public PlanetRarity Rarity = PlanetRarity.Common;
+        public SquadBiomeHazardKind HazardKind = SquadBiomeHazardKind.None;
+        public float HazardIntervalSeconds = 22f;
+        public float HazardRadius = 8.5f;
+        public int HazardDamage = 75;
+        public SquadTheaterPalette Palette;
+        public string[] CreepPool = Array.Empty<string>();
+        public string BossCreepId = "creep_dragao";
+        public int StartMinerals = 650;
+        public int StartMetals = 320;
+        public int StartOrganic = 120;
+        public float ArchonAiMultiplier = 1.0f;
+        public string[] DefendingGeneralIds = Array.Empty<string>();
+        public int WidthTiles = 96;
+        public int HeightTiles = 96;
+        public string[] RelayNamesPt = { "Relé Tático Alfa", "Relé Tático Beta" };
+        public string DescriptionPt = "";
+        public string DescriptionEn = "";
+
+        public bool IsEndgame => DangerLevel >= 4 && Rarity == PlanetRarity.Legendary;
+
+        /// <summary>Resolve os Generais Arcondes defensores definidos para este teatro de guerra.</summary>
+        public List<SquadArchonGeneralDef> BuildDefendingGenerals()
+        {
+            SquadConquestCatalog.EnsureInitialized();
+            var list = new List<SquadArchonGeneralDef>();
+            if (DefendingGeneralIds != null)
+            {
+                for (int i = 0; i < DefendingGeneralIds.Length; i++)
+                {
+                    var gen = SquadConquestCatalog.GetArchonGeneral(DefendingGeneralIds[i]);
+                    if (gen != null) list.Add(gen);
+                }
+            }
+            if (list.Count == 0)
+            {
+                int tier = Math.Max(1, DangerLevel + (Rarity == PlanetRarity.Legendary ? 1 : 0));
+                list.AddRange(SquadConquestCatalog.GetDefendingGeneralsForPlanet(PlanetId, tier));
+            }
+            return list;
+        }
+    }
+
+    /// <summary>
+    /// Catálogo oficial dos teatros de guerra RTS para todos os 10 planetas conquistáveis de <see cref="StarGalaxySystem"/>
+    /// (excluindo <c>planet_khardun</c>), os 15 mundos Cosmos Extra e fallback automático por bioma/perigo/raridade.
+    /// </summary>
+    public static class SquadPlanetTheaterCatalog
+    {
+        public const string OriginPlanetKharDun = "planet_khardun";
+
+        private static readonly string[] CampaignOrder =
+        {
+            "planet_terra_verde",
+            "planet_oceania",
+            "planet_ferrum",
+            "planet_cristal",
+            "planet_vulcan",
+            "planet_duna",
+            "planet_vyr",
+            "planet_fenda",
+            "planet_eclipse",
+            "planet_anu_core"
+        };
+
+        private static readonly string[] CosmosExtraOrder =
+        {
+            "cosmos_planet_12",
+            "cosmos_planet_13",
+            "cosmos_planet_14",
+            "cosmos_planet_15",
+            "cosmos_planet_16",
+            "cosmos_planet_17",
+            "cosmos_planet_18",
+            "cosmos_planet_19",
+            "cosmos_planet_20",
+            "cosmos_planet_21",
+            "cosmos_planet_22",
+            "cosmos_planet_23",
+            "cosmos_planet_24",
+            "cosmos_planet_25",
+            "cosmos_planet_jupiter"
+        };
+
+        private static readonly Dictionary<string, SquadPlanetTheaterSpec> _specs =
+            new Dictionary<string, SquadPlanetTheaterSpec>(StringComparer.OrdinalIgnoreCase);
+
+        static SquadPlanetTheaterCatalog()
+        {
+            RegisterCampaignTheaters();
+            RegisterSecretTheater();
+            RegisterCosmosExtraTheaters();
+        }
+
+        public static bool IsConquerablePlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            return !string.Equals(planetId, OriginPlanetKharDun, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static IReadOnlyList<SquadPlanetTheaterSpec> GetAllMappedCampaignTheaters()
+        {
+            var list = new List<SquadPlanetTheaterSpec>(CampaignOrder.Length);
+            for (int i = 0; i < CampaignOrder.Length; i++)
+                list.Add(_specs[CampaignOrder[i]]);
+            return list;
+        }
+
+        public static IReadOnlyList<SquadPlanetTheaterSpec> GetAllCosmosExtraTheaters()
+        {
+            var list = new List<SquadPlanetTheaterSpec>(CosmosExtraOrder.Length);
+            for (int i = 0; i < CosmosExtraOrder.Length; i++)
+                list.Add(_specs[CosmosExtraOrder[i]]);
+            return list;
+        }
+
+        public static SquadPlanetTheaterSpec GetForPlanet(PlanetNode planet)
+        {
+            if (planet == null)
+                return BuildFallbackSpec("planet_fallback", "Setor Desconhecido", PlanetBiome.Temperate, 1, PlanetRarity.Common);
+
+            if (_specs.TryGetValue(planet.PlanetId ?? "", out var mapped))
+                return mapped;
+
+            return BuildFallbackSpec(planet.PlanetId, planet.Name, planet.Biome, Math.Max(1, planet.DangerLevel), planet.Rarity);
+        }
+
+        public static SquadPlanetTheaterSpec GetForPlanetId(
+            string planetId,
+            PlanetBiome fallbackBiome = PlanetBiome.Temperate,
+            int dangerLevel = 1,
+            PlanetRarity rarity = PlanetRarity.Common,
+            string displayName = null)
+        {
+            if (!string.IsNullOrWhiteSpace(planetId) && _specs.TryGetValue(planetId, out var mapped))
+                return mapped;
+
+            return BuildFallbackSpec(planetId, displayName, fallbackBiome, Math.Max(1, dangerLevel), rarity);
+        }
+
+        public static SquadBiomeHazardKind GetDefaultHazardForBiome(PlanetBiome biome)
+        {
+            switch (biome)
+            {
+                case PlanetBiome.Volcanic: return SquadBiomeHazardKind.MagmaPulse;
+                case PlanetBiome.Oceanic: return SquadBiomeHazardKind.IonicTide;
+                case PlanetBiome.Arid: return SquadBiomeHazardKind.SporeStorm;
+                case PlanetBiome.Crystalline: return SquadBiomeHazardKind.AetherFissure;
+                default: return SquadBiomeHazardKind.None;
+            }
+        }
+
+        public static SquadTheaterLayoutKind GetLayoutForBiome(PlanetBiome biome, int dangerLevel, PlanetRarity rarity)
+        {
+            if (dangerLevel >= 4 && rarity == PlanetRarity.Legendary)
+                return SquadTheaterLayoutKind.CidadelaEclipse;
+
+            switch (biome)
+            {
+                case PlanetBiome.Oceanic: return SquadTheaterLayoutKind.ArquipelagoAbissal;
+                case PlanetBiome.Volcanic: return SquadTheaterLayoutKind.CaldeiraVulcanica;
+                case PlanetBiome.Crystalline: return SquadTheaterLayoutKind.LabirintoPrismas;
+                case PlanetBiome.Arid: return SquadTheaterLayoutKind.CanyonDunas;
+                default: return SquadTheaterLayoutKind.FendaDeAurora;
+            }
+        }
+
+        public static SquadTheaterPalette GetPaletteForLayout(SquadTheaterLayoutKind layout)
+        {
+            switch (layout)
+            {
+                case SquadTheaterLayoutKind.ArquipelagoAbissal:
+                    return new SquadTheaterPalette
+                    {
+                        Ground = new SquadRgbFloat(0.11f, 0.27f, 0.34f),
+                        GroundAlt = new SquadRgbFloat(0.18f, 0.42f, 0.46f),
+                        Fog = new SquadRgbFloat(0.08f, 0.22f, 0.32f),
+                        Light = new SquadRgbFloat(0.76f, 0.94f, 1.00f),
+                        Rock = new SquadRgbFloat(0.24f, 0.31f, 0.35f),
+                        Crystal = new SquadRgbFloat(0.22f, 0.88f, 0.95f)
+                    };
+                case SquadTheaterLayoutKind.CaldeiraVulcanica:
+                    return new SquadTheaterPalette
+                    {
+                        Ground = new SquadRgbFloat(0.20f, 0.14f, 0.13f),
+                        GroundAlt = new SquadRgbFloat(0.36f, 0.16f, 0.10f),
+                        Fog = new SquadRgbFloat(0.28f, 0.11f, 0.08f),
+                        Light = new SquadRgbFloat(1.00f, 0.72f, 0.46f),
+                        Rock = new SquadRgbFloat(0.18f, 0.14f, 0.14f),
+                        Crystal = new SquadRgbFloat(1.00f, 0.40f, 0.14f)
+                    };
+                case SquadTheaterLayoutKind.LabirintoPrismas:
+                    return new SquadTheaterPalette
+                    {
+                        Ground = new SquadRgbFloat(0.17f, 0.16f, 0.30f),
+                        GroundAlt = new SquadRgbFloat(0.27f, 0.24f, 0.46f),
+                        Fog = new SquadRgbFloat(0.16f, 0.12f, 0.32f),
+                        Light = new SquadRgbFloat(0.86f, 0.82f, 1.00f),
+                        Rock = new SquadRgbFloat(0.31f, 0.29f, 0.48f),
+                        Crystal = new SquadRgbFloat(0.55f, 0.95f, 1.00f)
+                    };
+                case SquadTheaterLayoutKind.CanyonDunas:
+                    return new SquadTheaterPalette
+                    {
+                        Ground = new SquadRgbFloat(0.56f, 0.42f, 0.24f),
+                        GroundAlt = new SquadRgbFloat(0.45f, 0.31f, 0.17f),
+                        Fog = new SquadRgbFloat(0.52f, 0.39f, 0.24f),
+                        Light = new SquadRgbFloat(1.00f, 0.91f, 0.72f),
+                        Rock = new SquadRgbFloat(0.42f, 0.29f, 0.19f),
+                        Crystal = new SquadRgbFloat(0.95f, 0.74f, 0.28f)
+                    };
+                case SquadTheaterLayoutKind.CidadelaEclipse:
+                    return new SquadTheaterPalette
+                    {
+                        Ground = new SquadRgbFloat(0.13f, 0.12f, 0.18f),
+                        GroundAlt = new SquadRgbFloat(0.23f, 0.17f, 0.29f),
+                        Fog = new SquadRgbFloat(0.10f, 0.08f, 0.16f),
+                        Light = new SquadRgbFloat(0.92f, 0.80f, 0.62f),
+                        Rock = new SquadRgbFloat(0.20f, 0.18f, 0.25f),
+                        Crystal = new SquadRgbFloat(0.76f, 0.42f, 0.98f)
+                    };
+                default: // FendaDeAurora
+                    return new SquadTheaterPalette
+                    {
+                        Ground = new SquadRgbFloat(0.22f, 0.35f, 0.22f),
+                        GroundAlt = new SquadRgbFloat(0.30f, 0.44f, 0.26f),
+                        Fog = new SquadRgbFloat(0.24f, 0.36f, 0.32f),
+                        Light = new SquadRgbFloat(0.96f, 0.97f, 0.88f),
+                        Rock = new SquadRgbFloat(0.34f, 0.36f, 0.34f),
+                        Crystal = new SquadRgbFloat(0.30f, 0.86f, 0.76f)
+                    };
+            }
+        }
+
+        public static string[] GetDefaultCreepPoolForBiome(PlanetBiome biome, int dangerLevel)
+        {
+            if (dangerLevel >= 4)
+                return new[] { "creep_cao", "creep_espreitador", "creep_wyvern" };
+            switch (biome)
+            {
+                case PlanetBiome.Volcanic:
+                    return new[] { "creep_cao", "creep_espreitador", "creep_guaxinim" };
+                case PlanetBiome.Oceanic:
+                    return new[] { "creep_sapo", "creep_wyvern", "creep_espreitador" };
+                case PlanetBiome.Crystalline:
+                    return new[] { "creep_wyvern", "creep_cao", "creep_espreitador" };
+                case PlanetBiome.Arid:
+                    return new[] { "creep_guaxinim", "creep_cao", "creep_sapo" };
+                default:
+                    return new[] { "creep_sapo", "creep_guaxinim", "creep_cao" };
+            }
+        }
+
+        private static SquadPlanetTheaterSpec BuildFallbackSpec(string planetId, string displayName, PlanetBiome biome, int dangerLevel, PlanetRarity rarity)
+        {
+            int d = Math.Max(1, Math.Min(4, dangerLevel));
+            var layout = GetLayoutForBiome(biome, d, rarity);
+            var hazard = GetDefaultHazardForBiome(biome);
+            bool twoGenerals = d >= 3 || rarity == PlanetRarity.Legendary;
+            string[] gens = ResolveDefaultGenerals(d, rarity, twoGenerals);
+            float aiMult = 0.95f + (d - 1) * 0.14f + (rarity == PlanetRarity.Legendary ? 0.12f : rarity == PlanetRarity.Rare ? 0.05f : 0f);
+            string name = string.IsNullOrWhiteSpace(displayName) ? (string.IsNullOrWhiteSpace(planetId) ? "Fronteira Planetária" : planetId) : displayName;
+
+            return new SquadPlanetTheaterSpec
+            {
+                PlanetId = planetId ?? "planet_unknown",
+                PlanetNamePt = name,
+                LayoutKind = layout,
+                Biome = biome,
+                DangerLevel = d,
+                Rarity = rarity,
+                HazardKind = hazard,
+                HazardIntervalSeconds = hazard == SquadBiomeHazardKind.None ? 0f : Math.Max(16f, 26f - d * 2f),
+                HazardRadius = 8.0f + d * 0.5f,
+                HazardDamage = 55 + d * 20,
+                Palette = GetPaletteForLayout(layout),
+                CreepPool = GetDefaultCreepPoolForBiome(biome, d),
+                BossCreepId = d >= 3 ? "creep_dragao" : "creep_wyvern",
+                StartMinerals = 650 + (d >= 3 ? 80 : 0),
+                StartMetals = 320 + (d >= 3 ? 50 : 0),
+                StartOrganic = 120 + (d >= 3 ? 20 : 0),
+                ArchonAiMultiplier = aiMult,
+                DefendingGeneralIds = gens,
+                WidthTiles = 96,
+                HeightTiles = 96,
+                RelayNamesPt = new[] { "Relé do Flanco Norte", "Relé do Flanco Sul" },
+                DescriptionPt = $"Teatro de guerra {layout} ({biome}, Perigo {d}). Controle os 2 Relés Táticos para vantagem econômica e Ataque Orbital.",
+                DescriptionEn = $"War theater {layout} ({biome}, Danger {d}). Hold both Tactical Relays for economy and Orbital Strike cooldown bonus."
+            };
+        }
+
+        private static string[] ResolveDefaultGenerals(int dangerLevel, PlanetRarity rarity, bool twoGenerals)
+        {
+            string primary = dangerLevel >= 4 && rarity == PlanetRarity.Legendary ? "gen_archon_malakor_avatar"
+                : dangerLevel >= 4 ? "gen_archon_nyxara"
+                : dangerLevel == 3 ? "gen_archon_kralox"
+                : dangerLevel == 2 ? "gen_archon_zephyra"
+                : "gen_archon_vorath";
+            if (!twoGenerals) return new[] { primary };
+            string secondary = primary == "gen_archon_malakor_avatar" ? "gen_archon_nyxara"
+                : primary == "gen_archon_kralox" ? "gen_archon_zephyra"
+                : primary == "gen_archon_nyxara" ? "gen_archon_vorath"
+                : "gen_archon_morthael";
+            return new[] { primary, secondary };
+        }
+
+        private static void Register(SquadPlanetTheaterSpec spec)
+        {
+            _specs[spec.PlanetId] = spec;
+        }
+
+        private static void RegisterCampaignTheaters()
+        {
+            Register(new SquadPlanetTheaterSpec
+            {
+                PlanetId = "planet_terra_verde",
+                PlanetNamePt = "Terra Nova",
+                LayoutKind = SquadTheaterLayoutKind.FendaDeAurora,
+                Biome = PlanetBiome.Temperate,
+                DangerLevel = 1,
+                Rarity = PlanetRarity.Common,
+                HazardKind = SquadBiomeHazardKind.None,
+                HazardIntervalSeconds = 0f,
+                HazardRadius = 0f,
+                HazardDamage = 0,
+                Palette = GetPaletteForLayout(SquadTheaterLayoutKind.FendaDeAurora),
+                CreepPool = new[] { "creep_sapo", "creep_guaxinim", "creep_cao" },
+                BossCreepId = "creep_dragao",
+                StartMinerals = 650,
+                StartMetals = 320,
+                StartOrganic = 120,
+                ArchonAiMultiplier = 1.00f,
+                DefendingGeneralIds = new[] { "gen_archon_vorath" },
+                RelayNamesPt = new[] { "Relé da Aurora", "Relé do Mirante" },
+                DescriptionPt = "Planalto cristalino de Terra Nova com três rotas abertas e dois Relés Táticos nos flancos.",
+                DescriptionEn = "Crystalline plateau of Terra Nova with three open lanes and two flanking Tactical Relays."
+            });
+
+            Register(new SquadPlanetTheaterSpec
+            {
+                PlanetId = "planet_oceania",
+                PlanetNamePt = "Oceania Prime",
+                LayoutKind = SquadTheaterLayoutKind.ArquipelagoAbissal,
+                Biome = PlanetBiome.Oceanic,
+                DangerLevel = 1,
+                Rarity = PlanetRarity.Common,
+                HazardKind = SquadBiomeHazardKind.IonicTide,
+                HazardIntervalSeconds = 24f,
+                HazardRadius = 8.5f,
+                HazardDamage = 60,
+                Palette = GetPaletteForLayout(SquadTheaterLayoutKind.ArquipelagoAbissal),
+                CreepPool = new[] { "creep_sapo", "creep_espreitador", "creep_wyvern" },
+                BossCreepId = "creep_wyvern",
+                StartMinerals = 680,
+                StartMetals = 330,
+                StartOrganic = 120,
+                ArchonAiMultiplier = 1.05f,
+                DefendingGeneralIds = new[] { "gen_archon_nyxara" },
+                RelayNamesPt = new[] { "Relé da Maré Norte", "Relé do Recife Sul" },
+                DescriptionPt = "Arquipélago abissal interligado por pontes estreitas. Cuidado com as Marés Iônicas periódicas.",
+                DescriptionEn = "Abyssal archipelago linked by narrow causeways. Watch out for periodic Ionic Tides."
+            });
+
+            Register(new SquadPlanetTheaterSpec
+            {
+                PlanetId = "planet_ferrum",
+                PlanetNamePt = "Ferrum-IX",
+                LayoutKind = SquadTheaterLayoutKind.CaldeiraVulcanica,
+                Biome = PlanetBiome.Volcanic,
+                DangerLevel = 2,
+                Rarity = PlanetRarity.Rare,
+                HazardKind = SquadBiomeHazardKind.MagmaPulse,
+                HazardIntervalSeconds = 22f,
+                HazardRadius = 8.5f,
+                HazardDamage = 80,
+                Palette = new SquadTheaterPalette
+                {
+                    Ground = new SquadRgbFloat(0.24f, 0.16f, 0.15f),
+                    GroundAlt = new SquadRgbFloat(0.39f, 0.21f, 0.14f),
+                    Fog = new SquadRgbFloat(0.26f, 0.13f, 0.10f),
+                    Light = new SquadRgbFloat(1.00f, 0.78f, 0.56f),
+                    Rock = new SquadRgbFloat(0.23f, 0.19f, 0.18f),
+                    Crystal = new SquadRgbFloat(0.98f, 0.48f, 0.20f)
+                },
+                CreepPool = new[] { "creep_guaxinim", "creep_cao", "creep_espreitador" },
+                BossCreepId = "creep_dragao",
+                StartMinerals = 680,
+                StartMetals = 380,
+                StartOrganic = 120,
+                ArchonAiMultiplier = 1.12f,
+                DefendingGeneralIds = new[] { "gen_archon_kralox" },
+                RelayNamesPt = new[] { "Relé da Forja Oeste", "Relé da Fenda Leste" },
+                DescriptionPt = "Caldeira metalúrgica rica em veios de ferro. Pulsos de Magma irrompem no campo.",
+                DescriptionEn = "Metallurgical caldera rich in metal veins. Magma Pulses erupt across the battlefield."
+            });
+
+            Register(new SquadPlanetTheaterSpec
+            {
+                PlanetId = "planet_cristal",
+                PlanetNamePt = "Aetherion",
+                LayoutKind = SquadTheaterLayoutKind.LabirintoPrismas,
+                Biome = PlanetBiome.Crystalline,
+                DangerLevel = 2,
+                Rarity = PlanetRarity.Rare,
+                HazardKind = SquadBiomeHazardKind.AetherFissure,
+                HazardIntervalSeconds = 22f,
+                HazardRadius = 8.5f,
+                HazardDamage = 85,
+                Palette = GetPaletteForLayout(SquadTheaterLayoutKind.LabirintoPrismas),
+                CreepPool = new[] { "creep_cao", "creep_espreitador", "creep_wyvern" },
+                BossCreepId = "creep_wyvern",
+                StartMinerals = 700,
+                StartMetals = 340,
+                StartOrganic = 130,
+                ArchonAiMultiplier = 1.15f,
+                DefendingGeneralIds = new[] { "gen_archon_zephyra" },
+                RelayNamesPt = new[] { "Relé do Prisma Azul", "Relé do Prisma Violeta" },
+                DescriptionPt = "Corredores geométricos de cristal puro rasgados por Fissuras de Éter instáveis.",
+                DescriptionEn = "Geometric corridors of pure crystal torn by unstable Aether Fissures."
+            });
+
+            Register(new SquadPlanetTheaterSpec
+            {
+                PlanetId = "planet_vulcan",
+                PlanetNamePt = "Pyros IV",
+                LayoutKind = SquadTheaterLayoutKind.CaldeiraVulcanica,
+                Biome = PlanetBiome.Volcanic,
+                DangerLevel = 3,
+                Rarity = PlanetRarity.Rare,
+                HazardKind = SquadBiomeHazardKind.MagmaPulse,
+                HazardIntervalSeconds = 19f,
+                HazardRadius = 9.0f,
+                HazardDamage = 95,
+                Palette = GetPaletteForLayout(SquadTheaterLayoutKind.CaldeiraVulcanica),
+                CreepPool = new[] { "creep_cao", "creep_espreitador", "creep_wyvern" },
+                BossCreepId = "creep_dragao",
+                StartMinerals = 720,
+                StartMetals = 400,
+                StartOrganic = 130,
+                ArchonAiMultiplier = 1.24f,
+                DefendingGeneralIds = new[] { "gen_archon_kralox", "gen_archon_zephyra" },
+                RelayNamesPt = new[] { "Relé da Cratera Norte", "Relé da Escória Sul" },
+                DescriptionPt = "Cratera vulcânica ativa defendida por dois Generais Arcondes e erupções de magma frequentes.",
+                DescriptionEn = "Active volcanic caldera defended by two Archon Generals and frequent magma eruptions."
+            });
+
+            Register(new SquadPlanetTheaterSpec
+            {
+                PlanetId = "planet_duna",
+                PlanetNamePt = "Kharak Duna / Miragem",
+                LayoutKind = SquadTheaterLayoutKind.CanyonDunas,
+                Biome = PlanetBiome.Arid,
+                DangerLevel = 3,
+                Rarity = PlanetRarity.Legendary,
+                HazardKind = SquadBiomeHazardKind.SporeStorm,
+                HazardIntervalSeconds = 20f,
+                HazardRadius = 9.2f,
+                HazardDamage = 90,
+                Palette = GetPaletteForLayout(SquadTheaterLayoutKind.CanyonDunas),
+                CreepPool = new[] { "creep_guaxinim", "creep_cao", "creep_espreitador" },
+                BossCreepId = "creep_dragao",
+                StartMinerals = 740,
+                StartMetals = 380,
+                StartOrganic = 150,
+                ArchonAiMultiplier = 1.28f,
+                DefendingGeneralIds = new[] { "gen_archon_morthael", "gen_archon_vorath" },
+                RelayNamesPt = new[] { "Relé do Oásis Alto", "Relé do Oásis Baixo" },
+                DescriptionPt = "Cânions desérticos com rotas largas e tempestades de esporos que drenam energia e mana.",
+                DescriptionEn = "Desert canyons with wide lanes and spore storms that drain vitality and mana."
+            });
+
+            Register(new SquadPlanetTheaterSpec
+            {
+                PlanetId = "planet_vyr",
+                PlanetNamePt = "Selva de Vyr",
+                LayoutKind = SquadTheaterLayoutKind.FendaDeAurora,
+                Biome = PlanetBiome.Temperate,
+                DangerLevel = 3,
+                Rarity = PlanetRarity.Rare,
+                HazardKind = SquadBiomeHazardKind.SporeStorm,
+                HazardIntervalSeconds = 20f,
+                HazardRadius = 9.0f,
+                HazardDamage = 88,
+                Palette = new SquadTheaterPalette
+                {
+                    Ground = new SquadRgbFloat(0.14f, 0.30f, 0.17f),
+                    GroundAlt = new SquadRgbFloat(0.22f, 0.38f, 0.19f),
+                    Fog = new SquadRgbFloat(0.14f, 0.28f, 0.20f),
+                    Light = new SquadRgbFloat(0.84f, 0.98f, 0.78f),
+                    Rock = new SquadRgbFloat(0.25f, 0.29f, 0.22f),
+                    Crystal = new SquadRgbFloat(0.46f, 0.96f, 0.50f)
+                },
+                CreepPool = new[] { "creep_sapo", "creep_espreitador", "creep_wyvern" },
+                BossCreepId = "creep_dragao",
+                StartMinerals = 730,
+                StartMetals = 360,
+                StartOrganic = 180,
+                ArchonAiMultiplier = 1.26f,
+                DefendingGeneralIds = new[] { "gen_archon_morthael", "gen_archon_nyxara" },
+                RelayNamesPt = new[] { "Relé do Dossel", "Relé da Raiz Viva" },
+                DescriptionPt = "Selva bioluminescente hostil com Tempestades de Esporos e emboscadas duplas Arcondes.",
+                DescriptionEn = "Hostile bioluminescent jungle with Spore Storms and twin Archon General ambushes."
+            });
+
+            Register(new SquadPlanetTheaterSpec
+            {
+                PlanetId = "planet_fenda",
+                PlanetNamePt = "Fenda dos Destroços",
+                LayoutKind = SquadTheaterLayoutKind.LabirintoPrismas,
+                Biome = PlanetBiome.Crystalline,
+                DangerLevel = 4,
+                Rarity = PlanetRarity.Legendary,
+                HazardKind = SquadBiomeHazardKind.AetherFissure,
+                HazardIntervalSeconds = 18f,
+                HazardRadius = 9.5f,
+                HazardDamage = 115,
+                Palette = new SquadTheaterPalette
+                {
+                    Ground = new SquadRgbFloat(0.14f, 0.15f, 0.24f),
+                    GroundAlt = new SquadRgbFloat(0.25f, 0.22f, 0.36f),
+                    Fog = new SquadRgbFloat(0.12f, 0.12f, 0.24f),
+                    Light = new SquadRgbFloat(0.76f, 0.88f, 1.00f),
+                    Rock = new SquadRgbFloat(0.27f, 0.28f, 0.34f),
+                    Crystal = new SquadRgbFloat(0.45f, 0.78f, 1.00f)
+                },
+                CreepPool = new[] { "creep_cao", "creep_espreitador", "creep_wyvern" },
+                BossCreepId = "creep_dragao",
+                StartMinerals = 780,
+                StartMetals = 420,
+                StartOrganic = 160,
+                ArchonAiMultiplier = 1.38f,
+                DefendingGeneralIds = new[] { "gen_archon_zephyra", "gen_archon_kralox" },
+                RelayNamesPt = new[] { "Relé dos Destroços A", "Relé dos Destroços B" },
+                DescriptionPt = "Labirinto orbital de destroços cristalinos sob rupturas severas de éter e dois Generais.",
+                DescriptionEn = "Orbital labyrinth of crystalline wreckage under severe aether rifts and two Generals."
+            });
+
+            Register(new SquadPlanetTheaterSpec
+            {
+                PlanetId = "planet_eclipse",
+                PlanetNamePt = "Santuário do Eclipse",
+                LayoutKind = SquadTheaterLayoutKind.CidadelaEclipse,
+                Biome = PlanetBiome.Arid,
+                DangerLevel = 4,
+                Rarity = PlanetRarity.Legendary,
+                HazardKind = SquadBiomeHazardKind.AetherFissure,
+                HazardIntervalSeconds = 17f,
+                HazardRadius = 9.8f,
+                HazardDamage = 120,
+                Palette = GetPaletteForLayout(SquadTheaterLayoutKind.CidadelaEclipse),
+                CreepPool = new[] { "creep_cao", "creep_espreitador", "creep_wyvern" },
+                BossCreepId = "creep_dragao",
+                StartMinerals = 800,
+                StartMetals = 440,
+                StartOrganic = 170,
+                ArchonAiMultiplier = 1.44f,
+                DefendingGeneralIds = new[] { "gen_archon_nyxara", "gen_archon_vorath" },
+                RelayNamesPt = new[] { "Relé da Penumbra", "Relé do Zênite" },
+                DescriptionPt = "Fortaleza concêntrica sob eclipse perpétuo. Dominar os portões garante o Ataque Orbital.",
+                DescriptionEn = "Concentric fortress under perpetual eclipse. Holding the gate relays fuels Orbital Strikes."
+            });
+
+            Register(new SquadPlanetTheaterSpec
+            {
+                PlanetId = "planet_anu_core",
+                PlanetNamePt = "Coração de ANU",
+                LayoutKind = SquadTheaterLayoutKind.CidadelaEclipse,
+                Biome = PlanetBiome.Crystalline,
+                DangerLevel = 4,
+                Rarity = PlanetRarity.Legendary,
+                HazardKind = SquadBiomeHazardKind.AetherFissure,
+                HazardIntervalSeconds = 16f,
+                HazardRadius = 10.0f,
+                HazardDamage = 130,
+                Palette = new SquadTheaterPalette
+                {
+                    Ground = new SquadRgbFloat(0.16f, 0.14f, 0.24f),
+                    GroundAlt = new SquadRgbFloat(0.30f, 0.24f, 0.36f),
+                    Fog = new SquadRgbFloat(0.12f, 0.10f, 0.22f),
+                    Light = new SquadRgbFloat(1.00f, 0.88f, 0.60f),
+                    Rock = new SquadRgbFloat(0.24f, 0.22f, 0.30f),
+                    Crystal = new SquadRgbFloat(1.00f, 0.82f, 0.34f)
+                },
+                CreepPool = new[] { "creep_cao", "creep_espreitador", "creep_wyvern" },
+                BossCreepId = "creep_dragao",
+                StartMinerals = 850,
+                StartMetals = 480,
+                StartOrganic = 190,
+                ArchonAiMultiplier = 1.50f,
+                DefendingGeneralIds = new[] { "gen_archon_malakor_avatar", "gen_archon_nyxara" },
+                RelayNamesPt = new[] { "Relé Soberano Norte", "Relé Soberano Sul" },
+                DescriptionPt = "O confronto final no Coração de ANU contra o Avatar de Malakor e Nyxara.",
+                DescriptionEn = "The final clash in the Heart of ANU against the Avatar of Malakor and Nyxara."
+            });
+        }
+
+        private static void RegisterSecretTheater()
+        {
+            Register(new SquadPlanetTheaterSpec
+            {
+                PlanetId = SecretPlanetBiomeRegistry.SecretPlanetId,
+                PlanetNamePt = "Santuário do Éter",
+                LayoutKind = SquadTheaterLayoutKind.LabirintoPrismas,
+                Biome = PlanetBiome.Crystalline,
+                DangerLevel = 4,
+                Rarity = PlanetRarity.Legendary,
+                HazardKind = SquadBiomeHazardKind.AetherFissure,
+                HazardIntervalSeconds = 16f,
+                HazardRadius = 9.5f,
+                HazardDamage = 125,
+                Palette = new SquadTheaterPalette
+                {
+                    Ground = new SquadRgbFloat(0.12f, 0.20f, 0.30f),
+                    GroundAlt = new SquadRgbFloat(0.20f, 0.34f, 0.44f),
+                    Fog = new SquadRgbFloat(0.10f, 0.18f, 0.28f),
+                    Light = new SquadRgbFloat(0.84f, 0.96f, 1.00f),
+                    Rock = new SquadRgbFloat(0.22f, 0.28f, 0.38f),
+                    Crystal = new SquadRgbFloat(0.68f, 0.98f, 0.92f)
+                },
+                CreepPool = new[] { "creep_wyvern", "creep_cao", "creep_espreitador" },
+                BossCreepId = "creep_dragao",
+                StartMinerals = 850,
+                StartMetals = 480,
+                StartOrganic = 190,
+                ArchonAiMultiplier = 1.48f,
+                DefendingGeneralIds = new[] { "gen_archon_malakor_avatar", "gen_archon_zephyra" },
+                RelayNamesPt = new[] { "Relé Etéreo Leste", "Relé Etéreo Oeste" },
+                DescriptionPt = "Santuário oculto além do Mapa Cósmico com prismas ancestrais e tempestades de éter.",
+                DescriptionEn = "Hidden sanctuary beyond the Cosmic Map with ancient prisms and aether storms."
+            });
+        }
+
+        private static void RegisterCosmosExtraTheaters()
+        {
+            var extras = new (string Id, string Name, PlanetBiome Biome, int Danger, PlanetRarity Rarity, SquadTheaterLayoutKind Layout, SquadBiomeHazardKind Hazard)[]
+            {
+                ("cosmos_planet_12", "Vespera Prime",      PlanetBiome.Temperate,   1, PlanetRarity.Common,    SquadTheaterLayoutKind.FendaDeAurora,      SquadBiomeHazardKind.None),
+                ("cosmos_planet_13", "Kaelor Abissal",     PlanetBiome.Oceanic,     3, PlanetRarity.Rare,      SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.IonicTide),
+                ("cosmos_planet_14", "Orbe de Obsidiana",  PlanetBiome.Volcanic,    3, PlanetRarity.Rare,      SquadTheaterLayoutKind.CaldeiraVulcanica,  SquadBiomeHazardKind.MagmaPulse),
+                ("cosmos_planet_15", "Zefíria IV",         PlanetBiome.Temperate,   2, PlanetRarity.Rare,      SquadTheaterLayoutKind.CanyonDunas,        SquadBiomeHazardKind.SporeStorm),
+                ("cosmos_planet_16", "Cinturão de Ágata",  PlanetBiome.Crystalline, 2, PlanetRarity.Common,    SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.AetherFissure),
+                ("cosmos_planet_17", "Nébula Draconis",    PlanetBiome.Volcanic,    4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.MagmaPulse),
+                ("cosmos_planet_18", "Tálassa Gelada",     PlanetBiome.Oceanic,     3, PlanetRarity.Rare,      SquadTheaterLayoutKind.ArquipelagoAbissal, SquadBiomeHazardKind.IonicTide),
+                ("cosmos_planet_19", "Forja de Éter",      PlanetBiome.Volcanic,    3, PlanetRarity.Rare,      SquadTheaterLayoutKind.CaldeiraVulcanica,  SquadBiomeHazardKind.AetherFissure),
+                ("cosmos_planet_20", "Santuário de Jade",  PlanetBiome.Temperate,   2, PlanetRarity.Rare,      SquadTheaterLayoutKind.FendaDeAurora,      SquadBiomeHazardKind.SporeStorm),
+                ("cosmos_planet_21", "Escarpa Carmesim",   PlanetBiome.Arid,        2, PlanetRarity.Common,    SquadTheaterLayoutKind.CanyonDunas,        SquadBiomeHazardKind.MagmaPulse),
+                ("cosmos_planet_22", "Aurelia Nova",       PlanetBiome.Crystalline, 3, PlanetRarity.Rare,      SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.IonicTide),
+                ("cosmos_planet_23", "Bastião de Quartzo", PlanetBiome.Crystalline, 3, PlanetRarity.Rare,      SquadTheaterLayoutKind.LabirintoPrismas,   SquadBiomeHazardKind.AetherFissure),
+                ("cosmos_planet_24", "Horizonte Cinza",    PlanetBiome.Arid,        4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.SporeStorm),
+                ("cosmos_planet_25", "Trono das Estrelas", PlanetBiome.Crystalline, 4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.AetherFissure),
+                ("cosmos_planet_jupiter", "Júpiter Titã",  PlanetBiome.Oceanic,     4, PlanetRarity.Legendary, SquadTheaterLayoutKind.CidadelaEclipse,    SquadBiomeHazardKind.IonicTide)
+            };
+
+            for (int i = 0; i < extras.Length; i++)
+            {
+                var ex = extras[i];
+                var spec = BuildFallbackSpec(ex.Id, ex.Name, ex.Biome, ex.Danger, ex.Rarity);
+                spec.LayoutKind = ex.Layout;
+                spec.HazardKind = ex.Hazard;
+                spec.HazardIntervalSeconds = ex.Hazard == SquadBiomeHazardKind.None ? 0f : Math.Max(16f, 25f - ex.Danger * 2f);
+                spec.Palette = GetPaletteForLayout(ex.Layout);
+                spec.DescriptionPt = $"Teatro extra do Cosmos: {ex.Name} ({ex.Layout}). Controle os 2 Relés Táticos para dominar o setor.";
+                spec.DescriptionEn = $"Extra Cosmos theater: {ex.Name} ({ex.Layout}). Capture both Tactical Relays to dominate the sector.";
+                Register(spec);
+            }
+        }
+    }
+}

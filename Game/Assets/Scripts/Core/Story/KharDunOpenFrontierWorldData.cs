@@ -1,0 +1,477 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.World;
+
+namespace PlanetDiscover.Core.Story
+{
+    /// <summary>
+    /// Marco 3D determinístico da fronteira aberta 1000m x 1000m de Khar-Dun.
+    /// Reutiliza exclusivamente modelos ja existentes em Game/Assets/Resources/.
+    /// </summary>
+    [Serializable]
+    public sealed class KharDunFrontierLandmarkDef
+    {
+        public string Id;
+        public string HabitatId;
+        public string ResourcePath;
+        public float PosX;
+        public float PosZ;
+        public float YawDegrees;
+        public float TargetHeightMeters;
+        public float EmbedMeters;
+    }
+
+    /// <summary>
+    /// Dados puros em C# (zero UnityEngine) da fronteira aberta desertica 1000m x 1000m de Khar-Dun,
+    /// envolvendo o Cenario A preservado (0..230m x 0..141m).
+    /// </summary>
+    public static class KharDunOpenFrontierWorldData
+    {
+        public const OpenWorldTopologyKind Topology = OpenWorldTopologyKind.DesertCanyonAndDuneSea;
+
+        public const float SpanMeters = 1000f;
+        public const float MinX = -380f;
+        public const float MaxX = 620f;
+        public const float MinZ = -430f;
+        public const float MaxZ = 570f;
+
+        /// <summary>Centro geometrico da malha 1000m x 1000m (cobre -380..620 x -430..570).</summary>
+        public const float OriginOffsetX = 120f;
+        public const float OriginOffsetZ = 70f;
+
+        /// <summary>Retangulo protegido do Cenario A original (230.4m x 140.8m com margem de 4m).</summary>
+        public const float InnerCoreMinX = -4f;
+        public const float InnerCoreMaxX = 234f;
+        public const float InnerCoreMinZ = -4f;
+        public const float InnerCoreMaxZ = 145f;
+
+        private const int NoiseSeed = 1107;
+
+        public static bool IsInsideCoreCenarioA(float x, float z, float pad = 0f)
+        {
+            return x >= InnerCoreMinX - pad
+                && x <= InnerCoreMaxX + pad
+                && z >= InnerCoreMinZ - pad
+                && z <= InnerCoreMaxZ + pad;
+        }
+
+        public static bool IsInsideFrontierBounds(float x, float z)
+        {
+            return x >= MinX && x <= MaxX && z >= MinZ && z <= MaxZ;
+        }
+
+        /// <summary>
+        /// Distancia retangular fora da caixa protegida do Cenario A (0 dentro do nucleo).
+        /// </summary>
+        public static float DistanceOutsideCore(float x, float z)
+        {
+            float dx = 0f;
+            if (x < InnerCoreMinX) dx = InnerCoreMinX - x;
+            else if (x > InnerCoreMaxX) dx = x - InnerCoreMaxX;
+
+            float dz = 0f;
+            if (z < InnerCoreMinZ) dz = InnerCoreMinZ - z;
+            else if (z > InnerCoreMaxZ) dz = z - InnerCoreMaxZ;
+
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>
+        /// Os 7 habitats oficiais do Deserto Ferroso de Khar-Dun (nucleo seguro + 6 regioes externas).
+        /// </summary>
+        public static IReadOnlyList<PlanetaryHabitatDef> GetPlanetaryHabitats()
+        {
+            return s_habitats;
+        }
+
+        /// <summary>
+        /// Os 6 santuarios de lore posicionados nos habitats externos.
+        /// Todos os caminhos FallbackModelPath foram verificados em disco em Game/Assets/Resources/.
+        /// </summary>
+        public static IReadOnlyList<HabitatLoreShrineDef> GetLoreShrines()
+        {
+            return s_shrines;
+        }
+
+        /// <summary>
+        /// Marcos 3D leves (sem MeshCollider pesado) para povoar os 6 habitats externos.
+        /// Todos os ResourcePath existem em Game/Assets/Resources/.
+        /// </summary>
+        public static IReadOnlyList<KharDunFrontierLandmarkDef> GetFrontierLandmarks()
+        {
+            return s_landmarks;
+        }
+
+        /// <summary>
+        /// Altura deterministica da fronteira externa 1000m x 1000m.
+        /// Faz transicao suave a partir da borda do Cenario A e desce aberta nas bordas extremas (sem paredao).
+        /// </summary>
+        public static float SampleFrontierTerrainY(float x, float z)
+        {
+            float dCore = DistanceOutsideCore(x, z);
+
+            // Relevo macro das dunas e canions ferrosos
+            float macro = PlanetaryHabitatSystem.SampleFbm2D(x * 0.0042f, z * 0.0042f, NoiseSeed, 4) - 0.5f;
+            float ridgeNoise = 1f - Math.Abs(PlanetaryHabitatSystem.SampleFbm2D(x * 0.0085f + 7.1f, z * 0.0085f - 3.4f, NoiseSeed + 19, 3) * 2f - 1f);
+            float detail = PlanetaryHabitatSystem.SampleFbm2D(x * 0.028f - 4.2f, z * 0.028f + 9.7f, NoiseSeed + 53, 2) - 0.5f;
+
+            // Base suavemente elevada fora do core
+            float h = 1.6f + macro * 6.5f + detail * 0.85f;
+
+            // Norte: Mar de Dunas Ferrosas (ondas longas orientadas pelo vento SO-NE)
+            float northWeight = WeightEllipse(x, z, 115f, 360f, 250f, 165f);
+            if (northWeight > 0.001f)
+            {
+                float windU = x * 0.78f + z * 0.62f;
+                float windV = -x * 0.62f + z * 0.78f;
+                float duneWave = (float)Math.Sin(windU * 0.065f + PlanetaryHabitatSystem.SampleValueNoise2D(windV * 0.015f, windU * 0.008f, 41) * 3.1f);
+                float duneH = 2.6f + (duneWave * 0.5f + 0.5f) * 5.8f + macro * 2.5f;
+                h = PlanetaryHabitatSystem.Lerp(h, duneH, northWeight * 0.88f);
+            }
+
+            // Oeste: Oasis Subterraneo de Sal (bacia deprimida plana com bordas em terraco)
+            float westWeight = WeightEllipse(x, z, -210f, 70f, 155f, 180f);
+            if (westWeight > 0.001f)
+            {
+                float basinFloor = -2.1f + detail * 0.45f;
+                float rimT = PlanetaryHabitatSystem.Smoothstep(0.35f, 0.95f, westWeight);
+                h = PlanetaryHabitatSystem.Lerp(h, basinFloor, rimT * 0.92f);
+            }
+
+            // Sul: Cemiterio de Megalitos Anu (planicie ceremonial escalonada com suaves elevacoes)
+            float southWeight = WeightEllipse(x, z, 115f, -245f, 240f, 160f);
+            if (southWeight > 0.001f)
+            {
+                float terrace = 2.2f + (float)Math.Floor((macro + 0.5f) * 3.0f) * 0.9f + detail * 0.5f;
+                h = PlanetaryHabitatSystem.Lerp(h, terrace, southWeight * 0.75f);
+            }
+
+            // Leste: Fissuras Geotermicas (elevacoes de basalto cortadas por sulcos quentes)
+            float eastWeight = WeightEllipse(x, z, 440f, 70f, 160f, 190f);
+            if (eastWeight > 0.001f)
+            {
+                float crack = PlanetaryHabitatSystem.Smoothstep(0.68f, 0.94f, ridgeNoise);
+                float thermalH = 3.8f + ridgeNoise * 4.8f - crack * 5.6f + detail * 0.6f;
+                h = PlanetaryHabitatSystem.Lerp(h, thermalH, eastWeight * 0.86f);
+            }
+
+            // NO: Canion dos Escaravelhos (mesas escalonadas e corredores naturais)
+            float nwWeight = WeightEllipse(x, z, -195f, 355f, 155f, 155f);
+            if (nwWeight > 0.001f)
+            {
+                float canyon = 4.6f + ridgeNoise * 7.2f + detail * 0.8f;
+                h = PlanetaryHabitatSystem.Lerp(h, canyon, nwWeight * 0.85f);
+            }
+
+            // SO: Mirante da Tempestade de Areia (plato panoramico elevado)
+            float swWeight = WeightEllipse(x, z, -195f, -230f, 155f, 155f);
+            if (swWeight > 0.001f)
+            {
+                float mesa = 7.4f + macro * 3.8f + ridgeNoise * 2.6f;
+                h = PlanetaryHabitatSystem.Lerp(h, mesa, swWeight * 0.85f);
+            }
+
+            // Mistura suave na costura ao redor do Cenario A para zero degrau brusco
+            float coreBlend = PlanetaryHabitatSystem.Smoothstep(0f, 42f, dCore);
+            h = PlanetaryHabitatSystem.Lerp(1.05f, h, coreBlend);
+
+            // Abaixa levemente sob o nucleo preservado para nunca haver z-fighting caso algum chunk toque a borda
+            if (IsInsideCoreCenarioA(x, z, 0f))
+            {
+                h = -1.8f;
+            }
+
+            // Horizonte aberto AAA nas bordas extremas (desce suavemente ate o mar de areia distante, sem paredao)
+            float edgeDist = Math.Min(Math.Min(x - MinX, MaxX - x), Math.Min(z - MinZ, MaxZ - z));
+            if (edgeDist < 68f)
+            {
+                float edgeT = PlanetaryHabitatSystem.Smoothstep(0f, 68f, edgeDist);
+                h = PlanetaryHabitatSystem.Lerp(-2.6f, h, edgeT);
+            }
+
+            return h;
+        }
+
+        /// <summary>
+        /// Cor de vertice aproximada por habitat para dar leitura imediata de bioma no terreno em chunks.
+        /// </summary>
+        public static HabitatRgb SampleGroundTint(float x, float z)
+        {
+            var baseCol = new HabitatRgb(0.62f, 0.45f, 0.31f);
+            var h = PlanetaryHabitatSystem.EvaluatePrimaryHabitat(x, z, s_habitats);
+            if (h == null) return baseCol;
+
+            float grain = (PlanetaryHabitatSystem.SampleFbm2D(x * 0.032f, z * 0.032f, NoiseSeed + 91, 2) - 0.5f) * 0.14f;
+            float r = ClampColor(PlanetaryHabitatSystem.Lerp(baseCol.R, h.GroundTintRgb.R, 0.78f) + grain);
+            float g = ClampColor(PlanetaryHabitatSystem.Lerp(baseCol.G, h.GroundTintRgb.G, 0.78f) + grain * 0.85f);
+            float b = ClampColor(PlanetaryHabitatSystem.Lerp(baseCol.B, h.GroundTintRgb.B, 0.78f) + grain * 0.65f);
+            return new HabitatRgb(r, g, b);
+        }
+
+        private static float WeightEllipse(float x, float z, float cx, float cz, float rx, float rz)
+        {
+            float nx = (x - cx) / rx;
+            float nz = (z - cz) / rz;
+            float d = (float)Math.Sqrt(nx * nx + nz * nz);
+            return 1f - PlanetaryHabitatSystem.Smoothstep(0.15f, 1.0f, d);
+        }
+
+        private static float ClampColor(float v) => v < 0.04f ? 0.04f : (v > 0.96f ? 0.96f : v);
+
+        private static readonly PlanetaryHabitatDef[] s_habitats =
+        {
+            new PlanetaryHabitatDef
+            {
+                Id = "khardun_cratera_nave",
+                NamePt = "Cratera da Nave",
+                NameEn = "Crash Crater",
+                SubtitlePt = "Acampamento seguro ao redor dos destrocos da expedicao",
+                SubtitleEn = "Safe camp around the expedition wreckage",
+                CenterX = 115f, CenterZ = 70f, RadiusX = 128f, RadiusZ = 82f, PrimaryElevationY = 1.2f,
+                MinLevel = 1, MaxLevel = 7,
+                EnvironmentEffect = HabitatEnvironmentEffect.None,
+                FogTintRgb = new HabitatRgb(0.76f, 0.64f, 0.50f),
+                GroundTintRgb = new HabitatRgb(0.68f, 0.52f, 0.36f),
+                LightTintRgb = new HabitatRgb(1.00f, 0.90f, 0.76f),
+                NativeSpeciesIds = new[] { "khardun_scout_weak", "monster_besouro_cristal" },
+                ExplorerXpReward = 0, ExplorerDustReward = 0,
+                IsSafeSanctuary = true
+            },
+            new PlanetaryHabitatDef
+            {
+                Id = "khardun_mar_dunas_ferrosas",
+                NamePt = "Mar de Dunas Ferrosas",
+                NameEn = "Sea of Iron Dunes",
+                SubtitlePt = "Cristas rubras varridas por ventos carregados de hematita",
+                SubtitleEn = "Red crests swept by hematite-laden winds",
+                CenterX = 115f, CenterZ = 360f, RadiusX = 250f, RadiusZ = 160f, PrimaryElevationY = 3.5f,
+                MinLevel = 3, MaxLevel = 8,
+                EnvironmentEffect = HabitatEnvironmentEffect.SandstormGust,
+                FogTintRgb = new HabitatRgb(0.84f, 0.58f, 0.38f),
+                GroundTintRgb = new HabitatRgb(0.74f, 0.41f, 0.24f),
+                LightTintRgb = new HabitatRgb(1.00f, 0.82f, 0.64f),
+                NativeSpeciesIds = new[] { "monster_escorpiao_cristal", "monster_besta_crosta" },
+                ExplorerXpReward = 140, ExplorerDustReward = 35,
+                IsSafeSanctuary = false
+            },
+            new PlanetaryHabitatDef
+            {
+                Id = "khardun_oasis_sal",
+                NamePt = "Oasis Subterraneo de Sal",
+                NameEn = "Subterranean Salt Oasis",
+                SubtitlePt = "Bacia cristalina protegida por palmeiras e nevoa mineral",
+                SubtitleEn = "Crystalline basin sheltered by palms and mineral mist",
+                CenterX = -210f, CenterZ = 70f, RadiusX = 145f, RadiusZ = 175f, PrimaryElevationY = -1.8f,
+                MinLevel = 4, MaxLevel = 9,
+                EnvironmentEffect = HabitatEnvironmentEffect.BioNectarSanctuary,
+                FogTintRgb = new HabitatRgb(0.62f, 0.78f, 0.76f),
+                GroundTintRgb = new HabitatRgb(0.78f, 0.77f, 0.70f),
+                LightTintRgb = new HabitatRgb(0.88f, 0.96f, 0.95f),
+                NativeSpeciesIds = new[] { "monster_sapo_automato", "monster_garca_mecanica" },
+                ExplorerXpReward = 160, ExplorerDustReward = 45,
+                IsSafeSanctuary = false
+            },
+            new PlanetaryHabitatDef
+            {
+                Id = "khardun_cemiterio_megalitos",
+                NamePt = "Cemiterio de Megalitos Anu",
+                NameEn = "Anu Megalith Graveyard",
+                SubtitlePt = "Obeliscos partidos que ainda reverberam ecos do passado",
+                SubtitleEn = "Shattered obelisks still resonating with echoes of the past",
+                CenterX = 115f, CenterZ = -245f, RadiusX = 240f, RadiusZ = 155f, PrimaryElevationY = 2.4f,
+                MinLevel = 5, MaxLevel = 10,
+                EnvironmentEffect = HabitatEnvironmentEffect.ChronoEchoField,
+                FogTintRgb = new HabitatRgb(0.66f, 0.62f, 0.72f),
+                GroundTintRgb = new HabitatRgb(0.56f, 0.49f, 0.45f),
+                LightTintRgb = new HabitatRgb(0.92f, 0.86f, 0.98f),
+                NativeSpeciesIds = new[] { "monster_cavaleiro_espectral", "monster_olho_cosmico" },
+                ExplorerXpReward = 180, ExplorerDustReward = 55,
+                IsSafeSanctuary = false
+            },
+            new PlanetaryHabitatDef
+            {
+                Id = "khardun_fissuras_geotermicas",
+                NamePt = "Fissuras Geotermicas",
+                NameEn = "Geothermal Fissures",
+                SubtitlePt = "Fendas basalticas com correntes termicas ascendentes",
+                SubtitleEn = "Basalt rifts venting rising thermal updrafts",
+                CenterX = 440f, CenterZ = 70f, RadiusX = 155f, RadiusZ = 185f, PrimaryElevationY = 4.2f,
+                MinLevel = 6, MaxLevel = 11,
+                EnvironmentEffect = HabitatEnvironmentEffect.GeothermalUpdraft,
+                FogTintRgb = new HabitatRgb(0.76f, 0.50f, 0.40f),
+                GroundTintRgb = new HabitatRgb(0.42f, 0.34f, 0.30f),
+                LightTintRgb = new HabitatRgb(1.00f, 0.76f, 0.56f),
+                NativeSpeciesIds = new[] { "monster_devorador_crosta", "monster_juggernaut_blindado" },
+                ExplorerXpReward = 200, ExplorerDustReward = 65,
+                IsSafeSanctuary = false
+            },
+            new PlanetaryHabitatDef
+            {
+                Id = "khardun_canion_escaravelhos",
+                NamePt = "Canion dos Escaravelhos",
+                NameEn = "Scarab Canyon",
+                SubtitlePt = "Desfiladeiros vermelhos dominados por enxames blindados",
+                SubtitleEn = "Red gorges dominated by armored swarms",
+                CenterX = -195f, CenterZ = 355f, RadiusX = 150f, RadiusZ = 150f, PrimaryElevationY = 5.4f,
+                MinLevel = 7, MaxLevel = 12,
+                EnvironmentEffect = HabitatEnvironmentEffect.SandstormGust,
+                FogTintRgb = new HabitatRgb(0.80f, 0.55f, 0.36f),
+                GroundTintRgb = new HabitatRgb(0.64f, 0.37f, 0.25f),
+                LightTintRgb = new HabitatRgb(1.00f, 0.80f, 0.58f),
+                NativeSpeciesIds = new[] { "monster_escaravelho_general", "monster_besouro_cristal" },
+                ExplorerXpReward = 220, ExplorerDustReward = 70,
+                IsSafeSanctuary = false
+            },
+            new PlanetaryHabitatDef
+            {
+                Id = "khardun_mirante_tempestade",
+                NamePt = "Mirante da Tempestade de Areia",
+                NameEn = "Sandstorm Overlook",
+                SubtitlePt = "Plataforma alta onde miragens revelam rotas esquecidas",
+                SubtitleEn = "High ridge where mirages reveal forgotten trails",
+                CenterX = -195f, CenterZ = -230f, RadiusX = 150f, RadiusZ = 150f, PrimaryElevationY = 7.8f,
+                MinLevel = 6, MaxLevel = 11,
+                EnvironmentEffect = HabitatEnvironmentEffect.MirageRefraction,
+                FogTintRgb = new HabitatRgb(0.82f, 0.72f, 0.56f),
+                GroundTintRgb = new HabitatRgb(0.72f, 0.58f, 0.41f),
+                LightTintRgb = new HabitatRgb(1.00f, 0.92f, 0.74f),
+                NativeSpeciesIds = new[] { "monster_vespa_mecanica", "monster_dragaozinho_cristal" },
+                ExplorerXpReward = 190, ExplorerDustReward = 60,
+                IsSafeSanctuary = false
+            }
+        };
+
+        private static readonly HabitatLoreShrineDef[] s_shrines =
+        {
+            new HabitatLoreShrineDef
+            {
+                ShrineId = "shrine_kd_dunas_caravana",
+                HabitatId = "khardun_mar_dunas_ferrosas",
+                PosX = 118f, PosZ = 342f,
+                TitlePt = "Caixa-Preta da Caravana Norte",
+                TitleEn = "North Caravan Black Box",
+                LoreTextPt = "Os batedores tentaram cruzar o mar de hematita antes da tempestade. Suas placas magneticas apontam para um santuario soterrado a oeste.",
+                LoreTextEn = "Scouts tried to cross the hematite sea before the storm hit. Their magnetic plates point toward a buried sanctuary to the west.",
+                FallbackModelPath = "Models/KharDun/wreckage_debris_03"
+            },
+            new HabitatLoreShrineDef
+            {
+                ShrineId = "shrine_kd_oasis_sal",
+                HabitatId = "khardun_oasis_sal",
+                PosX = -204f, PosZ = 66f,
+                TitlePt = "Bacia do Pacto Salino",
+                TitleEn = "Salt Pact Basin",
+                LoreTextPt = "Antes do deserto devorar Khar-Dun, os mineradores purificavam agua nesta depressao cristalina com ressonancia Anu.",
+                LoreTextEn = "Before the desert swallowed Khar-Dun, miners purified water in this crystalline basin through Anu resonance.",
+                FallbackModelPath = "Models/KharDun/prop_water_basin"
+            },
+            new HabitatLoreShrineDef
+            {
+                ShrineId = "shrine_kd_megalitos_anu",
+                HabitatId = "khardun_cemiterio_megalitos",
+                PosX = 112f, PosZ = -238f,
+                TitlePt = "Estela do Cemiterio de Megalitos",
+                TitleEn = "Megalith Graveyard Stele",
+                LoreTextPt = "Cada coluna tombada guardava uma frequencia de navegacao estelar. Quando o primeiro selo caiu, todas emudeceram juntas.",
+                LoreTextEn = "Each fallen column preserved a star-navigation frequency. When the first seal broke, all of them fell silent together.",
+                FallbackModelPath = "Models/KharDun/floor_inscription_tablet"
+            },
+            new HabitatLoreShrineDef
+            {
+                ShrineId = "shrine_kd_fissuras_forja",
+                HabitatId = "khardun_fissuras_geotermicas",
+                PosX = 428f, PosZ = 78f,
+                TitlePt = "Pedestal das Fissuras Vivas",
+                TitleEn = "Living Fissure Pedestal",
+                LoreTextPt = "O calor que escapa das fendas orientais alimentava antigas turbinas subterraneas sem precisar de combustivel.",
+                LoreTextEn = "Heat rising from the eastern fissures once powered subterranean turbines without burning a drop of fuel.",
+                FallbackModelPath = "Models/KharDun/prop_crystal_pedestal"
+            },
+            new HabitatLoreShrineDef
+            {
+                ShrineId = "shrine_kd_canion_escaravelhos",
+                HabitatId = "khardun_canion_escaravelhos",
+                PosX = -188f, PosZ = 348f,
+                TitlePt = "Altar do Enxame Blindado",
+                TitleEn = "Altar of the Armored Swarm",
+                LoreTextPt = "Os escaravelhos nao atacam os glifos esculpidos no canion. Eles defendem um corredor que precede a chegada humana.",
+                LoreTextEn = "The scarabs never strike the carved canyon glyphs. They guard a corridor older than human arrival.",
+                FallbackModelPath = "Models/ScenarioPhase1/ruin_vm_serpent_altar"
+            },
+            new HabitatLoreShrineDef
+            {
+                ShrineId = "shrine_kd_mirante_tempestade",
+                HabitatId = "khardun_mirante_tempestade",
+                PosX = -190f, PosZ = -224f,
+                TitlePt = "Farol do Mirante",
+                TitleEn = "Overlook Beacon",
+                LoreTextPt = "Daqui se avistavam simultaneamente a Cratera, o Oasis e os Megalitos. A lente refratora ainda capta estrelas em pleno dia.",
+                LoreTextEn = "From here the Crater, Oasis, and Megaliths could all be seen at once. The refracting lens still catches stars in broad daylight.",
+                FallbackModelPath = "Models/KharDun/prop_crystal_lantern"
+            }
+        };
+
+        private static readonly KharDunFrontierLandmarkDef[] s_landmarks =
+        {
+            // Mar de Dunas Ferrosas (Norte)
+            L("kd_dune_wreck_01", "khardun_mar_dunas_ferrosas", "Models/KharDun/wreckage_debris_03", 58f, 326f, 28f, 5.2f, 0.35f),
+            L("kd_dune_wreck_02", "khardun_mar_dunas_ferrosas", "Models/KharDun/wreckage_debris_04", 184f, 372f, 142f, 4.6f, 0.30f),
+            L("kd_dune_cliff_01", "khardun_mar_dunas_ferrosas", "Models/ScenarioPhase1/cliff_namaqualand_01", -12f, 398f, 65f, 14.0f, 1.2f),
+            L("kd_dune_cliff_02", "khardun_mar_dunas_ferrosas", "Models/ScenarioPhase1/cliff_namaqualand_02", 242f, 412f, 210f, 15.5f, 1.4f),
+            L("kd_dune_sword_01", "khardun_mar_dunas_ferrosas", "Models/KharDun/prop_sword_rock_a", 136f, 294f, 14f, 9.5f, 0.8f),
+            L("kd_dune_rock_01", "khardun_mar_dunas_ferrosas", "Models/ScenarioPhase1/rock_boulder_01", 84f, 420f, 92f, 4.2f, 0.45f),
+
+            // Oasis Subterraneo de Sal (Oeste)
+            L("kd_oasis_palm_01", "khardun_oasis_sal", "Models/ScenarioPhase1/palm_tamareira_alta_reta", -186f, 96f, 18f, 11.5f, 0.25f),
+            L("kd_oasis_palm_02", "khardun_oasis_sal", "Models/ScenarioPhase1/palm_tamareira_inclinada", -228f, 88f, 134f, 10.2f, 0.25f),
+            L("kd_oasis_palm_03", "khardun_oasis_sal", "Models/ScenarioPhase1/palm_coqueiro_alto", -196f, 34f, 240f, 12.0f, 0.25f),
+            L("kd_oasis_palm_04", "khardun_oasis_sal", "Models/ScenarioPhase1/palm_touceira", -242f, 44f, 75f, 4.8f, 0.20f),
+            L("kd_oasis_reeds_01", "khardun_oasis_sal", "Models/ScenarioPhase1/reeds_juncos_01", -216f, 74f, 44f, 2.4f, 0.10f),
+            L("kd_oasis_rock_01", "khardun_oasis_sal", "Models/ScenarioPhase1/shore_rock_moss_set_01", -174f, 52f, 198f, 3.6f, 0.35f),
+
+            // Cemiterio de Megalitos Anu (Sul)
+            L("kd_mega_pillar_01", "khardun_cemiterio_megalitos", "Models/ScenarioPhase1/ruin_vm_serpent_pillar", 64f, -214f, 15f, 11.0f, 0.4f),
+            L("kd_mega_pillar_02", "khardun_cemiterio_megalitos", "Models/ScenarioPhase1/ruin_vm_serpent_pillar", 168f, -218f, 192f, 12.5f, 0.45f),
+            L("kd_mega_arch_01", "khardun_cemiterio_megalitos", "Models/ScenarioPhase1/ruin_vm_serpent_wall_arch", 114f, -286f, 8f, 14.0f, 0.6f),
+            L("kd_mega_wall_01", "khardun_cemiterio_megalitos", "Models/ScenarioPhase1/ruin_vm_serpent_wall_broken", 42f, -278f, 54f, 7.5f, 0.45f),
+            L("kd_mega_wall_02", "khardun_cemiterio_megalitos", "Models/ScenarioPhase1/ruin_vm_serpent_wall_broken", 192f, -274f, 128f, 7.8f, 0.45f),
+            L("kd_mega_sword_01", "khardun_cemiterio_megalitos", "Models/KharDun/prop_sword_rock_b", 148f, -184f, 260f, 8.8f, 0.7f),
+
+            // Fissuras Geotermicas (Leste)
+            L("kd_therm_basalt_01", "khardun_fissuras_geotermicas", "Models/KharDun/prop_basalt_columns", 386f, 44f, 22f, 10.5f, 0.8f),
+            L("kd_therm_basalt_02", "khardun_fissuras_geotermicas", "Models/KharDun/prop_basalt_columns", 468f, 118f, 146f, 12.0f, 0.9f),
+            L("kd_therm_stalag_01", "khardun_fissuras_geotermicas", "Models/KharDun/prop_stalagmite_a", 412f, 134f, 78f, 8.2f, 0.6f),
+            L("kd_therm_crystal_01", "khardun_fissuras_geotermicas", "Models/KharDun/prop_crystal_cluster", 456f, 22f, 205f, 5.4f, 0.35f),
+            L("kd_therm_cliff_01", "khardun_fissuras_geotermicas", "Models/KharDun/prop_fissured_cliff_block", 502f, 72f, 275f, 13.0f, 1.0f),
+
+            // Canion dos Escaravelhos (NO)
+            L("kd_canyon_cliff_01", "khardun_canion_escaravelhos", "Models/ScenarioPhase1/cliff_namaqualand_01", -248f, 386f, 48f, 18.0f, 1.5f),
+            L("kd_canyon_cliff_02", "khardun_canion_escaravelhos", "Models/ScenarioPhase1/cliff_namaqualand_02", -136f, 392f, 162f, 16.5f, 1.4f),
+            L("kd_canyon_pillar_01", "khardun_canion_escaravelhos", "Models/ScenarioPhase1/ruin_vm_serpent_pillar", -166f, 318f, 32f, 9.8f, 0.4f),
+            L("kd_canyon_rock_01", "khardun_canion_escaravelhos", "Models/KharDun/prop_rock_cluster", -222f, 314f, 118f, 6.2f, 0.5f),
+            L("kd_canyon_tree_01", "khardun_canion_escaravelhos", "Models/ScenarioPhase1/veg_quiver_tree_01", -152f, 336f, 210f, 6.4f, 0.25f),
+
+            // Mirante da Tempestade de Areia (SO)
+            L("kd_storm_cliff_01", "khardun_mirante_tempestade", "Models/ScenarioPhase1/cliff_coastal_01", -254f, -262f, 34f, 15.0f, 1.2f),
+            L("kd_storm_arch_01", "khardun_mirante_tempestade", "Models/ScenarioPhase1/ruin_vm_serpent_wall_arch", -162f, -252f, 138f, 11.2f, 0.5f),
+            L("kd_storm_crystal_01", "khardun_mirante_tempestade", "Models/KharDun/prop_crystal_cluster", -218f, -198f, 64f, 4.8f, 0.35f),
+            L("kd_storm_tree_01", "khardun_mirante_tempestade", "Models/ScenarioPhase1/veg_quiver_tree_01", -158f, -194f, 286f, 5.8f, 0.25f),
+            L("kd_storm_rock_01", "khardun_mirante_tempestade", "Models/ScenarioPhase1/rock_boulder_02", -238f, -238f, 15f, 4.6f, 0.45f)
+        };
+
+        private static KharDunFrontierLandmarkDef L(string id, string habitatId, string path, float x, float z, float yaw, float targetH, float embed)
+        {
+            return new KharDunFrontierLandmarkDef
+            {
+                Id = id,
+                HabitatId = habitatId,
+                ResourcePath = path,
+                PosX = x,
+                PosZ = z,
+                YawDegrees = yaw,
+                TargetHeightMeters = targetH,
+                EmbedMeters = embed
+            };
+        }
+    }
+}

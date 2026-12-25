@@ -47,6 +47,12 @@ namespace PlanetDiscover.Presentation.UI
         private Button _secondaryActionBtn;
         private Button _shipReturnBtn;
 
+        // Chip resumo dos Bônus de Império Galáctico + Banner de Cerco Arconde ativo
+        private Label _empireBonusChip;
+        private VisualElement _siegeBanner;
+        private Label _siegeLabel;
+        private Button _defendSiegeBtn;
+
         // Banner cerimonial de fundação da base
         private VisualElement _victoryBanner;
         private Label _victoryTag;
@@ -65,6 +71,7 @@ namespace PlanetDiscover.Presentation.UI
         private Action _onUpgradeColony;
         private Action _onReturnToMotherShip;
         private Action _onLaunchConquestBattle;
+        private Action _onDefendSiege;
 
         private bool _isBuilt;
         private bool _isVisible;
@@ -82,7 +89,8 @@ namespace PlanetDiscover.Presentation.UI
             Action onCollectTributes,
             Action onUpgradeColony,
             Action onReturnToMotherShip,
-            Action onLaunchConquestBattle = null)
+            Action onLaunchConquestBattle = null,
+            Action onDefendSiege = null)
         {
             _session = session;
             _mothershipProvider = mothershipProvider;
@@ -93,6 +101,7 @@ namespace PlanetDiscover.Presentation.UI
             _onUpgradeColony = onUpgradeColony;
             _onReturnToMotherShip = onReturnToMotherShip;
             _onLaunchConquestBattle = onLaunchConquestBattle;
+            _onDefendSiege = onDefendSiege;
 
             EnsureBuilt();
             RefreshNow(force: true);
@@ -178,16 +187,42 @@ namespace PlanetDiscover.Presentation.UI
             int minerals = _session.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
             int organic = _session.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
 
-            int tnPassMin = _session.PlanetConquest.TerraNovaTotalPassiveMineralsCredited;
-            int tnPassOrg = _session.PlanetConquest.TerraNovaTotalPassiveOrganicCredited;
+            var activeSiege = _session.PlanetConquest != null ? _session.PlanetConquest.GetActiveSiege(planet.PlanetId) : null;
+            bool isUnderSiege = activeSiege != null && activeSiege.Active;
+            var galacticBonuses = _session.PlanetConquest != null ? _session.PlanetConquest.GetGalacticConquestBonuses() : null;
+            int colonyCount = galacticBonuses != null ? galacticBonuses.ConqueredColonyCount : 0;
+            float prodPct = galacticBonuses != null ? galacticBonuses.PassiveProductionBonusPct : 0f;
+            float warpPct = galacticBonuses != null ? galacticBonuses.WarpFuelDiscountPct : 0f;
+            int bonusSup = galacticBonuses != null ? galacticBonuses.InitialRtsSupplyBonus : 0;
+
+            bool hasFirstBase = _session.PlanetConquest != null && _session.PlanetConquest.HasFirstBase;
+            bool terraNovaConquered = _session.PlanetConquest != null && _session.PlanetConquest.TerraNovaConquered;
+            int tnPassMin = _session.PlanetConquest != null ? _session.PlanetConquest.TerraNovaTotalPassiveMineralsCredited : 0;
+            int tnPassOrg = _session.PlanetConquest != null ? _session.PlanetConquest.TerraNovaTotalPassiveOrganicCredited : 0;
             string sig = $"{planet.PlanetId}|{rec.Stage}|{rec.GroundBattleWon}|{rec.ColonyLevel}|{rec.AccumulatedSovereigns}|" +
-                         $"{rec.TotalPendingResources}|{isHovering}|{isLandingFx}|{_session.PlanetConquest.HasFirstBase}|" +
-                         $"{_session.PlanetConquest.TerraNovaConquered}|{tnPassMin}|{tnPassOrg}|" +
-                         $"{builtCount}/{totalPalette}|{gold}|{metals}|{minerals}|{organic}";
+                         $"{rec.TotalPendingResources}|{isHovering}|{isLandingFx}|{hasFirstBase}|" +
+                         $"{terraNovaConquered}|{tnPassMin}|{tnPassOrg}|" +
+                         $"{builtCount}/{totalPalette}|{gold}|{metals}|{minerals}|{organic}|" +
+                         $"{isUnderSiege}|{colonyCount}|{prodPct:0}|{warpPct:0}|{bonusSup}";
             if (!force && sig == _lastSignature) return;
             _lastSignature = sig;
 
             _trackerCard.style.display = DisplayStyle.Flex;
+
+            if (_empireBonusChip != null)
+            {
+                _empireBonusChip.text = $"IMPÉRIO ({colonyCount}): +{prodPct:0}% prod / -{warpPct:0}% warp / +{bonusSup} sup";
+                _empireBonusChip.style.display = DisplayStyle.Flex;
+            }
+
+            if (_siegeBanner != null)
+            {
+                _siegeBanner.style.display = isUnderSiege ? DisplayStyle.Flex : DisplayStyle.None;
+                if (isUnderSiege && _siegeLabel != null)
+                {
+                    _siegeLabel.text = $"[CERCO ARCONDE] {planet.Name.ToUpperInvariant()} sob ataque! Tributos em -50% até defender a colônia.";
+                }
+            }
 
             bool isConquered = rec.IsConquered;
             _trackerCard.EnableInClassList("tn-tracker-card--conquest", !isConquered);
@@ -195,7 +230,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!isConquered)
             {
-                bool isFirstTarget = !_session.PlanetConquest.HasFirstBase &&
+                bool isFirstTarget = !hasFirstBase &&
                                      string.Equals(planet.PlanetId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
 
                 _trackerTag.text = isFirstTarget ? "✦ MISSÃO OFICIAL · 1ª BASE PLANETÁRIA" : "✦ OPERAÇÃO DE CONQUISTA PLANETÁRIA";
@@ -271,7 +306,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
-                    string tnPassiveStr = _session.PlanetConquest.TerraNovaConquered
+                    string tnPassiveStr = terraNovaConquered
                         ? $"  ·  Terra Nova: +{_session.PlanetConquest.TerraNovaMineralsPerHour:0} Min/h · +{_session.PlanetConquest.TerraNovaOrganicPerHour:0} Org/h (total +{tnPassMin}Min / +{tnPassOrg}Org)"
                         : "";
                     _trackerObjective.text = $"Produção por ciclo: +{sovCycle} SOB · +{metCycle}M / +{minCycle}Min / +{orgCycle}Org{tnPassiveStr}  ·  [B] Modo Construção";
@@ -281,7 +316,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (rec.ColonyLevel < PlanetConquestManager.MaxColonyLevel)
                 {
                     var (uSov, uMet, uMin, uOrg) = PlanetConquestManager.GetColonyUpgradeCost(rec.ColonyLevel);
-                    ConfigureButton(_secondaryActionBtn, true, $"▲ EVOLUIR NV.{rec.ColonyLevel + 1} ({uSov:N0})", "tn-btn--gold", _onUpgradeColony);
+                    ConfigureButton(_secondaryActionBtn, true, $"[UP] EVOLUIR NV.{rec.ColonyLevel + 1} ({uSov:N0})", "tn-btn--gold", _onUpgradeColony);
                     _secondaryActionBtn.tooltip = $"Evoluir colônia para Nv.{rec.ColonyLevel + 1}: {uSov:N0} SOB · {uMet}M · {uMin}Min · {uOrg}Org";
                 }
                 else
@@ -473,6 +508,78 @@ namespace PlanetDiscover.Presentation.UI
             _trackerObjective.pickingMode = PickingMode.Ignore;
             _trackerObjective.AddToClassList("tn-tracker-objective");
             _trackerCard.Add(_trackerObjective);
+
+            // Chip resumo dos Bônus de Império Galáctico (prod / warp / sup RTS)
+            _empireBonusChip = new Label("IMPÉRIO (0): +0% prod / -0% warp / +0 sup") { name = "planet_conquest_empire_bonus_chip" };
+            _empireBonusChip.pickingMode = PickingMode.Ignore;
+            _empireBonusChip.style.marginTop = 4;
+            _empireBonusChip.style.paddingLeft = 8;
+            _empireBonusChip.style.paddingRight = 8;
+            _empireBonusChip.style.paddingTop = 2;
+            _empireBonusChip.style.paddingBottom = 2;
+            _empireBonusChip.style.alignSelf = Align.FlexStart;
+            _empireBonusChip.style.fontSize = 11;
+            _empireBonusChip.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _empireBonusChip.style.color = new Color(0.55f, 0.96f, 1.00f, 1f);
+            _empireBonusChip.style.backgroundColor = new Color(0.06f, 0.14f, 0.22f, 0.90f);
+            _empireBonusChip.style.borderTopWidth = 1;
+            _empireBonusChip.style.borderBottomWidth = 1;
+            _empireBonusChip.style.borderLeftWidth = 1;
+            _empireBonusChip.style.borderRightWidth = 1;
+            _empireBonusChip.style.borderTopColor = new Color(0.32f, 0.72f, 0.92f, 0.55f);
+            _empireBonusChip.style.borderBottomColor = new Color(0.32f, 0.72f, 0.92f, 0.55f);
+            _empireBonusChip.style.borderLeftColor = new Color(0.32f, 0.72f, 0.92f, 0.55f);
+            _empireBonusChip.style.borderRightColor = new Color(0.32f, 0.72f, 0.92f, 0.55f);
+            _empireBonusChip.style.borderTopLeftRadius = 4;
+            _empireBonusChip.style.borderTopRightRadius = 4;
+            _empireBonusChip.style.borderBottomLeftRadius = 4;
+            _empireBonusChip.style.borderBottomRightRadius = 4;
+            _trackerCard.Add(_empireBonusChip);
+
+            // Banner de Cerco Arconde ativo com CTA 'DEFENDER COLONIA'
+            _siegeBanner = new VisualElement { name = "planet_conquest_siege_banner" };
+            _siegeBanner.style.display = DisplayStyle.None;
+            _siegeBanner.style.flexDirection = FlexDirection.Row;
+            _siegeBanner.style.alignItems = Align.Center;
+            _siegeBanner.style.justifyContent = Justify.SpaceBetween;
+            _siegeBanner.style.marginTop = 6;
+            _siegeBanner.style.paddingLeft = 10;
+            _siegeBanner.style.paddingRight = 8;
+            _siegeBanner.style.paddingTop = 6;
+            _siegeBanner.style.paddingBottom = 6;
+            _siegeBanner.style.backgroundColor = new Color(0.28f, 0.06f, 0.09f, 0.94f);
+            _siegeBanner.style.borderTopWidth = 1;
+            _siegeBanner.style.borderBottomWidth = 1;
+            _siegeBanner.style.borderLeftWidth = 1;
+            _siegeBanner.style.borderRightWidth = 1;
+            _siegeBanner.style.borderTopColor = new Color(1.00f, 0.34f, 0.36f, 0.90f);
+            _siegeBanner.style.borderBottomColor = new Color(1.00f, 0.34f, 0.36f, 0.90f);
+            _siegeBanner.style.borderLeftColor = new Color(1.00f, 0.34f, 0.36f, 0.90f);
+            _siegeBanner.style.borderRightColor = new Color(1.00f, 0.34f, 0.36f, 0.90f);
+            _siegeBanner.style.borderTopLeftRadius = 5;
+            _siegeBanner.style.borderTopRightRadius = 5;
+            _siegeBanner.style.borderBottomLeftRadius = 5;
+            _siegeBanner.style.borderBottomRightRadius = 5;
+
+            _siegeLabel = new Label("[CERCO ARCONDE] Colônia sob ataque! Tributos em -50%.") { name = "planet_conquest_siege_label" };
+            _siegeLabel.pickingMode = PickingMode.Ignore;
+            _siegeLabel.style.fontSize = 12;
+            _siegeLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _siegeLabel.style.color = new Color(1.00f, 0.82f, 0.82f, 1f);
+            _siegeLabel.style.flexGrow = 1;
+            _siegeLabel.style.marginRight = 10;
+            _siegeBanner.Add(_siegeLabel);
+
+            _defendSiegeBtn = CreateActionButton("DEFENDER COLONIA", "tn-btn--danger");
+            _defendSiegeBtn.name = "planet_conquest_defend_siege_btn";
+            _defendSiegeBtn.clicked += () =>
+            {
+                GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.80f);
+                if (_onDefendSiege != null) _onDefendSiege.Invoke();
+                else _onLaunchConquestBattle?.Invoke();
+            };
+            _siegeBanner.Add(_defendSiegeBtn);
+            _trackerCard.Add(_siegeBanner);
 
             // --- 2. BANNER CERIMONIAL DE FUNDAÇÃO DA BASE (CENTER-TOP) ---
             var bannerWrap = new VisualElement();
