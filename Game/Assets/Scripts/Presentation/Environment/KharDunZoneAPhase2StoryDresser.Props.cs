@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.Rendering;
 

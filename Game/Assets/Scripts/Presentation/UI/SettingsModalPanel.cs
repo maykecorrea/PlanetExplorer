@@ -1781,8 +1781,8 @@ namespace PlanetDiscover.Presentation.UI
             _passwordRecoveryOverlay?.Close();
             GameInputBindings.CancelListen();
             Time.timeScale = 1f;
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            UnityEngine.Cursor.lockState = CursorLockMode.None;
+            UnityEngine.Cursor.visible = true;
 
             OnReturnToMainMenuRequested?.Invoke();
 

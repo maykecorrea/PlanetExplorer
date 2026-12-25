@@ -764,7 +764,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var pFrame = new VisualElement { pickingMode = PickingMode.Ignore };
                 pFrame.AddToClassList("pd-rc-portrait-frame");
-                var pImg = new Image { image = _portraitTex, scaleMode = ScaleMode.ScaleToCrop, pickingMode = PickingMode.Ignore };
+                var pImg = new Image { image = _portraitTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
                 pImg.AddToClassList("pd-rc-portrait-img");
                 pFrame.Add(pImg);
                 orbitCard.Add(pFrame);
