@@ -46,10 +46,10 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
     /// <summary>
     /// Construtor 3D AAA da <b>3ª Fase — Ferrum-IX (1000m × 1000m · Caldeira Vulcânica em Espiral Descendente)</b>:
-    /// terreno particionado 4×4 via <see cref="OpenWorldTerrainMeshBuilder.BuildChunkedTerrain"/>,
+    /// terreno particionado 6x6 via <see cref="PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain"/>,
     /// estradas espirais descendo do NO (Y=+24m) até a Arena SE do General Kargos (Y=0m),
     /// rios e cascatas de ferro líquido, trincheiras ácidas na Cúpula Sul, anéis orbitais colossais,
-    /// tapete procedural GPU de 1000m e todos os slots 3D plug-and-play de <see cref="FerrumIXWorldData"/>.
+    /// tapete procedural GPU de 1000m, dressing AAA via <see cref="FerrumIXRealisticDresser"/> e todos os slots 3D plug-and-play de <see cref="FerrumIXWorldData"/>.
     /// </summary>
     public sealed class FerrumIXWorldBuilder
     {
@@ -86,12 +86,13 @@ namespace PlanetDiscover.Presentation.FerrumIX
             result.AssetReport = _loader.PopulateSlots(slotsHost.transform, FerrumIXWorldData.GetWorldAssetSlots(), addColliders: true);
 
             WireInteractablesAndLandmarks(result);
+            FerrumIXRealisticDresser.EnsureDressed(result);
             return result;
         }
 
         private static void BuildVolcanicFoliageAndTimberAprons(Transform root, FerrumIXBuiltWorld result)
         {
-            float SampleY(float x, float z) => FerrumIXWorldData.SampleTerrainVisualY(x, z);
+            float SampleY(float x, float z) => FerrumIXTerrainSculptRules.SampleTerrainSculptedY(x, z);
 
             var timberRoot = new GameObject("FerrumIX_TimberWalkways_AAA");
             timberRoot.transform.SetParent(root, false);
@@ -201,27 +202,61 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private void BuildVolcanicCanyonTerrain(Transform root, FerrumIXBuiltWorld built)
         {
-            built.TerrainBuild = OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
+            var cfg = new BiomeTerrainMaterialConfig
+            {
+                MaterialName = "Mat_FerrumIX_VolcanicCaldera_AAA",
+                LayerAlbedoPaths = new[]
+                {
+                    "Textures/PBR/mat_basalt_ore",
+                    "Textures/PBR/ground_soil",
+                    "Textures/PBR/mat_slate_armor",
+                    "Textures/PBR/ground_rock",
+                    "Textures/PBR/ground_mud",
+                    "Textures/PBR/ground_terracotta"
+                },
+                LayerNormalPaths = new[]
+                {
+                    "Textures/PBR/mat_basalt_ore_normal",
+                    "Textures/PBR/ground_soil_normal",
+                    "Textures/PBR/mat_slate_armor_normal",
+                    "Textures/PBR/ground_rock_normal",
+                    "Textures/PBR/ground_mud_normal",
+                    "Textures/PBR/ground_terracotta_normal"
+                },
+                LayerTints = new[]
+                {
+                    new Color(0.54f, 0.48f, 0.46f, 1f), // L0: Dark Basalt Ore
+                    new Color(0.62f, 0.50f, 0.42f, 1f), // L1: Volcanic Ash Soil
+                    new Color(0.52f, 0.50f, 0.52f, 1f), // L2: Scorched Steel/Gravel Plaza
+                    new Color(0.48f, 0.40f, 0.38f, 1f), // L3: Cliff Basalt Rock (triplanar)
+                    new Color(0.48f, 0.56f, 0.26f, 1f), // L4: Sulfuric Wet Mud
+                    new Color(0.84f, 0.44f, 0.24f, 1f)  // L5: Scorched Terracotta Slag Crust
+                },
+                LayerScales = new[] { 9.0f, 11.0f, 7.5f, 10.0f, 8.5f, 9.5f },
+                LayerSmoothness = new[] { 0.26f, 0.14f, 0.38f, 0.22f, 0.52f, 0.30f },
+                EmissiveColor = new Color(1.0f, 0.34f, 0.06f, 1f),
+                EmissiveIntensity = 1.6f,
+                EmissivePulseSpeed = 1.8f,
+                WetSmoothness = 0.86f,
+                WetDarken = 0.32f,
+                MacroStrength = 0.26f,
+                MacroNoiseScale = 0.016f,
+                HeightBlendContrast = 1.75f,
+                TriplanarStartSlope = 0.32f,
+                TriplanarSharpness = 4.2f,
+                NormalStrength = 1.15f,
+                SplatResolution = 512,
+                WorldSizeMeters = FerrumIXWorldData.HalfExtentMeters * 2f
+            };
+
+            built.TerrainBuild = PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain(
                 root,
                 "FerrumIX_VolcanicCanyon",
                 FerrumIXWorldData.HalfExtentMeters * 2f,
-                (wx, wz) => FerrumIXWorldData.SampleTerrainVisualY(wx, wz),
-                (wx, wz) =>
-                {
-                    if (FerrumIXWorldData.IsMoltenLavaChannel(wx, wz))
-                        return new Color(0.95f, 0.36f, 0.08f, 1f);
-                    if (FerrumIXWorldData.IsAcidTrench(wx, wz))
-                        return new Color(0.32f, 0.56f, 0.16f, 1f);
-                    float y = FerrumIXWorldData.SampleTerrainVisualY(wx, wz);
-                    float shade = Mathf.Clamp01((y + 18f) / 38f);
-                    return Color.Lerp(new Color(0.14f, 0.11f, 0.10f, 1f), new Color(0.34f, 0.24f, 0.19f, 1f), shade);
-                },
-                uvMetersPerTile: 16f,
-                albedoTexPath: "Textures/Environment/ZoneA/Terrain/terrain_dark_volcanic_ash",
-                metallic: 0.18f,
-                smoothness: 0.22f,
-                tint: new Color(0.88f, 0.78f, 0.72f, 1f),
-                chunksPerSide: 4,
+                (wx, wz) => FerrumIXTerrainSculptRules.SampleTerrainSculptedY(wx, wz),
+                (wx, wz, h, slope01) => FerrumIXTerrainSculptRules.ComputeSoilWeights(wx, wz, h, slope01),
+                cfg,
+                chunksPerSide: 6,
                 quadsPerChunk: 48,
                 addMeshColliders: false);
         }

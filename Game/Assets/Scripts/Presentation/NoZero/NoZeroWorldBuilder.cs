@@ -84,7 +84,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 root.transform,
                 GroundCarpetBiome.NoZeroQuantumMoss,
                 new Bounds(Vector3.zero, new Vector3(1000f, 68f, 1000f)),
-                (x, z) => NoZeroWorldData.SampleTerrainVisualY(x, z),
+                (x, z) => NoZeroTerrainSculptRules.SampleTerrainSculptedY(x, z),
                 isExcluded: (x, z) =>
                 {
                     if (NoZeroWorldData.IsTemporalRiftVoid(x, z) || NoZeroWorldData.IsOpticFiberTrench(x, z)) return true;
@@ -98,6 +98,7 @@ namespace PlanetDiscover.Presentation.NoZero
             result.AssetReport = _loader.PopulateSlots(slotsHost.transform, NoZeroWorldData.GetWorldAssetSlots(), addColliders: true);
 
             WireInteractablesAndLandmarks(result);
+            NoZeroRealisticDresser.EnsureDressed(result);
             return result;
         }
 
@@ -159,25 +160,60 @@ namespace PlanetDiscover.Presentation.NoZero
 
         private void BuildObsidianAbyssSubstructure(Transform root, NoZeroBuiltWorld built)
         {
-            built.TerrainBuild = OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
+            var terrainCfg = new BiomeTerrainMaterialConfig
+            {
+                MaterialName = "Mat_NoZero_ObsidianAbyss_AAA",
+                LayerAlbedoPaths = new[]
+                {
+                    "Textures/PBR/ground_asphalt",
+                    "Textures/PBR/mat_slate_armor",
+                    "Textures/PBR/ground_pbr_01_sovereign_plaza",
+                    "Textures/PBR/mat_basalt_ore",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock",
+                    "Textures/PBR/ground_ice"
+                },
+                LayerNormalPaths = new[]
+                {
+                    "Textures/PBR/ground_asphalt_normal",
+                    "Textures/PBR/mat_slate_armor_normal",
+                    "Textures/PBR/ground_pbr_01_sovereign_plaza_normal",
+                    "Textures/PBR/mat_basalt_ore_normal",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal",
+                    "Textures/PBR/ground_ice_normal"
+                },
+                LayerTints = new[]
+                {
+                    new Color(0.56f, 0.58f, 0.78f, 1f),
+                    new Color(0.62f, 0.68f, 0.88f, 1f),
+                    new Color(0.76f, 0.74f, 0.96f, 1f),
+                    new Color(0.60f, 0.56f, 0.78f, 1f),
+                    new Color(0.68f, 0.62f, 0.98f, 1f),
+                    new Color(0.72f, 0.88f, 1.00f, 1f)
+                },
+                LayerScales = new[] { 9.0f, 11.0f, 10.0f, 12.0f, 10.0f, 8.0f },
+                LayerSmoothness = new[] { 0.48f, 0.66f, 0.78f, 0.36f, 0.62f, 0.88f },
+                EmissiveColor = new Color(0.14f, 0.86f, 1.0f, 1f),
+                EmissiveIntensity = 1.55f,
+                EmissivePulseSpeed = 1.65f,
+                WetSmoothness = 0.90f,
+                WetDarken = 0.28f,
+                MacroStrength = 0.24f,
+                HeightBlendContrast = 1.75f,
+                TriplanarStartSlope = 0.32f,
+                TriplanarSharpness = 4.5f,
+                NormalStrength = 1.15f,
+                SplatResolution = 512,
+                WorldSizeMeters = NoZeroWorldData.HalfExtentMeters * 2f
+            };
+
+            built.TerrainBuild = PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain(
                 root,
                 "NoZero_ObsidianAbyss",
                 NoZeroWorldData.HalfExtentMeters * 2f,
-                (wx, wz) => NoZeroWorldData.SampleTerrainVisualY(wx, wz),
-                (wx, wz) =>
-                {
-                    if (NoZeroWorldData.IsOpticFiberTrench(wx, wz))
-                        return new Color(0.22f, 0.72f, 0.98f, 1f);
-                    if (NoZeroWorldData.IsTemporalRiftVoid(wx, wz))
-                        return new Color(0.32f, 0.10f, 0.62f, 1f);
-                    return new Color(0.08f, 0.08f, 0.18f, 1f);
-                },
-                uvMetersPerTile: 16f,
-                albedoTexPath: "Textures/PBR/ground_pbr_03_crystal_vein_bedrock",
-                metallic: 0.50f,
-                smoothness: 0.60f,
-                tint: new Color(0.68f, 0.66f, 0.92f, 1f),
-                chunksPerSide: 4,
+                NoZeroTerrainSculptRules.SampleTerrainSculptedY,
+                NoZeroTerrainSculptRules.ComputeSoilWeights,
+                terrainCfg,
+                chunksPerSide: 6,
                 quadsPerChunk: 48,
                 addMeshColliders: false);
         }

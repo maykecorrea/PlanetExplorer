@@ -1,0 +1,285 @@
+using System;
+using PlanetDiscover.Core.World;
+
+namespace PlanetDiscover.Core.NoZero
+{
+    /// <summary>
+    /// Pure C# 9.0 (zero UnityEngine) terrain sculpting and 6-layer PBR soil blending rules
+    /// for <b>Fase 4 -- No-Zero</b> (1000m x 1000m concentric orbital gyroscope rings).
+    /// </summary>
+    public static class NoZeroTerrainSculptRules
+    {
+        // Off-path concentric orbital terrace parameters
+        private const float AbyssTerraceAmp = 2.05f;
+        private const float AbyssFbmAmp = 1.05f;
+        private const float AbyssSpokeRibAmp = 0.55f;
+
+        // Habitat centers matching NoZeroWorldData.GetPlanetaryHabitats()
+        private const float MemoryDockX = -300f;
+        private const float MemoryDockZ = -295f;
+        private const float Loop1100X = -300f;
+        private const float Loop1100Z = 295f;
+        private const float HologramGardensX = 300f;
+        private const float HologramGardensZ = -295f;
+        private const float ServerArchiveX = 300f;
+        private const float ServerArchiveZ = 295f;
+        private const float MetronomeAveX = -240f;
+        private const float MetronomeAveZ = 0f;
+        private const float SolenneChamberX = 240f;
+        private const float SolenneChamberZ = 0f;
+
+        /// <summary>
+        /// Wraps <see cref="NoZeroWorldData.SampleTerrainVisualY"/> adding subtle concentric orbital
+        /// terrace undulations in off-path abyss regions while preserving EXACTLY all walkable
+        /// gyroscopic rings, cardinal ramps/bridges, Memory Dock, and Central Sanctuary / Sentinel arena.
+        /// </summary>
+        public static float SampleTerrainSculptedY(float x, float z)
+        {
+            float sx = SafeFinite(x, 0f);
+            float sz = SafeFinite(z, 0f);
+
+            float baseY = NoZeroWorldData.SampleTerrainVisualY(sx, sz);
+            float offPathMask = ComputeOffPathSculptMask(sx, sz);
+            if (offPathMask <= 0.0001f)
+                return baseY;
+
+            float r = (float)Math.Sqrt(sx * sx + sz * sz);
+            double angle = Math.Atan2(sz, sx);
+
+            // Subtle stepped concentric orbital terraces across the abyss floor
+            double phase = r * 0.068;
+            float ringWave = (float)Math.Sin(phase);
+            float terracedWave = (float)Math.Tanh(ringWave * 2.15f) * 0.72f + ringWave * 0.28f;
+
+            // Gentle organic/quantum bedrock relief using deterministic FBM
+            float fbm = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.014f, sz * 0.014f, seed: 4049, octaves: 3);
+            float fbmDelta = (fbm - 0.5f) * 2.0f * AbyssFbmAmp;
+
+            // Subtle 8-spoke gyroscopic sub-structure ribs radiating between rings
+            float spokeRib = (float)Math.Cos(angle * 8.0) * AbyssSpokeRibAmp * Smoothstep(78f, 128f, r) * (1f - Smoothstep(420f, 472f, r));
+
+            // Keep outer horizon abyss strictly open (< -18m) beyond R = 470m
+            float outerAtten = 1f - Smoothstep(442f, 488f, r);
+            float sculptDelta = (terracedWave * AbyssTerraceAmp + fbmDelta + spokeRib) * offPathMask * outerAtten;
+
+            float y = baseY + sculptDelta;
+            if (r >= 470f)
+                y = Math.Min(y, -18.5f - Math.Max(0f, r - 440f) * 0.0195f);
+
+            return SafeFinite(y, baseY);
+        }
+
+        /// <summary>
+        /// Computes normalized 6-layer cyber-obsidian soil blend weights plus mirror wetness and
+        /// pulsing cyan optic-fiber vein emissivity:
+        /// L0 = Dark Obsidian Asphalt,
+        /// L1 = Slate Armor Plating,
+        /// L2 = Sovereign Plaza Marble,
+        /// L3 = Basalt Cliff Ore (slopes / triplanar),
+        /// L4 = Crystal Vein Bedrock,
+        /// L5 = Quantum Ice / Glass Shards.
+        /// </summary>
+        public static PlanetarySoilSample ComputeSoilWeights(float x, float z, float heightY, float slope01)
+        {
+            float sx = SafeFinite(x, 0f);
+            float sz = SafeFinite(z, 0f);
+            float h = SafeFinite(heightY, -14.5f);
+            float slope = Clamp01(SafeFinite(slope01, 0f));
+
+            float r = (float)Math.Sqrt(sx * sx + sz * sz);
+            float fbmMacro = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.009f, sz * 0.009f, seed: 4101, octaves: 3);
+            float fbmVein = PlanetaryHabitatSystem.SampleFbm2D(sx * 0.026f + 13.7f, sz * 0.026f - 7.3f, seed: 4219, octaves: 2);
+
+            // Habitat proximity masks
+            float dockMask = RadialInfluence(sx, sz, MemoryDockX, MemoryDockZ, 35f, 130f);
+            float loopMask = RadialInfluence(sx, sz, Loop1100X, Loop1100Z, 35f, 135f);
+            float gardenMask = RadialInfluence(sx, sz, HologramGardensX, HologramGardensZ, 35f, 140f);
+            float archiveMask = RadialInfluence(sx, sz, ServerArchiveX, ServerArchiveZ, 35f, 145f);
+            float metronomeMask = RadialInfluence(sx, sz, MetronomeAveX, MetronomeAveZ, 30f, 128f);
+            float solenneMask = RadialInfluence(sx, sz, SolenneChamberX, SolenneChamberZ, 32f, 132f);
+            float sanctuaryMask = 1f - Smoothstep(62f, 122f, r);
+
+            // Concentric armor plating bands beneath decks and cardinal data conduits
+            float armorBand = Math.Max(
+                BandMask(r, 74f, 18f),
+                Math.Max(
+                    BandMask(r, 142f, 14f),
+                    Math.Max(
+                        Math.Max(BandMask(r, 216f, 22f), BandMask(r, 266f, 22f)),
+                        Math.Max(BandMask(r, 326f, 16f), Math.Max(BandMask(r, 388f, 24f), BandMask(r, 446f, 20f))))));
+            float cardinalAxisMask = Math.Max(
+                1f - Smoothstep(14f, 34f, Math.Abs(sx)),
+                1f - Smoothstep(14f, 34f, Math.Abs(sz)));
+            cardinalAxisMask *= 1f - Smoothstep(420f, 470f, r);
+
+            // L0: Dark Obsidian Asphalt (deep abyss base and neutral floor)
+            float w0 = 0.72f + (1f - fbmMacro) * 0.45f + Smoothstep(430f, 495f, r) * 0.65f;
+
+            // L1: Slate Armor Plating (structural rings, spokes, dock & server sub-decks)
+            float w1 = armorBand * 0.95f
+                     + cardinalAxisMask * 0.52f
+                     + dockMask * 0.48f
+                     + loopMask * 0.36f
+                     + metronomeMask * 0.42f;
+
+            // L2: Sovereign Plaza Marble (prestigious sanctuary, Solenne, dock & plaza accents)
+            float w2 = sanctuaryMask * 1.15f
+                     + solenneMask * 0.85f
+                     + dockMask * 0.52f
+                     + gardenMask * 0.30f;
+
+            // L3: Basalt Cliff Ore (strongly slope-driven for shader triplanar projection)
+            float w3 = Smoothstep(0.16f, 0.52f, slope) * 2.45f
+                     + Smoothstep(0.08f, 0.25f, slope) * 0.45f * fbmMacro;
+
+            // L4: Crystal Vein Bedrock (temporal rifts, Server Archive NE, quantum seams)
+            float riftMask = NoZeroWorldData.IsTemporalRiftVoid(sx, sz) ? 1f : 0f;
+            float seamMask = Smoothstep(0.50f, 0.78f, fbmVein);
+            float w4 = riftMask * 0.58f
+                     + archiveMask * 0.95f
+                     + seamMask * 0.62f
+                     + loopMask * 0.28f;
+
+            // L5: Quantum Ice / Glass Shards (Hologram Gardens SE, crests, mirrored scatter)
+            float crestMask = Smoothstep(-13.8f, -10.2f, h);
+            float w5 = gardenMask * 0.88f
+                     + loopMask * 0.42f
+                     + solenneMask * 0.36f
+                     + crestMask * 0.55f * fbmVein;
+
+            // Suppress flat marble/armor heavily on steep cliff faces so basalt triplanar stays crisp
+            float flatKeep = 1f - Smoothstep(0.32f, 0.64f, slope) * 0.78f;
+            w0 *= flatKeep;
+            w1 *= flatKeep;
+            w2 *= flatKeep;
+            w5 *= flatKeep;
+
+            // Emissive01: glowing cyan optic-fiber veins along canonical trenches + abyssal data conduits
+            float trenchGlow = ComputeOpticFiberGlow(sx, sz, r, fbmVein);
+
+            // Wetness01: mirror sheen across plaza/sanctuary/archive and near optic-fiber trenches
+            float plazaWet = Math.Max(sanctuaryMask * 0.78f, Math.Max(archiveMask * 0.86f, Math.Max(solenneMask * 0.68f, dockMask * 0.62f)));
+            float districtWet = Math.Max(loopMask * 0.46f, Math.Max(gardenMask * 0.54f, metronomeMask * 0.44f));
+            float puddleWet = Smoothstep(0.52f, 0.78f, fbmMacro) * 0.28f;
+            float wetness = Clamp01(Math.Max(plazaWet, Math.Max(districtWet, puddleWet)) + trenchGlow * 0.35f);
+            wetness *= 1f - Smoothstep(0.26f, 0.62f, slope) * 0.82f;
+
+            return PlanetarySoilSample.CreateNormalized(w0, w1, w2, w3, w4, w5, wetness, trenchGlow);
+        }
+
+        private static float ComputeOffPathSculptMask(float x, float z)
+        {
+            NoZeroWorldData.SampleWalkableFloorY(x, z, out bool walkable);
+            if (walkable)
+                return 0f;
+
+            float r = (float)Math.Sqrt(x * x + z * z);
+
+            // Strictly protect Central Sanctuary disc + Sentinel arena
+            float discClear = Smoothstep(NoZeroWorldData.CentralDiscRadius + 6f, NoZeroWorldData.CentralDiscRadius + 24f, r);
+            if (discClear <= 0f)
+                return 0f;
+
+            // Strictly protect Outer Ring deck footprint
+            float outerBand = BandSignedDistance(r, NoZeroWorldData.OuterRingInnerRadius, NoZeroWorldData.OuterRingOuterRadius);
+            float outerClear = Smoothstep(2f, 18f, outerBand);
+
+            // Strictly protect Middle Ring deck footprint
+            float midBand = BandSignedDistance(r, NoZeroWorldData.MiddleRingInnerRadius, NoZeroWorldData.MiddleRingOuterRadius);
+            float midClear = Smoothstep(2f, 18f, midBand);
+
+            // Strictly protect Memory Dock quadrant around (-300, -295)
+            float dockDist = Dist(x, z, MemoryDockX, MemoryDockZ);
+            float dockClear = Smoothstep(48f, 76f, dockDist);
+
+            // Strictly protect cardinal ramps & golden bridges
+            float rampClear = ComputeCardinalCorridorClearMask(x, z);
+
+            return Clamp01(discClear * outerClear * midClear * dockClear * rampClear);
+        }
+
+        private static float ComputeCardinalCorridorClearMask(float x, float z)
+        {
+            float ax = Math.Abs(x);
+            float az = Math.Abs(z);
+            float r = (float)Math.Sqrt(x * x + z * z);
+            if (r > NoZeroWorldData.OuterRingInnerRadius + 10f)
+                return 1f;
+
+            float corridorClear = Smoothstep(NoZeroWorldData.RampHalfWidth + 4f, NoZeroWorldData.RampHalfWidth + 18f, Math.Min(ax, az));
+            return corridorClear;
+        }
+
+        private static float ComputeOpticFiberGlow(float x, float z, float r, float fbmVein)
+        {
+            float glow = NoZeroWorldData.IsOpticFiberTrench(x, z) ? 0.92f : 0f;
+
+            // Feathered optic-fiber trench glow matching NoZeroWorldData.IsOpticFiberTrench radii
+            glow = Math.Max(glow, BandMask(r, NoZeroWorldData.OuterRingInnerRadius - 2f, 10f) * 0.96f);
+            glow = Math.Max(glow, BandMask(r, NoZeroWorldData.MiddleRingInnerRadius - 2f, 10f) * 0.96f);
+            glow = Math.Max(glow, BandMask(r, NoZeroWorldData.CentralDiscRadius + 4f, 9f) * 0.98f);
+
+            // Secondary abyssal data stream rings directly beneath the floating neon rings
+            glow = Math.Max(glow, BandMask(r, 142f, 8f) * 0.72f);
+            glow = Math.Max(glow, BandMask(r, 326f, 9f) * 0.72f);
+
+            // Fine cardinal fiber bus lines across the abyss floor
+            float axisDist = Math.Min(Math.Abs(x), Math.Abs(z));
+            float radialWindow = Smoothstep(68f, 86f, r) * (1f - Smoothstep(425f, 465f, r));
+            float busGlow = (1f - Smoothstep(2.0f, 6.5f, axisDist)) * radialWindow * 0.62f;
+            glow = Math.Max(glow, busGlow);
+
+            // Subtle fractured crystal data micro-veins inside Server Archive & deep rifts
+            float microVein = Smoothstep(0.76f, 0.90f, fbmVein) * Smoothstep(440f, 380f, r) * 0.28f;
+            return Clamp01(Math.Max(glow, microVein));
+        }
+
+        private static float BandSignedDistance(float value, float min, float max)
+        {
+            if (value < min) return min - value;
+            if (value > max) return value - max;
+            return 0f;
+        }
+
+        private static float BandMask(float value, float center, float halfWidth)
+        {
+            if (halfWidth <= 0.0001f) return 0f;
+            float t = Clamp01(Math.Abs(value - center) / halfWidth);
+            return 1f - t * t * (3f - 2f * t);
+        }
+
+        private static float RadialInfluence(float x, float z, float cx, float cz, float innerR, float outerR)
+        {
+            float d = Dist(x, z, cx, cz);
+            return 1f - Smoothstep(innerR, outerR, d);
+        }
+
+        private static float Dist(float ax, float az, float bx, float bz)
+        {
+            float dx = ax - bx;
+            float dz = az - bz;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        private static float Smoothstep(float edge0, float edge1, float x)
+        {
+            float span = edge1 - edge0;
+            if (Math.Abs(span) < 1e-6f)
+                return x >= edge1 ? 1f : 0f;
+            float t = Clamp01((x - edge0) / span);
+            return t * t * (3f - 2f * t);
+        }
+
+        private static float Clamp01(float v)
+        {
+            if (float.IsNaN(v) || float.IsInfinity(v) || v <= 0f) return 0f;
+            if (v >= 1f) return 1f;
+            return v;
+        }
+
+        private static float SafeFinite(float v, float fallback)
+        {
+            return (float.IsNaN(v) || float.IsInfinity(v)) ? fallback : v;
+        }
+    }
+}
