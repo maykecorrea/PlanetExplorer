@@ -133,7 +133,9 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
       pathname.startsWith('/api/quests') ||
       pathname.startsWith('/api/dailies') ||
       pathname.startsWith('/api/cosmic') ||
-      pathname.startsWith('/api/phases/')
+      pathname.startsWith('/api/phases/') ||
+      pathname.startsWith('/api/world/habitats') ||
+      pathname.startsWith('/api/world/shrines')
     )) {
       const handled = await storyProgressionHandler(req, res, pathname, url);
       if (handled) return;

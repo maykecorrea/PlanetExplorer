@@ -98,6 +98,10 @@ namespace PlanetDiscover.Presentation.VaelMora
         private int _potions = 3;
         private VaelMoraInteractable _focus;
         private WorldLootDrop3D _focusLootDrop;
+        private PlanetaryHabitatRuntimeDirector _habitatDirector;
+        private HabitatLoreShrineStation _nearestShrine;
+        public PlanetaryHabitatRuntimeDirector HabitatDirector => _habitatDirector;
+        public HabitatLoreShrineStation NearestShrine => _nearestShrine;
         private PlanetDiscover.Presentation.UI.CheckpointBannerUI _checkpointBanner;
         private readonly PlanetDiscover.Presentation.UI.CheckpointFeedbackTracker _checkpointFeedback = new PlanetDiscover.Presentation.UI.CheckpointFeedbackTracker();
         private string _activeAutoCheckpointId;
@@ -322,6 +326,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             _hud = VaelMoraHud.Create(_cam);
             _audio = VaelMoraAudio.Create(_cam.transform, VaelMoraVisuals.W(VaelMoraLayout.TempleHallCenter, 4f));
             SpawnParty();
+            _habitatDirector = VaelMoraWorldBuilder.AttachHabitats(
+                World,
+                Session,
+                () => _hero != null ? _hero.position : Vector3.zero,
+                (msg, dur) => _hud?.Toast(msg, dur),
+                Lang == GameLanguage.EN);
             bool playArrival = PlayArrivalCutscene && !Progress.ArrivalCutsceneSeen;
             SnapSurfaceCameraToHero(playArrival);
             EnsureUnifiedGroundHud();
@@ -1418,6 +1428,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     if (_focusLootDrop != null) TryCollectFocusedVaelMoraLoot();
                     else if (_focus != null) HandleInteract(_focus);
+                    else if (_nearestShrine != null) _habitatDirector?.TryReadShrine(_nearestShrine, out _);
                 }
                 if (_focus != null && _focus.Kind == VmInteractKind.AcidPocket) HandleHoldPurify(_focus, dt);
             }
@@ -1916,10 +1927,94 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
 
             _focus = best;
+            _nearestShrine = null;
+            if (_focus == null && _focusLootDrop == null && _habitatDirector != null && _hero != null)
+            {
+                _nearestShrine = _habitatDirector.FindNearestShrine(_hero.position, 5.2f);
+            }
             if (_focusLootDrop != null)
                 _hud.ShowPrompt("[F] " + _focusLootDrop.BuildPromptText(Lang));
+            else if (best != null)
+                _hud.ShowPrompt(PromptFor(best));
+            else if (_nearestShrine != null)
+                _hud.ShowPrompt("[F] " + _nearestShrine.GetTitle(Lang == GameLanguage.EN));
             else
-                _hud.ShowPrompt(best != null ? PromptFor(best) : null);
+                _hud.ShowPrompt(null);
+        }
+
+        public bool TryFastTravelToVaelMoraPoint(string pointId)
+        {
+            if (_hero == null || Mode != VmMode.Surface || string.IsNullOrEmpty(pointId))
+                return false;
+
+            VmVec2 target;
+            string labelPt;
+            string labelEn;
+            switch (pointId.Trim().ToLowerInvariant())
+            {
+                case "margem":
+                    target = VaelMoraLayout.RestPoint;
+                    labelPt = "Margem dos Destroços";
+                    labelEn = "Wreckage Shore";
+                    break;
+                case "portao":
+                    target = new VmVec2(VaelMoraLayout.Center.X, VaelMoraLayout.Center.Z - 10f);
+                    labelPt = "Portão de Luz";
+                    labelEn = "Gate of Light";
+                    break;
+                case "bosque":
+                    target = VaelMoraLayout.GlassForestSwallowedDrone;
+                    labelPt = "Bosque de Vidro";
+                    labelEn = "Glass Grove";
+                    break;
+                case "ruinas":
+                    target = VaelMoraLayout.RuinsHouseCheckpoint;
+                    labelPt = "Ruínas Afundadas";
+                    labelEn = "Sunken Ruins";
+                    break;
+                case "templo":
+                    target = VaelMoraLayout.TemplePortico;
+                    labelPt = "Templo do Pêndulo";
+                    labelEn = "Temple of the Pendulum";
+                    break;
+                default:
+                    return false;
+            }
+
+            float terrainY = VaelMoraWorldBuilder.TerrainHeight(target.X, target.Z);
+            float probedY = ProbeGround(new Vector3(target.X, terrainY + 4f, target.Z), out bool foundGround);
+            float groundY = foundGround ? probedY : terrainY;
+            Vector3 destFeet = new Vector3(target.X, groundY, target.Z);
+
+            _heroVel = Vector3.zero;
+            _vy = 0f;
+            _clickMoveGoal = null;
+            _hero.position = destFeet + Vector3.up * _heroFoot;
+
+            if (_valerius != null && _valerius.gameObject.activeInHierarchy)
+            {
+                _valeriusOverride = null;
+                Vector3 vPos = destFeet + _hero.right * 2.1f - _hero.forward * 1.6f;
+                _valerius.position = vPos + Vector3.up * _valFoot;
+                PlaceOnGround(_valerius, _valFoot);
+                _valVy = 0f;
+            }
+
+            if (_aurelia != null && _aurelia.gameObject.activeInHierarchy && IsAureliaActiveInParty)
+            {
+                _aureliaOverride = null;
+                Vector3 aPos = destFeet - _hero.right * 2.1f - _hero.forward * 1.6f;
+                _aurelia.position = aPos + Vector3.up * _aurFoot;
+                PlaceOnGround(_aurelia, _aurFoot);
+                _aurVy = 0f;
+            }
+
+            _petController?.NotifyHeroTeleported();
+            SnapSurfaceCameraToHero(arrivalFraming: false);
+            _habitatDirector?.ForceEvaluateNow(snapFog: false);
+            UpdateInteractFocus(destFeet);
+            _hud?.Toast(LocalizationCatalog.T($"Viagem rápida: {labelPt}", $"Fast travel: {labelEn}", Lang), 2.8f);
+            return true;
         }
 
         private void TryCollectFocusedVaelMoraLoot()

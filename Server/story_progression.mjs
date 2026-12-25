@@ -19,6 +19,7 @@ import {
 
 const MAX_BODY_BYTES = 32 * 1024;
 const PHASE_ID_RE = /^[A-Za-z0-9_\-]{2,64}$/;
+const WORLD_ID_RE = /^[A-Za-z0-9_:\-]{2,96}$/;
 const STANCE_NONE = 0;
 const STANCE_SHORTCUT = 1;
 const STANCE_COMPASSION = 2;
@@ -191,6 +192,22 @@ export function ensureStoryProgressionSchema(db) {
       reward_jp INTEGER NOT NULL DEFAULT 40,
       watched_at TEXT NOT NULL,
       PRIMARY KEY (account_id, scene_id)
+    );
+    CREATE TABLE IF NOT EXISTS account_habitat_discoveries (
+      account_id TEXT NOT NULL,
+      planet_key TEXT NOT NULL,
+      habitat_id TEXT NOT NULL,
+      xp_reward INTEGER NOT NULL DEFAULT 0,
+      dust_reward INTEGER NOT NULL DEFAULT 0,
+      discovered_at TEXT NOT NULL,
+      PRIMARY KEY (account_id, planet_key, habitat_id)
+    );
+    CREATE TABLE IF NOT EXISTS account_lore_shrines (
+      account_id TEXT NOT NULL,
+      planet_key TEXT NOT NULL,
+      shrine_id TEXT NOT NULL,
+      read_at TEXT NOT NULL,
+      PRIMARY KEY (account_id, planet_key, shrine_id)
     );
   `);
 }
@@ -734,6 +751,111 @@ export function createStoryProgressionStore(db, options = {}) {
     return { status: 200, body: { ok: true, phaseId, enigmaSolved: enigmaSolved === 1, bossDefeated: bossDefeated === 1, dilemmaChoice, completed: completed === 1 } };
   }
 
+  function getWorldHabitats(accountId) {
+    ensureAccountRow(accountId);
+    const habitats = db.prepare(`
+      SELECT planet_key, habitat_id, xp_reward, dust_reward, discovered_at
+      FROM account_habitat_discoveries
+      WHERE account_id = ?
+      ORDER BY discovered_at, planet_key, habitat_id
+    `).all(accountId);
+    const shrines = db.prepare(`
+      SELECT planet_key, shrine_id, read_at
+      FROM account_lore_shrines
+      WHERE account_id = ?
+      ORDER BY read_at, planet_key, shrine_id
+    `).all(accountId);
+
+    return {
+      ok: true,
+      discoveredHabitats: habitats.map((h) => ({
+        planetKey: h.planet_key,
+        habitatId: h.habitat_id,
+        xpReward: h.xp_reward,
+        dustReward: h.dust_reward,
+        discoveredAt: h.discovered_at,
+      })),
+      readShrines: shrines.map((s) => ({
+        planetKey: s.planet_key,
+        shrineId: s.shrine_id,
+        readAt: s.read_at,
+      })),
+      totalHabitatsDiscovered: habitats.length,
+      totalShrinesRead: shrines.length,
+    };
+  }
+
+  function discoverHabitat(accountId, body = {}) {
+    const planetKey = typeof body?.planetKey === 'string' ? body.planetKey.trim() : '';
+    const habitatId = typeof body?.habitatId === 'string' ? body.habitatId.trim() : '';
+    if (!WORLD_ID_RE.test(planetKey) || !WORLD_ID_RE.test(habitatId)) {
+      return { status: 400, body: { ok: false, code: 'invalid_world_id', error: 'planetKey ou habitatId inválido.' } };
+    }
+    const rawXp = Number(body?.xpReward);
+    const xpReward = Number.isFinite(rawXp) ? Math.max(0, Math.min(500, Math.floor(rawXp))) : 0;
+    const rawDust = Number(body?.dustReward);
+    const dustReward = Number.isFinite(rawDust) ? Math.max(0, Math.min(100, Math.floor(rawDust))) : 0;
+
+    const tx = db.transaction(() => {
+      ensureAccountRow(accountId);
+      const ts = nowIso();
+      const info = db.prepare(`
+        INSERT OR IGNORE INTO account_habitat_discoveries
+          (account_id, planet_key, habitat_id, xp_reward, dust_reward, discovered_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(accountId, planetKey, habitatId, xpReward, dustReward, ts);
+      const isFirst = info.changes > 0;
+      if (isFirst) {
+        db.prepare(`
+          UPDATE account_story_progress
+          SET crystal_dust_earned_server = crystal_dust_earned_server + ?, updated_at = ?
+          WHERE account_id = ?
+        `).run(dustReward, ts, accountId);
+      }
+      const totalRow = db.prepare(
+        'SELECT COUNT(*) AS cnt FROM account_habitat_discoveries WHERE account_id = ?'
+      ).get(accountId);
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          isFirst,
+          planetKey,
+          habitatId,
+          totalHabitatsDiscovered: totalRow ? totalRow.cnt : 0,
+        },
+      };
+    });
+    return tx();
+  }
+
+  function readLoreShrine(accountId, body = {}) {
+    const planetKey = typeof body?.planetKey === 'string' ? body.planetKey.trim() : '';
+    const shrineId = typeof body?.shrineId === 'string' ? body.shrineId.trim() : '';
+    if (!WORLD_ID_RE.test(planetKey) || !WORLD_ID_RE.test(shrineId)) {
+      return { status: 400, body: { ok: false, code: 'invalid_world_id', error: 'planetKey ou shrineId inválido.' } };
+    }
+    const info = db.prepare(`
+      INSERT OR IGNORE INTO account_lore_shrines
+        (account_id, planet_key, shrine_id, read_at)
+      VALUES (?, ?, ?, ?)
+    `).run(accountId, planetKey, shrineId, nowIso());
+    const isFirst = info.changes > 0;
+    const totalRow = db.prepare(
+      'SELECT COUNT(*) AS cnt FROM account_lore_shrines WHERE account_id = ?'
+    ).get(accountId);
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        isFirst,
+        planetKey,
+        shrineId,
+        totalShrinesRead: totalRow ? totalRow.cnt : 0,
+      },
+    };
+  }
+
   return {
     getStoryState,
     syncChapterProgress,
@@ -754,6 +876,9 @@ export function createStoryProgressionStore(db, options = {}) {
     claimDailyChest,
     completeCosmicAct,
     updatePhaseProgress,
+    getWorldHabitats,
+    discoverHabitat,
+    readLoreShrine,
     getCodex: getFullStoryCodexSummary,
   };
 }
@@ -768,7 +893,8 @@ export function createStoryProgressionHttpHandler(accountStore, storyStore, opti
       !pathname.startsWith('/api/quests') &&
       !pathname.startsWith('/api/dailies') &&
       !pathname.startsWith('/api/cosmic') &&
-      !pathname.startsWith('/api/phases/')
+      !pathname.startsWith('/api/phases/') &&
+      !pathname.startsWith('/api/world/')
     ) {
       return false;
     }
@@ -797,6 +923,7 @@ export function createStoryProgressionHttpHandler(accountStore, storyStore, opti
       if (req.method === 'GET' && pathname === '/api/story/state') { sendJson(res, 200, storyStore.getStoryState(accountId)); return true; }
       if (req.method === 'GET' && pathname === '/api/quests/state') { sendJson(res, 200, storyStore.getQuestsState(accountId)); return true; }
       if (req.method === 'GET' && pathname === '/api/dailies/today') { sendJson(res, 200, storyStore.getDailiesToday(accountId)); return true; }
+      if (req.method === 'GET' && pathname === '/api/world/habitats') { sendJson(res, 200, storyStore.getWorldHabitats(accountId)); return true; }
 
       const body = req.method === 'POST' ? await readJsonBody(req) : {};
       let out = null;
@@ -817,6 +944,8 @@ export function createStoryProgressionHttpHandler(accountStore, storyStore, opti
       else if (req.method === 'POST' && pathname === '/api/dailies/claim') out = storyStore.claimDaily(accountId, body);
       else if (req.method === 'POST' && pathname === '/api/dailies/chest/claim') out = storyStore.claimDailyChest(accountId);
       else if (req.method === 'POST' && pathname === '/api/cosmic/act/complete') out = storyStore.completeCosmicAct(accountId, body);
+      else if (req.method === 'POST' && pathname === '/api/world/habitats/discover') out = storyStore.discoverHabitat(accountId, body);
+      else if (req.method === 'POST' && pathname === '/api/world/shrines/read') out = storyStore.readLoreShrine(accountId, body);
       else if (req.method === 'POST' && (m = /^\/api\/phases\/([^/]+)\/progress$/.exec(pathname))) {
         out = storyStore.updatePhaseProgress(accountId, decodeURIComponent(m[1]), body);
       }

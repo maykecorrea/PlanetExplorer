@@ -32,6 +32,8 @@ namespace PlanetDiscover.Core.Items
             DestinyCrystalGems.SwordOfDestinyItemId,           // Espada do Destino
             "relic_dimensional_ring",                          // Anel que Conecta as Dimensões [Relíquia Real de ANU]
             "relic_cristal_genese_viva",                       // Cristal da Gênese Viva (1º Boss)
+            "relic_mapa_eclipse",                              // Mapa do Santuário do Eclipse (Cap. VII)
+            "relic_sextante_vivo",                             // Sextante Vivo (Cap. IX)
             "wpn_leg_grao_arquiteto",                          // Lâmina do Arquiteto Supremo — Asa de ANU (espada única do Valerius Korr)
             "key_anel_dimensional", "key_memoria_intacta_anu",
             "key_vaelmora_chave_1_arvore", "key_vaelmora_chave_2_serpente", "key_vaelmora_chave_3_slime",

@@ -109,7 +109,10 @@ namespace PlanetDiscover.Presentation
             _pollTimer = PollIntervalSeconds;
             _hasTargetFog = false;
             CurrentHabitat = null;
-            DiscoveryProgress = new HabitatDiscoveryProgress();
+            DiscoveryProgress = (_session != null && _session.HabitatDiscovery != null)
+                ? _session.HabitatDiscovery
+                : new HabitatDiscoveryProgress();
+            DiscoveryProgress.EnsureInitialized();
             _initialized = true;
 
             if (shrinesParent != null && shrines != null && shrines.Count > 0)
@@ -204,7 +207,10 @@ namespace PlanetDiscover.Presentation
             if (station == null) return false;
             if (DiscoveryProgress == null) DiscoveryProgress = new HabitatDiscoveryProgress();
 
-            DiscoveryProgress.TryMarkShrineRead(station.ShrineId, out isFirstRead);
+            if (_session != null)
+                _session.RecordLoreShrineRead(_planetKey, station.ShrineId, out isFirstRead);
+            else
+                DiscoveryProgress.TryMarkShrineRead(station.ShrineId, out isFirstRead);
             station.IsRead = true;
 
             string title = station.GetTitle(_isEnglish);
@@ -231,10 +237,14 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.fogColor = _targetFogColor;
 
             if (DiscoveryProgress == null) DiscoveryProgress = new HabitatDiscoveryProgress();
-            if (DiscoveryProgress.TryDiscoverHabitat(next.Id, out bool isFirst) && isFirst)
+            int xp = Mathf.Max(0, next.ExplorerXpReward);
+            int dust = Mathf.Max(0, next.ExplorerDustReward);
+            bool isFirst = false;
+            bool discovered = _session != null
+                ? _session.RecordHabitatDiscovered(_planetKey, next.Id, xp, dust, out isFirst)
+                : DiscoveryProgress.TryDiscoverHabitat(next.Id, out isFirst);
+            if (discovered && isFirst)
             {
-                int xp = Mathf.Max(0, next.ExplorerXpReward);
-                int dust = Mathf.Max(0, next.ExplorerDustReward);
                 CreditDiscoveryRewards(xp, dust);
 
                 string name = next.GetName(_isEnglish);

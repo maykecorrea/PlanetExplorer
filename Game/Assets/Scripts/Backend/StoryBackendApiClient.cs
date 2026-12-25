@@ -56,6 +56,9 @@ namespace PlanetDiscover.Backend
         public const string DailiesClaimRoute = "/api/dailies/claim";
         public const string DailiesChestClaimRoute = "/api/dailies/chest/claim";
         public const string CosmicActCompleteRoute = "/api/cosmic/act/complete";
+        public const string WorldHabitatsRoute = "/api/world/habitats";
+        public const string WorldHabitatDiscoverRoute = "/api/world/habitats/discover";
+        public const string WorldShrineReadRoute = "/api/world/shrines/read";
 
         public static string BuildPhaseProgressRoute(string phaseId)
         {
@@ -154,5 +157,233 @@ namespace PlanetDiscover.Backend
 
         public static string SerializePhasePayloadJson(StoryPhaseProgressPayload payload) =>
             JsonUtility.ToJson(payload ?? new StoryPhaseProgressPayload());
+    }
+
+    [Serializable]
+    public sealed class WorldHabitatDiscoverBody
+    {
+        public string accountId;
+        public string planetKey;
+        public string habitatId;
+        public int xpReward;
+        public int dustReward;
+    }
+
+    [Serializable]
+    public sealed class WorldShrineReadBody
+    {
+        public string accountId;
+        public string planetKey;
+        public string shrineId;
+    }
+
+    [Serializable]
+    public sealed class WorldHabitatRecordDto
+    {
+        public string planetKey;
+        public string habitatId;
+        public int xpReward;
+        public int dustReward;
+        public string discoveredAt;
+    }
+
+    [Serializable]
+    public sealed class WorldShrineRecordDto
+    {
+        public string planetKey;
+        public string shrineId;
+        public string readAt;
+    }
+
+    [Serializable]
+    public sealed class WorldHabitatsResponseDto
+    {
+        public bool ok;
+        public string error;
+        public List<WorldHabitatRecordDto> discoveredHabitats = new List<WorldHabitatRecordDto>();
+        public List<WorldShrineRecordDto> readShrines = new List<WorldShrineRecordDto>();
+        public int totalHabitatsDiscovered;
+        public int totalShrinesRead;
+    }
+
+    [Serializable]
+    public sealed class WorldHabitatActionResponseDto
+    {
+        public bool ok;
+        public string code;
+        public string error;
+        public bool isFirst;
+        public string planetKey;
+        public string habitatId;
+        public string shrineId;
+        public int totalHabitatsDiscovered;
+        public int totalShrinesRead;
+    }
+
+    [Serializable]
+    public sealed class StoryApiAckResponseDto
+    {
+        public bool ok;
+        public string code;
+        public string error;
+    }
+
+    [Serializable]
+    public sealed class StoryCrewSceneWatchBody
+    {
+        public string accountId;
+        public string sceneId;
+    }
+
+    [Serializable]
+    public sealed class StoryChapterCompleteBody
+    {
+        public string accountId;
+        public string chapterId;
+        public int stance;
+        public string bearerChoice;
+    }
+
+    [Serializable]
+    public sealed class StoryEpilogueMonumentBody
+    {
+        public string accountId;
+        public string monumentOptionId;
+    }
+
+    /// <summary>
+    /// Cliente HTTP offline-first para sincronização das Crônicas de ANU (/api/story/*),
+    /// progresso de fases (/api/phases/*) e descoberta de habitats/santuários (/api/world/*).
+    /// Compartilha <see cref="IVpsHttpTransport"/> e <see cref="BackendEndpointConfig"/>
+    /// com os demais clientes da VPS e nunca lança exceção quando o servidor está offline
+    /// ou fora de PlayMode.
+    /// </summary>
+    public sealed class StoryBackendHttpClient
+    {
+        public const int DefaultTimeoutSeconds = 12;
+
+        private readonly string _baseUrl;
+        private readonly IVpsHttpTransport _http;
+
+        public StoryBackendHttpClient()
+            : this(BackendEndpointConfig.ResolveApiBaseUrl(), new UnityWebRequestVpsTransport())
+        {
+        }
+
+        public StoryBackendHttpClient(string baseUrl, IVpsHttpTransport transport = null)
+        {
+            _baseUrl = NormalizeBaseUrl(baseUrl);
+            _http = transport ?? new UnityWebRequestVpsTransport();
+        }
+
+        public string BaseUrl => _baseUrl;
+        public IVpsHttpTransport Transport => _http;
+
+        public static string BuildWorldHabitatsRoute(string accountId)
+        {
+            if (string.IsNullOrWhiteSpace(accountId))
+                return StoryBackendApiClient.WorldHabitatsRoute;
+            return $"{StoryBackendApiClient.WorldHabitatsRoute}?accountId={EscapeQueryValue(accountId)}";
+        }
+
+        public void GetStoryState(string token, bool blocking, Action<VpsResult<StoryApiAckResponseDto>> cb) =>
+            Send(Req("GET", StoryBackendApiClient.StoryStateRoute, token), blocking, cb);
+
+        public void SyncChapter(string token, StoryChapterSyncPayload body, bool blocking, Action<VpsResult<StoryApiAckResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.StoryChapterSyncRoute, token, JsonUtility.ToJson(body ?? new StoryChapterSyncPayload())), blocking, cb);
+
+        public void SelectStance(string token, StoryChapterSyncPayload body, bool blocking, Action<VpsResult<StoryApiAckResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.StoryChapterStanceRoute, token, JsonUtility.ToJson(body ?? new StoryChapterSyncPayload())), blocking, cb);
+
+        public void CompleteChapter(string token, StoryChapterCompleteBody body, bool blocking, Action<VpsResult<StoryApiAckResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.StoryChapterCompleteRoute, token, JsonUtility.ToJson(body ?? new StoryChapterCompleteBody())), blocking, cb);
+
+        public void SetEpilogueMonument(string token, StoryEpilogueMonumentBody body, bool blocking, Action<VpsResult<StoryApiAckResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.StoryEpilogueMonumentRoute, token, JsonUtility.ToJson(body ?? new StoryEpilogueMonumentBody())), blocking, cb);
+
+        public void WatchCrewScene(string token, StoryCrewSceneWatchBody body, bool blocking, Action<VpsResult<StoryApiAckResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.StoryCrewSceneWatchRoute, token, JsonUtility.ToJson(body ?? new StoryCrewSceneWatchBody())), blocking, cb);
+
+        public void SyncPhaseProgress(string token, StoryPhaseProgressPayload body, bool blocking, Action<VpsResult<StoryApiAckResponseDto>> cb)
+        {
+            var payload = body ?? new StoryPhaseProgressPayload();
+            string route = StoryBackendApiClient.BuildPhaseProgressRoute(payload.phaseId);
+            Send(Req("POST", route, token, StoryBackendApiClient.SerializePhasePayloadJson(payload)), blocking, cb);
+        }
+
+        public void GetWorldHabitats(string accountId, string token, bool blocking, Action<VpsResult<WorldHabitatsResponseDto>> cb) =>
+            Send(Req("GET", BuildWorldHabitatsRoute(accountId), token), blocking, cb);
+
+        public void DiscoverHabitat(string token, WorldHabitatDiscoverBody body, bool blocking, Action<VpsResult<WorldHabitatActionResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.WorldHabitatDiscoverRoute, token, JsonUtility.ToJson(body ?? new WorldHabitatDiscoverBody())), blocking, cb);
+
+        public void ReadLoreShrine(string token, WorldShrineReadBody body, bool blocking, Action<VpsResult<WorldHabitatActionResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.WorldShrineReadRoute, token, JsonUtility.ToJson(body ?? new WorldShrineReadBody())), blocking, cb);
+
+        private VpsHttpRequest Req(string method, string path, string token, string jsonBody = null)
+        {
+            return new VpsHttpRequest
+            {
+                Method = method,
+                Url = _baseUrl + path,
+                BearerToken = string.IsNullOrWhiteSpace(token) ? null : token.Trim(),
+                JsonBody = jsonBody
+            };
+        }
+
+        private static VpsResult<T> Parse<T>(VpsHttpResponse response) where T : class
+        {
+            var result = new VpsResult<T> { Status = response != null ? response.Status : 0 };
+            if (response != null && response.Status > 0 && !string.IsNullOrEmpty(response.Body))
+            {
+                try { result.Body = JsonUtility.FromJson<T>(response.Body); }
+                catch { result.Body = null; }
+            }
+            return result;
+        }
+
+        private void Send<T>(VpsHttpRequest req, bool blocking, Action<VpsResult<T>> cb) where T : class
+        {
+            if (string.IsNullOrEmpty(_baseUrl) || _http == null || req == null || string.IsNullOrEmpty(req.Url))
+            {
+                cb?.Invoke(new VpsResult<T> { Status = 0, Body = null });
+                return;
+            }
+
+            if (blocking)
+            {
+                VpsResult<T> parsed;
+                try
+                {
+                    parsed = Parse<T>(_http.SendBlocking(req, DefaultTimeoutSeconds));
+                }
+                catch
+                {
+                    parsed = new VpsResult<T> { Status = 0, Body = null };
+                }
+                cb?.Invoke(parsed);
+                return;
+            }
+
+            try
+            {
+                _http.SendAsync(req, DefaultTimeoutSeconds, r => cb?.Invoke(Parse<T>(r)));
+            }
+            catch
+            {
+                cb?.Invoke(new VpsResult<T> { Status = 0, Body = null });
+            }
+        }
+
+        private static string NormalizeBaseUrl(string baseUrl)
+        {
+            string raw = string.IsNullOrWhiteSpace(baseUrl)
+                ? BackendEndpointConfig.DefaultProductionApiUrl
+                : baseUrl;
+            return raw.Trim().TrimEnd('/');
+        }
+
+        private static string EscapeQueryValue(string value) =>
+            Uri.EscapeDataString(string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim());
     }
 }

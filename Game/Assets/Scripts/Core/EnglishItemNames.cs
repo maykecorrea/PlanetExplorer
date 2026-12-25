@@ -121,6 +121,8 @@ namespace PlanetDiscover.Core
             ["Anel do Vigor Primordial T5 (Ultra Lendário)"] = "Primordial Vigor Ring T5 (Ultra Legendary)",
             ["Anel do Vigor Primordial T6 (Único)"] = "Primordial Vigor Ring T6 (Unique)",
             ["Anel que Conecta as Dimensões [Relíquia Real de ANU]"] = "Ring That Binds the Dimensions [Royal Relic of ANU]",
+            ["Mapa do Santuário do Eclipse"] = "Map of the Eclipse Sanctuary",
+            ["Sextante Vivo"] = "Living Sextant",
             ["Anel Soberano das Dimensões [Único]"] = "Sovereign Ring of Dimensions [Unique]",
             ["Anel Solar de Precisão (Anel)"] = "Solar Precision Ring (Ring)",
             ["Anel Único da Égide Absoluta"] = "Unique Ring of Absolute Aegis",

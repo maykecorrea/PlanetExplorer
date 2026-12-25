@@ -2090,6 +2090,32 @@ namespace PlanetDiscover.Core.Items
             // Relíquia do 1º Boss (feat/boss-genese): Cristal da Gênese Viva → skill Raízes da Gênese + gancho de Vael-Mora
             Add(GenesisRootsSkill.BuildRelicItem());
 
+            // Relíquias narrativas históricas dos Capítulos VII e IX (Codex)
+            Add(new ItemDefinition
+            {
+                Id = "relic_mapa_eclipse",
+                Name = "Mapa do Santuário do Eclipse",
+                Description = "Mapa estelar cifrado entregue por Kieran Ashvale na Fenda dos Destroços; revela a rota orbital para o Santuário do Eclipse Perpétuo.",
+                Category = ItemCategory.Ore,
+                BasePrice = 0,
+                MaxStack = 1,
+                Weight = 0f,
+                IsStoryBound = true,
+                ThumbnailResourcePath = "Textures/UI/Items/frag_07_convergencia"
+            });
+            Add(new ItemDefinition
+            {
+                Id = "relic_sextante_vivo",
+                Name = "Sextante Vivo",
+                Description = "Instrumento gravitacional de Darian Locke forjado no Mar de Névoa Ômega; abre a passagem pela tempestade iônica até o Coração de ANU.",
+                Category = ItemCategory.Ore,
+                BasePrice = 0,
+                MaxStack = 1,
+                Weight = 0f,
+                IsStoryBound = true,
+                ThumbnailResourcePath = "Textures/UI/Items/relic_dimensional_ring"
+            });
+
             // 7 Cristais do Destino como gemas únicas (encaixes do destino da Espada do Destino) — DestinyCrystalGems.cs
             DestinyCrystalGems.RegisterAll(Add);
 

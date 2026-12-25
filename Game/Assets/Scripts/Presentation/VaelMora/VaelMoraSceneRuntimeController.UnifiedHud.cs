@@ -14,10 +14,10 @@ using UnityEngine.UI;
 namespace PlanetDiscover.Presentation.VaelMora
 {
     /// <summary>
-    /// Fonte de minimapa para o planeta Vael-Mora (500×500 m) no mesmo componente oficial
+    /// Fonte de minimapa para o planeta Vael-Mora (1000×1000 m) no mesmo componente oficial
     /// <see cref="KharDunHudMinimap"/> usado em Khar-Dûn — garantindo 100% de paridade UI/UX em solo.
     /// </summary>
-    internal sealed class VaelMoraMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource
+    internal sealed class VaelMoraMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource, IKharDunHabitatMapSource, IKharDunFastTravelSource
     {
         private readonly VaelMoraSceneRuntimeController _ctrl;
         private readonly WalkGridNavGraph _nav;
@@ -25,8 +25,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         public VaelMoraMinimapSceneSource(VaelMoraSceneRuntimeController ctrl)
         {
             _ctrl = ctrl;
-            const int cells = 100;
-            const float tileMeters = VaelMoraLayout.Size / cells; // 5.0 m por célula
+            const int cells = 125;
+            const float tileMeters = VaelMoraLayout.Size / cells; // 8.0 m por célula
             _nav = new WalkGridNavGraph(
                 cells,
                 cells,
@@ -80,6 +80,62 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (into == null || _ctrl == null) return;
             if (_ctrl.IsAureliaActiveInParty && _ctrl.Aurelia != null && _ctrl.Aurelia.gameObject.activeInHierarchy && !into.Contains(_ctrl.Aurelia))
                 into.Add(_ctrl.Aurelia);
+        }
+
+        public void CollectHabitatLabels(List<HabitatMapLabel> into)
+        {
+            _ctrl?.HabitatDirector?.CollectHabitatLabels(into);
+        }
+
+        public void CollectFastTravelPoints(List<FastTravelMapPoint> into)
+        {
+            if (into == null) return;
+            var lang = GameSettingsManager.CurrentLanguage;
+            into.Add(new FastTravelMapPoint
+            {
+                CheckpointId = "margem",
+                Label = LocalizationCatalog.T("Margem dos Destroços", "Wreckage Shore", lang),
+                WorldX = VaelMoraLayout.RestPoint.X,
+                WorldZ = VaelMoraLayout.RestPoint.Z,
+                Unlocked = true
+            });
+            into.Add(new FastTravelMapPoint
+            {
+                CheckpointId = "portao",
+                Label = LocalizationCatalog.T("Portão de Luz", "Gate of Light", lang),
+                WorldX = VaelMoraLayout.Center.X,
+                WorldZ = VaelMoraLayout.Center.Z - 10f,
+                Unlocked = true
+            });
+            into.Add(new FastTravelMapPoint
+            {
+                CheckpointId = "bosque",
+                Label = LocalizationCatalog.T("Bosque de Vidro", "Glass Grove", lang),
+                WorldX = VaelMoraLayout.GlassForestSwallowedDrone.X,
+                WorldZ = VaelMoraLayout.GlassForestSwallowedDrone.Z,
+                Unlocked = true
+            });
+            into.Add(new FastTravelMapPoint
+            {
+                CheckpointId = "ruinas",
+                Label = LocalizationCatalog.T("Ruínas Afundadas", "Sunken Ruins", lang),
+                WorldX = VaelMoraLayout.RuinsHouseCheckpoint.X,
+                WorldZ = VaelMoraLayout.RuinsHouseCheckpoint.Z,
+                Unlocked = true
+            });
+            into.Add(new FastTravelMapPoint
+            {
+                CheckpointId = "templo",
+                Label = LocalizationCatalog.T("Templo do Pêndulo", "Temple of the Pendulum", lang),
+                WorldX = VaelMoraLayout.TemplePortico.X,
+                WorldZ = VaelMoraLayout.TemplePortico.Z,
+                Unlocked = true
+            });
+        }
+
+        public bool TryFastTravelTo(string checkpointId)
+        {
+            return _ctrl != null && _ctrl.TryFastTravelToVaelMoraPoint(checkpointId);
         }
 
         public void CollectMarkers(List<KharDunHudMinimap.Marker> into)
@@ -324,6 +380,8 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             _vmMinimapSource = new VaelMoraMinimapSceneSource(this);
             _vmMinimap = KharDunHudMinimap.Build(cGo.transform, font, _vmMinimapSource);
+            _vmMinimap?.SetHabitatMapSource(_vmMinimapSource);
+            _vmMinimap?.SetFastTravelSource(_vmMinimapSource);
             _vmMinimap?.SetTeleportToShipHandler(
                 ReturnToMotherShipFromVaelMora,
                 () => Session?.Journey != null && Session.Journey.IsBeamToMotherShipUnlocked);

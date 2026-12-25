@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createAccountHttpHandler, createAccountStore, openAccountDatabase } from '../account_store.mjs';
 import { OFFICIAL_CHECKPOINT_DISCS } from '../game_database.mjs';
 import { createStoryProgressionHttpHandler, createStoryProgressionStore, getUtcDayString } from '../story_progression.mjs';
@@ -300,3 +303,156 @@ test('Quests (Side/Pioneer/Planetary/Aurea), Cosmos anti-skip, Diárias UTC/Stre
     await srv.close();
   }
 });
+
+test('Mundo Aberto (/api/world/habitats e /api/world/shrines/read): auth 401, validação 400, anti-dupe e teto de recompensa', async () => {
+  const srv = await startStoryTestServer();
+  try {
+    // 1. Auth 401 sem Bearer
+    assert.equal((await reqJson(srv.baseUrl, 'GET', '/api/world/habitats')).status, 401);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/world/habitats/discover', null, {
+      planetKey: 'khar_dun',
+      habitatId: 'hab_01',
+    })).status, 401);
+    assert.equal((await reqJson(srv.baseUrl, 'POST', '/api/world/shrines/read', null, {
+      planetKey: 'khar_dun',
+      shrineId: 'shrine_01',
+    })).status, 401);
+
+    const p = await registerPlayer(srv.baseUrl, 'HabitatScout', 'habitat@planetdiscover.test');
+
+    // 2. Listas inicialmente vazias
+    const initial = await reqJson(srv.baseUrl, 'GET', '/api/world/habitats', p.token);
+    assert.equal(initial.status, 200);
+    assert.equal(initial.body.ok, true);
+    assert.deepEqual(initial.body.discoveredHabitats, []);
+    assert.deepEqual(initial.body.readShrines, []);
+    assert.equal(initial.body.totalHabitatsDiscovered, 0);
+    assert.equal(initial.body.totalShrinesRead, 0);
+
+    // 3. Validação de IDs inválidos -> 400
+    for (const bad of [
+      { planetKey: '', habitatId: 'hab_01' },
+      { planetKey: 'a', habitatId: 'hab_01' },
+      { planetKey: 'khar_dun', habitatId: 'invalid id!' },
+      { planetKey: 'khar dun', habitatId: 'hab_01' },
+      { planetKey: 12345, habitatId: 'hab_01' },
+    ]) {
+      const r = await reqJson(srv.baseUrl, 'POST', '/api/world/habitats/discover', p.token, bad);
+      assert.equal(r.status, 400, `Esperado 400 para ${JSON.stringify(bad)}`);
+    }
+    const badShrine = await reqJson(srv.baseUrl, 'POST', '/api/world/shrines/read', p.token, {
+      planetKey: 'khar_dun',
+      shrineId: '!',
+    });
+    assert.equal(badShrine.status, 400);
+
+    // 4. Primeira descoberta com xpReward/dustReward acima do teto -> aplica cap (500 / 100) e soma poeira
+    const beforeState = await reqJson(srv.baseUrl, 'GET', '/api/story/state', p.token);
+    const dustBefore = beforeState.body.state.crystalDustEarnedServer;
+
+    const firstHab = await reqJson(srv.baseUrl, 'POST', '/api/world/habitats/discover', p.token, {
+      planetKey: 'khar_dun',
+      habitatId: 'khar_dun:OasisDosCaminhantes',
+      xpReward: 9999,
+      dustReward: 9999,
+    });
+    assert.equal(firstHab.status, 200);
+    assert.equal(firstHab.body.ok, true);
+    assert.equal(firstHab.body.isFirst, true);
+    assert.equal(firstHab.body.planetKey, 'khar_dun');
+    assert.equal(firstHab.body.habitatId, 'khar_dun:OasisDosCaminhantes');
+    assert.equal(firstHab.body.totalHabitatsDiscovered, 1);
+
+    const afterFirstState = await reqJson(srv.baseUrl, 'GET', '/api/story/state', p.token);
+    assert.equal(afterFirstState.body.state.crystalDustEarnedServer, dustBefore + 100);
+
+    // 5. Segunda descoberta -> isFirst: false e sem duplicar recompensa
+    const repeatHab = await reqJson(srv.baseUrl, 'POST', '/api/world/habitats/discover', p.token, {
+      planetKey: 'khar_dun',
+      habitatId: 'khar_dun:OasisDosCaminhantes',
+      xpReward: 500,
+      dustReward: 100,
+    });
+    assert.equal(repeatHab.status, 200);
+    assert.equal(repeatHab.body.ok, true);
+    assert.equal(repeatHab.body.isFirst, false);
+    assert.equal(repeatHab.body.totalHabitatsDiscovered, 1);
+
+    const afterRepeatState = await reqJson(srv.baseUrl, 'GET', '/api/story/state', p.token);
+    assert.equal(afterRepeatState.body.state.crystalDustEarnedServer, dustBefore + 100);
+
+    // 6. Santuário de Lore: 1ª leitura true, repetição false
+    const firstShrine = await reqJson(srv.baseUrl, 'POST', '/api/world/shrines/read', p.token, {
+      planetKey: 'khar_dun',
+      shrineId: 'shrine_01_dunas_anu',
+    });
+    assert.equal(firstShrine.status, 200);
+    assert.equal(firstShrine.body.ok, true);
+    assert.equal(firstShrine.body.isFirst, true);
+    assert.equal(firstShrine.body.planetKey, 'khar_dun');
+    assert.equal(firstShrine.body.shrineId, 'shrine_01_dunas_anu');
+    assert.equal(firstShrine.body.totalShrinesRead, 1);
+
+    const repeatShrine = await reqJson(srv.baseUrl, 'POST', '/api/world/shrines/read', p.token, {
+      planetKey: 'khar_dun',
+      shrineId: 'shrine_01_dunas_anu',
+    });
+    assert.equal(repeatShrine.status, 200);
+    assert.equal(repeatShrine.body.ok, true);
+    assert.equal(repeatShrine.body.isFirst, false);
+    assert.equal(repeatShrine.body.totalShrinesRead, 1);
+
+    // 7. GET /api/world/habitats reflete os registros com campos camelCase e tetos gravados
+    const summary = await reqJson(srv.baseUrl, 'GET', '/api/world/habitats', p.token);
+    assert.equal(summary.status, 200);
+    assert.equal(summary.body.totalHabitatsDiscovered, 1);
+    assert.equal(summary.body.totalShrinesRead, 1);
+    assert.equal(summary.body.discoveredHabitats[0].planetKey, 'khar_dun');
+    assert.equal(summary.body.discoveredHabitats[0].habitatId, 'khar_dun:OasisDosCaminhantes');
+    assert.equal(summary.body.discoveredHabitats[0].xpReward, 500);
+    assert.equal(summary.body.discoveredHabitats[0].dustReward, 100);
+    assert.ok(summary.body.discoveredHabitats[0].discoveredAt);
+    assert.equal(summary.body.readShrines[0].planetKey, 'khar_dun');
+    assert.equal(summary.body.readShrines[0].shrineId, 'shrine_01_dunas_anu');
+    assert.ok(summary.body.readShrines[0].readAt);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Migração 20261225_campaign_and_open_world_habitats.sql é 100% idempotente e cria as 13 tabelas', () => {
+  const testDir = path.dirname(fileURLToPath(import.meta.url));
+  const migrationPath = path.resolve(testDir, '../migrations/20261225_campaign_and_open_world_habitats.sql');
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+  const db = openAccountDatabase(':memory:');
+  try {
+    // Execução dupla deve ser totalmente idempotente
+    db.exec(sql);
+    db.exec(sql);
+
+    const rows = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
+    const tableNames = new Set(rows.map((r) => r.name));
+    const expected = [
+      'account_story_progress',
+      'account_anchor_fates',
+      'account_quest_progress',
+      'account_daily_missions',
+      'account_daily_chest_claims',
+      'account_cosmic_acts',
+      'account_phase_progress',
+      'account_crew_scenes',
+      'player_planet_conquests',
+      'player_cosmic_acts',
+      'player_space_bounties',
+      'account_habitat_discoveries',
+      'account_lore_shrines',
+    ];
+    for (const tbl of expected) {
+      assert.ok(tableNames.has(tbl), `Tabela esperada ausente após migração: ${tbl}`);
+    }
+    assert.equal(expected.length, 13);
+  } finally {
+    db.close();
+  }
+});
+

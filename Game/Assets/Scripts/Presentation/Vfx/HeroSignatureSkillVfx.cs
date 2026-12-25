@@ -213,7 +213,7 @@ namespace PlanetDiscover.Presentation.Vfx
         }
 
         /// <summary>12 quads com pivô na base e UV pré-mapeado para cada quadro do flipbook 4×3 de chamas (100% compatível com URP/SRP Batcher/D3D11).</summary>
-        internal static Mesh[] FlameFrameQuads4x3()
+        public static Mesh[] FlameFrameQuads4x3()
         {
             if (_flameFrameQuads != null && _flameFrameQuads.Length == 12 && _flameFrameQuads[0] != null)
                 return _flameFrameQuads;

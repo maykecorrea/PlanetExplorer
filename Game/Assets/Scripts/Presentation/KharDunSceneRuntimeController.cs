@@ -79,6 +79,7 @@ namespace PlanetDiscover.Presentation
         private CaveEntranceNeonGlowController _cenarioCExitNeonGlow;
         private CaveEntranceNeonGlowController _cenarioBReturnStairsGlow;
         private KharDunOpenFrontierExtension _openFrontierExtension;
+        private HabitatLoreShrineStation _nearestFrontierShrine;
         public KharDunOpenFrontierExtension OpenFrontierExtension => _openFrontierExtension;
 
         private void EnsureOpenFrontierExtension()
@@ -3950,6 +3951,21 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
+            _nearestFrontierShrine = null;
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave
+                && _nearestInteractable == null
+                && _openFrontierExtension != null
+                && _openFrontierExtension.HabitatDirector != null)
+            {
+                Vector3 heroCheckPos = _heroActor != null ? _heroActor.position : CameraFocusPoint;
+                _nearestFrontierShrine = _openFrontierExtension.HabitatDirector.FindNearestShrine(heroCheckPos, 5.2f);
+                if (_nearestFrontierShrine != null)
+                {
+                    _nearestInteractable = _nearestFrontierShrine.gameObject;
+                    _nearestInteractableName = "FrontierShrine:" + _nearestFrontierShrine.ShrineId;
+                }
+            }
+
             // TRAVA: prompt "[F] ..." sem modelo 3D embaixo = erro alto no console (1× por objeto; só editor/dev build)
             if (_nearestInteractable != null)
                 InteractableVisualGuard.VerifyRuntime(_nearestInteractable, "prompt [F] em " + SceneKind);
@@ -4080,6 +4096,12 @@ namespace PlanetDiscover.Presentation
                     string verb = PlanetDiscover.Core.LocalizationCatalog.T("Salto da Fé (Pular)", "Leap of Faith (Jump)");
                     text = WorldInteractPromptView.CurrentInteractText(verb, socketIsName: false);
                 }
+                else if (_nearestInteractableName.StartsWith("FrontierShrine:", StringComparison.Ordinal) && _nearestFrontierShrine != null)
+                {
+                    promptAccent = new Color(0.42f, 0.88f, 1.00f, 1f);
+                    string shrineTitle = _nearestFrontierShrine.GetTitle((Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage) == PlanetDiscover.Core.GameLanguage.EN);
+                    text = WorldInteractPromptView.CurrentInteractText(shrineTitle, socketIsName: false);
+                }
                 else
                 {
                     text = WorldInteractPromptView.CurrentInteractText(_nearestInteractableName, socketIsName: true);
@@ -4145,6 +4167,14 @@ namespace PlanetDiscover.Presentation
             if (_nearestInteractableName == LeapOfFaithPerchInteractable.PerchObjectName)
             {
                 StartValeriusLeapOfFaith();
+                return;
+            }
+
+            if (_nearestInteractableName != null
+                && _nearestInteractableName.StartsWith("FrontierShrine:", StringComparison.Ordinal)
+                && _nearestFrontierShrine != null)
+            {
+                _openFrontierExtension?.HabitatDirector?.TryReadShrine(_nearestFrontierShrine, out _);
                 return;
             }
 

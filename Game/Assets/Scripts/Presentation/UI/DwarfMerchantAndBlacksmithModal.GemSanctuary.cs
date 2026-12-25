@@ -986,13 +986,41 @@ namespace PlanetDiscover.Presentation.UI
             if (frameTex != null)
                 cardEl.style.backgroundImage = new StyleBackground(frameTex);
 
-            var kicker = new Label(data.IsSuccess
-                ? "✦  RESSONÂNCIA PRISMÁTICA ALCANÇADA  ✦"
-                : "⚠  INSTABILIDADE NO CRUCÍBULO DE ÉTER  ⚠");
-            kicker.AddToClassList("pd-gs-modal-kicker");
-            kicker.style.color = data.IsSuccess ? new Color(0.42f, 0.98f, 0.68f, 1f) : new Color(1.00f, 0.42f, 0.34f, 1f);
-            ApplyHubFont(kicker, bodyFont);
-            cardEl.Add(kicker);
+            if (data.IsSuccess)
+            {
+                var kicker = new Label("✦  RESSONÂNCIA PRISMÁTICA ALCANÇADA  ✦");
+                kicker.AddToClassList("pd-gs-modal-kicker");
+                kicker.style.color = new Color(0.42f, 0.98f, 0.68f, 1f);
+                ApplyHubFont(kicker, bodyFont);
+                cardEl.Add(kicker);
+            }
+            else
+            {
+                var kickerRow = new VisualElement { pickingMode = PickingMode.Ignore };
+                kickerRow.style.flexDirection = FlexDirection.Row;
+                kickerRow.style.alignItems = Align.Center;
+                kickerRow.style.justifyContent = Justify.Center;
+                kickerRow.style.marginBottom = 5f;
+                var warnTex = Resources.Load<Texture2D>("Textures/UI/Icons/icon_ui_warning_overload");
+                if (warnTex != null)
+                {
+                    var warnIcon = new VisualElement { pickingMode = PickingMode.Ignore };
+                    warnIcon.style.width = 16f;
+                    warnIcon.style.height = 16f;
+                    warnIcon.style.marginRight = 6f;
+                    warnIcon.style.flexShrink = 0f;
+                    warnIcon.style.backgroundImage = new StyleBackground(warnTex);
+                    warnIcon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+                    kickerRow.Add(warnIcon);
+                }
+                var kicker = new Label("INSTABILIDADE NO CRUCÍBULO DE ÉTER");
+                kicker.AddToClassList("pd-gs-modal-kicker");
+                kicker.style.color = new Color(1.00f, 0.42f, 0.34f, 1f);
+                kicker.style.marginBottom = 0f;
+                ApplyHubFont(kicker, bodyFont);
+                kickerRow.Add(kicker);
+                cardEl.Add(kickerRow);
+            }
 
             var title = new Label(data.IsSuccess ? "FUSÃO PRISMÁTICA CONCLUÍDA!" : "FUSÃO FALHOU — CRISTAL FRATURADO");
             title.AddToClassList("pd-gs-modal-title");
@@ -1355,10 +1383,28 @@ namespace PlanetDiscover.Presentation.UI
                             sBtn.AddToClassList("pd-gs-sock-pill");
                             if (hasGem) sBtn.AddToClassList("pd-gs-sock-pill--filled");
                             else if (hasSelectedBagGem) sBtn.AddToClassList("pd-gs-sock-pill--ready");
+                            sBtn.style.flexDirection = FlexDirection.Row;
+                            sBtn.style.alignItems = Align.Center;
+
+                            var sockTex = Resources.Load<Texture2D>(
+                                hasGem || hasSelectedBagGem
+                                    ? "Textures/UI/GemSanctuary/hex_socket_gold"
+                                    : "Textures/UI/GemSanctuary/hex_socket_iron");
+                            if (sockTex != null)
+                            {
+                                var sockIcon = new VisualElement { pickingMode = PickingMode.Ignore };
+                                sockIcon.style.width = 14f;
+                                sockIcon.style.height = 14f;
+                                sockIcon.style.marginRight = 5f;
+                                sockIcon.style.flexShrink = 0f;
+                                sockIcon.style.backgroundImage = new StyleBackground(sockTex);
+                                sockIcon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+                                sBtn.Add(sockIcon);
+                            }
 
                             string pTxt = hasGem
-                                ? $"◆ {ItemCatalog.Get(sockGemId)?.Name ?? sockGemId}  (remover)"
-                                : (hasSelectedBagGem ? $"⬡ Socket {sv.DisplayNumber} · + ENGASTAR" : $"⬡ Socket {sv.DisplayNumber} · Livre");
+                                ? $"{ItemCatalog.Get(sockGemId)?.Name ?? sockGemId}  (remover)"
+                                : (hasSelectedBagGem ? $"Socket {sv.DisplayNumber} · + ENGASTAR" : $"Socket {sv.DisplayNumber} · Livre");
                             var pLbl = new Label(pTxt) { pickingMode = PickingMode.Ignore };
                             pLbl.AddToClassList("pd-gs-sock-pill-txt");
                             ApplyHubFont(pLbl, bodyFont);

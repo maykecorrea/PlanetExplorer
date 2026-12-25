@@ -139,6 +139,8 @@ namespace PlanetDiscover.Backend
         public int CosmicMapMinigamePiecesCollected;
         public bool SecretPlanetAetherUnlocked;
         public List<PhaseEnigmaSolvedFlagDto> PhaseEnigmaSolvedFlags = new List<PhaseEnigmaSolvedFlagDto>();
+        public SpaceBountyBoardState SpaceBounties;
+        public HabitatDiscoveryProgress HabitatDiscovery;
     }
 
     /// <summary>
@@ -641,7 +643,7 @@ namespace PlanetDiscover.Backend
         {
             var snap = new GameSaveSnapshot
             {
-                Version = 7,
+                Version = 8,
                 CampaignId = session.EnsureCampaignId(),
                 AccountId = session.ActiveAccountId ?? "",
                 ActiveSaveSlot = session.ActiveSaveSlot,
@@ -692,6 +694,8 @@ namespace PlanetDiscover.Backend
                 WeaponEnchants = session.WeaponEnchants,
                 PlanetConquest = session.PlanetConquest,
                 CosmicStory = session.CosmicStory,
+                SpaceBounties = session.SpaceBounties,
+                HabitatDiscovery = session.HabitatDiscovery != null ? session.HabitatDiscovery.Clone() : new HabitatDiscoveryProgress(),
                 CrystalDust = session.CrystalDust,
                 PvPProfile = session.PvPProfile,
                 Squad = new List<CombatUnitState>(session.PlayerSquad),
@@ -812,6 +816,8 @@ namespace PlanetDiscover.Backend
             session.RestoreWeaponEnchants(snap.WeaponEnchants);
             session.RestorePlanetConquestState(snap.PlanetConquest);
             session.RestoreCosmicStoryState(snap.CosmicStory);
+            session.RestoreSpaceBountiesState(snap.SpaceBounties);
+            session.RestoreHabitatDiscoveryState(snap.HabitatDiscovery);
             session.RestoreReserveSquad(snap.ReserveSquad);
             session.SyncStoryPartySquadForChapter01();
             // Auto-cura e garante sequência cronológica estrita da história (Prólogo -> Cap. I -> Cap. II -> Cap. III..Epílogo)

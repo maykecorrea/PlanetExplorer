@@ -1020,6 +1020,16 @@ namespace PlanetDiscover.Presentation
                 _discoveredSurfaceHabitats.Clear();
                 // Preserva o nucleo da colonia (-16..+16) sem disparar toast no spawn inicial.
                 _discoveredSurfaceHabitats.Add(PlanetarySurfaceHabitatKind.ColonyHeartland);
+                if (session.HabitatDiscovery != null)
+                {
+                    session.HabitatDiscovery.EnsureInitialized();
+                    foreach (PlanetarySurfaceHabitatKind kind in Enum.GetValues(typeof(PlanetarySurfaceHabitatKind)))
+                    {
+                        if (kind == PlanetarySurfaceHabitatKind.ColonyHeartland) continue;
+                        if (session.HabitatDiscovery.HasDiscoveredSurfaceHabitat(planetKey, kind.ToString()))
+                            _discoveredSurfaceHabitats.Add(kind);
+                    }
+                }
                 _currentSurfaceHabitat = PlanetarySurfaceHabitatKind.ColonyHeartland;
                 _currentSurfaceHabitatName = string.Empty;
                 _baseSurfaceFogColor = RenderSettings.fogColor;
@@ -1061,12 +1071,18 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.fogDensity = _targetSurfaceFogDensity;
             }
 
-            if (habitat != PlanetarySurfaceHabitatKind.ColonyHeartland && _discoveredSurfaceHabitats.Add(habitat))
+            if (habitat != PlanetarySurfaceHabitatKind.ColonyHeartland && !_discoveredSurfaceHabitats.Contains(habitat))
             {
-                string toast = isEnglish
-                    ? $"[HABITAT DISCOVERED] {displayName} - Open Frontier"
-                    : $"[HABITAT DESCOBERTO] {displayName} - Fronteira Aberta";
-                DispatchSurfaceHabitatToast(toast);
+                bool isFirst = false;
+                bool recorded = session.RecordSurfaceHabitatDiscovered(planetKey, habitat.ToString(), out isFirst);
+                _discoveredSurfaceHabitats.Add(habitat);
+                if (recorded && isFirst)
+                {
+                    string toast = isEnglish
+                        ? $"[HABITAT DISCOVERED] {displayName} - Open Frontier"
+                        : $"[HABITAT DESCOBERTO] {displayName} - Fronteira Aberta";
+                    DispatchSurfaceHabitatToast(toast);
+                }
             }
         }
 

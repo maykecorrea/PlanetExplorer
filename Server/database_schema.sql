@@ -515,3 +515,23 @@ CREATE TABLE IF NOT EXISTS player_space_bounties (
     PRIMARY KEY (account_id, bounty_id)
 );
 
+-- =============================================================================
+-- MUNDO ABERTO — DESCOBERTAS DE HABITATS & SANTUÁRIOS DE LORE
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS account_habitat_discoveries (
+    account_id                  TEXT NOT NULL,
+    planet_key                  TEXT NOT NULL,
+    habitat_id                  TEXT NOT NULL,
+    xp_reward                   INTEGER NOT NULL DEFAULT 0,
+    dust_reward                 INTEGER NOT NULL DEFAULT 0,
+    discovered_at               TEXT NOT NULL,
+    PRIMARY KEY (account_id, planet_key, habitat_id)
+);
+
+CREATE TABLE IF NOT EXISTS account_lore_shrines (
+    account_id                  TEXT NOT NULL,
+    planet_key                  TEXT NOT NULL,
+    shrine_id                   TEXT NOT NULL,
+    read_at                     TEXT NOT NULL,
+    PRIMARY KEY (account_id, planet_key, shrine_id)
+);

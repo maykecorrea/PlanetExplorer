@@ -144,6 +144,19 @@ namespace PlanetDiscover.Core.World
     {
         public List<string> DiscoveredHabitatIds = new List<string>();
         public List<string> ReadShrineIds = new List<string>();
+        public List<string> DiscoveredSurfaceHabitatKeys = new List<string>();
+
+        public void EnsureInitialized()
+        {
+            if (DiscoveredHabitatIds == null) DiscoveredHabitatIds = new List<string>();
+            if (ReadShrineIds == null) ReadShrineIds = new List<string>();
+            if (DiscoveredSurfaceHabitatKeys == null) DiscoveredSurfaceHabitatKeys = new List<string>();
+        }
+
+        public static string BuildSurfaceHabitatKey(string planetKey, string habitatKindName)
+        {
+            return $"{(planetKey ?? string.Empty).Trim().ToLowerInvariant()}:{(habitatKindName ?? string.Empty).Trim()}";
+        }
 
         public bool HasDiscovered(string habitatId)
         {
@@ -162,6 +175,19 @@ namespace PlanetDiscover.Core.World
             for (int i = 0; i < ReadShrineIds.Count; i++)
             {
                 if (string.Equals(ReadShrineIds[i], shrineId, StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
+        public bool HasDiscoveredSurfaceHabitat(string planetKey, string habitatKindName)
+        {
+            if (DiscoveredSurfaceHabitatKeys == null) return false;
+            string key = BuildSurfaceHabitatKey(planetKey, habitatKindName);
+            if (string.IsNullOrWhiteSpace(habitatKindName)) return false;
+            for (int i = 0; i < DiscoveredSurfaceHabitatKeys.Count; i++)
+            {
+                if (string.Equals(DiscoveredSurfaceHabitatKeys[i], key, StringComparison.OrdinalIgnoreCase))
                     return true;
             }
             return false;
@@ -193,6 +219,51 @@ namespace PlanetDiscover.Core.World
             ReadShrineIds.Add(shrineId);
             isFirst = true;
             return true;
+        }
+
+        /// <summary>
+        /// Registra a descoberta de um habitat de superfície. Retorna <c>true</c> somente na primeira descoberta.
+        /// </summary>
+        public bool TryDiscoverSurfaceHabitat(string planetKey, string habitatKindName, out bool isFirst)
+        {
+            isFirst = false;
+            if (string.IsNullOrWhiteSpace(habitatKindName)) return false;
+            EnsureInitialized();
+            string key = BuildSurfaceHabitatKey(planetKey, habitatKindName);
+            if (HasDiscoveredSurfaceHabitat(planetKey, habitatKindName)) return false;
+            DiscoveredSurfaceHabitatKeys.Add(key);
+            isFirst = true;
+            return true;
+        }
+
+        public void Clear()
+        {
+            if (DiscoveredHabitatIds != null) DiscoveredHabitatIds.Clear();
+            else DiscoveredHabitatIds = new List<string>();
+
+            if (ReadShrineIds != null) ReadShrineIds.Clear();
+            else ReadShrineIds = new List<string>();
+
+            if (DiscoveredSurfaceHabitatKeys != null) DiscoveredSurfaceHabitatKeys.Clear();
+            else DiscoveredSurfaceHabitatKeys = new List<string>();
+        }
+
+        public HabitatDiscoveryProgress Clone()
+        {
+            var copy = new HabitatDiscoveryProgress
+            {
+                DiscoveredHabitatIds = DiscoveredHabitatIds != null
+                    ? new List<string>(DiscoveredHabitatIds)
+                    : new List<string>(),
+                ReadShrineIds = ReadShrineIds != null
+                    ? new List<string>(ReadShrineIds)
+                    : new List<string>(),
+                DiscoveredSurfaceHabitatKeys = DiscoveredSurfaceHabitatKeys != null
+                    ? new List<string>(DiscoveredSurfaceHabitatKeys)
+                    : new List<string>()
+            };
+            copy.EnsureInitialized();
+            return copy;
         }
     }
 

@@ -497,6 +497,8 @@ namespace PlanetDiscover.Core
             ["Reinicia todos os atributos salvos de um herói para o valor base (10), devolvendo 100% dos pontos investidos para redistribuir."] = "Resets all of a hero's saved attributes to the base value (10), refunding 100% of invested points to redistribute.",
             ["Relíquia cósmica de dano mágico colossal, alcance e crítico arcano."] = "Cosmic relic of colossal magic damage, range and arcane critical.",
             ["Relíquia soberana herdada do Grande Rei de ANU; armazena e sincroniza as 22 Classes Arcanas."] = "Sovereign relic inherited from the Great King of ANU; stores and synchronizes the 22 Arcane Classes.",
+            ["Mapa estelar cifrado entregue por Kieran Ashvale na Fenda dos Destroços; revela a rota orbital para o Santuário do Eclipse Perpétuo."] = "Encrypted star map delivered by Kieran Ashvale in the Debris Rift; reveals the orbital route to the Sanctuary of Perpetual Eclipse.",
+            ["Instrumento gravitacional de Darian Locke forjado no Mar de Névoa Ômega; abre a passagem pela tempestade iônica até o Coração de ANU."] = "Gravitational instrument of Darian Locke forged in the Omega Mist Sea; opens passage through the ionic storm to the Heart of ANU.",
             ["Relíquia Única da divindade de ANU com 10 penas de cristal ciano."] = "Unique relic of ANU's divinity with 10 cyan crystal feathers.",
             ["Reserva Vital I"] = "Vital Reserve I",
             ["Reserva Vital I: Regenera +4 HP no fim de cada turno."] = "Vital Reserve I: Regenerates +4 HP at the end of each turn.",

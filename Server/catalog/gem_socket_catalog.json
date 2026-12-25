@@ -9620,6 +9620,14 @@
             "reason": "historical"
         },
         {
+            "id": "relic_mapa_eclipse",
+            "reason": "historical"
+        },
+        {
+            "id": "relic_sextante_vivo",
+            "reason": "historical"
+        },
+        {
             "id": "wpn_espada_do_destino",
             "reason": "historical"
         }

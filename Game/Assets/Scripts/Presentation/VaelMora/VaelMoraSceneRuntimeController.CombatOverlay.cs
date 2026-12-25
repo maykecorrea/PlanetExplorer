@@ -153,6 +153,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     TryCollectFocusedVaelMoraLoot();
                 else if (_focus != null)
                     HandleInteract(_focus);
+                else if (_nearestShrine != null)
+                    _habitatDirector?.TryReadShrine(_nearestShrine, out _);
             });
             if (_hud != null)
                 _hud.SuppressLegacyPrompt = true;
@@ -395,6 +397,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 promptText = PromptFor(_focus);
                 worldPos = _focus.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset;
+            }
+            else if (!isAbyss && canShow && _nearestShrine != null)
+            {
+                promptAccent = new Color(0.42f, 0.88f, 1.00f, 1f);
+                promptText = WorldInteractPromptView.CurrentInteractText(_nearestShrine.GetTitle(Lang == GameLanguage.EN), socketIsName: false);
+                worldPos = _nearestShrine.transform.position + Vector3.up * (WorldInteractPromptView.WorldHeightOffset + 0.8f);
             }
             bool show = canShow && !string.IsNullOrEmpty(promptText);
             _vmWorldPrompt.SetAccentOverride(promptAccent);

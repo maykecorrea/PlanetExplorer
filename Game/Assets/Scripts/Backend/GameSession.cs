@@ -122,12 +122,17 @@ namespace PlanetDiscover.Backend
         public CosmicStoryCampaignProgressState CosmicStory { get; private set; } = new CosmicStoryCampaignProgressState();
         /// <summary>Quadro de contratos/recompensas espaciais diárias (compatível com saves v1–v8 via default seguro).</summary>
         public SpaceBountyBoardState SpaceBounties { get; set; } = new SpaceBountyBoardState();
+        /// <summary>Progresso de descoberta de habitats e leitura de santuários de lore em mundos abertos.</summary>
+        public HabitatDiscoveryProgress HabitatDiscovery { get; private set; } = new HabitatDiscoveryProgress();
         private PlanetConquestApiClient _planetConquestApi;
         /// <summary>Cliente HTTP offline-first para sincronização de Conquista Planetária (/api/conquest/*).</summary>
         public PlanetConquestApiClient PlanetConquestApi => _planetConquestApi ?? (_planetConquestApi = new PlanetConquestApiClient());
         private SpaceMissionsApiClient _spaceMissionsApi;
         /// <summary>Cliente HTTP offline-first para sincronização de Missões Espaciais (/api/space/*).</summary>
         public SpaceMissionsApiClient SpaceMissionsApi => _spaceMissionsApi ?? (_spaceMissionsApi = new SpaceMissionsApiClient());
+        private StoryBackendHttpClient _storyBackendApi;
+        /// <summary>Cliente HTTP offline-first para sincronização de História, Fases e Habitats (/api/story/*, /api/phases/*, /api/world/*).</summary>
+        public StoryBackendHttpClient StoryBackendApi => _storyBackendApi ?? (_storyBackendApi = new StoryBackendHttpClient());
         /// <summary>Ato do Modo História Cósmico selecionado no Hangar para iniciar automaticamente ao decolar para o Espaço 3D.</summary>
         public string PendingCosmicStoryActId { get; set; } = "";
         public event Action<ColonyFoundingReward> OnPlanetConquestCompleted;
@@ -291,6 +296,9 @@ namespace PlanetDiscover.Backend
             CosmicStory = new CosmicStoryCampaignProgressState();
             PendingCosmicStoryActId = "";
             DailyMissions = new DailyMissionBoardState();
+            SpaceBounties = new SpaceBountyBoardState();
+            SpaceBounties.EnsureInitialized();
+            HabitatDiscovery = new HabitatDiscoveryProgress();
             VaelMoraProgressSerialized = "";
             FerrumIXProgressSerialized = "";
             NoZeroProgressSerialized = "";
@@ -1958,6 +1966,17 @@ namespace PlanetDiscover.Backend
         {
             FendaDestrocosProgressSerialized = serialized ?? "";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            var p = PlanetDiscover.Core.FendaDestrocos.FendaDestrocosProgress.FromSaveString(FendaDestrocosProgressSerialized);
+            var payload = new StoryPhaseProgressPayload
+            {
+                phaseId = "planet_fenda_destrocos",
+                progressSerialized = FendaDestrocosProgressSerialized,
+                enigmaSolved = p.RealityAnchorsSolved,
+                bossDefeated = p.CommanderBossDefeated,
+                dilemmaChoice = (int)p.DilemmaChoice,
+                completed = p.Chapter07Completed
+            };
+            TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
             OnStateChanged?.Invoke();
         }
 
@@ -1966,6 +1985,17 @@ namespace PlanetDiscover.Backend
         {
             EclipsePerpetuoProgressSerialized = serialized ?? "";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            var p = PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoProgress.FromSaveString(EclipsePerpetuoProgressSerialized);
+            var payload = new StoryPhaseProgressPayload
+            {
+                phaseId = "planet_eclipse_perpetuo",
+                progressSerialized = EclipsePerpetuoProgressSerialized,
+                enigmaSolved = p.BalanceEnigmaSolved,
+                bossDefeated = p.VanguardBossDefeated,
+                dilemmaChoice = (int)p.DilemmaChoice,
+                completed = p.Chapter08Completed
+            };
+            TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
             OnStateChanged?.Invoke();
         }
 
@@ -1974,6 +2004,17 @@ namespace PlanetDiscover.Backend
         {
             MarDeNevoaProgressSerialized = serialized ?? "";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            var p = PlanetDiscover.Core.MarDeNevoa.MarDeNevoaProgress.FromSaveString(MarDeNevoaProgressSerialized);
+            var payload = new StoryPhaseProgressPayload
+            {
+                phaseId = "planet_mar_nevoa",
+                progressSerialized = MarDeNevoaProgressSerialized,
+                enigmaSolved = p.GravitySextantSolved,
+                bossDefeated = p.DreadnoughtBossDefeated,
+                dilemmaChoice = (int)p.DilemmaChoice,
+                completed = p.Chapter09Completed
+            };
+            TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
             OnStateChanged?.Invoke();
         }
 
@@ -1982,7 +2023,95 @@ namespace PlanetDiscover.Backend
         {
             CoracaoAnuProgressSerialized = serialized ?? "";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            var p = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuProgress.FromSaveString(CoracaoAnuProgressSerialized);
+            var payload = new StoryPhaseProgressPayload
+            {
+                phaseId = "planet_coracao_anu",
+                progressSerialized = CoracaoAnuProgressSerialized,
+                enigmaSolved = p.ThreeVisionsSolved,
+                bossDefeated = p.MalakorDefeated,
+                dilemmaChoice = (int)p.DilemmaChoice,
+                completed = p.EpilogueCompleted || p.Chapter10Completed
+            };
+            TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
             OnStateChanged?.Invoke();
+        }
+
+        public void TrySyncStoryOnline(Action<StoryBackendHttpClient, string> syncAction)
+        {
+            try
+            {
+                if (syncAction == null || !UnityEngine.Application.isPlaying) return;
+                var backend = VpsAccountBackend.ActiveBackend;
+                if (backend == null || !backend.IsOnline || string.IsNullOrWhiteSpace(backend.ActivePlayToken)) return;
+                syncAction(StoryBackendApi, backend.ActivePlayToken);
+            }
+            catch
+            {
+                // Offline-first: falha de rede nunca bloqueia nem lança exceção no gameplay local.
+            }
+        }
+
+        public bool RecordHabitatDiscovered(string planetKey, string habitatId, int xpReward, int dustReward, out bool isFirst)
+        {
+            if (HabitatDiscovery == null) HabitatDiscovery = new HabitatDiscoveryProgress();
+            HabitatDiscovery.EnsureInitialized();
+            HabitatDiscovery.TryDiscoverHabitat(habitatId, out isFirst);
+            if (isFirst)
+            {
+                var body = new WorldHabitatDiscoverBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    planetKey = planetKey ?? "",
+                    habitatId = habitatId ?? "",
+                    xpReward = Math.Max(0, xpReward),
+                    dustReward = Math.Max(0, dustReward)
+                };
+                TrySyncStoryOnline((api, token) => api.DiscoverHabitat(token, body, blocking: false, null));
+                OnStateChanged?.Invoke();
+            }
+            return isFirst;
+        }
+
+        public bool RecordLoreShrineRead(string planetKey, string shrineId, out bool isFirst)
+        {
+            if (HabitatDiscovery == null) HabitatDiscovery = new HabitatDiscoveryProgress();
+            HabitatDiscovery.EnsureInitialized();
+            HabitatDiscovery.TryMarkShrineRead(shrineId, out isFirst);
+            if (isFirst)
+            {
+                var body = new WorldShrineReadBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    planetKey = planetKey ?? "",
+                    shrineId = shrineId ?? ""
+                };
+                TrySyncStoryOnline((api, token) => api.ReadLoreShrine(token, body, blocking: false, null));
+                OnStateChanged?.Invoke();
+            }
+            return isFirst;
+        }
+
+        public bool RecordSurfaceHabitatDiscovered(string planetKey, string habitatKindName, out bool isFirst)
+        {
+            if (HabitatDiscovery == null) HabitatDiscovery = new HabitatDiscoveryProgress();
+            HabitatDiscovery.EnsureInitialized();
+            HabitatDiscovery.TryDiscoverSurfaceHabitat(planetKey, habitatKindName, out isFirst);
+            if (isFirst)
+            {
+                string habitatId = HabitatDiscoveryProgress.BuildSurfaceHabitatKey(planetKey, habitatKindName);
+                var body = new WorldHabitatDiscoverBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    planetKey = planetKey ?? "",
+                    habitatId = habitatId,
+                    xpReward = 0,
+                    dustReward = 0
+                };
+                TrySyncStoryOnline((api, token) => api.DiscoverHabitat(token, body, blocking: false, null));
+                OnStateChanged?.Invoke();
+            }
+            return isFirst;
         }
 
         public void RestorePlanetaryQuestsProgress(string serialized)
@@ -2108,6 +2237,12 @@ namespace PlanetDiscover.Backend
             SpaceBounties.EnsureInitialized();
         }
 
+        public void RestoreHabitatDiscoveryState(HabitatDiscoveryProgress loaded)
+        {
+            HabitatDiscovery = loaded != null ? loaded.Clone() : new HabitatDiscoveryProgress();
+            HabitatDiscovery.EnsureInitialized();
+        }
+
         private void SyncJourneyConquestsToManager()
         {
             if (PlanetConquest == null) PlanetConquest = new PlanetConquestManager();
@@ -2157,6 +2292,11 @@ namespace PlanetDiscover.Backend
             Journey.Chapter04Completed = false;
             Journey.Chapter05Completed = false;
             Journey.Chapter06Completed = false;
+            Journey.Chapter07Completed = false;
+            Journey.Chapter08Completed = false;
+            Journey.Chapter09Completed = false;
+            Journey.Chapter10Completed = false;
+            Journey.EpilogueCompleted = false;
             Journey.DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
             WeaponEnchants = new WeaponEnchantProgressState();
             SyncSquadWeaponMasteryBonuses();
@@ -2165,6 +2305,14 @@ namespace PlanetDiscover.Backend
             NoZeroProgressSerialized = "";
             MiragemProgressSerialized = "";
             SelvaVyrProgressSerialized = "";
+            FendaDestrocosProgressSerialized = "";
+            EclipsePerpetuoProgressSerialized = "";
+            MarDeNevoaProgressSerialized = "";
+            CoracaoAnuProgressSerialized = "";
+            CosmicStory = new CosmicStoryCampaignProgressState();
+            SpaceBounties = new SpaceBountyBoardState();
+            SpaceBounties.EnsureInitialized();
+            HabitatDiscovery = new HabitatDiscoveryProgress();
             Journey.MotherShipUnlocked = false;
             Journey.FirstPlanetConquered = false;
             Journey.ConqueredPlanetIds = new List<string>();
@@ -2250,6 +2398,11 @@ namespace PlanetDiscover.Backend
             Journey.Chapter04Completed = false;
             Journey.Chapter05Completed = false;
             Journey.Chapter06Completed = false;
+            Journey.Chapter07Completed = false;
+            Journey.Chapter08Completed = false;
+            Journey.Chapter09Completed = false;
+            Journey.Chapter10Completed = false;
+            Journey.EpilogueCompleted = false;
             Journey.DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
             WeaponEnchants = new WeaponEnchantProgressState();
             SyncSquadWeaponMasteryBonuses();
@@ -2258,6 +2411,14 @@ namespace PlanetDiscover.Backend
             NoZeroProgressSerialized = "";
             MiragemProgressSerialized = "";
             SelvaVyrProgressSerialized = "";
+            FendaDestrocosProgressSerialized = "";
+            EclipsePerpetuoProgressSerialized = "";
+            MarDeNevoaProgressSerialized = "";
+            CoracaoAnuProgressSerialized = "";
+            CosmicStory = new CosmicStoryCampaignProgressState();
+            SpaceBounties = new SpaceBountyBoardState();
+            SpaceBounties.EnsureInitialized();
+            HabitatDiscovery = new HabitatDiscoveryProgress();
             Journey.MotherShipUnlocked = false;
             Journey.FirstPlanetConquered = false;
             Journey.ConqueredPlanetIds = new List<string>();
@@ -3818,6 +3979,17 @@ namespace PlanetDiscover.Backend
             CurrentSaveSceneName = PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.SceneName;
             CurrentSaveLocationLabel = "Fenda dos Destroços — Cruzador Sombrio (Concluído)";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            if (firstCompletion)
+            {
+                var body = new StoryChapterCompleteBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    chapterId = PlanetDiscover.Core.FendaDestrocos.FendaDestrocosIds.ChapterId,
+                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
+                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
+                };
+                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+            }
             string msg = "MAPA DO SANTUÁRIO DO ECLIPSE CONQUISTADO! +900 SOB · +170 Pó de Estrela · Capítulo VII concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
@@ -3936,6 +4108,17 @@ namespace PlanetDiscover.Backend
             CurrentSaveSceneName = PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.SceneName;
             CurrentSaveLocationLabel = "Santuário do Eclipse — Espada Completa 7/7 (Concluído)";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            if (firstCompletion)
+            {
+                var body = new StoryChapterCompleteBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    chapterId = PlanetDiscover.Core.EclipsePerpetuo.EclipsePerpetuoIds.ChapterId,
+                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
+                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
+                };
+                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+            }
             string msg = "FRAGMENTOS 7A & 7B (POLARIDADE) CONQUISTADOS! Espada do Destino 7/7 completa! +1.050 SOB · +195 Pó de Estrela!";
             Log(msg);
             OnStateChanged?.Invoke();
@@ -4031,6 +4214,17 @@ namespace PlanetDiscover.Backend
             CurrentSaveSceneName = PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.SceneName;
             CurrentSaveLocationLabel = "Mar de Névoa Ômega — Sextante Vivo (Concluído)";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            if (firstCompletion)
+            {
+                var body = new StoryChapterCompleteBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    chapterId = PlanetDiscover.Core.MarDeNevoa.MarDeNevoaIds.ChapterId,
+                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
+                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
+                };
+                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+            }
             string msg = "SEXTANTE VIVO CONQUISTADO! 9/9 Heróis Lendários reunidos! +1.250 SOB · +230 Pó de Estrela · Capítulo IX concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
@@ -4099,6 +4293,23 @@ namespace PlanetDiscover.Backend
             CurrentSaveSceneName = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.SceneName;
             CurrentSaveLocationLabel = "Coração Estilhaçado de ANU — Despertar da Borboleta";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            var monumentBody = new StoryEpilogueMonumentBody
+            {
+                accountId = ActiveAccountId ?? "",
+                monumentOptionId = chosenMonument
+            };
+            if (firstCompletion)
+            {
+                var body = new StoryChapterCompleteBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    chapterId = PlanetDiscover.Core.CoracaoAnu.CoracaoAnuIds.Chapter10Id,
+                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
+                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
+                };
+                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+            }
+            TrySyncStoryOnline((api, token) => api.SetEpilogueMonument(token, monumentBody, blocking: false, null));
             string msg = "DESPERTAR DA BORBOLETA CÓSMICA! Arquiteto Malakor redimido · Classe Núcleo Primordial liberada! +2.500 SOB · +480 Pó!";
             Log(msg);
             OnStateChanged?.Invoke();

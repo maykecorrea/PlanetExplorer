@@ -73,7 +73,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             // Round-trip JSON direto
             string json = repo.SerializeToJson(session);
-            StringAssert.Contains("\"Version\": 7", json);
+            StringAssert.Contains("\"Version\": 8", json);
             StringAssert.Contains("explore_pyros_iv", json);
             StringAssert.Contains("contract_aurea_01", json);
             StringAssert.Contains("\"CosmicMapMinigamePiecesCollected\": 5", json);
@@ -160,7 +160,7 @@ namespace PlanetDiscover.Tests.EditMode
             string v7Json = repo.SerializeToJson(legacySource);
 
             // Simula save antigo v6 removendo completamente os 5 novos campos do JSON
-            string v6Json = v7Json.Replace("\"Version\": 7", "\"Version\": 6");
+            string v6Json = System.Text.RegularExpressions.Regex.Replace(v7Json, "\"Version\"\\s*:\\s*\\d+", "\"Version\": 6");
             v6Json = StripJsonField(v6Json, "ColonizedExplorationPlanetIds");
             v6Json = StripJsonField(v6Json, "CompletedAureaNexoContractIds");
             v6Json = StripJsonField(v6Json, "CosmicMapMinigamePiecesCollected");
@@ -380,7 +380,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(session.SaveToManualSlot(1, "SecretUnlockedSlot1", _tempSaveDir).Ok);
 
             var cleanSource = new GameSession();
-            string v6LegacyJson = repo.SerializeToJson(cleanSource).Replace("\"Version\": 7", "\"Version\": 6");
+            string v6LegacyJson = System.Text.RegularExpressions.Regex.Replace(repo.SerializeToJson(cleanSource), "\"Version\"\\s*:\\s*\\d+", "\"Version\": 6");
             v6LegacyJson = StripJsonField(v6LegacyJson, "ColonizedExplorationPlanetIds");
             v6LegacyJson = StripJsonField(v6LegacyJson, "CompletedAureaNexoContractIds");
             v6LegacyJson = StripJsonField(v6LegacyJson, "CosmicMapMinigamePiecesCollected");
