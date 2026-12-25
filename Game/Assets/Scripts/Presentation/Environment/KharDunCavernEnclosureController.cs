@@ -52,6 +52,7 @@ namespace PlanetDiscover.Presentation
         public float MaxBuiltWallTopY { get; private set; }
         public bool HasOuterHorizonRing { get; private set; }
         public CavernAtmosphereVfxController AtmosphereVfx { get; private set; }
+        public KharDunCenarioBRealisticDresser CenarioBDresser { get; private set; }
 
         private struct CavernWaterPoolBounds
         {
@@ -143,6 +144,10 @@ namespace PlanetDiscover.Presentation
             BuildOuterCavernHorizonEnclosure(width, height, tileSize, originX, originZ, wallMat, darkVoidMat);
             DarkenLegacyHorizonSkirt(darkVoidMat);
             ApplyClosedCavernFogAndCamera(runtime, isCenarioB);
+
+            // 3b. No Cenário B, reconstrói o piso contínuo esculpido (0.8m) + bordas chanfradas + dressing Drive AAA antes das poças
+            if (isCenarioB)
+                CenarioBDresser = KharDunCenarioBRealisticDresser.EnsureBuilt(this, gridB, null);
 
             // 4. Poças de água subterrânea realistas e cintilantes no chão da caverna (+ gotas do teto + wakes)
             BuildCavernWaterPools(runtime, isCenarioB, gridB, gridC);

@@ -35,7 +35,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < 3; i++)
             {
                 Vector2 p = ship - crashDir * (i * 6.5f - 2.0f);
-                float y = hf.HeightAt(p.x, p.y);
+                float y = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, p.x, p.y);
                 plan.Decals.Add(new ZoneADecalSpec(
                     ZoneADecalKind.ImpactCraterGroove,
                     new Vector3(p.x, y + 0.15f, p.y),
@@ -47,21 +47,21 @@ namespace PlanetDiscover.Presentation
             // Queimado concentrado sob a fuselagem e motores da nave
             plan.Decals.Add(new ZoneADecalSpec(
                 ZoneADecalKind.ScorchBurn,
-                new Vector3(ship.x, hf.HeightAt(ship.x, ship.y) + 0.18f, ship.y),
+                new Vector3(ship.x, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, ship.x, ship.y) + 0.18f, ship.y),
                 118f,
                 new Vector3(13.5f, 15.0f, 3.5f),
                 0.88f));
             Vector2 burnTail = ship - crashDir * 7.5f;
             plan.Decals.Add(new ZoneADecalSpec(
                 ZoneADecalKind.ScorchBurn,
-                new Vector3(burnTail.x, hf.HeightAt(burnTail.x, burnTail.y) + 0.16f, burnTail.y),
+                new Vector3(burnTail.x, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, burnTail.x, burnTail.y) + 0.16f, burnTail.y),
                 124f,
                 new Vector3(8.5f, 10.5f, 3.0f),
                 0.76f));
 
             // 2) Rastro de arrasto contínuo da nave caída até o acampamento (abrigo e suprimentos)
-            AddLinearDecalChain(hf, plan, ship, shelter, ZoneADecalKind.DragTrail, 5, 3.4f, 5.2f, 0.80f);
-            AddLinearDecalChain(hf, plan, spawn, supplies, ZoneADecalKind.DragTrail, 4, 3.0f, 4.8f, 0.72f);
+            AddLinearDecalChain(grid, plan, ship, shelter, ZoneADecalKind.DragTrail, 5, 3.4f, 5.2f, 0.80f);
+            AddLinearDecalChain(grid, plan, spawn, supplies, ZoneADecalKind.DragTrail, 4, 3.0f, 4.8f, 0.72f);
 
             // 3) Pegadas saindo do acampamento rumo à bifurcação e ao caminho central
             Vector2 bif = new Vector2(KharDunCenarioAGridData.GridToWorldX(14f), KharDunCenarioAGridData.GridToWorldZ(21f));
@@ -75,18 +75,18 @@ namespace PlanetDiscover.Presentation
             Vector2 caveGate = cave + caveOutward * 26.2f;
             Vector2 caveLanding = cave + caveOutward * 16.4f;
 
-            AddLinearDecalChain(hf, plan, hearth, bif, ZoneADecalKind.FootprintTrail, 5, 2.2f, 4.2f, 0.72f);
-            AddLinearDecalChain(hf, plan, bif, mid1, ZoneADecalKind.FootprintTrail, 5, 2.2f, 4.4f, 0.66f);
-            AddLinearDecalChain(hf, plan, mid1, mid2, ZoneADecalKind.FootprintTrail, 6, 2.2f, 4.4f, 0.62f);
-            AddLinearDecalChain(hf, plan, eastJunc, caveGate, ZoneADecalKind.FootprintTrail, 3, 2.3f, 4.0f, 0.64f);
-            AddLinearDecalChain(hf, plan, caveGate, caveLanding, ZoneADecalKind.FootprintTrail, 3, 2.3f, 3.8f, 0.68f);
-            AddLinearDecalChain(hf, plan, caveLanding, cave + caveOutward * 3.0f, ZoneADecalKind.FootprintTrail, 2, 2.1f, 3.6f, 0.66f);
+            AddLinearDecalChain(grid, plan, hearth, bif, ZoneADecalKind.FootprintTrail, 5, 2.2f, 4.2f, 0.72f);
+            AddLinearDecalChain(grid, plan, bif, mid1, ZoneADecalKind.FootprintTrail, 5, 2.2f, 4.4f, 0.66f);
+            AddLinearDecalChain(grid, plan, mid1, mid2, ZoneADecalKind.FootprintTrail, 6, 2.2f, 4.4f, 0.62f);
+            AddLinearDecalChain(grid, plan, eastJunc, caveGate, ZoneADecalKind.FootprintTrail, 3, 2.3f, 4.0f, 0.64f);
+            AddLinearDecalChain(grid, plan, caveGate, caveLanding, ZoneADecalKind.FootprintTrail, 3, 2.3f, 3.8f, 0.68f);
+            AddLinearDecalChain(grid, plan, caveLanding, cave + caveOutward * 3.0f, ZoneADecalKind.FootprintTrail, 2, 2.1f, 3.6f, 0.66f);
 
             // 4) Manchas de óleo junto à nave e destroços mecânicos (Wreckage 01..08)
             var rng = new System.Random(Seed + 71);
             plan.Decals.Add(new ZoneADecalSpec(
                 ZoneADecalKind.OilStain,
-                new Vector3(ship.x + 3.8f, hf.HeightAt(ship.x + 3.8f, ship.y - 2.6f) + 0.14f, ship.y - 2.6f),
+                new Vector3(ship.x + 3.8f, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, ship.x + 3.8f, ship.y - 2.6f) + 0.14f, ship.y - 2.6f),
                 32f,
                 new Vector3(5.2f, 4.4f, 2.6f),
                 0.86f));
@@ -101,7 +101,7 @@ namespace PlanetDiscover.Presentation
                 float sz = 2.8f + (float)rng.NextDouble() * 2.2f;
                 plan.Decals.Add(new ZoneADecalSpec(
                     ZoneADecalKind.OilStain,
-                    new Vector3(wx + ox, hf.HeightAt(wx + ox, wz + oz) + 0.12f, wz + oz),
+                    new Vector3(wx + ox, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx + ox, wz + oz) + 0.12f, wz + oz),
                     (float)(rng.NextDouble() * 360.0),
                     new Vector3(sz, sz * 0.85f, 2.4f),
                     0.78f));
@@ -132,7 +132,7 @@ namespace PlanetDiscover.Presentation
                 float sz = 4.2f + (float)rng.NextDouble() * 3.8f;
                 plan.Decals.Add(new ZoneADecalSpec(
                     ZoneADecalKind.GroundCrack,
-                    new Vector3(c.x, hf.HeightAt(c.x, c.y) + 0.14f, c.y),
+                    new Vector3(c.x, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, c.x, c.y) + 0.14f, c.y),
                     (float)(rng.NextDouble() * 360.0),
                     new Vector3(sz, sz * 1.15f, 2.8f),
                     0.74f));
@@ -140,7 +140,7 @@ namespace PlanetDiscover.Presentation
         }
 
         private static void AddLinearDecalChain(
-            KharDunZoneAHeightField hf,
+            KharDunCenarioAGridData grid,
             ZoneAPhase2LayoutPlan plan,
             Vector2 from,
             Vector2 to,
@@ -158,7 +158,7 @@ namespace PlanetDiscover.Presentation
             {
                 float t = (i + 0.5f) / segments;
                 Vector2 p = Vector2.Lerp(from, to, t);
-                float y = hf.HeightAt(p.x, p.y);
+                float y = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, p.x, p.y);
                 plan.Decals.Add(new ZoneADecalSpec(
                     kind,
                     new Vector3(p.x, y + 0.14f, p.y),
@@ -172,7 +172,6 @@ namespace PlanetDiscover.Presentation
         {
             if (plan == null || plan.Decals.Count == 0) return;
 
-            var hf = KharDunZoneAHeightField.GetOrCreateShared(grid);
             var root = new GameObject("ZoneA_GroundDecals");
             root.transform.SetParent(transform, false);
 
@@ -190,7 +189,7 @@ namespace PlanetDiscover.Presentation
                 var mat = GetOrCreateDecalMaterial(kv.Key);
                 if (mat == null) continue;
 
-                Mesh combined = BuildGroundConformingDecalMesh(kv.Key, kv.Value, hf);
+                Mesh combined = BuildGroundConformingDecalMesh(kv.Key, kv.Value, grid);
                 if (combined == null || combined.vertexCount == 0) continue;
                 _ownedDecalMeshes.Add(combined);
 
@@ -208,9 +207,9 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Constrói 1 malha combinada para todos os decals da mesma categoria, subdividida em 4×4 por decal
-        /// para abraçar qualquer ondulação do heightfield sem z-fighting nem DBuffer.
+        /// para abraçar qualquer ondulação do solo esculpido (KharDunTerrainSculptRules) sem z-fighting nem DBuffer.
         /// </summary>
-        private static Mesh BuildGroundConformingDecalMesh(ZoneADecalKind kind, List<ZoneADecalSpec> specs, KharDunZoneAHeightField hf)
+        private static Mesh BuildGroundConformingDecalMesh(ZoneADecalKind kind, List<ZoneADecalSpec> specs, KharDunCenarioAGridData grid)
         {
             const int seg = 4;
             int vertsPerDecal = (seg + 1) * (seg + 1);
@@ -223,7 +222,8 @@ namespace PlanetDiscover.Presentation
             var tris = new List<int>(specs.Count * trisPerDecal);
 
             // Altura discreta por camada para evitar z-fighting entre decals sobrepostos
-            float yLift = 0.035f + (int)kind * 0.008f;
+            float yLift = 0.045f + (int)kind * 0.010f;
+            const float normEps = 0.25f;
 
             for (int d = 0; d < specs.Count; d++)
             {
@@ -250,9 +250,14 @@ namespace PlanetDiscover.Presentation
                         float lx = (u - 0.5f) * 2f * halfW;
                         float wx = s.Position.x + right.x * lx + fwd.x * ly;
                         float wz = s.Position.z + right.y * lx + fwd.y * ly;
-                        float wy = hf.HeightAt(wx, wz) + yLift;
+                        float wy = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx, wz) + yLift;
+                        float hL = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx - normEps, wz);
+                        float hR = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx + normEps, wz);
+                        float hD = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx, wz - normEps);
+                        float hU = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx, wz + normEps);
+                        Vector3 n = new Vector3(hL - hR, 2f * normEps, hD - hU).normalized;
                         verts.Add(new Vector3(wx, wy, wz));
-                        norms.Add(Vector3.up);
+                        norms.Add(n);
                         uvs.Add(new Vector2(u, v));
                         cols.Add(col);
                     }

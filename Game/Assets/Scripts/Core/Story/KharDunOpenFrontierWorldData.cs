@@ -172,8 +172,12 @@ namespace PlanetDiscover.Core.Story
             }
 
             // Mistura suave na costura ao redor do Cenario A para zero degrau brusco
-            float coreBlend = PlanetaryHabitatSystem.Smoothstep(0f, 42f, dCore);
+            float coreBlend = PlanetaryHabitatSystem.Smoothstep(0f, 48f, dCore);
             h = PlanetaryHabitatSystem.Lerp(1.05f, h, coreBlend);
+
+            // Micro-estrato e ondulação suave fora do núcleo (quebra planos largos sem criar paredões)
+            float strata = (float)Math.Sin((x * 0.031f - z * 0.023f) + macro * 4.2f) * 0.24f * coreBlend;
+            h += strata;
 
             // Abaixa levemente sob o nucleo preservado para nunca haver z-fighting caso algum chunk toque a borda
             if (IsInsideCoreCenarioA(x, z, 0f))
@@ -193,18 +197,144 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
-        /// Cor de vertice aproximada por habitat para dar leitura imediata de bioma no terreno em chunks.
+        /// Pesos normalizados (soma = 1.0) das 4 camadas do shader PD_OpenWorldFrontierTerrain:
+        /// R = areia/deserto, G = terra rachada vermelha, B = cascalho/arenito, A = rocha basáltica triplanar.
+        /// Usa domain-warping suave entre todos os 7 habitats para eliminar qualquer transição brusca ou repetição monótona.
+        /// </summary>
+        public static void SampleFrontierSplatWeights(
+            float x,
+            float z,
+            out float wSand,
+            out float wCrackedRed,
+            out float wGravel,
+            out float wBasalt)
+        {
+            float warpX = (PlanetaryHabitatSystem.SampleFbm2D(x * 0.0075f, z * 0.0075f, NoiseSeed + 131, 3) - 0.5f) * 72f;
+            float warpZ = (PlanetaryHabitatSystem.SampleFbm2D(x * 0.0075f + 11.4f, z * 0.0075f - 6.8f, NoiseSeed + 149, 3) - 0.5f) * 72f;
+            float wx = x + warpX;
+            float wz = z + warpZ;
+
+            float macroPatch = PlanetaryHabitatSystem.SampleFbm2D(wx * 0.011f, wz * 0.011f, NoiseSeed + 167, 3);
+            float microPatch = PlanetaryHabitatSystem.SampleFbm2D(x * 0.029f, z * 0.029f, NoiseSeed + 191, 2);
+            float ridgeNoise = 1f - Math.Abs(PlanetaryHabitatSystem.SampleFbm2D(wx * 0.009f + 4.3f, wz * 0.009f - 2.7f, NoiseSeed + 211, 3) * 2f - 1f);
+
+            // Base desértica equilibrada (impede grandes manchas uniformes de terra rachada)
+            float sand = 0.42f + 0.24f * (1f - macroPatch);
+            float cracked = 0.24f + 0.20f * macroPatch;
+            float gravel = 0.24f + 0.18f * microPatch;
+            float basalt = 0.10f + 0.16f * PlanetaryHabitatSystem.Smoothstep(0.55f, 0.90f, ridgeNoise);
+
+            // Pesos espaciais contínuos de cada um dos 6 habitats externos
+            float northDunes = WeightEllipse(wx, wz, 115f, 360f, 265f, 180f);
+            float westOasis = WeightEllipse(wx, wz, -210f, 70f, 165f, 190f);
+            float southMega = WeightEllipse(wx, wz, 115f, -245f, 255f, 175f);
+            float eastTherm = WeightEllipse(wx, wz, 440f, 70f, 175f, 200f);
+            float nwCanyon = WeightEllipse(wx, wz, -195f, 355f, 168f, 168f);
+            float swOverlook = WeightEllipse(wx, wz, -195f, -230f, 168f, 168f);
+
+            // Mar de Dunas Ferrosas (Norte): areia ondulada + hematita sutil
+            sand += northDunes * 0.95f;
+            cracked += northDunes * 0.28f * macroPatch;
+
+            // Oásis Subterrâneo de Sal (Oeste): cascalho/sal claro + areia fina
+            gravel += westOasis * 0.72f;
+            sand += westOasis * 0.56f;
+            cracked *= PlanetaryHabitatSystem.Lerp(1f, 0.35f, westOasis);
+
+            // Cemitério de Megalitos Anu (Sul): arenito/cascalho + rocha antiga
+            gravel += southMega * 0.68f;
+            basalt += southMega * 0.40f;
+            sand += southMega * 0.24f;
+
+            // Fissuras Geotérmicas (Leste): basalto escuro + terra queimada
+            basalt += eastTherm * 1.15f;
+            cracked += eastTherm * 0.48f;
+            sand *= PlanetaryHabitatSystem.Lerp(1f, 0.28f, eastTherm);
+
+            // Cânion dos Escaravelhos (NO): terra rachada vermelha + arenito + paredões
+            cracked += nwCanyon * 0.78f;
+            gravel += nwCanyon * 0.46f;
+            basalt += nwCanyon * 0.38f;
+
+            // Mirante da Tempestade (SO): areia alta varrida pelo vento + cascalho
+            sand += swOverlook * 0.64f;
+            gravel += swOverlook * 0.52f;
+            basalt += swOverlook * 0.20f;
+
+            // Transição suave na borda do Cenário A (areia + cascalho quente compatível com Zona A)
+            float dCore = DistanceOutsideCore(x, z);
+            float coreT = 1f - PlanetaryHabitatSystem.Smoothstep(0f, 54f, dCore);
+            if (coreT > 0.001f)
+            {
+                sand = PlanetaryHabitatSystem.Lerp(sand, 0.56f, coreT * 0.65f);
+                gravel = PlanetaryHabitatSystem.Lerp(gravel, 0.28f, coreT * 0.65f);
+                cracked = PlanetaryHabitatSystem.Lerp(cracked, 0.12f, coreT * 0.65f);
+                basalt = PlanetaryHabitatSystem.Lerp(basalt, 0.04f, coreT * 0.65f);
+            }
+
+            // Variação leve por altitude (topos expõem cascalho/rocha; fundos acumulam areia)
+            float h = SampleFrontierTerrainY(x, z);
+            float highMask = PlanetaryHabitatSystem.Smoothstep(3.2f, 8.8f, h);
+            float lowMask = 1f - PlanetaryHabitatSystem.Smoothstep(-2.0f, 1.5f, h);
+            basalt += highMask * 0.22f;
+            gravel += highMask * 0.14f;
+            sand += lowMask * 0.20f;
+
+            sand = Math.Max(0f, sand);
+            cracked = Math.Max(0f, cracked);
+            gravel = Math.Max(0f, gravel);
+            basalt = Math.Max(0f, basalt);
+
+            float sum = sand + cracked + gravel + basalt;
+            if (sum <= 0.0001f)
+            {
+                wSand = 1f; wCrackedRed = 0f; wGravel = 0f; wBasalt = 0f;
+                return;
+            }
+            float inv = 1f / sum;
+            wSand = sand * inv;
+            wCrackedRed = cracked * inv;
+            wGravel = gravel * inv;
+            wBasalt = basalt * inv;
+        }
+
+        /// <summary>
+        /// Cor de vertice com blending suave multi-habitat (zero corte seco entre os 7 habitats).
         /// </summary>
         public static HabitatRgb SampleGroundTint(float x, float z)
         {
-            var baseCol = new HabitatRgb(0.62f, 0.45f, 0.31f);
-            var h = PlanetaryHabitatSystem.EvaluatePrimaryHabitat(x, z, s_habitats);
-            if (h == null) return baseCol;
+            float warpX = (PlanetaryHabitatSystem.SampleFbm2D(x * 0.008f, z * 0.008f, NoiseSeed + 83, 2) - 0.5f) * 58f;
+            float warpZ = (PlanetaryHabitatSystem.SampleFbm2D(x * 0.008f + 9.2f, z * 0.008f - 4.7f, NoiseSeed + 89, 2) - 0.5f) * 58f;
+            float wx = x + warpX;
+            float wz = z + warpZ;
 
-            float grain = (PlanetaryHabitatSystem.SampleFbm2D(x * 0.032f, z * 0.032f, NoiseSeed + 91, 2) - 0.5f) * 0.14f;
-            float r = ClampColor(PlanetaryHabitatSystem.Lerp(baseCol.R, h.GroundTintRgb.R, 0.78f) + grain);
-            float g = ClampColor(PlanetaryHabitatSystem.Lerp(baseCol.G, h.GroundTintRgb.G, 0.78f) + grain * 0.85f);
-            float b = ClampColor(PlanetaryHabitatSystem.Lerp(baseCol.B, h.GroundTintRgb.B, 0.78f) + grain * 0.65f);
+            float sumW = 0.22f;
+            float sumR = 0.62f * sumW;
+            float sumG = 0.46f * sumW;
+            float sumB = 0.32f * sumW;
+
+            for (int i = 0; i < s_habitats.Length; i++)
+            {
+                var hab = s_habitats[i];
+                if (hab == null) continue;
+                float rx = Math.Max(40f, hab.RadiusX * 1.18f);
+                float rz = Math.Max(40f, hab.RadiusZ * 1.18f);
+                float hw = WeightEllipse(wx, wz, hab.CenterX, hab.CenterZ, rx, rz);
+                if (hw <= 0.001f) continue;
+
+                // Eleva suavemente para transições orgânicas sem perder identidade de cada habitat
+                float w = hw * hw * 1.85f + hw * 0.35f;
+                sumR += hab.GroundTintRgb.R * w;
+                sumG += hab.GroundTintRgb.G * w;
+                sumB += hab.GroundTintRgb.B * w;
+                sumW += w;
+            }
+
+            float invW = 1f / sumW;
+            float grain = (PlanetaryHabitatSystem.SampleFbm2D(x * 0.024f, z * 0.024f, NoiseSeed + 91, 3) - 0.5f) * 0.16f;
+            float r = ClampColor(sumR * invW + grain);
+            float g = ClampColor(sumG * invW + grain * 0.86f);
+            float b = ClampColor(sumB * invW + grain * 0.68f);
             return new HabitatRgb(r, g, b);
         }
 

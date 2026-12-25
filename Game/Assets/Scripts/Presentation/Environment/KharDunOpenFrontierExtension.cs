@@ -19,8 +19,18 @@ namespace PlanetDiscover.Presentation
         public const string PlanetKey = "planet_khar_dun";
         public const string BaseCraterCheckpointId = "cp_kd_base_crater";
         public const string BaseCraterHabitatId = "khardun_cratera_nave";
+        public const string FrontierShaderName = "PlanetDiscover/Environment/OpenWorldFrontierTerrain";
+        public const int FrontierChunksPerSide = 6;
+        public const int FrontierQuadsPerChunk = 48;
+
+        public const string FrontierSandAlbedoPath = "Textures/ScenarioPhase1/sand_01_diff_2k";
+        public const string FrontierSandNormalPath = "Textures/ScenarioPhase1/sand_01_nor_gl_2k";
         public const string FrontierAlbedoTexturePath = "Textures/ScenarioPhase1/cracked_red_ground_diff_2k";
         public const string FrontierNormalTexturePath = "Textures/ScenarioPhase1/cracked_red_ground_nor_gl_2k";
+        public const string FrontierGravelAlbedoPath = "Textures/ScenarioPhase1/gravel_ground_01_diff_2k";
+        public const string FrontierGravelNormalPath = "Textures/ScenarioPhase1/gravel_ground_01_nor_gl_2k";
+        public const string FrontierRockAlbedoPath = "Textures/ScenarioPhase1/namaqualand_cliff_01_diff_2k";
+        public const string FrontierRockNormalPath = "Textures/ScenarioPhase1/namaqualand_cliff_01_nor_gl_2k";
 
         private GameSession _session;
         private bool _isEnglish;
@@ -238,28 +248,33 @@ namespace PlanetDiscover.Presentation
             if (cam != null && cam.farClipPlane < EndlessHorizonVistaRules.MinFarClipMeters)
                 cam.farClipPlane = EndlessHorizonVistaRules.MinFarClipMeters;
 
+            Material frontierMaterial = CreateFrontierTerrainMaterial(out bool usesSplatShader);
+
             TerrainResult = OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
                 transform,
                 "KD_Frontier",
                 KharDunOpenFrontierWorldData.SpanMeters,
                 KharDunOpenFrontierWorldData.SampleFrontierTerrainY,
-                (x, z) =>
-                {
-                    var rgb = KharDunOpenFrontierWorldData.SampleGroundTint(x, z);
-                    return new Color(rgb.R, rgb.G, rgb.B, 1f);
-                },
+                usesSplatShader
+                    ? (Func<float, float, Color>)SampleFrontierSplatColor
+                    : (x, z) =>
+                    {
+                        var rgb = KharDunOpenFrontierWorldData.SampleGroundTint(x, z);
+                        return new Color(rgb.R, rgb.G, rgb.B, 1f);
+                    },
                 uvMetersPerTile: 14f,
-                albedoTexPath: FrontierAlbedoTexturePath,
-                normalTexPath: FrontierNormalTexturePath,
+                albedoTexPath: FrontierSandAlbedoPath,
+                normalTexPath: FrontierSandNormalPath,
                 metallic: 0.04f,
                 smoothness: 0.20f,
                 tint: new Color(0.92f, 0.80f, 0.68f, 1f),
                 skipChunkPredicate: IsChunkFullyInsideCoreCenarioA,
-                chunksPerSide: OpenWorldTerrainMeshBuilder.DefaultChunksPerSide,
-                quadsPerChunk: OpenWorldTerrainMeshBuilder.DefaultQuadsPerChunk,
+                chunksPerSide: FrontierChunksPerSide,
+                quadsPerChunk: FrontierQuadsPerChunk,
                 addMeshColliders: false,
                 originOffsetX: KharDunOpenFrontierWorldData.OriginOffsetX,
-                originOffsetZ: KharDunOpenFrontierWorldData.OriginOffsetZ);
+                originOffsetZ: KharDunOpenFrontierWorldData.OriginOffsetZ,
+                customMaterialOverride: frontierMaterial);
 
             LandmarksRoot = new GameObject("KD_Frontier_Landmarks").transform;
             LandmarksRoot.SetParent(transform, false);
@@ -279,6 +294,86 @@ namespace PlanetDiscover.Presentation
                 isEnglish,
                 ShrinesRoot,
                 KharDunOpenFrontierWorldData.SampleFrontierTerrainY);
+        }
+
+        private static Color SampleFrontierSplatColor(float x, float z)
+        {
+            KharDunOpenFrontierWorldData.SampleFrontierSplatWeights(
+                x, z, out float wSand, out float wCracked, out float wGravel, out float wBasalt);
+            return new Color(wSand, wCracked, wGravel, wBasalt);
+        }
+
+        private static Material CreateFrontierTerrainMaterial(out bool usesSplatShader)
+        {
+            Shader shader = Resources.Load<Shader>("Shaders/Environment/PD_OpenWorldFrontierTerrain") ?? Shader.Find(FrontierShaderName);
+            if (shader == null)
+            {
+                usesSplatShader = false;
+                return null;
+            }
+
+            usesSplatShader = true;
+            var mat = new Material(shader)
+            {
+                name = "MAT_KD_Frontier_OpenWorldAAA"
+            };
+
+            BindRepeatTexture(mat, "_SandMap", FrontierSandAlbedoPath);
+            BindRepeatTexture(mat, "_SandNormal", FrontierSandNormalPath);
+            BindRepeatTexture(mat, "_CrackedMap", FrontierAlbedoTexturePath);
+            BindRepeatTexture(mat, "_CrackedNormal", FrontierNormalTexturePath);
+            BindRepeatTexture(mat, "_GravelMap", FrontierGravelAlbedoPath);
+            BindRepeatTexture(mat, "_GravelNormal", FrontierGravelNormalPath);
+            BindRepeatTexture(mat, "_RockMap", FrontierRockAlbedoPath);
+            BindRepeatTexture(mat, "_RockNormal", FrontierRockNormalPath);
+
+            BindRepeatTexture(mat, "_BaseMap", FrontierSandAlbedoPath);
+
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+            if (mat.HasProperty("_SandTint")) mat.SetColor("_SandTint", new Color(0.96f, 0.84f, 0.66f, 1f));
+            if (mat.HasProperty("_CrackedTint")) mat.SetColor("_CrackedTint", new Color(0.90f, 0.72f, 0.60f, 1f));
+            if (mat.HasProperty("_GravelTint")) mat.SetColor("_GravelTint", new Color(0.90f, 0.82f, 0.72f, 1f));
+            if (mat.HasProperty("_RockTint")) mat.SetColor("_RockTint", new Color(0.68f, 0.60f, 0.56f, 1f));
+
+            if (mat.HasProperty("_SandScale")) mat.SetFloat("_SandScale", 13.5f);
+            if (mat.HasProperty("_CrackedScale")) mat.SetFloat("_CrackedScale", 16.0f);
+            if (mat.HasProperty("_GravelScale")) mat.SetFloat("_GravelScale", 11.5f);
+            if (mat.HasProperty("_RockScale")) mat.SetFloat("_RockScale", 17.5f);
+
+            if (mat.HasProperty("_AntiTileMix")) mat.SetFloat("_AntiTileMix", 0.56f);
+            if (mat.HasProperty("_MacroScale")) mat.SetFloat("_MacroScale", 0.0085f);
+            if (mat.HasProperty("_MacroStrength")) mat.SetFloat("_MacroStrength", 0.28f);
+            if (mat.HasProperty("_NormalStrength")) mat.SetFloat("_NormalStrength", 0.90f);
+            if (mat.HasProperty("_HeightBlend")) mat.SetFloat("_HeightBlend", 1.50f);
+            if (mat.HasProperty("_BlendDepth")) mat.SetFloat("_BlendDepth", 0.20f);
+            if (mat.HasProperty("_DetailFadeDistance")) mat.SetFloat("_DetailFadeDistance", 260f);
+
+            if (mat.HasProperty("_CoreBlendEnable")) mat.SetFloat("_CoreBlendEnable", 1f);
+            if (mat.HasProperty("_CoreBlendRect"))
+            {
+                mat.SetVector("_CoreBlendRect", new Vector4(
+                    KharDunOpenFrontierWorldData.InnerCoreMinX,
+                    KharDunOpenFrontierWorldData.InnerCoreMinZ,
+                    KharDunOpenFrontierWorldData.InnerCoreMaxX,
+                    KharDunOpenFrontierWorldData.InnerCoreMaxZ));
+            }
+            if (mat.HasProperty("_CoreBlendFade")) mat.SetFloat("_CoreBlendFade", 52f);
+            if (mat.HasProperty("_CoreBlendColor")) mat.SetColor("_CoreBlendColor", new Color(0.82f, 0.68f, 0.54f, 1f));
+            if (mat.HasProperty("_CoreBlendStrength")) mat.SetFloat("_CoreBlendStrength", 0.62f);
+
+            return mat;
+        }
+
+        private static void BindRepeatTexture(Material mat, string propName, string resourcePath)
+        {
+            if (mat == null || string.IsNullOrEmpty(propName) || !mat.HasProperty(propName) || string.IsNullOrEmpty(resourcePath))
+                return;
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex != null)
+            {
+                tex.wrapMode = TextureWrapMode.Repeat;
+                mat.SetTexture(propName, tex);
+            }
         }
 
         private static bool IsChunkFullyInsideCoreCenarioA(float minX, float minZ, float maxX, float maxZ)

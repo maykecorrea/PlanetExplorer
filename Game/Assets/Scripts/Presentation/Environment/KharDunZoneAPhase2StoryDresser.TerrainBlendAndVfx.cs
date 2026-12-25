@@ -52,6 +52,8 @@ namespace PlanetDiscover.Presentation
             Texture2D rockTex)
         {
             if (mat == null) return;
+            // O novo solo esculpido (RealisticSoil) já usa as 8 texturas PBR 2K via _Control0/_Control1.
+            if (mat.shader != null && mat.shader.name.IndexOf("RealisticSoil", StringComparison.OrdinalIgnoreCase) >= 0) return;
             // AAA Fase 1: o material com faixas de bioma (UV1) já recebe a arte do Flow no passe de editor
             // (versões tileáveis + normais em Assets/Art/KharDun/Flow2D); não sobrescreve os slots em runtime.
             if (mat.HasProperty("_BandEnable") && mat.GetFloat("_BandEnable") > 0.5f) return;
@@ -68,7 +70,6 @@ namespace PlanetDiscover.Presentation
         {
             if (plan == null) return;
 
-            var hf = KharDunZoneAHeightField.GetOrCreateShared(grid);
             Vector2 ship = plan.ShipXZ;
             Vector2 hearth = FindSocketXZ(grid, "Socket_Camp_Hearth", plan.CampXZ);
             Vector2 cave = plan.CaveXZ;
@@ -79,8 +80,8 @@ namespace PlanetDiscover.Presentation
             Vector2 caveSide = new Vector2(Mathf.Cos(caveYawRad), -Mathf.Sin(caveYawRad));
 
             // Feixes solares volumétricos diagonais, névoa da boca da caverna, braseiros antigos e partículas douradas (AAA)
-            var caveWorld = new Vector3(cave.x, hf.HeightAt(cave.x, cave.y), cave.y);
-            var campWorld = new Vector3(hearth.x, hf.HeightAt(hearth.x, hearth.y), hearth.y);
+            var caveWorld = new Vector3(cave.x, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, cave.x, cave.y), cave.y);
+            var campWorld = new Vector3(hearth.x, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, hearth.x, hearth.y), hearth.y);
             CavernAtmosphereVfxController.BuildForKharDunZoneACavernMouth(transform, caveWorld, campWorld, caveYaw);
             EnhanceZoneACinematicGrading();
 
@@ -96,14 +97,14 @@ namespace PlanetDiscover.Presentation
             // 1) Nave caída: fumaça escura (sem quadrados pretos!) + faíscas elétricas sutis no casco (sem fogueiras embaixo!)
             SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_ShipDarkSmoke",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_dark_smoke",
-                new Vector3(ship.x, hf.HeightAt(ship.x, ship.y) + 1.8f, ship.y),
+                new Vector3(ship.x, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, ship.x, ship.y) + 1.8f, ship.y),
                 size: 3.2f, lifetime: 3.4f, rate: lowSpec ? 0.7f : 1.1f, speedUp: 1.6f,
                 additive: false, tint: new Color(0.42f, 0.40f, 0.44f, 0.58f),
                 blackCut: 0.045f, whiteCut: 0.26f, intensity: 0.75f, maxParticles: lowSpec ? 6 : 10);
 
             SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_ShipElectricSparks",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_electric_sparks",
-                new Vector3(ship.x - 2.6f, hf.HeightAt(ship.x - 2.6f, ship.y + 1.8f) + 1.3f, ship.y + 1.8f),
+                new Vector3(ship.x - 2.6f, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, ship.x - 2.6f, ship.y + 1.8f) + 1.3f, ship.y + 1.8f),
                 size: 1.8f, lifetime: 1.1f, rate: lowSpec ? 0.5f : 0.85f, speedUp: 0.35f,
                 additive: true, tint: new Color(0.68f, 0.92f, 1.0f, 0.86f),
                 blackCut: 0.04f, whiteCut: 0.22f, intensity: 1.15f, maxParticles: lowSpec ? 5 : 8);
@@ -111,7 +112,7 @@ namespace PlanetDiscover.Presentation
             // 2) Acampamento: brilho sutil dos cristais
             SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_CampCrystalSparkles",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_crystal_sparkles",
-                new Vector3(hearth.x, hf.HeightAt(hearth.x, hearth.y) + 1.0f, hearth.y),
+                new Vector3(hearth.x, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, hearth.x, hearth.y) + 1.0f, hearth.y),
                 size: 1.8f, lifetime: 2.2f, rate: lowSpec ? 0.6f : 1.0f, speedUp: 0.7f,
                 additive: true, tint: new Color(0.50f, 0.95f, 1.0f, 0.85f),
                 blackCut: 0.04f, whiteCut: 0.24f, intensity: 1.15f, maxParticles: lowSpec ? 5 : 8);
@@ -120,7 +121,7 @@ namespace PlanetDiscover.Presentation
             Vector2 midTrail = new Vector2(KharDunCenarioAGridData.GridToWorldX(37f), KharDunCenarioAGridData.GridToWorldZ(21f));
             SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_DesertDustWind",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_desert_dust",
-                new Vector3(midTrail.x, hf.HeightAt(midTrail.x, midTrail.y) + 0.7f, midTrail.y),
+                new Vector3(midTrail.x, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, midTrail.x, midTrail.y) + 0.7f, midTrail.y),
                 size: 3.1f, lifetime: 2.6f, rate: lowSpec ? 0.45f : 0.75f, speedUp: 0.30f,
                 additive: false, tint: new Color(0.90f, 0.80f, 0.66f, 0.38f),
                 blackCut: 0.05f, whiteCut: 0.30f, intensity: 0.95f, maxParticles: lowSpec ? 5 : 8);
@@ -130,13 +131,13 @@ namespace PlanetDiscover.Presentation
             Vector2 cryR = cave + caveOutward * 6.4f + caveSide * 7.0f;
             SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_CaveEntranceCrystals_L",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_crystal_sparkles",
-                new Vector3(cryL.x, hf.HeightAt(cryL.x, cryL.y) + 1.45f, cryL.y),
+                new Vector3(cryL.x, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, cryL.x, cryL.y) + 1.45f, cryL.y),
                 size: 2.0f, lifetime: 2.4f, rate: lowSpec ? 0.5f : 0.9f, speedUp: 0.75f,
                 additive: true, tint: new Color(0.45f, 0.92f, 1.0f, 0.85f),
                 blackCut: 0.04f, whiteCut: 0.24f, intensity: 1.15f, maxParticles: lowSpec ? 5 : 8);
             SpawnFlipbookEmitter(vfxRoot.transform, vfxShader, "Vfx_CaveEntranceCrystals_R",
                 "Textures/Environment/ZoneA/VFX/vfx_flipbook_crystal_sparkles",
-                new Vector3(cryR.x, hf.HeightAt(cryR.x, cryR.y) + 1.45f, cryR.y),
+                new Vector3(cryR.x, KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, cryR.x, cryR.y) + 1.45f, cryR.y),
                 size: 2.0f, lifetime: 2.4f, rate: lowSpec ? 0.5f : 0.9f, speedUp: 0.75f,
                 additive: true, tint: new Color(0.45f, 0.92f, 1.0f, 0.85f),
                 blackCut: 0.04f, whiteCut: 0.24f, intensity: 1.15f, maxParticles: lowSpec ? 5 : 8);

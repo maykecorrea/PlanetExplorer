@@ -283,7 +283,7 @@ namespace PlanetDiscover.Presentation
                     float tiltSpan = uprightProp ? 9f : 18f;
                     float tiltX = ((float)rng.NextDouble() - 0.5f) * tiltSpan;
                     float tiltZ = ((float)rng.NextDouble() - 0.5f) * tiltSpan;
-                    float y = hf.HeightAt(posXZ.x, posXZ.y) - 0.08f;
+                    float y = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, posXZ.x, posXZ.y) - 0.08f;
 
                     members.Add(new ZoneAPropPlacementSpec(
                         entry.ResourcePath,

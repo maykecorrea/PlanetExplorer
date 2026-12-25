@@ -47,6 +47,7 @@ namespace PlanetDiscover.Core.Story
         public float VerticalOffsetMeters;
         public string ColorVariant;
         public float GentleSpinDegPerSec;
+        public string DriveAssetId;
     }
 
     public sealed class KharDunCenarioCEpicLightSpec
@@ -178,6 +179,38 @@ namespace PlanetDiscover.Core.Story
                     Library = lib,
                     Role = role,
                     ResourcePath = path,
+                    GridX = gx,
+                    GridY = gy,
+                    YawDegrees = yaw,
+                    TargetHeightMeters = height,
+                    VerticalOffsetMeters = yOff,
+                    ColorVariant = variant,
+                    GentleSpinDegPerSec = spinDeg
+                });
+            }
+
+            void AddDrive(
+                string id,
+                KharDunCenarioCEpicZone zone,
+                KharDunCenarioCAssetLibrary lib,
+                KharDunCenarioCPropRole role,
+                string driveAssetId,
+                float gx, float gy,
+                float yaw,
+                float height,
+                float yOff = -0.06f,
+                string variant = "",
+                float spinDeg = 0f)
+            {
+                string fallbackPath = KharDunPhase1DriveAssetCatalog.GetFallbackResourcesPath(driveAssetId);
+                list.Add(new KharDunCenarioCEpicPropSpec
+                {
+                    Id = id,
+                    Zone = zone,
+                    Library = lib,
+                    Role = role,
+                    DriveAssetId = driveAssetId,
+                    ResourcePath = fallbackPath,
                     GridX = gx,
                     GridY = gy,
                     YawDegrees = yaw,
@@ -435,7 +468,7 @@ namespace PlanetDiscover.Core.Story
             Add("Z5_SerpentBroken_NorthWing", Z5, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/Map/vm_serpent_wall_broken", 33.2f, 10.2f, 90f, 4.4f, -0.10f);
             Add("Z5_SerpentRibs_NorthLake", Z5, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/VaelMora/Map/vm_serpent_ribs", 64.2f, 22.8f, -35f, 3.8f, -0.10f);
+                "Models/VaelMora/Map/vm_serpent_ribs", 64.2f, 21.2f, -35f, 3.8f, -0.10f);
             Add("Z5_SerpentArch_SouthLake", Z5, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/VaelMora/Map/vm_serpent_wall_arch", 50.0f, 64.6f, 0f, 5.4f, -0.10f);
             Add("Z5_SerpentRibs_SouthLake", Z5, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
@@ -447,7 +480,7 @@ namespace PlanetDiscover.Core.Story
             Add("Z5_Crystal_NorthAbyss", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/KharDun/prop_crystal_cluster", 63.6f, 9.2f, 20f, 2.7f, -0.08f, "violet");
             Add("Z5_Crystal_SouthAbyss", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/prop_crystal_cluster", 63.6f, 49.0f, 140f, 2.6f, -0.08f, "cyan");
+                "Models/KharDun/prop_crystal_cluster", 63.6f, 50.8f, 140f, 2.6f, -0.08f, "cyan");
             Add("Z5_AlienFlower_AbyssSouth", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
                 "Models/Stage01Props/prop_flower_alien_01", 34.4f, 54.0f, 60f, 1.32f, -0.04f, "violet");
             // Plantaçãozinha de cogumelos bioluminescentes no Espelho Cristalino Norte (gx 46..54, gy 12..21)
@@ -490,9 +523,9 @@ namespace PlanetDiscover.Core.Story
             Add("Z5_Avenue_LightPillarS", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/KharDun/cavern_light_pillar_4sides", 33.8f, 46.6f, 0f, 3.8f);
             Add("Z5_Avenue_LampWest", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 21.8f, 32.0f, 90f, 3.7f);
+                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 21.4f, 29.8f, 90f, 3.7f);
             Add("Z5_Avenue_LampWestS", Z5, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 21.8f, 40.0f, 90f, 3.7f);
+                "Models/AureaNexo/Props/prop_imperial_gold_street_lamp", 21.4f, 42.2f, 90f, 3.7f);
 
             // =========================================================================
             // ZONA 6 — SANTUÁRIO DO CHECKPOINT (45,36) & CIDADELA FINAL DO BOSS
@@ -508,9 +541,9 @@ namespace PlanetDiscover.Core.Story
             Add("Z6_Vestibule_LanternCageSE", Z6, KharDunCenarioCAssetLibrary.AureaNexo, KharDunCenarioCPropRole.WallPerimeter,
                 "Models/AureaNexo/Props/prop_crystal_lantern_cage", 48.2f, 39.4f, -45f, 2.75f);
             Add("Z6_Vestibule_AmberCrystalNW", Z6, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/Stage01Props/prop_orange_crystal_05", 38.6f, 28.4f, 40f, 2.4f, -0.06f, "amber");
+                "Models/Stage01Props/prop_orange_crystal_05", 37.4f, 28.6f, 40f, 2.4f, -0.06f, "amber");
             Add("Z6_Vestibule_SwordRelicSW", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
-                "Models/KharDun/prop_sword_rock_b", 38.6f, 43.6f, 35f, 3.2f);
+                "Models/KharDun/prop_sword_rock_b", 37.4f, 43.4f, 35f, 3.2f);
             Add("Z6_Vestibule_FloorInscription", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.FloorInlay,
                 "Models/KharDun/floor_inscription_tablet", 41.2f, 36.0f, 90f, 0.20f, 0.02f);
 
@@ -551,6 +584,95 @@ namespace PlanetDiscover.Core.Story
                 "Models/KharDun/prop_crystal_cluster", 3.6f, 34.0f, 90f, 2.9f, -0.08f, "cyan");
             Add("Z6_Gallery_EscapeArch", Z6, KharDunCenarioCAssetLibrary.VaelMoraPrefab, KharDunCenarioCPropRole.OverheadArch,
                 "Models/VaelMora/arena_passagem_arco", 27.5f, 51.5f, 90f, 5.4f, -0.10f);
+
+            // =========================================================================
+            // KIT FASE 1 DRIVE (COBERTURA DAS 6 ZONAS — resolve Drive FBX em runtime
+            // via DriveAssetId, com ResourcePath apontando para fallback verificado!)
+            // =========================================================================
+            // Z1 — Entrada Leste
+            AddDrive("Z1_Drive_WaystoneSign", Z1, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "clt_waystone_signpost", 171.2f, 30.8f, -120f, 2.2f);
+            AddDrive("Z1_Drive_RubbleSkirt", Z1, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "cav_rubble_cavein_skirt", 163.5f, 32.8f, 90f, 1.8f, -0.10f);
+
+            // Z2 — Cidade do Koor (tendas, barris, lanternas, poço, carroça e fogueira)
+            AddDrive("Z2_Drive_CampTent", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CityLandmark,
+                "clt_explorer_camp_tent", 164.2f, 51.4f, -145f, 2.8f);
+            AddDrive("Z2_Drive_BarrelsCrates", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CityLandmark,
+                "clt_supply_barrels_crates", 159.8f, 43.2f, 20f, 1.25f);
+            AddDrive("Z2_Drive_IronLantern", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CityLandmark,
+                "clt_iron_lantern_post", 149.2f, 41.8f, 90f, 3.1f);
+            AddDrive("Z2_Drive_StoneWell", Z2, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.CityLandmark,
+                "clt_stone_well_cistern", 160.2f, 51.8f, 0f, 1.85f);
+            AddDrive("Z2_Drive_SupplyWagon", Z2, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.CityLandmark,
+                "clt_wooden_supply_wagon", 165.4f, 47.4f, -90f, 2.15f);
+            AddDrive("Z2_Drive_FirePit", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CityLandmark,
+                "kd_stone_fire_pit", 157.8f, 50.8f, 0f, 0.85f);
+            // Vignette central equilibrada da praça do Koor (bazar/lanterna/barris sem bloquear rotas)
+            AddDrive("Z2_Drive_CentralFirePit", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CityLandmark,
+                "kd_stone_fire_pit", 153.2f, 47.0f, 18f, 0.90f);
+            AddDrive("Z2_Drive_CentralCrates", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CityLandmark,
+                "clt_supply_barrels_crates", 150.4f, 48.8f, 42f, 1.20f);
+            AddDrive("Z2_Drive_CentralLantern", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CityLandmark,
+                "clt_iron_lantern_post", 155.8f, 44.8f, -15f, 3.0f);
+
+            // Z3 — Galerias & Salão dos Ecos (escoras de madeira, trilhos, vagoneta e cogumelos)
+            AddDrive("Z3_Drive_MineBrace", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "cav_timber_mine_brace", 125.0f, 27.6f, 0f, 3.8f);
+            AddDrive("Z3_Drive_MineRail", Z3, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.FloorInlay,
+                "cav_mine_rail_straight_4m", 125.5f, 36.0f, 90f, 0.16f, 0.02f);
+            AddDrive("Z3_Drive_MineCart", Z3, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
+                "cav_mine_cart_derailed", 122.8f, 22.8f, 35f, 1.45f);
+            AddDrive("Z3_Drive_MushroomEcho", Z3, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "kd_mushroom_cluster", 124.2f, 50.6f, 110f, 0.92f, -0.04f, "cyan");
+
+            // Z4 — Galerias das Águas Subterrâneas (escoras, trilhos, vagoneta, veio de cristal e cogumelos)
+            AddDrive("Z4_Drive_MineBraceN", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "cav_timber_mine_brace", 108.5f, 11.2f, 90f, 3.9f);
+            AddDrive("Z4_Drive_MineRailS", Z4, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.FloorInlay,
+                "cav_mine_rail_straight_4m", 106.0f, 51.0f, 0f, 0.16f, 0.02f);
+            AddDrive("Z4_Drive_MineCartS", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
+                "cav_mine_cart_derailed", 109.6f, 52.8f, -40f, 1.50f);
+            AddDrive("Z4_Drive_CrystalWallVein", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
+                "cav_crystal_wall_vein", 82.0f, 21.8f, 180f, 2.8f, -0.08f, "cyan");
+            AddDrive("Z4_Drive_MushroomPool", Z4, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "kd_mushroom_cluster", 83.6f, 18.6f, 45f, 0.95f, -0.04f, "cyan");
+
+            // Z5 — Abismo dos Cristais (santuário fóssil, cristais iridescentes/violetas e cogumelos)
+            AddDrive("Z5_Drive_BoneFossilShrine", Z5, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.WallPerimeter,
+                "cav_bone_fossil_shrine", 36.2f, 10.6f, 135f, 3.0f);
+            AddDrive("Z5_Drive_CrystalIrid", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WallPerimeter,
+                "kd_crystal_iridescent", 62.6f, 42.6f, -35f, 2.7f, -0.08f, "cyan");
+            AddDrive("Z5_Drive_CrystalViolet", Z5, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "kd_crystal_violet", 52.0f, 28.8f, 55f, 2.6f, -0.08f, "violet");
+            AddDrive("Z5_Drive_MushroomAbyss", Z5, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.WaterMargin,
+                "kd_mushroom_cluster", 60.4f, 41.2f, 160f, 0.96f, -0.04f, "violet");
+
+            // Z6 — Cidadela Final do Boss (braseiros, arandelas, basalto, obeliscos de Xulazar, altar e ânforas — perímetro livre!)
+            AddDrive("Z6_Drive_BrazierFireN", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CitadelSentinel,
+                "int_standing_brazier_fire", 18.6f, 31.2f, -90f, 2.15f, -0.04f);
+            AddDrive("Z6_Drive_BrazierFireS", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CitadelSentinel,
+                "int_standing_brazier_fire", 18.6f, 40.8f, -90f, 2.15f, -0.04f);
+            AddDrive("Z6_Drive_ChainedSconceN", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CitadelSentinel,
+                "int_chained_column_sconce", 18.8f, 24.0f, -90f, 3.6f, -0.05f);
+            AddDrive("Z6_Drive_ChainedSconceS", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CitadelSentinel,
+                "int_chained_column_sconce", 18.8f, 48.0f, -90f, 3.6f, -0.05f);
+            AddDrive("Z6_Drive_SanctuaryBraziersN", Z6, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.CitadelSentinel,
+                "kd_sanctuary_braziers", 4.6f, 27.6f, 90f, 2.0f, -0.04f);
+            AddDrive("Z6_Drive_SanctuaryBraziersS", Z6, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.CitadelSentinel,
+                "kd_sanctuary_braziers", 4.6f, 41.2f, 90f, 2.0f, -0.04f);
+            AddDrive("Z6_Drive_BasaltWallN", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "kd_basalt_column_wall", 4.0f, 16.8f, 180f, 6.2f, -0.14f);
+            AddDrive("Z6_Drive_BasaltWallS", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "kd_basalt_column_wall", 14.8f, 52.8f, 0f, 5.8f, -0.14f);
+            AddDrive("Z6_Drive_ObeliskXulazarN", Z6, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.CitadelSentinel,
+                "kd_obelisk_xulazar", 15.8f, 22.8f, 180f, 5.2f, -0.08f);
+            AddDrive("Z6_Drive_ObeliskXulazarS", Z6, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.CitadelSentinel,
+                "kd_obelisk_xulazar", 15.8f, 49.2f, 0f, 5.2f, -0.08f);
+            AddDrive("Z6_Drive_AltarDaisVestibule", Z6, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.FloorInlay,
+                "int_ritual_altar_dais", 45.0f, 36.0f, 90f, 0.22f, 0.01f);
+            AddDrive("Z6_Drive_AmphoraVestibule", Z6, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
+                "clt_mystic_amphora_candles", 41.2f, 38.6f, 45f, 1.15f, -0.03f);
 
             return list;
         }

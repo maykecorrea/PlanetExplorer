@@ -46,7 +46,8 @@ namespace PlanetDiscover.Presentation
             int quadsPerChunk = DefaultQuadsPerChunk,
             bool addMeshColliders = false,
             float originOffsetX = 0f,
-            float originOffsetZ = 0f)
+            float originOffsetZ = 0f,
+            Material customMaterialOverride = null)
         {
             var result = new OpenWorldTerrainBuildResult();
             string prefix = string.IsNullOrWhiteSpace(namePrefix) ? "OpenWorldTerrain" : namePrefix.Trim();
@@ -69,13 +70,15 @@ namespace PlanetDiscover.Presentation
                 rootGo.transform.SetParent(parent, false);
             result.Root = rootGo;
 
-            Material sharedMat = CreateSafeTerrainMaterial(
-                prefix,
-                albedoTexPath,
-                normalTexPath,
-                metallic,
-                smoothness,
-                tint ?? Color.white);
+            Material sharedMat = customMaterialOverride != null
+                ? customMaterialOverride
+                : CreateSafeTerrainMaterial(
+                    prefix,
+                    albedoTexPath,
+                    normalTexPath,
+                    metallic,
+                    smoothness,
+                    tint ?? Color.white);
             result.Material = sharedMat;
 
             int vertsPerSide = safeQuads + 1;

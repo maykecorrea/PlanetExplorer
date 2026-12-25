@@ -18,11 +18,22 @@ namespace PlanetDiscover.Presentation.Environment
     public sealed class KharDunPhase1BiomeEnvironmentBuilder : MonoBehaviour
     {
         public const string RootObjectName = "KharDun_Phase1_BiomeEnvironments";
+        public const string SculptedSoilRootName = "KharDun_Phase1_SculptedSoil";
+        public const string SculptedSoilChunkPrefix = "KharDun_Phase1_SculptedSoil_Ground_";
         public const string ExternalScenarioPropsPrefix = "Models/ScenarioPhase1/";
         public const string ExternalScenarioTexPrefix = "Textures/ScenarioPhase1/";
+        public const int SoilChunkCountX = 6;
+        public const int SoilChunkCountZ = 4;
+        public const int SoilControlTexRes = 512;
+        public const float ShipCrystalExclusionRadiusMeters = 28f;
+
+        private static KharDunCenarioAGridData _activeGrid;
 
         private readonly Dictionary<string, Material> _matCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Texture2D> _texCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<Mesh> _ownedSoilMeshes = new List<Mesh>(SoilChunkCountX * SoilChunkCountZ);
+        private readonly List<Texture2D> _ownedSoilTextures = new List<Texture2D>(2);
+        private readonly List<Material> _ownedSoilMaterials = new List<Material>(2);
         private Shader _shLit;
         private Shader _shUnlit;
 
@@ -43,12 +54,33 @@ namespace PlanetDiscover.Presentation.Environment
             public bool IsFoliage;
         }
 
-        private readonly List<BiomePropRecord> _spawnedProps = new List<BiomePropRecord>(384);
+        private readonly List<BiomePropRecord> _spawnedProps = new List<BiomePropRecord>(512);
         public int ActiveBiomeColliderCount { get; private set; }
+        public int RetiredLegacyGroundCount { get; private set; }
+        public int DriveAssetSpawnedCount { get; private set; }
+
+        /// <summary>
+        /// Fonte única determinística de altura do Cenário A (delega para KharDunTerrainSculptRules).
+        /// Mantém terrain, props, decals, VFX, combate e runtime 100% sincronizados.
+        /// </summary>
+        public static float SampleUnifiedGroundY(KharDunCenarioAGridData grid, float x, float z)
+        {
+            KharDunCenarioAGridData target = grid ?? _activeGrid;
+            if (target == null)
+            {
+                target = KharDunCenarioAGridData.Build();
+                _activeGrid = target;
+            }
+            return KharDunTerrainSculptRules.SampleCenarioASculptedHeight(target, x, z);
+        }
+
+        public static float SampleUnifiedGroundY(float x, float z)
+            => SampleUnifiedGroundY(_activeGrid, x, z);
 
         public static bool EnsureBuiltForCurrentScene(KharDunCenarioAGridData grid)
         {
             if (grid == null) return false;
+            _activeGrid = grid;
             if (GameObject.Find(RootObjectName) != null) return false;
             var root = new GameObject(RootObjectName);
             var builder = root.AddComponent<KharDunPhase1BiomeEnvironmentBuilder>();
@@ -58,8 +90,12 @@ namespace PlanetDiscover.Presentation.Environment
 
         public void BuildAllBiomes(KharDunCenarioAGridData grid)
         {
+            _activeGrid = grid;
+            _gridRef = grid;
             _spawnedProps.Clear();
             ActiveBiomeColliderCount = 0;
+            RetiredLegacyGroundCount = 0;
+            DriveAssetSpawnedCount = 0;
 
             bool isUrp = GraphicsSettings.currentRenderPipeline != null;
             _shLit = isUrp
@@ -69,21 +105,43 @@ namespace PlanetDiscover.Presentation.Environment
                 ? (Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default"))
                 : (Shader.Find("Unlit/Transparent") ?? Shader.Find("Sprites/Default"));
 
-            BuildBlendedPbrTerrain(grid);
+            BuildSculptedSoilTerrain(grid);
+            RetireConflictingLegacyZoneAGround();
             BuildOasis(grid);
             BuildWorldCompositionWoW(grid);
+            BuildDriveEnvironmentKitDressing(grid);
             AttachBiomeColliders();
             EnsureSkyCloudsAndBrightDaylight(grid);
         }
 
+        private void OnDestroy()
+        {
+            for (int i = 0; i < _ownedSoilMeshes.Count; i++)
+                if (_ownedSoilMeshes[i] != null) SafeDestroyObject(_ownedSoilMeshes[i]);
+            _ownedSoilMeshes.Clear();
+
+            for (int i = 0; i < _ownedSoilTextures.Count; i++)
+                if (_ownedSoilTextures[i] != null) SafeDestroyObject(_ownedSoilTextures[i]);
+            _ownedSoilTextures.Clear();
+
+            for (int i = 0; i < _ownedSoilMaterials.Count; i++)
+                if (_ownedSoilMaterials[i] != null) SafeDestroyObject(_ownedSoilMaterials[i]);
+            _ownedSoilMaterials.Clear();
+        }
+
+        private static void SafeDestroyObject(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
+        }
+
         private static Vector3 TilePos(KharDunCenarioAGridData grid, float gx, float gy, float yOffset = 0f)
         {
-            int ix = Mathf.Clamp(Mathf.RoundToInt(gx), 0, KharDunCenarioAGridData.Width - 1);
-            int iy = Mathf.Clamp(Mathf.RoundToInt(gy), 0, KharDunCenarioAGridData.Height - 1);
-            return new Vector3(
-                KharDunCenarioAGridData.GridToWorldX(gx),
-                grid.GetWorldYAt(ix, iy) + yOffset,
-                KharDunCenarioAGridData.GridToWorldZ(gy));
+            float wx = KharDunCenarioAGridData.GridToWorldX(gx);
+            float wz = KharDunCenarioAGridData.GridToWorldZ(gy);
+            float wy = SampleUnifiedGroundY(grid, wx, wz);
+            return new Vector3(wx, wy + yOffset, wz);
         }
 
         private Texture2D LoadTex(string nameNoExt)
@@ -263,8 +321,7 @@ namespace PlanetDiscover.Presentation.Environment
             float cur = byHeight ? b.size.y : Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
             if (cur > 0.0001f) inst.transform.localScale *= targetDim / cur;
             b = ActiveBounds(inst);
-            var terr = Terrain.activeTerrain;
-            float gy0 = terr != null ? terr.SampleHeight(new Vector3(b.center.x, 0f, b.center.z)) + terr.transform.position.y : pos.y;
+            float gy0 = SampleUnifiedGroundY(_gridRef, b.center.x, b.center.z);
             inst.transform.position += new Vector3(0f, gy0 - b.min.y - sink + 0.0f, 0f);
             b = ActiveBounds(inst);
             if (lanternLight)
@@ -293,8 +350,7 @@ namespace PlanetDiscover.Presentation.Environment
             float cur = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
             if (cur > 0.0001f) inst.transform.localScale *= targetDim / cur;
             b = ActiveBounds(inst);
-            var terr = Terrain.activeTerrain;
-            float gy0 = terr != null ? terr.SampleHeight(new Vector3(b.center.x, 0f, b.center.z)) + terr.transform.position.y : pos.y;
+            float gy0 = SampleUnifiedGroundY(_gridRef, b.center.x, b.center.z);
             inst.transform.position += new Vector3(0f, gy0 + topAboveGround - b.max.y, 0f);
             MarkLastSpawnedAsFlushSlab(inst);
             return inst;
@@ -349,8 +405,7 @@ namespace PlanetDiscover.Presentation.Environment
             }
             else if (b.size.y > 0.01f) inst.transform.localScale *= targetH / b.size.y;
             b = ActiveBounds(inst);
-            var terr = Terrain.activeTerrain;
-            float g = terr != null ? terr.SampleHeight(new Vector3(b.center.x, 0f, b.center.z)) + terr.transform.position.y : b.min.y;
+            float g = SampleUnifiedGroundY(_gridRef, b.center.x, b.center.z);
             inst.transform.position += new Vector3(pos.x - b.center.x, g + baseAbove - b.min.y, pos.z - b.center.z);
             return inst;
         }
@@ -394,8 +449,7 @@ namespace PlanetDiscover.Presentation.Environment
             var go = new GameObject(tag);
             go.transform.SetParent(parent, false);
             Vector3 c = TilePos(_gridRef, gx, gy, 0f);
-            var terr = Terrain.activeTerrain;
-            float g = terr != null ? terr.SampleHeight(new Vector3(c.x, 0f, c.z)) + terr.transform.position.y : c.y;
+            float g = SampleUnifiedGroundY(_gridRef, c.x, c.z);
             go.transform.position = new Vector3(c.x, g + topAbove, c.z);
             go.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             var mf = go.AddComponent<MeshFilter>();
@@ -837,384 +891,409 @@ namespace PlanetDiscover.Presentation.Environment
         }
 
         // =========================================================================
-        // CAMADA 1: TERRENO PBR 2K COM BLEND SUAVE ENTRE BIOMAS (Unity Terrain URP)
+        // CAMADA 1: SOLO ÚNICO ESCULPIDO DE ALTA RESOLUÇÃO (6×4 chunks, ~0.5m)
+        // Shader: PlanetDiscover/KharDun/RealisticSoil (fallback PD_KharDunGroundBiomeBlend)
         // =========================================================================
-        private void BuildBlendedPbrTerrain(KharDunCenarioAGridData grid)
+        private void BuildSculptedSoilTerrain(KharDunCenarioAGridData grid)
         {
             float mapW = KharDunCenarioAGridData.Width * KharDunCenarioAGridData.TileSizeMeters;
             float mapD = KharDunCenarioAGridData.Height * KharDunCenarioAGridData.TileSizeMeters;
-            const float maxTerrainH = 16f;
 
-            var td = new TerrainData();
-            td.heightmapResolution = 257;
-            td.alphamapResolution = 512;
-            td.baseMapResolution = 512;
-            td.size = new Vector3(mapW, maxTerrainH, mapD);
+            // Resolução ~0.5m por vértice dividida em 6×4 chunks sem emendas
+            const int cellsPerChunkX = 77; // 6 * 77 = 462 -> 0.4987m por vértice
+            const int cellsPerChunkZ = 70; // 4 * 70 = 280 -> 0.5029m por vértice
+            int totalCellsX = SoilChunkCountX * cellsPerChunkX;
+            int totalCellsZ = SoilChunkCountZ * cellsPerChunkZ;
+            float stepX = mapW / totalCellsX;
+            float stepZ = mapD / totalCellsZ;
 
-            // 8 camadas PBR 2K reais de solo (sem decalques borrados por cima)
-            string[] layerDiffs =
+            BakeSoilControlMaps(grid, mapW, mapD, SoilControlTexRes, out Texture2D ctrl0, out Texture2D ctrl1);
+            Material soilMat = BuildSculptedSoilMaterial(ctrl0, ctrl1);
+
+            var soilRoot = new GameObject(SculptedSoilRootName);
+            soilRoot.transform.SetParent(transform, false);
+            soilRoot.transform.position = Vector3.zero;
+            soilRoot.layer = 0;
+
+            int chunkIdx = 0;
+            for (int cz = 0; cz < SoilChunkCountZ; cz++)
+            for (int cx = 0; cx < SoilChunkCountX; cx++)
             {
-                "sand_01_diff_2k",             // 0: Areia dourada de deserto
-                "damp_sand_diff_2k",           // 1: Areia umida (Oasis / depressao)
-                "sparse_grass_diff_2k",        // 2: Grama viva (Oasis / Jardim Hostil)
-                "gravel_ground_01_diff_2k",    // 3: Cascalho cortado (Pedreira / Bastiao / Ruinas)
-                "rock_face_diff_2k",           // 4: Rocha de canion e encostas
-                "cracked_red_ground_diff_2k",  // 5: Terra vermelha rachada (Pinaculos / Leste)
-                "dry_ground_rocks_diff_2k",    // 6: Trilhas de terra batida com pedras
-                "dry_mud_field_001_diff_2k"    // 7: Solo organico escuro (Clareira de Esporos)
+                int startX = cx * cellsPerChunkX;
+                int startZ = cz * cellsPerChunkZ;
+                Mesh mesh = BuildSculptedSoilChunkMesh(
+                    grid, startX, startZ, cellsPerChunkX, cellsPerChunkZ,
+                    stepX, stepZ, mapW, mapD, chunkIdx);
+                _ownedSoilMeshes.Add(mesh);
+
+                // Inclui token "Ground" no nome para SolidWorldPropColliders.IsWalkableGroundCollider
+                var chunkGo = new GameObject($"{SculptedSoilChunkPrefix}{chunkIdx:00}");
+                chunkGo.transform.SetParent(soilRoot.transform, false);
+                chunkGo.transform.localPosition = Vector3.zero;
+                chunkGo.layer = 0;
+
+                var mf = chunkGo.AddComponent<MeshFilter>();
+                mf.sharedMesh = mesh;
+
+                var mr = chunkGo.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = soilMat;
+                mr.shadowCastingMode = ShadowCastingMode.On;
+                mr.receiveShadows = true;
+
+                var mc = chunkGo.AddComponent<MeshCollider>();
+                mc.sharedMesh = mesh;
+                mc.convex = false;
+                mc.enabled = true;
+
+                chunkIdx++;
+            }
+
+            Physics.SyncTransforms();
+        }
+
+        private void BakeSoilControlMaps(
+            KharDunCenarioAGridData grid,
+            float mapW,
+            float mapD,
+            int res,
+            out Texture2D ctrl0,
+            out Texture2D ctrl1)
+        {
+            ctrl0 = new Texture2D(res, res, TextureFormat.RGBA32, false, true)
+            {
+                name = "KharDun_Phase1_SoilControl0",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
             };
-            string[] layerNors =
+            ctrl1 = new Texture2D(res, res, TextureFormat.RGBA32, false, true)
+            {
+                name = "KharDun_Phase1_SoilControl1",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+
+            var p0 = new Color32[res * res];
+            var p1 = new Color32[res * res];
+            const float eps = 0.5f;
+
+            for (int py = 0; py < res; py++)
+            {
+                float v = (py + 0.5f) / res;
+                float wz = v * mapD;
+                int row = py * res;
+                for (int px = 0; px < res; px++)
+                {
+                    float u = (px + 0.5f) / res;
+                    float wx = u * mapW;
+
+                    float hL = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx - eps, wz);
+                    float hR = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx + eps, wz);
+                    float hD = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx, wz - eps);
+                    float hU = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx, wz + eps);
+                    Vector3 n = new Vector3(hL - hR, 2f * eps, hD - hU).normalized;
+                    float slope01 = Mathf.Clamp01(1f - Mathf.Clamp01(n.y));
+
+                    KharDunTerrainSculptRules.ComputeCenarioASoilWeights(grid, wx, wz, slope01, out float[] w);
+
+                    p0[row + px] = new Color32(
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(w[0] * 255f), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(w[1] * 255f), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(w[2] * 255f), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(w[3] * 255f), 0, 255));
+                    p1[row + px] = new Color32(
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(w[4] * 255f), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(w[5] * 255f), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(w[6] * 255f), 0, 255),
+                        (byte)Mathf.Clamp(Mathf.RoundToInt(w[7] * 255f), 0, 255));
+                }
+            }
+
+            ctrl0.SetPixels32(p0);
+            ctrl0.Apply(false, false);
+            ctrl1.SetPixels32(p1);
+            ctrl1.Apply(false, false);
+            _ownedSoilTextures.Add(ctrl0);
+            _ownedSoilTextures.Add(ctrl1);
+        }
+
+        private Material BuildSculptedSoilMaterial(Texture2D ctrl0, Texture2D ctrl1)
+        {
+            Shader soilShader = Shader.Find("PlanetDiscover/KharDun/RealisticSoil")
+                             ?? Resources.Load<Shader>("Shaders/Environment/PD_KharDunRealisticSoil")
+                             ?? Shader.Find("PlanetDiscover/KharDun/GroundBiomeBlend")
+                             ?? Resources.Load<Shader>("Shaders/Environment/PD_KharDunGroundBiomeBlend")
+                             ?? _shLit
+                             ?? Shader.Find("Standard");
+
+            var mat = new Material(soilShader) { name = "Mat_KharDun_Phase1_SculptedSoil" };
+            bool isRealisticSoil = soilShader != null
+                && soilShader.name.IndexOf("RealisticSoil", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            // Ordem EXATA de KharDunTerrainSculptRules:
+            // 0=SandDry, 1=CrackedEarth, 2=Gravel, 3=CliffRock, 4=WetSand, 5=AridGrass, 6=SporeAsh, 7=VolcanicDark
+            string[] diffNames =
+            {
+                "sand_01_diff_2k",
+                "cracked_red_ground_diff_2k",
+                "gravel_ground_01_diff_2k",
+                "rock_face_diff_2k",
+                "damp_sand_diff_2k",
+                "sparse_grass_diff_2k",
+                "dry_mud_field_001_diff_2k",
+                "dry_ground_rocks_diff_2k"
+            };
+            string[] norNames =
             {
                 "sand_01_nor_gl_2k",
-                "damp_sand_nor_gl_2k",
-                "sparse_grass_nor_gl_2k",
+                "cracked_red_ground_nor_gl_2k",
                 "gravel_ground_01_nor_gl_2k",
                 "rock_face_nor_gl_2k",
-                "cracked_red_ground_nor_gl_2k",
-                "dry_ground_rocks_nor_gl_2k",
-                "dry_mud_field_001_nor_gl_2k"
-            };
-            float[] tileSizes = { 8.5f, 6.5f, 5.5f, 5.5f, 6.5f, 6.0f, 5.0f, 6.0f };
-
-            var layers = new TerrainLayer[layerDiffs.Length];
-            for (int i = 0; i < layerDiffs.Length; i++)
-            {
-                layers[i] = new TerrainLayer
-                {
-                    diffuseTexture = LoadTex(layerDiffs[i]),
-                    normalMapTexture = LoadTex(layerNors[i]),
-                    tileSize = new Vector2(tileSizes[i], tileSizes[i]),
-                    diffuseRemapMax = TerrainLayerTint(i),
-                    smoothness = (i == 1) ? 0.42f : 0.14f,
-                    metallic = 0f,
-                    normalScale = 1.65f
-                };
-            }
-            td.terrainLayers = layers;
-
-            // Heightmap esculpido: dunas naturais no deserto aberto + cristas de canion nas bordas e divisorias
-            int hRes = td.heightmapResolution;
-            var heights = new float[hRes, hRes];
-            for (int hz = 0; hz < hRes; hz++)
-            for (int hx = 0; hx < hRes; hx++)
-            {
-                float u = hx / (float)(hRes - 1);
-                float v = hz / (float)(hRes - 1);
-                float gx = u * (KharDunCenarioAGridData.Width - 1);
-                float gy = (1f - v) * (KharDunCenarioAGridData.Height - 1);
-                float yWorld = SampleSmoothGridHeight(grid, gx, gy);
-
-                int ix = Mathf.Clamp(Mathf.RoundToInt(gx), 0, KharDunCenarioAGridData.Width - 1);
-                int iy = Mathf.Clamp(Mathf.RoundToInt(gy), 0, KharDunCenarioAGridData.Height - 1);
-
-                float n1 = Mathf.PerlinNoise(gx * 0.13f + 4.2f, gy * 0.13f + 8.7f);
-                float n2 = Mathf.PerlinNoise(gx * 0.29f + 19.1f, gy * 0.29f + 3.4f);
-
-                if (grid.WaterTiles[ix, iy])
-                {
-                    yWorld = Mathf.Max(0f, yWorld - 0.25f);
-                }
-                else if (!grid.Walkable[ix, iy])
-                {
-                    // Leve relevo natural apenas nas bordas nao-andaveis (sem cobrir arenas, caminhos ou cameras)
-                    yWorld += n1 * 0.85f;
-                }
-
-                heights[hz, hx] = Mathf.Clamp01(yWorld / maxTerrainH);
-            }
-            for (int hp = 0; hp < 3; hp++)
-            {
-                var h2 = new float[hRes, hRes];
-                for (int hz = 0; hz < hRes; hz++)
-                for (int hx = 0; hx < hRes; hx++)
-                {
-                    float s = heights[hz, hx] * 4f
-                        + heights[Mathf.Clamp(hz - 1, 0, hRes - 1), hx]
-                        + heights[Mathf.Clamp(hz + 1, 0, hRes - 1), hx]
-                        + heights[hz, Mathf.Clamp(hx - 1, 0, hRes - 1)]
-                        + heights[hz, Mathf.Clamp(hx + 1, 0, hRes - 1)];
-                    h2[hz, hx] = s * 0.125f;
-                }
-                heights = h2;
-            }
-            td.SetHeights(0, 0, heights);
-
-            // Splatmap nitido de alta resolucao (512x512)
-            int aRes = td.alphamapResolution;
-            var alpha = new float[aRes, aRes, layers.Length];
-            for (int az = 0; az < aRes; az++)
-            for (int ax = 0; ax < aRes; ax++)
-            {
-                float u = (ax + 0.5f) / aRes;
-                float v = (az + 0.5f) / aRes;
-                float gx = u * (KharDunCenarioAGridData.Width - 1);
-                float gy = (1f - v) * (KharDunCenarioAGridData.Height - 1);
-
-                float[] w = ComputeBiomeLayerWeights(grid, gx, gy);
-                float sum = 0f;
-                for (int l = 0; l < layers.Length; l++) sum += w[l];
-                if (sum <= 0.0001f) { w[0] = 1f; sum = 1f; }
-                for (int l = 0; l < layers.Length; l++) alpha[az, ax, l] = w[l] / sum;
-            }
-            // Apenas 1 passagem leve de suavizacao para manter bordas organicas e nitidas
-            {
-                var a2 = new float[aRes, aRes, 8];
-                for (int z = 0; z < aRes; z++)
-                for (int x = 0; x < aRes; x++)
-                {
-                    float tot = 0f;
-                    for (int l = 0; l < 8; l++)
-                    {
-                        float sum = alpha[z, x, l] * 4f
-                            + alpha[Mathf.Clamp(z - 1, 0, aRes - 1), x, l]
-                            + alpha[Mathf.Clamp(z + 1, 0, aRes - 1), x, l]
-                            + alpha[z, Mathf.Clamp(x - 1, 0, aRes - 1), l]
-                            + alpha[z, Mathf.Clamp(x + 1, 0, aRes - 1), l];
-                        a2[z, x, l] = sum * 0.125f;
-                        tot += a2[z, x, l];
-                    }
-                    if (tot > 0.0001f) for (int l = 0; l < 8; l++) a2[z, x, l] /= tot;
-                }
-                alpha = a2;
-            }
-            td.SetAlphamaps(0, 0, alpha);
-
-            var terrainGo = Terrain.CreateTerrainGameObject(td);
-            terrainGo.name = "KharDun_Phase1_PBR_Terrain";
-            terrainGo.transform.SetParent(transform, false);
-            terrainGo.transform.position = new Vector3(0f, -0.04f, 0f);
-
-            var terrain = terrainGo.GetComponent<Terrain>();
-            bool isUrpT = GraphicsSettings.currentRenderPipeline != null;
-            var shTerrain = isUrpT
-                ? Shader.Find("Universal Render Pipeline/Terrain/Lit")
-                : Shader.Find("Nature/Terrain/Standard");
-            if (shTerrain != null)
-                terrain.materialTemplate = new Material(shTerrain) { name = isUrpT ? "Mat_KharDun_Terrain_URP" : "Mat_KharDun_Terrain_Std" };
-            terrain.heightmapPixelError = 3f;
-            terrain.drawInstanced = true;
-        }
-
-        private static float SampleSmoothGridHeight(KharDunCenarioAGridData grid, float gx, float gy)
-        {
-            int x0 = Mathf.Clamp(Mathf.FloorToInt(gx), 0, KharDunCenarioAGridData.Width - 1);
-            int y0 = Mathf.Clamp(Mathf.FloorToInt(gy), 0, KharDunCenarioAGridData.Height - 1);
-            int x1 = Mathf.Clamp(x0 + 1, 0, KharDunCenarioAGridData.Width - 1);
-            int y1 = Mathf.Clamp(y0 + 1, 0, KharDunCenarioAGridData.Height - 1);
-            float tx = Mathf.Clamp01(gx - x0);
-            float ty = Mathf.Clamp01(gy - y0);
-
-            float h00 = grid.GetWorldYAt(x0, y0);
-            float h10 = grid.GetWorldYAt(x1, y0);
-            float h01 = grid.GetWorldYAt(x0, y1);
-            float h11 = grid.GetWorldYAt(x1, y1);
-
-            float hx0 = Mathf.Lerp(h00, h10, tx);
-            float hx1 = Mathf.Lerp(h01, h11, tx);
-            return Mathf.Lerp(hx0, hx1, ty);
-        }
-
-        private static Vector4 TerrainLayerTint(int i)
-        {
-            switch (i)
-            {
-                case 0: return new Vector4(0.98f, 0.91f, 0.77f, 1f);   // areia dourada quente
-                case 1: return new Vector4(0.86f, 0.79f, 0.65f, 1f);   // areia umida
-                case 2: return new Vector4(0.76f, 1.24f, 0.48f, 1f);   // grama viva do oasis e jardim
-                case 3: return new Vector4(0.82f, 0.80f, 0.76f, 1f);   // cascalho de pedreira/bastiao/ruinas
-                case 4: return new Vector4(0.78f, 0.67f, 0.58f, 1f);   // rocha de canion
-                case 5: return new Vector4(1.05f, 0.72f, 0.54f, 1f);   // terra vermelha rachada (terracota viva)
-                case 6: return new Vector4(0.76f, 0.68f, 0.56f, 1f);   // trilhas de terra batida com pedras
-                case 7: return new Vector4(0.68f, 0.66f, 0.82f, 1f);   // solo organico musgoso da clareira de esporos
-                default: return Vector4.one;
-            }
-        }
-
-        private static float DistToSegment(float px, float py, float ax, float ay, float bx, float by)
-        {
-            float vx = bx - ax, vy = by - ay;
-            float wx = px - ax, wy = py - ay;
-            float len2 = vx * vx + vy * vy;
-            float t = len2 > 0.0001f ? Mathf.Clamp01((wx * vx + wy * vy) / len2) : 0f;
-            float dx = wx - vx * t, dy = wy - vy * t;
-            return Mathf.Sqrt(dx * dx + dy * dy);
-        }
-
-        private static readonly float[,] PathSegments =
-        {
-            { 10f, 20f, 20f, 18f },   // oeste -> Jardim Hostil
-            { 14f, 14f, 22f, 9f },    // norte -> Oasis
-            { 23.5f, 11f, 21f, 16f }, // Oasis -> Jardim
-            { 21f, 21f, 21f, 33f },   // Jardim -> Clareira de Esporos
-            { 23f, 36f, 37f, 37f },   // Esporos -> Bastiao
-            { 23f, 18.5f, 33f, 21f }, // Jardim -> Pinaculos
-            { 36f, 18f, 43f, 10.5f }, // Pinaculos -> Ruinas Cosmicas
-            { 44f, 11f, 49f, 20f },   // Ruinas -> corredor leste
-            { 36f, 23.5f, 39f, 35f }, // Pinaculos -> Bastiao
-            { 41.5f, 37f, 51f, 36f }, // Bastiao -> Pedreira
-            { 49f, 20f, 65f, 20f },   // corredor -> Aproximacao Leste
-            { 58f, 22f, 54.5f, 33f }, // leste -> Pedreira
-            { 37.5f, 21f, 49f, 20f }, // Pinaculos -> corredor leste
-        };
-
-        private static float DistanceToAnyTrail(float gx, float gy)
-        {
-            float d = 999f;
-            for (int i = 0; i < PathSegments.GetLength(0); i++)
-                d = Mathf.Min(d, DistToSegment(gx, gy, PathSegments[i, 0], PathSegments[i, 1], PathSegments[i, 2], PathSegments[i, 3]));
-            return d;
-        }
-
-        private static readonly float[,] ArenaCenters =
-        {
-            { 24f, 7f },    // Oasis
-            { 21f, 18f },   // Jardim Hostil
-            { 21f, 35f },   // Clareira de Esporos
-            { 35f, 21f },   // Pinaculos de Cristal
-            { 43.5f, 8.8f },// Ruinas Cosmicas
-            { 39f, 37f },   // Bastiao Quebrado
-            { 53f, 36f },   // Pedreira
-            { 62f, 20f },   // Aproximacao Leste
-        };
-
-        private static float DistanceToAnyArenaCenter(float gx, float gy)
-        {
-            float d = 999f;
-            for (int i = 0; i < ArenaCenters.GetLength(0); i++)
-                d = Mathf.Min(d, Vector2.Distance(new Vector2(gx, gy), new Vector2(ArenaCenters[i, 0], ArenaCenters[i, 1])));
-            return d;
-        }
-
-        private static float[] ComputeBiomeLayerWeights(KharDunCenarioAGridData grid, float gx, float gy)
-        {
-            float[] w = new float[8];
-            float nA = Mathf.PerlinNoise(gx * 0.16f + 3.1f, gy * 0.16f + 7.4f);
-            float nB = Mathf.PerlinNoise(gx * 0.38f + 17.7f, gy * 0.38f + 2.3f);
-            float nC = Mathf.PerlinNoise(gx * 0.09f + 41.2f, gy * 0.09f + 9.9f);
-            float nD = Mathf.PerlinNoise(gx * 0.58f + 63.4f, gy * 0.58f + 19.8f);
-            float wob = (nB - 0.5f) * 2.2f + (nA - 0.5f) * 1.6f;
-
-            // Mascaras organicas nitidas de manchas de solo (sem escurecer, quebrando uniformidade)
-            float patch1 = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((nB - 0.42f) / 0.24f));
-            float patch2 = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((nD - 0.46f) / 0.22f));
-            float patch3 = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((nA - 0.45f) / 0.24f));
-
-            // Deserto vivo com variacao clara de areia dourada, cascalho seco, terra vermelha e rocha
-            w[0] = 0.78f;
-            if (nC > 0.44f) w[6] += (nC - 0.44f) * 3.4f;
-            if (nA < 0.45f) w[1] += (0.45f - nA) * 2.1f;
-            if (nB > 0.54f && nC < 0.54f) w[5] += (nB - 0.54f) * 2.6f;
-            w[3] += patch2 * 0.85f;
-
-            // Bordas rochosas organicas
-            float rockEdge = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((nC + (nA - 0.5f) * 0.35f - 0.55f) / 0.22f));
-            w[4] += rockEdge * 1.6f;
-            float edge = Mathf.Max(
-                Mathf.Max(Mathf.Clamp01((4f - gy) / 4f), Mathf.Clamp01((gy - 40f) / 4f)),
-                Mathf.Max(Mathf.Clamp01((4f - gx) / 4f), Mathf.Clamp01((gx - 67f) / 4f)));
-            if (edge > 0f)
-            {
-                w[4] += edge * 4.2f;
-                w[5] += edge * 1.4f;
-            }
-
-            System.Func<float, float, float, float, float> blob = (cx, cy, radius, soft) =>
-            {
-                float d = Vector2.Distance(new Vector2(gx, gy), new Vector2(cx, cy)) + wob;
-                return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((radius - d) / soft));
+                "damp_sand_nor_gl_2k",
+                "sparse_grass_nor_gl_2k",
+                "dry_mud_field_001_nor_gl_2k",
+                "dry_ground_rocks_nor_gl_2k"
             };
 
-            // Oasis: areia umida junto a agua, anel de grama viva
-            float dOasis = Vector2.Distance(new Vector2(gx, gy), new Vector2(24f, 7f));
-            if (dOasis < 4.6f)
-                w[1] += 3.8f * Mathf.SmoothStep(1f, 0.3f, dOasis / 4.6f);
+            Texture2D baseSand = LoadTex(diffNames[0]);
+            if (baseSand != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", baseSand);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", baseSand);
+            }
+
+            if (isRealisticSoil)
+            {
+                if (mat.HasProperty("_Control0")) mat.SetTexture("_Control0", ctrl0);
+                if (mat.HasProperty("_Control1")) mat.SetTexture("_Control1", ctrl1);
+
+                for (int i = 0; i < 8; i++)
+                {
+                    var d = LoadTex(diffNames[i]);
+                    var n = LoadTex(norNames[i]);
+                    if (d != null && mat.HasProperty($"_Layer{i}Map")) mat.SetTexture($"_Layer{i}Map", d);
+                    if (n != null && mat.HasProperty($"_Layer{i}Normal")) mat.SetTexture($"_Layer{i}Normal", n);
+                }
+
+                if (mat.HasProperty("_NormalStrength")) mat.SetFloat("_NormalStrength", 0.96f);
+                if (mat.HasProperty("_HeightBlend")) mat.SetFloat("_HeightBlend", 1.70f);
+                if (mat.HasProperty("_BlendDepth")) mat.SetFloat("_BlendDepth", 0.18f);
+                if (mat.HasProperty("_AntiTileMix")) mat.SetFloat("_AntiTileMix", 0.48f);
+                if (mat.HasProperty("_MacroStrength")) mat.SetFloat("_MacroStrength", 0.24f);
+                if (mat.HasProperty("_WetnessDarken")) mat.SetFloat("_WetnessDarken", 0.28f);
+                if (mat.HasProperty("_WetnessSmoothness")) mat.SetFloat("_WetnessSmoothness", 0.30f);
+                if (mat.HasProperty("_AOStrength")) mat.SetFloat("_AOStrength", 0.72f);
+            }
             else
             {
-                float t = blob(24f, 7f, 10.8f, 3.0f);
-                w[2] += t * 4.6f;
-                w[1] += t * 0.8f;
-                w[0] *= 1f - 0.75f * t;
+                // Fallback limpo para PD_KharDunGroundBiomeBlend (testes headless / sem RealisticSoil)
+                if (baseSand != null && mat.HasProperty("_SandMap")) mat.SetTexture("_SandMap", baseSand);
+                var sandN = LoadTex(norNames[0]);
+                if (sandN != null && mat.HasProperty("_SandNormal")) mat.SetTexture("_SandNormal", sandN);
+                var rockD = LoadTex(diffNames[3]);
+                var rockN = LoadTex(norNames[3]);
+                if (rockD != null && mat.HasProperty("_RockMap")) mat.SetTexture("_RockMap", rockD);
+                if (rockN != null && mat.HasProperty("_RockNormal")) mat.SetTexture("_RockNormal", rockN);
+                var caveD = LoadTex(diffNames[7]);
+                var caveN = LoadTex(norNames[7]);
+                if (caveD != null && mat.HasProperty("_CaveMap")) mat.SetTexture("_CaveMap", caveD);
+                if (caveN != null && mat.HasProperty("_CaveNormal")) mat.SetTexture("_CaveNormal", caveN);
             }
 
-            // Jardim Hostil: prado verdejante com manchas visiveis de terra umida e trilha de pedra
+            _ownedSoilMaterials.Add(mat);
+            return mat;
+        }
+
+        private static Mesh BuildSculptedSoilChunkMesh(
+            KharDunCenarioAGridData grid,
+            int startX,
+            int startZ,
+            int cellsX,
+            int cellsZ,
+            float stepX,
+            float stepZ,
+            float mapW,
+            float mapD,
+            int chunkIdx)
+        {
+            int vxCount = cellsX + 1;
+            int vzCount = cellsZ + 1;
+            int vertTotal = vxCount * vzCount;
+            var verts = new Vector3[vertTotal];
+            var norms = new Vector3[vertTotal];
+            var tangs = new Vector4[vertTotal];
+            var uvs = new Vector2[vertTotal];
+            var cols = new Color32[vertTotal];
+            var tris = new int[cellsX * cellsZ * 6];
+
+            const float eps = 0.5f;
+            float invW = 1f / mapW;
+            float invD = 1f / mapD;
+
+            int vIdx = 0;
+            for (int lz = 0; lz < vzCount; lz++)
             {
-                float t = blob(21f, 18f, 8.8f, 2.5f);
-                w[2] += t * (5.2f + 2.2f * (1f - patch1));
-                w[1] += t * 2.4f * patch1;
-                w[6] += t * 1.6f * patch2;
-                w[0] *= 1f - 0.90f * t;
+                float wz = (startZ + lz) * stepZ;
+                float v = Mathf.Clamp01(wz * invD);
+                for (int lx = 0; lx < vxCount; lx++)
+                {
+                    float wx = (startX + lx) * stepX;
+                    float u = Mathf.Clamp01(wx * invW);
+                    float wy = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx, wz);
+
+                    float hL = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx - eps, wz);
+                    float hR = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx + eps, wz);
+                    float hD = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx, wz - eps);
+                    float hU = KharDunTerrainSculptRules.SampleCenarioASculptedHeight(grid, wx, wz + eps);
+                    Vector3 n = new Vector3(hL - hR, 2f * eps, hD - hU).normalized;
+                    Vector3 t = Vector3.Cross(Vector3.forward, n);
+                    if (t.sqrMagnitude < 1e-4f) t = Vector3.right;
+                    else t.Normalize();
+
+                    // AO suave em cavidades/encostas (canal Alpha usado por PD_KharDunRealisticSoil)
+                    float slope = Mathf.Clamp01(1f - Mathf.Clamp01(n.y));
+                    float ao = Mathf.Clamp01(1f - slope * 0.28f);
+                    byte aoB = (byte)Mathf.RoundToInt(ao * 255f);
+
+                    verts[vIdx] = new Vector3(wx, wy, wz);
+                    norms[vIdx] = n;
+                    tangs[vIdx] = new Vector4(t.x, t.y, t.z, 1f);
+                    uvs[vIdx] = new Vector2(u, v);
+                    cols[vIdx] = new Color32(255, 255, 255, aoB);
+                    vIdx++;
+                }
             }
 
-            // Clareira de Esporos: solo organico escuro com manchas nitidas de musgo verde e cascalho umido
+            int tIdx = 0;
+            for (int lz = 0; lz < cellsZ; lz++)
+            for (int lx = 0; lx < cellsX; lx++)
             {
-                float t = blob(21f, 35f, 9.0f, 2.6f);
-                w[7] += t * (4.8f + 2.4f * (1f - patch2));
-                w[2] += t * 3.4f * patch1;
-                w[6] += t * 1.6f * patch2;
-                w[0] *= 1f - 0.92f * t;
+                int i0 = lz * vxCount + lx;
+                int i1 = i0 + 1;
+                int i2 = i0 + vxCount;
+                int i3 = i2 + 1;
+                tris[tIdx++] = i0;
+                tris[tIdx++] = i2;
+                tris[tIdx++] = i1;
+                tris[tIdx++] = i1;
+                tris[tIdx++] = i2;
+                tris[tIdx++] = i3;
             }
 
-            // Pinaculos de Cristal: terra vermelha rachada entrecortada por manchas de cascalho claro e rocha
+            var mesh = new Mesh { name = $"{SculptedSoilChunkPrefix}{chunkIdx:00}_Mesh" };
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.tangents = tangs;
+            mesh.uv = uvs;
+            mesh.colors32 = cols;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>
+        /// Desativa o chão baked legado (ZA_Chao_* e TerrainA_*) SOMENTE APÓS o novo solo esculpido
+        /// possuir MeshColliders ativos, evitando duplo chão/z-fighting.
+        /// PRESERVA intactos: ZA_Montanhas_ForaDoGrid, sockets, colina de Valerius, CrashedShip,
+        /// CaveEntrance_Arch e todos os objetos interagíveis [F] (InteractableVisualGuard).
+        /// </summary>
+        public int RetireConflictingLegacyZoneAGround()
+        {
+            var soilRoot = transform.Find(SculptedSoilRootName);
+            if (soilRoot == null) return 0;
+
+            int activeSoilColliders = 0;
+            var soilCols = soilRoot.GetComponentsInChildren<MeshCollider>(false);
+            for (int i = 0; i < soilCols.Length; i++)
+                if (soilCols[i] != null && soilCols[i].enabled && soilCols[i].sharedMesh != null)
+                    activeSoilColliders++;
+
+            if (activeSoilColliders <= 0)
             {
-                float t = blob(35f, 21f, 8.8f, 2.5f);
-                w[5] += t * (4.5f + 2.2f * (1f - patch1));
-                w[3] += t * 3.2f * patch1;
-                w[4] += t * 2.6f * patch2;
-                w[6] += t * 1.8f * patch3;
-                w[0] *= 1f - 0.90f * t;
+                Debug.LogWarning("[KharDunPhase1] Solo esculpido sem MeshColliders ativos — chão legado preservado.");
+                return 0;
             }
 
-            // Ruinas Cosmicas: patio de pedra antiga, manchas de areia dourada acumulada, cascalho e terra batida
+            int retired = 0;
+            var scene = gameObject.scene;
+            var allTransforms = FindObjectsByType<Transform>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var candidates = new List<GameObject>(48);
+
+            for (int i = 0; i < allTransforms.Length; i++)
             {
-                float t = blob(43.5f, 8.8f, 8.8f, 2.5f);
-                w[3] += t * (4.2f + 2.0f * patch1);
-                w[6] += t * 3.4f * patch2;
-                w[4] += t * 2.2f * patch3;
-                w[0] += t * 1.6f * (1f - patch1);
-                w[0] *= 1f - 0.72f * t;
+                var tr = allTransforms[i];
+                if (tr == null) continue;
+                var go = tr.gameObject;
+                if (go.scene != scene) continue;
+                if (tr.IsChildOf(transform)) continue;
+
+                string n = go.name;
+                if (n.StartsWith("ZA_Montanhas_ForaDoGrid", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!n.StartsWith("ZA_Chao_", StringComparison.OrdinalIgnoreCase) &&
+                    !n.StartsWith("TerrainA_", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                if (ContainsProtectedAncestorOrDescendant(tr)) continue;
+                candidates.Add(go);
             }
 
-            // Bastiao Quebrado: piso variado de cascalho de fortaleza, terra batida e manchas de rocha/areia
+            for (int i = 0; i < candidates.Count; i++)
             {
-                float t = blob(39f, 37f, 8.6f, 2.5f);
-                w[3] += t * (4.4f + 2.2f * patch1);
-                w[6] += t * 3.6f * patch2;
-                w[4] += t * 2.6f * patch3;
-                w[5] += t * 1.5f * (1f - patch2);
-                w[0] *= 1f - 0.88f * t;
+                var go = candidates[i];
+                if (go == null || !go.activeSelf) continue;
+
+                var mrs = go.GetComponentsInChildren<MeshRenderer>(true);
+                for (int r = 0; r < mrs.Length; r++)
+                    if (mrs[r] != null) mrs[r].enabled = false;
+
+                var cols = go.GetComponentsInChildren<Collider>(true);
+                for (int c = 0; c < cols.Length; c++)
+                    if (cols[c] != null) cols[c].enabled = false;
+
+                go.SetActive(false);
+                retired++;
             }
 
-            // Pedreira do General: piso escavado variado com cascalho claro, terra batida e veios de rocha/terracota
+            RetiredLegacyGroundCount = retired;
+            if (retired > 0)
+                Physics.SyncTransforms();
+            return retired;
+        }
+
+        private static bool IsProtectedObjectName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return name.IndexOf("ZA_Montanhas_ForaDoGrid", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Socket_", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Valerius", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("MeditationHill", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("CrashedShip", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("CaveEntrance_Arch", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Interactable", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool ContainsProtectedAncestorOrDescendant(Transform tr)
+        {
+            for (Transform cur = tr; cur != null; cur = cur.parent)
+                if (IsProtectedObjectName(cur.name)) return true;
+
+            foreach (var child in tr.GetComponentsInChildren<Transform>(true))
             {
-                float t = blob(53f, 36f, 10.2f, 2.6f);
-                w[3] += t * (4.6f + 2.4f * patch1);
-                w[6] += t * 3.4f * patch2;
-                w[4] += t * 2.8f * patch3;
-                w[5] += t * 1.8f * (1f - patch1);
-                w[0] *= 1f - 0.90f * t;
+                if (child != tr && IsProtectedObjectName(child.name)) return true;
+                var mbs = child.GetComponents<MonoBehaviour>();
+                for (int i = 0; i < mbs.Length; i++)
+                {
+                    if (mbs[i] == null) continue;
+                    string tn = mbs[i].GetType().Name;
+                    if (tn.IndexOf("Interactable", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        tn.IndexOf("MeditationHill", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        tn.IndexOf("Chest", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        tn.IndexOf("Checkpoint", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        tn.IndexOf("Shrine", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        tn.IndexOf("Portal", StringComparison.OrdinalIgnoreCase) >= 0)
+                        return true;
+                }
             }
-
-            // Aproximacao Leste: desfiladeiro com terra vermelha, cascalho de trilha e rocha exposta
-            {
-                float t = blob(62f, 20f, 9.6f, 2.8f);
-                w[5] += t * (3.8f + 2.0f * (1f - patch1));
-                w[6] += t * 3.6f * patch1;
-                w[3] += t * 2.6f * patch2;
-                w[4] += t * 2.4f * patch3;
-                w[0] *= 1f - 0.86f * t;
-            }
-
-            // Trilhas de terra batida e cascalho ligando todas as areas (nitidas e legiveis)
-            float dPath = DistanceToAnyTrail(gx, gy);
-            float pathW = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1.95f + (nB - 0.5f) * 0.65f - dPath) / 0.80f));
-            if (dOasis > 4.8f && pathW > 0f)
-            {
-                w[6] += pathW * 6.5f;
-                w[3] += pathW * 2.2f;
-                w[0] *= 1f - 0.85f * pathW;
-            }
-
-            return w;
+            return false;
         }
 
         // =========================================================================
@@ -1224,7 +1303,11 @@ namespace PlanetDiscover.Presentation.Environment
         {
             var oasis = new GameObject("Biome_Oasis_Miragem");
             oasis.transform.SetParent(transform, false);
-            Vector3 center = TilePos(grid, 24f, 7f, 0.06f);
+            float ox = KharDunCenarioAGridData.GridToWorldX(24f);
+            float oz = KharDunCenarioAGridData.GridToWorldZ(7f);
+            float centerSoilY = SampleUnifiedGroundY(grid, ox, oz);
+            float rimWaterY = Mathf.Max(centerSoilY + 0.14f, grid.GetWorldYAt(24, 7) - 0.04f);
+            Vector3 center = new Vector3(ox, rimWaterY, oz);
 
             // Superfície de água orgânica (malha radial, sem CreatePrimitive)
             var waterGo = new GameObject("Oasis_TurquoiseWater");
@@ -1383,13 +1466,9 @@ namespace PlanetDiscover.Presentation.Environment
         {
             var inst = SpawnModel(parent, model, name, TilePos(_gridRef, gx, gy, 0f), yaw, scale, null, isPalm, isFoliage, pitch, roll);
             if (inst == null) return null;
-            var terr = Terrain.activeTerrain;
             Bounds b = ActiveBounds(inst);
-            if (terr != null)
-            {
-                float g = terr.SampleHeight(new Vector3(b.center.x, 0f, b.center.z)) + terr.transform.position.y;
-                inst.transform.position += new Vector3(0f, g - b.min.y - sink, 0f);
-            }
+            float g = SampleUnifiedGroundY(_gridRef, b.center.x, b.center.z);
+            inst.transform.position += new Vector3(0f, g - b.min.y - sink, 0f);
             return inst;
         }
 
@@ -1400,12 +1479,8 @@ namespace PlanetDiscover.Presentation.Environment
             Bounds b = ActiveBounds(inst);
             if (b.size.y > 0.01f) inst.transform.localScale *= targetH / b.size.y;
             b = ActiveBounds(inst);
-            var terr = Terrain.activeTerrain;
-            if (terr != null)
-            {
-                float g = terr.SampleHeight(new Vector3(b.center.x, 0f, b.center.z)) + terr.transform.position.y;
-                inst.transform.position += new Vector3(0f, g - b.min.y - sink, 0f);
-            }
+            float g = SampleUnifiedGroundY(_gridRef, b.center.x, b.center.z);
+            inst.transform.position += new Vector3(0f, g - b.min.y - sink, 0f);
             return inst;
         }
 
@@ -2131,6 +2206,367 @@ namespace PlanetDiscover.Presentation.Environment
         }
 
         // =========================================================================
+        // CAMADA 9B: RECOMPOSIÇÃO AAA COM CATÁLOGO DRIVE (10 SETORES, FALLBACK GRACIOSO)
+        // =========================================================================
+        private Vector2 GetShipWorldXZ(KharDunCenarioAGridData grid)
+        {
+            if (grid?.Sockets != null)
+            {
+                for (int i = 0; i < grid.Sockets.Count; i++)
+                {
+                    var s = grid.Sockets[i];
+                    if (s.Category == KharDunSocketCategory.CrashedShip || s.Name == "Socket_CrashedShip")
+                        return new Vector2(KharDunCenarioAGridData.GridToWorldX(s.GridX), KharDunCenarioAGridData.GridToWorldZ(s.GridY));
+                }
+            }
+            return new Vector2(KharDunCenarioAGridData.GridToWorldX(6f), KharDunCenarioAGridData.GridToWorldZ(16f));
+        }
+
+        private GameObject SpawnDriveCatalogAsset(
+            Transform parent,
+            string catalogId,
+            string instanceName,
+            float gx,
+            float gy,
+            float yawDeg,
+            float targetHeightMeters,
+            float sink = 0.08f,
+            bool byHeight = true,
+            bool isFoliage = false,
+            bool isFlushDetail = false,
+            float pitchDeg = 0f,
+            float rollDeg = 0f,
+            bool lanternLight = false)
+        {
+            if (parent == null || string.IsNullOrEmpty(catalogId)) return null;
+            if (!KharDunPhase1DriveAssetCatalog.TryGet(catalogId, out Phase1DriveAssetEntry entry))
+                return null;
+
+            float wx = KharDunCenarioAGridData.GridToWorldX(gx);
+            float wz = KharDunCenarioAGridData.GridToWorldZ(gy);
+
+            // Regra sagrada: ZERO cristais a <= 28m da Nave Acidentada
+            if (catalogId.IndexOf("crystal", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                Vector2 shipXZ = GetShipWorldXZ(_gridRef);
+                if (Vector2.Distance(new Vector2(wx, wz), shipXZ) <= ShipCrystalExclusionRadiusMeters)
+                    return null;
+            }
+
+            bool usedFallback = false;
+            GameObject prefab = !string.IsNullOrEmpty(entry.ResourcesModelPath)
+                ? Resources.Load<GameObject>(entry.ResourcesModelPath)
+                : null;
+            if (prefab == null && !string.IsNullOrEmpty(entry.FallbackResourcesPath))
+            {
+                prefab = Resources.Load<GameObject>(entry.FallbackResourcesPath);
+                usedFallback = prefab != null;
+            }
+            if (prefab == null) return null;
+
+            var inst = Instantiate(prefab, parent);
+            inst.name = instanceName;
+            float wy = SampleUnifiedGroundY(_gridRef, wx, wz);
+            inst.transform.position = new Vector3(wx, wy, wz);
+            Quaternion importRot = inst.transform.localRotation;
+            inst.transform.localRotation = Quaternion.Euler(0f, yawDeg, 0f) * importRot * Quaternion.Euler(pitchDeg, 0f, rollDeg);
+
+            foreach (var col in inst.GetComponentsInChildren<Collider>(true))
+                SafeDestroyComp(col, isCollider: true);
+            foreach (var lg in inst.GetComponentsInChildren<LODGroup>(true))
+                SafeDestroyComp(lg, isCollider: false);
+            foreach (var rr in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                string rn = rr.name;
+                if (rn == "Cube" || ((rn.Contains("_LOD1") || rn.Contains("_LOD2") || rn.Contains("_LOD3")) && !OnlyLodIsLod1(inst)))
+                    rr.gameObject.SetActive(false);
+            }
+
+            if (usedFallback)
+            {
+                string fallbackModelName = System.IO.Path.GetFileName(entry.FallbackResourcesPath);
+                ApplyScenarioMaterials(inst, fallbackModelName, null, false, isFoliage);
+            }
+            else
+            {
+                EnsureDriveCatalogMaterialsValid(inst, catalogId, isFoliage);
+            }
+
+            Bounds b = ActiveBounds(inst);
+            float scaleTarget = targetHeightMeters * Mathf.Max(0.1f, entry.NominalScale);
+            float cur = byHeight ? b.size.y : Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+            if (cur > 0.001f && scaleTarget > 0.01f)
+            {
+                inst.transform.localScale *= scaleTarget / cur;
+                b = ActiveBounds(inst);
+            }
+
+            if (b.size.sqrMagnitude > 1e-6f)
+            {
+                float groundY = SampleUnifiedGroundY(_gridRef, b.center.x, b.center.z);
+                inst.transform.position += new Vector3(0f, groundY - b.min.y - sink, 0f);
+                b = ActiveBounds(inst);
+            }
+
+            if (lanternLight)
+            {
+                var lgo = new GameObject($"DriveLight_{instanceName}");
+                lgo.transform.SetParent(inst.transform, true);
+                lgo.transform.position = new Vector3(b.center.x, b.max.y - b.size.y * 0.25f, b.center.z);
+                var l = lgo.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.color = new Color(1.0f, 0.72f, 0.36f);
+                l.intensity = 2.8f;
+                l.range = 9.5f;
+                l.shadows = LightShadows.None;
+            }
+
+            _spawnedProps.Add(new BiomePropRecord
+            {
+                Go = inst,
+                Model = catalogId,
+                IsFlushSlab = isFlushDetail,
+                IsFoliage = isFoliage
+            });
+            DriveAssetSpawnedCount++;
+            return inst;
+        }
+
+        private GameObject SpawnDriveCatalogAssetWorld(
+            Transform parent,
+            string catalogId,
+            string instanceName,
+            Vector3 worldPos,
+            float yawDeg,
+            float targetHeightMeters,
+            float sink = 0.08f,
+            bool byHeight = true,
+            bool isFoliage = false,
+            bool isFlushDetail = false,
+            bool lanternLight = false)
+            => SpawnDriveCatalogAsset(
+                parent, catalogId, instanceName,
+                WorldToGridFX(worldPos.x), WorldToGridFZ(worldPos.z),
+                yawDeg, targetHeightMeters, sink, byHeight, isFoliage, isFlushDetail, 0f, 0f, lanternLight);
+
+        private void EnsureDriveCatalogMaterialsValid(GameObject inst, string catalogId, bool isFoliage)
+        {
+            var renderers = inst.GetComponentsInChildren<Renderer>(true);
+            bool isCrystal = catalogId.IndexOf("crystal", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isFlora = isFoliage
+                || catalogId.IndexOf("flower", StringComparison.OrdinalIgnoreCase) >= 0
+                || catalogId.IndexOf("grass", StringComparison.OrdinalIgnoreCase) >= 0
+                || catalogId.IndexOf("shrub", StringComparison.OrdinalIgnoreCase) >= 0
+                || catalogId.IndexOf("mushroom", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || !r.enabled) continue;
+                r.shadowCastingMode = ShadowCastingMode.On;
+                r.receiveShadows = true;
+
+                var mats = r.sharedMaterials;
+                if (mats == null || mats.Length == 0)
+                {
+                    r.sharedMaterial = GetOrCreatePbrMat("Mat_DriveKit_DefaultRock", "rock_face_diff_2k", "rock_face_nor_gl_2k", Color.white, 0.22f, 0f, isFlora, isFlora);
+                    continue;
+                }
+
+                bool dirty = false;
+                var upgraded = new Material[mats.Length];
+                for (int k = 0; k < mats.Length; k++)
+                {
+                    var sm = mats[k];
+                    bool missingShader = sm == null || sm.shader == null
+                        || sm.shader.name == "Hidden/InternalErrorShader"
+                        || (!sm.shader.isSupported);
+                    if (!missingShader)
+                    {
+                        upgraded[k] = sm;
+                        continue;
+                    }
+
+                    dirty = true;
+                    string texBase = isCrystal ? "drive03_diff" : (isFlora ? "sparse_grass_diff_2k" : "rock_face_diff_2k");
+                    string norBase = isCrystal ? "drive03_nor" : (isFlora ? "sparse_grass_nor_gl_2k" : "rock_face_nor_gl_2k");
+                    var fm = GetOrCreatePbrMat($"Mat_DriveKit_Safe_{catalogId}_{k}", texBase, norBase, Color.white, isCrystal ? 0.78f : 0.24f, isCrystal ? 0.14f : 0f, isFlora, isFlora);
+                    upgraded[k] = fm;
+                }
+                if (dirty) r.sharedMaterials = upgraded;
+            }
+        }
+
+        private void BuildDriveEnvironmentKitDressing(KharDunCenarioAGridData grid)
+        {
+            _gridRef = grid;
+            var root = new GameObject("Biome_DriveEnvironmentKit_Phase1").transform;
+            root.SetParent(transform, false);
+
+            // 1) Cratera da Nave & Acampamento (ZERO cristais <= 28m da nave!)
+            var camp = new GameObject("DriveKit_CrashSite_And_Camp").transform;
+            camp.SetParent(root, false);
+            SpawnDriveCatalogAsset(camp, "kd_colony_ship_wreck", "Drive_ShipWreck_Flank", 4.6f, 18.8f, 118f, 4.4f, sink: 0.22f, byHeight: true);
+            SpawnDriveCatalogAsset(camp, "kd_crashed_scout_pod", "Drive_ScoutPod_01", 9.8f, 16.4f, 65f, 2.2f, sink: 0.14f, byHeight: true);
+            SpawnDriveCatalogAsset(camp, "kd_ground_debris_scrap", "Drive_Debris_01", 7.8f, 19.6f, 35f, 2.6f, sink: 0.06f, byHeight: false, isFlushDetail: true);
+            SpawnDriveCatalogAsset(camp, "kd_ground_debris_scrap", "Drive_Debris_02", 10.6f, 19.2f, 210f, 2.2f, sink: 0.06f, byHeight: false, isFlushDetail: true);
+            SpawnDriveCatalogAsset(camp, "clt_explorer_camp_tent", "Drive_CampTent_01", 11.4f, 14.2f, 145f, 3.1f, sink: 0.10f, byHeight: true);
+            SpawnDriveCatalogAsset(camp, "clt_supply_barrels_crates", "Drive_CampSupplies_01", 12.6f, 15.8f, 25f, 1.45f, sink: 0.06f, byHeight: true);
+            SpawnDriveCatalogAsset(camp, "kd_stone_fire_pit", "Drive_CampFirePit_01", 10.8f, 15.1f, 0f, 0.95f, sink: 0.06f, byHeight: true);
+            SpawnDriveCatalogAsset(camp, "clt_waystone_signpost", "Drive_Waystone_Bif", 14.8f, 19.4f, 215f, 2.6f, sink: 0.08f, byHeight: true);
+
+            // 2) Oásis da Miragem
+            var oasis = new GameObject("DriveKit_Oasis_Miragem").transform;
+            oasis.SetParent(root, false);
+            SpawnDriveCatalogAsset(oasis, "kd_old_gnarled_tree", "Drive_Oasis_GnarledTree_W", 17.8f, 8.2f, 35f, 6.4f, sink: 0.16f, byHeight: true);
+            SpawnDriveCatalogAsset(oasis, "kd_old_gnarled_tree", "Drive_Oasis_GnarledTree_E", 30.2f, 8.0f, 215f, 5.8f, sink: 0.16f, byHeight: true);
+            SpawnDriveCatalogAsset(oasis, "clt_stone_well_cistern", "Drive_Oasis_StoneWell", 22.8f, 11.8f, 18f, 1.9f, sink: 0.10f, byHeight: true);
+            SpawnDriveCatalogAsset(oasis, "kd_boulder_mossy", "Drive_Oasis_MossyBoulder_A", 19.2f, 7.6f, 40f, 2.0f, sink: 0.18f, byHeight: true);
+            SpawnDriveCatalogAsset(oasis, "kd_boulder_mossy", "Drive_Oasis_MossyBoulder_B", 29.0f, 7.2f, 175f, 1.8f, sink: 0.18f, byHeight: true);
+            (float gx, float gy, float yaw)[] oasisFlowers =
+            {
+                (20.6f, 10.6f, 15f), (23.8f, 11.2f, 95f), (26.8f, 10.4f, 170f),
+                (28.2f, 5.2f, 240f), (20.2f, 4.4f, 310f), (24.4f, 3.2f, 60f)
+            };
+            for (int i = 0; i < oasisFlowers.Length; i++)
+            {
+                SpawnDriveCatalogAsset(oasis, "kd_flower_gazania", $"Drive_Oasis_Gazania_{i + 1:00}", oasisFlowers[i].gx, oasisFlowers[i].gy, oasisFlowers[i].yaw, 0.72f, sink: 0.04f, byHeight: true, isFoliage: true);
+                SpawnDriveCatalogAsset(oasis, "kd_grass_dry_tuft", $"Drive_Oasis_GrassTuft_{i + 1:00}", oasisFlowers[i].gx + 0.65f, oasisFlowers[i].gy - 0.35f, oasisFlowers[i].yaw + 45f, 0.68f, sink: 0.04f, byHeight: true, isFoliage: true);
+            }
+
+            // 3) Jardim Hostil & Clareira de Esporos
+            var flora = new GameObject("DriveKit_Garden_And_Spores").transform;
+            flora.SetParent(root, false);
+            SpawnDriveCatalogAsset(flora, "kd_dead_tree_trunk", "Drive_Garden_DeadTrunk_01", 15.2f, 16.4f, 35f, 4.4f, sink: 0.18f, byHeight: true);
+            SpawnDriveCatalogAsset(flora, "kd_dead_tree_trunk", "Drive_Spores_DeadTrunk_02", 26.8f, 33.4f, 145f, 4.8f, sink: 0.18f, byHeight: true);
+            SpawnDriveCatalogAsset(flora, "kd_tree_stump", "Drive_Garden_Stump_01", 18.6f, 22.4f, 110f, 1.35f, sink: 0.12f, byHeight: true);
+            SpawnDriveCatalogAsset(flora, "kd_tree_stump", "Drive_Spores_Stump_02", 24.4f, 38.6f, 265f, 1.45f, sink: 0.12f, byHeight: true);
+            (float gx, float gy, float h)[] sporeClusters =
+            {
+                (17.8f, 33.8f, 2.2f), (23.8f, 32.8f, 2.5f), (18.4f, 37.8f, 1.9f), (25.6f, 36.8f, 2.4f)
+            };
+            for (int i = 0; i < sporeClusters.Length; i++)
+            {
+                SpawnDriveCatalogAsset(flora, "kd_mushroom_cluster", $"Drive_Spore_Cluster_{i + 1:00}", sporeClusters[i].gx, sporeClusters[i].gy, i * 87f, sporeClusters[i].h, sink: 0.08f, byHeight: true, isFoliage: sporeClusters[i].h < 2.2f);
+                SpawnDriveCatalogAsset(flora, "kd_flower_ember_lotus", $"Drive_EmberLotus_{i + 1:00}", sporeClusters[i].gx + 0.9f, sporeClusters[i].gy - 0.7f, i * 62f + 20f, 0.85f, sink: 0.04f, byHeight: true, isFoliage: true);
+            }
+            (float gx, float gy, float yaw)[] thornShrubs =
+            {
+                (16.8f, 17.0f, 20f), (24.6f, 17.6f, 130f), (23.8f, 20.6f, 225f),
+                (17.4f, 20.8f, 310f), (19.4f, 30.8f, 80f), (26.2f, 35.0f, 195f)
+            };
+            for (int i = 0; i < thornShrubs.Length; i++)
+                SpawnDriveCatalogAsset(flora, "kd_desert_shrub_thorn", $"Drive_ThornShrub_{i + 1:00}", thornShrubs[i].gx, thornShrubs[i].gy, thornShrubs[i].yaw, 1.25f, sink: 0.06f, byHeight: true, isFoliage: true);
+
+            // 4) Pináculos de Cristal & Ruínas Cósmicas (todos > 28m da Nave!)
+            var cosmic = new GameObject("DriveKit_Crystals_And_CosmicRuins").transform;
+            cosmic.SetParent(root, false);
+            SpawnDriveCatalogAsset(cosmic, "kd_crystal_iridescent", "Drive_Pinaculos_Iridescent_01", 31.8f, 18.2f, 40f, 4.6f, sink: 0.16f, byHeight: true);
+            SpawnDriveCatalogAsset(cosmic, "kd_crystal_violet", "Drive_Pinaculos_Violet_01", 38.4f, 22.8f, 195f, 4.2f, sink: 0.16f, byHeight: true);
+            SpawnDriveCatalogAsset(cosmic, "kd_crystal_anu_prism", "Drive_Pinaculos_AnuPrism_01", 35.6f, 17.6f, 115f, 5.1f, sink: 0.16f, byHeight: true);
+            SpawnDriveCatalogAsset(cosmic, "kd_crystal_iridescent", "Drive_Ruinas_Iridescent_02", 40.4f, 11.4f, 250f, 3.6f, sink: 0.14f, byHeight: true);
+            SpawnDriveCatalogAsset(cosmic, "kd_crystal_violet", "Drive_Ruinas_Violet_02", 46.8f, 11.2f, 65f, 3.4f, sink: 0.14f, byHeight: true);
+
+            float rcx = 43.5f, rcy = 8.8f;
+            var ruinsMonolith = SpawnDriveCatalogAsset(cosmic, "eg_rock_celestial_monolith", "Drive_Ruinas_Monolith_N", rcx - 6.0f, rcy - 3.6f, 18f, 7.2f, sink: 0.25f, byHeight: true);
+            TintInstanceMaterials(ruinsMonolith, new Color(0.96f, 0.85f, 0.72f, 1f));
+            var ruinsArch = SpawnDriveCatalogAsset(cosmic, "mv_rock_sandstone_arch", "Drive_Ruinas_SandstoneArch", rcx, rcy + 5.2f, 0f, 5.8f, sink: 0.25f, byHeight: true);
+            TintInstanceMaterials(ruinsArch, new Color(0.96f, 0.85f, 0.72f, 1f));
+            SpawnDriveCatalogAsset(cosmic, "kd_obelisk_xulazar", "Drive_Ruinas_ObeliskXulazar", rcx + 6.2f, rcy - 2.6f, 210f, 6.8f, sink: 0.20f, byHeight: true);
+            SpawnDriveCatalogAsset(cosmic, "kd_sanctuary_braziers", "Drive_Ruinas_Brazier_L", rcx - 2.2f, rcy + 2.8f, 0f, 1.85f, sink: 0.08f, byHeight: true, lanternLight: true);
+            SpawnDriveCatalogAsset(cosmic, "kd_sanctuary_braziers", "Drive_Ruinas_Brazier_R", rcx + 2.2f, rcy + 2.8f, 180f, 1.85f, sink: 0.08f, byHeight: true, lanternLight: true);
+            SpawnDriveCatalogAsset(cosmic, "clt_mystic_amphora_candles", "Drive_Ruinas_Amphora_L", rcx - 3.2f, rcy - 1.2f, 30f, 1.35f, sink: 0.06f, byHeight: true);
+            SpawnDriveCatalogAsset(cosmic, "clt_mystic_amphora_candles", "Drive_Ruinas_Amphora_R", rcx + 3.2f, rcy - 1.2f, 195f, 1.35f, sink: 0.06f, byHeight: true);
+            SpawnDriveCatalogAsset(cosmic, "clt_cobble_curb_trim_4m", "Drive_Ruinas_Curb_W", rcx - 3.8f, rcy + 4.4f, 0f, 4.0f, sink: 0.06f, byHeight: false, isFlushDetail: true);
+            SpawnDriveCatalogAsset(cosmic, "clt_cobble_curb_trim_4m", "Drive_Ruinas_Curb_E", rcx + 3.8f, rcy + 4.4f, 0f, 4.0f, sink: 0.06f, byHeight: false, isFlushDetail: true);
+            SpawnDriveCatalogAsset(cosmic, "clt_wall_rubble_skirt_4m", "Drive_Ruinas_Skirt_NW", rcx - 5.2f, rcy - 3.8f, 25f, 4.0f, sink: 0.12f, byHeight: false, isFlushDetail: true);
+            SpawnDriveCatalogAsset(cosmic, "clt_wall_rubble_skirt_4m", "Drive_Ruinas_Skirt_NE", rcx + 5.2f, rcy - 3.8f, -25f, 4.0f, sink: 0.12f, byHeight: false, isFlushDetail: true);
+
+            // 5) Bastião / Pedreira & Átrio da Caverna
+            var quarryCave = new GameObject("DriveKit_Bastion_Quarry_Cave").transform;
+            quarryCave.SetParent(root, false);
+            SpawnDriveCatalogAsset(quarryCave, "clt_battlefield_weapon_rack", "Drive_Bastion_WeaponRack", 37.8f, 35.6f, 20f, 1.95f, sink: 0.06f, byHeight: true);
+            SpawnDriveCatalogAsset(quarryCave, "clt_wooden_supply_wagon", "Drive_Quarry_SupplyWagon", 51.8f, 35.8f, 125f, 2.5f, sink: 0.10f, byHeight: true);
+            SpawnDriveCatalogAsset(quarryCave, "clt_iron_lantern_post", "Drive_Quarry_LanternPost_A", 54.0f, 32.0f, 200f, 3.6f, sink: 0.08f, byHeight: true, lanternLight: true);
+            SpawnDriveCatalogAsset(quarryCave, "clt_iron_lantern_post", "Drive_Bastion_LanternPost_B", 38.4f, 33.4f, 180f, 3.6f, sink: 0.08f, byHeight: true, lanternLight: true);
+            SpawnDriveCatalogAsset(quarryCave, "cav_timber_mine_brace", "Drive_Quarry_MineBrace_01", 55.2f, 33.4f, 15f, 3.8f, sink: 0.10f, byHeight: true);
+            SpawnDriveCatalogAsset(quarryCave, "cav_mine_rail_straight_4m", "Drive_Quarry_Rail_01", 53.2f, 34.4f, 20f, 4.0f, sink: 0.04f, byHeight: false, isFlushDetail: true);
+            SpawnDriveCatalogAsset(quarryCave, "cav_mine_rail_straight_4m", "Drive_Quarry_Rail_02", 54.4f, 36.2f, 20f, 4.0f, sink: 0.04f, byHeight: false, isFlushDetail: true);
+            SpawnDriveCatalogAsset(quarryCave, "cav_mine_cart_derailed", "Drive_Quarry_MineCart", 55.6f, 36.6f, 138f, 1.55f, sink: 0.08f, byHeight: true);
+
+            TryGetCaveSocketWorld(grid, out Vector2 caveXZ, out float caveYaw);
+            float caveRad = caveYaw * Mathf.Deg2Rad;
+            Vector3 caveOrigin = new Vector3(caveXZ.x, 0f, caveXZ.y);
+            Vector3 caveOut = new Vector3(Mathf.Sin(caveRad), 0f, Mathf.Cos(caveRad));
+            Vector3 caveSide = new Vector3(Mathf.Cos(caveRad), 0f, -Mathf.Sin(caveRad));
+            SpawnDriveCatalogAssetWorld(quarryCave, "kd_mountain_cave_entrance", "Drive_Cave_MountainFrame", caveOrigin - caveOut * 6.5f, caveYaw, 10.5f, sink: 0.8f, byHeight: true);
+            // Maciços laterais assimétricos fundindo a entrada da caverna ao paredão rochoso
+            SpawnDriveCatalogAssetWorld(quarryCave, "kd_canyon_cliff_01", "Drive_Cave_FlankCliff_L", caveOrigin - caveOut * 4.2f - caveSide * 10.5f, caveYaw - 18f, 11.4f, sink: 0.9f, byHeight: true);
+            SpawnDriveCatalogAssetWorld(quarryCave, "kd_canyon_cliff_02", "Drive_Cave_FlankCliff_R", caveOrigin - caveOut * 3.4f + caveSide * 11.2f, caveYaw + 24f, 12.1f, sink: 0.9f, byHeight: true);
+            SpawnDriveCatalogAssetWorld(quarryCave, "kd_cave_arch_wide", "Drive_Cave_ArchWide_Flank", caveOrigin + caveOut * 2.0f, caveYaw, 7.6f, sink: 0.35f, byHeight: true);
+            // Saias de entulho assimétricas com tint terracota compatível com o arco
+            var caveSkirtL = SpawnDriveCatalogAssetWorld(quarryCave, "cav_rubble_cavein_skirt", "Drive_Cave_RubbleSkirt_L", caveOrigin + caveOut * 3.5f - caveSide * 7.8f, caveYaw - 32f, 4.4f, sink: 0.16f, byHeight: false, isFlushDetail: true);
+            TintInstanceMaterials(caveSkirtL, new Color(0.95f, 0.72f, 0.56f, 1f));
+            var caveSkirtR = SpawnDriveCatalogAssetWorld(quarryCave, "cav_rubble_cavein_skirt", "Drive_Cave_RubbleSkirt_R", caveOrigin + caveOut * 4.4f + caveSide * 8.9f, caveYaw + 14f, 3.6f, sink: 0.14f, byHeight: false, isFlushDetail: true);
+            TintInstanceMaterials(caveSkirtR, new Color(0.92f, 0.69f, 0.53f, 1f));
+
+            // 6) Falésias & Perímetro (somente em terreno de rocha fora de trilhas, caverna e colina de Valerius)
+            var perim = new GameObject("DriveKit_Cliffs_And_Perimeter").transform;
+            perim.SetParent(root, false);
+            (string id, float gx, float gy, float yaw, float h)[] perimCliffs =
+            {
+                ("kd_canyon_cliff_01", 8.0f, 2.2f, 175f, 9.5f),
+                ("kd_canyon_cliff_02", 40.0f, 2.0f, 185f, 10.2f),
+                ("kd_basalt_column_wall", 58.0f, 3.0f, 200f, 8.8f),
+                ("kd_layered_rock_01", 3.4f, 13.5f, 138f, 7.8f),
+                ("kd_layered_rock_02", 3.8f, 31.0f, 145f, 8.2f),
+                ("kd_rock_spire_mesa", 66.8f, 39.2f, 225f, 11.0f),
+                ("kd_boulder_namaq_02", 31.0f, 29.2f, 65f, 3.1f),
+                ("kd_boulder_namaq_05", 47.0f, 25.8f, 195f, 3.4f),
+                // Saias extras de talus quebrando degraus expostos no perímetro
+                ("kd_boulder_namaq_02", 14.5f, 3.2f, 128f, 2.8f),
+                ("kd_boulder_namaq_05", 28.5f, 2.8f, 240f, 3.2f),
+                ("kd_boulder_namaq_02", 49.0f, 3.4f, 312f, 2.9f),
+                ("kd_boulder_namaq_05", 11.8f, 36.2f, 48f, 3.0f),
+                ("kd_boulder_namaq_02", 62.5f, 16.4f, 190f, 3.1f)
+            };
+            for (int i = 0; i < perimCliffs.Length; i++)
+            {
+                var pc = perimCliffs[i];
+                float gx = pc.gx, gy = pc.gy;
+                if (!TrySnapCliffToRock(grid, ref gx, ref gy, maxRadiusTiles: 5)) continue;
+                SpawnDriveCatalogAsset(perim, pc.id, $"Drive_Perim_{pc.id}_{i + 1:00}", gx, gy, pc.yaw, pc.h, sink: 0.65f, byHeight: true);
+            }
+        }
+
+        private static void TintInstanceMaterials(GameObject inst, Color tint)
+        {
+            if (inst == null) return;
+            var renderers = inst.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                var mats = r.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
+                bool changed = false;
+                var cloned = new Material[mats.Length];
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    if (mats[m] == null) continue;
+                    var copy = new Material(mats[m]);
+                    if (copy.HasProperty("_BaseColor"))
+                        copy.SetColor("_BaseColor", copy.GetColor("_BaseColor") * tint);
+                    if (copy.HasProperty("_Color"))
+                        copy.SetColor("_Color", copy.GetColor("_Color") * tint);
+                    cloned[m] = copy;
+                    changed = true;
+                }
+                if (changed) r.sharedMaterials = cloned;
+            }
+        }
+
+        // =========================================================================
         // CAMADA 10: CÉU HDRI 4K, NUVENS PNG COM ALPHA E LUZ DE DIA CLARA
         // =========================================================================
         private void EnsureSkyCloudsAndBrightDaylight(KharDunCenarioAGridData grid)
@@ -2251,10 +2687,13 @@ namespace PlanetDiscover.Presentation.Environment
             {
                 float dx = (x + 0.5f) / WS * 2f - 1f, dy = (y + 0.5f) / WS * 2f - 1f;
                 float rr = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy));
-                float depth = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - rr) / 0.55f));
-                Color shallow = new Color(0.30f, 0.72f, 0.66f, 0.22f);
-                Color deep = new Color(0.02f, 0.20f, 0.30f, 0.95f);
-                px[y * WS + x] = Color.Lerp(shallow, deep, depth);
+                float edgeFade = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - rr) / 0.24f));
+                float depth = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - rr) / 0.58f));
+                Color shallow = new Color(0.28f, 0.72f, 0.64f, 0.06f);
+                Color deep = new Color(0.02f, 0.20f, 0.30f, 0.94f);
+                Color c = Color.Lerp(shallow, deep, depth);
+                c.a *= edgeFade;
+                px[y * WS + x] = c;
             }
             depthTex.SetPixels(px); depthTex.Apply(true);
             if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", depthTex);
@@ -2451,23 +2890,47 @@ namespace PlanetDiscover.Presentation.Environment
                 || m.Contains("wooden_ladder")
                 || m == "drive_prop_10"
                 || m == "drive_prop_11"
-                || m == "drive_prop_14")
+                || m == "drive_prop_14"
+                || m == "kd_grass_dry_tuft"
+                || m == "kd_desert_shrub_thorn"
+                || m == "kd_flower_ember_lotus"
+                || m == "kd_flower_gazania"
+                || m == "kd_ground_debris_scrap"
+                || m == "cav_floor_cracked_4m"
+                || m == "cav_mine_rail_straight_4m"
+                || m == "cav_rubble_cavein_skirt"
+                || m == "clt_cobble_curb_trim_4m"
+                || m == "clt_wall_rubble_skirt_4m"
+                || m == "kd_magma_cascade_fall")
                 return BiomeColliderKind.None;
 
             if (m.StartsWith("palm_", StringComparison.Ordinal)
                 || m.Contains("island_tree")
                 || m.Contains("quiver_tree")
                 || m == "drive_prop_01"
-                || m == "drive_prop_02")
+                || m == "drive_prop_02"
+                || m == "kd_old_gnarled_tree"
+                || m == "kd_dead_tree_trunk"
+                || m == "clt_iron_lantern_post"
+                || m == "clt_waystone_signpost"
+                || m == "cav_timber_mine_brace")
                 return BiomeColliderKind.TrunkOrPoleCapsule;
 
-            if (m == "drive_prop_13")
+            if (m == "drive_prop_13" || m == "kd_mushroom_cluster")
                 return visibleHeightMeters >= 2.8f ? BiomeColliderKind.TrunkOrPoleCapsule : BiomeColliderKind.None;
 
-            if (m == "drive_prop_03" || m == "drive_prop_06" || m == "drive_prop_12")
+            if (m == "drive_prop_03" || m == "drive_prop_06" || m == "drive_prop_12"
+                || m == "kd_crystal_iridescent"
+                || m == "kd_crystal_violet"
+                || m == "kd_crystal_anu_prism"
+                || m == "kd_crystal_amber"
+                || m == "cav_crystal_wall_vein")
                 return BiomeColliderKind.CrystalCapsule;
 
-            if (m == "ruin_vm_serpent_wall_arch")
+            if (m == "ruin_vm_serpent_wall_arch"
+                || m == "kd_cave_arch_wide"
+                || m == "mv_rock_sandstone_arch"
+                || m == "eg_cave_sanctuary_arch")
                 return BiomeColliderKind.OpenArchJambs;
 
             if (isFoliage) return BiomeColliderKind.None;
@@ -2484,7 +2947,32 @@ namespace PlanetDiscover.Presentation.Environment
                 || m == "drive_prop_08"
                 || m == "drive_prop_09"
                 || m == "drive_prop_15"
-                || m == "drive_prop_16")
+                || m == "drive_prop_16"
+                || m.StartsWith("kd_canyon_cliff_", StringComparison.Ordinal)
+                || m.StartsWith("kd_layered_rock_", StringComparison.Ordinal)
+                || m.StartsWith("kd_boulder_", StringComparison.Ordinal)
+                || m.StartsWith("cav_wall_", StringComparison.Ordinal)
+                || m.StartsWith("int_", StringComparison.Ordinal)
+                || m == "kd_basalt_column_wall"
+                || m == "kd_cliff_mountainside"
+                || m == "kd_rock_spire_mesa"
+                || m == "kd_mountain_cave_entrance"
+                || m == "cav_pillar_stalactite_col"
+                || m == "cav_mine_cart_derailed"
+                || m == "cav_bone_fossil_shrine"
+                || m == "kd_colony_ship_wreck"
+                || m == "kd_crashed_scout_pod"
+                || m == "clt_explorer_camp_tent"
+                || m == "clt_supply_barrels_crates"
+                || m == "clt_wooden_supply_wagon"
+                || m == "clt_battlefield_weapon_rack"
+                || m == "clt_stone_well_cistern"
+                || m == "kd_stone_fire_pit"
+                || m == "kd_tree_stump"
+                || m == "kd_obelisk_xulazar"
+                || m == "eg_rock_celestial_monolith"
+                || m == "kd_sanctuary_braziers"
+                || m == "clt_mystic_amphora_candles")
                 return BiomeColliderKind.SolidBox;
 
             return BiomeColliderKind.None;
@@ -2644,17 +3132,17 @@ namespace PlanetDiscover.Presentation.Environment
             float minXZ = Mathf.Min(wb.size.x, wb.size.z);
             float radius;
             float height;
-            if (m == "drive_prop_02")
+            if (m == "drive_prop_02" || m == "clt_iron_lantern_post" || m == "clt_waystone_signpost")
             {
                 radius = 0.22f;
                 height = Mathf.Max(wb.size.y, 1.8f);
             }
-            else if (m == "drive_prop_01")
+            else if (m == "drive_prop_01" || m == "cav_timber_mine_brace")
             {
                 radius = Mathf.Clamp(minXZ * 0.22f, 0.35f, 0.68f);
                 height = Mathf.Max(wb.size.y * 0.65f, 1.6f);
             }
-            else if (m == "drive_prop_13")
+            else if (m == "drive_prop_13" || m == "kd_mushroom_cluster")
             {
                 radius = Mathf.Clamp(minXZ * 0.14f, 0.22f, 0.62f);
                 height = Mathf.Max(wb.size.y * 0.55f, 1.4f);
