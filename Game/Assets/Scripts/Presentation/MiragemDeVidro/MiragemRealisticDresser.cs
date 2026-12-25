@@ -144,7 +144,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 SpawnPolar(host, archSpec, cx, cz, 128f, 220f, groundY, faceCenter: true, targetHeight: 20.0f, embed: 1.6f);
             }
 
-            PlanetaryDriveAssetSpec[] pierFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> pierFlora = MiragemPhase5DriveAssetCatalog.GetMany(
                 "mv_flower_quartz_sun",
                 "mv_grass_crystal_dune");
             ScatterAnnulusCleared(host, pierFlora, cx, cz, 66f, 89f, 22, 50101, deckY, keepClear, 0.75f, 1.25f, 0.05f);
@@ -196,7 +196,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 SpawnCleared(host, palmSpec, cx + 88f, cz - 58f, deckY, 145f, 10.2f, 0.14f);
             }
 
-            PlanetaryDriveAssetSpec[] duneFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> duneFlora = MiragemPhase5DriveAssetCatalog.GetMany(
                 "mv_grass_crystal_dune",
                 "mv_flower_quartz_sun");
             ScatterAnnulusCleared(host, duneFlora, cx, cz, 78f, 138f, 28, 50201, groundY, keepClear, 0.8f, 1.35f, 0.06f);
@@ -252,7 +252,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     SpawnPolar(host, flowerSpec, cx, cz, 62f, angles[i], deckY, faceCenter: false, targetHeight: 1.5f, embed: 0.04f, yawOffset: i * 45f);
             }
 
-            PlanetaryDriveAssetSpec[] oasisFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> oasisFlora = MiragemPhase5DriveAssetCatalog.GetMany(
                 "mv_flower_quartz_sun",
                 "mv_grass_crystal_dune");
             ScatterAnnulusCleared(host, oasisFlora, cx, cz, 56f, 84f, 26, 50301, deckY, keepClear, 0.78f, 1.3f, 0.04f);
@@ -298,7 +298,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 SpawnPolar(host, cascadeSpec, cx, cz, 114f, 180f, groundY, faceCenter: true, targetHeight: 15.0f, embed: 0.9f);
             }
 
-            PlanetaryDriveAssetSpec[] cloisterFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> cloisterFlora = MiragemPhase5DriveAssetCatalog.GetMany(
                 "mv_flower_quartz_sun",
                 "mv_grass_crystal_dune");
             ScatterAnnulusCleared(host, cloisterFlora, cx, cz, 68f, 98f, 24, 50401, deckY, keepClear, 0.75f, 1.25f, 0.04f);
@@ -349,7 +349,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 SpawnCleared(host, duneArch, cx + 122f, cz + 76f, groundY, -40f, 12.5f, 1.0f);
             }
 
-            PlanetaryDriveAssetSpec[] boardFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> boardFlora = MiragemPhase5DriveAssetCatalog.GetMany(
                 "mv_crystal_turquoise_geode",
                 "mv_grass_crystal_dune");
             ScatterAnnulusCleared(host, boardFlora, cx, cz, 78f, 124f, 20, 50501, groundY, keepClear, 0.78f, 1.25f, 0.12f);
@@ -413,7 +413,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 SpawnCleared(host, quiverSpec, cx + 132f, cz - 36f, groundY, -85f, 7.4f, 0.25f);
             }
 
-            PlanetaryDriveAssetSpec[] quartzFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> quartzFlora = MiragemPhase5DriveAssetCatalog.GetMany(
                 "mv_grass_crystal_dune",
                 "mv_flower_quartz_sun");
             ScatterAnnulusCleared(host, quartzFlora, cx, cz, 86f, 134f, 22, 50601, groundY, keepClear, 0.8f, 1.3f, 0.06f);
@@ -458,7 +458,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 SpawnCleared(host, iriSpec, cx - 14f, cz - 68f, groundY, 70f, 8.2f, 0.4f);
             }
 
-            PlanetaryDriveAssetSpec[] anteFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> anteFlora = MiragemPhase5DriveAssetCatalog.GetMany(
                 "mv_crystal_turquoise_geode",
                 "mv_flower_quartz_sun");
             ScatterAnnulusCleared(host, anteFlora, cx, cz, 32f, 48f, 12, 50701, deckY, keepClear, 0.72f, 1.15f, 0.08f);
@@ -513,7 +513,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 SpawnPolar(host, cascadeSpec, cx, cz, 94f, 346f, groundY, faceCenter: true, targetHeight: 16.5f, embed: 0.9f);
             }
 
-            PlanetaryDriveAssetSpec[] rimSpecs = MiragemPhase5DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> rimSpecs = MiragemPhase5DriveAssetCatalog.GetMany(
                 "mv_crystal_turquoise_geode",
                 "mv_grass_crystal_dune");
             ScatterAnnulusCleared(host, rimSpecs, cx, cz, 94f, 128f, 20, 50801, groundY, keepClear, 0.95f, 1.55f, 0.25f);
@@ -530,12 +530,12 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             Transform host = EnsureSubGroup(root, "Vista_OuterMirrorDesertRing");
             if (host == null) return;
 
-            PlanetaryDriveAssetSpec[] monumentalRing = MiragemPhase5DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> monumentalRing = MiragemPhase5DriveAssetCatalog.GetMany(
                 "mv_rock_sandstone_arch",
                 "mv_custom_liquefied_glass_dune_arch",
                 "mv_custom_whispering_quartz_cluster",
                 "mv_iridescent_crystal");
-            if (monumentalRing != null && monumentalRing.Length > 0)
+            if (monumentalRing != null && monumentalRing.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
                     host,
@@ -554,11 +554,11 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     maxTiltDeg: 3f);
             }
 
-            PlanetaryDriveAssetSpec[] outerFloraRing = MiragemPhase5DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> outerFloraRing = MiragemPhase5DriveAssetCatalog.GetMany(
                 "mv_quiver_tree",
                 "mv_crystal_turquoise_geode",
                 "mv_grass_crystal_dune");
-            if (outerFloraRing != null && outerFloraRing.Length > 0)
+            if (outerFloraRing != null && outerFloraRing.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
                     host,

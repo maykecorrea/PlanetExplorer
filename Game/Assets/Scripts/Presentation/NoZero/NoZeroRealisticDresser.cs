@@ -139,10 +139,10 @@ namespace PlanetDiscover.Presentation.NoZero
                     SpawnPolar(host, treeSpec, 440f, outerAngles[i], deckY, faceCenter: false, targetHeight: 7.0f + (i % 2) * 1.6f, embed: 0.14f, yawOffset: i * 97f + 20f);
             }
 
-            PlanetaryDriveAssetSpec[] floraSpecs = NoZeroPhase4DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> floraSpecs = NoZeroPhase4DriveAssetCatalog.GetMany(
                 "nz_flower_prism_bloom",
                 "nz_grass_fiber_blades");
-            if (floraSpecs != null && floraSpecs.Length > 0)
+            if (floraSpecs != null && floraSpecs.Count > 0)
             {
                 ScatterArc(host, floraSpecs, 390f, 398f, -72f, -18f, 18, 40101, deckY, keepClear, 0.85f, 1.35f, 0.05f);
                 ScatterArc(host, floraSpecs, 435f, 443f, -72f, -18f, 20, 40102, deckY, keepClear, 0.85f, 1.40f, 0.05f);
@@ -390,10 +390,10 @@ namespace PlanetDiscover.Presentation.NoZero
             Transform host = EnsureSubGroup(root, "Abyss_ScenicRing");
             if (host == null) return;
 
-            PlanetaryDriveAssetSpec[] abyssSpires = NoZeroPhase4DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> abyssSpires = NoZeroPhase4DriveAssetCatalog.GetMany(
                 "nz_crystal_chrono_spire",
                 "nz_cave_obsidian_vault");
-            if (abyssSpires != null && abyssSpires.Length > 0)
+            if (abyssSpires != null && abyssSpires.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
                     host,
@@ -412,10 +412,10 @@ namespace PlanetDiscover.Presentation.NoZero
                     maxTiltDeg: 4f);
             }
 
-            PlanetaryDriveAssetSpec[] outerRimSpires = NoZeroPhase4DriveAssetCatalog.GetMany(
+            IReadOnlyList<PlanetaryDriveAssetSpec> outerRimSpires = NoZeroPhase4DriveAssetCatalog.GetMany(
                 "nz_crystal_chrono_spire",
                 "nz_tree_circuit_bonsai");
-            if (outerRimSpires != null && outerRimSpires.Length > 0)
+            if (outerRimSpires != null && outerRimSpires.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
                     host,
