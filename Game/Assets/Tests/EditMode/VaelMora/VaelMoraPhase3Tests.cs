@@ -166,12 +166,12 @@ namespace PlanetDiscover.Tests.VaelMora
         [Test]
         public void Layout_RiverIsAcid_BridgesAndIslandAreNot_ChasmOnlyCrossedByRoots()
         {
-            Assert.IsTrue(VaelMoraLayout.IsAcidWater(new VmVec2(250f, 280f)) == false, "ponte norte");
-            Assert.IsTrue(VaelMoraLayout.IsAcidWater(new VmVec2(270f, 270f)), "lago central");
+            Assert.IsTrue(VaelMoraLayout.IsAcidWater(new VmVec2(500f, 540f)) == false, "ponte norte");
+            Assert.IsTrue(VaelMoraLayout.IsAcidWater(new VmVec2(540f, 540f)), "lago central");
             Assert.IsFalse(VaelMoraLayout.IsAcidWater(VaelMoraLayout.Center), "ilha do portão");
             Assert.IsTrue(VaelMoraLayout.IsAcidWater(VaelMoraLayout.AbyssDivePoint), "ponto de mergulho fica na lagoa");
-            Assert.IsTrue(VaelMoraLayout.IsChasm(new VmVec2(100f, 150f)));
-            Assert.IsFalse(VaelMoraLayout.IsChasm(new VmVec2(100f, 258f)), "ponte de raízes");
+            Assert.IsTrue(VaelMoraLayout.IsChasm(new VmVec2(200f, 300f)));
+            Assert.IsFalse(VaelMoraLayout.IsChasm(new VmVec2(200f, 516f)), "ponte de raízes");
             Assert.IsFalse(VaelMoraLayout.IsAcidWater(new VmVec2(VaelMoraLayout.PlayerSpawn.X, VaelMoraLayout.PlayerSpawn.Z)));
         }
 

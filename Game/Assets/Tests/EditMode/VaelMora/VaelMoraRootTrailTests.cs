@@ -9,7 +9,7 @@ namespace PlanetDiscover.Tests.VaelMora
 {
     /// <summary>
     /// Trilha Elevada de Raízes: caminho elevado de verdade — herói anda por cima (rampas ↔ tabuleiro), cruza o corredor
-    /// z≈255 pelo chão no vão, e nunca atravessa raízes (colisores do dresser + malha visual do Mayke).
+    /// z≈508 pelo chão no vão, e nunca atravessa raízes (colisores do dresser + malha visual do Mayke).
     /// </summary>
     public class VaelMoraRootTrailTests
     {
@@ -39,7 +39,7 @@ namespace PlanetDiscover.Tests.VaelMora
         private void Build(bool gameplay)
         {
             var ground = new GameObject("TestGround"); _made.Add(ground);
-            var gb = ground.AddComponent<BoxCollider>(); gb.center = new Vector3(160f, -0.5f, 255f); gb.size = new Vector3(400f, 1f, 400f);
+            var gb = ground.AddComponent<BoxCollider>(); gb.center = new Vector3(316f, -0.5f, 508f); gb.size = new Vector3(400f, 1f, 400f);
             foreach (var pl in TrailPieces())
             {
                 var pf = Resources.Load<GameObject>("Models/VaelMora/Map/" + pl.Piece);
@@ -122,8 +122,8 @@ namespace PlanetDiscover.Tests.VaelMora
         public void Hero_CorridorCrossesTrailOnGround_NothingInTheWay()
         {
             Build(true);
-            var feet = new Vector3(122f, 0f, VaelMoraMapPlan.RootTrailCorridorZ);
-            while (feet.x < 196f)
+            var feet = new Vector3(260f, 0f, VaelMoraMapPlan.RootTrailCorridorZ);
+            while (feet.x < 372f)
             {
                 Assert.IsTrue(Move(ref feet, Vector3.right * Step), $"corredor bloqueado em x={feet.x:F2}");
                 Assert.Less(feet.y, 0.3f, $"corredor subiu em x={feet.x:F2}");
@@ -160,7 +160,7 @@ namespace PlanetDiscover.Tests.VaelMora
         {
             Build(false);
             // corredor: a cápsula do herói não encosta na malha das raízes em nenhum ponto
-            for (float x = 122f; x < 196f; x += Step)
+            for (float x = 260f; x < 372f; x += Step)
                 Assert.IsFalse(Blocked(new Vector3(x, 0f, VaelMoraMapPlan.RootTrailCorridorZ)), $"malha das raízes no corredor em x={x:F1}");
             // em cima: superfície visual (centro da trilha) acompanha a altura de caminhada dos colisores
             var vis = new List<(float s, float y)>();

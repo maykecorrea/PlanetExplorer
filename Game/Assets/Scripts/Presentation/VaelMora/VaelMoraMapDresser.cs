@@ -75,6 +75,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             DressGround(gt);
             DressAtmosphere();
             BuildGroundFoliageAndTimberWalkways();
+            BuildDriveEnvironmentKitSurfaceDressing();
             BuildAnchors();
         }
 
@@ -142,6 +143,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             ("margem", new Color(0.40f, 0.38f, 0.34f)), ("bosque", new Color(0.20f, 0.30f, 0.29f)), ("clareira", new Color(0.20f, 0.30f, 0.20f)),
             ("clareira_acesso", new Color(0.22f, 0.30f, 0.25f)), ("ruinas", new Color(0.42f, 0.40f, 0.37f)), ("templo", new Color(0.48f, 0.46f, 0.43f)),
             ("covil", new Color(0.25f, 0.24f, 0.28f)), ("abismo", new Color(0.20f, 0.29f, 0.27f)), ("portao", new Color(0.38f, 0.39f, 0.37f)),
+            ("atol", new Color(0.28f, 0.42f, 0.46f)), ("fiorde", new Color(0.32f, 0.36f, 0.42f)), ("delta", new Color(0.20f, 0.34f, 0.26f)),
         };
         public static Color GroundTint(float x, float z, Color old, bool wetDarken = true)
         {

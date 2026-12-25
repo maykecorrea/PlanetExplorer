@@ -48,7 +48,7 @@ namespace PlanetDiscover.Tests.VaelMora
             Assert.IsTrue(VaelMoraMobObstacles.Clearance(onTrail) < 0f, "trilha de raízes deve ser obstáculo");
             float tz = (VaelMoraMobObstacles.CorridorZ - trail.A.Z) / (trail.B.Z - trail.A.Z);
             var crossing = new VmVec2(trail.A.X + (trail.B.X - trail.A.X) * tz, VaelMoraMobObstacles.CorridorZ);
-            Assert.IsTrue(VaelMoraMobObstacles.Clearance(crossing) > 1f, "corredor z≈255 deve atravessar a trilha");
+            Assert.IsTrue(VaelMoraMobObstacles.Clearance(crossing) > 1f, "corredor z≈508 deve atravessar a trilha");
             int boxes = 0;
             foreach (var pl in VaelMoraMapPlan.Placements)
             {
@@ -82,7 +82,7 @@ namespace PlanetDiscover.Tests.VaelMora
         public void Chase_AcrossRootTrail_PathsAroundWithoutClipping()
         {
             // a reta de um lado ao outro da trilha atravessa as raízes; o mob tem que contornar (pelo corredor ou pela ponta)
-            var start = new VmVec2(141f, 238f); var goal = new VmVec2(162f, 233f);
+            var start = new VmVec2(315f, 482f); var goal = new VmVec2(297f, 490f);
             float body = VaelMoraMobPlacement.BodyRadius(VaelMoraMobKind.GuardiaoCristalBosque);
             System.Func<VmVec2, bool> blocked = p => VaelMoraMobObstacles.Blocked(p, body);
             Assert.IsFalse(blocked(start), "início livre"); Assert.IsFalse(blocked(goal), "alvo livre");

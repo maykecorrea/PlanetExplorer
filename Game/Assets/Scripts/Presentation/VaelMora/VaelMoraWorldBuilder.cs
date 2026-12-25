@@ -11,7 +11,7 @@ namespace PlanetDiscover.Presentation.VaelMora
     /// </summary>
     public static class VaelMoraWorldBuilder
     {
-        public const float GroundCell = 4f;
+        public const float GroundCell = 2.5f;
         public const float ChannelFloorY = -1.6f;
         public const float AcidSurfaceY = -0.7f;
         public const float RavineY = -40f;
@@ -84,49 +84,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private static float GroundHeight(float x, float z)
         {
-            var p = new VmVec2(x, z);
-            if (VaelMoraLayout.ClearingChasm.Contains(p)) return RavineY;
-            if (VmVec2.Distance(p, VaelMoraLayout.Center) <= VaelMoraLayout.GateIslandRadius + 2f) return 0.15f; // ilha central plana abaixo da plataforma (+0,30 m): evita herói flutuando 40 cm sobre picos de ruído
-            if (VaelMoraLayout.IsAcidWater(p, false) && !VaelMoraLayout.IsOnBridge(p, false)) return ChannelFloorY;
-            float n = Mathf.PerlinNoise(x * 0.02f, z * 0.02f) * 1.4f + Mathf.PerlinNoise(x * 0.08f, z * 0.08f) * 0.35f;
-            float h = n * 0.6f;
-            // Horizonte aberto AAA (sem paredões fechando a visão!): margens descem suavemente até o vale/lago distante (-1,15 m)
-            float edge = Mathf.Min(Mathf.Min(x, VaelMoraLayout.Size - x), Mathf.Min(z, VaelMoraLayout.Size - z));
-            if (edge < 32f)
-            {
-                float tEdge = Mathf.Clamp01(edge / 32f);
-                tEdge = tEdge * tEdge * (3f - 2f * tEdge);
-                h = Mathf.Lerp(-1.15f, h, tEdge);
-            }
-            // Clareira Ancestral (arena plana de r = 19 m + transição suave até 27 m para Arena_Circle e árvore não flutuarem nas bordas)
-            float dTree = VmVec2.Distance(p, VaelMoraLayout.GiantTreeArena);
-            if (dTree < 27f)
-            {
-                float tFlat = Mathf.Clamp01((dTree - 19f) / 8f);
-                tFlat = tFlat * tFlat * (3f - 2f * tFlat);
-                h = Mathf.Lerp(0.38f, h, tFlat);
-            }
-            // Santuário Gigante da Serpente ("Casa Gigantesca" + Trono da Serpente): 100% plano em y = 0,0 m + transição suave de 16 m
-            {
-                var al = VaelMoraLayout.SerpentAltar;
-                var toCliff = VaelMoraLayout.SerpentBodyBase - al;
-                float clen = Mathf.Max(1e-4f, toCliff.Length);
-                float szx = toCliff.X / clen, szz = toCliff.Z / clen;
-                float sxx = szz, sxz = -szx;
-                float rx = x - al.X, rz = z - al.Z;
-                float lx = rx * sxx + rz * sxz;
-                float lz = rx * szx + rz * szz;
-                float ox = Mathf.Max(0f, Mathf.Abs(lx) - 44f);
-                float oz = lz < -38f ? (-38f - lz) : (lz > 98f ? (lz - 98f) : 0f);
-                float dBox = Mathf.Sqrt(ox * ox + oz * oz);
-                if (dBox < 16f)
-                {
-                    float tSerp = Mathf.Clamp01(dBox / 16f);
-                    tSerp = tSerp * tSerp * (3f - 2f * tSerp);
-                    h = Mathf.Lerp(0.0f, h, tSerp);
-                }
-            }
-            return h;
+            return VaelMoraTerrainSculptRules.SampleVaelMoraSurfaceHeight(x, z);
         }
 
         private static void BuildTerrainAndRiver(VaelMoraWorld w)
@@ -2811,6 +2769,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             amb.type = LightType.Directional; amb.transform.rotation = Quaternion.Euler(70f, 20f, 0f); amb.color = new Color(0.55f, 1f, 0.85f); amb.intensity = 0.6f; amb.enabled = false;
             amb.name = "Abyss_KeyLight";
             BuildBossChamber(w, root);
+            VaelMoraAbyssRealisticDresser.EnsureDressed(w);
         }
 
         /// <summary>

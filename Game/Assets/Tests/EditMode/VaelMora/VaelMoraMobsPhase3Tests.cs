@@ -35,7 +35,7 @@ namespace PlanetDiscover.Tests.VaelMora
                     case VaelMoraZone.AbismoSubmerso:
                         Assert.Less(VmVec2.Distance(p.Pos, VaelMoraLayout.AbyssDivePoint), 80f, p.Id + " na rota do Abismo");
                         Assert.Greater(VaelMoraLayout.GetRoute("ponte_sul").Shape.DistanceTo(p.Pos), 30f);
-                        Assert.Greater(new VmCapsule("pier", new VmVec2(332f, 111f), VaelMoraLayout.AbyssDivePoint, 2f).DistanceTo(p.Pos), 8f, p.Id + " deixa o píer livre");
+                        Assert.Greater(new VmCapsule("pier", new VmVec2(VaelMoraLayout.AbyssLagoonCenter.X - 82f, VaelMoraLayout.AbyssLagoonCenter.Z + 28f), VaelMoraLayout.AbyssDivePoint, 2f).DistanceTo(p.Pos), 8f, p.Id + " deixa o píer livre");
                         break;
                     case VaelMoraZone.BosqueDeVidro:
                         Assert.AreEqual(VaelMoraMobKind.GuardiaoCristalBosque, p.Kind);

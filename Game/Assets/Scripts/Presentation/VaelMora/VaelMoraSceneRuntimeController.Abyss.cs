@@ -46,7 +46,10 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void SetupAbyssPresentation()
         {
-            // Volume local do labirinto (Pass 2 + ACES/SplitToning AAA): filtro #C4F7EA, contraste +12, vinheta #031A14 0,32, DoF ~16 m, bloom HDR
+            // Ensure Phase 2 Drive AAA aquatic dressing is applied (strictly idempotent)
+            VaelMoraAbyssRealisticDresser.EnsureDressed(World);
+
+            // Volume local do labirinto (Pass 2 + ACES/SplitToning AAA): clareza esmeralda-turquesa que preserva coral, bronze e relevo esculpido
             var vgo = new GameObject("Abyss_LocalVolume");
             vgo.transform.SetParent(World.LabyrinthRoot, false);
             float w = VaelMoraAbyssLabyrinth.Width * VaelMoraAbyssLabyrinth.CellSize, h = VaelMoraAbyssLabyrinth.Height * VaelMoraAbyssLabyrinth.CellSize;
@@ -56,10 +59,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             _abyssVolume.isGlobal = false; _abyssVolume.blendDistance = 4f; _abyssVolume.priority = 10f;
             var prof = ScriptableObject.CreateInstance<VolumeProfile>();
             var tm = prof.Add<Tonemapping>(true); tm.mode.value = TonemappingMode.ACES;
-            var ca = prof.Add<ColorAdjustments>(true); ca.colorFilter.value = Color.Lerp(Color.white, Hex("C4F7EA"), 0.5f); ca.contrast.value = 7f; ca.saturation.value = 6f;
-            var st = prof.Add<SplitToning>(true); st.shadows.value = EnchantedLookRules.SplitTone(Hex("142442")); st.highlights.value = EnchantedLookRules.SplitTone(Hex("88FFE2")); st.balance.value = -8f;
-            var vg = prof.Add<Vignette>(true); vg.color.value = Hex("031A14"); vg.intensity.value = 0.18f;
-            var dof = prof.Add<DepthOfField>(true); dof.mode.value = DepthOfFieldMode.Bokeh; dof.focusDistance.value = 16f;
+            var ca = prof.Add<ColorAdjustments>(true); ca.colorFilter.value = Color.Lerp(Color.white, Hex("B8F5E8"), 0.36f); ca.contrast.value = 10f; ca.saturation.value = 9f;
+            var st = prof.Add<SplitToning>(true); st.shadows.value = EnchantedLookRules.SplitTone(Hex("0D2636")); st.highlights.value = EnchantedLookRules.SplitTone(Hex("7CFBE0")); st.balance.value = -6f;
+            var vg = prof.Add<Vignette>(true); vg.color.value = Hex("02171A"); vg.intensity.value = 0.20f;
+            var dof = prof.Add<DepthOfField>(true); dof.mode.value = DepthOfFieldMode.Bokeh; dof.focusDistance.value = 18f;
             var bl = prof.Add<Bloom>(true); bl.threshold.value = EnchantedLookRules.BloomThresholdMin; bl.intensity.value = EnchantedLookRules.BloomIntensityMax * GameSettingsManager.BloomIntensityScale; bl.scatter.value = EnchantedLookRules.CaveBloomScatter;
             _abyssVolume.sharedProfile = prof;
             var camData = _cam.GetUniversalAdditionalCameraData();
@@ -77,12 +80,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             // Cáusticas: Decal Renderer Feature mexeria no renderer compartilhado por outras cenas → light cookie (2 camadas voronoi)
             _caustA = CausticLight("Abyss_Caustics_A", 1, 14f, 1.8f);
             _caustB = CausticLight("Abyss_Caustics_B", 2, 9f, 1.2f);
-            // Leitura no nível do chão (rodada 2): contraluz (rim) vindo do fundo, luz suave que segue o herói
+            // Leitura no nível do chão (diorama aquático): contraluz (rim) vindo do fundo, bounce suave bioluminescente e luz que segue o herói
             var rimGo = new GameObject("Abyss_RimLight"); rimGo.transform.SetParent(World.LabyrinthRoot, false);
-            rimGo.transform.rotation = Quaternion.Euler(18f, 180f, 0f); // do fundo (+Z) para a câmera: contorna silhuetas
-            _abyssRim = rimGo.AddComponent<Light>(); _abyssRim.type = LightType.Directional; _abyssRim.color = Hex("9FFFE6"); _abyssRim.intensity = 1.5f; _abyssRim.shadows = LightShadows.None; _abyssRim.enabled = false;
+            rimGo.transform.rotation = Quaternion.Euler(22f, 175f, 0f); // do fundo (+Z) para a câmera: contorna silhuetas e relevos do templo
+            _abyssRim = rimGo.AddComponent<Light>(); _abyssRim.type = LightType.Directional; _abyssRim.color = Hex("88FFE4"); _abyssRim.intensity = 1.65f; _abyssRim.shadows = LightShadows.None; _abyssRim.enabled = false;
+            var bounceGo = new GameObject("Abyss_BounceFill"); bounceGo.transform.SetParent(World.LabyrinthRoot, false);
+            bounceGo.transform.rotation = Quaternion.Euler(35f, -24f, 0f); // fill frontal suave para esculpir cantos e bronzes sem achatar
+            _abyssBounce = bounceGo.AddComponent<Light>(); _abyssBounce.type = LightType.Directional; _abyssBounce.color = Hex("6AD4C6"); _abyssBounce.intensity = 0.52f; _abyssBounce.shadows = LightShadows.None; _abyssBounce.enabled = false;
             var hlGo = new GameObject("Abyss_HeroLight"); hlGo.transform.SetParent(World.LabyrinthRoot, false);
-            _abyssHeroLight = hlGo.AddComponent<Light>(); _abyssHeroLight.type = LightType.Point; _abyssHeroLight.range = 13f; _abyssHeroLight.intensity = 3.2f; _abyssHeroLight.color = Hex("BFFFF0"); _abyssHeroLight.shadows = LightShadows.None; _abyssHeroLight.enabled = false;
+            _abyssHeroLight = hlGo.AddComponent<Light>(); _abyssHeroLight.type = LightType.Point; _abyssHeroLight.range = 15f; _abyssHeroLight.intensity = 3.4f; _abyssHeroLight.color = Hex("C8FFF2"); _abyssHeroLight.shadows = LightShadows.None; _abyssHeroLight.enabled = false;
 
             // partículas presas à câmera (bolhas/esporos subindo)
             _camParticles = new GameObject("FX_CameraBubblesSpores");
@@ -201,28 +207,47 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
-        private Light _sunLight, _abyssRim, _abyssHeroLight;
+        private Light _sunLight, _abyssRim, _abyssBounce, _abyssHeroLight;
 
         /// <summary>
-        /// Iluminação do labirinto (legível no nível do chão): sol quase apagado, ambiente escuro (queda forte para o fundo),
-        /// névoa mais curta e escura, cáusticas mais fortes, luz-chave de cima suave, contraluz do fundo e luz que segue o herói.
+        /// Iluminação do labirinto (diorama aquático AAA): sol quase apagado, névoa esmeralda-turquesa límpida,
+        /// ambiente de profundidade em três tons, cáusticas nítidas, luz-chave suave, contraluz do fundo, bounce frontal e luzes bioluminescentes.
         /// </summary>
         private void SetAbyssLighting(bool on)
         {
-            if (_caustA != null) { _caustA.enabled = on; _caustA.intensity = on ? 2.6f : 1.8f; }
-            if (_caustB != null) { _caustB.enabled = on; _caustB.intensity = on ? 1.7f : 1.2f; }
+            if (_caustA != null) { _caustA.enabled = on; _caustA.intensity = on ? 2.8f : 1.8f; }
+            if (_caustB != null) { _caustB.enabled = on; _caustB.intensity = on ? 1.85f : 1.2f; }
             var kl = World != null && World.LabyrinthRoot != null ? World.LabyrinthRoot.Find("Abyss_KeyLight") : null;
-            if (kl != null) { var l = kl.GetComponent<Light>(); if (l != null) { l.enabled = on; l.intensity = 0.45f; } }
+            if (kl != null)
+            {
+                var l = kl.GetComponent<Light>();
+                if (l != null)
+                {
+                    l.enabled = on;
+                    l.color = new Color(0.60f, 0.96f, 0.90f);
+                    l.intensity = 0.92f;
+                }
+            }
             if (_abyssRim != null) _abyssRim.enabled = on;
+            if (_abyssBounce != null) _abyssBounce.enabled = on;
             if (_abyssHeroLight != null) _abyssHeroLight.enabled = on;
-            if (_sunLight != null) _sunLight.intensity = on ? 0.12f : 1.25f;
+            if (World != null && World.LabyrinthRoot != null)
+            {
+                var pulses = World.LabyrinthRoot.GetComponentsInChildren<AbyssBiolumPulse>(true);
+                for (int i = 0; i < pulses.Length; i++)
+                {
+                    if (pulses[i] != null && pulses[i].TargetLight != null)
+                        pulses[i].TargetLight.enabled = on;
+                }
+            }
+            if (_sunLight != null) _sunLight.intensity = on ? 0.14f : 1.25f;
             RenderSettings.fog = true;
             if (on)
             {
-                RenderSettings.ambientSkyColor = new Color(0.10f, 0.22f, 0.20f);
-                RenderSettings.ambientEquatorColor = new Color(0.05f, 0.12f, 0.11f);
-                RenderSettings.ambientGroundColor = new Color(0.02f, 0.04f, 0.04f);
-                RenderSettings.fogColor = Hex("07261F"); RenderSettings.fogStartDistance = 10f; RenderSettings.fogEndDistance = 95f;
+                RenderSettings.ambientSkyColor = new Color(0.14f, 0.30f, 0.32f);
+                RenderSettings.ambientEquatorColor = new Color(0.07f, 0.16f, 0.18f);
+                RenderSettings.ambientGroundColor = new Color(0.03f, 0.06f, 0.08f);
+                RenderSettings.fogColor = Hex("082E32"); RenderSettings.fogStartDistance = 16f; RenderSettings.fogEndDistance = 115f;
             }
             else
             {

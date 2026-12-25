@@ -28,20 +28,20 @@ namespace PlanetDiscover.Core.VaelMora
 
         public static readonly VmMobPlacement[] Surface =
         {
-            // Ruínas externas (anel 35–50 m do centro das ruínas, longe do pedestal, da elite e da Passagem Partida)
-            P(VaelMoraMobKind.SlimeRapido, "slime_rapido_ruinas_1", VaelMoraZone.RuinasAfundadas, 318f, 232f, 326f, 218f, 312f, 222f),
-            P(VaelMoraMobKind.SlimeRapido, "slime_rapido_ruinas_2", VaelMoraZone.RuinasAfundadas, 330f, 276f, 328f, 267f),
-            P(VaelMoraMobKind.SlimeAtirador, "slime_atirador_ruinas_1", VaelMoraZone.RuinasAfundadas, 338f, 212f),
-            P(VaelMoraMobKind.SlimeAtirador, "slime_atirador_ruinas_2", VaelMoraZone.RuinasAfundadas, 390f, 232f),
-            P(VaelMoraMobKind.SlimeBruto, "slime_bruto_ruinas", VaelMoraZone.RuinasAfundadas, 394f, 252f, 398f, 238f),
-            // Rota do Abismo (margem seca ao sul do braço SE, antes do píer de mergulho; o píer fica livre)
-            P(VaelMoraMobKind.SlimeRapido, "slime_rapido_abismo", VaelMoraZone.AbismoSubmerso, 330f, 92f, 342f, 100f),
-            P(VaelMoraMobKind.SlimeAtirador, "slime_atirador_abismo", VaelMoraZone.AbismoSubmerso, 304f, 100f),
-            P(VaelMoraMobKind.SlimeBruto, "slime_bruto_abismo", VaelMoraZone.AbismoSubmerso, 316f, 124f, 306f, 116f),
-            // Bosque de Vidro: Guardiões errantes nas clareiras (folga ≥ 6 m de troncos e da trilha): oeste do corredor, sudoeste e sudeste
-            P(VaelMoraMobKind.GuardiaoCristalBosque, "guardiao_bosque_1", VaelMoraZone.BosqueDeVidro, 120f, 255f, 132f, 252f, 124f, 259f),
-            P(VaelMoraMobKind.GuardiaoCristalBosque, "guardiao_bosque_2", VaelMoraZone.BosqueDeVidro, 130f, 220f, 128f, 212f, 135f, 224f),
-            P(VaelMoraMobKind.GuardiaoCristalBosque, "guardiao_bosque_3", VaelMoraZone.BosqueDeVidro, 168f, 238f, 171f, 233f, 169f, 246f),
+            // Ruínas externas (anel 30–50 m do centro das ruínas 704,504, longe do pedestal, da elite e da Passagem Partida)
+            P(VaelMoraMobKind.SlimeRapido, "slime_rapido_ruinas_1", VaelMoraZone.RuinasAfundadas, 738f, 504f, 744f, 500f),
+            P(VaelMoraMobKind.SlimeRapido, "slime_rapido_ruinas_2", VaelMoraZone.RuinasAfundadas, 747f, 520f, 753f, 516f),
+            P(VaelMoraMobKind.SlimeAtirador, "slime_atirador_ruinas_1", VaelMoraZone.RuinasAfundadas, 730f, 526f),
+            P(VaelMoraMobKind.SlimeAtirador, "slime_atirador_ruinas_2", VaelMoraZone.RuinasAfundadas, 727f, 544f),
+            P(VaelMoraMobKind.SlimeBruto, "slime_bruto_ruinas", VaelMoraZone.RuinasAfundadas, 710f, 537f, 716f, 533f),
+            // Rota do Abismo (margem seca ao nordeste da lagoa, < 80 m de AbyssDivePoint 756,252; píer livre)
+            P(VaelMoraMobKind.SlimeRapido, "slime_rapido_abismo", VaelMoraZone.AbismoSubmerso, 810f, 283f, 816f, 279f),
+            P(VaelMoraMobKind.SlimeAtirador, "slime_atirador_abismo", VaelMoraZone.AbismoSubmerso, 786f, 282f),
+            P(VaelMoraMobKind.SlimeBruto, "slime_bruto_abismo", VaelMoraZone.AbismoSubmerso, 800f, 296f, 806f, 292f),
+            // Bosque de Vidro: Guardiões errantes nas clareiras (folga >= 4 m de obstáculos e troncos)
+            P(VaelMoraMobKind.GuardiaoCristalBosque, "guardiao_bosque_1", VaelMoraZone.BosqueDeVidro, 328f, 504f, 334f, 501f, 330f, 509f),
+            P(VaelMoraMobKind.GuardiaoCristalBosque, "guardiao_bosque_2", VaelMoraZone.BosqueDeVidro, 344f, 504f, 350f, 501f, 346f, 509f),
+            P(VaelMoraMobKind.GuardiaoCristalBosque, "guardiao_bosque_3", VaelMoraZone.BosqueDeVidro, 360f, 504f, 366f, 501f, 362f, 509f),
         };
 
         /// <summary>Caminho final (Portão de Luz e as 4 pontes) ou Covil da Serpente (zona, Passagem Partida, atalho leste do Templo).</summary>
@@ -180,24 +180,24 @@ namespace PlanetDiscover.Core.VaelMora
         /// </summary>
         public static readonly VmMobPlacement[] MargemEarlyOutskirts =
         {
-            P(VaelMoraMobKind.SlimeRapido,   "margem_slime_rapido_1",   VaelMoraZone.MargemDosDestrocos, 224f, 68f, 218f, 76f, 228f, 74f),
-            P(VaelMoraMobKind.SlimeRapido,   "margem_slime_rapido_2",   VaelMoraZone.MargemDosDestrocos, 276f, 68f, 282f, 76f, 272f, 75f),
-            P(VaelMoraMobKind.SlimeAtirador, "margem_slime_atirador_1", VaelMoraZone.MargemDosDestrocos, 232f, 88f, 226f, 94f),
-            P(VaelMoraMobKind.SlimeAtirador, "margem_slime_atirador_2", VaelMoraZone.MargemDosDestrocos, 268f, 90f, 274f, 96f),
-            P(VaelMoraMobKind.SlimeRapido,   "margem_slime_rapido_3",   VaelMoraZone.MargemDosDestrocos, 240f, 102f, 234f, 110f),
-            P(VaelMoraMobKind.SlimeRapido,   "margem_slime_rapido_4",   VaelMoraZone.MargemDosDestrocos, 262f, 104f, 268f, 112f),
-            P(VaelMoraMobKind.SlimeBruto,    "margem_slime_bruto_1",    VaelMoraZone.MargemDosDestrocos, 222f, 114f, 230f, 120f),
-            P(VaelMoraMobKind.SlimeBruto,    "margem_slime_bruto_2",    VaelMoraZone.MargemDosDestrocos, 278f, 116f, 270f, 122f),
-            P(VaelMoraMobKind.SlimeAtirador, "margem_slime_atirador_3", VaelMoraZone.MargemDosDestrocos, 250f, 128f, 242f, 134f, 258f, 134f),
+            P(VaelMoraMobKind.SlimeRapido,   "margem_slime_rapido_1",   VaelMoraZone.MargemDosDestrocos, 532f, 116f, 538f, 112f),
+            P(VaelMoraMobKind.SlimeRapido,   "margem_slime_rapido_2",   VaelMoraZone.MargemDosDestrocos, 556f, 116f, 562f, 112f),
+            P(VaelMoraMobKind.SlimeAtirador, "margem_slime_atirador_1", VaelMoraZone.MargemDosDestrocos, 519f, 142f, 525f, 138f),
+            P(VaelMoraMobKind.SlimeAtirador, "margem_slime_atirador_2", VaelMoraZone.MargemDosDestrocos, 533f, 161f, 539f, 157f),
+            P(VaelMoraMobKind.SlimeRapido,   "margem_slime_rapido_3",   VaelMoraZone.MargemDosDestrocos, 515f, 162f, 521f, 158f),
+            P(VaelMoraMobKind.SlimeRapido,   "margem_slime_rapido_4",   VaelMoraZone.MargemDosDestrocos, 500f, 144f, 506f, 140f),
+            P(VaelMoraMobKind.SlimeBruto,    "margem_slime_bruto_1",    VaelMoraZone.MargemDosDestrocos, 500f, 160f, 506f, 156f),
+            P(VaelMoraMobKind.SlimeBruto,    "margem_slime_bruto_2",    VaelMoraZone.MargemDosDestrocos, 488f, 154f, 494f, 150f),
+            P(VaelMoraMobKind.SlimeAtirador, "margem_slime_atirador_3", VaelMoraZone.MargemDosDestrocos, 476f, 148f, 482f, 144f),
         };
 
         public const int SwarmMultiplier = 14;
-        public const int DefaultSwarmExtraCount = 152; // densidade vibrante pelo mapa 500x500 incluindo arredores da chegada
+        public const int DefaultSwarmExtraCount = 152; // densidade vibrante pelo mapa 1000x1000 incluindo arredores da chegada
 
         private static VmMobPlacement[] _swarmCache;
 
         /// <summary>
-        /// Enxame determinístico distribuído pela superfície caminhável de 500×500 m,
+        /// Enxame determinístico distribuído pela superfície caminhável de 1000×1000 m,
         /// respeitando estritamente todas as zonas proibidas (Portão/Pontes/Covil), a base segura imediata da nave,
         /// ácido, ravina, troncos e zonas seguras de spawn/NPC.
         /// </summary>
@@ -211,7 +211,7 @@ namespace PlanetDiscover.Core.VaelMora
             for (int i = 0; i < MargemEarlyOutskirts.Length; i++) placed.Add(MargemEarlyOutskirts[i].Pos);
 
             var rng = new System.Random(30501);
-            var pier = new VmCapsule("pier", new VmVec2(332f, 111f), VaelMoraLayout.AbyssDivePoint, 2f);
+            var pier = new VmCapsule("pier", new VmVec2(VaelMoraLayout.AbyssLagoonCenter.X - 82f, VaelMoraLayout.AbyssLagoonCenter.Z + 28f), VaelMoraLayout.AbyssDivePoint, 2f);
             var southBridge = VaelMoraLayout.GetRoute("ponte_sul")?.Shape;
             const float minSpacing = 10.5f;
 
