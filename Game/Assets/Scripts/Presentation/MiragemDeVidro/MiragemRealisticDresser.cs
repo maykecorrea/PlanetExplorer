@@ -1,0 +1,786 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.MiragemDeVidro;
+using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Environment;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation.MiragemDeVidro
+{
+    /// <summary>
+    /// Strictly idempotent DriveKit environment dresser for <b>Fase 5 - Miragem de Vidro</b>.
+    /// Explicitly populates all 15 assets from <see cref="MiragemPhase5DriveAssetCatalog"/>
+    /// across all 7 habitats, the Boss Arena perimeter outside R=56m, and the outer mirror-desert
+    /// vista ring while keeping all walkable bridges, 8x8 chessboard tiles, spawn, interactables,
+    /// checkpoints, chests, shrines, and enemy patrol radii 100% unobstructed.
+    /// </summary>
+    public static class MiragemRealisticDresser
+    {
+        public const string DressedRootName = "Miragem_DriveKit_Dressed";
+
+        private const float DefaultEmissiveClamp = 1.85f;
+        private const float ArenaClearRadius = MiragemWorldData.ArenaRadius + 2.5f;
+        private const float ChessboardClearHalfExtent = 49.5f;
+
+        private struct KeepClearPoint
+        {
+            public float X;
+            public float Z;
+            public float RadiusSq;
+
+            public KeepClearPoint(float x, float z, float radius)
+            {
+                X = x;
+                Z = z;
+                RadiusSq = radius * radius;
+            }
+        }
+
+        private struct BridgeSegment
+        {
+            public float Ax;
+            public float Az;
+            public float Bx;
+            public float Bz;
+            public float HalfWidth;
+
+            public BridgeSegment(float ax, float az, float bx, float bz, float halfWidth)
+            {
+                Ax = ax;
+                Az = az;
+                Bx = bx;
+                Bz = bz;
+                HalfWidth = halfWidth;
+            }
+        }
+
+        // Exact mirror of MiragemWorldData.SampleWalkableFloorY bridge segments + clearance padding
+        private static readonly BridgeSegment[] s_bridges =
+        {
+            new BridgeSegment(-264f, -340f, -52f, -340f, 30f),  // SW Pier <-> S Dunes
+            new BridgeSegment(-340f, -260f, -330f, -10f, 28f),  // SW Pier <-> W Cloister
+            new BridgeSegment(-276f, -276f, -56f, -56f, 22f),   // SW Pier <-> Center Oasis
+            new BridgeSegment(42f, -262f, 16f, -72f, 21f),      // S Dunes <-> Center Oasis
+            new BridgeSegment(148f, -290f, 294f, -146f, 21f),   // S Dunes <-> E Quartz Needles
+            new BridgeSegment(-238f, 56f, -72f, 18f, 21f),      // W Cloister <-> Center Oasis
+            new BridgeSegment(-278f, 152f, -146f, 290f, 23f),   // W Cloister <-> N Chessboard
+            new BridgeSegment(-16f, 74f, -48f, 252f, 21f),      // Center Oasis <-> N Chessboard
+            new BridgeSegment(76f, -14f, 248f, -44f, 21f),      // Center Oasis <-> E Quartz Needles
+            new BridgeSegment(52f, 52f, 196f, 196f, 24f),       // Center Oasis <-> NE Antechamber
+            new BridgeSegment(44f, 326f, 186f, 240f, 21f),      // N Chessboard <-> NE Antechamber
+            new BridgeSegment(316f, 46f, 240f, 186f, 21f),      // E Quartz Needles <-> NE Antechamber
+            new BridgeSegment(252f, 252f, 290f, 290f, 24f)      // NE Antechamber <-> Boss Arena
+        };
+
+        private static KeepClearPoint[] s_keepClearPoints;
+
+        public static void EnsureDressed(MiragemBuiltWorld world)
+        {
+            if (world == null || world.WorldRoot == null)
+                return;
+
+            Transform root = PlanetaryDriveKitDresserBase.EnsureChildRoot(
+                world.WorldRoot.transform,
+                DressedRootName,
+                out bool alreadyExists);
+
+            if (alreadyExists || root == null)
+                return;
+
+            EnsureKeepClearCache();
+
+            Func<float, float, float> deckY = SampleDeckOrSculptedY;
+            Func<float, float, float> groundY = MiragemTerrainSculptRules.SampleTerrainSculptedY;
+            Func<float, float, bool> keepClear = IsKeepClear;
+
+            DressPierHabitat(root, deckY, groundY, keepClear);
+            DressDunesHabitat(root, deckY, groundY, keepClear);
+            DressOasisHabitat(root, deckY, groundY, keepClear);
+            DressCloisterHabitat(root, deckY, groundY, keepClear);
+            DressChessboardHabitat(root, deckY, groundY, keepClear);
+            DressQuartzNeedlesHabitat(root, deckY, groundY, keepClear);
+            DressAntechamberHabitat(root, deckY, groundY, keepClear);
+            DressArenaPerimeter(root, groundY, keepClear);
+            DressOuterMirrorDesertVistaRing(root, groundY, keepClear);
+        }
+
+        /// <summary>
+        /// Habitat 1: Chain Bridge Pier (-340, -340, R = 94m, Y = 0.0m).
+        /// </summary>
+        private static void DressPierHabitat(
+            Transform root,
+            Func<float, float, float> deckY,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Habitat_Pier");
+            if (host == null) return;
+
+            float cx = MiragemWorldData.PierCenterX;
+            float cz = MiragemWorldData.PierCenterZ;
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_cartographer_table", out PlanetaryDriveAssetSpec tableSpec))
+            {
+                SpawnCleared(host, tableSpec, cx - 44f, cz - 40f, deckY, 45f, 1.35f, 0.04f);
+                SpawnCleared(host, tableSpec, cx + 18f, cz - 62f, deckY, -20f, 1.35f, 0.04f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_tree_glass_palm", out PlanetaryDriveAssetSpec glassPalm))
+            {
+                float[] angles = { 165f, 205f, 240f, 295f };
+                for (int i = 0; i < angles.Length; i++)
+                    SpawnPolar(host, glassPalm, cx, cz, 82f, angles[i], deckY, faceCenter: true, targetHeight: 9.8f + (i % 2) * 1.4f, embed: 0.14f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_palm_pack", out PlanetaryDriveAssetSpec palmSpec))
+            {
+                float[] angles = { 150f, 222f, 265f };
+                for (int i = 0; i < angles.Length; i++)
+                    SpawnPolar(host, palmSpec, cx, cz, 78f, angles[i], deckY, faceCenter: false, targetHeight: 9.2f + (i % 2) * 1.6f, embed: 0.12f, yawOffset: i * 67f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_rock_sandstone_arch", out PlanetaryDriveAssetSpec archSpec))
+            {
+                SpawnPolar(host, archSpec, cx, cz, 128f, 220f, groundY, faceCenter: true, targetHeight: 20.0f, embed: 1.6f);
+            }
+
+            PlanetaryDriveAssetSpec[] pierFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+                "mv_flower_quartz_sun",
+                "mv_grass_crystal_dune");
+            ScatterAnnulusCleared(host, pierFlora, cx, cz, 66f, 89f, 22, 50101, deckY, keepClear, 0.75f, 1.25f, 0.05f);
+        }
+
+        /// <summary>
+        /// Habitat 2: Liquefied Glass Dunes (60, -340, rx = 130m, rz = 92m, Y = 1.2m).
+        /// </summary>
+        private static void DressDunesHabitat(
+            Transform root,
+            Func<float, float, float> deckY,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Habitat_Dunes");
+            if (host == null) return;
+
+            float cx = MiragemWorldData.DunesCenterX;
+            float cz = MiragemWorldData.DunesCenterZ;
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_custom_liquefied_glass_dune_arch", out PlanetaryDriveAssetSpec duneArch))
+            {
+                SpawnCleared(host, duneArch, cx + 10f, cz - 108f, groundY, 12f, 13.5f, 1.1f);
+                SpawnCleared(host, duneArch, cx + 136f, cz - 52f, groundY, -55f, 12.0f, 1.0f);
+                SpawnCleared(host, duneArch, cx - 84f, cz - 98f, groundY, 32f, 11.5f, 1.0f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_quiver_tree", out PlanetaryDriveAssetSpec quiverSpec))
+            {
+                float[,] coords =
+                {
+                    { cx - 110f, cz - 78f }, { cx - 42f, cz - 102f },
+                    { cx + 76f, cz - 96f },  { cx + 128f, cz - 20f },
+                    { cx - 122f, cz + 68f }, { cx + 114f, cz + 72f }
+                };
+                for (int i = 0; i < coords.GetLength(0); i++)
+                    SpawnCleared(host, quiverSpec, coords[i, 0], coords[i, 1], groundY, i * 63f, 7.6f + (i % 3) * 1.1f, 0.25f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_rock_sandstone_arch", out PlanetaryDriveAssetSpec sandArch))
+            {
+                SpawnCleared(host, sandArch, cx - 10f, cz - 134f, groundY, 8f, 22.0f, 1.8f);
+                SpawnCleared(host, sandArch, cx + 162f, cz - 78f, groundY, -48f, 19.5f, 1.6f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_palm_pack", out PlanetaryDriveAssetSpec palmSpec))
+            {
+                SpawnCleared(host, palmSpec, cx - 64f, cz - 62f, deckY, 35f, 9.5f, 0.14f);
+                SpawnCleared(host, palmSpec, cx + 88f, cz - 58f, deckY, 145f, 10.2f, 0.14f);
+            }
+
+            PlanetaryDriveAssetSpec[] duneFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+                "mv_grass_crystal_dune",
+                "mv_flower_quartz_sun");
+            ScatterAnnulusCleared(host, duneFlora, cx, cz, 78f, 138f, 28, 50201, groundY, keepClear, 0.8f, 1.35f, 0.06f);
+        }
+
+        /// <summary>
+        /// Habitat 3: Oasis of Calm Mirrors (0, 0, R = 88m, Y = 2.0m).
+        /// </summary>
+        private static void DressOasisHabitat(
+            Transform root,
+            Func<float, float, float> deckY,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Habitat_Oasis");
+            if (host == null) return;
+
+            float cx = MiragemWorldData.OasisCenterX;
+            float cz = MiragemWorldData.OasisCenterZ;
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_tree_glass_palm", out PlanetaryDriveAssetSpec glassPalm))
+            {
+                float[] angles = { 24f, 68f, 118f, 152f, 206f, 248f, 298f, 336f };
+                for (int i = 0; i < angles.Length; i++)
+                    SpawnPolar(host, glassPalm, cx, cz, 73f, angles[i], deckY, faceCenter: true, targetHeight: 10.2f + (i % 3) * 1.3f, embed: 0.14f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_palm_pack", out PlanetaryDriveAssetSpec palmSpec))
+            {
+                float[] angles = { 10f, 132f, 232f, 318f };
+                for (int i = 0; i < angles.Length; i++)
+                    SpawnPolar(host, palmSpec, cx, cz, 66f, angles[i], deckY, faceCenter: false, targetHeight: 9.8f + (i % 2) * 1.5f, embed: 0.14f, yawOffset: i * 82f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_mirror_oasis_cascade", out PlanetaryDriveAssetSpec cascadeSpec))
+            {
+                float[] angles = { 126f, 146f, 306f, 326f };
+                for (int i = 0; i < angles.Length; i++)
+                    SpawnPolar(host, cascadeSpec, cx, cz, 94f, angles[i], groundY, faceCenter: true, targetHeight: 14.5f, embed: 0.85f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_crystal_turquoise_geode", out PlanetaryDriveAssetSpec geodeSpec))
+            {
+                float[] angles = { 76f, 166f, 256f, 346f };
+                for (int i = 0; i < angles.Length; i++)
+                    SpawnPolar(host, geodeSpec, cx, cz, 79f, angles[i], deckY, faceCenter: true, targetHeight: 4.2f, embed: 0.18f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_flower_quartz_sun", out PlanetaryDriveAssetSpec flowerSpec))
+            {
+                float[] angles = { 32f, 60f, 122f, 148f, 212f, 240f, 302f, 330f };
+                for (int i = 0; i < angles.Length; i++)
+                    SpawnPolar(host, flowerSpec, cx, cz, 62f, angles[i], deckY, faceCenter: false, targetHeight: 1.5f, embed: 0.04f, yawOffset: i * 45f);
+            }
+
+            PlanetaryDriveAssetSpec[] oasisFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+                "mv_flower_quartz_sun",
+                "mv_grass_crystal_dune");
+            ScatterAnnulusCleared(host, oasisFlora, cx, cz, 56f, 84f, 26, 50301, deckY, keepClear, 0.78f, 1.3f, 0.04f);
+        }
+
+        /// <summary>
+        /// Habitat 4: White Cloister of Elien (-330, 80, R = 102m, Y = 1.8m).
+        /// </summary>
+        private static void DressCloisterHabitat(
+            Transform root,
+            Func<float, float, float> deckY,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Habitat_Cloister");
+            if (host == null) return;
+
+            float cx = MiragemWorldData.CloisterCenterX;
+            float cz = MiragemWorldData.CloisterCenterZ;
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_archive_bookshelf", out PlanetaryDriveAssetSpec shelfSpec))
+            {
+                SpawnPolar(host, shelfSpec, cx, cz, 62f, 152f, deckY, faceCenter: true, targetHeight: 3.1f, embed: 0.06f);
+                SpawnPolar(host, shelfSpec, cx, cz, 62f, 170f, deckY, faceCenter: true, targetHeight: 3.1f, embed: 0.06f);
+                SpawnPolar(host, shelfSpec, cx, cz, 62f, 192f, deckY, faceCenter: true, targetHeight: 3.1f, embed: 0.06f);
+                SpawnPolar(host, shelfSpec, cx, cz, 62f, 210f, deckY, faceCenter: true, targetHeight: 3.1f, embed: 0.06f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_cartographer_table", out PlanetaryDriveAssetSpec tableSpec))
+            {
+                SpawnCleared(host, tableSpec, cx - 44f, cz + 46f, deckY, 130f, 1.35f, 0.04f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_tree_glass_palm", out PlanetaryDriveAssetSpec glassPalm))
+            {
+                float[] angles = { 128f, 162f, 200f, 232f };
+                for (int i = 0; i < angles.Length; i++)
+                    SpawnPolar(host, glassPalm, cx, cz, 90f, angles[i], deckY, faceCenter: true, targetHeight: 9.6f, embed: 0.14f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_mirror_oasis_cascade", out PlanetaryDriveAssetSpec cascadeSpec))
+            {
+                SpawnPolar(host, cascadeSpec, cx, cz, 114f, 180f, groundY, faceCenter: true, targetHeight: 15.0f, embed: 0.9f);
+            }
+
+            PlanetaryDriveAssetSpec[] cloisterFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+                "mv_flower_quartz_sun",
+                "mv_grass_crystal_dune");
+            ScatterAnnulusCleared(host, cloisterFlora, cx, cz, 68f, 98f, 24, 50401, deckY, keepClear, 0.75f, 1.25f, 0.04f);
+        }
+
+        /// <summary>
+        /// Habitat 5: Monumental Oracle Chessboard (-60, 340, rx = 122m, rz = 98m, Y = 2.6m).
+        /// Strictly keeps the entire 8x8 black-and-gold tile board clear.
+        /// </summary>
+        private static void DressChessboardHabitat(
+            Transform root,
+            Func<float, float, float> deckY,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Habitat_Chessboard");
+            if (host == null) return;
+
+            float cx = MiragemWorldData.ChessboardCenterX;
+            float cz = MiragemWorldData.ChessboardCenterZ;
+
+            // Oracle dais perched behind the north gallery edge, clear of 8x8 tiles
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_boss_oracle_chess_dais", out PlanetaryDriveAssetSpec daisSpec))
+            {
+                SpawnCleared(host, daisSpec, cx, cz + 72f, deckY, 180f, 5.2f, 0.15f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_archive_bookshelf", out PlanetaryDriveAssetSpec shelfSpec))
+            {
+                SpawnCleared(host, shelfSpec, cx - 76f, cz + 56f, deckY, 115f, 3.2f, 0.06f);
+                SpawnCleared(host, shelfSpec, cx + 76f, cz + 56f, deckY, -115f, 3.2f, 0.06f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_iridescent_crystal", out PlanetaryDriveAssetSpec iriSpec))
+            {
+                float[,] coords =
+                {
+                    { cx - 96f, cz - 54f }, { cx + 96f, cz - 54f },
+                    { cx - 102f, cz + 42f }, { cx + 102f, cz + 42f }
+                };
+                for (int i = 0; i < coords.GetLength(0); i++)
+                    SpawnCleared(host, iriSpec, coords[i, 0], coords[i, 1], deckY, i * 87f, 6.2f + (i % 2) * 1.4f, 0.22f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_custom_liquefied_glass_dune_arch", out PlanetaryDriveAssetSpec duneArch))
+            {
+                SpawnCleared(host, duneArch, cx - 134f, cz + 76f, groundY, 40f, 12.5f, 1.0f);
+                SpawnCleared(host, duneArch, cx + 122f, cz + 76f, groundY, -40f, 12.5f, 1.0f);
+            }
+
+            PlanetaryDriveAssetSpec[] boardFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+                "mv_crystal_turquoise_geode",
+                "mv_grass_crystal_dune");
+            ScatterAnnulusCleared(host, boardFlora, cx, cz, 78f, 124f, 20, 50501, groundY, keepClear, 0.78f, 1.25f, 0.12f);
+        }
+
+        /// <summary>
+        /// Habitat 6: Whispering Quartz Needles (340, -60, rx = 102m, rz = 118m, Y = 2.8m).
+        /// </summary>
+        private static void DressQuartzNeedlesHabitat(
+            Transform root,
+            Func<float, float, float> deckY,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Habitat_QuartzNeedles");
+            if (host == null) return;
+
+            float cx = MiragemWorldData.QuartzNeedlesCenterX;
+            float cz = MiragemWorldData.QuartzNeedlesCenterZ;
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_custom_whispering_quartz_cluster", out PlanetaryDriveAssetSpec quartzHero))
+            {
+                SpawnCleared(host, quartzHero, cx + 76f, cz - 78f, deckY, -45f, 8.2f, 0.28f);
+                SpawnCleared(host, quartzHero, cx + 82f, cz + 56f, deckY, -135f, 7.6f, 0.28f);
+                SpawnCleared(host, quartzHero, cx - 42f, cz - 96f, deckY, 20f, 7.4f, 0.28f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_crystal_turquoise_geode", out PlanetaryDriveAssetSpec geodeSpec))
+            {
+                float[,] coords =
+                {
+                    { cx + 74f, cz - 14f }, { cx + 56f, cz + 88f },
+                    { cx - 68f, cz - 76f }, { cx + 108f, cz - 132f },
+                    { cx + 116f, cz + 18f }
+                };
+                for (int i = 0; i < coords.GetLength(0); i++)
+                {
+                    Func<float, float, float> yFn = i < 3 ? deckY : groundY;
+                    SpawnCleared(host, geodeSpec, coords[i, 0], coords[i, 1], yFn, i * 71f, 4.8f + (i % 2) * 1.4f, 0.20f);
+                }
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_iridescent_crystal", out PlanetaryDriveAssetSpec iriSpec))
+            {
+                float[,] coords =
+                {
+                    { cx + 84f, cz - 46f }, { cx + 72f, cz + 30f },
+                    { cx - 56f, cz + 86f }, { cx + 124f, cz - 98f },
+                    { cx + 126f, cz + 68f }
+                };
+                for (int i = 0; i < coords.GetLength(0); i++)
+                {
+                    Func<float, float, float> yFn = i < 3 ? deckY : groundY;
+                    SpawnCleared(host, iriSpec, coords[i, 0], coords[i, 1], yFn, i * 53f, 6.4f + (i % 3) * 1.2f, 0.22f);
+                }
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_quiver_tree", out PlanetaryDriveAssetSpec quiverSpec))
+            {
+                SpawnCleared(host, quiverSpec, cx + 118f, cz - 156f, groundY, 15f, 8.2f, 0.25f);
+                SpawnCleared(host, quiverSpec, cx + 132f, cz - 36f, groundY, -85f, 7.4f, 0.25f);
+            }
+
+            PlanetaryDriveAssetSpec[] quartzFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+                "mv_grass_crystal_dune",
+                "mv_flower_quartz_sun");
+            ScatterAnnulusCleared(host, quartzFlora, cx, cz, 86f, 134f, 22, 50601, groundY, keepClear, 0.8f, 1.3f, 0.06f);
+        }
+
+        /// <summary>
+        /// Habitat 7: Crypt Antechamber (224, 224, R = 50m, Y = 4.0m).
+        /// </summary>
+        private static void DressAntechamberHabitat(
+            Transform root,
+            Func<float, float, float> deckY,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Habitat_Antechamber");
+            if (host == null) return;
+
+            float cx = MiragemWorldData.AntechamberCenterX;
+            float cz = MiragemWorldData.AntechamberCenterZ;
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_boss_blindspot_mirror_arch", out PlanetaryDriveAssetSpec mirrorArch))
+            {
+                // Flanking monumental mirror arches framing the final walk toward the Blind-Spot Seal
+                SpawnCleared(host, mirrorArch, cx - 34f, cz + 28f, deckY, 135f, 11.5f, 0.22f);
+                SpawnCleared(host, mirrorArch, cx + 28f, cz - 34f, deckY, -45f, 11.5f, 0.22f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_custom_whispering_quartz_cluster", out PlanetaryDriveAssetSpec quartzHero))
+            {
+                SpawnCleared(host, quartzHero, cx - 40f, cz - 6f, deckY, 90f, 6.8f, 0.20f);
+                SpawnCleared(host, quartzHero, cx - 6f, cz - 40f, deckY, 0f, 6.8f, 0.20f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_cartographer_table", out PlanetaryDriveAssetSpec tableSpec))
+            {
+                SpawnCleared(host, tableSpec, cx - 26f, cz + 18f, deckY, 45f, 1.35f, 0.04f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_iridescent_crystal", out PlanetaryDriveAssetSpec iriSpec))
+            {
+                SpawnCleared(host, iriSpec, cx - 68f, cz - 14f, groundY, 20f, 8.2f, 0.4f);
+                SpawnCleared(host, iriSpec, cx - 14f, cz - 68f, groundY, 70f, 8.2f, 0.4f);
+            }
+
+            PlanetaryDriveAssetSpec[] anteFlora = MiragemPhase5DriveAssetCatalog.GetMany(
+                "mv_crystal_turquoise_geode",
+                "mv_flower_quartz_sun");
+            ScatterAnnulusCleared(host, anteFlora, cx, cz, 32f, 48f, 12, 50701, deckY, keepClear, 0.72f, 1.15f, 0.08f);
+        }
+
+        /// <summary>
+        /// Boss Arena perimeter framing strictly OUTSIDE R = 56m (SW approach bridge kept 100% clear).
+        /// </summary>
+        private static void DressArenaPerimeter(
+            Transform root,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Habitat_ArenaPerimeter");
+            if (host == null) return;
+
+            float cx = MiragemWorldData.ArenaCenterX;
+            float cz = MiragemWorldData.ArenaCenterZ;
+
+            // Towering mirror arches rising from the moat collar outside R=56m (avoids SW bridge ~225 deg)
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_boss_blindspot_mirror_arch", out PlanetaryDriveAssetSpec mirrorArch))
+            {
+                float[] archAngles = { 112f, 338f };
+                for (int i = 0; i < archAngles.Length; i++)
+                    SpawnPolar(host, mirrorArch, cx, cz, 64f, archAngles[i], groundY, faceCenter: true, targetHeight: 22.0f, embed: 1.4f);
+            }
+
+            // Grand Oracle Chess Dais framing the distant NE skyline directly behind the Future Crystal altar
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_boss_oracle_chess_dais", out PlanetaryDriveAssetSpec daisSpec))
+            {
+                SpawnPolar(host, daisSpec, cx, cz, 98f, 45f, groundY, faceCenter: true, targetHeight: 11.5f, embed: 0.8f);
+            }
+
+            // Whispering Quartz clusters & iridescent crystals framing the outer solid bank (R = 96..118m)
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_custom_whispering_quartz_cluster", out PlanetaryDriveAssetSpec quartzHero))
+            {
+                float[] angles = { 15f, 75f, 132f, 168f, 282f, 318f };
+                for (int i = 0; i < angles.Length; i++)
+                    SpawnPolar(host, quartzHero, cx, cz, 102f, angles[i], groundY, faceCenter: true, targetHeight: 11.0f + (i % 2) * 2.2f, embed: 0.55f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_iridescent_crystal", out PlanetaryDriveAssetSpec iriSpec))
+            {
+                float[] angles = { 0f, 32f, 60f, 92f, 152f, 300f, 344f };
+                for (int i = 0; i < angles.Length; i++)
+                    SpawnPolar(host, iriSpec, cx, cz, 108f, angles[i], groundY, faceCenter: false, targetHeight: 9.2f + (i % 3) * 1.8f, embed: 0.45f, yawOffset: i * 48f);
+            }
+
+            if (MiragemPhase5DriveAssetCatalog.TryGet("mv_mirror_oasis_cascade", out PlanetaryDriveAssetSpec cascadeSpec))
+            {
+                SpawnPolar(host, cascadeSpec, cx, cz, 94f, 104f, groundY, faceCenter: true, targetHeight: 16.5f, embed: 0.9f);
+                SpawnPolar(host, cascadeSpec, cx, cz, 94f, 346f, groundY, faceCenter: true, targetHeight: 16.5f, embed: 0.9f);
+            }
+
+            PlanetaryDriveAssetSpec[] rimSpecs = MiragemPhase5DriveAssetCatalog.GetMany(
+                "mv_crystal_turquoise_geode",
+                "mv_grass_crystal_dune");
+            ScatterAnnulusCleared(host, rimSpecs, cx, cz, 94f, 128f, 20, 50801, groundY, keepClear, 0.95f, 1.55f, 0.25f);
+        }
+
+        /// <summary>
+        /// Outer mirror-desert vista ring across the 1000m x 1000m horizon so every direction feels alive.
+        /// </summary>
+        private static void DressOuterMirrorDesertVistaRing(
+            Transform root,
+            Func<float, float, float> groundY,
+            Func<float, float, bool> keepClear)
+        {
+            Transform host = EnsureSubGroup(root, "Vista_OuterMirrorDesertRing");
+            if (host == null) return;
+
+            PlanetaryDriveAssetSpec[] monumentalRing = MiragemPhase5DriveAssetCatalog.GetMany(
+                "mv_rock_sandstone_arch",
+                "mv_custom_liquefied_glass_dune_arch",
+                "mv_custom_whispering_quartz_cluster",
+                "mv_iridescent_crystal");
+            if (monumentalRing != null && monumentalRing.Length > 0)
+            {
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host,
+                    monumentalRing,
+                    0f,
+                    0f,
+                    388f,
+                    472f,
+                    22,
+                    50901,
+                    groundY,
+                    keepClear,
+                    heightScaleMin: 1.25f,
+                    heightScaleMax: 1.95f,
+                    embedMeters: 1.1f,
+                    maxTiltDeg: 3f);
+            }
+
+            PlanetaryDriveAssetSpec[] outerFloraRing = MiragemPhase5DriveAssetCatalog.GetMany(
+                "mv_quiver_tree",
+                "mv_crystal_turquoise_geode",
+                "mv_grass_crystal_dune");
+            if (outerFloraRing != null && outerFloraRing.Length > 0)
+            {
+                PlanetaryDriveKitDresserBase.ScatterRing(
+                    host,
+                    outerFloraRing,
+                    0f,
+                    0f,
+                    320f,
+                    456f,
+                    30,
+                    50902,
+                    groundY,
+                    keepClear,
+                    heightScaleMin: 0.95f,
+                    heightScaleMax: 1.45f,
+                    embedMeters: 0.25f,
+                    maxTiltDeg: 5f);
+            }
+        }
+
+        private static Transform EnsureSubGroup(Transform parent, string name)
+        {
+            return PlanetaryDriveKitDresserBase.EnsureChildRoot(parent, name, out _);
+        }
+
+        private static GameObject SpawnCleared(
+            Transform parent,
+            PlanetaryDriveAssetSpec spec,
+            float x,
+            float z,
+            Func<float, float, float> sampleY,
+            float yawDeg,
+            float targetHeight,
+            float embed)
+        {
+            if (IsHardBlocked(x, z))
+                return null;
+
+            return PlanetaryDriveKitDresserBase.SpawnFitted(
+                parent,
+                spec,
+                x,
+                z,
+                sampleY,
+                yawDeg,
+                targetHeight,
+                embedMeters: embed,
+                emissiveClamp: DefaultEmissiveClamp);
+        }
+
+        private static GameObject SpawnPolar(
+            Transform parent,
+            PlanetaryDriveAssetSpec spec,
+            float centerX,
+            float centerZ,
+            float radius,
+            float angleDeg,
+            Func<float, float, float> sampleY,
+            bool faceCenter,
+            float targetHeight,
+            float embed,
+            float yawOffset = 0f)
+        {
+            float rad = angleDeg * Mathf.Deg2Rad;
+            float x = centerX + Mathf.Cos(rad) * radius;
+            float z = centerZ + Mathf.Sin(rad) * radius;
+            if (IsHardBlocked(x, z))
+                return null;
+
+            float yaw = faceCenter
+                ? Mathf.Atan2(centerX - x, centerZ - z) * Mathf.Rad2Deg + yawOffset
+                : angleDeg + yawOffset;
+
+            return PlanetaryDriveKitDresserBase.SpawnFitted(
+                parent,
+                spec,
+                x,
+                z,
+                sampleY,
+                yaw,
+                targetHeight,
+                embedMeters: embed,
+                emissiveClamp: DefaultEmissiveClamp);
+        }
+
+        private static void ScatterAnnulusCleared(
+            Transform parent,
+            IReadOnlyList<PlanetaryDriveAssetSpec> specs,
+            float centerX,
+            float centerZ,
+            float minRadius,
+            float maxRadius,
+            int count,
+            int seed,
+            Func<float, float, float> sampleY,
+            Func<float, float, bool> keepClear,
+            float heightScaleMin,
+            float heightScaleMax,
+            float embedMeters)
+        {
+            if (parent == null || specs == null || specs.Count == 0 || count <= 0)
+                return;
+
+            PlanetaryDriveKitDresserBase.ScatterRing(
+                parent,
+                specs,
+                centerX,
+                centerZ,
+                minRadius,
+                maxRadius,
+                count,
+                seed,
+                sampleY,
+                keepClear,
+                heightScaleMin,
+                heightScaleMax,
+                embedMeters,
+                maxTiltDeg: 5f);
+        }
+
+        private static float SampleDeckOrSculptedY(float x, float z)
+        {
+            float walkableY = MiragemWorldData.SampleWalkableFloorY(x, z, out bool walkable);
+            return walkable ? walkableY : MiragemTerrainSculptRules.SampleTerrainSculptedY(x, z);
+        }
+
+        private static bool IsKeepClear(float x, float z)
+        {
+            if (IsHardBlocked(x, z))
+                return true;
+
+            // Keep all 13 walkable bridge corridors 100% clear during scatter
+            for (int i = 0; i < s_bridges.Length; i++)
+            {
+                BridgeSegment b = s_bridges[i];
+                if (PlanetaryHabitatSystem.DistanceToSegment(x, z, b.Ax, b.Az, b.Bx, b.Bz) < b.HalfWidth)
+                    return true;
+            }
+
+            // Avoid sinking random flora beneath the deep mirror sea / psychic rifts
+            if (MiragemWorldData.IsMirrorAbyssChannel(x, z) || MiragemWorldData.IsPsychicMirageRift(x, z))
+                return true;
+
+            return false;
+        }
+
+        private static bool IsHardBlocked(float x, float z)
+        {
+            // Keep Boss Arena combat floor strictly clear (R = 56m + margin)
+            float adx = x - MiragemWorldData.ArenaCenterX;
+            float adz = z - MiragemWorldData.ArenaCenterZ;
+            if (adx * adx + adz * adz < ArenaClearRadius * ArenaClearRadius)
+                return true;
+
+            // Keep the entire 8x8 Chessboard square strictly clear
+            if (Mathf.Abs(x - MiragemWorldData.ChessboardCenterX) < ChessboardClearHalfExtent
+                && Mathf.Abs(z - MiragemWorldData.ChessboardCenterZ) < ChessboardClearHalfExtent)
+            {
+                return true;
+            }
+
+            // Keep Blind-Spot Seal gate approach clear
+            float sdx = x - MiragemWorldData.SealGateX;
+            float sdz = z - MiragemWorldData.SealGateZ;
+            if (sdx * sdx + sdz * sdz < 22f * 22f)
+                return true;
+
+            EnsureKeepClearCache();
+            if (s_keepClearPoints == null)
+                return false;
+
+            for (int i = 0; i < s_keepClearPoints.Length; i++)
+            {
+                KeepClearPoint p = s_keepClearPoints[i];
+                float dx = x - p.X;
+                float dz = z - p.Z;
+                if (dx * dx + dz * dz < p.RadiusSq)
+                    return true;
+            }
+            return false;
+        }
+
+        private static void EnsureKeepClearCache()
+        {
+            if (s_keepClearPoints != null)
+                return;
+
+            var list = new List<KeepClearPoint>(160);
+
+            // Default player spawn (Pier SW)
+            list.Add(new KeepClearPoint(MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ, 16f));
+
+            // All world slots (interactables, checkpoints, chests, NPCs, monuments)
+            List<MiragemAssetSlotSpec> slots = MiragemWorldData.GetWorldAssetSlots();
+            for (int i = 0; i < slots.Count; i++)
+            {
+                MiragemAssetSlotSpec s = slots[i];
+                if (s == null) continue;
+                float radius = s.IsInteractable ? Mathf.Max(8.5f, s.InteractRadiusMeters + 3.5f) : 6.0f;
+                list.Add(new KeepClearPoint(s.PosX, s.PosZ, radius));
+            }
+
+            // All 6 Lore Shrines
+            List<HabitatLoreShrineDef> shrines = MiragemWorldData.GetLoreShrines();
+            for (int i = 0; i < shrines.Count; i++)
+            {
+                HabitatLoreShrineDef sh = shrines[i];
+                if (sh == null) continue;
+                list.Add(new KeepClearPoint(sh.PosX, sh.PosZ, 9.0f));
+            }
+
+            // All 28 enemy spawns + patrol radii
+            List<MiragemEnemySpawnSpec> spawns = MiragemWorldData.GetEnemySpawns();
+            for (int i = 0; i < spawns.Count; i++)
+            {
+                MiragemEnemySpawnSpec sp = spawns[i];
+                if (sp == null) continue;
+                float basePad = (sp.IsFinalBoss || sp.IsMiniBoss) ? 14f : 5.0f;
+                float radius = Mathf.Max(basePad, sp.PatrolRadius + 4.5f);
+                list.Add(new KeepClearPoint(sp.PosX, sp.PosZ, radius));
+            }
+
+            s_keepClearPoints = list.ToArray();
+        }
+    }
+}

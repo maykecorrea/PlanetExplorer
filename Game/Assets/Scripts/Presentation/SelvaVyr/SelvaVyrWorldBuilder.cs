@@ -94,7 +94,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 root.transform,
                 GroundCarpetBiome.SelvaVyrRainforest,
                 new Bounds(Vector3.zero, new Vector3(SelvaVyrWorldData.HalfExtentMeters * 2f, 44f, SelvaVyrWorldData.HalfExtentMeters * 2f)),
-                (x, z) => SelvaVyrWorldData.SampleTerrainVisualY(x, z),
+                (x, z) => SelvaVyrTerrainSculptRules.SampleTerrainSculptedY(x, z),
                 isExcluded: (x, z) =>
                 {
                     if (SelvaVyrWorldData.IsVenomLagoonOrGorge(x, z)) return true;
@@ -110,6 +110,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             result.HabitatDirector = root.AddComponent<PlanetaryHabitatRuntimeDirector>();
 
             WireInteractablesAndLandmarks(result);
+            SelvaVyrRealisticDresser.EnsureDressed(result);
             return result;
         }
 
@@ -164,32 +165,60 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
         private static OpenWorldTerrainBuildResult BuildJungleRavineChunkedTerrain(Transform root)
         {
-            var colMoss = new Color(0.11f, 0.25f, 0.18f, 1f);
-            var colLagoon = new Color(0.16f, 0.72f, 0.58f, 1f);
-            var colDredge = new Color(0.24f, 0.18f, 0.26f, 1f);
+            var terrainCfg = new BiomeTerrainMaterialConfig
+            {
+                MaterialName = "Mat_SelvaVyr_BioluminescentWetland_AAA",
+                LayerAlbedoPaths = new[]
+                {
+                    "Textures/PBR/ground_mud",
+                    "Textures/PBR/ground_grass",
+                    "Textures/PBR/ground_soil",
+                    "Textures/PBR/ground_rock",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock",
+                    "Textures/PBR/ground_sand"
+                },
+                LayerNormalPaths = new[]
+                {
+                    "Textures/PBR/ground_mud_normal",
+                    "Textures/PBR/ground_grass_normal",
+                    "Textures/PBR/ground_soil_normal",
+                    "Textures/PBR/ground_rock_normal",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal",
+                    "Textures/PBR/ground_sand_normal"
+                },
+                LayerTints = new[]
+                {
+                    new Color(0.46f, 0.52f, 0.42f, 1f), // L0: Rich jungle mud
+                    new Color(0.42f, 0.72f, 0.50f, 1f), // L1: Mossy forest floor
+                    new Color(0.50f, 0.44f, 0.34f, 1f), // L2: Root-soil
+                    new Color(0.48f, 0.54f, 0.50f, 1f), // L3: Steep mossy cliff (triplanar)
+                    new Color(0.52f, 0.90f, 0.74f, 1f), // L4: Bioluminescent spore-vein stone
+                    new Color(0.68f, 0.72f, 0.56f, 1f)  // L5: Sandy delta bank
+                },
+                LayerScales = new[] { 9.0f, 8.0f, 9.5f, 11.0f, 10.0f, 8.5f },
+                LayerSmoothness = new[] { 0.44f, 0.24f, 0.22f, 0.32f, 0.68f, 0.30f },
+                EmissiveColor = new Color(0.32f, 0.96f, 0.56f, 1f),
+                EmissiveIntensity = 1.40f,
+                EmissivePulseSpeed = 1.35f,
+                WetSmoothness = 0.88f,
+                WetDarken = 0.34f,
+                MacroStrength = 0.26f,
+                HeightBlendContrast = 1.70f,
+                TriplanarStartSlope = 0.32f,
+                TriplanarSharpness = 4.4f,
+                NormalStrength = 1.15f,
+                SplatResolution = 512,
+                WorldSizeMeters = SelvaVyrWorldData.HalfExtentMeters * 2f
+            };
 
-            return OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
+            return PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain(
                 parent: root,
                 namePrefix: "SelvaVyr",
                 sizeMeters: SelvaVyrWorldData.HalfExtentMeters * 2f,
-                sampleVisualY: (x, z) => SelvaVyrWorldData.SampleTerrainVisualY(x, z),
-                sampleVertexColor: (x, z) =>
-                {
-                    if (SelvaVyrWorldData.IsVenomLagoonOrGorge(x, z)) return colLagoon;
-                    float dx = x - SelvaVyrWorldData.ArenaCenterX;
-                    float dz = z - SelvaVyrWorldData.ArenaCenterZ;
-                    float d = Mathf.Sqrt(dx * dx + dz * dz);
-                    float dredgeBlend = 1f - PlanetaryHabitatSystem.Smoothstep(90f, 220f, d);
-                    return Color.Lerp(colMoss, colDredge, dredgeBlend * 0.65f);
-                },
-                uvMetersPerTile: 12f,
-                albedoTexPath: "Textures/PBR/ground_grass",
-                normalTexPath: null,
-                metallic: 0.10f,
-                smoothness: 0.24f,
-                tint: new Color(0.72f, 0.88f, 0.80f, 1f),
-                skipChunkPredicate: null,
-                chunksPerSide: 4,
+                sampleVisualY: SelvaVyrTerrainSculptRules.SampleTerrainSculptedY,
+                sampleSoil: SelvaVyrTerrainSculptRules.ComputeSoilWeights,
+                cfg: terrainCfg,
+                chunksPerSide: 6,
                 quadsPerChunk: 48,
                 addMeshColliders: false,
                 originOffsetX: 0f,

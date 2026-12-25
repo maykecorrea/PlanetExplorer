@@ -47,7 +47,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
     /// <summary>
     /// Construtor 3D AAA da <b>5a Fase - Miragem de Vidro (1000m x 1000m)</b>,
     /// topologia <see cref="OpenWorldTopologyKind.MirroredGlassKaleidoscopeOasis"/>:
-    /// terreno chunkado 4x4 via <see cref="OpenWorldTerrainMeshBuilder"/>, grande Mar de Vidro diagonal NO-SE,
+    /// terreno chunkado 6x6 via <see cref="PlanetaryRealisticTerrainHelper"/>, grande Mar de Vidro diagonal NO-SE,
     /// Terracos Gemeos Espelhados (Mosteiros Dourados SO vs Quartzo Turquesa NE), ilha Oasis central (0, 0),
     /// Tabuleiro Monumental 8x8 em (-60, 340), correntes douradas suspensas, armilares celestiais e
     /// <see cref="PlanetaryHabitatRuntimeDirector"/> integrado.
@@ -82,7 +82,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 root.transform,
                 GroundCarpetBiome.MiragemCrystalSteppe,
                 new Bounds(Vector3.zero, new Vector3(MiragemWorldData.HalfExtentMeters * 2f, 36f, MiragemWorldData.HalfExtentMeters * 2f)),
-                (x, z) => MiragemWorldData.SampleTerrainVisualY(x, z),
+                (x, z) => MiragemTerrainSculptRules.SampleTerrainSculptedY(x, z),
                 isExcluded: (x, z) =>
                 {
                     if (MiragemWorldData.IsMirrorAbyssChannel(x, z) || MiragemWorldData.IsPsychicMirageRift(x, z)) return true;
@@ -98,6 +98,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             result.HabitatDirector = root.AddComponent<PlanetaryHabitatRuntimeDirector>();
 
             WireInteractablesAndLandmarks(result);
+            MiragemRealisticDresser.EnsureDressed(result);
             return result;
         }
 
@@ -159,31 +160,60 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
         private static OpenWorldTerrainBuildResult BuildVitrifiedDesertChunkedTerrain(Transform root)
         {
-            var colGoldSand = new Color(0.84f, 0.76f, 0.64f, 1f);
-            var colTurquoiseSalt = new Color(0.60f, 0.86f, 0.88f, 1f);
-            var colMirrorAbyss = new Color(0.18f, 0.74f, 0.82f, 1f);
-            var colPsychicRift = new Color(0.50f, 0.24f, 0.78f, 1f);
+            var terrainCfg = new BiomeTerrainMaterialConfig
+            {
+                MaterialName = "Mat_MiragemDeVidro_AAA",
+                LayerAlbedoPaths = new[]
+                {
+                    "Textures/PBR/ground_pbr_04_quartz_singing_sand",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock",
+                    "Textures/PBR/ground_pbr_01_sovereign_plaza",
+                    "Textures/PBR/ground_terracotta",
+                    "Textures/PBR/ground_ice",
+                    "Textures/PBR/ground_irrigated"
+                },
+                LayerNormalPaths = new[]
+                {
+                    "Textures/PBR/ground_pbr_04_quartz_singing_sand_normal",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal",
+                    "Textures/PBR/ground_pbr_01_sovereign_plaza_normal",
+                    "Textures/PBR/ground_terracotta_normal",
+                    "Textures/PBR/ground_ice_normal",
+                    "Textures/PBR/ground_irrigated_normal"
+                },
+                LayerTints = new[]
+                {
+                    new Color(0.98f, 0.88f, 0.68f, 1f), // L0: golden mirror-sand
+                    new Color(0.54f, 0.90f, 0.92f, 1f), // L1: turquoise quartz crystal vein bedrock
+                    new Color(0.94f, 0.93f, 0.96f, 1f), // L2: sovereign plaza medallion marble
+                    new Color(0.90f, 0.66f, 0.48f, 1f), // L3: warm sandstone/terracotta cliff (triplanar)
+                    new Color(0.92f, 0.97f, 1.00f, 1f), // L4: white salt flat / vitrified ice
+                    new Color(0.46f, 0.72f, 0.68f, 1f)  // L5: wet oasis soil
+                },
+                LayerScales = new[] { 12.0f, 10.0f, 26.0f, 14.0f, 11.0f, 9.0f },
+                LayerSmoothness = new[] { 0.56f, 0.68f, 0.72f, 0.28f, 0.84f, 0.78f },
+                EmissiveColor = new Color(0.28f, 0.90f, 0.82f, 1f),
+                EmissiveIntensity = 1.20f,
+                EmissivePulseSpeed = 1.35f,
+                WetSmoothness = 0.93f,
+                WetDarken = 0.22f,
+                MacroStrength = 0.24f,
+                HeightBlendContrast = 1.70f,
+                TriplanarStartSlope = 0.34f,
+                TriplanarSharpness = 4.2f,
+                NormalStrength = 1.10f,
+                SplatResolution = 512,
+                WorldSizeMeters = MiragemWorldData.HalfExtentMeters * 2f
+            };
 
-            return OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
+            return PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain(
                 parent: root,
                 namePrefix: "MiragemDeVidro",
                 sizeMeters: MiragemWorldData.HalfExtentMeters * 2f,
-                sampleVisualY: (x, z) => MiragemWorldData.SampleTerrainVisualY(x, z),
-                sampleVertexColor: (x, z) =>
-                {
-                    if (MiragemWorldData.IsMirrorAbyssChannel(x, z)) return colMirrorAbyss;
-                    if (MiragemWorldData.IsPsychicMirageRift(x, z)) return colPsychicRift;
-                    float t = PlanetaryHabitatSystem.Smoothstep(-160f, 160f, x + z);
-                    return Color.Lerp(colGoldSand, colTurquoiseSalt, t);
-                },
-                uvMetersPerTile: 12f,
-                albedoTexPath: "Textures/PBR/ground_pbr_04_quartz_singing_sand",
-                normalTexPath: null,
-                metallic: 0.32f,
-                smoothness: 0.66f,
-                tint: new Color(0.88f, 0.90f, 0.92f, 1f),
-                skipChunkPredicate: null,
-                chunksPerSide: 4,
+                sampleVisualY: MiragemTerrainSculptRules.SampleTerrainSculptedY,
+                sampleSoil: MiragemTerrainSculptRules.ComputeSoilWeights,
+                cfg: terrainCfg,
+                chunksPerSide: 6,
                 quadsPerChunk: 48,
                 addMeshColliders: false,
                 originOffsetX: 0f,
