@@ -108,9 +108,178 @@ namespace PlanetDiscover.Presentation
 
         private void BindOpenFrontierMinimapSource()
         {
-            if (_railMinimap == null || _openFrontierExtension == null || _openFrontierExtension.HabitatDirector == null)
+            if (_openFrontierExtension == null)
                 return;
-            _railMinimap.SetHabitatMapSource(_openFrontierExtension.HabitatDirector);
+
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
+            {
+                _openFrontierExtension.BindFastTravel(
+                    ResolveCenarioABaseCraterPosition,
+                    ResolveDefaultSpawnPoint(),
+                    TryFastTravelCenarioA);
+                _openFrontierExtension.SetFastTravelTeleportHandler(TryFastTravelCenarioA);
+            }
+
+            if (_railMinimap == null)
+                return;
+
+            if (_openFrontierExtension.HabitatDirector != null)
+                _railMinimap.SetHabitatMapSource(_openFrontierExtension.HabitatDirector);
+
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
+                _railMinimap.SetFastTravelSource(_openFrontierExtension);
+        }
+
+        private Vector3 ResolveCenarioABaseCraterPosition()
+        {
+            Vector3 defaultSpawn = ResolveDefaultSpawnPoint();
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && _gridA != null
+                && HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(defaultSpawn, IsWorldPointStandable, out Vector3 valid, out float gridY))
+            {
+                return new Vector3(valid.x, gridY, valid.z);
+            }
+            return defaultSpawn;
+        }
+
+        private string ResolveCenarioAFastTravelLabel(string checkpointId, bool isEnglish)
+        {
+            if (string.Equals(checkpointId, KharDunOpenFrontierExtension.BaseCraterCheckpointId, StringComparison.OrdinalIgnoreCase))
+                return isEnglish ? "Crater Base" : "Base da Cratera";
+
+            var habitats = KharDunOpenFrontierWorldData.GetPlanetaryHabitats();
+            if (habitats != null)
+            {
+                for (int i = 0; i < habitats.Count; i++)
+                {
+                    var h = habitats[i];
+                    if (h != null && string.Equals(h.Id, checkpointId, StringComparison.OrdinalIgnoreCase))
+                        return h.GetName(isEnglish);
+                }
+            }
+
+            return checkpointId;
+        }
+
+        private void PlaceFrontierCompanionBesideHero(Transform companion, float footOffsetY, float offsetX, float offsetZ)
+        {
+            if (companion == null || _heroActor == null) return;
+            float cx = _heroActor.position.x + offsetX;
+            float cz = _heroActor.position.z + offsetZ;
+            if (!KharDunOpenFrontierWorldData.IsInsideFrontierBounds(cx, cz))
+            {
+                cx = _heroActor.position.x;
+                cz = _heroActor.position.z;
+            }
+            float cy = KharDunOpenFrontierWorldData.SampleFrontierTerrainY(cx, cz);
+            float realY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(cx, cy, cz), cy, companion, _heroActor);
+            companion.position = new Vector3(cx, realY + footOffsetY, cz);
+            Vector3 face = _heroActor.position - companion.position;
+            face.y = 0f;
+            if (face.sqrMagnitude > 0.0001f)
+                companion.rotation = Quaternion.LookRotation(face.normalized, Vector3.up);
+        }
+
+        private bool TryFastTravelCenarioA(string checkpointId, Vector3 targetWorldPos)
+        {
+            if (SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave)
+                return false;
+            if (_heroActor == null || string.IsNullOrEmpty(checkpointId))
+                return false;
+            if (float.IsNaN(targetWorldPos.x) || float.IsNaN(targetWorldPos.y) || float.IsNaN(targetWorldPos.z)
+                || float.IsInfinity(targetWorldPos.x) || float.IsInfinity(targetWorldPos.y) || float.IsInfinity(targetWorldPos.z))
+                return false;
+
+            bool isEnglish = (Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage)
+                == PlanetDiscover.Core.GameLanguage.EN;
+
+            if (_worldCombat != null && (_worldCombat.IsInCombat || _worldCombat.HasLiveTarget))
+            {
+                ShowToast(isEnglish
+                    ? "Fast travel is unavailable during active combat."
+                    : "Viagem rápida indisponível durante combate ativo.");
+                return false;
+            }
+
+            bool inCutscene = MapTransitionLoadingController.IsAnyTransitioning
+                || (CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying)
+                || (SlowMoDilemmaOverlay != null && SlowMoDilemmaOverlay.IsActive)
+                || (_knightIntro != null && _knightIntro.IsBlockingInput)
+                || (_balloonDialogue != null && _balloonDialogue.IsActive);
+            if (inCutscene)
+            {
+                ShowToast(isEnglish
+                    ? "Fast travel is unavailable during a cutscene."
+                    : "Viagem rápida indisponível durante a cena.");
+                return false;
+            }
+
+            bool insideCore = KharDunOpenFrontierWorldData.IsInsideCoreCenarioA(targetWorldPos.x, targetWorldPos.z, 0f);
+            Vector3 finalPos;
+            float realGroundY;
+
+            if (insideCore)
+            {
+                Vector3 validPos = targetWorldPos;
+                float gridY = targetWorldPos.y;
+                if (!HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(targetWorldPos, IsWorldPointStandable, out validPos, out gridY))
+                {
+                    Vector3 fallback = ResolveDefaultSpawnPoint();
+                    if (!HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(fallback, IsWorldPointStandable, out validPos, out gridY))
+                    {
+                        validPos = fallback;
+                        gridY = fallback.y;
+                    }
+                }
+                realGroundY = SampleGroundYFromAbove(validPos, gridY, _heroActor, _partnerActor);
+                finalPos = new Vector3(validPos.x, realGroundY, validPos.z);
+            }
+            else
+            {
+                if (!KharDunOpenFrontierWorldData.IsInsideFrontierBounds(targetWorldPos.x, targetWorldPos.z))
+                    return false;
+                float frontierY = KharDunOpenFrontierWorldData.SampleFrontierTerrainY(targetWorldPos.x, targetWorldPos.z);
+                realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                    new Vector3(targetWorldPos.x, frontierY, targetWorldPos.z),
+                    frontierY,
+                    _heroActor,
+                    _partnerActor);
+                finalPos = new Vector3(targetWorldPos.x, realGroundY, targetWorldPos.z);
+            }
+
+            ClearClickMove();
+            _clickStuckTimer = 0f;
+            LastHeroVelocity = Vector3.zero;
+            _heroJumpOffsetY = 0f;
+            _heroJumpVelocityY = 0f;
+            _currentHeroGroundY = realGroundY;
+            CameraFocusPoint = finalPos;
+            _heroActor.position = new Vector3(finalPos.x, realGroundY + _heroFootOffsetY, finalPos.z);
+
+            if (insideCore)
+            {
+                NotifyCompanionsHeroRelocated(CompanionRelocateReason.Teleport);
+            }
+            else
+            {
+                PlaceFrontierCompanionBesideHero(_partnerActor, _partnerFootOffsetY, -1.8f, -1.5f);
+                PlaceFrontierCompanionBesideHero(_extraAllyActor, _extraAllyFootOffsetY, 1.8f, -1.5f);
+                _extraAllyVy = 0f;
+                _fallbackPartnerVy = 0f;
+                _petController?.NotifyHeroTeleported();
+            }
+
+            _smartYawOffsetDeg = 0f;
+            _smartPitchLiftDeg = 0f;
+            _collisionDistance = float.NaN;
+            ApplyCameraTransform(immediate: true);
+
+            _openFrontierExtension?.HabitatDirector?.ForceEvaluateNow(snapFog: false);
+
+            string destLabel = ResolveCenarioAFastTravelLabel(checkpointId, isEnglish);
+            ShowToast(isEnglish
+                ? $"[FAST TRAVEL] {destLabel}"
+                : $"[VIAGEM RÁPIDA] {destLabel}");
+            return true;
         }
         private Transform _cenarioAReturnDwarfActor;
         private bool _crashedShipReturnSequenceActive;
@@ -7684,6 +7853,7 @@ namespace PlanetDiscover.Presentation
             { InitStep("hud.lootfeed"); if (sliced) { yield return null; _initSw.Restart(); } }
             if (sliced) { var rr = EnsureRightRailHudCore(cGo.transform, font, true); while (rr.MoveNext()) yield return rr.Current; }
             else EnsureRightRailHud(cGo.transform, font); // minimapa + dock de itens + loot no trilho direito
+            BindOpenFrontierMinimapSource();
             InitStep("hud.rail");
         }
 

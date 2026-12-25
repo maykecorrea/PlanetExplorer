@@ -36,6 +36,14 @@ namespace PlanetDiscover.Core
             @"^\((\d+) peças\):\s*(.+)$",
             RegexOptions.Compiled);
 
+        private static readonly Regex SuperiorFoodDrinkRx = new Regex(
+            @"^\[Nível Superior — Grande Sucesso\] (.+) por (\d+) min · Cura (\d+) HP · \+(\d+) Fome / \+(\d+) Sede(?: · Escudo \(-(\d+)% sede · (\d+)h\))?\.$",
+            RegexOptions.Compiled);
+
+        private static readonly Regex OpalGemDescRx = new Regex(
+            @"^Gema Opala T(\d+): harmonia cósmica engastável\. (.+) Crít, (.+) Res\. Elem\.$",
+            RegexOptions.Compiled);
+
         private static readonly Dictionary<string, string> ItemFlavorExact =
             new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -604,6 +612,99 @@ namespace PlanetDiscover.Core
             ["Concede imunidade a empurrões e +15% resistência a maldições."] = "Grants knockback immunity and +15% curse resistance.",
             ["Escudo-torre Ultra Lendário forjado em crânio demoníaco com chifres e orbe solar ardente."] = "Ultra Legendary tower shield forged from a horned demonic skull with a blazing solar core.",
             ["Bloquear ataques dispara onda de fogo que reduz o ATK do atacante em -15%."] = "Blocking attacks unleashes a fiery wave reducing the attacker's ATK by -15%.",
+            // Chrome, armas, escudos, armaduras de conjunto, naves, plantas, consumíveis, comidas e bebidas ausentes
+            ["Armadura (Ombro)"] = "Armor (Shoulder)",
+            ["+6% resistência a Knockback."] = "+6% Knockback resistance.",
+            ["Arco recurvo em asas esculpidas de falcão de jade e osso com corda de energia turquesa."] = "Recurve bow shaped like carved jade-and-bone falcon wings with a turquoise energy bowstring.",
+            ["Arma Única (Espada de Fogo/Lava) de Valerius Korr (Grão-Arquiteto): escala com o nível do portador e desperta 0→5 gemas."] = "Unique Weapon (Fire/Lava Sword) of Valerius Korr (Grand Architect): scales with the bearer's level and awakens 0→5 gems.",
+            ["Espada de Lava · Escala Lv.1→100 + Gemas 0→5 + Arte Suprema da Lâmina (+45% Skillchain Lv.3/4 e corte AoE)."] = "Lava Sword · Scales Lv.1→100 + Gems 0→5 + Supreme Blade Art (+45% Skillchain Lv.3/4 and AoE slash).",
+            ["Barbatana de leviatã em ferro meteorítico e magma com contrapeso de esmeralda bruta."] = "Leviathan fin forged from meteoric iron and magma with a raw emerald counterweight.",
+            ["Blaster cerâmico em forma de crânio alienígena e náutilo com núcleo âmbar solar."] = "Ceramic blaster shaped like an alien skull and nautilus with a solar amber core.",
+            ["Canhão-arraia bio-cerâmico alienígena de longo alcance com aletas de plasma ciano."] = "Long-range bio-ceramic alien manta cannon with cyan plasma fins.",
+            ["Chifres de serafim em porcelana, ouro rosê e cristal de nebulosa com corda de plasma violeta."] = "Seraph horns crafted from porcelain, rose gold and nebula crystal with a violet plasma string.",
+            ["Escudo compacto de 1 mão esculpido em carapaça de escaravelho estelar."] = "Compact 1-handed shield carved from a stellar scarab carapace.",
+            ["Escudo-torre Único de asas celestiais que cria cúpula de estase defensiva."] = "Unique tower shield of celestial wings that creates a defensive stasis dome.",
+            ["Espinha dorsal de coral espacial e ametista que refrata luz em golpes ultrarrápidos."] = "Space coral and amethyst spine that refracts light into ultra-fast strikes.",
+            ["Garra biomecânica de 1 mão com veios de bioenergia turquesa para combate próximo."] = "1-handed biomechanical claw veined with turquoise bioenergy for close combat.",
+            ["Geodo de safira em rocha lunar que projeta malha energética amortecedora."] = "Sapphire geode set in lunar rock that projects a cushioning energy mesh.",
+            ["Lâminas gêmeas em S de ouro e cristal turquesa emergindo de um escaravelho celestial."] = "Twin S-curved blades of gold and turquoise crystal emerging from a celestial scarab.",
+            ["Máscara-totem guardiã de obsidiana que absorve choques pesados sem perder postura."] = "Guardian obsidian totem mask that absorbs heavy shocks without losing stance.",
+            ["Par de presas de serpente em obsidiana e mercúrio com prisma quântico sincronizado."] = "Twin serpent fangs of obsidian and mercury with a synchronized quantum prism.",
+            ["Raiz petrificada de dragão cósmico com ouro vivo empunhando um obelisco de esmeralda-ciano."] = "Petrified cosmic dragon root inlaid with living gold, cradling a cyan-emerald obelisk.",
+            ["Relicário hexagonal vivo do Olho Cósmico em obsidiana e ametista que projeta feitiços."] = "Living hexagonal Cosmic Eye reliquary of obsidian and amethyst that casts spells.",
+            ["Relâmpago cristalizado em safira com guarda de asa de mariposa capaz de fatiar ligas pesadas."] = "Sapphire-crystallized lightning with a moth-wing guard able to slice through heavy alloys.",
+            ["Relíquia floral cósmica em porcelana, ouro e safira que canaliza esferas arcanas à distância."] = "Cosmic floral relic of porcelain, gold and sapphire that channels arcane spheres from afar.",
+            ["Égide Real de ANU · Defesa Frontal"] = "Royal Aegis of ANU · Frontal Defense",
+            ["Égide espiral de nácar real de ANU empunhada pelo protagonista desde a queda em Khar-Dûn. Protege o portador em combate próximo."] = "Royal nacre spiral aegis of ANU wielded by the protagonist since the fall on Khar-Dûn. Protects its bearer in close combat.",
+            // Peças de conjunto de armadura (T1-T2)
+            ["Botas leves aerodinâmicas com aletas safira do Conjunto Falcão Quântico (T2 Leve)."] = "Aerodynamic light boots with sapphire fins from the Quantum Falcon Set (T2 Light).",
+            ["Botas leves furtivas de fibra de carbono do Conjunto Espectro Fóton (T1 Leve)."] = "Stealthy light carbon-fiber boots from the Photon Specter Set (T1 Light).",
+            ["Botas médias branco-prata com reforço cinético do Conjunto Vanguarda (T2 Médio)."] = "White-and-silver medium boots with kinetic reinforcement from the Vanguard Set (T2 Medium).",
+            ["Botas médias de cerâmica branca e titânio do Conjunto Explorador Estelar (T1 Médio)."] = "White ceramic and titanium medium boots from the Stellar Explorer Set (T1 Medium).",
+            ["Calças leves de carbono com lâminas safira do Conjunto Falcão Quântico (T2 Leve)."] = "Carbon light legguards with sapphire blades from the Quantum Falcon Set (T2 Light).",
+            ["Calças leves furtivas de fibra de carbono do Conjunto Espectro Fóton (T1 Leve)."] = "Stealthy light carbon-fiber legguards from the Photon Specter Set (T1 Light).",
+            ["Calças médias branco-prata com joelheiras chanfradas do Conjunto Vanguarda (T2 Médio)."] = "White-and-silver medium legguards with beveled knee plates from the Vanguard Set (T2 Medium).",
+            ["Calças médias com placas brancas de cerâmica do Conjunto Explorador Estelar (T1 Médio)."] = "Medium legguards with white ceramic plates from the Stellar Explorer Set (T1 Medium).",
+            ["Capacete médio branco-cerâmica com visor panorâmico do Conjunto Explorador Estelar (T1 Médio)."] = "White ceramic medium helmet with panoramic visor from the Stellar Explorer Set (T1 Medium).",
+            ["Capuz furtivo de carbono com circuitos ciano do Conjunto Espectro Fóton (T1 Leve)."] = "Stealthy carbon hood with cyan circuitry from the Photon Specter Set (T1 Light).",
+            ["Elmo aerodinâmico safira com aletas laterais do Conjunto Falcão Quântico (T2 Leve)."] = "Aerodynamic sapphire helm with side fins from the Quantum Falcon Set (T2 Light).",
+            ["Elmo angular branco-prata com visor V ciano do Conjunto Vanguarda (T2 Médio)."] = "Angular white-and-silver helm with cyan V-visor from the Vanguard Set (T2 Medium).",
+            ["Grevas pesadas de liga safira anodizada do Conjunto Colosso Safira (Tier 2 Pesado)."] = "Heavy greaves of anodized sapphire alloy from the Sapphire Colossus Set (Tier 2 Heavy).",
+            ["Luvas leves furtivas com linhas de fóton ciano do Conjunto Espectro Fóton (T1 Leve)."] = "Stealthy light gloves with cyan photon lines from the Photon Specter Set (T1 Light).",
+            ["Luvas leves safira com lâminas de precisão do Conjunto Falcão Quântico (T2 Leve)."] = "Light sapphire gloves with precision blades from the Quantum Falcon Set (T2 Light).",
+            ["Luvas médias com placas brancas e punho titânio do Conjunto Explorador Estelar (T1 Médio)."] = "Medium gloves with white plates and titanium cuffs from the Stellar Explorer Set (T1 Medium).",
+            ["Manoplas médias branco-prata articuladas do Conjunto Vanguarda (T2 Médio)."] = "Articulated white-and-silver medium gauntlets from the Vanguard Set (T2 Medium).",
+            // Módulos de Nave & Projetos (Blueprints)
+            ["Armamento laser rápido: +14 ATQ, +2 Velocidade e +15 Energia Máx."] = "Rapid laser armament: +14 ATK, +2 Speed and +15 Max Energy.",
+            ["Artilharia híbrida de elite da Nave-Mãe: +36 ATQ, +14% Crítico e +35 Energia Máx."] = "Elite Mothership hybrid artillery: +36 ATK, +14% Critical and +35 Max Energy.",
+            ["Auto-reparo de casco e recarga de força para ataques: +6 HP/s, +9 Energia/s e +30 Energia Máx."] = "Hull self-repair and attack power recharge: +6 HP/s, +9 Energy/s and +30 Max Energy.",
+            ["Campo de força energético avançado: +180 HP Máx, +16 DEF e +130 Escudo."] = "Advanced energy force field: +180 Max HP, +16 DEF and +130 Shield.",
+            ["Consciência estelar suprema: +20 HP/s, +26 Energia/s, +100 Energia Máx, +12 ATQ e +8 DEF."] = "Supreme stellar consciousness: +20 HP/s, +26 Energy/s, +100 Max Energy, +12 ATK and +8 DEF.",
+            ["Dobra hiper-espacial de ponta: +10 Velocidade, +48 m/s Voo e aceleração estelar extrema."] = "Cutting-edge hyperspace warp: +10 Speed, +48 m/s Flight and extreme stellar acceleration.",
+            ["Dobra tática com mira assistida: +10 ATQ, +12% Crítico, +10% Precisão e +30 m/s Voo."] = "Tactical warp with assisted targeting: +10 ATK, +12% Critical, +10% Accuracy and +30 m/s Flight.",
+            ["Domo defletor prismático soberano: +240 HP Máx, +24 DEF e +210 Escudo."] = "Sovereign prismatic deflector dome: +240 Max HP, +24 DEF and +210 Shield.",
+            ["Impulsiona velocidade de cruzeiro e dobra: +5 Velocidade, +22 m/s Voo e +8% Precisão."] = "Boosts cruising and warp speed: +5 Speed, +22 m/s Flight and +8% Accuracy.",
+            ["Matriz bio-quântica contínua: +12 HP/s, +16 Energia/s, +60 Energia Máx e +6 ATQ."] = "Continuous bio-quantum matrix: +12 HP/s, +16 Energy/s, +60 Max Energy and +6 ATK.",
+            ["Mísseis de alto impacto orbital: +24 ATQ, +5% Crítico e +20 Energia Máx."] = "High-impact orbital missiles: +24 ATK, +5% Critical and +20 Max Energy.",
+            ["Salva guiada de longo alcance: +20 ATQ, +12% Precisão, +10% Crítico e +25 Energia Máx."] = "Guided long-range salvo: +20 ATK, +12% Accuracy, +10% Critical and +25 Max Energy.",
+            ["Projeto holográfico raro. Decodifique na Forja Espacial do Hangar para liberar a fabricação do Escudo Defletor Aether Mk.II."] = "Holographic rare blueprint. Decode it at the Hangar Space Forge to unlock crafting the Aether Deflector Shield Mk.II.",
+            ["Projeto holográfico raro. Decodifique na Forja Espacial do Hangar para liberar a fabricação do Lançador de Torpedos Pesados."] = "Holographic rare blueprint. Decode it at the Hangar Space Forge to unlock crafting the Heavy Torpedo Launcher.",
+            ["Projeto holográfico épico. Decodifique na Forja Espacial do Hangar para liberar a fabricação da Bateria de Mísseis Railgun."] = "Holographic epic blueprint. Decode it at the Hangar Space Forge to unlock crafting the Railgun Missile Battery.",
+            ["Projeto holográfico épico. Decodifique na Forja Espacial do Hangar para liberar a fabricação da IA Regenerativa Núcleo Aether Mk.II."] = "Holographic epic blueprint. Decode it at the Hangar Space Forge to unlock crafting the Aether Core Mk.II Regenerative AI.",
+            ["Projeto holográfico épico. Decodifique na Forja Espacial do Hangar para liberar a fabricação do Motor & Navegação Marechal Mk.II."] = "Holographic epic blueprint. Decode it at the Hangar Space Forge to unlock crafting the Marshal Drive & Navigation Mk.II.",
+            ["Projeto mestre lendário. Decodifique na Forja Espacial do Hangar para forjar a IA Regenerativa Singularidade de ANU."] = "Legendary master blueprint. Decode it at the Hangar Space Forge to forge the ANU Singularity Regenerative AI.",
+            ["Projeto mestre lendário. Decodifique na Forja Espacial do Hangar para forjar o Campo de Força Prisma Aegis."] = "Legendary master blueprint. Decode it at the Hangar Space Forge to forge the Aegis Prism Force Field.",
+            ["Projeto mestre lendário. Decodifique na Forja Espacial do Hangar para forjar o Canhão Laser & Míssil Supernova."] = "Legendary master blueprint. Decode it at the Hangar Space Forge to forge the Supernova Laser & Missile Cannon.",
+            ["Projeto mestre lendário. Decodifique na Forja Espacial do Hangar para forjar o Motor de Dobra Táquion Soberano."] = "Legendary master blueprint. Decode it at the Hangar Space Forge to forge the Sovereign Tachyon Warp Drive.",
+            // Poções, alimentos & bebidas
+            ["Revive aliado caído (50% HP) ou aplica Backup Vital preventivo + 30 HP Máx por 10 min."] = "Revives a fallen ally (50% HP) or applies preventive Vital Backup + 30 Max HP for 10 min.",
+            ["Provisão comum de expedição. Restaura +45 Fome e +8 HP."] = "Common expedition provision. Refills +45 Hunger and +8 HP.",
+            ["Ração selada para longas marchas. Restaura +55 Fome e +12 HP."] = "Sealed ration for long marches. Refills +55 Hunger and +12 HP.",
+            ["Lanche leve e suculento. Restaura +42 Fome, +28 Sede e +14 HP."] = "Light, juicy snack. Refills +42 Hunger, +28 Thirst and +14 HP.",
+            ["Banquete cósmico completo: +12 ATQ, +12 MAG, +8 DEF, +3 VEL, +60 HP Máx, +30 MP Máx e +10% Crítico por 20 min. Restaura +100 Fome e +85 Sede."] = "Full cosmic feast: +12 ATK, +12 MAG, +8 DEF, +3 SPD, +60 Max HP, +30 Max MP and +10% Critical for 20 min. Refills +100 Hunger and +85 Thirst.",
+            ["Bônus de Agilidade (+3 Velocidade / CT mais rápido) por 10 min. Restaura +58 Fome."] = "Agility bonus (+3 Speed / faster CT) for 10 min. Refills +58 Hunger.",
+            ["Bônus de Força (+8 ATQ) por 10 min. Restaura +65 Fome e +10 Sede."] = "Strength bonus (+8 ATK) for 10 min. Refills +65 Hunger and +10 Thirst.",
+            ["Bônus de Inteligência / Poder Mágico (+10 MAG) por 10 min. Restaura +48 Fome e +62 Sede."] = "Intelligence / Magic Power bonus (+10 MAG) for 10 min. Refills +48 Hunger and +62 Thirst.",
+            ["Bônus de Precisão (+12% Crítico e +8% Acerto) por 10 min. Restaura +60 Fome e +15 Sede."] = "Accuracy bonus (+12% Critical and +8% Hit) for 10 min. Refills +60 Hunger and +15 Thirst.",
+            ["Bônus de Resistência (+7 DEF) por 10 min. Restaura +62 Fome e +20 Sede."] = "Resistance bonus (+7 DEF) for 10 min. Refills +62 Hunger and +20 Thirst.",
+            ["Bônus de Sabedoria (+25 Mana Máxima) por 10 min. Restaura +20 Fome, +75 Sede e Escudo (-30% sede por 7h)."] = "Wisdom bonus (+25 Max Mana) for 10 min. Refills +20 Hunger, +75 Thirst and Shield (-30% thirst for 7h).",
+            ["Bônus de Vitalidade (+45 HP Máx) por 10 min. Restaura +70 Fome e +12 Sede."] = "Vitality bonus (+45 Max HP) for 10 min. Refills +70 Hunger and +12 Thirst.",
+            ["Elixir gastronômico arcano: +18 MAG, +40 MP Máx, +6 DEF e +10% Crítico por 20 min. Restaura +80 Fome e +100 Sede."] = "Arcane culinary elixir: +18 MAG, +40 Max MP, +6 DEF and +10% Critical for 20 min. Refills +80 Hunger and +100 Thirst.",
+            ["Ração tática de alto vigor: +15 ATQ, +10 DEF, +80 HP Máx e +3 VEL por 20 min. Restaura +100 Fome e +75 Sede."] = "High-vigor tactical ration: +15 ATK, +10 DEF, +80 Max HP and +3 SPD for 20 min. Refills +100 Hunger and +75 Thirst.",
+            ["Água filtrada de sobrevivência. Restaura +55 Sede e ativa Escudo de Hidratação (-20% sede por 4h)."] = "Filtered survival water. Refills +55 Thirst and activates Hydration Shield (-20% thirst for 4h).",
+            ["Água mineral estelar de alta pureza. Restaura +80 Sede, +12 HP, limpa Lentidão/Sono e ativa Escudo (-35% sede por 8h)."] = "High-purity stellar mineral water. Refills +80 Thirst, +12 HP, clears Slow/Sleep and activates Shield (-35% thirst for 8h).",
+            ["Bebida isotônica de expedição. Restaura +68 Sede, +6 HP, +10% CT e ativa Escudo (-30% sede por 6h)."] = "Isotonic expedition drink. Refills +68 Thirst, +6 HP, +10% CT and activates Shield (-30% thirst for 6h).",
+            ["Bebida láctea nutritiva: +40 HP Máx e +5 DEF por 10 min. Restaura +72 Sede, +35 Fome, +32 HP e Escudo (-25% sede por 6h)."] = "Nutritious dairy drink: +40 Max HP and +5 DEF for 10 min. Refills +72 Thirst, +35 Hunger, +32 HP and Shield (-25% thirst for 6h).",
+            ["Cápsula pressurizada de alta voltagem: +4 VEL, +8 ATQ e +8% Crít por 15 min, +35% CT imediato, +65 Sede, +15 HP e Escudo (-25% sede por 6h)."] = "High-voltage pressurized capsule: +4 SPD, +8 ATK and +8% Crit for 15 min, +35% instant CT, +65 Thirst, +15 HP and Shield (-25% thirst for 6h).",
+            ["Elixir líquido arcano especial (empilha com banquetes!): +14 MAG, +35 MP Máx, +8 DEF e +8% Crít por 20 min, purifica todos os debuffs, +100 Sede, +25 Fome, +45 HP e Escudo (-50% sede por 14h)."] = "Special arcane liquid elixir (stacks with feasts!): +14 MAG, +35 Max MP, +8 DEF and +8% Crit for 20 min, clears all debuffs, +100 Thirst, +25 Hunger, +45 HP and Shield (-50% thirst for 14h).",
+            ["Espumante estrelado de precisão: +10% Crít, +8% Acerto e +2 VEL por 15 min, +15% CT, +90 Sede, +14 Fome, +28 HP e Escudo (-35% sede por 9h)."] = "Sparkling starlight precision brew: +10% Crit, +8% Hit and +2 SPD for 15 min, +15% CT, +90 Thirst, +14 Hunger, +28 HP and Shield (-35% thirst for 9h).",
+            ["Estimulante aromático: +3 VEL e +6% Acerto por 10 min, +22% CT imediato, limpa Lentidão/Sono, +50 Sede e Escudo (-15% sede por 5h)."] = "Aromatic stimulant: +3 SPD and +6% Hit for 10 min, +22% instant CT, clears Slow/Sleep, +50 Thirst and Shield (-15% thirst for 5h).",
+            ["Hidratação criogênica rara: +5 DEF e +35 HP Máx por 15 min, limpa Queimadura/Veneno, +100 Sede, +18 Fome, +25 HP e Escudo (-45% sede por 10h)."] = "Exotic cryogenic hydration: +5 DEF and +35 Max HP for 15 min, clears Burn/Poison, +100 Thirst, +18 Hunger, +25 HP and Shield (-45% thirst for 10h).",
+            ["Infusão purificadora: +8 MAG, +22 MP Máx e +4 DEF por 10 min, limpa Veneno/Silêncio/Cegueira, +86 Sede, +10 Fome, +18 HP e Escudo (-35% sede por 8h)."] = "Purifying infusion: +8 MAG, +22 Max MP and +4 DEF for 10 min, clears Poison/Silence/Blind, +86 Thirst, +10 Hunger, +18 HP and Shield (-35% thirst for 8h).",
+            ["Néctar doce de frutos cósmicos: +4% Crít e +5% Acerto por 10 min. Restaura +78 Sede, +12 Fome, +10 HP e Escudo (-25% sede por 6h)."] = "Sweet cosmic fruit nectar: +4% Crit and +5% Hit for 10 min. Refills +78 Thirst, +12 Hunger, +10 HP and Shield (-25% thirst for 6h).",
+            ["Néctar real soberano (empilha com banquetes!): +12 ATQ, +10 MAG, +8 DEF, +3 VEL e +55 HP Máx por 20 min, +25% CT, purifica todos os debuffs, +100 Sede, +35 Fome, +60 HP e Escudo (-55% sede por 16h)."] = "Sovereign royal nectar (stacks with feasts!): +12 ATK, +10 MAG, +8 DEF, +3 SPD and +55 Max HP for 20 min, +25% CT, clears all debuffs, +100 Thirst, +35 Hunger, +60 HP and Shield (-55% thirst for 16h).",
+            ["Receita tradicional dos anões de Koor: +9 ATQ, +6 DEF e +25 HP Máx por 10 min. Restaura +75 Sede, +15 Fome, +24 HP e Escudo (-30% sede por 8h)."] = "Traditional recipe from the dwarves of Koor: +9 ATK, +6 DEF and +25 Max HP for 10 min. Refills +75 Thirst, +15 Hunger, +24 HP and Shield (-30% thirst for 8h).",
+            ["Suco cristalino revigorante: +7 MAG e +15 MP Máx por 10 min. Restaura +82 Sede, +16 Fome, +22 HP e Escudo (-30% sede por 7h)."] = "Refreshing crystalline juice: +7 MAG and +15 Max MP for 10 min. Refills +82 Thirst, +16 Hunger, +22 HP and Shield (-30% thirst for 7h).",
         };
 
         /// <summary>Traduz descrição / efeito / chrome de item quando a linha inteira é conhecida ou segue um padrão parametrizado.</summary>
@@ -623,6 +724,8 @@ namespace PlanetDiscover.Core
                 string extraEn = extraPt;
                 if (extraPt == " e -15% custo de MP da habilidade.")
                     extraEn = " and -15% MP cost for the skill.";
+                else if (extraPt == " e -15% custo de MP da habilidade")
+                    extraEn = " and -15% MP cost for the skill";
                 else if (ItemFlavorExact.TryGetValue(extraPt.TrimStart(' ').TrimEnd('.'), out string ex2))
                     extraEn = extraPt.StartsWith(" ") ? " " + ex2 : ex2;
                 translated = "[Skill Necklace · Tier " + n.Groups[1].Value + "] Grants +" + n.Groups[2].Value
@@ -690,6 +793,34 @@ namespace PlanetDiscover.Core
             {
                 string bonusEn = TranslateKnownFragment(w.Groups[2].Value);
                 translated = "(" + w.Groups[1].Value + "-piece): " + bonusEn;
+                return true;
+            }
+
+            var sup = SuperiorFoodDrinkRx.Match(line);
+            if (sup.Success)
+            {
+                string statsEn = sup.Groups[1].Value
+                    .Replace("HP Máx", "Max HP")
+                    .Replace("MP Máx", "Max MP")
+                    .Replace("ATQ", "ATK")
+                    .Replace("VEL", "SPD")
+                    .Replace("Crít", "Crit")
+                    .Replace("Acerto", "Hit");
+                string shieldEn = sup.Groups[6].Success
+                    ? " · Shield (-" + sup.Groups[6].Value + "% thirst · " + sup.Groups[7].Value + "h)"
+                    : "";
+                translated = "[Superior Tier — Great Success] " + statsEn
+                    + " for " + sup.Groups[2].Value + " min · Heals " + sup.Groups[3].Value
+                    + " HP · +" + sup.Groups[4].Value + " Hunger / +" + sup.Groups[5].Value
+                    + " Thirst" + shieldEn + ".";
+                return true;
+            }
+
+            var opal = OpalGemDescRx.Match(line);
+            if (opal.Success)
+            {
+                translated = "Opal Gem T" + opal.Groups[1].Value + ": socketable cosmic harmony. "
+                    + opal.Groups[2].Value + " Crit, " + opal.Groups[3].Value + " Res. Elem.";
                 return true;
             }
 

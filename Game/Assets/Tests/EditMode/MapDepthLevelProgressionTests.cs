@@ -134,12 +134,12 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void VaelMora_Surface_SerpentCavern_AndAbyss_ClimbStrictlyWithDepth()
         {
-            // 1. Superfície 500×500 m: bônus cresce com a distância do pouso (250, 58)
+            // 1. Superfície 1000×1000 m: bônus cresce com a distância do pouso (500, 116)
             var swarm = VaelMoraMobPlacement.SwarmSurface;
-            var nearSwarm = swarm.Where(p => VmVec2.Distance(p.Pos, VaelMoraLayout.PlayerSpawn) < 165f).ToList();
-            var midSwarm = swarm.Where(p => { float d = VmVec2.Distance(p.Pos, VaelMoraLayout.PlayerSpawn); return d >= 165f && d < 255f; }).ToList();
-            var deepSwarm = swarm.Where(p => { float d = VmVec2.Distance(p.Pos, VaelMoraLayout.PlayerSpawn); return d >= 255f && d < 345f; }).ToList();
-            var farSwarm = swarm.Where(p => VmVec2.Distance(p.Pos, VaelMoraLayout.PlayerSpawn) >= 345f).ToList();
+            var nearSwarm = swarm.Where(p => VmVec2.Distance(p.Pos, VaelMoraLayout.PlayerSpawn) < 330f).ToList();
+            var midSwarm = swarm.Where(p => { float d = VmVec2.Distance(p.Pos, VaelMoraLayout.PlayerSpawn); return d >= 330f && d < 510f; }).ToList();
+            var deepSwarm = swarm.Where(p => { float d = VmVec2.Distance(p.Pos, VaelMoraLayout.PlayerSpawn); return d >= 510f && d < 690f; }).ToList();
+            var farSwarm = swarm.Where(p => VmVec2.Distance(p.Pos, VaelMoraLayout.PlayerSpawn) >= 690f).ToList();
 
             Assert.IsNotEmpty(nearSwarm);
             Assert.IsNotEmpty(midSwarm);

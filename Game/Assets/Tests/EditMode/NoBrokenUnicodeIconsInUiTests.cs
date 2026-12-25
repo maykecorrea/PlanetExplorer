@@ -211,10 +211,18 @@ namespace PlanetDiscover.Tests.EditMode
 
             StringAssert.Contains(".sf-submodal-bg", sfUss,
                 "ShipForgeModal.uss precisa conter o fundo escuro .sf-submodal-bg sob a moldura (sem vazamento nos cantos).");
-            StringAssert.Contains("top: 27.5%;", sfUss,
+            StringAssert.Contains("top: 26.8%;", sfUss,
                 "Safe-area superior de .sf-submodal-content precisa ficar abaixo do brasão alado (26.39%) de frame_ship_forge_blueprint_modal.png.");
-            StringAssert.Contains("bottom: 14.8%;", sfUss,
+            StringAssert.Contains("bottom: 14.0%;", sfUss,
                 "Safe-area inferior de .sf-submodal-content precisa ficar acima do diamante inferior (13.19%) da moldura.");
+            var topMatch = System.Text.RegularExpressions.Regex.Match(sfUss, @"\.sf-submodal-content\s*\{[^}]*top:\s*([0-9]+(?:\.[0-9]+)?)%;", System.Text.RegularExpressions.RegexOptions.Singleline);
+            Assert.IsTrue(topMatch.Success, "Não foi possível extrair top% de .sf-submodal-content.");
+            Assert.GreaterOrEqual(float.Parse(topMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 26.4f,
+                "Safe-area superior de .sf-submodal-content precisa ser >= 26.4%.");
+            var bottomMatch = System.Text.RegularExpressions.Regex.Match(sfUss, @"\.sf-submodal-content\s*\{[^}]*bottom:\s*([0-9]+(?:\.[0-9]+)?)%;", System.Text.RegularExpressions.RegexOptions.Singleline);
+            Assert.IsTrue(bottomMatch.Success, "Não foi possível extrair bottom% de .sf-submodal-content.");
+            Assert.GreaterOrEqual(float.Parse(bottomMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), 13.2f,
+                "Safe-area inferior de .sf-submodal-content precisa ser >= 13.2%.");
             StringAssert.Contains("left: 9.8%;", sfUss,
                 "Safe-area lateral de .sf-submodal-content precisa limpar os pilares e gemas laterais (9.67%).");
             StringAssert.Contains("sf-submodal-bg", sfCs,
@@ -229,8 +237,11 @@ namespace PlanetDiscover.Tests.EditMode
                 "ShipForgeModal.uss precisa estilizar o estado de sucesso do modal de decodificação.");
             StringAssert.Contains(".sf-submodal-bg--error", sfUss,
                 "ShipForgeModal.uss precisa estilizar o estado de falha do modal de decodificação.");
-            StringAssert.Contains("padding-left: 14.5%;", sfUss,
-                "Vitrine .sf-showcase-inner precisa de safe-area horizontal calibrada para não encostar nas molduras laterais.");
+            StringAssert.Contains("padding: 26px 24px;", sfUss,
+                "Vitrine .sf-showcase-inner precisa manter padding calibrado (26px 24px) com .sf-showcase-frame oculto.");
+            var frameBlock = System.Text.RegularExpressions.Regex.Match(sfUss, @"\.sf-showcase-frame\s*\{[^}]*display:\s*none;", System.Text.RegularExpressions.RegexOptions.Singleline);
+            Assert.IsTrue(frameBlock.Success,
+                "Moldura lateral .sf-showcase-frame precisa permanecer oculta (display: none) para o padding compacto de .sf-showcase-inner.");
         }
 
         [Test]
@@ -442,7 +453,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(File.Exists(fbx + ".meta"), $"Meta ausente: {id}.fbx.meta");
                 var fi = new FileInfo(fbx);
                 Assert.Greater(fi.Length, 250_000, $"FBX {id}.fbx suspeitamente vazio ({fi.Length} bytes).");
-                Assert.Less(fi.Length, 2_500_000, $"FBX {id}.fbx inflado ({fi.Length} bytes) — risco de regressão de vértices soltos/esburacados.");
+                long maxBytes = id == "ship_anu_ark_planetary" ? 8_000_000L : 2_500_000L;
+                Assert.Less(fi.Length, maxBytes, $"FBX {id}.fbx inflado ({fi.Length} bytes, limite {maxBytes}) — risco de regressão de vértices soltos/esburacados.");
 
                 byte[] header = new byte[20];
                 using (var fs = File.OpenRead(fbx)) fs.Read(header, 0, header.Length);

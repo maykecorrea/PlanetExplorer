@@ -14,11 +14,20 @@ namespace PlanetDiscover.Presentation
     /// (sem MeshCollider pesado) e anexa o <see cref="PlanetaryHabitatRuntimeDirector"/> com os 7 habitats e 6 santuarios.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class KharDunOpenFrontierExtension : MonoBehaviour
+    public sealed class KharDunOpenFrontierExtension : MonoBehaviour, IKharDunFastTravelSource
     {
         public const string PlanetKey = "planet_khar_dun";
+        public const string BaseCraterCheckpointId = "cp_kd_base_crater";
+        public const string BaseCraterHabitatId = "khardun_cratera_nave";
         public const string FrontierAlbedoTexturePath = "Textures/ScenarioPhase1/cracked_red_ground_diff_2k";
         public const string FrontierNormalTexturePath = "Textures/ScenarioPhase1/cracked_red_ground_nor_gl_2k";
+
+        private GameSession _session;
+        private bool _isEnglish;
+        private Func<Vector3> _baseCraterPosProvider;
+        private Vector3 _baseCraterFallbackPos;
+        private bool _hasBaseCraterFallback;
+        private Func<string, Vector3, bool> _fastTravelTeleportHandler;
 
         public OpenWorldTerrainBuildResult TerrainResult { get; private set; }
         public PlanetaryHabitatRuntimeDirector HabitatDirector { get; private set; }
@@ -42,12 +51,189 @@ namespace PlanetDiscover.Presentation
             return ext;
         }
 
+        public void BindFastTravel(
+            Func<Vector3> baseCraterPosProvider,
+            Vector3 fallbackBasePos,
+            Func<string, Vector3, bool> teleportHandler = null)
+        {
+            _baseCraterPosProvider = baseCraterPosProvider;
+            _baseCraterFallbackPos = fallbackBasePos;
+            _hasBaseCraterFallback = true;
+            if (teleportHandler != null)
+                _fastTravelTeleportHandler = teleportHandler;
+        }
+
+        public void SetFastTravelTeleportHandler(Func<string, Vector3, bool> handler)
+        {
+            _fastTravelTeleportHandler = handler;
+        }
+
+        public void CollectFastTravelPoints(List<FastTravelMapPoint> into)
+        {
+            if (into == null) return;
+
+            Vector3 basePos = ResolveBaseCraterPosition();
+            into.Add(new FastTravelMapPoint
+            {
+                CheckpointId = BaseCraterCheckpointId,
+                Label = _isEnglish ? "Crater Base" : "Base da Cratera",
+                WorldX = basePos.x,
+                WorldZ = basePos.z,
+                Unlocked = true
+            });
+
+            var habitats = KharDunOpenFrontierWorldData.GetPlanetaryHabitats();
+            if (habitats == null) return;
+
+            for (int i = 0; i < habitats.Count; i++)
+            {
+                var h = habitats[i];
+                if (h == null || string.IsNullOrEmpty(h.Id)) continue;
+                if (string.Equals(h.Id, "khardun_cratera_nave", StringComparison.OrdinalIgnoreCase)) continue;
+
+                into.Add(new FastTravelMapPoint
+                {
+                    CheckpointId = h.Id,
+                    Label = h.GetName(_isEnglish),
+                    WorldX = h.CenterX,
+                    WorldZ = h.CenterZ,
+                    Unlocked = IsHabitatUnlocked(h)
+                });
+            }
+        }
+
+        public bool TryFastTravelTo(string checkpointId)
+        {
+            if (string.IsNullOrEmpty(checkpointId) || _fastTravelTeleportHandler == null)
+                return false;
+
+            if (string.Equals(checkpointId, BaseCraterCheckpointId, StringComparison.OrdinalIgnoreCase))
+            {
+                return _fastTravelTeleportHandler(BaseCraterCheckpointId, ResolveBaseCraterPosition());
+            }
+
+            var habitats = KharDunOpenFrontierWorldData.GetPlanetaryHabitats();
+            if (habitats == null) return false;
+
+            for (int i = 0; i < habitats.Count; i++)
+            {
+                var h = habitats[i];
+                if (h == null || !string.Equals(h.Id, checkpointId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!IsHabitatUnlocked(h))
+                    return false;
+                if (!TryResolveFastTravelTargetPosition(h, out Vector3 targetPos))
+                    return false;
+                return _fastTravelTeleportHandler(h.Id, targetPos);
+            }
+
+            return false;
+        }
+
+        private bool IsHabitatUnlocked(PlanetaryHabitatDef habitat)
+        {
+            if (habitat == null) return false;
+            if (habitat.IsSafeSanctuary || string.Equals(habitat.Id, BaseCraterHabitatId, StringComparison.OrdinalIgnoreCase))
+                return true;
+            return _session?.HabitatDiscovery != null && _session.HabitatDiscovery.HasDiscovered(habitat.Id);
+        }
+
+        private Vector3 ResolveBaseCraterPosition()
+        {
+            if (_baseCraterPosProvider != null)
+            {
+                Vector3 provided = _baseCraterPosProvider();
+                if (IsFiniteVector(provided))
+                    return provided;
+            }
+            if (_hasBaseCraterFallback && IsFiniteVector(_baseCraterFallbackPos))
+                return _baseCraterFallbackPos;
+            return new Vector3(115f, 1.2f, 70f);
+        }
+
+        private bool TryResolveFastTravelTargetPosition(PlanetaryHabitatDef habitat, out Vector3 targetPos)
+        {
+            targetPos = Vector3.zero;
+            if (habitat == null) return false;
+
+            if (habitat.IsSafeSanctuary
+                || string.Equals(habitat.Id, BaseCraterHabitatId, StringComparison.OrdinalIgnoreCase))
+            {
+                targetPos = ResolveBaseCraterPosition();
+                return true;
+            }
+
+            if (KharDunOpenFrontierWorldData.IsInsideCoreCenarioA(habitat.CenterX, habitat.CenterZ, 0f))
+            {
+                targetPos = new Vector3(habitat.CenterX, habitat.PrimaryElevationY, habitat.CenterZ);
+                return true;
+            }
+
+            float[] radii = { 0f, 4f, 8f, 12f, 16f };
+            const int angleSteps = 8;
+            for (int ri = 0; ri < radii.Length; ri++)
+            {
+                float r = radii[ri];
+                int steps = r <= 0.01f ? 1 : angleSteps;
+                for (int ai = 0; ai < steps; ai++)
+                {
+                    float rad = (ai / (float)steps) * Mathf.PI * 2f;
+                    float cx = habitat.CenterX + (r > 0.01f ? Mathf.Cos(rad) * r : 0f);
+                    float cz = habitat.CenterZ + (r > 0.01f ? Mathf.Sin(rad) * r : 0f);
+                    if (!KharDunOpenFrontierWorldData.IsInsideFrontierBounds(cx, cz)) continue;
+                    if (KharDunOpenFrontierWorldData.IsInsideCoreCenarioA(cx, cz, 2f)) continue;
+
+                    float cy = KharDunOpenFrontierWorldData.SampleFrontierTerrainY(cx, cz);
+                    Vector3 candidate = new Vector3(cx, cy, cz);
+                    if (IsExternalTargetClearOfObstacles(candidate))
+                    {
+                        targetPos = candidate;
+                        return true;
+                    }
+                }
+            }
+
+            if (!KharDunOpenFrontierWorldData.IsInsideFrontierBounds(habitat.CenterX, habitat.CenterZ))
+                return false;
+
+            float fallbackY = KharDunOpenFrontierWorldData.SampleFrontierTerrainY(habitat.CenterX, habitat.CenterZ);
+            targetPos = new Vector3(habitat.CenterX, fallbackY, habitat.CenterZ);
+            return true;
+        }
+
+        private static bool IsExternalTargetClearOfObstacles(Vector3 groundPos)
+        {
+            Vector3 p0 = groundPos + Vector3.up * 0.65f;
+            Vector3 p1 = groundPos + Vector3.up * 1.65f;
+            var cols = Physics.OverlapCapsule(p0, p1, 0.45f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            if (cols == null || cols.Length == 0)
+                return true;
+
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var c = cols[i];
+                if (c == null || c.isTrigger) continue;
+                if (SolidWorldPropColliders.IsWalkableGroundCollider(c)) continue;
+                return false;
+            }
+            return true;
+        }
+
+        private static bool IsFiniteVector(Vector3 v)
+        {
+            return !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z)
+                && !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+        }
+
         private void Build(
             GameSession session,
             Func<Vector3> heroPosProvider,
             Action<string, float> toastCallback,
             bool isEnglish)
         {
+            _session = session;
+            _isEnglish = isEnglish;
+
             var cam = Camera.main;
             if (cam != null && cam.farClipPlane < EndlessHorizonVistaRules.MinFarClipMeters)
                 cam.farClipPlane = EndlessHorizonVistaRules.MinFarClipMeters;

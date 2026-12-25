@@ -40,12 +40,12 @@ namespace PlanetDiscover.Core.Combat
         public const int Phase2GlobCavernLevel = 25;
         public const int Phase2MaxLevel = 25;
 
-        public const float VaelMoraSpawnX = 250f;
-        public const float VaelMoraSpawnZ = 58f;
-        public const float VaelMoraSerpentAltarX = 420f;
-        public const float VaelMoraSerpentAltarZ = 380f;
-        public const float VaelMoraSerpentBodyX = 468f;
-        public const float VaelMoraSerpentBodyZ = 468f;
+        public const float VaelMoraSpawnX = 500f;
+        public const float VaelMoraSpawnZ = 116f;
+        public const float VaelMoraSerpentAltarX = 840f;
+        public const float VaelMoraSerpentAltarZ = 760f;
+        public const float VaelMoraSerpentBodyX = 936f;
+        public const float VaelMoraSerpentBodyZ = 936f;
         public const float VaelMoraAbyssCellSize = 4f;
         public const int VaelMoraMaxDepthBonus = 3;
 
@@ -147,9 +147,9 @@ namespace PlanetDiscover.Core.Combat
             float dx = worldX - VaelMoraSpawnX;
             float dz = worldZ - VaelMoraSpawnZ;
             float d = (float)Math.Sqrt(dx * dx + dz * dz);
-            if (d < 165f) return 0;
-            if (d < 255f) return 1;
-            if (d < 345f) return 2;
+            if (d < 330f) return 0;
+            if (d < 510f) return 1;
+            if (d < 690f) return 2;
             return VaelMoraMaxDepthBonus;
         }
 

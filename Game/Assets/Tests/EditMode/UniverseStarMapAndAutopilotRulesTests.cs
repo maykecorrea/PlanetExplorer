@@ -253,8 +253,18 @@ namespace PlanetDiscover.Tests.EditMode
                 "Selva Venenosa de Vyr (6ª Fase · Cap. VI) agora abre a cena oficial Scene_SelvaVyr.");
             Assert.IsTrue(TerraNovaOrbitalEntryRules.IsSelvaVyrPlanetId("planet_vyr"));
             Assert.IsTrue(TerraNovaOrbitalEntryRules.IsSelvaVyrPlanetId("planet_selva_vyr"));
-            Assert.IsFalse(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_fenda"),
-                "Fenda dos Destroços (Cap. VII) ainda não possui cena de superfície jogável dedicada.");
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_fenda"),
+                "Fenda dos Destroços (Cap. VII) agora possui cena de superfície jogável dedicada.");
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_eclipse"),
+                "Eclipse Perpétuo agora possui cena de superfície jogável dedicada.");
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_mar_nevoa"),
+                "Mar de Névoa agora possui cena de superfície jogável dedicada.");
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_anu_core"),
+                "Núcleo de ANU agora possui cena de superfície jogável dedicada.");
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_porto_livre"),
+                "Porto Livre agora possui cena de superfície jogável dedicada.");
+            Assert.IsFalse(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_inexistente_test"),
+                "Planeta inexistente não deve ser tratado como superfície jogável.");
         }
 
         [Test]

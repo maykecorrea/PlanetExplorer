@@ -1854,17 +1854,29 @@ namespace PlanetDiscover.Backend
         public void SaveVaelMoraProgress(string serialized)
         {
             VaelMoraProgressSerialized = serialized ?? "";
-            if (!string.IsNullOrWhiteSpace(VaelMoraProgressSerialized) && MainStory != null)
+            var vm = !string.IsNullOrWhiteSpace(VaelMoraProgressSerialized)
+                ? PlanetDiscover.Core.VaelMora.VaelMoraProgress.FromSaveString(VaelMoraProgressSerialized)
+                : null;
+            if (vm != null && MainStory != null)
             {
-                var vm = PlanetDiscover.Core.VaelMora.VaelMoraProgress.FromSaveString(VaelMoraProgressSerialized);
-                if (vm != null)
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                if (vm.AureliaRecruited && !MainStory.RecruitedLegendaryIds.Contains("paladina_solar"))
+                    MainStory.RecruitedLegendaryIds.Add("paladina_solar");
+                if (vm.TempleSolved && MainStory.CurrentChapterIndex == 2)
+                    MainStory.ChapterPuzzleSolved = true;
+            }
+            if (vm != null)
+            {
+                var payload = new StoryPhaseProgressPayload
                 {
-                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
-                    if (vm.AureliaRecruited && !MainStory.RecruitedLegendaryIds.Contains("paladina_solar"))
-                        MainStory.RecruitedLegendaryIds.Add("paladina_solar");
-                    if (vm.TempleSolved && MainStory.CurrentChapterIndex == 2)
-                        MainStory.ChapterPuzzleSolved = true;
-                }
+                    phaseId = "planet_vael_mora",
+                    progressSerialized = VaelMoraProgressSerialized,
+                    enigmaSolved = vm.TempleSolved,
+                    bossDefeated = vm.VaelDefeated,
+                    dilemmaChoice = 0,
+                    completed = vm.Chapter02Completed
+                };
+                TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
             }
             OnStateChanged?.Invoke();
         }
@@ -1877,17 +1889,29 @@ namespace PlanetDiscover.Backend
         public void SaveFerrumIXProgress(string serialized)
         {
             FerrumIXProgressSerialized = serialized ?? "";
-            if (!string.IsNullOrWhiteSpace(FerrumIXProgressSerialized) && MainStory != null)
+            var fx = !string.IsNullOrWhiteSpace(FerrumIXProgressSerialized)
+                ? PlanetDiscover.Core.FerrumIX.FerrumIXProgress.FromSaveString(FerrumIXProgressSerialized)
+                : null;
+            if (fx != null && MainStory != null)
             {
-                var fx = PlanetDiscover.Core.FerrumIX.FerrumIXProgress.FromSaveString(FerrumIXProgressSerialized);
-                if (fx != null)
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                if (fx.DanteRecruited && !MainStory.RecruitedLegendaryIds.Contains(PlanetDiscover.Core.FerrumIX.FerrumIXIds.DanteLegendaryClassId))
+                    MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.FerrumIX.FerrumIXIds.DanteLegendaryClassId);
+                if (fx.PressureGridSolved && MainStory.CurrentChapterIndex == 3)
+                    MainStory.ChapterPuzzleSolved = true;
+            }
+            if (fx != null)
+            {
+                var payload = new StoryPhaseProgressPayload
                 {
-                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
-                    if (fx.DanteRecruited && !MainStory.RecruitedLegendaryIds.Contains(PlanetDiscover.Core.FerrumIX.FerrumIXIds.DanteLegendaryClassId))
-                        MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.FerrumIX.FerrumIXIds.DanteLegendaryClassId);
-                    if (fx.PressureGridSolved && MainStory.CurrentChapterIndex == 3)
-                        MainStory.ChapterPuzzleSolved = true;
-                }
+                    phaseId = "planet_ferrum_ix",
+                    progressSerialized = FerrumIXProgressSerialized,
+                    enigmaSolved = fx.PressureGridSolved,
+                    bossDefeated = fx.KargosDefeated,
+                    dilemmaChoice = (int)fx.DilemmaChoice,
+                    completed = fx.Chapter03Completed
+                };
+                TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
             }
             OnStateChanged?.Invoke();
         }
@@ -1900,17 +1924,29 @@ namespace PlanetDiscover.Backend
         public void SaveNoZeroProgress(string serialized)
         {
             NoZeroProgressSerialized = serialized ?? "";
-            if (!string.IsNullOrWhiteSpace(NoZeroProgressSerialized) && MainStory != null)
+            var nz = !string.IsNullOrWhiteSpace(NoZeroProgressSerialized)
+                ? PlanetDiscover.Core.NoZero.NoZeroProgress.FromSaveString(NoZeroProgressSerialized)
+                : null;
+            if (nz != null && MainStory != null)
             {
-                var nz = PlanetDiscover.Core.NoZero.NoZeroProgress.FromSaveString(NoZeroProgressSerialized);
-                if (nz != null)
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                if (nz.RheaRecruited && !MainStory.RecruitedLegendaryIds.Contains(PlanetDiscover.Core.NoZero.NoZeroIds.RheaLegendaryClassId))
+                    MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.NoZero.NoZeroIds.RheaLegendaryClassId);
+                if (nz.SymphonySolved && MainStory.CurrentChapterIndex == 4)
+                    MainStory.ChapterPuzzleSolved = true;
+            }
+            if (nz != null)
+            {
+                var payload = new StoryPhaseProgressPayload
                 {
-                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
-                    if (nz.RheaRecruited && !MainStory.RecruitedLegendaryIds.Contains(PlanetDiscover.Core.NoZero.NoZeroIds.RheaLegendaryClassId))
-                        MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.NoZero.NoZeroIds.RheaLegendaryClassId);
-                    if (nz.SymphonySolved && MainStory.CurrentChapterIndex == 4)
-                        MainStory.ChapterPuzzleSolved = true;
-                }
+                    phaseId = "planet_no_zero",
+                    progressSerialized = NoZeroProgressSerialized,
+                    enigmaSolved = nz.SymphonySolved,
+                    bossDefeated = nz.SentinelBossDefeated,
+                    dilemmaChoice = (int)nz.DilemmaChoice,
+                    completed = nz.Chapter04Completed
+                };
+                TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
             }
             OnStateChanged?.Invoke();
         }
@@ -1923,17 +1959,29 @@ namespace PlanetDiscover.Backend
         public void SaveMiragemProgress(string serialized)
         {
             MiragemProgressSerialized = serialized ?? "";
-            if (!string.IsNullOrWhiteSpace(MiragemProgressSerialized) && MainStory != null)
+            var mg = !string.IsNullOrWhiteSpace(MiragemProgressSerialized)
+                ? PlanetDiscover.Core.MiragemDeVidro.MiragemProgress.FromSaveString(MiragemProgressSerialized)
+                : null;
+            if (mg != null && MainStory != null)
             {
-                var mg = PlanetDiscover.Core.MiragemDeVidro.MiragemProgress.FromSaveString(MiragemProgressSerialized);
-                if (mg != null)
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                if (mg.LucienRecruited && !MainStory.RecruitedLegendaryIds.Contains(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LucienLegendaryClassId))
+                    MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LucienLegendaryClassId);
+                if (mg.ChessPuzzleSolved && MainStory.CurrentChapterIndex == 5)
+                    MainStory.ChapterPuzzleSolved = true;
+            }
+            if (mg != null)
+            {
+                var payload = new StoryPhaseProgressPayload
                 {
-                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
-                    if (mg.LucienRecruited && !MainStory.RecruitedLegendaryIds.Contains(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LucienLegendaryClassId))
-                        MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LucienLegendaryClassId);
-                    if (mg.ChessPuzzleSolved && MainStory.CurrentChapterIndex == 5)
-                        MainStory.ChapterPuzzleSolved = true;
-                }
+                    phaseId = "planet_miragem_vidro",
+                    progressSerialized = MiragemProgressSerialized,
+                    enigmaSolved = mg.ChessPuzzleSolved,
+                    bossDefeated = mg.ParasiteBossDefeated,
+                    dilemmaChoice = (int)mg.DilemmaChoice,
+                    completed = mg.Chapter05Completed
+                };
+                TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
             }
             OnStateChanged?.Invoke();
         }
@@ -1946,17 +1994,29 @@ namespace PlanetDiscover.Backend
         public void SaveSelvaVyrProgress(string serialized)
         {
             SelvaVyrProgressSerialized = serialized ?? "";
-            if (!string.IsNullOrWhiteSpace(SelvaVyrProgressSerialized) && MainStory != null)
+            var sv = !string.IsNullOrWhiteSpace(SelvaVyrProgressSerialized)
+                ? PlanetDiscover.Core.SelvaVyr.SelvaVyrProgress.FromSaveString(SelvaVyrProgressSerialized)
+                : null;
+            if (sv != null && MainStory != null)
             {
-                var sv = PlanetDiscover.Core.SelvaVyr.SelvaVyrProgress.FromSaveString(SelvaVyrProgressSerialized);
-                if (sv != null)
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                if (sv.NyraRecruited && !MainStory.RecruitedLegendaryIds.Contains(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.NyraLegendaryClassId))
+                    MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.NyraLegendaryClassId);
+                if (sv.CanopyBreathSolved && MainStory.CurrentChapterIndex == 6)
+                    MainStory.ChapterPuzzleSolved = true;
+            }
+            if (sv != null)
+            {
+                var payload = new StoryPhaseProgressPayload
                 {
-                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
-                    if (sv.NyraRecruited && !MainStory.RecruitedLegendaryIds.Contains(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.NyraLegendaryClassId))
-                        MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.NyraLegendaryClassId);
-                    if (sv.CanopyBreathSolved && MainStory.CurrentChapterIndex == 6)
-                        MainStory.ChapterPuzzleSolved = true;
-                }
+                    phaseId = "planet_selva_vyr",
+                    progressSerialized = SelvaVyrProgressSerialized,
+                    enigmaSolved = sv.CanopyBreathSolved,
+                    bossDefeated = sv.AlchemistBossDefeated,
+                    dilemmaChoice = (int)sv.DilemmaChoice,
+                    completed = sv.Chapter06Completed
+                };
+                TrySyncStoryOnline((api, token) => api.SyncPhaseProgress(token, payload, blocking: false, null));
             }
             OnStateChanged?.Invoke();
         }
@@ -3312,6 +3372,17 @@ namespace PlanetDiscover.Backend
             }
 
             CurrentSaveLocationLabel = "Vael-Mora — Arena Cósmica (Concluída)";
+            if (firstCompletion)
+            {
+                var body = new StoryChapterCompleteBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    chapterId = PlanetDiscover.Core.VaelMora.VaelMoraIds.ChapterId,
+                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
+                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
+                };
+                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+            }
             string msg = "FRAGMENTO 2/7 (CRISTAL DA CHAMA SOLAR) CONQUISTADO! +650 SOB · +140 Pó de Estrela · Capítulo II (Vael-Mora) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
@@ -3454,6 +3525,17 @@ namespace PlanetDiscover.Backend
             CurrentSaveSceneName = PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName;
             CurrentSaveLocationLabel = "Ferrum-IX — Núcleo da Refinaria (Concluído)";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            if (firstCompletion)
+            {
+                var body = new StoryChapterCompleteBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    chapterId = PlanetDiscover.Core.FerrumIX.FerrumIXIds.ChapterId,
+                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
+                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
+                };
+                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+            }
             string msg = "FRAGMENTO 3/7 (CRISTAL CINÉTICO) CONQUISTADO! +900 SOB · +180 Pó de Estrela · Capítulo III (Ferrum-IX) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
@@ -3597,6 +3679,17 @@ namespace PlanetDiscover.Backend
             CurrentSaveSceneName = PlanetDiscover.Core.NoZero.NoZeroIds.SceneName;
             CurrentSaveLocationLabel = "Nó-Zero — Torre do Metrônomo (Concluído)";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            if (firstCompletion)
+            {
+                var body = new StoryChapterCompleteBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    chapterId = PlanetDiscover.Core.NoZero.NoZeroIds.ChapterId,
+                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
+                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
+                };
+                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+            }
             string msg = "FRAGMENTO 4/7 (CRISTAL DO PASSADO) CONQUISTADO! +1.100 SOB · +220 Pó de Estrela · Capítulo IV (Nó-Zero) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
@@ -3741,6 +3834,17 @@ namespace PlanetDiscover.Backend
             CurrentSaveSceneName = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SceneName;
             CurrentSaveLocationLabel = "Miragem de Vidro — Labirinto Psíquico (Concluído)";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            if (firstCompletion)
+            {
+                var body = new StoryChapterCompleteBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    chapterId = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.ChapterId,
+                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
+                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
+                };
+                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+            }
             string msg = "FRAGMENTO 5/7 (CRISTAL DO FUTURO) CONQUISTADO! +1.350 SOB · +260 Pó de Estrela · Capítulo V (Miragem de Vidro) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
@@ -3886,6 +3990,17 @@ namespace PlanetDiscover.Backend
             CurrentSaveSceneName = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName;
             CurrentSaveLocationLabel = "Selva de Vyr — Santuário da Draga (Concluído)";
             SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
+            if (firstCompletion)
+            {
+                var body = new StoryChapterCompleteBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    chapterId = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.ChapterId,
+                    stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
+                    bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
+                };
+                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+            }
             string msg = "FRAGMENTO 6/7 (CRISTAL DA VIDA) CONQUISTADO! +1.650 SOB · +320 Pó de Estrela · Capítulo VI (Selva de Vyr) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
@@ -4307,9 +4422,13 @@ namespace PlanetDiscover.Backend
                     stance = MainStory != null ? (int)MainStory.SelectedChapterStance : 0,
                     bearerChoice = (MainStory != null && MainStory.PlayAsAngelicaSolisBearer) ? "bearer_angelica" : "bearer_protagonist"
                 };
-                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, null));
+                TrySyncStoryOnline((api, token) => api.CompleteChapter(token, body, blocking: false, _ =>
+                    TrySyncStoryOnline((api2, token2) => api2.SetEpilogueMonument(token2, monumentBody, blocking: false, null))));
             }
-            TrySyncStoryOnline((api, token) => api.SetEpilogueMonument(token, monumentBody, blocking: false, null));
+            else
+            {
+                TrySyncStoryOnline((api, token) => api.SetEpilogueMonument(token, monumentBody, blocking: false, null));
+            }
             string msg = "DESPERTAR DA BORBOLETA CÓSMICA! Arquiteto Malakor redimido · Classe Núcleo Primordial liberada! +2.500 SOB · +480 Pó!";
             Log(msg);
             OnStateChanged?.Invoke();
@@ -4375,6 +4494,12 @@ namespace PlanetDiscover.Backend
                 MainStory.WatchedCrewSceneIds.Add(scene.SceneId);
                 CrystalDust += scene.RewardCrystalDust;
                 AwardPartyChapterReward(0, scene.RewardJp);
+                var body = new StoryCrewSceneWatchBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    sceneId = scene.SceneId
+                };
+                TrySyncStoryOnline((api, token) => api.WatchCrewScene(token, body, blocking: false, null));
                 string msg = $"Cena assistida: '{scene.Title}' (+{scene.RewardCrystalDust} Pó de Cristal · +{scene.RewardJp} JP)!";
                 Log(msg);
                 OnStateChanged?.Invoke();
@@ -4398,6 +4523,12 @@ namespace PlanetDiscover.Backend
 
             if (Inventory != null) Inventory.Gold += 400;
             SavePlanetaryQuestsProgress();
+            var body = new PlanetaryQuestBody
+            {
+                accountId = ActiveAccountId ?? "",
+                questId = questId
+            };
+            TrySyncStoryOnline((api, token) => api.ClaimPlanetaryQuest(token, body, blocking: false, null));
             Log(msg);
             return ActionResult.Success(msg);
         }
@@ -4412,6 +4543,12 @@ namespace PlanetDiscover.Backend
             if (!string.IsNullOrEmpty(unlockedLegId))
                 RegisterLegendaryRecruitedByFourLayerId(unlockedLegId);
             SavePlanetaryQuestsProgress();
+            var body = new PlanetaryQuestBody
+            {
+                accountId = ActiveAccountId ?? "",
+                questId = missionId
+            };
+            TrySyncStoryOnline((api, token) => api.ClaimPlanetaryQuest(token, body, blocking: false, null));
             Log(msg);
             return ActionResult.Success(msg);
         }
@@ -5328,6 +5465,12 @@ namespace PlanetDiscover.Backend
             string normalized = contractId.Trim();
             if (IsAureaNexoContractCompleted(normalized)) return false;
             CompletedAureaNexoContractIds.Add(normalized);
+            var body = new AureaContractClaimBody
+            {
+                accountId = ActiveAccountId ?? "",
+                contractId = normalized
+            };
+            TrySyncStoryOnline((api, token) => api.ClaimAureaContract(token, body, blocking: false, null));
             OnStateChanged?.Invoke();
             return true;
         }
@@ -7352,6 +7495,13 @@ namespace PlanetDiscover.Backend
                     if (string.IsNullOrEmpty(res.SummaryMessage) || !res.SummaryMessage.Contains(revealName))
                         res.SummaryMessage = (res.SummaryMessage ?? "") + revealNote;
                 }
+                var body = new CosmicActCompleteBody
+                {
+                    accountId = ActiveAccountId ?? "",
+                    actId = res.ActId,
+                    enemyShipsDestroyed = Math.Max(0, enemyShipsDestroyed)
+                };
+                TrySyncStoryOnline((api, token) => api.CompleteCosmicAct(token, body, blocking: false, null));
                 Log(res.SummaryMessage);
                 OnStateChanged?.Invoke();
             }
@@ -10100,6 +10250,12 @@ namespace PlanetDiscover.Backend
         {
             bool ok = SideQuestCatalog.AcceptQuest(SideQuests, questId, MainStory.CurrentChapterIndex, out string msg);
             if (!ok) return ActionResult.Fail(msg);
+            var body = new SideQuestAcceptBody
+            {
+                accountId = ActiveAccountId ?? "",
+                questId = questId
+            };
+            TrySyncStoryOnline((api, token) => api.AcceptSideQuest(token, body, blocking: false, null));
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -10161,6 +10317,14 @@ namespace PlanetDiscover.Backend
                 SideQuests.CompletedQuestIds.Add(questId);
             if (SideQuests.TrackedSideQuestId == questId)
                 SideQuests.TrackedSideQuestId = "";
+
+            var body = new SideQuestClaimBody
+            {
+                accountId = ActiveAccountId ?? "",
+                questId = questId,
+                progress = def.RequiredCount
+            };
+            TrySyncStoryOnline((api, token) => api.ClaimSideQuest(token, body, blocking: false, null));
 
             string msg = $"Missão Secundária '{def.Title}' concluída! +{gold:N0} SOB · +{dust} Pó de Estrela · +{xp} XP · +{jp} JP.{classMsg}{bonusGearMsg}";
             Log(msg);
@@ -10234,6 +10398,13 @@ namespace PlanetDiscover.Backend
             m.Claimed = true;
             DailyMissions.TotalDailiesCompletedEver++;
 
+            var dailyBody = new DailyClaimBody
+            {
+                accountId = ActiveAccountId ?? "",
+                templateId = m.TemplateId
+            };
+            TrySyncStoryOnline((api, token) => api.ClaimDaily(token, dailyBody, blocking: false, null));
+
             string chestHint = DailyMissions.IsFullChestReady ? " [BAÚ CÓSMICO DIÁRIO 5/5 PRONTO!]" : "";
             string msg = $"[Diária Concluída] {m.Title}: +{dust} Pó de Estrela · +{gold:N0} SOB · +{jp} JP!{chestHint}";
             Log(msg);
@@ -10260,6 +10431,12 @@ namespace PlanetDiscover.Backend
             CrystalDust += dust;
             Inventory.Gold += gold;
             Inventory.AddItem(DailyMissionSystem.DailyChestBonusItemId, 1);
+
+            var chestBody = new DailyChestClaimBody
+            {
+                accountId = ActiveAccountId ?? ""
+            };
+            TrySyncStoryOnline((api, token) => api.ClaimDailyChest(token, chestBody, blocking: false, null));
 
             string msg = $"[BAÚ CÓSMICO DIÁRIO 5/5] +{dust} Pó de Estrela · +{gold:N0} SOB · 1x Elixir Supremo da Borboleta de ANU! (Sequência: {DailyMissions.DailyStreakDays} dia(s)!)";
             Log(msg);

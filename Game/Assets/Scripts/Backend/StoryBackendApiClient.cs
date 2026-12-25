@@ -251,8 +251,179 @@ namespace PlanetDiscover.Backend
         public string monumentOptionId;
     }
 
+    [Serializable]
+    public sealed class StoryRewardsDto
+    {
+        public int gold;
+        public int dust;
+        public int xp;
+        public int jp;
+        public string bonusItemId;
+    }
+
+    [Serializable]
+    public sealed class QuestProgressRecordDto
+    {
+        public string kind;
+        public string questId;
+        public string status;
+        public int progress;
+        public int target;
+        public int rewardDust;
+        public int rewardGold;
+        public string chosenOptionId;
+        public string updatedAt;
+    }
+
+    [Serializable]
+    public sealed class QuestsStateResponseDto
+    {
+        public bool ok;
+        public string code;
+        public string error;
+        public List<QuestProgressRecordDto> quests = new List<QuestProgressRecordDto>();
+    }
+
+    [Serializable]
+    public sealed class SideQuestAcceptBody
+    {
+        public string accountId;
+        public string questId;
+    }
+
+    [Serializable]
+    public sealed class SideQuestClaimBody
+    {
+        public string accountId;
+        public string questId;
+        public int progress;
+    }
+
+    [Serializable]
+    public sealed class PioneerQuestClaimBody
+    {
+        public string accountId;
+        public string questId;
+        public string chosenOptionId;
+    }
+
+    [Serializable]
+    public sealed class PlanetaryQuestBody
+    {
+        public string accountId;
+        public string questId;
+    }
+
+    [Serializable]
+    public sealed class AureaContractClaimBody
+    {
+        public string accountId;
+        public string contractId;
+    }
+
+    [Serializable]
+    public sealed class QuestActionResponseDto
+    {
+        public bool ok;
+        public string code;
+        public string error;
+        public string questId;
+        public string planetId;
+        public string contractId;
+        public string status;
+        public bool alreadyAccepted;
+        public string unlockedClassId;
+        public string unlockedLegendaryId;
+        public StoryRewardsDto rewards;
+    }
+
+    [Serializable]
+    public sealed class DailyMissionRecordDto
+    {
+        public string templateId;
+        public string title;
+        public int progress;
+        public int target;
+        public bool claimed;
+        public int rewardDust;
+        public int rewardGold;
+        public int rewardJp;
+    }
+
+    [Serializable]
+    public sealed class DailiesTodayResponseDto
+    {
+        public bool ok;
+        public string code;
+        public string error;
+        public string utcDay;
+        public int streakDays;
+        public float streakMultiplier;
+        public int claimedCount;
+        public int requiredCount;
+        public bool chestClaimed;
+        public bool chestReady;
+        public List<DailyMissionRecordDto> missions = new List<DailyMissionRecordDto>();
+    }
+
+    [Serializable]
+    public sealed class DailyProgressBody
+    {
+        public string accountId;
+        public string templateId;
+        public int amount = 1;
+    }
+
+    [Serializable]
+    public sealed class DailyClaimBody
+    {
+        public string accountId;
+        public string templateId;
+    }
+
+    [Serializable]
+    public sealed class DailyChestClaimBody
+    {
+        public string accountId;
+    }
+
+    [Serializable]
+    public sealed class DailyActionResponseDto
+    {
+        public bool ok;
+        public string code;
+        public string error;
+        public string utcDay;
+        public string templateId;
+        public int progress;
+        public int target;
+        public int streakDays;
+        public StoryRewardsDto rewards;
+    }
+
+    [Serializable]
+    public sealed class CosmicActCompleteBody
+    {
+        public string accountId;
+        public string actId;
+        public int enemyShipsDestroyed;
+    }
+
+    [Serializable]
+    public sealed class CosmicActCompleteResponseDto
+    {
+        public bool ok;
+        public string code;
+        public string error;
+        public string actId;
+        public bool firstClear;
+        public string revealedBodyId;
+        public StoryRewardsDto rewards;
+    }
+
     /// <summary>
     /// Cliente HTTP offline-first para sincronização das Crônicas de ANU (/api/story/*),
+    /// quests (/api/quests/*), diárias UTC (/api/dailies/*), atos cósmicos (/api/cosmic/*),
     /// progresso de fases (/api/phases/*) e descoberta de habitats/santuários (/api/world/*).
     /// Compartilha <see cref="IVpsHttpTransport"/> e <see cref="BackendEndpointConfig"/>
     /// com os demais clientes da VPS e nunca lança exceção quando o servidor está offline
@@ -303,6 +474,42 @@ namespace PlanetDiscover.Backend
 
         public void WatchCrewScene(string token, StoryCrewSceneWatchBody body, bool blocking, Action<VpsResult<StoryApiAckResponseDto>> cb) =>
             Send(Req("POST", StoryBackendApiClient.StoryCrewSceneWatchRoute, token, JsonUtility.ToJson(body ?? new StoryCrewSceneWatchBody())), blocking, cb);
+
+        public void GetQuestsState(string token, bool blocking, Action<VpsResult<QuestsStateResponseDto>> cb) =>
+            Send(Req("GET", StoryBackendApiClient.QuestsStateRoute, token), blocking, cb);
+
+        public void AcceptSideQuest(string token, SideQuestAcceptBody body, bool blocking, Action<VpsResult<QuestActionResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.QuestsSideAcceptRoute, token, JsonUtility.ToJson(body ?? new SideQuestAcceptBody())), blocking, cb);
+
+        public void ClaimSideQuest(string token, SideQuestClaimBody body, bool blocking, Action<VpsResult<QuestActionResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.QuestsSideClaimRoute, token, JsonUtility.ToJson(body ?? new SideQuestClaimBody())), blocking, cb);
+
+        public void ClaimPioneerQuest(string token, PioneerQuestClaimBody body, bool blocking, Action<VpsResult<QuestActionResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.QuestsPioneerClaimRoute, token, JsonUtility.ToJson(body ?? new PioneerQuestClaimBody())), blocking, cb);
+
+        public void ProgressPlanetaryQuest(string token, PlanetaryQuestBody body, bool blocking, Action<VpsResult<QuestActionResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.QuestsPlanetaryProgressRoute, token, JsonUtility.ToJson(body ?? new PlanetaryQuestBody())), blocking, cb);
+
+        public void ClaimPlanetaryQuest(string token, PlanetaryQuestBody body, bool blocking, Action<VpsResult<QuestActionResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.QuestsPlanetaryClaimRoute, token, JsonUtility.ToJson(body ?? new PlanetaryQuestBody())), blocking, cb);
+
+        public void ClaimAureaContract(string token, AureaContractClaimBody body, bool blocking, Action<VpsResult<QuestActionResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.QuestsAureaClaimRoute, token, JsonUtility.ToJson(body ?? new AureaContractClaimBody())), blocking, cb);
+
+        public void GetDailiesToday(string token, bool blocking, Action<VpsResult<DailiesTodayResponseDto>> cb) =>
+            Send(Req("GET", StoryBackendApiClient.DailiesTodayRoute, token), blocking, cb);
+
+        public void ProgressDaily(string token, DailyProgressBody body, bool blocking, Action<VpsResult<DailyActionResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.DailiesProgressRoute, token, JsonUtility.ToJson(body ?? new DailyProgressBody())), blocking, cb);
+
+        public void ClaimDaily(string token, DailyClaimBody body, bool blocking, Action<VpsResult<DailyActionResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.DailiesClaimRoute, token, JsonUtility.ToJson(body ?? new DailyClaimBody())), blocking, cb);
+
+        public void ClaimDailyChest(string token, DailyChestClaimBody body, bool blocking, Action<VpsResult<DailyActionResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.DailiesChestClaimRoute, token, JsonUtility.ToJson(body ?? new DailyChestClaimBody())), blocking, cb);
+
+        public void CompleteCosmicAct(string token, CosmicActCompleteBody body, bool blocking, Action<VpsResult<CosmicActCompleteResponseDto>> cb) =>
+            Send(Req("POST", StoryBackendApiClient.CosmicActCompleteRoute, token, JsonUtility.ToJson(body ?? new CosmicActCompleteBody())), blocking, cb);
 
         public void SyncPhaseProgress(string token, StoryPhaseProgressPayload body, bool blocking, Action<VpsResult<StoryApiAckResponseDto>> cb)
         {

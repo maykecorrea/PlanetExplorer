@@ -7,6 +7,8 @@ using NUnit.Framework;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Characters;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Quests;
+using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.World;
 using UnityEngine;
 
@@ -450,7 +452,24 @@ namespace PlanetDiscover.Tests.EditMode
                 typeof(StoryApiAckResponseDto),
                 typeof(StoryCrewSceneWatchBody),
                 typeof(StoryChapterCompleteBody),
-                typeof(StoryEpilogueMonumentBody)
+                typeof(StoryEpilogueMonumentBody),
+                typeof(StoryRewardsDto),
+                typeof(QuestProgressRecordDto),
+                typeof(QuestsStateResponseDto),
+                typeof(SideQuestAcceptBody),
+                typeof(SideQuestClaimBody),
+                typeof(PioneerQuestClaimBody),
+                typeof(PlanetaryQuestBody),
+                typeof(AureaContractClaimBody),
+                typeof(QuestActionResponseDto),
+                typeof(DailyMissionRecordDto),
+                typeof(DailiesTodayResponseDto),
+                typeof(DailyProgressBody),
+                typeof(DailyClaimBody),
+                typeof(DailyChestClaimBody),
+                typeof(DailyActionResponseDto),
+                typeof(CosmicActCompleteBody),
+                typeof(CosmicActCompleteResponseDto)
             };
 
             foreach (Type dto in dtos)
@@ -495,6 +514,215 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.NotNull(nullRes);
             Assert.AreEqual(0, nullRes.Status);
             Assert.IsNull(nullRes.Body);
+        }
+
+        [Test]
+        public void StoryBackendHttpClient_TwelveNewMethods_RoutesPayloadsAndResponses_MatchContract()
+        {
+            Assert.AreEqual("/api/quests/state", StoryBackendApiClient.QuestsStateRoute);
+            Assert.AreEqual("/api/quests/side/accept", StoryBackendApiClient.QuestsSideAcceptRoute);
+            Assert.AreEqual("/api/quests/side/claim", StoryBackendApiClient.QuestsSideClaimRoute);
+            Assert.AreEqual("/api/quests/pioneer/claim", StoryBackendApiClient.QuestsPioneerClaimRoute);
+            Assert.AreEqual("/api/quests/planetary/progress", StoryBackendApiClient.QuestsPlanetaryProgressRoute);
+            Assert.AreEqual("/api/quests/planetary/claim", StoryBackendApiClient.QuestsPlanetaryClaimRoute);
+            Assert.AreEqual("/api/quests/aurea/claim", StoryBackendApiClient.QuestsAureaClaimRoute);
+            Assert.AreEqual("/api/dailies/today", StoryBackendApiClient.DailiesTodayRoute);
+            Assert.AreEqual("/api/dailies/progress", StoryBackendApiClient.DailiesProgressRoute);
+            Assert.AreEqual("/api/dailies/claim", StoryBackendApiClient.DailiesClaimRoute);
+            Assert.AreEqual("/api/dailies/chest/claim", StoryBackendApiClient.DailiesChestClaimRoute);
+            Assert.AreEqual("/api/cosmic/act/complete", StoryBackendApiClient.CosmicActCompleteRoute);
+
+            var transport = new FakeVpsTransport
+            {
+                Responder = req =>
+                {
+                    if (req.Method == "GET" && req.Url.EndsWith("/api/quests/state"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"quests\":[{\"kind\":\"side\",\"questId\":\"sq_class_luminar\",\"status\":\"accepted\",\"progress\":1,\"target\":3,\"rewardDust\":50,\"rewardGold\":200,\"chosenOptionId\":\"\",\"updatedAt\":\"2026-12-25T12:00:00Z\"}]}" };
+                    if (req.Method == "POST" && req.Url.EndsWith("/api/quests/side/accept"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"sq_class_luminar\",\"status\":\"accepted\",\"alreadyAccepted\":false}" };
+                    if (req.Method == "POST" && req.Url.EndsWith("/api/quests/side/claim"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"sq_class_luminar\",\"unlockedClassId\":\"luminar\",\"rewards\":{\"gold\":400,\"dust\":80,\"xp\":500,\"jp\":60}}" };
+                    if (req.Method == "POST" && req.Url.EndsWith("/api/quests/pioneer/claim"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"pq_01\",\"rewards\":{\"gold\":300,\"xp\":250,\"jp\":40}}" };
+                    if (req.Method == "POST" && req.Url.EndsWith("/api/quests/planetary/progress"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"sq_01_defesa_colonia\",\"planetId\":\"khar_dun\",\"status\":\"completed\"}" };
+                    if (req.Method == "POST" && req.Url.EndsWith("/api/quests/planetary/claim"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"questId\":\"hm_01_santuario_solis\",\"planetId\":\"khar_dun\",\"unlockedLegendaryId\":\"paladina_solar\",\"rewards\":{\"dust\":220,\"gold\":400}}" };
+                    if (req.Method == "POST" && req.Url.EndsWith("/api/quests/aurea/claim"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"contractId\":\"ctr_aurea_01_crystal_tithe\",\"rewards\":{\"dust\":120,\"gold\":650}}" };
+                    if (req.Method == "GET" && req.Url.EndsWith("/api/dailies/today"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"utcDay\":\"2026-12-25\",\"streakDays\":3,\"streakMultiplier\":1.15,\"claimedCount\":1,\"requiredCount\":5,\"chestClaimed\":false,\"chestReady\":false,\"missions\":[{\"templateId\":\"daily_harvest\",\"title\":\"Colheita\",\"progress\":1,\"target\":3,\"claimed\":false,\"rewardDust\":25,\"rewardGold\":100,\"rewardJp\":30}]}" };
+                    if (req.Method == "POST" && req.Url.EndsWith("/api/dailies/progress"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"utcDay\":\"2026-12-25\",\"templateId\":\"daily_harvest\",\"progress\":2,\"target\":3}" };
+                    if (req.Method == "POST" && req.Url.EndsWith("/api/dailies/claim"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"utcDay\":\"2026-12-25\",\"templateId\":\"daily_harvest\",\"rewards\":{\"dust\":29,\"gold\":100,\"jp\":30}}" };
+                    if (req.Method == "POST" && req.Url.EndsWith("/api/dailies/chest/claim"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"utcDay\":\"2026-12-25\",\"streakDays\":4,\"rewards\":{\"dust\":180,\"gold\":500,\"bonusItemId\":\"pot_supreme_anu\"}}" };
+                    if (req.Method == "POST" && req.Url.EndsWith("/api/cosmic/act/complete"))
+                        return new VpsHttpResponse { Status = 200, Body = "{\"ok\":true,\"actId\":\"cosmic_act_01_orion_ambush\",\"firstClear\":true,\"revealedBodyId\":\"planet_vael_mora\",\"rewards\":{\"gold\":450,\"dust\":90}}" };
+                    return new VpsHttpResponse { Status = 404, Body = "{\"ok\":false,\"error\":\"unexpected\"}" };
+                }
+            };
+
+            var client = new StoryBackendHttpClient("https://api.example.test", transport);
+
+            VpsResult<QuestsStateResponseDto> qState = null;
+            client.GetQuestsState("tok", true, r => qState = r);
+            Assert.AreEqual(200, qState.Status);
+            Assert.IsTrue(qState.Body.ok);
+            Assert.AreEqual(1, qState.Body.quests.Count);
+            Assert.AreEqual("sq_class_luminar", qState.Body.quests[0].questId);
+
+            VpsResult<QuestActionResponseDto> sideAccept = null;
+            client.AcceptSideQuest("tok", new SideQuestAcceptBody { accountId = "a1", questId = "sq_class_luminar" }, true, r => sideAccept = r);
+            Assert.AreEqual(200, sideAccept.Status);
+            Assert.AreEqual("accepted", sideAccept.Body.status);
+
+            VpsResult<QuestActionResponseDto> sideClaim = null;
+            client.ClaimSideQuest("tok", new SideQuestClaimBody { accountId = "a1", questId = "sq_class_luminar", progress = 3 }, true, r => sideClaim = r);
+            Assert.AreEqual(200, sideClaim.Status);
+            Assert.AreEqual("luminar", sideClaim.Body.unlockedClassId);
+            Assert.AreEqual(80, sideClaim.Body.rewards.dust);
+
+            VpsResult<QuestActionResponseDto> pioneer = null;
+            client.ClaimPioneerQuest("tok", new PioneerQuestClaimBody { accountId = "a1", questId = "pq_01", chosenOptionId = "opt_a" }, false, r => pioneer = r);
+            Assert.AreEqual(200, pioneer.Status);
+            Assert.AreEqual(300, pioneer.Body.rewards.gold);
+
+            VpsResult<QuestActionResponseDto> planProg = null;
+            client.ProgressPlanetaryQuest("tok", new PlanetaryQuestBody { accountId = "a1", questId = "sq_01_defesa_colonia" }, true, r => planProg = r);
+            Assert.AreEqual(200, planProg.Status);
+            Assert.AreEqual("completed", planProg.Body.status);
+
+            VpsResult<QuestActionResponseDto> planClaim = null;
+            client.ClaimPlanetaryQuest("tok", new PlanetaryQuestBody { accountId = "a1", questId = "hm_01_santuario_solis" }, true, r => planClaim = r);
+            Assert.AreEqual(200, planClaim.Status);
+            Assert.AreEqual("paladina_solar", planClaim.Body.unlockedLegendaryId);
+
+            VpsResult<QuestActionResponseDto> aurea = null;
+            client.ClaimAureaContract("tok", new AureaContractClaimBody { accountId = "a1", contractId = "ctr_aurea_01_crystal_tithe" }, true, r => aurea = r);
+            Assert.AreEqual(200, aurea.Status);
+            Assert.AreEqual(650, aurea.Body.rewards.gold);
+
+            VpsResult<DailiesTodayResponseDto> dailies = null;
+            client.GetDailiesToday("tok", true, r => dailies = r);
+            Assert.AreEqual(200, dailies.Status);
+            Assert.AreEqual("2026-12-25", dailies.Body.utcDay);
+            Assert.AreEqual(3, dailies.Body.streakDays);
+            Assert.AreEqual(1, dailies.Body.missions.Count);
+
+            VpsResult<DailyActionResponseDto> dailyProg = null;
+            client.ProgressDaily("tok", new DailyProgressBody { accountId = "a1", templateId = "daily_harvest", amount = 1 }, true, r => dailyProg = r);
+            Assert.AreEqual(200, dailyProg.Status);
+            Assert.AreEqual(2, dailyProg.Body.progress);
+
+            VpsResult<DailyActionResponseDto> dailyClaim = null;
+            client.ClaimDaily("tok", new DailyClaimBody { accountId = "a1", templateId = "daily_harvest" }, false, r => dailyClaim = r);
+            Assert.AreEqual(200, dailyClaim.Status);
+            Assert.AreEqual(29, dailyClaim.Body.rewards.dust);
+
+            VpsResult<DailyActionResponseDto> chest = null;
+            client.ClaimDailyChest("tok", new DailyChestClaimBody { accountId = "a1" }, true, r => chest = r);
+            Assert.AreEqual(200, chest.Status);
+            Assert.AreEqual(4, chest.Body.streakDays);
+            Assert.AreEqual("pot_supreme_anu", chest.Body.rewards.bonusItemId);
+
+            VpsResult<CosmicActCompleteResponseDto> cosmic = null;
+            client.CompleteCosmicAct("tok", new CosmicActCompleteBody { accountId = "a1", actId = "cosmic_act_01_orion_ambush", enemyShipsDestroyed = 7 }, true, r => cosmic = r);
+            Assert.AreEqual(200, cosmic.Status);
+            Assert.IsTrue(cosmic.Body.firstClear);
+            Assert.AreEqual("planet_vael_mora", cosmic.Body.revealedBodyId);
+
+            Assert.AreEqual(12, transport.Requests.Count);
+            Assert.AreEqual("GET", transport.Requests[0].Method);
+            Assert.AreEqual("POST", transport.Requests[1].Method);
+            StringAssert.Contains("\"questId\":\"sq_class_luminar\"", transport.Requests[2].JsonBody);
+            StringAssert.Contains("\"progress\":3", transport.Requests[2].JsonBody);
+            StringAssert.Contains("\"chosenOptionId\":\"opt_a\"", transport.Requests[3].JsonBody);
+            StringAssert.Contains("\"contractId\":\"ctr_aurea_01_crystal_tithe\"", transport.Requests[6].JsonBody);
+            Assert.AreEqual("GET", transport.Requests[7].Method);
+            StringAssert.Contains("\"amount\":1", transport.Requests[8].JsonBody);
+            StringAssert.Contains("\"templateId\":\"daily_harvest\"", transport.Requests[9].JsonBody);
+            StringAssert.Contains("\"enemyShipsDestroyed\":7", transport.Requests[11].JsonBody);
+            for (int i = 0; i < transport.Requests.Count; i++)
+            {
+                Assert.AreEqual("tok", transport.Requests[i].BearerToken);
+            }
+        }
+
+        [Test]
+        public void StoryBackendHttpClient_TwelveNewMethods_OfflineFailures_DoNotThrow()
+        {
+            var throwing = new StoryBackendHttpClient("https://offline.example.test", new FakeVpsTransport { ThrowOnSend = true });
+            Assert.DoesNotThrow(() => throwing.GetQuestsState("tok", true, r => Assert.AreEqual(0, r.Status)));
+            Assert.DoesNotThrow(() => throwing.AcceptSideQuest("tok", null, false, r => Assert.AreEqual(0, r.Status)));
+            Assert.DoesNotThrow(() => throwing.ClaimSideQuest("tok", null, true, r => Assert.AreEqual(0, r.Status)));
+            Assert.DoesNotThrow(() => throwing.ClaimPioneerQuest("tok", null, true, r => Assert.AreEqual(0, r.Status)));
+            Assert.DoesNotThrow(() => throwing.ProgressPlanetaryQuest("tok", null, false, r => Assert.AreEqual(0, r.Status)));
+            Assert.DoesNotThrow(() => throwing.ClaimPlanetaryQuest("tok", null, true, r => Assert.AreEqual(0, r.Status)));
+            Assert.DoesNotThrow(() => throwing.ClaimAureaContract("tok", null, true, r => Assert.AreEqual(0, r.Status)));
+            Assert.DoesNotThrow(() => throwing.GetDailiesToday("tok", false, r => Assert.AreEqual(0, r.Status)));
+            Assert.DoesNotThrow(() => throwing.ProgressDaily("tok", null, true, r => Assert.AreEqual(0, r.Status)));
+            Assert.DoesNotThrow(() => throwing.ClaimDaily("tok", null, true, r => Assert.AreEqual(0, r.Status)));
+            Assert.DoesNotThrow(() => throwing.ClaimDailyChest("tok", null, false, r => Assert.AreEqual(0, r.Status)));
+            Assert.DoesNotThrow(() => throwing.CompleteCosmicAct("tok", null, true, r => Assert.AreEqual(0, r.Status)));
+
+            var badJson = new StoryBackendHttpClient("https://offline.example.test", new FakeVpsTransport
+            {
+                Responder = _ => new VpsHttpResponse { Status = 200, Body = "{invalid" }
+            });
+            Assert.DoesNotThrow(() => badJson.GetQuestsState("tok", true, r => { Assert.AreEqual(200, r.Status); Assert.IsNull(r.Body); }));
+            Assert.DoesNotThrow(() => badJson.GetDailiesToday("tok", true, r => { Assert.AreEqual(200, r.Status); Assert.IsNull(r.Body); }));
+            Assert.DoesNotThrow(() => badJson.CompleteCosmicAct("tok", new CosmicActCompleteBody(), true, r => { Assert.AreEqual(200, r.Status); Assert.IsNull(r.Body); }));
+        }
+
+        [Test]
+        public void GameSession_NewStorySyncHooks_ExecuteCleanlyOfflineWithoutThrowing()
+        {
+            var session = new GameSession();
+
+            Assert.DoesNotThrow(() => session.SaveVaelMoraProgress(""));
+            Assert.DoesNotThrow(() => session.SaveVaelMoraProgress("temple=1;vael=1"));
+            Assert.DoesNotThrow(() => session.SaveFerrumIXProgress("grid=1;kargos=1"));
+            Assert.DoesNotThrow(() => session.SaveNoZeroProgress("symphony=1;sentinel=1"));
+            Assert.DoesNotThrow(() => session.SaveMiragemProgress("chess=1;parasite=1"));
+            Assert.DoesNotThrow(() => session.SaveSelvaVyrProgress("breath=1;alchemist=1"));
+
+            Assert.DoesNotThrow(() => session.CompleteChapter02VaelMora());
+            Assert.DoesNotThrow(() => session.CompleteChapter03FerrumIX());
+            Assert.DoesNotThrow(() => session.CompleteChapter04NoZero());
+            Assert.DoesNotThrow(() => session.CompleteChapter05MiragemDeVidro());
+            Assert.DoesNotThrow(() => session.CompleteChapter06SelvaVyr());
+
+            Assert.DoesNotThrow(() => session.CompleteFourLayerSecondaryQuest("sq_01_defesa_colonia"));
+            Assert.DoesNotThrow(() => session.CompleteFourLayerHiddenMission("hm_01_santuario_solis"));
+
+            Assert.IsTrue(session.MarkAureaNexoContractCompleted("ctr_aurea_01_crystal_tithe"));
+            Assert.IsFalse(session.MarkAureaNexoContractCompleted("ctr_aurea_01_crystal_tithe"));
+
+            Assert.DoesNotThrow(() => session.CompleteCosmicStoryAct("cosmic_act_01_orion_ambush", 5));
+
+            Assert.DoesNotThrow(() => session.AcceptSideQuest("sq_world_botanical_supply"));
+            var sideDef = SideQuestCatalog.Get("sq_world_botanical_supply");
+            if (sideDef != null)
+            {
+                var entry = session.SideQuests.AcceptedQuests.Find(q => q.QuestId == sideDef.QuestId);
+                if (entry != null) entry.Progress = sideDef.RequiredCount;
+                Assert.DoesNotThrow(() => session.ClaimSideQuest(sideDef.QuestId));
+            }
+
+            DailyMissionSystem.EnsureBoardForDay(session.DailyMissions, session.Clock.Day, session.Galaxy.GalaxySeed);
+            Assert.IsNotEmpty(session.DailyMissions.TodayMissions);
+            for (int i = 0; i < session.DailyMissions.TodayMissions.Count; i++)
+            {
+                var dm = session.DailyMissions.TodayMissions[i];
+                dm.CurrentCount = dm.TargetCount;
+                Assert.DoesNotThrow(() => session.ClaimDailyMission(dm.TemplateId));
+            }
+            Assert.DoesNotThrow(() => session.ClaimDailyCompletionChest());
+
+            Assert.DoesNotThrow(() => session.WatchCrewDialogueScene("scene_01_hangar_anu"));
+            Assert.IsTrue(session.MainStory.WatchedCrewSceneIds.Contains("scene_01_hangar_anu"));
         }
 
         [Test]

@@ -282,14 +282,14 @@ namespace PlanetDiscover.Core.VaelMora
         private static VaelMoraMobKind PickSwarmKind(VaelMoraZone zone, VmVec2 p, System.Random rng)
         {
             double r = rng.NextDouble();
-            if (zone == VaelMoraZone.BosqueDeVidro || zone == VaelMoraZone.ClareiraAncestral || p.X < 185f)
+            if (zone == VaelMoraZone.BosqueDeVidro || zone == VaelMoraZone.ClareiraAncestral || p.X < 370f)
             {
                 if (r < 0.45) return VaelMoraMobKind.GuardiaoCristalBosque;
                 if (r < 0.72) return VaelMoraMobKind.SlimeRapido;
                 if (r < 0.88) return VaelMoraMobKind.SlimeAtirador;
                 return VaelMoraMobKind.SlimeBruto;
             }
-            if (zone == VaelMoraZone.TemploDoPendulo || p.Z > 320f)
+            if (zone == VaelMoraZone.TemploDoPendulo || p.Z > 640f)
             {
                 if (r < 0.40) return VaelMoraMobKind.GuardiaoCristalBosque;
                 if (r < 0.65) return VaelMoraMobKind.SlimeAtirador;
