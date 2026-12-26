@@ -158,7 +158,7 @@ namespace PlanetDiscover.Presentation
         private bool CanPartnerStepCore(Transform movingActor, Vector3 from, Vector3 to, out float groundY)
         {
             if (!IsWorldPointWalkable(to, out groundY)) return false;
-            if (_nav != null && !_nav.CanMoveWorld(from.x, from.z, to.x, to.z)) return false;
+            if (!CanMoveOnCenarioAOrNav(from, to, groundY, terrainOnly: false)) return false;
             float footOff = movingActor == _extraAllyActor ? _extraAllyFootOffsetY : _partnerFootOffsetY;
             float baseY = Mathf.Max(groundY, from.y - footOff);
             return !CharacterCollisionSweep.IsBlockedAt(
@@ -257,7 +257,7 @@ namespace PlanetDiscover.Presentation
         private bool CanActorOccupySeparationSpot(int idx, int heroIdx, int partnerIdx, int extraIdx, Vector3 from, Vector3 to)
         {
             if (!IsWorldPointWalkable(to, out float gy)) return false;
-            if (_nav != null && !_nav.CanMoveWorld(from.x, from.z, to.x, to.z, terrainOnly: true))
+            if (!CanMoveOnCenarioAOrNav(from, to, gy, terrainOnly: true))
                 return false;
 
             float footOff = idx == heroIdx ? _heroFootOffsetY

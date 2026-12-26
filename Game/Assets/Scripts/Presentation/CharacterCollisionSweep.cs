@@ -87,6 +87,8 @@ namespace PlanetDiscover.Presentation
             float originY = groundY + Mathf.Max(height, maxStepUp + 0.5f);
             float limitY = groundY + maxStepUp + 0.02f;
             int hits = 0;
+            bool centerWalkable = false;
+            bool sideHitSteep = false;
             for (int i = 0; i < 5; i++)
             {
                 float ox = i == 1 ? r : (i == 2 ? -r : 0f);
@@ -94,9 +96,16 @@ namespace PlanetDiscover.Presentation
                 var ray = new Ray(new Vector3(position.x + ox, originY, position.z + oz), Vector3.down);
                 if (!col.Raycast(ray, out RaycastHit hit, originY - groundY + 1f)) continue;
                 if (hit.point.y > limitY) return false;
-                if (hit.normal.y < MinWalkableNormalY) return false;
+                if (hit.normal.y < MinWalkableNormalY)
+                {
+                    if (i == 0) return false;
+                    sideHitSteep = true;
+                    continue;
+                }
+                if (i == 0) centerWalkable = true;
                 hits++;
             }
+            if (sideHitSteep && !centerWalkable) return false;
             return hits > 0;
         }
 

@@ -146,7 +146,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Sempre chão/borda de terreno, mesmo com "rock" no nome (ex.: AbyssBedrock_Skirt).</summary>
         private static readonly string[] StrongGroundTokens =
         {
-            "chao", "terrain_", "zonea_terrain", "montanha", "mountain", "skirt", "bedrock", "horizon"
+            "chao", "terrain_", "zonea_terrain", "_chunkedterrain", "montanha", "mountain", "skirt", "bedrock", "horizon"
         };
 
         private static readonly string[] VfxTokens =

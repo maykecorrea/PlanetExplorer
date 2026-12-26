@@ -3695,7 +3695,7 @@ namespace PlanetDiscover.Presentation
             // Sem pulo de penhasco: só passa para a célula vizinha se o desnível for ≤ 1 degrau (rampa/escada)
             // terrainOnly: o prop é testado pela cápsula abaixo; a célula inteira de 3,2 m "bloqueada por prop"
             // (só para o A* do clique) não pode virar parede invisível no movimento contínuo.
-            if (_nav != null && !_nav.CanMoveWorld(CameraFocusPoint.x, CameraFocusPoint.z, worldPos.x, worldPos.z, terrainOnly: true)) return false;
+            if (!CanMoveOnCenarioAOrNav(CameraFocusPoint, worldPos, groundY, terrainOnly: true)) return false;
             // Monstro vivo, companheiro ou NPC é corpo sólido: ninguém atravessa o corpo de outro (afastar/contornar é livre).
             if (_worldCombat != null && _worldCombat.IsHeroMoveBlockedByEnemyBody(CameraFocusPoint, worldPos)) return false;
             if (IsHeroMoveBlockedByFriendlyOrNpcBody(CameraFocusPoint, worldPos)) return false;
@@ -3783,14 +3783,53 @@ namespace PlanetDiscover.Presentation
             return !HasBlockingObstacleAt(worldPos, groundY);
         }
 
+        private static bool IsFiniteWorldXZ(Vector3 worldPos)
+            => !float.IsNaN(worldPos.x) && !float.IsNaN(worldPos.z)
+               && !float.IsInfinity(worldPos.x) && !float.IsInfinity(worldPos.z);
+
+        private bool IsInsideCenarioAGrid(Vector3 worldPos, out int gx, out int gy)
+        {
+            gx = Mathf.FloorToInt(worldPos.x / KharDunCenarioAGridData.TileSizeMeters);
+            gy = (KharDunCenarioAGridData.Height - 1) - Mathf.FloorToInt(worldPos.z / KharDunCenarioAGridData.TileSizeMeters);
+            return gx >= 0 && gx < KharDunCenarioAGridData.Width && gy >= 0 && gy < KharDunCenarioAGridData.Height;
+        }
+
+        private bool CanMoveOnCenarioAOrNav(Vector3 from, Vector3 to, float toGroundY, bool terrainOnly)
+        {
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && _gridA != null && _openFrontierExtension != null)
+            {
+                if (!IsFiniteWorldXZ(from) || !IsFiniteWorldXZ(to)) return false;
+                bool fromInCore = IsInsideCenarioAGrid(from, out int fgx, out int fgy);
+                bool toInCore = IsInsideCenarioAGrid(to, out _, out _);
+                if (!fromInCore || !toInCore)
+                {
+                    if (!KharDunOpenFrontierWorldData.IsInsideFrontierBounds(to.x, to.z))
+                        return false;
+                    // Fora da grade 72x44, valida pelo relevo continuo da fronteira aberta (evita travamento pos-fast-travel).
+                    float fromY = fromInCore
+                        ? _gridA.GetWorldYAt(fgx, fgy)
+                        : KharDunOpenFrontierWorldData.SampleFrontierTerrainY(from.x, from.z);
+                    return Mathf.Abs(toGroundY - fromY) <= 1.5f;
+                }
+            }
+            return _nav == null || _nav.CanMoveWorld(from.x, from.z, to.x, to.z, terrainOnly: terrainOnly);
+        }
+
         private bool IsWorldPointWalkable(Vector3 worldPos, out float groundY)
         {
             groundY = worldPos.y;
+            if (!IsFiniteWorldXZ(worldPos)) return false;
             if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave && _gridA != null)
             {
-                int gx = Mathf.FloorToInt(worldPos.x / KharDunCenarioAGridData.TileSizeMeters);
-                int gy = (KharDunCenarioAGridData.Height - 1) - Mathf.FloorToInt(worldPos.z / KharDunCenarioAGridData.TileSizeMeters);
-                if (gx < 0 || gx >= KharDunCenarioAGridData.Width || gy < 0 || gy >= KharDunCenarioAGridData.Height) return false;
+                if (!IsInsideCenarioAGrid(worldPos, out int gx, out int gy))
+                {
+                    if (_openFrontierExtension != null && KharDunOpenFrontierWorldData.IsInsideFrontierBounds(worldPos.x, worldPos.z))
+                    {
+                        groundY = KharDunOpenFrontierWorldData.SampleFrontierTerrainY(worldPos.x, worldPos.z);
+                        return true;
+                    }
+                    return false;
+                }
                 if (!_gridA.Walkable[gx, gy]) return false;
                 groundY = _gridA.GetWorldYAt(gx, gy);
                 return true;

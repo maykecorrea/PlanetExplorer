@@ -43,6 +43,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
 
         public void Show(GameSession session, PlanetNode planet, Action<string, SquadAiDifficulty> onLaunch, Action onClose = null)
         {
+            bool wasOpen = _isOpen;
             _session = session;
             _planet = planet;
             _onLaunch = onLaunch;
@@ -52,7 +53,8 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             EnsureDocument();
             RebuildUi();
             _root.style.display = DisplayStyle.Flex;
-            UIInputBlocker.OpenModal(InputOwner);
+            if (!wasOpen)
+                UIInputBlocker.OpenModal(InputOwner);
             UIInputBlocker.RegisterPanelRoot(_root);
         }
 

@@ -373,6 +373,8 @@ namespace PlanetDiscover.Presentation
         {
             if (_lowHpHints != null)
                 _lowHpHints.OnBaseHealRevealRequested -= RevealBaseOnMinimapFromLowHp;
+            PlanetDiscover.Presentation.Input.UIInputBlocker.SetModalOpen("HudSystemsModal", false);
+            GameCursorTheme.SetUiPointerRequired("HudSystemsModal", false);
             _worldPrompt.Dispose();
         }
 
