@@ -152,10 +152,17 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     e.Animator?.ResetAlive();
                 }
             }
+            _planetaryDirector?.ResetTelegraphsOnHeroDeath();
         }
 
         bool IWorldCombatHost.TryGetCurrentCombatTarget(float maxRange, out IWorldCombatTarget target)
         {
+            if (_selectedPlanetaryEnemy != null && _selectedPlanetaryEnemy.Alive && _selectedPlanetaryEnemy.Transform != null && _heroActor != null
+                && Vector3.Distance(_heroActor.position, _selectedPlanetaryEnemy.Transform.position) <= maxRange)
+            {
+                target = _selectedPlanetaryEnemy;
+                return true;
+            }
             FerrumEnemyRuntime chosen = null;
             if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && _heroActor != null)
             {
@@ -166,6 +173,11 @@ namespace PlanetDiscover.Presentation.FerrumIX
             {
                 chosen = FindNearestAliveEnemy(_heroActor.position, maxRange);
                 if (chosen != null) _selectedEnemy = chosen;
+            }
+            if (chosen == null && _heroActor != null && _planetaryDirector != null)
+            {
+                var pNear = _planetaryDirector.FindNearestAlive(_heroActor.position, maxRange);
+                if (pNear != null) { _selectedPlanetaryEnemy = pNear; target = pNear; return true; }
             }
             target = chosen;
             return chosen != null;
@@ -179,6 +191,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 var e = _enemies[i];
                 if (e != null && e.Alive && e.Root != null) output.Add(e);
             }
+            _planetaryDirector?.CollectAliveTargets(output);
         }
 
         private void SpawnAllFerrumEnemies()
@@ -315,11 +328,14 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 return;
             if (Physics.Raycast(ray, out var hit, 220f))
             {
-                // 1. Clicou em um inimigo? Seleciona — e clique duplo (2×) inicia Auto-Attack e perseguição!
+                // 1. Clicou em um inimigo do roster planetário ou legado?
+                if (TryHandlePlanetaryMonsterClick(hit.transform))
+                    return;
                 var clickedEnemy = FindEnemyByTransform(hit.transform);
                 if (clickedEnemy != null && clickedEnemy.Alive)
                 {
                     _selectedEnemy = clickedEnemy;
+                    _selectedPlanetaryEnemy = null;
                     EnsureCombatService().CancelJackpotChase();
                     bool isDouble = string.Equals(_lastEnemyClickId, clickedEnemy.Spec.SpawnId, StringComparison.Ordinal)
                                  && (Time.unscaledTime - _lastEnemyClickTime) <= 0.45f;
@@ -351,12 +367,16 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (kb != null && kb.spaceKey.wasPressedThisFrame)
             {
                 bool on = AutoAttackToggleState.Toggle();
-                if (on && (_selectedEnemy == null || !_selectedEnemy.Alive))
+                if (on && (_selectedEnemy == null || !_selectedEnemy.Alive) && (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive))
+                {
                     _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 28f);
+                    if (_selectedEnemy == null && _planetaryDirector != null)
+                        _selectedPlanetaryEnemy = _planetaryDirector.FindNearestAlive(_heroActor.position, 28f);
+                }
             }
 
             // Auto-Attack do Herói (sincronizado com AutoAttackToggleState + Medalhão do HUD)
-            if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, _selectedEnemy, 3.4f, ref _moveTargetPos, ref _hasMoveTarget))
+            if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, (IWorldCombatTarget)_selectedEnemy ?? _selectedPlanetaryEnemy, 3.4f, ref _moveTargetPos, ref _hasMoveTarget))
             {
                 TickAllEnemiesAi(dt);
                 UpdateTargetHeaderAndOverheadBars();
@@ -365,27 +385,34 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             if (AutoAttackToggleState.Enabled && !svc.IsCastingActive)
             {
-                if (_selectedEnemy == null || !_selectedEnemy.Alive)
-                    _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 20f);
-
-                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+                if (!TryTickPlanetaryAutoAttack(svc, dt, 3.4f))
                 {
-                    Vector3 toE = _selectedEnemy.Root.position - _heroActor.position;
-                    toE.y = 0f;
-                    float dist = toE.magnitude;
-                    float attackRange = 3.4f;
-                    if (dist > attackRange)
+                    if (_selectedEnemy == null || !_selectedEnemy.Alive)
+                        _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 20f);
+                    if ((_selectedEnemy == null || !_selectedEnemy.Alive) && _planetaryDirector != null)
                     {
-                        _moveTargetPos = _selectedEnemy.Root.position;
-                        _hasMoveTarget = true;
+                        _selectedPlanetaryEnemy = _planetaryDirector.FindNearestAlive(_heroActor.position, 20f);
+                        TryTickPlanetaryAutoAttack(svc, dt, 3.4f);
                     }
-                    else
+                    else if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
                     {
-                        _hasMoveTarget = false;
-                        if (toE.sqrMagnitude > 0.01f)
-                            _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(toE.normalized, Vector3.up), 14f * dt);
-                        if (svc.BasicAttackCooldown <= 0f)
-                            PerformHeroBasicAttack(_selectedEnemy);
+                        Vector3 toE = _selectedEnemy.Root.position - _heroActor.position;
+                        toE.y = 0f;
+                        float dist = toE.magnitude;
+                        float attackRange = 3.4f;
+                        if (dist > attackRange)
+                        {
+                            _moveTargetPos = _selectedEnemy.Root.position;
+                            _hasMoveTarget = true;
+                        }
+                        else
+                        {
+                            _hasMoveTarget = false;
+                            if (toE.sqrMagnitude > 0.01f)
+                                _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(toE.normalized, Vector3.up), 14f * dt);
+                            if (svc.BasicAttackCooldown <= 0f)
+                                PerformHeroBasicAttack(_selectedEnemy);
+                        }
                     }
                 }
             }
@@ -708,10 +735,13 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private void UpdateTargetHeaderAndOverheadBars()
         {
+            bool planetaryOwnsHeader = _planetaryDirector != null && _heroActor != null
+                && _planetaryDirector.ShouldSuppressLegacyTargetHeader(_selectedPlanetaryEnemy, _heroActor.position);
+
             // 1. Barra de Alvo / Chefe no topo central (CombatTargetHeaderHud)
             if (_targetHeader != null)
             {
-                var shown = (_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, 14f);
+                var shown = planetaryOwnsHeader ? null : ((_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, 14f));
                 if (shown == null || !shown.Alive || shown.Root == null)
                 {
                     _targetHeader.Hide();
@@ -744,7 +774,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
 
             // Ícone AAA de Alvo Selecionado sobre o monstro focado (asas ciano ◀ [Nome] ▶ + HP + Nível + Retícula)
-            if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            if (!planetaryOwnsHeader && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
             {
                 float sDist = _heroActor != null ? Vector3.Distance(_heroActor.position, _selectedEnemy.Root.position) : 0f;
                 string sName = IsEnglish ? _selectedEnemy.Spec.DisplayNameEn : _selectedEnemy.Spec.DisplayNamePt;

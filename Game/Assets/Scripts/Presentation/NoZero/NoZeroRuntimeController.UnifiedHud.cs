@@ -376,6 +376,7 @@ namespace PlanetDiscover.Presentation.NoZero
                     AlwaysVisible = isBoss
                 });
             }
+            _planetaryDirector?.CollectMinimapMarkers(into);
         }
     }
 }

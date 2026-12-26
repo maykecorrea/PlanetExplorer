@@ -261,6 +261,106 @@ namespace PlanetDiscover.Core.Monsters
             return result;
         }
 
+        private static List<BestiaryMonsterEntry> _planetaryEntries;
+
+        /// <summary>
+        /// Entradas dedicadas dos 16 Monstros Planetários AAA (Mapas 3 e 4: Ferrum-IX e Nó-Zero)
+        /// sem alterar <see cref="AllMonsters"/> nem <see cref="SpaceMonsterCodexEntries"/>.
+        /// </summary>
+        public static IReadOnlyList<BestiaryMonsterEntry> PlanetaryMonsterCodexEntries
+        {
+            get
+            {
+                if (_planetaryEntries == null)
+                    _planetaryEntries = BuildPlanetaryMonsterCodexEntries();
+                return _planetaryEntries;
+            }
+        }
+
+        public static BestiaryMonsterEntry GetPlanetaryMonster(string speciesId)
+        {
+            if (string.IsNullOrWhiteSpace(speciesId)) return null;
+            var list = PlanetaryMonsterCodexEntries;
+            string clean = speciesId.Trim();
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i].SpeciesId, clean, StringComparison.OrdinalIgnoreCase))
+                    return list[i];
+            }
+            return null;
+        }
+
+        private static List<BestiaryMonsterEntry> BuildPlanetaryMonsterCodexEntries()
+        {
+            var species = PlanetaryMonsterCatalog.AllSpecies;
+            var result = new List<BestiaryMonsterEntry>(species.Count);
+            for (int i = 0; i < species.Count; i++)
+            {
+                var def = species[i];
+                if (def == null) continue;
+
+                bool isFerrum = def.MapId == PlanetaryMonsterMapId.FerrumIX;
+                bool isApex = def.ThreatTier == PlanetaryMonsterThreatTier.Apex;
+                bool isElite = def.ThreatTier == PlanetaryMonsterThreatTier.Elite;
+
+                MonsterTier mTier = isApex
+                    ? MonsterTier.Tier4_Legendary
+                    : (isElite ? MonsterTier.Tier3_Epic : MonsterTier.Tier2_Rare);
+                MonsterCombatRank rank = isApex
+                    ? MonsterCombatRank.UniqueBoss
+                    : (isElite ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
+
+                var drops = new List<MonsterDropEntry>();
+                if (isFerrum)
+                {
+                    drops.Add(D("drop_magma", isApex ? 0.95f : (isElite ? 0.78f : 0.62f), 1, isApex ? 3 : 2, 2));
+                    drops.Add(D("ore_meteor", isApex ? 0.85f : (isElite ? 0.60f : 0.42f), 1, isApex ? 2 : 1, 3));
+                    drops.Add(D("pot_fury_t2", isApex ? 0.55f : (isElite ? 0.36f : 0.24f), 1, 1, 3));
+                    if (isElite || isApex)
+                    {
+                        drops.Add(D("eq_t3_hv_fortaleza", isApex ? 0.28f : 0.14f, 1, 1, 3));
+                        drops.Add(D("ring_str_t3", isApex ? 0.26f : 0.12f, 1, 1, 3));
+                    }
+                }
+                else
+                {
+                    drops.Add(D("ore_crystal", isApex ? 0.95f : (isElite ? 0.80f : 0.65f), 1, isApex ? 3 : 2, 2));
+                    drops.Add(D("drop_void", isApex ? 0.85f : (isElite ? 0.62f : 0.44f), 1, isApex ? 2 : 1, 3));
+                    drops.Add(D("pot_arcane_t2", isApex ? 0.55f : (isElite ? 0.36f : 0.24f), 1, 1, 3));
+                    if (isElite || isApex)
+                    {
+                        drops.Add(D("eq_t3_lt_nebulosa", isApex ? 0.28f : 0.14f, 1, 1, 3));
+                        drops.Add(D("ring_prot_t3", isApex ? 0.26f : 0.12f, 1, 1, 3));
+                    }
+                }
+
+                result.Add(new BestiaryMonsterEntry
+                {
+                    SpeciesId = def.SpeciesId,
+                    Name = def.NamePt,
+                    PlanetId = def.PlanetId,
+                    PlanetDisplayName = isFerrum ? "Ferrum-IX" : "Aetherion / Nó-Zero",
+                    Biome = isFerrum ? PlanetBiome.Volcanic : PlanetBiome.Crystalline,
+                    MinLevel = def.MinLevel,
+                    MaxLevel = def.MaxLevel,
+                    Tier = mTier,
+                    Rank = rank,
+                    IsBoss = isApex,
+                    ModelAssetId = def.SpeciesId,
+                    Behavior = def.PreferredCombatRangeMeters > 5.5f
+                        ? MonsterBehaviorType.Artillery
+                        : MonsterBehaviorType.Aggressive,
+                    StrongElement = isFerrum ? ElementType.Fire : ElementType.Cosmic,
+                    WeakElement = isFerrum ? ElementType.Water : ElementType.Lightning,
+                    HabitatNote = def.HabitatNotePt,
+                    PortraitResourcePath = def.PortraitResourcePath,
+                    Concept3DResourcePath = def.PortraitResourcePath,
+                    Drops = drops
+                });
+            }
+            return result;
+        }
+
         public static string ResolveCanonicalSpeciesId(string speciesId)
         {
             EnsureInitialized();
@@ -423,6 +523,8 @@ namespace PlanetDiscover.Core.Monsters
             EnsureInitialized();
             var results = new List<RolledDropResult>();
             var entry = GetMonster(speciesId);
+            if (entry == null)
+                entry = GetPlanetaryMonster(speciesId);
             bool levelAware = monsterLevel > 0;
             if (!levelAware && (entry == null || entry.Drops == null || entry.Drops.Count == 0))
                 return results;

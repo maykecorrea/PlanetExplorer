@@ -146,6 +146,7 @@ namespace PlanetDiscover.Presentation.NoZero
 
             // 3. Spawna os monstros progressivos (Lv. 30 -> 44), Mini-Boss Paladino Abissal e Chefe Final Sentinela do Ontem
             SpawnAllNoZeroEnemies();
+            InitializePlanetaryMonsters();
 
             // 4. Sincroniza estado visual salvo (3 Torres de Frequência, Barreira de Fase, Baús, Checkpoints, Cristal 4/7 e Rhea)
             ApplySavedWorldVisualState();
@@ -217,6 +218,7 @@ namespace PlanetDiscover.Presentation.NoZero
         private void OnDestroy()
         {
             _smartOccluderFader.RestoreAll();
+            DisposePlanetaryMonsters();
             _combatService?.Dispose();
             CleanupUnifiedNoZeroHudSubscriptions();
             _narrativeModalOpen = false;
@@ -240,10 +242,12 @@ namespace PlanetDiscover.Presentation.NoZero
                 TickHeroLocomotionAndGroundClick(dt);
                 TickRheaCompanionFollowAndStrike(dt);
                 TickCombatAndEnemies(dt);
+                TickPlanetaryMonsters(dt, uiBlocked: false);
                 TickInteractionProximityAndPrompt(dt);
             }
             else
             {
+                TickPlanetaryMonsters(dt, uiBlocked: true);
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
@@ -630,6 +634,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
                 _noZeroBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(ep.x, ep.z, r, false, 0f));
             }
+            CollectPlanetarySolidBodies(from, 144f, _noZeroBodyScratch);
             if (_noZeroBodyScratch.Count == 0) return desired;
             return WorldCharacterBodyConflictResolver.SlideStepAroundBodies(from, desired, moverRadius, _noZeroBodyScratch, out _);
         }
@@ -657,6 +662,7 @@ namespace PlanetDiscover.Presentation.NoZero
                 float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
                 _noZeroHandleScratch.Add(new WorldBodyHandle(e.Root, r, false, 0f));
             }
+            CollectPlanetarySolidHandles(hp, 64f, _noZeroHandleScratch);
             if (_noZeroHandleScratch.Count < 2) return;
             WorldCharacterBodyConflictResolver.ResolveWorldOverlaps(
                 _noZeroHandleScratch,
@@ -708,23 +714,26 @@ namespace PlanetDiscover.Presentation.NoZero
 
             // Rhea Voss aplica Corte Desmontador que quebra escudos prismáticos e causa dano explosivo!
             _rheaStrikeCooldown -= dt;
-            if (_rheaStrikeCooldown <= 0f && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            if (_rheaStrikeCooldown <= 0f)
             {
-                float dist = Vector3.Distance(rPos, _selectedEnemy.Root.position);
-                if (dist <= 20f)
+                int rheaDmg = Mathf.Max(68, Mathf.RoundToInt((_heroUnit != null ? _heroUnit.EffectiveAtk : 155) * 0.58f));
+                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && Vector3.Distance(rPos, _selectedEnemy.Root.position) <= 20f)
                 {
                     _rheaStrikeCooldown = 2.3f;
                     Vector3 aim = _selectedEnemy.Root.position - rPos;
                     aim.y = 0f;
                     if (aim.sqrMagnitude > 0.01f)
                         _rheaFollowActor.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
-                    int rheaDmg = Mathf.Max(68, Mathf.RoundToInt((_heroUnit != null ? _heroUnit.EffectiveAtk : 155) * 0.58f));
                     if (_selectedEnemy.PrismShieldActive)
                     {
                         _selectedEnemy.PrismShieldTimer = Mathf.Max(0f, _selectedEnemy.PrismShieldTimer - 2.5f);
                         rheaDmg = Mathf.RoundToInt(rheaDmg * 1.35f);
                     }
                     DealDamageToEnemy(_selectedEnemy, rheaDmg, isCrit: false, "RHEA · CORTE DESMONTADOR");
+                }
+                else if (TryFireCompanionAtPlanetaryTarget(_rheaFollowActor, 20f, rheaDmg, "RHEA · CORTE DESMONTADOR"))
+                {
+                    _rheaStrikeCooldown = 2.3f;
                 }
             }
         }

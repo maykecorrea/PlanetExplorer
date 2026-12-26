@@ -375,6 +375,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     AlwaysVisible = isBoss
                 });
             }
+            _planetaryDirector?.CollectMinimapMarkers(into);
         }
     }
 }

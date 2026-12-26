@@ -1,0 +1,1260 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.FerrumIX;
+using PlanetDiscover.Core.NoZero;
+
+namespace PlanetDiscover.Core.Monsters
+{
+    public delegate float PlanetaryFloorSampler(float x, float z, out bool walkable);
+    public delegate bool PlanetaryBoundaryBlocker(float curX, float curZ, float nextX, float nextZ);
+
+    [Serializable]
+    public struct PlanetaryKeepOutZone
+    {
+        public float X;
+        public float Z;
+        public float Radius;
+
+        public PlanetaryKeepOutZone(float x, float z, float radius)
+        {
+            X = x;
+            Z = z;
+            Radius = radius;
+        }
+    }
+
+    [Serializable]
+    public struct PlanetarySpawnRecord
+    {
+        public string SpeciesId;
+        public int InstanceIndex;
+        public int Level;
+        public float X;
+        public float Y;
+        public float Z;
+        public float FloorY;
+        public float YawRad;
+        public float AnchorX;
+        public float AnchorZ;
+        public string HabitatTag;
+    }
+
+    [Serializable]
+    public sealed class PlanetaryMotionAgent
+    {
+        public float X;
+        public float Y;
+        public float Z;
+        public float FloorY;
+        public float YawRad;
+        public float RollDeg;
+        public float Vx;
+        public float Vz;
+        public float AnchorX;
+        public float AnchorZ;
+        public float WanderTargetX;
+        public float WanderTargetZ;
+        public float WanderTimerSec;
+        public float IdlePauseSec;
+        public float SeparationRadius = 3.8f;
+        public float MoveSpeed = 4.6f;
+        public float HoverHeight;
+        public float BobPhase;
+        public PlanetaryMonsterLocomotionMode LocomotionMode = PlanetaryMonsterLocomotionMode.Grounded;
+        public float PreferredRange = 4.2f;
+        public bool Alive = true;
+        public bool Defending;
+        public bool Casting;
+    }
+
+    /// <summary>
+    /// Regras puras (zero UnityEngine) de keep-outs, spawn estratificado Poisson-Disc,
+    /// anti-amontoamento 3 camadas (suave quadrático + swirl tangencial + duro cúbico + relaxamento pairwise),
+    /// locomoção livre/flanqueamento 3D e seleção justa de skills (máx. 1 telégrafo ativo) para Mapas 3 e 4.
+    /// </summary>
+    public static class PlanetaryMonsterMovementRules
+    {
+        public const float EdgeSafetyMarginMeters = 3.5f;
+        public const float KeepOutClearanceMargin = 4.0f;
+        public const float InitialPlayerClearanceMeters = 42.0f;
+        public const float RespawnPlayerClearanceMeters = 34.0f;
+        public const float MinPairwiseSpawnDistanceMeters = 28.0f;
+        public const float PairwiseSpawnMultiplier = 3.2f;
+        public const float SoftRepulsionMultiplier = 2.2f;
+        public const float SoftRepulsionStrength = 10.0f;
+        public const float TangentialSwirlStrength = 3.6f;
+        public const float HardRepulsionStrength = 48.0f;
+        public const float MaxLeashMeters = 58.0f;
+        public const float EdgeMaxHeightDelta = 1.25f;
+
+        private const float WorldLimitMeters = 496f;
+        private const float GoldenAngleRad = 2.39996323f;
+        private const float TwoPi = 6.283185307179586f;
+        private const float MaxAntiClumpAccel = 96f;
+
+        private struct HabitatSector
+        {
+            public string Tag;
+            public float CenterX;
+            public float CenterZ;
+            public float RadiusX;
+            public float RadiusZ;
+
+            public HabitatSector(string tag, float cx, float cz, float rx, float rz)
+            {
+                Tag = tag;
+                CenterX = cx;
+                CenterZ = cz;
+                RadiusX = rx;
+                RadiusZ = rz;
+            }
+        }
+
+        private static readonly HabitatSector[] FerrumSectors =
+        {
+            new HabitatSector("H2_AshDesert", 20f, 380f, 118f, 68f),
+            new HabitatSector("H3_PressureGrid", 300f, 260f, 84f, 84f),
+            new HabitatSector("H4_IronAqueducts", -160f, 40f, 100f, 76f),
+            new HabitatSector("H6_ExcavationPits", 60f, -360f, 104f, 68f),
+            new HabitatSector("Road_TransverseViaduct", 30f, 130f, 72f, 20f),
+            new HabitatSector("Road_InnerCaldera", -18f, -192f, 20f, 66f),
+            new HabitatSector("Road_EastSpiral", 292f, 28f, 18f, 68f),
+            new HabitatSector("Road_WestDescent", -254f, 166f, 24f, 58f)
+        };
+
+        public static List<PlanetaryKeepOutZone> BuildFerrumIXKeepOutZones()
+        {
+            var zones = new List<PlanetaryKeepOutZone>(64)
+            {
+                // Santuários, Arena do Chefe, Portão Blindado e Antecâmara
+                new PlanetaryKeepOutZone(-360f, 340f, 54f),                                               // H1 NW Safe Sanctuary
+                new PlanetaryKeepOutZone(-320f, -280f, 68f),                                              // H5 SW South Civic Dome
+                new PlanetaryKeepOutZone(FerrumIXWorldData.ArenaCenterX, FerrumIXWorldData.ArenaCenterZ, 78f),       // H7 Kargos Arena + Moat
+                new PlanetaryKeepOutZone(FerrumIXWorldData.BlastGateX, FerrumIXWorldData.BlastGateZ, 32f),           // Blast Gate Ramp
+                new PlanetaryKeepOutZone(FerrumIXWorldData.AntechamberCenterX, FerrumIXWorldData.AntechamberCenterZ, 38f), // Antechamber Mini-Boss Hub
+
+                // Micro keep-outs de checkpoints, manômetros, baú e santuários
+                new PlanetaryKeepOutZone(-60f, 370f, 14f),   // CP_04
+                new PlanetaryKeepOutZone(246f, 232f, 14f),   // CP_05
+                new PlanetaryKeepOutZone(252f, 290f, 12f),   // Manometer Alpha
+                new PlanetaryKeepOutZone(348f, 286f, 12f),   // Manometer Beta
+                new PlanetaryKeepOutZone(324f, 210f, 12f),   // Manometer Gamma
+                new PlanetaryKeepOutZone(362f, 244f, 10f),   // Chest_03
+                new PlanetaryKeepOutZone(34f, 408f, 10f),    // Shrine_02
+                new PlanetaryKeepOutZone(286f, 314f, 10f),   // Shrine_03
+                new PlanetaryKeepOutZone(-132f, 76f, 10f),   // Shrine_04
+                new PlanetaryKeepOutZone(86f, -388f, 10f)    // Shrine_06
+            };
+
+            var slots = FerrumIXWorldData.GetWorldAssetSlots();
+            if (slots != null)
+            {
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    var s = slots[i];
+                    if (s == null || !s.SolidCollider) continue;
+                    float r = Math.Max(s.ExpectedSizeX, s.ExpectedSizeZ) * 0.65f + 3.0f;
+                    zones.Add(new PlanetaryKeepOutZone(s.PosX, s.PosZ, r));
+                }
+            }
+
+            var staticSpawns = FerrumIXWorldData.GetEnemySpawns();
+            if (staticSpawns != null)
+            {
+                for (int i = 0; i < staticSpawns.Count; i++)
+                {
+                    var m = staticSpawns[i];
+                    if (m == null) continue;
+                    zones.Add(new PlanetaryKeepOutZone(m.PosX, m.PosZ, 14.0f));
+                }
+            }
+
+            return zones;
+        }
+
+        public static List<PlanetaryKeepOutZone> BuildNoZeroKeepOutZones()
+        {
+            var zones = new List<PlanetaryKeepOutZone>(64)
+            {
+                // Santuários, Disco Central + Barreira de Fase e Arquivo NE
+                new PlanetaryKeepOutZone(-300f, -295f, 60f), // SW Memory Dock Safe Sanctuary
+                new PlanetaryKeepOutZone(240f, 0f, 60f),     // E Solenne Safe Sanctuary
+                new PlanetaryKeepOutZone(0f, 0f, 110f),      // Central Disc + Phase Barrier
+                new PlanetaryKeepOutZone(296f, 298f, 38f),   // NE Server Archive Mini-Boss Hub
+
+                // Micro keep-outs de hubs e marcos
+                new PlanetaryKeepOutZone(-300f, 298f, 36f),  // Loop 11:00 Hub
+                new PlanetaryKeepOutZone(302f, -295f, 32f),  // Hologram Gardens Hub
+                new PlanetaryKeepOutZone(-240f, 4f, 26f),    // Metronome Ave West Hub
+                new PlanetaryKeepOutZone(10f, -240f, 22f),   // South Gate Checkpoint Hub
+                new PlanetaryKeepOutZone(326f, 268f, 12f)    // Chest_03
+            };
+
+            var slots = NoZeroWorldData.GetWorldAssetSlots();
+            if (slots != null)
+            {
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    var s = slots[i];
+                    if (s == null || !s.SolidCollider) continue;
+                    float r = Math.Max(s.ExpectedSizeX, s.ExpectedSizeZ) * 0.65f + 3.0f;
+                    zones.Add(new PlanetaryKeepOutZone(s.PosX, s.PosZ, r));
+                }
+            }
+
+            var staticSpawns = NoZeroWorldData.GetEnemySpawns();
+            if (staticSpawns != null)
+            {
+                for (int i = 0; i < staticSpawns.Count; i++)
+                {
+                    var m = staticSpawns[i];
+                    if (m == null) continue;
+                    zones.Add(new PlanetaryKeepOutZone(m.PosX, m.PosZ, 14.0f));
+                }
+            }
+
+            return zones;
+        }
+
+        public static bool IsSafeWalkableSpot(
+            float x,
+            float z,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
+            PlanetaryFloorSampler sampleFloor,
+            out float floorY)
+        {
+            floorY = 0f;
+            if (sampleFloor == null) return false;
+            if (!IsFinite(x) || !IsFinite(z)) return false;
+            if (Math.Abs(x) > WorldLimitMeters || Math.Abs(z) > WorldLimitMeters) return false;
+
+            if (!IsWalkableWithMargin(x, z, sampleFloor, out floorY))
+                return false;
+
+            if (IsInsideKeepOut(x, z, keepOuts, KeepOutClearanceMargin))
+                return false;
+
+            return true;
+        }
+
+        public static List<PlanetarySpawnRecord> GenerateInitialMapSpawns(
+            PlanetaryMonsterMapId mapId,
+            int seed,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
+            float heroStartX,
+            float heroStartZ,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked)
+        {
+            var speciesList = PlanetaryMonsterCatalog.GetSpeciesForMap(mapId);
+            int expectedTotal = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(mapId);
+            var results = new List<PlanetarySpawnRecord>(expectedTotal);
+            if (sampleFloor == null || speciesList == null || speciesList.Count == 0)
+                return results;
+
+            var placedX = new List<float>(expectedTotal);
+            var placedZ = new List<float>(expectedTotal);
+            var placedSep = new List<float>(expectedTotal);
+
+            uint rng = (uint)(seed ^ unchecked((int)0x9E3779B9));
+            if (rng == 0u) rng = 0x6D2B79F5u;
+
+            int globalIdx = 0;
+            for (int s = 0; s < speciesList.Count; s++)
+            {
+                var def = speciesList[s];
+                if (def == null) continue;
+                int count = Math.Max(0, def.SpawnCountPerMap);
+
+                for (int inst = 0; inst < count; inst++)
+                {
+                    float chosenX = 0f, chosenZ = 0f, chosenFloorY = 0f;
+                    string chosenTag = mapId == PlanetaryMonsterMapId.FerrumIX ? "H2_AshDesert" : "OuterRing";
+                    bool placed = false;
+
+                    // 1) Poisson-Disc estratificado (160 tentativas por monstro)
+                    for (int attempt = 0; attempt < 160; attempt++)
+                    {
+                        SampleStratifiedCandidate(mapId, globalIdx, attempt, ref rng,
+                            out float candX, out float candZ, out string habTag);
+
+                        if (IsCandidateBlockedByMapRules(mapId, candX, candZ))
+                            continue;
+                        if (isGateBlocked != null && isGateBlocked(heroStartX, heroStartZ, candX, candZ))
+                            continue;
+                        if (Dist2D(candX, candZ, heroStartX, heroStartZ) < InitialPlayerClearanceMeters)
+                            continue;
+                        if (!IsSafeWalkableSpot(candX, candZ, keepOuts, sampleFloor, out float floorY))
+                            continue;
+                        if (!CheckPairwiseSpacing(candX, candZ, def.SeparationRadiusMeters, placedX, placedZ, placedSep, strict: true))
+                            continue;
+
+                        chosenX = candX;
+                        chosenZ = candZ;
+                        chosenFloorY = floorY;
+                        chosenTag = habTag;
+                        placed = true;
+                        break;
+                    }
+
+                    // 2) Fallback determinístico em espiral áurea (estrito -> relaxado -> mínimo)
+                    if (!placed)
+                    {
+                        for (int pass = 0; pass < 3 && !placed; pass++)
+                        {
+                            bool strict = pass == 0;
+                            bool relaxed = pass == 1;
+                            float keepMargin = pass == 2 ? KeepOutClearanceMargin * 0.5f : KeepOutClearanceMargin;
+
+                            for (int k = 0; k < 360; k++)
+                            {
+                                SampleSpiralCandidate(mapId, globalIdx, k, out float candX, out float candZ, out string habTag);
+
+                                if (IsCandidateBlockedByMapRules(mapId, candX, candZ))
+                                    continue;
+                                if (isGateBlocked != null && isGateBlocked(heroStartX, heroStartZ, candX, candZ))
+                                    continue;
+                                if (Dist2D(candX, candZ, heroStartX, heroStartZ) < InitialPlayerClearanceMeters * (pass == 2 ? 0.75f : 1f))
+                                    continue;
+                                if (!IsWalkableWithMargin(candX, candZ, sampleFloor, out float floorY))
+                                    continue;
+                                if (IsInsideKeepOut(candX, candZ, keepOuts, keepMargin))
+                                    continue;
+
+                                if (strict)
+                                {
+                                    if (!CheckPairwiseSpacing(candX, candZ, def.SeparationRadiusMeters, placedX, placedZ, placedSep, strict: true))
+                                        continue;
+                                }
+                                else if (relaxed)
+                                {
+                                    if (!CheckPairwiseSpacing(candX, candZ, def.SeparationRadiusMeters, placedX, placedZ, placedSep, strict: false, mult: 1.8f))
+                                        continue;
+                                }
+                                else
+                                {
+                                    if (!CheckPairwiseSpacing(candX, candZ, def.SeparationRadiusMeters, placedX, placedZ, placedSep, strict: false, mult: 1.0f))
+                                        continue;
+                                }
+
+                                chosenX = candX;
+                                chosenZ = candZ;
+                                chosenFloorY = floorY;
+                                chosenTag = habTag;
+                                placed = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    // 3) Garantia final de ponto caminhável válido
+                    if (!placed)
+                    {
+                        for (int k = 0; k < 480; k++)
+                        {
+                            SampleSpiralCandidate(mapId, globalIdx + 37, k, out float candX, out float candZ, out string habTag);
+                            if (IsCandidateBlockedByMapRules(mapId, candX, candZ))
+                                continue;
+                            float fy = sampleFloor(candX, candZ, out bool ok);
+                            if (!ok || !IsFinite(fy)) continue;
+                            chosenX = candX;
+                            chosenZ = candZ;
+                            chosenFloorY = fy;
+                            chosenTag = habTag;
+                            placed = true;
+                            break;
+                        }
+                    }
+
+                    int lvSpan = Math.Max(0, def.MaxLevel - def.MinLevel);
+                    int level = def.MinLevel + (lvSpan > 0 ? (int)(Next01(ref rng) * (lvSpan + 0.999f)) : 0);
+                    if (level > def.MaxLevel) level = def.MaxLevel;
+
+                    float yaw = Next01(ref rng) * TwoPi;
+                    placedX.Add(chosenX);
+                    placedZ.Add(chosenZ);
+                    placedSep.Add(def.SeparationRadiusMeters);
+
+                    results.Add(new PlanetarySpawnRecord
+                    {
+                        SpeciesId = def.SpeciesId,
+                        InstanceIndex = inst,
+                        Level = level,
+                        X = chosenX,
+                        Y = chosenFloorY + def.HoverHeightMeters,
+                        Z = chosenZ,
+                        FloorY = chosenFloorY,
+                        YawRad = yaw,
+                        AnchorX = chosenX,
+                        AnchorZ = chosenZ,
+                        HabitatTag = chosenTag
+                    });
+
+                    globalIdx++;
+                }
+            }
+
+            return results;
+        }
+
+        public static bool FindRespawnSpot(
+            PlanetaryMonsterMapId mapId,
+            int seed,
+            PlanetaryMonsterSpeciesDef species,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
+            float heroX,
+            float heroZ,
+            IReadOnlyList<PlanetaryMotionAgent> liveAgents,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked,
+            out float outX,
+            out float outY,
+            out float outZ,
+            out float outFloorY)
+        {
+            outX = 0f;
+            outY = 0f;
+            outZ = 0f;
+            outFloorY = 0f;
+
+            if (species == null || sampleFloor == null) return false;
+
+            uint rng = (uint)(seed ^ unchecked((int)0x85EBCA6B));
+            if (rng == 0u) rng = 0x27D4EB2Fu;
+
+            // 1) Tentativas aleatórias estratificadas respeitando distância do herói e outros monstros vivos
+            for (int attempt = 0; attempt < 128; attempt++)
+            {
+                SampleStratifiedCandidate(mapId, seed + attempt, attempt, ref rng,
+                    out float candX, out float candZ, out _);
+
+                if (IsCandidateBlockedByMapRules(mapId, candX, candZ))
+                    continue;
+                if (isGateBlocked != null && isGateBlocked(heroX, heroZ, candX, candZ))
+                    continue;
+                if (Dist2D(candX, candZ, heroX, heroZ) < RespawnPlayerClearanceMeters)
+                    continue;
+                if (!IsSafeWalkableSpot(candX, candZ, keepOuts, sampleFloor, out float floorY))
+                    continue;
+                if (!CheckRespawnSpacing(candX, candZ, species.SeparationRadiusMeters, liveAgents, strict: true))
+                    continue;
+
+                outX = candX;
+                outZ = candZ;
+                outFloorY = floorY;
+                outY = floorY + species.HoverHeightMeters;
+                return true;
+            }
+
+            // 2) Fallback determinístico em espiral áurea
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool strict = pass == 0;
+                for (int k = 0; k < 320; k++)
+                {
+                    SampleSpiralCandidate(mapId, seed, k, out float candX, out float candZ, out _);
+
+                    if (IsCandidateBlockedByMapRules(mapId, candX, candZ))
+                        continue;
+                    if (isGateBlocked != null && isGateBlocked(heroX, heroZ, candX, candZ))
+                        continue;
+                    if (Dist2D(candX, candZ, heroX, heroZ) < RespawnPlayerClearanceMeters)
+                        continue;
+                    if (!IsSafeWalkableSpot(candX, candZ, keepOuts, sampleFloor, out float floorY))
+                        continue;
+                    if (!CheckRespawnSpacing(candX, candZ, species.SeparationRadiusMeters, liveAgents, strict))
+                        continue;
+
+                    outX = candX;
+                    outZ = candZ;
+                    outFloorY = floorY;
+                    outY = floorY + species.HoverHeightMeters;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public static void ComputeAntiClumpRepulsion(
+            IList<PlanetaryMotionAgent> agents,
+            int index,
+            out float fx,
+            out float fz)
+        {
+            fx = 0f;
+            fz = 0f;
+            if (agents == null || index < 0 || index >= agents.Count) return;
+
+            var self = agents[index];
+            if (self == null || !self.Alive) return;
+
+            float sepA = Math.Max(0.5f, self.SeparationRadius);
+
+            for (int j = 0; j < agents.Count; j++)
+            {
+                if (j == index) continue;
+                var other = agents[j];
+                if (other == null || !other.Alive) continue;
+
+                float sepB = Math.Max(0.5f, other.SeparationRadius);
+                float hardDist = sepA + sepB;
+                float softDist = hardDist * SoftRepulsionMultiplier;
+
+                float dx = self.X - other.X;
+                float dz = self.Z - other.Z;
+                float distSq = dx * dx + dz * dz;
+                if (distSq >= softDist * softDist) continue;
+
+                float nx, nz, dist;
+                if (distSq < 1e-6f)
+                {
+                    float angle = index * 1.73f + j * 2.41f;
+                    nx = (float)Math.Cos(angle);
+                    nz = (float)Math.Sin(angle);
+                    dist = 0.001f;
+                }
+                else
+                {
+                    dist = (float)Math.Sqrt(distSq);
+                    nx = dx / dist;
+                    nz = dz / dist;
+                }
+
+                // Camada 1: Repulsão suave quadrática + swirl tangencial alternado
+                float denom = Math.Max(0.1f, softDist - hardDist * 0.15f);
+                float softNorm = Clamp01((softDist - dist) / denom);
+                float softMag = softNorm * softNorm * SoftRepulsionStrength;
+                fx += nx * softMag;
+                fz += nz * softMag;
+
+                float swirlSign = ((index + j) & 1) == 0 ? 1f : -1f;
+                float tx = -nz * swirlSign;
+                float tz = nx * swirlSign;
+                fx += tx * (softNorm * TangentialSwirlStrength);
+                fz += tz * (softNorm * TangentialSwirlStrength);
+
+                // Camada 2: Repulsão dura cúbica dentro de (sepA + sepB)
+                if (dist < hardDist)
+                {
+                    float hardNorm = Clamp01((hardDist - dist) / Math.Max(0.1f, hardDist));
+                    float hardMag = hardNorm * hardNorm * hardNorm * HardRepulsionStrength;
+                    fx += nx * hardMag;
+                    fz += nz * hardMag;
+                }
+            }
+
+            float magSq = fx * fx + fz * fz;
+            if (magSq > MaxAntiClumpAccel * MaxAntiClumpAccel)
+            {
+                float inv = MaxAntiClumpAccel / (float)Math.Sqrt(magSq);
+                fx *= inv;
+                fz *= inv;
+            }
+        }
+
+        public static void StepPlanetaryLocomotion(
+            IList<PlanetaryMotionAgent> agents,
+            int index,
+            float dt,
+            float heroX,
+            float heroZ,
+            bool combatActive,
+            bool isAggroed,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked,
+            ref uint rngState)
+        {
+            if (agents == null || index < 0 || index >= agents.Count) return;
+            var a = agents[index];
+            if (a == null || !a.Alive) return;
+            if (dt <= 0f || !IsFinite(dt)) return;
+            if (dt > 0.1f) dt = 0.1f;
+
+            if (rngState == 0u) rngState = 0x9E3779B9u;
+
+            float maxSpeed = Math.Max(0.5f, a.MoveSpeed);
+            bool isAirborne = a.LocomotionMode != PlanetaryMonsterLocomotionMode.Grounded;
+
+            a.BobPhase += dt * (a.LocomotionMode == PlanetaryMonsterLocomotionMode.Floating3D ? 1.55f : 1.95f);
+            if (a.BobPhase > TwoPi) a.BobPhase -= TwoPi;
+
+            ComputeAntiClumpRepulsion(agents, index, out float repX, out float repZ);
+
+            float desiredVx = 0f;
+            float desiredVz = 0f;
+
+            if (a.Casting || a.Defending)
+            {
+                // Mantém postura firme durante conjuração/defesa com leve acomodação anti-clump
+                repX *= 0.25f;
+                repZ *= 0.25f;
+                desiredVx = 0f;
+                desiredVz = 0f;
+            }
+            else if (combatActive && isAggroed)
+            {
+                float toX = heroX - a.X;
+                float toZ = heroZ - a.Z;
+                float dist = (float)Math.Sqrt(toX * toX + toZ * toZ);
+                float pref = Math.Max(2.8f, a.PreferredRange);
+
+                if (pref <= 5.5f)
+                {
+                    // Corpo a corpo: slot angular de flanqueamento ao redor do herói para evitar empilhamento
+                    float flankAngle = (index * GoldenAngleRad) % TwoPi;
+                    float targetX = heroX + (float)Math.Cos(flankAngle) * pref;
+                    float targetZ = heroZ + (float)Math.Sin(flankAngle) * pref;
+                    float dx = targetX - a.X;
+                    float dz = targetZ - a.Z;
+                    float dSlot = (float)Math.Sqrt(dx * dx + dz * dz);
+                    if (dSlot > 0.75f)
+                    {
+                        float speedScale = Clamp01(dSlot / 3.0f);
+                        desiredVx = (dx / dSlot) * maxSpeed * Math.Max(0.45f, speedScale);
+                        desiredVz = (dz / dSlot) * maxSpeed * Math.Max(0.45f, speedScale);
+                    }
+                }
+                else
+                {
+                    // À distância / magia: kiting tático com strafe tangencial
+                    float nx = dist > 0.001f ? toX / dist : 1f;
+                    float nz = dist > 0.001f ? toZ / dist : 0f;
+                    float strafeSign = (index & 1) == 0 ? 1f : -1f;
+                    float tx = -nz * strafeSign;
+                    float tz = nx * strafeSign;
+
+                    float radialFactor = 0f;
+                    if (dist < pref * 0.80f) radialFactor = -0.85f;
+                    else if (dist > pref * 1.15f) radialFactor = 0.90f;
+
+                    float steerX = nx * radialFactor + tx * 0.55f;
+                    float steerZ = nz * radialFactor + tz * 0.55f;
+                    float steerLen = (float)Math.Sqrt(steerX * steerX + steerZ * steerZ);
+                    if (steerLen > 0.001f)
+                    {
+                        desiredVx = (steerX / steerLen) * (maxSpeed * 0.78f);
+                        desiredVz = (steerZ / steerLen) * (maxSpeed * 0.78f);
+                    }
+                }
+            }
+            else
+            {
+                // Fora de combate: ritmo natural entre caminhada aleatória (5-11s) e pausa idle (2.2-4.8s)
+                if (a.IdlePauseSec > 0f)
+                {
+                    a.IdlePauseSec -= dt;
+                    desiredVx = 0f;
+                    desiredVz = 0f;
+                }
+                else
+                {
+                    a.WanderTimerSec -= dt;
+                    float dTarget = Dist2D(a.X, a.Z, a.WanderTargetX, a.WanderTargetZ);
+                    if (a.WanderTimerSec <= 0f || dTarget < 2.2f || (Math.Abs(a.WanderTargetX) < 0.01f && Math.Abs(a.WanderTargetZ) < 0.01f))
+                    {
+                        if (a.WanderTimerSec <= 0f && dTarget < 8f)
+                        {
+                            // Transiciona suavemente para uma pausa de observação / idle
+                            a.IdlePauseSec = 2.2f + Next01(ref rngState) * 2.6f;
+                        }
+
+                        PickNextWanderTarget(a, keepOuts, sampleFloor, isGateBlocked, ref rngState);
+                        a.WanderTimerSec = 5.0f + Next01(ref rngState) * 6.0f;
+                    }
+
+                    if (a.IdlePauseSec <= 0f)
+                    {
+                        float wx = a.WanderTargetX - a.X;
+                        float wz = a.WanderTargetZ - a.Z;
+                        float wDist = (float)Math.Sqrt(wx * wx + wz * wz);
+                        if (wDist > 0.5f)
+                        {
+                            float wanderSpeed = maxSpeed * 0.58f;
+                            desiredVx = (wx / wDist) * wanderSpeed;
+                            desiredVz = (wz / wDist) * wanderSpeed;
+                        }
+                    }
+                }
+
+                // Leash suave para retornar ao setor natal se for puxado além de MaxLeashMeters
+                float dAnchor = Dist2D(a.X, a.Z, a.AnchorX, a.AnchorZ);
+                if (dAnchor > MaxLeashMeters && dAnchor > 0.001f)
+                {
+                    float lx = (a.AnchorX - a.X) / dAnchor;
+                    float lz = (a.AnchorZ - a.Z) / dAnchor;
+                    float leashForce = Math.Min(18f, (dAnchor - MaxLeashMeters) * 0.8f);
+                    repX += lx * leashForce;
+                    repZ += lz * leashForce;
+                }
+            }
+
+            // Desvio suave de keep-outs durante exploração/idle
+            if (!isAggroed && keepOuts != null)
+            {
+                for (int i = 0; i < keepOuts.Count; i++)
+                {
+                    var z = keepOuts[i];
+                    float avoidR = z.Radius + KeepOutClearanceMargin + 6.0f;
+                    float dx = a.X - z.X;
+                    float dz = a.Z - z.Z;
+                    float dSq = dx * dx + dz * dz;
+                    if (dSq >= avoidR * avoidR) continue;
+
+                    float d = dSq > 1e-5f ? (float)Math.Sqrt(dSq) : 0.01f;
+                    float nx = dSq > 1e-5f ? dx / d : 1f;
+                    float nz = dSq > 1e-5f ? dz / d : 0f;
+                    float pen = Clamp01((avoidR - d) / 10.0f);
+                    float push = pen * (d < z.Radius + KeepOutClearanceMargin ? 24f : 9f);
+                    repX += nx * push;
+                    repZ += nz * push;
+                }
+            }
+
+            // Integração suave de velocidade
+            float accelX = (desiredVx - a.Vx) * 3.8f + repX;
+            float accelZ = (desiredVz - a.Vz) * 3.8f + repZ;
+            a.Vx += accelX * dt;
+            a.Vz += accelZ * dt;
+
+            float speed = (float)Math.Sqrt(a.Vx * a.Vx + a.Vz * a.Vz);
+            if (speed > maxSpeed)
+            {
+                float inv = maxSpeed / speed;
+                a.Vx *= inv;
+                a.Vz *= inv;
+                speed = maxSpeed;
+            }
+            else if (speed < 0.05f && Math.Abs(desiredVx) < 0.01f && Math.Abs(desiredVz) < 0.01f)
+            {
+                a.Vx = 0f;
+                a.Vz = 0f;
+                speed = 0f;
+            }
+
+            float nextX = a.X + a.Vx * dt;
+            float nextZ = a.Z + a.Vz * dt;
+            bool moved = false;
+
+            if (sampleFloor == null)
+            {
+                a.X = nextX;
+                a.Z = nextZ;
+                moved = true;
+            }
+            else
+            {
+                bool gateOk = isGateBlocked == null || !isGateBlocked(a.X, a.Z, nextX, nextZ);
+                if (gateOk && IsWalkableWithMargin(nextX, nextZ, sampleFloor, out float fy))
+                {
+                    a.X = nextX;
+                    a.Z = nextZ;
+                    a.FloorY = fy;
+                    moved = true;
+                }
+                else
+                {
+                    // Tenta deslizar em X ou Z antes de inverter o waypoint
+                    bool gateX = isGateBlocked == null || !isGateBlocked(a.X, a.Z, nextX, a.Z);
+                    bool gateZ = isGateBlocked == null || !isGateBlocked(a.X, a.Z, a.X, nextZ);
+                    if (gateX && IsWalkableWithMargin(nextX, a.Z, sampleFloor, out float fyX))
+                    {
+                        a.X = nextX;
+                        a.FloorY = fyX;
+                        a.Vz *= -0.25f;
+                        moved = true;
+                    }
+                    else if (gateZ && IsWalkableWithMargin(a.X, nextZ, sampleFloor, out float fyZ))
+                    {
+                        a.Z = nextZ;
+                        a.FloorY = fyZ;
+                        a.Vx *= -0.25f;
+                        moved = true;
+                    }
+                    else
+                    {
+                        a.Vx *= -0.35f;
+                        a.Vz *= -0.35f;
+                        if (!isAggroed)
+                            PickNextWanderTarget(a, keepOuts, sampleFloor, isGateBlocked, ref rngState);
+                    }
+                }
+            }
+
+            // Atualiza altura vertical com bob suave 3D para criaturas levitantes/flutuantes
+            if (isAirborne)
+            {
+                float bobAmp = a.LocomotionMode == PlanetaryMonsterLocomotionMode.Floating3D ? 0.28f : 0.18f;
+                a.Y = a.FloorY + a.HoverHeight + (float)Math.Sin(a.BobPhase) * bobAmp;
+            }
+            else
+            {
+                a.Y = a.FloorY;
+            }
+
+            // Rotação suave de orientação (Yaw) e inclinação lateral (RollDeg) ao curvar
+            float prevYaw = a.YawRad;
+            float targetYaw = prevYaw;
+            if (combatActive && isAggroed && speed < 0.8f)
+            {
+                float hx = heroX - a.X;
+                float hz = heroZ - a.Z;
+                if (hx * hx + hz * hz > 0.01f)
+                    targetYaw = (float)Math.Atan2(hx, hz);
+            }
+            else if (moved && speed > 0.35f)
+            {
+                targetYaw = (float)Math.Atan2(a.Vx, a.Vz);
+            }
+
+            float yawDiff = WrapAngleRad(targetYaw - prevYaw);
+            float maxTurn = (a.LocomotionMode == PlanetaryMonsterLocomotionMode.Floating3D ? 3.2f : 4.6f) * dt;
+            float stepYaw = ClampFloat(yawDiff, -maxTurn, maxTurn);
+            a.YawRad = WrapAngleRad(prevYaw + stepYaw);
+
+            if (isAirborne)
+            {
+                float turnRate = stepYaw / Math.Max(0.001f, dt);
+                float targetRoll = ClampFloat(-turnRate * 14f, -18f, 18f);
+                a.RollDeg = a.RollDeg + (targetRoll - a.RollDeg) * Clamp01(dt * 8f);
+            }
+            else
+            {
+                a.RollDeg = 0f;
+            }
+        }
+
+        public static void EnforcePlanetaryPairwiseSeparation(
+            IList<PlanetaryMotionAgent> agents,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked,
+            int iterations = 6)
+        {
+            if (agents == null || agents.Count <= 1 || iterations <= 0) return;
+
+            int count = agents.Count;
+            for (int iter = 0; iter < iterations; iter++)
+            {
+                bool anyOverlap = false;
+                for (int i = 0; i < count; i++)
+                {
+                    var a = agents[i];
+                    if (a == null || !a.Alive) continue;
+                    float rA = Math.Max(0.5f, a.SeparationRadius);
+
+                    for (int j = i + 1; j < count; j++)
+                    {
+                        var b = agents[j];
+                        if (b == null || !b.Alive) continue;
+                        float rB = Math.Max(0.5f, b.SeparationRadius);
+
+                        float minDist = rA + rB;
+                        float dx = a.X - b.X;
+                        float dz = a.Z - b.Z;
+                        float distSq = dx * dx + dz * dz;
+                        if (distSq >= minDist * minDist) continue;
+
+                        anyOverlap = true;
+                        float nx, nz, dist;
+                        if (distSq < 1e-6f)
+                        {
+                            float ang = i * GoldenAngleRad + j * 0.71f;
+                            nx = (float)Math.Cos(ang);
+                            nz = (float)Math.Sin(ang);
+                            dist = 0f;
+                        }
+                        else
+                        {
+                            dist = (float)Math.Sqrt(distSq);
+                            nx = dx / dist;
+                            nz = dz / dist;
+                        }
+
+                        float overlap = (minDist - dist) * 1.005f;
+                        float half = overlap * 0.5f;
+
+                        float aNextX = a.X + nx * half;
+                        float aNextZ = a.Z + nz * half;
+                        float bNextX = b.X - nx * half;
+                        float bNextZ = b.Z - nz * half;
+
+                        bool aOk = CanRelaxTo(a.X, a.Z, aNextX, aNextZ, sampleFloor, isGateBlocked, out float aFy);
+                        bool bOk = CanRelaxTo(b.X, b.Z, bNextX, bNextZ, sampleFloor, isGateBlocked, out float bFy);
+
+                        if (aOk && bOk)
+                        {
+                            ApplyRelaxedPosition(a, aNextX, aNextZ, aFy);
+                            ApplyRelaxedPosition(b, bNextX, bNextZ, bFy);
+                        }
+                        else if (aOk && !bOk)
+                        {
+                            float aFullX = a.X + nx * overlap;
+                            float aFullZ = a.Z + nz * overlap;
+                            if (CanRelaxTo(a.X, a.Z, aFullX, aFullZ, sampleFloor, isGateBlocked, out float aFullFy))
+                                ApplyRelaxedPosition(a, aFullX, aFullZ, aFullFy);
+                            else
+                                ApplyRelaxedPosition(a, aNextX, aNextZ, aFy);
+                        }
+                        else if (!aOk && bOk)
+                        {
+                            float bFullX = b.X - nx * overlap;
+                            float bFullZ = b.Z - nz * overlap;
+                            if (CanRelaxTo(b.X, b.Z, bFullX, bFullZ, sampleFloor, isGateBlocked, out float bFullFy))
+                                ApplyRelaxedPosition(b, bFullX, bFullZ, bFullFy);
+                            else
+                                ApplyRelaxedPosition(b, bNextX, bNextZ, bFy);
+                        }
+                    }
+                }
+
+                if (!anyOverlap) break;
+            }
+        }
+
+        /// <summary>
+        /// Seleciona a próxima habilidade pronta com portão estrito de justiça (máximo 1 monstro telegrafando simultaneamente).
+        /// </summary>
+        public static int SelectNextReadySkill(
+            PlanetaryMonsterSpeciesDef species,
+            float[] cooldowns,
+            float distToHero,
+            bool anyOtherMonsterTelegraphing,
+            float hpPct)
+        {
+            if (anyOtherMonsterTelegraphing) return -1;
+            if (species == null || species.Skills == null || species.Skills.Count == 0) return -1;
+
+            int count = Math.Min(3, species.Skills.Count);
+            bool[] ready = new bool[3];
+            int readyCount = 0;
+            int ultimateIdx = -1;
+            int defendIdx = -1;
+
+            for (int i = 0; i < count; i++)
+            {
+                var sk = species.Skills[i];
+                if (sk == null) continue;
+                float cd = (cooldowns != null && i < cooldowns.Length) ? cooldowns[i] : 0f;
+                if (cd > 0.001f) continue;
+                if (distToHero > sk.RangeMeters) continue;
+
+                ready[i] = true;
+                readyCount++;
+                if (sk.IsUltimate || i == 2)
+                    ultimateIdx = i;
+                if (sk.AnimState == PlanetaryMonsterAnimState.Defend || sk.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion)
+                    defendIdx = i;
+            }
+
+            if (readyCount == 0) return -1;
+
+            // Prioriza Ultimate quando HP <= 45% (ou <= 65% se não houver defensiva mais urgente)
+            if (ultimateIdx >= 0 && ready[ultimateIdx] && hpPct <= 0.45f)
+                return ultimateIdx;
+
+            // Prioriza habilidade defensiva/ward quando HP <= 72%
+            if (defendIdx >= 0 && ready[defendIdx] && hpPct <= 0.72f)
+                return defendIdx;
+
+            if (ultimateIdx >= 0 && ready[ultimateIdx] && hpPct <= 0.65f)
+                return ultimateIdx;
+
+            // Prefere skill tática (slot 1) sobre abertura (slot 0)
+            for (int i = count - 1; i >= 0; i--)
+            {
+                if (ready[i] && i != ultimateIdx)
+                    return i;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (ready[i]) return i;
+            }
+
+            return -1;
+        }
+
+        private static void SampleStratifiedCandidate(
+            PlanetaryMonsterMapId mapId,
+            int globalIdx,
+            int attempt,
+            ref uint rng,
+            out float candX,
+            out float candZ,
+            out string habTag)
+        {
+            if (mapId == PlanetaryMonsterMapId.FerrumIX)
+            {
+                // Alterna entre habitats principais (H2, H3, H4, H6) e viadutos conectores
+                int sectorIdx = (globalIdx + (attempt >= 48 ? attempt : 0)) % (attempt < 96 ? 4 : FerrumSectors.Length);
+                var sec = FerrumSectors[sectorIdx];
+                float ang = Next01(ref rng) * TwoPi;
+                float rScale = (float)Math.Sqrt(Next01(ref rng));
+                candX = sec.CenterX + (float)Math.Cos(ang) * sec.RadiusX * rScale;
+                candZ = sec.CenterZ + (float)Math.Sin(ang) * sec.RadiusZ * rScale;
+                habTag = sec.Tag;
+            }
+            else
+            {
+                // Nó-Zero: 55% Anel Externo, 35% Anel Médio, 10% Rampas Crono externas
+                int bucket = (globalIdx + (attempt >= 48 ? attempt : 0)) % 10;
+                if (bucket < 6)
+                {
+                    float r = 396f + Next01(ref rng) * (438f - 396f);
+                    float ang = (((globalIdx + 0.5f) / 19f) * TwoPi) + (attempt >= 24 ? Next01(ref rng) * TwoPi : NextSigned01(ref rng) * 0.45f);
+                    candX = (float)Math.Cos(ang) * r;
+                    candZ = (float)Math.Sin(ang) * r;
+                    habTag = "OuterRing";
+                }
+                else if (bucket < 9)
+                {
+                    float r = 222f + Next01(ref rng) * (258f - 222f);
+                    float ang = Next01(ref rng) * TwoPi;
+                    candX = (float)Math.Cos(ang) * r;
+                    candZ = (float)Math.Sin(ang) * r;
+                    habTag = "MiddleRing";
+                }
+                else
+                {
+                    int axis = (globalIdx + attempt) & 3;
+                    float r = 274f + Next01(ref rng) * (380f - 274f);
+                    float perp = NextSigned01(ref rng) * 11f;
+                    switch (axis)
+                    {
+                        case 0: candX = perp; candZ = r; break;
+                        case 1: candX = perp; candZ = -r; break;
+                        case 2: candX = r; candZ = perp; break;
+                        default: candX = -r; candZ = perp; break;
+                    }
+                    habTag = "OuterChronoRamp";
+                }
+            }
+        }
+
+        private static void SampleSpiralCandidate(
+            PlanetaryMonsterMapId mapId,
+            int globalIdx,
+            int k,
+            out float candX,
+            out float candZ,
+            out string habTag)
+        {
+            int idx = globalIdx * 19 + k;
+            float angle = idx * GoldenAngleRad;
+
+            if (mapId == PlanetaryMonsterMapId.FerrumIX)
+            {
+                var sec = FerrumSectors[(globalIdx + k) % FerrumSectors.Length];
+                float frac = (float)Math.Sqrt(((k % 60) + 0.5f) / 60f);
+                candX = sec.CenterX + (float)Math.Cos(angle) * sec.RadiusX * frac;
+                candZ = sec.CenterZ + (float)Math.Sin(angle) * sec.RadiusZ * frac;
+                habTag = sec.Tag;
+            }
+            else
+            {
+                bool useOuter = (k % 3) != 2;
+                float r = useOuter
+                    ? (396f + ((k % 24) / 23f) * (438f - 396f))
+                    : (222f + ((k % 20) / 19f) * (258f - 222f));
+                candX = (float)Math.Cos(angle) * r;
+                candZ = (float)Math.Sin(angle) * r;
+                habTag = useOuter ? "OuterRing" : "MiddleRing";
+            }
+        }
+
+        private static void PickNextWanderTarget(
+            PlanetaryMotionAgent a,
+            IReadOnlyList<PlanetaryKeepOutZone> keepOuts,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked,
+            ref uint rng)
+        {
+            for (int attempt = 0; attempt < 24; attempt++)
+            {
+                float ang = Next01(ref rng) * TwoPi;
+                float radius = 18f + Next01(ref rng) * 37f;
+                float tx = a.AnchorX + (float)Math.Cos(ang) * radius;
+                float tz = a.AnchorZ + (float)Math.Sin(ang) * radius;
+
+                if (isGateBlocked != null && isGateBlocked(a.X, a.Z, tx, tz))
+                    continue;
+                if (!IsSafeWalkableSpot(tx, tz, keepOuts, sampleFloor, out _))
+                    continue;
+
+                a.WanderTargetX = tx;
+                a.WanderTargetZ = tz;
+                return;
+            }
+
+            // Fallback seguro: retorna em direção à âncora
+            a.WanderTargetX = a.AnchorX;
+            a.WanderTargetZ = a.AnchorZ;
+        }
+
+        private static bool IsCandidateBlockedByMapRules(PlanetaryMonsterMapId mapId, float x, float z)
+        {
+            if (mapId == PlanetaryMonsterMapId.FerrumIX)
+            {
+                // Exclui rampa do Portão Blindado após (200, -295) rumo à Arena SE de Kargos
+                float dx = x - FerrumIXWorldData.ArenaCenterX;
+                float dz = z - FerrumIXWorldData.ArenaCenterZ;
+                if (dx * dx + dz * dz < 80f * 80f) return true;
+                if (x > 200f && z < -240f && z > -320f) return true;
+            }
+            else
+            {
+                // Exclui Disco Central, Pontes Internas e Barreira de Fase (R < 110m)
+                if (x * x + z * z < 110f * 110f) return true;
+            }
+            return false;
+        }
+
+        private static bool IsWalkableWithMargin(float x, float z, PlanetaryFloorSampler sampleFloor, out float floorY)
+        {
+            floorY = 0f;
+            if (sampleFloor == null) return false;
+            if (!IsFinite(x) || !IsFinite(z)) return false;
+            if (Math.Abs(x) > WorldLimitMeters || Math.Abs(z) > WorldLimitMeters) return false;
+
+            float fy = sampleFloor(x, z, out bool centerOk);
+            if (!centerOk || !IsFinite(fy)) return false;
+
+            float[] ox = { EdgeSafetyMarginMeters, -EdgeSafetyMarginMeters, 0f, 0f };
+            float[] oz = { 0f, 0f, EdgeSafetyMarginMeters, -EdgeSafetyMarginMeters };
+            for (int i = 0; i < 4; i++)
+            {
+                float oy = sampleFloor(x + ox[i], z + oz[i], out bool ok);
+                if (!ok || !IsFinite(oy) || Math.Abs(oy - fy) > EdgeMaxHeightDelta)
+                    return false;
+            }
+
+            floorY = fy;
+            return true;
+        }
+
+        private static bool CanRelaxTo(
+            float curX,
+            float curZ,
+            float nextX,
+            float nextZ,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked,
+            out float floorY)
+        {
+            floorY = 0f;
+            if (!IsFinite(nextX) || !IsFinite(nextZ)) return false;
+            if (isGateBlocked != null && isGateBlocked(curX, curZ, nextX, nextZ)) return false;
+            if (sampleFloor == null) return true;
+            return IsWalkableWithMargin(nextX, nextZ, sampleFloor, out floorY);
+        }
+
+        private static void ApplyRelaxedPosition(PlanetaryMotionAgent a, float nx, float nz, float fy)
+        {
+            a.X = nx;
+            a.Z = nz;
+            if (IsFinite(fy))
+            {
+                a.FloorY = fy;
+                if (a.LocomotionMode != PlanetaryMonsterLocomotionMode.Grounded)
+                {
+                    float bobAmp = a.LocomotionMode == PlanetaryMonsterLocomotionMode.Floating3D ? 0.28f : 0.18f;
+                    a.Y = a.FloorY + a.HoverHeight + (float)Math.Sin(a.BobPhase) * bobAmp;
+                }
+                else
+                {
+                    a.Y = a.FloorY;
+                }
+            }
+        }
+
+        private static bool IsInsideKeepOut(float x, float z, IReadOnlyList<PlanetaryKeepOutZone> keepOuts, float margin)
+        {
+            if (keepOuts == null) return false;
+            for (int i = 0; i < keepOuts.Count; i++)
+            {
+                var k = keepOuts[i];
+                float r = k.Radius + margin;
+                float dx = x - k.X;
+                float dz = z - k.Z;
+                if (dx * dx + dz * dz < r * r)
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool CheckPairwiseSpacing(
+            float x,
+            float z,
+            float selfSep,
+            IReadOnlyList<float> placedX,
+            IReadOnlyList<float> placedZ,
+            IReadOnlyList<float> placedSep,
+            bool strict,
+            float mult = PairwiseSpawnMultiplier)
+        {
+            for (int i = 0; i < placedX.Count; i++)
+            {
+                float req = strict
+                    ? Math.Max(MinPairwiseSpawnDistanceMeters, (selfSep + placedSep[i]) * PairwiseSpawnMultiplier)
+                    : (selfSep + placedSep[i]) * mult;
+                float dx = x - placedX[i];
+                float dz = z - placedZ[i];
+                if (dx * dx + dz * dz < req * req)
+                    return false;
+            }
+            return true;
+        }
+
+        private static bool CheckRespawnSpacing(
+            float x,
+            float z,
+            float selfSep,
+            IReadOnlyList<PlanetaryMotionAgent> liveAgents,
+            bool strict)
+        {
+            if (liveAgents == null) return true;
+            for (int i = 0; i < liveAgents.Count; i++)
+            {
+                var other = liveAgents[i];
+                if (other == null || !other.Alive) continue;
+                float req = strict
+                    ? Math.Max(MinPairwiseSpawnDistanceMeters, (selfSep + other.SeparationRadius) * PairwiseSpawnMultiplier)
+                    : (selfSep + other.SeparationRadius) * 1.5f;
+                float dx = x - other.X;
+                float dz = z - other.Z;
+                if (dx * dx + dz * dz < req * req)
+                    return false;
+            }
+            return true;
+        }
+
+        private static float Dist2D(float ax, float az, float bx, float bz)
+        {
+            float dx = ax - bx;
+            float dz = az - bz;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        private static float WrapAngleRad(float angle)
+        {
+            while (angle > (float)Math.PI) angle -= TwoPi;
+            while (angle < -(float)Math.PI) angle += TwoPi;
+            return angle;
+        }
+
+        private static float Next01(ref uint state)
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return (state & 0x00FFFFFFu) / 16777216f;
+        }
+
+        private static float NextSigned01(ref uint state) => Next01(ref state) * 2f - 1f;
+        private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+        private static float ClampFloat(float v, float min, float max) => v < min ? min : (v > max ? max : v);
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+    }
+}

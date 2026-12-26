@@ -146,6 +146,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             // 3. Spawna os monstros progressivos (Lv. 22 -> 34), Mini-Boss Andarilho e Chefe Final General Kargos
             SpawnAllFerrumEnemies();
+            InitializePlanetaryMonsters();
 
             // 4. Sincroniza estado visual salvo (manômetros, portão blindado, baús, checkpoints, cristal e Dante)
             ApplySavedWorldVisualState();
@@ -217,6 +218,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private void OnDestroy()
         {
             _smartOccluderFader.RestoreAll();
+            DisposePlanetaryMonsters();
             _combatService?.Dispose();
             CleanupUnifiedFerrumHudSubscriptions();
             _narrativeModalOpen = false;
@@ -240,10 +242,12 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 TickHeroLocomotionAndGroundClick(dt);
                 TickDanteCompanionFollowAndFire(dt);
                 TickCombatAndEnemies(dt);
+                TickPlanetaryMonsters(dt, uiBlocked: false);
                 TickInteractionProximityAndPrompt(dt);
             }
             else
             {
+                TickPlanetaryMonsters(dt, uiBlocked: true);
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
@@ -619,6 +623,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
                 _ferrumBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(ep.x, ep.z, r, false, 0f));
             }
+            CollectPlanetarySolidBodies(from, 144f, _ferrumBodyScratch);
             if (_ferrumBodyScratch.Count == 0) return desired;
             return WorldCharacterBodyConflictResolver.SlideStepAroundBodies(from, desired, moverRadius, _ferrumBodyScratch, out _);
         }
@@ -646,6 +651,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
                 _ferrumHandleScratch.Add(new WorldBodyHandle(e.Root, r, false, 0f));
             }
+            CollectPlanetarySolidHandles(hp, 64f, _ferrumHandleScratch);
             if (_ferrumHandleScratch.Count < 2) return;
             WorldCharacterBodyConflictResolver.ResolveWorldOverlaps(
                 _ferrumHandleScratch,
@@ -697,17 +703,20 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             // Dante dispara tiros de precisão contra o alvo ativo do jogador em combate!
             _danteFireCooldown -= dt;
-            if (_danteFireCooldown <= 0f && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            if (_danteFireCooldown <= 0f)
             {
-                float dist = Vector3.Distance(dPos, _selectedEnemy.Root.position);
-                if (dist <= 22f)
+                int danteDmg = Mathf.Max(48, (_heroUnit != null ? _heroUnit.EffectiveAtk : 120) / 2);
+                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && Vector3.Distance(dPos, _selectedEnemy.Root.position) <= 22f)
                 {
                     _danteFireCooldown = 2.4f;
                     Vector3 aim = (_selectedEnemy.Root.position - dPos);
                     aim.y = 0f;
                     if (aim.sqrMagnitude > 0.01f) _danteFollowActor.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
-                    int danteDmg = Mathf.Max(48, (_heroUnit != null ? _heroUnit.EffectiveAtk : 120) / 2);
                     DealDamageToEnemy(_selectedEnemy, danteDmg, isCrit: false, "DANTE · TIRO CIRÚRGICO");
+                }
+                else if (TryFireCompanionAtPlanetaryTarget(_danteFollowActor, 22f, danteDmg, "DANTE · TIRO CIRÚRGICO"))
+                {
+                    _danteFireCooldown = 2.4f;
                 }
             }
         }

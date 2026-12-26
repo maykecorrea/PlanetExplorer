@@ -1,0 +1,960 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.FerrumIX;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.NoZero;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>
+    /// Suite automatizada de auditoria e regras puras (Core EditMode, zero UnityEngine)
+    /// para os 16 Monstros Planetarios AAA articulados (Mapas 3 e 4: Ferrum-IX e No-Zero),
+    /// 48 habilidades unicas, 128 clipes FBX, 64 texturas PBR, 72 artes PNG de UI-UX,
+    /// distribuicao estratificada Poisson-Disc, simulacao anti-amontoamento de 600 ticks,
+    /// regras de animacao de 8 clipes, seletor justo de skills e trava zero-emoji.
+    /// </summary>
+    public sealed class PlanetaryMonstersSystemTests
+    {
+        private static readonly string[] RequiredClipNames =
+        {
+            "Spawn", "Idle", "Walk", "Attack", "Defend", "CastMagic", "Skill", "Death"
+        };
+
+        private static readonly string[] RequiredPbrSuffixes =
+        {
+            "albedo", "normal", "roughness", "emissive"
+        };
+
+        private static readonly string[] RequiredFrames =
+        {
+            "frame_pm_threat_castbar.png",
+            "frame_pm_target_skills_tray.png",
+            "frame_pm_portrait_bezel.png"
+        };
+
+        private static readonly string[] RequiredSigils =
+        {
+            "vfx_pm_sigil_volcanic.png",
+            "vfx_pm_sigil_amber.png",
+            "vfx_pm_sigil_ossuary.png",
+            "vfx_pm_sigil_crystal.png",
+            "vfx_pm_sigil_mist.png"
+        };
+
+        private static readonly Regex HexColorRegex = new Regex("^#[0-9a-fA-F]{6}$", RegexOptions.Compiled);
+        private static readonly Regex GuidRegex = new Regex("^[0-9a-f]{32}$", RegexOptions.Compiled);
+
+        private static string ResolveGameAssetsRoot()
+        {
+            string dir = Directory.GetCurrentDirectory();
+            for (int depth = 0; depth < 6 && !string.IsNullOrEmpty(dir); depth++)
+            {
+                string candidate = Path.Combine(dir, "Game", "Assets");
+                if (Directory.Exists(candidate)) return Path.GetFullPath(candidate);
+                string direct = Path.Combine(dir, "Assets");
+                if (Directory.Exists(Path.Combine(direct, "Scripts"))) return Path.GetFullPath(direct);
+                dir = Directory.GetParent(dir)?.FullName;
+            }
+
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            for (int depth = 0; depth < 8 && !string.IsNullOrEmpty(baseDir); depth++)
+            {
+                string candidate = Path.Combine(baseDir, "Game", "Assets");
+                if (Directory.Exists(candidate)) return Path.GetFullPath(candidate);
+                baseDir = Directory.GetParent(baseDir)?.FullName;
+            }
+
+            return Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "Game", "Assets"));
+        }
+
+        private static string ExtractGuidFromMeta(string metaPath)
+        {
+            foreach (string line in File.ReadLines(metaPath))
+            {
+                if (line.StartsWith("guid:", StringComparison.Ordinal))
+                    return line.Substring(5).Trim();
+            }
+            return string.Empty;
+        }
+
+        private static bool IsForbiddenIconCodePoint(int cp)
+        {
+            if (cp >= 0x1F000) return true;
+            if (cp == 0xFE0F) return true;
+            if (cp >= 0x2300 && cp <= 0x23FF) return true;
+            if (cp >= 0x2600 && cp <= 0x26FF && cp != 0x2605) return true;
+            if (cp >= 0x2700 && cp <= 0x27BF && cp != 0x2713 && cp != 0x2715 && cp != 0x2726) return true;
+            if ((cp >= 0x27F0 && cp <= 0x27FF) || (cp >= 0x2900 && cp <= 0x2BFF)) return true;
+            if (cp == 0x21BA || cp == 0x21BB || cp == 0x21C4 || cp == 0x21C5
+                || cp == 0x2261 || cp == 0x2295 || cp == 0x25CE || cp == 0x25C8)
+                return true;
+            return false;
+        }
+
+        private static int FindFirstForbiddenCodePoint(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return -1;
+            for (int k = 0; k < text.Length; k++)
+            {
+                int cp = char.IsHighSurrogate(text, k) && k + 1 < text.Length && char.IsLowSurrogate(text, k + 1)
+                    ? char.ConvertToUtf32(text, k++)
+                    : text[k];
+                if (IsForbiddenIconCodePoint(cp))
+                    return cp;
+            }
+            return -1;
+        }
+
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        [Test]
+        public void Catalog_HasAll16Species_48UniqueSkills_19SpawnsPerMap_16UniqueArchetypes_AndValidCopyAndHex()
+        {
+            var allSpecies = PlanetaryMonsterCatalog.AllSpecies;
+            var ferrumSpecies = PlanetaryMonsterCatalog.GetSpeciesForMap(PlanetaryMonsterMapId.FerrumIX);
+            var noZeroSpecies = PlanetaryMonsterCatalog.GetSpeciesForMap(PlanetaryMonsterMapId.NoZero);
+            var allSkills = PlanetaryMonsterCatalog.AllSkills;
+
+            Assert.AreEqual(16, allSpecies.Count, "O catalogo deve conter exatamente 16 especies planetarias.");
+            Assert.AreEqual(8, ferrumSpecies.Count, "Ferrum-IX deve conter exatamente 8 especies.");
+            Assert.AreEqual(8, noZeroSpecies.Count, "No-Zero deve conter exatamente 8 especies.");
+            Assert.AreEqual(48, allSkills.Count, "O catalogo deve conter exatamente 48 skills (3 por especie).");
+
+            int ferrumSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(PlanetaryMonsterMapId.FerrumIX);
+            int noZeroSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(PlanetaryMonsterMapId.NoZero);
+            Assert.AreEqual(19, ferrumSpawns, "Ferrum-IX deve totalizar exatamente 19 spawns simultaneos.");
+            Assert.AreEqual(19, noZeroSpawns, "No-Zero deve totalizar exatamente 19 spawns simultaneos.");
+            Assert.AreEqual(38, ferrumSpawns + noZeroSpawns, "Os dois mapas devem totalizar 38 spawns simultaneos.");
+
+            var seenSpecies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenArchetypes = new HashSet<PlanetaryMonsterSkillUxArchetype>();
+
+            for (int i = 0; i < allSpecies.Count; i++)
+            {
+                var def = allSpecies[i];
+                Assert.IsNotNull(def);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.SpeciesId), $"SpeciesId vazio no indice {i}.");
+                Assert.IsTrue(seenSpecies.Add(def.SpeciesId), $"SpeciesId duplicado: {def.SpeciesId}");
+                Assert.IsNotNull(PlanetaryMonsterCatalog.GetSpecies(def.SpeciesId));
+
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.PlanetId), $"{def.SpeciesId}: PlanetId vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.NamePt), $"{def.SpeciesId}: NamePt vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.NameEn), $"{def.SpeciesId}: NameEn vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.TitlePt), $"{def.SpeciesId}: TitlePt vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.TitleEn), $"{def.SpeciesId}: TitleEn vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.HabitatNotePt), $"{def.SpeciesId}: HabitatNotePt vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.HabitatNoteEn), $"{def.SpeciesId}: HabitatNoteEn vazio.");
+
+                Assert.IsTrue(HexColorRegex.IsMatch(def.PrimaryHex ?? string.Empty), $"{def.SpeciesId}: PrimaryHex invalido '{def.PrimaryHex}'.");
+                Assert.IsTrue(HexColorRegex.IsMatch(def.SecondaryHex ?? string.Empty), $"{def.SpeciesId}: SecondaryHex invalido '{def.SecondaryHex}'.");
+
+                Assert.Greater(def.MinLevel, 0, $"{def.SpeciesId}: MinLevel invalido.");
+                Assert.GreaterOrEqual(def.MaxLevel, def.MinLevel, $"{def.SpeciesId}: MaxLevel < MinLevel.");
+                Assert.Greater(def.MaxHp, 0f, $"{def.SpeciesId}: MaxHp deve ser positivo.");
+                Assert.GreaterOrEqual(def.MaxWard, 0f, $"{def.SpeciesId}: MaxWard negativo.");
+                Assert.Greater(def.Attack, 0f, $"{def.SpeciesId}: Attack deve ser positivo.");
+                Assert.Greater(def.SkillPower, 0f, $"{def.SpeciesId}: SkillPower deve ser positivo.");
+                Assert.GreaterOrEqual(def.Defense, 0f, $"{def.SpeciesId}: Defense negativo.");
+                Assert.Greater(def.MoveSpeed, 0f, $"{def.SpeciesId}: MoveSpeed deve ser positivo.");
+                Assert.Greater(def.TurnRateRad, 0f, $"{def.SpeciesId}: TurnRateRad deve ser positivo.");
+                Assert.Greater(def.ScaleMeters, 0f, $"{def.SpeciesId}: ScaleMeters deve ser positivo.");
+                Assert.Greater(def.HitRadiusMeters, 0f, $"{def.SpeciesId}: HitRadiusMeters deve ser positivo.");
+                Assert.GreaterOrEqual(def.SeparationRadiusMeters, def.HitRadiusMeters,
+                    $"{def.SpeciesId}: SeparationRadiusMeters deve ser >= HitRadiusMeters.");
+                Assert.Greater(def.AggroRangeMeters, def.PreferredCombatRangeMeters,
+                    $"{def.SpeciesId}: AggroRangeMeters deve exceder PreferredCombatRangeMeters.");
+                Assert.Greater(def.SpawnCountPerMap, 0, $"{def.SpeciesId}: SpawnCountPerMap deve ser positivo.");
+                Assert.AreEqual(PlanetaryMonsterCatalog.GetSpawnCountForTier(def.ThreatTier), def.SpawnCountPerMap,
+                    $"{def.SpeciesId}: SpawnCountPerMap diverge do tier {def.ThreatTier}.");
+
+                Assert.AreEqual($"{PlanetaryMonsterCatalog.ModelsRoot}/{def.SpeciesId}", def.ModelResourcePath);
+                Assert.AreEqual($"{PlanetaryMonsterCatalog.TexturesRoot}/tex_{def.SpeciesId}", def.TexturePrefix);
+                Assert.AreEqual($"{PlanetaryMonsterCatalog.PortraitsRoot}/portrait_{def.SpeciesId}", def.PortraitResourcePath);
+                Assert.IsTrue((def.SigilResourcePath ?? string.Empty).StartsWith(PlanetaryMonsterCatalog.VfxRoot + "/", StringComparison.Ordinal),
+                    $"{def.SpeciesId}: SigilResourcePath invalido '{def.SigilResourcePath}'.");
+
+                Assert.AreEqual(3, def.Skills.Count, $"{def.SpeciesId}: deve possuir exatamente 3 skills.");
+                int ultimateCount = 0;
+                var speciesArchetypes = new HashSet<PlanetaryMonsterSkillUxArchetype>();
+
+                for (int s = 0; s < def.Skills.Count; s++)
+                {
+                    var sk = def.GetSkill(s);
+                    Assert.IsNotNull(sk);
+                    Assert.AreEqual(s, sk.SlotIndex, $"{sk.SkillId}: SlotIndex incorreto.");
+                    Assert.IsTrue(seenSkills.Add(sk.SkillId), $"SkillId duplicado: {sk.SkillId}");
+                    Assert.IsNotNull(PlanetaryMonsterCatalog.GetSkill(sk.SkillId), $"Lookup falhou para {sk.SkillId}.");
+
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.NamePt), $"{sk.SkillId}: NamePt vazio.");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.NameEn), $"{sk.SkillId}: NameEn vazio.");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.DescriptionPt), $"{sk.SkillId}: DescriptionPt vazio.");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.DescriptionEn), $"{sk.SkillId}: DescriptionEn vazio.");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.CounterplayHintPt), $"{sk.SkillId}: CounterplayHintPt vazio.");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.CounterplayHintEn), $"{sk.SkillId}: CounterplayHintEn vazio.");
+
+                    Assert.IsTrue(HexColorRegex.IsMatch(sk.PrimaryHex ?? string.Empty), $"{sk.SkillId}: PrimaryHex invalido '{sk.PrimaryHex}'.");
+                    Assert.IsTrue(HexColorRegex.IsMatch(sk.SecondaryHex ?? string.Empty), $"{sk.SkillId}: SecondaryHex invalido '{sk.SecondaryHex}'.");
+                    Assert.AreEqual($"{PlanetaryMonsterCatalog.SkillsRoot}/icon_{def.SpeciesId}_s{s + 1}", sk.IconResourcePath);
+
+                    Assert.Greater(sk.CastTimeSec, 0f, $"{sk.SkillId}: CastTimeSec deve ser positivo.");
+                    Assert.Greater(sk.CooldownSec, 0f, $"{sk.SkillId}: CooldownSec deve ser positivo.");
+                    Assert.Greater(sk.RangeMeters, 0f, $"{sk.SkillId}: RangeMeters deve ser positivo.");
+                    Assert.GreaterOrEqual(sk.DamageMultiplier, 0f, $"{sk.SkillId}: DamageMultiplier negativo.");
+                    Assert.GreaterOrEqual(sk.GrantsWardPct, 0f, $"{sk.SkillId}: GrantsWardPct negativo.");
+                    if (sk.DeliveryKind == PlanetaryMonsterSkillDelivery.WardBastion)
+                        Assert.IsTrue(sk.GrantsWardPct > 0f || sk.DamageMultiplier > 0f,
+                            $"{sk.SkillId}: WardBastion deve conceder escudo (GrantsWardPct > 0) ou causar dano.");
+                    else
+                        Assert.Greater(sk.DamageMultiplier, 0f, $"{sk.SkillId}: skill ofensiva deve ter DamageMultiplier positivo.");
+
+                    speciesArchetypes.Add(sk.UxArchetype);
+                    seenArchetypes.Add(sk.UxArchetype);
+
+                    if (sk.IsUltimate)
+                    {
+                        ultimateCount++;
+                        Assert.AreEqual(2, s, $"{sk.SkillId}: IsUltimate deve estar exclusivamente no slot 2.");
+                    }
+                }
+
+                Assert.AreEqual(1, ultimateCount, $"{def.SpeciesId}: deve ter exatamente 1 Ultimate no slot 2.");
+                Assert.IsTrue(def.Skills[2].IsUltimate, $"{def.SpeciesId}: slot 2 deve ser Ultimate.");
+                Assert.AreEqual(1, speciesArchetypes.Count,
+                    $"{def.SpeciesId}: as 3 skills da especie devem compartilhar um unico UxArchetype.");
+            }
+
+            Assert.AreEqual(16, seenSpecies.Count);
+            Assert.AreEqual(48, seenSkills.Count);
+            Assert.AreEqual(16, seenArchetypes.Count, "As 16 especies devem cobrir exatamente 16 UxArchetypes unicos.");
+
+            foreach (PlanetaryMonsterThreatTier tier in Enum.GetValues(typeof(PlanetaryMonsterThreatTier)))
+            {
+                string pt = PlanetaryMonsterCatalog.FormatThreatLabel(tier, true);
+                string en = PlanetaryMonsterCatalog.FormatThreatLabel(tier, false);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(pt));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(en));
+                Assert.AreNotEqual(pt, en, $"FormatThreatLabel deve localizar PT vs EN para {tier}.");
+            }
+
+            foreach (StatusEffectType eff in Enum.GetValues(typeof(StatusEffectType)))
+            {
+                string pt = PlanetaryMonsterCatalog.FormatStatusLabel(eff, true);
+                string en = PlanetaryMonsterCatalog.FormatStatusLabel(eff, false);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(pt));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(en));
+            }
+        }
+
+        [Test]
+        public void BestiaryCodex_AndDrops_AreComplete_ValidInItemCatalog_AndRollCleanly()
+        {
+            var entries = MonsterBestiaryCodex.PlanetaryMonsterCodexEntries;
+            Assert.AreEqual(16, entries.Count, "MonsterBestiaryCodex.PlanetaryMonsterCodexEntries deve conter 16 entradas.");
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var rng = new Random(20261226);
+            int totalNonEmptyRolls = 0;
+
+            foreach (var def in PlanetaryMonsterCatalog.AllSpecies)
+            {
+                var entry = MonsterBestiaryCodex.GetPlanetaryMonster(def.SpeciesId);
+                Assert.IsNotNull(entry, $"GetPlanetaryMonster falhou para '{def.SpeciesId}'.");
+                Assert.IsTrue(seen.Add(entry.SpeciesId), $"Codex duplicou SpeciesId '{entry.SpeciesId}'.");
+                Assert.AreEqual(def.SpeciesId, entry.SpeciesId);
+                Assert.AreEqual(def.PlanetId, entry.PlanetId);
+                Assert.AreEqual(def.PortraitResourcePath, entry.PortraitResourcePath);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(entry.Name));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(entry.HabitatNote));
+
+                Assert.IsNotNull(entry.Drops, $"{def.SpeciesId}: lista de drops nula.");
+                Assert.IsNotEmpty(entry.Drops, $"{def.SpeciesId}: lista de drops vazia.");
+
+                for (int d = 0; d < entry.Drops.Count; d++)
+                {
+                    var drop = entry.Drops[d];
+                    Assert.IsNotNull(drop);
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(drop.ItemId), $"{def.SpeciesId}: drop[{d}] sem ItemId.");
+                    var itemDef = ItemCatalog.Get(drop.ItemId);
+                    Assert.IsNotNull(itemDef, $"{def.SpeciesId}: drop ItemId '{drop.ItemId}' nao existe em ItemCatalog.");
+                    Assert.Greater(drop.DropChance, 0f, $"{def.SpeciesId}/{drop.ItemId}: DropChance deve ser > 0.");
+                    Assert.LessOrEqual(drop.DropChance, 1f, $"{def.SpeciesId}/{drop.ItemId}: DropChance deve ser <= 1.");
+                    Assert.GreaterOrEqual(drop.MinQty, 1, $"{def.SpeciesId}/{drop.ItemId}: MinQty deve ser >= 1.");
+                    Assert.GreaterOrEqual(drop.MaxQty, drop.MinQty, $"{def.SpeciesId}/{drop.ItemId}: MaxQty < MinQty.");
+                }
+
+                // Rola drops multiplas vezes garantindo validade e ao menos alguns sucessos
+                bool speciesGotDrop = false;
+                for (int roll = 0; roll < 12; roll++)
+                {
+                    var rolled = MonsterBestiaryCodex.RollMonsterDrops(def.SpeciesId, rng, 1.5f);
+                    Assert.IsNotNull(rolled);
+                    if (rolled.Count > 0)
+                    {
+                        speciesGotDrop = true;
+                        totalNonEmptyRolls++;
+                    }
+                    foreach (var r in rolled)
+                    {
+                        Assert.IsNotNull(ItemCatalog.Get(r.ItemId),
+                            $"{def.SpeciesId}: RollMonsterDrops retornou item invalido '{r.ItemId}'.");
+                        Assert.GreaterOrEqual(r.Quantity, 1);
+                    }
+                }
+                Assert.IsTrue(speciesGotDrop, $"{def.SpeciesId}: nenhum drop retornado em 12 rolagens.");
+            }
+
+            Assert.Greater(totalNonEmptyRolls, 16, "RollMonsterDrops deve produzir drops validos com frequencia.");
+            Assert.IsNull(MonsterBestiaryCodex.GetPlanetaryMonster("pm_inexistente"));
+        }
+
+        [Test]
+        public void AssetsOnDisk_All16Fbxs_128MetaClips_64PbrTextures_72UiPngs_AndUss_ExistWithUniqueGuids()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string resourcesRoot = Path.Combine(assetsRoot, "Resources");
+            Assert.IsTrue(Directory.Exists(resourcesRoot), $"Resources nao encontrado em '{resourcesRoot}'.");
+
+            var metaGuids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            string RegisterMeta(string assetPath)
+            {
+                string metaPath = assetPath + ".meta";
+                Assert.IsTrue(File.Exists(metaPath), $".meta ausente: {metaPath}");
+                string guid = ExtractGuidFromMeta(metaPath);
+                Assert.IsTrue(GuidRegex.IsMatch(guid), $"GUID invalido (esperado 32 hex lowercase) em {metaPath}: '{guid}'");
+                if (metaGuids.TryGetValue(guid, out string existing))
+                    Assert.Fail($"GUID duplicado '{guid}' entre '{existing}' e '{metaPath}'.");
+                metaGuids[guid] = metaPath;
+                return File.ReadAllText(metaPath);
+            }
+
+            var species = PlanetaryMonsterCatalog.AllSpecies;
+            Assert.AreEqual(16, species.Count);
+
+            int totalClipsVerified = 0;
+            int totalPbrVerified = 0;
+            int totalUiPngVerified = 0;
+
+            for (int i = 0; i < species.Count; i++)
+            {
+                var def = species[i];
+
+                // 1) FBX (> 200 KB) + .fbx.meta com 8 clipes exatos
+                string fbxPath = Path.Combine(resourcesRoot, def.ModelResourcePath.Replace('/', Path.DirectorySeparatorChar) + ".fbx");
+                Assert.IsTrue(File.Exists(fbxPath), $"FBX ausente: {fbxPath}");
+                long fbxBytes = new FileInfo(fbxPath).Length;
+                Assert.Greater(fbxBytes, 200L * 1024L, $"{def.SpeciesId}: FBX <= 200 KB ({fbxBytes} bytes).");
+
+                string fbxMeta = RegisterMeta(fbxPath);
+                Assert.IsTrue(Regex.IsMatch(fbxMeta, @"^\s*animationType:\s*2\s*$", RegexOptions.Multiline),
+                    $"{def.SpeciesId}: .fbx.meta deve conter animationType: 2.");
+                Assert.IsTrue(Regex.IsMatch(fbxMeta, @"^\s*importAnimation:\s*1\s*$", RegexOptions.Multiline),
+                    $"{def.SpeciesId}: .fbx.meta deve conter importAnimation: 1.");
+                Assert.IsTrue(Regex.IsMatch(fbxMeta, @"^\s*legacyGenerateAnimations:\s*4\s*$", RegexOptions.Multiline),
+                    $"{def.SpeciesId}: .fbx.meta deve conter legacyGenerateAnimations: 4.");
+
+                int clipStart = fbxMeta.IndexOf("clipAnimations:", StringComparison.Ordinal);
+                Assert.GreaterOrEqual(clipStart, 0, $"{def.SpeciesId}: clipAnimations ausente em .fbx.meta.");
+                string clipSection = fbxMeta.Substring(clipStart);
+                var nameMatches = Regex.Matches(clipSection, @"^\s*name:\s*([A-Za-z0-9_]+)\s*$", RegexOptions.Multiline);
+
+                var parsedClips = new Dictionary<string, (int loopTime, int wrapMode)>(StringComparer.Ordinal);
+                for (int m = 0; m < nameMatches.Count; m++)
+                {
+                    string clipName = nameMatches[m].Groups[1].Value;
+                    int blkStart = nameMatches[m].Index;
+                    int blkEnd = (m + 1 < nameMatches.Count) ? nameMatches[m + 1].Index : clipSection.Length;
+                    string block = clipSection.Substring(blkStart, blkEnd - blkStart);
+                    var loopMatch = Regex.Match(block, @"^\s*loopTime:\s*(\d+)\s*$", RegexOptions.Multiline);
+                    var wrapMatch = Regex.Match(block, @"^\s*wrapMode:\s*(\d+)\s*$", RegexOptions.Multiline);
+                    Assert.IsTrue(loopMatch.Success, $"{def.SpeciesId}/{clipName}: loopTime ausente.");
+                    Assert.IsTrue(wrapMatch.Success, $"{def.SpeciesId}/{clipName}: wrapMode ausente.");
+                    parsedClips[clipName] = (int.Parse(loopMatch.Groups[1].Value), int.Parse(wrapMatch.Groups[1].Value));
+                }
+
+                foreach (string reqClip in RequiredClipNames)
+                {
+                    Assert.IsTrue(parsedClips.ContainsKey(reqClip), $"{def.SpeciesId}: clip '{reqClip}' ausente em .fbx.meta.");
+                    var (loopTime, wrapMode) = parsedClips[reqClip];
+                    if (reqClip == "Idle" || reqClip == "Walk")
+                    {
+                        Assert.AreEqual(1, loopTime, $"{def.SpeciesId}/{reqClip}: deve ter loopTime: 1.");
+                        Assert.AreEqual(2, wrapMode, $"{def.SpeciesId}/{reqClip}: deve ter wrapMode: 2 (Loop).");
+                    }
+                    else
+                    {
+                        Assert.AreEqual(0, loopTime, $"{def.SpeciesId}/{reqClip}: deve ter loopTime: 0.");
+                        Assert.AreEqual(1, wrapMode, $"{def.SpeciesId}/{reqClip}: deve ter wrapMode: 1 (Once).");
+                    }
+                    totalClipsVerified++;
+                }
+
+                // 2) 4 Texturas PBR (albedo, normal, roughness, emissive)
+                for (int t = 0; t < RequiredPbrSuffixes.Length; t++)
+                {
+                    string suffix = RequiredPbrSuffixes[t];
+                    string texPath = Path.Combine(resourcesRoot, $"{def.TexturePrefix}_{suffix}.png".Replace('/', Path.DirectorySeparatorChar));
+                    Assert.IsTrue(File.Exists(texPath), $"Textura PBR ausente: {texPath}");
+                    Assert.Greater(new FileInfo(texPath).Length, 1024L, $"Textura PBR <= 1 KB: {texPath}");
+                    string texMeta = RegisterMeta(texPath);
+                    if (suffix == "normal")
+                    {
+                        Assert.IsTrue(Regex.IsMatch(texMeta, @"^\s*textureType:\s*1\s*$", RegexOptions.Multiline),
+                            $"{def.SpeciesId} normal: textureType deve ser 1.");
+                        Assert.IsTrue(Regex.IsMatch(texMeta, @"^\s*sRGBTexture:\s*0\s*$", RegexOptions.Multiline),
+                            $"{def.SpeciesId} normal: sRGBTexture deve ser 0.");
+                        Assert.IsTrue(Regex.IsMatch(texMeta, @"^\s*convertToNormalMap:\s*0\s*$", RegexOptions.Multiline),
+                            $"{def.SpeciesId} normal: convertToNormalMap deve ser 0.");
+                    }
+                    totalPbrVerified++;
+                }
+
+                // 3) Retrato UI PNG
+                string portraitPath = Path.Combine(resourcesRoot, def.PortraitResourcePath.Replace('/', Path.DirectorySeparatorChar) + ".png");
+                Assert.IsTrue(File.Exists(portraitPath), $"Retrato ausente: {portraitPath}");
+                Assert.Greater(new FileInfo(portraitPath).Length, 1024L, $"Retrato <= 1 KB: {portraitPath}");
+                string portraitMeta = RegisterMeta(portraitPath);
+                Assert.IsTrue(Regex.IsMatch(portraitMeta, @"^\s*textureType:\s*8\s*$", RegexOptions.Multiline),
+                    $"{def.SpeciesId} portrait: textureType deve ser 8 (Sprite).");
+                Assert.IsTrue(Regex.IsMatch(portraitMeta, @"^\s*alphaIsTransparency:\s*1\s*$", RegexOptions.Multiline),
+                    $"{def.SpeciesId} portrait: alphaIsTransparency deve ser 1.");
+                totalUiPngVerified++;
+
+                // 4) 3 icones de skill UI PNG
+                for (int s = 0; s < def.Skills.Count; s++)
+                {
+                    string iconPath = Path.Combine(resourcesRoot, def.Skills[s].IconResourcePath.Replace('/', Path.DirectorySeparatorChar) + ".png");
+                    Assert.IsTrue(File.Exists(iconPath), $"Icone de skill ausente: {iconPath}");
+                    Assert.Greater(new FileInfo(iconPath).Length, 1024L, $"Icone <= 1 KB: {iconPath}");
+                    string iconMeta = RegisterMeta(iconPath);
+                    Assert.IsTrue(Regex.IsMatch(iconMeta, @"^\s*textureType:\s*8\s*$", RegexOptions.Multiline),
+                        $"{def.Skills[s].SkillId}: textureType deve ser 8 (Sprite).");
+                    Assert.IsTrue(Regex.IsMatch(iconMeta, @"^\s*alphaIsTransparency:\s*1\s*$", RegexOptions.Multiline),
+                        $"{def.Skills[s].SkillId}: alphaIsTransparency deve ser 1.");
+                    totalUiPngVerified++;
+                }
+            }
+
+            Assert.AreEqual(128, totalClipsVerified, "Devem existir exatamente 128 clipes (16 x 8).");
+            Assert.AreEqual(64, totalPbrVerified, "Devem existir exatamente 64 texturas PBR (16 x 4).");
+
+            // 5) 3 molduras + 5 sigilos VFX
+            string framesDir = Path.Combine(resourcesRoot, PlanetaryMonsterCatalog.FramesRoot.Replace('/', Path.DirectorySeparatorChar));
+            foreach (string frameFile in RequiredFrames)
+            {
+                string full = Path.Combine(framesDir, frameFile);
+                Assert.IsTrue(File.Exists(full), $"Moldura ausente: {full}");
+                Assert.Greater(new FileInfo(full).Length, 1024L, $"Moldura <= 1 KB: {full}");
+                string fMeta = RegisterMeta(full);
+                Assert.IsTrue(Regex.IsMatch(fMeta, @"^\s*textureType:\s*8\s*$", RegexOptions.Multiline), $"{frameFile}: textureType deve ser 8.");
+                Assert.IsTrue(Regex.IsMatch(fMeta, @"^\s*alphaIsTransparency:\s*1\s*$", RegexOptions.Multiline), $"{frameFile}: alphaIsTransparency deve ser 1.");
+                totalUiPngVerified++;
+            }
+
+            string vfxDir = Path.Combine(resourcesRoot, PlanetaryMonsterCatalog.VfxRoot.Replace('/', Path.DirectorySeparatorChar));
+            foreach (string sigilFile in RequiredSigils)
+            {
+                string full = Path.Combine(vfxDir, sigilFile);
+                Assert.IsTrue(File.Exists(full), $"Sigilo VFX ausente: {full}");
+                Assert.Greater(new FileInfo(full).Length, 1024L, $"Sigilo <= 1 KB: {full}");
+                string sMeta = RegisterMeta(full);
+                Assert.IsTrue(Regex.IsMatch(sMeta, @"^\s*textureType:\s*8\s*$", RegexOptions.Multiline), $"{sigilFile}: textureType deve ser 8.");
+                Assert.IsTrue(Regex.IsMatch(sMeta, @"^\s*alphaIsTransparency:\s*1\s*$", RegexOptions.Multiline), $"{sigilFile}: alphaIsTransparency deve ser 1.");
+                totalUiPngVerified++;
+            }
+
+            Assert.AreEqual(72, totalUiPngVerified, "Devem existir exatamente 72 PNGs de UI (3 frames + 5 sigils + 16 portraits + 48 skills).");
+
+            // 6) USS + Scripts + Testes
+            string[] extraAssets =
+            {
+                Path.Combine(resourcesRoot, "UI", "PlanetaryMonsterSkillUx.uss"),
+                Path.Combine(assetsRoot, "Scripts", "Core", "Monsters", "PlanetaryMonsterCatalog.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Core", "Monsters", "PlanetaryMonsterAnimRules.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Core", "Monsters", "PlanetaryMonsterMovementRules.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "Combat", "PlanetaryMonsterAnimationDriver.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "Combat", "PlanetaryMonsterVfxFactory.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "Combat", "PlanetaryMonsterFieldDirector.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "PlanetaryMonsterSkillUxOverlay.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "FerrumIX", "FerrumIXRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "NoZero", "NoZeroRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Tests", "EditMode", "PlanetaryMonstersSystemTests.cs")
+            };
+
+            foreach (string extra in extraAssets)
+            {
+                Assert.IsTrue(File.Exists(extra), $"Arquivo obrigatorio ausente: {extra}");
+                RegisterMeta(extra);
+            }
+
+            // Verifica contagem exata de arquivos nas pastas de asset (sem lixo extra ou arquivos sem .meta)
+            Assert.AreEqual(16, Directory.GetFiles(Path.Combine(resourcesRoot, PlanetaryMonsterCatalog.ModelsRoot.Replace('/', Path.DirectorySeparatorChar)), "*.fbx").Length);
+            Assert.AreEqual(64, Directory.GetFiles(Path.Combine(resourcesRoot, PlanetaryMonsterCatalog.TexturesRoot.Replace('/', Path.DirectorySeparatorChar)), "*.png").Length);
+            Assert.AreEqual(72, Directory.GetFiles(Path.Combine(resourcesRoot, "Textures", "UI", "PlanetaryMonsters"), "*.png", SearchOption.AllDirectories).Length);
+        }
+
+        [Test]
+        public void PoissonDiscSpawner_5Seeds_OnFerrumIXAndNoZero_IsSafe_Separated_AndRespectsKeepOutsAndClearance()
+        {
+            int[] seeds = { 101, 2027, 424242, -98765, 777777 };
+
+            VerifyMapSpawns(
+                PlanetaryMonsterMapId.FerrumIX,
+                seeds,
+                PlanetaryMonsterMovementRules.BuildFerrumIXKeepOutZones(),
+                FerrumIXWorldData.DefaultSpawnX,
+                FerrumIXWorldData.DefaultSpawnZ,
+                FerrumIXWorldData.SampleWalkableFloorY,
+                FerrumIXWorldData.IsCrossingBlastGate);
+
+            VerifyMapSpawns(
+                PlanetaryMonsterMapId.NoZero,
+                seeds,
+                PlanetaryMonsterMovementRules.BuildNoZeroKeepOutZones(),
+                NoZeroWorldData.DefaultSpawnX,
+                NoZeroWorldData.DefaultSpawnZ,
+                NoZeroWorldData.SampleWalkableFloorY,
+                NoZeroWorldData.IsCrossingPhaseBarrier);
+        }
+
+        private static void VerifyMapSpawns(
+            PlanetaryMonsterMapId mapId,
+            int[] seeds,
+            List<PlanetaryKeepOutZone> keepOuts,
+            float heroStartX,
+            float heroStartZ,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked)
+        {
+            var layoutSignatures = new HashSet<string>(StringComparer.Ordinal);
+            var expectedSpecies = PlanetaryMonsterCatalog.GetSpeciesForMap(mapId);
+
+            foreach (int seed in seeds)
+            {
+                var spawns = PlanetaryMonsterMovementRules.GenerateInitialMapSpawns(
+                    mapId, seed, keepOuts, heroStartX, heroStartZ, sampleFloor, isGateBlocked);
+
+                Assert.AreEqual(19, spawns.Count, $"{mapId} seed {seed}: deve gerar exatamente 19 spawns.");
+
+                var speciesCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                float minPairDist = float.MaxValue;
+
+                for (int i = 0; i < spawns.Count; i++)
+                {
+                    var sp = spawns[i];
+                    var def = PlanetaryMonsterCatalog.GetSpecies(sp.SpeciesId);
+                    Assert.IsNotNull(def, $"{mapId} seed {seed}: especie invalida '{sp.SpeciesId}'.");
+                    Assert.AreEqual(mapId, def.MapId, $"{mapId} seed {seed}: especie '{sp.SpeciesId}' pertence a outro mapa.");
+
+                    speciesCounts.TryGetValue(sp.SpeciesId, out int c);
+                    speciesCounts[sp.SpeciesId] = c + 1;
+
+                    Assert.IsTrue(IsFinite(sp.X) && IsFinite(sp.Y) && IsFinite(sp.Z) && IsFinite(sp.FloorY),
+                        $"{mapId} seed {seed}: coordenadas nao finitas em {sp.SpeciesId}.");
+                    Assert.GreaterOrEqual(sp.Level, def.MinLevel);
+                    Assert.LessOrEqual(sp.Level, def.MaxLevel);
+
+                    // IsSafeWalkableSpot inclui margem +-3.5m, |dY| <= 1.25m e zero keep-out violations
+                    bool safe = PlanetaryMonsterMovementRules.IsSafeWalkableSpot(
+                        sp.X, sp.Z, keepOuts, sampleFloor, out float checkedFloorY);
+                    Assert.IsTrue(safe, $"{mapId} seed {seed}: spawn inseguro para {sp.SpeciesId} em ({sp.X:F2}, {sp.Z:F2}).");
+                    Assert.LessOrEqual(Math.Abs(checkedFloorY - sp.FloorY), 0.01f);
+
+                    float playerDist = Dist2D(sp.X, sp.Z, heroStartX, heroStartZ);
+                    Assert.GreaterOrEqual(playerDist, PlanetaryMonsterMovementRules.InitialPlayerClearanceMeters - 0.01f,
+                        $"{mapId} seed {seed}: {sp.SpeciesId} spawnou muito perto do jogador ({playerDist:F1}m < 42.0m).");
+
+                    Assert.IsFalse(isGateBlocked(heroStartX, heroStartZ, sp.X, sp.Z),
+                        $"{mapId} seed {seed}: {sp.SpeciesId} spawnou alem do portao/barreira bloqueada.");
+
+                    for (int k = 0; k < keepOuts.Count; k++)
+                    {
+                        float d = Dist2D(sp.X, sp.Z, keepOuts[k].X, keepOuts[k].Z);
+                        float req = keepOuts[k].Radius + PlanetaryMonsterMovementRules.KeepOutClearanceMargin;
+                        Assert.GreaterOrEqual(d, req - 0.01f,
+                            $"{mapId} seed {seed}: {sp.SpeciesId} violou keep-out {k} (dist={d:F2}m < {req:F2}m).");
+                    }
+
+                    for (int j = i + 1; j < spawns.Count; j++)
+                    {
+                        float pairDist = Dist2D(sp.X, sp.Z, spawns[j].X, spawns[j].Z);
+                        if (pairDist < minPairDist) minPairDist = pairDist;
+                        Assert.GreaterOrEqual(pairDist, PlanetaryMonsterMovementRules.MinPairwiseSpawnDistanceMeters - 0.01f,
+                            $"{mapId} seed {seed}: par ({sp.SpeciesId}, {spawns[j].SpeciesId}) muito proximo ({pairDist:F2}m < 28.0m).");
+                    }
+                }
+
+                Assert.AreEqual(8, speciesCounts.Count, $"{mapId} seed {seed}: todas as 8 especies devem aparecer.");
+                foreach (var def in expectedSpecies)
+                {
+                    Assert.AreEqual(def.SpawnCountPerMap, speciesCounts[def.SpeciesId],
+                        $"{mapId} seed {seed}: contagem incorreta para {def.SpeciesId}.");
+                }
+
+                string sig = $"{spawns[0].X:F1},{spawns[0].Z:F1}|{spawns[9].X:F1},{spawns[9].Z:F1}|{spawns[18].X:F1},{spawns[18].Z:F1}";
+                Assert.IsTrue(layoutSignatures.Add(sig), $"{mapId} seed {seed} repetiu o layout de outra seed.");
+            }
+        }
+
+        [Test]
+        public void AntiClumpingSimulation_600Ticks_AggroedConvergence_AndFreeRoamWander_OnBothMaps()
+        {
+            Run600TickSim(
+                PlanetaryMonsterMapId.FerrumIX,
+                aggroed: true,
+                keepOuts: PlanetaryMonsterMovementRules.BuildFerrumIXKeepOutZones(),
+                heroStartX: FerrumIXWorldData.DefaultSpawnX,
+                heroStartZ: FerrumIXWorldData.DefaultSpawnZ,
+                heroTargetX: 20f,
+                heroTargetZ: 380f,
+                sampleFloor: FerrumIXWorldData.SampleWalkableFloorY,
+                isGateBlocked: FerrumIXWorldData.IsCrossingBlastGate);
+
+            Run600TickSim(
+                PlanetaryMonsterMapId.FerrumIX,
+                aggroed: false,
+                keepOuts: PlanetaryMonsterMovementRules.BuildFerrumIXKeepOutZones(),
+                heroStartX: FerrumIXWorldData.DefaultSpawnX,
+                heroStartZ: FerrumIXWorldData.DefaultSpawnZ,
+                heroTargetX: 20f,
+                heroTargetZ: 380f,
+                sampleFloor: FerrumIXWorldData.SampleWalkableFloorY,
+                isGateBlocked: FerrumIXWorldData.IsCrossingBlastGate);
+
+            Run600TickSim(
+                PlanetaryMonsterMapId.NoZero,
+                aggroed: true,
+                keepOuts: PlanetaryMonsterMovementRules.BuildNoZeroKeepOutZones(),
+                heroStartX: NoZeroWorldData.DefaultSpawnX,
+                heroStartZ: NoZeroWorldData.DefaultSpawnZ,
+                heroTargetX: 0f,
+                heroTargetZ: -240f,
+                sampleFloor: NoZeroWorldData.SampleWalkableFloorY,
+                isGateBlocked: NoZeroWorldData.IsCrossingPhaseBarrier);
+
+            Run600TickSim(
+                PlanetaryMonsterMapId.NoZero,
+                aggroed: false,
+                keepOuts: PlanetaryMonsterMovementRules.BuildNoZeroKeepOutZones(),
+                heroStartX: NoZeroWorldData.DefaultSpawnX,
+                heroStartZ: NoZeroWorldData.DefaultSpawnZ,
+                heroTargetX: 0f,
+                heroTargetZ: -240f,
+                sampleFloor: NoZeroWorldData.SampleWalkableFloorY,
+                isGateBlocked: NoZeroWorldData.IsCrossingPhaseBarrier);
+        }
+
+        private static void Run600TickSim(
+            PlanetaryMonsterMapId mapId,
+            bool aggroed,
+            List<PlanetaryKeepOutZone> keepOuts,
+            float heroStartX,
+            float heroStartZ,
+            float heroTargetX,
+            float heroTargetZ,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked)
+        {
+            var spawns = PlanetaryMonsterMovementRules.GenerateInitialMapSpawns(
+                mapId, 4242, keepOuts, heroStartX, heroStartZ, sampleFloor, isGateBlocked);
+            Assert.AreEqual(19, spawns.Count);
+
+            var agents = new List<PlanetaryMotionAgent>(spawns.Count);
+            for (int i = 0; i < spawns.Count; i++)
+            {
+                var sp = spawns[i];
+                var def = PlanetaryMonsterCatalog.GetSpecies(sp.SpeciesId);
+                agents.Add(new PlanetaryMotionAgent
+                {
+                    X = sp.X,
+                    Y = sp.Y,
+                    Z = sp.Z,
+                    FloorY = sp.FloorY,
+                    YawRad = sp.YawRad,
+                    AnchorX = sp.AnchorX,
+                    AnchorZ = sp.AnchorZ,
+                    WanderTargetX = sp.X,
+                    WanderTargetZ = sp.Z,
+                    WanderTimerSec = 1.0f + (i % 5) * 0.4f,
+                    SeparationRadius = def.SeparationRadiusMeters,
+                    MoveSpeed = def.MoveSpeed,
+                    HoverHeight = def.HoverHeightMeters,
+                    BobPhase = i * 0.35f,
+                    LocomotionMode = def.LocomotionMode,
+                    PreferredRange = def.PreferredCombatRangeMeters,
+                    Alive = true
+                });
+            }
+
+            uint rng = 0x13579BDFu;
+            const float dt = 0.05f;
+            float worstMargin = float.MaxValue;
+            float worstPairDist = float.MaxValue;
+            int worstTick = -1;
+            string mode = aggroed ? "Aggroed" : "Wander";
+
+            for (int tick = 0; tick < 600; tick++)
+            {
+                var prevX = new float[agents.Count];
+                var prevZ = new float[agents.Count];
+                for (int i = 0; i < agents.Count; i++)
+                {
+                    prevX[i] = agents[i].X;
+                    prevZ[i] = agents[i].Z;
+                }
+
+                for (int i = 0; i < agents.Count; i++)
+                {
+                    PlanetaryMonsterMovementRules.StepPlanetaryLocomotion(
+                        agents, i, dt, heroTargetX, heroTargetZ,
+                        combatActive: aggroed, isAggroed: aggroed,
+                        keepOuts, sampleFloor, isGateBlocked, ref rng);
+                }
+
+                PlanetaryMonsterMovementRules.EnforcePlanetaryPairwiseSeparation(
+                    agents, sampleFloor, isGateBlocked, iterations: 6);
+
+                for (int i = 0; i < agents.Count; i++)
+                {
+                    var a = agents[i];
+                    Assert.IsTrue(IsFinite(a.X) && IsFinite(a.Y) && IsFinite(a.Z) && IsFinite(a.Vx) && IsFinite(a.Vz) && IsFinite(a.YawRad) && IsFinite(a.RollDeg),
+                        $"{mapId}/{mode} tick {tick}: NaN/Inf no agente {i}.");
+
+                    sampleFloor(a.X, a.Z, out bool walkable);
+                    Assert.IsTrue(walkable,
+                        $"{mapId}/{mode} tick {tick}: agente {i} saiu do piso caminhavel em ({a.X:F2}, {a.Z:F2}).");
+
+                    Assert.IsFalse(isGateBlocked(prevX[i], prevZ[i], a.X, a.Z),
+                        $"{mapId}/{mode} tick {tick}: agente {i} atravessou portao/barreira de ({prevX[i]:F2},{prevZ[i]:F2}) para ({a.X:F2},{a.Z:F2}).");
+
+                    for (int j = i + 1; j < agents.Count; j++)
+                    {
+                        var b = agents[j];
+                        float distXZ = Dist2D(a.X, a.Z, b.X, b.Z);
+                        float req = a.SeparationRadius + b.SeparationRadius - 0.15f;
+                        float margin = distXZ - req;
+                        if (margin < worstMargin)
+                        {
+                            worstMargin = margin;
+                            worstPairDist = distXZ;
+                            worstTick = tick;
+                        }
+                        Assert.GreaterOrEqual(distXZ, req,
+                            $"{mapId}/{mode} tick {tick}: clumping entre {i} e {j} (distXZ={distXZ:F2}m < {req:F2}m).");
+                    }
+                }
+            }
+
+            Assert.GreaterOrEqual(worstMargin, 0f,
+                $"{mapId}/{mode}: menor folga pairwise ({worstMargin:F2}m, dist={worstPairDist:F2}m no tick {worstTick}).");
+        }
+
+        [Test]
+        public void PlanetaryMonsterAnimRules_ClipCount_Parsing_Looping_Fallback_AndEvaluateMix8Priority()
+        {
+            Assert.AreEqual(8, PlanetaryMonsterAnimRules.ClipCount);
+
+            // Parse canonico + prefixos Armature| / Object_5| + sufixo .001 + aliases + preview rejeitado
+            Assert.IsTrue(PlanetaryMonsterAnimRules.TryParseClipName("Armature|Idle", out var st) && st == PlanetaryMonsterAnimState.Idle);
+            Assert.IsTrue(PlanetaryMonsterAnimRules.TryParseClipName("Object_5|Walk", out st) && st == PlanetaryMonsterAnimState.Walk);
+            Assert.IsTrue(PlanetaryMonsterAnimRules.TryParseClipName("Armature|CastMagic.001", out st) && st == PlanetaryMonsterAnimState.CastMagic);
+            Assert.IsTrue(PlanetaryMonsterAnimRules.TryParseClipName("Armature|Spawn", out st) && st == PlanetaryMonsterAnimState.Spawn);
+            Assert.IsTrue(PlanetaryMonsterAnimRules.TryParseClipName("Armature|Attack", out st) && st == PlanetaryMonsterAnimState.Attack);
+            Assert.IsTrue(PlanetaryMonsterAnimRules.TryParseClipName("Armature|Defend", out st) && st == PlanetaryMonsterAnimState.Defend);
+            Assert.IsTrue(PlanetaryMonsterAnimRules.TryParseClipName("Armature|Skill", out st) && st == PlanetaryMonsterAnimState.Skill);
+            Assert.IsTrue(PlanetaryMonsterAnimRules.TryParseClipName("Armature|Death", out st) && st == PlanetaryMonsterAnimState.Death);
+            Assert.IsFalse(PlanetaryMonsterAnimRules.TryParseClipName("__preview__Idle", out _));
+            Assert.IsFalse(PlanetaryMonsterAnimRules.TryParseClipName("", out _));
+
+            // IsLooping apenas Idle & Walk
+            foreach (PlanetaryMonsterAnimState state in Enum.GetValues(typeof(PlanetaryMonsterAnimState)))
+            {
+                bool expectedLoop = state == PlanetaryMonsterAnimState.Idle || state == PlanetaryMonsterAnimState.Walk;
+                Assert.AreEqual(expectedLoop, PlanetaryMonsterAnimRules.IsLooping(state),
+                    $"IsLooping incorreto para {state}.");
+
+                var fallback = PlanetaryMonsterAnimRules.GetRedirectFallback(state);
+                Assert.IsTrue(Enum.IsDefined(typeof(PlanetaryMonsterAnimState), fallback),
+                    $"Fallback invalido para {state}.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(PlanetaryMonsterAnimRules.GetClipName(state)));
+                Assert.Greater(PlanetaryMonsterAnimRules.GetReferenceDurationSec(state), 0f);
+            }
+
+            Assert.AreEqual(PlanetaryMonsterAnimState.Skill, PlanetaryMonsterAnimRules.GetRedirectFallback(PlanetaryMonsterAnimState.CastMagic));
+            Assert.AreEqual(PlanetaryMonsterAnimState.Attack, PlanetaryMonsterAnimRules.GetRedirectFallback(PlanetaryMonsterAnimState.Skill));
+            Assert.AreEqual(PlanetaryMonsterAnimState.Idle, PlanetaryMonsterAnimRules.GetRedirectFallback(PlanetaryMonsterAnimState.Attack));
+
+            // EvaluateMix8 prioridade estrita: Death > Spawn > Skill > CastMagic > Defend > Attack > Walk/Idle
+            float[] w = new float[8];
+            void AssertSum1(string label)
+            {
+                float sum = 0f;
+                for (int i = 0; i < 8; i++)
+                {
+                    Assert.IsTrue(IsFinite(w[i]) && w[i] >= 0f, $"{label}: peso[{i}] invalido ({w[i]}).");
+                    sum += w[i];
+                }
+                Assert.AreEqual(1f, sum, 0.0005f, $"{label}: soma dos pesos != 1.0 ({sum}).");
+            }
+
+            PlanetaryMonsterAnimRules.EvaluateMix8(1f, 1f, 1f, 1f, 1f, 1f, 1f, w);
+            AssertSum1("DeathPriority");
+            Assert.AreEqual(1f, w[(int)PlanetaryMonsterAnimState.Death], 0.0005f);
+
+            PlanetaryMonsterAnimRules.EvaluateMix8(1f, 1f, 1f, 1f, 1f, 1f, 0f, w);
+            AssertSum1("SpawnPriority");
+            Assert.AreEqual(1f, w[(int)PlanetaryMonsterAnimState.Spawn], 0.0005f);
+
+            PlanetaryMonsterAnimRules.EvaluateMix8(1f, 0f, 1f, 1f, 1f, 1f, 0f, w);
+            AssertSum1("SkillPriority");
+            Assert.AreEqual(1f, w[(int)PlanetaryMonsterAnimState.Skill], 0.0005f);
+
+            PlanetaryMonsterAnimRules.EvaluateMix8(1f, 0f, 1f, 1f, 1f, 0f, 0f, w);
+            AssertSum1("CastMagicPriority");
+            Assert.AreEqual(1f, w[(int)PlanetaryMonsterAnimState.CastMagic], 0.0005f);
+
+            PlanetaryMonsterAnimRules.EvaluateMix8(1f, 0f, 1f, 1f, 0f, 0f, 0f, w);
+            AssertSum1("DefendPriority");
+            Assert.AreEqual(1f, w[(int)PlanetaryMonsterAnimState.Defend], 0.0005f);
+
+            PlanetaryMonsterAnimRules.EvaluateMix8(1f, 0f, 1f, 0f, 0f, 0f, 0f, w);
+            AssertSum1("AttackPriority");
+            Assert.AreEqual(1f, w[(int)PlanetaryMonsterAnimState.Attack], 0.0005f);
+
+            PlanetaryMonsterAnimRules.EvaluateMix8(0.65f, 0f, 0f, 0f, 0f, 0f, 0f, w);
+            AssertSum1("WalkIdleBlend");
+            Assert.AreEqual(0.65f, w[(int)PlanetaryMonsterAnimState.Walk], 0.0005f);
+            Assert.AreEqual(0.35f, w[(int)PlanetaryMonsterAnimState.Idle], 0.0005f);
+
+            PlanetaryMonsterAnimRules.EvaluateMix8(0f, 0f, 0f, 0f, 0f, 0f, 0f, w);
+            AssertSum1("PureIdle");
+            Assert.AreEqual(1f, w[(int)PlanetaryMonsterAnimState.Idle], 0.0005f);
+        }
+
+        [Test]
+        public void SelectNextReadySkill_EnforcesSingleTelegraphFairnessGate_Cooldowns_Range_AndPriorities()
+        {
+            var sapo = PlanetaryMonsterCatalog.GetSpecies("pm_sapo_caldeira");
+            var serafim = PlanetaryMonsterCatalog.GetSpecies("pm_serafim_coral");
+            Assert.IsNotNull(sapo);
+            Assert.IsNotNull(serafim);
+
+            float[] allReady = { 0f, 0f, 0f };
+
+            // 1) Fairness gate: qualquer outro monstro telegrafando -> sempre -1
+            Assert.AreEqual(-1, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                sapo, allReady, 5f, anyOtherMonsterTelegraphing: true, hpPct: 0.25f));
+            Assert.AreEqual(-1, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                serafim, allReady, 5f, anyOtherMonsterTelegraphing: true, hpPct: 0.90f));
+
+            // 2) Todos em cooldown -> -1
+            float[] allCd = { 4f, 6f, 10f };
+            Assert.AreEqual(-1, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                sapo, allCd, 5f, anyOtherMonsterTelegraphing: false, hpPct: 0.50f));
+
+            // 3) Fora de alcance -> -1
+            float farDist = Math.Max(sapo.Skills[0].RangeMeters, Math.Max(sapo.Skills[1].RangeMeters, sapo.Skills[2].RangeMeters)) + 20f;
+            Assert.AreEqual(-1, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                sapo, allReady, farDist, anyOtherMonsterTelegraphing: false, hpPct: 0.30f));
+
+            // 4) Somente slot 0 pronto -> retorna 0
+            float[] only0 = { 0f, 5f, 9f };
+            Assert.AreEqual(0, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                sapo, only0, 5f, anyOtherMonsterTelegraphing: false, hpPct: 0.90f));
+
+            // 5) HP <= 45% prioriza Ultimate (slot 2)
+            Assert.AreEqual(2, PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                sapo, allReady, 5f, anyOtherMonsterTelegraphing: false, hpPct: 0.40f));
+
+            // 6) Sem gate e dentro do alcance -> retorna indice valido [0..2]
+            int normalPick = PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                serafim, allReady, 5f, anyOtherMonsterTelegraphing: false, hpPct: 0.95f);
+            Assert.GreaterOrEqual(normalPick, 0);
+            Assert.LessOrEqual(normalPick, 2);
+
+            // 7) Habilidade defensiva priorizada com HP <= 72% (acima do limite de 45% da ultimate)
+            float[] defCheck = { 0f, 0f, 0f };
+            int defPick = PlanetaryMonsterMovementRules.SelectNextReadySkill(
+                sapo, defCheck, 5f, anyOtherMonsterTelegraphing: false, hpPct: 0.68f);
+            Assert.AreEqual(1, defPick, "pm_sapo_caldeira slot 1 (Couraca de Cinza Densa / Defend) deve ser priorizado em HP <= 72%.");
+        }
+
+        [Test]
+        public void ZeroEmojiScan_AllPlanetaryMonsterScripts_Uss_AndCatalogStrings_HaveNoForbiddenGlyphs()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            var violations = new List<string>();
+
+            // 1) Strings vivas do catalogo
+            foreach (var def in PlanetaryMonsterCatalog.AllSpecies)
+            {
+                void CheckField(string field, string value)
+                {
+                    int cp = FindFirstForbiddenCodePoint(value);
+                    if (cp >= 0) violations.Add($"Catalog/{def.SpeciesId}.{field} U+{cp:X4}");
+                }
+
+                CheckField("NamePt", def.NamePt);
+                CheckField("NameEn", def.NameEn);
+                CheckField("TitlePt", def.TitlePt);
+                CheckField("TitleEn", def.TitleEn);
+                CheckField("HabitatNotePt", def.HabitatNotePt);
+                CheckField("HabitatNoteEn", def.HabitatNoteEn);
+
+                foreach (var sk in def.Skills)
+                {
+                    CheckField($"{sk.SkillId}.NamePt", sk.NamePt);
+                    CheckField($"{sk.SkillId}.NameEn", sk.NameEn);
+                    CheckField($"{sk.SkillId}.DescriptionPt", sk.DescriptionPt);
+                    CheckField($"{sk.SkillId}.DescriptionEn", sk.DescriptionEn);
+                    CheckField($"{sk.SkillId}.CounterplayHintPt", sk.CounterplayHintPt);
+                    CheckField($"{sk.SkillId}.CounterplayHintEn", sk.CounterplayHintEn);
+                }
+            }
+
+            // 2) Arquivos .cs e .uss de PlanetaryMonsters
+            string[] files =
+            {
+                Path.Combine(assetsRoot, "Resources", "UI", "PlanetaryMonsterSkillUx.uss"),
+                Path.Combine(assetsRoot, "Scripts", "Core", "Monsters", "PlanetaryMonsterCatalog.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Core", "Monsters", "PlanetaryMonsterAnimRules.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Core", "Monsters", "PlanetaryMonsterMovementRules.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "Combat", "PlanetaryMonsterAnimationDriver.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "Combat", "PlanetaryMonsterVfxFactory.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "Combat", "PlanetaryMonsterFieldDirector.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "PlanetaryMonsterSkillUxOverlay.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "FerrumIX", "FerrumIXRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "NoZero", "NoZeroRuntimeController.PlanetaryMonsters.cs")
+            };
+
+            foreach (string file in files)
+            {
+                Assert.IsTrue(File.Exists(file), $"Arquivo nao encontrado para scan zero-emoji: {file}");
+                string[] lines = File.ReadAllLines(file);
+                for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
+                {
+                    int cp = FindFirstForbiddenCodePoint(lines[lineIdx]);
+                    if (cp >= 0)
+                        violations.Add($"{Path.GetFileName(file)}:{lineIdx + 1} U+{cp:X4}");
+                }
+            }
+
+            Assert.IsEmpty(violations,
+                "Encontrados glifos emoji/tofu proibidos nos arquivos/strings PlanetaryMonsters:\n"
+                + string.Join("\n", violations));
+        }
+
+        private static float Dist2D(float ax, float az, float bx, float bz)
+        {
+            float dx = ax - bx;
+            float dz = az - bz;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+    }
+}
