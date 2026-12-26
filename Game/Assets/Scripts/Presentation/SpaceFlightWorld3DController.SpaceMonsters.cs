@@ -274,7 +274,7 @@ namespace PlanetDiscover.Presentation
             _spaceMonstersRoot = container.transform;
             _spaceMonstersRoot.SetParent(_worldRoot, false);
 
-            _smSessionSeed = unchecked(Environment.TickCount ^ (int)(DateTime.UtcNow.Ticks & 0xFFFFFFFFL) ^ GetHashCode());
+            _smSessionSeed = unchecked(System.Environment.TickCount ^ (int)(DateTime.UtcNow.Ticks & 0xFFFFFFFFL) ^ GetHashCode());
             if (_smSessionSeed == 0) _smSessionSeed = 7919;
             _smRngState = (uint)(_smSessionSeed ^ unchecked((int)0x9E3779B9));
             if (_smRngState == 0u) _smRngState = 0x6D2B79F5u;
