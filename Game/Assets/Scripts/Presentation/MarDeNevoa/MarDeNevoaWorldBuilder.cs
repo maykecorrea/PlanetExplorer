@@ -74,21 +74,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 applySkybox: true,
                 addSkyFillLight: true);
 
-            result.TerrainResult = OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
-                root.transform,
-                "MarDeNevoa_CloudSea",
-                sizeMeters: MarDeNevoaWorldData.HalfExtentMeters * 2f,
-                sampleVisualY: MarDeNevoaWorldData.SampleTerrainVisualY,
-                sampleVertexColor: SampleCloudSeaColor,
-                uvMetersPerTile: 16f,
-                albedoTexPath: "Textures/PBR/ground_pbr_06_liquid_aether_shallows",
-                normalTexPath: "Textures/PBR/ground_pbr_06_liquid_aether_shallows_normal",
-                metallic: 0.18f,
-                smoothness: 0.72f,
-                tint: new Color(0.68f, 0.84f, 0.96f, 1f),
-                chunksPerSide: 4,
-                quadsPerChunk: 48,
-                addMeshColliders: false);
+            result.TerrainResult = BuildIonicStormCloudSeaTerrain(root.transform);
 
             BuildShipDecksAndWalkways(root.transform);
             BuildIonicStormHazardRings(root.transform, result);
@@ -121,19 +107,69 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             result.HabitatDirector = root.AddComponent<PlanetaryHabitatRuntimeDirector>();
 
             WireInteractablesAndLandmarks(result);
+            MarDeNevoaRealisticDresser.EnsureDressed(result);
             return result;
         }
 
-        private static Color SampleCloudSeaColor(float x, float z)
+        private static OpenWorldTerrainBuildResult BuildIonicStormCloudSeaTerrain(Transform root)
         {
-            float dist = Mathf.Sqrt(x * x + z * z);
-            float eye = 1f - PlanetaryHabitatSystem.Smoothstep(40f, 220f, Vector2.Distance(new Vector2(x, z), new Vector2(MarDeNevoaWorldData.LighthouseCenterX, MarDeNevoaWorldData.LighthouseCenterZ)));
-            float outer = PlanetaryHabitatSystem.Smoothstep(340f, 500f, dist);
-            Color deepStorm = new Color(0.08f, 0.20f, 0.34f, 1f);
-            Color eyeTeal = new Color(0.24f, 0.56f, 0.72f, 1f);
-            Color horizonDark = new Color(0.05f, 0.11f, 0.20f, 1f);
-            Color c = Color.Lerp(deepStorm, eyeTeal, eye * 0.65f);
-            return Color.Lerp(c, horizonDark, outer * 0.7f);
+            var terrainCfg = new BiomeTerrainMaterialConfig
+            {
+                MaterialName = "Mat_MarDeNevoa_IonicSea_AAA",
+                LayerAlbedoPaths = new[]
+                {
+                    "Textures/PBR/mat_slate_armor",
+                    "Textures/PBR/ground_ice",
+                    "Textures/PBR/ground_mud",
+                    "Textures/PBR/mat_basalt_ore",
+                    "Textures/PBR/ground_asphalt",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock"
+                },
+                LayerNormalPaths = new[]
+                {
+                    "Textures/PBR/mat_slate_armor_normal",
+                    "Textures/PBR/ground_ice_normal",
+                    "Textures/PBR/ground_mud_normal",
+                    "Textures/PBR/mat_basalt_ore_normal",
+                    "Textures/PBR/ground_asphalt_normal",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal"
+                },
+                LayerTints = new[]
+                {
+                    new Color(0.42f, 0.56f, 0.72f, 1f), // L0: storm slate hull
+                    new Color(0.68f, 0.88f, 0.98f, 1f), // L1: salt-crusted ice/foam
+                    new Color(0.34f, 0.44f, 0.54f, 1f), // L2: wet mud shoal
+                    new Color(0.38f, 0.44f, 0.54f, 1f), // L3: dark basalt rock cliff (triplanar)
+                    new Color(0.50f, 0.58f, 0.68f, 1f), // L4: asphalt deck apron
+                    new Color(0.52f, 0.86f, 1.00f, 1f)  // L5: ionic crystal vein bedrock
+                },
+                LayerScales = new[] { 10.5f, 12.0f, 10.0f, 11.5f, 9.5f, 10.5f },
+                LayerSmoothness = new[] { 0.58f, 0.74f, 0.42f, 0.30f, 0.48f, 0.72f },
+                EmissiveColor = new Color(0.18f, 0.78f, 1.00f, 1f),
+                EmissiveIntensity = 1.72f,
+                EmissivePulseSpeed = 1.95f,
+                WetSmoothness = 0.92f,
+                WetDarken = 0.30f,
+                MacroStrength = 0.28f,
+                MacroNoiseScale = 0.016f,
+                HeightBlendContrast = 1.75f,
+                TriplanarStartSlope = 0.30f,
+                TriplanarSharpness = 4.6f,
+                NormalStrength = 1.18f,
+                SplatResolution = 512,
+                WorldSizeMeters = MarDeNevoaWorldData.HalfExtentMeters * 2f
+            };
+
+            return PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain(
+                root,
+                "MarDeNevoa_CloudSea",
+                sizeMeters: MarDeNevoaWorldData.HalfExtentMeters * 2f,
+                sampleVisualY: MarDeNevoaTerrainSculptRules.SampleTerrainSculptedY,
+                sampleSoil: MarDeNevoaTerrainSculptRules.ComputeSoilWeights,
+                cfg: terrainCfg,
+                chunksPerSide: 6,
+                quadsPerChunk: 48,
+                addMeshColliders: false);
         }
 
         private void ConfigureAtmosphereAndLighting(Transform root)

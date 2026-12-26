@@ -63,21 +63,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 applySkybox: true,
                 addSkyFillLight: true);
 
-            result.TerrainResult = OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
-                root.transform,
-                "CoracaoAnu_FracturedAbyss",
-                sizeMeters: CoracaoAnuWorldData.HalfExtentMeters * 2f,
-                sampleVisualY: CoracaoAnuWorldData.SampleTerrainVisualY,
-                sampleVertexColor: SampleAbyssColor,
-                uvMetersPerTile: 16f,
-                albedoTexPath: "Textures/PBR/ground_pbr_03_crystal_vein_bedrock",
-                normalTexPath: "Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal",
-                metallic: 0.25f,
-                smoothness: 0.62f,
-                tint: new Color(0.72f, 0.64f, 0.88f, 1f),
-                chunksPerSide: 4,
-                quadsPerChunk: 48,
-                addMeshColliders: false);
+            result.TerrainResult = BuildCoracaoAnuSculptedTerrain(root.transform);
 
             BuildButterflyWingsAndArchitecture(root.transform);
             BuildGoldenPollenParticles(root.transform);
@@ -110,19 +96,68 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
 
             SpawnTenHeroesInFracturedHall(root.transform, result);
             WireInteractablesAndLandmarks(result);
+            CoracaoAnuRealisticDresser.EnsureDressed(result);
             return result;
         }
 
-        private static Color SampleAbyssColor(float x, float z)
+        private static OpenWorldTerrainBuildResult BuildCoracaoAnuSculptedTerrain(Transform root)
         {
-            float dist = Mathf.Sqrt(x * x + z * z);
-            float tX = Mathf.InverseLerp(-380f, 380f, x);
-            Color goldShadow = new Color(0.24f, 0.16f, 0.12f, 1f);
-            Color cyanAbyss = new Color(0.08f, 0.22f, 0.34f, 1f);
-            Color violetCore = new Color(0.18f, 0.10f, 0.28f, 1f);
-            Color wingTint = Color.Lerp(goldShadow, cyanAbyss, tX);
-            float center = 1f - PlanetaryHabitatSystem.Smoothstep(60f, 340f, dist);
-            return Color.Lerp(wingTint, violetCore, center * 0.65f);
+            var terrainCfg = new BiomeTerrainMaterialConfig
+            {
+                MaterialName = "Mat_CoracaoAnu_AAA",
+                LayerAlbedoPaths = new[]
+                {
+                    "Textures/PBR/ground_plaza",
+                    "Textures/PBR/ground_terracotta",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock",
+                    "Textures/PBR/ground_rock",
+                    "Textures/PBR/ground_ice",
+                    "Textures/PBR/mat_slate_armor"
+                },
+                LayerNormalPaths = new[]
+                {
+                    "Textures/PBR/ground_plaza_normal",
+                    "Textures/PBR/ground_terracotta_normal",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal",
+                    "Textures/PBR/ground_rock_normal",
+                    "Textures/PBR/ground_ice_normal",
+                    "Textures/PBR/mat_slate_armor_normal"
+                },
+                LayerTints = new[]
+                {
+                    new Color(0.92f, 0.86f, 0.72f, 1f), // L0: Cosmic sovereign plaza
+                    new Color(0.96f, 0.74f, 0.42f, 1f), // L1: Golden Past terracotta terraces
+                    new Color(0.42f, 0.88f, 1.00f, 1f), // L2: Cyan Future crystal vein bedrock
+                    new Color(0.48f, 0.46f, 0.56f, 1f), // L3: Steep cliff rock (triplanar)
+                    new Color(0.76f, 0.90f, 1.00f, 1f), // L4: Mirror frost ice sheen
+                    new Color(0.26f, 0.28f, 0.42f, 1f)  // L5: SE Eternal Canyon fractured slate
+                },
+                LayerScales = new[] { 16.0f, 13.0f, 11.0f, 14.0f, 12.0f, 12.0f },
+                LayerSmoothness = new[] { 0.66f, 0.48f, 0.78f, 0.30f, 0.90f, 0.58f },
+                EmissiveColor = new Color(0.84f, 0.82f, 0.58f, 1f),
+                EmissiveIntensity = 1.32f,
+                EmissivePulseSpeed = 1.35f,
+                WetSmoothness = 0.94f,
+                WetDarken = 0.22f,
+                MacroStrength = 0.26f,
+                HeightBlendContrast = 1.75f,
+                TriplanarStartSlope = 0.34f,
+                TriplanarSharpness = 4.2f,
+                NormalStrength = 1.12f,
+                SplatResolution = 512,
+                WorldSizeMeters = CoracaoAnuWorldData.HalfExtentMeters * 2f
+            };
+
+            return PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain(
+                root,
+                "CoracaoAnu_FracturedAbyss",
+                sizeMeters: CoracaoAnuWorldData.HalfExtentMeters * 2f,
+                sampleVisualY: CoracaoAnuTerrainSculptRules.SampleTerrainSculptedY,
+                sampleSoil: CoracaoAnuTerrainSculptRules.ComputeSoilWeights,
+                cfg: terrainCfg,
+                chunksPerSide: 6,
+                quadsPerChunk: 48,
+                addMeshColliders: false);
         }
 
         private void ConfigureAtmosphereAndLighting(Transform root)

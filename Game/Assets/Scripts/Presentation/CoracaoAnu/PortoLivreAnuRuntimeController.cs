@@ -255,22 +255,8 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             EndlessHorizonVistaController.Attach(root.transform, EndlessHorizonBiome.Epilogue_PortoLivreGoldenHorizon, Vector3.zero, true, true);
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root.transform, "PortoLivre_PostVolume", BiomePostPreset.AureaNexo);
 
-            // Terreno costeiro 1000m x 1000m em chunks 4x4 (48x48 quads/chunk)
-            _terrainResult = OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
-                root.transform,
-                "PortoLivre_CoastalTerrain",
-                sizeMeters: PortoLivreAnuWorldData.HalfExtentMeters * 2f,
-                sampleVisualY: PortoLivreAnuWorldData.SampleTerrainVisualY,
-                sampleVertexColor: SampleCoastalTerrainColor,
-                uvMetersPerTile: 12f,
-                albedoTexPath: "Textures/PBR/ground_pbr_01_sovereign_plaza",
-                normalTexPath: "Textures/PBR/ground_pbr_01_sovereign_plaza_normal",
-                metallic: 0.12f,
-                smoothness: 0.42f,
-                tint: new Color(0.95f, 0.92f, 0.86f, 1f),
-                chunksPerSide: 4,
-                quadsPerChunk: 48,
-                addMeshColliders: false);
+            // Terreno costeiro 1000m x 1000m esculpido AAA em chunks 6x6 (48x48 quads/chunk)
+            _terrainResult = BuildPortoLivreSculptedTerrain(root.transform);
 
             // Mar dourado aberto cercando o porto ate o horizonte
             var seaGo = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Plane);
@@ -292,10 +278,10 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 root.transform,
                 GroundCarpetBiome.VaelMoraEmerald,
                 new Bounds(Vector3.zero, new Vector3(1000f, 30f, 1000f)),
-                PortoLivreAnuWorldData.SampleTerrainVisualY,
+                PortoLivreAnuTerrainSculptRules.SampleTerrainSculptedY,
                 isExcluded: (x, z) =>
                 {
-                    float y = PortoLivreAnuWorldData.SampleTerrainVisualY(x, z);
+                    float y = PortoLivreAnuTerrainSculptRules.SampleTerrainSculptedY(x, z);
                     if (y < 0.0f) return true;
                     float r = Mathf.Sqrt(x * x + z * z);
                     if (r < 95f) return true;
@@ -397,31 +383,72 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             ring.transform.localScale = new Vector3(18f, 0.04f, 18f);
             ring.GetComponent<MeshRenderer>().sharedMaterial = goldMat;
 
+            PortoLivreAnuRealisticDresser.EnsureDressed(root.transform, PortoLivreAnuTerrainSculptRules.SampleTerrainSculptedY);
+
             var shrinesHostGo = new GameObject("PortoLivre_LoreShrines");
             shrinesHostGo.transform.SetParent(root.transform, false);
             _shrinesHost = shrinesHostGo.transform;
             _habitatDirector = root.AddComponent<PlanetaryHabitatRuntimeDirector>();
         }
 
-        private static Color SampleCoastalTerrainColor(float x, float z)
+        private static OpenWorldTerrainBuildResult BuildPortoLivreSculptedTerrain(Transform root)
         {
-            float dist = Mathf.Sqrt(x * x + z * z);
-            Color marble = new Color(0.92f, 0.88f, 0.80f, 1f);
-            Color meadow = new Color(0.46f, 0.68f, 0.44f, 1f);
-            Color sand = new Color(0.86f, 0.78f, 0.58f, 1f);
-            Color shipyard = new Color(0.62f, 0.64f, 0.68f, 1f);
+            var terrainCfg = new BiomeTerrainMaterialConfig
+            {
+                MaterialName = "Mat_PortoLivreAnu_AAA",
+                LayerAlbedoPaths = new[]
+                {
+                    "Textures/PBR/ground_sand",
+                    "Textures/PBR/ground_grass",
+                    "Textures/PBR/ground_pbr_01_sovereign_plaza",
+                    "Textures/PBR/ground_rock",
+                    "Textures/PBR/ground_soil",
+                    "Textures/PBR/ground_ice"
+                },
+                LayerNormalPaths = new[]
+                {
+                    "Textures/PBR/ground_sand_normal",
+                    "Textures/PBR/ground_grass_normal",
+                    "Textures/PBR/ground_pbr_01_sovereign_plaza_normal",
+                    "Textures/PBR/ground_rock_normal",
+                    "Textures/PBR/ground_soil_normal",
+                    "Textures/PBR/ground_ice_normal"
+                },
+                LayerTints = new[]
+                {
+                    new Color(0.96f, 0.88f, 0.70f, 1f), // L0: Coastal golden sand
+                    new Color(0.58f, 0.82f, 0.52f, 1f), // L1: Harbor garden grass
+                    new Color(0.96f, 0.92f, 0.84f, 1f), // L2: Sovereign marble plaza
+                    new Color(0.66f, 0.62f, 0.56f, 1f), // L3: Scenic cliff headlands (triplanar)
+                    new Color(0.62f, 0.50f, 0.38f, 1f), // L4: Fertile garden soil
+                    new Color(0.84f, 0.94f, 1.00f, 1f)  // L5: Sunlit shoreline seafoam sheen
+                },
+                LayerScales = new[] { 14.0f, 12.0f, 12.0f, 14.0f, 11.0f, 10.0f },
+                LayerSmoothness = new[] { 0.34f, 0.28f, 0.62f, 0.26f, 0.22f, 0.86f },
+                EmissiveColor = new Color(1.00f, 0.88f, 0.56f, 1f),
+                EmissiveIntensity = 0.72f,
+                EmissivePulseSpeed = 0.95f,
+                WetSmoothness = 0.90f,
+                WetDarken = 0.22f,
+                MacroStrength = 0.22f,
+                HeightBlendContrast = 1.55f,
+                TriplanarStartSlope = 0.32f,
+                TriplanarSharpness = 3.8f,
+                NormalStrength = 1.05f,
+                SplatResolution = 512,
+                WorldSizeMeters = PortoLivreAnuWorldData.HalfExtentMeters * 2f
+            };
 
-            float plazaMask = 1f - PlanetaryHabitatSystem.Smoothstep(75f, 145f, dist);
-            float gardenMask = 1f - PlanetaryHabitatSystem.Smoothstep(55f, 155f, Vector2.Distance(new Vector2(x, z), new Vector2(-220f, -215f)));
-            float villageMask = 1f - PlanetaryHabitatSystem.Smoothstep(55f, 150f, Vector2.Distance(new Vector2(x, z), new Vector2(-275f, 0f)));
-            float yardMask = 1f - PlanetaryHabitatSystem.Smoothstep(55f, 155f, Vector2.Distance(new Vector2(x, z), new Vector2(280f, 0f)));
-            float shoreMask = PlanetaryHabitatSystem.Smoothstep(325f, 435f, dist);
-
-            Color c = Color.Lerp(marble, meadow, Mathf.Clamp01(gardenMask + villageMask * 0.65f));
-            c = Color.Lerp(c, shipyard, yardMask * 0.75f);
-            c = Color.Lerp(c, marble, plazaMask * 0.85f);
-            c = Color.Lerp(c, sand, shoreMask * 0.80f);
-            return c;
+            return PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain(
+                root,
+                "PortoLivre_CoastalTerrain",
+                sizeMeters: PortoLivreAnuWorldData.HalfExtentMeters * 2f,
+                sampleVisualY: PortoLivreAnuTerrainSculptRules.SampleTerrainSculptedY,
+                sampleSoil: PortoLivreAnuTerrainSculptRules.ComputeSoilWeights,
+                cfg: terrainCfg,
+                chunksPerSide: 6,
+                quadsPerChunk: 48,
+                addMeshColliders: false);
         }
 
         private void InitializeHabitatsAndShrines()
@@ -567,7 +594,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             {
                 Vector3 next = cur + wish * (HeroMoveSpeed * habSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * dt);
                 float ny = PortoLivreAnuWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
-                if (ok) { cur.x = next.x; cur.z = next.z; _floorY = ny; }
+                if (ok) { cur.x = next.x; cur.z = next.z; _floorY = PortoLivreAnuTerrainSculptRules.SampleTerrainSculptedY(next.x, next.z); }
                 _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(wish, Vector3.up), 1f - Mathf.Exp(-12f * dt));
             }
             cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
