@@ -178,9 +178,50 @@ namespace PlanetDiscover.Presentation
             return pos;
         }
 
+        private static readonly Collider[] ProbeOverlapBuffer = new Collider[16];
+
+        private static bool IsFiniteVector(Vector3 v) =>
+            !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z)
+            && !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+
+        private static bool IsTinyOrThinOriginCollider(Collider col)
+        {
+            Vector3 size = col.bounds.size;
+            return Mathf.Min(size.x, size.z) < 0.55f || Mathf.Max(size.x, size.z) < 1.2f || size.y < 1.8f;
+        }
+
+        private static bool ShouldSkipOriginOverlapCollider(Collider col)
+        {
+            if (col == null) return true;
+            if (SolidWorldPropColliders.IsWalkableGroundCollider(col)) return true;
+            return IsTinyOrThinOriginCollider(col);
+        }
+
+        private static bool IsDirectionBlockedByOriginCollider(Collider col, Vector3 aimOrigin, Vector3 dir, float totalDist, int mask)
+        {
+            float probeDist = Mathf.Min(Mathf.Max(SphereRadius + 0.06f, 0.34f), totalDist);
+            if (col.Raycast(new Ray(aimOrigin, dir), out _, probeDist))
+                return true;
+
+            Vector3 probe = aimOrigin + dir * probeDist;
+            if (col is MeshCollider mc && !mc.convex)
+            {
+                int probeHits = Physics.OverlapSphereNonAlloc(probe, 0.08f, ProbeOverlapBuffer, mask, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < probeHits; i++)
+                {
+                    if (ProbeOverlapBuffer[i] == col) return true;
+                }
+                return false;
+            }
+
+            Vector3 closest = col.ClosestPoint(probe);
+            return (closest - probe).sqrMagnitude < 1e-6f;
+        }
+
         /// <summary>
         /// Mede a distância livre exata entre <paramref name="aimOrigin"/> (peito/cabeça) e <paramref name="targetCamPos"/>.
-        /// Não pula os primeiros 1,35–2,6 m do braço (corrige o ponto cego atrás do herói).
+        /// Ignora piso pisável, props finos/pequenos e raspões laterais na origem para não jogar a câmera a 0,85 m
+        /// no rosto do herói antes que o resolvedor inteligente possa testar yaw/pitch livres.
         /// </summary>
         public static float ResolveLineOfSightDistance(
             Vector3 aimOrigin,
@@ -188,6 +229,9 @@ namespace PlanetDiscover.Presentation
             float floorDistance,
             Transform[] ignore = null)
         {
+            if (!IsFiniteVector(aimOrigin) || !IsFiniteVector(targetCamPos))
+                return Mathf.Max(0.05f, floorDistance);
+
             Vector3 delta = targetCamPos - aimOrigin;
             float totalDist = delta.magnitude;
             if (totalDist <= 0.05f) return totalDist;
@@ -199,7 +243,10 @@ namespace PlanetDiscover.Presentation
             int insideOrigin = Physics.OverlapSphereNonAlloc(aimOrigin, SphereRadius * 0.65f, OverlapBuffer, mask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < insideOrigin; i++)
             {
-                if (!ShouldIgnoreCollider(OverlapBuffer[i], ignore))
+                Collider col = OverlapBuffer[i];
+                if (ShouldIgnoreCollider(col, ignore)) continue;
+                if (ShouldSkipOriginOverlapCollider(col)) continue;
+                if (IsDirectionBlockedByOriginCollider(col, aimOrigin, dir, totalDist, mask))
                     return safeFloor;
             }
 
@@ -208,10 +255,16 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < count; i++)
             {
                 var hit = CastBuffer[i];
-                if (ShouldIgnoreCollider(hit.collider, ignore)) continue;
+                Collider col = hit.collider;
+                if (ShouldIgnoreCollider(col, ignore)) continue;
                 // Ignora contato quase raso com o próprio piso logo abaixo dos pés quando o player olha para o céu.
                 if (hit.normal.y > 0.78f && hit.point.y <= aimOrigin.y - 0.80f && hit.distance <= 1.25f) continue;
-                if (hit.distance <= 0.001f) return safeFloor;
+                if (hit.distance <= 0.001f)
+                {
+                    if (ShouldSkipOriginOverlapCollider(col)) continue;
+                    if (!IsDirectionBlockedByOriginCollider(col, aimOrigin, dir, totalDist, mask)) continue;
+                    return safeFloor;
+                }
                 float resolved = hit.distance - Skin;
                 if (resolved < best) best = resolved;
             }

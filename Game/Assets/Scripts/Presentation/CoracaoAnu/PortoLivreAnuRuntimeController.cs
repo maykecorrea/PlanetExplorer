@@ -521,6 +521,21 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
         }
 
+        private static readonly float[] MoveSlideAnglesDeg = { 30f, -30f, 55f, -55f, 75f, -75f };
+        private readonly Transform[] _heroIgnoreScratch = new Transform[1];
+
+        private void OnDisable()
+        {
+            _modalOpen = false;
+            UIInputBlocker.SetModalOpen("porto_livre_modal", false);
+        }
+
+        private void OnDestroy()
+        {
+            _modalOpen = false;
+            UIInputBlocker.SetModalOpen("porto_livre_modal", false);
+        }
+
         private void Update()
         {
             if (_heroActor == null) return;
@@ -528,7 +543,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             TickToast(dt);
 
             var kb = Keyboard.current;
-            if (kb != null && kb.mKey.wasPressedThisFrame && !_modalOpen && (_saveSlotsModal == null || !_saveSlotsModal.IsOpen))
+            if (!UIInputBlocker.AreGameplayKeysBlocked && GameInputBindings.WasPressed(GameInputAction.Map) && !_modalOpen && (_saveSlotsModal == null || !_saveSlotsModal.IsOpen))
             {
                 _minimap?.ToggleExpanded();
             }
@@ -572,29 +587,82 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
                 _orbitDragging = true; _lastPointer = pos;
             }
             else _orbitDragging = false;
-            float s = mouse.scroll.ReadValue().y;
-            if (Mathf.Abs(s) > 0.01f) OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - s * 0.012f, 5.5f, 22f);
+            if (!KharDunHudMinimap.PointerCapturesScroll && !UIInputBlocker.IsWorldPointerBlocked)
+            {
+                float s = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(s) > 0.01f) OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - s * 0.012f, 5.5f, 22f);
+            }
+        }
+
+        private bool TryStepPortoLivreCandidate(Vector3 cur, float candX, float candZ, out float sculptedY)
+        {
+            float ny = PortoLivreAnuWorldData.SampleWalkableFloorY(candX, candZ, out bool ok);
+            sculptedY = ok ? PortoLivreAnuTerrainSculptRules.SampleTerrainSculptedY(candX, candZ) : _floorY;
+            if (!ok || Mathf.Abs(sculptedY - _floorY) > 3.2f) return false;
+            _heroIgnoreScratch[0] = _heroActor;
+            float sweepY = Mathf.Abs(sculptedY - _floorY) <= 0.75f ? sculptedY : _floorY;
+            if (CharacterCollisionSweep.IsMoveBlockedBySolid(
+                    new Vector3(cur.x, _floorY, cur.z),
+                    new Vector3(candX, sculptedY, candZ),
+                    sweepY,
+                    CharacterCollisionSweep.DefaultRadius,
+                    CharacterCollisionSweep.DefaultHeight,
+                    0.75f,
+                    _heroIgnoreScratch))
+                return false;
+            return true;
         }
 
         private void TickLocomotion(float dt)
         {
-            var kb = Keyboard.current; Vector2 move = Vector2.zero;
-            if (kb != null)
-            {
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
-            }
-            bool sprint = DesktopInputRouter.IsSprintHeld();
+            bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked;
+            Vector2 move = keysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
+            bool sprint = !keysBlocked && DesktopInputRouter.IsSprintHeld();
             float habSpeed = _habitatDirector != null ? _habitatDirector.CurrentMoveSpeedMultiplier : 1f;
             Vector3 wish = move.sqrMagnitude > 0.01f ? (Quaternion.Euler(0f, OrbitYawDegrees, 0f) * new Vector3(move.x, 0f, move.y)).normalized : Vector3.zero;
             Vector3 cur = _heroActor.position;
+            PortoLivreAnuWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
+            if (!curOk)
+            {
+                _heroIgnoreScratch[0] = _heroActor;
+                if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
+                        cur,
+                        (Vector3 p, out float gy) =>
+                        {
+                            PortoLivreAnuWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                            gy = ok ? PortoLivreAnuTerrainSculptRules.SampleTerrainSculptedY(p.x, p.z) : p.y;
+                            return ok && !CharacterCollisionSweep.IsBlockedAt(p, gy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight, 0.75f, _heroIgnoreScratch);
+                        },
+                        out Vector3 snapped, out float snappedY, 16f))
+                {
+                    cur.x = snapped.x; cur.z = snapped.z; _floorY = snappedY;
+                }
+            }
             if (wish.sqrMagnitude > 0.001f)
             {
-                Vector3 next = cur + wish * (HeroMoveSpeed * habSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * dt);
-                float ny = PortoLivreAnuWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
-                if (ok) { cur.x = next.x; cur.z = next.z; _floorY = PortoLivreAnuTerrainSculptRules.SampleTerrainSculptedY(next.x, next.z); }
+                float stepLen = HeroMoveSpeed * habSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * dt;
+                float dx = wish.x * stepLen;
+                float dz = wish.z * stepLen;
+                if (TryStepPortoLivreCandidate(cur, cur.x + dx, cur.z + dz, out float nextY))
+                { cur.x += dx; cur.z += dz; _floorY = nextY; }
+                else if (Mathf.Abs(dx) > 1e-4f && TryStepPortoLivreCandidate(cur, cur.x + dx, cur.z, out float yX))
+                { cur.x += dx; _floorY = yX; }
+                else if (Mathf.Abs(dz) > 1e-4f && TryStepPortoLivreCandidate(cur, cur.x, cur.z + dz, out float yZ))
+                { cur.z += dz; _floorY = yZ; }
+                else
+                {
+                    for (int a = 0; a < MoveSlideAnglesDeg.Length; a++)
+                    {
+                        float rad = MoveSlideAnglesDeg[a] * Mathf.Deg2Rad;
+                        float cos = Mathf.Cos(rad);
+                        float sin = Mathf.Sin(rad);
+                        float scale = Mathf.Max(0.45f, cos) * stepLen;
+                        float rx = cur.x + (wish.x * cos - wish.z * sin) * scale;
+                        float rz = cur.z + (wish.x * sin + wish.z * cos) * scale;
+                        if (TryStepPortoLivreCandidate(cur, rx, rz, out float ry))
+                        { cur.x = rx; cur.z = rz; _floorY = ry; break; }
+                    }
+                }
                 _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(wish, Vector3.up), 1f - Mathf.Exp(-12f * dt));
             }
             cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);

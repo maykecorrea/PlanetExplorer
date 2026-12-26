@@ -1144,6 +1144,19 @@ namespace PlanetDiscover.Presentation
             ? CharacterIdlePersonalityCatalog.IdleParadoFeminino
             : CharacterIdlePersonalityCatalog.UnarmedIdle;
 
+        private string ResolveExistingCustomAvatarIdleClip(bool female)
+        {
+            string primary = CustomAvatarRelaxedIdleClip(female);
+            if (LoadClipByResourceName(primary) != null) return primary;
+            string alt = female ? CharacterIdlePersonalityCatalog.UnarmedIdle : CharacterIdlePersonalityCatalog.IdleParadoFeminino;
+            if (LoadClipByResourceName(alt) != null) return alt;
+            if (LoadClipByResourceName("parado") != null) return "parado";
+            if (LoadClipByResourceName("IdleSOLDADOPARADO") != null) return "IdleSOLDADOPARADO";
+            if (_loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var loaded) && loaded != null)
+                return GetResourceNameOfClip(loaded);
+            return primary;
+        }
+
         /// <summary>Regra do herói customizado (pt958u/pt963u): parado = SEMPRE o idle relaxado do gênero (braços retos para baixo),
         /// com ou sem arma e também em guarda de combate — os idles de arma (espada+escudo agachado, ginga de capoeira...)
         /// deixavam o corpo curvado e "pisoteando". Ataques/skills seguem os clips da arma normalmente.</summary>
@@ -1151,7 +1164,7 @@ namespace PlanetDiscover.Presentation
         {
             clipName = null;
             if (!TryGetCustomAvatarBody(out bool female)) return false;
-            clipName = CustomAvatarRelaxedIdleClip(female);
+            clipName = ResolveExistingCustomAvatarIdleClip(female);
             return true;
         }
 
@@ -1202,6 +1215,21 @@ namespace PlanetDiscover.Presentation
             if (!IsDead) return;
             IsDead = false;
             _actionOverrideTimer = 0f;
+            _timedActive = false;
+            _timedElapsed = 0f;
+            _timedImpactFired = false;
+            _timedRecoveryFired = false;
+            _timedTag = null;
+            _isPlayingRunStop = false;
+            _runStopRemainingSeconds = 0f;
+            _runActiveSeconds = 0f;
+            _swingInertiaCurveActive = false;
+            _swingInertiaElapsed = 0f;
+            _activeDynamicClipName = null;
+            _pendingReturnToIdleAfterOverride = false;
+            ForceHolsterWeaponsDuringOverride = false;
+            if (_playbackFrozen) SetPlaybackFrozen(false);
+            else _playbackFrozen = false;
             CurrentState = HeroMotionState.IdleOrStop;
             PlayClipForCurrentState(instant: instant, previousState: HeroMotionState.Dying);
         }
@@ -1561,7 +1589,9 @@ namespace PlanetDiscover.Presentation
         {
             if (!_timedActive) return;
             _timedActive = false;
+            _timedElapsed = 0f;
             _actionOverrideTimer = 0f;
+            _pendingReturnToIdleAfterOverride = false;
             RaiseActionEvent(ActionEventKind.End, _timedTag);
             if (blendToIdle && !IsDead)
             {
@@ -1574,16 +1604,17 @@ namespace PlanetDiscover.Presentation
         /// <summary>Avança os eventos da ação. Chamado no Update (e pelos testes/lote com dt fixo).</summary>
         public void TickTimedAction(float dt)
         {
-            if (!_timedActive || dt <= 0f) return;
+            if (!_timedActive || float.IsNaN(dt) || float.IsInfinity(dt) || dt <= 0f) return;
             _timedElapsed += dt;
             if (!_timedImpactFired && _timedElapsed >= _timed.ImpactSeconds)
             {
                 _timedImpactFired = true;
                 // Fase 2 do golpe de ciclo cheio: a recuperação estica (ou encolhe) até o próximo golpe — sem pose parada.
-                if (_timed.PostImpactPlayback > 0.01f && ActivePlayable.IsValid())
+                if (_timed.PostImpactPlayback > 0.01f && !float.IsNaN(_timed.PostImpactPlayback) && ActivePlayable.IsValid())
                 {
-                    ActivePlayable.SetSpeed(_timed.PostImpactPlayback);
-                    CurrentPlaybackSpeed = _timed.PostImpactPlayback;
+                    float postPb = Mathf.Clamp(_timed.PostImpactPlayback, 0.25f, 2.5f);
+                    ActivePlayable.SetSpeed(postPb);
+                    CurrentPlaybackSpeed = postPb;
                 }
                 RaiseActionEvent(ActionEventKind.Impact, _timedTag);
             }
@@ -1595,6 +1626,7 @@ namespace PlanetDiscover.Presentation
             if (_timedElapsed >= _timed.DurationSeconds)
             {
                 _timedActive = false;
+                _timedElapsed = 0f;
                 RaiseActionEvent(ActionEventKind.End, _timedTag);
                 if (!IsDead && _actionOverrideTimer <= 0.0001f && CurrentState != HeroMotionState.Dying &&
                     !IsLoopingLocomotionState(CurrentState) && !IsCyclicGaitState(CurrentState))
@@ -1627,30 +1659,90 @@ namespace PlanetDiscover.Presentation
         }
 
         private int _lastArenaLocomotionFrame = -10;
+        private int _lastLocomotionFrame = -10;
+        private int _lastOverrideTickFrame = -10;
+        private bool _pendingReturnToIdleAfterOverride;
         public float ActionOverrideRemaining => _actionOverrideTimer;
+
+        /// <summary>
+        /// Decrementa <c>_actionOverrideTimer</c> no máximo UMA vez por frame em PlayMode
+        /// (eliminando duplo/triplo decremento entre Update, UpdateLocomotion e SetDirectionalLocomotion).
+        /// Em EditMode/lote (!Application.isPlaying), decrementa deterministicamente uma vez por chamada.
+        /// </summary>
+        private bool TickActionOverrideIfNotTickedThisFrame(float dt)
+        {
+            if (IsDead || _playbackFrozen || _actionOverrideTimer <= 0f || float.IsNaN(dt) || float.IsInfinity(dt) || dt <= 0f)
+                return false;
+            int frame = Time.frameCount;
+            if (Application.isPlaying && _lastOverrideTickFrame == frame)
+                return false;
+            _lastOverrideTickFrame = frame;
+            _actionOverrideTimer = Mathf.Max(0f, _actionOverrideTimer - dt);
+            return true;
+        }
 
         private void Update()
         {
             float dt = _useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+            if (float.IsNaN(dt) || float.IsInfinity(dt) || dt < 0f) dt = 0f;
             UpdateCrossfadeAndLoop(dt);
-            TickTimedAction(dt);
+            if (!IsDead && !_playbackFrozen)
+                TickTimedAction(dt);
             UpdateGunUpperBodyAimLayer(dt);
             TickArcanaClassSessionAutoSync(dt);
 
-            if (_comboWindowTimer > 0f)
+            if (!_playbackFrozen && _comboWindowTimer > 0f)
                 _comboWindowTimer = Mathf.Max(0f, _comboWindowTimer - dt);
 
-            // Decremento ÚNICO de _actionOverrideTimer por frame (corrige o bug de duplo-decremento 2x dt
-            // que cortava toda animação de ataque pela metade na Arena 360°!).
-            if (!IsDead && (IsInCombatStance || _useUnscaledTime) && _actionOverrideTimer > 0f)
+            bool drivenByLocomotion = _lastArenaLocomotionFrame >= Time.frameCount - 1 || _lastLocomotionFrame >= Time.frameCount - 1;
+
+            // Watchdog anti-travamento: impede qualquer herói, aliado ou monstro humanoide de ficar preso em IsActionCommitted.
+            if (!IsDead && _timedActive)
             {
-                _actionOverrideTimer = Mathf.Max(0f, _actionOverrideTimer - dt);
-                bool drivenByArena = _lastArenaLocomotionFrame >= Time.frameCount - 1;
-                if (_actionOverrideTimer <= 0f && !drivenByArena)
-                {
+                float watchdogLimit = Mathf.Max(_timed.DurationSeconds + 0.5f, 3.5f);
+                if (float.IsNaN(_timedElapsed) || float.IsInfinity(_timedElapsed) || float.IsNaN(watchdogLimit) || _timedElapsed > watchdogLimit)
+                    CancelTimedAction(blendToIdle: !drivenByLocomotion);
+            }
+
+            // Clamping defensivo: morte usa 999f intencionalmente; vivos nunca ficam com override acima de 8s ou NaN.
+            if (!IsDead)
+            {
+                if (float.IsNaN(_actionOverrideTimer) || float.IsInfinity(_actionOverrideTimer))
                     _actionOverrideTimer = 0f;
+                else if (_actionOverrideTimer > 8.0f)
+                    _actionOverrideTimer = 8.0f;
+            }
+
+            // Decremento ÚNICO de _actionOverrideTimer por frame (inclusive fora de IsInCombatStance).
+            bool tickedOverride = TickActionOverrideIfNotTickedThisFrame(dt);
+            if (tickedOverride && _actionOverrideTimer <= 0f)
+            {
+                _actionOverrideTimer = 0f;
+                if (drivenByLocomotion)
+                {
+                    _pendingReturnToIdleAfterOverride = true;
+                }
+                else if (CurrentState != HeroMotionState.Dying && CurrentState != HeroMotionState.IdleOrStop)
+                {
+                    _pendingReturnToIdleAfterOverride = false;
+                    _isPlayingRunStop = false;
+                    _runStopRemainingSeconds = 0f;
+                    var prev = CurrentState;
                     CurrentState = HeroMotionState.IdleOrStop;
-                    PlayClipForCurrentState(instant: false, previousState: HeroMotionState.MagicCast1);
+                    PlayClipForCurrentState(instant: false, previousState: prev);
+                }
+            }
+            else if (_pendingReturnToIdleAfterOverride && !IsDead && !_playbackFrozen && _actionOverrideTimer <= 0f && !drivenByLocomotion)
+            {
+                _pendingReturnToIdleAfterOverride = false;
+                if (!_timedActive && CurrentState != HeroMotionState.Dying && CurrentState != HeroMotionState.IdleOrStop
+                    && !IsLoopingLocomotionState(CurrentState))
+                {
+                    _isPlayingRunStop = false;
+                    _runStopRemainingSeconds = 0f;
+                    var prev = CurrentState;
+                    CurrentState = HeroMotionState.IdleOrStop;
+                    PlayClipForCurrentState(instant: false, previousState: prev);
                 }
             }
         }
@@ -2216,6 +2308,9 @@ namespace PlanetDiscover.Presentation
             float groundSpeedMetersPerSec = -1f)
         {
             if (IsDead) return;
+            _lastLocomotionFrame = Time.frameCount;
+            _pendingReturnToIdleAfterOverride = false;
+            if (float.IsNaN(dt) || float.IsInfinity(dt) || dt < 0f) dt = 0f;
             IsCrouching = isCrouching;
             LastGroundSpeed = groundSpeedMetersPerSec;
 
@@ -2230,7 +2325,7 @@ namespace PlanetDiscover.Presentation
                 CancelTimedAction(blendToIdle: false);
             if (_actionOverrideTimer > 0f)
             {
-                _actionOverrideTimer -= dt;
+                TickActionOverrideIfNotTickedThisFrame(dt);
                 if (_actionOverrideTimer > 0f)
                     return;
             }
@@ -2379,6 +2474,7 @@ namespace PlanetDiscover.Presentation
             if (IsDead) return;
             IsInCombatStance = true;
             _lastArenaLocomotionFrame = Time.frameCount;
+            _pendingReturnToIdleAfterOverride = false;
             RefreshGunCombatLocomotion();
 
             // Aliado da Arena andando na recuperação do golpe: cancela o resto (não desliza com a pose do ataque)
@@ -2460,11 +2556,13 @@ namespace PlanetDiscover.Presentation
 
         private void SetActiveLocomotionPlaybackSpeed(float targetSpeed)
         {
-            CurrentPlaybackSpeed = targetSpeed;
+            if (float.IsNaN(targetSpeed) || float.IsInfinity(targetSpeed)) targetSpeed = 1.0f;
+            float clampedSpeed = Mathf.Clamp(targetSpeed, 0.25f, 2.5f);
+            CurrentPlaybackSpeed = clampedSpeed;
             if (!_graphInitialized || !_mixer.IsValid()) return;
             var activePlayable = ActivePlayable;
             if (activePlayable.IsValid() && IsLoopingLocomotionState(CurrentState))
-                activePlayable.SetSpeed(Mathf.Clamp(targetSpeed, 0.25f, 2.5f));
+                activePlayable.SetSpeed(clampedSpeed);
         }
 
         private float ResolveBlendDuration(HeroMotionState fromState, HeroMotionState toState)
@@ -2727,6 +2825,11 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         private void PlayOnPool(AnimationClip clip, float speed, bool instant, float blendSeconds, float startNormalizedTime)
         {
+            if (clip == null) return;
+            if (float.IsNaN(speed) || float.IsInfinity(speed)) speed = 1f;
+            if (float.IsNaN(blendSeconds) || float.IsInfinity(blendSeconds)) blendSeconds = 0.14f;
+            if (float.IsNaN(startNormalizedTime) || float.IsInfinity(startNormalizedTime)) startNormalizedTime = 0f;
+
             CancelDirectionalBlendForClip(instant ? 0.02f : blendSeconds);
             int nextSlot = -1;
             for (int i = 0; i < MixerSlotCount; i++)
@@ -2740,6 +2843,7 @@ namespace PlanetDiscover.Presentation
                     float w = _mixer.GetInputWeight(i);
                     if (w < best) { best = w; nextSlot = i; }
                 }
+                if (nextSlot < 0) nextSlot = 0;
                 ReleasePoolSlot(nextSlot);
             }
 
@@ -2748,6 +2852,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < MixerSlotCount; i++)
             {
                 float w = _pool[i].IsValid() ? Mathf.Max(0f, _mixer.GetInputWeight(i)) : 0f;
+                if (float.IsNaN(w) || float.IsInfinity(w)) w = 0f;
                 _poolFadeStartWeight[i] = w;
                 sum += w;
                 if (w > 0.0001f) hasPrev = true;
@@ -2759,7 +2864,7 @@ namespace PlanetDiscover.Presentation
             newPlayable.SetApplyFootIK(false);
             newPlayable.SetSpeed(Mathf.Clamp(speed, 0.25f, 2.5f));
             float startNorm = startNormalizedTime - Mathf.Floor(startNormalizedTime);
-            newPlayable.SetTime(clip.length > 0.0001f ? startNorm * clip.length : 0f);
+            newPlayable.SetTime(clip.length > 0.05f ? startNorm * clip.length : 0f);
             _mixer.ConnectInput(nextSlot, newPlayable, 0);
             _pool[nextSlot] = newPlayable;
             _poolFadeStartWeight[nextSlot] = 0f;
@@ -2775,14 +2880,15 @@ namespace PlanetDiscover.Presentation
 
         private void ApplyPoolWeights(float activeBlend01)
         {
-            float a = Mathf.Lerp(_activeFadeStartWeight, 1f, activeBlend01);
+            float t = (float.IsNaN(activeBlend01) || float.IsInfinity(activeBlend01)) ? 1f : Mathf.Clamp01(activeBlend01);
+            float a = Mathf.Lerp(_activeFadeStartWeight, 1f, t);
             for (int i = 0; i < MixerSlotCount; i++)
             {
                 if (!_pool[i].IsValid()) continue;
                 if (i == _activeSlot) _mixer.SetInputWeight(i, a);
-                else _mixer.SetInputWeight(i, _poolFadeStartWeight[i] * (1f - activeBlend01));
+                else _mixer.SetInputWeight(i, _poolFadeStartWeight[i] * (1f - t));
             }
-            if (activeBlend01 >= 1f)
+            if (t >= 1f)
             {
                 for (int i = 0; i < MixerSlotCount; i++)
                     if (i != _activeSlot && _pool[i].IsValid()) ReleasePoolSlot(i);
@@ -2802,6 +2908,7 @@ namespace PlanetDiscover.Presentation
         private void UpdateCrossfadeAndLoop(float dt)
         {
             if (!_graphInitialized || !_mixer.IsValid()) return;
+            if (float.IsNaN(dt) || float.IsInfinity(dt) || dt < 0f) dt = 0f;
             TickDirectionalBlend(dt);
 
             if (_blendProgress < 1f)
@@ -2821,10 +2928,26 @@ namespace PlanetDiscover.Presentation
                 if (c == null || c.length <= 0.05f) continue;
                 bool cyclic = c.isLooping || (i == _activeSlot && IsLoopingLocomotionState(CurrentState));
                 if (!cyclic) continue;
-                // Embrulha ANTES de passar do fim: SetTime segura o quadro em que é chamado (medido: 1 quadro parado
-                // por ciclo se embrulhar depois), então já posiciona no tempo que este quadro mostraria.
-                double next = pl.GetTime() + pl.GetSpeed() * dt;
-                if (next >= c.length) pl.SetTime(next % c.length);
+                double curTime = pl.GetTime();
+                double spd = pl.GetSpeed();
+                if (double.IsNaN(curTime) || double.IsInfinity(curTime) || double.IsNaN(spd) || double.IsInfinity(spd))
+                {
+                    pl.SetTime(0.0);
+                    pl.SetSpeed(1.0);
+                    continue;
+                }
+                // Embrulha ANTES de passar do fim (e também abaixo de 0 em ré invertida): SetTime segura o quadro em que é chamado.
+                double next = curTime + spd * dt;
+                if (next >= c.length)
+                {
+                    pl.SetTime(next % c.length);
+                }
+                else if (next < 0.0)
+                {
+                    double wrapped = next % c.length;
+                    if (wrapped < 0.0) wrapped += c.length;
+                    pl.SetTime(wrapped);
+                }
             }
 
             var activePlayable = ActivePlayable;
@@ -2840,6 +2963,7 @@ namespace PlanetDiscover.Presentation
                     float t01 = Mathf.Clamp01(_swingInertiaElapsed / Mathf.Max(0.1f, _swingInertiaDuration));
                     float curveMult = EvaluateRealisticSwingVelocityCurve(t01);
                     float dynamicSpeed = Mathf.Clamp(_swingInertiaBaseSpeed * curveMult, 0.32f, 2.5f);
+                    if (float.IsNaN(dynamicSpeed) || float.IsInfinity(dynamicSpeed)) dynamicSpeed = 1f;
                     activePlayable.SetSpeed(dynamicSpeed);
                     CurrentPlaybackSpeed = dynamicSpeed;
                     if (t01 >= 1f)

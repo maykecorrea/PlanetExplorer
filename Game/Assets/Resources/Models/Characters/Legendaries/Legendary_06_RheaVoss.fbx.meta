@@ -3,7 +3,12 @@ guid: 4cb94b77c67d39c41af6bf2dc48ff682
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Legendary_06_RheaVoss
+    second: {fileID: 2100000, guid: 2b2b17d7945c58cfb89f087adf8db1ac, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

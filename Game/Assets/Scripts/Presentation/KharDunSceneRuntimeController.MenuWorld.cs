@@ -24,9 +24,27 @@ namespace PlanetDiscover.Presentation
         private MenuWorldInputs ReadMenuWorldInputs(bool tutorialConfirm)
         {
             var gameplayUi = GetComponent<GameplayUiRuntime>();
-            bool partyDialogue = PartyUiInputGate.Has("dialogue");
-            bool joinModal = PartyUiInputGate.Has("join-modal");
-            bool aiTutorial = PartyUiInputGate.Has("ai-tutorial");
+            bool partyDialogueOpen = _party != null && _party.Dialogue != null && _party.Dialogue.IsOpen;
+            bool joinModalOpen = _party != null && _party.JoinModal != null && _party.JoinModal.IsOpen;
+            bool aiTutorialOpen = _party != null && _party.TutorialOverlay != null && _party.TutorialOverlay.IsOpen;
+            bool aiPanelOpen = _party != null && _party.AiPanel != null && _party.AiPanel.IsOpen;
+            bool balloonOpen = _balloonDialogue != null && _balloonDialogue.IsActive;
+            bool hotbarPickerOpen = SkillHotbarPickerModal.IsOpen;
+
+            if (PartyUiInputGate.Has("dialogue") && !partyDialogueOpen) PartyUiInputGate.Set("dialogue", false);
+            if (PartyUiInputGate.Has("join-modal") && !joinModalOpen) PartyUiInputGate.Set("join-modal", false);
+            if (PartyUiInputGate.Has("ai-tutorial") && !aiTutorialOpen) PartyUiInputGate.Set("ai-tutorial", false);
+            if (PartyUiInputGate.Has("ai-panel") && !aiPanelOpen) PartyUiInputGate.Set("ai-panel", false);
+            if (PartyUiInputGate.Has("speech_dialogue") && !balloonOpen && !SpeechBalloonDialogueOverlay.AnyActive)
+                PartyUiInputGate.Set("speech_dialogue", false);
+            if (PartyUiInputGate.Has(SkillHotbarPickerModal.GateOwner) && !hotbarPickerOpen)
+                PartyUiInputGate.Set(SkillHotbarPickerModal.GateOwner, false);
+
+            bool partyDialogue = PartyUiInputGate.Has("dialogue") && partyDialogueOpen;
+            bool joinModal = PartyUiInputGate.Has("join-modal") && joinModalOpen;
+            bool aiTutorial = PartyUiInputGate.Has("ai-tutorial") && aiTutorialOpen;
+            bool partyAiPanel = (PartyUiInputGate.Has("ai-panel") && aiPanelOpen)
+                                || (PartyUiInputGate.Has(SkillHotbarPickerModal.GateOwner) && hotbarPickerOpen);
             return new MenuWorldInputs
             {
                 CutsceneVideo = CutsceneVideoOverlay != null && CutsceneVideoOverlay.IsPlaying,
@@ -37,7 +55,7 @@ namespace PlanetDiscover.Presentation
                 TutorialConfirm = tutorialConfirm,
                 PartyJoinModal = joinModal,
                 PartyAiTutorial = aiTutorial,
-                BalloonDialogue = _balloonDialogue != null && _balloonDialogue.IsActive,
+                BalloonDialogue = balloonOpen,
 
                 Shop = _dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing,
                 SaveSlots = _saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing,
@@ -49,8 +67,8 @@ namespace PlanetDiscover.Presentation
                 Settings = gameplayUi != null && gameplayUi.IsSettingsOpen(),
                 ShortcutsMenu = HudShortcutsMenu.IsAnyBlockingInput,
                 PartyDialogue = partyDialogue,
-                // Qualquer outro dono do portão da party (painel da IA do parceiro…) trava o input, mas não o mundo.
-                PartyAiPanel = PartyUiInputGate.IsBlocking && !partyDialogue && !joinModal && !aiTutorial
+                // Só bloqueia se o painel da IA ou o seletor de hotbar estiverem realmente abertos (nunca por dono órfão).
+                PartyAiPanel = partyAiPanel
             };
         }
 

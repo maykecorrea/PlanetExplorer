@@ -53,7 +53,10 @@ namespace PlanetDiscover.Presentation
         public void SetDirectionalLocomotion(Vector3 worldVelocity, Vector3 facingForward, float groundY, float dt, float maxRunSpeed = 9.5f, bool isSprinting = false, bool yawAlreadyTracked = false)
         {
             if (IsDead) return;
+            _lastLocomotionFrame = Time.frameCount;
+            _pendingReturnToIdleAfterOverride = false;
             float stepDt = dt > 0f ? dt : Mathf.Clamp(Time.deltaTime, 0.001f, 0.1f);
+            if (float.IsNaN(stepDt) || float.IsInfinity(stepDt) || stepDt < 0f) stepDt = 0f;
             float vx = worldVelocity.x, vz = worldVelocity.z;
             float speed = Mathf.Sqrt(vx * vx + vz * vz);
             facingForward.y = 0f;
@@ -102,7 +105,7 @@ namespace PlanetDiscover.Presentation
 
             if (_actionOverrideTimer > 0f)
             {
-                _actionOverrideTimer -= stepDt;
+                TickActionOverrideIfNotTickedThisFrame(stepDt);
                 if (_actionOverrideTimer > 0f) return;
             }
             if (IsInCombatStance) IsInCombatStance = false;
@@ -131,7 +134,7 @@ namespace PlanetDiscover.Presentation
             }
 
             bool reverse = false;
-            if (!_loadedClips.TryGetValue(next, out var clip) || clip == null)
+            if (!_loadedClips.TryGetValue(next, out var clip) || clip == null || clip.length <= 0.05f)
             {
                 // Sem clip direcional: andar para frente TOCADO AO CONTRÁRIO (ré) com passada casada — nunca idle deslizando
                 next = HeroMotionState.HeroWalk1;
@@ -148,6 +151,8 @@ namespace PlanetDiscover.Presentation
 
             float clipV = GetStateGroundSpeedAtUnitPlayback(next);
             float pb = clipV > 0f ? LocomotionGaitRules.StrideMatchedPlayback(groundSpeed, clipV) : Mathf.Clamp(groundSpeed / 1.2f, 0.5f, 1.6f);
+            if (float.IsNaN(pb) || float.IsInfinity(pb)) pb = 1f;
+            pb = Mathf.Clamp(pb, 0.25f, 2.5f);
             CurrentPlaybackSpeed = pb;
             if (_graphInitialized && _mixer.IsValid())
             {

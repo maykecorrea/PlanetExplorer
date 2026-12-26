@@ -126,74 +126,239 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        private static readonly bool[] FromBlockingFlags = new bool[OverlapCapacity];
+        private static readonly bool[] ToBlockingFlags = new bool[OverlapCapacity];
+
+        private static bool IsFiniteXZ(Vector3 v) =>
+            !float.IsNaN(v.x) && !float.IsNaN(v.z) && !float.IsInfinity(v.x) && !float.IsInfinity(v.z);
+
+        /// <summary>
+        /// Proxy contínuo de penetração XZ entre a cápsula (centro <paramref name="pt"/>, raio <paramref name="r"/>)
+        /// e a AABB XZ de um collider sólido. 0 quando afastado; cresce continuamente ao encostar e ao entrar.
+        /// </summary>
+        private static float ComputeOverlapPenetrationXZ(Bounds b, Vector3 pt, float r)
+        {
+            float dxOut = pt.x < b.min.x ? b.min.x - pt.x : (pt.x > b.max.x ? pt.x - b.max.x : 0f);
+            float dzOut = pt.z < b.min.z ? b.min.z - pt.z : (pt.z > b.max.z ? pt.z - b.max.z : 0f);
+            if (dxOut > 0f || dzOut > 0f)
+                return Mathf.Max(0f, r - Mathf.Sqrt(dxOut * dxOut + dzOut * dzOut));
+
+            float toMinX = pt.x - b.min.x;
+            float toMaxX = b.max.x - pt.x;
+            float toMinZ = pt.z - b.min.z;
+            float toMaxZ = b.max.z - pt.z;
+            float faceMin = Mathf.Min(Mathf.Min(toMinX, toMaxX), Mathf.Min(toMinZ, toMaxZ));
+            return r + Mathf.Max(0f, faceMin);
+        }
+
+        /// <summary>
+        /// Direção unitária XZ de saída mais curta de uma AABB: se fora da caixa, afasta do ponto mais próximo;
+        /// se dentro, aponta para a face XZ mais próxima (determinístico em empates).
+        /// </summary>
+        private static Vector3 ComputeEscapeDirectionFromBoundsXZ(Bounds b, Vector3 pt)
+        {
+            float cx = Mathf.Clamp(pt.x, b.min.x, b.max.x);
+            float cz = Mathf.Clamp(pt.z, b.min.z, b.max.z);
+            float ox = pt.x - cx;
+            float oz = pt.z - cz;
+            float outSq = ox * ox + oz * oz;
+            if (outSq > 1e-8f)
+            {
+                float inv = 1f / Mathf.Sqrt(outSq);
+                return new Vector3(ox * inv, 0f, oz * inv);
+            }
+
+            float dMinX = pt.x - b.min.x;
+            float dMaxX = b.max.x - pt.x;
+            float dMinZ = pt.z - b.min.z;
+            float dMaxZ = b.max.z - pt.z;
+            float best = dMinX;
+            Vector3 dir = Vector3.left;
+            if (dMaxX < best) { best = dMaxX; dir = Vector3.right; }
+            if (dMinZ < best) { best = dMinZ; dir = Vector3.back; }
+            if (dMaxZ < best) { dir = Vector3.forward; }
+            return dir;
+        }
+
+        /// <summary>
+        /// Calcula a direção XZ ponderada de escape quando a cápsula já está sobrepondo 1 ou mais colliders sólidos.
+        /// Retorna true apenas se houver sobreposição sólida real na posição informada.
+        /// </summary>
+        public static bool TryGetOverlapEscapeDirectionXZ(
+            Vector3 position, float groundY, out Vector3 escapeDirXZ,
+            float radius = DefaultRadius, float height = DefaultHeight,
+            float maxStepUp = DefaultMaxStepUpMeters, params Transform[] ignore)
+        {
+            escapeDirXZ = Vector3.zero;
+            if (!IsFiniteXZ(position) || float.IsNaN(groundY) || float.IsInfinity(groundY))
+                return false;
+
+            float r = Mathf.Max(0.05f, radius);
+            GetCapsulePoints(position, groundY, r, height, DefaultSkinMeters, out Vector3 bottom, out Vector3 top);
+            int n = Physics.OverlapCapsuleNonAlloc(
+                bottom, top, r, OverlapBuffer, ObstacleLayerMask, QueryTriggerInteraction.Ignore);
+
+            int blockingCount = 0;
+            Collider firstBlocking = null;
+            Vector3 weightedSum = Vector3.zero;
+            for (int i = 0; i < n; i++)
+            {
+                Collider col = OverlapBuffer[i];
+                if (!ColliderBlocksStanding(col, groundY, maxStepUp, ignore) ||
+                    IsWalkableSurfaceUnder(col, position, groundY, r, height, maxStepUp))
+                    continue;
+
+                if (firstBlocking == null) firstBlocking = col;
+                blockingCount++;
+                Bounds b = col.bounds;
+                float weight = Mathf.Max(0.05f, ComputeOverlapPenetrationXZ(b, position, r));
+                weightedSum += ComputeEscapeDirectionFromBoundsXZ(b, position) * weight;
+            }
+
+            if (blockingCount == 0) return false;
+            if (weightedSum.sqrMagnitude > 1e-6f)
+            {
+                escapeDirXZ = weightedSum.normalized;
+                return true;
+            }
+
+            // Empate simétrico exato: afasta do primeiro collider bloqueante de modo determinístico ou usa +Z.
+            Vector3 fallback = firstBlocking != null ? (position - firstBlocking.bounds.center) : Vector3.forward;
+            fallback.y = 0f;
+            escapeDirXZ = fallback.sqrMagnitude > 1e-6f ? fallback.normalized : Vector3.forward;
+            return true;
+        }
+
         /// <summary>
         /// Verifica se o passo <paramref name="from"/> → <paramref name="to"/> é bloqueado por obstáculo sólido.
         /// Se a origem estiver livre, qualquer obstáculo no destino bloqueia (comportamento padrão).
-        /// Se o personagem JÁ estiver sobrepondo um collider sólido na origem (ex.: empurrão/spawn encostado),
-        /// permite passos que se afastam do centro XZ desse(s) collider(s) sem entrar em nenhum novo obstáculo,
-        /// impedindo travamento permanente no lugar.
+        /// Se o personagem JÁ estiver sobrepondo 1 ou mais colliders sólidos na origem (ex.: canto/quina entre
+        /// rochas, cercas ou props do acampamento), permite escape se o passo NÃO entrar em nenhum collider novo
+        /// e reduzir a penetração total (ou avançar na direção ponderada de saída em caso de empate), evitando
+        /// paralisia permanente em quinas de 2+ colliders.
         /// </summary>
         public static bool IsMoveBlockedBySolid(
             Vector3 from, Vector3 to, float groundY,
             float radius = DefaultRadius, float height = DefaultHeight,
             float maxStepUp = DefaultMaxStepUpMeters, params Transform[] ignore)
         {
+            if (!IsFiniteXZ(from) || !IsFiniteXZ(to) || float.IsNaN(groundY) || float.IsInfinity(groundY))
+                return true;
+
             float r = Mathf.Max(0.05f, radius);
             GetCapsulePoints(to, groundY, r, height, DefaultSkinMeters, out Vector3 toBottom, out Vector3 toTop);
             int toN = Physics.OverlapCapsuleNonAlloc(
                 toBottom, toTop, r, ToOverlapBuffer, ObstacleLayerMask, QueryTriggerInteraction.Ignore);
 
-            bool anyBlockingAtTo = false;
+            int toBlockingCount = 0;
             for (int i = 0; i < toN; i++)
             {
-                if (ColliderBlocksStanding(ToOverlapBuffer[i], groundY, maxStepUp, ignore) &&
-                    !IsWalkableSurfaceUnder(ToOverlapBuffer[i], to, groundY, r, height, maxStepUp))
-                {
-                    anyBlockingAtTo = true;
-                    break;
-                }
+                Collider col = ToOverlapBuffer[i];
+                bool blocks = ColliderBlocksStanding(col, groundY, maxStepUp, ignore) &&
+                              !IsWalkableSurfaceUnder(col, to, groundY, r, height, maxStepUp);
+                ToBlockingFlags[i] = blocks;
+                if (blocks) toBlockingCount++;
             }
-            if (!anyBlockingAtTo) return false;
+            if (toBlockingCount == 0) return false;
 
             GetCapsulePoints(from, groundY, r, height, DefaultSkinMeters, out Vector3 fromBottom, out Vector3 fromTop);
             int fromN = Physics.OverlapCapsuleNonAlloc(
                 fromBottom, fromTop, r, OverlapBuffer, ObstacleLayerMask, QueryTriggerInteraction.Ignore);
 
-            bool anyBlockingAtFrom = false;
+            int fromBlockingCount = 0;
             for (int i = 0; i < fromN; i++)
             {
-                if (ColliderBlocksStanding(OverlapBuffer[i], groundY, maxStepUp, ignore) &&
-                    !IsWalkableSurfaceUnder(OverlapBuffer[i], from, groundY, r, height, maxStepUp))
-                {
-                    anyBlockingAtFrom = true;
-                    break;
-                }
+                Collider col = OverlapBuffer[i];
+                bool blocks = ColliderBlocksStanding(col, groundY, maxStepUp, ignore) &&
+                              !IsWalkableSurfaceUnder(col, from, groundY, r, height, maxStepUp);
+                FromBlockingFlags[i] = blocks;
+                if (blocks) fromBlockingCount++;
             }
-            if (!anyBlockingAtFrom) return true; // origem livre: não entra em obstáculo sólido
+            if (fromBlockingCount == 0) return true; // origem livre: não entra em obstáculo sólido
 
-            // Já estava dentro de obstáculo(s): só permite o passo se todo obstáculo no destino já bloqueava a origem
-            // E o destino aumenta a distância XZ em relação ao centro de cada um deles (sair é livre, afundar bloqueia).
+            // Todo obstáculo bloqueante no destino precisa já estar bloqueando na origem (nunca entra em collider novo).
             for (int i = 0; i < toN; i++)
             {
+                if (!ToBlockingFlags[i]) continue;
                 Collider col = ToOverlapBuffer[i];
-                if (!ColliderBlocksStanding(col, groundY, maxStepUp, ignore) ||
-                    IsWalkableSurfaceUnder(col, to, groundY, r, height, maxStepUp)) continue;
-
                 bool wasBlockingFrom = false;
                 for (int j = 0; j < fromN; j++)
                 {
-                    if (OverlapBuffer[j] == col) { wasBlockingFrom = true; break; }
+                    if (FromBlockingFlags[j] && OverlapBuffer[j] == col)
+                    {
+                        wasBlockingFrom = true;
+                        break;
+                    }
                 }
-                if (!wasBlockingFrom) return true; // entrou num obstáculo novo
+                if (!wasBlockingFrom) return true;
+            }
 
-                Vector3 c = col.bounds.center;
+            // Caso simples (1 collider sobreposto): não permite afundar e exige sair em penetração OU em distância do centro.
+            if (fromBlockingCount == 1)
+            {
+                for (int j = 0; j < fromN; j++)
+                {
+                    if (!FromBlockingFlags[j]) continue;
+                    Collider col = OverlapBuffer[j];
+                    Bounds b = col.bounds;
+                    float penFrom = ComputeOverlapPenetrationXZ(b, from, r);
+                    float penTo = ComputeOverlapPenetrationXZ(b, to, r);
+                    if (penTo > penFrom + 1e-4f) return true;
+
+                    Vector3 c = b.center;
+                    float fx = from.x - c.x, fz = from.z - c.z;
+                    float tx = to.x - c.x, tz = to.z - c.z;
+                    float dFrom2 = fx * fx + fz * fz;
+                    float dTo2 = tx * tx + tz * tz;
+                    return !(penTo < penFrom - 1e-4f || dTo2 > dFrom2 + 1e-5f);
+                }
+                return true;
+            }
+
+            // Caso de quina/pinça (2+ colliders sobrepostos): avalia o conjunto inteiro em vez de exigir
+            // afastamento simultâneo de cada centro (impossível matematicamente em cantos).
+            float sumPenFrom = 0f;
+            float sumPenTo = 0f;
+            float sumDistFrom = 0f;
+            float sumDistTo = 0f;
+            bool allFurtherFromCenter = true;
+            Vector3 escapeSum = Vector3.zero;
+
+            for (int j = 0; j < fromN; j++)
+            {
+                if (!FromBlockingFlags[j]) continue;
+                Collider col = OverlapBuffer[j];
+                Bounds b = col.bounds;
+                float penFrom = ComputeOverlapPenetrationXZ(b, from, r);
+                float penTo = ComputeOverlapPenetrationXZ(b, to, r);
+                sumPenFrom += penFrom;
+                sumPenTo += penTo;
+
+                Vector3 c = b.center;
                 float fx = from.x - c.x, fz = from.z - c.z;
                 float tx = to.x - c.x, tz = to.z - c.z;
                 float dFrom2 = fx * fx + fz * fz;
                 float dTo2 = tx * tx + tz * tz;
-                if (dTo2 <= dFrom2 + 1e-5f) return true; // não está se afastando
+                if (dTo2 <= dFrom2 + 1e-5f) allFurtherFromCenter = false;
+                sumDistFrom += Mathf.Sqrt(dFrom2);
+                sumDistTo += Mathf.Sqrt(dTo2);
+
+                escapeSum += ComputeEscapeDirectionFromBoundsXZ(b, from) * Mathf.Max(0.05f, penFrom);
             }
-            return false;
+
+            if (sumPenTo > sumPenFrom + 1e-4f) return true;
+            if (sumPenTo < sumPenFrom - 1e-4f) return false;
+            if (allFurtherFromCenter) return false;
+
+            Vector3 stepXZ = new Vector3(to.x - from.x, 0f, to.z - from.z);
+            if (escapeSum.sqrMagnitude > 1e-6f)
+            {
+                if (Vector3.Dot(stepXZ, escapeSum.normalized) > 1e-4f && sumDistTo >= sumDistFrom - 1e-4f)
+                    return false;
+                return true;
+            }
+
+            return !(sumDistTo > sumDistFrom + 1e-4f);
         }
 
         /// <summary>

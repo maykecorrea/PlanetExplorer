@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.UIElements;
 
@@ -28,6 +29,32 @@ namespace PlanetDiscover.Presentation.Input
         /// <summary>True enquanto a aba Atalhos espera uma tecla (os atalhos do jogo não disparam).</summary>
         public static bool IsListening { get; private set; }
         public static GameInputAction ListeningAction { get; private set; }
+        private static bool _sceneHooked;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetOnPlay()
+        {
+            IsListening = false;
+            ListeningAction = default;
+            _textFocusFrame = -1;
+            _textFocusCached = false;
+            _sceneHooked = false;
+            EnsureSceneHook();
+        }
+
+        private static void EnsureSceneHook()
+        {
+            if (_sceneHooked) return;
+            SceneManager.sceneUnloaded -= OnSceneUnloaded;
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
+            _sceneHooked = true;
+        }
+
+        private static void OnSceneUnloaded(Scene _)
+        {
+            CancelListen();
+            ResetTextFocusCacheForTests();
+        }
 
         public static void UseStore(IInputBindingStore store, string accountId = null)
         {
@@ -82,6 +109,7 @@ namespace PlanetDiscover.Presentation.Input
 
         public static void BeginListen(GameInputAction action)
         {
+            EnsureSceneHook();
             IsListening = true;
             ListeningAction = action;
         }
@@ -89,6 +117,28 @@ namespace PlanetDiscover.Presentation.Input
         public static void CancelListen()
         {
             IsListening = false;
+            ListeningAction = default;
+        }
+
+        /// <summary>Cancela o modo de escuta caso não exista painel de Configurações ativo na cena.</summary>
+        public static bool ClearStuckListenIfNoSettings()
+        {
+            if (!IsListening) return false;
+            try
+            {
+                var panels = UnityEngine.Object.FindObjectsByType<PlanetDiscover.Presentation.UI.SettingsModalPanel>(
+                    FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+                if (panels == null || panels.Length == 0)
+                {
+                    CancelListen();
+                    return true;
+                }
+            }
+            catch (System.Exception)
+            {
+                return false;
+            }
+            return false;
         }
 
         /// <summary>Consome a próxima tecla se estiver em modo de escuta. True se uma tecla foi capturada (ou Esc cancelou).</summary>
@@ -162,7 +212,7 @@ namespace PlanetDiscover.Presentation.Input
                     if (go.activeInHierarchy)
                     {
                         var legacyInput = go.GetComponent<InputField>();
-                        if (legacyInput != null && legacyInput.isActiveAndEnabled && legacyInput.interactable) return true;
+                        if (legacyInput != null && legacyInput.isActiveAndEnabled && legacyInput.interactable && !legacyInput.readOnly) return true;
                         var tmp = go.GetComponent("TMPro.TMP_InputField") as Behaviour;
                         if (tmp != null && tmp.isActiveAndEnabled) return true;
                     }
@@ -190,19 +240,54 @@ namespace PlanetDiscover.Presentation.Input
             if (focused == null) return false;
             var ve = focused as VisualElement;
             if (ve == null) return false;
-            // Elemento oculto/fora da árvore visível nunca pode travar atalhos do jogo (ex.: tecla [F] na caverna).
-            if (ve.panel == null || !ve.visible) return false;
+            // Elemento oculto, desabilitado ou fora da árvore visível nunca pode travar atalhos do jogo (ex.: tecla [F] na caverna).
+            if (ve.panel == null || !ve.visible || !ve.enabledInHierarchy) return false;
+
             bool isText = false;
             var cur = ve;
             while (cur != null)
             {
-                if (cur.resolvedStyle.display == DisplayStyle.None || !cur.visible)
+                var rs = cur.resolvedStyle;
+                if (rs.display == DisplayStyle.None
+                    || rs.visibility == Visibility.Hidden
+                    || rs.opacity <= 0.01f
+                    || !cur.visible)
                     return false;
-                if (!isText && (cur is TextField || cur is IntegerField || cur is FloatField
-                    || cur is LongField || cur is DoubleField || cur is Hash128Field
-                    || cur.ClassListContains("unity-base-text-field")
+
+                if (cur is TextField tf)
+                {
+                    if (tf.isReadOnly || tf.pickingMode == PickingMode.Ignore) return false;
+                    isText = true;
+                }
+                else if (cur is IntegerField intF)
+                {
+                    if (intF.isReadOnly || intF.pickingMode == PickingMode.Ignore) return false;
+                    isText = true;
+                }
+                else if (cur is FloatField floatF)
+                {
+                    if (floatF.isReadOnly || floatF.pickingMode == PickingMode.Ignore) return false;
+                    isText = true;
+                }
+                else if (cur is LongField longF)
+                {
+                    if (longF.isReadOnly || longF.pickingMode == PickingMode.Ignore) return false;
+                    isText = true;
+                }
+                else if (cur is DoubleField doubleF)
+                {
+                    if (doubleF.isReadOnly || doubleF.pickingMode == PickingMode.Ignore) return false;
+                    isText = true;
+                }
+                else if (cur is Hash128Field hashF)
+                {
+                    if (hashF.isReadOnly || hashF.pickingMode == PickingMode.Ignore) return false;
+                    isText = true;
+                }
+                else if (!isText && (cur.ClassListContains("unity-base-text-field")
                     || cur.ClassListContains("unity-base-text-field__input")))
                 {
+                    if (cur.pickingMode == PickingMode.Ignore) return false;
                     isText = true;
                 }
                 cur = cur.parent;

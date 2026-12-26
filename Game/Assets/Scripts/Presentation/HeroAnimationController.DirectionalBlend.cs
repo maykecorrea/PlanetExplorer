@@ -100,9 +100,16 @@ namespace PlanetDiscover.Presentation
         /// <summary>Pesos freeform direcionais (4 cardeais) para a direção local (x = direita, y = frente).</summary>
         public static void ComputeDirectionalWeights(Vector2 localDir, float[] w)
         {
+            if (float.IsNaN(localDir.x) || float.IsNaN(localDir.y) || float.IsInfinity(localDir.x) || float.IsInfinity(localDir.y)
+                || localDir.sqrMagnitude < 1e-8f)
+            {
+                w[0] = 1f; w[1] = w[2] = w[3] = 0f;
+                return;
+            }
+            Vector2 norm = localDir.normalized;
             float sum = 0f;
-            for (int i = 0; i < 4; i++) { w[i] = Mathf.Max(0f, Vector2.Dot(localDir.normalized, DirAxes[i])); sum += w[i]; }
-            if (sum < 1e-5f) { w[0] = 1f; w[1] = w[2] = w[3] = 0f; return; }
+            for (int i = 0; i < 4; i++) { w[i] = Mathf.Max(0f, Vector2.Dot(norm, DirAxes[i])); sum += w[i]; }
+            if (float.IsNaN(sum) || sum < 1e-5f) { w[0] = 1f; w[1] = w[2] = w[3] = 0f; return; }
             for (int i = 0; i < 4; i++) w[i] /= sum;
         }
 
@@ -127,10 +134,10 @@ namespace PlanetDiscover.Presentation
                 if (w[i] <= 1e-4f) continue;
                 if (!_loadedClips.TryGetValue(DirStates[i], out var c) || c == null || c.length < 0.1f) return false;
                 float v = GetStateGroundSpeedAtUnitPlayback(DirStates[i]);
-                if (v <= 0f) return false;
+                if (v <= 0f || float.IsNaN(v) || float.IsInfinity(v)) return false;
                 blendLen += w[i] * c.length;
             }
-            if (blendLen <= 0f) return false;
+            if (float.IsNaN(blendLen) || float.IsInfinity(blendLen) || blendLen <= 0.05f) return false;
             for (int i = 0; i < 4; i++)
             {
                 if (w[i] <= 1e-4f) continue;
@@ -138,28 +145,51 @@ namespace PlanetDiscover.Presentation
                 foot += w[i] * DirAxes[i] * GetStateGroundSpeedAtUnitPlayback(DirStates[i]) * (c.length / blendLen);
             }
             strideSpeed = foot.magnitude;
-            return strideSpeed > 0.05f;
+            return !float.IsNaN(strideSpeed) && !float.IsInfinity(strideSpeed) && strideSpeed > 0.05f;
         }
 
-        private float LeftContactOffset(AnimationClip c) =>
-            TryGetClipMotion(c, out var d) && d.LeftContactT >= 0f ? d.LeftContactT : 0f;
+        private float LeftContactOffset(AnimationClip c)
+        {
+            if (c == null || !TryGetClipMotion(c, out var d) || d.LeftContactT < 0f) return 0f;
+            return (float.IsNaN(d.LeftContactT) || float.IsInfinity(d.LeftContactT)) ? 0f : d.LeftContactT;
+        }
 
         /// <summary>
         /// Pede o blend direcional neste quadro. Retorna false (e não faz nada) se a velocidade passa do andar ou falta clip.
         /// </summary>
         public bool TryDriveDirectionalBlend(Vector2 localDir, float groundSpeed, float dt)
         {
+            if (float.IsNaN(groundSpeed) || float.IsInfinity(groundSpeed) || groundSpeed < 0.05f) return false;
             if (!_graphInitialized) InitializePlayableGraph();
-            if (!_graphInitialized || !_dirMixer.IsValid() || groundSpeed < 0.05f) return false;
+            if (!_graphInitialized || !_dirMixer.IsValid()) return false;
             ComputeDirectionalWeights(localDir, _dirTargetW);
             if (!TryBlendStride(_dirTargetW, out float stride, out _)) return false;
             if (groundSpeed > LocomotionGaitRules.MaxSlideFreeSpeed(stride)) return false;
 
-            // Liga os clips que faltam (ou que trocaram por preset de arma)
+            // Valida ANTES de ligar os clips: nenhum slot com peso > 0 pode faltar ou ter length <= 0.05s.
+            int validWeightedCount = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                bool hasClip = _loadedClips.TryGetValue(DirStates[i], out var c) && c != null && c.length > 0.05f;
+                if (_dirTargetW[i] > 1e-4f)
+                {
+                    if (!hasClip) return false;
+                    validWeightedCount++;
+                }
+            }
+            if (validWeightedCount == 0) return false;
+
+            // Liga os clips disponíveis (e desconecta slots ausentes sem lançar KeyNotFoundException)
             bool entering = _dirRootWeight <= 0.001f;
             for (int i = 0; i < 4; i++)
             {
-                var c = _loadedClips[DirStates[i]];
+                if (!_loadedClips.TryGetValue(DirStates[i], out var c) || c == null || c.length <= 0.05f)
+                {
+                    if (_dirClips[i].IsValid()) { _dirMixer.DisconnectInput(i); _dirClips[i].Destroy(); }
+                    _dirClips[i] = default; _dirClipSrc[i] = null; _dirW[i] = 0f; _dirTargetW[i] = 0f;
+                    _dirMixer.SetInputWeight(i, 0f);
+                    continue;
+                }
                 if (_dirClipSrc[i] == c && _dirClips[i].IsValid()) continue;
                 if (_dirClips[i].IsValid()) { _dirMixer.DisconnectInput(i); _dirClips[i].Destroy(); }
                 var pl = AnimationClipPlayable.Create(_graph, c);
@@ -168,6 +198,16 @@ namespace PlanetDiscover.Presentation
                 _dirMixer.ConnectInput(i, pl, 0);
                 _dirClips[i] = pl; _dirClipSrc[i] = c;
             }
+
+            float targetSum = 0f;
+            for (int i = 0; i < 4; i++)
+            {
+                if (_dirClips[i].IsValid() && _dirClipSrc[i] != null) targetSum += _dirTargetW[i];
+                else _dirTargetW[i] = 0f;
+            }
+            if (targetSum <= 1e-5f) return false;
+            for (int i = 0; i < 4; i++) _dirTargetW[i] /= targetSum;
+
             if (entering)
             {
                 // continua a fase do clip que estava tocando (pé esquerdo no mesmo ponto do passo)
@@ -175,12 +215,18 @@ namespace PlanetDiscover.Presentation
                 if (ap.IsValid() && ap.GetAnimationClip() != null && ap.GetAnimationClip().length > 0.05f)
                 {
                     var pc = ap.GetAnimationClip();
-                    float pt = (float)(ap.GetTime() / pc.length);
-                    _dirPhase = Mathf.Repeat(pt - LeftContactOffset(pc), 1f);
+                    double rawTime = ap.GetTime();
+                    if (!double.IsNaN(rawTime) && !double.IsInfinity(rawTime))
+                    {
+                        float pt = (float)(rawTime / pc.length);
+                        _dirPhase = Mathf.Repeat(pt - LeftContactOffset(pc), 1f);
+                    }
                 }
+                if (float.IsNaN(_dirPhase) || float.IsInfinity(_dirPhase)) _dirPhase = 0f;
                 for (int i = 0; i < 4; i++) _dirW[i] = _dirTargetW[i];
             }
-            _dirPlayback = LocomotionGaitRules.StrideMatchedPlayback(groundSpeed, stride);
+            float matchedPb = LocomotionGaitRules.StrideMatchedPlayback(groundSpeed, stride);
+            _dirPlayback = (float.IsNaN(matchedPb) || float.IsInfinity(matchedPb)) ? 1f : Mathf.Clamp(matchedPb, 0.25f, 2.5f);
             CurrentPlaybackSpeed = _dirPlayback;
             _dirRequested = true;
             _dirRequestFrame = Time.frameCount;
@@ -193,8 +239,17 @@ namespace PlanetDiscover.Presentation
         {
             if (!DirectionalBlendEnabled || !TryDriveDirectionalBlend(local, speed, dt)) return false;
             LastGroundSpeed = speed;
-            int best = 0;
-            for (int i = 1; i < 4; i++) if (_dirTargetW[i] > _dirTargetW[best]) best = i;
+            int best = -1;
+            float bestW = -1f;
+            for (int i = 0; i < 4; i++)
+            {
+                if (_dirClips[i].IsValid() && _dirClipSrc[i] != null && _dirTargetW[i] > bestW)
+                {
+                    bestW = _dirTargetW[i];
+                    best = i;
+                }
+            }
+            if (best < 0) return false;
             var dom = DirStates[best];
             if (dom != CurrentState)
             {
@@ -222,24 +277,70 @@ namespace PlanetDiscover.Presentation
         private void TickDirectionalBlend(float dt)
         {
             if (!_root.IsValid() || !_dirMixer.IsValid()) return;
-            bool requested = Application.isPlaying ? _dirRequestFrame >= Time.frameCount - 1 : _dirRequested;
+            if (float.IsNaN(dt) || float.IsInfinity(dt) || dt < 0f) dt = 0f;
+            if (float.IsNaN(_dirRootWeight) || float.IsInfinity(_dirRootWeight)) _dirRootWeight = 0f;
+
+            // Garante que nunca exista peso positivo em _root[1] se _dirMixer não tiver nenhum clip válido.
+            int firstValid = -1;
+            for (int i = 0; i < 4; i++)
+            {
+                if (_dirClips[i].IsValid() && _dirClipSrc[i] != null && _dirClipSrc[i].length > 0.05f)
+                {
+                    if (firstValid < 0) firstValid = i;
+                }
+                else
+                {
+                    _dirW[i] = 0f;
+                    _dirTargetW[i] = 0f;
+                    _dirMixer.SetInputWeight(i, 0f);
+                }
+            }
+
+            bool requested = firstValid >= 0 && (Application.isPlaying ? _dirRequestFrame >= Time.frameCount - 1 : _dirRequested);
             _dirRequested = false;
+            if (firstValid < 0)
+            {
+                _dirRootWeight = 0f;
+                _root.SetInputWeight(0, 1f);
+                _root.SetInputWeight(1, 0f);
+                return;
+            }
+
             float target = requested ? 1f : 0f;
-            _dirRootWeight = Mathf.MoveTowards(_dirRootWeight, target, dt / Mathf.Max(0.02f, _dirFadeSeconds));
-            float sw = Mathf.SmoothStep(0f, 1f, _dirRootWeight);
+            _dirRootWeight = Mathf.Clamp01(Mathf.MoveTowards(_dirRootWeight, target, dt / Mathf.Max(0.02f, _dirFadeSeconds)));
+            float sw = Mathf.Clamp01(Mathf.SmoothStep(0f, 1f, _dirRootWeight));
             _root.SetInputWeight(0, 1f - sw);
             _root.SetInputWeight(1, sw);
             if (_dirRootWeight <= 0f) return;
 
-            // pesos suaves (≈0,12 s) para a diagonal não pular
+            // pesos suaves (≈0,12 s) para a diagonal não pular, apenas entre slots válidos (soma sempre = 1)
             float k = Mathf.Clamp01(dt * 9f);
             float sum = 0f;
-            for (int i = 0; i < 4; i++) { _dirW[i] = Mathf.Lerp(_dirW[i], _dirTargetW[i], k); sum += _dirW[i]; }
-            if (sum > 1e-5f) for (int i = 0; i < 4; i++) _dirW[i] /= sum;
+            for (int i = 0; i < 4; i++)
+            {
+                if (!_dirClips[i].IsValid() || _dirClipSrc[i] == null || _dirClipSrc[i].length <= 0.05f)
+                {
+                    _dirW[i] = 0f;
+                    continue;
+                }
+                _dirW[i] = Mathf.Max(0f, Mathf.Lerp(_dirW[i], _dirTargetW[i], k));
+                if (float.IsNaN(_dirW[i]) || float.IsInfinity(_dirW[i])) _dirW[i] = 0f;
+                sum += _dirW[i];
+            }
+            if (sum <= 1e-5f)
+            {
+                for (int i = 0; i < 4; i++) _dirW[i] = (i == firstValid) ? 1f : 0f;
+            }
+            else
+            {
+                for (int i = 0; i < 4; i++) _dirW[i] /= sum;
+            }
 
             float blendLen = 0f;
-            for (int i = 0; i < 4; i++) if (_dirClipSrc[i] != null) blendLen += _dirW[i] * _dirClipSrc[i].length;
-            if (!_playbackFrozen && blendLen > 0.05f) _dirPhase = Mathf.Repeat(_dirPhase + dt * _dirPlayback / blendLen, 1f);
+            for (int i = 0; i < 4; i++) if (_dirClipSrc[i] != null && _dirClipSrc[i].length > 0.05f) blendLen += _dirW[i] * _dirClipSrc[i].length;
+            if (float.IsNaN(_dirPhase) || float.IsInfinity(_dirPhase)) _dirPhase = 0f;
+            if (!_playbackFrozen && blendLen > 0.05f && !float.IsNaN(_dirPlayback) && !float.IsInfinity(_dirPlayback))
+                _dirPhase = Mathf.Repeat(_dirPhase + dt * _dirPlayback / blendLen, 1f);
             // o clip ativo do pool acompanha a fase (sair do blend para o andar puro não troca de pé)
             if (requested)
             {
@@ -249,7 +350,7 @@ namespace PlanetDiscover.Presentation
             }
             for (int i = 0; i < 4; i++)
             {
-                if (!_dirClips[i].IsValid()) continue;
+                if (!_dirClips[i].IsValid() || _dirClipSrc[i] == null || _dirClipSrc[i].length <= 0.05f) continue;
                 _dirMixer.SetInputWeight(i, _dirW[i]);
                 var c = _dirClipSrc[i];
                 _dirClips[i].SetTime(Mathf.Repeat(_dirPhase + LeftContactOffset(c), 1f) * c.length);

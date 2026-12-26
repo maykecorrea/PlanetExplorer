@@ -117,7 +117,7 @@ namespace PlanetDiscover.Presentation
             Vector2 move = Vector2.zero;
 
             var kb = Keyboard.current;
-            if (kb != null)
+            if (kb != null && !GameInputBindings.IsListening && !GameInputBindings.IsTextInputFocused())
             {
                 if (GameInputBindings.IsHeld(GameInputAction.MoveLeft) || kb.leftArrowKey.isPressed) move.x -= 1f;
                 if (GameInputBindings.IsHeld(GameInputAction.MoveRight) || kb.rightArrowKey.isPressed) move.x += 1f;
@@ -170,9 +170,12 @@ namespace PlanetDiscover.Presentation
             if (GameInputBindings.IsHeld(GameInputAction.Sprint))
                 return true;
 
-            var kb = Keyboard.current;
-            if (kb != null && kb.rightShiftKey.isPressed && GameInputBindings.GetKey(GameInputAction.Sprint) == Key.LeftShift)
-                return true;
+            if (!GameInputBindings.IsListening && !GameInputBindings.IsTextInputFocused())
+            {
+                var kb = Keyboard.current;
+                if (kb != null && kb.rightShiftKey.isPressed && GameInputBindings.GetKey(GameInputAction.Sprint) == Key.LeftShift)
+                    return true;
+            }
 
             var gp = Gamepad.current;
             if (gp != null && (gp.rightTrigger.ReadValue() > 0.35f || gp.leftStickButton.isPressed))
@@ -200,8 +203,11 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public static bool WasSwitchPartyLeaderPressed()
         {
-            var kb = Keyboard.current;
-            if (kb != null && kb.tabKey.wasPressedThisFrame) return true;
+            if (!GameInputBindings.IsListening && !GameInputBindings.IsTextInputFocused())
+            {
+                var kb = Keyboard.current;
+                if (kb != null && kb.tabKey.wasPressedThisFrame) return true;
+            }
             var gp = Gamepad.current;
             return gp != null && gp.selectButton.wasPressedThisFrame;
         }

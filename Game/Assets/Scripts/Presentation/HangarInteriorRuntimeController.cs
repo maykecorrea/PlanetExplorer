@@ -1462,7 +1462,7 @@ namespace PlanetDiscover.Presentation
             var mouse = Mouse.current;
             var kb = Keyboard.current;
 
-            if (mouse != null && !UIInputBlocker.IsPointerOverUi())
+            if (mouse != null && (_orbitDragging || !UIInputBlocker.IsWorldPointerBlocked))
             {
                 bool ctrlOrbit = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
                 bool dragBtn = mouse.rightButton.isPressed || mouse.middleButton.isPressed || ctrlOrbit;
@@ -1486,20 +1486,16 @@ namespace PlanetDiscover.Presentation
                 {
                     _orbitDragging = false;
                 }
-
-                float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f)
-                    OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.008f, MinOrbitDistance, MaxOrbitDistance);
             }
             else
             {
                 _orbitDragging = false;
             }
 
-            if (!UIInputBlocker.AreGameplayKeysBlocked && kb != null)
+            if (!UIInputBlocker.AreGameplayKeysBlocked)
             {
-                if (kb.qKey.isPressed) OrbitYawDegrees = (OrbitYawDegrees - 105f * dt) % 360f;
-                if (kb.eKey.isPressed) OrbitYawDegrees = (OrbitYawDegrees + 105f * dt) % 360f;
+                if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) OrbitYawDegrees = (OrbitYawDegrees - 105f * dt) % 360f;
+                if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) OrbitYawDegrees = (OrbitYawDegrees + 105f * dt) % 360f;
             }
 
             Vector2 rs = DesktopInputRouter.GetRightStickVector();
@@ -1509,21 +1505,25 @@ namespace PlanetDiscover.Presentation
                 OrbitPitchDegrees = Mathf.Clamp(OrbitPitchDegrees - rs.y * 85f * dt, MinOrbitPitch, MaxOrbitPitch);
             }
 
-            float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
-            if (Mathf.Abs(zoomDelta) > 0.001f)
-                OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters + zoomDelta * 4.5f, MinOrbitDistance, MaxOrbitDistance);
+            if (!UIInputBlocker.IsWorldPointerBlocked)
+            {
+                float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
+                if (Mathf.Abs(zoomDelta) > 0.001f)
+                    OrbitDistanceMeters = CameraOrbitRules.ApplyZoom(OrbitDistanceMeters, zoomDelta, MinOrbitDistance, MaxOrbitDistance);
+            }
         }
 
         private void StepHeroLocomotion(float dt)
         {
             if (_heroActor == null || HangarCamera == null) return;
 
-            Vector2 move = UIInputBlocker.AreGameplayKeysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
-            bool sprint = DesktopInputRouter.IsSprintHeld();
-            bool walk = Keyboard.current != null && (Keyboard.current.leftAltKey.isPressed || Keyboard.current.rightAltKey.isPressed);
+            bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked;
+            Vector2 move = keysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
+            bool sprint = !keysBlocked && DesktopInputRouter.IsSprintHeld();
+            bool walk = !keysBlocked && !sprint && GameInputBindings.IsHeld(GameInputAction.Walk);
 
             // Clique esquerdo para andar até o ponto ou estação
-            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !UIInputBlocker.IsPointerOverUi())
+            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && !UIInputBlocker.IsWorldPointerBlocked)
             {
                 Ray ray = HangarCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
                 if (Physics.Raycast(ray, out RaycastHit hit, 90f))

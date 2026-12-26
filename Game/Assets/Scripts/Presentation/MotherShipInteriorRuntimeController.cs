@@ -1137,9 +1137,10 @@ namespace PlanetDiscover.Presentation
 
         private void UpdateHeroMovementAndClickNavigation(float dt)
         {
-            Vector2 move = DesktopInputRouter.GetMoveVector();
-            bool isSprinting = DesktopInputRouter.IsSprintHeld();
-            bool isWalking = !isSprinting && GameInputBindings.IsHeld(GameInputAction.Walk);
+            bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked;
+            Vector2 move = keysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
+            bool isSprinting = !keysBlocked && DesktopInputRouter.IsSprintHeld();
+            bool isWalking = !keysBlocked && !isSprinting && GameInputBindings.IsHeld(GameInputAction.Walk);
 
             // Teclado/Controle sempre assume controle imediato e cancela Clique-para-Andar
             if (move.sqrMagnitude > 0.001f)

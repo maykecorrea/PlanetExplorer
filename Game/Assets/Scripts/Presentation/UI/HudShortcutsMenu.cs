@@ -510,6 +510,19 @@ namespace PlanetDiscover.Presentation.UI
         void OnDisable()
         {
             GameInputBindings.Changed -= RebuildRows;
+            _open = false;
+            _animating = false;
+            SetToggleGlyph(false);
+            if (_listGo != null)
+            {
+                _listGo.SetActive(false);
+                if (_listGroup != null)
+                {
+                    _listGroup.alpha = 0f;
+                    _listGroup.blocksRaycasts = false;
+                    _listGroup.interactable = false;
+                }
+            }
             if (Instance == this) Instance = null;
         }
 

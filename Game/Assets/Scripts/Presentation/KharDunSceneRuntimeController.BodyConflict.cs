@@ -262,10 +262,11 @@ namespace PlanetDiscover.Presentation
 
             float footOff = idx == heroIdx ? _heroFootOffsetY
                 : (idx == extraIdx ? _extraAllyFootOffsetY : _partnerFootOffsetY);
-            float baseY = Mathf.Max(gy, from.y - footOff);
+            float fromFeetY = from.y - footOff;
+            float baseY = ResolveObstacleSweepGroundY(from, gy, fromFeetY);
 
-            if (CharacterCollisionSweep.IsBlockedAt(
-                    to, baseY,
+            if (CharacterCollisionSweep.IsMoveBlockedBySolid(
+                    from, to, baseY,
                     CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
                     ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor))
                 return false;

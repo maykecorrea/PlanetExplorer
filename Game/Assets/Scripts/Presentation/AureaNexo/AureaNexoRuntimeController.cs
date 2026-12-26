@@ -251,6 +251,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 AureaNexoWorldData.SceneName);
         }
 
+        private static readonly float[] MoveSlideAnglesDeg = { 30f, -30f, 55f, -55f, 75f, -75f };
+
+        private void OnDisable()
+        {
+            UIInputBlocker.SetModalOpen(ModalGateOwner, false);
+        }
+
         private void OnDestroy()
         {
             _smartOccluderFader.RestoreAll();
@@ -258,8 +265,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
             CleanupUnifiedCityHudSubscriptions();
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
                 _session.LiveWorldPoseSync = null;
-            if (_serviceModalOpen)
-                UIInputBlocker.SetModalOpen(ModalGateOwner, false);
+            _serviceModalOpen = false;
+            UIInputBlocker.SetModalOpen(ModalGateOwner, false);
         }
 
         private bool IsAnyModalOpen()
@@ -621,11 +628,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
             var kb = Keyboard.current;
             if (kb == null) return;
             if (_npcDialogueClosedFrame == Time.frameCount) return;
-            if (IsAnyModalOpen()) return;
+            if (IsAnyModalOpen() || UIInputBlocker.AreGameplayKeysBlocked) return;
 
             if (kb.vKey.wasPressedThisFrame)
                 ToggleCosmicOverview();
-            if (kb.fKey.wasPressedThisFrame && _nearestStation != null)
+            if (!UIInputBlocker.AreConfirmKeysBlocked && GameInputBindings.WasPressed(GameInputAction.Interact) && _nearestStation != null)
                 InteractWithStation(_nearestStation);
         }
 
@@ -640,20 +647,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void TickHeroLocomotion(float dt)
         {
             if (_heroActor == null) return;
-            var kb = Keyboard.current;
-            Vector2 move = Vector2.zero;
-            bool sprint = false;
-            bool jump = false;
-
-            if (kb != null)
-            {
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
-                sprint = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-            }
-            jump = DesktopInputRouter.WasJumpPressed();
+            bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked;
+            Vector2 move = keysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
+            bool sprint = !keysBlocked && DesktopInputRouter.IsSprintHeld();
+            bool jump = !keysBlocked && DesktopInputRouter.WasJumpPressed();
 
             if (jump && _jumpOffsetY <= 0.02f)
                 _jumpVelocityY = HeroJumpVelocity;
@@ -671,6 +668,16 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             Vector3 cur = _heroActor.position;
             float footOff = _heroRig != null ? _heroRig.FootOffsetY : 0f;
+            AureaNexoWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curWalkable);
+            if (!curWalkable && HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
+                    cur,
+                    (Vector3 p, out float gy) => { gy = AureaNexoWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok); return ok; },
+                    out Vector3 snapped, out float snappedY, 16f))
+            {
+                cur.x = snapped.x;
+                cur.z = snapped.z;
+                _floorY = snappedY;
+            }
             float speed = HeroMoveSpeed * (sprint ? SprintMultiplier : 1f);
             bool moving = move.sqrMagnitude > 0.001f;
             Vector3 worldDelta = Vector3.zero;
@@ -679,9 +686,24 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 move.Normalize();
                 Quaternion yawRot = Quaternion.Euler(0f, OrbitYawDegrees, 0f);
                 Vector3 dir = (yawRot * new Vector3(move.x, 0f, move.y)).normalized;
-                float nx = cur.x + dir.x * speed * dt;
-                float nz = cur.z + dir.z * speed * dt;
+                float stepLen = speed * dt;
+                float nx = cur.x + dir.x * stepLen;
+                float nz = cur.z + dir.z * stepLen;
                 AureaNexoWorldData.ClampWalkablePosition(cur.x, cur.z, nx, nz, out float cx, out float cz, out float fy);
+                if (Mathf.Abs(cx - cur.x) < 1e-4f && Mathf.Abs(cz - cur.z) < 1e-4f)
+                {
+                    for (int a = 0; a < MoveSlideAnglesDeg.Length; a++)
+                    {
+                        float rad = MoveSlideAnglesDeg[a] * Mathf.Deg2Rad;
+                        float cos = Mathf.Cos(rad);
+                        float sin = Mathf.Sin(rad);
+                        float scale = Mathf.Max(0.45f, cos) * stepLen;
+                        float rx = cur.x + (dir.x * cos - dir.z * sin) * scale;
+                        float rz = cur.z + (dir.x * sin + dir.z * cos) * scale;
+                        float rfy = AureaNexoWorldData.SampleWalkableFloorY(rx, rz, out bool rok);
+                        if (rok) { cx = rx; cz = rz; fy = rfy; break; }
+                    }
+                }
                 if (_npcBodyTransforms.Count > 0)
                 {
                     _npcBodyScratch.Clear();
@@ -741,9 +763,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
             var mouse = Mouse.current;
             var kb = Keyboard.current;
 
-            if (kb != null)
+            if (!UIInputBlocker.AreGameplayKeysBlocked)
             {
-                float q = (kb.qKey.isPressed ? -1f : 0f) + (kb.eKey.isPressed ? 1f : 0f);
+                float q = (GameInputBindings.IsHeld(GameInputAction.CameraLeft) ? -1f : 0f)
+                        + (GameInputBindings.IsHeld(GameInputAction.CameraRight) ? 1f : 0f);
                 if (Mathf.Abs(q) > 0.01f)
                 {
                     if (IsCosmicOverviewActive) _cosmicOverviewYaw += q * 48f * dt;
@@ -754,7 +777,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (mouse != null)
             {
                 bool ctrlOrbit = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
-                bool dragBtn = mouse.rightButton.isPressed || mouse.middleButton.isPressed || (ctrlOrbit && (_orbitDragging || !UIInputBlocker.IsPointerOverUi()));
+                bool dragBtn = mouse.rightButton.isPressed || mouse.middleButton.isPressed || (ctrlOrbit && (_orbitDragging || !UIInputBlocker.IsWorldPointerBlocked));
                 Vector2 ptr = mouse.position.ReadValue();
                 if (dragBtn)
                 {
@@ -774,13 +797,16 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 }
                 else _orbitDragging = false;
 
-                float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f)
+                if (!KharDunHudMinimap.PointerCapturesScroll && !UIInputBlocker.IsWorldPointerBlocked)
                 {
-                    if (IsCosmicOverviewActive)
-                        _cosmicOverviewAltitude = Mathf.Clamp(_cosmicOverviewAltitude - scroll * 0.28f, 210f, 520f);
-                    else
-                        OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.015f, MinOrbitDistance, MaxOrbitDistance);
+                    float scroll = mouse.scroll.ReadValue().y;
+                    if (Mathf.Abs(scroll) > 0.01f)
+                    {
+                        if (IsCosmicOverviewActive)
+                            _cosmicOverviewAltitude = Mathf.Clamp(_cosmicOverviewAltitude - scroll * 0.28f, 210f, 520f);
+                        else
+                            OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.015f, MinOrbitDistance, MaxOrbitDistance);
+                    }
                 }
             }
 

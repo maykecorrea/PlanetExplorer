@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.UIElements;
 
@@ -16,6 +17,7 @@ namespace PlanetDiscover.Presentation.Input
     public sealed class UIInputGateState
     {
         public const float DefaultSwallowSeconds = 0.15f;
+        public const float MaxSwallowReleaseSeconds = 1.5f;
 
         private readonly Dictionary<string, int> _owners = new Dictionary<string, int>();
         private float _swallowUntilTime = float.NegativeInfinity;
@@ -23,6 +25,9 @@ namespace PlanetDiscover.Presentation.Input
         private float _keySwallowUntilTime = float.NegativeInfinity;
         private int _keySwallowUntilFrame = int.MinValue;
         private bool _swallowUntilRelease;
+        private float _swallowReleaseStartTime = float.NegativeInfinity;
+        private float _swallowReleaseMaxTime = float.NegativeInfinity;
+        private int _swallowReleaseStartFrame = int.MinValue;
         private bool _pressOwnedByUi;
         private bool _sawPress; // o frame do aperto foi avaliado (senão, segurar cai no "está em cima da UI?")
 
@@ -95,7 +100,8 @@ namespace PlanetDiscover.Presentation.Input
 
         /// <summary>
         /// Engole o ponteiro por <paramref name="seconds"/> e, no mínimo, até o frame seguinte.
-        /// Se o botão ainda estiver apertado, também espera soltar (+1 frame depois de soltar).
+        /// Se o botão ainda estiver apertado, também espera soltar (+1 frame depois de soltar), com
+        /// trava de segurança de <see cref="MaxSwallowReleaseSeconds"/> caso o evento de soltura se perca.
         /// <paramref name="swallowKeys"/> (clique na UI / SwallowPointer) também engole Espaço e skills;
         /// fechar o modal pelo teclado não deve travar essas teclas.
         /// </summary>
@@ -104,7 +110,20 @@ namespace PlanetDiscover.Presentation.Input
         {
             _swallowUntilTime = Mathf.Max(_swallowUntilTime, now + Mathf.Max(0f, seconds));
             _swallowUntilFrame = Mathf.Max(_swallowUntilFrame, frame + 1);
-            if (pointerHeld) _swallowUntilRelease = true;
+            if (pointerHeld)
+            {
+                if (!_swallowUntilRelease || now < _swallowReleaseStartTime)
+                {
+                    _swallowReleaseStartTime = now;
+                    _swallowReleaseStartFrame = frame;
+                    _swallowReleaseMaxTime = now + MaxSwallowReleaseSeconds;
+                }
+                else
+                {
+                    _swallowReleaseMaxTime = Mathf.Max(_swallowReleaseMaxTime, now + MaxSwallowReleaseSeconds);
+                }
+                _swallowUntilRelease = true;
+            }
             if (swallowKeys)
             {
                 _keySwallowUntilTime = Mathf.Max(_keySwallowUntilTime, now + Mathf.Max(0f, seconds));
@@ -113,8 +132,49 @@ namespace PlanetDiscover.Presentation.Input
             Invalidate();
         }
 
-        public bool IsSwallowing(int frame, float now) =>
-            _swallowUntilRelease || now < _swallowUntilTime || frame <= _swallowUntilFrame;
+        private void ExpireStaleSwallowUntilRelease(int frame, float now)
+        {
+            if (!_swallowUntilRelease) return;
+            if (now < _swallowReleaseStartTime) return;
+            // Exige >= 2 frames decorridos para não quebrar testes EditMode que avançam tempo em 1 único frame com held=true.
+            if (now >= _swallowReleaseMaxTime && (frame < _swallowReleaseStartFrame || frame - _swallowReleaseStartFrame >= 2))
+                ClearSwallowUntilRelease();
+        }
+
+        /// <summary>Remove apenas a trava de esperar soltar o botão (ex.: ponteiro desconectado ou timeout).</summary>
+        public void ClearSwallowUntilRelease()
+        {
+            if (!_swallowUntilRelease) return;
+            _swallowUntilRelease = false;
+            _swallowReleaseStartTime = float.NegativeInfinity;
+            _swallowReleaseMaxTime = float.NegativeInfinity;
+            _swallowReleaseStartFrame = int.MinValue;
+            Invalidate();
+        }
+
+        /// <summary>
+        /// Limpa apenas estados transitórios de swallow/arrasto (preserva modais ativos da cena).
+        /// </summary>
+        public void ResetTransientSwallow()
+        {
+            _swallowUntilTime = float.NegativeInfinity;
+            _swallowUntilFrame = int.MinValue;
+            _keySwallowUntilTime = float.NegativeInfinity;
+            _keySwallowUntilFrame = int.MinValue;
+            _swallowUntilRelease = false;
+            _swallowReleaseStartTime = float.NegativeInfinity;
+            _swallowReleaseMaxTime = float.NegativeInfinity;
+            _swallowReleaseStartFrame = int.MinValue;
+            _pressOwnedByUi = false;
+            _sawPress = false;
+            Invalidate();
+        }
+
+        public bool IsSwallowing(int frame, float now)
+        {
+            ExpireStaleSwallowUntilRelease(frame, now);
+            return _swallowUntilRelease || now < _swallowUntilTime || frame <= _swallowUntilFrame;
+        }
 
         /// <summary>
         /// Espaço, skills e poção: bloqueados com modal aberto ou só depois de um clique na UI
@@ -138,10 +198,11 @@ namespace PlanetDiscover.Presentation.Input
         {
             if (frame == _evalFrame) return _evalBlocked;
 
+            ExpireStaleSwallowUntilRelease(frame, now);
             bool down = pressedThisFrame || held;
             if (_swallowUntilRelease && !down)
             {
-                _swallowUntilRelease = false;
+                ClearSwallowUntilRelease();
                 _swallowUntilFrame = Mathf.Max(_swallowUntilFrame, frame + 1); // soltou: +1 frame
             }
             bool swallowing = IsSwallowing(frame, now);
@@ -174,14 +235,7 @@ namespace PlanetDiscover.Presentation.Input
         {
             _owners.Clear();
             _softOwners.Clear();
-            _swallowUntilTime = float.NegativeInfinity;
-            _swallowUntilFrame = int.MinValue;
-            _keySwallowUntilTime = float.NegativeInfinity;
-            _keySwallowUntilFrame = int.MinValue;
-            _swallowUntilRelease = false;
-            _pressOwnedByUi = false;
-            _sawPress = false;
-            Invalidate();
+            ResetTransientSwallow();
         }
     }
 
@@ -223,6 +277,13 @@ namespace PlanetDiscover.Presentation.Input
         /// <summary>Engole o clique atual e as teclas de jogo (botão da UI acabou de ser usado).</summary>
         public static void SwallowPointer(float seconds = UIInputGateState.DefaultSwallowSeconds) =>
             State.RequestSwallow(Frame, Now, IsPointerHeld(), seconds, swallowKeys: true);
+
+        /// <summary>Limpa apenas estados transitórios de swallow/arrasto (nunca fecha modais ativos da cena).</summary>
+        public static void ResetTransientSwallow()
+        {
+            State.ResetTransientSwallow();
+            _overUiFrame = int.MinValue;
+        }
 
         // ===== Registro de UI Toolkit =====
         /// <summary>Raiz de um UIDocument: elementos visíveis e "clicáveis" dentro dela contam como UI.</summary>
@@ -341,7 +402,10 @@ namespace PlanetDiscover.Presentation.Input
             get
             {
                 if (!TryGetPointer(out Vector2 p, out bool pressed, out bool held))
+                {
+                    State.ClearSwallowUntilRelease();
                     return State.IsModalOpen || State.IsSoftMenuOpen || State.IsSwallowing(Frame, Now);
+                }
                 bool overUi = IsPointerOverUi(p);
                 return State.IsWorldPointerBlocked(Frame, Now, pressed, held, overUi);
             }
@@ -375,7 +439,25 @@ namespace PlanetDiscover.Presentation.Input
 
         // Play Mode sem domain reload: começa limpo (nenhum modal "preso" da sessão anterior).
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetOnPlay() => ResetForTests();
+        private static void ResetOnPlay()
+        {
+            ResetForTests();
+            SceneManager.sceneUnloaded -= OnSceneUnloaded;
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
+            Application.focusChanged -= OnApplicationFocusChanged;
+            Application.focusChanged += OnApplicationFocusChanged;
+        }
+
+        private static void OnSceneUnloaded(Scene _)
+        {
+            ResetTransientSwallow();
+        }
+
+        private static void OnApplicationFocusChanged(bool hasFocus)
+        {
+            if (!hasFocus)
+                ResetTransientSwallow();
+        }
 
         public static void ResetForTests()
         {

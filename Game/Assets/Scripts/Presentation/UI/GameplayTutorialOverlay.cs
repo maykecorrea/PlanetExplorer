@@ -150,6 +150,9 @@ namespace PlanetDiscover.Presentation.UI
         {
             HudSafeArea.Changed -= Relayout;
             TutorialKeyLabels.Changed -= OnKeyLabelsChanged;
+            if (Flow != null && Flow.IsAwaitingSkipConfirm)
+                Flow.CancelSkip();
+            _spotlight?.ClearFocus();
             GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
         }
 
@@ -249,7 +252,9 @@ namespace PlanetDiscover.Presentation.UI
                 Notify(GameplayTutorialAction.Skill);
 
             var kb = Keyboard.current;
-            bool quickPotionExtra = kb != null && (kb.gKey.wasPressedThisFrame || kb.vKey.wasPressedThisFrame || kb.f4Key.wasPressedThisFrame);
+            bool kbAllowed = !PlanetDiscover.Presentation.Input.GameInputBindings.IsListening
+                && !PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused();
+            bool quickPotionExtra = kbAllowed && kb != null && (kb.gKey.wasPressedThisFrame || kb.vKey.wasPressedThisFrame || kb.f4Key.wasPressedThisFrame);
             if (DesktopInputRouter.WasUsePotionPressed() || DesktopInputRouter.WasUseManaPotionPressed() || quickPotionExtra)
                 Notify(GameplayTutorialAction.Potion);
 

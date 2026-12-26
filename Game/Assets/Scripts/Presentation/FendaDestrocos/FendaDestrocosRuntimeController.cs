@@ -184,11 +184,22 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 targetSession.SaveFendaDestrocosProgress(_progress.ToSaveString());
         }
 
+        private static readonly float[] MoveSlideAnglesDeg = { 30f, -30f, 55f, -55f, 75f, -75f };
+        private readonly Transform[] _heroIgnoreScratch = new Transform[1];
+
+        private void OnDisable()
+        {
+            _narrativeModalOpen = false;
+            UIInputBlocker.SetModalOpen("fenda_destrocos_modal", false);
+        }
+
         private void OnDestroy()
         {
             _smartOccluderFader.RestoreAll();
             _combatService?.Dispose();
             CleanupUnifiedFendaHudSubscriptions();
+            _narrativeModalOpen = false;
+            UIInputBlocker.SetModalOpen("fenda_destrocos_modal", false);
             if (_usedDropInBgm && GameAudioManager.Instance != null)
                 GameAudioManager.Instance.SetAutoEnvironmentMode();
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
@@ -383,7 +394,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             if (mouse == null) return;
             var kb = Keyboard.current;
             bool ctrl = kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed);
-            if (mouse.rightButton.isPressed || (ctrl && (_orbitDragging || !UIInputBlocker.IsPointerOverUi())))
+            if (mouse.rightButton.isPressed || (ctrl && (_orbitDragging || !UIInputBlocker.IsWorldPointerBlocked)))
             {
                 Vector2 pos = mouse.position.ReadValue();
                 if (_orbitDragging)
@@ -397,26 +408,50 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             }
             else _orbitDragging = false;
 
-            float scroll = mouse.scroll.ReadValue().y;
-            if (Mathf.Abs(scroll) > 0.01f)
-                OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.012f, 5.5f, 20f);
+            if (!KharDunHudMinimap.PointerCapturesScroll && !UIInputBlocker.IsWorldPointerBlocked)
+            {
+                float scroll = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(scroll) > 0.01f)
+                    OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.012f, 5.5f, 20f);
+            }
+        }
+
+        private bool IsFendaAirlockBlocked(Vector3 cur, float candX, float candZ)
+        {
+            bool airlockSealed = !_progress.CruiserAirlockOpened || HasAliveDilemmaWaveEnemies();
+            if (!airlockSealed) return false;
+            float curDistArena = Vector2.Distance(new Vector2(cur.x, cur.z), new Vector2(FendaDestrocosWorldData.ArenaCenterX, FendaDestrocosWorldData.ArenaCenterZ));
+            float nextDistArena = Vector2.Distance(new Vector2(candX, candZ), new Vector2(FendaDestrocosWorldData.ArenaCenterX, FendaDestrocosWorldData.ArenaCenterZ));
+            return nextDistArena < FendaDestrocosWorldData.ArenaRadius + 24f && curDistArena >= FendaDestrocosWorldData.ArenaRadius + 22f;
+        }
+
+        private bool TryStepFendaCandidate(Vector3 cur, float candX, float candZ, out float nextY)
+        {
+            if (IsFendaAirlockBlocked(cur, candX, candZ)) { nextY = _floorY; return false; }
+            nextY = FendaDestrocosWorldData.SampleWalkableFloorY(candX, candZ, out bool ok);
+            if (!ok || Mathf.Abs(nextY - _floorY) > 2.8f) return false;
+            _heroIgnoreScratch[0] = _heroActor;
+            float sweepY = Mathf.Abs(nextY - _floorY) <= 0.75f ? nextY : _floorY;
+            if (CharacterCollisionSweep.IsMoveBlockedBySolid(
+                    new Vector3(cur.x, _floorY, cur.z),
+                    new Vector3(candX, nextY, candZ),
+                    sweepY,
+                    CharacterCollisionSweep.DefaultRadius,
+                    CharacterCollisionSweep.DefaultHeight,
+                    0.75f,
+                    _heroIgnoreScratch))
+                return false;
+            return true;
         }
 
         private void TickHeroLocomotionAndGroundClick(float dt)
         {
-            var kb = Keyboard.current;
-            Vector2 move = Vector2.zero;
-            if (kb != null)
-            {
-                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
-                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
-                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
-                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
-            }
-            bool sprint = DesktopInputRouter.IsSprintHeld();
+            bool keysBlocked = UIInputBlocker.AreGameplayKeysBlocked;
+            Vector2 move = keysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
+            bool sprint = !keysBlocked && DesktopInputRouter.IsSprintHeld();
 
             var mouse = Mouse.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsPointerOverUi())
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsWorldPointerBlocked)
                 HandleWorldLeftClick(mouse.position.ReadValue());
 
             Vector3 wishDir = Vector3.zero;
@@ -437,24 +472,49 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             float habitatSpeedMult = _habitatDirector != null ? _habitatDirector.CurrentMoveSpeedMultiplier : 1f;
             float speed = HeroMoveSpeed * (sprint ? TerraNovaLocomotionRules.UnifiedHeroSprintMultiplier : 1.0f) * castMult * habitatSpeedMult;
             Vector3 cur = _heroActor.position;
+            FendaDestrocosWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curOk);
+            if (!curOk)
+            {
+                _heroIgnoreScratch[0] = _heroActor;
+                if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
+                        cur,
+                        (Vector3 p, out float gy) =>
+                        {
+                            if (IsFendaAirlockBlocked(cur, p.x, p.z)) { gy = _floorY; return false; }
+                            gy = FendaDestrocosWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok);
+                            return ok && !CharacterCollisionSweep.IsBlockedAt(p, gy, CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight, 0.75f, _heroIgnoreScratch);
+                        },
+                        out Vector3 snapped, out float snappedY, 16f))
+                {
+                    cur.x = snapped.x; cur.z = snapped.z; _floorY = snappedY;
+                }
+            }
             if (wishDir.sqrMagnitude > 0.001f)
             {
-                Vector3 next = SlideBodyStep(_heroActor, cur, cur + wishDir * (speed * dt), PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
-                bool airlockSealed = !_progress.CruiserAirlockOpened || HasAliveDilemmaWaveEnemies();
-                float curDistArena = Vector2.Distance(new Vector2(cur.x, cur.z), new Vector2(FendaDestrocosWorldData.ArenaCenterX, FendaDestrocosWorldData.ArenaCenterZ));
-                float nextDistArena = Vector2.Distance(new Vector2(next.x, next.z), new Vector2(FendaDestrocosWorldData.ArenaCenterX, FendaDestrocosWorldData.ArenaCenterZ));
-                bool airlockBlocked = airlockSealed && nextDistArena < FendaDestrocosWorldData.ArenaRadius + 24f && curDistArena >= FendaDestrocosWorldData.ArenaRadius + 22f;
-                float nextY = FendaDestrocosWorldData.SampleWalkableFloorY(next.x, next.z, out bool nextOk);
-                if (!airlockBlocked && nextOk && Mathf.Abs(nextY - _floorY) <= 2.8f)
-                {
-                    cur.x = next.x; cur.z = next.z; _floorY = nextY;
-                }
+                float stepLen = speed * dt;
+                Vector3 desired = cur + wishDir * stepLen;
+                Vector3 next = SlideBodyStep(_heroActor, cur, desired, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
+                float dx = next.x - cur.x;
+                float dz = next.z - cur.z;
+                if (TryStepFendaCandidate(cur, cur.x + dx, cur.z + dz, out float nextY))
+                { cur.x += dx; cur.z += dz; _floorY = nextY; }
+                else if (Mathf.Abs(dx) > 1e-4f && TryStepFendaCandidate(cur, cur.x + dx, cur.z, out float yX))
+                { cur.x += dx; _floorY = yX; }
+                else if (Mathf.Abs(dz) > 1e-4f && TryStepFendaCandidate(cur, cur.x, cur.z + dz, out float yZ))
+                { cur.z += dz; _floorY = yZ; }
                 else
                 {
-                    float yX = FendaDestrocosWorldData.SampleWalkableFloorY(next.x, cur.z, out bool okX);
-                    if (!airlockBlocked && okX && Mathf.Abs(yX - _floorY) <= 2.8f) { cur.x = next.x; _floorY = yX; }
-                    float yZ = FendaDestrocosWorldData.SampleWalkableFloorY(cur.x, next.z, out bool okZ);
-                    if (!airlockBlocked && okZ && Mathf.Abs(yZ - _floorY) <= 2.8f) { cur.z = next.z; _floorY = yZ; }
+                    for (int a = 0; a < MoveSlideAnglesDeg.Length; a++)
+                    {
+                        float rad = MoveSlideAnglesDeg[a] * Mathf.Deg2Rad;
+                        float cos = Mathf.Cos(rad);
+                        float sin = Mathf.Sin(rad);
+                        float scale = Mathf.Max(0.45f, cos) * stepLen;
+                        float rx = cur.x + (wishDir.x * cos - wishDir.z * sin) * scale;
+                        float rz = cur.z + (wishDir.x * sin + wishDir.z * cos) * scale;
+                        if (TryStepFendaCandidate(cur, rx, rz, out float ry))
+                        { cur.x = rx; cur.z = rz; _floorY = ry; break; }
+                    }
                 }
 
                 _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(wishDir, Vector3.up), 1f - Mathf.Exp(-12f * dt));
@@ -464,7 +524,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 
             bool lowGrav = _habitatDirector?.CurrentHabitat != null
                         && _habitatDirector.CurrentHabitat.EnvironmentEffect == HabitatEnvironmentEffect.ZeroGLowGravity;
-            if (_grounded && kb != null && (kb.qKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame))
+            if (_grounded && !keysBlocked && DesktopInputRouter.WasJumpPressed())
             {
                 _jumpVelY = lowGrav ? 7.6f : 6.8f; _grounded = false;
             }

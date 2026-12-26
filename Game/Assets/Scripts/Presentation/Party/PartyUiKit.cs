@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation.Party
@@ -318,22 +319,48 @@ namespace PlanetDiscover.Presentation.Party
     public static class PartyUiInputGate
     {
         private static readonly HashSet<string> Owners = new HashSet<string>();
+        private static bool _sceneHooked;
+
         public static bool IsBlocking => Owners.Count > 0;
         /// <summary>Esse dono (ex.: "dialogue", "join-modal") está segurando o input agora?</summary>
         public static bool Has(string owner) => !string.IsNullOrEmpty(owner) && Owners.Contains(owner);
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void InitOnPlay()
+        {
+            _sceneHooked = false;
+            ResetAll();
+            EnsureSceneHook();
+        }
+
+        private static void EnsureSceneHook()
+        {
+            if (_sceneHooked) return;
+            SceneManager.sceneUnloaded -= OnSceneUnloaded;
+            SceneManager.sceneUnloaded += OnSceneUnloaded;
+            _sceneHooked = true;
+        }
+
+        private static void OnSceneUnloaded(Scene _) => ResetAll();
+
         public static void Set(string owner, bool blocking)
         {
             if (string.IsNullOrEmpty(owner)) return;
+            if (blocking) EnsureSceneHook();
             bool changed = blocking ? Owners.Add(owner) : Owners.Remove(owner);
             if (changed) GameCursorTheme.SetUiPointerRequired("party-" + owner, blocking);
         }
 
-        public static void ResetForTests()
+        public static void ClearOwner(string owner) => Set(owner, false);
+
+        public static void ResetAll()
         {
+            if (Owners.Count == 0) return;
             foreach (var o in Owners) GameCursorTheme.SetUiPointerRequired("party-" + o, false);
             Owners.Clear();
         }
+
+        public static void ResetForTests() => ResetAll();
     }
 
     /// <summary>Atualiza o texto do keycap quando GameInputBindings muda (rebind de PartyAI).</summary>

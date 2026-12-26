@@ -835,17 +835,28 @@ namespace PlanetDiscover.Presentation
             float groundY,
             float dt)
         {
-            if (root == null) return currentFootOffsetY;
+            float safeCurrent = float.IsNaN(currentFootOffsetY) || float.IsInfinity(currentFootOffsetY) ? 0f : currentFootOffsetY;
+            if (root == null) return safeCurrent;
+            if (float.IsNaN(groundY) || float.IsInfinity(groundY)) return safeCurrent;
             if (anim != null && (anim.IsDead || anim.CurrentState == HeroMotionState.Jump || anim.CurrentState == HeroMotionState.RunningJump))
-                return currentFootOffsetY;
+                return safeCurrent;
 
-            if (!TryComputeCharacterFootMinY(root, out float soleMinY))
-                return currentFootOffsetY;
-
-            float desiredOffset = Mathf.Clamp(root.position.y - soleMinY, -1.85f, 2.25f);
-            float blend = dt > 0f ? Mathf.Clamp01(dt * 18f) : 1f;
-            float nextOffset = Mathf.Lerp(currentFootOffsetY, desiredOffset, blend);
             Vector3 p = root.position;
+            if (float.IsNaN(p.x) || float.IsNaN(p.y) || float.IsNaN(p.z)
+                || float.IsInfinity(p.x) || float.IsInfinity(p.y) || float.IsInfinity(p.z))
+                return safeCurrent;
+
+            if (!TryComputeCharacterFootMinY(root, out float soleMinY)
+                || float.IsNaN(soleMinY) || float.IsInfinity(soleMinY))
+                return safeCurrent;
+
+            float desiredOffset = Mathf.Clamp(p.y - soleMinY, -1.85f, 2.25f);
+            float safeDt = float.IsNaN(dt) || float.IsInfinity(dt) ? 0f : dt;
+            float blend = safeDt > 0f ? Mathf.Clamp01(safeDt * 18f) : 1f;
+            float nextOffset = Mathf.Lerp(safeCurrent, desiredOffset, blend);
+            if (float.IsNaN(nextOffset) || float.IsInfinity(nextOffset))
+                return safeCurrent;
+
             root.position = new Vector3(p.x, groundY + nextOffset, p.z);
             return nextOffset;
         }
@@ -1055,6 +1066,12 @@ namespace PlanetDiscover.Presentation
         /// Amostra a altura real do piso 3D abaixo de `worldPos` via `Physics.RaycastAll`, ignorando triggers
         /// e colliders pertencentes ao próprio herói/parceiro, com fallback seguro para a altura lógica da grade.
         /// </summary>
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        private static bool IsFiniteVec3(Vector3 v) => IsFinite(v.x) && IsFinite(v.y) && IsFinite(v.z);
+
+        private static readonly float[] SlideSidestepAnglesDeg = { 28f, -28f, 52f, -52f, 72f, -72f, 86f, -86f };
+
         public static float SampleGroundY(
             Vector3 worldPos,
             float fallbackY,
@@ -1063,18 +1080,30 @@ namespace PlanetDiscover.Presentation
             float maxStepUp = 2.2f,
             float currentY = float.NaN)
         {
+            float safeFallback = IsFinite(fallbackY)
+                ? fallbackY
+                : (IsFinite(currentY) ? currentY : (IsFinite(worldPos.y) ? worldPos.y : 0f));
+            if (!IsFinite(worldPos.x) || !IsFinite(worldPos.z))
+                return safeFallback;
+
+            float safeWorldY = IsFinite(worldPos.y) ? worldPos.y : safeFallback;
+            float safeMaxStep = IsFinite(maxStepUp) && maxStepUp > 0f ? maxStepUp : 2.2f;
+
             // Ao subir escadas/pontes reais acima do gridY plano, ancora a janela de passo na altura atual do ator
             // (currentY) para não rejeitar o 2º/3º degrau e teletransportá-lo para dentro da escada.
             // Se não houver superfície válida abaixo, o retorno continua sendo fallbackY (nunca flutua no ar).
-            float stepAnchorY = float.IsNaN(currentY) ? fallbackY : Mathf.Max(fallbackY, currentY);
-            float rayStartY = Mathf.Max(worldPos.y, stepAnchorY) + 3.5f;
-            float minAcceptable = Mathf.Min(fallbackY, stepAnchorY) - 1.6f;
-            float maxAcceptable = stepAnchorY + maxStepUp;
+            float stepAnchorY = !IsFinite(currentY) ? safeFallback : Mathf.Max(safeFallback, currentY);
+            float rayStartY = Mathf.Max(safeWorldY, stepAnchorY) + 3.5f;
+            float minAcceptable = Mathf.Min(safeFallback, stepAnchorY) - 1.6f;
+            float maxAcceptable = stepAnchorY + safeMaxStep;
             float rayLen = Mathf.Max(12f, rayStartY - minAcceptable + 1f);
+            if (!IsFinite(rayStartY) || !IsFinite(rayLen) || rayLen <= 0f)
+                return safeFallback;
+
             Vector3 origin = new Vector3(worldPos.x, rayStartY, worldPos.z);
             var hits = Physics.RaycastAll(origin, Vector3.down, rayLen, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             if (hits == null || hits.Length == 0)
-                return fallbackY;
+                return safeFallback;
 
             float bestY = float.NegativeInfinity;
             bool found = false;
@@ -1087,10 +1116,13 @@ namespace PlanetDiscover.Presentation
                 if (ignoreRootA != null && (tr == ignoreRootA || tr.IsChildOf(ignoreRootA))) continue;
                 if (ignoreRootB != null && (tr == ignoreRootB || tr.IsChildOf(ignoreRootB))) continue;
 
-                // Ignora paredes verticais e prioriza superfícies pisáveis (normal apontando para cima)
-                if (hits[i].normal.y < 0.45f) continue;
-
+                float ny = hits[i].normal.y;
                 float hy = hits[i].point.y;
+                if (!IsFinite(ny) || !IsFinite(hy)) continue;
+
+                // Ignora paredes verticais e prioriza superfícies pisáveis (normal apontando para cima)
+                if (ny < 0.45f) continue;
+
                 if (hy < minAcceptable || hy > maxAcceptable) continue;
 
                 if (!found || hy > bestY)
@@ -1100,13 +1132,13 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            return found ? bestY : fallbackY;
+            return found ? bestY : safeFallback;
         }
 
         /// <summary>
-        /// Move com deslizamento independente nos eixos X e Z:
-        /// se o passo diagonal `(dx, dz)` tocar uma parede/penhasco, tenta `(dx, 0)` e `(0, dz)` separadamente
-        /// para o personagem deslizar suavemente sem nunca travar!
+        /// Move com deslizamento independente nos eixos X e Z e fallback angular suave (±28°, ±52°, ±72°, ±86°
+        /// escalado por cos(ângulo)): se o passo diagonal `(dx, dz)` tocar uma parede/quina/cerca diagonal,
+        /// tenta `(dx, 0)`, `(0, dz)` e depois desvios angulares sem travar nem inflar a velocidade.
         /// </summary>
         public static bool TryMoveWithSlide(
             Vector3 currentPos,
@@ -1116,7 +1148,10 @@ namespace PlanetDiscover.Presentation
             out float gridGroundY)
         {
             nextPos = currentPos;
-            gridGroundY = currentPos.y;
+            gridGroundY = IsFinite(currentPos.y) ? currentPos.y : 0f;
+
+            if (!IsFiniteVec3(currentPos) || !IsFiniteVec3(desiredDelta))
+                return false;
 
             if (isWalkable == null)
             {
@@ -1127,21 +1162,21 @@ namespace PlanetDiscover.Presentation
 
             // 1. Passo completo (dx, dz)
             Vector3 full = currentPos + desiredDelta;
-            if (isWalkable(full, out float yFull))
+            if (isWalkable(full, out float yFull) && IsFinite(yFull))
             {
                 nextPos = full;
                 gridGroundY = yFull;
                 return true;
             }
 
-            // 2. Slide apenas no eixo X
+            // 2. Slide apenas no eixo dominante e depois no secundário
             bool tryX = Mathf.Abs(desiredDelta.x) > 0.0001f;
             bool tryZ = Mathf.Abs(desiredDelta.z) > 0.0001f;
 
             if (tryX && (!tryZ || Mathf.Abs(desiredDelta.x) >= Mathf.Abs(desiredDelta.z)))
             {
                 Vector3 slideX = currentPos + new Vector3(desiredDelta.x, 0f, 0f);
-                if (isWalkable(slideX, out float yX))
+                if (isWalkable(slideX, out float yX) && IsFinite(yX))
                 {
                     nextPos = slideX;
                     gridGroundY = yX;
@@ -1152,7 +1187,7 @@ namespace PlanetDiscover.Presentation
             if (tryZ)
             {
                 Vector3 slideZ = currentPos + new Vector3(0f, 0f, desiredDelta.z);
-                if (isWalkable(slideZ, out float yZ))
+                if (isWalkable(slideZ, out float yZ) && IsFinite(yZ))
                 {
                     nextPos = slideZ;
                     gridGroundY = yZ;
@@ -1163,11 +1198,32 @@ namespace PlanetDiscover.Presentation
             if (tryX)
             {
                 Vector3 slideX = currentPos + new Vector3(desiredDelta.x, 0f, 0f);
-                if (isWalkable(slideX, out float yX))
+                if (isWalkable(slideX, out float yX) && IsFinite(yX))
                 {
                     nextPos = slideX;
                     gridGroundY = yX;
                     return true;
+                }
+            }
+
+            // 3. Desvio angular suave para cercas/rochas/quinas diagonais (±28°, ±52°, ±72°, ±86°, escala cos(ângulo)).
+            float flatLenSq = desiredDelta.x * desiredDelta.x + desiredDelta.z * desiredDelta.z;
+            if (flatLenSq > 1e-8f)
+            {
+                for (int i = 0; i < SlideSidestepAnglesDeg.Length; i++)
+                {
+                    float rad = SlideSidestepAnglesDeg[i] * Mathf.Deg2Rad;
+                    float cosA = Mathf.Cos(rad);
+                    float sinA = Mathf.Sin(rad);
+                    float rx = (desiredDelta.x * cosA - desiredDelta.z * sinA) * cosA;
+                    float rz = (desiredDelta.x * sinA + desiredDelta.z * cosA) * cosA;
+                    Vector3 sidestep = currentPos + new Vector3(rx, desiredDelta.y, rz);
+                    if (isWalkable(sidestep, out float ySide) && IsFinite(ySide))
+                    {
+                        nextPos = sidestep;
+                        gridGroundY = ySide;
+                        return true;
+                    }
                 }
             }
 
@@ -1176,6 +1232,7 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Busca em anéis concêntricos o ponto andável mais próximo caso um spawn/retorno caia numa borda bloqueada.
+        /// Suporta raios amplos (ex.: 24 m) ajustando passo/amostras além de 9,6 m para manter custo baixo.
         /// </summary>
         public static bool SnapToNearestWalkable(
             Vector3 pos,
@@ -1185,30 +1242,36 @@ namespace PlanetDiscover.Presentation
             float maxSearchRadius = 9.6f)
         {
             snappedPos = pos;
-            gridGroundY = pos.y;
+            gridGroundY = IsFinite(pos.y) ? pos.y : 0f;
+            if (!IsFinite(pos.x) || !IsFinite(pos.z)) return false;
             if (isWalkable == null) return true;
 
-            if (isWalkable(pos, out gridGroundY))
+            if (isWalkable(pos, out float startY) && IsFinite(startY))
             {
-                snappedPos = new Vector3(pos.x, gridGroundY, pos.z);
+                snappedPos = new Vector3(pos.x, startY, pos.z);
+                gridGroundY = startY;
                 return true;
             }
 
-            const float radiusStep = 0.8f;
-            const int angleSteps = 16;
-            for (float r = radiusStep; r <= maxSearchRadius; r += radiusStep)
+            if (!IsFinite(maxSearchRadius) || maxSearchRadius <= 0f)
+                return false;
+
+            float r = 0.8f;
+            while (r <= maxSearchRadius + 0.001f)
             {
+                int angleSteps = r <= 10f ? 16 : 24;
                 for (int a = 0; a < angleSteps; a++)
                 {
                     float rad = (a / (float)angleSteps) * Mathf.PI * 2f;
-                    Vector3 candidate = new Vector3(pos.x + Mathf.Cos(rad) * r, pos.y, pos.z + Mathf.Sin(rad) * r);
-                    if (isWalkable(candidate, out float gy))
+                    Vector3 candidate = new Vector3(pos.x + Mathf.Cos(rad) * r, gridGroundY, pos.z + Mathf.Sin(rad) * r);
+                    if (isWalkable(candidate, out float gy) && IsFinite(gy))
                     {
                         snappedPos = new Vector3(candidate.x, gy, candidate.z);
                         gridGroundY = gy;
                         return true;
                     }
                 }
+                r += r < 10f ? 0.8f : 1.2f;
             }
 
             return false;

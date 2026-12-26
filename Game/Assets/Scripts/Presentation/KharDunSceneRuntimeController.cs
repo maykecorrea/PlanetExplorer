@@ -3213,6 +3213,9 @@ namespace PlanetDiscover.Presentation
         /// <summary>Liga a inicialização fatiada no Start (padrão). Desligado = caminho síncrono antigo.</summary>
         public static bool SliceInitUnderLoading = true;
         private float _nextActorVisibilityAuditTime;
+        private float _timedActionCommitElapsed;
+        private float _nextUnstickWarnTime;
+        private float _nextStatusMultWarnTime;
 
         private void Update()
         {
@@ -3305,6 +3308,10 @@ namespace PlanetDiscover.Presentation
             }
 
             float dt = Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
+            if (float.IsNaN(HeroInputLockSeconds) || float.IsInfinity(HeroInputLockSeconds))
+                HeroInputLockSeconds = 0f;
+            else if (HeroInputLockSeconds > 8f && !cutsceneOrSlowMo)
+                HeroInputLockSeconds = 8f;
             if (HeroInputLockSeconds > 0f) HeroInputLockSeconds = Mathf.Max(0f, HeroInputLockSeconds - dt);
             if (!UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.WasSwitchPartyLeaderPressed())
             {
@@ -3481,10 +3488,15 @@ namespace PlanetDiscover.Presentation
             // continua guardado); na recuperação, andar cancela o resto do golpe (Diablo IV).
             bool actionHold = false;
             var ha = HeroAnimator;
+            if (ha != null && ha.IsTimedActionActive && ha.IsActionCommitted)
+                _timedActionCommitElapsed += Mathf.Max(0f, dt);
+            else
+                _timedActionCommitElapsed = 0f;
+
             if (ha != null && ha.IsTimedActionActive && move.sqrMagnitude > 0.001f)
             {
-                if (ha.IsActionCommitted) { move = Vector2.zero; isSprinting = false; actionHold = true; }
-                else ha.CancelTimedAction(blendToIdle: false);
+                if (ha.IsActionCommitted && _timedActionCommitElapsed < 4.0f) { move = Vector2.zero; isSprinting = false; actionHold = true; }
+                else if (!ha.IsActionCommitted) ha.CancelTimedAction(blendToIdle: false);
             }
             bool clickMoving = IsClickMoving;
             bool movedStep = ApplyMovementStep(move, dt, isSprinting);
@@ -3498,21 +3510,73 @@ namespace PlanetDiscover.Presentation
             ApplyCameraTransform(immediate: false);
         }
 
+        private float ResolveSafeHeroStatusMoveMultiplier()
+        {
+            float m = HeroStatusMoveMultiplier;
+            if (float.IsNaN(m) || float.IsInfinity(m))
+            {
+                HeroStatusMoveMultiplier = 1f;
+                return 1f;
+            }
+            if (m < 0f)
+            {
+                m = 0f;
+                HeroStatusMoveMultiplier = 0f;
+            }
+            if (m <= 0.01f)
+            {
+                bool heldByCombat = _worldCombat != null && (_worldCombat.IsHeroCastingActive || _worldCombat.IsHeroRooted);
+                var heroUnit = Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null;
+                bool heldByStatus = heroUnit != null && heroUnit.Statuses != null && heroUnit.Statuses.Count > 0
+                    && MapStatusRules.MoveSpeedMultiplier(heroUnit.Statuses) <= 0.01f;
+                if (!heldByCombat && !heldByStatus)
+                {
+                    HeroStatusMoveMultiplier = 1f;
+                    if (Application.isPlaying && Time.unscaledTime >= _nextStatusMultWarnTime)
+                    {
+                        _nextStatusMultWarnTime = Time.unscaledTime + 3f;
+                        Debug.LogWarning("[KharDunMove] HeroStatusMoveMultiplier preso em <= 0.01 sem cast/root/status ativo; restaurado para 1.0.");
+                    }
+                    return 1f;
+                }
+            }
+            return m;
+        }
+
         private bool ApplyMovementStep(Vector2 move, float dt, bool isSprinting)
         {
             bool moved = false;
             Vector3 actualVelocity = Vector3.zero;
 
+            if (!IsFiniteWorldXZ(CameraFocusPoint) || float.IsNaN(CameraFocusPoint.y) || float.IsInfinity(CameraFocusPoint.y)
+                || float.IsNaN(_currentHeroGroundY) || float.IsInfinity(_currentHeroGroundY))
+            {
+                Vector3 safeSpawn = ResolveDefaultSpawnPoint();
+                _currentHeroGroundY = float.IsNaN(safeSpawn.y) || float.IsInfinity(safeSpawn.y) ? 0f : safeSpawn.y;
+                CameraFocusPoint = new Vector3(safeSpawn.x, _currentHeroGroundY, safeSpawn.z);
+                if (_heroActor != null)
+                    _heroActor.position = new Vector3(safeSpawn.x, _currentHeroGroundY + _heroJumpOffsetY + _heroFootOffsetY, safeSpawn.z);
+            }
+
             // Recuperação automática caso a posição atual esteja fora da malha andável
             if (!IsWorldPointStandable(CameraFocusPoint, out _))
             {
-                if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(CameraFocusPoint, IsWorldPointStandable, out Vector3 snapped, out float snapGridY))
+                bool recovered =
+                    HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(CameraFocusPoint, IsWorldPointStandable, out Vector3 snapped, out float snapGridY, 9.6f)
+                    || HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(CameraFocusPoint, IsWorldPointStandable, out snapped, out snapGridY, 24.0f)
+                    || HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(CameraFocusPoint, IsWorldPointWalkable, out snapped, out snapGridY, 24.0f);
+                if (recovered)
                 {
                     float snapRealY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(snapped, snapGridY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters, _currentHeroGroundY);
                     _currentHeroGroundY = snapRealY;
                     CameraFocusPoint = new Vector3(snapped.x, snapRealY, snapped.z);
                     if (_heroActor != null)
-                        _heroActor.position = new Vector3(snapped.x, snapRealY + _heroFootOffsetY, snapped.z);
+                        _heroActor.position = new Vector3(snapped.x, snapRealY + _heroJumpOffsetY + _heroFootOffsetY, snapped.z);
+                }
+                else if (Application.isPlaying && Time.unscaledTime >= _nextUnstickWarnTime)
+                {
+                    _nextUnstickWarnTime = Time.unscaledTime + 3f;
+                    Debug.LogWarning($"[KharDunMove] Falha ao encontrar ponto andável próximo a ({CameraFocusPoint.x:0.0}, {CameraFocusPoint.z:0.0}) num raio de 24 m.");
                 }
             }
 
@@ -3525,11 +3589,39 @@ namespace PlanetDiscover.Presentation
                 // Speed · Fluxo de Movimento (+1%/pt): escala a velocidade real; a animação recebe a velocidade
                 // medida (actualVelocity) e casa a passada do clip com ela — sem patinar (ver EffectiveHeroMoveSpeed).
                 float spd = isSprinting ? EffectiveHeroMoveSpeed * 1.38f : EffectiveHeroMoveSpeed;
-                spd *= HeroStatusMoveMultiplier; // Slow 0,5x / congelado 0x (KharDunWorldCombatController.TickMapStatuses)
-                Vector3 delta = dir * (spd * dt);
-                delta = SlideHeroDeltaAroundSolidBodies(CameraFocusPoint, delta);
+                spd *= ResolveSafeHeroStatusMoveMultiplier(); // Slow 0,5x / congelado 0x (com guarda contra valor preso)
+                Vector3 rawDelta = dir * (spd * dt);
+                Vector3 bodySlidDelta = SlideHeroDeltaAroundSolidBodies(CameraFocusPoint, rawDelta);
 
-                if (HeroRuntimeSpawnAndLocomotion.TryMoveWithSlide(CameraFocusPoint, delta, IsWorldPointWalkableForMove, out Vector3 nextPos, out float gridY))
+                bool stepAccepted = HeroRuntimeSpawnAndLocomotion.TryMoveWithSlide(
+                    CameraFocusPoint, bodySlidDelta, IsWorldPointWalkableForMove, out Vector3 nextPos, out float gridY);
+
+                // Se o desvio tangencial em torno de um corpo empurrou para outro corpo/prop, tenta o delta original
+                // (ainda validando corpos sólidos e obstáculos dentro de IsWorldPointWalkableForMove).
+                if (!stepAccepted && (bodySlidDelta - rawDelta).sqrMagnitude > 1e-8f)
+                {
+                    stepAccepted = HeroRuntimeSpawnAndLocomotion.TryMoveWithSlide(
+                        CameraFocusPoint, rawDelta, IsWorldPointWalkableForMove, out nextPos, out gridY);
+                }
+
+                // Se ainda bloqueado mas já sobrepondo prop sólido, testa saída radial validada (sem atravessar penhasco/barreira).
+                if (!stepAccepted && spd * dt > 1e-6f)
+                {
+                    float escapeGroundY = IsWorldPointWalkable(CameraFocusPoint, out float egY)
+                        ? ResolveObstacleSweepGroundY(CameraFocusPoint, egY, _currentHeroGroundY)
+                        : _currentHeroGroundY;
+                    if (CharacterCollisionSweep.TryGetOverlapEscapeDirectionXZ(
+                            CameraFocusPoint, escapeGroundY, out Vector3 escapeDir,
+                            CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                            ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor))
+                    {
+                        float escapeLen = Mathf.Max(spd * dt, 0.08f);
+                        stepAccepted = HeroRuntimeSpawnAndLocomotion.TryMoveWithSlide(
+                            CameraFocusPoint, escapeDir * escapeLen, IsWorldPointWalkableForMove, out nextPos, out gridY);
+                    }
+                }
+
+                if (stepAccepted)
                 {
                     float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(nextPos, gridY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters, _currentHeroGroundY);
                     Vector3 prevFlat = new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z);
@@ -3756,9 +3848,32 @@ namespace PlanetDiscover.Presentation
             if (d.sqrMagnitude > 0.0001f) _heroActor.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
         }
 
+        private float ResolveObstacleSweepGroundY(Vector3 fromPos, float toGridY, float currentGroundY)
+        {
+            bool hasCurrent = !float.IsNaN(currentGroundY) && !float.IsInfinity(currentGroundY);
+            bool hasTo = !float.IsNaN(toGridY) && !float.IsInfinity(toGridY);
+            if (!hasTo) return hasCurrent ? currentGroundY : 0f;
+            if (!hasCurrent) return toGridY;
+
+            // Se a própria grade desce (rampa/degrau descendente), abaixa a cápsula na mesma proporção
+            // sem derrubar o ator que estiver numa escada/ponte 3D elevada acima de um grid plano.
+            if (IsWorldPointWalkable(fromPos, out float fromGridY) && toGridY < fromGridY - 0.02f)
+            {
+                float drop = fromGridY - toGridY;
+                if (drop <= ExplorationMaxStepUpMeters + 0.05f)
+                    return Mathf.Max(toGridY, currentGroundY - drop);
+            }
+
+            return Mathf.Max(toGridY, currentGroundY);
+        }
+
         private bool HasBlockingObstacleAt(Vector3 worldPos, float gridGroundY)
         {
-            float groundY = Mathf.Max(gridGroundY, _currentHeroGroundY);
+            float dx = worldPos.x - CameraFocusPoint.x;
+            float dz = worldPos.z - CameraFocusPoint.z;
+            float groundY = (dx * dx + dz * dz) <= 4.0f
+                ? ResolveObstacleSweepGroundY(CameraFocusPoint, gridGroundY, _currentHeroGroundY)
+                : gridGroundY;
             // Cápsula do corpo (não um raio no centro do pé): o herói não entra no meio de uma coluna
             // só porque o eixo XZ não acertou a malha.
             return CharacterCollisionSweep.IsBlockedAt(
@@ -3769,7 +3884,7 @@ namespace PlanetDiscover.Presentation
 
         private bool IsMoveBlockedByObstacle(Vector3 fromPos, Vector3 toPos, float gridGroundY)
         {
-            float groundY = Mathf.Max(gridGroundY, _currentHeroGroundY);
+            float groundY = ResolveObstacleSweepGroundY(fromPos, gridGroundY, _currentHeroGroundY);
             return CharacterCollisionSweep.IsMoveBlockedBySolid(
                 fromPos, toPos, groundY,
                 CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,

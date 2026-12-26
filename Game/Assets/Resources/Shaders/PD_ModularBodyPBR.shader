@@ -247,16 +247,22 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                         normalTS = normalize(rnmT * dot(rnmT, rnmU) / max(rnmT.z, 1e-4h) - rnmU);
                     }
 
-                    // Córnea lisa para reflexos nítidos e sem wobble
-                    normalTS = normalize(lerp(normalTS, half3(0.0h, 0.0h, 1.0h), eyeF * 0.72h));
+                    // Córnea lisa para reflexos nítidos e sem wobble (estritamente dentro da abertura ocular real)
+                    half corneaMask = smoothstep(0.15h, 0.72h, eyeF);
+                    normalTS = normalize(lerp(normalTS, half3(0.0h, 0.0h, 1.0h), corneaMask * 0.72h));
+
+                    // Neutraliza smoothness alta obsoleta gravada em *_face_metallic_smoothness.png
+                    // nas pálpebras superiores desalinhadas (preserva ornamentos metálicos como bindi/máscara).
+                    half nonMetalFace = 1.0h - smoothstep(0.15h, 0.45h, finalMetallic);
+                    finalSmoothness = lerp(finalSmoothness, min(finalSmoothness, 0.48h), nonMetalFace);
 
                     // Smoothness calibrada por zona anatômica
-                    finalSmoothness = lerp(finalSmoothness, _EyeGlossBoost, eyeF);
+                    finalSmoothness = lerp(finalSmoothness, _EyeGlossBoost, corneaMask);
                     finalSmoothness = max(finalSmoothness, _LipSheenBoost * lipF);
-                    finalSmoothness = lerp(finalSmoothness, min(finalSmoothness, 0.24h), hairF);
+                    finalSmoothness = lerp(finalSmoothness, min(finalSmoothness, 0.24h), hairF * (1.0h - corneaMask));
 
                     // Evita AO sujando a esclera/íris
-                    finalOcclusion = lerp(finalOcclusion, 1.0h, eyeF * 0.85h);
+                    finalOcclusion = lerp(finalOcclusion, 1.0h, eyeF * 0.90h);
                 }
 
                 // Atenua micro-relevo de pele sob a malha da segunda pele tática
@@ -286,10 +292,12 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 half3 minHemiGI = lerp(half3(0.72h, 0.78h, 0.88h), half3(1.00h, 0.96h, 0.92h), upMask)
                                 * (_SkinAmbientFloor * lerp(0.45h, 1.0h, skinMask));
                 half3 sampledSH = SampleSH(normalWS);
+                half shLum = dot(max(sampledSH, half3(0.0h, 0.0h, 0.0h)), half3(0.2126h, 0.7152h, 0.0722h));
 
                 // Wrap difuso quente suave (subsurface scattering leve na pele exposta)
                 Light mainL = GetMainLight(shadowCoord);
                 half ndlRaw = dot(normalWS, mainL.direction);
+                half mainLightLum = dot(max(mainL.color, half3(0.0h, 0.0h, 0.0h)), half3(0.2126h, 0.7152h, 0.0722h));
                 half wrapBand = saturate((ndlRaw + 0.45h) / 1.45h) * (1.0h - saturate(ndlRaw));
                 half3 sssScatter = finalAlbedo * half3(1.00h, 0.62h, 0.46h) * mainL.color
                                  * (wrapBand * _SkinSubsurfaceWrap * skinMask * (0.45h + 0.55h * mainL.shadowAttenuation));
@@ -322,24 +330,47 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                         faceExtraEmission += hairTint * mainL.color * hairSpec;
                     }
 
-                    // Olhos vivos: catchlights gêmeos de estúdio + cáustica sutil no quadrante inferior da íris
-                    if (eyeF > 0.25h && _EyeCatchlightStrength > 0.001h)
+                    // Olhos vivos e legíveis sob sol lateral forte (ex.: Khar-Dûn):
+                    // Eleva suavemente o GI da esclera/íris e suaviza sombra dura de sobrancelha/nariz
+                    // sem fazer o olho brilhar no escuro.
+                    if (eyeF > 0.05h)
                     {
-                        half eyeW = smoothstep(0.25h, 0.65h, eyeF) * _EyeCatchlightStrength;
-                        half primaryCatch = pow(saturate(dot(normalWS, mainH)), 320.0h) * 1.35h;
+                        half sceneLightVis = saturate(shLum * 1.4h + mainLightLum * 0.45h);
+                        half eyeAmbBoost = eyeF * lerp(0.05h, 0.20h, sceneLightVis);
+                        minHemiGI += lerp(half3(0.84h, 0.89h, 0.97h), half3(1.00h, 0.97h, 0.94h), upMask) * eyeAmbBoost;
 
-                        half3 camRight = cross(half3(0.0h, 1.0h, 0.0h), viewDirWS);
-                        half crLenSq = dot(camRight, camRight);
-                        camRight = crLenSq > 1e-4h ? camRight * rsqrt(crLenSq) : half3(1.0h, 0.0h, 0.0h);
-                        half3 camUp = normalize(cross(viewDirWS, camRight));
-                        half3 fillDir = normalize(viewDirWS * 0.72h - camRight * 0.42h + camUp * 0.55h);
-                        half3 fillH = normalize(fillDir + viewDirWS);
-                        half secondaryCatch = pow(saturate(dot(normalWS, fillH)), 140.0h) * 0.58h;
+                        // Rebote orbital suave quando o globo ocular cai em sombra de sobrancelha/nariz
+                        half eyeNdl = saturate(ndlRaw);
+                        half eyeDirectLit = eyeNdl * mainL.shadowAttenuation;
+                        half eyeWrappedNdl = saturate((ndlRaw + 0.55h) / 1.55h);
+                        half eyeSoftShadow = lerp(0.48h, 1.0h, mainL.shadowAttenuation);
+                        half eyeMissingDiff = saturate(eyeWrappedNdl * eyeSoftShadow - eyeDirectLit);
+                        half3 eyeBounceTint = lerp(half3(1.00h, 0.93h, 0.88h), half3(1.00h, 1.00h, 1.00h), 0.55h);
+                        faceExtraEmission += finalAlbedo * mainL.color * eyeBounceTint * (eyeMissingDiff * 0.46h * eyeF);
 
-                        half irisCaustic = smoothstep(-0.55h, 0.15h, -dot(normalWS, camUp)) * smoothstep(0.0h, 0.72h, NdotV) * 0.16h;
-                        half3 catchCol = half3(1.00h, 0.98h, 0.95h) * (primaryCatch + secondaryCatch)
-                                       + (finalAlbedo * 1.35h + half3(0.04h, 0.03h, 0.02h)) * irisCaustic;
-                        faceExtraEmission += catchCol * eyeW;
+                        // Catchlights gêmeos restritos ao globo ocular verdadeiro (nunca na pálpebra)
+                        if (eyeF > 0.30h && _EyeCatchlightStrength > 0.001h)
+                        {
+                            half eyeW = smoothstep(0.30h, 0.78h, eyeF) * _EyeCatchlightStrength;
+                            half primaryCatch = pow(saturate(dot(normalWS, mainH)), 320.0h) * 1.35h
+                                              * lerp(0.50h, 1.0h, mainL.shadowAttenuation);
+                            half3 primaryCatchCol = min(mainL.color, half3(1.6h, 1.6h, 1.6h)) * primaryCatch;
+
+                            half3 camRight = cross(half3(0.0h, 1.0h, 0.0h), viewDirWS);
+                            half crLenSq = dot(camRight, camRight);
+                            camRight = crLenSq > 1e-4h ? camRight * rsqrt(crLenSq) : half3(1.0h, 0.0h, 0.0h);
+                            half3 camUp = normalize(cross(viewDirWS, camRight));
+                            half3 fillDir = normalize(viewDirWS * 0.72h - camRight * 0.42h + camUp * 0.55h);
+                            half3 fillH = normalize(fillDir + viewDirWS);
+                            half secondaryCatch = pow(saturate(dot(normalWS, fillH)), 150.0h) * 0.46h * sceneLightVis;
+                            half3 secCatchCol = half3(0.96h, 0.97h, 1.00h) * secondaryCatch;
+
+                            half irisCaustic = smoothstep(-0.55h, 0.15h, -dot(normalWS, camUp))
+                                             * smoothstep(0.0h, 0.72h, NdotV) * 0.14h * sceneLightVis;
+                            half3 catchCol = primaryCatchCol + secCatchCol
+                                           + (finalAlbedo * 1.35h + half3(0.04h, 0.03h, 0.02h)) * irisCaustic;
+                            faceExtraEmission += catchCol * eyeW;
+                        }
                     }
                 }
 

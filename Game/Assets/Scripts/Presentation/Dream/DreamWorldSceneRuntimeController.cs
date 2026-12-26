@@ -226,6 +226,20 @@ namespace PlanetDiscover.Presentation.Dream
             Debug.Log(string.Join("\n", World.Log));
         }
 
+        private readonly Transform[] _dreamActorIgnore = new Transform[2];
+
+        private Transform[] RefreshDreamActorIgnore()
+        {
+            _dreamActorIgnore[0] = _hero;
+            _dreamActorIgnore[1] = _partner;
+            return _dreamActorIgnore;
+        }
+
+        private void OnDisable()
+        {
+            ClearDreamInputGates();
+        }
+
         private void OnDestroy()
         {
             _dreamOccluderFader.RestoreAll();
@@ -1493,12 +1507,9 @@ namespace PlanetDiscover.Presentation.Dream
                 bool cliffAhead = _partnerGrounded && !inLift && _grounded
                                   && (!hasNextFloor || (pfeet.y - nextFloorY > CompanionMaxSafeDrop));
                 float candBaseY = hasNextFloor ? Mathf.Max(pfeet.y, nextFloorY) : pfeet.y;
-                bool blockedByCapsule = Physics.CheckCapsule(
-                    new Vector3(cand.x, candBaseY + 0.55f, cand.z),
-                    new Vector3(cand.x, candBaseY + 1.55f, cand.z),
-                    CompanionRadius * 0.85f,
-                    GroundMask,
-                    QueryTriggerInteraction.Ignore);
+                var dreamIgnore = RefreshDreamActorIgnore();
+                bool blockedByCapsule = CharacterCollisionSweep.IsMoveBlockedBySolid(
+                    pfeet, cand, candBaseY, CompanionRadius * 0.85f, 1.55f, CompanionMaxStepUp, dreamIgnore);
 
                 if (!stepTooHigh && !cliffAhead && !blockedByCapsule)
                 {
@@ -1508,22 +1519,19 @@ namespace PlanetDiscover.Presentation.Dream
                 else
                 {
                     // Tenta deslizar eixo por eixo (X ou Z) respeitando parede e borda de plataforma
-                    Vector3[] axes = { new Vector3(step.x, 0f, 0f), new Vector3(0f, 0f, step.z) };
                     bool moved = false;
-                    for (int a = 0; a < axes.Length; a++)
+                    for (int a = 0; a < 2; a++)
                     {
-                        if (axes[a].sqrMagnitude < 1e-6f) continue;
-                        Vector3 ac = pfeet + axes[a];
+                        float ax = a == 0 ? step.x : 0f;
+                        float az = a == 1 ? step.z : 0f;
+                        if (ax * ax + az * az < 1e-6f) continue;
+                        Vector3 ac = new Vector3(pfeet.x + ax, pfeet.y, pfeet.z + az);
                         bool ah = SampleWalkableFloor(new Vector3(ac.x, pfeet.y + CompanionMaxStepUp + 0.15f, ac.z), out float afy, 16f);
                         bool aHigh = ah && (afy - pfeet.y > CompanionMaxStepUp);
                         bool aCliff = _partnerGrounded && !inLift && _grounded && (!ah || pfeet.y - afy > CompanionMaxSafeDrop);
                         float aBaseY = ah ? Mathf.Max(pfeet.y, afy) : pfeet.y;
-                        bool aCap = Physics.CheckCapsule(
-                            new Vector3(ac.x, aBaseY + 0.55f, ac.z),
-                            new Vector3(ac.x, aBaseY + 1.55f, ac.z),
-                            CompanionRadius * 0.85f,
-                            GroundMask,
-                            QueryTriggerInteraction.Ignore);
+                        bool aCap = CharacterCollisionSweep.IsMoveBlockedBySolid(
+                            pfeet, ac, aBaseY, CompanionRadius * 0.85f, 1.55f, CompanionMaxStepUp, dreamIgnore);
                         if (!aHigh && !aCliff && !aCap)
                         {
                             pfeet.x = ac.x;
@@ -1603,12 +1611,8 @@ namespace PlanetDiscover.Presentation.Dream
                                 if (!ch || cfy - pfeet.y > CompanionMaxStepUp) return false;
                                 if (_partnerGrounded && !inLift && (pfeet.y - cfy > CompanionMaxSafeDrop)) return false;
                                 float cBase = Mathf.Max(pfeet.y, cfy);
-                                return !Physics.CheckCapsule(
-                                    new Vector3(cx, cBase + 0.55f, cz),
-                                    new Vector3(cx, cBase + 1.55f, cz),
-                                    CompanionRadius * 0.85f,
-                                    GroundMask,
-                                    QueryTriggerInteraction.Ignore);
+                                return !CharacterCollisionSweep.IsMoveBlockedBySolid(
+                                    pfeet, new Vector3(cx, cBase, cz), cBase, CompanionRadius * 0.85f, 1.55f, CompanionMaxStepUp, RefreshDreamActorIgnore());
                             },
                             out float rx, out float rz))
                     {
@@ -1652,12 +1656,13 @@ namespace PlanetDiscover.Presentation.Dream
                 heroFeet - fwd * 1.75f,
                 heroFeet - fwd * 1.15f
             };
+            var dreamIgnore = RefreshDreamActorIgnore();
             for (int i = 0; i < slots.Length; i++)
             {
                 var c = slots[i];
                 if (SampleWalkableFloor(new Vector3(c.x, heroFeet.y + 1.8f, c.z), out float gy, 5.5f)
                     && Mathf.Abs(gy - heroFeet.y) <= 2.6f
-                    && !Physics.CheckCapsule(new Vector3(c.x, gy + 0.55f, c.z), new Vector3(c.x, gy + 1.55f, c.z), CompanionRadius * 0.85f, GroundMask, QueryTriggerInteraction.Ignore))
+                    && !CharacterCollisionSweep.IsBlockedAt(c, gy, CompanionRadius * 0.85f, 1.55f, CompanionMaxStepUp, dreamIgnore))
                 {
                     return new Vector3(c.x, gy, c.z);
                 }
@@ -1683,12 +1688,7 @@ namespace PlanetDiscover.Presentation.Dream
                 return false;
             if (Mathf.Abs(gy - refY) > CompanionMaxSafeDrop)
                 return false;
-            return !Physics.CheckCapsule(
-                new Vector3(flatPos.x, gy + 0.42f, flatPos.z),
-                new Vector3(flatPos.x, gy + 0.96f, flatPos.z),
-                0.26f,
-                GroundMask,
-                QueryTriggerInteraction.Ignore);
+            return !CharacterCollisionSweep.IsBlockedAt(flatPos, gy, 0.26f, 0.96f, 0.42f, RefreshDreamActorIgnore());
         }
 
         private float SampleDreamPetGroundY(Vector3 worldPos)

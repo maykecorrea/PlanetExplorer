@@ -133,6 +133,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (AutoInitialize && Application.isPlaying) InitializeRuntime();
         }
 
+        private void OnDisable()
+        {
+            ClearVaelMoraInputGates();
+        }
+
         private void OnDestroy()
         {
             _smartOccluderFader.RestoreAll();
@@ -148,6 +153,17 @@ namespace PlanetDiscover.Presentation.VaelMora
             UnregisterHotbarCaster();
             ClearVaelMoraInputGates();
             if (Instance == this) Instance = null;
+        }
+
+        private static readonly float[] MoveSlideAnglesDeg = { 30f, -30f, 55f, -55f, 75f, -75f };
+        private readonly Transform[] _actorIgnoreScratch = new Transform[3];
+
+        private Transform[] RefreshActorIgnoreScratch()
+        {
+            _actorIgnoreScratch[0] = _hero;
+            _actorIgnoreScratch[1] = _valerius;
+            _actorIgnoreScratch[2] = _aurelia;
+            return _actorIgnoreScratch;
         }
 
         private void BindVaelMoraSessionStateChanged()
@@ -660,6 +676,26 @@ namespace PlanetDiscover.Presentation.VaelMora
             _heroWeapon = rig.WeaponController ?? (_hero != null ? _hero.GetComponent<CharacterWeaponAttachmentController>() : null);
             StripColliders(_hero);
             PlaceOnGround(_hero, _heroFoot);
+            {
+                Vector3 spFeet = _hero.position - Vector3.up * _heroFoot;
+                float spGy = ProbeGround(spFeet + Vector3.up * 2.0f, out bool spFound);
+                var ig = RefreshActorIgnoreScratch();
+                if (!spFound || spGy < VaelMoraWorldBuilder.RavineY + 8f || CharacterCollisionSweep.IsBlockedAt(spFeet, spGy, HeroRadius, 1.7f, 0.75f, ig))
+                {
+                    HeroRuntimeSpawnAndLocomotion.WalkableQuery vmSpawnWalkable = (Vector3 cand, out float cGy) =>
+                    {
+                        cGy = ProbeGround(cand + Vector3.up * 2.0f, out bool ok);
+                        if (!ok || cGy < VaelMoraWorldBuilder.RavineY + 8f) return false;
+                        if (IsHeroInAcid(new Vector3(cand.x, cGy, cand.z))) return false;
+                        return !CharacterCollisionSweep.IsBlockedAt(cand, cGy, HeroRadius, 1.7f, 0.75f, RefreshActorIgnoreScratch());
+                    };
+                    if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(spFeet, vmSpawnWalkable, out Vector3 snapped, out float snappedY, 9.6f)
+                        || HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(spFeet, vmSpawnWalkable, out snapped, out snappedY, 18.0f))
+                    {
+                        _hero.position = new Vector3(snapped.x, snappedY + _heroFoot, snapped.z);
+                    }
+                }
+            }
             _respawn = _hero.position;
             if (spawnAtRuinsCp
                 || (restoredSavedPose && World != null && World.RuinsHouseCheckpoint != null
@@ -717,9 +753,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (!(Progress != null && Progress.HasAcidImmunity) && IsHeroInAcid(new Vector3(flatPos.x, gy, flatPos.z)))
                 return false;
             const float petRadius = 0.26f;
-            Vector3 capBot = new Vector3(flatPos.x, gy + 0.55f + petRadius, flatPos.z);
-            Vector3 capTop = new Vector3(flatPos.x, gy + 1.15f, flatPos.z);
-            return !Physics.CheckCapsule(capBot, capTop, petRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+            return !CharacterCollisionSweep.IsBlockedAt(flatPos, gy, petRadius, 1.15f, 0.55f, RefreshActorIgnoreScratch());
         }
 
         private float SamplePetGroundY(Vector3 worldPos)
@@ -1226,9 +1260,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                     CameraAutoFollowRules.IdealPitchDegrees);
 
                 // Zoom livre (scroll do mouse + analógico direito Y: 1,6 m .. 85 m)
-                float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
-                if (Mathf.Abs(zoomDelta) > 0.001f)
-                    _camTargetDistance = _camDistance = CameraOrbitRules.ApplyZoom(_camDistance, zoomDelta, MinSurfaceCamDistance, MaxSurfaceCamDistance);
+                if (!UIInputBlocker.IsWorldPointerBlocked)
+                {
+                    float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
+                    if (Mathf.Abs(zoomDelta) > 0.001f)
+                        _camTargetDistance = _camDistance = CameraOrbitRules.ApplyZoom(_camDistance, zoomDelta, MinSurfaceCamDistance, MaxSurfaceCamDistance);
+                }
             }
             else
             {
@@ -1365,9 +1402,30 @@ namespace PlanetDiscover.Presentation.VaelMora
             var delta = _heroVel * dt;
             if (delta.sqrMagnitude > 1e-6f)
             {
-                delta = SlideVaelMoraStepAroundSolidBodies(_hero, pos, delta, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
-                if (TryMove(pos, delta, out Vector3 np)) pos = np;
-                else { _heroVel = Vector3.zero; _clickMoveGoal = null; }
+                Vector3 slidDelta = SlideVaelMoraStepAroundSolidBodies(_hero, pos, delta, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius);
+                if (TryMove(pos, slidDelta, out Vector3 np)) pos = np;
+                else if (slidDelta != delta && TryMove(pos, delta, out np)) pos = np;
+                else
+                {
+                    float curGy = ProbeGround(pos, out bool curFound);
+                    bool trappedInSolid = curFound && CharacterCollisionSweep.IsBlockedAt(pos, curGy, HeroRadius, 1.7f, 0.75f, RefreshActorIgnoreScratch());
+                    if (!curFound || trappedInSolid)
+                    {
+                        HeroRuntimeSpawnAndLocomotion.WalkableQuery vmRecover = (Vector3 cand, out float cGy) =>
+                        {
+                            cGy = ProbeGround(cand + Vector3.up * 2.0f, out bool ok);
+                            if (!ok || cGy < VaelMoraWorldBuilder.RavineY + 8f) return false;
+                            if (Mathf.Abs(cGy - pos.y) > 2.4f) return false;
+                            if (IsHeroInAcid(new Vector3(cand.x, cGy, cand.z))) return false;
+                            return !CharacterCollisionSweep.IsBlockedAt(cand, cGy, HeroRadius, 1.7f, 0.75f, RefreshActorIgnoreScratch());
+                        };
+                        if (HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(pos, vmRecover, out Vector3 recPos, out float recGy, 6.0f))
+                        {
+                            pos = new Vector3(recPos.x, recGy, recPos.z);
+                        }
+                    }
+                    _heroVel = Vector3.zero; _clickMoveGoal = null;
+                }
                 if (wish.sqrMagnitude > 0.01f) _hero.rotation = Quaternion.Slerp(_hero.rotation, Quaternion.LookRotation(wish), 1f - Mathf.Exp(-14f * dt));
             }
             // gravidade / chão / pulo com Espaço (padrão global)
@@ -1569,10 +1627,12 @@ namespace PlanetDiscover.Presentation.VaelMora
         /// <summary>Altura do chão (colisores sólidos, ignora personagens e triggers).</summary>
         public float ProbeGround(Vector3 feet, out bool found)
         {
+            var ignore = RefreshActorIgnoreScratch();
             int n = Physics.RaycastNonAlloc(feet + Vector3.up * 1.2f, Vector3.down, _hits, 80f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             float best = float.NegativeInfinity; found = false;
             for (int i = 0; i < n; i++)
             {
+                if (CharacterCollisionSweep.ShouldIgnore(_hits[i].transform, ignore)) continue;
                 if (_hits[i].normal.y < 0.45f) continue;
                 float y = _hits[i].point.y;
                 if (y > feet.y + 1.2f) continue;
@@ -1581,23 +1641,45 @@ namespace PlanetDiscover.Presentation.VaelMora
             return found ? best : feet.y;
         }
 
+        private bool TryMoveCandidate(Vector3 feet, Vector3 d, out Vector3 result)
+        {
+            result = feet;
+            if (d.sqrMagnitude < 1e-8f || float.IsNaN(d.x) || float.IsNaN(d.z) || float.IsInfinity(d.x) || float.IsInfinity(d.z))
+                return false;
+            var p = feet + d;
+            float gy = ProbeGround(p, out bool found);
+            if (found && gy - feet.y > 0.75f) return false; // degrau alto demais / parede
+            float checkBaseY = found ? (gy > p.y ? gy : (p.y - gy <= 0.75f ? gy : p.y)) : p.y;
+            if (CharacterCollisionSweep.IsMoveBlockedBySolid(
+                    feet, p, checkBaseY, HeroRadius, 1.7f, 0.75f, RefreshActorIgnoreScratch()))
+                return false;
+            if (found && gy > p.y) p.y = gy;
+            result = p;
+            return true;
+        }
+
         private bool TryMove(Vector3 feet, Vector3 delta, out Vector3 result)
         {
             result = feet;
-            Vector3[] tries = { delta, new Vector3(delta.x, 0f, 0f), new Vector3(0f, 0f, delta.z) };
-            foreach (var d in tries)
+            if (TryMoveCandidate(feet, delta, out result)) return true;
+            if (Mathf.Abs(delta.x) > 1e-4f && TryMoveCandidate(feet, new Vector3(delta.x, 0f, 0f), out result)) return true;
+            if (Mathf.Abs(delta.z) > 1e-4f && TryMoveCandidate(feet, new Vector3(0f, 0f, delta.z), out result)) return true;
+
+            float mag = Mathf.Sqrt(delta.x * delta.x + delta.z * delta.z);
+            if (mag > 1e-4f)
             {
-                if (d.sqrMagnitude < 1e-8f) continue;
-                var p = feet + d;
-                float gy = ProbeGround(p, out bool found);
-                if (found && gy - feet.y > 0.75f) continue; // degrau alto demais / parede
-                float checkBaseY = found ? Mathf.Max(p.y, gy) : p.y;
-                Vector3 capBot = new Vector3(p.x, checkBaseY + 0.55f + HeroRadius, p.z);
-                Vector3 capTop = new Vector3(p.x, checkBaseY + 1.7f, p.z);
-                if (Physics.CheckCapsule(capBot, capTop, HeroRadius, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
-                if (found && gy > p.y) p.y = gy;
-                result = p;
-                return true;
+                float inv = 1f / mag;
+                float nx = delta.x * inv;
+                float nz = delta.z * inv;
+                for (int i = 0; i < MoveSlideAnglesDeg.Length; i++)
+                {
+                    float rad = MoveSlideAnglesDeg[i] * Mathf.Deg2Rad;
+                    float cos = Mathf.Cos(rad);
+                    float sin = Mathf.Sin(rad);
+                    float scale = Mathf.Max(0.45f, cos) * mag;
+                    Vector3 rot = new Vector3((nx * cos - nz * sin) * scale, 0f, (nx * sin + nz * cos) * scale);
+                    if (TryMoveCandidate(feet, rot, out result)) return true;
+                }
             }
             return false;
         }
