@@ -18,6 +18,8 @@ namespace PlanetDiscover.Presentation
             public float Z;
             public bool IsBoss;
             public bool IsRoamer;
+            public bool IsSpaceMonster;
+            public string AccentHex;
         }
 
         public SpaceAutopilotPhase AutopilotPhase { get; private set; } = SpaceAutopilotPhase.Idle;
@@ -243,6 +245,7 @@ namespace PlanetDiscover.Presentation
                 Vector3 p = g.Root.position - SpaceOriginOffset;
                 into.Add(new StarMapEnemyBlip { X = p.x, Z = p.z, IsBoss = g.IsBoss, IsRoamer = g.IsSectorRoamer });
             }
+            AppendSpaceMonsterStarMapBlips(into);
         }
     }
 }

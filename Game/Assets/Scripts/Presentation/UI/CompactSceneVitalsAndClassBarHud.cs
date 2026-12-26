@@ -211,6 +211,17 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (ActiveInstance == this)
                 ActiveInstance = null;
+            DestroyMat(ref _hpHexFillMat);
+            DestroyMat(ref _mpHexFillMat);
+            DestroyMat(ref _lightningRiftMat);
+        }
+
+        private static void DestroyMat(ref Material mat)
+        {
+            if (mat == null) return;
+            if (Application.isPlaying) Destroy(mat);
+            else DestroyImmediate(mat);
+            mat = null;
         }
 
         public void Initialize(Transform canvasRoot, GameSession session, Font font = null, bool showSkillSlots = true)
@@ -253,7 +264,7 @@ namespace PlanetDiscover.Presentation.UI
             M("hints"); if (sliced) { yield return null; sw.Restart(); }
             var shortcuts = HudShortcutsMenu.Install(canvasRoot, _font);
             if (shortcuts != null && _showSkillSlots && _dockShelfRt != null && _slots.Count > 0)
-                shortcuts.DockAfter(_dockShelfRt, _slots[0].Root, 14f);
+                shortcuts.DockAfter(_dockShelfRt, _dockShelfRt, 2f);
             M("shortcuts"); if (sliced) { yield return null; sw.Restart(); }
             Refresh(_session);
             M("refresh"); if (sliced) { yield return null; sw.Restart(); }
@@ -297,6 +308,7 @@ namespace PlanetDiscover.Presentation.UI
         private void StepVitalBars(float dt)
         {
             bool cheap = HudUiKit.CheapMotion;
+            _vitalAnimTime += dt;
             _hpBar.Cheap = cheap;
             _mpBar.Cheap = cheap;
             _hpBar.Step(dt);
@@ -305,7 +317,37 @@ namespace PlanetDiscover.Presentation.UI
             _mpFx.Step(_mpBar, dt, cheap);
             _hpView?.Apply(_hpBar, _hpFx, null, cheap);
             _mpView?.Apply(_mpBar, _mpFx, null, cheap);
+            ApplyHexPlasma(_hpHexFillMat, _hpHexFallbackFill, _hpBar, _hpFx, 0f, cheap);
+            ApplyHexPlasma(_mpHexFillMat, _mpHexFallbackFill, _mpBar, _mpFx, 1f, cheap);
+            if (_lightningRiftMat != null)
+            {
+                _lightningRiftMat.SetFloat("_AnimTime", _vitalAnimTime);
+                float surge = Mathf.Clamp01(Mathf.Max(_hpFx.Flash, _mpFx.Flash) * 1.4f + Mathf.Max(_hpFx.HealShimmer, _mpFx.HealShimmer) * 0.9f);
+                _lightningRiftMat.SetFloat("_Surge", surge);
+            }
             _expBarView?.Step(dt, cheap);
+        }
+
+        private void ApplyHexPlasma(Material mat, Image fallbackFill, DelayedVitalBarModel bar, LiquidVitalFxModel fx, float side, bool cheap)
+        {
+            if (fallbackFill != null && bar != null)
+                fallbackFill.fillAmount = bar.Front;
+            if (mat == null) return;
+            mat.SetFloat("_Side", side);
+            mat.SetFloat("_AnimTime", _vitalAnimTime);
+            mat.SetFloat("_Cheap", cheap ? 1f : 0f);
+            if (bar != null)
+            {
+                mat.SetFloat("_Fill", bar.Front);
+                mat.SetFloat("_GhostFill", bar.Ghost);
+                mat.SetFloat("_HealPreview", bar.HealPreviewActive ? 1f : 0f);
+            }
+            if (fx != null)
+            {
+                mat.SetFloat("_Flash", fx.Flash);
+                mat.SetFloat("_HealShimmer", fx.HealShimmer);
+                mat.SetFloat("_LowPulse", fx.LowPulse);
+            }
         }
 
         public void Refresh(GameSession session)
@@ -372,6 +414,8 @@ namespace PlanetDiscover.Presentation.UI
                 string mpLabel = $"{hero.CurrentMp:N0} / {hero.MaxMp:N0}";
                 if (_hpView != null && _hpView.ValueText != null) _hpView.ValueText.text = hpLabel;
                 if (_mpView != null && _mpView.ValueText != null) _mpView.ValueText.text = mpLabel;
+                if (_hpValueText != null && !string.Equals(_hpValueText.text, hpLabel, StringComparison.Ordinal)) _hpValueText.text = hpLabel;
+                if (_mpValueText != null && !string.Equals(_mpValueText.text, mpLabel, StringComparison.Ordinal)) _mpValueText.text = mpLabel;
                 if (_dockLevelText != null)
                 {
                     string dockLv = hero.Level.ToString();
@@ -513,7 +557,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (ui.CastText != null) ui.CastText.text = "";
                     ui.CdFill.fillAmount = 0f;
                     ui.CdText.text = "";
-                    if (ui.EmptyGlyph != null) ui.EmptyGlyph.color = new Color(0.62f, 0.84f, 1f, 0.16f + 0.5f * ui.HoverT);
+                    if (ui.EmptyGlyph != null) ui.EmptyGlyph.color = new Color(0.42f, 0.90f, 1.00f, 0.72f + 0.28f * ui.HoverT);
                     if (ui.LockIcon != null) ui.LockIcon.enabled = false;
                     continue;
                 }
@@ -2150,6 +2194,23 @@ namespace PlanetDiscover.Presentation.UI
                     });
                 }
 
+                // Colar metálico dourado-ciano ligando o medalhão AUTO ATAQUE à extremidade esquerda da barra de skills
+                var bridgeTex = Resources.Load<Texture2D>(HudUiKit.TexAutoAttackBridge);
+                if (bridgeTex != null)
+                {
+                    var brGo = new GameObject("AutoAttackBridge", typeof(RectTransform), typeof(RawImage));
+                    brGo.transform.SetParent(dock.transform, false);
+                    var brRt = (RectTransform)brGo.transform;
+                    brRt.anchorMin = brRt.anchorMax = new Vector2(0.5f, 0f);
+                    brRt.pivot = new Vector2(1f, 0f);
+                    brRt.anchoredPosition = new Vector2(-276f, 0f);
+                    brRt.sizeDelta = new Vector2(72f, 74f);
+                    var brRaw = brGo.GetComponent<RawImage>();
+                    brRaw.texture = bridgeTex;
+                    brRaw.color = Color.white;
+                    brRaw.raycastTarget = false;
+                }
+
                 // Medalhão Esquerdo: host do AutoAttackToggleButton (Espada Cósmica com Fogo Tricolor AAA)
                 var leftHostGo = new GameObject("LeftMedallionHost", typeof(RectTransform));
                 leftHostGo.transform.SetParent(dock.transform, false);
@@ -2161,71 +2222,216 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // =========================================================================
-            // CAMADA 2 (TOPO): Barras Líquidas Cósmicas de HP (esq.) & MP (dir.)
-            // + Losango Galáctico Central (Nível) + Cápsula de Poder de Combate (CP)
+            // CAMADA 2 (TOPO): Barras Hexagonais de Plasma Cósmico (HP esq. / MP dir.)
+            // + Fenda de Raio Ouro-Ciano Crepitante + Micro-cápsula de Poder (CP)
             // =========================================================================
-            const float barW = 282f;
-            Vector2 barSize = LiquidVitalBarView.SizeForWidth(barW);
-            float barY = _showSkillSlots ? 141f : 77f;
-            _hpView = LiquidVitalBarView.Build(dock.transform, "HpBar",
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(1f, 0f),
-                new Vector2(-34f, barY), barSize, LiquidVitalKind.Health, _font, 11);
-            _mpView = LiquidVitalBarView.Build(dock.transform, "MpBar",
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 0f),
-                new Vector2(34f, barY), barSize, LiquidVitalKind.Mana, _font, 11);
+            float hexBarY = _showSkillSlots ? 132f : 68f;
+            const float hexBarW = 348f;
+            const float hexBarH = 64f;
+            const float slashSeamOffset = 14.5f;
 
-            // Cápsula de Poder de Combate (CP) logo abaixo da ponta inferior do losango (folga limpa sobre slots 4–5)
+            _hpView = null;
+            _mpView = null;
+            BuildHexVitalBar(dock.transform, "HpHexBar", isHp: true,
+                new Vector2(1f, 0f), new Vector2(slashSeamOffset, hexBarY), new Vector2(hexBarW, hexBarH),
+                out _hpHexRect, out _hpHexFillImg, out _hpHexFallbackFill, out _hpHexFillMat, out _hpValueText);
+            BuildHexVitalBar(dock.transform, "MpHexBar", isHp: false,
+                new Vector2(0f, 0f), new Vector2(-slashSeamOffset, hexBarY), new Vector2(hexBarW, hexBarH),
+                out _mpHexRect, out _mpHexFillImg, out _mpHexFallbackFill, out _mpHexFillMat, out _mpValueText);
+
+            // Micro-cápsula discreta de Poder de Combate (CP) acoplada na base da baia central (entre G e V)
             var cpGo = new GameObject("CombatPowerPill", typeof(RectTransform));
             cpGo.transform.SetParent(dock.transform, false);
             var cpRt = (RectTransform)cpGo.transform;
             cpRt.anchorMin = cpRt.anchorMax = new Vector2(0.5f, 0f);
             cpRt.pivot = new Vector2(0.5f, 0.5f);
-            cpRt.anchoredPosition = new Vector2(0f, _showSkillSlots ? 82f : 18f);
-            cpRt.sizeDelta = new Vector2(90f, 20f);
-            ApplyAnuPillBackdrop(cpGo, HudTopLeftLayout.AnuPillBadgeSprite, 20f);
-            _dockCombatPowerText = CreateLabel(cpGo.transform, "CpValue", "✦ 0", 11, FontStyle.Bold,
+            cpRt.anchoredPosition = new Vector2(0f, _showSkillSlots ? 81f : 20f);
+            cpRt.sizeDelta = new Vector2(74f, 16f);
+            ApplyAnuPillBackdrop(cpGo, HudTopLeftLayout.AnuPillBadgeSprite, 16f);
+            _dockCombatPowerText = CreateLabel(cpGo.transform, "CpValue", "✦ 0", 9, FontStyle.Bold,
                 HudTopLeftLayout.AnuGoldBright, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _dockCombatPowerText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            // Losango Galáctico Central (sobrepõe limpo as pontas internas de HP/MP e exibe o Nível do herói)
-            var crestGo = HudUiKit.CreateFramedRect(dock.transform, "CenterDiamondCrest",
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f),
-                new Vector2(0f, _showSkillSlots ? 140f : 76f), new Vector2(104f, 104f), HudUiKit.TexCrest);
-            _centerDiamondCrestRt = (RectTransform)crestGo.transform;
-            var crestHit = crestGo.AddComponent<Image>();
-            crestHit.color = new Color(0f, 0f, 0f, 0f);
-            crestHit.raycastTarget = true;
-            var crestBtn = crestGo.AddComponent<Button>();
-            crestBtn.targetGraphic = crestHit;
-            crestBtn.transition = Selectable.Transition.None;
-            crestBtn.onClick.AddListener(() => OpenCharacterModalTabFromDock(CharacterModalTab.Attributes));
+            // Fenda de Raio Cósmico Ouro+Ciano dividindo diagonalmente HP e MP (clicável -> Atributos!)
+            var riftGo = new GameObject("CenterLightningRift", typeof(RectTransform), typeof(Image));
+            riftGo.transform.SetParent(dock.transform, false);
+            _centerDiamondCrestRt = (RectTransform)riftGo.transform;
+            _centerDiamondCrestRt.anchorMin = _centerDiamondCrestRt.anchorMax = new Vector2(0.5f, 0f);
+            _centerDiamondCrestRt.pivot = new Vector2(0.5f, 0.5f);
+            _centerDiamondCrestRt.anchoredPosition = new Vector2(0f, _showSkillSlots ? 160f : 96f);
+            _centerDiamondCrestRt.sizeDelta = new Vector2(108f, 134f);
 
-            _dockLevelText = CreateLabel(crestGo.transform, "LevelValue", "1", 24, FontStyle.Bold,
-                HudTopLeftLayout.AnuTitleIvory, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(0f, -1f), Vector2.zero);
-            if (PartyUiKit.TitleFont != null) _dockLevelText.font = PartyUiKit.TitleFont;
-            var lvOl = _dockLevelText.gameObject.AddComponent<Outline>();
-            lvOl.effectColor = new Color(0.02f, 0.03f, 0.08f, 0.96f);
-            lvOl.effectDistance = new Vector2(1.4f, -1.4f);
+            _lightningRiftImg = riftGo.GetComponent<Image>();
+            _lightningRiftImg.sprite = HudUiKit.WhiteSprite;
+            _lightningRiftImg.color = Color.white;
+            _lightningRiftImg.raycastTarget = true;
+            var riftShader = Resources.Load<Shader>("Shaders/UI/UI_CosmicLightningRift")
+                             ?? Shader.Find("UI/CosmicLightningRift");
+            if (riftShader != null)
+            {
+                _lightningRiftMat = new Material(riftShader) { name = "PD_CosmicLightningRift_Inst" };
+                _lightningRiftImg.material = _lightningRiftMat;
+            }
+            else
+            {
+                _lightningRiftImg.color = new Color(0.55f, 0.92f, 1f, 0f);
+            }
+            var riftBtn = riftGo.AddComponent<Button>();
+            riftBtn.targetGraphic = _lightningRiftImg;
+            riftBtn.transition = Selectable.Transition.None;
+            riftBtn.onClick.AddListener(() => OpenCharacterModalTabFromDock(CharacterModalTab.Attributes));
+
+            // Nível agora é exibido limpo no cabeçalho da barra de EXP (✦ NV. X · EXP), mantendo _dockLevelText nulo
+            _dockLevelText = null;
 
             // =========================================================================
-            // CAMADA 3 (MEIO — ACIMA DAS SKILLS): Host Unificado das Poções (R/T/G/V/F4 + I)
-            // Posicionado após o losango na hierarquia para que o QuickPotionSelectMenu
-            // (clique direito) abra sempre na frente das barras de HP/MP e do losango.
+            // CAMADA 3 (MEIO — TRAPÉZIO DE POÇÕES R/T/G | RAIO | V/F4/I)
+            // Posicionado após HP/MP e o raio na hierarquia para que o QuickPotionSelectMenu
+            // (clique direito) abra sempre na frente das barras de HP/MP e da fenda.
             // =========================================================================
             var potionHostGo = new GameObject("UnifiedPotionHost", typeof(RectTransform));
             potionHostGo.transform.SetParent(dock.transform, false);
             _unifiedPotionHost = (RectTransform)potionHostGo.transform;
             _unifiedPotionHost.anchorMin = _unifiedPotionHost.anchorMax = new Vector2(0.5f, 0f);
             _unifiedPotionHost.pivot = new Vector2(0.5f, 0f);
-            _unifiedPotionHost.anchoredPosition = new Vector2(0f, _showSkillSlots ? 78f : 14f);
-            _unifiedPotionHost.sizeDelta = new Vector2(dockW, 60f);
+            _unifiedPotionHost.anchoredPosition = new Vector2(0f, _showSkillSlots ? 70f : 12f);
+            _unifiedPotionHost.sizeDelta = new Vector2(620f, 64f);
+
+            var trapTex = Resources.Load<Texture2D>(HudUiKit.TexActionDockTrapezoid);
+            if (trapTex != null)
+            {
+                var trapGo = new GameObject("PotionTrapezoidArt", typeof(RectTransform), typeof(RawImage));
+                trapGo.transform.SetParent(_unifiedPotionHost, false);
+                var trt = (RectTransform)trapGo.transform;
+                trt.anchorMin = Vector2.zero;
+                trt.anchorMax = Vector2.one;
+                trt.offsetMin = Vector2.zero;
+                trt.offsetMax = Vector2.zero;
+                var traw = trapGo.GetComponent<RawImage>();
+                traw.texture = trapTex;
+                traw.color = new Color(1f, 1f, 1f, 0.96f);
+                traw.raycastTarget = false;
+            }
+
+            // Garante que o micro-badge de CP fique legível à frente do trapézio (e atrás do QuickPotionSelectMenu)
+            cpRt.SetParent(_unifiedPotionHost, false);
+            cpRt.anchoredPosition = new Vector2(0f, _showSkillSlots ? 11f : 8f);
+            cpRt.SetAsLastSibling();
 
             // Barra Lateral Cósmica AAA de EXP no canto inferior esquerdo (fora do dock central, com folga do medalhão)
             _expBarView = CosmicExpBarView.Build(root, _font);
 
             _castBarHud = PlayerCastBarHud.Build(_bottomDockRt, _font);
             BuildSkillTooltip(dock.transform);
+        }
+
+        private void BuildHexVitalBar(
+            Transform parent,
+            string name,
+            bool isHp,
+            Vector2 pivot,
+            Vector2 anchoredPos,
+            Vector2 size,
+            out RectTransform barRt,
+            out Image shaderFillImg,
+            out Image fallbackFillImg,
+            out Material instMat,
+            out Text valueText)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            barRt = (RectTransform)go.transform;
+            barRt.anchorMin = barRt.anchorMax = new Vector2(0.5f, 0f);
+            barRt.pivot = pivot;
+            barRt.anchoredPosition = anchoredPos;
+            barRt.sizeDelta = size;
+
+            // Fallback simples caso o shader não esteja disponível (ex.: headless)
+            var fbGo = new GameObject("FallbackFill", typeof(RectTransform), typeof(Image));
+            fbGo.transform.SetParent(barRt, false);
+            var fbRt = (RectTransform)fbGo.transform;
+            fbRt.anchorMin = Vector2.zero;
+            fbRt.anchorMax = Vector2.one;
+            fbRt.offsetMin = new Vector2(isHp ? 24f : 18f, 13f);
+            fbRt.offsetMax = new Vector2(isHp ? -18f : -24f, -13f);
+            fallbackFillImg = fbGo.GetComponent<Image>();
+            fallbackFillImg.sprite = HudUiKit.WhiteSprite;
+            fallbackFillImg.type = Image.Type.Filled;
+            fallbackFillImg.fillMethod = Image.FillMethod.Horizontal;
+            fallbackFillImg.fillOrigin = isHp ? 1 : 0;
+            fallbackFillImg.fillAmount = 1f;
+            fallbackFillImg.color = isHp ? new Color(0.84f, 0.08f, 0.16f, 0.94f) : new Color(0.10f, 0.44f, 0.94f, 0.94f);
+            fallbackFillImg.raycastTarget = false;
+
+            // Camada de Plasma Nebuloso Cósmico (UI/CosmicVitalHexPlasma)
+            var fillGo = new GameObject("PlasmaFill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(barRt, false);
+            var fillRt = (RectTransform)fillGo.transform;
+            fillRt.anchorMin = Vector2.zero;
+            fillRt.anchorMax = Vector2.one;
+            fillRt.offsetMin = Vector2.zero;
+            fillRt.offsetMax = Vector2.zero;
+            shaderFillImg = fillGo.GetComponent<Image>();
+            shaderFillImg.sprite = HudUiKit.WhiteSprite;
+            shaderFillImg.color = Color.white;
+            shaderFillImg.raycastTarget = false;
+
+            var sh = Resources.Load<Shader>("Shaders/UI/UI_CosmicVitalHexPlasma")
+                     ?? Shader.Find("UI/CosmicVitalHexPlasma");
+            if (sh != null)
+            {
+                instMat = new Material(sh) { name = isHp ? "PD_HpHexPlasma_Inst" : "PD_MpHexPlasma_Inst" };
+                instMat.SetFloat("_Side", isHp ? 0f : 1f);
+                instMat.SetFloat("_RectAspect", size.x / Mathf.Max(1f, size.y));
+                if (isHp)
+                {
+                    instMat.SetColor("_LiquidDeep", new Color(0.26f, 0.01f, 0.05f, 1f));
+                    instMat.SetColor("_LiquidColor", new Color(0.88f, 0.06f, 0.16f, 1f));
+                    instMat.SetColor("_LiquidHi", new Color(1.00f, 0.48f, 0.56f, 1f));
+                    instMat.SetColor("_GhostColor", new Color(1.00f, 0.78f, 0.46f, 0.72f));
+                }
+                else
+                {
+                    instMat.SetColor("_LiquidDeep", new Color(0.02f, 0.10f, 0.34f, 1f));
+                    instMat.SetColor("_LiquidColor", new Color(0.08f, 0.42f, 0.96f, 1f));
+                    instMat.SetColor("_LiquidHi", new Color(0.48f, 0.88f, 1.00f, 1f));
+                    instMat.SetColor("_GhostColor", new Color(0.42f, 0.68f, 1.00f, 0.68f));
+                }
+                shaderFillImg.material = instMat;
+                fallbackFillImg.enabled = false;
+            }
+            else
+            {
+                instMat = null;
+                shaderFillImg.gameObject.SetActive(false);
+            }
+
+            // Moldura Hexagonal Metálica Ouro+Ciano sobre a cavidade de plasma
+            var frameTex = Resources.Load<Texture2D>(isHp ? HudUiKit.TexVitalHexHpFrame : HudUiKit.TexVitalHexMpFrame);
+            if (frameTex != null)
+            {
+                var frameGo = new GameObject("HexFrameArt", typeof(RectTransform), typeof(RawImage));
+                frameGo.transform.SetParent(barRt, false);
+                var frt = (RectTransform)frameGo.transform;
+                frt.anchorMin = Vector2.zero;
+                frt.anchorMax = Vector2.one;
+                frt.offsetMin = Vector2.zero;
+                frt.offsetMax = Vector2.zero;
+                var fraw = frameGo.GetComponent<RawImage>();
+                fraw.texture = frameTex;
+                fraw.color = Color.white;
+                fraw.raycastTarget = false;
+            }
+
+            // Numeração branca nítida centralizada na cavidade ("92 / 92" ou "20 / 20")
+            valueText = CreateLabel(barRt, "ValueTxt", isHp ? "92 / 92" : "20 / 20", 17, FontStyle.Bold,
+                Color.white, TextAnchor.MiddleCenter,
+                Vector2.zero, Vector2.one,
+                new Vector2(isHp ? 32f : 26f, 10f), new Vector2(isHp ? -26f : -32f, -10f));
+            if (PartyUiKit.TitleFont != null) valueText.font = PartyUiKit.TitleFont;
+            var ol = valueText.gameObject.AddComponent<Outline>();
+            ol.effectColor = new Color(0f, 0f, 0f, 0.88f);
+            ol.effectDistance = new Vector2(1.2f, -1.2f);
         }
 
         private GameObject CreatePanel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,

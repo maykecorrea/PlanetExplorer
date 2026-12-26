@@ -19,22 +19,22 @@ namespace PlanetDiscover.Presentation.UI
         public const string MaterialResource = "UI/CosmicExpBar";
         public const string ShaderName = "UI/CosmicExpBar";
 
-        // Dimensões nativas medidas de hud_cosmic_exp_bar_frame.png (1024×132, cavidade simétrica 60/59/36/36)
+        // Dimensões nativas de hud_cosmic_exp_bar_frame.png (1024×132, padY=20, cavity inset=14)
         private const float NativeWidth = 1024f;
         private const float NativeHeight = 132f;
-        private const float BorderLeft = 310f;
-        private const float BorderRight = 310f;
-        private const float BorderTop = 38f;
-        private const float BorderBottom = 38f;
-        private const float CavityInsetL = 56f;
-        private const float CavityInsetR = 56f;
+        private const float BorderLeft = 114f;
+        private const float BorderRight = 114f;
+        private const float BorderTop = 36f;
+        private const float BorderBottom = 36f;
+        private const float CavityInsetL = 34f;
+        private const float CavityInsetR = 34f;
         private const float CavityInsetT = 34f;
         private const float CavityInsetB = 34f;
 
         public const float LeftMargin = 18f;
         public const float BottomMargin = 16f;
-        public const float TotalHeight = 62f;
-        public const float FrameBarHeight = 44f;
+        public const float TotalHeight = 72f;
+        public const float FrameBarHeight = 52f;
         public const float MinWidth = 340f;
         public const float MaxWidth = 616f;
 
@@ -149,16 +149,16 @@ namespace PlanetDiscover.Presentation.UI
             var pctGo = new GameObject("ExpPctHost", typeof(RectTransform));
             pctGo.transform.SetParent(hdrRow.transform, false);
             var pctRt = (RectTransform)pctGo.transform;
-            pctRt.anchorMin = new Vector2(0.82f, 0f);
+            pctRt.anchorMin = new Vector2(0.58f, 0f);
             pctRt.anchorMax = new Vector2(1f, 1f);
             pctRt.offsetMin = Vector2.zero;
             pctRt.offsetMax = Vector2.zero;
-            PercentText = CreateLabel(pctGo.transform, "ExpPctTxt", "0%", cosmicDisplayFont, 13,
-                TextAnchor.MiddleRight, new Color(0.68f, 0.94f, 1.00f, 0.98f));
+            PercentText = CreateLabel(pctGo.transform, "ExpPctTxt", "0/90 · 0%", cosmicDisplayFont, 13,
+                TextAnchor.MiddleRight, new Color(0.84f, 0.92f, 0.98f, 0.96f));
             PercentText.fontStyle = FontStyle.Bold;
             AddCrispContour(PercentText.gameObject, 1.0f);
 
-            // 2. Barra Cósmica 9-slice encorpada (44 px de altura total)
+            // 2. Barra Cósmica 9-slice encorpada (52 px de altura total)
             var barGo = new GameObject("ExpBarBody", typeof(RectTransform));
             barGo.transform.SetParent(transform, false);
             BarRect = (RectTransform)barGo.transform;
@@ -180,7 +180,7 @@ namespace PlanetDiscover.Presentation.UI
             fbBgGo.transform.SetParent(cavGo.transform, false);
             Stretch(fbBgGo.transform, 0f, 0f);
             var fbBg = fbBgGo.GetComponent<Image>();
-            fbBg.color = new Color(0.032f, 0.036f, 0.088f, 0.92f);
+            fbBg.color = new Color(0.024f, 0.048f, 0.088f, 0.94f);
             fbBg.raycastTarget = false;
 
             var fbGainGo = new GameObject("FallbackGain", typeof(RectTransform), typeof(Image));
@@ -191,7 +191,7 @@ namespace PlanetDiscover.Presentation.UI
             _fallbackGain.type = Image.Type.Filled;
             _fallbackGain.fillMethod = Image.FillMethod.Horizontal;
             _fallbackGain.fillAmount = 0f;
-            _fallbackGain.color = new Color(0.55f, 0.92f, 1.00f, 0.72f);
+            _fallbackGain.color = new Color(0.55f, 0.95f, 1.00f, 0.72f);
             _fallbackGain.raycastTarget = false;
 
             var fbFillGo = new GameObject("FallbackFill", typeof(RectTransform), typeof(Image));
@@ -202,7 +202,7 @@ namespace PlanetDiscover.Presentation.UI
             _fallbackFill.type = Image.Type.Filled;
             _fallbackFill.fillMethod = Image.FillMethod.Horizontal;
             _fallbackFill.fillAmount = 0f;
-            _fallbackFill.color = new Color(0.56f, 0.28f, 0.98f, 0.98f);
+            _fallbackFill.color = new Color(0.10f, 0.70f, 0.98f, 0.98f);
             _fallbackFill.raycastTarget = false;
 
             var fbUnconsGo = new GameObject("FallbackUnconsolidatedShade", typeof(RectTransform), typeof(Image));
@@ -258,7 +258,24 @@ namespace PlanetDiscover.Presentation.UI
                 _frameImage.color = new Color(0.76f, 0.62f, 0.34f, 0.88f);
             }
 
-            // Números de EXP centralizados com nitidez cristalina dentro da barra
+            // Fecho ornamental central com diamantes ciano sem distorção (sobreposto ao centro da moldura 9-slice)
+            var claspTex = Resources.Load<Texture2D>(HudUiKit.TexExpCenterClasp);
+            if (claspTex != null)
+            {
+                var claspGo = new GameObject("ExpCenterClaspArt", typeof(RectTransform), typeof(RawImage));
+                claspGo.transform.SetParent(barGo.transform, false);
+                var clRt = (RectTransform)claspGo.transform;
+                clRt.anchorMin = clRt.anchorMax = new Vector2(0.5f, 0.5f);
+                clRt.pivot = new Vector2(0.5f, 0.5f);
+                clRt.anchoredPosition = Vector2.zero;
+                clRt.sizeDelta = new Vector2(FrameBarHeight * (256f / 132f), FrameBarHeight);
+                var clRaw = claspGo.GetComponent<RawImage>();
+                clRaw.texture = claspTex;
+                clRaw.color = Color.white;
+                clRaw.raycastTarget = false;
+            }
+
+            // ValueText mantido sincronizado (texto agora exibido limpo no cabeçalho direito, deixando o cristal puro!)
             var valGo = new GameObject("ExpValHost", typeof(RectTransform));
             valGo.transform.SetParent(barGo.transform, false);
             var vrt = (RectTransform)valGo.transform;
@@ -267,9 +284,8 @@ namespace PlanetDiscover.Presentation.UI
             vrt.offsetMin = new Vector2(24f, 2f);
             vrt.offsetMax = new Vector2(-24f, -2f);
             ValueText = CreateLabel(valGo.transform, "ExpTxt", "0 / 90", font, 12,
-                TextAnchor.MiddleCenter, new Color(1.00f, 0.99f, 1.00f, 0.98f));
-            ValueText.fontStyle = FontStyle.Bold;
-            AddCrispContour(ValueText.gameObject, 1.05f);
+                TextAnchor.MiddleCenter, new Color(1.00f, 0.99f, 1.00f, 0f));
+            ValueText.enabled = false;
 
             ApplyCavityInsets(width);
             PushShaderValues(HudUiKit.CheapMotion);
@@ -356,7 +372,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (PercentText != null)
             {
-                string pctTxt = $"{Mathf.RoundToInt(pct * 100f)}%";
+                string pctTxt = $"{safeXp:N0}/{safeReq:N0} · {Mathf.RoundToInt(pct * 100f)}%";
                 if (!string.Equals(PercentText.text, pctTxt, StringComparison.Ordinal))
                     PercentText.text = pctTxt;
             }

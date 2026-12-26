@@ -8,11 +8,11 @@ Shader "UI/CosmicExpBar"
         _Fill ("Fill", Range(0,1)) = 0.75
         _GainFill ("Gain Preview Fill", Range(0,1)) = 0.75
         _ConsolidatedFill ("Consolidated Safe Fill", Range(0,1)) = 1.0
-        _BgColor ("Trough Background", Color) = (0.032, 0.036, 0.088, 0.92)
-        _ColorTail ("Cosmic Tail Color", Color) = (0.24, 0.14, 0.62, 1)
-        _ColorMid ("Cosmic Mid Color", Color) = (0.56, 0.28, 0.98, 1)
-        _ColorTip ("Cosmic Tip Color", Color) = (0.28, 0.88, 1.00, 1)
-        _ColorGold ("Starlight Gold Accent", Color) = (1.00, 0.84, 0.42, 1)
+        _BgColor ("Trough Background", Color) = (0.024, 0.048, 0.088, 0.94)
+        _ColorTail ("Cosmic Tail Color", Color) = (0.04, 0.24, 0.56, 1)
+        _ColorMid ("Cosmic Mid Color", Color) = (0.08, 0.66, 0.98, 1)
+        _ColorTip ("Cosmic Tip Color", Color) = (0.62, 0.96, 1.00, 1)
+        _ColorGold ("Starlight Gold Accent", Color) = (1.00, 0.86, 0.48, 1)
 
         _Surge ("Gain Surge", Range(0,1.5)) = 0
         _LevelUpBurst ("Level Up Burst", Range(0,1)) = 0
@@ -204,34 +204,40 @@ Shader "UI/CosmicExpBar"
                 float gainRaw = 1.0 - smoothstep(gainSurf - soft * 1.4, gainSurf + soft, uv.x);
                 float gainOnly = saturate(gainRaw - fillMask);
 
-                // 4. Multi-stop astral violet -> electric sapphire-cyan -> starlight gold gradient
+                // 4. Multi-stop deep sapphire -> electric cerulean -> ice-cyan crystal energy beam
                 float along = saturate(uv.x / max(surface, 0.001));
-                float3 grad = lerp(_ColorTail.rgb, _ColorMid.rgb, smoothstep(0.0, 0.60, along));
-                grad = lerp(grad, _ColorTip.rgb, pow(smoothstep(0.50, 1.0, along), 1.35) * 0.85);
-                // Vertical cylinder volume shading
-                grad *= lerp(0.68, 1.12, smoothstep(0.0, 0.62, y));
+                float3 grad = lerp(_ColorTail.rgb, _ColorMid.rgb, smoothstep(0.0, 0.55, along));
+                grad = lerp(grad, _ColorTip.rgb, pow(smoothstep(0.45, 1.0, along), 1.25) * 0.88);
+                // Vertical cylinder volume + radiant central crystal energy beam
+                grad *= lerp(0.58, 1.12, smoothstep(0.0, 0.58, y));
+                float crystalBeam = exp(-pow((y - 0.50) * 4.4, 2.0));
+                grad += lerp(_ColorMid.rgb, _ColorTip.rgb, 0.72) * crystalBeam * (0.42 + 0.28 * along);
 
-                // Silky flowing astral aurora ribbons + starlight motes + periodic glass sheen
+                // Silky flowing astral aurora ribbons + crystal facets + starlight motes + glass sheen
                 if (cheap < 0.5)
                 {
                     float r1 = 0.5 + 0.5 * sin(q.x * 0.52 - t * 1.75 + sin(y * 3.4 + t * 0.9) * 0.85);
                     float r2 = 0.5 + 0.5 * sin(q.x * 1.08 - t * 2.55 - y * 2.5);
-                    float aurora = smoothstep(0.30, 0.96, r1 * 0.62 + r2 * 0.38);
-                    grad += lerp(_ColorTip.rgb, _ColorGold.rgb, along * 0.45) * aurora * 0.24;
+                    float aurora = smoothstep(0.28, 0.96, r1 * 0.62 + r2 * 0.38);
+                    grad += lerp(_ColorTip.rgb, _ColorGold.rgb, along * 0.25) * aurora * 0.28;
+
+                    // Subtle diagonal crystalline facet glint
+                    float facet = 0.5 + 0.5 * sin((q.x * 1.85 + y * 3.6) - t * 0.95);
+                    grad += _ColorTip.rgb * smoothstep(0.80, 0.99, facet) * 0.22;
 
                     float stars = StarMotes(q, 2.2, 0.75, t, 1.0) + StarMotes(q + float2(4.3, 0.27), 3.4, 1.15, t, 2.0) * 0.65;
-                    grad += lerp(_ColorTip.rgb, float3(1.0, 0.96, 0.86), 0.65) * stars * (0.55 + 0.65 * along);
+                    grad += lerp(_ColorTip.rgb, float3(1.0, 0.98, 0.94), 0.70) * stars * (0.60 + 0.65 * along);
 
                     float sweepPos = frac(t * 0.16) * 1.85 - 0.40;
                     float sweep = exp(-pow(((uv.x - y * 0.04) - sweepPos) * 10.0, 2.0));
-                    grad += lerp(_ColorTip.rgb, float3(1.0, 0.98, 0.92), 0.60) * sweep * 0.24;
+                    grad += lerp(_ColorTip.rgb, float3(1.0, 0.99, 0.96), 0.65) * sweep * 0.28;
                 }
 
                 // Frosted glass upper reflection + subtle rim polish
                 float topGloss = smoothstep(0.56, 0.78, y) * smoothstep(0.98, 0.84, y);
-                grad += lerp(_ColorTip.rgb, float3(1.0, 1.0, 1.0), 0.58) * topGloss * 0.28;
+                grad += lerp(_ColorTip.rgb, float3(1.0, 1.0, 1.0), 0.62) * topGloss * 0.30;
                 float topRim = smoothstep(0.86, 0.96, y) * smoothstep(1.0, 0.95, y);
-                grad += float3(0.92, 0.97, 1.0) * topRim * 0.24;
+                grad += float3(0.90, 0.98, 1.0) * topRim * 0.26;
 
                 // Radiant starlight comet tip along the live EXP edge
                 float distSurf = max(0.0, surface - uv.x);

@@ -236,7 +236,7 @@ namespace PlanetDiscover.Presentation.UI
             float size = HudUiKit.UnifiedPotionSlotSize;
             var slotGo = HudUiKit.CreateFramedRect(_panel, "Slot_" + (index + 1),
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(centerX, 3f), new Vector2(size, size), HudUiKit.TexActionSlotPotion);
+                new Vector2(centerX, 6f), new Vector2(size, size), HudUiKit.TexActionSlotPotion);
             HudUiKit.ApplyCombatUiAlpha(slotGo);
 
             var hit = slotGo.AddComponent<Image>();
@@ -315,7 +315,7 @@ namespace PlanetDiscover.Presentation.UI
             float size = HudUiKit.UnifiedPotionSlotSize;
             var bagGo = HudUiKit.CreateFramedRect(_panel, "Bag",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(centerX, 3f), new Vector2(size, size), HudUiKit.TexActionSlotPotion);
+                new Vector2(centerX, 6f), new Vector2(size, size), HudUiKit.TexActionSlotPotion);
             HudUiKit.ApplyCombatUiAlpha(bagGo);
             _bagSlotRoot = bagGo;
 

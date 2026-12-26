@@ -120,7 +120,6 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             TrySpawn(host, "f7_scifi_container_epsilon", -444f, -382f, deckOrVoidY, 18f, 4.2f, 0.12f);
             TrySpawn(host, "f7_scifi_container_epsilon", -342f, -426f, deckOrVoidY, -28f, 4.0f, 0.12f);
 
-            TrySpawn(host, "fd_ship_hull_wreck_a", -472f, -396f, voidY, 44f, 16.0f, 1.4f);
             TrySpawn(host, "fd_crystal_rift_electric", -442f, -264f, voidY, 28f, 7.8f, 0.35f);
 
             IReadOnlyList<PlanetaryDriveAssetSpec> dockProps = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
@@ -148,8 +147,6 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             if (host == null) return;
 
             TrySpawn(host, "f7_colony_ship_wreck", -188f, -428f, voidY, 28f, 28.0f, 2.2f);
-            TrySpawn(host, "vm_ship_hull_wreck", 64f, -448f, voidY, -34f, 22.0f, 1.8f);
-            TrySpawn(host, "fd_ship_hull_wreck_a", -122f, -258f, voidY, 64f, 15.0f, 1.2f);
 
             TrySpawn(host, "fd_cave_hull_corridor", -108f, -412f, deckOrVoidY, 16f, 10.5f, 0.25f);
             TrySpawn(host, "f7_broken_deck_walkway_4m", 32f, -410f, deckOrVoidY, -22f, 3.0f, 0.12f);
@@ -157,8 +154,6 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             TrySpawn(host, "fd_void_spore_tendril", -148f, -264f, voidY, 108f, 6.8f, 0.25f);
 
             IReadOnlyList<PlanetaryDriveAssetSpec> wreckScatter = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
-                "fd_ship_hull_wreck_a",
-                "vm_ship_hull_wreck",
                 "fd_rock_floating_shard",
                 "fd_void_spore_tendril");
             if (wreckScatter != null && wreckScatter.Count > 0)
@@ -255,8 +250,6 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             TrySpawn(host, "f7_custom_tugboat_dock_pylon", -412f, -40f, deckOrVoidY, 48f, 9.4f, 0.16f);
             TrySpawn(host, "f7_broken_deck_walkway_4m", -364f, 124f, deckOrVoidY, -12f, 2.9f, 0.12f);
 
-            TrySpawn(host, "fd_ship_hull_wreck_a", -446f, 96f, voidY, 126f, 17.5f, 1.4f);
-            TrySpawn(host, "vm_ship_hull_wreck", -242f, -72f, voidY, -46f, 19.0f, 1.5f);
             TrySpawn(host, "fd_void_spore_tendril", -244f, 82f, deckOrVoidY, 22f, 6.4f, 0.22f);
             TrySpawn(host, "fd_crystal_rift_electric", -412f, 102f, deckOrVoidY, -68f, 7.2f, 0.22f);
 
@@ -381,8 +374,6 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 
             IReadOnlyList<PlanetaryDriveAssetSpec> megaWrecks = FendaDestrocosPhase7DriveAssetCatalog.GetMany(
                 "f7_colony_ship_wreck",
-                "vm_ship_hull_wreck",
-                "fd_ship_hull_wreck_a",
                 "f7_custom_split_dreadnought_rib");
             if (megaWrecks != null && megaWrecks.Count > 0)
             {

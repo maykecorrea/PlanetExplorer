@@ -36,6 +36,16 @@ namespace PlanetDiscover.Presentation
         public float MaxShield;
         public float DistanceMeters;
         public string PlanetId;
+        public bool IsSpaceMonster;
+        public string SpaceMonsterSpeciesId;
+        public int SpaceMonsterLevel;
+        public int SpaceMonsterThreatTier;
+        public int ActiveSkillIndex;
+        public float ActiveSkillCast01;
+        public float Skill0Cooldown01;
+        public float Skill1Cooldown01;
+        public float Skill2Cooldown01;
+        public string AccentHex;
     }
 
     public sealed class SpaceDamagePopup
@@ -119,6 +129,7 @@ namespace PlanetDiscover.Presentation
             public float Damage;
             public EnemyGuardShip LockedTarget;
             public int LockedFleetHostileIndex = -1;
+            public int LockedSpaceMonsterIndex = -1;
         }
 
         private sealed class LingeringCometTail
@@ -397,14 +408,22 @@ namespace PlanetDiscover.Presentation
             if (candidates.Count == 0)
             {
                 _lockedEnemy = null;
+                if (TryCycleLockedSpaceMonster(playerPos)) return;
                 TryCycleLockedHostileFleetAgent(playerPos);
                 return;
             }
             candidates.Sort((a, b) =>
                 Vector3.Distance(a.Root.position, playerPos).CompareTo(Vector3.Distance(b.Root.position, playerPos)));
             int curIdx = _lockedEnemy != null ? candidates.IndexOf(_lockedEnemy) : -1;
+            if (curIdx == candidates.Count - 1 && TryCycleLockedSpaceMonster(playerPos))
+            {
+                _lockedEnemy = null;
+                _lockedFleetHostileIndex = -1;
+                return;
+            }
             _lockedEnemy = candidates[(curIdx + 1) % candidates.Count];
             _lockedFleetHostileIndex = -1;
+            _lockedSpaceMonsterIndex = -1;
             OnToastMessage?.Invoke(TLocal(
                 $"Alvo travado: {_lockedEnemy.DisplayNamePt} ({Vector3.Distance(_lockedEnemy.Root.position, playerPos):0} m)",
                 $"Target locked: {_lockedEnemy.DisplayNameEn} ({Vector3.Distance(_lockedEnemy.Root.position, playerPos):0} m)"));
@@ -1496,6 +1515,14 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            // Se o jogador travou manualmente um monstro espacial com [R] e ele segue vivo, preserva esse alvo
+            if (_lockedEnemy == null && _lockedSpaceMonsterIndex >= 0 &&
+                TryResolveSpaceMonsterTargetLock(playerPos, fwd, out var manualSmLock))
+            {
+                CurrentTargetLock = manualSmLock;
+                return;
+            }
+
             // Se o jogador travou manualmente um alvo da Armada com [R] e ele segue vivo, preserva esse alvo
             if (_lockedEnemy == null && _lockedFleetHostileIndex >= 0 &&
                 TryBuildHostileFleetTargetLockSnapshot(playerPos, fwd, out var manualFleetLock))
@@ -1531,6 +1558,11 @@ namespace PlanetDiscover.Presentation
 
             if (_lockedEnemy == null || !_lockedEnemy.IsAlive || _lockedEnemy.Root == null)
             {
+                if (TryResolveSpaceMonsterTargetLock(playerPos, fwd, out var fallbackSmLock))
+                {
+                    CurrentTargetLock = fallbackSmLock;
+                    return;
+                }
                 if (TryBuildHostileFleetTargetLockSnapshot(playerPos, fwd, out var fallbackFleetLock))
                 {
                     CurrentTargetLock = fallbackFleetLock;
@@ -1558,7 +1590,8 @@ namespace PlanetDiscover.Presentation
                 Shield = _lockedEnemy.Shield,
                 MaxShield = _lockedEnemy.MaxShield,
                 DistanceMeters = tgtDist,
-                PlanetId = _lockedEnemy.PlanetId
+                PlanetId = _lockedEnemy.PlanetId,
+                ActiveSkillIndex = -1
             };
         }
 
@@ -1656,8 +1689,11 @@ namespace PlanetDiscover.Presentation
             if (!AiAimAssistEnabled || _shipRoot == null || PhysicsWorld?.Ship == null || PhysicsWorld.Ship.WarpActive)
                 return;
 
-            // Cone frontal de ~32° (cos 32° ≈ 0.848) e até 240 m: ajuda bastante ao aproximar, sem virar aimbot 100% automático
-            if (!TryFindAiAimAssistTarget(240f, 0.848f, out _, out Vector3 leadPos, out float dot))
+            // Cone frontal de ~32° (cos 32° ≈ 0.848) e até 240 m (ou 850 m para monstros espaciais): ajuda ao aproximar sem aimbot
+            Vector3 leadPos;
+            float dot;
+            if (!TryFindAiAimAssistTarget(240f, 0.848f, out _, out leadPos, out dot)
+                && !TryFindNearestSpaceMonsterForAiAim(_shipRoot.transform.position, _shipRoot.transform.forward, SpaceMonsterTargetLockRange, 0.848f, out _, out leadPos, out dot))
                 return;
 
             Transform st = _shipRoot.transform;
@@ -1746,6 +1782,13 @@ namespace PlanetDiscover.Presentation
             if (TryIntersectHostileFleetWithLaserRay(origin, dir, ref fleetBestDist, out Vector3 fPt, out Vector3 fNrm, out object fTag))
             {
                 best = new LaserBeamHitResult { DidHit = true, Point = fPt, Normal = fNrm, Distance = fleetBestDist, HitTag = fTag };
+            }
+
+            // 1C. Monstros Espaciais Cosmicos
+            float smBestDist = best.Distance;
+            if (TryIntersectSpaceMonsterWithLaserRay(origin, dir, ref smBestDist, out Vector3 smPt, out Vector3 smNrm, out SpaceMonsterHitTag smTag))
+            {
+                best = new LaserBeamHitResult { DidHit = true, Point = smPt, Normal = smNrm, Distance = smBestDist, HitTag = smTag };
             }
 
             // 2. Cometas Cósmicos 3D de Pedra Preta
@@ -1891,6 +1934,12 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            if (hit.HitTag is SpaceMonsterHitTag smTag)
+            {
+                DamageSingleSpaceMonster(smTag.MonsterIndex, damage, isCrit, hit.Point);
+                return;
+            }
+
             // Abrasão de plasma em cometas ou asteroides (faíscas + onda ciano na rocha!)
             if (hit.HitTag is SpaceCometPhysicsBody || hit.HitTag is AsteroidPhysicsBody)
             {
@@ -1907,7 +1956,8 @@ namespace PlanetDiscover.Presentation
             Vector3 aimDir = st.forward;
 
             // Com Mira IA ligada: assistência balística ampliada (cone de ~24°, convergência de 78% — ajuda bem sem ser 100% automática)
-            if (AiAimAssistEnabled && TryFindAiAimAssistTarget(245f, 0.913f, out _, out Vector3 aiLeadPos, out _))
+            if (AiAimAssistEnabled && (TryFindAiAimAssistTarget(245f, 0.913f, out _, out Vector3 aiLeadPos, out _)
+                || TryFindNearestSpaceMonsterForAiAim(st.position, st.forward, SpaceMonsterTargetLockRange, 0.913f, out _, out aiLeadPos, out _)))
             {
                 Vector3 toLead = (aiLeadPos - st.position).normalized;
                 aimDir = Vector3.Slerp(st.forward, toLead, 0.78f).normalized;
@@ -2010,11 +2060,14 @@ namespace PlanetDiscover.Presentation
             Light nozzleLight = null;
             int swarmIdx = 0;
             int fleetIdx = -1;
+            int smIdx = -1;
 
             if (isMissile)
             {
                 swarmIdx = _missileSwarmSequence++;
-                if (locked == null && _lockedFleetHostileIndex >= 0)
+                if (locked == null && _lockedSpaceMonsterIndex >= 0)
+                    smIdx = _lockedSpaceMonsterIndex;
+                if (locked == null && smIdx < 0 && _lockedFleetHostileIndex >= 0)
                     fleetIdx = _lockedFleetHostileIndex;
                 if (!TryBuildReal3DMissileWith4LayerCometTail(boltRoot.transform, out spinVisualRoot, out cometTailRoot, out nozzleLight))
                 {
@@ -2074,7 +2127,8 @@ namespace PlanetDiscover.Presentation
                 IsCrit = isCrit,
                 Damage = damage,
                 LockedTarget = locked,
-                LockedFleetHostileIndex = fleetIdx
+                LockedFleetHostileIndex = fleetIdx,
+                LockedSpaceMonsterIndex = smIdx
             });
         }
 
@@ -2769,7 +2823,16 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
-            // 2. Frota hostil Arconte (Ato 1 / Batalhas de Frota)
+            // 2. Monstros Espaciais Cosmicos (alvo travado ou retarget proximo)
+            if (TryResolveSpaceMonsterKinematics(bolt.LockedSpaceMonsterIndex, out targetPos, out targetVel))
+                return true;
+            if (TryFindNearestSpaceMonsterPos(curPos, 680f, out int nearSmIdx, out targetPos, out targetVel))
+            {
+                bolt.LockedSpaceMonsterIndex = nearSmIdx;
+                return true;
+            }
+
+            // 3. Frota hostil Arconte (Ato 1 / Batalhas de Frota)
             if (_fleetEngine != null)
             {
                 var agents = _fleetEngine.CurrentAgents;
@@ -2847,6 +2910,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
             ApplyAreaDamageToHostileFleetAgents(hitPos, 18f, splashDmg);
+            ApplyAreaDamageToSpaceMonsters(hitPos, 18f, splashDmg);
         }
 
         private void TickActiveLasers(float dt)
@@ -3004,6 +3068,11 @@ namespace PlanetDiscover.Presentation
 
                     if (!hit)
                     {
+                        hit = HitSpaceMonstersWithBolt(pos, bolt.Damage, bolt.IsCrit, bolt.IsHomingMissile);
+                    }
+
+                    if (!hit)
+                    {
                         hit = TryHitHostileFleetWithPlayerBolt(pos, bolt.Damage);
                         if (hit && bolt.IsHomingMissile)
                             SpawnMissileImpactVfxAndSplash(pos, bolt.Damage, bolt.IsCrit, directGuard: null);
@@ -3038,6 +3107,7 @@ namespace PlanetDiscover.Presentation
                             {
                                 float reflected = Mathf.Max(8f, bolt.Damage * 0.35f);
                                 ApplyAreaDamageToHostileFleetAgents(playerPos, 200f, reflected);
+                                ReflectThornsToSpaceMonsters(playerPos, reflected);
                                 for (int gIdx = 0; gIdx < _enemyGuards.Count; gIdx++)
                                 {
                                     var g = _enemyGuards[gIdx];

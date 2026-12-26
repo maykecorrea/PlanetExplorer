@@ -93,7 +93,6 @@ CURATED = [
     ("vm_sailboat_wreck",          "Wooden_Sailboat_Gislinge",      "NauticalRuin", 24000, 2048, False, True,  False, 4.0),
     ("vm_harbor_lantern",          "Harbor_Ornate_Lantern",         "NauticalRuin", 20000, 1024, False, False, False, 2.8),
     ("vm_rustic_lantern",          "Rustic_Harbor_Lantern",         "NauticalRuin", 20000, 1024, False, False, False, 1.4),
-    ("vm_ship_hull_wreck",         "fd_ship_hull_wreck_a",          "NauticalRuin", 24000, 1024, False, True,  False, 5.0),
     ("vm_astrolabe_pedestal",      "clt_mystic_astrolabe_pedestal", "NauticalRuin", 24000, 1024, False, True,  False, 2.6),
     ("vm_drain_grate",             "clt_drain_grate_gutter",        "NauticalRuin", 16000, 1024, False, False, False, 0.3),
     ("vm_ancient_rotunda",         "Ancient_Marble_Rotunda",        "NauticalRuin", 24000, 2048, False, True,  False, 8.5),

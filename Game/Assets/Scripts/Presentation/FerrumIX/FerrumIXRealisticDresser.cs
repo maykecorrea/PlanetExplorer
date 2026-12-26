@@ -9,7 +9,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 {
     /// <summary>
     /// Strictly idempotent AAA DriveKit environment dresser for Fase 3 - Ferrum-IX.
-    /// Uses all 21 specs from <see cref="FerrumIXPhase3DriveAssetCatalog"/> across all
+    /// Uses all 20 specs from <see cref="FerrumIXPhase3DriveAssetCatalog"/> across all
     /// 7 volcanic habitats while keeping walkable roads/decks, Kargos combat volume,
     /// spawn, checkpoints, chests, shrines, and [F] interactables 100% unobstructed.
     /// All DriveKit props are collider-stripped.
@@ -18,7 +18,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
     {
         public const string RootObjectName = "FerrumIX_DriveAAA_Root";
 
-        // Exact 21 catalog IDs (16 Phase3 Drive + 2 custom sculpts + 3 Phase1 reuses)
+        // Exact 20 catalog IDs (15 Phase3 Drive + 2 custom sculpts + 3 Phase1 reuses)
         private const string IdKargosThrone = "fx_boss_kargos_smelter_throne";
         private const string IdSlagLift = "fx_boss_slag_lift_platform";
         private const string IdEtherAnvil = "sec_forge_ether_anvil_hero";
@@ -27,7 +27,6 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private const string IdGratedDeck = "sec_forge_grated_deck_4m";
         private const string IdMineTunnel = "fx_cave_mine_tunnel";
         private const string IdSulfurCrystal = "fx_crystal_sulfur_amber";
-        private const string IdDebrisScrap = "fx_ground_debris_scrap";
         private const string IdSlagWaterfallPipe = "fx_pipe_slag_waterfall";
         private const string IdAshFern = "fx_plant_ash_fern";
         private const string IdSlagRock = "fx_rock_slag_cluster";
@@ -131,7 +130,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             SpawnAtY(parent, IdGratedDeck, -432f, 344f, 24.0f, 90f, 0.5f, 0.12f, sootTint);
             SpawnAtY(parent, IdGratedDeck, -304f, 408f, 24.0f, 32f, 0.5f, 0.12f, sootTint);
 
-            ScatterGroup(parent, new[] { IdSlagRock, IdDebrisScrap, IdAshFern },
+            ScatterGroup(parent, new[] { IdSlagRock, IdAshFern },
                 -360f, 340f, 84f, 145f, 22, 3101, groundY, keepClear, 0.85f, 1.35f, 0.12f, 7f, basaltTint);
             ScatterGroup(parent, new[] { IdCanyonCliff },
                 -360f, 340f, 122f, 170f, 6, 3102, groundY, keepClear, 0.90f, 1.25f, 0.6f, 4f, basaltTint);
@@ -170,7 +169,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             ScatterGroup(parent, new[] { IdMagneticSpire },
                 20f, 380f, 92f, 175f, 6, 3201, groundY, keepClear, 0.72f, 1.18f, 0.25f, 5f, null);
-            ScatterGroup(parent, new[] { IdDebrisScrap, IdSlagRock, IdSulfurCrystal, IdAshFern },
+            ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal, IdAshFern },
                 20f, 380f, 86f, 180f, 34, 3202, groundY, keepClear, 0.80f, 1.38f, 0.10f, 8f, ashFloraTint);
         }
 
@@ -212,7 +211,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             SpawnIfFound(parent, IdConduitArch, 202f, 286f, groundY, 68f, 13.5f, 0.30f, sootTint);
             SpawnIfFound(parent, IdConduitArch, 386f, 268f, groundY, -90f, 13.5f, 0.30f, sootTint);
 
-            ScatterGroup(parent, new[] { IdDebrisScrap, IdSulfurCrystal, IdSlagRock },
+            ScatterGroup(parent, new[] { IdSulfurCrystal, IdSlagRock },
                 300f, 260f, 102f, 165f, 26, 3301, groundY, keepClear, 0.82f, 1.32f, 0.10f, 7f, sootTint);
         }
 
@@ -245,7 +244,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             SpawnIfFound(parent, IdPressureValve, -68f, -34f, groundY, -125f, 8.6f, 0.22f, null);
             SpawnAtY(parent, IdGratedDeck, -254f, 42f, 14.0f, 90f, 0.5f, 0.12f, sootTint);
 
-            ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal, IdDebrisScrap },
+            ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal },
                 -160f, 40f, 98f, 162f, 28, 3401, groundY, keepClear, 0.82f, 1.40f, 0.14f, 8f, basaltTint);
         }
 
@@ -276,7 +275,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             // Resilient ash ferns thriving around the dome's filtered moisture ring
             ScatterGroup(parent, new[] { IdAshFern },
                 -320f, -280f, 96f, 146f, 20, 3501, groundY, keepClear, 0.80f, 1.35f, 0.08f, 6f, ashFloraTint);
-            ScatterGroup(parent, new[] { IdSulfurCrystal, IdSlagRock, IdDebrisScrap },
+            ScatterGroup(parent, new[] { IdSulfurCrystal, IdSlagRock },
                 -320f, -280f, 102f, 165f, 24, 3502, groundY, keepClear, 0.85f, 1.32f, 0.12f, 7f, basaltTint);
             ScatterGroup(parent, new[] { IdCanyonCliff },
                 -320f, -280f, 140f, 185f, 5, 3503, groundY, keepClear, 0.90f, 1.25f, 0.6f, 4f, basaltTint);
@@ -310,7 +309,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             SpawnIfFound(parent, IdRockMesa, -128f, -472f, groundY, 35f, 34f, 1.2f, basaltTint);
             SpawnIfFound(parent, IdRockMesa, 116f, -476f, groundY, -25f, 36f, 1.2f, basaltTint);
 
-            ScatterGroup(parent, new[] { IdDebrisScrap, IdSulfurCrystal, IdSlagRock },
+            ScatterGroup(parent, new[] { IdSulfurCrystal, IdSlagRock },
                 60f, -360f, 88f, 158f, 32, 3601, groundY, keepClear, 0.80f, 1.38f, 0.12f, 8f, basaltTint);
         }
 
@@ -414,7 +413,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
         {
             ScatterGroup(parent, new[] { IdCanyonCliff, IdRockMesa },
                 0f, 0f, 290f, 465f, 18, 3701, groundY, keepClear, 0.90f, 1.40f, 1.5f, 3f, basaltTint);
-            ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal, IdDebrisScrap },
+            ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal },
                 0f, 0f, 180f, 445f, 48, 3702, groundY, keepClear, 0.85f, 1.45f, 0.14f, 8f, basaltTint);
             ScatterGroup(parent, new[] { IdAshFern },
                 0f, 0f, 160f, 420f, 24, 3703, groundY, keepClear, 0.80f, 1.30f, 0.08f, 6f, ashFloraTint);

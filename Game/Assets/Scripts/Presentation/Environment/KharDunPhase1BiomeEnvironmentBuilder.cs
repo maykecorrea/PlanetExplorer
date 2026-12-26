@@ -2408,8 +2408,6 @@ namespace PlanetDiscover.Presentation.Environment
             camp.SetParent(root, false);
             SpawnDriveCatalogAsset(camp, "kd_colony_ship_wreck", "Drive_ShipWreck_Flank", 4.6f, 18.8f, 118f, 4.4f, sink: 0.22f, byHeight: true);
             SpawnDriveCatalogAsset(camp, "kd_crashed_scout_pod", "Drive_ScoutPod_01", 9.8f, 16.4f, 65f, 2.2f, sink: 0.14f, byHeight: true);
-            SpawnDriveCatalogAsset(camp, "kd_ground_debris_scrap", "Drive_Debris_01", 7.8f, 19.6f, 35f, 2.6f, sink: 0.06f, byHeight: false, isFlushDetail: true);
-            SpawnDriveCatalogAsset(camp, "kd_ground_debris_scrap", "Drive_Debris_02", 10.6f, 19.2f, 210f, 2.2f, sink: 0.06f, byHeight: false, isFlushDetail: true);
             SpawnDriveCatalogAsset(camp, "clt_explorer_camp_tent", "Drive_CampTent_01", 11.4f, 14.2f, 145f, 3.1f, sink: 0.10f, byHeight: true);
             SpawnDriveCatalogAsset(camp, "clt_supply_barrels_crates", "Drive_CampSupplies_01", 12.6f, 15.8f, 25f, 1.45f, sink: 0.06f, byHeight: true);
             SpawnDriveCatalogAsset(camp, "kd_stone_fire_pit", "Drive_CampFirePit_01", 10.8f, 15.1f, 0f, 0.95f, sink: 0.06f, byHeight: true);
@@ -2420,7 +2418,6 @@ namespace PlanetDiscover.Presentation.Environment
             oasis.SetParent(root, false);
             SpawnDriveCatalogAsset(oasis, "kd_old_gnarled_tree", "Drive_Oasis_GnarledTree_W", 17.8f, 8.2f, 35f, 6.4f, sink: 0.16f, byHeight: true);
             SpawnDriveCatalogAsset(oasis, "kd_old_gnarled_tree", "Drive_Oasis_GnarledTree_E", 30.2f, 8.0f, 215f, 5.8f, sink: 0.16f, byHeight: true);
-            SpawnDriveCatalogAsset(oasis, "clt_stone_well_cistern", "Drive_Oasis_StoneWell", 22.8f, 11.8f, 18f, 1.9f, sink: 0.10f, byHeight: true);
             SpawnDriveCatalogAsset(oasis, "kd_boulder_mossy", "Drive_Oasis_MossyBoulder_A", 19.2f, 7.6f, 40f, 2.0f, sink: 0.18f, byHeight: true);
             SpawnDriveCatalogAsset(oasis, "kd_boulder_mossy", "Drive_Oasis_MossyBoulder_B", 29.0f, 7.2f, 175f, 1.8f, sink: 0.18f, byHeight: true);
             (float gx, float gy, float yaw)[] oasisFlowers =
@@ -2485,8 +2482,6 @@ namespace PlanetDiscover.Presentation.Environment
             // 5) Bastião / Pedreira & Átrio da Caverna
             var quarryCave = new GameObject("DriveKit_Bastion_Quarry_Cave").transform;
             quarryCave.SetParent(root, false);
-            SpawnDriveCatalogAsset(quarryCave, "clt_battlefield_weapon_rack", "Drive_Bastion_WeaponRack", 37.8f, 35.6f, 20f, 1.95f, sink: 0.06f, byHeight: true);
-            SpawnDriveCatalogAsset(quarryCave, "clt_wooden_supply_wagon", "Drive_Quarry_SupplyWagon", 51.8f, 35.8f, 125f, 2.5f, sink: 0.10f, byHeight: true);
             SpawnDriveCatalogAsset(quarryCave, "clt_iron_lantern_post", "Drive_Quarry_LanternPost_A", 54.0f, 32.0f, 200f, 3.6f, sink: 0.08f, byHeight: true, lanternLight: true);
             SpawnDriveCatalogAsset(quarryCave, "clt_iron_lantern_post", "Drive_Bastion_LanternPost_B", 38.4f, 33.4f, 180f, 3.6f, sink: 0.08f, byHeight: true, lanternLight: true);
             SpawnDriveCatalogAsset(quarryCave, "cav_timber_mine_brace", "Drive_Quarry_MineBrace_01", 55.2f, 33.4f, 15f, 3.8f, sink: 0.10f, byHeight: true);
@@ -2895,7 +2890,6 @@ namespace PlanetDiscover.Presentation.Environment
                 || m == "kd_desert_shrub_thorn"
                 || m == "kd_flower_ember_lotus"
                 || m == "kd_flower_gazania"
-                || m == "kd_ground_debris_scrap"
                 || m == "cav_floor_cracked_4m"
                 || m == "cav_mine_rail_straight_4m"
                 || m == "cav_rubble_cavein_skirt"
@@ -2964,9 +2958,6 @@ namespace PlanetDiscover.Presentation.Environment
                 || m == "kd_crashed_scout_pod"
                 || m == "clt_explorer_camp_tent"
                 || m == "clt_supply_barrels_crates"
-                || m == "clt_wooden_supply_wagon"
-                || m == "clt_battlefield_weapon_rack"
-                || m == "clt_stone_well_cistern"
                 || m == "kd_stone_fire_pit"
                 || m == "kd_tree_stump"
                 || m == "kd_obelisk_xulazar"

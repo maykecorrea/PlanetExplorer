@@ -722,6 +722,8 @@ namespace PlanetDiscover.Presentation
                 enemiesHit++;
                 if (aliveBefore && !g.IsAlive) enemiesKilled++;
             }
+            enemiesHit += ApplyAreaDamageToSpaceMonstersWithFalloff(blastPos, CosmicMineBlastRadius, mine.Damage, out int smKilled);
+            enemiesKilled += smKilled;
 
             // Explosão 3D Orgânica: Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto Pequeno -> Some!
             // Raio visual limitado pela distância da Nave-Mãe: a bola de fogo nunca envolve a nave do jogador.
@@ -973,6 +975,8 @@ namespace PlanetDiscover.Presentation
                     float dSqr = (g.Root.position - pos).sqrMagnitude;
                     if (dSqr < nearestSqr) nearestSqr = dSqr;
                 }
+                float smNearestSqr = GetNearestSpaceMonsterDistSqr(pos);
+                if (smNearestSqr < nearestSqr) nearestSqr = smNearestSqr;
 
                 m.InProximityAlert = m.IsArmed && nearestSqr <= sqrWarn;
                 if (m.InProximityAlert) anyAlert = true;

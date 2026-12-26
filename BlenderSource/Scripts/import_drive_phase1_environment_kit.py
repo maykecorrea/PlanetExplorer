@@ -76,17 +76,13 @@ CURATED = [
     # Destrocos (3)
     ("kd_colony_ship_wreck",      "Ancient_Colony_Ship_Wreck",      "Destrocos",  28000, 2048, False, True),
     ("kd_crashed_scout_pod",      "Crashed_Scout_Pod",              "Destrocos",  26000, 2048, False, True),
-    ("kd_ground_debris_scrap",    "fx_ground_debris_scrap",         "Destrocos",  20000, 1024, False, False),
     # Props (13)
     ("clt_wall_rubble_skirt_4m",  "clt_wall_rubble_skirt_4m",       "Props",      20000, 1024, False, False),
     ("clt_cobble_curb_trim_4m",   "clt_cobble_curb_trim_4m",        "Props",      20000, 1024, False, False),
     ("clt_explorer_camp_tent",    "clt_explorer_camp_tent",         "Props",      26000, 1024, False, False),
     ("clt_supply_barrels_crates", "clt_supply_barrels_crates",      "Props",      24000, 1024, False, False),
-    ("clt_wooden_supply_wagon",   "clt_wooden_supply_wagon",        "Props",      26000, 1024, False, False),
-    ("clt_battlefield_weapon_rack","clt_battlefield_weapon_rack",   "Props",      24000, 1024, False, False),
     ("clt_waystone_signpost",     "clt_waystone_signpost",          "Props",      24000, 1024, False, False),
     ("clt_iron_lantern_post",     "clt_iron_lantern_post",          "Props",      24000, 1024, False, False),
-    ("clt_stone_well_cistern",    "clt_stone_well_cistern",         "Props",      24000, 1024, False, False),
     ("kd_stone_fire_pit",         "Stone_Fire_Pit",                 "Props",      18000, 1024, False, False),
     ("kd_dead_tree_trunk",        "Dead_Tree_Trunk_02",             "Props",      18000, 1024, False, False),
     ("kd_tree_stump",             "Tree_Stump_01",                  "Props",      16000, 1024, False, False),

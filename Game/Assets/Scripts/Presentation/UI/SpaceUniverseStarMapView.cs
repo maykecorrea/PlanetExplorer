@@ -1460,13 +1460,38 @@ namespace PlanetDiscover.Presentation.UI
                 Circle(p, c, m.Rpx, new Color(1.00f, 0.66f, 0.86f, 0.9f * dimA), 1f);
             }
 
-            // 8. Corsários do setor fora de órbita
+            // 8. Corsários do setor fora de órbita e Monstros Espaciais Cósmicos (beacons bioluminescentes)
             for (int i = 0; i < _blips.Count; i++)
             {
-                if (!_blips[i].IsRoamer) continue;
-                Vector2 c = ToScreen(_blips[i].X, _blips[i].Z);
-                if (!Inside(c, w, h, 0f)) continue;
-                Diamond(p, c, _blips[i].IsBoss ? 3.8f : 2.8f, Danger);
+                var b = _blips[i];
+                if (b.IsSpaceMonster)
+                {
+                    Vector2 c = ToScreen(b.X, b.Z);
+                    if (!Inside(c, w, h, 16f)) continue;
+                    Color acc = new Color(0.00f, 0.94f, 1.00f);
+                    if (!string.IsNullOrEmpty(b.AccentHex) && ColorUtility.TryParseHtmlString(b.AccentHex, out Color parsed))
+                        acc = parsed;
+                    float phase = t * (b.IsBoss ? 3.2f : 2.2f) + i * 0.73f;
+                    float pulse = 0.5f + 0.5f * Mathf.Sin(phase);
+                    float coreR = b.IsBoss ? 5.2f : 3.4f;
+                    float ringR = (b.IsBoss ? 10.5f : 6.2f) + pulse * (b.IsBoss ? 5.5f : 3.2f);
+                    // Halo bioluminescente externo
+                    Disc(p, c, ringR, new Color(acc.r, acc.g, acc.b, b.IsBoss ? 0.14f : 0.10f));
+                    Circle(p, c, ringR, new Color(acc.r, acc.g, acc.b, (b.IsBoss ? 0.72f : 0.48f) * (1.0f - pulse * 0.35f)), b.IsBoss ? 1.5f : 1.0f);
+                    if (b.IsBoss)
+                        Circle(p, c, coreR + 3.8f, new Color(1.00f, 0.86f, 0.45f, 0.72f), 1.2f);
+                    // Estrela-guia de 4 pontas + núcleo luminoso
+                    float spike = b.IsBoss ? 9.5f : 5.5f;
+                    Line(p, new Vector2(c.x - spike, c.y), new Vector2(c.x + spike, c.y), new Color(acc.r, acc.g, acc.b, 0.85f), b.IsBoss ? 1.6f : 1.1f);
+                    Line(p, new Vector2(c.x, c.y - spike), new Vector2(c.x, c.y + spike), new Color(acc.r, acc.g, acc.b, 0.85f), b.IsBoss ? 1.6f : 1.1f);
+                    Diamond(p, c, coreR, acc);
+                    Disc(p, c, coreR * 0.42f, new Color(1f, 1f, 1f, 0.92f));
+                    continue;
+                }
+                if (!b.IsRoamer) continue;
+                Vector2 rc = ToScreen(b.X, b.Z);
+                if (!Inside(rc, w, h, 0f)) continue;
+                Diamond(p, rc, b.IsBoss ? 3.8f : 2.8f, Danger);
             }
         }
 
@@ -1664,6 +1689,7 @@ namespace PlanetDiscover.Presentation.UI
             LegendItem(r2, 4, new Color(0.36f, 0.82f, 1.00f), LocalizationCatalog.T("Exploração", "Exploration"));
             LegendItem(r2, 5, Violet, LocalizationCatalog.T("Secreto", "Secret"));
             LegendItem(r2, 6, Magenta, LocalizationCatalog.T("Anomalia", "Anomaly"));
+            LegendItem(r2, 7, new Color(0.00f, 0.94f, 1.00f), LocalizationCatalog.T("Monstro espacial", "Space monster"));
             legendFrame?.BringToFront();
             return box;
         }
@@ -1695,6 +1721,13 @@ namespace PlanetDiscover.Presentation.UI
                     case 3: Padlock(p, ctr, 5.5f, c); break;
                     case 4: Line(p, new Vector2(1f, 6f), new Vector2(15f, 6f), c, 2f); break;
                     case 5: DashedLine(p, new Vector2(1f, 6f), new Vector2(15f, 6f), c, 2f, 3f, 2f, 0f); break;
+                    case 7:
+                        Circle(p, ctr, 5.0f, new Color(c.r, c.g, c.b, 0.65f), 1.0f);
+                        Line(p, new Vector2(ctr.x - 5.2f, ctr.y), new Vector2(ctr.x + 5.2f, ctr.y), c, 1.2f);
+                        Line(p, new Vector2(ctr.x, ctr.y - 5.2f), new Vector2(ctr.x, ctr.y + 5.2f), c, 1.2f);
+                        Diamond(p, ctr, 2.8f, c);
+                        Disc(p, ctr, 1.2f, Color.white);
+                        break;
                     default: Disc(p, ctr, 4.5f, Color.black); Circle(p, ctr, 4.5f, c, 1.5f); break;
                 }
             };

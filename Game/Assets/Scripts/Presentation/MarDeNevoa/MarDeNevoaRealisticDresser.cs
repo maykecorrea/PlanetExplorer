@@ -128,12 +128,10 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             TrySpawn(host, "vm_harbor_lantern", -398f, -388f, deckOrSeaY, 12f, 3.8f, 0.10f);
             TrySpawn(host, "vm_harbor_lantern", -282f, -264f, deckOrSeaY, -28f, 3.8f, 0.10f);
             TrySpawn(host, "aq_shipwreck_ribs_anchor", -448f, -342f, seaY, 48f, 13.0f, 1.1f);
-            TrySpawn(host, "vm_ship_hull_wreck", -458f, -248f, seaY, 122f, 18.0f, 1.8f);
 
             IReadOnlyList<PlanetaryDriveAssetSpec> prowScatter = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
                 "f9_custom_ionic_salt_reef_spire",
                 "aq_shipwreck_ribs_anchor",
-                "vm_ship_hull_wreck",
                 "f9_industrial_hazard_barrel");
             if (prowScatter != null && prowScatter.Count > 0)
             {
@@ -194,15 +192,13 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
                 TrySpawn(reefHost, "f9_obelisk_of_xulazar", -118f, -252f, deckOrSeaY, 15f, 9.6f, 0.25f);
                 TrySpawn(reefHost, "aq_shipwreck_ribs_anchor", -178f, -242f, seaY, 34f, 14.0f, 1.2f);
-                TrySpawn(reefHost, "vm_ship_hull_wreck", 252f, -388f, seaY, -42f, 20.0f, 1.8f);
                 TrySpawn(reefHost, "f7_broken_deck_walkway_4m", 68f, -248f, seaY, 14f, 3.2f, 0.55f);
                 TrySpawn(reefHost, "vm_harbor_lantern", -142f, -338f, deckOrSeaY, 0f, 3.8f, 0.12f);
                 TrySpawn(reefHost, "vm_harbor_lantern", 358f, -152f, deckOrSeaY, 0f, 3.8f, 0.12f);
 
                 IReadOnlyList<PlanetaryDriveAssetSpec> reefScatter = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
                     "f9_custom_ionic_salt_reef_spire",
-                    "aq_shipwreck_ribs_anchor",
-                    "vm_ship_hull_wreck");
+                    "aq_shipwreck_ribs_anchor");
                 if (reefScatter != null && reefScatter.Count > 0)
                 {
                     PlanetaryDriveKitDresserBase.ScatterRing(
@@ -283,14 +279,12 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             TrySpawn(host, "f9_industrial_hazard_barrel", 342f, -72f, deckOrSeaY, 18f, 1.5f, 0.08f);
             TrySpawn(host, "f9_industrial_flood_lights", 384f, -4f, deckOrSeaY, -90f, 4.6f, 0.10f);
             TrySpawn(host, "f7_broken_deck_walkway_4m", 326f, 152f, seaY, 90f, 3.2f, 0.55f);
-            TrySpawn(host, "vm_ship_hull_wreck", 436f, -12f, seaY, -145f, 20.0f, 1.8f);
             TrySpawn(host, "aq_shipwreck_ribs_anchor", 424f, 96f, seaY, -52f, 14.5f, 1.2f);
 
             IReadOnlyList<PlanetaryDriveAssetSpec> turbineScatter = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
                 "f9_custom_wrecked_turbine_hull",
                 "f9_modular_industrial_pipes",
-                "f9_industrial_heavy_compressor",
-                "vm_ship_hull_wreck");
+                "f9_industrial_heavy_compressor");
             if (turbineScatter != null && turbineScatter.Count > 0)
             {
                 PlanetaryDriveKitDresserBase.ScatterRing(
@@ -325,7 +319,6 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
             IReadOnlyList<PlanetaryDriveAssetSpec> corsairScatter = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
                 "f9_custom_ionic_salt_reef_spire",
-                "vm_ship_hull_wreck",
                 "aq_shipwreck_ribs_anchor",
                 "f9_ionic_maelstrom_mast");
             if (corsairScatter != null && corsairScatter.Count > 0)
@@ -412,7 +405,6 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             if (host == null) return;
 
             IReadOnlyList<PlanetaryDriveAssetSpec> megaLandmarks = MarDeNevoaPhase9DriveAssetCatalog.GetMany(
-                "vm_ship_hull_wreck",
                 "f9_custom_ionic_salt_reef_spire",
                 "f9_custom_wrecked_turbine_hull",
                 "aq_shipwreck_ribs_anchor",

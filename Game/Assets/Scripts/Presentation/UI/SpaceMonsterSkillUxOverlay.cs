@@ -1,0 +1,1112 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Cosmos;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    /// <summary>
+    /// Camada AAA de UI-UX em tempo real para os 11 Monstros Espaciais Cósmicos:
+    /// 1) Cartão Tático do Alvo Travado (topo-centro) com moldura PNG real, retrato da criatura,
+    ///    barras de BioEscudo/HP e Bandeja Viva com os 3 ícones PNG reais das skills (READY / COOLDOWN / CASTING).
+    /// 2) Banner de Telemetria/Conjuração da Skill Inimiga + Sigilo PNG rotativo +
+    ///    Canvas Painter2D em tela cheia personalizado para TODOS os 11 arquétipos de SpaceMonsterSkillUxArchetype.
+    /// 3) Faixa de Debuffs Ativos no Jogador com ícone PNG da skill causadora, rótulo localizado e barra de tempo.
+    /// </summary>
+    public sealed class SpaceMonsterSkillUxOverlay
+    {
+        private sealed class ThreatArchetypeCanvas : VisualElement
+        {
+            public SpaceMonsterSkillUxArchetype Archetype;
+            public Color Primary = new Color(0.00f, 0.94f, 1.00f);
+            public Color Secondary = new Color(0.45f, 0.25f, 1.00f);
+            public float CastProgress01;
+            public float Alpha = 0f;
+            public float TimeSec;
+            public bool IsUltimate;
+
+            public ThreatArchetypeCanvas()
+            {
+                pickingMode = PickingMode.Ignore;
+                style.position = Position.Absolute;
+                style.left = 0;
+                style.right = 0;
+                style.top = 0;
+                style.bottom = 0;
+                generateVisualContent += OnGenerateVisualContent;
+            }
+
+            private void OnGenerateVisualContent(MeshGenerationContext ctx)
+            {
+                float w = contentRect.width;
+                float h = contentRect.height;
+                if (w < 64f || h < 64f || Alpha <= 0.01f) return;
+
+                var p = ctx.painter2D;
+                p.lineCap = LineCap.Round;
+                p.lineJoin = LineJoin.Round;
+
+                float cx = w * 0.5f;
+                float cy = h * 0.5f;
+                float minDim = Mathf.Min(w, h);
+                float t = Mathf.Clamp01(CastProgress01);
+                float a = Mathf.Clamp01(Alpha);
+                float pulse = 0.86f + 0.14f * Mathf.Sin(TimeSec * (IsUltimate ? 12f : 7f));
+                float maxStroke = IsUltimate ? 1.0f : 0.82f;
+
+                Color c1 = new Color(Primary.r, Primary.g, Primary.b, a * 0.54f * maxStroke * pulse);
+                Color c2 = new Color(Secondary.r, Secondary.g, Secondary.b, a * 0.44f * maxStroke);
+                Color cSoft = new Color(Primary.r, Primary.g, Primary.b, a * 0.18f);
+                Color cWhite = new Color(0.95f, 0.98f, 1.00f, a * 0.50f * pulse);
+
+                switch (Archetype)
+                {
+                    case SpaceMonsterSkillUxArchetype.AbyssalLure:
+                    {
+                        // Anéis de sonar abissal + tentáculos bioluminescentes convergindo
+                        for (int r = 0; r < 3; r++)
+                        {
+                            float ph = Mathf.Repeat(1f - t * 1.4f + r * 0.33f, 1f);
+                            float rad = minDim * (0.24f + ph * 0.24f);
+                            p.lineWidth = 2.6f * (1f - ph * 0.45f);
+                            p.strokeColor = r % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, cy), rad, TimeSec * 28f + r * 60f, TimeSec * 28f + r * 60f + 260f);
+                            p.Stroke();
+                        }
+                        for (int k = 0; k < 6; k++)
+                        {
+                            float ang = k * (Mathf.PI * 2f / 6f) + TimeSec * 0.42f;
+                            Vector2 outer = Polar(cx, cy, ang, minDim * 0.46f);
+                            Vector2 ctrl = Polar(cx, cy, ang + 0.22f * Mathf.Sin(TimeSec * 2.5f + k), minDim * 0.34f);
+                            Vector2 inner = Polar(cx, cy, ang, minDim * 0.24f);
+                            p.lineWidth = 2.1f;
+                            p.strokeColor = k % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.MoveTo(outer);
+                            p.QuadraticCurveTo(ctrl, inner);
+                            p.Stroke();
+                            p.fillColor = cWhite;
+                            p.BeginPath();
+                            p.Arc(inner, 3.2f * pulse, 0f, 360f);
+                            p.Fill();
+                        }
+                        break;
+                    }
+                    case SpaceMonsterSkillUxArchetype.PhantomMedusa:
+                    {
+                        // Filamentos elétricos translúcidos + arcos de desfase
+                        for (int k = 0; k < 4; k++)
+                        {
+                            float ang = k * 90f - TimeSec * 36f;
+                            float rad = minDim * (0.31f + 0.04f * Mathf.Sin(TimeSec * 4f + k));
+                            p.lineWidth = 2.8f;
+                            p.strokeColor = k % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, cy), rad, ang, ang + 56f);
+                            p.Stroke();
+                        }
+                        for (int f = 0; f < 8; f++)
+                        {
+                            float baseA = f * (Mathf.PI * 0.25f) + 0.2f * Mathf.Sin(TimeSec * 1.8f);
+                            float r0 = minDim * 0.25f;
+                            float rMid = minDim * 0.36f;
+                            float r1 = minDim * 0.47f;
+                            float wave = Mathf.Sin(TimeSec * 5.2f + f * 1.1f) * 0.14f;
+                            p.lineWidth = 1.8f;
+                            p.strokeColor = f % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.MoveTo(Polar(cx, cy, baseA, r0));
+                            p.QuadraticCurveTo(Polar(cx, cy, baseA + wave, rMid), Polar(cx, cy, baseA - wave * 0.8f, r1));
+                            p.Stroke();
+                        }
+                        break;
+                    }
+                    case SpaceMonsterSkillUxArchetype.KrakenInk:
+                    {
+                        // Vinheta índigo-violeta nos cantos + braços espirais
+                        Color ink = new Color(0.11f, 0.04f, 0.24f, a * 0.28f);
+                        float band = minDim * 0.18f;
+                        p.fillColor = ink;
+                        DrawCornerInkBlob(p, 0f, 0f, band * 1.6f, band * 1.25f, 1f, 1f);
+                        DrawCornerInkBlob(p, w, 0f, band * 1.6f, band * 1.25f, -1f, 1f);
+                        DrawCornerInkBlob(p, 0f, h, band * 1.6f, band * 1.25f, 1f, -1f);
+                        DrawCornerInkBlob(p, w, h, band * 1.6f, band * 1.25f, -1f, -1f);
+                        for (int s = 0; s < 5; s++)
+                        {
+                            float startA = s * (Mathf.PI * 2f / 5f) + TimeSec * 0.55f;
+                            p.lineWidth = 3.2f;
+                            p.strokeColor = s % 2 == 0 ? c2 : c1;
+                            p.BeginPath();
+                            for (int step = 0; step <= 14; step++)
+                            {
+                                float u = step / 14f;
+                                float ang = startA + u * 1.35f;
+                                float rad = Mathf.Lerp(minDim * 0.26f, minDim * 0.48f, u);
+                                Vector2 pt = Polar(cx, cy, ang, rad);
+                                if (step == 0) p.MoveTo(pt); else p.LineTo(pt);
+                            }
+                            p.Stroke();
+                        }
+                        break;
+                    }
+                    case SpaceMonsterSkillUxArchetype.CelestialFeather:
+                    {
+                        // Arcos alados esmeralda-violeta + faíscas estelares cadentes
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            for (int wIdx = 0; wIdx < 4; wIdx++)
+                            {
+                                float baseDeg = side > 0 ? -42f + wIdx * 16f : 222f - wIdx * 16f;
+                                float rad = minDim * (0.31f + wIdx * 0.045f);
+                                p.lineWidth = 2.8f - wIdx * 0.4f;
+                                p.strokeColor = wIdx % 2 == 0 ? c1 : c2;
+                                p.BeginPath();
+                                p.Arc(new Vector2(cx, cy), rad, baseDeg, baseDeg + (side > 0 ? 46f : -46f));
+                                p.Stroke();
+                            }
+                        }
+                        for (int sp = 0; sp < 10; sp++)
+                        {
+                            float fx = w * (0.08f + ((sp * 0.097f + TimeSec * 0.04f) % 0.84f));
+                            float fy = h * ((sp * 0.17f + TimeSec * (0.18f + (sp % 3) * 0.06f)) % 1f);
+                            if (Vector2.Distance(new Vector2(fx, fy), new Vector2(cx, cy)) < minDim * 0.21f) continue;
+                            DrawDiamond(p, new Vector2(fx, fy), 4.5f, sp % 2 == 0 ? c2 : cWhite, false, 1.5f);
+                        }
+                        break;
+                    }
+                    case SpaceMonsterSkillUxArchetype.ThalassoTide:
+                    {
+                        // Chevrons laterais de maré carmesim-dourada
+                        for (int c = 0; c < 3; c++)
+                        {
+                            float off = Mathf.Repeat(t * 1.1f + c * 0.33f, 1f);
+                            float dx = Mathf.Lerp(w * 0.48f, w * 0.24f, off);
+                            float halfH = minDim * (0.28f - off * 0.06f);
+                            Color cc = new Color(c % 2 == 0 ? Primary.r : Secondary.r, c % 2 == 0 ? Primary.g : Secondary.g, c % 2 == 0 ? Primary.b : Secondary.b, a * 0.46f * (1f - off * 0.5f));
+                            p.lineWidth = 3.2f - c * 0.6f;
+                            p.strokeColor = cc;
+                            // esquerda
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(cx - dx - 40f, cy - halfH));
+                            p.LineTo(new Vector2(cx - dx, cy));
+                            p.LineTo(new Vector2(cx - dx - 40f, cy + halfH));
+                            p.Stroke();
+                            // direita
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(cx + dx + 40f, cy - halfH));
+                            p.LineTo(new Vector2(cx + dx, cy));
+                            p.LineTo(new Vector2(cx + dx + 40f, cy + halfH));
+                            p.Stroke();
+                        }
+                        p.lineWidth = 2.0f;
+                        p.strokeColor = cSoft;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), minDim * 0.33f, 0f, 360f);
+                        p.Stroke();
+                        break;
+                    }
+                    case SpaceMonsterSkillUxArchetype.VeilAurora:
+                    {
+                        // Fitas senoidais de aurora cristalina no topo e na base
+                        for (int band = 0; band < 3; band++)
+                        {
+                            Color bc = band % 2 == 0 ? c1 : c2;
+                            float amp = minDim * (0.025f + band * 0.012f);
+                            float topY = h * (0.09f + band * 0.032f);
+                            float botY = h * (0.91f - band * 0.032f);
+                            DrawSineRibbon(p, w, topY, amp, 2.2f + band * 0.5f, TimeSec * (1.8f + band * 0.4f) + band, bc, 2.4f);
+                            DrawSineRibbon(p, w, botY, amp, 2.0f + band * 0.4f, -TimeSec * (1.6f + band * 0.35f) + band, bc, 2.4f);
+                        }
+                        break;
+                    }
+                    case SpaceMonsterSkillUxArchetype.HyperboreanCryo:
+                    {
+                        // Fraturas geométricas criogênicas saindo dos 4 cantos
+                        Vector2[] corners = { new Vector2(0f, 0f), new Vector2(w, 0f), new Vector2(0f, h), new Vector2(w, h) };
+                        for (int i = 0; i < corners.Length; i++)
+                        {
+                            Vector2 dir = (new Vector2(cx, cy) - corners[i]).normalized;
+                            Vector2 perp = new Vector2(-dir.y, dir.x);
+                            for (int b = -1; b <= 1; b++)
+                            {
+                                float reach = minDim * (0.28f + (b == 0 ? 0.08f : 0f) + 0.05f * t);
+                                Vector2 p1 = corners[i] + dir * (reach * 0.45f) + perp * (b * minDim * 0.06f);
+                                Vector2 p2 = corners[i] + dir * (reach * 0.78f) + perp * (b * minDim * 0.11f + (b == 0 ? 18f : -14f));
+                                Vector2 p3 = corners[i] + dir * reach + perp * (b * minDim * 0.14f);
+                                p.lineWidth = b == 0 ? 2.8f : 1.7f;
+                                p.strokeColor = b == 0 ? cWhite : (b < 0 ? c1 : c2);
+                                p.BeginPath();
+                                p.MoveTo(corners[i]);
+                                p.LineTo(p1);
+                                p.LineTo(p2);
+                                p.LineTo(p3);
+                                p.Stroke();
+                            }
+                        }
+                        DrawPolygonOutline(p, new Vector2(cx, cy), minDim * (0.31f + 0.03f * t), 6, TimeSec * 14f, c1, 2.0f);
+                        break;
+                    }
+                    case SpaceMonsterSkillUxArchetype.ObsidianMagma:
+                    {
+                        // Fissuras vulcânicas laranja-violeta + marcas de meteoro
+                        for (int f = 0; f < 8; f++)
+                        {
+                            float ang = f * (Mathf.PI * 0.25f) + 0.12f;
+                            Vector2 p0 = Polar(cx, cy, ang, minDim * 0.49f);
+                            Vector2 p1 = Polar(cx, cy, ang + 0.09f, minDim * 0.41f);
+                            Vector2 p2 = Polar(cx, cy, ang - 0.06f, minDim * 0.34f);
+                            Vector2 p3 = Polar(cx, cy, ang + 0.04f, minDim * 0.28f);
+                            p.lineWidth = f % 2 == 0 ? 3.0f : 2.0f;
+                            p.strokeColor = f % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.MoveTo(p0); p.LineTo(p1); p.LineTo(p2); p.LineTo(p3);
+                            p.Stroke();
+                        }
+                        for (int m = 0; m < 6; m++)
+                        {
+                            float ang = m * (Mathf.PI / 3f) + t * 0.7f;
+                            Vector2 pt = Polar(cx, cy, ang, minDim * (0.39f - t * 0.10f));
+                            p.lineWidth = 2.0f;
+                            p.strokeColor = cWhite;
+                            p.BeginPath();
+                            p.MoveTo(pt + new Vector2(-12f, -18f));
+                            p.LineTo(pt);
+                            p.Stroke();
+                            DrawDiamond(p, pt, 5.5f, c1, true, 1.5f);
+                        }
+                        break;
+                    }
+                    case SpaceMonsterSkillUxArchetype.SakuraMandala:
+                    {
+                        // Anel dourado-rosa + pétalas diamante sakura flutuando
+                        float ringR = minDim * (0.31f + 0.02f * Mathf.Sin(TimeSec * 3f));
+                        p.lineWidth = 2.4f;
+                        p.strokeColor = c1;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), ringR, 0f, 360f);
+                        p.Stroke();
+                        p.lineWidth = 1.4f;
+                        p.strokeColor = c2;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), ringR + 10f, TimeSec * 22f, TimeSec * 22f + 280f);
+                        p.Stroke();
+
+                        for (int s = 0; s < 14; s++)
+                        {
+                            float ang = s * (Mathf.PI * 2f / 14f) + TimeSec * 0.28f;
+                            float rad = minDim * (0.30f + 0.12f * ((s * 37 % 10) / 10f)) + 10f * Mathf.Sin(TimeSec * 2.2f + s);
+                            Vector2 pt = Polar(cx, cy, ang, rad);
+                            float size = 5.5f + (s % 3) * 1.8f;
+                            DrawDiamond(p, pt, size, s % 3 == 0 ? c2 : c1, true, 1.2f);
+                        }
+                        break;
+                    }
+                    case SpaceMonsterSkillUxArchetype.VoidHierophantSixSeals:
+                    {
+                        // 6 selos hexagonais violeta-ciano orbitando + teia mística
+                        float orbitR = minDim * (0.34f + 0.02f * pulse);
+                        Vector2[] seals = new Vector2[6];
+                        for (int s = 0; s < 6; s++)
+                        {
+                            float ang = s * (Mathf.PI / 3f) + TimeSec * 0.55f - Mathf.PI * 0.5f;
+                            seals[s] = Polar(cx, cy, ang, orbitR);
+                        }
+                        p.lineWidth = 1.6f;
+                        p.strokeColor = cSoft;
+                        for (int s = 0; s < 6; s++)
+                        {
+                            p.BeginPath();
+                            p.MoveTo(seals[s]);
+                            p.LineTo(seals[(s + 2) % 6]);
+                            p.Stroke();
+                        }
+                        for (int s = 0; s < 6; s++)
+                        {
+                            bool lit = (t * 6f) >= s;
+                            Color sc = lit ? (s % 2 == 0 ? c1 : c2) : cSoft;
+                            DrawPolygonOutline(p, seals[s], lit ? 24f * pulse : 18f, 6, -TimeSec * 40f + s * 30f, sc, lit ? 2.6f : 1.6f);
+                            DrawPolygonOutline(p, seals[s], 11f, 6, TimeSec * 60f, lit ? cWhite : cSoft, 1.4f);
+                        }
+                        break;
+                    }
+                    case SpaceMonsterSkillUxArchetype.CosmicNebulaCataclysm:
+                    default:
+                    {
+                        // Duplo anel expansivo de nebulosa + raios de supernova
+                        float rOut = minDim * (0.28f + t * 0.14f);
+                        float rIn = minDim * (0.23f + t * 0.09f);
+                        p.lineWidth = 3.6f * (1f - t * 0.35f);
+                        p.strokeColor = c1;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), rOut, -TimeSec * 38f, -TimeSec * 38f + 300f);
+                        p.Stroke();
+                        p.lineWidth = 2.6f;
+                        p.strokeColor = c2;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), rIn, TimeSec * 52f, TimeSec * 52f + 260f);
+                        p.Stroke();
+                        for (int r = 0; r < 12; r++)
+                        {
+                            float ang = r * (Mathf.PI / 6f) + TimeSec * 0.32f;
+                            float len0 = minDim * (0.29f + 0.02f * pulse);
+                            float len1 = minDim * (r % 2 == 0 ? 0.48f : 0.40f);
+                            p.lineWidth = r % 2 == 0 ? 2.6f : 1.6f;
+                            p.strokeColor = r % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.MoveTo(Polar(cx, cy, ang, len0));
+                            p.LineTo(Polar(cx, cy, ang, len1));
+                            p.Stroke();
+                        }
+                        break;
+                    }
+                }
+            }
+
+            private static Vector2 Polar(float cx, float cy, float radAngle, float radius)
+            {
+                return new Vector2(cx + Mathf.Cos(radAngle) * radius, cy + Mathf.Sin(radAngle) * radius);
+            }
+
+            private static void DrawDiamond(Painter2D p, Vector2 c, float r, Color col, bool fill, float width)
+            {
+                p.BeginPath();
+                p.MoveTo(new Vector2(c.x, c.y - r));
+                p.LineTo(new Vector2(c.x + r * 0.72f, c.y));
+                p.LineTo(new Vector2(c.x, c.y + r));
+                p.LineTo(new Vector2(c.x - r * 0.72f, c.y));
+                p.ClosePath();
+                if (fill)
+                {
+                    p.fillColor = col;
+                    p.Fill();
+                }
+                else
+                {
+                    p.lineWidth = width;
+                    p.strokeColor = col;
+                    p.Stroke();
+                }
+            }
+
+            private static void DrawPolygonOutline(Painter2D p, Vector2 c, float r, int sides, float rotDeg, Color col, float width)
+            {
+                p.lineWidth = width;
+                p.strokeColor = col;
+                p.BeginPath();
+                for (int i = 0; i <= sides; i++)
+                {
+                    float a = (rotDeg * Mathf.Deg2Rad) + (i / (float)sides) * Mathf.PI * 2f;
+                    Vector2 pt = Polar(c.x, c.y, a, r);
+                    if (i == 0) p.MoveTo(pt); else p.LineTo(pt);
+                }
+                p.ClosePath();
+                p.Stroke();
+            }
+
+            private static void DrawSineRibbon(Painter2D p, float w, float baseY, float amp, float freq, float phase, Color col, float width)
+            {
+                p.lineWidth = width;
+                p.strokeColor = col;
+                p.BeginPath();
+                const int segs = 28;
+                for (int i = 0; i <= segs; i++)
+                {
+                    float u = i / (float)segs;
+                    float x = u * w;
+                    float y = baseY + Mathf.Sin(u * Mathf.PI * 2f * freq + phase) * amp;
+                    if (i == 0) p.MoveTo(new Vector2(x, y)); else p.LineTo(new Vector2(x, y));
+                }
+                p.Stroke();
+            }
+
+            private static void DrawCornerInkBlob(Painter2D p, float ox, float oy, float rx, float ry, float sx, float sy)
+            {
+                p.BeginPath();
+                p.MoveTo(new Vector2(ox, oy));
+                p.LineTo(new Vector2(ox + rx * sx, oy));
+                p.QuadraticCurveTo(new Vector2(ox + rx * 0.55f * sx, oy + ry * 0.45f * sy), new Vector2(ox, oy + ry * sy));
+                p.ClosePath();
+                p.Fill();
+            }
+        }
+
+        private sealed class SkillSlotWidgets
+        {
+            public VisualElement SlotWrap;
+            public VisualElement IconBox;
+            public Image IconImg;
+            public VisualElement CdCurtain;
+            public Label StateLbl;
+            public VisualElement CastBarBg;
+            public VisualElement CastBarFill;
+            public Label ShortNameLbl;
+            public Label UltBadge;
+        }
+
+        private sealed class DebuffPillWidgets
+        {
+            public VisualElement Root;
+            public Image Icon;
+            public Label NameLbl;
+            public Label TimeLbl;
+            public VisualElement TimerFill;
+        }
+
+        private static readonly Dictionary<string, Texture2D> TexCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+
+        private SpaceFlightWorld3DController _flightCtrl;
+        private VisualElement _root;
+
+        // Target lock 3-skill tactical card
+        private VisualElement _targetWrap;
+        private Image _targetPortraitImg;
+        private Image _targetPortraitBezelImg;
+        private Label _tierBadgeLbl;
+        private Label _levelPillLbl;
+        private Label _distPillLbl;
+        private Label _targetNameLbl;
+        private VisualElement _shieldFill;
+        private Label _shieldValLbl;
+        private VisualElement _hpFill;
+        private Label _hpValLbl;
+        private readonly SkillSlotWidgets[] _skillSlots = new SkillSlotWidgets[3];
+        private string _renderedTargetSpeciesId = "";
+
+        // Fullscreen telegraph canvas + rotating PNG sigil + castbar banner
+        private ThreatArchetypeCanvas _threatCanvas;
+        private Image _sigilImg;
+        private VisualElement _telegraphBanner;
+        private VisualElement _telegraphIconWrap;
+        private Image _telegraphIconImg;
+        private Image _telegraphMiniPortraitImg;
+        private Label _telegraphAlertTagLbl;
+        private Label _telegraphSourceLbl;
+        private Label _telegraphTitleLbl;
+        private VisualElement _telegraphBarFill;
+        private Label _telegraphHintLbl;
+        private Label _telegraphEffectLbl;
+
+        // Debuff pills row
+        private VisualElement _debuffRow;
+        private readonly List<DebuffPillWidgets> _debuffPool = new List<DebuffPillWidgets>(6);
+
+        private float _sigilAngleDeg;
+
+        public void Mount(VisualElement parent, SpaceFlightWorld3DController flightCtrl)
+        {
+            Dispose();
+            if (parent == null) return;
+            _flightCtrl = flightCtrl;
+
+            _root = new VisualElement { name = "SpaceMonsterSkillUxRoot", pickingMode = PickingMode.Ignore };
+            _root.AddToClassList("sm-root");
+
+            var sheet = Resources.Load<StyleSheet>("UI/SpaceMonsterSkillUx");
+            if (sheet != null) _root.styleSheets.Add(sheet);
+
+            BuildTelegraphStage();
+            BuildTargetCard();
+            BuildDebuffRow();
+
+            parent.Add(_root);
+        }
+
+        private void BuildTelegraphStage()
+        {
+            var stage = new VisualElement { pickingMode = PickingMode.Ignore };
+            stage.AddToClassList("sm-telegraph-stage");
+
+            _threatCanvas = new ThreatArchetypeCanvas();
+            stage.Add(_threatCanvas);
+
+            _sigilImg = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
+            _sigilImg.AddToClassList("sm-sigil-img");
+            _sigilImg.style.display = DisplayStyle.None;
+            stage.Add(_sigilImg);
+
+            _telegraphBanner = new VisualElement { name = "SpaceMonsterTelegraphBanner", pickingMode = PickingMode.Ignore };
+            _telegraphBanner.AddToClassList("sm-telegraph-banner");
+            _telegraphBanner.style.display = DisplayStyle.None;
+
+            var bg = new Image { pickingMode = PickingMode.Ignore, image = LoadTex(SpaceMonsterCatalog.FrameThreatCastBar), scaleMode = ScaleMode.StretchToFill };
+            bg.AddToClassList("sm-telegraph-frame-bg");
+            _telegraphBanner.Add(bg);
+
+            var content = new VisualElement { pickingMode = PickingMode.Ignore };
+            content.AddToClassList("sm-telegraph-content");
+
+            _telegraphIconWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            _telegraphIconWrap.AddToClassList("sm-telegraph-icon-wrap");
+            _telegraphIconImg = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
+            _telegraphIconImg.AddToClassList("sm-telegraph-icon-img");
+            _telegraphIconWrap.Add(_telegraphIconImg);
+
+            var miniWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            miniWrap.AddToClassList("sm-telegraph-portrait-mini");
+            _telegraphMiniPortraitImg = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleAndCrop };
+            _telegraphMiniPortraitImg.AddToClassList("sm-telegraph-portrait-mini-img");
+            miniWrap.Add(_telegraphMiniPortraitImg);
+            content.Add(_telegraphIconWrap);
+            content.Add(miniWrap);
+
+            var info = new VisualElement { pickingMode = PickingMode.Ignore };
+            info.AddToClassList("sm-telegraph-info");
+
+            var kickerRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            kickerRow.AddToClassList("sm-telegraph-kicker-row");
+            _telegraphAlertTagLbl = new Label("ALERTA") { pickingMode = PickingMode.Ignore };
+            _telegraphAlertTagLbl.AddToClassList("sm-telegraph-alert-tag");
+            _telegraphSourceLbl = new Label("") { pickingMode = PickingMode.Ignore };
+            _telegraphSourceLbl.AddToClassList("sm-telegraph-source");
+            kickerRow.Add(_telegraphAlertTagLbl);
+            kickerRow.Add(_telegraphSourceLbl);
+
+            _telegraphTitleLbl = new Label("") { pickingMode = PickingMode.Ignore };
+            _telegraphTitleLbl.AddToClassList("sm-telegraph-title");
+
+            var barBg = new VisualElement { pickingMode = PickingMode.Ignore };
+            barBg.AddToClassList("sm-telegraph-bar-bg");
+            _telegraphBarFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            _telegraphBarFill.AddToClassList("sm-telegraph-bar-fill");
+            barBg.Add(_telegraphBarFill);
+
+            var hintRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            hintRow.AddToClassList("sm-telegraph-hint-row");
+            _telegraphHintLbl = new Label("") { pickingMode = PickingMode.Ignore };
+            _telegraphHintLbl.AddToClassList("sm-telegraph-hint");
+            _telegraphEffectLbl = new Label("") { pickingMode = PickingMode.Ignore };
+            _telegraphEffectLbl.AddToClassList("sm-telegraph-effect-pill");
+            hintRow.Add(_telegraphHintLbl);
+            hintRow.Add(_telegraphEffectLbl);
+
+            info.Add(kickerRow);
+            info.Add(_telegraphTitleLbl);
+            info.Add(barBg);
+            info.Add(hintRow);
+            content.Add(info);
+
+            _telegraphBanner.Add(content);
+            stage.Add(_telegraphBanner);
+            _root.Add(stage);
+        }
+
+        private void BuildTargetCard()
+        {
+            _targetWrap = new VisualElement { name = "SpaceMonsterTargetWrap", pickingMode = PickingMode.Ignore };
+            _targetWrap.AddToClassList("sm-target-wrap");
+            _targetWrap.style.display = DisplayStyle.None;
+
+            var card = new VisualElement { name = "SpaceMonsterTargetCard", pickingMode = PickingMode.Ignore };
+            card.AddToClassList("sm-target-card");
+
+            var bg = new Image { pickingMode = PickingMode.Ignore, image = LoadTex(SpaceMonsterCatalog.FrameTargetSkillsTray), scaleMode = ScaleMode.StretchToFill };
+            bg.AddToClassList("sm-target-frame-bg");
+            card.Add(bg);
+
+            var portraitClip = new VisualElement { pickingMode = PickingMode.Ignore };
+            portraitClip.AddToClassList("sm-target-portrait-clip");
+            _targetPortraitImg = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleAndCrop };
+            _targetPortraitImg.AddToClassList("sm-target-portrait-img");
+            portraitClip.Add(_targetPortraitImg);
+            card.Add(portraitClip);
+
+            _targetPortraitBezelImg = new Image { pickingMode = PickingMode.Ignore, image = LoadTex(SpaceMonsterCatalog.FramePortraitBezel), scaleMode = ScaleMode.ScaleToFit };
+            _targetPortraitBezelImg.AddToClassList("sm-target-portrait-bezel");
+            card.Add(_targetPortraitBezelImg);
+
+            var mid = new VisualElement { pickingMode = PickingMode.Ignore };
+            mid.AddToClassList("sm-target-mid");
+
+            var badgeRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            badgeRow.AddToClassList("sm-target-badge-row");
+            _tierBadgeLbl = new Label("") { pickingMode = PickingMode.Ignore };
+            _tierBadgeLbl.AddToClassList("sm-tier-badge");
+            _levelPillLbl = new Label("NV 1") { pickingMode = PickingMode.Ignore };
+            _levelPillLbl.AddToClassList("sm-meta-pill");
+            _distPillLbl = new Label("0 m") { pickingMode = PickingMode.Ignore };
+            _distPillLbl.AddToClassList("sm-meta-pill");
+            badgeRow.Add(_tierBadgeLbl);
+            badgeRow.Add(_levelPillLbl);
+            badgeRow.Add(_distPillLbl);
+
+            _targetNameLbl = new Label("") { pickingMode = PickingMode.Ignore };
+            _targetNameLbl.AddToClassList("sm-target-name");
+
+            // BioShield Bar
+            var sRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            sRow.AddToClassList("sm-bar-row");
+            var sTag = new Label("BIO") { pickingMode = PickingMode.Ignore };
+            sTag.AddToClassList("sm-bar-tag");
+            var sBg = new VisualElement { pickingMode = PickingMode.Ignore };
+            sBg.AddToClassList("sm-bar-bg");
+            _shieldFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            _shieldFill.AddToClassList("sm-bar-fill-shield");
+            _shieldValLbl = new Label("") { pickingMode = PickingMode.Ignore };
+            _shieldValLbl.AddToClassList("sm-bar-value");
+            sBg.Add(_shieldFill);
+            sBg.Add(_shieldValLbl);
+            sRow.Add(sTag);
+            sRow.Add(sBg);
+
+            // HP Bar
+            var hRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            hRow.AddToClassList("sm-bar-row");
+            var hTag = new Label("HP") { pickingMode = PickingMode.Ignore };
+            hTag.AddToClassList("sm-bar-tag");
+            hTag.style.color = new Color(1.00f, 0.72f, 0.76f);
+            var hBg = new VisualElement { pickingMode = PickingMode.Ignore };
+            hBg.AddToClassList("sm-bar-bg");
+            hBg.AddToClassList("sm-bar-bg--hp");
+            _hpFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            _hpFill.AddToClassList("sm-bar-fill-hp");
+            _hpValLbl = new Label("") { pickingMode = PickingMode.Ignore };
+            _hpValLbl.AddToClassList("sm-bar-value");
+            hBg.Add(_hpFill);
+            hBg.Add(_hpValLbl);
+            hRow.Add(hTag);
+            hRow.Add(hBg);
+
+            mid.Add(badgeRow);
+            mid.Add(_targetNameLbl);
+            mid.Add(sRow);
+            mid.Add(hRow);
+            card.Add(mid);
+
+            // Live 3-Skill Icon Tray aligned over the 3 painted brackets in frame_sm_target_skills_tray.png
+            float[] slotLefts = { 468f, 527.5f, 586.5f };
+            for (int i = 0; i < 3; i++)
+            {
+                var slotWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+                slotWrap.AddToClassList("sm-skill-slot");
+                slotWrap.style.left = slotLefts[i];
+
+                var iconBox = new VisualElement { pickingMode = PickingMode.Ignore };
+                iconBox.AddToClassList("sm-skill-icon-box");
+
+                var iconImg = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
+                iconImg.AddToClassList("sm-skill-icon-img");
+                iconBox.Add(iconImg);
+
+                var curtain = new VisualElement { pickingMode = PickingMode.Ignore };
+                curtain.AddToClassList("sm-skill-cd-curtain");
+                iconBox.Add(curtain);
+
+                var stateLbl = new Label("") { pickingMode = PickingMode.Ignore };
+                stateLbl.AddToClassList("sm-skill-state-lbl");
+                iconBox.Add(stateLbl);
+
+                var castBg = new VisualElement { pickingMode = PickingMode.Ignore };
+                castBg.AddToClassList("sm-skill-cast-bar-bg");
+                var castFill = new VisualElement { pickingMode = PickingMode.Ignore };
+                castFill.AddToClassList("sm-skill-cast-bar-fill");
+                castBg.Add(castFill);
+                iconBox.Add(castBg);
+
+                slotWrap.Add(iconBox);
+
+                Label ultBadge = null;
+                if (i == 2)
+                {
+                    ultBadge = new Label("ULT") { pickingMode = PickingMode.Ignore };
+                    ultBadge.AddToClassList("sm-skill-ult-badge");
+                    slotWrap.Add(ultBadge);
+                }
+
+                var shortLbl = new Label("") { pickingMode = PickingMode.Ignore };
+                shortLbl.AddToClassList("sm-skill-short-name");
+                slotWrap.Add(shortLbl);
+
+                card.Add(slotWrap);
+                _skillSlots[i] = new SkillSlotWidgets
+                {
+                    SlotWrap = slotWrap,
+                    IconBox = iconBox,
+                    IconImg = iconImg,
+                    CdCurtain = curtain,
+                    StateLbl = stateLbl,
+                    CastBarBg = castBg,
+                    CastBarFill = castFill,
+                    ShortNameLbl = shortLbl,
+                    UltBadge = ultBadge
+                };
+            }
+
+            _targetWrap.Add(card);
+            _root.Add(_targetWrap);
+        }
+
+        private void BuildDebuffRow()
+        {
+            _debuffRow = new VisualElement { name = "SpaceMonsterDebuffRow", pickingMode = PickingMode.Ignore };
+            _debuffRow.AddToClassList("sm-debuff-row");
+            _debuffRow.style.display = DisplayStyle.None;
+            _root.Add(_debuffRow);
+        }
+
+        private DebuffPillWidgets GetOrCreateDebuffPill(int index)
+        {
+            while (_debuffPool.Count <= index)
+            {
+                var pill = new VisualElement { pickingMode = PickingMode.Ignore };
+                pill.AddToClassList("sm-debuff-pill");
+
+                var icon = new Image { pickingMode = PickingMode.Ignore, scaleMode = ScaleMode.ScaleToFit };
+                icon.AddToClassList("sm-debuff-icon");
+                pill.Add(icon);
+
+                var textCol = new VisualElement { pickingMode = PickingMode.Ignore };
+                textCol.AddToClassList("sm-debuff-text-col");
+                var nameLbl = new Label("") { pickingMode = PickingMode.Ignore };
+                nameLbl.AddToClassList("sm-debuff-label");
+                var timeLbl = new Label("") { pickingMode = PickingMode.Ignore };
+                timeLbl.AddToClassList("sm-debuff-time");
+                textCol.Add(nameLbl);
+                textCol.Add(timeLbl);
+                pill.Add(textCol);
+
+                var tBg = new VisualElement { pickingMode = PickingMode.Ignore };
+                tBg.AddToClassList("sm-debuff-timer-bg");
+                var tFill = new VisualElement { pickingMode = PickingMode.Ignore };
+                tFill.AddToClassList("sm-debuff-timer-fill");
+                tBg.Add(tFill);
+                pill.Add(tBg);
+
+                _debuffRow.Add(pill);
+                _debuffPool.Add(new DebuffPillWidgets
+                {
+                    Root = pill,
+                    Icon = icon,
+                    NameLbl = nameLbl,
+                    TimeLbl = timeLbl,
+                    TimerFill = tFill
+                });
+            }
+            return _debuffPool[index];
+        }
+
+        public void Sync(float dt, bool killBannerActive = false)
+        {
+            if (_root == null || _flightCtrl == null) return;
+            bool en = GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+            bool isPt = !en;
+
+            var lockInfo = _flightCtrl.CurrentTargetLock;
+            bool showTarget = lockInfo.HasTarget && lockInfo.IsSpaceMonster;
+            SyncTargetCard(lockInfo, showTarget, isPt, killBannerActive);
+
+            var telegraph = _flightCtrl.ActiveSpaceMonsterTelegraph;
+            SyncTelegraph(telegraph, showTarget, isPt, killBannerActive, dt);
+
+            SyncDebuffs(_flightCtrl.ActiveSpaceMonsterDebuffs, isPt);
+        }
+
+        private void SyncTargetCard(SpaceTargetLockSnapshot lockInfo, bool show, bool isPt, bool killBannerActive)
+        {
+            if (_targetWrap == null) return;
+            _targetWrap.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!show) return;
+
+            _targetWrap.style.top = killBannerActive ? 174f : 84f;
+
+            string speciesId = lockInfo.SpaceMonsterSpeciesId ?? "";
+            var def = SpaceMonsterCatalog.GetSpecies(speciesId);
+            Color pri = ParseHex(lockInfo.AccentHex ?? def?.PrimaryHex, new Color(0.00f, 0.94f, 1.00f));
+            Color sec = ParseHex(def?.SecondaryHex, new Color(0.45f, 0.25f, 1.00f));
+
+            if (!string.Equals(_renderedTargetSpeciesId, speciesId, StringComparison.OrdinalIgnoreCase))
+            {
+                _renderedTargetSpeciesId = speciesId;
+                _targetPortraitImg.image = def != null ? LoadTex(def.PortraitResourcePath) : null;
+                for (int i = 0; i < 3; i++)
+                {
+                    var sk = def?.GetSkill(i);
+                    string iconPath = sk != null ? sk.IconResourcePath : SpaceMonsterCatalog.GetSkillIconResourcePath(speciesId, i);
+                    _skillSlots[i].IconImg.image = LoadTex(iconPath);
+                    string rawName = sk != null ? (isPt ? sk.NamePt : sk.NameEn) : $"S{i + 1}";
+                    _skillSlots[i].ShortNameLbl.text = CompactSkillLabel(rawName);
+                }
+            }
+
+            var tier = (SpaceMonsterThreatTier)Mathf.Clamp(lockInfo.SpaceMonsterThreatTier, 0, 2);
+            _tierBadgeLbl.text = SpaceMonsterCatalog.FormatThreatLabel(tier, isPt);
+            _tierBadgeLbl.EnableInClassList("sm-tier-badge--elite", tier == SpaceMonsterThreatTier.Elite);
+            _tierBadgeLbl.EnableInClassList("sm-tier-badge--apex", tier == SpaceMonsterThreatTier.ApexBoss);
+            if (tier == SpaceMonsterThreatTier.Normal)
+                _tierBadgeLbl.style.backgroundColor = pri;
+            else
+                _tierBadgeLbl.style.backgroundColor = StyleKeyword.Null;
+
+            _targetPortraitBezelImg.style.display = tier == SpaceMonsterThreatTier.Normal ? DisplayStyle.None : DisplayStyle.Flex;
+            _targetPortraitBezelImg.tintColor = tier == SpaceMonsterThreatTier.ApexBoss ? new Color(1.00f, 0.85f, 0.48f, 0.95f) : Color.Lerp(Color.white, pri, 0.35f);
+
+            _levelPillLbl.text = isPt ? $"NV {Mathf.Max(1, lockInfo.SpaceMonsterLevel)}" : $"LV {Mathf.Max(1, lockInfo.SpaceMonsterLevel)}";
+            _distPillLbl.text = $"{Mathf.Max(0f, lockInfo.DistanceMeters):0} m";
+
+            string displayName = !string.IsNullOrEmpty(lockInfo.TargetName)
+                ? lockInfo.TargetName
+                : (def != null ? (isPt ? def.NamePt : def.NameEn) : speciesId);
+            _targetNameLbl.text = displayName.ToUpperInvariant();
+
+            float sPct = lockInfo.MaxShield > 0.1f ? Mathf.Clamp01(lockInfo.Shield / lockInfo.MaxShield) : 0f;
+            float hPct = lockInfo.MaxHp > 0.1f ? Mathf.Clamp01(lockInfo.Hp / lockInfo.MaxHp) : 0f;
+            _shieldFill.style.width = Length.Percent(sPct * 100f);
+            _shieldValLbl.text = $"{FormatCompact(lockInfo.Shield)} / {FormatCompact(lockInfo.MaxShield)}";
+            _hpFill.style.width = Length.Percent(hPct * 100f);
+            _hpFill.style.backgroundColor = Color.Lerp(new Color(1.00f, 0.24f, 0.38f), pri, 0.28f);
+            _hpValLbl.text = $"{FormatCompact(lockInfo.Hp)} / {FormatCompact(lockInfo.MaxHp)}";
+
+            float[] cds = { lockInfo.Skill0Cooldown01, lockInfo.Skill1Cooldown01, lockInfo.Skill2Cooldown01 };
+            for (int i = 0; i < 3; i++)
+            {
+                var slot = _skillSlots[i];
+                bool casting = lockInfo.ActiveSkillIndex == i;
+                float cd01 = Mathf.Clamp01(cds[i]);
+                bool onCd = !casting && cd01 > 0.02f;
+
+                slot.SlotWrap.EnableInClassList("sm-skill-slot--casting", casting);
+                slot.IconBox.EnableInClassList("sm-skill-icon-box--casting", casting);
+                slot.IconBox.EnableInClassList("sm-skill-icon-box--cd", onCd);
+
+                if (casting)
+                {
+                    slot.CdCurtain.style.height = Length.Percent(0f);
+                    slot.StateLbl.text = "";
+                    slot.CastBarBg.style.display = DisplayStyle.Flex;
+                    slot.CastBarFill.style.width = Length.Percent(Mathf.Clamp01(lockInfo.ActiveSkillCast01) * 100f);
+                    slot.CastBarFill.style.backgroundColor = i == 2 ? new Color(1.00f, 0.30f, 0.44f) : new Color(1.00f, 0.84f, 0.38f);
+                    SetBorderColor(slot.IconBox, i == 2 ? new Color(1.00f, 0.30f, 0.44f) : new Color(1.00f, 0.86f, 0.40f));
+                }
+                else if (onCd)
+                {
+                    slot.CdCurtain.style.height = Length.Percent(cd01 * 100f);
+                    slot.StateLbl.text = $"{Mathf.RoundToInt(cd01 * 100f)}%";
+                    slot.CastBarBg.style.display = DisplayStyle.None;
+                    SetBorderColor(slot.IconBox, new Color(0.45f, 0.54f, 0.68f, 0.48f));
+                }
+                else
+                {
+                    slot.CdCurtain.style.height = Length.Percent(0f);
+                    slot.StateLbl.text = "";
+                    slot.CastBarBg.style.display = DisplayStyle.None;
+                    SetBorderColor(slot.IconBox, i == 2 ? Color.Lerp(pri, sec, 0.45f) : pri);
+                }
+
+                // Keep compact localized name synced on language flip
+                var sk = def?.GetSkill(i);
+                if (sk != null)
+                    slot.ShortNameLbl.text = CompactSkillLabel(isPt ? sk.NamePt : sk.NameEn);
+            }
+        }
+
+        private void SyncTelegraph(SpaceMonsterSkillTelegraphSnapshot tele, bool targetCardVisible, bool isPt, bool killBannerActive, float dt)
+        {
+            bool visible = tele.IsActive || tele.PostCastFade01 > 0.01f;
+            if (!visible)
+            {
+                if (_telegraphBanner.style.display != DisplayStyle.None)
+                {
+                    _telegraphBanner.style.display = DisplayStyle.None;
+                    _sigilImg.style.display = DisplayStyle.None;
+                    _threatCanvas.Alpha = 0f;
+                    _threatCanvas.MarkDirtyRepaint();
+                }
+                return;
+            }
+
+            float fade = tele.IsActive ? 1f : Mathf.Clamp01(tele.PostCastFade01);
+            Color pri = ParseHex(tele.PrimaryHex, new Color(0.00f, 0.94f, 1.00f));
+            Color sec = ParseHex(tele.SecondaryHex, new Color(0.85f, 0.30f, 1.00f));
+
+            float baseTop = targetCardVisible
+                ? (killBannerActive ? 344f : 254f)
+                : (killBannerActive ? 182f : 108f);
+            _telegraphBanner.style.display = DisplayStyle.Flex;
+            _telegraphBanner.style.top = baseTop;
+            _telegraphBanner.style.opacity = fade;
+
+            _telegraphIconImg.image = LoadTex(tele.IconResourcePath);
+            _telegraphMiniPortraitImg.image = LoadTex(tele.PortraitResourcePath);
+            SetBorderColor(_telegraphIconWrap, tele.IsUltimate ? new Color(1.00f, 0.34f, 0.48f) : pri);
+
+            _telegraphAlertTagLbl.EnableInClassList("sm-telegraph-alert-tag--ult", tele.IsUltimate);
+            _telegraphAlertTagLbl.text = tele.IsUltimate
+                ? (isPt ? "ULTIMATE" : "ULTIMATE")
+                : (isPt ? "AMEACA" : "INCOMING");
+
+            string srcName = string.IsNullOrEmpty(tele.MonsterName) ? tele.SpeciesId : tele.MonsterName;
+            _telegraphSourceLbl.text = $"{srcName} · {Mathf.Max(0f, tele.DistanceMeters):0} m";
+            _telegraphTitleLbl.text = (tele.SkillName ?? "").ToUpperInvariant();
+
+            float castPct = tele.IsActive ? Mathf.Clamp01(tele.CastProgress01) : 1f;
+            _telegraphBarFill.style.width = Length.Percent(castPct * 100f);
+            _telegraphBarFill.style.backgroundColor = tele.IsUltimate
+                ? Color.Lerp(pri, new Color(1.00f, 0.25f, 0.42f), castPct)
+                : Color.Lerp(pri, sec, castPct * 0.65f);
+
+            _telegraphHintLbl.text = string.IsNullOrEmpty(tele.CounterplayHint)
+                ? (isPt ? "✦ Use impulso lateral ou evasao" : "✦ Strafe laterally or boost-evade")
+                : $"✦ {tele.CounterplayHint}";
+
+            if (tele.StatusEffect != SpaceMonsterStatusEffect.None)
+            {
+                _telegraphEffectLbl.style.display = DisplayStyle.Flex;
+                _telegraphEffectLbl.text = SpaceMonsterCatalog.FormatStatusLabel(tele.StatusEffect, isPt);
+            }
+            else
+            {
+                _telegraphEffectLbl.style.display = DisplayStyle.None;
+            }
+
+            // Rotating PNG sigil in background stage
+            string sigilPath = ResolveSigilPath(tele.UxArchetype, tele.SpeciesId);
+            Texture2D sigilTex = LoadTex(sigilPath);
+            if (sigilTex != null)
+            {
+                _sigilImg.style.display = DisplayStyle.Flex;
+                _sigilImg.image = sigilTex;
+                float spinSpeed = tele.IsUltimate ? 38f : 22f;
+                _sigilAngleDeg = Mathf.Repeat(_sigilAngleDeg + dt * spinSpeed, 360f);
+                _sigilImg.style.rotate = new Rotate(new Angle(_sigilAngleDeg, AngleUnit.Degree));
+                float scale = Mathf.Lerp(0.86f, tele.IsUltimate ? 1.18f : 1.04f, castPct);
+                _sigilImg.style.scale = new Scale(new Vector3(scale, scale, 1f));
+                _sigilImg.style.opacity = fade * (tele.IsUltimate ? 0.40f : 0.26f);
+                _sigilImg.tintColor = Color.Lerp(Color.white, pri, 0.40f);
+            }
+            else
+            {
+                _sigilImg.style.display = DisplayStyle.None;
+            }
+
+            // Fullscreen Painter2D archetype signature
+            _threatCanvas.Archetype = tele.UxArchetype;
+            _threatCanvas.Primary = pri;
+            _threatCanvas.Secondary = sec;
+            _threatCanvas.CastProgress01 = castPct;
+            _threatCanvas.Alpha = fade;
+            _threatCanvas.TimeSec = Time.unscaledTime;
+            _threatCanvas.IsUltimate = tele.IsUltimate;
+            _threatCanvas.MarkDirtyRepaint();
+        }
+
+        private void SyncDebuffs(IReadOnlyList<SpacePlayerMonsterDebuffSnapshot> debuffs, bool isPt)
+        {
+            if (_debuffRow == null) return;
+            int count = debuffs != null ? debuffs.Count : 0;
+            if (count <= 0)
+            {
+                _debuffRow.style.display = DisplayStyle.None;
+                return;
+            }
+
+            _debuffRow.style.display = DisplayStyle.Flex;
+            int renderCount = Mathf.Min(count, 6);
+            for (int i = 0; i < renderCount; i++)
+            {
+                var d = debuffs[i];
+                var pill = GetOrCreateDebuffPill(i);
+                Color acc = ParseHex(d.AccentHex, new Color(1.00f, 0.34f, 0.48f));
+                pill.Root.style.display = DisplayStyle.Flex;
+                SetBorderColor(pill.Root, acc);
+                pill.Icon.image = LoadTex(d.SourceSkillIconPath);
+                string label = isPt
+                    ? (!string.IsNullOrEmpty(d.LabelPt) ? d.LabelPt : SpaceMonsterCatalog.FormatStatusLabel(d.Effect, true))
+                    : (!string.IsNullOrEmpty(d.LabelEn) ? d.LabelEn : SpaceMonsterCatalog.FormatStatusLabel(d.Effect, false));
+                pill.NameLbl.text = label;
+                pill.TimeLbl.text = $"{Mathf.Max(0f, d.RemainingSeconds):0.0}s";
+                float frac = d.DurationSeconds > 0.01f ? Mathf.Clamp01(d.RemainingSeconds / d.DurationSeconds) : 0f;
+                pill.TimerFill.style.width = Length.Percent(frac * 100f);
+                pill.TimerFill.style.backgroundColor = acc;
+            }
+
+            for (int i = renderCount; i < _debuffPool.Count; i++)
+                _debuffPool[i].Root.style.display = DisplayStyle.None;
+        }
+
+        private static string ResolveSigilPath(SpaceMonsterSkillUxArchetype archetype, string speciesId)
+        {
+            var def = SpaceMonsterCatalog.GetSpecies(speciesId);
+            if (def != null && !string.IsNullOrEmpty(def.SigilResourcePath))
+                return def.SigilResourcePath;
+
+            switch (archetype)
+            {
+                case SpaceMonsterSkillUxArchetype.CelestialFeather:
+                case SpaceMonsterSkillUxArchetype.VeilAurora:
+                    return SpaceMonsterCatalog.SigilCelestial;
+                case SpaceMonsterSkillUxArchetype.ObsidianMagma:
+                case SpaceMonsterSkillUxArchetype.ThalassoTide:
+                    return SpaceMonsterCatalog.SigilObsidian;
+                case SpaceMonsterSkillUxArchetype.SakuraMandala:
+                    return SpaceMonsterCatalog.SigilSakura;
+                case SpaceMonsterSkillUxArchetype.VoidHierophantSixSeals:
+                case SpaceMonsterSkillUxArchetype.CosmicNebulaCataclysm:
+                    return SpaceMonsterCatalog.SigilVoid;
+                default:
+                    return SpaceMonsterCatalog.SigilAbyssal;
+            }
+        }
+
+        private static string CompactSkillLabel(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            string s = raw.Trim();
+            int spaceIdx = s.IndexOf(' ');
+            if (s.Length <= 11 || spaceIdx < 0) return s;
+            string first = s.Substring(0, spaceIdx);
+            if (first.Length >= 4) return first;
+            int second = s.IndexOf(' ', spaceIdx + 1);
+            return second > 0 ? s.Substring(0, second) : s;
+        }
+
+        private static string FormatCompact(float val)
+        {
+            float v = Mathf.Max(0f, val);
+            if (v >= 10000f) return $"{v / 1000f:0.0}k";
+            return $"{v:0}";
+        }
+
+        private static void SetBorderColor(VisualElement el, Color c)
+        {
+            if (el == null) return;
+            el.style.borderTopColor = c;
+            el.style.borderBottomColor = c;
+            el.style.borderLeftColor = c;
+            el.style.borderRightColor = c;
+        }
+
+        private static Texture2D LoadTex(string resPath)
+        {
+            if (string.IsNullOrEmpty(resPath)) return null;
+            if (TexCache.TryGetValue(resPath, out var cached)) return cached;
+            var tex = Resources.Load<Texture2D>(resPath);
+            TexCache[resPath] = tex;
+            return tex;
+        }
+
+        private static Color ParseHex(string hex, Color fallback)
+        {
+            if (!string.IsNullOrEmpty(hex) && ColorUtility.TryParseHtmlString(hex, out Color c))
+                return c;
+            return fallback;
+        }
+
+        public void SetVisible(bool visible)
+        {
+            if (_root != null)
+                _root.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        public void Dispose()
+        {
+            if (_root != null)
+            {
+                _root.RemoveFromHierarchy();
+                _root = null;
+            }
+            _debuffPool.Clear();
+            _renderedTargetSpeciesId = "";
+        }
+    }
+}

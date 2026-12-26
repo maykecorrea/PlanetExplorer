@@ -66,6 +66,12 @@ namespace PlanetDiscover.Presentation.UI
         public const string TexActionSlotSkill = "Textures/UI/Hud/ActionDock/hud_action_slot_skill";
         public const string TexActionSlotPotion = "Textures/UI/Hud/ActionDock/hud_action_slot_potion";
         public const string TexActionDockShelf = "Textures/UI/Hud/ActionDock/hud_action_dock_shelf";
+        public const string TexVitalHexHpFrame = "Textures/UI/Hud/ActionDock/hud_vital_hex_hp_frame";
+        public const string TexVitalHexMpFrame = "Textures/UI/Hud/ActionDock/hud_vital_hex_mp_frame";
+        public const string TexActionDockTrapezoid = "Textures/UI/Hud/ActionDock/hud_action_dock_trapezoid";
+        public const string TexActionCollapseWing = "Textures/UI/Hud/ActionDock/hud_action_collapse_wing";
+        public const string TexAutoAttackBridge = "Textures/UI/Hud/ActionDock/hud_auto_attack_bridge";
+        public const string TexExpCenterClasp = "Textures/UI/Hud/ActionDock/hud_exp_center_clasp";
 
         public const string TexLootSlotCommon = OrnateUiFrames.ItemSlotCommonPath;
         public const string TexSlimRow = OrnateUiFrames.SlimRowResourcePath;

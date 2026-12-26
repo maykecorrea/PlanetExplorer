@@ -506,6 +506,7 @@ namespace PlanetDiscover.Presentation
             BuildPlanetaryAndSolarMagnetospheres();
             BuildAllBlackHoles();
             BuildEnemyPlanetGuards();
+            BuildSpaceMonsters();
             BuildAsteroidBelt();
             BuildCosmicComets();
             BuildSpaceDebrisPool();
@@ -587,13 +588,14 @@ namespace PlanetDiscover.Presentation
             PhysicsWorld.Step(input, deltaTime);
             SyncAllVisuals(deltaTime);
             TickEnemyPlanetGuardsAndCombat(deltaTime, readLiveInput);
+            TickSpaceMonstersAndCombat(deltaTime, readLiveInput);
             TickAlliedAndOrbitalFleetBattle(deltaTime, readLiveInput);
             TickUniqueShipSkillsAndVfx(deltaTime);
             TickCosmicStoryBattle(deltaTime);
             if (_dualLaserVfx != null)
             {
                 _dualLaserVfx.SetCombatCamera(FlightCamera);
-                _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser());
+                _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser() ?? TryGetSpaceMonsterLockTransform());
                 _dualLaserVfx.StepSimulation(deltaTime);
             }
             TickSpaceDebrisPool(deltaTime, unscaledDt);

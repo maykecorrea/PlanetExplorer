@@ -5,8 +5,8 @@ using PlanetDiscover.Core.World;
 namespace PlanetDiscover.Core.FendaDestrocos
 {
     /// <summary>
-    /// Pure C# 9.0 catalog mapping all 19 curated Phase 7 (Fenda dos Destrocos) environment kit assets
-    /// (16 Google Drive assets + 2 custom Blender-sculpted hero assets + 1 Phase 2 cross-phase reuse)
+    /// Pure C# 9.0 catalog mapping all 17 curated Phase 7 (Fenda dos Destrocos) environment kit assets
+    /// (15 Google Drive assets + 2 custom Blender-sculpted hero assets)
     /// to Unity <c>Resources/</c> paths. Zero UnityEngine dependency.
     /// </summary>
     public static class FendaDestrocosPhase7DriveAssetCatalog
@@ -63,19 +63,13 @@ namespace PlanetDiscover.Core.FendaDestrocos
                 PlanetaryDriveAssetCategory.WaterBridge,
                 6.89f),
 
-            // 3. Phase 1/2 Drive fd_* biome exclusives (6)
+            // 3. Phase 1/2 Drive fd_* biome exclusives (5)
             new PlanetaryDriveAssetSpec(
                 "fd_crystal_rift_electric",
                 ModelsResourceRoot + "fd_crystal_rift_electric",
                 "fd_crystal_rift_electric",
                 PlanetaryDriveAssetCategory.Crystal,
                 5.42f),
-            new PlanetaryDriveAssetSpec(
-                "fd_ship_hull_wreck_a",
-                ModelsResourceRoot + "fd_ship_hull_wreck_a",
-                "fd_ship_hull_wreck_a",
-                PlanetaryDriveAssetCategory.WreckIndustrial,
-                4.88f),
             new PlanetaryDriveAssetSpec(
                 "fd_rock_floating_shard",
                 ModelsResourceRoot + "fd_rock_floating_shard",
@@ -138,14 +132,6 @@ namespace PlanetDiscover.Core.FendaDestrocos
                 PlanetaryDriveAssetCategory.CustomHero,
                 14.00f,
                 isCustomSculpt: true),
-
-            // 6. Cross-phase reuse from Phase 2 (1 - referenced directly, NO duplicated FBX)
-            new PlanetaryDriveAssetSpec(
-                "vm_ship_hull_wreck",
-                Phase2ModelsResourceRoot + "vm_ship_hull_wreck",
-                "vm_ship_hull_wreck",
-                PlanetaryDriveAssetCategory.WreckIndustrial,
-                5.00f),
         };
 
         private static readonly Dictionary<string, PlanetaryDriveAssetSpec> s_byId = BuildIndex();

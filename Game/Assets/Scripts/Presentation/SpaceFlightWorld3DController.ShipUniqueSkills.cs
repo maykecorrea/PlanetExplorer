@@ -121,10 +121,12 @@ namespace PlanetDiscover.Presentation
                 if (node.PullsHostiles && _fleetEngine != null)
                 {
                     Vector3 localPos = node.Root.transform.position - SpaceOriginOffset;
+                    CosmicVec3 pullLocal = new CosmicVec3(localPos.x, localPos.y, localPos.z);
                     _fleetEngine.PullHostilesToward(
-                        new CosmicVec3(localPos.x, localPos.y, localPos.z),
+                        pullLocal,
                         node.PullRadius,
                         48f * dt);
+                    PullSpaceMonstersToward(pullLocal, node.PullRadius, 48f * dt);
 
                     node.DotTickAccum += dt;
                     if (node.DotTickAccum >= 0.35f)
@@ -437,6 +439,9 @@ namespace PlanetDiscover.Presentation
 
             // 2. Danifica naves da Armada Hostil & Chefes do Modo História Cósmico!
             ApplyAreaDamageToHostileFleetAgents(centerWorld, radius, damage);
+
+            // 3. Danifica monstros espaciais cosmicos!
+            ApplyAreaDamageToSpaceMonsters(centerWorld, radius, damage, ignoresShield);
         }
 
         private void ApplyBeamLineDamageToAllSpaceHostiles(Vector3 origin, Vector3 dir, float length, float corridorRadius, float damage, bool ignoresShield)
@@ -461,6 +466,7 @@ namespace PlanetDiscover.Presentation
             }
 
             ApplyBeamDamageToHostileFleetAgents(origin, dir, length, corridorRadius, damage);
+            ApplyBeamLineDamageToSpaceMonsters(origin, dir, length, corridorRadius, damage, ignoresShield);
         }
 
         private void ApplyChainLightningToAllSpaceHostiles(
@@ -476,6 +482,7 @@ namespace PlanetDiscover.Presentation
             var targets = new List<Vector3>(maxJumps + 1);
             var hitFleetIndices = new HashSet<int>();
             var hitGuards = new HashSet<EnemyGuardShip>();
+            var hitSpaceMonsters = new HashSet<int>();
             Vector3 prev = shipPos;
 
             for (int j = 0; j < maxJumps; j++)
@@ -483,6 +490,7 @@ namespace PlanetDiscover.Presentation
                 float bestSq = range * range;
                 int bestFleetIdx = -1;
                 EnemyGuardShip bestGuard = null;
+                int bestSmIdx = -1;
                 Vector3 bestPos = Vector3.zero;
 
                 if (_fleetEngine != null)
@@ -495,7 +503,7 @@ namespace PlanetDiscover.Presentation
                             continue;
                         Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
                         float dSq = (wp - prev).sqrMagnitude;
-                        if (dSq < bestSq) { bestSq = dSq; bestFleetIdx = i; bestGuard = null; bestPos = wp; }
+                        if (dSq < bestSq) { bestSq = dSq; bestFleetIdx = i; bestGuard = null; bestSmIdx = -1; bestPos = wp; }
                     }
                 }
                 for (int i = 0; i < _enemyGuards.Count; i++)
@@ -503,7 +511,14 @@ namespace PlanetDiscover.Presentation
                     var g = _enemyGuards[i];
                     if (!g.IsAlive || g.Root == null || hitGuards.Contains(g)) continue;
                     float dSq = (g.Root.position - prev).sqrMagnitude;
-                    if (dSq < bestSq) { bestSq = dSq; bestGuard = g; bestFleetIdx = -1; bestPos = g.Root.position; }
+                    if (dSq < bestSq) { bestSq = dSq; bestGuard = g; bestFleetIdx = -1; bestSmIdx = -1; bestPos = g.Root.position; }
+                }
+                for (int i = 0; i < _spaceMonsters.Count; i++)
+                {
+                    var sm = _spaceMonsters[i];
+                    if (sm == null || !sm.IsAlive || sm.Root == null || hitSpaceMonsters.Contains(i)) continue;
+                    float dSq = (sm.Root.position - prev).sqrMagnitude;
+                    if (dSq < bestSq) { bestSq = dSq; bestSmIdx = i; bestGuard = null; bestFleetIdx = -1; bestPos = sm.Root.position; }
                 }
 
                 if (bestFleetIdx >= 0)
@@ -524,6 +539,14 @@ namespace PlanetDiscover.Presentation
                     _reusableFleetFocusBolt.LockedTarget = bestGuard;
                     ApplyDamageToEnemyGuard(bestGuard, _reusableFleetFocusBolt, bestPos);
                     SpawnUniqueBeamVfx(prev, bestPos, primaryCol, secondaryCol, width: 1.5f, duration: 0.72f);
+                    prev = bestPos;
+                    targets.Add(bestPos);
+                }
+                else if (bestSmIdx >= 0)
+                {
+                    hitSpaceMonsters.Add(bestSmIdx);
+                    DamageSingleSpaceMonster(bestSmIdx, damage * Mathf.Pow(0.86f, j), true, bestPos, ignoresShield);
+                    SpawnUniqueBeamVfx(prev, bestPos, primaryCol, secondaryCol, width: 1.8f, duration: 0.72f);
                     prev = bestPos;
                     targets.Add(bestPos);
                 }

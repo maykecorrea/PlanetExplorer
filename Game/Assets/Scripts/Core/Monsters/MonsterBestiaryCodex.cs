@@ -179,6 +179,8 @@ namespace PlanetDiscover.Core.Monsters
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static bool _initialized;
 
+        private static List<BestiaryMonsterEntry> _spaceEntries;
+
         public static IReadOnlyList<BestiaryMonsterEntry> AllMonsters
         {
             get
@@ -186,6 +188,77 @@ namespace PlanetDiscover.Core.Monsters
                 EnsureInitialized();
                 return _entries;
             }
+        }
+
+        /// <summary>
+        /// Entradas dedicadas dos 11 Monstros Espaciais Cosmicos para exibicao no Bestiario e UI
+        /// sem alterar <see cref="AllMonsters"/> nem invariantes dos 11 planetas.
+        /// </summary>
+        public static IReadOnlyList<BestiaryMonsterEntry> SpaceMonsterCodexEntries
+        {
+            get
+            {
+                if (_spaceEntries == null)
+                    _spaceEntries = BuildSpaceMonsterCodexEntries();
+                return _spaceEntries;
+            }
+        }
+
+        public static BestiaryMonsterEntry GetSpaceMonster(string speciesId)
+        {
+            if (string.IsNullOrWhiteSpace(speciesId)) return null;
+            var list = SpaceMonsterCodexEntries;
+            string clean = speciesId.Trim();
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i].SpeciesId, clean, StringComparison.OrdinalIgnoreCase))
+                    return list[i];
+            }
+            return null;
+        }
+
+        private static List<BestiaryMonsterEntry> BuildSpaceMonsterCodexEntries()
+        {
+            var species = PlanetDiscover.Core.Cosmos.SpaceMonsterCatalog.AllSpecies;
+            var result = new List<BestiaryMonsterEntry>(species.Count);
+            for (int i = 0; i < species.Count; i++)
+            {
+                var def = species[i];
+                if (def == null) continue;
+                MonsterTier mTier = def.ThreatTier == PlanetDiscover.Core.Cosmos.SpaceMonsterThreatTier.ApexBoss
+                    ? MonsterTier.Tier6_UniqueCosmic
+                    : (def.ThreatTier == PlanetDiscover.Core.Cosmos.SpaceMonsterThreatTier.Elite
+                        ? MonsterTier.Tier4_Legendary
+                        : MonsterTier.Tier2_Rare);
+                MonsterCombatRank rank = def.ThreatTier == PlanetDiscover.Core.Cosmos.SpaceMonsterThreatTier.ApexBoss
+                    ? MonsterCombatRank.UniqueBoss
+                    : (def.ThreatTier == PlanetDiscover.Core.Cosmos.SpaceMonsterThreatTier.Elite
+                        ? MonsterCombatRank.General
+                        : MonsterCombatRank.Soldier);
+
+                result.Add(new BestiaryMonsterEntry
+                {
+                    SpeciesId = def.SpeciesId,
+                    Name = def.NamePt,
+                    PlanetId = "cosmos_deep_space",
+                    PlanetDisplayName = "Espaco Profundo",
+                    Biome = PlanetBiome.Crystalline,
+                    MinLevel = def.MinLevel,
+                    MaxLevel = def.MaxLevel,
+                    Tier = mTier,
+                    Rank = rank,
+                    IsBoss = def.ThreatTier == PlanetDiscover.Core.Cosmos.SpaceMonsterThreatTier.ApexBoss,
+                    ModelAssetId = def.SpeciesId,
+                    Behavior = MonsterBehaviorType.Aggressive,
+                    StrongElement = ElementType.Cosmic,
+                    WeakElement = ElementType.Lightning,
+                    HabitatNote = def.HabitatNotePt,
+                    PortraitResourcePath = def.PortraitResourcePath,
+                    Concept3DResourcePath = def.PortraitResourcePath,
+                    Drops = new List<MonsterDropEntry>()
+                });
+            }
+            return result;
         }
 
         public static string ResolveCanonicalSpeciesId(string speciesId)

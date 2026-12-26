@@ -60,7 +60,6 @@ DRIVE_ASSETS = [
     ("sec_forge_grated_deck_4m",      "sec_forge_grated_deck_4m",      "sec_forge_grated_deck_4m",      "Architecture", 14000, 1024, False, 0.5),
     ("fx_cave_mine_tunnel",           "fx_cave_mine_tunnel",           "fx_cave_mine_tunnel",           "RockCliff", 20000, 1024, False, 6.2),
     ("fx_crystal_sulfur_amber",       "fx_crystal_sulfur_amber",       "fx_crystal_sulfur_amber",       "Crystal", 16000, 1024, False, 3.0),
-    ("fx_ground_debris_scrap",        "fx_ground_debris_scrap",        "fx_ground_debris_scrap",        "PropClutter", 16000, 1024, False, 1.4),
     ("fx_pipe_slag_waterfall",        "fx_pipe_slag_waterfall",        "fx_pipe_slag_waterfall",        "WaterBridge", 20000, 1024, False, 7.8),
     ("fx_plant_ash_fern",             "fx_plant_ash_fern",             "fx_plant_ash_fern",             "Flora", 14000, 1024, True, 1.8),
     ("fx_rock_slag_cluster",          "fx_rock_slag_cluster",          "fx_rock_slag_cluster",          "RockCliff", 16000, 1024, False, 2.8),

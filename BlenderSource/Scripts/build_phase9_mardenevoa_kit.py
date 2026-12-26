@@ -9,7 +9,7 @@ Blender 4.0.2 headless pipeline for Phase 9 (Mar de Nevoa Omega) Environment Kit
       3. f9_custom_refugee_cargo_pontoon   (~9.0 m span, ~5.6 m tall)
       4. f9_custom_storm_eye_lighthouse    (~16.0 m tall)
   - 5 cross-phase reuses (referenced in-place, NO copy):
-      Phase 2: vm_ship_hull_wreck, vm_wooden_pier, vm_harbor_lantern, aq_shipwreck_ribs_anchor
+      Phase 2: vm_wooden_pier, vm_harbor_lantern, aq_shipwreck_ribs_anchor
       Phase 7: f7_broken_deck_walkway_4m
   - Deterministic MD5 Unity .meta files + full global GUID collision audit
   - Cycles CPU renders: phase9_custom_pass1.png, phase9_custom_pass2.png, phase9_kit_contact_sheet.png
@@ -73,7 +73,6 @@ CUSTOM_ASSETS = [
 
 # Cross-phase reuses (NO copy, verified in-place)
 REUSE_ASSETS = [
-    ("vm_ship_hull_wreck",       "Phase2"),
     ("vm_wooden_pier",           "Phase2"),
     ("vm_harbor_lantern",        "Phase2"),
     ("aq_shipwreck_ribs_anchor", "Phase2"),

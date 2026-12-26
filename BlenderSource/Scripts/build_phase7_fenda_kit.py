@@ -10,7 +10,6 @@ Blender 4.0.2 headless pipeline for Phase 7 (Fenda dos Destrocos) Environment Ki
   - 2 custom Blender-sculpted AAA hero assets (mandatory Pass 1 -> critique -> Pass 2):
       1. f7_custom_tugboat_dock_pylon     (~10.0 m tall)
       2. f7_custom_split_dreadnought_rib  (~14.0 m tall arch)
-  - 1 Phase 2 reuse referenced in-place (NO copy): vm_ship_hull_wreck
   - Procedural 1K PBR PNG textures (albedo / normal / URP metallic-gloss / emissive)
   - Deterministic MD5 Unity .meta files + full global GUID collision audit
   - Cycles CPU comparison renders (phase7_custom_pass1.png, phase7_custom_pass2.png)
@@ -63,7 +62,6 @@ DRIVE_ASSETS = [
     ("sec_aether_rift_bridge_arch",   "sec_aether_rift_bridge_arch",   "WaterBridge",     22000, 1024, False, "keep",    6.5),
     # 6 Phase 1/2 fd_* Drive FBXs
     ("fd_crystal_rift_electric",      "fd_crystal_rift_electric",      "Crystal",         18000, 1024, False, "keep",    5.0),
-    ("fd_ship_hull_wreck_a",          "fd_ship_hull_wreck_a",          "WreckIndustrial", 22000, 1024, False, "keep",    6.0),
     ("fd_rock_floating_shard",        "fd_rock_floating_shard",        "RockCliff",       16000, 1024, False, "keep",    4.5),
     ("fd_void_spore_tendril",         "fd_void_spore_tendril",         "Flora",           16000, 1024, False, "keep",    4.0),
     ("fd_cave_hull_corridor",         "fd_cave_hull_corridor",         "Architecture",    20000, 1024, False, "keep",    6.0),
@@ -238,7 +236,7 @@ def verify_all():
     print(f"TEX SUMMARY: {len(tex_files)} textures | total {tex_total/1e6:.2f} MB | missing .meta: {len(tex_no_meta)}")
 
     # Verify Phase 2 reuse exists without duplication
-    p2_reuses = ["vm_ship_hull_wreck"]
+    p2_reuses = []
     for rid in p2_reuses:
         p2p = os.path.join(REPO_ROOT, "Game/Assets/Resources/Models/EnvironmentKit/Phase2", f"{rid}.fbx")
         p7p = os.path.join(OUT_MODELS, f"{rid}.fbx")

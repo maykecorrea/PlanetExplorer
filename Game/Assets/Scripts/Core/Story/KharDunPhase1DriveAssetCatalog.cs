@@ -83,21 +83,17 @@ namespace PlanetDiscover.Core.Story
             new Phase1DriveAssetEntry("kd_crystal_anu_prism", "Cristais", ModelsResourcesRoot + "kd_crystal_anu_prism", "Models/Crystals/cristal_destino_01", true, 1.0f, true),
             new Phase1DriveAssetEntry("kd_crystal_amber", "Cristais", ModelsResourcesRoot + "kd_crystal_amber", "Models/Stage01Props/prop_orange_crystal_01", true, 1.0f, true),
 
-            // Destrocos (3)
+            // Destrocos (2)
             new Phase1DriveAssetEntry("kd_colony_ship_wreck", "Destrocos", ModelsResourcesRoot + "kd_colony_ship_wreck", "Models/Props/resource_source_metals", true, 1.0f, true),
             new Phase1DriveAssetEntry("kd_crashed_scout_pod", "Destrocos", ModelsResourcesRoot + "kd_crashed_scout_pod", "Models/Props/resource_source_metals", true, 1.0f, true),
-            new Phase1DriveAssetEntry("kd_ground_debris_scrap", "Destrocos", ModelsResourcesRoot + "kd_ground_debris_scrap", "Models/ScenarioPhase1/rock_rubble_small_01", false, 1.0f, true),
 
-            // Props (13)
+            // Props (10)
             new Phase1DriveAssetEntry("clt_wall_rubble_skirt_4m", "Props", ModelsResourcesRoot + "clt_wall_rubble_skirt_4m", "Models/ScenarioPhase1/rock_rubble_small_01", true, 1.0f, true),
             new Phase1DriveAssetEntry("clt_cobble_curb_trim_4m", "Props", ModelsResourcesRoot + "clt_cobble_curb_trim_4m", "Models/ScenarioPhase1/rock_stone_01", false, 1.0f, true),
             new Phase1DriveAssetEntry("clt_explorer_camp_tent", "Props", ModelsResourcesRoot + "clt_explorer_camp_tent", "Models/ScenarioPhase1/drive_prop_01", true, 1.0f, true),
             new Phase1DriveAssetEntry("clt_supply_barrels_crates", "Props", ModelsResourcesRoot + "clt_supply_barrels_crates", "Models/Props/treasure_chest_anu", true, 1.0f, true),
-            new Phase1DriveAssetEntry("clt_wooden_supply_wagon", "Props", ModelsResourcesRoot + "clt_wooden_supply_wagon", "Models/Props/ore_pile_unit", true, 1.0f, true),
-            new Phase1DriveAssetEntry("clt_battlefield_weapon_rack", "Props", ModelsResourcesRoot + "clt_battlefield_weapon_rack", "Models/ScenarioPhase1/drive_prop_01", true, 1.0f, true),
             new Phase1DriveAssetEntry("clt_waystone_signpost", "Props", ModelsResourcesRoot + "clt_waystone_signpost", "Models/ScenarioPhase1/ruin_vm_serpent_pillar", true, 1.0f, true),
             new Phase1DriveAssetEntry("clt_iron_lantern_post", "Props", ModelsResourcesRoot + "clt_iron_lantern_post", "Models/ScenarioPhase1/ruin_vm_serpent_pillar", true, 1.0f, true),
-            new Phase1DriveAssetEntry("clt_stone_well_cistern", "Props", ModelsResourcesRoot + "clt_stone_well_cistern", "Models/ScenarioPhase1/ruin_vm_serpent_altar", true, 1.0f, true),
             new Phase1DriveAssetEntry("kd_stone_fire_pit", "Props", ModelsResourcesRoot + "kd_stone_fire_pit", "Models/ScenarioPhase1/rock_rubble_small_01", true, 1.0f, true),
             new Phase1DriveAssetEntry("kd_dead_tree_trunk", "Props", ModelsResourcesRoot + "kd_dead_tree_trunk", "Models/Stage01Props/prop_tree_ancient_dead", true, 1.0f, true),
             new Phase1DriveAssetEntry("kd_tree_stump", "Props", ModelsResourcesRoot + "kd_tree_stump", "Models/ScenarioPhase1/veg_dead_branch_01", true, 1.0f, true),

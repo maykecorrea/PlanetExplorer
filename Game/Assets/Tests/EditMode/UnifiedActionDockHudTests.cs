@@ -21,6 +21,14 @@ namespace PlanetDiscover.Tests.EditMode
                 "Moldura galáctica hud_action_slot_potion.png deve existir em Resources/Textures/UI/Hud/ActionDock/.");
             Assert.IsNotNull(Resources.Load<Texture2D>(HudUiKit.TexActionDockShelf),
                 "Prateleira galáctica hud_action_dock_shelf.png deve existir em Resources/Textures/UI/Hud/ActionDock/.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(HudUiKit.TexVitalHexHpFrame), "hud_vital_hex_hp_frame.png deve existir.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(HudUiKit.TexVitalHexMpFrame), "hud_vital_hex_mp_frame.png deve existir.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(HudUiKit.TexActionDockTrapezoid), "hud_action_dock_trapezoid.png deve existir.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(HudUiKit.TexActionCollapseWing), "hud_action_collapse_wing.png deve existir.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(HudUiKit.TexAutoAttackBridge), "hud_auto_attack_bridge.png deve existir.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(HudUiKit.TexExpCenterClasp), "hud_exp_center_clasp.png deve existir.");
+            Assert.IsNotNull(Resources.Load<Shader>("Shaders/UI/UI_CosmicVitalHexPlasma"), "UI_CosmicVitalHexPlasma.shader deve existir.");
+            Assert.IsNotNull(Resources.Load<Shader>("Shaders/UI/UI_CosmicLightningRift"), "UI_CosmicLightningRift.shader deve existir.");
         }
 
         [Test]
@@ -80,13 +88,17 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(-pot0Rt.anchoredPosition.x, bagRt.anchoredPosition.x, 0.01f,
                     "Slot mais externo esquerdo (R) e direito (Bolsa I) devem ser perfeitamente simétricos.");
 
-                // Losango Central com Nível e Cápsula de Poder de Combate (CP) ao vivo
+                // Fenda de Raio Central (substituiu o losango antigo), Nível exibido no cabeçalho da barra de EXP e cápsula de CP ao vivo
                 var hero = session.PlayerSquad[0];
                 hero.Level = 14;
                 compact.Refresh(session);
-                Assert.IsNotNull(compact.CenterDiamondCrestRect);
-                Assert.IsNotNull(compact.DockLevelText);
-                Assert.AreEqual("14", compact.DockLevelText.text);
+                Assert.IsNotNull(compact.CenterDiamondCrestRect, "Fenda de Raio Central clicável deve existir.");
+                Assert.IsNotNull(compact.BottomDockRect.Find("HpHexBar"), "Barra hexagonal de HP deve existir.");
+                Assert.IsNotNull(compact.BottomDockRect.Find("MpHexBar"), "Barra hexagonal de MP deve existir.");
+                Assert.IsNotNull(compact.BottomDockRect.Find("CenterLightningRift"), "Divisória de raio ouro+ciano deve existir.");
+                Assert.IsNotNull(compact.ExpBarView);
+                Assert.IsNotNull(compact.ExpBarView.HeaderText);
+                StringAssert.Contains("14", compact.ExpBarView.HeaderText.text, "Nível atualizado deve aparecer no cabeçalho da barra de EXP.");
                 Assert.IsNotNull(compact.DockCombatPowerText);
                 string expectedCp = "✦ " + CombatPowerCalculator.Format(CombatPowerCalculator.Compute(hero), !LocalizationCatalog.IsEnglishActive);
                 Assert.AreEqual(expectedCp, compact.DockCombatPowerText.text);

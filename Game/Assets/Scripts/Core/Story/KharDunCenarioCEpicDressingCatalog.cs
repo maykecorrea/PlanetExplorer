@@ -595,17 +595,13 @@ namespace PlanetDiscover.Core.Story
             AddDrive("Z1_Drive_RubbleSkirt", Z1, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.WallPerimeter,
                 "cav_rubble_cavein_skirt", 163.5f, 32.8f, 90f, 1.8f, -0.10f);
 
-            // Z2 — Cidade do Koor (tendas, barris, lanternas, poço, carroça e fogueira)
+            // Z2 — Cidade do Koor (tendas, barris, lanternas e fogueira)
             AddDrive("Z2_Drive_CampTent", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CityLandmark,
                 "clt_explorer_camp_tent", 164.2f, 51.4f, -145f, 2.8f);
             AddDrive("Z2_Drive_BarrelsCrates", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CityLandmark,
                 "clt_supply_barrels_crates", 159.8f, 43.2f, 20f, 1.25f);
             AddDrive("Z2_Drive_IronLantern", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CityLandmark,
                 "clt_iron_lantern_post", 149.2f, 41.8f, 90f, 3.1f);
-            AddDrive("Z2_Drive_StoneWell", Z2, KharDunCenarioCAssetLibrary.VaelMoraMapFbx, KharDunCenarioCPropRole.CityLandmark,
-                "clt_stone_well_cistern", 160.2f, 51.8f, 0f, 1.85f);
-            AddDrive("Z2_Drive_SupplyWagon", Z2, KharDunCenarioCAssetLibrary.Stage01OrProps, KharDunCenarioCPropRole.CityLandmark,
-                "clt_wooden_supply_wagon", 165.4f, 47.4f, -90f, 2.15f);
             AddDrive("Z2_Drive_FirePit", Z2, KharDunCenarioCAssetLibrary.KharDunNative, KharDunCenarioCPropRole.CityLandmark,
                 "kd_stone_fire_pit", 157.8f, 50.8f, 0f, 0.85f);
             // Vignette central equilibrada da praça do Koor (bazar/lanterna/barris sem bloquear rotas)

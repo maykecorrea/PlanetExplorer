@@ -1,0 +1,629 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Monsters;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>
+    /// Suite automatizada de auditoria e regras puras (Core EditMode, zero UnityEngine)
+    /// para os 11 Monstros Espaciais Cosmicos, 33 habilidades unicas, 66 clipes FBX,
+    /// 52 artes PNG de UI-UX, distribuicao aleatoria estratificada, anti-amontoamento
+    /// e selecao justa de habilidades.
+    /// </summary>
+    public sealed class SpaceMonstersSystemTests
+    {
+        private static readonly string[] RequiredClipNames =
+        {
+            "Spawn", "Idle", "Move", "Attack", "Skill", "Death"
+        };
+
+        private static readonly string[] RequiredFrames =
+        {
+            "frame_sm_threat_castbar.png",
+            "frame_sm_target_skills_tray.png",
+            "frame_sm_portrait_bezel.png"
+        };
+
+        private static readonly string[] RequiredSigils =
+        {
+            "vfx_sm_sigil_abyssal.png",
+            "vfx_sm_sigil_celestial.png",
+            "vfx_sm_sigil_void.png",
+            "vfx_sm_sigil_sakura.png",
+            "vfx_sm_sigil_obsidian.png"
+        };
+
+        private static string ResolveGameAssetsRoot()
+        {
+            string dir = Directory.GetCurrentDirectory();
+            for (int depth = 0; depth < 6 && !string.IsNullOrEmpty(dir); depth++)
+            {
+                string candidate = Path.Combine(dir, "Game", "Assets");
+                if (Directory.Exists(candidate)) return Path.GetFullPath(candidate);
+                string direct = Path.Combine(dir, "Assets");
+                if (Directory.Exists(Path.Combine(direct, "Scripts"))) return Path.GetFullPath(direct);
+                dir = Directory.GetParent(dir)?.FullName;
+            }
+
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            for (int depth = 0; depth < 8 && !string.IsNullOrEmpty(baseDir); depth++)
+            {
+                string candidate = Path.Combine(baseDir, "Game", "Assets");
+                if (Directory.Exists(candidate)) return Path.GetFullPath(candidate);
+                baseDir = Directory.GetParent(baseDir)?.FullName;
+            }
+
+            return Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "Game", "Assets"));
+        }
+
+        private static List<SpaceMonsterKeepOutZone> BuildRealisticKeepOutZones()
+        {
+            return new List<SpaceMonsterKeepOutZone>
+            {
+                // Sol central e orbita interna segura
+                new SpaceMonsterKeepOutZone(CosmicVec3.Zero, 600f),
+                // Hubs e planetas principais distribuidos pelo sistema
+                new SpaceMonsterKeepOutZone(new CosmicVec3(2800f, 0f, 1200f), 420f),
+                new SpaceMonsterKeepOutZone(new CosmicVec3(-3900f, 80f, 2400f), 460f),
+                new SpaceMonsterKeepOutZone(new CosmicVec3(5600f, -120f, -3100f), 500f),
+                new SpaceMonsterKeepOutZone(new CosmicVec3(-7200f, 140f, -4400f), 540f),
+                new SpaceMonsterKeepOutZone(new CosmicVec3(9800f, 60f, 4200f), 520f),
+                // 4 Buracos Negros profundos
+                new SpaceMonsterKeepOutZone(new CosmicVec3(6500f, 220f, 6800f), 700f),
+                new SpaceMonsterKeepOutZone(new CosmicVec3(-8400f, -180f, 5900f), 720f),
+                new SpaceMonsterKeepOutZone(new CosmicVec3(-6100f, 250f, -8900f), 740f),
+                new SpaceMonsterKeepOutZone(new CosmicVec3(10600f, -210f, -6400f), 760f)
+            };
+        }
+
+        private static string ExtractGuidFromMeta(string metaPath)
+        {
+            foreach (string line in File.ReadLines(metaPath))
+            {
+                if (line.StartsWith("guid:", StringComparison.Ordinal))
+                    return line.Substring(5).Trim();
+            }
+            return string.Empty;
+        }
+
+        [Test]
+        public void Catalog_HasAll11Species_And33UniqueSkills_WithValidStatsAndPaths()
+        {
+            var species = SpaceMonsterCatalog.AllSpecies;
+            var allSkills = SpaceMonsterCatalog.AllSkills;
+
+            Assert.AreEqual(11, species.Count, "O catalogo deve conter exatamente 11 especies espaciais.");
+            Assert.AreEqual(33, allSkills.Count, "O catalogo deve conter exatamente 33 skills (3 por especie).");
+            Assert.AreEqual(33, SpaceMonsterCatalog.TotalExpectedSpawnCount,
+                "Populacao simultanea esperada: 3*4 (Normal) + 5*3 (Elite) + 3*2 (ApexBoss) = 33.");
+
+            var seenSpecies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < species.Count; i++)
+            {
+                var def = species[i];
+                Assert.IsNotNull(def);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.SpeciesId), $"SpeciesId vazio no indice {i}.");
+                Assert.IsTrue(seenSpecies.Add(def.SpeciesId), $"SpeciesId duplicado: {def.SpeciesId}");
+                Assert.IsNotNull(SpaceMonsterCatalog.GetSpecies(def.SpeciesId));
+
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.NamePt), $"{def.SpeciesId}: NamePt vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.NameEn), $"{def.SpeciesId}: NameEn vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.TitlePt), $"{def.SpeciesId}: TitlePt vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.TitleEn), $"{def.SpeciesId}: TitleEn vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.HabitatNotePt), $"{def.SpeciesId}: HabitatNotePt vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.HabitatNoteEn), $"{def.SpeciesId}: HabitatNoteEn vazio.");
+
+                Assert.Greater(def.MinLevel, 0, $"{def.SpeciesId}: MinLevel invalido.");
+                Assert.GreaterOrEqual(def.MaxLevel, def.MinLevel, $"{def.SpeciesId}: MaxLevel < MinLevel.");
+                Assert.Greater(def.MaxHp, 0f, $"{def.SpeciesId}: MaxHp deve ser positivo.");
+                Assert.Greater(def.MaxBioShield, 0f, $"{def.SpeciesId}: MaxBioShield deve ser positivo.");
+                Assert.Greater(def.ShieldRegenPerSec, 0f, $"{def.SpeciesId}: ShieldRegenPerSec deve ser positivo.");
+                Assert.Greater(def.Attack, 0f, $"{def.SpeciesId}: Attack deve ser positivo.");
+                Assert.Greater(def.SkillPower, 0f, $"{def.SpeciesId}: SkillPower deve ser positivo.");
+                Assert.Greater(def.Defense, 0f, $"{def.SpeciesId}: Defense deve ser positivo.");
+                Assert.Greater(def.MoveSpeed, 0f, $"{def.SpeciesId}: MoveSpeed deve ser positivo.");
+                Assert.Greater(def.TurnRateRad, 0f, $"{def.SpeciesId}: TurnRateRad deve ser positivo.");
+                Assert.Greater(def.ScaleMeters, 0f, $"{def.SpeciesId}: ScaleMeters deve ser positivo.");
+                Assert.Greater(def.HitRadiusMeters, 0f, $"{def.SpeciesId}: HitRadiusMeters deve ser positivo.");
+                Assert.Greater(def.SeparationRadiusMeters, def.HitRadiusMeters,
+                    $"{def.SpeciesId}: SeparationRadiusMeters deve exceder HitRadiusMeters.");
+                Assert.Greater(def.AggroRangeMeters, def.PreferredCombatRangeMeters,
+                    $"{def.SpeciesId}: AggroRangeMeters deve exceder PreferredCombatRangeMeters.");
+                Assert.GreaterOrEqual(def.MinZoneRadius, SpaceMonsterMovementRules.UniverseMinSpawnRadius,
+                    $"{def.SpeciesId}: MinZoneRadius abaixo do limite do universo.");
+                Assert.LessOrEqual(def.MaxZoneRadius, SpaceMonsterMovementRules.UniverseMaxSpawnRadius,
+                    $"{def.SpeciesId}: MaxZoneRadius acima do limite do universo.");
+                Assert.Greater(def.MaxZoneRadius, def.MinZoneRadius,
+                    $"{def.SpeciesId}: MaxZoneRadius deve ser maior que MinZoneRadius.");
+
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.ModelResourcePath), $"{def.SpeciesId}: ModelResourcePath vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.PortraitResourcePath), $"{def.SpeciesId}: PortraitResourcePath vazio.");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(def.SigilResourcePath), $"{def.SpeciesId}: SigilResourcePath vazio.");
+                Assert.IsTrue(def.ModelResourcePath.StartsWith(SpaceMonsterCatalog.ModelsRoot + "/", StringComparison.Ordinal));
+                Assert.IsTrue(def.PortraitResourcePath.StartsWith(SpaceMonsterCatalog.PortraitsRoot + "/", StringComparison.Ordinal));
+                Assert.IsTrue(def.SigilResourcePath.StartsWith(SpaceMonsterCatalog.VfxRoot + "/", StringComparison.Ordinal));
+
+                Assert.AreEqual(3, def.Skills.Count, $"{def.SpeciesId}: deve possuir exatamente 3 skills.");
+                int ultimateCount = 0;
+                for (int s = 0; s < def.Skills.Count; s++)
+                {
+                    var sk = def.GetSkill(s);
+                    Assert.IsNotNull(sk);
+                    Assert.AreEqual(s, sk.SlotIndex, $"{sk.SkillId}: SlotIndex incorreto.");
+                    Assert.IsTrue(seenSkills.Add(sk.SkillId), $"SkillId duplicado: {sk.SkillId}");
+                    Assert.IsNotNull(SpaceMonsterCatalog.GetSkill(sk.SkillId));
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.NamePt), $"{sk.SkillId}: NamePt vazio.");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.NameEn), $"{sk.SkillId}: NameEn vazio.");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.DescriptionPt), $"{sk.SkillId}: DescriptionPt vazio.");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.DescriptionEn), $"{sk.SkillId}: DescriptionEn vazio.");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.CounterplayHintPt), $"{sk.SkillId}: CounterplayHintPt vazio.");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.CounterplayHintEn), $"{sk.SkillId}: CounterplayHintEn vazio.");
+                    Assert.IsFalse(string.IsNullOrWhiteSpace(sk.IconResourcePath), $"{sk.SkillId}: IconResourcePath vazio.");
+                    Assert.AreEqual($"{SpaceMonsterCatalog.SkillsRoot}/icon_{def.SpeciesId}_s{s + 1}", sk.IconResourcePath);
+                    Assert.Greater(sk.CastTimeSec, 0f, $"{sk.SkillId}: CastTimeSec deve ser positivo.");
+                    Assert.Greater(sk.CooldownSec, 0f, $"{sk.SkillId}: CooldownSec deve ser positivo.");
+                    Assert.Greater(sk.RangeMeters, 0f, $"{sk.SkillId}: RangeMeters deve ser positivo.");
+                    Assert.Greater(sk.DamageMultiplier, 0f, $"{sk.SkillId}: DamageMultiplier deve ser positivo.");
+                    Assert.GreaterOrEqual(sk.ShieldPierce01, 0f);
+                    Assert.LessOrEqual(sk.ShieldPierce01, 1f);
+                    if (sk.IsUltimate) ultimateCount++;
+                }
+                Assert.AreEqual(1, ultimateCount, $"{def.SpeciesId}: deve ter exatamente 1 skill Ultimate.");
+            }
+
+            Assert.AreEqual(33, seenSkills.Count, "Devem existir 33 SkillIds unicos.");
+
+            var codexEntries = MonsterBestiaryCodex.SpaceMonsterCodexEntries;
+            Assert.AreEqual(11, codexEntries.Count, "MonsterBestiaryCodex.SpaceMonsterCodexEntries deve conter 11 entradas.");
+            foreach (var def in species)
+            {
+                var entry = MonsterBestiaryCodex.GetSpaceMonster(def.SpeciesId);
+                Assert.IsNotNull(entry, $"Entrada ausente no codex para {def.SpeciesId}.");
+            }
+
+            foreach (SpaceMonsterThreatTier tier in Enum.GetValues(typeof(SpaceMonsterThreatTier)))
+            {
+                string pt = SpaceMonsterCatalog.FormatThreatLabel(tier, true);
+                string en = SpaceMonsterCatalog.FormatThreatLabel(tier, false);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(pt));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(en));
+                Assert.AreNotEqual(pt, en, $"FormatThreatLabel deve localizar PT vs EN para {tier}.");
+            }
+
+            foreach (SpaceMonsterStatusEffect eff in Enum.GetValues(typeof(SpaceMonsterStatusEffect)))
+            {
+                string pt = SpaceMonsterCatalog.FormatStatusLabel(eff, true);
+                string en = SpaceMonsterCatalog.FormatStatusLabel(eff, false);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(pt));
+                Assert.IsFalse(string.IsNullOrWhiteSpace(en));
+                Assert.AreNotEqual(pt, en, $"FormatStatusLabel deve localizar PT vs EN para {eff}.");
+            }
+        }
+
+        [Test]
+        public void AssetsOnDisk_All11Fbxs_66MetaClips_33SkillIcons_11Portraits_8UiArt_ExistWithUniqueGuids()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string resourcesRoot = Path.Combine(assetsRoot, "Resources");
+            Assert.IsTrue(Directory.Exists(resourcesRoot), $"Pasta Resources nao encontrada em '{resourcesRoot}'.");
+
+            var species = SpaceMonsterCatalog.AllSpecies;
+            Assert.AreEqual(11, species.Count);
+
+            var metaGuids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            void RegisterMeta(string assetPath)
+            {
+                string metaPath = assetPath + ".meta";
+                Assert.IsTrue(File.Exists(metaPath), $".meta ausente: {metaPath}");
+                string guid = ExtractGuidFromMeta(metaPath);
+                Assert.IsTrue(Regex.IsMatch(guid, "^[0-9a-fA-F]{32}$"), $"GUID invalido em {metaPath}: '{guid}'");
+                if (metaGuids.TryGetValue(guid, out string existing))
+                    Assert.Fail($"GUID duplicado '{guid}' entre '{existing}' e '{metaPath}'.");
+                metaGuids[guid] = metaPath;
+            }
+
+            int totalClipsVerified = 0;
+            for (int i = 0; i < species.Count; i++)
+            {
+                var def = species[i];
+                string fbxPath = Path.Combine(resourcesRoot, def.ModelResourcePath.Replace('/', Path.DirectorySeparatorChar) + ".fbx");
+                Assert.IsTrue(File.Exists(fbxPath), $"FBX ausente: {fbxPath}");
+                long fbxBytes = new FileInfo(fbxPath).Length;
+                Assert.Greater(fbxBytes, 500L * 1024L, $"{def.SpeciesId}: FBX menor que 500 KB ({fbxBytes} bytes).");
+                RegisterMeta(fbxPath);
+
+                string metaText = File.ReadAllText(fbxPath + ".meta");
+                Assert.IsTrue(Regex.IsMatch(metaText, @"^\s*animationType:\s*2\s*$", RegexOptions.Multiline),
+                    $"{def.SpeciesId}: .fbx.meta deve conter animationType: 2 (Generic).");
+                Assert.IsTrue(Regex.IsMatch(metaText, @"^\s*importAnimation:\s*1\s*$", RegexOptions.Multiline),
+                    $"{def.SpeciesId}: .fbx.meta deve conter importAnimation: 1.");
+
+                int clipStart = metaText.IndexOf("clipAnimations:", StringComparison.Ordinal);
+                Assert.GreaterOrEqual(clipStart, 0, $"{def.SpeciesId}: secao clipAnimations ausente em .fbx.meta.");
+                string clipSection = metaText.Substring(clipStart);
+
+                var parsedClips = new Dictionary<string, int>(StringComparer.Ordinal);
+                var nameMatches = Regex.Matches(clipSection, @"^\s*name:\s*([A-Za-z0-9_]+)\s*$", RegexOptions.Multiline);
+                for (int m = 0; m < nameMatches.Count; m++)
+                {
+                    string clipName = nameMatches[m].Groups[1].Value;
+                    int blockStart = nameMatches[m].Index;
+                    int blockEnd = (m + 1 < nameMatches.Count) ? nameMatches[m + 1].Index : clipSection.Length;
+                    string block = clipSection.Substring(blockStart, blockEnd - blockStart);
+                    var loopMatch = Regex.Match(block, @"^\s*loopTime:\s*(\d+)\s*$", RegexOptions.Multiline);
+                    Assert.IsTrue(loopMatch.Success, $"{def.SpeciesId}/{clipName}: loopTime ausente.");
+                    parsedClips[clipName] = int.Parse(loopMatch.Groups[1].Value);
+                }
+
+                for (int c = 0; c < RequiredClipNames.Length; c++)
+                {
+                    string reqClip = RequiredClipNames[c];
+                    Assert.IsTrue(parsedClips.ContainsKey(reqClip), $"{def.SpeciesId}: clip '{reqClip}' ausente em .fbx.meta.");
+                    if (reqClip == "Idle" || reqClip == "Move")
+                        Assert.AreEqual(1, parsedClips[reqClip], $"{def.SpeciesId}/{reqClip}: deve ter loopTime: 1.");
+                    totalClipsVerified++;
+                }
+
+                // Retrato PNG
+                string portraitPath = Path.Combine(resourcesRoot, def.PortraitResourcePath.Replace('/', Path.DirectorySeparatorChar) + ".png");
+                Assert.IsTrue(File.Exists(portraitPath), $"Retrato ausente: {portraitPath}");
+                Assert.Greater(new FileInfo(portraitPath).Length, 1024L, $"Retrato <= 1 KB: {portraitPath}");
+                RegisterMeta(portraitPath);
+
+                // 3 icones de skill PNG
+                for (int s = 0; s < def.Skills.Count; s++)
+                {
+                    string iconPath = Path.Combine(resourcesRoot, def.Skills[s].IconResourcePath.Replace('/', Path.DirectorySeparatorChar) + ".png");
+                    Assert.IsTrue(File.Exists(iconPath), $"Icone de skill ausente: {iconPath}");
+                    Assert.Greater(new FileInfo(iconPath).Length, 1024L, $"Icone <= 1 KB: {iconPath}");
+                    RegisterMeta(iconPath);
+                }
+            }
+            Assert.AreEqual(66, totalClipsVerified, "Devem existir 66 clipes explicitos (11 x 6) nos .fbx.meta.");
+
+            // 3 molduras + 5 sigilos VFX
+            string framesDir = Path.Combine(resourcesRoot, SpaceMonsterCatalog.FramesRoot.Replace('/', Path.DirectorySeparatorChar));
+            foreach (string frameFile in RequiredFrames)
+            {
+                string full = Path.Combine(framesDir, frameFile);
+                Assert.IsTrue(File.Exists(full), $"Moldura ausente: {full}");
+                Assert.Greater(new FileInfo(full).Length, 1024L, $"Moldura <= 1 KB: {full}");
+                RegisterMeta(full);
+            }
+
+            string vfxDir = Path.Combine(resourcesRoot, SpaceMonsterCatalog.VfxRoot.Replace('/', Path.DirectorySeparatorChar));
+            foreach (string sigilFile in RequiredSigils)
+            {
+                string full = Path.Combine(vfxDir, sigilFile);
+                Assert.IsTrue(File.Exists(full), $"Sigilo VFX ausente: {full}");
+                Assert.Greater(new FileInfo(full).Length, 1024L, $"Sigilo <= 1 KB: {full}");
+                RegisterMeta(full);
+            }
+
+            // Texturas 3D dos monstros, USS e scripts C# novos
+            string texDir = Path.Combine(resourcesRoot, SpaceMonsterCatalog.TexturesRoot.Replace('/', Path.DirectorySeparatorChar));
+            Assert.IsTrue(Directory.Exists(texDir), $"Pasta de texturas 3D ausente: {texDir}");
+            foreach (string png in Directory.GetFiles(texDir, "*.png", SearchOption.AllDirectories))
+                RegisterMeta(png);
+
+            string[] extraAssets =
+            {
+                Path.Combine(resourcesRoot, "UI", "SpaceMonsterSkillUx.uss"),
+                Path.Combine(assetsRoot, "Scripts", "Core", "Cosmos", "SpaceMonsterCatalog.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Core", "Cosmos", "SpaceMonsterMovementRules.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "Cosmos", "SpaceMonsterAnimationDriver.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "SpaceFlightWorld3DController.SpaceMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "SpaceMonsterSkillUxOverlay.cs"),
+                Path.Combine(assetsRoot, "Tests", "EditMode", "SpaceMonstersSystemTests.cs")
+            };
+            foreach (string extra in extraAssets)
+            {
+                Assert.IsTrue(File.Exists(extra), $"Arquivo obrigatorio ausente: {extra}");
+                RegisterMeta(extra);
+            }
+
+            Assert.GreaterOrEqual(metaGuids.Count, 11 + 11 + 33 + 8 + 7, "Total inesperado de assets verificados com GUID unico.");
+        }
+
+        [Test]
+        public void UniverseSpawner_DistributesAll11SpeciesRandomly_RespectsKeepOuts_AndNeverClumps()
+        {
+            var keepOuts = BuildRealisticKeepOutZones();
+            var playerStart = new CosmicVec3(2800f, 0f, 1950f);
+            int[] seeds = { 101, 2027, 424242, -98765, 777777 };
+
+            var layoutSignatures = new HashSet<string>(StringComparer.Ordinal);
+
+            for (int sIdx = 0; sIdx < seeds.Length; sIdx++)
+            {
+                int seed = seeds[sIdx];
+                var spawns = SpaceMonsterMovementRules.GenerateInitialUniverseSpawns(seed, keepOuts, playerStart);
+
+                Assert.AreEqual(33, spawns.Count, $"Seed {seed}: deve gerar exatamente 33 spawns.");
+
+                var speciesCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < spawns.Count; i++)
+                {
+                    var sp = spawns[i];
+                    var def = SpaceMonsterCatalog.GetSpecies(sp.SpeciesId);
+                    Assert.IsNotNull(def, $"Seed {seed}: especie desconhecida {sp.SpeciesId}.");
+
+                    speciesCounts.TryGetValue(sp.SpeciesId, out int c);
+                    speciesCounts[sp.SpeciesId] = c + 1;
+
+                    Assert.GreaterOrEqual(sp.Level, def.MinLevel);
+                    Assert.LessOrEqual(sp.Level, def.MaxLevel);
+                    Assert.LessOrEqual(Math.Abs(sp.Position.Y), SpaceMonsterMovementRules.MaxVerticalOffsetMeters + 0.01f);
+
+                    float playerDist = CosmicVec3.Distance(sp.Position, playerStart);
+                    Assert.GreaterOrEqual(playerDist, SpaceMonsterMovementRules.InitialPlayerClearanceMeters - 0.01f,
+                        $"Seed {seed}: monstro {sp.SpeciesId} spawnou muito perto do jogador ({playerDist:F1}m).");
+
+                    for (int k = 0; k < keepOuts.Count; k++)
+                    {
+                        float d = CosmicVec3.Distance(sp.Position, keepOuts[k].Center);
+                        float reqKeepOut = keepOuts[k].Radius + SpaceMonsterMovementRules.KeepOutClearanceMargin * 0.5f;
+                        Assert.GreaterOrEqual(d, reqKeepOut - 0.01f,
+                            $"Seed {seed}: monstro {sp.SpeciesId} violou keep-out {k} (dist={d:F1}m < {reqKeepOut:F1}m).");
+                    }
+
+                    for (int j = i + 1; j < spawns.Count; j++)
+                    {
+                        float pairDist = CosmicVec3.Distance(sp.Position, spawns[j].Position);
+                        Assert.GreaterOrEqual(pairDist, SpaceMonsterMovementRules.MinPairwiseSpawnDistanceFloor - 0.01f,
+                            $"Seed {seed}: par ({sp.SpeciesId}, {spawns[j].SpeciesId}) spawnou proximo demais ({pairDist:F1}m).");
+                    }
+                }
+
+                Assert.AreEqual(11, speciesCounts.Count, $"Seed {seed}: todas as 11 especies devem estar presentes.");
+                foreach (var def in SpaceMonsterCatalog.AllSpecies)
+                {
+                    int expected = SpaceMonsterCatalog.GetSpawnCountForSpecies(def);
+                    Assert.AreEqual(expected, speciesCounts[def.SpeciesId],
+                        $"Seed {seed}: contagem incorreta para {def.SpeciesId}.");
+                }
+
+                string sig = $"{spawns[0].Position.X:F1},{spawns[0].Position.Z:F1}|{spawns[15].Position.X:F1},{spawns[15].Position.Z:F1}|{spawns[32].Position.X:F1},{spawns[32].Position.Z:F1}";
+                Assert.IsTrue(layoutSignatures.Add(sig), $"Seed {seed} gerou layout identico a outra seed.");
+            }
+        }
+
+        [Test]
+        public void AntiClumpingLocomotion_PreventsStackingOver600Ticks_EvenUnderConvergentAggro()
+        {
+            var keepOuts = new List<SpaceMonsterKeepOutZone>
+            {
+                new SpaceMonsterKeepOutZone(CosmicVec3.Zero, 600f),
+                new SpaceMonsterKeepOutZone(new CosmicVec3(6500f, 0f, 1200f), 450f)
+            };
+
+            var target = new CosmicVec3(4200f, 0f, 0f);
+            var species = SpaceMonsterCatalog.AllSpecies;
+            const int count = 12;
+
+            var states = new SpaceMonsterLocomotionState[count];
+            var positions = new CosmicVec3[count];
+            var sepRadii = new float[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                var def = species[i % species.Count];
+                float angle = (i / (float)count) * 6.2831853f;
+                float r = 120f + (i % 3) * 35f;
+                var startPos = target + new CosmicVec3((float)Math.Cos(angle) * r, (i % 2 == 0 ? 15f : -15f), (float)Math.Sin(angle) * r);
+
+                states[i] = new SpaceMonsterLocomotionState
+                {
+                    Position = startPos,
+                    Velocity = CosmicVec3.Zero,
+                    Forward = (target - startPos).Normalized,
+                    WanderTarget = startPos,
+                    WanderTimer = 2f,
+                    BobPhase = i * 0.5f,
+                    SeparationRadius = def.SeparationRadiusMeters,
+                    MaxSpeed = def.MoveSpeed,
+                    TurnRateRad = def.TurnRateRad,
+                    MinZoneRadius = def.MinZoneRadius,
+                    MaxZoneRadius = def.MaxZoneRadius,
+                    InCombat = true,
+                    CombatTargetPos = target,
+                    PreferredCombatRange = def.PreferredCombatRangeMeters
+                };
+                positions[i] = startPos;
+                sepRadii[i] = def.SeparationRadiusMeters;
+            }
+
+            uint rng = 0x13572468u;
+            const float dt = 0.05f;
+            int minRatioTick = 0;
+            float worstRatio = float.MaxValue;
+
+            for (int tick = 0; tick < 600; tick++)
+            {
+                for (int i = 0; i < count; i++)
+                    positions[i] = states[i].Position;
+
+                for (int i = 0; i < count; i++)
+                {
+                    CosmicVec3 antiClump = SpaceMonsterMovementRules.ComputeAntiClumpRepulsion(i, positions, sepRadii);
+                    SpaceMonsterMovementRules.StepMonsterLocomotion(ref states[i], dt, antiClump, keepOuts, ref rng);
+                }
+
+                for (int i = 0; i < count; i++)
+                    positions[i] = states[i].Position;
+
+                SpaceMonsterMovementRules.EnforcePairwiseSeparation(positions, sepRadii);
+
+                for (int i = 0; i < count; i++)
+                    states[i].Position = positions[i];
+
+                for (int i = 0; i < count; i++)
+                {
+                    for (int k = 0; k < keepOuts.Count; k++)
+                    {
+                        float d = CosmicVec3.Distance(states[i].Position, keepOuts[k].Center);
+                        Assert.GreaterOrEqual(d, keepOuts[k].Radius,
+                            $"Tick {tick}: monstro {i} penetrou keep-out {k} (dist={d:F1}m < {keepOuts[k].Radius:F1}m).");
+                    }
+
+                    for (int j = i + 1; j < count; j++)
+                    {
+                        float minAllowed = 0.95f * (sepRadii[i] + sepRadii[j]);
+                        float dist = CosmicVec3.Distance(states[i].Position, states[j].Position);
+                        float ratio = dist / (sepRadii[i] + sepRadii[j]);
+                        if (ratio < worstRatio)
+                        {
+                            worstRatio = ratio;
+                            minRatioTick = tick;
+                        }
+                        Assert.GreaterOrEqual(dist, minAllowed,
+                            $"Tick {tick}: sobreposicao entre monstros {i} e {j} (dist={dist:F1}m < {minAllowed:F1}m).");
+                    }
+                }
+            }
+
+            Assert.GreaterOrEqual(worstRatio, 0.95f,
+                $"Pior razao de separacao ({worstRatio:F3} no tick {minRatioTick}) abaixo de 0.95.");
+        }
+
+        [Test]
+        public void SkillSelector_RotatesAll3Skills_RespectsCooldowns_AndLimitsSimultaneousTelegraphs()
+        {
+            var dragon = SpaceMonsterCatalog.GetSpecies("sm_cosmic_dragon");
+            Assert.IsNotNull(dragon);
+            uint rng = 0xCAFEBABEu;
+
+            // 1) Trava de fairness: se outro monstro ja esta conjurando telegraph, nunca inicia outro
+            float[] allReady = { 0f, 0f, 0f };
+            int blocked = SpaceMonsterMovementRules.SelectNextReadySkill(
+                dragon, hpRatio01: 0.20f, distToPlayer: 200f, allReady, anotherMonsterIsTelegraphing: true, ref rng);
+            Assert.AreEqual(-1, blocked, "Fairness telegraph gate deve bloquear conjuracao simultanea.");
+
+            // 2) Cooldown gating: todos em recarga -> -1
+            float[] allCd = { 5f, 3f, 8f };
+            Assert.AreEqual(-1, SpaceMonsterMovementRules.SelectNextReadySkill(
+                dragon, 0.5f, 200f, allCd, false, ref rng));
+
+            // 3) Somente slot 1 pronto -> deve selecionar slot 1
+            float[] onlyS2 = { 4f, 0f, 9f };
+            Assert.AreEqual(1, SpaceMonsterMovementRules.SelectNextReadySkill(
+                dragon, 0.25f, 300f, onlyS2, false, ref rng));
+
+            // 4) Range gating: fora do alcance de todas as skills -> -1
+            float farDist = Math.Max(dragon.Skills[0].RangeMeters, Math.Max(dragon.Skills[1].RangeMeters, dragon.Skills[2].RangeMeters)) + 250f;
+            Assert.AreEqual(-1, SpaceMonsterMovementRules.SelectNextReadySkill(
+                dragon, 0.25f, farDist, allReady, false, ref rng));
+
+            // Range gating parcial: distancia entre alcance da Ultimate (760m) e s1 (900m) exclui s3
+            Assert.GreaterOrEqual(dragon.Skills[0].RangeMeters, 890f);
+            float midDist = 830f; // dentro de s1/s2, fora de s3 (760m)
+            for (int t = 0; t < 20; t++)
+            {
+                int pick = SpaceMonsterMovementRules.SelectNextReadySkill(
+                    dragon, 0.15f, midDist, allReady, false, ref rng);
+                Assert.AreNotEqual(2, pick, "Nao deve escolher Ultimate s3 fora do alcance.");
+                Assert.IsTrue(pick == 0 || pick == 1);
+            }
+
+            // 5) Priorizacao de Ultimate (s3) quando HP <= 35% (deterministico) e maioria quando HP <= 65%
+            Assert.AreEqual(2, SpaceMonsterMovementRules.SelectNextReadySkill(
+                dragon, 0.30f, 300f, allReady, false, ref rng), "HP <= 35% deve priorizar Ultimate s3.");
+
+            int ultPicksLow = 0;
+            uint rngStat = 0x55AA55AAu;
+            for (int t = 0; t < 200; t++)
+            {
+                int pick = SpaceMonsterMovementRules.SelectNextReadySkill(
+                    dragon, 0.55f, 300f, allReady, false, ref rngStat);
+                if (pick == 2) ultPicksLow++;
+            }
+            Assert.Greater(ultPicksLow, 100, $"HP <= 65% deve priorizar s3 na maioria dos casos (obtido {ultPicksLow}/200).");
+
+            // 6) Rotacao completa seleciona todas as 3 skills (s1, s2, s3)
+            var usedSlots = new HashSet<int>();
+            float[] cds = { 0f, 0f, 0f };
+            uint rngRot = 0x12345678u;
+            for (int step = 0; step < 80; step++)
+            {
+                int chosen = SpaceMonsterMovementRules.SelectNextReadySkill(
+                    dragon, step % 3 == 0 ? 0.50f : 0.90f, 300f, cds, false, ref rngRot);
+                if (chosen >= 0)
+                {
+                    usedSlots.Add(chosen);
+                    cds[chosen] = dragon.Skills[chosen].CooldownSec;
+                }
+                for (int i = 0; i < 3; i++)
+                    cds[i] = Math.Max(0f, cds[i] - 2.0f);
+            }
+            Assert.IsTrue(usedSlots.Contains(0) && usedSlots.Contains(1) && usedSlots.Contains(2),
+                "A rotacao de skills deve utilizar todas as 3 habilidades (s1, s2, s3).");
+        }
+
+        [Test]
+        public void RespawnPicker_FindsFreshSeparatedCoordinates()
+        {
+            var keepOuts = BuildRealisticKeepOutZones();
+            var playerPos = new CosmicVec3(4500f, 0f, -1200f);
+            var initial = SpaceMonsterMovementRules.GenerateInitialUniverseSpawns(9090, keepOuts, playerPos);
+
+            var existingPos = new List<CosmicVec3>(initial.Count);
+            var existingSep = new List<float>(initial.Count);
+            for (int i = 0; i < initial.Count; i++)
+            {
+                existingPos.Add(initial[i].Position);
+                existingSep.Add(SpaceMonsterCatalog.GetSpecies(initial[i].SpeciesId).SeparationRadiusMeters);
+            }
+
+            string[] sampleSpecies = { "sm_alien_fish", "sm_whale_veil", "sm_sakura_dragon", "sm_cosmic_dragon" };
+            for (int i = 0; i < sampleSpecies.Length; i++)
+            {
+                var def = SpaceMonsterCatalog.GetSpecies(sampleSpecies[i]);
+                Assert.IsNotNull(def);
+
+                bool ok = SpaceMonsterMovementRules.TryPickRespawnPosition(
+                    seed: 5500 + i * 77,
+                    species: def,
+                    keepOutZones: keepOuts,
+                    existingMonsterPositions: existingPos,
+                    existingSepRadii: existingSep,
+                    playerPos: playerPos,
+                    out CosmicVec3 respawnPos);
+
+                Assert.IsTrue(ok, $"Falha ao escolher respawn valido para {def.SpeciesId}.");
+
+                float distPlayer = CosmicVec3.Distance(respawnPos, playerPos);
+                Assert.GreaterOrEqual(distPlayer, SpaceMonsterMovementRules.RespawnPlayerClearanceMeters - 0.01f,
+                    $"{def.SpeciesId}: respawn proximo demais do jogador ({distPlayer:F1}m).");
+
+                float rHoriz = (float)Math.Sqrt(respawnPos.X * respawnPos.X + respawnPos.Z * respawnPos.Z);
+                Assert.GreaterOrEqual(rHoriz, def.MinZoneRadius - 0.01f);
+                Assert.LessOrEqual(rHoriz, def.MaxZoneRadius + 0.01f);
+
+                for (int k = 0; k < keepOuts.Count; k++)
+                {
+                    float d = CosmicVec3.Distance(respawnPos, keepOuts[k].Center);
+                    Assert.GreaterOrEqual(d, keepOuts[k].Radius + SpaceMonsterMovementRules.KeepOutClearanceMargin - 0.01f,
+                        $"{def.SpeciesId}: respawn violou keep-out {k}.");
+                }
+
+                for (int j = 0; j < existingPos.Count; j++)
+                {
+                    float pairDist = CosmicVec3.Distance(respawnPos, existingPos[j]);
+                    float minSep = def.SeparationRadiusMeters + existingSep[j];
+                    Assert.GreaterOrEqual(pairDist, minSep - 0.01f,
+                        $"{def.SpeciesId}: respawn proximo demais do monstro existente {j} ({pairDist:F1}m < {minSep:F1}m).");
+                }
+
+                existingPos.Add(respawnPos);
+                existingSep.Add(def.SeparationRadiusMeters);
+            }
+        }
+    }
+}

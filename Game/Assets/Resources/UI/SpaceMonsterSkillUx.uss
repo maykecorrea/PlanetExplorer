@@ -1,0 +1,536 @@
+/* =========================================================================
+ * SPACE MONSTERS AAA COMBAT UI-UX
+ * - Top-Center Locked Monster 3-Skill Tactical Card (with real PNG frames & portraits)
+ * - Incoming Enemy Skill Telegraph Castbar + Rotating Sigil + 11 Archetype VFX Canvas
+ * - Active Player Debuff Pills Row
+ * ========================================================================= */
+
+.sm-root {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+/* ---- Fullscreen Non-Blocking Telegraph Archetype Stage ---- */
+.sm-telegraph-stage {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.sm-sigil-img {
+    position: absolute;
+    width: 480px;
+    height: 480px;
+    opacity: 0.34;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+/* ---- Top-Center Locked Space Monster 3-Skill Tactical Card (720 x 180, exact 4:1) ---- */
+.sm-target-wrap {
+    position: absolute;
+    top: 84px;
+    left: 0;
+    right: 0;
+    align-items: center;
+}
+
+.sm-target-card {
+    width: 720px;
+    height: 180px;
+    position: relative;
+}
+
+.sm-target-frame-bg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 720px;
+    height: 180px;
+    -unity-background-scale-mode: stretch-to-fill;
+}
+
+.sm-target-portrait-clip {
+    position: absolute;
+    left: 41px;
+    top: 37px;
+    width: 105px;
+    height: 105px;
+    border-radius: 53px;
+    overflow: hidden;
+    background-color: rgba(4, 10, 22, 0.96);
+    align-items: center;
+    justify-content: center;
+}
+
+.sm-target-portrait-img {
+    width: 100%;
+    height: 100%;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.sm-target-portrait-bezel {
+    position: absolute;
+    left: 16px;
+    top: 12px;
+    width: 155px;
+    height: 155px;
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0.92;
+}
+
+.sm-target-mid {
+    position: absolute;
+    left: 168px;
+    top: 40px;
+    width: 288px;
+    height: 100px;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.sm-target-badge-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 2px;
+}
+
+.sm-tier-badge {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: #06101E;
+    background-color: #00F0FF;
+    border-radius: 3px;
+    padding: 1px 6px;
+    margin-right: 6px;
+}
+
+.sm-tier-badge--elite {
+    background-color: #FFD166;
+    color: #160E04;
+}
+
+.sm-tier-badge--apex {
+    background-color: #FF4D6D;
+    color: #FFF4F6;
+}
+
+.sm-meta-pill {
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: #CFE9FF;
+    background-color: rgba(8, 22, 42, 0.85);
+    border-width: 1px;
+    border-color: rgba(110, 210, 255, 0.36);
+    border-radius: 3px;
+    padding: 1px 5px;
+    margin-right: 5px;
+}
+
+.sm-target-name {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: #F4FBFF;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 4px;
+    text-shadow: 0px 1px 3px rgba(0, 0, 0, 0.95);
+}
+
+.sm-bar-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 3px;
+}
+
+.sm-bar-tag {
+    width: 30px;
+    font-size: 8px;
+    -unity-font-style: bold;
+    color: #9DD8FF;
+    letter-spacing: 0.5px;
+}
+
+.sm-bar-bg {
+    flex-grow: 1;
+    height: 11px;
+    border-radius: 3px;
+    background-color: rgba(4, 10, 22, 0.94);
+    border-width: 1px;
+    border-color: rgba(180, 224, 255, 0.24);
+    overflow: hidden;
+    position: relative;
+}
+
+.sm-bar-bg--hp {
+    height: 13px;
+}
+
+.sm-bar-fill-shield {
+    height: 100%;
+    width: 100%;
+    background-color: #109FD6;
+}
+
+.sm-bar-fill-hp {
+    height: 100%;
+    width: 100%;
+    background-color: #FF4F6E;
+}
+
+.sm-bar-value {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    font-size: 8px;
+    -unity-font-style: bold;
+    color: #FFFFFF;
+    -unity-text-align: middle-center;
+    text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+/* ---- Live 3-Skill Slots inside Target Card (aligned over tray brackets!) ---- */
+.sm-skill-slot {
+    position: absolute;
+    top: 52px;
+    width: 52px;
+    height: 82px;
+    align-items: center;
+    flex-direction: column;
+    transition-property: scale;
+    transition-duration: 0.14s;
+}
+
+.sm-skill-slot--casting {
+    scale: 1.16 1.16;
+}
+
+.sm-skill-icon-box {
+    width: 48px;
+    height: 48px;
+    border-radius: 6px;
+    border-width: 1.6px;
+    border-color: #00F0FF;
+    background-color: rgba(6, 12, 26, 0.94);
+    overflow: hidden;
+    position: relative;
+}
+
+.sm-skill-icon-box--cd {
+    border-color: rgba(130, 152, 184, 0.48);
+}
+
+.sm-skill-icon-box--casting {
+    border-width: 2.2px;
+    border-color: #FFD166;
+}
+
+.sm-skill-icon-img {
+    width: 100%;
+    height: 100%;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.sm-skill-cd-curtain {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 0%;
+    background-color: rgba(4, 8, 18, 0.78);
+}
+
+.sm-skill-state-lbl {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: #FFE494;
+    -unity-text-align: middle-center;
+    text-shadow: 0px 1px 2px rgba(0, 0, 0, 1);
+}
+
+.sm-skill-cast-bar-bg {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 5px;
+    background-color: rgba(0, 0, 0, 0.72);
+    display: none;
+}
+
+.sm-skill-cast-bar-fill {
+    height: 100%;
+    width: 0%;
+    background-color: #FFD166;
+}
+
+.sm-skill-ult-badge {
+    position: absolute;
+    top: -6px;
+    right: -2px;
+    padding: 0px 4px;
+    border-radius: 3px;
+    background-color: #FF4D6D;
+    border-width: 1px;
+    border-color: #FFE199;
+    font-size: 7px;
+    -unity-font-style: bold;
+    color: #FFFFFF;
+}
+
+.sm-skill-short-name {
+    width: 56px;
+    margin-top: 3px;
+    font-size: 7.5px;
+    -unity-font-style: bold;
+    color: #E2F2FF;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0px 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+/* ---- Incoming Enemy Skill Telegraph Castbar Banner (640 x 160, exact 4:1) ---- */
+.sm-telegraph-banner {
+    position: absolute;
+    top: 256px;
+    width: 640px;
+    height: 160px;
+    left: 50%;
+    translate: -50% 0;
+}
+
+.sm-telegraph-frame-bg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 640px;
+    height: 160px;
+    -unity-background-scale-mode: stretch-to-fill;
+}
+
+.sm-telegraph-content {
+    position: absolute;
+    left: 78px;
+    right: 78px;
+    top: 32px;
+    bottom: 32px;
+    flex-direction: row;
+    align-items: center;
+}
+
+.sm-telegraph-icon-wrap {
+    width: 64px;
+    height: 64px;
+    border-radius: 9px;
+    border-width: 2px;
+    border-color: #FF9E2C;
+    background-color: rgba(6, 12, 26, 0.96);
+    margin-right: 12px;
+    flex-shrink: 0;
+    position: relative;
+    overflow: hidden;
+}
+
+.sm-telegraph-icon-img {
+    width: 100%;
+    height: 100%;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.sm-telegraph-portrait-mini {
+    position: absolute;
+    left: -6px;
+    top: 8px;
+    width: 28px;
+    height: 28px;
+    border-radius: 14px;
+    border-width: 1.5px;
+    border-color: #FFE48A;
+    background-color: rgba(6, 12, 26, 0.96);
+    overflow: hidden;
+}
+
+.sm-telegraph-portrait-mini-img {
+    width: 100%;
+    height: 100%;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.sm-telegraph-info {
+    flex-grow: 1;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.sm-telegraph-kicker-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 1px;
+}
+
+.sm-telegraph-alert-tag {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    color: #08101C;
+    background-color: #FFD166;
+    border-radius: 3px;
+    padding: 1px 6px;
+    margin-right: 6px;
+}
+
+.sm-telegraph-alert-tag--ult {
+    background-color: #FF4D6D;
+    color: #FFFFFF;
+}
+
+.sm-telegraph-source {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #BCEAFF;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sm-telegraph-title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: #FFFFFF;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 4px;
+    text-shadow: 0px 1px 3px rgba(0, 0, 0, 1);
+}
+
+.sm-telegraph-bar-bg {
+    height: 10px;
+    border-radius: 4px;
+    background-color: rgba(4, 10, 20, 0.94);
+    border-width: 1px;
+    border-color: rgba(255, 224, 148, 0.36);
+    overflow: hidden;
+    margin-bottom: 4px;
+}
+
+.sm-telegraph-bar-fill {
+    height: 100%;
+    width: 0%;
+    background-color: #FF9E2C;
+}
+
+.sm-telegraph-hint-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.sm-telegraph-hint {
+    font-size: 9.5px;
+    color: #FFE8A3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-grow: 1;
+    margin-right: 8px;
+}
+
+.sm-telegraph-effect-pill {
+    font-size: 8.5px;
+    -unity-font-style: bold;
+    color: #FFFFFF;
+    background-color: rgba(180, 48, 92, 0.72);
+    border-width: 1px;
+    border-color: rgba(255, 160, 190, 0.56);
+    border-radius: 3px;
+    padding: 1px 5px;
+    flex-shrink: 0;
+}
+
+/* ---- Active Player Debuff Pills Row (centered cleanly below reticle) ---- */
+.sm-debuff-row {
+    position: absolute;
+    top: 63%;
+    left: 0;
+    right: 0;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+}
+
+.sm-debuff-pill {
+    flex-direction: row;
+    align-items: center;
+    height: 36px;
+    padding: 3px 10px 5px 5px;
+    margin-left: 4px;
+    margin-right: 4px;
+    border-radius: 8px;
+    background-color: rgba(8, 12, 26, 0.90);
+    border-width: 1.5px;
+    border-color: #FF4D6D;
+    position: relative;
+    overflow: hidden;
+}
+
+.sm-debuff-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.35);
+    margin-right: 6px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.sm-debuff-text-col {
+    flex-direction: column;
+    justify-content: center;
+}
+
+.sm-debuff-label {
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: #FFFFFF;
+    letter-spacing: 0.4px;
+}
+
+.sm-debuff-time {
+    font-size: 8.5px;
+    -unity-font-style: bold;
+    color: #FFE199;
+}
+
+.sm-debuff-timer-bg {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.sm-debuff-timer-fill {
+    height: 100%;
+    width: 100%;
+    background-color: #FF4D6D;
+}

@@ -463,7 +463,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_toggleRt != null)
             {
                 _toggleRt.anchoredPosition = new Vector2(_dockLeftX, _dockBottomY);
-                _toggleRt.sizeDelta = new Vector2(ToggleWidth, DockHeight);
+                float tw = _toggleFrame == null ? 58f : ToggleWidth;
+                _toggleRt.sizeDelta = new Vector2(tw, DockHeight);
             }
             if (_built) RebuildRows();
         }
@@ -610,24 +611,47 @@ namespace PlanetDiscover.Presentation.UI
             _toggleRt.anchorMin = _toggleRt.anchorMax = new Vector2(0.5f, 0f);
             _toggleRt.pivot = new Vector2(0f, 0f);
             _toggleRt.anchoredPosition = new Vector2(_dockLeftX, _dockBottomY);
-            _toggleRt.sizeDelta = new Vector2(ToggleWidth, DockHeight);
-            _toggleFrame = go.AddComponent<CosmicNeonGraphic>();
-            _toggleFrame.Style = CosmicNeonStyle.Button;
-            _toggleFrame.Seed = 0.37f;
-            _toggleFrame.raycastTarget = true;
-            var btn = go.AddComponent<Button>();
-            btn.transition = Selectable.Transition.None;
-            btn.targetGraphic = _toggleFrame;
-            btn.onClick.AddListener(Toggle);
-            go.AddComponent<HudShortcutsHoverState>().Target = _toggleFrame;
+            _toggleRt.sizeDelta = new Vector2(58f, DockHeight);
+
+            var wingTex = Resources.Load<Texture2D>(HudUiKit.TexActionCollapseWing);
+            if (wingTex != null)
+            {
+                var wingImg = go.AddComponent<RawImage>();
+                wingImg.texture = wingTex;
+                wingImg.color = Color.white;
+                wingImg.raycastTarget = true;
+                var btnWing = go.AddComponent<Button>();
+                btnWing.transition = Selectable.Transition.ColorTint;
+                var colors = btnWing.colors;
+                colors.normalColor = Color.white;
+                colors.highlightedColor = new Color(1.08f, 1.14f, 1.22f, 1f);
+                colors.pressedColor = new Color(0.84f, 0.96f, 1f, 1f);
+                colors.fadeDuration = 0.08f;
+                btnWing.colors = colors;
+                btnWing.targetGraphic = wingImg;
+                btnWing.onClick.AddListener(Toggle);
+            }
+            else
+            {
+                _toggleFrame = go.AddComponent<CosmicNeonGraphic>();
+                _toggleFrame.Style = CosmicNeonStyle.Button;
+                _toggleFrame.Seed = 0.37f;
+                _toggleFrame.raycastTarget = true;
+                var btn = go.AddComponent<Button>();
+                btn.transition = Selectable.Transition.None;
+                btn.targetGraphic = _toggleFrame;
+                btn.onClick.AddListener(Toggle);
+                go.AddComponent<HudShortcutsHoverState>().Target = _toggleFrame;
+            }
 
             var ico = new GameObject("Glyph", typeof(RectTransform), typeof(RawImage));
             ico.transform.SetParent(go.transform, false);
             var irt = (RectTransform)ico.transform;
             irt.anchorMin = irt.anchorMax = irt.pivot = new Vector2(0.5f, 0.5f);
-            irt.sizeDelta = new Vector2(30f, 30f);
-            irt.anchoredPosition = Vector2.zero;
+            irt.sizeDelta = new Vector2(26f, 26f);
+            irt.anchoredPosition = new Vector2(-4f, 0f);
             _toggleIcon = ico.GetComponent<RawImage>();
+            _toggleIcon.color = new Color(0.42f, 0.94f, 1.00f, 0.98f);
             _toggleIcon.raycastTarget = false;
 
             SetToggleGlyph(false);
@@ -636,7 +660,10 @@ namespace PlanetDiscover.Presentation.UI
         void SetToggleGlyph(bool open)
         {
             if (_toggleIcon != null)
+            {
                 _toggleIcon.texture = CosmicNeonIcons.Get(open ? CosmicNeonIcons.ChevronsRight : CosmicNeonIcons.ChevronsLeft);
+                _toggleIcon.color = open ? new Color(1f, 0.88f, 0.48f, 1f) : new Color(0.46f, 0.95f, 1f, 0.98f);
+            }
             if (_toggleFrame != null) _toggleFrame.State = open ? CosmicNeonState.Selected : CosmicNeonState.Normal;
         }
 

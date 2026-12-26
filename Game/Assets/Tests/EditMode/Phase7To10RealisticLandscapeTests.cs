@@ -301,7 +301,7 @@ namespace PlanetDiscover.Tests.EditMode
             AssertCatalogValid(
                 "Phase7-FendaDestrocos",
                 FendaDestrocosPhase7DriveAssetCatalog.All,
-                expectedCount: 19,
+                expectedCount: 17,
                 expectedCustomCount: 2,
                 id => (FendaDestrocosPhase7DriveAssetCatalog.TryGet(id, out var s), s),
                 FendaDestrocosPhase7DriveAssetCatalog.Get,
@@ -319,7 +319,7 @@ namespace PlanetDiscover.Tests.EditMode
             AssertCatalogValid(
                 "Phase9-MarDeNevoa",
                 MarDeNevoaPhase9DriveAssetCatalog.All,
-                expectedCount: 19,
+                expectedCount: 18,
                 expectedCustomCount: 4,
                 id => (MarDeNevoaPhase9DriveAssetCatalog.TryGet(id, out var s), s),
                 MarDeNevoaPhase9DriveAssetCatalog.Get,

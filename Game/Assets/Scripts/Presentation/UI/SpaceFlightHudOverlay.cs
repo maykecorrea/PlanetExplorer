@@ -214,6 +214,7 @@ namespace PlanetDiscover.Presentation.UI
         private SpacePropulsionControlView _propulsionControl;
         private SpaceFlightTutorialOverlay _tutorialOverlay;
         private SpaceShipSkillUxOverlay _uniqueSkillUxOverlay;
+        private SpaceMonsterSkillUxOverlay _spaceMonsterSkillUxOverlay;
         private CosmicStoryCampaignModalView _cosmicStoryModal;
         private Button _cosmicStoryShortcutBtn;
         private Button _bountiesShortcutBtn;
@@ -503,6 +504,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_hardcoreKillHud?.XpBottomLeftDock != null)
                 _hardcoreKillHud.XpBottomLeftDock.style.display = hudDisp;
             _uniqueSkillUxOverlay?.SetVisible(!open);
+            _spaceMonsterSkillUxOverlay?.SetVisible(!open);
             if (open)
             {
                 if (_dockCard != null) _dockCard.style.display = DisplayStyle.None;
@@ -1320,7 +1322,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (_bossBarCard != null)
             {
-                bool showBoss = lockInfo.HasTarget && lockInfo.IsBoss;
+                bool showBoss = lockInfo.HasTarget && lockInfo.IsBoss && !lockInfo.IsSpaceMonster;
                 _bossBarCard.style.display = showBoss ? DisplayStyle.Flex : DisplayStyle.None;
                 if (showBoss)
                 {
@@ -1484,6 +1486,7 @@ namespace PlanetDiscover.Presentation.UI
             RefreshNow();
             _propulsionControl?.TickPlasma(Time.unscaledDeltaTime);
             _uniqueSkillUxOverlay?.Sync(Time.unscaledDeltaTime);
+            _spaceMonsterSkillUxOverlay?.Sync(Time.unscaledDeltaTime, _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible);
         }
 
         private void OnDestroy()
@@ -1498,6 +1501,8 @@ namespace PlanetDiscover.Presentation.UI
             }
             _uniqueSkillUxOverlay?.Dispose();
             _uniqueSkillUxOverlay = null;
+            _spaceMonsterSkillUxOverlay?.Dispose();
+            _spaceMonsterSkillUxOverlay = null;
             CloseCosmicStoryModal();
             CloseCosmicActSummaryModal();
             CloseBountiesDrawer();
@@ -2897,6 +2902,8 @@ namespace PlanetDiscover.Presentation.UI
                         _propulsionControl?.ModalScrim?.BringToFront();
             _uniqueSkillUxOverlay = new SpaceShipSkillUxOverlay();
             _uniqueSkillUxOverlay.Mount(_container, _flightCtrl, _session, OpenCosmicStoryModal);
+            _spaceMonsterSkillUxOverlay = new SpaceMonsterSkillUxOverlay();
+            _spaceMonsterSkillUxOverlay.Mount(_container, _flightCtrl);
             _tutorialOverlay = new SpaceFlightTutorialOverlay(
                 _container,
                 onOpenSettings: () => _onOpenSettings?.Invoke(),

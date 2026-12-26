@@ -9,7 +9,7 @@ namespace PlanetDiscover.Tests.VaelMora
 {
     /// <summary>
     /// Pure NUnit EditMode tests for Phase 2 (Vael-Mora 1000x1000m + Aquatic Mode 2.5D Abyss):
-    /// - VaelMoraPhase2DriveAssetCatalog (44 assets: 12 aquatic + 32 surface, unique IDs, ResourcePath root, FBX on disk);
+    /// - VaelMoraPhase2DriveAssetCatalog (43 assets: 12 aquatic + 31 surface, unique IDs, ResourcePath root, FBX on disk);
     /// - VaelMoraTerrainSculptRules (elevation invariants, all 10 habitats finite/deterministic, 6-layer soil &amp; 4-layer abyss weights sum to 1.0);
     /// - VaelMoraMapPlan (12 chunks including atol/fiorde/delta, 8 anchors, RootTrailCorridorZ == 508f, no SW-only corner bug, deterministic Build()).
     /// Zero UnityEngine dependency.
@@ -35,16 +35,16 @@ namespace PlanetDiscover.Tests.VaelMora
         }
 
         [Test]
-        public void DriveAssetCatalog_Has44UniqueAssets_12Aquatic_32Surface_AndValidPaths()
+        public void DriveAssetCatalog_Has43UniqueAssets_12Aquatic_31Surface_AndValidPaths()
         {
             var all = VaelMoraPhase2DriveAssetCatalog.All;
             Assert.IsNotNull(all);
-            Assert.AreEqual(44, all.Count, $"Expected 44 Phase 2 Drive assets, found {all.Count}.");
+            Assert.AreEqual(43, all.Count, $"Expected 43 Phase 2 Drive assets, found {all.Count}.");
 
             int aquaticCount = all.Count(s => s.IsAquatic);
             int surfaceCount = all.Count(s => !s.IsAquatic);
             Assert.AreEqual(12, aquaticCount, $"Expected 12 aquatic assets, found {aquaticCount}.");
-            Assert.AreEqual(32, surfaceCount, $"Expected 32 surface assets, found {surfaceCount}.");
+            Assert.AreEqual(31, surfaceCount, $"Expected 31 surface assets, found {surfaceCount}.");
 
             var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var resourcesRoot = ResolveResourcesRoot();

@@ -98,12 +98,11 @@ namespace PlanetDiscover.Core.VaelMora
             new VaelMoraDriveAssetSpec("vm_lupine_bush",             ModelsResourceRoot + "vm_lupine_bush",             "Lupine_Dense_Bush",          VaelMoraDriveAssetCategory.Flora,       1.2f,  false),
             new VaelMoraDriveAssetSpec("vm_grass_medium_01",         ModelsResourceRoot + "vm_grass_medium_01",         "Grass_Medium_01",            VaelMoraDriveAssetCategory.Flora,       0.6f,  false),
 
-            // 6. Nautico, Ruinas & Props (8)
+            // 6. Nautico, Ruinas & Props (7)
             new VaelMoraDriveAssetSpec("vm_wooden_pier",             ModelsResourceRoot + "vm_wooden_pier",             "Modular_Wooden_Pier",        VaelMoraDriveAssetCategory.NauticalRuin, 2.5f, false),
             new VaelMoraDriveAssetSpec("vm_sailboat_wreck",          ModelsResourceRoot + "vm_sailboat_wreck",          "Wooden_Sailboat_Gislinge",   VaelMoraDriveAssetCategory.NauticalRuin, 4.0f, false),
             new VaelMoraDriveAssetSpec("vm_harbor_lantern",          ModelsResourceRoot + "vm_harbor_lantern",          "Harbor_Ornate_Lantern",      VaelMoraDriveAssetCategory.NauticalRuin, 2.8f, false),
             new VaelMoraDriveAssetSpec("vm_rustic_lantern",          ModelsResourceRoot + "vm_rustic_lantern",          "Rustic_Harbor_Lantern",      VaelMoraDriveAssetCategory.NauticalRuin, 1.4f, false),
-            new VaelMoraDriveAssetSpec("vm_ship_hull_wreck",         ModelsResourceRoot + "vm_ship_hull_wreck",         "fd_ship_hull_wreck_a",       VaelMoraDriveAssetCategory.NauticalRuin, 5.0f, false),
             new VaelMoraDriveAssetSpec("vm_astrolabe_pedestal",      ModelsResourceRoot + "vm_astrolabe_pedestal",      "clt_mystic_astrolabe_pedestal", VaelMoraDriveAssetCategory.NauticalRuin, 2.6f, false),
             new VaelMoraDriveAssetSpec("vm_drain_grate",             ModelsResourceRoot + "vm_drain_grate",             "clt_drain_grate_gutter",     VaelMoraDriveAssetCategory.NauticalRuin, 0.3f, false),
             new VaelMoraDriveAssetSpec("vm_ancient_rotunda",         ModelsResourceRoot + "vm_ancient_rotunda",         "Ancient_Marble_Rotunda",     VaelMoraDriveAssetCategory.NauticalRuin, 8.5f, false),

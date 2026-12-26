@@ -5,8 +5,8 @@ using PlanetDiscover.Core.World;
 namespace PlanetDiscover.Core.MarDeNevoa
 {
     /// <summary>
-    /// Pure C# 9.0 catalog mapping all 19 curated Phase 9 (Mar de Nevoa Omega) environment kit assets
-    /// (10 Google Drive assets + 4 custom Blender-sculpted hero assets + 5 Phase 2/7 cross-phase reuses)
+    /// Pure C# 9.0 catalog mapping all 18 curated Phase 9 (Mar de Nevoa Omega) environment kit assets
+    /// (10 Google Drive assets + 4 custom Blender-sculpted hero assets + 4 Phase 2/7 cross-phase reuses)
     /// to Unity <c>Resources/</c> paths. Zero UnityEngine dependency.
     /// </summary>
     public static class MarDeNevoaPhase9DriveAssetCatalog
@@ -112,13 +112,7 @@ namespace PlanetDiscover.Core.MarDeNevoa
                 16.00f,
                 isCustomSculpt: true),
 
-            // 4. Cross-phase reuses from Phase 2 & Phase 7 (5 - referenced in-place, NO duplicated FBX)
-            new PlanetaryDriveAssetSpec(
-                "vm_ship_hull_wreck",
-                Phase2ModelsResourceRoot + "vm_ship_hull_wreck",
-                "vm_ship_hull_wreck",
-                PlanetaryDriveAssetCategory.WreckIndustrial,
-                5.00f),
+            // 4. Cross-phase reuses from Phase 2 & Phase 7 (4 - referenced in-place, NO duplicated FBX)
             new PlanetaryDriveAssetSpec(
                 "vm_wooden_pier",
                 Phase2ModelsResourceRoot + "vm_wooden_pier",

@@ -624,7 +624,6 @@ namespace PlanetDiscover.Presentation.VaelMora
             var margem = new VmVec2(500f, 124f);
             Spawn("01_Margem", "vm_wooden_pier",     484f, 64f,  15f, 1.05f, embed: 0.12f, allowWater: true, minGolden: 6f);
             Spawn("01_Margem", "vm_sailboat_wreck",  446f, 64f, 132f, 1.15f, embed: 0.18f, allowWater: true, minGolden: 6f);
-            Spawn("01_Margem", "vm_ship_hull_wreck", 566f, 62f, 224f, 0.95f, embed: 0.25f, allowWater: true, minGolden: 6f);
             Spawn("01_Margem", "vm_harbor_lantern",  492f, 148f,  0f, 1.05f, embed: 0.06f, minGolden: 4.5f);
             Spawn("01_Margem", "vm_harbor_lantern",  508f, 148f, 180f, 1.05f, embed: 0.06f, minGolden: 4.5f);
             Spawn("01_Margem", "vm_rustic_lantern",  472f, 118f, 25f, 1.0f,  embed: 0.05f);
@@ -723,7 +722,6 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             // 11) Habitat Externo: Delta Bioluminescente Ácido (890, 95)
             var delta = new VmVec2(890f, 95f);
-            Spawn("11_Delta", "vm_ship_hull_wreck",  926f,  68f, 305f, 0.95f, embed: 0.20f, allowWater: true);
             Spawn("11_Delta", "vm_acid_waterfall_a", 942f, 122f, 260f, 1.25f, embed: 0.28f, allowWater: true);
             Spawn("11_Delta", "vm_drain_grate",      870f, 104f,  15f, 1.15f, embed: 0.04f);
             Spawn("11_Delta", "vm_rustic_lantern",   876f,  86f, 210f, 1.05f, embed: 0.05f);
