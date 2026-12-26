@@ -47,13 +47,13 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 
     /// <summary>
     /// Construtor 3D AAA da <b>7a Fase — Capitulo VII: Fenda dos Destrocos (1000m x 1000m)</b>.
-    /// Topologia: <see cref="OpenWorldTopologyKind.CurvedZeroGDerelictGraveyard"/> com terreno chunked 4x4,
+    /// Topologia: <see cref="OpenWorldTopologyKind.CurvedZeroGDerelictGraveyard"/> com terreno esculpido
+    /// 6x6 (48x48 quads/chunk, 6 camadas PBR + fissuras ciano-eletricas), dressing DriveKit idempotente,
     /// 7 habitats em curva S, pontes magneticas, santuarios de lore e tapete procedural de 1000m.
     /// </summary>
     public sealed class FendaDestrocosWorldBuilder
     {
         private readonly FendaDestrocosAssetSlotLoader _loader = new FendaDestrocosAssetSlotLoader();
-        private static readonly List<PlanetaryHabitatDef> CachedHabitats = FendaDestrocosWorldData.GetPlanetaryHabitats();
 
         public FendaDestrocosBuiltWorld Build(Transform hostParent)
         {
@@ -74,22 +74,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 applySkybox: true,
                 addSkyFillLight: true);
 
-            result.TerrainResult = OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
-                parent: root.transform,
-                namePrefix: "FendaDestrocos",
-                sizeMeters: FendaDestrocosWorldData.HalfExtentMeters * 2f,
-                sampleVisualY: FendaDestrocosWorldData.SampleTerrainVisualY,
-                sampleVertexColor: SampleHabitatVertexColor,
-                uvMetersPerTile: 12f,
-                albedoTexPath: "Textures/PBR/mat_slate_armor",
-                normalTexPath: "Textures/PBR/mat_slate_armor_normal",
-                metallic: 0.42f,
-                smoothness: 0.34f,
-                tint: Color.white,
-                skipChunkPredicate: null,
-                chunksPerSide: 4,
-                quadsPerChunk: 48,
-                addMeshColliders: false);
+            result.TerrainResult = BuildRiftGraveyardChunkedTerrain(root.transform);
 
             BuildHullDecksAndCatwalks(root.transform);
             BuildRiftChasmsAndAnomalyDiscs(root.transform, result);
@@ -100,7 +85,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 root.transform,
                 GroundCarpetBiome.NoZeroQuantumMoss,
                 new Bounds(Vector3.zero, new Vector3(FendaDestrocosWorldData.HalfExtentMeters * 2f, 80f, FendaDestrocosWorldData.HalfExtentMeters * 2f)),
-                (x, z) => FendaDestrocosWorldData.SampleTerrainVisualY(x, z),
+                (x, z) => FendaDestrocosTerrainSculptRules.SampleTerrainSculptedY(x, z),
                 isExcluded: (x, z) =>
                 {
                     FendaDestrocosWorldData.SampleWalkableFloorY(x, z, out bool walkable);
@@ -118,24 +103,69 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             result.AssetReport = _loader.PopulateSlots(slotsHost.transform, FendaDestrocosWorldData.GetWorldAssetSlots(), addColliders: true);
 
             WireInteractablesAndLandmarks(result);
+            FendaDestrocosRealisticDresser.EnsureDressed(result);
             return result;
         }
 
-        private static Color SampleHabitatVertexColor(float x, float z)
+        private static OpenWorldTerrainBuildResult BuildRiftGraveyardChunkedTerrain(Transform root)
         {
-            var primary = PlanetaryHabitatSystem.EvaluatePrimaryHabitat(x, z, CachedHabitats);
-            if (primary == null)
-                return new Color(0.14f, 0.18f, 0.28f, 1f);
+            var terrainCfg = new BiomeTerrainMaterialConfig
+            {
+                MaterialName = "Mat_FendaDestrocos_RiftGraveyard_AAA",
+                LayerAlbedoPaths = new[]
+                {
+                    "Textures/PBR/mat_slate_armor",
+                    "Textures/PBR/mat_basalt_ore",
+                    "Textures/PBR/ground_asphalt",
+                    "Textures/PBR/ground_rock",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock",
+                    "Textures/PBR/ground_mud"
+                },
+                LayerNormalPaths = new[]
+                {
+                    "Textures/PBR/mat_slate_armor_normal",
+                    "Textures/PBR/mat_basalt_ore_normal",
+                    "Textures/PBR/ground_asphalt_normal",
+                    "Textures/PBR/ground_rock_normal",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal",
+                    "Textures/PBR/ground_mud_normal"
+                },
+                LayerTints = new[]
+                {
+                    new Color(0.58f, 0.66f, 0.82f, 1f),
+                    new Color(0.54f, 0.56f, 0.70f, 1f),
+                    new Color(0.60f, 0.64f, 0.74f, 1f),
+                    new Color(0.56f, 0.58f, 0.68f, 1f),
+                    new Color(0.66f, 0.86f, 1.00f, 1f),
+                    new Color(0.58f, 0.52f, 0.62f, 1f)
+                },
+                LayerScales = new[] { 10.0f, 11.0f, 9.0f, 12.0f, 10.0f, 9.5f },
+                LayerSmoothness = new[] { 0.56f, 0.34f, 0.44f, 0.28f, 0.68f, 0.24f },
+                EmissiveColor = new Color(0.16f, 0.88f, 1.00f, 1f),
+                EmissiveIntensity = 1.65f,
+                EmissivePulseSpeed = 1.85f,
+                WetSmoothness = 0.88f,
+                WetDarken = 0.28f,
+                MacroStrength = 0.26f,
+                MacroNoiseScale = 0.017f,
+                HeightBlendContrast = 1.70f,
+                TriplanarStartSlope = 0.32f,
+                TriplanarSharpness = 4.6f,
+                NormalStrength = 1.15f,
+                SplatResolution = 512,
+                WorldSizeMeters = FendaDestrocosWorldData.HalfExtentMeters * 2f
+            };
 
-            Color baseCol = new Color(primary.GroundTintRgb.R, primary.GroundTintRgb.G, primary.GroundTintRgb.B, 1f);
-            float noise = PlanetaryHabitatSystem.SampleFbm2D(x * 0.014f, z * 0.014f, 711, 2);
-            float chasmDim = FendaDestrocosWorldData.IsAbyssalRiftChasm(x, z) ? 0.52f : 1.0f;
-            float shade = Mathf.Lerp(0.76f, 1.18f, noise) * chasmDim;
-            return new Color(
-                Mathf.Clamp01(baseCol.r * shade),
-                Mathf.Clamp01(baseCol.g * shade),
-                Mathf.Clamp01(baseCol.b * shade),
-                1f);
+            return PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain(
+                root,
+                "FendaDestrocos_RiftGraveyard",
+                FendaDestrocosWorldData.HalfExtentMeters * 2f,
+                FendaDestrocosTerrainSculptRules.SampleTerrainSculptedY,
+                FendaDestrocosTerrainSculptRules.ComputeSoilWeights,
+                terrainCfg,
+                chunksPerSide: 6,
+                quadsPerChunk: 48,
+                addMeshColliders: false);
         }
 
         private Light ConfigureAtmosphereAndLighting(Transform root)

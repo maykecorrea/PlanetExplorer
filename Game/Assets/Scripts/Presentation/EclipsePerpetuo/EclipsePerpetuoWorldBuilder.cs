@@ -56,7 +56,6 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
     public sealed class EclipsePerpetuoWorldBuilder
     {
         private readonly EclipsePerpetuoAssetSlotLoader _loader = new EclipsePerpetuoAssetSlotLoader();
-        private static readonly List<PlanetaryHabitatDef> CachedHabitats = EclipsePerpetuoWorldData.GetPlanetaryHabitats();
 
         public EclipsePerpetuoBuiltWorld Build(Transform hostParent)
         {
@@ -77,22 +76,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 applySkybox: true,
                 addSkyFillLight: true);
 
-            result.TerrainResult = OpenWorldTerrainMeshBuilder.BuildChunkedTerrain(
-                parent: root.transform,
-                namePrefix: "EclipsePerpetuo",
-                sizeMeters: EclipsePerpetuoWorldData.HalfExtentMeters * 2f,
-                sampleVisualY: EclipsePerpetuoWorldData.SampleTerrainVisualY,
-                sampleVertexColor: SampleHabitatVertexColor,
-                uvMetersPerTile: 12f,
-                albedoTexPath: "Textures/PBR/mat_basalt_ore",
-                normalTexPath: "Textures/PBR/mat_basalt_ore_normal",
-                metallic: 0.32f,
-                smoothness: 0.44f,
-                tint: Color.white,
-                skipChunkPredicate: null,
-                chunksPerSide: 4,
-                quadsPerChunk: 48,
-                addMeshColliders: false);
+            result.TerrainResult = BuildEclipseYinYangChunkedTerrain(root.transform);
 
             BuildMarbleAndObsidianDecks(root.transform);
             BuildPolarityChasmsAndHazards(root.transform, result);
@@ -103,7 +87,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 root.transform,
                 GroundCarpetBiome.MiragemCrystalSteppe,
                 new Bounds(Vector3.zero, new Vector3(EclipsePerpetuoWorldData.HalfExtentMeters * 2f, 80f, EclipsePerpetuoWorldData.HalfExtentMeters * 2f)),
-                (x, z) => EclipsePerpetuoWorldData.SampleTerrainVisualY(x, z),
+                (x, z) => EclipsePerpetuoTerrainSculptRules.SampleTerrainSculptedY(x, z),
                 isExcluded: (x, z) =>
                 {
                     EclipsePerpetuoWorldData.SampleWalkableFloorY(x, z, out bool walkable);
@@ -122,33 +106,70 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             result.AssetReport = _loader.PopulateSlots(slotsHost.transform, EclipsePerpetuoWorldData.GetWorldAssetSlots(), addColliders: true);
 
             WireInteractablesAndLandmarks(result);
+            EclipsePerpetuoRealisticDresser.EnsureDressed(result);
             return result;
         }
 
-        private static Color SampleHabitatVertexColor(float x, float z)
+        private static OpenWorldTerrainBuildResult BuildEclipseYinYangChunkedTerrain(Transform root)
         {
-            var primary = PlanetaryHabitatSystem.EvaluatePrimaryHabitat(x, z, CachedHabitats);
-            float ridgeX = EclipsePerpetuoWorldData.SamplePenumbraRidgeCenterX(z);
-            float solarBlend = PlanetaryHabitatSystem.Smoothstep(90f, -90f, x - ridgeX);
-
-            Color solarTint = new Color(0.80f, 0.65f, 0.38f, 1f);
-            Color umbralTint = new Color(0.16f, 0.13f, 0.30f, 1f);
-            Color baseCol = Color.Lerp(umbralTint, solarTint, solarBlend);
-
-            if (primary != null)
+            var terrainCfg = new BiomeTerrainMaterialConfig
             {
-                Color habCol = new Color(primary.GroundTintRgb.R, primary.GroundTintRgb.G, primary.GroundTintRgb.B, 1f);
-                baseCol = Color.Lerp(baseCol, habCol, 0.45f);
-            }
+                MaterialName = "Mat_EclipsePerpetuo_AAA",
+                LayerAlbedoPaths = new[]
+                {
+                    "Textures/PBR/ground_plaza",
+                    "Textures/PBR/ground_terracotta",
+                    "Textures/PBR/mat_basalt_ore",
+                    "Textures/PBR/ground_rock",
+                    "Textures/PBR/ground_ice",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock"
+                },
+                LayerNormalPaths = new[]
+                {
+                    "Textures/PBR/ground_plaza_normal",
+                    "Textures/PBR/ground_terracotta_normal",
+                    "Textures/PBR/mat_basalt_ore_normal",
+                    "Textures/PBR/ground_rock_normal",
+                    "Textures/PBR/ground_ice_normal",
+                    "Textures/PBR/ground_pbr_03_crystal_vein_bedrock_normal"
+                },
+                LayerTints = new[]
+                {
+                    new Color(0.96f, 0.89f, 0.72f, 1f), // L0: Solar ivory plaza marble
+                    new Color(0.92f, 0.72f, 0.50f, 1f), // L1: Warm terracotta marble trim
+                    new Color(0.24f, 0.20f, 0.36f, 1f), // L2: Frozen obsidian basalt
+                    new Color(0.50f, 0.46f, 0.54f, 1f), // L3: Steep cliff rock (triplanar)
+                    new Color(0.66f, 0.78f, 1.00f, 1f), // L4: Glacial frost ice
+                    new Color(0.86f, 0.70f, 0.96f, 1f)  // L5: Crystal vein Penumbra seam
+                },
+                LayerScales = new[] { 16.0f, 12.0f, 11.0f, 13.0f, 12.0f, 10.0f },
+                LayerSmoothness = new[] { 0.68f, 0.42f, 0.62f, 0.30f, 0.86f, 0.74f },
+                EmissiveColor = new Color(0.86f, 0.54f, 0.88f, 1f),
+                EmissiveIntensity = 1.28f,
+                EmissivePulseSpeed = 1.25f,
+                WetSmoothness = 0.92f,
+                WetDarken = 0.24f,
+                MacroStrength = 0.26f,
+                HeightBlendContrast = 1.72f,
+                TriplanarStartSlope = 0.34f,
+                TriplanarSharpness = 4.2f,
+                NormalStrength = 1.12f,
+                SplatResolution = 512,
+                WorldSizeMeters = EclipsePerpetuoWorldData.HalfExtentMeters * 2f
+            };
 
-            float noise = PlanetaryHabitatSystem.SampleFbm2D(x * 0.013f, z * 0.013f, 811, 2);
-            float chasmDim = EclipsePerpetuoWorldData.IsEclipseAbyssOrChasm(x, z) ? 0.54f : 1.0f;
-            float shade = Mathf.Lerp(0.76f, 1.18f, noise) * chasmDim;
-            return new Color(
-                Mathf.Clamp01(baseCol.r * shade),
-                Mathf.Clamp01(baseCol.g * shade),
-                Mathf.Clamp01(baseCol.b * shade),
-                1f);
+            return PlanetaryRealisticTerrainHelper.BuildSculptedChunkedTerrain(
+                parent: root,
+                namePrefix: "EclipsePerpetuo",
+                sizeMeters: EclipsePerpetuoWorldData.HalfExtentMeters * 2f,
+                sampleVisualY: EclipsePerpetuoTerrainSculptRules.SampleTerrainSculptedY,
+                sampleSoil: EclipsePerpetuoTerrainSculptRules.ComputeSoilWeights,
+                cfg: terrainCfg,
+                chunksPerSide: 6,
+                quadsPerChunk: 48,
+                addMeshColliders: false,
+                originOffsetX: 0f,
+                originOffsetZ: 0f);
         }
 
         private void ConfigureAtmosphereAndLighting(Transform root, EclipsePerpetuoBuiltWorld built)
