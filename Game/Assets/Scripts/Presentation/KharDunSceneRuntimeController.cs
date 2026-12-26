@@ -1266,6 +1266,8 @@ namespace PlanetDiscover.Presentation
                 // Garante que a Nave ANU acidentada em cena fique alinhada/assentada no solo, com texturas PBR 2K,
                 // e remove fogueiras (ZA_Fogo_Nave_*) e cristais deslocados próximos à nave.
                 AlignCrashedShipAndClearNearbyFiresAndCrystals();
+                // Constrói terreno esculpido + biomas + colliders 1:1 ANTES do spawn do herói, skyline, navblocks e câmera inicial.
+                PlanetDiscover.Presentation.Environment.KharDunPhase1BiomeEnvironmentBuilder.EnsureBuiltForCurrentScene(_gridA);
             }
 
             // Cristais decorativos: aplica textura PBR real (albedo + normal) e encosta os cristais dos pilares nos cantos da caverna.
@@ -1348,6 +1350,7 @@ namespace PlanetDiscover.Presentation
             // Combate em tempo real no próprio mapa (Cenário B é puro puzzle: sem monstros, mas o componente fica inerte)
             _worldCombat = GetComponent<KharDunWorldCombatController>() ?? gameObject.AddComponent<KharDunWorldCombatController>();
             _worldCombat.Bind(this);
+            EnsureHeroStandableAndGroundedAfterBind();
             ConfigureSafeAreaForScene(); // t673u: área segura da base (Cenário A)
             { InitStep("combat"); if (sliced) { yield return null; _initSw.Restart(); } }
 
@@ -1537,6 +1540,47 @@ namespace PlanetDiscover.Presentation
             WalkGridPropOccupancy.Refresh(_nav, _heroActor, _partnerActor, _extraAllyActor);
             if (_arenaBarrier != null && _arenaLockdown != null && _arenaLockdown.BarrierActive)
                 _arenaBarrier.SetSolid(true, instant: true);
+        }
+
+        private void EnsureHeroStandableAndGroundedAfterBind()
+        {
+            if (_heroActor == null) return;
+            float sampledY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                CameraFocusPoint, _currentHeroGroundY, _heroActor, _partnerActor,
+                ExplorationMaxStepUpMeters, _currentHeroGroundY);
+            bool standable = IsWorldPointStandable(CameraFocusPoint, out _);
+            if (!standable || Mathf.Abs(sampledY - _currentHeroGroundY) > 0.15f)
+            {
+                if (!standable)
+                {
+                    bool recovered =
+                        HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(CameraFocusPoint, IsWorldPointStandable, out Vector3 snapped, out float snapGridY, 9.6f)
+                        || HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(CameraFocusPoint, IsWorldPointStandable, out snapped, out snapGridY, 24.0f)
+                        || HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(CameraFocusPoint, IsWorldPointWalkable, out snapped, out snapGridY, 24.0f);
+                    if (recovered)
+                    {
+                        float realY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                            snapped, snapGridY, _heroActor, _partnerActor,
+                            ExplorationMaxStepUpMeters, _currentHeroGroundY);
+                        _currentHeroGroundY = realY;
+                        CameraFocusPoint = new Vector3(snapped.x, realY, snapped.z);
+                    }
+                    else
+                    {
+                        _currentHeroGroundY = sampledY;
+                        CameraFocusPoint = new Vector3(CameraFocusPoint.x, sampledY, CameraFocusPoint.z);
+                    }
+                }
+                else
+                {
+                    _currentHeroGroundY = sampledY;
+                    CameraFocusPoint = new Vector3(CameraFocusPoint.x, sampledY, CameraFocusPoint.z);
+                }
+
+                _heroActor.position = new Vector3(
+                    CameraFocusPoint.x, _currentHeroGroundY + _heroJumpOffsetY + _heroFootOffsetY, CameraFocusPoint.z);
+                ApplyCameraTransform(immediate: true);
+            }
         }
 
         private void BuildNavGraph()
@@ -3216,6 +3260,8 @@ namespace PlanetDiscover.Presentation
         private float _timedActionCommitElapsed;
         private float _nextUnstickWarnTime;
         private float _nextStatusMultWarnTime;
+        private float _blockedMoveContinuousSeconds;
+        private float _nextBlockedMoveDiagTime;
 
         private void Update()
         {
@@ -3644,13 +3690,31 @@ namespace PlanetDiscover.Presentation
                             _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(lookDir, Vector3.up), Mathf.Clamp01(dt * 14f));
                     }
                 }
+
+                if (moved)
+                {
+                    _blockedMoveContinuousSeconds = 0f;
+                }
+                else
+                {
+                    _blockedMoveContinuousSeconds += dt;
+                    if (_blockedMoveContinuousSeconds >= 1.5f && Application.isPlaying && Time.unscaledTime >= _nextBlockedMoveDiagTime)
+                    {
+                        _nextBlockedMoveDiagTime = Time.unscaledTime + 3f;
+                        LogBlockedMoveDiagnostic(CameraFocusPoint + rawDelta);
+                    }
+                }
             }
-            else if (_heroActor != null)
+            else
             {
-                // Mantém aterramento exato mesmo parado
-                float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(CameraFocusPoint, _currentHeroGroundY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters, _currentHeroGroundY);
-                _currentHeroGroundY = realGroundY;
-                _heroActor.position = new Vector3(CameraFocusPoint.x, realGroundY + _heroJumpOffsetY + _heroFootOffsetY, CameraFocusPoint.z);
+                _blockedMoveContinuousSeconds = 0f;
+                if (_heroActor != null)
+                {
+                    // Mantém aterramento exato mesmo parado
+                    float realGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(CameraFocusPoint, _currentHeroGroundY, _heroActor, _partnerActor, ExplorationMaxStepUpMeters, _currentHeroGroundY);
+                    _currentHeroGroundY = realGroundY;
+                    _heroActor.position = new Vector3(CameraFocusPoint.x, realGroundY + _heroJumpOffsetY + _heroFootOffsetY, CameraFocusPoint.z);
+                }
             }
 
             // Pulo com Espaço (padrão global em todas as cenas)
@@ -3792,6 +3856,36 @@ namespace PlanetDiscover.Presentation
             if (_worldCombat != null && _worldCombat.IsHeroMoveBlockedByEnemyBody(CameraFocusPoint, worldPos)) return false;
             if (IsHeroMoveBlockedByFriendlyOrNpcBody(CameraFocusPoint, worldPos)) return false;
             return !IsMoveBlockedByObstacle(CameraFocusPoint, worldPos, groundY);
+        }
+
+        private void LogBlockedMoveDiagnostic(Vector3 probePos)
+        {
+            bool gridWalkable = IsWorldPointWalkable(probePos, out float probeGridY);
+            bool terrainAllowed = gridWalkable && CanMoveOnCenarioAOrNav(CameraFocusPoint, probePos, probeGridY, terrainOnly: true);
+            bool navBlocked = _nav != null && !_nav.CanMoveWorld(CameraFocusPoint.x, CameraFocusPoint.z, probePos.x, probePos.z, terrainOnly: false);
+            bool enemyConflict = _worldCombat != null && _worldCombat.IsHeroMoveBlockedByEnemyBody(CameraFocusPoint, probePos);
+            bool bodyConflict = enemyConflict || IsHeroMoveBlockedByFriendlyOrNpcBody(CameraFocusPoint, probePos);
+            float sweepGroundY = ResolveObstacleSweepGroundY(CameraFocusPoint, gridWalkable ? probeGridY : _currentHeroGroundY, _currentHeroGroundY);
+            Collider col = CharacterCollisionSweep.FindFirstBlockingColliderAt(
+                probePos, sweepGroundY,
+                CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                ExplorationMaxStepUpMeters, _heroActor, _partnerActor, _extraAllyActor);
+            string colInfo;
+            if (col != null)
+            {
+                string visualRootName = col.TryGetComponent<ColliderVisualRootLink>(out var link) && link.VisualRoot != null
+                    ? link.VisualRoot.name
+                    : "(none)";
+                Bounds b = col.bounds;
+                colInfo = $"{col.name} [visualRoot={visualRootName}, size=({b.size.x:0.00},{b.size.y:0.00},{b.size.z:0.00})]";
+            }
+            else
+            {
+                colInfo = "(none)";
+            }
+
+            Debug.LogWarning(
+                $"[KharDunMove] Movimento bloqueado por {_blockedMoveContinuousSeconds:0.0}s em ({CameraFocusPoint.x:0.00}, {CameraFocusPoint.z:0.00}) -> ({probePos.x:0.00}, {probePos.z:0.00}) | gridWalkable={gridWalkable} terrainAllowed={terrainAllowed} navBlocked={navBlocked} bodyConflict={bodyConflict} blockingCollider={colInfo}");
         }
 
         // ===================== Clique-para-mover (A* no grid andável) =====================
@@ -7635,9 +7729,10 @@ namespace PlanetDiscover.Presentation
 
             var cap = dwarfGo.GetComponent<CapsuleCollider>() ?? dwarfGo.AddComponent<CapsuleCollider>();
             cap.isTrigger = true;
-            cap.center = new Vector3(0f, 0.85f, 0f);
-            cap.radius = 0.75f;
-            cap.height = 1.85f;
+            float invScale = 1f / Mathf.Max(0.01f, Mathf.Abs(dwarfGo.transform.lossyScale.y));
+            cap.center = new Vector3(0f, 0.85f * invScale, 0f);
+            cap.radius = 0.75f * invScale;
+            cap.height = 1.85f * invScale;
 
             HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(
                 dwarfGo, HeroMotionState.IdleOrStop, 0.35f, false, "npc_koor_dwarf_merchant");

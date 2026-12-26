@@ -113,7 +113,9 @@ namespace PlanetDiscover.Presentation
             "DirectionalLight",
             "PostProcess",
             "TacticalCamera",
-            "CavernVisualOnly"
+            "CavernVisualOnly",
+            "KharDun_Phase1_BiomeEnvironments",
+            "Biome_PhysicalColliders"
         };
 
         // ================================================================ CATEGORIAS (regra do Mayke)
@@ -146,7 +148,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Sempre chão/borda de terreno, mesmo com "rock" no nome (ex.: AbyssBedrock_Skirt).</summary>
         private static readonly string[] StrongGroundTokens =
         {
-            "chao", "terrain_", "zonea_terrain", "_chunkedterrain", "montanha", "mountain", "skirt", "bedrock", "horizon"
+            "chao", "terrain_", "zonea_terrain", "_chunkedterrain", "montanha", "mountain", "skirt", "bedrock", "horizon", "sculptedsoil"
         };
 
         private static readonly string[] VfxTokens =
@@ -663,6 +665,10 @@ namespace PlanetDiscover.Presentation
             return added;
         }
 
+        private static bool IsFinite(Vector3 v) =>
+            !float.IsNaN(v.x) && !float.IsNaN(v.y) && !float.IsNaN(v.z) &&
+            !float.IsInfinity(v.x) && !float.IsInfinity(v.y) && !float.IsInfinity(v.z);
+
         /// <summary>
         /// Árvore: UMA cápsula vertical no tronco (não na copa). Raio ~12% da largura visível (0,18–0,7 m),
         /// da base até 60% da altura. Criada num filho "PD_TrunkCollider" sem escala própria.
@@ -671,7 +677,7 @@ namespace PlanetDiscover.Presentation
         {
             if (tree == null) return false;
             Vector3 size = VisibleWorldSize(tree);
-            if (size.y < 0.05f) return false;
+            if (!IsFinite(size) || size.y < 0.05f) return false;
             Bounds wb = default; bool any = false;
             foreach (var mf in tree.GetComponentsInChildren<MeshFilter>(true))
             {
@@ -679,7 +685,7 @@ namespace PlanetDiscover.Presentation
                 var b = WorldBoundsOf(mf);
                 if (!any) { wb = b; any = true; } else wb.Encapsulate(b);
             }
-            if (!any) return false;
+            if (!any || !IsFinite(wb.center) || !IsFinite(wb.size) || !IsFinite(wb.min)) return false;
             float foot = Mathf.Max(size.x, size.z);
             float radius = Mathf.Clamp(foot * 0.12f, 0.18f, 0.7f);
             float height = Mathf.Max(size.y * 0.6f, radius * 2f + 0.1f);
@@ -688,8 +694,14 @@ namespace PlanetDiscover.Presentation
             child.transform.position = new Vector3(wb.center.x, wb.min.y, wb.center.z);
             child.transform.rotation = Quaternion.identity;
             Vector3 ls = child.transform.lossyScale;
-            float sXZ = Mathf.Max(1e-4f, Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.z)));
-            float sY = Mathf.Max(1e-4f, Mathf.Abs(ls.y));
+            if (!IsFinite(ls))
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(child);
+                else UnityEngine.Object.DestroyImmediate(child);
+                return false;
+            }
+            float sXZ = Mathf.Clamp(Mathf.Max(Mathf.Abs(ls.x), Mathf.Abs(ls.z)), 0.01f, 500f);
+            float sY = Mathf.Clamp(Mathf.Abs(ls.y), 0.01f, 500f);
             var cap = child.AddComponent<CapsuleCollider>();
             cap.direction = 1;
             cap.radius = radius / sXZ;

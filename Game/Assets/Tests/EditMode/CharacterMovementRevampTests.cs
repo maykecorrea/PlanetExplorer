@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using PlanetDiscover.Presentation;
+using PlanetDiscover.Presentation.Environment;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 
@@ -475,6 +476,138 @@ namespace PlanetDiscover.Tests.EditMode
             if (pa <= pb && pa <= pc) return a;
             if (pb <= pc) return b;
             return c;
+        }
+
+        [Test]
+        public void BiomeColliderSanitizer_PreventsDoubleScaleBlowup_AndGuardsSpawnClearance()
+        {
+            // Dimensoes normais com shrinkXZ = 0.82f.
+            Vector3 normal = KharDunPhase1BiomeEnvironmentBuilder.ComputeSanitizedWorldBoxSize(
+                new Vector3(10f, 4f, 8f), 0.82f);
+            Assert.AreEqual(8.2f, normal.x, 1e-3f);
+            Assert.AreEqual(4.0f, normal.y, 1e-3f);
+            Assert.AreEqual(6.56f, normal.z, 1e-3f);
+
+            // Blowup simulado de dupla escala (S^2): todos os eixos ficam limitados ao teto de 60m.
+            float maxExtent = KharDunPhase1BiomeEnvironmentBuilder.MaxSanitizedColliderExtentMeters;
+            Assert.AreEqual(60f, maxExtent, 1e-3f);
+            Vector3 blowup = KharDunPhase1BiomeEnvironmentBuilder.ComputeSanitizedWorldBoxSize(
+                new Vector3(7900f, 2500f, 2300f), 0.82f);
+            Assert.IsTrue(!float.IsNaN(blowup.x) && !float.IsInfinity(blowup.x) && blowup.x <= maxExtent);
+            Assert.IsTrue(!float.IsNaN(blowup.y) && !float.IsInfinity(blowup.y) && blowup.y <= maxExtent);
+            Assert.IsTrue(!float.IsNaN(blowup.z) && !float.IsInfinity(blowup.z) && blowup.z <= maxExtent);
+
+            // Entradas invalidas (NaN, Infinity, negativo): retorna eixos finitos >= 0.25f.
+            Vector3 invalidA = KharDunPhase1BiomeEnvironmentBuilder.ComputeSanitizedWorldBoxSize(
+                new Vector3(float.NaN, float.PositiveInfinity, -5f), 0.82f);
+            Assert.IsTrue(!float.IsNaN(invalidA.x) && !float.IsInfinity(invalidA.x) && invalidA.x >= 0.25f);
+            Assert.IsTrue(!float.IsNaN(invalidA.y) && !float.IsInfinity(invalidA.y) && invalidA.y >= 0.25f);
+            Assert.IsTrue(!float.IsNaN(invalidA.z) && !float.IsInfinity(invalidA.z) && invalidA.z >= 0.25f);
+
+            Vector3 invalidB = KharDunPhase1BiomeEnvironmentBuilder.ComputeSanitizedWorldBoxSize(
+                new Vector3(float.NegativeInfinity, -1f, float.NaN), float.NaN);
+            Assert.IsTrue(!float.IsNaN(invalidB.x) && !float.IsInfinity(invalidB.x) && invalidB.x >= 0.25f);
+            Assert.IsTrue(!float.IsNaN(invalidB.y) && !float.IsInfinity(invalidB.y) && invalidB.y >= 0.25f);
+            Assert.IsTrue(!float.IsNaN(invalidB.z) && !float.IsInfinity(invalidB.z) && invalidB.z >= 0.25f);
+
+            // Spawn clearance: bloqueia sobreposicao direta, permite caixa distante e laje abaixo do pe.
+            Vector3 spawn = new Vector3(36.8f, 0.45f, 72.0f);
+            Assert.IsTrue(KharDunPhase1BiomeEnvironmentBuilder.IsColliderOverlappingSpawnClearance(
+                new Bounds(new Vector3(36.8f, 1.0f, 72.0f), new Vector3(2f, 2f, 2f)), spawn));
+            Assert.IsFalse(KharDunPhase1BiomeEnvironmentBuilder.IsColliderOverlappingSpawnClearance(
+                new Bounds(new Vector3(50.0f, 1.0f, 72.0f), new Vector3(2f, 2f, 2f)), spawn));
+            Assert.IsFalse(KharDunPhase1BiomeEnvironmentBuilder.IsColliderOverlappingSpawnClearance(
+                new Bounds(new Vector3(36.8f, -0.3f, 72.0f), new Vector3(2f, 1.0f, 2f)), spawn));
+        }
+
+        [Test]
+        public void Phase1BiomeColliders_NeverParentWithLocalScaleOneUnderScaledProp_AndBuildBeforeHeroSpawn()
+        {
+            string pres = Path.Combine(ResolveGameAssetsRoot(), "Scripts", "Presentation");
+
+            // KharDunPhase1BiomeEnvironmentBuilder: zero-shear 1:1 em Biome_PhysicalColliders + ColliderVisualRootLink.
+            string builderSrc = File.ReadAllText(Path.Combine(pres, "Environment", "KharDunPhase1BiomeEnvironmentBuilder.cs"));
+            Assert.IsTrue(builderSrc.Contains("Biome_PhysicalColliders"));
+            Assert.IsTrue(builderSrc.Contains("ColliderVisualRootLink"));
+            Assert.IsFalse(builderSrc.Contains("child.transform.SetParent(go.transform"),
+                "Colliders do bioma nao podem ser parenteados sob prop escalado.");
+
+            string[] colliderMethods =
+            {
+                "AddYawAlignedBoxCollider",
+                "AddOpenArchJambColliders",
+                "AddTrunkOrPoleCollider",
+                "AddCrystalCapsuleCollider"
+            };
+            for (int i = 0; i < colliderMethods.Length; i++)
+            {
+                string methodName = colliderMethods[i];
+                string body = ExtractMethodBody(builderSrc, "private static bool " + methodName + "(");
+                Assert.IsTrue(body.Contains("SetParent(collidersRoot, false)"),
+                    methodName + " deve usar SetParent(collidersRoot, false).");
+                Assert.IsFalse(body.Contains("child.transform.SetParent(go.transform"),
+                    methodName + " nao pode usar child.transform.SetParent(go.transform.");
+            }
+
+            // KharDunSceneRuntimeController: builder roda antes de FindSceneActors().
+            string runtimeSrc = File.ReadAllText(Path.Combine(pres, "KharDunSceneRuntimeController.cs"));
+            int buildIdx = runtimeSrc.IndexOf("KharDunPhase1BiomeEnvironmentBuilder.EnsureBuiltForCurrentScene(_gridA)", StringComparison.Ordinal);
+            int findActorsIdx = runtimeSrc.IndexOf("FindSceneActors();", StringComparison.Ordinal);
+            Assert.GreaterOrEqual(buildIdx, 0, "EnsureBuiltForCurrentScene(_gridA) nao encontrado.");
+            Assert.GreaterOrEqual(findActorsIdx, 0, "FindSceneActors(); nao encontrado.");
+            Assert.Less(buildIdx, findActorsIdx,
+                "KharDunPhase1BiomeEnvironmentBuilder.EnsureBuiltForCurrentScene(_gridA) deve rodar antes de FindSceneActors().");
+
+            // SolidWorldPropColliders: skip do builder + sculptedsoil como Ground.
+            string solidSrc = File.ReadAllText(Path.Combine(pres, "SolidWorldPropColliders.cs"));
+            Match skipMatch = Regex.Match(solidSrc, @"SkipNameTokens\s*=\s*\{(?<body>[^}]*)\}");
+            Assert.IsTrue(skipMatch.Success, "SkipNameTokens nao encontrado.");
+            Assert.IsTrue(skipMatch.Groups["body"].Value.Contains("\"KharDun_Phase1_BiomeEnvironments\""),
+                "SkipNameTokens deve incluir KharDun_Phase1_BiomeEnvironments.");
+
+            Match groundMatch = Regex.Match(solidSrc, @"StrongGroundTokens\s*=\s*\{(?<body>[^}]*)\}");
+            Assert.IsTrue(groundMatch.Success, "StrongGroundTokens nao encontrado.");
+            Assert.IsTrue(groundMatch.Groups["body"].Value.Contains("\"sculptedsoil\""),
+                "StrongGroundTokens deve incluir sculptedsoil.");
+
+            Assert.AreEqual(
+                SolidWorldPropColliders.PropCollisionCategory.Ground,
+                SolidWorldPropColliders.CategoryFor("KharDun_Phase1_SculptedSoil_Ground_00", new Vector3(30f, 5f, 30f)));
+
+            // CameraCollisionRules: ResolveVisualRoot respeita ColliderVisualRootLink.
+            string camSrc = File.ReadAllText(Path.Combine(pres, "CameraCollisionRules.cs"));
+            string resolveBody = ExtractMethodBody(camSrc, "private static Transform ResolveVisualRoot(");
+            Assert.IsTrue(resolveBody.Contains("ColliderVisualRootLink"),
+                "ResolveVisualRoot deve consultar ColliderVisualRootLink.");
+
+            // CharacterCollisionSweep: OverlapCapacity >= 64 e diagnostico FindFirstBlockingColliderAt.
+            string sweepSrc = File.ReadAllText(Path.Combine(pres, "CharacterCollisionSweep.cs"));
+            Match capMatch = Regex.Match(sweepSrc, @"OverlapCapacity\s*=\s*(\d+)");
+            Assert.IsTrue(capMatch.Success, "OverlapCapacity nao encontrado.");
+            Assert.GreaterOrEqual(int.Parse(capMatch.Groups[1].Value), 64,
+                "OverlapCapacity deve ser >= 64.");
+            Assert.IsTrue(sweepSrc.Contains("FindFirstBlockingColliderAt"));
+        }
+
+        private static string ExtractMethodBody(string src, string signaturePrefix)
+        {
+            int start = src.IndexOf(signaturePrefix, StringComparison.Ordinal);
+            Assert.GreaterOrEqual(start, 0, "Assinatura nao encontrada: " + signaturePrefix);
+            int openBrace = src.IndexOf('{', start);
+            Assert.GreaterOrEqual(openBrace, 0, "Chave de abertura nao encontrada para: " + signaturePrefix);
+            int depth = 0;
+            for (int i = openBrace; i < src.Length; i++)
+            {
+                if (src[i] == '{') depth++;
+                else if (src[i] == '}')
+                {
+                    depth--;
+                    if (depth == 0)
+                        return src.Substring(openBrace, i - openBrace + 1);
+                }
+            }
+            Assert.Fail("Chave de fechamento nao encontrada para: " + signaturePrefix);
+            return string.Empty;
         }
     }
 }

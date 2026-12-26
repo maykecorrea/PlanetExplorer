@@ -15,7 +15,7 @@ namespace PlanetDiscover.Presentation
         public const float DefaultSkinMeters = 0.05f;
         public const float DefaultMaxStepUpMeters = 0.6f;
 
-        private const int OverlapCapacity = 32;
+        private const int OverlapCapacity = 64;
         private const int CastCapacity = 16;
         private static readonly Collider[] OverlapBuffer = new Collider[OverlapCapacity];
         private static readonly Collider[] ToOverlapBuffer = new Collider[OverlapCapacity];
@@ -124,6 +124,31 @@ namespace PlanetDiscover.Presentation
                     return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Retorna o primeiro collider sólido bloqueante na cápsula em <paramref name="position"/>,
+        /// ou null se o ponto estiver livre (usado em diagnóstico de movimento travado e testes).
+        /// </summary>
+        public static Collider FindFirstBlockingColliderAt(
+            Vector3 position, float groundY,
+            float radius = DefaultRadius, float height = DefaultHeight,
+            float maxStepUp = DefaultMaxStepUpMeters, params Transform[] ignore)
+        {
+            if (!IsFiniteXZ(position) || float.IsNaN(groundY) || float.IsInfinity(groundY))
+                return null;
+            float r = Mathf.Max(0.05f, radius);
+            GetCapsulePoints(position, groundY, r, height, DefaultSkinMeters, out Vector3 bottom, out Vector3 top);
+            int n = Physics.OverlapCapsuleNonAlloc(
+                bottom, top, r, OverlapBuffer, ObstacleLayerMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+            {
+                Collider col = OverlapBuffer[i];
+                if (ColliderBlocksStanding(col, groundY, maxStepUp, ignore) &&
+                    !IsWalkableSurfaceUnder(col, position, groundY, r, height, maxStepUp))
+                    return col;
+            }
+            return null;
         }
 
         private static readonly bool[] FromBlockingFlags = new bool[OverlapCapacity];

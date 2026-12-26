@@ -26,6 +26,9 @@ namespace PlanetDiscover.Presentation.Environment
         public const int SoilChunkCountZ = 4;
         public const int SoilControlTexRes = 512;
         public const float ShipCrystalExclusionRadiusMeters = 28f;
+        public const string PhysicalCollidersRootName = "Biome_PhysicalColliders";
+        public const float SpawnColliderClearanceRadiusMeters = 2.8f;
+        public const float MaxSanitizedColliderExtentMeters = 60f;
 
         private static KharDunCenarioAGridData _activeGrid;
 
@@ -34,6 +37,8 @@ namespace PlanetDiscover.Presentation.Environment
         private readonly List<Mesh> _ownedSoilMeshes = new List<Mesh>(SoilChunkCountX * SoilChunkCountZ);
         private readonly List<Texture2D> _ownedSoilTextures = new List<Texture2D>(2);
         private readonly List<Material> _ownedSoilMaterials = new List<Material>(2);
+        private Transform _collidersRoot;
+        private readonly HashSet<int> _collidedPropIds = new HashSet<int>();
         private Shader _shLit;
         private Shader _shUnlit;
 
@@ -93,6 +98,11 @@ namespace PlanetDiscover.Presentation.Environment
             _activeGrid = grid;
             _gridRef = grid;
             _spawnedProps.Clear();
+            _collidedPropIds.Clear();
+            var oldRoot = transform.Find(PhysicalCollidersRootName);
+            if (oldRoot != null)
+                SafeDestroyObject(oldRoot.gameObject);
+            _collidersRoot = null;
             ActiveBiomeColliderCount = 0;
             RetiredLegacyGroundCount = 0;
             DriveAssetSpawnedCount = 0;
@@ -2568,7 +2578,8 @@ namespace PlanetDiscover.Presentation.Environment
         {
             // Se KharDunPhase1Skyline (ou KharDunZoneAtmosphere) já controla o céu/névoa/sol da cena,
             // não sobrescreve o skybox HDR nem o fogColor global.
-            bool skylineOwnsLook = FindFirstObjectByType<KharDunPhase1Skyline>() != null;
+            bool skylineOwnsLook = FindFirstObjectByType<KharDunPhase1Skyline>() != null
+                || FindFirstObjectByType<KharDunZoneAtmosphere>() != null;
             if (!skylineOwnsLook)
             {
                 // Skybox HDRI Panoramic 4K
@@ -2969,8 +2980,118 @@ namespace PlanetDiscover.Presentation.Environment
             return BiomeColliderKind.None;
         }
 
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        private static bool IsFinite(Vector3 v) => IsFinite(v.x) && IsFinite(v.y) && IsFinite(v.z);
+
+        private static bool IsFinite(Bounds b) => IsFinite(b.center) && IsFinite(b.extents);
+
+        public static Vector3 ComputeSanitizedWorldBoxSize(
+            Vector3 measuredWorldSize,
+            float shrinkXZ,
+            float minDim = 0.25f,
+            float maxWorldExtent = MaxSanitizedColliderExtentMeters)
+        {
+            float safeMin = (IsFinite(minDim) && minDim > 0f) ? minDim : 0.25f;
+            float safeMax = (IsFinite(maxWorldExtent) && maxWorldExtent >= safeMin)
+                ? maxWorldExtent
+                : Mathf.Max(safeMin, MaxSanitizedColliderExtentMeters);
+            float safeShrink = IsFinite(shrinkXZ) ? Mathf.Clamp(shrinkXZ, 0.1f, 1.0f) : 1.0f;
+
+            float rawX = (IsFinite(measuredWorldSize.x) && measuredWorldSize.x > 0f) ? measuredWorldSize.x : safeMin;
+            float rawY = (IsFinite(measuredWorldSize.y) && measuredWorldSize.y > 0f) ? measuredWorldSize.y : safeMin;
+            float rawZ = (IsFinite(measuredWorldSize.z) && measuredWorldSize.z > 0f) ? measuredWorldSize.z : safeMin;
+
+            return new Vector3(
+                Mathf.Clamp(rawX * safeShrink, safeMin, safeMax),
+                Mathf.Clamp(rawY, safeMin, safeMax),
+                Mathf.Clamp(rawZ * safeShrink, safeMin, safeMax));
+        }
+
+        public static bool IsColliderOverlappingSpawnClearance(
+            Bounds colliderWorldBounds,
+            Vector3 spawnWorldPos,
+            float clearanceRadiusMeters = SpawnColliderClearanceRadiusMeters)
+        {
+            if (!IsFinite(colliderWorldBounds) || !IsFinite(spawnWorldPos)) return false;
+            if (colliderWorldBounds.size.sqrMagnitude <= 1e-6f) return false;
+            if (colliderWorldBounds.max.y < spawnWorldPos.y + 0.15f || colliderWorldBounds.min.y > spawnWorldPos.y + 2.15f)
+                return false;
+
+            float dx = 0f;
+            if (spawnWorldPos.x < colliderWorldBounds.min.x) dx = colliderWorldBounds.min.x - spawnWorldPos.x;
+            else if (spawnWorldPos.x > colliderWorldBounds.max.x) dx = spawnWorldPos.x - colliderWorldBounds.max.x;
+
+            float dz = 0f;
+            if (spawnWorldPos.z < colliderWorldBounds.min.z) dz = colliderWorldBounds.min.z - spawnWorldPos.z;
+            else if (spawnWorldPos.z > colliderWorldBounds.max.z) dz = spawnWorldPos.z - colliderWorldBounds.max.z;
+
+            float radius = IsFinite(clearanceRadiusMeters)
+                ? Mathf.Max(0.1f, clearanceRadiusMeters)
+                : SpawnColliderClearanceRadiusMeters;
+            return (dx * dx + dz * dz) < (radius * radius);
+        }
+
+        private static Vector3 ResolveSpawnClearancePoint(KharDunCenarioAGridData grid)
+        {
+            if (grid?.Sockets != null)
+            {
+                for (int i = 0; i < grid.Sockets.Count; i++)
+                {
+                    var s = grid.Sockets[i];
+                    if (s != null && string.Equals(s.Name, "Socket_PlayerSpawn", StringComparison.Ordinal))
+                    {
+                        float wx = KharDunCenarioAGridData.GridToWorldX(s.GridX);
+                        float wz = KharDunCenarioAGridData.GridToWorldZ(s.GridY);
+                        return new Vector3(wx, SampleUnifiedGroundY(grid, wx, wz), wz);
+                    }
+                }
+            }
+            return new Vector3(36.8f, 0.45f, 72.0f);
+        }
+
+        private static Bounds ComputeYawBoxWorldAabb(Vector3 worldCenter, Vector3 size, float yawDeg)
+        {
+            float rad = yawDeg * Mathf.Deg2Rad;
+            float c = Mathf.Abs(Mathf.Cos(rad));
+            float s = Mathf.Abs(Mathf.Sin(rad));
+            return new Bounds(worldCenter, new Vector3(size.x * c + size.z * s, size.y, size.x * s + size.z * c));
+        }
+
+        private static Bounds ComputeUprightCapsuleWorldAabb(Vector3 worldBasePos, float radius, float height)
+        {
+            return new Bounds(
+                new Vector3(worldBasePos.x, worldBasePos.y + height * 0.5f, worldBasePos.z),
+                new Vector3(radius * 2f, height, radius * 2f));
+        }
+
+        private Transform EnsurePhysicalCollidersRoot()
+        {
+            transform.localScale = Vector3.one;
+            if (_collidersRoot == null)
+            {
+                var existing = transform.Find(PhysicalCollidersRootName);
+                if (existing != null)
+                {
+                    _collidersRoot = existing;
+                }
+                else
+                {
+                    var rootGo = new GameObject(PhysicalCollidersRootName);
+                    rootGo.transform.SetParent(transform, false);
+                    _collidersRoot = rootGo.transform;
+                }
+            }
+            _collidersRoot.localPosition = Vector3.zero;
+            _collidersRoot.localRotation = Quaternion.identity;
+            _collidersRoot.localScale = Vector3.one;
+            return _collidersRoot;
+        }
+
         private void AttachBiomeColliders()
         {
+            Transform collidersRoot = EnsurePhysicalCollidersRoot();
+            Vector3 spawnPos = ResolveSpawnClearancePoint(_gridRef ?? _activeGrid);
             int obstacleLayer = SolidWorldPropColliders.ObstacleLayerIndex;
             int added = 0;
 
@@ -2978,35 +3099,40 @@ namespace PlanetDiscover.Presentation.Environment
             {
                 var rec = _spawnedProps[i];
                 if (rec.Go == null) continue;
+                int propId = Unity67IdCompat.LegacyInstanceId(rec.Go);
+                if (_collidedPropIds.Contains(propId)) continue;
                 if (rec.Go.transform.Find("PD_SolidCollider") != null || rec.Go.transform.Find("PD_TrunkCollider") != null)
                     continue;
 
                 Bounds wb = ActiveBounds(rec.Go);
-                if (wb.size.sqrMagnitude <= 1e-5f) continue;
+                if (!IsFinite(wb) || wb.size.sqrMagnitude <= 1e-5f) continue;
 
                 var kind = ClassifyBiomeModelCollider(rec.Model, wb.size.y, rec.IsFlushSlab, rec.IsFoliage);
                 if (kind == BiomeColliderKind.None) continue;
 
+                bool created = false;
                 if (kind == BiomeColliderKind.TrunkOrPoleCapsule)
                 {
-                    if (AddTrunkOrPoleCollider(rec.Go, rec.Model, wb, obstacleLayer))
-                        added++;
+                    created = AddTrunkOrPoleCollider(collidersRoot, rec.Go, rec.Model, wb, obstacleLayer, spawnPos);
                 }
                 else if (kind == BiomeColliderKind.CrystalCapsule)
                 {
-                    if (AddCrystalCapsuleCollider(rec.Go, wb, obstacleLayer))
-                        added++;
+                    created = AddCrystalCapsuleCollider(collidersRoot, rec.Go, wb, obstacleLayer, spawnPos);
                 }
                 else if (kind == BiomeColliderKind.OpenArchJambs)
                 {
-                    if (AddOpenArchJambColliders(rec.Go, obstacleLayer))
-                        added++;
+                    created = AddOpenArchJambColliders(collidersRoot, rec.Go, obstacleLayer, spawnPos);
                 }
                 else if (kind == BiomeColliderKind.SolidBox)
                 {
                     float shrinkXZ = IsMasonryOrSolidStructure(rec.Model) ? 0.92f : 0.82f;
-                    if (AddYawAlignedBoxCollider(rec.Go, shrinkXZ, obstacleLayer))
-                        added++;
+                    created = AddYawAlignedBoxCollider(collidersRoot, rec.Go, shrinkXZ, obstacleLayer, spawnPos);
+                }
+
+                if (created)
+                {
+                    _collidedPropIds.Add(propId);
+                    added++;
                 }
             }
 
@@ -3031,93 +3157,136 @@ namespace PlanetDiscover.Presentation.Environment
             localBounds = default;
             yawDeg = go != null ? go.transform.eulerAngles.y : 0f;
             if (go == null) return false;
+            if (!IsFinite(yawDeg)) yawDeg = 0f;
 
             Quaternion invYaw = Quaternion.Inverse(Quaternion.Euler(0f, yawDeg, 0f));
             Vector3 origin = go.transform.position;
+            if (!IsFinite(origin)) return false;
+
             bool any = false;
             var filters = go.GetComponentsInChildren<MeshFilter>(false);
             for (int i = 0; i < filters.Length; i++)
             {
                 var mf = filters[i];
                 if (mf == null || mf.sharedMesh == null) continue;
-                var mr = mf.GetComponent<Renderer>();
+                var mr = mf.GetComponent<MeshRenderer>();
                 if (mr != null && !mr.enabled) continue;
+                if (SolidWorldPropColliders.IsStaticBatchedMesh(mf, mr)) continue;
+
                 Bounds mb = mf.sharedMesh.bounds;
+                if (!IsFinite(mb)) continue;
+
                 Matrix4x4 l2w = mf.transform.localToWorldMatrix;
                 for (int ix = -1; ix <= 1; ix += 2)
                 for (int iy = -1; iy <= 1; iy += 2)
                 for (int iz = -1; iz <= 1; iz += 2)
                 {
                     Vector3 worldPt = l2w.MultiplyPoint3x4(mb.center + Vector3.Scale(mb.extents, new Vector3(ix, iy, iz)));
+                    if (!IsFinite(worldPt)) continue;
                     Vector3 localPt = invYaw * (worldPt - origin);
+                    if (!IsFinite(localPt)) continue;
                     if (!any) { localBounds = new Bounds(localPt, Vector3.zero); any = true; }
                     else localBounds.Encapsulate(localPt);
                 }
             }
-            return any && localBounds.size.sqrMagnitude > 1e-5f;
+            return any && IsFinite(localBounds) && localBounds.size.sqrMagnitude > 1e-5f;
         }
 
-        private static bool AddYawAlignedBoxCollider(GameObject go, float shrinkXZ, int obstacleLayer)
+        private static bool AddYawAlignedBoxCollider(
+            Transform collidersRoot, GameObject go, float shrinkXZ, int obstacleLayer, Vector3 spawnPos)
         {
             if (!TryComputeYawLocalBounds(go, out Bounds lb, out float yawDeg)) return false;
             if (lb.size.y < 0.25f) return false;
 
+            Vector3 sanitizedSize = ComputeSanitizedWorldBoxSize(lb.size, shrinkXZ);
+            Quaternion yawRot = Quaternion.Euler(0f, yawDeg, 0f);
+            Vector3 worldCenter = go.transform.position + yawRot * lb.center;
+            Bounds worldAabb = ComputeYawBoxWorldAabb(worldCenter, sanitizedSize, yawDeg);
+            if (!IsFinite(worldAabb)) return false;
+            if (IsColliderOverlappingSpawnClearance(worldAabb, spawnPos))
+            {
+                Debug.LogWarning($"[KharDunBiome] Collider ignorado por sobrepor área de spawn: {go.name} ({worldAabb.size})");
+                return false;
+            }
+
             var child = new GameObject("PD_SolidCollider");
-            child.transform.SetParent(go.transform, true);
+            child.transform.SetParent(collidersRoot, false);
             child.transform.position = go.transform.position;
-            child.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
+            child.transform.rotation = yawRot;
             child.transform.localScale = Vector3.one;
             if (obstacleLayer > 0) child.layer = obstacleLayer;
+            var link = child.AddComponent<ColliderVisualRootLink>();
+            link.VisualRoot = go.transform;
 
             var box = child.AddComponent<BoxCollider>();
             box.center = lb.center;
-            box.size = new Vector3(
-                Mathf.Max(0.25f, lb.size.x * shrinkXZ),
-                Mathf.Max(0.25f, lb.size.y),
-                Mathf.Max(0.25f, lb.size.z * shrinkXZ));
+            box.size = sanitizedSize;
             return true;
         }
 
-        private static bool AddOpenArchJambColliders(GameObject go, int obstacleLayer)
+        private static bool AddOpenArchJambColliders(
+            Transform collidersRoot, GameObject go, int obstacleLayer, Vector3 spawnPos)
         {
             if (!TryComputeYawLocalBounds(go, out Bounds lb, out float yawDeg)) return false;
 
-            var child = new GameObject("PD_SolidCollider");
-            child.transform.SetParent(go.transform, true);
-            child.transform.position = go.transform.position;
-            child.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f);
-            child.transform.localScale = Vector3.one;
-            if (obstacleLayer > 0) child.layer = obstacleLayer;
-
             // Deixa o vão central de ~48% completamente aberto para passagem do jogador e monstros.
             const float jambFrac = 0.26f;
-            if (lb.size.x >= lb.size.z)
+            Vector3 clampedSize = ComputeSanitizedWorldBoxSize(lb.size, 1.0f, 0.35f, MaxSanitizedColliderExtentMeters);
+            Vector3 c0;
+            Vector3 c1;
+            Vector3 jambSize;
+            if (clampedSize.x >= clampedSize.z)
             {
-                float jambW = Mathf.Max(0.35f, lb.size.x * jambFrac);
-                float off = lb.extents.x - jambW * 0.5f;
-                var left = child.AddComponent<BoxCollider>();
-                left.center = new Vector3(lb.center.x - off, lb.center.y, lb.center.z);
-                left.size = new Vector3(jambW, lb.size.y, Mathf.Max(0.35f, lb.size.z * 0.90f));
-                var right = child.AddComponent<BoxCollider>();
-                right.center = new Vector3(lb.center.x + off, lb.center.y, lb.center.z);
-                right.size = new Vector3(jambW, lb.size.y, Mathf.Max(0.35f, lb.size.z * 0.90f));
+                float jambW = Mathf.Clamp(clampedSize.x * jambFrac, 0.35f, MaxSanitizedColliderExtentMeters);
+                float jambD = Mathf.Clamp(clampedSize.z * 0.90f, 0.35f, MaxSanitizedColliderExtentMeters);
+                float off = Mathf.Max(0f, clampedSize.x * 0.5f - jambW * 0.5f);
+                c0 = new Vector3(lb.center.x - off, lb.center.y, lb.center.z);
+                c1 = new Vector3(lb.center.x + off, lb.center.y, lb.center.z);
+                jambSize = new Vector3(jambW, clampedSize.y, jambD);
             }
             else
             {
-                float jambD = Mathf.Max(0.35f, lb.size.z * jambFrac);
-                float off = lb.extents.z - jambD * 0.5f;
-                var near = child.AddComponent<BoxCollider>();
-                near.center = new Vector3(lb.center.x, lb.center.y, lb.center.z - off);
-                near.size = new Vector3(Mathf.Max(0.35f, lb.size.x * 0.90f), lb.size.y, jambD);
-                var far = child.AddComponent<BoxCollider>();
-                far.center = new Vector3(lb.center.x, lb.center.y, lb.center.z + off);
-                far.size = new Vector3(Mathf.Max(0.35f, lb.size.x * 0.90f), lb.size.y, jambD);
+                float jambD = Mathf.Clamp(clampedSize.z * jambFrac, 0.35f, MaxSanitizedColliderExtentMeters);
+                float jambW = Mathf.Clamp(clampedSize.x * 0.90f, 0.35f, MaxSanitizedColliderExtentMeters);
+                float off = Mathf.Max(0f, clampedSize.z * 0.5f - jambD * 0.5f);
+                c0 = new Vector3(lb.center.x, lb.center.y, lb.center.z - off);
+                c1 = new Vector3(lb.center.x, lb.center.y, lb.center.z + off);
+                jambSize = new Vector3(jambW, clampedSize.y, jambD);
             }
+
+            Quaternion yawRot = Quaternion.Euler(0f, yawDeg, 0f);
+            Vector3 origin = go.transform.position;
+            Bounds worldAabb = ComputeYawBoxWorldAabb(origin + yawRot * c0, jambSize, yawDeg);
+            worldAabb.Encapsulate(ComputeYawBoxWorldAabb(origin + yawRot * c1, jambSize, yawDeg));
+            if (!IsFinite(worldAabb)) return false;
+            if (IsColliderOverlappingSpawnClearance(worldAabb, spawnPos))
+            {
+                Debug.LogWarning($"[KharDunBiome] Collider ignorado por sobrepor área de spawn: {go.name} ({worldAabb.size})");
+                return false;
+            }
+
+            var child = new GameObject("PD_SolidCollider");
+            child.transform.SetParent(collidersRoot, false);
+            child.transform.position = origin;
+            child.transform.rotation = yawRot;
+            child.transform.localScale = Vector3.one;
+            if (obstacleLayer > 0) child.layer = obstacleLayer;
+            var link = child.AddComponent<ColliderVisualRootLink>();
+            link.VisualRoot = go.transform;
+
+            var first = child.AddComponent<BoxCollider>();
+            first.center = c0;
+            first.size = jambSize;
+            var second = child.AddComponent<BoxCollider>();
+            second.center = c1;
+            second.size = jambSize;
             return true;
         }
 
-        private static bool AddTrunkOrPoleCollider(GameObject go, string modelName, Bounds wb, int obstacleLayer)
+        private static bool AddTrunkOrPoleCollider(
+            Transform collidersRoot, GameObject go, string modelName, Bounds wb, int obstacleLayer, Vector3 spawnPos)
         {
+            if (!IsFinite(wb)) return false;
             string m = modelName.ToLowerInvariant();
             float foot = Mathf.Max(wb.size.x, wb.size.z);
             float minXZ = Mathf.Min(wb.size.x, wb.size.z);
@@ -3144,33 +3313,68 @@ namespace PlanetDiscover.Presentation.Environment
                 height = Mathf.Clamp(wb.size.y * 0.55f, 1.2f, 4.2f);
             }
 
+            float maxRadius = MaxSanitizedColliderExtentMeters * 0.5f;
+            radius = IsFinite(radius) ? Mathf.Clamp(radius, 0.22f, maxRadius) : 0.22f;
+            float minHeight = radius * 2f + 0.05f;
+            height = IsFinite(height)
+                ? Mathf.Clamp(height, minHeight, MaxSanitizedColliderExtentMeters)
+                : minHeight;
+
+            Vector3 basePos = new Vector3(wb.center.x, wb.min.y, wb.center.z);
+            Bounds worldAabb = ComputeUprightCapsuleWorldAabb(basePos, radius, height);
+            if (!IsFinite(worldAabb)) return false;
+            if (IsColliderOverlappingSpawnClearance(worldAabb, spawnPos))
+            {
+                Debug.LogWarning($"[KharDunBiome] Collider ignorado por sobrepor área de spawn: {go.name} ({worldAabb.size})");
+                return false;
+            }
+
             var child = new GameObject("PD_TrunkCollider");
-            child.transform.SetParent(go.transform, true);
-            child.transform.position = new Vector3(wb.center.x, wb.min.y, wb.center.z);
+            child.transform.SetParent(collidersRoot, false);
+            child.transform.position = basePos;
             child.transform.rotation = Quaternion.identity;
             child.transform.localScale = Vector3.one;
             if (obstacleLayer > 0) child.layer = obstacleLayer;
+            var link = child.AddComponent<ColliderVisualRootLink>();
+            link.VisualRoot = go.transform;
 
             var cap = child.AddComponent<CapsuleCollider>();
             cap.direction = 1;
             cap.radius = radius;
-            cap.height = Mathf.Max(height, radius * 2f + 0.05f);
-            cap.center = new Vector3(0f, cap.height * 0.5f, 0f);
+            cap.height = height;
+            cap.center = new Vector3(0f, height * 0.5f, 0f);
             return true;
         }
 
-        private static bool AddCrystalCapsuleCollider(GameObject go, Bounds wb, int obstacleLayer)
+        private static bool AddCrystalCapsuleCollider(
+            Transform collidersRoot, GameObject go, Bounds wb, int obstacleLayer, Vector3 spawnPos)
         {
+            if (!IsFinite(wb)) return false;
             float maxXZ = Mathf.Max(wb.size.x, wb.size.z);
-            float radius = Mathf.Clamp(maxXZ * 0.30f, 0.25f, 1.80f);
-            float height = Mathf.Max(wb.size.y, radius * 2f + 0.05f);
+            float maxRadius = Mathf.Min(1.80f, MaxSanitizedColliderExtentMeters * 0.5f);
+            float radius = IsFinite(maxXZ) ? Mathf.Clamp(maxXZ * 0.30f, 0.25f, maxRadius) : 0.25f;
+            float minHeight = radius * 2f + 0.05f;
+            float height = IsFinite(wb.size.y)
+                ? Mathf.Clamp(wb.size.y, minHeight, MaxSanitizedColliderExtentMeters)
+                : minHeight;
+
+            Vector3 basePos = new Vector3(wb.center.x, wb.min.y, wb.center.z);
+            Bounds worldAabb = ComputeUprightCapsuleWorldAabb(basePos, radius, height);
+            if (!IsFinite(worldAabb)) return false;
+            if (IsColliderOverlappingSpawnClearance(worldAabb, spawnPos))
+            {
+                Debug.LogWarning($"[KharDunBiome] Collider ignorado por sobrepor área de spawn: {go.name} ({worldAabb.size})");
+                return false;
+            }
 
             var child = new GameObject("PD_SolidCollider");
-            child.transform.SetParent(go.transform, true);
-            child.transform.position = new Vector3(wb.center.x, wb.min.y, wb.center.z);
+            child.transform.SetParent(collidersRoot, false);
+            child.transform.position = basePos;
             child.transform.rotation = Quaternion.identity;
             child.transform.localScale = Vector3.one;
             if (obstacleLayer > 0) child.layer = obstacleLayer;
+            var link = child.AddComponent<ColliderVisualRootLink>();
+            link.VisualRoot = go.transform;
 
             var cap = child.AddComponent<CapsuleCollider>();
             cap.direction = 1;

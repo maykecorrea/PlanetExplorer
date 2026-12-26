@@ -515,6 +515,16 @@ namespace PlanetDiscover.Presentation
     }
 
     /// <summary>
+    /// Liga um collider físico mantido em um contêiner sem escala (zero-shear, 1:1 em metros de mundo)
+    /// ao Transform visual do prop correspondente, permitindo que o SmartCameraOccluderFader
+    /// oculte corretamente os renderers do prop quando entre a câmera e o herói.
+    /// </summary>
+    public sealed class ColliderVisualRootLink : MonoBehaviour
+    {
+        public Transform VisualRoot;
+    }
+
+    /// <summary>
     /// Proteção final anti-oclusão para a câmera livre/inteligente (zero shader extra, estilo Diablo ShadowsOnly):
     /// quando algum penhasco, rocha, muralha ou prop ainda cruza o segmento herói → câmera OU engole a lente
     /// (ex.: casca visual ~18% mais larga que o BoxCollider de cliff_namaqualand), oculta temporariamente apenas
@@ -655,6 +665,8 @@ namespace PlanetDiscover.Presentation
 
         private static Transform ResolveVisualRoot(Collider col)
         {
+            if (col != null && col.TryGetComponent<ColliderVisualRootLink>(out var link) && link.VisualRoot != null)
+                return link.VisualRoot;
             string n = col.name;
             if ((n == "PD_SolidCollider" || n == "PD_TrunkCollider") && col.transform.parent != null)
                 return col.transform.parent;
