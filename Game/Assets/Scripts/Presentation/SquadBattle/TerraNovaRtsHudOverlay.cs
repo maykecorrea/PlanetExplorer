@@ -56,6 +56,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private Text _heroFreeMoveTxt;
 
         private string _activeHighlightKey = "";
+        private RectTransform _pointerBeaconRt;
+        private Image _pointerBeaconImg;
+        private Sprite _pointerBeaconSprite;
         private static Font _font;
         private static Sprite _white;
 
@@ -225,6 +228,30 @@ namespace PlanetDiscover.Presentation.SquadBattle
             AddBorder(freeBtn.gameObject, Emerald);
             _heroFreeMoveTxt = MakeText((RectTransform)freeBtn.transform, "Txt", "Heróis: WASD ✓", 13, TextAnchor.MiddleCenter,
                 Vector2.zero, new Vector2(150f, 34f), Emerald, FontStyle.Bold, centered: true);
+
+            // Ponteiro dourado animado do tutorial (PNG real sem glifo Unicode, rotacionado -90° para apontar para baixo)
+            var beaconTex = Resources.Load<Texture2D>("Textures/UI/Tutorial/pointer_tutorial_beacon_aaa");
+            if (beaconTex != null)
+            {
+                _pointerBeaconSprite = Sprite.Create(
+                    beaconTex,
+                    new Rect(0f, 0f, beaconTex.width, beaconTex.height),
+                    new Vector2(0.5f, 0.5f));
+                var beaconGo = new GameObject("TutPointerBeacon", typeof(RectTransform), typeof(Image));
+                beaconGo.transform.SetParent(_dockRoot, false);
+                _pointerBeaconRt = (RectTransform)beaconGo.transform;
+                _pointerBeaconRt.anchorMin = new Vector2(0f, 1f);
+                _pointerBeaconRt.anchorMax = new Vector2(0f, 1f);
+                _pointerBeaconRt.pivot = new Vector2(0.5f, 0.5f);
+                _pointerBeaconRt.sizeDelta = new Vector2(42f, 42f);
+                _pointerBeaconRt.localRotation = Quaternion.Euler(0f, 0f, -90f);
+                _pointerBeaconImg = beaconGo.GetComponent<Image>();
+                _pointerBeaconImg.sprite = _pointerBeaconSprite;
+                _pointerBeaconImg.preserveAspect = true;
+                _pointerBeaconImg.raycastTarget = false;
+                _pointerBeaconImg.color = new Color(1f, 0.94f, 0.72f, 1f);
+                beaconGo.SetActive(false);
+            }
         }
 
         private void ToggleBuildStrip()
@@ -347,12 +374,46 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _tutorialCard.gameObject.SetActive(false);
             }
 
-            // 5. Pulso visual no botão destacado do tutorial
-            float pulse = 0.55f + 0.45f * Mathf.Sin(Time.unscaledTime * 6.5f);
+            // 5. Pulso visual + ponteiro dourado animado (PNG real) acima do botão destacado do tutorial
+            float t = Time.unscaledTime;
+            float pulse = 0.55f + 0.45f * Mathf.Sin(t * 6.5f);
+            float borderDist = 1.6f + 1.4f * pulse;
+            RectTransform activeBtnRt = null;
             foreach (var kv in _actionButtons)
             {
                 bool hi = !string.IsNullOrEmpty(_activeHighlightKey) && kv.Key == _activeHighlightKey;
                 kv.Value.glow.effectColor = hi ? new Color(Gold.r, Gold.g, Gold.b, pulse) : new Color(0f, 0f, 0f, 0f);
+                kv.Value.glow.effectDistance = hi ? new Vector2(borderDist, -borderDist) : new Vector2(2f, -2f);
+                if (hi && kv.Value.btn != null)
+                    activeBtnRt = kv.Value.btn.transform as RectTransform;
+            }
+
+            if (_pointerBeaconRt != null)
+            {
+                bool showBeacon = activeBtnRt != null && activeBtnRt.gameObject.activeInHierarchy && !_buildStripOpen;
+                _pointerBeaconRt.gameObject.SetActive(showBeacon);
+                if (showBeacon)
+                {
+                    float bobY = Mathf.Sin(t * 5.8f) * 6f;
+                    float targetX = activeBtnRt.anchoredPosition.x + activeBtnRt.sizeDelta.x * 0.5f;
+                    float targetY = activeBtnRt.anchoredPosition.y + 28f + bobY;
+                    _pointerBeaconRt.anchoredPosition = new Vector2(targetX, targetY);
+                    _pointerBeaconRt.localRotation = Quaternion.Euler(0f, 0f, -90f);
+                    float scale = 0.96f + 0.08f * pulse;
+                    _pointerBeaconRt.localScale = new Vector3(scale, scale, 1f);
+                    if (_pointerBeaconImg != null)
+                        _pointerBeaconImg.color = Color.Lerp(Gold, new Color(1f, 0.97f, 0.84f, 1f), pulse);
+                    _pointerBeaconRt.SetAsLastSibling();
+                }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_pointerBeaconSprite != null)
+            {
+                Destroy(_pointerBeaconSprite);
+                _pointerBeaconSprite = null;
             }
         }
 

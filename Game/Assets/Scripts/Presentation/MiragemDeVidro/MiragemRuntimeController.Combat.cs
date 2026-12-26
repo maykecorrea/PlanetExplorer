@@ -43,6 +43,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             public Image OverheadFill;
             public Text OverheadLabel;
             public StyledEnemyOverheadBar OverheadStyled;
+            public UniversalMonsterIdleAndCombatAnimator Animator;
 
             string IWorldCombatTarget.SpawnId => Spec.SpawnId;
             string IWorldCombatTarget.SpeciesId => Spec.SpeciesId;
@@ -85,6 +86,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     TelegraphRingGo = null;
                 }
                 if (Root != null) Root.position = HomePos;
+                Animator?.ResetAlive();
             }
         }
 
@@ -146,6 +148,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     e.SkillCooldown = e.Spec.IsFinalBoss ? 5.2f : 7.4f;
                     e.Statuses.Clear();
                     if (e.Root != null) e.Root.position = e.HomePos;
+                    e.Animator?.ResetAlive();
                 }
             }
         }
@@ -199,9 +202,15 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             root.transform.SetParent(parent, false);
             root.transform.position = new Vector3(spec.PosX, fy, spec.PosZ);
 
+            string usedModelPath = null;
             GameObject prefab = !string.IsNullOrEmpty(spec.DropInModelPath) ? Resources.Load<GameObject>(spec.DropInModelPath) : null;
+            if (prefab != null) usedModelPath = spec.DropInModelPath;
             if (prefab == null && !string.IsNullOrEmpty(spec.FallbackModelPath))
+            {
                 prefab = Resources.Load<GameObject>(spec.FallbackModelPath);
+                if (prefab != null) usedModelPath = spec.FallbackModelPath;
+            }
+            UniversalMonsterIdleAndCombatAnimator enemyAnim = null;
 
             if (prefab != null)
             {
@@ -218,18 +227,20 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 };
                 loader.SanitizeAndFixMaterials(inst, dummySpec);
                 NormalizeEnemyVisualHeight(inst, spec.VisualHeightMeters);
+                enemyAnim = UniversalMonsterIdleAndCombatAnimator.Attach(inst, usedModelPath, spec.VisualHeightMeters);
             }
             else
             {
                 var mat = loader.GetOrCreateMirageMaterial(
                     "EnemyPrismShell", new Color(0.56f, 0.24f, 0.88f), 0.72f, 0.82f, new Color(0.68f, 0.30f, 1.00f));
-                WorldSculptedPrimitiveUtility.CreateLocalColumn(
+                var fallbackGo = WorldSculptedPrimitiveUtility.CreateLocalColumn(
                     spec.SpawnId + "_SculptFallback",
                     root.transform,
                     new Vector3(0f, spec.VisualHeightMeters * 0.5f, 0f),
                     new Vector3(spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f),
                     mat,
                     addCollider: false);
+                enemyAnim = UniversalMonsterIdleAndCombatAnimator.Attach(fallbackGo, null, spec.VisualHeightMeters);
             }
 
             // Colisor limpo para clique e seleção em combate
@@ -255,7 +266,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 Attack = curveSnap.Atk,
                 Defense = curveSnap.Def,
                 AttackCooldown = 1.4f,
-                SkillCooldown = spec.IsFinalBoss ? 5.2f : 7.4f
+                SkillCooldown = spec.IsFinalBoss ? 5.2f : 7.4f,
+                Animator = enemyAnim
             };
             _enemies.Add(enemy);
         }
@@ -411,6 +423,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                             e.Statuses.Clear();
                             e.Root.position = e.HomePos;
                             e.Root.gameObject.SetActive(true);
+                            e.Animator?.ResetAlive();
                         }
                     }
                     continue;
@@ -468,6 +481,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
                 if (e.TelegraphTimer > 0f)
                 {
+                    e.Animator?.SetCombatAlert(true);
+                    e.Animator?.SetMoving(false, 0f);
                     e.TelegraphTimer -= dt;
                     if (e.TelegraphTimer <= 0f)
                     {
@@ -492,13 +507,20 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                     bool isRanged = e.Spec.SpeciesId == MiragemIds.AbyssalEyeSpeciesId || e.Spec.IsMiniBoss;
                     float desiredRange = isRanged ? 11.5f : (e.Spec.IsFinalBoss ? 4.2f : 3.2f);
 
+                    e.Animator?.SetCombatAlert(true);
+                    bool moved = false;
+                    float moveSpd = 0f;
                     if (distToHero > desiredRange)
                     {
                         float spd = e.Spec.IsFinalBoss ? 4.4f : (e.Spec.IsMiniBoss ? 3.9f : 4.8f);
                         Vector3 next = ePos + toHero.normalized * (spd * dt);
                         float ny = MiragemWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
                         if (ok && Vector3.Distance(next, e.HomePos) <= aggroRadius + 16f)
+                        {
                             e.Root.position = new Vector3(next.x, ny, next.z);
+                            moved = true;
+                            moveSpd = spd;
+                        }
                     }
                     else
                     {
@@ -513,10 +535,17 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                         else if (e.AttackCooldown <= 0f)
                         {
                             e.AttackCooldown = e.Spec.IsFinalBoss ? 1.60f : 1.85f;
+                            e.Animator?.PlayAttack();
                             int dmg = Mathf.RoundToInt(e.Attack * (0.85f + (float)_combatRng.NextDouble() * 0.25f));
                             ApplyDamageToHero(dmg, null);
                         }
                     }
+                    e.Animator?.SetMoving(moved, moveSpd);
+                }
+                else
+                {
+                    e.Animator?.SetCombatAlert(false);
+                    e.Animator?.SetMoving(false, 0f);
                 }
             }
         }
@@ -551,6 +580,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             }
 
             e.TelegraphTimer = e.TelegraphDuration;
+            e.Animator?.PlaySkill(e.BossPhase >= 2);
             float radius = e.Spec.IsFinalBoss ? 8.0f : 5.4f;
             e.TelegraphRingGo = EnsureCombatService().SpawnTelegraphRing(
                 e.Root.position, radius, new Color(0.74f, 0.26f, 1.00f, 0.44f));
@@ -575,6 +605,8 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             if (e.Hp <= 0f)
                 OnEnemyDefeated(e);
+            else
+                e.Animator?.PlayHit();
         }
 
         private void OnEnemyDefeated(MiragemEnemyRuntime e)
@@ -585,6 +617,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
 
             Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
+            e.Animator?.PlayDeath();
             if (e.Root != null) e.Root.gameObject.SetActive(false);
 
             // Recompensas unificadas (BossUniqueItemRules já mapeia mirage_psychic_parasite -> boss_coroa_oraculo_miragem!)

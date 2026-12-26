@@ -8,6 +8,7 @@ using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.UI
@@ -118,6 +119,7 @@ namespace PlanetDiscover.Presentation.UI
         private float _stepEnterTime;
         private bool _startedVoiceLine;
         private IVisualElementScheduledItem _tickItem;
+        private IVisualElementScheduledItem _keyPollItem;
         private bool _prevEnterDown;
         private bool _prevEscDown;
         private bool _prevLeftDown;
@@ -192,6 +194,7 @@ namespace PlanetDiscover.Presentation.UI
             bool wasOpen = _isOpen;
             _isOpen = false;
             _tickItem?.Pause();
+            _keyPollItem?.Pause();
             if (_startedVoiceLine)
             {
                 _startedVoiceLine = false;
@@ -229,6 +232,8 @@ namespace PlanetDiscover.Presentation.UI
             Close(markSeen: false);
             _tickItem?.Pause();
             _tickItem = null;
+            _keyPollItem?.Pause();
+            _keyPollItem = null;
             _blurCoach?.DisposeBlurResources();
             if (_backdrop != null)
             {
@@ -331,7 +336,7 @@ namespace PlanetDiscover.Presentation.UI
             rightCluster.style.alignItems = Align.Center;
             rightCluster.style.flexShrink = 0;
 
-            _manualToggleBtn = new Button(ToggleManualMode) { name = "SpaceTutorialManualToggleBtn", text = string.Empty };
+            _manualToggleBtn = new Button(ToggleManualMode) { name = "SpaceTutorialManualToggleBtn", text = string.Empty, focusable = false };
             TutorialAaaTheme.ApplySecondaryButton(_manualToggleBtn, height: 36f, minWidth: 168f, cyanTint: true);
             _manualToggleBtn.style.fontSize = 11.5f;
             _manualToggleBtn.style.marginRight = 10;
@@ -352,7 +357,7 @@ namespace PlanetDiscover.Presentation.UI
             _stepCounterLbl.style.marginRight = 10;
             rightCluster.Add(_stepCounterLbl);
 
-            var closeX = new Button(() => Close(markSeen: true)) { name = "SpaceTutorialCloseX", text = "X" };
+            var closeX = new Button(() => Close(markSeen: true)) { name = "SpaceTutorialCloseX", text = "X", focusable = false };
             closeX.style.width = 40; closeX.style.height = 40;
             closeX.style.fontSize = 16; closeX.style.unityFontStyleAndWeight = FontStyle.Bold;
             closeX.style.color = new Color(0.94f, 0.97f, 1.00f);
@@ -613,7 +618,7 @@ namespace PlanetDiscover.Presentation.UI
             var gridRow1 = CreateRow(14);
             gridRow1.Add(CreateTipCard(
                 0,
-                badge: "MOUSE + WASD + Q/E + B",
+                badge: "MOUSE · WASD · SPACE/CTRL · Q/E · B · X",
                 badgeColor: new Color(0.22f, 0.88f, 1.00f),
                 iconPath: IconFlight6Dof,
                 illustrationPath: IllusFlight6Dof,
@@ -630,7 +635,7 @@ namespace PlanetDiscover.Presentation.UI
             var gridRow2 = CreateRow(14);
             gridRow2.Add(CreateTipCard(
                 2,
-                badge: "1-7 · H · R · V · TAB · F1-F3",
+                badge: "1-7 · H · R · V · TAB · F1-F3 · F",
                 badgeColor: new Color(1.00f, 0.46f, 0.34f),
                 iconPath: IconCombatWarp,
                 illustrationPath: IllusWeaponsWarp,
@@ -694,7 +699,8 @@ namespace PlanetDiscover.Presentation.UI
             _sensSlider = new Slider(SpaceShipSteeringRules.MinSensitivity, SpaceShipSteeringRules.MaxSensitivity)
             {
                 name = "SpaceTutorialSensSlider",
-                value = GameSettingsManager.SpaceShipSensitivity
+                value = GameSettingsManager.SpaceShipSensitivity,
+                focusable = false
             };
             _sensSlider.style.marginBottom = 10;
             _sensSlider.RegisterValueChangedCallback(evt =>
@@ -722,7 +728,8 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = $"SpaceTutorialSensPreset_{i}",
-                    text = string.Empty
+                    text = string.Empty,
+                    focusable = false
                 };
                 pb.userData = PreLocalizedText.Marker;
                 pb.style.flexGrow = 1;
@@ -755,7 +762,7 @@ namespace PlanetDiscover.Presentation.UI
             leftGroup.style.flexShrink = 1;
             leftGroup.style.minWidth = 0;
 
-            _skipBtn = new Button(() => Close(markSeen: true)) { name = "SpaceTutorialSkipBtn", text = string.Empty };
+            _skipBtn = new Button(() => Close(markSeen: true)) { name = "SpaceTutorialSkipBtn", text = string.Empty, focusable = false };
             _skipBtn.userData = PreLocalizedText.Marker;
             TutorialAaaTheme.ApplySecondaryButton(_skipBtn, height: 42f, minWidth: 108f, cyanTint: false);
             _skipBtn.style.fontSize = 12.5f;
@@ -783,7 +790,8 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = "SpaceTutorialOpenSettingsBtn",
-                    text = string.Empty
+                    text = string.Empty,
+                    focusable = false
                 };
                 TutorialAaaTheme.ApplySecondaryButton(_settingsBtn, height: 44f, minWidth: 204f, cyanTint: true);
                 _settingsBtn.style.marginRight = 10;
@@ -794,14 +802,14 @@ namespace PlanetDiscover.Presentation.UI
                 rightGroup.Add(_settingsBtn);
             }
 
-            _prevBtn = new Button(() => GoToStep(_currentStep - 1)) { name = "SpaceTutorialPrevBtn", text = string.Empty };
+            _prevBtn = new Button(() => GoToStep(_currentStep - 1)) { name = "SpaceTutorialPrevBtn", text = string.Empty, focusable = false };
             _prevBtn.userData = PreLocalizedText.Marker;
             TutorialAaaTheme.ApplySecondaryButton(_prevBtn, height: 46f, minWidth: 132f, cyanTint: true);
             _prevBtn.style.fontSize = 13f;
             _prevBtn.style.marginRight = 10;
             rightGroup.Add(_prevBtn);
 
-            _nextBtn = new Button(OnPrimaryButtonClicked) { name = "SpaceTutorialConfirmBtn", text = string.Empty };
+            _nextBtn = new Button(OnPrimaryButtonClicked) { name = "SpaceTutorialConfirmBtn", text = string.Empty, focusable = false };
             TutorialAaaTheme.ApplyPrimaryButton(_nextBtn, height: 48f, minWidth: 268f);
             _nextBtn.style.paddingLeft = 22;
             _nextBtn.style.paddingRight = 24;
@@ -1049,6 +1057,19 @@ namespace PlanetDiscover.Presentation.UI
                 _tickItem = _backdrop.schedule.Execute(Tick).Every(TickIntervalMs);
             else
                 _tickItem.Resume();
+            if (_keyPollItem == null)
+                _keyPollItem = _backdrop.schedule.Execute(PollKeyLatches).Every(0);
+            else
+                _keyPollItem.Resume();
+        }
+
+        private void PollKeyLatches()
+        {
+            if (!_isOpen || _manualMode) return;
+            var kb = Keyboard.current;
+            if (kb == null) return;
+            if (Time.unscaledTime - _stepEnterTime < StepInputGraceSec) return;
+            PollLiveManeuver(kb, checkWasPressed: true);
         }
 
         private void LatchKeyState()
@@ -1140,7 +1161,7 @@ namespace PlanetDiscover.Presentation.UI
                     else if (leftDown && !_prevLeftDown && _currentStep > 0)
                         GoToStep(_currentStep - 1);
 
-                    PollLiveManeuver(kb);
+                    PollLiveManeuver(kb, checkWasPressed: false);
                 }
             }
 
@@ -1150,7 +1171,12 @@ namespace PlanetDiscover.Presentation.UI
             _prevRightDown = rightDown;
         }
 
-        private void PollLiveManeuver(Keyboard kb)
+        private static bool IsKeyTriggered(KeyControl key, bool checkWasPressed)
+        {
+            return key != null && (key.isPressed || (checkWasPressed && key.wasPressedThisFrame));
+        }
+
+        private void PollLiveManeuver(Keyboard kb, bool checkWasPressed = false)
         {
             if (_stepConfirmed[_currentStep]) return;
             var step = AnuAiGuideTutorialCatalog.GetSpaceFlightStep(_currentStep, LocalizationCatalog.ActiveLanguage);
@@ -1158,26 +1184,48 @@ namespace PlanetDiscover.Presentation.UI
             switch (step.TriggerKind)
             {
                 case SpaceFlightTutorialTriggerKind.Flight6Dof:
-                    hit = kb.wKey.isPressed || kb.aKey.isPressed || kb.sKey.isPressed || kb.dKey.isPressed
-                        || kb.qKey.isPressed || kb.eKey.isPressed || kb.spaceKey.isPressed
-                        || kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed;
+                    hit = IsKeyTriggered(kb.wKey, checkWasPressed)
+                        || IsKeyTriggered(kb.aKey, checkWasPressed)
+                        || IsKeyTriggered(kb.sKey, checkWasPressed)
+                        || IsKeyTriggered(kb.dKey, checkWasPressed)
+                        || IsKeyTriggered(kb.qKey, checkWasPressed)
+                        || IsKeyTriggered(kb.eKey, checkWasPressed)
+                        || IsKeyTriggered(kb.spaceKey, checkWasPressed)
+                        || IsKeyTriggered(kb.leftCtrlKey, checkWasPressed)
+                        || IsKeyTriggered(kb.rightCtrlKey, checkWasPressed);
                     break;
                 case SpaceFlightTutorialTriggerKind.FreeCursor:
-                    hit = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed
-                        || kb.leftAltKey.isPressed || kb.rightAltKey.isPressed;
+                    hit = IsKeyTriggered(kb.leftShiftKey, checkWasPressed)
+                        || IsKeyTriggered(kb.rightShiftKey, checkWasPressed)
+                        || IsKeyTriggered(kb.leftAltKey, checkWasPressed)
+                        || IsKeyTriggered(kb.rightAltKey, checkWasPressed);
                     break;
                 case SpaceFlightTutorialTriggerKind.Propulsion:
-                    hit = kb.bKey.isPressed || kb.xKey.isPressed || kb.uKey.isPressed;
+                    hit = IsKeyTriggered(kb.bKey, checkWasPressed)
+                        || IsKeyTriggered(kb.xKey, checkWasPressed)
+                        || IsKeyTriggered(kb.uKey, checkWasPressed);
                     break;
                 case SpaceFlightTutorialTriggerKind.Arsenal:
-                    hit = kb.digit1Key.isPressed || kb.digit2Key.isPressed || kb.digit3Key.isPressed
-                        || kb.digit5Key.isPressed || kb.digit7Key.isPressed || kb.hKey.isPressed;
+                    hit = IsKeyTriggered(kb.digit1Key, checkWasPressed) || IsKeyTriggered(kb.numpad1Key, checkWasPressed) || IsKeyTriggered(kb.gKey, checkWasPressed)
+                        || IsKeyTriggered(kb.digit2Key, checkWasPressed) || IsKeyTriggered(kb.numpad2Key, checkWasPressed)
+                        || IsKeyTriggered(kb.digit3Key, checkWasPressed) || IsKeyTriggered(kb.numpad3Key, checkWasPressed)
+                        || IsKeyTriggered(kb.digit4Key, checkWasPressed) || IsKeyTriggered(kb.numpad4Key, checkWasPressed)
+                        || IsKeyTriggered(kb.digit5Key, checkWasPressed) || IsKeyTriggered(kb.numpad5Key, checkWasPressed)
+                        || IsKeyTriggered(kb.digit6Key, checkWasPressed) || IsKeyTriggered(kb.numpad6Key, checkWasPressed)
+                        || IsKeyTriggered(kb.digit7Key, checkWasPressed) || IsKeyTriggered(kb.numpad7Key, checkWasPressed)
+                        || IsKeyTriggered(kb.hKey, checkWasPressed);
                     break;
                 case SpaceFlightTutorialTriggerKind.Navigation:
-                    hit = kb.mKey.isPressed || kb.rKey.isPressed || kb.vKey.isPressed || kb.tabKey.isPressed;
+                    hit = IsKeyTriggered(kb.mKey, checkWasPressed)
+                        || IsKeyTriggered(kb.rKey, checkWasPressed)
+                        || IsKeyTriggered(kb.vKey, checkWasPressed)
+                        || IsKeyTriggered(kb.tabKey, checkWasPressed);
                     break;
                 case SpaceFlightTutorialTriggerKind.FleetDock:
-                    hit = kb.f1Key.isPressed || kb.f2Key.isPressed || kb.f3Key.isPressed || kb.fKey.isPressed;
+                    hit = IsKeyTriggered(kb.f1Key, checkWasPressed)
+                        || IsKeyTriggered(kb.f2Key, checkWasPressed)
+                        || IsKeyTriggered(kb.f3Key, checkWasPressed)
+                        || IsKeyTriggered(kb.fKey, checkWasPressed);
                     break;
             }
             if (hit)

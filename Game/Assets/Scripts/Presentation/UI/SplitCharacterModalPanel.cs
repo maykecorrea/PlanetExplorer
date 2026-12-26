@@ -1396,7 +1396,11 @@ namespace PlanetDiscover.Presentation.UI
 
         private void CreateTabButton(VisualElement bar, CharacterModalTab tab, string label, string subtitle, string iconResourcePath)
         {
-            var btn = new Button(() => SelectTab(tab)) { text = "" };
+            var btn = new Button(() => SelectTab(tab))
+            {
+                name = $"char_tab_{tab.ToString().ToLowerInvariant()}",
+                text = ""
+            };
             btn.AddToClassList("pd-tab-btn");
             btn.tooltip = label;
             // Contrato de layout horizontal compacto (mantido inline para validação imediata em EditMode + USS blindada)

@@ -93,6 +93,8 @@ namespace PlanetDiscover.Presentation.UI
         private Rect _lastRect;
         private OnlineChatChannel _channelAtOpen;
         private bool _suspended;
+        private bool _resyncScheduled;
+        private VisualElement _pendingGeoTarget;
 
         public bool IsOpen { get; private set; }
         public bool IsSuspended => _suspended;
@@ -138,6 +140,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_openCount > 0) _openCount--;
             _suspended = false;
             _hasRect = false;
+            DetachPendingGeoTarget();
             CancelGuard = false;
             _coach?.ClearFocus();
             if (_layer != null) _layer.style.display = DisplayStyle.None;
@@ -238,7 +241,9 @@ namespace PlanetDiscover.Presentation.UI
 
             RebuildDots();
             _coach.Accent = s.Accent;
+            DetachPendingGeoTarget();
             _hasRect = false;
+            _lastRect = default;
             SyncSpotlight();
             TutorialAaaTheme.PlayCardEntranceAnimation(_card);
         }
@@ -301,7 +306,15 @@ namespace PlanetDiscover.Presentation.UI
         private void SyncSpotlight()
         {
             if (_coach == null || _step < 0) return;
-            if (!TryGetTargetRect(GlobalChatTutorialContent.Get(_step).Target, out Rect r)) return;
+            var target = GlobalChatTutorialContent.Get(_step).Target;
+            if (!TryGetTargetRect(target, out Rect r))
+            {
+                if (!_hasRect)
+                    _coach.ClearFocus();
+                ScheduleSpotlightResync(target);
+                return;
+            }
+            DetachPendingGeoTarget();
             if (_hasRect
                 && Mathf.Abs(r.x - _lastRect.x) < 0.5f && Mathf.Abs(r.y - _lastRect.y) < 0.5f
                 && Mathf.Abs(r.width - _lastRect.width) < 0.5f && Mathf.Abs(r.height - _lastRect.height) < 0.5f)
@@ -310,6 +323,63 @@ namespace PlanetDiscover.Presentation.UI
             _lastRect = r;
             float pad = r.width > 300f || r.height > 120f ? 6f : 8f;
             _coach.FocusRect(r, pad, GlobalChatTutorialContent.Get(_step).Accent);
+        }
+
+        private VisualElement GetPrimaryTargetElement(ChatTutorialTarget target)
+        {
+            switch (target)
+            {
+                case ChatTutorialTarget.DragHandle: return _targets.DragHandle;
+                case ChatTutorialTarget.Tabs: return _targets.TabChat ?? _targets.TabTrade ?? _targets.TabClan;
+                case ChatTutorialTarget.TradeBar: return _targets.TradeBar ?? _targets.TabTrade;
+                case ChatTutorialTarget.ClanTab: return _targets.Feed ?? _targets.TabClan;
+                case ChatTutorialTarget.ClanButton: return _targets.ClanButton;
+                case ChatTutorialTarget.OnlinePill: return _targets.OnlinePill;
+                case ChatTutorialTarget.SizeButtons: return _targets.ResizeButton ?? _targets.CollapseButton;
+                case ChatTutorialTarget.ChannelStrip: return _targets.ChannelStrip;
+                case ChatTutorialTarget.Feed: return _targets.Feed;
+                case ChatTutorialTarget.InputBar: return _targets.InputBar;
+                case ChatTutorialTarget.Commands: return _targets.InputField ?? _targets.InputBar;
+                case ChatTutorialTarget.HelpButton: return _targets.HelpButton;
+                default: return _targets.Dock;
+            }
+        }
+
+        private void DetachPendingGeoTarget()
+        {
+            if (_pendingGeoTarget != null)
+            {
+                _pendingGeoTarget.UnregisterCallback<GeometryChangedEvent>(OnPendingTargetGeometryChanged);
+                _pendingGeoTarget = null;
+            }
+        }
+
+        private void OnPendingTargetGeometryChanged(GeometryChangedEvent evt)
+        {
+            if (!IsOpen || _suspended) return;
+            if (evt.newRect.width < 4f || evt.newRect.height < 4f) return;
+            DetachPendingGeoTarget();
+            SyncSpotlight();
+        }
+
+        private void ScheduleSpotlightResync(ChatTutorialTarget target)
+        {
+            if (!IsOpen || _layer == null) return;
+            var primary = GetPrimaryTargetElement(target);
+            if (primary != null && primary != _pendingGeoTarget)
+            {
+                DetachPendingGeoTarget();
+                _pendingGeoTarget = primary;
+                _pendingGeoTarget.RegisterCallback<GeometryChangedEvent>(OnPendingTargetGeometryChanged);
+            }
+            if (_resyncScheduled) return;
+            _resyncScheduled = true;
+            _layer.schedule.Execute(() =>
+            {
+                _resyncScheduled = false;
+                if (!IsOpen || _suspended) return;
+                SyncSpotlight();
+            });
         }
 
         private bool TryGetTargetRect(ChatTutorialTarget target, out Rect rect)
@@ -325,12 +395,12 @@ namespace PlanetDiscover.Presentation.UI
                     Accumulate(_targets.TabClan, ref rect, ref any);
                     break;
                 case ChatTutorialTarget.TradeBar:
-                    Accumulate(_targets.TabTrade, ref rect, ref any);
-                    Accumulate(_targets.TradeBar, ref rect, ref any);
+                    // Strictly focus TradeBar (fallback to TabTrade only if TradeBar reference is missing).
+                    Accumulate(_targets.TradeBar ?? _targets.TabTrade, ref rect, ref any);
                     break;
                 case ChatTutorialTarget.ClanTab:
-                    Accumulate(_targets.TabClan, ref rect, ref any);
-                    Accumulate(_targets.Feed, ref rect, ref any);
+                    // Step 4 describes the private Clan feed / OPEN CLAN HQ CTA inside Feed (fallback to TabClan only if null).
+                    Accumulate(_targets.Feed ?? _targets.TabClan, ref rect, ref any);
                     break;
                 case ChatTutorialTarget.ClanButton: Accumulate(_targets.ClanButton, ref rect, ref any); break;
                 case ChatTutorialTarget.OnlinePill: Accumulate(_targets.OnlinePill, ref rect, ref any); break;
@@ -345,15 +415,17 @@ namespace PlanetDiscover.Presentation.UI
                 case ChatTutorialTarget.HelpButton: Accumulate(_targets.HelpButton, ref rect, ref any); break;
                 default: Accumulate(_targets.Dock, ref rect, ref any); break;
             }
-            return any && rect.width > 4f && rect.height > 4f;
+            return any && rect.width >= 4f && rect.height >= 4f;
         }
 
         private void Accumulate(VisualElement el, ref Rect acc, ref bool any)
         {
             if (el == null || el.panel == null || _coach == null || _coach.panel == null) return;
-            if (el.resolvedStyle.display == DisplayStyle.None) return;
+            if (el.style.display == DisplayStyle.None || el.resolvedStyle.display == DisplayStyle.None) return;
             Rect wb = el.worldBound;
-            if (float.IsNaN(wb.width) || float.IsNaN(wb.height) || wb.width < 2f || wb.height < 2f) return;
+            if (float.IsNaN(wb.x) || float.IsNaN(wb.y) || float.IsNaN(wb.width) || float.IsNaN(wb.height)
+                || float.IsInfinity(wb.x) || float.IsInfinity(wb.y)
+                || wb.width < 4f || wb.height < 4f) return;
             Vector2 tl = _coach.WorldToLocal(new Vector2(wb.xMin, wb.yMin));
             Vector2 br = _coach.WorldToLocal(new Vector2(wb.xMax, wb.yMax));
             Rect r = Rect.MinMaxRect(tl.x, tl.y, br.x, br.y);

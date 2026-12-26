@@ -71,7 +71,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(overlay.TryAutoStart(new PlayerJourneyProgressState(), true, false, false));
                 Assert.IsNotNull(overlay.SpotlightCoach);
                 Assert.IsFalse(overlay.SpotlightCoach.BlockOutside, "Tutorial de gameplay mantém o mundo 3D jogável.");
-                Assert.IsTrue(overlay.SpotlightCoach.HasActiveSpotlight, "Passo Move deve ativar foco + setinha.");
+                Assert.IsFalse(overlay.SpotlightCoach.HasActiveSpotlight, "Passo Move mantém o mundo 3D livre sem caixa falsa.");
+
+                Assert.IsTrue(overlay.Notify(GameplayTutorialAction.NextButton));
+                Assert.AreEqual(GameplayTutorialStep.Camera, overlay.Flow.CurrentStep);
+                Assert.IsTrue(overlay.SpotlightCoach.HasActiveSpotlight, "Passo Camera deve ativar foco + setinha no botão CAM LIVRE.");
 
                 overlay.RequestSkip();
                 Assert.IsFalse(overlay.SpotlightCoach.HasActiveSpotlight, "Confirmação de pulo limpa o spotlight.");

@@ -44,6 +44,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             public readonly List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>();
             public RectTransform OverheadRoot;
             public StyledEnemyOverheadBar OverheadStyled;
+            public UniversalMonsterIdleAndCombatAnimator Animator;
 
             string IWorldCombatTarget.SpawnId => Spec.SpawnId;
             string IWorldCombatTarget.SpeciesId => Spec.SpeciesId;
@@ -85,6 +86,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                     TelegraphRingGo = null;
                 }
                 if (Root != null) Root.position = HomePos;
+                Animator?.ResetAlive();
             }
         }
 
@@ -167,6 +169,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                     e.SkillCooldown = e.Spec.IsFinalBoss ? 5.0f : 7.2f;
                     e.Statuses.Clear();
                     if (e.Root != null) e.Root.position = e.HomePos;
+                    e.Animator?.ResetAlive();
                 }
             }
         }
@@ -219,9 +222,15 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             root.transform.SetParent(parent, false);
             root.transform.position = new Vector3(spec.PosX, fy, spec.PosZ);
 
+            string usedModelPath = null;
             GameObject prefab = !string.IsNullOrEmpty(spec.DropInModelPath) ? Resources.Load<GameObject>(spec.DropInModelPath) : null;
+            if (prefab != null) usedModelPath = spec.DropInModelPath;
             if (prefab == null && !string.IsNullOrEmpty(spec.FallbackModelPath))
+            {
                 prefab = Resources.Load<GameObject>(spec.FallbackModelPath);
+                if (prefab != null) usedModelPath = spec.FallbackModelPath;
+            }
+            UniversalMonsterIdleAndCombatAnimator enemyAnim = null;
 
             if (prefab != null)
             {
@@ -238,16 +247,18 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 };
                 loader.SanitizeAndFixMaterials(inst, dummySpec);
                 NormalizeEnemyVisualHeight(inst, spec.VisualHeightMeters);
+                enemyAnim = UniversalMonsterIdleAndCombatAnimator.Attach(inst, usedModelPath, spec.VisualHeightMeters);
             }
             else
             {
                 var mat = loader.GetOrCreateRiftMaterial("EnemyHull", new Color(0.28f, 0.22f, 0.46f), 0.5f, 0.6f, new Color(0.56f, 0.24f, 0.96f));
-                WorldSculptedPrimitiveUtility.CreateLocalColumn(
+                var fallbackGo = WorldSculptedPrimitiveUtility.CreateLocalColumn(
                     spec.SpawnId + "_SculptFallback",
                     root.transform,
                     new Vector3(0f, spec.VisualHeightMeters * 0.5f, 0f),
                     new Vector3(spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f),
                     mat, addCollider: false);
+                enemyAnim = UniversalMonsterIdleAndCombatAnimator.Attach(fallbackGo, null, spec.VisualHeightMeters);
             }
 
             var cap = root.AddComponent<CapsuleCollider>();
@@ -273,7 +284,8 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 Defense = curveSnap.Def,
                 EnragedByDilemma = spec.IsFinalBoss && _progress != null && _progress.DilemmaChoice == FendaDestrocosDilemmaChoice.CompassionExtendedHand,
                 AttackCooldown = 1.4f,
-                SkillCooldown = spec.IsFinalBoss ? 5.0f : 7.2f
+                SkillCooldown = spec.IsFinalBoss ? 5.0f : 7.2f,
+                Animator = enemyAnim
             };
             _enemies.Add(enemy);
         }
@@ -446,6 +458,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                             e.Statuses.Clear();
                             e.Root.position = e.HomePos;
                             e.Root.gameObject.SetActive(true);
+                            e.Animator?.ResetAlive();
                         }
                     }
                     continue;
@@ -492,6 +505,8 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
 
                 if (e.TelegraphTimer > 0f)
                 {
+                    e.Animator?.SetCombatAlert(true);
+                    e.Animator?.SetMoving(false, 0f);
                     e.TelegraphTimer -= dt;
                     if (e.TelegraphTimer <= 0f)
                     {
@@ -513,6 +528,9 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                     if (toHero.sqrMagnitude > 0.01f)
                         e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), 8f * dt);
 
+                    e.Animator?.SetCombatAlert(true);
+                    bool moved = false;
+                    float moveSpd = 0f;
                     float desiredRange = e.Spec.IsFinalBoss ? 8.8f : 3.4f;
                     if (distToHero > desiredRange)
                     {
@@ -520,7 +538,11 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                         Vector3 next = ePos + toHero.normalized * (spd * dt);
                         float ny = FendaDestrocosWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
                         if (ok && (e.Spec.IsDilemmaWave || Vector3.Distance(next, e.HomePos) <= aggroRadius + 16f))
+                        {
                             e.Root.position = new Vector3(next.x, ny, next.z);
+                            moved = true;
+                            moveSpd = spd;
+                        }
                     }
                     else
                     {
@@ -534,15 +556,23 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                             e.TelegraphDuration = e.Spec.IsFinalBoss ? 1.2f : 0.95f;
                             e.TelegraphRadius = e.Spec.IsFinalBoss ? 7.8f : 5.0f;
                             e.TelegraphTimer = e.TelegraphDuration;
+                            e.Animator?.PlaySkill(e.BossPhase >= 2);
                             e.TelegraphRingGo = EnsureCombatService().SpawnTelegraphRing(e.Root.position, e.TelegraphRadius, new Color(0.58f, 0.24f, 0.96f, 0.45f));
                         }
                         else if (e.AttackCooldown <= 0f)
                         {
                             e.AttackCooldown = e.Spec.IsFinalBoss ? 1.55f : 1.85f;
+                            e.Animator?.PlayAttack();
                             int dmg = Mathf.RoundToInt(e.Attack * (0.85f + (float)_combatRng.NextDouble() * 0.25f));
                             ApplyDamageToHero(dmg, null, DamagePopupKind.Physical);
                         }
                     }
+                    e.Animator?.SetMoving(moved, moveSpd);
+                }
+                else
+                {
+                    e.Animator?.SetCombatAlert(false);
+                    e.Animator?.SetMoving(false, 0f);
                 }
             }
         }
@@ -564,6 +594,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 FloatingDamageNumberSystem.Spawn(popPos + Vector3.up * 0.95f, 0, DamagePopupKind.Status, false, false, skillTag);
 
             if (e.Hp <= 0f) OnEnemyDefeated(e);
+            else e.Animator?.PlayHit();
         }
 
         private void OnEnemyDefeated(FendaEnemyRuntime e)
@@ -574,6 +605,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
 
             Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
+            e.Animator?.PlayDeath();
             if (e.Root != null) e.Root.gameObject.SetActive(false);
 
             float respawn = EnsureCombatService().AwardEnemyDefeatRewards(e, deathPos, _combatRng);

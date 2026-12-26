@@ -1,0 +1,83 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Mat_Class_17_TecelaNeon_Face
+  m_Shader: {fileID: 4800000, guid: 1a0870c8216b4a41aa3d2d63fa9cc204, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _EMISSION
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap:
+    RenderType: Opaque
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: f73e06532d6aa8f5c206313c94ed840e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: 1cfdd35ed0bfdb583937174fc3be3d98, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _EmissionMap:
+        m_Texture: {fileID: 2800000, guid: d541119766816991d01e47bda48c3c55, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _FaceFeatureMask:
+        m_Texture: {fileID: 2800000, guid: 0cab6083ee542844757fa8959766b70b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MetallicGlossMap:
+        m_Texture: {fileID: 2800000, guid: aa8dadaf29e932e94a52540c90531159, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _OcclusionMap:
+        m_Texture: {fileID: 2800000, guid: df674055f399cfdf01352f02b16c8ebc, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SkinDetailNormalMap:
+        m_Texture: {fileID: 2800000, guid: 3b970f81402f6ee766aacbebea699043, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _BumpScale: 0.7
+    - _EyeCatchlightStrength: 0.72
+    - _EyeGlossBoost: 0.96
+    - _HairAnisoStrength: 0.28
+    - _HeadClipY: 1.4
+    - _LipSheenBoost: 0.72
+    - _Metallic: 1.0
+    - _OcclusionStrength: 0.55
+    - _SkinAmbientFloor: 0.24
+    - _SkinDetailScale: 0.25
+    - _SkinDetailTiling: 16
+    - _SkinSubsurfaceWrap: 0.18
+    - _SkinVelvetRim: 0.16
+    - _Smoothness: 1
+    - _UndersuitMetallic: 0.06
+    - _UndersuitSmoothness: 0.14
+    - _UseFaceAAA: 1
+    m_Colors:
+    - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
+    - _CoveredZones: {r: 0, g: 0, b: 0, a: 0}
+    - _DiscardMask: {r: 0, g: 0, b: 0, a: 0}
+    - _EmissionColor: {r: 1.75, g: 1.55, b: 2.15, a: 1.0}
+    - _SkinScatterColor: {r: 0.88, g: 0.48, b: 0.56, a: 1.0}
+    - _UndersuitColor: {r: 0.0627451, g: 0.07058824, b: 0.09411765, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

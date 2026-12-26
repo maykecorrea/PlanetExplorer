@@ -26,6 +26,19 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
         _SkinAmbientFloor ("Skin Minimum Ambient Floor", Range(0.0, 0.5)) = 0.22
         _SkinSubsurfaceWrap ("Skin Warm Subsurface Wrap", Range(0.0, 0.5)) = 0.20
 
+        [Header(AAA Realistic Face Shading)]
+        _FaceFeatureMask ("Face Mask (R=Skin G=Eye B=Lip A=Hair)", 2D) = "red" {}
+        _UseFaceAAA ("Enable AAA Face Shading", Range(0, 1)) = 0.0
+        [Normal] _SkinDetailNormalMap ("Skin Micro-Pore Detail Normal", 2D) = "bump" {}
+        _SkinDetailScale ("Skin Detail Normal Strength", Range(0, 1.5)) = 0.35
+        _SkinDetailTiling ("Skin Detail Tiling", Float) = 16.0
+        _SkinScatterColor ("Hemoglobin SSS Color", Color) = (0.94, 0.32, 0.20, 1.0)
+        _SkinVelvetRim ("Skin Velvet Fresnel Rim", Range(0, 0.4)) = 0.14
+        _EyeGlossBoost ("Eye Corneal Smoothness", Range(0.5, 0.99)) = 0.96
+        _EyeCatchlightStrength ("Eye Twin Catchlight Strength", Range(0, 1.5)) = 0.72
+        _LipSheenBoost ("Lip Satin Smoothness", Range(0.3, 0.9)) = 0.66
+        _HairAnisoStrength ("Hair Anisotropic Sheen", Range(0, 0.8)) = 0.28
+
         [Header(Transporter Beam Dematerialize (runtime via MaterialPropertyBlock))]
         [HideInInspector] _PDBeamParams ("Beam Params (x=dissolve y=edge z=minY w=maxY)", Vector) = (0, 0.08, 0, 2)
         [HideInInspector][HDR] _PDBeamColor ("Beam Edge Color (a=shimmer)", Color) = (0, 0, 0, 0)
@@ -60,6 +73,15 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
             float  _HeadClipY;
             half   _SkinAmbientFloor;
             half   _SkinSubsurfaceWrap;
+            half   _UseFaceAAA;
+            half   _SkinDetailScale;
+            float  _SkinDetailTiling;
+            half4  _SkinScatterColor;
+            half   _SkinVelvetRim;
+            half   _EyeGlossBoost;
+            half   _EyeCatchlightStrength;
+            half   _LipSheenBoost;
+            half   _HairAnisoStrength;
             float4 _PDBeamParams;
             half4  _PDBeamColor;
         CBUFFER_END
@@ -114,11 +136,13 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
-            TEXTURE2D(_BaseMap);          SAMPLER(sampler_BaseMap);
-            TEXTURE2D(_BumpMap);          SAMPLER(sampler_BumpMap);
-            TEXTURE2D(_MetallicGlossMap); SAMPLER(sampler_MetallicGlossMap);
-            TEXTURE2D(_OcclusionMap);     SAMPLER(sampler_OcclusionMap);
-            TEXTURE2D(_EmissionMap);      SAMPLER(sampler_EmissionMap);
+            TEXTURE2D(_BaseMap);             SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_BumpMap);             SAMPLER(sampler_BumpMap);
+            TEXTURE2D(_MetallicGlossMap);    SAMPLER(sampler_MetallicGlossMap);
+            TEXTURE2D(_OcclusionMap);        SAMPLER(sampler_OcclusionMap);
+            TEXTURE2D(_EmissionMap);         SAMPLER(sampler_EmissionMap);
+            TEXTURE2D(_FaceFeatureMask);     SAMPLER(sampler_FaceFeatureMask);
+            TEXTURE2D(_SkinDetailNormalMap); SAMPLER(sampler_SkinDetailNormalMap);
 
             struct Attributes
             {
@@ -197,18 +221,61 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 half  finalOcclusion = lerp(1.0h, aoSample, _OcclusionStrength);
                 half3 finalEmission = lerp(emSample, half3(0.0h, 0.0h, 0.0h), undersuitBlend);
 
+                // Máscaras anatômicas para shader facial AAA (ativas somente quando _UseFaceAAA > 0.5)
+                half useFaceAAA = step(0.5h, _UseFaceAAA);
+                half skinF = 1.0h;
+                half eyeF = 0.0h;
+                half lipF = 0.0h;
+                half hairF = 0.0h;
+                if (useFaceAAA > 0.5h)
+                {
+                    half4 fm = SAMPLE_TEXTURE2D(_FaceFeatureMask, sampler_FaceFeatureMask, IN.uv);
+                    skinF = fm.r;
+                    eyeF = fm.g;
+                    lipF = fm.b;
+                    hairF = fm.a;
+
+                    // Micro-poros tileáveis (RNM blend) restritos à pele facial exposta
+                    half detailWeight = skinF * skinMask * (1.0h - eyeF) * (1.0h - hairF);
+                    if (detailWeight > 0.01h && _SkinDetailScale > 0.001h)
+                    {
+                        half3 detailTS = UnpackNormalScale(
+                            SAMPLE_TEXTURE2D(_SkinDetailNormalMap, sampler_SkinDetailNormalMap, IN.uv * _SkinDetailTiling),
+                            _SkinDetailScale * detailWeight);
+                        half3 rnmT = normalTS + half3(0.0h, 0.0h, 1.0h);
+                        half3 rnmU = detailTS * half3(-1.0h, -1.0h, 1.0h);
+                        normalTS = normalize(rnmT * dot(rnmT, rnmU) / max(rnmT.z, 1e-4h) - rnmU);
+                    }
+
+                    // Córnea lisa para reflexos nítidos e sem wobble
+                    normalTS = normalize(lerp(normalTS, half3(0.0h, 0.0h, 1.0h), eyeF * 0.72h));
+
+                    // Smoothness calibrada por zona anatômica
+                    finalSmoothness = lerp(finalSmoothness, _EyeGlossBoost, eyeF);
+                    finalSmoothness = max(finalSmoothness, _LipSheenBoost * lipF);
+                    finalSmoothness = lerp(finalSmoothness, min(finalSmoothness, 0.24h), hairF);
+
+                    // Evita AO sujando a esclera/íris
+                    finalOcclusion = lerp(finalOcclusion, 1.0h, eyeF * 0.85h);
+                }
+
                 // Atenua micro-relevo de pele sob a malha da segunda pele tática
                 normalTS = normalize(lerp(normalTS, half3(0.0h, 0.0h, 1.0h), undersuitBlend * 0.65h));
 
                 // Guarda anti-tangente degenerada: garante normalWS válida mesmo sem tangentes baked
                 half3 geomN = NormalizeNormalPerPixel(IN.normalWS);
                 half3 normalWS = geomN;
+                half3 bitangentWS = half3(0.0h, 1.0h, 0.0h);
                 half tanLenSq = dot(IN.tangentWS.xyz, IN.tangentWS.xyz);
                 if (tanLenSq > 1e-4h)
                 {
                     half3 tanWS = IN.tangentWS.xyz * rsqrt(tanLenSq);
-                    half3 bitangent = cross(geomN, tanWS) * IN.tangentWS.w;
-                    normalWS = NormalizeNormalPerPixel(TransformTangentToWorld(normalTS, half3x3(tanWS, bitangent, geomN)));
+                    bitangentWS = cross(geomN, tanWS) * IN.tangentWS.w;
+                    normalWS = NormalizeNormalPerPixel(TransformTangentToWorld(normalTS, half3x3(tanWS, bitangentWS, geomN)));
+                }
+                else
+                {
+                    bitangentWS = normalize(cross(geomN, abs(geomN.y) < 0.9h ? half3(0.0h, 1.0h, 0.0h) : half3(1.0h, 0.0h, 0.0h)));
                 }
 
                 half3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
@@ -227,6 +294,55 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 half3 sssScatter = finalAlbedo * half3(1.00h, 0.62h, 0.46h) * mainL.color
                                  * (wrapBand * _SkinSubsurfaceWrap * skinMask * (0.45h + 0.55h * mainL.shadowAttenuation));
 
+                half3 faceExtraEmission = half3(0.0h, 0.0h, 0.0h);
+                if (useFaceAAA > 0.5h)
+                {
+                    half NdotV = saturate(dot(normalWS, viewDirWS));
+                    half3 mainH = normalize(mainL.direction + viewDirWS);
+
+                    // SSS dual-band de hemoglobina atravessando o terminator [-0.35, +0.35]
+                    half hgbBand = exp(-ndlRaw * ndlRaw * 10.5h) * smoothstep(-0.45h, 0.0h, ndlRaw + 0.10h);
+                    half skinFaceW = skinF * skinMask * (1.0h - eyeF) * (1.0h - hairF);
+                    sssScatter = finalAlbedo * lerp(half3(1.00h, 0.68h, 0.52h), _SkinScatterColor.rgb, 0.65h) * mainL.color
+                               * (((wrapBand * 0.65h) + (hgbBand * 0.85h)) * _SkinSubsurfaceWrap * skinFaceW * (0.50h + 0.50h * mainL.shadowAttenuation));
+
+                    // Rim suave aveludado (peach-fuzz Fresnel) na pele facial
+                    half3 velvetTint = lerp(half3(1.0h, 0.92h, 0.86h), _SkinScatterColor.rgb, 0.25h);
+                    faceExtraEmission += finalAlbedo * velvetTint
+                                       * (pow(saturate(1.0h - NdotV), 4.0h) * _SkinVelvetRim * skinFaceW);
+
+                    // Brilho anisotrópico sedoso para cabelo e sobrancelhas
+                    if (hairF > 0.02h && _HairAnisoStrength > 0.001h)
+                    {
+                        half3 hairTan = normalize(bitangentWS + normalWS * 0.12h);
+                        half tDotH = dot(hairTan, mainH);
+                        half sinTH = sqrt(saturate(1.0h - tDotH * tDotH));
+                        half hairSpec = pow(sinTH, 48.0h) * _HairAnisoStrength * hairF * saturate(ndlRaw * 0.65h + 0.35h);
+                        half3 hairTint = lerp(finalAlbedo * 1.45h + half3(0.14h, 0.12h, 0.10h), half3(1.0h, 0.96h, 0.92h), 0.35h);
+                        faceExtraEmission += hairTint * mainL.color * hairSpec;
+                    }
+
+                    // Olhos vivos: catchlights gêmeos de estúdio + cáustica sutil no quadrante inferior da íris
+                    if (eyeF > 0.25h && _EyeCatchlightStrength > 0.001h)
+                    {
+                        half eyeW = smoothstep(0.25h, 0.65h, eyeF) * _EyeCatchlightStrength;
+                        half primaryCatch = pow(saturate(dot(normalWS, mainH)), 320.0h) * 1.35h;
+
+                        half3 camRight = cross(half3(0.0h, 1.0h, 0.0h), viewDirWS);
+                        half crLenSq = dot(camRight, camRight);
+                        camRight = crLenSq > 1e-4h ? camRight * rsqrt(crLenSq) : half3(1.0h, 0.0h, 0.0h);
+                        half3 camUp = normalize(cross(viewDirWS, camRight));
+                        half3 fillDir = normalize(viewDirWS * 0.72h - camRight * 0.42h + camUp * 0.55h);
+                        half3 fillH = normalize(fillDir + viewDirWS);
+                        half secondaryCatch = pow(saturate(dot(normalWS, fillH)), 140.0h) * 0.58h;
+
+                        half irisCaustic = smoothstep(-0.55h, 0.15h, -dot(normalWS, camUp)) * smoothstep(0.0h, 0.72h, NdotV) * 0.16h;
+                        half3 catchCol = half3(1.00h, 0.98h, 0.95h) * (primaryCatch + secondaryCatch)
+                                       + (finalAlbedo * 1.35h + half3(0.04h, 0.03h, 0.02h)) * irisCaustic;
+                        faceExtraEmission += catchCol * eyeW;
+                    }
+                }
+
                 InputData inputData = (InputData)0;
                 inputData.positionWS = IN.positionWS;
                 inputData.normalWS = normalWS;
@@ -243,7 +359,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 surfaceData.specular = half3(0, 0, 0);
                 surfaceData.smoothness = finalSmoothness;
                 surfaceData.occlusion = finalOcclusion;
-                surfaceData.emission = finalEmission + sssScatter + PDBeamEmission(IN.positionWS, normalWS, viewDirWS);
+                surfaceData.emission = finalEmission + sssScatter + faceExtraEmission + PDBeamEmission(IN.positionWS, normalWS, viewDirWS);
                 surfaceData.alpha = 1.0h;
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);

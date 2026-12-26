@@ -9,6 +9,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Mat_Class_17_TecelaNeon
     second: {fileID: 2100000, guid: a6a6e4beed1487f4fabcb63884f8b782, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Class_17_TecelaNeon_Face
+    second: {fileID: 2100000, guid: 3ed5142dfd45271b972b6a73b500095c, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

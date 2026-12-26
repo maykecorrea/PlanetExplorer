@@ -78,6 +78,11 @@ namespace PlanetDiscover.Presentation.Party
         public Func<bool> CanHandleConfirmKey;
         /// <summary>Permite pular com Esc somente quando não há outro painel (IA/Ficha/Loja) para fechar primeiro.</summary>
         public Func<bool> CanHandleCancelKey;
+        /// <summary>
+        /// Resolvedor opcional em tempo de execução para focar elementos reais da Ficha do Personagem
+        /// (passos 3, 4 e 5) quando ela estiver aberta; retorna null para usar o fallback estático.
+        /// </summary>
+        public Func<int, VisualElement> LiveTargetResolver;
 
         private GameObject _docGo;
         private PanelSettings _panelSettings;
@@ -106,6 +111,9 @@ namespace PlanetDiscover.Presentation.Party
         private bool _built;
         private float _anim;
         private int _suppressCancelFrame = -1;
+        private float _nextLiveSyncTime;
+        private Rect _lastAppliedSpotRect;
+        private bool _hadAppliedLiveSpot;
 
         public void SuppressCancelThisFrame() => _suppressCancelFrame = Time.frameCount;
 
@@ -323,9 +331,10 @@ namespace PlanetDiscover.Presentation.Party
                         accent = cyan;
                         return false;
                     }
+                    float top = HudTopLeftLayout.Margin;
                     float w = Mathf.Clamp(HudTopLeftLayout.CurrentCardWidth, 80f, availW);
-                    float h = HudTopLeftLayout.CardHeight + HudTopLeftLayout.StackGap + HudPartyFrame.RowHeight;
-                    target = new Rect(left, HudTopLeftLayout.Margin, w, Mathf.Min(h, safeH - 32f));
+                    float h = (HudTopLeftLayout.PartyTop + HudPartyFrame.RowHeight) - HudTopLeftLayout.Margin;
+                    target = new Rect(left, top, w, Mathf.Min(h, Mathf.Max(80f, safeH - top - 16f)));
                     accent = cyan;
                     return true;
                 }
@@ -340,17 +349,22 @@ namespace PlanetDiscover.Presentation.Party
                         return false;
                     }
                     float w = Mathf.Clamp(HudTopLeftLayout.PartyWidth, 80f, availW);
-                    float top = Mathf.Clamp(HudTopLeftLayout.PartyTop, 20f, safeH - 80f);
-                    float h = Mathf.Min(HudPartyFrame.RowHeight + 8f, safeH - top - 16f);
+                    float top = Mathf.Clamp(HudTopLeftLayout.PartyTop, 20f, Mathf.Max(20f, safeH - 80f));
+                    float h = Mathf.Min(HudPartyFrame.RowHeight, Mathf.Max(40f, safeH - top - 16f));
                     target = new Rect(left, top, w, h);
                     accent = cyan;
                     return true;
                 }
                 case 2:
                 {
-                    float left = 36f;
-                    float availRight = preferredRight - left >= 120f ? preferredRight : hardRight;
-                    float right = Mathf.Min(safeW * 0.66f, availRight);
+                    // Dimensões reais do PartnerAiControlPanel (AiPanelNativeWidth = 1306; altura calculada por FitLayout(2) = 910)
+                    // acoplado à esquerda em PartnerAiControlPanel.DockedLeftX (-262).
+                    const float aiPanelW = 1306f;
+                    const float aiPanelH = 910f;
+                    float dockedCenterX = safeW * 0.5f + PartnerAiControlPanel.DockedLeftX;
+                    float maxRight = Mathf.Min(cardXMin - 24f, safeW - 16f);
+                    float left = Mathf.Clamp(dockedCenterX - aiPanelW * 0.5f, 16f, Mathf.Max(16f, maxRight - 80f));
+                    float right = Mathf.Min(dockedCenterX + aiPanelW * 0.5f, maxRight);
                     if (right - left < 80f)
                     {
                         target = default;
@@ -358,10 +372,11 @@ namespace PlanetDiscover.Presentation.Party
                         return false;
                     }
                     // Mantém >= 82px de margem superior para o ponteiro holográfico de 54px nunca colidir em viewports 640x480
-                    float top = Mathf.Clamp(safeH * 0.14f, 82f, Mathf.Max(82f, safeH * 0.30f));
+                    float idealTop = Mathf.Max(82f, (safeH - aiPanelH) * 0.5f);
+                    float top = Mathf.Clamp(idealTop, 82f, Mathf.Max(82f, safeH * 0.30f));
                     float maxH = Mathf.Max(140f, safeH - top - 32f);
-                    float h = Mathf.Clamp(safeH * 0.68f, 140f, maxH);
-                    target = new Rect(left, top, Mathf.Min(right - left, safeW - left - 24f), h);
+                    float h = Mathf.Clamp(aiPanelH, 140f, maxH);
+                    target = new Rect(left, top, Mathf.Min(right - left, safeW - left - 16f), h);
                     accent = gold;
                     return true;
                 }
@@ -397,10 +412,11 @@ namespace PlanetDiscover.Presentation.Party
                 }
                 case 5:
                 {
-                    float dockW = Mathf.Min(GameplayTutorialLayout.SkillDockWidth, safeW - 48f);
-                    float dockH = Mathf.Min(GameplayTutorialLayout.SkillDockHeight, safeH * 0.30f);
-                    float dockX = Mathf.Clamp((safeW - dockW) * 0.5f, 20f, Mathf.Max(20f, safeW - dockW - 20f));
-                    float dockY = Mathf.Clamp(safeH - GameplayTutorialLayout.SkillDockBottom - dockH, 20f, Mathf.Max(20f, safeH - dockH - 12f));
+                    Rect skillsRow = GameplayTutorialLayout.BottomSkillsRowRect(safeW, safeH);
+                    float dockW = Mathf.Clamp(skillsRow.width, 80f, Mathf.Max(80f, safeW - 40f));
+                    float dockH = Mathf.Clamp(skillsRow.height, 40f, Mathf.Max(40f, safeH - 40f));
+                    float dockX = Mathf.Clamp(skillsRow.x, 20f, Mathf.Max(20f, safeW - dockW - 20f));
+                    float dockY = Mathf.Clamp(skillsRow.y, 20f, Mathf.Max(20f, safeH - dockH - 12f));
                     target = new Rect(dockX, dockY, dockW, dockH);
                     accent = violet;
                     return true;
@@ -1031,14 +1047,56 @@ namespace PlanetDiscover.Presentation.Party
             if (_spotlight == null) return;
             if (hasSpotlight)
             {
+                bool usedLive = false;
+                if (LiveTargetResolver != null)
+                {
+                    VisualElement liveEl = null;
+                    try { liveEl = LiveTargetResolver(CurrentStep); } catch { liveEl = null; }
+                    if (TryGetLiveElementRect(liveEl, out Rect liveRect))
+                    {
+                        Rect clampedLive = TutorialSpotlightCoach.ClampSpotlightRect(liveRect, vw, vh);
+                        Rect expandedLive = TutorialSpotlightCoach.ClampSpotlightRect(
+                            TutorialSpotlightCoach.ExpandRect(clampedLive, SpotlightPadding),
+                            vw,
+                            vh);
+                        var ptr = TutorialSpotlightCoach.ComputePointerPlacement(expandedLive, cardRect, vw, vh);
+                        if (!cardRect.Overlaps(expandedLive)
+                            && !cardRect.Overlaps(clampedLive)
+                            && !ptr.Bounds.Overlaps(cardRect)
+                            && !ptr.Bounds.Overlaps(expandedLive))
+                        {
+                            spotlightRect = clampedLive;
+                            usedLive = true;
+                        }
+                    }
+                }
+                _hadAppliedLiveSpot = usedLive;
+                _lastAppliedSpotRect = spotlightRect;
                 _spotlight.SetAvoidCardRect(cardRect);
                 _spotlight.FocusRect(spotlightRect, padding: SpotlightPadding, accent: spotAccent);
             }
             else
             {
+                _hadAppliedLiveSpot = false;
+                _lastAppliedSpotRect = default;
                 _spotlight.ClearAvoidCardRect();
                 _spotlight.SetBackdropBlurOnly(true);
             }
+        }
+
+        private bool TryGetLiveElementRect(VisualElement el, out Rect rect)
+        {
+            rect = default;
+            if (el == null || el.panel == null || _spotlight == null || _spotlight.panel == null) return false;
+            if (el.resolvedStyle.display == DisplayStyle.None) return false;
+            Rect wb = el.worldBound;
+            if (!IsFinite(wb.x) || !IsFinite(wb.y) || !IsFinite(wb.width) || !IsFinite(wb.height)) return false;
+            if (wb.width < 4f || wb.height < 4f) return false;
+            Vector2 tl = _spotlight.WorldToLocal(new Vector2(wb.xMin, wb.yMin));
+            Vector2 br = _spotlight.WorldToLocal(new Vector2(wb.xMax, wb.yMax));
+            rect = Rect.MinMaxRect(tl.x, tl.y, br.x, br.y);
+            return IsFinite(rect.x) && IsFinite(rect.y) && IsFinite(rect.width) && IsFinite(rect.height)
+                && rect.width >= 4f && rect.height >= 4f;
         }
 
         public void Hide()
@@ -1056,6 +1114,8 @@ namespace PlanetDiscover.Presentation.Party
                 _openCount = Mathf.Max(0, _openCount - 1);
             }
             CurrentStep = -1;
+            _hadAppliedLiveSpot = false;
+            _lastAppliedSpotRect = default;
             _spotlight?.ClearFocus();
             if (_layer != null) _layer.style.display = DisplayStyle.None;
             PartyUiInputGate.Set("ai-tutorial", false);
@@ -1085,6 +1145,23 @@ namespace PlanetDiscover.Presentation.Party
         {
             if (!IsOpen) return;
             ApplyAnim(Time.unscaledDeltaTime);
+
+            // Reavalia alvo vivo da Ficha (passos 3, 4 e 5) quando o jogador abre/fecha a Ficha ou troca de aba.
+            if (LiveTargetResolver != null && CurrentStep >= 3 && CurrentStep <= 5
+                && Time.realtimeSinceStartup >= _nextLiveSyncTime)
+            {
+                _nextLiveSyncTime = Time.realtimeSinceStartup + 0.15f;
+                VisualElement liveEl = null;
+                try { liveEl = LiveTargetResolver(CurrentStep); } catch { liveEl = null; }
+                bool hasLiveNow = TryGetLiveElementRect(liveEl, out Rect liveRect);
+                bool changed = hasLiveNow != _hadAppliedLiveSpot
+                    || (hasLiveNow && (Mathf.Abs(liveRect.x - _lastAppliedSpotRect.x) > 1.5f
+                        || Mathf.Abs(liveRect.y - _lastAppliedSpotRect.y) > 1.5f
+                        || Mathf.Abs(liveRect.width - _lastAppliedSpotRect.width) > 1.5f
+                        || Mathf.Abs(liveRect.height - _lastAppliedSpotRect.height) > 1.5f));
+                if (changed) Relayout();
+            }
+
             if (_anim < 0.15f) return;
 
             bool canConfirm = CanHandleConfirmKey == null || CanHandleConfirmKey();

@@ -1826,7 +1826,18 @@ namespace PlanetDiscover.Presentation
         {
             CloseElevatorModal();
             if (_session == null) return;
-            ShowToast("Teletransporte Quântico: HANGAR DAS NAVES");
+            if (_session.Journey != null && _session.Journey.IsMotherShipExploreQuestActive)
+            {
+                bool en = !PlanetDiscover.Core.LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+                string deckTutorial = PlayerJourneyProgressState.GetMotherShipDeckTutorialText(MotherShipElevatorModalView.HangarDeckIndex, en);
+                ShowToast(string.IsNullOrEmpty(deckTutorial)
+                    ? "Teletransporte Quântico: HANGAR DAS NAVES"
+                    : deckTutorial);
+            }
+            else
+            {
+                ShowToast("Teletransporte Quântico: HANGAR DAS NAVES");
+            }
             if (HangarInteriorRuntimeController.EnterHangar360(_session, "Scene_MotherShip_Base"))
                 return;
 

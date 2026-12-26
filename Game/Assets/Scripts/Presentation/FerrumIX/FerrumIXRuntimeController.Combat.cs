@@ -44,6 +44,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             public Image OverheadFill;
             public Text OverheadLabel;
             public StyledEnemyOverheadBar OverheadStyled;
+            public UniversalMonsterIdleAndCombatAnimator Animator;
 
             string IWorldCombatTarget.SpawnId => Spec.SpawnId;
             string IWorldCombatTarget.SpeciesId => Spec.SpeciesId;
@@ -86,6 +87,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     TelegraphRingGo = null;
                 }
                 if (Root != null) Root.position = HomePos;
+                Animator?.ResetAlive();
             }
         }
 
@@ -147,6 +149,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     e.SkillCooldown = e.Spec.IsFinalBoss ? 5.5f : 7.5f;
                     e.Statuses.Clear();
                     if (e.Root != null) e.Root.position = e.HomePos;
+                    e.Animator?.ResetAlive();
                 }
             }
         }
@@ -200,9 +203,15 @@ namespace PlanetDiscover.Presentation.FerrumIX
             root.transform.SetParent(parent, false);
             root.transform.position = new Vector3(spec.PosX, fy, spec.PosZ);
 
+            string usedModelPath = null;
             GameObject prefab = !string.IsNullOrEmpty(spec.DropInModelPath) ? Resources.Load<GameObject>(spec.DropInModelPath) : null;
+            if (prefab != null) usedModelPath = spec.DropInModelPath;
             if (prefab == null && !string.IsNullOrEmpty(spec.FallbackModelPath))
+            {
                 prefab = Resources.Load<GameObject>(spec.FallbackModelPath);
+                if (prefab != null) usedModelPath = spec.FallbackModelPath;
+            }
+            UniversalMonsterIdleAndCombatAnimator enemyAnim = null;
 
             if (prefab != null)
             {
@@ -219,18 +228,20 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 };
                 loader.SanitizeAndFixMaterials(inst, dummySpec);
                 NormalizeEnemyVisualHeight(inst, spec.VisualHeightMeters);
+                enemyAnim = UniversalMonsterIdleAndCombatAnimator.Attach(inst, usedModelPath, spec.VisualHeightMeters);
             }
             else
             {
                 var mat = loader.GetOrCreateIndustrialMaterial(
                     "EnemyArmor", new Color(0.55f, 0.22f, 0.12f), 0.7f, 0.35f, new Color(0.8f, 0.25f, 0.08f));
-                WorldSculptedPrimitiveUtility.CreateLocalColumn(
+                var fallbackGo = WorldSculptedPrimitiveUtility.CreateLocalColumn(
                     spec.SpawnId + "_SculptFallback",
                     root.transform,
                     new Vector3(0f, spec.VisualHeightMeters * 0.5f, 0f),
                     new Vector3(spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f),
                     mat,
                     addCollider: false);
+                enemyAnim = UniversalMonsterIdleAndCombatAnimator.Attach(fallbackGo, null, spec.VisualHeightMeters);
             }
 
             // Colisor de seleção/clique limpo
@@ -256,7 +267,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 Attack = curveSnap.Atk,
                 Defense = curveSnap.Def,
                 AttackCooldown = 1.4f,
-                SkillCooldown = spec.IsFinalBoss ? 5.5f : 7.5f
+                SkillCooldown = spec.IsFinalBoss ? 5.5f : 7.5f,
+                Animator = enemyAnim
             };
             _enemies.Add(enemy);
         }
@@ -416,6 +428,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                             e.Statuses.Clear();
                             e.Root.position = e.HomePos;
                             e.Root.gameObject.SetActive(true);
+                            e.Animator?.ResetAlive();
                         }
                     }
                     continue;
@@ -468,6 +481,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 // Telegrafia ativa de habilidade inimiga
                 if (e.TelegraphTimer > 0f)
                 {
+                    e.Animator?.SetCombatAlert(true);
+                    e.Animator?.SetMoving(false, 0f);
                     e.TelegraphTimer -= dt;
                     if (e.TelegraphTimer <= 0f)
                     {
@@ -492,13 +507,20 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     bool isRanged = e.Spec.SpeciesId == FerrumIXIds.SmogDroneSpeciesId || e.Spec.SpeciesId == FerrumIXIds.RailTrooperSpeciesId;
                     float desiredRange = isRanged ? 11.5f : (e.Spec.IsFinalBoss ? 3.8f : 3.0f);
 
+                    e.Animator?.SetCombatAlert(true);
+                    bool moved = false;
+                    float moveSpd = 0f;
                     if (distToHero > desiredRange)
                     {
                         float spd = e.Spec.IsFinalBoss ? 4.1f : (e.Spec.IsMiniBoss ? 3.8f : 4.7f);
                         Vector3 next = ePos + toHero.normalized * (spd * dt);
                         float ny = FerrumIXWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
                         if (ok && Vector3.Distance(next, e.HomePos) <= aggroRadius + 16f)
+                        {
                             e.Root.position = new Vector3(next.x, ny, next.z);
+                            moved = true;
+                            moveSpd = spd;
+                        }
                     }
                     else
                     {
@@ -513,10 +535,17 @@ namespace PlanetDiscover.Presentation.FerrumIX
                         else if (e.AttackCooldown <= 0f)
                         {
                             e.AttackCooldown = e.Spec.IsFinalBoss ? 1.65f : 1.85f;
+                            e.Animator?.PlayAttack();
                             int dmg = Mathf.RoundToInt(e.Attack * (0.85f + (float)_combatRng.NextDouble() * 0.25f));
                             ApplyDamageToHero(dmg, null);
                         }
                     }
+                    e.Animator?.SetMoving(moved, moveSpd);
+                }
+                else
+                {
+                    e.Animator?.SetCombatAlert(false);
+                    e.Animator?.SetMoving(false, 0f);
                 }
             }
         }
@@ -550,6 +579,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
 
             e.TelegraphTimer = e.TelegraphDuration;
+            e.Animator?.PlaySkill(e.BossPhase >= 2);
             float radius = e.Spec.IsFinalBoss ? 7.5f : 5.2f;
             e.TelegraphRingGo = EnsureCombatService().SpawnTelegraphRing(
                 e.Root.position, radius, new Color(1.00f, 0.26f, 0.08f, 0.42f));
@@ -574,6 +604,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             if (e.Hp <= 0f)
                 OnEnemyDefeated(e);
+            else
+                e.Animator?.PlayHit();
         }
 
         private void OnEnemyDefeated(FerrumEnemyRuntime e)
@@ -584,6 +616,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
 
             Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
+            e.Animator?.PlayDeath();
             if (e.Root != null) e.Root.gameObject.SetActive(false);
 
             // Recompensas unificadas: ProgressionBalanceCurve + LevelGapRewardPolicy + CrystalDust + spillover FFT único + WorldLootDropManager + EnemyRespawnRules!

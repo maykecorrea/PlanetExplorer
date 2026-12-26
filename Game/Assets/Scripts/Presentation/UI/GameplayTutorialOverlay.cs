@@ -1026,6 +1026,50 @@ namespace PlanetDiscover.Presentation.UI
             if (IsVisible) RefreshVisuals();
         }
 
+        private bool TryResolveLiveStepSpotlight(GameplayTutorialStep step, float w, float h, float rightInset, out Rect liveRect)
+        {
+            liveRect = default;
+            if (_layer == null || _layer.panel == null)
+                return false;
+
+            if (step == GameplayTutorialStep.Camera)
+            {
+                if (HudRightRailStyle.YieldsToSidebar(rightInset))
+                    return false;
+                var camBtn = FindFirstObjectByType<HudCameraModeToggleButton>();
+                if (camBtn != null && camBtn.isActiveAndEnabled
+                    && TutorialSpotlightCoach.TryProjectRectTransformToPanel(camBtn.transform as RectTransform, _layer, out Rect rawCam))
+                {
+                    // Inclui halo/retícula ao redor do disco e a pílula "CAM LIVRE/AUTO" logo abaixo
+                    float xMin = Mathf.Clamp(rawCam.xMin - 6f, 0f, Mathf.Max(0f, w - 8f));
+                    float yMin = Mathf.Clamp(rawCam.yMin - 6f, 0f, Mathf.Max(0f, h - 8f));
+                    float xMax = Mathf.Clamp(rawCam.xMax + 8f, xMin + 8f, w);
+                    float yMax = Mathf.Clamp(rawCam.yMax + 20f, yMin + 8f, h);
+                    liveRect = Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+                    return true;
+                }
+            }
+            else if (step == GameplayTutorialStep.Attack)
+            {
+                var compactHud = CompactSceneVitalsAndClassBarHud.ActiveInstance;
+                var medallionRt = compactHud != null ? compactHud.LeftMedallionHost : null;
+                if (medallionRt != null && medallionRt.gameObject.activeInHierarchy
+                    && TutorialSpotlightCoach.TryProjectRectTransformToPanel(medallionRt, _layer, out Rect rawAuto))
+                {
+                    // Inclui o medalhão da espada + pílula "AUTO ATAQUE" abaixo sem invadir a prateleira de skills
+                    float skillsLeft = GameplayTutorialLayout.BottomSkillsRowRect(w, h).xMin;
+                    float xMin = Mathf.Clamp(rawAuto.xMin - 3f, 0f, Mathf.Max(0f, w - 8f));
+                    float yMin = Mathf.Clamp(rawAuto.yMin - 5f, 0f, Mathf.Max(0f, h - 8f));
+                    float xMax = Mathf.Clamp(Mathf.Min(rawAuto.xMax + 3f, skillsLeft > xMin + 8f ? skillsLeft : w), xMin + 8f, w);
+                    float yMax = Mathf.Clamp(rawAuto.yMax + 15f, yMin + 8f, h);
+                    liveRect = Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private void Relayout()
         {
             if (_layer == null || _card == null || !IsVisible) return;
@@ -1037,6 +1081,10 @@ namespace PlanetDiscover.Presentation.UI
             Rect spotTarget = default;
             Color spotAccent = CosmicTheme.Gold;
             bool hasSpot = wantSpotlight && TryResolveStepSpotlight(Flow.CurrentStep, w, h, rightInset, out spotTarget, out spotAccent);
+            if (hasSpot && TryResolveLiveStepSpotlight(Flow.CurrentStep, w, h, rightInset, out Rect liveSpot))
+            {
+                spotTarget = liveSpot;
+            }
             if (!hasSpot)
             {
                 spotTarget = default;
@@ -1067,9 +1115,46 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
+                // Passos práticos no mundo 3D (Andar, Zoom/Inclinação, Correr, Interagir [F], Salvar) mantêm a cena limpa e sem desfoque
                 _spotlight.ClearAvoidCardRect();
                 _spotlight.ClearFocus();
             }
+        }
+
+        /// <summary>
+        /// Retorna o rótulo descritivo do elemento focado pelo spotlight no passo informado (sem emojis/glifos-ícone).
+        /// </summary>
+        public static string ResolveStepSpotlightLabel(GameplayTutorialStep step)
+        {
+            switch (step)
+            {
+                case GameplayTutorialStep.Camera:    return "CAM LIVRE / AUTO";
+                case GameplayTutorialStep.Attack:    return "AUTO ATAQUE";
+                case GameplayTutorialStep.Skills:    return "BARRA DE HABILIDADES 1-8";
+                case GameplayTutorialStep.Potion:    return "POÇÕES & ATALHOS (R · T · G · V · I)";
+                case GameplayTutorialStep.Inventory: return "HERÓI & INVENTÁRIO [I]";
+                case GameplayTutorialStep.MapMenus:  return "MINIMAPA [M] & CRÔNICAS";
+                default:                             return "";
+            }
+        }
+
+        /// <summary>
+        /// Resolve o retângulo de foco (coordenadas top-down UI Toolkit), a cor de destaque e o rótulo para cada passo.
+        /// </summary>
+        public static bool TryResolveStepSpotlight(
+            GameplayTutorialStep step,
+            float w,
+            float h,
+            float rightInset,
+            out Rect target,
+            out Color accent,
+            out string label)
+        {
+            label = "";
+            bool ok = TryResolveStepSpotlight(step, w, h, rightInset, out target, out accent);
+            if (ok)
+                label = ResolveStepSpotlightLabel(step);
+            return ok;
         }
 
         /// <summary>
@@ -1087,37 +1172,31 @@ namespace PlanetDiscover.Presentation.UI
             switch (step)
             {
                 case GameplayTutorialStep.Move:
-                    // Foco central no herói/chão para incentivar andar (WASD ou Stick)
-                    target = new Rect(w * 0.5f - 140f, h * 0.54f - 95f, 280f, 190f);
-                    accent = CosmicTheme.Cyan;
-                    return true;
-                case GameplayTutorialStep.Camera:
-                    // Área superior central do cenário para rotação da câmera
-                    target = new Rect(w * 0.5f - 160f, h * 0.22f, 320f, 140f);
-                    accent = CosmicTheme.Cyan;
-                    return true;
                 case GameplayTutorialStep.CameraView:
-                    // Cenário à frente do herói: zoom e inclinação da câmera
-                    target = new Rect(w * 0.5f - 200f, h * 0.30f, 400f, 220f);
-                    accent = CosmicTheme.Cyan;
-                    return true;
                 case GameplayTutorialStep.Sprint:
-                    // Herói no centro da tela: correr e esquivar
-                    target = new Rect(w * 0.5f - 140f, h * 0.54f - 95f, 280f, 190f);
+                case GameplayTutorialStep.Interact:
+                case GameplayTutorialStep.Save:
+                case GameplayTutorialStep.Summary:
+                    // Passos de ação livre / prompt 3D / modal central não exibem caixa falsa sobre o cenário
+                    target = default;
+                    return false;
+                case GameplayTutorialStep.Camera:
+                    if (HudRightRailStyle.YieldsToSidebar(rightInset))
+                    {
+                        target = default;
+                        return false;
+                    }
+                    // Botão real CAM LIVRE / AUTO ao lado esquerdo do minimapa
+                    target = GameplayTutorialLayout.CameraModeToggleRect(w, rightInset);
                     accent = CosmicTheme.Cyan;
-                    return true;
-                case GameplayTutorialStep.MapMenus:
-                    // Minimapa + Crônicas de ANU (topo/lateral direita)
-                    target = GameplayTutorialLayout.MinimapAndQuestRailRect(w, rightInset);
-                    accent = CosmicTheme.Gold;
                     return true;
                 case GameplayTutorialStep.Attack:
-                    // Zona central de combate à frente do herói
-                    target = new Rect(w * 0.5f - 145f, h * 0.48f - 95f, 290f, 190f);
+                    // Medalhão real AUTO ATAQUE à esquerda da barra de habilidades
+                    target = GameplayTutorialLayout.AutoAttackMedallionRect(w, h);
                     accent = CosmicTheme.Gold;
                     return true;
                 case GameplayTutorialStep.Skills:
-                    // Dock inferior central unificado: medalhão AUTO ATAQUE + 8 slots de habilidade
+                    // Prateleira real dos 8 slots de habilidade (sem sobrepor o medalhão AUTO ATAQUE)
                     target = GameplayTutorialLayout.BottomSkillsRowRect(w, h);
                     accent = CosmicTheme.Gold;
                     return true;
@@ -1126,24 +1205,21 @@ namespace PlanetDiscover.Presentation.UI
                     target = GameplayTutorialLayout.UnifiedPotionDockRect(w, h);
                     accent = CosmicTheme.Cyan;
                     return true;
-                case GameplayTutorialStep.Interact:
-                    // Zona de interação [F] acima das barras de HP/MP e do losango central
-                    target = GameplayTutorialLayout.InteractPromptZoneRect(w, h);
-                    accent = CosmicTheme.Gold;
-                    return true;
                 case GameplayTutorialStep.Inventory:
-                    // Cartão de identidade do herói (topo esquerdo — atalho de ficha/inventário)
-                    target = new Rect(
-                        GameplayTutorialLayout.IdentityLeft,
-                        GameplayTutorialLayout.IdentityTop,
-                        GameplayTutorialLayout.IdentityWidth,
-                        GameplayTutorialLayout.IdentityHeight);
+                    // Cartão de identidade do herói (largura real atual, não MaxCardWidth=640)
+                    target = GameplayTutorialLayout.HeroIdentityCardRect();
                     accent = CosmicTheme.Cyan;
                     return true;
-                case GameplayTutorialStep.Save:
-                    // Save manual (F5) abre modal central — não deve destacar o minimapa por engano
-                    target = default;
-                    return false;
+                case GameplayTutorialStep.MapMenus:
+                    if (HudRightRailStyle.YieldsToSidebar(rightInset))
+                    {
+                        target = default;
+                        return false;
+                    }
+                    // Minimapa + Crônicas de ANU (topo/lateral direita, limitado dentro da viewport)
+                    target = GameplayTutorialLayout.MinimapAndQuestRailRect(w, h, rightInset);
+                    accent = CosmicTheme.Gold;
+                    return true;
                 default:
                     target = default;
                     return false;

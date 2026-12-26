@@ -337,12 +337,18 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool quad = Archetype == MobRigArchetype.Quadruped;
             float castGlow01 = 0f;
 
-            // 1. Respiração / postura viva (sempre por baixo, atenuada durante morte)
+            // 1. Respiração / postura viva (sempre por baixo, atenuada durante morte e transições de locomoção)
             float aliveW = State == MobAnimState.Death ? Mathf.Clamp01(1f - _stateT / 0.35f) : 1f;
             if (aliveW > 0.001f)
             {
-                float br = Mathf.Sin(_t * (GaitProfile == VaelMoraMobGaitProfile.PredatorGallop ? 2.2f : 1.55f) + _seed);
+                float idleOnly = (1f - _move01) * aliveW;
+                float brFreq = GaitProfile == VaelMoraMobGaitProfile.PredatorGallop ? 2.35f
+                    : (GaitProfile == VaelMoraMobGaitProfile.ColossusBiped ? 1.25f
+                    : (GaitProfile == VaelMoraMobGaitProfile.MortarCrawler ? 1.75f : 1.55f));
+                float br = Mathf.Sin(_t * brFreq + _seed);
+                float brLag = Mathf.Sin(_t * brFreq - 0.65f + _seed);
                 float headScan = Mathf.Sin(_t * 0.55f + _seed);
+
                 Rot("chest", Vector3.right, -2.6f * br * aliveW);
                 Rot("spine", Vector3.right, -1.6f * br * aliveW);
                 Rot("head", Vector3.up, (8f * headScan * (1f - _move01 * 0.65f)) * aliveW);
@@ -352,29 +358,108 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                 if (GaitProfile == VaelMoraMobGaitProfile.MortarCrawler)
                 {
-                    // Base viscosa respira suavemente (sem tocar em backleg!)
-                    Rot("hips", Vector3.right, 2.2f * br * aliveW);
-                    Rot("neck", Vector3.right, -2.5f * br * aliveW);
-                    hipsOffset.y += 0.014f * Height * br * aliveW;
+                    // Saco ácido pulsante: onda de garganta/pescoço e base viscosa (sem tocar em backleg!)
+                    float sacPulse = 0.5f + 0.5f * Mathf.Sin(_t * 2.2f + _seed);
+                    float heave = sacPulse * sacPulse;
+                    Rot("hips", Vector3.right, (2.2f * br + 3.2f * heave) * aliveW);
+                    Rot("spine", Vector3.right, -3.4f * heave * idleOnly);
+                    Rot("chest", Vector3.right, (-4.5f * brLag - 3.0f * heave) * aliveW);
+                    Rot("neck", Vector3.right, (-5.2f * brLag + 4.0f * heave) * aliveW);
+                    Rot("head", Vector3.right, 4.5f * heave * idleOnly);
+                    Rot("frontleg_up.L", Vector3.forward, (3.2f * br) * idleOnly);
+                    Rot("frontleg_up.R", Vector3.forward, (-3.2f * br) * idleOnly);
+                    Rot("frontleg_lo.L", Vector3.right, 3.8f * heave * idleOnly);
+                    Rot("frontleg_lo.R", Vector3.right, 3.8f * heave * idleOnly);
+                    Rot("tail1", Vector3.right, -5.5f * brLag * idleOnly);
+                    Rot("tail2", Vector3.right, 7.5f * br * idleOnly);
+                    hipsOffset.y += (0.014f * br + 0.010f * heave) * Height * aliveW;
                 }
                 else if (GaitProfile == VaelMoraMobGaitProfile.PredatorGallop)
                 {
-                    // Tensão predatória sutil no idle
-                    Rot("tail1", Vector3.right, -4f * br * aliveW);
-                    hipsOffset.y += 0.010f * Height * br * aliveW;
+                    // Tensão predatória baixa: agachamento de emboscada, respiração ofegante e chicote da cauda
+                    float flickGate = Mathf.Max(0f, Mathf.Sin(_t * 0.72f + _seed * 1.7f));
+                    flickGate = flickGate * flickGate * flickGate;
+                    float tailFlick = Mathf.Sin(_t * 9.5f + _seed) * flickGate;
+                    Rot("hips", Vector3.right, 5.5f * idleOnly);
+                    Rot("spine", Vector3.right, (3.5f - 2.2f * br) * idleOnly);
+                    Rot("chest", Vector3.right, -4.5f * br * idleOnly);
+                    Rot("neck", Vector3.right, -6.5f * idleOnly + 2.4f * brLag * aliveW);
+                    Rot("head", Vector3.right, -4.0f * idleOnly + 2.0f * br * aliveW);
+                    Rot("head", Vector3.forward, 4.5f * headScan * idleOnly);
+                    Rot("frontleg_up.L", Vector3.right, -6.5f * idleOnly);
+                    Rot("frontleg_lo.L", Vector3.right, 11f * idleOnly);
+                    Rot("frontleg_up.R", Vector3.right, -6.5f * idleOnly);
+                    Rot("frontleg_lo.R", Vector3.right, 11f * idleOnly);
+                    Rot("backleg_up.L", Vector3.right, -7.5f * idleOnly);
+                    Rot("backleg_lo.L", Vector3.right, 10f * idleOnly);
+                    Rot("backleg_up.R", Vector3.right, -7.5f * idleOnly);
+                    Rot("backleg_lo.R", Vector3.right, 10f * idleOnly);
+                    Rot("tail1", Vector3.right, (-6.5f * br + 12f * tailFlick) * aliveW);
+                    Rot("tail1", Vector3.up, 14f * tailFlick * idleOnly);
+                    Rot("tail2", Vector3.right, (-9f * brLag + 18f * tailFlick) * aliveW);
+                    Rot("tail2", Vector3.up, -18f * tailFlick * idleOnly);
+                    hipsOffset.y += (-0.030f * idleOnly + 0.012f * br * aliveW) * Height;
                 }
                 else if (!quad)
                 {
-                    Rot("upperarm.L", Vector3.forward, 2.4f * br * aliveW);
-                    Rot("upperarm.R", Vector3.forward, -2.4f * br * aliveW);
-                    hipsOffset.y += 0.008f * Height * br * aliveW;
+                    // Bípedes (ColossusBiped / KnuckleGuardian): guarda viva com balanço de braços e contrarrotação do tronco
+                    bool isGuardian = GaitProfile == VaelMoraMobGaitProfile.KnuckleGuardian;
+                    float sway = Mathf.Sin(_t * (isGuardian ? 1.05f : 0.85f) + _seed);
+                    float yawAmp = isGuardian ? 6.5f : 5.0f;
+                    float armAmp = isGuardian ? 5.2f : 3.8f;
+
+                    Rot("hips", Vector3.up, yawAmp * 0.55f * sway * idleOnly);
+                    Rot("spine", Vector3.up, -yawAmp * 0.65f * sway * idleOnly);
+                    Rot("chest", Vector3.up, -yawAmp * 0.85f * sway * idleOnly);
+                    Rot("hips", Vector3.forward, (isGuardian ? 1.8f : 2.4f) * sway * idleOnly);
+                    Rot("chest", Vector3.forward, -(isGuardian ? 1.6f : 2.2f) * sway * idleOnly);
+                    if (isGuardian)
+                    {
+                        Rot("spine", Vector3.right, 4.5f * idleOnly);
+                        Rot("head", Vector3.right, -4.0f * idleOnly);
+                    }
+                    Rot("head", Vector3.up, yawAmp * 0.7f * sway * idleOnly);
+                    Rot("upperarm.L", Vector3.forward, (2.4f * br + armAmp * 0.45f) * aliveW);
+                    Rot("upperarm.R", Vector3.forward, (-2.4f * br - armAmp * 0.45f) * aliveW);
+                    Rot("upperarm.L", Vector3.right, (-armAmp * sway) * idleOnly);
+                    Rot("upperarm.R", Vector3.right, (armAmp * sway) * idleOnly);
+                    Rot("forearm.L", Vector3.right, (-7f - 4.5f * brLag) * idleOnly);
+                    Rot("forearm.R", Vector3.right, (-7f + 4.5f * brLag) * idleOnly);
+                    hipsOffset.x += 0.012f * Height * sway * idleOnly;
+                    hipsOffset.y += (0.010f * br * aliveW) * Height;
                 }
                 else
                 {
-                    float mand = 5.5f * Mathf.Sin(_t * 2.8f + _seed) * aliveW;
+                    // Aracnídeo hexápode: estalo de pedipalpos/mandíbulas + respiração do tórax + transferência sutil de peso com patas plantadas
+                    float chatterGate = Mathf.Max(0f, Mathf.Sin(_t * 0.88f + _seed * 2.1f));
+                    chatterGate = chatterGate * chatterGate * chatterGate * chatterGate;
+                    float mand = (5.5f * Mathf.Sin(_t * 2.8f + _seed) + 9.0f * Mathf.Sin(_t * 14.5f + _seed) * chatterGate) * aliveW;
+                    float shift = Mathf.Sin(_t * 0.92f + _seed);
+                    float breathKnee = 2.6f * br * idleOnly;
+
+                    Rot("spine", Vector3.up, 3.2f * shift * idleOnly);
+                    Rot("chest", Vector3.up, -3.8f * shift * idleOnly);
+                    Rot("chest", Vector3.right, -2.2f * brLag * aliveW);
+                    Rot("head", Vector3.forward, 4.2f * headScan * idleOnly);
                     Rot("mandible.L", Vector3.up, mand);
-                    Rot("mandible.R", Vector3.up, -mand);
-                    hipsOffset.y += 0.008f * Height * br * aliveW;
+                    Rot("mandible.R", Vector3.up, -mand * 0.92f);
+                    Rot("mandible.L", Vector3.right, 3.5f * chatterGate * idleOnly);
+                    Rot("mandible.R", Vector3.right, 3.0f * chatterGate * idleOnly);
+
+                    // Compensa coxa/canela em oposição para manter as pontas plantadas durante a respiração
+                    Rot("frontleg_up.L", Vector3.right, -breathKnee);
+                    Rot("frontleg_lo.L", Vector3.right, breathKnee);
+                    Rot("frontleg_up.R", Vector3.right, -breathKnee);
+                    Rot("frontleg_lo.R", Vector3.right, breathKnee);
+                    Rot("midleg_up.L", Vector3.forward, 2.2f * br * idleOnly);
+                    Rot("midleg_lo.L", Vector3.forward, -2.2f * br * idleOnly);
+                    Rot("midleg_up.R", Vector3.forward, -2.2f * br * idleOnly);
+                    Rot("midleg_lo.R", Vector3.forward, 2.2f * br * idleOnly);
+                    Rot("tail1", Vector3.right, -4.5f * brLag * aliveW);
+                    Rot("tail2", Vector3.right, -6.5f * br * aliveW);
+
+                    hipsOffset.x += 0.011f * Height * shift * idleOnly;
+                    hipsOffset.y += 0.009f * Height * br * aliveW;
                 }
             }
 
@@ -613,8 +698,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                         // Salto Predatório: agacha-se como pantera comprimida pronta para explodir no ar!
                         Rot("spine", Vector3.right, 12f * charge - 10f * burst);
                         Rot("chest", Vector3.right, 10f * charge - 8f * burst);
-                        Rot("neck", Vector3.right, -16f * charge);
-                        Rot("head", Vector3.right, -12f * charge + tremor);
+                        Rot("neck", Vector3.right, -16f * charge + 6f * burst);
+                        Rot("head", Vector3.right, -12f * charge + 8f * burst + tremor);
                         Rot("frontleg_up.L", Vector3.right, -22f * charge - 18f * burst);
                         Rot("frontleg_lo.L", Vector3.right, 38f * charge - 20f * burst);
                         Rot("frontleg_up.R", Vector3.right, -22f * charge - 18f * burst);
@@ -625,6 +710,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                         Rot("backleg_lo.R", Vector3.right, 30f * charge - 24f * burst);
                         Rot("tail1", Vector3.up, Mathf.Sin(t * 16f) * 14f * charge);
                         Rot("tail2", Vector3.up, Mathf.Sin(t * 16f - 0.8f) * 20f * charge);
+                        Rot("tail1", Vector3.right, -10f * charge - 14f * burst);
+                        Rot("tail2", Vector3.right, -14f * charge - 18f * burst);
                         hipsOffset.y -= 0.12f * Height * charge;
                         rootOffset.z -= 0.12f * Height * charge;
                     }
@@ -633,10 +720,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                         // Estilhaços de Cristal: eriça a crista dorsal para trás e chicoteia disparando 5 espinhos!
                         Rot("chest", Vector3.right, -18f * charge + 20f * burst);
                         Rot("spine", Vector3.right, -12f * charge + 14f * burst);
+                        Rot("neck", Vector3.right, -10f * charge + 10f * burst);
                         Rot("head", Vector3.right, -14f * charge + 16f * burst + tremor);
-                        Rot("frontleg_up.L", Vector3.forward, 14f * charge);
-                        Rot("frontleg_up.R", Vector3.forward, -14f * charge);
+                        Rot("frontleg_up.L", Vector3.forward, 14f * charge - 6f * burst);
+                        Rot("frontleg_up.R", Vector3.forward, -14f * charge + 6f * burst);
                         Rot("tail1", Vector3.right, -20f * charge + 14f * burst);
+                        Rot("tail2", Vector3.right, -16f * charge + 22f * burst);
                         hipsOffset.y += 0.05f * Height * charge - 0.04f * Height * burst;
                     }
                     break;
@@ -650,8 +739,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     Rot("head", Vector3.right, (aimPitch * 0.35f) * charge + 10f * burst);
                     Rot("frontleg_up.L", Vector3.forward, 16f * charge);
                     Rot("frontleg_up.R", Vector3.forward, -16f * charge);
-                    Rot("frontleg_up.L", Vector3.right, -14f * charge);
-                    Rot("frontleg_up.R", Vector3.right, -14f * charge);
+                    Rot("frontleg_up.L", Vector3.right, -14f * charge + 8f * burst);
+                    Rot("frontleg_up.R", Vector3.right, -14f * charge + 8f * burst);
+                    Rot("tail1", Vector3.right, 10f * charge - 12f * burst);
+                    Rot("tail2", Vector3.right, 14f * charge - 18f * burst);
                     hipsOffset.y -= 0.06f * Height * charge;
                     rootOffset.z -= 0.08f * Height * charge + 0.12f * Height * burst;
                     break;
@@ -668,6 +759,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         }
                         Rot("chest", Vector3.right, -18f * charge + 30f * burst);
                         Rot("spine", Vector3.right, -10f * charge + 18f * burst);
+                        Rot("neck", Vector3.right, -8f * charge + 10f * burst);
                         Rot("head", Vector3.right, -14f * charge + 14f * burst);
                         Rot("thigh.L", Vector3.right, 14f * burst); Rot("thigh.R", Vector3.right, 14f * burst);
                         Rot("shin.L", Vector3.right, 26f * burst);  Rot("shin.R", Vector3.right, 26f * burst);
@@ -681,6 +773,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                         Rot("upperarm.R", Vector3.forward, -64f * charge - 22f * burst);
                         Rot("upperarm.L", Vector3.right, -35f * charge + tremor);
                         Rot("upperarm.R", Vector3.right, -35f * charge - tremor);
+                        Rot("forearm.L", Vector3.forward, 18f * charge + 10f * burst);
+                        Rot("forearm.R", Vector3.forward, -18f * charge - 10f * burst);
                         Rot("chest", Vector3.right, -22f * charge + 10f * burst);
                         Rot("spine", Vector3.right, -12f * charge + 6f * burst);
                         Rot("head", Vector3.right, -28f * charge + 12f * burst);
@@ -693,6 +787,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         // Corte de Garras Glaciais: torção ampla para o lado direito → varredura horizontal devastadora!
                         float sweep = 42f * charge - 56f * burst;
+                        Rot("hips", Vector3.up, sweep * 0.25f);
                         Rot("spine", Vector3.up, sweep * 0.45f);
                         Rot("chest", Vector3.up, sweep * 0.85f);
                         Rot("head", Vector3.up, -sweep * 0.4f);
@@ -700,6 +795,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         Rot("upperarm.R", Vector3.forward, -42f * charge + 25f * burst);
                         Rot("forearm.R", Vector3.right, -25f * charge - 12f * burst);
                         Rot("upperarm.L", Vector3.right, 24f * charge - 65f * burst);
+                        Rot("forearm.L", Vector3.right, -14f * charge - 18f * burst);
                         hipsOffset.y -= 0.05f * Height * charge + 0.04f * Height * burst;
                         rootOffset.z += 0.18f * Height * burst;
                     }
@@ -714,6 +810,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         Rot("upperarm.L", Vector3.forward, 26f * charge);
                         Rot("upperarm.R", Vector3.forward, -26f * charge);
                         Rot("chest", Vector3.right, -14f * charge + 26f * burst);
+                        Rot("neck", Vector3.right, -8f * charge + 8f * burst);
                         Rot("head", Vector3.right, -20f * charge + 16f * burst);
                         hipsOffset.y += 0.03f * Height * charge - 0.12f * Height * burst;
                     }
@@ -724,10 +821,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                     Rot("head", Vector3.right, -16f * charge + 22f * burst + tremor);
                     Rot("frontleg_up.L", Vector3.right, -40f * charge + 20f * burst);
                     Rot("frontleg_up.R", Vector3.right, -40f * charge + 20f * burst);
-                    Rot("frontleg_lo.L", Vector3.right, 40f * charge);
-                    Rot("frontleg_lo.R", Vector3.right, 40f * charge);
+                    Rot("frontleg_lo.L", Vector3.right, 40f * charge - 14f * burst);
+                    Rot("frontleg_lo.R", Vector3.right, 40f * charge - 14f * burst);
                     Rot("mandible.L", Vector3.up, 30f * charge - 20f * burst + tremor);
                     Rot("mandible.R", Vector3.up, -30f * charge + 20f * burst - tremor);
+                    Rot("tail1", Vector3.right, -16f * charge + 18f * burst);
+                    Rot("tail2", Vector3.right, -20f * charge + 24f * burst);
                     hipsOffset.y -= 0.05f * Height * charge;
                     break;
             }
@@ -780,8 +879,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                     Rot("upperarm" + side, Vector3.right, -120f * prep - 35f * hit + shake);
                     Rot("forearm" + side, Vector3.right, -35f * prep - 10f * hit);
                 }
+                Rot("upperarm.L", Vector3.forward, 8f * prep - 6f * hit);
+                Rot("upperarm.R", Vector3.forward, -8f * prep + 6f * hit);
                 Rot("chest", Vector3.right, -16f * prep + 24f * hit);
                 Rot("spine", Vector3.right, -8f * prep + 14f * hit);
+                Rot("neck", Vector3.right, -6f * prep + 8f * hit);
                 Rot("head", Vector3.right, -10f * prep + 12f * hit);
                 Rot("thigh.L", Vector3.right, 10f * hit); Rot("thigh.R", Vector3.right, 10f * hit);
                 Rot("shin.L", Vector3.right, 20f * hit);  Rot("shin.R", Vector3.right, 20f * hit);
@@ -793,8 +895,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Rot("chest", Vector3.right, -20f * prep + 14f * hit);
                 Rot("neck", Vector3.right, -10f * prep + 12f * hit + shake);
                 Rot("head", Vector3.right, -12f * prep + 16f * hit);
-                Rot("frontleg_up.L", Vector3.forward, 14f * prep);
-                Rot("frontleg_up.R", Vector3.forward, -14f * prep);
+                Rot("frontleg_up.L", Vector3.forward, 14f * prep - 6f * hit);
+                Rot("frontleg_up.R", Vector3.forward, -14f * prep + 6f * hit);
+                Rot("tail1", Vector3.right, 8f * prep - 12f * hit);
+                Rot("tail2", Vector3.right, 12f * prep - 18f * hit);
                 hipsOffset.y -= 0.04f * Height * prep;
                 rootOffset.z -= 0.08f * Height * hit;
             }
@@ -806,16 +910,16 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Rot("head", Vector3.right, -16f * prep + 22f * hit + shake);
                 Rot("frontleg_up.L", Vector3.right, -36f * prep + 18f * hit);
                 Rot("frontleg_up.R", Vector3.right, -36f * prep + 18f * hit);
-                Rot("frontleg_lo.L", Vector3.right, 36f * prep);
-                Rot("frontleg_lo.R", Vector3.right, 36f * prep);
+                Rot("frontleg_lo.L", Vector3.right, 36f * prep - 12f * hit);
+                Rot("frontleg_lo.R", Vector3.right, 36f * prep - 12f * hit);
                 Rot("midleg_up.L", Vector3.forward, 12f * prep - 8f * hit);
                 Rot("midleg_up.R", Vector3.forward, -12f * prep + 8f * hit);
                 Rot("backleg_up.L", Vector3.right, 10f * prep - 14f * hit);
                 Rot("backleg_up.R", Vector3.right, 10f * prep - 14f * hit);
                 Rot("mandible.L", Vector3.up, 28f * prep - 18f * hit + shake);
                 Rot("mandible.R", Vector3.up, -28f * prep + 18f * hit - shake);
-                Rot("tail1", Vector3.right, -14f * prep);
-                Rot("tail2", Vector3.right, -14f * prep);
+                Rot("tail1", Vector3.right, -14f * prep + 16f * hit);
+                Rot("tail2", Vector3.right, -14f * prep + 22f * hit);
                 hipsOffset.y -= 0.05f * Height * prep;
                 rootOffset.z += 0.24f * Height * hit - 0.06f * Height * prep;
             }
@@ -828,36 +932,50 @@ namespace PlanetDiscover.Presentation.VaelMora
             float k1 = Smooth(Mathf.Clamp01(t / 0.45f));
             float k2 = Smooth(Mathf.Clamp01((t - 0.3f) / 0.65f));
             float k3 = Smooth(Mathf.Clamp01((t - 1.15f) / 0.35f));
+            // Pequeno quique/acomodação orgânica ao atingir o chão (zera no fim de DeathSeconds)
+            float settle = Mathf.Sin(Mathf.Clamp01((t - 0.78f) / 0.36f) * Mathf.PI) * (1f - k3 * 0.35f);
 
             if (!quad)
             {
                 Rot("thigh.L", Vector3.right, -45f * k1); Rot("thigh.R", Vector3.right, -40f * k1);
                 Rot("shin.L", Vector3.right, 80f * k1);   Rot("shin.R", Vector3.right, 75f * k1);
-                Rot("spine", Vector3.right, 20f * k1);    Rot("chest", Vector3.right, 15f * k1);
-                Rot("head", Vector3.right, 25f * k2);
-                Rot("upperarm.L", Vector3.forward, 25f * k2); Rot("upperarm.R", Vector3.forward, -25f * k2);
-                rootPitch = 78f * k2;
+                Rot("spine", Vector3.right, 20f * k1 + 4f * settle);
+                Rot("chest", Vector3.right, 15f * k1 + 5f * settle);
+                Rot("head", Vector3.right, 25f * k2 - 6f * settle);
+                Rot("upperarm.L", Vector3.forward, 25f * k2 + 9f * settle);
+                Rot("upperarm.R", Vector3.forward, -25f * k2 - 9f * settle);
+                Rot("forearm.L", Vector3.right, -18f * k2 + 8f * settle);
+                Rot("forearm.R", Vector3.right, -14f * k2 + 6f * settle);
+                rootPitch = 78f * k2 - 3.5f * settle;
                 hipsOffset.y -= 0.25f * Height * k1;
             }
             else if (GaitProfile == VaelMoraMobGaitProfile.MortarCrawler)
             {
-                Rot("frontleg_up.L", Vector3.forward, 42f * k1); Rot("frontleg_up.R", Vector3.forward, -42f * k1);
-                Rot("frontleg_lo.L", Vector3.right, 45f * k1);   Rot("frontleg_lo.R", Vector3.right, 45f * k1);
-                Rot("chest", Vector3.right, 28f * k2);
-                Rot("head", Vector3.right, 32f * k2);
-                rootRoll = 74f * k2;
+                Rot("frontleg_up.L", Vector3.forward, 42f * k1 + 6f * settle);
+                Rot("frontleg_up.R", Vector3.forward, -42f * k1 - 6f * settle);
+                Rot("frontleg_lo.L", Vector3.right, 45f * k1);
+                Rot("frontleg_lo.R", Vector3.right, 45f * k1);
+                Rot("chest", Vector3.right, 28f * k2 + 5f * settle);
+                Rot("neck", Vector3.right, 18f * k2 + 6f * settle);
+                Rot("head", Vector3.right, 32f * k2 - 5f * settle);
+                Rot("tail1", Vector3.up, 20f * k2 + 8f * settle);
+                Rot("tail2", Vector3.up, 28f * k2 - 10f * settle);
+                rootRoll = 74f * k2 - 3.0f * settle;
                 hipsOffset.y -= 0.22f * Height * k1;
             }
             else
             {
                 foreach (var l in UpperLegs) Rot(l, Vector3.right, (l.StartsWith("front") ? -36f : 36f) * k1);
-                foreach (var l in FrontLower) Rot(l, Vector3.right, 64f * k1);
-                foreach (var l in BackLower) Rot(l, Vector3.right, -64f * k1);
-                Rot("midleg_up.L", Vector3.forward, 38f * k1);  Rot("midleg_up.R", Vector3.forward, -38f * k1);
+                foreach (var l in FrontLower) Rot(l, Vector3.right, 64f * k1 + 6f * settle);
+                foreach (var l in BackLower) Rot(l, Vector3.right, -64f * k1 - 6f * settle);
+                Rot("midleg_up.L", Vector3.forward, 38f * k1 + 5f * settle);  Rot("midleg_up.R", Vector3.forward, -38f * k1 - 5f * settle);
                 Rot("midleg_lo.L", Vector3.forward, -65f * k1); Rot("midleg_lo.R", Vector3.forward, 65f * k1);
-                Rot("mandible.L", Vector3.up, -16f * k2);       Rot("mandible.R", Vector3.up, 16f * k2);
-                Rot("head", Vector3.right, 30f * k2);           Rot("tail1", Vector3.up, 25f * k2);
-                rootRoll = 82f * k2;
+                Rot("mandible.L", Vector3.up, -16f * k2 - 8f * settle);
+                Rot("mandible.R", Vector3.up, 16f * k2 + 8f * settle);
+                Rot("head", Vector3.right, 30f * k2 - 5f * settle);
+                Rot("tail1", Vector3.up, 25f * k2 + 8f * settle);
+                Rot("tail2", Vector3.up, 32f * k2 - 10f * settle);
+                rootRoll = 82f * k2 - 3.5f * settle;
                 hipsOffset.y -= 0.2f * Height * k1;
             }
             rootOffset.y -= (quad ? 0.3f : 0.4f) * Height * k3;

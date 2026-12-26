@@ -274,7 +274,7 @@ namespace PlanetDiscover.Core.Story
             if (!MotherShipQuestOpenedShipSelector)
                 return "4/5 · Hangar (Deck 4): clique no Seletor de Naves para trocar sua nave e organizar a Frota de Batalha.";
             if (!MotherShipQuestEquippedShipItem)
-                return "4/5 · Hangar (Deck 4): abra a Forja/Equipamento e equipe seu 1o módulo de nave.";
+                return "4/5 · Hangar (Deck 4): abra o Console Tático/Forja e equipe seu 1o módulo de nave.";
             if (!MotherShipQuestLaunchedFromBridge)
                 return "5/5 · Ponte de Comando (Deck 1): saia da Nave-Mãe pelo Mapa Estelar para iniciar o Ato II Cósmico!";
             if (!CosmicAct02Completed && !Chapter02Completed)
@@ -293,7 +293,7 @@ namespace PlanetDiscover.Core.Story
             if (!MotherShipQuestOpenedShipSelector)
                 return "4/5 · Hangar (Deck 4): open the Ship Selector to switch ships and organize your Battle Fleet.";
             if (!MotherShipQuestEquippedShipItem)
-                return "4/5 · Hangar (Deck 4): open the Forge/Loadout and equip your 1st ship module.";
+                return "4/5 · Hangar (Deck 4): open the Tactical Console/Forge and equip your 1st ship module.";
             if (!MotherShipQuestLaunchedFromBridge)
                 return "5/5 · Command Bridge (Deck 1): leave the Mothership via the Star Map to start Cosmic Act II!";
             if (!CosmicAct02Completed && !Chapter02Completed)
@@ -311,16 +311,16 @@ namespace PlanetDiscover.Core.Story
                         : "Deck 1 - Ponte de Comando: Mapa Estelar e Console para sair da Nave-Mãe e iniciar os Atos Cósmicos.";
                 case 2:
                     return en
-                        ? "Deck 2 - Engine Room: Dwarf (Shop, Forge, Gems), Quantum Core/Warp Drive (Fuel & Upgrades) and Checkpoint."
-                        : "Deck 2 - Sala de Máquinas: Anão (Loja, Forja, Gemas), Núcleo Quântico/Motor de Dobra (Combustível e Upgrades) e Checkpoint.";
+                        ? "Deck 2 - Engine Room: Dwarf (Shop, Forge, Gems, Repair), Quantum Core/Warp Drive (Fuel & Upgrades) and Checkpoint (4 Slots)."
+                        : "Deck 2 - Sala de Máquinas: Anão (Loja, Forja, Gemas, Reparo), Núcleo Quântico/Motor de Dobra (Combustível e Upgrades) e Checkpoint (4 Slots).";
                 case 3:
                     return en
                         ? "Deck 3 - Dormitories: Kitchen (buff meals), Crew Cabins (100% HP/MP) and Captain Cabin (Dream World)."
                         : "Deck 3 - Dormitórios: Cozinha (refeições com buff), Cabines (100% HP/MP) e Quarto do Capitão (Mundo dos Sonhos).";
                 case 4:
                     return en
-                        ? "Deck 4 - Hangar 360: Ship Selector, Ship Forge/Modules, Battle Fleet builder and direct launch bay."
-                        : "Deck 4 - Hangar 360: Seletor de Naves, Forja/Equipamentos da Nave, Frota de Batalha e porta de decolagem.";
+                        ? "Deck 4 - Hangar 360: Ship Pad (Selector/Fleet), Space Forge, Tactical Console (Items/Skills) and Launch Blast Door."
+                        : "Deck 4 - Hangar 360: Plataforma de Naves (Seletor/Frota), Forja Espacial, Console Tático (Itens/Skills) e Comporta de Lançamento.";
                 default:
                     return string.Empty;
             }

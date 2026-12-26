@@ -79,13 +79,13 @@ namespace PlanetDiscover.Core.SquadBattle
                 switch (Step)
                 {
                     case TerraNovaTutorialStep.Step1_BuildBase:
-                        return "Clique em [Montar / Evoluir Base] para ativar seu Centro de Comando e liberar a produção.";
+                        return "Clique em [UP] Base+ para ativar seu Centro de Comando e liberar a produção.";
                     case TerraNovaTutorialStep.Step2_BuildMinersAndGather:
-                        return "Construa 1 Robô Minerador e aguarde a entrega de Minerais e Matéria Orgânica na Base.";
+                        return "Clique em [MINA] Minerador para construir 1 Robô e aguarde a entrega de Minerais e Matéria Orgânica.";
                     case TerraNovaTutorialStep.Step3_TrainSoldiers:
-                        return "Clique em [Treinar Soldado] para recrutar tropas de linha de frente no Quartel.";
+                        return "Clique em [ATQ] Soldado para recrutar tropas de linha de frente no Quartel.";
                     case TerraNovaTutorialStep.Step4_CommandAttack:
-                        return "Clique em [Atacar Base Inimiga] para enviar suas tropas! Seus Heróis mantêm movimento livre (WASD).";
+                        return "Clique em [ATQ] Atacar Base para enviar suas tropas! Seus Heróis mantêm movimento livre (WASD).";
                     default:
                         return "Destrua a Base Inimiga (Cidadela Arconde) para conquistar Terra Nova e liberar renda/hora!";
                 }

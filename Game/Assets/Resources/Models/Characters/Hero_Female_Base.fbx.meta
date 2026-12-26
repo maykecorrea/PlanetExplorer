@@ -9,6 +9,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Mat_Hero_Female_V2
     second: {fileID: 2100000, guid: b99f63cf8c37edf4e9bc4ecf9c9f2c87, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Hero_Female_Base_Face
+    second: {fileID: 2100000, guid: f0e8b8bcbf8417616a3de6bbb1122acd, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

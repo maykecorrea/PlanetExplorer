@@ -47,17 +47,73 @@ namespace PlanetDiscover.Presentation.UI
         public const float QuestTrackerRight = HudRightRailStyle.RightMargin;
         public const float QuestTrackerTop = HudRightRailStyle.QuestRailTop;
 
-        // Retângulos exatos (top-down UI Toolkit) dos blocos reais do Dock Unificado Galáctico
-        public static UnityEngine.Rect BottomSkillsRowRect(float w, float h)
+        // Retângulos exatos (top-down UI Toolkit) dos blocos reais do HUD (1920×1080, matchWidthOrHeight = 0.5)
+        public static UnityEngine.Rect CameraModeToggleRect(float screenWidth, float rightInset)
         {
-            // CompactSceneVitalsAndClassBarHud: prateleira 584×74 + 8 slots (-242..+242) + medalhão AUTO ATAQUE (-334, Ø74)
-            return new UnityEngine.Rect(w * 0.5f - 376f, h - 88f, 668f, 80f);
+            // HudCameraModeToggleButton: Size=58, RightOffset=366, TopOffset=72 + pílula "CAM LIVRE/AUTO" (68×16) abaixo
+            const float padLeft = 6f;
+            const float padTop = 6f;
+            const float boxW = 72f;
+            const float boxH = 84f;
+            float w = Mathf.Min(boxW, Mathf.Max(1f, screenWidth));
+            float x = screenWidth - rightInset - HudRightRailStyle.CameraToggleRightOffset - (HudCameraModeToggleButton.Size + padLeft);
+            float y = HudRightRailStyle.CameraToggleTop - padTop;
+            return new UnityEngine.Rect(Mathf.Clamp(x, 0f, Mathf.Max(0f, screenWidth - w)), Mathf.Max(0f, y), w, boxH);
         }
 
-        public static UnityEngine.Rect UnifiedPotionDockRect(float w, float h)
+        public static UnityEngine.Rect AutoAttackMedallionRect(float screenWidth, float screenHeight)
         {
-            // CompactSceneVitalsAndClassBarHud.UnifiedPotionHost: R/T/G | ◆ | V/F4/I (-222..+222, 54×54, bottom=88, height=60)
-            return new UnityEngine.Rect(w * 0.5f - 256f, h - 148f, 512f, 60f);
+            // CompactSceneVitalsAndClassBarHud.LeftMedallionHost: x=-334, y=SkillBarBottom+42, Ø74 + pílula "AUTO ATAQUE" abaixo
+            const float boxW = 80f;
+            const float boxH = 92f;
+            float w = Mathf.Min(boxW, Mathf.Max(1f, screenWidth));
+            float h = Mathf.Min(boxH, Mathf.Max(1f, screenHeight));
+            float x = screenWidth * 0.5f - 334f - 40f;
+            float y = screenHeight - (InventorySidebarLayout.SkillBarBottom + 42f) - 42f;
+            return new UnityEngine.Rect(
+                Mathf.Clamp(x, 0f, Mathf.Max(0f, screenWidth - w)),
+                Mathf.Clamp(y, 0f, Mathf.Max(0f, screenHeight - h)),
+                w,
+                h);
+        }
+
+        public static UnityEngine.Rect BottomSkillsRowRect(float screenWidth, float screenHeight)
+        {
+            // CompactSceneVitalsAndClassBarHud.DockShelfArt: 584×74 ancorada em bottom=SkillBarBottom (zero sobreposição com AUTO ATAQUE)
+            const float boxW = 588f;
+            const float boxH = 78f;
+            float w = Mathf.Min(boxW, Mathf.Max(1f, screenWidth));
+            float h = Mathf.Min(boxH, Mathf.Max(1f, screenHeight));
+            float x = screenWidth * 0.5f - 294f;
+            float y = screenHeight - (InventorySidebarLayout.SkillBarBottom + 74f) - 4f;
+            return new UnityEngine.Rect(
+                Mathf.Clamp(x, 0f, Mathf.Max(0f, screenWidth - w)),
+                Mathf.Clamp(y, 0f, Mathf.Max(0f, screenHeight - h)),
+                w,
+                h);
+        }
+
+        public static UnityEngine.Rect UnifiedPotionDockRect(float screenWidth, float screenHeight)
+        {
+            // CompactSceneVitalsAndClassBarHud.UnifiedPotionHost: R/T/G | ◆ | V/F4/I (-222..+222 ± 30 -> w=504, h=60, bottom=SkillBarBottom+78)
+            const float boxW = 504f;
+            const float boxH = 60f;
+            float w = Mathf.Min(boxW, Mathf.Max(1f, screenWidth));
+            float h = Mathf.Min(boxH, Mathf.Max(1f, screenHeight));
+            float x = screenWidth * 0.5f - 252f;
+            float y = screenHeight - (InventorySidebarLayout.SkillBarBottom + 78f + 60f);
+            return new UnityEngine.Rect(
+                Mathf.Clamp(x, 0f, Mathf.Max(0f, screenWidth - w)),
+                Mathf.Clamp(y, 0f, Mathf.Max(0f, screenHeight - h)),
+                w,
+                h);
+        }
+
+        public static UnityEngine.Rect HeroIdentityCardRect()
+        {
+            // Usa a largura real ajustada do cartão (padrão ~360px), sem inflar para MaxCardWidth=640px
+            float cardW = Mathf.Clamp(HudTopLeftLayout.CurrentCardWidth, 340f, HudTopLeftLayout.MaxCardWidth);
+            return new UnityEngine.Rect(IdentityLeft, IdentityTop, cardW, IdentityHeight);
         }
 
         public static UnityEngine.Rect InteractPromptZoneRect(float w, float h)
@@ -66,11 +122,18 @@ namespace PlanetDiscover.Presentation.UI
             return new UnityEngine.Rect(w * 0.5f - 190f, h - 294f, 380f, 76f);
         }
 
-        public static UnityEngine.Rect MinimapAndQuestRailRect(float w, float rightInset)
+        public static UnityEngine.Rect MinimapAndQuestRailRect(float screenWidth, float rightInset)
+            => MinimapAndQuestRailRect(screenWidth, ReferenceHeight, rightInset);
+
+        public static UnityEngine.Rect MinimapAndQuestRailRect(float screenWidth, float screenHeight, float rightInset)
         {
-            var mini = HudRightRailStyle.MinimapRect(w, rightInset);
-            float totalH = (HudRightRailStyle.QuestRailTop + HudRightRailStyle.QuestRailMaxHeight) - mini.Top;
-            return new UnityEngine.Rect(mini.Left, mini.Top, mini.Width, totalH);
+            var mini = HudRightRailStyle.MinimapRect(screenWidth, rightInset);
+            var quest = HudRightRailStyle.QuestTrackerRailRect(screenWidth, screenHeight, rightInset, expanded: true);
+            float left = Mathf.Clamp(mini.Left, 0f, Mathf.Max(0f, screenWidth - 8f));
+            float width = Mathf.Clamp(mini.Width, 8f, Mathf.Max(8f, screenWidth - left));
+            float top = Mathf.Clamp(mini.Top, 0f, Mathf.Max(0f, screenHeight - 8f));
+            float bottom = Mathf.Clamp(quest.Bottom, top + 8f, screenHeight);
+            return new UnityEngine.Rect(left, top, width, bottom - top);
         }
 
         public struct Rect

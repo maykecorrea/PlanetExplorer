@@ -9,6 +9,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Mat_Avatar_M02
     second: {fileID: 2100000, guid: 4bc0e2579dfa442abf38a5165bef4722, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_Avatar_M02_Face
+    second: {fileID: 2100000, guid: 9e0a3dd0f5b3d0f0e286dce26e9e1f2b, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

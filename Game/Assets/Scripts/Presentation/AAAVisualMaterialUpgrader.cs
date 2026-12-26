@@ -323,20 +323,20 @@ namespace PlanetDiscover.Presentation
                 smr.receiveShadows = true;
                 smr.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
 
-                if (smr.sharedMaterial != null && smr.sharedMaterial.shader != null &&
-                    string.Equals(smr.sharedMaterial.shader.name, "PlanetDiscover/Characters/ModularBodyPBR", StringComparison.Ordinal))
-                    continue;
-
                 var existing = smr.sharedMaterials;
                 if (existing == null || existing.Length <= 1)
                 {
-                    smr.sharedMaterial = charMat;
+                    var m0 = (existing != null && existing.Length == 1) ? existing[0] : smr.sharedMaterial;
+                    if (!ShouldPreserveCharacterMaterialSlot(m0))
+                        smr.sharedMaterial = charMat;
                 }
                 else
                 {
                     var mats = new Material[existing.Length];
                     for (int m = 0; m < existing.Length; m++)
-                        mats[m] = charMat;
+                    {
+                        mats[m] = ShouldPreserveCharacterMaterialSlot(existing[m]) ? existing[m] : charMat;
+                    }
                     smr.sharedMaterials = mats;
                 }
             }
@@ -344,6 +344,18 @@ namespace PlanetDiscover.Presentation
                 root,
                 !string.IsNullOrEmpty(modelHint) ? modelHint : charKey);
             return true;
+        }
+
+        private static bool ShouldPreserveCharacterMaterialSlot(Material mat)
+        {
+            if (mat == null) return false;
+            if (mat.shader != null &&
+                string.Equals(mat.shader.name, "PlanetDiscover/Characters/ModularBodyPBR", StringComparison.Ordinal))
+                return true;
+            if (!string.IsNullOrEmpty(mat.name) &&
+                mat.name.EndsWith("_Face", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return false;
         }
 
         /// <summary>

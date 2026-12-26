@@ -1652,12 +1652,92 @@ namespace PlanetDiscover.Presentation.UI
             rt = null;
         }
 
+        /// <summary>
+        /// Projeta um <see cref="RectTransform"/> uGUI (ex.: <c>HudCameraModeToggleButton</c> ou medalhão de Auto-Ataque)
+        /// para coordenadas locais top-down dentro de um <see cref="VisualElement"/> UI Toolkit.
+        /// Retorna <c>false</c> se inativo, NaN, área mínima (&lt; 4px) ou completamente fora da tela.
+        /// </summary>
+        public static bool TryProjectRectTransformToPanel(RectTransform rt, VisualElement panelSpace, out Rect localRect)
+        {
+            localRect = default;
+            if (rt == null || !rt.gameObject.activeInHierarchy || panelSpace == null)
+                return false;
+
+            float sw = Screen.width;
+            float sh = Screen.height;
+            if (!IsFinite(sw) || !IsFinite(sh) || sw < 4f || sh < 4f)
+                return false;
+
+            Canvas canvas = rt.GetComponentInParent<Canvas>();
+            Camera cam = (canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay)
+                ? null
+                : canvas.worldCamera;
+
+            var corners = new Vector3[4];
+            rt.GetWorldCorners(corners);
+
+            float minX = float.PositiveInfinity;
+            float minY = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity;
+            float maxY = float.NegativeInfinity;
+
+            bool hasPanel = panelSpace.panel != null;
+            float fallbackW = panelSpace.layout.width;
+            float fallbackH = panelSpace.layout.height;
+            if (!IsFinite(fallbackW) || fallbackW < 4f) fallbackW = panelSpace.resolvedStyle.width;
+            if (!IsFinite(fallbackH) || fallbackH < 4f) fallbackH = panelSpace.resolvedStyle.height;
+            if (!IsFinite(fallbackW) || fallbackW < 4f) fallbackW = panelSpace.worldBound.width;
+            if (!IsFinite(fallbackH) || fallbackH < 4f) fallbackH = panelSpace.worldBound.height;
+            if (!IsFinite(fallbackW) || fallbackW < 4f) fallbackW = sw;
+            if (!IsFinite(fallbackH) || fallbackH < 4f) fallbackH = sh;
+
+            for (int i = 0; i < 4; i++)
+            {
+                Vector2 sp = RectTransformUtility.WorldToScreenPoint(cam, corners[i]);
+                if (!IsFinite(sp.x) || !IsFinite(sp.y))
+                    return false;
+
+                Vector2 localPt;
+                if (hasPanel)
+                {
+                    Vector2 panelPt = RuntimePanelUtils.ScreenToPanel(panelSpace.panel, new Vector2(sp.x, sh - sp.y));
+                    localPt = panelSpace.WorldToLocal(panelPt);
+                }
+                else
+                {
+                    localPt = new Vector2((sp.x / sw) * fallbackW, ((sh - sp.y) / sh) * fallbackH);
+                }
+
+                if (!IsFinite(localPt.x) || !IsFinite(localPt.y))
+                    return false;
+
+                if (localPt.x < minX) minX = localPt.x;
+                if (localPt.y < minY) minY = localPt.y;
+                if (localPt.x > maxX) maxX = localPt.x;
+                if (localPt.y > maxY) maxY = localPt.y;
+            }
+
+            float w = maxX - minX;
+            float h = maxY - minY;
+            if (!IsFinite(w) || !IsFinite(h) || w < 4f || h < 4f)
+                return false;
+
+            float spaceW = (IsFinite(panelSpace.layout.width) && panelSpace.layout.width >= 4f) ? panelSpace.layout.width : fallbackW;
+            float spaceH = (IsFinite(panelSpace.layout.height) && panelSpace.layout.height >= 4f) ? panelSpace.layout.height : fallbackH;
+            if (maxX <= 0f || maxY <= 0f || minX >= spaceW || minY >= spaceH)
+                return false;
+
+            localRect = Rect.MinMaxRect(minX, minY, maxX, maxY);
+            return true;
+        }
+
         private bool TryResolveTargetRect(float vw, float vh, out Rect rect)
         {
             if (_hasExplicitRect)
             {
                 rect = _explicitTargetRect;
-                return rect.width > 4f && rect.height > 4f;
+                return IsFinite(rect.x) && IsFinite(rect.y) && IsFinite(rect.width) && IsFinite(rect.height)
+                       && rect.width >= 4f && rect.height >= 4f;
             }
 
             if (_targetElement == null || _targetElement.panel == null)
@@ -1666,8 +1746,18 @@ namespace PlanetDiscover.Presentation.UI
                 return false;
             }
 
+            var rs = _targetElement.resolvedStyle;
+            if (rs.display == DisplayStyle.None
+                || rs.visibility == Visibility.Hidden
+                || rs.opacity <= 0.01f)
+            {
+                rect = default;
+                return false;
+            }
+
             Rect wb = _targetElement.worldBound;
-            if (float.IsNaN(wb.width) || float.IsNaN(wb.height) || wb.width < 4f || wb.height < 4f)
+            if (!IsFinite(wb.x) || !IsFinite(wb.y) || !IsFinite(wb.width) || !IsFinite(wb.height)
+                || wb.width < 4f || wb.height < 4f)
             {
                 rect = default;
                 return false;
@@ -1675,8 +1765,14 @@ namespace PlanetDiscover.Presentation.UI
 
             Vector2 tl = this.WorldToLocal(new Vector2(wb.xMin, wb.yMin));
             Vector2 br = this.WorldToLocal(new Vector2(wb.xMax, wb.yMax));
+            if (!IsFinite(tl.x) || !IsFinite(tl.y) || !IsFinite(br.x) || !IsFinite(br.y))
+            {
+                rect = default;
+                return false;
+            }
+
             rect = Rect.MinMaxRect(tl.x, tl.y, br.x, br.y);
-            return rect.width > 4f && rect.height > 4f;
+            return rect.width >= 4f && rect.height >= 4f;
         }
 
         public static Rect ExpandRect(Rect r, float pad)
@@ -1843,13 +1939,17 @@ namespace PlanetDiscover.Presentation.UI
         /// </summary>
         public static Rect ComputeBestCardPosition(Rect hole, float cardW, float cardH, float vw, float vh, float gap = 24f, float margin = 18f)
         {
-            cardW = Mathf.Min(cardW, Mathf.Max(220f, vw - margin * 2f));
-            cardH = Mathf.Min(cardH, Mathf.Max(130f, vh - margin * 2f));
+            float safeVw = Mathf.Max(margin * 2f + 220f, vw);
+            float safeVh = Mathf.Max(margin * 2f + 130f, vh);
+            cardW = Mathf.Min(cardW, Mathf.Max(220f, safeVw - margin * 2f));
+            cardH = Mathf.Min(cardH, Mathf.Max(130f, safeVh - margin * 2f));
 
-            float spaceRight = vw - hole.xMax - margin - gap;
+            float spaceRight = safeVw - hole.xMax - margin - gap;
             float spaceLeft = hole.xMin - margin - gap;
-            float spaceBottom = vh - hole.yMax - margin - gap;
+            float spaceBottom = safeVh - hole.yMax - margin - gap;
             float spaceTop = hole.yMin - margin - gap;
+
+            bool isWideTarget = hole.width > safeVw * 0.55f;
 
             // Escolhe o quadrante oposto mais espaçoso para estética equilibrada (sem sobrepor o alvo)
             bool rightFits = spaceRight >= cardW;
@@ -1858,35 +1958,82 @@ namespace PlanetDiscover.Presentation.UI
             bool topFits = spaceTop >= cardH;
 
             float x, y;
-            if (rightFits && (!leftFits || spaceRight >= spaceLeft))
+            if (!isWideTarget && rightFits && (!leftFits || spaceRight >= spaceLeft))
             {
                 x = hole.xMax + gap;
-                y = Mathf.Clamp(hole.center.y - cardH * 0.5f, margin, vh - margin - cardH);
+                y = Mathf.Clamp(hole.center.y - cardH * 0.5f, margin, safeVh - margin - cardH);
             }
-            else if (leftFits)
+            else if (!isWideTarget && leftFits)
             {
                 x = hole.xMin - gap - cardW;
-                y = Mathf.Clamp(hole.center.y - cardH * 0.5f, margin, vh - margin - cardH);
+                y = Mathf.Clamp(hole.center.y - cardH * 0.5f, margin, safeVh - margin - cardH);
             }
             else if (bottomFits && (!topFits || spaceBottom >= spaceTop))
             {
-                x = Mathf.Clamp(hole.center.x - cardW * 0.5f, margin, vw - margin - cardW);
+                x = Mathf.Clamp(hole.center.x - cardW * 0.5f, margin, safeVw - margin - cardW);
                 y = hole.yMax + gap;
             }
             else if (topFits)
             {
-                x = Mathf.Clamp(hole.center.x - cardW * 0.5f, margin, vw - margin - cardW);
+                x = Mathf.Clamp(hole.center.x - cardW * 0.5f, margin, safeVw - margin - cardW);
                 y = hole.yMin - gap - cardH;
+            }
+            else if (rightFits && (!leftFits || spaceRight >= spaceLeft))
+            {
+                x = hole.xMax + gap;
+                y = Mathf.Clamp(hole.center.y - cardH * 0.5f, margin, safeVh - margin - cardH);
+            }
+            else if (leftFits)
+            {
+                x = hole.xMin - gap - cardW;
+                y = Mathf.Clamp(hole.center.y - cardH * 0.5f, margin, safeVh - margin - cardH);
             }
             else
             {
-                if (spaceRight >= spaceLeft)
-                    x = Mathf.Clamp(hole.xMax + gap, margin, vw - margin - cardW);
+                // Alvo amplo (>55% largura, ex.: skill_tree_scroll) ou viewport compacta:
+                // escolhe a faixa externa de maior folga e reduz largura/altura para evitar sobreposição e clipping.
+                float maxVertSpace = Mathf.Max(spaceTop, spaceBottom);
+                float maxHorizSpace = Mathf.Max(spaceLeft, spaceRight);
+
+                if (isWideTarget || maxVertSpace >= maxHorizSpace)
+                {
+                    if (maxVertSpace >= 96f)
+                    {
+                        cardH = Mathf.Min(cardH, maxVertSpace);
+                        cardW = Mathf.Min(Mathf.Max(cardW, 560f), safeVw - margin * 2f);
+                        x = Mathf.Clamp(hole.center.x - cardW * 0.5f, margin, safeVw - margin - cardW);
+                        y = spaceTop >= spaceBottom
+                            ? Mathf.Clamp(hole.yMin - gap - cardH, margin, safeVh - margin - cardH)
+                            : Mathf.Clamp(hole.yMax + gap, margin, safeVh - margin - cardH);
+                    }
+                    else
+                    {
+                        // Último recurso quando nenhuma faixa externa comporta altura legível:
+                        // ancora na borda vertical com maior folga sem sair da viewport.
+                        x = Mathf.Clamp(hole.center.x - cardW * 0.5f, margin, safeVw - margin - cardW);
+                        y = spaceTop >= spaceBottom ? margin : safeVh - margin - cardH;
+                    }
+                }
                 else
-                    x = Mathf.Clamp(hole.xMin - gap - cardW, margin, vw - margin - cardW);
-                y = Mathf.Clamp(hole.yMin > vh * 0.5f ? margin : vh - margin - cardH, margin, vh - margin - cardH);
+                {
+                    if (maxHorizSpace >= 220f)
+                    {
+                        cardW = Mathf.Min(cardW, maxHorizSpace);
+                        x = spaceRight >= spaceLeft
+                            ? Mathf.Clamp(hole.xMax + gap, margin, safeVw - margin - cardW)
+                            : Mathf.Clamp(hole.xMin - gap - cardW, margin, safeVw - margin - cardW);
+                        y = Mathf.Clamp(hole.center.y - cardH * 0.5f, margin, safeVh - margin - cardH);
+                    }
+                    else
+                    {
+                        x = spaceRight >= spaceLeft ? safeVw - margin - cardW : margin;
+                        y = Mathf.Clamp(hole.yMin > safeVh * 0.5f ? margin : safeVh - margin - cardH, margin, safeVh - margin - cardH);
+                    }
+                }
             }
 
+            x = Mathf.Clamp(x, margin, Mathf.Max(margin, safeVw - margin - cardW));
+            y = Mathf.Clamp(y, margin, Mathf.Max(margin, safeVh - margin - cardH));
             return new Rect(x, y, cardW, cardH);
         }
 
@@ -1901,6 +2048,7 @@ namespace PlanetDiscover.Presentation.UI
             _calloutCard.style.left = cardRect.x;
             _calloutCard.style.top = cardRect.y;
             _calloutCard.style.width = cardRect.width;
+            _calloutCard.style.maxHeight = cardRect.height < cardH - 1f ? new StyleLength(cardRect.height) : new StyleLength(StyleKeyword.None);
             SetAvoidCardRect(cardRect);
         }
 

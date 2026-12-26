@@ -439,6 +439,21 @@ namespace PlanetDiscover.Presentation.Monsters
                 }
             }
 
+            var authoredIdle = Resources.Load<AnimationClip>(
+                MonsterAnimationController.AuthoredIdleResourceFolder + "Idle_Authored_" + JackpotGoblinRules.AssetId);
+            if (authoredIdle != null && authoredIdle.legacy)
+            {
+                if (_legacyAnim["Idle_Authored"] == null)
+                    _legacyAnim.AddClip(authoredIdle, "Idle_Authored");
+                var stAuth = _legacyAnim["Idle_Authored"];
+                if (stAuth != null)
+                {
+                    stAuth.wrapMode = WrapMode.Loop;
+                    stAuth.layer = 0;
+                }
+                _idleClip = "Idle_Authored";
+            }
+
             _hasAuthoredAnim = !string.IsNullOrEmpty(_idleClip) || !string.IsNullOrEmpty(_runClip);
         }
 

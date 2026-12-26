@@ -125,10 +125,43 @@ namespace PlanetDiscover.Core.Monsters
                 }
             }
 
+            if (string.Equals(n, "idl", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(n, "idle_loop", StringComparison.OrdinalIgnoreCase)
+                || n.EndsWith("_idle_loop", StringComparison.OrdinalIgnoreCase))
+            {
+                clip = CustomMonsterClip.Idle;
+                return true;
+            }
+
             if (string.Equals(n, "run", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(n, "fly", StringComparison.OrdinalIgnoreCase))
+                || string.Equals(n, "fly", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(n, "wal", StringComparison.OrdinalIgnoreCase))
             {
                 clip = CustomMonsterClip.Walk;
+                return true;
+            }
+
+            if (string.Equals(n, "att", StringComparison.OrdinalIgnoreCase))
+            {
+                clip = CustomMonsterClip.Attack;
+                return true;
+            }
+
+            if (string.Equals(n, "ski", StringComparison.OrdinalIgnoreCase))
+            {
+                clip = CustomMonsterClip.Skill;
+                return true;
+            }
+
+            if (string.Equals(n, "skill_2", StringComparison.OrdinalIgnoreCase))
+            {
+                clip = CustomMonsterClip.Skill2;
+                return true;
+            }
+
+            if (string.Equals(n, "dea", StringComparison.OrdinalIgnoreCase))
+            {
+                clip = CustomMonsterClip.Death;
                 return true;
             }
 
@@ -289,7 +322,7 @@ namespace PlanetDiscover.Core.Monsters
                 else
                 {
                     float breath = (float)Math.Sin(time * 2.8f * alertMul);
-                    pose.OffsetY = Math.Max(0f, breath) * 0.035f;
+                    pose.OffsetY = 0f;
                     pose.ScalePulse = breath * 0.025f * alertMul;
                 }
                 return pose;
@@ -298,7 +331,7 @@ namespace PlanetDiscover.Core.Monsters
             if (arch == "plant")
             {
                 float s = (float)Math.Sin(time * (2.2f + 2.5f * move01));
-                pose.OffsetY = Math.Abs(s) * 0.09f * move01;
+                pose.OffsetY = move01 < 0.05f ? 0f : Math.Abs(s) * 0.09f * move01;
                 pose.PitchDeg = move01 * 12f + (float)Math.Sin(time * 3.6f) * 4.5f * alertMul;
                 pose.RollDeg = s * (5.0f + 5.5f * move01);
                 pose.YawDeg = (float)Math.Cos(time * 1.8f) * 5.0f;
@@ -308,7 +341,7 @@ namespace PlanetDiscover.Core.Monsters
             if (arch == "scorpion")
             {
                 float scuttle = (float)Math.Sin(time * (2.4f + 8.5f * move01));
-                pose.OffsetY = Math.Abs(scuttle) * 0.05f * move01;
+                pose.OffsetY = move01 < 0.05f ? 0f : Math.Abs(scuttle) * 0.05f * move01;
                 pose.PitchDeg = (alert ? 4f : 0f) + move01 * 6f;
                 pose.RollDeg = scuttle * (1.8f + 5.5f * move01);
                 pose.YawDeg = (float)Math.Sin(time * 1.9f) * (alert ? 4.5f : 2.5f);
@@ -318,18 +351,18 @@ namespace PlanetDiscover.Core.Monsters
             if (arch == "hydra3")
             {
                 float step = (float)Math.Sin(time * (1.6f + 3.6f * move01));
-                pose.OffsetY = Math.Abs(step) * 0.14f * move01 + (float)Math.Sin(time * 2.1f) * 0.04f;
+                pose.OffsetY = move01 < 0.05f ? 0f : (Math.Abs(step) * 0.14f * move01 + (float)Math.Sin(time * 2.1f) * 0.04f);
                 pose.PitchDeg = (alert ? -3f : 0f) + move01 * 6f + (float)Math.Sin(time * 1.9f) * 3.0f;
                 pose.RollDeg = step * (2.0f + 4.5f * move01);
                 pose.YawDeg = (float)Math.Sin(time * 1.25f) * 4.5f;
                 return pose;
             }
 
-            // golem / juggernaut / cavaleiro / biped
+            // golem / juggernaut / cavaleiro / biped / naga
             bool heavy = arch == "golem" || arch == "gorilla";
             float freq = heavy ? (1.8f + 2.8f * move01) : (2.2f + 4.8f * move01);
             float w = (float)Math.Sin(time * freq);
-            pose.OffsetY = Math.Abs(w) * (heavy ? 0.11f : 0.07f) * move01 + (float)Math.Sin(time * 2.0f) * 0.025f;
+            pose.OffsetY = move01 < 0.05f ? 0f : (Math.Abs(w) * (heavy ? 0.11f : 0.07f) * move01 + (float)Math.Sin(time * 2.0f) * 0.025f);
             pose.PitchDeg = move01 * (heavy ? 9f : 11f) + (alert ? 3.5f : 0f);
             pose.RollDeg = w * (heavy ? 4.5f : 3.2f) * (0.35f + 0.65f * move01);
             pose.ScalePulse = (float)Math.Sin(time * 2.2f) * 0.015f * alertMul;

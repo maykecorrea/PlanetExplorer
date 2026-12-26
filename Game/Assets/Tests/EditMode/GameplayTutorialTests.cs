@@ -614,5 +614,134 @@ namespace PlanetDiscover.Tests.EditMode
                 GameCursorTheme.ResetUiPointerForTests();
             }
         }
+
+        [Test]
+        public void TryResolveStepSpotlight_WorldPracticeAndSaveSteps_ReturnFalse()
+        {
+            var unboxedSteps = new[]
+            {
+                GameplayTutorialStep.Move,
+                GameplayTutorialStep.CameraView,
+                GameplayTutorialStep.Sprint,
+                GameplayTutorialStep.Interact,
+                GameplayTutorialStep.Save,
+                GameplayTutorialStep.Summary
+            };
+
+            foreach (var step in unboxedSteps)
+            {
+                Assert.IsFalse(
+                    GameplayTutorialOverlay.TryResolveStepSpotlight(step, 1920f, 1080f, 0f, out Rect rect, out _, out string label),
+                    $"Passo {step} não deve exibir spotlight artificial sobre o cenário.");
+                Assert.AreEqual(0f, rect.width, 0.001f);
+                Assert.AreEqual(0f, rect.height, 0.001f);
+                Assert.AreEqual("", label);
+            }
+        }
+
+        [Test]
+        public void TryResolveStepSpotlight_Camera_TargetsTopRightBesideMinimap_AndYieldsToSidebar()
+        {
+            Assert.IsTrue(
+                GameplayTutorialOverlay.TryResolveStepSpotlight(GameplayTutorialStep.Camera, 1920f, 1080f, 0f, out Rect camRect, out _, out string label));
+            Assert.Greater(camRect.center.x, 1400f, "Camera spotlight deve apontar para o botão no topo-direito ao lado do minimapa.");
+            Assert.Less(camRect.center.y, 200f, "Camera spotlight deve apontar para o topo-direito.");
+            Assert.AreEqual("CAM LIVRE / AUTO", label);
+
+            float sidebarInset = InventorySidebarLayout.Compute(1920f, 1080f).RightInset;
+            Assert.IsTrue(HudRightRailStyle.YieldsToSidebar(sidebarInset));
+            Assert.IsFalse(
+                GameplayTutorialOverlay.TryResolveStepSpotlight(GameplayTutorialStep.Camera, 1920f, 1080f, sidebarInset, out _, out _),
+                "Camera spotlight deve se ocultar quando a sidebar do inventário está aberta.");
+            Assert.IsFalse(
+                GameplayTutorialOverlay.TryResolveStepSpotlight(GameplayTutorialStep.MapMenus, 1920f, 1080f, sidebarInset, out _, out _),
+                "MapMenus spotlight deve se ocultar quando a sidebar do inventário está aberta.");
+        }
+
+        [Test]
+        public void TryResolveStepSpotlight_Attack_TargetsAutoAttackMedallion_WithoutOverlappingSkills()
+        {
+            Assert.IsTrue(
+                GameplayTutorialOverlay.TryResolveStepSpotlight(GameplayTutorialStep.Attack, 1920f, 1080f, 0f, out Rect atkRect, out _, out string atkLabel));
+            Assert.IsTrue(
+                GameplayTutorialOverlay.TryResolveStepSpotlight(GameplayTutorialStep.Skills, 1920f, 1080f, 0f, out Rect skillsRect, out _, out string skillsLabel));
+            Assert.IsTrue(
+                GameplayTutorialOverlay.TryResolveStepSpotlight(GameplayTutorialStep.Potion, 1920f, 1080f, 0f, out Rect potionRect, out _, out _));
+
+            Assert.Less(atkRect.center.x, 700f, "Attack spotlight deve apontar para o medalhão AUTO ATAQUE à esquerda das skills.");
+            Assert.Greater(atkRect.center.y, 900f, "Attack spotlight deve ficar na borda inferior.");
+            Assert.AreEqual("AUTO ATAQUE", atkLabel);
+            Assert.AreEqual("BARRA DE HABILIDADES 1-8", skillsLabel);
+            Assert.IsFalse(atkRect.Overlaps(skillsRect), $"Attack {atkRect} não pode sobrepor Skills {skillsRect}.");
+            Assert.IsFalse(potionRect.Overlaps(skillsRect), $"Potion {potionRect} não pode sobrepor Skills {skillsRect}.");
+            Assert.Greater(potionRect.center.x, 720f);
+            Assert.Less(potionRect.center.x, 1200f);
+        }
+
+        [Test]
+        public void TryResolveStepSpotlight_Inventory_UsesCurrentCardWidth_NotMaxCardWidth()
+        {
+            Assert.IsTrue(
+                GameplayTutorialOverlay.TryResolveStepSpotlight(GameplayTutorialStep.Inventory, 1920f, 1080f, 0f, out Rect invRect, out _, out string label));
+            Assert.AreEqual("HERÓI & INVENTÁRIO [I]", label);
+            Assert.LessOrEqual(invRect.width, 420f, "Inventory spotlight deve usar CurrentCardWidth real (~360px), não MaxCardWidth (640px).");
+            Assert.AreNotEqual(HudTopLeftLayout.MaxCardWidth, invRect.width);
+            Assert.AreEqual(
+                Mathf.Clamp(HudTopLeftLayout.CurrentCardWidth, 340f, HudTopLeftLayout.MaxCardWidth),
+                invRect.width,
+                0.01f);
+        }
+
+        [Test]
+        public void TryResolveStepSpotlight_AllActiveSteps_ZeroCardAndPointerOverlaps_AcrossResolutions()
+        {
+            var resolutions = new[] { (1920f, 1080f), (1280f, 720f), (2560f, 1080f), (1680f, 1050f) };
+            foreach (var res in resolutions)
+            {
+                float vw = res.Item1;
+                float vh = res.Item2;
+                foreach (GameplayTutorialStep step in System.Enum.GetValues(typeof(GameplayTutorialStep)))
+                {
+                    if (!GameplayTutorialOverlay.TryResolveStepSpotlight(step, vw, vh, 0f, out Rect spot, out _))
+                        continue;
+
+                    Assert.GreaterOrEqual(spot.xMin, 0f, $"{step} xMin fora @ {vw}x{vh}");
+                    Assert.GreaterOrEqual(spot.yMin, 0f, $"{step} yMin fora @ {vw}x{vh}");
+                    Assert.LessOrEqual(spot.xMax, vw + 0.01f, $"{step} xMax fora @ {vw}x{vh}");
+                    Assert.LessOrEqual(spot.yMax, vh + 0.01f, $"{step} yMax fora @ {vw}x{vh}");
+
+                    var card = GameplayTutorialLayout.ComputeCardAvoidingSpotlight(vw, vh, 0f, false, spot, true);
+                    Assert.IsFalse(
+                        GameplayTutorialLayout.OverlapsAnyReserved(card, vw, vh, 0f),
+                        $"Card sobrepôs HUD em {step} @ {vw}x{vh}");
+
+                    Rect cardTopDown = GameplayTutorialLayout.ToTopDownRect(card, vh);
+                    Rect hole = TutorialSpotlightCoach.ClampSpotlightRect(TutorialSpotlightCoach.ExpandRect(spot, 8f), vw, vh);
+                    var ptr = TutorialSpotlightCoach.ComputePointerPlacement(hole, cardTopDown, vw, vh);
+                    if (ptr.IsValid)
+                    {
+                        Assert.IsFalse(
+                            ptr.Bounds.Overlaps(cardTopDown),
+                            $"Ponteiro sobrepôs card em {step} @ {vw}x{vh}");
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void ComputeBestCardPosition_WideTarget_StaysInViewportWithoutOverlapping()
+        {
+            const float vw = 1920f;
+            const float vh = 1080f;
+            // Simula painel amplo (>55% largura) como skill_tree_scroll
+            Rect wideHole = new Rect(120f, 180f, 1680f, 660f);
+            Rect card = TutorialSpotlightCoach.ComputeBestCardPosition(wideHole, 396f, 240f, vw, vh);
+
+            Assert.IsFalse(card.Overlaps(wideHole), $"Card {card} sobrepôs alvo amplo {wideHole}.");
+            Assert.GreaterOrEqual(card.xMin, 17.5f);
+            Assert.GreaterOrEqual(card.yMin, 17.5f);
+            Assert.LessOrEqual(card.xMax, vw - 17.5f);
+            Assert.LessOrEqual(card.yMax, vh - 17.5f);
+        }
     }
 }

@@ -58,6 +58,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _targetEl;
         private bool _hasRect;
         private Rect _lastRect;
+        private IVisualElementScheduledItem _scheduledSync;
 
         public bool IsOpen { get; private set; }
         public int CurrentStep => _step;
@@ -88,6 +89,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!IsOpen) return;
             IsOpen = false;
+            _scheduledSync?.Pause();
+            _scheduledSync = null;
             _hasRect = false;
             _targetEl = null;
             CancelGuard = false;
@@ -190,7 +193,9 @@ namespace PlanetDiscover.Presentation.UI
             _nextResolve = 0f;
 
             // Sem alvo (parabéns, tipos de ponto, fim): cartão centralizado com backdrop blur completo.
-            // Com alvo: o coach aplica blur + recorte nítido e acopla o cartão no quadrante oposto.
+            // Com alvo: limpa o blur/posição percentual anterior antes de acoplar no quadrante oposto.
+            _scheduledSync?.Pause();
+            _scheduledSync = null;
             if (s.TargetKind == LevelUpTutorialTargetKind.None)
             {
                 _coach.SetBackdropBlurOnly(true);
@@ -200,7 +205,18 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
+                _coach.ClearFocus();
                 _card.style.translate = new Translate(0, 0);
+                _card.style.left = StyleKeyword.Auto;
+                _card.style.top = StyleKeyword.Auto;
+                SyncSpotlight(s);
+                int expectedStep = _step;
+                var expectedData = s;
+                _scheduledSync = _layer.schedule.Execute(() =>
+                {
+                    if (IsOpen && _step == expectedStep)
+                        SyncSpotlight(expectedData);
+                }).StartingIn(16);
             }
             _layer.BringToFront();
             TutorialAaaTheme.PlayCardEntranceAnimation(_card);
@@ -327,6 +343,14 @@ namespace PlanetDiscover.Presentation.UI
 
         private static VisualElement FindTabButton(VisualElement root, LevelUpTutorialTab tab)
         {
+            string tabName = tab == LevelUpTutorialTab.SkillTree
+                ? "char_tab_skilltree"
+                : (tab == LevelUpTutorialTab.Attributes ? "char_tab_attributes" : null);
+            if (!string.IsNullOrEmpty(tabName))
+            {
+                var named = root.Q<VisualElement>(tabName);
+                if (IsVisibleElement(named)) return named;
+            }
             int idx = TabButtonIndex(tab);
             if (idx < 0) return null;
             var bar = root.Q<VisualElement>(LevelUpPointsTutorialContent.ElTabsBar);

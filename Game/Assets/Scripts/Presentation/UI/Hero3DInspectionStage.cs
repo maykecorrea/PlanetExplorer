@@ -78,8 +78,9 @@ namespace PlanetDiscover.Presentation.UI
         // ficar perto de 1.0–1.6 de irradiância na pele; acima disso tons de pele "estouram" para branco/cinza.
         private const float BaseKeyIntensity = 2.0f;
         private const float BaseRimIntensity = 0.78f;
-        private const float BaseFillIntensity = 0.30f;
-        private const float BaseFaceBeautyIntensity = 0.55f;
+        private const float BaseFillIntensity = 0.40f;
+        private const float BaseFaceBeautyIntensity = 0.64f;
+        private const float ZoomedFaceBeautyIntensity = 0.78f;
         private const float BasePedestalBounceIntensity = 0.18f;
         // Cor da Key quente-neutra calibrada (≈50%): mantém intensidade nominal ≥ 2.0 e brilho efetivo ≈ 1.0 sem estourar metais/pele.
         private static readonly Color BaseKeyColor = new Color(0.50f, 0.48f, 0.44f);
@@ -402,7 +403,7 @@ namespace PlanetDiscover.Presentation.UI
             var fl = fillLightGo.AddComponent<Light>();
             fl.type = LightType.Directional;
             fl.intensity = BaseFillIntensity;
-            fl.color = new Color(0.76f, 0.85f, 1.00f);
+            fl.color = new Color(0.94f, 0.91f, 0.93f);
             fl.shadows = LightShadows.None;
             fl.enabled = false;
             _fillLight = fl;
@@ -410,12 +411,12 @@ namespace PlanetDiscover.Presentation.UI
             // Beauty Dish frontal de retrato suave: ilumina rosto/olhos sem estourar specular no peitoral
             var faceLightGo = new GameObject("StageFaceBeautyLight");
             faceLightGo.transform.SetParent(_stageRoot.transform, false);
-            faceLightGo.transform.localPosition = new Vector3(0.42f, 1.68f, 2.10f);
+            faceLightGo.transform.localPosition = new Vector3(0.26f, 1.70f, 1.68f);
             var fbl = faceLightGo.AddComponent<Light>();
             fbl.type = LightType.Point;
             fbl.range = 8.0f;
             fbl.intensity = BaseFaceBeautyIntensity;
-            fbl.color = new Color(1.00f, 0.94f, 0.88f);
+            fbl.color = new Color(1.00f, 0.95f, 0.90f);
             fbl.shadows = LightShadows.None;
             fbl.enabled = false;
             _faceBeautyLight = fbl;
@@ -1450,6 +1451,12 @@ namespace PlanetDiscover.Presentation.UI
             }
             _stageCam.nearClipPlane = 0.05f;
             _stageCam.farClipPlane = dist + 8f;
+            if (_faceBeautyLight != null)
+            {
+                float zoomFaceT = Mathf.Clamp01((0.65f - _zoomFactor) / (0.65f - MinZoomFactor));
+                float smoothFaceT = zoomFaceT * zoomFaceT * (3f - 2f * zoomFaceT);
+                _faceBeautyLight.intensity = Mathf.Lerp(BaseFaceBeautyIntensity, ZoomedFaceBeautyIntensity, smoothFaceT);
+            }
         }
 
         /// <summary>

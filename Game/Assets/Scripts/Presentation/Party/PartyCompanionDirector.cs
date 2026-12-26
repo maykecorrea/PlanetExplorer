@@ -9,6 +9,7 @@ using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.Party
 {
@@ -239,6 +240,7 @@ namespace PlanetDiscover.Presentation.Party
             TutorialOverlay.Build(transform);
             TutorialOverlay.NextClicked += OnTutorialNext;
             TutorialOverlay.SkipClicked += OnTutorialSkip;
+            TutorialOverlay.LiveTargetResolver = ResolveLiveTutorialTarget;
             TutorialOverlay.CanHandleConfirmKey = () => !IsOtherMenuOrModalOpenForTutorial();
             TutorialOverlay.CanHandleCancelKey = () =>
                 (AiPanel == null || (!AiPanel.IsOpen && AiPanel.ClosedOnFrame != Time.frameCount))
@@ -646,7 +648,62 @@ namespace PlanetDiscover.Presentation.Party
             // o fluxo pode ter começado em outro passo (atalho "Ver Controle da IA")
             while (Tutorial.IsActive && Tutorial.Step < step) Tutorial.Next(Progress);
             if (!Tutorial.IsActive) { TutorialOverlay.Hide(); return; }
+            // Passo 2 destaca o Controle da IA: garante que o painel esteja aberto mesmo se o passo foi acionado diretamente.
+            if (Tutorial.Step == 2 && (AiPanel == null || !AiPanel.IsOpen) && IsValeriusInParty)
+                OpenAiPanel();
             TutorialOverlay.ShowStep(Tutorial.Step);
+        }
+
+        private VisualElement ResolveLiveTutorialTarget(int step)
+        {
+            var gui = GameplayUiRuntime.Instance;
+            if (gui == null && Scene != null)
+                gui = Scene.GetComponent<GameplayUiRuntime>();
+            var modal = gui != null ? gui.CharacterModal : null;
+            if (modal == null || !modal.IsOpen) return null;
+            var root = gui.Theme != null ? gui.Theme.Root : null;
+            if (root == null) return null;
+
+            switch (step)
+            {
+                case 3:
+                {
+                    var bar = root.Q<VisualElement>("party_roster_switcher_bar");
+                    if (IsLiveTutorialElementVisible(bar) && !OverlapsTutorialCard(bar)) return bar;
+                    var equipTab = root.Q<VisualElement>("char_tab_equipment");
+                    return IsLiveTutorialElementVisible(equipTab) ? equipTab : null;
+                }
+                case 4:
+                {
+                    var autoBtn = root.Q<VisualElement>("btn_open_auto_levelup_modal");
+                    return IsLiveTutorialElementVisible(autoBtn) ? autoBtn : null;
+                }
+                case 5:
+                {
+                    if (modal.ActiveTab != CharacterModalTab.SkillTree) return null;
+                    var treeScroll = root.Q<VisualElement>("skill_tree_scroll");
+                    return IsLiveTutorialElementVisible(treeScroll) ? treeScroll : null;
+                }
+                default:
+                    return null;
+            }
+        }
+
+        private bool OverlapsTutorialCard(VisualElement el)
+        {
+            var card = TutorialOverlay != null ? TutorialOverlay.CardElement : null;
+            if (el == null || card == null || card.panel == null) return false;
+            Rect cardBounds = card.worldBound;
+            if (float.IsNaN(cardBounds.width) || cardBounds.width < 4f || cardBounds.height < 4f) return false;
+            return el.worldBound.Overlaps(cardBounds);
+        }
+
+        private static bool IsLiveTutorialElementVisible(VisualElement el)
+        {
+            if (el == null || el.panel == null) return false;
+            if (el.resolvedStyle.display == DisplayStyle.None) return false;
+            Rect wb = el.worldBound;
+            return !float.IsNaN(wb.width) && !float.IsNaN(wb.height) && wb.width >= 4f && wb.height >= 4f;
         }
 
         private void OnTutorialNext()

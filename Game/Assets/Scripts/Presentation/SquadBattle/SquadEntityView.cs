@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.SquadBattle;
+using PlanetDiscover.Presentation.Combat;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation.SquadBattle
@@ -24,6 +25,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private GameObject _teamGlow;
         private GameObject _buildVisual;
         private HeroAnimationController _anim;
+        private UniversalMonsterIdleAndCombatAnimator _monsterAnim;
         private Renderer[] _renderers;
         private bool _visible = true;
         private bool _selected;
@@ -142,13 +144,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 else
                 {
                     var prefab = !string.IsNullOrEmpty(def.ModelPath) ? Resources.Load<GameObject>(def.ModelPath) : null;
+                    string usedModelPath = def.ModelPath;
                     var dedicated = Resources.Load<GameObject>("Models/SquadBattle/Units/" + def.Id);
-                    if (dedicated != null) prefab = dedicated;
+                    if (dedicated != null)
+                    {
+                        prefab = dedicated;
+                        usedModelPath = "Models/SquadBattle/Units/" + def.Id;
+                    }
                     if (prefab == null && e.IsHero && e.Hero != null)
                     {
                         var genDef = SquadConquestCatalog.GetArchonGeneral(e.Hero.HeroId);
                         if (genDef != null && !string.IsNullOrEmpty(genDef.FallbackModelPath))
+                        {
                             prefab = Resources.Load<GameObject>(genDef.FallbackModelPath);
+                            usedModelPath = genDef.FallbackModelPath;
+                        }
                     }
                     if (prefab != null)
                     {
@@ -167,6 +177,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         else
                         {
                             SquadVisualKit.FitToHeight(m.transform, def.ModelHeight);
+                            if (!def.IsFlying && catalogShip == null)
+                                _monsterAnim = UniversalMonsterIdleAndCombatAnimator.Attach(m, usedModelPath, def.ModelHeight);
                         }
                     }
                     else
@@ -247,6 +259,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void TriggerAttack(SquadEntity e)
         {
             _attackKick = 1f;
+            if (_monsterAnim != null) _monsterAnim.PlayAttack();
             if (_anim == null) return;
             HeroMotionState st;
             if (e.Unit != null && e.Unit.Role == SquadUnitRole.Caster) st = HeroMotionState.MagicCast1;
@@ -258,6 +271,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void TriggerCast(string skillId, Vector3 at)
         {
             _attackKick = 1f;
+            if (_monsterAnim != null) _monsterAnim.PlaySkill(false);
             if (_anim == null) return;
             if (skillId == "heal") { _anim.TriggerActionAnimation(HeroMotionState.MagicHeal, 0.9f); return; }
             _anim.PlaySkillChoreography(skillId, at, 1.1f);
@@ -270,6 +284,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SetSelected(false);
             if (_teamGlow != null) _teamGlow.SetActive(false);
             if (_anim != null) _anim.TriggerDeath();
+            if (_monsterAnim != null) _monsterAnim.PlayDeath();
         }
 
         /// <summary>Retorna false quando o cadáver terminou de afundar e pode ser destruído.</summary>
@@ -282,7 +297,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 transform.position += Vector3.down * dt * 2f;
                 return _dyingTimer < 1.6f;
             }
-            if (_anim == null)
+            if (_anim == null && (_monsterAnim == null || !_monsterAnim.HasActiveAnimator))
             {
                 if (_model != null) _model.localRotation = Quaternion.Slerp(_model.localRotation, Quaternion.Euler(80f, 0f, 0f), dt * 4f);
             }
@@ -310,9 +325,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (e.AttackAnimTimer <= 0f || speed > 0.5f)
                         _anim.SetExplorationLocomotion(Mathf.Clamp01(speed / Mathf.Max(0.1f, max)), false, 0f, dt, speed);
                 }
+                else if (_monsterAnim != null && _monsterAnim.HasActiveAnimator)
+                {
+                    _monsterAnim.SetMoving(speed > 0.25f, speed);
+                    _monsterAnim.SetCombatAlert(e.AttackAnimTimer > 0f);
+                }
                 else if (_model != null)
                 {
-                    if (FlightAltitude > 0.1f)
+                    if (_monsterAnim != null)
+                    {
+                        _monsterAnim.SetMoving(speed > 0.25f, speed);
+                        _monsterAnim.SetCombatAlert(e.AttackAnimTimer > 0f);
+                    }
+                    else if (FlightAltitude > 0.1f)
                     {
                         // Naves Aéreas: voo orbital elevado com bobbing suave e banking ao manobrar!
                         _bobPhase += dt * 2.4f;

@@ -41,6 +41,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             public readonly List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>();
             public RectTransform OverheadRoot;
             public StyledEnemyOverheadBar OverheadStyled;
+            public UniversalMonsterIdleAndCombatAnimator Animator;
 
             string IWorldCombatTarget.SpawnId => Spec.SpawnId;
             string IWorldCombatTarget.SpeciesId => Spec.SpeciesId;
@@ -76,6 +77,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 Statuses.Clear();
                 if (TelegraphRingGo != null) { Destroy(TelegraphRingGo); TelegraphRingGo = null; }
                 if (Root != null) Root.position = HomePos;
+                Animator?.ResetAlive();
             }
         }
 
@@ -134,6 +136,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     e.SkillCooldown = 5.4f;
                     e.Statuses.Clear();
                     if (e.Root != null) e.Root.position = e.HomePos;
+                    e.Animator?.ResetAlive();
                 }
             }
         }
@@ -189,9 +192,15 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             root.transform.SetParent(parent, false);
             root.transform.position = new Vector3(spec.PosX, fy, spec.PosZ);
 
+            string usedModelPath = null;
             GameObject prefab = !string.IsNullOrEmpty(spec.DropInModelPath) ? Resources.Load<GameObject>(spec.DropInModelPath) : null;
+            if (prefab != null) usedModelPath = spec.DropInModelPath;
             if (prefab == null && !string.IsNullOrEmpty(spec.FallbackModelPath))
+            {
                 prefab = Resources.Load<GameObject>(spec.FallbackModelPath);
+                if (prefab != null) usedModelPath = spec.FallbackModelPath;
+            }
+            UniversalMonsterIdleAndCombatAnimator enemyAnim = null;
 
             if (prefab != null)
             {
@@ -208,15 +217,17 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 };
                 loader.SanitizeAndFixMaterials(inst, dummySpec);
                 NormalizeEnemyVisualHeight(inst, spec.VisualHeightMeters);
+                enemyAnim = UniversalMonsterIdleAndCombatAnimator.Attach(inst, usedModelPath, spec.VisualHeightMeters);
             }
             else
             {
                 var mat = loader.GetOrCreateMaterial("EnemyHull", new Color(0.28f, 0.34f, 0.44f), 0.5f, 0.5f, new Color(0.22f, 0.72f, 1.00f));
-                WorldSculptedPrimitiveUtility.CreateLocalColumn(
+                var fallbackGo = WorldSculptedPrimitiveUtility.CreateLocalColumn(
                     spec.SpawnId + "_Fallback", root.transform,
                     new Vector3(0f, spec.VisualHeightMeters * 0.5f, 0f),
                     new Vector3(spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f),
                     mat, addCollider: false);
+                enemyAnim = UniversalMonsterIdleAndCombatAnimator.Attach(fallbackGo, null, spec.VisualHeightMeters);
             }
 
             var cap = root.AddComponent<CapsuleCollider>();
@@ -243,7 +254,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 Defense = curveSnap.Def,
                 Enraged = enraged,
                 AttackCooldown = 1.4f,
-                SkillCooldown = spec.IsFinalBoss ? 5.0f : 7.4f
+                SkillCooldown = spec.IsFinalBoss ? 5.0f : 7.4f,
+                Animator = enemyAnim
             };
             _enemies.Add(enemy);
         }
@@ -400,6 +412,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                             e.Statuses.Clear();
                             e.Root.position = e.HomePos;
                             e.Root.gameObject.SetActive(true);
+                            e.Animator?.ResetAlive();
                         }
                     }
                     continue;
@@ -428,6 +441,8 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
                 if (e.TelegraphTimer > 0f)
                 {
+                    e.Animator?.SetCombatAlert(true);
+                    e.Animator?.SetMoving(false, 0f);
                     e.TelegraphTimer -= dt;
                     if (e.TelegraphTimer <= 0f)
                     {
@@ -448,6 +463,9 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                     if (toHero.sqrMagnitude > 0.01f)
                         e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), 8f * dt);
 
+                    e.Animator?.SetCombatAlert(true);
+                    bool moved = false;
+                    float moveSpd = 0f;
                     float range = e.Spec.IsFinalBoss ? 8.5f : 3.4f;
                     if (dist > range)
                     {
@@ -455,7 +473,11 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                         Vector3 next = ePos + toHero.normalized * (spd * dt);
                         float ny = MarDeNevoaWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
                         if (ok && Vector3.Distance(next, e.HomePos) <= aggro + 18f)
+                        {
                             e.Root.position = new Vector3(next.x, ny, next.z);
+                            moved = true;
+                            moveSpd = spd;
+                        }
                     }
                     else
                     {
@@ -470,16 +492,24 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                             e.TelegraphDuration = e.Spec.IsFinalBoss ? 1.15f : 0.90f;
                             e.TelegraphRadius = e.Spec.IsFinalBoss ? 8.2f : 5.0f;
                             e.TelegraphTimer = e.TelegraphDuration;
+                            e.Animator?.PlaySkill(e.BossPhase >= 2);
                             e.TelegraphRingGo = EnsureCombatService().SpawnTelegraphRing(
                                 e.Root.position, e.TelegraphRadius, new Color(0.26f, 0.84f, 1.00f, 0.48f));
                         }
                         else if (e.AttackCooldown <= 0f)
                         {
                             e.AttackCooldown = e.Spec.IsFinalBoss ? 1.45f : 1.75f;
+                            e.Animator?.PlayAttack();
                             int dmg = Mathf.RoundToInt(e.Attack * (0.85f + (float)_combatRng.NextDouble() * 0.25f));
                             ApplyDamageToHero(dmg, null, DamagePopupKind.Lightning);
                         }
                     }
+                    e.Animator?.SetMoving(moved, moveSpd);
+                }
+                else
+                {
+                    e.Animator?.SetCombatAlert(false);
+                    e.Animator?.SetMoving(false, 0f);
                 }
             }
         }
@@ -494,6 +524,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             if (!string.IsNullOrEmpty(skillTag))
                 FloatingDamageNumberSystem.Spawn(popPos + Vector3.up * 0.95f, 0, DamagePopupKind.Status, false, false, skillTag);
             if (e.Hp <= 0f) OnEnemyDefeated(e);
+            else e.Animator?.PlayHit();
         }
 
         private void OnEnemyDefeated(MarDeNevoaEnemyRuntime e)
@@ -504,6 +535,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
 
             Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
+            e.Animator?.PlayDeath();
             if (e.Root != null) e.Root.gameObject.SetActive(false);
 
             e.RespawnTimer = EnsureCombatService().AwardEnemyDefeatRewards(e, deathPos, _combatRng);

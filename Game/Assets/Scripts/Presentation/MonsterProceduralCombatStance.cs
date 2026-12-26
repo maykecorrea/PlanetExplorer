@@ -21,6 +21,8 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Monstro atento/engajado (mesma condição do CombatAlert do caranguejo/lobo).</summary>
         public bool Alert { get; set; }
+        /// <summary>Ativa respiração/balanço sutil quando parado fora de combate (desligado por padrão para preservar testes existentes).</summary>
+        public bool AmbientIdleEnabled { get; set; } = false;
         /// <summary>0 = pose original, 1 = postura de combate plena.</summary>
         public float Weight { get; private set; }
         public float Height { get; set; } = 2f;
@@ -68,6 +70,14 @@ namespace PlanetDiscover.Presentation
             swayDeg = w * SwayDegrees * Mathf.Sin(time * 0.9f);
         }
 
+        /// <summary>Respiração sutil fora de combate (sem afundar nem flutuar).</summary>
+        public static void EvaluateAmbientIdle(float time, out float pitchDeg, out float swayDeg)
+        {
+            float breath = Mathf.Sin(time * (BreathHz * 0.85f) * 6.2831853f);
+            pitchDeg = breath * 1.15f;
+            swayDeg = Mathf.Sin(time * 0.72f) * 1.10f;
+        }
+
         private void LateUpdate()
         {
             float target = Alert ? 1f : 0f;
@@ -83,15 +93,27 @@ namespace PlanetDiscover.Presentation
                     if (Quaternion.Angle(s.T.localRotation, s.AppliedRot) < 0.001f) s.T.localRotation = Quaternion.Inverse(s.DeltaRot) * s.T.localRotation;
                     s.HasApplied = false;
                 }
-                if (Weight <= 0.0005f) continue;
-                Evaluate(Weight, Time.time + _phase, Height, out float y, out float lean, out float sway);
-                s.DeltaPos = new Vector3(0f, y, 0f);
-                // inclina no eixo lateral do corpo (peso à frente) + balanço de lado a lado
-                s.DeltaRot = Quaternion.Euler(lean, 0f, sway);
-                s.T.localPosition += s.DeltaPos;
-                s.T.localRotation = s.DeltaRot * s.T.localRotation;
-                s.AppliedPos = s.T.localPosition; s.AppliedRot = s.T.localRotation;
-                s.HasApplied = true;
+
+                if (Weight > 0.0005f)
+                {
+                    Evaluate(Weight, Time.time + _phase, Height, out float y, out float lean, out float sway);
+                    s.DeltaPos = new Vector3(0f, y, 0f);
+                    // inclina no eixo lateral do corpo (peso à frente) + balanço de lado a lado
+                    s.DeltaRot = Quaternion.Euler(lean, 0f, sway);
+                    s.T.localPosition += s.DeltaPos;
+                    s.T.localRotation = s.DeltaRot * s.T.localRotation;
+                    s.AppliedPos = s.T.localPosition; s.AppliedRot = s.T.localRotation;
+                    s.HasApplied = true;
+                }
+                else if (AmbientIdleEnabled && !Alert)
+                {
+                    EvaluateAmbientIdle(Time.time + _phase, out float pitch, out float sway);
+                    s.DeltaPos = Vector3.zero;
+                    s.DeltaRot = Quaternion.Euler(pitch, 0f, sway);
+                    s.T.localRotation = s.DeltaRot * s.T.localRotation;
+                    s.AppliedPos = s.T.localPosition; s.AppliedRot = s.T.localRotation;
+                    s.HasApplied = true;
+                }
             }
         }
 

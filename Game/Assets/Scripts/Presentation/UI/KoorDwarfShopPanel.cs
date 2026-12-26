@@ -43,6 +43,8 @@ namespace PlanetDiscover.Presentation.UI
         private int _tutorialStepIndex;
         private bool _isTutorialOpen;
         private bool _suppressShopEventAdvance;
+        private VisualElement _pendingTutorialGeoTarget;
+        private bool _tutorialResyncScheduled;
         private bool _isOpen;
 
         public event Action<bool> OnShopTutorialCompleted;
@@ -189,6 +191,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            DetachPendingTutorialGeoTarget();
             UnbindShopTutorialEvents();
 
             if (_root != null)
@@ -387,12 +390,6 @@ namespace PlanetDiscover.Presentation.UI
             if (_tutorialOverlay == null) return;
             _tutorialStepIndex = 0;
             _isTutorialOpen = true;
-            if (_shopView != null && _shopView.ActiveMode != ShopModeTab.Buy)
-            {
-                _suppressShopEventAdvance = true;
-                _shopView.SetMode(ShopModeTab.Buy);
-                _suppressShopEventAdvance = false;
-            }
             _tutorialOverlay.style.display = DisplayStyle.Flex;
             _tutorialOverlay.BringToFront();
             RefreshShopTutorialContent();
@@ -403,13 +400,6 @@ namespace PlanetDiscover.Presentation.UI
             if (!_isTutorialOpen) return;
             if (_tutorialStepIndex + 1 < ShopTutorialSteps.Length)
             {
-                // Se o jogador clicou "Próximo" no passo 2 (Vender), já coloca a loja na aba Vender para o passo 3 fazer sentido!
-                if (_tutorialStepIndex == 1 && _shopView != null && _shopView.ActiveMode != ShopModeTab.Sell)
-                {
-                    _suppressShopEventAdvance = true;
-                    _shopView.SetMode(ShopModeTab.Sell);
-                    _suppressShopEventAdvance = false;
-                }
                 _tutorialStepIndex++;
                 RefreshShopTutorialContent();
             }
@@ -423,12 +413,6 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_isTutorialOpen || _tutorialStepIndex <= 0) return;
             _tutorialStepIndex--;
-            if (_tutorialStepIndex == 0 && _shopView != null && _shopView.ActiveMode != ShopModeTab.Buy)
-            {
-                _suppressShopEventAdvance = true;
-                _shopView.SetMode(ShopModeTab.Buy);
-                _suppressShopEventAdvance = false;
-            }
             RefreshShopTutorialContent();
         }
 
@@ -438,8 +422,14 @@ namespace PlanetDiscover.Presentation.UI
             if (_shopView != null && _shopView.ActiveMode != ShopModeTab.Buy)
             {
                 _suppressShopEventAdvance = true;
-                _shopView.SetMode(ShopModeTab.Buy);
-                _suppressShopEventAdvance = false;
+                try
+                {
+                    _shopView.SetMode(ShopModeTab.Buy);
+                }
+                finally
+                {
+                    _suppressShopEventAdvance = false;
+                }
             }
             bool newlyCompleted = _session?.Chapter01Trilogy != null &&
                                   _session.Chapter01Trilogy.CompleteKoorDwarfShopTutorial();
@@ -449,6 +439,7 @@ namespace PlanetDiscover.Presentation.UI
         private void HideShopTutorialVisual()
         {
             _isTutorialOpen = false;
+            DetachPendingTutorialGeoTarget();
             _tutorialCoach?.ClearFocus();
             if (_tutorialOverlay != null)
                 _tutorialOverlay.style.display = DisplayStyle.None;
@@ -630,17 +621,88 @@ namespace PlanetDiscover.Presentation.UI
             _overlay.Add(_tutorialOverlay);
         }
 
+        private static bool IsElementVisibleForSpotlight(VisualElement el)
+        {
+            return el != null
+                   && el.style.display != DisplayStyle.None
+                   && el.resolvedStyle.display != DisplayStyle.None;
+        }
+
+        private void EnsureRequiredShopModeForStep(int stepIndex)
+        {
+            if (_shopView == null) return;
+            ShopModeTab? requiredMode = stepIndex switch
+            {
+                0 => ShopModeTab.Buy,
+                2 => ShopModeTab.Sell,
+                _ => null
+            };
+            if (requiredMode.HasValue && _shopView.ActiveMode != requiredMode.Value)
+            {
+                _suppressShopEventAdvance = true;
+                try
+                {
+                    _shopView.SetMode(requiredMode.Value);
+                }
+                finally
+                {
+                    _suppressShopEventAdvance = false;
+                }
+            }
+        }
+
+        private void DetachPendingTutorialGeoTarget()
+        {
+            if (_pendingTutorialGeoTarget != null)
+            {
+                _pendingTutorialGeoTarget.UnregisterCallback<GeometryChangedEvent>(OnPendingTutorialTargetGeometryChanged);
+                _pendingTutorialGeoTarget = null;
+            }
+        }
+
+        private void OnPendingTutorialTargetGeometryChanged(GeometryChangedEvent evt)
+        {
+            if (!_isTutorialOpen || _tutorialCoach == null) return;
+            if (evt.newRect.width < 4f || evt.newRect.height < 4f) return;
+            DetachPendingTutorialGeoTarget();
+            _tutorialCoach.SyncImmediate();
+        }
+
+        private void ScheduleTutorialSpotlightSync(VisualElement targetEl)
+        {
+            if (!_isTutorialOpen || _tutorialOverlay == null || _tutorialCoach == null) return;
+            if (targetEl != null && targetEl != _pendingTutorialGeoTarget)
+            {
+                DetachPendingTutorialGeoTarget();
+                _pendingTutorialGeoTarget = targetEl;
+                _pendingTutorialGeoTarget.RegisterCallback<GeometryChangedEvent>(OnPendingTutorialTargetGeometryChanged);
+            }
+            if (_tutorialResyncScheduled) return;
+            _tutorialResyncScheduled = true;
+            _tutorialOverlay.schedule.Execute(() =>
+            {
+                _tutorialResyncScheduled = false;
+                if (!_isTutorialOpen || _tutorialCoach == null) return;
+                _tutorialCoach.SyncImmediate();
+            });
+        }
+
         private VisualElement ResolveShopTutorialTargetElement(ShopTutorialTarget target)
         {
             if (_shopView == null) return _windowHost;
             switch (target)
             {
                 case ShopTutorialTarget.FirstItemOrBuy:
-                    return _shopView.FirstItemCardElement ?? _shopView.CategoryTabsElement ?? _shopView.ListScrollElement;
+                    return _shopView.FirstItemCardElement
+                           ?? _shopView.ListScrollElement
+                           ?? _shopView.BuyMedallionElement
+                           ?? _shopView.CategoryTabsElement;
                 case ShopTutorialTarget.SellMedallion:
                     return _shopView.SellMedallionElement ?? _shopView.BuyMedallionElement;
                 case ShopTutorialTarget.SellJunkButton:
-                    return _shopView.SellJunkButtonElement ?? _shopView.ListScrollElement;
+                    return IsElementVisibleForSpotlight(_shopView.SellJunkButtonElement)
+                        ? _shopView.SellJunkButtonElement
+                        : (_shopView.SellMedallionElement ?? _shopView.ListScrollElement);
                 case ShopTutorialTarget.BalanceAndAffinity:
                     return _shopView.BalanceAndAffinityElement ?? _shopView.InspectorElement;
                 default:
@@ -652,6 +714,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_tutorialOverlay == null) return;
             int idx = Mathf.Clamp(_tutorialStepIndex, 0, ShopTutorialSteps.Length - 1);
+            EnsureRequiredShopModeForStep(idx);
             var step = ShopTutorialSteps[idx];
             bool last = idx >= ShopTutorialSteps.Length - 1;
 
@@ -727,6 +790,7 @@ namespace PlanetDiscover.Presentation.UI
                     ? CosmicTheme.Gold
                     : CosmicTheme.Cyan;
                 _tutorialCoach.FocusElement(targetEl, padding: 8f, accent: accent);
+                ScheduleTutorialSpotlightSync(targetEl);
             }
         }
 
@@ -777,6 +841,8 @@ namespace PlanetDiscover.Presentation.UI
                 onTradeCompleted: null,
                 onStatusToast: null);
             BindShopTutorialEvents();
+            if (_isTutorialOpen)
+                RefreshShopTutorialContent();
         }
 
         private void SyncRootToViewport(VisualElement visualTree)
