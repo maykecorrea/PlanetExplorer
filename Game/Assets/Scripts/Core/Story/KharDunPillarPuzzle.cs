@@ -297,4 +297,132 @@ namespace PlanetDiscover.Core.Story
                 if (s.CenarioBPillarChosenSymbols[i] >= 0) s.CenarioBPillarFaces[i] = s.CenarioBPillarChosenSymbols[i];
         }
     }
+
+    /// <summary>
+    /// Máquina de estados pura para hover, pressão, símbolo atualmente gravado no pilar e confirmação por clique
+    /// dos 4 cartões do modal do Pilar do Enigma. Garante que passar o mouse jamais deixe cartões presos acesos.
+    /// </summary>
+    public sealed class PillarCardSelectionState
+    {
+        public const int CardCount = 4;
+        public const float ConfirmBurstSeconds = 0.24f;
+        private const float HoverFadeInSpeed = 10.5f;
+        private const float HoverFadeOutSpeed = 8.5f;
+        private const float PressLerpSpeed = 18f;
+
+        private readonly float[] _hoverIntensity = new float[CardCount];
+        private readonly float[] _pressIntensity = new float[CardCount];
+
+        public int CurrentSymbolIndex { get; private set; } = -1;
+        public int HoveredIndex { get; private set; } = -1;
+        public int PressedIndex { get; private set; } = -1;
+        public int ConfirmingIndex { get; private set; } = -1;
+        public float ConfirmProgress { get; private set; }
+        public bool IsConfirming => ConfirmingIndex >= 0;
+
+        public void Reset(int currentSymbolIndex)
+        {
+            CurrentSymbolIndex = IsValidIndex(currentSymbolIndex) ? currentSymbolIndex : -1;
+            HoveredIndex = -1;
+            PressedIndex = -1;
+            ConfirmingIndex = -1;
+            ConfirmProgress = 0f;
+            for (int i = 0; i < CardCount; i++)
+            {
+                _hoverIntensity[i] = 0f;
+                _pressIntensity[i] = 0f;
+            }
+        }
+
+        public bool OnPointerEnter(int index)
+        {
+            if (IsConfirming || !IsValidIndex(index)) return false;
+            if (HoveredIndex == index) return false;
+            HoveredIndex = index;
+            return true;
+        }
+
+        public void OnPointerExit(int index)
+        {
+            if (HoveredIndex == index) HoveredIndex = -1;
+            if (PressedIndex == index) PressedIndex = -1;
+        }
+
+        public void ClearHoverIfOutside(int index)
+        {
+            if (IsConfirming) return;
+            OnPointerExit(index);
+        }
+
+        public void OnPointerDown(int index)
+        {
+            if (IsConfirming || !IsValidIndex(index)) return;
+            HoveredIndex = index;
+            PressedIndex = index;
+        }
+
+        public void OnPointerUp(int index)
+        {
+            if (PressedIndex == index) PressedIndex = -1;
+        }
+
+        public bool TryBeginConfirm(int index)
+        {
+            if (IsConfirming || !IsValidIndex(index)) return false;
+            ConfirmingIndex = index;
+            HoveredIndex = index;
+            PressedIndex = -1;
+            ConfirmProgress = 0f;
+            _hoverIntensity[index] = 1f;
+            _pressIntensity[index] = 0f;
+            return true;
+        }
+
+        /// <summary>
+        /// Avança as curvas de hover/pressão e o pulso cósmico de confirmação.
+        /// Retorna true no frame em que a confirmação termina e informa o índice escolhido em <paramref name="completedIndex"/>.
+        /// </summary>
+        public bool Tick(float dt, out int completedIndex)
+        {
+            completedIndex = -1;
+            float clampedDt = dt < 0f ? 0f : (dt > 0.1f ? 0.1f : dt);
+
+            for (int i = 0; i < CardCount; i++)
+            {
+                bool activeHover = IsConfirming ? (ConfirmingIndex == i) : (HoveredIndex == i);
+                float targetHover = activeHover ? 1f : 0f;
+                float speed = activeHover ? HoverFadeInSpeed : HoverFadeOutSpeed;
+                _hoverIntensity[i] = MoveTowards(_hoverIntensity[i], targetHover, clampedDt * speed);
+
+                float targetPress = (!IsConfirming && PressedIndex == i) ? 1f : 0f;
+                _pressIntensity[i] = MoveTowards(_pressIntensity[i], targetPress, clampedDt * PressLerpSpeed);
+            }
+
+            if (IsConfirming)
+            {
+                ConfirmProgress += clampedDt / ConfirmBurstSeconds;
+                if (ConfirmProgress >= 1f)
+                {
+                    ConfirmProgress = 1f;
+                    completedIndex = ConfirmingIndex;
+                    ConfirmingIndex = -1;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public float GetHoverIntensity(int index) => IsValidIndex(index) ? _hoverIntensity[index] : 0f;
+        public float GetPressIntensity(int index) => IsValidIndex(index) ? _pressIntensity[index] : 0f;
+        public bool IsCurrentActiveSymbol(int index) => IsValidIndex(index) && index == CurrentSymbolIndex;
+
+        private static bool IsValidIndex(int index) => index >= 0 && index < CardCount;
+
+        private static float MoveTowards(float current, float target, float maxDelta)
+        {
+            if (Math.Abs(target - current) <= maxDelta) return target;
+            return current + Math.Sign(target - current) * maxDelta;
+        }
+    }
 }

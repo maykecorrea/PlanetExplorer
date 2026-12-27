@@ -562,5 +562,116 @@ namespace PlanetDiscover.Tests.EditMode
                 "Mensagem padrão de exploração.", out var cyanAccent, out _);
             Assert.AreEqual(PlanetDiscover.Presentation.UI.GlobalCosmicChatTheme.HeroAccentCyan, cyanAccent);
         }
+
+        [Test]
+        public void PillarCardSelectionState_HoverEnterAndExit_NeverSticksAndDecaysToZero()
+        {
+            var state = new PillarCardSelectionState();
+            state.Reset(currentSymbolIndex: -1);
+
+            for (int i = 0; i < PillarCardSelectionState.CardCount; i++)
+            {
+                Assert.AreEqual(0f, state.GetHoverIntensity(i), 0.0001f);
+                Assert.IsFalse(state.IsCurrentActiveSymbol(i));
+            }
+
+            // Passa o mouse por todos os 4 cartões em sequência e sai de cada um
+            for (int i = 0; i < PillarCardSelectionState.CardCount; i++)
+            {
+                Assert.IsTrue(state.OnPointerEnter(i));
+                for (int step = 0; step < 5; step++)
+                {
+                    bool done = state.Tick(0.05f, out int completed);
+                    Assert.IsFalse(done, "Passar o mouse jamais deve confirmar seleção.");
+                    Assert.AreEqual(-1, completed);
+                }
+                Assert.Greater(state.GetHoverIntensity(i), 0.9f);
+                state.OnPointerExit(i);
+            }
+
+            // Deixa o fade-out completar — NENHUM cartão pode ficar preso aceso (regressão do antigo Mathf.Min(a, 0.28f))
+            for (int step = 0; step < 12; step++)
+                Assert.IsFalse(state.Tick(0.05f, out _));
+
+            Assert.AreEqual(-1, state.HoveredIndex);
+            Assert.IsFalse(state.IsConfirming);
+            for (int i = 0; i < PillarCardSelectionState.CardCount; i++)
+                Assert.AreEqual(0f, state.GetHoverIntensity(i), 0.0001f, $"Cartão {i} ficou preso aceso após saída do mouse!");
+
+            // Clique inicia pulso cósmico de confirmação, bloqueia duplo clique e conclui no índice correto
+            Assert.IsTrue(state.TryBeginConfirm(2));
+            Assert.IsTrue(state.IsConfirming);
+            Assert.IsFalse(state.TryBeginConfirm(1), "Segundo clique durante confirmação deve ser ignorado.");
+            int finalIdx = -1;
+            bool finished = false;
+            for (int step = 0; step < 10 && !finished; step++)
+                finished = state.Tick(0.05f, out finalIdx);
+            Assert.IsTrue(finished, "Confirmação deve concluir ao fim de ConfirmBurstSeconds.");
+            Assert.AreEqual(2, finalIdx);
+            Assert.IsFalse(state.IsConfirming);
+        }
+
+        [Test]
+        public void PillarModal_CosmicSelectionVfx_HoverNeverSticks_HollowRim_AndClickSelectsCleanly()
+        {
+            var go = new UnityEngine.GameObject("PillarModalCosmicHoverTest");
+            try
+            {
+                var modal = go.AddComponent<PlanetDiscover.Presentation.UI.PillarSymbolChoiceModal>();
+                CavernPillarSymbol? chosen = null;
+                modal.Open(3, currentSymbol: -1, wrongAttempts: 0, sym => chosen = sym, () => { });
+
+                // Todos os 4 cartões começam apagados e com camadas cósmicas AAA sem raycast bloqueante
+                var cardRoot = modal.Canvas.transform.Find("PillarModal/Card");
+                Assert.IsNotNull(cardRoot);
+                for (int i = 0; i < 4; i++)
+                {
+                    Assert.AreEqual(0f, modal.GetCardHighlightAlpha(i), 0.0001f, $"Cartão {i} deve iniciar sem highlight.");
+                    var slot = cardRoot.Find("Symbol_" + i);
+                    Assert.IsNotNull(slot);
+                    Assert.IsNotNull(slot.Find("OuterCosmicHalo"), "Halo cósmico externo AAA deve existir.");
+                    Assert.IsNotNull(slot.Find("MedallionAura"), "Aura radial cósmica do medalhão deve existir.");
+                    Assert.IsNotNull(slot.Find("MedallionRing"), "Anel rúnico giratório deve existir.");
+                    Assert.IsNotNull(slot.Find("OrbitComets"), "Cometas orbitais devem existir.");
+                    Assert.IsNotNull(slot.Find("CrestFlare"), "Estrela na gema superior deve existir.");
+                    var particles = slot.Find("CosmicParticles");
+                    Assert.IsNotNull(particles);
+                    Assert.GreaterOrEqual(particles.childCount, 14, "Cartão precisa de partículas cósmicas.");
+
+                    var hiImg = slot.Find("HoverGlow")?.GetComponent<UnityEngine.UI.Image>();
+                    Assert.IsNotNull(hiImg);
+                    Assert.IsNotNull(hiImg.sprite, "HoverGlow deve usar sprite cósmico oco em vez de retângulo chapado.");
+                    var tex = hiImg.sprite.texture;
+                    Assert.Less(tex.GetPixel(tex.width / 2, tex.height / 2).a, 0.01f,
+                        "Centro do HoverGlow deve ser 100% transparente (zero retângulo ciano cobrindo o cartão).");
+                }
+
+                // Passa o mouse nos cartões 0 e 1 e sai — ambos voltam rigorosamente a alpha 0 e NÃO disparam escolha
+                modal.SimulateCardHoverEnter(0);
+                modal.TickModalVisuals(0.10f);
+                modal.TickModalVisuals(0.10f);
+                Assert.Greater(modal.GetCardHighlightAlpha(0), 0.5f, "Cartão em hover deve acender a borda cósmica.");
+                Assert.AreEqual(0f, modal.GetCardHighlightAlpha(1), 0.0001f, "Outros cartões devem permanecer limpos.");
+
+                modal.SimulateCardHoverExit(0);
+                modal.SimulateCardHoverEnter(1);
+                modal.TickModalVisuals(0.10f);
+                modal.SimulateCardHoverExit(1);
+                for (int s = 0; s < 10; s++) modal.TickModalVisuals(0.05f);
+
+                Assert.IsNull(chosen, "Passar o mouse jamais deve selecionar o símbolo.");
+                for (int i = 0; i < 4; i++)
+                    Assert.AreEqual(0f, modal.GetCardHighlightAlpha(i), 0.0001f, $"Cartão {i} ficou preso aceso após sair do hover!");
+
+                // Clique explícito no cartão 2 escolhe DestinyArrow e fecha o modal
+                modal.SimulateCardClick(2);
+                Assert.AreEqual(CavernPillarSymbol.DestinyArrow, chosen);
+                Assert.IsFalse(modal.IsOpen);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
     }
 }
