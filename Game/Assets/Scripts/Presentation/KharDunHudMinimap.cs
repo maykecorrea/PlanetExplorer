@@ -2862,8 +2862,11 @@ namespace PlanetDiscover.Presentation
                         into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.JackpotCollector, WorldX = e.T.position.x, WorldZ = e.T.position.z, AlwaysVisible = true });
                         continue;
                     }
+                    if (StrategicMiniBossCatalog.IsStrategicMiniBossId(e.SpeciesId))
+                        continue;
                     into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Enemy, WorldX = e.T.position.x, WorldZ = e.T.position.z });
                 }
+                wc.CollectStrategicMiniBossMinimapMarkers(into);
                 var boss = wc.SfxBossTransform;
                 if (boss != null && boss.gameObject.activeInHierarchy)
                     into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Boss, WorldX = boss.position.x, WorldZ = boss.position.z });

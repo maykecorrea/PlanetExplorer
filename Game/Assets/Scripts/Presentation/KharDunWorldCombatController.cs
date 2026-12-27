@@ -292,6 +292,7 @@ namespace PlanetDiscover.Presentation
         {
             CancelActiveCastSilently();
             CleanupAllPhysicsDefyingSpells(restoreGround: true);
+            DisposeStrategicMiniBossOverlay();
             if (_scene != null) _scene.HeroStatusMoveMultiplier = 1f;
         }
 
@@ -546,6 +547,7 @@ namespace PlanetDiscover.Presentation
                 ArmWorldEnemy(e);
                 _enemies.Add(e);
             }
+            SpawnStrategicMiniBossesIfCenarioA();
         }
 
         /// <summary>
@@ -2027,6 +2029,8 @@ namespace PlanetDiscover.Presentation
                 dealt = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(hero.Level, e.Level, offense, e.Def, crit, heightMult * arcMult, power);
                 dealt = WetEnvironmentElementalRules.ApplyToDamage(dealt, element, tag, WorldWeatherCombatContext.EffectiveWetness01, out wetMod);
                 if (TryArmedDefend(e, hp, ref dealt)) return;
+                if (e.IsStrategicMiniBoss)
+                    ApplyStrategicMiniBossDamageMitigation(e, ref dealt, crit, isSkill);
                 e.Hp = Mathf.Max(0, e.Hp - dealt);
                 if (e.Hp > 0)
                 {
@@ -2037,6 +2041,7 @@ namespace PlanetDiscover.Presentation
                     e.CustomAnim?.PlayHit();
                     float push = (finisher ? 0.55f : 0.22f) + (crit ? 0.15f : 0f) + (isSkill ? 0.2f : 0f);
                     if (e.Rank == MonsterCombatRank.General) push *= 0.5f;
+                    if (e.IsStrategicMiniBoss) push *= 0.4f;
                     Vector3 away = new Vector3(ep.x - hp.x, 0f, ep.z - hp.z);
                     if (away.sqrMagnitude > 0.0001f) e.Knockback += away.normalized * push;
                 }
@@ -2228,7 +2233,11 @@ namespace PlanetDiscover.Presentation
                 if (Mathf.Abs(formOffenseMult - 1f) > 0.001f) dmg = Mathf.Max(1, Mathf.RoundToInt(dmg * formOffenseMult));
                 dmg = WetEnvironmentElementalRules.ApplyToDamage(dmg, el, null, WorldWeatherCombatContext.EffectiveWetness01, out _);
                 if (!TryApplyJackpotEnemyDamage(e, dmg))
+                {
+                    if (e.IsStrategicMiniBoss)
+                        ApplyStrategicMiniBossDamageMitigation(e, ref dmg, false, false);
                     e.Hp = Mathf.Max(0, e.Hp - dmg);
+                }
             }
             if (!e.IsBoss && e.Hp > 0)
             {
@@ -2325,6 +2334,8 @@ namespace PlanetDiscover.Presentation
                 {
                     if (e.IsPhysicsLevitated) ForceRestoreEnemyGround(e);
                     e.PhysicsTimeScale = 1f;
+                    if (e.IsStrategicMiniBoss && e.MiniBossAnim != null)
+                        e.MiniBossAnim.TickAnimation(dt, 0f, 0f, false, e.MiniBossAnimPhase);
                     e.DyingTimer -= dt;
                     if (e.DyingTimer <= 0f) { e.State = EnemyState.Dead; e.T.gameObject.SetActive(false); }
                     continue;
@@ -2337,6 +2348,8 @@ namespace PlanetDiscover.Presentation
                     e.PhysicsTimeScale = 1f;
 
                 float enemyDt = dt * Mathf.Clamp(e.PhysicsTimeScale, 0.05f, 1f);
+                if (e.IsStrategicMiniBoss)
+                    TickStrategicMiniBossTimers(e, enemyDt);
                 e.Enmity.Tick(enemyDt);
 
                 if (e.IsPhysicsLevitated)
@@ -2381,6 +2394,7 @@ namespace PlanetDiscover.Presentation
                 }
             }
             EndEnemyMovementTick(dt); // bando (aggro social) + ninguém dentro de ninguém
+            TickStrategicMiniBossOverlay(dt, heroPos);
             ReapplyActivePhysicsLevitationTransforms();
         }
 
@@ -2474,6 +2488,7 @@ namespace PlanetDiscover.Presentation
             bool physicalLos = HasClearAttackLineOfSight(p, tp, e.T, tt);
 
             if (TickCustomMonsterSkill(e, tp, dist, targetPartner, dt)) return;
+            if (e.IsStrategicMiniBoss && TickStrategicMiniBossCombat(e, tp, dist, targetPartner, dt)) return;
 
             // Lobo Vulcânico RANGED: ataca de longe cuspindo fogo + ativa habilidade especial Rajada de Magma!
             if (e.IsRangedFireWolf)
@@ -2723,6 +2738,10 @@ namespace PlanetDiscover.Presentation
             if (e.CustomAnim != null)
             {
                 e.CustomAnim.PlayAttack(impact);
+            }
+            if (e.MiniBossAnim != null)
+            {
+                e.MiniBossAnim.TriggerAttack(impact);
             }
             e.StrikeCounter++;
             return impact;
@@ -3198,6 +3217,10 @@ namespace PlanetDiscover.Presentation
             {
                 e.CustomAnim.PlayDeath();
                 e.DyingTimer = e.CustomAnim.DeathDurationSeconds + 0.6f;
+            }
+            if (!e.IsBoss && e.IsStrategicMiniBoss)
+            {
+                OnStrategicMiniBossKilled(e);
             }
 
             var prog = Session.Chapter01Trilogy;

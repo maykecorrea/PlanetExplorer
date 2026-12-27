@@ -1,0 +1,497 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+
+namespace PlanetDiscover.Core.Monsters
+{
+    /// <summary>
+    /// Posicionamento estratégico e ficha completa de um dos 4 Mini-Bosses AAA do Mapa 1 (Khar-Dûn Cenário A).
+    /// </summary>
+    [Serializable]
+    public sealed class StrategicMiniBossPlacementDef
+    {
+        public string SpeciesId;
+        public string ArenaId;
+        public string ArenaNamePt;
+        public string ArenaNameEn;
+        public string MinimapShortLabelPt;
+        public string MinimapShortLabelEn;
+        public int GridX;
+        public int GridY;
+        public float YawDegrees;
+        public float PatrolRadiusMeters;
+        public float LeashRadiusMeters;
+        public int Level;
+        public float RespawnSeconds;
+        public PlanetaryMonsterSpeciesDef Species;
+
+        public string GetArenaName(bool english) => english ? ArenaNameEn : ArenaNamePt;
+        public string GetMinimapShortLabel(bool english) => english ? MinimapShortLabelEn : MinimapShortLabelPt;
+    }
+
+    /// <summary>
+    /// Catálogo oficial dos 4 Mini-Bosses Estratégicos AAA (Google Drive 1he16hp9pe_bOJnjfXDpx6p-QQVPVCsSE):
+    /// - 4 modelos articulados com esqueleto anatômico completo e 8 clipes (Spawn, Idle, Walk, Attack, Defend, CastMagic, Skill, Death).
+    /// - 12 habilidades exclusivas (3 por Mini-Boss, sendo o slot 2 a Suprema/Ultimate) com UI-UX dedicada.
+    /// - Posicionados em 4 arenas estratégicas de Khar-Dûn (Cenário A), cada um com respawn de 15 minutos (900 s).
+    /// Core puro (zero UnityEngine, zero emojis Unicode).
+    /// </summary>
+    public static class StrategicMiniBossCatalog
+    {
+        public const string ModelsRoot = "Models/StrategicMiniBosses";
+        public const string TexturesRoot = "Textures/StrategicMiniBosses";
+        public const string UiRoot = "Textures/UI/StrategicMiniBosses";
+        public const string PortraitsRoot = UiRoot + "/Portraits";
+        public const string SkillsRoot = UiRoot + "/Skills";
+        public const string VfxRoot = UiRoot + "/Vfx";
+
+        public const string SigilFauces = VfxRoot + "/vfx_mb_sigil_fauces";
+        public const string SigilOssario = VfxRoot + "/vfx_mb_sigil_ossario";
+        public const string SigilCarmesim = VfxRoot + "/vfx_mb_sigil_carmesim";
+        public const string SigilBasalto = VfxRoot + "/vfx_mb_sigil_basalto";
+
+        /// <summary>Tempo oficial de renascimento dos 4 Mini-Bosses Estratégicos: 15 minutos exatos (900 s).</summary>
+        public const float RespawnSeconds = 900f;
+
+        public const string IdDevoradorFauces = "mb_devorador_fauces";
+        public const string IdCerberoOssario = "mb_cerbero_ossario";
+        public const string IdEscorpiaoCarmesim = "mb_escorpiao_carmesim";
+        public const string IdCaoBasaltoMagma = "mb_cao_basalto_magma";
+
+        private static readonly List<StrategicMiniBossPlacementDef> _placements = new List<StrategicMiniBossPlacementDef>(4);
+        private static readonly List<PlanetaryMonsterSkillDef> _allSkills = new List<PlanetaryMonsterSkillDef>(12);
+        private static readonly Dictionary<string, StrategicMiniBossPlacementDef> _byId =
+            new Dictionary<string, StrategicMiniBossPlacementDef>(StringComparer.OrdinalIgnoreCase);
+        private static bool _initialized;
+
+        public static IReadOnlyList<StrategicMiniBossPlacementDef> AllPlacements
+        {
+            get
+            {
+                EnsureInitialized();
+                return _placements;
+            }
+        }
+
+        public static IReadOnlyList<PlanetaryMonsterSkillDef> AllSkills
+        {
+            get
+            {
+                EnsureInitialized();
+                return _allSkills;
+            }
+        }
+
+        public static StrategicMiniBossPlacementDef GetBySpeciesId(string speciesId)
+        {
+            EnsureInitialized();
+            if (string.IsNullOrWhiteSpace(speciesId)) return null;
+            return _byId.TryGetValue(speciesId.Trim(), out var def) ? def : null;
+        }
+
+        public static bool IsStrategicMiniBossId(string speciesId)
+        {
+            return GetBySpeciesId(speciesId) != null;
+        }
+
+        public static string GetSkillIconResourcePath(string speciesId, int slot0To2)
+        {
+            int clamped = slot0To2 < 0 ? 0 : (slot0To2 > 2 ? 2 : slot0To2);
+            return $"{SkillsRoot}/icon_{speciesId}_s{clamped + 1}";
+        }
+
+        public static string GetPortraitResourcePath(string speciesId)
+        {
+            return $"{PortraitsRoot}/portrait_{speciesId}";
+        }
+
+        public static string GetModelResourcePath(string speciesId)
+        {
+            return $"{ModelsRoot}/{speciesId}";
+        }
+
+        public static string GetTexturePrefix(string speciesId)
+        {
+            return $"{TexturesRoot}/tex_{speciesId}";
+        }
+
+        public static void EnsureInitialized()
+        {
+            if (_initialized) return;
+            _initialized = true;
+            _placements.Clear();
+            _allSkills.Clear();
+            _byId.Clear();
+
+            // 1. Arconte-Escorpião Carmesim — Mirante do Oásis da Miragem (NO, Rota Norte) — Lv. 6
+            Register(
+                speciesId: IdEscorpiaoCarmesim,
+                arenaId: "arena_mb_oasis_norte",
+                arenaNamePt: "Oásis da Miragem (NO)",
+                arenaNameEn: "Mirage Oasis (NW)",
+                shortLabelPt: "ESCORPIÃO",
+                shortLabelEn: "SCORPION",
+                gridX: 26, gridY: 6, yawDeg: 215f,
+                patrolRadius: 6.5f, leashRadius: 28f,
+                level: 6,
+                namePt: "Arconte-Escorpião Carmesim", nameEn: "Crimson Scorpion Archon",
+                titlePt: "MINI-BOSS · FOICE DE SANGUE", titleEn: "MINI-BOSS · BLOOD SCYTHE",
+                habPt: "Guarda as margens turquesa do Oásis da Miragem na rota norte de Khar-Dûn.",
+                habEn: "Guards the turquoise rim of the Mirage Oasis along Khar-Dun's northern route.",
+                scale: 3.3f, hitR: 1.55f, sepR: 4.5f,
+                aggroR: 18f, prefR: 4.4f,
+                hp: 2450f, ward: 520f, atk: 62f, sp: 68f, def: 28f, speed: 5.2f, turnRate: 4.8f,
+                xp: 480, jp: 195, sov: 420,
+                priHex: "#FF2E4C", secHex: "#FF9E7A", sigil: SigilCarmesim,
+                BuildSkill(IdEscorpiaoCarmesim, 0,
+                    "Foices de Sangue", "Blood Scythes",
+                    "Avança cortando em X com ambas as lâminas ensanguentadas e marca a armadura com Presságio.",
+                    "Lunges forward in an X-cleave with twin blood scythes, afflicting Omen vulnerability.",
+                    "Role lateralmente quando as foices cruzarem acima do tórax.",
+                    "Sidestep sharply as both scythes cross above its thorax.",
+                    PlanetaryMonsterSkillUxArchetype.CrimsonScorpionArchon,
+                    PlanetaryMonsterSkillDelivery.LungeRush, PlanetaryMonsterAnimState.Attack,
+                    StatusEffectType.Pressagio, 5.0f, 1.05f, 8.0f, 11.0f, 1.35f, 0f, false,
+                    "#FF2E4C", "#FF9E7A"),
+                BuildSkill(IdEscorpiaoCarmesim, 1,
+                    "Dardo do Ferrão", "Stinger Venom Dart",
+                    "Arqueia a cauda segmentada e dispara uma rajada de peçonha carmesim que envenena e desacelera.",
+                    "Arches its segmented tail to fire a crimson venom volley that poisons and slows.",
+                    "Afaste-se da linha frontal ao ver o ferrão incandescente erguer.",
+                    "Break the firing line as the glowing stinger arches overhead.",
+                    PlanetaryMonsterSkillUxArchetype.CrimsonScorpionArchon,
+                    PlanetaryMonsterSkillDelivery.ProjectileVolley, PlanetaryMonsterAnimState.CastMagic,
+                    StatusEffectType.Poison, 6.0f, 1.15f, 11.0f, 15.0f, 1.25f, 0f, false,
+                    "#FF2E4C", "#FF9E7A"),
+                BuildSkill(IdEscorpiaoCarmesim, 2,
+                    "Julgamento Carmesim", "Crimson Judgment",
+                    "Crava as seis patas e golpeia o solo com o ferrão, detonando uma onda rubro-obsidiana devastadora.",
+                    "Plants all six legs and slams its stinger into the sand, erupting a devastating crimson shockwave.",
+                    "Saia do anel carmesim expandido antes da queda do ferrão.",
+                    "Escape the expanding crimson ring before the stinger slams down.",
+                    PlanetaryMonsterSkillUxArchetype.CrimsonScorpionArchon,
+                    PlanetaryMonsterSkillDelivery.GroundNova, PlanetaryMonsterAnimState.Skill,
+                    StatusEffectType.Slow, 5.0f, 1.75f, 16.0f, 9.5f, 2.20f, 0f, true,
+                    "#FF2E4C", "#FF9E7A")
+            );
+
+            // 2. Bicéfalo do Ossário — Clareira de Esporos / Ossário (SO) — Lv. 6
+            Register(
+                speciesId: IdCerberoOssario,
+                arenaId: "arena_mb_clareira_so",
+                arenaNamePt: "Clareira do Ossário (SO)",
+                arenaNameEn: "Ossuary Glade (SW)",
+                shortLabelPt: "BICÉFALO",
+                shortLabelEn: "TWIN-SKULL",
+                gridX: 21, gridY: 35, yawDeg: 45f,
+                patrolRadius: 6.5f, leashRadius: 28f,
+                level: 6,
+                namePt: "Bicéfalo do Ossário", nameEn: "Twin-Skull Ossuary Hound",
+                titlePt: "MINI-BOSS · DUPLO RUGIDO", titleEn: "MINI-BOSS · TWIN HOWL",
+                habPt: "Reivindica a bacia sudoeste entre esporos petrificados e restos calcificados.",
+                habEn: "Stalks the southwestern spore basin amidst calcified skeletal remains.",
+                scale: 3.2f, hitR: 1.55f, sepR: 4.5f,
+                aggroR: 18f, prefR: 4.2f,
+                hp: 2580f, ward: 540f, atk: 60f, sp: 66f, def: 30f, speed: 5.0f, turnRate: 4.5f,
+                xp: 500, jp: 205, sov: 440,
+                priHex: "#F2E2C4", secHex: "#D93B48", sigil: SigilOssario,
+                BuildSkill(IdCerberoOssario, 0,
+                    "Mordida Gêmea", "Twin-Skull Bite",
+                    "As duas mandíbulas caninas avançam em pinça simultânea, esmagando a defesa com impacto brutal.",
+                    "Both canine skulls lunge in a synchronized pincer bite, shattering guard with heavy force.",
+                    "Desloque para fora do arco frontal quando os crânios recuarem.",
+                    "Backstep out of the frontal arc when both skulls coil back.",
+                    PlanetaryMonsterSkillUxArchetype.TwinSkullOssuary,
+                    PlanetaryMonsterSkillDelivery.ConeBreath, PlanetaryMonsterAnimState.Attack,
+                    StatusEffectType.Pressagio, 5.0f, 1.05f, 8.5f, 8.5f, 1.40f, 0f, false,
+                    "#F2E2C4", "#D93B48"),
+                BuildSkill(IdCerberoOssario, 1,
+                    "Muralha de Costelas", "Ribcage Bastion",
+                    "Fecha os braços esqueléticos e calcifica a caixa torácica, erguendo uma égide óssea absorvente.",
+                    "Locks its skeletal arms and calcifies its ribcage to raise a bone-forged protective ward.",
+                    "Quebre o escudo com golpes concentrados ou habilidades pesadas.",
+                    "Shatter the bone ward with heavy strikes before it renews.",
+                    PlanetaryMonsterSkillUxArchetype.TwinSkullOssuary,
+                    PlanetaryMonsterSkillDelivery.WardBastion, PlanetaryMonsterAnimState.Defend,
+                    StatusEffectType.Protect, 5.5f, 1.00f, 14.0f, 14.0f, 0f, 0.35f, false,
+                    "#F2E2C4", "#D93B48"),
+                BuildSkill(IdCerberoOssario, 2,
+                    "Uivo do Ossário", "Ossuary Twin Howl",
+                    "Os dois crânios uivam em dissonância ancestral, silenciando magias e estremecendo toda a arena.",
+                    "Both skulls howl in dissonant unison, silencing spells and shaking the entire glade.",
+                    "Recue além de 9m enquanto as duas mandíbulas miram o céu.",
+                    "Retreat beyond 9m while both jaws tilt skyward to charge.",
+                    PlanetaryMonsterSkillUxArchetype.TwinSkullOssuary,
+                    PlanetaryMonsterSkillDelivery.GroundNova, PlanetaryMonsterAnimState.Skill,
+                    StatusEffectType.Silence, 4.5f, 1.70f, 16.5f, 10.0f, 2.15f, 0f, true,
+                    "#F2E2C4", "#D93B48")
+            );
+
+            // 3. Devorador das Mil Fauces — Praça do Obelisco Cósmico (NE) — Lv. 7
+            Register(
+                speciesId: IdDevoradorFauces,
+                arenaId: "arena_mb_obelisco_ne",
+                arenaNamePt: "Praça do Obelisco (NE)",
+                arenaNameEn: "Obelisk Plaza (NE)",
+                shortLabelPt: "DEVORADOR",
+                shortLabelEn: "DEVOURER",
+                gridX: 43, gridY: 8, yawDeg: 240f,
+                patrolRadius: 7.0f, leashRadius: 30f,
+                level: 7,
+                namePt: "Devorador das Mil Fauces", nameEn: "Maw-Crowned Devourer",
+                titlePt: "MINI-BOSS · COROA ABISSAL", titleEn: "MINI-BOSS · ABYSSAL MAW",
+                habPt: "Vigia a praça circular de ruínas cósmicas onde o obelisco partido ainda pulsa.",
+                habEn: "Haunts the circular ruins where the fractured cosmic obelisk still pulses.",
+                scale: 3.4f, hitR: 1.65f, sepR: 4.8f,
+                aggroR: 19f, prefR: 4.5f,
+                hp: 2920f, ward: 640f, atk: 68f, sp: 74f, def: 32f, speed: 4.7f, turnRate: 4.2f,
+                xp: 560, jp: 230, sov: 510,
+                priHex: "#B855FF", secHex: "#FF6B9D", sigil: SigilFauces,
+                BuildSkill(IdDevoradorFauces, 0,
+                    "Mordida da Coroa", "Crown Maw Crush",
+                    "Inclina a coroa circular de dentes para frente e puxa o alvo com um vácuo abissal atordoante.",
+                    "Tips its circular tooth-crown forward and yanks foes inward with a stunning void pull.",
+                    "Use esquiva ou corra para longe assim que as 4 mandíbulas se abrirem.",
+                    "Move away quickly the moment all four crown jaws flare open.",
+                    PlanetaryMonsterSkillUxArchetype.MawCrownDevourer,
+                    PlanetaryMonsterSkillDelivery.VortexPull, PlanetaryMonsterAnimState.Attack,
+                    StatusEffectType.Stun, 2.5f, 1.15f, 9.0f, 10.5f, 1.38f, 0f, false,
+                    "#B855FF", "#FF6B9D"),
+                BuildSkill(IdDevoradorFauces, 1,
+                    "Olhar dos Mil Olhos", "Thousand-Eye Gaze",
+                    "Todos os olhos nos ombros se acendem em uníssono, disparando feixes violeta que confundem a mente.",
+                    "Every shoulder eye flares at once, projecting violet beams that scramble perception.",
+                    "Contorne o colosso para sair do cone frontal dos feixes oculares.",
+                    "Circle behind the colossus to escape the converging eye beams.",
+                    PlanetaryMonsterSkillUxArchetype.MawCrownDevourer,
+                    PlanetaryMonsterSkillDelivery.MultiBeam, PlanetaryMonsterAnimState.CastMagic,
+                    StatusEffectType.Confuse, 4.0f, 1.25f, 12.0f, 14.5f, 1.30f, 0f, false,
+                    "#B855FF", "#FF6B9D"),
+                BuildSkill(IdDevoradorFauces, 2,
+                    "Voragem das Fauces", "Abyssal Maw Vortex",
+                    "Esmaga o piso com ambos os punhos abrindo uma fenda circular dentada de dano cósmico maciço.",
+                    "Slams both colossal fists down to tear open a toothed cosmic vortex of massive damage.",
+                    "Abandone o círculo violeta imediatamente ao ver o salto de carga.",
+                    "Evacuate the violet circle immediately when it raises both fists.",
+                    PlanetaryMonsterSkillUxArchetype.MawCrownDevourer,
+                    PlanetaryMonsterSkillDelivery.GroundNova, PlanetaryMonsterAnimState.Skill,
+                    StatusEffectType.Pressagio, 6.0f, 1.80f, 17.0f, 10.5f, 2.30f, 0f, true,
+                    "#B855FF", "#FF6B9D")
+            );
+
+            // 4. Mastim de Basalto Vulcânico — Bastião Quebrado (SE) — Lv. 8
+            Register(
+                speciesId: IdCaoBasaltoMagma,
+                arenaId: "arena_mb_bastiao_se",
+                arenaNamePt: "Bastião Quebrado (SE)",
+                arenaNameEn: "Broken Bastion (SE)",
+                shortLabelPt: "MASTIM",
+                shortLabelEn: "HELLHOUND",
+                gridX: 39, gridY: 37, yawDeg: 270f,
+                patrolRadius: 7.0f, leashRadius: 30f,
+                level: 8,
+                namePt: "Mastim de Basalto Vulcânico", nameEn: "Volcanic Basalt Hellhound",
+                titlePt: "MINI-BOSS · SEIS GARRAS ÍGNEAS", titleEn: "MINI-BOSS · SIX-CLAW MAGMA",
+                habPt: "Domina o Bastião Quebrado que antecede a Pedreira do General no extremo sudeste.",
+                habEn: "Rules the Broken Bastion guarding the approach to the Quarry in the southeast.",
+                scale: 3.1f, hitR: 1.65f, sepR: 4.8f,
+                aggroR: 20f, prefR: 4.6f,
+                hp: 3280f, ward: 720f, atk: 74f, sp: 80f, def: 35f, speed: 5.5f, turnRate: 4.8f,
+                xp: 640, jp: 260, sov: 580,
+                priHex: "#FF5A1F", secHex: "#FFD15C", sigil: SigilBasalto,
+                BuildSkill(IdCaoBasaltoMagma, 0,
+                    "Sopro de Escória", "Molten Slag Breath",
+                    "Abre a mandíbula rachada por lava e expele um cone incandescente que inflige Queimadura.",
+                    "Parts its lava-veined jaws to unleash a blazing cone of molten slag that burns foes.",
+                    "Desloque lateralmente ao notar o núcleo laranja no peito brilhar.",
+                    "Strafe laterally as the molten core inside its chest ignites.",
+                    PlanetaryMonsterSkillUxArchetype.VolcanicBasaltHound,
+                    PlanetaryMonsterSkillDelivery.ConeBreath, PlanetaryMonsterAnimState.CastMagic,
+                    StatusEffectType.Burn, 5.5f, 1.15f, 8.5f, 11.0f, 1.42f, 0f, false,
+                    "#FF5A1F", "#FFD15C"),
+                BuildSkill(IdCaoBasaltoMagma, 1,
+                    "Crosta Vulcânica", "Volcanic Basalt Crust",
+                    "Resfria instantaneamente as placas de basalto em seis apoios, erguendo blindagem térmica reforçada.",
+                    "Hardens all volcanic plates across its hexapod stance to raise a reinforced magma ward.",
+                    "Concentre ataques rápidos ou quebra de armadura para dissipar o domo.",
+                    "Focus rapid strikes or armor breaks to shatter the thermal dome.",
+                    PlanetaryMonsterSkillUxArchetype.VolcanicBasaltHound,
+                    PlanetaryMonsterSkillDelivery.WardBastion, PlanetaryMonsterAnimState.Defend,
+                    StatusEffectType.Protect, 6.0f, 1.00f, 14.5f, 14.0f, 0f, 0.40f, false,
+                    "#FF5A1F", "#FFD15C"),
+                BuildSkill(IdCaoBasaltoMagma, 2,
+                    "Ruptura das Seis Garras", "Six-Claw Magma Rupture",
+                    "Salta e crava as seis garras incandescentes rasgando o solo em uma zona vulcânica explosiva.",
+                    "Leaps and drives all six glowing claws into the ground, tearing open an explosive magma zone.",
+                    "Saia da fissura circular dourada antes da erupção final.",
+                    "Leave the golden fissure zone before the magma eruption peaks.",
+                    PlanetaryMonsterSkillUxArchetype.VolcanicBasaltHound,
+                    PlanetaryMonsterSkillDelivery.HazardZone, PlanetaryMonsterAnimState.Skill,
+                    StatusEffectType.Burn, 6.5f, 1.85f, 18.0f, 11.5f, 2.35f, 0f, true,
+                    "#FF5A1F", "#FFD15C")
+            );
+        }
+
+        private static void Register(
+            string speciesId,
+            string arenaId,
+            string arenaNamePt,
+            string arenaNameEn,
+            string shortLabelPt,
+            string shortLabelEn,
+            int gridX,
+            int gridY,
+            float yawDeg,
+            float patrolRadius,
+            float leashRadius,
+            int level,
+            string namePt,
+            string nameEn,
+            string titlePt,
+            string titleEn,
+            string habPt,
+            string habEn,
+            float scale,
+            float hitR,
+            float sepR,
+            float aggroR,
+            float prefR,
+            float hp,
+            float ward,
+            float atk,
+            float sp,
+            float def,
+            float speed,
+            float turnRate,
+            int xp,
+            int jp,
+            int sov,
+            string priHex,
+            string secHex,
+            string sigil,
+            PlanetaryMonsterSkillDef s0,
+            PlanetaryMonsterSkillDef s1,
+            PlanetaryMonsterSkillDef s2)
+        {
+            var species = new PlanetaryMonsterSpeciesDef
+            {
+                SpeciesId = speciesId,
+                MapId = PlanetaryMonsterMapId.FerrumIX,
+                PlanetId = "planet_khardun",
+                NamePt = namePt,
+                NameEn = nameEn,
+                TitlePt = titlePt,
+                TitleEn = titleEn,
+                HabitatNotePt = habPt,
+                HabitatNoteEn = habEn,
+                ThreatTier = PlanetaryMonsterThreatTier.Elite,
+                LocomotionMode = PlanetaryMonsterLocomotionMode.Grounded,
+                HoverHeightMeters = 0f,
+                MinLevel = level,
+                MaxLevel = level,
+                ScaleMeters = scale,
+                HitRadiusMeters = hitR,
+                SeparationRadiusMeters = sepR,
+                AggroRangeMeters = aggroR,
+                PreferredCombatRangeMeters = prefR,
+                MaxHp = hp,
+                MaxWard = ward,
+                Attack = atk,
+                SkillPower = sp,
+                Defense = def,
+                MoveSpeed = speed,
+                TurnRateRad = turnRate,
+                BaseXpReward = xp,
+                BaseJpReward = jp,
+                BaseSovereignsReward = sov,
+                PrimaryHex = priHex,
+                SecondaryHex = secHex,
+                SigilResourcePath = sigil,
+                ModelResourcePath = GetModelResourcePath(speciesId),
+                TexturePrefix = GetTexturePrefix(speciesId),
+                PortraitResourcePath = GetPortraitResourcePath(speciesId),
+                SpawnCountPerMap = 1,
+                SupportsOrbitalVariant = false
+            };
+
+            species.Skills.Add(s0);
+            species.Skills.Add(s1);
+            species.Skills.Add(s2);
+
+            _allSkills.Add(s0);
+            _allSkills.Add(s1);
+            _allSkills.Add(s2);
+
+            var placement = new StrategicMiniBossPlacementDef
+            {
+                SpeciesId = speciesId,
+                ArenaId = arenaId,
+                ArenaNamePt = arenaNamePt,
+                ArenaNameEn = arenaNameEn,
+                MinimapShortLabelPt = shortLabelPt,
+                MinimapShortLabelEn = shortLabelEn,
+                GridX = gridX,
+                GridY = gridY,
+                YawDegrees = yawDeg,
+                PatrolRadiusMeters = patrolRadius,
+                LeashRadiusMeters = leashRadius,
+                Level = level,
+                RespawnSeconds = RespawnSeconds,
+                Species = species
+            };
+
+            _placements.Add(placement);
+            _byId[speciesId] = placement;
+        }
+
+        private static PlanetaryMonsterSkillDef BuildSkill(
+            string speciesId,
+            int slotIndex,
+            string namePt,
+            string nameEn,
+            string descPt,
+            string descEn,
+            string hintPt,
+            string hintEn,
+            PlanetaryMonsterSkillUxArchetype archetype,
+            PlanetaryMonsterSkillDelivery delivery,
+            PlanetaryMonsterAnimState animState,
+            StatusEffectType status,
+            float statusDurSec,
+            float castTimeSec,
+            float cooldownSec,
+            float rangeMeters,
+            float dmgMult,
+            float wardPct,
+            bool isUltimate,
+            string priHex,
+            string secHex)
+        {
+            return new PlanetaryMonsterSkillDef
+            {
+                SkillId = $"{speciesId}_s{slotIndex + 1}",
+                SlotIndex = slotIndex,
+                NamePt = namePt,
+                NameEn = nameEn,
+                DescriptionPt = descPt,
+                DescriptionEn = descEn,
+                CounterplayHintPt = hintPt,
+                CounterplayHintEn = hintEn,
+                IconResourcePath = GetSkillIconResourcePath(speciesId, slotIndex),
+                UxArchetype = archetype,
+                DeliveryKind = delivery,
+                AnimState = animState,
+                StatusEffect = status,
+                StatusDurationSec = statusDurSec,
+                CastTimeSec = castTimeSec,
+                CooldownSec = cooldownSec,
+                RangeMeters = rangeMeters,
+                DamageMultiplier = dmgMult,
+                GrantsWardPct = wardPct,
+                IsUltimate = isUltimate,
+                PrimaryHex = priHex,
+                SecondaryHex = secHex
+            };
+        }
+    }
+}

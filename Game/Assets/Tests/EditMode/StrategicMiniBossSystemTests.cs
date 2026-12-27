@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Story;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>
+    /// Suíte Core EditMode (zero UnityEngine) dos 4 Mini-Bosses Estratégicos AAA em Khar-Dûn Cenário A:
+    /// catálogo (4 Mini-Bosses x 3 habilidades = 12 únicas), respawn exato de 15m (900 s), tracker,
+    /// posicionamento estratégico sem conflito, fairness gate de IA, trava zero-emoji e integridade de
+    /// todos os assets em disco (4 FBXs + 32 clipes .meta, 16 PBR, 4 retratos, 12 ícones e 4 sigilos).
+    /// </summary>
+    public sealed class StrategicMiniBossSystemTests
+    {
+        private static readonly string[] RequiredClips =
+        {
+            "Spawn", "Idle", "Walk", "Attack", "Defend", "CastMagic", "Skill", "Death"
+        };
+
+        private static string ResolveGameAssetsRoot()
+        {
+            string dir = Directory.GetCurrentDirectory();
+            for (int depth = 0; depth < 6 && !string.IsNullOrEmpty(dir); depth++)
+            {
+                string candidate = Path.Combine(dir, "Game", "Assets");
+                if (Directory.Exists(candidate)) return candidate;
+                string direct = Path.Combine(dir, "Assets");
+                if (Directory.Exists(Path.Combine(direct, "Scripts"))) return direct;
+                dir = Directory.GetParent(dir)?.FullName;
+            }
+            return Path.Combine(Directory.GetCurrentDirectory(), "Game", "Assets");
+        }
+
+        private static bool ContainsForbiddenIconCodePoint(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return false;
+            for (int i = 0; i < text.Length; i++)
+            {
+                int cp = char.ConvertToUtf32(text, i);
+                if (char.IsSurrogatePair(text, i)) i++;
+                if (cp >= 0x1F000) return true;
+                if (cp == 0xFE0F) return true;
+                if (cp >= 0x2300 && cp <= 0x23FF) return true;
+                if (cp >= 0x2600 && cp <= 0x26FF && cp != 0x2605) return true;
+                if (cp >= 0x2700 && cp <= 0x27BF && cp != 0x2713 && cp != 0x2715 && cp != 0x2726) return true;
+                if ((cp >= 0x27F0 && cp <= 0x27FF) || (cp >= 0x2900 && cp <= 0x2BFF)) return true;
+                if (cp == 0x21BA || cp == 0x21BB || cp == 0x21C4 || cp == 0x21C5
+                    || cp == 0x2261 || cp == 0x2295 || cp == 0x25CE || cp == 0x25C8)
+                    return true;
+            }
+            return false;
+        }
+
+        [Test]
+        public void Catalog_HasFourMiniBosses_TwelveUniqueSkills_AndZeroBrokenUnicode()
+        {
+            var placements = StrategicMiniBossCatalog.AllPlacements;
+            var allSkills = StrategicMiniBossCatalog.AllSkills;
+
+            Assert.AreEqual(4, placements.Count, "Esperados exatamente 4 Mini-Bosses estratégicos.");
+            Assert.AreEqual(12, allSkills.Count, "Esperadas exatamente 12 habilidades (3 por Mini-Boss).");
+
+            var speciesIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var skillIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var iconPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var p in placements)
+            {
+                Assert.IsNotNull(p);
+                Assert.IsNotNull(p.Species);
+                Assert.IsTrue(speciesIds.Add(p.SpeciesId), $"SpeciesId duplicado: {p.SpeciesId}");
+                Assert.AreEqual(3, p.Species.Skills.Count, $"{p.SpeciesId} deve ter 3 skills.");
+                Assert.AreEqual(900f, p.RespawnSeconds, 0.01f, $"{p.SpeciesId} deve ter respawn de 900s.");
+
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(p.ArenaNamePt), $"Emoji/glifo em ArenaNamePt de {p.SpeciesId}");
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(p.ArenaNameEn), $"Emoji/glifo em ArenaNameEn de {p.SpeciesId}");
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(p.MinimapShortLabelPt), $"Emoji/glifo em MinimapShortLabelPt de {p.SpeciesId}");
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(p.MinimapShortLabelEn), $"Emoji/glifo em MinimapShortLabelEn de {p.SpeciesId}");
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(p.Species.NamePt), $"Emoji/glifo em NamePt de {p.SpeciesId}");
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(p.Species.NameEn), $"Emoji/glifo em NameEn de {p.SpeciesId}");
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(p.Species.TitlePt), $"Emoji/glifo em TitlePt de {p.SpeciesId}");
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(p.Species.TitleEn), $"Emoji/glifo em TitleEn de {p.SpeciesId}");
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(p.Species.HabitatNotePt), $"Emoji/glifo em HabitatNotePt de {p.SpeciesId}");
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(p.Species.HabitatNoteEn), $"Emoji/glifo em HabitatNoteEn de {p.SpeciesId}");
+
+                for (int s = 0; s < 3; s++)
+                {
+                    var sk = p.Species.Skills[s];
+                    Assert.IsNotNull(sk);
+                    Assert.IsTrue(skillIds.Add(sk.SkillId), $"SkillId duplicado: {sk.SkillId}");
+                    Assert.IsTrue(iconPaths.Add(sk.IconResourcePath), $"IconResourcePath duplicado: {sk.IconResourcePath}");
+                    Assert.AreEqual(s == 2, sk.IsUltimate, $"{sk.SkillId}: apenas o slot 2 deve ser Ultimate.");
+                    Assert.IsFalse(ContainsForbiddenIconCodePoint(sk.NamePt), $"Emoji/glifo em NamePt de {sk.SkillId}");
+                    Assert.IsFalse(ContainsForbiddenIconCodePoint(sk.NameEn), $"Emoji/glifo em NameEn de {sk.SkillId}");
+                    Assert.IsFalse(ContainsForbiddenIconCodePoint(sk.DescriptionPt), $"Emoji/glifo em DescriptionPt de {sk.SkillId}");
+                    Assert.IsFalse(ContainsForbiddenIconCodePoint(sk.DescriptionEn), $"Emoji/glifo em DescriptionEn de {sk.SkillId}");
+                    Assert.IsFalse(ContainsForbiddenIconCodePoint(sk.CounterplayHintPt), $"Emoji/glifo em CounterplayHintPt de {sk.SkillId}");
+                    Assert.IsFalse(ContainsForbiddenIconCodePoint(sk.CounterplayHintEn), $"Emoji/glifo em CounterplayHintEn de {sk.SkillId}");
+                }
+            }
+        }
+
+        [Test]
+        public void RespawnRules_ExactFifteenMinutes_AndTrackerCountdown()
+        {
+            Assert.AreEqual(900f, StrategicMiniBossCatalog.RespawnSeconds, 0.001f);
+            Assert.AreEqual(900f, StrategicMiniBossRules.RespawnDelaySeconds, 0.001f);
+
+            var tracker = new StrategicMiniBossRespawnTracker();
+            tracker.RecordDefeat(StrategicMiniBossCatalog.IdDevoradorFauces, 100f);
+
+            Assert.AreEqual(900f, tracker.GetRemainingRespawnSeconds(StrategicMiniBossCatalog.IdDevoradorFauces, 100f), 0.001f);
+            Assert.AreEqual(450f, tracker.GetRemainingRespawnSeconds(StrategicMiniBossCatalog.IdDevoradorFauces, 550f), 0.001f);
+            Assert.IsTrue(tracker.IsRespawning(StrategicMiniBossCatalog.IdDevoradorFauces, 550f));
+            Assert.AreEqual(0f, tracker.GetRemainingRespawnSeconds(StrategicMiniBossCatalog.IdDevoradorFauces, 1000f), 0.001f);
+            Assert.IsFalse(tracker.IsRespawning(StrategicMiniBossCatalog.IdDevoradorFauces, 1000f));
+
+            Assert.AreEqual("15:00", StrategicMiniBossRules.FormatRespawnCountdown(900f));
+            Assert.AreEqual("07:30", StrategicMiniBossRules.FormatRespawnCountdown(450f));
+            Assert.AreEqual("00:05", StrategicMiniBossRules.FormatRespawnCountdown(5f));
+            Assert.AreEqual("00:00", StrategicMiniBossRules.FormatRespawnCountdown(0f));
+        }
+
+        [Test]
+        public void StrategicPlacements_AreWalkableReachableAndConflictFree()
+        {
+            var grid = KharDunCenarioAGridData.Build();
+            bool valid = StrategicMiniBossRules.ValidateStrategicPlacements(grid, out var errors);
+            Assert.IsTrue(valid, "Erros de posicionamento:\n" + string.Join("\n", errors));
+            Assert.AreEqual(0, errors.Count);
+        }
+
+        [Test]
+        public void SkillSelection_RespectsTelegraphFairnessGate_AndPrioritizesWardWhenLow()
+        {
+            var ossario = StrategicMiniBossCatalog.GetBySpeciesId(StrategicMiniBossCatalog.IdCerberoOssario).Species;
+            float[] allReady = { 0f, 0f, 0f };
+
+            // Trava de telégrafo único entre os 4 mini-bosses
+            Assert.AreEqual(-1, StrategicMiniBossRules.SelectNextMiniBossSkillIndex(
+                ossario, allReady, 6.0f, 540f, 540f, anotherMiniBossTelegraphing: true));
+
+            // Ward baixo (<45%) prioriza habilidade defensiva (slot 1: Muralha de Costelas)
+            Assert.AreEqual(1, StrategicMiniBossRules.SelectNextMiniBossSkillIndex(
+                ossario, allReady, 6.0f, 100f, 540f, anotherMiniBossTelegraphing: false));
+
+            // Ward cheio prioriza Suprema (slot 2) quando no alcance
+            Assert.AreEqual(2, StrategicMiniBossRules.SelectNextMiniBossSkillIndex(
+                ossario, allReady, 6.0f, 540f, 540f, anotherMiniBossTelegraphing: false));
+
+            // Suprema em cooldown cai para skill pronta
+            float[] ultCd = { 0f, 0f, 12f };
+            Assert.AreEqual(1, StrategicMiniBossRules.SelectNextMiniBossSkillIndex(
+                ossario, ultCd, 6.0f, 540f, 540f, anotherMiniBossTelegraphing: false));
+        }
+
+        [Test]
+        public void AssetsOnDisk_AllModelsClipsTexturesPortraitsIconsAndSigilsExistWithUniqueGuids()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string resRoot = Path.Combine(assetsRoot, "Resources");
+            var guids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void AssertAssetAndMeta(string relFromResources, bool checkClips = false)
+            {
+                string full = Path.Combine(resRoot, relFromResources.Replace('/', Path.DirectorySeparatorChar));
+                string meta = full + ".meta";
+                Assert.IsTrue(File.Exists(full), $"Asset ausente: {full}");
+                Assert.IsTrue(File.Exists(meta), $"Meta ausente: {meta}");
+
+                string metaTxt = File.ReadAllText(meta);
+                var m = Regex.Match(metaTxt, @"^guid:\s*([0-9a-f]{32})", RegexOptions.Multiline);
+                Assert.IsTrue(m.Success, $"GUID inválido em {meta}");
+                Assert.IsTrue(guids.Add(m.Groups[1].Value), $"GUID duplicado em {meta}: {m.Groups[1].Value}");
+
+                if (checkClips)
+                {
+                    foreach (string clip in RequiredClips)
+                        Assert.IsTrue(metaTxt.Contains($"name: {clip}"), $"Clipe '{clip}' ausente em {meta}");
+                }
+            }
+
+            foreach (var p in StrategicMiniBossCatalog.AllPlacements)
+            {
+                var sp = p.Species;
+                AssertAssetAndMeta(sp.ModelResourcePath + ".fbx", checkClips: true);
+                AssertAssetAndMeta(sp.TexturePrefix + "_albedo.png");
+                AssertAssetAndMeta(sp.TexturePrefix + "_normal.png");
+                AssertAssetAndMeta(sp.TexturePrefix + "_roughness.png");
+                AssertAssetAndMeta(sp.TexturePrefix + "_emissive.png");
+                AssertAssetAndMeta(sp.PortraitResourcePath + ".png");
+                AssertAssetAndMeta(sp.SigilResourcePath + ".png");
+
+                for (int s = 0; s < 3; s++)
+                    AssertAssetAndMeta(sp.Skills[s].IconResourcePath + ".png");
+            }
+        }
+    }
+}

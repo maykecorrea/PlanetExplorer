@@ -33,7 +33,9 @@ namespace PlanetDiscover.Presentation
         private void BeginEnemyRespawn(WorldEnemy e)
         {
             if (e == null || e.IsBoss || e.IsPuzzleWave) return; // onda dos pilares não renasce
-            float secs = EnemyRespawnRules.RespawnSeconds(e.Rank);
+            float secs = e.IsStrategicMiniBoss
+                ? StrategicMiniBossRules.RespawnDelaySeconds
+                : EnemyRespawnRules.RespawnSeconds(e.Rank);
             if (secs <= 0f) return;
             if (!e.HomeYawSet && e.T != null) { e.HomeYaw = e.T.eulerAngles.y; e.HomeYawSet = true; }
             if (e.SocketLight == null && !string.IsNullOrEmpty(e.SocketName)) e.SocketLight = GameObject.Find($"Light_{e.SocketName}");
@@ -172,8 +174,15 @@ namespace PlanetDiscover.Presentation
             e.WolfSpecialSkillCd = 3.2f;
             e.WolfPendingBarrage = false;
             if (e.SocketLight != null) e.SocketLight.SetActive(true);
-            // Nascimento das trevas: sigilo roxo de 7 pontas + sai da terra conforme o corpo (invulnerável e sem IA até sair)
-            if (!_suppressEmergence && Application.isPlaying) BeginEmergence(e, false, earthOnly: true); // sai da terra (t410u)
+            if (e.IsStrategicMiniBoss)
+            {
+                OnStrategicMiniBossRespawned(e);
+            }
+            else if (!_suppressEmergence && Application.isPlaying)
+            {
+                // Nascimento das trevas: sigilo roxo de 7 pontas + sai da terra conforme o corpo (invulnerável e sem IA até sair)
+                BeginEmergence(e, false, earthOnly: true); // sai da terra (t410u)
+            }
         }
     }
 }

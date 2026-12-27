@@ -617,6 +617,135 @@ namespace PlanetDiscover.Presentation.UI
                         }
                         break;
                     }
+                    case PlanetaryMonsterSkillUxArchetype.MawCrownDevourer:
+                    {
+                        // Closing circular ring of sharp teeth + 6 pulsing abyssal shoulder eyes + converging veins
+                        float mawR = minDim * Mathf.Lerp(0.46f, 0.30f, t);
+                        const int teeth = 16;
+                        for (int i = 0; i < teeth; i++)
+                        {
+                            float ang = i * (Mathf.PI * 2f / teeth) + TimeSec * 0.14f;
+                            Vector2 baseL = Polar(cx, cy, ang - 0.11f, mawR + 18f);
+                            Vector2 baseR = Polar(cx, cy, ang + 0.11f, mawR + 18f);
+                            Vector2 tip = Polar(cx, cy, ang, mawR - 14f);
+                            p.fillColor = i % 2 == 0 ? c1 : cWhite;
+                            p.BeginPath();
+                            p.MoveTo(baseL);
+                            p.LineTo(tip);
+                            p.LineTo(baseR);
+                            p.ClosePath();
+                            p.Fill();
+                        }
+                        p.lineWidth = 3.0f;
+                        p.strokeColor = c2;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), mawR + 18f, 0f, 360f);
+                        p.Stroke();
+
+                        // 6 pulsing abyssal eyes flanking left and right
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            for (int e = 0; e < 3; e++)
+                            {
+                                float ex = cx + side * w * (0.37f + (e == 1 ? 0.04f : 0f));
+                                float ey = cy + (e - 1) * h * 0.18f;
+                                float er = 13f + 5f * Mathf.Sin(TimeSec * 6.0f + e * 1.4f + side);
+                                p.lineWidth = 2.2f;
+                                p.strokeColor = c1;
+                                p.BeginPath();
+                                p.Arc(new Vector2(ex, ey), er, 0f, 360f);
+                                p.Stroke();
+                                p.fillColor = c2;
+                                p.BeginPath();
+                                p.Arc(new Vector2(ex, ey), er * 0.42f, 0f, 360f);
+                                p.Fill();
+                            }
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.TwinSkullOssuary:
+                    {
+                        // Twin opposing skeletal jaws closing inward + radiating ivory ribcage arcs
+                        float close = Mathf.Lerp(0f, 16f, t);
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            for (int rib = 0; rib < 4; rib++)
+                            {
+                                float rad = minDim * (0.30f + rib * 0.048f - t * 0.03f);
+                                float sDeg = side > 0 ? (-56f + close + rib * 6f) : (124f - close - rib * 6f);
+                                float eDeg = side > 0 ? (56f - close - rib * 6f) : (236f + close + rib * 6f);
+                                p.lineWidth = rib == 0 ? 4.0f : 2.4f;
+                                p.strokeColor = rib % 2 == 0 ? cWhite : c2;
+                                p.BeginPath();
+                                p.Arc(new Vector2(cx, cy), rad, sDeg, eDeg);
+                                p.Stroke();
+                            }
+                            Vector2 skullPt = new Vector2(cx + side * w * 0.36f, cy - h * 0.12f);
+                            DrawDiamond(p, skullPt, 14f + 4f * t, c1, false, 2.6f);
+                            p.fillColor = c2;
+                            p.BeginPath();
+                            p.Arc(skullPt + new Vector2(-4f, -2f), 3.2f, 0f, 360f);
+                            p.Fill();
+                            p.BeginPath();
+                            p.Arc(skullPt + new Vector2(4f, -2f), 3.2f, 0f, 360f);
+                            p.Fill();
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.CrimsonScorpionArchon:
+                    {
+                        // Twin crossed crimson scythe arcs + overhead segmented stinger tail arc
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float sweep = Mathf.Lerp(0f, 22f, t);
+                            for (int b = 0; b < 2; b++)
+                            {
+                                float rad = minDim * (0.36f - b * 0.05f - t * 0.04f);
+                                float sDeg = side > 0 ? (-70f + sweep) : (110f - sweep);
+                                float eDeg = side > 0 ? (50f - sweep) : (250f + sweep);
+                                p.lineWidth = b == 0 ? 4.2f : 2.2f;
+                                p.strokeColor = b == 0 ? c1 : cWhite;
+                                p.BeginPath();
+                                p.Arc(new Vector2(cx, cy), rad, sDeg, eDeg);
+                                p.Stroke();
+                            }
+                        }
+                        // Segmented stinger curve from top edge downward
+                        Vector2 tip = new Vector2(cx, h * Mathf.Lerp(0.11f, 0.24f, t));
+                        for (int s = 0; s < 5; s++)
+                        {
+                            float f0 = s / 5f;
+                            Vector2 seg = new Vector2(cx + Mathf.Sin(f0 * 2.2f + TimeSec * 2f) * 10f, h * 0.03f + f0 * (tip.y - h * 0.03f));
+                            DrawDiamond(p, seg, 6f + s * 1.4f, s == 4 ? cWhite : c1, true, 1.5f);
+                        }
+                        p.lineWidth = 2.0f;
+                        p.strokeColor = cSoft;
+                        DrawPolygonOutline(p, new Vector2(cx, cy), minDim * 0.42f, 6, TimeSec * 14f, cSoft, 2.0f);
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.VolcanicBasaltHound:
+                    {
+                        // Hexagonal cracked basalt frame + 6 glowing magma claw gouges converging inward
+                        DrawPolygonOutline(p, new Vector2(cx, cy), minDim * (0.45f - 0.05f * t), 6, 30f, c1, 3.2f);
+                        DrawPolygonOutline(p, new Vector2(cx, cy), minDim * (0.37f - 0.04f * t), 6, 30f + TimeSec * 8f, c2, 1.8f);
+                        for (int c = 0; c < 6; c++)
+                        {
+                            float ang = c * (Mathf.PI / 3f) + Mathf.PI * 0.16f;
+                            for (int g = -1; g <= 1; g++)
+                            {
+                                float off = g * 0.055f;
+                                Vector2 pOut = Polar(cx, cy, ang + off, minDim * 0.50f);
+                                Vector2 pIn = Polar(cx, cy, ang + off * 0.6f, minDim * Mathf.Lerp(0.36f, 0.25f, t));
+                                p.lineWidth = g == 0 ? 3.8f : 2.2f;
+                                p.strokeColor = g == 0 ? cWhite : c1;
+                                p.BeginPath();
+                                p.MoveTo(pOut);
+                                p.LineTo(pIn);
+                                p.Stroke();
+                            }
+                        }
+                        break;
+                    }
                 }
             }
 

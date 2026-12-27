@@ -65,7 +65,11 @@ namespace PlanetDiscover.Core.Monsters
         SaltObsidian = 12,
         PearlMedusa = 13,
         TriMaskHex = 14,
-        SixEyeSeraph = 15
+        SixEyeSeraph = 15,
+        MawCrownDevourer = 16,
+        TwinSkullOssuary = 17,
+        CrimsonScorpionArchon = 18,
+        VolcanicBasaltHound = 19
     }
 
     [Serializable]
