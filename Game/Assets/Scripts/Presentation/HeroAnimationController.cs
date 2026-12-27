@@ -1078,18 +1078,76 @@ namespace PlanetDiscover.Presentation
             || string.Equals(clipResourceName, CharacterIdlePersonalityCatalog.IdleParadoFeminino, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
-        /// True quando o personagem está parado fora de combate executando um dos dois clips oficiais de idle por gênero
-        /// (<c>Idle_Parado_Masculino</c> ou <c>Idle_Parado_Feminino</c>).
+        /// True para clips de idle autorados (<c>Idle_Authored_*</c>) cujos punhos/dedos foram coreografados
+        /// diretamente no Blender/Mixamo e devem permanecer intactos quando o personagem está desarmado.
+        /// </summary>
+        public static bool IsAuthoredPureIdleClipName(string clipResourceName) =>
+            !string.IsNullOrEmpty(clipResourceName)
+            && clipResourceName.StartsWith("Idle_Authored_", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Regra pura que decide se mãos/pulsos desarmados devem ser preservados sem intervenção procedural de
+        /// <see cref="HumanoidAnatomicalHandAndArmPose"/> durante <c>LateUpdate</c>.
+        /// Mãos empunhando arma ou escudo continuam recebendo empunhadura normalmente em <c>ApplyLateUpdate</c>.
+        /// </summary>
+        public static bool ShouldPreserveUnarmedHandsForIdle(
+            bool isDead,
+            bool isInCombatStance,
+            bool combatReadyIdleActive,
+            bool isCastAnimationActive,
+            float actionOverrideTimer,
+            bool isTimedActionActive,
+            HeroMotionState currentState,
+            string activeClipName,
+            bool hasActivePureClipIdleDriver,
+            string driverClipName = null)
+        {
+            if (isDead || isInCombatStance || combatReadyIdleActive || isCastAnimationActive
+                || actionOverrideTimer > 0f || isTimedActionActive || currentState != HeroMotionState.IdleOrStop)
+                return false;
+
+            if (IsOfficialGenderIdleClipName(activeClipName) || IsAuthoredPureIdleClipName(activeClipName))
+                return true;
+
+            if (hasActivePureClipIdleDriver
+                && (string.IsNullOrEmpty(activeClipName)
+                    || string.IsNullOrEmpty(driverClipName)
+                    || string.Equals(activeClipName, driverClipName, StringComparison.OrdinalIgnoreCase)))
+                return true;
+
+            return false;
+        }
+
+        /// <summary>
+        /// True quando o personagem está parado fora de combate executando um clip oficial de idle por gênero
+        /// (<c>Idle_Parado_Masculino</c> ou <c>Idle_Parado_Feminino</c>) ou um idle autorado puro
+        /// (<c>PureClipIdle</c> / <c>Idle_Authored_*</c>), preservando mãos e pulsos desarmados do clip.
         /// </summary>
         public bool IsPlayingOfficialGenderIdle()
         {
-            if (IsDead || IsInCombatStance || _actionOverrideTimer > 0f || IsTimedActionActive || CurrentState != HeroMotionState.IdleOrStop)
-                return false;
-            if (IsOfficialGenderIdleClipName(_activeDynamicClipName))
-                return true;
-            if (_loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var idleClip) && idleClip != null)
-                return IsOfficialGenderIdleClipName(GetResourceNameOfClip(idleClip));
-            return _idleDriver != null && _idleDriver.enabled && _idleDriver.Personality != null && _idleDriver.Personality.PureClipIdle;
+            string activeName = !string.IsNullOrEmpty(_activeDynamicClipName)
+                ? _activeDynamicClipName
+                : (_loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var idleClip) && idleClip != null
+                    ? GetResourceNameOfClip(idleClip)
+                    : null);
+
+            bool hasActivePureDriver = _idleDriver != null
+                && _idleDriver.enabled
+                && _idleDriver.Personality != null
+                && _idleDriver.Personality.PureClipIdle;
+            string driverClipName = hasActivePureDriver ? _idleDriver.Personality.ClipName : null;
+
+            return ShouldPreserveUnarmedHandsForIdle(
+                IsDead,
+                IsInCombatStance,
+                CombatReadyIdleActive,
+                IsCastAnimationActive,
+                _actionOverrideTimer,
+                IsTimedActionActive,
+                CurrentState,
+                activeName,
+                hasActivePureDriver,
+                driverClipName);
         }
 
         /// <summary>

@@ -221,5 +221,98 @@ namespace PlanetDiscover.Tests.EditMode
             }
             finally { Object.DestroyImmediate(go); }
         }
+
+        [TestCase("grao_arquiteto_lamina", "Models/Characters/Legendaries/Legendary_02_ValeriusKorr", "Idle_Authored_grao_arquiteto_lamina")]
+        [TestCase("hero_prince_anu", "Models/Characters/Hero_Male_Base", CharacterIdlePersonalityCatalog.IdleAuthoredHeroPrinceAnu)]
+        public void UnarmedPureAuthoredIdle_PreservesNativeForearmsWristsAndFingers(string profileId, string modelPath, string expectedClip)
+        {
+            var prefab = Resources.Load<GameObject>(modelPath);
+            Assert.IsNotNull(prefab, modelPath);
+            var go = Object.Instantiate(prefab);
+            try
+            {
+                var anim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
+                anim.LoadAllClipsFromResources();
+                anim.ApplyProfile(profileId, combatStance: false);
+                Assert.IsTrue(anim.PlayPersonalityIdle(profileId, 0.25f, fullLayer: true));
+                anim.EvaluateGraphStepForBatch(1f / 30f);
+
+                Assert.IsTrue(anim.IsPlayingOfficialGenderIdle(),
+                    $"{profileId} em PureClipIdle ({expectedClip}) deve preservar mãos/pulsos desarmados em LateUpdate");
+                Assert.AreEqual(expectedClip, anim.ActiveClipResourceName);
+
+                var a = anim.UnityAnimator;
+                var handPose = new HumanoidAnatomicalHandAndArmPose(a, null);
+                handPose.EnsureInitialized();
+
+                var bones = new[] { HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand };
+                var before = bones.Select(b => a.GetBoneTransform(b)?.localRotation ?? Quaternion.identity).ToArray();
+                handPose.ApplyLateUpdate(isFreeSwingAction: false, isDead: false, dt: 1f / 30f, preserveUnarmedHands: anim.IsPlayingOfficialGenderIdle());
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    var tr = a.GetBoneTransform(bones[i]);
+                    if (tr == null) continue;
+                    Assert.Less(Quaternion.Angle(before[i], tr.localRotation), 0.01f,
+                        $"{profileId} {bones[i]} não deve ser torcido em idle autorado desarmado ({expectedClip})");
+                }
+
+                // Mesmo quando tocado diretamente via PlayMenuShowcaseIdle sem driver ativo (ex.: Formação de Grupo / Nave-Mãe)
+                if (anim.IdlePersonalityDriver != null) anim.IdlePersonalityDriver.enabled = false;
+                anim.PlayMenuShowcaseIdle(expectedClip, 0.25f);
+                Assert.IsTrue(anim.IsPlayingOfficialGenderIdle(),
+                    $"{profileId} tocando {expectedClip} via PlayMenuShowcaseIdle deve preservar mãos/pulsos desarmados");
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void PureClipIdleHandPreservationRule_PreservesUnarmedPureIdles_AndAllowsCombatAndArmedStates()
+        {
+            Assert.IsTrue(HeroAnimationController.IsAuthoredPureIdleClipName("Idle_Authored_grao_arquiteto_lamina"));
+            Assert.IsFalse(HeroAnimationController.IsAuthoredPureIdleClipName("Pro_Rifle_Pack_rifle idle"));
+
+            // Idle autorado de Valerius Korr fora de combate -> preserva mãos desarmadas
+            Assert.IsTrue(HeroAnimationController.ShouldPreserveUnarmedHandsForIdle(
+                isDead: false, isInCombatStance: false, combatReadyIdleActive: false, isCastAnimationActive: false,
+                actionOverrideTimer: 0f, isTimedActionActive: false, currentState: HeroMotionState.IdleOrStop,
+                activeClipName: "Idle_Authored_grao_arquiteto_lamina", hasActivePureClipIdleDriver: true,
+                driverClipName: "Idle_Authored_grao_arquiteto_lamina"));
+
+            // Idle oficial por gênero -> preserva mãos desarmadas mesmo sem driver
+            Assert.IsTrue(HeroAnimationController.ShouldPreserveUnarmedHandsForIdle(
+                isDead: false, isInCombatStance: false, combatReadyIdleActive: false, isCastAnimationActive: false,
+                actionOverrideTimer: 0f, isTimedActionActive: false, currentState: HeroMotionState.IdleOrStop,
+                activeClipName: MaleClipName, hasActivePureClipIdleDriver: false));
+
+            // PureClipIdle via driver no próprio clip -> preserva
+            Assert.IsTrue(HeroAnimationController.ShouldPreserveUnarmedHandsForIdle(
+                isDead: false, isInCombatStance: false, combatReadyIdleActive: false, isCastAnimationActive: false,
+                actionOverrideTimer: 0f, isTimedActionActive: false, currentState: HeroMotionState.IdleOrStop,
+                activeClipName: "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1", hasActivePureClipIdleDriver: true,
+                driverClipName: "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1"));
+
+            // Se outro clip de arma estiver tocando apesar do driver PureClipIdle -> NÃO bloqueia ergonomia
+            Assert.IsFalse(HeroAnimationController.ShouldPreserveUnarmedHandsForIdle(
+                isDead: false, isInCombatStance: false, combatReadyIdleActive: false, isCastAnimationActive: false,
+                actionOverrideTimer: 0f, isTimedActionActive: false, currentState: HeroMotionState.IdleOrStop,
+                activeClipName: "Pro_Rifle_Pack_rifle idle", hasActivePureClipIdleDriver: true,
+                driverClipName: "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1"));
+
+            // Combate, guarda armada, conjuração, ação, locomoção ou morte -> sempre libera ergonomia de mão/punho
+            Assert.IsFalse(HeroAnimationController.ShouldPreserveUnarmedHandsForIdle(
+                false, true, false, false, 0f, false, HeroMotionState.IdleOrStop, "Idle_Authored_grao_arquiteto_lamina", true));
+            Assert.IsFalse(HeroAnimationController.ShouldPreserveUnarmedHandsForIdle(
+                false, false, true, false, 0f, false, HeroMotionState.IdleOrStop, "Idle_Authored_grao_arquiteto_lamina", true));
+            Assert.IsFalse(HeroAnimationController.ShouldPreserveUnarmedHandsForIdle(
+                false, false, false, true, 0f, false, HeroMotionState.IdleOrStop, "Idle_Authored_grao_arquiteto_lamina", true));
+            Assert.IsFalse(HeroAnimationController.ShouldPreserveUnarmedHandsForIdle(
+                false, false, false, false, 0.35f, false, HeroMotionState.IdleOrStop, "Idle_Authored_grao_arquiteto_lamina", true));
+            Assert.IsFalse(HeroAnimationController.ShouldPreserveUnarmedHandsForIdle(
+                false, false, false, false, 0f, true, HeroMotionState.IdleOrStop, "Idle_Authored_grao_arquiteto_lamina", true));
+            Assert.IsFalse(HeroAnimationController.ShouldPreserveUnarmedHandsForIdle(
+                false, false, false, false, 0f, false, HeroMotionState.RunForward, "Idle_Authored_grao_arquiteto_lamina", true));
+            Assert.IsFalse(HeroAnimationController.ShouldPreserveUnarmedHandsForIdle(
+                true, false, false, false, 0f, false, HeroMotionState.IdleOrStop, "Idle_Authored_grao_arquiteto_lamina", true));
+        }
     }
 }

@@ -238,8 +238,9 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Chamado no LateUpdate do <see cref="HeroAnimationController"/> após o Animator avaliar o frame.
-        /// Quando <paramref name="preserveUnarmedHands"/> é true (idle oficial puro por gênero), mãos livres sem arma/escudo
-        /// preservam 100% a captura original Mixamo sem torção extra no antebraço/punho ou dobra adicional nos dedos.
+        /// Quando <paramref name="preserveUnarmedHands"/> é true (idle oficial puro por gênero ou idle autorado <c>PureClipIdle</c>),
+        /// mãos livres sem arma/escudo preservam 100% a captura original Mixamo/autorada sem torção extra no antebraço/punho ou dobra adicional nos dedos;
+        /// mãos empunhando arma ou escudo continuam recebendo ergonomia e empunhadura normalmente.
         /// </summary>
         public void ApplyLateUpdate(bool isFreeSwingAction, bool isDead, float dt, bool preserveUnarmedHands = false)
         {

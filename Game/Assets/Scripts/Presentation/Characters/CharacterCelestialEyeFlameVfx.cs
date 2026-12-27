@@ -45,8 +45,8 @@ namespace PlanetDiscover.Presentation.Characters
         private static readonly Vector3 KaelThirdEyeMeters = new Vector3(0.0131f, 0.1407f, 0.1274f);
 
         private const float KorrRefHipsToHeadMeters = 0.55693f;
-        private static readonly Vector3 KorrLeftEyeMeters = new Vector3(-0.0252f, 0.2553f, 0.2125f);
-        private static readonly Vector3 KorrRightEyeMeters = new Vector3(0.0645f, 0.2550f, 0.2135f);
+        private static readonly Vector3 KorrLeftEyeMeters = new Vector3(-0.0447f, 0.2579f, 0.1950f);
+        private static readonly Vector3 KorrRightEyeMeters = new Vector3(0.0447f, 0.2579f, 0.1950f);
 
         private static readonly int PropCoreColor = Shader.PropertyToID("_CoreColor");
         private static readonly int PropFlameColor = Shader.PropertyToID("_FlameColor");
