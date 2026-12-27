@@ -348,5 +348,60 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(maxA - minA, 0.15f, "Canal Basalto sem variação real entre habitats.");
             Assert.GreaterOrEqual(dominantSeen.Count, 3, $"Poucas camadas dominantes entre os 7 habitats: {dominantSeen.Count}");
         }
+
+        [Test]
+        public void PedreiraCleanup_Colliders_GroundClamp_AndTextures_AreValid()
+        {
+            string resourcesRoot = ResolveResourcesRoot();
+            string assetsRoot = Directory.GetParent(resourcesRoot).FullName;
+            string builderPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "Environment", "KharDunPhase1BiomeEnvironmentBuilder.cs");
+            string vegPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "Environment", "KharDunZoneAVegetation.cs");
+            Assert.IsTrue(File.Exists(builderPath));
+            Assert.IsTrue(File.Exists(vegPath));
+
+            string builderSrc = File.ReadAllText(builderPath);
+            string vegSrc = File.ReadAllText(vegPath);
+
+            // Clutter antigo da Pedreira removido
+            string[] removedTags =
+            {
+                "Quarry_Veio_NE1", "Quarry_Veio_NE2", "Drive_Quarry_MineBrace_01",
+                "Drive_Quarry_LanternPost_A", "Quarry_Ladder_01", "Quarry_Pickaxe_1", "Quarry_Hammer_1"
+            };
+            foreach (string tag in removedTags)
+                Assert.IsFalse(builderSrc.Contains(tag), $"Clutter removido voltou a aparecer: {tag}");
+
+            // Métodos mortos removidos
+            Assert.IsFalse(builderSrc.Contains("void BuildDriveProps("));
+            Assert.IsFalse(builderSrc.Contains("void BuildScatterDressing("));
+
+            // Colisão realista de pórtico/escora (OpenArchJambs) e cristais de base larga
+            Assert.IsTrue(builderSrc.Contains("ComputeCrystalColliderRadius("));
+            int archIdx = builderSrc.IndexOf("return BiomeColliderKind.OpenArchJambs;", StringComparison.Ordinal);
+            Assert.Greater(archIdx, 0);
+            string archBlock = builderSrc.Substring(Math.Max(0, archIdx - 420), Math.Min(420, archIdx));
+            Assert.IsTrue(archBlock.Contains("drive_prop_01"), "drive_prop_01 deve ser classificado como OpenArchJambs.");
+            Assert.IsTrue(archBlock.Contains("cav_timber_mine_brace"), "cav_timber_mine_brace deve ser classificado como OpenArchJambs.");
+
+            // Vegetação/ossos/pedrinhas dentro do mapa aterrados no solo esculpido unificado
+            Assert.IsTrue(vegSrc.Contains("SampleUnifiedGroundY("), "KharDunZoneAVegetation deve usar SampleUnifiedGroundY dentro do mapa.");
+
+            // Zero texturas ScenarioPhase1 inexistentes referenciadas pelo builder
+            string texDir = Path.Combine(resourcesRoot, "Textures", "ScenarioPhase1");
+            var diskStems = new HashSet<string>(
+                Directory.EnumerateFiles(texDir).Where(f => !f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)).Select(Path.GetFileNameWithoutExtension),
+                StringComparer.OrdinalIgnoreCase);
+
+            var missing = new List<string>();
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                builderSrc, @"GetOrCreatePbrMat\s*\([^,]+,\s*""([^""]+)""(?!\s*\+)(?:,\s*""([^""]+)""(?!\s*\+))?"))
+            {
+                string t1 = m.Groups[1].Value;
+                if (!string.IsNullOrEmpty(t1) && !diskStems.Contains(t1)) missing.Add(t1);
+                if (m.Groups[2].Success && !string.IsNullOrEmpty(m.Groups[2].Value) && !diskStems.Contains(m.Groups[2].Value))
+                    missing.Add(m.Groups[2].Value);
+            }
+            Assert.IsEmpty(missing, "Texturas ScenarioPhase1 ausentes em disco: " + string.Join(", ", missing.Distinct()));
+        }
     }
 }

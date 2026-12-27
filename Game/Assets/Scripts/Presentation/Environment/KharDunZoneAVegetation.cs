@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Environment;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -158,7 +160,7 @@ namespace PlanetDiscover.Presentation
                         var ins = l[i];
                         // Pos.y já vem assado a partir do KharDunZoneAHeightField no .bytes; evita reconstruir o heightfield
                         // por chunk ou disparar dezenas de milhares de Physics.Raycast síncronos no 1º frame de renderização.
-                        ins.Pos.y = KharDunPhase1SkylineRules.LoweredOuterHeight(ins.Pos.x, ins.Pos.z, ins.Pos.y) - 0.05f;
+                        ins.Pos.y = ResolveGroundedY(ins.Pos.x, ins.Pos.z, ins.Pos.y);
                         float tx = Mathf.Clamp(ins.TiltX, -10f, 10f);
                         float tz = Mathf.Clamp(ins.TiltZ, -10f, 10f);
                         c.M[i] = Matrix4x4.TRS(ins.Pos, Quaternion.Euler(tx, ins.Yaw, tz), Vector3.one * ins.Scale);
@@ -237,7 +239,7 @@ namespace PlanetDiscover.Presentation
 
                     Vector3 pos = new Vector3(
                         ins.Pos.x,
-                        KharDunPhase1SkylineRules.LoweredOuterHeight(ins.Pos.x, ins.Pos.z, ins.Pos.y) - 0.05f,
+                        ResolveGroundedY(ins.Pos.x, ins.Pos.z, ins.Pos.y),
                         ins.Pos.z);
                     float tx = Mathf.Clamp(ins.TiltX, -10f, 10f);
                     float tz = Mathf.Clamp(ins.TiltZ, -10f, 10f);
@@ -259,6 +261,15 @@ namespace PlanetDiscover.Presentation
                 }
             }
             return count;
+        }
+
+        private static float ResolveGroundedY(float x, float z, float bakedY)
+        {
+            const float mapW = KharDunCenarioAGridData.Width * KharDunCenarioAGridData.TileSizeMeters;
+            const float mapD = KharDunCenarioAGridData.Height * KharDunCenarioAGridData.TileSizeMeters;
+            if (x >= 0f && x <= mapW && z >= 0f && z <= mapD)
+                return KharDunPhase1BiomeEnvironmentBuilder.SampleUnifiedGroundY(x, z) - 0.05f;
+            return KharDunPhase1SkylineRules.LoweredOuterHeight(x, z, bakedY) - 0.05f;
         }
 
         // ------------------------------------------------------------------ desenho

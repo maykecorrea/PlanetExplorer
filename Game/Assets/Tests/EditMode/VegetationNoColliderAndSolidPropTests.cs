@@ -274,21 +274,26 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(none, classify("drive_prop_13", 1.9f, false, false));
             Assert.AreEqual(none, classify("custom_foliage_prop", 2.0f, false, true));
 
-            // Troncos, postes, lanternas, guindastes e cogumelos gigantes -> TrunkOrPoleCapsule
+            // Troncos, postes, lanternas e cogumelos gigantes -> TrunkOrPoleCapsule
             Assert.AreEqual(trunk, classify("palm_date_01", 7.0f, false, false));
             Assert.AreEqual(trunk, classify("veg_island_tree_02", 6.5f, false, false));
             Assert.AreEqual(trunk, classify("veg_quiver_tree_01", 5.0f, false, false));
-            Assert.AreEqual(trunk, classify("drive_prop_01", 8.0f, false, false));
             Assert.AreEqual(trunk, classify("drive_prop_02", 3.5f, false, false));
             Assert.AreEqual(trunk, classify("drive_prop_13", 3.2f, false, false));
 
-            // Cristais -> CrystalCapsule
+            // Cristais -> CrystalCapsule + raio proporcional à base rochosa (sem trava 1.80 m em drive_prop_03)
             Assert.AreEqual(crystal, classify("drive_prop_03", 4.0f, false, false));
             Assert.AreEqual(crystal, classify("drive_prop_06", 3.0f, false, false));
             Assert.AreEqual(crystal, classify("drive_prop_12", 2.8f, false, false));
+            float wideCrystalR = PlanetDiscover.Presentation.Environment.KharDunPhase1BiomeEnvironmentBuilder
+                .ComputeCrystalColliderRadius(new Vector3(5.85f, 4.80f, 5.56f), "drive_prop_03");
+            Assert.GreaterOrEqual(wideCrystalR, 2.2f);
+            Assert.LessOrEqual(wideCrystalR, 2.6f);
 
-            // Arco com vão livre -> OpenArchJambs
+            // Arcos, pórtico/guindaste e escora de mina com vão livre -> OpenArchJambs
             Assert.AreEqual(arch, classify("ruin_vm_serpent_wall_arch", 4.5f, false, false));
+            Assert.AreEqual(arch, classify("drive_prop_01", 8.0f, false, false));
+            Assert.AreEqual(arch, classify("cav_timber_mine_brace", 4.0f, false, false));
 
             // Pedras, paredões, ruínas, degraus e altar -> SolidBox
             Assert.AreEqual(solid, classify("rock_boulder_04", 2.5f, false, false));

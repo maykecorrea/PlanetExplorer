@@ -496,131 +496,6 @@ namespace PlanetDiscover.Presentation.Environment
             return mesh;
         }
 
-        private void BuildDriveProps(KharDunCenarioAGridData grid)
-        {
-            _gridRef = grid;
-            var root = new GameObject("Biome_DriveProps_Mayke");
-            root.transform.SetParent(transform, false);
-            var t = root.transform;
-
-            // 1: cavalete/forca de madeira -> estrutura de içamento na pedreira
-            DriveProp(t, 1, "Icamento_Pedreira", 47.5f, 33.5f, 25f, 5.2f, 0.08f, true);
-            DriveProp(t, 1, "Icamento_Bastiao", 43.5f, 38.5f, 110f, 4.6f, 0.08f, true);
-
-            // 2: postes com lanterna acesa -> entradas do oásis, caminhos e entrada da pedreira
-            DriveProp(t, 2, "Oasis_Entrada", 18.6f, 10.2f, 0f, 3.4f, 0.06f, true, true);
-            DriveProp(t, 2, "Oasis_Norte", 29.6f, 4.0f, 40f, 3.3f, 0.06f, true, true);
-            DriveProp(t, 2, "Caminho_Meio", 34.0f, 16.5f, 10f, 3.4f, 0.06f, true, true);
-            DriveProp(t, 2, "Pedreira_Entrada_A", 57.2f, 30.2f, 300f, 3.5f, 0.06f, true, true);
-            DriveProp(t, 2, "Pedreira_Entrada_B", 59.6f, 27.0f, 120f, 3.5f, 0.06f, true, true);
-            DriveProp(t, 2, "Cosmico_Entrada", 47.5f, 11.5f, 200f, 3.3f, 0.06f, true, true);
-
-            // 3: ninho de cristais -> pináculos de cristal e ruínas cósmicas
-            DriveProp(t, 3, "Cristal_Pinaculos", 31.5f, 19.0f, 30f, 2.6f);
-            DriveProp(t, 3, "Cristal_Cosmico", 40.0f, 5.5f, 200f, 2.2f);
-
-            // 4: colunas de basalto -> bordas e encostas
-            DriveProp(t, 4, "Basalto_Oasis_Norte", 31.0f, 2.8f, 15f, 4.2f, 0.2f);
-            DriveProp(t, 4, "Basalto_Pinaculos", 29.0f, 24.5f, 70f, 3.6f, 0.2f);
-            DriveProp(t, 4, "Basalto_Pedreira_Borda", 62.5f, 37.5f, 140f, 4.8f, 0.2f);
-            DriveProp(t, 4, "Basalto_Leste", 55.0f, 12.0f, 250f, 4.0f, 0.2f);
-
-            // 5: pedras arredondadas com musgo -> margem do oásis
-            DriveProp(t, 5, "Oasis_Margem_A", 20.0f, 9.3f, 20f, 2.2f, 0.15f);
-            DriveProp(t, 5, "Oasis_Margem_B", 28.4f, 9.2f, 160f, 1.9f, 0.15f);
-            DriveProp(t, 5, "Oasis_Margem_C", 24.0f, 2.6f, 80f, 2.4f, 0.15f);
-
-            // 6 e 12: estalagmites claras e cinza -> bordas rochosas da pedreira e pináculos
-            DriveProp(t, 6, "Estalag_Pedreira_A", 47.5f, 40.5f, 10f, 3.2f, 0.12f);
-            DriveProp(t, 6, "Estalag_Pinaculos", 38.5f, 18.0f, 120f, 2.8f, 0.12f);
-            DriveProp(t, 12, "EstalagCinza_Pedreira_A", 58.5f, 40.5f, 200f, 3.4f, 0.12f);
-            DriveProp(t, 12, "EstalagCinza_Pedreira_B", 49.0f, 31.0f, 60f, 2.6f, 0.12f);
-            DriveProp(t, 12, "EstalagCinza_Pinaculos", 31.0f, 23.5f, 300f, 3.0f, 0.12f);
-
-            // 7: plataforma de pedra escura rachada -> ruína na pedreira
-            DriveProp(t, 7, "Plataforma_Pedreira", 55.8f, 39.2f, 20f, 5.2f, 0.12f);
-
-            // 8: degraus de pedra -> entrada e terraço da pedreira
-            DriveProp(t, 8, "Degraus_Entrada", 56.8f, 32.6f, 215f, 3.4f, 0.10f);
-            DriveProp(t, 8, "Degraus_Terraco", 49.6f, 37.8f, 60f, 3.2f, 0.10f);
-
-            // 9: blocos cortados -> pedreira
-            DriveProp(t, 9, "Bloco_A", 48.6f, 32.6f, 15f, 2.6f, 0.10f);
-            DriveProp(t, 9, "Bloco_B", 49.4f, 33.1f, 32f, 2.2f, 0.10f);
-            DriveProp(t, 9, "Bloco_C", 57.0f, 39.6f, 110f, 2.6f, 0.10f);
-            DriveProp(t, 9, "Bloco_D", 57.7f, 39.1f, 125f, 2.0f, 0.10f);
-
-            // 10 e 11: lajes -> piso de ruína (praça cósmica e pináculos)
-            DriveProp(t, 10, "Laje_Cosmica_A", 40.6f, 10.2f, 10f, 3.4f, 0.05f);
-            DriveProp(t, 10, "Laje_Cosmica_B", 45.6f, 6.2f, 35f, 3.2f, 0.05f);
-            DriveProp(t, 11, "LajeFuro_Pinaculos", 37.8f, 23.4f, 25f, 3.4f, 0.05f);
-            DriveProp(t, 11, "LajeFuro_Cosmica", 45.8f, 10.0f, 60f, 3.0f, 0.05f);
-
-            // 13: cogumelos azuis e roxos -> território do golem-cogumelo
-            DriveProp(t, 13, "Cogumelos_A", 17.5f, 38.5f, 0f, 1.6f, 0.05f);
-            DriveProp(t, 13, "Cogumelos_B", 23.5f, 34.0f, 80f, 1.3f, 0.05f);
-            DriveProp(t, 13, "Cogumelos_C", 18.5f, 34.5f, 160f, 1.8f, 0.05f);
-            DriveProp(t, 13, "Cogumelos_D", 24.5f, 39.5f, 240f, 1.4f, 0.05f);
-
-            // 14: plantas alienígenas com samambaias -> vegetação do oásis
-            DriveProp(t, 14, "Oasis_Plantas_A", 19.6f, 5.0f, 20f, 2.4f, 0.05f);
-            DriveProp(t, 14, "Oasis_Plantas_B", 28.8f, 6.2f, 140f, 2.1f, 0.05f);
-            DriveProp(t, 14, "Oasis_Plantas_C", 21.5f, 11.2f, 260f, 2.6f, 0.05f);
-
-            // 15: tanque de pedra com água -> bacia da praça cósmica
-            DriveProp(t, 15, "Bacia_Cosmica", 46.8f, 8.2f, 15f, 3.8f, 0.10f);
-
-            // 16: altar octogonal -> marco perto do General (pedreira) e praça cósmica
-            // Altar_Pinaculos ja colocado em Pinaculos de Cristal
-        }
-
-        /// <summary>Preenche áreas vazias com rochas, cascalho e vegetação seca em grupos esparsos (determinístico).</summary>
-        private void BuildScatterDressing(KharDunCenarioAGridData grid)
-        {
-            _gridRef = grid;
-            var root = new GameObject("Biome_ScatterDressing");
-            root.transform.SetParent(transform, false);
-            var rng = new System.Random(2321);
-            string[] rocks = { "rock_boulder_01", "rock_boulder_02", "rock_boulder_03", "rock_boulder_04" };
-            string[] dry = { "veg_didelta_spinosa", "veg_didelta_spinosa", "veg_shrub_03", "veg_dead_branch_01" };
-            int n = 0;
-            for (int gx = 3; gx < 60; gx += 3)
-            {
-                for (int gy = 2; gy < 43; gy += 3)
-                {
-                    float jx = gx + (float)rng.NextDouble() * 2.2f - 1.1f;
-                    float jy = gy + (float)rng.NextDouble() * 2.2f - 1.1f;
-                    // evita oásis (água/margem), acampamento/nave e interior da pedreira
-                    float dOasis = Mathf.Sqrt((jx - 24f) * (jx - 24f) + (jy - 7f) * (jy - 7f));
-                    if (dOasis < 9.5f) continue;
-                    if (jx < 12f && jy > 14f && jy < 34f) continue;
-                    float dQ = Mathf.Sqrt((jx - 53f) * (jx - 53f) + (jy - 36f) * (jy - 36f));
-                    if (dQ < 5.0f) continue;
-                    int ix = Mathf.Clamp(Mathf.RoundToInt(jx), 0, KharDunCenarioAGridData.Width - 1);
-                    int iy = Mathf.Clamp(Mathf.RoundToInt(jy), 0, KharDunCenarioAGridData.Height - 1);
-                    if (grid.Kinds[ix, iy] == KharDunTileKind.CliffRock) continue;
-                    double roll = rng.NextDouble();
-                    Vector3 p = TilePos(grid, jx, jy, 0f);
-                    float yaw = (float)rng.NextDouble() * 360f;
-                    if (roll < 0.34)
-                    {
-                        string rk = rocks[rng.Next(rocks.Length)];
-                        float sc = 0.7f + (float)rng.NextDouble() * 0.9f;
-                        SpawnModel(root.transform, rk, $"Scatter_Rock_{n++}", p, yaw, Vector3.one * sc);
-                    }
-                    else if (roll < 0.62)
-                    {
-                        SpawnModel(root.transform, "rock_rubble_small_01", $"Scatter_Rubble_{n++}", p, yaw, Vector3.one * (0.6f + (float)rng.NextDouble() * 0.5f));
-                    }
-                    else if (roll < 0.88)
-                    {
-                        string vg = dry[rng.Next(dry.Length)];
-                        SpawnModel(root.transform, vg, $"Scatter_Dry_{n++}", p, yaw, Vector3.one * (1.1f + (float)rng.NextDouble() * 0.8f), null, false, true);
-                    }
-                }
-            }
-        }
-
         private GameObject SpawnModel(
             Transform parent,
             string modelName,
@@ -851,7 +726,7 @@ namespace PlanetDiscover.Presentation.Environment
             if (m.Contains("island_tree_02"))
                 return matName.Contains("leaf") || matName.Contains("foliage")
                     ? GetOrCreatePbrMat("Mat_IslandTreeLeaf", "island_tree_02_leaves_diff_2k", "island_tree_02_leaves_nor_gl_2k", new Color(0.40f, 0.72f, 0.26f), 0.28f, 0f, true, true)
-                    : GetOrCreatePbrMat("Mat_IslandTreeBark", "island_tree_02_branches_diff_2k", "island_tree_02_bark_nor_gl_2k", Color.white, 0.20f);
+                    : GetOrCreatePbrMat("Mat_IslandTreeBark", "island_tree_02_branches_diff_2k", "island_tree_02_branches_nor_gl_2k", Color.white, 0.20f);
 
             if (m.Contains("modular_fort"))
             {
@@ -1890,13 +1765,13 @@ namespace PlanetDiscover.Presentation.Environment
             PlaceCliffSafe(esporos, "cliff_namaqualand_01", "Esporos_Cliff_NW", 14.2f, 30.5f, 152f, new Vector3(1.58f, 1.42f, 1.52f), sink: 0.9f);
             PlaceCliffSafe(esporos, "cliff_namaqualand_02", "Esporos_Cliff_E",  28.2f, 34.0f, 228f, new Vector3(1.50f, 1.35f, 1.45f), sink: 1.0f);
 
-            DriveProp(esporos, 15, "Esporos_PocoCentral", 21.4f, 35.6f, 25f, 4.2f, 0.14f);
-            DriveProp(esporos, 14, "Esporos_PocoRaiz_1",  19.9f, 35.2f,  30f, 3.2f, 0.10f);
-            DriveProp(esporos, 14, "Esporos_PocoRaiz_2",  22.9f, 35.9f, 195f, 3.1f, 0.10f);
-            DriveProp(esporos, 14, "Esporos_PocoRaiz_3",  21.5f, 37.1f, 110f, 2.9f, 0.10f);
-            PlaceGrounded(esporos, "reeds_juncos_01", "Esporos_Reed_1", 20.3f, 36.4f,  40f, Vector3.one * 1.35f, sink: 0.06f, isFoliage: true);
-            PlaceGrounded(esporos, "reeds_juncos_02", "Esporos_Reed_2", 22.6f, 34.8f, 165f, Vector3.one * 1.35f, sink: 0.06f, isFoliage: true);
-            PlaceGrounded(esporos, "reeds_juncos_03", "Esporos_Reed_3", 21.8f, 36.9f, 280f, Vector3.one * 1.30f, sink: 0.06f, isFoliage: true);
+            DriveProp(esporos, 15, "Esporos_PocoCentral", 22.8f, 36.8f, 25f, 4.2f, 0.14f);
+            DriveProp(esporos, 14, "Esporos_PocoRaiz_1",  21.3f, 36.4f,  30f, 3.2f, 0.10f);
+            DriveProp(esporos, 14, "Esporos_PocoRaiz_2",  24.3f, 37.1f, 195f, 3.1f, 0.10f);
+            DriveProp(esporos, 14, "Esporos_PocoRaiz_3",  22.9f, 38.3f, 110f, 2.9f, 0.10f);
+            PlaceGrounded(esporos, "reeds_juncos_01", "Esporos_Reed_1", 21.7f, 37.6f,  40f, Vector3.one * 1.35f, sink: 0.06f, isFoliage: true);
+            PlaceGrounded(esporos, "reeds_juncos_02", "Esporos_Reed_2", 24.0f, 36.0f, 165f, Vector3.one * 1.35f, sink: 0.06f, isFoliage: true);
+            PlaceGrounded(esporos, "reeds_juncos_03", "Esporos_Reed_3", 23.2f, 38.1f, 280f, Vector3.one * 1.30f, sink: 0.06f, isFoliage: true);
 
             (float gx, float gy, float yaw, float hHero, float hMid, float hSmall)[] shroomGroves = {
                 (16.8f, 32.0f,  20f, 6.8f, 4.5f, 2.6f),
@@ -2076,69 +1951,48 @@ namespace PlanetDiscover.Presentation.Environment
             DriveProp(bastiao, 2, "Bastiao_Lanterna_SL",  41.6f, 39.2f, 290f, 3.5f, 0.08f, true, true);
 
             // -----------------------------------------------------------------
-            // 8. PEDREIRA DO GENERAL (53, 36) — Acampamento de mineracao (mantido + lajes rentes + sem cilindros!)
+            // 8. PEDREIRA DO GENERAL (53, 36) — Anfiteatro amplo e limpo nas bordas (centro e estrada NE 100% livres!)
             // -----------------------------------------------------------------
             var pedreira = new GameObject("Area_Pedreira_General").transform;
             pedreira.SetParent(t, false);
             (string m, float gx, float gy, float yaw, float sx, float sy, float sz)[] qCliffs = {
                 ("cliff_namaqualand_01", 49.0f, 29.2f,  172f, 1.75f, 1.60f, 1.65f),
                 ("cliff_namaqualand_02", 56.5f, 29.4f,  192f, 1.80f, 1.62f, 1.65f),
-                ("cliff_namaqualand_01", 61.5f, 35.6f,  232f, 1.82f, 1.68f, 1.68f),
-                ("cliff_namaqualand_02", 59.2f, 41.8f,  215f, 1.70f, 1.55f, 1.60f),
+                ("cliff_namaqualand_01", 62.2f, 35.6f,  232f, 1.82f, 1.68f, 1.68f),
+                ("cliff_namaqualand_02", 59.5f, 42.0f,  215f, 1.70f, 1.55f, 1.60f),
             };
             for (int i = 0; i < qCliffs.Length; i++)
             {
                 var qc = qCliffs[i];
-                PlaceGrounded(pedreira, qc.m, $"Quarry_Cliff_{i + 1:00}", qc.gx, qc.gy, qc.yaw, new Vector3(qc.sx, qc.sy, qc.sz), sink: 1.15f);
+                PlaceCliffSafe(pedreira, qc.m, $"Quarry_Cliff_{i + 1:00}", qc.gx, qc.gy, qc.yaw, new Vector3(qc.sx, qc.sy, qc.sz), sink: 1.15f);
             }
 
-            // Baia de Mineracao Oeste: cavalete/guindaste #1 (aqui faz sentido!), plataforma, degraus, blocos empilhados
-            DriveProp(pedreira, 1, "Quarry_Guindaste_O",  50.0f, 34.6f,  35f, 5.8f, 0.14f, true);
-            DriveSlabFlush(pedreira, 7, "Quarry_Plataforma_O", 49.6f, 37.8f,  15f, 4.8f, 0.14f);
-            DriveWalkableStair(pedreira, 8, "Quarry_Degraus_O",    51.0f, 37.8f,  90f, 3.6f, 0.14f);
-            DriveProp(pedreira, 9, "Quarry_Bloco_O1",     49.6f, 32.8f,  18f, 3.0f, 0.14f);
-            DriveProp(pedreira, 9, "Quarry_Bloco_O2",     50.6f, 33.4f,  48f, 2.5f, 0.14f);
-            DriveProp(pedreira, 9, "Quarry_Bloco_O3",     48.6f, 36.2f, 105f, 2.4f, 0.14f);
-            BuildStoneBastionTower(pedreira, "Quarry_PilhaBlocos_NW", 48.6f, 32.0f, 25f, 0.78f);
-            PlaceGrounded(pedreira, "rock_rubble_small_01", "Quarry_Rubble_O", 50.2f, 34.6f, 40f, Vector3.one * 1.85f, sink: 0.14f);
+            // Baía de Mineração Oeste (perímetro gx 47.5..50.6)
+            DriveProp(pedreira, 1, "Quarry_Guindaste_O", 48.6f, 34.4f, 25f, 5.2f, 0.14f, true);
+            DriveProp(pedreira, 9, "Quarry_Bloco_O1", 47.5f, 32.6f, 18f, 2.8f, 0.14f);
+            DriveSlabFlush(pedreira, 7, "Quarry_Plataforma_O", 49.2f, 37.8f, 15f, 4.4f, 0.12f);
+            DriveWalkableStair(pedreira, 8, "Quarry_Degraus_O", 50.6f, 37.8f, 90f, 3.4f, 0.14f);
 
-            // Baia de Escavacao Norte-Leste: cavalete/guindaste #2, blocos cortados, veio de cristais grande
-            DriveProp(pedreira, 1, "Quarry_Guindaste_NE", 55.8f, 32.6f, -30f, 5.6f, 0.14f, true);
-            DriveWalkableStair(pedreira, 8, "Quarry_Degraus_NE",   54.4f, 32.4f, 180f, 3.5f, 0.14f);
-            DriveProp(pedreira, 9, "Quarry_Bloco_NE1",    56.4f, 34.2f,  75f, 2.9f, 0.14f);
-            DriveProp(pedreira, 9, "Quarry_Bloco_NE2",    57.2f, 34.8f, 120f, 2.3f, 0.14f);
-            PlaceGrounded(pedreira, "rock_07", "Quarry_RockSpire_NE", 58.6f, 32.6f, 210f, new Vector3(1.7f, 2.4f, 1.7f), sink: 0.55f);
-            DriveProp(pedreira, 3, "Quarry_Veio_NE1",     57.4f, 33.2f, 190f, 4.8f, 0.14f, true);
-            DriveProp(pedreira, 3, "Quarry_Veio_NE2",     58.2f, 34.4f, 250f, 3.2f, 0.12f, true);
+            // Veio de Extração Norte (encostado na parede norte gy 30.8..31.2, longe da estrada NE e dos spawns ZE2)
+            DriveProp(pedreira, 1, "Quarry_Guindaste_N", 52.0f, 31.2f, 175f, 5.0f, 0.14f, true);
+            DriveProp(pedreira, 3, "Quarry_Veio_N1", 54.2f, 30.8f, 190f, 3.4f, 0.14f, true);
+            DriveProp(pedreira, 3, "Quarry_Veio_N2", 55.6f, 31.0f, 255f, 2.3f, 0.12f, true);
 
-            // Patio de Corte Sudeste: plataforma #2, degraus, pilhas de pedra cortada, veio de cristais
-            DriveSlabFlush(pedreira, 7, "Quarry_Plataforma_SE",56.2f, 39.0f, -20f, 4.6f, 0.14f);
-            DriveWalkableStair(pedreira, 8, "Quarry_Degraus_SE",   54.8f, 38.6f, -90f, 3.4f, 0.14f);
-            DriveProp(pedreira, 9, "Quarry_Bloco_SE1",    57.4f, 37.6f, 110f, 2.9f, 0.14f);
-            DriveProp(pedreira, 9, "Quarry_Bloco_SE2",    58.2f, 38.2f, 140f, 2.4f, 0.14f);
-            PlaceGrounded(pedreira, "rock_09", "Quarry_RockSpire_SE", 58.6f, 39.8f, 145f, new Vector3(1.6f, 2.2f, 1.6f), sink: 0.55f);
-            DriveProp(pedreira, 3, "Quarry_Veio_SE1",     57.4f, 39.8f, 110f, 4.2f, 0.14f, true);
-            DriveProp(pedreira, 3, "Quarry_Veio_SE2",     56.4f, 40.4f,  45f, 2.8f, 0.12f, true);
+            // Borda Sudeste da Pedreira (fora do raio da Hidra (53,37) e ZE2)
+            DriveProp(pedreira, 9, "Quarry_Bloco_SE1", 58.0f, 39.0f, 110f, 2.7f, 0.14f);
+            DriveProp(pedreira, 3, "Quarry_Veio_SE1", 57.0f, 40.8f, 115f, 3.1f, 0.14f, true);
+            DriveSlabFlush(pedreira, 10, "Quarry_Laje_1", 52.4f, 35.0f, 20f, 3.4f, 0.08f);
 
-            // Detalhe de chao na Pedreira: lajes rentes de carga + grupos de pedras/cascalho
-            DriveSlabFlush(pedreira, 10, "Quarry_Laje_1", 52.0f, 34.6f,  20f, 3.4f, 0.09f);
-            DriveSlabFlush(pedreira, 11, "Quarry_Laje_2", 54.6f, 36.8f, 110f, 3.2f, 0.09f);
-            PlaceGrounded(pedreira, "rock_rubble_small_01", "Quarry_Rubble_SE",  56.8f, 37.2f, 210f, Vector3.one * 1.85f, sink: 0.14f);
-            PlaceGrounded(pedreira, "rock_rubble_small_01", "Quarry_Rubble_N",   53.4f, 33.4f,  85f, Vector3.one * 1.75f, sink: 0.14f);
-            PlaceGrounded(pedreira, "rock_rubble_small_01", "Quarry_Rubble_SW",  51.4f, 39.0f, 145f, Vector3.one * 1.70f, sink: 0.14f);
+            // Iluminação limpa de perímetro (3 lanternas espaçadas, sem duplicatas)
+            DriveProp(pedreira, 2, "Quarry_Lanterna_O",  48.8f, 36.2f,  60f, 3.5f, 0.08f, true, true);
+            DriveProp(pedreira, 2, "Quarry_Lanterna_NE", 55.8f, 32.4f, 235f, 3.5f, 0.08f, true, true);
+            DriveProp(pedreira, 2, "Quarry_Lanterna_S",  53.2f, 40.8f, 320f, 3.5f, 0.08f, true, true);
 
-            DriveProp(pedreira, 2, "Quarry_Lanterna_O",  49.8f, 36.2f,  60f, 3.6f, 0.08f, true, true);
-            DriveProp(pedreira, 2, "Quarry_Lanterna_N",  54.8f, 33.0f, 220f, 3.6f, 0.08f, true, true);
-            DriveProp(pedreira, 2, "Quarry_Lanterna_E",  57.6f, 36.0f, 270f, 3.6f, 0.08f, true, true);
-            DriveProp(pedreira, 2, "Quarry_Lanterna_S",  53.8f, 39.4f, 320f, 3.6f, 0.08f, true, true);
-            PlaceRockCluster(pedreira, "Quarry_Talus_N",  52.6f, 31.2f, 5401, 1.50f);
-            PlaceRockCluster(pedreira, "Quarry_Talus_E",  59.2f, 36.2f, 5402, 1.65f);
-            PlaceGrounded(pedreira, "quarry_wooden_ladder",  "Quarry_Ladder_01", 49.0f, 32.4f,  25f, Vector3.one * 1.55f, sink: 0.08f, pitch: -14f);
-            PlaceGrounded(pedreira, "quarry_wooden_ladder",  "Quarry_Ladder_02", 57.0f, 32.4f, -45f, Vector3.one * 1.55f, sink: 0.08f, pitch: -14f);
-            PlaceGrounded(pedreira, "quarry_pickaxe_01",     "Quarry_Pickaxe_1", 50.6f, 34.0f,  45f, Vector3.one * 1.8f,  sink: 0.02f, pitch: 78f);
-            PlaceGrounded(pedreira, "quarry_pickaxe_01",     "Quarry_Pickaxe_2", 55.6f, 38.0f, 165f, Vector3.one * 1.8f,  sink: 0.02f, pitch: 78f);
-            PlaceGrounded(pedreira, "quarry_sledgehammer_01","Quarry_Hammer_1",  56.8f, 34.8f, 140f, Vector3.one * 1.8f,  sink: 0.02f, pitch: 82f);
-            PlaceGrounded(pedreira, "quarry_sledgehammer_01","Quarry_Hammer_2",  50.2f, 37.2f, 220f, Vector3.one * 1.8f,  sink: 0.02f, pitch: 82f);
+            // 2 afloramentos periféricos somente em rocha livre
+            if (!IsBlockedForWorldProp(grid, 52.6f, 30.0f, clearanceTiles: 0, checkCaveForecourt: true, checkValeriusHill: true, socketClearTiles: 3.0f))
+                PlaceRockCluster(pedreira, "Quarry_Talus_N", 52.6f, 30.0f, 5401, 1.50f);
+            if (!IsBlockedForWorldProp(grid, 60.2f, 37.2f, clearanceTiles: 0, checkCaveForecourt: true, checkValeriusHill: true, socketClearTiles: 3.0f))
+                PlaceRockCluster(pedreira, "Quarry_Talus_E", 60.2f, 37.2f, 5402, 1.65f);
 
             // -----------------------------------------------------------------
             // 9. ATRIO SAGRADO DA CAVERNA REAL (ancorado a Socket_CaveEntrance_Arch, yaw 225° -> sudoeste!)
@@ -2448,10 +2302,21 @@ namespace PlanetDiscover.Presentation.Environment
             Texture baseTex = sm.HasProperty("_BaseMap") ? sm.GetTexture("_BaseMap") : null;
             Texture mainTex = sm.HasProperty("_MainTex") ? sm.GetTexture("_MainTex") : null;
             if (baseTex != null || mainTex != null) return false;
-            Color c = sm.HasProperty("_BaseColor")
-                ? sm.GetColor("_BaseColor")
-                : (sm.HasProperty("_Color") ? sm.GetColor("_Color") : Color.white);
-            return c.r > 0.85f && c.g > 0.85f && c.b > 0.85f;
+            if (sm.HasProperty("_Surface") && sm.GetFloat("_Surface") > 0.5f) return false;
+            string mn = sm.name ?? string.Empty;
+            if (mn.IndexOf("glow", StringComparison.OrdinalIgnoreCase) >= 0
+                || mn.IndexOf("flame", StringComparison.OrdinalIgnoreCase) >= 0
+                || mn.IndexOf("water", StringComparison.OrdinalIgnoreCase) >= 0
+                || mn.IndexOf("puddle", StringComparison.OrdinalIgnoreCase) >= 0
+                || mn.IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0
+                || mn.IndexOf("crystal", StringComparison.OrdinalIgnoreCase) >= 0)
+                return false;
+            if (sm.IsKeywordEnabled("_EMISSION") && sm.HasProperty("_EmissionColor"))
+            {
+                Color em = sm.GetColor("_EmissionColor");
+                if (em.r + em.g + em.b > 0.15f) return false;
+            }
+            return true;
         }
 
         private void EnsureDriveCatalogMaterialsValid(GameObject inst, string catalogId, bool isFoliage)
@@ -2522,9 +2387,9 @@ namespace PlanetDiscover.Presentation.Environment
             camp.SetParent(root, false);
             SpawnDriveCatalogAsset(camp, "kd_colony_ship_wreck", "Drive_ShipWreck_Flank", 4.6f, 18.8f, 118f, 4.4f, sink: 0.22f, byHeight: true);
             SpawnDriveCatalogAsset(camp, "kd_crashed_scout_pod", "Drive_ScoutPod_01", 9.8f, 16.4f, 65f, 2.2f, sink: 0.14f, byHeight: true);
-            SpawnDriveCatalogAsset(camp, "clt_explorer_camp_tent", "Drive_CampTent_01", 11.4f, 14.2f, 145f, 3.1f, sink: 0.10f, byHeight: true);
-            SpawnDriveCatalogAsset(camp, "clt_supply_barrels_crates", "Drive_CampSupplies_01", 12.6f, 15.8f, 25f, 1.45f, sink: 0.06f, byHeight: true);
-            SpawnDriveCatalogAsset(camp, "kd_stone_fire_pit", "Drive_CampFirePit_01", 10.8f, 15.1f, 0f, 0.95f, sink: 0.06f, byHeight: true);
+            SpawnDriveCatalogAsset(camp, "clt_explorer_camp_tent", "Drive_CampTent_01", 13.4f, 13.6f, 145f, 3.1f, sink: 0.10f, byHeight: true);
+            SpawnDriveCatalogAsset(camp, "clt_supply_barrels_crates", "Drive_CampSupplies_01", 14.2f, 14.8f, 25f, 1.45f, sink: 0.06f, byHeight: true);
+            SpawnDriveCatalogAsset(camp, "kd_stone_fire_pit", "Drive_CampFirePit_01", 13.0f, 14.8f, 0f, 0.95f, sink: 0.06f, byHeight: true);
             SpawnDriveCatalogAsset(camp, "clt_waystone_signpost", "Drive_Waystone_Bif", 14.8f, 19.4f, 215f, 2.6f, sink: 0.08f, byHeight: true);
 
             // 2) Oásis da Miragem
@@ -2596,12 +2461,9 @@ namespace PlanetDiscover.Presentation.Environment
             // 5) Bastião / Pedreira & Átrio da Caverna
             var quarryCave = new GameObject("DriveKit_Bastion_Quarry_Cave").transform;
             quarryCave.SetParent(root, false);
-            SpawnDriveCatalogAsset(quarryCave, "clt_iron_lantern_post", "Drive_Quarry_LanternPost_A", 54.0f, 32.0f, 200f, 3.6f, sink: 0.08f, byHeight: true, lanternLight: true);
             SpawnDriveCatalogAsset(quarryCave, "clt_iron_lantern_post", "Drive_Bastion_LanternPost_B", 38.4f, 33.4f, 180f, 3.6f, sink: 0.08f, byHeight: true, lanternLight: true);
-            SpawnDriveCatalogAsset(quarryCave, "cav_timber_mine_brace", "Drive_Quarry_MineBrace_01", 55.2f, 33.4f, 15f, 3.8f, sink: 0.10f, byHeight: true);
-            SpawnDriveCatalogAsset(quarryCave, "cav_mine_rail_straight_4m", "Drive_Quarry_Rail_01", 53.2f, 34.4f, 20f, 4.0f, sink: 0.04f, byHeight: false, isFlushDetail: true);
-            SpawnDriveCatalogAsset(quarryCave, "cav_mine_rail_straight_4m", "Drive_Quarry_Rail_02", 54.4f, 36.2f, 20f, 4.0f, sink: 0.04f, byHeight: false, isFlushDetail: true);
-            SpawnDriveCatalogAsset(quarryCave, "cav_mine_cart_derailed", "Drive_Quarry_MineCart", 55.6f, 36.6f, 138f, 1.55f, sink: 0.08f, byHeight: true);
+            SpawnDriveCatalogAsset(quarryCave, "cav_mine_rail_straight_4m", "Drive_Quarry_Rail_01", 50.8f, 32.4f, 10f, 4.0f, sink: 0.04f, byHeight: false, isFlushDetail: true);
+            SpawnDriveCatalogAsset(quarryCave, "cav_mine_cart_derailed", "Drive_Quarry_MineCart", 49.6f, 32.6f, 115f, 1.55f, sink: 0.08f, byHeight: true);
 
             TryGetCaveSocketWorld(grid, out Vector2 caveXZ, out float caveYaw);
             float caveRad = caveYaw * Mathf.Deg2Rad;
@@ -3016,13 +2878,11 @@ namespace PlanetDiscover.Presentation.Environment
             if (m.StartsWith("palm_", StringComparison.Ordinal)
                 || m.Contains("island_tree")
                 || m.Contains("quiver_tree")
-                || m == "drive_prop_01"
                 || m == "drive_prop_02"
                 || m == "kd_old_gnarled_tree"
                 || m == "kd_dead_tree_trunk"
                 || m == "clt_iron_lantern_post"
-                || m == "clt_waystone_signpost"
-                || m == "cav_timber_mine_brace")
+                || m == "clt_waystone_signpost")
                 return BiomeColliderKind.TrunkOrPoleCapsule;
 
             if (m == "drive_prop_13" || m == "kd_mushroom_cluster")
@@ -3039,7 +2899,9 @@ namespace PlanetDiscover.Presentation.Environment
             if (m == "ruin_vm_serpent_wall_arch"
                 || m == "kd_cave_arch_wide"
                 || m == "mv_rock_sandstone_arch"
-                || m == "eg_cave_sanctuary_arch")
+                || m == "eg_cave_sanctuary_arch"
+                || m == "drive_prop_01"
+                || m == "cav_timber_mine_brace")
                 return BiomeColliderKind.OpenArchJambs;
 
             if (isFoliage) return BiomeColliderKind.None;
@@ -3221,7 +3083,7 @@ namespace PlanetDiscover.Presentation.Environment
                 }
                 else if (kind == BiomeColliderKind.CrystalCapsule)
                 {
-                    created = AddCrystalCapsuleCollider(collidersRoot, rec.Go, wb, obstacleLayer, spawnPos);
+                    created = AddCrystalCapsuleCollider(collidersRoot, rec.Go, rec.Model, wb, obstacleLayer, spawnPos);
                 }
                 else if (kind == BiomeColliderKind.OpenArchJambs)
                 {
@@ -3396,7 +3258,13 @@ namespace PlanetDiscover.Presentation.Environment
             float minXZ = Mathf.Min(wb.size.x, wb.size.z);
             float radius;
             float height;
-            if (m == "drive_prop_02" || m == "clt_iron_lantern_post" || m == "clt_waystone_signpost")
+            if (m == "drive_prop_02")
+            {
+                // drive_prop_02 possui pedestal de pedra largo (~1.5 m) na base da lanterna
+                radius = Mathf.Clamp(minXZ * 0.38f, 0.34f, 0.78f);
+                height = Mathf.Max(wb.size.y, 1.8f);
+            }
+            else if (m == "clt_iron_lantern_post" || m == "clt_waystone_signpost")
             {
                 radius = 0.22f;
                 height = Mathf.Max(wb.size.y, 1.8f);
@@ -3450,13 +3318,21 @@ namespace PlanetDiscover.Presentation.Environment
             return true;
         }
 
+        public static float ComputeCrystalColliderRadius(Vector3 worldSize, string modelName)
+        {
+            float minXZ = Mathf.Min(worldSize.x, worldSize.z);
+            bool wideBase = string.Equals(modelName, "drive_prop_03", StringComparison.OrdinalIgnoreCase)
+                || (minXZ / Mathf.Max(0.1f, worldSize.y)) >= 0.75f;
+            float frac = wideBase ? 0.42f : 0.34f;
+            float maxRadius = Mathf.Min(3.60f, MaxSanitizedColliderExtentMeters * 0.5f);
+            return IsFinite(minXZ) ? Mathf.Clamp(minXZ * frac, 0.30f, maxRadius) : 0.30f;
+        }
+
         private static bool AddCrystalCapsuleCollider(
-            Transform collidersRoot, GameObject go, Bounds wb, int obstacleLayer, Vector3 spawnPos)
+            Transform collidersRoot, GameObject go, string modelName, Bounds wb, int obstacleLayer, Vector3 spawnPos)
         {
             if (!IsFinite(wb)) return false;
-            float maxXZ = Mathf.Max(wb.size.x, wb.size.z);
-            float maxRadius = Mathf.Min(1.80f, MaxSanitizedColliderExtentMeters * 0.5f);
-            float radius = IsFinite(maxXZ) ? Mathf.Clamp(maxXZ * 0.30f, 0.25f, maxRadius) : 0.25f;
+            float radius = ComputeCrystalColliderRadius(wb.size, modelName);
             float minHeight = radius * 2f + 0.05f;
             float height = IsFinite(wb.size.y)
                 ? Mathf.Clamp(wb.size.y, minHeight, MaxSanitizedColliderExtentMeters)
