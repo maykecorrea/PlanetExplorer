@@ -3,7 +3,12 @@ guid: 8a51fe12c2e04a5f024eb0cef2be802b
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_monster_garca_mecanica
+    second: {fileID: 2100000, guid: fdd107fdfe50dac3fd22bf4236981593, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

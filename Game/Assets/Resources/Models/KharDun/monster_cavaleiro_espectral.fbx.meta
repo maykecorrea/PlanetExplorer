@@ -3,7 +3,12 @@ guid: ac36a9393cac1b775921149aab526d49
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_monster_cavaleiro_espectral
+    second: {fileID: 2100000, guid: d7dcbf131e2eddcb4cf79bc5bec67666, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

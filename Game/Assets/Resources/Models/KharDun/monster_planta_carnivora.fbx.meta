@@ -3,7 +3,12 @@ guid: c55f478b6f52f537643a272c2b40037d
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_monster_planta_carnivora
+    second: {fileID: 2100000, guid: 4370109115b1e4ab0ea1fc99bcd9e2dd, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

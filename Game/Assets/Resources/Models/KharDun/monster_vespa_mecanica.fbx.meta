@@ -3,7 +3,12 @@ guid: 43610be5a07f8fe871ebc2cac1c8eace
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_monster_vespa_mecanica
+    second: {fileID: 2100000, guid: 73d4d13a66026f114e5ecefe3724e5e8, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

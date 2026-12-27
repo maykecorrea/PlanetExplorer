@@ -3,7 +3,12 @@ guid: df3b4ed7ef9406c4af1ac9b398231243
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_monster_escorpiao_cristal
+    second: {fileID: 2100000, guid: a79ce10291d69a1df1138c48d7412eb4, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

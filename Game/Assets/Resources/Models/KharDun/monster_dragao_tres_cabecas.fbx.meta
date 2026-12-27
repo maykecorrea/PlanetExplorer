@@ -3,7 +3,12 @@ guid: c3c57ee08902074c6efec7b7d6b82139
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_monster_dragao_tres_cabecas
+    second: {fileID: 2100000, guid: ad40902c2fa8581f944b9978bce86c3b, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
