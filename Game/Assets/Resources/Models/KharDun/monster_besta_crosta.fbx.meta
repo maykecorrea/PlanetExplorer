@@ -3,7 +3,12 @@ guid: fd898b6ebb974d74d84ebfb9a797b985
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_monster_besta_crosta
+    second: {fileID: 2100000, guid: a4c9a389d1f459d09a0ee25662c3a042, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

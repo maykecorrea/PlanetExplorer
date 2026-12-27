@@ -3,7 +3,12 @@ guid: f3b1642b97366a969e4002f7dad4e8d9
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_monster_f2_mago_arvore
+    second: {fileID: 2100000, guid: 69426877c069ee36a70a58079106a155, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

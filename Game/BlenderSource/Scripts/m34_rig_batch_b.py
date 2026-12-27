@@ -539,6 +539,20 @@ def load_and_clean_mesh(sp_id, zip_id, tex_paths, use_cache=False):
         obj.select_set(True)
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        # WELD FIRST: merge duplicate split vertices before decimation so mesh stays manifold
+        bm_pre = bmesh.new()
+        bm_pre.from_mesh(obj.data)
+        bm_pre.verts.ensure_lookup_table()
+        bmesh.ops.remove_doubles(bm_pre, verts=bm_pre.verts, dist=1e-4)
+        loose_pre = [v for v in bm_pre.verts if len(v.link_faces) == 0]
+        if loose_pre:
+            bmesh.ops.delete(bm_pre, geom=loose_pre, context="VERTS")
+        bm_pre.faces.ensure_lookup_table()
+        bmesh.ops.recalc_face_normals(bm_pre, faces=bm_pre.faces)
+        bm_pre.to_mesh(obj.data)
+        bm_pre.free()
+        obj.data.update()
+
         tris_src = len(obj.data.polygons)
 
         # Decimate Collapse -> ~18,000 tris preserving UVs
@@ -559,10 +573,12 @@ def load_and_clean_mesh(sp_id, zip_id, tex_paths, use_cache=False):
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
-    # Clean orphan vertices & zero-area/non-tri faces via bmesh (preserves UVs!)
+    # Clean orphan vertices, confetti islands (<10 faces) & zero-area/non-tri faces via bmesh (preserves UVs!)
+    from collections import deque
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     bm.verts.ensure_lookup_table()
+    bm.edges.ensure_lookup_table()
     bm.faces.ensure_lookup_table()
 
     # Clamp any NaN/Inf defensively
@@ -579,15 +595,44 @@ def load_and_clean_mesh(sp_id, zip_id, tex_paths, use_cache=False):
         bmesh.ops.delete(bm, geom=degen_faces, context="FACES")
 
     # Triangulate any quads/ngons
+    bm.faces.ensure_lookup_table()
     non_tris = [f for f in bm.faces if len(f.verts) != 3]
     if non_tris:
         bmesh.ops.triangulate(bm, faces=non_tris)
 
-    # Delete ALL orphan/loose vertices not connected to any face (critical after Collapse!)
+    # Remove confetti islands (< 10 faces)
+    bm.faces.ensure_lookup_table()
+    visited = set()
+    confetti = []
+    for f in bm.faces:
+        if f in visited:
+            continue
+        comp = []
+        q = deque([f])
+        visited.add(f)
+        while q:
+            cf = q.popleft()
+            comp.append(cf)
+            for e in cf.edges:
+                for lf in e.link_faces:
+                    if lf not in visited:
+                        visited.add(lf)
+                        q.append(lf)
+        if len(comp) < 10:
+            confetti.extend(comp)
+    if confetti:
+        bmesh.ops.delete(bm, geom=confetti, context="FACES")
+
+    # Delete ALL orphan/loose edges and vertices not connected to any face
+    loose_edges = [e for e in bm.edges if not e.link_faces]
+    if loose_edges:
+        bmesh.ops.delete(bm, geom=loose_edges, context="EDGES")
     orphan_verts = [v for v in bm.verts if not v.link_faces]
     if orphan_verts:
         bmesh.ops.delete(bm, geom=orphan_verts, context="VERTS")
 
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(obj.data)
     bm.free()
     obj.data.update()
@@ -609,12 +654,15 @@ def load_and_clean_mesh(sp_id, zip_id, tex_paths, use_cache=False):
     obj.name = f"Mesh_{sp_id}"
     obj.data.name = f"Mesh_{sp_id}_Data"
 
-    # Rebuild clean Principled BSDF material pointing at our 1024px PNGs
-    mat = build_material(sp_id, tex_paths)
+    # Rebuild clean Principled BSDF material without .001 suffixes
     obj.data.materials.clear()
+    for m in list(bpy.data.materials):
+        if m.users == 0:
+            bpy.data.materials.remove(m)
+    mat = build_material(sp_id, tex_paths)
     obj.data.materials.append(mat)
 
-    print(f"  [Mesh] {sp_id}: src_tris={tris_src} -> final_tris={len(obj.data.polygons)}, verts={len(obj.data.vertices)} (removed {len(orphan_verts)} orphans, {len(degen_faces)} degen, {nan_verts} NaNs)")
+    print(f"  [Mesh] {sp_id}: src_tris={tris_src} -> final_tris={len(obj.data.polygons)}, verts={len(obj.data.vertices)} (removed {len(orphan_verts)} orphans, {len(confetti)} confetti_f, {len(degen_faces)} degen, {nan_verts} NaNs)")
     return obj, tris_src
 
 

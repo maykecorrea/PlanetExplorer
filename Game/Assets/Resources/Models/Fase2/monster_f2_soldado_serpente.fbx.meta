@@ -3,7 +3,12 @@ guid: 6f89d462a5c30914bc0c829dbbb441ee
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_monster_f2_soldado_serpente
+    second: {fileID: 2100000, guid: 2a70d1b665ecf3caaf6c51f590ae1e57, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

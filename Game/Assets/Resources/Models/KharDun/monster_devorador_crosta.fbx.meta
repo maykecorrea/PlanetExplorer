@@ -7,8 +7,8 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Slate and Crystal
-    second: {fileID: 2100000, guid: 1cb04b2600ae0d943b354573b850512b, type: 2}
+      name: Mat_monster_devorador_crosta
+    second: {fileID: 2100000, guid: b3d0bbef138ad91097fafdd2ae2fecc5, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -454,6 +454,10 @@ def extract_and_save_textures(spec, src_dir):
 def rebuild_pbr_material(mesh_obj, spec, tex_paths):
     sid = spec["id"]
     mat_name = f"mat_{sid}"
+    mesh_obj.data.materials.clear()
+    for m in list(bpy.data.materials):
+        if m.users == 0 or m.name == mat_name:
+            bpy.data.materials.remove(m, do_unlink=True)
     mat = bpy.data.materials.new(name=mat_name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -510,11 +514,28 @@ def rebuild_pbr_material(mesh_obj, spec, tex_paths):
 
 
 def decimate_mesh(mesh_obj, target_tris=TARGET_TRIS):
-    raw_tris = sum(max(0, len(p.vertices) - 2) for p in mesh_obj.data.polygons)
-    ratio = min(1.0, max(0.015, float(target_tris) / max(1, raw_tris)))
+    from collections import deque
+
     bpy.ops.object.select_all(action='DESELECT')
     mesh_obj.select_set(True)
     bpy.context.view_layer.objects.active = mesh_obj
+
+    # WELD FIRST: merge duplicate split vertices before decimation so mesh stays manifold
+    bm_pre = bmesh.new()
+    bm_pre.from_mesh(mesh_obj.data)
+    bm_pre.verts.ensure_lookup_table()
+    bmesh.ops.remove_doubles(bm_pre, verts=bm_pre.verts, dist=1e-4)
+    loose_pre = [v for v in bm_pre.verts if len(v.link_faces) == 0]
+    if loose_pre:
+        bmesh.ops.delete(bm_pre, geom=loose_pre, context='VERTS')
+    bm_pre.faces.ensure_lookup_table()
+    bmesh.ops.recalc_face_normals(bm_pre, faces=bm_pre.faces)
+    bm_pre.to_mesh(mesh_obj.data)
+    bm_pre.free()
+    mesh_obj.data.update()
+
+    raw_tris = sum(max(0, len(p.vertices) - 2) for p in mesh_obj.data.polygons)
+    ratio = min(1.0, max(0.015, float(target_tris) / max(1, raw_tris)))
 
     mod = mesh_obj.modifiers.new("DecimateCollapse", type='DECIMATE')
     mod.decimate_type = 'COLLAPSE'
@@ -522,13 +543,42 @@ def decimate_mesh(mesh_obj, target_tris=TARGET_TRIS):
     mod.use_collapse_triangulate = True
     bpy.ops.object.modifier_apply(modifier=mod.name)
 
-    # Clean degenerate/loose geometry via bmesh
+    # Clean degenerate/confetti/loose geometry via bmesh
     bm = bmesh.new()
     bm.from_mesh(mesh_obj.data)
+    bm.faces.ensure_lookup_table()
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+
+    bm.faces.ensure_lookup_table()
+    visited = set()
+    confetti = []
+    for f in bm.faces:
+        if f in visited:
+            continue
+        comp = []
+        q = deque([f])
+        visited.add(f)
+        while q:
+            cf = q.popleft()
+            comp.append(cf)
+            for e in cf.edges:
+                for lf in e.link_faces:
+                    if lf not in visited:
+                        visited.add(lf)
+                        q.append(lf)
+        if len(comp) < 10:
+            confetti.extend(comp)
+    if confetti:
+        bmesh.ops.delete(bm, geom=confetti, context='FACES')
+
+    loose_e = [e for e in bm.edges if not e.link_faces]
+    if loose_e:
+        bmesh.ops.delete(bm, geom=loose_e, context='EDGES')
     loose_v = [v for v in bm.verts if not v.link_faces]
     if loose_v:
         bmesh.ops.delete(bm, geom=loose_v, context='VERTS')
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.normal_update()
     bm.to_mesh(mesh_obj.data)
     bm.free()
@@ -557,7 +607,7 @@ def decimate_mesh(mesh_obj, target_tris=TARGET_TRIS):
     mesh_obj.data.update()
 
     final_tris = len(mesh_obj.data.polygons)
-    print(f"  [DEC] {mesh_obj.name}: {raw_tris:,} -> {final_tris:,} tris, {nv:,} verts, UVs OK")
+    print(f"  [DEC] {mesh_obj.name}: {raw_tris:,} -> {final_tris:,} tris, {nv:,} verts (confetti_f={len(confetti)}), UVs OK")
     return final_tris, coords
 
 

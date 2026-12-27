@@ -86,7 +86,17 @@ def collect_existing_guids(exclude_paths):
     return guids
 
 
-def deterministic_guid(seed, used_guids):
+def deterministic_guid(seed, used_guids, preserve_path=None):
+    if preserve_path and os.path.exists(preserve_path):
+        try:
+            with open(preserve_path, "r", encoding="utf-8", errors="ignore") as f:
+                m = re.search(r"^guid:\s*([0-9a-f]{32})", f.read(512), re.M)
+            if m:
+                g = m.group(1)
+                used_guids.add(g)
+                return g
+        except Exception:
+            pass
     i = 0
     while True:
         g = hashlib.sha256(f"pm_m34_batch_a:{seed}:{i}".encode("utf-8")).hexdigest()[:32]
@@ -340,10 +350,17 @@ def build_textures_for_species(species_id, zip_id, mesh_obj):
 
 
 def wire_pbr_material(mesh_obj, species_id, albedo_path, normal_path, rough_path, em_path):
-    mat = mesh_obj.data.materials[0] if mesh_obj.data.materials else bpy.data.materials.new(f"Mat_pm_{species_id}")
+    target_name = f"Mat_pm_{species_id}"
+    for m in list(bpy.data.materials):
+        if m.users == 0 and m.name == target_name:
+            bpy.data.materials.remove(m, do_unlink=True)
+    mat = mesh_obj.data.materials[0] if mesh_obj.data.materials else bpy.data.materials.new(target_name)
     if not mesh_obj.data.materials:
         mesh_obj.data.materials.append(mat)
-    mat.name = f"Mat_pm_{species_id}"
+    for m in list(bpy.data.materials):
+        if m != mat and m.users == 0:
+            bpy.data.materials.remove(m, do_unlink=True)
+    mat.name = target_name
     mat.use_nodes = True
     nt = mat.node_tree
     nt.nodes.clear()
@@ -412,6 +429,20 @@ def load_clean_mesh(species_id, zip_id, use_cache=False):
             im.file_format = "PNG"
             im.save()
 
+    # WELD FIRST: merge duplicate split vertices before decimation so mesh stays manifold
+    bm_pre = bmesh.new()
+    bm_pre.from_mesh(obj.data)
+    bm_pre.verts.ensure_lookup_table()
+    bmesh.ops.remove_doubles(bm_pre, verts=bm_pre.verts, dist=1e-4)
+    loose_pre = [v for v in bm_pre.verts if len(v.link_faces) == 0]
+    if loose_pre:
+        bmesh.ops.delete(bm_pre, geom=loose_pre, context="VERTS")
+    bm_pre.faces.ensure_lookup_table()
+    bmesh.ops.recalc_face_normals(bm_pre, faces=bm_pre.faces)
+    bm_pre.to_mesh(obj.data)
+    bm_pre.free()
+    obj.data.update()
+
     # Decimate Collapse -> TARGET_TRIS
     orig_tris = len(obj.data.polygons)
     mod = obj.modifiers.new("Decimate", "DECIMATE")
@@ -420,20 +451,46 @@ def load_clean_mesh(species_id, zip_id, use_cache=False):
     mod.use_collapse_triangulate = True
     bpy.ops.object.modifier_apply(modifier=mod.name)
 
-    # Strip loose unused vertices & weld exact duplicates preserving UVs
+    # Post-decimate cleanup: remove confetti islands (<10 faces), loose edges/verts & recalc normals
+    from collections import deque
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     bm.verts.ensure_lookup_table()
+    bm.edges.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+
+    visited = set()
+    confetti = []
+    for f in bm.faces:
+        if f in visited:
+            continue
+        comp = []
+        q = deque([f])
+        visited.add(f)
+        while q:
+            cf = q.popleft()
+            comp.append(cf)
+            for e in cf.edges:
+                for lf in e.link_faces:
+                    if lf not in visited:
+                        visited.add(lf)
+                        q.append(lf)
+        if len(comp) < 10:
+            confetti.extend(comp)
+    if confetti:
+        bmesh.ops.delete(bm, geom=confetti, context="FACES")
+
+    loose_e = [e for e in bm.edges if len(e.link_faces) == 0]
+    if loose_e:
+        bmesh.ops.delete(bm, geom=loose_e, context="EDGES")
     loose_v = [v for v in bm.verts if len(v.link_faces) == 0]
     if loose_v:
         bmesh.ops.delete(bm, geom=loose_v, context="VERTS")
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(obj.data)
     bm.free()
-
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.remove_doubles(threshold=1e-5)
-    bpy.ops.object.mode_set(mode="OBJECT")
+    obj.data.update()
 
     # Re-ground min Z to 0.0
     co = np.empty(len(obj.data.vertices) * 3, dtype=np.float32)
@@ -1801,8 +1858,8 @@ def main():
         stats = verify_fbx_roundtrip(fbx_path, sid)
         print(f"  [VERIFY] {json.dumps(stats)}")
 
-        # Write Unity .meta files with guaranteed unique GUIDs
-        fbx_guid = deterministic_guid(f"model:pm_{sid}.fbx", used_guids)
+        # Write Unity .meta files preserving existing GUIDs
+        fbx_guid = deterministic_guid(f"model:pm_{sid}.fbx", used_guids, preserve_path=fbx_path + ".meta")
         write_fbx_meta(fbx_path + ".meta", fbx_guid, sid, stats["take_map"])
 
         for suf, is_nrm, is_srgb in [
@@ -1812,7 +1869,7 @@ def main():
             ("emissive",  False, True),
         ]:
             mp = os.path.join(TEXTURES_OUT, f"tex_pm_{sid}_{suf}.png.meta")
-            tg = deterministic_guid(f"tex:tex_pm_{sid}_{suf}.png", used_guids)
+            tg = deterministic_guid(f"tex:tex_pm_{sid}_{suf}.png", used_guids, preserve_path=mp)
             write_texture_meta(mp, tg, is_normal=is_nrm, is_srgb=is_srgb)
 
         dt = time.time() - t0

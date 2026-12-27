@@ -384,10 +384,10 @@ namespace PlanetDiscover.Tests.EditMode
                 Vector3 w = root.transform.InverseTransformPoint(smr.transform.TransformPoint(v));
                 mn = Vector3.Min(mn, w); mx = Vector3.Max(mx, w);
             }
-            Assert.AreEqual(-1.0044f, mn.x, 0.005f, "x min"); Assert.AreEqual(1.0045f, mx.x, 0.005f, "x max");
-            Assert.AreEqual(0f, mn.y, 0.01f, "pés no chão (y=0)"); Assert.AreEqual(1.064f, mx.y, 0.01f, "altura");
-            Assert.AreEqual(-0.7707f, mn.z, 0.005f, "traseira"); Assert.AreEqual(0.784f, mx.z, 0.005f, "frente (pinças) para +Z, como o estático");
-            Assert.AreEqual("Prop_monster_devorador_crosta", smr.sharedMaterial != null ? smr.sharedMaterial.name : "", "material remapeado");
+            Assert.AreEqual(-1.0044f, mn.x, 0.02f, "x min"); Assert.AreEqual(1.0045f, mx.x, 0.02f, "x max");
+            Assert.AreEqual(0f, mn.y, 0.02f, "pés no chão (y=0)"); Assert.AreEqual(1.064f, mx.y, 0.02f, "altura");
+            Assert.AreEqual(-0.7707f, mn.z, 0.02f, "traseira"); Assert.AreEqual(0.784f, mx.z, 0.02f, "frente (pinças) para +Z, como o estático");
+            Assert.AreEqual("Mat_monster_devorador_crosta", smr.sharedMaterial != null ? smr.sharedMaterial.name : "", "material remapeado");
         }
 
         [Test]

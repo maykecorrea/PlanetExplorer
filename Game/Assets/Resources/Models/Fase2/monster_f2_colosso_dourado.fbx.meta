@@ -3,7 +3,12 @@ guid: a7d6631af7b12a0e9b414ef49beb20e8
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_monster_f2_colosso_dourado
+    second: {fileID: 2100000, guid: 0a847655fd8d7569fd9357e8f73e1954, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

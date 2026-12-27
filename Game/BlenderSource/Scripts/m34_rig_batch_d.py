@@ -106,7 +106,14 @@ def collect_existing_guids(exclude_paths=None):
     return guids
 
 
-def deterministic_guid(seed_str, used_guids):
+def deterministic_guid(seed_str, used_guids, preserve_path=None):
+    if preserve_path is not None and Path(preserve_path).exists():
+        txt = Path(preserve_path).read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r"^guid:\s*([0-9a-f]{32})\s*$", txt, re.MULTILINE)
+        if m:
+            g = m.group(1).lower()
+            used_guids.add(g)
+            return g
     salt = 0
     while True:
         h = hashlib.sha256(f"planetdiscover:m34d:{seed_str}:{salt}".encode("utf-8")).hexdigest()[:32].lower()
@@ -166,20 +173,44 @@ def centroid_in_box(co, x0, x1, y0, y1, z0, z1, fallback):
 
 
 def cleanup_mesh_remove_loose(obj):
-    """Remove loose unreferenced vertices & edges left by Collapse Decimate on GLB meshes."""
+    """Remove confetti islands (<10 faces), loose edges/verts, and recalc normals after Collapse Decimate."""
+    from collections import deque
     me = obj.data
     bm = bmesh.new()
     bm.from_mesh(me)
     bm.verts.ensure_lookup_table()
     bm.edges.ensure_lookup_table()
-    loose_verts = [v for v in bm.verts if len(v.link_faces) == 0]
+    bm.faces.ensure_lookup_table()
+
+    visited = set()
+    confetti = []
+    for f in bm.faces:
+        if f in visited:
+            continue
+        comp = []
+        q = deque([f])
+        visited.add(f)
+        while q:
+            cf = q.popleft()
+            comp.append(cf)
+            for e in cf.edges:
+                for lf in e.link_faces:
+                    if lf not in visited:
+                        visited.add(lf)
+                        q.append(lf)
+        if len(comp) < 10:
+            confetti.extend(comp)
+    if confetti:
+        bmesh.ops.delete(bm, geom=confetti, context="FACES")
+
     loose_edges = [e for e in bm.edges if len(e.link_faces) == 0]
-    for e in loose_edges:
-        if e.is_valid:
-            bm.edges.remove(e)
-    for v in loose_verts:
-        if v.is_valid:
-            bm.verts.remove(v)
+    if loose_edges:
+        bmesh.ops.delete(bm, geom=loose_edges, context="EDGES")
+    loose_verts = [v for v in bm.verts if len(v.link_faces) == 0]
+    if loose_verts:
+        bmesh.ops.delete(bm, geom=loose_verts, context="VERTS")
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.normal_update()
     bm.to_mesh(me)
     bm.free()
@@ -354,7 +385,12 @@ def export_textures(species_id, zip_num, out_dir):
 
 
 def wire_blender_material(obj, species_id, tex_paths):
-    mat = bpy.data.materials.new(name=f"Mat_{species_id}")
+    mat_name = f"Mat_{species_id}"
+    obj.data.materials.clear()
+    for m in list(bpy.data.materials):
+        if m.users == 0 or m.name == mat_name:
+            bpy.data.materials.remove(m, do_unlink=True)
+    mat = bpy.data.materials.new(name=mat_name)
     mat.use_nodes = True
     nt = mat.node_tree
     nt.nodes.clear()
@@ -1682,7 +1718,7 @@ def write_fbx_meta(fbx_path, clip_to_take, used_guids, used_internal_ids):
     meta_path = Path(str(fbx_path) + ".meta")
     template = TEMPLATE_FBX_META.read_text(encoding="utf-8")
 
-    guid = deterministic_guid(f"fbx:{fbx_path.name}", used_guids)
+    guid = deterministic_guid(f"fbx:{fbx_path.name}", used_guids, preserve_path=meta_path)
     # Build 8 explicit clipAnimations blocks matching sm_alien_fish.fbx.meta exact schema
     blocks = []
     for clip_name, last_f, is_loop, _ in CLIPS:
@@ -1739,7 +1775,7 @@ def write_png_meta(png_path, kind, used_guids):
     meta_path = Path(str(png_path) + ".meta")
     tpl_path = TEMPLATE_TEX_META_NORMAL if kind == "normal" else TEMPLATE_TEX_META_ALBEDO
     txt = tpl_path.read_text(encoding="utf-8")
-    guid = deterministic_guid(f"tex:{png_path.name}", used_guids)
+    guid = deterministic_guid(f"tex:{png_path.name}", used_guids, preserve_path=meta_path)
     txt = re.sub(r"^guid:\s*[0-9a-f]{32}\s*$", f"guid: {guid}", txt, count=1, flags=re.MULTILINE)
     if kind == "roughness":
         txt = re.sub(r"sRGBTexture:\s*1", "sRGBTexture: 0", txt)
@@ -1943,6 +1979,20 @@ def load_and_decimate(species_id, zip_num, use_cache):
                 bpy.data.objects.remove(o, do_unlink=True)
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
+        # WELD FIRST: merge duplicate split vertices before decimation so mesh stays manifold
+        bm_pre = bmesh.new()
+        bm_pre.from_mesh(mesh_obj.data)
+        bm_pre.verts.ensure_lookup_table()
+        bmesh.ops.remove_doubles(bm_pre, verts=bm_pre.verts, dist=1e-4)
+        loose_pre = [v for v in bm_pre.verts if len(v.link_faces) == 0]
+        if loose_pre:
+            bmesh.ops.delete(bm_pre, geom=loose_pre, context="VERTS")
+        bm_pre.faces.ensure_lookup_table()
+        bmesh.ops.recalc_face_normals(bm_pre, faces=bm_pre.faces)
+        bm_pre.to_mesh(mesh_obj.data)
+        bm_pre.free()
+        mesh_obj.data.update()
+
         # Decimate from 600k -> ~17,500 tris preserving UVs
         raw_tris = count_tris(mesh_obj.data)
         ratio = min(1.0, TARGET_TRIS / float(max(1, raw_tris)))
@@ -1978,7 +2028,7 @@ def load_and_decimate(species_id, zip_num, use_cache):
     return mesh_obj, n_verts, count_tris(mesh_obj.data)
 
 
-def process_species(species_id, zip_num, loco_mode, use_cache, used_guids, used_internal_ids):
+def process_species(species_id, zip_num, loco_mode, use_cache, used_guids, used_internal_ids, skip_qa=False):
     t0 = time.time()
     print(f"\n========== Processing {species_id} (zip {zip_num}, {loco_mode}) ==========")
 
@@ -2017,7 +2067,7 @@ def process_species(species_id, zip_num, loco_mode, use_cache, used_guids, used_
     export_fbx(mesh_obj, arm_obj, fbx_path)
 
     # Render QA row while scene is still loaded with live textures & actions
-    qa_cols = render_species_qa_row(species_id, mesh_obj, arm_obj, actions)
+    qa_cols = [] if skip_qa else render_species_qa_row(species_id, mesh_obj, arm_obj, actions)
 
     # Round-trip verify exported FBX in a clean empty Blender scene!
     rt = verify_fbx_roundtrip(fbx_path, len(bone_specs))
@@ -2045,6 +2095,7 @@ def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--use-cache", action="store_true")
     p.add_argument("--only", type=str, default=None)
+    p.add_argument("--skip-qa", action="store_true")
     return p.parse_args(argv)
 
 
@@ -2067,8 +2118,9 @@ def main():
     stats_by_species = {}
 
     for sid, znum, loco in targets:
-        cols, rt = process_species(sid, znum, loco, args.use_cache, used_guids, used_internal_ids)
-        all_rows.append((sid, cols))
+        cols, rt = process_species(sid, znum, loco, args.use_cache, used_guids, used_internal_ids, skip_qa=args.skip_qa)
+        if cols:
+            all_rows.append((sid, cols))
         stats_by_species[sid] = rt
 
     if len(all_rows) == 4:

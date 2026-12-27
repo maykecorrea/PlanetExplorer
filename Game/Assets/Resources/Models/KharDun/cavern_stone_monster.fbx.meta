@@ -3,7 +3,12 @@ guid: 58c458fe43d5b97429129da2f39fe941
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cavern_stone_monster
+    second: {fileID: 2100000, guid: c4437267db43cd59d7e8950d2ad9c852, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

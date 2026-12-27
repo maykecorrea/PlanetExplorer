@@ -190,6 +190,188 @@ def extract_original_data(mesh_obj):
     return P, N_orig, group_names, weights, orig_bvh, tri_verts, tri_uvs, tri_T, tri_B, tri_N
 
 
+def _ray_crossings(bvh: BVHTree, origin: Vector, direction: Vector, max_dist: float = 1e4, max_hits: int = 64) -> int:
+    count = 0
+    cur = origin.copy()
+    eps = 1e-5
+    for _ in range(max_hits):
+        hit, _, _, _ = bvh.ray_cast(cur, direction, max_dist)
+        if hit is None:
+            break
+        count += 1
+        cur = hit + direction * eps
+    return count
+
+
+def strip_inner_vdb_shells_and_confetti(bm: bmesh.types.BMesh, min_speck_faces: int = 40):
+    """
+    Removes:
+      1) Hollow inner VDB shells / cavities (>= min_speck_faces) whose sampled vertices
+         lie strictly inside the largest connected island (majority odd ray crossings).
+      2) Tiny confetti specks (< min_speck_faces faces).
+    Legitimate detached outer accessories (e.g. monster_vespa_mecanica's halo ring)
+    have even crossings relative to the outer shell and are automatically kept.
+    """
+    bm.faces.ensure_lookup_table()
+    bm.edges.ensure_lookup_table()
+    bm.verts.ensure_lookup_table()
+    if len(bm.faces) == 0:
+        return 0, 0, 0
+
+    seen = set()
+    islands = []
+    for f in bm.faces:
+        if f.index in seen:
+            continue
+        stack = [f]
+        isl = []
+        while stack:
+            cur = stack.pop()
+            if cur.index in seen:
+                continue
+            seen.add(cur.index)
+            isl.append(cur)
+            for e in cur.edges:
+                for nf in e.link_faces:
+                    if nf.index not in seen:
+                        stack.append(nf)
+        islands.append(isl)
+
+    islands.sort(key=len, reverse=True)
+
+    # Precompute AABBs and lazily build BVHs so we catch inner VDB shells nested inside
+    # ANY larger island (e.g. eyeball inner cavity inside detached ring on monster_olho_cosmico).
+    kept_aabbs = []
+    kept_bvhs = []
+
+    def _aabb(isl):
+        xs = [v.co.x for f in isl for v in f.verts]
+        ys = [v.co.y for f in isl for v in f.verts]
+        zs = [v.co.z for f in isl for v in f.verts]
+        return (min(xs), min(ys), min(zs), max(xs), max(ys), max(zs))
+
+    def _contains(outer, inner, pad=1e-4):
+        return (
+            outer[0] - pad <= inner[0] and inner[3] <= outer[3] + pad
+            and outer[1] - pad <= inner[1] and inner[4] <= outer[4] + pad
+            and outer[2] - pad <= inner[2] and inner[5] <= outer[5] + pad
+        )
+
+    def _build_bvh(isl):
+        v_map = {}
+        verts_l = []
+        polys_l = []
+        for f in isl:
+            poly = []
+            for v in f.verts:
+                idx = v_map.get(v.index)
+                if idx is None:
+                    idx = len(verts_l)
+                    v_map[v.index] = idx
+                    verts_l.append(v.co.copy())
+                poly.append(idx)
+            polys_l.append(poly)
+        return BVHTree.FromPolygons(verts_l, polys_l) if polys_l else None
+
+    kept_aabbs.append(_aabb(islands[0]))
+    kept_bvhs.append(_build_bvh(islands[0]))
+
+    dirs = (Vector((1.0, 0.0, 0.0)), Vector((0.0, 1.0, 0.0)), Vector((0.0, 0.0, 1.0)))
+    to_del = []
+    n_inner_shells = 0
+    n_inner_faces = 0
+    n_speck_faces = 0
+
+    for isl in islands[1:]:
+        if len(isl) < min_speck_faces:
+            to_del.extend(isl)
+            n_speck_faces += len(isl)
+            continue
+        bb = _aabb(isl)
+        is_inside = False
+        vset = list({v for f in isl for v in f.verts})
+        step = max(1, len(vset) // 16)
+        samples = vset[::step][:16]
+        for ki, obb in enumerate(kept_aabbs):
+            if not _contains(obb, bb):
+                continue
+            bvh_k = kept_bvhs[ki]
+            if bvh_k is None:
+                continue
+            inside_votes = 0
+            for v in samples:
+                odd = sum(1 for d in dirs if (_ray_crossings(bvh_k, v.co, d) % 2) == 1)
+                if odd >= 2:
+                    inside_votes += 1
+            if inside_votes > len(samples) * 0.5:
+                is_inside = True
+                break
+        if is_inside:
+            to_del.extend(isl)
+            n_inner_shells += 1
+            n_inner_faces += len(isl)
+        else:
+            kept_aabbs.append(bb)
+            kept_bvhs.append(_build_bvh(isl))
+
+    if to_del:
+        bmesh.ops.delete(bm, geom=to_del, context="FACES")
+    loose_v = [v for v in bm.verts if len(v.link_faces) == 0]
+    if loose_v:
+        bmesh.ops.delete(bm, geom=loose_v, context="VERTS")
+    loose_e = [e for e in bm.edges if len(e.link_faces) == 0]
+    if loose_e:
+        bmesh.ops.delete(bm, geom=loose_e, context="EDGES")
+    return n_inner_shells, n_inner_faces, n_speck_faces
+
+
+def ensure_outer_shell_outward_normals(bm: bmesh.types.BMesh):
+    """Recalculates consistent normals and flips any closed island with negative signed volume."""
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.faces.ensure_lookup_table()
+    seen = set()
+    flipped_faces = 0
+    for f in bm.faces:
+        if f.index in seen:
+            continue
+        stack = [f]
+        isl = []
+        while stack:
+            cur = stack.pop()
+            if cur.index in seen:
+                continue
+            seen.add(cur.index)
+            isl.append(cur)
+            for e in cur.edges:
+                for nf in e.link_faces:
+                    if nf.index not in seen:
+                        stack.append(nf)
+        if len(isl) < 4:
+            continue
+        sv = 0.0
+        for face in isl:
+            v0 = face.verts[0].co
+            for k in range(1, len(face.verts) - 1):
+                sv += v0.dot(face.verts[k].co.cross(face.verts[k + 1].co)) / 6.0
+        if sv < 0.0:
+            bmesh.ops.reverse_faces(bm, faces=isl)
+            flipped_faces += len(isl)
+    return flipped_faces
+
+
+def _cleanup_after_vdb(recon_me, min_speck_faces: int = 40):
+    bm = bmesh.new()
+    bm.from_mesh(recon_me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    n_in_s, n_in_f, n_sp_f = strip_inner_vdb_shells_and_confetti(bm, min_speck_faces=min_speck_faces)
+    flipped = ensure_outer_shell_outward_normals(bm)
+    bm.to_mesh(recon_me)
+    bm.free()
+    recon_me.update()
+    print(f"  [CLEAN-PRE] inner_shells={n_in_s}({n_in_f}f) specks={n_sp_f}f flipped={flipped}f")
+    return n_in_s, n_in_f, n_sp_f
+
+
 def build_vdb_reconstructed_mesh(P: np.ndarray, tree_P: cKDTree, tri_verts: np.ndarray, orig_bvh: BVHTree, cfg: dict):
     # Base spacing from original point cloud
     dists, _ = tree_P.query(P, k=9, workers=-1)
@@ -348,39 +530,8 @@ def build_vdb_reconstructed_mesh(P: np.ndarray, tree_P: cKDTree, tri_verts: np.n
     sm2.iterations = 1
     bpy.ops.object.modifier_apply(modifier=sm2.name)
 
-    # Clean weld, remove microscopic specks (< 30 faces), keep legitimate islands (e.g. halo)
-    bm = bmesh.new()
-    bm.from_mesh(recon_me)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    bm.faces.ensure_lookup_table()
-    seen = set()
-    to_del = []
-    for f in bm.faces:
-        if f.index in seen:
-            continue
-        stack = [f]
-        island = []
-        while stack:
-            cur = stack.pop()
-            if cur.index in seen:
-                continue
-            seen.add(cur.index)
-            island.append(cur)
-            for e in cur.edges:
-                for nf in e.link_faces:
-                    if nf.index not in seen:
-                        stack.append(nf)
-        if len(island) < 30:
-            to_del.extend(island)
-    if to_del:
-        bmesh.ops.delete(bm, geom=to_del, context="FACES")
-    loose = [v for v in bm.verts if len(v.link_faces) == 0]
-    if loose:
-        bmesh.ops.delete(bm, geom=loose, context="VERTS")
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(recon_me)
-    bm.free()
-    recon_me.update()
+    # Clean weld, strip hollow inner VDB shells & confetti (< 40 faces), ensure outward normals
+    _cleanup_after_vdb(recon_me, min_speck_faces=40)
 
     # Decimate cleanly to target triangle budget (accounting for quad faces)
     recon_me.calc_loop_triangles()
@@ -393,19 +544,16 @@ def build_vdb_reconstructed_mesh(P: np.ndarray, tree_P: cKDTree, tri_verts: np.n
         dec.use_collapse_triangulate = True
         bpy.ops.object.modifier_apply(modifier=dec.name)
 
-    # Final dissolve degenerate, triangulate, strip loose verts/edges, recalc outward normals, smooth shading
+    # Final dissolve degenerate, triangulate, strip specks/inner shells, recalc outward normals, smooth shading
     bm = bmesh.new()
     bm.from_mesh(recon_me)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5)
     bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges)
     bmesh.ops.triangulate(bm, faces=bm.faces)
-    loose_v = [v for v in bm.verts if len(v.link_faces) == 0]
-    if loose_v:
-        bmesh.ops.delete(bm, geom=loose_v, context="VERTS")
-    loose_e = [e for e in bm.edges if len(e.link_faces) == 0]
-    if loose_e:
-        bmesh.ops.delete(bm, geom=loose_e, context="EDGES")
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    n_in_s, n_in_f, n_sp_f = strip_inner_vdb_shells_and_confetti(bm, min_speck_faces=40)
+    flipped = ensure_outer_shell_outward_normals(bm)
+    if n_in_s or n_sp_f or flipped:
+        print(f"  [CLEAN-POST] inner_shells={n_in_s}({n_in_f}f) specks={n_sp_f}f flipped={flipped}f")
     bnd_e = sum(1 for e in bm.edges if e.is_boundary)
     tot_e = len(bm.edges)
     tot_v = len(bm.verts)
@@ -935,9 +1083,15 @@ def repair_one_monster(name: str, used_guids: set):
     recon_obj.matrix_parent_inverse = orig_mesh_obj.matrix_parent_inverse.copy()
     recon_obj.matrix_world = orig_mesh_obj.matrix_world.copy()
 
-    # Create clean single material linked to the real re-baked PNGs
+    # Create clean single material linked to the real re-baked PNGs (ZERO .001 suffix!)
     mat_name = f"Mat_{name}"
+    orig_mesh_obj.data.materials.clear()
+    recon_obj.data.materials.clear()
+    for m_old in list(bpy.data.materials):
+        if m_old.name == mat_name or m_old.name.startswith(mat_name + "."):
+            bpy.data.materials.remove(m_old, do_unlink=True)
     mat = bpy.data.materials.new(name=mat_name)
+    assert mat.name == mat_name, f"Material name collision: got {mat.name}, expected {mat_name}"
     mat.use_nodes = True
     nt = mat.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")

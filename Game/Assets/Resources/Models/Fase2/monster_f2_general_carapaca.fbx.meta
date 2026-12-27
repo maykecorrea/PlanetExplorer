@@ -3,7 +3,12 @@ guid: 9a476c020726c2165358654487e6dd31
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_monster_f2_general_carapaca
+    second: {fileID: 2100000, guid: 916072436c4a2639d7a18f45d12581d3, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
