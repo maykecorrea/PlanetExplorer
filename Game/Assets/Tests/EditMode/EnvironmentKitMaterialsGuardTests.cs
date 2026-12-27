@@ -305,6 +305,201 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        [Test]
+        public void SanctuaryArch_HasRichPbrNonWhiteMapsAndProperMaterialTuning()
+        {
+            string assetsDir = ResolveGameAssetsDir();
+            string[] phases = { "Phase1", "Phase8" };
+            var reEmission = new Regex(@"-\s+_EmissionColor:\s*\{r:\s*([0-9.]+),\s*g:\s*([0-9.]+),\s*b:\s*([0-9.]+)", RegexOptions.Multiline);
+            var reBumpScale = new Regex(@"-\s+_BumpScale:\s*([0-9.]+)", RegexOptions.Multiline);
+
+            foreach (string phase in phases)
+            {
+                string texDir = Path.Combine(assetsDir, "Resources", "Textures", "EnvironmentKit", phase);
+                string matPath = Path.Combine(assetsDir, "Resources", "Materials", "EnvironmentKit", phase,
+                    "eg_cave_sanctuary_arch__Mat_eg_cave_sanctuary_arch_Baked.mat");
+
+                string albPath = Path.Combine(texDir, "eg_cave_sanctuary_arch_albedo.png");
+                string metPath = Path.Combine(texDir, "eg_cave_sanctuary_arch_metallic.png");
+                string nrmPath = Path.Combine(texDir, "eg_cave_sanctuary_arch_normal.png");
+                string nrmMetaPath = nrmPath + ".meta";
+                string metMetaPath = metPath + ".meta";
+
+                Assert.IsTrue(File.Exists(albPath), $"Falta {albPath}");
+                Assert.IsTrue(File.Exists(metPath), $"Falta {metPath}");
+                Assert.IsTrue(File.Exists(nrmPath), $"Falta {nrmPath}");
+                Assert.IsTrue(File.Exists(matPath), $"Falta {matPath}");
+
+                // Albedo: >= 1024x1024, foreground mean in [25, 155], < 5% near-white pixels
+                var (aw, ah, abpp, apix) = DecodePngPixels(albPath);
+                Assert.GreaterOrEqual(aw, 1024, $"{phase} albedo width >= 1024");
+                Assert.GreaterOrEqual(ah, 1024, $"{phase} albedo height >= 1024");
+                long fgCount = 0;
+                long whiteCount = 0;
+                double fgSum = 0;
+                var fgMask = new bool[aw * ah];
+                for (int i = 0; i < aw * ah; i++)
+                {
+                    int o = i * abpp;
+                    byte r = apix[o], g = apix[o + 1], b = apix[o + 2];
+                    if (r > 5 || g > 5 || b > 5)
+                    {
+                        fgMask[i] = true;
+                        fgCount++;
+                        fgSum += (r + g + b) / 3.0;
+                        if (r > 230 && g > 230 && b > 230) whiteCount++;
+                    }
+                }
+                Assert.Greater(fgCount, aw * ah / 4, $"{phase} albedo deve ter cobertura UV real.");
+                double albMean = fgSum / fgCount;
+                double whitePct = 100.0 * whiteCount / fgCount;
+                Assert.That(albMean, Is.InRange(25.0, 155.0), $"{phase} albedo fg mean fora do intervalo equilibrado: {albMean:F1}");
+                Assert.Less(whitePct, 5.0, $"{phase} albedo ainda tem pixels estourados >230: {whitePct:F2}%");
+
+                // Metallic+Smoothness: real metals (>180), real dielectrics (<30), fg smoothness mean < 150
+                var (mw, mh, mbpp, mpix) = DecodePngPixels(metPath);
+                Assert.AreEqual(4, mbpp, $"{phase} metallic.png precisa ser RGBA (Smoothness no canal A).");
+                bool hasMetal = false;
+                bool hasDielectric = false;
+                double smoothSum = 0;
+                long mfgCount = 0;
+                for (int i = 0; i < mw * mh; i++)
+                {
+                    if (mw == aw && mh == ah && !fgMask[i]) continue;
+                    int o = i * mbpp;
+                    byte r = mpix[o], a = mpix[o + 3];
+                    if (r > 180) hasMetal = true;
+                    if (r < 30) hasDielectric = true;
+                    smoothSum += a;
+                    mfgCount++;
+                }
+                Assert.IsTrue(hasMetal, $"{phase} metallic deve conter metais reais (R > 180) para ouro/bronze.");
+                Assert.IsTrue(hasDielectric, $"{phase} metallic deve conter pedra dielétrica (R < 30).");
+                double smoothMean = mfgCount > 0 ? smoothSum / mfgCount : 255.0;
+                Assert.Less(smoothMean, 150.0, $"{phase} smoothness médio alto demais ({smoothMean:F1}) — pedra vira plástico brilhante.");
+
+                // Normal map: non-flat carved relief
+                var (nw, nh, nbpp, npix) = DecodePngPixels(nrmPath);
+                double rSum = 0, gSum = 0, rSq = 0, gSq = 0;
+                long nfg = 0;
+                for (int i = 0; i < nw * nh; i++)
+                {
+                    if (nw == aw && nh == ah && !fgMask[i]) continue;
+                    int o = i * nbpp;
+                    double r = npix[o], g = npix[o + 1];
+                    rSum += r; gSum += g;
+                    rSq += r * r; gSq += g * g;
+                    nfg++;
+                }
+                double rStd = Math.Sqrt(Math.Max(0.0, rSq / nfg - (rSum / nfg) * (rSum / nfg)));
+                double gStd = Math.Sqrt(Math.Max(0.0, gSq / nfg - (gSum / nfg) * (gSum / nfg)));
+                Assert.Greater(rStd, 8.0, $"{phase} normal map R quase plano (std={rStd:F2}).");
+                Assert.Greater(gStd, 8.0, $"{phase} normal map G quase plano (std={gStd:F2}).");
+
+                // .png.meta settings
+                string nrmMeta = File.ReadAllText(nrmMetaPath);
+                Assert.IsTrue(Regex.IsMatch(nrmMeta, @"textureType:\s*1\b"), $"{phase} normal.png.meta deve ter textureType: 1.");
+                Assert.IsTrue(Regex.IsMatch(nrmMeta, @"sRGBTexture:\s*0\b"), $"{phase} normal.png.meta deve ter sRGBTexture: 0.");
+                string metMeta = File.ReadAllText(metMetaPath);
+                Assert.IsTrue(Regex.IsMatch(metMeta, @"sRGBTexture:\s*0\b"), $"{phase} metallic.png.meta deve ter sRGBTexture: 0.");
+
+                // .mat settings
+                string matTxt = File.ReadAllText(matPath);
+                Assert.IsTrue(matTxt.Contains($"guid: {UrpLitShaderGuid}"), $"{phase} material precisa usar URP/Lit.");
+                Assert.IsTrue(matTxt.Contains("- _NORMALMAP"), $"{phase} material precisa ter _NORMALMAP.");
+                Assert.IsTrue(matTxt.Contains("- _METALLICSPECGLOSSMAP"), $"{phase} material precisa ter _METALLICSPECGLOSSMAP.");
+                Assert.IsTrue(matTxt.Contains("- _EMISSION"), $"{phase} material precisa ter _EMISSION.");
+
+                Match mBump = reBumpScale.Match(matTxt);
+                Assert.IsTrue(mBump.Success, $"{phase} material sem _BumpScale.");
+                double bumpScale = double.Parse(mBump.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                Assert.GreaterOrEqual(bumpScale, 1.0, $"{phase} _BumpScale baixo demais ({bumpScale}).");
+
+                Match mEmi = reEmission.Match(matTxt);
+                Assert.IsTrue(mEmi.Success, $"{phase} material sem _EmissionColor.");
+                double er = double.Parse(mEmi.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                double eg = double.Parse(mEmi.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+                double eb = double.Parse(mEmi.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture);
+                Assert.LessOrEqual(Math.Max(er, Math.Max(eg, eb)), 1.8, $"{phase} _EmissionColor alto demais ({er},{eg},{eb}).");
+            }
+        }
+
+        private static (int width, int height, int bpp, byte[] pixels) DecodePngPixels(string path)
+        {
+            byte[] data = File.ReadAllBytes(path);
+            int pos = 8;
+            int width = 0, height = 0;
+            byte bitDepth = 0, colorType = 0;
+            using var idat = new MemoryStream();
+
+            while (pos + 8 <= data.Length)
+            {
+                int len = (data[pos] << 24) | (data[pos + 1] << 16) | (data[pos + 2] << 8) | data[pos + 3];
+                string type = System.Text.Encoding.ASCII.GetString(data, pos + 4, 4);
+                pos += 8;
+                if (type == "IHDR")
+                {
+                    width = (data[pos] << 24) | (data[pos + 1] << 16) | (data[pos + 2] << 8) | data[pos + 3];
+                    height = (data[pos + 4] << 24) | (data[pos + 5] << 16) | (data[pos + 6] << 8) | data[pos + 7];
+                    bitDepth = data[pos + 8];
+                    colorType = data[pos + 9];
+                }
+                else if (type == "IDAT")
+                {
+                    idat.Write(data, pos, len);
+                }
+                else if (type == "IEND")
+                {
+                    break;
+                }
+                pos += len + 4;
+            }
+
+            Assert.AreEqual(8, bitDepth, $"Bit depth inesperado ({bitDepth}) em {path}");
+            int bpp = colorType == 6 ? 4 : (colorType == 2 ? 3 : (colorType == 4 ? 2 : 1));
+            int stride = width * bpp;
+            byte[] pixels = new byte[height * stride];
+
+            byte[] zlib = idat.ToArray();
+            using var zms = new MemoryStream(zlib, 2, zlib.Length - 2);
+            using var deflate = new DeflateStream(zms, CompressionMode.Decompress);
+            byte[] prevRow = new byte[stride];
+            byte[] curRow = new byte[stride];
+
+            for (int y = 0; y < height; y++)
+            {
+                int filter = deflate.ReadByte();
+                int got = 0;
+                while (got < stride)
+                {
+                    int n = deflate.Read(curRow, got, stride - got);
+                    if (n <= 0) break;
+                    got += n;
+                }
+
+                for (int x = 0; x < stride; x++)
+                {
+                    byte a = x >= bpp ? curRow[x - bpp] : (byte)0;
+                    byte b = prevRow[x];
+                    byte c = x >= bpp ? prevRow[x - bpp] : (byte)0;
+                    byte raw = curRow[x];
+                    switch (filter)
+                    {
+                        case 1: curRow[x] = (byte)(raw + a); break;
+                        case 2: curRow[x] = (byte)(raw + b); break;
+                        case 3: curRow[x] = (byte)(raw + ((a + b) >> 1)); break;
+                        case 4: curRow[x] = (byte)(raw + Paeth(a, b, c)); break;
+                    }
+                }
+
+                Buffer.BlockCopy(curRow, 0, pixels, y * stride, stride);
+                var tmp = prevRow;
+                prevRow = curRow;
+                curRow = tmp;
+            }
+            return (width, height, bpp, pixels);
+        }
+
         private static byte ReadMaxRedChannelFromPng(string path)
         {
             byte[] data = File.ReadAllBytes(path);
