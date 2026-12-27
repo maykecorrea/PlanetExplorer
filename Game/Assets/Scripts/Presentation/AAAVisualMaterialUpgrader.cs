@@ -310,10 +310,18 @@ namespace PlanetDiscover.Presentation
             if (skinned == null || skinned.Length == 0) return false;
 
             if (!TryResolveCharacterPbrTextureBasePath(root, modelHint, out string charKey, out string resourceBasePath))
+            {
+                // Safety net for the 14 customizable avatars (Avatar_M01..F07) whose body materials aren't replaced here
+                RepairExposedFaceMaterialSlots(root, modelHint, skinned);
                 return false;
+            }
 
             Material charMat = GetOrCreateCharacterPbrMaterial(charKey, resourceBasePath);
             if (charMat == null) return false;
+
+            string faceProbe = BuildFaceMaterialProbe(root, modelHint, skinned);
+            Material fallbackFaceMat = null;
+            bool triedLoadFaceMat = false;
 
             for (int i = 0; i < skinned.Length; i++)
             {
@@ -335,7 +343,23 @@ namespace PlanetDiscover.Presentation
                     var mats = new Material[existing.Length];
                     for (int m = 0; m < existing.Length; m++)
                     {
-                        mats[m] = ShouldPreserveCharacterMaterialSlot(existing[m]) ? existing[m] : charMat;
+                        if (ShouldPreserveCharacterMaterialSlot(existing[m]))
+                        {
+                            mats[m] = existing[m];
+                        }
+                        else if (m >= 1)
+                        {
+                            if (!triedLoadFaceMat)
+                            {
+                                triedLoadFaceMat = true;
+                                fallbackFaceMat = LoadExposedFaceMaterial(faceProbe);
+                            }
+                            mats[m] = fallbackFaceMat != null ? fallbackFaceMat : charMat;
+                        }
+                        else
+                        {
+                            mats[m] = charMat;
+                        }
                     }
                     smr.sharedMaterials = mats;
                 }
@@ -352,10 +376,112 @@ namespace PlanetDiscover.Presentation
             if (mat.shader != null &&
                 string.Equals(mat.shader.name, "PlanetDiscover/Characters/ModularBodyPBR", StringComparison.Ordinal))
                 return true;
-            if (!string.IsNullOrEmpty(mat.name) &&
-                mat.name.EndsWith("_Face", StringComparison.OrdinalIgnoreCase))
-                return true;
+            if (!string.IsNullOrEmpty(mat.name))
+            {
+                string cleanName = StripInstanceSuffix(mat.name);
+                if (cleanName.EndsWith("_Face", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
             return false;
+        }
+
+        private static string StripInstanceSuffix(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return string.Empty;
+            string clean = name;
+            while (true)
+            {
+                int idx = clean.IndexOf("(Instance)", StringComparison.OrdinalIgnoreCase);
+                if (idx < 0) break;
+                clean = clean.Remove(idx, "(Instance)".Length);
+            }
+            return clean.TrimEnd();
+        }
+
+        private static string BuildFaceMaterialProbe(GameObject root, string modelHint, SkinnedMeshRenderer[] skinned)
+        {
+            string hint = (modelHint ?? string.Empty).Replace('\\', '/').Trim();
+            string fileStem = ExtractLastPathSegment(hint);
+            string smrName = string.Empty;
+            string existingMatName = string.Empty;
+            if (skinned != null && skinned.Length > 0 && skinned[0] != null)
+            {
+                smrName = skinned[0].name ?? string.Empty;
+                if (skinned[0].sharedMaterial != null)
+                    existingMatName = skinned[0].sharedMaterial.name ?? string.Empty;
+            }
+            return $"{fileStem}|{root.name}|{smrName}|{existingMatName}";
+        }
+
+        private static string ResolveExposedFaceMaterialResourcePath(string probe)
+        {
+            if (string.IsNullOrEmpty(probe)) return null;
+            string lower = probe.ToLowerInvariant();
+            if (lower.Contains("hero_female_base") || lower.Contains("hero_female_v2") || lower.Contains("hero_female_mesh") || lower.Contains("aelira"))
+                return "Models/Characters/Materials/Mat_Hero_Female_Base_Face";
+            if (lower.Contains("hero_male_base") || lower.Contains("hero_male_v2") || lower.Contains("hero_male_mesh") || lower.Contains("heroplayer"))
+                return "Models/Characters/Materials/Mat_Hero_Male_Base_Face";
+            if (lower.Contains("legendary_09_darianlocke"))
+                return "Models/Characters/Legendaries/Materials/Mat_Legendary_09_DarianLocke_Face";
+            if (lower.Contains("class_17_tecelaneon"))
+                return "Models/Characters/Classes/Materials/Mat_Class_17_TecelaNeon_Face";
+            if (TryExtractPrefixedToken(probe, "Avatar_", out string avatarToken) && avatarToken.Length >= 10)
+            {
+                char g = char.ToUpperInvariant(avatarToken[7]);
+                if ((g == 'M' || g == 'F') && avatarToken[8] == '0' && avatarToken[9] >= '1' && avatarToken[9] <= '7')
+                    return $"Models/Characters/Avatars/Materials/Mat_Avatar_{g}0{avatarToken[9]}_Face";
+            }
+            return null;
+        }
+
+        private static Material LoadExposedFaceMaterial(string probe)
+        {
+            string resPath = ResolveExposedFaceMaterialResourcePath(probe);
+            if (string.IsNullOrEmpty(resPath)) return null;
+            string cacheKey = "CHAR_FACE_MAT:" + resPath;
+            if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
+                return cached;
+            var faceMat = Resources.Load<Material>(resPath);
+            if (faceMat != null)
+                MaterialCache[cacheKey] = faceMat;
+            return faceMat;
+        }
+
+        private static void RepairExposedFaceMaterialSlots(GameObject root, string modelHint, SkinnedMeshRenderer[] skinned)
+        {
+            string faceProbe = BuildFaceMaterialProbe(root, modelHint, skinned);
+            Material fallbackFaceMat = null;
+            bool triedLoad = false;
+
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                var smr = skinned[i];
+                if (smr == null) continue;
+                var existing = smr.sharedMaterials;
+                if (existing == null || existing.Length < 2) continue;
+
+                bool changed = false;
+                Material[] mats = null;
+                for (int m = 1; m < existing.Length; m++)
+                {
+                    if (ShouldPreserveCharacterMaterialSlot(existing[m])) continue;
+                    if (!triedLoad)
+                    {
+                        triedLoad = true;
+                        fallbackFaceMat = LoadExposedFaceMaterial(faceProbe);
+                    }
+                    if (fallbackFaceMat == null) break;
+                    if (mats == null)
+                    {
+                        mats = new Material[existing.Length];
+                        Array.Copy(existing, mats, existing.Length);
+                    }
+                    mats[m] = fallbackFaceMat;
+                    changed = true;
+                }
+                if (changed && mats != null)
+                    smr.sharedMaterials = mats;
+            }
         }
 
         /// <summary>

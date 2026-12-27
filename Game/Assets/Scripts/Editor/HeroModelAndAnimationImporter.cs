@@ -25,6 +25,9 @@ namespace PlanetDiscover.Editor
         public const string HeroMaterialsDir = "Assets/Resources/Models/Characters/Materials";
         public const string HeroMaleV2MatName = "Mat_Hero_Male_V2";
         public const string HeroFemaleV2MatName = "Mat_Hero_Female_V2";
+        public const string HeroMaleFaceMatName = "Mat_Hero_Male_Base_Face";
+        public const string HeroFemaleFaceMatName = "Mat_Hero_Female_Base_Face";
+        private const string ModularBodyPbrShaderName = "PlanetDiscover/Characters/ModularBodyPBR";
         public const string ArcanaClassesDir = "Assets/Resources/Models/Characters/Classes";
         public const string ArcanaClassTexturesDir = "Assets/Resources/Models/Characters/Classes/Textures";
         public const string ArcanaClassMaterialsDir = "Assets/Resources/Models/Characters/Classes/Materials";
@@ -34,6 +37,38 @@ namespace PlanetDiscover.Editor
         public const string HeroAnimFolder = "Assets/Resources/Animations/Hero";
 
         private static bool _syncingHeroV2;
+
+        internal static bool IsFaceMaterialName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            string clean = name;
+            while (true)
+            {
+                int idx = clean.IndexOf("(Instance)", StringComparison.OrdinalIgnoreCase);
+                if (idx < 0) break;
+                clean = clean.Remove(idx, "(Instance)".Length);
+            }
+            return clean.TrimEnd().EndsWith("_Face", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static bool ShouldPreserveFaceMaterial(Material mat)
+        {
+            if (mat == null) return false;
+            if (mat.shader != null && string.Equals(mat.shader.name, ModularBodyPbrShaderName, StringComparison.Ordinal))
+                return true;
+            return IsFaceMaterialName(mat.name);
+        }
+
+        private static void EnsureFaceSlotRemap(ModelImporter imp, string matDir, string charId)
+        {
+            if (imp == null || string.IsNullOrEmpty(matDir) || string.IsNullOrEmpty(charId)) return;
+            string faceMatName = $"Mat_{charId}_Face";
+            var faceMat = AssetDatabase.LoadAssetAtPath<Material>($"{matDir}/{faceMatName}.mat");
+            if (faceMat != null)
+            {
+                imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), faceMatName), faceMat);
+            }
+        }
 
         private void OnPreprocessTexture()
         {
@@ -55,7 +90,25 @@ namespace PlanetDiscover.Editor
             if (!isHeroPbr && !isRosterPbr && !isClassPbr && !isLegendaryPbr)
                 return;
 
-            if (norm.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
+            if (norm.EndsWith("_face_mask.png", StringComparison.OrdinalIgnoreCase))
+            {
+                texImporter.textureType = TextureImporterType.Default;
+                texImporter.sRGBTexture = false;
+                texImporter.maxTextureSize = 2048;
+                texImporter.wrapMode = TextureWrapMode.Clamp;
+                texImporter.alphaSource = TextureImporterAlphaSource.FromInput;
+                texImporter.alphaIsTransparency = false;
+                texImporter.anisoLevel = 8;
+            }
+            else if (norm.EndsWith("_face_emissive.png", StringComparison.OrdinalIgnoreCase))
+            {
+                texImporter.textureType = TextureImporterType.Default;
+                texImporter.sRGBTexture = true;
+                texImporter.maxTextureSize = 1024;
+                texImporter.wrapMode = TextureWrapMode.Clamp;
+                texImporter.anisoLevel = 4;
+            }
+            else if (norm.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
             {
                 texImporter.textureType = TextureImporterType.NormalMap;
                 texImporter.sRGBTexture = false;
@@ -103,36 +156,70 @@ namespace PlanetDiscover.Editor
         private static bool ConfigureHeroPbrV2TextureImporter(TextureImporter texImporter, string normPath)
         {
             bool dirty = false;
-            if (normPath.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
+            bool isFaceTex = normPath.IndexOf("_face_", StringComparison.OrdinalIgnoreCase) >= 0;
+            int nonAlbedoMaxSize = isFaceTex ? 2048 : 1024;
+            if (normPath.EndsWith("_face_mask.png", StringComparison.OrdinalIgnoreCase))
             {
-                if (texImporter.textureType != TextureImporterType.NormalMap || texImporter.sRGBTexture || texImporter.maxTextureSize != 1024 || texImporter.wrapMode != TextureWrapMode.Repeat)
+                if (texImporter.textureType != TextureImporterType.Default || texImporter.sRGBTexture || texImporter.maxTextureSize != 2048
+                    || texImporter.wrapMode != TextureWrapMode.Clamp || texImporter.alphaSource != TextureImporterAlphaSource.FromInput
+                    || texImporter.alphaIsTransparency)
+                {
+                    texImporter.textureType = TextureImporterType.Default;
+                    texImporter.sRGBTexture = false;
+                    texImporter.maxTextureSize = 2048;
+                    texImporter.wrapMode = TextureWrapMode.Clamp;
+                    texImporter.alphaSource = TextureImporterAlphaSource.FromInput;
+                    texImporter.alphaIsTransparency = false;
+                    texImporter.anisoLevel = 8;
+                    dirty = true;
+                }
+            }
+            else if (normPath.EndsWith("_face_emissive.png", StringComparison.OrdinalIgnoreCase))
+            {
+                if (texImporter.textureType != TextureImporterType.Default || !texImporter.sRGBTexture || texImporter.maxTextureSize != 1024
+                    || texImporter.wrapMode != TextureWrapMode.Clamp)
+                {
+                    texImporter.textureType = TextureImporterType.Default;
+                    texImporter.sRGBTexture = true;
+                    texImporter.maxTextureSize = 1024;
+                    texImporter.wrapMode = TextureWrapMode.Clamp;
+                    texImporter.anisoLevel = 4;
+                    dirty = true;
+                }
+            }
+            else if (normPath.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
+            {
+                if (texImporter.textureType != TextureImporterType.NormalMap || texImporter.sRGBTexture || texImporter.maxTextureSize != nonAlbedoMaxSize
+                    || (!isFaceTex && texImporter.wrapMode != TextureWrapMode.Repeat))
                 {
                     texImporter.textureType = TextureImporterType.NormalMap;
                     texImporter.sRGBTexture = false;
-                    texImporter.maxTextureSize = 1024;
-                    texImporter.wrapMode = TextureWrapMode.Repeat;
+                    texImporter.maxTextureSize = nonAlbedoMaxSize;
+                    texImporter.wrapMode = isFaceTex ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
                     dirty = true;
                 }
             }
             else if (normPath.EndsWith("_albedo.png", StringComparison.OrdinalIgnoreCase))
             {
-                if (texImporter.textureType != TextureImporterType.Default || !texImporter.sRGBTexture || texImporter.maxTextureSize != 2048 || texImporter.wrapMode != TextureWrapMode.Repeat)
+                if (texImporter.textureType != TextureImporterType.Default || !texImporter.sRGBTexture || texImporter.maxTextureSize != 2048
+                    || (!isFaceTex && texImporter.wrapMode != TextureWrapMode.Repeat))
                 {
                     texImporter.textureType = TextureImporterType.Default;
                     texImporter.sRGBTexture = true;
                     texImporter.maxTextureSize = 2048;
-                    texImporter.wrapMode = TextureWrapMode.Repeat;
+                    texImporter.wrapMode = isFaceTex ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
                     dirty = true;
                 }
             }
             else if (normPath.EndsWith("_metallic_smoothness.png", StringComparison.OrdinalIgnoreCase))
             {
-                if (texImporter.textureType != TextureImporterType.Default || texImporter.sRGBTexture || texImporter.maxTextureSize != 1024 || texImporter.alphaSource != TextureImporterAlphaSource.FromInput || texImporter.alphaIsTransparency)
+                if (texImporter.textureType != TextureImporterType.Default || texImporter.sRGBTexture || texImporter.maxTextureSize != nonAlbedoMaxSize
+                    || texImporter.alphaSource != TextureImporterAlphaSource.FromInput || texImporter.alphaIsTransparency)
                 {
                     texImporter.textureType = TextureImporterType.Default;
                     texImporter.sRGBTexture = false;
-                    texImporter.maxTextureSize = 1024;
-                    texImporter.wrapMode = TextureWrapMode.Repeat;
+                    texImporter.maxTextureSize = nonAlbedoMaxSize;
+                    texImporter.wrapMode = isFaceTex ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
                     texImporter.alphaSource = TextureImporterAlphaSource.FromInput;
                     texImporter.alphaIsTransparency = false;
                     dirty = true;
@@ -142,12 +229,13 @@ namespace PlanetDiscover.Editor
                      || normPath.EndsWith("_metallic.png", StringComparison.OrdinalIgnoreCase)
                      || normPath.EndsWith("_occlusion.png", StringComparison.OrdinalIgnoreCase))
             {
-                if (texImporter.textureType != TextureImporterType.Default || texImporter.sRGBTexture || texImporter.maxTextureSize != 1024 || texImporter.wrapMode != TextureWrapMode.Repeat)
+                if (texImporter.textureType != TextureImporterType.Default || texImporter.sRGBTexture || texImporter.maxTextureSize != nonAlbedoMaxSize
+                    || (!isFaceTex && texImporter.wrapMode != TextureWrapMode.Repeat))
                 {
                     texImporter.textureType = TextureImporterType.Default;
                     texImporter.sRGBTexture = false;
-                    texImporter.maxTextureSize = 1024;
-                    texImporter.wrapMode = TextureWrapMode.Repeat;
+                    texImporter.maxTextureSize = nonAlbedoMaxSize;
+                    texImporter.wrapMode = isFaceTex ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
                     texImporter.anisoLevel = 4;
                     dirty = true;
                 }
@@ -162,6 +250,14 @@ namespace PlanetDiscover.Editor
             bool isFemale = norm.Equals(HeroFemaleModelPath, StringComparison.OrdinalIgnoreCase);
             if (!isMale && !isFemale)
                 return null;
+
+            // Preserve Slot 1 (*_Face) using PlanetDiscover/Characters/ModularBodyPBR — never overwrite with body V2 material
+            if (material != null && IsFaceMaterialName(material.name))
+            {
+                string faceMatName = isFemale ? HeroFemaleFaceMatName : HeroMaleFaceMatName;
+                var faceMat = AssetDatabase.LoadAssetAtPath<Material>($"{HeroMaterialsDir}/{faceMatName}.mat");
+                return faceMat != null ? faceMat : null;
+            }
 
             return EnsurePrincipalHeroV2Material(isFemale);
         }
@@ -483,10 +579,10 @@ namespace PlanetDiscover.Editor
             var femaleMat = EnsurePrincipalHeroV2Material(isFemale: true);
             AssetDatabase.SaveAssets();
 
-            var targets = new (string Path, string MatName, Material Mat)[]
+            var targets = new (string Path, string MatName, Material Mat, string FaceMatName)[]
             {
-                (HeroModelPath, HeroMaleV2MatName, maleMat),
-                (HeroFemaleModelPath, HeroFemaleV2MatName, femaleMat)
+                (HeroModelPath, HeroMaleV2MatName, maleMat, HeroMaleFaceMatName),
+                (HeroFemaleModelPath, HeroFemaleV2MatName, femaleMat, HeroFemaleFaceMatName)
             };
 
             int synced = 0;
@@ -497,25 +593,43 @@ namespace PlanetDiscover.Editor
 
                 ConfigureHeroCharacterImporter(imp);
 
-                // Clear stale V1/V5 remaps so zero old textures ever leak onto the new V2 protagonists
+                var faceMat = AssetDatabase.LoadAssetAtPath<Material>($"{HeroMaterialsDir}/{t.FaceMatName}.mat");
+
+                // Clear stale V1/V5 remaps so zero old textures ever leak onto the new V2 protagonists,
+                // while ALWAYS preserving *_Face material remaps (PlanetDiscover/Characters/ModularBodyPBR).
                 var existingRemaps = imp.GetExternalObjectMap();
                 foreach (var kv in existingRemaps)
                 {
-                    if (kv.Key.type == typeof(Material) && !string.Equals(kv.Key.name, t.MatName, StringComparison.OrdinalIgnoreCase))
-                        imp.RemoveRemap(kv.Key);
+                    if (kv.Key.type != typeof(Material)) continue;
+                    if (string.Equals(kv.Key.name, t.MatName, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (string.Equals(kv.Key.name, t.FaceMatName, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (IsFaceMaterialName(kv.Key.name)) continue;
+                    imp.RemoveRemap(kv.Key);
+                }
+
+                if (faceMat != null)
+                {
+                    imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), t.FaceMatName), faceMat);
                 }
 
                 if (t.Mat != null)
                 {
                     imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), t.MatName), t.Mat);
-                    // Also remap any embedded material slots inside the FBX (regardless of Blender slot name)
+                    // Also remap non-face embedded material slots inside the FBX to the body V2 material;
+                    // route any *_Face sub-asset to its dedicated face material (never the body material).
                     var subAssets = AssetDatabase.LoadAllAssetsAtPath(t.Path);
                     if (subAssets != null)
                     {
                         foreach (var sub in subAssets)
                         {
-                            if (sub is Material subMat && !string.IsNullOrEmpty(subMat.name) &&
-                                !string.Equals(subMat.name, t.MatName, StringComparison.OrdinalIgnoreCase))
+                            if (!(sub is Material subMat) || string.IsNullOrEmpty(subMat.name)) continue;
+                            if (IsFaceMaterialName(subMat.name))
+                            {
+                                if (faceMat != null)
+                                    imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), subMat.name), faceMat);
+                                continue;
+                            }
+                            if (!string.Equals(subMat.name, t.MatName, StringComparison.OrdinalIgnoreCase))
                             {
                                 imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), subMat.name), t.Mat);
                             }
@@ -1021,6 +1135,7 @@ namespace PlanetDiscover.Editor
                 {
                     ConfigureHeroCharacterImporter(imp);
                     imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), matName), mat);
+                    EnsureFaceSlotRemap(imp, ArcanaClassMaterialsDir, classId);
                     imp.SaveAndReimport();
                 }
 
@@ -1206,7 +1321,36 @@ namespace PlanetDiscover.Editor
                 var ti = AssetImporter.GetAtPath(p) as TextureImporter;
                 if (ti == null) continue;
                 bool dirty = false;
-                if (p.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
+                if (p.EndsWith("_face_mask.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (ti.textureType != TextureImporterType.Default || ti.sRGBTexture || ti.maxTextureSize != 2048
+                        || ti.wrapMode != TextureWrapMode.Clamp || ti.alphaSource != TextureImporterAlphaSource.FromInput
+                        || ti.alphaIsTransparency)
+                    {
+                        ti.textureType = TextureImporterType.Default;
+                        ti.sRGBTexture = false;
+                        ti.maxTextureSize = 2048;
+                        ti.wrapMode = TextureWrapMode.Clamp;
+                        ti.alphaSource = TextureImporterAlphaSource.FromInput;
+                        ti.alphaIsTransparency = false;
+                        ti.anisoLevel = 8;
+                        dirty = true;
+                    }
+                }
+                else if (p.EndsWith("_face_emissive.png", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (ti.textureType != TextureImporterType.Default || !ti.sRGBTexture || ti.maxTextureSize != 1024
+                        || ti.wrapMode != TextureWrapMode.Clamp)
+                    {
+                        ti.textureType = TextureImporterType.Default;
+                        ti.sRGBTexture = true;
+                        ti.maxTextureSize = 1024;
+                        ti.wrapMode = TextureWrapMode.Clamp;
+                        ti.anisoLevel = 4;
+                        dirty = true;
+                    }
+                }
+                else if (p.EndsWith("_normal.png", StringComparison.OrdinalIgnoreCase))
                 {
                     if (ti.textureType != TextureImporterType.NormalMap || ti.sRGBTexture || ti.maxTextureSize != 1024)
                     {
@@ -1364,6 +1508,7 @@ namespace PlanetDiscover.Editor
 
             ConfigureHeroCharacterImporter(imp);
             imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), matName), mat);
+            EnsureFaceSlotRemap(imp, matDir, charId);
             imp.SaveAndReimport();
 
             // Garantia extra: se o auto-mapper do Unity omitir LeftHand/RightHand em algum esqueleto Mixamo
@@ -1438,14 +1583,15 @@ namespace PlanetDiscover.Editor
 
             var processedMats = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
 
-            // Atualiza tanto subAssets quanto materiais externos ja extraidos em Materials/
+            // Atualiza tanto subAssets quanto materiais externos ja extraidos em Materials/,
+            // preservando materiais *_Face e o shader PlanetDiscover/Characters/ModularBodyPBR.
             var existingMatGuids = AssetDatabase.FindAssets("t:Material", new[] { HeroMaterialsDir });
             foreach (var mg in existingMatGuids)
             {
                 string mPath = AssetDatabase.GUIDToAssetPath(mg).Replace("\\", "/");
                 var mat = AssetDatabase.LoadAssetAtPath<Material>(mPath);
-                if (mat != null)
-                    processedMats[mat.name] = mat;
+                if (mat == null || ShouldPreserveFaceMaterial(mat)) continue;
+                processedMats[mat.name] = mat;
             }
 
             var subAssets = AssetDatabase.LoadAllAssetsAtPath(HeroModelPath);
@@ -1455,11 +1601,22 @@ namespace PlanetDiscover.Editor
                 {
                     if (!(sub is Material srcMat)) continue;
                     string matPath = $"{HeroMaterialsDir}/{SanitizeName(srcMat.name)}.mat";
+                    if (IsFaceMaterialName(srcMat.name))
+                    {
+                        var existingFaceMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                        if (existingFaceMat != null)
+                            heroImporter.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), srcMat.name), existingFaceMat);
+                        continue;
+                    }
                     var urpMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
                     if (urpMat == null)
                     {
                         urpMat = new Material(urpLit);
                         AssetDatabase.CreateAsset(urpMat, matPath);
+                    }
+                    else if (ShouldPreserveFaceMaterial(urpMat))
+                    {
+                        continue;
                     }
                     processedMats[srcMat.name] = urpMat;
                     heroImporter.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), srcMat.name), urpMat);
@@ -1469,7 +1626,7 @@ namespace PlanetDiscover.Editor
             foreach (var kv in processedMats)
             {
                 var urpMat = kv.Value;
-                if (urpMat == null) continue;
+                if (urpMat == null || IsFaceMaterialName(kv.Key) || ShouldPreserveFaceMaterial(urpMat)) continue;
                 urpMat.shader = urpLit;
 
                 Texture mainTex = urpMat.HasProperty("_BaseMap") ? urpMat.GetTexture("_BaseMap") : null;

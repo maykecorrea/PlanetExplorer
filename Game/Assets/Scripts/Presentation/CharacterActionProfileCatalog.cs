@@ -718,7 +718,7 @@ namespace PlanetDiscover.Presentation
                 ProfileId = "hero_prince_anu", DisplayName = "Príncipe de ANU",
                 ModelResourcePath = "Models/Characters/Hero_Male_Base", HasZeroGDreads = true,
                 // Idle épico posado à mão no Blender (dedos Humanoid); sem o FBX no projeto, cai no idle de antes.
-                IdleClip = CharacterIdlePersonalityCatalog.HeroicIdleSword, IdleClipFallback = "Sword_and_Shield_Pack_sword and shield idle (3)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
+                IdleClip = CharacterIdlePersonalityCatalog.IdleAuthoredHeroPrinceAnu, IdleClipFallback = "Sword_and_Shield_Pack_sword and shield idle (3)", CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle",
                 // Corrida média e andar ERETOS (fix/hero-run-collision): "sword and shield run" tinha o tronco girado 25° (pico 60°)
                 // contra o quadril e curvado 29° (escudo à frente); "sword and shield walk", 24°. "Running" é a mesma corrida do
                 // sprint (aprovado pelo Mayke: 4° de giro, 0,8° de inclinação) e ANDARDOHEROI1 anda reto (4°).
@@ -728,7 +728,7 @@ namespace PlanetDiscover.Presentation
                 Attack3Clip = "ataquecriticalandaumacasapratras",
                 DodgeClip = "Capoeira_Pack_esquiva 1", BlockClip = "Sword_and_Shield_Pack_sword and shield block",
                 CastDefaultClip = "Sword_and_Shield_Pack_sword and shield power up",
-                VictoryClip = "ENDBATLEESPADAXIM", AfkClip = CharacterIdlePersonalityCatalog.HeroicIdleSword,
+                VictoryClip = "ENDBATLEESPADAXIM", AfkClip = CharacterIdlePersonalityCatalog.IdleAuthoredHeroPrinceAnu,
                 Attack1Speed = 1.12f, Attack2Speed = 1.18f, Attack3Speed = 1.06f, SpineLeanDegrees = -2f, StrikeLungeMeters = 0.28f,
                 PhilosophySignature = "Soberania em Despertar — esgrima real fluida e determinada com Dreads Zero-G."
             });
@@ -766,8 +766,8 @@ namespace PlanetDiscover.Presentation
                 Attack3Clip = "Pro_Melee_Axe_Pack_standing melee run jump attack",
                 DodgeClip = "Pro_Melee_Axe_Pack_standing turn right 90",
                 BlockClip = "Pro_Melee_Axe_Pack_standing block idle",
-                CastDefaultClip = "blessing",
-                VictoryClip = "blessing", AfkClip = "parado",
+                CastDefaultClip = "CastAnim_SolarSanctuary_Release_F",
+                VictoryClip = "COMEMORACAO", AfkClip = "parado",
                 Attack1Speed = 1.06f, Attack2Speed = 1.14f, Attack3Speed = 1.02f, SpineLeanDegrees = 1f, StrikeLungeMeters = 0.38f,
                 PhilosophySignature = "Lança Solar de Solis — postura solene de 2 mãos, varreduras radiantes de longo alcance e investidas solares."
             });
@@ -799,13 +799,13 @@ namespace PlanetDiscover.Presentation
                 CombatIdleClip = "IdleSOLDADOPARADO",
                 WalkClip = "Longbow_Locomotion_Pack_standing walk forward",
                 RunClip = "Longbow_Locomotion_Pack_standing run forward",
-                Attack1Clip = "Grab And Put Back Rifle",
-                Attack2Clip = "Shooting Arrow",
-                Attack3Clip = "ESQUIVA ESPECIAL - HABILIDADE UNICA DE ARQUEIRO QUE PRECISA SER APRENDIDA",
+                Attack1Clip = "WeaponAnim_Rifle_Burst_M",
+                Attack2Clip = "WeaponAnim_Rifle_Snipe_M",
+                Attack3Clip = "WeaponAnim_Rifle_Finisher4_M",
                 DodgeClip = "Capoeira_Pack_esquiva 3",
                 BlockClip = "Reaction",
-                CastDefaultClip = "PEGARITENSNASFABRICAS",
-                VictoryClip = "COMEMORACAO", AfkClip = "negociando",
+                CastDefaultClip = "CastAnim_PhotonPrecision_Release_M",
+                VictoryClip = "COMEMORACAO", AfkClip = "Idle_Authored_engenheiro_balistico",
                 Attack1Speed = 1.18f, Attack2Speed = 1.22f, Attack3Speed = 1.15f, SpineLeanDegrees = 2f, StrikeLungeMeters = -0.22f,
                 PhilosophySignature = "Karma é Recuo de Cano — disparos técnicos com recuo físico real e mobilidade irreverente."
             });
@@ -890,9 +890,9 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "gemea_celeste", DisplayName = "Selene Vaelor (Gêmea Celeste)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_08A_SeleneVaelor",
-                IdleClip = "Idle_Authored_gemea_celeste", IdleClipFallback = "parado", CombatIdleClip = "blessing",
+                IdleClip = "Idle_Authored_gemea_celeste", IdleClipFallback = "parado", CombatIdleClip = "ClassAnim_Stance_PsionicLevitate_F",
                 WalkClip = "ANDARDOHEROI1", RunClip = "Running",
-                Attack1Clip = "Magic Heal", Attack2Clip = "blessing", Attack3Clip = "Sword_and_Shield_Pack_sword and shield casting (2)",
+                Attack1Clip = "Magic Heal", Attack2Clip = "CastAnim_SolarSanctuary_Release_F", Attack3Clip = "Sword_and_Shield_Pack_sword and shield casting (2)",
                 DodgeClip = "Capoeira_Pack_esquiva 2", CastDefaultClip = "Magic Heal",
                 VictoryClip = "COMEMORACAO", AfkClip = "parado",
                 Attack1Speed = 0.94f, Attack2Speed = 0.98f, Attack3Speed = 1.02f, SpineLeanDegrees = -6f, StrikeLungeMeters = 0.08f,
@@ -903,7 +903,7 @@ namespace PlanetDiscover.Presentation
             {
                 ProfileId = "gemeo_abissal", DisplayName = "Noxian Vaelor (Gêmeo Abissal)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_08B_NoxianVaelor",
-                IdleClip = "Idle_Authored_gemeo_abissal", IdleClipFallback = "IdleSOLDADOPARADO", CombatIdleClip = "MONSTROPARADO",
+                IdleClip = "Idle_Authored_gemeo_abissal", IdleClipFallback = "IdleSOLDADOPARADO", CombatIdleClip = "ClassAnim_Stance_VoidGreatsword_M",
                 WalkClip = "ANDARDOHEROI1", RunClip = "Running",
                 Attack1Clip = "MAGONEGRO", Attack2Clip = "MAGIADEDEBUFF", Attack3Clip = "Standing Melee Attack Downward",
                 DodgeClip = "Capoeira_Pack_esquiva 3", CastDefaultClip = "MAGONEGRO",
@@ -924,7 +924,7 @@ namespace PlanetDiscover.Presentation
                 Attack2Clip = "Capoeira_Pack_troca 1",
                 Attack3Clip = "Pro_Melee_Axe_Pack_standing melee attack 360 low",
                 DodgeClip = "Capoeira_Pack_esquiva 1",
-                CastDefaultClip = "negociando",
+                CastDefaultClip = "WeaponAnim_DualPistol_Spin_M",
                 VictoryClip = "COMEMORACAO", AfkClip = "parado",
                 Attack1Speed = 1.20f, Attack2Speed = 1.26f, Attack3Speed = 1.18f, SpineLeanDegrees = 3f, StrikeLungeMeters = 0.36f,
                 PhilosophySignature = "Sem Mapa e Sem Medo — estilo corsário malicioso com chutes, trocas de base e varredura de tridente."
@@ -933,17 +933,17 @@ namespace PlanetDiscover.Presentation
             // ==================== 22 CLASSES ARCANAS (22 COMBOS 100% ÚNICOS — ZERO CTRL+C / CTRL+V!) ====================
             AddClassProfile("sucateiro", "Models/Characters/Classes/Class_00_Sucateiro",
                 "parado", "ANDARDOHEROI1", "Running",
-                "batendoemobjeto", "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Pro_Melee_Axe_Pack_standing melee attack kick ver. 1", "PEGARITENSNASFABRICAS",
+                "batendoemobjeto", "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Pro_Melee_Axe_Pack_standing melee attack kick ver. 1", "CastAnim_AlchemyThrow_Release_M",
                 1.12f, 1.06f, 1.18f, 5f, 0.28f, "Arcano 0 (O Louco) — improvisação corajosa de sobrevivente do ponto zero.");
 
             AddClassProfile("bio_alquimista", "Models/Characters/Classes/Class_01_BioAlquimista",
                 "parado", "ANDARDOHEROI1", "Running",
-                "PEGARITENSNASFABRICAS", "Capoeira_Pack_pontera", "Magic Heal", "QUANDORECEBEACURA",
+                "ClassAnim_Combo_StaffArcane_1", "Capoeira_Pack_pontera", "Magic Heal", "CastAnim_AlchemyThrow_Release_M",
                 1.16f, 1.12f, 1.02f, 1f, -0.10f, "Arcano I (O Mago) — precisão alquímica de cápsulas e transmutação viva.");
 
             AddClassProfile("luminar", "Models/Characters/Classes/Class_02_Luminar",
                 "parado", "ANDARDOHEROI1", "Running",
-                "blessing", "Magic Heal", "REVIVE", "blessing",
+                "ClassAnim_Spell_SolarSanctuary", "Magic Heal", "REVIVE", "CastAnim_SolarSanctuary_Release_F",
                 0.90f, 0.95f, 0.88f, -6f, 0.05f, "Arcano II (A Sacerdotisa) — cadência solene e luminosa das nebulosas.");
 
             AddClassProfile("terraformador", "Models/Characters/Classes/Class_03_Terraformador",
@@ -958,12 +958,12 @@ namespace PlanetDiscover.Presentation
 
             AddClassProfile("emissario", "Models/Characters/Classes/Class_05_Emissario",
                 "IdleSOLDADOPARADO", "Longbow_Locomotion_Pack_standing walk forward", "Longbow_Locomotion_Pack_standing run forward",
-                "negociando", "Grab And Put Back Rifle", "Pro_Melee_Axe_Pack_standing taunt battlecry", "MAGIADEDEBUFF",
+                "WeaponAnim_Pistol_Snap_M", "WeaponAnim_Rifle_Burst_M", "Pro_Melee_Axe_Pack_standing taunt battlecry", "MAGIADEDEBUFF",
                 1.06f, 1.14f, 1.00f, -3f, -0.14f, "Arcano V (O Hierofante) — retórica rúnica que dobra vontades antes do tiro acústico.");
 
             AddClassProfile("sintetizador", "Models/Characters/Classes/Class_06_Sintetizador",
                 "parado", "ANDARDOHEROI1", "Running",
-                "COMEMORACAO", "blessing", "magic cast 1", "COMEMORACAO",
+                "COMEMORACAO", "ClassAnim_Spell_ChronoAstrolabe", "magic cast 1", "COMEMORACAO",
                 1.08f, 1.04f, 1.12f, -4f, 0.10f, "Arcano VI (Os Enamorados) — regência musical e ressonância harmônica em movimento.");
 
             AddClassProfile("lancador_orbital", "Models/Characters/Classes/Class_07_LancadorOrbital",
@@ -1003,17 +1003,17 @@ namespace PlanetDiscover.Presentation
 
             AddClassProfile("oraculo_quantico", "Models/Characters/Classes/Class_14_OraculoQuantico",
                 "parado", "ANDARDOHEROI1", "Running",
-                "QUANDORECEBEACURA", "magic cast 1", "blessing", "blessing",
+                "CastAnim_ChronoAstrolabe_Release_F", "magic cast 1", "ClassAnim_Spell_ChronoAstrolabe", "CastAnim_ChronoAstrolabe_Release_F",
                 0.96f, 1.08f, 0.94f, -5f, 0.05f, "Arcano XIV (A Temperança) — fluxo medido e reversão serena da causalidade.");
 
             AddClassProfile("arcanista_plasma", "Models/Characters/Classes/Class_15_ArcanistaPlasma",
-                "MONSTROPARADO", "ANDARDOHEROI1", "Running",
+                "ClassAnim_Stance_StaffArcane_M", "ANDARDOHEROI1", "Running",
                 "MAGONEGRO", "magic cast 1", "magiasummoner", "MAGONEGRO",
                 1.10f, 1.18f, 0.94f, 5f, 0.16f, "Arcano XV (O Diabo) — canalização intensa e descarga explosiva de fissão.");
 
             AddClassProfile("atirador_fotons", "Models/Characters/Classes/Class_16_AtiradorFotons",
                 "Longbow_Locomotion_Pack_standing idle 01", "Longbow_Locomotion_Pack_standing walk forward", "Longbow_Locomotion_Pack_standing run forward",
-                "Shooting Arrow", "Longbow_Locomotion_Pack_standing run forward stop", "ESQUIVA ESPECIAL - HABILIDADE UNICA DE ARQUEIRO QUE PRECISA SER APRENDIDA", "Shooting Arrow",
+                "WeaponAnim_Bow_PowerShot_M", "WeaponAnim_Bow_RapidShot_M", "ESQUIVA ESPECIAL - HABILIDADE UNICA DE ARQUEIRO QUE PRECISA SER APRENDIDA", "CastAnim_PhotonPrecision_Release_M",
                 0.92f, 1.16f, 1.24f, -1f, -0.24f, "Arcano XVI (A Torre) — precisão óptica imóvel seguida de disparo e reposicionamento.");
 
             AddClassProfile("tecela_neon", "Models/Characters/Classes/Class_17_TecelaNeon",
@@ -1028,7 +1028,7 @@ namespace PlanetDiscover.Presentation
 
             AddClassProfile("invocador_cosmico", "Models/Characters/Classes/Class_19_InvocadorCosmico",
                 "parado", "ANDARDOHEROI1", "Running",
-                "magiasummoner", "blessing", "REVIVE", "magiasummoner",
+                "magiasummoner", "ClassAnim_Spell_CosmicSummon", "REVIVE", "magiasummoner",
                 0.86f, 0.92f, 0.84f, -6f, 0.04f, "Arcano XIX (O Sol) — postura reverente erguida convocando constelações.");
 
             AddClassProfile("holografico", "Models/Characters/Classes/Class_20_Holografico",
@@ -1133,12 +1133,12 @@ namespace PlanetDiscover.Presentation
             AddSkill("suc_focus", "Pro_Melee_Axe_Pack_standing taunt chest thump", MagicArtEffectPattern.SteamOverdriveAura, Hex("#FFAE42"), Hex("#FFE5A3"), 1.05f, 0.32f, 1.0f, 0.08f);
             AddSkill("suc_rush",  "Pro_Melee_Axe_Pack_standing melee attack kick ver. 1", MagicArtEffectPattern.KineticDustRush, Hex("#F2F5FA"), Hex("#D4A75A"), 1.25f, 0.25f, 1.05f, 0.14f);
             AddSkill("suc_stone", "Capoeira_Pack_pontera", MagicArtEffectPattern.ScrapArcProjectile, Hex("#B8986E"), Hex("#FFCF6B"), 1.15f, 0.30f, 0.90f, 0.10f);
-            AddSkill("suc_salve", "QUANDORECEBEACURA", MagicArtEffectPattern.MedicMistBurst, Hex("#E8FFF8"), Hex("#5EF2C2"), 1.0f, 0.35f, 0.95f, 0.04f);
+            AddSkill("suc_salve", "CastAnim_AlchemyThrow_Release_M", MagicArtEffectPattern.MedicMistBurst, Hex("#E8FFF8"), Hex("#5EF2C2"), 1.0f, 0.35f, 0.95f, 0.04f);
 
             // 2. Bio-Alquimista (4 skills únicas)
-            AddSkill("alq_soro",   "PEGARITENSNASFABRICAS", MagicArtEffectPattern.EmeraldCapsuleSplash, Hex("#2EE59D"), Hex("#A8FFD9"), 1.15f, 0.34f, 1.0f, 0.05f);
+            AddSkill("alq_soro",   "ClassAnim_Spell_AlchemyThrow", MagicArtEffectPattern.EmeraldCapsuleSplash, Hex("#2EE59D"), Hex("#A8FFD9"), 1.15f, 0.34f, 1.0f, 0.05f);
             AddSkill("alq_eter",   "Magic Heal", MagicArtEffectPattern.AetherAmpouleMist, Hex("#38B6FF"), Hex("#FFE07A"), 1.05f, 0.38f, 1.05f, 0.05f);
-            AddSkill("alq_purif",  "blessing", MagicArtEffectPattern.PanaceaCleanseHalo, Hex("#FFFFFF"), Hex("#64F4FF"), 1.10f, 0.36f, 1.0f, 0.04f);
+            AddSkill("alq_purif",  "CastAnim_SolarSanctuary_Release_M", MagicArtEffectPattern.PanaceaCleanseHalo, Hex("#FFFFFF"), Hex("#64F4FF"), 1.10f, 0.36f, 1.0f, 0.04f);
             AddSkill("alq_desfib", "REVIVE", MagicArtEffectPattern.VitalSparkDefib, Hex("#FFD95A"), Hex("#FFFFFF"), 1.0f, 0.42f, 1.15f, 0.12f);
 
             // 3. Vanguarda (2 skills únicas)
@@ -1146,7 +1146,7 @@ namespace PlanetDiscover.Presentation
             AddSkill("van_rend_st", "Sword_and_Shield_Pack_sword and shield attack (4)", MagicArtEffectPattern.IronSealDrain, Hex("#9FAAC2"), Hex("#FF5E5E"), 1.0f, 0.36f, 1.1f, 0.16f);
 
             // 4. Atirador de Fótons
-            AddSkill("ati_carga", "Shooting Arrow", MagicArtEffectPattern.SolarChargeOpticalBeam, Hex("#FFFFFF"), Hex("#1AF0FF"), 0.88f, 0.45f, 1.25f, 0.18f);
+            AddSkill("ati_carga", "WeaponAnim_Bow_PowerShot_M", MagicArtEffectPattern.SolarChargeOpticalBeam, Hex("#FFFFFF"), Hex("#1AF0FF"), 0.88f, 0.45f, 1.25f, 0.18f);
 
             // 5. Cibermonge (8 skills únicas — cada uma com golpe Capoeira/Monk distinto!)
             AddSkill("mon_spin",   "Capoeira_Pack_chapa-giratoria", MagicArtEffectPattern.WhirlwindChiRing, Hex("#FFD04B"), Hex("#FFF2B8"), 1.15f, 0.30f, 1.25f, 0.16f);
@@ -1155,7 +1155,7 @@ namespace PlanetDiscover.Presentation
             AddSkill("mon_shock",  "Capoeira_Pack_martelo do chau", MagicArtEffectPattern.TectonicLineShockwave, Hex("#FFB833"), Hex("#FFF0A6"), 1.0f, 0.36f, 1.35f, 0.24f);
             AddSkill("mon_doom",   "Capoeira_Pack_chapa 2", MagicArtEffectPattern.CollapseDoomPalm, Hex("#8E3BFF"), Hex("#2D0A4E"), 0.95f, 0.38f, 1.15f, 0.20f);
             AddSkill("mon_purif",  "Capoeira_Pack_capoeira (2)", MagicArtEffectPattern.PureWhiteDetoxWave, Hex("#FFFFFF"), Hex("#B8F4FF"), 1.05f, 0.34f, 1.1f, 0.06f);
-            AddSkill("mon_chakra", "QUANDORECEBEACURA", MagicArtEffectPattern.ChakraLotusRise, Hex("#FFD95A"), Hex("#2EE59D"), 0.92f, 0.40f, 1.15f, 0.06f);
+            AddSkill("mon_chakra", "CastAnim_CyberMonkChi_Release_M", MagicArtEffectPattern.ChakraLotusRise, Hex("#FFD95A"), Hex("#2EE59D"), 0.92f, 0.40f, 1.15f, 0.06f);
             AddSkill("mon_rev",    "REVIVE", MagicArtEffectPattern.ChiVitalityRevive, Hex("#FFF6C4"), Hex("#5EF2B8"), 1.0f, 0.45f, 1.2f, 0.10f);
 
             // 6. Saqueador (2 skills únicas)
@@ -1165,8 +1165,8 @@ namespace PlanetDiscover.Presentation
             // 7. Luminar (7 skills únicas)
             AddSkill("lum_cure",    "Magic Heal", MagicArtEffectPattern.SolarEclipseCureColumn, Hex("#FFE47A"), Hex("#7CEEFF"), 1.0f, 0.38f, 1.15f, 0.06f);
             AddSkill("lum_raise",   "REVIVE", MagicArtEffectPattern.AuroraWingsResurrect, Hex("#FFFDF0"), Hex("#FFD75E"), 0.92f, 0.50f, 1.35f, 0.12f);
-            AddSkill("lum_reraise", "blessing", MagicArtEffectPattern.PhoenixEmberReraise, Hex("#FFFFFF"), Hex("#FF9E42"), 1.05f, 0.40f, 1.1f, 0.08f);
-            AddSkill("lum_regen",   "QUANDORECEBEACURA", MagicArtEffectPattern.JadePollenCross, Hex("#22F288"), Hex("#9BFF52"), 1.0f, 0.36f, 1.18f, 0.06f);
+            AddSkill("lum_reraise", "ClassAnim_Spell_SolarSanctuary", MagicArtEffectPattern.PhoenixEmberReraise, Hex("#FFFFFF"), Hex("#FF9E42"), 1.05f, 0.40f, 1.1f, 0.08f);
+            AddSkill("lum_regen",   "CastAnim_SolarSanctuary_Release_F", MagicArtEffectPattern.JadePollenCross, Hex("#22F288"), Hex("#9BFF52"), 1.0f, 0.36f, 1.18f, 0.06f);
             AddSkill("lum_prot",    "Sword_and_Shield_Pack_sword and shield casting", MagicArtEffectPattern.ConcentricAegisDome, Hex("#F5C747"), Hex("#C8DCFF"), 1.0f, 0.40f, 1.25f, 0.08f);
             AddSkill("lum_esuna",   "magic cast 1", MagicArtEffectPattern.LuminarPrismEsuna, Hex("#FFFFFF"), Hex("#7CEBFF"), 1.12f, 0.34f, 1.15f, 0.06f);
             AddSkill("lum_holy",    "magiasummoner", MagicArtEffectPattern.SolarOrbsHolyPillar, Hex("#FFF6C4"), Hex("#FFD03B"), 0.86f, 0.56f, 1.55f, 0.28f);
@@ -1182,24 +1182,24 @@ namespace PlanetDiscover.Presentation
             // 9. Psiônico (4 skills únicas)
             AddSkill("psi_debuffs", "MAGIADEDEBUFF", MagicArtEffectPattern.PsychicEyeMindWave, Hex("#B45EFF"), Hex("#3E1A78"), 1.08f, 0.36f, 1.15f, 0.12f);
             AddSkill("psi_drain",   "Sword_and_Shield_Pack_sword and shield casting (2)", MagicArtEffectPattern.SiphonTendrilStreams, Hex("#E83A64"), Hex("#529BFF"), 1.0f, 0.38f, 1.2f, 0.14f);
-            AddSkill("psi_faith",   "blessing", MagicArtEffectPattern.AstralSignalSeal, Hex("#66C2FF"), Hex("#FFFFFF"), 1.05f, 0.36f, 1.15f, 0.08f);
+            AddSkill("psi_faith",   "CastAnim_PsionicDominion_Release_M", MagicArtEffectPattern.AstralSignalSeal, Hex("#66C2FF"), Hex("#FFFFFF"), 1.05f, 0.36f, 1.15f, 0.08f);
             AddSkill("psi_petrify", "Standing Melee Attack Downward", MagicArtEffectPattern.QuartzPetrifySpikes, Hex("#8EA0B5"), Hex("#48607A"), 0.94f, 0.42f, 1.25f, 0.20f);
 
             // 10. Cronomante Estelar (6 skills únicas)
             AddSkill("cro_haste",     "magic cast 1", MagicArtEffectPattern.AstrolabeTimeShift, Hex("#FFD95A"), Hex("#5AC8FF"), 1.15f, 0.34f, 1.2f, 0.08f);
             AddSkill("cro_stop",      "MAGIADEDEBUFF", MagicArtEffectPattern.ChronoHourglassFreeze, Hex("#9BE8FF"), Hex("#F5C747"), 0.92f, 0.44f, 1.3f, 0.16f);
             AddSkill("cro_grav_util", "Sword_and_Shield_Pack_sword and shield casting", MagicArtEffectPattern.GravityPrismShift, Hex("#7F4CFF"), Hex("#64D2FF"), 1.05f, 0.36f, 1.15f, 0.10f);
-            AddSkill("cro_quick",     "blessing", MagicArtEffectPattern.GoldenRiftQuickJump, Hex("#FFE169"), Hex("#FFFFFF"), 1.25f, 0.28f, 1.2f, 0.10f);
+            AddSkill("cro_quick",     "ClassAnim_Spell_ChronoAstrolabe", MagicArtEffectPattern.GoldenRiftQuickJump, Hex("#FFE169"), Hex("#FFFFFF"), 1.25f, 0.28f, 1.2f, 0.10f);
             AddSkill("cro_grav",      "MAGONEGRO", MagicArtEffectPattern.BlackHoleImplosion, Hex("#6E1AFF"), Hex("#0D0518"), 0.88f, 0.50f, 1.5f, 0.28f);
             AddSkill("cro_meteor",    "magiasummoner", MagicArtEffectPattern.DiagonalMeteorShower, Hex("#FF7A29"), Hex("#A347FF"), 0.80f, 0.58f, 1.75f, 0.36f);
 
             // 11–21. Terraformador, Lançador, Emissário, Invocador, Ronin, Espectro, Oráculo, Bardo, Tecelã, Holográfico, Cavaleiro do Vazio
             AddSkill("ter_biomas", "Pro_Melee_Axe_Pack_standing melee attack 360 low", MagicArtEffectPattern.BiomeElementalEruption, Hex("#36E088"), Hex("#FF9E38"), 1.08f, 0.34f, 1.35f, 0.20f);
             AddSkill("lan_jump",   "Pro_Melee_Axe_Pack_standing melee run jump attack", MagicArtEffectPattern.OrbitalMachConeDrop, Hex("#42C2FF"), Hex("#FFFFFF"), 1.15f, 0.42f, 1.45f, 0.28f);
-            AddSkill("emi_rec",    "negociando", MagicArtEffectPattern.AcousticResonanceRings, Hex("#F5C747"), Hex("#5CE8FF"), 1.05f, 0.34f, 1.15f, 0.08f);
+            AddSkill("emi_rec",    "CastAnim_PsionicDominion_Release_M", MagicArtEffectPattern.AcousticResonanceRings, Hex("#F5C747"), Hex("#5CE8FF"), 1.05f, 0.34f, 1.15f, 0.08f);
             AddSkill("emi_freq",   "Pro_Melee_Axe_Pack_standing taunt battlecry", MagicArtEffectPattern.NeuralFrequencyDistort, Hex("#FF4D6A"), Hex("#FFD059"), 1.08f, 0.34f, 1.2f, 0.14f);
             AddSkill("inv_elem",   "magiasummoner", MagicArtEffectPattern.CelestialPortalColossus, Hex("#FFB833"), Hex("#38D6FF"), 0.84f, 0.54f, 1.65f, 0.30f);
-            AddSkill("inv_sup",    "blessing", MagicArtEffectPattern.LuminousAegisBlessing, Hex("#FFF4C2"), Hex("#7CEBFF"), 0.95f, 0.44f, 1.4f, 0.10f);
+            AddSkill("inv_sup",    "ClassAnim_Spell_CosmicSummon", MagicArtEffectPattern.LuminousAegisBlessing, Hex("#FFF4C2"), Hex("#7CEBFF"), 0.95f, 0.44f, 1.4f, 0.10f);
             AddSkill("inv_ult",    "REVIVE", MagicArtEffectPattern.NebulaDragonEclipse, Hex("#F5C747"), Hex("#8A3BFF"), 0.78f, 0.62f, 1.9f, 0.40f);
             AddSkill("ron_atk",    "Sword_and_Shield_Pack_sword and shield slash (5)", MagicArtEffectPattern.CrystalIaidoCrescent, Hex("#2CF0FF"), Hex("#FF4878"), 1.22f, 0.28f, 1.45f, 0.22f);
             AddSkill("ron_sup",    "ENDBATLEESPADAXIM", MagicArtEffectPattern.TurquoisePetalSanctuary, Hex("#38F2D6"), Hex("#FFF2B8"), 1.02f, 0.38f, 1.3f, 0.08f);
@@ -1208,11 +1208,11 @@ namespace PlanetDiscover.Presentation
             AddSkill("ora_chrono_dart",      "magic cast 1",     MagicArtEffectPattern.ChronoDartShardBeam,         Hex("#FFE066"), Hex("#3CEBFF"), 1.08f, 0.30f, 1.25f, 0.14f);
             AddSkill("ora_time_dilation",    "MAGIADEDEBUFF",    MagicArtEffectPattern.TimeDilationBubbleCross,     Hex("#42D8FF"), Hex("#FFD25A"), 0.96f, 0.40f, 1.45f, 0.18f);
             AddSkill("ora_stasis_prison",    "MAGONEGRO",        MagicArtEffectPattern.StasisPrisonCrystalCage,     Hex("#8BEAFF"), Hex("#FFFFFF"), 0.92f, 0.44f, 1.40f, 0.20f);
-            AddSkill("ora_rollback",         "blessing",         MagicArtEffectPattern.QuantumRollbackRewindSpiral, Hex("#FFD966"), Hex("#2AF5D2"), 0.90f, 0.38f, 1.50f, 0.12f);
+            AddSkill("ora_rollback",         "CastAnim_ChronoAstrolabe_Release_F", MagicArtEffectPattern.QuantumRollbackRewindSpiral, Hex("#FFD966"), Hex("#2AF5D2"), 0.90f, 0.38f, 1.50f, 0.12f);
             AddSkill("ora_echo_cast",        "magic cast 1",     MagicArtEffectPattern.TemporalEchoTwinAfterimage,  Hex("#5CE8FF"), Hex("#FFE57F"), 1.14f, 0.28f, 1.30f, 0.16f);
             AddSkill("ora_accelerate_pulse", "REVIVE",           MagicArtEffectPattern.ClockworkAccelerateRings,    Hex("#FFE270"), Hex("#7CEBFF"), 1.04f, 0.32f, 1.35f, 0.10f);
             AddSkill("ora_temporal_collapse","magiasummoner",    MagicArtEffectPattern.HourglassCollapseNova,       Hex("#FFD44D"), Hex("#8A4FFF"), 0.82f, 0.52f, 1.75f, 0.34f);
-            AddSkill("sin_song",   "blessing", MagicArtEffectPattern.HarmonicLaserRibbons, Hex("#FFD95A"), Hex("#2EE5C8"), 1.0f, 0.40f, 1.4f, 0.06f);
+            AddSkill("sin_song",   "CastAnim_SolarSanctuary_Release_F", MagicArtEffectPattern.HarmonicLaserRibbons, Hex("#FFD95A"), Hex("#2EE5C8"), 1.0f, 0.40f, 1.4f, 0.06f);
             AddSkill("tec_dance",  "magic cast 1", MagicArtEffectPattern.NeonVeilEntropyRings, Hex("#FF42B8"), Hex("#5E42FF"), 1.08f, 0.38f, 1.45f, 0.12f);
             AddSkill("hol_mimic",  "Capoeira_Pack_capoeira (3)", MagicArtEffectPattern.HologramScanlineMimic, Hex("#1AF0FF"), Hex("#C77DFF"), 1.15f, 0.32f, 1.25f, 0.10f);
             AddSkill("cav_sang",   "Pro_Melee_Axe_Pack_standing melee combo attack ver. 1", MagicArtEffectPattern.SanguineVoidPillars, Hex("#E61C38"), Hex("#1C0616"), 1.02f, 0.36f, 1.35f, 0.24f);
@@ -1233,9 +1233,9 @@ namespace PlanetDiscover.Presentation
             AddSkill("leg_orl_all", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3", MagicArtEffectPattern.ArchonSilverStormSlash, Hex("#DCE8FF"), Hex("#FF9A2E"), 1.08f, 0.34f, 1.75f, 0.36f);
 
             // Dante Ferros (3 tiros cirúrgicos exclusivos!)
-            AddSkill("leg_mus_leg",  "Grab And Put Back Rifle", MagicArtEffectPattern.LaserLockGravityClamp, Hex("#FF2E38"), Hex("#7F4CFF"), 1.15f, 0.32f, 1.25f, 0.16f);
-            AddSkill("leg_mus_arm",  "Shooting Arrow", MagicArtEffectPattern.ActuatorShockSnipe, Hex("#FF8A2B"), Hex("#FFE169"), 1.20f, 0.28f, 1.25f, 0.18f);
-            AddSkill("leg_mus_seal", "ESQUIVA ESPECIAL - HABILIDADE UNICA DE ARQUEIRO QUE PRECISA SER APRENDIDA", MagicArtEffectPattern.PurifierSilverRuneShot, Hex("#FFFFFF"), Hex("#FFD966"), 1.08f, 0.38f, 1.35f, 0.22f);
+            AddSkill("leg_mus_leg",  "WeaponAnim_Rifle_Burst_M", MagicArtEffectPattern.LaserLockGravityClamp, Hex("#FF2E38"), Hex("#7F4CFF"), 1.15f, 0.32f, 1.25f, 0.16f);
+            AddSkill("leg_mus_arm",  "WeaponAnim_Rifle_Snipe_M", MagicArtEffectPattern.ActuatorShockSnipe, Hex("#FF8A2B"), Hex("#FFE169"), 1.20f, 0.28f, 1.25f, 0.18f);
+            AddSkill("leg_mus_seal", "WeaponAnim_Rifle_Finisher4_M", MagicArtEffectPattern.PurifierSilverRuneShot, Hex("#FFFFFF"), Hex("#FFD966"), 1.08f, 0.38f, 1.35f, 0.22f);
 
             // Lucien Vey (3 cortes neurais exclusivos!)
             AddSkill("leg_beo_cuts",   "MAGIADEDEBUFF", MagicArtEffectPattern.IndigoMistScytheCut, Hex("#8E42FF"), Hex("#32146E"), 1.12f, 0.34f, 1.35f, 0.18f);
@@ -1259,8 +1259,8 @@ namespace PlanetDiscover.Presentation
 
             // Darian Locke (3 técnicas corsárias exclusivas!)
             AddSkill("leg_bal_plunder", "Capoeira_Pack_troca 1", MagicArtEffectPattern.GoldenHookPlunder, Hex("#F5C747"), Hex("#2EE8FF"), 1.22f, 0.28f, 1.25f, 0.14f);
-            AddSkill("leg_bal_snipe",   "Grab And Put Back Rifle", MagicArtEffectPattern.CorsairTwinRailSnipe, Hex("#38B6FF"), Hex("#F5C747"), 1.18f, 0.30f, 1.3f, 0.18f);
-            AddSkill("leg_bal_barrage", "ESQUIVA ESPECIAL - HABILIDADE UNICA DE ARQUEIRO QUE PRECISA SER APRENDIDA", MagicArtEffectPattern.OrbitalStarBarrage, Hex("#38D6FF"), Hex("#FFD95A"), 1.16f, 0.32f, 1.6f, 0.30f);
+            AddSkill("leg_bal_snipe",   "WeaponAnim_DualPistol_Cross_M", MagicArtEffectPattern.CorsairTwinRailSnipe, Hex("#38B6FF"), Hex("#F5C747"), 1.18f, 0.30f, 1.3f, 0.18f);
+            AddSkill("leg_bal_barrage", "WeaponAnim_DualPistol_Finisher4_M", MagicArtEffectPattern.OrbitalStarBarrage, Hex("#38D6FF"), Hex("#FFD95A"), 1.16f, 0.32f, 1.6f, 0.30f);
 
             // 143 Skills Desmembradas, Núcleo Primordial, Lendários, Graduação & Espécies (100% exclusivas, ZERO fallback!)
             SplitSkillChoreographyCatalog.RegisterAllExpandedSkillChoreographies(AddSkill);
@@ -1280,8 +1280,8 @@ namespace PlanetDiscover.Presentation
             AddSkill("ws_solar_cleave",       "Standing Melee Attack Downward", MagicArtEffectPattern.AnnihilatorSolarCross, Hex("#FF6A1A"), Hex("#FFE055"), 1.08f, 0.34f, 1.48f, 0.26f);
             AddSkill("ws_void_torcleaver",    "Pro_Melee_Axe_Pack_standing melee attack downward", MagicArtEffectPattern.DarkMatterGroundRift, Hex("#9238FF"), Hex("#38F2FF"), 0.96f, 0.40f, 1.66f, 0.34f);
             AddSkill("ws_torcleaver",         "Pro_Melee_Axe_Pack_standing melee attack downward", MagicArtEffectPattern.DarkMatterGroundRift, Hex("#7E38FF"), Hex("#52E8FF"), 0.96f, 0.40f, 1.62f, 0.32f);
-            AddSkill("ws_photon_apex",        "Shooting Arrow", MagicArtEffectPattern.PhotonArmorPierceRay, Hex("#3CF4FF"), Hex("#FFE866"), 1.06f, 0.34f, 1.48f, 0.26f);
-            AddSkill("ws_leaden_salute",      "Grab And Put Back Rifle", MagicArtEffectPattern.DanteSupersonicHeadshot, Hex("#7E38FF"), Hex("#FFD84D"), 1.04f, 0.36f, 1.54f, 0.28f);
+            AddSkill("ws_photon_apex",        "WeaponAnim_Bow_PowerShot_M", MagicArtEffectPattern.PhotonArmorPierceRay, Hex("#3CF4FF"), Hex("#FFE866"), 1.06f, 0.34f, 1.48f, 0.26f);
+            AddSkill("ws_leaden_salute",      "WeaponAnim_Pistol_Finisher4_M", MagicArtEffectPattern.DanteSupersonicHeadshot, Hex("#7E38FF"), Hex("#FFD84D"), 1.04f, 0.36f, 1.54f, 0.28f);
             AddSkill("ws_cataclysm",          "MAGONEGRO", MagicArtEffectPattern.GravitationalVoidSphere, Hex("#8A2BFF"), Hex("#FF4888"), 0.90f, 0.46f, 1.72f, 0.36f);
             AddSkill("ws_blade_shun",         "Capoeira_Pack_chapa giratoria 2", MagicArtEffectPattern.QuantumBladeVortexBarrage, Hex("#38E8FF"), Hex("#FFE45C"), 1.24f, 0.28f, 1.54f, 0.26f);
             AddSkill("ws_victory_smite",      "golpedaclassemonk", MagicArtEffectPattern.HydraulicFlurryStrikes, Hex("#FFE259"), Hex("#38FFB8"), 1.18f, 0.30f, 1.58f, 0.30f);
@@ -1290,7 +1290,7 @@ namespace PlanetDiscover.Presentation
             AddSkill("storm_fractal_arc",     "magic cast 1", MagicArtEffectPattern.ForkedIonicLightning, Hex("#42E8FF"), Hex("#FFFFFF"), 1.16f, 0.30f, 1.38f, 0.20f);
             AddSkill("storm_vortex_orb",      "MAGIADEDEBUFF", MagicArtEffectPattern.JobVoltChainDiamond, Hex("#3CF0FF"), Hex("#8852FF"), 1.02f, 0.36f, 1.48f, 0.22f);
             AddSkill("storm_sky_judgment",    "magiasummoner", MagicArtEffectPattern.SummonVoltaicSkyArchitect, Hex("#FFF088"), Hex("#38E8FF"), 0.94f, 0.44f, 1.68f, 0.34f);
-            AddSkill("storm_sovereign_field", "blessing", MagicArtEffectPattern.SummonVoltaicSkyArchitect, Hex("#24E8FF"), Hex("#FFD84D"), 0.96f, 0.42f, 1.62f, 0.24f);
+            AddSkill("storm_sovereign_field", "CastAnim_PlasmaNova_Release_M", MagicArtEffectPattern.SummonVoltaicSkyArchitect, Hex("#24E8FF"), Hex("#FFD84D"), 0.96f, 0.42f, 1.62f, 0.24f);
 
             // 9 Heranças Lendárias (skill_leg_*)
             void Mirror(string id, string srcId)

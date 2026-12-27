@@ -282,6 +282,8 @@ namespace PlanetDiscover.Presentation
         public const string Ginga3 = "Capoeira_Pack_ginga variation 3";
         /// <summary>Idle heroico legado do protagonista (Hero_HeroicIdle_Sword.fbx em Resources/Animations/Hero).</summary>
         public const string HeroicIdleSword = "Hero_HeroicIdle_Sword";
+        /// <summary>Idle oficial AAA do Príncipe de ANU (Idle_Authored_hero_prince_anu.fbx em Resources/Animations/Hero).</summary>
+        public const string IdleAuthoredHeroPrinceAnu = "Idle_Authored_hero_prince_anu";
 
         private static bool _init;
 
@@ -399,13 +401,24 @@ namespace PlanetDiscover.Presentation
             _init = true;
 
             // ===== Protagonistas =====
-            Add("hero_prince_anu", UnarmedLook2, 0.95f, 0.10f, "Herdeiro em vigília: peito aberto, queixo alto, espada baixa pronta").Cfg(c =>
-            { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.BreathPeriod = 4.8f; c.SwayAmount = 0.018f; c.HeadLookAmount = 0.08f; c.HeadLookPeriod = 10f; })
+            // Príncipe de ANU (Hero_Male_Base em T-pose): idle soberano autorado à mão no Blender (204 frames @ 30 FPS,
+            // 110 ossos incluindo 32 Dread_S*, Foot-IK exato com 0,0 mm de deslize, coluna nobre ereta sem corcunda,
+            // mãos livres da faixa/quadril e dedos orgânicos — excelente desarmado no palco e armado em jogo).
+            Add("hero_prince_anu", UnarmedLook2, 0.95f, 0.10f, "Herdeiro em vigília: peito aberto, queixo alto, braços livres e postura soberana").Cfg(c =>
+            {
+                c.BladeCarry = IdleWeaponCarry.BladeLowReady;
+                c.PoleCarry = IdleWeaponCarry.PolePlanted;
+                c.FreeHandHip = false;
+                c.MaxArmOutDegrees = 0f;
+                c.BreathPeriod = 4.8f;
+                c.SwayAmount = 0.018f;
+                c.HeadLookAmount = 0.08f;
+                c.HeadLookPeriod = 10f;
+                c.LivingMotionScale = 0f;
+            })
                 .Heroic(1.0f);
-            MakeAuthored(_map["hero_prince_anu"], HeroicIdleSword, new UnityEngine.Vector3(0.0473f, 0.0271f, 0.0062f), 0f,
-                "Herdeiro épico (pose autorada): coluna ereta, peito aberto, ombros atrás e baixos, mão livre no quadril, espada baixa na palma com dedos fechados")
-                .HandTargets(new UnityEngine.Vector3(0.3243f, 0.9742f, 0.0167f), new UnityEngine.Vector3(-0.1090f, -0.9837f, 0.1433f), new UnityEngine.Vector3(-0.9668f, 0.1384f, 0.2148f), new UnityEngine.Vector3(0.1150f, -0.5149f, 0.8495f),
-                    new UnityEngine.Vector3(-0.2550f, 1.1500f, 0.0300f), new UnityEngine.Vector3(0.3015f, -0.9045f, 0.3015f), new UnityEngine.Vector3(0.8780f, 0.1401f, -0.4577f));;
+            MakeAuthored(_map["hero_prince_anu"], IdleAuthoredHeroPrinceAnu, UnityEngine.Vector3.zero, 0.0f,
+                "Príncipe de ANU (Kael — pose autorada AAA): contrapposto atlético nobre, coluna ereta sem corcunda, ombros abertos, braços livres da faixa/quadril e olhar soberano");
             // Princesa de ANU (Hero_Female_Base V2 em T-pose): idle épico autorado à mão no Blender (204 frames @ 30 FPS,
             // Foot-IK exato com 0,0 mm de deslize, coluna 100% ereta sem corcunda, queixo erguido, olhar pelo horizonte e
             // braços em guarda heróica equilibrada fora da saia — épico desarmado no palco e pronto para espada/escudo em jogo).
@@ -830,7 +843,7 @@ namespace PlanetDiscover.Presentation
         public static readonly string[] DistinctMaleStandingIdlePool =
         {
             IdleParadoMasculino,
-            HeroicIdleSword,
+            IdleAuthoredHeroPrinceAnu,
             UnarmedLook1,
             Soldier,
             UnarmedLook2,

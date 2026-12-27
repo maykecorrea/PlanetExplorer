@@ -1206,7 +1206,7 @@ namespace PlanetDiscover.Core.Characters
                 false, false, 2f,
                 "Idle_Authored_vanguarda", 0.98f, 0.17f, StanceBladeGuardM, "Sword_and_Shield_Pack_sword and shield idle", "van_m_imperator_tank",
                 "Idle_Authored_vanguarda", 1.01f, 0.27f, StanceBladeGuardF, "Sword_and_Shield_Pack_sword and shield idle", "van_f_valkyrie_bastion",
-                "Sword_and_Shield_Pack_sword and shield power up", "Sword_and_Shield_Pack_sword and shield block idle", StanceBladeGuardM, "Hero_HeroicIdle_Sword",
+                "Sword_and_Shield_Pack_sword and shield power up", "Sword_and_Shield_Pack_sword and shield block idle", StanceBladeGuardM, "Idle_Authored_vanguarda",
                 BuildCombo(
                     "Sword_and_Shield_Pack_sword and shield attack (2)", "Sword_and_Shield_Pack_sword and shield slash", 1.04f,
                     "Sword_and_Shield_Pack_sword and shield attack (4)", "Sword_and_Shield_Pack_sword and shield slash (3)", 1.02f,
@@ -1283,7 +1283,7 @@ namespace PlanetDiscover.Core.Characters
                 false, false, -1f,
                 "Idle_Authored_ronin_cristal", 0.96f, 0.45f, StanceKatanaIaidoM, "Sword_and_Shield_Pack_sword and shield idle (4)", "ron_m_iaido_master",
                 "Idle_Authored_ronin_cristal", 1.00f, 0.55f, StanceKatanaIaidoF, "Sword_and_Shield_Pack_sword and shield idle (4)", "ron_f_crystal_duelist",
-                "ENDBATLEESPADAXIM", StanceKatanaIaidoM, StanceKatanaIaidoM, "Hero_HeroicIdle_Sword",
+                "ENDBATLEESPADAXIM", StanceKatanaIaidoM, StanceKatanaIaidoM, "Idle_Authored_ronin_cristal",
                 BuildCombo(
                     "Sword_and_Shield_Pack_sword and shield slash (2)", "Sword_and_Shield_Pack_sword and shield slash", 1.24f,
                     "Sword_and_Shield_Pack_sword and shield slash (5)", "Sword_and_Shield_Pack_sword and shield slash (3)", 1.28f,
@@ -1393,7 +1393,7 @@ namespace PlanetDiscover.Core.Characters
                 false, true, -4f,
                 "Idle_Authored_nucleo_primordial", 0.94f, 0.85f, StancePsionicLevitateM, StanceBladeGuardM, "nuc_m_sovereign_anu",
                 "Idle_Authored_nucleo_primordial", 0.97f, 0.95f, StancePsionicLevitateF, StanceBladeGuardF, "nuc_f_empress_anu",
-                SpellCosmicSummon, StanceBladeGuardM, StancePsionicLevitateF, "Hero_HeroicIdle_Sword",
+                SpellCosmicSummon, StanceBladeGuardM, StancePsionicLevitateF, "Idle_Authored_nucleo_primordial",
                 BuildCombo(
                     "Sword_and_Shield_Pack_sword and shield slash (5)", ComboKatana3, 1.10f,
                     ComboStaff3, "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3", 1.12f,

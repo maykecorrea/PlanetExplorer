@@ -74,7 +74,7 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
-        [TestCase("hero_prince_anu", CharacterIdlePersonalityCatalog.HeroicIdleSword)]
+        [TestCase("hero_prince_anu", CharacterIdlePersonalityCatalog.IdleAuthoredHeroPrinceAnu)]
         [TestCase("hero_princess_anu", "Idle_Authored_hero_princess_anu")]
         public void ProtagonistIdle_IsPureGenderClip_WithProceduralFallback_AndGameplayIdleClip(string profileId, string expectedClip)
         {
@@ -96,7 +96,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(HeroAnimationController.LoadClipByResourceName(prof.IdleClipFallback));
         }
 
-        [TestCase("hero_prince_anu", CharacterIdlePersonalityCatalog.HeroicIdleSword)]
+        [TestCase("hero_prince_anu", CharacterIdlePersonalityCatalog.IdleAuthoredHeroPrinceAnu)]
         [TestCase("hero_princess_anu", "Idle_Authored_hero_princess_anu")]
         public void PureGenderIdle_SkipsProceduralLayer_AndKeepsPoseOfTheClip(string profileId, string expectedClip)
         {
