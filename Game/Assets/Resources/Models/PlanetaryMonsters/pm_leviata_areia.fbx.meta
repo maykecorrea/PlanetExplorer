@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: Armature_pm_leviata_areia|Spawn
+      takeName: Spawn
       internalID: -8051014348631162995
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: Armature_pm_leviata_areia|Idle
+      takeName: Idle
       internalID: -8358952797583641873
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: Armature_pm_leviata_areia|Walk
+      takeName: Walk
       internalID: -8383523766058979694
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: Armature_pm_leviata_areia|Attack
+      takeName: Attack
       internalID: -229746052221625998
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: Armature_pm_leviata_areia|Defend
+      takeName: Defend
       internalID: 321543899071120160
       firstFrame: 0
       lastFrame: 36
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: Armature_pm_leviata_areia|CastMagic
+      takeName: CastMagic
       internalID: -4243436317629757515
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: Armature_pm_leviata_areia|Skill
+      takeName: Skill
       internalID: 6747159801272449075
       firstFrame: 0
       lastFrame: 54
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: Armature_pm_leviata_areia|Death
+      takeName: Death
       internalID: -6726158531344330319
       firstFrame: 0
       lastFrame: 52

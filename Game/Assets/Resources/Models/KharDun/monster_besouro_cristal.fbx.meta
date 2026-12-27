@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: idle
-      takeName: Armature|idle
+      takeName: idle
       internalID: 100001
       firstFrame: 0
       lastFrame: 60
@@ -61,7 +61,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: walk
-      takeName: Armature|walk
+      takeName: walk
       internalID: 100002
       firstFrame: 0
       lastFrame: 24
@@ -89,7 +89,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: attack
-      takeName: Armature|attack
+      takeName: attack
       internalID: 100003
       firstFrame: 0
       lastFrame: 24
@@ -117,7 +117,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: hit
-      takeName: Armature|hit
+      takeName: hit
       internalID: 100004
       firstFrame: 0
       lastFrame: 12
@@ -145,7 +145,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: death
-      takeName: Armature|death
+      takeName: death
       internalID: 100005
       firstFrame: 0
       lastFrame: 36

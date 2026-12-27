@@ -710,7 +710,7 @@ namespace PlanetDiscover.Presentation.Cosmos
                 float lunge = Mathf.Sin(u * Mathf.PI);
                 if (fullProc)
                 {
-                    posOff.z = -lunge * 0.18f * _scaleMeters;
+                    posOff.z = lunge * 0.18f * _scaleMeters;
                     rotOff.x = lunge * 16f;
                 }
                 scaleMult = 1f + lunge * 0.06f;

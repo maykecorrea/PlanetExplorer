@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: Armature_pm_serafim_coral|Spawn
+      takeName: Spawn
       internalID: -4076628366644093835
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: Armature_pm_serafim_coral|Idle
+      takeName: Idle
       internalID: -761616153866713874
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: Armature_pm_serafim_coral|Walk
+      takeName: Walk
       internalID: 7114771688596976549
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: Armature_pm_serafim_coral|Attack
+      takeName: Attack
       internalID: -3716302069569037707
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: Armature_pm_serafim_coral|Defend
+      takeName: Defend
       internalID: 5483180516382853715
       firstFrame: 0
       lastFrame: 36
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: Armature_pm_serafim_coral|CastMagic
+      takeName: CastMagic
       internalID: -3890179069840113094
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: Armature_pm_serafim_coral|Skill
+      takeName: Skill
       internalID: -5932314416460084167
       firstFrame: 0
       lastFrame: 54
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: Armature_pm_serafim_coral|Death
+      takeName: Death
       internalID: 4435730291438866753
       firstFrame: 0
       lastFrame: 52

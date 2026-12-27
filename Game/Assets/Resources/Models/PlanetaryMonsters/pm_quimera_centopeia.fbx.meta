@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: Armature_pm_quimera_centopeia|Spawn
+      takeName: Spawn
       internalID: -3825339844442381483
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: Armature_pm_quimera_centopeia|Idle
+      takeName: Idle
       internalID: 2190025855116261553
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: Armature_pm_quimera_centopeia|Walk
+      takeName: Walk
       internalID: -5256555382402005934
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: Armature_pm_quimera_centopeia|Attack
+      takeName: Attack
       internalID: 7379428511739835629
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: Armature_pm_quimera_centopeia|Defend
+      takeName: Defend
       internalID: 4491230452044440036
       firstFrame: 0
       lastFrame: 36
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: Armature_pm_quimera_centopeia|CastMagic
+      takeName: CastMagic
       internalID: -1358002408332172192
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: Armature_pm_quimera_centopeia|Skill
+      takeName: Skill
       internalID: -5872844116125422206
       firstFrame: 0
       lastFrame: 54
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: Armature_pm_quimera_centopeia|Death
+      takeName: Death
       internalID: -3062083507848324406
       firstFrame: 0
       lastFrame: 52

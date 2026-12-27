@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: Armature_pm_agua_viva_osso|Spawn
+      takeName: Spawn
       internalID: -4133681196924239150
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: Armature_pm_agua_viva_osso|Idle
+      takeName: Idle
       internalID: 2269318582163169900
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: Armature_pm_agua_viva_osso|Walk
+      takeName: Walk
       internalID: -2474911433646100506
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: Armature_pm_agua_viva_osso|Attack
+      takeName: Attack
       internalID: -8300235222977373355
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: Armature_pm_agua_viva_osso|Defend
+      takeName: Defend
       internalID: 638751971106055923
       firstFrame: 0
       lastFrame: 36
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: Armature_pm_agua_viva_osso|CastMagic
+      takeName: CastMagic
       internalID: -6894491520135592853
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: Armature_pm_agua_viva_osso|Skill
+      takeName: Skill
       internalID: 3884833650743257116
       firstFrame: 0
       lastFrame: 54
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: Armature_pm_agua_viva_osso|Death
+      takeName: Death
       internalID: 3232724523034323245
       firstFrame: 0
       lastFrame: 52

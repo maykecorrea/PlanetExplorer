@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: pm_lesma_catedral_Rig|Spawn
+      takeName: Spawn
       internalID: -7032061260285591959
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: pm_lesma_catedral_Rig|Idle
+      takeName: Idle
       internalID: 2727975152826538877
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: pm_lesma_catedral_Rig|Walk
+      takeName: Walk
       internalID: 2692461737368709375
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: pm_lesma_catedral_Rig|Attack
+      takeName: Attack
       internalID: -4626335474379536363
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: pm_lesma_catedral_Rig|Defend
+      takeName: Defend
       internalID: 2767398667222996812
       firstFrame: 0
       lastFrame: 36
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: pm_lesma_catedral_Rig|CastMagic
+      takeName: CastMagic
       internalID: 3414775149147236921
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: pm_lesma_catedral_Rig|Skill
+      takeName: Skill
       internalID: 4338991366855190226
       firstFrame: 0
       lastFrame: 54
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: pm_lesma_catedral_Rig|Death
+      takeName: Death
       internalID: 6279043794052921642
       firstFrame: 0
       lastFrame: 52

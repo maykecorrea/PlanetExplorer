@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: Armature_pm_hidra_orquidea|Spawn
+      takeName: Spawn
       internalID: 2333395564666500900
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: Armature_pm_hidra_orquidea|Idle
+      takeName: Idle
       internalID: 8797060351759028523
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: Armature_pm_hidra_orquidea|Walk
+      takeName: Walk
       internalID: 7541883510874947730
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: Armature_pm_hidra_orquidea|Attack
+      takeName: Attack
       internalID: -6496893590427591946
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: Armature_pm_hidra_orquidea|Defend
+      takeName: Defend
       internalID: -4290213554263651483
       firstFrame: 0
       lastFrame: 36
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: Armature_pm_hidra_orquidea|CastMagic
+      takeName: CastMagic
       internalID: -5484862321660307345
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: Armature_pm_hidra_orquidea|Skill
+      takeName: Skill
       internalID: 1535548728940320439
       firstFrame: 0
       lastFrame: 54
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: Armature_pm_hidra_orquidea|Death
+      takeName: Death
       internalID: 6134550852136198142
       firstFrame: 0
       lastFrame: 52

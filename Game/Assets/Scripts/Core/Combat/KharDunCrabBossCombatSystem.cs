@@ -65,7 +65,7 @@ namespace PlanetDiscover.Core.Combat
 
     /// <summary>
     /// Cérebro determinístico de combate do BOSS ÚNICO da 1ª Fase ("Colosso Caranguejo Cósmico das Espadas"):
-    /// - Mapeia exatamente os 10 clipes do FBX (`lizard_000000_Armature` .. `lizard_000012_Armature`).
+    /// - Mapeia os movimentos oficiais do Boss aos 6 clipes limpos do FBX (`idle`, `walk`, `attack`, `skill`, `hit`, `death`).
     /// - Executa os 3 ataques (sendo o 2º com STUN garantido!), Charge, HitReact, Walk, Run, Death.
     /// - Executa o Especial do Bolão de Luz (`Swim Run`) com desaparecimento para trás + delay exato de 2,0s + retorno devastador!
     /// </summary>
@@ -169,27 +169,27 @@ namespace PlanetDiscover.Core.Combat
         }
 
         /// <summary>
-        /// Mapeia cada movimento oficial do Boss ao nome real do clipe embutido em `boss_colosso_caranguejo_cosmico.fbx`.
+        /// Mapeia cada movimento oficial do Boss aos 6 clipes limpos embutidos em `boss_colosso_caranguejo_cosmico.fbx`.
         /// </summary>
         public static string GetAnimationClipName(CrabBossMoveKind move)
         {
             switch (move)
             {
-                case CrabBossMoveKind.Idle:                     return "lizard_000001_Armature"; // 95f idle/breathing
-                case CrabBossMoveKind.Walk:                     return "lizard_000002_Armature"; // 12f walk cycle
-                case CrabBossMoveKind.Run:                      return "lizard_000000_Armature"; // 8f fast run
-                case CrabBossMoveKind.Attack1_ClawSmash:        return "lizard_000003_Armature"; // 40f ataque 1
-                case CrabBossMoveKind.Attack2_PincerStun:       return "lizard_000006_Armature"; // 72f ataque 2 (COM STUN!)
-                case CrabBossMoveKind.Attack3_SwordCleave:      return "lizard_000007_Armature"; // 48f ataque 3
-                case CrabBossMoveKind.Charge:                   return "lizard_000012_Armature"; // 48f investida Charge
-                case CrabBossMoveKind.HitReact:                 return "lizard_000009_Armature"; // 40f tomando hit
-                case CrabBossMoveKind.Special_SwimRun_LightOrb: return "lizard_000010_Armature"; // 72f Swim Run (maxLoc=9.465!)
-                case CrabBossMoveKind.Death:                    return "lizard_000004_Armature"; // 96f morrendo (maxRot=2.0)
-                case CrabBossMoveKind.SeismicRootSlam:          return "lizard_000006_Armature"; // 72f ergue e crava as duas pinças
-                case CrabBossMoveKind.Staggered:                return "lizard_000009_Armature"; // HitReact segurado (+ tombo procedural)
-                case CrabBossMoveKind.PhaseShift:               return "lizard_000006_Armature"; // urro de fase (pinças erguidas)
-                case CrabBossMoveKind.CoreExposed:              return "lizard_000009_Armature"; // recua ofegante, núcleo aberto
-                default:                                        return "lizard_000001_Armature";
+                case CrabBossMoveKind.Idle:                     return "idle";
+                case CrabBossMoveKind.Walk:                     return "walk";
+                case CrabBossMoveKind.Run:                      return "walk";
+                case CrabBossMoveKind.Attack1_ClawSmash:        return "attack";
+                case CrabBossMoveKind.Attack2_PincerStun:       return "skill";
+                case CrabBossMoveKind.Attack3_SwordCleave:      return "attack";
+                case CrabBossMoveKind.Charge:                   return "skill";
+                case CrabBossMoveKind.HitReact:                 return "hit";
+                case CrabBossMoveKind.Special_SwimRun_LightOrb: return "skill";
+                case CrabBossMoveKind.Death:                    return "death";
+                case CrabBossMoveKind.SeismicRootSlam:          return "skill";
+                case CrabBossMoveKind.Staggered:                return "hit";
+                case CrabBossMoveKind.PhaseShift:               return "skill";
+                case CrabBossMoveKind.CoreExposed:              return "hit";
+                default:                                        return "idle";
             }
         }
 

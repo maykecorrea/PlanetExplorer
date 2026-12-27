@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: sm_celestial_bird_Rig|Spawn
+      takeName: Spawn
       internalID: -7495846619412161947
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: sm_celestial_bird_Rig|Idle
+      takeName: Idle
       internalID: 3966617566281779307
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Move
-      takeName: sm_celestial_bird_Rig|Move
+      takeName: Move
       internalID: 7651360343304270801
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: sm_celestial_bird_Rig|Attack
+      takeName: Attack
       internalID: -4175866695128805151
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: sm_celestial_bird_Rig|Skill
+      takeName: Skill
       internalID: -8247702408224449559
       firstFrame: 0
       lastFrame: 54
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: sm_celestial_bird_Rig|Death
+      takeName: Death
       internalID: 3599031556399368156
       firstFrame: 0
       lastFrame: 52

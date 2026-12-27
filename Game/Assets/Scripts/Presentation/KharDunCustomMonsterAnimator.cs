@@ -86,12 +86,13 @@ namespace PlanetDiscover.Presentation
             wrapper.transform.SetParent(visual.parent, false);
             wrapper.transform.SetPositionAndRotation(visual.position, Quaternion.Euler(0f, visual.eulerAngles.y, 0f));
             visual.SetParent(wrapper.transform, true);
+            visual.localRotation = Quaternion.identity;
 
             var anim = wrapper.AddComponent<KharDunCustomMonsterAnimator>();
             anim.Body = visual;
             anim.Profile = profile;
             anim._baseLocalPos = visual.localPosition;
-            anim._baseLocalRot = visual.localRotation;
+            anim._baseLocalRot = Quaternion.identity;
             anim._baseLocalScale = visual.localScale;
             anim._lastPos = wrapper.transform.position;
             anim._phase = Mathf.Abs(Unity67IdCompat.LegacyInstanceId(visual) % 101) * 0.217f;
@@ -445,7 +446,7 @@ namespace PlanetDiscover.Presentation
                 _graph.Evaluate(0f);
             }
 
-            // 2) Camada expressiva de corpo inteiro e ossos (sempre viva, mesmo em modelos de poucos ossos!)
+            // 2) Camada expressiva de corpo inteiro e ossos (somente quando não há clipe FBX ativo para o estado dominante)
             if (_deathT >= 0f)
             {
                 ApplyProceduralDeathVisual();
@@ -453,14 +454,36 @@ namespace PlanetDiscover.Presentation
             }
 
             float tNow = _clock + _phase;
+            float hitShake = _hitT >= 0f ? Mathf.Sin(_hitT * 42f) * (1f - _hitT / Mathf.Max(0.15f, _clipDurations[(int)CustomMonsterClip.Hit])) : 0f;
+
+            bool hasActiveClip;
+            if (_skillActive)
+                hasActiveClip = _hasClip[(int)(_skillIsSecond ? CustomMonsterClip.Skill2 : CustomMonsterClip.Skill)];
+            else if (_attackT >= 0f)
+                hasActiveClip = _hasClip[(int)CustomMonsterClip.Attack];
+            else if (_hitT >= 0f)
+                hasActiveClip = _hasClip[(int)CustomMonsterClip.Hit];
+            else if (_speed > 0.15f)
+                hasActiveClip = _hasClip[(int)CustomMonsterClip.Walk];
+            else
+                hasActiveClip = _hasClip[(int)CustomMonsterClip.Idle];
+
+            if (!KharDunCustomMonsterClipRules.ShouldApplyProceduralOverlay(UsingClips, hasActiveClip))
+            {
+                float safeOffY = KharDunCustomMonsterClipRules.EvaluateClipSafeBodyOffsetY(AnatomyArchetype, _speed, tNow, CombatAlert);
+                float rollHit = _hitT >= 0f ? hitShake * 3.0f : 0f;
+                Body.localPosition = _baseLocalPos + new Vector3(0f, safeOffY, 0f);
+                Body.localRotation = Quaternion.Euler(0f, 0f, rollHit) * _baseLocalRot;
+                Body.localScale = _baseLocalScale;
+                return;
+            }
+
             MonsterMotionPose basePose = KharDunCustomMonsterClipRules.EvaluateIdleAndWalkMotion(AnatomyArchetype, _speed, tNow, CombatAlert);
             MonsterMotionPose actPose = default;
             if (_skillActive)
                 actPose = KharDunCustomMonsterClipRules.EvaluateSkillMotion(_activeSkillKind, tele01, rel01);
             else if (_attackT >= 0f)
                 actPose = KharDunCustomMonsterClipRules.EvaluateAttackMotion(AnatomyArchetype, _attackT / _attackDur);
-
-            float hitShake = _hitT >= 0f ? Mathf.Sin(_hitT * 42f) * (1f - _hitT / Mathf.Max(0.15f, _clipDurations[(int)CustomMonsterClip.Hit])) : 0f;
 
             float offY = basePose.OffsetY + actPose.OffsetY;
             float offZ = actPose.OffsetZ - Mathf.Abs(hitShake) * 0.14f;
@@ -482,6 +505,14 @@ namespace PlanetDiscover.Presentation
 
         private void ApplyProceduralDeathVisual()
         {
+            if (UsingClips && _hasClip[(int)CustomMonsterClip.Death])
+            {
+                Body.localPosition = _baseLocalPos;
+                Body.localRotation = _baseLocalRot;
+                Body.localScale = _baseLocalScale;
+                return;
+            }
+
             float dDur = DeathDurationSeconds;
             float k = Mathf.Clamp01(_deathT / Mathf.Max(0.35f, dDur));
             float ease = k * k * (3f - 2f * k);

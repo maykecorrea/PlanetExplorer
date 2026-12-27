@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: sm_sakura_dragon_Rig|Spawn
+      takeName: Spawn
       internalID: 8177222069049941667
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: sm_sakura_dragon_Rig|Idle
+      takeName: Idle
       internalID: -2909009580885335543
       firstFrame: 0
       lastFrame: 60
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Move
-      takeName: sm_sakura_dragon_Rig|Move
+      takeName: Move
       internalID: -6007342880217839978
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: sm_sakura_dragon_Rig|Attack
+      takeName: Attack
       internalID: -9132163356351083195
       firstFrame: 0
       lastFrame: 42
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: sm_sakura_dragon_Rig|Skill
+      takeName: Skill
       internalID: 2132342683943292350
       firstFrame: 0
       lastFrame: 90
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: sm_sakura_dragon_Rig|Death
+      takeName: Death
       internalID: -997396684105306494
       firstFrame: 0
       lastFrame: 60

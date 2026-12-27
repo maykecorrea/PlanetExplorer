@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: sm_draco_obsidianus_Rig|Spawn
+      takeName: Spawn
       internalID: 6570554939709585726
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: sm_draco_obsidianus_Rig|Idle
+      takeName: Idle
       internalID: 6963797615554618674
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Move
-      takeName: sm_draco_obsidianus_Rig|Move
+      takeName: Move
       internalID: -3739645820153175850
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: sm_draco_obsidianus_Rig|Attack
+      takeName: Attack
       internalID: 1734721839827767964
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: sm_draco_obsidianus_Rig|Skill
+      takeName: Skill
       internalID: 2807328954115586050
       firstFrame: 0
       lastFrame: 54
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: sm_draco_obsidianus_Rig|Death
+      takeName: Death
       internalID: 6105481795593136290
       firstFrame: 0
       lastFrame: 52

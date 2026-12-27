@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: pm_escaravelho_colmeia_Rig|Spawn
+      takeName: Spawn
       internalID: -4153104179174290272
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: pm_escaravelho_colmeia_Rig|Idle
+      takeName: Idle
       internalID: 3934026523460575471
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: pm_escaravelho_colmeia_Rig|Walk
+      takeName: Walk
       internalID: -162101615396381382
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: pm_escaravelho_colmeia_Rig|Attack
+      takeName: Attack
       internalID: -157868991624067301
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: pm_escaravelho_colmeia_Rig|Defend
+      takeName: Defend
       internalID: -2410132891928167015
       firstFrame: 0
       lastFrame: 36
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: pm_escaravelho_colmeia_Rig|CastMagic
+      takeName: CastMagic
       internalID: -1796408279005394052
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: pm_escaravelho_colmeia_Rig|Skill
+      takeName: Skill
       internalID: -4209213407131983909
       firstFrame: 0
       lastFrame: 54
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: pm_escaravelho_colmeia_Rig|Death
+      takeName: Death
       internalID: -336585745170876260
       firstFrame: 0
       lastFrame: 52

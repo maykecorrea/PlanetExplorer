@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: sm_cosmic_dragon_Rig|Spawn
+      takeName: Spawn
       internalID: 8748204613584865042
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: sm_cosmic_dragon_Rig|Idle
+      takeName: Idle
       internalID: -2129854850323285976
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Move
-      takeName: sm_cosmic_dragon_Rig|Move
+      takeName: Move
       internalID: -9561095349371510
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: sm_cosmic_dragon_Rig|Attack
+      takeName: Attack
       internalID: 2108426442909305830
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: sm_cosmic_dragon_Rig|Skill
+      takeName: Skill
       internalID: -4882707846630006251
       firstFrame: 0
       lastFrame: 54
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: sm_cosmic_dragon_Rig|Death
+      takeName: Death
       internalID: -1393912667422491920
       firstFrame: 0
       lastFrame: 52

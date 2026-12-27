@@ -105,6 +105,28 @@ namespace PlanetDiscover.Core.Monsters
         public static bool IsLooping(CustomMonsterClip clip) =>
             clip == CustomMonsterClip.Idle || clip == CustomMonsterClip.Walk;
 
+        public static bool ShouldApplyProceduralOverlay(bool usingClips, bool hasActiveClip)
+            => !usingClips || !hasActiveClip;
+
+        public static float EvaluateClipSafeBodyOffsetY(string anatomyArchetype, float speed, float time, bool alert)
+        {
+            string arch = (anatomyArchetype ?? string.Empty).ToLowerInvariant();
+            switch (arch)
+            {
+                case "eye":
+                case "hover_bot":
+                    return Clamp(0.18f + (float)Math.Sin(time * 2.2f) * 0.10f, 0.06f, 0.30f);
+                case "wasp":
+                    return Clamp(0.14f + (float)Math.Sin(time * 12f) * 0.06f, 0.06f, 0.24f);
+                case "wyvern":
+                    return Clamp(0.20f + (float)Math.Sin(time * 3.2f) * 0.08f, 0.08f, 0.30f);
+                case "bird":
+                    return Clamp(0.08f + (float)Math.Sin(time * 4.5f) * 0.06f, 0.02f, 0.16f);
+                default:
+                    return 0f;
+            }
+        }
+
         public static bool TryParseClipName(string name, out CustomMonsterClip clip)
         {
             clip = CustomMonsterClip.Idle;
@@ -135,7 +157,8 @@ namespace PlanetDiscover.Core.Monsters
 
             if (string.Equals(n, "run", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(n, "fly", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(n, "wal", StringComparison.OrdinalIgnoreCase))
+                || string.Equals(n, "wal", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(n, "move", StringComparison.OrdinalIgnoreCase))
             {
                 clip = CustomMonsterClip.Walk;
                 return true;
@@ -153,9 +176,16 @@ namespace PlanetDiscover.Core.Monsters
                 return true;
             }
 
-            if (string.Equals(n, "skill_2", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(n, "skill_2", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(n, "castmagic", StringComparison.OrdinalIgnoreCase))
             {
                 clip = CustomMonsterClip.Skill2;
+                return true;
+            }
+
+            if (string.Equals(n, "defend", StringComparison.OrdinalIgnoreCase))
+            {
+                clip = CustomMonsterClip.Hit;
                 return true;
             }
 
@@ -620,6 +650,8 @@ namespace PlanetDiscover.Core.Monsters
             float r = x - (float)Math.Floor(x);
             return r < 0f ? r + 1f : r;
         }
+
+        private static float Clamp(float v, float min, float max) => v < min ? min : (v > max ? max : v);
 
         private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
     }

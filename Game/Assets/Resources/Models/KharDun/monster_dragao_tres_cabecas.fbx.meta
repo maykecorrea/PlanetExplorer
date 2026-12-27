@@ -31,7 +31,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: monster_dragao_tres_cabecas_Armature|Spawn
+      takeName: Spawn
       internalID: 8535272425546909303
       firstFrame: 0
       lastFrame: 45
@@ -60,7 +60,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: monster_dragao_tres_cabecas_Armature|Idle
+      takeName: Idle
       internalID: -4560612140526164045
       firstFrame: 0
       lastFrame: 90
@@ -89,7 +89,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: monster_dragao_tres_cabecas_Armature|Walk
+      takeName: Walk
       internalID: -7671419976210261705
       firstFrame: 0
       lastFrame: 48
@@ -118,7 +118,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: monster_dragao_tres_cabecas_Armature|Attack
+      takeName: Attack
       internalID: 7102318235193722990
       firstFrame: 0
       lastFrame: 32
@@ -147,7 +147,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: monster_dragao_tres_cabecas_Armature|Defend
+      takeName: Defend
       internalID: -5424239263612783122
       firstFrame: 0
       lastFrame: 36
@@ -176,7 +176,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: monster_dragao_tres_cabecas_Armature|CastMagic
+      takeName: CastMagic
       internalID: 3657912100959256159
       firstFrame: 0
       lastFrame: 48
@@ -205,7 +205,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: monster_dragao_tres_cabecas_Armature|Skill
+      takeName: Skill
       internalID: 3777702802250765500
       firstFrame: 0
       lastFrame: 54
@@ -234,7 +234,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: monster_dragao_tres_cabecas_Armature|Death
+      takeName: Death
       internalID: 7514724270451286587
       firstFrame: 0
       lastFrame: 52

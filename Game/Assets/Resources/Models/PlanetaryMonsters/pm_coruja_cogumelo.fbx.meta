@@ -33,7 +33,7 @@ ModelImporter:
     clipAnimations:
     - serializedVersion: 16
       name: Spawn
-      takeName: Armature_pm_coruja_cogumelo|Spawn
+      takeName: Spawn
       internalID: 2323473375098837698
       firstFrame: 0
       lastFrame: 45
@@ -62,7 +62,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Idle
-      takeName: Armature_pm_coruja_cogumelo|Idle
+      takeName: Idle
       internalID: -4611248166577810762
       firstFrame: 0
       lastFrame: 90
@@ -91,7 +91,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Walk
-      takeName: Armature_pm_coruja_cogumelo|Walk
+      takeName: Walk
       internalID: -290340352677546438
       firstFrame: 0
       lastFrame: 48
@@ -120,7 +120,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Attack
-      takeName: Armature_pm_coruja_cogumelo|Attack
+      takeName: Attack
       internalID: 5716575610332352923
       firstFrame: 0
       lastFrame: 32
@@ -149,7 +149,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Defend
-      takeName: Armature_pm_coruja_cogumelo|Defend
+      takeName: Defend
       internalID: 3091986512342651808
       firstFrame: 0
       lastFrame: 36
@@ -178,7 +178,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: CastMagic
-      takeName: Armature_pm_coruja_cogumelo|CastMagic
+      takeName: CastMagic
       internalID: -1573910320341813738
       firstFrame: 0
       lastFrame: 48
@@ -207,7 +207,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Skill
-      takeName: Armature_pm_coruja_cogumelo|Skill
+      takeName: Skill
       internalID: 8042556658546520088
       firstFrame: 0
       lastFrame: 54
@@ -236,7 +236,7 @@ ModelImporter:
       additiveReferencePoseFrame: 0
     - serializedVersion: 16
       name: Death
-      takeName: Armature_pm_coruja_cogumelo|Death
+      takeName: Death
       internalID: -2456350126813361786
       firstFrame: 0
       lastFrame: 52
