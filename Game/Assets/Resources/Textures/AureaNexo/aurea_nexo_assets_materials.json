@@ -1,6 +1,6 @@
 {
-  "assetCount": 74,
-  "materialCount": 308,
+  "assetCount": 86,
+  "materialCount": 320,
   "items": [
     {
       "materialName": "MAT_arch_bridge_ornate_00",
@@ -6777,6 +6777,270 @@
       ],
       "emissionStrength": 2.1,
       "assetName": "npc_guild_contractor"
+    },
+    {
+      "materialName": "MAT_npc_aurea_arauto_valerius_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_aurea_arauto_valerius_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_aurea_arauto_valerius_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.245,
+      "smoothness": 0.279,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aurea_arauto_valerius"
+    },
+    {
+      "materialName": "MAT_npc_aurea_arquivista_selene_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_aurea_arquivista_selene_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_aurea_arquivista_selene_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.184,
+      "smoothness": 0.241,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aurea_arquivista_selene"
+    },
+    {
+      "materialName": "MAT_npc_aurea_erudito_observatorio_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_aurea_erudito_observatorio_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_aurea_erudito_observatorio_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.035,
+      "smoothness": 0.167,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aurea_erudito_observatorio"
+    },
+    {
+      "materialName": "MAT_npc_aurea_mercador_emporio_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_aurea_mercador_emporio_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_aurea_mercador_emporio_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.164,
+      "smoothness": 0.265,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aurea_mercador_emporio"
+    },
+    {
+      "materialName": "MAT_npc_aurea_corretor_valen_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_aurea_corretor_valen_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_aurea_corretor_valen_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.069,
+      "smoothness": 0.338,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aurea_corretor_valen"
+    },
+    {
+      "materialName": "MAT_npc_aurea_alquimista_lyria_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_aurea_alquimista_lyria_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_aurea_alquimista_lyria_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.003,
+      "smoothness": 0.288,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aurea_alquimista_lyria"
+    },
+    {
+      "materialName": "MAT_npc_aurea_magister_orion_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_aurea_magister_orion_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_aurea_magister_orion_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.117,
+      "smoothness": 0.295,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aurea_magister_orion"
+    },
+    {
+      "materialName": "MAT_npc_aurea_mestre_cuca_thalor_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_aurea_mestre_cuca_thalor_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_aurea_mestre_cuca_thalor_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.004,
+      "smoothness": 0.2,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aurea_mestre_cuca_thalor"
+    },
+    {
+      "materialName": "MAT_npc_aurea_almirante_kora_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_aurea_almirante_kora_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_aurea_almirante_kora_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.056,
+      "smoothness": 0.2,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aurea_almirante_kora"
+    },
+    {
+      "materialName": "MAT_npc_aurea_chanceler_aurelius_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_aurea_chanceler_aurelius_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_aurea_chanceler_aurelius_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.125,
+      "smoothness": 0.267,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aurea_chanceler_aurelius"
+    },
+    {
+      "materialName": "MAT_npc_aurea_magistrada_lyra_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_aurea_magistrada_lyra_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_aurea_magistrada_lyra_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.101,
+      "smoothness": 0.2,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aurea_magistrada_lyra"
+    },
+    {
+      "materialName": "MAT_npc_aurea_artifice_solon_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_aurea_artifice_solon_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_aurea_artifice_solon_normal",
+      "emissive": "Textures/AureaNexo/Assets/npc_aurea_artifice_solon_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.44,
+      "smoothness": 0.2,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "npc_aurea_artifice_solon"
     }
   ]
 }
