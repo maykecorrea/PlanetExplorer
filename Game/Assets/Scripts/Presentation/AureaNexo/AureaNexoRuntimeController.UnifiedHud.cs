@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
@@ -58,8 +59,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
         public WalkGridNavGraph Nav => _nav;
 
         public string ZoneTitle => _ctrl != null
-            ? $"CONFEDERADO · {AureaNexoWorldData.GetDistrictDisplayName(_ctrl.CurrentDistrict).ToUpperInvariant()}"
-            : "PLANETA CONFEDERADO GALÁCTICO";
+            ? AureaNexoLocalizationCatalog.GetDistrictName(_ctrl.CurrentDistrict, _ctrl.CityLanguage).ToUpperInvariant()
+            : AureaNexoLocalizationCatalog.GetDistrictName(AureaNexoDistrict.AtrioDoSoberano, GameSettingsManager.CurrentLanguage).ToUpperInvariant();
 
         public bool IsCave => false;
         public Transform Hero => _ctrl != null ? _ctrl.HeroTransform : null;
@@ -94,19 +95,19 @@ namespace PlanetDiscover.Presentation.AureaNexo
             Font font = PartyUiKit.BodyFont ?? _hudFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             _hudFont = font;
 
-            // 1. HUD Unificado AAA (Cartão do Herói ANU topo-esquerdo, Vitais HP/MP/EXP + Skills no rodapé + Atalhos)
+            // 1. HUD Unificado AAA em Modo Tregua (sem dock agressivo de combate nem auto-ataque; mantem vitais HP/MP/EXP + pocoes/bolsa)
             _unifiedCompactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
                               ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
-            _unifiedCompactHud.Initialize(_hudCanvas.transform, _session, font, showSkillSlots: true);
+            _unifiedCompactHud.Initialize(_hudCanvas.transform, _session, font, showSkillSlots: false);
 
-            // 2. Minimapa Holográfico da Cidade Estelar de 8 Pontas ([N] alternar canto/mapa completo/oculto + Teletransporte Nave-Mãe)
+            // 2. Minimapa Holografico da Cidade Estelar de 8 Pontas ([N] alternar canto/mapa completo/oculto + Teletransporte Nave-Mae)
             _minimapSource = new AureaNexoMinimapSceneSource(this);
             _minimap = KharDunHudMinimap.Build(_hudCanvas.transform, font, _minimapSource);
             _minimap?.SetTeleportToShipHandler(
                 ReturnToMotherShip,
                 () => true);
 
-            // 3. Rastreador Cósmico AAA "Crônicas de ANU" sob o minimapa + Dock Lateral de Poções/Itens + Botão de Câmera Auto/Livre
+            // 3. Rastreador Cosmico AAA "Cronicas de ANU" sob o minimapa + Dock Lateral de Pocoes/Itens + Botao de Camera Auto/Livre
             _questTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
                 _hudCanvas.transform,
                 _session,
@@ -123,15 +124,16 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 msg => ShowToast(msg, 3.2f));
 
             LootFeedOverlay.Ensure();
-            LowHpBloodOverlay.Ensure().BindSession(_session);
 
-            // 4. Modais Globais ([I] Inventário, [C] Equipamento, [K] Skills, [B] Bestiário, [J] Missões, [ESC] Config, [F5] Salvar)
+            // 4. Modais Globais ([I] Inventario, [C] Equipamento, [K] Skills, [B] Bestiario, [J] Missoes, [ESC] Config, [F5] Salvar)
             _gameplayUi = EnsureGameplayUi();
+            SuppressLowHpBloodOverlayForTruceMode();
+
             var shortcutsMenu = _hudCanvas.GetComponentInChildren<HudShortcutsMenu>(true)
                              ?? FindFirstObjectByType<HudShortcutsMenu>();
             shortcutsMenu?.SetHostFactory(BuildAureaNexoShortcutHost);
 
-            // 5. Chat Online Global + Rádio Cósmica + Drops no Chão (Zona Pública Compartilhada de Áurea-Nexo!)
+            // 5. Chat Online Global + Radio Cosmica + Drops no Chao (Zona Publica Compartilhada de Aurea-Nexo!)
             if (Application.isPlaying)
             {
                 GlobalOnlineChatOverlay.EnsureActive(_session);
@@ -156,13 +158,34 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 }
             }
 
-            // 6. Sincroniza visual 3D do herói sempre que equipamento ou líder mudar na Ficha [I]/[C]
+            // 6. Sincroniza visual 3D do heroi sempre que equipamento ou lider mudar na Ficha [I]/[C]
             if (_session != null)
             {
                 _session.OnStateChanged -= HandleSessionStateChangedInCity;
                 _session.OnStateChanged += HandleSessionStateChangedInCity;
                 var leader = _session.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
                 _lastHeroLeaderId = leader != null ? (leader.UnitId ?? leader.Name ?? "") : "";
+            }
+        }
+
+        private void SuppressLowHpBloodOverlayForTruceMode()
+        {
+            var blood = LowHpBloodOverlay.Instance;
+            if (blood == null) return;
+            if (blood.OverlayCanvas != null && blood.OverlayCanvas.enabled)
+                blood.OverlayCanvas.enabled = false;
+            if (blood.gameObject.activeSelf)
+                blood.gameObject.SetActive(false);
+        }
+
+        private void EnforceHeroTruceHolster()
+        {
+            if (_heroActor == null) return;
+            var wepCtrl = _heroActor.GetComponent<CharacterWeaponAttachmentController>();
+            if (wepCtrl != null)
+            {
+                wepCtrl.AllowAutoHolster = false;
+                wepCtrl.SetWeaponsHolstered(true);
             }
         }
 
@@ -176,6 +199,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         {
             if (_gameplayUi == null)
                 _gameplayUi = GameplayUiRuntime.Ensure(gameObject, _session);
+            SuppressLowHpBloodOverlayForTruceMode();
             return _gameplayUi;
         }
 
@@ -186,7 +210,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private string CurrentCityObjectiveText()
         {
-            return $"Planeta Confederado Galáctico · Áurea-Nexo ({AureaNexoWorldData.GetDistrictDisplayName(CurrentDistrict)}): visite os 9 distritos, negocie na Bolsa ou decole nas Docas Imperiais.";
+            GameLanguage lang = CityLanguage;
+            string district = AureaNexoLocalizationCatalog.GetDistrictName(CurrentDistrict, lang);
+            string sub = AureaNexoLocalizationCatalog.GetDistrictSubtitle(CurrentDistrict, lang);
+            return $"{district} - {sub}";
         }
 
         private GameplayShortcutHost BuildAureaNexoShortcutHost()
@@ -245,6 +272,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void HandleSessionStateChangedInCity()
         {
             SyncContractsFromSession();
+            SuppressLowHpBloodOverlayForTruceMode();
             if (_session == null || _heroActor == null) return;
             var leader = _session.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
             if (leader == null) return;
@@ -262,7 +290,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     session: _session,
                     parent: null,
                     combatStance: false,
-                    equipWeapon: true);
+                    equipWeapon: false);
                 if (replaced != null && replaced.Transform != null)
                 {
                     _heroRig = replaced;
@@ -270,6 +298,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     _heroActor.name = "Hero_AureaNexo";
                     _heroActor.position = new Vector3(prevPos.x, _floorY + _heroRig.FootOffsetY, prevPos.z);
                     _heroActor.rotation = Quaternion.Euler(0f, prevYaw, 0f);
+                    EnforceHeroTruceHolster();
                     var dropCtrl = WorldGroundDroppedItemsController.FindForScene(gameObject.scene);
                     dropCtrl?.RegisterHeroAnchor(
                         _heroActor,
@@ -278,14 +307,19 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
 
             if (_heroActor != null)
+            {
                 HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, leader, _session.Avatar);
+                EnforceHeroTruceHolster();
+            }
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);
+            RefreshServiceModalIfOpen();
         }
 
         internal void CollectMinimapMarkers(List<KharDunHudMinimap.Marker> into)
         {
             if (into == null) return;
+            GameLanguage lang = CityLanguage;
             for (int i = 0; i < _stations.Count; i++)
             {
                 var st = _stations[i];
@@ -298,7 +332,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                             Kind = KharDunHudMinimap.MarkerKind.Checkpoint,
                             WorldX = st.WorldPos.x,
                             WorldZ = st.WorldPos.z,
-                            Label = "COFRE",
+                            Label = AureaNexoHubRules.GetShortStationTag(st.Spec.StationKind, lang),
                             AlwaysVisible = true
                         });
                         break;
@@ -309,13 +343,14 @@ namespace PlanetDiscover.Presentation.AureaNexo
                             Kind = KharDunHudMinimap.MarkerKind.Exit,
                             WorldX = st.WorldPos.x,
                             WorldZ = st.WorldPos.z,
-                            Label = st.Spec.StationKind == AureaNexoStationKind.ImperialDocksLaunchSpace ? "DOCAS" : "NAVE",
+                            Label = AureaNexoHubRules.GetShortStationTag(st.Spec.StationKind, lang),
                             AlwaysVisible = true
                         });
                         break;
                     case AureaNexoStationKind.AstrolabeFastTravel:
                     case AureaNexoStationKind.ImperialForgeWorkshop:
                     case AureaNexoStationKind.GrandEmporiumShop:
+                    case AureaNexoStationKind.PrismaticExchangeMarket:
                     case AureaNexoStationKind.QuantumBankExchange:
                     case AureaNexoStationKind.CosmicApothecary:
                     case AureaNexoStationKind.ImperialTavernKitchen:
@@ -327,7 +362,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                             Kind = KharDunHudMinimap.MarkerKind.Base,
                             WorldX = st.WorldPos.x,
                             WorldZ = st.WorldPos.z,
-                            Label = ShortStationTag(st.Spec.StationKind),
+                            Label = ShortStationTag(st.Spec.StationKind, lang),
                             AlwaysVisible = false
                         });
                         break;
@@ -335,21 +370,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
         }
 
-        private static string ShortStationTag(AureaNexoStationKind kind)
+        private static string ShortStationTag(AureaNexoStationKind kind, GameLanguage lang)
         {
-            switch (kind)
-            {
-                case AureaNexoStationKind.AstrolabeFastTravel: return "ÁTRIO";
-                case AureaNexoStationKind.ImperialForgeWorkshop: return "FORJA";
-                case AureaNexoStationKind.GrandEmporiumShop: return "EMPÓRIO";
-                case AureaNexoStationKind.QuantumBankExchange: return "BANCO";
-                case AureaNexoStationKind.CosmicApothecary: return "BOTICA";
-                case AureaNexoStationKind.ImperialTavernKitchen: return "TAVERNA";
-                case AureaNexoStationKind.ClanCitadelHall: return "CLÃS";
-                case AureaNexoStationKind.ContractsBoard: return "CONTRATOS";
-                case AureaNexoStationKind.AstralLyceumCodex: return "LICEU";
-                default: return "";
-            }
+            return AureaNexoHubRules.GetShortStationTag(kind, lang);
         }
     }
 }

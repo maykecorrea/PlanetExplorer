@@ -79,7 +79,22 @@ namespace PlanetDiscover.Tests.EditMode
                 string firstId = ctrlA.ActiveContracts[0].ContractId;
                 int expectedReward = ctrlA.ActiveContracts[0].RewardSob;
 
+                // Anti-exploit: nao pode concluir sem aceitar nem sem os requisitos reais (3x ore_crystal)
+                Assert.IsFalse(ctrlA.CompleteContract(firstId, out _), "Contrato nao aceito nao pode ser entregue.");
+                Assert.AreEqual(initialGold, sessionA.Inventory.Gold);
+
+                Assert.IsTrue(ctrlA.AcceptContract(firstId));
+                var missingEval = ctrlA.EvaluateContract(firstId);
+                Assert.IsFalse(missingEval.CanComplete);
+                Assert.AreEqual(AureaNexoContractValidationStatus.MissingItems, missingEval.Status);
+                Assert.IsFalse(ctrlA.CompleteContract(firstId, out _), "Contrato sem itens exigidos nao pode pagar recompensa.");
+                Assert.AreEqual(initialGold, sessionA.Inventory.Gold);
+
+                // Fornece os 3 Cristais Aether exigidos e valida deducao + pagamento unico
+                Assert.IsTrue(sessionA.Inventory.AddItem("ore_crystal", 3));
+                Assert.IsTrue(ctrlA.EvaluateContract(firstId).CanComplete);
                 Assert.IsTrue(ctrlA.CompleteContract(firstId, out _));
+                Assert.AreEqual(0, sessionA.Inventory.GetCount("ore_crystal"), "Entrega do contrato deve consumir os itens exigidos.");
                 Assert.IsTrue(sessionA.IsAureaNexoContractCompleted(firstId));
                 Assert.AreEqual(initialGold + expectedReward, sessionA.Inventory.Gold);
 
@@ -106,10 +121,27 @@ namespace PlanetDiscover.Tests.EditMode
                 ctrlClean.InitializeHub(freshSession);
                 Assert.IsFalse(ctrlClean.ActiveContracts[0].Completed, "Nova sessão/slot não pode herdar contratos concluídos de outro save.");
 
-                // Renovação do mural limpa tanto a GameSession quanto os contratos locais
-                ctrlB.RenewContractsBoard();
+                // Renovação do mural limpa tanto a GameSession quanto os contratos locais e aplica cooldown + teto diário
+                long t0 = new DateTimeOffset(2026, 12, 27, 12, 0, 0, TimeSpan.Zero).ToUnixTimeSeconds();
+                Assert.IsTrue(ctrlB.TryRenewContractsBoard(t0, out long rem1, out bool cap1));
+                Assert.AreEqual(AureaNexoHubRules.ContractBoardRefreshCooldownSeconds, rem1);
+                Assert.IsFalse(cap1);
                 Assert.IsFalse(restoredSession.IsAureaNexoContractCompleted(firstId));
                 Assert.IsFalse(ctrlB.ActiveContracts[0].Completed);
+
+                // Segunda tentativa imediata bloqueada pelo cooldown (impede farm infinito de SOB/XP)
+                Assert.IsFalse(ctrlB.TryRenewContractsBoard(t0 + 60, out long remBlocked, out bool capBlocked));
+                Assert.AreEqual(AureaNexoHubRules.ContractBoardRefreshCooldownSeconds - 60, remBlocked);
+                Assert.IsFalse(capBlocked);
+
+                // 2a e 3a renovacoes apos cooldown passam; 4a no mesmo dia UTC bate no limite diario
+                Assert.IsTrue(ctrlB.TryRenewContractsBoard(t0 + 1800, out _, out bool cap2));
+                Assert.IsFalse(cap2);
+                Assert.IsTrue(ctrlB.TryRenewContractsBoard(t0 + 3600, out _, out bool cap3));
+                Assert.IsTrue(cap3);
+                Assert.IsFalse(ctrlB.TryRenewContractsBoard(t0 + 7200, out long remCap, out bool cap4));
+                Assert.IsTrue(cap4);
+                Assert.Greater(remCap, 0);
             }
             finally
             {

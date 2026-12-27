@@ -475,23 +475,15 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void OpenImperialDocksCommandModal()
         {
             GameLanguage lang = ResolveCityLanguage();
-            string title = LocalizationCatalog.T(
-                "DOCAS IMPERIAIS · COMANDO DE DECOLAGEM (ALMIRANTE KORA)",
-                "IMPERIAL DOCKS · LAUNCH COMMAND (ADMIRAL KORA)",
-                lang);
-            string body = LocalizationCatalog.T(
-                "Anéis gravitacionais de Áurea-Nexo sincronizados e corredores orbitais livres.\n\n" +
-                "Escolha a operação desejada para a sua nave:",
-                "Áurea-Nexo gravitational rings are synchronized and orbital corridors are clear.\n\n" +
-                "Select the desired operation for your vessel:",
-                lang);
-            var buttons = new List<(string, Action)>
+            string title = AureaNexoLocalizationCatalog.GetDistrictName(AureaNexoDistrict.DocasImperiaisBolsa, lang).ToUpperInvariant();
+            string body = AureaNexoLocalizationCatalog.GetDistrictSubtitle(AureaNexoDistrict.DocasImperiaisBolsa, lang);
+            var buttons = new List<(string, Action, string)>
             {
-                (LocalizationCatalog.T("Decolar para o Espaço 3D (Sistema Hélios-ANU)", "Launch into 3D Space (Helios-ANU System)", lang), LaunchToCosmicSpaceFlight),
-                (LocalizationCatalog.T("Abrir Estaleiro & Equipamentos da Nave", "Open Shipyard & Ship Equipment", lang), OpenShipyardEquipmentModal),
-                (LocalizationCatalog.T("Retornar ao Convés da Nave-Mãe", "Return to the MotherShip Deck", lang), ReturnToMotherShip)
+                (AureaNexoLocalizationCatalog.GetFastTravelLaunchSpaceButton(lang), LaunchToCosmicSpaceFlight, IconAureaDocks),
+                (AureaNexoLocalizationCatalog.GetShortStationTag(AureaNexoStationKind.ShipyardEquipment, lang), OpenShipyardEquipmentModal, IconAureaTravel),
+                (AureaNexoLocalizationCatalog.GetFastTravelReturnMotherShipButton(lang), ReturnToMotherShip, IconAureaPlanetHub)
             };
-            OpenServiceModal(title, body, buttons);
+            OpenServiceModal(title, body, buttons, IconAureaDocks);
         }
 
         private void CleanupNpcDialogue()

@@ -156,11 +156,14 @@ namespace PlanetDiscover.Presentation.AureaNexo
         public readonly List<AureaNexoPopulatedSlot> Slots = new List<AureaNexoPopulatedSlot>();
         public int CustomLoadedCount;
         public int ProxyActiveCount;
+        public int LodGroupCount;
+        public int StaticBatchedCount;
+        public int CompoundColliderCount;
 
         public string BuildSummaryText()
         {
             var sb = new StringBuilder(512);
-            sb.AppendLine($"Áurea-Nexo 3D Real: {CustomLoadedCount}/{Slots.Count} modelos reais carregados ({ProxyActiveCount} proxies).");
+            sb.AppendLine($"Áurea-Nexo 3D Real: {CustomLoadedCount}/{Slots.Count} modelos reais carregados ({ProxyActiveCount} proxies, {LodGroupCount} LODGroups, {StaticBatchedCount} estáticos em batch, {CompoundColliderCount} colisores compostos).");
             var uniqueMissing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < Slots.Count; i++)
             {
@@ -176,9 +179,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
     /// <summary>
     /// Motor AAA de Carregamento 3D e Materiais PBR URP de <b>Áurea-Nexo</b>:
     /// - Vincula as 6 texturas mestras PBR nas malhas base da cidade circular estelar;
-    /// - Vincula automaticamente todas as texturas PBR extraídas (_albedo, _normal, _emissive) e cores/metálico/emissão
-    ///   dos 62 modelos 3D reais via <c>aurea_nexo_assets_materials.json</c> (com cache GPU instancing);
-    /// - Anexa movimento vivo (Veículos Hover, Arraias-do-Éter, Carpas, Corujas) e auras de portal nas entradas [F].
+    /// - Vincula automaticamente todas as texturas PBR (_albedo, _normal, _emissive, _metallic, _ao) e cores/metálico/emissão
+    ///   de todos os modelos 3D reais via <c>aurea_nexo_assets_materials.json</c> (incluindo Assets/, HeroArch/ e NPCs/);
+    /// - Configura LODGroup para props/postes/balaustradas/vegetação/casas repetidas preservando landmarks do horizonte;
+    /// - Agrupa malhas estáticas elegíveis com StaticBatchingUtility preservando colisores e animação de fauna/naves/veículos;
+    /// - Aplica colisores compostos fiéis para rotundas, cidadelas, naves, fontes e pilares sem cantos invisíveis.
     /// </summary>
     public sealed class AureaNexoAssetSlotLoader
     {
@@ -192,6 +197,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
             public string albedo;
             public string normal;
             public string emissive;
+            public string metallicMap;
+            public string metallicGlossMap;
+            public string roughnessMap;
+            public string occlusionMap;
+            public string ao;
             public float[] baseColor;
             public float metallic;
             public float smoothness;
@@ -262,7 +272,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             EnsureShader();
 
             var manifestAsset = !string.IsNullOrEmpty(manifestResourcePath)
-                ? Resources.Load<TextAsset>(manifestResourcePath)
+                ? Resources.Load<TextAsset>(NormalizeResourcePath(manifestResourcePath))
                 : null;
             if (manifestAsset != null && !string.IsNullOrEmpty(manifestAsset.text))
             {
@@ -274,14 +284,15 @@ namespace PlanetDiscover.Presentation.AureaNexo
                         for (int i = 0; i < doc.items.Length; i++)
                         {
                             var it = doc.items[i];
-                            if (it == null || string.IsNullOrEmpty(it.materialName)) continue;
-                            if (_matCache.ContainsKey(it.materialName)) continue;
+                            if (it == null) continue;
+                            string matKey = !string.IsNullOrEmpty(it.materialName) ? it.materialName : it.name;
+                            if (string.IsNullOrEmpty(matKey) || _matCache.ContainsKey(matKey)) continue;
 
                             Color baseC = ParseColor(it.baseColor, Color.white);
                             Color emC = ParseColor(it.emissionColor, Color.black);
                             string texKey = ExtractFileName(it.albedo);
-                            var mat = BuildUrpMat(it.materialName, texKey, baseC, it.metallic, it.smoothness, it.emissionStrength > 0.01f, emC, it.emissionStrength);
-                            _matCache[it.materialName] = mat;
+                            var mat = BuildUrpMat(matKey, texKey, baseC, it.metallic, it.smoothness, it.emissionStrength > 0.01f, emC, it.emissionStrength);
+                            _matCache[matKey] = mat;
                         }
                     }
                 }
@@ -342,51 +353,67 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private Material GetOrBuildAssetMaterial(MatManifestEntry it)
         {
-            string key = !string.IsNullOrEmpty(it.materialName) ? it.materialName : $"{it.assetName}_mat";
-            if (_assetMatCache.TryGetValue(key, out var cached) && cached != null)
+            string matName = !string.IsNullOrEmpty(it.materialName)
+                ? it.materialName
+                : (!string.IsNullOrEmpty(it.name) ? it.name : $"{it.assetName}_mat");
+            string cacheKey = !string.IsNullOrEmpty(it.assetName)
+                ? $"{it.assetName}::{matName}"
+                : matName;
+            if (_assetMatCache.TryGetValue(cacheKey, out var cached) && cached != null)
                 return cached;
 
             EnsureShader();
-            var mat = new Material(_litShader) { name = key, enableInstancing = true };
+            var mat = new Material(_litShader) { name = matName, enableInstancing = true };
 
-            var albedo = !string.IsNullOrEmpty(it.albedo) ? Resources.Load<Texture2D>(it.albedo) : null;
-            var normal = !string.IsNullOrEmpty(it.normal) ? Resources.Load<Texture2D>(it.normal) : null;
-            var emTex = !string.IsNullOrEmpty(it.emissive) ? Resources.Load<Texture2D>(it.emissive) : null;
+            string albedoPath = NormalizeResourcePath(it.albedo);
+            string normalPath = NormalizeResourcePath(it.normal);
+            string emissivePath = NormalizeResourcePath(it.emissive);
+            string metallicPath = NormalizeResourcePath(!string.IsNullOrEmpty(it.metallicGlossMap) ? it.metallicGlossMap : it.metallicMap);
+            string occlusionPath = NormalizeResourcePath(!string.IsNullOrEmpty(it.occlusionMap) ? it.occlusionMap : it.ao);
 
-            // Se possui textura albedo real, usa branco puro para não escurecer o mapa difuso!
+            var albedo = !string.IsNullOrEmpty(albedoPath) ? Resources.Load<Texture2D>(albedoPath) : null;
+            var normal = !string.IsNullOrEmpty(normalPath) ? Resources.Load<Texture2D>(normalPath) : null;
+            var emTex = !string.IsNullOrEmpty(emissivePath) ? Resources.Load<Texture2D>(emissivePath) : null;
+            var metTex = !string.IsNullOrEmpty(metallicPath) ? Resources.Load<Texture2D>(metallicPath) : null;
+            var aoTex = !string.IsNullOrEmpty(occlusionPath) ? Resources.Load<Texture2D>(occlusionPath) : null;
+
+            // Se possui textura albedo real (de Assets/, HeroArch/, NPCs/, etc.), usa branco puro para não escurecer o mapa difuso!
             Color rawBase = ParseColor(it.baseColor, new Color(0.85f, 0.85f, 0.88f, 1f));
             bool isEmissiveSlot = it.emissionStrength > 0.02f;
-            float fallbackBumpScale = 0.85f;
+            float bumpScale = normal != null && !string.IsNullOrEmpty(normalPath) ? 1.0f : 0.85f;
+            bool usedFallbackAlbedo = false;
             if (albedo == null)
             {
+                usedFallbackAlbedo = true;
                 if (isEmissiveSlot)
                 {
                     albedo = Resources.Load<Texture2D>("Textures/AureaNexo/tex_energy_crystal_cyan_veins");
                     if (normal == null) normal = Resources.Load<Texture2D>("Textures/AureaNexo/tex_energy_crystal_cyan_veins_normal");
                     if (emTex == null) emTex = Resources.Load<Texture2D>("Textures/AureaNexo/tex_energy_crystal_cyan_veins_emissive") ?? albedo;
+                    bumpScale = 0.85f;
                 }
                 else if (rawBase.r > 0.24f && rawBase.r > rawBase.b * 1.35f)
                 {
                     albedo = Resources.Load<Texture2D>("Textures/AureaNexo/tex_trim_antique_gold_filigree");
                     if (normal == null) normal = Resources.Load<Texture2D>("Textures/AureaNexo/tex_trim_antique_gold_filigree_normal");
-                    fallbackBumpScale = 0.95f;
+                    bumpScale = 0.95f;
                 }
                 else if (it.metallic >= 0.4f)
                 {
                     albedo = Resources.Load<Texture2D>("Textures/AureaNexo/tex_floor_dock_heavy_metal");
                     if (normal == null) normal = Resources.Load<Texture2D>("Textures/AureaNexo/tex_floor_dock_heavy_metal_normal");
-                    fallbackBumpScale = 0.90f;
+                    bumpScale = 0.90f;
                 }
                 else
                 {
                     albedo = Resources.Load<Texture2D>("Textures/AureaNexo/tex_wall_dark_imperial_stone");
                     if (normal == null) normal = Resources.Load<Texture2D>("Textures/AureaNexo/tex_wall_dark_imperial_stone_normal");
-                    fallbackBumpScale = 1.05f;
+                    bumpScale = 1.05f;
                 }
             }
 
             Color baseC;
-            if (albedo != null && !string.IsNullOrEmpty(it.albedo))
+            if (albedo != null && !usedFallbackAlbedo)
             {
                 baseC = Color.white;
             }
@@ -418,32 +445,47 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (normal != null && mat.HasProperty("_BumpMap"))
             {
                 mat.SetTexture("_BumpMap", normal);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", fallbackBumpScale);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", bumpScale);
                 mat.EnableKeyword("_NORMALMAP");
             }
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", Mathf.Clamp01(it.metallic));
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", Mathf.Clamp(it.smoothness, 0.08f, 0.92f));
+            if (metTex != null && mat.HasProperty("_MetallicGlossMap"))
+            {
+                mat.SetTexture("_MetallicGlossMap", metTex);
+                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1f);
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 1f);
+                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+            }
+            else
+            {
+                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", Mathf.Clamp01(it.metallic));
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", Mathf.Clamp(it.smoothness, 0.08f, 0.92f));
+            }
+            if (aoTex != null && mat.HasProperty("_OcclusionMap"))
+            {
+                mat.SetTexture("_OcclusionMap", aoTex);
+                if (mat.HasProperty("_OcclusionStrength")) mat.SetFloat("_OcclusionStrength", 0.85f);
+            }
 
             if (isEmissiveSlot && mat.HasProperty("_EmissionColor"))
             {
-                Color emC = !string.IsNullOrEmpty(it.emissive)
+                Color emC = !string.IsNullOrEmpty(emissivePath)
                     ? Color.white
                     : ParseColor(it.emissionColor, rawBase);
                 if (emC.maxColorComponent < 0.05f) emC = new Color(0.15f, 0.85f, 1f);
                 mat.EnableKeyword("_EMISSION");
-                float maxStr = emTex != null && string.IsNullOrEmpty(it.emissive) ? 1.55f : 2.4f;
+                float maxStr = emTex != null && string.IsNullOrEmpty(emissivePath) ? 1.55f : 2.4f;
                 mat.SetColor("_EmissionColor", emC * Mathf.Min(maxStr, it.emissionStrength));
                 if (emTex != null && mat.HasProperty("_EmissionMap"))
                     mat.SetTexture("_EmissionMap", emTex);
             }
 
-            _assetMatCache[key] = mat;
+            _assetMatCache[cacheKey] = mat;
             return mat;
         }
 
         /// <summary>
         /// Aplica os materiais PBR URP oficiais de <c>aurea_nexo_assets_materials.json</c> (albedo, normal,
-        /// emissive, metallic/smoothness) em qualquer modelo de Áurea-Nexo instanciado em outra cena.
+        /// emissive, metallic/smoothness/AO) em qualquer modelo de Áurea-Nexo instanciado em outra cena.
         /// </summary>
         public bool ApplyAssetMaterials(GameObject inst, string assetFileName)
         {
@@ -467,6 +509,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             {
                 var e = entries[i];
                 if (!string.IsNullOrEmpty(e.materialName)) byMatName[e.materialName] = e;
+                if (!string.IsNullOrEmpty(e.name)) byMatName[e.name] = e;
                 if (!string.IsNullOrEmpty(e.originalName)) byMatName[e.originalName] = e;
             }
 
@@ -484,7 +527,22 @@ namespace PlanetDiscover.Presentation.AureaNexo
                         if (!byMatName.TryGetValue(clean, out match))
                         {
                             int dot = clean.IndexOf('.');
-                            if (dot > 0) byMatName.TryGetValue(clean.Substring(0, dot), out match);
+                            string baseClean = dot > 0 ? clean.Substring(0, dot) : clean;
+                            if (!byMatName.TryGetValue(baseClean, out match) && baseClean.Length >= 24)
+                            {
+                                // Compatível com truncamento de 63 chars do exportador FBX do Blender
+                                for (int k = 0; k < entries.Count; k++)
+                                {
+                                    var cand = entries[k];
+                                    if (!string.IsNullOrEmpty(cand.materialName) &&
+                                        (cand.materialName.StartsWith(baseClean, StringComparison.OrdinalIgnoreCase) ||
+                                         baseClean.StartsWith(cand.materialName, StringComparison.OrdinalIgnoreCase)))
+                                    {
+                                        match = cand;
+                                        break;
+                                    }
+                                }
+                            }
                         }
                     }
                     if (match == null && i < entries.Count)
@@ -511,6 +569,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
         {
             var report = new AureaNexoAssetLoadReport();
             if (parent == null || slots == null) return report;
+
+            var staticBatchBuckets = new Dictionary<AureaNexoDistrict, List<GameObject>>();
 
             for (int i = 0; i < slots.Count; i++)
             {
@@ -583,15 +643,28 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     AttachEntrancePortalVfx(slotRoot);
                 }
 
-                // 4) Colisor sólido para prédios e props estáticos
+                // 4) Colisor sólido fiel (composto/cilíndrico para rotundas, cidadelas, fontes, pilares e naves!)
                 if (addColliders && spec.SolidCollider && slotRoot.GetComponentInChildren<Collider>(true) == null)
                 {
-                    var box = slotRoot.AddComponent<BoxCollider>();
-                    box.size = new Vector3(
-                        Mathf.Max(0.5f, spec.ExpectedSizeX * 0.78f),
-                        Mathf.Max(0.8f, spec.ExpectedSizeY * 0.88f),
-                        Mathf.Max(0.5f, spec.ExpectedSizeZ * 0.78f));
-                    box.center = new Vector3(0f, box.size.y * 0.5f, 0f);
+                    if (AttachFaithfulCollider(slotRoot, spec))
+                        report.CompoundColliderCount++;
+                }
+
+                // 5) LODGroup / distance culling para props, postes, balaustradas, flora e casas repetidas
+                //    (pula landmarks do horizonte, naves, monumentos centrais, portais e fauna animada)
+                if (visualRoot != null && TryAttachLodCulling(slotRoot, visualRoot, spec))
+                    report.LodGroupCount++;
+
+                // 6) Agrupamento seguro para static batching (exclui fauna, naves/veículos em órbita, spinners, portais e NPCs)
+                if (visualRoot != null && IsEligibleForStaticBatching(spec))
+                {
+                    MarkHierarchyStatic(visualRoot);
+                    if (!staticBatchBuckets.TryGetValue(spec.District, out var bucket))
+                    {
+                        bucket = new List<GameObject>();
+                        staticBatchBuckets[spec.District] = bucket;
+                    }
+                    bucket.Add(visualRoot);
                 }
 
                 report.Slots.Add(new AureaNexoPopulatedSlot
@@ -602,7 +675,226 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 });
             }
 
+            // Combina malhas estáticas por distrito apenas em runtime (preserva colisores intactos em Slot_*!)
+            foreach (var kv in staticBatchBuckets)
+            {
+                if (kv.Value.Count < 2) continue;
+                report.StaticBatchedCount += kv.Value.Count;
+                if (Application.isPlaying)
+                {
+                    try
+                    {
+                        StaticBatchingUtility.Combine(kv.Value.ToArray(), parent.gameObject);
+                    }
+                    catch { /* fallback silencioso em ambientes headless sem batching */ }
+                }
+            }
+
             return report;
+        }
+
+        private static bool IsEligibleForStaticBatching(AureaNexoAssetSlotSpec spec)
+        {
+            if (spec == null) return false;
+            if (spec.Category == AureaNexoAssetCategory.Fauna ||
+                spec.Category == AureaNexoAssetCategory.Npc ||
+                spec.Category == AureaNexoAssetCategory.MacroOrbital)
+                return false;
+            if (spec.MotionKind != AureaNexoAmbientMotionKind.None)
+                return false;
+            if (Mathf.Abs(spec.AmbientSpinDegPerSec) > 0.05f)
+                return false;
+            if (spec.IsInteractable && spec.Category == AureaNexoAssetCategory.Tech)
+                return false;
+            string n = (spec.AssetFileName ?? "").ToLowerInvariant();
+            if (n.Contains("portal_arch") || n.Contains("obelisk") || n.Contains("astrolabe") || n.Contains("armillary"))
+                return false;
+            return true;
+        }
+
+        private static void MarkHierarchyStatic(GameObject root)
+        {
+            if (root == null) return;
+            root.isStatic = true;
+            var children = root.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < children.Length; i++)
+                children[i].gameObject.isStatic = true;
+        }
+
+        private static bool TryAttachLodCulling(GameObject slotRoot, GameObject visualRoot, AureaNexoAssetSlotSpec spec)
+        {
+            if (spec == null || slotRoot == null || visualRoot == null) return false;
+            if (slotRoot.GetComponent<LODGroup>() != null) return false;
+
+            // Nunca oculta landmarks do horizonte, macro orbital, fauna animada, veículos/naves, portais [F] ou objetos giratórios
+            if (spec.Category == AureaNexoAssetCategory.MacroOrbital ||
+                spec.Category == AureaNexoAssetCategory.Fauna ||
+                spec.Category == AureaNexoAssetCategory.Ship ||
+                spec.Category == AureaNexoAssetCategory.Vehicle ||
+                spec.Category == AureaNexoAssetCategory.Npc)
+                return false;
+            if (spec.MotionKind != AureaNexoAmbientMotionKind.None || Mathf.Abs(spec.AmbientSpinDegPerSec) > 0.05f)
+                return false;
+            if (spec.IsInteractable)
+                return false;
+
+            string slotId = spec.SlotId ?? "";
+            string n = (spec.AssetFileName ?? "").ToLowerInvariant();
+
+            // Skyline landmarks permanecem sempre visíveis a qualquer distância
+            bool isHeroSkyline =
+                n.Contains("conclave_citadel") ||
+                n.Contains("hydro_aether_forge") ||
+                n.Contains("astral_lyceum_rotunda") ||
+                n.Contains("chamber_of_contracts") ||
+                n.Contains("grand_emporium") ||
+                n.Contains("quantum_bank_vault") ||
+                n.Contains("prismatic_exchange_spire") ||
+                n.Contains("imperial_tavern_salon") ||
+                n.Contains("floating_cyan_crystal_obelisk") ||
+                n.Contains("sovereign_astrolabe") ||
+                n.Contains("celestial_armillary") ||
+                n.Contains("bridge_vault_gate") ||
+                n.Contains("bridge_tunnel") ||
+                n.Contains("bridge_ornate");
+            if (isHeroSkyline) return false;
+
+            bool isRepeatedHouse = slotId.StartsWith("Bld_Quarter_", StringComparison.OrdinalIgnoreCase);
+            bool isCullablePropOrArch =
+                spec.Category == AureaNexoAssetCategory.Prop ||
+                n.Contains("market_stall") ||
+                n.Contains("cargo_container") ||
+                n.Contains("floor_") ||
+                n.Contains("duct_") ||
+                n.Contains("sidewalk") ||
+                n.Contains("pillar_corinthian") ||
+                n.Contains("flying_buttress") ||
+                n.Contains("floating_crystal_steps");
+
+            if (!isRepeatedHouse && !isCullablePropOrArch)
+                return false;
+
+            var renderers = visualRoot.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0)
+                return false;
+
+            float maxDim = Mathf.Max(spec.ExpectedSizeX, Mathf.Max(spec.ExpectedSizeY, spec.ExpectedSizeZ));
+            float cullRatio;
+            if (isRepeatedHouse)
+                cullRatio = 0.052f;
+            else if (maxDim <= 4.5f)
+                cullRatio = 0.036f;
+            else if (maxDim <= 9.0f)
+                cullRatio = 0.042f;
+            else
+                cullRatio = 0.048f;
+
+            var lodGroup = slotRoot.AddComponent<LODGroup>();
+            lodGroup.fadeMode = LODFadeMode.None;
+            lodGroup.SetLODs(new[] { new LOD(cullRatio, renderers) });
+            lodGroup.RecalculateBounds();
+            return true;
+        }
+
+        private static bool AttachFaithfulCollider(GameObject slotRoot, AureaNexoAssetSlotSpec spec)
+        {
+            float sx = Mathf.Max(0.5f, spec.ExpectedSizeX);
+            float sy = Mathf.Max(0.8f, spec.ExpectedSizeY);
+            float sz = Mathf.Max(0.5f, spec.ExpectedSizeZ);
+            string n = (spec.AssetFileName ?? "").ToLowerInvariant();
+
+            // 1) Cidadela Suprema do Conclave: rotunda central + torres gêmeas laterais + alas traseiras (frente livre para a porta!)
+            if (n.Contains("conclave_citadel"))
+            {
+                AddCapsule(slotRoot, new Vector3(0f, sy * 0.48f, -sz * 0.04f), Mathf.Min(sx, sz) * 0.34f, sy * 0.96f);
+                AddCapsule(slotRoot, new Vector3(-sx * 0.34f, sy * 0.36f, -sz * 0.08f), sx * 0.14f, sy * 0.72f);
+                AddCapsule(slotRoot, new Vector3( sx * 0.34f, sy * 0.36f, -sz * 0.08f), sx * 0.14f, sy * 0.72f);
+                AddBox(slotRoot, new Vector3(0f, sy * 0.18f, -sz * 0.22f), new Vector3(sx * 0.76f, sy * 0.36f, sz * 0.30f));
+                return true;
+            }
+
+            // 2) Forja Hidrelétrica Aether, Grande Empório, Câmara dos Contratos, Banco Quântico (núcleo cilíndrico + alas laterais sem bloquear entrada frontal!)
+            if (n.Contains("hydro_aether_forge") || n.Contains("grand_emporium") || n.Contains("chamber_of_contracts") || n.Contains("quantum_bank_vault"))
+            {
+                AddCapsule(slotRoot, new Vector3(0f, sy * 0.46f, -sz * 0.05f), Mathf.Min(sx, sz) * 0.36f, sy * 0.92f);
+                AddBox(slotRoot, new Vector3(-sx * 0.28f, sy * 0.26f, -sz * 0.10f), new Vector3(sx * 0.26f, sy * 0.52f, sz * 0.46f));
+                AddBox(slotRoot, new Vector3( sx * 0.28f, sy * 0.26f, -sz * 0.10f), new Vector3(sx * 0.26f, sy * 0.52f, sz * 0.46f));
+                return true;
+            }
+
+            // 3) Rotundas e domos redondos (Liceu Astral, Taverna, Espira Prismática, Fontes, Astrolábio, Esfera) -> Capsule circular fiel
+            if (n.Contains("lyceum_rotunda") || n.Contains("tavern_salon") || n.Contains("prismatic_exchange_spire") ||
+                n.Contains("district_crystal_fountain") || n.Contains("sovereign_astrolabe") || n.Contains("celestial_armillary"))
+            {
+                float r = Mathf.Min(sx, sz) * (n.Contains("fountain") ? 0.44f : 0.40f);
+                AddCapsule(slotRoot, new Vector3(0f, sy * 0.45f, 0f), r, Mathf.Max(r * 2f, sy * 0.90f));
+                return true;
+            }
+
+            // 4) Torres e casas estreitas (Noble Spire, Apothecary, Mansion) -> núcleo octogonal/cilíndrico + base compacta
+            if (n.Contains("noble_spire") || n.Contains("cosmic_apothecary") || n.Contains("imperial_mansion"))
+            {
+                float r = Mathf.Min(sx, sz) * 0.34f;
+                AddCapsule(slotRoot, new Vector3(0f, sy * 0.48f, 0f), r, sy * 0.96f);
+                AddBox(slotRoot, new Vector3(0f, sy * 0.16f, -sz * 0.04f), new Vector3(sx * 0.66f, sy * 0.32f, sz * 0.60f));
+                return true;
+            }
+
+            // 5) Naves espaciais estacionadas -> fuselagem alongada (Capsule em Z) + estabilizadores laterais
+            if (spec.Category == AureaNexoAssetCategory.Ship)
+            {
+                var cap = slotRoot.AddComponent<CapsuleCollider>();
+                cap.direction = 2; // Z axis
+                cap.radius = Mathf.Max(0.8f, Mathf.Min(sx, sy) * 0.32f);
+                cap.height = Mathf.Max(cap.radius * 2f, sz * 0.88f);
+                cap.center = new Vector3(0f, sy * 0.48f, 0f);
+                AddBox(slotRoot, new Vector3(0f, sy * 0.46f, -sz * 0.08f), new Vector3(sx * 0.86f, sy * 0.24f, sz * 0.36f));
+                return true;
+            }
+
+            // 6) Veículos estacionados -> Capsule alongada em Z
+            if (spec.Category == AureaNexoAssetCategory.Vehicle)
+            {
+                var cap = slotRoot.AddComponent<CapsuleCollider>();
+                cap.direction = 2;
+                cap.radius = Mathf.Max(0.5f, Mathf.Min(sx, sy) * 0.38f);
+                cap.height = Mathf.Max(cap.radius * 2f, sz * 0.86f);
+                cap.center = new Vector3(0f, sy * 0.46f, 0f);
+                return false;
+            }
+
+            // 7) Pilares, postes, lanternas, sinalizadores, obeliscos, estátuas, holo-pilares e telescópios -> Capsule fina fiel
+            if (n.Contains("pillar_corinthian") || n.Contains("street_lamp") || n.Contains("lantern_cage") ||
+                n.Contains("signpost") || n.Contains("obelisk") || n.Contains("guardian_statue") ||
+                n.Contains("holo_pillar") || n.Contains("telescope"))
+            {
+                float r = Mathf.Max(0.28f, Mathf.Min(sx, sz) * 0.34f);
+                AddCapsule(slotRoot, new Vector3(0f, sy * 0.46f, 0f), r, Mathf.Max(r * 2f, sy * 0.92f));
+                return false;
+            }
+
+            // 8) Demais caixas/muros/bancos/quiosques/jardineiras -> Box ajustado sem sobras
+            if (n.Contains("market_stall"))
+                AddBox(slotRoot, new Vector3(0f, sy * 0.32f, 0f), new Vector3(sx * 0.78f, sy * 0.64f, sz * 0.70f));
+            else
+                AddBox(slotRoot, new Vector3(0f, sy * 0.44f, 0f), new Vector3(sx * 0.78f, sy * 0.88f, sz * 0.78f));
+            return false;
+        }
+
+        private static void AddBox(GameObject go, Vector3 center, Vector3 size)
+        {
+            var box = go.AddComponent<BoxCollider>();
+            box.center = center;
+            box.size = new Vector3(Mathf.Max(0.2f, size.x), Mathf.Max(0.2f, size.y), Mathf.Max(0.2f, size.z));
+        }
+
+        private static void AddCapsule(GameObject go, Vector3 center, float radius, float height)
+        {
+            var cap = go.AddComponent<CapsuleCollider>();
+            cap.direction = 1; // Y axis
+            cap.radius = Mathf.Max(0.2f, radius);
+            cap.height = Mathf.Max(cap.radius * 2f, height);
+            cap.center = center;
         }
 
         private void AttachEntrancePortalVfx(GameObject slotRoot)

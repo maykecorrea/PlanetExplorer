@@ -1,5 +1,7 @@
 using System;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.AureaNexo;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -134,6 +136,10 @@ namespace PlanetDiscover.Presentation.UI
         private Label _footerCloseHintLbl;
         private Label _footerSigLbl;
         private Button _closeBtn;
+        private VisualElement _aureaWarpStrip;
+        private Label _aureaWarpTitleLbl;
+        private Label _aureaWarpHintLbl;
+        private Label _aureaWarpCtaLbl;
 
         private Action<int> _onSelectDeck;
         private Action _onClose;
@@ -413,11 +419,14 @@ namespace PlanetDiscover.Presentation.UI
             })
             {
                 name = "MotherShipElevatorCloseBtn",
-                text = "✕"
+                text = ""
             };
             _closeBtn.AddToClassList(CosmicThemeApplier.SkipClass);
             _closeBtn.AddToClassList(SolidTextBackdrop.SkipClass);
             _closeBtn.AddToClassList("elev-close-btn");
+            var closeIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/AureaNexo/icon_aurea_close", 22f, "elev_close_png");
+            if (closeIcon != null) _closeBtn.Add(closeIcon);
+            else _closeBtn.text = "X";
             headerRight.Add(_closeBtn);
 
             // Corpo em 2 colunas: Poço Holográfico (Esq) + 4 Cards Neon (Dir)
@@ -444,9 +453,20 @@ namespace PlanetDiscover.Presentation.UI
             railFooter.Add(_railSyncLbl);
             railCol.Add(railFooter);
 
+            var rightCol = new VisualElement();
+            rightCol.style.flexDirection = FlexDirection.Column;
+            rightCol.style.flexGrow = 1;
+            rightCol.style.flexShrink = 1;
+            rightCol.style.minWidth = 0;
+            body.Add(rightCol);
+
             _decksStack = new VisualElement { name = "MotherShipElevatorDecksStack" };
             _decksStack.AddToClassList("elev-decks-stack");
-            body.Add(_decksStack);
+            rightCol.Add(_decksStack);
+
+            // Faixa compacta de Dobra Orbital Direta para a Capital Aurea-Nexo (fora da contagem DeckEntryCount=4)
+            _aureaWarpStrip = BuildAureaNexoDirectWarpStrip();
+            rightCol.Add(_aureaWarpStrip);
 
             // Rodapé com keycaps e assinatura cyberpunk
             var footer = new VisualElement();
@@ -489,6 +509,140 @@ namespace PlanetDiscover.Presentation.UI
 
             root.Add(_backdrop);
             _built = true;
+        }
+
+        private VisualElement BuildAureaNexoDirectWarpStrip()
+        {
+            var strip = new VisualElement { name = "MotherShipTravelAureaNexoBtn" };
+            strip.AddToClassList(CosmicThemeApplier.SkipClass);
+            strip.AddToClassList(SolidTextBackdrop.SkipClass);
+            strip.pickingMode = PickingMode.Position;
+            strip.style.flexDirection = FlexDirection.Row;
+            strip.style.alignItems = Align.Center;
+            strip.style.marginTop = 8;
+            strip.style.paddingLeft = 14;
+            strip.style.paddingRight = 14;
+            strip.style.paddingTop = 8;
+            strip.style.paddingBottom = 8;
+            strip.style.borderTopLeftRadius = strip.style.borderTopRightRadius = strip.style.borderBottomLeftRadius = strip.style.borderBottomRightRadius = 10;
+            strip.style.backgroundColor = new Color(0.055f, 0.095f, 0.175f, 0.96f);
+            strip.style.borderTopWidth = strip.style.borderBottomWidth = strip.style.borderLeftWidth = strip.style.borderRightWidth = 1.5f;
+            strip.style.borderTopColor = strip.style.borderLeftColor = new Color(0.95f, 0.79f, 0.42f, 0.78f);
+            strip.style.borderBottomColor = strip.style.borderRightColor = new Color(0.21f, 0.88f, 1.00f, 0.65f);
+
+            var thumb = new VisualElement { pickingMode = PickingMode.Ignore };
+            thumb.style.width = 68;
+            thumb.style.height = 44;
+            thumb.style.flexShrink = 0;
+            thumb.style.marginRight = 12;
+            thumb.style.overflow = Overflow.Hidden;
+            thumb.style.borderTopLeftRadius = thumb.style.borderTopRightRadius = thumb.style.borderBottomLeftRadius = thumb.style.borderBottomRightRadius = 6;
+            thumb.style.borderTopWidth = thumb.style.borderBottomWidth = thumb.style.borderLeftWidth = thumb.style.borderRightWidth = 1f;
+            thumb.style.borderTopColor = thumb.style.borderBottomColor = thumb.style.borderLeftColor = thumb.style.borderRightColor = new Color(0.95f, 0.79f, 0.42f, 0.75f);
+            var bannerTex = Resources.Load<Texture2D>(AureaNexoWorldData.LoadingBannerPath);
+            if (bannerTex != null)
+            {
+                var bannerImg = new Image { image = bannerTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+                bannerImg.style.width = Length.Percent(100);
+                bannerImg.style.height = Length.Percent(100);
+                thumb.Add(bannerImg);
+            }
+            else
+            {
+                var fallbackIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/AureaNexo/icon_aurea_planet_hub", 34f, "aurea_warp_icon_fb");
+                if (fallbackIcon != null) thumb.Add(fallbackIcon);
+            }
+            strip.Add(thumb);
+
+            var hubIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/AureaNexo/icon_aurea_planet_hub", 26f, "aurea_warp_hub_icon");
+            if (hubIcon != null)
+            {
+                hubIcon.style.marginRight = 10;
+                strip.Add(hubIcon);
+            }
+
+            var textCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            textCol.style.flexGrow = 1;
+            textCol.style.flexShrink = 1;
+            textCol.style.minWidth = 0;
+            textCol.style.marginRight = 12;
+
+            _aureaWarpTitleLbl = new Label { pickingMode = PickingMode.Ignore };
+            _aureaWarpTitleLbl.style.fontSize = 14;
+            _aureaWarpTitleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _aureaWarpTitleLbl.style.color = new Color(1.00f, 0.89f, 0.56f, 1f);
+            _aureaWarpTitleLbl.style.letterSpacing = 0.8f;
+            _aureaWarpTitleLbl.style.marginTop = _aureaWarpTitleLbl.style.marginBottom = 0;
+            textCol.Add(_aureaWarpTitleLbl);
+
+            _aureaWarpHintLbl = new Label { pickingMode = PickingMode.Ignore };
+            _aureaWarpHintLbl.style.fontSize = 11;
+            _aureaWarpHintLbl.style.color = new Color(0.68f, 0.86f, 0.98f, 1f);
+            _aureaWarpHintLbl.style.whiteSpace = WhiteSpace.Normal;
+            _aureaWarpHintLbl.style.marginTop = 2;
+            _aureaWarpHintLbl.style.marginBottom = 0;
+            textCol.Add(_aureaWarpHintLbl);
+            strip.Add(textCol);
+
+            var ctaPill = new VisualElement { pickingMode = PickingMode.Ignore };
+            ctaPill.style.flexDirection = FlexDirection.Row;
+            ctaPill.style.alignItems = Align.Center;
+            ctaPill.style.justifyContent = Justify.Center;
+            ctaPill.style.flexShrink = 0;
+            ctaPill.style.height = 34;
+            ctaPill.style.paddingLeft = 14;
+            ctaPill.style.paddingRight = 14;
+            ctaPill.style.borderTopLeftRadius = ctaPill.style.borderTopRightRadius = ctaPill.style.borderBottomLeftRadius = ctaPill.style.borderBottomRightRadius = 8;
+            ctaPill.style.backgroundColor = new Color(0.18f, 0.14f, 0.05f, 0.95f);
+            ctaPill.style.borderTopWidth = ctaPill.style.borderBottomWidth = ctaPill.style.borderLeftWidth = ctaPill.style.borderRightWidth = 1.25f;
+            ctaPill.style.borderTopColor = ctaPill.style.borderBottomColor = ctaPill.style.borderLeftColor = ctaPill.style.borderRightColor = new Color(0.95f, 0.79f, 0.42f, 0.92f);
+
+            var ctaIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/AureaNexo/icon_aurea_docks", 16f, "aurea_warp_cta_icon");
+            if (ctaIcon != null)
+            {
+                ctaIcon.style.marginRight = 6;
+                ctaPill.Add(ctaIcon);
+            }
+
+            _aureaWarpCtaLbl = new Label { pickingMode = PickingMode.Ignore };
+            _aureaWarpCtaLbl.style.fontSize = 11.5f;
+            _aureaWarpCtaLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _aureaWarpCtaLbl.style.color = new Color(1.00f, 0.91f, 0.62f, 1f);
+            _aureaWarpCtaLbl.style.letterSpacing = 1.0f;
+            ctaPill.Add(_aureaWarpCtaLbl);
+            strip.Add(ctaPill);
+
+            strip.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                strip.style.backgroundColor = new Color(0.09f, 0.15f, 0.26f, 0.98f);
+                strip.style.borderTopColor = strip.style.borderLeftColor = new Color(1.00f, 0.89f, 0.56f, 1f);
+            });
+            strip.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                strip.style.backgroundColor = new Color(0.055f, 0.095f, 0.175f, 0.96f);
+                strip.style.borderTopColor = strip.style.borderLeftColor = new Color(0.95f, 0.79f, 0.42f, 0.78f);
+            });
+            strip.RegisterCallback<ClickEvent>(evt =>
+            {
+                TriggerDirectWarpToAureaNexo();
+                evt.StopPropagation();
+            });
+            return strip;
+        }
+
+        private void TriggerDirectWarpToAureaNexo()
+        {
+            UIInputBlocker.SwallowPointer();
+            _onClose?.Invoke();
+            var session = KharDunSceneRuntimeController.SharedPhase1Session;
+            AureaNexoRuntimeController.ReturnSceneName = SceneManager.GetActiveScene().name;
+            if (!MapTransitionLoadingController.TransitionToScene(
+                    AureaNexoWorldData.SceneName,
+                    AureaNexoWorldData.MapLoadingId,
+                    session))
+            {
+                SceneManager.LoadScene(AureaNexoWorldData.SceneName);
+            }
         }
 
         private static void AddCornerBracket(VisualElement parent, string cornerClass)
@@ -685,9 +839,21 @@ namespace PlanetDiscover.Presentation.UI
                 if (!string.IsNullOrEmpty(variant))
                     ctaPill.AddToClassList($"elev-cta-pill--{variant}");
 
+                ctaPill.style.flexDirection = FlexDirection.Row;
+                ctaPill.style.alignItems = Align.Center;
+                var ctaIcon = CosmicUi.CreateInlineImageIcon(
+                    isCurrent ? "Textures/UI/AureaNexo/icon_aurea_check" : "Textures/UI/AureaNexo/icon_aurea_travel",
+                    14f,
+                    "elev_cta_icon");
+                if (ctaIcon != null)
+                {
+                    ctaIcon.style.marginRight = 5;
+                    ctaPill.Add(ctaIcon);
+                }
+
                 string ctaText = isCurrent
-                    ? LocalizationCatalog.T("✦ CONVÉS ATUAL", "✦ CURRENT DECK", lang)
-                    : LocalizationCatalog.T("TELEPORTAR ▸", "TELEPORT ▸", lang);
+                    ? LocalizationCatalog.T("CONVÉS ATUAL", "CURRENT DECK", lang)
+                    : LocalizationCatalog.T("TELEPORTAR", "TELEPORT", lang);
                 var ctaLbl = new Label(ctaText) { pickingMode = PickingMode.Ignore };
                 ctaLbl.AddToClassList("elev-cta-text");
                 if (!string.IsNullOrEmpty(variant))
@@ -708,6 +874,13 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             RuntimeEnglishTextTranslator.ApplyToVisualTree(_backdrop, lang);
+
+            if (_aureaWarpTitleLbl != null)
+                _aureaWarpTitleLbl.text = AureaNexoLocalizationCatalog.GetMotherShipTravelToAureaNexoButton(lang);
+            if (_aureaWarpHintLbl != null)
+                _aureaWarpHintLbl.text = AureaNexoLocalizationCatalog.GetMotherShipTravelToAureaNexoHint(lang);
+            if (_aureaWarpCtaLbl != null)
+                _aureaWarpCtaLbl.text = AureaNexoLocalizationCatalog.GetShortStationTag(AureaNexoStationKind.AstrolabeFastTravel, lang);
         }
     }
 }

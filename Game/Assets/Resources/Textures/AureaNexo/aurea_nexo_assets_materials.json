@@ -1,6 +1,6 @@
 {
-  "assetCount": 62,
-  "materialCount": 231,
+  "assetCount": 74,
+  "materialCount": 308,
   "items": [
     {
       "materialName": "MAT_arch_bridge_ornate_00",
@@ -247,17 +247,17 @@
     {
       "materialName": "MAT_arch_floating_crystal_steps_00",
       "originalName": "Arcana | iron",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_iron_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_iron_normal",
       "emissive": "",
       "baseColor": [
-        0.027,
-        0.032,
-        0.045,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.76,
-      "smoothness": 0.66,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -269,17 +269,17 @@
     {
       "materialName": "MAT_arch_floating_crystal_steps_01",
       "originalName": "Arcana | gold",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_anunnaki_gold_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_anunnaki_gold_normal",
       "emissive": "",
       "baseColor": [
-        0.48,
-        0.278,
-        0.096,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.72,
-      "smoothness": 0.7,
+      "metallic": 0.86,
+      "smoothness": 0.74,
       "emissionColor": [
         1.0,
         1.0,
@@ -291,17 +291,17 @@
     {
       "materialName": "MAT_arch_floating_crystal_steps_02",
       "originalName": "Arcana | bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.186,
-        0.101,
-        0.048,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.73,
-      "smoothness": 0.61,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -313,17 +313,17 @@
     {
       "materialName": "MAT_arch_floating_crystal_steps_03",
       "originalName": "Arcana | edge",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_normal",
       "emissive": "",
       "baseColor": [
-        0.1,
-        0.109,
-        0.14,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.77,
-      "smoothness": 0.7,
+      "metallic": 0.82,
+      "smoothness": 0.72,
       "emissionColor": [
         1.0,
         1.0,
@@ -335,89 +335,89 @@
     {
       "materialName": "MAT_arch_floating_crystal_steps_04",
       "originalName": "Arcana | amethyst",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_emissive",
       "baseColor": [
-        0.31,
-        0.074,
-        0.67,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.3,
-      "smoothness": 0.77,
+      "metallic": 0.25,
+      "smoothness": 0.82,
       "emissionColor": [
-        0.0992,
-        0.0237,
-        0.2144
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.65,
       "assetName": "arch_floating_crystal_steps"
     },
     {
       "materialName": "MAT_arch_floating_crystal_steps_05",
       "originalName": "Arcana | lilac",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_emissive",
       "baseColor": [
-        0.66,
-        0.35,
-        0.95,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.27,
-      "smoothness": 0.78,
+      "metallic": 0.22,
+      "smoothness": 0.84,
       "emissionColor": [
-        0.297,
-        0.1575,
-        0.4275
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.35,
       "assetName": "arch_floating_crystal_steps"
     },
     {
       "materialName": "MAT_arch_floating_crystal_steps_06",
       "originalName": "Arcana | aqua",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_emissive",
       "baseColor": [
-        0.036,
-        0.68,
-        0.87,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.26,
-      "smoothness": 0.81,
+      "metallic": 0.2,
+      "smoothness": 0.85,
       "emissionColor": [
-        0.0162,
-        0.306,
-        0.3915
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.6,
       "assetName": "arch_floating_crystal_steps"
     },
     {
       "materialName": "MAT_arch_floating_crystal_steps_07",
       "originalName": "Arcana | ice",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ice_aether_core_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ice_aether_core_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_ice_aether_core_emissive",
       "baseColor": [
-        0.35,
-        0.92,
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.14,
+      "smoothness": 0.86,
+      "emissionColor": [
+        1.0,
         1.0,
         1.0
       ],
-      "metallic": 0.24,
-      "smoothness": 0.83,
-      "emissionColor": [
-        0.2205,
-        0.5796,
-        0.63
-      ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.45,
       "assetName": "arch_floating_crystal_steps"
     },
     {
@@ -1325,16 +1325,16 @@
     {
       "materialName": "MAT_building_astral_lyceum_rotunda_dome_00",
       "originalName": "Old bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.3424,
-        0.196,
-        0.0684,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.82,
+      "metallic": 0.8,
       "smoothness": 0.6,
       "emissionColor": [
         1.0,
@@ -1347,17 +1347,17 @@
     {
       "materialName": "MAT_building_astral_lyceum_rotunda_dome_01",
       "originalName": "Basalt ashlar",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_basalt_ashlar_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_basalt_ashlar_normal",
       "emissive": "",
       "baseColor": [
-        0.0637,
-        0.0593,
-        0.0529,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.0,
-      "smoothness": 0.17,
+      "metallic": 0.05,
+      "smoothness": 0.24,
       "emissionColor": [
         1.0,
         1.0,
@@ -1369,17 +1369,17 @@
     {
       "materialName": "MAT_building_astral_lyceum_rotunda_dome_02",
       "originalName": "Sandstone",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_imperial_sandstone_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_imperial_sandstone_normal",
       "emissive": "",
       "baseColor": [
-        0.253,
-        0.2049,
-        0.126,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.0,
-      "smoothness": 0.2,
+      "smoothness": 0.26,
       "emissionColor": [
         1.0,
         1.0,
@@ -1391,17 +1391,17 @@
     {
       "materialName": "MAT_building_astral_lyceum_rotunda_dome_03",
       "originalName": "Slate",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_dressed_slate_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_dressed_slate_normal",
       "emissive": "",
       "baseColor": [
-        0.055,
-        0.066,
-        0.0835,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.08,
-      "smoothness": 0.28,
+      "metallic": 0.1,
+      "smoothness": 0.32,
       "emissionColor": [
         1.0,
         1.0,
@@ -1413,61 +1413,61 @@
     {
       "materialName": "MAT_building_astral_lyceum_rotunda_dome_04",
       "originalName": "Amethyst glass",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_emissive",
       "baseColor": [
-        0.2429,
-        0.1005,
-        0.4064,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.23,
-      "smoothness": 0.7,
+      "metallic": 0.25,
+      "smoothness": 0.82,
       "emissionColor": [
-        0.2429,
-        0.1005,
-        0.4064
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.85,
+      "emissionStrength": 1.65,
       "assetName": "building_astral_lyceum_rotunda_dome"
     },
     {
       "materialName": "MAT_building_astral_lyceum_rotunda_dome_05",
       "originalName": "Glacier glass",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_emissive",
       "baseColor": [
-        0.1193,
-        0.307,
-        0.4339,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.23,
-      "smoothness": 0.7,
+      "metallic": 0.34,
+      "smoothness": 0.86,
       "emissionColor": [
         1.0,
         1.0,
         1.0
       ],
-      "emissionStrength": 0.0,
+      "emissionStrength": 0.78,
       "assetName": "building_astral_lyceum_rotunda_dome"
     },
     {
       "materialName": "MAT_building_astral_lyceum_rotunda_dome_06",
       "originalName": "Deep oak",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_carved_dark_oak_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_carved_dark_oak_normal",
       "emissive": "",
       "baseColor": [
-        0.0272,
-        0.0174,
-        0.0134,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.0,
-      "smoothness": 0.32,
+      "smoothness": 0.3,
       "emissionColor": [
         1.0,
         1.0,
@@ -1479,61 +1479,61 @@
     {
       "materialName": "MAT_building_chamber_of_contracts_hall_00",
       "originalName": "Amethyst",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_emissive",
       "baseColor": [
-        0.2846,
-        0.1005,
-        0.5382,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.22,
-      "smoothness": 0.71,
+      "metallic": 0.25,
+      "smoothness": 0.82,
       "emissionColor": [
-        0.2846,
-        0.1005,
-        0.5382
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.85,
+      "emissionStrength": 1.65,
       "assetName": "building_chamber_of_contracts_hall"
     },
     {
       "materialName": "MAT_building_chamber_of_contracts_hall_01",
       "originalName": "Aurora crystal",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_emissive",
       "baseColor": [
-        0.1065,
-        0.4064,
-        0.5225,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.2,
-      "smoothness": 0.71,
+      "smoothness": 0.85,
       "emissionColor": [
-        0.1065,
-        0.4064,
-        0.5225
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.85,
+      "emissionStrength": 1.6,
       "assetName": "building_chamber_of_contracts_hall"
     },
     {
       "materialName": "MAT_building_chamber_of_contracts_hall_02",
       "originalName": "Obsidian reveals",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_obsidian_reveals_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_obsidian_reveals_normal",
       "emissive": "",
       "baseColor": [
-        0.0153,
-        0.0174,
-        0.022,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.0,
-      "smoothness": 0.36,
+      "metallic": 0.22,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -1545,17 +1545,17 @@
     {
       "materialName": "MAT_building_chamber_of_contracts_hall_03",
       "originalName": "Aged bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.253,
-        0.1626,
-        0.0684,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.76,
-      "smoothness": 0.52,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -1567,17 +1567,17 @@
     {
       "materialName": "MAT_building_chamber_of_contracts_hall_04",
       "originalName": "Dressed slate",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_dressed_slate_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_dressed_slate_normal",
       "emissive": "",
       "baseColor": [
-        0.1065,
-        0.1005,
-        0.0946,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.0,
-      "smoothness": 0.26,
+      "metallic": 0.1,
+      "smoothness": 0.32,
       "emissionColor": [
         1.0,
         1.0,
@@ -1589,17 +1589,17 @@
     {
       "materialName": "MAT_building_chamber_of_contracts_hall_05",
       "originalName": "Basalt ashlar",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_basalt_ashlar_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_basalt_ashlar_normal",
       "emissive": "",
       "baseColor": [
-        0.055,
-        0.0593,
-        0.0637,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.0,
-      "smoothness": 0.18,
+      "metallic": 0.05,
+      "smoothness": 0.24,
       "emissionColor": [
         1.0,
         1.0,
@@ -1611,17 +1611,17 @@
     {
       "materialName": "MAT_building_chamber_of_contracts_hall_06",
       "originalName": "Dark oak",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_carved_dark_oak_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_carved_dark_oak_normal",
       "emissive": "",
       "baseColor": [
-        0.0684,
-        0.0397,
-        0.0174,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.0,
-      "smoothness": 0.2,
+      "smoothness": 0.3,
       "emissionColor": [
         1.0,
         1.0,
@@ -1629,28 +1629,6 @@
       ],
       "emissionStrength": 0.0,
       "assetName": "building_chamber_of_contracts_hall"
-    },
-    {
-      "materialName": "MAT_building_conclave_citadel_north_00",
-      "originalName": "model",
-      "albedo": "Textures/AureaNexo/Assets/building_conclave_citadel_north_albedo",
-      "normal": "Textures/AureaNexo/Assets/building_conclave_citadel_north_normal",
-      "emissive": "Textures/AureaNexo/Assets/building_conclave_citadel_north_emissive",
-      "baseColor": [
-        0.8,
-        0.8,
-        0.8,
-        1.0
-      ],
-      "metallic": 0.25,
-      "smoothness": 0.55,
-      "emissionColor": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "emissionStrength": 1.85,
-      "assetName": "building_conclave_citadel_north"
     },
     {
       "materialName": "MAT_building_cosmic_apothecary_house1_00",
@@ -1673,28 +1651,6 @@
       ],
       "emissionStrength": 1.85,
       "assetName": "building_cosmic_apothecary_house1"
-    },
-    {
-      "materialName": "MAT_building_hydro_aether_forge_00",
-      "originalName": "model",
-      "albedo": "Textures/AureaNexo/Assets/building_hydro_aether_forge_albedo",
-      "normal": "Textures/AureaNexo/Assets/building_hydro_aether_forge_normal",
-      "emissive": "Textures/AureaNexo/Assets/building_hydro_aether_forge_emissive",
-      "baseColor": [
-        0.8,
-        0.8,
-        0.8,
-        1.0
-      ],
-      "metallic": 0.25,
-      "smoothness": 0.55,
-      "emissionColor": [
-        1.0,
-        1.0,
-        1.0
-      ],
-      "emissionStrength": 1.85,
-      "assetName": "building_hydro_aether_forge"
     },
     {
       "materialName": "MAT_building_imperial_mansion_house3_00",
@@ -1721,17 +1677,17 @@
     {
       "materialName": "MAT_building_imperial_market_stall_00",
       "originalName": "Arcana | iron",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_iron_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_iron_normal",
       "emissive": "",
       "baseColor": [
-        0.027,
-        0.032,
-        0.045,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.76,
-      "smoothness": 0.66,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -1743,17 +1699,17 @@
     {
       "materialName": "MAT_building_imperial_market_stall_01",
       "originalName": "Arcana | bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.186,
-        0.101,
-        0.048,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.73,
-      "smoothness": 0.61,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -1765,17 +1721,17 @@
     {
       "materialName": "MAT_building_imperial_market_stall_02",
       "originalName": "Arcana | black",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_normal",
       "emissive": "",
       "baseColor": [
-        0.011,
-        0.015,
-        0.023,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.47,
-      "smoothness": 0.61,
+      "metallic": 0.45,
+      "smoothness": 0.56,
       "emissionColor": [
         1.0,
         1.0,
@@ -1787,17 +1743,17 @@
     {
       "materialName": "MAT_building_imperial_market_stall_03",
       "originalName": "Arcana | gold",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_anunnaki_gold_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_anunnaki_gold_normal",
       "emissive": "",
       "baseColor": [
-        0.48,
-        0.278,
-        0.096,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.72,
-      "smoothness": 0.7,
+      "metallic": 0.86,
+      "smoothness": 0.74,
       "emissionColor": [
         1.0,
         1.0,
@@ -1809,17 +1765,17 @@
     {
       "materialName": "MAT_building_imperial_market_stall_04",
       "originalName": "Arcana | bright",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_bright_gold_trim_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_bright_gold_trim_normal",
       "emissive": "",
       "baseColor": [
-        0.78,
-        0.49,
-        0.19,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.74,
-      "smoothness": 0.75,
+      "metallic": 0.9,
+      "smoothness": 0.8,
       "emissionColor": [
         1.0,
         1.0,
@@ -1831,60 +1787,60 @@
     {
       "materialName": "MAT_building_imperial_market_stall_05",
       "originalName": "Arcana | amethyst",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_emissive",
       "baseColor": [
-        0.31,
-        0.074,
-        0.67,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.3,
-      "smoothness": 0.77,
+      "metallic": 0.25,
+      "smoothness": 0.82,
       "emissionColor": [
-        0.0992,
-        0.0237,
-        0.2144
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.65,
       "assetName": "building_imperial_market_stall"
     },
     {
       "materialName": "MAT_building_imperial_market_stall_06",
       "originalName": "Arcana | lilac",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_emissive",
       "baseColor": [
-        0.66,
-        0.35,
-        0.95,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.27,
-      "smoothness": 0.78,
+      "metallic": 0.22,
+      "smoothness": 0.84,
       "emissionColor": [
-        0.297,
-        0.1575,
-        0.4275
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.35,
       "assetName": "building_imperial_market_stall"
     },
     {
       "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_00",
       "originalName": "Old bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.3424,
-        0.196,
-        0.0684,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.82,
+      "metallic": 0.8,
       "smoothness": 0.6,
       "emissionColor": [
         1.0,
@@ -1897,17 +1853,17 @@
     {
       "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_01",
       "originalName": "Basalt ashlar",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_basalt_ashlar_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_basalt_ashlar_normal",
       "emissive": "",
       "baseColor": [
-        0.0637,
-        0.0593,
-        0.0529,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.0,
-      "smoothness": 0.17,
+      "metallic": 0.05,
+      "smoothness": 0.24,
       "emissionColor": [
         1.0,
         1.0,
@@ -1919,17 +1875,17 @@
     {
       "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_02",
       "originalName": "Sandstone",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_imperial_sandstone_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_imperial_sandstone_normal",
       "emissive": "",
       "baseColor": [
-        0.253,
-        0.2049,
-        0.126,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.0,
-      "smoothness": 0.2,
+      "smoothness": 0.26,
       "emissionColor": [
         1.0,
         1.0,
@@ -1941,17 +1897,17 @@
     {
       "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_03",
       "originalName": "Slate",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_dressed_slate_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_dressed_slate_normal",
       "emissive": "",
       "baseColor": [
-        0.055,
-        0.066,
-        0.0835,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.08,
-      "smoothness": 0.28,
+      "metallic": 0.1,
+      "smoothness": 0.32,
       "emissionColor": [
         1.0,
         1.0,
@@ -1963,61 +1919,61 @@
     {
       "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_04",
       "originalName": "Amethyst glass",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_emissive",
       "baseColor": [
-        0.2429,
-        0.1005,
-        0.4064,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.23,
-      "smoothness": 0.7,
+      "metallic": 0.25,
+      "smoothness": 0.82,
       "emissionColor": [
-        0.2429,
-        0.1005,
-        0.4064
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.85,
+      "emissionStrength": 1.65,
       "assetName": "building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome"
     },
     {
       "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_05",
       "originalName": "Glacier glass",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_emissive",
       "baseColor": [
-        0.1193,
-        0.307,
-        0.4339,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.23,
-      "smoothness": 0.7,
+      "metallic": 0.34,
+      "smoothness": 0.86,
       "emissionColor": [
         1.0,
         1.0,
         1.0
       ],
-      "emissionStrength": 0.0,
+      "emissionStrength": 0.78,
       "assetName": "building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome"
     },
     {
       "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_06",
       "originalName": "Deep oak",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_carved_dark_oak_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_carved_dark_oak_normal",
       "emissive": "",
       "baseColor": [
-        0.0272,
-        0.0174,
-        0.0134,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.0,
-      "smoothness": 0.32,
+      "smoothness": 0.3,
       "emissionColor": [
         1.0,
         1.0,
@@ -2051,61 +2007,61 @@
     {
       "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_00",
       "originalName": "Amethyst",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_emissive",
       "baseColor": [
-        0.2846,
-        0.1005,
-        0.5382,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.22,
-      "smoothness": 0.71,
+      "metallic": 0.25,
+      "smoothness": 0.82,
       "emissionColor": [
-        0.2846,
-        0.1005,
-        0.5382
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.85,
+      "emissionStrength": 1.65,
       "assetName": "building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof"
     },
     {
       "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_01",
       "originalName": "Aurora crystal",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_emissive",
       "baseColor": [
-        0.1065,
-        0.4064,
-        0.5225,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.2,
-      "smoothness": 0.71,
+      "smoothness": 0.85,
       "emissionColor": [
-        0.1065,
-        0.4064,
-        0.5225
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.85,
+      "emissionStrength": 1.6,
       "assetName": "building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof"
     },
     {
       "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_02",
       "originalName": "Obsidian reveals",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_obsidian_reveals_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_obsidian_reveals_normal",
       "emissive": "",
       "baseColor": [
-        0.0153,
-        0.0174,
-        0.022,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.0,
-      "smoothness": 0.36,
+      "metallic": 0.22,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -2117,17 +2073,17 @@
     {
       "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_03",
       "originalName": "Aged bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.253,
-        0.1626,
-        0.0684,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.76,
-      "smoothness": 0.52,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -2139,17 +2095,17 @@
     {
       "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_04",
       "originalName": "Dressed slate",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_dressed_slate_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_dressed_slate_normal",
       "emissive": "",
       "baseColor": [
-        0.1065,
-        0.1005,
-        0.0946,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.0,
-      "smoothness": 0.26,
+      "metallic": 0.1,
+      "smoothness": 0.32,
       "emissionColor": [
         1.0,
         1.0,
@@ -2161,17 +2117,17 @@
     {
       "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_05",
       "originalName": "Basalt ashlar",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_basalt_ashlar_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_basalt_ashlar_normal",
       "emissive": "",
       "baseColor": [
-        0.055,
-        0.0593,
-        0.0637,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.0,
-      "smoothness": 0.18,
+      "metallic": 0.05,
+      "smoothness": 0.24,
       "emissionColor": [
         1.0,
         1.0,
@@ -2183,17 +2139,17 @@
     {
       "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_06",
       "originalName": "Dark oak",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_carved_dark_oak_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_carved_dark_oak_normal",
       "emissive": "",
       "baseColor": [
-        0.0684,
-        0.0397,
-        0.0174,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.0,
-      "smoothness": 0.2,
+      "smoothness": 0.3,
       "emissionColor": [
         1.0,
         1.0,
@@ -2623,17 +2579,17 @@
     {
       "materialName": "MAT_prop_crystal_flora_planter_00",
       "originalName": "Arcana | gold",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_anunnaki_gold_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_anunnaki_gold_normal",
       "emissive": "",
       "baseColor": [
-        0.48,
-        0.278,
-        0.096,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.72,
-      "smoothness": 0.7,
+      "metallic": 0.86,
+      "smoothness": 0.74,
       "emissionColor": [
         1.0,
         1.0,
@@ -2645,17 +2601,17 @@
     {
       "materialName": "MAT_prop_crystal_flora_planter_01",
       "originalName": "Arcana | bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.186,
-        0.101,
-        0.048,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.73,
-      "smoothness": 0.61,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -2667,17 +2623,17 @@
     {
       "materialName": "MAT_prop_crystal_flora_planter_02",
       "originalName": "Arcana | iron",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_iron_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_iron_normal",
       "emissive": "",
       "baseColor": [
-        0.027,
-        0.032,
-        0.045,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.76,
-      "smoothness": 0.66,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -2689,17 +2645,17 @@
     {
       "materialName": "MAT_prop_crystal_flora_planter_03",
       "originalName": "Arcana | edge",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_normal",
       "emissive": "",
       "baseColor": [
-        0.1,
-        0.109,
-        0.14,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.77,
-      "smoothness": 0.7,
+      "metallic": 0.82,
+      "smoothness": 0.72,
       "emissionColor": [
         1.0,
         1.0,
@@ -2711,17 +2667,17 @@
     {
       "materialName": "MAT_prop_crystal_flora_planter_04",
       "originalName": "Arcana | black",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_normal",
       "emissive": "",
       "baseColor": [
-        0.011,
-        0.015,
-        0.023,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.47,
-      "smoothness": 0.61,
+      "metallic": 0.45,
+      "smoothness": 0.56,
       "emissionColor": [
         1.0,
         1.0,
@@ -2733,17 +2689,17 @@
     {
       "materialName": "MAT_prop_crystal_flora_planter_05",
       "originalName": "Arcana | soil",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_planter_garden_soil_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_planter_garden_soil_normal",
       "emissive": "",
       "baseColor": [
-        0.021,
-        0.027,
-        0.035,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.03,
-      "smoothness": 0.15,
+      "metallic": 0.0,
+      "smoothness": 0.16,
       "emissionColor": [
         1.0,
         1.0,
@@ -2755,17 +2711,17 @@
     {
       "materialName": "MAT_prop_crystal_flora_planter_06",
       "originalName": "Arcana | bright",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_bright_gold_trim_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_bright_gold_trim_normal",
       "emissive": "",
       "baseColor": [
-        0.78,
-        0.49,
-        0.19,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.74,
-      "smoothness": 0.75,
+      "metallic": 0.9,
+      "smoothness": 0.8,
       "emissionColor": [
         1.0,
         1.0,
@@ -2777,127 +2733,127 @@
     {
       "materialName": "MAT_prop_crystal_flora_planter_07",
       "originalName": "Arcana | aqua",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_emissive",
       "baseColor": [
-        0.036,
-        0.68,
-        0.87,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.26,
-      "smoothness": 0.81,
+      "metallic": 0.2,
+      "smoothness": 0.85,
       "emissionColor": [
-        0.0162,
-        0.306,
-        0.3915
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.6,
       "assetName": "prop_crystal_flora_planter"
     },
     {
       "materialName": "MAT_prop_crystal_flora_planter_08",
       "originalName": "Arcana | ice",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ice_aether_core_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ice_aether_core_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_ice_aether_core_emissive",
       "baseColor": [
-        0.35,
-        0.92,
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.14,
+      "smoothness": 0.86,
+      "emissionColor": [
+        1.0,
         1.0,
         1.0
       ],
-      "metallic": 0.24,
-      "smoothness": 0.83,
-      "emissionColor": [
-        0.2205,
-        0.5796,
-        0.63
-      ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.45,
       "assetName": "prop_crystal_flora_planter"
     },
     {
       "materialName": "MAT_prop_crystal_flora_planter_09",
       "originalName": "Arcana | amethyst",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_emissive",
       "baseColor": [
-        0.31,
-        0.074,
-        0.67,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.3,
-      "smoothness": 0.77,
+      "metallic": 0.25,
+      "smoothness": 0.82,
       "emissionColor": [
-        0.0992,
-        0.0237,
-        0.2144
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.65,
       "assetName": "prop_crystal_flora_planter"
     },
     {
       "materialName": "MAT_prop_crystal_flora_planter_10",
       "originalName": "Arcana | lilac",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_emissive",
       "baseColor": [
-        0.66,
-        0.35,
-        0.95,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.27,
-      "smoothness": 0.78,
+      "metallic": 0.22,
+      "smoothness": 0.84,
       "emissionColor": [
-        0.297,
-        0.1575,
-        0.4275
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.35,
       "assetName": "prop_crystal_flora_planter"
     },
     {
       "materialName": "MAT_prop_crystal_flora_planter_11",
       "originalName": "Arcana | jade",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_planter_emerald_flora_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_planter_emerald_flora_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_planter_emerald_flora_emissive",
       "baseColor": [
-        0.032,
-        0.145,
-        0.14,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.59,
-      "smoothness": 0.68,
+      "metallic": 0.04,
+      "smoothness": 0.42,
       "emissionColor": [
         1.0,
         1.0,
         1.0
       ],
-      "emissionStrength": 0.0,
+      "emissionStrength": 0.48,
       "assetName": "prop_crystal_flora_planter"
     },
     {
       "materialName": "MAT_prop_crystal_gold_balustrade_00",
       "originalName": "Arcana | black_GLB.001",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_normal",
       "emissive": "",
       "baseColor": [
-        0.011,
-        0.015,
-        0.023,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.47,
-      "smoothness": 0.61,
+      "metallic": 0.45,
+      "smoothness": 0.56,
       "emissionColor": [
         1.0,
         1.0,
@@ -2909,17 +2865,17 @@
     {
       "materialName": "MAT_prop_crystal_gold_balustrade_01",
       "originalName": "Arcana | gold_GLB.001",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_anunnaki_gold_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_anunnaki_gold_normal",
       "emissive": "",
       "baseColor": [
-        0.48,
-        0.278,
-        0.096,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.72,
-      "smoothness": 0.7,
+      "metallic": 0.86,
+      "smoothness": 0.74,
       "emissionColor": [
         1.0,
         1.0,
@@ -2931,17 +2887,17 @@
     {
       "materialName": "MAT_prop_crystal_gold_balustrade_02",
       "originalName": "Arcana | edge_GLB.001",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_normal",
       "emissive": "",
       "baseColor": [
-        0.1,
-        0.109,
-        0.14,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.77,
-      "smoothness": 0.7,
+      "metallic": 0.82,
+      "smoothness": 0.72,
       "emissionColor": [
         1.0,
         1.0,
@@ -2953,83 +2909,83 @@
     {
       "materialName": "MAT_prop_crystal_gold_balustrade_03",
       "originalName": "Arcana | ice_GLB.001",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ice_aether_core_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ice_aether_core_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_ice_aether_core_emissive",
       "baseColor": [
-        0.35,
-        0.92,
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.14,
+      "smoothness": 0.86,
+      "emissionColor": [
+        1.0,
         1.0,
         1.0
       ],
-      "metallic": 0.24,
-      "smoothness": 0.83,
-      "emissionColor": [
-        0.2205,
-        0.5796,
-        0.63
-      ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.45,
       "assetName": "prop_crystal_gold_balustrade"
     },
     {
       "materialName": "MAT_prop_crystal_gold_balustrade_04",
       "originalName": "Aurora | rippled force glass.001_GLB",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_rippled_force_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_rippled_force_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_rippled_force_glass_emissive",
       "baseColor": [
-        0.043,
-        0.2,
-        0.2925,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.21,
-      "smoothness": 0.8,
+      "metallic": 0.15,
+      "smoothness": 0.88,
       "emissionColor": [
-        0.0185,
-        0.086,
-        0.1258
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.6,
       "assetName": "prop_crystal_gold_balustrade"
     },
     {
       "materialName": "MAT_prop_crystal_gold_balustrade_05",
       "originalName": "Arcana | aqua_GLB.001",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_emissive",
       "baseColor": [
-        0.036,
-        0.68,
-        0.87,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.26,
-      "smoothness": 0.81,
+      "metallic": 0.2,
+      "smoothness": 0.85,
       "emissionColor": [
-        0.0162,
-        0.306,
-        0.3915
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.6,
       "assetName": "prop_crystal_gold_balustrade"
     },
     {
       "materialName": "MAT_prop_crystal_gold_balustrade_06",
       "originalName": "Arcana | bronze_GLB.001",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.186,
-        0.101,
-        0.048,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.73,
-      "smoothness": 0.61,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -3041,17 +2997,17 @@
     {
       "materialName": "MAT_prop_crystal_gold_balustrade_07",
       "originalName": "Arcana | iron_GLB.001",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_iron_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_iron_normal",
       "emissive": "",
       "baseColor": [
-        0.027,
-        0.032,
-        0.045,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.76,
-      "smoothness": 0.66,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -3063,17 +3019,17 @@
     {
       "materialName": "MAT_prop_crystal_gold_balustrade_08",
       "originalName": "Arcana | bright_GLB.001",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_bright_gold_trim_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_bright_gold_trim_normal",
       "emissive": "",
       "baseColor": [
-        0.78,
-        0.49,
-        0.19,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.74,
-      "smoothness": 0.75,
+      "metallic": 0.9,
+      "smoothness": 0.8,
       "emissionColor": [
         1.0,
         1.0,
@@ -3107,17 +3063,17 @@
     {
       "materialName": "MAT_prop_crystal_street_signpost_00",
       "originalName": "Arcana | iron",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_iron_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_iron_normal",
       "emissive": "",
       "baseColor": [
-        0.027,
-        0.032,
-        0.045,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.76,
-      "smoothness": 0.66,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -3129,17 +3085,17 @@
     {
       "materialName": "MAT_prop_crystal_street_signpost_01",
       "originalName": "Arcana | gold",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_anunnaki_gold_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_anunnaki_gold_normal",
       "emissive": "",
       "baseColor": [
-        0.48,
-        0.278,
-        0.096,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.72,
-      "smoothness": 0.7,
+      "metallic": 0.86,
+      "smoothness": 0.74,
       "emissionColor": [
         1.0,
         1.0,
@@ -3151,17 +3107,17 @@
     {
       "materialName": "MAT_prop_crystal_street_signpost_02",
       "originalName": "Arcana | bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.186,
-        0.101,
-        0.048,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.73,
-      "smoothness": 0.61,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -3173,17 +3129,17 @@
     {
       "materialName": "MAT_prop_crystal_street_signpost_03",
       "originalName": "Arcana | bright",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_bright_gold_trim_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_bright_gold_trim_normal",
       "emissive": "",
       "baseColor": [
-        0.78,
-        0.49,
-        0.19,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.74,
-      "smoothness": 0.75,
+      "metallic": 0.9,
+      "smoothness": 0.8,
       "emissionColor": [
         1.0,
         1.0,
@@ -3195,105 +3151,105 @@
     {
       "materialName": "MAT_prop_crystal_street_signpost_04",
       "originalName": "Arcana | amethyst",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_emissive",
       "baseColor": [
-        0.31,
-        0.074,
-        0.67,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.3,
-      "smoothness": 0.77,
+      "metallic": 0.25,
+      "smoothness": 0.82,
       "emissionColor": [
-        0.0992,
-        0.0237,
-        0.2144
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.65,
       "assetName": "prop_crystal_street_signpost"
     },
     {
       "materialName": "MAT_prop_crystal_street_signpost_05",
       "originalName": "Arcana | lilac",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_emissive",
       "baseColor": [
-        0.66,
-        0.35,
-        0.95,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.27,
-      "smoothness": 0.78,
+      "metallic": 0.22,
+      "smoothness": 0.84,
       "emissionColor": [
-        0.297,
-        0.1575,
-        0.4275
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.35,
       "assetName": "prop_crystal_street_signpost"
     },
     {
       "materialName": "MAT_prop_crystal_street_signpost_06",
       "originalName": "Arcana | aqua",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_emissive",
       "baseColor": [
-        0.036,
-        0.68,
-        0.87,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.26,
-      "smoothness": 0.81,
+      "metallic": 0.2,
+      "smoothness": 0.85,
       "emissionColor": [
-        0.0162,
-        0.306,
-        0.3915
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.6,
       "assetName": "prop_crystal_street_signpost"
     },
     {
       "materialName": "MAT_prop_crystal_street_signpost_07",
       "originalName": "Arcana | ice",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ice_aether_core_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ice_aether_core_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_ice_aether_core_emissive",
       "baseColor": [
-        0.35,
-        0.92,
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.14,
+      "smoothness": 0.86,
+      "emissionColor": [
+        1.0,
         1.0,
         1.0
       ],
-      "metallic": 0.24,
-      "smoothness": 0.83,
-      "emissionColor": [
-        0.2205,
-        0.5796,
-        0.63
-      ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.45,
       "assetName": "prop_crystal_street_signpost"
     },
     {
       "materialName": "MAT_prop_cyan_energy_barrier_00",
       "originalName": "Arcana | iron_GLB.001",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_iron_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_iron_normal",
       "emissive": "",
       "baseColor": [
-        0.027,
-        0.032,
-        0.045,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.76,
-      "smoothness": 0.66,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -3305,17 +3261,17 @@
     {
       "materialName": "MAT_prop_cyan_energy_barrier_01",
       "originalName": "Arcana | gold_GLB.001",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_anunnaki_gold_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_anunnaki_gold_normal",
       "emissive": "",
       "baseColor": [
-        0.48,
-        0.278,
-        0.096,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.72,
-      "smoothness": 0.7,
+      "metallic": 0.86,
+      "smoothness": 0.74,
       "emissionColor": [
         1.0,
         1.0,
@@ -3327,17 +3283,17 @@
     {
       "materialName": "MAT_prop_cyan_energy_barrier_02",
       "originalName": "Arcana | bronze_GLB.001",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.186,
-        0.101,
-        0.048,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.73,
-      "smoothness": 0.61,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -3349,39 +3305,39 @@
     {
       "materialName": "MAT_prop_cyan_energy_barrier_03",
       "originalName": "Arcana | aqua_GLB.001",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_emissive",
       "baseColor": [
-        0.036,
-        0.68,
-        0.87,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.26,
-      "smoothness": 0.81,
+      "metallic": 0.2,
+      "smoothness": 0.85,
       "emissionColor": [
-        0.0162,
-        0.306,
-        0.3915
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.6,
       "assetName": "prop_cyan_energy_barrier"
     },
     {
       "materialName": "MAT_prop_cyan_energy_barrier_04",
       "originalName": "Arcana | bright_GLB.001",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_bright_gold_trim_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_bright_gold_trim_normal",
       "emissive": "",
       "baseColor": [
-        0.78,
-        0.49,
-        0.19,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.74,
-      "smoothness": 0.75,
+      "metallic": 0.9,
+      "smoothness": 0.8,
       "emissionColor": [
         1.0,
         1.0,
@@ -3393,45 +3349,45 @@
     {
       "materialName": "MAT_prop_cyan_energy_barrier_05",
       "originalName": "Aurora | rippled force glass_GLB",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_rippled_force_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_rippled_force_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_rippled_force_glass_emissive",
       "baseColor": [
-        0.043,
-        0.2,
-        0.2925,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.21,
-      "smoothness": 0.8,
+      "metallic": 0.15,
+      "smoothness": 0.88,
       "emissionColor": [
-        0.0185,
-        0.086,
-        0.1258
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.6,
       "assetName": "prop_cyan_energy_barrier"
     },
     {
       "materialName": "MAT_prop_cyan_energy_barrier_06",
       "originalName": "Arcana | ice_GLB.001",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ice_aether_core_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ice_aether_core_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_ice_aether_core_emissive",
       "baseColor": [
-        0.35,
-        0.92,
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.14,
+      "smoothness": 0.86,
+      "emissionColor": [
+        1.0,
         1.0,
         1.0
       ],
-      "metallic": 0.24,
-      "smoothness": 0.83,
-      "emissionColor": [
-        0.2205,
-        0.5796,
-        0.63
-      ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.45,
       "assetName": "prop_cyan_energy_barrier"
     },
     {
@@ -3459,17 +3415,17 @@
     {
       "materialName": "MAT_prop_energy_floor_grate_00",
       "originalName": "Arcana | black",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_normal",
       "emissive": "",
       "baseColor": [
-        0.011,
-        0.015,
-        0.023,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.47,
-      "smoothness": 0.61,
+      "metallic": 0.45,
+      "smoothness": 0.56,
       "emissionColor": [
         1.0,
         1.0,
@@ -3481,16 +3437,16 @@
     {
       "materialName": "MAT_prop_energy_floor_grate_01",
       "originalName": "Arcana | jade",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_jade_alloy_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_jade_alloy_normal",
       "emissive": "",
       "baseColor": [
-        0.032,
-        0.145,
-        0.14,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.59,
+      "metallic": 0.56,
       "smoothness": 0.68,
       "emissionColor": [
         1.0,
@@ -3503,39 +3459,39 @@
     {
       "materialName": "MAT_prop_energy_floor_grate_02",
       "originalName": "Arcana | aqua",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_emissive",
       "baseColor": [
-        0.036,
-        0.68,
-        0.87,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.26,
-      "smoothness": 0.81,
+      "metallic": 0.2,
+      "smoothness": 0.85,
       "emissionColor": [
-        0.0162,
-        0.306,
-        0.3915
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.6,
       "assetName": "prop_energy_floor_grate"
     },
     {
       "materialName": "MAT_prop_energy_floor_grate_03",
       "originalName": "Arcana | gold",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_anunnaki_gold_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_anunnaki_gold_normal",
       "emissive": "",
       "baseColor": [
-        0.48,
-        0.278,
-        0.096,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.72,
-      "smoothness": 0.7,
+      "metallic": 0.86,
+      "smoothness": 0.74,
       "emissionColor": [
         1.0,
         1.0,
@@ -3547,17 +3503,17 @@
     {
       "materialName": "MAT_prop_energy_floor_grate_04",
       "originalName": "Arcana | bright",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_bright_gold_trim_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_bright_gold_trim_normal",
       "emissive": "",
       "baseColor": [
-        0.78,
-        0.49,
-        0.19,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.74,
-      "smoothness": 0.75,
+      "metallic": 0.9,
+      "smoothness": 0.8,
       "emissionColor": [
         1.0,
         1.0,
@@ -3569,17 +3525,17 @@
     {
       "materialName": "MAT_prop_energy_floor_grate_05",
       "originalName": "Arcana | bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.186,
-        0.101,
-        0.048,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.73,
-      "smoothness": 0.61,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -3591,17 +3547,17 @@
     {
       "materialName": "MAT_prop_energy_floor_grate_06",
       "originalName": "Arcana | iron",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_iron_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_iron_normal",
       "emissive": "",
       "baseColor": [
-        0.027,
-        0.032,
-        0.045,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.76,
-      "smoothness": 0.66,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -3613,23 +3569,23 @@
     {
       "materialName": "MAT_prop_energy_floor_grate_07",
       "originalName": "Arcana | ice",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ice_aether_core_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ice_aether_core_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_ice_aether_core_emissive",
       "baseColor": [
-        0.35,
-        0.92,
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.14,
+      "smoothness": 0.86,
+      "emissionColor": [
+        1.0,
         1.0,
         1.0
       ],
-      "metallic": 0.24,
-      "smoothness": 0.83,
-      "emissionColor": [
-        0.2205,
-        0.5796,
-        0.63
-      ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.45,
       "assetName": "prop_energy_floor_grate"
     },
     {
@@ -3745,17 +3701,17 @@
     {
       "materialName": "MAT_ship_imperial_cargo_freighter_00",
       "originalName": "Gunmetal ceramic",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ship_gunmetal_hull_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ship_gunmetal_hull_normal",
       "emissive": "",
       "baseColor": [
-        0.0783,
-        0.089,
-        0.1193,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.66,
-      "smoothness": 0.65,
+      "metallic": 0.72,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -3767,16 +3723,16 @@
     {
       "materialName": "MAT_ship_imperial_cargo_freighter_01",
       "originalName": "Carbon titanium",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ship_carbon_titanium_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ship_carbon_titanium_normal",
       "emissive": "",
       "baseColor": [
-        0.0301,
-        0.0363,
-        0.0509,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.79,
+      "metallic": 0.8,
       "smoothness": 0.68,
       "emissionColor": [
         1.0,
@@ -3789,17 +3745,17 @@
     {
       "materialName": "MAT_ship_imperial_cargo_freighter_02",
       "originalName": "Champagne alloy",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ship_champagne_trim_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ship_champagne_trim_normal",
       "emissive": "",
       "baseColor": [
-        0.3547,
-        0.2234,
-        0.0946,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.86,
-      "smoothness": 0.68,
+      "smoothness": 0.73,
       "emissionColor": [
         1.0,
         1.0,
@@ -3811,39 +3767,39 @@
     {
       "materialName": "MAT_ship_imperial_cargo_freighter_03",
       "originalName": "Ion phosphor",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ship_ion_phosphor_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ship_ion_phosphor_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_ship_ion_phosphor_emissive",
       "baseColor": [
-        0.0637,
-        0.8689,
-        1.0,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.24,
-      "smoothness": 0.81,
+      "metallic": 0.2,
+      "smoothness": 0.84,
       "emissionColor": [
         1.0,
         1.0,
         1.0
       ],
-      "emissionStrength": 0.0,
+      "emissionStrength": 1.85,
       "assetName": "ship_imperial_cargo_freighter"
     },
     {
       "materialName": "MAT_ship_imperial_cargo_freighter_04",
       "originalName": "Graphite recess",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_normal",
       "emissive": "",
       "baseColor": [
-        0.0054,
-        0.0072,
-        0.01,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.48,
-      "smoothness": 0.54,
+      "metallic": 0.45,
+      "smoothness": 0.56,
       "emissionColor": [
         1.0,
         1.0,
@@ -3855,45 +3811,45 @@
     {
       "materialName": "MAT_ship_imperial_cargo_freighter_05",
       "originalName": "Aurora glazing",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_emissive",
       "baseColor": [
-        0.0245,
-        0.2049,
-        0.3801,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.5,
-      "smoothness": 0.83,
+      "metallic": 0.34,
+      "smoothness": 0.86,
       "emissionColor": [
         1.0,
         1.0,
         1.0
       ],
-      "emissionStrength": 0.0,
+      "emissionStrength": 0.78,
       "assetName": "ship_imperial_cargo_freighter"
     },
     {
       "materialName": "MAT_ship_imperial_cargo_freighter_06",
       "originalName": "Indigo glazing",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_emissive",
       "baseColor": [
-        0.047,
-        0.0835,
-        0.2234,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.5,
-      "smoothness": 0.82,
+      "metallic": 0.34,
+      "smoothness": 0.86,
       "emissionColor": [
         1.0,
         1.0,
         1.0
       ],
-      "emissionStrength": 0.0,
+      "emissionStrength": 0.78,
       "assetName": "ship_imperial_cargo_freighter"
     },
     {
@@ -3943,17 +3899,17 @@
     {
       "materialName": "MAT_tech_astral_fast_travel_beacon_00",
       "originalName": "Arcana | iron",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_iron_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_iron_normal",
       "emissive": "",
       "baseColor": [
-        0.027,
-        0.032,
-        0.045,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.76,
-      "smoothness": 0.66,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -3965,17 +3921,17 @@
     {
       "materialName": "MAT_tech_astral_fast_travel_beacon_01",
       "originalName": "Arcana | gold",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_anunnaki_gold_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_anunnaki_gold_normal",
       "emissive": "",
       "baseColor": [
-        0.48,
-        0.278,
-        0.096,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.72,
-      "smoothness": 0.7,
+      "metallic": 0.86,
+      "smoothness": 0.74,
       "emissionColor": [
         1.0,
         1.0,
@@ -3987,17 +3943,17 @@
     {
       "materialName": "MAT_tech_astral_fast_travel_beacon_02",
       "originalName": "Arcana | edge",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_normal",
       "emissive": "",
       "baseColor": [
-        0.1,
-        0.109,
-        0.14,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.77,
-      "smoothness": 0.7,
+      "metallic": 0.82,
+      "smoothness": 0.72,
       "emissionColor": [
         1.0,
         1.0,
@@ -4009,17 +3965,17 @@
     {
       "materialName": "MAT_tech_astral_fast_travel_beacon_03",
       "originalName": "Arcana | bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.186,
-        0.101,
-        0.048,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.73,
-      "smoothness": 0.61,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -4031,17 +3987,17 @@
     {
       "materialName": "MAT_tech_astral_fast_travel_beacon_04",
       "originalName": "Arcana | bright",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_bright_gold_trim_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_bright_gold_trim_normal",
       "emissive": "",
       "baseColor": [
-        0.78,
-        0.49,
-        0.19,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.74,
-      "smoothness": 0.75,
+      "metallic": 0.9,
+      "smoothness": 0.8,
       "emissionColor": [
         1.0,
         1.0,
@@ -4053,83 +4009,83 @@
     {
       "materialName": "MAT_tech_astral_fast_travel_beacon_05",
       "originalName": "Arcana | amethyst",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_emissive",
       "baseColor": [
-        0.31,
-        0.074,
-        0.67,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.3,
-      "smoothness": 0.77,
+      "metallic": 0.25,
+      "smoothness": 0.82,
       "emissionColor": [
-        0.0992,
-        0.0237,
-        0.2144
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.65,
       "assetName": "tech_astral_fast_travel_beacon"
     },
     {
       "materialName": "MAT_tech_astral_fast_travel_beacon_06",
       "originalName": "Arcana | ice",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ice_aether_core_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ice_aether_core_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_ice_aether_core_emissive",
       "baseColor": [
-        0.35,
-        0.92,
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.14,
+      "smoothness": 0.86,
+      "emissionColor": [
+        1.0,
         1.0,
         1.0
       ],
-      "metallic": 0.24,
-      "smoothness": 0.83,
-      "emissionColor": [
-        0.2205,
-        0.5796,
-        0.63
-      ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.45,
       "assetName": "tech_astral_fast_travel_beacon"
     },
     {
       "materialName": "MAT_tech_astral_fast_travel_beacon_07",
       "originalName": "Arcana | lilac",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_emissive",
       "baseColor": [
-        0.66,
-        0.35,
-        0.95,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.27,
-      "smoothness": 0.78,
+      "metallic": 0.22,
+      "smoothness": 0.84,
       "emissionColor": [
-        0.297,
-        0.1575,
-        0.4275
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.35,
       "assetName": "tech_astral_fast_travel_beacon"
     },
     {
       "materialName": "MAT_tech_crystal_energy_cargo_container_00",
       "originalName": "Arcana | black",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_normal",
       "emissive": "",
       "baseColor": [
-        0.011,
-        0.015,
-        0.023,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.47,
-      "smoothness": 0.61,
+      "metallic": 0.45,
+      "smoothness": 0.56,
       "emissionColor": [
         1.0,
         1.0,
@@ -4141,17 +4097,17 @@
     {
       "materialName": "MAT_tech_crystal_energy_cargo_container_01",
       "originalName": "Arcana | bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.186,
-        0.101,
-        0.048,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.73,
-      "smoothness": 0.61,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -4163,17 +4119,17 @@
     {
       "materialName": "MAT_tech_crystal_energy_cargo_container_02",
       "originalName": "Arcana | iron",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_iron_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_iron_normal",
       "emissive": "",
       "baseColor": [
-        0.027,
-        0.032,
-        0.045,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.76,
-      "smoothness": 0.66,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -4185,17 +4141,17 @@
     {
       "materialName": "MAT_tech_crystal_energy_cargo_container_03",
       "originalName": "Arcana | edge",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_normal",
       "emissive": "",
       "baseColor": [
-        0.1,
-        0.109,
-        0.14,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.77,
-      "smoothness": 0.7,
+      "metallic": 0.82,
+      "smoothness": 0.72,
       "emissionColor": [
         1.0,
         1.0,
@@ -4207,17 +4163,17 @@
     {
       "materialName": "MAT_tech_crystal_energy_cargo_container_04",
       "originalName": "Arcana | gold",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_anunnaki_gold_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_anunnaki_gold_normal",
       "emissive": "",
       "baseColor": [
-        0.48,
-        0.278,
-        0.096,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.72,
-      "smoothness": 0.7,
+      "metallic": 0.86,
+      "smoothness": 0.74,
       "emissionColor": [
         1.0,
         1.0,
@@ -4229,17 +4185,17 @@
     {
       "materialName": "MAT_tech_crystal_energy_cargo_container_05",
       "originalName": "Arcana | bright",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_bright_gold_trim_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_bright_gold_trim_normal",
       "emissive": "",
       "baseColor": [
-        0.78,
-        0.49,
-        0.19,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.74,
-      "smoothness": 0.75,
+      "metallic": 0.9,
+      "smoothness": 0.8,
       "emissionColor": [
         1.0,
         1.0,
@@ -4251,39 +4207,39 @@
     {
       "materialName": "MAT_tech_crystal_energy_cargo_container_06",
       "originalName": "Arcana | aqua",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_emissive",
       "baseColor": [
-        0.036,
-        0.68,
-        0.87,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.26,
-      "smoothness": 0.81,
+      "metallic": 0.2,
+      "smoothness": 0.85,
       "emissionColor": [
-        0.0162,
-        0.306,
-        0.3915
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.6,
       "assetName": "tech_crystal_energy_cargo_container"
     },
     {
       "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_00",
       "originalName": "Arcana | iron",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_iron_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_iron_normal",
       "emissive": "",
       "baseColor": [
-        0.027,
-        0.032,
-        0.045,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.76,
-      "smoothness": 0.66,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -4295,17 +4251,17 @@
     {
       "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_01",
       "originalName": "Arcana | gold",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_anunnaki_gold_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_anunnaki_gold_normal",
       "emissive": "",
       "baseColor": [
-        0.48,
-        0.278,
-        0.096,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.72,
-      "smoothness": 0.7,
+      "metallic": 0.86,
+      "smoothness": 0.74,
       "emissionColor": [
         1.0,
         1.0,
@@ -4317,17 +4273,17 @@
     {
       "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_02",
       "originalName": "Arcana | edge",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_normal",
       "emissive": "",
       "baseColor": [
-        0.1,
-        0.109,
-        0.14,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.77,
-      "smoothness": 0.7,
+      "metallic": 0.82,
+      "smoothness": 0.72,
       "emissionColor": [
         1.0,
         1.0,
@@ -4339,17 +4295,17 @@
     {
       "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_03",
       "originalName": "Arcana | bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.186,
-        0.101,
-        0.048,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.73,
-      "smoothness": 0.61,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -4361,60 +4317,60 @@
     {
       "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_04",
       "originalName": "Arcana | aqua",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_emissive",
       "baseColor": [
-        0.036,
-        0.68,
-        0.87,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.26,
-      "smoothness": 0.81,
+      "metallic": 0.2,
+      "smoothness": 0.85,
       "emissionColor": [
-        0.0162,
-        0.306,
-        0.3915
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.6,
       "assetName": "tech_lyceum_celestial_armillary_sphere"
     },
     {
       "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_05",
       "originalName": "Arcana | ice",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ice_aether_core_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ice_aether_core_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_ice_aether_core_emissive",
       "baseColor": [
-        0.35,
-        0.92,
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.14,
+      "smoothness": 0.86,
+      "emissionColor": [
+        1.0,
         1.0,
         1.0
       ],
-      "metallic": 0.24,
-      "smoothness": 0.83,
-      "emissionColor": [
-        0.2205,
-        0.5796,
-        0.63
-      ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.45,
       "assetName": "tech_lyceum_celestial_armillary_sphere"
     },
     {
       "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_06",
       "originalName": "Arcana | jade",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_jade_alloy_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_jade_alloy_normal",
       "emissive": "",
       "baseColor": [
-        0.032,
-        0.145,
-        0.14,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.59,
+      "metallic": 0.56,
       "smoothness": 0.68,
       "emissionColor": [
         1.0,
@@ -4427,61 +4383,61 @@
     {
       "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_07",
       "originalName": "Arcana | amethyst",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_emissive",
       "baseColor": [
-        0.31,
-        0.074,
-        0.67,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.3,
-      "smoothness": 0.77,
+      "metallic": 0.25,
+      "smoothness": 0.82,
       "emissionColor": [
-        0.0992,
-        0.0237,
-        0.2144
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.65,
       "assetName": "tech_lyceum_celestial_armillary_sphere"
     },
     {
       "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_08",
       "originalName": "Arcana | lilac",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_emissive",
       "baseColor": [
-        0.66,
-        0.35,
-        0.95,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.27,
-      "smoothness": 0.78,
+      "metallic": 0.22,
+      "smoothness": 0.84,
       "emissionColor": [
-        0.297,
-        0.1575,
-        0.4275
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.35,
       "assetName": "tech_lyceum_celestial_armillary_sphere"
     },
     {
       "materialName": "MAT_tech_lyceum_holographic_study_desk_00",
       "originalName": "Arcana | iron",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_iron_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_iron_normal",
       "emissive": "",
       "baseColor": [
-        0.027,
-        0.032,
-        0.045,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.76,
-      "smoothness": 0.66,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -4493,17 +4449,17 @@
     {
       "materialName": "MAT_tech_lyceum_holographic_study_desk_01",
       "originalName": "Arcana | edge",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_normal",
       "emissive": "",
       "baseColor": [
-        0.1,
-        0.109,
-        0.14,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.77,
-      "smoothness": 0.7,
+      "metallic": 0.82,
+      "smoothness": 0.72,
       "emissionColor": [
         1.0,
         1.0,
@@ -4515,17 +4471,17 @@
     {
       "materialName": "MAT_tech_lyceum_holographic_study_desk_02",
       "originalName": "Arcana | black",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_normal",
       "emissive": "",
       "baseColor": [
-        0.011,
-        0.015,
-        0.023,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.47,
-      "smoothness": 0.61,
+      "metallic": 0.45,
+      "smoothness": 0.56,
       "emissionColor": [
         1.0,
         1.0,
@@ -4537,17 +4493,17 @@
     {
       "materialName": "MAT_tech_lyceum_holographic_study_desk_03",
       "originalName": "Arcana | bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.186,
-        0.101,
-        0.048,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.73,
-      "smoothness": 0.61,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -4559,17 +4515,17 @@
     {
       "materialName": "MAT_tech_lyceum_holographic_study_desk_04",
       "originalName": "Arcana | gold",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_anunnaki_gold_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_anunnaki_gold_normal",
       "emissive": "",
       "baseColor": [
-        0.48,
-        0.278,
-        0.096,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.72,
-      "smoothness": 0.7,
+      "metallic": 0.86,
+      "smoothness": 0.74,
       "emissionColor": [
         1.0,
         1.0,
@@ -4581,17 +4537,17 @@
     {
       "materialName": "MAT_tech_lyceum_holographic_study_desk_05",
       "originalName": "Arcana | bright",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_bright_gold_trim_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_bright_gold_trim_normal",
       "emissive": "",
       "baseColor": [
-        0.78,
-        0.49,
-        0.19,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.74,
-      "smoothness": 0.75,
+      "metallic": 0.9,
+      "smoothness": 0.8,
       "emissionColor": [
         1.0,
         1.0,
@@ -4603,61 +4559,61 @@
     {
       "materialName": "MAT_tech_lyceum_holographic_study_desk_06",
       "originalName": "Arcana | amethyst",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_emissive",
       "baseColor": [
-        0.31,
-        0.074,
-        0.67,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.3,
-      "smoothness": 0.77,
+      "metallic": 0.25,
+      "smoothness": 0.82,
       "emissionColor": [
-        0.0992,
-        0.0237,
-        0.2144
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.65,
       "assetName": "tech_lyceum_holographic_study_desk"
     },
     {
       "materialName": "MAT_tech_lyceum_holographic_study_desk_07",
       "originalName": "Arcana | lilac",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_lilac_prism_crystal_emissive",
       "baseColor": [
-        0.66,
-        0.35,
-        0.95,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.27,
-      "smoothness": 0.78,
+      "metallic": 0.22,
+      "smoothness": 0.84,
       "emissionColor": [
-        0.297,
-        0.1575,
-        0.4275
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.35,
       "assetName": "tech_lyceum_holographic_study_desk"
     },
     {
       "materialName": "MAT_tech_prismatic_exchange_holo_pillar_00",
       "originalName": "Arcana | iron",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_iron_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_iron_normal",
       "emissive": "",
       "baseColor": [
-        0.027,
-        0.032,
-        0.045,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.76,
-      "smoothness": 0.66,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -4669,17 +4625,17 @@
     {
       "materialName": "MAT_tech_prismatic_exchange_holo_pillar_01",
       "originalName": "Arcana | edge",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_normal",
       "emissive": "",
       "baseColor": [
-        0.1,
-        0.109,
-        0.14,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.77,
-      "smoothness": 0.7,
+      "metallic": 0.82,
+      "smoothness": 0.72,
       "emissionColor": [
         1.0,
         1.0,
@@ -4691,17 +4647,17 @@
     {
       "materialName": "MAT_tech_prismatic_exchange_holo_pillar_02",
       "originalName": "Arcana | bronze",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.186,
-        0.101,
-        0.048,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.73,
-      "smoothness": 0.61,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -4713,17 +4669,17 @@
     {
       "materialName": "MAT_tech_prismatic_exchange_holo_pillar_03",
       "originalName": "Arcana | gold",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_anunnaki_gold_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_anunnaki_gold_normal",
       "emissive": "",
       "baseColor": [
-        0.48,
-        0.278,
-        0.096,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.72,
-      "smoothness": 0.7,
+      "metallic": 0.86,
+      "smoothness": 0.74,
       "emissionColor": [
         1.0,
         1.0,
@@ -4735,17 +4691,17 @@
     {
       "materialName": "MAT_tech_prismatic_exchange_holo_pillar_04",
       "originalName": "Arcana | bright",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_bright_gold_trim_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_bright_gold_trim_normal",
       "emissive": "",
       "baseColor": [
-        0.78,
-        0.49,
-        0.19,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.74,
-      "smoothness": 0.75,
+      "metallic": 0.9,
+      "smoothness": 0.8,
       "emissionColor": [
         1.0,
         1.0,
@@ -4757,17 +4713,17 @@
     {
       "materialName": "MAT_tech_prismatic_exchange_holo_pillar_05",
       "originalName": "Arcana | black",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_obsidian_lacquer_normal",
       "emissive": "",
       "baseColor": [
-        0.011,
-        0.015,
-        0.023,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.47,
-      "smoothness": 0.61,
+      "metallic": 0.45,
+      "smoothness": 0.56,
       "emissionColor": [
         1.0,
         1.0,
@@ -4779,16 +4735,16 @@
     {
       "materialName": "MAT_tech_prismatic_exchange_holo_pillar_06",
       "originalName": "Arcana | jade",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_jade_alloy_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_jade_alloy_normal",
       "emissive": "",
       "baseColor": [
-        0.032,
-        0.145,
-        0.14,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.59,
+      "metallic": 0.56,
       "smoothness": 0.68,
       "emissionColor": [
         1.0,
@@ -4801,39 +4757,39 @@
     {
       "materialName": "MAT_tech_prismatic_exchange_holo_pillar_07",
       "originalName": "Arcana | aqua",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_emissive",
       "baseColor": [
-        0.036,
-        0.68,
-        0.87,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.26,
-      "smoothness": 0.81,
+      "metallic": 0.2,
+      "smoothness": 0.85,
       "emissionColor": [
-        0.0162,
-        0.306,
-        0.3915
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.6,
       "assetName": "tech_prismatic_exchange_holo_pillar"
     },
     {
       "materialName": "MAT_tech_sovereign_astrolabe_monument_00",
       "originalName": "Antique electrum",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_aged_bronze_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_aged_bronze_normal",
       "emissive": "",
       "baseColor": [
-        0.3185,
-        0.2049,
-        0.0835,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.85,
-      "smoothness": 0.67,
+      "metallic": 0.8,
+      "smoothness": 0.6,
       "emissionColor": [
         1.0,
         1.0,
@@ -4845,17 +4801,17 @@
     {
       "materialName": "MAT_tech_sovereign_astrolabe_monument_01",
       "originalName": "Blued steel",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_arcana_edge_steel_normal",
       "emissive": "",
       "baseColor": [
-        0.0509,
-        0.0593,
-        0.0783,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.84,
-      "smoothness": 0.68,
+      "metallic": 0.82,
+      "smoothness": 0.72,
       "emissionColor": [
         1.0,
         1.0,
@@ -4867,105 +4823,105 @@
     {
       "materialName": "MAT_tech_sovereign_astrolabe_monument_02",
       "originalName": "Glacial aether",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cyan_aether_crystal_emissive",
       "baseColor": [
-        0.0835,
-        0.7874,
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.2,
+      "smoothness": 0.85,
+      "emissionColor": [
+        1.0,
         1.0,
         1.0
       ],
-      "metallic": 0.26,
-      "smoothness": 0.8,
-      "emissionColor": [
-        0.0585,
-        0.5512,
-        0.7
-      ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.6,
       "assetName": "tech_sovereign_astrolabe_monument"
     },
     {
       "materialName": "MAT_tech_sovereign_astrolabe_monument_03",
       "originalName": "Amethyst",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_cosmic_stained_glass_emissive",
       "baseColor": [
-        0.307,
-        0.2049,
-        0.8689,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.32,
-      "smoothness": 0.77,
+      "metallic": 0.25,
+      "smoothness": 0.82,
       "emissionColor": [
-        0.1105,
-        0.0738,
-        0.3128
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 1.65,
       "assetName": "tech_sovereign_astrolabe_monument"
     },
     {
       "materialName": "MAT_tech_sovereign_astrolabe_monument_04",
       "originalName": "Deep prism",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_glacier_aurora_glass_emissive",
       "baseColor": [
-        0.0272,
-        0.2633,
-        0.587,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.37,
-      "smoothness": 0.76,
+      "metallic": 0.34,
+      "smoothness": 0.86,
       "emissionColor": [
-        0.0095,
-        0.0921,
-        0.2055
+        1.0,
+        1.0,
+        1.0
       ],
-      "emissionStrength": 1.0,
+      "emissionStrength": 0.78,
       "assetName": "tech_sovereign_astrolabe_monument"
     },
     {
       "materialName": "MAT_tech_sovereign_astrolabe_monument_05",
       "originalName": "Aether flux",
-      "albedo": "",
-      "normal": "",
-      "emissive": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_ice_aether_core_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_ice_aether_core_normal",
+      "emissive": "Textures/AureaNexo/Assets/an18_ice_aether_core_emissive",
       "baseColor": [
-        0.1193,
-        0.6559,
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.14,
+      "smoothness": 0.86,
+      "emissionColor": [
+        1.0,
         1.0,
         1.0
       ],
-      "metallic": 0.05,
-      "smoothness": 0.78,
-      "emissionColor": [
-        0.1193,
-        0.6559,
-        1.0
-      ],
-      "emissionStrength": 1.7,
+      "emissionStrength": 1.45,
       "assetName": "tech_sovereign_astrolabe_monument"
     },
     {
       "materialName": "MAT_tech_sovereign_astrolabe_monument_06",
       "originalName": "Midnight basalt",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_obsidian_reveals_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_obsidian_reveals_normal",
       "emissive": "",
       "baseColor": [
-        0.0196,
-        0.022,
-        0.0331,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
-      "metallic": 0.25,
-      "smoothness": 0.6,
+      "metallic": 0.22,
+      "smoothness": 0.64,
       "emissionColor": [
         1.0,
         1.0,
@@ -4977,17 +4933,17 @@
     {
       "materialName": "MAT_tech_sovereign_astrolabe_monument_07",
       "originalName": "Polished champagne",
-      "albedo": "",
-      "normal": "",
+      "albedo": "Textures/AureaNexo/Assets/an18_bright_gold_trim_albedo",
+      "normal": "Textures/AureaNexo/Assets/an18_bright_gold_trim_normal",
       "emissive": "",
       "baseColor": [
-        0.6038,
-        0.4624,
-        0.233,
+        0.8,
+        0.8,
+        0.8,
         1.0
       ],
       "metallic": 0.9,
-      "smoothness": 0.77,
+      "smoothness": 0.8,
       "emissionColor": [
         1.0,
         1.0,
@@ -5083,6 +5039,1744 @@
       ],
       "emissionStrength": 1.85,
       "assetName": "vehicle_macro_imperial_merchant_frigate_spaceship_lowpoly_dark_metal_gold_trim_cyan_thrusters"
+    },
+    {
+      "materialName": "MAT_building_conclave_citadel_north_00",
+      "originalName": "obsidian_masonry",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_normal",
+      "emissive": "",
+      "baseColor": [
+        0.85,
+        0.85,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.44,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_conclave_citadel_north"
+    },
+    {
+      "materialName": "MAT_building_conclave_citadel_north_01",
+      "originalName": "obsidian_armor",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_armor_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_armor_normal",
+      "emissive": "",
+      "baseColor": [
+        0.84,
+        0.86,
+        0.9,
+        1.0
+      ],
+      "metallic": 0.42,
+      "smoothness": 0.6,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_conclave_citadel_north"
+    },
+    {
+      "materialName": "MAT_building_conclave_citadel_north_02",
+      "originalName": "antique_gold",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_antique_gold_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_antique_gold_normal",
+      "emissive": "",
+      "baseColor": [
+        0.98,
+        0.92,
+        0.78,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.72,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_conclave_citadel_north"
+    },
+    {
+      "materialName": "MAT_building_conclave_citadel_north_03",
+      "originalName": "aether_crystal_cyan",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_emissive",
+      "baseColor": [
+        0.86,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.15,
+      "smoothness": 0.9,
+      "emissionColor": [
+        0.2,
+        0.92,
+        1.0
+      ],
+      "emissionStrength": 2.25,
+      "assetName": "building_conclave_citadel_north"
+    },
+    {
+      "materialName": "MAT_building_conclave_citadel_north_04",
+      "originalName": "stained_glass_cosmic",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_stained_glass_cosmic_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_stained_glass_cosmic_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_stained_glass_cosmic_emissive",
+      "baseColor": [
+        0.95,
+        0.94,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.18,
+      "smoothness": 0.88,
+      "emissionColor": [
+        0.46,
+        0.44,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "building_conclave_citadel_north"
+    },
+    {
+      "materialName": "MAT_building_conclave_citadel_north_05",
+      "originalName": "imperial_banner_crimson",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_imperial_banner_crimson_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_imperial_banner_crimson_normal",
+      "emissive": "",
+      "baseColor": [
+        0.94,
+        0.88,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.1,
+      "smoothness": 0.34,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_conclave_citadel_north"
+    },
+    {
+      "materialName": "MAT_building_conclave_citadel_north_06",
+      "originalName": "roof_slate_bronze",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_roof_slate_bronze_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_roof_slate_bronze_normal",
+      "emissive": "",
+      "baseColor": [
+        0.84,
+        0.88,
+        0.92,
+        1.0
+      ],
+      "metallic": 0.36,
+      "smoothness": 0.54,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_conclave_citadel_north"
+    },
+    {
+      "materialName": "MAT_building_hydro_aether_forge_00",
+      "originalName": "obsidian_masonry",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_normal",
+      "emissive": "",
+      "baseColor": [
+        0.85,
+        0.85,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.44,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_hydro_aether_forge"
+    },
+    {
+      "materialName": "MAT_building_hydro_aether_forge_01",
+      "originalName": "obsidian_armor",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_armor_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_armor_normal",
+      "emissive": "",
+      "baseColor": [
+        0.84,
+        0.86,
+        0.9,
+        1.0
+      ],
+      "metallic": 0.42,
+      "smoothness": 0.6,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_hydro_aether_forge"
+    },
+    {
+      "materialName": "MAT_building_hydro_aether_forge_02",
+      "originalName": "forged_brass",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_forged_brass_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_forged_brass_normal",
+      "emissive": "",
+      "baseColor": [
+        0.96,
+        0.86,
+        0.7,
+        1.0
+      ],
+      "metallic": 0.84,
+      "smoothness": 0.64,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_hydro_aether_forge"
+    },
+    {
+      "materialName": "MAT_building_hydro_aether_forge_03",
+      "originalName": "aether_crystal_cyan",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_emissive",
+      "baseColor": [
+        0.86,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.15,
+      "smoothness": 0.9,
+      "emissionColor": [
+        0.2,
+        0.92,
+        1.0
+      ],
+      "emissionStrength": 2.25,
+      "assetName": "building_hydro_aether_forge"
+    },
+    {
+      "materialName": "MAT_building_hydro_aether_forge_04",
+      "originalName": "roof_slate_bronze",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_roof_slate_bronze_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_roof_slate_bronze_normal",
+      "emissive": "",
+      "baseColor": [
+        0.84,
+        0.88,
+        0.92,
+        1.0
+      ],
+      "metallic": 0.36,
+      "smoothness": 0.54,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_hydro_aether_forge"
+    },
+    {
+      "materialName": "MAT_building_hydro_aether_forge_05",
+      "originalName": "stained_glass_amber",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_emissive",
+      "baseColor": [
+        1.0,
+        0.94,
+        0.82,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.88,
+      "emissionColor": [
+        1.0,
+        0.72,
+        0.28
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_hydro_aether_forge"
+    },
+    {
+      "materialName": "MAT_building_hydro_aether_forge_06",
+      "originalName": "antique_gold",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_antique_gold_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_antique_gold_normal",
+      "emissive": "",
+      "baseColor": [
+        0.98,
+        0.92,
+        0.78,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.72,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_hydro_aether_forge"
+    },
+    {
+      "materialName": "MAT_building_grand_emporium_hall_00",
+      "originalName": "obsidian_masonry",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_normal",
+      "emissive": "",
+      "baseColor": [
+        0.85,
+        0.85,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.44,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_grand_emporium_hall"
+    },
+    {
+      "materialName": "MAT_building_grand_emporium_hall_01",
+      "originalName": "antique_gold",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_antique_gold_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_antique_gold_normal",
+      "emissive": "",
+      "baseColor": [
+        0.98,
+        0.92,
+        0.78,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.72,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_grand_emporium_hall"
+    },
+    {
+      "materialName": "MAT_building_grand_emporium_hall_02",
+      "originalName": "aether_crystal_cyan",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_emissive",
+      "baseColor": [
+        0.86,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.15,
+      "smoothness": 0.9,
+      "emissionColor": [
+        0.2,
+        0.92,
+        1.0
+      ],
+      "emissionStrength": 2.25,
+      "assetName": "building_grand_emporium_hall"
+    },
+    {
+      "materialName": "MAT_building_grand_emporium_hall_03",
+      "originalName": "roof_slate_bronze",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_roof_slate_bronze_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_roof_slate_bronze_normal",
+      "emissive": "",
+      "baseColor": [
+        0.84,
+        0.88,
+        0.92,
+        1.0
+      ],
+      "metallic": 0.36,
+      "smoothness": 0.54,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_grand_emporium_hall"
+    },
+    {
+      "materialName": "MAT_building_grand_emporium_hall_04",
+      "originalName": "obsidian_armor",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_armor_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_armor_normal",
+      "emissive": "",
+      "baseColor": [
+        0.84,
+        0.86,
+        0.9,
+        1.0
+      ],
+      "metallic": 0.42,
+      "smoothness": 0.6,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_grand_emporium_hall"
+    },
+    {
+      "materialName": "MAT_building_grand_emporium_hall_05",
+      "originalName": "stained_glass_cosmic",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_stained_glass_cosmic_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_stained_glass_cosmic_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_stained_glass_cosmic_emissive",
+      "baseColor": [
+        0.95,
+        0.94,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.18,
+      "smoothness": 0.88,
+      "emissionColor": [
+        0.46,
+        0.44,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "building_grand_emporium_hall"
+    },
+    {
+      "materialName": "MAT_building_grand_emporium_hall_06",
+      "originalName": "imperial_banner_crimson",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_imperial_banner_crimson_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_imperial_banner_crimson_normal",
+      "emissive": "",
+      "baseColor": [
+        0.94,
+        0.88,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.1,
+      "smoothness": 0.34,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_grand_emporium_hall"
+    },
+    {
+      "materialName": "MAT_building_grand_emporium_hall_07",
+      "originalName": "stained_glass_amber",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_emissive",
+      "baseColor": [
+        1.0,
+        0.94,
+        0.82,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.88,
+      "emissionColor": [
+        1.0,
+        0.72,
+        0.28
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_grand_emporium_hall"
+    },
+    {
+      "materialName": "MAT_building_quantum_bank_vault_00",
+      "originalName": "obsidian_masonry",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_normal",
+      "emissive": "",
+      "baseColor": [
+        0.85,
+        0.85,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.44,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_quantum_bank_vault"
+    },
+    {
+      "materialName": "MAT_building_quantum_bank_vault_01",
+      "originalName": "antique_gold",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_antique_gold_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_antique_gold_normal",
+      "emissive": "",
+      "baseColor": [
+        0.98,
+        0.92,
+        0.78,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.72,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_quantum_bank_vault"
+    },
+    {
+      "materialName": "MAT_building_quantum_bank_vault_02",
+      "originalName": "obsidian_armor",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_armor_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_armor_normal",
+      "emissive": "",
+      "baseColor": [
+        0.84,
+        0.86,
+        0.9,
+        1.0
+      ],
+      "metallic": 0.42,
+      "smoothness": 0.6,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_quantum_bank_vault"
+    },
+    {
+      "materialName": "MAT_building_quantum_bank_vault_03",
+      "originalName": "aether_crystal_cyan",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_emissive",
+      "baseColor": [
+        0.86,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.15,
+      "smoothness": 0.9,
+      "emissionColor": [
+        0.2,
+        0.92,
+        1.0
+      ],
+      "emissionStrength": 2.25,
+      "assetName": "building_quantum_bank_vault"
+    },
+    {
+      "materialName": "MAT_building_quantum_bank_vault_04",
+      "originalName": "forged_brass",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_forged_brass_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_forged_brass_normal",
+      "emissive": "",
+      "baseColor": [
+        0.96,
+        0.86,
+        0.7,
+        1.0
+      ],
+      "metallic": 0.84,
+      "smoothness": 0.64,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_quantum_bank_vault"
+    },
+    {
+      "materialName": "MAT_building_quantum_bank_vault_05",
+      "originalName": "stained_glass_amber",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_emissive",
+      "baseColor": [
+        1.0,
+        0.94,
+        0.82,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.88,
+      "emissionColor": [
+        1.0,
+        0.72,
+        0.28
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_quantum_bank_vault"
+    },
+    {
+      "materialName": "MAT_building_prismatic_exchange_spire_00",
+      "originalName": "obsidian_masonry",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_normal",
+      "emissive": "",
+      "baseColor": [
+        0.85,
+        0.85,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.44,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_prismatic_exchange_spire"
+    },
+    {
+      "materialName": "MAT_building_prismatic_exchange_spire_01",
+      "originalName": "obsidian_armor",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_armor_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_armor_normal",
+      "emissive": "",
+      "baseColor": [
+        0.84,
+        0.86,
+        0.9,
+        1.0
+      ],
+      "metallic": 0.42,
+      "smoothness": 0.6,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_prismatic_exchange_spire"
+    },
+    {
+      "materialName": "MAT_building_prismatic_exchange_spire_02",
+      "originalName": "antique_gold",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_antique_gold_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_antique_gold_normal",
+      "emissive": "",
+      "baseColor": [
+        0.98,
+        0.92,
+        0.78,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.72,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_prismatic_exchange_spire"
+    },
+    {
+      "materialName": "MAT_building_prismatic_exchange_spire_03",
+      "originalName": "aether_crystal_cyan",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_emissive",
+      "baseColor": [
+        0.86,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.15,
+      "smoothness": 0.9,
+      "emissionColor": [
+        0.2,
+        0.92,
+        1.0
+      ],
+      "emissionStrength": 2.25,
+      "assetName": "building_prismatic_exchange_spire"
+    },
+    {
+      "materialName": "MAT_building_prismatic_exchange_spire_04",
+      "originalName": "stained_glass_cosmic",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_stained_glass_cosmic_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_stained_glass_cosmic_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_stained_glass_cosmic_emissive",
+      "baseColor": [
+        0.95,
+        0.94,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.18,
+      "smoothness": 0.88,
+      "emissionColor": [
+        0.46,
+        0.44,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "building_prismatic_exchange_spire"
+    },
+    {
+      "materialName": "MAT_building_prismatic_exchange_spire_05",
+      "originalName": "holo_ticker_cyan",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_holo_ticker_cyan_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_holo_ticker_cyan_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_holo_ticker_cyan_emissive",
+      "baseColor": [
+        0.86,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.22,
+      "smoothness": 0.92,
+      "emissionColor": [
+        0.22,
+        0.9,
+        1.0
+      ],
+      "emissionStrength": 2.05,
+      "assetName": "building_prismatic_exchange_spire"
+    },
+    {
+      "materialName": "MAT_building_imperial_tavern_salon_00",
+      "originalName": "obsidian_masonry",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_normal",
+      "emissive": "",
+      "baseColor": [
+        0.85,
+        0.85,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.44,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_imperial_tavern_salon"
+    },
+    {
+      "materialName": "MAT_building_imperial_tavern_salon_01",
+      "originalName": "dark_timber_walnut",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_dark_timber_walnut_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_dark_timber_walnut_normal",
+      "emissive": "",
+      "baseColor": [
+        0.92,
+        0.88,
+        0.84,
+        1.0
+      ],
+      "metallic": 0.05,
+      "smoothness": 0.48,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_imperial_tavern_salon"
+    },
+    {
+      "materialName": "MAT_building_imperial_tavern_salon_02",
+      "originalName": "forged_brass",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_forged_brass_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_forged_brass_normal",
+      "emissive": "",
+      "baseColor": [
+        0.96,
+        0.86,
+        0.7,
+        1.0
+      ],
+      "metallic": 0.84,
+      "smoothness": 0.64,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_imperial_tavern_salon"
+    },
+    {
+      "materialName": "MAT_building_imperial_tavern_salon_03",
+      "originalName": "aether_crystal_cyan",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_emissive",
+      "baseColor": [
+        0.86,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.15,
+      "smoothness": 0.9,
+      "emissionColor": [
+        0.2,
+        0.92,
+        1.0
+      ],
+      "emissionStrength": 2.25,
+      "assetName": "building_imperial_tavern_salon"
+    },
+    {
+      "materialName": "MAT_building_imperial_tavern_salon_04",
+      "originalName": "antique_gold",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_antique_gold_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_antique_gold_normal",
+      "emissive": "",
+      "baseColor": [
+        0.98,
+        0.92,
+        0.78,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.72,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_imperial_tavern_salon"
+    },
+    {
+      "materialName": "MAT_building_imperial_tavern_salon_05",
+      "originalName": "stained_glass_amber",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_emissive",
+      "baseColor": [
+        1.0,
+        0.94,
+        0.82,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.88,
+      "emissionColor": [
+        1.0,
+        0.72,
+        0.28
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_imperial_tavern_salon"
+    },
+    {
+      "materialName": "MAT_building_imperial_tavern_salon_06",
+      "originalName": "roof_slate_bronze",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_roof_slate_bronze_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_roof_slate_bronze_normal",
+      "emissive": "",
+      "baseColor": [
+        0.84,
+        0.88,
+        0.92,
+        1.0
+      ],
+      "metallic": 0.36,
+      "smoothness": 0.54,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_imperial_tavern_salon"
+    },
+    {
+      "materialName": "MAT_building_imperial_tavern_salon_07",
+      "originalName": "imperial_banner_crimson",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_imperial_banner_crimson_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_imperial_banner_crimson_normal",
+      "emissive": "",
+      "baseColor": [
+        0.94,
+        0.88,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.1,
+      "smoothness": 0.34,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_imperial_tavern_salon"
+    },
+    {
+      "materialName": "MAT_tech_apothecary_aether_cauldron_00",
+      "originalName": "obsidian_masonry",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_normal",
+      "emissive": "",
+      "baseColor": [
+        0.85,
+        0.85,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.44,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_apothecary_aether_cauldron"
+    },
+    {
+      "materialName": "MAT_tech_apothecary_aether_cauldron_01",
+      "originalName": "antique_gold",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_antique_gold_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_antique_gold_normal",
+      "emissive": "",
+      "baseColor": [
+        0.98,
+        0.92,
+        0.78,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.72,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_apothecary_aether_cauldron"
+    },
+    {
+      "materialName": "MAT_tech_apothecary_aether_cauldron_02",
+      "originalName": "alembic_emerald",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_alembic_emerald_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_alembic_emerald_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_alembic_emerald_emissive",
+      "baseColor": [
+        0.82,
+        1.0,
+        0.94,
+        1.0
+      ],
+      "metallic": 0.14,
+      "smoothness": 0.9,
+      "emissionColor": [
+        0.16,
+        0.96,
+        0.74
+      ],
+      "emissionStrength": 2.15,
+      "assetName": "tech_apothecary_aether_cauldron"
+    },
+    {
+      "materialName": "MAT_tech_apothecary_aether_cauldron_03",
+      "originalName": "aether_crystal_cyan",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_emissive",
+      "baseColor": [
+        0.86,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.15,
+      "smoothness": 0.9,
+      "emissionColor": [
+        0.2,
+        0.92,
+        1.0
+      ],
+      "emissionStrength": 2.25,
+      "assetName": "tech_apothecary_aether_cauldron"
+    },
+    {
+      "materialName": "MAT_tech_apothecary_aether_cauldron_04",
+      "originalName": "forged_brass",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_forged_brass_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_forged_brass_normal",
+      "emissive": "",
+      "baseColor": [
+        0.96,
+        0.86,
+        0.7,
+        1.0
+      ],
+      "metallic": 0.84,
+      "smoothness": 0.64,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_apothecary_aether_cauldron"
+    },
+    {
+      "materialName": "MAT_tech_apothecary_aether_cauldron_05",
+      "originalName": "stained_glass_amber",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_stained_glass_amber_emissive",
+      "baseColor": [
+        1.0,
+        0.94,
+        0.82,
+        1.0
+      ],
+      "metallic": 0.16,
+      "smoothness": 0.88,
+      "emissionColor": [
+        1.0,
+        0.72,
+        0.28
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "tech_apothecary_aether_cauldron"
+    },
+    {
+      "materialName": "MAT_tech_apothecary_aether_cauldron_06",
+      "originalName": "stained_glass_cosmic",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_stained_glass_cosmic_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_stained_glass_cosmic_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_stained_glass_cosmic_emissive",
+      "baseColor": [
+        0.95,
+        0.94,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.18,
+      "smoothness": 0.88,
+      "emissionColor": [
+        0.46,
+        0.44,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "tech_apothecary_aether_cauldron"
+    },
+    {
+      "materialName": "MAT_tech_quantum_vault_terminal_00",
+      "originalName": "obsidian_masonry",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_masonry_normal",
+      "emissive": "",
+      "baseColor": [
+        0.85,
+        0.85,
+        0.88,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.44,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_quantum_vault_terminal"
+    },
+    {
+      "materialName": "MAT_tech_quantum_vault_terminal_01",
+      "originalName": "antique_gold",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_antique_gold_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_antique_gold_normal",
+      "emissive": "",
+      "baseColor": [
+        0.98,
+        0.92,
+        0.78,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.72,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_quantum_vault_terminal"
+    },
+    {
+      "materialName": "MAT_tech_quantum_vault_terminal_02",
+      "originalName": "obsidian_armor",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_obsidian_armor_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_obsidian_armor_normal",
+      "emissive": "",
+      "baseColor": [
+        0.84,
+        0.86,
+        0.9,
+        1.0
+      ],
+      "metallic": 0.42,
+      "smoothness": 0.6,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_quantum_vault_terminal"
+    },
+    {
+      "materialName": "MAT_tech_quantum_vault_terminal_03",
+      "originalName": "aether_crystal_cyan",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_aether_crystal_cyan_emissive",
+      "baseColor": [
+        0.86,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.15,
+      "smoothness": 0.9,
+      "emissionColor": [
+        0.2,
+        0.92,
+        1.0
+      ],
+      "emissionStrength": 2.25,
+      "assetName": "tech_quantum_vault_terminal"
+    },
+    {
+      "materialName": "MAT_tech_quantum_vault_terminal_04",
+      "originalName": "holo_ticker_cyan",
+      "albedo": "Textures/AureaNexo/HeroArch/hero_holo_ticker_cyan_albedo",
+      "normal": "Textures/AureaNexo/HeroArch/hero_holo_ticker_cyan_normal",
+      "emissive": "Textures/AureaNexo/HeroArch/hero_holo_ticker_cyan_emissive",
+      "baseColor": [
+        0.86,
+        0.98,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.22,
+      "smoothness": 0.92,
+      "emissionColor": [
+        0.22,
+        0.9,
+        1.0
+      ],
+      "emissionStrength": 2.05,
+      "assetName": "tech_quantum_vault_terminal"
+    },
+    {
+      "materialName": "MAT_npc_archon_banker_fabric",
+      "originalName": "MAT_npc_archon_banker_fabric",
+      "albedo": "Textures/AureaNexo/NPCs/npc_archon_banker_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_archon_banker_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.02,
+      "smoothness": 0.3,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_archon_banker"
+    },
+    {
+      "materialName": "MAT_npc_archon_banker_skin",
+      "originalName": "MAT_npc_archon_banker_skin",
+      "albedo": "Textures/AureaNexo/NPCs/npc_archon_banker_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_archon_banker_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.42,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_archon_banker"
+    },
+    {
+      "materialName": "MAT_npc_archon_banker_metal",
+      "originalName": "MAT_npc_archon_banker_metal",
+      "albedo": "Textures/AureaNexo/NPCs/npc_archon_banker_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_archon_banker_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.76,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_archon_banker"
+    },
+    {
+      "materialName": "MAT_npc_archon_banker_emissive",
+      "originalName": "MAT_npc_archon_banker_emissive",
+      "albedo": "Textures/AureaNexo/NPCs/npc_archon_banker_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_archon_banker_normal",
+      "emissive": "Textures/AureaNexo/NPCs/npc_archon_banker_emissive",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.88,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 2.1,
+      "assetName": "npc_archon_banker"
+    },
+    {
+      "materialName": "MAT_npc_prismatic_broker_fabric",
+      "originalName": "MAT_npc_prismatic_broker_fabric",
+      "albedo": "Textures/AureaNexo/NPCs/npc_prismatic_broker_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_prismatic_broker_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.02,
+      "smoothness": 0.3,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_prismatic_broker"
+    },
+    {
+      "materialName": "MAT_npc_prismatic_broker_skin",
+      "originalName": "MAT_npc_prismatic_broker_skin",
+      "albedo": "Textures/AureaNexo/NPCs/npc_prismatic_broker_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_prismatic_broker_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.42,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_prismatic_broker"
+    },
+    {
+      "materialName": "MAT_npc_prismatic_broker_metal",
+      "originalName": "MAT_npc_prismatic_broker_metal",
+      "albedo": "Textures/AureaNexo/NPCs/npc_prismatic_broker_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_prismatic_broker_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.76,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_prismatic_broker"
+    },
+    {
+      "materialName": "MAT_npc_prismatic_broker_emissive",
+      "originalName": "MAT_npc_prismatic_broker_emissive",
+      "albedo": "Textures/AureaNexo/NPCs/npc_prismatic_broker_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_prismatic_broker_normal",
+      "emissive": "Textures/AureaNexo/NPCs/npc_prismatic_broker_emissive",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.88,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 2.1,
+      "assetName": "npc_prismatic_broker"
+    },
+    {
+      "materialName": "MAT_npc_aether_apothecary_fabric",
+      "originalName": "MAT_npc_aether_apothecary_fabric",
+      "albedo": "Textures/AureaNexo/NPCs/npc_aether_apothecary_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_aether_apothecary_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.02,
+      "smoothness": 0.3,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aether_apothecary"
+    },
+    {
+      "materialName": "MAT_npc_aether_apothecary_skin",
+      "originalName": "MAT_npc_aether_apothecary_skin",
+      "albedo": "Textures/AureaNexo/NPCs/npc_aether_apothecary_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_aether_apothecary_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.42,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aether_apothecary"
+    },
+    {
+      "materialName": "MAT_npc_aether_apothecary_metal",
+      "originalName": "MAT_npc_aether_apothecary_metal",
+      "albedo": "Textures/AureaNexo/NPCs/npc_aether_apothecary_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_aether_apothecary_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.76,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_aether_apothecary"
+    },
+    {
+      "materialName": "MAT_npc_aether_apothecary_emissive",
+      "originalName": "MAT_npc_aether_apothecary_emissive",
+      "albedo": "Textures/AureaNexo/NPCs/npc_aether_apothecary_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_aether_apothecary_normal",
+      "emissive": "Textures/AureaNexo/NPCs/npc_aether_apothecary_emissive",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.88,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 2.1,
+      "assetName": "npc_aether_apothecary"
+    },
+    {
+      "materialName": "MAT_npc_star_tavern_keeper_fabric",
+      "originalName": "MAT_npc_star_tavern_keeper_fabric",
+      "albedo": "Textures/AureaNexo/NPCs/npc_star_tavern_keeper_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_star_tavern_keeper_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.02,
+      "smoothness": 0.3,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_star_tavern_keeper"
+    },
+    {
+      "materialName": "MAT_npc_star_tavern_keeper_skin",
+      "originalName": "MAT_npc_star_tavern_keeper_skin",
+      "albedo": "Textures/AureaNexo/NPCs/npc_star_tavern_keeper_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_star_tavern_keeper_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.42,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_star_tavern_keeper"
+    },
+    {
+      "materialName": "MAT_npc_star_tavern_keeper_metal",
+      "originalName": "MAT_npc_star_tavern_keeper_metal",
+      "albedo": "Textures/AureaNexo/NPCs/npc_star_tavern_keeper_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_star_tavern_keeper_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.76,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_star_tavern_keeper"
+    },
+    {
+      "materialName": "MAT_npc_star_tavern_keeper_emissive",
+      "originalName": "MAT_npc_star_tavern_keeper_emissive",
+      "albedo": "Textures/AureaNexo/NPCs/npc_star_tavern_keeper_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_star_tavern_keeper_normal",
+      "emissive": "Textures/AureaNexo/NPCs/npc_star_tavern_keeper_emissive",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.88,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 2.1,
+      "assetName": "npc_star_tavern_keeper"
+    },
+    {
+      "materialName": "MAT_npc_citadel_sentinel_fabric",
+      "originalName": "MAT_npc_citadel_sentinel_fabric",
+      "albedo": "Textures/AureaNexo/NPCs/npc_citadel_sentinel_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_citadel_sentinel_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.02,
+      "smoothness": 0.3,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citadel_sentinel"
+    },
+    {
+      "materialName": "MAT_npc_citadel_sentinel_skin",
+      "originalName": "MAT_npc_citadel_sentinel_skin",
+      "albedo": "Textures/AureaNexo/NPCs/npc_citadel_sentinel_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_citadel_sentinel_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.42,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citadel_sentinel"
+    },
+    {
+      "materialName": "MAT_npc_citadel_sentinel_metal",
+      "originalName": "MAT_npc_citadel_sentinel_metal",
+      "albedo": "Textures/AureaNexo/NPCs/npc_citadel_sentinel_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_citadel_sentinel_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.76,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citadel_sentinel"
+    },
+    {
+      "materialName": "MAT_npc_citadel_sentinel_emissive",
+      "originalName": "MAT_npc_citadel_sentinel_emissive",
+      "albedo": "Textures/AureaNexo/NPCs/npc_citadel_sentinel_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_citadel_sentinel_normal",
+      "emissive": "Textures/AureaNexo/NPCs/npc_citadel_sentinel_emissive",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.88,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 2.1,
+      "assetName": "npc_citadel_sentinel"
+    },
+    {
+      "materialName": "MAT_npc_citadel_sentinel_armor",
+      "originalName": "MAT_npc_citadel_sentinel_armor",
+      "albedo": "Textures/AureaNexo/NPCs/npc_citadel_sentinel_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_citadel_sentinel_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.78,
+      "smoothness": 0.68,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citadel_sentinel"
+    },
+    {
+      "materialName": "MAT_npc_guild_contractor_fabric",
+      "originalName": "MAT_npc_guild_contractor_fabric",
+      "albedo": "Textures/AureaNexo/NPCs/npc_guild_contractor_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_guild_contractor_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.02,
+      "smoothness": 0.3,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_guild_contractor"
+    },
+    {
+      "materialName": "MAT_npc_guild_contractor_skin",
+      "originalName": "MAT_npc_guild_contractor_skin",
+      "albedo": "Textures/AureaNexo/NPCs/npc_guild_contractor_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_guild_contractor_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.42,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_guild_contractor"
+    },
+    {
+      "materialName": "MAT_npc_guild_contractor_metal",
+      "originalName": "MAT_npc_guild_contractor_metal",
+      "albedo": "Textures/AureaNexo/NPCs/npc_guild_contractor_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_guild_contractor_normal",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.88,
+      "smoothness": 0.76,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_guild_contractor"
+    },
+    {
+      "materialName": "MAT_npc_guild_contractor_emissive",
+      "originalName": "MAT_npc_guild_contractor_emissive",
+      "albedo": "Textures/AureaNexo/NPCs/npc_guild_contractor_albedo",
+      "normal": "Textures/AureaNexo/NPCs/npc_guild_contractor_normal",
+      "emissive": "Textures/AureaNexo/NPCs/npc_guild_contractor_emissive",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.12,
+      "smoothness": 0.88,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 2.1,
+      "assetName": "npc_guild_contractor"
     }
   ]
 }
