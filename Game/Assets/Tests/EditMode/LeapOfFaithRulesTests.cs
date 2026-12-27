@@ -87,5 +87,27 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(LeapOfFaithRules.EvaluateCameraShake(0.73f), 0.1f);
             Assert.AreEqual(0f, LeapOfFaithRules.EvaluateCameraShake(1.0f), 0.0001f);
         }
+
+        [Test]
+        public void LeapOfFaithController_ParticleMaterials_EnableUrpTransparencyKeywords()
+        {
+            string[] candidates =
+            {
+                System.IO.Path.Combine("Game", "Assets", "Scripts", "Presentation", "LeapOfFaithController.cs"),
+                System.IO.Path.Combine("Assets", "Scripts", "Presentation", "LeapOfFaithController.cs"),
+            };
+            string path = null;
+            foreach (string c in candidates)
+            {
+                if (System.IO.File.Exists(c)) { path = c; break; }
+            }
+            Assert.IsNotNull(path, "LeapOfFaithController.cs not found.");
+            string src = System.IO.File.ReadAllText(path);
+            StringAssert.Contains("_SURFACE_TYPE_TRANSPARENT", src, "URP Particles/Unlit requires _SURFACE_TYPE_TRANSPARENT or quads render as opaque yellow squares.");
+            StringAssert.Contains("DisableKeyword(\"_ALPHATEST_ON\")", src);
+            StringAssert.Contains("SetOverrideTag(\"RenderType\", \"Transparent\")", src);
+            StringAssert.Contains("VFX/SkillVfxAdditive", src, "Must prefer in-build SkillVfxAdditive template shader to prevent variant stripping.");
+            StringAssert.DoesNotContain("Mathf.SmoothStep(", src, "Use GLSL-style SmoothRange(edge0, edge1, x), not Mathf.SmoothStep(from, to, t).");
+        }
     }
 }

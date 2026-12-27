@@ -45,12 +45,12 @@ namespace PlanetDiscover.Presentation
                 PennantTransform.localRotation = Quaternion.Euler(sway, 0f, flutter);
             }
 
-            // Pulso sutil no selo de águia Anu no topo da prancha
+            // Pulso sutil no selo de águia Anu no topo da prancha (deixa o veio da madeira visível!)
             if (RuneDecalRenderer != null)
             {
                 if (_mpb == null) _mpb = new MaterialPropertyBlock();
-                float p = 0.72f + 0.28f * Mathf.Sin(_animClock * 2.6f);
-                var c = new Color(1.0f * p, 0.84f * p, 0.42f * p, 0.85f * p);
+                float p = 0.62f + 0.24f * Mathf.Sin(_animClock * 2.4f);
+                var c = new Color(1.0f, 0.86f, 0.48f, 0.68f * p);
                 _mpb.SetColor("_BaseColor", c);
                 _mpb.SetColor("_Color", c);
                 RuneDecalRenderer.SetPropertyBlock(_mpb);
@@ -108,6 +108,9 @@ namespace PlanetDiscover.Presentation
         private static Texture2D _cachedLandingRingTex;
         private static Texture2D _cachedShockwaveTex;
         private static Material _cachedWindTrailMat;
+        private static Material _cachedFeatherMat;
+        private static Material _cachedWindMoteMat;
+        private static Material _cachedSandCloudMat;
 
         private void Awake()
         {
@@ -470,7 +473,9 @@ namespace PlanetDiscover.Presentation
                          new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0.75f, 0.7f), new GradientAlphaKey(0f, 1f) });
             col.color = grad;
             var psr = go.GetComponent<ParticleSystemRenderer>();
-            psr.sharedMaterial = CreateAdditiveOrAlphaParticleMat(GetFeatherTexture(), additive: false);
+            psr.renderMode = ParticleSystemRenderMode.Billboard;
+            psr.alignment = ParticleSystemRenderSpace.View;
+            psr.sharedMaterial = GetFeatherMaterial();
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
             ps.Play();
@@ -526,7 +531,9 @@ namespace PlanetDiscover.Presentation
                          new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.65f), new GradientAlphaKey(0f, 1f) });
             col.color = grad;
             var psr = go.GetComponent<ParticleSystemRenderer>();
-            psr.sharedMaterial = CreateAdditiveOrAlphaParticleMat(GetFeatherTexture(), additive: false);
+            psr.renderMode = ParticleSystemRenderMode.Billboard;
+            psr.alignment = ParticleSystemRenderSpace.View;
+            psr.sharedMaterial = GetFeatherMaterial();
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
             ps.Play();
@@ -564,7 +571,9 @@ namespace PlanetDiscover.Presentation
                          new[] { new GradientAlphaKey(0.65f, 0f), new GradientAlphaKey(0.35f, 0.45f), new GradientAlphaKey(0f, 1f) });
             col.color = grad;
             var psr = go.GetComponent<ParticleSystemRenderer>();
-            psr.sharedMaterial = CreateAdditiveOrAlphaParticleMat(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: false);
+            psr.renderMode = ParticleSystemRenderMode.Billboard;
+            psr.alignment = ParticleSystemRenderSpace.View;
+            psr.sharedMaterial = GetSandCloudMaterial();
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
             ps.Play();
@@ -580,12 +589,7 @@ namespace PlanetDiscover.Presentation
             go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
             go.transform.localScale = Vector3.one * startScale;
             var mr = go.GetComponent<MeshRenderer>();
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-            var mat = new Material(sh) { name = "LeapShockRing_Mat" };
-            var tex = GetShockwaveTexture();
-            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
-            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", tex);
-            ConfigureAdditiveMaterial(mat);
+            var mat = CreateParticleMaterial("LeapShockRing_Mat", GetShockwaveTexture(), additive: true, doubleSided: true, queueOffset: 20);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
             mr.sharedMaterial = mat;
@@ -694,19 +698,17 @@ namespace PlanetDiscover.Presentation
             runeGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             runeGo.transform.localScale = new Vector3(0.84f, 1.15f, 1f);
             var runeMr = runeGo.GetComponent<MeshRenderer>();
-            var runeSh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-            var runeMat = new Material(runeSh) { name = "LeapPerch_RuneMat" };
-            var runeTex = GetEagleRuneTexture();
-            if (runeMat.HasProperty("_BaseMap")) runeMat.SetTexture("_BaseMap", runeTex);
-            if (runeMat.HasProperty("_MainTex")) runeMat.SetTexture("_MainTex", runeTex);
-            ConfigureAdditiveMaterial(runeMat);
-            if (runeMat.HasProperty("_BaseColor")) runeMat.SetColor("_BaseColor", new Color(1.0f, 0.84f, 0.42f, 0.85f));
+            var runeMat = CreateParticleMaterial("LeapPerch_RuneMat", GetEagleRuneTexture(), additive: true, doubleSided: true, queueOffset: 18);
+            var runeCol = new Color(1.0f, 0.86f, 0.48f, 0.62f);
+            if (runeMat.HasProperty("_BaseColor")) runeMat.SetColor("_BaseColor", runeCol);
+            if (runeMat.HasProperty("_Color")) runeMat.SetColor("_Color", runeCol);
             runeMr.sharedMaterial = runeMat;
             runeMr.shadowCastingMode = ShadowCastingMode.Off;
             runeMr.receiveShadows = false;
 
-            // 7. Motes dourados de pena/vento subindo pela beira do abismo
-            BuildAmbientFeathers(root.transform, new Vector3(0f, 0.25f, 1.05f), rate: 3.2f, radius: 0.75f);
+            // 7. Penas douradas delicadas + motes de vento/luz suaves subindo pela beira do abismo
+            BuildAmbientFeathers(root.transform, new Vector3(0f, 0.28f, 0.92f), rate: 1.6f, radius: 0.68f);
+            BuildAmbientWindMotes(root.transform, new Vector3(0f, 0.22f, 0.62f), rate: 4.5f, radius: 0.82f);
 
             var comp = root.AddComponent<LeapOfFaithPerchInteractable>();
             comp.Config = cfg;
@@ -754,18 +756,16 @@ namespace PlanetDiscover.Presentation
             ringGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             ringGo.transform.localScale = Vector3.one * 5.2f;
             var ringMr = ringGo.GetComponent<MeshRenderer>();
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-            var ringMat = new Material(sh) { name = "LeapLanding_RingMat" };
-            var tex = GetLandingRingTexture();
-            if (ringMat.HasProperty("_BaseMap")) ringMat.SetTexture("_BaseMap", tex);
-            if (ringMat.HasProperty("_MainTex")) ringMat.SetTexture("_MainTex", tex);
-            ConfigureAdditiveMaterial(ringMat);
-            if (ringMat.HasProperty("_BaseColor")) ringMat.SetColor("_BaseColor", new Color(0.96f, 0.80f, 0.38f, 0.38f));
+            var ringMat = CreateParticleMaterial("LeapLanding_RingMat", GetLandingRingTexture(), additive: true, doubleSided: true, queueOffset: 16);
+            var ringCol = new Color(0.96f, 0.80f, 0.38f, 0.34f);
+            if (ringMat.HasProperty("_BaseColor")) ringMat.SetColor("_BaseColor", ringCol);
+            if (ringMat.HasProperty("_Color")) ringMat.SetColor("_Color", ringCol);
             ringMr.sharedMaterial = ringMat;
             ringMr.shadowCastingMode = ShadowCastingMode.Off;
             ringMr.receiveShadows = false;
 
-            BuildAmbientFeathers(padRoot.transform, new Vector3(0f, 0.30f, 0f), rate: 1.8f, radius: 1.35f);
+            BuildAmbientFeathers(padRoot.transform, new Vector3(0f, 0.30f, 0f), rate: 1.1f, radius: 1.25f);
+            BuildAmbientWindMotes(padRoot.transform, new Vector3(0f, 0.25f, 0f), rate: 2.2f, radius: 1.35f);
         }
 
         private static Light BuildLanternPost(Transform parent, string name, Vector3 localPos, Material bronzeMat, Material glowMat)
@@ -805,12 +805,60 @@ namespace PlanetDiscover.Presentation
             var main = ps.main;
             main.loop = true;
             main.playOnAwake = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(3.0f, 5.2f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.08f, 0.24f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.18f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(2.8f, 4.6f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.06f, 0.18f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.065f, 0.115f);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.94f, 0.78f, 0.85f), new Color(1f, 0.78f, 0.34f, 0.72f));
-            main.gravityModifier = -0.025f;
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.95f, 0.82f, 0.82f), new Color(1f, 0.82f, 0.44f, 0.68f));
+            main.gravityModifier = -0.022f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 18;
+            var em = ps.emission;
+            em.rateOverTime = rate;
+            var sh = ps.shape;
+            sh.shapeType = ParticleSystemShapeType.Circle;
+            sh.radius = radius;
+            sh.rotation = new Vector3(90f, 0f, 0f);
+            var noise = ps.noise;
+            noise.enabled = true;
+            noise.strength = 0.18f;
+            noise.frequency = 0.42f;
+            var rot = ps.rotationOverLifetime;
+            rot.enabled = true;
+            rot.z = new ParticleSystem.MinMaxCurve(-1.2f, 1.2f);
+            var sz = ps.sizeOverLifetime;
+            sz.enabled = true;
+            sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.55f), new Keyframe(0.25f, 1.0f), new Keyframe(1f, 0.72f)));
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.88f, 0.18f), new GradientAlphaKey(0.62f, 0.72f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            psr.renderMode = ParticleSystemRenderMode.Billboard;
+            psr.alignment = ParticleSystemRenderSpace.View;
+            psr.sharedMaterial = GetFeatherMaterial();
+            psr.shadowCastingMode = ShadowCastingMode.Off;
+            psr.receiveShadows = false;
+            if (Application.isPlaying) ps.Play();
+        }
+
+        private static void BuildAmbientWindMotes(Transform parent, Vector3 localPos, float rate, float radius)
+        {
+            var go = new GameObject("VFX_AmbientWindMotes");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.9f, 3.6f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.16f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.028f, 0.058f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.94f, 0.74f, 0.72f), new Color(1f, 0.78f, 0.36f, 0.48f));
+            main.gravityModifier = -0.042f;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.maxParticles = 24;
             var em = ps.emission;
@@ -821,16 +869,18 @@ namespace PlanetDiscover.Presentation
             sh.rotation = new Vector3(90f, 0f, 0f);
             var noise = ps.noise;
             noise.enabled = true;
-            noise.strength = 0.16f;
-            noise.frequency = 0.45f;
+            noise.strength = 0.14f;
+            noise.frequency = 0.55f;
             var col = ps.colorOverLifetime;
             col.enabled = true;
             var g = new Gradient();
             g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.95f, 0.2f), new GradientAlphaKey(0.75f, 0.7f), new GradientAlphaKey(0f, 1f) });
+                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.85f, 0.22f), new GradientAlphaKey(0.45f, 0.72f), new GradientAlphaKey(0f, 1f) });
             col.color = g;
             var psr = go.GetComponent<ParticleSystemRenderer>();
-            psr.sharedMaterial = CreateAdditiveOrAlphaParticleMat(GetFeatherTexture(), additive: false);
+            psr.renderMode = ParticleSystemRenderMode.Billboard;
+            psr.alignment = ParticleSystemRenderSpace.View;
+            psr.sharedMaterial = GetWindMoteMaterial();
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
             if (Application.isPlaying) ps.Play();
@@ -955,53 +1005,82 @@ namespace PlanetDiscover.Presentation
             return m;
         }
 
-        private static void ConfigureAdditiveMaterial(Material mat)
+        private static Shader ResolveParticleShader()
         {
-            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f);
-            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)BlendMode.One);
-            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
-            mat.renderQueue = (int)RenderQueue.Transparent + 20;
+            var tmpl = Resources.Load<Material>("VFX/SkillVfxAdditive");
+            if (tmpl != null && tmpl.shader != null && tmpl.shader.isSupported)
+                return tmpl.shader;
+            return Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                ?? Shader.Find("Particles/Standard Unlit")
+                ?? Shader.Find("Sprites/Default");
         }
 
-        private static Material CreateAdditiveOrAlphaParticleMat(Texture2D tex, bool additive)
+        private static void ConfigureTransparentMaterial(Material mat, bool additive, bool doubleSided, int queueOffset)
         {
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-            var m = new Material(sh) { name = additive ? "LeapParticle_Add" : "LeapParticle_Alpha" };
+            if (mat == null) return;
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", additive ? 2f : 0f);
+            if (mat.HasProperty("_BlendOp")) mat.SetFloat("_BlendOp", (float)BlendOp.Add);
+            if (mat.HasProperty("_AlphaClip")) mat.SetFloat("_AlphaClip", 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            if (mat.HasProperty("_SrcBlendAlpha")) mat.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            if (mat.HasProperty("_DstBlendAlpha")) mat.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", (float)(doubleSided ? CullMode.Off : CullMode.Back));
+            if (mat.HasProperty("_ColorMode")) mat.SetFloat("_ColorMode", 0f);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.DisableKeyword("_BLENDMODE_MULTIPLY");
+            mat.DisableKeyword("_COLOROVERLAY_ON");
+            mat.DisableKeyword("_COLORCOLOR_ON");
+            if (additive) mat.EnableKeyword("_BLENDMODE_ADD");
+            else mat.DisableKeyword("_BLENDMODE_ADD");
+            mat.SetShaderPassEnabled("DepthOnly", false);
+            mat.SetShaderPassEnabled("ShadowCaster", false);
+            mat.renderQueue = (int)RenderQueue.Transparent + queueOffset;
+        }
+
+        private static Material CreateParticleMaterial(string name, Texture2D tex, bool additive, bool doubleSided, int queueOffset)
+        {
+            var sh = ResolveParticleShader();
+            var m = new Material(sh) { name = name };
             if (tex != null)
             {
                 if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
                 if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
             }
-            if (additive)
-            {
-                ConfigureAdditiveMaterial(m);
-            }
-            else
-            {
-                if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
-                if (m.HasProperty("_SrcBlend")) m.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-                if (m.HasProperty("_DstBlend")) m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-                if (m.HasProperty("_ZWrite")) m.SetInt("_ZWrite", 0);
-                m.renderQueue = (int)RenderQueue.Transparent + 10;
-            }
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", Color.white);
+            ConfigureTransparentMaterial(m, additive, doubleSided, queueOffset);
             return m;
+        }
+
+        private static Material GetFeatherMaterial()
+        {
+            if (_cachedFeatherMat != null) return _cachedFeatherMat;
+            return _cachedFeatherMat = CreateParticleMaterial("LeapParticle_FeatherAlpha", GetFeatherTexture(), additive: false, doubleSided: true, queueOffset: 12);
+        }
+
+        private static Material GetWindMoteMaterial()
+        {
+            if (_cachedWindMoteMat != null) return _cachedWindMoteMat;
+            return _cachedWindMoteMat = CreateParticleMaterial("LeapParticle_WindMoteAdd", AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true, doubleSided: true, queueOffset: 22);
+        }
+
+        private static Material GetSandCloudMaterial()
+        {
+            if (_cachedSandCloudMat != null) return _cachedSandCloudMat;
+            return _cachedSandCloudMat = CreateParticleMaterial("LeapParticle_SandCloudAlpha", AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: false, doubleSided: true, queueOffset: 10);
         }
 
         private static Material GetWindTrailMaterial()
         {
             if (_cachedWindTrailMat != null) return _cachedWindTrailMat;
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-            _cachedWindTrailMat = new Material(sh) { name = "Leap_WingTrailMat" };
             var tex = Resources.Load<Texture2D>("Textures/VFX/vfx_01b_pierce_streak") ?? AetherMagicArtEffect3DController.GetSoftGlowTexture();
-            if (tex != null)
-            {
-                if (_cachedWindTrailMat.HasProperty("_BaseMap")) _cachedWindTrailMat.SetTexture("_BaseMap", tex);
-                if (_cachedWindTrailMat.HasProperty("_MainTex")) _cachedWindTrailMat.SetTexture("_MainTex", tex);
-            }
-            ConfigureAdditiveMaterial(_cachedWindTrailMat);
-            return _cachedWindTrailMat;
+            return _cachedWindTrailMat = CreateParticleMaterial("Leap_WingTrailMat", tex, additive: true, doubleSided: true, queueOffset: 24);
         }
 
         private static Texture2D GetWoodTexture()
@@ -1041,26 +1120,43 @@ namespace PlanetDiscover.Presentation
             return _cachedStrawTex = tex;
         }
 
+        private static float SmoothRange(float edge0, float edge1, float x)
+        {
+            float t = Mathf.Clamp01((x - edge0) / Mathf.Max(1e-5f, edge1 - edge0));
+            return t * t * (3f - 2f * t);
+        }
+
         private static Texture2D GetFeatherTexture()
         {
             if (_cachedFeatherTex != null) return _cachedFeatherTex;
-            const int S = 64;
-            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { name = "LeapFeatherTex", wrapMode = TextureWrapMode.Clamp };
+            const int S = 128;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { name = "LeapFeatherTex", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             var px = new Color32[S * S];
             for (int y = 0; y < S; y++)
             for (int x = 0; x < S; x++)
             {
                 float u = (x + 0.5f) / S * 2f - 1f;
                 float v = (y + 0.5f) / S * 2f - 1f;
-                float bodyW = Mathf.Lerp(0.08f, 0.38f, Mathf.Clamp01(1f - Mathf.Abs(v + 0.05f)));
-                float curve = 0.08f * v * v;
-                float dx = Mathf.Abs(u - curve) / Mathf.Max(0.04f, bodyW);
-                float dy = Mathf.Abs(v) / 0.92f;
-                float shape = Mathf.Clamp01(1f - dx * dx) * Mathf.Clamp01(1f - Mathf.Pow(dy, 4f));
-                float quill = Mathf.Exp(-Mathf.Pow((u - curve) * 14f, 2f)) * 0.35f;
-                float a = Mathf.Clamp01(shape * 1.1f);
-                byte lum = (byte)Mathf.Clamp(Mathf.RoundToInt((0.88f + quill) * 255f), 0, 255);
-                px[y * S + x] = new Color32(lum, (byte)Mathf.RoundToInt(lum * 0.94f), (byte)Mathf.RoundToInt(lum * 0.78f), (byte)(a * 255f));
+                // Pena esguia e curva com margem 100% transparente (zero borda quadrada)
+                float spineX = 0.14f * v * v - 0.04f;
+                float absV = Mathf.Abs(v);
+                float tipFade = 1f - SmoothRange(0.62f, 0.88f, absV);
+                float widthProfile = Mathf.Lerp(0.015f, 0.24f, Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(v - 0.06f) / 0.82f), 0.72f));
+                float d = Mathf.Abs(u - spineX);
+                float barb = 0.86f + 0.14f * Mathf.Sin((v - d * 1.45f) * 46f);
+                float vaneMask = Mathf.Clamp01(1f - Mathf.Pow(d / Mathf.Max(0.018f, widthProfile), 2.2f)) * tipFade * barb;
+                // Haste central fina (ráquis) indo da ponta até a base
+                float quill = Mathf.Exp(-Mathf.Pow(d * 34f, 2f)) * (1f - SmoothRange(0.76f, 0.90f, absV));
+                float a = Mathf.Clamp01(Mathf.Max(vaneMask, quill * 0.92f));
+                float warm = Mathf.Clamp01((v + 0.85f) * 0.58f);
+                float r = Mathf.Lerp(0.96f, 1.00f, warm) * (0.86f + 0.14f * quill);
+                float g = Mathf.Lerp(0.74f, 0.95f, warm) * (0.84f + 0.16f * quill);
+                float b = Mathf.Lerp(0.36f, 0.78f, warm) * (0.80f + 0.20f * quill);
+                byte rb = (byte)Mathf.Clamp(Mathf.RoundToInt(r * 255f), 0, 255);
+                byte gb = (byte)Mathf.Clamp(Mathf.RoundToInt(g * 255f), 0, 255);
+                byte bb = (byte)Mathf.Clamp(Mathf.RoundToInt(b * 255f), 0, 255);
+                byte ab = (byte)Mathf.Clamp(Mathf.RoundToInt(a * 255f), 0, 255);
+                px[y * S + x] = new Color32(rb, gb, bb, ab);
             }
             tex.SetPixels32(px); tex.Apply(false, true);
             return _cachedFeatherTex = tex;
@@ -1069,21 +1165,30 @@ namespace PlanetDiscover.Presentation
         private static Texture2D GetEagleRuneTexture()
         {
             if (_cachedEagleRuneTex != null) return _cachedEagleRuneTex;
-            const int S = 128;
-            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { name = "LeapEagleRuneTex", wrapMode = TextureWrapMode.Clamp };
+            const int S = 256;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { name = "LeapEagleRuneTex", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             var px = new Color32[S * S];
             for (int y = 0; y < S; y++)
             for (int x = 0; x < S; x++)
             {
                 float u = (x + 0.5f) / S * 2f - 1f;
                 float v = (y + 0.5f) / S * 2f - 1f; // +1 = ponta do salto
+                float ax = Mathf.Abs(u);
                 float r = Mathf.Sqrt(u * u + v * v);
-                float chevron1 = Mathf.Exp(-Mathf.Pow(Mathf.Abs(v - (0.55f - Mathf.Abs(u) * 0.9f)) * 11f, 2f)) * (Mathf.Abs(u) < 0.72f ? 1f : 0f);
-                float chevron2 = Mathf.Exp(-Mathf.Pow(Mathf.Abs(v - (0.15f - Mathf.Abs(u) * 0.9f)) * 11f, 2f)) * (Mathf.Abs(u) < 0.65f ? 1f : 0f);
-                float chevron3 = Mathf.Exp(-Mathf.Pow(Mathf.Abs(v - (-0.25f - Mathf.Abs(u) * 0.9f)) * 12f, 2f)) * (Mathf.Abs(u) < 0.52f ? 1f : 0f);
-                float rim = Mathf.Exp(-Mathf.Pow((r - 0.88f) * 14f, 2f)) * 0.5f;
-                float a = Mathf.Clamp01(chevron1 + chevron2 * 0.85f + chevron3 * 0.65f + rim);
-                px[y * S + x] = new Color32(255, 224, 148, (byte)(a * 255f));
+                // Três chevrons afunilados elegantes apontando para a borda (sem moldura retangular)
+                float c1 = Mathf.Exp(-Mathf.Pow((v - (0.58f - ax * 0.92f)) * 16f, 2f)) * (1f - SmoothRange(0.46f, 0.70f, ax));
+                float c2 = Mathf.Exp(-Mathf.Pow((v - (0.16f - ax * 0.92f)) * 17f, 2f)) * (1f - SmoothRange(0.38f, 0.62f, ax));
+                float c3 = Mathf.Exp(-Mathf.Pow((v - (-0.26f - ax * 0.92f)) * 18f, 2f)) * (1f - SmoothRange(0.28f, 0.50f, ax));
+                // Halo radial muito suave sob o chevron principal
+                float coreGlow = Mathf.Exp(-r * r * 5.2f) * 0.16f * (1f - SmoothRange(0.65f, 0.95f, r));
+                float edgeKill = 1f - SmoothRange(0.76f, 0.96f, Mathf.Max(ax, Mathf.Abs(v)));
+                float a = Mathf.Clamp01((c1 + c2 * 0.78f + c3 * 0.55f + coreGlow) * edgeKill);
+                // RGB pré-multiplicado pelo alpha: cantos estritamente (0,0,0,0), impossível virar placa amarela!
+                px[y * S + x] = new Color32(
+                    (byte)Mathf.RoundToInt(255f * a),
+                    (byte)Mathf.RoundToInt(220f * a),
+                    (byte)Mathf.RoundToInt(132f * a),
+                    (byte)Mathf.RoundToInt(255f * a));
             }
             tex.SetPixels32(px); tex.Apply(false, true);
             return _cachedEagleRuneTex = tex;
@@ -1092,8 +1197,8 @@ namespace PlanetDiscover.Presentation
         private static Texture2D GetLandingRingTexture()
         {
             if (_cachedLandingRingTex != null) return _cachedLandingRingTex;
-            const int S = 128;
-            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { name = "LeapLandingRingTex", wrapMode = TextureWrapMode.Clamp };
+            const int S = 256;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { name = "LeapLandingRingTex", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             var px = new Color32[S * S];
             for (int y = 0; y < S; y++)
             for (int x = 0; x < S; x++)
@@ -1102,10 +1207,16 @@ namespace PlanetDiscover.Presentation
                 float v = (y + 0.5f) / S * 2f - 1f;
                 float r = Mathf.Sqrt(u * u + v * v);
                 float ang = Mathf.Atan2(v, u);
-                float outer = Mathf.Exp(-Mathf.Pow((r - 0.86f) * 16f, 2f)) * (0.75f + 0.25f * Mathf.Cos(ang * 12f));
-                float inner = Mathf.Exp(-Mathf.Pow((r - 0.62f) * 18f, 2f)) * 0.65f;
-                float a = Mathf.Clamp01(outer + inner);
-                px[y * S + x] = new Color32(255, 214, 118, (byte)(a * 255f));
+                float outer = Mathf.Exp(-Mathf.Pow((r - 0.84f) * 20f, 2f)) * (0.72f + 0.28f * Mathf.Cos(ang * 12f));
+                float inner = Mathf.Exp(-Mathf.Pow((r - 0.62f) * 22f, 2f)) * 0.58f;
+                float edgeKill = 1f - SmoothRange(0.90f, 0.99f, r);
+                float a = Mathf.Clamp01((outer + inner) * edgeKill);
+                // RGB pré-multiplicado: zero caixa mesmo em Blend One One
+                px[y * S + x] = new Color32(
+                    (byte)Mathf.RoundToInt(255f * a),
+                    (byte)Mathf.RoundToInt(214f * a),
+                    (byte)Mathf.RoundToInt(118f * a),
+                    (byte)Mathf.RoundToInt(255f * a));
             }
             tex.SetPixels32(px); tex.Apply(false, true);
             return _cachedLandingRingTex = tex;
@@ -1114,8 +1225,8 @@ namespace PlanetDiscover.Presentation
         private static Texture2D GetShockwaveTexture()
         {
             if (_cachedShockwaveTex != null) return _cachedShockwaveTex;
-            const int S = 128;
-            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { name = "LeapShockwaveTex", wrapMode = TextureWrapMode.Clamp };
+            const int S = 256;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false) { name = "LeapShockwaveTex", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             var px = new Color32[S * S];
             for (int y = 0; y < S; y++)
             for (int x = 0; x < S; x++)
@@ -1123,10 +1234,15 @@ namespace PlanetDiscover.Presentation
                 float u = (x + 0.5f) / S * 2f - 1f;
                 float v = (y + 0.5f) / S * 2f - 1f;
                 float r = Mathf.Sqrt(u * u + v * v);
-                float ring = Mathf.Exp(-Mathf.Pow((r - 0.80f) * 10f, 2f));
-                float inner = Mathf.Exp(-Mathf.Pow((r - 0.45f) * 8f, 2f)) * 0.4f;
-                float a = Mathf.Clamp01(ring + inner) * (r < 1f ? 1f : 0f);
-                px[y * S + x] = new Color32(255, 240, 198, (byte)(a * 255f));
+                float ring = Mathf.Exp(-Mathf.Pow((r - 0.78f) * 14f, 2f));
+                float inner = Mathf.Exp(-Mathf.Pow((r - 0.46f) * 10f, 2f)) * 0.35f;
+                float edgeKill = 1f - SmoothRange(0.88f, 0.98f, r);
+                float a = Mathf.Clamp01((ring + inner) * edgeKill);
+                px[y * S + x] = new Color32(
+                    (byte)Mathf.RoundToInt(255f * a),
+                    (byte)Mathf.RoundToInt(238f * a),
+                    (byte)Mathf.RoundToInt(192f * a),
+                    (byte)Mathf.RoundToInt(255f * a));
             }
             tex.SetPixels32(px); tex.Apply(false, true);
             return _cachedShockwaveTex = tex;
