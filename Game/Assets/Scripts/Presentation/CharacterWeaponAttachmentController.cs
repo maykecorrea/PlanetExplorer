@@ -40,6 +40,13 @@ namespace PlanetDiscover.Presentation
         {
             public bool Valid;
             public bool CanHolster;
+            public bool IsLeftHand;
+            public bool IsShield;
+            public bool IsBackMount;
+            public bool IsAttachToBothSides;
+            public bool? ItemIsTwoHanded;
+            public string ResourcePath;
+            public float DrawnWorldScale;
             public Transform DrawnBone;
             public Vector3 DrawnLocalPos;
             public Quaternion DrawnLocalRot;
@@ -53,6 +60,8 @@ namespace PlanetDiscover.Presentation
         private WeaponMountSnapshot _rightMount;
         private WeaponMountSnapshot _leftMount;
         private bool _weaponsHolstered;
+        private float _hipArmorThicknessOffset;
+        private float _chestBackArmorThicknessOffset;
 
         public GameObject RightHandWeapon => _rightHandWeapon;
         public GameObject LeftHandWeaponOrShield => _leftHandWeaponOrShield;
@@ -94,6 +103,39 @@ namespace PlanetDiscover.Presentation
             _weaponsHolstered = holstered;
             ApplyMountState(_rightHandWeapon, _rightMount, holstered);
             ApplyMountState(_leftHandWeaponOrShield, _leftMount, holstered);
+        }
+
+        /// <summary>Espessura extra atual (metros) da armadura/calça no quadril usada para afastar a bainha lateral.</summary>
+        public float HipArmorThicknessOffset => _hipArmorThicknessOffset;
+
+        /// <summary>Espessura extra atual (metros) da couraça nas costas usada para afastar armas 2M e escudos.</summary>
+        public float ChestBackArmorThicknessOffset => _chestBackArmorThicknessOffset;
+
+        /// <summary>
+        /// Atualiza ao vivo a espessura extra de armadura no quadril e nas costas (ex.: ao equipar/desequipar
+        /// Armadura ou Calça modular no <c>ModularAvatarEquipmentAssembler</c>) reposicionando imediatamente as bainhas.
+        /// </summary>
+        public void SetArmorHolsterOffsets(float hipArmorExtraMeters, float chestBackArmorExtraMeters)
+        {
+            float clampedHip = Mathf.Clamp(hipArmorExtraMeters, 0f, 0.08f);
+            float clampedBack = Mathf.Clamp(chestBackArmorExtraMeters, 0f, 0.08f);
+            if (Mathf.Approximately(_hipArmorThicknessOffset, clampedHip)
+                && Mathf.Approximately(_chestBackArmorThicknessOffset, clampedBack))
+                return;
+
+            _hipArmorThicknessOffset = clampedHip;
+            _chestBackArmorThicknessOffset = clampedBack;
+
+            RefreshHolsterPoseForArmorOffset(_rightHandWeapon, ref _rightMount);
+            RefreshHolsterPoseForArmorOffset(_leftHandWeaponOrShield, ref _leftMount);
+        }
+
+        private void RefreshHolsterPoseForArmorOffset(GameObject weaponGo, ref WeaponMountSnapshot snap)
+        {
+            if (weaponGo == null || !snap.Valid || !snap.CanHolster || snap.HolsterBone == null) return;
+            ApplyCatalogHolsterPoseToSnapshot(ref snap, weaponGo);
+            if (_weaponsHolstered)
+                ApplyMountState(weaponGo, snap, holstered: true);
         }
 
         private static void ApplyMountState(GameObject weaponGo, in WeaponMountSnapshot snap, bool holstered)
@@ -1384,15 +1426,14 @@ namespace PlanetDiscover.Presentation
             }
             else if (isBow)
             {
-                // Empunhadura vertical de arquearia na mão esquerda:
-                // +Y do arco (haste superior) aponta para cima ao longo do polegar (+X de LeftHand),
-                // curva frontal (-X Unity do arco) aponta para frente ao longo dos dedos (+Y) e corda de energia fica voltada para o arqueiro!
-                float bowScale = isFemaleFrame ? 0.84f : 0.92f;
+                // Empunhadura vertical de arquearia na mão esquerda usando palma real do rig + calibração 3D completa do arco.
+                var rigMetrics = ResolveCurrentRigMetrics(isFemaleFrame);
+                float bowScale = isFemaleFrame ? WeaponMountMetricsCatalog.BowScaleFemale : WeaponMountMetricsCatalog.BowScaleMale;
                 inst.transform.localScale = targetScale * bowScale;
                 inst.transform.localPosition = new Vector3(
                     0.010f * invX * rootScale,
-                    0.048f * invY * rootScale,
-                    0.026f * invZ * rootScale);
+                    rigMetrics.LeftPalmY * invY * rootScale,
+                    rigMetrics.LeftPalmInnerZ * invZ * rootScale);
                 inst.transform.localRotation = Quaternion.Euler(0f, 0f, -82f);
                 WeaponGripCalibration.ApplyGripCenter(inst.transform, resourcePath);
             }
@@ -1428,40 +1469,45 @@ namespace PlanetDiscover.Presentation
             {
                 // Pistolas alienígenas (1M ou Gêmeas): coronha atravessando o punho fechado e cano (+Y) ao longo dos dedos
                 // (Euler 0): no idle aponta para o chão junto à coxa e no disparo (mão na altura do rosto) aponta para o alvo.
-                // O antigo +78° (cano saindo pelo polegar, como espada) cravava o corpo da pistola na coxa/quadril.
-                float pistolScale = isFemaleFrame ? 0.88f : 0.96f;
+                float pistolScale = isFemaleFrame ? WeaponMountMetricsCatalog.PistolScaleFemale : WeaponMountMetricsCatalog.PistolScaleMale;
                 Vector3 s = targetScale * pistolScale;
                 if (isLeftHand) s.x = -Mathf.Abs(s.x);
                 inst.transform.localScale = s;
                 // Calibração anatômica verificada no Blender com FBX real (w1r_t1_pistola_pulso) + 30 ossos de dedos:
-                // encaixa o cabo/coronha no centro da palma fechada (médio/anelar/mindinho abraçando o cabo, indicador no gatilho, polegar lateral).
                 float px = isFemaleFrame ? 0.078f : 0.095f;
                 float py = isFemaleFrame ? 0.098f : 0.118f;
                 float pz = isFemaleFrame ? 0.020f : 0.022f;
+                // Caracol Ácido tem a concha larga acima do cabo; desloca suavemente para que a palma abrace o cabo real.
+                if (resourcePath.IndexOf("pistola_caracol_acido", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    px -= 0.024f;
+                    py += 0.065f;
+                }
                 inst.transform.localPosition = new Vector3(
                     (isLeftHand ? px : -px) * invX * rootScale,
                     py * invY * rootScale,
                     pz * invZ * rootScale);
-                // v107: cano (+Y) ao longo dos dedos, mas com a coronha descendo pelo mindinho e o ferrolho do lado do polegar.
-                // Identidade deixava a coronha virada para o polegar = pistola de cabeça para baixo na mão (auditoria Blender).
-                inst.transform.localRotation = WeaponHandOrientationRules.ResolveHandRotation(isFirearm: true, isLeftHand);
+                inst.transform.localRotation = WeaponGripCalibration.ResolveHandGripRotation(resourcePath, isFirearm: true, isLeftHand);
             }
             else
             {
-                // Empunhadura anatômica cravada no sulco médio da palma (Y=0.076m entre punho e nós dos dedos, Z=0.026m):
-                // lâmina sai limpa pelo lado do polegar com os 5 dedos fechados abraçando o cabo (zero arma no pulso!).
+                // Empunhadura anatômica exata no sulco médio da palma medida para cada um dos 48 rigs
+                // + compensação 3D completa do centro do cabo (WeaponGripCalibration).
+                var rigMetrics = ResolveCurrentRigMetrics(isFemaleFrame);
                 bool isDagger = WeaponMotionStyleCatalog.IsDaggerModelOrItemPath(resourcePath);
                 float weaponScale = isDagger
-                    ? (isFemaleFrame ? 0.64f : 0.70f)
-                    : (isFemaleFrame ? 0.76f : 0.84f);
+                    ? (isFemaleFrame ? WeaponMountMetricsCatalog.DaggerScaleFemale : WeaponMountMetricsCatalog.DaggerScaleMale)
+                    : (isFemaleFrame ? WeaponMountMetricsCatalog.StandardWeaponScaleFemale : WeaponMountMetricsCatalog.StandardWeaponScaleMale);
+                float palmY = isLeftHand ? rigMetrics.LeftPalmY : rigMetrics.RightPalmY;
+                float palmZ = isLeftHand ? rigMetrics.LeftPalmInnerZ : rigMetrics.RightPalmInnerZ;
                 inst.transform.localScale = targetScale * weaponScale;
                 inst.transform.localPosition = new Vector3(
                     (isLeftHand ? 0.006f : -0.006f) * invX * rootScale,
-                    0.076f * invY * rootScale,
-                    0.026f * invZ * rootScale);
-                // Rifles/canhões: cano ao longo dos dedos (como a pistola) para mirar no disparo e descansar apontado ao chão;
-                // lâminas/adagas/cajados/2 mãos: lâmina saindo pelo polegar (+78°).
-                inst.transform.localRotation = WeaponHandOrientationRules.ResolveHandRotation(IsLongGunPath(resourcePath), isLeftHand);
+                    palmY * invY * rootScale,
+                    palmZ * invZ * rootScale);
+                // Rifles/canhões: cano ao longo dos dedos (com correção automática de topo invertido em wpn_leg_engenheiro);
+                // lâminas/adagas/cajados/2 mãos: lâmina saindo pelo polegar (±78°).
+                inst.transform.localRotation = WeaponGripCalibration.ResolveHandGripRotation(resourcePath, IsLongGunPath(resourcePath), isLeftHand);
                 WeaponGripCalibration.ApplyGripCenter(inst.transform, resourcePath);
             }
 
@@ -1507,51 +1553,30 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Resolve a calibração anatômica exata para qualquer um dos 12 escudos 3D oficiais (ou fallback seguro para futuros FBXs).
+        /// Resolve a calibração anatômica exata para qualquer um dos 15 escudos 3D oficiais (incluindo
+        /// <c>boss_escudo_fornalha_kargos</c>, com fonte única em <see cref="WeaponMountMetricsCatalog"/>).
         /// </summary>
         public static ShieldMountCalibration ResolveShieldMountCalibration(string resourcePath, bool isFemaleFrame)
         {
-            string key = ExtractWeaponBaseName(NormalizeModelPath(resourcePath));
-            if (string.IsNullOrEmpty(key)) key = (resourcePath ?? string.Empty).Trim();
-            string low = key.ToLowerInvariant();
-
             const float defaultClearance = 0.015f;
             Vector3 standardFrontNegZ = new Vector3(0f, -4f, -112f);
             // eq_t4_escudo_lendario tem face ornamentada em +Z: Ry(180°) espelha X, então Rz(+112°) aponta +Y para a mesma direção +X/-Y!
             Vector3 kiteFrontPosZ = new Vector3(0f, 180f, 112f);
 
-            switch (low)
+            if (WeaponMountMetricsCatalog.TryGetWeaponMetrics(resourcePath, out var wm) && wm.IsShield)
             {
-                case "esc_t1_broquel_titanio":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.70f : 0.80f, 0.015f, 0f, defaultClearance, standardFrontNegZ, true);
-                case "esc_t1_escotilha_blindada":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.65f : 0.74f, 0.032f, 0f, defaultClearance, standardFrontNegZ, true);
-                case "esc_t2_casco_tartaruga_viva":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.68f : 0.78f, 0.018f, 0f, defaultClearance, standardFrontNegZ, true);
-                case "esc_t2_escudo_safira":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.68f : 0.78f, 0.034f, 0f, defaultClearance, standardFrontNegZ, true);
-                case "esc_t3_egide_obsidiana":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.66f : 0.76f, 0.038f, 0f, defaultClearance, standardFrontNegZ, true);
-                case "esc_t3_olho_observador":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.65f : 0.74f, 0.012f, 0f, defaultClearance, standardFrontNegZ, true);
-                case "esc_t4_sarcofago_farao":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.63f : 0.72f, 0.068f, 0.006f, defaultClearance, standardFrontNegZ, true);
-                case "eq_t4_escudo_lendario":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.68f : 0.78f, 0.054f, 0.004f, defaultClearance, kiteFrontPosZ, true);
-                case "eq_ultra_escudo_nacar":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.66f : 0.76f, 0.045f, 0f, defaultClearance, standardFrontNegZ, true);
-                case "esc_t5_baluarte_cranio_abissal":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.62f : 0.70f, 0.096f, 0.005f, defaultClearance, standardFrontNegZ, true);
-                case "esc_t6_baluarte_eterno":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.65f : 0.74f, 0.012f, 0.004f, defaultClearance, standardFrontNegZ, true);
-                case "eq_escudo_do_destino":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.68f : 0.78f, 0.036f, 0f, defaultClearance, standardFrontNegZ, true);
-                case "eq_shield_aegis":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.66f : 0.76f, 0.022f, 0f, defaultClearance, standardFrontNegZ, true);
-                case "esc_2m_t5_monolito_runico":
-                    return new ShieldMountCalibration(isFemaleFrame ? 0.76f : 0.86f, 0.128f, 0.018f, defaultClearance, standardFrontNegZ, true);
+                return new ShieldMountCalibration(
+                    scale: isFemaleFrame ? wm.ShieldScaleFemale : wm.ShieldScaleMale,
+                    backWallDepthMeters: wm.ShieldBackWallDepthMeters,
+                    forearmYOffsetMeters: wm.ShieldForearmYOffsetMeters,
+                    clearanceMeters: defaultClearance,
+                    localEulerDegrees: wm.ShieldFrontFaceSignZ > 0 ? kiteFrontPosZ : standardFrontNegZ,
+                    usesMeasuredBackWall: true);
             }
 
+            string key = ExtractWeaponBaseName(NormalizeModelPath(resourcePath));
+            if (string.IsNullOrEmpty(key)) key = (resourcePath ?? string.Empty).Trim();
+            string low = key.ToLowerInvariant();
             bool isTwoHanded = low.IndexOf("esc_2m_", StringComparison.Ordinal) >= 0
                 || low.IndexOf("monolito_runico", StringComparison.Ordinal) >= 0;
             bool isFrontPosZ = low.IndexOf("eq_t4_escudo", StringComparison.Ordinal) >= 0;
@@ -1657,6 +1682,13 @@ namespace PlanetDiscover.Presentation
             return null;
         }
 
+        /// <summary>Resolve as métricas anatômicas reais (48 rigs + aliases) do corpo atual, com fallback seguro.</summary>
+        private RigHolsterMetrics ResolveCurrentRigMetrics(bool isFemaleFrame)
+        {
+            string rigId = ResolveForearmRigId();
+            return WeaponMountMetricsCatalog.ResolveRigMetricsOrFallback(rigId, isFemaleFrame);
+        }
+
         /// <summary>
         /// Retorna o centro lateral (X local), o ponto de apoio médio-distal ao longo do antebraço (Y local)
         /// e a distância dorsal real (-Z local, valor positivo em metros, percentil p02 medido diretamente no Blender)
@@ -1664,90 +1696,20 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public static void ResolveLeftForearmMetrics(string rigOrProfileId, bool isFemaleFrame, out float centerX, out float forearmAttachY, out float outerNegZ)
         {
+            if (WeaponMountMetricsCatalog.TryGetRigMetrics(rigOrProfileId, out var rig))
+            {
+                centerX = rig.LeftForearmCenterX;
+                forearmAttachY = rig.LeftForearmAttachY;
+                outerNegZ = rig.LeftForearmOuterNegZ;
+                return;
+            }
+
             centerX = isFemaleFrame ? -0.002f : -0.022f;
             forearmAttachY = isFemaleFrame ? 0.148f : 0.160f;
             outerNegZ = isFemaleFrame ? 0.038f : 0.048f;
             if (string.IsNullOrEmpty(rigOrProfileId)) return;
 
             string low = rigOrProfileId.Trim().ToLowerInvariant();
-            if (low.Length == 3 && (low[0] == 'm' || low[0] == 'f') && char.IsDigit(low[1]) && char.IsDigit(low[2]))
-                low = "avatar_" + low;
-
-            switch (low)
-            {
-                // 7 Avatars Masculinos Customizados (medidos diretamente em Blender, boneLen = 0.259m)
-                case "avatar_m01": centerX = -0.024f; forearmAttachY = 0.160f; outerNegZ = 0.049f; return;
-                case "avatar_m02": centerX = -0.015f; forearmAttachY = 0.160f; outerNegZ = 0.029f; return;
-                case "avatar_m03": centerX = -0.026f; forearmAttachY = 0.160f; outerNegZ = 0.052f; return;
-                case "avatar_m04": centerX = -0.022f; forearmAttachY = 0.160f; outerNegZ = 0.045f; return;
-                case "avatar_m05": centerX = -0.015f; forearmAttachY = 0.160f; outerNegZ = 0.029f; return;
-                case "avatar_m06": centerX = -0.030f; forearmAttachY = 0.160f; outerNegZ = 0.026f; return;
-                case "avatar_m07": centerX = 0.001f;  forearmAttachY = 0.160f; outerNegZ = 0.025f; return;
-
-                // 7 Avatars Femininos Customizados (medidos diretamente em Blender, boneLen = 0.240m)
-                case "avatar_f01": centerX = -0.007f; forearmAttachY = 0.148f; outerNegZ = 0.041f; return;
-                case "avatar_f02": centerX = 0.003f;  forearmAttachY = 0.148f; outerNegZ = 0.024f; return;
-                case "avatar_f03": centerX = -0.020f; forearmAttachY = 0.148f; outerNegZ = 0.045f; return;
-                case "avatar_f04": centerX = 0.004f;  forearmAttachY = 0.148f; outerNegZ = 0.026f; return;
-                case "avatar_f05": centerX = 0.001f;  forearmAttachY = 0.148f; outerNegZ = 0.033f; return;
-                case "avatar_f06": centerX = -0.002f; forearmAttachY = 0.148f; outerNegZ = 0.031f; return;
-                case "avatar_f07": centerX = 0.007f;  forearmAttachY = 0.148f; outerNegZ = 0.042f; return;
-
-                // Protagonistas Canônicos (Kael boneLen=0.292m, Aelira boneLen=0.202m)
-                case "hero_prince_anu": case "hero_male": case "kael": case "ally_kael_anu":
-                    centerX = -0.019f; forearmAttachY = 0.170f; outerNegZ = 0.053f; return;
-                case "hero_princess_anu": case "hero_female": case "aelira": case "ally_aelira_anu":
-                    centerX = 0.001f;  forearmAttachY = 0.128f; outerNegZ = 0.048f; return;
-
-                // 22 Classes Arcanas (p02 dorsal -Z exato medido em Blender)
-                case "sucateiro":          centerX = 0.005f;  forearmAttachY = 0.148f; outerNegZ = 0.047f; return;
-                case "bio_alquimista":     centerX = -0.008f; forearmAttachY = 0.146f; outerNegZ = 0.070f; return;
-                case "luminar":            centerX = 0.036f;  forearmAttachY = 0.144f; outerNegZ = 0.037f; return;
-                case "terraformador":      centerX = -0.025f; forearmAttachY = 0.150f; outerNegZ = 0.085f; return;
-                case "vanguarda":          centerX = -0.031f; forearmAttachY = 0.150f; outerNegZ = 0.129f; return;
-                case "emissario":          centerX = 0.004f;  forearmAttachY = 0.148f; outerNegZ = 0.076f; return;
-                case "sintetizador":       centerX = -0.012f; forearmAttachY = 0.148f; outerNegZ = 0.075f; return;
-                case "lancador_orbital":   centerX = 0.001f;  forearmAttachY = 0.146f; outerNegZ = 0.070f; return;
-                case "cibermonge": case "party_cibermonge":
-                    centerX = -0.042f; forearmAttachY = 0.166f; outerNegZ = 0.075f; return;
-                case "psionico":           centerX = -0.028f; forearmAttachY = 0.148f; outerNegZ = 0.053f; return;
-                case "cronomante_estelar": centerX = -0.011f; forearmAttachY = 0.148f; outerNegZ = 0.113f; return;
-                case "ronin_cristal":      centerX = -0.012f; forearmAttachY = 0.150f; outerNegZ = 0.074f; return;
-                case "saqueador":          centerX = 0.028f;  forearmAttachY = 0.148f; outerNegZ = 0.047f; return;
-                case "cavaleiro_vazio":    centerX = 0.003f;  forearmAttachY = 0.148f; outerNegZ = 0.128f; return;
-                case "oraculo_quantico":   centerX = -0.017f; forearmAttachY = 0.148f; outerNegZ = 0.037f; return;
-                case "arcanista_plasma":   centerX = -0.045f; forearmAttachY = 0.152f; outerNegZ = 0.097f; return;
-                case "atirador_fotons":    centerX = 0.002f;  forearmAttachY = 0.152f; outerNegZ = 0.062f; return;
-                case "tecela_neon":        centerX = -0.042f; forearmAttachY = 0.150f; outerNegZ = 0.067f; return;
-                case "espectro_fase":      centerX = -0.004f; forearmAttachY = 0.150f; outerNegZ = 0.081f; return;
-                case "invocador_cosmico":  centerX = 0.009f;  forearmAttachY = 0.152f; outerNegZ = 0.024f; return;
-                case "holografico":        centerX = -0.008f; forearmAttachY = 0.154f; outerNegZ = 0.050f; return;
-                case "nucleo_primordial":  centerX = -0.032f; forearmAttachY = 0.148f; outerNegZ = 0.035f; return;
-
-                // 10 Heróis Lendários (p02 dorsal -Z exato medido em Blender)
-                case "paladina_solar": case "angelica_solis": case "party_angelica":
-                case "aurelia": case "aurelia_solis": case "party_aurelia": case "party_aurelia_solis":
-                    centerX = -0.028f; forearmAttachY = 0.158f; outerNegZ = 0.034f; return;
-                case "valerius_korr": case "party_valerius": case "grao_arquiteto_lamina": case "grao_arconte_lamina":
-                    centerX = -0.003f; forearmAttachY = 0.164f; outerNegZ = 0.116f; return;
-                case "engenheiro_balistico": case "dante_ferros": case "party_dante":
-                    centerX = -0.022f; forearmAttachY = 0.160f; outerNegZ = 0.064f; return;
-                case "inquisidor_psionico": case "lucien_vey": case "party_lucien":
-                    centerX = -0.001f; forearmAttachY = 0.162f; outerNegZ = 0.083f; return;
-                case "hibrida_draconica": case "nyra_astria": case "party_nyra":
-                    centerX = -0.010f; forearmAttachY = 0.148f; outerNegZ = 0.039f; return;
-                case "quebradora_sistemas": case "rhea_voss": case "party_rhea":
-                    centerX = -0.010f; forearmAttachY = 0.166f; outerNegZ = 0.046f; return;
-                case "mercenario_dimensional": case "kieran_ashvale": case "party_kieran":
-                    centerX = -0.024f; forearmAttachY = 0.158f; outerNegZ = 0.063f; return;
-                case "gemea_celeste": case "selene_vaelor":
-                    centerX = -0.008f; forearmAttachY = 0.150f; outerNegZ = 0.035f; return;
-                case "gemeo_abissal": case "noxian_vaelor": case "gemeos_anomalia":
-                    centerX = -0.015f; forearmAttachY = 0.158f; outerNegZ = 0.069f; return;
-                case "corsario_estelar": case "darian_locke": case "party_darian":
-                    centerX = -0.034f; forearmAttachY = 0.158f; outerNegZ = 0.057f; return;
-            }
-
             if (low.StartsWith("avatar_f", StringComparison.Ordinal))
             {
                 centerX = -0.002f; forearmAttachY = 0.148f; outerNegZ = 0.038f;
@@ -2081,22 +2043,19 @@ namespace PlanetDiscover.Presentation
         public static bool IsTwoHandedOrBackHolsterWeaponPath(string resourcePath)
         {
             if (string.IsNullOrEmpty(resourcePath)) return false;
-            string p = resourcePath.ToLowerInvariant();
-            if (p.Contains("machadinha")) return false; // Machadinhas 1M vão para a cintura (Hips)
-            return p.Contains("w2m_") || p.Contains("w2r_")
-                || p.Contains("espada_2m") || p.Contains("espada_lira") || p.Contains("void_greatsword")
-                || p.Contains("cajado") || p.Contains("staff")
-                || p.Contains("lanca") || p.Contains("trident") || p.Contains("paladina_solar")
-                || p.Contains("foice") || p.Contains("marreta") || p.Contains("totem")
-                || p.Contains("machado") || p.Contains("axe")
-                || p.Contains("grao_arquiteto") || p.Contains("quebradora")
-                || p.Contains("mercenario") || p.Contains("corsario");
+            var arch = WeaponMountMetricsCatalog.ResolveHolsterArchetype(resourcePath, isShield: false, isAttachToBothSides: false);
+            return arch == WeaponHolsterArchetype.BackGreatswordHiltUp
+                || arch == WeaponHolsterArchetype.BackPolearmOrHeavy
+                || arch == WeaponHolsterArchetype.BackRifle
+                || arch == WeaponHolsterArchetype.BackBow
+                || arch == WeaponHolsterArchetype.BackShield;
         }
 
         /// <summary>
         /// Regra única de bainha: escudos e toda arma de 2 mãos (cajado, machado 2M, marreta, rifle, arco, espadão, lança,
         /// foice, tridente, âncora, espada-lira) vão para as COSTAS (<c>Spine2</c>); toda arma de 1 mão (inclusive pares
         /// duplos de pistolas/leques, um em cada quadril) vai para a CINTURA (<c>Hips</c>).
+        /// Protege também espadões catalogados com flag legada incorreta (ex.: <c>wpn_t4_espada_2m</c>).
         /// </summary>
         public static bool ShouldHolsterOnBack(
             string resourcePath,
@@ -2106,71 +2065,77 @@ namespace PlanetDiscover.Presentation
         {
             if (isShield) return true;
             if (isAttachToBothSides) return false; // Ex.: Pistolas Quânticas Gêmeas / Leques Gêmeos -> 1 em cada quadril
+            if (WeaponMountMetricsCatalog.TryGetWeaponMetrics(resourcePath, out var wm) && wm.Archetype == WeaponHolsterArchetype.BackGreatswordHiltUp)
+                return true;
             if (itemIsTwoHanded.HasValue) return itemIsTwoHanded.Value;
-            bool isBow = WeaponEnergyBowstringVfx.IsBowWeaponPath(resourcePath);
+            if (WeaponMountMetricsCatalog.TryGetWeaponMetrics(resourcePath, out var metrics))
+                return metrics.IsBackArchetype;
+            bool isBow = !isShield && WeaponEnergyBowstringVfx.IsBowWeaponPath(resourcePath);
             return isBow || IsLongGunPath(resourcePath) || IsTwoHandedOrBackHolsterWeaponPath(resourcePath);
         }
 
         /// <summary>
-        /// Rotação canônica nas costas (<c>Spine2</c>): mantém o eixo <c>+Y</c> da arma (cabo → ponta/cabeça)
-        /// inclinado em diagonal plana sobre as escápulas — NUNCA em <c>X = 90°</c> atravessando a lombar na horizontal!
-        /// Ponta sobe acima do ombro direito (saque natural com a mão direita); <paramref name="backSignZ"/> inclina o topo
-        /// levemente para trás afastando-o da nuca/cabelo.
+        /// Rotação canônica nas costas (<c>Spine2</c>) para armas de haste/machados/arcos/rifles (ponta acima do ombro direito).
+        /// Mantida para compatibilidade de testes e contratos existentes.
         /// </summary>
         public static Quaternion ResolveBackHolsterRotation(bool isLeftHand, bool isBow, float backSignZ, float rightSignX)
         {
-            float rollDeg = isBow ? 26f : 32f;
-            float pitchX = 4f * (backSignZ <= 0f ? -1f : 1f);
-            float rollZ = (isLeftHand ? rollDeg : -rollDeg) * (rightSignX >= 0f ? 1f : -1f);
-            return Quaternion.Euler(pitchX, 0f, rollZ);
+            return ResolveBackHolsterRotation(isLeftHand, isBow, isHiltUp: false, backSignZ, rightSignX);
         }
 
-        /// <summary>Rotação canônica na cintura (<c>Hips</c>): pistolas pendem quase verticais; lâminas/machadinhas descem para trás ao longo da coxa.</summary>
+        /// <summary>
+        /// Rotação canônica nas costas (<c>Spine2</c>):
+        /// - <paramref name="isHiltUp"/> = true (BackGreatswordHiltUp): PUNHO PARA CIMA sobre o ombro direito,
+        ///   ponta (+Y) descendo em diagonal para o quadril esquerdo!
+        /// - <paramref name="isHiltUp"/> = false (hastes/machados/arcos/rifles): ponta (+Y) subindo sobre o ombro direito.
+        /// </summary>
+        public static Quaternion ResolveBackHolsterRotation(bool isLeftHand, bool isBow, bool isHiltUp, float backSignZ, float rightSignX)
+        {
+            float backSign = backSignZ <= 0f ? -1f : 1f;
+            float rightSign = rightSignX >= 0f ? 1f : -1f;
+            float rollDeg = (isBow ? WeaponMountMetricsCatalog.BackBowDiagonalAngleDeg : WeaponMountMetricsCatalog.BackDiagonalAngleDeg) * Mathf.Deg2Rad;
+            float pitchRad = WeaponMountMetricsCatalog.BackPitchAwayDeg * Mathf.Deg2Rad;
+
+            Vector3 dirY;
+            if (isHiltUp)
+            {
+                float sx = isLeftHand ? 1f : -1f;
+                dirY = new Vector3(sx * Mathf.Sin(rollDeg) * rightSign, -Mathf.Cos(rollDeg), Mathf.Sin(pitchRad) * backSign).normalized;
+            }
+            else
+            {
+                float sx = isLeftHand ? -1f : 1f;
+                dirY = new Vector3(sx * Mathf.Sin(rollDeg) * rightSign, Mathf.Cos(rollDeg), Mathf.Sin(pitchRad) * backSign).normalized;
+            }
+            Vector3 dirZ = new Vector3(0f, 0f, backSign);
+            Vector3 dirX = Vector3.Cross(dirY, dirZ).normalized;
+            dirZ = Vector3.Cross(dirX, dirY).normalized;
+            var q = MountQuat.FromBasis(new MountVec3(dirX.x, dirX.y, dirX.z), new MountVec3(dirY.x, dirY.y, dirY.z), new MountVec3(dirZ.x, dirZ.y, dirZ.z));
+            return new Quaternion(q.X, q.Y, q.Z, q.W);
+        }
+
+        /// <summary>
+        /// Rotação canônica na cintura (<c>Hips</c>): alinha a face chata da lâmina (eixo Z local) paralela à normal lateral
+        /// do quadril (±X) para que espadas e lâminas curvas abracem o corpo varrendo para trás e para baixo em ~52°
+        /// abaixo da horizontal (ZERO "garra de caranguejo"!). Pistolas pendem quase verticais (76°) com coronha para trás.
+        /// </summary>
         public static Quaternion ResolveHipHolsterRotation(bool isPistol, float sideSign, float fwdSignZ)
         {
             float f = fwdSignZ >= 0f ? 1f : -1f;
-            if (isPistol)
-                return Quaternion.Euler(-162f * f, 0f, -8f * sideSign);
-            return Quaternion.Euler(-142f * f, 16f * -sideSign, -12f * sideSign);
-        }
+            float sweepDeg = isPistol
+                ? WeaponMountMetricsCatalog.HipPistolSweepBelowHorizDeg
+                : WeaponMountMetricsCatalog.HipSwordSweepBelowHorizDeg;
+            float theta = sweepDeg * Mathf.Deg2Rad;
+            float s = Mathf.Sin(theta);
+            float c = Mathf.Cos(theta);
 
-        private static bool ComputeInstLocalBounds(GameObject inst, out Vector3 centerLocal, out Vector3 sizeLocal)
-        {
-            centerLocal = Vector3.zero;
-            sizeLocal = Vector3.zero;
-            if (inst == null) return false;
-            var mfs = inst.GetComponentsInChildren<MeshFilter>(true);
-            Vector3 min = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
-            Vector3 max = new Vector3(float.MinValue, float.MinValue, float.MinValue);
-            bool found = false;
-            for (int i = 0; i < mfs.Length; i++)
-            {
-                var mf = mfs[i];
-                if (mf == null || mf.sharedMesh == null) continue;
-                Matrix4x4 toInst = Matrix4x4.identity;
-                Transform cur = mf.transform;
-                while (cur != null && cur != inst.transform)
-                {
-                    toInst = Matrix4x4.TRS(cur.localPosition, cur.localRotation, cur.localScale) * toInst;
-                    cur = cur.parent;
-                }
-                Bounds b = mf.sharedMesh.bounds;
-                Vector3 c = b.center;
-                Vector3 e = b.extents;
-                for (int sx = -1; sx <= 1; sx += 2)
-                for (int sy = -1; sy <= 1; sy += 2)
-                for (int sz = -1; sz <= 1; sz += 2)
-                {
-                    Vector3 pt = toInst.MultiplyPoint3x4(new Vector3(c.x + sx * e.x, c.y + sy * e.y, c.z + sz * e.z));
-                    min = Vector3.Min(min, pt);
-                    max = Vector3.Max(max, pt);
-                    found = true;
-                }
-            }
-            if (!found) return false;
-            centerLocal = (min + max) * 0.5f;
-            sizeLocal = max - min;
-            return true;
+            Vector3 dirY = new Vector3(0f, -s, -c * f).normalized;
+            Vector3 dirX = isPistol
+                ? new Vector3(0f, -c, s * f).normalized
+                : new Vector3(0f, c, -s * f).normalized;
+            Vector3 dirZ = Vector3.Cross(dirX, dirY).normalized;
+            var q = MountQuat.FromBasis(new MountVec3(dirX.x, dirX.y, dirX.z), new MountVec3(dirY.x, dirY.y, dirY.z), new MountVec3(dirZ.x, dirZ.y, dirZ.z));
+            return new Quaternion(q.X, q.Y, q.Z, q.W);
         }
 
         private WeaponMountSnapshot CaptureWeaponMountSnapshot(
@@ -2187,6 +2152,11 @@ namespace PlanetDiscover.Presentation
             {
                 Valid = drawnBone != null,
                 CanHolster = false,
+                IsLeftHand = isLeftHand,
+                IsShield = isShield,
+                IsAttachToBothSides = isAttachToBothSides,
+                ItemIsTwoHanded = itemIsTwoHanded,
+                ResourcePath = resourcePath,
                 DrawnBone = drawnBone,
                 DrawnLocalPos = inst.transform.localPosition,
                 DrawnLocalRot = inst.transform.localRotation,
@@ -2194,113 +2164,83 @@ namespace PlanetDiscover.Presentation
             };
             if (!snap.Valid || string.IsNullOrEmpty(resourcePath)) return snap;
 
-            bool isGlove = resourcePath.IndexOf("luva", StringComparison.OrdinalIgnoreCase) >= 0;
-            bool isTwinOrbs = !isShield && resourcePath.IndexOf("gemeos", StringComparison.OrdinalIgnoreCase) >= 0;
-            bool isFloatingOrb = !isShield && (isTwinOrbs || resourcePath.IndexOf("orbe_safira", StringComparison.OrdinalIgnoreCase) >= 0);
-            bool isFloatingGrimoire = !isShield && resourcePath.IndexOf("grimorio", StringComparison.OrdinalIgnoreCase) >= 0;
-            if (isGlove || isFloatingOrb || isFloatingGrimoire)
+            var archetype = WeaponMountMetricsCatalog.ResolveHolsterArchetype(resourcePath, isShield, isAttachToBothSides);
+            if (archetype == WeaponHolsterArchetype.NoHolsterFloatingOrGlove)
                 return snap; // Manoplas vestidas e relíquias flutuantes nunca vão para bainha
 
-            bool isFemaleFrame = IsFemaleProtagonistFrame();
-            bool isBow = !isShield && WeaponEnergyBowstringVfx.IsBowWeaponPath(resourcePath);
-            bool isPistol = !isShield && resourcePath.IndexOf("pistola", StringComparison.OrdinalIgnoreCase) >= 0;
             bool isBackMount = ShouldHolsterOnBack(resourcePath, isShield, itemIsTwoHanded, isAttachToBothSides);
-
             Transform holsterBone = isBackMount
                 ? (FindChestBackBone() ?? FindHipsBone())
                 : (FindHipsBone() ?? FindChestBackBone());
             if (holsterBone == null) return snap;
 
-            // Compensa exatamente a escala do osso de destino (Hips / Spine2) mantendo o tamanho real em metros da arma
             Vector3 drawnParentLossy = drawnBone.lossyScale;
-            Vector3 weaponWorldScale = new Vector3(
-                Mathf.Abs(snap.DrawnLocalScale.x * drawnParentLossy.x),
-                Mathf.Abs(snap.DrawnLocalScale.y * drawnParentLossy.y),
-                Mathf.Abs(snap.DrawnLocalScale.z * drawnParentLossy.z));
+            float rootScale = Mathf.Max(0.1f, transform.lossyScale.y);
+            float drawnWorldScaleY = Mathf.Abs(snap.DrawnLocalScale.y * drawnParentLossy.y) / rootScale;
+
+            snap.IsBackMount = isBackMount;
+            snap.DrawnWorldScale = drawnWorldScaleY > 0.05f ? drawnWorldScaleY : 0.84f;
+            snap.CanHolster = true;
+            snap.HolsterBone = holsterBone;
+
+            ApplyCatalogHolsterPoseToSnapshot(ref snap, inst);
+            return snap;
+        }
+
+        private void ApplyCatalogHolsterPoseToSnapshot(ref WeaponMountSnapshot snap, GameObject inst)
+        {
+            Transform holsterBone = snap.HolsterBone;
+            if (holsterBone == null) return;
+
+            bool isFemaleFrame = IsFemaleProtagonistFrame();
+            var rig = ResolveCurrentRigMetrics(isFemaleFrame);
+            WeaponMountMetricsCatalog.TryGetWeaponMetrics(snap.ResourcePath, out var weaponMetrics);
+
+            // Fallbacks seguros preservando invariantes reais do rig quando uma chave não estiver catalogada
             Vector3 hLossy = holsterBone.lossyScale;
             float hInvX = Mathf.Abs(hLossy.x) > 0.0001f ? 1f / hLossy.x : 1f;
             float hInvY = Mathf.Abs(hLossy.y) > 0.0001f ? 1f / hLossy.y : 1f;
             float hInvZ = Mathf.Abs(hLossy.z) > 0.0001f ? 1f / hLossy.z : 1f;
             float rootScale = Mathf.Max(0.1f, transform.lossyScale.y);
 
-            Vector3 holsterScale = new Vector3(
-                weaponWorldScale.x * hInvX * 0.96f,
-                weaponWorldScale.y * hInvY * 0.96f,
-                weaponWorldScale.z * hInvZ * 0.96f);
-            if (snap.DrawnLocalScale.x < 0f) holsterScale.x = -Mathf.Abs(holsterScale.x);
-
-            snap.CanHolster = true;
-            snap.HolsterBone = holsterBone;
-            snap.HolsterLocalScale = holsterScale;
-
-            if (isBackMount)
+            MountPoseMeters pose;
+            if (snap.IsBackMount)
             {
-                // Direção real das costas e direita no espaço local de Spine2 (imune a variações de eixo do rig)
-                Vector3 backLocal = holsterBone.InverseTransformDirection(-transform.forward);
-                float backSignZ = backLocal.z <= 0f ? -1f : 1f;
-                Vector3 rightLocal = holsterBone.InverseTransformDirection(transform.right);
-                float rightSignX = rightLocal.x >= 0f ? 1f : -1f;
-
-                if (isShield)
-                {
-                    bool kiteFrontPosZ = resourcePath.IndexOf("eq_t4_escudo_lendario", StringComparison.OrdinalIgnoreCase) >= 0;
-                    float outBack = (isFemaleFrame ? 0.175f : 0.195f) * backSignZ;
-                    snap.HolsterLocalPos = new Vector3(0f, 0.055f * hInvY * rootScale, outBack * hInvZ * rootScale);
-                    snap.HolsterLocalRot = Quaternion.Euler(8f, kiteFrontPosZ ? 180f : 0f, 0f);
-                }
-                else
-                {
-                    // Centraliza automaticamente o centro geométrico da arma (cajado, machado 2M, rifle, arco, espadão...)
-                    // no meio das costas (Spine2) com inclinação diagonal plana — zero travessia horizontal na lombar!
-                    bool hasBounds = ComputeInstLocalBounds(inst, out Vector3 centerLocal, out Vector3 sizeLocal);
-                    float scaleFactor = 0.96f;
-                    float halfDepthMeters = hasBounds
-                        ? Mathf.Clamp(sizeLocal.z * 0.5f * weaponWorldScale.z * scaleFactor, 0.015f, 0.065f)
-                        : 0.032f * rootScale;
-                    float worldLenMeters = hasBounds ? sizeLocal.y * weaponWorldScale.y * scaleFactor : 1.30f * rootScale;
-                    float outBack = ((isFemaleFrame ? 0.145f : 0.165f) * rootScale + halfDepthMeters) * backSignZ;
-                    float lateral = (isLeftHand ? -0.020f : 0.020f) * rightSignX * rootScale;
-                    float anchorY = (worldLenMeters > 1.85f * rootScale ? -0.060f : -0.010f) * rootScale;
-
-                    Quaternion holsterRot = ResolveBackHolsterRotation(isLeftHand, isBow, backSignZ, rightSignX);
-                    float xCenterWeight = (isBow || IsLongGunPath(resourcePath)) ? 1.0f : 0.35f;
-                    Vector3 scaledCenterMeters = hasBounds
-                        ? new Vector3(
-                            centerLocal.x * weaponWorldScale.x * scaleFactor * xCenterWeight * (holsterScale.x < 0f ? -1f : 1f),
-                            centerLocal.y * weaponWorldScale.y * scaleFactor,
-                            centerLocal.z * weaponWorldScale.z * scaleFactor)
-                        : Vector3.zero;
-                    Vector3 finalPosMeters = new Vector3(lateral, anchorY, outBack) - (holsterRot * scaledCenterMeters);
-
-                    snap.HolsterLocalPos = new Vector3(
-                        finalPosMeters.x * hInvX,
-                        finalPosMeters.y * hInvY,
-                        finalPosMeters.z * hInvZ);
-                    snap.HolsterLocalRot = holsterRot;
-                }
+                pose = WeaponMountMetricsCatalog.ComputeBackHolsterTransform(
+                    rig,
+                    weaponMetrics,
+                    snap.IsLeftHand,
+                    _chestBackArmorThicknessOffset,
+                    snap.DrawnWorldScale);
             }
             else
             {
-                // Bainha lateral na cintura (mixamorig:Hips):
-                // Arma da mão direita vai no QUADRIL ESQUERDO (pronta para saque cruzado); offhand/par duplo no QUADRIL DIREITO.
-                Transform leftLeg = FindLeftUpLegBone();
-                float leftHipSignX = (leftLeg != null && holsterBone.InverseTransformPoint(leftLeg.position).x >= 0f) ? 1f : -1f;
-                float sideSign = isLeftHand ? -leftHipSignX : leftHipSignX;
-                Vector3 fwdLocal = holsterBone.InverseTransformDirection(transform.forward);
-                float fwdSignZ = fwdLocal.z >= 0f ? 1f : -1f;
-
-                float hipOutX = (isFemaleFrame ? (isPistol ? 0.175f : 0.180f) : (isPistol ? 0.200f : 0.205f)) * sideSign;
-                float hipY = isPistol ? -0.010f : -0.020f;
-                float hipZ = (isPistol ? 0.020f : 0.025f) * fwdSignZ;
-
-                snap.HolsterLocalPos = new Vector3(
-                    hipOutX * hInvX * rootScale,
-                    hipY * hInvY * rootScale,
-                    hipZ * hInvZ * rootScale);
-                snap.HolsterLocalRot = ResolveHipHolsterRotation(isPistol, sideSign, fwdSignZ);
+                pose = WeaponMountMetricsCatalog.ComputeHipHolsterTransform(
+                    rig,
+                    weaponMetrics,
+                    snap.IsLeftHand,
+                    _hipArmorThicknessOffset,
+                    snap.DrawnWorldScale,
+                    mirrorScaleX: snap.DrawnLocalScale.x < 0f);
             }
 
-            return snap;
+            Vector3 holsterScale = new Vector3(
+                pose.WorldScale * hInvX * rootScale,
+                pose.WorldScale * hInvY * rootScale,
+                pose.WorldScale * hInvZ * rootScale);
+            if (snap.DrawnLocalScale.x < 0f)
+                holsterScale.x = -Mathf.Abs(holsterScale.x);
+
+            snap.HolsterLocalScale = holsterScale;
+            snap.HolsterLocalPos = new Vector3(
+                pose.LocalPositionMeters.X * hInvX * rootScale,
+                pose.LocalPositionMeters.Y * hInvY * rootScale,
+                pose.LocalPositionMeters.Z * hInvZ * rootScale);
+            snap.HolsterLocalRot = new Quaternion(
+                pose.LocalRotation.X,
+                pose.LocalRotation.Y,
+                pose.LocalRotation.Z,
+                pose.LocalRotation.W);
         }
 
         private static Transform FindRecursive(Transform root, string exactName)

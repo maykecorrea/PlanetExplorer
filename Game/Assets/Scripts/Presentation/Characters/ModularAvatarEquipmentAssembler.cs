@@ -72,9 +72,12 @@ namespace PlanetDiscover.Presentation.Characters
         private BodyCoverageMask _activeCoverageMask = BodyCoverageMask.None;
         private float _activeSoleThickness;
         private float _activeGloveOuterOffset;
+        private float _activeHipArmorOffset;
+        private float _activeChestBackArmorOffset;
         private string _lastAppliedSignature = "";
         private string _activeBodyPresetId = "";
         private string _activeArmorModelPath = "";
+        private string _activePantsModelPath = "";
         private ModularShaderMask4 _lastAppliedShaderCoveredZones;
 
         /// <summary>
@@ -95,6 +98,8 @@ namespace PlanetDiscover.Presentation.Characters
         public string ActiveBodyPresetId => _activeBodyPresetId;
         public float ActiveSoleThickness => _activeSoleThickness;
         public float ActiveGloveOuterRadiusOffset => _activeGloveOuterOffset;
+        public float ActiveHipArmorThicknessOffset => _activeHipArmorOffset;
+        public float ActiveChestBackArmorThicknessOffset => _activeChestBackArmorOffset;
         public int CachedBoneCount => _bonesByCleanName.Count;
         public int MountedSlotCount => _spawnedBySlot.Count;
         public int ActiveConformalProxyCount => _allConformalProxies.Count;
@@ -446,6 +451,7 @@ namespace PlanetDiscover.Presentation.Characters
                 _logicalCoverageMask = BodyCoverageMask.None;
                 _activeBodyPresetId = "";
                 _activeArmorModelPath = "";
+                _activePantsModelPath = "";
                 ApplyBodyMaskAndOffsets(BodyCoverageMask.None, 0f, 0f, gender);
                 _lastAppliedSignature = unit == null ? "" : "__locked_sculpted_outfit__|" + (unit.UnitId ?? "");
                 return;
@@ -476,6 +482,7 @@ namespace PlanetDiscover.Presentation.Characters
             float maxSole = 0f;
             float maxGloveOffset = 0f;
             string mountedArmorPath = "";
+            string mountedPantsPath = "";
 
             for (int i = 0; i < slotItems.Length; i++)
             {
@@ -491,6 +498,8 @@ namespace PlanetDiscover.Presentation.Characters
                 mountedMask |= spec.CoverageMask;
                 if (spec.Slot == EquipmentSlot.Armor)
                     mountedArmorPath = spec.ResourceBasePath ?? entry.itemId;
+                else if (spec.Slot == EquipmentSlot.LegShinKnee)
+                    mountedPantsPath = spec.ResourceBasePath ?? entry.itemId;
                 if (spec.SoleThicknessMeters > maxSole)
                     maxSole = spec.SoleThicknessMeters;
                 if (pieceGloveOffset > maxGloveOffset)
@@ -501,6 +510,7 @@ namespace PlanetDiscover.Presentation.Characters
             _activeArmorModelPath = !string.IsNullOrEmpty(mountedArmorPath)
                 ? mountedArmorPath
                 : (armorDef?.ResourceModelPath ?? unit.EquippedArmorId ?? "");
+            _activePantsModelPath = mountedPantsPath;
             mountedMask = AvatarCoverageRules.ApplyGenderCoverage(mountedMask, gender, _activeArmorModelPath);
             ApplyBodyMaskAndOffsets(mountedMask, maxSole, maxGloveOffset, gender);
         }
@@ -586,6 +596,7 @@ namespace PlanetDiscover.Presentation.Characters
                 ClearEquippedPieces();
                 _logicalCoverageMask = BodyCoverageMask.None;
                 _activeArmorModelPath = "";
+                _activePantsModelPath = "";
                 ApplyBodyMaskAndOffsets(BodyCoverageMask.None, 0f, 0f, gender);
                 _lastAppliedSignature = "preview_base_" + gender;
                 return;
@@ -1104,10 +1115,53 @@ namespace PlanetDiscover.Presentation.Characters
                 _visualRoot.localPosition = lp;
             }
 
-            // 4. Repassa espessura externa da manopla ao controlador de armas/escudo
+            // 4. Repassa espessura externa da manopla e offsets reais de armadura (quadril/costas) ao controlador de armas
+            ComputeArmorHolsterOffsets(hasMountedArmor, hasMountedPants, out _activeHipArmorOffset, out _activeChestBackArmorOffset);
             if (_weaponController == null)
                 _weaponController = GetComponent<CharacterWeaponAttachmentController>();
             _weaponController?.SetGloveOuterRadiusOffset(_activeGloveOuterOffset);
+            _weaponController?.SetArmorHolsterOffsets(_activeHipArmorOffset, _activeChestBackArmorOffset);
+        }
+
+        private void ComputeArmorHolsterOffsets(bool hasMountedArmor, bool hasMountedPants, out float hipExtra, out float chestBackExtra)
+        {
+            hipExtra = 0f;
+            chestBackExtra = 0f;
+
+            if (hasMountedArmor)
+            {
+                string low = (_activeArmorModelPath ?? string.Empty).ToLowerInvariant();
+                if (low.Contains("_hv_") || low.Contains("heavy") || low.Contains("colosso") || low.Contains("vanguarda"))
+                {
+                    chestBackExtra = 0.036f;
+                    hipExtra = Mathf.Max(hipExtra, 0.022f);
+                }
+                else if (low.Contains("_md_") || low.Contains("medium") || low.Contains("arconte") || low.Contains("equilibrio"))
+                {
+                    chestBackExtra = 0.022f;
+                    hipExtra = Mathf.Max(hipExtra, 0.015f);
+                }
+                else
+                {
+                    chestBackExtra = 0.012f;
+                    hipExtra = Mathf.Max(hipExtra, 0.010f);
+                }
+                if (_activeConformalFits.TryGetValue(EquipmentSlot.Armor, out var aFit) && !aFit.IsIdentity)
+                    chestBackExtra = Mathf.Clamp(chestBackExtra + Mathf.Max(0f, aFit.OffsetZ), 0.008f, 0.055f);
+            }
+
+            if (hasMountedPants)
+            {
+                string low = (_activePantsModelPath ?? string.Empty).ToLowerInvariant();
+                float pantsHip;
+                if (low.Contains("_hv_") || low.Contains("heavy") || low.Contains("colosso") || low.Contains("vanguarda"))
+                    pantsHip = 0.028f;
+                else if (low.Contains("_md_") || low.Contains("medium") || low.Contains("arconte") || low.Contains("equilibrio"))
+                    pantsHip = 0.018f;
+                else
+                    pantsHip = 0.010f;
+                hipExtra = Mathf.Clamp(Mathf.Max(hipExtra, pantsHip), 0f, 0.050f);
+            }
         }
 
         private GameObject ResolvePrefab(string resourcePath)
