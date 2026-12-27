@@ -409,21 +409,139 @@ namespace PlanetDiscover.Presentation
                 var instance = Instantiate(prefab, parent, false);
                 instance.name = string.IsNullOrEmpty(def.Id) ? $"KD_Landmark_{i}" : def.Id;
                 StripHeavyColliders(instance);
+                PlanetDiscover.Presentation.Environment.PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(
+                    instance, def.ResourcePath);
 
                 float groundY = KharDunOpenFrontierWorldData.SampleFrontierTerrainY(def.PosX, def.PosZ);
                 instance.transform.position = new Vector3(def.PosX, groundY, def.PosZ);
-                instance.transform.rotation = Quaternion.Euler(0f, def.YawDegrees, 0f);
+
+                float pitch = 0f;
+                float roll = 0f;
+                if (ShouldAllowTerrainTilt(def.ResourcePath))
+                {
+                    int h = ComputeDeterministicHash(def.Id, i);
+                    pitch = (((h & 0xFF) / 255f) * 2f - 1f) * 3f;
+                    roll = ((((h >> 8) & 0xFF) / 255f) * 2f - 1f) * 3f;
+                }
+                instance.transform.rotation = Quaternion.Euler(pitch, def.YawDegrees, roll);
 
                 if (def.TargetHeightMeters > 0.1f)
                     FitHeightAndGround(instance, def.TargetHeightMeters, groundY, def.EmbedMeters);
 
+                Color habTint = ResolveHabitatLandmarkTint(def.HabitatId);
+                var mpb = new MaterialPropertyBlock();
                 foreach (var r in instance.GetComponentsInChildren<Renderer>(true))
                 {
+                    if (r == null) continue;
                     r.shadowCastingMode = ShadowCastingMode.On;
                     r.receiveShadows = true;
+                    ApplyGentleHabitatTint(r, habTint, mpb);
                 }
 
                 SpawnedLandmarks++;
+            }
+        }
+
+        private static bool ShouldAllowTerrainTilt(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return false;
+            // Mantem estruturas, arvores nobres, cristais, magma e acampamento alinhados na vertical
+            if (resourcePath.IndexOf("arch", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("obelisk", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("altar", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("wreck", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("pod", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("brazier", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("monolith", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("tent", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("signpost", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("magma", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("crystal", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("gnarled_tree", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return false;
+            }
+
+            return resourcePath.IndexOf("rock", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("cliff", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("boulder", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("basalt", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("spire", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("mesa", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("shrub", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("grass", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("flower", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("mushroom", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("dead_tree", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static int ComputeDeterministicHash(string id, int index)
+        {
+            unchecked
+            {
+                int hash = 17 + index * 31;
+                if (!string.IsNullOrEmpty(id))
+                {
+                    for (int i = 0; i < id.Length; i++)
+                        hash = hash * 31 + id[i];
+                }
+                hash ^= hash << 13;
+                hash ^= hash >> 17;
+                hash ^= hash << 5;
+                return hash & 0x7FFFFFFF;
+            }
+        }
+
+        private static Color ResolveHabitatLandmarkTint(string habitatId)
+        {
+            switch (habitatId)
+            {
+                case "khardun_mar_dunas_ferrosas": return new Color(1.00f, 0.90f, 0.80f, 1f);
+                case "khardun_oasis_sal": return new Color(0.95f, 0.98f, 0.94f, 1f);
+                case "khardun_cemiterio_megalitos": return new Color(0.94f, 0.90f, 0.92f, 1f);
+                case "khardun_fissuras_geotermicas": return new Color(0.88f, 0.80f, 0.76f, 1f);
+                case "khardun_canion_escaravelhos": return new Color(0.98f, 0.86f, 0.76f, 1f);
+                case "khardun_mirante_tempestade": return new Color(1.00f, 0.93f, 0.82f, 1f);
+                default: return new Color(0.98f, 0.92f, 0.86f, 1f);
+            }
+        }
+
+        private static readonly int PropBaseColor = Shader.PropertyToID("_BaseColor");
+        private static readonly int PropColor = Shader.PropertyToID("_Color");
+
+        private static void ApplyGentleHabitatTint(Renderer renderer, Color habTint, MaterialPropertyBlock mpb)
+        {
+            var mats = renderer.sharedMaterials;
+            if (mats == null || mats.Length == 0) return;
+
+            for (int slot = 0; slot < mats.Length; slot++)
+            {
+                var mat = mats[slot];
+                if (mat == null) continue;
+                string mName = mat.name ?? string.Empty;
+                if (mName.IndexOf("Glow", StringComparison.OrdinalIgnoreCase) >= 0
+                    || mName.IndexOf("Flame", StringComparison.OrdinalIgnoreCase) >= 0
+                    || mName.IndexOf("Ember", StringComparison.OrdinalIgnoreCase) >= 0
+                    || mName.IndexOf("MagmaFlow", StringComparison.OrdinalIgnoreCase) >= 0
+                    || mName.IndexOf("Lightrays", StringComparison.OrdinalIgnoreCase) >= 0
+                    || mName.IndexOf("Orb", StringComparison.OrdinalIgnoreCase) >= 0
+                    || mName.IndexOf("Rune", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    continue;
+                }
+
+                bool hasBase = mat.HasProperty(PropBaseColor);
+                bool hasColor = mat.HasProperty(PropColor);
+                if (!hasBase && !hasColor) continue;
+
+                Color src = hasBase ? mat.GetColor(PropBaseColor) : mat.GetColor(PropColor);
+                Color tinted = new Color(src.r * habTint.r, src.g * habTint.g, src.b * habTint.b, src.a);
+
+                mpb.Clear();
+                renderer.GetPropertyBlock(mpb, slot);
+                if (hasBase) mpb.SetColor(PropBaseColor, tinted);
+                if (hasColor) mpb.SetColor(PropColor, tinted);
+                renderer.SetPropertyBlock(mpb, slot);
             }
         }
 

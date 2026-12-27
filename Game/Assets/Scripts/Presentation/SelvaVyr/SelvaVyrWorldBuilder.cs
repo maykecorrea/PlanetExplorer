@@ -156,10 +156,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "SelvaVyr_BiomePostVolume", BiomePostPreset.SelvaVyr);
             BiomeVisualPolishUtility.PlaceDecorativeProps(root, "SelvaVyr_CanopyRingFoliage", new[]
             {
-                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_canopy_tree_01", new Vector3(-26f, SelvaVyrWorldData.CanopyElevationY, 22f), 25f, 12.5f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_canopy_tree_02", new Vector3(26f, SelvaVyrWorldData.CanopyElevationY, 24f), 140f, 13.0f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_giant_mushroom_01", new Vector3(-24f, SelvaVyrWorldData.CanopyElevationY, -18f), 15f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/SelvaVyr/Flora/flora_vyr_giant_mushroom_02", new Vector3(24f, SelvaVyrWorldData.CanopyElevationY, -16f), 115f, 4.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase6/vy_aetheris_feathertree", new Vector3(-26f, SelvaVyrWorldData.CanopyElevationY, 22f), 25f, 12.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase6/vy_tropical_plants_pack", new Vector3(26f, SelvaVyrWorldData.CanopyElevationY, 24f), 140f, 13.0f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase6/vy_mushroom_shelf_cluster", new Vector3(-24f, SelvaVyrWorldData.CanopyElevationY, -18f), 15f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase6/vy_flower_spore_lantern", new Vector3(24f, SelvaVyrWorldData.CanopyElevationY, -16f), 115f, 4.6f),
             }, "SelvaVyr");
         }
 

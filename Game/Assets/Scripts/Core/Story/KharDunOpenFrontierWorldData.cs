@@ -482,7 +482,7 @@ namespace PlanetDiscover.Core.Story
                 TitleEn = "North Caravan Black Box",
                 LoreTextPt = "Os batedores tentaram cruzar o mar de hematita antes da tempestade. Suas placas magneticas apontam para um santuario soterrado a oeste.",
                 LoreTextEn = "Scouts tried to cross the hematite sea before the storm hit. Their magnetic plates point toward a buried sanctuary to the west.",
-                FallbackModelPath = "Models/KharDun/wreckage_debris_03"
+                FallbackModelPath = "Models/EnvironmentKit/Phase1/kd_crashed_scout_pod"
             },
             new HabitatLoreShrineDef
             {
@@ -493,7 +493,7 @@ namespace PlanetDiscover.Core.Story
                 TitleEn = "Salt Pact Basin",
                 LoreTextPt = "Antes do deserto devorar Khar-Dun, os mineradores purificavam agua nesta depressao cristalina com ressonancia Anu.",
                 LoreTextEn = "Before the desert swallowed Khar-Dun, miners purified water in this crystalline basin through Anu resonance.",
-                FallbackModelPath = "Models/KharDun/prop_water_basin"
+                FallbackModelPath = "Models/EnvironmentKit/Phase1/int_ritual_altar_dais"
             },
             new HabitatLoreShrineDef
             {
@@ -504,7 +504,7 @@ namespace PlanetDiscover.Core.Story
                 TitleEn = "Megalith Graveyard Stele",
                 LoreTextPt = "Cada coluna tombada guardava uma frequencia de navegacao estelar. Quando o primeiro selo caiu, todas emudeceram juntas.",
                 LoreTextEn = "Each fallen column preserved a star-navigation frequency. When the first seal broke, all of them fell silent together.",
-                FallbackModelPath = "Models/KharDun/floor_inscription_tablet"
+                FallbackModelPath = "Models/EnvironmentKit/Phase1/kd_obelisk_xulazar"
             },
             new HabitatLoreShrineDef
             {
@@ -515,7 +515,7 @@ namespace PlanetDiscover.Core.Story
                 TitleEn = "Living Fissure Pedestal",
                 LoreTextPt = "O calor que escapa das fendas orientais alimentava antigas turbinas subterraneas sem precisar de combustivel.",
                 LoreTextEn = "Heat rising from the eastern fissures once powered subterranean turbines without burning a drop of fuel.",
-                FallbackModelPath = "Models/KharDun/prop_crystal_pedestal"
+                FallbackModelPath = "Models/EnvironmentKit/Phase1/kd_crystal_anu_prism"
             },
             new HabitatLoreShrineDef
             {
@@ -526,7 +526,7 @@ namespace PlanetDiscover.Core.Story
                 TitleEn = "Altar of the Armored Swarm",
                 LoreTextPt = "Os escaravelhos nao atacam os glifos esculpidos no canion. Eles defendem um corredor que precede a chegada humana.",
                 LoreTextEn = "The scarabs never strike the carved canyon glyphs. They guard a corridor older than human arrival.",
-                FallbackModelPath = "Models/ScenarioPhase1/ruin_vm_serpent_altar"
+                FallbackModelPath = "Models/EnvironmentKit/Phase1/eg_rock_celestial_monolith"
             },
             new HabitatLoreShrineDef
             {
@@ -537,56 +537,125 @@ namespace PlanetDiscover.Core.Story
                 TitleEn = "Overlook Beacon",
                 LoreTextPt = "Daqui se avistavam simultaneamente a Cratera, o Oasis e os Megalitos. A lente refratora ainda capta estrelas em pleno dia.",
                 LoreTextEn = "From here the Crater, Oasis, and Megaliths could all be seen at once. The refracting lens still catches stars in broad daylight.",
-                FallbackModelPath = "Models/KharDun/prop_crystal_lantern"
+                FallbackModelPath = "Models/EnvironmentKit/Phase1/kd_sanctuary_braziers"
             }
         };
 
         private static readonly KharDunFrontierLandmarkDef[] s_landmarks =
         {
-            // Mar de Dunas Ferrosas (Norte)
-            L("kd_dune_wreck_01", "khardun_mar_dunas_ferrosas", "Models/KharDun/wreckage_debris_03", 58f, 326f, 28f, 5.2f, 0.35f),
-            L("kd_dune_wreck_02", "khardun_mar_dunas_ferrosas", "Models/KharDun/wreckage_debris_04", 184f, 372f, 142f, 4.6f, 0.30f),
-            L("kd_dune_cliff_01", "khardun_mar_dunas_ferrosas", "Models/ScenarioPhase1/cliff_namaqualand_01", -12f, 398f, 65f, 14.0f, 1.2f),
-            L("kd_dune_cliff_02", "khardun_mar_dunas_ferrosas", "Models/ScenarioPhase1/cliff_namaqualand_02", 242f, 412f, 210f, 15.5f, 1.4f),
-            L("kd_dune_sword_01", "khardun_mar_dunas_ferrosas", "Models/KharDun/prop_sword_rock_a", 136f, 294f, 14f, 9.5f, 0.8f),
-            L("kd_dune_rock_01", "khardun_mar_dunas_ferrosas", "Models/ScenarioPhase1/rock_boulder_01", 84f, 420f, 92f, 4.2f, 0.45f),
+            // Mar de Dunas Ferrosas (Norte) - 17 landmarks PBR
+            L("kd_dune_cliff_01", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_canyon_cliff_01", -18f, 438f, 65f, 18.0f, 1.8f),
+            L("kd_dune_cliff_02", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_canyon_cliff_02", 248f, 444f, 210f, 19.5f, 2.0f),
+            L("kd_dune_mesa_01", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_rock_spire_mesa", 116f, 476f, 18f, 22.0f, 2.0f),
+            L("kd_dune_mountainside_01", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_cliff_mountainside", 296f, 392f, 254f, 21.0f, 2.2f),
+            L("kd_dune_wreck_01", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_colony_ship_wreck", 48f, 336f, 32f, 11.5f, 0.8f),
+            L("kd_dune_wreck_rock_01", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_layered_rock_01", 24f, 348f, 84f, 6.8f, 0.8f),
+            L("kd_dune_wreck_bldr_01", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_02", 68f, 316f, 140f, 4.2f, 0.5f),
+            L("kd_dune_wreck_shrub_01", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_desert_shrub_thorn", 62f, 358f, 220f, 2.6f, 0.15f),
+            L("kd_dune_pod_01", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_crashed_scout_pod", 194f, 368f, 148f, 5.8f, 0.45f),
+            L("kd_dune_camp_tent_01", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/clt_explorer_camp_tent", 176f, 318f, 205f, 4.4f, 0.15f),
+            L("kd_dune_waystone_01", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/clt_waystone_signpost", 134f, 294f, 16f, 3.8f, 0.18f),
+            L("kd_dune_pod_rock_01", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_05", 212f, 348f, 42f, 4.6f, 0.55f),
+            L("kd_dune_mesa_02", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_rock_spire_mesa", -42f, 316f, 112f, 14.5f, 1.4f),
+            L("kd_dune_layer_02", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_layered_rock_02", 158f, 412f, 305f, 7.5f, 0.9f),
+            L("kd_dune_bldr_02", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_02", 88f, 408f, 92f, 4.4f, 0.5f),
+            L("kd_dune_shrub_02", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_desert_shrub_thorn", 98f, 292f, 64f, 2.4f, 0.15f),
+            L("kd_dune_grass_01", "khardun_mar_dunas_ferrosas", "Models/EnvironmentKit/Phase1/kd_grass_dry_tuft", 150f, 346f, 188f, 1.6f, 0.08f),
 
-            // Oasis Subterraneo de Sal (Oeste)
-            L("kd_oasis_palm_01", "khardun_oasis_sal", "Models/ScenarioPhase1/palm_tamareira_alta_reta", -186f, 96f, 18f, 11.5f, 0.25f),
-            L("kd_oasis_palm_02", "khardun_oasis_sal", "Models/ScenarioPhase1/palm_tamareira_inclinada", -228f, 88f, 134f, 10.2f, 0.25f),
-            L("kd_oasis_palm_03", "khardun_oasis_sal", "Models/ScenarioPhase1/palm_coqueiro_alto", -196f, 34f, 240f, 12.0f, 0.25f),
-            L("kd_oasis_palm_04", "khardun_oasis_sal", "Models/ScenarioPhase1/palm_touceira", -242f, 44f, 75f, 4.8f, 0.20f),
-            L("kd_oasis_reeds_01", "khardun_oasis_sal", "Models/ScenarioPhase1/reeds_juncos_01", -216f, 74f, 44f, 2.4f, 0.10f),
-            L("kd_oasis_rock_01", "khardun_oasis_sal", "Models/ScenarioPhase1/shore_rock_moss_set_01", -174f, 52f, 198f, 3.6f, 0.35f),
+            // Oasis Subterraneo de Sal (Oeste) - 17 landmarks PBR
+            L("kd_oasis_arch_01", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/mv_rock_sandstone_arch", -168f, 70f, 92f, 13.5f, 0.9f),
+            L("kd_oasis_cliff_01", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_canyon_cliff_01", -314f, 118f, 110f, 17.5f, 1.8f),
+            L("kd_oasis_cliff_02", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_cliff_mountainside", -318f, 24f, 72f, 18.5f, 2.0f),
+            L("kd_oasis_layer_01", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_layered_rock_01", -272f, 168f, 142f, 8.2f, 0.9f),
+            L("kd_oasis_tree_01", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_old_gnarled_tree", -184f, 108f, 24f, 10.5f, 0.45f),
+            L("kd_oasis_tree_02", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_old_gnarled_tree", -244f, 104f, 138f, 9.8f, 0.45f),
+            L("kd_oasis_tree_03", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_old_gnarled_tree", -228f, 26f, 246f, 11.2f, 0.5f),
+            L("kd_oasis_tree_04", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_old_gnarled_tree", -166f, 28f, 318f, 9.2f, 0.4f),
+            L("kd_oasis_mossy_01", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_boulder_mossy", -182f, 50f, 194f, 3.8f, 0.45f),
+            L("kd_oasis_mossy_02", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_boulder_mossy", -232f, 76f, 56f, 4.2f, 0.5f),
+            L("kd_oasis_mossy_03", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_boulder_mossy", -202f, 128f, 280f, 3.6f, 0.4f),
+            L("kd_oasis_bldr_01", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_05", -258f, 62f, 15f, 5.0f, 0.55f),
+            L("kd_oasis_crys_01", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_crystal_iridescent", -224f, 52f, 42f, 4.8f, 0.35f),
+            L("kd_oasis_crys_02", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_crystal_iridescent", -190f, 88f, 212f, 3.8f, 0.3f),
+            L("kd_oasis_gazania_01", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_flower_gazania", -208f, 92f, 80f, 1.8f, 0.1f),
+            L("kd_oasis_lotus_01", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_flower_ember_lotus", -188f, 64f, 160f, 2.0f, 0.1f),
+            L("kd_oasis_mushroom_01", "khardun_oasis_sal", "Models/EnvironmentKit/Phase1/kd_mushroom_cluster", -236f, 44f, 302f, 2.2f, 0.12f),
 
-            // Cemiterio de Megalitos Anu (Sul)
-            L("kd_mega_pillar_01", "khardun_cemiterio_megalitos", "Models/ScenarioPhase1/ruin_vm_serpent_pillar", 64f, -214f, 15f, 11.0f, 0.4f),
-            L("kd_mega_pillar_02", "khardun_cemiterio_megalitos", "Models/ScenarioPhase1/ruin_vm_serpent_pillar", 168f, -218f, 192f, 12.5f, 0.45f),
-            L("kd_mega_arch_01", "khardun_cemiterio_megalitos", "Models/ScenarioPhase1/ruin_vm_serpent_wall_arch", 114f, -286f, 8f, 14.0f, 0.6f),
-            L("kd_mega_wall_01", "khardun_cemiterio_megalitos", "Models/ScenarioPhase1/ruin_vm_serpent_wall_broken", 42f, -278f, 54f, 7.5f, 0.45f),
-            L("kd_mega_wall_02", "khardun_cemiterio_megalitos", "Models/ScenarioPhase1/ruin_vm_serpent_wall_broken", 192f, -274f, 128f, 7.8f, 0.45f),
-            L("kd_mega_sword_01", "khardun_cemiterio_megalitos", "Models/KharDun/prop_sword_rock_b", 148f, -184f, 260f, 8.8f, 0.7f),
+            // Cemiterio de Megalitos Anu (Sul) - 17 landmarks PBR
+            L("kd_mega_arch_01", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/mv_rock_sandstone_arch", 114f, -182f, 4f, 15.0f, 0.9f),
+            L("kd_mega_arch_02", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/mv_rock_sandstone_arch", 114f, -296f, 182f, 16.5f, 1.0f),
+            L("kd_mega_monolith_01", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/eg_rock_celestial_monolith", 114f, -338f, 0f, 20.0f, 1.4f),
+            L("kd_mega_altar_01", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/int_ritual_altar_dais", 112f, -264f, 180f, 4.6f, 0.35f),
+            L("kd_mega_obelisk_01", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/kd_obelisk_xulazar", 72f, -214f, 18f, 13.5f, 0.65f),
+            L("kd_mega_obelisk_02", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/kd_obelisk_xulazar", 158f, -216f, 194f, 14.0f, 0.65f),
+            L("kd_mega_obelisk_03", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/kd_obelisk_xulazar", 66f, -278f, 332f, 12.0f, 0.6f),
+            L("kd_mega_obelisk_04", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/kd_obelisk_xulazar", 164f, -276f, 28f, 12.5f, 0.6f),
+            L("kd_mega_brazier_01", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/kd_sanctuary_braziers", 92f, -220f, 0f, 3.8f, 0.18f),
+            L("kd_mega_brazier_02", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/kd_sanctuary_braziers", 136f, -220f, 180f, 3.8f, 0.18f),
+            L("kd_mega_waystone_01", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/clt_waystone_signpost", 96f, -158f, 168f, 3.9f, 0.2f),
+            L("kd_mega_cliff_01", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/kd_canyon_cliff_02", 18f, -326f, 46f, 17.0f, 1.8f),
+            L("kd_mega_cliff_02", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/kd_canyon_cliff_01", 226f, -322f, 216f, 18.0f, 1.8f),
+            L("kd_mega_layer_01", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/kd_layered_rock_01", 32f, -238f, 82f, 8.0f, 0.9f),
+            L("kd_mega_layer_02", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/kd_layered_rock_02", 204f, -234f, 264f, 8.4f, 0.9f),
+            L("kd_mega_bldr_01", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_02", 146f, -172f, 120f, 4.6f, 0.55f),
+            L("kd_mega_grass_01", "khardun_cemiterio_megalitos", "Models/EnvironmentKit/Phase1/kd_grass_dry_tuft", 84f, -252f, 52f, 1.7f, 0.08f),
 
-            // Fissuras Geotermicas (Leste)
-            L("kd_therm_basalt_01", "khardun_fissuras_geotermicas", "Models/KharDun/prop_basalt_columns", 386f, 44f, 22f, 10.5f, 0.8f),
-            L("kd_therm_basalt_02", "khardun_fissuras_geotermicas", "Models/KharDun/prop_basalt_columns", 468f, 118f, 146f, 12.0f, 0.9f),
-            L("kd_therm_stalag_01", "khardun_fissuras_geotermicas", "Models/KharDun/prop_stalagmite_a", 412f, 134f, 78f, 8.2f, 0.6f),
-            L("kd_therm_crystal_01", "khardun_fissuras_geotermicas", "Models/KharDun/prop_crystal_cluster", 456f, 22f, 205f, 5.4f, 0.35f),
-            L("kd_therm_cliff_01", "khardun_fissuras_geotermicas", "Models/KharDun/prop_fissured_cliff_block", 502f, 72f, 275f, 13.0f, 1.0f),
+            // Fissuras Geotermicas (Leste) - 17 landmarks PBR
+            L("kd_therm_basalt_01", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_basalt_column_wall", 382f, 34f, 34f, 14.5f, 1.3f),
+            L("kd_therm_basalt_02", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_basalt_column_wall", 476f, 128f, 162f, 16.0f, 1.4f),
+            L("kd_therm_basalt_03", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_basalt_column_wall", 396f, 152f, 78f, 13.5f, 1.2f),
+            L("kd_therm_basalt_04", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_basalt_column_wall", 492f, 16f, 228f, 15.0f, 1.3f),
+            L("kd_therm_magma_01", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_magma_cascade_fall", 506f, 76f, 268f, 16.5f, 1.4f),
+            L("kd_therm_cliff_01", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_canyon_cliff_01", 548f, 122f, 250f, 19.5f, 2.0f),
+            L("kd_therm_cliff_02", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_canyon_cliff_02", 544f, 24f, 286f, 18.5f, 1.9f),
+            L("kd_therm_mountainside_01", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_cliff_mountainside", 436f, 204f, 194f, 18.0f, 2.0f),
+            L("kd_therm_crys_amber_01", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_crystal_amber", 456f, 38f, 205f, 6.2f, 0.45f),
+            L("kd_therm_crys_amber_02", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_crystal_amber", 414f, 114f, 64f, 5.6f, 0.4f),
+            L("kd_therm_crys_violet_01", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_crystal_violet", 468f, 92f, 132f, 5.8f, 0.4f),
+            L("kd_therm_crys_violet_02", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_crystal_violet", 364f, 96f, 310f, 5.2f, 0.35f),
+            L("kd_therm_layer_01", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_layered_rock_01", 356f, 56f, 14f, 7.8f, 0.85f),
+            L("kd_therm_layer_02", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_layered_rock_02", 484f, -22f, 198f, 8.2f, 0.9f),
+            L("kd_therm_bldr_01", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_05", 402f, 54f, 88f, 4.6f, 0.55f),
+            L("kd_therm_bldr_02", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_02", 458f, 154f, 242f, 4.8f, 0.55f),
+            L("kd_therm_lotus_01", "khardun_fissuras_geotermicas", "Models/EnvironmentKit/Phase1/kd_flower_ember_lotus", 444f, 62f, 45f, 2.4f, 0.12f),
 
-            // Canion dos Escaravelhos (NO)
-            L("kd_canyon_cliff_01", "khardun_canion_escaravelhos", "Models/ScenarioPhase1/cliff_namaqualand_01", -248f, 386f, 48f, 18.0f, 1.5f),
-            L("kd_canyon_cliff_02", "khardun_canion_escaravelhos", "Models/ScenarioPhase1/cliff_namaqualand_02", -136f, 392f, 162f, 16.5f, 1.4f),
-            L("kd_canyon_pillar_01", "khardun_canion_escaravelhos", "Models/ScenarioPhase1/ruin_vm_serpent_pillar", -166f, 318f, 32f, 9.8f, 0.4f),
-            L("kd_canyon_rock_01", "khardun_canion_escaravelhos", "Models/KharDun/prop_rock_cluster", -222f, 314f, 118f, 6.2f, 0.5f),
-            L("kd_canyon_tree_01", "khardun_canion_escaravelhos", "Models/ScenarioPhase1/veg_quiver_tree_01", -152f, 336f, 210f, 6.4f, 0.25f),
+            // Canion dos Escaravelhos (NO) - 17 landmarks PBR
+            L("kd_canyon_cliff_01", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_canyon_cliff_01", -272f, 408f, 48f, 21.0f, 2.2f),
+            L("kd_canyon_cliff_02", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_canyon_cliff_02", -118f, 412f, 162f, 19.5f, 2.0f),
+            L("kd_canyon_mountainside_01", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_cliff_mountainside", -296f, 326f, 92f, 18.5f, 2.0f),
+            L("kd_canyon_mesa_01", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_rock_spire_mesa", -198f, 444f, 14f, 23.0f, 2.2f),
+            L("kd_canyon_mesa_02", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_rock_spire_mesa", -136f, 294f, 132f, 16.5f, 1.6f),
+            L("kd_canyon_layer_01", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_layered_rock_01", -244f, 304f, 118f, 8.4f, 0.9f),
+            L("kd_canyon_layer_02", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_layered_rock_02", -142f, 356f, 242f, 7.8f, 0.85f),
+            L("kd_canyon_basalt_01", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_basalt_column_wall", -254f, 356f, 64f, 12.5f, 1.1f),
+            L("kd_canyon_deadtree_01", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_dead_tree_trunk", -158f, 328f, 210f, 5.6f, 0.3f),
+            L("kd_canyon_deadtree_02", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_dead_tree_trunk", -222f, 378f, 34f, 5.0f, 0.3f),
+            L("kd_canyon_shrub_01", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_desert_shrub_thorn", -168f, 372f, 86f, 2.6f, 0.15f),
+            L("kd_canyon_shrub_02", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_desert_shrub_thorn", -216f, 324f, 272f, 2.4f, 0.15f),
+            L("kd_canyon_grass_01", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_grass_dry_tuft", -176f, 308f, 150f, 1.7f, 0.08f),
+            L("kd_canyon_bldr_01", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_02", -208f, 286f, 44f, 4.8f, 0.55f),
+            L("kd_canyon_bldr_02", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_05", -122f, 338f, 196f, 4.4f, 0.5f),
+            L("kd_canyon_bldr_03", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_02", -232f, 412f, 318f, 5.2f, 0.6f),
+            L("kd_canyon_waystone_01", "khardun_canion_escaravelhos", "Models/EnvironmentKit/Phase1/clt_waystone_signpost", -154f, 272f, 38f, 3.8f, 0.18f),
 
-            // Mirante da Tempestade de Areia (SO)
-            L("kd_storm_cliff_01", "khardun_mirante_tempestade", "Models/ScenarioPhase1/cliff_coastal_01", -254f, -262f, 34f, 15.0f, 1.2f),
-            L("kd_storm_arch_01", "khardun_mirante_tempestade", "Models/ScenarioPhase1/ruin_vm_serpent_wall_arch", -162f, -252f, 138f, 11.2f, 0.5f),
-            L("kd_storm_crystal_01", "khardun_mirante_tempestade", "Models/KharDun/prop_crystal_cluster", -218f, -198f, 64f, 4.8f, 0.35f),
-            L("kd_storm_tree_01", "khardun_mirante_tempestade", "Models/ScenarioPhase1/veg_quiver_tree_01", -158f, -194f, 286f, 5.8f, 0.25f),
-            L("kd_storm_rock_01", "khardun_mirante_tempestade", "Models/ScenarioPhase1/rock_boulder_02", -238f, -238f, 15f, 4.6f, 0.45f)
+            // Mirante da Tempestade de Areia (SO) - 17 landmarks PBR
+            L("kd_storm_arch_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/mv_rock_sandstone_arch", -162f, -252f, 138f, 14.5f, 0.9f),
+            L("kd_storm_cliff_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_canyon_cliff_01", -278f, -284f, 42f, 19.0f, 2.0f),
+            L("kd_storm_cliff_02", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_cliff_mountainside", -294f, -196f, 86f, 18.0f, 1.9f),
+            L("kd_storm_mesa_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_rock_spire_mesa", -198f, -326f, 16f, 21.0f, 2.0f),
+            L("kd_storm_crys_prism_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_crystal_anu_prism", -216f, -196f, 64f, 6.8f, 0.45f),
+            L("kd_storm_crys_irid_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_crystal_iridescent", -164f, -194f, 286f, 5.4f, 0.35f),
+            L("kd_storm_crys_irid_02", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_crystal_iridescent", -232f, -242f, 118f, 4.6f, 0.3f),
+            L("kd_storm_brazier_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_sanctuary_braziers", -178f, -210f, 32f, 3.8f, 0.18f),
+            L("kd_storm_brazier_02", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_sanctuary_braziers", -208f, -212f, 212f, 3.8f, 0.18f),
+            L("kd_storm_tent_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/clt_explorer_camp_tent", -142f, -214f, 242f, 4.4f, 0.15f),
+            L("kd_storm_waystone_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/clt_waystone_signpost", -148f, -172f, 218f, 3.8f, 0.18f),
+            L("kd_storm_layer_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_layered_rock_01", -248f, -264f, 24f, 7.8f, 0.85f),
+            L("kd_storm_layer_02", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_layered_rock_02", -134f, -278f, 194f, 7.4f, 0.85f),
+            L("kd_storm_bldr_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_05", -238f, -218f, 15f, 4.8f, 0.55f),
+            L("kd_storm_bldr_02", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_boulder_namaq_02", -174f, -284f, 148f, 4.4f, 0.5f),
+            L("kd_storm_grass_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_grass_dry_tuft", -198f, -178f, 72f, 1.6f, 0.08f),
+            L("kd_storm_shrub_01", "khardun_mirante_tempestade", "Models/EnvironmentKit/Phase1/kd_desert_shrub_thorn", -228f, -172f, 248f, 2.5f, 0.15f)
         };
 
         private static KharDunFrontierLandmarkDef L(string id, string habitatId, string path, float x, float z, float yaw, float targetH, float embed)

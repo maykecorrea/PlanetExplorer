@@ -206,6 +206,32 @@ namespace PlanetDiscover.Core.World
         public VistaCloudVeilSpec CloudVeil;
     }
 
+    public readonly struct VistaPanoramaSet
+    {
+        public readonly string FarPath;
+        public readonly string MidPath;
+        public readonly string NearPath;
+        public readonly string DriftVeilPath;
+        public readonly float EmberGlow;
+        public readonly float TileU;
+
+        public VistaPanoramaSet(
+            string farPath,
+            string midPath,
+            string nearPath,
+            string driftVeilPath,
+            float emberGlow,
+            float tileU)
+        {
+            FarPath = farPath;
+            MidPath = midPath;
+            NearPath = nearPath;
+            DriftVeilPath = driftVeilPath;
+            EmberGlow = emberGlow;
+            TileU = tileU;
+        }
+    }
+
     /// <summary>
     /// Regras puras e determinísticas do motor de Horizonte Sem Fim AAA (ilusão de ótica 360° em camadas).
     /// Garante abertura visual sem paredões, perspectiva aérea progressiva, parallax ordenado e recorte seguro de câmera.
@@ -216,7 +242,127 @@ namespace PlanetDiscover.Core.World
         public const float MaxGroundMistOpacity = 0.42f;
         public const float MaxCloudVeilOpacity = 0.62f;
         public const string PanoramicCloudsTextureResource = "Textures/Environment/HorizonAAA/tex_aaa_ethereal_horizon_clouds";
+        public const string HorizonPanoramaDirectory = "Textures/Environment/HorizonAAA/";
+        public const string HorizonPanoramaDriftVeilResource = "Textures/Environment/HorizonAAA/tex_khardun_horizon_drift_veil";
         public const string SoftGroundTransitionShaderResource = "Shaders/Environment/PD_SoftGroundTransition";
+
+        /// <summary>
+        /// Retorna o conjunto de texturas panorâmicas 360° em camadas para os 11 biomas abertos
+        /// (Fases 1-10 e Epílogo Porto Livre de ANU). <see cref="EndlessHorizonBiome.DreamWorld_AstralHorizon"/>
+        /// retorna <c>false</c> para preservar seu horizonte astral procedural.
+        /// </summary>
+        public static bool TryGetPanoramaSet(EndlessHorizonBiome biome, out VistaPanoramaSet set)
+        {
+            const string dir = HorizonPanoramaDirectory;
+            const string veil = HorizonPanoramaDriftVeilResource;
+
+            switch (biome)
+            {
+                case EndlessHorizonBiome.Phase1_KharDunSteppe:
+                    set = new VistaPanoramaSet(
+                        dir + "tex_khardun_horizon_far_peaks",
+                        dir + "tex_khardun_horizon_mid_mesas",
+                        dir + "tex_khardun_horizon_near_dunes",
+                        veil,
+                        emberGlow: 0.72f,
+                        tileU: 3f);
+                    return true;
+                case EndlessHorizonBiome.Phase2_VaelMoraEmeraldValley:
+                    set = new VistaPanoramaSet(
+                        dir + "tex_p2_vaelmora_horizon_far",
+                        dir + "tex_p2_vaelmora_horizon_mid",
+                        dir + "tex_p2_vaelmora_horizon_near",
+                        veil,
+                        emberGlow: 0f,
+                        tileU: 3f);
+                    return true;
+                case EndlessHorizonBiome.Phase3_FerrumIXVolcanicHorizon:
+                    set = new VistaPanoramaSet(
+                        dir + "tex_p3_ferrum_horizon_far",
+                        dir + "tex_p3_ferrum_horizon_mid",
+                        dir + "tex_p3_ferrum_horizon_near",
+                        veil,
+                        emberGlow: 0.85f,
+                        tileU: 3f);
+                    return true;
+                case EndlessHorizonBiome.Phase4_NoZeroChronoHorizon:
+                    set = new VistaPanoramaSet(
+                        dir + "tex_p4_nozero_horizon_far",
+                        dir + "tex_p4_nozero_horizon_mid",
+                        dir + "tex_p4_nozero_horizon_near",
+                        veil,
+                        emberGlow: 0f,
+                        tileU: 3f);
+                    return true;
+                case EndlessHorizonBiome.Phase5_MiragemMirrorHorizon:
+                    set = new VistaPanoramaSet(
+                        dir + "tex_p5_miragem_horizon_far",
+                        dir + "tex_p5_miragem_horizon_mid",
+                        dir + "tex_p5_miragem_horizon_near",
+                        veil,
+                        emberGlow: 0f,
+                        tileU: 3f);
+                    return true;
+                case EndlessHorizonBiome.Phase6_SelvaVyrCanopyHorizon:
+                    set = new VistaPanoramaSet(
+                        dir + "tex_p6_selvavyr_horizon_far",
+                        dir + "tex_p6_selvavyr_horizon_mid",
+                        dir + "tex_p6_selvavyr_horizon_near",
+                        veil,
+                        emberGlow: 0f,
+                        tileU: 3f);
+                    return true;
+                case EndlessHorizonBiome.Phase7_FendaDestrocosRiftHorizon:
+                    set = new VistaPanoramaSet(
+                        dir + "tex_p7_fenda_horizon_far",
+                        dir + "tex_p7_fenda_horizon_mid",
+                        dir + "tex_p7_fenda_horizon_near",
+                        veil,
+                        emberGlow: 0.45f,
+                        tileU: 3f);
+                    return true;
+                case EndlessHorizonBiome.Phase8_EclipsePerpetuoTwinSunHorizon:
+                    set = new VistaPanoramaSet(
+                        dir + "tex_p8_eclipse_horizon_far",
+                        dir + "tex_p8_eclipse_horizon_mid",
+                        dir + "tex_p8_eclipse_horizon_near",
+                        veil,
+                        emberGlow: 0.55f,
+                        tileU: 3f);
+                    return true;
+                case EndlessHorizonBiome.Phase9_MarDeNevoaIonicHorizon:
+                    set = new VistaPanoramaSet(
+                        dir + "tex_p9_mardenevoa_horizon_far",
+                        dir + "tex_p9_mardenevoa_horizon_mid",
+                        dir + "tex_p9_mardenevoa_horizon_near",
+                        veil,
+                        emberGlow: 0f,
+                        tileU: 3f);
+                    return true;
+                case EndlessHorizonBiome.Phase10_CoracaoAnuFracturedHorizon:
+                    set = new VistaPanoramaSet(
+                        dir + "tex_p10_coracaoanu_horizon_far",
+                        dir + "tex_p10_coracaoanu_horizon_mid",
+                        dir + "tex_p10_coracaoanu_horizon_near",
+                        veil,
+                        emberGlow: 0.35f,
+                        tileU: 3f);
+                    return true;
+                case EndlessHorizonBiome.Epilogue_PortoLivreGoldenHorizon:
+                    set = new VistaPanoramaSet(
+                        dir + "tex_ep_portolivre_horizon_far",
+                        dir + "tex_ep_portolivre_horizon_mid",
+                        dir + "tex_ep_portolivre_horizon_near",
+                        veil,
+                        emberGlow: 0f,
+                        tileU: 3f);
+                    return true;
+                case EndlessHorizonBiome.DreamWorld_AstralHorizon:
+                default:
+                    set = default;
+                    return false;
+            }
+        }
 
         public static VistaBiomeSpec GetSpec(EndlessHorizonBiome biome)
         {

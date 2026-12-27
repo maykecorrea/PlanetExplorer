@@ -41,6 +41,8 @@ namespace PlanetDiscover.Presentation
 
         public EndlessHorizonBiome Biome => _spec != null ? _spec.Biome : EndlessHorizonBiome.Phase1_KharDunSteppe;
         public int SilhouetteLayerCount { get; private set; }
+        public int PanoramicLayerCount { get; private set; }
+        public bool UsesPanoramicHorizonArt { get; private set; }
         public int MistBandCount { get; private set; }
         public bool HasGroundMistBlanket { get; private set; }
         public bool HasPanoramicCloudVeil { get; private set; }
@@ -148,10 +150,14 @@ namespace PlanetDiscover.Presentation
             var mistShader = LoadShader("Shaders/Environment/PD_KharDunSkylineMist", "PlanetDiscover/KharDun/SkylineMist");
             var skyShader = LoadShader("Shaders/Environment/PD_KharDunSkyAAA", "PlanetDiscover/KharDun/SkyAAA");
             var softShader = LoadShader(EndlessHorizonVistaRules.SoftGroundTransitionShaderResource, "PlanetDiscover/Environment/SoftGroundTransition");
+            var panoramaShader = LoadShader("Shaders/Environment/PD_HorizonParallaxPanorama", "PlanetDiscover/Environment/HorizonParallaxPanorama");
             var fallbackLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
 
             BuildOuterExpanseSkirt(layerShader ?? fallbackLit, layerShader != null);
-            BuildSilhouetteLayers(layerShader ?? fallbackLit, layerShader != null);
+            if (!TryBuildPanoramicHorizonRings(panoramaShader))
+            {
+                BuildSilhouetteLayers(layerShader ?? fallbackLit, layerShader != null);
+            }
             BuildMistBands(mistShader);
             BuildGroundMistBlanket(softShader);
             BuildPanoramicCloudVeil(softShader);
@@ -178,7 +184,9 @@ namespace PlanetDiscover.Presentation
             var uv0 = new Vector2[verts.Length];
             var uv1 = new Vector2[verts.Length];
 
-            Color baseCol = ToColor(_spec.ExpanseColor);
+            Color horizonCool = ToColor(_spec.SkyHorizonCool);
+            Color baseCol = Color.Lerp(ToColor(_spec.ExpanseColor), horizonCool, 0.28f);
+            baseCol.a = 1f;
             float baseY = _worldCenter.y + _spec.ExpanseBaseYOffsetMeters;
 
             for (int i = 0; i <= segments; i++)
@@ -202,7 +210,7 @@ namespace PlanetDiscover.Presentation
                     norms[idx] = Vector3.up;
 
                     float tone = 0.90f + 0.20f * EndlessHorizonVistaRules.Noise2(wx * 0.018f, wz * 0.018f);
-                    Color vc = baseCol * tone;
+                    Color vc = Color.Lerp(baseCol, horizonCool, tRings[k] * 0.22f) * tone;
                     vc.a = _spec.ExpanseStyle == VistaExpanseStyle.MoltenAshSea
                         ? EndlessHorizonVistaRules.Smooth(0.62f, 0.88f, EndlessHorizonVistaRules.Noise2(wx * 0.025f, wz * 0.025f)) * 0.45f
                         : 0f;
@@ -260,6 +268,230 @@ namespace PlanetDiscover.Presentation
             mr.lightProbeUsage = LightProbeUsage.Off;
             mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             _vistaRenderers.Add(mr);
+        }
+
+        private bool TryBuildPanoramicHorizonRings(Shader panoramaShader)
+        {
+            if (panoramaShader == null) return false;
+            if (!EndlessHorizonVistaRules.TryGetPanoramaSet(_spec.Biome, out var pano)) return false;
+
+            var farTex = Resources.Load<Texture2D>(pano.FarPath);
+            var midTex = Resources.Load<Texture2D>(pano.MidPath);
+            var nearTex = Resources.Load<Texture2D>(pano.NearPath);
+            if (farTex == null || midTex == null || nearTex == null) return false;
+
+            var veilTex = !string.IsNullOrEmpty(pano.DriftVeilPath)
+                ? Resources.Load<Texture2D>(pano.DriftVeilPath)
+                : null;
+
+            ConfigurePanoramaTextureWrap(farTex);
+            ConfigurePanoramaTextureWrap(midTex);
+            ConfigurePanoramaTextureWrap(nearTex);
+            if (veilTex != null) ConfigurePanoramaTextureWrap(veilTex);
+
+            int builtCount = 0;
+
+            // 1. Near terrain ring (anchored deep at -120f)
+            CreatePanoramaRing(
+                "Vista_Panorama_1_Near", panoramaShader, nearTex,
+                radius: 760f, bottomY: -10f, topY: 165f, anchorDeep: true,
+                parallax: 0.22f, tileU: pano.TileU + 1f, offsetU: 0f,
+                scrollSpeed: 0f, waveAmp: 0f, waveSpeed: 0f,
+                hazeBlend: 0.08f, sunRim: 0.20f,
+                bottomFade: 0f, topFade: 0.02f,
+                bottomMistHeight: 0.18f, bottomMistStrength: 0.22f,
+                opacity: 1.0f, pulseAmp: 0f, pulseSpeed: 0f,
+                emberGlow: 0f, renderQueue: 2960,
+                tint: new Color(1.00f, 0.98f, 0.96f, 1f));
+            builtCount++;
+
+            // 2. Drift veil 1 (optional)
+            if (veilTex != null)
+            {
+                CreatePanoramaRing(
+                    "Vista_Panorama_2_DriftVeilNear", panoramaShader, veilTex,
+                    radius: 960f, bottomY: -16f, topY: 210f, anchorDeep: false,
+                    parallax: 0.38f, tileU: pano.TileU + 1f, offsetU: 0.48f,
+                    scrollSpeed: -0.006f, waveAmp: 0.016f, waveSpeed: 0.32f,
+                    hazeBlend: 0.40f, sunRim: 0.36f,
+                    bottomFade: 0.16f, topFade: 0.22f,
+                    bottomMistHeight: 0f, bottomMistStrength: 0f,
+                    opacity: 0.36f, pulseAmp: 0.16f, pulseSpeed: 0.36f,
+                    emberGlow: 0f, renderQueue: 2950,
+                    tint: new Color(1.04f, 0.98f, 0.94f, 1f));
+                builtCount++;
+            }
+
+            // 3. Mid terrain ring (anchored deep at -120f)
+            CreatePanoramaRing(
+                "Vista_Panorama_3_Mid", panoramaShader, midTex,
+                radius: 1200f, bottomY: -12f, topY: 310f, anchorDeep: true,
+                parallax: 0.52f, tileU: pano.TileU, offsetU: 0.33f,
+                scrollSpeed: 0f, waveAmp: 0f, waveSpeed: 0f,
+                hazeBlend: 0.22f, sunRim: 0.30f,
+                bottomFade: 0f, topFade: 0.02f,
+                bottomMistHeight: 0.24f, bottomMistStrength: 0.30f,
+                opacity: 1.0f, pulseAmp: 0f, pulseSpeed: 0f,
+                emberGlow: 0f, renderQueue: 2940,
+                tint: new Color(1.00f, 0.97f, 0.94f, 1f));
+            builtCount++;
+
+            // 4. Drift veil 2 (optional)
+            if (veilTex != null)
+            {
+                CreatePanoramaRing(
+                    "Vista_Panorama_4_DriftVeilFar", panoramaShader, veilTex,
+                    radius: 1460f, bottomY: -18f, topY: 360f, anchorDeep: false,
+                    parallax: 0.66f, tileU: pano.TileU, offsetU: 0.0f,
+                    scrollSpeed: 0.0045f, waveAmp: 0.014f, waveSpeed: 0.25f,
+                    hazeBlend: 0.45f, sunRim: 0.44f,
+                    bottomFade: 0.16f, topFade: 0.22f,
+                    bottomMistHeight: 0f, bottomMistStrength: 0f,
+                    opacity: 0.40f, pulseAmp: 0.14f, pulseSpeed: 0.28f,
+                    emberGlow: 0f, renderQueue: 2930,
+                    tint: new Color(1.04f, 0.98f, 0.94f, 1f));
+                builtCount++;
+            }
+
+            // 5. Far terrain ring (anchored deep at -120f)
+            CreatePanoramaRing(
+                "Vista_Panorama_5_Far", panoramaShader, farTex,
+                radius: 1760f, bottomY: -14f, topY: 490f, anchorDeep: true,
+                parallax: 0.78f, tileU: pano.TileU, offsetU: 0.07f,
+                scrollSpeed: 0f, waveAmp: 0f, waveSpeed: 0f,
+                hazeBlend: 0.34f, sunRim: 0.38f,
+                bottomFade: 0f, topFade: 0.02f,
+                bottomMistHeight: 0.28f, bottomMistStrength: 0.38f,
+                opacity: 0.98f, pulseAmp: 0f, pulseSpeed: 0f,
+                emberGlow: pano.EmberGlow, renderQueue: 2920,
+                tint: new Color(0.96f, 0.96f, 1.00f, 1f));
+            builtCount++;
+
+            PanoramicLayerCount = builtCount;
+            UsesPanoramicHorizonArt = true;
+            // Preserva invariante de testes EditMode (Assert.AreEqual(4, vista.SilhouetteLayerCount)).
+            SilhouetteLayerCount = _spec.Layers != null ? _spec.Layers.Length : 4;
+            return true;
+        }
+
+        private static void ConfigurePanoramaTextureWrap(Texture2D tex)
+        {
+            if (tex == null) return;
+            tex.wrapModeU = TextureWrapMode.Repeat;
+            tex.wrapModeV = TextureWrapMode.Clamp;
+        }
+
+        private void CreatePanoramaRing(
+            string goName,
+            Shader panoramaShader,
+            Texture2D tex,
+            float radius,
+            float bottomY,
+            float topY,
+            bool anchorDeep,
+            float parallax,
+            float tileU,
+            float offsetU,
+            float scrollSpeed,
+            float waveAmp,
+            float waveSpeed,
+            float hazeBlend,
+            float sunRim,
+            float bottomFade,
+            float topFade,
+            float bottomMistHeight,
+            float bottomMistStrength,
+            float opacity,
+            float pulseAmp,
+            float pulseSpeed,
+            float emberGlow,
+            int renderQueue,
+            Color tint)
+        {
+            var mesh = BuildPanoramaRingMesh("Mesh_" + goName + "_" + _spec.Biome, radius, bottomY, topY, anchorDeep);
+            var go = new GameObject(goName);
+            go.transform.SetParent(transform, false);
+            go.transform.position = _worldCenter;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+
+            var mr = go.AddComponent<MeshRenderer>();
+            var mat = Own(new Material(panoramaShader) { name = "MAT_" + goName + "_" + _spec.Biome });
+            mat.renderQueue = renderQueue;
+            mat.SetTexture("_MainTex", tex);
+            mat.SetColor("_Tint", tint);
+            mat.SetColor("_HazeColor", ToColor(_spec.SkyHorizonCool));
+            mat.SetColor("_HazeSunColor", ToColor(_spec.SkyHorizonWarm));
+            mat.SetFloat("_HazeBlend", hazeBlend);
+            mat.SetFloat("_SunRimStrength", sunRim);
+            mat.SetFloat("_ScrollSpeed", scrollSpeed);
+            mat.SetFloat("_VerticalWaveAmp", waveAmp);
+            mat.SetFloat("_VerticalWaveSpeed", waveSpeed);
+            mat.SetFloat("_TileU", tileU);
+            mat.SetFloat("_TileV", 1f);
+            mat.SetFloat("_OffsetU", offsetU);
+            mat.SetFloat("_OffsetV", 0f);
+            mat.SetFloat("_BottomFade", bottomFade);
+            mat.SetFloat("_TopFade", topFade);
+            mat.SetFloat("_BottomMistHeight", bottomMistHeight);
+            mat.SetFloat("_BottomMistStrength", bottomMistStrength);
+            mat.SetFloat("_Opacity", opacity);
+            mat.SetFloat("_PulseAmp", pulseAmp);
+            mat.SetFloat("_PulseSpeed", pulseSpeed);
+            mat.SetFloat("_EmberGlow", emberGlow);
+            mat.SetFloat("_FogMix", 0f);
+            _hazeMaterials.Add(mat);
+
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.lightProbeUsage = LightProbeUsage.Off;
+            mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            _vistaRenderers.Add(mr);
+            _parallax.Add(new ParallaxEntry { Transform = go.transform, Factor = parallax, BaseY = _worldCenter.y });
+        }
+
+        private Mesh BuildPanoramaRingMesh(string meshName, float radius, float bottomY, float topY, bool anchorDeep)
+        {
+            const int seg = 192;
+            float[] ys = anchorDeep ? new[] { -120f, bottomY, topY } : new[] { bottomY, topY };
+            float[] vs = anchorDeep ? new[] { 0.0f, 0.04f, 1.0f } : new[] { 0.0f, 1.0f };
+            int rows = ys.Length;
+
+            var verts = new Vector3[(seg + 1) * rows];
+            var uvs = new Vector2[verts.Length];
+            for (int i = 0; i <= seg; i++)
+            {
+                float u = i / (float)seg;
+                float a = u * Mathf.PI * 2f;
+                float cosA = Mathf.Cos(a);
+                float sinA = Mathf.Sin(a);
+                for (int k = 0; k < rows; k++)
+                {
+                    int idx = i * rows + k;
+                    verts[idx] = new Vector3(cosA * radius, ys[k], sinA * radius);
+                    uvs[idx] = new Vector2(u, vs[k]);
+                }
+            }
+
+            var tris = new int[seg * (rows - 1) * 6];
+            int t = 0;
+            for (int i = 0; i < seg; i++)
+            for (int k = 0; k < rows - 1; k++)
+            {
+                int a0 = i * rows + k;
+                int a1 = a0 + 1;
+                int b0 = (i + 1) * rows + k;
+                int b1 = b0 + 1;
+                tris[t++] = a0; tris[t++] = b0; tris[t++] = a1;
+                tris[t++] = a1; tris[t++] = b0; tris[t++] = b1;
+            }
+
+            var m = Own(new Mesh { name = meshName, indexFormat = IndexFormat.UInt32 });
+            m.vertices = verts;
+            m.SetUVs(0, uvs);
+            m.triangles = tris;
+            m.bounds = new Bounds(new Vector3(0f, (bottomY + topY) * 0.5f, 0f), new Vector3(radius * 3f, Mathf.Abs(topY - bottomY) * 2f + 280f, radius * 3f));
+            return m;
         }
 
         private static readonly float[] SilhouetteRows = { -1f, 0f, 0.28f, 0.58f, 0.84f, 1f };

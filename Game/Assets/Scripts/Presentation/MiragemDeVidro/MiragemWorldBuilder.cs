@@ -116,18 +116,18 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "Miragem_BiomePostVolume", BiomePostPreset.MiragemDeVidro);
             BiomeVisualPolishUtility.PlaceDecorativeProps(root, "Miragem_CentralOasisProps", new[]
             {
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_glass_tree", new Vector3(-36f, 2.0f, 28f), 25f, 9.5f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_glass_tree", new Vector3(36f, 2.0f, 28f), 155f, 9.5f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(-20f, 2.0f, 14f), 0f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(20f, 2.0f, 14f), 180f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(-20f, 2.0f, -14f), 0f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_prism_lamp", new Vector3(20f, 2.0f, -14f), 180f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_vitrified_shard", new Vector3(-32f, 2.0f, -8f), 40f, 5.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_vitrified_shard", new Vector3(32f, 2.0f, -8f), 215f, 5.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_marble_bench", new Vector3(-16f, 2.0f, -4f), 90f, 1.6f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_marble_bench", new Vector3(16f, 2.0f, -4f), -90f, 1.6f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_mirror_obelisk", new Vector3(-42f, 2.0f, -26f), 30f, 6.8f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/MiragemDeVidro/Props/prop_miragem_mirror_obelisk", new Vector3(42f, 2.0f, -26f), 150f, 6.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase5/mv_tree_glass_palm", new Vector3(-36f, 2.0f, 28f), 25f, 9.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase5/mv_tree_glass_palm", new Vector3(36f, 2.0f, 28f), 155f, 9.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase5/mv_crystal_turquoise_geode", new Vector3(-20f, 2.0f, 14f), 0f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase5/mv_crystal_turquoise_geode", new Vector3(20f, 2.0f, 14f), 180f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase5/mv_crystal_turquoise_geode", new Vector3(-20f, 2.0f, -14f), 0f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase5/mv_crystal_turquoise_geode", new Vector3(20f, 2.0f, -14f), 180f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase5/mv_custom_whispering_quartz_cluster", new Vector3(-32f, 2.0f, -8f), 40f, 5.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase5/mv_custom_whispering_quartz_cluster", new Vector3(32f, 2.0f, -8f), 215f, 5.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase5/mv_cartographer_table", new Vector3(-16f, 2.0f, -4f), 90f, 1.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase5/mv_cartographer_table", new Vector3(16f, 2.0f, -4f), -90f, 1.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase5/mv_iridescent_crystal", new Vector3(-42f, 2.0f, -26f), 30f, 6.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase5/mv_iridescent_crystal", new Vector3(42f, 2.0f, -26f), 150f, 6.8f),
             }, "MiragemDeVidro");
 
             var sunGo = new GameObject("Miragem_SolarGoldLight");

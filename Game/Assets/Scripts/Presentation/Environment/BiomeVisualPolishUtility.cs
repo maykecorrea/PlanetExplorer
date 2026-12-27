@@ -386,6 +386,8 @@ namespace PlanetDiscover.Presentation.Environment
                     else Object.DestroyImmediate(col);
                 }
 
+                PlanetDiscover.Presentation.Environment.PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(inst, p.ResourcePath);
+
                 // Normaliza altura e apoia exatamente no Y desejado
                 var rends = inst.GetComponentsInChildren<Renderer>(true);
                 if (rends.Length > 0)

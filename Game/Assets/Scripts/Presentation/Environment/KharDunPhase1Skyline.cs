@@ -328,7 +328,7 @@ namespace PlanetDiscover.Presentation
             Vector2 c = KharDunPhase1SkylineRules.MapCenter;
             float reach = KharDunPhase1SkylineRules.OuterMeshReach - 6f;
             float[] nearD = { 0f, 6f, 14f, 26f, 42f, 64f, 92f, 130f, 180f };
-            float[] farD = { 170f, 230f, 310f, 420f, 560f, 740f, 960f, 1220f, 1500f };
+            float[] farD = { 380f, 460f, 560f, 700f, 880f, 1100f, 1360f, 1660f, 2000f };
             const int seg = 256;
 
             if (groundMat != null)
@@ -336,13 +336,14 @@ namespace PlanetDiscover.Presentation
                 var near = BuildSkirtMesh("ZoneA_Skirt_Near", c, reach, nearD, seg, true);
                 var go = new GameObject("ZA_Planicie_Perto");
                 go.transform.SetParent(transform, false);
+                go.transform.position = new Vector3(0f, -3.5f, 0f);
                 go.AddComponent<MeshFilter>().sharedMesh = near;
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = groundMat;
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = true;
             }
-            var far = BuildSkirtMesh("ZoneA_Skirt_Far", c, reach, groundMat != null ? farD : Concat(nearD, farD), seg, false);
+            var far = BuildSkirtMesh("ZoneA_Skirt_Far", c, reach, farD, seg, false);
             var fgo = new GameObject("ZA_Planicie_Longe");
             fgo.transform.SetParent(transform, false);
             fgo.AddComponent<MeshFilter>().sharedMesh = far;
@@ -390,7 +391,7 @@ namespace PlanetDiscover.Presentation
                     float dune = (KharDunPhase1SkylineRules.Noise2(p.x * 0.012f, p.y * 0.012f) - 0.5f) * 2.4f
                                  * KharDunPhase1SkylineRules.Smooth(0f, 40f, d) * (1f - KharDunPhase1SkylineRules.Smooth(300f, 700f, d));
                     float y = Mathf.Lerp(inner, KharDunPhase1SkylineRules.SkirtHeight(d) + dune, KharDunPhase1SkylineRules.Smooth(0f, 40f, d));
-                    if (!dryEarthLayout && dist[0] > 0f && k == 0) y -= 0.08f; // por baixo da planície de perto (sem z-fight)
+                    if (!dryEarthLayout && dist[0] > 0f && k == 0) y -= 0.08f; // por baixo da fronteira AAA (sem z-fight)
                     int idx = i * rings + k;
                     verts[idx] = new Vector3(p.x, y, p.y);
                     norms[idx] = Vector3.up;
@@ -402,10 +403,11 @@ namespace PlanetDiscover.Presentation
                     }
                     else
                     {
-                        float tone = 0.9f + 0.2f * KharDunPhase1SkylineRules.Noise2(p.x * 0.02f, p.y * 0.02f);
-                        cols[idx] = KharDunPhase1SkylineRules.SkirtAsh * tone;
+                        float tone = 0.92f + 0.16f * KharDunPhase1SkylineRules.Noise2(p.x * 0.02f, p.y * 0.02f);
+                        Color warmSandTint = new Color(0.58f, 0.46f, 0.34f, 1f);
+                        cols[idx] = warmSandTint * tone;
                         cols[idx].a = 0f;
-                        float haze = Mathf.Pow(KharDunPhase1SkylineRules.Smooth(120f, 1450f, d), 0.8f) * 0.9f;
+                        float haze = Mathf.Pow(KharDunPhase1SkylineRules.Smooth(380f, 1900f, d), 0.8f) * 0.9f;
                         uv0[idx] = new Vector2(haze, 0f);
                         uv1[idx] = new Vector2(a * 40f, 0f);
                     }
@@ -482,7 +484,7 @@ namespace PlanetDiscover.Presentation
                 {
                     Name = "ZA_Panorama_0_NuvensAltas",
                     ResourcePath = "Textures/Environment/HorizonAAA/tex_aaa_ethereal_horizon_clouds",
-                    Radius = 1120f, BottomY = 20f, TopY = 390f, Parallax = 0.90f,
+                    Radius = 1920f, BottomY = 36f, TopY = 660f, Parallax = 0.88f,
                     TileU = 2f, OffsetU = 0.12f, ScrollSpeed = 0.0018f, WaveAmp = 0.006f, WaveSpeed = 0.14f,
                     HazeBlend = 0.25f, SunRim = 0.42f, BottomFade = 0.24f, TopFade = 0.30f,
                     BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.46f,
@@ -495,7 +497,7 @@ namespace PlanetDiscover.Presentation
             {
                 Name = "ZA_Panorama_1_Cordilheira",
                 ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_far_peaks",
-                Radius = 980f, BottomY = -4f, TopY = 275f, Parallax = 0.80f,
+                Radius = 1680f, BottomY = -16f, TopY = 445f, Parallax = 0.78f,
                 TileU = 3f, OffsetU = 0.05f, ScrollSpeed = 0.00035f, WaveAmp = 0f, WaveSpeed = 0f,
                 HazeBlend = 0.30f, SunRim = 0.36f, BottomFade = 0f, TopFade = 0.02f,
                 BottomMistHeight = 0.28f, BottomMistStrength = 0.38f, Opacity = 0.98f,
@@ -509,7 +511,7 @@ namespace PlanetDiscover.Presentation
                 {
                     Name = "ZA_Panorama_2_BrumaFundo",
                     ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_drift_veil",
-                    Radius = 835f, BottomY = -12f, TopY = 195f, Parallax = 0.68f,
+                    Radius = 1380f, BottomY = -20f, TopY = 330f, Parallax = 0.66f,
                     TileU = 3f, OffsetU = 0.0f, ScrollSpeed = 0.0052f, WaveAmp = 0.015f, WaveSpeed = 0.26f,
                     HazeBlend = 0.45f, SunRim = 0.48f, BottomFade = 0.16f, TopFade = 0.22f,
                     BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.42f,
@@ -522,7 +524,7 @@ namespace PlanetDiscover.Presentation
             {
                 Name = "ZA_Panorama_3_Mesas",
                 ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_mid_mesas",
-                Radius = 675f, BottomY = -4f, TopY = 165f, Parallax = 0.54f,
+                Radius = 1120f, BottomY = -14f, TopY = 275f, Parallax = 0.52f,
                 TileU = 3f, OffsetU = 0.34f, ScrollSpeed = -0.00018f, WaveAmp = 0f, WaveSpeed = 0f,
                 HazeBlend = 0.18f, SunRim = 0.26f, BottomFade = 0f, TopFade = 0.02f,
                 BottomMistHeight = 0.24f, BottomMistStrength = 0.30f, Opacity = 1.0f,
@@ -536,7 +538,7 @@ namespace PlanetDiscover.Presentation
                 {
                     Name = "ZA_Panorama_4_BrumaMedia",
                     ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_drift_veil",
-                    Radius = 525f, BottomY = -10f, TopY = 104f, Parallax = 0.38f,
+                    Radius = 900f, BottomY = -18f, TopY = 185f, Parallax = 0.36f,
                     TileU = 4f, OffsetU = 0.48f, ScrollSpeed = -0.0072f, WaveAmp = 0.018f, WaveSpeed = 0.35f,
                     HazeBlend = 0.40f, SunRim = 0.38f, BottomFade = 0.16f, TopFade = 0.22f,
                     BottomMistHeight = 0.0f, BottomMistStrength = 0.0f, Opacity = 0.36f,
@@ -549,7 +551,7 @@ namespace PlanetDiscover.Presentation
             {
                 Name = "ZA_Panorama_5_Dunas",
                 ResourcePath = "Textures/Environment/HorizonAAA/tex_khardun_horizon_near_dunes",
-                Radius = 395f, BottomY = -4f, TopY = 66f, Parallax = 0.22f,
+                Radius = 720f, BottomY = -12f, TopY = 128f, Parallax = 0.20f,
                 TileU = 4f, OffsetU = 0.18f, ScrollSpeed = 0f, WaveAmp = 0f, WaveSpeed = 0f,
                 HazeBlend = 0.08f, SunRim = 0.18f, BottomFade = 0f, TopFade = 0.02f,
                 BottomMistHeight = 0.18f, BottomMistStrength = 0.20f, Opacity = 1.0f,

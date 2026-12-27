@@ -143,18 +143,18 @@ namespace PlanetDiscover.Presentation.NoZero
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "NoZero_BiomePostVolume", BiomePostPreset.NoZero);
             BiomeVisualPolishUtility.PlaceDecorativeProps(root, "NoZero_CentralTemporalProps", new[]
             {
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Architecture/obelisk_nozero_chrono_pylon", new Vector3(-28f, 22f, 28f), 20f, 7.6f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Architecture/obelisk_nozero_chrono_pylon", new Vector3(28f, 22f, 28f), 160f, 7.6f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(-20f, 22f, -14f), 0f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(20f, 22f, -14f), 180f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(-20f, 22f, 14f), 0f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_neon_lantern", new Vector3(20f, 22f, 14f), 180f, 4.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_floating_shard_obelisk", new Vector3(-34f, 22f, 0f), 45f, 6.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_floating_shard_obelisk", new Vector3(34f, 22f, 0f), 225f, 6.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_glass_sculpture_a", new Vector3(-28f, 22f, -28f), 30f, 4.8f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_glass_sculpture_b", new Vector3(28f, 22f, -28f), 150f, 4.8f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_quantum_node", new Vector3(-284f, 0f, -310f), 10f, 3.8f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/NoZero/Props/prop_nozero_quantum_node", new Vector3(284f, 0f, 284f), 170f, 3.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_crystal_chrono_spire", new Vector3(-28f, 22f, 28f), 20f, 7.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_crystal_chrono_spire", new Vector3(28f, 22f, 28f), 160f, 7.6f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_holoboard", new Vector3(-20f, 22f, -14f), 0f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_holoboard", new Vector3(20f, 22f, -14f), 180f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_holoboard", new Vector3(-20f, 22f, 14f), 0f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_holoboard", new Vector3(20f, 22f, 14f), 180f, 4.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_portal_cyan", new Vector3(-34f, 22f, 0f), 45f, 6.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_portal_cyan", new Vector3(34f, 22f, 0f), 225f, 6.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_tree_circuit_bonsai", new Vector3(-28f, 22f, -28f), 30f, 4.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_shield_generator", new Vector3(28f, 22f, -28f), 150f, 4.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_server_rack", new Vector3(-284f, 0f, -310f), 10f, 3.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase4/nz_scifi_server_rack", new Vector3(284f, 0f, 284f), 170f, 3.8f),
             }, "NoZero");
         }
 

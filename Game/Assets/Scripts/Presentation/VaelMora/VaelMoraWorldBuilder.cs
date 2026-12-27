@@ -650,14 +650,25 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private static void BuildMargemNaturalProps(Transform root)
         {
-            var boulderPf = Resources.Load<GameObject>("Models/Stage01Props/prop_basalt_boulder");
-            var lush1Pf   = Resources.Load<GameObject>("Models/Stage01Props/prop_tree_lush_01");
-            var lush2Pf   = Resources.Load<GameObject>("Models/Stage01Props/prop_tree_lush_02");
-            var deadPf    = Resources.Load<GameObject>("Models/Stage01Props/prop_tree_ancient_dead");
-            var flw1Pf    = Resources.Load<GameObject>("Models/Stage01Props/prop_flower_alien_01");
-            var flw2Pf    = Resources.Load<GameObject>("Models/Stage01Props/prop_flower_alien_02");
-            var mush1Pf   = Resources.Load<GameObject>("Models/Stage01Props/prop_mushroom_bio_01");
-            var mush2Pf   = Resources.Load<GameObject>("Models/Stage01Props/prop_mushroom_bio_02");
+            const string boulder1Path = "Models/EnvironmentKit/Phase2/vm_rock_07";
+            const string boulder2Path = "Models/EnvironmentKit/Phase2/vm_rock_09";
+            const string lush1Path    = "Models/EnvironmentKit/Phase2/vm_banyan_tree";
+            const string lush2Path    = "Models/EnvironmentKit/Phase2/vm_jacaranda_tree";
+            const string deadPath     = "Models/EnvironmentKit/Phase2/vm_tree_willow_glass";
+            const string flw1Path     = "Models/EnvironmentKit/Phase2/vm_flower_bio";
+            const string flw2Path     = "Models/EnvironmentKit/Phase2/vm_flower_glass_lily";
+            const string mush1Path    = "Models/EnvironmentKit/Phase2/vm_fern_clump";
+            const string mush2Path    = "Models/EnvironmentKit/Phase2/vm_lupine_bush";
+
+            var boulder1Pf = Resources.Load<GameObject>(boulder1Path);
+            var boulder2Pf = Resources.Load<GameObject>(boulder2Path);
+            var lush1Pf    = Resources.Load<GameObject>(lush1Path);
+            var lush2Pf    = Resources.Load<GameObject>(lush2Path);
+            var deadPf     = Resources.Load<GameObject>(deadPath);
+            var flw1Pf     = Resources.Load<GameObject>(flw1Path);
+            var flw2Pf     = Resources.Load<GameObject>(flw2Path);
+            var mush1Pf    = Resources.Load<GameObject>(mush1Path);
+            var mush2Pf    = Resources.Load<GameObject>(mush2Path);
 
             var propsRoot = new GameObject("Margem_FloraAndRocks").transform;
             propsRoot.SetParent(root, false);
@@ -677,10 +688,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return true;
             }
 
-            void SpawnProp(GameObject prefab, string name, VmVec2 p, float targetH, float yaw, bool addCollider, bool isTrunk = false)
+            void SpawnProp(GameObject prefab, string resourcePath, string name, VmVec2 p, float targetH, float yaw, bool addCollider, bool isTrunk = false)
             {
                 if (prefab == null) return;
                 var go = Object.Instantiate(prefab, propsRoot, false);
+                PlanetDiscover.Presentation.Environment.PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(go, resourcePath);
                 go.name = name;
                 go.transform.SetPositionAndRotation(G(p.X, p.Z, -0.08f), Quaternion.Euler(0f, yaw, 0f));
                 VaelMoraVisuals.FitHeight(go, targetH);
@@ -697,10 +709,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 var p = new VmVec2((margemCenter.X - 76f) + (float)rng.NextDouble() * 152f, (margemCenter.Z - 60f) + (float)rng.NextDouble() * 140f);
                 if (!SafeSpot(p, 5.8f)) continue;
-                GameObject pf = (trees % 3 == 0) ? lush1Pf : ((trees % 3 == 1) ? lush2Pf : deadPf);
+                GameObject pf;
+                string pfPath;
+                if (trees % 3 == 0) { pf = lush1Pf; pfPath = lush1Path; }
+                else if (trees % 3 == 1) { pf = lush2Pf; pfPath = lush2Path; }
+                else { pf = deadPf; pfPath = deadPath; }
                 if (pf == null) continue;
                 float h = 6.2f + (float)rng.NextDouble() * 4.2f;
-                SpawnProp(pf, "Margem_Tree_" + trees, p, h, (float)rng.NextDouble() * 360f, true, isTrunk: true);
+                SpawnProp(pf, pfPath, "Margem_Tree_" + trees, p, h, (float)rng.NextDouble() * 360f, true, isTrunk: true);
                 trees++;
             }
 
@@ -710,8 +726,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 var p = new VmVec2((margemCenter.X - 78f) + (float)rng.NextDouble() * 156f, (margemCenter.Z - 62f) + (float)rng.NextDouble() * 144f);
                 if (!SafeSpot(p, 5.0f)) continue;
+                bool useAlt = (rocks % 2 == 1) && boulder2Pf != null;
+                GameObject pf = useAlt ? boulder2Pf : boulder1Pf;
+                string pfPath = useAlt ? boulder2Path : boulder1Path;
+                if (pf == null) continue;
                 float h = 1.15f + (float)rng.NextDouble() * 2.1f;
-                SpawnProp(boulderPf, "Margem_Boulder_" + rocks, p, h, (float)rng.NextDouble() * 360f, true);
+                SpawnProp(pf, pfPath, "Margem_Boulder_" + rocks, p, h, (float)rng.NextDouble() * 360f, true);
                 rocks++;
             }
 
@@ -721,16 +741,18 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 var p = new VmVec2((margemCenter.X - 78f) + (float)rng.NextDouble() * 156f, (margemCenter.Z - 62f) + (float)rng.NextDouble() * 144f);
                 if (!SafeSpot(p, 3.6f)) continue;
-                GameObject pf = (flora % 4) switch
+                GameObject pf;
+                string pfPath;
+                switch (flora % 4)
                 {
-                    0 => flw1Pf,
-                    1 => flw2Pf,
-                    2 => mush1Pf,
-                    _ => mush2Pf
-                };
+                    case 0: pf = flw1Pf; pfPath = flw1Path; break;
+                    case 1: pf = flw2Pf; pfPath = flw2Path; break;
+                    case 2: pf = mush1Pf; pfPath = mush1Path; break;
+                    default: pf = mush2Pf; pfPath = mush2Path; break;
+                }
                 if (pf == null) continue;
                 float h = 0.65f + (float)rng.NextDouble() * 0.85f;
-                SpawnProp(pf, "Margem_Flora_" + flora, p, h, (float)rng.NextDouble() * 360f, false);
+                SpawnProp(pf, pfPath, "Margem_Flora_" + flora, p, h, (float)rng.NextDouble() * 360f, false);
                 flora++;
             }
         }

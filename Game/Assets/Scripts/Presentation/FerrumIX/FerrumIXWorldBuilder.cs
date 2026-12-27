@@ -185,18 +185,18 @@ namespace PlanetDiscover.Presentation.FerrumIX
             BiomeVisualPolishUtility.EnsureBiomePostVolume(root, "FerrumIX_BiomePostVolume", BiomePostPreset.FerrumIX);
             BiomeVisualPolishUtility.PlaceDecorativeProps(root, "FerrumIX_CentralIndustrialProps", new[]
             {
-                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Props/prop_ferrum_slag_cliff", new Vector3(-190f, 14f, 70f), 25f, 10.5f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Props/prop_ferrum_slag_cliff", new Vector3(-120f, 14f, 10f), 160f, 10.5f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Machinery/mach_ferrum_slag_crucible", new Vector3(-175f, 14f, 48f), 40f, 4.8f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Machinery/mach_ferrum_slag_crucible", new Vector3(-140f, 14f, 30f), 210f, 4.8f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Props/prop_ferrum_sulfur_tank", new Vector3(-348f, 24f, 326f), 15f, 4.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Props/prop_ferrum_sulfur_tank", new Vector3(282f, 18f, 294f), 195f, 4.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Props/prop_ferrum_ballistic_crate", new Vector3(4f, 20f, 396f), 12f, 2.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Props/prop_ferrum_ballistic_crate", new Vector3(36f, 20f, 366f), 102f, 2.4f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Machinery/mach_ferrum_welding_arm", new Vector3(284f, 18f, 238f), 70f, 5.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Machinery/mach_ferrum_welding_arm", new Vector3(322f, 18f, 274f), 250f, 5.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Architecture/arch_ferrum_acid_pipe_wall", new Vector3(26f, 6f, -340f), 90f, 6.2f),
-                new BiomeVisualPolishUtility.PropPlacement("Models/FerrumIX/Architecture/arch_ferrum_acid_pipe_wall", new Vector3(92f, 6f, -340f), -90f, 6.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_rock_slag_cluster", new Vector3(-190f, 14f, 70f), 25f, 10.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_rock_slag_cluster", new Vector3(-120f, 14f, 10f), 160f, 10.5f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/sec_forge_plasma_crucible", new Vector3(-175f, 14f, 48f), 40f, 4.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/sec_forge_plasma_crucible", new Vector3(-140f, 14f, 30f), 210f, 4.8f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_industrial_tanks_kit", new Vector3(-348f, 24f, 326f), 15f, 4.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_industrial_tanks_kit", new Vector3(282f, 18f, 294f), 195f, 4.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_industrial_silo", new Vector3(4f, 20f, 396f), 12f, 2.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_industrial_silo", new Vector3(36f, 20f, 366f), 102f, 2.4f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_custom_pressure_valve_manifold", new Vector3(284f, 18f, 238f), 70f, 5.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_custom_pressure_valve_manifold", new Vector3(322f, 18f, 274f), 250f, 5.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_factory_pipe_kit", new Vector3(26f, 6f, -340f), 90f, 6.2f),
+                new BiomeVisualPolishUtility.PropPlacement("Models/EnvironmentKit/Phase3/fx_factory_pipe_kit", new Vector3(92f, 6f, -340f), -90f, 6.2f),
             }, "FerrumIX");
         }
 

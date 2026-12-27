@@ -51,6 +51,9 @@ namespace PlanetDiscover.Presentation
 
         private static readonly string[] SafeShrineFallbackPaths =
         {
+            "Models/EnvironmentKit/Phase1/kd_obelisk_xulazar",
+            "Models/EnvironmentKit/Phase1/int_ritual_altar_dais",
+            "Models/EnvironmentKit/Phase1/kd_sanctuary_braziers",
             "Models/KharDun/floor_inscription_tablet",
             "Models/KharDun/prop_crystal_pedestal",
             "Models/SpaceProps/space_mothership_checkpoint_pedestal",
@@ -301,9 +304,9 @@ namespace PlanetDiscover.Presentation
                 go.transform.SetParent(parent, false);
                 go.transform.position = new Vector3(def.PosX, y, def.PosZ);
 
-                GameObject visual = InstantiateShrineVisual(go.transform, def.FallbackModelPath, def.ShrineId);
+                GameObject visual = InstantiateShrineVisual(go.transform, def.FallbackModelPath, def.ShrineId, out string resolvedModelPath);
                 NormalizeShrineVisualScaleAndBounds(visual, go.transform.position);
-                EnsureValidMaterials(visual);
+                EnsureValidMaterials(visual, resolvedModelPath);
 
                 var station = go.AddComponent<HabitatLoreShrineStation>();
                 station.ShrineId = def.ShrineId ?? string.Empty;
@@ -321,18 +324,27 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private GameObject InstantiateShrineVisual(Transform parent, string preferredPath, string shrineId)
+        private GameObject InstantiateShrineVisual(Transform parent, string preferredPath, string shrineId, out string resolvedModelPath)
         {
+            resolvedModelPath = null;
             GameObject prefab = null;
             if (!string.IsNullOrEmpty(preferredPath))
+            {
                 prefab = Resources.Load<GameObject>(preferredPath);
+                if (prefab != null)
+                    resolvedModelPath = preferredPath;
+            }
 
             if (prefab == null)
             {
                 for (int i = 0; i < SafeShrineFallbackPaths.Length; i++)
                 {
                     prefab = Resources.Load<GameObject>(SafeShrineFallbackPaths[i]);
-                    if (prefab != null) break;
+                    if (prefab != null)
+                    {
+                        resolvedModelPath = SafeShrineFallbackPaths[i];
+                        break;
+                    }
                 }
             }
 
@@ -413,9 +425,10 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void EnsureValidMaterials(GameObject visual)
+        private void EnsureValidMaterials(GameObject visual, string resourcePath = null)
         {
             if (visual == null) return;
+            PlanetDiscover.Presentation.Environment.PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(visual, resourcePath);
             Material fallbackMat = null;
             var renderers = visual.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
