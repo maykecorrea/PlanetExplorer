@@ -163,6 +163,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
             // 3. Spawna os monstros progressivos (Lv. 65 -> 78), Mini-Boss Soberana e Boss Final Alquimista Corrompido
             SpawnAllSelvaVyrEnemies();
+            InitializePlanetaryMonsters();
 
             // 4. Sincroniza estado visual salvo (3 Flores-Mãe, Barreira de Esporos, Baús, Checkpoints, Cristal 6 e Nyra)
             ApplySavedWorldVisualState();
@@ -220,6 +221,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
         private void OnDestroy()
         {
             _smartOccluderFader.RestoreAll();
+            DisposePlanetaryMonsters();
             _combatService?.Dispose();
             CleanupUnifiedSelvaVyrHudSubscriptions();
             _narrativeModalOpen = false;
@@ -245,10 +247,12 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 TickHeroLocomotionAndGroundClick(dt);
                 TickNyraCompanionFollowAndBreath(dt);
                 TickCombatAndEnemies(dt);
+                TickPlanetaryMonsters(dt, uiBlocked: false);
                 TickInteractionProximityAndPrompt(dt);
             }
             else
             {
+                TickPlanetaryMonsters(dt, uiBlocked: true);
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
@@ -623,6 +627,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
                 _selvaBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(ep.x, ep.z, r, false, 0f));
             }
+            CollectPlanetarySolidBodies(from, 144f, _selvaBodyScratch);
             if (_selvaBodyScratch.Count == 0) return desired;
             return WorldCharacterBodyConflictResolver.SlideStepAroundBodies(from, desired, moverRadius, _selvaBodyScratch, out _);
         }
@@ -650,6 +655,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
                 _selvaHandleScratch.Add(new WorldBodyHandle(e.Root, r, false, 0f));
             }
+            CollectPlanetarySolidHandles(hp, 64f, _selvaHandleScratch);
             if (_selvaHandleScratch.Count < 2) return;
             WorldCharacterBodyConflictResolver.ResolveWorldOverlaps(
                 _selvaHandleScratch,
@@ -701,19 +707,26 @@ namespace PlanetDiscover.Presentation.SelvaVyr
 
             // Nyra Astria desfere Sopro Cósmico Elemental e regenera o herói com esporos dourados!
             _nyraSkillCooldown -= dt;
-            if (_nyraSkillCooldown <= 0f && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            if (_nyraSkillCooldown <= 0f)
             {
-                float dist = Vector3.Distance(nPos, _selectedEnemy.Root.position);
-                if (dist <= 22f)
+                int nyraDmg = Mathf.Max(85, (_heroUnit != null ? _heroUnit.EffectiveAtk : 220) * 6 / 10);
+                bool fired = false;
+                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && Vector3.Distance(nPos, _selectedEnemy.Root.position) <= 22f)
                 {
-                    _nyraSkillCooldown = 2.6f;
                     Vector3 aim = _selectedEnemy.Root.position - nPos;
                     aim.y = 0f;
                     if (aim.sqrMagnitude > 0.01f)
                         _nyraFollowActor.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
-                    int nyraDmg = Mathf.Max(85, (_heroUnit != null ? _heroUnit.EffectiveAtk : 220) * 6 / 10);
                     DealDamageToEnemy(_selectedEnemy, nyraDmg, isCrit: false, "NYRA · SOPRO CÓSMICO");
-
+                    fired = true;
+                }
+                else if (TryFireCompanionAtPlanetaryTarget(_nyraFollowActor, 22f, nyraDmg, "NYRA · SOPRO CÓSMICO"))
+                {
+                    fired = true;
+                }
+                if (fired)
+                {
+                    _nyraSkillCooldown = 2.6f;
                     if (_heroUnit != null && _heroUnit.CurrentHp > 0 && _heroUnit.CurrentHp < _heroUnit.MaxHp)
                     {
                         int heal = Mathf.Max(25, _heroUnit.MaxHp / 25);

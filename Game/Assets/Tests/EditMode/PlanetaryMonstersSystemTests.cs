@@ -4,17 +4,23 @@ using System.IO;
 using System.Text.RegularExpressions;
 using NUnit.Framework;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.EclipsePerpetuo;
+using PlanetDiscover.Core.FendaDestrocos;
 using PlanetDiscover.Core.FerrumIX;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.MarDeNevoa;
+using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.NoZero;
+using PlanetDiscover.Core.SelvaVyr;
 
 namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
     /// Suite automatizada de auditoria e regras puras (Core EditMode, zero UnityEngine)
-    /// para os 35 Monstros Planetarios AAA articulados (Mapas 3 e 4: Ferrum-IX e No-Zero),
-    /// 105 habilidades unicas, 280 clipes FBX, 140 texturas PBR, 150 artes PNG de UI-UX,
+    /// para os 60 Monstros Planetarios AAA articulados (Mapas 3 a 9: Ferrum-IX, No-Zero,
+    /// Miragem de Vidro, Selva de Vyr, Fenda dos Destrocos, Eclipse Perpetuo e Mar de Nevoa Omega),
+    /// 180 habilidades unicas, 480 clipes FBX, 240 texturas PBR, 255 artes PNG de UI-UX,
     /// distribuicao estratificada Poisson-Disc, simulacao anti-amontoamento de 600 ticks,
     /// regras de animacao de 8 clipes, seletor justo de skills e trava zero-emoji.
     /// </summary>
@@ -45,7 +51,12 @@ namespace PlanetDiscover.Tests.EditMode
             "vfx_pm_sigil_crystal.png",
             "vfx_pm_sigil_mist.png",
             "vfx_pm_sigil_biomech.png",
-            "vfx_pm_sigil_psychic.png"
+            "vfx_pm_sigil_psychic.png",
+            "vfx_pm_sigil_mirage.png",
+            "vfx_pm_sigil_jungle.png",
+            "vfx_pm_sigil_rift.png",
+            "vfx_pm_sigil_eclipse.png",
+            "vfx_pm_sigil_storm.png"
         };
 
         private static readonly Regex HexColorRegex = new Regex("^#[0-9a-fA-F]{6}$", RegexOptions.Compiled);
@@ -115,23 +126,44 @@ namespace PlanetDiscover.Tests.EditMode
         private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
 
         [Test]
-        public void Catalog_HasAll35Species_105UniqueSkills_34And32Spawns_35UniqueArchetypes_AndValidCopyAndHex()
+        public void Catalog_HasAll60Species_180UniqueSkills_111Spawns_60UniqueArchetypes_AndValidCopyAndHex()
         {
             var allSpecies = PlanetaryMonsterCatalog.AllSpecies;
             var ferrumSpecies = PlanetaryMonsterCatalog.GetSpeciesForMap(PlanetaryMonsterMapId.FerrumIX);
             var noZeroSpecies = PlanetaryMonsterCatalog.GetSpeciesForMap(PlanetaryMonsterMapId.NoZero);
+            var miragemSpecies = PlanetaryMonsterCatalog.GetSpeciesForMap(PlanetaryMonsterMapId.MiragemDeVidro);
+            var selvaSpecies = PlanetaryMonsterCatalog.GetSpeciesForMap(PlanetaryMonsterMapId.SelvaVyr);
+            var fendaSpecies = PlanetaryMonsterCatalog.GetSpeciesForMap(PlanetaryMonsterMapId.FendaDestrocos);
+            var eclipseSpecies = PlanetaryMonsterCatalog.GetSpeciesForMap(PlanetaryMonsterMapId.EclipsePerpetuo);
+            var marSpecies = PlanetaryMonsterCatalog.GetSpeciesForMap(PlanetaryMonsterMapId.MarDeNevoa);
             var allSkills = PlanetaryMonsterCatalog.AllSkills;
 
-            Assert.AreEqual(35, allSpecies.Count, "O catalogo deve conter exatamente 35 especies planetarias.");
+            Assert.AreEqual(60, allSpecies.Count, "O catalogo deve conter exatamente 60 especies planetarias.");
             Assert.AreEqual(18, ferrumSpecies.Count, "Ferrum-IX deve conter exatamente 18 especies.");
             Assert.AreEqual(17, noZeroSpecies.Count, "No-Zero deve conter exatamente 17 especies.");
-            Assert.AreEqual(105, allSkills.Count, "O catalogo deve conter exatamente 105 skills (3 por especie).");
+            Assert.AreEqual(4, miragemSpecies.Count, "Miragem de Vidro deve conter exatamente 4 especies.");
+            Assert.AreEqual(6, selvaSpecies.Count, "Selva de Vyr deve conter exatamente 6 especies.");
+            Assert.AreEqual(7, fendaSpecies.Count, "Fenda dos Destrocos deve conter exatamente 7 especies.");
+            Assert.AreEqual(4, eclipseSpecies.Count, "Eclipse Perpetuo deve conter exatamente 4 especies.");
+            Assert.AreEqual(4, marSpecies.Count, "Mar de Nevoa Omega deve conter exatamente 4 especies.");
+            Assert.AreEqual(180, allSkills.Count, "O catalogo deve conter exatamente 180 skills (3 por especie).");
 
             int ferrumSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(PlanetaryMonsterMapId.FerrumIX);
             int noZeroSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(PlanetaryMonsterMapId.NoZero);
+            int miragemSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(PlanetaryMonsterMapId.MiragemDeVidro);
+            int selvaSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(PlanetaryMonsterMapId.SelvaVyr);
+            int fendaSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(PlanetaryMonsterMapId.FendaDestrocos);
+            int eclipseSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(PlanetaryMonsterMapId.EclipsePerpetuo);
+            int marSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(PlanetaryMonsterMapId.MarDeNevoa);
             Assert.AreEqual(34, ferrumSpawns, "Ferrum-IX deve totalizar exatamente 34 spawns simultaneos.");
             Assert.AreEqual(32, noZeroSpawns, "No-Zero deve totalizar exatamente 32 spawns simultaneos.");
-            Assert.AreEqual(66, ferrumSpawns + noZeroSpawns, "Os dois mapas devem totalizar 66 spawns simultaneos.");
+            Assert.AreEqual(7, miragemSpawns, "Miragem de Vidro deve totalizar exatamente 7 spawns simultaneos.");
+            Assert.AreEqual(11, selvaSpawns, "Selva de Vyr deve totalizar exatamente 11 spawns simultaneos.");
+            Assert.AreEqual(13, fendaSpawns, "Fenda dos Destrocos deve totalizar exatamente 13 spawns simultaneos.");
+            Assert.AreEqual(7, eclipseSpawns, "Eclipse Perpetuo deve totalizar exatamente 7 spawns simultaneos.");
+            Assert.AreEqual(7, marSpawns, "Mar de Nevoa Omega deve totalizar exatamente 7 spawns simultaneos.");
+            Assert.AreEqual(111, ferrumSpawns + noZeroSpawns + miragemSpawns + selvaSpawns + fendaSpawns + eclipseSpawns + marSpawns,
+                "Os sete mapas devem totalizar 111 spawns simultaneos.");
 
             var seenSpecies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenSkills = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -231,14 +263,16 @@ namespace PlanetDiscover.Tests.EditMode
                     $"{def.SpeciesId}: as 3 skills da especie devem compartilhar um unico UxArchetype.");
             }
 
-            Assert.AreEqual(35, seenSpecies.Count);
-            Assert.AreEqual(105, seenSkills.Count);
-            Assert.AreEqual(35, seenArchetypes.Count, "As 35 especies devem cobrir exatamente 35 UxArchetypes unicos.");
+            Assert.AreEqual(60, seenSpecies.Count);
+            Assert.AreEqual(180, seenSkills.Count);
+            Assert.AreEqual(60, seenArchetypes.Count, "As 60 especies devem cobrir exatamente 60 UxArchetypes unicos.");
             for (int arch = 16; arch <= 19; arch++)
             {
                 Assert.IsFalse(seenArchetypes.Contains((PlanetaryMonsterSkillUxArchetype)arch),
                     $"UxArchetype {arch} deve permanecer reservado aos Mini-Bosses Estrategicos.");
             }
+            Assert.IsFalse(seenArchetypes.Contains((PlanetaryMonsterSkillUxArchetype)39),
+                "UxArchetype 39 (TriHeadForgeHydra) deve permanecer reservado aos Mini-Bosses Estrategicos.");
             for (int arch = 0; arch <= 15; arch++)
             {
                 Assert.IsTrue(seenArchetypes.Contains((PlanetaryMonsterSkillUxArchetype)arch),
@@ -248,6 +282,11 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 Assert.IsTrue(seenArchetypes.Contains((PlanetaryMonsterSkillUxArchetype)arch),
                     $"UxArchetype {arch} da Wave-2 deve estar coberto.");
+            }
+            for (int arch = 40; arch <= 64; arch++)
+            {
+                Assert.IsTrue(seenArchetypes.Contains((PlanetaryMonsterSkillUxArchetype)arch),
+                    $"UxArchetype {arch} da Wave-3 deve estar coberto.");
             }
 
             foreach (PlanetaryMonsterThreatTier tier in Enum.GetValues(typeof(PlanetaryMonsterThreatTier)))
@@ -272,7 +311,7 @@ namespace PlanetDiscover.Tests.EditMode
         public void BestiaryCodex_AndDrops_AreComplete_ValidInItemCatalog_AndRollCleanly()
         {
             var entries = MonsterBestiaryCodex.PlanetaryMonsterCodexEntries;
-            Assert.AreEqual(35, entries.Count, "MonsterBestiaryCodex.PlanetaryMonsterCodexEntries deve conter 35 entradas.");
+            Assert.AreEqual(60, entries.Count, "MonsterBestiaryCodex.PlanetaryMonsterCodexEntries deve conter 60 entradas.");
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var rng = new Random(20261226);
@@ -326,12 +365,12 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(speciesGotDrop, $"{def.SpeciesId}: nenhum drop retornado em 12 rolagens.");
             }
 
-            Assert.Greater(totalNonEmptyRolls, 35, "RollMonsterDrops deve produzir drops validos com frequencia.");
+            Assert.Greater(totalNonEmptyRolls, 60, "RollMonsterDrops deve produzir drops validos com frequencia.");
             Assert.IsNull(MonsterBestiaryCodex.GetPlanetaryMonster("pm_inexistente"));
         }
 
         [Test]
-        public void AssetsOnDisk_All35Fbxs_280MetaClips_140PbrTextures_150UiPngs_AndUss_ExistWithUniqueGuids()
+        public void AssetsOnDisk_All60Fbxs_480MetaClips_240PbrTextures_255UiPngs_AndUss_ExistWithUniqueGuids()
         {
             string assetsRoot = ResolveGameAssetsRoot();
             string resourcesRoot = Path.Combine(assetsRoot, "Resources");
@@ -352,7 +391,7 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             var species = PlanetaryMonsterCatalog.AllSpecies;
-            Assert.AreEqual(35, species.Count);
+            Assert.AreEqual(60, species.Count);
 
             int totalClipsVerified = 0;
             int totalPbrVerified = 0;
@@ -458,10 +497,10 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            Assert.AreEqual(280, totalClipsVerified, "Devem existir exatamente 280 clipes (35 x 8).");
-            Assert.AreEqual(140, totalPbrVerified, "Devem existir exatamente 140 texturas PBR (35 x 4).");
+            Assert.AreEqual(480, totalClipsVerified, "Devem existir exatamente 480 clipes (60 x 8).");
+            Assert.AreEqual(240, totalPbrVerified, "Devem existir exatamente 240 texturas PBR (60 x 4).");
 
-            // 5) 3 molduras + 7 sigilos VFX
+            // 5) 3 molduras + 12 sigilos VFX
             string framesDir = Path.Combine(resourcesRoot, PlanetaryMonsterCatalog.FramesRoot.Replace('/', Path.DirectorySeparatorChar));
             foreach (string frameFile in RequiredFrames)
             {
@@ -486,9 +525,9 @@ namespace PlanetDiscover.Tests.EditMode
                 totalUiPngVerified++;
             }
 
-            Assert.AreEqual(150, totalUiPngVerified, "Devem existir exatamente 150 PNGs de UI (3 frames + 7 sigils + 35 portraits + 105 skills).");
+            Assert.AreEqual(255, totalUiPngVerified, "Devem existir exatamente 255 PNGs de UI (3 frames + 12 sigils + 60 portraits + 180 skills).");
 
-            // 6) USS + Scripts + Testes
+            // 6) USS + Scripts + Testes (todos os 7 mapas)
             string[] extraAssets =
             {
                 Path.Combine(resourcesRoot, "UI", "PlanetaryMonsterSkillUx.uss"),
@@ -501,6 +540,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "PlanetaryMonsterSkillUxOverlay.cs"),
                 Path.Combine(assetsRoot, "Scripts", "Presentation", "FerrumIX", "FerrumIXRuntimeController.PlanetaryMonsters.cs"),
                 Path.Combine(assetsRoot, "Scripts", "Presentation", "NoZero", "NoZeroRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "MiragemDeVidro", "MiragemRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "SelvaVyr", "SelvaVyrRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "FendaDestrocos", "FendaDestrocosRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "EclipsePerpetuo", "EclipsePerpetuoRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "MarDeNevoa", "MarDeNevoaRuntimeController.PlanetaryMonsters.cs"),
                 Path.Combine(assetsRoot, "Tests", "EditMode", "PlanetaryMonstersSystemTests.cs")
             };
 
@@ -511,13 +555,13 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             // Verifica contagem exata de arquivos nas pastas de asset (sem lixo extra ou arquivos sem .meta)
-            Assert.AreEqual(35, Directory.GetFiles(Path.Combine(resourcesRoot, PlanetaryMonsterCatalog.ModelsRoot.Replace('/', Path.DirectorySeparatorChar)), "*.fbx").Length);
-            Assert.AreEqual(140, Directory.GetFiles(Path.Combine(resourcesRoot, PlanetaryMonsterCatalog.TexturesRoot.Replace('/', Path.DirectorySeparatorChar)), "*.png").Length);
-            Assert.AreEqual(150, Directory.GetFiles(Path.Combine(resourcesRoot, "Textures", "UI", "PlanetaryMonsters"), "*.png", SearchOption.AllDirectories).Length);
+            Assert.AreEqual(60, Directory.GetFiles(Path.Combine(resourcesRoot, PlanetaryMonsterCatalog.ModelsRoot.Replace('/', Path.DirectorySeparatorChar)), "*.fbx").Length);
+            Assert.AreEqual(240, Directory.GetFiles(Path.Combine(resourcesRoot, PlanetaryMonsterCatalog.TexturesRoot.Replace('/', Path.DirectorySeparatorChar)), "*.png").Length);
+            Assert.AreEqual(255, Directory.GetFiles(Path.Combine(resourcesRoot, "Textures", "UI", "PlanetaryMonsters"), "*.png", SearchOption.AllDirectories).Length);
         }
 
         [Test]
-        public void PoissonDiscSpawner_5Seeds_OnFerrumIXAndNoZero_IsSafe_Separated_AndRespectsKeepOutsAndClearance()
+        public void PoissonDiscSpawner_5Seeds_OnAll7Maps_IsSafe_Separated_AndRespectsKeepOutsAndClearance()
         {
             int[] seeds = { 101, 2027, 424242, -98765, 777777 };
 
@@ -538,6 +582,51 @@ namespace PlanetDiscover.Tests.EditMode
                 NoZeroWorldData.DefaultSpawnZ,
                 NoZeroWorldData.SampleWalkableFloorY,
                 NoZeroWorldData.IsCrossingPhaseBarrier);
+
+            VerifyMapSpawns(
+                PlanetaryMonsterMapId.MiragemDeVidro,
+                seeds,
+                PlanetaryMonsterMovementRules.BuildMiragemKeepOutZones(),
+                MiragemWorldData.DefaultSpawnX,
+                MiragemWorldData.DefaultSpawnZ,
+                MiragemWorldData.SampleWalkableFloorY,
+                (cx, cz, nx, nz) => MiragemWorldData.IsBlockedByBlindSpotSeal(false, cx, cz, nx, nz));
+
+            VerifyMapSpawns(
+                PlanetaryMonsterMapId.SelvaVyr,
+                seeds,
+                PlanetaryMonsterMovementRules.BuildSelvaVyrKeepOutZones(),
+                SelvaVyrWorldData.DefaultSpawnX,
+                SelvaVyrWorldData.DefaultSpawnZ,
+                SelvaVyrWorldData.SampleWalkableFloorY,
+                null);
+
+            VerifyMapSpawns(
+                PlanetaryMonsterMapId.FendaDestrocos,
+                seeds,
+                PlanetaryMonsterMovementRules.BuildFendaDestrocosKeepOutZones(),
+                FendaDestrocosWorldData.DefaultSpawnX,
+                FendaDestrocosWorldData.DefaultSpawnZ,
+                FendaDestrocosWorldData.SampleWalkableFloorY,
+                null);
+
+            VerifyMapSpawns(
+                PlanetaryMonsterMapId.EclipsePerpetuo,
+                seeds,
+                PlanetaryMonsterMovementRules.BuildEclipsePerpetuoKeepOutZones(),
+                EclipsePerpetuoWorldData.DefaultSpawnX,
+                EclipsePerpetuoWorldData.DefaultSpawnZ,
+                EclipsePerpetuoWorldData.SampleWalkableFloorY,
+                null);
+
+            VerifyMapSpawns(
+                PlanetaryMonsterMapId.MarDeNevoa,
+                seeds,
+                PlanetaryMonsterMovementRules.BuildMarDeNevoaKeepOutZones(),
+                MarDeNevoaWorldData.DefaultSpawnX,
+                MarDeNevoaWorldData.DefaultSpawnZ,
+                MarDeNevoaWorldData.SampleWalkableFloorY,
+                null);
         }
 
         private static void VerifyMapSpawns(
@@ -552,7 +641,7 @@ namespace PlanetDiscover.Tests.EditMode
             var layoutSignatures = new HashSet<string>(StringComparer.Ordinal);
             var expectedSpecies = PlanetaryMonsterCatalog.GetSpeciesForMap(mapId);
 
-            int expectedSpawns = mapId == PlanetaryMonsterMapId.FerrumIX ? 34 : 32;
+            int expectedSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(mapId);
             int expectedSpeciesCount = expectedSpecies.Count;
 
             foreach (int seed in seeds)
@@ -590,8 +679,11 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.GreaterOrEqual(playerDist, PlanetaryMonsterMovementRules.InitialPlayerClearanceMeters - 0.01f,
                         $"{mapId} seed {seed}: {sp.SpeciesId} spawnou muito perto do jogador ({playerDist:F1}m < 42.0m).");
 
-                    Assert.IsFalse(isGateBlocked(heroStartX, heroStartZ, sp.X, sp.Z),
-                        $"{mapId} seed {seed}: {sp.SpeciesId} spawnou alem do portao/barreira bloqueada.");
+                    if (isGateBlocked != null)
+                    {
+                        Assert.IsFalse(isGateBlocked(heroStartX, heroStartZ, sp.X, sp.Z),
+                            $"{mapId} seed {seed}: {sp.SpeciesId} spawnou alem do portao/barreira bloqueada.");
+                    }
 
                     for (int k = 0; k < keepOuts.Count; k++)
                     {
@@ -623,51 +715,77 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void AntiClumpingSimulation_600Ticks_AggroedConvergence_AndFreeRoamWander_OnBothMaps()
+        public void AntiClumpingSimulation_600Ticks_AggroedConvergence_AndFreeRoamWander_OnAll7Maps()
         {
-            Run600TickSim(
+            Run600TickSimPair(
                 PlanetaryMonsterMapId.FerrumIX,
-                aggroed: true,
-                keepOuts: PlanetaryMonsterMovementRules.BuildFerrumIXKeepOutZones(),
-                heroStartX: FerrumIXWorldData.DefaultSpawnX,
-                heroStartZ: FerrumIXWorldData.DefaultSpawnZ,
-                heroTargetX: 20f,
-                heroTargetZ: 380f,
-                sampleFloor: FerrumIXWorldData.SampleWalkableFloorY,
-                isGateBlocked: FerrumIXWorldData.IsCrossingBlastGate);
+                PlanetaryMonsterMovementRules.BuildFerrumIXKeepOutZones(),
+                FerrumIXWorldData.DefaultSpawnX, FerrumIXWorldData.DefaultSpawnZ,
+                20f, 380f,
+                FerrumIXWorldData.SampleWalkableFloorY,
+                FerrumIXWorldData.IsCrossingBlastGate);
 
-            Run600TickSim(
-                PlanetaryMonsterMapId.FerrumIX,
-                aggroed: false,
-                keepOuts: PlanetaryMonsterMovementRules.BuildFerrumIXKeepOutZones(),
-                heroStartX: FerrumIXWorldData.DefaultSpawnX,
-                heroStartZ: FerrumIXWorldData.DefaultSpawnZ,
-                heroTargetX: 20f,
-                heroTargetZ: 380f,
-                sampleFloor: FerrumIXWorldData.SampleWalkableFloorY,
-                isGateBlocked: FerrumIXWorldData.IsCrossingBlastGate);
-
-            Run600TickSim(
+            Run600TickSimPair(
                 PlanetaryMonsterMapId.NoZero,
-                aggroed: true,
-                keepOuts: PlanetaryMonsterMovementRules.BuildNoZeroKeepOutZones(),
-                heroStartX: NoZeroWorldData.DefaultSpawnX,
-                heroStartZ: NoZeroWorldData.DefaultSpawnZ,
-                heroTargetX: 0f,
-                heroTargetZ: -240f,
-                sampleFloor: NoZeroWorldData.SampleWalkableFloorY,
-                isGateBlocked: NoZeroWorldData.IsCrossingPhaseBarrier);
+                PlanetaryMonsterMovementRules.BuildNoZeroKeepOutZones(),
+                NoZeroWorldData.DefaultSpawnX, NoZeroWorldData.DefaultSpawnZ,
+                0f, -240f,
+                NoZeroWorldData.SampleWalkableFloorY,
+                NoZeroWorldData.IsCrossingPhaseBarrier);
 
-            Run600TickSim(
-                PlanetaryMonsterMapId.NoZero,
-                aggroed: false,
-                keepOuts: PlanetaryMonsterMovementRules.BuildNoZeroKeepOutZones(),
-                heroStartX: NoZeroWorldData.DefaultSpawnX,
-                heroStartZ: NoZeroWorldData.DefaultSpawnZ,
-                heroTargetX: 0f,
-                heroTargetZ: -240f,
-                sampleFloor: NoZeroWorldData.SampleWalkableFloorY,
-                isGateBlocked: NoZeroWorldData.IsCrossingPhaseBarrier);
+            Run600TickSimPair(
+                PlanetaryMonsterMapId.MiragemDeVidro,
+                PlanetaryMonsterMovementRules.BuildMiragemKeepOutZones(),
+                MiragemWorldData.DefaultSpawnX, MiragemWorldData.DefaultSpawnZ,
+                MiragemWorldData.OasisCenterX, MiragemWorldData.OasisCenterZ,
+                MiragemWorldData.SampleWalkableFloorY,
+                (cx, cz, nx, nz) => MiragemWorldData.IsBlockedByBlindSpotSeal(false, cx, cz, nx, nz));
+
+            Run600TickSimPair(
+                PlanetaryMonsterMapId.SelvaVyr,
+                PlanetaryMonsterMovementRules.BuildSelvaVyrKeepOutZones(),
+                SelvaVyrWorldData.DefaultSpawnX, SelvaVyrWorldData.DefaultSpawnZ,
+                SelvaVyrWorldData.SpringCenterX, SelvaVyrWorldData.SpringCenterZ,
+                SelvaVyrWorldData.SampleWalkableFloorY,
+                null);
+
+            Run600TickSimPair(
+                PlanetaryMonsterMapId.FendaDestrocos,
+                PlanetaryMonsterMovementRules.BuildFendaDestrocosKeepOutZones(),
+                FendaDestrocosWorldData.DefaultSpawnX, FendaDestrocosWorldData.DefaultSpawnZ,
+                0f, 0f,
+                FendaDestrocosWorldData.SampleWalkableFloorY,
+                null);
+
+            Run600TickSimPair(
+                PlanetaryMonsterMapId.EclipsePerpetuo,
+                PlanetaryMonsterMovementRules.BuildEclipsePerpetuoKeepOutZones(),
+                EclipsePerpetuoWorldData.DefaultSpawnX, EclipsePerpetuoWorldData.DefaultSpawnZ,
+                0f, 0f,
+                EclipsePerpetuoWorldData.SampleWalkableFloorY,
+                null);
+
+            Run600TickSimPair(
+                PlanetaryMonsterMapId.MarDeNevoa,
+                PlanetaryMonsterMovementRules.BuildMarDeNevoaKeepOutZones(),
+                MarDeNevoaWorldData.DefaultSpawnX, MarDeNevoaWorldData.DefaultSpawnZ,
+                MarDeNevoaWorldData.LighthouseCenterX, MarDeNevoaWorldData.LighthouseCenterZ,
+                MarDeNevoaWorldData.SampleWalkableFloorY,
+                null);
+        }
+
+        private static void Run600TickSimPair(
+            PlanetaryMonsterMapId mapId,
+            List<PlanetaryKeepOutZone> keepOuts,
+            float heroStartX,
+            float heroStartZ,
+            float heroTargetX,
+            float heroTargetZ,
+            PlanetaryFloorSampler sampleFloor,
+            PlanetaryBoundaryBlocker isGateBlocked)
+        {
+            Run600TickSim(mapId, aggroed: true, keepOuts, heroStartX, heroStartZ, heroTargetX, heroTargetZ, sampleFloor, isGateBlocked);
+            Run600TickSim(mapId, aggroed: false, keepOuts, heroStartX, heroStartZ, heroTargetX, heroTargetZ, sampleFloor, isGateBlocked);
         }
 
         private static void Run600TickSim(
@@ -683,7 +801,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var spawns = PlanetaryMonsterMovementRules.GenerateInitialMapSpawns(
                 mapId, 4242, keepOuts, heroStartX, heroStartZ, sampleFloor, isGateBlocked);
-            int expectedSpawns = mapId == PlanetaryMonsterMapId.FerrumIX ? 34 : 32;
+            int expectedSpawns = PlanetaryMonsterCatalog.GetTotalSpawnCountForMap(mapId);
             Assert.AreEqual(expectedSpawns, spawns.Count);
 
             var agents = new List<PlanetaryMotionAgent>(spawns.Count);
@@ -751,8 +869,11 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsTrue(walkable,
                         $"{mapId}/{mode} tick {tick}: agente {i} saiu do piso caminhavel em ({a.X:F2}, {a.Z:F2}).");
 
-                    Assert.IsFalse(isGateBlocked(prevX[i], prevZ[i], a.X, a.Z),
-                        $"{mapId}/{mode} tick {tick}: agente {i} atravessou portao/barreira de ({prevX[i]:F2},{prevZ[i]:F2}) para ({a.X:F2},{a.Z:F2}).");
+                    if (isGateBlocked != null)
+                    {
+                        Assert.IsFalse(isGateBlocked(prevX[i], prevZ[i], a.X, a.Z),
+                            $"{mapId}/{mode} tick {tick}: agente {i} atravessou portao/barreira de ({prevX[i]:F2},{prevZ[i]:F2}) para ({a.X:F2},{a.Z:F2}).");
+                    }
 
                     for (int j = i + 1; j < agents.Count; j++)
                     {
@@ -951,7 +1072,12 @@ namespace PlanetDiscover.Tests.EditMode
                 Path.Combine(assetsRoot, "Scripts", "Presentation", "Combat", "PlanetaryMonsterFieldDirector.cs"),
                 Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "PlanetaryMonsterSkillUxOverlay.cs"),
                 Path.Combine(assetsRoot, "Scripts", "Presentation", "FerrumIX", "FerrumIXRuntimeController.PlanetaryMonsters.cs"),
-                Path.Combine(assetsRoot, "Scripts", "Presentation", "NoZero", "NoZeroRuntimeController.PlanetaryMonsters.cs")
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "NoZero", "NoZeroRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "MiragemDeVidro", "MiragemRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "SelvaVyr", "SelvaVyrRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "FendaDestrocos", "FendaDestrocosRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "EclipsePerpetuo", "EclipsePerpetuoRuntimeController.PlanetaryMonsters.cs"),
+                Path.Combine(assetsRoot, "Scripts", "Presentation", "MarDeNevoa", "MarDeNevoaRuntimeController.PlanetaryMonsters.cs")
             };
 
             foreach (string file in files)
@@ -969,6 +1095,51 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsEmpty(violations,
                 "Encontrados glifos emoji/tofu proibidos nos arquivos/strings PlanetaryMonsters:\n"
                 + string.Join("\n", violations));
+        }
+
+        [Test]
+        public void SkillUxOverlay_CoversAll65Painter2DArchetypes_AndWave3FallbackSigils()
+        {
+            string assetsRoot = ResolveGameAssetsRoot();
+            string overlayPath = Path.Combine(assetsRoot, "Scripts", "Presentation", "UI", "PlanetaryMonsterSkillUxOverlay.cs");
+            Assert.IsTrue(File.Exists(overlayPath), $"Overlay ausente: {overlayPath}");
+
+            string src = File.ReadAllText(overlayPath);
+            int fbStart = src.IndexOf("ResolveFallbackSigilPath", StringComparison.Ordinal);
+            Assert.Greater(fbStart, 0, "Metodo ResolveFallbackSigilPath nao encontrado em PlanetaryMonsterSkillUxOverlay.cs.");
+            int fbEnd = src.IndexOf("private static string CompactSkillLabel", fbStart, StringComparison.Ordinal);
+            Assert.Greater(fbEnd, fbStart, "Fim de ResolveFallbackSigilPath nao encontrado.");
+
+            string paintBody = src.Substring(0, fbStart);
+            string fbBody = src.Substring(fbStart, fbEnd - fbStart);
+
+            foreach (PlanetaryMonsterSkillUxArchetype arch in Enum.GetValues(typeof(PlanetaryMonsterSkillUxArchetype)))
+            {
+                int val = (int)arch;
+                string token = $"case PlanetaryMonsterSkillUxArchetype.{arch}:";
+                Assert.IsTrue(paintBody.Contains(token),
+                    $"Painter2D ausente em PlanetaryMonsterSkillUxOverlay.cs para {arch} ({val}).");
+
+                if (val < 16 || val > 19)
+                {
+                    Assert.IsTrue(fbBody.Contains(token),
+                        $"ResolveFallbackSigilPath ausente em PlanetaryMonsterSkillUxOverlay.cs para {arch} ({val}).");
+                }
+            }
+
+            string[] requiredFallbackSigils =
+            {
+                "PlanetaryMonsterCatalog.SigilMirage",
+                "PlanetaryMonsterCatalog.SigilJungle",
+                "PlanetaryMonsterCatalog.SigilRift",
+                "PlanetaryMonsterCatalog.SigilEclipse",
+                "PlanetaryMonsterCatalog.SigilStorm"
+            };
+            foreach (string sigilConst in requiredFallbackSigils)
+            {
+                Assert.IsTrue(fbBody.Contains($"return {sigilConst};"),
+                    $"ResolveFallbackSigilPath deve retornar {sigilConst} para o bioma correspondente.");
+            }
         }
 
         private static float Dist2D(float ax, float az, float bx, float bz)

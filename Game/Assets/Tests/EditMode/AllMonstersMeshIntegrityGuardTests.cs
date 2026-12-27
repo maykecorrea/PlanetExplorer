@@ -8,7 +8,7 @@ namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
     /// Guarda Core EditMode (puro C# / NUnit, sem dependencia de UnityEngine) cobrindo:
-    /// - Todos os 117 FBXs de monstros/bosses em Resources/Models/ com .fbx.meta GUIDs validos e unicos;
+    /// - Todos os 142 FBXs de monstros/bosses em Resources/Models/ com .fbx.meta GUIDs validos e unicos;
     /// - Zero sufixos ".001" em externalObjects de qualquer .fbx.meta de monstro/boss;
     /// - Os 6 monstros reconstruidos de Fase2/ e os 4 monstros Grupo 3B de KharDun/:
     ///   &lt; 4.5 MB, externalObjects apontando para Mat_&lt;stem&gt;.mat URP/Lit nativo
@@ -20,7 +20,7 @@ namespace PlanetDiscover.Tests.EditMode
     {
         private const string UrpLitShaderGuid = "933532a4fcc9baf4fa0491de14d08ed7";
         private const long MaxRepairedFbxBytes = (long)(4.5 * 1024 * 1024);
-        private const int ExpectedTotalMonsterFbxCount = 117;
+        private const int ExpectedTotalMonsterFbxCount = 142;
 
         private static readonly Regex ReGuid = new Regex(@"^guid:\s*([0-9a-f]{32})\s*$", RegexOptions.Multiline);
         private static readonly Regex ReExtMat = new Regex(
@@ -259,7 +259,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void All117MonstersAndBosses_ExistWithValidUniqueMetaGuids_AndZero001ExternalObjects()
+        public void All142MonstersAndBosses_ExistWithValidUniqueMetaGuids_AndZero001ExternalObjects()
         {
             string assetsDir = ResolveGameAssetsDir();
             string modelsRoot = Path.Combine(assetsDir, "Resources", "Models");

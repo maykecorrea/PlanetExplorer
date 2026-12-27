@@ -1,8 +1,13 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.EclipsePerpetuo;
+using PlanetDiscover.Core.FendaDestrocos;
 using PlanetDiscover.Core.FerrumIX;
+using PlanetDiscover.Core.MarDeNevoa;
+using PlanetDiscover.Core.MiragemDeVidro;
 using PlanetDiscover.Core.NoZero;
+using PlanetDiscover.Core.SelvaVyr;
 
 namespace PlanetDiscover.Core.Monsters
 {
@@ -71,7 +76,7 @@ namespace PlanetDiscover.Core.Monsters
     /// <summary>
     /// Regras puras (zero UnityEngine) de keep-outs, spawn estratificado Poisson-Disc,
     /// anti-amontoamento 3 camadas (suave quadrático + swirl tangencial + duro cúbico + relaxamento pairwise),
-    /// locomoção livre/flanqueamento 3D e seleção justa de skills (máx. 1 telégrafo ativo) para Mapas 3 e 4.
+    /// locomoção livre/flanqueamento 3D e seleção justa de skills (máx. 1 telégrafo ativo) para Mapas 3–9.
     /// </summary>
     public static class PlanetaryMonsterMovementRules
     {
@@ -121,6 +126,58 @@ namespace PlanetDiscover.Core.Monsters
             new HabitatSector("Road_InnerCaldera", -18f, -192f, 20f, 66f),
             new HabitatSector("Road_EastSpiral", 292f, 28f, 18f, 68f),
             new HabitatSector("Road_WestDescent", -254f, 166f, 24f, 58f)
+        };
+
+        private static readonly HabitatSector[] MiragemSectors =
+        {
+            new HabitatSector("H2_GlassDunes", 60f, -340f, 112f, 76f),
+            new HabitatSector("H4_WhiteCloister", -330f, 80f, 84f, 84f),
+            new HabitatSector("H5_OracleChessboard", -60f, 340f, 102f, 80f),
+            new HabitatSector("H6_QuartzNeedles", 340f, -60f, 84f, 96f),
+            new HabitatSector("Bridge_DunesToQuartz", 220f, -218f, 30f, 30f),
+            new HabitatSector("Bridge_CloisterToBoard", -212f, 221f, 30f, 30f)
+        };
+
+        private static readonly HabitatSector[] SelvaVyrSectors =
+        {
+            new HabitatSector("H2_AcidMangrove", 280f, -290f, 84f, 84f),
+            new HabitatSector("H3_MushroomForest", -350f, 40f, 78f, 92f),
+            new HabitatSector("H5_DraconicNursery", 340f, 80f, 78f, 92f),
+            new HabitatSector("H6_NectarSpringRim", -280f, 310f, 76f, 76f),
+            new HabitatSector("H4_CanopyOuterRing", 0f, 0f, 104f, 104f),
+            new HabitatSector("Bridge_DeltaToMangrove", -20f, -320f, 128f, 14f)
+        };
+
+        private static readonly HabitatSector[] FendaDestrocosSectors =
+        {
+            new HabitatSector("H2_FrigateGraveyard", -60f, -340f, 120f, 70f),
+            new HabitatSector("H3_CargoField", 310f, -240f, 102f, 92f),
+            new HabitatSector("H4_BattleshipSpine", 0f, 0f, 102f, 92f),
+            new HabitatSector("H5_VexCatwalk", -335f, 30f, 96f, 90f),
+            new HabitatSector("H6_RealityAnchors", -110f, 290f, 122f, 86f),
+            new HabitatSector("Bridge_SpineToCargo", 160f, -109f, 46f, 36f),
+            new HabitatSector("Bridge_VexToAnchors", -241f, 173f, 38f, 38f)
+        };
+
+        private static readonly HabitatSector[] EclipsePerpetuoSectors =
+        {
+            new HabitatSector("H2_SolarColonnades", -335f, 10f, 96f, 122f),
+            new HabitatSector("H3_OrlaGardens", -225f, 250f, 106f, 82f),
+            new HabitatSector("H4_PenumbraRidge", 0f, 0f, 92f, 80f),
+            new HabitatSector("H5_PetrifiedNightGrove", 240f, -250f, 108f, 86f),
+            new HabitatSector("H6_ObsidianCatacombs", 335f, 25f, 96f, 122f)
+        };
+
+        private static readonly HabitatSector[] MarDeNevoaSectors =
+        {
+            new HabitatSector("H2_RefugeeFreighters_W", -340f, 5f, 24f, 126f),
+            new HabitatSector("H2_RefugeeFreighters_M", -245f, 8f, 20f, 118f),
+            new HabitatSector("H2_RefugeeFreighters_E", -155f, 12f, 20f, 108f),
+            new HabitatSector("H3_IonicSaltReefs_W", -110f, -315f, 64f, 64f),
+            new HabitatSector("H3_IonicSaltReefs_E", 145f, -315f, 66f, 66f),
+            new HabitatSector("H3_IonicSaltReefs_SE", 330f, -180f, 56f, 56f),
+            new HabitatSector("H5_TurbineGraveyard", 310f, 10f, 86f, 86f),
+            new HabitatSector("H6_CorsairFlank", -245f, 292f, 126f, 66f)
         };
 
         public static List<PlanetaryKeepOutZone> BuildFerrumIXKeepOutZones()
@@ -217,6 +274,220 @@ namespace PlanetDiscover.Core.Monsters
             return zones;
         }
 
+        public static List<PlanetaryKeepOutZone> BuildMiragemKeepOutZones()
+        {
+            var zones = new List<PlanetaryKeepOutZone>(64)
+            {
+                // Santuarios seguros, Arena do Chefe, Selo do Ponto Cego e Antecamara
+                new PlanetaryKeepOutZone(MiragemWorldData.PierCenterX, MiragemWorldData.PierCenterZ, 56f),
+                new PlanetaryKeepOutZone(MiragemWorldData.OasisCenterX, MiragemWorldData.OasisCenterZ, 56f),
+                new PlanetaryKeepOutZone(MiragemWorldData.ArenaCenterX, MiragemWorldData.ArenaCenterZ, 78f),
+                new PlanetaryKeepOutZone(MiragemWorldData.SealGateX, MiragemWorldData.SealGateZ, 28f),
+                new PlanetaryKeepOutZone(MiragemWorldData.AntechamberCenterX, MiragemWorldData.AntechamberCenterZ, 30f),
+
+                // NPCs e altar nao-solidos
+                new PlanetaryKeepOutZone(-320f, -332f, 12f), // NPC_LucienVey
+                new PlanetaryKeepOutZone(-336f, 92f, 14f),   // NPC_NoviceElien
+                new PlanetaryKeepOutZone(354f, 354f, 14f)    // Altar_FutureCrystal05
+            };
+
+            var slots = MiragemWorldData.GetWorldAssetSlots();
+            if (slots != null)
+            {
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    var s = slots[i];
+                    if (s == null || !s.SolidCollider) continue;
+                    float r = Math.Max(s.ExpectedSizeX, s.ExpectedSizeZ) * 0.65f + 3.0f;
+                    zones.Add(new PlanetaryKeepOutZone(s.PosX, s.PosZ, r));
+                }
+            }
+
+            var staticSpawns = MiragemWorldData.GetEnemySpawns();
+            if (staticSpawns != null)
+            {
+                for (int i = 0; i < staticSpawns.Count; i++)
+                {
+                    var m = staticSpawns[i];
+                    if (m == null) continue;
+                    zones.Add(new PlanetaryKeepOutZone(m.PosX, m.PosZ, 14.0f));
+                }
+            }
+
+            return zones;
+        }
+
+        public static List<PlanetaryKeepOutZone> BuildSelvaVyrKeepOutZones()
+        {
+            var zones = new List<PlanetaryKeepOutZone>(64)
+            {
+                // Santuarios seguros, Arena da Draga, Barreira de Esporos e Antecamara
+                new PlanetaryKeepOutZone(SelvaVyrWorldData.DeltaCenterX, SelvaVyrWorldData.DeltaCenterZ, 60f),
+                new PlanetaryKeepOutZone(SelvaVyrWorldData.SpringCenterX, SelvaVyrWorldData.SpringCenterZ, 52f),
+                new PlanetaryKeepOutZone(SelvaVyrWorldData.CanopyCenterX, SelvaVyrWorldData.CanopyCenterZ, 48f),
+                new PlanetaryKeepOutZone(SelvaVyrWorldData.ArenaCenterX, SelvaVyrWorldData.ArenaCenterZ, 78f),
+                new PlanetaryKeepOutZone(SelvaVyrWorldData.BarrierGateX, SelvaVyrWorldData.BarrierGateZ, 28f),
+                new PlanetaryKeepOutZone(SelvaVyrWorldData.AntechamberCenterX, SelvaVyrWorldData.AntechamberCenterZ, 30f),
+
+                // NPCs e altar nao-solidos
+                new PlanetaryKeepOutZone(-300f, -350f, 12f),              // NPC_NyraAstria
+                new PlanetaryKeepOutZone(344f, 72f, 14f),                 // NPC_CriaAlbina
+                new PlanetaryKeepOutZone(SelvaVyrWorldData.ArenaCenterX, 412f, 14f) // Altar_LifeCrystal06
+            };
+
+            var slots = SelvaVyrWorldData.GetWorldAssetSlots();
+            if (slots != null)
+            {
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    var s = slots[i];
+                    if (s == null || !s.SolidCollider) continue;
+                    float r = Math.Max(s.ExpectedSizeX, s.ExpectedSizeZ) * 0.65f + 3.0f;
+                    zones.Add(new PlanetaryKeepOutZone(s.PosX, s.PosZ, r));
+                }
+            }
+
+            var staticSpawns = SelvaVyrWorldData.GetEnemySpawns();
+            if (staticSpawns != null)
+            {
+                for (int i = 0; i < staticSpawns.Count; i++)
+                {
+                    var m = staticSpawns[i];
+                    if (m == null) continue;
+                    zones.Add(new PlanetaryKeepOutZone(m.PosX, m.PosZ, 14.0f));
+                }
+            }
+
+            return zones;
+        }
+
+        public static List<PlanetaryKeepOutZone> BuildFendaDestrocosKeepOutZones()
+        {
+            var zones = new List<PlanetaryKeepOutZone>(64)
+            {
+                // Docas seguras, Arena do Cruzador Negro, Eclusa e Antecamara
+                new PlanetaryKeepOutZone(FendaDestrocosWorldData.DefaultSpawnX, FendaDestrocosWorldData.DefaultSpawnZ, 62f),
+                new PlanetaryKeepOutZone(FendaDestrocosWorldData.ArenaCenterX, FendaDestrocosWorldData.ArenaCenterZ, 78f),
+                new PlanetaryKeepOutZone(FendaDestrocosWorldData.AirlockGateX, FendaDestrocosWorldData.AirlockGateZ, 28f),
+                new PlanetaryKeepOutZone(210f, 290f, 32f),
+
+                // NPCs e console nao-solidos
+                new PlanetaryKeepOutZone(FendaDestrocosWorldData.KieranNpcX, FendaDestrocosWorldData.KieranNpcZ, 12f),
+                new PlanetaryKeepOutZone(FendaDestrocosWorldData.VexNpcX, FendaDestrocosWorldData.VexNpcZ, 14f),
+                new PlanetaryKeepOutZone(FendaDestrocosWorldData.EclipseMapConsoleX, FendaDestrocosWorldData.EclipseMapConsoleZ, 14f)
+            };
+
+            var slots = FendaDestrocosWorldData.GetWorldAssetSlots();
+            if (slots != null)
+            {
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    var s = slots[i];
+                    if (s == null || !s.SolidCollider) continue;
+                    float r = Math.Max(s.ExpectedSizeX, s.ExpectedSizeZ) * 0.65f + 3.0f;
+                    zones.Add(new PlanetaryKeepOutZone(s.PosX, s.PosZ, r));
+                }
+            }
+
+            var staticSpawns = FendaDestrocosWorldData.GetEnemySpawns();
+            if (staticSpawns != null)
+            {
+                for (int i = 0; i < staticSpawns.Count; i++)
+                {
+                    var m = staticSpawns[i];
+                    if (m == null) continue;
+                    zones.Add(new PlanetaryKeepOutZone(m.PosX, m.PosZ, 14.0f));
+                }
+            }
+
+            return zones;
+        }
+
+        public static List<PlanetaryKeepOutZone> BuildEclipsePerpetuoKeepOutZones()
+        {
+            var zones = new List<PlanetaryKeepOutZone>(64)
+            {
+                // Portao Sul seguro, Patio Solar seguro, Arena da Catedral, Portao de Obsidiana e Antecamara
+                new PlanetaryKeepOutZone(EclipsePerpetuoWorldData.DefaultSpawnX, EclipsePerpetuoWorldData.DefaultSpawnZ, 58f),
+                new PlanetaryKeepOutZone(-240f, -260f, 65f),
+                new PlanetaryKeepOutZone(EclipsePerpetuoWorldData.ArenaCenterX, EclipsePerpetuoWorldData.ArenaCenterZ, 78f),
+                new PlanetaryKeepOutZone(EclipsePerpetuoWorldData.ObsidianGateX, EclipsePerpetuoWorldData.ObsidianGateZ, 28f),
+                new PlanetaryKeepOutZone(0f, 245f, 30f),
+
+                // NPCs e altar nao-solidos
+                new PlanetaryKeepOutZone(EclipsePerpetuoWorldData.SeleneNpcX, EclipsePerpetuoWorldData.SeleneNpcZ, 14f),
+                new PlanetaryKeepOutZone(EclipsePerpetuoWorldData.NoxianNpcX, EclipsePerpetuoWorldData.NoxianNpcZ, 14f),
+                new PlanetaryKeepOutZone(EclipsePerpetuoWorldData.IrmaOrlaNpcX, EclipsePerpetuoWorldData.IrmaOrlaNpcZ, 14f),
+                new PlanetaryKeepOutZone(EclipsePerpetuoWorldData.PolarityAltarX, EclipsePerpetuoWorldData.PolarityAltarZ, 14f)
+            };
+
+            var slots = EclipsePerpetuoWorldData.GetWorldAssetSlots();
+            if (slots != null)
+            {
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    var s = slots[i];
+                    if (s == null || !s.SolidCollider) continue;
+                    float r = Math.Max(s.ExpectedSizeX, s.ExpectedSizeZ) * 0.65f + 3.0f;
+                    zones.Add(new PlanetaryKeepOutZone(s.PosX, s.PosZ, r));
+                }
+            }
+
+            var staticSpawns = EclipsePerpetuoWorldData.GetEnemySpawns();
+            if (staticSpawns != null)
+            {
+                for (int i = 0; i < staticSpawns.Count; i++)
+                {
+                    var m = staticSpawns[i];
+                    if (m == null) continue;
+                    zones.Add(new PlanetaryKeepOutZone(m.PosX, m.PosZ, 14.0f));
+                }
+            }
+
+            return zones;
+        }
+
+        public static List<PlanetaryKeepOutZone> BuildMarDeNevoaKeepOutZones()
+        {
+            var zones = new List<PlanetaryKeepOutZone>(64)
+            {
+                // Proa segura, Farol central (enigma), Arena do Encouracado Imperial
+                new PlanetaryKeepOutZone(-350f, -310f, 62f),
+                new PlanetaryKeepOutZone(MarDeNevoaWorldData.LighthouseCenterX, MarDeNevoaWorldData.LighthouseCenterZ, 38f),
+                new PlanetaryKeepOutZone(MarDeNevoaWorldData.ArenaCenterX, MarDeNevoaWorldData.ArenaCenterZ, 78f),
+
+                // NPCs e altar nao-solidos
+                new PlanetaryKeepOutZone(-330f, -290f, 12f), // NPC_DarianLocke
+                new PlanetaryKeepOutZone(68f, 268f, 14f),    // NPC_ConvoyDilemma
+                new PlanetaryKeepOutZone(MarDeNevoaWorldData.ArenaCenterX, MarDeNevoaWorldData.ArenaCenterZ + 38f, 14f) // Altar_LivingSextant
+            };
+
+            var slots = MarDeNevoaWorldData.GetWorldAssetSlots();
+            if (slots != null)
+            {
+                for (int i = 0; i < slots.Count; i++)
+                {
+                    var s = slots[i];
+                    if (s == null || !s.SolidCollider) continue;
+                    float r = Math.Max(s.ExpectedSizeX, s.ExpectedSizeZ) * 0.65f + 3.0f;
+                    zones.Add(new PlanetaryKeepOutZone(s.PosX, s.PosZ, r));
+                }
+            }
+
+            var staticSpawns = MarDeNevoaWorldData.GetEnemySpawns();
+            if (staticSpawns != null)
+            {
+                for (int i = 0; i < staticSpawns.Count; i++)
+                {
+                    var m = staticSpawns[i];
+                    if (m == null) continue;
+                    zones.Add(new PlanetaryKeepOutZone(m.PosX, m.PosZ, 14.0f));
+                }
+            }
+
+            return zones;
+        }
+
         public static bool IsSafeWalkableSpot(
             float x,
             float z,
@@ -270,7 +541,7 @@ namespace PlanetDiscover.Core.Monsters
                 for (int inst = 0; inst < count; inst++)
                 {
                     float chosenX = 0f, chosenZ = 0f, chosenFloorY = 0f;
-                    string chosenTag = mapId == PlanetaryMonsterMapId.FerrumIX ? "H2_AshDesert" : "OuterRing";
+                    string chosenTag = GetDefaultHabitatTag(mapId);
                     bool placed = false;
 
                     // 1) Poisson-Disc estratificado (160 tentativas por monstro)
@@ -976,6 +1247,35 @@ namespace PlanetDiscover.Core.Monsters
             return -1;
         }
 
+        private static string GetDefaultHabitatTag(PlanetaryMonsterMapId mapId)
+        {
+            switch (mapId)
+            {
+                case PlanetaryMonsterMapId.FerrumIX: return "H2_AshDesert";
+                case PlanetaryMonsterMapId.NoZero: return "OuterRing";
+                case PlanetaryMonsterMapId.MiragemDeVidro: return "H2_GlassDunes";
+                case PlanetaryMonsterMapId.SelvaVyr: return "H2_AcidMangrove";
+                case PlanetaryMonsterMapId.FendaDestrocos: return "H2_FrigateGraveyard";
+                case PlanetaryMonsterMapId.EclipsePerpetuo: return "H2_SolarColonnades";
+                case PlanetaryMonsterMapId.MarDeNevoa: return "H2_RefugeeFreighters_W";
+                default: return "H2_AshDesert";
+            }
+        }
+
+        private static HabitatSector[] GetSectorsForMap(PlanetaryMonsterMapId mapId)
+        {
+            switch (mapId)
+            {
+                case PlanetaryMonsterMapId.FerrumIX: return FerrumSectors;
+                case PlanetaryMonsterMapId.MiragemDeVidro: return MiragemSectors;
+                case PlanetaryMonsterMapId.SelvaVyr: return SelvaVyrSectors;
+                case PlanetaryMonsterMapId.FendaDestrocos: return FendaDestrocosSectors;
+                case PlanetaryMonsterMapId.EclipsePerpetuo: return EclipsePerpetuoSectors;
+                case PlanetaryMonsterMapId.MarDeNevoa: return MarDeNevoaSectors;
+                default: return FerrumSectors;
+            }
+        }
+
         private static void SampleStratifiedCandidate(
             PlanetaryMonsterMapId mapId,
             int globalIdx,
@@ -985,50 +1285,104 @@ namespace PlanetDiscover.Core.Monsters
             out float candZ,
             out string habTag)
         {
-            if (mapId == PlanetaryMonsterMapId.FerrumIX)
+            switch (mapId)
             {
-                // Alterna entre habitats principais (H2, H3, H4, H6) e viadutos conectores
-                int sectorIdx = (globalIdx + (attempt >= 48 ? attempt : 0)) % (attempt < 96 ? 4 : FerrumSectors.Length);
-                var sec = FerrumSectors[sectorIdx];
-                float ang = Next01(ref rng) * TwoPi;
-                float rScale = (float)Math.Sqrt(Next01(ref rng));
-                candX = sec.CenterX + (float)Math.Cos(ang) * sec.RadiusX * rScale;
-                candZ = sec.CenterZ + (float)Math.Sin(ang) * sec.RadiusZ * rScale;
-                habTag = sec.Tag;
-            }
-            else
-            {
-                // Nó-Zero: 55% Anel Externo, 35% Anel Médio, 10% Rampas Crono externas
-                int bucket = (globalIdx + (attempt >= 48 ? attempt : 0)) % 10;
-                if (bucket < 6)
+                case PlanetaryMonsterMapId.FerrumIX:
                 {
-                    float r = 396f + Next01(ref rng) * (438f - 396f);
-                    float ang = (((globalIdx + 0.5f) / 19f) * TwoPi) + (attempt >= 24 ? Next01(ref rng) * TwoPi : NextSigned01(ref rng) * 0.45f);
-                    candX = (float)Math.Cos(ang) * r;
-                    candZ = (float)Math.Sin(ang) * r;
-                    habTag = "OuterRing";
-                }
-                else if (bucket < 9)
-                {
-                    float r = 222f + Next01(ref rng) * (258f - 222f);
+                    // Alterna entre habitats principais (H2, H3, H4, H6) e viadutos conectores
+                    int sectorIdx = (globalIdx + (attempt >= 48 ? attempt : 0)) % (attempt < 96 ? 4 : FerrumSectors.Length);
+                    var sec = FerrumSectors[sectorIdx];
                     float ang = Next01(ref rng) * TwoPi;
-                    candX = (float)Math.Cos(ang) * r;
-                    candZ = (float)Math.Sin(ang) * r;
-                    habTag = "MiddleRing";
+                    float rScale = (float)Math.Sqrt(Next01(ref rng));
+                    candX = sec.CenterX + (float)Math.Cos(ang) * sec.RadiusX * rScale;
+                    candZ = sec.CenterZ + (float)Math.Sin(ang) * sec.RadiusZ * rScale;
+                    habTag = sec.Tag;
+                    break;
                 }
-                else
+                case PlanetaryMonsterMapId.NoZero:
                 {
-                    int axis = (globalIdx + attempt) & 3;
-                    float r = 274f + Next01(ref rng) * (380f - 274f);
-                    float perp = NextSigned01(ref rng) * 11f;
-                    switch (axis)
+                    // Nó-Zero: 55% Anel Externo, 35% Anel Médio, 10% Rampas Crono externas
+                    int bucket = (globalIdx + (attempt >= 48 ? attempt : 0)) % 10;
+                    if (bucket < 6)
                     {
-                        case 0: candX = perp; candZ = r; break;
-                        case 1: candX = perp; candZ = -r; break;
-                        case 2: candX = r; candZ = perp; break;
-                        default: candX = -r; candZ = perp; break;
+                        float r = 396f + Next01(ref rng) * (438f - 396f);
+                        float ang = (((globalIdx + 0.5f) / 19f) * TwoPi) + (attempt >= 24 ? Next01(ref rng) * TwoPi : NextSigned01(ref rng) * 0.45f);
+                        candX = (float)Math.Cos(ang) * r;
+                        candZ = (float)Math.Sin(ang) * r;
+                        habTag = "OuterRing";
                     }
-                    habTag = "OuterChronoRamp";
+                    else if (bucket < 9)
+                    {
+                        float r = 222f + Next01(ref rng) * (258f - 222f);
+                        float ang = Next01(ref rng) * TwoPi;
+                        candX = (float)Math.Cos(ang) * r;
+                        candZ = (float)Math.Sin(ang) * r;
+                        habTag = "MiddleRing";
+                    }
+                    else
+                    {
+                        int axis = (globalIdx + attempt) & 3;
+                        float r = 274f + Next01(ref rng) * (380f - 274f);
+                        float perp = NextSigned01(ref rng) * 11f;
+                        switch (axis)
+                        {
+                            case 0: candX = perp; candZ = r; break;
+                            case 1: candX = perp; candZ = -r; break;
+                            case 2: candX = r; candZ = perp; break;
+                            default: candX = -r; candZ = perp; break;
+                        }
+                        habTag = "OuterChronoRamp";
+                    }
+                    break;
+                }
+                case PlanetaryMonsterMapId.SelvaVyr:
+                {
+                    int primaryCount = attempt < 96 ? 5 : SelvaVyrSectors.Length;
+                    int sectorIdx = (globalIdx + (attempt >= 48 ? attempt : 0)) % primaryCount;
+                    var sec = SelvaVyrSectors[sectorIdx];
+                    if (sectorIdx == 4)
+                    {
+                        // Rodovia elevada da Copa-Mae (R = 88..108m, Y = +18m)
+                        float r = 88f + Next01(ref rng) * 20f;
+                        float ang = Next01(ref rng) * TwoPi;
+                        candX = (float)Math.Cos(ang) * r;
+                        candZ = (float)Math.Sin(ang) * r;
+                        habTag = sec.Tag;
+                    }
+                    else
+                    {
+                        float ang = Next01(ref rng) * TwoPi;
+                        float rScale = (float)Math.Sqrt(Next01(ref rng));
+                        candX = sec.CenterX + (float)Math.Cos(ang) * sec.RadiusX * rScale;
+                        candZ = sec.CenterZ + (float)Math.Sin(ang) * sec.RadiusZ * rScale;
+                        habTag = sec.Tag;
+                    }
+                    break;
+                }
+                case PlanetaryMonsterMapId.MiragemDeVidro:
+                case PlanetaryMonsterMapId.FendaDestrocos:
+                case PlanetaryMonsterMapId.EclipsePerpetuo:
+                case PlanetaryMonsterMapId.MarDeNevoa:
+                {
+                    var sectors = GetSectorsForMap(mapId);
+                    int mainCount = mapId == PlanetaryMonsterMapId.MiragemDeVidro ? 4
+                        : (mapId == PlanetaryMonsterMapId.FendaDestrocos ? 5 : sectors.Length);
+                    int poolCount = attempt < 96 ? mainCount : sectors.Length;
+                    int sectorIdx = (globalIdx + (attempt >= 48 ? attempt : 0)) % poolCount;
+                    var sec = sectors[sectorIdx];
+                    float ang = Next01(ref rng) * TwoPi;
+                    float rScale = (float)Math.Sqrt(Next01(ref rng));
+                    candX = sec.CenterX + (float)Math.Cos(ang) * sec.RadiusX * rScale;
+                    candZ = sec.CenterZ + (float)Math.Sin(ang) * sec.RadiusZ * rScale;
+                    habTag = sec.Tag;
+                    break;
+                }
+                default:
+                {
+                    candX = 0f;
+                    candZ = 0f;
+                    habTag = GetDefaultHabitatTag(mapId);
+                    break;
                 }
             }
         }
@@ -1044,23 +1398,53 @@ namespace PlanetDiscover.Core.Monsters
             int idx = globalIdx * 19 + k;
             float angle = idx * GoldenAngleRad;
 
-            if (mapId == PlanetaryMonsterMapId.FerrumIX)
+            switch (mapId)
             {
-                var sec = FerrumSectors[(globalIdx + k) % FerrumSectors.Length];
-                float frac = (float)Math.Sqrt(((k % 60) + 0.5f) / 60f);
-                candX = sec.CenterX + (float)Math.Cos(angle) * sec.RadiusX * frac;
-                candZ = sec.CenterZ + (float)Math.Sin(angle) * sec.RadiusZ * frac;
-                habTag = sec.Tag;
-            }
-            else
-            {
-                bool useOuter = (k % 3) != 2;
-                float r = useOuter
-                    ? (396f + ((k % 24) / 23f) * (438f - 396f))
-                    : (222f + ((k % 20) / 19f) * (258f - 222f));
-                candX = (float)Math.Cos(angle) * r;
-                candZ = (float)Math.Sin(angle) * r;
-                habTag = useOuter ? "OuterRing" : "MiddleRing";
+                case PlanetaryMonsterMapId.NoZero:
+                {
+                    bool useOuter = (k % 3) != 2;
+                    float r = useOuter
+                        ? (396f + ((k % 24) / 23f) * (438f - 396f))
+                        : (222f + ((k % 20) / 19f) * (258f - 222f));
+                    candX = (float)Math.Cos(angle) * r;
+                    candZ = (float)Math.Sin(angle) * r;
+                    habTag = useOuter ? "OuterRing" : "MiddleRing";
+                    break;
+                }
+                case PlanetaryMonsterMapId.SelvaVyr:
+                {
+                    int sectorIdx = (globalIdx + k) % SelvaVyrSectors.Length;
+                    var sec = SelvaVyrSectors[sectorIdx];
+                    if (sectorIdx == 4)
+                    {
+                        float r = 88f + ((k % 12) / 11f) * 20f;
+                        candX = (float)Math.Cos(angle) * r;
+                        candZ = (float)Math.Sin(angle) * r;
+                    }
+                    else
+                    {
+                        float frac = (float)Math.Sqrt(((k % 60) + 0.5f) / 60f);
+                        candX = sec.CenterX + (float)Math.Cos(angle) * sec.RadiusX * frac;
+                        candZ = sec.CenterZ + (float)Math.Sin(angle) * sec.RadiusZ * frac;
+                    }
+                    habTag = sec.Tag;
+                    break;
+                }
+                case PlanetaryMonsterMapId.FerrumIX:
+                case PlanetaryMonsterMapId.MiragemDeVidro:
+                case PlanetaryMonsterMapId.FendaDestrocos:
+                case PlanetaryMonsterMapId.EclipsePerpetuo:
+                case PlanetaryMonsterMapId.MarDeNevoa:
+                default:
+                {
+                    var sectors = GetSectorsForMap(mapId);
+                    var sec = sectors[(globalIdx + k) % sectors.Length];
+                    float frac = (float)Math.Sqrt(((k % 60) + 0.5f) / 60f);
+                    candX = sec.CenterX + (float)Math.Cos(angle) * sec.RadiusX * frac;
+                    candZ = sec.CenterZ + (float)Math.Sin(angle) * sec.RadiusZ * frac;
+                    habTag = sec.Tag;
+                    break;
+                }
             }
         }
 
@@ -1095,20 +1479,65 @@ namespace PlanetDiscover.Core.Monsters
 
         private static bool IsCandidateBlockedByMapRules(PlanetaryMonsterMapId mapId, float x, float z)
         {
-            if (mapId == PlanetaryMonsterMapId.FerrumIX)
+            switch (mapId)
             {
-                // Exclui rampa do Portão Blindado após (200, -295) rumo à Arena SE de Kargos
-                float dx = x - FerrumIXWorldData.ArenaCenterX;
-                float dz = z - FerrumIXWorldData.ArenaCenterZ;
-                if (dx * dx + dz * dz < 80f * 80f) return true;
-                if (x > 200f && z < -240f && z > -320f) return true;
+                case PlanetaryMonsterMapId.FerrumIX:
+                {
+                    // Exclui rampa do Portão Blindado após (200, -295) rumo à Arena SE de Kargos
+                    float dx = x - FerrumIXWorldData.ArenaCenterX;
+                    float dz = z - FerrumIXWorldData.ArenaCenterZ;
+                    if (dx * dx + dz * dz < 80f * 80f) return true;
+                    if (x > 200f && z < -240f && z > -320f) return true;
+                    return false;
+                }
+                case PlanetaryMonsterMapId.NoZero:
+                {
+                    // Exclui Disco Central, Pontes Internas e Barreira de Fase (R < 110m)
+                    return (x * x + z * z) < 110f * 110f;
+                }
+                case PlanetaryMonsterMapId.MiragemDeVidro:
+                {
+                    float dx = x - MiragemWorldData.ArenaCenterX;
+                    float dz = z - MiragemWorldData.ArenaCenterZ;
+                    if (dx * dx + dz * dz < 80f * 80f) return true;
+                    if ((x + z) * 0.5f > 268f && x > 180f && z > 180f) return true;
+                    return false;
+                }
+                case PlanetaryMonsterMapId.SelvaVyr:
+                {
+                    float dx = x - SelvaVyrWorldData.ArenaCenterX;
+                    float dz = z - SelvaVyrWorldData.ArenaCenterZ;
+                    if (dx * dx + dz * dz < 80f * 80f) return true;
+                    if (z > 306f && Math.Abs(x - SelvaVyrWorldData.ArenaCenterX) < 64f) return true;
+                    return false;
+                }
+                case PlanetaryMonsterMapId.FendaDestrocos:
+                {
+                    float dx = x - FendaDestrocosWorldData.ArenaCenterX;
+                    float dz = z - FendaDestrocosWorldData.ArenaCenterZ;
+                    if (dx * dx + dz * dz < 80f * 80f) return true;
+                    if (x > 256f && z > 270f) return true;
+                    return false;
+                }
+                case PlanetaryMonsterMapId.EclipsePerpetuo:
+                {
+                    float dx = x - EclipsePerpetuoWorldData.ArenaCenterX;
+                    float dz = z - EclipsePerpetuoWorldData.ArenaCenterZ;
+                    if (dx * dx + dz * dz < 80f * 80f) return true;
+                    if (z > 278f && Math.Abs(x) < 70f) return true;
+                    return false;
+                }
+                case PlanetaryMonsterMapId.MarDeNevoa:
+                {
+                    float dx = x - MarDeNevoaWorldData.ArenaCenterX;
+                    float dz = z - MarDeNevoaWorldData.ArenaCenterZ;
+                    if (dx * dx + dz * dz < 80f * 80f) return true;
+                    if (x > 110f && z > 270f) return true;
+                    return false;
+                }
+                default:
+                    return false;
             }
-            else
-            {
-                // Exclui Disco Central, Pontes Internas e Barreira de Fase (R < 110m)
-                if (x * x + z * z < 110f * 110f) return true;
-            }
-            return false;
         }
 
         private static bool IsWalkableWithMargin(float x, float z, PlanetaryFloorSampler sampleFloor, out float floorY)

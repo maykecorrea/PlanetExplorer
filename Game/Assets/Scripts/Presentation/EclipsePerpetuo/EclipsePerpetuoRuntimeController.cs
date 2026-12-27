@@ -133,6 +133,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
             SpawnHeroAtStartOrSavedPose();
             SpawnAllEclipseEnemies();
+            InitializePlanetaryMonsters();
             ApplySavedWorldVisualState();
 
             _habitatDirector = gameObject.GetComponent<PlanetaryHabitatRuntimeDirector>()
@@ -198,6 +199,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
         private void OnDestroy()
         {
             _smartOccluderFader.RestoreAll();
+            DisposePlanetaryMonsters();
             _combatService?.Dispose();
             CleanupUnifiedEclipseHudSubscriptions();
             _narrativeModalOpen = false;
@@ -223,10 +225,12 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
                 TickHeroLocomotionAndGroundClick(dt);
                 TickTwinsCompanionFollow(dt);
                 TickCombatAndEnemies(dt);
+                TickPlanetaryMonsters(dt, uiBlocked: false);
                 TickInteractionProximityAndPrompt(dt);
             }
             else
             {
+                TickPlanetaryMonsters(dt, uiBlocked: true);
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
@@ -575,14 +579,34 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             FollowSingleTwin(_noxianFollowActor, _heroActor.position - _heroActor.forward * 2.4f + _heroActor.right * 1.9f, dt);
 
             _twinsSkillCooldown -= dt;
-            if (_twinsSkillCooldown <= 0f && (_seleneFollowActor != null || _noxianFollowActor != null) && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            if (_twinsSkillCooldown <= 0f && (_seleneFollowActor != null || _noxianFollowActor != null))
             {
-                float d = _seleneFollowActor != null ? Vector3.Distance(_seleneFollowActor.position, _selectedEnemy.Root.position) : 99f;
-                if (d <= 24f)
+                int dmg = Mathf.Max(130, (_heroUnit != null ? _heroUnit.EffectiveAtk : 300) * 6 / 10);
+                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+                {
+                    float d = _seleneFollowActor != null
+                        ? Vector3.Distance(_seleneFollowActor.position, _selectedEnemy.Root.position)
+                        : Vector3.Distance(_noxianFollowActor.position, _selectedEnemy.Root.position);
+                    if (d <= 24f)
+                    {
+                        _twinsSkillCooldown = 2.5f;
+                        DealDamageToEnemy(_selectedEnemy, dmg, isCrit: false, "GEMEOS · DANCA DO CREPUSCULO", ElementType.Light);
+                    }
+                }
+                else if (TryFireCompanionAtPlanetaryTarget(_seleneFollowActor != null ? _seleneFollowActor : _noxianFollowActor, 24f, dmg, "GEMEOS · DANCA DO CREPUSCULO"))
+                {
+                    if (_noxianFollowActor != null && _selectedPlanetaryEnemy != null && _selectedPlanetaryEnemy.Transform != null)
+                    {
+                        Vector3 aimN = _selectedPlanetaryEnemy.Transform.position - _noxianFollowActor.position;
+                        aimN.y = 0f;
+                        if (aimN.sqrMagnitude > 0.01f)
+                            _noxianFollowActor.rotation = Quaternion.LookRotation(aimN.normalized, Vector3.up);
+                    }
+                    _twinsSkillCooldown = 2.5f;
+                }
+                else if (_seleneFollowActor != null && _noxianFollowActor != null && TryFireCompanionAtPlanetaryTarget(_noxianFollowActor, 24f, dmg, "GEMEOS · DANCA DO CREPUSCULO"))
                 {
                     _twinsSkillCooldown = 2.5f;
-                    int dmg = Mathf.Max(130, (_heroUnit != null ? _heroUnit.EffectiveAtk : 300) * 6 / 10);
-                    DealDamageToEnemy(_selectedEnemy, dmg, isCrit: false, "GEMEOS · DANCA DO CREPUSCULO", ElementType.Light);
                 }
             }
         }

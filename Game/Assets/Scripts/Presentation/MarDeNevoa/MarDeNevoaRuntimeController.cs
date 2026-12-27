@@ -129,6 +129,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             _world = new MarDeNevoaWorldBuilder().Build(transform);
             SpawnHeroAtStartOrSavedPose();
             SpawnAllMarDeNevoaEnemies();
+            InitializePlanetaryMonsters();
             ApplySavedWorldVisualState();
 
             _world.HabitatDirector?.Initialize(
@@ -187,6 +188,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
         private void OnDestroy()
         {
             _smartOccluderFader.RestoreAll();
+            DisposePlanetaryMonsters();
             _combatService?.Dispose();
             CleanupUnifiedMarDeNevoaHudSubscriptions();
             _narrativeModalOpen = false;
@@ -210,10 +212,12 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 TickHeroLocomotion(dt);
                 TickDarianCompanion(dt);
                 TickCombatAndEnemies(dt);
+                TickPlanetaryMonsters(dt, uiBlocked: false);
                 TickInteractionProximity(dt);
             }
             else
             {
+                TickPlanetaryMonsters(dt, uiBlocked: true);
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
@@ -506,13 +510,17 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             }
 
             _darianCooldown -= dt;
-            if (_darianCooldown <= 0f && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            if (_darianCooldown <= 0f)
             {
-                if (Vector3.Distance(_darianFollowActor.position, _selectedEnemy.Root.position) <= 22f)
+                int dmg = Mathf.Max(100, (_heroUnit != null ? _heroUnit.EffectiveAtk : 260) * 65 / 100);
+                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && Vector3.Distance(_darianFollowActor.position, _selectedEnemy.Root.position) <= 22f)
                 {
                     _darianCooldown = 2.8f;
-                    int dmg = Mathf.Max(100, (_heroUnit != null ? _heroUnit.EffectiveAtk : 260) * 65 / 100);
                     DealDamageToEnemy(_selectedEnemy, dmg, false, "DARIAN · DISPARO CORSARIO", ElementType.Lightning);
+                }
+                else if (TryFireCompanionAtPlanetaryTarget(_darianFollowActor, 22f, dmg, "DARIAN · DISPARO CORSARIO"))
+                {
+                    _darianCooldown = 2.8f;
                 }
             }
         }

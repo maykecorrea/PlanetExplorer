@@ -12,7 +12,7 @@ namespace PlanetDiscover.Presentation.UI
     /// 1) Cartão Tático do Alvo Travado (topo-centro, top 52px, livre do ZoneBanner 5..43px) com moldura PNG real,
     ///    retrato circular, aro ornamental para Elite/Apex, barras de Ward/Defesa e HP, e 3 slots vivos de skills PNG.
     /// 2) Banner de Telemetria/Conjuração da Skill Inimiga + Sigilo PNG rotativo +
-    ///    Canvas Painter2D em tela cheia personalizado para TODOS os 39 arquétipos de PlanetaryMonsterSkillUxArchetype.
+    ///    Canvas Painter2D em tela cheia personalizado para TODOS os 64 arquétipos de PlanetaryMonsterSkillUxArchetype.
     /// 3) Faixa de até 6 Debuffs Ativos no Jogador (bottom 248px, livre da barra inferior 0..235px).
     /// Zero emojis ou glifos-ícone Unicode quebrados; apenas caracteres seguros e artes PNG reais.
     /// </summary>
@@ -1827,6 +1827,927 @@ namespace PlanetDiscover.Presentation.UI
                         }
                         break;
                     }
+                    case PlanetaryMonsterSkillUxArchetype.SilicaMirrorTripod:
+                    {
+                        // 3 converging 120-deg tripod struts + faceted triangular silica mirror plates refracting cyan/gold rays
+                        float mirrorR = minDim * (0.34f - 0.03f * t);
+                        for (int leg = 0; leg < 3; leg++)
+                        {
+                            float ang = -Mathf.PI * 0.5f + leg * (Mathf.PI * 2f / 3f) + Mathf.Sin(TimeSec * 1.4f) * 0.04f;
+                            Vector2 outer = Polar(cx, cy, ang, minDim * 0.52f);
+                            Vector2 knee = Polar(cx, cy, ang + 0.08f, minDim * 0.43f);
+                            Vector2 foot = Polar(cx, cy, ang, mirrorR);
+                            Vector2 perp = new Vector2(-Mathf.Sin(ang), Mathf.Cos(ang));
+
+                            p.lineWidth = 3.2f;
+                            p.strokeColor = c1;
+                            p.BeginPath();
+                            p.MoveTo(outer);
+                            p.LineTo(knee);
+                            p.LineTo(foot);
+                            p.Stroke();
+
+                            // Faceted mirror triangle plate mounted at tripod apex
+                            Vector2 mL = foot - perp * 24f + Polar(0f, 0f, ang, 14f);
+                            Vector2 mR = foot + perp * 24f + Polar(0f, 0f, ang, 14f);
+                            Vector2 mTip = Polar(cx, cy, ang, mirrorR - 14f);
+                            p.fillColor = new Color(c2.r, c2.g, c2.b, a * 0.16f);
+                            p.BeginPath();
+                            p.MoveTo(mL); p.LineTo(mTip); p.LineTo(mR); p.ClosePath();
+                            p.Fill();
+                            p.lineWidth = 2.0f;
+                            p.strokeColor = cWhite;
+                            p.BeginPath();
+                            p.MoveTo(mL); p.LineTo(mTip); p.LineTo(mR); p.ClosePath();
+                            p.Stroke();
+
+                            // Refracted laser rays bouncing between adjacent mirror vertices
+                            float nextAng = ang + Mathf.PI * 2f / 3f;
+                            Vector2 nextFoot = Polar(cx, cy, nextAng, mirrorR);
+                            p.lineWidth = 1.8f * pulse;
+                            p.strokeColor = leg % 2 == 0 ? c2 : c1;
+                            p.BeginPath();
+                            p.MoveTo(mTip);
+                            p.LineTo(nextFoot);
+                            p.Stroke();
+                        }
+                        DrawPolygonOutline(p, new Vector2(cx, cy), minDim * (0.40f + 0.015f * pulse), 3, TimeSec * 14f - 90f, cSoft, 1.5f);
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.OracleChaliceScale:
+                    {
+                        // Twin oracle balance beams rocking gently left/right with glowing chalices and rising prophecy orbs
+                        float tilt = Mathf.Sin(TimeSec * 2.1f) * (minDim * 0.045f);
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float bx = side < 0 ? w * 0.14f : w * 0.86f;
+                            float by = cy + side * tilt;
+                            Vector2 beamRoot = new Vector2(side < 0 ? w * 0.03f : w * 0.97f, cy - side * tilt * 0.5f);
+                            p.lineWidth = 2.6f;
+                            p.strokeColor = c2;
+                            p.BeginPath();
+                            p.MoveTo(beamRoot);
+                            p.LineTo(new Vector2(bx, by - 46f));
+                            p.Stroke();
+
+                            // Chalice cup arc
+                            float cupR = minDim * 0.056f;
+                            p.lineWidth = 3.0f;
+                            p.strokeColor = c1;
+                            p.BeginPath();
+                            p.Arc(new Vector2(bx, by), cupR, 10f, 170f);
+                            p.Stroke();
+
+                            // Rim ellipse chord
+                            p.lineWidth = 1.8f;
+                            p.strokeColor = cWhite;
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(bx - cupR, by + 6f));
+                            p.QuadraticCurveTo(new Vector2(bx, by - 14f), new Vector2(bx + cupR, by + 6f));
+                            p.Stroke();
+
+                            // Floating prophecy orb hovering above chalice
+                            float orbY = by - cupR * (1.25f + 0.25f * Mathf.Sin(TimeSec * 3.8f + side));
+                            p.fillColor = new Color(c1.r, c1.g, c1.b, a * 0.30f);
+                            p.BeginPath();
+                            p.Arc(new Vector2(bx, orbY), cupR * 0.42f * pulse, 0f, 360f);
+                            p.Fill();
+                            p.lineWidth = 2.0f;
+                            p.strokeColor = cWhite;
+                            p.BeginPath();
+                            p.Arc(new Vector2(bx, orbY), cupR * 0.26f, 0f, 360f);
+                            p.Stroke();
+
+                            // Hanging balance chains
+                            p.lineWidth = 1.4f;
+                            p.strokeColor = cSoft;
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(bx, by - 46f));
+                            p.LineTo(new Vector2(bx - cupR * 0.88f, by + 4f));
+                            p.MoveTo(new Vector2(bx, by - 46f));
+                            p.LineTo(new Vector2(bx + cupR * 0.88f, by + 4f));
+                            p.Stroke();
+                        }
+                        p.lineWidth = 1.8f;
+                        p.strokeColor = c2;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), minDim * 0.39f, 200f, 340f);
+                        p.Stroke();
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.OcularLithPawn:
+                    {
+                        // Tilted monolith orbit ring carrying 5 stone-rimmed ocular lenses staring into center
+                        float rx = w * 0.39f;
+                        float ry = h * 0.36f;
+                        p.lineWidth = 1.8f;
+                        p.strokeColor = cSoft;
+                        p.BeginPath();
+                        const int ringSegs = 48;
+                        for (int i = 0; i <= ringSegs; i++)
+                        {
+                            float aRing = (i / (float)ringSegs) * Mathf.PI * 2f;
+                            Vector2 pt = new Vector2(cx + Mathf.Cos(aRing) * rx, cy + Mathf.Sin(aRing) * ry);
+                            if (i == 0) p.MoveTo(pt); else p.LineTo(pt);
+                        }
+                        p.ClosePath();
+                        p.Stroke();
+
+                        for (int e = 0; e < 5; e++)
+                        {
+                            float ang = e * (Mathf.PI * 2f / 5f) + TimeSec * 0.38f - Mathf.PI * 0.5f;
+                            Vector2 ec = new Vector2(cx + Mathf.Cos(ang) * rx, cy + Mathf.Sin(ang) * ry);
+                            bool lit = (t * 5f) >= e;
+                            float sz = lit ? 24f * pulse : 18f;
+                            // Stone hexagonal frame around each eye
+                            DrawPolygonOutline(p, ec, sz, 6, ang * Mathf.Rad2Deg, lit ? c1 : cSoft, lit ? 2.4f : 1.5f);
+                            // Almond iris outline
+                            Vector2 toC = (new Vector2(cx, cy) - ec).normalized;
+                            Vector2 perp = new Vector2(-toC.y, toC.x);
+                            p.lineWidth = 2.0f;
+                            p.strokeColor = lit ? c2 : c1;
+                            p.BeginPath();
+                            p.MoveTo(ec - perp * (sz * 0.65f));
+                            p.QuadraticCurveTo(ec + toC * (sz * 0.45f), ec + perp * (sz * 0.65f));
+                            p.QuadraticCurveTo(ec - toC * (sz * 0.45f), ec - perp * (sz * 0.65f));
+                            p.Stroke();
+                            p.fillColor = lit ? cWhite : c2;
+                            p.BeginPath();
+                            p.Arc(ec + toC * (sz * 0.14f), lit ? 5.2f : 3.6f, 0f, 360f);
+                            p.Fill();
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.WhisperGlassBellows:
+                    {
+                        // 4 concentric breathing glass bellows rings + 3 vertical dorsal organ pipes along top edge
+                        for (int r = 0; r < 4; r++)
+                        {
+                            float breath = Mathf.Sin(TimeSec * 3.6f - r * 0.7f) * (minDim * 0.018f);
+                            float rad = minDim * (0.29f + r * 0.048f) + breath;
+                            p.lineWidth = r == 0 ? 3.2f : (2.4f - r * 0.35f);
+                            p.strokeColor = r % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, cy), rad, 18f, 162f);
+                            p.Stroke();
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, cy), rad, 198f, 342f);
+                            p.Stroke();
+                        }
+                        // 3 dorsal glass organ pipes descending from top rim
+                        float[] pipeOffsets = { -w * 0.24f, 0f, w * 0.24f };
+                        float[] pipeHeights = { h * 0.14f, h * 0.20f, h * 0.14f };
+                        for (int k = 0; k < 3; k++)
+                        {
+                            float px = cx + pipeOffsets[k];
+                            float ph = pipeHeights[k] * (0.88f + 0.18f * Mathf.Sin(TimeSec * 5.0f + k * 1.2f) + 0.10f * t);
+                            p.lineWidth = 2.6f;
+                            p.strokeColor = k == 1 ? cWhite : c2;
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(px - 14f, 0f));
+                            p.LineTo(new Vector2(px - 10f, ph));
+                            p.LineTo(new Vector2(px + 10f, ph));
+                            p.LineTo(new Vector2(px + 14f, 0f));
+                            p.Stroke();
+                            DrawDiamond(p, new Vector2(px, ph + 12f), 5.5f * pulse, c1, true, 1.0f);
+                        }
+                        // Horizontal whisper sand wave along bottom edge
+                        DrawSineRibbon(p, w, h * 0.90f, minDim * 0.020f, 3.4f, TimeSec * 2.4f, c1, 2.2f);
+                        DrawSineRibbon(p, w, h * 0.94f, minDim * 0.015f, 4.2f, -TimeSec * 2.0f, c2, 1.6f);
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.SporeTowerBladder:
+                    {
+                        // Twin vertical spore-tower sacs flanking left & right + ascending glowing spore diamonds
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float tx = side < 0 ? w * 0.09f : w * 0.91f;
+                            for (int b = 0; b < 3; b++)
+                            {
+                                float by = h * (0.28f + b * 0.22f);
+                                float swell = 1.0f + 0.18f * Mathf.Sin(TimeSec * 4.2f + b * 1.4f + side) + 0.12f * t;
+                                float br = minDim * (0.044f + (b == 1 ? 0.010f : 0f)) * swell;
+                                p.fillColor = new Color(c1.r, c1.g, c1.b, a * 0.16f);
+                                p.BeginPath();
+                                p.Arc(new Vector2(tx, by), br, 0f, 360f);
+                                p.Fill();
+                                p.lineWidth = 2.4f;
+                                p.strokeColor = b % 2 == 0 ? c1 : c2;
+                                p.BeginPath();
+                                p.Arc(new Vector2(tx, by), br, 0f, 360f);
+                                p.Stroke();
+                                p.lineWidth = 1.6f;
+                                p.strokeColor = cWhite;
+                                p.BeginPath();
+                                p.Arc(new Vector2(tx, by), br * 0.50f, TimeSec * 30f, TimeSec * 30f + 160f);
+                                p.Stroke();
+                            }
+                            // Ascending spore puffs drifting inward
+                            for (int s = 0; s < 6; s++)
+                            {
+                                float u = Mathf.Repeat(TimeSec * 0.34f + s * 0.167f + (side > 0 ? 0.3f : 0f), 1f);
+                                float sx = tx - side * (minDim * 0.08f * u + Mathf.Sin(u * 8f + s) * 14f);
+                                float sy = Mathf.Lerp(h * 0.88f, h * 0.12f, u);
+                                DrawDiamond(p, new Vector2(sx, sy), 4.0f + (s % 2) * 2.2f, s % 2 == 0 ? c2 : cWhite, true, 1.0f);
+                            }
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.WalkingHiveBasket:
+                    {
+                        // Woven golden honeycomb basket rim along bottom & side edges lighting with cast progress
+                        float hexR = minDim * 0.042f;
+                        int cells = 9;
+                        for (int i = 0; i < cells; i++)
+                        {
+                            float u = (i / (float)(cells - 1));
+                            float hx = Mathf.Lerp(w * 0.10f, w * 0.90f, u);
+                            float arcDip = Mathf.Sin(u * Mathf.PI) * minDim * 0.06f;
+                            float hy = h * 0.86f + arcDip - minDim * 0.04f;
+                            bool lit = (t * cells) >= i;
+                            Color col = lit ? (i % 2 == 0 ? c1 : c2) : cSoft;
+                            DrawPolygonOutline(p, new Vector2(hx, hy), hexR * 0.84f, 6, 30f, col, lit ? 2.6f : 1.4f);
+                            if (lit)
+                                DrawDiamond(p, new Vector2(hx, hy), 4.5f * pulse, cWhite, true, 1.0f);
+                        }
+                        // Woven curved basket-rib arches gripping the bottom corners
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            for (int rib = 0; rib < 3; rib++)
+                            {
+                                float ox = side < 0 ? w * 0.05f : w * 0.95f;
+                                float spanX = ox - side * minDim * (0.14f + rib * 0.04f);
+                                p.lineWidth = 2.4f - rib * 0.4f;
+                                p.strokeColor = rib % 2 == 0 ? c1 : c2;
+                                p.BeginPath();
+                                p.MoveTo(new Vector2(ox, h * 0.22f + rib * 30f));
+                                p.QuadraticCurveTo(new Vector2(spanX, h * 0.56f), new Vector2(ox - side * minDim * 0.08f, h * 0.92f));
+                                p.Stroke();
+                            }
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.InvertedRootBell:
+                    {
+                        // 2-tier inverted botanical bell canopy hanging from top edge + 3 staring eyes inside rim
+                        for (int tier = 0; tier < 2; tier++)
+                        {
+                            float rad = minDim * (0.34f + tier * 0.07f + 0.015f * Mathf.Sin(TimeSec * 3f + tier));
+                            p.lineWidth = tier == 0 ? 3.2f : 2.0f;
+                            p.strokeColor = tier == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, h * 0.06f), rad, 18f, 162f);
+                            p.Stroke();
+                        }
+                        // Dangling resonant root tendrils swinging downward
+                        for (int v = -3; v <= 3; v++)
+                        {
+                            float rx = cx + v * (w * 0.11f);
+                            float sway = Mathf.Sin(TimeSec * 2.6f + v * 0.9f) * 20f;
+                            float len = h * (0.16f + (Mathf.Abs(v) == 0 ? 0.06f : (Mathf.Abs(v) % 2) * 0.05f));
+                            p.lineWidth = 1.9f;
+                            p.strokeColor = v % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(rx, h * 0.16f));
+                            p.QuadraticCurveTo(new Vector2(rx + sway, h * 0.16f + len * 0.5f), new Vector2(rx - sway * 0.5f, h * 0.16f + len));
+                            p.Stroke();
+                        }
+                        // 3 luminescent eyes peering along lower rim curve
+                        for (int e = -1; e <= 1; e++)
+                        {
+                            Vector2 ec = new Vector2(cx + e * w * 0.24f, h * 0.87f - Mathf.Abs(e) * h * 0.05f);
+                            float er = 14f + 4f * pulse;
+                            DrawDiamond(p, ec, er, e == 0 ? c2 : c1, false, 2.4f);
+                            p.fillColor = cWhite;
+                            p.BeginPath();
+                            p.Arc(ec, 4.2f * pulse, 0f, 360f);
+                            p.Fill();
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.PurifierArchGland:
+                    {
+                        // Grand overarching bio-gland dome spanning top-left to top-right + pressurized purifier arcs
+                        for (int arch = 0; arch < 2; arch++)
+                        {
+                            float topY = h * (0.06f + arch * 0.05f);
+                            p.lineWidth = arch == 0 ? 3.8f : 2.2f;
+                            p.strokeColor = arch == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(w * 0.05f, h * 0.78f));
+                            p.QuadraticCurveTo(new Vector2(cx, topY), new Vector2(w * 0.95f, h * 0.78f));
+                            p.Stroke();
+                        }
+                        // Pressurized purifier droplets falling symmetrically along flanks
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            for (int d = 0; d < 5; d++)
+                            {
+                                float u = Mathf.Repeat(TimeSec * 0.45f + d * 0.20f + (side > 0 ? 0.1f : 0f), 1f);
+                                float dx = cx + side * w * (0.34f + 0.06f * Mathf.Sin(u * Mathf.PI));
+                                float dy = Mathf.Lerp(h * 0.22f, h * 0.88f, u);
+                                p.fillColor = d % 2 == 0 ? c1 : c2;
+                                p.BeginPath();
+                                p.Arc(new Vector2(dx, dy), 5.0f * (1f - u * 0.35f) * pulse, 0f, 360f);
+                                p.Fill();
+                            }
+                        }
+                        DrawSineRibbon(p, w, h * 0.92f, minDim * 0.018f, 3.0f, TimeSec * 2.2f, c1, 2.4f);
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.RootLeechDredger:
+                    {
+                        // Wide serrated upper/lower root-maw jaws clamping inward + barbed dredging hooks from sides
+                        float clamp = Mathf.Lerp(0f, minDim * 0.08f, t);
+                        for (int edge = -1; edge <= 1; edge += 2)
+                        {
+                            float jawY = edge < 0 ? (h * 0.08f + clamp) : (h * 0.92f - clamp);
+                            const int teeth = 9;
+                            for (int i = 0; i < teeth; i++)
+                            {
+                                float u = (i + 0.5f) / teeth;
+                                float tx = Mathf.Lerp(w * 0.12f, w * 0.88f, u);
+                                float toothH = minDim * (0.045f + (i % 2) * 0.028f);
+                                p.fillColor = i % 2 == 0 ? c1 : c2;
+                                p.BeginPath();
+                                p.MoveTo(new Vector2(tx - 15f, jawY));
+                                p.LineTo(new Vector2(tx, jawY - edge * toothH));
+                                p.LineTo(new Vector2(tx + 15f, jawY));
+                                p.ClosePath();
+                                p.Fill();
+                            }
+                        }
+                        // Lateral curved dredging hooks pulling inward
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            for (int hIdx = 0; hIdx < 2; hIdx++)
+                            {
+                                float oy = cy + (hIdx == 0 ? -h * 0.16f : h * 0.16f);
+                                float ox = side < 0 ? 0f : w;
+                                float reach = w * (0.14f + 0.04f * t);
+                                p.lineWidth = 3.0f;
+                                p.strokeColor = hIdx == 0 ? c2 : c1;
+                                p.BeginPath();
+                                p.MoveTo(new Vector2(ox, oy));
+                                p.LineTo(new Vector2(ox - side * reach, oy));
+                                p.QuadraticCurveTo(new Vector2(ox - side * (reach + 22f), oy + (hIdx == 0 ? 22f : -22f)),
+                                                   new Vector2(ox - side * (reach - 16f), oy + (hIdx == 0 ? 34f : -34f)));
+                                p.Stroke();
+                            }
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.BicephalicCorollaAltar:
+                    {
+                        // Twin mirrored floral corollas blooming on left & right flanks + sacred altar ring linking both
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            Vector2 bloom = new Vector2(cx + side * w * 0.36f, cy);
+                            float petR = minDim * (0.105f + 0.025f * t);
+                            for (int pet = 0; pet < 6; pet++)
+                            {
+                                float pa = pet * (Mathf.PI / 3f) + side * TimeSec * 0.45f;
+                                Vector2 tip = bloom + Polar(0f, 0f, pa, petR * 1.45f);
+                                Vector2 perp = new Vector2(-Mathf.Sin(pa), Mathf.Cos(pa)) * (petR * 0.44f);
+                                p.lineWidth = 2.4f;
+                                p.strokeColor = pet % 2 == 0 ? c1 : c2;
+                                p.BeginPath();
+                                p.MoveTo(bloom);
+                                p.QuadraticCurveTo(bloom + Polar(0f, 0f, pa, petR * 0.7f) + perp, tip);
+                                p.QuadraticCurveTo(bloom + Polar(0f, 0f, pa, petR * 0.7f) - perp, bloom);
+                                p.Stroke();
+                            }
+                            p.fillColor = cWhite;
+                            p.BeginPath();
+                            p.Arc(bloom, 7f * pulse, 0f, 360f);
+                            p.Fill();
+                        }
+                        // Sacred altar double ring tying both corollas
+                        p.lineWidth = 2.2f;
+                        p.strokeColor = c1;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), minDim * 0.38f, 210f, 330f);
+                        p.Stroke();
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), minDim * 0.38f, 30f, 150f);
+                        p.Stroke();
+                        DrawPolygonOutline(p, new Vector2(cx, cy), minDim * 0.43f, 8, TimeSec * 12f, cSoft, 1.5f);
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.VacuumBoneKeel:
+                    {
+                        // Swept leviathan keel ribs curving inward from top/bottom flanks + dorsal fin crest
+                        for (int edge = -1; edge <= 1; edge += 2)
+                        {
+                            for (int rib = -3; rib <= 3; rib++)
+                            {
+                                float rx = cx + rib * (w * 0.11f);
+                                float baseY = edge < 0 ? 0f : h;
+                                float tipY = edge < 0
+                                    ? h * (0.14f + (3 - Mathf.Abs(rib)) * 0.025f + 0.02f * t)
+                                    : h * (0.86f - (3 - Mathf.Abs(rib)) * 0.025f - 0.02f * t);
+                                float curve = rib * 18f;
+                                p.lineWidth = rib == 0 ? 3.4f : 2.2f;
+                                p.strokeColor = Mathf.Abs(rib) % 2 == 0 ? c1 : c2;
+                                p.BeginPath();
+                                p.MoveTo(new Vector2(rx, baseY));
+                                p.QuadraticCurveTo(new Vector2(rx - curve, (baseY + tipY) * 0.5f), new Vector2(rx, tipY));
+                                p.Stroke();
+                            }
+                        }
+                        // Lateral hull prow chevrons
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float tipX = cx + side * w * (0.35f - 0.03f * t);
+                            p.lineWidth = 2.8f;
+                            p.strokeColor = cWhite;
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(side < 0 ? w * 0.04f : w * 0.96f, cy - h * 0.16f));
+                            p.LineTo(new Vector2(tipX, cy));
+                            p.LineTo(new Vector2(side < 0 ? w * 0.04f : w * 0.96f, cy + h * 0.16f));
+                            p.Stroke();
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.AbyssalCoilSuction:
+                    {
+                        // 4 nested contracting suction coil spirals + radial vacuum intake chevrons
+                        for (int arm = 0; arm < 4; arm++)
+                        {
+                            float baseA = arm * (Mathf.PI * 0.5f) - TimeSec * 1.15f;
+                            p.lineWidth = arm % 2 == 0 ? 2.8f : 2.0f;
+                            p.strokeColor = arm % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            for (int step = 0; step <= 18; step++)
+                            {
+                                float u = step / 18f;
+                                float ang = baseA + u * 2.2f;
+                                float rad = minDim * Mathf.Lerp(0.50f, 0.28f - 0.03f * t, u);
+                                Vector2 pt = Polar(cx, cy, ang, rad);
+                                if (step == 0) p.MoveTo(pt); else p.LineTo(pt);
+                            }
+                            p.Stroke();
+                        }
+                        // Intake chevron arrows streaming inward
+                        for (int k = 0; k < 8; k++)
+                        {
+                            float ang = k * (Mathf.PI * 0.25f) + TimeSec * 0.2f;
+                            float flow = Mathf.Repeat(TimeSec * 0.65f + k * 0.125f, 1f);
+                            float rr = minDim * Mathf.Lerp(0.49f, 0.30f, flow);
+                            Vector2 pt = Polar(cx, cy, ang, rr);
+                            Vector2 perp = new Vector2(-Mathf.Sin(ang), Mathf.Cos(ang));
+                            Vector2 back = Polar(cx, cy, ang, rr + 14f);
+                            p.lineWidth = 2.0f;
+                            p.strokeColor = cWhite;
+                            p.BeginPath();
+                            p.MoveTo(back - perp * 8f);
+                            p.LineTo(pt);
+                            p.LineTo(back + perp * 8f);
+                            p.Stroke();
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.WalkingCathedralRib:
+                    {
+                        // Twin towering gothic cathedral lancet arches left/right + vortex eye apex at top
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float outerX = side < 0 ? w * 0.04f : w * 0.96f;
+                            float peakX = side < 0 ? w * 0.22f : w * 0.78f;
+                            for (int aIdx = 0; aIdx < 3; aIdx++)
+                            {
+                                float spread = h * (0.36f - aIdx * 0.065f);
+                                p.lineWidth = aIdx == 0 ? 3.2f : 1.9f;
+                                p.strokeColor = aIdx % 2 == 0 ? c1 : c2;
+                                p.BeginPath();
+                                p.MoveTo(new Vector2(outerX, cy - spread));
+                                p.QuadraticCurveTo(new Vector2(peakX, cy - spread * 0.35f), new Vector2(peakX - side * aIdx * 18f, cy));
+                                p.QuadraticCurveTo(new Vector2(peakX, cy + spread * 0.35f), new Vector2(outerX, cy + spread));
+                                p.Stroke();
+                            }
+                        }
+                        // Upper vortex eye sigil centered near top rim
+                        Vector2 apex = new Vector2(cx, h * 0.11f);
+                        p.lineWidth = 2.6f;
+                        p.strokeColor = c2;
+                        p.BeginPath();
+                        p.Arc(apex, 24f * pulse, TimeSec * 40f, TimeSec * 40f + 270f);
+                        p.Stroke();
+                        DrawDiamond(p, apex, 8f * pulse, cWhite, true, 1.0f);
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.VacuumBarometerPod:
+                    {
+                        // Curved pressure-gauge dial arcs left/right with oscillating barometer needles and tick marks
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            Vector2 dialC = new Vector2(side < 0 ? w * 0.06f : w * 0.94f, cy);
+                            float dialR = minDim * 0.24f;
+                            float sDeg = side < 0 ? -68f : 112f;
+                            float eDeg = side < 0 ? 68f : 248f;
+                            p.lineWidth = 2.8f;
+                            p.strokeColor = c1;
+                            p.BeginPath();
+                            p.Arc(dialC, dialR, sDeg, eDeg);
+                            p.Stroke();
+
+                            for (int tick = 0; tick <= 6; tick++)
+                            {
+                                float td = Mathf.Lerp(sDeg, eDeg, tick / 6f) * Mathf.Deg2Rad;
+                                p.lineWidth = tick % 3 == 0 ? 2.6f : 1.5f;
+                                p.strokeColor = tick >= 5 ? c2 : cWhite;
+                                p.BeginPath();
+                                p.MoveTo(Polar(dialC.x, dialC.y, td, dialR - 14f));
+                                p.LineTo(Polar(dialC.x, dialC.y, td, dialR + 6f));
+                                p.Stroke();
+                            }
+
+                            // Sweeping pressure needle rising with cast progress
+                            float needleDeg = Mathf.Lerp(sDeg + 16f, eDeg - 10f, Mathf.Clamp01(t * 0.85f + 0.12f * Mathf.Sin(TimeSec * 8f)));
+                            float nRad = needleDeg * Mathf.Deg2Rad;
+                            p.lineWidth = 3.0f;
+                            p.strokeColor = c2;
+                            p.BeginPath();
+                            p.MoveTo(dialC);
+                            p.LineTo(Polar(dialC.x, dialC.y, nRad, dialR - 10f));
+                            p.Stroke();
+                        }
+                        DrawPolygonOutline(p, new Vector2(cx, cy), minDim * 0.40f, 12, -TimeSec * 10f, cSoft, 1.4f);
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.TricephalicRiftMaw:
+                    {
+                        // Vertical rift seam splits + 3 jagged jaw lobes converging with violet/crimson fangs
+                        float close = Mathf.Lerp(0f, minDim * 0.06f, t);
+                        for (int lobe = 0; lobe < 3; lobe++)
+                        {
+                            float ang = -Mathf.PI * 0.5f + lobe * (Mathf.PI * 2f / 3f) + Mathf.Sin(TimeSec * 2.2f) * 0.04f;
+                            float rJaw = minDim * 0.43f - close;
+                            Vector2 jawTip = Polar(cx, cy, ang, rJaw - 28f);
+                            Vector2 perp = new Vector2(-Mathf.Sin(ang), Mathf.Cos(ang));
+                            Vector2 jL = Polar(cx, cy, ang, rJaw + 42f) - perp * 52f;
+                            Vector2 jR = Polar(cx, cy, ang, rJaw + 42f) + perp * 52f;
+
+                            p.lineWidth = 3.6f;
+                            p.strokeColor = lobe == 0 ? c2 : c1;
+                            p.BeginPath();
+                            p.MoveTo(jL); p.LineTo(jawTip); p.LineTo(jR);
+                            p.Stroke();
+
+                            // Jagged fangs lining each lobe edge
+                            for (int f = 1; f <= 2; f++)
+                            {
+                                float u = f / 3f;
+                                Vector2 pL = Vector2.Lerp(jL, jawTip, u);
+                                Vector2 pR = Vector2.Lerp(jR, jawTip, u);
+                                p.lineWidth = 2.0f;
+                                p.strokeColor = cWhite;
+                                p.BeginPath();
+                                p.MoveTo(pL); p.LineTo(pL - Polar(0f, 0f, ang, 16f));
+                                p.MoveTo(pR); p.LineTo(pR - Polar(0f, 0f, ang, 16f));
+                                p.Stroke();
+                            }
+                        }
+                        // Vertical rift seam cracks top & bottom
+                        p.lineWidth = 2.4f * pulse;
+                        p.strokeColor = c2;
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(cx, 0f)); p.LineTo(new Vector2(cx - 10f, h * 0.09f)); p.LineTo(new Vector2(cx + 8f, h * 0.17f));
+                        p.MoveTo(new Vector2(cx, h)); p.LineTo(new Vector2(cx + 10f, h * 0.91f)); p.LineTo(new Vector2(cx - 8f, h * 0.83f));
+                        p.Stroke();
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.ObsidianAnchorNode:
+                    {
+                        // Isometric obsidian anchor cube corners + taut gravity cables + blazing horizontal slit-eye glint
+                        Vector2[] corners =
+                        {
+                            new Vector2(w * 0.08f, h * 0.14f),
+                            new Vector2(w * 0.92f, h * 0.14f),
+                            new Vector2(w * 0.08f, h * 0.86f),
+                            new Vector2(w * 0.92f, h * 0.86f)
+                        };
+                        for (int i = 0; i < 4; i++)
+                        {
+                            Vector2 c = corners[i];
+                            DrawPolygonOutline(p, c, minDim * 0.052f, 4, 45f + TimeSec * 12f * (i % 2 == 0 ? 1f : -1f), i % 2 == 0 ? c1 : c2, 2.8f);
+                            Vector2 toC = (new Vector2(cx, cy) - c).normalized;
+                            p.lineWidth = 1.6f;
+                            p.strokeColor = cSoft;
+                            p.BeginPath();
+                            p.MoveTo(c + toC * (minDim * 0.06f));
+                            p.LineTo(c + toC * (minDim * 0.22f));
+                            p.Stroke();
+                        }
+                        // Razor horizontal slit-eye glint across left & right rims
+                        float slitY = h * 0.50f;
+                        float slitLen = w * (0.14f + 0.05f * t) * pulse;
+                        p.lineWidth = 3.2f;
+                        p.strokeColor = cWhite;
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(w * 0.02f, slitY)); p.LineTo(new Vector2(w * 0.02f + slitLen, slitY));
+                        p.MoveTo(new Vector2(w * 0.98f, slitY)); p.LineTo(new Vector2(w * 0.98f - slitLen, slitY));
+                        p.Stroke();
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.SixLobeStarPillar:
+                    {
+                        // 6-lobed rounded star-pillar mandala + fluted violet/cyan nodal caps
+                        float baseR = minDim * (0.37f + 0.02f * t);
+                        p.lineWidth = 3.0f;
+                        p.strokeColor = c1;
+                        p.BeginPath();
+                        const int segs = 72;
+                        for (int i = 0; i <= segs; i++)
+                        {
+                            float ang = (i / (float)segs) * Mathf.PI * 2f + TimeSec * 0.22f;
+                            float lobe = Mathf.Cos(ang * 6f - TimeSec * 1.32f) * (minDim * 0.045f);
+                            Vector2 pt = Polar(cx, cy, ang, baseR + lobe);
+                            if (i == 0) p.MoveTo(pt); else p.LineTo(pt);
+                        }
+                        p.ClosePath();
+                        p.Stroke();
+
+                        for (int k = 0; k < 6; k++)
+                        {
+                            float ang = k * (Mathf.PI / 3f) + TimeSec * 0.22f;
+                            Vector2 cap = Polar(cx, cy, ang, baseR + minDim * 0.052f);
+                            p.fillColor = k % 2 == 0 ? c2 : c1;
+                            p.BeginPath();
+                            p.Arc(cap, 8f * pulse, 0f, 360f);
+                            p.Fill();
+                            DrawPolygonOutline(p, cap, 14f, 6, ang * Mathf.Rad2Deg, cWhite, 1.4f);
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.LivingAuroraCenser:
+                    {
+                        // Twin swinging golden censer arcs + undulating multi-band aurora ribbons top/bottom
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float swing = Mathf.Sin(TimeSec * 2.4f) * 14f;
+                            Vector2 cen = new Vector2(side < 0 ? w * 0.11f + swing : w * 0.89f - swing, cy);
+                            p.lineWidth = 2.6f;
+                            p.strokeColor = c1;
+                            p.BeginPath();
+                            p.Arc(cen, minDim * 0.06f, 0f, 360f);
+                            p.Stroke();
+                            DrawPolygonOutline(p, cen, minDim * 0.088f, 4, TimeSec * 28f * side, c2, 2.0f);
+                            p.fillColor = cWhite;
+                            p.BeginPath();
+                            p.Arc(cen, 6.5f * pulse, 0f, 360f);
+                            p.Fill();
+                        }
+                        for (int b = 0; b < 3; b++)
+                        {
+                            Color bc = b == 0 ? c1 : (b == 1 ? c2 : cWhite);
+                            DrawSineRibbon(p, w, h * (0.07f + b * 0.028f), minDim * 0.022f, 2.0f + b * 0.4f, TimeSec * (1.2f + b * 0.3f), bc, 2.4f - b * 0.4f);
+                            DrawSineRibbon(p, w, h * (0.93f - b * 0.028f), minDim * 0.020f, 2.3f + b * 0.3f, -TimeSec * (1.4f + b * 0.2f), bc, 2.2f - b * 0.4f);
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.IncandescentBrainPillar:
+                    {
+                        // Fluted neural-fold vertical pillar borders + blazing synaptic lightning arcs
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float px = side < 0 ? w * 0.10f : w * 0.90f;
+                            p.lineWidth = 2.8f;
+                            p.strokeColor = c1;
+                            p.BeginPath();
+                            const int folds = 24;
+                            for (int i = 0; i <= folds; i++)
+                            {
+                                float u = i / (float)folds;
+                                float y = Mathf.Lerp(h * 0.06f, h * 0.94f, u);
+                                float wave = Mathf.Sin(u * Mathf.PI * 10f + TimeSec * 4.2f) * (minDim * 0.026f);
+                                if (i == 0) p.MoveTo(new Vector2(px + wave, y));
+                                else p.LineTo(new Vector2(px + wave, y));
+                            }
+                            p.Stroke();
+                        }
+                        // Blazing synaptic corona ring arcs around center
+                        for (int q = 0; q < 6; q++)
+                        {
+                            float sDeg = q * 60f + TimeSec * 24f;
+                            p.lineWidth = q % 2 == 0 ? 3.2f : 2.0f;
+                            p.strokeColor = q % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, cy), minDim * (0.37f + 0.02f * pulse), sDeg, sDeg + 38f);
+                            p.Stroke();
+                        }
+                        for (int s = 0; s < 4; s++)
+                        {
+                            float ang = s * (Mathf.PI * 0.5f) + 0.78f + TimeSec * 0.18f;
+                            Vector2 p0 = Polar(cx, cy, ang, minDim * 0.36f);
+                            Vector2 p1 = Polar(cx, cy, ang + 0.12f, minDim * 0.44f);
+                            Vector2 p2 = Polar(cx, cy, ang - 0.06f, minDim * 0.50f);
+                            p.lineWidth = 2.2f;
+                            p.strokeColor = cWhite;
+                            p.BeginPath();
+                            p.MoveTo(p0); p.LineTo(p1); p.LineTo(p2);
+                            p.Stroke();
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.SolarCarnivoreSeed:
+                    {
+                        // Blooming serrated solar husk petals parting like a trap + incandescent pollen spikes
+                        const int petals = 8;
+                        for (int k = 0; k < petals; k++)
+                        {
+                            float ang = k * (Mathf.PI * 2f / petals) + TimeSec * 0.18f;
+                            float spread = 0.18f * (1f - t * 0.35f);
+                            Vector2 baseL = Polar(cx, cy, ang - spread, minDim * 0.48f);
+                            Vector2 baseR = Polar(cx, cy, ang + spread, minDim * 0.48f);
+                            Vector2 tip = Polar(cx, cy, ang, minDim * Mathf.Lerp(0.37f, 0.29f, t));
+                            p.fillColor = new Color(c1.r, c1.g, c1.b, a * 0.14f);
+                            p.BeginPath();
+                            p.MoveTo(baseL); p.LineTo(tip); p.LineTo(baseR); p.ClosePath();
+                            p.Fill();
+                            p.lineWidth = 2.6f;
+                            p.strokeColor = k % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.MoveTo(baseL); p.LineTo(tip); p.LineTo(baseR);
+                            p.Stroke();
+                            DrawDiamond(p, tip, 5.0f * pulse, cWhite, true, 1.0f);
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.FrostFossilStalagmite:
+                    {
+                        // Faceted ice-fossil stalagmites rising from bottom/corners + rotating 6-point frost filigree
+                        for (int i = 0; i < 7; i++)
+                        {
+                            float x = w * (0.09f + i * 0.136f);
+                            float sh = minDim * (0.08f + (i % 3) * 0.032f + 0.03f * t);
+                            float hw = 18f + (i % 2) * 8f;
+                            p.fillColor = new Color(c1.r, c1.g, c1.b, a * 0.14f);
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(x - hw, h));
+                            p.LineTo(new Vector2(x, h - sh));
+                            p.LineTo(new Vector2(x + hw, h));
+                            p.ClosePath();
+                            p.Fill();
+                            p.lineWidth = 2.2f;
+                            p.strokeColor = i % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(x - hw, h));
+                            p.LineTo(new Vector2(x, h - sh));
+                            p.LineTo(new Vector2(x + hw, h));
+                            p.Stroke();
+                        }
+                        // Crisp 6-point crystalline frost ring rotating around viewport
+                        DrawPolygonOutline(p, new Vector2(cx, cy), minDim * 0.36f, 6, TimeSec * 16f, c1, 2.0f);
+                        DrawPolygonOutline(p, new Vector2(cx, cy), minDim * 0.36f, 6, TimeSec * 16f + 30f, c2, 1.6f);
+                        for (int ray = 0; ray < 6; ray++)
+                        {
+                            float aRay = ray * (Mathf.PI / 3f) + TimeSec * 0.28f;
+                            Vector2 tip = Polar(cx, cy, aRay, minDim * 0.44f);
+                            Vector2 mid = Polar(cx, cy, aRay, minDim * 0.39f);
+                            p.lineWidth = 1.8f;
+                            p.strokeColor = cWhite;
+                            p.BeginPath();
+                            p.MoveTo(Polar(cx, cy, aRay, minDim * 0.33f));
+                            p.LineTo(tip);
+                            p.MoveTo(mid); p.LineTo(mid + Polar(0f, 0f, aRay + 0.6f, 14f));
+                            p.MoveTo(mid); p.LineTo(mid + Polar(0f, 0f, aRay - 0.6f, 14f));
+                            p.Stroke();
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.IonicSaltLungBuoy:
+                    {
+                        // Buoyant breathing gill-lung double arcs left/right + sparkling ionic salt crystal rings
+                        float inhale = Mathf.Sin(TimeSec * 3.8f) * (minDim * 0.022f);
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            for (int gill = 0; gill < 3; gill++)
+                            {
+                                float rad = minDim * (0.31f + gill * 0.048f) + inhale;
+                                float sDeg = side > 0 ? (-50f + gill * 8f) : (130f + gill * 8f);
+                                float eDeg = side > 0 ? (50f - gill * 8f) : (230f - gill * 8f);
+                                p.lineWidth = gill == 0 ? 3.2f : 2.0f;
+                                p.strokeColor = gill % 2 == 0 ? c1 : c2;
+                                p.BeginPath();
+                                p.Arc(new Vector2(cx, cy), rad, sDeg, eDeg);
+                                p.Stroke();
+                            }
+                        }
+                        // Expanding ionic salt sparkles along lower tide line
+                        DrawSineRibbon(p, w, h * 0.88f, minDim * 0.018f, 3.2f, TimeSec * 2.8f, c1, 2.2f);
+                        for (int b = 0; b < 10; b++)
+                        {
+                            float bx = w * (0.08f + b * 0.092f);
+                            float by = h * Mathf.Repeat(0.86f - TimeSec * 0.24f - b * 0.13f, 0.72f) + h * 0.12f;
+                            DrawDiamond(p, new Vector2(bx, by), 4.2f + (b % 2) * 2.0f, b % 2 == 0 ? cWhite : c1, true, 1.0f);
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.BoneStormSail:
+                    {
+                        // Swept curved bone-mast storm sails left/right + jagged forked lightning bolts from upper rim
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float mastX = side < 0 ? w * 0.06f : w * 0.94f;
+                            float billowX = mastX - side * (minDim * 0.16f + Mathf.Sin(TimeSec * 3.2f) * 14f);
+                            for (int panel = 0; panel < 2; panel++)
+                            {
+                                p.lineWidth = panel == 0 ? 3.4f : 2.0f;
+                                p.strokeColor = panel == 0 ? c1 : c2;
+                                p.BeginPath();
+                                p.MoveTo(new Vector2(mastX, h * (0.14f + panel * 0.06f)));
+                                p.QuadraticCurveTo(new Vector2(billowX, cy), new Vector2(mastX, h * (0.86f - panel * 0.06f)));
+                                p.Stroke();
+                            }
+                        }
+                        // 3 jagged lightning bolts dropping from top horizon
+                        float[] boltX = { w * 0.22f, cx, w * 0.78f };
+                        for (int b = 0; b < 3; b++)
+                        {
+                            float jitter = Mathf.Sin(TimeSec * 28f + b * 2.1f) * 14f;
+                            p.lineWidth = b == 1 ? 3.0f * pulse : 2.2f * pulse;
+                            p.strokeColor = b == 1 ? c2 : cWhite;
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(boltX[b], 0f));
+                            p.LineTo(new Vector2(boltX[b] + jitter, h * 0.08f));
+                            p.LineTo(new Vector2(boltX[b] - jitter * 0.7f, h * 0.15f));
+                            p.LineTo(new Vector2(boltX[b] + jitter * 0.4f, h * (0.21f + 0.04f * t)));
+                            p.Stroke();
+                        }
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.LivingTurbineSiphon:
+                    {
+                        // Counter-rotating vortex turbine blade rings at perimeter corners + curling siphon streams
+                        Vector2[] hubs =
+                        {
+                            new Vector2(w * 0.10f, h * 0.18f),
+                            new Vector2(w * 0.90f, h * 0.18f),
+                            new Vector2(w * 0.10f, h * 0.82f),
+                            new Vector2(w * 0.90f, h * 0.82f)
+                        };
+                        for (int i = 0; i < 4; i++)
+                        {
+                            Vector2 hub = hubs[i];
+                            float dir = (i % 2 == 0) ? 1f : -1f;
+                            float hubR = minDim * 0.068f;
+                            p.lineWidth = 2.0f;
+                            p.strokeColor = i % 2 == 0 ? c1 : c2;
+                            p.BeginPath();
+                            p.Arc(hub, hubR, 0f, 360f);
+                            p.Stroke();
+                            for (int blade = 0; blade < 5; blade++)
+                            {
+                                float ba = blade * (Mathf.PI * 2f / 5f) + TimeSec * 2.6f * dir;
+                                Vector2 tip = hub + Polar(0f, 0f, ba, hubR * 1.15f);
+                                Vector2 ctrl = hub + Polar(0f, 0f, ba + dir * 0.5f, hubR * 0.65f);
+                                p.lineWidth = 2.4f;
+                                p.strokeColor = blade == 0 ? cWhite : (i % 2 == 0 ? c1 : c2);
+                                p.BeginPath();
+                                p.MoveTo(hub);
+                                p.QuadraticCurveTo(ctrl, tip);
+                                p.Stroke();
+                            }
+                        }
+                        // Outer siphon containment ring arcs
+                        p.lineWidth = 2.4f;
+                        p.strokeColor = c2;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), minDim * 0.40f, TimeSec * 36f, TimeSec * 36f + 130f);
+                        p.Stroke();
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), minDim * 0.40f, TimeSec * 36f + 180f, TimeSec * 36f + 310f);
+                        p.Stroke();
+                        break;
+                    }
+                    case PlanetaryMonsterSkillUxArchetype.ElectroTideKeel:
+                    {
+                        // Twin hydrodynamic tide-keel arcs cutting from flanks + crackling electro-wave crest ribbons
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float baseX = side < 0 ? w * 0.03f : w * 0.97f;
+                            float prowX = side < 0 ? w * (0.20f + 0.04f * t) : w * (0.80f - 0.04f * t);
+                            p.lineWidth = 3.6f;
+                            p.strokeColor = c1;
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(baseX, h * 0.18f));
+                            p.QuadraticCurveTo(new Vector2(prowX, cy), new Vector2(baseX, h * 0.82f));
+                            p.Stroke();
+                            p.lineWidth = 2.0f;
+                            p.strokeColor = cWhite;
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(baseX, h * 0.28f));
+                            p.QuadraticCurveTo(new Vector2(prowX - side * 24f, cy), new Vector2(baseX, h * 0.72f));
+                            p.Stroke();
+                        }
+                        // Crackling electro-wave crest ribbons top & bottom
+                        DrawSineRibbon(p, w, h * 0.09f, minDim * 0.022f, 4.0f, TimeSec * 4.2f, c1, 2.4f);
+                        DrawSineRibbon(p, w, h * 0.91f, minDim * 0.022f, 4.0f, -TimeSec * 4.2f, c2, 2.4f);
+                        DrawSineRibbon(p, w, h * 0.12f, minDim * 0.012f, 6.2f, TimeSec * 6.5f, cWhite, 1.4f);
+                        DrawSineRibbon(p, w, h * 0.88f, minDim * 0.012f, 6.2f, -TimeSec * 6.5f, cWhite, 1.4f);
+                        break;
+                    }
                 }
             }
 
@@ -2642,6 +3563,36 @@ namespace PlanetDiscover.Presentation.UI
                     return PlanetaryMonsterCatalog.SigilPsychic;
                 case PlanetaryMonsterSkillUxArchetype.TriHeadForgeHydra:
                     return StrategicMiniBossCatalog.SigilHidraForja;
+                case PlanetaryMonsterSkillUxArchetype.SilicaMirrorTripod:
+                case PlanetaryMonsterSkillUxArchetype.OracleChaliceScale:
+                case PlanetaryMonsterSkillUxArchetype.OcularLithPawn:
+                case PlanetaryMonsterSkillUxArchetype.WhisperGlassBellows:
+                    return PlanetaryMonsterCatalog.SigilMirage;
+                case PlanetaryMonsterSkillUxArchetype.SporeTowerBladder:
+                case PlanetaryMonsterSkillUxArchetype.WalkingHiveBasket:
+                case PlanetaryMonsterSkillUxArchetype.InvertedRootBell:
+                case PlanetaryMonsterSkillUxArchetype.PurifierArchGland:
+                case PlanetaryMonsterSkillUxArchetype.RootLeechDredger:
+                case PlanetaryMonsterSkillUxArchetype.BicephalicCorollaAltar:
+                    return PlanetaryMonsterCatalog.SigilJungle;
+                case PlanetaryMonsterSkillUxArchetype.VacuumBoneKeel:
+                case PlanetaryMonsterSkillUxArchetype.AbyssalCoilSuction:
+                case PlanetaryMonsterSkillUxArchetype.WalkingCathedralRib:
+                case PlanetaryMonsterSkillUxArchetype.VacuumBarometerPod:
+                case PlanetaryMonsterSkillUxArchetype.TricephalicRiftMaw:
+                case PlanetaryMonsterSkillUxArchetype.ObsidianAnchorNode:
+                case PlanetaryMonsterSkillUxArchetype.SixLobeStarPillar:
+                    return PlanetaryMonsterCatalog.SigilRift;
+                case PlanetaryMonsterSkillUxArchetype.LivingAuroraCenser:
+                case PlanetaryMonsterSkillUxArchetype.IncandescentBrainPillar:
+                case PlanetaryMonsterSkillUxArchetype.SolarCarnivoreSeed:
+                case PlanetaryMonsterSkillUxArchetype.FrostFossilStalagmite:
+                    return PlanetaryMonsterCatalog.SigilEclipse;
+                case PlanetaryMonsterSkillUxArchetype.IonicSaltLungBuoy:
+                case PlanetaryMonsterSkillUxArchetype.BoneStormSail:
+                case PlanetaryMonsterSkillUxArchetype.LivingTurbineSiphon:
+                case PlanetaryMonsterSkillUxArchetype.ElectroTideKeel:
+                    return PlanetaryMonsterCatalog.SigilStorm;
                 case PlanetaryMonsterSkillUxArchetype.CathedralMist:
                 case PlanetaryMonsterSkillUxArchetype.PearlMedusa:
                 case PlanetaryMonsterSkillUxArchetype.SixEyeSeraph:

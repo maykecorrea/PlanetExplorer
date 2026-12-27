@@ -146,6 +146,8 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 shrinesParent: _world.LoreShrinesRoot != null ? _world.LoreShrinesRoot.transform : null,
                 sampleGroundY: (x, z) => FendaDestrocosWorldData.SampleWalkableFloorY(x, z, out _));
 
+            InitializePlanetaryMonsters();
+
             BuildOverlayHudAndModal();
             EnsureUnifiedFendaHudAndSystems();
 
@@ -196,6 +198,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
         private void OnDestroy()
         {
             _smartOccluderFader.RestoreAll();
+            DisposePlanetaryMonsters();
             _combatService?.Dispose();
             CleanupUnifiedFendaHudSubscriptions();
             _narrativeModalOpen = false;
@@ -221,10 +224,12 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 TickHeroLocomotionAndGroundClick(dt);
                 TickKieranCompanionFollow(dt);
                 TickCombatAndEnemies(dt);
+                TickPlanetaryMonsters(dt, uiBlocked: false);
                 TickInteractionProximityAndPrompt(dt);
             }
             else
             {
+                TickPlanetaryMonsters(dt, uiBlocked: true);
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
@@ -571,6 +576,7 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
                 float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
                 _bodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(ep.x, ep.z, r, false, 0f));
             }
+            CollectPlanetarySolidBodies(from, 144f, _bodyScratch);
             if (_bodyScratch.Count == 0) return desired;
             return WorldCharacterBodyConflictResolver.SlideStepAroundBodies(from, desired, moverRadius, _bodyScratch, out _);
         }
@@ -593,13 +599,17 @@ namespace PlanetDiscover.Presentation.FendaDestrocos
             }
 
             _kieranSkillCooldown -= dt;
-            if (_kieranSkillCooldown <= 0f && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            if (_kieranSkillCooldown <= 0f)
             {
-                if (Vector3.Distance(_kieranFollowActor.position, _selectedEnemy.Root.position) <= 22f)
+                int dmg = Mathf.Max(110, (_heroUnit != null ? _heroUnit.EffectiveAtk : 260) * 6 / 10);
+                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && Vector3.Distance(_kieranFollowActor.position, _selectedEnemy.Root.position) <= 22f)
                 {
                     _kieranSkillCooldown = 2.6f;
-                    int dmg = Mathf.Max(110, (_heroUnit != null ? _heroUnit.EffectiveAtk : 260) * 6 / 10);
                     DealDamageToEnemy(_selectedEnemy, dmg, isCrit: false, "KIERAN · CORTE DIMENSIONAL", ElementType.Dark);
+                }
+                else if (TryFireCompanionAtPlanetaryTarget(_kieranFollowActor, 22f, dmg, "KIERAN · CORTE DIMENSIONAL"))
+                {
+                    _kieranSkillCooldown = 2.6f;
                 }
             }
         }

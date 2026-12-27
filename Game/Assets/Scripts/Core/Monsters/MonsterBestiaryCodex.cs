@@ -264,7 +264,8 @@ namespace PlanetDiscover.Core.Monsters
         private static List<BestiaryMonsterEntry> _planetaryEntries;
 
         /// <summary>
-        /// Entradas dedicadas dos 16 Monstros Planetários AAA (Mapas 3 e 4: Ferrum-IX e Nó-Zero)
+        /// Entradas dedicadas dos 60 Monstros Planetários AAA (Mapas 3–9: Ferrum-IX, Nó-Zero, Miragem de Vidro,
+        /// Selva de Vyr, Fenda dos Destroços, Eclipse Perpétuo e Mar de Névoa)
         /// sem alterar <see cref="AllMonsters"/> nem <see cref="SpaceMonsterCodexEntries"/>.
         /// </summary>
         public static IReadOnlyList<BestiaryMonsterEntry> PlanetaryMonsterCodexEntries
@@ -299,39 +300,134 @@ namespace PlanetDiscover.Core.Monsters
                 var def = species[i];
                 if (def == null) continue;
 
-                bool isFerrum = def.MapId == PlanetaryMonsterMapId.FerrumIX;
                 bool isApex = def.ThreatTier == PlanetaryMonsterThreatTier.Apex;
                 bool isElite = def.ThreatTier == PlanetaryMonsterThreatTier.Elite;
 
-                MonsterTier mTier = isApex
-                    ? MonsterTier.Tier4_Legendary
-                    : (isElite ? MonsterTier.Tier3_Epic : MonsterTier.Tier2_Rare);
                 MonsterCombatRank rank = isApex
                     ? MonsterCombatRank.UniqueBoss
                     : (isElite ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
 
+                MonsterTier mTier;
+                string planetDisplayName;
+                PlanetBiome biome;
+                ElementType strongEl;
+                ElementType weakEl;
                 var drops = new List<MonsterDropEntry>();
-                if (isFerrum)
+
+                switch (def.MapId)
                 {
-                    drops.Add(D("drop_magma", isApex ? 0.95f : (isElite ? 0.78f : 0.62f), 1, isApex ? 3 : 2, 2));
-                    drops.Add(D("ore_meteor", isApex ? 0.85f : (isElite ? 0.60f : 0.42f), 1, isApex ? 2 : 1, 3));
-                    drops.Add(D("pot_fury_t2", isApex ? 0.55f : (isElite ? 0.36f : 0.24f), 1, 1, 3));
-                    if (isElite || isApex)
-                    {
-                        drops.Add(D("eq_t3_hv_fortaleza", isApex ? 0.28f : 0.14f, 1, 1, 3));
-                        drops.Add(D("ring_str_t3", isApex ? 0.26f : 0.12f, 1, 1, 3));
-                    }
-                }
-                else
-                {
-                    drops.Add(D("ore_crystal", isApex ? 0.95f : (isElite ? 0.80f : 0.65f), 1, isApex ? 3 : 2, 2));
-                    drops.Add(D("drop_void", isApex ? 0.85f : (isElite ? 0.62f : 0.44f), 1, isApex ? 2 : 1, 3));
-                    drops.Add(D("pot_arcane_t2", isApex ? 0.55f : (isElite ? 0.36f : 0.24f), 1, 1, 3));
-                    if (isElite || isApex)
-                    {
-                        drops.Add(D("eq_t3_lt_nebulosa", isApex ? 0.28f : 0.14f, 1, 1, 3));
-                        drops.Add(D("ring_prot_t3", isApex ? 0.26f : 0.12f, 1, 1, 3));
-                    }
+                    case PlanetaryMonsterMapId.FerrumIX:
+                        planetDisplayName = "Ferrum-IX";
+                        biome = PlanetBiome.Volcanic;
+                        strongEl = ElementType.Fire;
+                        weakEl = ElementType.Water;
+                        mTier = isApex ? MonsterTier.Tier4_Legendary : (isElite ? MonsterTier.Tier3_Epic : MonsterTier.Tier2_Rare);
+                        drops.Add(D("drop_magma", isApex ? 0.95f : (isElite ? 0.78f : 0.62f), 1, isApex ? 3 : 2, 2));
+                        drops.Add(D("ore_meteor", isApex ? 0.85f : (isElite ? 0.60f : 0.42f), 1, isApex ? 2 : 1, 3));
+                        drops.Add(D("pot_fury_t2", isApex ? 0.55f : (isElite ? 0.36f : 0.24f), 1, 1, 3));
+                        if (isElite || isApex)
+                        {
+                            drops.Add(D("eq_t3_hv_fortaleza", isApex ? 0.28f : 0.14f, 1, 1, 3));
+                            drops.Add(D("ring_str_t3", isApex ? 0.26f : 0.12f, 1, 1, 3));
+                        }
+                        break;
+
+                    case PlanetaryMonsterMapId.NoZero:
+                        planetDisplayName = "Aetherion / Nó-Zero";
+                        biome = PlanetBiome.Crystalline;
+                        strongEl = ElementType.Cosmic;
+                        weakEl = ElementType.Lightning;
+                        mTier = isApex ? MonsterTier.Tier4_Legendary : (isElite ? MonsterTier.Tier3_Epic : MonsterTier.Tier2_Rare);
+                        drops.Add(D("ore_crystal", isApex ? 0.95f : (isElite ? 0.80f : 0.65f), 1, isApex ? 3 : 2, 2));
+                        drops.Add(D("drop_void", isApex ? 0.85f : (isElite ? 0.62f : 0.44f), 1, isApex ? 2 : 1, 3));
+                        drops.Add(D("pot_arcane_t2", isApex ? 0.55f : (isElite ? 0.36f : 0.24f), 1, 1, 3));
+                        if (isElite || isApex)
+                        {
+                            drops.Add(D("eq_t3_lt_nebulosa", isApex ? 0.28f : 0.14f, 1, 1, 3));
+                            drops.Add(D("ring_prot_t3", isApex ? 0.26f : 0.12f, 1, 1, 3));
+                        }
+                        break;
+
+                    case PlanetaryMonsterMapId.MiragemDeVidro:
+                        planetDisplayName = "Miragem de Vidro";
+                        biome = PlanetBiome.Arid;
+                        strongEl = ElementType.Light;
+                        weakEl = ElementType.Dark;
+                        mTier = isApex ? MonsterTier.Tier5_UltraLegendary : (isElite ? MonsterTier.Tier4_Legendary : MonsterTier.Tier3_Epic);
+                        drops.Add(D("drop_void", isApex ? 0.95f : (isElite ? 0.80f : 0.64f), 1, isApex ? 3 : 2, 3));
+                        drops.Add(D("ore_meteor", isApex ? 0.85f : (isElite ? 0.64f : 0.45f), 1, isApex ? 2 : 1, 3));
+                        drops.Add(D("pot_crit_t1", isApex ? 0.58f : (isElite ? 0.40f : 0.26f), 1, 1, 3));
+                        if (isElite || isApex)
+                        {
+                            drops.Add(D("eq_t4_md_equilibrio", isApex ? 0.28f : 0.14f, 1, 1, 4));
+                            drops.Add(D("ring_int_t4", isApex ? 0.26f : 0.12f, 1, 1, 4));
+                        }
+                        break;
+
+                    case PlanetaryMonsterMapId.SelvaVyr:
+                        planetDisplayName = "Selva de Vyr";
+                        biome = PlanetBiome.Temperate;
+                        strongEl = ElementType.Earth;
+                        weakEl = ElementType.Fire;
+                        mTier = isApex ? MonsterTier.Tier5_UltraLegendary : (isElite ? MonsterTier.Tier4_Legendary : MonsterTier.Tier4_Legendary);
+                        drops.Add(D("drop_slime", isApex ? 0.95f : (isElite ? 0.82f : 0.66f), 1, isApex ? 3 : 2, 2));
+                        drops.Add(D("ore_crystal", isApex ? 0.88f : (isElite ? 0.66f : 0.48f), 1, isApex ? 2 : 1, 3));
+                        drops.Add(D("pot_panacea", isApex ? 0.58f : (isElite ? 0.40f : 0.26f), 1, isApex ? 2 : 1, 3));
+                        if (isElite || isApex)
+                        {
+                            drops.Add(D("eq_t4_hv_santuario", isApex ? 0.28f : 0.14f, 1, 1, 4));
+                            drops.Add(D("ring_dex_t4", isApex ? 0.26f : 0.12f, 1, 1, 4));
+                        }
+                        break;
+
+                    case PlanetaryMonsterMapId.FendaDestrocos:
+                        planetDisplayName = "Fenda dos Destroços";
+                        biome = PlanetBiome.Crystalline;
+                        strongEl = ElementType.Cosmic;
+                        weakEl = ElementType.Lightning;
+                        mTier = isApex ? MonsterTier.Tier6_UniqueCosmic : (isElite ? MonsterTier.Tier5_UltraLegendary : MonsterTier.Tier4_Legendary);
+                        drops.Add(D("item_warp_fuel", isApex ? 0.95f : (isElite ? 0.78f : 0.62f), 1, isApex ? 3 : 2, 3));
+                        drops.Add(D("drop_void", isApex ? 0.90f : (isElite ? 0.70f : 0.52f), 1, isApex ? 3 : 2, 4));
+                        drops.Add(D("ore_meteor", isApex ? 0.88f : (isElite ? 0.66f : 0.46f), 1, isApex ? 2 : 1, 4));
+                        if (isElite || isApex)
+                        {
+                            drops.Add(D("eq_t5_hv_monolito", isApex ? 0.26f : 0.14f, 1, 1, 5));
+                            drops.Add(D("ring_str_t5", isApex ? 0.24f : 0.12f, 1, 1, 5));
+                        }
+                        break;
+
+                    case PlanetaryMonsterMapId.EclipsePerpetuo:
+                        planetDisplayName = "Santuário do Eclipse";
+                        biome = PlanetBiome.Arid;
+                        strongEl = ElementType.Dark;
+                        weakEl = ElementType.Light;
+                        mTier = isApex ? MonsterTier.Tier6_UniqueCosmic : (isElite ? MonsterTier.Tier5_UltraLegendary : MonsterTier.Tier5_UltraLegendary);
+                        drops.Add(D("drop_void", isApex ? 0.95f : (isElite ? 0.84f : 0.68f), 1, isApex ? 3 : 2, 4));
+                        drops.Add(D("pot_reflect_veil", isApex ? 0.62f : (isElite ? 0.42f : 0.28f), 1, isApex ? 2 : 1, 5));
+                        drops.Add(D("eq_t5_md_infinito", isApex ? 0.26f : (isElite ? 0.16f : 0.08f), 1, 1, 5));
+                        if (isElite || isApex)
+                        {
+                            drops.Add(D("ring_int_t5", isApex ? 0.24f : 0.14f, 1, 1, 5));
+                            drops.Add(D("eq_t6_lt_luz_zero", isApex ? 0.18f : 0.08f, 1, 1, 6));
+                        }
+                        break;
+
+                    case PlanetaryMonsterMapId.MarDeNevoa:
+                    default:
+                        planetDisplayName = "Mar de Névoa";
+                        biome = PlanetBiome.Oceanic;
+                        strongEl = ElementType.Lightning;
+                        weakEl = ElementType.Earth;
+                        mTier = isApex ? MonsterTier.Tier6_UniqueCosmic : (isElite ? MonsterTier.Tier5_UltraLegendary : MonsterTier.Tier5_UltraLegendary);
+                        drops.Add(D("ore_crystal", isApex ? 0.98f : (isElite ? 0.86f : 0.70f), 1, isApex ? 4 : 2, 4));
+                        drops.Add(D("drop_void", isApex ? 0.94f : (isElite ? 0.78f : 0.60f), 1, isApex ? 3 : 2, 4));
+                        drops.Add(D("pot_mana_rare", isApex ? 0.62f : (isElite ? 0.44f : 0.28f), 1, isApex ? 2 : 1, 5));
+                        if (isElite || isApex)
+                        {
+                            drops.Add(D("eq_t5_md_infinito", isApex ? 0.26f : 0.15f, 1, 1, 5));
+                            drops.Add(D("ring_prot_t6", isApex ? 0.20f : 0.10f, 1, 1, 6));
+                        }
+                        break;
                 }
 
                 result.Add(new BestiaryMonsterEntry
@@ -339,8 +435,8 @@ namespace PlanetDiscover.Core.Monsters
                     SpeciesId = def.SpeciesId,
                     Name = def.NamePt,
                     PlanetId = def.PlanetId,
-                    PlanetDisplayName = isFerrum ? "Ferrum-IX" : "Aetherion / Nó-Zero",
-                    Biome = isFerrum ? PlanetBiome.Volcanic : PlanetBiome.Crystalline,
+                    PlanetDisplayName = planetDisplayName,
+                    Biome = biome,
                     MinLevel = def.MinLevel,
                     MaxLevel = def.MaxLevel,
                     Tier = mTier,
@@ -350,8 +446,8 @@ namespace PlanetDiscover.Core.Monsters
                     Behavior = def.PreferredCombatRangeMeters > 5.5f
                         ? MonsterBehaviorType.Artillery
                         : MonsterBehaviorType.Aggressive,
-                    StrongElement = isFerrum ? ElementType.Fire : ElementType.Cosmic,
-                    WeakElement = isFerrum ? ElementType.Water : ElementType.Lightning,
+                    StrongElement = strongEl,
+                    WeakElement = weakEl,
                     HabitatNote = def.HabitatNotePt,
                     PortraitResourcePath = def.PortraitResourcePath,
                     Concept3DResourcePath = def.PortraitResourcePath,

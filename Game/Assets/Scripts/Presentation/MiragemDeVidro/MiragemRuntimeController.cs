@@ -161,6 +161,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             // 3. Spawna os monstros progressivos (Lv. 54 -> 68), Mini-Boss Esfinge e Chefe Final Parasita Psíquico
             SpawnAllMiragemEnemies();
+            InitializePlanetaryMonsters();
 
             // 4. Sincroniza estado visual salvo (peças do xadrez, selo do ponto cego, baús, checkpoints, cristal e Lucien)
             ApplySavedWorldVisualState();
@@ -218,6 +219,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
         private void OnDestroy()
         {
             _smartOccluderFader.RestoreAll();
+            DisposePlanetaryMonsters();
             _combatService?.Dispose();
             CleanupUnifiedMiragemHudSubscriptions();
             _narrativeModalOpen = false;
@@ -241,10 +243,12 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 TickHeroLocomotionAndGroundClick(dt);
                 TickLucienCompanionFollowAndStrike(dt);
                 TickCombatAndEnemies(dt);
+                TickPlanetaryMonsters(dt, uiBlocked: false);
                 TickInteractionProximityAndPrompt(dt);
             }
             else
             {
+                TickPlanetaryMonsters(dt, uiBlocked: true);
                 _worldPrompt.Hide(dt);
                 var kb = Keyboard.current;
                 if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
@@ -619,6 +623,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
                 _miragemBodyScratch.Add(new PlanetDiscover.Core.Navigation.SolidBodyCircle(ep.x, ep.z, r, false, 0f));
             }
+            CollectPlanetarySolidBodies(from, 144f, _miragemBodyScratch);
             if (_miragemBodyScratch.Count == 0) return desired;
             return WorldCharacterBodyConflictResolver.SlideStepAroundBodies(from, desired, moverRadius, _miragemBodyScratch, out _);
         }
@@ -646,6 +651,7 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
                 float r = e.Spec.IsFinalBoss ? 1.45f : (e.Spec.IsMiniBoss ? 0.95f : 0.48f);
                 _miragemHandleScratch.Add(new WorldBodyHandle(e.Root, r, false, 0f));
             }
+            CollectPlanetarySolidHandles(hp, 64f, _miragemHandleScratch);
             if (_miragemHandleScratch.Count < 2) return;
             WorldCharacterBodyConflictResolver.ResolveWorldOverlaps(
                 _miragemHandleScratch,
@@ -697,17 +703,20 @@ namespace PlanetDiscover.Presentation.MiragemDeVidro
 
             // Lucien Vey desfere cortes psíquicos precisos contra o alvo ativo do jogador em combate!
             _lucienStrikeCooldown -= dt;
-            if (_lucienStrikeCooldown <= 0f && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            if (_lucienStrikeCooldown <= 0f)
             {
-                float dist = Vector3.Distance(lPos, _selectedEnemy.Root.position);
-                if (dist <= 22f)
+                int lucienDmg = Mathf.Max(85, (_heroUnit != null ? _heroUnit.EffectiveAtk : 220) * 55 / 100);
+                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && Vector3.Distance(lPos, _selectedEnemy.Root.position) <= 22f)
                 {
                     _lucienStrikeCooldown = 2.3f;
                     Vector3 aim = _selectedEnemy.Root.position - lPos;
                     aim.y = 0f;
                     if (aim.sqrMagnitude > 0.01f) _lucienFollowActor.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
-                    int lucienDmg = Mathf.Max(85, (_heroUnit != null ? _heroUnit.EffectiveAtk : 220) * 55 / 100);
                     DealDamageToEnemy(_selectedEnemy, lucienDmg, isCrit: false, "LUCIEN · LÂMINA NEURAL");
+                }
+                else if (TryFireCompanionAtPlanetaryTarget(_lucienFollowActor, 22f, lucienDmg, "LUCIEN · LÂMINA NEURAL"))
+                {
+                    _lucienStrikeCooldown = 2.3f;
                 }
             }
         }

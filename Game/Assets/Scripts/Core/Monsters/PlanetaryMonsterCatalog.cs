@@ -7,7 +7,12 @@ namespace PlanetDiscover.Core.Monsters
     public enum PlanetaryMonsterMapId
     {
         FerrumIX = 0,
-        NoZero = 1
+        NoZero = 1,
+        MiragemDeVidro = 2,
+        SelvaVyr = 3,
+        FendaDestrocos = 4,
+        EclipsePerpetuo = 5,
+        MarDeNevoa = 6
     }
 
     public enum PlanetaryMonsterThreatTier
@@ -89,7 +94,32 @@ namespace PlanetDiscover.Core.Monsters
         PrismBackQuake = 36,
         PlasmaCrownNova = 37,
         MultiOcularPsiWave = 38,
-        TriHeadForgeHydra = 39
+        TriHeadForgeHydra = 39,
+        SilicaMirrorTripod = 40,
+        OracleChaliceScale = 41,
+        OcularLithPawn = 42,
+        WhisperGlassBellows = 43,
+        SporeTowerBladder = 44,
+        WalkingHiveBasket = 45,
+        InvertedRootBell = 46,
+        PurifierArchGland = 47,
+        RootLeechDredger = 48,
+        BicephalicCorollaAltar = 49,
+        VacuumBoneKeel = 50,
+        AbyssalCoilSuction = 51,
+        WalkingCathedralRib = 52,
+        VacuumBarometerPod = 53,
+        TricephalicRiftMaw = 54,
+        ObsidianAnchorNode = 55,
+        SixLobeStarPillar = 56,
+        LivingAuroraCenser = 57,
+        IncandescentBrainPillar = 58,
+        SolarCarnivoreSeed = 59,
+        FrostFossilStalagmite = 60,
+        IonicSaltLungBuoy = 61,
+        BoneStormSail = 62,
+        LivingTurbineSiphon = 63,
+        ElectroTideKeel = 64
     }
 
     [Serializable]
@@ -169,8 +199,9 @@ namespace PlanetDiscover.Core.Monsters
     }
 
     /// <summary>
-    /// Catálogo oficial dos 35 Monstros Planetários AAA articulados (Mapas 3 e 4: Ferrum-IX e Nó-Zero)
-    /// e suas 105 habilidades únicas. Core puro (zero UnityEngine, zero emojis Unicode).
+    /// Catálogo oficial dos 60 Monstros Planetários AAA articulados (Mapas 3–9: Ferrum-IX, Nó-Zero,
+    /// Miragem de Vidro, Selva de Vyr, Fenda dos Destroços, Eclipse Perpétuo e Mar de Névoa)
+    /// e suas 180 habilidades únicas. Core puro (zero UnityEngine, zero emojis Unicode).
     /// </summary>
     public static class PlanetaryMonsterCatalog
     {
@@ -192,15 +223,21 @@ namespace PlanetDiscover.Core.Monsters
         public const string SigilMist = VfxRoot + "/vfx_pm_sigil_mist";
         public const string SigilBiomech = VfxRoot + "/vfx_pm_sigil_biomech";
         public const string SigilPsychic = VfxRoot + "/vfx_pm_sigil_psychic";
+        public const string SigilMirage = VfxRoot + "/vfx_pm_sigil_mirage";
+        public const string SigilJungle = VfxRoot + "/vfx_pm_sigil_jungle";
+        public const string SigilRift = VfxRoot + "/vfx_pm_sigil_rift";
+        public const string SigilEclipse = VfxRoot + "/vfx_pm_sigil_eclipse";
+        public const string SigilStorm = VfxRoot + "/vfx_pm_sigil_storm";
 
         public const int NormalSpawnCount = 2;
         public const int EliteSpawnCount = 2;
         public const int ApexSpawnCount = 1;
 
-        private static readonly List<PlanetaryMonsterSpeciesDef> _species = new List<PlanetaryMonsterSpeciesDef>(35);
-        private static readonly List<PlanetaryMonsterSkillDef> _skills = new List<PlanetaryMonsterSkillDef>(105);
-        private static readonly List<PlanetaryMonsterSpeciesDef> _ferrumSpecies = new List<PlanetaryMonsterSpeciesDef>(18);
-        private static readonly List<PlanetaryMonsterSpeciesDef> _noZeroSpecies = new List<PlanetaryMonsterSpeciesDef>(17);
+        private static readonly List<PlanetaryMonsterSpeciesDef> _species = new List<PlanetaryMonsterSpeciesDef>(60);
+        private static readonly List<PlanetaryMonsterSkillDef> _skills = new List<PlanetaryMonsterSkillDef>(180);
+        private static readonly Dictionary<PlanetaryMonsterMapId, List<PlanetaryMonsterSpeciesDef>> _speciesByMap =
+            new Dictionary<PlanetaryMonsterMapId, List<PlanetaryMonsterSpeciesDef>>(7);
+        private static readonly PlanetaryMonsterSpeciesDef[] _emptySpecies = Array.Empty<PlanetaryMonsterSpeciesDef>();
         private static readonly Dictionary<string, PlanetaryMonsterSpeciesDef> _speciesById =
             new Dictionary<string, PlanetaryMonsterSpeciesDef>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, PlanetaryMonsterSkillDef> _skillsById =
@@ -228,7 +265,7 @@ namespace PlanetDiscover.Core.Monsters
         public static IReadOnlyList<PlanetaryMonsterSpeciesDef> GetSpeciesForMap(PlanetaryMonsterMapId mapId)
         {
             EnsureInitialized();
-            return mapId == PlanetaryMonsterMapId.FerrumIX ? _ferrumSpecies : _noZeroSpecies;
+            return _speciesByMap.TryGetValue(mapId, out var list) ? list : (IReadOnlyList<PlanetaryMonsterSpeciesDef>)_emptySpecies;
         }
 
         public static PlanetaryMonsterSpeciesDef GetSpecies(string id)
@@ -319,13 +356,24 @@ namespace PlanetDiscover.Core.Monsters
             _initialized = true;
             _species.Clear();
             _skills.Clear();
-            _ferrumSpecies.Clear();
-            _noZeroSpecies.Clear();
+            _speciesByMap.Clear();
+            _speciesByMap[PlanetaryMonsterMapId.FerrumIX] = new List<PlanetaryMonsterSpeciesDef>(18);
+            _speciesByMap[PlanetaryMonsterMapId.NoZero] = new List<PlanetaryMonsterSpeciesDef>(17);
+            _speciesByMap[PlanetaryMonsterMapId.MiragemDeVidro] = new List<PlanetaryMonsterSpeciesDef>(4);
+            _speciesByMap[PlanetaryMonsterMapId.SelvaVyr] = new List<PlanetaryMonsterSpeciesDef>(6);
+            _speciesByMap[PlanetaryMonsterMapId.FendaDestrocos] = new List<PlanetaryMonsterSpeciesDef>(7);
+            _speciesByMap[PlanetaryMonsterMapId.EclipsePerpetuo] = new List<PlanetaryMonsterSpeciesDef>(4);
+            _speciesByMap[PlanetaryMonsterMapId.MarDeNevoa] = new List<PlanetaryMonsterSpeciesDef>(4);
             _speciesById.Clear();
             _skillsById.Clear();
 
             RegisterFerrumIXSpecies();
             RegisterNoZeroSpecies();
+            RegisterMiragemDeVidroSpecies();
+            RegisterSelvaVyrSpecies();
+            RegisterFendaDestrocosSpecies();
+            RegisterEclipsePerpetuoSpecies();
+            RegisterMarDeNevoaSpecies();
         }
 
         private static void RegisterFerrumIXSpecies()
@@ -1705,6 +1753,1011 @@ namespace PlanetDiscover.Core.Monsters
             );
         }
 
+        private static void RegisterMiragemDeVidroSpecies()
+        {
+            const PlanetaryMonsterMapId map = PlanetaryMonsterMapId.MiragemDeVidro;
+            const string planet = "planet_duna";
+
+            // 1. pm_tripode_espelho_silica (Normal, 46-50, Grounded, 2.75m, Mirage, SilicaMirrorTripod)
+            RegisterSpecies(
+                id: "pm_tripode_espelho_silica", mapId: map, planetId: planet,
+                namePt: "Trípode-Espelho de Sílica", nameEn: "Silica Mirror Tripod",
+                titlePt: "LENTE DO DESERTO", titleEn: "DESERT LENS",
+                habPt: "Percorre as Dunas de Vidro Liquefeito refletindo rajadas solares com seu olho central.",
+                habEn: "Strides across Liquefied Glass Dunes reflecting solar bursts through its central mirror eye.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 46, maxLv: 50, scale: 2.75f, hitR: 1.50f, sepR: 3.9f,
+                aggroR: 22f, prefR: 10.6f,
+                hp: 3100f, ward: 960f, atk: 102f, sp: 136f, def: 50f, speed: 5.0f, turnRate: 4.5f,
+                xp: 760, jp: 290, sov: 560,
+                priHex: "#F4C97A", secHex: "#5EF0E8", sigil: SigilMirage, orbital: false,
+                BuildSkill("pm_tripode_espelho_silica", 0, "Reflexo de Sílica", "Silica Glare",
+                    "Concentra luz solar no espelho central disparando feixes refratados que cegam.",
+                    "Focuses sunlight inside its mirror eye to fire blinding refracted beams.",
+                    "Desloque-se para os flancos antes que o disco dourado trave o ângulo.",
+                    "Strafe off the frontal axis before the gilded disc locks onto you.",
+                    PlanetaryMonsterSkillUxArchetype.SilicaMirrorTripod, PlanetaryMonsterSkillDelivery.MultiBeam,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Blind, 4.5f,
+                    1.15f, 8.5f, 16.0f, 1.48f, 0f, false, "#F4C97A", "#5EF0E8"),
+                BuildSkill("pm_tripode_espelho_silica", 1, "Cúpula de Vidro Temperado", "Tempered Glass Ward",
+                    "Alinha as três hastes espelhadas criando uma película refletora de dano.",
+                    "Aligns its three mirrored struts to project a reflective glass barrier.",
+                    "Segure habilidades pesadas até a refração ciano dissipar.",
+                    "Hold burst skills until the cyan refractive sheen fades.",
+                    PlanetaryMonsterSkillUxArchetype.SilicaMirrorTripod, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Reflect, 5.0f,
+                    1.00f, 13.5f, 16.5f, 0.0f, 0.36f, false, "#F4C97A", "#5EF0E8"),
+                BuildSkill("pm_tripode_espelho_silica", 2, "Convergência Solar da Duna", "Dune Solar Convergence",
+                    "Aquece o solo sob a lente detonando um anel de sílica derretida.",
+                    "Superheats the sand beneath its lens, erupting a molten silica ring.",
+                    "Afaste-se da marca dourada antes que a lente incline para baixo.",
+                    "Step clear of the gilded ground ring before the lens tilts down.",
+                    PlanetaryMonsterSkillUxArchetype.SilicaMirrorTripod, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Burn, 5.5f,
+                    1.70f, 16.5f, 11.5f, 2.55f, 0f, true, "#F4C97A", "#5EF0E8")
+            );
+
+            // 2. pm_balanca_calice_oraculo (Elite, 55-59, Hovering 0.45m, 3.25m, Mirage, OracleChaliceScale, orbital hook)
+            RegisterSpecies(
+                id: "pm_balanca_calice_oraculo", mapId: map, planetId: planet,
+                namePt: "Balança-Cálice do Oráculo", nameEn: "Oracle Chalice Scale",
+                titlePt: "PESO DO DESTINO", titleEn: "WEIGHT OF FATE",
+                habPt: "Levita sobre o Claustro Branco e o Tabuleiro Monumental pesando ecos mentais em dois cálices.",
+                habEn: "Hovers over the White Cloister and Oracle Chessboard weighing echoes in twin chalices.",
+                tier: PlanetaryMonsterThreatTier.Elite, loco: PlanetaryMonsterLocomotionMode.Hovering, hoverH: 0.45f,
+                minLv: 55, maxLv: 59, scale: 3.25f, hitR: 1.95f, sepR: 4.9f,
+                aggroR: 26f, prefR: 13.0f,
+                hp: 6400f, ward: 2250f, atk: 148f, sp: 210f, def: 68f, speed: 4.8f, turnRate: 3.8f,
+                xp: 1880, jp: 710, sov: 1420,
+                priHex: "#49E8E0", secHex: "#E8B95D", sigil: SigilMirage, orbital: true,
+                BuildSkill("pm_balanca_calice_oraculo", 0, "Orbes da Sentença Dupla", "Twin Fate Orbs",
+                    "Os dois cálices arremessam esferas gêmeas que confundem a percepção tática.",
+                    "Both chalices hurl twin glowing spheres that scramble tactical focus.",
+                    "Alterne a direção de corrida ao ouvir o tinido metálico dos pratos.",
+                    "Cut sharply sideways when the brass chalices chime in sequence.",
+                    PlanetaryMonsterSkillUxArchetype.OracleChaliceScale, PlanetaryMonsterSkillDelivery.ProjectileVolley,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Confuse, 4.5f,
+                    1.20f, 9.0f, 18.0f, 1.68f, 0f, false, "#49E8E0", "#E8B95D"),
+                BuildSkill("pm_balanca_calice_oraculo", 1, "Balanço do Silêncio", "Scale of Silence",
+                    "Inclina o cálice turquesa projetando uma poça psíquica que cala feitiços.",
+                    "Tilts the turquoise basin to spill a psychic pool that silences casters.",
+                    "Reposicione o combate para fora da zona turquesa imediatamente.",
+                    "Kite the scale cleanly out of the glowing turquoise pool.",
+                    PlanetaryMonsterSkillUxArchetype.OracleChaliceScale, PlanetaryMonsterSkillDelivery.HazardZone,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Silence, 4.8f,
+                    1.25f, 12.5f, 17.0f, 1.56f, 0f, false, "#49E8E0", "#E8B95D"),
+                BuildSkill("pm_balanca_calice_oraculo", 2, "Juízo do Pêndulo Vítreo", "Glass Pendulum Judgment",
+                    "Sincroniza os dois orbes num vórtice causal que arrasta alvos para estase.",
+                    "Locks both orbs into a causal vortex drawing targets into stasis.",
+                    "Corra para além da borda externa do sigilo antes do equilíbrio final.",
+                    "Sprint outside the sigil rim before the twin scales snap level.",
+                    PlanetaryMonsterSkillUxArchetype.OracleChaliceScale, PlanetaryMonsterSkillDelivery.VortexPull,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Stop, 2.6f,
+                    2.00f, 19.0f, 16.0f, 3.05f, 0f, true, "#49E8E0", "#E8B95D")
+            );
+
+            // 3. pm_peao_litoide_orbita_ocular (Normal, 50-54, Grounded, 2.65m, Mirage, OcularLithPawn)
+            RegisterSpecies(
+                id: "pm_peao_litoide_orbita_ocular", mapId: map, planetId: planet,
+                namePt: "Peão Litoide de Órbita Ocular", nameEn: "Ocular-Orbit Lith Pawn",
+                titlePt: "PEÇA VIGILANTE", titleEn: "WATCHFUL PIECE",
+                habPt: "Vigia os quadrantes externos do Tabuleiro do Oráculo cercado por cinco olhos orbitais.",
+                habEn: "Patrols outer tiles of the Oracle Chessboard ringed by five orbiting stone eyes.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 50, maxLv: 54, scale: 2.65f, hitR: 1.48f, sepR: 3.9f,
+                aggroR: 21f, prefR: 4.8f,
+                hp: 3480f, ward: 1120f, atk: 110f, sp: 148f, def: 54f, speed: 5.2f, turnRate: 4.6f,
+                xp: 860, jp: 325, sov: 630,
+                priHex: "#C9D8E8", secHex: "#9F7AEA", sigil: SigilMirage, orbital: false,
+                BuildSkill("pm_peao_litoide_orbita_ocular", 0, "Avanço de Casa Branca", "White-Square Advance",
+                    "Dispara em linha reta como uma peça de xadrez abalando o equilíbrio.",
+                    "Lunges down a rigid chess lane jarring anyone caught ahead.",
+                    "Saia da coluna frontal assim que os olhos alinharem na vertical.",
+                    "Sidestep off the forward file once all five eyes align vertically.",
+                    PlanetaryMonsterSkillUxArchetype.OcularLithPawn, PlanetaryMonsterSkillDelivery.LungeRush,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Disable, 3.0f,
+                    1.00f, 8.5f, 13.0f, 1.52f, 0f, false, "#C9D8E8", "#9F7AEA"),
+                BuildSkill("pm_peao_litoide_orbita_ocular", 1, "Sentinela dos Cinco Olhos", "Five-Eye Orbit Guard",
+                    "Acelera o anel ocular em torno do torso erguendo égide rúnica sólida.",
+                    "Spins its five orbiting eyes to weave a sturdy runic shell ward.",
+                    "Aplique golpes contínuos para romper a camada de pedra luminosa.",
+                    "Maintain steady pressure to crack the shimmering runic shell.",
+                    PlanetaryMonsterSkillUxArchetype.OcularLithPawn, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Shell, 5.2f,
+                    1.00f, 13.0f, 14.5f, 0.0f, 0.36f, false, "#C9D8E8", "#9F7AEA"),
+                BuildSkill("pm_peao_litoide_orbita_ocular", 2, "Xeque da Órbita Ocular", "Ocular Orbit Check",
+                    "Os cinco olhos disparam feixes violeta convergentes marcando Presságio.",
+                    "All five eyes unleash converging violet beams marking Omen.",
+                    "Acompanhe o sentido horário entre os intervalos do anel.",
+                    "Rotate clockwise inside the narrow gap between eye beams.",
+                    PlanetaryMonsterSkillUxArchetype.OcularLithPawn, PlanetaryMonsterSkillDelivery.MultiBeam,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Pressagio, 5.5f,
+                    1.65f, 16.0f, 14.5f, 2.55f, 0f, true, "#C9D8E8", "#9F7AEA")
+            );
+
+            // 4. pm_fole_duna_vidro_sussurrante (Apex, 60-64, Grounded, 4.10m, Mirage, WhisperGlassBellows)
+            RegisterSpecies(
+                id: "pm_fole_duna_vidro_sussurrante", mapId: map, planetId: planet,
+                namePt: "Fole-Duna de Vidro Sussurrante", nameEn: "Whispering Glass-Dune Bellows",
+                titlePt: "ÓRGÃO DAS MIRAGENS", titleEn: "MIRAGE ORGAN",
+                habPt: "Colosso tubular das Agulhas de Quartzo que inspira tempestades de areia vitrificada.",
+                habEn: "Tubular colossus roaming the Quartz Needles breathing vitrified sandstorms.",
+                tier: PlanetaryMonsterThreatTier.Apex, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 60, maxLv: 64, scale: 4.10f, hitR: 2.50f, sepR: 6.0f,
+                aggroR: 30f, prefR: 12.2f,
+                hp: 13200f, ward: 4400f, atk: 204f, sp: 285f, def: 88f, speed: 4.4f, turnRate: 2.9f,
+                xp: 4200, jp: 1520, sov: 3450,
+                priHex: "#F2B86B", secHex: "#4CF2F2", sigil: SigilMirage, orbital: false,
+                BuildSkill("pm_fole_duna_vidro_sussurrante", 0, "Sopro das Três Flautas", "Three-Pipe Sand Breath",
+                    "Comprime o fole dorsal lançando um cone abrasivo de cacos de quartzo.",
+                    "Compresses its bellows rings to vent a scouring quartz-sand cone.",
+                    "Corra para o flanco oposto quando os tubos dorsais apitarem.",
+                    "Circle to the rear flank when the dorsal pipes hiss loudly.",
+                    PlanetaryMonsterSkillUxArchetype.WhisperGlassBellows, PlanetaryMonsterSkillDelivery.ConeBreath,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Blind, 5.5f,
+                    1.35f, 10.0f, 16.5f, 1.92f, 0f, false, "#F2B86B", "#4CF2F2"),
+                BuildSkill("pm_fole_duna_vidro_sussurrante", 1, "Câmara de Pressão Cristalina", "Crystal Pressure Aegis",
+                    "Infla os quatro anéis do fole com pressão áurea erguendo escudo maciço.",
+                    "Inflates all four bellows rings to harden a pressurized golden ward.",
+                    "Economize ataques de explosão até o vapor escapar pelas válvulas.",
+                    "Save burst damage until the gold mist vents out of the pipes.",
+                    PlanetaryMonsterSkillUxArchetype.WhisperGlassBellows, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Protect, 6.0f,
+                    1.20f, 16.5f, 18.0f, 0.0f, 0.42f, false, "#F2B86B", "#4CF2F2"),
+                BuildSkill("pm_fole_duna_vidro_sussurrante", 2, "Réquiem do Vidro Sussurrante", "Whispering Glass Requiem",
+                    "Puxa o ar em vórtice ensurdecedor e explode ondas de cristal petrificantes.",
+                    "Draws air into a roaring vortex before blasting petrifying glass rings.",
+                    "Dispare para fora da borda externa antes do terceiro acorde.",
+                    "Sprint cleanly past the outer ring before the third pipe chord.",
+                    PlanetaryMonsterSkillUxArchetype.WhisperGlassBellows, PlanetaryMonsterSkillDelivery.VortexPull,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Petrify, 2.8f,
+                    2.20f, 22.0f, 17.5f, 3.35f, 0f, true, "#F2B86B", "#4CF2F2")
+            );
+        }
+
+        private static void RegisterSelvaVyrSpecies()
+        {
+            const PlanetaryMonsterMapId map = PlanetaryMonsterMapId.SelvaVyr;
+            const string planet = "planet_vyr";
+
+            // 5. pm_bexiga_torre_esporos (Normal, 65-68, Grounded, 2.85m, Jungle, SporeTowerBladder)
+            RegisterSpecies(
+                id: "pm_bexiga_torre_esporos", mapId: map, planetId: planet,
+                namePt: "Bexiga-Torre de Esporos", nameEn: "Spore-Tower Bladder",
+                titlePt: "CHAMINÉ TÓXICA", titleEn: "TOXIC CHIMNEY",
+                habPt: "Avança pelo Manguezal Ácido bombeando esporos esmeralda por três bolsas laterais.",
+                habEn: "Trudges across the Acid Mangrove pumping emerald spores from three swollen bladders.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 65, maxLv: 68, scale: 2.85f, hitR: 1.55f, sepR: 4.0f,
+                aggroR: 22f, prefR: 10.5f,
+                hp: 4650f, ward: 1450f, atk: 138f, sp: 186f, def: 68f, speed: 4.3f, turnRate: 3.9f,
+                xp: 1180, jp: 445, sov: 880,
+                priHex: "#39E58C", secHex: "#A8F04A", sigil: SigilJungle, orbital: false,
+                BuildSkill("pm_bexiga_torre_esporos", 0, "Jorro de Esporos Esmeralda", "Emerald Spore Jet",
+                    "Dispara glóbulos ácidos das bolsas laterais que envenenam ao estourar.",
+                    "Lobs acidic globules from its side bladders that burst into poison.",
+                    "Afaste-se da trajetória alta quando as bolsas inflarem.",
+                    "Strafe aside as the three green bladders swell outward.",
+                    PlanetaryMonsterSkillUxArchetype.SporeTowerBladder, PlanetaryMonsterSkillDelivery.ProjectileVolley,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Poison, 5.5f,
+                    1.15f, 8.5f, 15.5f, 1.48f, 0f, false, "#39E58C", "#A8F04A"),
+                BuildSkill("pm_bexiga_torre_esporos", 1, "Poça de Fermentação Ácida", "Acid Fermentation Pool",
+                    "Despeja néctar borbulhante no piso criando uma área corrosiva contínua.",
+                    "Pours bubbling sap onto the ground leaving a persistent toxic pool.",
+                    "Mova a luta para terreno seco longe da mancha verde-limão.",
+                    "Pull the fight onto clean ground away from the lime-green pool.",
+                    PlanetaryMonsterSkillUxArchetype.SporeTowerBladder, PlanetaryMonsterSkillDelivery.HazardZone,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Slow, 4.5f,
+                    1.20f, 12.0f, 15.0f, 1.42f, 0f, false, "#39E58C", "#A8F04A"),
+                BuildSkill("pm_bexiga_torre_esporos", 2, "Ruptura da Coroa de Esporos", "Spore Crown Rupture",
+                    "Explode toda a pressão da torre central numa onda radial venenosa.",
+                    "Vents the entire tower core into an expanding toxic shockwave.",
+                    "Recue além de 11m quando a coroa superior abrir totalmente.",
+                    "Clear past 11m as the upper crown flaps flare open.",
+                    PlanetaryMonsterSkillUxArchetype.SporeTowerBladder, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Poison, 6.5f,
+                    1.75f, 16.5f, 12.0f, 2.65f, 0f, true, "#39E58C", "#A8F04A")
+            );
+
+            // 6. pm_favo_cesto_ambulante (Normal, 66-69, Grounded, 2.75m, Jungle, WalkingHiveBasket)
+            RegisterSpecies(
+                id: "pm_favo_cesto_ambulante", mapId: map, planetId: planet,
+                namePt: "Favo-Cesto Ambulante", nameEn: "Walking Hive Basket",
+                titlePt: "COLMEIA DE RAÍZES", titleEn: "ROOT HIVE",
+                habPt: "Caminha sobre quatro raízes rígidas entre os cogumelos gigantes carregando um favo vivo.",
+                habEn: "Marches on four root legs among giant mushrooms carrying a living amber hive.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 66, maxLv: 69, scale: 2.75f, hitR: 1.52f, sepR: 4.0f,
+                aggroR: 21f, prefR: 5.2f,
+                hp: 4820f, ward: 1520f, atk: 142f, sp: 192f, def: 70f, speed: 4.7f, turnRate: 4.2f,
+                xp: 1240, jp: 468, sov: 920,
+                priHex: "#E8B948", secHex: "#4BD88A", sigil: SigilJungle, orbital: false,
+                BuildSkill("pm_favo_cesto_ambulante", 0, "Enxame de Aguilhões Âmbar", "Amber Stinger Swarm",
+                    "Libera uma nuvem de dardos zumbindo que ferem e desaceleram a equipe.",
+                    "Releases a buzzing dart cloud that pierces and slows movement.",
+                    "Use movimento lateral firme ao ouvir o zumbido subir do cesto.",
+                    "Keep strafing cleanly when the basket hum climbs sharply.",
+                    PlanetaryMonsterSkillUxArchetype.WalkingHiveBasket, PlanetaryMonsterSkillDelivery.ProjectileVolley,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Slow, 4.5f,
+                    1.10f, 8.5f, 15.0f, 1.46f, 0f, false, "#E8B948", "#4BD88A"),
+                BuildSkill("pm_favo_cesto_ambulante", 1, "Cera Resiliente da Copa", "Canopy Wax Bastion",
+                    "Selos de seiva dourada revestem o favo concedendo regeneração e escudo.",
+                    "Golden sap seals the hive walls, raising a regenerating ward.",
+                    "Concentre golpes físicos pesados enquanto a cera brilhar.",
+                    "Focus heavy physical hits while the amber wax seals glow.",
+                    PlanetaryMonsterSkillUxArchetype.WalkingHiveBasket, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Regen, 5.5f,
+                    1.05f, 13.5f, 15.5f, 0.0f, 0.36f, false, "#E8B948", "#4BD88A"),
+                BuildSkill("pm_favo_cesto_ambulante", 2, "Transbordo da Colmeia Viva", "Living Hive Overflow",
+                    "Bate as raízes no solo derramando néctar corrosivo em toda a volta.",
+                    "Slams its roots down spilling scorching hive nectar all around.",
+                    "Afaste-se da borda âmbar antes que as células abram.",
+                    "Step past the amber rim before the honeycomb cells burst.",
+                    PlanetaryMonsterSkillUxArchetype.WalkingHiveBasket, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Poison, 5.5f,
+                    1.70f, 16.5f, 11.0f, 2.58f, 0f, true, "#E8B948", "#4BD88A")
+            );
+
+            // 7. pm_sino_raiz_invertido (Elite, 69-72, Grounded, 3.40m, Jungle, InvertedRootBell)
+            RegisterSpecies(
+                id: "pm_sino_raiz_invertido", mapId: map, planetId: planet,
+                namePt: "Sino-Raiz Invertido", nameEn: "Inverted Root Bell",
+                titlePt: "BADALO DO PÂNTANO", titleEn: "SWAMP CHIME",
+                habPt: "Vigia a Floresta de Cogumelos sob uma dupla campânula vegetal de três olhos brilhantes.",
+                habEn: "Watches over the Mushroom Forest beneath twin bell canopies bearing three glowing eyes.",
+                tier: PlanetaryMonsterThreatTier.Elite, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 69, maxLv: 72, scale: 3.40f, hitR: 2.00f, sepR: 5.0f,
+                aggroR: 26f, prefR: 12.6f,
+                hp: 8850f, ward: 3100f, atk: 196f, sp: 278f, def: 88f, speed: 4.5f, turnRate: 3.5f,
+                xp: 2550, jp: 960, sov: 1980,
+                priHex: "#55F2C2", secHex: "#D180FF", sigil: SigilJungle, orbital: false,
+                BuildSkill("pm_sino_raiz_invertido", 0, "Três Badaladas Oculares", "Three-Eye Bell Toll",
+                    "Os três olhos sob o sino disparam feixes simultâneos que silenciam.",
+                    "All three canopy eyes project silencing sonic-arcane beams.",
+                    "Entre nas brechas laterais quando os olhos piscarem em violeta.",
+                    "Slip between the side lanes when the eyes pulse violet.",
+                    PlanetaryMonsterSkillUxArchetype.InvertedRootBell, PlanetaryMonsterSkillDelivery.MultiBeam,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Silence, 4.5f,
+                    1.25f, 9.5f, 18.0f, 1.72f, 0f, false, "#55F2C2", "#D180FF"),
+                BuildSkill("pm_sino_raiz_invertido", 1, "Câmara de Névoa Soporífera", "Drowsy Mist Bell",
+                    "Espalha névoa floral sob a campânula induzindo sono nos desatentos.",
+                    "Drifts pale pollen beneath its bell lulling careless foes asleep.",
+                    "Recue antes do sino balançar duas vezes em direção ao solo.",
+                    "Back away before the bell dips twice toward the swamp floor.",
+                    PlanetaryMonsterSkillUxArchetype.InvertedRootBell, PlanetaryMonsterSkillDelivery.HazardZone,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Sleep, 3.0f,
+                    1.25f, 13.0f, 16.5f, 1.54f, 0f, false, "#55F2C2", "#D180FF"),
+                BuildSkill("pm_sino_raiz_invertido", 2, "Ressonância das Raízes Ocas", "Hollow-Root Resonance",
+                    "Atrai todos os alvos sob a sombra do sino e detona uma onda paralisante.",
+                    "Pulls targets under the bell rim before sounding a stunning toll.",
+                    "Quebre a linha de sucção recuando além de 11m imediatamente.",
+                    "Dash past 11m to break the inward pull before the final toll.",
+                    PlanetaryMonsterSkillUxArchetype.InvertedRootBell, PlanetaryMonsterSkillDelivery.VortexPull,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Stun, 2.5f,
+                    1.95f, 18.5f, 15.5f, 3.00f, 0f, true, "#55F2C2", "#D180FF")
+            );
+
+            // 8. pm_glandula_arco_purificadora (Elite, 71-74, Grounded, 3.45m, Jungle, PurifierArchGland)
+            RegisterSpecies(
+                id: "pm_glandula_arco_purificadora", mapId: map, planetId: planet,
+                namePt: "Glândula-Arco Purificadora", nameEn: "Purifier Arch-Gland",
+                titlePt: "ARCO DE SEIVA", titleEn: "SAP ARCHWAY",
+                habPt: "Ronda o Berçário Dracônico apoiada em quatro pernas esguias sob um arco dorsal bioluminescente.",
+                habEn: "Prowls the Draconic Nursery on four tall legs beneath a glowing arched dorsal gland.",
+                tier: PlanetaryMonsterThreatTier.Elite, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 71, maxLv: 74, scale: 3.45f, hitR: 2.02f, sepR: 5.0f,
+                aggroR: 26f, prefR: 11.4f,
+                hp: 9250f, ward: 3260f, atk: 204f, sp: 290f, def: 92f, speed: 5.1f, turnRate: 3.9f,
+                xp: 2690, jp: 1015, sov: 2090,
+                priHex: "#3CE8C6", secHex: "#FFE066", sigil: SigilJungle, orbital: false,
+                BuildSkill("pm_glandula_arco_purificadora", 0, "Borrifo de Néctar Férvido", "Boiling Nectar Spray",
+                    "Esvazia a glândula dorsal num cone amplo de seiva ácida e escaldante.",
+                    "Flushes its arched gland into a wide cone of scalding acid sap.",
+                    "Gire rapidamente para trás das patas traseiras durante o preparo.",
+                    "Sprint behind the rear stilts as the dorsal arch charges gold.",
+                    PlanetaryMonsterSkillUxArchetype.PurifierArchGland, PlanetaryMonsterSkillDelivery.ConeBreath,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Burn, 5.5f,
+                    1.20f, 9.5f, 15.0f, 1.74f, 0f, false, "#3CE8C6", "#FFE066"),
+                BuildSkill("pm_glandula_arco_purificadora", 1, "Membrana de Seiva Pura", "Pure Sap Membrane",
+                    "Recobre o arco com película bioluminescente que protege e regenera.",
+                    "Coats its arch in bioluminescent sap to reinforce ward and heal.",
+                    "Quebre a postura antes do término do brilho dourado.",
+                    "Interrupt or stagger the arch before the golden sheen settles.",
+                    PlanetaryMonsterSkillUxArchetype.PurifierArchGland, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Regen, 6.0f,
+                    1.15f, 14.5f, 16.5f, 0.0f, 0.39f, false, "#3CE8C6", "#FFE066"),
+                BuildSkill("pm_glandula_arco_purificadora", 2, "Purga da Copa Bioluminescente", "Bioluminescent Purge",
+                    "Arqueia o corpo inteiro lançando uma nova purificadora que marca Presságio.",
+                    "Bends its entire arch to unleash a sweeping purge inflicting Omen.",
+                    "Afaste-se da zona central antes que a glândula descarregue.",
+                    "Exit the glowing central zone before the arch flashes white.",
+                    PlanetaryMonsterSkillUxArchetype.PurifierArchGland, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Pressagio, 6.0f,
+                    1.90f, 18.5f, 14.0f, 3.05f, 0f, true, "#3CE8C6", "#FFE066")
+            );
+
+            // 9. pm_draga_sanguessuga_raiz (Normal, 67-70, Grounded, 2.75m, Jungle, RootLeechDredger)
+            RegisterSpecies(
+                id: "pm_draga_sanguessuga_raiz", mapId: map, planetId: planet,
+                namePt: "Draga-Sanguessuga de Raiz", nameEn: "Root-Leech Dredger",
+                titlePt: "MANDÍBULA DO LODO", titleEn: "MIRE MAW",
+                habPt: "Avança rastejando pelas margens ácidas usando mandíbulas abertas para sugar seiva e carne.",
+                habEn: "Prowls toxic mudbanks with gaping jaws built to siphon living sap and armor.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 67, maxLv: 70, scale: 2.75f, hitR: 1.55f, sepR: 4.0f,
+                aggroR: 22f, prefR: 4.5f,
+                hp: 5050f, ward: 1480f, atk: 152f, sp: 196f, def: 72f, speed: 5.3f, turnRate: 4.4f,
+                xp: 1290, jp: 485, sov: 955,
+                priHex: "#7CE052", secHex: "#D94E67", sigil: SigilJungle, orbital: false,
+                BuildSkill("pm_draga_sanguessuga_raiz", 0, "Abocanhada da Draga", "Dredger Jaw Lunge",
+                    "Salta com as mandíbulas escancaradas rasgando defesas e imobilizando.",
+                    "Lunges with wide gaping jaws that tear armor and pin footing.",
+                    "Desvie em diagonal ao notar a cauda contrair para o salto.",
+                    "Dodge diagonally as the heavy tail coils back for the lunge.",
+                    PlanetaryMonsterSkillUxArchetype.RootLeechDredger, PlanetaryMonsterSkillDelivery.LungeRush,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Immobilize, 3.0f,
+                    1.00f, 8.5f, 12.5f, 1.58f, 0f, false, "#7CE052", "#D94E67"),
+                BuildSkill("pm_draga_sanguessuga_raiz", 1, "Bile de Raiz Putrefata", "Putrid Root Bile",
+                    "Projeta um cone viscoso de seiva podre que envenena continuamente.",
+                    "Sprays a thick cone of rotted sap inflicting lingering poison.",
+                    "Fique longe do eixo frontal enquanto a boca escancarar.",
+                    "Stay clear of the frontal maw cone during wind-up.",
+                    PlanetaryMonsterSkillUxArchetype.RootLeechDredger, PlanetaryMonsterSkillDelivery.ConeBreath,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Poison, 5.5f,
+                    1.15f, 10.5f, 11.5f, 1.48f, 0f, false, "#7CE052", "#D94E67"),
+                BuildSkill("pm_draga_sanguessuga_raiz", 2, "Sucção da Fossa Turva", "Mire-Pit Siphon",
+                    "Gera um funil de lodo ácido puxando o alvo contra as mandíbulas abertas.",
+                    "Generates a churning mire funnel dragging targets toward its maw.",
+                    "Corra na direção oposta assim que o lodo girar em espiral.",
+                    "Sprint away immediately once the toxic silt begins spiraling.",
+                    PlanetaryMonsterSkillUxArchetype.RootLeechDredger, PlanetaryMonsterSkillDelivery.VortexPull,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Pressagio, 5.5f,
+                    1.75f, 16.5f, 12.5f, 2.70f, 0f, true, "#7CE052", "#D94E67")
+            );
+
+            // 10. pm_altar_corola_bicefalo (Apex, 73-76, Grounded, 4.25m, Jungle, BicephalicCorollaAltar)
+            RegisterSpecies(
+                id: "pm_altar_corola_bicefalo", mapId: map, planetId: planet,
+                namePt: "Altar-Corola Bicéfalo", nameEn: "Bicephalic Corolla Altar",
+                titlePt: "SOBERANO BOTÂNICO", titleEn: "BOTANICAL SOVEREIGN",
+                habPt: "Guardião ancestral das ilhas de Vyr com duas corolas florais erguidas sobre tronco-altar vivo.",
+                habEn: "Ancient guardian of Vyr bearing twin radiant floral corollas atop a living root altar.",
+                tier: PlanetaryMonsterThreatTier.Apex, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 73, maxLv: 76, scale: 4.25f, hitR: 2.55f, sepR: 6.0f,
+                aggroR: 31f, prefR: 13.4f,
+                hp: 17800f, ward: 5950f, atk: 268f, sp: 372f, def: 116f, speed: 4.2f, turnRate: 2.8f,
+                xp: 5600, jp: 2020, sov: 4650,
+                priHex: "#3EF5A2", secHex: "#FF6EA8", sigil: SigilJungle, orbital: false,
+                BuildSkill("pm_altar_corola_bicefalo", 0, "Feixes das Corolas Gêmeas", "Twin Corolla Beams",
+                    "As duas flores disparam feixes cruzados que cauterizam e envenenam.",
+                    "Both floral crowns sweep crossing beams that burn and poison.",
+                    "Acompanhe o ângulo seguro entre os dois cones luminosos.",
+                    "Stay threaded inside the safe angle between both petal beams.",
+                    PlanetaryMonsterSkillUxArchetype.BicephalicCorollaAltar, PlanetaryMonsterSkillDelivery.MultiBeam,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Poison, 6.0f,
+                    1.40f, 10.5f, 19.5f, 1.96f, 0f, false, "#3EF5A2", "#FF6EA8"),
+                BuildSkill("pm_altar_corola_bicefalo", 1, "Bastião das Pétalas Sagradas", "Sacred Petal Bastion",
+                    "Fecha ambas as corolas sobre o altar ativando proteção densa e regeneração.",
+                    "Folds both corollas over its trunk to forge a restorative ward.",
+                    "Use quebras de defesa para acelerar a queda do escudo floral.",
+                    "Apply defense breaks to hasten shattering the floral ward.",
+                    PlanetaryMonsterSkillUxArchetype.BicephalicCorollaAltar, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Regen, 6.5f,
+                    1.25f, 17.0f, 20.0f, 0.0f, 0.44f, false, "#3EF5A2", "#FF6EA8"),
+                BuildSkill("pm_altar_corola_bicefalo", 2, "Florescer da Copa Ancestral", "Ancestral Canopy Bloom",
+                    "Abre ambas as cabeças em supernova botânica que atordoa toda a clareira.",
+                    "Opens both heads in a massive botanical supernova stunning nearby foes.",
+                    "Corra para fora do anel de raízes assim que as pétalas acenderem rosa.",
+                    "Clear past the root ring as both corollas blaze vivid rose.",
+                    PlanetaryMonsterSkillUxArchetype.BicephalicCorollaAltar, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Stun, 2.8f,
+                    2.20f, 22.5f, 17.5f, 3.40f, 0f, true, "#3EF5A2", "#FF6EA8")
+            );
+        }
+
+        private static void RegisterFendaDestrocosSpecies()
+        {
+            const PlanetaryMonsterMapId map = PlanetaryMonsterMapId.FendaDestrocos;
+            const string planet = "planet_fenda";
+
+            // 11. pm_quilha_ossaria_vacuo (Normal, 76-78, Grounded, 2.90m, Rift, VacuumBoneKeel)
+            RegisterSpecies(
+                id: "pm_quilha_ossaria_vacuo", mapId: map, planetId: planet,
+                namePt: "Quilha-Ossária do Vácuo", nameEn: "Vacuum Bone-Keel",
+                titlePt: "CASCO FÓSSIL", titleEn: "FOSSIL HULL",
+                habPt: "Patrulha o Cemitério de Fragatas arrastando uma espinha dorsal em forma de quilha partida.",
+                habEn: "Stalks the Frigate Graveyard bearing a jagged skeletal keel down its back.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 76, maxLv: 78, scale: 2.90f, hitR: 1.58f, sepR: 4.1f,
+                aggroR: 23f, prefR: 4.8f,
+                hp: 5950f, ward: 1880f, atk: 172f, sp: 228f, def: 82f, speed: 5.4f, turnRate: 4.4f,
+                xp: 1520, jp: 570, sov: 1140,
+                priHex: "#B8D0F2", secHex: "#7A5CFF", sigil: SigilRift, orbital: false,
+                BuildSkill("pm_quilha_ossaria_vacuo", 0, "Aríete da Quilha Partida", "Split-Keel Ram",
+                    "Investe com o crânio-proa rasgando blindagens em baixa gravidade.",
+                    "Charges forward with its prow-skull cleaving armor in low gravity.",
+                    "Desvie para o lado antes da propulsão traseira disparar.",
+                    "Roll laterally before its rear joints snap into the charge.",
+                    PlanetaryMonsterSkillUxArchetype.VacuumBoneKeel, PlanetaryMonsterSkillDelivery.LungeRush,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Disable, 3.2f,
+                    1.05f, 8.5f, 13.5f, 1.58f, 0f, false, "#B8D0F2", "#7A5CFF"),
+                BuildSkill("pm_quilha_ossaria_vacuo", 1, "Estilhaços de Viga Estelar", "Star-Girder Shards",
+                    "Arremessa lascas de osso e liga espacial que reduzem a mobilidade.",
+                    "Flings bone-alloy splinters that pierce shields and slow stride.",
+                    "Circule mantendo distância média durante a chuva de lascas.",
+                    "Maintain a steady strafe arc while the shards volley out.",
+                    PlanetaryMonsterSkillUxArchetype.VacuumBoneKeel, PlanetaryMonsterSkillDelivery.ProjectileVolley,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Slow, 4.5f,
+                    1.15f, 10.0f, 16.0f, 1.46f, 0f, false, "#B8D0F2", "#7A5CFF"),
+                BuildSkill("pm_quilha_ossaria_vacuo", 2, "Impacto de Descompressão", "Decompression Slam",
+                    "Esmaga o convés partindo o piso em ondas gravitacionais que atordoam.",
+                    "Slams the deck hull releasing stunning gravity shockwaves.",
+                    "Deixe o anel violeta assim que a quilha dorsal erguer-se inteira.",
+                    "Clear the violet deck ring once the dorsal keel rises high.",
+                    PlanetaryMonsterSkillUxArchetype.VacuumBoneKeel, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Stun, 2.4f,
+                    1.70f, 16.5f, 12.0f, 2.68f, 0f, true, "#B8D0F2", "#7A5CFF")
+            );
+
+            // 12. pm_mola_abissal_ventosa (Normal, 76-78, Hovering 0.45m, 2.75m, Rift, AbyssalCoilSuction, orbital hook)
+            RegisterSpecies(
+                id: "pm_mola_abissal_ventosa", mapId: map, planetId: planet,
+                namePt: "Mola Abissal de Ventosa", nameEn: "Abyssal Suction Coil",
+                titlePt: "ASPIRADOR DO VAZIO", titleEn: "VOID SIPHON",
+                habPt: "Flutua entre o Campo de Contêineres contraindo quatro anéis espirais sob cúpula ciano.",
+                habEn: "Hovers across the Cargo Field coiling four rings beneath a glowing cyan dome.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Hovering, hoverH: 0.45f,
+                minLv: 76, maxLv: 78, scale: 2.75f, hitR: 1.55f, sepR: 4.1f,
+                aggroR: 23f, prefR: 11.4f,
+                hp: 5750f, ward: 2020f, atk: 168f, sp: 238f, def: 80f, speed: 5.0f, turnRate: 4.5f,
+                xp: 1560, jp: 585, sov: 1170,
+                priHex: "#3CEBFF", secHex: "#9366FF", sigil: SigilRift, orbital: true,
+                BuildSkill("pm_mola_abissal_ventosa", 0, "Pulso de Sucção Orbital", "Orbital Suction Pull",
+                    "Comprime as molas criando um campo atrativo que desequilibra e prende.",
+                    "Compresses its coils to yank targets inward and break footing.",
+                    "Afaste-se em linha reta ao notar o núcleo ciano recolher.",
+                    "Sprint straight away once the cyan dome contracts tight.",
+                    PlanetaryMonsterSkillUxArchetype.AbyssalCoilSuction, PlanetaryMonsterSkillDelivery.VortexPull,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Immobilize, 2.8f,
+                    1.20f, 10.5f, 15.5f, 1.50f, 0f, false, "#3CEBFF", "#9366FF"),
+                BuildSkill("pm_mola_abissal_ventosa", 1, "Descarga da Cúpula Ciano", "Cyan Dome Discharge",
+                    "Dispara anéis elétricos que confundem sensores e causam queimadura iônica.",
+                    "Fires humming electric rings that scramble focus and sear armor.",
+                    "Desloque-se entre os pulsos sem parar de contornar a criatura.",
+                    "Circle continuously through the gaps between each pulse ring.",
+                    PlanetaryMonsterSkillUxArchetype.AbyssalCoilSuction, PlanetaryMonsterSkillDelivery.ProjectileVolley,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Confuse, 4.2f,
+                    1.15f, 9.0f, 16.5f, 1.48f, 0f, false, "#3CEBFF", "#9366FF"),
+                BuildSkill("pm_mola_abissal_ventosa", 2, "Colapso da Espiral Abissal", "Abyssal Coil Collapse",
+                    "Libera toda a tensão da mola numa detonação em 360 graus de vácuo frio.",
+                    "Releases full coil tension into a radial cold-vacuum shockwave.",
+                    "Saia do perímetro marcado assim que as ventosas abrirem.",
+                    "Exit the marked radius as the suction legs flare outward.",
+                    PlanetaryMonsterSkillUxArchetype.AbyssalCoilSuction, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Stop, 2.2f,
+                    1.75f, 16.5f, 12.5f, 2.72f, 0f, true, "#3CEBFF", "#9366FF")
+            );
+
+            // 13. pm_vertebra_catedral_ambulante (Elite, 78-80, Grounded, 3.60m, Rift, WalkingCathedralRib)
+            RegisterSpecies(
+                id: "pm_vertebra_catedral_ambulante", mapId: map, planetId: planet,
+                namePt: "Vértebra-Catedral Ambulante", nameEn: "Walking Cathedral Rib",
+                titlePt: "ARCO DO ABISMO", titleEn: "ABYSSAL ARCH",
+                habPt: "Percorre a Espinha do Encouraçado sustentando um arco de costelas com vórtice ocular central.",
+                habEn: "Strides along the Battleship Spine carrying a rib-arch around a swirling eye vortex.",
+                tier: PlanetaryMonsterThreatTier.Elite, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 78, maxLv: 80, scale: 3.60f, hitR: 2.10f, sepR: 5.2f,
+                aggroR: 27f, prefR: 12.4f,
+                hp: 10950f, ward: 3780f, atk: 236f, sp: 324f, def: 106f, speed: 4.5f, turnRate: 3.4f,
+                xp: 3180, jp: 1190, sov: 2480,
+                priHex: "#8EA4FF", secHex: "#E86EFF", sigil: SigilRift, orbital: false,
+                BuildSkill("pm_vertebra_catedral_ambulante", 0, "Olho do Vórtice Abóbada", "Vault Vortex Gaze",
+                    "O olho suspenso sob o arco dispara feixes paralelos de gravidade distorcida.",
+                    "Its central arch eye fires parallel beams of warped rift gravity.",
+                    "Contorne pelos lados fora da abertura central das costelas.",
+                    "Flank outside the central rib doorway before the beams lock.",
+                    PlanetaryMonsterSkillUxArchetype.WalkingCathedralRib, PlanetaryMonsterSkillDelivery.MultiBeam,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Silence, 4.8f,
+                    1.30f, 10.0f, 18.5f, 1.78f, 0f, false, "#8EA4FF", "#E86EFF"),
+                BuildSkill("pm_vertebra_catedral_ambulante", 1, "Bastião da Nave Partida", "Split-Nave Bastion",
+                    "Enrijece os quatro pilares vertebrais ativando proteção mágica espessa.",
+                    "Locks its four pillar legs to raise a fortified rift shell ward.",
+                    "Concentre dano após o fim da pulsação magenta.",
+                    "Hold major cooldowns until the magenta shell pulse fades.",
+                    PlanetaryMonsterSkillUxArchetype.WalkingCathedralRib, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Shell, 6.0f,
+                    1.15f, 15.0f, 18.0f, 0.0f, 0.40f, false, "#8EA4FF", "#E86EFF"),
+                BuildSkill("pm_vertebra_catedral_ambulante", 2, "Maremoto do Arco Sacro", "Sacred Arch Singularity",
+                    "Transforma o interior do arco em singularidade puxando e marcando Sentença.",
+                    "Turns its rib arch into a singularity pulling foes into Doom.",
+                    "Corra para longe da frente da abóbada ao notar a sucção violeta.",
+                    "Dash clear of the arch front the moment violet suction starts.",
+                    PlanetaryMonsterSkillUxArchetype.WalkingCathedralRib, PlanetaryMonsterSkillDelivery.VortexPull,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Doom, 8.0f,
+                    2.00f, 19.5f, 16.5f, 3.12f, 0f, true, "#8EA4FF", "#E86EFF")
+            );
+
+            // 14. pm_saco_barometro_vacuo (Normal, 77-79, Floating3D 0.95m, 2.65m, Rift, VacuumBarometerPod, orbital hook)
+            RegisterSpecies(
+                id: "pm_saco_barometro_vacuo", mapId: map, planetId: planet,
+                namePt: "Saco-Barômetro do Vácuo", nameEn: "Vacuum Barometer Pod",
+                titlePt: "SONDA PRESSURIZADA", titleEn: "PRESSURE PROBE",
+                habPt: "Flutua alto sobre a Passarela de Vex medindo rupturas dimensionais com sua escotilha ocular.",
+                habEn: "Drifts high above Vex's Catwalk tracking dimensional tears through its porthole eye.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Floating3D, hoverH: 0.95f,
+                minLv: 77, maxLv: 79, scale: 2.65f, hitR: 1.52f, sepR: 4.1f,
+                aggroR: 24f, prefR: 12.6f,
+                hp: 5880f, ward: 2140f, atk: 166f, sp: 244f, def: 81f, speed: 4.9f, turnRate: 4.3f,
+                xp: 1610, jp: 605, sov: 1205,
+                priHex: "#6DF2FF", secHex: "#A688FF", sigil: SigilRift, orbital: true,
+                BuildSkill("pm_saco_barometro_vacuo", 0, "Facho da Escotilha", "Porthole Flare",
+                    "Dispara rajadas rápidas de fótons frios através da janela frontal.",
+                    "Fires rapid cold-photon bursts straight from its porthole eye.",
+                    "Quebre o rastreamento mudando de lado entre as salvas.",
+                    "Swap lateral direction cleanly between photon salvos.",
+                    PlanetaryMonsterSkillUxArchetype.VacuumBarometerPod, PlanetaryMonsterSkillDelivery.ProjectileVolley,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Blind, 4.5f,
+                    1.10f, 8.5f, 17.5f, 1.48f, 0f, false, "#6DF2FF", "#A688FF"),
+                BuildSkill("pm_saco_barometro_vacuo", 1, "Zona de Baixa Pressão", "Low-Pressure Zone",
+                    "Descarrega um bolso de vácuo no piso que desacelera e dificulta ações.",
+                    "Drops a vacuum pocket onto the floor that slows and hinders actions.",
+                    "Deixe o círculo azul-escuro antes que o visor pisque em vermelho.",
+                    "Step out of the dark blue pocket before the gauge flashes red.",
+                    PlanetaryMonsterSkillUxArchetype.VacuumBarometerPod, PlanetaryMonsterSkillDelivery.HazardZone,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Disable, 3.2f,
+                    1.20f, 12.0f, 16.0f, 1.44f, 0f, false, "#6DF2FF", "#A688FF"),
+                BuildSkill("pm_saco_barometro_vacuo", 2, "Despressurização Crítica", "Critical Depressurize",
+                    "Abre a válvula superior lançando cone gélido que induz estase breve.",
+                    "Cracks its top valve to vent a freezing cone of brief stasis.",
+                    "Flanqueie para fora da abertura frontal ao soar o alarme grave.",
+                    "Flank clear of the porthole cone when the low chime sounds.",
+                    PlanetaryMonsterSkillUxArchetype.VacuumBarometerPod, PlanetaryMonsterSkillDelivery.ConeBreath,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Stop, 2.2f,
+                    1.75f, 17.0f, 14.5f, 2.75f, 0f, true, "#6DF2FF", "#A688FF")
+            );
+
+            // 15. pm_fenda_mandibula_tricefala (Apex, 80-82, Grounded, 4.30m, Rift, TricephalicRiftMaw)
+            RegisterSpecies(
+                id: "pm_fenda_mandibula_tricefala", mapId: map, planetId: planet,
+                namePt: "Fenda-Mandíbula Tricéfala", nameEn: "Tricephalic Rift Maw",
+                titlePt: "DEVORADOR DO ABISMO", titleEn: "RIFT DEVOURER",
+                habPt: "Monarca predador do Cinturão das Âncoras cuja fenda vertical rasga o próprio espaço.",
+                habEn: "Apex hunter of the Anchor Belt whose split vertical maw tears open empty space.",
+                tier: PlanetaryMonsterThreatTier.Apex, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 80, maxLv: 82, scale: 4.30f, hitR: 2.60f, sepR: 6.0f,
+                aggroR: 31f, prefR: 6.4f,
+                hp: 21400f, ward: 7200f, atk: 318f, sp: 432f, def: 134f, speed: 4.6f, turnRate: 2.9f,
+                xp: 6800, jp: 2460, sov: 5680,
+                priHex: "#B84DFF", secHex: "#FF5E7E", sigil: SigilRift, orbital: false,
+                BuildSkill("pm_fenda_mandibula_tricefala", 0, "Rasgo das Três Mandíbulas", "Tri-Jaw Rift Rend",
+                    "As três abas mandibulares investem em leque abrindo feridas profundas.",
+                    "All three jaw lobes slam forward in a ferocious armor-rending rush.",
+                    "Role perpendicularmente à mandíbula central quando ela abrir.",
+                    "Dash perpendicular to the central jaw as it splits open.",
+                    PlanetaryMonsterSkillUxArchetype.TricephalicRiftMaw, PlanetaryMonsterSkillDelivery.LungeRush,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Pressagio, 6.0f,
+                    1.25f, 10.0f, 15.5f, 2.02f, 0f, false, "#B84DFF", "#FF5E7E"),
+                BuildSkill("pm_fenda_mandibula_tricefala", 1, "Bastião da Fenda Selada", "Sealed-Rift Bastion",
+                    "Fecha as três mandíbulas formando carapaça refletora de altíssima carga.",
+                    "Clamps all three jaws shut to erect a high-density reflective ward.",
+                    "Aguarde a fenda reabrir para retomar o dano explosivo.",
+                    "Wait for the maw to split back open before bursting.",
+                    PlanetaryMonsterSkillUxArchetype.TricephalicRiftMaw, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Reflect, 6.0f,
+                    1.25f, 17.5f, 18.0f, 0.0f, 0.44f, false, "#B84DFF", "#FF5E7E"),
+                BuildSkill("pm_fenda_mandibula_tricefala", 2, "Voragem Tricéfala", "Tricephalic Maelstrom",
+                    "Abre uma rasgadura gravitacional que atrai inimigos e explode em energia escura.",
+                    "Opens a howling rift vortex drawing foes inward before detonation.",
+                    "Dispare para fora da borda externa magenta sem hesitar.",
+                    "Sprint directly past the outer magenta rim before collapse.",
+                    PlanetaryMonsterSkillUxArchetype.TricephalicRiftMaw, PlanetaryMonsterSkillDelivery.VortexPull,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Doom, 8.0f,
+                    2.25f, 22.5f, 18.0f, 3.50f, 0f, true, "#B84DFF", "#FF5E7E")
+            );
+
+            // 16. pm_nodulo_ancora_obsidiana (Elite, 79-81, Floating3D 0.85m, 3.25m, Rift, ObsidianAnchorNode, orbital hook)
+            RegisterSpecies(
+                id: "pm_nodulo_ancora_obsidiana", mapId: map, planetId: planet,
+                namePt: "Nódulo-Âncora de Obsidiana", nameEn: "Obsidian Anchor Node",
+                titlePt: "MONÓLITO FLUTUANTE", titleEn: "FLOATING MONOLITH",
+                habPt: "Cubo vivo de obsidiana rodeado por quatro pilares que ancoram os ecos do Plano B.",
+                habEn: "Living obsidian cube ringed by four floating pillars anchoring Plane-B echoes.",
+                tier: PlanetaryMonsterThreatTier.Elite, loco: PlanetaryMonsterLocomotionMode.Floating3D, hoverH: 0.85f,
+                minLv: 79, maxLv: 81, scale: 3.25f, hitR: 2.00f, sepR: 5.0f,
+                aggroR: 28f, prefR: 13.8f,
+                hp: 11200f, ward: 3980f, atk: 232f, sp: 336f, def: 108f, speed: 4.6f, turnRate: 3.5f,
+                xp: 3290, jp: 1235, sov: 2560,
+                priHex: "#7C5CFF", secHex: "#3EF5FF", sigil: SigilRift, orbital: true,
+                BuildSkill("pm_nodulo_ancora_obsidiana", 0, "Fenda do Olho-Cubo", "Cube-Slit Beams",
+                    "Abre a fenda central disparando quatro feixes cortantes em cruz.",
+                    "Splits its central eye-slit to sweep four crossing rift beams.",
+                    "Permaneça nos quadrantes diagonais enquanto o cubo gira.",
+                    "Stay inside the safe diagonal quadrants as the cube turns.",
+                    PlanetaryMonsterSkillUxArchetype.ObsidianAnchorNode, PlanetaryMonsterSkillDelivery.MultiBeam,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Burn, 5.5f,
+                    1.30f, 10.0f, 19.0f, 1.82f, 0f, false, "#7C5CFF", "#3EF5FF"),
+                BuildSkill("pm_nodulo_ancora_obsidiana", 1, "Ancoragem de Quatro Pilares", "Four-Pillar Lockdown",
+                    "Crava uma malha gravitacional no piso que imobiliza quem permanecer dentro.",
+                    "Projects a heavy anchor tile that pins intruders in place.",
+                    "Saia da malha ciano antes que os quatro pilares desçam.",
+                    "Exit the cyan grid before all four anchor pillars drop.",
+                    PlanetaryMonsterSkillUxArchetype.ObsidianAnchorNode, PlanetaryMonsterSkillDelivery.HazardZone,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Immobilize, 3.2f,
+                    1.25f, 13.0f, 17.5f, 1.60f, 0f, false, "#7C5CFF", "#3EF5FF"),
+                BuildSkill("pm_nodulo_ancora_obsidiana", 2, "Ruptura da Âncora Zero", "Zero-Anchor Rupture",
+                    "Colapsa os quatro pilares em onda prismática expansiva que petrifica.",
+                    "Implodes its four pillars into a sweeping petrifying wave.",
+                    "Afaste-se além de 13m quando o cubo acelerar a rotação.",
+                    "Clear past 13m as the obsidian cube spins rapidly.",
+                    PlanetaryMonsterSkillUxArchetype.ObsidianAnchorNode, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Petrify, 2.8f,
+                    2.00f, 19.0f, 16.0f, 3.16f, 0f, true, "#7C5CFF", "#3EF5FF")
+            );
+
+            // 17. pm_estrela_pilar_seis_lobulos (Normal, 77-79, Grounded, 2.85m, Rift, SixLobeStarPillar)
+            RegisterSpecies(
+                id: "pm_estrela_pilar_seis_lobulos", mapId: map, planetId: planet,
+                namePt: "Estrela-Pilar de Seis Lóbulos", nameEn: "Six-Lobe Star Pillar",
+                titlePt: "HEXÁGONO DE VÁCUO", titleEn: "VOID HEXAGON",
+                habPt: "Equilibra-se sobre seis pilares radiais vigiando as pontes magnéticas com pulsos simétricos.",
+                habEn: "Stands on six radial pillar legs guarding mag-bridges with symmetric void pulses.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 77, maxLv: 79, scale: 2.85f, hitR: 1.58f, sepR: 4.1f,
+                aggroR: 23f, prefR: 10.8f,
+                hp: 6150f, ward: 1980f, atk: 178f, sp: 234f, def: 86f, speed: 4.6f, turnRate: 4.1f,
+                xp: 1640, jp: 615, sov: 1230,
+                priHex: "#44E5FF", secHex: "#C77DFF", sigil: SigilRift, orbital: false,
+                BuildSkill("pm_estrela_pilar_seis_lobulos", 0, "Raios da Estrela Hexagonal", "Hex-Star Volley",
+                    "Cada lóbulo dispara um projétil prismático sincronizado em anel.",
+                    "Each radial lobe fires a synchronized prismatic void shard.",
+                    "Aproveite a distância para deslizar entre os disparos abertos.",
+                    "Use mid-range spacing to slip between the widening darts.",
+                    PlanetaryMonsterSkillUxArchetype.SixLobeStarPillar, PlanetaryMonsterSkillDelivery.ProjectileVolley,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Slow, 4.5f,
+                    1.15f, 8.5f, 16.5f, 1.50f, 0f, false, "#44E5FF", "#C77DFF"),
+                BuildSkill("pm_estrela_pilar_seis_lobulos", 1, "Cinturão de Seis Pilares", "Six-Pillar Rampart",
+                    "Firma os seis suportes no metal ativando escudo físico e mágico.",
+                    "Plants all six pillars firmly to raise a balanced alloy ward.",
+                    "Use ataques rápidos para desgastar o brilho violeta.",
+                    "Maintain rapid hits to wear down the shimmering violet barrier.",
+                    PlanetaryMonsterSkillUxArchetype.SixLobeStarPillar, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Protect, 5.5f,
+                    1.05f, 13.5f, 15.5f, 0.0f, 0.37f, false, "#44E5FF", "#C77DFF"),
+                BuildSkill("pm_estrela_pilar_seis_lobulos", 2, "Simetria da Ruptura", "Symmetry Rupture",
+                    "Pulsa os seis lóbulos em explosão geométrica que aplica Presságio.",
+                    "Pulses all six lobes in a geometric shockwave inflicting Omen.",
+                    "Saia da projeção hexagonal no chão antes do estalo final.",
+                    "Leave the hexagonal floor projection before the burst snaps.",
+                    PlanetaryMonsterSkillUxArchetype.SixLobeStarPillar, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Pressagio, 5.8f,
+                    1.75f, 16.5f, 12.5f, 2.74f, 0f, true, "#44E5FF", "#C77DFF")
+            );
+        }
+
+        private static void RegisterEclipsePerpetuoSpecies()
+        {
+            const PlanetaryMonsterMapId map = PlanetaryMonsterMapId.EclipsePerpetuo;
+            const string planet = "planet_eclipse";
+
+            // 18. pm_turibulo_vivo_aurora (Elite, 85-87, Hovering 0.40m, 3.40m, Eclipse, LivingAuroraCenser, orbital hook)
+            RegisterSpecies(
+                id: "pm_turibulo_vivo_aurora", mapId: map, planetId: planet,
+                namePt: "Turíbulo Vivo da Aurora", nameEn: "Living Aurora Censer",
+                titlePt: "INCENSO SOLAR", titleEn: "SOLAR INCENSE",
+                habPt: "Flutua pelas Colunatas de Mármore Incandescente exalando brasas douradas e névoa crepuscular.",
+                habEn: "Hovers along the Incandescent Colonnades venting gilded embers and twilight mist.",
+                tier: PlanetaryMonsterThreatTier.Elite, loco: PlanetaryMonsterLocomotionMode.Hovering, hoverH: 0.40f,
+                minLv: 85, maxLv: 87, scale: 3.40f, hitR: 2.05f, sepR: 5.1f,
+                aggroR: 28f, prefR: 13.4f,
+                hp: 12800f, ward: 4550f, atk: 268f, sp: 382f, def: 120f, speed: 4.8f, turnRate: 3.7f,
+                xp: 3780, jp: 1420, sov: 2980,
+                priHex: "#FFB84D", secHex: "#9F6BFF", sigil: SigilEclipse, orbital: true,
+                BuildSkill("pm_turibulo_vivo_aurora", 0, "Fumaça da Aurora Queimante", "Burning Dawn Incense",
+                    "Balança o turíbulo lançando cone dourado que queima e cega.",
+                    "Swings its glowing censer to cast a blinding cone of solar ash.",
+                    "Circule pelas costas enquanto as correntes balançam para trás.",
+                    "Rotate behind it as the golden censer chains draw back.",
+                    PlanetaryMonsterSkillUxArchetype.LivingAuroraCenser, PlanetaryMonsterSkillDelivery.ConeBreath,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Blind, 5.0f,
+                    1.25f, 9.5f, 16.5f, 1.86f, 0f, false, "#FFB84D", "#9F6BFF"),
+                BuildSkill("pm_turibulo_vivo_aurora", 1, "Aura do Véu Crepuscular", "Twilight Veil Aura",
+                    "Envolve o núcleo em chamas bicolor que regeneram e protegem o escudo.",
+                    "Wraps its core in twin-tone aurora flame reinforcing its ward.",
+                    "Reduza a pressão ou interrompa o canto luminoso para puni-lo.",
+                    "Stagger the censer mid-chant to disrupt its aurora ward.",
+                    PlanetaryMonsterSkillUxArchetype.LivingAuroraCenser, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Regen, 6.0f,
+                    1.20f, 15.0f, 18.0f, 0.0f, 0.41f, false, "#FFB84D", "#9F6BFF"),
+                BuildSkill("pm_turibulo_vivo_aurora", 2, "Liturgia dos Dois Sóis", "Twin-Sun Liturgy",
+                    "Derrama chamas solares e violetas em nova concêntrica devastadora.",
+                    "Spills solar and violet flame in a sweeping twin-ring nova.",
+                    "Corra para fora da borda externa quando o brilho trocar de ouro para violeta.",
+                    "Clear past the outer ring as the flame flips gold to violet.",
+                    PlanetaryMonsterSkillUxArchetype.LivingAuroraCenser, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Burn, 6.5f,
+                    2.00f, 19.5f, 16.0f, 3.22f, 0f, true, "#FFB84D", "#9F6BFF")
+            );
+
+            // 19. pm_coluna_cerebro_incandescente (Apex, 86-88, Grounded, 4.35m, Eclipse, IncandescentBrainPillar)
+            RegisterSpecies(
+                id: "pm_coluna_cerebro_incandescente", mapId: map, planetId: planet,
+                namePt: "Coluna-Cérebro Incandescente", nameEn: "Incandescent Brain Pillar",
+                titlePt: "ORÁCULO DO ECLIPSE", titleEn: "ECLIPSE ORACLE",
+                habPt: "Monumento consciente erguido sobre a Crista da Penumbra irradiando sinapses solares.",
+                habEn: "Sentient monolith astride the Penumbra Ridge pulsing with incandescent solar synapses.",
+                tier: PlanetaryMonsterThreatTier.Apex, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 86, maxLv: 88, scale: 4.35f, hitR: 2.62f, sepR: 6.0f,
+                aggroR: 32f, prefR: 14.2f,
+                hp: 24800f, ward: 8450f, atk: 356f, sp: 498f, def: 150f, speed: 4.3f, turnRate: 2.8f,
+                xp: 7950, jp: 2880, sov: 6650,
+                priHex: "#FF9E2C", secHex: "#C75CFF", sigil: SigilEclipse, orbital: false,
+                BuildSkill("pm_coluna_cerebro_incandescente", 0, "Sinapses da Penumbra", "Penumbra Synapses",
+                    "Irradia múltiplos feixes de pensamento ígneo que silenciam e queimam.",
+                    "Radiates multiple burning synapse beams that silence casters.",
+                    "Deslize para os ângulos frios entre cada raio dourado.",
+                    "Tuck into the unlit lanes between the blazing golden beams.",
+                    PlanetaryMonsterSkillUxArchetype.IncandescentBrainPillar, PlanetaryMonsterSkillDelivery.MultiBeam,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Silence, 5.0f,
+                    1.40f, 10.5f, 21.0f, 2.08f, 0f, false, "#FF9E2C", "#C75CFF"),
+                BuildSkill("pm_coluna_cerebro_incandescente", 1, "Córtex de Obsidiana Ardente", "Burning Obsidian Cortex",
+                    "Endurece a coroa neural projetando uma barreira refletora implacável.",
+                    "Hardens its glowing cortex to project a thick reflective barrier.",
+                    "Segure ultimates até a coroa neural arrefecer.",
+                    "Hold ultimates until the glowing cortex plates cool down.",
+                    PlanetaryMonsterSkillUxArchetype.IncandescentBrainPillar, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Reflect, 6.2f,
+                    1.25f, 17.5f, 21.0f, 0.0f, 0.45f, false, "#FF9E2C", "#C75CFF"),
+                BuildSkill("pm_coluna_cerebro_incandescente", 2, "Supernova Sináptica", "Synaptic Supernova",
+                    "Puxa toda a energia da crista para o topo e explode em estase total.",
+                    "Draws penumbra energy skyward before detonating pure stasis.",
+                    "Dispare para além do sigilo do eclipse antes da pulsação final.",
+                    "Sprint beyond the eclipse sigil rim before the final pulse.",
+                    PlanetaryMonsterSkillUxArchetype.IncandescentBrainPillar, PlanetaryMonsterSkillDelivery.VortexPull,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Stop, 3.0f,
+                    2.30f, 23.0f, 19.5f, 3.60f, 0f, true, "#FF9E2C", "#C75CFF")
+            );
+
+            // 20. pm_helio_semente_carnivora (Normal, 83-85, Grounded, 2.80m, Eclipse, SolarCarnivoreSeed)
+            RegisterSpecies(
+                id: "pm_helio_semente_carnivora", mapId: map, planetId: planet,
+                namePt: "Hélio-Semente Carnívora", nameEn: "Solar Carnivore Seed",
+                titlePt: "BROTO DE BRASA", titleEn: "EMBER SPROUT",
+                habPt: "Cresce nas bordas dos Jardins Solares abrindo pétalas serrilhadas famintas por calor.",
+                habEn: "Sprouts along the Solar Gardens unfolding serrated ember petals hungry for heat.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 83, maxLv: 85, scale: 2.80f, hitR: 1.55f, sepR: 4.1f,
+                aggroR: 23f, prefR: 4.8f,
+                hp: 6950f, ward: 2220f, atk: 198f, sp: 262f, def: 94f, speed: 5.2f, turnRate: 4.5f,
+                xp: 1820, jp: 685, sov: 1380,
+                priHex: "#FF7838", secHex: "#FFE066", sigil: SigilEclipse, orbital: false,
+                BuildSkill("pm_helio_semente_carnivora", 0, "Mordida Solar", "Solar Bite Lunge",
+                    "Salta com as pétalas abertas cauterizando o alvo e quebrando guarda.",
+                    "Lunges with blazing serrated petals searing targets on impact.",
+                    "Role lateralmente assim que a semente retrair para o solo.",
+                    "Roll sideways once the seed hunkers close to the marble.",
+                    PlanetaryMonsterSkillUxArchetype.SolarCarnivoreSeed, PlanetaryMonsterSkillDelivery.LungeRush,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Burn, 5.0f,
+                    1.05f, 8.5f, 13.5f, 1.62f, 0f, false, "#FF7838", "#FFE066"),
+                BuildSkill("pm_helio_semente_carnivora", 1, "Pólen de Cinza Incandescente", "Ember Ash Pollen",
+                    "Espalha brasas douradas no piso que queimam continuamente quem pisar.",
+                    "Scatters golden embers onto the floor searing intruders inside.",
+                    "Mova a luta para um trecho limpo de mármore.",
+                    "Reposition cleanly onto unlit marble outside the ember patch.",
+                    PlanetaryMonsterSkillUxArchetype.SolarCarnivoreSeed, PlanetaryMonsterSkillDelivery.HazardZone,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Pressagio, 5.0f,
+                    1.15f, 11.5f, 15.0f, 1.48f, 0f, false, "#FF7838", "#FFE066"),
+                BuildSkill("pm_helio_semente_carnivora", 2, "Eclosão do Sol Menor", "Lesser-Sun Bloom",
+                    "Desabrocha em labareda circular que empurra e atordoa invasores.",
+                    "Bursts open in a circular solar flare stunning nearby foes.",
+                    "Recue além de 10m quando o núcleo âmbar brilhar intenso.",
+                    "Step past 10m when the amber seed core flares bright gold.",
+                    PlanetaryMonsterSkillUxArchetype.SolarCarnivoreSeed, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Stun, 2.2f,
+                    1.75f, 16.5f, 12.5f, 2.78f, 0f, true, "#FF7838", "#FFE066")
+            );
+
+            // 21. pm_estalagmite_fossil_gelo (Normal, 83-85, Grounded, 2.95m, Eclipse, FrostFossilStalagmite)
+            RegisterSpecies(
+                id: "pm_estalagmite_fossil_gelo", mapId: map, planetId: planet,
+                namePt: "Estalagmite Fóssil de Gelo", nameEn: "Frost-Fossil Stalagmite",
+                titlePt: "ESPINHO UMBRAL", titleEn: "UMBRAL SPIRE",
+                habPt: "Avança pelas Catacumbas de Obsidiana Congelada erguendo ossos cristalizados em geada violeta.",
+                habEn: "Stalks the Frozen Obsidian Catacombs bristling with violet-frosted fossil spires.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 83, maxLv: 85, scale: 2.95f, hitR: 1.60f, sepR: 4.1f,
+                aggroR: 23f, prefR: 9.8f,
+                hp: 7280f, ward: 2380f, atk: 204f, sp: 270f, def: 102f, speed: 4.2f, turnRate: 3.9f,
+                xp: 1880, jp: 708, sov: 1425,
+                priHex: "#7DE8FF", secHex: "#8F6BFF", sigil: SigilEclipse, orbital: false,
+                BuildSkill("pm_estalagmite_fossil_gelo", 0, "Sopro de Geada Fóssil", "Fossil Frost Breath",
+                    "Expira neblina cortante que endurece juntas e desacelera os passos.",
+                    "Exhales razor-cold mist stiffening limbs and slowing strides.",
+                    "Gire para o flanco oposto antes da geada cobrir o chão.",
+                    "Pivot behind its frozen flank before the frost cone spreads.",
+                    PlanetaryMonsterSkillUxArchetype.FrostFossilStalagmite, PlanetaryMonsterSkillDelivery.ConeBreath,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Slow, 5.0f,
+                    1.20f, 9.0f, 14.5f, 1.56f, 0f, false, "#7DE8FF", "#8F6BFF"),
+                BuildSkill("pm_estalagmite_fossil_gelo", 1, "Crosta de Permafrost", "Permafrost Crust",
+                    "Congela a superfície da própria carapaça criando escudo glacial rígido.",
+                    "Freezes moisture across its stone hide to raise a glacial ward.",
+                    "Use dano pesado ou fogo para trincar a camada de gelo.",
+                    "Use heavy strikes or thermal bursts to crack the frost shell.",
+                    PlanetaryMonsterSkillUxArchetype.FrostFossilStalagmite, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Shell, 5.8f,
+                    1.10f, 14.0f, 16.0f, 0.0f, 0.39f, false, "#7DE8FF", "#8F6BFF"),
+                BuildSkill("pm_estalagmite_fossil_gelo", 2, "Erupção Glacial de Obsidiana", "Obsidian Frost Eruption",
+                    "Bate os espinhos no solo erguendo estilhaços glaciais que petrificam.",
+                    "Drives frozen spires downward shattering petrifying frost rings.",
+                    "Corra para fora da borda azul-violeta antes do impacto final.",
+                    "Sprint outside the blue-violet ring before the spikes erupt.",
+                    PlanetaryMonsterSkillUxArchetype.FrostFossilStalagmite, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Petrify, 2.6f,
+                    1.80f, 17.0f, 13.0f, 2.82f, 0f, true, "#7DE8FF", "#8F6BFF")
+            );
+        }
+
+        private static void RegisterMarDeNevoaSpecies()
+        {
+            const PlanetaryMonsterMapId map = PlanetaryMonsterMapId.MarDeNevoa;
+            const string planet = "planet_mar_nevoa";
+
+            // 22. pm_boia_pulmao_sal_ionico (Normal, 86-89, Grounded, 2.85m, Storm, IonicSaltLungBuoy)
+            RegisterSpecies(
+                id: "pm_boia_pulmao_sal_ionico", mapId: map, planetId: planet,
+                namePt: "Boia-Pulmão de Sal Iônico", nameEn: "Ionic-Salt Lung Buoy",
+                titlePt: "FAROLETE DE TEMPESTADE", titleEn: "STORM BUOY",
+                habPt: "Respira névoa elétrica nos Recifes de Sal Iônico emitindo descargas de salmoura carregada.",
+                habEn: "Breaths charged mist across Ionic Salt Reefs discharging electrified brine.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 86, maxLv: 89, scale: 2.85f, hitR: 1.58f, sepR: 4.1f,
+                aggroR: 24f, prefR: 11.2f,
+                hp: 7780f, ward: 2520f, atk: 218f, sp: 290f, def: 106f, speed: 4.5f, turnRate: 4.0f,
+                xp: 2080, jp: 780, sov: 1580,
+                priHex: "#49E3FF", secHex: "#D8F6FF", sigil: SigilStorm, orbital: false,
+                BuildSkill("pm_boia_pulmao_sal_ionico", 0, "Rajada de Salmoura Iônica", "Ionic Brine Volley",
+                    "Expulsa orbes de sal carregado que estouram em arcos elétricos curtos.",
+                    "Expels charged salt orbs bursting into crackling electric arcs.",
+                    "Mantenha movimento circular constante para escapar do respingo.",
+                    "Keep arcing laterally to clear each electrified splash.",
+                    PlanetaryMonsterSkillUxArchetype.IonicSaltLungBuoy, PlanetaryMonsterSkillDelivery.ProjectileVolley,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Slow, 4.8f,
+                    1.15f, 8.5f, 16.5f, 1.58f, 0f, false, "#49E3FF", "#D8F6FF"),
+                BuildSkill("pm_boia_pulmao_sal_ionico", 1, "Câmara de Salmoura Condutora", "Conductive Brine Pool",
+                    "Inunda o piso com salmoura ionizada que dificulta conjurações e passos.",
+                    "Floods the deck with ionized brine disrupting footing and casts.",
+                    "Recue da poça ciano antes que as faíscas fechem o perímetro.",
+                    "Exit the cyan brine patch before lightning arcs close over it.",
+                    PlanetaryMonsterSkillUxArchetype.IonicSaltLungBuoy, PlanetaryMonsterSkillDelivery.HazardZone,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Disable, 3.4f,
+                    1.20f, 12.0f, 15.5f, 1.52f, 0f, false, "#49E3FF", "#D8F6FF"),
+                BuildSkill("pm_boia_pulmao_sal_ionico", 2, "Exalação do Pulmão Elétrico", "Electric Lung Exhale",
+                    "Comprime as câmaras pulmonares disparando explosão circular de choque.",
+                    "Compresses its lung chambers into an expanding shockwave blast.",
+                    "Afaste-se além de 12m quando a crosta de sal brilhar branca.",
+                    "Clear past 12m once the salt crust flares stark white.",
+                    PlanetaryMonsterSkillUxArchetype.IonicSaltLungBuoy, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Stun, 2.4f,
+                    1.80f, 17.0f, 13.0f, 2.86f, 0f, true, "#49E3FF", "#D8F6FF")
+            );
+
+            // 23. pm_vela_ossea_tempestade (Apex, 89-92, Grounded, 4.40m, Storm, BoneStormSail)
+            RegisterSpecies(
+                id: "pm_vela_ossea_tempestade", mapId: map, planetId: planet,
+                namePt: "Vela-Óssea da Tempestade", nameEn: "Bone-Sail Tempest",
+                titlePt: "MASTRO DO FURACÃO", titleEn: "HURRICANE MAST",
+                habPt: "Colosso aeronaval do Flanco Corsário cujo mastro de osso canaliza raios ômega.",
+                habEn: "Naval colossus stalking the Corsair Flank channeling omega lightning down a bone sail.",
+                tier: PlanetaryMonsterThreatTier.Apex, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 89, maxLv: 92, scale: 4.40f, hitR: 2.65f, sepR: 6.0f,
+                aggroR: 32f, prefR: 13.8f,
+                hp: 28200f, ward: 9600f, atk: 392f, sp: 545f, def: 166f, speed: 4.7f, turnRate: 2.9f,
+                xp: 8950, jp: 3240, sov: 7550,
+                priHex: "#38D6FF", secHex: "#FFE169", sigil: SigilStorm, orbital: false,
+                BuildSkill("pm_vela_ossea_tempestade", 0, "Relâmpagos do Mastro Ômega", "Omega Mast Bolts",
+                    "A vela dorsal capta tempestade e dispara cinco feixes elétricos em leque.",
+                    "Its dorsal sail gathers storm charge fanning five omega bolts.",
+                    "Posicione-se entre os feixes dourados durante a descarga.",
+                    "Stand cleanly between the golden bolt lanes during discharge.",
+                    PlanetaryMonsterSkillUxArchetype.BoneStormSail, PlanetaryMonsterSkillDelivery.MultiBeam,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Burn, 5.5f,
+                    1.40f, 10.5f, 21.5f, 2.15f, 0f, false, "#38D6FF", "#FFE169"),
+                BuildSkill("pm_vela_ossea_tempestade", 1, "Bastião da Vela Blindada", "Armored Sail Aegis",
+                    "Ergue muralha magnética ao longo do casco refletindo projéteis arcanos.",
+                    "Raises a magnetic storm wall along its hull deflecting heavy fire.",
+                    "Poupe habilidades principais para depois do relâmpago defensivo.",
+                    "Save main cooldowns until the defensive lightning arc drops.",
+                    PlanetaryMonsterSkillUxArchetype.BoneStormSail, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Reflect, 6.2f,
+                    1.25f, 17.5f, 21.0f, 0.0f, 0.45f, false, "#38D6FF", "#FFE169"),
+                BuildSkill("pm_vela_ossea_tempestade", 2, "Olho do Furacão Ômega", "Omega Hurricane Eye",
+                    "Convoca um ciclone elétrico puxando inimigos antes de um raio colossal.",
+                    "Summons an ionic cyclone pulling foes into a colossal strike.",
+                    "Corra para fora da borda externa do sigilo da tempestade.",
+                    "Sprint directly past the outer storm sigil rim before impact.",
+                    PlanetaryMonsterSkillUxArchetype.BoneStormSail, PlanetaryMonsterSkillDelivery.VortexPull,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Stun, 3.0f,
+                    2.30f, 23.0f, 20.0f, 3.65f, 0f, true, "#38D6FF", "#FFE169")
+            );
+
+            // 24. pm_sifao_turbina_vivo (Elite, 88-91, Grounded, 3.55m, Storm, LivingTurbineSiphon)
+            RegisterSpecies(
+                id: "pm_sifao_turbina_vivo", mapId: map, planetId: planet,
+                namePt: "Sifão-Turbina Vivo", nameEn: "Living Turbine Siphon",
+                titlePt: "ROTOR DA NÉVOA", titleEn: "MIST ROTOR",
+                habPt: "Ronda o Cemitério de Turbinas girando pás orgânicas que sugam nuvens iônicas.",
+                habEn: "Prowls the Turbine Graveyard spinning living blades to siphon ionic storm clouds.",
+                tier: PlanetaryMonsterThreatTier.Elite, loco: PlanetaryMonsterLocomotionMode.Grounded, hoverH: 0f,
+                minLv: 88, maxLv: 91, scale: 3.55f, hitR: 2.08f, sepR: 5.1f,
+                aggroR: 29f, prefR: 12.2f,
+                hp: 14400f, ward: 5050f, atk: 296f, sp: 418f, def: 132f, speed: 5.0f, turnRate: 3.7f,
+                xp: 4260, jp: 1600, sov: 3380,
+                priHex: "#5EF2FF", secHex: "#FF9F43", sigil: SigilStorm, orbital: false,
+                BuildSkill("pm_sifao_turbina_vivo", 0, "Jato da Turbina Iônica", "Ionic Turbine Jet",
+                    "Acelera as hélices lançando cone furioso de vento elétrico e faíscas.",
+                    "Spins its living rotor blasting a furious cone of charged wind.",
+                    "Contorne pelos lados quando as pás emitirem assobio agudo.",
+                    "Circle off-axis once the turbine blades whine upward in pitch.",
+                    PlanetaryMonsterSkillUxArchetype.LivingTurbineSiphon, PlanetaryMonsterSkillDelivery.ConeBreath,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Pressagio, 5.5f,
+                    1.25f, 9.5f, 17.5f, 1.92f, 0f, false, "#5EF2FF", "#FF9F43"),
+                BuildSkill("pm_sifao_turbina_vivo", 1, "Blindagem do Rotor Sobrecarga", "Overclocked Rotor Ward",
+                    "Gira em rotação máxima erguendo escudo elétrico de alta resistência.",
+                    "Overclocks rotor speed to surround itself in a dense storm ward.",
+                    "Quebre o ritmo com ataques de impacto ou espere a desaceleração.",
+                    "Break stance or wait for the rotor to spin back down.",
+                    PlanetaryMonsterSkillUxArchetype.LivingTurbineSiphon, PlanetaryMonsterSkillDelivery.WardBastion,
+                    PlanetaryMonsterAnimState.Defend, StatusEffectType.Protect, 6.0f,
+                    1.20f, 15.0f, 18.0f, 0.0f, 0.42f, false, "#5EF2FF", "#FF9F43"),
+                BuildSkill("pm_sifao_turbina_vivo", 2, "Maelstrom de Aspiração", "Intake Maelstrom",
+                    "Puxa tudo à frente para dentro das pás terminando em explosão iônica.",
+                    "Draws everything ahead toward its intake blades before bursting.",
+                    "Corra para o flanco oposto para quebrar a corrente de sucção.",
+                    "Sprint away diagonally to break the turbine suction cone.",
+                    PlanetaryMonsterSkillUxArchetype.LivingTurbineSiphon, PlanetaryMonsterSkillDelivery.VortexPull,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Silence, 4.5f,
+                    2.00f, 19.5f, 16.5f, 3.25f, 0f, true, "#5EF2FF", "#FF9F43")
+            );
+
+            // 25. pm_quilha_eletro_mare (Normal, 87-90, Hovering 0.55m, 2.80m, Storm, ElectroTideKeel, orbital hook)
+            RegisterSpecies(
+                id: "pm_quilha_eletro_mare", mapId: map, planetId: planet,
+                namePt: "Quilha de Eletro-Maré", nameEn: "Electro-Tide Keel",
+                titlePt: "LEME DO RAIO", titleEn: "LIGHTNING RUDDER",
+                habPt: "Desliza sobre as pontes dos Cargueiros dos Refugiados conduzindo correntes de alta voltagem.",
+                habEn: "Glides beside the Refugee Freighters channeling high-voltage currents along its keel.",
+                tier: PlanetaryMonsterThreatTier.Normal, loco: PlanetaryMonsterLocomotionMode.Hovering, hoverH: 0.55f,
+                minLv: 87, maxLv: 90, scale: 2.80f, hitR: 1.56f, sepR: 4.1f,
+                aggroR: 25f, prefR: 6.2f,
+                hp: 7950f, ward: 2640f, atk: 226f, sp: 298f, def: 108f, speed: 5.8f, turnRate: 4.8f,
+                xp: 2160, jp: 810, sov: 1640,
+                priHex: "#3EF5D6", secHex: "#7AA2FF", sigil: SigilStorm, orbital: true,
+                BuildSkill("pm_quilha_eletro_mare", 0, "Corte de Eletro-Maré", "Electro-Tide Slash",
+                    "Avança rasante ao convés deixando um rastro de faíscas azuladas.",
+                    "Skims low across the deck in a crackling high-voltage lunge.",
+                    "Saia da linha reta quando a barbatana traseira acender ciano.",
+                    "Sidestep off the lane as the rear rudder fins flare cyan.",
+                    PlanetaryMonsterSkillUxArchetype.ElectroTideKeel, PlanetaryMonsterSkillDelivery.LungeRush,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Slow, 4.5f,
+                    1.00f, 8.5f, 14.5f, 1.66f, 0f, false, "#3EF5D6", "#7AA2FF"),
+                BuildSkill("pm_quilha_eletro_mare", 1, "Arco de Alta Voltagem", "High-Voltage Arc",
+                    "Libera múltiplos feixes de arco voltaico que paralisam escudos.",
+                    "Fans crackling voltage arcs that disrupt guards and shields.",
+                    "Deslize para trás da linha lateral durante a carga elétrica.",
+                    "Rotate off the frontal arc while electricity gathers.",
+                    PlanetaryMonsterSkillUxArchetype.ElectroTideKeel, PlanetaryMonsterSkillDelivery.MultiBeam,
+                    PlanetaryMonsterAnimState.CastMagic, StatusEffectType.Disable, 3.2f,
+                    1.15f, 10.5f, 16.5f, 1.54f, 0f, false, "#3EF5D6", "#7AA2FF"),
+                BuildSkill("pm_quilha_eletro_mare", 2, "Maremoto Voltaico", "Voltaic Surge Nova",
+                    "Mergulha sobre o solo detonando uma onda circular de choque iônico.",
+                    "Slams flat against the deck unleashing a voltaic shockwave.",
+                    "Afaste-se do anel azul elétrico antes do impacto final.",
+                    "Clear the glowing blue surge ring before the slam strikes.",
+                    PlanetaryMonsterSkillUxArchetype.ElectroTideKeel, PlanetaryMonsterSkillDelivery.GroundNova,
+                    PlanetaryMonsterAnimState.Skill, StatusEffectType.Stun, 2.4f,
+                    1.75f, 16.5f, 13.0f, 2.88f, 0f, true, "#3EF5D6", "#7AA2FF")
+            );
+        }
+
         private static PlanetaryMonsterSkillDef BuildSkill(
             string speciesId,
             int slotIndex,
@@ -1838,10 +2891,12 @@ namespace PlanetDiscover.Core.Monsters
             _species.Add(species);
             _speciesById[id] = species;
 
-            if (mapId == PlanetaryMonsterMapId.FerrumIX)
-                _ferrumSpecies.Add(species);
-            else
-                _noZeroSpecies.Add(species);
+            if (!_speciesByMap.TryGetValue(mapId, out var mapList))
+            {
+                mapList = new List<PlanetaryMonsterSpeciesDef>(8);
+                _speciesByMap[mapId] = mapList;
+            }
+            mapList.Add(species);
 
             for (int i = 0; i < species.Skills.Count; i++)
             {
