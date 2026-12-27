@@ -5162,7 +5162,7 @@ namespace PlanetDiscover.Presentation.UI
                     Texture2D itemTex = ResolveItemIconTexture(p.ItemId);
                     if (itemTex != null)
                     {
-                        float iconPct = (pw >= 2 || ph >= 2) ? 84f : 92f;
+                        float iconPct = (pw >= 2 || ph >= 2) ? 96f : 95f;
                         var img = new Image { image = itemTex, scaleMode = ScaleMode.ScaleToFit };
                         img.style.width = Length.Percent(iconPct);
                         img.style.height = Length.Percent(iconPct);
