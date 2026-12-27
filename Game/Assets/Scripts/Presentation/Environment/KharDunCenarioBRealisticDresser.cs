@@ -460,9 +460,10 @@ namespace PlanetDiscover.Presentation
                 int gx = Mathf.Clamp(Mathf.RoundToInt(p.GridX), 0, KharDunCenarioBGridData.Width - 1);
                 int gy = Mathf.Clamp(Mathf.RoundToInt(p.GridY), 0, KharDunCenarioBGridData.Height - 1);
 
-                // Jamais bloqueia a ponte oculta ou spawns no abismo (exceto colunas ornamentais de parede)
+                // Jamais bloqueia a ponte oculta ou posiciona props sobre o topo de paredes ou abismo
                 if (grid.Kinds[gx, gy] == KharDunCenarioBTileKind.CrystalBridge) continue;
                 if (grid.Kinds[gx, gy] == KharDunCenarioBTileKind.AbyssPrecipice) continue;
+                if (grid.Kinds[gx, gy] == KharDunCenarioBTileKind.CavernWall) continue;
 
                 if (!p.SkipSocketClearance && IsTooCloseToAnySocket(grid, p.GridX, p.GridY, 2.0f))
                     continue;
@@ -509,6 +510,16 @@ namespace PlanetDiscover.Presentation
             DistinctPropCount = distinctIds.Count;
         }
 
+        /// <summary>Snapshot somente-leitura das posições Drive planejadas (usado pelos testes EditMode de integridade).</summary>
+        public static (string InstanceId, string AssetId, float GridX, float GridY, float TargetHeightMeters)[] GetPlannedPlacementsForAudit()
+        {
+            var src = BuildCenarioBDrivePlacements();
+            var result = new (string, string, float, float, float)[src.Length];
+            for (int i = 0; i < src.Length; i++)
+                result[i] = (src[i].InstanceId, src[i].AssetId, src[i].GridX, src[i].GridY, src[i].TargetHeightMeters);
+            return result;
+        }
+
         private static DrivePropPlacement[] BuildCenarioBDrivePlacements()
         {
             var warmFlame = new Color(1.00f, 0.68f, 0.30f);
@@ -523,11 +534,11 @@ namespace PlanetDiscover.Presentation
                 // --- Altar/Dais ritual sob o pedestal do Cristal na Ilha Central (baixo e sem cobrir o cristal) ---
                 new DrivePropPlacement { InstanceId = "CavB_Altar_CentralIsland", AssetId = "int_ritual_altar_dais", GridX = 16.0f, GridY = 15.5f, YawDeg = 90f, TargetHeightMeters = 0.56f, VerticalOffsetMeters = -0.16f, SkipSocketClearance = true },
 
-                // --- Braseiros rituais em pé (Entrada, Praça da Placa e Alcova do Portal) ---
-                new DrivePropPlacement { InstanceId = "CavB_Brazier_TabletN", AssetId = "int_standing_brazier_fire", GridX = 34.0f, GridY = 12.6f, YawDeg = 0f, TargetHeightMeters = 1.95f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = warmFlame, LightIntensity = 7.5f, LightRange = 12f },
-                new DrivePropPlacement { InstanceId = "CavB_Brazier_TabletS", AssetId = "int_standing_brazier_fire", GridX = 34.0f, GridY = 18.4f, YawDeg = 180f, TargetHeightMeters = 1.95f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = warmFlame, LightIntensity = 7.5f, LightRange = 12f },
-                new DrivePropPlacement { InstanceId = "CavB_Brazier_PortalN", AssetId = "int_standing_brazier_fire", GridX = 6.2f, GridY = 12.8f, YawDeg = 45f, TargetHeightMeters = 1.95f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = mysticViolet, LightIntensity = 6.5f, LightRange = 11f },
-                new DrivePropPlacement { InstanceId = "CavB_Brazier_PortalS", AssetId = "int_standing_brazier_fire", GridX = 6.2f, GridY = 18.2f, YawDeg = 135f, TargetHeightMeters = 1.95f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = mysticViolet, LightIntensity = 6.5f, LightRange = 11f },
+                // --- Braseiros rituais em pé (Entrada, Praça da Placa e Alcova do Portal; calibrados para não estourar a pedra da Placa) ---
+                new DrivePropPlacement { InstanceId = "CavB_Brazier_TabletN", AssetId = "int_standing_brazier_fire", GridX = 34.0f, GridY = 12.6f, YawDeg = 0f, TargetHeightMeters = 1.95f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = warmFlame, LightIntensity = 3.6f, LightRange = 9.0f },
+                new DrivePropPlacement { InstanceId = "CavB_Brazier_TabletS", AssetId = "int_standing_brazier_fire", GridX = 34.0f, GridY = 18.4f, YawDeg = 180f, TargetHeightMeters = 1.95f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = warmFlame, LightIntensity = 3.6f, LightRange = 9.0f },
+                new DrivePropPlacement { InstanceId = "CavB_Brazier_PortalN", AssetId = "int_standing_brazier_fire", GridX = 6.2f, GridY = 12.8f, YawDeg = 45f, TargetHeightMeters = 1.95f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = mysticViolet, LightIntensity = 4.2f, LightRange = 9.5f },
+                new DrivePropPlacement { InstanceId = "CavB_Brazier_PortalS", AssetId = "int_standing_brazier_fire", GridX = 6.2f, GridY = 18.2f, YawDeg = 135f, TargetHeightMeters = 1.95f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = mysticViolet, LightIntensity = 4.2f, LightRange = 9.5f },
 
                 // --- Arandelas com correntes em colunas nas extremidades ---
                 new DrivePropPlacement { InstanceId = "CavB_Sconce_EntryN", AssetId = "int_chained_column_sconce", GridX = 41.2f, GridY = 13.1f, YawDeg = -90f, TargetHeightMeters = 3.2f, VerticalOffsetMeters = -0.05f },
@@ -536,34 +547,34 @@ namespace PlanetDiscover.Presentation
                 new DrivePropPlacement { InstanceId = "CavB_Sconce_PortalSW", AssetId = "int_chained_column_sconce", GridX = 3.5f, GridY = 18.3f, YawDeg = 90f, TargetHeightMeters = 3.2f, VerticalOffsetMeters = -0.05f },
 
                 // --- Braseiros de pedra santuário ladeando os 4 Pilares do Enigma e a Ilha Central ---
-                new DrivePropPlacement { InstanceId = "CavB_SanctBrazier_NE", AssetId = "kd_sanctuary_braziers", GridX = 27.8f, GridY = 5.4f, YawDeg = 210f, TargetHeightMeters = 1.65f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = warmFlame, LightIntensity = 6.0f, LightRange = 10f },
-                new DrivePropPlacement { InstanceId = "CavB_SanctBrazier_SE", AssetId = "kd_sanctuary_braziers", GridX = 27.8f, GridY = 25.6f, YawDeg = 330f, TargetHeightMeters = 1.65f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = warmFlame, LightIntensity = 6.0f, LightRange = 10f },
-                new DrivePropPlacement { InstanceId = "CavB_SanctBrazier_NW", AssetId = "kd_sanctuary_braziers", GridX = 12.6f, GridY = 6.0f, YawDeg = 140f, TargetHeightMeters = 1.65f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = warmFlame, LightIntensity = 6.0f, LightRange = 10f },
-                new DrivePropPlacement { InstanceId = "CavB_SanctBrazier_SW", AssetId = "kd_sanctuary_braziers", GridX = 12.6f, GridY = 25.0f, YawDeg = 40f, TargetHeightMeters = 1.65f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = warmFlame, LightIntensity = 6.0f, LightRange = 10f },
+                new DrivePropPlacement { InstanceId = "CavB_SanctBrazier_NE", AssetId = "kd_sanctuary_braziers", GridX = 27.8f, GridY = 5.4f, YawDeg = 210f, TargetHeightMeters = 1.65f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = warmFlame, LightIntensity = 3.8f, LightRange = 8.5f },
+                new DrivePropPlacement { InstanceId = "CavB_SanctBrazier_SE", AssetId = "kd_sanctuary_braziers", GridX = 27.8f, GridY = 25.6f, YawDeg = 330f, TargetHeightMeters = 1.65f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = warmFlame, LightIntensity = 3.8f, LightRange = 8.5f },
+                new DrivePropPlacement { InstanceId = "CavB_SanctBrazier_NW", AssetId = "kd_sanctuary_braziers", GridX = 12.6f, GridY = 6.0f, YawDeg = 140f, TargetHeightMeters = 1.65f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = warmFlame, LightIntensity = 3.8f, LightRange = 8.5f },
+                new DrivePropPlacement { InstanceId = "CavB_SanctBrazier_SW", AssetId = "kd_sanctuary_braziers", GridX = 12.6f, GridY = 25.0f, YawDeg = 40f, TargetHeightMeters = 1.65f, VerticalOffsetMeters = -0.04f, AddWarmLight = true, LightColor = warmFlame, LightIntensity = 3.8f, LightRange = 8.5f },
                 new DrivePropPlacement { InstanceId = "CavB_SanctBrazier_IslandE1", AssetId = "kd_sanctuary_braziers", GridX = 23.2f, GridY = 12.4f, YawDeg = -90f, TargetHeightMeters = 1.55f, VerticalOffsetMeters = -0.04f },
                 new DrivePropPlacement { InstanceId = "CavB_SanctBrazier_IslandE2", AssetId = "kd_sanctuary_braziers", GridX = 23.2f, GridY = 18.6f, YawDeg = -90f, TargetHeightMeters = 1.55f, VerticalOffsetMeters = -0.04f },
 
-                // --- Veios de cristal nas paredes da caverna ---
+                // --- Veios de cristal encostados nas bases andáveis dos paredões ---
                 new DrivePropPlacement { InstanceId = "CavB_WallVein_North1", AssetId = "cav_crystal_wall_vein", GridX = 20.5f, GridY = 3.2f, YawDeg = 180f, TargetHeightMeters = 3.8f, VerticalOffsetMeters = -0.10f },
                 new DrivePropPlacement { InstanceId = "CavB_WallVein_South1", AssetId = "cav_crystal_wall_vein", GridX = 20.5f, GridY = 27.8f, YawDeg = 0f, TargetHeightMeters = 3.8f, VerticalOffsetMeters = -0.10f },
-                new DrivePropPlacement { InstanceId = "CavB_WallVein_EastN", AssetId = "cav_crystal_wall_vein", GridX = 34.4f, GridY = 8.4f, YawDeg = -135f, TargetHeightMeters = 3.5f, VerticalOffsetMeters = -0.10f },
-                new DrivePropPlacement { InstanceId = "CavB_WallVein_EastS", AssetId = "cav_crystal_wall_vein", GridX = 34.4f, GridY = 22.8f, YawDeg = -45f, TargetHeightMeters = 3.5f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallVein_EastN", AssetId = "cav_crystal_wall_vein", GridX = 34.0f, GridY = 9.0f, YawDeg = -135f, TargetHeightMeters = 3.5f, VerticalOffsetMeters = -0.10f },
+                new DrivePropPlacement { InstanceId = "CavB_WallVein_EastS", AssetId = "cav_crystal_wall_vein", GridX = 34.0f, GridY = 22.0f, YawDeg = -45f, TargetHeightMeters = 3.5f, VerticalOffsetMeters = -0.10f },
                 new DrivePropPlacement { InstanceId = "CavB_WallVein_WestN", AssetId = "cav_crystal_wall_vein", GridX = 6.2f, GridY = 9.8f, YawDeg = 135f, TargetHeightMeters = 3.6f, VerticalOffsetMeters = -0.10f },
                 new DrivePropPlacement { InstanceId = "CavB_WallVein_WestS", AssetId = "cav_crystal_wall_vein", GridX = 6.2f, GridY = 21.4f, YawDeg = 45f, TargetHeightMeters = 3.6f, VerticalOffsetMeters = -0.10f },
 
-                // --- Saias de desabamento/rocha nas bases dos paredões externos ---
-                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_N", AssetId = "cav_rubble_cavein_skirt", GridX = 24.5f, GridY = 3.4f, YawDeg = 175f, TargetHeightMeters = 2.1f, VerticalOffsetMeters = -0.12f },
-                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_S", AssetId = "cav_rubble_cavein_skirt", GridX = 16.5f, GridY = 27.6f, YawDeg = 5f, TargetHeightMeters = 2.1f, VerticalOffsetMeters = -0.12f },
-                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_NE", AssetId = "cav_rubble_cavein_skirt", GridX = 32.8f, GridY = 7.2f, YawDeg = -140f, TargetHeightMeters = 1.9f, VerticalOffsetMeters = -0.12f },
-                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_SE", AssetId = "cav_rubble_cavein_skirt", GridX = 32.8f, GridY = 23.8f, YawDeg = -40f, TargetHeightMeters = 1.9f, VerticalOffsetMeters = -0.12f },
-                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_NW", AssetId = "cav_rubble_cavein_skirt", GridX = 7.4f, GridY = 8.4f, YawDeg = 125f, TargetHeightMeters = 2.0f, VerticalOffsetMeters = -0.12f },
-                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_SW", AssetId = "cav_rubble_cavein_skirt", GridX = 7.4f, GridY = 22.8f, YawDeg = 55f, TargetHeightMeters = 2.0f, VerticalOffsetMeters = -0.12f },
+                // --- Saias de desabamento/rocha assentadas no piso andável junto aos paredões externos ---
+                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_N", AssetId = "cav_rubble_cavein_skirt", GridX = 24.2f, GridY = 4.0f, YawDeg = 175f, TargetHeightMeters = 2.1f, VerticalOffsetMeters = -0.12f },
+                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_S", AssetId = "cav_rubble_cavein_skirt", GridX = 16.5f, GridY = 27.0f, YawDeg = 5f, TargetHeightMeters = 2.1f, VerticalOffsetMeters = -0.12f },
+                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_NE", AssetId = "cav_rubble_cavein_skirt", GridX = 32.2f, GridY = 7.2f, YawDeg = -140f, TargetHeightMeters = 1.9f, VerticalOffsetMeters = -0.12f },
+                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_SE", AssetId = "cav_rubble_cavein_skirt", GridX = 32.2f, GridY = 23.8f, YawDeg = -40f, TargetHeightMeters = 1.9f, VerticalOffsetMeters = -0.12f },
+                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_NW", AssetId = "cav_rubble_cavein_skirt", GridX = 8.0f, GridY = 8.2f, YawDeg = 125f, TargetHeightMeters = 2.0f, VerticalOffsetMeters = -0.12f },
+                new DrivePropPlacement { InstanceId = "CavB_RubbleSkirt_SW", AssetId = "cav_rubble_cavein_skirt", GridX = 8.0f, GridY = 22.8f, YawDeg = 55f, TargetHeightMeters = 2.0f, VerticalOffsetMeters = -0.12f },
 
-                // --- Colunas de estalactites moldurando os cantos externos do anel ---
+                // --- Colunas de estalactites nos cantos externos do anel (fora da linha de visão da Praça da Placa) ---
                 new DrivePropPlacement { InstanceId = "CavB_StalactiteCol_N", AssetId = "cav_pillar_stalactite_col", GridX = 16.0f, GridY = 3.5f, YawDeg = 18f, TargetHeightMeters = 7.8f, VerticalOffsetMeters = -0.16f },
                 new DrivePropPlacement { InstanceId = "CavB_StalactiteCol_S", AssetId = "cav_pillar_stalactite_col", GridX = 25.0f, GridY = 27.2f, YawDeg = -22f, TargetHeightMeters = 7.8f, VerticalOffsetMeters = -0.16f },
-                new DrivePropPlacement { InstanceId = "CavB_StalactiteCol_ENE", AssetId = "cav_pillar_stalactite_col", GridX = 35.6f, GridY = 12.2f, YawDeg = 64f, TargetHeightMeters = 6.8f, VerticalOffsetMeters = -0.14f },
-                new DrivePropPlacement { InstanceId = "CavB_StalactiteCol_ESE", AssetId = "cav_pillar_stalactite_col", GridX = 35.6f, GridY = 19.2f, YawDeg = -54f, TargetHeightMeters = 6.8f, VerticalOffsetMeters = -0.14f },
+                new DrivePropPlacement { InstanceId = "CavB_StalactiteCol_ENE", AssetId = "cav_pillar_stalactite_col", GridX = 31.8f, GridY = 8.4f, YawDeg = 64f, TargetHeightMeters = 6.2f, VerticalOffsetMeters = -0.14f },
+                new DrivePropPlacement { InstanceId = "CavB_StalactiteCol_ESE", AssetId = "cav_pillar_stalactite_col", GridX = 31.8f, GridY = 22.6f, YawDeg = -54f, TargetHeightMeters = 6.2f, VerticalOffsetMeters = -0.14f },
 
                 // --- Cristais iridescentes & violetas ---
                 new DrivePropPlacement { InstanceId = "CavB_CrystalIrid_IslandN", AssetId = "kd_crystal_iridescent", GridX = 19.4f, GridY = 11.4f, YawDeg = 35f, TargetHeightMeters = 2.4f, VerticalOffsetMeters = -0.08f },
@@ -572,8 +583,8 @@ namespace PlanetDiscover.Presentation
                 new DrivePropPlacement { InstanceId = "CavB_CrystalIrid_OuterS", AssetId = "kd_crystal_iridescent", GridX = 18.2f, GridY = 26.8f, YawDeg = 165f, TargetHeightMeters = 2.6f, VerticalOffsetMeters = -0.08f },
                 new DrivePropPlacement { InstanceId = "CavB_CrystalViolet_PortalN", AssetId = "kd_crystal_violet", GridX = 3.8f, GridY = 14.0f, YawDeg = 85f, TargetHeightMeters = 2.5f, VerticalOffsetMeters = -0.08f },
                 new DrivePropPlacement { InstanceId = "CavB_CrystalViolet_PortalS", AssetId = "kd_crystal_violet", GridX = 3.8f, GridY = 17.0f, YawDeg = 95f, TargetHeightMeters = 2.5f, VerticalOffsetMeters = -0.08f },
-                new DrivePropPlacement { InstanceId = "CavB_CrystalViolet_NW", AssetId = "kd_crystal_violet", GridX = 7.8f, GridY = 6.2f, YawDeg = 120f, TargetHeightMeters = 2.3f, VerticalOffsetMeters = -0.08f },
-                new DrivePropPlacement { InstanceId = "CavB_CrystalViolet_SW", AssetId = "kd_crystal_violet", GridX = 7.8f, GridY = 24.8f, YawDeg = 60f, TargetHeightMeters = 2.3f, VerticalOffsetMeters = -0.08f },
+                new DrivePropPlacement { InstanceId = "CavB_CrystalViolet_NW", AssetId = "kd_crystal_violet", GridX = 8.4f, GridY = 9.8f, YawDeg = 120f, TargetHeightMeters = 2.3f, VerticalOffsetMeters = -0.08f },
+                new DrivePropPlacement { InstanceId = "CavB_CrystalViolet_SW", AssetId = "kd_crystal_violet", GridX = 8.4f, GridY = 21.2f, YawDeg = 60f, TargetHeightMeters = 2.3f, VerticalOffsetMeters = -0.08f },
 
                 // --- Ânforas místicas com velas ---
                 new DrivePropPlacement { InstanceId = "CavB_Amphora_TabletNE", AssetId = "clt_mystic_amphora_candles", GridX = 35.6f, GridY = 13.6f, YawDeg = 20f, TargetHeightMeters = 1.05f, VerticalOffsetMeters = -0.03f },
@@ -592,11 +603,11 @@ namespace PlanetDiscover.Presentation
                 new DrivePropPlacement { InstanceId = "CavB_Mushroom_EN", AssetId = "kd_mushroom_cluster", GridX = 33.8f, GridY = 9.6f, YawDeg = 195f, TargetHeightMeters = 0.76f, VerticalOffsetMeters = -0.04f },
                 new DrivePropPlacement { InstanceId = "CavB_Mushroom_ES", AssetId = "kd_mushroom_cluster", GridX = 33.8f, GridY = 21.8f, YawDeg = 55f, TargetHeightMeters = 0.76f, VerticalOffsetMeters = -0.04f },
 
-                // --- Acabamento rochoso organico nos cantos do chanfro do abismo (quebra contorno ortogonal de 1.6m) ---
-                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_NE1", AssetId = "kd_boulder_namaq_02", GridX = 24.4f, GridY = 9.6f, YawDeg = 32f, TargetHeightMeters = 0.78f, VerticalOffsetMeters = -0.26f },
-                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_SE1", AssetId = "kd_boulder_namaq_05", GridX = 24.6f, GridY = 21.2f, YawDeg = 148f, TargetHeightMeters = 0.72f, VerticalOffsetMeters = -0.24f },
-                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_NW1", AssetId = "kd_boulder_namaq_05", GridX = 11.4f, GridY = 10.6f, YawDeg = 74f, TargetHeightMeters = 0.82f, VerticalOffsetMeters = -0.28f },
-                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_SW1", AssetId = "kd_boulder_namaq_02", GridX = 11.6f, GridY = 20.4f, YawDeg = 212f, TargetHeightMeters = 0.80f, VerticalOffsetMeters = -0.28f },
+                // --- Acabamento rochoso orgânico na borda andável do precipício (sem flutuar sobre o abismo) ---
+                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_NE1", AssetId = "kd_boulder_namaq_02", GridX = 23.8f, GridY = 11.4f, YawDeg = 32f, TargetHeightMeters = 0.78f, VerticalOffsetMeters = -0.22f },
+                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_SE1", AssetId = "kd_boulder_namaq_05", GridX = 23.8f, GridY = 19.6f, YawDeg = 148f, TargetHeightMeters = 0.72f, VerticalOffsetMeters = -0.20f },
+                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_NW1", AssetId = "kd_boulder_namaq_05", GridX = 10.6f, GridY = 9.6f, YawDeg = 74f, TargetHeightMeters = 0.82f, VerticalOffsetMeters = -0.24f },
+                new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_SW1", AssetId = "kd_boulder_namaq_02", GridX = 10.6f, GridY = 21.4f, YawDeg = 212f, TargetHeightMeters = 0.80f, VerticalOffsetMeters = -0.24f },
                 new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_OuterN", AssetId = "kd_boulder_namaq_02", GridX = 26.8f, GridY = 7.4f, YawDeg = 118f, TargetHeightMeters = 0.88f, VerticalOffsetMeters = -0.28f },
                 new DrivePropPlacement { InstanceId = "CavB_AbyssRimRock_OuterS", AssetId = "kd_boulder_namaq_05", GridX = 26.6f, GridY = 23.6f, YawDeg = 265f, TargetHeightMeters = 0.86f, VerticalOffsetMeters = -0.28f }
             };

@@ -117,7 +117,8 @@ namespace PlanetDiscover.Presentation.Environment
             bool isCenarioB,
             IReadOnlyList<Vector3> waterPoolCenters,
             Vector3 boundsMin,
-            Vector3 boundsMax)
+            Vector3 boundsMax,
+            Func<Vector3, bool> isWalkableGround = null)
         {
             if (parent == null) return null;
             var existing = parent.GetComponentInChildren<CavernAtmosphereVfxController>(true);
@@ -126,15 +127,64 @@ namespace PlanetDiscover.Presentation.Environment
             var go = new GameObject(isCenarioB ? "KharDun_CenB_CavernAtmosphereVFX" : "KharDun_CenC_CavernAtmosphereVFX");
             go.transform.SetParent(parent, false);
             var ctrl = go.AddComponent<CavernAtmosphereVfxController>();
-            ctrl.BuildKharDunCavernAtmosphere(isCenarioB, waterPoolCenters, boundsMin, boundsMax);
+            ctrl.BuildKharDunCavernAtmosphere(isCenarioB, waterPoolCenters, boundsMin, boundsMax, isWalkableGround);
             return ctrl;
+        }
+
+        /// <summary>
+        /// Garante que cada braseiro/tocha fique apoiado em piso andável real (jamais flutuando sobre abismo
+        /// ou incrustado em parede), buscando o anel radial mais próximo quando o ponto bruto não for válido.
+        /// </summary>
+        public static bool TrySnapSconceToWalkableTile(
+            Vector3 poolCenter,
+            Vector3 preferredOffset,
+            float tileSize,
+            Func<Vector3, bool> isWalkableGround,
+            out Vector3 snappedPos)
+        {
+            Vector3 raw = poolCenter + preferredOffset;
+            if (isWalkableGround == null || isWalkableGround(raw))
+            {
+                snappedPos = raw;
+                return true;
+            }
+
+            float step = Mathf.Max(0.8f, tileSize);
+            bool found = false;
+            float bestDistSq = float.MaxValue;
+            Vector3 best = raw;
+
+            for (int ring = 1; ring <= 4; ring++)
+            {
+                for (int dx = -ring; dx <= ring; dx++)
+                for (int dz = -ring; dz <= ring; dz++)
+                {
+                    if (Mathf.Abs(dx) != ring && Mathf.Abs(dz) != ring) continue;
+                    Vector3 cand = new Vector3(raw.x + dx * step, raw.y, raw.z + dz * step);
+                    if (!isWalkableGround(cand)) continue;
+                    float poolDist = Vector2.Distance(new Vector2(cand.x, cand.z), new Vector2(poolCenter.x, poolCenter.z));
+                    if (poolDist < 2.6f) continue; // mantém fora do centro da poça d'água
+                    float dSq = (cand - raw).sqrMagnitude;
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        best = cand;
+                        found = true;
+                    }
+                }
+                if (found) break;
+            }
+
+            snappedPos = best;
+            return found;
         }
 
         private void BuildKharDunCavernAtmosphere(
             bool isCenarioB,
             IReadOnlyList<Vector3> waterPoolCenters,
             Vector3 boundsMin,
-            Vector3 boundsMax)
+            Vector3 boundsMax,
+            Func<Vector3, bool> isWalkableGround = null)
         {
             EnsureSharedMaterials();
             bool lowSpec = PerformanceProfile.IsLowSpec;
@@ -203,20 +253,28 @@ namespace PlanetDiscover.Presentation.Environment
                         planeCount: lowSpec ? 2 : 3);
                 }
 
-                // Braseiro / tocha quente na margem da poça para contraste chiaroscuro quente × frio
+                // Braseiro / tocha quente na margem ANDÁVEL da poça para contraste chiaroscuro quente × frio
                 if (SconceCount < maxSconces && (isCenarioB ? (i < 6) : (i % 2 == 1 || isBossWestZone)))
                 {
                     float sideX = (i % 2 == 0) ? -4.8f : 4.8f;
                     float sideZ = (i % 3 == 0) ? 4.2f : -4.0f;
-                    Vector3 sconcePos = pool + new Vector3(sideX, -0.02f, sideZ);
+                    if (!TrySnapSconceToWalkableTile(
+                            pool,
+                            new Vector3(sideX, -0.02f, sideZ),
+                            1.6f,
+                            isWalkableGround,
+                            out Vector3 sconcePos))
+                    {
+                        continue;
+                    }
                     SpawnTorchSconce(
                         sconceRoot,
                         $"CavernTorchSconce_{SconceCount}",
                         sconcePos,
                         scale: 1.05f,
                         addPointLight: !lowSpec || SconceCount < 4,
-                        lightIntensity: isBossWestZone ? 15.5f : 13.5f,
-                        lightRange: 13.5f,
+                        lightIntensity: isBossWestZone ? 14.5f : (isCenarioB ? 6.5f : 12.5f),
+                        lightRange: isCenarioB ? 10.5f : 13.5f,
                         useKharDunLightBudget: true,
                         seed: i * 9.1f + 3.4f);
                 }

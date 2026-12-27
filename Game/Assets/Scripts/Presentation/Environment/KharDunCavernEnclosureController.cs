@@ -158,8 +158,19 @@ namespace PlanetDiscover.Presentation
                 poolCenters.Add(_waterPools[i].Center);
             var boundsMin = new Vector3(originX, 0f, originZ);
             var boundsMax = new Vector3(originX + width * tileSize, 0f, originZ + height * tileSize);
+            Func<Vector3, bool> isWalkableGround = worldPos =>
+            {
+                int gx = Mathf.FloorToInt((worldPos.x - originX) / tileSize);
+                int gy = (height - 1) - Mathf.FloorToInt((worldPos.z - originZ) / tileSize);
+                if (gx < 0 || gy < 0 || gx >= width || gy >= height) return false;
+                if (isCenarioB && gridB != null)
+                    return gridB.WalkableBase[gx, gy];
+                if (!isCenarioB && gridC != null)
+                    return gridC.Walkable[gx, gy];
+                return isWalkable[gx, gy];
+            };
             AtmosphereVfx = CavernAtmosphereVfxController.EnsureForKharDunCavern(
-                transform, isCenarioB, poolCenters, boundsMin, boundsMax);
+                transform, isCenarioB, poolCenters, boundsMin, boundsMax, isWalkableGround);
 
             // 6. Registra chunks e rochas altas no KharDunEdgeOccluderFader (layer 2 IgnoreRaycast) para nunca tampar o herói
             RegisterWithOccluderFader(faderRenderers);
@@ -638,6 +649,21 @@ namespace PlanetDiscover.Presentation
             tris.Add(i0 + 0); tris.Add(i0 + 2); tris.Add(i0 + 3);
         }
 
+        public const float ObsidianCliffLocalMaxRadiusMeters = 1.131f;
+
+        /// <summary>Limita a escala XZ da formação de obsidiana para que a base jamais invada tiles andáveis.</summary>
+        public static float ComputeSafeObsidianCliffScale(
+            float desiredScale,
+            float minWalkableEdgeDistMeters,
+            float localMaxHorizontalRadius = ObsidianCliffLocalMaxRadiusMeters,
+            float edgeMarginMeters = 0.15f)
+        {
+            if (localMaxHorizontalRadius <= 0.001f) return 0f;
+            float maxSafe = (minWalkableEdgeDistMeters - edgeMarginMeters) / localMaxHorizontalRadius;
+            if (maxSafe < 1.35f) return 0f;
+            return Mathf.Min(desiredScale, maxSafe);
+        }
+
         private void SpawnObsidianCliffAccents(
             int width,
             int height,
@@ -682,9 +708,28 @@ namespace PlanetDiscover.Presentation
 
                 float wx = originX + (x + 0.5f) * tileSize;
                 float wz = originZ + ((height - 1) - y + 0.5f) * tileSize;
+
+                // Mede a distância real até a borda do tile andável mais próximo para zero invasão no piso!
+                float minWalkEdgeDist = float.MaxValue;
+                for (int ux = Mathf.Max(0, x - 5); ux <= Mathf.Min(width - 1, x + 5); ux++)
+                for (int uy = Mathf.Max(0, y - 5); uy <= Mathf.Min(height - 1, y + 5); uy++)
+                {
+                    if (!isWalkable[ux, uy]) continue;
+                    float tx0 = originX + ux * tileSize;
+                    float tx1 = tx0 + tileSize;
+                    float tz0 = originZ + ((height - 1) - uy) * tileSize;
+                    float tz1 = tz0 + tileSize;
+                    float cx = Mathf.Clamp(wx, tx0, tx1);
+                    float cz = Mathf.Clamp(wz, tz0, tz1);
+                    float dist = Vector2.Distance(new Vector2(wx, wz), new Vector2(cx, cz));
+                    if (dist < minWalkEdgeDist) minWalkEdgeDist = dist;
+                }
+
                 // Escala QUASE uniforme: o UV da malha foi desenhado para ~1:1:1. A escala antiga (xz = 0,42-0,58 x altura)
                 // esticava a textura 1,7-2,4x na vertical (borrao/risco ciano) e dobrava a emissiva. Estiramento maximo 1,22x.
-                float xzScale = Mathf.Lerp(CliffUniformScaleMin, CliffUniformScaleMax, Hash01(x, y, 809));
+                float desiredXzScale = Mathf.Lerp(CliffUniformScaleMin, CliffUniformScaleMax, Hash01(x, y, 809));
+                float xzScale = ComputeSafeObsidianCliffScale(desiredXzScale, minWalkEdgeDist);
+                if (xzScale <= 0f) continue;
                 float hScale = xzScale * Mathf.Lerp(1.0f, CliffMaxVerticalStretch, Hash01(x, y, 911));
                 float yaw = Hash01(x, y, 613) * 360f;
 
