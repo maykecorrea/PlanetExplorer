@@ -135,7 +135,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private readonly List<RuntimeStation> _stations = new List<RuntimeStation>();
         private readonly List<Transform> _npcBodyTransforms = new List<Transform>();
-        private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _npcBodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(32);
+        private readonly List<Transform> _allExteriorBodyTransforms = new List<Transform>(48);
+        private readonly List<PlanetDiscover.Core.Navigation.SolidBodyCircle> _npcBodyScratch = new List<PlanetDiscover.Core.Navigation.SolidBodyCircle>(64);
+        private AureaNexoCrowdController _crowdController;
         private RuntimeStation _nearestStation;
         private List<AureaNexoContractOffer> _contracts;
         private readonly HashSet<string> _acceptedContractIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -206,6 +208,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             BuildCosmicSkyAndPlanetBackdrop();
             BuildCityBaseMesh();
             PopulateDropIn3DAssets();
+            SpawnLivingCrowd();
             SpawnHeroAndPet();
             BuildOverlayHud();
             EnsureUnifiedCityHudAndSystems();
@@ -490,6 +493,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 _worldPrompt.Hide(Time.unscaledDeltaTime);
             }
 
+            if (_crowdController != null && !IsInsideInterior)
+                _crowdController.TickCrowd(dt, _heroActor, MainCamera);
+
             UpdateCamera(dt);
             UpdateDistrictHud();
             SuppressLowHpBloodOverlayForTruceMode();
@@ -716,6 +722,17 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
 
             Debug.Log($"[AureaNexo] {LastAssetLoadReport.CustomLoadedCount}/{LastAssetLoadReport.Slots.Count} modelos 3D reais carregados; {LastAssetLoadReport.ProxyActiveCount} proxies; {_stations.Count} estações/entradas [F] ativas.");
+        }
+
+        private void SpawnLivingCrowd()
+        {
+            var old = GameObject.Find("AureaNexo_LivingCrowd");
+            if (old != null) SafeDestroy(old);
+
+            var crowdGo = new GameObject("AureaNexo_LivingCrowd");
+            crowdGo.transform.SetParent(transform, false);
+            _crowdController = crowdGo.AddComponent<AureaNexoCrowdController>();
+            _crowdController.Initialize(_loader);
         }
 
         private void SpawnHeroAndPet()

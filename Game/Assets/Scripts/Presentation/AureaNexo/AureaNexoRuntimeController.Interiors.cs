@@ -418,6 +418,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             if (_cityBaseRoot != null) _cityBaseRoot.SetActive(false);
             if (_dropInSlotsRoot != null) _dropInSlotsRoot.SetActive(false);
+            if (_crowdController != null) _crowdController.SetCrowdVisible(false);
             if (_cosmosBackdropRoot != null) _cosmosBackdropRoot.SetActive(false);
 
             if (_exteriorSunLight != null)
@@ -438,6 +439,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             if (_cityBaseRoot != null) _cityBaseRoot.SetActive(_savedCityBaseActive);
             if (_dropInSlotsRoot != null) _dropInSlotsRoot.SetActive(_savedDropInActive);
+            if (_crowdController != null) _crowdController.SetCrowdVisible(_savedDropInActive);
             if (_cosmosBackdropRoot != null) _cosmosBackdropRoot.SetActive(_savedCosmosBackdropActive);
 
             if (_exteriorSunLight != null)
@@ -1150,7 +1152,19 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private List<Transform> GetActiveNpcBodyTransforms()
         {
-            return (IsInsideInterior && _activeInteriorRoom != null) ? _activeInteriorRoom.NpcBodyTransforms : _npcBodyTransforms;
+            if (IsInsideInterior && _activeInteriorRoom != null)
+                return _activeInteriorRoom.NpcBodyTransforms;
+            if (_crowdController == null || _crowdController.BodyTransforms.Count == 0)
+                return _npcBodyTransforms;
+            _allExteriorBodyTransforms.Clear();
+            _allExteriorBodyTransforms.AddRange(_npcBodyTransforms);
+            var crowdBodies = _crowdController.BodyTransforms;
+            for (int i = 0; i < crowdBodies.Count; i++)
+            {
+                if (crowdBodies[i] != null)
+                    _allExteriorBodyTransforms.Add(crowdBodies[i]);
+            }
+            return _allExteriorBodyTransforms;
         }
 
         private float SampleActiveWalkableFloorY(float worldX, float worldZ, out bool walkable)

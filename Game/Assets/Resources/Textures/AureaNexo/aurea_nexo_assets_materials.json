@@ -1,6 +1,6 @@
 {
-  "assetCount": 86,
-  "materialCount": 320,
+  "assetCount": 95,
+  "materialCount": 329,
   "items": [
     {
       "materialName": "MAT_arch_bridge_ornate_00",
@@ -7041,6 +7041,213 @@
       ],
       "emissionStrength": 1.85,
       "assetName": "npc_aurea_artifice_solon"
+    },
+    {
+      "materialName": "MAT_npc_citizen_fem_lythra_00",
+      "originalName": "MAT_npc_citizen_fem_lythra_00",
+      "albedo": "Textures/AureaNexo/Assets/npc_citizen_fem_lythra_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_citizen_fem_lythra_normal",
+      "metallicGlossMap": "Textures/AureaNexo/Assets/npc_citizen_fem_lythra_metallic_smoothness",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 1.0,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citizen_fem_lythra"
+    },
+    {
+      "materialName": "MAT_npc_citizen_fem_nyra_00",
+      "originalName": "MAT_npc_citizen_fem_nyra_00",
+      "albedo": "Textures/AureaNexo/Assets/npc_citizen_fem_nyra_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_citizen_fem_nyra_normal",
+      "metallicGlossMap": "Textures/AureaNexo/Assets/npc_citizen_fem_nyra_metallic_smoothness",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 1.0,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citizen_fem_nyra"
+    },
+    {
+      "materialName": "MAT_npc_citizen_fem_solara_00",
+      "originalName": "MAT_npc_citizen_fem_solara_00",
+      "albedo": "Textures/AureaNexo/Assets/npc_citizen_fem_solara_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_citizen_fem_solara_normal",
+      "metallicGlossMap": "Textures/AureaNexo/Assets/npc_citizen_fem_solara_metallic_smoothness",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 1.0,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citizen_fem_solara"
+    },
+    {
+      "materialName": "MAT_npc_citizen_fem_vespera_00",
+      "originalName": "MAT_npc_citizen_fem_vespera_00",
+      "albedo": "Textures/AureaNexo/Assets/npc_citizen_fem_vespera_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_citizen_fem_vespera_normal",
+      "metallicGlossMap": "Textures/AureaNexo/Assets/npc_citizen_fem_vespera_metallic_smoothness",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 1.0,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citizen_fem_vespera"
+    },
+    {
+      "materialName": "MAT_npc_citizen_kid_celestino_00",
+      "originalName": "MAT_npc_citizen_kid_celestino_00",
+      "albedo": "Textures/AureaNexo/Assets/npc_citizen_kid_celestino_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_citizen_kid_celestino_normal",
+      "metallicGlossMap": "Textures/AureaNexo/Assets/npc_citizen_kid_celestino_metallic_smoothness",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 1.0,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citizen_kid_celestino"
+    },
+    {
+      "materialName": "MAT_npc_citizen_kid_coralix_00",
+      "originalName": "MAT_npc_citizen_kid_coralix_00",
+      "albedo": "Textures/AureaNexo/Assets/npc_citizen_kid_coralix_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_citizen_kid_coralix_normal",
+      "metallicGlossMap": "Textures/AureaNexo/Assets/npc_citizen_kid_coralix_metallic_smoothness",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 1.0,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citizen_kid_coralix"
+    },
+    {
+      "materialName": "MAT_npc_citizen_kid_lumenari_00",
+      "originalName": "MAT_npc_citizen_kid_lumenari_00",
+      "albedo": "Textures/AureaNexo/Assets/npc_citizen_kid_lumenari_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_citizen_kid_lumenari_normal",
+      "metallicGlossMap": "Textures/AureaNexo/Assets/npc_citizen_kid_lumenari_metallic_smoothness",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 1.0,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citizen_kid_lumenari"
+    },
+    {
+      "materialName": "MAT_npc_citizen_kid_nacreon_00",
+      "originalName": "MAT_npc_citizen_kid_nacreon_00",
+      "albedo": "Textures/AureaNexo/Assets/npc_citizen_kid_nacreon_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_citizen_kid_nacreon_normal",
+      "metallicGlossMap": "Textures/AureaNexo/Assets/npc_citizen_kid_nacreon_metallic_smoothness",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 1.0,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citizen_kid_nacreon"
+    },
+    {
+      "materialName": "MAT_npc_citizen_kid_veridiana_00",
+      "originalName": "MAT_npc_citizen_kid_veridiana_00",
+      "albedo": "Textures/AureaNexo/Assets/npc_citizen_kid_veridiana_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_citizen_kid_veridiana_normal",
+      "metallicGlossMap": "Textures/AureaNexo/Assets/npc_citizen_kid_veridiana_metallic_smoothness",
+      "emissive": "",
+      "baseColor": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "metallic": 1.0,
+      "smoothness": 1.0,
+      "emissionColor": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "npc_citizen_kid_veridiana"
     }
   ]
 }
