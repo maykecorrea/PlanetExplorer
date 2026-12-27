@@ -13,6 +13,7 @@ namespace PlanetDiscover.Editor
     {
         private const string PetModelsFolder = "Assets/Resources/Models/Pets/";
         private const string PetTexturesFolder = "Assets/Resources/Textures/Pets/";
+        private const string PetPbrTexturesFolder = "Assets/Resources/Textures/Pets/PBR/";
 
         private static readonly string[] LoopClips = { "Idle", "Walk", "Run", "Sniff", "Idle2" };
 
@@ -22,9 +23,21 @@ namespace PlanetDiscover.Editor
             if (!norm.StartsWith(PetModelsFolder, StringComparison.OrdinalIgnoreCase)) return;
 
             var importer = (ModelImporter)assetImporter;
-            importer.animationType = ModelImporterAnimationType.Legacy;
-            importer.importAnimation = true;
-            importer.generateAnimations = ModelImporterGenerateAnimations.GenerateAnimations;
+            string fileName = System.IO.Path.GetFileNameWithoutExtension(norm);
+            bool isStaticPbrPet = fileName.StartsWith("pet_t", StringComparison.OrdinalIgnoreCase);
+
+            if (isStaticPbrPet)
+            {
+                importer.animationType = ModelImporterAnimationType.None;
+                importer.importAnimation = false;
+                importer.generateAnimations = ModelImporterGenerateAnimations.DontGenerate;
+            }
+            else
+            {
+                importer.animationType = ModelImporterAnimationType.Legacy;
+                importer.importAnimation = true;
+                importer.generateAnimations = ModelImporterGenerateAnimations.GenerateAnimations;
+            }
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             importer.importCameras = false;
             importer.importLights = false;
@@ -35,6 +48,8 @@ namespace PlanetDiscover.Editor
         {
             string norm = assetPath.Replace("\\", "/");
             if (!norm.StartsWith(PetModelsFolder, StringComparison.OrdinalIgnoreCase)) return;
+            string fileName = System.IO.Path.GetFileNameWithoutExtension(norm);
+            if (fileName.StartsWith("pet_t", StringComparison.OrdinalIgnoreCase)) return;
 
             var importer = (ModelImporter)assetImporter;
             var clips = importer.defaultClipAnimations;
@@ -57,6 +72,32 @@ namespace PlanetDiscover.Editor
             if (!norm.StartsWith(PetTexturesFolder, StringComparison.OrdinalIgnoreCase)) return;
 
             var importer = (TextureImporter)assetImporter;
+            if (norm.StartsWith(PetPbrTexturesFolder, StringComparison.OrdinalIgnoreCase))
+            {
+                string lower = norm.ToLowerInvariant();
+                if (lower.EndsWith("_normal.png"))
+                {
+                    importer.textureType = TextureImporterType.NormalMap;
+                    importer.sRGBTexture = false;
+                }
+                else if (lower.EndsWith("_metallic.png"))
+                {
+                    importer.textureType = TextureImporterType.Default;
+                    importer.sRGBTexture = false;
+                }
+                else
+                {
+                    importer.textureType = TextureImporterType.Default;
+                    importer.sRGBTexture = true;
+                }
+                importer.mipmapEnabled = true;
+                importer.filterMode = FilterMode.Bilinear;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.maxTextureSize = 512;
+                importer.textureCompression = TextureImporterCompression.Compressed;
+                return;
+            }
+
             importer.textureType = TextureImporterType.Default;
             importer.sRGBTexture = true;
             importer.mipmapEnabled = false;

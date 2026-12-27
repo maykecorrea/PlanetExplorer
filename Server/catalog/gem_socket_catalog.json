@@ -9121,6 +9121,306 @@
             "unique": false
         },
         {
+            "id": "pet_t2_drone_gaivota",
+            "slot": "Pet",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "pet_t2_mariposa_fosforo",
+            "slot": "Pet",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "pet_t2_mula_cofre",
+            "slot": "Pet",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "pet_t2_pangolim_cobre",
+            "slot": "Pet",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "pet_t2_polvo_ampola",
+            "slot": "Pet",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "pet_t2_quelonio_coral",
+            "slot": "Pet",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "pet_t2_raposa_espelho",
+            "slot": "Pet",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "pet_t2_rato_volt",
+            "slot": "Pet",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "pet_t2_rover_balista",
+            "slot": "Pet",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "pet_t2_vespa_prisma",
+            "slot": "Pet",
+            "gemSlots": 1,
+            "unique": false
+        },
+        {
+            "id": "pet_t3_caca_valquiria",
+            "slot": "Pet",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "pet_t3_escorpiao_ambar",
+            "slot": "Pet",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "pet_t3_golem_basalto",
+            "slot": "Pet",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "pet_t3_grifo_latao",
+            "slot": "Pet",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "pet_t3_lontra_turbina",
+            "slot": "Pet",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "pet_t3_louva_vidro",
+            "slot": "Pet",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "pet_t3_operaria_astrolabio",
+            "slot": "Pet",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "pet_t3_sino_oraculo",
+            "slot": "Pet",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "pet_t3_tatu_geodo",
+            "slot": "Pet",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "pet_t3_turibulo_vivo",
+            "slot": "Pet",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "pet_t4_broto_genese",
+            "slot": "Pet",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "pet_t4_cao_cidadela",
+            "slot": "Pet",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "pet_t4_enguia_aurora",
+            "slot": "Pet",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "pet_t4_falcao_taquion",
+            "slot": "Pet",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "pet_t4_fenix_postal",
+            "slot": "Pet",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "pet_t4_fragata_aegis",
+            "slot": "Pet",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "pet_t4_lince_penumbra",
+            "slot": "Pet",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "pet_t4_nautilus_catedral",
+            "slot": "Pet",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "pet_t4_salamandra_fenda",
+            "slot": "Pet",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "pet_t4_sextante_miragem",
+            "slot": "Pet",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "pet_t5_baleote_onix",
+            "slot": "Pet",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "pet_t5_calice_alvorada",
+            "slot": "Pet",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "pet_t5_cometa_cacador",
+            "slot": "Pet",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "pet_t5_cria_leviata",
+            "slot": "Pet",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "pet_t5_dread_omega",
+            "slot": "Pet",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "pet_t5_escolopendra_crono",
+            "slot": "Pet",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "pet_t5_esfinge_silica",
+            "slot": "Pet",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "pet_t5_hidra_lotus",
+            "slot": "Pet",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "pet_t5_mantis_eclipse",
+            "slot": "Pet",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "pet_t5_serafim_plasma",
+            "slot": "Pet",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "pet_t6_borboleta_anu",
+            "slot": "Pet",
+            "gemSlots": 5,
+            "unique": false
+        },
+        {
+            "id": "pet_t6_egide_arquiteto",
+            "slot": "Pet",
+            "gemSlots": 5,
+            "unique": false
+        },
+        {
+            "id": "pet_t6_fenix_relogio",
+            "slot": "Pet",
+            "gemSlots": 5,
+            "unique": false
+        },
+        {
+            "id": "pet_t6_gemeos_polaridade",
+            "slot": "Pet",
+            "gemSlots": 5,
+            "unique": false
+        },
+        {
+            "id": "pet_t6_herdeiro_draconis",
+            "slot": "Pet",
+            "gemSlots": 5,
+            "unique": false
+        },
+        {
+            "id": "pet_t6_lotus_eterno",
+            "slot": "Pet",
+            "gemSlots": 5,
+            "unique": false
+        },
+        {
+            "id": "pet_t6_olho_astrolabio",
+            "slot": "Pet",
+            "gemSlots": 5,
+            "unique": false
+        },
+        {
+            "id": "pet_t6_pantera_singular",
+            "slot": "Pet",
+            "gemSlots": 5,
+            "unique": false
+        },
+        {
+            "id": "pet_t6_quelonio_cidadela",
+            "slot": "Pet",
+            "gemSlots": 5,
+            "unique": false
+        },
+        {
+            "id": "pet_t6_valquiria_armada",
+            "slot": "Pet",
+            "gemSlots": 5,
+            "unique": false
+        },
+        {
             "id": "ring_dex_t2",
             "slot": "Ring",
             "gemSlots": 1,
@@ -9609,6 +9909,246 @@
         },
         {
             "id": "pet_spacesgip",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t1_besouro_bit",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t1_boia_neblina",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t1_casulo_brasa",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t1_coruja_polen",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t1_gecko_lanterna",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t1_lebre_sucata",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t1_mola_orvalho",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t1_siri_salino",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t1_sonda_bussola",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t1_tatu_ferrugem",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t2_drone_gaivota",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t2_mariposa_fosforo",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t2_mula_cofre",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t2_pangolim_cobre",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t2_polvo_ampola",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t2_quelonio_coral",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t2_raposa_espelho",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t2_rato_volt",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t2_rover_balista",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t2_vespa_prisma",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t3_caca_valquiria",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t3_escorpiao_ambar",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t3_golem_basalto",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t3_grifo_latao",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t3_lontra_turbina",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t3_louva_vidro",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t3_operaria_astrolabio",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t3_sino_oraculo",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t3_tatu_geodo",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t3_turibulo_vivo",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t4_broto_genese",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t4_cao_cidadela",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t4_enguia_aurora",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t4_falcao_taquion",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t4_fenix_postal",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t4_fragata_aegis",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t4_lince_penumbra",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t4_nautilus_catedral",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t4_salamandra_fenda",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t4_sextante_miragem",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t5_baleote_onix",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t5_calice_alvorada",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t5_cometa_cacador",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t5_cria_leviata",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t5_dread_omega",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t5_escolopendra_crono",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t5_esfinge_silica",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t5_hidra_lotus",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t5_mantis_eclipse",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t5_serafim_plasma",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t6_borboleta_anu",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t6_egide_arquiteto",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t6_fenix_relogio",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t6_gemeos_polaridade",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t6_herdeiro_draconis",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t6_lotus_eterno",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t6_olho_astrolabio",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t6_pantera_singular",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t6_quelonio_cidadela",
+            "reason": "pet"
+        },
+        {
+            "id": "pet_t6_valquiria_armada",
             "reason": "pet"
         },
         {

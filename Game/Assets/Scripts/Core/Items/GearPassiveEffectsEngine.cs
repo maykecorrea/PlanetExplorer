@@ -32,8 +32,12 @@ namespace PlanetDiscover.Core.Items
         public float DoubleActionEchoChance;
         public float KnockbackBonusMeters;
         public float FireDamageBonusPercent;    // Cristal da Chama Solar
-        public float CooldownReductionPercent;  // Cristal do Passado
-        public float HealingBonusPercent;       // Cristal da Vida
+        public float CooldownReductionPercent;  // Cristal do Passado / Pets / Sets
+        public float HealingBonusPercent;       // Cristal da Vida / Pets
+        public float BonusDropRatePercent;      // Passivas utilitárias de Pets
+        public float BonusXpPercent;            // Passivas utilitárias de Pets
+        public float BonusGoldPercent;          // Passivas utilitárias de Pets
+        public float BonusMoveSpeedPercent;     // Passivas utilitárias de Pets
         public bool StartsWithShield;
         public bool StartsWithProtect;
         public bool StartsWithShell;
@@ -63,6 +67,8 @@ namespace PlanetDiscover.Core.Items
             ArmorSetEvaluator.ApplyToGearPassives(unit, s);
             // Bônus da Matriz Astral de Passivas do Personagem (equilibrados com tetos rígidos)
             AstralPassiveEvaluator.ApplyToGearPassives(unit, s);
+            // Passivas únicas dos 64 Pets Companheiros (4 iniciais + 60 T1..T6)
+            PetPassiveEffectsSystem.ApplyToGearPassives(unit, s);
             return s;
         }
 

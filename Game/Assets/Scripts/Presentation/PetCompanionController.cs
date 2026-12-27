@@ -12,7 +12,11 @@ namespace PlanetDiscover.Presentation
     {
         QuadrupedAnimated = 0, // Pastor Alemão e Pug (esqueleto + clipes Idle/Walk/Run/Sniff/Eat)
         WheeledRover = 1,      // Round Rover (rodas giram, suspensão balança, antena)
-        HoverShip = 2          // Nave-Abelha (paira, inclina nas curvas, mergulha ao acelerar)
+        HoverShip = 2,         // Nave-Abelha (paira, inclina nas curvas, mergulha ao acelerar)
+        PbrGround = 3,         // Novos pets terrestres PBR (trote suave, respiração e inclinação em curva)
+        PbrHover = 4,          // Novos pets flutuantes PBR (paira com ondulação orgânica e brilho noturno)
+        PbrWinged = 5,         // Novos pets alados PBR (voo planado com batimento rítmico e banking)
+        PbrShip = 6            // Novos drones/naves PBR (paira alto, inclina nas curvas e acende propulsor à noite)
     }
 
     public enum PetLocomotionState
@@ -226,8 +230,9 @@ namespace PlanetDiscover.Presentation
             switch (d.Kind)
             {
                 case PetMotionKind.QuadrupedAnimated: return d.TargetHeight * 0.78f + 0.06f;
+                case PetMotionKind.PbrGround: return d.TargetHeight * 0.62f + 0.04f;
                 case PetMotionKind.WheeledRover: return 0.42f;
-                default: return 0f; // nave-abelha paira alto
+                default: return 0f; // nave-abelha e pets aéreos pairam alto
             }
         }
 
@@ -299,6 +304,11 @@ namespace PlanetDiscover.Presentation
             {
                 if (string.Equals(Roster[i].Id, lookup, StringComparison.OrdinalIgnoreCase))
                     return Roster[i];
+            }
+            if (PetCompanionExpandedRoster.TryGet(equippedPetItemId, out var expandedDef)
+                || PetCompanionExpandedRoster.TryGet(lookup, out expandedDef))
+            {
+                return expandedDef;
             }
             return null;
         }
@@ -596,7 +606,7 @@ namespace PlanetDiscover.Presentation
             // 1. Alvo = ponto no rastro do herói + desvio lateral de formação
             Vector3 trailPoint = SampleTrail(_heroTrail, heroPos, def.TrailDistance, -heroFwd, out Vector3 tangent);
             Vector3 lateral = Vector3.Cross(Vector3.up, tangent).normalized;
-            float sway = def.Kind == PetMotionKind.HoverShip ? Mathf.Sin(_clock * 0.7f + index) * 0.45f : 0f;
+            float sway = PetCompanionExpandedRoster.IsAirborne(def.Kind) ? Mathf.Sin(_clock * 0.7f + index) * 0.45f : 0f;
             Vector3 target = trailPoint + lateral * (def.LateralOffset + sway);
             target.y = 0f;
             var walkable = WalkableConstraint;
@@ -642,7 +652,7 @@ namespace PlanetDiscover.Presentation
             float desired = DesiredFollowSpeed(dist, def.MaxSpeed);
             Vector3 desiredVel = dist > 1e-4f ? toTarget / dist * desired : Vector3.zero;
 
-            if (def.Kind != PetMotionKind.HoverShip)
+            if (!PetCompanionExpandedRoster.IsAirborne(def.Kind))
             {
                 Vector3 push = Vector3.zero;
                 // Nunca sobrepõe o herói: folga = raio do herói + metade do corpo do pet (empurra suave, não teleporta).
@@ -652,7 +662,7 @@ namespace PlanetDiscover.Presentation
                 if (dh < heroClear && dh > 1e-4f) push += fromHero / dh * (heroClear - dh) * 4.0f;
                 for (int j = 0; j < _pets.Count; j++)
                 {
-                    if (j == index || _pets[j].Def.Kind == PetMotionKind.HoverShip) continue;
+                    if (j == index || PetCompanionExpandedRoster.IsAirborne(_pets[j].Def.Kind)) continue;
                     Vector3 away = pet.Position - _pets[j].Position;
                     away.y = 0f;
                     float d = away.magnitude;
@@ -726,7 +736,7 @@ namespace PlanetDiscover.Presentation
             }
 
             // Separação física rígida de pets terrestres contra o Herói e outros pets (nunca entra nas pernas do herói)
-            if (def.Kind != PetMotionKind.HoverShip)
+            if (!PetCompanionExpandedRoster.IsAirborne(def.Kind))
             {
                 float minHeroDist = PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius
                                     + PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.GroundPetBodyRadius;
@@ -749,7 +759,7 @@ namespace PlanetDiscover.Presentation
                 float minPetDist = PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.GroundPetBodyRadius * 2f;
                 for (int j = 0; j < _pets.Count; j++)
                 {
-                    if (j == index || _pets[j].Def.Kind == PetMotionKind.HoverShip) continue;
+                    if (j == index || PetCompanionExpandedRoster.IsAirborne(_pets[j].Def.Kind)) continue;
                     Vector3 away = pet.Position - _pets[j].Position;
                     away.y = 0f;
                     float dp = away.magnitude;
@@ -779,7 +789,7 @@ namespace PlanetDiscover.Presentation
                 pet.SmoothedGroundY = groundY;
                 pet.VerticalVelocity = 0f;
             }
-            else if (def.Kind == PetMotionKind.HoverShip)
+            else if (PetCompanionExpandedRoster.IsAirborne(def.Kind))
             {
                 pet.SmoothedGroundY = Mathf.MoveTowards(pet.SmoothedGroundY, groundY, 5.5f * dt);
                 pet.VerticalVelocity = 0f;
@@ -811,15 +821,21 @@ namespace PlanetDiscover.Presentation
                     UpdateRover(pet, speed, dt);
                     break;
                 case PetMotionKind.HoverShip:
+                case PetMotionKind.PbrHover:
+                case PetMotionKind.PbrWinged:
+                case PetMotionKind.PbrShip:
                     UpdateHoverShip(pet, speed, yawRate, dt);
+                    break;
+                case PetMotionKind.PbrGround:
+                    UpdatePbrGround(pet, speed, yawRate, dt);
                     break;
             }
 
             if (pet.NightLight != null)
             {
                 pet.NightLight.enabled = isNight;
-                if (isNight && def.Kind == PetMotionKind.HoverShip)
-                    pet.NightLight.intensity = 1.6f + Mathf.Sin(_clock * 6f) * 0.25f;
+                if (isNight && PetCompanionExpandedRoster.IsAirborne(def.Kind))
+                    pet.NightLight.intensity = 1.6f + Mathf.Sin(_clock * 6f + pet.Phase) * 0.25f;
             }
 
             ApplyTransform(pet, dt);
@@ -923,18 +939,60 @@ namespace PlanetDiscover.Presentation
             pet.Pitch = Mathf.Lerp(pet.Pitch, targetPitch, Mathf.Clamp01(dt * 4f));
         }
 
+        private void UpdatePbrGround(PetInstance pet, float speed, float yawRate, float dt)
+        {
+            pet.State = EvaluateLocomotion(speed, pet.Def.RunThreshold);
+            float targetBank = Mathf.Clamp(-yawRate * 0.06f, -12f, 12f);
+            float targetPitch = Mathf.Clamp(speed * 0.8f, 0f, 6f);
+            pet.Bank = Mathf.Lerp(pet.Bank, targetBank, Mathf.Clamp01(dt * 6f));
+            pet.Pitch = Mathf.Lerp(pet.Pitch, targetPitch, Mathf.Clamp01(dt * 6f));
+        }
+
         private void ApplyTransform(PetInstance pet, float dt)
         {
             if (pet.Root == null) return;
             float y = pet.SmoothedGroundY;
             var t = pet.Root.transform;
 
-            if (pet.Def.Kind == PetMotionKind.HoverShip)
+            if (pet.Def.Kind == PetMotionKind.HoverShip || pet.Def.Kind == PetMotionKind.PbrShip)
             {
                 y += pet.Def.HoverAltitude + Mathf.Sin(_clock * 2.1f + pet.Phase) * 0.12f;
                 t.position = new Vector3(pet.Position.x, y, pet.Position.z);
                 float wobble = Mathf.Sin(_clock * 3.3f + pet.Phase) * 2.0f;
                 t.rotation = Quaternion.Euler(pet.Pitch, pet.Yaw, pet.Bank + wobble);
+            }
+            else if (pet.Def.Kind == PetMotionKind.PbrHover)
+            {
+                y += pet.Def.HoverAltitude + Mathf.Sin(_clock * 1.85f + pet.Phase) * 0.18f;
+                t.position = new Vector3(pet.Position.x, y, pet.Position.z);
+                float sway = Mathf.Sin(_clock * 2.4f + pet.Phase) * 3.2f;
+                t.rotation = Quaternion.Euler(pet.Pitch * 0.65f, pet.Yaw, pet.Bank + sway);
+            }
+            else if (pet.Def.Kind == PetMotionKind.PbrWinged)
+            {
+                float speed = new Vector2(pet.Velocity.x, pet.Velocity.z).magnitude;
+                float flapFreq = speed > 0.4f ? 6.2f : 4.2f;
+                y += pet.Def.HoverAltitude + Mathf.Sin(_clock * flapFreq + pet.Phase) * 0.11f;
+                t.position = new Vector3(pet.Position.x, y, pet.Position.z);
+                float bankFlap = Mathf.Sin(_clock * (flapFreq * 0.5f) + pet.Phase) * 4.5f;
+                t.rotation = Quaternion.Euler(pet.Pitch * 0.85f, pet.Yaw, pet.Bank + bankFlap);
+            }
+            else if (pet.Def.Kind == PetMotionKind.PbrGround)
+            {
+                float speed = new Vector2(pet.Velocity.x, pet.Velocity.z).magnitude;
+                float hop = speed > 0.2f
+                    ? Mathf.Abs(Mathf.Sin(pet.DistanceTravelled * 5.2f + pet.Phase)) * (pet.Def.TargetHeight * 0.08f)
+                    : 0f;
+                float breathe = speed <= 0.2f ? 1f + Mathf.Sin(_clock * 2.2f + pet.Phase) * 0.015f : 1f;
+                t.position = new Vector3(pet.Position.x, y + hop, pet.Position.z);
+                float gaitRoll = speed > 0.2f ? Mathf.Sin(pet.DistanceTravelled * 5.2f + pet.Phase) * 3.0f : 0f;
+                t.rotation = Quaternion.Euler(pet.Pitch * 0.5f, pet.Yaw, pet.Bank + gaitRoll);
+                if (pet.Visual != null)
+                {
+                    Vector3 baseS = pet.Visual.localScale;
+                    if (Mathf.Abs(baseS.y) > 1e-4f)
+                        t.localScale = new Vector3(1f, breathe, 1f);
+                }
             }
             else if (pet.Def.Kind == PetMotionKind.WheeledRover)
             {
@@ -1043,7 +1101,7 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                visual = GameObject.CreatePrimitive(def.Kind == PetMotionKind.HoverShip ? PrimitiveType.Sphere : PrimitiveType.Capsule);
+                visual = GameObject.CreatePrimitive(PetCompanionExpandedRoster.IsAirborne(def.Kind) ? PrimitiveType.Sphere : PrimitiveType.Capsule);
                 visual.name = "Visual_" + def.Id + "_Fallback";
                 SafeDestroy(visual.GetComponent<Collider>());
                 visual.transform.SetParent(pet.Root.transform, false);
@@ -1081,9 +1139,12 @@ namespace PlanetDiscover.Presentation
                 pet.NightLight = CreateNightLight(pet, LightType.Spot, new Color(1.0f, 0.95f, 0.82f), 3.2f, 9f,
                                                   new Vector3(0f, def.TargetHeight * 0.55f, 0.35f), Quaternion.Euler(18f, 0f, 0f));
             }
-            else if (def.Kind == PetMotionKind.HoverShip)
+            else if (PetCompanionExpandedRoster.IsAirborne(def.Kind))
             {
-                pet.NightLight = CreateNightLight(pet, LightType.Point, new Color(1.0f, 0.78f, 0.25f), 1.6f, 4.5f,
+                Color lightCol = def.Kind == PetMotionKind.PbrHover || def.Kind == PetMotionKind.PbrWinged
+                    ? new Color(0.62f, 0.88f, 1.0f)
+                    : new Color(1.0f, 0.78f, 0.25f);
+                pet.NightLight = CreateNightLight(pet, LightType.Point, lightCol, 1.6f, 4.5f,
                                                   new Vector3(0f, def.TargetHeight * 0.35f, 0f), Quaternion.identity);
             }
 
@@ -1102,18 +1163,60 @@ namespace PlanetDiscover.Presentation
             return _litTemplate;
         }
 
-        /// <summary>Garante o atlas de cores correto em todas as malhas (independe do material vindo do FBX).</summary>
+        /// <summary>Garante o atlas legado (4 iniciais) ou o pacote PBR completo (60 novos T1..T6) em todas as malhas.</summary>
         private static void ApplyAtlasMaterial(GameObject visual, PetDefinition def)
         {
-            var atlas = Resources.Load<Texture2D>(def.AtlasResourcePath);
-            if (atlas == null) return;
+            Material mat = null;
+            if (!string.IsNullOrEmpty(def.AtlasResourcePath))
+            {
+                var atlas = Resources.Load<Texture2D>(def.AtlasResourcePath);
+                if (atlas == null) return;
+                mat = new Material(GetLitTemplate()) { name = "PetAtlas_" + def.Id };
+                mat.SetTexture("_BaseMap", atlas);
+                mat.mainTexture = atlas;
+                mat.SetColor("_BaseColor", Color.white);
+                mat.SetFloat("_Smoothness", def.Smoothness);
+                mat.SetFloat("_Metallic", def.Metallic);
+            }
+            else
+            {
+                string key = def.Id.StartsWith("pet_", StringComparison.OrdinalIgnoreCase) ? def.Id : "pet_" + def.Id;
+                var albedo = Resources.Load<Texture2D>($"Textures/Pets/PBR/{key}_albedo");
+                if (albedo == null) return;
+                var normal = Resources.Load<Texture2D>($"Textures/Pets/PBR/{key}_normal");
+                var metallic = Resources.Load<Texture2D>($"Textures/Pets/PBR/{key}_metallic");
+                var emissive = Resources.Load<Texture2D>($"Textures/Pets/PBR/{key}_emissive");
 
-            var mat = new Material(GetLitTemplate()) { name = "PetAtlas_" + def.Id };
-            mat.SetTexture("_BaseMap", atlas);
-            mat.mainTexture = atlas;
-            mat.SetColor("_BaseColor", Color.white);
-            mat.SetFloat("_Smoothness", def.Smoothness);
-            mat.SetFloat("_Metallic", def.Metallic);
+                mat = new Material(GetLitTemplate()) { name = "PetPBR_" + def.Id };
+                mat.SetTexture("_BaseMap", albedo);
+                mat.mainTexture = albedo;
+                mat.SetColor("_BaseColor", Color.white);
+                if (normal != null && mat.HasProperty("_BumpMap"))
+                {
+                    mat.SetTexture("_BumpMap", normal);
+                    if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.1f);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+                if (metallic != null && mat.HasProperty("_MetallicGlossMap"))
+                {
+                    mat.SetTexture("_MetallicGlossMap", metallic);
+                    mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1.0f);
+                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 1.0f);
+                }
+                else
+                {
+                    mat.SetFloat("_Smoothness", def.Smoothness);
+                    mat.SetFloat("_Metallic", def.Metallic);
+                }
+                if (emissive != null && mat.HasProperty("_EmissionMap"))
+                {
+                    mat.EnableKeyword("_EMISSION");
+                    mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                    mat.SetTexture("_EmissionMap", emissive);
+                    if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", new Color(1.35f, 1.35f, 1.35f, 1f));
+                }
+            }
 
             foreach (var r in visual.GetComponentsInChildren<Renderer>(true))
             {

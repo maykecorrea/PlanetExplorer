@@ -810,6 +810,7 @@ namespace PlanetDiscover.Presentation.UI
             Texture2D albedo = isPetAtlas
                 ? petAtlas
                 : LoadFirstTexture(
+                    $"Textures/Pets/PBR/{assetKey}_albedo",
                     $"Textures/Currency/{assetKey}_albedo",
                     $"Textures/Items/{assetKey}_albedo",
                     $"Textures/Items/{assetKey}_diffuse",
@@ -818,6 +819,7 @@ namespace PlanetDiscover.Presentation.UI
                     $"Textures/Weapons/{assetKey}_texture_diffuse");
 
             Texture2D normal = isPetAtlas ? null : LoadFirstTexture(
+                $"Textures/Pets/PBR/{assetKey}_normal",
                 $"Textures/Currency/{assetKey}_normal",
                 $"Textures/Items/{assetKey}_normal",
                 $"Textures/Equipment/{assetKey}_normal",
@@ -825,12 +827,14 @@ namespace PlanetDiscover.Presentation.UI
                 $"Textures/Weapons/{assetKey}_texture_normal");
 
             Texture2D metallic = isPetAtlas ? null : LoadFirstTexture(
+                $"Textures/Pets/PBR/{assetKey}_metallic",
                 $"Textures/Currency/{assetKey}_metallic",
                 $"Textures/Items/{assetKey}_metallic",
                 $"Textures/Equipment/{assetKey}_metallic",
                 $"Textures/Weapons/{assetKey}_metallic");
 
             Texture2D emissive = isPetAtlas ? null : LoadFirstTexture(
+                $"Textures/Pets/PBR/{assetKey}_emissive",
                 $"Textures/Currency/{assetKey}_emissive",
                 $"Textures/Items/{assetKey}_emissive",
                 $"Textures/Equipment/{assetKey}_emissive",

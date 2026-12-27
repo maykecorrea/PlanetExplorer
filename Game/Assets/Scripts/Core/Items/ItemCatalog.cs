@@ -958,6 +958,9 @@ namespace PlanetDiscover.Core.Items
                 BonusRange = 1,
                 BonusHitChance = 0.10f
             });
+
+            // 60 novos Pets Companheiros (T1 Normal .. T6 Único, 10 por tier) com ícones 2D, modelos 3D PBR e passivas únicas!
+            ExpandedPetCatalog.RegisterAll(Add);
         }
 
         private static void RegisterBackpacks()

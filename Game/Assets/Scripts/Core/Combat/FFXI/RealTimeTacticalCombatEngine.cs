@@ -52,6 +52,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
         // Equipamentos 6 Tiers espelhados do CombatUnitState para ativar GearPassiveEffectsEngine na Arena 360°!
         public string EquippedArmorId = "";
+        public string EquippedPetId = "";
         public string EquippedHeadpieceId = "";
         public string EquippedGlovesId = "";
         public string EquippedLegShinKneeId = "";
@@ -131,6 +132,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             Resistances = (src.Resistances ?? new ElementalResistanceProfile()).Clone();
 
             EquippedArmorId = src.EquippedArmorId ?? "";
+            EquippedPetId = src.EquippedPetId ?? "";
             EquippedHeadpieceId = src.EquippedHeadpieceId ?? "";
             EquippedGlovesId = src.EquippedGlovesId ?? "";
             EquippedLegShinKneeId = src.EquippedLegShinKneeId ?? "";
@@ -258,8 +260,10 @@ namespace PlanetDiscover.Core.Combat.FFXI
         {
             if (string.IsNullOrEmpty(skillId) || seconds <= 0.01f) return;
             if (SkillCooldowns == null) SkillCooldowns = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-            if (DestinyModifiers != null && DestinyModifiers.CooldownReductionPercent > 0f) // Cristal do Passado
-                seconds *= 1f - Math.Min(0.60f, DestinyModifiers.CooldownReductionPercent);
+            float cdr = (DestinyModifiers != null ? Math.Max(0f, DestinyModifiers.CooldownReductionPercent) : 0f)
+                      + PlanetDiscover.Core.Items.PetPassiveEffectsSystem.GetPetCooldownReduction(EquippedPetId);
+            if (cdr > 0f) // Cristal do Passado + passiva do Pet
+                seconds *= 1f - Math.Min(0.60f, cdr);
             SkillCooldowns[skillId] = seconds;
         }
 
@@ -526,6 +530,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             PlanetDiscover.Core.Items.ArmorSetEvaluator.ApplyToGearPassivesFromSlotIds(
                 c.EquippedHeadpieceId, c.EquippedArmorId, c.EquippedGlovesId, c.EquippedLegShinKneeId, c.EquippedFeetId, gear);
             AstralPassiveEvaluator.ApplyTotalsToGearPassives(c.AstralPassives, gear);
+            PlanetDiscover.Core.Items.PetPassiveEffectsSystem.ApplyToGearPassives(c.EquippedPetId, gear);
             return gear;
         }
 
@@ -2263,7 +2268,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
             {
                 int heal = -dmg;
                 float healBonus = (attacker?.DestinyModifiers != null ? attacker.DestinyModifiers.HealingBonusPercent : 0f)
-                                + (attacker?.AstralPassives != null ? attacker.AstralPassives.HealingBonusPercent : 0f);
+                                + (attacker?.AstralPassives != null ? attacker.AstralPassives.HealingBonusPercent : 0f)
+                                + PlanetDiscover.Core.Items.PetPassiveEffectsSystem.GetPetHealingBonus(attacker?.EquippedPetId);
                 if (healBonus > 0f)
                     heal = (int)Math.Round(heal * (1f + healBonus));
                 target.CurrentHp = Math.Min(target.MaxHp, target.CurrentHp + heal);

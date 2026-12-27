@@ -176,6 +176,7 @@ namespace PlanetDiscover.Presentation.Characters
             }
 
             Texture2D albedo = LoadFirstTexture(
+                $"Textures/Pets/PBR/{key}_albedo",
                 $"Textures/Currency/{key}_albedo",
                 $"Textures/Equipment/{key}_albedo",
                 $"Textures/Items/{key}_albedo",
@@ -186,6 +187,7 @@ namespace PlanetDiscover.Presentation.Characters
             if (albedo == null) return null;
 
             Texture2D normal = LoadFirstTexture(
+                $"Textures/Pets/PBR/{key}_normal",
                 $"Textures/Currency/{key}_normal",
                 $"Textures/Equipment/{key}_normal",
                 $"Textures/Items/{key}_normal",
@@ -193,12 +195,14 @@ namespace PlanetDiscover.Presentation.Characters
                 $"Textures/Weapons/{key}_texture_normal");
 
             Texture2D metallic = LoadFirstTexture(
+                $"Textures/Pets/PBR/{key}_metallic",
                 $"Textures/Currency/{key}_metallic",
                 $"Textures/Equipment/{key}_metallic",
                 $"Textures/Items/{key}_metallic",
                 $"Textures/Weapons/{key}_metallic");
 
             Texture2D emissive = LoadFirstTexture(
+                $"Textures/Pets/PBR/{key}_emissive",
                 $"Textures/Currency/{key}_emissive",
                 $"Textures/Equipment/{key}_emissive",
                 $"Textures/Items/{key}_emissive",
