@@ -63,5 +63,42 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(AutoAttackDecision.Acquire, AutoAttackToggleRules.Decide(true, false, 0f, 0f, 0f, list, out pick));
             Assert.AreEqual(AutoAttackDecision.Wait, AutoAttackToggleRules.Decide(true, false, 0f, 50f, 50f, list, out pick));
         }
+
+        [Test]
+        public void RangeIsTightAndTactical_9mAggro_14mLeash()
+        {
+            Assert.LessOrEqual(AutoAttackToggleRules.AggroRadiusMeters, 9.5f);
+            Assert.LessOrEqual(AutoAttackToggleRules.LeashMeters, 15f);
+            Assert.Greater(AutoAttackToggleRules.LeashMeters, AutoAttackToggleRules.AggroRadiusMeters);
+            Assert.GreaterOrEqual(AutoAttackToggleRules.ResumeIdleSeconds, 0.5f);
+            Assert.GreaterOrEqual(AutoAttackToggleRules.UnreachableCooldownSeconds, 4f);
+        }
+
+        [Test]
+        public void PickNearest_IgnoresUnreachableAndPassiveNeutral_AndPrioritizesEngaged()
+        {
+            var list = new List<AutoAttackCandidate>
+            {
+                // Mais perto (3 m), porém atrás de abismo/parede (inalcançável)
+                new AutoAttackCandidate(10, 3f, 0f, 0.5f, targetable: true, reachable: false, engaged: true, passiveNeutral: false),
+                // Mais perto (4 m), porém Coletor Dourado passivo aguardando golpe
+                new AutoAttackCandidate(11, 4f, 0f, 0.5f, targetable: true, reachable: true, engaged: false, passiveNeutral: true),
+                // Patrulha parada a 6 m
+                new AutoAttackCandidate(12, 6f, 0f, 0.5f, targetable: true, reachable: true, engaged: false, passiveNeutral: false),
+                // Hostil já atacando o herói a 7.5 m (ganha prioridade pelo bônus Engaged)
+                new AutoAttackCandidate(13, 7.5f, 0f, 0.5f, targetable: true, reachable: true, engaged: true, passiveNeutral: false)
+            };
+            Assert.AreEqual(13, AutoAttackToggleRules.PickNearest(0f, 0f, list, AutoAttackToggleRules.AggroRadiusMeters));
+        }
+
+        [Test]
+        public void ManualMoveDropsAutoTarget_AndUnreachableCurrentTargetIsDropped()
+        {
+            Assert.IsTrue(AutoAttackToggleRules.ShouldDropTargetOnManualMove(manualMove: true, explicitClickedTarget: false));
+            Assert.IsFalse(AutoAttackToggleRules.ShouldDropTargetOnManualMove(manualMove: true, explicitClickedTarget: true));
+            Assert.IsFalse(AutoAttackToggleRules.ShouldDropTargetOnManualMove(manualMove: false, explicitClickedTarget: false));
+            Assert.IsFalse(AutoAttackToggleRules.KeepCurrentTarget(currentAliveAndTargetable: true, currentReachable: false, currentSurfaceDistance: 3f));
+            Assert.IsTrue(AutoAttackToggleRules.KeepCurrentTarget(currentAliveAndTargetable: true, currentReachable: true, currentSurfaceDistance: 3f));
+        }
     }
 }

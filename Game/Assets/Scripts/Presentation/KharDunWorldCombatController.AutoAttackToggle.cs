@@ -1,13 +1,15 @@
 using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Monsters;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
     /// Modo ATAQUE AUTOMÁTICO (botão da espada cósmica, t812u) no combate de Khar-Dûn / Cidade do Koor.
-    /// Ligado: sem alvo, escolhe o hostil mais próximo dentro do raio de agressão e alimenta o alvo (_target) do
-    /// TickHeroEngage existente (aproximar + golpe básico). Alvo além da coleira é solto e troca pelo próximo.
+    /// Inteligente: só engaja hostis reais, alcançáveis por caminho A* válido e dentro do raio curto (9 m),
+    /// priorizando quem já está em combate, ignorando entidades passivas/inalcançáveis (ex.: Coletor Dourado
+    /// esperando ou do outro lado de abismo/parede) e soltando imediatamente alvos auto-adquiridos ao andar manualmente.
     /// </summary>
     public sealed partial class KharDunWorldCombatController
     {
@@ -27,14 +29,25 @@ namespace PlanetDiscover.Presentation
             }
             if (!AutoAttackToggleState.Enabled)
             {
-                if (_autoAttackWasOn) { _autoAttackWasOn = false; _autoHuntChainActive = false; _explicitClickedTarget = false; _target = null; _queuedSlot = -1; }
+                if (_autoAttackWasOn) { _autoAttackWasOn = false; _autoHuntChainActive = false; _explicitClickedTarget = false; _target = null; _queuedSlot = -1; _scene?.ClearClickMove(); }
                 return;
             }
             _autoAttackWasOn = true;
 
             bool manual = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f && !_clickedEnemyThisFrame;
             bool paused = AutoAttackToggleRules.UpdatePause(manual, dt, ref _autoAttackIdleSeconds);
-            if (manual) { _autoHuntChainActive = false; _explicitClickedTarget = false; return; }
+            if (manual)
+            {
+                _autoHuntChainActive = false;
+                _scene?.ClearClickMove();
+                if (AutoAttackToggleRules.ShouldDropTargetOnManualMove(true, _explicitClickedTarget))
+                {
+                    _target = null;
+                    _queuedSlot = -1;
+                }
+                _explicitClickedTarget = false;
+                return;
+            }
 
             bool blocked = _scene == null || _scene.HeroInputLockSeconds > 0f || _scene.IsAnyNonPartyModalOpen
                 || PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked;
@@ -48,17 +61,38 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             if (!curOk) _explicitClickedTarget = false;
+
             float curDist = curOk ? AutoCombatRules.SurfaceDistance(Flat2(HeroPos), Flat2(EnemyPos(_target)), TargetBodyRadius(_target)) : 0f;
+            if (curOk && !IsReachableForAutoAttack(_target, curDist))
+            {
+                // Alvo auto-adquirido ficou inalcançável (abismo/parede/passivo/cooldown): solta já!
+                curOk = false;
+                _target = null;
+                _queuedSlot = -1;
+                _autoHuntChainActive = false;
+                _scene.ClearClickMove();
+            }
 
             _autoAttackScratch.Clear();
             Vector2 hp = Flat2(HeroPos);
+            float preFilterRadius = AutoAttackToggleRules.AggroRadiusMeters + 1.5f;
             for (int i = -1; i < _enemies.Count; i++)
             {
                 var e = i < 0 ? _boss : _enemies[i];
                 if (e == null) continue;
-                bool ok = IsTargetable(e);
-                Vector3 p = ok ? EnemyPos(e) : Vector3.zero;
-                _autoAttackScratch.Add(new AutoAttackCandidate(i, p.x, p.z, ok ? TargetBodyRadius(e) : 0f, ok));
+                bool ok = IsTargetable(e) && !(e.IsBoss && !_bossEngaged);
+                bool passiveNeutral = e.IsJackpotGoblin && e.JackpotActor != null && e.JackpotActor.Phase != JackpotGoblinPhase.Fleeing;
+                if (!ok || passiveNeutral)
+                {
+                    _autoAttackScratch.Add(new AutoAttackCandidate(i, 0f, 0f, 0f, ok, reachable: false, engaged: false, passiveNeutral: passiveNeutral));
+                    continue;
+                }
+                Vector3 p = EnemyPos(e);
+                float bodyR = TargetBodyRadius(e);
+                float surfDist = AutoCombatRules.SurfaceDistance(hp, Flat2(p), bodyR);
+                bool reachable = surfDist <= preFilterRadius && IsReachableForAutoAttack(e, surfDist);
+                bool engaged = e.IsBoss ? _bossEngaged : (e.State == EnemyState.Chase || e.State == EnemyState.Attack);
+                _autoAttackScratch.Add(new AutoAttackCandidate(i, p.x, p.z, bodyR, ok, reachable, engaged, passiveNeutral: false));
             }
 
             int pick;
@@ -82,12 +116,14 @@ namespace PlanetDiscover.Presentation
                 _autoHuntChainActive = true;
                 return;
             }
-            // Wait: nada no raio. Se o alvo atual saiu da coleira, solta.
+            // Wait: nada alcançável no raio. Se o alvo atual saiu da coleira ou ficou inválido, solta e limpa caminho.
             if (_target != null && (!curOk || curDist > AutoAttackToggleRules.LeashMeters))
             {
                 _target = null;
                 _explicitClickedTarget = false;
                 _queuedSlot = -1;
+                _autoHuntChainActive = false;
+                _scene.ClearClickMove();
             }
         }
     }

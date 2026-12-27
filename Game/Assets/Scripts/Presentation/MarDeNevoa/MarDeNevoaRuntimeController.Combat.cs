@@ -371,9 +371,15 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 bool on = AutoAttackToggleState.Toggle();
                 if (on && (_selectedEnemy == null || !_selectedEnemy.Alive) && (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive))
                 {
-                    _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 28f);
+                    var near = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
+                    if (near != null && svc.IsPlanetTargetValidForAutoAttack(near, AutoAttackToggleRules.AggroRadiusMeters))
+                        _selectedEnemy = near;
                     if (_selectedEnemy == null && _planetaryDirector != null)
-                        _selectedPlanetaryEnemy = _planetaryDirector.FindNearestAlive(_heroActor.position, 28f);
+                    {
+                        var pNear = _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
+                        if (pNear != null && svc.IsPlanetTargetValidForAutoAttack(pNear, AutoAttackToggleRules.AggroRadiusMeters))
+                            _selectedPlanetaryEnemy = pNear;
+                    }
                 }
             }
 
@@ -384,29 +390,46 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                 return;
             }
 
-            if (AutoAttackToggleState.Enabled && !svc.IsCastingActive)
+            if (svc.CanRunPlanetAutoAttack(dt, AutoAttackToggleState.Enabled, ref _moveTargetPos, ref _hasMoveTarget, out bool manualAutoPaused))
             {
                 if (!TryTickPlanetaryAutoAttack(svc, dt, 3.5f))
                 {
+                    if (_selectedEnemy != null && !svc.IsPlanetTargetValidForAutoAttack(_selectedEnemy, AutoAttackToggleRules.LeashMeters))
+                    {
+                        _selectedEnemy = null;
+                        svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
+                    }
                     if (_selectedEnemy == null || !_selectedEnemy.Alive)
-                        _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 20f);
+                    {
+                        var cand = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
+                        if (cand != null && svc.IsPlanetTargetValidForAutoAttack(cand, AutoAttackToggleRules.AggroRadiusMeters))
+                            _selectedEnemy = cand;
+                    }
                     if ((_selectedEnemy == null || !_selectedEnemy.Alive) && _planetaryDirector != null)
                     {
-                        _selectedPlanetaryEnemy = _planetaryDirector.FindNearestAlive(_heroActor.position, 20f);
-                        TryTickPlanetaryAutoAttack(svc, dt, 3.5f);
+                        var pCand = _planetaryDirector.FindNearestAlive(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
+                        if (pCand != null && svc.IsPlanetTargetValidForAutoAttack(pCand, AutoAttackToggleRules.AggroRadiusMeters))
+                        {
+                            _selectedPlanetaryEnemy = pCand;
+                            TryTickPlanetaryAutoAttack(svc, dt, 3.5f);
+                        }
                     }
                     else if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
                     {
                         Vector3 toE = _selectedEnemy.Root.position - _heroActor.position;
                         toE.y = 0f;
-                        if (toE.magnitude > 3.5f)
+                        float dist = toE.magnitude;
+                        float attackRange = 3.5f;
+                        if (dist > attackRange)
                         {
-                            _moveTargetPos = _selectedEnemy.Root.position;
-                            _hasMoveTarget = true;
+                            if (svc.CheckPlanetAutoChaseStuck(_selectedEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
+                                _selectedEnemy = null;
+                            else
+                                svc.SetPlanetAutoMoveGoal(_selectedEnemy.Root.position, ref _moveTargetPos, ref _hasMoveTarget);
                         }
                         else
                         {
-                            _hasMoveTarget = false;
+                            svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
                             if (toE.sqrMagnitude > 0.01f)
                                 _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(toE.normalized, Vector3.up), 14f * dt);
                             if (svc.BasicAttackCooldown <= 0f)
@@ -414,6 +437,11 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
                         }
                     }
                 }
+            }
+            else if (manualAutoPaused)
+            {
+                _selectedEnemy = null;
+                _selectedPlanetaryEnemy = null;
             }
 
             TickAllEnemiesAi(dt);
@@ -580,7 +608,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
             }
 
             if (ReferenceEquals(_selectedEnemy, e))
-                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 16f);
+                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
 
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);
@@ -637,7 +665,7 @@ namespace PlanetDiscover.Presentation.MarDeNevoa
 
             if (_targetHeader != null)
             {
-                var shown = planetaryOwnsHeader ? null : ((_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, 16f));
+                var shown = planetaryOwnsHeader ? null : ((_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters));
                 if (shown == null || !shown.Alive || shown.Root == null)
                 {
                     _targetHeader.Hide();

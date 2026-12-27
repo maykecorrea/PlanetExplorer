@@ -322,28 +322,51 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             {
                 bool on = AutoAttackToggleState.Toggle();
                 if (on && (_selectedEnemy == null || !_selectedEnemy.Alive))
-                    _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 28f);
+                {
+                    var near = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
+                    if (near != null && svc.IsPlanetTargetValidForAutoAttack(near, AutoAttackToggleRules.AggroRadiusMeters))
+                        _selectedEnemy = near;
+                }
             }
             if (svc.TickJackpotBasicAttack(AutoAttackToggleState.Enabled, _selectedEnemy, 3.5f, ref _moveTargetPos, ref _hasMoveTarget))
             {
                 TickAllEnemiesAi(dt); UpdateTargetHeaderAndOverheadBars(); return;
             }
-            if (AutoAttackToggleState.Enabled && !svc.IsCastingActive)
+            if (svc.CanRunPlanetAutoAttack(dt, AutoAttackToggleState.Enabled, ref _moveTargetPos, ref _hasMoveTarget, out bool manualAutoPaused))
             {
+                if (_selectedEnemy != null && !svc.IsPlanetTargetValidForAutoAttack(_selectedEnemy, AutoAttackToggleRules.LeashMeters))
+                {
+                    _selectedEnemy = null;
+                    svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
+                }
                 if (_selectedEnemy == null || !_selectedEnemy.Alive)
-                    _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 22f);
+                {
+                    var cand = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
+                    if (cand != null && svc.IsPlanetTargetValidForAutoAttack(cand, AutoAttackToggleRules.AggroRadiusMeters))
+                        _selectedEnemy = cand;
+                }
                 if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
                 {
                     Vector3 toE = _selectedEnemy.Root.position - _heroActor.position; toE.y = 0f;
-                    if (toE.magnitude > 3.6f) { _moveTargetPos = _selectedEnemy.Root.position; _hasMoveTarget = true; }
+                    if (toE.magnitude > 3.6f)
+                    {
+                        if (svc.CheckPlanetAutoChaseStuck(_selectedEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
+                            _selectedEnemy = null;
+                        else
+                            svc.SetPlanetAutoMoveGoal(_selectedEnemy.Root.position, ref _moveTargetPos, ref _hasMoveTarget);
+                    }
                     else
                     {
-                        _hasMoveTarget = false;
+                        svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
                         if (toE.sqrMagnitude > 0.01f)
                             _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(toE.normalized, Vector3.up), 14f * dt);
                         if (svc.BasicAttackCooldown <= 0f) svc.ExecuteBasicAttack(_selectedEnemy);
                     }
                 }
+            }
+            else if (manualAutoPaused)
+            {
+                _selectedEnemy = null;
             }
             TickAllEnemiesAi(dt);
             UpdateTargetHeaderAndOverheadBars();
@@ -530,7 +553,7 @@ namespace PlanetDiscover.Presentation.CoracaoAnu
             }
 
             if (ReferenceEquals(_selectedEnemy, e))
-                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 16f);
+                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, AutoAttackToggleRules.AggroRadiusMeters);
             _unifiedCompactHud?.Refresh(_session);
             _questTracker?.Refresh(_session);
         }

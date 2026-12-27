@@ -82,17 +82,28 @@ namespace PlanetDiscover.Presentation.NoZero
             if (_selectedPlanetaryEnemy == null || !_selectedPlanetaryEnemy.Alive || _selectedPlanetaryEnemy.Transform == null)
                 return false;
 
+            if (!svc.IsPlanetTargetValidForAutoAttack(_selectedPlanetaryEnemy, AutoAttackToggleRules.LeashMeters))
+            {
+                _selectedPlanetaryEnemy = null;
+                svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
+                return false;
+            }
+
             Vector3 toE = _selectedPlanetaryEnemy.Transform.position - _heroActor.position;
             toE.y = 0f;
             float dist = toE.magnitude;
             if (dist > attackRange)
             {
-                _moveTargetPos = _selectedPlanetaryEnemy.Transform.position;
-                _hasMoveTarget = true;
+                if (svc.CheckPlanetAutoChaseStuck(_selectedPlanetaryEnemy, dt, ref _moveTargetPos, ref _hasMoveTarget))
+                {
+                    _selectedPlanetaryEnemy = null;
+                    return false;
+                }
+                svc.SetPlanetAutoMoveGoal(_selectedPlanetaryEnemy.Transform.position, ref _moveTargetPos, ref _hasMoveTarget);
             }
             else
             {
-                _hasMoveTarget = false;
+                svc.ClearPlanetAutoMoveIfOwned(ref _moveTargetPos, ref _hasMoveTarget);
                 if (toE.sqrMagnitude > 0.01f)
                     _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(toE.normalized, Vector3.up), 14f * dt);
                 if (svc.BasicAttackCooldown <= 0f)

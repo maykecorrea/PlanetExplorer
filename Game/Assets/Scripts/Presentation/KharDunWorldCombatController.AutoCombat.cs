@@ -23,9 +23,9 @@ namespace PlanetDiscover.Presentation
         private const float AutoStuckCheckSeconds = 0.6f;
         private const float AutoStuckMinProgressMeters = 0.12f;
         private const float AutoTargetMovedRepathMeters = 1.0f;
-        public const float AutoHuntChainRadiusMeters = 12.0f;
-        public const float AutoAttackTapAcquireRadiusMeters = 10.0f;
-        public const float AutoAttackMaxRangedAcquireMeters = 16.0f;
+        public const float AutoHuntChainRadiusMeters = 9.0f;
+        public const float AutoAttackTapAcquireRadiusMeters = 9.0f;
+        public const float AutoAttackMaxRangedAcquireMeters = 12.0f;
 
         private bool _autoHuntChainActive;
         private float _autoRetargetSeconds;
@@ -39,6 +39,76 @@ namespace PlanetDiscover.Presentation
         private int _autoPathFailures;
         private int _autoIdleMisses;
         private float _autoToastCd;
+        private readonly Dictionary<WorldEnemy, float> _autoUnreachableUntil = new Dictionary<WorldEnemy, float>(16);
+        private readonly List<PlanetDiscover.Core.Navigation.NavPoint> _autoReachPathScratch = new List<PlanetDiscover.Core.Navigation.NavPoint>(64);
+
+        private void MarkAutoTargetUnreachable(WorldEnemy e)
+        {
+            if (e == null) return;
+            _autoUnreachableUntil[e] = Time.unscaledTime + AutoAttackToggleRules.UnreachableCooldownSeconds;
+        }
+
+        private bool IsAutoTargetOnUnreachableCooldown(WorldEnemy e)
+        {
+            if (e == null) return true;
+            return _autoUnreachableUntil.TryGetValue(e, out float until) && Time.unscaledTime < until;
+        }
+
+        /// <summary>
+        /// Verifica se um alvo é realmente válido e alcançável para o Ataque Automático:
+        /// rejeita alvos em cooldown de falha, passivos/aguardando (Coletor Dourado antes de ser atingido),
+        /// em desnível vertical excessivo, atrás de abismo/parede sem caminho A* real até o alcance de ataque.
+        /// </summary>
+        private bool IsReachableForAutoAttack(WorldEnemy e, float surfaceDist)
+        {
+            if (e == null || !IsTargetable(e)) return false;
+            if (e.IsBoss && !_bossEngaged) return false;
+            if (e.IsJackpotGoblin && e.JackpotActor != null && e.JackpotActor.Phase != PlanetDiscover.Core.Monsters.JackpotGoblinPhase.Fleeing)
+                return false;
+            if (IsAutoTargetOnUnreachableCooldown(e)) return false;
+
+            Vector3 hp = HeroPos;
+            Vector3 ep = EnemyPos(e);
+            if (Mathf.Abs(ep.y - hp.y) > AutoAttackToggleRules.MaxVerticalDeltaMeters) return false;
+
+            float bodyR = TargetBodyRadius(e);
+            float heroReach = Mathf.Max(2.4f, HeroBasicReachMeters());
+            bool hasLos = HasClearAttackLineOfSightForTarget(hp, e, _scene != null ? _scene.HeroTransform : null);
+
+            // Se já está dentro do alcance de ataque com linha de visão livre, pode bater sem precisar de A*.
+            if (hasLos && surfaceDist <= heroReach)
+                return true;
+
+            var nav = Nav;
+            if (nav == null) return hasLos;
+
+            _autoReachPathScratch.Clear();
+            if (!nav.FindPathWorld(hp.x, hp.z, ep.x, ep.z, _autoReachPathScratch, snapRadius: 2) || _autoReachPathScratch.Count == 0)
+                return false;
+
+            var last = _autoReachPathScratch[_autoReachPathScratch.Count - 1];
+            float endToTargetSurface = AutoCombatRules.SurfaceDistance(new Vector2(last.X, last.Z), Flat2(ep), bodyR);
+            // Se o caminho A* termina preso na beira de um abismo ou parede longe do alvo, é INALCANÇÁVEL!
+            if (endToTargetSurface > heroReach + 1.35f)
+                return false;
+
+            // Sem linha de visão direta: só aceita se o contorno caminhável for curto/razoável (nunca atravessando salas inteiras).
+            if (!hasLos)
+            {
+                float pathLen = 0f;
+                for (int k = 1; k < _autoReachPathScratch.Count; k++)
+                {
+                    float dx = _autoReachPathScratch[k].X - _autoReachPathScratch[k - 1].X;
+                    float dz = _autoReachPathScratch[k].Z - _autoReachPathScratch[k - 1].Z;
+                    pathLen += Mathf.Sqrt(dx * dx + dz * dz);
+                }
+                float direct = Vector2.Distance(Flat2(hp), Flat2(ep));
+                if (pathLen > direct * 1.85f + 4.5f)
+                    return false;
+            }
+
+            return true;
+        }
 
         /// <summary>Raio do corpo no plano XZ (Colosso 2,2 m; monstros pelo raio do corpo sólido).</summary>
         private float TargetBodyRadius(WorldEnemy e)
@@ -86,12 +156,15 @@ namespace PlanetDiscover.Presentation
             {
                 var e = i < 0 ? _boss : _enemies[i];
                 if (!IsTargetable(e) || (e.IsBoss && !_bossEngaged)) continue;
+                if (e.IsJackpotGoblin && e.JackpotActor != null && e.JackpotActor.Phase != PlanetDiscover.Core.Monsters.JackpotGoblinPhase.Fleeing)
+                    continue;
+                if (IsAutoTargetOnUnreachableCooldown(e)) continue;
                 bool engaged = e.IsBoss ? _bossEngaged : (e.State == EnemyState.Chase || e.State == EnemyState.Attack);
                 if (engagedOnly && !engaged && !e.IsGenesisNode) continue;
                 Vector3 ep = EnemyPos(e);
                 float surface = AutoCombatRules.SurfaceDistance(f, Flat2(ep), TargetBodyRadius(e));
                 if (surface > maxSurfaceDist) continue;
-                if (!HasClearAttackLineOfSightForTarget(from, e, _scene != null ? _scene.HeroTransform : null)) continue;
+                if (!IsReachableForAutoAttack(e, surface)) continue;
                 float score = AutoCombatRules.TargetScore(surface, e.IsBoss, e.IsGenesisNode, engaged);
                 if (score < bestScore) { bestScore = score; best = e; }
             }
@@ -186,11 +259,16 @@ namespace PlanetDiscover.Presentation
             }
 
             _autoPathFailures++;
-            bool giveUp = !e.IsBoss && (_autoPathFailures >= 3 || _autoCandidateSkip >= 12);
+            bool giveUp = !e.IsBoss && (_autoPathFailures >= 3 || _autoCandidateSkip >= 8);
             if (giveUp)
             {
-                _scene.Toast("Sem caminho andável até o alvo.");
+                MarkAutoTargetUnreachable(e);
+                _scene.ClearClickMove();
+                if (_explicitClickedTarget)
+                    _scene.Toast("Sem caminho andável até o alvo.");
                 _target = null;
+                _explicitClickedTarget = false;
+                _autoHuntChainActive = false;
                 _queuedSlot = -1;
             }
             else if (e.IsBoss && _autoToastCd <= 0f)
@@ -210,7 +288,17 @@ namespace PlanetDiscover.Presentation
                 if (nav != null && (!nav.WorldToCell(c.x, c.y, out int gx, out int gy) || !nav.IsWalkable(gx, gy))) continue;
                 if (_scene.SetClickMoveDestination(new Vector3(c.x, tp.y, c.y), 0.3f)) return true;
             }
-            // Nenhum ponto de anel andável: vai até a célula andável mais próxima do corpo e para perto dele
+            // Só aceita o fallback se o A* realmente chegar perto do alvo (jamais anda até a beira de um abismo longe!)
+            if (nav != null)
+            {
+                _autoReachPathScratch.Clear();
+                if (!nav.FindPathWorld(HeroPos.x, HeroPos.z, tp.x, tp.z, _autoReachPathScratch, snapRadius: 2) || _autoReachPathScratch.Count == 0)
+                    return false;
+                var last = _autoReachPathScratch[_autoReachPathScratch.Count - 1];
+                float endDist = AutoCombatRules.SurfaceDistance(new Vector2(last.X, last.Z), center, radius);
+                if (endDist > reachSurface + 1.35f)
+                    return false;
+            }
             return _scene.SetClickMoveDestination(tp, radius + standoff);
         }
 

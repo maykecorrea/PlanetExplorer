@@ -619,8 +619,8 @@ namespace PlanetDiscover.Presentation.Combat
             return target;
         }
 
-        /// <summary>Raio de aquisição do auto-ataque dos planetas (mesmo raio usado para buscar o inimigo mais próximo).</summary>
-        public const float JackpotAutoAcquireRadiusMeters = 20f;
+        /// <summary>Raio de aquisição do auto-ataque dos planetas (alinhado ao raio tático curto de 9 m).</summary>
+        public const float JackpotAutoAcquireRadiusMeters = AutoAttackToggleRules.AggroRadiusMeters;
 
         /// <summary>Alcance do ataque básico atual do herói (para o planeta decidir se já pode golpear o Jackpot).</summary>
         public float BasicAttackReachForJackpot(float meleeRange = 3.5f)
@@ -636,6 +636,112 @@ namespace PlanetDiscover.Presentation.Combat
         private bool _jackpotAutoDriving;
         private Vector3 _jackpotAutoMoveTarget;
         private readonly List<IWorldCombatTarget> _jackpotNearestBuffer = new List<IWorldCombatTarget>(32);
+
+        private float _planetAutoIdleSeconds = 99f;
+        private bool _planetAutoDrivingMove;
+        private Vector3 _planetAutoMoveTarget;
+        private IWorldCombatTarget _planetAutoStuckTarget;
+        private Vector3 _planetAutoStuckPos;
+        private float _planetAutoStuckTimer;
+        private readonly Dictionary<string, float> _planetAutoUnreachableUntil = new Dictionary<string, float>(16);
+
+        /// <summary>
+        /// Atualiza pausa por movimento manual (WASD/gamepad) e valida se o Auto-Ataque planetário pode agir.
+        /// Quando o jogador anda manualmente, limpa imediatamente qualquer destino de perseguição automática.
+        /// </summary>
+        public bool CanRunPlanetAutoAttack(float dt, bool autoAttackEnabled, ref Vector3 moveTargetPos, ref bool hasMoveTarget, out bool manualMoving)
+        {
+            manualMoving = !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f;
+            if (!autoAttackEnabled || IsCastingActive || _host == null || _host.IsDeathRewinding)
+            {
+                ClearPlanetAutoMoveIfOwned(ref moveTargetPos, ref hasMoveTarget);
+                _planetAutoStuckTimer = 0f;
+                return false;
+            }
+            bool paused = AutoAttackToggleRules.UpdatePause(manualMoving, dt, ref _planetAutoIdleSeconds);
+            if (manualMoving)
+            {
+                ClearPlanetAutoMoveIfOwned(ref moveTargetPos, ref hasMoveTarget);
+                _planetAutoStuckTimer = 0f;
+                return false;
+            }
+            if (paused) return false;
+            // Se o jogador clicou no chão para andar manualmente, não sobrescreve o destino manual!
+            bool hasManualClickGoal = hasMoveTarget && !(_planetAutoDrivingMove && (moveTargetPos - _planetAutoMoveTarget).sqrMagnitude < 0.01f);
+            return !hasManualClickGoal;
+        }
+
+        /// <summary>Registra que o auto-ataque planetário definiu <paramref name="goal"/> como destino de aproximação.</summary>
+        public void SetPlanetAutoMoveGoal(Vector3 goal, ref Vector3 moveTargetPos, ref bool hasMoveTarget)
+        {
+            moveTargetPos = goal;
+            hasMoveTarget = true;
+            _planetAutoDrivingMove = true;
+            _planetAutoMoveTarget = goal;
+        }
+
+        /// <summary>Limpa o destino de movimento somente se ele foi definido pelo próprio Auto-Ataque.</summary>
+        public void ClearPlanetAutoMoveIfOwned(ref Vector3 moveTargetPos, ref bool hasMoveTarget)
+        {
+            if (!_planetAutoDrivingMove) return;
+            _planetAutoDrivingMove = false;
+            if (hasMoveTarget && (moveTargetPos - _planetAutoMoveTarget).sqrMagnitude < 0.01f)
+                hasMoveTarget = false;
+        }
+
+        /// <summary>Verifica se um alvo planetário está vivo, fora do cooldown de travamento, ao alcance e com linha de visão livre.</summary>
+        public bool IsPlanetTargetValidForAutoAttack(IWorldCombatTarget target, float maxRange)
+        {
+            if (target == null || !target.Alive || target.Transform == null || _host == null || _host.HeroTransform == null)
+                return false;
+            if (!string.IsNullOrEmpty(target.SpawnId)
+                && _planetAutoUnreachableUntil.TryGetValue(target.SpawnId, out float until)
+                && Time.unscaledTime < until)
+                return false;
+
+            Vector3 hp = _host.HeroTransform.position;
+            Vector3 tp = target.WorldPosition;
+            if (Mathf.Abs(tp.y - hp.y) > AutoAttackToggleRules.MaxVerticalDeltaMeters)
+                return false;
+            float dx = tp.x - hp.x, dz = tp.z - hp.z;
+            if ((dx * dx + dz * dz) > maxRange * maxRange)
+                return false;
+            return CombatLineOfSightAndDetour.HasCombatLineOfSight(hp, tp, _host.HeroTransform, target.Transform);
+        }
+
+        /// <summary>Detecta travamento perseguindo alvo atrás de obstáculo; se travar por 1,2 s, coloca em cooldown de 6 s e solta.</summary>
+        public bool CheckPlanetAutoChaseStuck(IWorldCombatTarget target, float dt, ref Vector3 moveTargetPos, ref bool hasMoveTarget)
+        {
+            if (target == null || _host == null || _host.HeroTransform == null)
+            {
+                _planetAutoStuckTimer = 0f;
+                _planetAutoStuckTarget = null;
+                return false;
+            }
+            Vector3 hp = _host.HeroTransform.position;
+            if (!ReferenceEquals(_planetAutoStuckTarget, target))
+            {
+                _planetAutoStuckTarget = target;
+                _planetAutoStuckPos = hp;
+                _planetAutoStuckTimer = 0f;
+                return false;
+            }
+            _planetAutoStuckTimer += dt;
+            if (_planetAutoStuckTimer < 1.2f) return false;
+            float movedSq = (hp.x - _planetAutoStuckPos.x) * (hp.x - _planetAutoStuckPos.x)
+                          + (hp.z - _planetAutoStuckPos.z) * (hp.z - _planetAutoStuckPos.z);
+            _planetAutoStuckPos = hp;
+            _planetAutoStuckTimer = 0f;
+            if (movedSq < 0.04f)
+            {
+                if (!string.IsNullOrEmpty(target.SpawnId))
+                    _planetAutoUnreachableUntil[target.SpawnId] = Time.unscaledTime + AutoAttackToggleRules.UnreachableCooldownSeconds;
+                ClearPlanetAutoMoveIfOwned(ref moveTargetPos, ref hasMoveTarget);
+                _planetAutoStuckTarget = null;
+                return true;
+            }
+            return false;
+        }
 
         /// <summary>Clique no chão ou em outro inimigo: deixa de perseguir o Jackpot (clique e auto).</summary>
         public void CancelJackpotChase()
@@ -695,8 +801,8 @@ namespace PlanetDiscover.Presentation.Combat
         /// <summary>
         /// Planetas: ataque básico contra o Coletor Dourado.
         /// - Clique no próprio Jackpot: persegue e ataca até ele morrer/escapar, ou até teclas de movimento / clique no chão / outro inimigo.
-        /// - Auto-ataque ligado, sem clique: só assume se o Jackpot estiver até 20 m, for o alvo mais próximo, não houver destino
-        ///   manual de movimento (hasMoveTarget que não foi definido por esta rotina) e as teclas de movimento não estiverem pressionadas.
+        /// - Auto-ataque ligado, sem clique: só persegue se o Coletor já estiver fugindo (ativado pelo jogador),
+        ///   dentro do raio curto (9 m), com linha de visão livre e sem destino manual de movimento.
         /// Retorna true se assumiu o ataque básico neste quadro.
         /// </summary>
         public bool TickJackpotBasicAttack(bool autoAttackEnabled, IWorldCombatTarget selectedEnemy, float meleeRange, ref Vector3 moveTargetPos, ref bool hasMoveTarget)
@@ -720,7 +826,8 @@ namespace PlanetDiscover.Presentation.Combat
             bool clickedChase = _jackpotChaseActive;
             if (!clickedChase)
             {
-                if (!autoAttackEnabled || IsCastingActive || keysMoving || cancelRequested)
+                if (!autoAttackEnabled || IsCastingActive || keysMoving || cancelRequested
+                    || j.Phase != PlanetDiscover.Core.Monsters.JackpotGoblinPhase.Fleeing)
                 {
                     StopJackpotAutoDrive(ref moveTargetPos, ref hasMoveTarget);
                     return false;
@@ -739,6 +846,7 @@ namespace PlanetDiscover.Presentation.Combat
             }
 
             Vector3 toJ = j.WorldPosition - heroTf.position;
+            float dy = Mathf.Abs(toJ.y);
             toJ.y = 0f;
             float dist = toJ.magnitude;
 
@@ -746,7 +854,9 @@ namespace PlanetDiscover.Presentation.Combat
             {
                 bool selectedCloser = selectedEnemy != null && selectedEnemy.Alive && !ReferenceEquals(selectedEnemy, j)
                     && Vector3.Distance(heroTf.position, selectedEnemy.WorldPosition) + 0.25f < dist;
-                if (dist > JackpotAutoAcquireRadiusMeters || selectedCloser || !IsJackpotNearestTarget(heroTf.position, dist))
+                bool hasLos = dy <= AutoAttackToggleRules.MaxVerticalDeltaMeters
+                    && CombatLineOfSightAndDetour.HasCombatLineOfSight(heroTf.position, j.WorldPosition, heroTf, j.Transform);
+                if (dist > JackpotAutoAcquireRadiusMeters || !hasLos || selectedCloser || !IsJackpotNearestTarget(heroTf.position, dist))
                 {
                     StopJackpotAutoDrive(ref moveTargetPos, ref hasMoveTarget);
                     return false;

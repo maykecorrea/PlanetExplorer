@@ -116,12 +116,13 @@ namespace PlanetDiscover.Presentation.Monsters
                 out Func<Vector3, float, float> groundSampler,
                 out Func<Vector3, bool> walkableCheck,
                 out Func<Vector3, Vector3, bool> navCanMove,
+                out Func<Vector3, Vector3, bool> pathReachableCheck,
                 out Action<string, float> toastCb,
                 out bool isEnglish);
 
             if (hero == null) return null;
 
-            if (!TryFindValidGroundSpawnPoint(hero, groundSampler, walkableCheck, navCanMove, out Vector3 spawnPos))
+            if (!TryFindValidGroundSpawnPoint(hero, groundSampler, walkableCheck, navCanMove, pathReachableCheck, out Vector3 spawnPos))
                 return null;
 
             _lastGlobalSpawnUnscaledTime = Time.unscaledTime;
@@ -152,6 +153,7 @@ namespace PlanetDiscover.Presentation.Monsters
             Func<Vector3, float, float> groundSampler,
             Func<Vector3, bool> walkableCheck,
             Func<Vector3, Vector3, bool> navCanMove,
+            Func<Vector3, Vector3, bool> pathReachableCheck,
             out Vector3 found)
         {
             found = Vector3.zero;
@@ -175,6 +177,10 @@ namespace PlanetDiscover.Presentation.Monsters
                 cand.y = gy;
 
                 if (CharacterCollisionSweep.IsBlockedAt(cand, gy, r, h, step, hero))
+                    continue;
+
+                // Garante que existe caminho andável REAL do herói até o Coletor Dourado (nunca nasce em ilhas isoladas/atrás de abismo!)
+                if (pathReachableCheck != null && !pathReachableCheck(heroPos, cand))
                     continue;
 
                 // Garante também que o ponto 2,6 m atrás (onde o portal abre) e o salto inteiro estejam livres de paredes/pedras
@@ -206,6 +212,7 @@ namespace PlanetDiscover.Presentation.Monsters
             out Func<Vector3, float, float> groundSampler,
             out Func<Vector3, bool> walkableCheck,
             out Func<Vector3, Vector3, bool> navCanMove,
+            out Func<Vector3, Vector3, bool> pathReachableCheck,
             out Action<string, float> toastCb,
             out bool isEnglish)
         {
@@ -214,6 +221,7 @@ namespace PlanetDiscover.Presentation.Monsters
             groundSampler = null;
             walkableCheck = null;
             navCanMove = null;
+            pathReachableCheck = null;
             toastCb = null;
             isEnglish = false;
 
@@ -233,6 +241,16 @@ namespace PlanetDiscover.Presentation.Monsters
                 if (nav != null)
                 {
                     navCanMove = (a, b) => nav.CanMoveWorld(a.x, a.z, b.x, b.z);
+                    pathReachableCheck = (a, b) =>
+                    {
+                        var path = new System.Collections.Generic.List<PlanetDiscover.Core.Navigation.NavPoint>(64);
+                        if (!nav.FindPathWorld(a.x, a.z, b.x, b.z, path, snapRadius: 2) || path.Count == 0)
+                            return false;
+                        var last = path[path.Count - 1];
+                        float dx = last.X - b.x;
+                        float dz = last.Z - b.z;
+                        return (dx * dx + dz * dz) <= 2.2f * 2.2f;
+                    };
                     walkableCheck = p =>
                     {
                         int gx = Mathf.FloorToInt((p.x - nav.OriginX) / nav.TileSize);
