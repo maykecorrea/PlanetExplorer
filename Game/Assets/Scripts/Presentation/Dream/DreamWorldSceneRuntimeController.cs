@@ -1305,12 +1305,16 @@ namespace PlanetDiscover.Presentation.Dream
                 string basicTag = "basic_" + (comboStep + 1);
                 if (_heroAnim != null)
                 {
-                    string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, comboStep, weaponProfile, out var st);
-                    _heroAnim.PlayTimedAction(clip, st, PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.18f), basicTag, aimPos, HeroAnimationController.StrikeBlendSeconds, PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(0.7f), PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(2.2f), PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.85f));
+                    string dreamWeaponId = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+                        ? _session.PlayerSquad[0].EquippedWeaponId
+                        : null;
+                    _heroAnim.SyncBasicVisualComboStep(comboStep - 1, DreamBasicComboTracker.StepCount);
+                    string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, comboStep, weaponProfile, out var st, dreamWeaponId);
+                    _heroAnim.PlayTimedAction(clip, st, PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.18f), basicTag, aimPos, HeroAnimationController.IntraComboBlendSeconds, PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(0.7f), PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(2.2f), PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.85f));
                 }
 
                 var wpnCtrl = _hero.GetComponent<CharacterWeaponAttachmentController>() ?? _hero.GetComponentInChildren<CharacterWeaponAttachmentController>();
-                wpnCtrl?.TriggerWeaponSwingTrail(0.32f, new Color(weaponProfile.PrimaryR, weaponProfile.PrimaryG, weaponProfile.PrimaryB), comboStep == DreamBasicComboTracker.StepCount - 1 ? 1.18f : 1.05f);
+                wpnCtrl?.TriggerWeaponSwingTrail(0.32f, new Color(weaponProfile.PrimaryR, weaponProfile.PrimaryG, weaponProfile.PrimaryB), comboStep == DreamBasicComboTracker.StepCount - 1 ? 1.22f : 1.05f);
 
                 var runner = WeaponBasicProjectileRunner.EnsureFor(this);
                 Transform capturedEcho = aimedEcho;
@@ -1370,14 +1374,18 @@ namespace PlanetDiscover.Presentation.Dream
                     : (_hero.position + _hero.forward * 2.2f);
                 if (_heroAnim != null)
                 {
-                    string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, comboStep, weaponProfile, out var st);
+                    string dreamWeaponId = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+                        ? _session.PlayerSquad[0].EquippedWeaponId
+                        : null;
+                    _heroAnim.SyncBasicVisualComboStep(comboStep - 1, DreamBasicComboTracker.StepCount);
+                    string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, comboStep, weaponProfile, out var st, dreamWeaponId);
                     var tempo = weaponProfile != null ? AttackTimingRules.TempoFor(weaponProfile.WeaponKind) : AttackTempoClass.Standard;
                     float desiredImpact = AttackTimingRules.ImpactSecondsFor(
                         DreamNightmare.HeroAttackCooldown,
                         DreamNightmare.HeroAttackCooldown,
                         tempo,
                         finisher: comboStep == DreamBasicComboTracker.StepCount - 1);
-                    _heroAnim.PlayCycleAction(clip, st, desiredImpact, DreamNightmare.HeroAttackCooldown, basicTag, meleeAim, HeroAnimationController.StrikeBlendSeconds);
+                    _heroAnim.PlayCycleAction(clip, st, desiredImpact, DreamNightmare.HeroAttackCooldown, basicTag, meleeAim, HeroAnimationController.IntraComboBlendSeconds);
                 }
                 var wpnCtrl = _hero.GetComponent<CharacterWeaponAttachmentController>() ?? _hero.GetComponentInChildren<CharacterWeaponAttachmentController>();
                 string dreamClassId = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)

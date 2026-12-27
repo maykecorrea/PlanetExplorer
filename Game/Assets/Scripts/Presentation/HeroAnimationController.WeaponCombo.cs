@@ -23,7 +23,9 @@ namespace PlanetDiscover.Presentation
     public partial class HeroAnimationController
     {
         /// <summary>Pausa total (ciclo + folga) a partir da qual o combo visual volta ao 1º golpe.</summary>
-        public const float BasicVisualComboCycleSeconds = 2.4f;
+        public const float BasicVisualComboCycleSeconds = 2.8f;
+        /// <summary>Blend rápido entre golpes consecutivos da mesma cadeia de 4 ataques.</summary>
+        public const float IntraComboBlendSeconds = 0.08f;
         /// <summary>Teto de segurança da canalização: a barra de cast sempre termina com Release ou Cancel antes disso.</summary>
         public const float CastChannelSafetySeconds = 30f;
 
@@ -32,20 +34,29 @@ namespace PlanetDiscover.Presentation
         private bool _castAnimActive;
         private bool _castAnimChannelLooping;
 
-        /// <summary>Passo visual atual (0..2) do ataque básico; -1 antes do primeiro golpe.</summary>
+        /// <summary>Passo visual atual (0..3) do ataque básico; -1 antes do primeiro golpe.</summary>
         public int BasicVisualComboStep => _basicVisualComboStep;
 
         /// <summary>Há uma animação de conjuração (canalização ou liberação) dirigindo o corpo agora.</summary>
         public bool IsCastAnimationActive => _castAnimActive && _actionOverrideTimer > 0f;
 
-        /// <summary>Avança o combo visual (0→1→2→0…) e o reinicia após uma pausa longa. Chame UMA vez por golpe básico.</summary>
+        /// <summary>Avança o combo visual (0→1→2→3→0…) e o reinicia após uma pausa longa. Chame UMA vez por golpe básico.</summary>
         public int AdvanceBasicVisualComboStep(int variants = AttackTimingRules.MinVisualComboVariants)
         {
             float now = _useUnscaledTime ? Time.unscaledTime : Time.time;
             float since = now - _basicVisualComboLastTime;
-            _basicVisualComboStep = AttackTimingRules.NextVisualComboStep(_basicVisualComboStep, since, BasicVisualComboCycleSeconds, Mathf.Max(1, variants));
+            float window = CombatFluidityRules.ComputeSafeComboWindowSeconds(1.45f, BasicVisualComboCycleSeconds);
+            _basicVisualComboStep = AttackTimingRules.NextVisualComboStep(_basicVisualComboStep, since, window - AttackTimingRules.ComboResetSeconds, Mathf.Max(1, variants));
             _basicVisualComboLastTime = now;
             return _basicVisualComboStep;
+        }
+
+        /// <summary>Sincroniza o passo visual com o passo autoritativo de dano (0..3).</summary>
+        public void SyncBasicVisualComboStep(int step, int variants = AttackTimingRules.MinVisualComboVariants)
+        {
+            int n = Mathf.Max(1, variants);
+            _basicVisualComboStep = ((step % n) + n) % n;
+            _basicVisualComboLastTime = _useUnscaledTime ? Time.unscaledTime : Time.time;
         }
 
         /// <summary>Reinicia o combo visual (troca de arma, morte, troca de líder).</summary>

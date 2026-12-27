@@ -693,26 +693,53 @@ namespace PlanetDiscover.Presentation
         {
             if (IsDead) return 0;
 
+            int chainLen = PlanetDiscover.Core.Combat.AttackTimingRules.BasicAttackChainLength;
             if (_comboWindowTimer > 0f)
-                _comboStepIndex = (_comboStepIndex + 1) % 3;
+                _comboStepIndex = (_comboStepIndex + 1) % chainLen;
             else
                 _comboStepIndex = 0;
 
-            _comboWindowTimer = ComboWindowSeconds;
+            _comboWindowTimer = PlanetDiscover.Core.Combat.CombatFluidityRules.ComputeSafeComboWindowSeconds(1.45f, ComboWindowSeconds);
+            bool isFinisher = _comboStepIndex == chainLen - 1;
 
-            // Prioridade 1 (com arma equipada): combo conectado à ARMA em punho (WeaponMotionStyleCatalog)!
-            // Prioridade 2 (desarmado): combo 3-tempos da Classe Arcana ou perfil do personagem.
+            // Prioridade 1 (com arma equipada): combo de 4 hits conectado à ARMA em punho (WeaponMotionStyleCatalog)!
+            // Prioridade 2 (desarmado): combo da Classe Arcana ou perfil do personagem.
             string clipName = null;
-            float profileBaseSpeed = _comboStepIndex == 2 ? 1.05f : 1.16f;
+            float profileBaseSpeed = isFinisher ? 1.05f : 1.16f;
             if (PreferWeaponCombo)
             {
-                clipName = _comboStepIndex == 0 ? ActiveWeaponPreset.ComboHit1Clip
-                    : (_comboStepIndex == 1 ? ActiveWeaponPreset.ComboHit2Clip : ActiveWeaponPreset.ComboHit3Clip);
+                bool isFemale = ResolveEffectiveIsFemale();
+                var wc = _cachedWeaponController
+                    ?? GetComponent<CharacterWeaponAttachmentController>()
+                    ?? GetComponentInChildren<CharacterWeaponAttachmentController>()
+                    ?? GetComponentInParent<CharacterWeaponAttachmentController>();
+                string wpnPath = wc != null ? wc.ActiveRightModelPath : null;
+                var kind = ResolveWeaponKindFromStyleOrPath(ActiveWeaponStyle, wpnPath);
+                bool twoHand = ActiveWeaponStyle == WeaponMotionStyle.TwoHandHeavy
+                    || ActiveWeaponStyle == WeaponMotionStyle.TridentOrPolearm
+                    || (!string.IsNullOrEmpty(wpnPath) && wpnPath.ToLowerInvariant().Contains("2m"));
+                var cat = WeaponMotionStyleCatalog.CategoryFor(kind, twoHand, _gunFamily, wpnPath);
+                var clips = WeaponMotionStyleCatalog.GetWeaponComboClips(cat, isFemale);
+                if (clips != null && clips.Count > 0)
+                    clipName = PickFirstLoadableFrom(clips, _comboStepIndex);
+                if (string.IsNullOrEmpty(clipName) && ActiveWeaponPreset != null)
+                {
+                    clipName = _comboStepIndex == 0 ? ActiveWeaponPreset.ComboHit1Clip
+                        : (_comboStepIndex == 1 ? ActiveWeaponPreset.ComboHit2Clip
+                        : (_comboStepIndex == 2 ? ActiveWeaponPreset.ComboHit3Clip : ActiveWeaponPreset.KickOrFinisherClip));
+                }
             }
             else
             {
-                string arcanaComboClip = ResolveArcanaComboClipForStep(_comboStepIndex, out var arcanaStep);
-                if (!string.IsNullOrEmpty(arcanaComboClip) && arcanaStep != null)
+                int arcanaStepIdx = _comboStepIndex < 3 ? _comboStepIndex : 2;
+                string arcanaComboClip = ResolveArcanaComboClipForStep(arcanaStepIdx, out var arcanaStep);
+                if (_comboStepIndex == 3 && ActiveWeaponPreset != null && !string.IsNullOrEmpty(ActiveWeaponPreset.KickOrFinisherClip)
+                    && LoadClipByResourceName(ActiveWeaponPreset.KickOrFinisherClip) != null)
+                {
+                    clipName = ActiveWeaponPreset.KickOrFinisherClip;
+                    profileBaseSpeed = 1.08f;
+                }
+                else if (!string.IsNullOrEmpty(arcanaComboClip) && arcanaStep != null)
                 {
                     clipName = arcanaComboClip;
                     profileBaseSpeed = arcanaStep.PlaybackSpeed;
@@ -727,7 +754,8 @@ namespace PlanetDiscover.Presentation
                 else if (ActiveWeaponPreset != null)
                 {
                     clipName = _comboStepIndex == 0 ? ActiveWeaponPreset.ComboHit1Clip
-                        : (_comboStepIndex == 1 ? ActiveWeaponPreset.ComboHit2Clip : ActiveWeaponPreset.ComboHit3Clip);
+                        : (_comboStepIndex == 1 ? ActiveWeaponPreset.ComboHit2Clip
+                        : (_comboStepIndex == 2 ? ActiveWeaponPreset.ComboHit3Clip : ActiveWeaponPreset.KickOrFinisherClip));
                 }
             }
 
@@ -761,16 +789,49 @@ namespace PlanetDiscover.Presentation
                 PlayClipForCurrentState(instant: false, previousState: HeroMotionState.IdleOrStop);
             }
 
-            // Eco de movimento da espada/arma durante o golpe normal (mais intenso no 3º golpe finisher!)
+            // Eco de movimento da espada/arma durante o golpe normal (mais intenso no 4º golpe finisher!)
             TriggerSwingEchoTrail(
                 durationSeconds: Mathf.Clamp(dur * 0.72f, 0.24f, 0.65f),
-                tint: _comboStepIndex == 2
+                tint: isFinisher
                     ? new Color(1.00f, 0.72f, 0.24f, 0.90f)
                     : WeaponSwingTrailController.ResolveSwingTint(DamagePopupKind.Physical),
-                intensity: _comboStepIndex == 2 ? 1.24f : 1.02f,
-                trailPersistence: _comboStepIndex == 2 ? 0.27f : 0.22f);
+                intensity: isFinisher ? 1.28f : 1.02f,
+                trailPersistence: isFinisher ? 0.28f : 0.22f);
 
             return _comboStepIndex + 1;
+        }
+
+        private static PlanetDiscover.Core.Items.WeaponKind ResolveWeaponKindFromStyleOrPath(WeaponMotionStyle style, string path)
+        {
+            string low = (path ?? string.Empty).ToLowerInvariant();
+            if (low.Contains("adaga") || low.Contains("dagger") || low.Contains("faca") || low.Contains("punhal")) return PlanetDiscover.Core.Items.WeaponKind.Sword;
+            if (low.Contains("lamina_oculta") || low.Contains("hidden")) return PlanetDiscover.Core.Items.WeaponKind.HiddenBlade;
+            if (low.Contains("rapieira") || low.Contains("rapier") || low.Contains("katana")) return PlanetDiscover.Core.Items.WeaponKind.Rapier;
+            if (low.Contains("foice") || low.Contains("scythe")) return PlanetDiscover.Core.Items.WeaponKind.Scythe;
+            if (low.Contains("machado") || low.Contains("axe")) return PlanetDiscover.Core.Items.WeaponKind.Axe;
+            if (low.Contains("tridente") || low.Contains("trident") || low.Contains("lanca") || low.Contains("lance")) return PlanetDiscover.Core.Items.WeaponKind.Trident;
+            if (low.Contains("ancora") || low.Contains("anchor")) return PlanetDiscover.Core.Items.WeaponKind.AnchorBlade;
+            if (low.Contains("chicote") || low.Contains("whip")) return PlanetDiscover.Core.Items.WeaponKind.Whip;
+            if (low.Contains("leque") || low.Contains("fan")) return PlanetDiscover.Core.Items.WeaponKind.WarFans;
+            if (low.Contains("chakram")) return PlanetDiscover.Core.Items.WeaponKind.Chakram;
+            if (low.Contains("cajado") || low.Contains("staff")) return PlanetDiscover.Core.Items.WeaponKind.Staff;
+            if (low.Contains("grimorio") || low.Contains("spellbook") || low.Contains("livro")) return PlanetDiscover.Core.Items.WeaponKind.Spellbook;
+            if (low.Contains("orbe") || low.Contains("orb")) return PlanetDiscover.Core.Items.WeaponKind.AntimatterOrb;
+            if (low.Contains("escudo") || low.Contains("shield")) return PlanetDiscover.Core.Items.WeaponKind.Shield;
+            if (low.Contains("arco") || low.Contains("bow")) return PlanetDiscover.Core.Items.WeaponKind.Bow;
+            if (low.Contains("rifle") || low.Contains("canhao") || low.Contains("engenheiro")) return PlanetDiscover.Core.Items.WeaponKind.Rifle;
+            if (low.Contains("pistola") || low.Contains("pistol")) return PlanetDiscover.Core.Items.WeaponKind.DualPistols;
+            switch (style)
+            {
+                case WeaponMotionStyle.SwordAndShield: return PlanetDiscover.Core.Items.WeaponKind.Shield;
+                case WeaponMotionStyle.OneHandBlade: return PlanetDiscover.Core.Items.WeaponKind.Sword;
+                case WeaponMotionStyle.TwoHandHeavy: return PlanetDiscover.Core.Items.WeaponKind.Sword;
+                case WeaponMotionStyle.RangedRifleOrBow: return PlanetDiscover.Core.Items.WeaponKind.Bow;
+                case WeaponMotionStyle.DualFansOrChakram: return PlanetDiscover.Core.Items.WeaponKind.WarFans;
+                case WeaponMotionStyle.ArcaneStaffOrOrb: return PlanetDiscover.Core.Items.WeaponKind.Staff;
+                case WeaponMotionStyle.TridentOrPolearm: return PlanetDiscover.Core.Items.WeaponKind.Trident;
+                default: return PlanetDiscover.Core.Items.WeaponKind.None;
+            }
         }
 
         private bool _swingInertiaCurveActive;
@@ -1375,8 +1436,9 @@ namespace PlanetDiscover.Presentation
             float animSpeed = spec.AnimSpeed;
             if (string.Equals(skillId, "skill_basic_strike", StringComparison.OrdinalIgnoreCase))
             {
-                _comboStepIndex = (_comboStepIndex + 1) % 3;
-                string arcanaCombo = ResolveArcanaComboClipForStep(_comboStepIndex, out var stepSpec);
+                _comboStepIndex = (_comboStepIndex + 1) % PlanetDiscover.Core.Combat.AttackTimingRules.BasicAttackChainLength;
+                int arcanaStepIdx = _comboStepIndex < 3 ? _comboStepIndex : 2;
+                string arcanaCombo = ResolveArcanaComboClipForStep(arcanaStepIdx, out var stepSpec);
                 if (!string.IsNullOrEmpty(arcanaCombo) && stepSpec != null)
                 {
                     clipName = arcanaCombo;
@@ -1487,6 +1549,8 @@ namespace PlanetDiscover.Presentation
         {
             if (ClipMotionTable.TryGet(clipName, out var d) && d.ImpactT > 0.01f)
                 return d;
+            if (WeaponComboClipMotionExtras.TryGet(clipName, out var extra) && extra.ImpactT > 0.01f)
+                return extra;
             if (ArcanaClassAnimationProfileCatalog.TryGetAuthoredClipThreePhaseTiming(clipName, out var authored))
             {
                 return new ClipMotionData(len, 0f, -1f, authored.AnticipationEnd01, authored.ImpactOrPeak01, authored.RecoveryStart01, "RightHand");
@@ -1530,7 +1594,12 @@ namespace PlanetDiscover.Presentation
         {
             if (!_isMonsterHumanoidLocomotion)
             {
-                if (state == HeroMotionState.MagicCast1
+                bool isBasicTag = !string.IsNullOrEmpty(tag)
+                    && tag.StartsWith("basic_", StringComparison.OrdinalIgnoreCase);
+
+                // Bloco 1: só remapeia MagicCast1 para SKILL da Classe Arcana — nunca sobrescreve ataques básicos ranged (Bow/Rifle/Pistol/Orb).
+                if (!isBasicTag
+                    && state == HeroMotionState.MagicCast1
                     && (_arcanaPersonalityActive || ArcanaClassAnimationProfileCatalog.IsForbiddenCombatOrSpellClip(clipName)))
                 {
                     string spellClip = ResolveArcanaSpellClipForSkill(tag, out _);
@@ -1538,13 +1607,13 @@ namespace PlanetDiscover.Presentation
                         return spellClip;
                 }
 
-                if (_arcanaPersonalityActive && !string.IsNullOrEmpty(tag)
-                    && tag.StartsWith("basic_", StringComparison.OrdinalIgnoreCase)
-                    && _gunFamily == GunFamily.None)
+                // Bloco 2: ataque básico só usa o combo da Classe Arcana quando DESARMADO (!PreferWeaponCombo).
+                // Com arma equipada, respeita integralmente WeaponMotionStyleCatalog / GunAnimationRules.
+                if (_arcanaPersonalityActive && isBasicTag && !PreferWeaponCombo && _gunFamily == GunFamily.None)
                 {
                     int stepIdx = 0;
                     if (tag.Length > 6 && int.TryParse(tag.Substring(6), out int parsed) && parsed >= 1)
-                        stepIdx = parsed - 1;
+                        stepIdx = (parsed - 1) % 3;
                     string comboClip = ResolveArcanaComboClipForStep(stepIdx, out _);
                     if (!string.IsNullOrEmpty(comboClip))
                         return comboClip;
@@ -1645,6 +1714,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Cancela a ação (ex.: o jogador andou na janela de recuperação) e volta para a locomoção.</summary>
         public void CancelTimedAction(bool blendToIdle = true)
         {
+            CancelAttackFootwork();
             if (!_timedActive) return;
             _timedActive = false;
             _timedElapsed = 0f;
@@ -1657,6 +1727,90 @@ namespace PlanetDiscover.Presentation
                 CurrentState = HeroMotionState.IdleOrStop;
                 PlayClipForCurrentState(instant: false, previousState: prev);
             }
+        }
+
+        // ===================== Micro-Deslocamento Posicional Seguro (Footwork) =====================
+        private bool _footworkActive;
+        private float _footworkElapsed;
+        private float _footworkDuration;
+        private float _footworkStartSec;
+        private float _footworkEndSec;
+        private Vector3 _footworkAppliedOffset;
+        private Vector3 _footworkTargetTotal;
+
+        public bool IsAttackFootworkActive => _footworkActive;
+
+        /// <summary>
+        /// Inicia um micro-passo seguro (0,25–0,75 m, fora do frame de impacto) sem ativar <c>applyRootMotion</c>.
+        /// Valida destino → lado oposto → 0,5x → in-place; cancela imediatamente em WASD/Esquiva/Skill/CancelTimedAction.
+        /// </summary>
+        public bool BeginAttackFootwork(
+            in PlanetDiscover.Core.Combat.AttackFootworkSpec spec,
+            Vector3? targetWorldPos,
+            float cycleDurationSeconds,
+            float minStopDist,
+            float maxOrbitDist,
+            Func<float, float, float, float, bool> canMoveXZ)
+        {
+            CancelAttackFootwork();
+            if (IsDead || spec.IsZero || cycleDurationSeconds <= 0.05f) return false;
+
+            Vector3 cur = transform.position;
+            Vector3 fwd = targetWorldPos.HasValue ? (targetWorldPos.Value - cur) : transform.forward;
+            fwd.y = 0f;
+            float dist = fwd.magnitude;
+            if (dist < 0.001f) { fwd = transform.forward; fwd.y = 0f; dist = 0f; }
+
+            if (!PlanetDiscover.Core.Combat.AttackFootworkRules.TryResolveSafeDeltaXZ(
+                    cur.x, cur.z, fwd.x, fwd.z, spec, dist, minStopDist, maxOrbitDist, canMoveXZ,
+                    out float dx, out float dz))
+            {
+                return false;
+            }
+
+            _footworkTargetTotal = new Vector3(dx, 0f, dz);
+            _footworkAppliedOffset = Vector3.zero;
+            _footworkDuration = cycleDurationSeconds;
+            _footworkStartSec = Mathf.Clamp01(spec.MoveStart01) * cycleDurationSeconds;
+            _footworkEndSec = Mathf.Max(_footworkStartSec + 0.05f, Mathf.Clamp01(spec.MoveEnd01) * cycleDurationSeconds);
+            _footworkElapsed = 0f;
+            _footworkActive = true;
+            return true;
+        }
+
+        public void CancelAttackFootwork()
+        {
+            _footworkActive = false;
+            _footworkElapsed = 0f;
+            _footworkAppliedOffset = Vector3.zero;
+            _footworkTargetTotal = Vector3.zero;
+        }
+
+        public void TickAttackFootwork(float dt)
+        {
+            if (!_footworkActive || float.IsNaN(dt) || float.IsInfinity(dt) || dt <= 0f) return;
+            if (IsDead || _playbackFrozen) { CancelAttackFootwork(); return; }
+            if (Application.isPlaying && DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f)
+            {
+                CancelAttackFootwork();
+                return;
+            }
+
+            _footworkElapsed += dt;
+            if (_footworkElapsed < _footworkStartSec) return;
+
+            float span = Mathf.Max(0.05f, _footworkEndSec - _footworkStartSec);
+            float t = Mathf.Clamp01((_footworkElapsed - _footworkStartSec) / span);
+            float eased = t * t * (3f - 2f * t); // SmoothStep: saída e chegada macias
+            Vector3 desired = _footworkTargetTotal * eased;
+            Vector3 stepDelta = desired - _footworkAppliedOffset;
+            if (stepDelta.sqrMagnitude > 1e-8f)
+            {
+                transform.position += stepDelta;
+                _footworkAppliedOffset = desired;
+            }
+            if (_footworkElapsed >= _footworkEndSec || _footworkElapsed >= _footworkDuration)
+                CancelAttackFootwork();
         }
 
         /// <summary>Avança os eventos da ação. Chamado no Update (e pelos testes/lote com dt fixo).</summary>
@@ -1745,7 +1899,10 @@ namespace PlanetDiscover.Presentation
             if (float.IsNaN(dt) || float.IsInfinity(dt) || dt < 0f) dt = 0f;
             UpdateCrossfadeAndLoop(dt);
             if (!IsDead && !_playbackFrozen)
+            {
                 TickTimedAction(dt);
+                TickAttackFootwork(dt);
+            }
             UpdateGunUpperBodyAimLayer(dt);
             TickArcanaClassSessionAutoSync(dt);
 

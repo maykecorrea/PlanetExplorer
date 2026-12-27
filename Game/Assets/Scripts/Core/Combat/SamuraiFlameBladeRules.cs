@@ -150,12 +150,12 @@ namespace PlanetDiscover.Core.Combat
         }
 
         /// <summary>
-        /// Resolve a chama carmesim-rubi assinatura do Samurai (referência visual oficial) para os 3 tempos do combo básico,
-        /// intensificando alcance e brilho no finalizador (step 2).
+        /// Resolve a chama carmesim-rubi assinatura do Samurai (referência visual oficial) para os 4 tempos do combo básico,
+        /// intensificando alcance e brilho até o finalizador (step 3).
         /// </summary>
         public static VolumetricFlamePalette ResolveForBasicStrike(int comboStep)
         {
-            int step = comboStep < 0 ? 0 : (comboStep % 3);
+            int step = comboStep < 0 ? 0 : (comboStep % AttackTimingRules.BasicAttackChainLength);
             switch (step)
             {
                 case 0:
@@ -174,14 +174,22 @@ namespace PlanetDiscover.Core.Combat
                         preCastSeconds: 0.34f,
                         persistence: 0.31f,
                         intensity: 1.38f);
-                default:
+                case 2:
                     return VolumetricFlamePresets.CrimsonRuby.WithTuning(
                         overrideId: "samurai_basic_3",
                         shape: VolumetricFlameShape.CrescentSlash,
-                        reachMultiplier: 2.12f,
-                        preCastSeconds: 0.42f,
-                        persistence: 0.37f,
-                        intensity: 1.54f);
+                        reachMultiplier: 2.05f,
+                        preCastSeconds: 0.38f,
+                        persistence: 0.34f,
+                        intensity: 1.48f);
+                default:
+                    return VolumetricFlamePresets.CrimsonRuby.WithTuning(
+                        overrideId: "samurai_basic_4",
+                        shape: VolumetricFlameShape.CrescentSlash,
+                        reachMultiplier: 2.22f,
+                        preCastSeconds: 0.44f,
+                        persistence: 0.39f,
+                        intensity: 1.62f);
             }
         }
 

@@ -2899,15 +2899,17 @@ namespace PlanetDiscover.Presentation
             var wpnCtrl = uAnim.GetComponent<CharacterWeaponAttachmentController>() ?? uAnim.GetComponentInChildren<CharacterWeaponAttachmentController>();
             var profile = WeaponBasicAttackDynamics.ResolveForUnit(unit, wpnCtrl?.ActiveRightModelPath);
 
-            int len = AttackTimingRules.ComboLength(AttackTimingRules.RawSpeedFactor(cycle, baseCycle));
+            int len = AttackTimingRules.BasicAttackChainLength;
             _arenaComboStep.TryGetValue(unitId, out var prevStep);
             int step = AttackTimingRules.NextComboStep(prevStep, since, cycle, len);
             _arenaComboStep[unitId] = step;
             bool finisher = AttackTimingRules.IsFinisher(step, len);
-            string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(uAnim, step, profile, out var st);
+            uAnim.SyncBasicVisualComboStep(step - 1, len);
+            string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(uAnim, step, profile, out var st, unit?.EquippedWeaponId);
             var tempo = profile != null ? AttackTimingRules.TempoFor(profile.WeaponKind) : AttackTempoClass.Standard;
             float impact = AttackTimingRules.ImpactSecondsFor(cycle, baseCycle, tempo, finisher);
-            var info = uAnim.PlayCycleAction(clip, st, impact, cycle, "arena_basic_" + (step + 1), targetPos, 0.10f);
+            float blend = since <= CombatFluidityRules.ComputeSafeComboWindowSeconds(cycle) ? HeroAnimationController.IntraComboBlendSeconds : 0.10f;
+            var info = uAnim.PlayCycleAction(clip, st, impact, cycle, "arena_basic_" + (step + 1), targetPos, blend);
             if (unit != null && (profile == null || !profile.IsRanged) && SamuraiFlameBladeRules.ShouldUseSamuraiFlame(unit.ArcanaClassId))
                 wpnCtrl?.TriggerVolumetricFlameSwing(SamuraiFlameBladeRules.ResolveForBasicStrike(step), Mathf.Max(0.36f, impact + 0.20f));
             if (!info.Valid)

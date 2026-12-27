@@ -1717,7 +1717,8 @@ namespace PlanetDiscover.Presentation
         public static bool IsUsableStrikeClip(string clip)
         {
             if (string.IsNullOrEmpty(clip)) return false;
-            if (!ClipMotionTable.TryGet(clip, out var d)) return true; // sem medida: usa o padrão 40%/60%
+            if (!ClipMotionTable.TryGet(clip, out var d) && !WeaponComboClipMotionExtras.TryGet(clip, out d))
+                return true; // sem medida: usa o padrão 40%/60%
             float len = Mathf.Max(0.05f, d.LengthSeconds);
             // precisa de ≥0,12 s de antecipação antes do impacto (clips de 8,3 s com cauda parada servem:
             // a ação termina logo depois da recuperação)
@@ -1742,10 +1743,11 @@ namespace PlanetDiscover.Presentation
                     return;
                 }
             }
-            // Ciclo cheio (AttackTimingRules): antecipação → impacto no quadro do clip → recuperação até o próximo golpe.
-            // Velocidade de Ataque alta (≥1,4x) vira combo de 2 golpes; ≥1,8x de 3. Média de dano do combo preservada.
+            // Ciclo cheio (AttackTimingRules): sequência conectada de 4 hits (1 → 2 → 3 → 4 Finisher → 1)
+            // preservando exatamente a média de DPS (1,0933×) via FourHitComboPowerMultiplier.
             float basicCycle = HeroBasicAttackInterval;
-            int comboLen = AttackTimingRules.ComboLength(AttackTimingRules.RawSpeedFactor(basicCycle, BasicAttackInterval));
+            int comboLen = AttackTimingRules.BasicAttackChainLength;
+            bool chainedBasic = !isSkill && _sinceLastBasic <= CombatFluidityRules.ComputeSafeComboWindowSeconds(basicCycle) && _comboStep >= 0;
             if (!isSkill)
             {
                 _comboStep = AttackTimingRules.NextComboStep(_comboStep, _sinceLastBasic, basicCycle, comboLen);
@@ -1780,16 +1782,36 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
+                    anim.SyncBasicVisualComboStep(step - 1, comboLen);
                     clip = ResolveWeaponAwareComboClip(anim, step, basicProfile, out st, Hero?.EquippedWeaponId);
                     var tempo = basicProfile != null ? AttackTimingRules.TempoFor(basicProfile.WeaponKind) : AttackTempoClass.Standard;
                     desired = AttackTimingRules.ImpactSecondsFor(basicCycle, BasicAttackInterval, tempo, finisher);
                     maxTotal = basicCycle;
                 }
-                float blendSec = _combatFlow.ComputeAnimBlendSeconds(HeroAnimationController.StrikeBlendSeconds);
+                float baseBlend = chainedBasic ? HeroAnimationController.IntraComboBlendSeconds : HeroAnimationController.StrikeBlendSeconds;
+                float blendSec = _combatFlow.ComputeAnimBlendSeconds(baseBlend);
                 var info = isSkill
                     ? anim.PlayTimedAction(clip, st, desired, tag, tp, blendSec, 0.8f, 2.2f, maxTotal)
                     : anim.PlayCycleAction(clip, st, desired, basicCycle, tag, tp, blendSec);
                 if (info.Valid) impactDelay = info.ImpactSeconds;
+                if (!isSkill && basicProfile != null)
+                {
+                    var fw = AttackFootworkRules.ForWeapon(
+                        basicProfile.WeaponKind,
+                        basicProfile.IsTwoHanded,
+                        step,
+                        isPistol1H: anim.EquippedGunFamily == GunFamily.Pistol);
+                    float maxOrbit = isRangedBasic ? 0f : Mathf.Max(2.2f, range * 0.90f);
+                    float minStop = isRangedBasic ? 3.2f : Mathf.Max(1.05f, TargetBodyRadius(e) + 0.55f);
+                    anim.BeginAttackFootwork(
+                        fw,
+                        tp,
+                        info.Valid ? info.DurationSeconds : basicCycle,
+                        minStop,
+                        maxOrbit,
+                        (x0, z0, x1, z1) => (Nav == null || Nav.CanMoveWorld(x0, z0, x1, z1))
+                            && HasClearAttackLineOfSightForTarget(new Vector3(x1, HeroPos.y, z1), e, _scene.HeroTransform));
+                }
             }
             if (isSkill && !string.IsNullOrEmpty(skillId))
                 PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(skillId, HeroPos, tp, e.IsBoss ? _bossGroundY : e.GroundY, Hero != null && Hero.IsSkillTranscended(skillId));
@@ -2125,7 +2147,7 @@ namespace PlanetDiscover.Presentation
                 HeroMotionState st;
                 if (partnerRanged)
                 {
-                    clipName = ResolveWeaponAwareComboClip(pa, 0, partnerProfile, out st);
+                    clipName = ResolveWeaponAwareComboClip(pa, 0, partnerProfile, out st, Partner?.EquippedWeaponId);
                 }
                 else
                 {

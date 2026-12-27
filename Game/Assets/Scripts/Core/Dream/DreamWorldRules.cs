@@ -232,7 +232,7 @@ namespace PlanetDiscover.Core.Dream
     /// </summary>
     public sealed class DreamBasicComboTracker
     {
-        public const int StepCount = 3;
+        public const int StepCount = 4;
         /// <summary>Janela padrão (s) além da qual o combo volta ao passo 0 (compatível com HeroAttackCooldown ≈ 1,33 s + folga).</summary>
         public const float DefaultResetWindowSeconds = 2.15f;
 

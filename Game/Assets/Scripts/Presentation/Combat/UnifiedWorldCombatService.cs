@@ -910,15 +910,38 @@ namespace PlanetDiscover.Presentation.Combat
 
             float interval = AttackSpeedRules.IntervalSeconds(hero);
             _basicCooldown = interval;
-            _comboStep = _sinceLastBasic <= CombatFluidityRules.ComputeSafeComboWindowSeconds(interval) ? (_comboStep + 1) % 3 : 0;
+            float safeWin = CombatFluidityRules.ComputeSafeComboWindowSeconds(interval);
+            bool chained = _sinceLastBasic <= safeWin && _comboStep >= 0;
+            _comboStep = _sinceLastBasic <= safeWin ? (_comboStep + 1) % AttackTimingRules.BasicAttackChainLength : 0;
             _sinceLastBasic = 0f;
-            bool finisher = _comboStep == 2;
+            bool finisher = AttackTimingRules.IsFourHitFinisher(_comboStep);
 
             var profile = WeaponBasicAttackDynamics.ResolveForUnit(hero, null);
             if (_host.HeroAnimator != null)
             {
-                string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_host.HeroAnimator, _comboStep, profile, out var motionState);
-                _host.HeroAnimator.PlayCycleAction(clip, motionState, Mathf.Min(0.32f, interval * 0.38f), interval, "basic_" + (_comboStep + 1), target.WorldPosition, _fluidity.ComputeAnimBlendSeconds());
+                _host.HeroAnimator.SyncBasicVisualComboStep(_comboStep - 1, AttackTimingRules.BasicAttackChainLength);
+                string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_host.HeroAnimator, _comboStep, profile, out var motionState, hero.EquippedWeaponId);
+                float baseBlend = chained ? HeroAnimationController.IntraComboBlendSeconds : _fluidity.ComputeAnimBlendSeconds();
+                var info = _host.HeroAnimator.PlayCycleAction(clip, motionState, Mathf.Min(0.32f, interval * 0.38f), interval, "basic_" + (_comboStep + 1), target.WorldPosition, baseBlend);
+                if (profile != null && _host.HeroTransform != null)
+                {
+                    var fw = AttackFootworkRules.ForWeapon(profile.WeaponKind, profile.IsTwoHanded, _comboStep, _host.HeroAnimator.EquippedGunFamily == GunFamily.Pistol);
+                    float curY = _host.HeroTransform.position.y;
+                    float maxOrbit = profile.IsRanged ? 0f : 3.4f;
+                    float minStop = profile.IsRanged ? 3.2f : 1.25f;
+                    _host.HeroAnimator.BeginAttackFootwork(
+                        fw,
+                        target.WorldPosition,
+                        info.Valid ? info.DurationSeconds : interval,
+                        minStop,
+                        maxOrbit,
+                        (x0, z0, x1, z1) =>
+                        {
+                            _host.SampleGroundY(new Vector3(x1, curY + 0.5f, z1), out bool walkable);
+                            return walkable
+                                && CombatLineOfSightAndDetour.HasCombatLineOfSight(new Vector3(x1, curY, z1), target.WorldPosition, _host.HeroTransform, target.Transform);
+                        });
+                }
             }
             if ((profile == null || !profile.IsRanged) && SamuraiFlameBladeRules.ShouldUseSamuraiFlame(hero.ArcanaClassId))
                 ResolveHeroWeaponCtrl()?.TriggerVolumetricFlameSwing(SamuraiFlameBladeRules.ResolveForBasicStrike(_comboStep), Mathf.Min(0.46f, interval * 0.55f + 0.16f));
@@ -930,7 +953,8 @@ namespace PlanetDiscover.Presentation.Combat
             float statusMult = hero.Statuses != null ? MapStatusRules.AttackMultiplier(hero.Statuses) : 1f;
             float critChance = Mathf.Clamp(0.18f + hero.BonusCritChance + posBonus.BonusCritChance, 0f, 0.90f);
             bool crit = _rng.NextDouble() < critChance;
-            float weave = _fluidity.ComputeFlowWeaveMultiplier(finisher, consumeCounter: true);
+            float fourHitMult = AttackTimingRules.FourHitComboPowerMultiplier(_comboStep) / (finisher ? AttackTimingRules.FinisherDamageMultiplier : 1f);
+            float weave = _fluidity.ComputeFlowWeaveMultiplier(finisher, consumeCounter: true) * fourHitMult;
             float levelGap = CombatEarlyGameBalanceSystem.ComputeLevelGapDamageMultiplier(hero.Level, target.Level);
             float raw = Mathf.Max(18f, (offense * 0.92f * weave * statusMult * arcMult - target.Defense * 0.30f) * Mathf.Max(0.25f, levelGap));
             if (crit) raw *= 1.50f;

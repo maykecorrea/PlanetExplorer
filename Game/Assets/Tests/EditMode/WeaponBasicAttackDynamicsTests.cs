@@ -174,11 +174,11 @@ namespace PlanetDiscover.Tests
             string staffClip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(null, 0, staffProfile, out _);
             Assert.AreEqual(WeaponMotionStyleCatalog.ResolveWeaponComboClip(WeaponMotionStyleCatalog.WeaponComboCategory.Staff, 0, false), staffClip);
 
-            // 3 golpes básicos visualmente distintos por passo visual (M2)
+            // 4 golpes básicos visualmente distintos por passo visual
             var seen = new HashSet<string>();
-            for (int v = 0; v < 3; v++)
+            for (int v = 0; v < 4; v++)
                 seen.Add(KharDunWorldCombatController.ResolveWeaponAwareComboClip(null, v, staffProfile, out _));
-            Assert.AreEqual(3, seen.Count, "O cajado precisa de 3 golpes básicos distintos.");
+            Assert.AreEqual(4, seen.Count, "O cajado precisa de 4 golpes básicos distintos.");
         }
 
         [Test]

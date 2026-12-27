@@ -170,10 +170,11 @@ namespace PlanetDiscover.Tests
                     Assert.AreEqual(expectedStyle, anim.ActiveWeaponStyle, $"Estilo de movimento deve sincronizar para {wpnPath}");
                 }
 
-                // Testa encadeamento de Combo 3-Hits (1 -> 2 -> 3 -> 1)
+                // Testa encadeamento de Combo 4-Hits (1 -> 2 -> 3 -> 4 -> 1)
                 Assert.AreEqual(1, anim.TriggerWeaponComboAttack());
                 Assert.AreEqual(2, anim.TriggerWeaponComboAttack());
                 Assert.AreEqual(3, anim.TriggerWeaponComboAttack());
+                Assert.AreEqual(4, anim.TriggerWeaponComboAttack());
                 Assert.AreEqual(1, anim.TriggerWeaponComboAttack());
             }
             finally

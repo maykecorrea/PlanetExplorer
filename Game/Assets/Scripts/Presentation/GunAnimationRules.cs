@@ -48,8 +48,9 @@ namespace PlanetDiscover.Presentation
         public const string BowRelaxedIdleClip = "Longbow_Locomotion_Pack_standing idle 01";
 
         // ===== Combos de disparo contínuos de 4 tiros (estilo Jhin): 0 -> 1 -> 2 -> 3 Finisher -> 0 =====
-        public static readonly string[] RifleFireClips = new string[] { "Rifle_Fire", "WeaponAnim_Rifle_Burst_M", "WeaponAnim_Rifle_Snipe_M", "WeaponAnim_Rifle_Finisher4_M" };
-        public static readonly string[] RifleFemaleFireClips = new string[] { "Rifle_Fire", "WeaponAnim_Rifle_Burst_F", "WeaponAnim_Rifle_Snipe_F", "WeaponAnim_Rifle_Finisher4_F" };
+        public const string RifleFireWalkClip = "Rifle_Fire_Walk";
+        public static readonly string[] RifleFireClips = new string[] { "Rifle_Fire", "Rifle_Fire_Walk", "WeaponAnim_Rifle_Burst_M", "WeaponAnim_Rifle_Finisher4_M" };
+        public static readonly string[] RifleFemaleFireClips = new string[] { "Rifle_Fire", "Rifle_Fire_Walk", "WeaponAnim_Rifle_Burst_F", "WeaponAnim_Rifle_Finisher4_F" };
         public static readonly string[] PistolFireClips = new string[] { "Pistol_Fire", "WeaponAnim_Pistol_Snap_M", "WeaponAnim_Pistol_Fan_M", "WeaponAnim_Pistol_Finisher4_M" };
         public static readonly string[] PistolFemaleFireClips = new string[] { "Pistol_Fire", "WeaponAnim_Pistol_Snap_F", "WeaponAnim_Pistol_Fan_F", "WeaponAnim_Pistol_Finisher4_F" };
         public static readonly string[] DualPistolFireClips = new string[] { "DualPistol_Fire", "WeaponAnim_DualPistol_Cross_M", "WeaponAnim_DualPistol_Spin_M", "WeaponAnim_DualPistol_Finisher4_M" };
@@ -57,7 +58,7 @@ namespace PlanetDiscover.Presentation
         public static readonly string[] BowShootClips = new string[] { "Bow_Shoot", "WeaponAnim_Bow_RapidShot_M", "WeaponAnim_Bow_PowerShot_M", "Shooting Arrow" };
         public static readonly string[] BowFemaleShootClips = new string[] { "Bow_Shoot", "WeaponAnim_Bow_RapidShot_F", "WeaponAnim_Bow_PowerShot_F", "Shooting Arrow" };
 
-        /// <summary>Os 3 disparos básicos da família (por gênero); vazio se não for arma à distância.</summary>
+        /// <summary>Os 4 disparos básicos conectados da família (por gênero); vazio se não for arma à distância.</summary>
         public static IReadOnlyList<string> GetFireComboClips(GunFamily f, bool isFemale)
         {
             switch (f)
@@ -70,7 +71,7 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>Disparo do passo visual (cicla 0→1→2); null se não for arma à distância.</summary>
+        /// <summary>Disparo do passo visual (cicla 0→1→2→3); null se não for arma à distância.</summary>
         public static string ResolveFireComboClip(GunFamily f, int visualStep, bool isFemale)
         {
             var clips = GetFireComboClips(f, isFemale);

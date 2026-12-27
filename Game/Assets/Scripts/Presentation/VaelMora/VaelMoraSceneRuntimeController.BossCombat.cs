@@ -748,10 +748,12 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             float basicInterval = HeroBasicAttackInterval;
             _atkCd = basicInterval;
-            _comboStep = _sinceLastBasic <= basicInterval + 0.70f ? (_comboStep + 1) % 3 : 0;
+            float safeWin = CombatFluidityRules.ComputeSafeComboWindowSeconds(basicInterval, 1.45f);
+            bool chained = _sinceLastBasic <= safeWin && _comboStep >= 0;
+            _comboStep = AttackTimingRules.NextComboStep(_comboStep, _sinceLastBasic, basicInterval, AttackTimingRules.BasicAttackChainLength);
             _sinceLastBasic = 0f;
-            _comboWindowT = basicInterval + 0.90f;
-            bool finisher = _comboStep == 2;
+            _comboWindowT = safeWin;
+            bool finisher = AttackTimingRules.IsFourHitFinisher(_comboStep);
             string tag = "basic_" + (_comboStep + 1);
             LastCastSkillId = tag;
 
@@ -768,9 +770,22 @@ namespace PlanetDiscover.Presentation.VaelMora
             float impact = isRanged ? CombatTuning.FasterSeconds(finisher ? 0.24f : 0.18f) : (finisher ? CombatTuning.FasterSeconds(0.44f) : LightImpact);
             if (_heroAnim != null)
             {
-                string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, _comboStep, profile, out var st);
-                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, aim, HeroAnimationController.StrikeBlendSeconds, CombatTuning.FasterPlayback(0.55f), CombatTuning.FasterPlayback(2.2f), CombatTuning.FasterSeconds(isRanged ? 0.85f : 1.05f));
+                _heroAnim.SyncBasicVisualComboStep(_comboStep - 1, AttackTimingRules.BasicAttackChainLength);
+                string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, _comboStep, profile, out var st, _heroUnit?.EquippedWeaponId);
+                float blend = chained ? HeroAnimationController.IntraComboBlendSeconds : HeroAnimationController.StrikeBlendSeconds;
+                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, aim, blend, CombatTuning.FasterPlayback(0.55f), CombatTuning.FasterPlayback(2.2f), CombatTuning.FasterSeconds(isRanged ? 0.85f : 1.05f));
                 if (info.Valid) impact = info.ImpactSeconds;
+                if (profile != null)
+                {
+                    var fw = AttackFootworkRules.ForWeapon(profile.WeaponKind, profile.IsTwoHanded, _comboStep, _heroAnim.EquippedGunFamily == GunFamily.Pistol);
+                    _heroAnim.BeginAttackFootwork(
+                        fw,
+                        aim,
+                        info.Valid ? info.DurationSeconds : basicInterval,
+                        isRanged ? 3.2f : 1.5f,
+                        isRanged ? 0f : Mathf.Max(2.6f, strikeReach * 0.90f),
+                        (x0, z0, x1, z1) => IsPetPointWalkableInVaelMora(new Vector3(x1, feetNow.y, z1)));
+                }
             }
             if (!isRanged && SamuraiFlameBladeRules.ShouldUseSamuraiFlame(_heroUnit?.ArcanaClassId))
             {
@@ -779,10 +794,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             else
             {
                 Color? trailTint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;
-                _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.16f, trailTint, finisher ? 1.18f : 1.0f);
+                _heroWeapon?.TriggerWeaponSwingTrail(impact + 0.16f, trailTint, finisher ? 1.22f : 1.0f);
             }
 
-            float power = finisher ? 1.25f : 1.0f;
+            float power = AttackTimingRules.FourHitComboPowerMultiplier(_comboStep);
             int capturedStep = _comboStep;
             Vector3 capturedFeet = _hero != null ? _hero.position - Vector3.up * _heroFoot : Vector3.zero;
             _vmPendingHits.Add(new VmPendingHit

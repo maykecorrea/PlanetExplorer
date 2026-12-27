@@ -71,7 +71,7 @@ namespace PlanetDiscover.Presentation
                 HeroMotionState st;
                 if (ranged)
                 {
-                    clipName = ResolveWeaponAwareComboClip(anim, 0, profile, out st);
+                    clipName = ResolveWeaponAwareComboClip(anim, 0, profile, out st, u?.EquippedWeaponId);
                 }
                 else
                 {

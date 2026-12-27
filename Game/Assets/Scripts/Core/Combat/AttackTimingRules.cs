@@ -44,8 +44,10 @@ namespace PlanetDiscover.Core.Combat
         public const float MaxSpeedFactor = 2.2f;
         public const float TwoHitComboFactor = 1.4f;
         public const float ThreeHitComboFactor = 1.8f;
-        /// <summary>Pausa (além do ciclo) que recomeça o combo no golpe 1.</summary>
-        public const float ComboResetSeconds = 0.60f;
+        /// <summary>Comprimento oficial da sequência conectada de ataques básicos (1 → 2 → 3 → 4 Finisher → 1).</summary>
+        public const int BasicAttackChainLength = 4;
+        /// <summary>Pausa (além do ciclo) que recomeça o combo no golpe 1 (alinhado a CombatFluidityRules.ComputeSafeComboWindowSeconds).</summary>
+        public const float ComboResetSeconds = 1.35f;
         public const float MinWindupSeconds = 0.14f;
         public const float MaxWindupSeconds = 0.62f;
         public const float MinClipPlayback = 0.7f;
@@ -57,6 +59,7 @@ namespace PlanetDiscover.Core.Combat
         /// <summary>Depois do impacto, este tempo de "seguir o golpe" e a recuperação já pode ser cancelada.</summary>
         public const float CancelAfterImpactSeconds = 0.08f;
         public const float FinisherDamageMultiplier = CombatFluidityRules.ComboFinisherDamageMultiplier; // 1,28
+        public const float FourHitFinisherDamageMultiplier = 1.3633333f;
         public const float HeroHitStopSeconds = 0.045f, HeroFinisherHitStopSeconds = 0.055f, HeroCritHitStopSeconds = 0.060f;
 
         public static AttackTempoClass TempoFor(WeaponKind kind)
@@ -122,8 +125,8 @@ namespace PlanetDiscover.Core.Combat
             return 1;
         }
 
-        /// <summary>Próximo passo do combo (0..len-1). Pausa maior que ciclo + 0,6 s recomeça no golpe 1.</summary>
-        public static int NextComboStep(int previousStep, float secondsSinceLastBasic, float cycleSeconds, int comboLength)
+        /// <summary>Próximo passo do combo (0..len-1). Pausa maior que ciclo + ComboResetSeconds recomeça no golpe 1.</summary>
+        public static int NextComboStep(int previousStep, float secondsSinceLastBasic, float cycleSeconds, int comboLength = BasicAttackChainLength)
         {
             if (comboLength <= 1) return 0;
             if (previousStep < 0 || secondsSinceLastBasic > cycleSeconds + ComboResetSeconds) return 0;
@@ -131,15 +134,14 @@ namespace PlanetDiscover.Core.Combat
         }
 
         public static bool IsFinisher(int step, int comboLength) => comboLength >= 2 && step == comboLength - 1;
+        public static bool IsFourHitFinisher(int step) => IsFinisher(step, BasicAttackChainLength);
 
-        /// <summary>Quantidade mínima de animações distintas de golpe básico por tipo de arma.</summary>
-        public const int MinVisualComboVariants = 3;
+        /// <summary>Quantidade mínima de animações distintas de golpe básico por tipo de arma (cadeia de 4 hits).</summary>
+        public const int MinVisualComboVariants = 4;
 
         /// <summary>
-        /// Passo VISUAL do golpe básico (qual das ≥3 animações da arma tocar), desacoplado do combo de dano:
-        /// mesmo com <see cref="ComboLength"/> = 1 (golpe cheio repetido) o herói alterna corte → contra-corte → estocada,
-        /// sem alterar DPS nem o bônus do finalizador (<see cref="ComboPowerMultiplier"/> continua usando o passo de dano).
-        /// Ciclo 0 → 1 → … → (variantes − 1) → 0. Entradas inválidas voltam ao golpe 1.
+        /// Passo VISUAL do golpe básico (qual das ≥4 animações da arma tocar), desacoplado do combo de dano:
+        /// mesmo com <see cref="ComboLength"/> = 1 o herói alterna 1 → 2 → 3 → 4 → 1.
         /// </summary>
         public static int NextVisualComboStep(int currentStep, int visualVariantCount = MinVisualComboVariants)
         {
@@ -148,7 +150,7 @@ namespace PlanetDiscover.Core.Combat
             return (currentStep + 1) % n;
         }
 
-        /// <summary>Como <see cref="NextVisualComboStep(int,int)"/>, mas uma pausa maior que ciclo + 0,6 s recomeça no golpe 1.</summary>
+        /// <summary>Como <see cref="NextVisualComboStep(int,int)"/>, mas uma pausa maior que ciclo + ComboResetSeconds recomeça no golpe 1.</summary>
         public static int NextVisualComboStep(int previousStep, float secondsSinceLastBasic, float cycleSeconds, int visualVariantCount = MinVisualComboVariants)
         {
             if (previousStep < 0 || secondsSinceLastBasic > cycleSeconds + ComboResetSeconds) return 0;
@@ -156,16 +158,31 @@ namespace PlanetDiscover.Core.Combat
         }
 
         /// <summary>
-        /// Multiplicador TOTAL de dano do passo, com a mesma média do combo antigo de 3 (1 + 1 + 1,28)/3 = 1,0933:
-        /// combo de 3 → finalizador 1,28; combo de 2 → finalizador 1,1867; golpe único → 1,0933 em todo golpe.
+        /// Multiplicador TOTAL de dano do passo, preservando a mesma média do combo de 3 (1 + 1 + 1,28)/3 = 1,0933333:
+        /// combo de 4 → [0,96, 1,00, 1,05, 1,3633333] (média exata 1,0933333);
+        /// combo de 3 → finalizador 1,28; combo de 2 → finalizador 1,1867; golpe único → 1,0933.
         /// </summary>
         public static float ComboPowerMultiplier(int step, int comboLength)
         {
             float avg = (2f + FinisherDamageMultiplier) / 3f;
-            if (comboLength >= 3) return step == comboLength - 1 ? FinisherDamageMultiplier : 1f;
+            if (comboLength >= 4)
+            {
+                int s = step < 0 ? 0 : (step % 4);
+                switch (s)
+                {
+                    case 0: return 0.96f;
+                    case 1: return 1.00f;
+                    case 2: return 1.05f;
+                    default: return FourHitFinisherDamageMultiplier;
+                }
+            }
+            if (comboLength == 3) return step == 2 ? FinisherDamageMultiplier : 1f;
             if (comboLength == 2) return step == 1 ? 2f * avg - 1f : 1f;
             return avg;
         }
+
+        /// <summary>Multiplicador de dano da cadeia padrão de 4 ataques conectados (média 1,0933333).</summary>
+        public static float FourHitComboPowerMultiplier(int step) => ComboPowerMultiplier(step, BasicAttackChainLength);
 
         /// <summary>Tempo até o impacto: fração do ciclo-base acelerada pelo fator limitado (anima no máx. 2,2x / mín. 0,6x).</summary>
         public static float ImpactSecondsFor(float cycleSeconds, float baseCycleSeconds, AttackTempoClass tempo, bool finisher)
@@ -190,11 +207,9 @@ namespace PlanetDiscover.Core.Combat
             if (impactT <= 0.01f) { impactT = 0.40f; recoveryT = 0.60f; }
             recoveryT = Math.Max(recoveryT, impactT);
             startNormalized = Clamp(startNormalized, 0f, Math.Max(0f, impactT - 0.02f));
-            // Fase 1 (antecipação → impacto): velocidade que põe o impacto no quadro medido do clip.
             float toImpactClip = Math.Max(0.02f, (impactT - startNormalized) * clipLengthSeconds);
             float pb = Clamp(toImpactClip / Math.Max(0.05f, desiredImpactSeconds), MinClipPlayback, MaxClipPlayback);
             float impact = toImpactClip / pb;
-            // Fase 2 (impacto → fim do ciclo): o resto do movimento útil do clip estica/encolhe até o próximo golpe.
             float effEnd = EffectiveEndNormalized(clipLengthSeconds, impactT, recoveryT);
             float remainingClip = Math.Max(0.02f, (effEnd - impactT) * clipLengthSeconds);
             float remainingCycle = Math.Max(0.05f, cycleSeconds - impact);
@@ -229,5 +244,213 @@ namespace PlanetDiscover.Core.Combat
             crit ? HeroCritHitStopSeconds : (finisherOrSkill ? HeroFinisherHitStopSeconds : HeroHitStopSeconds);
 
         private static float Clamp(float v, float lo, float hi) => v < lo ? lo : (v > hi ? hi : v);
+    }
+
+    /// <summary>
+    /// Especificação pura do micro-deslocamento posicional (footwork) executado fora do frame de impacto
+    /// durante uma sequência conectada de 4 ataques básicos.
+    /// </summary>
+    public readonly struct AttackFootworkSpec
+    {
+        public readonly float ForwardMeters;
+        public readonly float RightMeters;
+        public readonly float MoveStart01;
+        public readonly float MoveEnd01;
+        public readonly bool OrbitTarget;
+
+        public AttackFootworkSpec(float forwardMeters, float rightMeters, float moveStart01, float moveEnd01, bool orbitTarget)
+        {
+            ForwardMeters = forwardMeters;
+            RightMeters = rightMeters;
+            MoveStart01 = moveStart01;
+            MoveEnd01 = moveEnd01;
+            OrbitTarget = orbitTarget;
+        }
+
+        public bool IsZero => Math.Abs(ForwardMeters) < 0.001f && Math.Abs(RightMeters) < 0.001f;
+        public static AttackFootworkSpec None => new AttackFootworkSpec(0f, 0f, 0f, 0f, false);
+    }
+
+    /// <summary>
+    /// Tabela e matemática segura (zero UnityEngine) de footwork entre os 4 golpes conectados por tipo de arma.
+    /// Sempre respeita o validador de colisão/chão do mapa: destino → lado oposto → 0,5x → in-place (0,0).
+    /// </summary>
+    public static class AttackFootworkRules
+    {
+        public static AttackFootworkSpec ForWeapon(WeaponKind kind, bool twoHanded, int step, bool isPistol1H = false)
+        {
+            int s = step < 0 ? 0 : (step % AttackTimingRules.BasicAttackChainLength);
+            switch (kind)
+            {
+                case WeaponKind.Rifle:
+                    return s == 0 ? AttackFootworkSpec.None
+                         : s == 1 ? new AttackFootworkSpec(0.00f, -0.55f, 0.58f, 0.90f, false)
+                         : s == 2 ? new AttackFootworkSpec(-0.50f, 0.25f, 0.60f, 0.92f, false)
+                         : new AttackFootworkSpec(0.40f, 0.00f, 0.04f, 0.22f, false);
+                case WeaponKind.DualPistols:
+                    if (isPistol1H)
+                        return s == 0 ? AttackFootworkSpec.None
+                             : s == 1 ? new AttackFootworkSpec(0.00f, -0.55f, 0.58f, 0.90f, false)
+                             : s == 2 ? new AttackFootworkSpec(0.00f, 0.60f, 0.58f, 0.90f, false)
+                             : new AttackFootworkSpec(-0.35f, 0.00f, 0.62f, 0.92f, false);
+                    return s == 0 ? AttackFootworkSpec.None
+                         : s == 1 ? new AttackFootworkSpec(0.00f, -0.60f, 0.58f, 0.90f, false)
+                         : s == 2 ? new AttackFootworkSpec(0.15f, 0.50f, 0.58f, 0.90f, false)
+                         : new AttackFootworkSpec(0.65f, 0.00f, 0.05f, 0.22f, false);
+                case WeaponKind.Bow:
+                    return s == 0 ? AttackFootworkSpec.None
+                         : s == 1 ? new AttackFootworkSpec(0.00f, -0.55f, 0.60f, 0.92f, false)
+                         : s == 2 ? new AttackFootworkSpec(-0.60f, 0.00f, 0.60f, 0.92f, false)
+                         : new AttackFootworkSpec(0.00f, 0.45f, 0.58f, 0.90f, false);
+                case WeaponKind.Staff:
+                    return s == 0 ? AttackFootworkSpec.None
+                         : s == 1 ? new AttackFootworkSpec(0.00f, -0.45f, 0.60f, 0.92f, false)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, 0.45f, 0.60f, 0.92f, false)
+                         : new AttackFootworkSpec(-0.40f, 0.00f, 0.62f, 0.94f, false);
+                case WeaponKind.Spellbook:
+                    return s == 0 ? AttackFootworkSpec.None
+                         : s == 1 ? new AttackFootworkSpec(0.00f, -0.45f, 0.60f, 0.92f, false)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, 0.45f, 0.60f, 0.92f, false)
+                         : new AttackFootworkSpec(-0.35f, 0.00f, 0.62f, 0.94f, false);
+                case WeaponKind.AntimatterOrb:
+                    return s == 0 ? AttackFootworkSpec.None
+                         : s == 1 ? new AttackFootworkSpec(0.00f, 0.50f, 0.60f, 0.92f, false)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, -0.50f, 0.60f, 0.92f, false)
+                         : new AttackFootworkSpec(0.35f, 0.00f, 0.06f, 0.24f, false);
+                case WeaponKind.Axe:
+                    return s == 0 ? new AttackFootworkSpec(0.35f, 0.00f, 0.05f, 0.26f, true)
+                         : s == 1 ? new AttackFootworkSpec(-0.30f, -0.25f, 0.62f, 0.92f, true)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, 0.40f, 0.62f, 0.92f, true)
+                         : new AttackFootworkSpec(0.65f, 0.00f, 0.05f, 0.28f, true);
+                case WeaponKind.Scythe:
+                    return s == 0 ? new AttackFootworkSpec(0.35f, 0.00f, 0.05f, 0.26f, true)
+                         : s == 1 ? new AttackFootworkSpec(-0.45f, 0.00f, 0.62f, 0.92f, true)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, 0.35f, 0.62f, 0.92f, true)
+                         : new AttackFootworkSpec(0.65f, 0.00f, 0.05f, 0.28f, true);
+                case WeaponKind.Trident:
+                    return s == 0 ? new AttackFootworkSpec(0.45f, 0.00f, 0.05f, 0.24f, true)
+                         : s == 1 ? new AttackFootworkSpec(0.00f, -0.35f, 0.60f, 0.90f, true)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, 0.45f, 0.60f, 0.90f, true)
+                         : new AttackFootworkSpec(0.75f, 0.00f, 0.05f, 0.28f, true);
+                case WeaponKind.AnchorBlade:
+                    return s == 0 ? new AttackFootworkSpec(0.30f, 0.00f, 0.06f, 0.26f, true)
+                         : s == 1 ? new AttackFootworkSpec(-0.25f, 0.00f, 0.62f, 0.92f, true)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, 0.40f, 0.62f, 0.92f, true)
+                         : new AttackFootworkSpec(0.70f, 0.00f, 0.05f, 0.28f, true);
+                case WeaponKind.Shield:
+                    if (twoHanded)
+                        return s == 0 ? new AttackFootworkSpec(0.35f, 0.00f, 0.05f, 0.25f, true)
+                             : s == 1 ? new AttackFootworkSpec(-0.25f, 0.25f, 0.60f, 0.92f, true)
+                             : s == 2 ? new AttackFootworkSpec(0.00f, -0.35f, 0.60f, 0.92f, true)
+                             : new AttackFootworkSpec(0.70f, 0.00f, 0.05f, 0.28f, true);
+                    return s == 0 ? new AttackFootworkSpec(0.30f, 0.00f, 0.05f, 0.24f, true)
+                         : s == 1 ? new AttackFootworkSpec(0.00f, -0.30f, 0.60f, 0.90f, true)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, 0.35f, 0.60f, 0.90f, true)
+                         : new AttackFootworkSpec(0.50f, 0.00f, 0.05f, 0.26f, true);
+                case WeaponKind.HiddenBlade:
+                    return s == 0 ? new AttackFootworkSpec(0.35f, 0.00f, 0.04f, 0.20f, true)
+                         : s == 1 ? new AttackFootworkSpec(0.00f, 0.50f, 0.58f, 0.88f, true)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, -0.40f, 0.58f, 0.88f, true)
+                         : new AttackFootworkSpec(0.70f, 0.00f, 0.04f, 0.22f, true);
+                case WeaponKind.Rapier:
+                    return s == 0 ? new AttackFootworkSpec(0.40f, 0.00f, 0.04f, 0.20f, true)
+                         : s == 1 ? new AttackFootworkSpec(0.00f, -0.40f, 0.58f, 0.88f, true)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, 0.45f, 0.58f, 0.88f, true)
+                         : new AttackFootworkSpec(0.75f, 0.00f, 0.04f, 0.22f, true);
+                case WeaponKind.Whip:
+                    return s == 0 ? new AttackFootworkSpec(0.25f, 0.00f, 0.05f, 0.22f, true)
+                         : s == 1 ? new AttackFootworkSpec(0.00f, -0.50f, 0.58f, 0.88f, true)
+                         : s == 2 ? new AttackFootworkSpec(-0.45f, 0.00f, 0.60f, 0.90f, true)
+                         : new AttackFootworkSpec(0.50f, 0.25f, 0.05f, 0.24f, true);
+                case WeaponKind.WarFans:
+                    return s == 0 ? new AttackFootworkSpec(0.30f, 0.00f, 0.04f, 0.20f, true)
+                         : s == 1 ? new AttackFootworkSpec(0.00f, 0.50f, 0.58f, 0.88f, true)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, -0.50f, 0.58f, 0.88f, true)
+                         : new AttackFootworkSpec(0.55f, 0.00f, 0.04f, 0.22f, true);
+                case WeaponKind.Chakram:
+                    return s == 0 ? new AttackFootworkSpec(0.25f, 0.00f, 0.04f, 0.20f, true)
+                         : s == 1 ? new AttackFootworkSpec(-0.55f, 0.00f, 0.58f, 0.88f, true)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, 0.50f, 0.58f, 0.88f, true)
+                         : new AttackFootworkSpec(0.45f, -0.25f, 0.04f, 0.22f, true);
+                case WeaponKind.Sword:
+                    if (twoHanded)
+                        return s == 0 ? new AttackFootworkSpec(0.30f, 0.00f, 0.05f, 0.25f, true)
+                             : s == 1 ? new AttackFootworkSpec(0.25f, -0.25f, 0.60f, 0.90f, true)
+                             : s == 2 ? new AttackFootworkSpec(0.25f, 0.45f, 0.60f, 0.90f, true)
+                             : new AttackFootworkSpec(0.60f, 0.00f, 0.05f, 0.28f, true);
+                    return s == 0 ? new AttackFootworkSpec(0.35f, 0.00f, 0.05f, 0.23f, true)
+                         : s == 1 ? new AttackFootworkSpec(0.00f, -0.35f, 0.60f, 0.90f, true)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, 0.40f, 0.60f, 0.90f, true)
+                         : new AttackFootworkSpec(0.65f, 0.00f, 0.05f, 0.25f, true);
+                default: // Unarmed / padrão
+                    return s == 0 ? new AttackFootworkSpec(0.30f, 0.00f, 0.05f, 0.22f, true)
+                         : s == 1 ? new AttackFootworkSpec(0.00f, -0.40f, 0.58f, 0.88f, true)
+                         : s == 2 ? new AttackFootworkSpec(0.00f, 0.45f, 0.58f, 0.88f, true)
+                         : new AttackFootworkSpec(0.60f, 0.00f, 0.05f, 0.25f, true);
+            }
+        }
+
+        /// <summary>
+        /// Calcula um delta seguro no plano XZ com trava anti-parede/penhasco:
+        /// tenta (fwd, right) → (fwd, -right) → 0,5x(fwd, right) → 0,5x(fwd, -right) → (0, 0).
+        /// Para armas melee com <paramref name="orbitTarget"/>, evita ultrapassar o alvo ou afastar além do alcance.
+        /// </summary>
+        public static bool TryResolveSafeDeltaXZ(
+            float curX, float curZ,
+            float fwdX, float fwdZ,
+            in AttackFootworkSpec spec,
+            float distToTarget,
+            float minStopDist,
+            float maxOrbitDist,
+            Func<float, float, float, float, bool> canMoveXZ,
+            out float dx, out float dz)
+        {
+            dx = 0f;
+            dz = 0f;
+            if (spec.IsZero) return false;
+            float fLen = (float)Math.Sqrt(fwdX * fwdX + fwdZ * fwdZ);
+            if (fLen < 0.0001f) return false;
+            float fx = fwdX / fLen, fz = fwdZ / fLen;
+            float rx = fz, rz = -fx; // direita no sistema Unity XZ (left-handed: up×fwd)
+
+            float fwd = spec.ForwardMeters;
+            if (distToTarget > 0.01f && fwd > 0f)
+            {
+                float allowed = Math.Max(0f, distToTarget - Math.Max(0.8f, minStopDist));
+                if (fwd > allowed) fwd = allowed;
+            }
+
+            float right = spec.RightMeters;
+            if (spec.OrbitTarget && distToTarget > 0.2f && Math.Abs(right) > 0.01f)
+            {
+                float projected = (float)Math.Sqrt(distToTarget * distToTarget + right * right);
+                if (maxOrbitDist > 0.5f && projected > maxOrbitDist)
+                    fwd += Math.Min(0.45f, projected - maxOrbitDist);
+            }
+
+            float[] sideSigns = Math.Abs(right) > 0.001f ? new[] { 1f, -1f } : new[] { 1f };
+            float[] scales = { 1f, 0.5f };
+
+            for (int si = 0; si < scales.Length; si++)
+            {
+                float sc = scales[si];
+                for (int ri = 0; ri < sideSigns.Length; ri++)
+                {
+                    float sRight = right * sideSigns[ri] * sc;
+                    float sFwd = fwd * sc;
+                    float cx = fx * sFwd + rx * sRight;
+                    float cz = fz * sFwd + rz * sRight;
+                    if (cx * cx + cz * cz < 0.0004f) continue;
+                    float tx = curX + cx, tz = curZ + cz;
+                    if (canMoveXZ == null || canMoveXZ(curX, curZ, tx, tz))
+                    {
+                        dx = cx;
+                        dz = cz;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
     }
 }

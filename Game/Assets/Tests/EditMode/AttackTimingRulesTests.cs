@@ -57,20 +57,27 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual(1, AttackTimingRules.NextComboStep(0, 0.6f, 0.6f, 3));
             Assert.AreEqual(2, AttackTimingRules.NextComboStep(1, 0.6f, 0.6f, 3));
             Assert.AreEqual(0, AttackTimingRules.NextComboStep(2, 0.6f, 0.6f, 3));
-            Assert.AreEqual(0, AttackTimingRules.NextComboStep(1, 0.6f + 0.61f + 0.6f, 0.6f, 3));
+            Assert.AreEqual(0, AttackTimingRules.NextComboStep(1, 0.6f + AttackTimingRules.ComboResetSeconds + 0.05f, 0.6f, 3));
             Assert.AreEqual(0, AttackTimingRules.NextComboStep(0, 0.1f, 0.6f, 1));
+            Assert.AreEqual(3, AttackTimingRules.NextComboStep(2, 0.6f, 0.6f, 4));
+            Assert.AreEqual(0, AttackTimingRules.NextComboStep(3, 0.6f, 0.6f, 4));
         }
 
         [Test]
         public void ComboPower_KeepsSameAverageDamage()
         {
+            float avg4 = (AttackTimingRules.ComboPowerMultiplier(0, 4) + AttackTimingRules.ComboPowerMultiplier(1, 4)
+                + AttackTimingRules.ComboPowerMultiplier(2, 4) + AttackTimingRules.ComboPowerMultiplier(3, 4)) / 4f;
             float avg3 = (AttackTimingRules.ComboPowerMultiplier(0, 3) + AttackTimingRules.ComboPowerMultiplier(1, 3) + AttackTimingRules.ComboPowerMultiplier(2, 3)) / 3f;
             float avg2 = (AttackTimingRules.ComboPowerMultiplier(0, 2) + AttackTimingRules.ComboPowerMultiplier(1, 2)) / 2f;
             float avg1 = AttackTimingRules.ComboPowerMultiplier(0, 1);
+            Assert.AreEqual(avg3, avg4, 1e-4f);
             Assert.AreEqual(avg3, avg2, 1e-4f);
             Assert.AreEqual(avg3, avg1, 1e-4f);
             Assert.AreEqual(1.28f, AttackTimingRules.ComboPowerMultiplier(2, 3), 1e-4f);
             Assert.IsTrue(AttackTimingRules.IsFinisher(1, 2));
+            Assert.IsTrue(AttackTimingRules.IsFourHitFinisher(3));
+            Assert.IsFalse(AttackTimingRules.IsFourHitFinisher(2));
             Assert.IsFalse(AttackTimingRules.IsFinisher(0, 1));
         }
 
@@ -137,15 +144,16 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
-        public void NextVisualComboStep_CyclesThreeDistinctBasics()
+        public void NextVisualComboStep_CyclesFourDistinctBasics()
         {
-            Assert.GreaterOrEqual(AttackTimingRules.MinVisualComboVariants, 3);
+            Assert.GreaterOrEqual(AttackTimingRules.MinVisualComboVariants, 4);
             Assert.AreEqual(1, AttackTimingRules.NextVisualComboStep(0));
             Assert.AreEqual(2, AttackTimingRules.NextVisualComboStep(1));
-            Assert.AreEqual(0, AttackTimingRules.NextVisualComboStep(2));
+            Assert.AreEqual(3, AttackTimingRules.NextVisualComboStep(2));
+            Assert.AreEqual(0, AttackTimingRules.NextVisualComboStep(3));
             Assert.AreEqual(0, AttackTimingRules.NextVisualComboStep(-1));
             Assert.AreEqual(0, AttackTimingRules.NextVisualComboStep(5, 1));
-            Assert.AreEqual(3, AttackTimingRules.NextVisualComboStep(2, 4));
+            Assert.AreEqual(0, AttackTimingRules.NextVisualComboStep(2, 3));
         }
 
         [Test]

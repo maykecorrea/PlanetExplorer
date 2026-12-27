@@ -105,7 +105,11 @@ namespace PlanetDiscover.Tests.EditMode
 
             tracker.Tick(1.33f);
             int s3 = tracker.Advance();
-            Assert.AreEqual(0, s3, "Após o 3º golpe (índice 2), o combo básico deve voltar para o passo 0.");
+            Assert.AreEqual(3, s3, "O 4º golpe deve retornar o índice 3 (Finisher).");
+
+            tracker.Tick(1.33f);
+            int s4 = tracker.Advance();
+            Assert.AreEqual(0, s4, "Após o 4º golpe (índice 3), o combo básico deve voltar para o passo 0.");
 
             tracker.Tick(0.50f);
             Assert.AreEqual(1, tracker.Advance());

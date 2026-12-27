@@ -96,13 +96,13 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
-        public void SingleHitWeapons_StillCycleThreeVisualSteps()
+        public void SingleHitWeapons_StillCycleFourVisualSteps()
         {
-            // Passo de dano sempre 0 (ComboLength 1) — o passo visual precisa andar 0→1→2→0 e voltar a 0 após pausa.
+            // Passo de dano pode ser 0 (ComboLength 1) — o passo visual precisa andar 0→1→2→3→0 e voltar a 0 após pausa.
             int s = -1;
             var seq = new List<int>();
-            for (int i = 0; i < 4; i++) { s = AttackTimingRules.NextVisualComboStep(s, 0.8f, 1.0f); seq.Add(s); }
-            CollectionAssert.AreEqual(new[] { 0, 1, 2, 0 }, seq);
+            for (int i = 0; i < 5; i++) { s = AttackTimingRules.NextVisualComboStep(s, 0.8f, 1.0f); seq.Add(s); }
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 0 }, seq);
             Assert.AreEqual(0, AttackTimingRules.NextVisualComboStep(1, 5f, 1.0f));
         }
 
