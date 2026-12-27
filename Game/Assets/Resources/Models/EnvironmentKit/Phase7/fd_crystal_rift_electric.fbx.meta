@@ -3,7 +3,17 @@ guid: 2dc7d74d7a97566cb46de5f7353f1401
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fd_crystal_rift_electric_Baked
+    second: {fileID: 2100000, guid: 988eefe895eaec50d18762c953cc0bd2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: FD_ElectricCrystal
+    second: {fileID: 2100000, guid: c37a87690deff4e8c6d7482c1d44b0cd, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

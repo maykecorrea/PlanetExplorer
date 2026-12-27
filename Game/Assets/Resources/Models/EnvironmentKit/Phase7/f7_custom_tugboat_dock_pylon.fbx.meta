@@ -3,7 +3,37 @@ guid: 8abdc900241eaf3e59567304710333db
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F7HullSteel
+    second: {fileID: 2100000, guid: c02d610d9a79ee3e29da84bdb62b771e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F7CopperGirder
+    second: {fileID: 2100000, guid: b1c0cbf0900846ef2a2f10b6a211c1de, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F7HazardStripe
+    second: {fileID: 2100000, guid: 586a802ff26e7c0855dcab37e010e5ac, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F7CableBraid
+    second: {fileID: 2100000, guid: cd00ec61a26530fddc024ce07e3baf42, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F7RiftCyan
+    second: {fileID: 2100000, guid: c2dfefb7bce3932760825b4915b6c3cd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F7AmberBeacon
+    second: {fileID: 2100000, guid: beb9d872e42c445fe4e039832f988e33, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

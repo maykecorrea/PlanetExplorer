@@ -3,7 +3,17 @@ guid: bcbf24e30c0b31901db85aecf2130b5d
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_mv_grass_crystal_dune_Baked
+    second: {fileID: 2100000, guid: 7aa78a2ae900ffc5e763dab5697a85be, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_AgaveSpine
+    second: {fileID: 2100000, guid: 260ef19f608eded6f56f9e37f3af4903, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

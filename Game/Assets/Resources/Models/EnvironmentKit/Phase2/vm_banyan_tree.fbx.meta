@@ -3,7 +3,42 @@ guid: 28bc1e706f4c557d88144805403e8114
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Branches_03
+    second: {fileID: 2100000, guid: 28ed91e5fda3ce2debe74d46c98ad010, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Branches_04
+    second: {fileID: 2100000, guid: 1cde759aacd9c8aff4dbf27f8533f9fa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cap_03
+    second: {fileID: 2100000, guid: b4ea6ece7abc6e7e63c7cfa20cd7496c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: BanyanTreeBark
+    second: {fileID: 2100000, guid: 39bac1cded1b943827de2e25fddac0df, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: BanyanTreeLeaves_1
+    second: {fileID: 2100000, guid: 44e48bdf9f074d8e52d72fd889ce9901, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: BanyanTreeLeaves_2
+    second: {fileID: 2100000, guid: e4203adfa33760ae4cb42951a7724f4c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Vines_01
+    second: {fileID: 2100000, guid: 497e5eef2983ae7c54e6a626bbc0fca2, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,22 @@ guid: 4cc75c0377f2cd5f0174f93808c78a29
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_mushroom_shelf_cluster_Baked
+    second: {fileID: 2100000, guid: 4a07b46828fdd9691c5042a27f562817, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VY_Gills
+    second: {fileID: 2100000, guid: a4d096766d3369c683f85b01a4d8b981, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VY_Bonnet
+    second: {fileID: 2100000, guid: db50f9c96e8de77a09f70e9df5314af9, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

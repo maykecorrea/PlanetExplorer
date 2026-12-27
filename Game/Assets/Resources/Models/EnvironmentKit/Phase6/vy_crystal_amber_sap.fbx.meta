@@ -3,7 +3,22 @@ guid: 6716067925a923b3d3bb4fc43d4228ac
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_crystal_amber_sap_Baked
+    second: {fileID: 2100000, guid: 737e0406ac0033c5ec40ef76681bce4c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VY_FossilAmber
+    second: {fileID: 2100000, guid: 30ebbbafaaf663a9e2e93df6c2a60a2c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VY_AmberCore
+    second: {fileID: 2100000, guid: dcd63e33190ae1fb004c2ac6fffd98bc, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

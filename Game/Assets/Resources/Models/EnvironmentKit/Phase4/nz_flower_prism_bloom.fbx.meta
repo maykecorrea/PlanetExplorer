@@ -3,7 +3,27 @@ guid: 2d70ef10c30ca39fd02de15d6c71eab6
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_nz_flower_prism_bloom_Baked
+    second: {fileID: 2100000, guid: 4415a3e5e81ceb75c0f0ce7f1e825107, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_OrigamiPetal
+    second: {fileID: 2100000, guid: 110d464eae51d661b0b4a2498afe64bf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_PrismCore
+    second: {fileID: 2100000, guid: 534cd5e65c750956ca09bb8848e7f135, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_FlGold
+    second: {fileID: 2100000, guid: 22e984b6ddfa2d4161d2ea3d0b5ec99d, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

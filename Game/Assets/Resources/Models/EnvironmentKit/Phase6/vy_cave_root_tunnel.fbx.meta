@@ -3,7 +3,12 @@ guid: ac2cd4658e1b467de59233520a3ecd95
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_cave_root_tunnel_Baked
+    second: {fileID: 2100000, guid: 6aa76bfba8ce4d3b55b9cc213e816286, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

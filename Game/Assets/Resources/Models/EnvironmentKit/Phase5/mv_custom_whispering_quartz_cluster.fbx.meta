@@ -3,7 +3,37 @@ guid: a7c803bf5d20f630be8e2cddb425acec
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_SaltFlat
+    second: {fileID: 2100000, guid: 0dd005d1ba51c0b5d6f45032947de1cc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_Sandstone
+    second: {fileID: 2100000, guid: ddfb685c9b5dfeb3456bd931d417f397, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_TurquoiseQuartz
+    second: {fileID: 2100000, guid: 119ac5bca80ac1e8e48e9dbdb9c214ad, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_RoseQuartz
+    second: {fileID: 2100000, guid: be7735ffdcbbc336eedecdea3335a459, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_RoseGold
+    second: {fileID: 2100000, guid: 8f26d1ee6cbe81bffad8d6b296d508a1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_RuneGlow
+    second: {fileID: 2100000, guid: 2d4bf12c679e745312f7776344e94880, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

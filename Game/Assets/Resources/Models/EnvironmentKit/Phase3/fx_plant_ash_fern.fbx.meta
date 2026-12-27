@@ -3,7 +3,17 @@ guid: 1cf6cc9fd9eddca3082be24b2fdc7f34
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fx_cycad_trunk_Baked
+    second: {fileID: 2100000, guid: a74d55ca7ad260571d7f4f209768244c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fx_cycad_fronds_Baked
+    second: {fileID: 2100000, guid: 8e93aac1e28b89f5790c2e8479dade4f, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

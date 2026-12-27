@@ -3,7 +3,27 @@ guid: 0ce16c20a73d0082e0e0f77d78464af4
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F10WhiteMarble
+    second: {fileID: 2100000, guid: 0b4310e1f21c96523406101512dd411e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F10RoseGold
+    second: {fileID: 2100000, guid: 4266ea559e6c300b00558cb133ac5e73, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F10SunlitBronze
+    second: {fileID: 2100000, guid: a603ef7efa43a268328e4ab15db70d6c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F10Starlight
+    second: {fileID: 2100000, guid: be66282a45e9ce9d92e1f24eb24d463b, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

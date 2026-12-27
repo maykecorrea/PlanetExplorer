@@ -3,7 +3,22 @@ guid: 799231d7780ab90b06165fc96590c5ca
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_grated_deck_4m_iron_Baked
+    second: {fileID: 2100000, guid: 77c3d6f81b1db33666525f2ff11602ae, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_grated_deck_4m_bronze_Baked
+    second: {fileID: 2100000, guid: c6780d3be06cfc30ceb999105d0794da, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_grated_deck_4m_Plasma
+    second: {fileID: 2100000, guid: d457ddb6cca025190638a48c8e12f03d, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

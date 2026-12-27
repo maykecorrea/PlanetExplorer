@@ -3,7 +3,12 @@ guid: ab877f22ee0a9aa6f6b1e781dfb78ae0
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: grass_medium_01
+    second: {fileID: 2100000, guid: 498902a7996051bef7b973cdc92202b0, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

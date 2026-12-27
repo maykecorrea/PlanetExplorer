@@ -3,7 +3,12 @@ guid: 16aefab7ebfe47b1ae84d6e65db4ef59
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fx_slag_cluster_Baked
+    second: {fileID: 2100000, guid: 6f9592ec9d6db88a888b544b6008e11e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,22 @@ guid: 71c26005d4e7cdb70f9e925154355f0b
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: jacaranda_tree_branches
+    second: {fileID: 2100000, guid: 54f271b1164afc8dc06b6d05501076fd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: jacaranda_tree_trunk
+    second: {fileID: 2100000, guid: 7d2bc6035bdc9fcd4f45aa00c6214c2f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: jacaranda_tree_leaves
+    second: {fileID: 2100000, guid: ef47882878c8730688b9da8bb93842e3, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

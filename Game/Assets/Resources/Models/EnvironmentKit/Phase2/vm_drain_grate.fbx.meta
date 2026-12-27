@@ -3,7 +3,22 @@ guid: 3ce24be2e6351f17e565efa3419aa4fa
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_drain_diel_Baked
+    second: {fileID: 2100000, guid: 8604ed749bc23d1c1957745ba00e1ea1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_drain_met_Baked
+    second: {fileID: 2100000, guid: b1aa632d2c03b624f2b2d309db1775bd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_drain_Water
+    second: {fileID: 2100000, guid: 55008c91e27cab5fc1f406c2b2c15906, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

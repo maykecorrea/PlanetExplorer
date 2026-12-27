@@ -3,7 +3,32 @@ guid: 216abb39deae4d690f6d9783518e017a
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fx_boss_kargos_stone_Baked
+    second: {fileID: 2100000, guid: 8b3da3ec2761d0efad3e5098ec0298a6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fx_boss_kargos_iron_Baked
+    second: {fileID: 2100000, guid: c18dc623006fc7fc9afd317a828f8839, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fx_boss_kargos_bronze_Baked
+    second: {fileID: 2100000, guid: 1d84fbe02539c7e69f6878dc59d5507c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fx_boss_kargos_Slag
+    second: {fileID: 2100000, guid: d6a372780f3f01cb0224e0bf9415ec9c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fx_boss_kargos_glow_Baked
+    second: {fileID: 2100000, guid: e41d2ba580e1e975fbafda1810356f69, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

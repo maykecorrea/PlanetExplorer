@@ -3,7 +3,37 @@ guid: 2aa45547fc1bf54f15fac3fe01b3168f
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_star_pillar_tall_alab_Baked
+    second: {fileID: 2100000, guid: d20e0ff1cd0f11d045eacd99a84724e2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_star_pillar_tall_dark_Baked
+    second: {fileID: 2100000, guid: b39c4b269912b778b2f036ec27503857, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_star_pillar_tall_gold_Baked
+    second: {fileID: 2100000, guid: e9f2f92f8024b4b590bde74bb36a5cfd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_star_pillar_tall_Sapphire
+    second: {fileID: 2100000, guid: a3c6ba26b276d4f6ce31efc3941b0d81, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_star_pillar_tall_Cyan
+    second: {fileID: 2100000, guid: f2adbac1e0813ff96c13912a1b7c4e85, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_star_pillar_tall_GoldGlow
+    second: {fileID: 2100000, guid: d9b415294e81719ca9382d661cea10fb, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,17 @@ guid: 35d03f0024f59f6b124ff2a6b6449d84
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_rubble_main_Baked
+    second: {fileID: 2100000, guid: 06c0e1497cf7d1e00a12d71232f76a1d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_rubble_iron_Baked
+    second: {fileID: 2100000, guid: 9fb73abaafa7ad550749325c338d4628, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

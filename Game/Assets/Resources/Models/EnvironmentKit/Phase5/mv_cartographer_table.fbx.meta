@@ -3,7 +3,27 @@ guid: 7c28d423a969c3a77fab34a80daa6cf3
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_tbl_main_Baked
+    second: {fileID: 2100000, guid: 7d37761e5a7798e5cc37009739cb8f52, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_tbl_metal_Baked
+    second: {fileID: 2100000, guid: 93a3f403c69cf43586f0febd0967e20a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_war_table_StarMap
+    second: {fileID: 2100000, guid: 9bee4102294ed15db70fe0c7b8e19cec, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_tbl_flame_AmberGlow
+    second: {fileID: 2100000, guid: 51565c0ff018aa0206e5b22e80e47ead, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

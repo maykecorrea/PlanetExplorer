@@ -3,7 +3,27 @@ guid: 8bc7d1fd6b9eec05e96c6fd4f2ad203f
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_nz_boss_loop_server_obs_Baked
+    second: {fileID: 2100000, guid: c49b9d4928abd1beb408b871cd4b6830, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_nz_boss_loop_server_metal_Baked
+    second: {fileID: 2100000, guid: 9f2e0e8ed9e43d33c41d424e15cba17c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_nz_boss_loop_server_Data
+    second: {fileID: 2100000, guid: 45fc32c24d0ac760cbf34123b9a21161, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_nz_boss_loop_server_CrysCyan
+    second: {fileID: 2100000, guid: 6e5d9ed2ed42bca1ac7518c80506d0bc, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

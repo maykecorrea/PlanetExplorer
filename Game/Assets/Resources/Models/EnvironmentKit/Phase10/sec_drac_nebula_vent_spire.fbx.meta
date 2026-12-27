@@ -3,7 +3,22 @@ guid: 9be2dca8fb44212a7829e96ab45c390b
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_drac_nebula_vent_spire_mt_Baked
+    second: {fileID: 2100000, guid: b43690820ca7c45c3ff885f0d0b205bb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_drac_nebula_vent_spire_ml_Baked
+    second: {fileID: 2100000, guid: 4953db9adea85f28c31aa4af76a1fff1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_DRAC_Neb_Vnt
+    second: {fileID: 2100000, guid: 3eb391b1f9b83a671e6105e91bb5678e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

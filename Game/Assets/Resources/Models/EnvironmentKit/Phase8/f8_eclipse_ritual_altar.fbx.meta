@@ -3,7 +3,32 @@ guid: 42b7172208bf4bdf2e2769ad9a5fff3b
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: candle_flame2
+    second: {fileID: 2100000, guid: 6efaa674f1a84b57bfe9000d0124e555, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Main_part
+    second: {fileID: 2100000, guid: 8e3e571a3244508384685ce9d0391aec, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Pillars
+    second: {fileID: 2100000, guid: dd8507b253a308029b8ec58593996408, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: stepenice
+    second: {fileID: 2100000, guid: 9a5a35c0fd50a7acf53ea8778946b768, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: candle_chain
+    second: {fileID: 2100000, guid: 6f9bb6e70b1bb0a6e6ea785513635f30, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

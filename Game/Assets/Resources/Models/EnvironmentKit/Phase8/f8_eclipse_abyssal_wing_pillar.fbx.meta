@@ -3,7 +3,22 @@ guid: 8acadbb309dfd61ab96b43c2c9f5c1f3
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f8_eclipse_abyssal_wing_pillar_obsidian_Baked
+    second: {fileID: 2100000, guid: 48e2f45a03c79b46938a299b04c57d90, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f8_eclipse_abyssal_wing_pillar_iron_Baked
+    second: {fileID: 2100000, guid: eea2078988b90aa7080bae5f51510249, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f8_eclipse_abyssal_wing_pillar_VioletArc
+    second: {fileID: 2100000, guid: a4d2552c4f2948209cf1a07341cfca45, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

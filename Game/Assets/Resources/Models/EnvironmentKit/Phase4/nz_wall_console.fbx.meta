@@ -3,7 +3,17 @@ guid: e937eb703862f073e54569d0640d48c2
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Knappar
+    second: {fileID: 2100000, guid: 914db97944acfc384f84cec70c4d0c33, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Konsoll
+    second: {fileID: 2100000, guid: efa9d828b3e03a1b2727c61b5e9b2a6e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

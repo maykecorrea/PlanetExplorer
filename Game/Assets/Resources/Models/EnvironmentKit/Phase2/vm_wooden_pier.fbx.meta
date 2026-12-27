@@ -3,7 +3,22 @@ guid: 5f5d8014055d2ea5666da77120338076
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: modular_wooden_pier_planks
+    second: {fileID: 2100000, guid: 78959d2cea646c9f0bb49c18f526ca64, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: modular_wooden_pier_poles
+    second: {fileID: 2100000, guid: 3dfb059aa2181c143e6c3b698c6e565f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: modular_wooden_pier_poles.001
+    second: {fileID: 2100000, guid: 5687e3b03ff29e3156642dcb2bc6b1e4, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

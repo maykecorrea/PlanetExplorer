@@ -3,7 +3,22 @@ guid: 98cb3cbce023086d262fe4cecbaebc30
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_kd_thorn_mound_Baked
+    second: {fileID: 2100000, guid: 0d1dfe50c557d2ff9492baea09e50973, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_kd_thorn_wood_Baked
+    second: {fileID: 2100000, guid: 70587530562e3c346392fe5ddbb46df6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_kd_thorn_leaf_Baked
+    second: {fileID: 2100000, guid: 888f3ba3412c96088087ed46bdf9af87, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

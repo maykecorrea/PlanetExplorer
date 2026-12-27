@@ -3,7 +3,27 @@ guid: 3c24a5756e03d1b934dd208772d798c6
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_drac_star_egg_nest_mt_Baked
+    second: {fileID: 2100000, guid: 30d6c0ca86046a1143e9274ea15225d3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_drac_star_egg_nest_ml_Baked
+    second: {fileID: 2100000, guid: 00fa1f76eb4d9120079c599672aa1d54, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_DRAC_Egg_Nest
+    second: {fileID: 2100000, guid: f63f200ad33c1fa6d1282f34c63d9d3c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_DRAC_Neb_Nest
+    second: {fileID: 2100000, guid: a27e79e17ca2ac41b7b39801fc0ea70a, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,17 @@ guid: dee726f16aa7bd2226a8a982c903f635
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Blaziers
+    second: {fileID: 2100000, guid: efe69cc9939f4953c3cafcd1641a156a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stand
+    second: {fileID: 2100000, guid: bd546cd0c09ce297caffa996911c6f62, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

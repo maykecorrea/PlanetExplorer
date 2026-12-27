@@ -3,7 +3,22 @@ guid: 6c5ad742d10eef92bdcc02b7135fbe9f
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_eg_nebula_waterfall_a_Baked
+    second: {fileID: 2100000, guid: d99c6e4cdf4fd17ee0daecb82c52eaaf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: EG_NebulaRibbon
+    second: {fileID: 2100000, guid: 203f31de9f6843e7955d24486a387632, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: EG_NebulaPool
+    second: {fileID: 2100000, guid: 36c3d9eb55d7b707183537ae58ce24d6, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

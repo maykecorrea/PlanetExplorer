@@ -3,7 +3,32 @@ guid: 2204e1fdad3e00d89e89bbf99eb22fe5
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_plasma_crucible_iron_Baked
+    second: {fileID: 2100000, guid: 3d59f5687fe395cf8e1c695b82261c1a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_plasma_crucible_copper_Baked
+    second: {fileID: 2100000, guid: 91ba8ee200b4524cc6e9b7dc15cf7765, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_plasma_crucible_stone_Baked
+    second: {fileID: 2100000, guid: 6a3aac83d0dedc91ff588c29e6dd9769, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_plasma_crucible_Plasma
+    second: {fileID: 2100000, guid: 3df8f247258b9acfe88261d198a73829, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_plasma_crucible_Orange
+    second: {fileID: 2100000, guid: 58e46357bde93ab5a2e127f55a2e8ab7, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

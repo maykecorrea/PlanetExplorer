@@ -3,7 +3,17 @@ guid: d0050777aaa927a5242defe005babe75
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Holoboard
+    second: {fileID: 2100000, guid: 07c9a8758f027e68d3ac45cf3dede098, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MAT_Holoboard_Main
+    second: {fileID: 2100000, guid: 7b64264d917a5036d369db218d7ccf92, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

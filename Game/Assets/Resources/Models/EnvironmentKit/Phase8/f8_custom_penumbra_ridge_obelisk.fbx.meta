@@ -3,7 +3,42 @@ guid: 4260652fef2c87bfaead7d01322f985c
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F8IvoryMarble
+    second: {fileID: 2100000, guid: d874f864be1b259c4e3a26130fca3eb0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F8GildedBronze
+    second: {fileID: 2100000, guid: 20e46af551addb4bc60a0b23849242b8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F8SolarAmber
+    second: {fileID: 2100000, guid: a8e0cb9144497eabdbadff5c5c655d14, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F8ObsidianBasalt
+    second: {fileID: 2100000, guid: 5d76e9bacdd651228bec2535a7aedcfd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F8GlacialFrost
+    second: {fileID: 2100000, guid: 595075be953c9967fa840a364a5750c9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F8VioletIce
+    second: {fileID: 2100000, guid: 2fc77bc4837dd41f6dbb666c90a9aee0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F8PenumbraSeam
+    second: {fileID: 2100000, guid: f4103dbbace7ce5af2cd96e0a4862644, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

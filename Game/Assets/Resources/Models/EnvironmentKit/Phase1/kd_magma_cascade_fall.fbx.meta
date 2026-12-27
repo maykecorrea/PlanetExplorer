@@ -3,7 +3,22 @@ guid: 90d7f1aeed150b62eec953c0d44a8d39
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_kd_magma_basalt_Baked
+    second: {fileID: 2100000, guid: 73072d0b30e34bdd3f7a4e1ded73b266, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_kd_magma_crust_Baked
+    second: {fileID: 2100000, guid: 537e6a47fe33fc62d09733b800891876, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_KD_MagmaFlow
+    second: {fileID: 2100000, guid: de365135fe44673b0cb006c0a931d6a2, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

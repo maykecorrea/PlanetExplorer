@@ -3,7 +3,12 @@ guid: 472ba10d0693d31af029c70623e8cc44
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: drone_rock_02
+    second: {fileID: 2100000, guid: 9accdec1d4fafce6bf0be638210a3511, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,17 @@ guid: 4e8140829eb895ec8272a4fd8293ca9c
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_aq09_wreck_matte_Baked
+    second: {fileID: 2100000, guid: 6ebbf73652ab1fcc454e409815b9dc0a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_aq09_wreck_metal_Baked
+    second: {fileID: 2100000, guid: 29908e4a7dfcab431f04214819070050, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

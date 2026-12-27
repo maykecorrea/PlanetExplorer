@@ -3,7 +3,22 @@ guid: 1ffb4316cfb600a8fb8a6cdc704cac9e
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_mv_boss_blindspot_marble_Baked
+    second: {fileID: 2100000, guid: e568335d214f7ca5c4d84b035a33f773, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_mv_boss_blindspot_gold_Baked
+    second: {fileID: 2100000, guid: 383d9311366183ea60b5bcb54e284026, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_mv_boss_blindspot_Mirror
+    second: {fileID: 2100000, guid: c096cf884d716bc1df51b085e9e3fa48, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

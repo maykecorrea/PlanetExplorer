@@ -3,7 +3,32 @@ guid: 4ade405477b603b2b826b1418553b8ea
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_zodiac_floor_4m_alab_Baked
+    second: {fileID: 2100000, guid: dc5af98599e640ecccb4a8cb493f8165, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_zodiac_floor_4m_dark_Baked
+    second: {fileID: 2100000, guid: 294ca763d5c49e11ad37c4d408d49787, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_zodiac_floor_4m_gold_Baked
+    second: {fileID: 2100000, guid: d64bbb97d1f4d3e89c980f6850ea15ec, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_zodiac_floor_4m_ZodiacDial
+    second: {fileID: 2100000, guid: 9b92d0dd1f3b8c3171b86751a4a7715e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_zodiac_floor_4m_Glow
+    second: {fileID: 2100000, guid: 6f53d03be2ed4a7550f2f5ed515fb03f, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

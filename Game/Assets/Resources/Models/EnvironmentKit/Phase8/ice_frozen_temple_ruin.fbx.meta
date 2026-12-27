@@ -3,7 +3,37 @@ guid: ebd426a94d04a0d21f98042eca94ac0f
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_frozen_temple_ruin_stone_Baked
+    second: {fileID: 2100000, guid: 0b66d064add8ac9ab93fbadce10e265b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_frozen_temple_ruin_glacier_Baked
+    second: {fileID: 2100000, guid: 7485d7443434e7bb8d0cb6342a5f5abc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_frozen_temple_ruin_metal_Baked
+    second: {fileID: 2100000, guid: 659148c1877807b2c3c6a6e4e058c0cd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_frozen_temple_ruin_banner_Baked
+    second: {fileID: 2100000, guid: 52d55250d8608274e2edea0162b30710, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_frozen_temple_ruin_IceCrystal
+    second: {fileID: 2100000, guid: 2ecac3d2b03ed6bb7e8742f61a53638b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_frozen_temple_ruin_Glow
+    second: {fileID: 2100000, guid: 7be8c42e7ca23573fe6d6ff0cec53c3b, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

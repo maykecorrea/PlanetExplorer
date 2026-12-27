@@ -3,7 +3,12 @@ guid: 2e6d6641bf6b211a1d2988cd33b1e467
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: namaqualand_boulder_02
+    second: {fileID: 2100000, guid: 51d6b867e6120afad561c1796f55561a, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,22 @@ guid: 1dbb0cc3a1241980467c2f84796d5ddb
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_drac_ribcage_cathedral_arch_mt_Baked
+    second: {fileID: 2100000, guid: c22103298c4154000f39def974f2b581, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_drac_ribcage_cathedral_arch_ml_Baked
+    second: {fileID: 2100000, guid: 3008f4a5d81ca0f249f8392986c6e4f4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_DRAC_Neb_Arch
+    second: {fileID: 2100000, guid: 0832a4e0fac6ce46a5a1b8a5690b9aba, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

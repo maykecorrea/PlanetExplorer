@@ -3,7 +3,27 @@ guid: 67fb047d161383f01809cbf6342e42a6
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_brz_stone_Baked
+    second: {fileID: 2100000, guid: 1905330608358293b860253805cfc96a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_brz_metal_Baked
+    second: {fileID: 2100000, guid: ae0135a0ceeb30f25149324dce368557, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_brazier_em_EmberGlow
+    second: {fileID: 2100000, guid: 7b68518fa5de697ec2613da303f9b37a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_brazier_fl_AmberGlow
+    second: {fileID: 2100000, guid: 9e55a36540dfc21c3a6d0ed7702ecad2, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

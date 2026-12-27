@@ -3,7 +3,37 @@ guid: d912f35ec3213e98db31852944867d5f
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VyrLivingBark
+    second: {fileID: 2100000, guid: 7122c9cef26030535b1b90789f4d2dbb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VyrCarvedWood
+    second: {fileID: 2100000, guid: 8a76619708dd253a0ae969105ea62043, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VyrFiligreeBronze
+    second: {fileID: 2100000, guid: 19f11ff4f303436e2d64b75fe0fc266f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VyrJungleMoss
+    second: {fileID: 2100000, guid: 788be63ca5b0bc5ecfc11ef1d46cb7fc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VyrJadeVein
+    second: {fileID: 2100000, guid: a16d10873e833ad11761348eb7fad64c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VyrMossyStone
+    second: {fileID: 2100000, guid: 5d2bc1410e1e67e9edde58751d1d0654, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

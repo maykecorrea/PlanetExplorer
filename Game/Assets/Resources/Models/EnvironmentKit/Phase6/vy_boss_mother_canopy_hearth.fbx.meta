@@ -3,7 +3,32 @@ guid: ac4e4c0c9d53c22357d58917106a83f2
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_boss_canopy_bark_Baked
+    second: {fileID: 2100000, guid: 7d2f80c0ebc96cc27f2c4dc9ebf0f95a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_boss_canopy_leaf_Baked
+    second: {fileID: 2100000, guid: 0c87632df43638c80f467952cd3db081, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_boss_canopy_flower_Baked
+    second: {fileID: 2100000, guid: 312d8dffc8bdf8ee7361780d1a938ea7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_boss_canopy_Oasis
+    second: {fileID: 2100000, guid: e25798a7fa231c479b6a4c09bfbab1d3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_boss_canopy_Spore
+    second: {fileID: 2100000, guid: b992216c0c053e05c3213a0cd384972f, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

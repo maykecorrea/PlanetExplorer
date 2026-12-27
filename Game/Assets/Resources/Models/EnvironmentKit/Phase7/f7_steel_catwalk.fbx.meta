@@ -3,7 +3,22 @@ guid: 337b81a2f50ebb0fa5c98e9d19dba71c
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: modular_fire_escape_01
+    second: {fileID: 2100000, guid: 486bd484fe2e43447b60ee40a2bf00bd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: modular_fire_escape_02
+    second: {fileID: 2100000, guid: c90769d394fc0f04bd1377b8ffad825d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: modular_fire_escape_01.001
+    second: {fileID: 2100000, guid: afb274c05ab94c79bf1e6f3dffb6a4dd, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

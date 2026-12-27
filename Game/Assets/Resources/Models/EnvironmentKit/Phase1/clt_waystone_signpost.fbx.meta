@@ -3,7 +3,27 @@ guid: ec36ff02201bb8be08c11085e2e34695
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_way_diel_Baked
+    second: {fileID: 2100000, guid: 64233a349dbb1617ea671993113aaf9c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_way_met_Baked
+    second: {fileID: 2100000, guid: e47e2b11d65fcc34da57dec8f311196e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_way_rune_CyanGlow
+    second: {fileID: 2100000, guid: 5dd0c6bdae9d20999814de05e26ca752, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_way_lamp_AmberGlow
+    second: {fileID: 2100000, guid: 917ac1119956f2be26860ea5f7fc77b4, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

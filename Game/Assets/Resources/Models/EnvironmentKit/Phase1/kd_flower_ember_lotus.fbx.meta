@@ -3,7 +3,22 @@ guid: 20675eb61ac464ff69e84450d96b16d8
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_kd_lotus_base_Baked
+    second: {fileID: 2100000, guid: 40b4e3342f656593e689ca299a1c4714, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_kd_lotus_petals_Baked
+    second: {fileID: 2100000, guid: a846f6bbaa2cba6a74843710e2af4209, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_KD_EmberCore
+    second: {fileID: 2100000, guid: bb111f0413293e459e3caec73fda3d61, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

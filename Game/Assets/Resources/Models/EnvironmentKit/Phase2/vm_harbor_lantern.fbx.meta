@@ -3,7 +3,12 @@ guid: 92b18d3a9104fa8ef3324a0b4b62e24b
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lantern
+    second: {fileID: 2100000, guid: 1f2b04f6432aa2d9190bc6014af373ae, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

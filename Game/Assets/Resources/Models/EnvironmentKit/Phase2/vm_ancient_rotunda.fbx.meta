@@ -3,7 +3,77 @@ guid: 9c98dd1219f89716d89d99bd766585b5
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Stereobat
+    second: {fileID: 2100000, guid: a73586bcda8bccd657b896d13ea474d0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Tetraglyph
+    second: {fileID: 2100000, guid: 14d05770b153236ee333cbbc7e724908, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Texts
+    second: {fileID: 2100000, guid: 9b3bfcf6e696a61fb32f82ac5afdc5c7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Capital
+    second: {fileID: 2100000, guid: 6e52b6982db90796bd6e4eaf4375b073, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Column_acroterium
+    second: {fileID: 2100000, guid: 138aaab87a344271ad7a3d2cf13dd8d6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Column
+    second: {fileID: 2100000, guid: cc6ca9b8134bd76b8453f6680d429e52, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dome
+    second: {fileID: 2100000, guid: 949037aa3f5b7ccdfe8fc8fa26232c39, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Antefix
+    second: {fileID: 2100000, guid: 782dbe1def45110655f71e07ca3e153d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Ornament
+    second: {fileID: 2100000, guid: 091a2fc967c06cbb9b9d064cd481c5cd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Part1_acroterium
+    second: {fileID: 2100000, guid: f5e001961b29662d434b1c89020186f0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Acroterium
+    second: {fileID: 2100000, guid: 4ca8ef52afe7a943099bce77b996efdf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Part2_acroterium
+    second: {fileID: 2100000, guid: ed2e483fd2f24e8035d3f3ce2e04fb75, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Facing
+    second: {fileID: 2100000, guid: 7ea711b2735d13e3746032c3fe4a824c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Balustrade
+    second: {fileID: 2100000, guid: f7a552f99ffa084a99691bf2c875aa9b, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

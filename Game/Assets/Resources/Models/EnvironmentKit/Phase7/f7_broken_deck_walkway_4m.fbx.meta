@@ -3,7 +3,27 @@ guid: 510085cdd501339fdb3932e1b024e4b7
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f7_broken_deck_walkway_4m_hull_Baked
+    second: {fileID: 2100000, guid: 282f9b5a2cba2995356966e138118abd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f7_broken_deck_walkway_4m_metal_Baked
+    second: {fileID: 2100000, guid: b4453bd294980193b96d71f55adbb751, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f7_broken_deck_walkway_4m_VioletArc
+    second: {fileID: 2100000, guid: 7b62eda6416f8fcac2a2ddbe79af0283, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f7_broken_deck_walkway_4m_Amber
+    second: {fileID: 2100000, guid: 943b923c8c92edf36c2beee279d605e4, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

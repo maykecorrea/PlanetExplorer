@@ -3,7 +3,22 @@ guid: e7a7c0ba064ef7024e0f088eefb2ac4d
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_vein_rock_Baked
+    second: {fileID: 2100000, guid: 104e35cdb1e8d1ef064743690730aeb2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_vein_CrysCyan
+    second: {fileID: 2100000, guid: 613f04f60dda9a57fda46dac44aa27ab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_vein_CrysAmber
+    second: {fileID: 2100000, guid: cf27faf67d31fe2f6bf53d7cc149d991, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,32 @@ guid: 09dfde4f3b960aeb0813b7e9a8dcb0c7
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_constellation_arch_alab_Baked
+    second: {fileID: 2100000, guid: 17df9e9186b1e2c337ff31a143e0182e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_constellation_arch_dark_Baked
+    second: {fileID: 2100000, guid: fa705b5b27bd424cf42fec6f1b7b92bf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_constellation_arch_gold_Baked
+    second: {fileID: 2100000, guid: 872cab8951da50ed274183045ea7878c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_constellation_arch_Sapphire
+    second: {fileID: 2100000, guid: 702daa636be0ab82ff1ae36c990eb933, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_constellation_arch_Glow
+    second: {fileID: 2100000, guid: e9185e2398130c4bc6d154ba5f386918, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

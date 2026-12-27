@@ -3,7 +3,27 @@ guid: d6f16f2f92027ff92986835eeb7a1600
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_alt_stone_Baked
+    second: {fileID: 2100000, guid: 199172bc6a6082ea9f9bcbc3fac86566, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_alt_metal_Baked
+    second: {fileID: 2100000, guid: b3372f2c8030813a15df8e3bcece861a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_altar_RuneCyan
+    second: {fileID: 2100000, guid: 4d532cb8fa2c060bb4016fb8166c1559, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_altar_flame_AmberGlow
+    second: {fileID: 2100000, guid: 6e8a10c62bb4de6deb1d309d944ab30c, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

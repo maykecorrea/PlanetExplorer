@@ -3,7 +3,27 @@ guid: 78db43a45b7b578bbeffd030b4a130be
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_nz_boss_metronome_obs_Baked
+    second: {fileID: 2100000, guid: f09e011c37d83f32d430bf18cd8b8ce9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_nz_boss_metronome_gold_Baked
+    second: {fileID: 2100000, guid: 907e2a60683f3313454ea8b0f80ae85c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_nz_boss_metronome_Data
+    second: {fileID: 2100000, guid: 4fb08c189e6dc57358f6c6524e33864c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_nz_boss_metronome_CrysCyan
+    second: {fileID: 2100000, guid: eb59e37e8031568b03dcdbc11bd24484, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

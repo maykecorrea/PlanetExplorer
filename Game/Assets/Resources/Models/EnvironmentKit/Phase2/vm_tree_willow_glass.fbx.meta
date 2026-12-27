@@ -3,7 +3,22 @@ guid: f956cda29e0a8bdf4dfbe388b05f5398
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vm_willow_mound_Baked
+    second: {fileID: 2100000, guid: 46ba06b3b6353a5457e9dc7e2cc6dd57, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vm_willow_wood_Baked
+    second: {fileID: 2100000, guid: 8307932e3237914158ff0731e8a78a2c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VM_WillowVeil
+    second: {fileID: 2100000, guid: 7f5b4e9d223214cfb56da5e2eaba8132, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

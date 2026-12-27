@@ -3,7 +3,22 @@ guid: 594034c0a9300b7d532aed625e17c9ba
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_aq08_clam_matte_Baked
+    second: {fileID: 2100000, guid: c6d3c6e952c34f989275514f35df5154, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_aq08_clam_metal_Baked
+    second: {fileID: 2100000, guid: c0f07908504f8881405acc68d96abebe, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: aq08_pearl_mat
+    second: {fileID: 2100000, guid: 07b30ec084f160c13845b1f6308ba7c7, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

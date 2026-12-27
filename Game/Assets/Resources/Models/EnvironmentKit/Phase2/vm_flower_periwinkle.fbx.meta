@@ -3,7 +3,12 @@ guid: 95f3b1bdb494d9f0a479558b316a4417
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: periwinkle_plant
+    second: {fileID: 2100000, guid: 252826d0dbdc2763afe75133ca7bd270, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

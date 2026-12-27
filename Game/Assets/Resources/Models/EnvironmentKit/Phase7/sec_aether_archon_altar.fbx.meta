@@ -3,7 +3,47 @@ guid: bc63df8f690a2e5d48a19785f51bbb73
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_aether_archon_altar_ml_Baked
+    second: {fileID: 2100000, guid: c0abc03b46c8a59ae571deaa452f4df2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Crust_Alt
+    second: {fileID: 2100000, guid: 46775ca2c1e0b0157553cbbec202d28f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Plasma_Alt
+    second: {fileID: 2100000, guid: d033a21451e29dded0687c483451fd93, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Flow_Alt
+    second: {fileID: 2100000, guid: 29c81313926c03c777cef67921d55bec, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Ring_Alt
+    second: {fileID: 2100000, guid: ac645f518df25e710905a2a1bf96ad39, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Disc_Alt
+    second: {fileID: 2100000, guid: f5c51e68c46d35a6f33436019f1b9dcf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Rib_Alt
+    second: {fileID: 2100000, guid: 6e7efdd6c16774b0c89f69966e8bce8e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Crys_Alt
+    second: {fileID: 2100000, guid: 25faa5ac2c5e2938589fe1b957d391f1, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

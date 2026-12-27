@@ -3,7 +3,12 @@ guid: 7009a59c68832f81cf11d232029b1e14
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_kd_crystal_violet
+    second: {fileID: 2100000, guid: e4393f18b4575212bfc5ac270fb1b945, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,32 @@ guid: bcb7f362addbea45401a4d665e892780
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_Spire_Basalt
+    second: {fileID: 2100000, guid: 9a2c3f8855a10594f9a1d9bd6941c04c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_Spire_Ember
+    second: {fileID: 2100000, guid: 79d5277d70ea48fca95be4ec421d1210, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_Spire_Gunmetal
+    second: {fileID: 2100000, guid: fca6f9dd5a6c350f5c901411d504f298, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_Spire_Bronze
+    second: {fileID: 2100000, guid: 405aa18feaeb5311b7c4d11e4800510d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_Spire_Hazard
+    second: {fileID: 2100000, guid: 7d8738b513f80a6134e1fc4f76cb0b38, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

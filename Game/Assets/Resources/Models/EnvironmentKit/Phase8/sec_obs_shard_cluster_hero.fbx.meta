@@ -3,7 +3,22 @@ guid: b4a9bb39957a76c035b5c292cc6d3c57
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_obs_shard_cluster_hero_mt_Baked
+    second: {fileID: 2100000, guid: 4488d432171f7d8b1e50f8fd88d3dd5d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_obs_shard_cluster_hero_ml_Baked
+    second: {fileID: 2100000, guid: cabc7acf38347361415813712f2c1203, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_OBS_Vmag_Shd
+    second: {fileID: 2100000, guid: ebcb79d066f071a763f875a61c7320e3, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,57 @@ guid: bf7fb368e1e5539c8ec0135848b2dc3d
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MI_MZRa_Palm_B08b
+    second: {fileID: 2100000, guid: 32c9f2a11d80c20892aaac3f43c56be9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MI_MZRa_Palm_B08a
+    second: {fileID: 2100000, guid: 67e9b14947fc2449169a22d4e45fc3a6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MI_MZRa_Banana_B09a
+    second: {fileID: 2100000, guid: b8b14aee20618e9bc5085177a209dea2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MI_MZRa_Banana_B09b
+    second: {fileID: 2100000, guid: e3d635d2f9303d22c09a06ed011d2c3e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MI_MZRa_Fern_B053
+    second: {fileID: 2100000, guid: b4c8b3e323b24e75ccabbaa2cd99ee05, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MI_MZRa_Fern_B051
+    second: {fileID: 2100000, guid: c08e1aa68106230e4f3dc4b30e43b1ff, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MI_MZRa_Fern_B052
+    second: {fileID: 2100000, guid: cf6d95cea3ba32f20bf32fe72c6949f0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MI_MZRa_Monstera_B07b
+    second: {fileID: 2100000, guid: b075073b0d347dcd8a6eca556b6812dc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MI_MZRa_Monstera_B07a1
+    second: {fileID: 2100000, guid: c5e6cafa2f127a17718697c7906207e7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: MI_MZRa_Monstera_B07a2
+    second: {fileID: 2100000, guid: e9a6bc6d3adad6c6c0ed2d8b7f103f64, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

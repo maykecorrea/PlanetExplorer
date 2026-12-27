@@ -3,7 +3,22 @@ guid: d00824363d871d663fa047b30a7ac0ab
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_glacier_arch_cavern_glacier_Baked
+    second: {fileID: 2100000, guid: c95b8065d39090fe098bec1848004ef6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_glacier_arch_cavern_snow_Baked
+    second: {fileID: 2100000, guid: 34fc4161b30ab61968e2b4d4bfcd04ee, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_glacier_arch_cavern_IceCrystal
+    second: {fileID: 2100000, guid: 35b1219292c94eeedd2c47f9634a72d7, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

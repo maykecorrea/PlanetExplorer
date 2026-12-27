@@ -3,7 +3,12 @@ guid: 37fd8c5adb32962004802447722e02b3
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: cliffwall
+    second: {fileID: 2100000, guid: a127985dcf66c60d1e7218c7b5726de9, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

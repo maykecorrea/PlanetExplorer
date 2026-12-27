@@ -3,7 +3,27 @@ guid: f18ebbb713bb5a215ffdae7a3e3fda89
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_mv_mirror_oasis_cascade_Baked
+    second: {fileID: 2100000, guid: df1f8c7d9db5c9bc636271b7bf374949, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_Gold
+    second: {fileID: 2100000, guid: 11f4b832dc1418bd19f9c248aadfaaef, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_OasisWater
+    second: {fileID: 2100000, guid: ef2b874efe2611c73bde1cea3779f155, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_OasisPool
+    second: {fileID: 2100000, guid: 5ac04a3decb87413a09a55fde483d590, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,12 @@ guid: 4e2981a81e641a195e81566a99a01a83
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Barrel_01
+    second: {fileID: 2100000, guid: dac4f589dd8d3a08baef46d21a626b1c, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

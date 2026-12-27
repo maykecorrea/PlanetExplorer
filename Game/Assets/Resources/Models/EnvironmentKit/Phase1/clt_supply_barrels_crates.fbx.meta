@@ -3,7 +3,17 @@ guid: fe936116b4dd778e939c562f1bce967e
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_supply_diel_Baked
+    second: {fileID: 2100000, guid: cc76d1c0a10c9be584b68ec417417430, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_supply_met_Baked
+    second: {fileID: 2100000, guid: f895651d3245b21486a42ee39acbd2ff, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

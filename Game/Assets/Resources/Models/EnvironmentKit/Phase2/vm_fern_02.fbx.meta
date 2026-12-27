@@ -3,7 +3,12 @@ guid: 98f2fce6243e14b27b3523c69a9a4c8e
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: fern_02
+    second: {fileID: 2100000, guid: 4e67a91870d0c5e45b5e4742183c61ee, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,37 @@ guid: a5f73f4ae4412dd06b83837be1b28a75
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_tri_vision_temporal_arch_stone_Baked
+    second: {fileID: 2100000, guid: a5780b8bf7bc160787848885cc46ba1b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_tri_vision_temporal_arch_metal_Baked
+    second: {fileID: 2100000, guid: b39b6987459a51906c09e5fa30818823, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_tri_vision_temporal_arch_past
+    second: {fileID: 2100000, guid: 16a4d254986699d8c221102293c39e18, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_tri_vision_temporal_arch_present
+    second: {fileID: 2100000, guid: cc50ac6f03197377888dd456f2476314, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_tri_vision_temporal_arch_future
+    second: {fileID: 2100000, guid: 5b60daf1c34998dc24c29cbf6b8cd077, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_tri_vision_temporal_arch_CyanPlasma
+    second: {fileID: 2100000, guid: 1be41ac57db90f235c19254d53e6b07d, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

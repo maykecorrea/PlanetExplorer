@@ -3,7 +3,42 @@ guid: a5e859dfb2d6ca94d87e5065c6d2cf5b
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Steel
+    second: {fileID: 2100000, guid: 0e99acea5905be2eee397bd255d08388, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hull_Interior
+    second: {fileID: 2100000, guid: dd9175330c42d55cff2bfbfd6233a252, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: "07_-_Default"
+    second: {fileID: 2100000, guid: 9919ad95040d6a1f625759b002f28a20, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Base1
+    second: {fileID: 2100000, guid: 93979ffa13514089ff1587cde9ed1ae9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paint
+    second: {fileID: 2100000, guid: 0605e7580fba35bd7d264bb538ad6249, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Cables
+    second: {fileID: 2100000, guid: f382d41fcb847cd382b4a9f9ed58f6cb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dials
+    second: {fileID: 2100000, guid: 697242e0ed4190ed42acd0215eefd906, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

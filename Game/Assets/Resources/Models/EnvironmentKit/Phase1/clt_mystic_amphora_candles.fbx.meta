@@ -3,7 +3,27 @@ guid: b27f5bf99ec2fb8ad07e8d6f87749eef
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_amphora_diel_Baked
+    second: {fileID: 2100000, guid: b8b7096fc67e4543263412ceb64fa351, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_amphora_met_Baked
+    second: {fileID: 2100000, guid: 23d6841ecce92bb565d4ecfa15fbab80, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_amp_flame_AmberGlow
+    second: {fileID: 2100000, guid: 6414e925e51285c6eb0e805bd077d3bb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_clt_amp_potion_CyanGlow
+    second: {fileID: 2100000, guid: 9035a888b3fe22284847a039344037a9, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

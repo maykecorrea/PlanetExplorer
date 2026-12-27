@@ -3,7 +3,37 @@ guid: 7c4554191a916c9c888d16914879928a
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_aether_fractured_floor_4m_ml_Baked
+    second: {fileID: 2100000, guid: 732fa3ca704b8cba4114f6949b8e1f88, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Crust_Floor
+    second: {fileID: 2100000, guid: 2e15d512f174f35d0e04bb5522699c25, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Plasma_Floor
+    second: {fileID: 2100000, guid: 7e28a78c9d29e889b019ae2c31944670, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Flow_Floor
+    second: {fileID: 2100000, guid: d17d1398ac64c51822f44124e065a71b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Ring_Floor
+    second: {fileID: 2100000, guid: 463e7733c346b1da0a6934abfa5bd3b7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Crys_Floor
+    second: {fileID: 2100000, guid: bd980cafa038339b0b7b72ee387c7ca1, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

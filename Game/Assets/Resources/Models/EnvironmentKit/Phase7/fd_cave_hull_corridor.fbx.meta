@@ -3,7 +3,12 @@ guid: 8b92d274cabc9d8685c3913c61bd2f91
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fd_cave_hull_corridor_Baked
+    second: {fileID: 2100000, guid: bf7ac139ab97fcae7fb3db5d1323893a, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

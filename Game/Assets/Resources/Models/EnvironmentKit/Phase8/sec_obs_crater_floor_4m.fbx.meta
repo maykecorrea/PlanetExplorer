@@ -3,7 +3,22 @@ guid: 3cf2b0aac67c73dda1f0a824ef37ebb4
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_obs_crater_floor_4m_mt_Baked
+    second: {fileID: 2100000, guid: eb5be1592e0382a94a6548e22666148b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_obs_crater_floor_4m_ml_Baked
+    second: {fileID: 2100000, guid: 2c2004ea8d9ce403b217d2ae35cb6bd1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_OBS_Vmag_Flr
+    second: {fileID: 2100000, guid: e31f298c83ecc6fe9e16fb896dfd64f4, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

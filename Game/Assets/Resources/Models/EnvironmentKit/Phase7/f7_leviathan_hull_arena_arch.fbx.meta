@@ -3,7 +3,27 @@ guid: 33d57e60d2f065c32c7163bb1acedc2f
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f7_leviathan_hull_arena_arch_hull_Baked
+    second: {fileID: 2100000, guid: 570e7f9a72dd32d462ec4acaa0777047, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f7_leviathan_hull_arena_arch_metal_Baked
+    second: {fileID: 2100000, guid: 2df762a30699fa4d3a080322b2250ae3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f7_leviathan_hull_arena_arch_VioletArc
+    second: {fileID: 2100000, guid: 510a163876efdb2a9a22f516180601d8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f7_leviathan_hull_arena_arch_Amber
+    second: {fileID: 2100000, guid: 11cd7c1f22ccc3b17efdf824e2edc01e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,27 @@ guid: 8be2689db4451ae02776d8dd11a820c9
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F8IvoryMarble
+    second: {fileID: 2100000, guid: f269b0cc4f10c46a1f2410ab6dee4f9d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F8GildedBronze
+    second: {fileID: 2100000, guid: 2e501faa23bf6a7f77959974789cd71f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F8AlabasterLotus
+    second: {fileID: 2100000, guid: 3768ab43c483a92bb98dcccd075e1fd6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F8SolarAmber
+    second: {fileID: 2100000, guid: 8297e0ff73046a835f0eb19096b881b5, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

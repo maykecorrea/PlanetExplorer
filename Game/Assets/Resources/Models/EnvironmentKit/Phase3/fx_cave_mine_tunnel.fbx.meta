@@ -3,7 +3,22 @@ guid: 7f475a0e5e6e5d767cb12e5cfa0117e6
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fx_tunnel_steel_Baked
+    second: {fileID: 2100000, guid: cd61de1c573c721304b4e70ea208ceb3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_AlertLight
+    second: {fileID: 2100000, guid: c74443a41a62a47a667742bac84f4d39, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fx_tunnel_rock_Baked
+    second: {fileID: 2100000, guid: 31a8c1d01865ac549a087b0f3ca5cdf1, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

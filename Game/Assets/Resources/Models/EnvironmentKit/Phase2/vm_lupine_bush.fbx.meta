@@ -3,7 +3,72 @@ guid: 6cf28867b99ec4d4476be4d674cc32e6
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupinus_arbo_branch
+    second: {fileID: 2100000, guid: 380ab07620384d887b3e3bb8d8f0de39, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupinus_arb_leaflet_1
+    second: {fileID: 2100000, guid: 131e015abcadefee41accc52895035f0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupinus_arb_leaflet_2
+    second: {fileID: 2100000, guid: ba5198fff4de84cb96d16ce01e0fd49a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupinus_arb_leaflet_3
+    second: {fileID: 2100000, guid: 7da27412d3ee15598488d57ffc377deb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupinus_arb_leaflet_4
+    second: {fileID: 2100000, guid: 81d8cfce46e3f1c6f0297ccb12c5944e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupinus_arb_leaflet_5
+    second: {fileID: 2100000, guid: 33eae4adefc666370ec2693555a11851, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupin_arb_lf_stk_5
+    second: {fileID: 2100000, guid: 49ed731395c391afd39161afb2d749d8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupin_arb_lf_stk_1
+    second: {fileID: 2100000, guid: e50a1aba25563cffdec31767076451b5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupin_arb_lf_stk_2
+    second: {fileID: 2100000, guid: a750aee1e6b0e0412b7a423c92c87767, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupin_arb_lf_stk_3
+    second: {fileID: 2100000, guid: 5c6588214e0b05a30960594a7f02b142, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupin_arb_lf_stk_4
+    second: {fileID: 2100000, guid: b4a61b21dd67f25ffc8f30f0ace26a5a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupinus_leaflet_01_y2
+    second: {fileID: 2100000, guid: a16bb8f2542261d48cc64c863e13acb6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Lupinus_leaflet_01_y1
+    second: {fileID: 2100000, guid: 5f74098fec7d93ba13d16b7679a17be2, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,22 @@ guid: ae064283ae20ffd6db4e227716ca5bb3
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: oldtrunk
+    second: {fileID: 2100000, guid: dad6841aa4179ae3a4666b60288a0b06, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: old_treetop
+    second: {fileID: 2100000, guid: 18fb2110f68da19f3934dba830e3b8c3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: leaf_old_tree
+    second: {fileID: 2100000, guid: 169563e19eebe1fa6c9364c456b0dcba, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

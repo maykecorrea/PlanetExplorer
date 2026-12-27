@@ -3,7 +3,12 @@ guid: 77e070eaf896dccfef4c93312cd5d3d3
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_aq05_reef_matte_Baked
+    second: {fileID: 2100000, guid: 321661796bfb98f2779ec70925602eef, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

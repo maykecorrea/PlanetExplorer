@@ -3,7 +3,27 @@ guid: f6e369294a250d5a58629e04c922a630
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_crystal_spire_cluster_basalt_Baked
+    second: {fileID: 2100000, guid: 941d79460c6e8196664a127012ba5151, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_crystal_spire_cluster_snow_Baked
+    second: {fileID: 2100000, guid: e7c04d1998c7f4550da3b11f3e5de521, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_crystal_spire_cluster_CrystMain
+    second: {fileID: 2100000, guid: 62f3268c64db76ba771cfb237cd22745, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_crystal_spire_cluster_CrystCore
+    second: {fileID: 2100000, guid: f484893a8f66a1806275662d98cab79e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

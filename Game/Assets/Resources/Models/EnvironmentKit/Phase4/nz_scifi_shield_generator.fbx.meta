@@ -3,7 +3,12 @@ guid: 7b8d1df5a2392141ce48160ccdf1ca83
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ShieldGenerator
+    second: {fileID: 2100000, guid: 57a8e7e662daa1724fb8610291c3f217, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

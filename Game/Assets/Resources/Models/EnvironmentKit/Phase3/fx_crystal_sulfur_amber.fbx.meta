@@ -3,7 +3,17 @@ guid: 33201b6c3f868e354653d8b7dc7608ae
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fx_fumarole_cone_Baked
+    second: {fileID: 2100000, guid: 2e86505ed54f80ec4603f102f39bdd58, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_SulfurBlade
+    second: {fileID: 2100000, guid: e1e44d4ae7cac75014aad93197c7fdef, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

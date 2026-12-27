@@ -3,7 +3,32 @@ guid: 90041693319461307e2969dbed477a4e
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_cosmic_butterfly_monument_stone_Baked
+    second: {fileID: 2100000, guid: bdd5d676cc2085fec11d367e4f2803e7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_cosmic_butterfly_monument_gold_Baked
+    second: {fileID: 2100000, guid: a19d09eb4ec18a0f7e8f8e39a3b64ae8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_cosmic_butterfly_monument_PrismWing
+    second: {fileID: 2100000, guid: eb5c9c553cff29ca5228d9c1f16c4474, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_cosmic_butterfly_monument_Water
+    second: {fileID: 2100000, guid: 4d39a5fedfe4e3c73cbba724230533fc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_cosmic_butterfly_monument_RosePrism
+    second: {fileID: 2100000, guid: e55b53639fa4fe9a46e330dffd4c8c99, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,37 @@ guid: 0beefba7b62bd0fba88808ac17ae3437
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_nz_data_cascade_fall_Baked
+    second: {fileID: 2100000, guid: 9f9b9bbaade131a39c8a9a2f04106de2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_Gold
+    second: {fileID: 2100000, guid: 4834b89c98e942ee240943ddd32b60bd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_Cyan
+    second: {fileID: 2100000, guid: d28cf8fbe6ac27941ca9199090a2ed36, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_Violet
+    second: {fileID: 2100000, guid: dcaad47dc241cf32f0f6de19805da25c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_DataFlow
+    second: {fileID: 2100000, guid: 9c4a0a2caed76b8698bcba94662b6515, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_DataPool
+    second: {fileID: 2100000, guid: cf8fb61ea0298e6289c0f070277e40a6, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

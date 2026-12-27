@@ -3,7 +3,27 @@ guid: 301007752023a91258bfcbdb7d31ba66
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_mv_crystal_turquoise_geode_Baked
+    second: {fileID: 2100000, guid: 32e65cc4c143d6c38a440c596ab28e97, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_GeodeAgate
+    second: {fileID: 2100000, guid: 16b9a080d831e6d4b8f99f5ebcf906a2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_GeodeTurq
+    second: {fileID: 2100000, guid: 2cb296b54418847077d196852b6b4c3d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_GeodeGold
+    second: {fileID: 2100000, guid: 715c180a4db715795192e8568efa5942, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

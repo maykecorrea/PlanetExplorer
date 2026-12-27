@@ -3,7 +3,17 @@ guid: 46f4db4c5763238990465a4f50d2ce67
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: old_military_compressor
+    second: {fileID: 2100000, guid: f6c9abc941665d4f9674043e8800ccd4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: old_military_compressor_glass
+    second: {fileID: 2100000, guid: 6c463e8a05fdeb780462ada8ed39ae1f, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

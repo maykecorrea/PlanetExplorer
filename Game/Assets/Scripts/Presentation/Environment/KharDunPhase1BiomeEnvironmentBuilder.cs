@@ -2359,6 +2359,101 @@ namespace PlanetDiscover.Presentation.Environment
                 WorldToGridFX(worldPos.x), WorldToGridFZ(worldPos.z),
                 yawDeg, targetHeightMeters, sink, byHeight, isFoliage, isFlushDetail, 0f, 0f, lanternLight);
 
+        private Dictionary<string, Material> _envKitPhase1Mats;
+
+        private Material TryResolvePhase1EnvKitMaterial(string catalogId, Material originalMat)
+        {
+            if (_envKitPhase1Mats == null)
+            {
+                _envKitPhase1Mats = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+                var loaded = Resources.LoadAll<Material>("Materials/EnvironmentKit/Phase1");
+                if (loaded != null)
+                {
+                    for (int i = 0; i < loaded.Length; i++)
+                    {
+                        if (loaded[i] != null && !string.IsNullOrEmpty(loaded[i].name))
+                            _envKitPhase1Mats[loaded[i].name] = loaded[i];
+                    }
+                }
+            }
+
+            string origName = originalMat != null ? originalMat.name : string.Empty;
+            if (!string.IsNullOrEmpty(origName))
+            {
+                int instIdx = origName.IndexOf(" (Instance)", StringComparison.Ordinal);
+                if (instIdx >= 0) origName = origName.Substring(0, instIdx);
+                origName = origName.Trim();
+
+                if (_envKitPhase1Mats.TryGetValue(origName, out var exactDirect) && exactDirect != null)
+                    return exactDirect;
+
+                string sanitized = System.Text.RegularExpressions.Regex.Replace(origName, @"[^A-Za-z0-9._-]+", "_").Trim('.', '_');
+                if (_envKitPhase1Mats.TryGetValue($"{catalogId}__{sanitized}", out var exactPrefixed) && exactPrefixed != null)
+                    return exactPrefixed;
+            }
+
+            string prefix = catalogId + "__";
+            Material singleCandidate = null;
+            int matchCount = 0;
+            foreach (var kv in _envKitPhase1Mats)
+            {
+                if (!kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                singleCandidate = kv.Value;
+                matchCount++;
+                if (matchCount > 1) break;
+            }
+            if (matchCount == 1 && singleCandidate != null)
+                return singleCandidate;
+
+            string texRoot = $"Textures/EnvironmentKit/Phase1/{catalogId}";
+            var alb = Resources.Load<Texture2D>(texRoot + "_albedo");
+            if (alb == null) return null;
+
+            string cacheKey = $"Mat_DriveKit_EnvKit_{catalogId}";
+            if (_matCache.TryGetValue(cacheKey, out var cached) && cached != null)
+                return cached;
+
+            var m = new Material(_shLit) { name = cacheKey };
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", Color.white);
+            if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", alb);
+            if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", alb);
+
+            var nor = Resources.Load<Texture2D>(texRoot + "_normal");
+            if (nor != null && m.HasProperty("_BumpMap"))
+            {
+                m.SetTexture("_BumpMap", nor);
+                if (m.HasProperty("_BumpScale")) m.SetFloat("_BumpScale", 1.0f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+
+            var em = Resources.Load<Texture2D>(texRoot + "_emissive");
+            if (em != null && m.HasProperty("_EmissionMap"))
+            {
+                m.SetTexture("_EmissionMap", em);
+                if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", new Color(1.4f, 1.4f, 1.4f, 1f));
+                m.EnableKeyword("_EMISSION");
+            }
+
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.25f);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+            m.enableInstancing = true;
+            _matCache[cacheKey] = m;
+            return m;
+        }
+
+        private static bool IsUntexturedWhiteMaterial(Material sm)
+        {
+            if (sm == null) return false;
+            Texture baseTex = sm.HasProperty("_BaseMap") ? sm.GetTexture("_BaseMap") : null;
+            Texture mainTex = sm.HasProperty("_MainTex") ? sm.GetTexture("_MainTex") : null;
+            if (baseTex != null || mainTex != null) return false;
+            Color c = sm.HasProperty("_BaseColor")
+                ? sm.GetColor("_BaseColor")
+                : (sm.HasProperty("_Color") ? sm.GetColor("_Color") : Color.white);
+            return c.r > 0.85f && c.g > 0.85f && c.b > 0.85f;
+        }
+
         private void EnsureDriveCatalogMaterialsValid(GameObject inst, string catalogId, bool isFoliage)
         {
             var renderers = inst.GetComponentsInChildren<Renderer>(true);
@@ -2379,7 +2474,8 @@ namespace PlanetDiscover.Presentation.Environment
                 var mats = r.sharedMaterials;
                 if (mats == null || mats.Length == 0)
                 {
-                    r.sharedMaterial = GetOrCreatePbrMat("Mat_DriveKit_DefaultRock", "rock_face_diff_2k", "rock_face_nor_gl_2k", Color.white, 0.22f, 0f, isFlora, isFlora);
+                    r.sharedMaterial = TryResolvePhase1EnvKitMaterial(catalogId, null)
+                        ?? GetOrCreatePbrMat("Mat_DriveKit_DefaultRock", "rock_face_diff_2k", "rock_face_nor_gl_2k", Color.white, 0.22f, 0f, isFlora, isFlora);
                     continue;
                 }
 
@@ -2391,13 +2487,21 @@ namespace PlanetDiscover.Presentation.Environment
                     bool missingShader = sm == null || sm.shader == null
                         || sm.shader.name == "Hidden/InternalErrorShader"
                         || (!sm.shader.isSupported);
-                    if (!missingShader)
+                    bool missingTex = !missingShader && IsUntexturedWhiteMaterial(sm);
+                    if (!missingShader && !missingTex)
                     {
                         upgraded[k] = sm;
                         continue;
                     }
 
                     dirty = true;
+                    var resolved = TryResolvePhase1EnvKitMaterial(catalogId, sm);
+                    if (resolved != null)
+                    {
+                        upgraded[k] = resolved;
+                        continue;
+                    }
+
                     string texBase = isCrystal ? "drive03_diff" : (isFlora ? "sparse_grass_diff_2k" : "rock_face_diff_2k");
                     string norBase = isCrystal ? "drive03_nor" : (isFlora ? "sparse_grass_nor_gl_2k" : "rock_face_nor_gl_2k");
                     var fm = GetOrCreatePbrMat($"Mat_DriveKit_Safe_{catalogId}_{k}", texBase, norBase, Color.white, isCrystal ? 0.78f : 0.24f, isCrystal ? 0.14f : 0f, isFlora, isFlora);

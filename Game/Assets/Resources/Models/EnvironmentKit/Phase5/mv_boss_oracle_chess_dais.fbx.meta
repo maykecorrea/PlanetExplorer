@@ -3,7 +3,27 @@ guid: 136617183d78bee928fa0d5e190f7f6c
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_mv_boss_oracle_chess_white_Baked
+    second: {fileID: 2100000, guid: 6679955a7c03ec8f6e74b88cc0b37678, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_mv_boss_oracle_chess_dark_Baked
+    second: {fileID: 2100000, guid: 6e6681ca2b0fc18e2a44d1dcb6464b87, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_mv_boss_oracle_chess_gold_Baked
+    second: {fileID: 2100000, guid: 65927fd7a4e32e604dd5e32b0a614f3a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_mv_boss_oracle_chess_Mirror
+    second: {fileID: 2100000, guid: b19ceeecac9f2d82f6fb0b6c7ad4c737, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

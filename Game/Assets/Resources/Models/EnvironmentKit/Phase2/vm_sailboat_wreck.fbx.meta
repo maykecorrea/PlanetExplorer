@@ -3,7 +3,17 @@ guid: deeed03967facebd3a963853cdf653b7
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Ship_Oak_Aged
+    second: {fileID: 2100000, guid: 444232b36a9dda5d37284d5b81e8c245, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Sail_Full
+    second: {fileID: 2100000, guid: c0e9cc8b3a42e74e60e21b31b11d6290, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

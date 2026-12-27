@@ -3,7 +3,22 @@ guid: fca6e6d01bee977437c7af90fc3abd33
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_mv_flower_quartz_sun_Baked
+    second: {fileID: 2100000, guid: 157002a138597913bf9ff3f6de0c4752, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_QuartzHeart
+    second: {fileID: 2100000, guid: 399bcdd55cb72401c537170ad78f8cde, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_QuartzRim
+    second: {fileID: 2100000, guid: f2a238b39e0b0ce2ebf76c2c4d48de04, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,17 @@ guid: 676f6c2f1f1e8ef36d96c0f458b19bf6
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_aq11_stairs_matte_Baked
+    second: {fileID: 2100000, guid: bba24568aa7e84290e19e566a980b080, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_aq11_stairs_metal_Baked
+    second: {fileID: 2100000, guid: e9c1176b13cc254ef6c86beba0437ef7, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

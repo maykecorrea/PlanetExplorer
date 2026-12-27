@@ -3,7 +3,12 @@ guid: a0d92a5cf6f57c22ceed092d77f3b9be
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: dead_tree_trunk_02
+    second: {fileID: 2100000, guid: 8d5dadfed841a9f0d19e2ebdb848154e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

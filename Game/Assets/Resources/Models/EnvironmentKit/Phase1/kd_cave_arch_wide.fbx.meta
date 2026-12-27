@@ -3,7 +3,17 @@ guid: df14a11d065ea642823b28aa2a6b1be3
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_kd_arch_main_Baked
+    second: {fileID: 2100000, guid: fa027f7154248e3e79b418bd3b65c082, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_kd_arch_scree_Baked
+    second: {fileID: 2100000, guid: d9b6432a74cee7cb9a450a37b35e2a84, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

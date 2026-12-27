@@ -3,7 +3,17 @@ guid: 1e8caa8ae57e2a1108c28577cd6b6b31
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_aq01_floor_matte_Baked
+    second: {fileID: 2100000, guid: 303c69aec2d9f9d87df9b20e889cef25, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_aq01_floor_metal_Baked
+    second: {fileID: 2100000, guid: e23187f5fabbeec89d12c1f83549f789, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

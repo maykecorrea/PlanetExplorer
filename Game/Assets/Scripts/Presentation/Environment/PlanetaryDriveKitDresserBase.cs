@@ -89,6 +89,9 @@ namespace PlanetDiscover.Presentation.Environment
             }
         }
 
+        private static readonly Dictionary<string, Dictionary<string, Material>> s_envKitMatCache =
+            new Dictionary<string, Dictionary<string, Material>>(StringComparer.OrdinalIgnoreCase);
+
         /// <summary>
         /// Clears cached Resources prefabs, measured native bounds, and missing-asset tracking.
         /// </summary>
@@ -97,6 +100,7 @@ namespace PlanetDiscover.Presentation.Environment
             s_prefabCache.Clear();
             s_boundsCache.Clear();
             s_missingPaths.Clear();
+            s_envKitMatCache.Clear();
         }
 
         /// <summary>
@@ -136,6 +140,7 @@ namespace PlanetDiscover.Presentation.Environment
             go.transform.localScale = Vector3.one;
 
             StripColliders(go);
+            EnsureEnvironmentKitMaterialsHaveTextures(go, spec.ResourcePath);
 
             CachedPrefabBounds bounds = GetOrMeasureBounds(spec.ResourcePath, go);
 
@@ -632,6 +637,176 @@ namespace PlanetDiscover.Presentation.Environment
         private static float SafeFinite(float value, float fallback)
         {
             return (float.IsNaN(value) || float.IsInfinity(value)) ? fallback : value;
+        }
+
+        private static readonly int PropBaseMap = Shader.PropertyToID("_BaseMap");
+        private static readonly int PropMainTex = Shader.PropertyToID("_MainTex");
+
+        /// <summary>
+        /// Safety net for EnvironmentKit FBXs: if any renderer slot carries a missing/error/unsupported shader
+        /// or an untextured default-white material, resolves the matching pre-wired URP/Lit material from
+        /// Resources/Materials/EnvironmentKit/&lt;Phase&gt;/. Explicitly colored untextured materials
+        /// (e.g. vm_willow_tree leaf/wood) and already-textured materials are never overwritten.
+        /// </summary>
+        public static void EnsureEnvironmentKitMaterialsHaveTextures(GameObject go, string resourcePath)
+        {
+            if (go == null || string.IsNullOrEmpty(resourcePath))
+                return;
+
+            string norm = resourcePath.Replace('\\', '/');
+            const string marker = "Models/EnvironmentKit/";
+            int idx = norm.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0)
+                return;
+
+            string rest = norm.Substring(idx + marker.Length);
+            int slash = rest.IndexOf('/');
+            if (slash <= 0 || slash >= rest.Length - 1)
+                return;
+
+            string phase = rest.Substring(0, slash);
+            string stem = rest.Substring(slash + 1);
+            int lastSlash = stem.LastIndexOf('/');
+            if (lastSlash >= 0) stem = stem.Substring(lastSlash + 1);
+            int dot = stem.LastIndexOf('.');
+            if (dot > 0) stem = stem.Substring(0, dot);
+
+            Renderer[] renderers = go.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0)
+                return;
+
+            Dictionary<string, Material> phaseMats = null;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                Renderer r = renderers[i];
+                if (r == null) continue;
+                Material[] mats = r.sharedMaterials;
+                if (mats == null || mats.Length == 0) continue;
+
+                bool dirty = false;
+                Material[] updated = null;
+                for (int k = 0; k < mats.Length; k++)
+                {
+                    Material sm = mats[k];
+                    bool missingShader = sm == null || sm.shader == null
+                        || string.Equals(sm.shader.name, "Hidden/InternalErrorShader", StringComparison.Ordinal)
+                        || !sm.shader.isSupported;
+                    bool missingTex = !missingShader && IsUntexturedWhiteMaterial(sm);
+                    if (!missingShader && !missingTex)
+                        continue;
+
+                    if (phaseMats == null)
+                        phaseMats = GetPhaseEnvKitMaterials(phase);
+
+                    Material replacement = TryResolveEnvKitMaterial(phaseMats, stem, sm);
+                    if (replacement == null)
+                        continue;
+
+                    if (!dirty)
+                    {
+                        updated = new Material[mats.Length];
+                        Array.Copy(mats, updated, mats.Length);
+                        dirty = true;
+                    }
+                    updated[k] = replacement;
+                }
+
+                if (dirty && updated != null)
+                    r.sharedMaterials = updated;
+            }
+        }
+
+        private static Dictionary<string, Material> GetPhaseEnvKitMaterials(string phase)
+        {
+            if (s_envKitMatCache.TryGetValue(phase, out Dictionary<string, Material> cached))
+                return cached;
+
+            var map = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            Material[] loaded = Resources.LoadAll<Material>("Materials/EnvironmentKit/" + phase);
+            if (loaded != null)
+            {
+                for (int i = 0; i < loaded.Length; i++)
+                {
+                    Material m = loaded[i];
+                    if (m != null && !string.IsNullOrEmpty(m.name))
+                        map[m.name] = m;
+                }
+            }
+            s_envKitMatCache[phase] = map;
+            return map;
+        }
+
+        private static Material TryResolveEnvKitMaterial(Dictionary<string, Material> phaseMats, string stem, Material originalMat)
+        {
+            if (phaseMats == null || phaseMats.Count == 0)
+                return null;
+
+            string origName = originalMat != null ? originalMat.name : string.Empty;
+            if (!string.IsNullOrEmpty(origName))
+            {
+                int instIdx = origName.IndexOf(" (Instance)", StringComparison.Ordinal);
+                if (instIdx >= 0) origName = origName.Substring(0, instIdx);
+                int dkIdx = origName.IndexOf("_DKInst", StringComparison.Ordinal);
+                if (dkIdx >= 0) origName = origName.Substring(0, dkIdx);
+                origName = origName.Trim();
+
+                if (phaseMats.TryGetValue(origName, out Material exactDirect) && exactDirect != null)
+                    return exactDirect;
+
+                string sanitized = SanitizeMatKey(origName);
+                if (phaseMats.TryGetValue(stem + "__" + sanitized, out Material exactPrefixed) && exactPrefixed != null)
+                    return exactPrefixed;
+            }
+
+            string prefix = stem + "__";
+            Material singleCandidate = null;
+            int matchCount = 0;
+            foreach (KeyValuePair<string, Material> kv in phaseMats)
+            {
+                if (!kv.Key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                singleCandidate = kv.Value;
+                matchCount++;
+                if (matchCount > 1) break;
+            }
+            return matchCount == 1 ? singleCandidate : null;
+        }
+
+        private static bool IsUntexturedWhiteMaterial(Material sm)
+        {
+            if (sm == null) return false;
+            Texture baseTex = sm.HasProperty(PropBaseMap) ? sm.GetTexture(PropBaseMap) : null;
+            Texture mainTex = sm.HasProperty(PropMainTex) ? sm.GetTexture(PropMainTex) : null;
+            if (baseTex != null || mainTex != null) return false;
+
+            Color c = sm.HasProperty(PropBaseColor)
+                ? sm.GetColor(PropBaseColor)
+                : (sm.HasProperty(PropColor) ? sm.GetColor(PropColor) : Color.white);
+            return c.r > 0.85f && c.g > 0.85f && c.b > 0.85f;
+        }
+
+        private static string SanitizeMatKey(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "mat";
+            var chars = new char[raw.Length];
+            int len = 0;
+            bool lastUnderscore = false;
+            for (int i = 0; i < raw.Length; i++)
+            {
+                char ch = raw[i];
+                bool valid = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
+                          || (ch >= '0' && ch <= '9') || ch == '.' || ch == '_' || ch == '-';
+                if (valid)
+                {
+                    chars[len++] = ch;
+                    lastUnderscore = false;
+                }
+                else if (!lastUnderscore)
+                {
+                    chars[len++] = '_';
+                    lastUnderscore = true;
+                }
+            }
+            return new string(chars, 0, len).Trim('.', '_');
         }
 
         private static float ClampFinite(float value, float min, float max, float fallback)

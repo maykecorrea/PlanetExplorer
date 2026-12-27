@@ -3,7 +3,22 @@ guid: 94e030bb5b8692b1cf19190a903f440e
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_wall_stone_Baked
+    second: {fileID: 2100000, guid: faa74af8d0ca95dcc2814aaa7c33f38b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_wall_metal_Baked
+    second: {fileID: 2100000, guid: 6676ca641b5b1365b7189ca46268ecab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_wall_AmberGlow
+    second: {fileID: 2100000, guid: b9145f8eebb9b9729acfc7f7ec7de894, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

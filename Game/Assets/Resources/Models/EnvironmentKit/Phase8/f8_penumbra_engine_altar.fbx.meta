@@ -3,7 +3,37 @@ guid: 529a2bef4e4496e3dfbcf83f892f596d
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f8_penumbra_engine_altar_marble_Baked
+    second: {fileID: 2100000, guid: 1373bce23dfbceedc0e15c287553abfb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f8_penumbra_engine_altar_obsidian_Baked
+    second: {fileID: 2100000, guid: d5abf53fc219d6805c394b24ab551837, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f8_penumbra_engine_altar_metal_Baked
+    second: {fileID: 2100000, guid: a538c80d0a37a3246dcf474ddf4c0315, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f8_penumbra_engine_altar_Eclipse
+    second: {fileID: 2100000, guid: d9838a15957501bf3380764455b205f4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f8_penumbra_engine_altar_SolarCrys
+    second: {fileID: 2100000, guid: 13641205b94e4608c58faddd61330ac3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f8_penumbra_engine_altar_VioletArc
+    second: {fileID: 2100000, guid: c0dba944137d3e56cdd217e962e9c8c5, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

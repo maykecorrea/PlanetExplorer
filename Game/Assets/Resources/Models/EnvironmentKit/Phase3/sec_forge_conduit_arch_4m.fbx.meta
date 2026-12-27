@@ -3,7 +3,27 @@ guid: ae55e61358dd30e87707b67d8ce0158f
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_conduit_arch_4m_iron_Baked
+    second: {fileID: 2100000, guid: 0e1e531f5754b95c97c5e1c6fecc11b3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_conduit_arch_4m_copper_Baked
+    second: {fileID: 2100000, guid: 76e8011ce72bc79fb9e6ba9fc3e74022, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_conduit_arch_4m_Amber
+    second: {fileID: 2100000, guid: 3c6c4156ce7573bbe5960c1b04697956, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_conduit_arch_4m_Cyan
+    second: {fileID: 2100000, guid: c462e3b8e8586366597b9701498d73a1, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

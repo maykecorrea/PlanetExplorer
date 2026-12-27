@@ -3,7 +3,22 @@ guid: fae2c8722873cb88b9451c62c4b77160
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_obs_hex_basalt_throne_mt_Baked
+    second: {fileID: 2100000, guid: b7782bfd4a778e286b3ad9aee834312a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_obs_hex_basalt_throne_ml_Baked
+    second: {fileID: 2100000, guid: 73d91b0af138acf98b2a4a6e6f2d9bae, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_OBS_Lav_Thr
+    second: {fileID: 2100000, guid: 678da9a98e67ca799d77c336860985a9, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

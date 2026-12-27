@@ -3,7 +3,17 @@ guid: 97b41f6420deb59a1f404c576fac7d54
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: aiStandardSurface1
+    second: {fileID: 2100000, guid: 24e309014f401904d916a7e262749270, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: nutbolts1
+    second: {fileID: 2100000, guid: e63c44b28c02146ed21e34c6a8d77494, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,27 @@ guid: 9f8cb92eae3dc979238845586fa68ade
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_boss_alchemist_rust_Baked
+    second: {fileID: 2100000, guid: 9169be574fde3b0ed130ad8063e4d179, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_boss_alchemist_brass_Baked
+    second: {fileID: 2100000, guid: 6cd4753bcd1c137bf70238932ab9e205, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_boss_alchemist_Acid
+    second: {fileID: 2100000, guid: c68009e874bc7795aaad9dcb16dbc099, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_boss_alchemist_AcidGlass
+    second: {fileID: 2100000, guid: e9691b3aa0c102bb468aa7dccda06da3, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

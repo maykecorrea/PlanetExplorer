@@ -3,7 +3,22 @@ guid: 999363f87a105a59238e583b53af1d27
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vm_grotto_rock_Baked
+    second: {fileID: 2100000, guid: be873008e0319dbfb82dc61d7acde398, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vm_grotto_ivy_Baked
+    second: {fileID: 2100000, guid: a9c3b876b6153f8686d1b824b8f7c67c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VM_GrottoVein
+    second: {fileID: 2100000, guid: d205c190546baacdc65c128b84042e7e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,17 @@ guid: a31cba7d3b74c383e7061a633e374075
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_aq07_vent_matte_Baked
+    second: {fileID: 2100000, guid: b3c64a87399807d719423ebd9dfb0ffe, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: aq07_hydro_mat
+    second: {fileID: 2100000, guid: fc522b53c88342e9abad2698d0d29a4c, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

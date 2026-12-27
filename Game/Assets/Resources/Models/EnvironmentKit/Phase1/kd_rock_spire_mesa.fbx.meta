@@ -3,7 +3,12 @@ guid: 3e4da72c0102b0b71a82dab0fe1b8fa9
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_kd_hoodoo_Baked
+    second: {fileID: 2100000, guid: f8016549df912216060c88ac9f114161, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

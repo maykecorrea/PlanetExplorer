@@ -3,7 +3,27 @@ guid: 83be92c37fea6429cc576903d3452369
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_aurora_obelisk_beacon_stone_Baked
+    second: {fileID: 2100000, guid: 66630bbac69c51b1037e999b8e0fc9ad, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_aurora_obelisk_beacon_silver_Baked
+    second: {fileID: 2100000, guid: 65c698f4aa3a20947fc86c3be07f51f0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_aurora_obelisk_beacon_Ice
+    second: {fileID: 2100000, guid: 52d40efd4776175ff780e70fa6e4bf0d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_ice_aurora_obelisk_beacon_Aurora
+    second: {fileID: 2100000, guid: 95c024bb747fc9877bd380f4997c17ce, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

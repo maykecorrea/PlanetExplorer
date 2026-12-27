@@ -3,7 +3,22 @@ guid: aeefd9294a6851a0ac04192e8b443f9d
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f9_corsair_prow_command_deck_wood_Baked
+    second: {fileID: 2100000, guid: 7b7f1c4351ea520ea9b2e07d983da545, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f9_corsair_prow_command_deck_metal_Baked
+    second: {fileID: 2100000, guid: 2a36b41937098a5a0117ea00a18106be, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f9_corsair_prow_command_deck_CyanPlasma
+    second: {fileID: 2100000, guid: ea28f65bfce4c350138bde53788ce6be, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,17 @@ guid: b07a4231ea9a5af331769720975ac472
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_shrine_main_Baked
+    second: {fileID: 2100000, guid: dc53df015436f225ff2058d9b65d052c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: CavShrineFlame
+    second: {fileID: 2100000, guid: 890812f7188bb0face534009922afeae, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

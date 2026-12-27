@@ -3,7 +3,12 @@ guid: dabdfc8cf8bdfab5576e2565c924f150
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_fd_void_spore_tendril_Baked
+    second: {fileID: 2100000, guid: a94fcb33971c2e2b84c91c99d52fd2af, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,42 @@ guid: 095bb2e4495cc1232f4750f0330b8579
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Carcaz
+    second: {fileID: 2100000, guid: c7924c66fc0a3cd7e1aa15a112d7b585, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Vrch_niz
+    second: {fileID: 2100000, guid: 028da05eff448b18de96b4e8d7cf7087, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dannue
+    second: {fileID: 2100000, guid: 4cd82c905338f97541290cfd992115bf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Capcul
+    second: {fileID: 2100000, guid: 3b946073f4fc4cc85e405404b0c3b9ba, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Melo4
+    second: {fileID: 2100000, guid: cea2fca3ba120a15892da66f6b04466d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Vent
+    second: {fileID: 2100000, guid: cda340b5191389462ae9fa70a7afe6a5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Steklo
+    second: {fileID: 2100000, guid: 3dd286154e6b800e8cd93a08aa8d09cc, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

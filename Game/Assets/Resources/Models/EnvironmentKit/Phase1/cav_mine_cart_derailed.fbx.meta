@@ -3,7 +3,27 @@ guid: 2cb376878a247278883e8dee5d31f60d
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_cart_iron_Baked
+    second: {fileID: 2100000, guid: e983fd2cc177da78b8060489afad1d86, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_cart_rock_Baked
+    second: {fileID: 2100000, guid: 9be37f72a7a975c3c76b0ad0760f7a4d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_cart_CrysCyan
+    second: {fileID: 2100000, guid: 07853bae090a7c729bbe5db050c751be, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_cart_CrysAmber
+    second: {fileID: 2100000, guid: 3e73d7c065fede9d2ae6d4b2ac32f005, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

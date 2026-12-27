@@ -3,7 +3,12 @@ guid: 3ded05420151500836b754eb75eeb3af
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: rock_moss_set_01
+    second: {fileID: 2100000, guid: d91d0f535ece6533d9a3b026804d62ef, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

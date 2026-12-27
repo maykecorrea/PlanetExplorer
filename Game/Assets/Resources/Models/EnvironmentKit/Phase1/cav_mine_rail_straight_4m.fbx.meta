@@ -3,7 +3,17 @@ guid: 9cd6e1187fb4bf4d521ce11fd6464734
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_rail_base_Baked
+    second: {fileID: 2100000, guid: 7ff9cefbb40de2e25f4c71fb7817c627, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_rail_iron_Baked
+    second: {fileID: 2100000, guid: 614317018bd9e15658b19a1478208d69, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

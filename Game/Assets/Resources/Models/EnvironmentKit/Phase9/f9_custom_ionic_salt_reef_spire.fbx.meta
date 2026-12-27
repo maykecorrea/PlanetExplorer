@@ -3,7 +3,22 @@ guid: 3c8e5a1dd29a37bb30ede0c11212f1d5
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F9SaltBasalt
+    second: {fileID: 2100000, guid: a16f7f959bb49793a0fb1647d2f5494a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F9CoralBarnacle
+    second: {fileID: 2100000, guid: d91c94bae894dc3b3e7276aabf6ed503, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F9IonicCrystal
+    second: {fileID: 2100000, guid: 8b59d8a81b60cf18b8d694ad180cb318, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

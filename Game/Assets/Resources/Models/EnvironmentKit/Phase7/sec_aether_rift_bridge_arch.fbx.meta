@@ -3,7 +3,42 @@ guid: 401209e47270b4c325801d203b3ed923
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_aether_rift_bridge_arch_ml_Baked
+    second: {fileID: 2100000, guid: 040d54168a554eb53ffb3446eb7790f9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Crust_Br
+    second: {fileID: 2100000, guid: afb9818deb8477680f963cf369531918, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Plasma_Br
+    second: {fileID: 2100000, guid: 4d7c48418e322ebc47f8faa60a0edb99, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Flow_Br
+    second: {fileID: 2100000, guid: 204ec3a6acde25841d4c88051c18b35b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Ring_Br
+    second: {fileID: 2100000, guid: 5e5ca07252947386ec24ab06b5c85965, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Rib_Br
+    second: {fileID: 2100000, guid: 02867288d11d390d580d7bc6f299dd71, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Crys_Br
+    second: {fileID: 2100000, guid: f6d77d1747618dea40366a189a31e148, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

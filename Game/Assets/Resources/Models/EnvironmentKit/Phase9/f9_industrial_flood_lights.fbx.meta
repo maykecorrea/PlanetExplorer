@@ -3,7 +3,17 @@ guid: 1a1340e2b094bf16400d6b606c7bdf89
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: flood_lights
+    second: {fileID: 2100000, guid: e6bcf2c143b25347938906980160d7b7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: flood_lights_glass
+    second: {fileID: 2100000, guid: 9618b2c352d87b5c8b134a7650364072, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

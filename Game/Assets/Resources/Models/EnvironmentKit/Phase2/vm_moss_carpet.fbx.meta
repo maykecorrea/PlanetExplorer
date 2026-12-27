@@ -3,7 +3,12 @@ guid: 5715a65f787f720e7c86d6f2dee8ff1c
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: moss_01
+    second: {fileID: 2100000, guid: b00e2d3ef8c2b5120abd69a2e998eb23, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

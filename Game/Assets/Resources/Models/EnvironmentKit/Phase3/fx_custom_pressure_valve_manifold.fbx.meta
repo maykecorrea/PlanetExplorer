@@ -3,7 +3,37 @@ guid: 132c4b55997b35b37943b58083a7dc9b
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_Manifold_Steel
+    second: {fileID: 2100000, guid: 157052006137ba2f1f45d4595b4a0e23, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_Manifold_Gunmetal
+    second: {fileID: 2100000, guid: fe748bb23d3399d0b9a2c01d386f1c36, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_Manifold_Brass
+    second: {fileID: 2100000, guid: 4227b3b099a4de01caae414b9576bc4f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_Manifold_Red
+    second: {fileID: 2100000, guid: 01ce11df57ea5947de1dd8768e45e489, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_Manifold_Hazard
+    second: {fileID: 2100000, guid: 7e643ecaff2725ef7577046e6d476e7d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_FX_Manifold_Gauge
+    second: {fileID: 2100000, guid: 439303e8dd56248fd28b156269e663c7, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

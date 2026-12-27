@@ -3,7 +3,32 @@ guid: 57d875af6973445f7a11057b91fd8298
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F9SaltBasalt
+    second: {fileID: 2100000, guid: a8d8ef8f037e15c367cbd006115c565e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F9CorrodedHull
+    second: {fileID: 2100000, guid: 0818b059b3e277cdbc18dde63d253d15, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F9OxidizedBrass
+    second: {fileID: 2100000, guid: a1cdb1022ceab87f9794aa772157cdc3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F9BeaconAmber
+    second: {fileID: 2100000, guid: 1e2465aa387fcc30599fce4598e18dcc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_F9IonicCrystal
+    second: {fileID: 2100000, guid: 1ed43f7472357e2bd05500d992c1a37e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

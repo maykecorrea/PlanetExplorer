@@ -3,7 +3,17 @@ guid: 4f48e5a9ee15c83c91d4f5a1e7f6e270
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_pillar_col_Baked
+    second: {fileID: 2100000, guid: 35ea433d454eb6201830d311aec83abc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_pillar_FungiGlow
+    second: {fileID: 2100000, guid: f083f7450dd1a422e818e7b1529919c3, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

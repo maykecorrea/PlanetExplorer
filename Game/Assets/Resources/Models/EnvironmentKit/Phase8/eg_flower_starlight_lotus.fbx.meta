@@ -3,7 +3,12 @@ guid: d4bfb6ebff08432742172ad1224a8161
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_eg_flower_starlight_lotus_Baked
+    second: {fileID: 2100000, guid: 071e9b466deacc11b7ca203968176936, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

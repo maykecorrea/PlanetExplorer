@@ -3,7 +3,22 @@ guid: 9990efd426bbc972167e0de77ca216b6
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: island_tree_01
+    second: {fileID: 2100000, guid: b8a2b8f09739024ec3ecfea4b9b8c7bd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: island_tree_01_leaves
+    second: {fileID: 2100000, guid: d473df4984d3c0d08703331298c19d90, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: island_tree_01_branches
+    second: {fileID: 2100000, guid: 438d5ab86cc3602638365107a2d6b23a, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,22 @@ guid: 08b5ffa46751b32d30667c8f530c024c
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_brace_wood_Baked
+    second: {fileID: 2100000, guid: dbeb880ca1de88705e1aba880ed12c68, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_cav_brace_iron_Baked
+    second: {fileID: 2100000, guid: dc65d58d07c27764fba133c665f653b4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: CavBraceLanternGlow
+    second: {fileID: 2100000, guid: 2783d30967e242634f3f59e0bcad915d, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

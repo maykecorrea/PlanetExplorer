@@ -3,7 +3,17 @@ guid: 40fd6bfcb947be343a5d5cd96dad4055
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: wooden_lantern_01
+    second: {fileID: 2100000, guid: e41deed563c5e80b220ad1dce62df012, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: wooden_lantern_01_glass
+    second: {fileID: 2100000, guid: 10dc6d76d1ad38fffb9c509d433ae4b5, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

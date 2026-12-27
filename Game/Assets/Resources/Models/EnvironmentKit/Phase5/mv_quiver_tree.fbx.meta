@@ -3,7 +3,17 @@ guid: 649092f2bcecee971aeac17247c03446
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: quiver_tree_01_trunk
+    second: {fileID: 2100000, guid: ed8f873a2b46e3806f28394268fdc7b3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: quiver_tree_01_leaf
+    second: {fileID: 2100000, guid: c10b5e323e991efc16570307dbf60029, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,12 @@ guid: 12c305bcff20fbab24b89c75dca84d28
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Rock_Mountain_with_cave_realistic_85k_by_JJ_gameasset_Mat_1
+    second: {fileID: 2100000, guid: 0e54a469b63dc045994dda5a8aa2ef93, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

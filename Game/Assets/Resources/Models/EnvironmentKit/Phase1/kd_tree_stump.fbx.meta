@@ -3,7 +3,12 @@ guid: cbf214ca43cb4bd5e1bd7c31651a34ff
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: tree_stump_01
+    second: {fileID: 2100000, guid: b2f7a663ee9074b9969e5cee871f188d, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

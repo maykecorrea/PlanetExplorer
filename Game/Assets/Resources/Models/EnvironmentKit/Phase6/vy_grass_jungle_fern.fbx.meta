@@ -3,7 +3,17 @@ guid: ae9c4b99c3769fcc4fdeb951ff1aaaf6
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_grass_jungle_fern_Baked
+    second: {fileID: 2100000, guid: 1ef0a378a7cad3e4c1bf376d86c5d2b2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VY_MonsteraVein
+    second: {fileID: 2100000, guid: 1d0ae8d7c8407c8896a39e32487c8052, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

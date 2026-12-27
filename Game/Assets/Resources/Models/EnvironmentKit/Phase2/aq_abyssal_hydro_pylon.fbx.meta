@@ -3,7 +3,22 @@ guid: a2079091a3b76b0ca5dda80bab4f00e9
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_aq10_pylon_matte_Baked
+    second: {fileID: 2100000, guid: a8a2ae4cbc86313cd8236cd8a42abccf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_aq10_pylon_metal_Baked
+    second: {fileID: 2100000, guid: 8a24110a26740a2072b2dabd0ac18166, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: aq10_lens_mat
+    second: {fileID: 2100000, guid: 5e86ec1a91b110d119390fb1b5306aeb, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

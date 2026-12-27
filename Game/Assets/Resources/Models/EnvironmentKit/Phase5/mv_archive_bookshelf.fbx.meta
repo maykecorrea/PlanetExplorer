@@ -3,7 +3,32 @@ guid: 33a42fe7accc612f9e9490101aa92337
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_arc_main_Baked
+    second: {fileID: 2100000, guid: f89da9f1e6296ff8eceaccb01405227f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_arc_metal_Baked
+    second: {fileID: 2100000, guid: 6570ea205bfe9bcf19efef7f118a6cd1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_arc_cy_Spectral
+    second: {fileID: 2100000, guid: ff45ba20be8ce055367e07ba91392941, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_arc_em_EmerGlow
+    second: {fileID: 2100000, guid: e7a391e5f4d74f6755d95bd98049e904, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_arc_rb_RubyGlow
+    second: {fileID: 2100000, guid: 5a46928e26cc719971a927b7ef3f8e8b, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

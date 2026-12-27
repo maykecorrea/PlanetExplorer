@@ -3,7 +3,32 @@ guid: 59d650481b091e60ea1bb1269008576b
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_celestial_seat_alab_Baked
+    second: {fileID: 2100000, guid: e564c0a10dd9f4560e98559d5a16a969, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_celestial_seat_dark_Baked
+    second: {fileID: 2100000, guid: dcc7939bab53550ebd345d1b9bd2d41b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_celestial_seat_gold_Baked
+    second: {fileID: 2100000, guid: f903432b964f663f81b231813a1adf63, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_celestial_seat_Sapphire
+    second: {fileID: 2100000, guid: b62ef635a1305dc5ef50a3d9da095280, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_throne_celestial_seat_Glow
+    second: {fileID: 2100000, guid: 35815df63262c45487a5cc7499263607, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

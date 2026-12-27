@@ -3,7 +3,42 @@ guid: 9a26071815405ce0cad8387aa34f8cb5
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_aether_plasma_spire_ml_Baked
+    second: {fileID: 2100000, guid: 2c1a9e3db45b690009f00ec177d841fa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Crust_Spi
+    second: {fileID: 2100000, guid: 6f4ad80012333026b46950ec0f4f659e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Plasma_Spi
+    second: {fileID: 2100000, guid: cda590170e88d287cbe3baaacd9d94c4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Flow_Spi
+    second: {fileID: 2100000, guid: 0855530b7ff23e94dbac0370b0307dd8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Ring_Spi
+    second: {fileID: 2100000, guid: fdefd2fb8de63b1f0475f652d056b3df, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Rib_Spi
+    second: {fileID: 2100000, guid: 8ac453d59672679f5854b83215f2e993, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_SP_Crys_Spi
+    second: {fileID: 2100000, guid: fd8b59a286dd85d902f3a1dbc1ca97b9, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

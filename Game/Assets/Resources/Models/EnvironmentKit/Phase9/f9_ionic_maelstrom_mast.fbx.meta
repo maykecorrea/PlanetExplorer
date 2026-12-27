@@ -3,7 +3,27 @@ guid: b2c4a39fa359741424d5ee603a46b132
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f9_ionic_maelstrom_mast_hull_Baked
+    second: {fileID: 2100000, guid: 1747632c0793f47808e04503e3b7fac6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f9_ionic_maelstrom_mast_metal_Baked
+    second: {fileID: 2100000, guid: fcd4232792dd4277a84a933506ea780c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f9_ionic_maelstrom_mast_CyanPlasma
+    second: {fileID: 2100000, guid: 7e9e15befed0b684b81b47ff8e392a91, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f9_ionic_maelstrom_mast_VioletArc
+    second: {fileID: 2100000, guid: c97ca592444411264757a535787027c9, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

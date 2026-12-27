@@ -3,7 +3,12 @@ guid: 19ea3e94a3c97c70c8100e4b0ed18a05
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_env_rock_boulder_mossy_Baked
+    second: {fileID: 2100000, guid: 2cc1561cf4493ac71dc0a2c49b6f0b62, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

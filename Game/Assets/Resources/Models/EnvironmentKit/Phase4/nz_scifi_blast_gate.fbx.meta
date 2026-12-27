@@ -3,7 +3,72 @@ guid: 55eb123f1c33d4ea16c6b6024f633382
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: DoorMetal
+    second: {fileID: 2100000, guid: 6249580873a21f6778274f836f0bac1e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: SilliqMaterial
+    second: {fileID: 2100000, guid: 8c02c2aa1ea44c3611241d501edd6f34, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: KotargichMetal
+    second: {fileID: 2100000, guid: bdfa81a6668bdee91f12309efd979aa4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: DoorFrameMetal
+    second: {fileID: 2100000, guid: a1606847bda849b781de972835ca9644, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Pipes
+    second: {fileID: 2100000, guid: 18f3525682d52c843f209fab2ffcd874, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Screen.001
+    second: {fileID: 2100000, guid: 4561d4c498dfe58a5f732faf0eb4321d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: YellowButton
+    second: {fileID: 2100000, guid: 64dc69e337c2e4aab449f172cc1f1f72, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: BlackScreen
+    second: {fileID: 2100000, guid: 4c8b7220c13f224de8c0672127ef05fe, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: BlackButton
+    second: {fileID: 2100000, guid: 69c2b2abd210373dcc4b5e7e944cebdf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Tubes
+    second: {fileID: 2100000, guid: 46add8bd8cfd62dcfeb85a63dba9fc06, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: PlasticDoorstep
+    second: {fileID: 2100000, guid: b4aa19a9a479d963262bfb4e799c3690, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Bolts
+    second: {fileID: 2100000, guid: 366929902d4cbf02f7f5385fc5eca40e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Ground
+    second: {fileID: 2100000, guid: 89b978f6264e70020c66f2273eba79fd, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

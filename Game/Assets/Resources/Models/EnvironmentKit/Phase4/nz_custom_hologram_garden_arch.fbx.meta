@@ -3,7 +3,32 @@ guid: 2c9933b7cfb19fe1edc1d337406631e5
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_Obsidian
+    second: {fileID: 2100000, guid: e7aaa53505978c840be74563c0e1a343, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_Titanium
+    second: {fileID: 2100000, guid: dabe2a9adbfc51b90310503e16fa039c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_OpticCyan
+    second: {fileID: 2100000, guid: c787648caaacc6420a3dd815a799da5c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_OpticViolet
+    second: {fileID: 2100000, guid: 0271aba64c095a29e3da8dd0b5902acd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_HoloPetal
+    second: {fileID: 2100000, guid: 742f6eaaae61d1edaa99ebcf553a27b8, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

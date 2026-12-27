@@ -3,7 +3,22 @@ guid: 4605da8b22402ab36e6eb7ff6da0473d
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vm_lily_stem_Baked
+    second: {fileID: 2100000, guid: b743c82e70c8e9e151236e82754a6b65, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VM_GlassSpathe
+    second: {fileID: 2100000, guid: 5d2c52de4bc972dfbe7f63a365c7aaf6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VM_LilySpadix
+    second: {fileID: 2100000, guid: e75be2889b5dfef95368e9c48d4b29f4, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

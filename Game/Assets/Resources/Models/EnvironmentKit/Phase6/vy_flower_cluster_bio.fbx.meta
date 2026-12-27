@@ -3,7 +3,12 @@ guid: 905906300a170d91c2f47d96eadce049
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_env_flower_cluster_bio_Baked
+    second: {fileID: 2100000, guid: 45ea93ce980b114d80702a3f151751f2, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

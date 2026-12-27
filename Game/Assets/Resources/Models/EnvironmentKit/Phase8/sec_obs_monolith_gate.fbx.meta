@@ -3,7 +3,22 @@ guid: f714d1c39bf78b0d73a2884d23c5837c
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_obs_monolith_gate_mt_Baked
+    second: {fileID: 2100000, guid: 5854bbb1a778b2d7e37d8f14a92fa31c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_obs_monolith_gate_ml_Baked
+    second: {fileID: 2100000, guid: 96a2ce037d2adbadcd031afc9726c3ad, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_OBS_Lav_Gate
+    second: {fileID: 2100000, guid: 601fd776951552b6ab5d8519f3bb143c, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

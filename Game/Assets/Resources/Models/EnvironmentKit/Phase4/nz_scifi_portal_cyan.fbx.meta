@@ -3,7 +3,17 @@ guid: a91d6cca4eff27a7ffe433d62478f03c
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: rings
+    second: {fileID: 2100000, guid: 9d5b44076535d0e99b48b2572dc8d038, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: platform
+    second: {fileID: 2100000, guid: 7150469381819c30f18cc5552e1c73ea, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,27 @@ guid: 8b217b0cea3a5ea069746608b9017b15
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_drac_floating_scale_mesa_mt_Baked
+    second: {fileID: 2100000, guid: dfd7d764e2a940e28d75902742c37f23, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_drac_floating_scale_mesa_ml_Baked
+    second: {fileID: 2100000, guid: 161a281b042a9d0220c2055b6a7d04a3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_DRAC_Neb_Mesa
+    second: {fileID: 2100000, guid: f60a42b2d10643a67baf96fa1559cf5c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_DRAC_Crys_Mesa
+    second: {fileID: 2100000, guid: b9b6574ca87bbbeab35d0f2af5ebfe72, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

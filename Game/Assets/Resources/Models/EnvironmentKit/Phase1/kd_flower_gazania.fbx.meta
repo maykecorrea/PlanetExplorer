@@ -3,7 +3,12 @@ guid: 8c1cc7f8489fc132d7645a23bde99848
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: flower_gazania
+    second: {fileID: 2100000, guid: bf6efcd64f4f90a1b1a70c565f7a5e3d, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

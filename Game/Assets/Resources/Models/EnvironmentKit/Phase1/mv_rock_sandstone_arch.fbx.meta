@@ -3,7 +3,22 @@ guid: f55d004c46b3c67f0134d9c6678de777
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_mv_rock_sandstone_arch_Baked
+    second: {fileID: 2100000, guid: 2f9d9483b12d9c11e3fb7f61dca7bf4e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_RuGold
+    second: {fileID: 2100000, guid: fa5e3de247ecab88bbab2ce1d472e4a6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_MV_RuTurq
+    second: {fileID: 2100000, guid: 526bff797b9ceee4c81a9ab97b5a1abf, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

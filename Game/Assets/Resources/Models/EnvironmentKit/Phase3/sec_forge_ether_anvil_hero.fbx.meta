@@ -3,7 +3,37 @@ guid: 4988e560e885b8f318e90da5c20ff7ed
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_ether_anvil_hero_iron_Baked
+    second: {fileID: 2100000, guid: 9ba2cb8e0192625234b21f782fd10817, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_ether_anvil_hero_bronze_Baked
+    second: {fileID: 2100000, guid: 2d4c422de68cf6bd7da1366b01a20ee3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_ether_anvil_hero_stone_Baked
+    second: {fileID: 2100000, guid: 8e703c281001a442e62a4847e139d477, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_ether_anvil_hero_Magma
+    second: {fileID: 2100000, guid: f8aa53d3e4821f1c6a42a88efe95f90b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_ether_anvil_hero_Cyan
+    second: {fileID: 2100000, guid: 7f4df543eabbd0d2d5a76b8f037e8069, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_sec_forge_ether_anvil_hero_Orange
+    second: {fileID: 2100000, guid: fc6e5b998f111bddccbc42881dbc161c, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

@@ -3,7 +3,22 @@ guid: 55b1ae8350b2456f4d8666b23ea8508b
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_vy_venom_waterfall_a_Baked
+    second: {fileID: 2100000, guid: 4f253e3b4173a45b0243054b296e1837, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VY_VenomFlow
+    second: {fileID: 2100000, guid: 22aed5d2ee9ad4a3c2b2b3b764384c95, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_VY_VenomPool
+    second: {fileID: 2100000, guid: 0adee09807ca7f956054b0561054d0a0, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

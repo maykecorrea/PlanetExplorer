@@ -3,7 +3,17 @@ guid: ab561d60f1fb248573e88ae2437be010
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_str_stone_Baked
+    second: {fileID: 2100000, guid: 1d22cdcaa7050e9a0be26018a43c1100, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_int_str_metal_Baked
+    second: {fileID: 2100000, guid: 0708af163f1ffdb2e1e7a213dd4ed472, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

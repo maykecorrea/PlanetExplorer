@@ -3,7 +3,22 @@ guid: 84abd9e5d3c717b1e70dfe3165289171
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f8_eclipse_solar_wing_pillar_marble_Baked
+    second: {fileID: 2100000, guid: 65d04e0b780141161b0423d1de90235d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f8_eclipse_solar_wing_pillar_gold_Baked
+    second: {fileID: 2100000, guid: 2b809121d6ee36cca83ed39fe81b9af5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f8_eclipse_solar_wing_pillar_SolarCrys
+    second: {fileID: 2100000, guid: 18d8d2f9a91ba809e888185aa1e6d50a, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

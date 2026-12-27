@@ -3,7 +3,37 @@ guid: 6980bea64b50f7c917cf5017b6e8dc15
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_convergence_throne_dais_marble_Baked
+    second: {fileID: 2100000, guid: ad9d17650a7bb534c34f071c007887a9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_convergence_throne_dais_obsidian_Baked
+    second: {fileID: 2100000, guid: 2fd149f8548544728d76de47d00bb030, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_convergence_throne_dais_gold_Baked
+    second: {fileID: 2100000, guid: 7eb4cea67c897f0355dee03186400bc0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_convergence_throne_dais_cosmic
+    second: {fileID: 2100000, guid: 8fb090cda71b35f9c8362dc639ad2e87, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_convergence_throne_dais_CyanPlasma
+    second: {fileID: 2100000, guid: 791ee5aa042f2c0d48ad1a2ec8caf35d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_f10_convergence_throne_dais_VioletArc
+    second: {fileID: 2100000, guid: ec767e3eec70a0b3e441a6fabae7a10d, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

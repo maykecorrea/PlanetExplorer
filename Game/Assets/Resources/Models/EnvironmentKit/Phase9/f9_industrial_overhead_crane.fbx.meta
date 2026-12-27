@@ -3,7 +3,17 @@ guid: 4cf623ba43ebf3b6ad08fc8561789c4c
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: overhead_crane_trim
+    second: {fileID: 2100000, guid: 0ec27afd81dbf13900804ff86d82a65a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: overhead_crane
+    second: {fileID: 2100000, guid: 2f1f61951b7422399daddd971c558dba, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

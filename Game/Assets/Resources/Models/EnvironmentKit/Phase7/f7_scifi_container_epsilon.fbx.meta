@@ -3,7 +3,12 @@ guid: c11c015eace29545ec2acfeb16faf309
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: "sci-fi_container"
+    second: {fileID: 2100000, guid: 4d9755d8483a18695a2d9a1039b0584e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

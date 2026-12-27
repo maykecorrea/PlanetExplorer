@@ -3,7 +3,32 @@ guid: 93f178a84fb42d35e1fc970c100f62d0
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: lambert1
+    second: {fileID: 2100000, guid: 456cdcab0ece82ea43d35b3e191b1042, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Orb_glow
+    second: {fileID: 2100000, guid: db91f3db36f3d3d3d6849c2c56aa5357, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Obelisk_m
+    second: {fileID: 2100000, guid: daf28425ed62a3b6196538977123630b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: lambert7
+    second: {fileID: 2100000, guid: bd78a2040e7d9e2b0c747b6db699882b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Rings_m
+    second: {fileID: 2100000, guid: 17f0bbe8e23a089e13c0d578a9a393d2, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

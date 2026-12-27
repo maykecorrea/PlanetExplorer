@@ -3,7 +3,27 @@ guid: aa759e030055920d51019abbf35f59ba
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_nz_grass_fiber_blades_Baked
+    second: {fileID: 2100000, guid: b6b85b858cd55c2dee816075ad02b8ae, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_JuncGold
+    second: {fileID: 2100000, guid: f9160e187c3b5e0d8770371a87104f45, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_FiberTip
+    second: {fileID: 2100000, guid: c5f524f4e0a1ac3c50b3f1770c28c978, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Mat_NZ_FiberTipV
+    second: {fileID: 2100000, guid: bb6aa22e0af947eae05a8305a67369c5, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
