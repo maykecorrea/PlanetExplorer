@@ -199,5 +199,95 @@ namespace PlanetDiscover.Tests.EditMode
                     AssertAssetAndMeta(sp.Skills[s].IconResourcePath + ".png");
             }
         }
+
+        [Test]
+        public void QuarryHydraMiniBoss_IsStrongFullyWired_Has3Skills_8Clips_And5UiAssets()
+        {
+            var hydra = StrategicMiniBossCatalog.QuarryHydraPlacement;
+            Assert.IsNotNull(hydra, "QuarryHydraPlacement não pode ser nulo.");
+            Assert.AreEqual(StrategicMiniBossCatalog.IdHydraGeneral, hydra.SpeciesId);
+            Assert.IsTrue(StrategicMiniBossCatalog.IsStrategicMiniBossId(hydra.SpeciesId));
+            Assert.AreSame(hydra, StrategicMiniBossCatalog.GetBySpeciesId(hydra.SpeciesId));
+            Assert.AreEqual(5, StrategicMiniBossCatalog.AllCenarioAMiniBosses.Count, "Esperados 5 Mini-Bosses ativos em Cenário A.");
+
+            // Status fortes de Mini-Boss (Lv. 7) + respawn 15m
+            var sp = hydra.Species;
+            Assert.IsNotNull(sp);
+            Assert.AreEqual(7, hydra.Level);
+            Assert.GreaterOrEqual(sp.MaxHp, 3000f);
+            Assert.GreaterOrEqual(sp.MaxWard, 600f);
+            Assert.GreaterOrEqual(sp.Attack, 70f);
+            Assert.GreaterOrEqual(sp.SkillPower, 75f);
+            Assert.GreaterOrEqual(sp.Defense, 30f);
+            Assert.AreEqual(900f, hydra.RespawnSeconds, 0.01f);
+
+            // Socket_General_ deve ser sempre spawnado ao carregar o mapa
+            Assert.IsTrue(
+                EnemyRespawnRules.AlwaysSpawnOnMapLoad(StrategicMiniBossCatalog.QuarryHydraSocketName),
+                "Socket_General_Pedreira_Dragao3Cabecas precisa estar em AlwaysSpawnOnMapLoad.");
+
+            // Posicionamento válido e alcançável em (53, 37)
+            Assert.AreEqual(53, hydra.GridX);
+            Assert.AreEqual(37, hydra.GridY);
+            var grid = KharDunCenarioAGridData.Build();
+            Assert.IsTrue(grid.Walkable[hydra.GridX, hydra.GridY], "Pedreira (53,37) deve ser caminhável.");
+
+            // 3 habilidades únicas, arquétipo TriHeadForgeHydra, slot 2 Ultimate e zero emoji
+            Assert.AreEqual(3, sp.Skills.Count);
+            Assert.IsFalse(ContainsForbiddenIconCodePoint(sp.NamePt));
+            Assert.IsFalse(ContainsForbiddenIconCodePoint(sp.NameEn));
+            Assert.IsFalse(ContainsForbiddenIconCodePoint(sp.TitlePt));
+            Assert.IsFalse(ContainsForbiddenIconCodePoint(sp.TitleEn));
+
+            var skillIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var iconPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int s = 0; s < 3; s++)
+            {
+                var sk = sp.Skills[s];
+                Assert.IsTrue(skillIds.Add(sk.SkillId), $"SkillId duplicado: {sk.SkillId}");
+                Assert.IsTrue(iconPaths.Add(sk.IconResourcePath), $"IconResourcePath duplicado: {sk.IconResourcePath}");
+                Assert.AreEqual(PlanetaryMonsterSkillUxArchetype.TriHeadForgeHydra, sk.UxArchetype);
+                Assert.AreEqual(s == 2, sk.IsUltimate, $"{sk.SkillId}: apenas o slot 2 deve ser Ultimate.");
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(sk.NamePt));
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(sk.NameEn));
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(sk.DescriptionPt));
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(sk.DescriptionEn));
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(sk.CounterplayHintPt));
+                Assert.IsFalse(ContainsForbiddenIconCodePoint(sk.CounterplayHintEn));
+            }
+
+            // Integridade de disco: FBX < 4.5 MB, 8 clipes explícitos e 5 UI PNGs com .meta únicos
+            string assetsRoot = ResolveGameAssetsRoot();
+            string resRoot = Path.Combine(assetsRoot, "Resources");
+            var guids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void AssertFileAndMeta(string relFromResources, bool checkClips = false, bool checkSizeGuard = false)
+            {
+                string full = Path.Combine(resRoot, relFromResources.Replace('/', Path.DirectorySeparatorChar));
+                string meta = full + ".meta";
+                Assert.IsTrue(File.Exists(full), $"Asset ausente: {full}");
+                Assert.IsTrue(File.Exists(meta), $"Meta ausente: {meta}");
+                if (checkSizeGuard)
+                {
+                    long bytes = new FileInfo(full).Length;
+                    Assert.Less(bytes, (long)(4.5 * 1024 * 1024), $"FBX excedeu 4.5 MB: {bytes} bytes");
+                }
+                string metaTxt = File.ReadAllText(meta);
+                var m = Regex.Match(metaTxt, @"^guid:\s*([0-9a-f]{32})", RegexOptions.Multiline);
+                Assert.IsTrue(m.Success, $"GUID inválido em {meta}");
+                Assert.IsTrue(guids.Add(m.Groups[1].Value), $"GUID duplicado em {meta}");
+                if (checkClips)
+                {
+                    foreach (string clip in RequiredClips)
+                        Assert.IsTrue(metaTxt.Contains($"name: {clip}"), $"Clipe '{clip}' ausente em {meta}");
+                }
+            }
+
+            AssertFileAndMeta(sp.ModelResourcePath + ".fbx", checkClips: true, checkSizeGuard: true);
+            AssertFileAndMeta(sp.PortraitResourcePath + ".png");
+            AssertFileAndMeta(sp.SigilResourcePath + ".png");
+            for (int s = 0; s < 3; s++)
+                AssertFileAndMeta(sp.Skills[s].IconResourcePath + ".png");
+        }
     }
 }

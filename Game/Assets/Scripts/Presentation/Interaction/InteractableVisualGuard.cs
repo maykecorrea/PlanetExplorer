@@ -75,7 +75,7 @@ namespace PlanetDiscover.Presentation
         public static bool IsCombatSocketName(string n) =>
             !string.IsNullOrEmpty(n) &&
             (n.StartsWith("Socket_Encounter_", StringComparison.Ordinal) || n.StartsWith("Socket_MiniBoss_", StringComparison.Ordinal)
-             || n == "Socket_Boss_ColossoSubterraneo");
+             || n.StartsWith("Socket_General_", StringComparison.Ordinal) || n == "Socket_Boss_ColossoSubterraneo");
 
         public static bool IsCampRestSocketName(string n) =>
             !string.IsNullOrEmpty(n) && (n == "Socket_Camp_Shelter" || n == "Socket_Camp_Hearth" ||

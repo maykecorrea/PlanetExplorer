@@ -49,16 +49,21 @@ namespace PlanetDiscover.Core.Monsters
         public const string SigilOssario = VfxRoot + "/vfx_mb_sigil_ossario";
         public const string SigilCarmesim = VfxRoot + "/vfx_mb_sigil_carmesim";
         public const string SigilBasalto = VfxRoot + "/vfx_mb_sigil_basalto";
+        public const string SigilHidraForja = VfxRoot + "/vfx_mb_sigil_hidra_forja";
 
-        /// <summary>Tempo oficial de renascimento dos 4 Mini-Bosses Estratégicos: 15 minutos exatos (900 s).</summary>
+        /// <summary>Tempo oficial de renascimento dos Mini-Bosses Estratégicos: 15 minutos exatos (900 s).</summary>
         public const float RespawnSeconds = 900f;
 
         public const string IdDevoradorFauces = "mb_devorador_fauces";
         public const string IdCerberoOssario = "mb_cerbero_ossario";
         public const string IdEscorpiaoCarmesim = "mb_escorpiao_carmesim";
         public const string IdCaoBasaltoMagma = "mb_cao_basalto_magma";
+        public const string IdHydraGeneral = "khardun_general_dragao_tres_cabecas";
+        public const string QuarryHydraSocketName = "Socket_General_Pedreira_Dragao3Cabecas";
 
         private static readonly List<StrategicMiniBossPlacementDef> _placements = new List<StrategicMiniBossPlacementDef>(4);
+        private static readonly List<StrategicMiniBossPlacementDef> _allCenarioA = new List<StrategicMiniBossPlacementDef>(5);
+        private static StrategicMiniBossPlacementDef _quarryHydraPlacement;
         private static readonly List<PlanetaryMonsterSkillDef> _allSkills = new List<PlanetaryMonsterSkillDef>(12);
         private static readonly Dictionary<string, StrategicMiniBossPlacementDef> _byId =
             new Dictionary<string, StrategicMiniBossPlacementDef>(StringComparer.OrdinalIgnoreCase);
@@ -70,6 +75,26 @@ namespace PlanetDiscover.Core.Monsters
             {
                 EnsureInitialized();
                 return _placements;
+            }
+        }
+
+        /// <summary>Todos os Mini-Bosses Estratégicos ativos em Khar-Dûn Cenário A (4 do Drive + General Hidra-Dragão de 3 Cabeças da Pedreira).</summary>
+        public static IReadOnlyList<StrategicMiniBossPlacementDef> AllCenarioAMiniBosses
+        {
+            get
+            {
+                EnsureInitialized();
+                return _allCenarioA;
+            }
+        }
+
+        /// <summary>Ficha oficial do General Hidra-Dragão de 3 Cabeças (Lv. 7, Pedreira do General).</summary>
+        public static StrategicMiniBossPlacementDef QuarryHydraPlacement
+        {
+            get
+            {
+                EnsureInitialized();
+                return _quarryHydraPlacement;
             }
         }
 
@@ -120,6 +145,8 @@ namespace PlanetDiscover.Core.Monsters
             if (_initialized) return;
             _initialized = true;
             _placements.Clear();
+            _allCenarioA.Clear();
+            _quarryHydraPlacement = null;
             _allSkills.Clear();
             _byId.Clear();
 
@@ -330,6 +357,62 @@ namespace PlanetDiscover.Core.Monsters
                     StatusEffectType.Burn, 6.5f, 1.85f, 18.0f, 11.5f, 2.35f, 0f, true,
                     "#FF5A1F", "#FFD15C")
             );
+
+            // 5. General Hidra-Dragão de 3 Cabeças — Pedreira do General (SE) — Lv. 7 (Mini-Boss promovido)
+            _quarryHydraPlacement = RegisterPlacement(
+                addToPlacements: false,
+                addToAllSkills: false,
+                speciesId: IdHydraGeneral,
+                arenaId: "arena_mb_pedreira_hidra",
+                arenaNamePt: "Pedreira do General (SE)",
+                arenaNameEn: "General's Quarry (SE)",
+                shortLabelPt: "HIDRA 3C",
+                shortLabelEn: "TRI-HYDRA",
+                gridX: 53, gridY: 37, yawDeg: 270f,
+                patrolRadius: 6.5f, leashRadius: 30f,
+                level: 7,
+                namePt: "General Hidra-Dragão de 3 Cabeças", nameEn: "General Three-Headed Hydra Dragon",
+                titlePt: "MINI-BOSS · FORJA DAS TRÊS CABEÇAS", titleEn: "MINI-BOSS · TRI-HEAD FORGE",
+                habPt: "Guardião blindado de bronze e engrenagens no coração da Pedreira do General.",
+                habEn: "Armored bronze-and-clockwork guardian holding the heart of the General's Quarry.",
+                scale: 3.65f, hitR: 1.65f, sepR: 4.8f,
+                aggroR: 19f, prefR: 4.6f,
+                hp: 3200f, ward: 720f, atk: 78f, sp: 84f, def: 36f, speed: 4.6f, turnRate: 4.4f,
+                xp: 640, jp: 260, sov: 580,
+                priHex: "#FF6B1A", secHex: "#FFD166", sigil: SigilHidraForja,
+                modelPathOverride: "Models/KharDun/monster_dragao_tres_cabecas",
+                texPrefixOverride: "Textures/KharDun/monster_dragao_tres_cabecas",
+                s0: BuildSkill(IdHydraGeneral, 0,
+                    "Sopro Triplo da Forja", "Triple Forge Breath",
+                    "As três cabeças inspiram em uníssono e disparam um cone escaldante de fogo de bronze que incendeia o alvo.",
+                    "All three heads inhale in unison and unleash a searing cone of molten-bronze flame that ignites targets.",
+                    "Afaste-se lateralmente ao notar as três gargantas abrirem em brasa.",
+                    "Strafe wide as all three jaws flare open in molten ember light.",
+                    PlanetaryMonsterSkillUxArchetype.TriHeadForgeHydra,
+                    PlanetaryMonsterSkillDelivery.ConeBreath, PlanetaryMonsterAnimState.CastMagic,
+                    StatusEffectType.Burn, 5.5f, 1.10f, 7.5f, 11.5f, 1.55f, 0f, false,
+                    "#FF6B1A", "#FFD166"),
+                s1: BuildSkill(IdHydraGeneral, 1,
+                    "Égide das Engrenagens", "Clockwork Gear Aegis",
+                    "Enrola os pescoços blindados sobre o núcleo de bronze, ativando escudo refletor de engrenagens incandescentes.",
+                    "Coils its armored necks around its bronze core, raising a reflective incandescent clockwork gear shield.",
+                    "Aguarde o pulso da égide ou use quebra de defesa para dissipar o escudo.",
+                    "Wait out the reflective pulse or apply armor break to shatter the shield.",
+                    PlanetaryMonsterSkillUxArchetype.TriHeadForgeHydra,
+                    PlanetaryMonsterSkillDelivery.WardBastion, PlanetaryMonsterAnimState.Defend,
+                    StatusEffectType.Reflect, 4.5f, 0.95f, 13.5f, 9.0f, 0.85f, 0.40f, false,
+                    "#FFB703", "#FF5400"),
+                s2: BuildSkill(IdHydraGeneral, 2,
+                    "Cataclismo das Três Cabeças", "Tri-Headed Cataclysm",
+                    "Ergue o torso sobre a pedreira e desfere um golpe triplo sísmico que estilhaça o solo e atordoa quem ficar no raio.",
+                    "Rears high over the quarry before slamming all three heads down in a seismic blast that stuns nearby foes.",
+                    "Corra para fora do anel dourado antes da queda simultânea das três cabeças.",
+                    "Clear the golden ring before all three heads crash into the stone.",
+                    PlanetaryMonsterSkillUxArchetype.TriHeadForgeHydra,
+                    PlanetaryMonsterSkillDelivery.GroundNova, PlanetaryMonsterAnimState.Skill,
+                    StatusEffectType.Stun, 2.2f, 1.55f, 16.5f, 10.5f, 2.10f, 0f, true,
+                    "#FF2A1F", "#FFB703")
+            );
         }
 
         private static void Register(
@@ -373,6 +456,58 @@ namespace PlanetDiscover.Core.Monsters
             PlanetaryMonsterSkillDef s1,
             PlanetaryMonsterSkillDef s2)
         {
+            RegisterPlacement(
+                true, true, speciesId, arenaId, arenaNamePt, arenaNameEn, shortLabelPt, shortLabelEn,
+                gridX, gridY, yawDeg, patrolRadius, leashRadius, level, namePt, nameEn, titlePt, titleEn,
+                habPt, habEn, scale, hitR, sepR, aggroR, prefR, hp, ward, atk, sp, def, speed, turnRate,
+                xp, jp, sov, priHex, secHex, sigil, null, null, s0, s1, s2);
+        }
+
+        private static StrategicMiniBossPlacementDef RegisterPlacement(
+            bool addToPlacements,
+            bool addToAllSkills,
+            string speciesId,
+            string arenaId,
+            string arenaNamePt,
+            string arenaNameEn,
+            string shortLabelPt,
+            string shortLabelEn,
+            int gridX,
+            int gridY,
+            float yawDeg,
+            float patrolRadius,
+            float leashRadius,
+            int level,
+            string namePt,
+            string nameEn,
+            string titlePt,
+            string titleEn,
+            string habPt,
+            string habEn,
+            float scale,
+            float hitR,
+            float sepR,
+            float aggroR,
+            float prefR,
+            float hp,
+            float ward,
+            float atk,
+            float sp,
+            float def,
+            float speed,
+            float turnRate,
+            int xp,
+            int jp,
+            int sov,
+            string priHex,
+            string secHex,
+            string sigil,
+            string modelPathOverride,
+            string texPrefixOverride,
+            PlanetaryMonsterSkillDef s0,
+            PlanetaryMonsterSkillDef s1,
+            PlanetaryMonsterSkillDef s2)
+        {
             var species = new PlanetaryMonsterSpeciesDef
             {
                 SpeciesId = speciesId,
@@ -407,8 +542,8 @@ namespace PlanetDiscover.Core.Monsters
                 PrimaryHex = priHex,
                 SecondaryHex = secHex,
                 SigilResourcePath = sigil,
-                ModelResourcePath = GetModelResourcePath(speciesId),
-                TexturePrefix = GetTexturePrefix(speciesId),
+                ModelResourcePath = string.IsNullOrEmpty(modelPathOverride) ? GetModelResourcePath(speciesId) : modelPathOverride,
+                TexturePrefix = string.IsNullOrEmpty(texPrefixOverride) ? GetTexturePrefix(speciesId) : texPrefixOverride,
                 PortraitResourcePath = GetPortraitResourcePath(speciesId),
                 SpawnCountPerMap = 1,
                 SupportsOrbitalVariant = false
@@ -418,9 +553,12 @@ namespace PlanetDiscover.Core.Monsters
             species.Skills.Add(s1);
             species.Skills.Add(s2);
 
-            _allSkills.Add(s0);
-            _allSkills.Add(s1);
-            _allSkills.Add(s2);
+            if (addToAllSkills)
+            {
+                _allSkills.Add(s0);
+                _allSkills.Add(s1);
+                _allSkills.Add(s2);
+            }
 
             var placement = new StrategicMiniBossPlacementDef
             {
@@ -440,8 +578,11 @@ namespace PlanetDiscover.Core.Monsters
                 Species = species
             };
 
-            _placements.Add(placement);
+            if (addToPlacements)
+                _placements.Add(placement);
+            _allCenarioA.Add(placement);
             _byId[speciesId] = placement;
+            return placement;
         }
 
         private static PlanetaryMonsterSkillDef BuildSkill(

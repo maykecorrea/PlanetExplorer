@@ -2536,7 +2536,7 @@ namespace PlanetDiscover.Presentation
             var prog = Session?.Chapter01Trilogy;
             if (prog == null || string.IsNullOrEmpty(socketName)) return false;
             if (socketName.StartsWith("Socket_Encounter_")) return prog.IsEncounterCleared(socketName);
-            if (socketName.StartsWith("Socket_MiniBoss_")) return prog.IsMiniBossDefeated(socketName);
+            if (socketName.StartsWith("Socket_MiniBoss_") || socketName.StartsWith("Socket_General_")) return prog.IsMiniBossDefeated(socketName);
             return false;
         }
 
@@ -5130,7 +5130,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Espécie, nome, nível e rank do inimigo de um socket (nível escalado por profundidade no grid ou pela posição de mundo).</summary>
         public void ResolveSocketEnemy(string socketName, out string speciesId, out string displayName, out int level, out MonsterCombatRank rank)
         {
-            bool isMini = socketName.StartsWith("Socket_MiniBoss_");
+            bool isMini = socketName.StartsWith("Socket_MiniBoss_") || socketName.StartsWith("Socket_General_");
             int gridLevel = 0;
             if (_gridA != null) { var d = _gridA.Sockets.Find(x => x.Name == socketName); if (d != null) gridLevel = d.SuggestedEnemyLevel; }
             if (_gridC != null) { var d = _gridC.Sockets.Find(x => x.Name == socketName); if (d != null) gridLevel = d.SuggestedEnemyLevel; }
@@ -5146,6 +5146,14 @@ namespace PlanetDiscover.Presentation
                     else if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso)
                         gridLevel = MapDepthLevelRules.ComputeKharDunCenarioCLevelFromWorld(wp.x, wp.z, isMini, isBoss: false);
                 }
+            }
+            if (string.Equals(socketName, StrategicMiniBossCatalog.QuarryHydraSocketName, StringComparison.OrdinalIgnoreCase))
+            {
+                speciesId = StrategicMiniBossCatalog.IdHydraGeneral;
+                displayName = "General Hidra-Dragão de 3 Cabeças";
+                level = gridLevel > 0 ? gridLevel : MapDepthLevelRules.CenarioAGeneralDragonLevel;
+                rank = MonsterCombatRank.General;
+                return;
             }
             if (isMini)
             {
@@ -8223,7 +8231,7 @@ namespace PlanetDiscover.Presentation
         private string FormatInteractLabel(string socketName)
         {
             if (string.IsNullOrEmpty(socketName)) return "";
-            if (socketName.StartsWith("Socket_Encounter_") || socketName.StartsWith("Socket_MiniBoss_"))
+            if (socketName.StartsWith("Socket_Encounter_") || socketName.StartsWith("Socket_MiniBoss_") || socketName.StartsWith("Socket_General_"))
             {
                 ResolveSocketEnemy(socketName, out _, out string display, out int level, out _);
                 return $"{display} (Lv.{Mathf.Max(1, level)})";

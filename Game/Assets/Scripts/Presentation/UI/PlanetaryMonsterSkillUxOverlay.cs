@@ -1755,6 +1755,78 @@ namespace PlanetDiscover.Presentation.UI
                         }
                         break;
                     }
+                    case PlanetaryMonsterSkillUxArchetype.TriHeadForgeHydra:
+                    {
+                        // 3 interlocking molten-bronze clockwork gear arcs framing the perimeter (center clear)
+                        float[] gAngle = { -90f, 150f, 30f };
+                        float gOrbit = minDim * 0.38f;
+                        for (int g = 0; g < 3; g++)
+                        {
+                            float baseRad = gAngle[g] * Mathf.Deg2Rad;
+                            Vector2 gc = Polar(cx, cy, baseRad, gOrbit);
+                            float gr = minDim * (g == 0 ? 0.13f : 0.11f);
+                            float rotOffset = TimeSec * (g == 0 ? 0.65f : -0.82f) + g * 1.05f;
+                            int teeth = g == 0 ? 12 : 10;
+
+                            // Outer gear tooth ring
+                            p.lineWidth = g == 0 ? 2.6f : 2.1f;
+                            p.strokeColor = g == 0 ? c2 : c1;
+                            p.BeginPath();
+                            for (int i = 0; i <= teeth * 4; i++)
+                            {
+                                float ang = rotOffset + (i / (float)(teeth * 4)) * Mathf.PI * 2f;
+                                int phase = i % 4;
+                                float r = (phase == 1 || phase == 2) ? gr * 1.18f : gr * 0.94f;
+                                Vector2 pt = Polar(gc.x, gc.y, ang, r);
+                                if (i == 0) p.MoveTo(pt); else p.LineTo(pt);
+                            }
+                            p.ClosePath();
+                            p.Stroke();
+
+                            // Inner gear hub ring
+                            p.lineWidth = 1.6f;
+                            p.strokeColor = cSoft;
+                            p.BeginPath();
+                            p.Arc(gc, gr * 0.56f, 0f, 360f);
+                            p.Stroke();
+
+                            // Twin fiery fang breath vectors directed toward viewport center
+                            Vector2 toCenter = (new Vector2(cx, cy) - gc).normalized;
+                            Vector2 perp = new Vector2(-toCenter.y, toCenter.x);
+                            float breathLen = minDim * (0.09f + 0.055f * Mathf.Sin(t * Mathf.PI));
+                            for (int side = -1; side <= 1; side += 2)
+                            {
+                                Vector2 fangBase = gc + toCenter * (gr * 0.85f) + perp * (side * gr * 0.36f);
+                                Vector2 fangMid = fangBase + toCenter * (breathLen * 0.58f) + perp * (side * gr * 0.14f);
+                                Vector2 fangTip = fangBase + toCenter * breathLen;
+                                p.lineWidth = 2.4f;
+                                p.strokeColor = side < 0 ? c1 : c2;
+                                p.BeginPath();
+                                p.MoveTo(fangBase);
+                                p.QuadraticCurveTo(fangMid, fangTip);
+                                p.Stroke();
+                            }
+
+                            // Core ember spark per head gear
+                            p.fillColor = (t * 3f) >= g ? cWhite : c2;
+                            p.BeginPath();
+                            p.Arc(gc, gr * 0.14f * (0.85f + 0.3f * Mathf.Sin(TimeSec * 6f + g)), 0f, 360f);
+                            p.Fill();
+                        }
+
+                        // Segmented furnace ring tying the three clockwork heads together
+                        float bridgeR = minDim * (0.43f + 0.012f * Mathf.Sin(TimeSec * 3.4f));
+                        for (int arc = 0; arc < 3; arc++)
+                        {
+                            float startDeg = gAngle[arc] + 24f;
+                            p.lineWidth = 2.2f;
+                            p.strokeColor = arc == 0 ? c2 : c1;
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, cy), bridgeR, startDeg, startDeg + 72f);
+                            p.Stroke();
+                        }
+                        break;
+                    }
                 }
             }
 
@@ -2568,6 +2640,8 @@ namespace PlanetDiscover.Presentation.UI
                 case PlanetaryMonsterSkillUxArchetype.AcousticDishPulse:
                 case PlanetaryMonsterSkillUxArchetype.MultiOcularPsiWave:
                     return PlanetaryMonsterCatalog.SigilPsychic;
+                case PlanetaryMonsterSkillUxArchetype.TriHeadForgeHydra:
+                    return StrategicMiniBossCatalog.SigilHidraForja;
                 case PlanetaryMonsterSkillUxArchetype.CathedralMist:
                 case PlanetaryMonsterSkillUxArchetype.PearlMedusa:
                 case PlanetaryMonsterSkillUxArchetype.SixEyeSeraph:

@@ -830,6 +830,7 @@ namespace PlanetDiscover.Presentation
                 if (!KharDunCrabRules.IsEnemyVisualName(t.name)) continue;
                 if (KharDunCrabRules.IsScarabGeneralName(t.name)) continue;
                 if (KharDunCrabRules.IsCrystalBeetleName(t.name)) continue;
+                if (t.name.IndexOf(MonsterSkillCatalog.GeneralDragonAssetId, StringComparison.OrdinalIgnoreCase) >= 0) continue;
                 if (used.Contains(t)) continue;
                 float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), new Vector2(socketPos.x, socketPos.z));
                 if (d < bestDist) { bestDist = d; best = t; }

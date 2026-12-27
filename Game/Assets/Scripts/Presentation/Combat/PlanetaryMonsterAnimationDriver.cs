@@ -66,6 +66,7 @@ namespace PlanetDiscover.Presentation.Combat
             public Texture2D Albedo;
             public Texture2D Normal;
             public Texture2D Roughness;
+            public Texture2D MetallicSmoothness;
             public Texture2D Emissive;
         }
 
@@ -371,6 +372,16 @@ namespace PlanetDiscover.Presentation.Combat
                         upgraded.EnableKeyword("_METALLICSPECGLOSSMAP");
                         if (upgraded.HasProperty(SmoothnessId)) upgraded.SetFloat(SmoothnessId, 1.0f);
                     }
+                    else if (upgraded.HasProperty(MetallicGlossMapId) &&
+                             (texSet.MetallicSmoothness != null || (src != null && src.HasProperty(MetallicGlossMapId) && src.GetTexture(MetallicGlossMapId) != null)))
+                    {
+                        Texture msTex = texSet.MetallicSmoothness != null
+                            ? texSet.MetallicSmoothness
+                            : src.GetTexture(MetallicGlossMapId);
+                        upgraded.SetTexture(MetallicGlossMapId, msTex);
+                        upgraded.EnableKeyword("_METALLICSPECGLOSSMAP");
+                        if (upgraded.HasProperty(SmoothnessId)) upgraded.SetFloat(SmoothnessId, 1.0f);
+                    }
                     else if (upgraded.HasProperty(SmoothnessId))
                     {
                         float smoothness = _isTranslucentJelly ? 0.72f : (_isTranslucentCathedral ? 0.68f : 0.42f);
@@ -507,6 +518,7 @@ namespace PlanetDiscover.Presentation.Combat
                 set.Albedo = Resources.Load<Texture2D>(texPrefix + "_albedo");
                 set.Normal = Resources.Load<Texture2D>(texPrefix + "_normal");
                 set.Roughness = Resources.Load<Texture2D>(texPrefix + "_roughness");
+                set.MetallicSmoothness = Resources.Load<Texture2D>(texPrefix + "_metallic_smoothness");
                 set.Emissive = Resources.Load<Texture2D>(texPrefix + "_emissive");
             }
             catch

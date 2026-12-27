@@ -97,26 +97,24 @@ namespace PlanetDiscover.Presentation
                 dragonSock = go.transform;
             }
 
-            if (!MonsterSkillCatalog.TryGetProfile(MonsterSkillCatalog.GeneralDragonAssetId, out var profile)) return;
-            var prefab = Resources.Load<GameObject>(profile.ModelResourcePath);
-            if (prefab == null) return;
-
+            // Desativa qualquer malha estática assada na cena próxima ao socket da Pedreira para evitar duplicata ou estátua congelada;
+            // o spawn vivo oficial acontece em SpawnStrategicMiniBossesIfCenarioA().
             Vector2 s2 = new Vector2(dragonSock.position.x, dragonSock.position.z);
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 if (r == null) continue;
                 for (Transform t = r.transform; t != null; t = t.parent)
                 {
+                    if (t.name.IndexOf("StrategicMiniBoss_", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                        break;
                     if (t.name.IndexOf(MonsterSkillCatalog.GeneralDragonAssetId, System.StringComparison.OrdinalIgnoreCase) >= 0 &&
                         Vector2.Distance(new Vector2(t.position.x, t.position.z), s2) < 9.0f)
-                        return;
+                    {
+                        t.gameObject.SetActive(false);
+                        break;
+                    }
                 }
             }
-
-            var inst = Instantiate(prefab, dragonSock.position, dragonSock.rotation);
-            inst.name = MonsterSkillCatalog.GeneralDragonAssetId;
-            KharDunMonsterVisuals.ApplyKharDunMonsterTexturesIfUntextured(inst, profile.ModelResourcePath);
-            HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(inst.transform, profile.TargetHeightMeters);
         }
 
         private static void BindCustomMonsterProfile(WorldEnemy e, string visualName, string species, string suggestedAsset)

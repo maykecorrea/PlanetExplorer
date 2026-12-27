@@ -108,7 +108,7 @@ namespace PlanetDiscover.Presentation
                 return;
 
             EnsureMiniBossInfrastructure();
-            var placements = StrategicMiniBossCatalog.AllPlacements;
+            var placements = StrategicMiniBossCatalog.AllCenarioAMiniBosses;
             var nav = Nav;
             float nowSec = Time.realtimeSinceStartup;
             bool isEng = Session != null && Session.ActiveLanguage == Core.GameLanguage.EN;
@@ -177,10 +177,14 @@ namespace PlanetDiscover.Presentation
                 Color pri = ParseMiniBossHex(placement.Species.PrimaryHex, new Color(0.95f, 0.45f, 0.30f));
                 Color sec = ParseMiniBossHex(placement.Species.SecondaryHex, new Color(1.00f, 0.85f, 0.48f));
 
+                string socketName = string.Equals(placement.SpeciesId, StrategicMiniBossCatalog.IdHydraGeneral, StringComparison.OrdinalIgnoreCase)
+                    ? StrategicMiniBossCatalog.QuarryHydraSocketName
+                    : ("Strategic_" + placement.ArenaId);
+
                 var e = new WorldEnemy
                 {
                     Id = "miniboss_" + placement.SpeciesId,
-                    SocketName = "Strategic_" + placement.ArenaId,
+                    SocketName = socketName,
                     SpeciesId = placement.SpeciesId,
                     Name = isEng ? placement.Species.NameEn : placement.Species.NamePt,
                     Rank = MonsterCombatRank.General,

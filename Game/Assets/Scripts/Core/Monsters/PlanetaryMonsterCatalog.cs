@@ -88,7 +88,8 @@ namespace PlanetDiscover.Core.Monsters
         AbyssalBeaconFlare = 35,
         PrismBackQuake = 36,
         PlasmaCrownNova = 37,
-        MultiOcularPsiWave = 38
+        MultiOcularPsiWave = 38,
+        TriHeadForgeHydra = 39
     }
 
     [Serializable]
