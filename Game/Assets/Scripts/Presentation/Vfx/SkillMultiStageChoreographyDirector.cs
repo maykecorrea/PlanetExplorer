@@ -214,6 +214,17 @@ namespace PlanetDiscover.Presentation.Vfx
                     return;
                 }
             }
+            else if (VoidPathSkillsChoreographyController.IsVoidPathChoreographySkill(trimmed))
+            {
+                TotalTriggeredCount++;
+                VoidPathSkillsChoreographyController.Trigger(trimmed, casterPos, targetPos, explicitGroundY, null);
+                if (!isAscended)
+                {
+                    var baseProf = SkillCinematicsAndUxCatalog.GetProfile(trimmed);
+                    if (baseProf != null) PublishSnapshotForProfile(baseProf, 0f, 0f, false, null);
+                    return;
+                }
+            }
 
             if (Application.isPlaying &&
                 string.Equals(_lastTriggeredSkillId, trimmed, StringComparison.OrdinalIgnoreCase) &&

@@ -42,6 +42,7 @@ namespace PlanetDiscover.Presentation.UI
             public int TemporalFxMode;
             public float TemporalFxTimer;
             public float TemporalFxDuration;
+            public Color TemporalFxTint = Color.white;
             public float HoverT;
             public float PressT;
             public ClassSkillBarSlotData Data;
@@ -55,6 +56,7 @@ namespace PlanetDiscover.Presentation.UI
         private static Texture2D _reversionHudFrameTex;
         private static Texture2D _collapseHudUltFlashTex;
         private static readonly System.Collections.Generic.Dictionary<string, Texture2D> _vanguardHudFrameCache = new System.Collections.Generic.Dictionary<string, Texture2D>(8, StringComparer.OrdinalIgnoreCase);
+        private static readonly System.Collections.Generic.Dictionary<string, Texture2D> _voidHudFrameCache = new System.Collections.Generic.Dictionary<string, Texture2D>(8, StringComparer.OrdinalIgnoreCase);
         private static Texture2D _collapseLeftBracketTex;
         private static Texture2D _collapseRightBracketTex;
         private static Texture2D _collapseMetronomeBarTex;
@@ -62,6 +64,15 @@ namespace PlanetDiscover.Presentation.UI
         private static Texture2D _collapseCutinBannerTex;
         private static Texture2D _collapseCdRewindArcTex;
         private static Texture2D _collapseHasteEmblemTex;
+
+        private static Texture2D _voidEclipseLeftBracketTex;
+        private static Texture2D _voidEclipseRightBracketTex;
+        private static Texture2D _voidEclipseMeteorBarTex;
+        private static Texture2D _voidEclipseMeteorOrbTex;
+        private static Texture2D _voidEclipseCutinBannerTex;
+        private static Texture2D _voidEclipseGravityPulseTex;
+        private static Texture2D _voidSpecterBadgeTex;
+        private static Texture2D _voidSpecterEmblemTex;
 
         // Kit Screen-Space UI/UX da Ultimate Colapso Eterno da Realidade (ete_juizo_eternidade)
         private GameObject _collapseOverlayRoot;
@@ -82,6 +93,28 @@ namespace PlanetDiscover.Presentation.UI
         private float _collapseCutinTimer = -1f;
         private float _collapseHasteRemaining;
         private float _collapseHasteDuration = 5.0f;
+
+        // Kit Screen-Space UI/UX da Ultimate Eclipse do Buraco Negro Supremo (vaz_colapso_apocalipse)
+        private GameObject _voidEclipseOverlayRoot;
+        private Image _voidEclipseStopVeil;
+        private RawImage _voidEclipseLeftBracket;
+        private RawImage _voidEclipseRightBracket;
+        private RawImage _voidEclipseCutinBanner;
+        private Text _voidEclipseCutinTitle;
+        private RawImage _voidEclipseMeteorBar;
+        private readonly RawImage[] _voidEclipseMeteorPips = new RawImage[5];
+        private readonly float[] _voidEclipseMeteorPipTimers = new float[5];
+        private readonly bool[] _voidEclipseMeteorPipLit = new bool[5];
+        private RawImage _voidSpecterBadge;
+        private Text _voidSpecterText;
+        private bool _voidEclipseActive;
+        private float _voidEclipseElapsed;
+        private float _voidEclipseDuration = 5.0f;
+        private float _voidEclipseCutinTimer = -1f;
+        private int _voidSpecterActiveCount;
+        private float _voidSpecterRemaining;
+        private float _voidSpecterFadeAlpha;
+        private float _voidSpecterAge;
 
         public static CompactSceneVitalsAndClassBarHud ActiveInstance { get; private set; }
 
@@ -313,6 +346,7 @@ namespace PlanetDiscover.Presentation.UI
             StepVitalBars(Time.unscaledDeltaTime);
             UpdateTemporalSlotFeedbacks(Time.unscaledDeltaTime);
             UpdateEternalCollapseHudOverlay(Time.unscaledDeltaTime);
+            UpdateVoidEclipseHudOverlay(Time.unscaledDeltaTime);
             UpdateSlotInteraction(Time.unscaledDeltaTime);
             UpdateSkillTooltip(Time.unscaledDeltaTime);
             UpdateCardTooltip();
@@ -688,6 +722,73 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        /// <summary>
+        /// Resolve o recurso PNG em Resources/ para a moldura de HUD de cada habilidade do Caminho do Vazio (vaz_*).
+        /// </summary>
+        public static string ResolveVoidHudFrameResource(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId)) return null;
+            if (string.Equals(skillId, ClonePathCatalog.VazToqueEntropia, StringComparison.OrdinalIgnoreCase))     return "VFX/VoidPathSkills/entropy_8_hud_frame";
+            if (string.Equals(skillId, ClonePathCatalog.VazNevoaVenenosa, StringComparison.OrdinalIgnoreCase))     return "VFX/VoidPathSkills/plague_8_hud_frame";
+            if (string.Equals(skillId, ClonePathCatalog.VazInvocarEspectro, StringComparison.OrdinalIgnoreCase))   return "VFX/VoidPathSkills/specter_a8_hud_frame";
+            if (string.Equals(skillId, ClonePathCatalog.VazMaldicaoAbissal, StringComparison.OrdinalIgnoreCase))   return "VFX/VoidPathSkills/curse_a8_hud_frame";
+            if (string.Equals(skillId, ClonePathCatalog.VazChuvaMeteoros, StringComparison.OrdinalIgnoreCase))     return "VFX/VoidPathSkills/meteor_a8_hud_frame";
+            if (string.Equals(skillId, ClonePathCatalog.VazBuracoNegro, StringComparison.OrdinalIgnoreCase))       return "VFX/VoidPathSkills/singularity_a8_hud_frame";
+            if (string.Equals(skillId, ClonePathCatalog.VazColapsoApocalipse, StringComparison.OrdinalIgnoreCase)) return "VFX/VoidPathSkills/eclipse_a8_hud_ult_flash";
+            return null;
+        }
+
+        /// <summary>
+        /// Feedback AAA nativo na HUD para as 7 habilidades do Caminho do Vazio (vaz_*):
+        /// - Normais (modo 11): flash violeta-esmeralda/magenta suave (0.30s, escala 1.20 -> 1.02).
+        /// - Ultimate Eclipse [7] (modo 12): clarão dourado-violeta (0.48s, escala 0.84 -> 1.32 -> 1.06).
+        /// </summary>
+        public static void TriggerVoidPathSlotFeedback(string skillId)
+        {
+            if (ActiveInstance != null && !string.IsNullOrEmpty(skillId))
+                ActiveInstance.TriggerVoidPathSlotFeedbackInternal(skillId);
+        }
+
+        private void TriggerVoidPathSlotFeedbackInternal(string skillId)
+        {
+            if (!_showSkillSlots || _slots.Count == 0) return;
+
+            string resPath = ResolveVoidHudFrameResource(skillId);
+            if (string.IsNullOrEmpty(resPath)) return;
+
+            bool isUlt = string.Equals(skillId, ClonePathCatalog.VazColapsoApocalipse, StringComparison.OrdinalIgnoreCase);
+            bool isEmeraldTint = string.Equals(skillId, ClonePathCatalog.VazToqueEntropia, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(skillId, ClonePathCatalog.VazNevoaVenenosa, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(skillId, ClonePathCatalog.VazInvocarEspectro, StringComparison.OrdinalIgnoreCase);
+
+            if (!_voidHudFrameCache.TryGetValue(skillId, out var frameTex) || frameTex == null)
+            {
+                frameTex = Resources.Load<Texture2D>(resPath);
+                _voidHudFrameCache[skillId] = frameTex;
+            }
+
+            Color tint = isUlt
+                ? new Color(1.0f, 0.88f, 0.96f, 1f)
+                : (isEmeraldTint ? new Color(0.84f, 1.0f, 0.92f, 1f) : new Color(0.95f, 0.82f, 1.0f, 1f));
+
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                var ui = _slots[i];
+                if (ui == null || ui.Data == null || !ui.Data.HasSkill) continue;
+                if (!string.Equals(ui.Data.SkillId, skillId, StringComparison.OrdinalIgnoreCase)) continue;
+
+                ui.TemporalFxMode = isUlt ? 12 : 11;
+                ui.TemporalFxTimer = 0f;
+                ui.TemporalFxDuration = isUlt ? 0.48f : 0.30f;
+                ui.TemporalFxTint = tint;
+                if (ui.TemporalFrame != null && frameTex != null)
+                {
+                    ui.TemporalFrame.texture = frameTex;
+                    ui.TemporalFrame.rectTransform.localRotation = Quaternion.identity;
+                }
+            }
+        }
+
         private void TriggerTemporalSlotFeedbackInternal(string skillId)
         {
             if (!_showSkillSlots || _slots.Count == 0) return;
@@ -905,6 +1006,36 @@ namespace PlanetDiscover.Presentation.UI
                     ui.TemporalFrame.color = new Color(1.0f, 0.92f, 0.84f, env);
                     float sc = Mathf.Lerp(1.20f, 1.02f, u);
                     ui.TemporalFrame.rectTransform.localRotation = Quaternion.identity;
+                    ui.TemporalFrame.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                }
+                else if (ui.TemporalFxMode == 11 && ui.TemporalFrame != null)
+                {
+                    // Moldura Void normal (0.30s): escala 1.20 -> 1.02 com tint violeta-esmeralda/magenta suave
+                    float env = u < 0.20f ? (u / 0.20f) : (1f - (u - 0.20f) / 0.80f);
+                    Color t = ui.TemporalFxTint;
+                    ui.TemporalFrame.color = new Color(t.r, t.g, t.b, env);
+                    float sc = Mathf.Lerp(1.20f, 1.02f, u);
+                    ui.TemporalFrame.rectTransform.localRotation = Quaternion.identity;
+                    ui.TemporalFrame.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                }
+                else if (ui.TemporalFxMode == 12 && ui.TemporalFrame != null)
+                {
+                    // Ultimate Eclipse [7] (0.48s): escala 0.84 -> 1.32 -> 1.06 com tint dourado-violeta
+                    float env = u < 0.16f ? (u / 0.16f) : (u < 0.56f ? 1.0f : (1f - (u - 0.56f) / 0.44f));
+                    float sc = u < 0.24f ? Mathf.Lerp(0.84f, 1.32f, u / 0.24f) : Mathf.Lerp(1.32f, 1.06f, (u - 0.24f) / 0.76f);
+                    ui.TemporalFrame.color = new Color(1.0f, 0.88f, 0.96f, env);
+                    ui.TemporalFrame.rectTransform.localRotation = Quaternion.identity;
+                    ui.TemporalFrame.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                }
+                else if (ui.TemporalFxMode == 13 && ui.TemporalFrame != null)
+                {
+                    // Varredura gravitacional anti-horária (eclipse_ui6_gravity_pulse, 0.54s) nos demais slots
+                    float env = u < 0.22f ? (u / 0.22f) : (1f - (u - 0.22f) / 0.78f);
+                    float boost = (ui.Data != null && ui.Data.IsOnCooldown) ? 1.0f : 0.76f;
+                    float sc = Mathf.Lerp(0.78f, 1.24f, u);
+                    float rotZ = Mathf.Lerp(0f, 280f, u);
+                    ui.TemporalFrame.color = new Color(0.86f, 0.74f, 1.0f, env * boost);
+                    ui.TemporalFrame.rectTransform.localRotation = Quaternion.Euler(0f, 0f, rotZ);
                     ui.TemporalFrame.rectTransform.localScale = new Vector3(sc, sc, 1f);
                 }
             }
@@ -1258,6 +1389,421 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         _collapseHasteText.text = $"HASTE {_collapseHasteRemaining:0.0}s";
                         _collapseHasteText.color = new Color(0.74f, 1.0f, 0.86f, a);
+                    }
+                }
+            }
+        }
+
+        // =========================================================================
+        // KIT SCREEN-SPACE UI/UX — ULTIMATE: ECLIPSE DO BURACO NEGRO SUPREMO
+        // =========================================================================
+
+        /// <summary>Ato I: fecha os arcos periféricos abissais nas bordas, dispara o Cut-In do Eclipse e exibe a barra de 5 Meteoros.</summary>
+        public static void TriggerVoidEclipseHudSequence(float eclipseDuration = 5.0f)
+        {
+            if (ActiveInstance != null)
+                ActiveInstance.StartVoidEclipseHudSequence(eclipseDuration);
+        }
+
+        /// <summary>Ato II: acende o orbe do meteoro (0..4 => 1/5..5/5) na barra acima da hotbar.</summary>
+        public static void NotifyVoidEclipseMeteor(int meteorIndex)
+        {
+            if (ActiveInstance != null)
+                ActiveInstance.LightVoidEclipseMeteorPip(meteorIndex);
+        }
+
+        /// <summary>Ato IV: varre eclipse_ui6_gravity_pulse (anti-horário) nos demais slots e prepara o emblema de Espectros ativos.</summary>
+        public static void TriggerVoidEclipseClosingSweep(float specterDuration = 12.0f)
+        {
+            if (ActiveInstance != null)
+                ActiveInstance.RunVoidEclipseClosingSweep(specterDuration);
+        }
+
+        /// <summary>Atualiza o medalhão ao vivo de Espectros do Vazio ativos (1 = specter_b3_hud_badge, 2+ = eclipse_ui8_specter_emblem).</summary>
+        public static void NotifyVoidSpecterActive(int activeCount, float maxRemainingSeconds)
+        {
+            if (ActiveInstance != null)
+                ActiveInstance.UpdateVoidSpecterState(activeCount, maxRemainingSeconds);
+        }
+
+        private void EnsureVoidEclipseOverlay()
+        {
+            if (_voidEclipseOverlayRoot != null) return;
+            Transform root = _canvas != null ? _canvas.transform : transform;
+
+            if (_voidEclipseLeftBracketTex == null) _voidEclipseLeftBracketTex = Resources.Load<Texture2D>("VFX/VoidPathSkills/eclipse_ui1_left_bracket");
+            if (_voidEclipseRightBracketTex == null) _voidEclipseRightBracketTex = Resources.Load<Texture2D>("VFX/VoidPathSkills/eclipse_ui2_right_bracket");
+            if (_voidEclipseMeteorBarTex == null) _voidEclipseMeteorBarTex = Resources.Load<Texture2D>("VFX/VoidPathSkills/eclipse_ui3_meteor_bar");
+            if (_voidEclipseMeteorOrbTex == null) _voidEclipseMeteorOrbTex = Resources.Load<Texture2D>("VFX/VoidPathSkills/eclipse_ui4_meteor_orb");
+            if (_voidEclipseCutinBannerTex == null) _voidEclipseCutinBannerTex = Resources.Load<Texture2D>("VFX/VoidPathSkills/eclipse_ui5_cutin_banner");
+            if (_voidEclipseGravityPulseTex == null) _voidEclipseGravityPulseTex = Resources.Load<Texture2D>("VFX/VoidPathSkills/eclipse_ui6_gravity_pulse");
+            if (_voidSpecterBadgeTex == null) _voidSpecterBadgeTex = Resources.Load<Texture2D>("VFX/VoidPathSkills/specter_b3_hud_badge");
+            if (_voidSpecterEmblemTex == null) _voidSpecterEmblemTex = Resources.Load<Texture2D>("VFX/VoidPathSkills/eclipse_ui8_specter_emblem");
+
+            _voidEclipseOverlayRoot = new GameObject("VoidEclipseScreenSpaceHud", typeof(RectTransform));
+            _voidEclipseOverlayRoot.transform.SetParent(root, false);
+            var rootRt = (RectTransform)_voidEclipseOverlayRoot.transform;
+            rootRt.anchorMin = Vector2.zero;
+            rootRt.anchorMax = Vector2.one;
+            rootRt.offsetMin = Vector2.zero;
+            rootRt.offsetMax = Vector2.zero;
+
+            // Véu roxo-abissal bem sutil (alpha <= 0.16, zero raycast)
+            var veilGo = new GameObject("TimeStopVeil", typeof(RectTransform), typeof(Image));
+            veilGo.transform.SetParent(_voidEclipseOverlayRoot.transform, false);
+            var veilRt = (RectTransform)veilGo.transform;
+            veilRt.anchorMin = Vector2.zero; veilRt.anchorMax = Vector2.one;
+            veilRt.offsetMin = Vector2.zero; veilRt.offsetMax = Vector2.zero;
+            _voidEclipseStopVeil = veilGo.GetComponent<Image>();
+            _voidEclipseStopVeil.color = new Color(0.10f, 0.03f, 0.18f, 0f);
+            _voidEclipseStopVeil.raycastTarget = false;
+
+            // Arco periférico esquerdo (eclipse_ui1_left_bracket)
+            var leftGo = new GameObject("LeftBracket", typeof(RectTransform), typeof(RawImage));
+            leftGo.transform.SetParent(_voidEclipseOverlayRoot.transform, false);
+            var leftRt = (RectTransform)leftGo.transform;
+            leftRt.anchorMin = new Vector2(0f, 0.08f);
+            leftRt.anchorMax = new Vector2(0f, 0.92f);
+            leftRt.pivot = new Vector2(0f, 0.5f);
+            leftRt.anchoredPosition = new Vector2(-80f, 0f);
+            leftRt.sizeDelta = new Vector2(180f, 0f);
+            _voidEclipseLeftBracket = leftGo.GetComponent<RawImage>();
+            _voidEclipseLeftBracket.texture = _voidEclipseLeftBracketTex;
+            _voidEclipseLeftBracket.color = new Color(1f, 1f, 1f, 0f);
+            _voidEclipseLeftBracket.raycastTarget = false;
+
+            // Arco periférico direito (eclipse_ui2_right_bracket)
+            var rightGo = new GameObject("RightBracket", typeof(RectTransform), typeof(RawImage));
+            rightGo.transform.SetParent(_voidEclipseOverlayRoot.transform, false);
+            var rightRt = (RectTransform)rightGo.transform;
+            rightRt.anchorMin = new Vector2(1f, 0.08f);
+            rightRt.anchorMax = new Vector2(1f, 0.92f);
+            rightRt.pivot = new Vector2(1f, 0.5f);
+            rightRt.anchoredPosition = new Vector2(80f, 0f);
+            rightRt.sizeDelta = new Vector2(180f, 0f);
+            _voidEclipseRightBracket = rightGo.GetComponent<RawImage>();
+            _voidEclipseRightBracket.texture = _voidEclipseRightBracketTex;
+            _voidEclipseRightBracket.color = new Color(1f, 1f, 1f, 0f);
+            _voidEclipseRightBracket.raycastTarget = false;
+
+            // Banner Cut-In no topo-centro (eclipse_ui5_cutin_banner)
+            var bannerGo = new GameObject("CutinBanner", typeof(RectTransform), typeof(RawImage));
+            bannerGo.transform.SetParent(_voidEclipseOverlayRoot.transform, false);
+            var bannerRt = (RectTransform)bannerGo.transform;
+            bannerRt.anchorMin = new Vector2(0.5f, 1f);
+            bannerRt.anchorMax = new Vector2(0.5f, 1f);
+            bannerRt.pivot = new Vector2(0.5f, 1f);
+            bannerRt.anchoredPosition = new Vector2(0f, -26f);
+            bannerRt.sizeDelta = new Vector2(460f, 152f);
+            _voidEclipseCutinBanner = bannerGo.GetComponent<RawImage>();
+            _voidEclipseCutinBanner.texture = _voidEclipseCutinBannerTex;
+            _voidEclipseCutinBanner.color = new Color(1f, 1f, 1f, 0f);
+            _voidEclipseCutinBanner.raycastTarget = false;
+
+            _voidEclipseCutinTitle = CreateLabel(bannerGo.transform, "CutinTitle",
+                LocalizationCatalog.IsEnglishActive ? "SUPREME BLACK HOLE ECLIPSE" : "ECLIPSE DO BURACO NEGRO SUPREMO",
+                14, FontStyle.Bold, new Color(0.96f, 0.84f, 1.0f, 0f),
+                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, new Vector2(44f, 22f), new Vector2(-44f, -22f));
+            if (PartyUiKit.TitleFont != null) _voidEclipseCutinTitle.font = PartyUiKit.TitleFont;
+
+            // Barra horizontal de 5 Meteoros acima da barra de skills (eclipse_ui3_meteor_bar)
+            var meteorBarGo = new GameObject("MeteorTrackerBar", typeof(RectTransform), typeof(RawImage));
+            meteorBarGo.transform.SetParent(_voidEclipseOverlayRoot.transform, false);
+            var meteorBarRt = (RectTransform)meteorBarGo.transform;
+            meteorBarRt.anchorMin = new Vector2(0.5f, 0f);
+            meteorBarRt.anchorMax = new Vector2(0.5f, 0f);
+            meteorBarRt.pivot = new Vector2(0.5f, 0.5f);
+            meteorBarRt.anchoredPosition = new Vector2(0f, 198f);
+            meteorBarRt.sizeDelta = new Vector2(316f, 118f);
+            _voidEclipseMeteorBar = meteorBarGo.GetComponent<RawImage>();
+            _voidEclipseMeteorBar.texture = _voidEclipseMeteorBarTex;
+            _voidEclipseMeteorBar.color = new Color(1f, 1f, 1f, 0f);
+            _voidEclipseMeteorBar.raycastTarget = false;
+
+            // 5 orbes encaixados nas 5 cavidades em losango (espaçamento idêntico ao metrônomo do Eterno)
+            const float pipSpacing = 41.5f;
+            for (int i = 0; i < 5; i++)
+            {
+                var pipGo = new GameObject($"MeteorOrb_{i + 1}", typeof(RectTransform), typeof(RawImage));
+                pipGo.transform.SetParent(meteorBarGo.transform, false);
+                var pipRt = (RectTransform)pipGo.transform;
+                pipRt.anchorMin = new Vector2(0.5f, 0.5f);
+                pipRt.anchorMax = new Vector2(0.5f, 0.5f);
+                pipRt.pivot = new Vector2(0.5f, 0.5f);
+                pipRt.anchoredPosition = new Vector2((i - 2) * pipSpacing, -2f);
+                pipRt.sizeDelta = new Vector2(34f, 34f);
+                var raw = pipGo.GetComponent<RawImage>();
+                raw.texture = _voidEclipseMeteorOrbTex;
+                raw.color = new Color(0.95f, 0.80f, 1.0f, 0f);
+                raw.raycastTarget = false;
+                _voidEclipseMeteorPips[i] = raw;
+            }
+
+            // Medalhão ao vivo de Espectro Ativo ao lado esquerdo da barra de skills (-210, 198)
+            var specterGo = new GameObject("VoidSpecterEmblemBadge", typeof(RectTransform), typeof(RawImage));
+            specterGo.transform.SetParent(_voidEclipseOverlayRoot.transform, false);
+            var specterRt = (RectTransform)specterGo.transform;
+            specterRt.anchorMin = new Vector2(0.5f, 0f);
+            specterRt.anchorMax = new Vector2(0.5f, 0f);
+            specterRt.pivot = new Vector2(0.5f, 0.5f);
+            specterRt.anchoredPosition = new Vector2(-210f, 198f);
+            specterRt.sizeDelta = new Vector2(68f, 68f);
+            _voidSpecterBadge = specterGo.GetComponent<RawImage>();
+            _voidSpecterBadge.texture = _voidSpecterBadgeTex;
+            _voidSpecterBadge.color = new Color(1f, 1f, 1f, 0f);
+            _voidSpecterBadge.raycastTarget = false;
+
+            _voidSpecterText = CreateLabel(specterGo.transform, "SpecterTimerLabel", "",
+                11, FontStyle.Bold, new Color(0.84f, 0.96f, 0.90f, 0f),
+                TextAnchor.MiddleCenter, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(-34f, -18f), new Vector2(34f, 0f));
+        }
+
+        private void StartVoidEclipseHudSequence(float eclipseDuration)
+        {
+            EnsureVoidEclipseOverlay();
+            _voidEclipseActive = true;
+            _voidEclipseElapsed = 0f;
+            _voidEclipseDuration = Mathf.Max(1.5f, eclipseDuration);
+            _voidEclipseCutinTimer = 0f;
+            if (_voidEclipseCutinTitle != null)
+            {
+                _voidEclipseCutinTitle.text = LocalizationCatalog.IsEnglishActive
+                    ? "SUPREME BLACK HOLE ECLIPSE"
+                    : "ECLIPSE DO BURACO NEGRO SUPREMO";
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                _voidEclipseMeteorPipLit[i] = false;
+                _voidEclipseMeteorPipTimers[i] = 0f;
+                if (_voidEclipseMeteorPips[i] != null)
+                {
+                    _voidEclipseMeteorPips[i].color = new Color(0.95f, 0.80f, 1.0f, 0f);
+                    _voidEclipseMeteorPips[i].rectTransform.localScale = new Vector3(0.65f, 0.65f, 1f);
+                }
+            }
+        }
+
+        private void LightVoidEclipseMeteorPip(int meteorIndex)
+        {
+            if (meteorIndex < 0 || meteorIndex >= 5) return;
+            EnsureVoidEclipseOverlay();
+            _voidEclipseMeteorPipLit[meteorIndex] = true;
+            _voidEclipseMeteorPipTimers[meteorIndex] = 0f;
+        }
+
+        private void RunVoidEclipseClosingSweep(float specterDuration)
+        {
+            EnsureVoidEclipseOverlay();
+
+            if (specterDuration > 0f)
+            {
+                _voidSpecterActiveCount = Mathf.Max(_voidSpecterActiveCount, 2);
+                _voidSpecterRemaining = Mathf.Max(_voidSpecterRemaining, specterDuration);
+                if (_voidSpecterBadge != null && _voidSpecterEmblemTex != null)
+                    _voidSpecterBadge.texture = _voidSpecterEmblemTex;
+            }
+
+            if (_voidEclipseGravityPulseTex == null)
+                _voidEclipseGravityPulseTex = Resources.Load<Texture2D>("VFX/VoidPathSkills/eclipse_ui6_gravity_pulse");
+
+            if (_showSkillSlots && _slots.Count > 0)
+            {
+                for (int i = 0; i < _slots.Count; i++)
+                {
+                    var ui = _slots[i];
+                    if (ui == null || ui.Data == null || !ui.Data.HasSkill) continue;
+                    bool isUlt = string.Equals(ui.Data.SkillId, ClonePathCatalog.VazColapsoApocalipse, StringComparison.OrdinalIgnoreCase);
+                    if (isUlt) continue;
+
+                    ui.TemporalFxMode = 13;
+                    ui.TemporalFxTimer = 0f;
+                    ui.TemporalFxDuration = 0.54f;
+                    if (ui.TemporalFrame != null && _voidEclipseGravityPulseTex != null)
+                        ui.TemporalFrame.texture = _voidEclipseGravityPulseTex;
+                }
+            }
+        }
+
+        private void UpdateVoidSpecterState(int activeCount, float maxRemainingSeconds)
+        {
+            if (activeCount <= 0 || maxRemainingSeconds <= 0f)
+            {
+                _voidSpecterActiveCount = 0;
+                _voidSpecterRemaining = 0f;
+                return;
+            }
+
+            EnsureVoidEclipseOverlay();
+            _voidSpecterActiveCount = activeCount;
+            _voidSpecterRemaining = maxRemainingSeconds;
+            if (_voidSpecterBadge != null)
+            {
+                var tex = activeCount >= 2 ? _voidSpecterEmblemTex : _voidSpecterBadgeTex;
+                if (tex != null) _voidSpecterBadge.texture = tex;
+            }
+        }
+
+        private void UpdateVoidEclipseHudOverlay(float dt)
+        {
+            if (_voidEclipseOverlayRoot == null) return;
+
+            // 1. Arcos periféricos + Véu roxo-abissal + Barra de 5 Meteoros
+            if (_voidEclipseActive)
+            {
+                _voidEclipseElapsed += dt;
+                float totalOut = _voidEclipseDuration + 0.35f;
+                if (_voidEclipseElapsed >= totalOut)
+                {
+                    _voidEclipseActive = false;
+                    if (_voidEclipseStopVeil != null) _voidEclipseStopVeil.color = new Color(0.10f, 0.03f, 0.18f, 0f);
+                    if (_voidEclipseLeftBracket != null) _voidEclipseLeftBracket.color = new Color(1f, 1f, 1f, 0f);
+                    if (_voidEclipseRightBracket != null) _voidEclipseRightBracket.color = new Color(1f, 1f, 1f, 0f);
+                    if (_voidEclipseMeteorBar != null) _voidEclipseMeteorBar.color = new Color(1f, 1f, 1f, 0f);
+                    for (int i = 0; i < 5; i++)
+                        if (_voidEclipseMeteorPips[i] != null) _voidEclipseMeteorPips[i].color = new Color(1f, 1f, 1f, 0f);
+                }
+                else
+                {
+                    float inK = Mathf.Clamp01(_voidEclipseElapsed / 0.28f);
+                    float easeIn = 1f - (1f - inK) * (1f - inK);
+                    float outK = _voidEclipseElapsed > _voidEclipseDuration
+                        ? Mathf.Clamp01((_voidEclipseElapsed - _voidEclipseDuration) / 0.35f)
+                        : 0f;
+                    float vis = easeIn * (1f - outK);
+
+                    if (_voidEclipseStopVeil != null)
+                        _voidEclipseStopVeil.color = new Color(0.10f, 0.03f, 0.18f, vis * 0.15f);
+
+                    float slideOffset = Mathf.Lerp(78f, 0f, easeIn) + outK * 78f;
+                    if (_voidEclipseLeftBracket != null)
+                    {
+                        _voidEclipseLeftBracket.rectTransform.anchoredPosition = new Vector2(-slideOffset, 0f);
+                        _voidEclipseLeftBracket.color = new Color(1f, 1f, 1f, vis * 0.92f);
+                    }
+                    if (_voidEclipseRightBracket != null)
+                    {
+                        _voidEclipseRightBracket.rectTransform.anchoredPosition = new Vector2(slideOffset, 0f);
+                        _voidEclipseRightBracket.color = new Color(1f, 1f, 1f, vis * 0.92f);
+                    }
+                    if (_voidEclipseMeteorBar != null)
+                    {
+                        _voidEclipseMeteorBar.color = new Color(1f, 1f, 1f, vis * 0.96f);
+                        float mSc = Mathf.Lerp(0.90f, 1.0f, easeIn);
+                        _voidEclipseMeteorBar.rectTransform.localScale = new Vector3(mSc, mSc, 1f);
+                    }
+
+                    // Atualiza os 5 orbes de meteoro (0..4) com micro-pulso elástico
+                    for (int i = 0; i < 5; i++)
+                    {
+                        var pip = _voidEclipseMeteorPips[i];
+                        if (pip == null) continue;
+                        if (_voidEclipseMeteorPipLit[i])
+                        {
+                            _voidEclipseMeteorPipTimers[i] += dt;
+                            float pu = Mathf.Clamp01(_voidEclipseMeteorPipTimers[i] / 0.24f);
+                            float sc = pu < 0.45f
+                                ? Mathf.Lerp(0.65f, 1.28f, pu / 0.45f)
+                                : Mathf.Lerp(1.28f, 1.04f, (pu - 0.45f) / 0.55f);
+                            pip.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                            pip.color = new Color(1.0f, 0.88f, 1.0f, vis);
+                        }
+                        else
+                        {
+                            pip.rectTransform.localScale = new Vector3(0.62f, 0.62f, 1f);
+                            pip.color = new Color(0.58f, 0.36f, 0.82f, vis * 0.16f);
+                        }
+                    }
+                }
+            }
+
+            // 2. Banner Cut-In do Eclipse no topo-centro
+            if (_voidEclipseCutinTimer >= 0f && _voidEclipseCutinBanner != null)
+            {
+                _voidEclipseCutinTimer += dt;
+                const float cutTotal = 0.72f;
+                if (_voidEclipseCutinTimer >= cutTotal)
+                {
+                    _voidEclipseCutinTimer = -1f;
+                    _voidEclipseCutinBanner.color = new Color(1f, 1f, 1f, 0f);
+                    if (_voidEclipseCutinTitle != null) _voidEclipseCutinTitle.color = new Color(0.96f, 0.84f, 1.0f, 0f);
+                }
+                else
+                {
+                    float a;
+                    float sc;
+                    if (_voidEclipseCutinTimer < 0.11f)
+                    {
+                        float k = _voidEclipseCutinTimer / 0.11f;
+                        a = k;
+                        sc = Mathf.Lerp(1.16f, 1.0f, k * k);
+                    }
+                    else if (_voidEclipseCutinTimer < 0.56f)
+                    {
+                        a = 1f;
+                        sc = 1.0f;
+                    }
+                    else
+                    {
+                        float k = (_voidEclipseCutinTimer - 0.56f) / 0.16f;
+                        a = 1f - k;
+                        sc = Mathf.Lerp(1.0f, 0.94f, k);
+                    }
+                    _voidEclipseCutinBanner.rectTransform.localScale = new Vector3(sc, sc, 1f);
+                    _voidEclipseCutinBanner.color = new Color(1f, 1f, 1f, a * 0.96f);
+                    if (_voidEclipseCutinTitle != null)
+                        _voidEclipseCutinTitle.color = new Color(0.96f, 0.86f, 1.0f, a);
+                }
+            }
+
+            // 3. Medalhão ao vivo de Espectro Ativo (-210, 198)
+            if (_voidSpecterBadge != null)
+            {
+                if (_voidSpecterActiveCount > 0)
+                {
+                    _voidSpecterAge += dt;
+                    _voidSpecterRemaining = Mathf.Max(0f, _voidSpecterRemaining - dt);
+                    if (_voidSpecterRemaining <= 0f)
+                        _voidSpecterActiveCount = 0;
+                }
+
+                float targetAlpha = _voidSpecterActiveCount > 0 ? 1f : 0f;
+                float speed = targetAlpha > _voidSpecterFadeAlpha ? 6.0f : 3.2f;
+                _voidSpecterFadeAlpha = Mathf.MoveTowards(_voidSpecterFadeAlpha, targetAlpha, dt * speed);
+
+                if (_voidSpecterFadeAlpha <= 0.004f)
+                {
+                    _voidSpecterBadge.color = new Color(1f, 1f, 1f, 0f);
+                    if (_voidSpecterText != null) _voidSpecterText.color = new Color(0.84f, 0.96f, 0.90f, 0f);
+                }
+                else
+                {
+                    bool blink = _voidSpecterActiveCount > 0 && _voidSpecterRemaining < 1.2f;
+                    float blinkMul = blink ? (0.68f + 0.32f * Mathf.Abs(Mathf.Sin(_voidSpecterRemaining * 16f))) : 1f;
+                    float a = _voidSpecterFadeAlpha * blinkMul;
+                    float bob = Mathf.Sin(_voidSpecterAge * 4.2f) * 3.0f;
+                    _voidSpecterBadge.rectTransform.anchoredPosition = new Vector2(-210f, 198f + bob);
+                    _voidSpecterBadge.color = new Color(1f, 1f, 1f, a * 0.96f);
+
+                    if (_voidSpecterText != null)
+                    {
+                        if (_voidSpecterActiveCount >= 2)
+                        {
+                            _voidSpecterText.text = LocalizationCatalog.IsEnglishActive
+                                ? $"SPECTERS x{_voidSpecterActiveCount}  {_voidSpecterRemaining:0.0}s"
+                                : $"ESPECTROS x{_voidSpecterActiveCount}  {_voidSpecterRemaining:0.0}s";
+                            _voidSpecterText.color = new Color(0.95f, 0.80f, 1.0f, a);
+                        }
+                        else if (_voidSpecterActiveCount == 1)
+                        {
+                            _voidSpecterText.text = LocalizationCatalog.IsEnglishActive
+                                ? $"SPECTER {_voidSpecterRemaining:0.0}s"
+                                : $"ESPECTRO {_voidSpecterRemaining:0.0}s";
+                            _voidSpecterText.color = new Color(0.76f, 1.0f, 0.88f, a);
+                        }
+                        else
+                        {
+                            _voidSpecterText.color = new Color(0.84f, 0.96f, 0.90f, a * 0.6f);
+                        }
                     }
                 }
             }

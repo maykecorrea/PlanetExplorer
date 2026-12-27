@@ -961,7 +961,7 @@ namespace PlanetDiscover.Core.Combat
                 });
 
             // ---- O CAMINHO DO VAZIO (7 perfis únicos em 7 estágios) ----
-            AddClone7(ClonePathCatalog.VazToqueEntropia, "Toque da Entropia", "Entropy Touch", "Caminho do Vazio", SkillUiUxStyle.BioAlchemyCentrifuge,
+            AddClone7(ClonePathCatalog.VazToqueEntropia, "Toque da Entropia", "Entropy Touch", "Caminho do Vazio", SkillUiUxStyle.KineticComboSlashCard,
                 "#A248FF", "#36E088", "#FF4088", 1.95f,
                 SkillWeatherMode.BioSporeAcidMist, SkillGroundMode.BioAcidMandala, "stage_bio_alchemy_helix", "stage_abyssal_prism_rift",
                 TemporalDistortionMode.DimensionalPhaseRift, 1.10f, 0.88f, 0.048f, 0.015f, 0.16f, 0.12f, 0.92f, 0.18f,
@@ -1021,7 +1021,7 @@ namespace PlanetDiscover.Core.Combat
                     ("Ressonância Maldita", "Cursed Resonance", SkillStageRole.HarmonicEcho, "stage_ground_void_abyss_rift", 0f, 0.03f, 0.88f, 1.04f)
                 });
 
-            AddClone7(ClonePathCatalog.VazChuvaMeteoros, "Chuva de Meteoros Sombrios", "Dark Meteor Rain", "Caminho do Vazio", SkillUiUxStyle.VoidSingularityHorizon,
+            AddClone7(ClonePathCatalog.VazChuvaMeteoros, "Chuva de Meteoros Sombrios", "Dark Meteor Rain", "Caminho do Vazio", SkillUiUxStyle.OrbitalBallisticHud,
                 "#FF4A72", "#FF9A2E", "#4A127A", 2.45f,
                 SkillWeatherMode.GravityPressureSquall, SkillGroundMode.VoidAbyssChasm, "stage_ground_magma_fissure", "stage_legendary_cosmic_singularity",
                 TemporalDistortionMode.SingularityCollapse, 2.25f, 0.78f, 0.080f, 0.024f, 0.22f, 0.18f, 0.84f, 0.30f,
@@ -1051,7 +1051,7 @@ namespace PlanetDiscover.Core.Combat
                     ("Eco de Radiação", "Radiation Echo", SkillStageRole.HarmonicEcho, "stage_gravity_lensing_vortex", 0f, 0.05f, 0.90f, 1.12f)
                 });
 
-            AddClone7(ClonePathCatalog.VazColapsoApocalipse, "Eclipse do Buraco Negro Supremo", "Supreme Black Hole Eclipse", "Caminho do Vazio", SkillUiUxStyle.VoidSingularityHorizon,
+            AddClone7(ClonePathCatalog.VazColapsoApocalipse, "Eclipse do Buraco Negro Supremo", "Supreme Black Hole Eclipse", "Caminho do Vazio", SkillUiUxStyle.PrimordialGenesisCrown,
                 "#FF1E56", "#8B2BFF", "#FFD86B", 2.75f,
                 SkillWeatherMode.AbyssalSkyEclipse, SkillGroundMode.GravitySingularityWell, "stage_legendary_celestial_eclipse", "stage_legendary_cosmic_singularity",
                 TemporalDistortionMode.SingularityCollapse, 3.20f, 0.35f, 0.118f, 0.036f, 0.48f, 0.40f, 0.74f, 0.42f,

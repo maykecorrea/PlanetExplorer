@@ -56,6 +56,7 @@ namespace PlanetDiscover.Presentation
         private float _solarCrownRemaining;
         private float _solarCrownTickTimer;
         private float _solarCrownPowerMult = 1.38f;
+        private int _lastReportedVoidSpecterCount;
 
         // =========================================================================
         // 1. SUPORTES EXCLUSIVOS (Sol: Alvorada/Coroa | Vazio: Espectro | Eterno: Aceleração/Reversão)
@@ -82,6 +83,20 @@ namespace PlanetDiscover.Presentation
             PlanetDiscover.Presentation.Vfx.VanguardSkillsChoreographyController.TriggerAegisFortress(
                 center, radiusMeters, _scene != null ? _scene.CurrentHeroGroundY : center.y,
                 _scene != null ? _scene.HeroTransform : null, allies, taunted);
+        }
+
+        private List<PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.VoidAffectedEnemy> CollectVoidAffectedEnemies(Vector3 center, float radiusMeters)
+        {
+            var list = new List<PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.VoidAffectedEnemy>(12);
+            for (int ei = -1; ei < _enemies.Count; ei++)
+            {
+                var foe = ei < 0 ? _boss : _enemies[ei];
+                if (!IsAlive(foe) || IsCharmedEnemy(foe)) continue;
+                Vector3 ep = EnemyPos(foe);
+                if (FlatDist(center, ep) <= radiusMeters)
+                    list.Add(new PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.VoidAffectedEnemy(foe.T, ep));
+            }
+            return list;
         }
 
         private bool TryApplyClonePathSupportSkill(ClassSkillBarSlotData s)
@@ -142,7 +157,9 @@ namespace PlanetDiscover.Presentation
                     Vector3 spawnPos = HeroPos + (_scene.HeroTransform != null ? _scene.HeroTransform.forward * 1.8f : Vector3.forward * 1.8f);
                     spawnPos.y = _scene.CurrentHeroGroundY;
                     SpawnVoidSpecterEntity(spawnPos, 12f, Mathf.Max(1.0f, s.PowerMultiplier));
-                    _scene.Toast("✦ Espectro do Vazio invocado por 12s!");
+                    PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.Trigger(
+                        ClonePathCatalog.VazInvocarEspectro, HeroPos, spawnPos, _scene.CurrentHeroGroundY, _scene.HeroTransform);
+                    _scene.Toast("Espectro do Vazio invocado por 12s!");
                     return true;
                 }
 
@@ -318,12 +335,24 @@ namespace PlanetDiscover.Presentation
                     break;
                 }
 
+                case ClonePathCatalog.VazToqueEntropia:
+                {
+                    float groundY = _scene != null ? _scene.CurrentHeroGroundY : casterPos.y;
+                    PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.Trigger(
+                        ClonePathCatalog.VazToqueEntropia, casterPos, targetOrCenter, groundY, _scene?.HeroTransform);
+                    break;
+                }
+
                 case ClonePathCatalog.VazNevoaVenenosa:
                 {
                     // Zona tóxica persistente de 4.5s no ponto mirado!
                     Vector3 center = targetOrCenter;
                     float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 4.0f;
                     float pwr = Mathf.Max(0.4f, s.PowerMultiplier * 0.34f);
+                    float groundY = _scene != null ? _scene.CurrentHeroGroundY : center.y;
+                    var affected = CollectVoidAffectedEnemies(center, rad + 1.2f);
+                    PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.TriggerPlagueMist(
+                        casterPos, center, rad, groundY, affected);
                     _pendingHits.Add(new PendingHit
                     {
                         Timer = delay,
@@ -343,11 +372,24 @@ namespace PlanetDiscover.Presentation
                     break;
                 }
 
+                case ClonePathCatalog.VazMaldicaoAbissal:
+                {
+                    float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 4.4f;
+                    float groundY = _scene != null ? _scene.CurrentHeroGroundY : targetOrCenter.y;
+                    var cursedEnemies = CollectVoidAffectedEnemies(targetOrCenter, rad + 1.2f);
+                    PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.TriggerAbyssalCurse(
+                        casterPos, targetOrCenter, rad, groundY, _scene?.HeroTransform, cursedEnemies);
+                    break;
+                }
+
                 case ClonePathCatalog.VazChuvaMeteoros:
                 {
                     // 4 meteoros 3D caindo escalonados do céu sobre a área!
                     Vector3 center = targetOrCenter;
                     float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 4.8f;
+                    float groundY = _scene != null ? _scene.CurrentHeroGroundY : center.y;
+                    PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.TriggerDarkMeteorRain(
+                        casterPos, center, rad, groundY);
                     for (int m = 0; m < 4; m++)
                     {
                         int idx = m;
@@ -373,6 +415,9 @@ namespace PlanetDiscover.Presentation
                     Vector3 center = targetOrCenter;
                     float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 5.6f;
                     float pwr = Mathf.Max(0.55f, s.PowerMultiplier * 0.36f);
+                    float groundY = _scene != null ? _scene.CurrentHeroGroundY : center.y;
+                    PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.Trigger(
+                        ClonePathCatalog.VazBuracoNegro, casterPos, targetOrCenter, groundY, _scene?.HeroTransform);
                     _pendingHits.Add(new PendingHit
                     {
                         Timer = delay,
@@ -391,7 +436,11 @@ namespace PlanetDiscover.Presentation
                     Vector3 center = targetOrCenter;
                     float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 7.5f;
                     float pwr = Mathf.Max(0.8f, s.PowerMultiplier * 0.35f);
-                    _scene.Toast("✦ ECLIPSE DO BURACO NEGRO SUPREMO!");
+                    float groundY = _scene != null ? _scene.CurrentHeroGroundY : center.y;
+                    var affectedEnemies = CollectVoidAffectedEnemies(center, rad + 1.2f);
+                    PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.TriggerSupremeEclipse(
+                        casterPos, center, rad, groundY, _scene?.HeroTransform, affectedEnemies);
+                    _scene.Toast("ECLIPSE DO BURACO NEGRO SUPREMO!");
                     for (int m = 0; m < 5; m++)
                     {
                         int idx = m;
@@ -405,6 +454,7 @@ namespace PlanetDiscover.Presentation
                             {
                                 if (_heroDeathTimer > 0f) return;
                                 ClonePathWorldEffectsController.SpawnDarkMeteorDropVisual(dropPt, 1.35f);
+                                PlanetDiscover.Presentation.UI.CompactSceneVitalsAndClassBarHud.NotifyVoidEclipseMeteor(idx);
                             }
                         });
                     }
@@ -660,17 +710,27 @@ namespace PlanetDiscover.Presentation
             }
 
             // B) Espectros do Vazio Invocados (vaz_invocar_espectro / vaz_colapso_apocalipse)
+            float maxVoidSpecterRemaining = 0f;
             for (int i = _voidSpecters.Count - 1; i >= 0; i--)
             {
                 var sp = _voidSpecters[i];
                 sp.Remaining -= dt;
                 if (sp.Remaining <= 0f)
                 {
+                    PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.PlaySpecterDismiss(sp.Pos);
                     sp.Visual?.Destroy();
                     _voidSpecters.RemoveAt(i);
                     continue;
                 }
+                if (sp.Remaining > maxVoidSpecterRemaining)
+                    maxVoidSpecterRemaining = sp.Remaining;
                 TickVoidSpecter(sp, dt);
+            }
+            if (_voidSpecters.Count > 0 || _lastReportedVoidSpecterCount > 0)
+            {
+                _lastReportedVoidSpecterCount = _voidSpecters.Count;
+                PlanetDiscover.Presentation.UI.CompactSceneVitalsAndClassBarHud.NotifyVoidSpecterActive(
+                    _voidSpecters.Count, maxVoidSpecterRemaining);
             }
 
             // C) Buracos Negros Gravitacionais (vaz_buraco_negro / vaz_colapso_apocalipse)
@@ -713,6 +773,8 @@ namespace PlanetDiscover.Presentation
             for (int i = _voidSpecters.Count - 1; i >= 0; i--)
                 _voidSpecters[i].Visual?.Destroy();
             _voidSpecters.Clear();
+            _lastReportedVoidSpecterCount = 0;
+            PlanetDiscover.Presentation.UI.CompactSceneVitalsAndClassBarHud.NotifyVoidSpecterActive(0, 0f);
             _blackHoles.Clear();
             _toxicMistZones.Clear();
         }
@@ -810,6 +872,7 @@ namespace PlanetDiscover.Presentation
                     {
                         sp.AttackCd = 1.45f;
                         sp.Visual?.TriggerAttackSlash();
+                        PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.PlaySpecterStrike(tp);
                         int dmg = ComputeSkillTotalDamage(target, sp.PowerMult * 0.56f, ElementType.Dark, out bool crit, out RelativeArc arc);
                         ApplyHeroDamagePart(target, dmg, crit, arc, ElementType.Dark, true, ClonePathCatalog.VazInvocarEspectro, 0);
                         SkillWorldVfx.Impact(tp + Vector3.up * 0.9f, tp.y, new Color(0.72f, 0.24f, 1f), new Color(0.36f, 0.96f, 0.52f), 0.95f, 1.3f, 0.8f);
@@ -880,6 +943,7 @@ namespace PlanetDiscover.Presentation
 
         private void TickToxicMistZone(ActiveToxicMistZone tz)
         {
+            PlanetDiscover.Presentation.Vfx.VoidPathSkillsChoreographyController.PlayPlagueMistTickPulse(tz.Center, tz.Radius);
             SkillWorldVfx.GroundShockwave(new Vector3(tz.Center.x, tz.Center.y + 0.08f, tz.Center.z), tz.Radius * 0.85f, new Color(0.32f, 0.96f, 0.46f), new Color(0.62f, 0.22f, 0.94f), 0.40f);
             CollectSkillCandidates();
             SkillDeliveryRules.ResolveAreaHits(tz.Center, tz.Radius, _skillPos, _skillBody, SkillLineClear, _skillHits);
