@@ -508,9 +508,16 @@ namespace PlanetDiscover.Presentation
         {
             HudSafeArea.Changed -= OnInsetChanged;
             HudSafeArea.Changed += OnInsetChanged;
+            if (_mode == KharDunMinimapMode.Expanded && _src?.Nav != null)
+                MenuOpenState.BigMapOpen = true;
         }
 
-        private void OnDisable() => HudSafeArea.Changed -= OnInsetChanged;
+        private void OnDisable()
+        {
+            HudSafeArea.Changed -= OnInsetChanged;
+            if (_mode == KharDunMinimapMode.Expanded)
+                MenuOpenState.BigMapOpen = false;
+        }
 
         private void OnInsetChanged()
         {

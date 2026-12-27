@@ -2486,19 +2486,33 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void RestSquadAtImperialTavern()
         {
-            if (_session?.PlayerSquad != null)
+            if (_session != null)
             {
-                for (int i = 0; i < _session.PlayerSquad.Count; i++)
-                {
-                    var u = _session.PlayerSquad[i];
-                    if (u == null) continue;
-                    u.CurrentHp = u.MaxHp;
-                    u.CurrentMp = u.MaxMp;
-                }
+                RecoverSquadAtTavern(_session.PlayerSquad);
+                RecoverSquadAtTavern(_session.ReserveSquad);
             }
             _unifiedCompactHud?.Refresh(_session);
             CloseServiceModal();
             ShowToast(AureaNexoLocalizationCatalog.GetTavernRestedToast(CityLanguage), 4.2f);
+        }
+
+        private static void RecoverSquadAtTavern(List<CombatUnitState> squad)
+        {
+            if (squad == null || squad.Count == 0) return;
+            ConsumableAndFoodRules.ApplySleepRecovery(squad, "aurea_nexo", out _, out _);
+            for (int i = 0; i < squad.Count; i++)
+            {
+                var u = squad[i];
+                if (u == null || u.IsPermanentlyDead) continue;
+                if (u.DiedFromStarvationOrDehydration)
+                {
+                    u.DiedFromStarvationOrDehydration = false;
+                    if (u.Hunger < SurvivalNeedsSystem.PostRewindSafeMinimum)
+                        u.Hunger = SurvivalNeedsSystem.PostRewindSafeMinimum;
+                    if (u.Thirst < SurvivalNeedsSystem.PostRewindSafeMinimum)
+                        u.Thirst = SurvivalNeedsSystem.PostRewindSafeMinimum;
+                }
+            }
         }
 
         // ==================== 6. CAMARA DOS CONTRATOS (VALIDACAO REAL + COOLDOWN DE RENOVACAO) ====================
@@ -2953,7 +2967,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         {
             if (_heroActor == null || _districtTitleText == null) return;
             GameLanguage lang = CityLanguage;
-            if (IsInsideInterior && _activeInteriorSpec != null)
+            if ((IsInsideInterior || _observatoryTempOverviewActive) && _activeInteriorSpec != null)
             {
                 CurrentDistrict = _savedExteriorDistrict;
                 _districtTitleText.text = GetActiveMinimapZoneTitle();

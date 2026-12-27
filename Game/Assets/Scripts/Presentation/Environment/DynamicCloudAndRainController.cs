@@ -459,15 +459,24 @@ namespace PlanetDiscover.Presentation.Environment
 
                 // Fade suave de escala nas bordas do horizonte (nuvens surgem e desaparecem sem popping)
                 float flatDist = Vector2.Distance(new Vector2(cloudPos.x, cloudPos.z), new Vector2(anchor.x, anchor.z));
-                float horizonScale = 1f - Mathf.SmoothStep(fadeStart, halfExtent * 1.15f, flatDist);
+                float horizonScale = 1f - SmoothStep01(fadeStart, halfExtent * 1.15f, flatDist);
 
                 // Proteção anti-clipping se a câmera estiver muito próxima da altitude da nuvem
                 float camDist = Vector3.Distance(cloudPos, camPos);
-                float camSafeScale = Mathf.SmoothStep(8f, 20f, camDist);
+                float camSafeScale = SmoothStep01(8f, 20f, camDist);
 
                 float finalScale = Mathf.Max(0.001f, scaleBoost * horizonScale * camSafeScale);
                 inst.T.localScale = inst.BaseScale * finalScale;
             }
+        }
+
+        private static float SmoothStep01(float edge0, float edge1, float x)
+        {
+            float denom = edge1 - edge0;
+            if (Mathf.Abs(denom) <= 1e-6f)
+                return x >= edge1 ? 1f : 0f;
+            float t = Mathf.Clamp01((x - edge0) / denom);
+            return t * t * (3f - 2f * t);
         }
 
         // =====================================================================

@@ -218,27 +218,29 @@ namespace PlanetDiscover.Presentation
             int rawDmg = Mathf.Max(6, Mathf.RoundToInt(e.Atk * skill.DamageMultiplier));
 
             // Aplica dano ao Herói se ele não desviou da área telegrafada
-            if (_heroDeathTimer <= 0f && Hero != null && !Hero.IsDowned && Hero.CurrentHp > 0)
+            var heroAtImpact = Hero;
+            var partner = PartnerUnit;
+            Vector3 fromPos = e.T != null ? e.T.position : impactPos;
+            if (_heroDeathTimer <= 0f && heroAtImpact != null && !heroAtImpact.IsDowned && heroAtImpact.CurrentHp > 0)
             {
                 float dHero = FlatDist(HeroPos, impactPos);
                 if (dHero <= aoe)
                 {
-                    int finalDmg = Mathf.Max(4, rawDmg - Mathf.RoundToInt(Hero.EffectiveDef * 0.45f));
-                    Hero.CurrentHp = Mathf.Max(0, Hero.CurrentHp - finalDmg);
-                    if (Hero.CurrentHp <= 0) Hero.IsDowned = true;
+                    int finalDmg = Mathf.Max(4, rawDmg - Mathf.RoundToInt(heroAtImpact.EffectiveDef * 0.45f));
+                    _incomingMonsterHit = null;
+                    ApplyDamageToParty(heroAtImpact, isPartner: false, finalDmg, fromPos, hitStop: false, element: PlanetDiscover.Core.Combat.ElementType.Physical);
                 }
             }
 
-            // Aplica dano ao Parceiro se estiver na área da skill
-            var partner = PartnerUnit;
-            if (partner != null && !partner.IsDowned && partner.CurrentHp > 0 && _scene != null && _scene.PartnerTransform != null)
+            // Aplica dano ao Parceiro se estiver na área da skill (evita duplo hit caso o líder tenha morrido e trocado de corpo no mesmo impacto)
+            if (partner != null && !ReferenceEquals(partner, Hero) && !partner.IsDowned && partner.CurrentHp > 0 && _scene != null && _scene.PartnerTransform != null)
             {
                 float dPart = FlatDist(_scene.PartnerTransform.position, impactPos);
                 if (dPart <= aoe)
                 {
                     int finalDmg = Mathf.Max(4, rawDmg - Mathf.RoundToInt(partner.EffectiveDef * 0.45f));
-                    partner.CurrentHp = Mathf.Max(0, partner.CurrentHp - finalDmg);
-                    if (partner.CurrentHp <= 0) partner.IsDowned = true;
+                    _incomingMonsterHit = null;
+                    ApplyDamageToParty(partner, isPartner: true, finalDmg, fromPos, hitStop: false, element: PlanetDiscover.Core.Combat.ElementType.Physical);
                 }
             }
         }

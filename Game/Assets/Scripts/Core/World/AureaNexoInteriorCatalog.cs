@@ -199,8 +199,8 @@ namespace PlanetDiscover.Core.World
         {
             var list = BuildSpecs();
             Specs = list.AsReadOnly();
-            ById = new Dictionary<string, AureaNexoInteriorSpec>(list.Count, StringComparer.Ordinal);
-            ByEntryDoorSlotId = new Dictionary<string, AureaNexoInteriorSpec>(list.Count, StringComparer.Ordinal);
+            ById = new Dictionary<string, AureaNexoInteriorSpec>(list.Count, StringComparer.OrdinalIgnoreCase);
+            ByEntryDoorSlotId = new Dictionary<string, AureaNexoInteriorSpec>(list.Count, StringComparer.OrdinalIgnoreCase);
 
             for (int i = 0; i < list.Count; i++)
             {

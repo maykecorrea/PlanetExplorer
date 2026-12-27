@@ -175,15 +175,46 @@ namespace PlanetDiscover.Presentation.SquadBattle
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
 
-            _scene = SceneManager.CreateScene(RuntimeSceneName + "_" + Time.frameCount);
-            SceneManager.SetActiveScene(_scene);
-            var root = new GameObject("SquadBattleRoot");
-            SceneManager.MoveGameObjectToScene(root, _scene);
-            var ctrl = root.AddComponent<SquadBattleController>();
-            if (isPlanetaryConquest)
-                ctrl.InitPlanetaryConquestForPlanet(planetNode, planetId, planetName, planetTier, realPartyIds, heroName, difficulty, initialBonusSupply, _isSiegeDefense);
-            else
-                ctrl.Init(realPartyIds, heroName, difficulty);
+            try
+            {
+                _scene = SceneManager.CreateScene(RuntimeSceneName + "_" + Time.frameCount);
+                SceneManager.SetActiveScene(_scene);
+                var root = new GameObject("SquadBattleRoot");
+                SceneManager.MoveGameObjectToScene(root, _scene);
+                var guard = root.AddComponent<SquadBattleLifecycleGuard>();
+                guard.Arm(_scene);
+                var ctrl = root.AddComponent<SquadBattleController>();
+                if (isPlanetaryConquest)
+                    ctrl.InitPlanetaryConquestForPlanet(planetNode, planetId, planetName, planetTier, realPartyIds, heroName, difficulty, initialBonusSupply, _isSiegeDefense);
+                else
+                    ctrl.Init(realPartyIds, heroName, difficulty);
+            }
+            catch (System.Exception ex)
+            {
+                Debug.LogError("[SquadBattle] Erro ao criar/inicializar cena RTS — restaurando estado anterior: " + ex);
+                Exit(false, 0, 0, 0);
+            }
+        }
+
+        private sealed class SquadBattleLifecycleGuard : MonoBehaviour
+        {
+            private Scene _ownedScene;
+            private bool _armed;
+            private bool _quitting;
+
+            public void Arm(Scene ownedScene)
+            {
+                _ownedScene = ownedScene;
+                _armed = true;
+            }
+
+            private void OnApplicationQuit() => _quitting = true;
+
+            private void OnDestroy()
+            {
+                if (_quitting || !_armed || !_active || _scene != _ownedScene) return;
+                Exit(false, 0, 0, 0);
+            }
         }
 
         /// <summary>Volta para a campanha. Na Conquista Planetária, vitória entra automaticamente no Modo Base!</summary>

@@ -678,20 +678,43 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
         }
 
-        private static void EnsureWaterMaterialSmoothness(Renderer r)
+        private readonly Dictionary<Material, Material> _waterMaterialClones = new Dictionary<Material, Material>();
+        private readonly List<Material> _createdWaterMaterials = new List<Material>();
+
+        private void EnsureWaterMaterialSmoothness(Renderer r)
         {
             if (r == null) return;
             var shared = r.sharedMaterials;
             if (shared == null || shared.Length == 0) return;
+            bool changed = false;
+            Material[] next = null;
             for (int i = 0; i < shared.Length; i++)
             {
                 var m = shared[i];
                 if (m == null) continue;
-                if (m.HasProperty("_Smoothness") && m.GetFloat("_Smoothness") < 0.90f)
-                    m.SetFloat("_Smoothness", 0.92f);
-                if (m.HasProperty("_Glossiness") && m.GetFloat("_Glossiness") < 0.90f)
-                    m.SetFloat("_Glossiness", 0.92f);
+                bool needsSmooth = m.HasProperty("_Smoothness") && m.GetFloat("_Smoothness") < 0.90f;
+                bool needsGloss = m.HasProperty("_Glossiness") && m.GetFloat("_Glossiness") < 0.90f;
+                if (!needsSmooth && !needsGloss) continue;
+
+                if (!_waterMaterialClones.TryGetValue(m, out var clone) || clone == null)
+                {
+                    clone = new Material(m) { name = m.name + "_WaterRuntime" };
+                    if (needsSmooth) clone.SetFloat("_Smoothness", 0.92f);
+                    if (needsGloss) clone.SetFloat("_Glossiness", 0.92f);
+                    _waterMaterialClones[m] = clone;
+                    _createdWaterMaterials.Add(clone);
+                }
+
+                if (next == null)
+                {
+                    next = new Material[shared.Length];
+                    Array.Copy(shared, next, shared.Length);
+                }
+                next[i] = clone;
+                changed = true;
             }
+            if (changed && next != null)
+                r.sharedMaterials = next;
         }
 
         private static bool HasAncestorPrefix(Transform node, Transform stopAt, string prefix)
@@ -1219,7 +1242,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         internal Transform GetMinimapAnchorTransform()
         {
-            if (IsInsideInterior && _hasSavedExteriorReturnPose)
+            if ((IsInsideInterior || _observatoryTempOverviewActive) && _hasSavedExteriorReturnPose)
             {
                 UpdateMinimapExteriorAnchor();
                 return _minimapExteriorAnchor;
@@ -1230,7 +1253,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         internal string GetActiveMinimapZoneTitle()
         {
             GameLanguage lang = CityLanguage;
-            if (IsInsideInterior && _activeInteriorSpec != null)
+            if ((IsInsideInterior || _observatoryTempOverviewActive) && _activeInteriorSpec != null)
             {
                 string banner = LocalizationCatalog.IsPortuguese(lang)
                     ? _activeInteriorSpec.DistrictBannerPt
@@ -1242,7 +1265,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private string GetActiveBannerSubtitle(GameLanguage lang)
         {
-            if (IsInsideInterior && _activeInteriorSpec != null)
+            if ((IsInsideInterior || _observatoryTempOverviewActive) && _activeInteriorSpec != null)
             {
                 string roomTitle = LocalizationCatalog.IsPortuguese(lang)
                     ? _activeInteriorSpec.DisplayNamePt
@@ -1267,6 +1290,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 _interiorFadeVeil.RemoveFromHierarchy();
                 _interiorFadeVeil = null;
             }
+            for (int i = 0; i < _createdWaterMaterials.Count; i++)
+            {
+                if (_createdWaterMaterials[i] != null)
+                    SafeDestroy(_createdWaterMaterials[i]);
+            }
+            _createdWaterMaterials.Clear();
+            _waterMaterialClones.Clear();
             _interiorStationBindings.Clear();
             _builtInteriors.Clear();
         }

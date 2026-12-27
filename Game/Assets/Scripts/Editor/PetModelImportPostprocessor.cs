@@ -30,7 +30,7 @@ namespace PlanetDiscover.Editor
             {
                 importer.animationType = ModelImporterAnimationType.None;
                 importer.importAnimation = false;
-                importer.generateAnimations = ModelImporterGenerateAnimations.DontGenerate;
+                importer.generateAnimations = ModelImporterGenerateAnimations.None;
             }
             else
             {

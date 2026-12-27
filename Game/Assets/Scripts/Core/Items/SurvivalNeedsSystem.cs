@@ -223,16 +223,16 @@ namespace PlanetDiscover.Core.Items
             if (Math.Abs(hero.Hunger - prevHunger) > 0.0001f || Math.Abs(hero.Thirst - prevThirst) > 0.0001f)
                 report.AnyChanged = true;
 
-            // Avisos de limiar (25% e 10%) apenas para o personagem principal
-            if (prevHunger > LowWarningThreshold && hero.Hunger <= LowWarningThreshold)
-                report.WarningMessages.Add($"{hero.DisplayNameWithStars} está com Fome ({hero.Hunger:0}%)! Alimente-se logo.");
-            else if (prevHunger > CriticalWarningThreshold && hero.Hunger <= CriticalWarningThreshold)
+            // Avisos de limiar (10% e 25%) apenas para o personagem principal — checa crítico antes de baixo para não perder aviso ao pular de >25% para <=10%
+            if (prevHunger > CriticalWarningThreshold && hero.Hunger <= CriticalWarningThreshold)
                 report.WarningMessages.Add($"FOME CRÍTICA em {hero.DisplayNameWithStars} ({hero.Hunger:0}%)!");
+            else if (prevHunger > LowWarningThreshold && hero.Hunger <= LowWarningThreshold)
+                report.WarningMessages.Add($"{hero.DisplayNameWithStars} está com Fome ({hero.Hunger:0}%)! Alimente-se logo.");
 
-            if (prevThirst > LowWarningThreshold && hero.Thirst <= LowWarningThreshold)
-                report.WarningMessages.Add($"{hero.DisplayNameWithStars} está com Sede ({hero.Thirst:0}%)! Beba água logo.");
-            else if (prevThirst > CriticalWarningThreshold && hero.Thirst <= CriticalWarningThreshold)
+            if (prevThirst > CriticalWarningThreshold && hero.Thirst <= CriticalWarningThreshold)
                 report.WarningMessages.Add($"SEDE CRÍTICA em {hero.DisplayNameWithStars} ({hero.Thirst:0}%)!");
+            else if (prevThirst > LowWarningThreshold && hero.Thirst <= LowWarningThreshold)
+                report.WarningMessages.Add($"{hero.DisplayNameWithStars} está com Sede ({hero.Thirst:0}%)! Beba água logo.");
 
             // Regra oficial: ficou sem comer E sem beber (Fome == 0 e Sede == 0) -> MORRE e GAME OVER!
             if (hero.Hunger <= 0.01f && hero.Thirst <= 0.01f)
@@ -244,6 +244,8 @@ namespace PlanetDiscover.Core.Items
                 hero.HydrationSourceName = "";
                 hero.CurrentHp = 0;
                 hero.IsDowned = true;
+                if (!hero.IsPermanentlyDead)
+                    hero.DownedRoundsRemaining = 3;
                 hero.DiedFromStarvationOrDehydration = true;
                 report.AnyChanged = true;
 

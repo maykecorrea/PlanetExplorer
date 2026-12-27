@@ -491,14 +491,15 @@ namespace PlanetDiscover.Presentation.Party
             if (r.ModeSocketGo != null && r.ModeSocketGo.activeSelf != showMode) r.ModeSocketGo.SetActive(showMode);
             r.Mode.color = PartyUiKit.ModeColor(mode);
 
-            float hp = m.MaxHp > 0 ? Mathf.Clamp01(m.Hp / (float)m.MaxHp) : 0f;
+            bool downed = m.IsDowned || (m.IsLeader && m.DiedFromSurvival);
+            float hp = (!downed && m.MaxHp > 0) ? Mathf.Clamp01(m.Hp / (float)m.MaxHp) : 0f;
             SetFill(r.HpFill, hp);
             r.HpFillImg.color = hp <= 0.25f ? HpLowColor : HpColor;
             r.HpText.text = (m.IsLeader && m.DiedFromSurvival) ? "MORTO (FOME/SEDE)" : (m.IsDowned ? "CAÍDO" : Mathf.Max(0, m.Hp).ToString());
 
             bool hasMp = m.MaxMp > 0;
             r.MpTrack.gameObject.SetActive(hasMp);
-            if (hasMp) SetFill(r.MpFill, Mathf.Clamp01(m.Mp / (float)m.MaxMp));
+            if (hasMp) SetFill(r.MpFill, downed ? 0f : Mathf.Clamp01(m.Mp / (float)m.MaxMp));
         }
 
         private static void SetFill(RectTransform fill, float f)

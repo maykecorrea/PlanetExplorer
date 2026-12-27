@@ -1005,10 +1005,23 @@ namespace PlanetDiscover.Presentation.UI
             FFXICombatant allyToShow = null;
             if (!string.IsNullOrEmpty(FocusedAllyUnitId))
                 allyToShow = arena.Get(FocusedAllyUnitId);
-            if (allyToShow == null || !allyToShow.IsPlayerTeam)
+            if (allyToShow == null || !allyToShow.IsPlayerTeam || !allyToShow.IsAlive)
             {
-                string topHateId = target.Enmity != null ? target.Enmity.GetTopHateUnitId() : null;
-                allyToShow = !string.IsNullOrEmpty(topHateId) ? arena.Get(topHateId) : leader;
+                string topHateId = target.Enmity != null
+                    ? target.Enmity.GetTopHateUnitId(id =>
+                    {
+                        var u = arena.Get(id);
+                        return u != null && u.IsPlayerTeam && u.IsAlive;
+                    })
+                    : null;
+                allyToShow = !string.IsNullOrEmpty(topHateId) ? arena.Get(topHateId) : null;
+                if (allyToShow == null || !allyToShow.IsPlayerTeam || !allyToShow.IsAlive)
+                {
+                    if (leader != null && leader.IsPlayerTeam && leader.IsAlive)
+                        allyToShow = leader;
+                    else
+                        allyToShow = arena.Combatants.Find(c => c != null && c.IsPlayerTeam && c.IsAlive);
+                }
             }
 
             string allyId = allyToShow != null ? allyToShow.UnitId : null;
@@ -1076,7 +1089,7 @@ namespace PlanetDiscover.Presentation.UI
 
             CombatUnitState ally = null;
             if (!string.IsNullOrEmpty(FocusedAllyUnitId))
-                ally = combat.Units.Find(u => u.UnitId == FocusedAllyUnitId && u.IsPlayerTeam);
+                ally = combat.Units.Find(u => u.UnitId == FocusedAllyUnitId && u.IsPlayerTeam && u.IsAlive);
             if (ally == null)
                 ally = combat.Units.Find(u => u.UnitId == activeAllyId && u.IsPlayerTeam && u.IsAlive)
                        ?? combat.Units.Find(u => u.IsPlayerTeam && u.IsAlive);

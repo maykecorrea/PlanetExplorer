@@ -98,6 +98,20 @@ namespace PlanetDiscover.Presentation.Input
             }
         }
 
+        /// <summary>Remove incondicionalmente um modal (sem swallow) — ex.: limpeza ao descarregar a cena dona.</summary>
+        public void ForceCloseOwner(string owner)
+        {
+            if (string.IsNullOrEmpty(owner)) return;
+            if (_owners.Remove(owner)) Invalidate();
+        }
+
+        /// <summary>Remove incondicionalmente um menu mole (sem swallow) — ex.: limpeza ao descarregar a cena dona.</summary>
+        public void ForceCloseSoftOwner(string owner)
+        {
+            if (string.IsNullOrEmpty(owner)) return;
+            if (_softOwners.Remove(owner)) Invalidate();
+        }
+
         /// <summary>
         /// Engole o ponteiro por <paramref name="seconds"/> e, no mínimo, até o frame seguinte.
         /// Se o botão ainda estiver apertado, também espera soltar (+1 frame depois de soltar), com
@@ -249,6 +263,18 @@ namespace PlanetDiscover.Presentation.Input
     public static class UIInputBlocker
     {
         private static readonly UIInputGateState State = new UIInputGateState();
+        private static readonly HashSet<string> DefaultPersistentOwners = new HashSet<string>(System.StringComparer.Ordinal)
+        {
+            "death-rewind-notice",
+            "GlobalOnlineChatInput",
+            "GlobalOnlineChatDragging",
+            "Item3DFullInspectorModal",
+            "ClanManagementModal",
+            "CosmicMapPathMinigameOverlay"
+        };
+        private static readonly HashSet<string> RuntimePersistentOwners = new HashSet<string>(System.StringComparer.Ordinal);
+        private static readonly Dictionary<string, int> OwnerSceneHandles = new Dictionary<string, int>(System.StringComparer.Ordinal);
+        private static readonly Dictionary<string, int> SoftOwnerSceneHandles = new Dictionary<string, int>(System.StringComparer.Ordinal);
         private static readonly List<VisualElement> PanelRoots = new List<VisualElement>();
         private static readonly List<VisualElement> PickAreas = new List<VisualElement>();
         private static readonly List<RaycastResult> RaycastBuffer = new List<RaycastResult>();
@@ -265,13 +291,70 @@ namespace PlanetDiscover.Presentation.Input
         private static int Frame => Time.frameCount;
         private static float Now => Time.unscaledTime;
 
+        private static bool IsPersistentOwner(string owner) =>
+            !string.IsNullOrEmpty(owner) && (DefaultPersistentOwners.Contains(owner) || RuntimePersistentOwners.Contains(owner));
+
+        private static void TrackOwnerOpen(string owner, bool persistAcrossScenes, Dictionary<string, int> sceneMap)
+        {
+            if (string.IsNullOrEmpty(owner)) return;
+            if (persistAcrossScenes)
+            {
+                RuntimePersistentOwners.Add(owner);
+                sceneMap.Remove(owner);
+                return;
+            }
+            if (IsPersistentOwner(owner)) return;
+            if (!sceneMap.ContainsKey(owner))
+            {
+                var activeScene = SceneManager.GetActiveScene();
+                if (activeScene.IsValid())
+                    sceneMap[owner] = activeScene.handle;
+            }
+        }
+
+        private static void ClearOwnerTrackingIfClosed(string owner, Dictionary<string, int> sceneMap, bool stillOpen)
+        {
+            if (string.IsNullOrEmpty(owner) || stillOpen) return;
+            sceneMap.Remove(owner);
+            if (!State.IsOpenBy(owner))
+                RuntimePersistentOwners.Remove(owner);
+        }
+
         // ===== Modais =====
-        public static void OpenModal(string owner) => State.Open(owner);
-        public static void CloseModal(string owner) => State.Close(owner, Frame, Now, IsPointerHeld());
-        public static void SetModalOpen(string owner, bool open) => State.Set(owner, open, Frame, Now, IsPointerHeld());
+        public static void OpenModal(string owner) => OpenModal(owner, persistAcrossScenes: false);
+        public static void OpenModal(string owner, bool persistAcrossScenes)
+        {
+            TrackOwnerOpen(owner, persistAcrossScenes, OwnerSceneHandles);
+            State.Open(owner);
+        }
+
+        public static void CloseModal(string owner)
+        {
+            State.Close(owner, Frame, Now, IsPointerHeld());
+            ClearOwnerTrackingIfClosed(owner, OwnerSceneHandles, State.IsOpenBy(owner));
+        }
+
+        public static void SetModalOpen(string owner, bool open) => SetModalOpen(owner, open, persistAcrossScenes: false);
+        public static void SetModalOpen(string owner, bool open, bool persistAcrossScenes)
+        {
+            if (open) TrackOwnerOpen(owner, persistAcrossScenes, OwnerSceneHandles);
+            State.Set(owner, open, Frame, Now, IsPointerHeld());
+            if (!open) ClearOwnerTrackingIfClosed(owner, OwnerSceneHandles, State.IsOpenBy(owner));
+        }
 
         /// <summary>Menu de gameplay aberto com o mundo rodando (ver <see cref="UIInputGateState.SetSoft"/>).</summary>
-        public static void SetSoftMenuOpen(string owner, bool open) => State.SetSoft(owner, open, Frame, Now, IsPointerHeld());
+        public static void SetSoftMenuOpen(string owner, bool open) => SetSoftMenuOpen(owner, open, persistAcrossScenes: false);
+        public static void SetSoftMenuOpen(string owner, bool open, bool persistAcrossScenes)
+        {
+            if (open) TrackOwnerOpen(owner, persistAcrossScenes, SoftOwnerSceneHandles);
+            State.SetSoft(owner, open, Frame, Now, IsPointerHeld());
+            if (!open)
+            {
+                SoftOwnerSceneHandles.Remove(owner);
+                if (!State.IsOpenBy(owner))
+                    RuntimePersistentOwners.Remove(owner);
+            }
+        }
         public static bool IsSoftMenuOpen => State.IsSoftMenuOpen;
 
         /// <summary>Engole o clique atual e as teclas de jogo (botão da UI acabou de ser usado).</summary>
@@ -448,9 +531,39 @@ namespace PlanetDiscover.Presentation.Input
             Application.focusChanged += OnApplicationFocusChanged;
         }
 
-        private static void OnSceneUnloaded(Scene _)
+        private static void OnSceneUnloaded(Scene unloadedScene)
         {
+            ClearOwnersForScene(unloadedScene);
             ResetTransientSwallow();
+        }
+
+        private static void ClearOwnersForScene(Scene unloadedScene)
+        {
+            if (!unloadedScene.IsValid()) return;
+            int handle = unloadedScene.handle;
+            ClearSceneMap(OwnerSceneHandles, handle, isSoft: false);
+            ClearSceneMap(SoftOwnerSceneHandles, handle, isSoft: true);
+        }
+
+        private static void ClearSceneMap(Dictionary<string, int> sceneMap, int unloadedHandle, bool isSoft)
+        {
+            if (sceneMap.Count == 0) return;
+            List<string> toRemove = null;
+            foreach (var kv in sceneMap)
+            {
+                if (kv.Value != unloadedHandle) continue;
+                if (IsPersistentOwner(kv.Key)) continue;
+                if (toRemove == null) toRemove = new List<string>();
+                toRemove.Add(kv.Key);
+            }
+            if (toRemove == null) return;
+            for (int i = 0; i < toRemove.Count; i++)
+            {
+                string owner = toRemove[i];
+                sceneMap.Remove(owner);
+                if (isSoft) State.ForceCloseSoftOwner(owner);
+                else State.ForceCloseOwner(owner);
+            }
         }
 
         private static void OnApplicationFocusChanged(bool hasFocus)
@@ -462,6 +575,9 @@ namespace PlanetDiscover.Presentation.Input
         public static void ResetForTests()
         {
             State.Reset();
+            OwnerSceneHandles.Clear();
+            SoftOwnerSceneHandles.Clear();
+            RuntimePersistentOwners.Clear();
             PanelRoots.Clear();
             PickAreas.Clear();
             _overUiFrame = int.MinValue;

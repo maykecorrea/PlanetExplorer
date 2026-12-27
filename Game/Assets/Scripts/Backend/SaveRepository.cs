@@ -373,7 +373,9 @@ namespace PlanetDiscover.Backend
             if (!TryReadSlotMetadata(slotName, out var meta, session.ActiveAccountId)) return false;
             string cleanExpected = SanitizeCampaignId(session.CampaignId);
             string cleanFound = SanitizeCampaignId(meta.CampaignId);
-            if (!string.IsNullOrEmpty(cleanFound) && !string.Equals(cleanExpected, cleanFound, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrEmpty(cleanExpected)
+                || string.IsNullOrEmpty(cleanFound)
+                || !string.Equals(cleanExpected, cleanFound, StringComparison.OrdinalIgnoreCase))
                 return false;
             return Load(session, slotName);
         }
@@ -861,8 +863,13 @@ namespace PlanetDiscover.Backend
             {
                 session.RestoreActiveMotherShipDeck((MotherShipDeckLevel)snap.ActiveMotherShipDeck);
             }
-            if (!string.IsNullOrWhiteSpace(snap.LastCheckpointSocketName))
-                session.LastCheckpointSocketName = snap.LastCheckpointSocketName;
+            else
+            {
+                session.RestoreActiveMotherShipDeck(MotherShipDeckLevel.Level2_EngineRoom);
+            }
+            session.LastCheckpointSocketName = string.IsNullOrWhiteSpace(snap.LastCheckpointSocketName)
+                ? ""
+                : snap.LastCheckpointSocketName;
             session.RestoreAutoSavedFirstEntryPlanets(snap.AutoSavedFirstEntryPlanets);
             session.RestoreColonizedExplorationPlanetIds(snap.ColonizedExplorationPlanetIds);
             session.RestoreCompletedAureaNexoContractIds(snap.CompletedAureaNexoContractIds);

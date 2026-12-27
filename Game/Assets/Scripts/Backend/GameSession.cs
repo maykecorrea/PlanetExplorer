@@ -2597,12 +2597,12 @@ namespace PlanetDiscover.Backend
                 ? AvatarCustomizationData.CanonicalAllyAelira
                 : AvatarCustomizationData.CanonicalAllyKael;
 
-            // Evita duplicar Kael e Aelira ao mesmo tempo caso o evento alterne o herdeiro
+            // Evita duplicar Kael e Aelira ao mesmo tempo caso o evento alterne o herdeiro (devolve gear não-relíquia antes de remover)
             string oppositeId = allyFemale
                 ? AvatarCustomizationData.CanonicalAllyUnitIdKael
                 : AvatarCustomizationData.CanonicalAllyUnitIdAelira;
-            PlayerSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase) && !IsPermanentProtagonistCompanion(u));
-            ReserveSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase) && !IsPermanentProtagonistCompanion(u));
+            RemoveFromRosterReturningGear(PlayerSquad, u => string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase) && !IsPermanentProtagonistCompanion(u));
+            RemoveFromRosterReturningGear(ReserveSquad, u => string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase) && !IsPermanentProtagonistCompanion(u));
 
             CombatUnitState ally = FindRosterUnit(allyUnitId);
             int targetLv = PlayerSquad.Count > 0 && PlayerSquad[0] != null ? Math.Max(1, PlayerSquad[0].Level) : 1;
@@ -2741,9 +2741,9 @@ namespace PlanetDiscover.Backend
             string memberId = allyFemale ? ProtagonistPartyMemberIdAelira : ProtagonistPartyMemberIdKael;
             string oppositeMemberId = allyFemale ? ProtagonistPartyMemberIdKael : ProtagonistPartyMemberIdAelira;
 
-            // Nunca os dois ao mesmo tempo (a escolha do Avatar pode ter mudado)
-            PlayerSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase) && !u.IsSeasonalEventMember);
-            ReserveSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase) && !u.IsSeasonalEventMember);
+            // Nunca os dois ao mesmo tempo (a escolha do Avatar pode ter mudado); devolve gear não-relíquia antes de remover
+            RemoveFromRosterReturningGear(PlayerSquad, u => string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase) && !u.IsSeasonalEventMember);
+            RemoveFromRosterReturningGear(ReserveSquad, u => string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase) && !u.IsSeasonalEventMember);
 
             CombatUnitState leader = PlayerSquad[0];
             int leaderLevel = leader != null ? Math.Max(1, leader.Level) : 1;
@@ -2892,6 +2892,11 @@ namespace PlanetDiscover.Backend
             CombatUnitState existing = FindRosterUnit(unitId);
             if (existing != null)
             {
+                if (!existing.IsSeasonalEventMember)
+                {
+                    EnsureUniqueWeaponForLegendaryUnit(existing);
+                    return existing;
+                }
                 existing.IsSeasonalEventMember = true;
                 existing.SeasonalEventId = cleanEventId;
                 EnsureUniqueWeaponForLegendaryUnit(existing);
@@ -3064,38 +3069,72 @@ namespace PlanetDiscover.Backend
             return removed;
         }
 
+        private void RemoveFromRosterReturningGear(List<CombatUnitState> list, Predicate<CombatUnitState> predicate)
+        {
+            if (list == null || predicate == null) return;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                var u = list[i];
+                if (u != null && predicate(u))
+                {
+                    ReturnNonRelicGearToInventoryBeforeLeaving(u);
+                    list.RemoveAt(i);
+                }
+            }
+        }
+
         private void ReturnNonRelicGearToInventoryBeforeLeaving(CombatUnitState departing)
         {
-            if (departing == null || Inventory == null) return;
-            // Relíquias nativas de NPCs canônicos (ex.: Espada do Destino/Anel Dimensional de Kael/Aelira) pertencem ao NPC, não duplicam na bolsa
+            if (departing == null) return;
+            // Relíquias nativas de NPCs canônicos (ex.: Espada do Destino/Anel Dimensional de Kael/Aelira)
+            // e arma única nativa emprestada a herói lendário sazonal pertencem ao NPC, não duplicam na bolsa.
             bool isCanonical = departing.IsCanonicalAlly;
-            string[] slots =
+            string nativeLegendaryWeaponId = departing.IsSeasonalEventMember
+                ? ResolveLegendaryUniqueWeaponId(departing)
+                : null;
+
+            bool IsNativeBorrowedRelic(string itemId)
             {
-                departing.EquippedHeadpieceId,
-                departing.EquippedArmorId,
-                departing.EquippedArmId,
-                departing.EquippedForearmId,
-                departing.EquippedGlovesId,
-                departing.EquippedLegShinKneeId,
-                departing.EquippedFeetId,
-                departing.EquippedNecklaceId,
-                departing.EquippedRingId,
-                departing.EquippedRing2Id,
-                departing.EquippedWeaponId,
-                departing.EquippedShieldOrOffhandId,
-                departing.EquippedPetId
-            };
-            for (int i = 0; i < slots.Length; i++)
-            {
-                string id = slots[i];
-                if (string.IsNullOrWhiteSpace(id)) continue;
-                if (isCanonical && (string.Equals(id, DestinyCrystalGems.SwordOfDestinyItemId, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(id, StarterShieldItemId, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(id, "key_anel_dimensional", StringComparison.OrdinalIgnoreCase)))
-                    continue;
-                if (ItemCatalog.Get(id) != null)
-                    Inventory.AddItem(id, 1);
+                if (isCanonical && (string.Equals(itemId, DestinyCrystalGems.SwordOfDestinyItemId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(itemId, StarterShieldItemId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(itemId, "key_anel_dimensional", StringComparison.OrdinalIgnoreCase)))
+                    return true;
+                if (!string.IsNullOrEmpty(nativeLegendaryWeaponId)
+                    && string.Equals(itemId, nativeLegendaryWeaponId, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                return false;
             }
+
+            void ReturnAndClear(ref string slot)
+            {
+                string id = slot;
+                if (string.IsNullOrWhiteSpace(id))
+                {
+                    slot = null;
+                    return;
+                }
+                if (!IsNativeBorrowedRelic(id) && Inventory != null && ItemCatalog.Get(id) != null)
+                {
+                    if (!Inventory.AddItem(id, 1))
+                        Log($"[Aviso] Inventário cheio ao devolver '{id}' de {departing.Name}.");
+                }
+                slot = null;
+            }
+
+            ReturnAndClear(ref departing.EquippedHeadpieceId);
+            ReturnAndClear(ref departing.EquippedArmorId);
+            ReturnAndClear(ref departing.EquippedArmId);
+            ReturnAndClear(ref departing.EquippedForearmId);
+            ReturnAndClear(ref departing.EquippedGlovesId);
+            ReturnAndClear(ref departing.EquippedLegShinKneeId);
+            ReturnAndClear(ref departing.EquippedFeetId);
+            ReturnAndClear(ref departing.EquippedNecklaceId);
+            ReturnAndClear(ref departing.EquippedRingId);
+            ReturnAndClear(ref departing.EquippedRing2Id);
+            ReturnAndClear(ref departing.EquippedWeaponId);
+            ReturnAndClear(ref departing.EquippedShieldOrOffhandId);
+            ReturnAndClear(ref departing.EquippedHiddenWeaponId);
+            ReturnAndClear(ref departing.EquippedPetId);
         }
 
         private void EnsurePlayerAvatarAtLeaderSlotIfPresent()
@@ -3122,6 +3161,15 @@ namespace PlanetDiscover.Backend
                     var av = ReserveSquad[i];
                     ReserveSquad.RemoveAt(i);
                     PlayerSquad.Insert(0, av);
+                    while (PlayerSquad.Count > MaxActivePartySize)
+                    {
+                        var overflow = PlayerSquad[PlayerSquad.Count - 1];
+                        PlayerSquad.RemoveAt(PlayerSquad.Count - 1);
+                        if (overflow != null && !ReserveSquad.Contains(overflow))
+                            ReserveSquad.Insert(0, overflow);
+                    }
+                    SanitizePartyAndReserveRoster();
+                    SyncLegacyPartyIdsWithActiveSquad();
                     return;
                 }
             }
@@ -3139,7 +3187,7 @@ namespace PlanetDiscover.Backend
                 Avatar.Sanitize();
                 Avatar.IsConfigured = true;
 
-                // Encontra explicitamente o Avatar (mesmo se o jogador salvou após trocar de líder via [TAB])
+                // Encontra explicitamente o Avatar (mesmo se o jogador salvou após trocar de líder via [TAB] ou na Reserva)
                 CombatUnitState avatarUnit = null;
                 for (int i = 0; i < PlayerSquad.Count; i++)
                 {
@@ -3148,6 +3196,18 @@ namespace PlanetDiscover.Backend
                     {
                         avatarUnit = u;
                         break;
+                    }
+                }
+                if (avatarUnit == null && ReserveSquad != null)
+                {
+                    for (int i = 0; i < ReserveSquad.Count; i++)
+                    {
+                        var u = ReserveSquad[i];
+                        if (u != null && string.Equals(u.UnitId, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            avatarUnit = u;
+                            break;
+                        }
                     }
                 }
                 if (avatarUnit == null && PlayerSquad.Count > 0 && PlayerSquad[0] != null
@@ -9625,6 +9685,88 @@ namespace PlanetDiscover.Backend
         /// <summary>Espada única canônica do Valerius Korr (SixTierEquipmentCatalog, OwnerHero = grao_arquiteto_lamina).</summary>
         public const string ValeriusUniqueSwordItemId = "wpn_leg_grao_arquiteto";
 
+        private bool TryUnequipOffhandToInventory(CombatUnitState unit)
+        {
+            if (unit == null || string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId)) return true;
+            if (Inventory == null) return false;
+            string off = unit.EquippedShieldOrOffhandId;
+            if (!Inventory.AddItem(off, 1))
+                return false;
+            unit.EquippedShieldOrOffhandId = null;
+            return true;
+        }
+
+        private CombatUnitState FindUniqueWeaponHolder(string weaponId, CombatUnitState excludeUnit)
+        {
+            if (string.IsNullOrEmpty(weaponId)) return null;
+            foreach (var list in new[] { PlayerSquad, ReserveSquad })
+            {
+                if (list == null) continue;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var u = list[i];
+                    if (u != null && !ReferenceEquals(u, excludeUnit)
+                        && string.Equals(u.EquippedWeaponId, weaponId, StringComparison.OrdinalIgnoreCase))
+                        return u;
+                }
+            }
+            return null;
+        }
+
+        private void TryEquipUniqueWeapon(CombatUnitState unit, string weaponId)
+        {
+            if (unit == null || string.IsNullOrEmpty(weaponId) || unit.WeaponManuallyUnequipped) return;
+            var def = ItemCatalog.Get(weaponId);
+            if (def == null) return;
+            bool isTwoHanded = EquipmentManager.IsTwoHandedItem(def);
+
+            if (string.Equals(unit.EquippedWeaponId, weaponId, StringComparison.OrdinalIgnoreCase))
+            {
+                if (isTwoHanded && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
+                    TryUnequipOffhandToInventory(unit);
+                return;
+            }
+            if (!string.IsNullOrEmpty(unit.EquippedWeaponId)) return;
+
+            CombatUnitState holder = FindUniqueWeaponHolder(weaponId, unit);
+            bool inInventory = Inventory != null && Inventory.GetCount(weaponId) > 0;
+
+            if (unit.IsSeasonalEventMember)
+            {
+                // Convidado sazonal não rouba arma única já possuída pelo jogador/elenco nem duplica uma segunda cópia.
+                if (holder != null || inInventory) return;
+                if (isTwoHanded && !TryUnequipOffhandToInventory(unit)) return;
+                unit.EquippedWeaponId = weaponId;
+                return;
+            }
+
+            if (isTwoHanded && !TryUnequipOffhandToInventory(unit)) return;
+            if (holder != null)
+                holder.EquippedWeaponId = null;
+            else if (inInventory)
+                Inventory.RemoveItem(weaponId, 1);
+
+            unit.EquippedWeaponId = weaponId;
+        }
+
+        private static string ResolveLegendaryUniqueWeaponId(CombatUnitState unit)
+        {
+            if (unit == null) return null;
+            if (IsValeriusKorrUnit(unit)) return ValeriusUniqueSwordItemId;
+            if (IsAureliaSolisUnit(unit)) return AureliaUniqueLanceItemId;
+
+            string cls = (unit.ArcanaClassId ?? unit.BaseLineageId ?? string.Empty).Trim().ToLowerInvariant();
+            string uid = (unit.UnitId ?? string.Empty).Trim().ToLowerInvariant();
+            if (cls == "engenheiro_balistico" || uid == "party_dante" || uid == "dante_ferros") return "wpn_leg_engenheiro";
+            if (cls == "quebradora_sistemas" || uid == "party_rhea" || uid == "rhea_voss") return "wpn_leg_quebradora";
+            if (cls == "inquisidor_psionico" || uid == "party_lucien" || uid == "lucien_vey") return "wpn_leg_inquisidor";
+            if (cls == "hibrida_draconica" || uid == "party_nyra" || uid == "nyra_astria") return "wpn_leg_hibrida";
+            if (cls == "mercenario_dimensional" || uid == "party_kieran" || uid == "kieran_ashvale") return "wpn_leg_mercenario";
+            if (cls == "gemeos_anomalia" || cls == "gemea_celeste" || cls == "gemeo_abissal" || uid == "party_selene" || uid == "party_noxian" || uid == "selene_vaelor" || uid == "noxian_vaelor") return "wpn_leg_gemeos";
+            if (cls == "corsario_estelar" || uid == "party_darian" || uid == "darian_locke") return "wpn_leg_corsario";
+            return null;
+        }
+
         /// <summary>
         /// Valerius Korr entra (e saves antigos são migrados) com a espada única dele na Mão Direita.
         /// Nunca duplica: se já existe em outro herói ou na mochila, move essa mesma cópia; só cria se não existir em lugar nenhum.
@@ -9632,37 +9774,7 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public void EnsureValeriusUniqueSword(CombatUnitState valerius)
         {
-            if (valerius == null || ItemCatalog.Get(ValeriusUniqueSwordItemId) == null) return;
-            if (valerius.WeaponManuallyUnequipped) return;
-            if (string.Equals(valerius.EquippedWeaponId, ValeriusUniqueSwordItemId, StringComparison.OrdinalIgnoreCase)) return;
-            if (!string.IsNullOrEmpty(valerius.EquippedWeaponId)) return;
-
-            CombatUnitState holder = null;
-            foreach (var list in new[] { PlayerSquad, ReserveSquad })
-            {
-                if (list == null) continue;
-                foreach (var u in list)
-                {
-                    if (u != null && !ReferenceEquals(u, valerius)
-                        && string.Equals(u.EquippedWeaponId, ValeriusUniqueSwordItemId, StringComparison.OrdinalIgnoreCase))
-                    { holder = u; break; }
-                }
-                if (holder != null) break;
-            }
-
-            if (holder != null)
-                holder.EquippedWeaponId = null;
-            else if (Inventory != null && Inventory.GetCount(ValeriusUniqueSwordItemId) > 0)
-                Inventory.RemoveItem(ValeriusUniqueSwordItemId, 1);
-
-            // Espada de 2 mãos: a secundária volta para a mochila (sem perder o item).
-            if (!string.IsNullOrEmpty(valerius.EquippedShieldOrOffhandId))
-            {
-                string off = valerius.EquippedShieldOrOffhandId;
-                if (Inventory != null && Inventory.AddItem(off, 1))
-                    valerius.EquippedShieldOrOffhandId = null;
-            }
-            valerius.EquippedWeaponId = ValeriusUniqueSwordItemId;
+            TryEquipUniqueWeapon(valerius, ValeriusUniqueSwordItemId);
         }
 
         /// <summary>Lança única de 2 mãos canônica de Aurelia / Angelica Solis (SixTierEquipmentCatalog, OwnerHero = paladina_solar).</summary>
@@ -9675,41 +9787,7 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public void EnsureAureliaUniqueSolarLance(CombatUnitState aurelia)
         {
-            if (aurelia == null || ItemCatalog.Get(AureliaUniqueLanceItemId) == null) return;
-
-            bool needsEquip = string.IsNullOrEmpty(aurelia.EquippedWeaponId) && !aurelia.WeaponManuallyUnequipped;
-            if (needsEquip)
-            {
-                CombatUnitState holder = null;
-                foreach (var list in new[] { PlayerSquad, ReserveSquad })
-                {
-                    if (list == null) continue;
-                    foreach (var u in list)
-                    {
-                        if (u != null && !ReferenceEquals(u, aurelia)
-                            && string.Equals(u.EquippedWeaponId, AureliaUniqueLanceItemId, StringComparison.OrdinalIgnoreCase))
-                        { holder = u; break; }
-                    }
-                    if (holder != null) break;
-                }
-
-                if (holder != null)
-                    holder.EquippedWeaponId = null;
-                else if (Inventory != null && Inventory.GetCount(AureliaUniqueLanceItemId) > 0)
-                    Inventory.RemoveItem(AureliaUniqueLanceItemId, 1);
-
-                aurelia.EquippedWeaponId = AureliaUniqueLanceItemId;
-            }
-
-            // Lança Solar de 2 mãos ocupa ambas as mãos: remove qualquer escudo legado da mão esquerda devolvendo à mochila.
-            if (string.Equals(aurelia.EquippedWeaponId, AureliaUniqueLanceItemId, StringComparison.OrdinalIgnoreCase)
-                && !string.IsNullOrEmpty(aurelia.EquippedShieldOrOffhandId))
-            {
-                string off = aurelia.EquippedShieldOrOffhandId;
-                if (Inventory != null)
-                    Inventory.AddItem(off, 1);
-                aurelia.EquippedShieldOrOffhandId = null;
-            }
+            TryEquipUniqueWeapon(aurelia, AureliaUniqueLanceItemId);
         }
 
         /// <summary>
@@ -9719,25 +9797,9 @@ namespace PlanetDiscover.Backend
         public void EnsureUniqueWeaponForLegendaryUnit(CombatUnitState unit)
         {
             if (unit == null || unit.WeaponManuallyUnequipped) return;
-            if (IsValeriusKorrUnit(unit)) { EnsureValeriusUniqueSword(unit); return; }
-            if (IsAureliaSolisUnit(unit)) { EnsureAureliaUniqueSolarLance(unit); return; }
-            if (!string.IsNullOrEmpty(unit.EquippedWeaponId)) return;
-
-            string cls = (unit.ArcanaClassId ?? unit.BaseLineageId ?? string.Empty).Trim().ToLowerInvariant();
-            string uid = (unit.UnitId ?? string.Empty).Trim().ToLowerInvariant();
-            string weaponId = null;
-            if (cls == "engenheiro_balistico" || uid == "party_dante" || uid == "dante_ferros") weaponId = "wpn_leg_engenheiro";
-            else if (cls == "quebradora_sistemas" || uid == "party_rhea" || uid == "rhea_voss") weaponId = "wpn_leg_quebradora";
-            else if (cls == "inquisidor_psionico" || uid == "party_lucien" || uid == "lucien_vey") weaponId = "wpn_leg_inquisidor";
-            else if (cls == "hibrida_draconica" || uid == "party_nyra" || uid == "nyra_astria") weaponId = "wpn_leg_hibrida";
-            else if (cls == "mercenario_dimensional" || uid == "party_kieran" || uid == "kieran_ashvale") weaponId = "wpn_leg_mercenario";
-            else if (cls == "gemeos_anomalia" || cls == "gemea_celeste" || cls == "gemeo_abissal" || uid == "party_selene" || uid == "party_noxian" || uid == "selene_vaelor" || uid == "noxian_vaelor") weaponId = "wpn_leg_gemeos";
-            else if (cls == "corsario_estelar" || uid == "party_darian" || uid == "darian_locke") weaponId = "wpn_leg_corsario";
-
-            if (string.IsNullOrEmpty(weaponId) || ItemCatalog.Get(weaponId) == null) return;
-            unit.EquippedWeaponId = weaponId;
-            if (EquipmentManager.IsTwoHandedItem(ItemCatalog.Get(weaponId)))
-                unit.EquippedShieldOrOffhandId = null;
+            string weaponId = ResolveLegendaryUniqueWeaponId(unit);
+            if (!string.IsNullOrEmpty(weaponId))
+                TryEquipUniqueWeapon(unit, weaponId);
         }
 
         private static bool IsValeriusKorrUnit(CombatUnitState u)
@@ -9799,6 +9861,27 @@ namespace PlanetDiscover.Backend
             return PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
         }
 
+        private bool IsItemOwnedInSession(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return false;
+            if (Inventory != null && Inventory.GetCount(itemId) > 0) return true;
+            foreach (var list in new[] { PlayerSquad, ReserveSquad })
+            {
+                if (list == null) continue;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var u = list[i];
+                    if (u == null) continue;
+                    foreach (var equippedId in u.EnumerateEquippedItemIds())
+                    {
+                        if (string.Equals(equippedId, itemId, StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         public void EnsureProtagonistStarterGear()
         {
             if (PlayerSquad == null || PlayerSquad.Count == 0) return;
@@ -9806,19 +9889,20 @@ namespace PlanetDiscover.Backend
             if (protagonist == null) return;
 
             // Quando o Avatar Customizável está ativo, NUNCA força Kael/Aelira na PT (eles são NPCs / aliados sazonais de eventos).
-            // Se Kael/Aelira já estiver na PT por um evento ativo, apenas preserva suas relíquias sem re-inserir ninguém.
+            // Se Kael/Aelira já estiver na PT ou Reserva, apenas preserva suas relíquias sem duplicar nada já equipado ou na bolsa.
             if (Avatar != null && Avatar.IsConfigured)
             {
-                var existingCanonicalAlly = PlayerSquad.Find(u => u != null && PartyLeaderSwitchRules.IsCanonicalAllyUnit(u, out _));
+                var existingCanonicalAlly = PlayerSquad.Find(u => u != null && PartyLeaderSwitchRules.IsCanonicalAllyUnit(u, out _))
+                    ?? ReserveSquad?.Find(u => u != null && PartyLeaderSwitchRules.IsCanonicalAllyUnit(u, out _));
                 if (existingCanonicalAlly != null)
                 {
                     if (string.IsNullOrEmpty(existingCanonicalAlly.EquippedWeaponId)
                         && !existingCanonicalAlly.WeaponManuallyUnequipped
-                        && (Inventory == null || Inventory.GetCount(DestinyCrystalGems.SwordOfDestinyItemId) == 0))
+                        && !IsItemOwnedInSession(DestinyCrystalGems.SwordOfDestinyItemId))
                         existingCanonicalAlly.EquippedWeaponId = DestinyCrystalGems.SwordOfDestinyItemId;
                     if (string.IsNullOrEmpty(existingCanonicalAlly.EquippedRingId)
                         && !existingCanonicalAlly.RingManuallyUnequipped
-                        && (Inventory == null || Inventory.GetCount("key_anel_dimensional") == 0))
+                        && !IsItemOwnedInSession("key_anel_dimensional"))
                         existingCanonicalAlly.EquippedRingId = "key_anel_dimensional";
                 }
                 if (string.IsNullOrEmpty(protagonist.EquippedPetId) && !HasAnyPetOwnedInSession())
@@ -9828,7 +9912,7 @@ namespace PlanetDiscover.Backend
 
             if (string.IsNullOrEmpty(protagonist.EquippedWeaponId)
                 && !protagonist.WeaponManuallyUnequipped
-                && (Inventory == null || Inventory.GetCount("wpn_espada_do_destino") == 0))
+                && !IsItemOwnedInSession("wpn_espada_do_destino"))
             {
                 protagonist.EquippedWeaponId = "wpn_espada_do_destino";
             }
@@ -9990,14 +10074,12 @@ namespace PlanetDiscover.Backend
                     Party.TryAddMember("party_valerius", out _);
                 return existing;
             }
-            if (Party != null && !Party.Contains("party_valerius"))
-                Party.TryAddMember("party_valerius", out _);
-
             CombatUnitState leader = PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
             int targetLv = leader != null ? Math.Max(1, leader.Level) : 1;
 
             // Save antigo tinha "hero_aria" ocupando o 2º slot: converte preservando nível/pontos/itens do jogador!
-            CombatUnitState legacyAria = PlayerSquad?.Find(u => u != null && string.Equals(u.UnitId, "hero_aria", StringComparison.OrdinalIgnoreCase))
+            CombatUnitState legacyAriaActive = PlayerSquad?.Find(u => u != null && string.Equals(u.UnitId, "hero_aria", StringComparison.OrdinalIgnoreCase));
+            CombatUnitState legacyAria = legacyAriaActive
                                          ?? ReserveSquad?.Find(u => u != null && string.Equals(u.UnitId, "hero_aria", StringComparison.OrdinalIgnoreCase));
             if (legacyAria != null)
             {
@@ -10013,7 +10095,16 @@ namespace PlanetDiscover.Backend
                 legacyAria.BaseDef = Math.Max(legacyAria.BaseDef, 18);
                 legacyAria.BaseSpeed = Math.Max(legacyAria.BaseSpeed, 13);
                 if (legacyAria.CurrentHp <= 0 || legacyAria.CurrentHp > legacyAria.MaxHp)
+                {
                     legacyAria.CurrentHp = legacyAria.MaxHp;
+                    legacyAria.IsDowned = false;
+                    legacyAria.DownedRoundsRemaining = 0;
+                }
+                else if (legacyAria.IsDowned)
+                {
+                    legacyAria.IsDowned = false;
+                    legacyAria.DownedRoundsRemaining = 0;
+                }
                 if (legacyAria.CurrentMp > legacyAria.MaxMp)
                     legacyAria.CurrentMp = legacyAria.MaxMp;
                 if (legacyAria.UnlockedSkillIds == null)
@@ -10023,6 +10114,8 @@ namespace PlanetDiscover.Backend
                     if (!legacyAria.UnlockedSkillIds.Contains(valSkills[i]))
                         legacyAria.UnlockedSkillIds.Add(valSkills[i]);
                 EnsureValeriusUniqueSword(legacyAria);
+                if (legacyAriaActive != null && Party != null && !Party.Contains("party_valerius"))
+                    Party.TryAddMember("party_valerius", Math.Max(1, legacyAria.Level), out _);
                 return legacyAria;
             }
 
@@ -10031,7 +10124,7 @@ namespace PlanetDiscover.Backend
                 UnitId = "party_valerius",
                 Name = PartyCompanionIds.ValeriusDisplayName,
                 IsPlayerTeam = true,
-                Level = targetLv,
+                Level = 1,
                 ActiveJob = JobType.Vanguard,
                 SecondaryJob = JobType.StarPaladin,
                 ArcanaClassId = PartyCompanionIds.ValeriusLegendaryId,
@@ -10055,6 +10148,13 @@ namespace PlanetDiscover.Backend
                     "leg_orl_trinity_blade"
                 }
             };
+            while (valerius.Level < targetLv)
+            {
+                int needed = Math.Max(1, ExperienceSystem.XpForNextLevel(valerius.Level) - valerius.Experience);
+                int before = valerius.Level;
+                ExperienceSystem.AwardExperience(valerius, needed, 0, null);
+                if (valerius.Level <= before) break;
+            }
             valerius.CurrentHp = valerius.MaxHp;
             valerius.CurrentMp = valerius.MaxMp;
             ExperienceSystem.GrantJobPoints(valerius, JobType.Vanguard, 150);
@@ -10065,6 +10165,8 @@ namespace PlanetDiscover.Backend
                 // Valerius assume o slot 2 (parceiro de mundo/IA); o protagonista Kael/Aelira desce para o slot 3.
                 int at = PlayerSquad.Count > 1 && IsPermanentProtagonistCompanion(PlayerSquad[1]) ? 1 : PlayerSquad.Count;
                 PlayerSquad.Insert(at, valerius);
+                if (Party != null && !Party.Contains("party_valerius"))
+                    Party.TryAddMember("party_valerius", Math.Max(1, valerius.Level), out _);
             }
             else if (ReserveSquad != null)
                 ReserveSquad.Add(valerius);

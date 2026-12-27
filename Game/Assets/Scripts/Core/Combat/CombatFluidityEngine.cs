@@ -222,7 +222,7 @@ namespace PlanetDiscover.Core.Combat
             _comboChain++;
             _comboDecayTimer = ComboDecaySeconds;
             _weaveReadyTimer = 1.65f;
-            float gain = 0.055f + (comboStep == 2 ? 0.045f : 0f) + (isCritical ? 0.03f : 0f);
+            float gain = 0.055f + (AttackTimingRules.IsFourHitFinisher(comboStep) ? 0.045f : 0f) + (isCritical ? 0.03f : 0f);
             _flow01 = Math.Min(1f, _flow01 + gain);
         }
 

@@ -156,7 +156,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 KharDunWorldCombatController.ApplyCurveTo(_heroUnit);
             }
-            if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
+            if (_heroUnit.CurrentHp <= 0)
+            {
+                _heroUnit.IsDowned = false;
+                _heroUnit.DownedRoundsRemaining = 0;
+                _heroUnit.CurrentHp = _heroUnit.MaxHp;
+            }
             if (_heroUnit.CurrentMp <= 0) _heroUnit.CurrentMp = _heroUnit.MaxMp;
             _heroHp = Mathf.Clamp(_heroUnit.CurrentHp, 1, Mathf.Max(1, _heroUnit.MaxHp));
             _skillSlots = GetLiveSkillSlots();
@@ -256,6 +261,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void TickUnitStatuses(CombatUnitState u, float dt, Transform t, bool isHero)
         {
             if (u?.Statuses == null || u.Statuses.Count == 0) return;
+            if (u.IsDowned || u.CurrentHp <= 0) { u.Statuses.Clear(); return; }
             if (t != null && Application.isPlaying)
             {
                 var fx = t.GetComponent<AetherStatusVfx3DController>();
@@ -265,22 +271,50 @@ namespace PlanetDiscover.Presentation.VaelMora
                     fx.BindUnit(u);
                 }
             }
-            bool hasRegen = false;
-            for (int i = u.Statuses.Count - 1; i >= 0; i--)
+            if (Mode == VmMode.Dead) return;
+            var r = MapStatusRules.TickParty(u.Statuses, dt, u.MaxHp);
+            if (r.Heal > 0 && u.CurrentHp < u.MaxHp)
+                HealUnitWithFeedback(u, r.Heal, t, isHero);
+            if (r.Damage > 0)
+                ApplyVmPartyDotTicks(u, t, isHero, StatusEffectType.Poison, r.Damage, DamagePopupKind.Poison);
+            if (r.BurnDamage > 0)
+                ApplyVmPartyDotTicks(u, t, isHero, StatusEffectType.Burn, r.BurnDamage, DamagePopupKind.Fire);
+            if (r.DoomKnockout)
             {
-                u.Statuses[i].RemainingSeconds -= dt;
-                if (u.Statuses[i].Type == StatusEffectType.Regen) hasRegen = true;
-                if (u.Statuses[i].RemainingSeconds <= 0f) u.Statuses.RemoveAt(i);
-            }
-            if (hasRegen && Mode != VmMode.Dead)
-            {
-                _regenTickAcc += dt;
-                if (_regenTickAcc >= 1.5f)
+                if (isHero)
                 {
-                    _regenTickAcc = 0f;
-                    int heal = Mathf.Max(1, Mathf.RoundToInt(u.MaxHp * 0.04f));
-                    HealUnitWithFeedback(u, heal, t, isHero);
+                    DamageHero(Mathf.Max(HeroMaxHp, u.CurrentHp), t != null ? t.position : _hero.position);
                 }
+                else
+                {
+                    u.CurrentHp = 0;
+                    u.IsDowned = true;
+                    u.DownedRoundsRemaining = 3;
+                    u.Statuses.Clear();
+                    if (t == _valerius) SyncVaelMoraAllyLifeState(_valAnim, u, instantToDead: false);
+                    else if (t == _aurelia) SyncVaelMoraAllyLifeState(_aurAnim, u, instantToDead: false);
+                }
+            }
+        }
+
+        private void ApplyVmPartyDotTicks(CombatUnitState u, Transform t, bool isHero, StatusEffectType type, int ticks, DamagePopupKind kind)
+        {
+            if (u == null || u.IsDowned || u.CurrentHp <= 0) return;
+            float res = u.GetEffectiveResistanceForStatus(type);
+            int per = MapStatusRules.PartyDotDamage(type, u.MaxHp, res);
+            for (int i = 0; i < ticks; i++)
+            {
+                int hp = u.CurrentHp;
+                int dealt = MapStatusRules.ApplyDotKeepingOneHp(ref hp, per);
+                u.CurrentHp = hp;
+                if (isHero)
+                {
+                    _heroHp = Mathf.Clamp(hp, 1, Mathf.Max(1, HeroMaxHp));
+                    _lastSyncedSessionHp = hp;
+                }
+                if (dealt <= 0) continue;
+                if (t != null && Application.isPlaying)
+                    FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * (1.5f + 0.15f * i), dealt, kind, mergeTicks: true);
             }
         }
 
@@ -1333,10 +1367,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     int heal = Mathf.Max(1, Mathf.RoundToInt(HeroMaxHp * healFactor * Mathf.Max(1f, s.PowerMultiplier)));
                     HealUnitWithFeedback(_heroUnit, heal, _hero, isHero: true);
                     var val = ValeriusUnit;
-                    if (val != null && !val.IsDowned && _valerius != null && _hero != null && Vector3.Distance(_valerius.position, _hero.position) < 12f)
+                    if (val != null && !val.IsDowned && val.CurrentHp > 0 && _valerius != null && _hero != null && Vector3.Distance(_valerius.position, _hero.position) < 12f)
                         HealUnitWithFeedback(val, heal, _valerius, isHero: false);
                     var aur = AureliaUnit;
-                    if (aur != null && !aur.IsDowned && _aurelia != null && _hero != null && Vector3.Distance(_aurelia.position, _hero.position) < 12f)
+                    if (aur != null && !aur.IsDowned && aur.CurrentHp > 0 && _aurelia != null && _hero != null && Vector3.Distance(_aurelia.position, _hero.position) < 12f)
                         HealUnitWithFeedback(aur, heal, _aurelia, isHero: false);
                     _hud?.Toast($"{s.DisplayName}: +{heal} HP", 1.8f);
                 }
@@ -1345,7 +1379,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void HealUnitWithFeedback(CombatUnitState u, int amount, Transform t, bool isHero)
         {
-            if (u == null || amount <= 0) return;
+            if (u == null || amount <= 0 || u.IsDowned || u.CurrentHp <= 0) return;
             u.CurrentHp = Mathf.Min(u.MaxHp, u.CurrentHp + amount);
             if (isHero)
             {
@@ -1359,16 +1393,16 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void ApplyPartyPositiveStatus(string skillId, StatusEffectType status)
         {
             float sec = MapStatusRules.ResolveDurationSeconds(skillId, status);
-            if (_heroUnit != null)
+            if (_heroUnit != null && !_heroUnit.IsDowned && _heroUnit.CurrentHp > 0)
             {
                 MapStatusRules.ApplyOrRefresh(_heroUnit.Statuses, status, sec);
                 if (_hero != null) FloatingDamageNumberSystem.Spawn(_hero.position + Vector3.up * 2.0f, 0, DamagePopupKind.Status, false, false, status.ToString().ToUpperInvariant());
             }
             var val = ValeriusUnit;
-            if (val != null && _valerius != null && _hero != null && Vector3.Distance(_valerius.position, _hero.position) < 12f)
+            if (val != null && !val.IsDowned && val.CurrentHp > 0 && _valerius != null && _hero != null && Vector3.Distance(_valerius.position, _hero.position) < 12f)
                 MapStatusRules.ApplyOrRefresh(val.Statuses, status, sec);
             var aur = AureliaUnit;
-            if (aur != null && _aurelia != null && _hero != null && Vector3.Distance(_aurelia.position, _hero.position) < 12f)
+            if (aur != null && !aur.IsDowned && aur.CurrentHp > 0 && _aurelia != null && _hero != null && Vector3.Distance(_aurelia.position, _hero.position) < 12f)
                 MapStatusRules.ApplyOrRefresh(aur.Statuses, status, sec);
         }
 

@@ -89,7 +89,7 @@ namespace PlanetDiscover.Tests
                 UnitId = "hero_test_pet",
                 Name = "Tester",
                 IsPlayerTeam = true,
-                MaxHp = 1000,
+                BaseMaxHp = 1000,
                 CurrentHp = 1000,
                 EquippedPetId = "pet_t6_borboleta_anu"
             };
@@ -100,7 +100,13 @@ namespace PlanetDiscover.Tests
             Assert.GreaterOrEqual(gear.PhysicalDamageBonusPercent, 0.18f);
             Assert.GreaterOrEqual(gear.MagicalDamageBonusPercent, 0.18f);
 
-            var ffxi = FFXICombatant.FromUnitState(unit);
+            var ffxi = new FFXICombatant
+            {
+                UnitId = unit.UnitId,
+                Name = unit.Name,
+                IsPlayerTeam = unit.IsPlayerTeam
+            };
+            ffxi.SyncFromCombatUnit(unit);
             Assert.AreEqual("pet_t6_borboleta_anu", ffxi.EquippedPetId);
             ffxi.StartSkillCooldown("skill_test", 10f);
             Assert.Less(ffxi.GetSkillCooldown("skill_test"), 9.0f, "CDR do pet deve reduzir recarga no combate em tempo real.");

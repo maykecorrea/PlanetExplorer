@@ -45,13 +45,13 @@ namespace PlanetDiscover.Presentation
                 if (_partnerAnim != null && _partnerAnim.IsDead) return false;
                 var pu = GetActiveUnitForActor(_partnerActor)
                     ?? (Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 ? Session.PlayerSquad[1] : null);
-                return pu == null || !pu.IsDowned;
+                return pu == null || (!pu.IsDowned && pu.CurrentHp > 0);
             }
             if (actor == _extraAllyActor)
             {
                 if (_extraAllyAnim != null && _extraAllyAnim.IsDead) return false;
                 var eu = ExtraAllyUnit;
-                return eu == null || !eu.IsDowned;
+                return eu == null || (!eu.IsDowned && eu.CurrentHp > 0);
             }
             return true;
         }

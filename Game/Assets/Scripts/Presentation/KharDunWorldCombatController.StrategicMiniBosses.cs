@@ -406,7 +406,7 @@ namespace PlanetDiscover.Presentation
             // Aplica dano e status no alvo se dentro do alcance efetivo da habilidade
             float hitRadius = skill.IsUltimate ? Mathf.Max(6.8f, skill.RangeMeters * 0.85f) : Mathf.Max(5.2f, skill.RangeMeters * 0.72f);
             float distHero = FlatDist(impactOrigin, HeroPos);
-            bool hitHero = _heroDeathTimer <= 0f && Hero != null && !Hero.IsDowned && distHero <= hitRadius;
+            bool hitHero = _heroDeathTimer <= 0f && Hero != null && !Hero.IsDowned && Hero.CurrentHp > 0 && distHero <= hitRadius;
 
             if (hitHero)
             {
@@ -416,7 +416,8 @@ namespace PlanetDiscover.Presentation
                 ApplyDamageToParty(Hero, false, raw, e.T.position, hitStop: skill.IsUltimate, element: el);
                 RegisterMiniBossPlayerDebuff(skill);
             }
-            else if (targetPartner && PartnerUnit != null && !PartnerUnit.IsDowned && _scene.PartnerTransform != null)
+
+            if ((targetPartner || skill.IsUltimate) && PartnerUnit != null && !PartnerUnit.IsDowned && PartnerUnit.CurrentHp > 0 && _scene.PartnerTransform != null)
             {
                 float distP = FlatDist(impactOrigin, _scene.PartnerTransform.position);
                 if (distP <= hitRadius)

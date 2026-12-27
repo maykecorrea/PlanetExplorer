@@ -1434,6 +1434,7 @@ namespace PlanetDiscover.Core.Items
                 if (!u.IsDowned && u.CurrentHp > 0) continue;
                 u.IsDowned = false;
                 u.DownedRoundsRemaining = 0;
+                u.Statuses?.Clear();
                 if (isCampOrShip) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
                 else u.CurrentHp = 1;
                 revived++;
@@ -1518,7 +1519,7 @@ namespace PlanetDiscover.Core.Items
                 {
                     for (int i = 0; i < snapshots.Count; i++)
                     {
-                        if (snapshots[i] != null && string.Equals(snapshots[i].UnitId, u.UnitId, StringComparison.Ordinal))
+                        if (snapshots[i] != null && string.Equals(snapshots[i].UnitId, u.UnitId, StringComparison.OrdinalIgnoreCase))
                         {
                             snap = snapshots[i];
                             break;

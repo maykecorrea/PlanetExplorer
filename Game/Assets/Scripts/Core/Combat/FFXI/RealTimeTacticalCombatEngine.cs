@@ -172,6 +172,17 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     Attack = Math.Max(Attack, 920 + src.EffectiveMag * 10);
                 }
             }
+
+            IsDowned = src.IsDowned;
+            IsPermanentlyDead = src.IsPermanentlyDead;
+            DownedRoundsRemaining = src.DownedRoundsRemaining;
+            if (!src.IsAlive)
+            {
+                ActiveCast = null;
+                IsEngaged = false;
+                AutoApproachEngagedTarget = false;
+                ActiveTelegraph = null;
+            }
         }
 
         /// <summary>Preserva a fração atual de HP/MP ao reescalar o máximo (não enche automaticamente).</summary>
@@ -1401,6 +1412,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             else
                 Log($"[{skill.DisplayName}] {monster.Name} desencadeou técnica ({ElementDisplayNames.Pt(skill.Element)}) em {targets.Count} alvo(s)!");
 
+            bool hitAnyTarget = false;
             foreach (var hero in targets)
             {
                 if (!hero.IsAlive) continue;
@@ -1411,9 +1423,13 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 }
 
                 float waterBonus = (skill.Element == ElementType.Lightning && hero.InWater) ? 1.30f : 1.0f;
-                float resistMult = (hero.Resistances != null && skill.Element != ElementType.Physical)
-                    ? Math.Max(0f, 1f - hero.Resistances.GetResistance(skill.Element) / 100f)
-                    : 1.0f;
+                var heroGear = EvaluateCombatantGear(hero);
+                float baseElemResist = skill.Element != ElementType.Physical
+                    ? hero.GetEffectiveElementalResistFraction(skill.Element)
+                    : 0f;
+                float totalElemResist = Math.Min(0.95f, Math.Max(-0.50f, baseElemResist + heroGear.AllElementalResistPercent));
+                float resistMult = skill.Element != ElementType.Physical ? Math.Max(0.05f, 1f - totalElemResist) : 1.0f;
+                if (baseElemResist >= 0.999f) resistMult = 0f;
                 int raw = resistMult <= 0.001f
                     ? 0
                     : Math.Max(45, (int)Math.Round(monster.WeaponDamage * skill.DamageMultiplier * waterBonus * resistMult));
@@ -1422,8 +1438,11 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     || (!string.IsNullOrEmpty(skill.SkillId) && skill.SkillId.IndexOf("pois", StringComparison.OrdinalIgnoreCase) >= 0)
                     || (!string.IsNullOrEmpty(skill.SkillId) && skill.SkillId.IndexOf("venom", StringComparison.OrdinalIgnoreCase) >= 0);
                 if (raw > 0)
+                {
                     ApplyDamage(monster, hero, raw, isPhysical: !skill.IsMagical, ignoreShadows: ignoreShadows,
                         element: skill.Element, isPoison: isPoisonSkill, skillId: skill.SkillId);
+                    hitAnyTarget = true;
+                }
                 else
                     EmitDamagePopup(hero, monster, 0, skill.Element, isDodge: true, skillId: skill.SkillId, customLabel: "IMUNE");
 
@@ -1454,16 +1473,17 @@ namespace PlanetDiscover.Core.Combat.FFXI
                         hero.CurrentMp = Math.Max(0, hero.CurrentMp - skill.ManaDrain);
                     if (skill.TpDrain > 0)
                         hero.Tp = Math.Max(0, hero.Tp - skill.TpDrain);
-                    if (skill.SelfHealPercent > 0f && skill.TargetKind != MonsterSkillTargetKind.SelfBuff)
-                    {
-                        int vampHeal = Math.Max(30, (int)Math.Round(monster.MaxHp * skill.SelfHealPercent));
-                        monster.CurrentHp = Math.Min(monster.MaxHp, monster.CurrentHp + vampHeal);
-                        EmitDamagePopup(monster, monster, vampHeal, ElementType.Light, isHeal: true, skillId: skill.SkillId);
-                    }
 
                     if (skill.KnockbackMeters > 0.01f && hero.IsAlive)
                         ApplyPushDisplacementWithPhysics(monster, hero, skill.KnockbackMeters, isCriticalPush: false);
                 }
+            }
+
+            if (hitAnyTarget && monster.IsAlive && skill.SelfHealPercent > 0f && skill.TargetKind != MonsterSkillTargetKind.SelfBuff)
+            {
+                int vampHeal = Math.Max(30, (int)Math.Round(monster.MaxHp * skill.SelfHealPercent));
+                monster.CurrentHp = Math.Min(monster.MaxHp, monster.CurrentHp + vampHeal);
+                EmitDamagePopup(monster, monster, vampHeal, ElementType.Light, isHeal: true, skillId: skill.SkillId);
             }
         }
 
@@ -1949,11 +1969,12 @@ namespace PlanetDiscover.Core.Combat.FFXI
             if (caster.IsPlayerTeam)
                 EmitCharacterMotionEvent(caster, target ?? caster, CharacterMotionEventKind.MagicCast, id);
 
+            var casterGear = EvaluateCombatantGear(caster);
             switch (id)
             {
                 case "storm_sovereign_field":
                 {
-                    int mpCost = 34;
+                    int mpCost = GearPassiveEffectsEngine.ComputeEffectiveSkillMpCost(casterGear, caster.EquippedNecklaceId, id, 34);
                     if (caster.CurrentMp < mpCost) return 0;
                     caster.CurrentMp -= mpCost;
                     var field = FieldEntities.SpawnGroundField(
@@ -1978,7 +1999,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 case "storm_vortex_orb":
                 {
                     if (target == null) return 0;
-                    int mpCost = 28;
+                    int mpCost = GearPassiveEffectsEngine.ComputeEffectiveSkillMpCost(casterGear, caster.EquippedNecklaceId, id, 28);
                     if (caster.CurrentMp < mpCost) return 0;
                     caster.CurrentMp -= mpCost;
                     var orb = FieldEntities.SpawnFloatingOrb(
@@ -1995,7 +2016,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 case "storm_sky_judgment":
                 {
                     if (target == null) return 0;
-                    int mpCost = 36;
+                    int mpCost = GearPassiveEffectsEngine.ComputeEffectiveSkillMpCost(casterGear, caster.EquippedNecklaceId, id, 36);
                     if (caster.CurrentMp < mpCost) return 0;
                     caster.CurrentMp -= mpCost;
                     int baseDmg = Math.Max(165, (int)Math.Round(caster.Int * 2.45f));
@@ -2020,7 +2041,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 default:
                 {
                     if (target == null) return 0;
-                    int mpCost = 18;
+                    int mpCost = GearPassiveEffectsEngine.ComputeEffectiveSkillMpCost(casterGear, caster.EquippedNecklaceId, id, 18);
                     if (caster.CurrentMp < mpCost) return 0;
                     caster.CurrentMp -= mpCost;
                     int baseDmg = Math.Max(110, (int)Math.Round(caster.Int * 1.75f));
@@ -2266,6 +2287,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
         {
             if (dmg < 0)
             {
+                if (target == null || !target.IsAlive) return;
                 int heal = -dmg;
                 float healBonus = (attacker?.DestinyModifiers != null ? attacker.DestinyModifiers.HealingBonusPercent : 0f)
                                 + (attacker?.AstralPassives != null ? attacker.AstralPassives.HealingBonusPercent : 0f)
@@ -2281,13 +2303,13 @@ namespace PlanetDiscover.Core.Combat.FFXI
             if (isPhysical && !ignoreShadows && target.UtsusemiShadows > 0)
             {
                 target.UtsusemiShadows--;
-                if (!attacker.IsPlayerTeam && target.IsPlayerTeam)
+                if (attacker != null && !attacker.IsPlayerTeam && target.IsPlayerTeam)
                 {
                     attacker.Enmity.ApplyShadowLossPenalty(target.UnitId);
                     EmitCharacterMotionEvent(target, attacker, CharacterMotionEventKind.Dodge);
                 }
                 EmitDamagePopup(target, attacker, 0, ElementType.Physical, isDodge: true, skillId: skillId);
-                Log($"[UTSUSEMI] Sombra de {target.Name} absorveu o ataque de {attacker.Name}! ({target.UtsusemiShadows} restantes)");
+                Log($"[UTSUSEMI] Sombra de {target.Name} absorveu o ataque de {(attacker != null ? attacker.Name : "campo")}! ({target.UtsusemiShadows} restantes)");
                 return;
             }
 
@@ -2339,14 +2361,21 @@ namespace PlanetDiscover.Core.Combat.FFXI
             else if (target.IsPlayerTeam && mitigated > 0 && target.CurrentHp > 0)
                 EmitCharacterMotionEvent(target, attacker, CharacterMotionEventKind.HitReceived);
 
-            string enmityOwnerId = redirectEnmityToAlly != null ? redirectEnmityToAlly.UnitId : attacker.UnitId;
-            if (!target.IsPlayerTeam && attacker.IsPlayerTeam)
+            if (attacker != null)
             {
-                target.Enmity.AddEnmity(enmityOwnerId, mitigated * 0.45f, mitigated * 1.10f);
+                string enmityOwnerId = redirectEnmityToAlly != null ? redirectEnmityToAlly.UnitId : attacker.UnitId;
+                if (!target.IsPlayerTeam && attacker.IsPlayerTeam)
+                {
+                    target.Enmity.AddEnmity(enmityOwnerId, mitigated * 0.45f, mitigated * 1.10f);
+                }
+                else if (target.IsPlayerTeam && !attacker.IsPlayerTeam)
+                {
+                    attacker.Enmity.ApplyDamageTakenPenalty(target.UnitId, mitigated, target.MaxHp);
+                }
             }
-            else if (target.IsPlayerTeam && !attacker.IsPlayerTeam)
+            else if (redirectEnmityToAlly != null && !target.IsPlayerTeam)
             {
-                attacker.Enmity.ApplyDamageTakenPenalty(target.UnitId, mitigated, target.MaxHp);
+                target.Enmity.AddEnmity(redirectEnmityToAlly.UnitId, mitigated * 0.45f, mitigated * 1.10f);
             }
 
             // Refletir Dano das Armaduras T3/T5 (Contra-Pulso Cinético / Fortaleza Viva)
@@ -2390,11 +2419,11 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 return;
             }
 
-            // 2º: Reraise
+            // 2º: Reraise (25% HP — alinhado com TacticalCombatEngine e MapStatusRules)
             if (target.HasStatus(StatusEffectType.Reraise))
             {
                 target.Statuses.RemoveAll(s => s.Type == StatusEffectType.Reraise);
-                target.CurrentHp = Math.Max(1, target.MaxHp / 2);
+                target.CurrentHp = Math.Max(1, (int)Math.Round(target.MaxHp * 0.25f));
                 Log($"BACKUP VITAL (RERAISE)! {target.Name} levantou com {target.CurrentHp} HP!");
                 return;
             }
@@ -2513,7 +2542,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             switch (trust.Role)
             {
                 case TrustAiRole.Tank:
-                    if (enemy.Enmity.GetTopHateUnitId() != trust.UnitId)
+                    if (enemy.Enmity.GetTopHateUnitId(id => { var u = Get(id); return u != null && u.IsAlive; }) != trust.UnitId)
                     {
                         enemy.Enmity.ApplyProvoke(trust.UnitId, 50f);
                         trust.AiActionCooldown = 6f;
@@ -2526,7 +2555,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     if (injured != null && trust.CurrentMp >= 30 && !trust.IsSkillOnCooldown("trust_heal"))
                     {
                         trust.CurrentMp -= 30;
-                        int heal = Math.Max(150, trust.Mnd * 4);
+                        float healGearMult = 1f + EvaluateCombatantGear(trust).HealingBonusPercent;
+                        int heal = Math.Max(150, (int)Math.Round(trust.Mnd * 4 * healGearMult));
                         injured.CurrentHp = Math.Min(injured.MaxHp, injured.CurrentHp + heal);
                         EmitDamagePopup(injured, trust, heal, ElementType.Light, isHeal: true);
                         enemy.Enmity.AddEnmity(trust.UnitId, heal * 0.25f, heal * 0.50f);
@@ -2538,12 +2568,12 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
                 case TrustAiRole.Support:
                     var leader = Combatants.Find(c => c.IsPlayerTeam && c.Role == TrustAiRole.PlayerControlled && c.IsAlive);
-                    if (leader != null && leader.Haste.MagicHaste < 0.30f && !trust.IsSkillOnCooldown("trust_haste"))
+                    if (leader != null && !leader.HasStatus(StatusEffectType.Haste) && !trust.IsSkillOnCooldown("trust_haste"))
                     {
-                        leader.Haste.MagicHaste = 0.30f;
+                        ApplyOrRefreshStatus(leader, StatusEffectType.Haste, 18f);
                         trust.StartSkillCooldown("trust_haste", 18f);
                         trust.AiActionCooldown = 10f;
-                        Log($"[Trust Support] {trust.Name} lançou Haste II (+30% Magic Haste) em {leader.Name} (CD 18s)!");
+                        Log($"[Trust Support] {trust.Name} lançou Haste em {leader.Name} (18s · CD 18s)!");
                     }
                     break;
 
@@ -2607,8 +2637,10 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 return false;
             }
 
-            // Custo de MP (escalado na Arena) e TP
-            int arenaMpCost = slot.MpCost > 0 ? slot.MpCost * 2 : 0;
+            // Custo de MP (escalado na Arena + descontos de equipamento/pet/colar) e TP
+            var casterGear = EvaluateCombatantGear(caster);
+            int baseArenaMpCost = slot.MpCost > 0 ? slot.MpCost * 2 : 0;
+            int arenaMpCost = GearPassiveEffectsEngine.ComputeEffectiveSkillMpCost(casterGear, caster.EquippedNecklaceId, slot.SkillId, baseArenaMpCost);
             if (caster.CurrentMp < arenaMpCost)
             {
                 message = $"MP insuficiente para {slot.DisplayName} ({caster.CurrentMp}/{arenaMpCost}).";
@@ -2625,7 +2657,8 @@ namespace PlanetDiscover.Core.Combat.FFXI
             {
                 caster.CurrentMp -= arenaMpCost;
                 if (slot.TpCost > 0) caster.Tp = Math.Max(0, caster.Tp - slot.TpCost);
-                int baseHeal = Math.Max(180, (int)Math.Round(caster.MaxHp * (0.24f * slot.PowerMultiplier)));
+                float healGearMult = 1f + casterGear.HealingBonusPercent;
+                int baseHeal = Math.Max(180, (int)Math.Round(caster.MaxHp * (0.24f * slot.PowerMultiplier) * healGearMult));
                 int healedUnits = 0;
                 foreach (var ally in Combatants)
                 {
@@ -2658,7 +2691,18 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 caster.CurrentMp -= arenaMpCost;
                 if (slot.TpCost > 0) caster.Tp = Math.Max(0, caster.Tp - slot.TpCost);
                 StatusEffectType buff = slot.InflictsStatus != StatusEffectType.None ? slot.InflictsStatus : StatusEffectType.Protect;
-                ApplyOrRefreshStatus(caster, buff, 14f);
+                if (slot.IsAreaOfEffect)
+                {
+                    foreach (var ally in Combatants)
+                    {
+                        if (!ally.IsPlayerTeam || !ally.IsAlive) continue;
+                        ApplyOrRefreshStatus(ally, buff, 14f);
+                    }
+                }
+                else
+                {
+                    ApplyOrRefreshStatus(caster, buff, 14f);
+                }
                 if (slot.SkillId.IndexOf("utsusemi", StringComparison.OrdinalIgnoreCase) >= 0)
                     caster.UtsusemiShadows = Math.Max(caster.UtsusemiShadows, 4);
                 else if (slot.SkillId.IndexOf("rollback", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -2753,27 +2797,33 @@ namespace PlanetDiscover.Core.Combat.FFXI
                     float dx = foe.PositionX - caster.PositionX;
                     float dz = foe.PositionZ - caster.PositionZ;
                     float len = Math.Max(0.01f, (float)Math.Sqrt(dx * dx + dz * dz));
-                    foe.PositionX = ClampArenaCoord(foe.PositionX + (dx / len) * 2.2f);
-                    foe.PositionZ = ClampArenaCoord(foe.PositionZ + (dz / len) * 2.2f);
+                    float nextX = foe.PositionX + (dx / len) * 2.2f;
+                    float nextZ = foe.PositionZ + (dz / len) * 2.2f;
+                    ClampArenaPosition(ref nextX, ref nextZ);
+                    foe.PositionX = nextX;
+                    foe.PositionZ = nextZ;
                     foe.ElevationY = SampleArenaElevation(foe.PositionX, foe.PositionZ);
                 }
             }
 
-            // Efeitos benéficos secundários na Party (ex.: Passo Dimensional -> Haste; Espiral da Borboleta -> Haste + Regen)
-            if (slot.InflictsStatus == StatusEffectType.Haste)
+            // Efeitos benéficos secundários na Party (ex.: Passo Dimensional -> Haste; Espiral da Borboleta -> Haste + Regen; Protect/Regen em ofensivas)
+            if (slot.InflictsStatus == StatusEffectType.Haste ||
+                slot.InflictsStatus == StatusEffectType.Protect ||
+                slot.InflictsStatus == StatusEffectType.Regen)
             {
                 if (slot.IsAreaOfEffect)
                 {
                     foreach (var ally in Combatants)
                     {
                         if (!ally.IsPlayerTeam || !ally.IsAlive) continue;
-                        ApplyOrRefreshStatus(ally, StatusEffectType.Haste, 10f);
-                        ApplyOrRefreshStatus(ally, StatusEffectType.Regen, 10f);
+                        ApplyOrRefreshStatus(ally, slot.InflictsStatus, 10f);
+                        if (slot.InflictsStatus == StatusEffectType.Haste)
+                            ApplyOrRefreshStatus(ally, StatusEffectType.Regen, 10f);
                     }
                 }
                 else
                 {
-                    ApplyOrRefreshStatus(caster, StatusEffectType.Haste, 6f);
+                    ApplyOrRefreshStatus(caster, slot.InflictsStatus, slot.InflictsStatus == StatusEffectType.Haste ? 6f : 10f);
                 }
             }
 
@@ -2797,7 +2847,19 @@ namespace PlanetDiscover.Core.Combat.FFXI
             return true;
         }
 
-        private float ClampArenaCoord(float val) => Math.Max(-(ArenaRadius - 1.0f), Math.Min(ArenaRadius - 1.0f, val));
+        private void ClampArenaPosition(ref float x, ref float z)
+        {
+            float maxRadius = Math.Max(0f, ArenaRadius - 1.0f);
+            float relX = x - ArenaCenterX;
+            float relZ = z - ArenaCenterZ;
+            float radDist = (float)Math.Sqrt(relX * relX + relZ * relZ);
+            if (radDist > maxRadius && radDist > 0.001f)
+            {
+                float clamp = maxRadius / radDist;
+                x = ArenaCenterX + relX * clamp;
+                z = ArenaCenterZ + relZ * clamp;
+            }
+        }
 
         private void Log(string msg)
         {

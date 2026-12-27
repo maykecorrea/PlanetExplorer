@@ -552,12 +552,10 @@ namespace PlanetDiscover.Presentation.Party
                 {
                     var u = s.PlayerSquad[i];
                     if (u == null) continue;
-                    // Só exibe companheiros na barra quando já recrutados no grupo (ou quando há mais de 1 membro no squad)
-                    if (i > 0 && !IsValeriusInParty && s.PlayerSquad.Count <= 1) continue;
                     list.Add(BuildUnitMemberView(s, u, isLeader: i == 0, valeriusPortraitTex: LoadValeriusPortrait2D()));
                 }
             }
-            if (list.Count <= 1 && IsValeriusInParty && HasActiveCompanionInSquad)
+            if (list.Count <= 1 && IsValeriusInParty && HasActiveCompanionInSquad && s?.PlayerSquad != null && s.PlayerSquad.Count > 1)
                 list.Add(BuildValeriusView());
             return list;
         }
@@ -621,7 +619,9 @@ namespace PlanetDiscover.Presentation.Party
 
         public void OpenAiPanel()
         {
-            if (AiPanel == null || !IsValeriusInParty) return;
+            bool hasActiveCompanions = HasActiveCompanionInSquad
+                && (IsValeriusInParty || (Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1));
+            if (AiPanel == null || !hasActiveCompanions) return;
             Scene?.CloseGameplayMenus();
             AiPanel.Open(Settings, BuildMemberViews());
             if (Tutorial.IsActive && Tutorial.Step == 1) { Tutorial.Next(Progress); ShowTutorialStep(Tutorial.Step); }
@@ -856,7 +856,7 @@ namespace PlanetDiscover.Presentation.Party
             if (anim != null && anim.IsDead) return; // caído fica onde caiu
             var unit = Scene.GetActiveUnitForActor(partner)
                 ?? (Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 ? Session.PlayerSquad[1] : null);
-            if (unit != null && unit.IsDowned) return;
+            if (unit != null && (unit.IsDowned || unit.CurrentHp <= 0)) return;
 
             if (frozen)
             {

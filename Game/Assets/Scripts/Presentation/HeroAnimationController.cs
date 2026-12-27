@@ -951,16 +951,66 @@ namespace PlanetDiscover.Presentation
         public void TriggerDeath(float playbackSpeed)
         {
             if (IsDead) return;
-            IsDead = true;
-            if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
-            _actionOverrideTimer = 999f;
-            CurrentState = HeroMotionState.Dying;
-            PlayClipForCurrentState(instant: false, previousState: CurrentState);
+            var prevState = CurrentState;
+            BeginDeadState();
+            var deathClip = EnsureDyingClipLoaded();
+            PlayClipForCurrentState(instant: false, previousState: prevState);
+            if (deathClip == null) return;
             if (playbackSpeed > 0.01f && Mathf.Abs(playbackSpeed - 1f) > 0.01f && ActivePlayable.IsValid())
             {
-                ActivePlayable.SetSpeed(playbackSpeed);
-                CurrentPlaybackSpeed = playbackSpeed;
+                float safeSpeed = Mathf.Clamp(playbackSpeed, 0.25f, 3.0f);
+                ActivePlayable.SetSpeed(safeSpeed);
+                CurrentPlaybackSpeed = safeSpeed;
             }
+        }
+
+        /// <summary>
+        /// Posiciona imediatamente o corpo no último quadro da animação de morte (deitado no chão),
+        /// para aliados que já nascem, recarregam ou voltam da Reserva com estado caído (<c>IsDowned || CurrentHp &lt;= 0</c>).
+        /// </summary>
+        public void TriggerDeathInstant()
+        {
+            if (IsDead && CurrentState == HeroMotionState.Dying && ActivePlayable.IsValid() && CurrentPlaybackSpeed <= 0.001f)
+                return;
+            var prevState = CurrentState;
+            BeginDeadState();
+            var deathClip = EnsureDyingClipLoaded();
+            if (deathClip == null) return;
+            PlayClipForCurrentState(instant: true, previousState: prevState);
+            if (ActivePlayable.IsValid())
+            {
+                double endTime = deathClip.length > 0.02f ? Math.Max(0.0, deathClip.length - 0.001) : 0.0;
+                ActivePlayable.SetTime(endTime);
+                ActivePlayable.SetSpeed(0.0);
+                CurrentPlaybackSpeed = 0f;
+            }
+        }
+
+        private void BeginDeadState()
+        {
+            IsDead = true;
+            if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
+            _isPlayingRunStop = false;
+            _runStopRemainingSeconds = 0f;
+            _pendingReturnToIdleAfterOverride = false;
+            _swingInertiaCurveActive = false;
+            _actionOverrideTimer = 999f;
+            if (_playbackFrozen) SetPlaybackFrozen(false);
+            else _playbackFrozen = false;
+            CurrentState = HeroMotionState.Dying;
+        }
+
+        private AnimationClip EnsureDyingClipLoaded()
+        {
+            if (_loadedClips.Count == 0)
+                LoadAllClipsFromResources();
+            if (_loadedClips.TryGetValue(HeroMotionState.Dying, out var existing) && existing != null)
+                return existing;
+            if (ActiveProfile != null && !string.IsNullOrEmpty(ActiveProfile.DeathClip))
+                OverrideStateClip(HeroMotionState.Dying, ActiveProfile.DeathClip);
+            if (!_loadedClips.TryGetValue(HeroMotionState.Dying, out existing) || existing == null)
+                OverrideStateClip(HeroMotionState.Dying, "Dying");
+            return _loadedClips.TryGetValue(HeroMotionState.Dying, out existing) ? existing : null;
         }
 
         /// <summary>Segundos de clip até o quadril chegar ao chão (medido no Blender, 90% da queda).</summary>
@@ -1289,6 +1339,7 @@ namespace PlanetDiscover.Presentation
 
         public bool PlayPersonalityIdle(string characterId, float initialPoseSeconds = 0.25f, bool fullLayer = true)
         {
+            if (IsDead) return false;
             if (UseCustomAvatarRelaxedIdle(out string customRelaxed))
             {
                 if (_idleDriver != null) _idleDriver.enabled = false;
@@ -1406,7 +1457,7 @@ namespace PlanetDiscover.Presentation
                 if (personality != null && (_idleDriver == null || !_idleDriver.FullLayer)) EnsureIdlePersonalityDriver(personality, false);
             }
 
-            if (_graphInitialized)
+            if (_graphInitialized && !IsDead)
                 PlayClipForCurrentState(instant: true);
         }
 
@@ -2369,6 +2420,7 @@ namespace PlanetDiscover.Presentation
 
         public void TriggerActionAnimation(HeroMotionState actionState, float durationSeconds = 1.15f)
         {
+            if (IsDead) return;
             if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
             _activeDynamicClipName = null;
             CurrentState = actionState;
@@ -2448,6 +2500,7 @@ namespace PlanetDiscover.Presentation
 
         public void TriggerActionById(string actionOrSkillId, float durationSeconds = 1.15f)
         {
+            if (IsDead) return;
             if (!string.IsNullOrEmpty(actionOrSkillId))
             {
                 if (_arcanaPersonalityActive)

@@ -2778,7 +2778,11 @@ namespace PlanetDiscover.Presentation
                     _partnerWeapon = ValeriusKnightIntroDirector.EquipValeriusLavaBlade(_partnerActor);
                     _partnerAnim?.EvaluateGraphStepForBatch(0.35f);
                     var valUnit = FindRosterUnitByIdOrTag("party_valerius", "valerius");
-                    if (valUnit != null) RegisterPartyBody(_partnerActor, valUnit);
+                    if (valUnit != null)
+                    {
+                        RegisterPartyBody(_partnerActor, valUnit);
+                        SyncBodyLifeState(_partnerAnim, valUnit, instantToDead: true);
+                    }
                 }
                 // Sempre ao lado do herói (saída da caverna, return journey, load). Antes só o
                 // return journey chamava Snap, e no Cenário A o placeholder nem era adotado.
@@ -3267,6 +3271,7 @@ namespace PlanetDiscover.Presentation
         {
             if (!_runtimeReady) return; // inicialização fatiada ainda rodando sob o loading
             EnsurePreloadRegistration();
+            SyncCompanionBodyLifeStates(instantToDead: false);
             if (Time.unscaledTime >= _nextActorVisibilityAuditTime)
             {
                 _nextActorVisibilityAuditTime = Time.unscaledTime + 1.5f;
@@ -3755,11 +3760,17 @@ namespace PlanetDiscover.Presentation
             // Com a party ativa quem move é o PartyCompanionDirector (A*, corrida, teleporte de alcance, IA).
             bool partyMovesPartner = _party != null && _party.OwnsPartnerMovement;
             bool partnerHeld = _worldCombat != null && _worldCombat.IsPartnerHeldInPlace; // raízes / Pausa Tática
-            if (!partyMovesPartner && !partnerHeld && _partnerActor != null && _heroActor != null && (_partnerAnim == null || !_partnerAnim.IsDead))
+            var partnerFollowUnit = _partnerActor != null ? GetActiveUnitForActor(_partnerActor) : null;
+            bool partnerAliveForFollow = (_partnerAnim == null || !_partnerAnim.IsDead)
+                && (partnerFollowUnit == null || (!partnerFollowUnit.IsDowned && partnerFollowUnit.CurrentHp > 0));
+            if (!partyMovesPartner && !partnerHeld && _partnerActor != null && _heroActor != null && partnerAliveForFollow)
                 StepCompanionFollow(_partnerActor, _partnerAnim, _partnerFootOffsetY, ref _fallbackPartnerVy, 2.1f, 0f, dt, isSprinting);
 
             // Protagonista oficial (Kael/Aelira) como 2º acompanhante: ao lado oposto, sem IA de combate de mundo
-            if (_extraAllyActor != null && _heroActor != null && (_extraAllyAnim == null || !_extraAllyAnim.IsDead)
+            var extraFollowUnit = _extraAllyActor != null ? ExtraAllyUnit : null;
+            bool extraAliveForFollow = (_extraAllyAnim == null || !_extraAllyAnim.IsDead)
+                && (extraFollowUnit == null || (!extraFollowUnit.IsDowned && extraFollowUnit.CurrentHp > 0));
+            if (_extraAllyActor != null && _heroActor != null && extraAliveForFollow
                 && !(_worldCombat != null && _worldCombat.ExtraAllyInCombat)) // lutando: quem move é a IA de combate do 3º membro
             {
                 float extraFlat = CompanionEscortRules.FlatDistance(_extraAllyActor.position.x, _extraAllyActor.position.z, _heroActor.position.x, _heroActor.position.z);
@@ -5342,7 +5353,11 @@ namespace PlanetDiscover.Presentation
                         }
                     }
                 }
-                if (mapped != null) RegisterPartyBody(_partnerActor, mapped);
+                if (mapped != null)
+                {
+                    RegisterPartyBody(_partnerActor, mapped);
+                    SyncBodyLifeState(_partnerAnim, mapped, instantToDead: true);
+                }
             }
             if (IsPartyBodyMapCompleteAndDistinct())
                 RememberPartyBodyActors();
@@ -5410,6 +5425,7 @@ namespace PlanetDiscover.Presentation
                     {
                         AdoptPartnerActor(go.transform, partnerCandidate.UnitId, alreadyConfiguredBySpawn: true);
                         _partnerFootOffsetY = spawnedFootOffsetY;
+                        SyncBodyLifeState(_partnerAnim, partnerCandidate, instantToDead: true);
                         SnapPartnerNearHero();
                         _failedExtraSpawnUnitId = null;
                         partnerId = GetKnownUnitIdForBody(_partnerActor);
@@ -5481,6 +5497,7 @@ namespace PlanetDiscover.Presentation
             RegisterPartyBody(_extraAllyActor, targetUnit);
             RememberPartyBodyActors();
             PlaceExtraAllyBesideHero();
+            SyncBodyLifeState(_extraAllyAnim, targetUnit, instantToDead: true);
             return true;
         }
 
@@ -6324,7 +6341,7 @@ namespace PlanetDiscover.Presentation
                         if (shouldBeActive)
                         {
                             SnapPartnerNearHero();
-                            _partnerAnim?.ResetAlive(true);
+                            SyncBodyLifeState(_partnerAnim, GetActiveUnitForActor(_partnerActor), instantToDead: true);
                         }
                     }
                 }
@@ -6339,7 +6356,7 @@ namespace PlanetDiscover.Presentation
                         if (shouldBeActive)
                         {
                             PlaceExtraAllyBesideHero();
-                            _extraAllyAnim?.ResetAlive(true);
+                            SyncBodyLifeState(_extraAllyAnim, ExtraAllyUnit, instantToDead: true);
                         }
                     }
                 }
@@ -6580,20 +6597,62 @@ namespace PlanetDiscover.Presentation
                 if (_heroActor != null && _partyBodyUnits.TryGetValue(_heroActor, out var uh) && IsSameUnit(uh, unit)) return _heroAnim;
                 return null;
             }
-            return _partnerAnim;
+            if (_heroActor != null && Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 && IsSameUnit(Session.PlayerSquad[0], unit))
+                return _heroAnim;
+            if (_partnerActor != null && Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 && IsSameUnit(Session.PlayerSquad[1], unit))
+                return _partnerAnim;
+            return null;
         }
 
-        /// <summary>Checkpoint: levanta os corpos caídos de companheiros que voltaram a viver (parceiro e 3º membro).</summary>
-        public void ReviveCompanionBodiesIfAlive()
+        /// <summary>
+        /// Garante invariante visual 3D ↔ CombatUnitState para companheiros (parceiro e 3º membro):
+        /// caídos (<c>IsDowned || CurrentHp &lt;= 0</c>) ficam deitados no chão; vivos ficam de pé.
+        /// </summary>
+        public void SyncCompanionBodyLifeStates(bool instantToDead = true)
         {
             var squad = Session?.PlayerSquad;
             if (squad == null) return;
-            var pu = GetActiveUnitForActor(_partnerActor) ?? (squad.Count > 1 ? squad[1] : null);
-            if (_partnerAnim != null && _partnerAnim.IsDead && pu != null && !pu.IsDowned && pu.CurrentHp > 0)
-            { _partnerAnim.ResetAlive(true); SnapPartnerNearHero(); }
-            var xu = ExtraAllyUnit;
-            if (_extraAllyAnim != null && _extraAllyAnim.IsDead && xu != null && !xu.IsDowned && xu.CurrentHp > 0)
-            { _extraAllyAnim.ResetAlive(true); PlaceExtraAllyBesideHero(); }
+            if (_partnerActor != null && _partnerActor.gameObject.activeSelf)
+            {
+                var pu = GetActiveUnitForActor(_partnerActor);
+                if (pu == null && !_partyBodyUnits.ContainsKey(_partnerActor) && squad.Count > 1)
+                    pu = squad[1];
+                SyncBodyLifeState(_partnerAnim, pu, instantToDead, SnapPartnerNearHero);
+            }
+            if (_extraAllyActor != null && _extraAllyActor.gameObject.activeSelf)
+            {
+                SyncBodyLifeState(_extraAllyAnim, ExtraAllyUnit, instantToDead, PlaceExtraAllyBesideHero);
+            }
+        }
+
+        private static void SyncBodyLifeState(HeroAnimationController anim, CombatUnitState unit, bool instantToDead, Action onRevived = null)
+        {
+            if (anim == null || unit == null) return;
+            bool shouldBeDead = unit.IsDowned || unit.CurrentHp <= 0;
+            if (shouldBeDead)
+            {
+                if (instantToDead)
+                {
+                    anim.TriggerDeathInstant();
+                }
+                else if (!anim.IsDead)
+                {
+                    var dc = anim.GetLoadedClip(HeroMotionState.Dying);
+                    float fall = HeroAnimationController.GetDeathFallClipSeconds(dc != null ? HeroAnimationController.GetResourceNameOfClip(dc) : "");
+                    anim.TriggerDeath(Mathf.Clamp(fall / 1.3f, 1f, 2.4f));
+                }
+            }
+            else if (anim.IsDead)
+            {
+                anim.ResetAlive(true);
+                onRevived?.Invoke();
+            }
+        }
+
+        /// <summary>Checkpoint/runtime: sincroniza corpos caídos e vivos de companheiros (parceiro e 3º membro).</summary>
+        public void ReviveCompanionBodiesIfAlive()
+        {
+            SyncCompanionBodyLifeStates(instantToDead: true);
         }
 
         /// <summary>
@@ -7360,8 +7419,9 @@ namespace PlanetDiscover.Presentation
                 {
                     var u = Session.PlayerSquad[i];
                     if (u == null) continue;
-                    if (u.IsDowned || u.CurrentHp <= 0) { u.IsDowned = false; u.CurrentHp = 1; }   // checkpoint não cura
+                    if (u.IsDowned || u.CurrentHp <= 0) { u.IsDowned = false; u.DownedRoundsRemaining = 0; u.Statuses?.Clear(); u.CurrentHp = 1; }   // checkpoint não cura
                 }
+                ReviveCompanionBodiesIfAlive();
             }
             Session.CurrentSaveSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
             return Session.SaveToManualSlot(manualSaveSlot1To4, checkpointLabel);

@@ -201,7 +201,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         _valerius.position = snap + Vector3.up * _valFoot;
                         if (Mode == VmMode.Surface) PlaceOnGround(_valerius, _valFoot);
                         _valVy = 0f;
-                        _valAnim?.ResetAlive(true);
+                        SyncVaelMoraAllyLifeState(_valAnim, ValeriusUnit, instantToDead: true);
                     }
                 }
             }
@@ -221,7 +221,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         _aurelia.position = snap + Vector3.up * _aurFoot;
                         if (Mode == VmMode.Surface) PlaceOnGround(_aurelia, _aurFoot);
                         _aurVy = 0f;
-                        _aurAnim?.ResetAlive(true);
+                        SyncVaelMoraAllyLifeState(_aurAnim, AureliaUnit, instantToDead: true);
                     }
                 }
             }
@@ -229,6 +229,29 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Banter != null)
                 Banter.AureliaInParty = IsAureliaActiveInParty;
             RefreshVaelMoraPartyHud(force: true);
+        }
+
+        private static bool IsVaelMoraAllyAlive(PlanetDiscover.Core.Combat.CombatUnitState unit, HeroAnimationController anim)
+            => (anim == null || !anim.IsDead) && (unit == null || (!unit.IsDowned && unit.CurrentHp > 0));
+
+        private static void SyncVaelMoraAllyLifeState(HeroAnimationController anim, PlanetDiscover.Core.Combat.CombatUnitState unit, bool instantToDead)
+        {
+            if (anim == null || unit == null) return;
+            bool shouldBeDead = unit.IsDowned || unit.CurrentHp <= 0;
+            if (shouldBeDead)
+            {
+                if (instantToDead) anim.TriggerDeathInstant();
+                else if (!anim.IsDead)
+                {
+                    var dc = anim.GetLoadedClip(HeroMotionState.Dying);
+                    float fall = HeroAnimationController.GetDeathFallClipSeconds(dc != null ? HeroAnimationController.GetResourceNameOfClip(dc) : "");
+                    anim.TriggerDeath(Mathf.Clamp(fall / 1.3f, 1f, 2.4f));
+                }
+            }
+            else if (anim.IsDead)
+            {
+                anim.ResetAlive(true);
+            }
         }
 
         private bool ResolveLevelUpTarget(PlanetDiscover.Core.Combat.CombatUnitState unit, out Transform target, out float footOffsetY)
@@ -708,6 +731,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             Vector3 valSpawn = spawnAtRuinsCp ? spawn + new Vector3(-1.4f, 0f, -1.6f) : spawn + new Vector3(2.2f, 0f, -2f);
             _valerius = SpawnCompanion("party_valerius_korr", "grao_arquiteto_lamina", valSpawn, HeroRuntimeSpawnAndLocomotion.DefaultPartnerHeightMeters, out _valAnim, out _valFoot, "Valerius_Korr");
             _valWeapon = _valerius != null ? _valerius.GetComponent<CharacterWeaponAttachmentController>() : null;
+            SyncVaelMoraAllyLifeState(_valAnim, ValeriusUnit, instantToDead: true);
 
             // Aurelia Solis NÃO brota do nada no spawn inicial: ela só acompanha desde a chegada se já foi recrutada antes;
             // caso contrário, é posicionada mais à frente no mapa (antes da Ponte Sul, de frente para o Portão de Luz) para ser encontrada!
@@ -721,6 +745,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 : new Vector3(VaelMoraLayout.AureliaEncounterSpot.X, 2f, VaelMoraLayout.AureliaEncounterSpot.Z);
             _aurelia = SpawnCompanion("party_aurelia_solis", "paladina_solar", aureliaPos, HeroRuntimeSpawnAndLocomotion.DefaultFemaleHeightMeters, out _aurAnim, out _aurFoot, "Aurelia_Solis");
             _aurWeapon = _aurelia != null ? _aurelia.GetComponent<CharacterWeaponAttachmentController>() : null;
+            if (alreadyRecruited)
+                SyncVaelMoraAllyLifeState(_aurAnim, AureliaUnit, instantToDead: true);
 
             if (!alreadyRecruited && _aurelia != null)
             {
@@ -1701,7 +1727,9 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (IsAureliaActiveInParty && _aurelia != null && _aurelia.gameObject.activeInHierarchy)
             {
-                FollowSurface(_aurelia, _aurAnim, _aurFoot, -side, back, dt, _aureliaOverride);
+                SyncVaelMoraAllyLifeState(_aurAnim, AureliaUnit, instantToDead: false);
+                if (IsVaelMoraAllyAlive(AureliaUnit, _aurAnim))
+                    FollowSurface(_aurelia, _aurAnim, _aurFoot, -side, back, dt, _aureliaOverride);
             }
             else if (!IsAureliaRecruited && _aurelia != null && _aurelia.gameObject.activeInHierarchy)
             {
@@ -1719,7 +1747,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
             if (IsValeriusActiveInParty && _valerius != null && _valerius.gameObject.activeInHierarchy)
-                FollowSurface(_valerius, _valAnim, _valFoot, side, back, dt, _valeriusOverride);
+            {
+                SyncVaelMoraAllyLifeState(_valAnim, ValeriusUnit, instantToDead: false);
+                if (IsVaelMoraAllyAlive(ValeriusUnit, _valAnim))
+                    FollowSurface(_valerius, _valAnim, _valFoot, side, back, dt, _valeriusOverride);
+            }
             UpdatePetCompanion(dt, visible: true);
         }
 
@@ -1780,12 +1812,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 heroIdx = _vmHandleScratch.Count;
                 _vmHandleScratch.Add(new WorldBodyHandle(_hero, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius, movable: !RootSnared, weight: 1.35f));
             }
-            if (_valerius != null && _valerius.gameObject.activeInHierarchy)
+            if (_valerius != null && _valerius.gameObject.activeInHierarchy && IsVaelMoraAllyAlive(ValeriusUnit, _valAnim))
             {
                 valIdx = _vmHandleScratch.Count;
                 _vmHandleScratch.Add(new WorldBodyHandle(_valerius, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.ArmoredCompanionBodyRadius, movable: IsValeriusActiveInParty, weight: 1.0f));
             }
-            if (_aurelia != null && _aurelia.gameObject.activeInHierarchy)
+            if (_aurelia != null && _aurelia.gameObject.activeInHierarchy && (!IsAureliaRecruited || IsVaelMoraAllyAlive(AureliaUnit, _aurAnim)))
             {
                 aurIdx = _vmHandleScratch.Count;
                 _vmHandleScratch.Add(new WorldBodyHandle(_aurelia, PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.CompanionBodyRadius, movable: IsAureliaActiveInParty, weight: 1.0f));
@@ -1829,7 +1861,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void FollowSurface(Transform c, HeroAnimationController anim, float foot, float side, float back, float dt, Vector3? overrideTarget)
         {
-            if (c == null) return;
+            if (c == null || (anim != null && anim.IsDead)) return;
             bool isVal = c == _valerius;
             float vy = isVal ? _valVy : _aurVy;
 
@@ -2173,7 +2205,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                     SaveVaelMoraProgressToSession();
                     if (Session != null)
                     {
-                        foreach (var u in Session.PlayerSquad) { if (u != null) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; } }
+                        foreach (var u in Session.PlayerSquad) { if (u != null && !u.IsPermanentlyDead) { u.IsDowned = false; u.DownedRoundsRemaining = 0; u.Statuses?.Clear(); u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; } }
+                        SyncVaelMoraAllyLifeState(_valAnim, ValeriusUnit, instantToDead: true);
+                        SyncVaelMoraAllyLifeState(_aurAnim, AureliaUnit, instantToDead: true);
                         string restLabel = LocalizationCatalog.T("Vael-Mora · Ponto de Descanso", "Vael-Mora · Rest Point", Lang);
                         float restYaw = _hero != null ? _hero.eulerAngles.y : Session.HeroYawDegrees;
                         var restSave = Session.ActivateAndPersistCheckpoint(
@@ -2298,8 +2332,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     for (int i = 0; i < Session.PlayerSquad.Count; i++)
                     {
                         var u = Session.PlayerSquad[i];
-                        if (u != null) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
+                        if (u != null && !u.IsPermanentlyDead) { u.IsDowned = false; u.DownedRoundsRemaining = 0; u.Statuses?.Clear(); u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
                     }
+                    SyncVaelMoraAllyLifeState(_valAnim, ValeriusUnit, instantToDead: true);
+                    SyncVaelMoraAllyLifeState(_aurAnim, AureliaUnit, instantToDead: true);
                 }
                 Session.Chapter01Trilogy?.MarkCheckpointActivated(cpId);
                 string activeSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
@@ -2613,15 +2649,24 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (Session != null)
             {
-                Session.TryRewindToLastCheckpoint(out _);
-                foreach (var u in Session.PlayerSquad)
+                bool rewound = Session.TryRewindToLastCheckpoint(out _);
+                if (!rewound && Session.PlayerSquad != null)
                 {
-                    if (u != null) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
+                    foreach (var u in Session.PlayerSquad)
+                    {
+                        if (u != null && !u.IsPermanentlyDead) { u.IsDowned = false; u.DownedRoundsRemaining = 0; u.Statuses?.Clear(); u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; }
+                    }
                 }
                 if (Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 && Session.PlayerSquad[0] != null)
                 {
                     _heroUnit = Session.PlayerSquad[0];
-                    _heroHp = _heroUnit.MaxHp;
+                    if (!_heroUnit.IsPermanentlyDead && (_heroUnit.IsDowned || _heroUnit.CurrentHp <= 0))
+                    {
+                        _heroUnit.IsDowned = false;
+                        _heroUnit.DownedRoundsRemaining = 0;
+                        _heroUnit.CurrentHp = Mathf.Max(1, _heroUnit.MaxHp);
+                    }
+                    _heroHp = Mathf.Clamp(_heroUnit.CurrentHp, 1, Mathf.Max(1, _heroUnit.MaxHp));
                     _lastSyncedSessionHp = _heroUnit.CurrentHp;
                     _lastSyncedSessionMaxHp = _heroUnit.MaxHp;
                 }
@@ -2630,16 +2675,16 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_modeBeforeDeath == VmMode.Abyss)
             {
                 _heroAnim?.ResetAlive(true);
-                _aurAnim?.ResetAlive(true);
-                _valAnim?.ResetAlive(true);
+                SyncVaelMoraAllyLifeState(_aurAnim, AureliaUnit, instantToDead: true);
+                SyncVaelMoraAllyLifeState(_valAnim, ValeriusUnit, instantToDead: true);
                 RespawnInAbyss();
                 return;
             }
             if (_modeBeforeDeath == VmMode.Arena)
             {
                 _heroAnim?.ResetAlive(true);
-                _aurAnim?.ResetAlive(true);
-                _valAnim?.ResetAlive(true);
+                SyncVaelMoraAllyLifeState(_aurAnim, AureliaUnit, instantToDead: true);
+                SyncVaelMoraAllyLifeState(_valAnim, ValeriusUnit, instantToDead: true);
                 RespawnOutsideArena();
                 return;
             }
@@ -2659,13 +2704,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 _aurelia.position = targetRespawn + new Vector3(-2f, 0f, -2f);
                 PlaceOnGround(_aurelia, _aurFoot);
-                _aurAnim?.ResetAlive(true);
+                SyncVaelMoraAllyLifeState(_aurAnim, AureliaUnit, instantToDead: true);
             }
             if (IsValeriusActiveInParty && _valerius != null)
             {
                 _valerius.position = targetRespawn + new Vector3(2f, 0f, -2f);
                 PlaceOnGround(_valerius, _valFoot);
-                _valAnim?.ResetAlive(true);
+                SyncVaelMoraAllyLifeState(_valAnim, ValeriusUnit, instantToDead: true);
             }
             Mode = VmMode.Surface;
             _petController?.NotifyHeroTeleported();

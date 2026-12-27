@@ -1480,13 +1480,14 @@ namespace PlanetDiscover.Presentation
             int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.24f * HeroHealPower(s)));
             HealUnit(hero, heal, _scene.HeroTransform);
             var p = PartnerUnit;
-            if (p != null && !p.IsDowned && Vector3.Distance(_scene.PartnerTransform.position, HeroPos) < 10f)
+            if (p != null && !p.IsDowned && p.CurrentHp > 0 && _scene.PartnerTransform != null && Vector3.Distance(_scene.PartnerTransform.position, HeroPos) < 10f)
                 HealUnit(p, heal, _scene.PartnerTransform);
             _scene.Toast($"{s.DisplayName}: +{heal} HP");
         }
 
         private static void HealUnit(CombatUnitState u, int amount, Transform t)
         {
+            if (u == null || u.IsDowned || u.CurrentHp <= 0) return;
             amount = MapStatusRules.ResolveHealAmount(u.Statuses, amount); // Undead: cura vira dano (não derruba: mín. 1 HP)
             if (amount < 0)
             {
@@ -2041,11 +2042,8 @@ namespace PlanetDiscover.Presentation
                 dealt = WetEnvironmentElementalRules.ApplyToDamage(dealt, element, tag, WorldWeatherCombatContext.EffectiveWetness01, out wetMod);
                 dealt = e.JackpotActor.ApplyDamage(dealt, crit);
                 e.Hp = Mathf.Max(0, Mathf.RoundToInt(e.JackpotActor.Hp));
-                if (e.Hp <= 0)
-                {
-                    e.State = EnemyState.Dead;
-                    if (_target == e) _target = null;
-                }
+                if (e.Hp <= 0 && _target == e)
+                    _target = null;
             }
             else
             {
@@ -2833,7 +2831,7 @@ namespace PlanetDiscover.Presentation
                 hitStop = false; // o golpe do monstro usa o hit-stop curto e limitado de ResolveEnemyAttack
             }
             _lastPartyHitLanded = false;
-            if (unit == null || dmg <= 0) return;
+            if (unit == null || dmg <= 0 || unit.IsDowned || unit.CurrentHp <= 0) return;
             if (SafeAreaBlocksDamage(isPartner)) return; // t673u: área segura da base
             if (TryEvadeWithIFrames(isPartner)) return; // i-frames da esquiva
             _lastPartyHitLanded = true;
@@ -2863,11 +2861,12 @@ namespace PlanetDiscover.Presentation
             if (isPartner)
             {
                 var pa = _scene.PartnerAnimator;
-                if (pa != null && !pa.IsTimedActionActive && Time.time - _partnerFlinchAt >= HeroFlinchMinGapSeconds)
+                if (unit.CurrentHp > 0 && pa != null && !pa.IsTimedActionActive && Time.time - _partnerFlinchAt >= HeroFlinchMinGapSeconds)
                 { pa.TriggerTimedHitReact(fromPos, 0.36f); _partnerFlinchAt = Time.time; }
                 if (unit.CurrentHp <= 0)
                 {
                     unit.IsDowned = true;
+                    unit.DownedRoundsRemaining = 3;
                     // Fica caído até o checkpoint (antes levantava sozinho em 1,6 s e seguia o herói "caído")
                     if (pa != null)
                     {
@@ -2892,6 +2891,7 @@ namespace PlanetDiscover.Presentation
             if (unit.CurrentHp <= 0)
             {
                 unit.IsDowned = true;
+                unit.DownedRoundsRemaining = 3;
                 // Ainda há outro membro vivo: passa o controle para ele em vez de dar derrota/rewind.
                 if (_scene != null && _scene.TrySwitchControlAfterLeaderDeath())
                 {

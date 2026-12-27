@@ -497,7 +497,10 @@ namespace PlanetDiscover.Core.Combat
                             isPoison: s.Type == StatusEffectType.Poison);
                     }
                     if (unit.CurrentHp <= 0)
+                    {
                         MarkUnitDowned(unit);
+                        return;
+                    }
                 }
                 else if (s.Type == StatusEffectType.Regen && s.TickTimer >= 2.0f)
                 {
@@ -507,7 +510,11 @@ namespace PlanetDiscover.Core.Combat
                     {
                         unit.CurrentHp = Math.Max(0, unit.CurrentHp - heal);
                         EmitDamagePopup(unit, null, heal, ElementType.Light);
-                        if (unit.CurrentHp <= 0) MarkUnitDowned(unit);
+                        if (unit.CurrentHp <= 0)
+                        {
+                            MarkUnitDowned(unit);
+                            return;
+                        }
                     }
                     else
                     {
@@ -523,6 +530,7 @@ namespace PlanetDiscover.Core.Combat
                     if (wasDoom && unit.IsAlive)
                     {
                         MarkUnitDowned(unit);
+                        return;
                     }
                 }
             }
@@ -1125,9 +1133,9 @@ namespace PlanetDiscover.Core.Combat
             }
             else if (killed && target.HasStatus(StatusEffectType.Reraise))
             {
-                // Backup Vital (Soro Fênix / Reraise) impede queda imediatamente!
+                // Backup Vital (Soro Fênix / Reraise) impede queda imediatamente com 25% HP (alinhado com MarkUnitDowned e MapStatusRules)!
                 target.Statuses.RemoveAll(s => s.Type == StatusEffectType.Reraise);
-                target.CurrentHp = Math.Max(1, target.MaxHp / 2);
+                target.CurrentHp = Math.Max(1, (int)Math.Round(target.MaxHp * 0.25f));
                 killed = false;
                 CombatEventsLog.Add($"BACKUP VITAL (RERAISE)! {target.DisplayNameWithStars} retornou com {target.CurrentHp} HP!");
             }
