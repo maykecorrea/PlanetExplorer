@@ -1831,7 +1831,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             btn.style.borderTopWidth = btn.style.borderBottomWidth = btn.style.borderLeftWidth = btn.style.borderRightWidth = 0;
 
             CosmicUi.SetButtonIconAndText(btn, iconPath, label, iconSizePx: 16f, gapPx: 6f);
-            var lbl = btn.Q<UITK.Label>("pd_btn_png_label");
+            var lbl = UITK.UQueryExtensions.Q<UITK.Label>(btn, "pd_btn_png_label");
             if (lbl != null)
             {
                 lbl.style.color = enabled ? textColor : new Color(0.55f, 0.60f, 0.68f, 0.85f);
@@ -2654,7 +2654,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     ? AureaNexoLocalizationCatalog.GetContractRenewCapReachedButton(lang, _boardRefreshState.RefreshesUsedToday, AureaNexoHubRules.ContractBoardRefreshDailyCap)
                     : AureaNexoLocalizationCatalog.GetContractRenewCooldownButton(lang, AureaNexoLocalizationCatalog.GetFormatCooldown(lang, remaining)));
             CosmicUi.SetButtonIconAndText(_contractsRenewBtn, canRefresh ? IconAureaRefresh : IconAureaClock, label, 16f, 6f);
-            var lbl = _contractsRenewBtn.Q<UITK.Label>("pd_btn_png_label");
+            var lbl = UITK.UQueryExtensions.Q<UITK.Label>(_contractsRenewBtn, "pd_btn_png_label");
             if (lbl != null) lbl.style.color = canRefresh ? CyanAccent : TextMuted;
             _contractsRenewBtn.SetEnabled(canRefresh);
             _contractsRenewBtn.style.opacity = canRefresh ? 1f : 0.72f;

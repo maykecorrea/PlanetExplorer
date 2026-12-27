@@ -266,6 +266,26 @@ namespace PlanetDiscover.Presentation.AureaNexo
             return mat;
         }
 
+        private static string NormalizeResourcePath(string rawPath)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath)) return string.Empty;
+            string p = rawPath.Trim().Replace('\\', '/');
+            if (p.StartsWith("Assets/Resources/", StringComparison.OrdinalIgnoreCase))
+                p = p.Substring("Assets/Resources/".Length);
+            else if (p.StartsWith("Resources/", StringComparison.OrdinalIgnoreCase))
+                p = p.Substring("Resources/".Length);
+            string[] exts = { ".json", ".png", ".jpg", ".jpeg", ".tga", ".fbx", ".glb", ".prefab" };
+            for (int i = 0; i < exts.Length; i++)
+            {
+                if (p.EndsWith(exts[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    p = p.Substring(0, p.Length - exts[i].Length);
+                    break;
+                }
+            }
+            return p.Trim('/');
+        }
+
         public void BindManifestMaterials(GameObject root, string manifestResourcePath)
         {
             if (root == null) return;
