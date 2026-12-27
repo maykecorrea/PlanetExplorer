@@ -17,43 +17,13 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Lotus_m
-    second: {fileID: 2100000, guid: 9baf81d906c1a5df23ba41efbf30bf43, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
       name: Obelisk_m
     second: {fileID: 2100000, guid: e1afce3d46cefd48b2e123d225e47fc9, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: lambert7
-    second: {fileID: 2100000, guid: 51b275c41c93c30e89a401e804f80214, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Terrain_m
-    second: {fileID: 2100000, guid: d04e38cbf18ca39844df99a8288df580, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Tree1_m
-    second: {fileID: 2100000, guid: b378255b3cf646629638e8551b1f96b6, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Tree2_m
-    second: {fileID: 2100000, guid: 4e10cf5aa9a61f1cba8a4d7b9bf3ba7a, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
       name: Rings_m
     second: {fileID: 2100000, guid: 20e0d184af370df7e0e9fa85f708cad0, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Lightrays_m
-    second: {fileID: 2100000, guid: 54fe2ac5a5757484ec1c22e0f5324480, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

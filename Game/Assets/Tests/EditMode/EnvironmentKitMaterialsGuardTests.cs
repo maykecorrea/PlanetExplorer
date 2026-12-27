@@ -37,7 +37,6 @@ namespace PlanetDiscover.Tests.EditMode
             "cav_bone_fossil_shrine__CavShrineFlame",
             "cav_floor_cracked_4m__CavFloorPuddle",
             "cav_timber_mine_brace__CavBraceLanternGlow",
-            "kd_obelisk_xulazar__lambert1",
             "kd_obelisk_xulazar__Orb_glow",
             "vm_ancient_rotunda__Texts",
             "vm_ancient_rotunda__Ornament",
@@ -57,11 +56,24 @@ namespace PlanetDiscover.Tests.EditMode
             "Phase1/kd_flower_gazania_metallic.png",
             "Phase1/kd_mushroom_cluster_metallic.png",
             "Phase1/kd_tree_stump_metallic.png",
+            "Phase1/kd_mountain_cave_entrance_metallic.png",
+            "Phase1/kd_sanctuary_braziers_1_stand_metallic.png",
+            "Phase1/kd_obelisk_xulazar_0_lambert1_metallic.png",
             "Phase2/vm_fern_02_metallic.png",
             "Phase2/vm_wooden_pier_1_modular_wooden_pier__metallic.png",
+            "Phase2/vm_jacaranda_tree_0_jacaranda_tree_branc_metallic.png",
+            "Phase2/vm_jacaranda_tree_1_jacaranda_tree_leave_metallic.png",
+            "Phase2/vm_jacaranda_tree_2_jacaranda_tree_trunk_metallic.png",
+            "Phase2/vm_mossy_cliff_wall_metallic.png",
+            "Phase2/vm_sailboat_wreck_0_sail_full_metallic.png",
+            "Phase2/vm_rustic_lantern_1_wooden_lantern_01_gl_metallic.png",
+            "Phase3/fx_industrial_tanks_kit_2_cables_metallic.png",
+            "Phase3/fx_industrial_tanks_kit_5_paint_metallic.png",
             "Phase5/mv_quiver_tree_0_quiver_tree_01_tru_metallic.png",
             "Phase5/mv_quiver_tree_1_quiver_tree_01_lea_metallic.png",
             "Phase6/vy_moss_01_metallic.png",
+            "Phase8/f8_sanctuary_stone_braziers_1_stand_metallic.png",
+            "Phase9/f9_obelisk_of_xulazar_0_lambert1_metallic.png",
         };
 
         private static string ResolveGameAssetsDir()
@@ -238,6 +250,58 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(File.Exists(full), $"Falta mapa metálico: {rel}");
                 byte maxR = ReadMaxRedChannelFromPng(full);
                 Assert.Less(maxR, 250, $"Mapa metálico dielétrico não deve ter R>=250 (evita preto-cromado): {rel} (maxR={maxR})");
+            }
+        }
+
+        [Test]
+        public void EnvironmentKitMaterials_DoNotCombineTransparentSurfaceWithEmission()
+        {
+            string assetsDir = ResolveGameAssetsDir();
+            string envMatsDir = Path.Combine(assetsDir, "Resources", "Materials", "EnvironmentKit");
+            var offenders = new List<string>();
+
+            foreach (string matPath in Directory.EnumerateFiles(envMatsDir, "*.mat", SearchOption.AllDirectories))
+            {
+                string txt = File.ReadAllText(matPath);
+                bool isTransparent = Regex.IsMatch(txt, @"-\s+_Surface:\s*1(\.0+)?\b");
+                bool hasEmission = txt.Contains("- _EMISSION");
+                if (isTransparent && hasEmission)
+                    offenders.Add(Path.GetRelativePath(assetsDir, matPath));
+            }
+
+            Assert.IsEmpty(offenders,
+                "Materiais URP/Lit transparentes com _EMISSION viram paredes sólidas brancas (emissão ignora alpha):\n"
+                + string.Join("\n", offenders));
+        }
+
+        [Test]
+        public void XulazarObelisks_DoNotReferenceBrokenDioramaSlots()
+        {
+            string assetsDir = ResolveGameAssetsDir();
+            string[] metaPaths =
+            {
+                Path.Combine(assetsDir, "Resources", "Models", "EnvironmentKit", "Phase1", "kd_obelisk_xulazar.fbx.meta"),
+                Path.Combine(assetsDir, "Resources", "Models", "EnvironmentKit", "Phase9", "f9_obelisk_of_xulazar.fbx.meta"),
+            };
+            var expectedSlots = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "lambert1", "Obelisk_m", "Rings_m", "Orb_glow"
+            };
+            var forbiddenSlots = new[] { "Lightrays_m", "Lotus_m", "Terrain_m", "Tree1_m", "Tree2_m", "lambert7" };
+
+            foreach (string metaPath in metaPaths)
+            {
+                Assert.IsTrue(File.Exists(metaPath), $"Falta {metaPath}");
+                string txt = File.ReadAllText(metaPath);
+                var mapped = new HashSet<string>(StringComparer.Ordinal);
+                foreach (Match m in ReExtMat.Matches(txt))
+                    mapped.Add(m.Groups[1].Value.Trim());
+
+                foreach (string bad in forbiddenSlots)
+                    Assert.IsFalse(mapped.Contains(bad), $"Slot quebrado '{bad}' ainda presente em {Path.GetFileName(metaPath)}");
+
+                CollectionAssert.AreEquivalent(expectedSlots, mapped,
+                    $"Slots esperados em {Path.GetFileName(metaPath)} devem ser exatamente lambert1/Obelisk_m/Rings_m/Orb_glow.");
             }
         }
 

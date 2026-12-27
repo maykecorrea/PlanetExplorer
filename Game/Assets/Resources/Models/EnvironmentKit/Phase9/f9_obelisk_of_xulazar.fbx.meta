@@ -22,11 +22,6 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: lambert7
-    second: {fileID: 2100000, guid: bd78a2040e7d9e2b0c747b6db699882b, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
       name: Rings_m
     second: {fileID: 2100000, guid: 17f0bbe8e23a089e13c0d578a9a393d2, type: 2}
   materials:
