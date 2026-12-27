@@ -91,6 +91,26 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual("hero_aria", VoiceLineService.ResolveCharacterId("Kael", "hero", heroIsFemale: true));
             Assert.AreEqual("merchant", VoiceLineService.ResolveCharacterId("Anão Ferreiro", null, false));
             Assert.AreEqual("enemy_boss", VoiceLineService.ResolveCharacterId("Malakor", "boss", false));
+            Assert.AreEqual("syraa_anu_ai", VoiceLineService.ResolveCharacterId("SYRAA", "syraa_anu_ai", false));
+            Assert.AreEqual("syraa_anu_ai", VoiceLineService.ResolveCharacterId("SYRAA", null, false));
+            Assert.AreEqual("syraa_anu_ai", VoiceLineService.ResolveCharacterId(null, "syraa", false));
+            Assert.AreEqual("syraa_anu_ai", VoiceLineService.ResolveCharacterId(null, "tutorial", false));
+        }
+
+        [Test]
+        public void SanitizeTextForSpeech_StripsPrefixBracketsReplacesSymbols_AndPreservesAllWords()
+        {
+            string input = "SYRAA: Aperte [I] \u2192 Aba EQUIP. \u00B7 11 slots";
+            string sanitized = VoiceLineService.SanitizeTextForSpeech(input);
+
+            Assert.AreEqual("Aperte I, Aba EQUIP., 11 slots", sanitized);
+            Assert.IsFalse(sanitized.StartsWith("SYRAA:", System.StringComparison.OrdinalIgnoreCase));
+            Assert.IsFalse(sanitized.Contains("["));
+            Assert.IsFalse(sanitized.Contains("]"));
+            Assert.IsFalse(sanitized.Contains("\u2192"));
+            Assert.IsFalse(sanitized.Contains("\u00B7"));
+            foreach (string word in new[] { "Aperte", "I", "Aba", "EQUIP.", "11", "slots" })
+                Assert.IsTrue(sanitized.Contains(word), $"Palavra perdida na sanitizacao TTS: '{word}' em '{sanitized}'");
         }
 
         [Test]

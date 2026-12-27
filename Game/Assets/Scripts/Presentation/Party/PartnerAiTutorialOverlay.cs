@@ -932,7 +932,7 @@ namespace PlanetDiscover.Presentation.Party
                 $"PARTY GUIDE  ·  STEP {displayStep} / {PartnerAiTutorialFlow.StepCount}"));
             SetLocalizedText(_title, c.Title);
             SetLocalizedText(_body, c.Body);
-            _syraaStrip?.UpdateForTutorial(AnuAiCompanionTutorialId.PartnerAi, clampedStepIdx, playVoice: clampedStepIdx == 0 || clampedStepIdx == 6);
+            _syraaStrip?.UpdateForTutorial(AnuAiCompanionTutorialId.PartnerAi, clampedStepIdx, playVoice: true);
 
             if (_calloutBox != null)
                 _calloutBox.style.borderLeftColor = c.AccentColor;
@@ -1116,6 +1116,7 @@ namespace PlanetDiscover.Presentation.Party
             CurrentStep = -1;
             _hadAppliedLiveSpot = false;
             _lastAppliedSpotRect = default;
+            _syraaStrip?.StopVoiceAndReset();
             _spotlight?.ClearFocus();
             if (_layer != null) _layer.style.display = DisplayStyle.None;
             PartyUiInputGate.Set("ai-tutorial", false);
@@ -1199,6 +1200,7 @@ namespace PlanetDiscover.Presentation.Party
                 CloseInternal();
             else
             {
+                _syraaStrip?.StopVoiceAndReset();
                 PartyUiInputGate.Set("ai-tutorial", false);
                 GameCursorTheme.SetUiPointerRequired(CursorOwnerId, false);
             }
@@ -1209,6 +1211,8 @@ namespace PlanetDiscover.Presentation.Party
             HudSafeArea.Changed -= Relayout;
             if (IsOpen)
                 CloseInternal();
+            else
+                _syraaStrip?.StopVoiceAndReset();
             _spotlight?.DisposeBlurResources();
             UIInputBlocker.UnregisterPickArea(_card);
             UIInputBlocker.UnregisterPanelRoot(_root);

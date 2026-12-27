@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Text;
+using System.Text.RegularExpressions;
 using PlanetDiscover.Core;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -112,7 +113,11 @@ namespace PlanetDiscover.Backend
                 name.Contains("glob") || name.Contains("vael"))
                 return "enemy_boss";
 
-            if (key == "syraa_anu_ai" || key == "syraa" || name.Contains("syraa"))
+            if (key == "syraa_anu_ai" || key == "syraa" || key == "anu_ai_guide" ||
+                key == "tutorial" || key == "guide" ||
+                name == "syraa_anu_ai" || name == "anu_ai_guide" ||
+                name == "tutorial" || name == "guide" ||
+                name.Contains("syraa"))
                 return "syraa_anu_ai";
 
             if (key == "hero_aria" || key == "hero_princess_anu" || name.Contains("aelira") || name.Contains("aria") || name.Contains("princesa"))
@@ -125,6 +130,34 @@ namespace PlanetDiscover.Backend
                 return heroIsFemale ? "hero_aria" : "hero_captain";
 
             return heroIsFemale ? "hero_aria" : "hero_captain";
+        }
+
+        private static readonly Regex LeadingSyraaPrefixRegex = new Regex(@"^syraa\s*[:\uFF1A]\s*", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex ArrowOrMiddleDotRegex = new Regex(@"\s*[\u2192\u00B7]\s*", RegexOptions.Compiled);
+        private static readonly Regex RepeatedCommaRegex = new Regex(@"(?:\s*,\s*){2,}", RegexOptions.Compiled);
+        private static readonly Regex SpaceBeforeCommaRegex = new Regex(@"\s+,", RegexOptions.Compiled);
+        private static readonly Regex CommaBeforePunctuationRegex = new Regex(@",\s*([.!?])", RegexOptions.Compiled);
+        private static readonly Regex LeadingCommaOrSpaceRegex = new Regex(@"^[,\s]+", RegexOptions.Compiled);
+        private static readonly Regex MultiWhitespaceRegex = new Regex(@"\s+", RegexOptions.Compiled);
+
+        /// <summary>
+        /// Higieniza texto antes de enviar ao TTS (remove prefixo "SYRAA:", colchetes de tecla,
+        /// converte setas/pontos médios em pausas e colapsa espaços redundantes sem truncar palavras).
+        /// </summary>
+        public static string SanitizeTextForSpeech(string rawText)
+        {
+            if (string.IsNullOrWhiteSpace(rawText)) return string.Empty;
+
+            string cleaned = rawText.Trim();
+            cleaned = LeadingSyraaPrefixRegex.Replace(cleaned, string.Empty);
+            cleaned = cleaned.Replace("[", string.Empty).Replace("]", string.Empty);
+            cleaned = ArrowOrMiddleDotRegex.Replace(cleaned, ", ");
+            cleaned = RepeatedCommaRegex.Replace(cleaned, ", ");
+            cleaned = SpaceBeforeCommaRegex.Replace(cleaned, ",");
+            cleaned = CommaBeforePunctuationRegex.Replace(cleaned, "$1");
+            cleaned = LeadingCommaOrSpaceRegex.Replace(cleaned, string.Empty);
+            cleaned = MultiWhitespaceRegex.Replace(cleaned, " ").Trim();
+            return cleaned;
         }
 
         private void Awake()
@@ -298,7 +331,14 @@ namespace PlanetDiscover.Backend
                 }
             }
 
-            string cacheKey = $"{resolvedId}::{text}";
+            string spokenText = SanitizeTextForSpeech(text);
+            if (string.IsNullOrWhiteSpace(spokenText))
+            {
+                onComplete?.Invoke(false, "Texto vazio.");
+                return;
+            }
+
+            string cacheKey = $"{resolvedId}::{spokenText}";
             if (_clipCache.TryGetValue(cacheKey, out var cached) && cached != null)
             {
                 PlayClip(cached, volume);
@@ -320,7 +360,7 @@ namespace PlanetDiscover.Backend
                 return;
             }
 
-            StartCoroutine(RequestAndPlayCoroutine(resolvedId, text, cacheKey, volume, generation, onComplete));
+            StartCoroutine(RequestAndPlayCoroutine(resolvedId, spokenText, cacheKey, volume, generation, onComplete));
         }
 
         private void PlayClip(AudioClip clip, float volume)

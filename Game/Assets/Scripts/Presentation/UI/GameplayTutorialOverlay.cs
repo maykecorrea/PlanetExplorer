@@ -152,6 +152,7 @@ namespace PlanetDiscover.Presentation.UI
             TutorialKeyLabels.Changed -= OnKeyLabelsChanged;
             if (Flow != null && Flow.IsAwaitingSkipConfirm)
                 Flow.CancelSkip();
+            _syraaStrip?.StopVoiceAndReset();
             _spotlight?.ClearFocus();
             GameCursorTheme.SetUiPointerRequired(GameplayTutorialCopy.CursorSourceId, false);
         }
@@ -173,6 +174,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            _syraaStrip?.StopVoiceAndReset();
             _spotlight?.DisposeBlurResources();
             PlanetDiscover.Presentation.Input.UIInputBlocker.UnregisterPickArea(_card);
             PlanetDiscover.Presentation.Input.UIInputBlocker.UnregisterPickArea(_confirm);
@@ -1020,6 +1022,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void HideVisuals()
         {
+            _syraaStrip?.StopVoiceAndReset();
             _spotlight?.ClearFocus();
             if (_layer != null)
                 _layer.style.display = DisplayStyle.None;

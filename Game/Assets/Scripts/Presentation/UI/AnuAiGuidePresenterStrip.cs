@@ -18,10 +18,14 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Dictionary<string, Texture2D> _cache =
             new Dictionary<string, Texture2D>(StringComparer.Ordinal);
 
+        private readonly VisualElement _avatarFrame;
         private readonly VisualElement _avatarImg;
         private readonly Label _nameLbl;
         private readonly Label _lineLbl;
-        private string _lastAudioId;
+        private string _lastAudioKey;
+        private AnuAiCompanionTutorialId _lastTutorial;
+        private int _lastStepIndex;
+        private bool _hasSpoken;
 
         public AnuAiGuidePresenterStrip(string elementName = "AnuAiGuidePresenterStrip")
         {
@@ -43,26 +47,35 @@ namespace PlanetDiscover.Presentation.UI
             style.marginBottom = 8f;
             style.flexShrink = 0f;
 
-            var avatarFrame = new VisualElement { pickingMode = PickingMode.Ignore };
-            avatarFrame.style.width = 48f;
-            avatarFrame.style.height = 56f;
-            avatarFrame.style.flexShrink = 0f;
-            avatarFrame.style.marginRight = 9f;
-            avatarFrame.style.overflow = Overflow.Hidden;
-            avatarFrame.style.backgroundColor = new Color(0.015f, 0.036f, 0.088f, 0.94f);
-            avatarFrame.style.borderTopWidth = avatarFrame.style.borderBottomWidth =
-                avatarFrame.style.borderLeftWidth = avatarFrame.style.borderRightWidth = 1.2f;
-            avatarFrame.style.borderTopColor = avatarFrame.style.borderBottomColor =
-                avatarFrame.style.borderLeftColor = avatarFrame.style.borderRightColor = new Color(0.94f, 0.78f, 0.34f, 0.65f);
-            avatarFrame.style.borderTopLeftRadius = avatarFrame.style.borderTopRightRadius =
-                avatarFrame.style.borderBottomLeftRadius = avatarFrame.style.borderBottomRightRadius = 7f;
+            _avatarFrame = new VisualElement
+            {
+                pickingMode = PickingMode.Position,
+                tooltip = LocalizationCatalog.T("Clique para ouvir novamente", "Click to replay voice")
+            };
+            _avatarFrame.style.width = 48f;
+            _avatarFrame.style.height = 56f;
+            _avatarFrame.style.flexShrink = 0f;
+            _avatarFrame.style.marginRight = 9f;
+            _avatarFrame.style.overflow = Overflow.Hidden;
+            _avatarFrame.style.backgroundColor = new Color(0.015f, 0.036f, 0.088f, 0.94f);
+            _avatarFrame.style.borderTopWidth = _avatarFrame.style.borderBottomWidth =
+                _avatarFrame.style.borderLeftWidth = _avatarFrame.style.borderRightWidth = 1.2f;
+            _avatarFrame.style.borderTopColor = _avatarFrame.style.borderBottomColor =
+                _avatarFrame.style.borderLeftColor = _avatarFrame.style.borderRightColor = new Color(0.94f, 0.78f, 0.34f, 0.65f);
+            _avatarFrame.style.borderTopLeftRadius = _avatarFrame.style.borderTopRightRadius =
+                _avatarFrame.style.borderBottomLeftRadius = _avatarFrame.style.borderBottomRightRadius = 7f;
+            _avatarFrame.RegisterCallback<ClickEvent>(evt =>
+            {
+                evt.StopPropagation();
+                ReplayCurrentLine();
+            });
 
             _avatarImg = new VisualElement { pickingMode = PickingMode.Ignore };
             _avatarImg.style.width = Length.Percent(100);
             _avatarImg.style.height = Length.Percent(100);
             _avatarImg.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
-            avatarFrame.Add(_avatarImg);
-            Add(avatarFrame);
+            _avatarFrame.Add(_avatarImg);
+            Add(_avatarFrame);
 
             var textCol = new VisualElement { pickingMode = PickingMode.Ignore };
             textCol.style.flexDirection = FlexDirection.Column;
@@ -90,26 +103,51 @@ namespace PlanetDiscover.Presentation.UI
 
         public void UpdateForTutorial(AnuAiCompanionTutorialId tutorial, int stepIndex, bool playVoice = false)
         {
+            _lastTutorial = tutorial;
+            _lastStepIndex = stepIndex;
             var lang = LocalizationCatalog.ActiveLanguage;
             var info = AnuAiGuideTutorialCatalog.GetCompanionLine(tutorial, stepIndex, lang);
 
             _nameLbl.text = $"{AnuAiGuideTutorialCatalog.GuideName}  ·  {AnuAiGuideTutorialCatalog.GetGuideRoleTitle(lang)}";
             _lineLbl.text = info.SpokenLine ?? string.Empty;
+            _avatarFrame.tooltip = LocalizationCatalog.T("Clique para ouvir novamente", "Click to replay voice");
 
             var tex = LoadPortrait(AnuAiGuideTutorialCatalog.GetPortraitPath(info.Expression));
             if (tex != null)
                 _avatarImg.style.backgroundImage = new StyleBackground(tex);
 
-            if (playVoice && !string.Equals(_lastAudioId, info.AudioId, StringComparison.Ordinal))
+            string audioKey = $"{lang}:{info.AudioId}";
+            if (playVoice && !string.Equals(_lastAudioKey, audioKey, StringComparison.Ordinal))
             {
-                _lastAudioId = info.AudioId;
-                VoiceLineService.EnsureGlobal()?.PlayLine(AnuAiGuideTutorialCatalog.GuideId, info.SpokenLine, info.AudioId);
+                _lastAudioKey = audioKey;
+                var voiceSvc = VoiceLineService.EnsureGlobal();
+                if (voiceSvc != null)
+                {
+                    _hasSpoken = true;
+                    voiceSvc.PlayLine(AnuAiGuideTutorialCatalog.GuideId, info.SpokenLine, info.AudioId);
+                }
+            }
+        }
+
+        public void ReplayCurrentLine()
+        {
+            _lastAudioKey = null;
+            UpdateForTutorial(_lastTutorial, _lastStepIndex, playVoice: true);
+        }
+
+        public void StopVoiceAndReset()
+        {
+            _lastAudioKey = null;
+            if (_hasSpoken)
+            {
+                _hasSpoken = false;
+                VoiceLineService.Instance?.Stop();
             }
         }
 
         public void ResetVoiceLatch()
         {
-            _lastAudioId = null;
+            _lastAudioKey = null;
         }
 
         private static Texture2D LoadPortrait(string path)

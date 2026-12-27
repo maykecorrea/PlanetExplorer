@@ -17,6 +17,7 @@ export const CHARACTER_VOICE_PROFILES = {
   hero_captain: {
     characterId: 'hero_captain',
     name: 'Kael (Capitão)',
+    gender: 'male',
     voiceId: 'IKne3meq5aSn9XLyUdCD', // Charlie - Deep, Confident, Energetic
     stability: 0.45,
     similarityBoost: 0.78,
@@ -25,14 +26,34 @@ export const CHARACTER_VOICE_PROFILES = {
   hero_aria: {
     characterId: 'hero_aria',
     name: 'Aria (Bio-Maga)',
+    gender: 'female',
     voiceId: 'EXAVITQu4vr4xnSDxMaL', // Sarah - Mature, Reassuring, Confident
     stability: 0.50,
     similarityBoost: 0.80,
     style: 0.30,
   },
+  syraa_anu_ai: {
+    characterId: 'syraa_anu_ai',
+    name: 'SYRAA (IA de ANU)',
+    gender: 'female',
+    voiceId: 'EXAVITQu4vr4xnSDxMaL', // Sarah - Mature, Reassuring, Confident
+    stability: 0.54,
+    similarityBoost: 0.82,
+    style: 0.30,
+  },
+  syraa: {
+    characterId: 'syraa_anu_ai',
+    name: 'SYRAA (IA de ANU)',
+    gender: 'female',
+    voiceId: 'EXAVITQu4vr4xnSDxMaL', // Sarah - Mature, Reassuring, Confident
+    stability: 0.54,
+    similarityBoost: 0.82,
+    style: 0.30,
+  },
   narrator: {
     characterId: 'narrator',
     name: 'Narrador Cósmico',
+    gender: 'male',
     voiceId: 'JBFqnCBsd6RMkjVDRZzb', // George - Warm, Captivating Storyteller
     stability: 0.55,
     similarityBoost: 0.75,
@@ -41,6 +62,7 @@ export const CHARACTER_VOICE_PROFILES = {
   marshal: {
     characterId: 'marshal',
     name: 'Marechal da Frota',
+    gender: 'male',
     voiceId: 'CwhRBWXzGAHq8TQ4Fs17', // Roger - Laid-Back, Casual, Resonant
     stability: 0.50,
     similarityBoost: 0.78,
@@ -49,6 +71,7 @@ export const CHARACTER_VOICE_PROFILES = {
   merchant: {
     characterId: 'merchant',
     name: 'Mercador Galáctico',
+    gender: 'male',
     voiceId: 'N2lVS1w4EtoT3dr4eOWO', // Callum - Husky Trickster
     stability: 0.42,
     similarityBoost: 0.75,
@@ -57,6 +80,7 @@ export const CHARACTER_VOICE_PROFILES = {
   enemy_boss: {
     characterId: 'enemy_boss',
     name: 'Arquiteto Sombrio / Colosso',
+    gender: 'male',
     voiceId: 'CstacWqMhJQlnfLPxRG4', // Will - Deep (grave ressonante para chefes colossais)
     stability: 0.55,
     similarityBoost: 0.85,
@@ -65,6 +89,7 @@ export const CHARACTER_VOICE_PROFILES = {
   valerius_korr: {
     characterId: 'valerius_korr',
     name: 'Valerius Korr',
+    gender: 'male',
     voiceId: 'CwhRBWXzGAHq8TQ4Fs17', // Roger - Resonant Veteran Mentor
     stability: 0.50,
     similarityBoost: 0.78,
@@ -73,6 +98,7 @@ export const CHARACTER_VOICE_PROFILES = {
   hero_prince_anu: {
     characterId: 'hero_prince_anu',
     name: 'Príncipe de ANU (Kael)',
+    gender: 'male',
     voiceId: 'IKne3meq5aSn9XLyUdCD',
     stability: 0.45,
     similarityBoost: 0.78,
@@ -81,6 +107,7 @@ export const CHARACTER_VOICE_PROFILES = {
   hero_princess_anu: {
     characterId: 'hero_princess_anu',
     name: 'Princesa de ANU (Aelira)',
+    gender: 'female',
     voiceId: 'EXAVITQu4vr4xnSDxMaL',
     stability: 0.50,
     similarityBoost: 0.80,
@@ -89,12 +116,47 @@ export const CHARACTER_VOICE_PROFILES = {
   cronicas_de_anu: {
     characterId: 'cronicas_de_anu',
     name: 'Crônicas de ANU',
+    gender: 'male',
     voiceId: 'JBFqnCBsd6RMkjVDRZzb',
     stability: 0.55,
     similarityBoost: 0.75,
     style: 0.25,
   },
 };
+
+export function resolveVoiceProfile(characterId) {
+  const key = String(characterId || '').trim().toLowerCase();
+  if (
+    key === 'syraa_anu_ai' ||
+    key === 'syraa' ||
+    key === 'tutorial' ||
+    key === 'guide' ||
+    key === 'anu_ai_guide' ||
+    key.includes('syraa')
+  ) {
+    return CHARACTER_VOICE_PROFILES.syraa_anu_ai;
+  }
+  if (Object.prototype.hasOwnProperty.call(CHARACTER_VOICE_PROFILES, key)) {
+    return CHARACTER_VOICE_PROFILES[key];
+  }
+  return CHARACTER_VOICE_PROFILES.hero_captain;
+}
+
+export function sanitizeSpeechText(text) {
+  if (text == null) return '';
+  let cleaned = String(text).trim();
+  if (!cleaned) return '';
+
+  cleaned = cleaned.replace(/^syraa\s*[:\uFF1A]\s*/i, '');
+  cleaned = cleaned.replace(/[\[\]]/g, '');
+  cleaned = cleaned.replace(/\s*[\u2192\u00B7]\s*/g, ', ');
+  cleaned = cleaned.replace(/(?:\s*,\s*){2,}/g, ', ');
+  cleaned = cleaned.replace(/\s+,/g, ',');
+  cleaned = cleaned.replace(/,\s*([.!?])/g, '$1');
+  cleaned = cleaned.replace(/^[,\s]+/, '');
+  cleaned = cleaned.replace(/\s+/g, ' ').trim();
+  return cleaned;
+}
 
 let _envLoaded = false;
 
@@ -168,7 +230,8 @@ export async function synthesizeCharacterSpeech({
   style = null,
   saveAsUnityAssetName = null,
 }) {
-  if (!text || !text.trim()) {
+  const spokenText = sanitizeSpeechText(text);
+  if (!spokenText) {
     throw new Error('Campo "text" é obrigatório para gerar fala.');
   }
 
@@ -177,7 +240,8 @@ export async function synthesizeCharacterSpeech({
     throw new Error('ELEVENLABS_API_KEY não configurada no servidor.');
   }
 
-  const profile = CHARACTER_VOICE_PROFILES[characterId] || CHARACTER_VOICE_PROFILES.hero_captain;
+  const profile = resolveVoiceProfile(characterId);
+  const resolvedCharacterId = profile.characterId;
   const resolvedVoiceId = voiceId || profile.voiceId;
   const resolvedModelId = modelId || process.env.ELEVENLABS_DEFAULT_MODEL || 'eleven_multilingual_v2';
   const resolvedStability = stability ?? profile.stability;
@@ -187,14 +251,14 @@ export async function synthesizeCharacterSpeech({
   const cacheKey = buildVoiceCacheKey({
     voiceId: resolvedVoiceId,
     modelId: resolvedModelId,
-    text: text.trim(),
+    text: spokenText,
     stability: resolvedStability,
     similarityBoost: resolvedSimilarity,
     style: resolvedStyle,
   });
 
   await fs.mkdir(CACHE_DIR, { recursive: true });
-  const cacheFile = path.join(CACHE_DIR, `${characterId}_${cacheKey}.mp3`);
+  const cacheFile = path.join(CACHE_DIR, `${resolvedCharacterId}_${cacheKey}.mp3`);
 
   let audioBuffer = null;
   let fromCache = false;
@@ -214,7 +278,7 @@ export async function synthesizeCharacterSpeech({
         Accept: 'audio/mpeg',
       },
       body: JSON.stringify({
-        text: text.trim(),
+        text: spokenText,
         model_id: resolvedModelId,
         voice_settings: {
           stability: resolvedStability,
@@ -248,7 +312,7 @@ export async function synthesizeCharacterSpeech({
     audioBuffer,
     fromCache,
     cacheKey,
-    characterId,
+    characterId: resolvedCharacterId,
     voiceId: resolvedVoiceId,
     modelId: resolvedModelId,
     unityAssetPath,

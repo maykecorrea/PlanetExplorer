@@ -142,6 +142,7 @@ namespace PlanetDiscover.Presentation.UI
             _hasRect = false;
             DetachPendingGeoTarget();
             CancelGuard = false;
+            _syraaStrip?.StopVoiceAndReset();
             _coach?.ClearFocus();
             if (_layer != null) _layer.style.display = DisplayStyle.None;
             // Devolve o chat ao canal em que o jogador estava antes do guia mexer nas abas.
@@ -224,7 +225,7 @@ namespace PlanetDiscover.Presentation.UI
             SetText(_badge, (_step + 1) + "/" + GlobalChatTutorialContent.StepCount);
             SetText(_title, s.Title);
             SetText(_tip, s.Tip);
-            _syraaStrip?.UpdateForTutorial(PlanetDiscover.Core.Story.AnuAiCompanionTutorialId.GlobalChat, _step, playVoice: _step == 0);
+            _syraaStrip?.UpdateForTutorial(PlanetDiscover.Core.Story.AnuAiCompanionTutorialId.GlobalChat, _step, playVoice: true);
             _kicker.style.color = s.Accent;
             TutorialAaaTheme.ApplyModalFrame(_card, s.Accent, compact: true);
             _fullBody = s.Body ?? "";
@@ -453,6 +454,7 @@ namespace PlanetDiscover.Presentation.UI
             _layer.style.right = 0;
             _layer.style.bottom = 0;
             _layer.style.display = DisplayStyle.None;
+            _layer.RegisterCallback<DetachFromPanelEvent>(_ => _syraaStrip?.StopVoiceAndReset());
 
             // Coach AAA com Backdrop Blur real + recorte spotlight nítido (não bloqueia o mundo)
             _coach = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.62f);

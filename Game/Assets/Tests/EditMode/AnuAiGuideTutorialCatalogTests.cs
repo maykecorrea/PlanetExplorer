@@ -48,6 +48,34 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        private static void AssertNoSyraaPrefix(string value, string context)
+        {
+            Assert.IsFalse(string.IsNullOrWhiteSpace(value), $"Texto vazio em {context}");
+            string trimmed = value.TrimStart();
+            Assert.IsFalse(
+                trimmed.StartsWith("SYRAA:", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("SYRAA :", StringComparison.OrdinalIgnoreCase)
+                || trimmed.StartsWith("SYRAA\uFF1A", StringComparison.OrdinalIgnoreCase),
+                $"Prefixo 'SYRAA:' proibido em fala de {context}: '{value}'");
+        }
+
+        private static int GetMinSpokenLength(GameLanguage lang)
+        {
+            return (lang == GameLanguage.CH || lang == GameLanguage.AR) ? 12 : 28;
+        }
+
+        private static void AssertFileContains(string path, params string[] expectedTokens)
+        {
+            Assert.IsTrue(File.Exists(path), $"Arquivo ausente para guarda estatica: {path}");
+            string content = File.ReadAllText(path);
+            foreach (string token in expectedTokens)
+            {
+                Assert.IsTrue(
+                    content.IndexOf(token, StringComparison.Ordinal) >= 0,
+                    $"Token obrigatorio '{token}' ausente em {path}");
+            }
+        }
+
         private static string ResolveResourcesDir()
         {
             string dir = Directory.GetCurrentDirectory();
@@ -65,9 +93,14 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void SpaceFlightTutorial_All8Steps_All7Languages_AreCompleteAndGlyphSafe()
         {
+            Assert.AreEqual(8, AnuAiGuideTutorialCatalog.SpaceFlightStepCount);
+
             var audioIds = new HashSet<string>(StringComparer.Ordinal);
+            int totalSpokenLines = 0;
             foreach (var lang in AllLanguages)
             {
+                int minLen = GetMinSpokenLength(lang);
+                var seenLines = new HashSet<string>(StringComparer.Ordinal);
                 AssertCleanText(AnuAiGuideTutorialCatalog.GetGuideRoleTitle(lang), $"RoleTitle[{lang}]");
 
                 var ui = AnuAiGuideTutorialCatalog.GetSpaceFlightUiText(lang);
@@ -106,15 +139,22 @@ namespace PlanetDiscover.Tests.EditMode
                     AssertCleanText(step.KeyBadge, $"Step[{i},{lang}].KeyBadge");
                     AssertCleanText(step.Title, $"Step[{i},{lang}].Title");
                     AssertCleanText(step.SpokenLine, $"Step[{i},{lang}].SpokenLine");
+                    AssertNoSyraaPrefix(step.SpokenLine, $"SpaceFlight[{i},{lang}].SpokenLine");
+                    Assert.GreaterOrEqual(step.SpokenLine.Length, minLen,
+                        $"Fala curta demais em SpaceFlight[{i},{lang}]: len={step.SpokenLine.Length} < {minLen}");
+                    Assert.IsTrue(seenLines.Add(step.SpokenLine),
+                        $"Fala duplicada em SpaceFlight[{lang}] passo {i}: '{step.SpokenLine}'");
                     AssertCleanText(step.PracticeHint, $"Step[{i},{lang}].PracticeHint");
                     if (i < AnuAiGuideTutorialCatalog.SpaceFlightStepCount - 1)
                         AssertCleanText(step.CompletePraise, $"Step[{i},{lang}].CompletePraise");
                     if (lang == GameLanguage.BR)
                         Assert.IsTrue(audioIds.Add(step.AudioId), $"AudioId duplicado: {step.AudioId}");
+                    totalSpokenLines++;
                 }
             }
 
             Assert.AreEqual(AnuAiGuideTutorialCatalog.SpaceFlightStepCount, audioIds.Count);
+            Assert.AreEqual(8 * 7, totalSpokenLines);
             Assert.AreEqual(AnuAiGuideExpression.Proud,
                 AnuAiGuideTutorialCatalog.GetSpaceFlightStep(7, GameLanguage.BR).Expression);
             Assert.AreEqual(SpaceFlightTutorialTriggerKind.FreeCursor,
@@ -122,28 +162,129 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void CompanionTutorials_All4_All7Languages_HaveValidLines()
+        public void All6Tutorials_58Steps_All7Languages_Have406UniqueCompleteVoiceLines()
         {
-            var ids = new[]
+            var expectedCounts = new Dictionary<AnuAiCompanionTutorialId, int>
             {
-                AnuAiCompanionTutorialId.Gameplay,
-                AnuAiCompanionTutorialId.GlobalChat,
-                AnuAiCompanionTutorialId.LevelUpPoints,
-                AnuAiCompanionTutorialId.PartnerAi
+                { AnuAiCompanionTutorialId.Gameplay, 12 },
+                { AnuAiCompanionTutorialId.GlobalChat, 13 },
+                { AnuAiCompanionTutorialId.LevelUpPoints, 13 },
+                { AnuAiCompanionTutorialId.PartnerAi, 7 },
+                { AnuAiCompanionTutorialId.TerraNovaRts, 5 }
             };
 
-            foreach (var id in ids)
+            Assert.AreEqual(8, AnuAiGuideTutorialCatalog.SpaceFlightStepCount);
+
+            var globalAudioIds = new HashSet<string>(StringComparer.Ordinal);
+            int totalSteps = 0;
+            int totalSpokenLines = 0;
+
+            // SpaceFlight (8 steps)
+            totalSteps += AnuAiGuideTutorialCatalog.SpaceFlightStepCount;
+            foreach (var lang in AllLanguages)
             {
+                int minLen = GetMinSpokenLength(lang);
+                var seenLines = new HashSet<string>(StringComparer.Ordinal);
+                for (int step = 0; step < AnuAiGuideTutorialCatalog.SpaceFlightStepCount; step++)
+                {
+                    var info = AnuAiGuideTutorialCatalog.GetSpaceFlightStep(step, lang);
+                    AssertCleanText(info.AudioId, $"SpaceFlight[{step},{lang}].AudioId");
+                    AssertCleanText(info.SpokenLine, $"SpaceFlight[{step},{lang}].SpokenLine");
+                    AssertNoSyraaPrefix(info.SpokenLine, $"SpaceFlight[{step},{lang}].SpokenLine");
+                    Assert.GreaterOrEqual(info.SpokenLine.Length, minLen,
+                        $"Fala curta demais em SpaceFlight[{step},{lang}]: len={info.SpokenLine.Length} < {minLen}");
+                    Assert.IsTrue(seenLines.Add(info.SpokenLine),
+                        $"Fala duplicada em SpaceFlight[{lang}] passo {step}");
+                    if (lang == GameLanguage.BR)
+                        Assert.IsTrue(globalAudioIds.Add(info.AudioId), $"AudioId global duplicado: {info.AudioId}");
+                    totalSpokenLines++;
+                }
+            }
+
+            // All 5 companion tutorials (12 + 13 + 13 + 7 + 5 = 50 steps)
+            int companionStepsSum = 0;
+            foreach (var kv in expectedCounts)
+            {
+                var id = kv.Key;
+                int count = AnuAiGuideTutorialCatalog.GetCompanionStepCount(id);
+                Assert.AreEqual(kv.Value, count, $"Contagem inesperada de passos para {id}");
+                companionStepsSum += count;
+                totalSteps += count;
+
                 foreach (var lang in AllLanguages)
                 {
-                    foreach (int step in new[] { 0, 1, 6, 9, 12 })
+                    int minLen = GetMinSpokenLength(lang);
+                    var seenLines = new HashSet<string>(StringComparer.Ordinal);
+                    for (int step = 0; step < count; step++)
                     {
                         var info = AnuAiGuideTutorialCatalog.GetCompanionLine(id, step, lang);
-                        AssertCleanText(info.SpokenLine, $"Companion[{id},{step},{lang}].SpokenLine");
                         AssertCleanText(info.AudioId, $"Companion[{id},{step},{lang}].AudioId");
+                        AssertCleanText(info.SpokenLine, $"Companion[{id},{step},{lang}].SpokenLine");
+                        AssertNoSyraaPrefix(info.SpokenLine, $"Companion[{id},{step},{lang}].SpokenLine");
+                        Assert.GreaterOrEqual(info.SpokenLine.Length, minLen,
+                            $"Fala curta demais em Companion[{id},{step},{lang}]: len={info.SpokenLine.Length} < {minLen}");
+                        Assert.IsTrue(seenLines.Add(info.SpokenLine),
+                            $"Fala duplicada em Companion[{id},{lang}] passo {step}: '{info.SpokenLine}'");
+                        if (lang == GameLanguage.BR)
+                            Assert.IsTrue(globalAudioIds.Add(info.AudioId), $"AudioId global duplicado: {info.AudioId}");
+                        totalSpokenLines++;
                     }
                 }
             }
+
+            Assert.AreEqual(50, companionStepsSum);
+            Assert.AreEqual(58, totalSteps);
+            Assert.AreEqual(58, globalAudioIds.Count);
+            Assert.AreEqual(406, totalSpokenLines);
+        }
+
+        [Test]
+        public void SyraaVoiceWiring_StaticGuard_ServerOverlaysAndClientService()
+        {
+            string resDir = ResolveResourcesDir();
+            string assetsDir = Path.GetFullPath(Path.Combine(resDir, ".."));
+            string repoRoot = Path.GetFullPath(Path.Combine(assetsDir, "..", ".."));
+
+            AssertFileContains(
+                Path.Combine(repoRoot, "Server", "elevenlabs_voice.mjs"),
+                "syraa_anu_ai",
+                "gender: 'female'",
+                "EXAVITQu4vr4xnSDxMaL");
+
+            AssertFileContains(
+                Path.Combine(assetsDir, "Scripts", "Presentation", "Party", "PartnerAiTutorialOverlay.cs"),
+                "playVoice: true",
+                "StopVoiceAndReset()");
+
+            AssertFileContains(
+                Path.Combine(assetsDir, "Scripts", "Presentation", "UI", "GlobalChatTutorial.cs"),
+                "playVoice: true",
+                "StopVoiceAndReset()",
+                "DetachFromPanelEvent");
+
+            AssertFileContains(
+                Path.Combine(assetsDir, "Scripts", "Presentation", "UI", "LevelUpPointsTutorial.cs"),
+                "playVoice: true",
+                "StopVoiceAndReset()",
+                "DetachFromPanelEvent");
+
+            AssertFileContains(
+                Path.Combine(assetsDir, "Scripts", "Presentation", "UI", "GameplayTutorialOverlay.cs"),
+                "StopVoiceAndReset()");
+
+            AssertFileContains(
+                Path.Combine(assetsDir, "Scripts", "Presentation", "UI", "SpaceFlightTutorialOverlay.cs"),
+                "DetachFromPanelEvent");
+
+            AssertFileContains(
+                Path.Combine(assetsDir, "Scripts", "Presentation", "SquadBattle", "TerraNovaRtsHudOverlay.cs"),
+                "AnuAiCompanionTutorialId.TerraNovaRts",
+                "VoiceLineService");
+
+            AssertFileContains(
+                Path.Combine(assetsDir, "Scripts", "Backend", "VoiceLineService.cs"),
+                "SanitizeTextForSpeech",
+                "\"syraa_anu_ai\"");
         }
 
         [Test]

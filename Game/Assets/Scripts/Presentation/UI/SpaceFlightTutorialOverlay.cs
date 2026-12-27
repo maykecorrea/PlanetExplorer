@@ -118,6 +118,8 @@ namespace PlanetDiscover.Presentation.UI
         private float _lastTickTime;
         private float _stepEnterTime;
         private bool _startedVoiceLine;
+        private GameLanguage _lastSpokenLang;
+        private bool _hasSpokenLang;
         private IVisualElementScheduledItem _tickItem;
         private IVisualElementScheduledItem _keyPollItem;
         private bool _prevEnterDown;
@@ -200,6 +202,7 @@ namespace PlanetDiscover.Presentation.UI
                 _startedVoiceLine = false;
                 VoiceLineService.Instance?.Stop();
             }
+            _hasSpokenLang = false;
 
             if (markSeen)
                 GameSettingsManager.MarkSpaceFlightTutorialSeen();
@@ -260,6 +263,15 @@ namespace PlanetDiscover.Presentation.UI
             _backdrop.style.alignItems = Align.Center;
             _backdrop.style.justifyContent = Justify.Center;
             _backdrop.style.display = DisplayStyle.None;
+            _backdrop.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                if (_startedVoiceLine)
+                {
+                    _startedVoiceLine = false;
+                    VoiceLineService.Instance?.Stop();
+                }
+                _hasSpokenLang = false;
+            });
 
             _blurCoach = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.66f);
             _backdrop.Add(_blurCoach);
@@ -841,8 +853,9 @@ namespace PlanetDiscover.Presentation.UI
         {
             _manualMode = !_manualMode;
             ApplyViewMode();
+            bool willReplay = _isOpen && !_manualMode && (!_hasSpokenLang || _lastSpokenLang != LocalizationCatalog.ActiveLanguage);
             RefreshLocalizedChrome();
-            if (!_manualMode)
+            if (!_manualMode && !willReplay)
                 ShowStep(_currentStep, playVoice: false);
         }
 
@@ -908,6 +921,8 @@ namespace PlanetDiscover.Presentation.UI
                 if (voiceSvc != null)
                 {
                     _startedVoiceLine = true;
+                    _lastSpokenLang = lang;
+                    _hasSpokenLang = true;
                     voiceSvc.PlayLine(AnuAiGuideTutorialCatalog.GuideId, _fullSpeechText, step.AudioId);
                 }
             }
@@ -1030,6 +1045,10 @@ namespace PlanetDiscover.Presentation.UI
                 if (_manualCardBodies[i] != null) _manualCardBodies[i].text = cBodies[i];
             }
             UpdateFooterButtons();
+            if (_isOpen && !_manualMode && (!_hasSpokenLang || _lastSpokenLang != lang))
+            {
+                ShowStep(_currentStep, playVoice: true);
+            }
         }
 
         private void FinishTypewriter()
@@ -1098,8 +1117,10 @@ namespace PlanetDiscover.Presentation.UI
             if (LocalizationCatalog.ActiveLanguage != _builtLanguage)
             {
                 _builtLanguage = LocalizationCatalog.ActiveLanguage;
+                bool willReplay = _isOpen && !_manualMode && (!_hasSpokenLang || _lastSpokenLang != _builtLanguage);
                 RefreshLocalizedChrome();
-                ShowStep(_currentStep, playVoice: false);
+                if (!willReplay)
+                    ShowStep(_currentStep, playVoice: false);
             }
 
             // Typewriter

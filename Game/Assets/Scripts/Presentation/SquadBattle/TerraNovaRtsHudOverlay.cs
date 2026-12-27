@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.SquadBattle;
+using PlanetDiscover.Core.Story;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -46,6 +49,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private GameObject _tutSkipBtn;
         private float _completionBannerTimer;
         private bool _wasTutorialActive;
+        private int _lastSpokenRtsStep = -1;
+        private GameLanguage _lastSpokenRtsLang = GameLanguage.BR;
+        private bool _hasSpokenRtsLang;
+        private bool _startedRtsVoice;
 
         private RectTransform _dockRoot;
         private RectTransform _buildStrip;
@@ -325,6 +332,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var tut = sim.TerraNovaTutorial;
             if (tut != null)
             {
+                var lang = LocalizationCatalog.ActiveLanguage;
                 if (tut.IsActive)
                 {
                     _wasTutorialActive = true;
@@ -342,6 +350,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         else if (i + 1 == stepNum) _tutDots[i].color = Gold;
                         else _tutDots[i].color = new Color(0.18f, 0.22f, 0.30f, 1f);
                     }
+
+                    int stepIdx = Mathf.Clamp(stepNum - 1, 0, 3);
+                    if (_lastSpokenRtsStep != stepIdx || !_hasSpokenRtsLang || _lastSpokenRtsLang != lang)
+                        SpeakRtsStep(stepIdx, lang);
                 }
                 else
                 {
@@ -349,6 +361,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     {
                         _wasTutorialActive = false;
                         _completionBannerTimer = 5.0f;
+                        SpeakRtsStep(4, lang);
+                    }
+                    else if (tut.Skipped)
+                    {
+                        _wasTutorialActive = false;
+                        StopAndResetRtsVoice();
                     }
                     _activeHighlightKey = "";
 
@@ -361,6 +379,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         _tutBody.text = "Suas tropas estão em combate! Mova seus Heróis livremente (WASD) e destrua a Base Inimiga para conquistar Terra Nova.";
                         _tutProgress.text = "Objetivo: Destruir a Cidadela Arconde (NE)";
                         for (int i = 0; i < 4; i++) _tutDots[i].color = Emerald;
+
+                        if (!_hasSpokenRtsLang || _lastSpokenRtsStep != 4 || _lastSpokenRtsLang != lang)
+                            SpeakRtsStep(4, lang);
                     }
                     else
                     {
@@ -372,6 +393,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 _activeHighlightKey = "";
                 _tutorialCard.gameObject.SetActive(false);
+                StopAndResetRtsVoice();
             }
 
             // 5. Pulso visual + ponteiro dourado animado (PNG real) acima do botão destacado do tutorial
@@ -408,8 +430,39 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
+        private void SpeakRtsStep(int stepIdx, GameLanguage lang)
+        {
+            var line = AnuAiGuideTutorialCatalog.GetCompanionLine(AnuAiCompanionTutorialId.TerraNovaRts, stepIdx, lang);
+            _lastSpokenRtsStep = stepIdx;
+            _lastSpokenRtsLang = lang;
+            _hasSpokenRtsLang = true;
+            var voiceSvc = VoiceLineService.EnsureGlobal();
+            if (voiceSvc != null)
+            {
+                _startedRtsVoice = true;
+                voiceSvc.PlayLine(AnuAiGuideTutorialCatalog.GuideId, line.SpokenLine, line.AudioId);
+            }
+        }
+
+        private void StopAndResetRtsVoice()
+        {
+            _lastSpokenRtsStep = -1;
+            _hasSpokenRtsLang = false;
+            if (_startedRtsVoice)
+            {
+                _startedRtsVoice = false;
+                VoiceLineService.Instance?.Stop();
+            }
+        }
+
+        private void OnDisable()
+        {
+            StopAndResetRtsVoice();
+        }
+
         private void OnDestroy()
         {
+            StopAndResetRtsVoice();
             if (_pointerBeaconSprite != null)
             {
                 Destroy(_pointerBeaconSprite);

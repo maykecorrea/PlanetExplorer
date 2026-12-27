@@ -94,6 +94,7 @@ namespace PlanetDiscover.Presentation.UI
             _hasRect = false;
             _targetEl = null;
             CancelGuard = false;
+            _syraaStrip?.StopVoiceAndReset();
             _coach?.ClearFocus();
             if (_layer != null) _layer.style.display = DisplayStyle.None;
             _onClosed?.Invoke();
@@ -170,7 +171,7 @@ namespace PlanetDiscover.Presentation.UI
             SetText(_badge, (_step + 1) + "/" + LevelUpPointsTutorialContent.StepCount);
             SetText(_title, s.Title);
             SetText(_tip, s.Tip);
-            _syraaStrip?.UpdateForTutorial(PlanetDiscover.Core.Story.AnuAiCompanionTutorialId.LevelUpPoints, _step, playVoice: _step <= 1);
+            _syraaStrip?.UpdateForTutorial(PlanetDiscover.Core.Story.AnuAiCompanionTutorialId.LevelUpPoints, _step, playVoice: true);
             _kicker.style.color = s.Accent;
             TutorialAaaTheme.ApplyModalFrame(_card, s.Accent, compact: true);
             _fullBody = s.Body ?? "";
@@ -391,6 +392,7 @@ namespace PlanetDiscover.Presentation.UI
             _layer.style.right = 0;
             _layer.style.bottom = 0;
             _layer.style.display = DisplayStyle.None;
+            _layer.RegisterCallback<DetachFromPanelEvent>(_ => _syraaStrip?.StopVoiceAndReset());
 
             // Coach AAA com Backdrop Blur real + recorte spotlight nítido (não bloqueia cliques reais da ficha)
             _coach = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.62f);
