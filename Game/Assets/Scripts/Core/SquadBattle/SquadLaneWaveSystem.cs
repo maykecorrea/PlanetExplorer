@@ -99,7 +99,9 @@ namespace PlanetDiscover.Core.SquadBattle
 
                 int groundLv = p.GetStructureLevel(SquadStructureBranch.GroundBarracks);
                 float cadenceScale = Math.Max(0.68f, 1f - (groundLv - 1) * 0.07f);
-                p.WaveConfig.WaveTimer = Math.Max(14f, p.WaveConfig.WaveIntervalSeconds * cadenceScale);
+                if (p.WaveConfig.Preset == SquadWavePreset.Rush) cadenceScale *= 0.85f;
+                else if (p.WaveConfig.Preset == SquadWavePreset.Siege) cadenceScale *= 1.12f;
+                p.WaveConfig.WaveTimer = Math.Max(12f, p.WaveConfig.WaveIntervalSeconds * cadenceScale);
                 DispatchWave(sim, fac);
             }
         }
@@ -124,6 +126,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 ? new[] { SquadLaneId.Top, SquadLaneId.Mid, SquadLaneId.Bot }
                 : new[] { cfg.FocusLane };
 
+            SquadEntity escortHero = cfg.Preset == SquadWavePreset.HeroEscort ? FindAliveHero(sim, faction) : null;
             int spawned = 0;
             int groundLv = p.GetStructureLevel(SquadStructureBranch.GroundBarracks);
             int monsterLv = p.GetStructureLevel(SquadStructureBranch.MonsterDen);
@@ -138,28 +141,51 @@ namespace PlanetDiscover.Core.SquadBattle
                 if (barracks != null)
                 {
                     int groundCount = cfg.FocusLane == SquadLaneId.All ? (1 + (groundLv >= 3 ? 1 : 0)) : (2 + (groundLv >= 4 ? 1 : 0));
+                    if (cfg.Preset == SquadWavePreset.Rush) groundCount += 1;
+                    else if (cfg.Preset == SquadWavePreset.AirSuperiority && groundCount > 1 && shipHangar != null) groundCount -= 1;
+                    else if (cfg.Preset == SquadWavePreset.HeroEscort) groundCount += 1;
+
                     for (int i = 0; i < groundCount; i++)
                     {
-                        string uid = PickWaveUnit(faction, SquadTroopBranch.GroundClass, groundLv, cfg.GroundLineup, cfg.WavesDispatched + i + (int)lane);
-                        if (SpawnLaneWaveUnit(sim, barracks, uid, faction, lane, waypoints, goal, groundLv))
+                        string uid = PickWaveUnit(faction, SquadTroopBranch.GroundClass, groundLv, cfg.GroundLineup, cfg.WavesDispatched + i + (int)lane, cfg.Preset);
+                        if (SpawnLaneWaveUnit(sim, barracks, uid, faction, lane, waypoints, goal, groundLv, escortHero))
                             spawned++;
                     }
                 }
 
                 // 2) Tropas de Monstros (Santuário ANU / Fossa Arconde)
-                if (monsterDen != null && (cfg.FocusLane != SquadLaneId.All || lane == SquadLaneId.Mid || (cfg.WavesDispatched + (int)lane) % 2 == 0))
+                bool spawnMonster = monsterDen != null && (
+                    cfg.Preset == SquadWavePreset.Siege ||
+                    cfg.Preset == SquadWavePreset.HeroEscort ||
+                    cfg.FocusLane != SquadLaneId.All ||
+                    lane == SquadLaneId.Mid ||
+                    (cfg.WavesDispatched + (int)lane) % 2 == 0);
+                if (spawnMonster)
                 {
-                    string mid = PickWaveUnit(faction, SquadTroopBranch.Monster, monsterLv, cfg.MonsterLineup, cfg.WavesDispatched + (int)lane);
-                    if (SpawnLaneWaveUnit(sim, monsterDen, mid, faction, lane, waypoints, goal, monsterLv))
-                        spawned++;
+                    int monsterCount = cfg.Preset == SquadWavePreset.Siege && (lane == SquadLaneId.Mid || cfg.FocusLane != SquadLaneId.All) ? 2 : 1;
+                    for (int i = 0; i < monsterCount; i++)
+                    {
+                        string mid = PickWaveUnit(faction, SquadTroopBranch.Monster, monsterLv, cfg.MonsterLineup, cfg.WavesDispatched + i + (int)lane, cfg.Preset);
+                        if (SpawnLaneWaveUnit(sim, monsterDen, mid, faction, lane, waypoints, goal, monsterLv, escortHero))
+                            spawned++;
+                    }
                 }
 
                 // 3) Tropas de Naves Aéreas (Hangar ANU / Doca Orbital Arconde)
-                if (shipHangar != null && (lane == SquadLaneId.Mid || shipLv >= 3 || cfg.FocusLane != SquadLaneId.All))
+                bool spawnShip = shipHangar != null && (
+                    cfg.Preset == SquadWavePreset.AirSuperiority ||
+                    lane == SquadLaneId.Mid ||
+                    shipLv >= 3 ||
+                    cfg.FocusLane != SquadLaneId.All);
+                if (spawnShip)
                 {
-                    string sid = PickWaveUnit(faction, SquadTroopBranch.AirShip, shipLv, cfg.ShipLineup, cfg.WavesDispatched + (int)lane);
-                    if (SpawnLaneWaveUnit(sim, shipHangar, sid, faction, lane, waypoints, goal, shipLv))
-                        spawned++;
+                    int shipCount = cfg.Preset == SquadWavePreset.AirSuperiority && (lane == SquadLaneId.Mid || shipLv >= 2 || cfg.FocusLane != SquadLaneId.All) ? 2 : 1;
+                    for (int i = 0; i < shipCount; i++)
+                    {
+                        string sid = PickWaveUnit(faction, SquadTroopBranch.AirShip, shipLv, cfg.ShipLineup, cfg.WavesDispatched + i + (int)lane, cfg.Preset);
+                        if (SpawnLaneWaveUnit(sim, shipHangar, sid, faction, lane, waypoints, goal, shipLv, escortHero))
+                            spawned++;
+                    }
                 }
             }
 
@@ -180,14 +206,15 @@ namespace PlanetDiscover.Core.SquadBattle
         }
 
         private static bool SpawnLaneWaveUnit(SquadBattleSim sim, SquadEntity spawner, string unitId, SquadFaction faction,
-            SquadLaneId lane, Vec2[] waypoints, Vec2 goal, int structureLevel)
+            SquadLaneId lane, Vec2[] waypoints, Vec2 goal, int structureLevel, SquadEntity escortHero = null)
         {
             if (string.IsNullOrEmpty(unitId)) return false;
             var def = SquadCatalog.Unit(unitId);
             if (def == null) return false;
 
             float half = spawner.Footprint * SquadGrid.TileSize * 0.5f + 1.4f;
-            var dir = (waypoints[0] - spawner.Pos).Normalized;
+            var targetDirPoint = escortHero != null ? escortHero.Pos : waypoints[0];
+            var dir = (targetDirPoint - spawner.Pos).Normalized;
             if (dir.SqrLength < 0.01f) dir = faction == SquadFaction.Void ? new Vec2(-0.7f, -0.7f) : new Vec2(0.7f, 0.7f);
             var u = sim.SpawnUnit(unitId, faction, spawner.Pos + dir * half);
             if (u == null) return false;
@@ -198,11 +225,14 @@ namespace PlanetDiscover.Core.SquadBattle
             u.IsWaveUnit = true;
             u.AssignedLane = lane;
             u.LaneWaypointIndex = 0;
-            sim.IssueOrder(u, SquadOrder.LanePush(lane, goal));
+            if (escortHero != null)
+                sim.IssueOrder(u, SquadOrder.AttackMove(escortHero.Pos));
+            else
+                sim.IssueOrder(u, SquadOrder.LanePush(lane, goal));
             return true;
         }
 
-        private static string PickWaveUnit(SquadFaction faction, SquadTroopBranch branch, int structureLevel, List<string> preferred, int selector)
+        private static string PickWaveUnit(SquadFaction faction, SquadTroopBranch branch, int structureLevel, List<string> preferred, int selector, SquadWavePreset preset)
         {
             // Filtra a escalação escolhida pelo jogador respeitando o nível da estrutura
             var validPreferred = new List<string>();
@@ -227,10 +257,45 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             if (pool.Count == 0) return null;
 
+            // Respeita o preset mesmo no fallback quando a escalacao preferida ainda esta bloqueada por nivel
+            List<SquadUnitDef> presetPool = null;
+            switch (preset)
+            {
+                case SquadWavePreset.Rush:
+                    presetPool = pool.FindAll(u => u.Role != SquadUnitRole.Siege);
+                    if (presetPool.Count > 0)
+                    {
+                        presetPool.Sort((a, b) => a.CostMinerals.CompareTo(b.CostMinerals));
+                        int take = Math.Min(2, presetPool.Count);
+                        return presetPool[Math.Abs(selector) % take].Id;
+                    }
+                    break;
+                case SquadWavePreset.Siege:
+                    presetPool = pool.FindAll(u => u.Role == SquadUnitRole.Siege || u.Role == SquadUnitRole.Elite || u.Role == SquadUnitRole.Melee);
+                    break;
+                case SquadWavePreset.AirSuperiority:
+                    presetPool = pool.FindAll(u => u.IsFlying);
+                    if (presetPool.Count == 0) presetPool = pool.FindAll(u => u.CanTargetAir && u.IsRanged);
+                    break;
+                case SquadWavePreset.HeroEscort:
+                    presetPool = pool.FindAll(u => u.Role == SquadUnitRole.Caster || u.HealPower > 0 || u.Role == SquadUnitRole.Melee);
+                    break;
+            }
+            if (presetPool != null && presetPool.Count > 0)
+                pool = presetPool;
+
             // Privilegia unidades de tier próximo ao nível atual da estrutura
             var topTier = pool.FindAll(u => u.RequiredStructureLevel >= Math.Max(1, structureLevel - 1));
             var chosenPool = topTier.Count > 0 ? topTier : pool;
             return chosenPool[Math.Abs(selector) % chosenPool.Count].Id;
+        }
+
+        private static SquadEntity FindAliveHero(SquadBattleSim sim, SquadFaction faction)
+        {
+            foreach (var e in sim.Entities)
+                if (e.Alive && e.Faction == faction && e.IsHero)
+                    return e;
+            return null;
         }
 
         private static SquadEntity FindBranchBuilding(SquadBattleSim sim, SquadFaction faction, SquadStructureBranch branch)

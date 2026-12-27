@@ -4,7 +4,7 @@ using PlanetDiscover.Core.Base;
 
 namespace PlanetDiscover.Core.SquadBattle
 {
-    public enum SquadOrderType { None, Move, AttackMove, Attack, Stop, Hold, Gather, ReturnCargo, Build, Cast, Patrol, LanePush }
+    public enum SquadOrderType { None, Move, AttackMove, Attack, Stop, Hold, Gather, ReturnCargo, Build, Cast, Patrol, LanePush, Repair }
 
     [Serializable]
     public struct SquadOrder
@@ -28,6 +28,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public static SquadOrder Cast(int slot, int targetId, Vec2 point) => new SquadOrder { Type = SquadOrderType.Cast, AbilitySlot = slot, TargetId = targetId, Point = point };
         public static SquadOrder Patrol(Vec2 p) => new SquadOrder { Type = SquadOrderType.Patrol, Point = p };
         public static SquadOrder LanePush(SquadLaneId lane, Vec2 goal) => new SquadOrder { Type = SquadOrderType.LanePush, Lane = lane, Point = goal };
+        public static SquadOrder Repair(int targetId) => new SquadOrder { Type = SquadOrderType.Repair, TargetId = targetId };
     }
 
     public sealed class SquadProductionItem
@@ -108,6 +109,7 @@ namespace PlanetDiscover.Core.SquadBattle
         // Trabalhador
         public int GatherNodeId;
         public int LastGatherNodeId;
+        public int LastGatherResourceId;
         public Vec2 LastGatherPos;
         public PlanetResourceType LastGatherType = PlanetResourceType.Minerals;
         public bool HasLastGatherPos;
@@ -192,6 +194,7 @@ namespace PlanetDiscover.Core.SquadBattle
     {
         public bool AutoWavesEnabled;
         public SquadLaneId FocusLane = SquadLaneId.All;
+        public SquadWavePreset Preset = SquadWavePreset.Balanced;
         public float WaveIntervalSeconds = 26f;
         public float WaveTimer = 8f;
         public int WavesDispatched;

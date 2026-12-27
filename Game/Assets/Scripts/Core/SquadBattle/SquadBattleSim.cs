@@ -25,6 +25,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public const float RelaySinglePassiveBonus = 0.25f;
         public const float RelayDualOrbitalCooldownFactor = 0.70f;
         public const float RelayCaptureRatePerSecond = 0.22f;
+        public const int MaxUnderAttackAlerts = 8;
 
         public readonly SquadGrid Grid;
         public readonly SquadFog Fog;
@@ -32,6 +33,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public readonly List<SquadCreepCamp> Camps = new List<SquadCreepCamp>();
         public readonly List<SquadEvent> Events = new List<SquadEvent>();
         public readonly List<SquadTacticalEvent> TacticalEvents = new List<SquadTacticalEvent>();
+        public readonly List<(Vec2 Pos, float Time, string Text)> UnderAttackAlerts = new List<(Vec2 Pos, float Time, string Text)>();
         public readonly List<SquadControlRelay> Relays = new List<SquadControlRelay>();
         public readonly List<SquadPendingOrbitalStrike> PendingOrbitalStrikes = new List<SquadPendingOrbitalStrike>();
         public readonly float[] OrbitalStrikeCooldowns = new float[3];
@@ -41,6 +43,8 @@ namespace PlanetDiscover.Core.SquadBattle
         public readonly int[] RelaysCapturedCount = new int[3];
         private readonly float[] _relayMineralsAccum = new float[3];
         private readonly float[] _relayMetalsAccum = new float[3];
+        private readonly float[] _repairMinAccum = new float[3];
+        private readonly float[] _repairMetAccum = new float[3];
         public int InitialBonusSupplyExpedition;
 
         public readonly SquadPlayerState[] Players = new SquadPlayerState[3];
@@ -465,6 +469,60 @@ namespace PlanetDiscover.Core.SquadBattle
             building.HasRally = true; building.RallyPoint = point; building.RallyTargetId = targetId;
         }
 
+        /// <summary>Cancela obra em andamento, reembolsa 75% (padrao SC2/WC3), libera tiles no grid e emite eventos.</summary>
+        public SquadCommandResult CancelConstruction(SquadEntity building, float refundRatio = 0.75f)
+        {
+            if (building == null || !building.Alive || !building.IsBuilding || !building.UnderConstruction || building.Building == null)
+                return SquadCommandResult.Invalid;
+
+            float ratio = Math.Max(0f, Math.Min(1f, refundRatio));
+            var p = Player(building.Faction);
+            int refundMin = (int)Math.Round(building.Building.CostMinerals * ratio);
+            int refundMet = (int)Math.Round(building.Building.CostMetals * ratio);
+            p.Minerals += refundMin;
+            p.Metals += refundMet;
+
+            foreach (var item in building.Production)
+                if (item.IsUpgrade) p.ResearchInProgress.Remove(item.Id);
+            building.Production.Clear();
+
+            building.Hp = 0f;
+            building.UnderConstruction = false;
+            Grid.Release(building.Id);
+            Entities.Remove(building);
+            _byId.Remove(building.Id);
+            RecomputeSupply();
+            Emit(new SquadEvent { Type = SquadEventType.Died, SourceId = building.Id, Point = building.Pos, Faction = building.Faction, Text = building.NamePt });
+            Alert(building.Faction, $"Construção cancelada: {building.NamePt} (+{refundMin} cristais, +{refundMet} metal).", building.Pos);
+            return SquadCommandResult.Ok;
+        }
+
+        /// <summary>Ordena trabalhadores aliados a reparar uma estrutura aliada danificada ou em construcao.</summary>
+        public SquadCommandResult OrderRepair(IList<int> workerIds, int buildingId, bool queue = false)
+        {
+            if (workerIds == null || workerIds.Count == 0) return SquadCommandResult.Invalid;
+            var b = GetAlive(buildingId);
+            if (b == null || !b.IsBuilding || b.Building == null) return SquadCommandResult.Invalid;
+            if (!b.UnderConstruction && b.Hp >= b.MaxHp - 0.01f) return SquadCommandResult.Invalid;
+
+            int assigned = 0;
+            for (int i = 0; i < workerIds.Count; i++)
+            {
+                var w = GetAlive(workerIds[i]);
+                if (w == null || !w.IsWorker || w.Faction != b.Faction) continue;
+                IssueOrder(w, SquadOrder.Repair(buildingId), queue);
+                assigned++;
+            }
+            return assigned > 0 ? SquadCommandResult.Ok : SquadCommandResult.Invalid;
+        }
+
+        private void PushUnderAttackAlert(Vec2 pos, string text)
+        {
+            if (UnderAttackAlerts.Count >= MaxUnderAttackAlerts)
+                UnderAttackAlerts.RemoveAt(0);
+            UnderAttackAlerts.Add((pos, Time, string.IsNullOrEmpty(text) ? "Sob ataque!" : text));
+        }
+
         public SquadCommandResult CanPlace(SquadFaction f, string buildingId, Vec2 center)
         {
             var d = SquadCatalog.Building(buildingId);
@@ -551,7 +609,15 @@ namespace PlanetDiscover.Core.SquadBattle
             e.Order = order;
             e.Path.Clear(); e.PathIndex = 0; e.RepathTimer = 0f; e.StuckTimer = 0f;
             if (order.Type != SquadOrderType.Attack) e.TargetId = 0; else e.TargetId = order.TargetId;
-            if (order.Type == SquadOrderType.Gather) e.GatherNodeId = order.TargetId;
+            if (order.Type == SquadOrderType.Gather)
+            {
+                e.GatherNodeId = order.TargetId;
+                if (order.TargetId != 0)
+                {
+                    e.LastGatherNodeId = order.TargetId;
+                    e.LastGatherResourceId = order.TargetId;
+                }
+            }
             if (order.Type == SquadOrderType.Stop || order.Type == SquadOrderType.Hold) e.Velocity = Vec2.Zero;
             if (e.Leashing && order.Type != SquadOrderType.Move) e.Leashing = false;
         }

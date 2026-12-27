@@ -10,7 +10,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
     public sealed partial class SquadBattleController
     {
         private enum Mode { None, Target, Place }
-        private enum TargetKind { Move, AttackMove, Patrol, Cast, Gather, Rally, OrbitalStrike }
+        private enum TargetKind { Move, AttackMove, Patrol, Cast, Gather, Rally, OrbitalStrike, Repair }
 
         private Mode _mode;
         private TargetKind _targetKind;
@@ -25,11 +25,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly float[] _groupTapTime = new float[10];
         private int _lastHeroKey = -1;
         private float _lastHeroKeyTime;
-        private GameObject _ghost;
-        private string _ghostId;
-        private readonly List<GameObject> _ghostTiles = new List<GameObject>();
-        private Material _tileOk, _tileBad, _ghostOkMat, _ghostBadMat;
-        private readonly List<Renderer> _ghostRenderers = new List<Renderer>();
+        private int _underAttackCycleOffset;
+        private float _lastAlertCycleTime = -99f;
         private List<SquadCommandButton> _currentCommands = new List<SquadCommandButton>();
         private bool _heroFreeMoveEnabled;
 
@@ -69,10 +66,76 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 _subgroup = 0;
                 _panelTimer = 0f;
             }
-            else if (g >= 1 && g <= 4)
+            else if (g >= 1 && g <= 9)
             {
-                _hud.SetCenterHint($"Grupo [{g}] vazio — selecione unidades e pressione Ctrl+{g}.");
+                _hud.SetCenterHint($"Grupo [{g}] vazio - selecione unidades e pressione Ctrl+{g}.");
             }
+        }
+
+        private void SelectAllCombatArmy()
+        {
+            if (_ended || Sim == null) return;
+            var army = SquadTechTreeAndCounterRules.GetAllCombatUnitIds(Sim, Human);
+            if (army == null || army.Count == 0)
+            {
+                _hud.SetCenterHint("Nenhuma unidade de combate disponível.");
+                return;
+            }
+            ActiveSelection.ApplyBox(Sim, army, additive: false);
+            _subgroup = 0;
+            _buildMenu = false;
+            _panelTimer = 0f;
+            if (ActiveSelection.Selected.Count > 0)
+            {
+                if (Time.unscaledTime - _lastClickTime < 0.35f && _lastClickId == -999)
+                    CenterOnSelection();
+                _lastClickId = -999;
+                _lastClickTime = Time.unscaledTime;
+                _hud.SetCenterHint($"Todo Exército selecionado ({ActiveSelection.Selected.Count}/{army.Count} un.).");
+            }
+        }
+
+        public void OpenQuickBuildMenu()
+        {
+            if (_ended || Sim == null) return;
+            var prim = ActiveSelection.Primary(Sim, _subgroup);
+            if (prim == null || !prim.IsWorker || prim.Faction != Human || !prim.Alive)
+            {
+                Vector3 focus = _cam != null ? _cam.transform.position : Vector3.zero;
+                var worker = BestBuilder(new Vec2(focus.x, focus.z));
+                if (worker == null)
+                {
+                    _hud.SetCenterHint("Nenhum coletor disponível para construir.");
+                    return;
+                }
+                ActiveSelection.SetSingle(worker.Id);
+            }
+            _buildMenu = true;
+            _subgroup = 0;
+            _panelTimer = 0f;
+        }
+
+        private void CycleUnderAttackAlert()
+        {
+            if (_cam == null || Sim == null) return;
+            var alerts = Sim.UnderAttackAlerts;
+            if (alerts != null && alerts.Count > 0)
+            {
+                if (Time.unscaledTime - _lastAlertCycleTime > 4.0f)
+                    _underAttackCycleOffset = 0;
+                else
+                    _underAttackCycleOffset = (_underAttackCycleOffset + 1) % alerts.Count;
+                _lastAlertCycleTime = Time.unscaledTime;
+
+                int idx = alerts.Count - 1 - _underAttackCycleOffset;
+                var entry = alerts[idx];
+                _cam.FlyTo(ToWorld(entry.Pos));
+                if (!string.IsNullOrEmpty(entry.Text))
+                    _hud.SetCenterHint($"Alerta ({_underAttackCycleOffset + 1}/{alerts.Count}): {entry.Text}");
+                return;
+            }
+            if (_lastAlertPos.HasValue)
+                _cam.FlyTo(_lastAlertPos.Value);
         }
 
         private static Vector2 MousePos() => Mouse.current != null ? Mouse.current.position.ReadValue() : Vector2.zero;
@@ -195,8 +258,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     Sim.MoveHeroSquadFreely(Human, ActiveHeroIds, new Vec2(worldDir.x, worldDir.z), dt);
                 }
             }
-            if (KeyDown(Key.Space) && _lastAlertPos.HasValue) _cam.FlyTo(_lastAlertPos.Value);
+            if (KeyDown(Key.Space)) CycleUnderAttackAlert();
             if (KeyDown(Key.Period)) SelectIdleWorker();
+            if (KeyDown(Key.F4)) SelectAllCombatArmy();
             if (Ctrl) return; // Ctrl+letra fica livre para o SO/editor
             bool handledCommand = false;
             if (KeyDown(Key.O))
@@ -219,10 +283,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             if (!handledCommand)
             {
-                if (KeyDown(Key.A) && !_heroFreeMoveEnabled) BeginAttackMoveMode();
+                if (KeyDown(Key.Z)) SelectAllCombatArmy();
+                else if (KeyDown(Key.B)) OpenQuickBuildMenu();
+                else if (KeyDown(Key.A) && !_heroFreeMoveEnabled) BeginAttackMoveMode();
                 else if (KeyDown(Key.U)) OpenConquestCommandModal(0);
                 else if (KeyDown(Key.T)) OpenConquestCommandModal(1);
                 else if (KeyDown(Key.Y)) OpenConquestCommandModal(2);
+                else if (KeyDown(Key.K)) OpenConquestCommandModal(4);
                 else if (KeyDown(Key.G)) OpenConquestCommandModal(3);
             }
         }
@@ -414,11 +481,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var worker = BestBuilder(point);
                 if (worker == null) { _hud.SetCenterHint("Selecione um coletor para construir."); CancelMode(); return; }
-                var d = SquadCatalog.Building(_placeId);
-                var center = Sim.Grid.SnapBuildingCenter(point, d.FootprintTiles);
-                var r = Sim.OrderBuild(worker, _placeId, center, Shift);
+                var eval = SquadPlacementRules.Evaluate(Sim, Human, _placeId, point);
+                if (!eval.CanPlace)
+                {
+                    _hud.SetCenterHint(SquadPlacementRules.FailReasonTextPt(eval.OverallReason));
+                    return;
+                }
+                var r = Sim.OrderBuild(worker, _placeId, eval.SnappedCenter, Shift);
                 if (r != SquadCommandResult.Ok) { _hud.SetCenterHint(SquadCommandResultText.Pt(r)); return; }
-                SpawnOrderMarker(ToWorld(center), new Color(0.4f, 0.8f, 1f));
+                SpawnOrderMarker(ToWorld(eval.SnappedCenter), new Color(0.28f, 0.96f, 0.62f));
+                RefreshQueuedBuildMarkers();
                 if (!keep) CancelMode();
                 return;
             }
@@ -456,9 +528,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     SpawnOrderMarker(ToWorld(node.Pos), SquadVisualKit.CrystalColor);
                     break;
                 }
+                case TargetKind.Repair:
+                {
+                    var bldg = clickedId != 0 ? Sim.GetAlive(clickedId) : null;
+                    if (bldg == null || !bldg.IsBuilding || bldg.Faction != Human)
+                    {
+                        _hud.SetCenterHint("Escolha uma estrutura aliada danificada ou em construção para reparar.");
+                        return;
+                    }
+                    var ws = new List<int>();
+                    foreach (var id in units) if (Sim.Get(id).IsWorker) ws.Add(id);
+                    if (ws.Count == 0) { _hud.SetCenterHint("Selecione ao menos um coletor para reparar."); return; }
+                    var rr = Sim.OrderRepair(ws, bldg.Id, Shift);
+                    if (rr != SquadCommandResult.Ok) { _hud.SetCenterHint(SquadCommandResultText.Pt(rr)); return; }
+                    SpawnOrderMarker(ToWorld(bldg.Pos), new Color(0.28f, 0.96f, 0.72f));
+                    break;
+                }
                 case TargetKind.Rally:
                     foreach (var id in OwnedSelection(false)) { var b = Sim.Get(id); if (b.IsBuilding) Sim.SetRally(b, point, clickedId); }
                     SpawnOrderMarker(ground, SquadVisualKit.ExpeditionAccent);
+                    UpdateRallyBeam();
                     break;
                 case TargetKind.Cast:
                 {
@@ -484,7 +573,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (d < bd) { bd = d; best = e; }
             }
             if (best != null) return best;
-            // Fallback RTS: se nenhum coletor estiver selecionado (ex.: menu Construir no HUD), recruta o robô ocioso/disponível mais próximo!
+            // Fallback RTS: recruta o coletor ocioso/disponivel mais proximo
             foreach (var e in Sim.Entities)
             {
                 if (!e.Alive || e.Faction != Human || !e.IsWorker) continue;
@@ -495,90 +584,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return best;
         }
 
-        // ── Fantasma de construção ──
+        // ── Card de comandos (Ghost Placement agora vive em SquadBattleController.PlacementGhost.cs) ──
 
-        private void UpdateGhost(Vector3? ground)
-        {
-            if (_mode != Mode.Place || !ground.HasValue) { if (_mode != Mode.Place) DestroyGhost(); else if (_ghost != null) _ghost.SetActive(false); return; }
-            var d = SquadCatalog.Building(_placeId);
-            if (_ghost == null || _ghostId != _placeId)
-            {
-                DestroyGhost();
-                _ghostId = _placeId;
-                _ghost = new GameObject("PlacementGhost");
-                _ghost.transform.SetParent(_world, false);
-                var vis = SquadVisualKit.BuildBuildingVisual(d, _ghost.transform);
-                _ghostOkMat = SquadVisualKit.Transparent(new Color(0.22f, 0.98f, 0.45f, 0.50f), null, false, 10);
-                _ghostBadMat = SquadVisualKit.Transparent(new Color(1f, 0.22f, 0.22f, 0.55f), null, false, 10);
-                var holoPrefab = Resources.Load<GameObject>(SquadVisualKit.TnBuildGhostHoloPath);
-                if (holoPrefab != null)
-                {
-                    var holo = Instantiate(holoPrefab, _ghost.transform);
-                    holo.name = "GhostHoloBase";
-                    foreach (var col in holo.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
-                    float fpSize = d.FootprintTiles * SquadGrid.TileSize;
-                    SquadVisualKit.FitToFootprint(holo.transform, fpSize * 1.05f, 0.9f);
-                }
-                _ghostRenderers.Clear();
-                foreach (var r in _ghost.GetComponentsInChildren<Renderer>(true))
-                {
-                    if (r == null) continue;
-                    var mats = new Material[Math.Max(1, r.sharedMaterials.Length)];
-                    for (int i = 0; i < mats.Length; i++) mats[i] = _ghostOkMat;
-                    r.sharedMaterials = mats;
-                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    _ghostRenderers.Add(r);
-                }
-                _tileOk = SquadVisualKit.Transparent(new Color(0.25f, 1f, 0.45f, 0.45f), null, false, 11);
-                _tileBad = SquadVisualKit.Transparent(new Color(1f, 0.25f, 0.25f, 0.52f), null, false, 11);
-                int n = d.FootprintTiles * d.FootprintTiles;
-                for (int i = 0; i < n; i++)
-                    _ghostTiles.Add(SquadVisualKit.GroundQuad("T" + i, _world, SquadGrid.TileSize * 0.92f, _tileOk, 0.08f));
-                SetLayerRecursive(_ghost, WorldLayer);
-                foreach (var t in _ghostTiles) SetLayerRecursive(t, WorldLayer);
-            }
-            _ghost.SetActive(true);
-            var p = new Vec2(ground.Value.x, ground.Value.z);
-            var center = Sim.Grid.SnapBuildingCenter(p, d.FootprintTiles);
-            _ghost.transform.position = ToWorld(center);
-            Sim.Grid.AnchorFor(center, d.FootprintTiles, out int ax, out int az);
-            bool allTilesOk = true;
-            int k = 0;
-            for (int z = 0; z < d.FootprintTiles; z++)
-            for (int x = 0; x < d.FootprintTiles; x++)
-            {
-                int tx = ax + x, tz = az + z;
-                bool ok = Sim.Grid.InBounds(tx, tz) && Sim.Grid.IsWalkable(tx, tz) && (!Sim.FogEnabled || Sim.Fog.IsExplored(Human, tx, tz));
-                if (!ok) allTilesOk = false;
-                var q = _ghostTiles[k++];
-                var c = Sim.Grid.TileCenter(tx, tz);
-                q.transform.position = new Vector3(c.X, 0.08f, c.Z);
-                q.GetComponent<MeshRenderer>().sharedMaterial = ok ? _tileOk : _tileBad;
-            }
-            var player = Sim.Player(Human);
-            bool canPlace = allTilesOk && player.Minerals >= d.CostMinerals && player.Metals >= d.CostMetals && Sim.CanPlace(Human, _placeId, center) == SquadCommandResult.Ok;
-            var activeMat = canPlace ? _ghostOkMat : _ghostBadMat;
-            for (int ri = 0; ri < _ghostRenderers.Count; ri++)
-            {
-                var r = _ghostRenderers[ri];
-                if (r == null) continue;
-                var mats = r.sharedMaterials;
-                if (mats.Length > 0 && mats[0] == activeMat) continue;
-                for (int mi = 0; mi < mats.Length; mi++) mats[mi] = activeMat;
-                r.sharedMaterials = mats;
-            }
-        }
-
-        private void DestroyGhost()
-        {
-            if (_ghost != null) SquadVisualKit.SafeDestroy(_ghost);
-            _ghost = null; _ghostId = null;
-            _ghostRenderers.Clear();
-            foreach (var t in _ghostTiles) if (t != null) SquadVisualKit.SafeDestroy(t);
-            _ghostTiles.Clear();
-        }
-
-        // ── Card de comandos ──
+        private const string PcIconPrefix = "Textures/UI/PlanetaryConquest/Icons/";
 
         private SquadCommandButton Btn(string label, string hotkey, string iconKey, string tooltip, bool enabled, Action click, string cost = null, float cd = 0f, bool hl = false)
             => new SquadCommandButton { Label = label, Hotkey = hotkey, IconKey = iconKey, Tooltip = tooltip, Enabled = enabled, OnClick = click, CostText = cost, Cooldown01 = cd, Highlight = hl };
@@ -586,8 +594,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static string Cost(int minerals, int metals, int supply = 0)
         {
             string s = minerals + " Cristais";
-            if (metals > 0) s += "  " + metals + " Metal";
-            if (supply > 0) s += "  " + supply + " Supr.";
+            if (metals > 0) s += "  |  " + metals + " Metal";
+            if (supply > 0) s += "  |  " + supply + " Supr.";
             return s;
         }
 
@@ -601,7 +609,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (prim.IsBuilding)
             {
                 _buildMenu = false;
-                if (prim.UnderConstruction) return cmds;
+                if (prim.UnderConstruction)
+                {
+                    cmds.Add(Btn(
+                        "Cancelar Obra",
+                        "X",
+                        PcIconPrefix + "icon_pc_cancel",
+                        "Cancelar Obra (75%)\nInterrompe a construção atual e reembolsa 75% dos Cristais e Metal gastos.",
+                        true,
+                        () =>
+                        {
+                            var cr = Sim.CancelConstruction(prim, 0.75f);
+                            _hud.SetCenterHint(cr == SquadCommandResult.Ok
+                                ? "Obra cancelada (75% reembolsado)."
+                                : SquadCommandResultText.Pt(cr));
+                            _panelTimer = 0f;
+                        }));
+                    return cmds;
+                }
                 var p = Sim.Player(Human);
                 var sameType = new List<SquadEntity>();
                 foreach (var id in ActiveSelection.Selected) { var b = Sim.GetAlive(id); if (b != null && b.Faction == Human && b.DefId == prim.DefId && b.IsCompleteBuilding) sameType.Add(b); }
@@ -609,7 +634,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     var u = SquadCatalog.Unit(uid);
                     var r = Sim.CanTrain(prim, uid);
-                    string tip = u.NamePt + "\n" + u.DescriptionPt + (r != SquadCommandResult.Ok && r != SquadCommandResult.QueueFull ? "\n<color=#ff8080>" + SquadCommandResultText.Pt(r) + (r == SquadCommandResult.MissingRequirement && u.RequiresBuilding != null ? ": " + SquadCatalog.Building(u.RequiresBuilding)?.NamePt : "") + "</color>" : "");
+                    string reqStr = r == SquadCommandResult.MissingRequirement && u.RequiresBuilding != null
+                        ? "\n<color=#ff8080>Requer: " + (SquadCatalog.Building(u.RequiresBuilding)?.NamePt ?? u.RequiresBuilding) + "</color>"
+                        : (r != SquadCommandResult.Ok && r != SquadCommandResult.QueueFull ? "\n<color=#ff8080>" + SquadCommandResultText.Pt(r) + "</color>" : "");
+                    string counters = $"\n<color=#b8e8ff>{SquadTechTreeAndCounterRules.AttackCounterSummaryPt(u.AttackType)}</color>\n<color=#cde8b8>{SquadTechTreeAndCounterRules.ArmorStrengthSummaryPt(u.ArmorType)}</color>";
+                    string tip = u.NamePt + "\n" + u.DescriptionPt + counters + reqStr;
                     string captured = uid;
                     cmds.Add(Btn(u.NamePt, u.Hotkey, u.IconKey, tip, r == SquadCommandResult.Ok || r == SquadCommandResult.NotEnoughMinerals || r == SquadCommandResult.NotEnoughMetals || r == SquadCommandResult.SupplyBlocked, () => TrainFrom(sameType, captured), Cost(u.CostMinerals, u.CostMetals, u.Supply)));
                 }
@@ -619,7 +648,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     int next = p.UpgradeLevel(upId) + 1;
                     bool maxed = next > up.MaxLevel;
                     var r = maxed ? SquadCommandResult.Invalid : Sim.CanResearch(prim, upId);
-                    string tip = up.NamePt + (maxed ? " (máximo)" : " — nível " + next) + "\n" + up.DescriptionPt + (!maxed && r == SquadCommandResult.MissingRequirement ? "\n<color=#ff8080>" + SquadCommandResultText.Pt(r) + "</color>" : "");
+                    string tip = up.NamePt + (maxed ? " (máximo)" : " - nível " + next) + "\n" + up.DescriptionPt + (!maxed && r == SquadCommandResult.MissingRequirement ? "\n<color=#ff8080>" + SquadCommandResultText.Pt(r) + "</color>" : "");
                     string captured = upId;
                     cmds.Add(Btn(up.NamePt, up.Hotkey, up.IconKey, tip, !maxed && r != SquadCommandResult.MissingRequirement && r != SquadCommandResult.Invalid && !p.ResearchInProgress.Contains(upId),
                         () => { var rr = Sim.TryResearch(prim, captured); if (rr != SquadCommandResult.Ok) _hud.SetCenterHint(SquadCommandResultText.Pt(rr)); _panelTimer = 0f; },
@@ -635,8 +664,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         int costMin = upgSpec != null ? upgSpec.CostMinerals : 0;
                         int costMet = upgSpec != null ? upgSpec.CostMetals : 0;
                         var ur = Sim.CanUpgradeStructure(Human, SquadStructureBranch.Citadel);
-                        string tierTip = $"Evoluir Centro de Comando (Tier {curLv} → {nextLv})\nAumenta HP, blindagem e desbloqueia tecnologia avançada.";
-                        cmds.Add(Btn($"Tier {nextLv}", "U", "squad_exp_bastiao", tierTip, ur == SquadCommandResult.Ok || ur == SquadCommandResult.NotEnoughMinerals || ur == SquadCommandResult.NotEnoughMetals,
+                        string tierTip = $"Evoluir Centro de Comando (Tier {curLv} -> {nextLv})\nAumenta HP, blindagem, suprimento (+10) e desbloqueia tecnologia avançada.";
+                        cmds.Add(Btn($"Tier {nextLv}", "U", PcIconPrefix + "icon_pc_upgrade", tierTip, ur == SquadCommandResult.Ok || ur == SquadCommandResult.NotEnoughMinerals || ur == SquadCommandResult.NotEnoughMetals,
                             () =>
                             {
                                 var res = Sim.TryUpgradeStructure(Human, SquadStructureBranch.Citadel);
@@ -651,9 +680,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                 }
                 if (prim.Building.Trains.Length > 0)
-                    cmds.Add(Btn("Ponto de encontro", "Y", "squad_cmd_rally", "Ponto de encontro\nDefine para onde as unidades treinadas vão (botão direito também define).", true, () => BeginTarget(TargetKind.Rally, "Escolha o ponto de encontro.")));
+                    cmds.Add(Btn("Encontro", "Y", PcIconPrefix + "icon_pc_rally", "Ponto de encontro\nDefine para onde as unidades treinadas vão (botão direito também define).", true, () => BeginTarget(TargetKind.Rally, "Escolha o ponto de encontro.")));
                 if (prim.Production.Count > 0)
-                    cmds.Add(Btn("Cancelar", "X", "squad_cmd_cancel", "Cancelar último item da fila (reembolso total).", true, () => { Sim.CancelProduction(prim, prim.Production.Count - 1); _panelTimer = 0f; }));
+                    cmds.Add(Btn("Cancelar", "X", PcIconPrefix + "icon_pc_cancel", "Cancelar último item da fila (reembolso 100%).", true, () => { Sim.CancelProduction(prim, prim.Production.Count - 1); _panelTimer = 0f; }));
                 return cmds;
             }
 
@@ -665,31 +694,33 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 {
                     var d = SquadCatalog.Building(bid);
                     bool req = d.RequiresBuilding == null || Sim.HasCompleted(Human, d.RequiresBuilding);
-                    string tip = d.NamePt + "\n" + d.DescriptionPt + (!req ? "\n<color=#ff8080>Requer: " + SquadCatalog.Building(d.RequiresBuilding)?.NamePt + "</color>" : "");
+                    string reqName = d.RequiresBuilding != null ? (SquadCatalog.Building(d.RequiresBuilding)?.NamePt ?? d.RequiresBuilding) : "";
+                    string tip = d.NamePt + "\n" + d.DescriptionPt + $"\nArea: {d.FootprintTiles}x{d.FootprintTiles} tiles" + (!req ? $"\n<color=#ff8080>Requer: {reqName}</color>" : "");
                     string captured = bid;
-                    cmds.Add(Btn(d.NamePt, d.Hotkey, d.IconKey, tip, req, () => BeginPlace(captured), Cost(d.CostMinerals, d.CostMetals)));
+                    cmds.Add(Btn(d.NamePt, d.Hotkey, PcIconPrefix + "icon_pc_build", tip, req, () => BeginPlace(captured), Cost(d.CostMinerals, d.CostMetals)));
                 }
                 while (cmds.Count < 11) cmds.Add(null);
-                cmds.Add(Btn("Voltar", "V", "squad_cmd_back", "Voltar aos comandos.", true, () => { _buildMenu = false; _panelTimer = 0f; }));
+                cmds.Add(Btn("Voltar", "V", PcIconPrefix + "icon_pc_close", "Voltar aos comandos.", true, () => { _buildMenu = false; _panelTimer = 0f; }));
                 return cmds;
             }
 
             var units = OwnedSelection(true);
-            cmds.Add(Btn("Mover", "M", "squad_cmd_move", "Mover\nAnda até o ponto ignorando inimigos.", true, () => BeginTarget(TargetKind.Move, "Mover: clique no destino.")));
-            cmds.Add(Btn("Parar", "S", "squad_cmd_stop", "Parar\nCancela as ordens atuais.", true, () => { Sim.IssueGroupOrder(units, SquadOrder.Stop(), false); _panelTimer = 0f; }));
-            cmds.Add(Btn("Segurar", "H", "squad_cmd_hold", "Segurar posição\nNão persegue inimigos.", true, () => { Sim.IssueGroupOrder(units, SquadOrder.Hold(), Shift); _panelTimer = 0f; }));
-            cmds.Add(Btn("Atacar", "A", "squad_cmd_attack", "Atacar-mover\nAvança atacando tudo no caminho.", true, () => BeginTarget(TargetKind.AttackMove, "Atacar: clique no alvo ou no terreno.")));
-            cmds.Add(Btn("Patrulhar", "P", "squad_cmd_patrol", "Patrulhar\nVai e volta atacando inimigos.", true, () => BeginTarget(TargetKind.Patrol, "Patrulhar: clique no ponto.")));
+            cmds.Add(Btn("Mover", "M", PcIconPrefix + "icon_pc_move", "Mover\nAnda até o ponto ignorando inimigos.", true, () => BeginTarget(TargetKind.Move, "Mover: clique no destino.")));
+            cmds.Add(Btn("Parar", "S", PcIconPrefix + "icon_pc_stop", "Parar\nCancela as ordens atuais.", true, () => { Sim.IssueGroupOrder(units, SquadOrder.Stop(), false); _panelTimer = 0f; }));
+            cmds.Add(Btn("Segurar", "H", PcIconPrefix + "icon_pc_hold", "Segurar posição\nNão persegue inimigos.", true, () => { Sim.IssueGroupOrder(units, SquadOrder.Hold(), Shift); _panelTimer = 0f; }));
+            cmds.Add(Btn("Atacar", "A", PcIconPrefix + "icon_pc_attack_move", "Atacar-mover\nAvança atacando tudo no caminho.", true, () => BeginTarget(TargetKind.AttackMove, "Atacar: clique no alvo ou no terreno.")));
+            cmds.Add(Btn("Patrulhar", "P", PcIconPrefix + "icon_pc_patrol", "Patrulhar\nVai e volta atacando inimigos.", true, () => BeginTarget(TargetKind.Patrol, "Patrulhar: clique no ponto.")));
 
             if (prim.IsWorker)
             {
-                cmds.Add(Btn("Coletar", "G", "squad_cmd_gather", "Coletar\nExtrai cristais ou metal e leva ao Bastião.", true, () => BeginTarget(TargetKind.Gather, "Coletar: clique num recurso.")));
-                cmds.Add(Btn("Devolver", "C", "squad_cmd_return", "Devolver carga ao depósito mais próximo.", true, () =>
+                cmds.Add(Btn("Coletar", "G", PcIconPrefix + "icon_pc_worker", "Coletar\nExtrai cristais ou metal e leva ao Bastião.", true, () => BeginTarget(TargetKind.Gather, "Coletar: clique num recurso.")));
+                cmds.Add(Btn("Devolver", "C", PcIconPrefix + "icon_pc_crystal", "Devolver carga ao depósito mais próximo.", true, () =>
                 {
                     var ws = new List<int>(); foreach (var id in units) if (Sim.Get(id).IsWorker) ws.Add(id);
                     Sim.IssueGroupOrder(ws, SquadOrder.Return(), Shift); _panelTimer = 0f;
                 }));
-                cmds.Add(Btn("Construir", "B", "squad_cmd_build", "Construir\nAbre o menu de construções.", true, () => { _buildMenu = true; _panelTimer = 0f; }));
+                cmds.Add(Btn("Reparar", "R", PcIconPrefix + "icon_pc_repair", "Reparar Estrutura [R]\nConserta prédios aliados danificados ou acelera obras em andamento.", true, () => BeginTarget(TargetKind.Repair, "REPARAR [R]: clique numa estrutura aliada.")));
+                cmds.Add(Btn("Construir", "B", PcIconPrefix + "icon_pc_build", "Construir [B]\nAbre o menu de estruturas com Ghost Placement 3D.", true, () => { _buildMenu = true; _panelTimer = 0f; }));
             }
             else if (prim.IsHero && prim.Hero != null)
             {

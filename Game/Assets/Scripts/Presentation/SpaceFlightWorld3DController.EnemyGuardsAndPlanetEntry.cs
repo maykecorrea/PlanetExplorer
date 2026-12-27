@@ -4003,12 +4003,14 @@ namespace PlanetDiscover.Presentation
         {
             if (body == null) return;
 
-            // Planeta Secreto oficial (planet_secret_aether -> Santuário do Éter -> desbloqueia arconte_eter)
+            // Planeta Secreto oficial (planet_secret_aether -> Scene_Secret_SantuarioEter, fallback OpenSecretPlanetSanctuary)
             if (TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(body.BodyId))
             {
                 bool secretUnlocked = (_session != null && _session.SecretPlanetAetherUnlocked) || DevModeController.IsDevModeEnabled;
                 if (secretUnlocked)
                 {
+                    if (TryEnterDedicatedSecretPlanetScene(body.BodyId))
+                        return;
                     OpenSecretPlanetSanctuary();
                 }
                 else
@@ -4042,13 +4044,54 @@ namespace PlanetDiscover.Presentation
 
             bool isAlreadyConquered = _session?.PlanetConquest?.IsPlanetConquered(body.BodyId) ?? false;
             bool isGalaxyPlanet = _session?.Galaxy?.GetPlanet(body.BodyId) != null;
+            bool hasDedicatedSecretScene = SecretPlanetSceneCatalog.TryGetByPlanetId(body.BodyId, out _);
+
+            // Para os 4 planetas secretos conquistáveis (cosmos_planet_14/17/19/25):
+            // preserva o Briefing de Conquista em órbita quando ainda não conquistados em modo normal;
+            // se já conquistados, em DevMode, ou sem handler de briefing, abre diretamente a cena dedicada
+            // (que também contém o Portão de Conquista RTS [F]).
+            if (hasDedicatedSecretScene && (isAlreadyConquered || DevModeController.IsDevModeEnabled || OnRequestPlanetaryConquestBattle == null || !isGalaxyPlanet))
+            {
+                if (TryEnterDedicatedSecretPlanetScene(body.BodyId))
+                    return;
+            }
+
             if (!isAlreadyConquered && isGalaxyPlanet && OnRequestPlanetaryConquestBattle != null)
             {
                 OnRequestPlanetaryConquestBattle.Invoke(body.BodyId);
                 return;
             }
 
+            if (hasDedicatedSecretScene && TryEnterDedicatedSecretPlanetScene(body.BodyId))
+                return;
+
             OpenMockPlanetInterior(body);
+        }
+
+        private bool TryEnterDedicatedSecretPlanetScene(string planetId)
+        {
+            if (!SecretPlanetSceneCatalog.TryGetByPlanetId(planetId, out var spec))
+                return false;
+            if (!Application.isPlaying || !Application.CanStreamedLevelBeLoaded(spec.SceneName))
+                return false;
+
+            if (_session != null)
+            {
+                _session.CurrentSaveSceneName = spec.SceneName;
+                _session.CurrentSaveLocationLabel = spec.LocationLabelPt;
+                KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            }
+
+            if (!PlanetDiscover.Presentation.UI.MapTransitionLoadingController.TransitionToScene(
+                    spec.SceneName,
+                    spec.LoadingMapId,
+                    _session))
+            {
+                UnityEngine.SceneManagement.SceneManager.LoadScene(
+                    spec.SceneName,
+                    UnityEngine.SceneManagement.LoadSceneMode.Single);
+            }
+            return true;
         }
 
         private static bool IsPlayableMappedPlanet(string planetId)

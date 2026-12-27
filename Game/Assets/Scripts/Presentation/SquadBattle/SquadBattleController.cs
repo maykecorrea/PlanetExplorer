@@ -102,7 +102,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _selectionOverride = null;
             _heroIdsOverride = null;
             _isSiegeDefense = false;
-            InitWithActiveState(session, "Fenda de Aurora — destrua todas as construções do Império Arconde!");
+            InitWithActiveState(session, "Fenda de Aurora - destrua todas as construções do Império Arconde!");
         }
 
         public void InitPlanetaryConquest(string planetId, string planetName, int planetTier, IList<string> partyIds, string protagonistName, SquadAiDifficulty difficulty)
@@ -164,8 +164,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (string.IsNullOrWhiteSpace(pName)) pName = "Planeta Hostil";
 
             string intro = isSiegeDefense
-                ? $"DEFESA DE {pName.ToUpperInvariant()} — expulse o cerco Arconde para restaurar 100% dos tributos!"
-                : $"CONQUISTA DE {pName.ToUpperInvariant()} — destrua a Cidadela Arconde (NE) para liberar o MODO BASE!";
+                ? $"DEFESA DE {pName.ToUpperInvariant()} - expulse o cerco Arconde para restaurar 100% dos tributos!"
+                : $"CONQUISTA DE {pName.ToUpperInvariant()} - destrua a Cidadela Arconde (NE) para liberar o MODO BASE!";
 
             InitWithActiveState(null, intro);
         }
@@ -184,6 +184,16 @@ namespace PlanetDiscover.Presentation.SquadBattle
             EnsureEventSystem();
             _hud = SquadHud.Create(transform);
             _conquestModal = PlanetaryConquestBaseUpgradeModalView.Create(transform);
+            _conquestModal.OnRequestBuildStructure = bid =>
+            {
+                BeginPlace(bid);
+                _panelTimer = 0f;
+            };
+            _conquestModal.OnRequestVisitArchonBase = () =>
+            {
+                if (!SquadBattleLauncher.LaunchArchonBase())
+                    _hud?.PushAlert("Fortaleza Arconde indisponivel neste momento (verifique Scene_ArchonBase no BuildSettings).", new Color(1f, 0.72f, 0.45f));
+            };
             _heroFreeMoveEnabled = Sim.IsTerraNovaMode;
             _terraNovaHud = TerraNovaRtsHudOverlay.Create(_hud.Root);
             BindTerraNovaOverlay();
@@ -192,13 +202,25 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _hud.OnSelectionCardClicked = id => { ActiveSelection.SetSingle(id); };
             _hud.OnQueueSlotClicked = OnQueueSlot;
             _hud.OnIdleWorkerClicked = SelectIdleWorker;
+            _hud.OnSelectArmyClicked = SelectAllCombatArmy;
+            _hud.OnQuickBuildClicked = OpenQuickBuildMenu;
+            _hud.OnGlobalQueueLeftClicked = item => { if (_cam != null) _cam.FlyTo(ToWorld(item.BuildingPos)); };
+            _hud.OnGlobalQueueRightClicked = item =>
+            {
+                var b = Sim.GetAlive(item.BuildingId);
+                if (b != null && b.IsBuilding && b.Faction == Human)
+                {
+                    Sim.CancelProduction(b, item.QueueIndex);
+                    _panelTimer = 0f;
+                }
+            };
             _hud.OnMenuClicked = OpenPauseMenu;
             _hud.OnOpenConquestModal = OpenConquestCommandModal;
             _hud.OnOrbitalStrikeClicked = BeginOrbitalStrikeMode;
             _hud.OnAttackMoveClicked = BeginAttackMoveMode;
             _hud.OnControlGroupClicked = RecallControlGroup;
             _hud.PushAlert(introAlert);
-            _hud.PushAlert("Atalhos: [O] Ataque Orbital · [A] Atacar-Mover · Ctrl+1..4 Grupos · [U][T][Y][G] Modais", new Color(0.65f, 1f, 0.85f));
+            _hud.PushAlert("Atalhos: [F4/Z] Exercito | [.] Ocioso | [B] Construir | [O] Orbital | [A] Atq-Mover | Ctrl+1..9 | [U][T][Y][K][G]", new Color(0.65f, 1f, 0.85f));
             if (ActiveHeroIds.Count > 0) ActiveSelection.SetSingle(ActiveHeroIds[0]);
             SetLayerRecursive(gameObject, WorldLayer, includeUi: false);
             if (Application.isPlaying)
@@ -209,7 +231,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_ended || _conquestModal == null) return;
             if (_hud != null && _hud.ModalOpen) _hud.HideModal();
-            var tab = (ConquestCommandModalTab)Mathf.Clamp(tabIndex, 0, 3);
+            var tab = (ConquestCommandModalTab)Mathf.Clamp(tabIndex, 0, 4);
             _conquestModal.Open(Sim, Human, tab);
             _conquestModalWasOpen = true;
         }
@@ -219,7 +241,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (Active == this) Active = null;
             if (_conquestModal != null && _conquestModal.IsOpen)
                 _conquestModal.Close();
-            DestroyGhost();
+            DestroyPlacementVisuals();
             if (_fog != null)
             {
                 _fog.Dispose();
@@ -659,6 +681,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             SyncBiomeHazardVisual(dt);
             TickFx(dt);
             if (!_ended) TickInput(dt);
+            RefreshQueuedBuildMarkers();
+            UpdateRallyBeam();
             _cam.Tick(dt, _hud.IsPointerOverHud(MousePos()), !AnyModalOpen);
             RefreshHud(dt);
             _conquestModalWasOpen = _conquestModal != null && _conquestModal.IsOpen;
@@ -840,7 +864,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 case SquadEventType.StructureUpgraded:
                     SpawnPillar(ToWorld(ev.Point), ev.Faction == Human ? new Color(1f, 0.86f, 0.32f) : new Color(0.95f, 0.25f, 0.55f));
-                    if (ev.Faction == Human) _hud.PushAlert("★ " + ev.Text, new Color(1f, 0.88f, 0.42f));
+                    if (ev.Faction == Human) _hud.PushAlert("UPGRADE: " + ev.Text, new Color(1f, 0.88f, 0.42f));
                     break;
                 case SquadEventType.WaveSpawned:
                     if (ev.Faction == Human) _hud.PushAlert("" + ev.Text, new Color(0.55f, 0.96f, 1f));
@@ -1025,13 +1049,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var p = Sim.Player(Human);
             int idle = 0;
             foreach (var e in Sim.Entities) if (e.Faction == Human && e.IsWorker && e.Order.Type == SquadOrderType.None) idle++;
-            _hud.SetResources(p.Minerals, p.Metals, p.SupplyUsed, p.SupplyCap, Sim.Time, idle);
+            int armyCount = SquadTechTreeAndCounterRules.GetAllCombatUnitIds(Sim, Human).Count;
+            _hud.SetResources(p.Minerals, p.Metals, p.SupplyUsed, p.SupplyCap, Sim.Time, idle, armyCount);
 
             string laneStr = p.WaveConfig.FocusLane == SquadLaneId.All ? "3 Rotas"
                 : p.WaveConfig.FocusLane == SquadLaneId.Top ? "Topo"
                 : p.WaveConfig.FocusLane == SquadLaneId.Bot ? "Baixo" : "Meio";
             _hud.SetWaveStatus(p.WaveConfig.AutoWavesEnabled, p.WaveConfig.WavesDispatched + 1, p.WaveConfig.WaveTimer, laneStr);
             _hud.SetTacticalStatus(Sim, Human, ActiveSelection, IsAttackMoveModeActive, IsOrbitalStrikeModeActive);
+            _hud.SetGlobalProductionQueue(SquadTechTreeAndCounterRules.BuildGlobalProductionQueue(Sim, Human));
             if (_terraNovaHud != null) _terraNovaHud.Refresh(Sim, Human, _heroFreeMoveEnabled, dt);
 
             // Barras de vida flutuantes
@@ -1153,7 +1179,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 int dmg = Sim.EffectiveDamage(en);
                 float rng = Sim.AttackRangeOf(en);
-                stats = $"Nível {en.StructureLevel}/{SquadStructureUpgradeRules.MaxLevel}  ·  {en.Building.DescriptionPt}\nArmadura {Sim.EffectiveArmor(en):0} (Fortificada)" + (dmg > 0 ? $"   Dano {dmg}   Alcance {rng:0.#}" : "") + (en.Building.SupplyProvided > 0 ? $"   +{en.Building.SupplyProvided} suprimento" : "");
+                stats = $"Nível {en.StructureLevel}/{SquadStructureUpgradeRules.MaxLevel}  |  {en.Building.DescriptionPt}\nArmadura {Sim.EffectiveArmor(en):0} (Fortificada)" + (dmg > 0 ? $"   Dano {dmg}   Alcance {rng:0.#}" : "") + (en.Building.SupplyProvided > 0 ? $"   +{en.Building.SupplyProvided} suprimento" : "");
                 if (en.UnderConstruction) stats = "Em construção: " + Mathf.RoundToInt(en.BuildProgress * 100f) + "%\n" + stats;
                 foreach (var item in en.Production)
                 {
@@ -1164,7 +1190,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
             else
             {
                 var u = en.Unit;
-                stats = "Dano " + Sim.EffectiveDamage(en) + " (" + AttackTypePt(u.AttackType) + ")   Armadura " + Sim.EffectiveArmor(en).ToString("0.#") + " (" + ArmorTypePt(u.ArmorType) + ")\nAlcance " + u.AttackRange.ToString("0.#") + "   Velocidade " + u.MoveSpeed.ToString("0.#") + (u.IsFlying ? "   AÉREA" : "") + (en.IsWorker && en.Carry > 0 ? "   Carregando " + en.Carry : "");
+                string atkHint = SquadTechTreeAndCounterRules.AttackCounterSummaryPt(u.AttackType);
+                string armHint = SquadTechTreeAndCounterRules.ArmorStrengthSummaryPt(u.ArmorType);
+                stats = "Dano " + Sim.EffectiveDamage(en) + " (" + AttackTypePt(u.AttackType) + ")   Armadura " + Sim.EffectiveArmor(en).ToString("0.#") + " (" + ArmorTypePt(u.ArmorType) + ")\nAlcance " + u.AttackRange.ToString("0.#") + "   Velocidade " + u.MoveSpeed.ToString("0.#") + (u.IsFlying ? "   AÉREA" : "") + (en.IsWorker && en.Carry > 0 ? "   Carregando " + en.Carry : "") + $"\n{atkHint} | {armHint}";
                 if (en.IsHero)
                 {
                     int lvl = en.Level;
@@ -1174,9 +1202,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     stats = "Campeão nível " + lvl + "   XP " + en.Xp + (next > cur ? " / " + next : " (máx.)") + "\n" + stats;
                 }
                 else stats += "\n" + u.DescriptionPt;
-                if (en.Faction == SquadFaction.Neutral) stats += "\nCriatura nível " + u.Level + " — XP para campeões e cristais de recompensa.";
+                if (en.Faction == SquadFaction.Neutral) stats += "\nCriatura nível " + u.Level + " - XP para campeões e cristais de recompensa.";
             }
-            string title = en.IsHero ? en.NamePt + "  —  " + (en.Faction == Human ? "Campeão da Party" : "General Arconde") : en.NamePt;
+            string title = en.IsHero ? en.NamePt + "  -  " + (en.Faction == Human ? "Campeão da Party" : "General Arconde") : en.NamePt;
             if (!en.IsResource && en.Faction != Human) title += en.Faction == SquadFaction.Neutral ? "  (neutro)" : "  (Arconde)";
             _hud.ShowSingle(title, Initials(en.NamePt), portrait, en.IsResource ? (en.ResourceMax > 0 ? en.ResourceAmount / (float)en.ResourceMax : 0f) : en.Hp01, hpText,
                 en.MaxMana > 0 ? en.Mana / en.MaxMana : -1f, xp01, stats, en.Faction == Human ? queue : null);
@@ -1204,13 +1232,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     ? $"CERCO ARCONDE EXPULSO EM {pName.ToUpperInvariant()}! Tributos restaurados para 100%."
                     : $"As forças Arcondes mantêm o cerco em {pName}. Reorganize sua defesa e tente novamente.")
                 : Sim.IsTerraNovaMode
-                ? (victory ? "TERRA NOVA CONQUISTADA! A Base Inimiga foi destruída — Renda Passiva de Minerais & Matéria Orgânica por hora ATIVADA!" : "A Base ANU caiu em Terra Nova. Reorganize seus Robôs Mineradores, Soldados e Heróis!")
+                ? (victory ? "TERRA NOVA CONQUISTADA! A Base Inimiga foi destruída - Renda Passiva de Minerais & Matéria Orgânica por hora ATIVADA!" : "A Base ANU caiu em Terra Nova. Reorganize seus Robôs Mineradores, Soldados e Heróis!")
                 : Sim.IsPlanetaryConquestMode
                 ? (victory ? $"A Cidadela Arconde de {pName} foi destruída! Modo Base & Coletores Warcraft LIBERADOS!" : $"A Cidadela ANU caiu em {pName}. Reorganize suas 22 Classes, Monstros e Naves!")
                 : (victory ? "O Império Arconde foi expulso da Fenda de Aurora!" : "O Bastião ANU caiu na Fenda de Aurora.");
 
             string passiveNote = (Sim.IsTerraNovaMode && victory && !_isSiegeDefense)
-                ? "\n<color=#52f295>✦ Renda Passiva Permanente Desbloqueada:</color>  +120 Minerais/hora  ·  +80 Matéria Orgânica/hora enquanto joga!"
+                ? "\n<color=#52f295>Renda Passiva Permanente Desbloqueada:</color>  +120 Minerais/hora  |  +80 Matéria Orgânica/hora enquanto joga!"
                 : "";
 
             string body = headline +
@@ -1246,9 +1274,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 Sim.TerraNovaTutorial.OnStepChanged += next =>
                 {
                     if (next == TerraNovaTutorialStep.Completed)
-                        _hud.PushAlert("[RTS] TUTORIAL CONCLUÍDO! Batalha RTS ao vivo — destrua a Base Inimiga!", new Color(0.45f, 1f, 0.65f));
+                        _hud.PushAlert("[RTS] TUTORIAL CONCLUÍDO! Batalha RTS ao vivo - destrua a Base Inimiga!", new Color(0.45f, 1f, 0.65f));
                     else
-                        _hud.PushAlert("✦ " + Sim.TerraNovaTutorial.StepTitle, new Color(1f, 0.88f, 0.45f));
+                        _hud.PushAlert("[OBJETIVO] " + Sim.TerraNovaTutorial.StepTitle, new Color(1f, 0.88f, 0.45f));
                 };
             }
             _terraNovaHud.OnEstablishOrUpgradeBase = () =>
@@ -1309,7 +1337,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _terraNovaHud.OnSkipTutorial = () =>
             {
                 Sim.TerraNovaTutorial?.Skip();
-                _hud.PushAlert("Tutorial pulado — Batalha RTS completa iniciada!", new Color(1f, 0.86f, 0.45f));
+                _hud.PushAlert("Tutorial pulado - Batalha RTS completa iniciada!", new Color(1f, 0.86f, 0.45f));
             };
         }
 
@@ -1318,7 +1346,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_ended) return;
             if (_conquestModal != null && _conquestModal.IsOpen) { _conquestModal.Close(); return; }
             if (_hud.ModalOpen) { _hud.HideModal(); return; }
-            string mapLabel = Sim.IsPlanetaryConquestMode ? $"Conquista de {Sim.TargetPlanetName}" : "Batalha de Esquadrão — Fenda de Aurora";
+            string mapLabel = Sim.IsPlanetaryConquestMode ? $"Conquista de {Sim.TargetPlanetName}" : "Batalha de Esquadrão - Fenda de Aurora";
             _hud.ShowModal("PAUSA", mapLabel + "\n\nDestrua a Cidadela Arconde usando suas 22 Classes + Heróis Únicos, Monstros, Naves Aéreas, Torres Evoluíveis e Coletores Warcraft.",
                 ("Continuar", () => _hud.HideModal()),
                 ("Controles", ShowHelp),
@@ -1327,15 +1355,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void ShowHelp()
         {
-            _hud.ShowModal("CONTROLES — CONQUISTA PLANETÁRIA",
-                "[U] Upgrades da Base (Nv.1→5)   •   [T] 22 Classes & 13 Heróis Únicos\n" +
-                "[Y] Monstros, Naves Aéreas & Coletores   •   [G] Base Arconde & Generais\n" +
-                "[O] Ataque Orbital (clique no chão/minimapa)   •   [A] Atacar-Mover\n" +
-                "Arrastar: caixa de seleção   •   Botão direito: mover/atacar/coletar\n" +
-                "S: parar   H: segurar posição   P: patrulhar   M: mover\n" +
+            _hud.ShowModal("CONTROLES - CONQUISTA PLANETÁRIA",
+                "[U] Upgrades (Nv.1->5)  |  [T] 22 Classes & 13 Únicos  |  [Y] Monstros & Naves\n" +
+                "[K] Árvore Tech, Presets & Economia  |  [G] Base Arconde & Generais\n" +
+                "[F4]/[Z] Todo Exército  |  [.] Coletor Ocioso  |  [B] Construir (auto-coletor)\n" +
+                "[R] Reparar (no coletor)  |  [X] Cancelar Obra (75%)  |  [Space] Ciclar alertas\n" +
+                "[O] Ataque Orbital  |  [A] Atacar-Mover  |  Shift: enfileirar ordens/obras\n" +
                 "Campeões: F1 / F2 / F3 (2x centraliza)   Q W E R: habilidades\n" +
-                "Ctrl+1..4 salva grupo (1..4 seleciona)   •   Alt: todas barras de vida\n" +
-                "Esc: fechar modal / pausa   •   F11: ajuda",
+                "Ctrl+1..9 salva grupo (1..9 seleciona)  |  Alt: todas barras de vida\n" +
+                "Esc: fechar modal / pausa  |  F11: ajuda",
                 ("Voltar", OpenPauseMenuFromHelp));
         }
 

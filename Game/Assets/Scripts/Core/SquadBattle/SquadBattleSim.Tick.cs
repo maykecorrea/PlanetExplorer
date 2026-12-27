@@ -238,6 +238,9 @@ namespace PlanetDiscover.Core.SquadBattle
                 case SquadOrderType.Build:
                     TickBuildOrder(e, dt);
                     break;
+                case SquadOrderType.Repair:
+                    TickRepair(e, dt);
+                    break;
                 case SquadOrderType.Cast:
                     TickCast(e, dt);
                     break;
@@ -481,7 +484,10 @@ namespace PlanetDiscover.Core.SquadBattle
             if (t.Faction != SquadFaction.Neutral && Time - _lastUnderAttackAlert[(int)t.Faction] > 10f && src != null && src.Faction != SquadFaction.Neutral)
             {
                 _lastUnderAttackAlert[(int)t.Faction] = Time;
-                Emit(new SquadEvent { Type = SquadEventType.UnderAttack, TargetId = t.Id, Point = t.Pos, Faction = t.Faction, Text = (t.IsBuilding || t.IsWorker) ? "Nossa base está sob ataque!" : "Suas tropas estão sob ataque!" });
+                string alertText = (t.IsBuilding || t.IsWorker) ? "Nossa base está sob ataque!" : "Suas tropas estão sob ataque!";
+                Emit(new SquadEvent { Type = SquadEventType.UnderAttack, TargetId = t.Id, Point = t.Pos, Faction = t.Faction, Text = alertText });
+                if (t.Faction == HumanFaction)
+                    PushUnderAttackAlert(t.Pos, alertText);
             }
             // Revide: quem apanha parado responde (WC3/SC).
             if (src != null && src.Alive && t.IsUnitLike && !t.IsWorker && t.TargetId == 0 &&
@@ -731,6 +737,27 @@ namespace PlanetDiscover.Core.SquadBattle
             return best;
         }
 
+        private SquadEntity NearestAnyResource(Vec2 from, float maxDist)
+        {
+            SquadEntity best = null; float bd = maxDist;
+            foreach (var e in Entities)
+                if (e.IsResource && e.Alive) { float d = Vec2.Distance(from, e.Pos); if (d < bd) { bd = d; best = e; } }
+            return best;
+        }
+
+        private SquadEntity FindAutoResumeResource(SquadEntity w, float maxDist = 14f)
+        {
+            int lastId = w.LastGatherResourceId != 0 ? w.LastGatherResourceId : w.LastGatherNodeId;
+            var back = GetAlive(lastId);
+            if (back != null && back.IsResource) return back;
+            Vec2 origin = w.HasLastGatherPos ? w.LastGatherPos : w.Pos;
+            var typed = NearestResource(origin, w.LastGatherType, maxDist);
+            if (typed != null) return typed;
+            var anyOrigin = NearestAnyResource(origin, maxDist);
+            if (anyOrigin != null) return anyOrigin;
+            return NearestAnyResource(w.Pos, maxDist);
+        }
+
         public SquadEntity NearestDropoff(SquadFaction f, Vec2 from)
         {
             SquadEntity best = null; float bd = float.MaxValue;
@@ -756,7 +783,8 @@ namespace PlanetDiscover.Core.SquadBattle
             bool returning = w.Order.Type == SquadOrderType.ReturnCargo || (w.Carry > 0 && w.GatherTimer <= 0f && (w.Carry >= CarryCapacity(w, w.CarryType) || GetAlive(w.GatherNodeId) == null));
             if (returning)
             {
-                if (w.Carry <= 0) { if (w.LastGatherNodeId != 0 && GetAlive(w.LastGatherNodeId) != null) BeginOrder(w, SquadOrder.Gather(w.LastGatherNodeId)); else CompleteOrder(w); return; }
+                int resumeId = w.LastGatherResourceId != 0 ? w.LastGatherResourceId : w.LastGatherNodeId;
+                if (w.Carry <= 0) { if (resumeId != 0 && GetAlive(resumeId) != null) BeginOrder(w, SquadOrder.Gather(resumeId)); else CompleteOrder(w); return; }
                 var drop = NearestDropoff(w.Faction, w.Pos);
                 if (drop == null) { w.Velocity = Vec2.Zero; return; }
                 if (DistanceEdge(w, drop) <= 0.9f || MoveTowards(w, drop.Pos, w.Radius + drop.Radius + 0.6f, dt))
@@ -770,7 +798,7 @@ namespace PlanetDiscover.Core.SquadBattle
                     if (w.Faction == HumanFaction) TerraNovaTutorial?.NotifyResourceDelivered(w.CarryType, amount);
                     Emit(new SquadEvent { Type = SquadEventType.ResourceDelivered, SourceId = w.Id, TargetId = drop.Id, Amount = amount, Faction = w.Faction, Point = drop.Pos, Text = resKind });
                     w.Carry = 0;
-                    int back = w.GatherNodeId != 0 ? w.GatherNodeId : w.LastGatherNodeId;
+                    int back = w.GatherNodeId != 0 ? w.GatherNodeId : resumeId;
                     if (w.Order.Type == SquadOrderType.ReturnCargo) { if (back != 0 && GetAlive(back) != null) BeginOrder(w, SquadOrder.Gather(back)); else CompleteOrder(w); }
                     else w.Path.Clear();
                 }
@@ -788,6 +816,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 w.GatherNodeId = refill.Id; w.Order.TargetId = refill.Id; node = refill;
             }
             w.LastGatherNodeId = node.Id;
+            w.LastGatherResourceId = node.Id;
             w.LastGatherPos = node.Pos;
             w.LastGatherType = node.ResourceType;
             w.HasLastGatherPos = true;
@@ -858,9 +887,107 @@ namespace PlanetDiscover.Core.SquadBattle
             if (w.Queue.Count > 0) CompleteOrder(w);
             else
             {
-                var back = GetAlive(w.LastGatherNodeId) ?? NearestResource(w.HasLastGatherPos ? w.LastGatherPos : w.Pos, w.LastGatherType, 28f);
+                var back = FindAutoResumeResource(w, 14f);
                 BeginOrder(w, back != null ? SquadOrder.Gather(back.Id) : new SquadOrder());
             }
+        }
+
+        private void TickRepair(SquadEntity w, float dt)
+        {
+            if (!w.IsWorker) { CompleteOrder(w); return; }
+            var b = GetAlive(w.Order.TargetId);
+            if (b == null || !b.IsBuilding || b.Building == null || b.Faction != w.Faction)
+            {
+                FinishRepairAndResume(w);
+                return;
+            }
+            if (!b.UnderConstruction && b.Hp >= b.MaxHp - 0.01f)
+            {
+                b.Hp = b.MaxHp;
+                FinishRepairAndResume(w);
+                return;
+            }
+
+            float half = b.Footprint * SquadGrid.TileSize * 0.5f;
+            float dx = Math.Max(0f, Math.Abs(w.Pos.X - b.Pos.X) - half);
+            float dz = Math.Max(0f, Math.Abs(w.Pos.Z - b.Pos.Z) - half);
+            float distToFootprint = (float)Math.Sqrt(dx * dx + dz * dz);
+            float repairReach = w.Radius + 1.25f;
+
+            if (distToFootprint > repairReach)
+            {
+                var dir = (w.Pos - b.Pos).Normalized;
+                if (dir.SqrLength < 0.01f) dir = new Vec2(1f, 0f);
+                Vec2 edge = Grid.NearestWalkable(b.Pos + dir * (b.Radius + w.Radius + 0.25f));
+                bool arrived = MoveTowards(w, edge, 0.45f, dt);
+                dx = Math.Max(0f, Math.Abs(w.Pos.X - b.Pos.X) - half);
+                dz = Math.Max(0f, Math.Abs(w.Pos.Z - b.Pos.Z) - half);
+                distToFootprint = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (!arrived && distToFootprint > repairReach) return;
+                if (distToFootprint > repairReach + 0.75f) return;
+            }
+
+            w.Velocity = Vec2.Zero;
+            Face(w, b.Pos);
+            w.AttackAnimTimer = 0.3f;
+
+            if (b.UnderConstruction)
+            {
+                float step = (dt * 0.5f) / Math.Max(1f, b.Building.BuildSeconds);
+                b.BuildProgress = Math.Min(1f, b.BuildProgress + step);
+                b.Hp = Math.Min(b.MaxHp, b.Hp + b.MaxHp * 0.9f * step);
+                if (b.BuildProgress >= 1f)
+                {
+                    b.UnderConstruction = false;
+                    b.Hp = b.MaxHp;
+                    RecomputeSupply();
+                    Emit(new SquadEvent { Type = SquadEventType.BuildingComplete, SourceId = b.Id, Point = b.Pos, Faction = b.Faction, Text = b.NamePt });
+                    FinishRepairAndResume(w);
+                }
+                return;
+            }
+
+            const float repairTotalCostRatio = 0.35f;
+            int f = (int)w.Faction;
+            var p = Player(w.Faction);
+            float repairRate = Math.Max(18f, b.MaxHp / Math.Max(12f, b.Building.BuildSeconds));
+            float healWanted = Math.Min(b.MaxHp - b.Hp, repairRate * dt);
+            float hpFrac = healWanted / Math.Max(1f, b.MaxHp);
+            float minCostF = b.Building.CostMinerals * repairTotalCostRatio * hpFrac;
+            float metCostF = b.Building.CostMetals * repairTotalCostRatio * hpFrac;
+
+            if (b.Building.CostMinerals > 0 && p.Minerals <= 0 && _repairMinAccum[f] + minCostF >= 1f) return;
+            if (b.Building.CostMetals > 0 && p.Metals <= 0 && _repairMetAccum[f] + metCostF >= 1f) return;
+
+            _repairMinAccum[f] += minCostF;
+            _repairMetAccum[f] += metCostF;
+            if (_repairMinAccum[f] >= 1f)
+            {
+                int spend = Math.Min(p.Minerals, (int)Math.Floor(_repairMinAccum[f]));
+                p.Minerals -= spend;
+                _repairMinAccum[f] -= spend;
+            }
+            if (_repairMetAccum[f] >= 1f)
+            {
+                int spend = Math.Min(p.Metals, (int)Math.Floor(_repairMetAccum[f]));
+                p.Metals -= spend;
+                _repairMetAccum[f] -= spend;
+            }
+
+            b.Hp = Math.Min(b.MaxHp, b.Hp + healWanted);
+            if (b.Hp >= b.MaxHp - 0.01f)
+            {
+                b.Hp = b.MaxHp;
+                FinishRepairAndResume(w);
+            }
+        }
+
+        private void FinishRepairAndResume(SquadEntity w)
+        {
+            w.Order = new SquadOrder();
+            if (w.Queue.Count > 0) { CompleteOrder(w); return; }
+            var back = FindAutoResumeResource(w, 14f);
+            BeginOrder(w, back != null ? SquadOrder.Gather(back.Id) : new SquadOrder());
         }
 
         // ── Habilidades / cura automática ──────────────────────────────

@@ -42,6 +42,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         }
 
         private static bool _active;
+        private static int _launchGeneration;
+        private static AsyncOperation _pendingLoadOp;
         private static Scene _scene;
         private static Scene _previousActive;
         private static float _prevTimeScale = 1f;
@@ -81,6 +83,47 @@ namespace PlanetDiscover.Presentation.SquadBattle
             LaunchInternal(true, planetId, planetName, planetTier, difficulty, onComplete);
         }
 
+        /// <summary>
+        /// Sai com segurança do RTS (restaurando UIInputBlocker, Time.timeScale, cursor, DontDestroyOnLoad e áudio)
+        /// e carrega a cena dedicada da Fortaleza Imperial Arconde (<c>Scene_ArchonBase</c>).
+        /// Retorna false (sem interromper o RTS) se <c>Scene_ArchonBase</c> não estiver carregável no BuildSettings.
+        /// </summary>
+        public static bool LaunchArchonBase()
+        {
+            string sceneName = PlanetDiscover.Core.ArchonBase.ArchonBaseWorldData.SceneName;
+            if (!Application.CanStreamedLevelBeLoaded(sceneName))
+            {
+                Debug.LogWarning($"[SquadBattle] Cena '{sceneName}' ausente do BuildSettings.");
+                return false;
+            }
+
+            GameSession sessionToKeep = (_boot != null && _boot.Session != null)
+                ? _boot.Session
+                : KharDunSceneRuntimeController.SharedPhase1Session;
+
+            if (_active)
+            {
+                Exit(false, 0, 0, 0, false);
+            }
+
+            Time.timeScale = 1f;
+            UIInputBlocker.CloseModal(InputOwner);
+            UnityEngine.Cursor.lockState = CursorLockMode.None;
+            UnityEngine.Cursor.visible = true;
+
+            if (sessionToKeep != null)
+            {
+                sessionToKeep.CurrentSaveSceneName = sceneName;
+                sessionToKeep.CurrentSaveLocationLabel = "Fortaleza Imperial Arconde";
+                KharDunSceneRuntimeController.SharedPhase1Session = sessionToKeep;
+            }
+
+            if (!MapTransitionLoadingController.TransitionToScene(sceneName, "archon_base", sessionToKeep))
+                SceneManager.LoadScene(sceneName, LoadSceneMode.Single);
+
+            return true;
+        }
+
         private static void LaunchInternal(
             bool isPlanetaryConquest,
             string planetId,
@@ -91,6 +134,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_active) return;
             _active = true;
+            int launchGen = ++_launchGeneration;
+            _pendingLoadOp = null;
             _isPlanetaryConquest = isPlanetaryConquest;
             _isSiegeDefense = false;
             _conquestPlanetId = planetId;
@@ -177,23 +222,168 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             try
             {
-                _scene = SceneManager.CreateScene(RuntimeSceneName + "_" + Time.frameCount);
-                SceneManager.SetActiveScene(_scene);
-                var root = new GameObject("SquadBattleRoot");
-                SceneManager.MoveGameObjectToScene(root, _scene);
-                var guard = root.AddComponent<SquadBattleLifecycleGuard>();
-                guard.Arm(_scene);
-                var ctrl = root.AddComponent<SquadBattleController>();
-                if (isPlanetaryConquest)
-                    ctrl.InitPlanetaryConquestForPlanet(planetNode, planetId, planetName, planetTier, realPartyIds, heroName, difficulty, initialBonusSupply, _isSiegeDefense);
-                else
-                    ctrl.Init(realPartyIds, heroName, difficulty);
+                bool useDedicatedScene = Application.isPlaying
+                    && Application.CanStreamedLevelBeLoaded(SquadBattleSceneBootstrap.SceneName);
+
+                if (useDedicatedScene)
+                {
+                    if (isPlanetaryConquest)
+                        SquadBattleSceneBootstrap.SetPendingPlanetaryConquest(
+                            planetNode, planetId, planetName, planetTier, realPartyIds, heroName, difficulty, initialBonusSupply, _isSiegeDefense);
+                    else
+                        SquadBattleSceneBootstrap.SetPendingSkirmish(realPartyIds, heroName, difficulty);
+
+                    var loadOp = SceneManager.LoadSceneAsync(SquadBattleSceneBootstrap.SceneName, LoadSceneMode.Additive);
+                    if (loadOp != null)
+                    {
+                        _pendingLoadOp = loadOp;
+                        bool capturedSiege = _isSiegeDefense;
+                        Scene prevAtLaunch = _previousActive;
+                        loadOp.completed += _ => HandleAdditiveSceneLoadCompleted(
+                            launchGen, prevAtLaunch, isPlanetaryConquest, planetNode, planetId, planetName,
+                            planetTier, realPartyIds, heroName, difficulty, initialBonusSupply, capturedSiege);
+                        return;
+                    }
+
+                    SquadBattleSceneBootstrap.ConsumePendingConfig();
+                }
+
+                CreateRuntimeSceneAndInit(
+                    isPlanetaryConquest, planetNode, planetId, planetName, planetTier,
+                    realPartyIds, heroName, difficulty, initialBonusSupply, _isSiegeDefense);
             }
             catch (System.Exception ex)
             {
+                SquadBattleSceneBootstrap.ConsumePendingConfig();
                 Debug.LogError("[SquadBattle] Erro ao criar/inicializar cena RTS — restaurando estado anterior: " + ex);
                 Exit(false, 0, 0, 0);
             }
+        }
+
+        private static void HandleAdditiveSceneLoadCompleted(
+            int launchGen,
+            Scene prevAtLaunch,
+            bool isPlanetaryConquest,
+            PlanetNode planetNode,
+            string planetId,
+            string planetName,
+            int planetTier,
+            List<string> realPartyIds,
+            string heroName,
+            SquadAiDifficulty difficulty,
+            int initialBonusSupply,
+            bool isSiegeDefense)
+        {
+            if (launchGen == _launchGeneration)
+                _pendingLoadOp = null;
+
+            Scene loaded = FindLoadedDedicatedConquestScene(prevAtLaunch);
+
+            // Exit() ou um novo Launch() ocorreu enquanto a cena carregava: evita vazar cena ou estado.
+            if (launchGen != _launchGeneration || !_active)
+            {
+                if (loaded.IsValid() && loaded.isLoaded && loaded != prevAtLaunch && loaded != _scene)
+                    SceneManager.UnloadSceneAsync(loaded);
+                return;
+            }
+
+            if (!loaded.IsValid() || !loaded.isLoaded)
+            {
+                SquadBattleSceneBootstrap.ConsumePendingConfig();
+                Debug.LogWarning("[SquadBattle] Cena dedicada Scene_PlanetaryConquest não carregou — usando fallback CreateScene.");
+                try
+                {
+                    CreateRuntimeSceneAndInit(
+                        isPlanetaryConquest, planetNode, planetId, planetName, planetTier,
+                        realPartyIds, heroName, difficulty, initialBonusSupply, isSiegeDefense);
+                }
+                catch (System.Exception ex)
+                {
+                    Debug.LogError("[SquadBattle] Falha no fallback CreateScene: " + ex);
+                    Exit(false, 0, 0, 0);
+                }
+                return;
+            }
+
+            try
+            {
+                _scene = loaded;
+                SceneManager.SetActiveScene(_scene);
+
+                SquadBattleSceneBootstrap bootstrap = null;
+                var roots = _scene.GetRootGameObjects();
+                for (int i = 0; i < roots.Length; i++)
+                {
+                    if (roots[i] == null) continue;
+                    bootstrap = roots[i].GetComponentInChildren<SquadBattleSceneBootstrap>(true);
+                    if (bootstrap != null) break;
+                }
+
+                if (bootstrap != null)
+                {
+                    var guard = bootstrap.GetComponent<SquadBattleLifecycleGuard>() ?? bootstrap.gameObject.AddComponent<SquadBattleLifecycleGuard>();
+                    guard.Arm(_scene);
+                    bootstrap.InitializeFromPendingOrDefault();
+                }
+                else
+                {
+                    SquadBattleSceneBootstrap.ConsumePendingConfig();
+                    var root = new GameObject("SquadBattleRoot");
+                    SceneManager.MoveGameObjectToScene(root, _scene);
+                    var guard = root.AddComponent<SquadBattleLifecycleGuard>();
+                    guard.Arm(_scene);
+                    var ctrl = root.AddComponent<SquadBattleController>();
+                    if (isPlanetaryConquest)
+                        ctrl.InitPlanetaryConquestForPlanet(planetNode, planetId, planetName, planetTier, realPartyIds, heroName, difficulty, initialBonusSupply, isSiegeDefense);
+                    else
+                        ctrl.Init(realPartyIds, heroName, difficulty);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                SquadBattleSceneBootstrap.ConsumePendingConfig();
+                Debug.LogError("[SquadBattle] Erro ao inicializar Scene_PlanetaryConquest — restaurando estado anterior: " + ex);
+                Exit(false, 0, 0, 0);
+            }
+        }
+
+        private static Scene FindLoadedDedicatedConquestScene(Scene excludedScene)
+        {
+            for (int s = SceneManager.sceneCount - 1; s >= 0; s--)
+            {
+                Scene sc = SceneManager.GetSceneAt(s);
+                if (sc.IsValid() && sc.isLoaded
+                    && sc != excludedScene
+                    && string.Equals(sc.name, SquadBattleSceneBootstrap.SceneName, System.StringComparison.OrdinalIgnoreCase))
+                    return sc;
+            }
+            Scene fallback = SceneManager.GetSceneByName(SquadBattleSceneBootstrap.SceneName);
+            return fallback.IsValid() && fallback.isLoaded && fallback != excludedScene ? fallback : default;
+        }
+
+        private static void CreateRuntimeSceneAndInit(
+            bool isPlanetaryConquest,
+            PlanetNode planetNode,
+            string planetId,
+            string planetName,
+            int planetTier,
+            List<string> realPartyIds,
+            string heroName,
+            SquadAiDifficulty difficulty,
+            int initialBonusSupply,
+            bool isSiegeDefense)
+        {
+            _scene = SceneManager.CreateScene(RuntimeSceneName + "_" + Time.frameCount);
+            SceneManager.SetActiveScene(_scene);
+            var root = new GameObject("SquadBattleRoot");
+            SceneManager.MoveGameObjectToScene(root, _scene);
+            var guard = root.AddComponent<SquadBattleLifecycleGuard>();
+            guard.Arm(_scene);
+            var ctrl = root.AddComponent<SquadBattleController>();
+            if (isPlanetaryConquest)
+                ctrl.InitPlanetaryConquestForPlanet(planetNode, planetId, planetName, planetTier, realPartyIds, heroName, difficulty, initialBonusSupply, isSiegeDefense);
+            else
+                ctrl.Init(realPartyIds, heroName, difficulty);
         }
 
         private sealed class SquadBattleLifecycleGuard : MonoBehaviour
@@ -226,6 +416,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (!_active) return;
             _active = false;
+            _launchGeneration++;
+            if (_pendingLoadOp != null)
+            {
+                SquadBattleSceneBootstrap.ConsumePendingConfig();
+                _pendingLoadOp = null;
+            }
             bool wasConquest = _isPlanetaryConquest;
             bool wasSiegeDefense = _isSiegeDefense;
             string conquestPlanet = _conquestPlanetId;

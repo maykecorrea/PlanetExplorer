@@ -185,7 +185,14 @@ namespace PlanetDiscover.Editor
             "Assets/Scenes/Scene_EclipsePerpetuo.unity",// 8ª Fase · Capítulo VIII: Santuário do Eclipse Perpétuo (Selene & Noxian)
             "Assets/Scenes/Scene_MarDeNevoa.unity",     // 9ª Fase · Capítulo IX: Mar de Névoa Ômega (Darian Locke)
             "Assets/Scenes/Scene_CoracaoAnu.unity",     // 10ª Fase · Capítulo X: Coração Estilhaçado de ANU (Malakor)
-            "Assets/Scenes/Scene_PortoLivreAnu.unity"   // Epílogo · Porto Livre de ANU (Praça do Monumento & 22 Divindades)
+            "Assets/Scenes/Scene_PortoLivreAnu.unity",  // Epílogo · Porto Livre de ANU (Praça do Monumento & 22 Divindades)
+            "Assets/Scenes/Scene_Secret_SantuarioEter.unity",    // Planeta Secreto · Santuário do Éter (arconte_eter)
+            "Assets/Scenes/Scene_Secret_OrbeObsidiana.unity",    // Planeta Secreto · Orbe de Obsidiana (cosmos_planet_14)
+            "Assets/Scenes/Scene_Secret_NebulaDraconis.unity",   // Planeta Secreto · Nébula Draconis (cosmos_planet_17)
+            "Assets/Scenes/Scene_Secret_ForjaEter.unity",        // Planeta Secreto · Forja de Éter (cosmos_planet_19)
+            "Assets/Scenes/Scene_Secret_TronoEstrelas.unity",    // Planeta Secreto · Trono das Estrelas (cosmos_planet_25)
+            "Assets/Scenes/Scene_ArchonBase.unity",              // Fortaleza Imperial Arconde (Hub RTS 1000×1000m)
+            "Assets/Scenes/Scene_PlanetaryConquest.unity"        // Cena dedicada de Conquista Planetária RTS (aditiva / standalone)
         };
 
         public static string[] EnsureAllPlayableScenesInBuildSettings()

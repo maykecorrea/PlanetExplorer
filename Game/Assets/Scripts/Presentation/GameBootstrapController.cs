@@ -3306,6 +3306,24 @@ namespace PlanetDiscover.Presentation
                     loadingMapId = PlanetDiscover.Core.World.HangarInteriorGridData.LoadingMapId;
                     return true;
                 }
+                if (SecretPlanetSceneCatalog.TryGetBySceneName(explicitScene, out var secretSceneSpec))
+                {
+                    targetScene = secretSceneSpec.SceneName;
+                    loadingMapId = secretSceneSpec.LoadingMapId;
+                    return true;
+                }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.ArchonBase.ArchonBaseWorldData.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Core.ArchonBase.ArchonBaseWorldData.SceneName;
+                    loadingMapId = "archon_base";
+                    return true;
+                }
+                if (string.Equals(explicitScene, PlanetDiscover.Presentation.SquadBattle.SquadBattleSceneBootstrap.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Presentation.SquadBattle.SquadBattleSceneBootstrap.SceneName;
+                    loadingMapId = "planetary_conquest_rts";
+                    return true;
+                }
                 if (string.Equals(explicitScene, "PlanetDiscover", StringComparison.OrdinalIgnoreCase))
                 {
                     return false;
