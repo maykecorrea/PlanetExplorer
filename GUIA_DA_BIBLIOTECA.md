@@ -10,9 +10,9 @@
 
 | Quero mexer em... | Onde ir |
 | :--- | :--- |
-| **Idiomas / Tradução (7 línguas)** | `Game/Assets/Scripts/Core/LocalizationCatalog.cs`, `Core/Localization/MultiLanguageTextCatalog*.cs`, `Core/Localization/AutoAttackLocalizationCatalog.cs`, `Core/EnglishTextCatalog.cs`, `Presentation/UI/RuntimeEnglishTextTranslator.cs` |
+| **Idiomas / Tradução (7 línguas)** | `Game/Assets/Scripts/Core/LocalizationCatalog.cs`, `Core/Localization/MultiLanguageTextCatalog*.cs`, `Core/Localization/AutoAttackLocalizationCatalog.cs`, `Core/Localization/InventorySortFilterLocalization.cs`, `Core/EnglishTextCatalog.cs`, `Presentation/UI/RuntimeEnglishTextTranslator.cs` |
 | **Login, Menu Principal, Criação do Herói** | `Presentation/UI/LoginAndMainMenuPanel.cs`, `Presentation/UI/StartupLanguageSelectionPanel.cs`, `Presentation/UI/CharacterCreation/AvatarCreation{ScreenController,SkillAlertView,SkillCatalogHelper}.cs` |
-| **Ficha, Inventário, Equipamentos, Skills, Atributos, Profissões** | `Presentation/UI/SplitCharacterModalPanel*.cs`, `Presentation/UI/Hero3DInspectionStage.cs`, `Presentation/UI/PartyFormation3DStage.cs` |
+| **Ficha, Inventário, Equipamentos, Skills, Atributos, Profissões** | `Presentation/UI/SplitCharacterModalPanel*.cs`, `Core/Items/InventorySystem.cs` (`SortByTypeAndTier`, `InventoryItemTypeFilter`), `Presentation/UI/Hero3DInspectionStage.cs`, `Presentation/UI/PartyFormation3DStage.cs` |
 | **Configurações (Vídeo, Áudio, Controles, Idioma)** | `Presentation/UI/SettingsModalPanel.cs`, `Presentation/GameSettingsManager.cs` |
 | **HUD (Vida/Mana, Barra de Skills, Minimapa, Missões, Poções)** | `Presentation/UI/CompactSceneVitalsAndClassBarHud.cs`, `HudSideItemsDock.cs`, `HudConsumableQuickBar.cs`, `KharDunHudMinimap.cs`, `HudQuestTrackerCard.cs`, `HudCameraModeToggleButton.cs`, `Presentation/AutoAttackToggleButton.cs`, `CombatTargetHeaderHud.cs` |
 | **Retratos 2D & Conversas / Diálogos (Tema Global)** | `Presentation/UI/GlobalCosmicChatTheme.cs` + `Resources/UI/GlobalCosmicChat.uss`, `Core/Story/CharacterPortraitCatalog.cs`, `Presentation/UI/CharacterPortraitView.cs`, `Presentation/Party/PartyDialogueBoxPanel.cs`, `Presentation/SpeechBalloonDialogueOverlay.cs`, `Presentation/VaelMora/VaelMoraHud.cs`, `Presentation/VaelMora/VaelBossHud.cs`, `Presentation/Dream/DreamHud.cs` |

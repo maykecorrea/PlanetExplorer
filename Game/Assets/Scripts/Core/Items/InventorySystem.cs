@@ -15,8 +15,25 @@ namespace PlanetDiscover.Core.Items
     public enum InventorySortMode
     {
         Manual = 0,
-        TierDescending = 1,   // Maior tier/raridade primeiro
-        TierAscending = 2
+        TierDescending = 1,     // Maior tier/raridade primeiro
+        TierAscending = 2,      // Menor tier/raridade primeiro
+        TypeThenTierDesc = 3,   // Agrupado por tipo (Equip, Poção, Comida, Bebida, Gema, Minério, Drops, Nave, Cultivo) + tier maior→menor
+        TypeThenTierAsc = 4     // Agrupado por tipo + tier menor→maior
+    }
+
+    /// <summary>Filtro/agrupamento visual por categoria/tipo de item na grade do inventário.</summary>
+    public enum InventoryItemTypeFilter
+    {
+        All = 0,
+        Equipment = 1,
+        Potions = 2,
+        Food = 3,
+        Drinks = 4,
+        Gems = 5,
+        Ores = 6,
+        Drops = 7,
+        ShipParts = 8,
+        Farming = 9
     }
 
     [Serializable]
@@ -274,6 +291,136 @@ namespace PlanetDiscover.Core.Items
             for (int i = 0; i < GridPlacements.Count; i++)
                 if (GridPlacements[i].GridX != oldX[i] || GridPlacements[i].GridY != oldY[i]) return true;
             return false;
+        }
+
+        /// <summary>Classifica um item no grupo de tipo usado para separação e filtro da mochila.</summary>
+        public static InventoryItemTypeFilter ClassifyItemType(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return InventoryItemTypeFilter.All;
+            var def = ItemCatalog.Get(itemId);
+            return ClassifyItemType(def);
+        }
+
+        /// <summary>Classifica uma definição de item no grupo de tipo usado para separação e filtro da mochila.</summary>
+        public static InventoryItemTypeFilter ClassifyItemType(ItemDefinition def)
+        {
+            if (def == null) return InventoryItemTypeFilter.All;
+            if (GemSocketRules.IsSocketableId(def.Id)) return InventoryItemTypeFilter.Gems;
+
+            switch (def.Category)
+            {
+                case ItemCategory.Equipment:
+                    return InventoryItemTypeFilter.Equipment;
+                case ItemCategory.Consumable:
+                    return InventoryItemTypeFilter.Potions;
+                case ItemCategory.Food:
+                    return def.IsDrink ? InventoryItemTypeFilter.Drinks : InventoryItemTypeFilter.Food;
+                case ItemCategory.Ore:
+                    return InventoryItemTypeFilter.Ores;
+                case ItemCategory.MonsterDrop:
+                    return InventoryItemTypeFilter.Drops;
+                case ItemCategory.ShipPart:
+                    return InventoryItemTypeFilter.ShipParts;
+                case ItemCategory.Seed:
+                case ItemCategory.Crop:
+                case ItemCategory.AnimalProduct:
+                    return InventoryItemTypeFilter.Farming;
+                default:
+                    return InventoryItemTypeFilter.All;
+            }
+        }
+
+        /// <summary>Verifica se o item corresponde ao filtro de tipo selecionado (All aceita tudo).</summary>
+        public static bool MatchesTypeFilter(string itemId, InventoryItemTypeFilter filter)
+        {
+            if (filter == InventoryItemTypeFilter.All) return true;
+            return ClassifyItemType(itemId) == filter;
+        }
+
+        /// <summary>Verifica se a definição do item corresponde ao filtro de tipo selecionado (All aceita tudo).</summary>
+        public static bool MatchesTypeFilter(ItemDefinition def, InventoryItemTypeFilter filter)
+        {
+            if (filter == InventoryItemTypeFilter.All) return true;
+            return def != null && ClassifyItemType(def) == filter;
+        }
+
+        /// <summary>Ordem canônica dos blocos de tipo ao agrupar a mochila (menor = aparece primeiro).</summary>
+        public static int SortTypeRankOf(string itemId)
+        {
+            var type = ClassifyItemType(itemId);
+            return type == InventoryItemTypeFilter.All ? 99 : (int)type;
+        }
+
+        /// <summary>Retorna quantos slots/pilhas na grade correspondem ao filtro de tipo informado.</summary>
+        public int CountPlacementsMatchingType(InventoryItemTypeFilter filter)
+        {
+            EnsureGridSynchronized();
+            if (GridPlacements == null || GridPlacements.Count == 0) return 0;
+            int count = 0;
+            for (int i = 0; i < GridPlacements.Count; i++)
+            {
+                var p = GridPlacements[i];
+                if (p == null || p.Quantity <= 0 || string.IsNullOrEmpty(p.ItemId)) continue;
+                if (MatchesTypeFilter(p.ItemId, filter)) count++;
+            }
+            return count;
+        }
+
+        /// <summary>
+        /// Reempacota a grade agrupando todos os itens por TIPO (Equipamento → Poções → Comida → Bebidas → Gemas →
+        /// Minérios → Drops → Nave → Cultivo) e, dentro de cada tipo, por tier/raridade. Estável dentro do mesmo
+        /// par (tipo, tier). Preserva 100% dos itens, pilhas e quantidades; faz rollback se não couber.
+        /// </summary>
+        public bool SortByTypeAndTier(bool tierDescending = true)
+        {
+            EnsureGridSynchronized();
+            if (GridPlacements.Count < 2) return false;
+            var order = new List<InventoryGridPlacement>(GridPlacements);
+            var reading = new Dictionary<InventoryGridPlacement, int>();
+            var byReading = new List<InventoryGridPlacement>(order);
+            byReading.Sort((a, b) => a.GridY != b.GridY ? a.GridY.CompareTo(b.GridY) : a.GridX.CompareTo(b.GridX));
+            for (int i = 0; i < byReading.Count; i++) reading[byReading[i]] = i;
+
+            order.Sort((a, b) =>
+            {
+                int ra = SortTypeRankOf(a.ItemId), rb = SortTypeRankOf(b.ItemId);
+                if (ra != rb) return ra.CompareTo(rb);
+                int ta = SortTierOf(a.ItemId), tb = SortTierOf(b.ItemId);
+                int tc = tierDescending ? tb.CompareTo(ta) : ta.CompareTo(tb);
+                if (tc != 0) return tc;
+                string na = ItemCatalog.Get(a.ItemId)?.Name ?? a.ItemId ?? string.Empty;
+                string nb = ItemCatalog.Get(b.ItemId)?.Name ?? b.ItemId ?? string.Empty;
+                int nc = string.Compare(na, nb, StringComparison.OrdinalIgnoreCase);
+                return nc != 0 ? nc : reading[a].CompareTo(reading[b]);
+            });
+
+            var oldX = new int[GridPlacements.Count];
+            var oldY = new int[GridPlacements.Count];
+            for (int i = 0; i < GridPlacements.Count; i++) { oldX[i] = GridPlacements[i].GridX; oldY[i] = GridPlacements[i].GridY; }
+
+            bool ok = TryRepack(order, monotonic: true);
+            if (!ok) ok = TryRepack(order, monotonic: false);
+            if (!ok)
+            {
+                for (int i = 0; i < GridPlacements.Count; i++) { GridPlacements[i].GridX = oldX[i]; GridPlacements[i].GridY = oldY[i]; }
+                return false;
+            }
+            for (int i = 0; i < GridPlacements.Count; i++)
+                if (GridPlacements[i].GridX != oldX[i] || GridPlacements[i].GridY != oldY[i]) return true;
+            return false;
+        }
+
+        /// <summary>Despacha a ordenação conforme o modo selecionado.</summary>
+        public bool SortByMode(InventorySortMode mode)
+        {
+            switch (mode)
+            {
+                case InventorySortMode.TierDescending:   return SortByRarityTier(true);
+                case InventorySortMode.TierAscending:    return SortByRarityTier(false);
+                case InventorySortMode.TypeThenTierDesc: return SortByTypeAndTier(true);
+                case InventorySortMode.TypeThenTierAsc:  return SortByTypeAndTier(false);
+                default:                                 return false;
+            }
         }
 
         private bool TryRepack(List<InventoryGridPlacement> order, bool monotonic)

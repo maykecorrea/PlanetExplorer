@@ -91,17 +91,31 @@ namespace PlanetDiscover.Presentation.UI
             _partyActiveToggleBtn.style.display = DisplayStyle.None;
             rightGroup.Add(_partyActiveToggleBtn);
 
-            // Ordenar o inventário por tier/raridade (só visível na aba Inventário)
+            // Ordenar o inventário por tier/raridade ou tipo+tier (só visível na aba Inventário)
             _inventorySortBtn = new Button(CycleInventorySortMode) { name = "btn_inventory_sort_tier" };
             PDDesignSystem.ApplyButtonStyle(_inventorySortBtn, PDButtonStyle.Sapphire, height: 28f);
             _inventorySortBtn.style.fontSize = 11f;
             _inventorySortBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _inventorySortBtn.style.paddingLeft = 12;
-            _inventorySortBtn.style.paddingRight = 12;
-            _inventorySortBtn.style.marginRight = 8;
+            _inventorySortBtn.style.paddingLeft = 10;
+            _inventorySortBtn.style.paddingRight = 10;
+            _inventorySortBtn.style.marginRight = 6;
+            _inventorySortBtn.style.whiteSpace = WhiteSpace.NoWrap;
             _inventorySortBtn.style.display = DisplayStyle.None;
             UpdateInventorySortButtonLabel();
             rightGroup.Add(_inventorySortBtn);
+
+            // Filtrar / destacar itens por tipo (Equip., Poções, Comida, Bebidas, Gemas, Minérios, Drops, Nave, Cultivo)
+            _inventoryTypeFilterBtn = new Button(ToggleInventoryTypeFilterMenu) { name = "btn_inventory_filter_type" };
+            PDDesignSystem.ApplyButtonStyle(_inventoryTypeFilterBtn, PDButtonStyle.Neutral, height: 28f);
+            _inventoryTypeFilterBtn.style.fontSize = 11f;
+            _inventoryTypeFilterBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _inventoryTypeFilterBtn.style.paddingLeft = 10;
+            _inventoryTypeFilterBtn.style.paddingRight = 10;
+            _inventoryTypeFilterBtn.style.marginRight = 8;
+            _inventoryTypeFilterBtn.style.whiteSpace = WhiteSpace.NoWrap;
+            _inventoryTypeFilterBtn.style.display = DisplayStyle.None;
+            UpdateInventoryTypeFilterButtonLabel();
+            rightGroup.Add(_inventoryTypeFilterBtn);
 
             _autoLevelUpOpenBtn = new Button(() => OpenAutoLevelUpDestinyModal())
             {
@@ -121,34 +135,63 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private Button _inventorySortBtn;
+        private Button _inventoryTypeFilterBtn;
+        private VisualElement _inventoryTypeFilterMenu;
         private bool _inventorySortAppliedThisOpen;
 
         public Button InventorySortButton => _inventorySortBtn;
+        public Button InventoryTypeFilterButton => _inventoryTypeFilterBtn;
+        public VisualElement InventoryTypeFilterMenu => _inventoryTypeFilterMenu;
+        public bool IsInventoryTypeFilterMenuOpen =>
+            _inventoryTypeFilterMenu != null && _inventoryTypeFilterMenu.style.display == DisplayStyle.Flex;
 
         public static string InventorySortLabel(InventorySortMode mode)
-        {
-            switch (mode)
-            {
-                case InventorySortMode.TierDescending: return "▼ TIER: MAIOR → MENOR";
-                case InventorySortMode.TierAscending: return "▲ TIER: MENOR → MAIOR";
-                default: return "ORDEM: MANUAL";
-            }
-        }
+            => InventorySortFilterLocalization.GetSortButtonLabel(mode, GameSettingsManager.CurrentLanguage);
+
+        public static string InventorySortLabel(InventorySortMode mode, GameLanguage lang)
+            => InventorySortFilterLocalization.GetSortButtonLabel(mode, lang);
 
         private void UpdateInventorySortButtonLabel()
         {
             if (_inventorySortBtn == null) return;
+            var lang = GameSettingsManager.CurrentLanguage;
             var mode = GameSettingsManager.InventorySort;
-            _inventorySortBtn.text = InventorySortLabel(mode);
-            _inventorySortBtn.tooltip = "Ordenar a mochila por tier/raridade (estável dentro do mesmo tier). Clique para alternar: manual → maior→menor → menor→maior.";
+            _inventorySortBtn.text = InventorySortFilterLocalization.GetSortButtonLabel(mode, lang);
+            _inventorySortBtn.tooltip = InventorySortFilterLocalization.GetSortTooltip(lang);
         }
 
-        /// <summary>Alterna Manual → Maior→Menor → Menor→Maior → Manual, aplica e persiste a escolha.</summary>
+        private void UpdateInventoryTypeFilterButtonLabel()
+        {
+            if (_inventoryTypeFilterBtn == null) return;
+            var lang = GameSettingsManager.CurrentLanguage;
+            var filter = GameSettingsManager.InventoryTypeFilter;
+            _inventoryTypeFilterBtn.text = "▼ " + InventorySortFilterLocalization.GetTypeFilterButtonLabel(filter, lang);
+            _inventoryTypeFilterBtn.tooltip = InventorySortFilterLocalization.GetTypeFilterTooltip(lang);
+
+            bool active = filter != InventoryItemTypeFilter.All;
+            PDDesignSystem.ApplyButtonStyle(_inventoryTypeFilterBtn, active ? PDButtonStyle.Sapphire : PDButtonStyle.Neutral, height: 28f);
+            _inventoryTypeFilterBtn.style.fontSize = 11f;
+            _inventoryTypeFilterBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _inventoryTypeFilterBtn.style.paddingLeft = 10;
+            _inventoryTypeFilterBtn.style.paddingRight = 10;
+            _inventoryTypeFilterBtn.style.marginRight = 8;
+            _inventoryTypeFilterBtn.style.whiteSpace = WhiteSpace.NoWrap;
+            if (active)
+            {
+                SetBorderWidth(_inventoryTypeFilterBtn.style, 1.6f);
+                SetBorderColor(_inventoryTypeFilterBtn.style, CosmicTheme.Cyan);
+            }
+        }
+
+        /// <summary>Alterna Manual → Tier ↓ → Tier ↑ → Tipo+Tier ↓ → Tipo+Tier ↑ → Manual, aplica e persiste a escolha.</summary>
         public void CycleInventorySortMode()
         {
+            CloseInventoryTypeFilterMenu();
             var cur = GameSettingsManager.InventorySort;
             var next = cur == InventorySortMode.Manual ? InventorySortMode.TierDescending
                 : cur == InventorySortMode.TierDescending ? InventorySortMode.TierAscending
+                : cur == InventorySortMode.TierAscending ? InventorySortMode.TypeThenTierDesc
+                : cur == InventorySortMode.TypeThenTierDesc ? InventorySortMode.TypeThenTierAsc
                 : InventorySortMode.Manual;
             GameSettingsManager.SetInventorySortMode(next);
             UpdateInventorySortButtonLabel();
@@ -158,19 +201,169 @@ namespace PlanetDiscover.Presentation.UI
             if (IsOpen && _activeTab == CharacterModalTab.Inventory) RefreshActiveTabContent();
         }
 
+        /// <summary>Seleciona diretamente um filtro de tipo de item na mochila e atualiza a visualização.</summary>
+        public void SelectInventoryTypeFilter(InventoryItemTypeFilter filter)
+        {
+            GameSettingsManager.SetInventoryTypeFilter(filter);
+            CloseInventoryTypeFilterMenu();
+            UpdateInventoryTypeFilterButtonLabel();
+            if (IsOpen && _activeTab == CharacterModalTab.Inventory) RefreshActiveTabContent();
+        }
+
+        /// <summary>Alterna rapidamente para o próximo filtro de tipo de item.</summary>
+        public void CycleInventoryTypeFilter()
+        {
+            var all = InventorySortFilterLocalization.AllTypeFilters;
+            var cur = GameSettingsManager.InventoryTypeFilter;
+            int idx = 0;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i] == cur) { idx = i; break; }
+            }
+            var next = all[(idx + 1) % all.Count];
+            SelectInventoryTypeFilter(next);
+        }
+
+        /// <summary>Fecha o menu suspenso de filtro por tipo caso esteja aberto.</summary>
+        public void CloseInventoryTypeFilterMenu()
+        {
+            if (_inventoryTypeFilterMenu != null)
+            {
+                _inventoryTypeFilterMenu.RemoveFromHierarchy();
+                _inventoryTypeFilterMenu = null;
+            }
+        }
+
+        /// <summary>Abre ou fecha o menu suspenso de filtro por tipo, ancorado logo abaixo do botão.</summary>
+        public void ToggleInventoryTypeFilterMenu()
+        {
+            if (IsInventoryTypeFilterMenuOpen)
+            {
+                CloseInventoryTypeFilterMenu();
+                return;
+            }
+            if (_overlay == null) return;
+            CloseItemContextMenu();
+            HideHoverComparisonTooltip();
+
+            var lang = GameSettingsManager.CurrentLanguage;
+            var curFilter = GameSettingsManager.InventoryTypeFilter;
+
+            var menu = new VisualElement { name = "inventory_type_filter_menu" };
+            menu.style.position = Position.Absolute;
+            menu.style.display = DisplayStyle.Flex;
+            menu.style.width = 248f;
+            menu.style.paddingLeft = 8;
+            menu.style.paddingRight = 8;
+            menu.style.paddingTop = 8;
+            menu.style.paddingBottom = 8;
+            menu.style.backgroundColor = new Color(0.025f, 0.042f, 0.088f, 0.98f);
+            SetBorderWidth(menu.style, 1.5f);
+            SetBorderColor(menu.style, CosmicTheme.WithAlpha(CosmicTheme.Cyan, 0.72f));
+            SetBorderRadius(menu.style, 8f);
+
+            var titleLbl = new Label(InventorySortFilterLocalization.GetTypeFilterDropdownTitle(lang))
+            {
+                name = "inventory_type_filter_menu_title",
+                pickingMode = PickingMode.Ignore
+            };
+            titleLbl.style.fontSize = 10f;
+            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            titleLbl.style.color = CosmicTheme.Gold;
+            titleLbl.style.marginBottom = 6;
+            titleLbl.style.paddingLeft = 4;
+            menu.Add(titleLbl);
+
+            var filters = InventorySortFilterLocalization.AllTypeFilters;
+            for (int i = 0; i < filters.Count; i++)
+            {
+                var f = filters[i];
+                bool selected = f == curFilter;
+                int count = _inventory != null ? _inventory.CountPlacementsMatchingType(f) : 0;
+                string labelText = InventorySortFilterLocalization.GetTypeFilterLabel(f, lang);
+                var rowBtn = new Button(() => SelectInventoryTypeFilter(f))
+                {
+                    name = $"btn_inventory_filter_opt_{f}",
+                    text = string.Empty
+                };
+                rowBtn.style.flexDirection = FlexDirection.Row;
+                rowBtn.style.alignItems = Align.Center;
+                rowBtn.style.justifyContent = Justify.SpaceBetween;
+                rowBtn.style.height = 28;
+                rowBtn.style.marginBottom = i == filters.Count - 1 ? 0 : 3;
+                rowBtn.style.paddingLeft = 10;
+                rowBtn.style.paddingRight = 10;
+                rowBtn.style.backgroundColor = selected
+                    ? new Color(0.09f, 0.24f, 0.40f, 0.98f)
+                    : (count > 0 ? new Color(0.045f, 0.080f, 0.145f, 0.92f) : new Color(0.030f, 0.045f, 0.082f, 0.65f));
+                SetBorderWidth(rowBtn.style, selected ? 1.5f : 1f);
+                SetBorderColor(rowBtn.style, selected
+                    ? CosmicTheme.Cyan
+                    : CosmicTheme.WithAlpha(count > 0 ? CosmicTheme.Cyan : CosmicTheme.TextMuted, count > 0 ? 0.30f : 0.18f));
+                SetBorderRadius(rowBtn.style, 5f);
+
+                var nameLbl = new Label(selected ? "✓ " + labelText : labelText) { pickingMode = PickingMode.Ignore };
+                nameLbl.style.fontSize = 11f;
+                nameLbl.style.unityFontStyleAndWeight = selected || count > 0 ? FontStyle.Bold : FontStyle.Normal;
+                nameLbl.style.color = selected ? CosmicTheme.Gold : (count > 0 ? CosmicTheme.TextTitle : CosmicTheme.TextMuted);
+                nameLbl.style.whiteSpace = WhiteSpace.NoWrap;
+
+                var countLbl = new Label(count.ToString()) { pickingMode = PickingMode.Ignore };
+                countLbl.style.fontSize = 10.5f;
+                countLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                countLbl.style.color = selected ? CosmicTheme.Cyan : (count > 0 ? CosmicTheme.Gold : CosmicTheme.TextMuted);
+                countLbl.style.whiteSpace = WhiteSpace.NoWrap;
+
+                rowBtn.Add(nameLbl);
+                rowBtn.Add(countLbl);
+                menu.Add(rowBtn);
+            }
+
+            _inventoryTypeFilterMenu = menu;
+            _overlay.Add(menu);
+            menu.BringToFront();
+
+            // Posiciona logo abaixo do botão, com clamp seguro dentro dos limites do overlay
+            float overlayW = _overlay.layout.width > 10f ? _overlay.layout.width : 1920f;
+            float overlayH = _overlay.layout.height > 10f ? _overlay.layout.height : 1080f;
+            float menuW = 248f;
+            float approxH = 38f + filters.Count * 31f;
+
+            float left = overlayW - menuW - 24f;
+            float top = 112f;
+            if (_inventoryTypeFilterBtn != null && _inventoryTypeFilterBtn.worldBound.width > 1f)
+            {
+                Vector2 localBtn = _overlay.WorldToLocal(new Vector2(_inventoryTypeFilterBtn.worldBound.xMin, _inventoryTypeFilterBtn.worldBound.yMax));
+                left = localBtn.x;
+                top = localBtn.y + 4f;
+            }
+            left = Mathf.Clamp(left, 14f, Mathf.Max(14f, overlayW - menuW - 14f));
+            top = Mathf.Clamp(top, 14f, Mathf.Max(14f, overlayH - approxH - 14f));
+            menu.style.left = left;
+            menu.style.top = top;
+        }
+
         private void ApplyInventorySort(InventorySortMode mode)
         {
             if (_inventory == null || mode == InventorySortMode.Manual) return;
-            _inventory.SortByRarityTier(mode == InventorySortMode.TierDescending);
+            _inventory.SortByMode(mode);
         }
 
-        /// <summary>Mostra o botão só na aba Inventário e reaplica a ordenação salva uma vez a cada abertura.</summary>
+        /// <summary>Mostra os botões de ordenação e filtro por tipo só na aba Inventário e reaplica a ordenação salva uma vez por abertura.</summary>
         private void SyncInventorySortForActiveTab()
         {
+            bool showInvControls = _activeTab == CharacterModalTab.Inventory;
             if (_inventorySortBtn != null)
-                _inventorySortBtn.style.display = _activeTab == CharacterModalTab.Inventory ? DisplayStyle.Flex : DisplayStyle.None;
-            if (_activeTab != CharacterModalTab.Inventory) return;
+                _inventorySortBtn.style.display = showInvControls ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_inventoryTypeFilterBtn != null)
+                _inventoryTypeFilterBtn.style.display = showInvControls ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!showInvControls)
+            {
+                CloseInventoryTypeFilterMenu();
+                return;
+            }
             UpdateInventorySortButtonLabel();
+            UpdateInventoryTypeFilterButtonLabel();
             if (!_inventorySortAppliedThisOpen)
             {
                 _inventorySortAppliedThisOpen = true;

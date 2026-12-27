@@ -114,6 +114,7 @@ namespace PlanetDiscover.Presentation
         private const string KeyLanguage = "PD_Set_Language";
         private const string KeyHeroGender = "PD_Set_HeroGender";
         private const string KeyInventorySortMode = "PD_Set_InventorySortMode";
+        private const string KeyInventoryTypeFilter = "PD_Set_InventoryTypeFilter";
         private const string KeyFullscreen = "PD_Set_Fullscreen";
         private const string KeyVSync = "PD_Set_VSync";
         private const string KeyTargetFps = "PD_Set_TargetFps";
@@ -163,8 +164,10 @@ namespace PlanetDiscover.Presentation
         public static bool HasSeenSpaceFlightTutorial { get; private set; } = false;
         public static GraphicsResolutionTier ResolutionTier { get; private set; } = GraphicsResolutionTier.High;
         public static GameLanguage CurrentLanguage { get; private set; } = GameLanguage.BR;
-        /// <summary>Ordenação da grade do inventário (persistida): Manual / tier maior→menor / tier menor→maior.</summary>
+        /// <summary>Ordenação da grade do inventário (persistida): Manual / tier / tipo+tier.</summary>
         public static PlanetDiscover.Core.Items.InventorySortMode InventorySort { get; private set; } = PlanetDiscover.Core.Items.InventorySortMode.Manual;
+        /// <summary>Filtro visual por tipo/categoria na grade do inventário (persistido).</summary>
+        public static PlanetDiscover.Core.Items.InventoryItemTypeFilter InventoryTypeFilter { get; private set; } = PlanetDiscover.Core.Items.InventoryItemTypeFilter.All;
         public static HeroProtagonistGender HeroGender { get; private set; } = HeroProtagonistGender.Male;
         /// <summary>False quando o jogador marca "Não visualizar mais esta dica" (vida). Persiste em PlayerPrefs.</summary>
         public static bool ShowLifeCrystalHint { get; private set; } = true;
@@ -236,7 +239,8 @@ namespace PlanetDiscover.Presentation
             CurrentLanguage = (GameLanguage)Mathf.Clamp(PlayerPrefs.GetInt(KeyLanguage, (int)GameLanguage.BR), 0, 6);
             LocalizationCatalog.ActiveLanguage = CurrentLanguage;
             HeroGender = (HeroProtagonistGender)Mathf.Clamp(PlayerPrefs.GetInt(KeyHeroGender, 0), 0, 1);
-            InventorySort = (PlanetDiscover.Core.Items.InventorySortMode)Mathf.Clamp(PlayerPrefs.GetInt(KeyInventorySortMode, 0), 0, 2);
+            InventorySort = (PlanetDiscover.Core.Items.InventorySortMode)Mathf.Clamp(PlayerPrefs.GetInt(KeyInventorySortMode, 0), 0, 4);
+            InventoryTypeFilter = (PlanetDiscover.Core.Items.InventoryItemTypeFilter)Mathf.Clamp(PlayerPrefs.GetInt(KeyInventoryTypeFilter, 0), 0, 9);
             LoadHintPreferences();
             LoadCombatLogicSettings();
             GameInputBindings.LoadForAccount(GameInputBindings.AccountId);
@@ -347,6 +351,15 @@ namespace PlanetDiscover.Presentation
             EnsureLoaded();
             InventorySort = mode;
             PlayerPrefs.SetInt(KeyInventorySortMode, (int)mode);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void SetInventoryTypeFilter(PlanetDiscover.Core.Items.InventoryItemTypeFilter filter)
+        {
+            EnsureLoaded();
+            InventoryTypeFilter = filter;
+            PlayerPrefs.SetInt(KeyInventoryTypeFilter, (int)filter);
             PlayerPrefs.Save();
             OnSettingsChanged?.Invoke();
         }

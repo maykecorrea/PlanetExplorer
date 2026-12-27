@@ -253,6 +253,7 @@ namespace PlanetDiscover.Presentation.UI
             CancelActiveBagDrag();
             HideHoverComparisonTooltip(force: true);
             CloseItemContextMenu();
+            CloseInventoryTypeFilterMenu();
             Item3DInspectionStage.ReleaseOwnerIfExists(HoverTooltip3DOwnerKey);
             Item3DInspectionStage.ReleaseOwnerIfExists(ContextMenu3DOwnerKey);
             CloseQuickUseSlotPicker();
@@ -502,6 +503,7 @@ namespace PlanetDiscover.Presentation.UI
             if (IsGemSocketOverlayOpen) { CloseGemSocketOverlay(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsSpeedStatModalOpen) { CloseSpeedStatModal(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsQuickUseSlotPickerOpen) { CloseQuickUseSlotPicker(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (IsInventoryTypeFilterMenuOpen) { CloseInventoryTypeFilterMenu(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsItemContextMenuOpen) { CloseItemContextMenu(); _subModalClosedFrame = Time.frameCount; return true; }
             if (_activeTab == CharacterModalTab.Equipment && _equipSlotDrawerOpen) { CloseRightSideEquipPicker(); _subModalClosedFrame = Time.frameCount; return true; }
             if (_activeTab == CharacterModalTab.SkillTree && !string.IsNullOrEmpty(_selectedSkillId))
@@ -1585,6 +1587,7 @@ namespace PlanetDiscover.Presentation.UI
             CancelActiveBagDrag();
             HideHoverComparisonTooltip();
             CloseItemContextMenu();
+            CloseInventoryTypeFilterMenu();
             CloseQuickUseSlotPicker();
             CloseSkillLevelUpModal();
             CloseSkillHotbarPicker();
@@ -5077,6 +5080,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         if (_isActivelyDragging) return;
                         CloseItemContextMenu();
+                        CloseInventoryTypeFilterMenu();
                         if (_inventory != null && !string.IsNullOrEmpty(_selectedBagPlacementId))
                         {
                             if (_inventory.TryMoveOrSwapPlacement(_selectedBagPlacementId, cellX, cellY, out string swappedId))
@@ -5128,6 +5132,9 @@ namespace PlanetDiscover.Presentation.UI
                 itemsOverlay.style.top = 4;
                 itemsOverlay.pickingMode = PickingMode.Ignore;
 
+                var activeTypeFilter = GameSettingsManager.InventoryTypeFilter;
+                bool isFilteringByType = activeTypeFilter != InventoryItemTypeFilter.All;
+
                 for (int i = 0; i < _inventory.GridPlacements.Count; i++)
                 {
                     var p = _inventory.GridPlacements[i];
@@ -5135,6 +5142,7 @@ namespace PlanetDiscover.Presentation.UI
                     var def = ItemCatalog.Get(p.ItemId);
                     int pw = Mathf.Max(1, p.Width);
                     int ph = Mathf.Max(1, p.Height);
+                    bool matchesTypeFilter = !isFilteringByType || InventorySystem.MatchesTypeFilter(def, activeTypeFilter);
 
                     var itemBox = new VisualElement();
                     itemBox.style.position = Position.Absolute;
@@ -5144,6 +5152,7 @@ namespace PlanetDiscover.Presentation.UI
                     itemBox.style.height = ph * cellStepY - 2;
                     itemBox.style.backgroundColor = Color.black;
                     itemBox.style.overflow = Overflow.Hidden;
+                    itemBox.style.opacity = matchesTypeFilter ? 1f : 0.16f;
                     SetBorderWidth(itemBox.style, 1.5f);
                     SetBorderColor(itemBox.style, new Color(0.84f, 0.70f, 0.33f, 0.85f));
                     SetBorderRadius(itemBox.style, 4);
@@ -5208,8 +5217,12 @@ namespace PlanetDiscover.Presentation.UI
                         itemBox.Add(qtyChip);
                     }
 
-                    Color idleBorderColor = GetNeonInventoryBorderColor(def);
-                    float idleBorderWidth = def != null && def.RarityTier >= EquipmentRarityTier.Epic ? 2.2f : 1.8f;
+                    Color idleBorderColor = isFilteringByType
+                        ? (matchesTypeFilter ? new Color(0.24f, 0.96f, 1.00f, 0.96f) : new Color(0.35f, 0.42f, 0.52f, 0.28f))
+                        : GetNeonInventoryBorderColor(def);
+                    float idleBorderWidth = isFilteringByType && matchesTypeFilter
+                        ? 2.2f
+                        : (def != null && def.RarityTier >= EquipmentRarityTier.Epic ? 2.2f : 1.8f);
                     if (!isSelected)
                     {
                         SetBorderWidth(itemBox.style, idleBorderWidth);
@@ -5277,6 +5290,7 @@ namespace PlanetDiscover.Presentation.UI
                         }
                         if (evt.button != 0) return;
                         CloseItemContextMenu();
+                        CloseInventoryTypeFilterMenu();
                         evt.StopPropagation();
                         _draggingPlacement = capturedPlacement;
                         _dragStartPointerPos = evt.position;
