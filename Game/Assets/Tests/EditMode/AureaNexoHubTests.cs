@@ -608,11 +608,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("tech_quantum_vault_terminal", byId["Tech_Bank_HoloConsole_NE"].AssetFileName);
             Assert.AreEqual("tech_apothecary_aether_cauldron", byId["Tech_Apothecary_AlchemyBasin"].AssetFileName);
 
-            // 14 NPCs span exactly 8 distinct NPC FBX models (max 2 per model)
+            // 14 NPCs span 14 distinct NPC FBX models (max 2 per model)
             var npcs = slots.Where(s => s.Category == AureaNexoAssetCategory.Npc).ToList();
             Assert.AreEqual(14, npcs.Count);
             var npcGroups = npcs.GroupBy(n => n.AssetFileName).ToList();
-            Assert.AreEqual(8, npcGroups.Count, "Os 14 NPCs de Aurea-Nexo devem usar 8 modelos 3D distintos.");
+            Assert.AreEqual(14, npcGroups.Count, "Os 14 NPCs de Aurea-Nexo devem usar 14 modelos 3D distintos.");
             foreach (var g in npcGroups)
                 Assert.LessOrEqual(g.Count(), 2, $"Modelo NPC {g.Key} repetido demais ({g.Count()}x).");
         }

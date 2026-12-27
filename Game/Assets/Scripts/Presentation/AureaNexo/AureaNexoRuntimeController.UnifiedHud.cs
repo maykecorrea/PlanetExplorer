@@ -59,11 +59,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
         public WalkGridNavGraph Nav => _nav;
 
         public string ZoneTitle => _ctrl != null
-            ? AureaNexoLocalizationCatalog.GetDistrictName(_ctrl.CurrentDistrict, _ctrl.CityLanguage).ToUpperInvariant()
+            ? _ctrl.GetActiveMinimapZoneTitle()
             : AureaNexoLocalizationCatalog.GetDistrictName(AureaNexoDistrict.AtrioDoSoberano, GameSettingsManager.CurrentLanguage).ToUpperInvariant();
 
         public bool IsCave => false;
-        public Transform Hero => _ctrl != null ? _ctrl.HeroTransform : null;
+        public Transform Hero => _ctrl != null ? _ctrl.GetMinimapAnchorTransform() : null;
         public Transform Partner => null;
         public float CameraYawDegrees => _ctrl != null && _ctrl.MainCamera != null
             ? _ctrl.MainCamera.transform.eulerAngles.y
@@ -154,7 +154,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     var dropCtrl = WorldGroundDroppedItemsController.EnsureForScene(gameObject.scene, _session);
                     dropCtrl?.RegisterHeroAnchor(
                         _heroActor,
-                        (pos, fallbackY) => AureaNexoWorldData.SampleWalkableFloorY(pos.x, pos.z, out _));
+                        (pos, fallbackY) => SampleActiveWalkableFloorY(pos.x, pos.z, out _));
                 }
             }
 
@@ -211,6 +211,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private string CurrentCityObjectiveText()
         {
             GameLanguage lang = CityLanguage;
+            if (IsInsideInterior)
+                return $"{GetActiveMinimapZoneTitle()} - {GetActiveBannerSubtitle(lang)}";
             string district = AureaNexoLocalizationCatalog.GetDistrictName(CurrentDistrict, lang);
             string sub = AureaNexoLocalizationCatalog.GetDistrictSubtitle(CurrentDistrict, lang);
             return $"{district} - {sub}";
@@ -302,7 +304,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     var dropCtrl = WorldGroundDroppedItemsController.FindForScene(gameObject.scene);
                     dropCtrl?.RegisterHeroAnchor(
                         _heroActor,
-                        (pos, fallbackY) => AureaNexoWorldData.SampleWalkableFloorY(pos.x, pos.z, out _));
+                        (pos, fallbackY) => SampleActiveWalkableFloorY(pos.x, pos.z, out _));
                 }
             }
 

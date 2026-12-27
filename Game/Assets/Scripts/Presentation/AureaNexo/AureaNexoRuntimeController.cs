@@ -408,6 +408,15 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void SyncLiveHeroPoseToSession(GameSession targetSession)
         {
             if (targetSession == null || _heroActor == null) return;
+            if (_activeInteriorSpec != null && _hasSavedExteriorReturnPose)
+            {
+                targetSession.UpdateLiveHeroPose(
+                    _savedExteriorReturnPos.x,
+                    _savedExteriorReturnPos.z,
+                    _savedExteriorReturnYaw,
+                    AureaNexoWorldData.SceneName);
+                return;
+            }
             targetSession.UpdateLiveHeroPose(
                 _heroActor.position.x,
                 _heroActor.position.z,
@@ -424,6 +433,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void OnDestroy()
         {
+            CleanupInteriorsOnDestroy();
             _smartOccluderFader.RestoreAll();
             CleanupNpcDialogue();
             CleanupUnifiedCityHudSubscriptions();
@@ -452,14 +462,15 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (!Application.isPlaying || !IsInitialized) return;
             float dt = Mathf.Min(0.05f, Time.deltaTime);
 
+            UpdateInteriorFade(Mathf.Min(0.05f, Time.unscaledDeltaTime));
             TickToast(dt);
-            if (_horizonPlanetTransform != null)
+            if (_horizonPlanetTransform != null && _cosmosBackdropRoot != null && _cosmosBackdropRoot.activeInHierarchy)
                 _horizonPlanetTransform.Rotate(Vector3.up, 0.85f * dt, Space.Self);
 
             PollGlobalShortcutsInCity();
             HandleHotkeys();
 
-            bool uiBlocked = IsAnyModalOpen();
+            bool uiBlocked = IsAnyModalOpen() || IsInteriorFadeActive;
             if (!uiBlocked)
             {
                 if (!IsCosmicOverviewActive)
@@ -778,7 +789,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             {
                 _petController = GetComponent<PetCompanionController>() ?? gameObject.AddComponent<PetCompanionController>();
                 _petController.EnsureRoot(transform);
-                _petController.WalkableConstraint = pos => { AureaNexoWorldData.SampleWalkableFloorY(pos.x, pos.z, out bool ok); return ok; };
+                _petController.WalkableConstraint = pos => { SampleActiveWalkableFloorY(pos.x, pos.z, out bool ok); return ok; };
                 UpdatePetCompanion(0f);
             }
         }
@@ -786,7 +797,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void UpdatePetCompanion(float dt)
         {
             if (_petController == null || _session == null || _heroActor == null) return;
-            _petController.UpdateLiveForActor(_session, _heroActor, pos => AureaNexoWorldData.SampleWalkableFloorY(pos.x, pos.z, out _), dt, visible: true, isNight: false);
+            _petController.UpdateLiveForActor(_session, _heroActor, pos => SampleActiveWalkableFloorY(pos.x, pos.z, out _), dt, visible: true, isNight: false);
         }
 
         // ==================== LOCOMOÇÃO, CÂMERA 360° & VISTA CÓSMICA [V] ====================
@@ -795,16 +806,26 @@ namespace PlanetDiscover.Presentation.AureaNexo
             var kb = Keyboard.current;
             if (kb == null) return;
             if (_npcDialogueClosedFrame == Time.frameCount) return;
-            if (IsAnyModalOpen() || UIInputBlocker.AreGameplayKeysBlocked) return;
+            if (IsAnyModalOpen() || IsInteriorFadeActive || UIInputBlocker.AreGameplayKeysBlocked) return;
 
             if (kb.vKey.wasPressedThisFrame)
-                ToggleCosmicOverview();
+                HandleInteriorToggleOverviewKey();
             if (!UIInputBlocker.AreConfirmKeysBlocked && GameInputBindings.WasPressed(GameInputAction.Interact) && _nearestStation != null)
                 InteractWithStation(_nearestStation);
         }
 
         public void ToggleCosmicOverview()
         {
+            if (IsInsideInterior && !_observatoryTempOverviewActive)
+            {
+                HandleInteriorToggleOverviewKey();
+                return;
+            }
+            if (_observatoryTempOverviewActive)
+            {
+                ReturnFromObservatoryOrbitalPreview();
+                return;
+            }
             IsCosmicOverviewActive = !IsCosmicOverviewActive;
             GameLanguage lang = CityLanguage;
             ShowToast(IsCosmicOverviewActive
@@ -836,15 +857,27 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             Vector3 cur = _heroActor.position;
             float footOff = _heroRig != null ? _heroRig.FootOffsetY : 0f;
-            AureaNexoWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curWalkable);
-            if (!curWalkable && HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
-                    cur,
-                    (Vector3 p, out float gy) => { gy = AureaNexoWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok); return ok; },
-                    out Vector3 snapped, out float snappedY, 16f))
+            if (IsInsideInterior && _activeInteriorSpec != null && _activeInteriorRoom != null)
             {
-                cur.x = snapped.x;
-                cur.z = snapped.z;
-                _floorY = snappedY;
+                float lx = cur.x - _activeInteriorRoom.PocketOrigin.x;
+                float lz = cur.z - _activeInteriorRoom.PocketOrigin.z;
+                AureaNexoInteriorCatalog.ClampInteriorLocal(_activeInteriorSpec, ref lx, ref lz, InteriorWallMargin);
+                cur.x = _activeInteriorRoom.PocketOrigin.x + lx;
+                cur.z = _activeInteriorRoom.PocketOrigin.z + lz;
+                _floorY = _activeInteriorRoom.PocketOrigin.y + _activeInteriorSpec.FloorY;
+            }
+            else
+            {
+                AureaNexoWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool curWalkable);
+                if (!curWalkable && HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(
+                        cur,
+                        (Vector3 p, out float gy) => { gy = AureaNexoWorldData.SampleWalkableFloorY(p.x, p.z, out bool ok); return ok; },
+                        out Vector3 snapped, out float snappedY, 16f))
+                {
+                    cur.x = snapped.x;
+                    cur.z = snapped.z;
+                    _floorY = snappedY;
+                }
             }
             float speed = HeroMoveSpeed * (sprint ? SprintMultiplier : 1f);
             bool moving = move.sqrMagnitude > 0.001f;
@@ -857,8 +890,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 float stepLen = speed * dt;
                 float nx = cur.x + dir.x * stepLen;
                 float nz = cur.z + dir.z * stepLen;
-                AureaNexoWorldData.ClampWalkablePosition(cur.x, cur.z, nx, nz, out float cx, out float cz, out float fy);
-                if (Mathf.Abs(cx - cur.x) < 1e-4f && Mathf.Abs(cz - cur.z) < 1e-4f)
+                ClampActiveWalkablePosition(cur.x, cur.z, nx, nz, out float cx, out float cz, out float fy);
+                if (!IsInsideInterior && Mathf.Abs(cx - cur.x) < 1e-4f && Mathf.Abs(cz - cur.z) < 1e-4f)
                 {
                     for (int a = 0; a < MoveSlideAnglesDeg.Length; a++)
                     {
@@ -872,12 +905,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
                         if (rok) { cx = rx; cz = rz; fy = rfy; break; }
                     }
                 }
-                if (_npcBodyTransforms.Count > 0)
+                var activeNpcBodies = GetActiveNpcBodyTransforms();
+                if (activeNpcBodies.Count > 0)
                 {
                     _npcBodyScratch.Clear();
-                    for (int n = 0; n < _npcBodyTransforms.Count; n++)
+                    for (int n = 0; n < activeNpcBodies.Count; n++)
                     {
-                        var npcTr = _npcBodyTransforms[n];
+                        var npcTr = activeNpcBodies[n];
                         if (npcTr == null || !npcTr.gameObject.activeInHierarchy) continue;
                         Vector3 np = npcTr.position;
                         if (Mathf.Abs(np.y - cur.y) > 2.5f) continue;
@@ -891,7 +925,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                                 PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.HeroBodyRadius,
                                 _npcBodyScratch, out float sx, out float sz))
                         {
-                            AureaNexoWorldData.ClampWalkablePosition(cur.x, cur.z, sx, sz, out cx, out cz, out fy);
+                            ClampActiveWalkablePosition(cur.x, cur.z, sx, sz, out cx, out cz, out fy);
                         }
                         if (PlanetDiscover.Core.Navigation.CharacterBodyConflictRules.StepPenetratesAny(
                                 cur.x, cur.z, cx, cz,
@@ -960,7 +994,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     else
                     {
                         OrbitYawDegrees += delta.x * 0.30f;
-                        OrbitPitchDegrees = Mathf.Clamp(OrbitPitchDegrees - delta.y * 0.22f, MinOrbitPitch, MaxOrbitPitch);
+                        OrbitPitchDegrees = Mathf.Clamp(OrbitPitchDegrees - delta.y * 0.22f, GetActiveMinOrbitPitch(), GetActiveMaxOrbitPitch());
                     }
                 }
                 else _orbitDragging = false;
@@ -973,7 +1007,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                         if (IsCosmicOverviewActive)
                             _cosmicOverviewAltitude = Mathf.Clamp(_cosmicOverviewAltitude - scroll * 0.28f, 210f, 520f);
                         else
-                            OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.015f, MinOrbitDistance, MaxOrbitDistance);
+                            OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.015f, GetActiveMinOrbitDistance(), GetActiveMaxOrbitDistance());
                     }
                 }
             }
@@ -991,23 +1025,33 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void UpdateCamera(float dt)
         {
             if (MainCamera == null || _heroActor == null) return;
-            _cosmicOverviewBlend = Mathf.MoveTowards(_cosmicOverviewBlend, IsCosmicOverviewActive ? 1f : 0f, dt * 1.4f);
+            bool insideInterior = IsInsideInterior && !_observatoryTempOverviewActive;
+            _cosmicOverviewBlend = insideInterior
+                ? 0f
+                : Mathf.MoveTowards(_cosmicOverviewBlend, IsCosmicOverviewActive ? 1f : 0f, dt * 1.4f);
+
+            float activeDist = insideInterior
+                ? Mathf.Clamp(OrbitDistanceMeters, GetActiveMinOrbitDistance(), GetActiveMaxOrbitDistance())
+                : OrbitDistanceMeters;
+            float activePitch = insideInterior
+                ? Mathf.Clamp(OrbitPitchDegrees, GetActiveMinOrbitPitch(), GetActiveMaxOrbitPitch())
+                : OrbitPitchDegrees;
 
             Vector3 feet = _heroActor.position;
             Vector3 heroPivot = feet + Vector3.up * 1.65f;
             float floorMinY = feet.y + 0.42f;
-            float emergencyFloor = Mathf.Min(OrbitDistanceMeters, CameraCollisionRules.EmergencyMinDistance);
+            float emergencyFloor = Mathf.Min(activeDist, CameraCollisionRules.EmergencyMinDistance);
             _camIgnore[0] = _heroActor;
             CameraCollisionRules.ResolveSmartCameraPoseIntelligent(
-                heroPivot, OrbitYawDegrees, OrbitPitchDegrees, OrbitDistanceMeters, 2.2f, emergencyFloor,
+                heroPivot, OrbitYawDegrees, activePitch, activeDist, insideInterior ? 1.4f : 2.2f, emergencyFloor,
                 _smartYawOffsetDeg, _camIgnore, out float smartYawOffset, out float smartPitch, out float smartDist,
                 floorMinY: floorMinY);
-            float targetLift = Mathf.Max(0f, smartPitch - OrbitPitchDegrees);
+            float targetLift = Mathf.Max(0f, smartPitch - activePitch);
             _smartYawOffsetDeg = CameraCollisionRules.SmoothSmartYawOffset(_smartYawOffsetDeg, smartYawOffset, dt);
             _smartPitchLiftDeg = CameraCollisionRules.SmoothSmartPitchOffset(_smartPitchLiftDeg, targetLift, dt);
             float effYaw = OrbitYawDegrees + _smartYawOffsetDeg;
-            float effPitch = Mathf.Clamp(OrbitPitchDegrees + _smartPitchLiftDeg, CameraOrbitRules.MinPitchDegrees, CameraCollisionRules.MaxSmartPitchDegrees);
-            Vector3 effFullPos = CameraCollisionRules.ComputeCandidateCameraPosition(heroPivot, effYaw, effPitch, OrbitDistanceMeters, floorMinY);
+            float effPitch = Mathf.Clamp(activePitch + _smartPitchLiftDeg, insideInterior ? GetActiveMinOrbitPitch() : CameraOrbitRules.MinPitchDegrees, insideInterior ? GetActiveMaxOrbitPitch() : CameraCollisionRules.MaxSmartPitchDegrees);
+            Vector3 effFullPos = CameraCollisionRules.ComputeCandidateCameraPosition(heroPivot, effYaw, effPitch, activeDist, floorMinY);
             float liveBlocked = CameraCollisionRules.ResolveLineOfSightDistance(heroPivot, effFullPos, emergencyFloor, _camIgnore);
             float targetDist = Mathf.Min(smartDist, liveBlocked);
             _smartCamDist = float.IsNaN(_smartCamDist)
@@ -1018,7 +1062,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             Vector3 heroCamPos = heroFullLen > 0.05f ? heroPivot + (heroDelta / heroFullLen) * Mathf.Min(_smartCamDist, heroFullLen) : effFullPos;
             if (heroCamPos.y < floorMinY) heroCamPos.y = floorMinY;
             Quaternion heroCamRot = Quaternion.LookRotation((heroPivot - heroCamPos).normalized, Vector3.up);
-            if (_cosmicOverviewBlend < 0.35f)
+            if (!insideInterior && _cosmicOverviewBlend < 0.35f)
                 _smartOccluderFader.Update(heroCamPos, feet, heroPivot, _camIgnore);
             else
                 _smartOccluderFader.RestoreAll();
@@ -1043,17 +1087,18 @@ namespace PlanetDiscover.Presentation.AureaNexo
             float bestD = float.MaxValue;
             RuntimeStation nearestCheckpointVault = null;
             float bestCpHorizDist = float.MaxValue;
+            var activeStations = GetActiveStationsList();
 
-            for (int i = 0; i < _stations.Count; i++)
+            for (int i = 0; i < activeStations.Count; i++)
             {
-                var st = _stations[i];
+                var st = activeStations[i];
                 float d = Vector3.Distance(hp, st.WorldPos);
                 if (d <= st.Spec.InteractRadiusMeters && d < bestD)
                 {
                     bestD = d;
                     best = st;
                 }
-                if (st.Spec.StationKind == AureaNexoStationKind.CheckpointSaveVault)
+                if (!IsInsideInterior && st.Spec.StationKind == AureaNexoStationKind.CheckpointSaveVault)
                 {
                     float hDist = Vector2.Distance(new Vector2(hp.x, hp.z), new Vector2(st.WorldPos.x, st.WorldPos.z));
                     if (hDist < bestCpHorizDist)
@@ -1079,7 +1124,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     _checkpointVaultAutoSavedInRange = false;
                 }
             }
-            else
+            else if (!IsInsideInterior)
             {
                 _checkpointVaultAutoSavedInRange = false;
             }
@@ -1089,7 +1134,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             {
                 if (best.StationComponent != null)
                     InteractableVisualGuard.VerifyRuntime(best.StationComponent.gameObject, $"AureaNexo.{best.Spec.SlotId}");
-                string stationTitle = stDisplayTitle(best.Spec);
+                string stationTitle = GetActiveStationPromptTitle(best);
                 _worldPrompt.Tick(MainCamera, best.WorldPos + Vector3.up * 1.35f, $"[F] {stationTitle}", true, Time.unscaledDeltaTime);
             }
             else
@@ -1110,11 +1155,18 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void InteractWithStation(RuntimeStation st)
         {
             if (st == null || st.Spec == null) return;
+            if (IsInsideInterior && !_observatoryTempOverviewActive)
+            {
+                if (TryInteractWithInteriorStation(st))
+                    return;
+            }
             if (st.Spec.Category == AureaNexoAssetCategory.Npc)
             {
                 OpenNpcDialogue(st);
                 return;
             }
+            if (TryEnterInteriorForDoor(st))
+                return;
             DispatchStationService(st.Spec.StationKind, st);
         }
 
@@ -1180,6 +1232,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         public void TeleportToDistrict(AureaNexoDistrict district)
         {
             if (_heroActor == null) return;
+            ForceExitInteriorForTeleport();
             AureaNexoWorldData.GetDistrictFastTravelPoint(district, out float x, out float y, out float z, out float yaw);
             _floorY = y;
             _jumpOffsetY = 0f;
@@ -1196,6 +1249,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         public void LaunchToCosmicSpaceFlight()
         {
             CloseServiceModal();
+            ForceExitInteriorForTeleport();
             if (_session != null)
             {
                 _session.CurrentMode = GameModeState.SpaceFlight3D;
@@ -1212,6 +1266,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         public void ReturnToMotherShip()
         {
             CloseServiceModal();
+            ForceExitInteriorForTeleport();
             if (!MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", _session))
                 SceneManager.LoadScene("Scene_MotherShip_Base");
         }
@@ -1305,15 +1360,19 @@ namespace PlanetDiscover.Presentation.AureaNexo
             const string cpId = "AureaNexo_CheckpointVault";
             GameLanguage lang = CityLanguage;
             string cpLabel = AureaNexoLocalizationCatalog.GetDistrictName(AureaNexoDistrict.AtrioDoSoberano, lang);
-            Vector3 hp = _heroActor != null ? _heroActor.position : Vector3.zero;
-            float yaw = _heroActor != null ? _heroActor.eulerAngles.y : _session.HeroYawDegrees;
+            Vector3 hp = (_activeInteriorSpec != null && _hasSavedExteriorReturnPose)
+                ? _savedExteriorReturnPos
+                : (_heroActor != null ? _heroActor.position : Vector3.zero);
+            float yaw = (_activeInteriorSpec != null && _hasSavedExteriorReturnPose)
+                ? _savedExteriorReturnYaw
+                : (_heroActor != null ? _heroActor.eulerAngles.y : _session.HeroYawDegrees);
             var saveRes = _session.ActivateAndPersistCheckpoint(
                 cpId,
                 cpLabel,
                 AureaNexoWorldData.SceneName,
                 out int savedSlot,
-                worldX: _heroActor != null ? hp.x : (float?)null,
-                worldZ: _heroActor != null ? hp.z : (float?)null,
+                worldX: (_heroActor != null || (_activeInteriorSpec != null && _hasSavedExteriorReturnPose)) ? hp.x : (float?)null,
+                worldZ: (_heroActor != null || (_activeInteriorSpec != null && _hasSavedExteriorReturnPose)) ? hp.z : (float?)null,
                 yawDegrees: yaw);
 
             string xpNote = consolidatedXp > 0L ? $" (+{consolidatedXp:N0} XP)" : "";
@@ -2893,9 +2952,19 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void UpdateDistrictHud()
         {
             if (_heroActor == null || _districtTitleText == null) return;
+            GameLanguage lang = CityLanguage;
+            if (IsInsideInterior && _activeInteriorSpec != null)
+            {
+                CurrentDistrict = _savedExteriorDistrict;
+                _districtTitleText.text = GetActiveMinimapZoneTitle();
+                if (_districtSubText != null)
+                    _districtSubText.text = GetActiveBannerSubtitle(lang);
+                if (_truceBadgeText != null)
+                    _truceBadgeText.text = AureaNexoLocalizationCatalog.GetHolsteredWeaponBadge(lang);
+                return;
+            }
             var d = AureaNexoWorldData.ClassifyDistrict(_heroActor.position.x, _heroActor.position.z);
             CurrentDistrict = d;
-            GameLanguage lang = CityLanguage;
             _districtTitleText.text = IsCosmicOverviewActive
                 ? AureaNexoLocalizationCatalog.GetLyceumOpenOverviewButton(lang).ToUpperInvariant()
                 : AureaNexoLocalizationCatalog.GetDistrictName(d, lang).ToUpperInvariant();

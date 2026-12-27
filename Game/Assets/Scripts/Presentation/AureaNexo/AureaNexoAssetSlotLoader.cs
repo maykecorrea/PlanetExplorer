@@ -221,6 +221,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private readonly Dictionary<string, Material> _matCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, List<MatManifestEntry>> _assetEntries = new Dictionary<string, List<MatManifestEntry>>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Material> _assetMatCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, List<MatManifestEntry>> _interiorEntries = new Dictionary<string, List<MatManifestEntry>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Material> _interiorMatCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _loadedInteriorManifestPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool _assetsManifestLoaded;
         private Shader _litShader;
 
@@ -371,15 +374,49 @@ namespace PlanetDiscover.Presentation.AureaNexo
             catch { /* ignora manifesto corrompido */ }
         }
 
+        private void EnsureInteriorManifestLoaded(string manifestResourcePath)
+        {
+            string normPath = NormalizeResourcePath(manifestResourcePath);
+            if (string.IsNullOrEmpty(normPath) || !_loadedInteriorManifestPaths.Add(normPath))
+                return;
+            var ta = Resources.Load<TextAsset>(normPath);
+            if (ta == null || string.IsNullOrEmpty(ta.text)) return;
+            try
+            {
+                var doc = JsonUtility.FromJson<MatManifestDoc>(ta.text);
+                if (doc?.items == null) return;
+                for (int i = 0; i < doc.items.Length; i++)
+                {
+                    var it = doc.items[i];
+                    if (it == null || string.IsNullOrEmpty(it.assetName)) continue;
+                    if (!_interiorEntries.TryGetValue(it.assetName, out var list))
+                    {
+                        list = new List<MatManifestEntry>();
+                        _interiorEntries[it.assetName] = list;
+                    }
+                    list.Add(it);
+                }
+            }
+            catch { /* ignora manifesto corrompido */ }
+        }
+
         private Material GetOrBuildAssetMaterial(MatManifestEntry it)
+        {
+            return GetOrBuildMaterial(it, _assetMatCache, smoothnessOverride: null);
+        }
+
+        private Material GetOrBuildMaterial(MatManifestEntry it, Dictionary<string, Material> cache, float? smoothnessOverride)
         {
             string matName = !string.IsNullOrEmpty(it.materialName)
                 ? it.materialName
                 : (!string.IsNullOrEmpty(it.name) ? it.name : $"{it.assetName}_mat");
-            string cacheKey = !string.IsNullOrEmpty(it.assetName)
+            string baseKey = !string.IsNullOrEmpty(it.assetName)
                 ? $"{it.assetName}::{matName}"
                 : matName;
-            if (_assetMatCache.TryGetValue(cacheKey, out var cached) && cached != null)
+            string cacheKey = smoothnessOverride.HasValue
+                ? $"{baseKey}::s{Mathf.RoundToInt(smoothnessOverride.Value * 100f)}"
+                : baseKey;
+            if (cache.TryGetValue(cacheKey, out var cached) && cached != null)
                 return cached;
 
             EnsureShader();
@@ -397,7 +434,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             var metTex = !string.IsNullOrEmpty(metallicPath) ? Resources.Load<Texture2D>(metallicPath) : null;
             var aoTex = !string.IsNullOrEmpty(occlusionPath) ? Resources.Load<Texture2D>(occlusionPath) : null;
 
-            // Se possui textura albedo real (de Assets/, HeroArch/, NPCs/, etc.), usa branco puro para não escurecer o mapa difuso!
+            // Se possui textura albedo real (de Assets/, HeroArch/, NPCs/, Interiors/, etc.), usa branco puro para não escurecer o mapa difuso!
             Color rawBase = ParseColor(it.baseColor, new Color(0.85f, 0.85f, 0.88f, 1f));
             bool isEmissiveSlot = it.emissionStrength > 0.02f;
             float bumpScale = normal != null && !string.IsNullOrEmpty(normalPath) ? 1.0f : 0.85f;
@@ -472,13 +509,15 @@ namespace PlanetDiscover.Presentation.AureaNexo
             {
                 mat.SetTexture("_MetallicGlossMap", metTex);
                 if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 1f);
-                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 1f);
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothnessOverride ?? 1f);
                 mat.EnableKeyword("_METALLICSPECGLOSSMAP");
             }
             else
             {
                 if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", Mathf.Clamp01(it.metallic));
-                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", Mathf.Clamp(it.smoothness, 0.08f, 0.92f));
+                float sm = smoothnessOverride ?? Mathf.Clamp(it.smoothness, 0.08f, 0.92f);
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", sm);
+                if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", sm);
             }
             if (aoTex != null && mat.HasProperty("_OcclusionMap"))
             {
@@ -499,7 +538,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     mat.SetTexture("_EmissionMap", emTex);
             }
 
-            _assetMatCache[cacheKey] = mat;
+            cache[cacheKey] = mat;
             return mat;
         }
 
@@ -513,8 +552,63 @@ namespace PlanetDiscover.Presentation.AureaNexo
             EnsureAssetsManifestLoaded();
             if (!_assetEntries.TryGetValue(assetFileName, out var entries) || entries.Count == 0)
                 return false;
-            BindAssetMaterials(inst, assetFileName);
+            BindMaterialsFromEntries(inst, entries, _assetMatCache, applyInteriorPrefixRules: false);
             return true;
+        }
+
+        /// <summary>
+        /// Aplica materiais PBR URP de uma Pocket Room a partir de um manifesto dedicado (ex.:
+        /// <c>Textures/AureaNexo/aurea_nexo_interiors_materials</c>), usando cache separado sem poluir
+        /// <c>staticBatchBuckets</c> nem o cache exterior. Aplica fallback mestre se algum material faltar.
+        /// </summary>
+        public bool ApplyInteriorMaterials(
+            GameObject inst,
+            string assetFileName,
+            string manifestResourcePath = "Textures/AureaNexo/aurea_nexo_interiors_materials")
+        {
+            if (inst == null || string.IsNullOrEmpty(assetFileName)) return false;
+            EnsureInteriorManifestLoaded(manifestResourcePath);
+            if (_interiorEntries.TryGetValue(assetFileName, out var entries) && entries.Count > 0)
+            {
+                BindMaterialsFromEntries(inst, entries, _interiorMatCache, applyInteriorPrefixRules: true);
+                return true;
+            }
+
+            // Fallback gracioso caso o manifesto ainda não contenha este interior
+            EnsureShader();
+            var fallbackStone = GetOrCreateMasterMaterial("imperial_stone");
+            var fallbackGold = GetOrCreateMasterMaterial("gold_trim");
+            var fallbackFloor = GetOrCreateMasterMaterial("obsidian_floor");
+            var stopAt = inst.transform;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                bool isBackdrop = HasTransformAncestorPrefix(r.transform, stopAt, "Backdrop_");
+                bool isWater = HasTransformAncestorPrefix(r.transform, stopAt, "Water_");
+                var shared = r.sharedMaterials;
+                if (shared == null || shared.Length == 0) continue;
+                bool changed = false;
+                for (int i = 0; i < shared.Length; i++)
+                {
+                    var cur = shared[i];
+                    bool broken = cur == null || cur.shader == null || cur.shader.name == "Hidden/InternalErrorShader";
+                    if (broken)
+                    {
+                        shared[i] = HasTransformAncestorPrefix(r.transform, stopAt, "Floor_")
+                            ? fallbackFloor
+                            : (i % 2 == 1 ? fallbackGold : fallbackStone);
+                        changed = true;
+                    }
+                    else if (isWater)
+                    {
+                        if (cur.HasProperty("_Smoothness") && cur.GetFloat("_Smoothness") < 0.90f)
+                            cur.SetFloat("_Smoothness", 0.92f);
+                    }
+                }
+                if (changed) r.sharedMaterials = shared;
+                r.shadowCastingMode = (isBackdrop || isWater) ? ShadowCastingMode.Off : ShadowCastingMode.On;
+                r.receiveShadows = !isBackdrop;
+            }
+            return false;
         }
 
         private void BindAssetMaterials(GameObject inst, string assetFileName)
@@ -523,7 +617,15 @@ namespace PlanetDiscover.Presentation.AureaNexo
             EnsureAssetsManifestLoaded();
             if (!_assetEntries.TryGetValue(assetFileName, out var entries) || entries.Count == 0)
                 return;
+            BindMaterialsFromEntries(inst, entries, _assetMatCache, applyInteriorPrefixRules: false);
+        }
 
+        private void BindMaterialsFromEntries(
+            GameObject inst,
+            List<MatManifestEntry> entries,
+            Dictionary<string, Material> cache,
+            bool applyInteriorPrefixRules)
+        {
             var byMatName = new Dictionary<string, MatManifestEntry>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < entries.Count; i++)
             {
@@ -533,10 +635,15 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 if (!string.IsNullOrEmpty(e.originalName)) byMatName[e.originalName] = e;
             }
 
+            Transform stopAt = inst.transform;
             foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
             {
                 var shared = r.sharedMaterials;
                 if (shared == null || shared.Length == 0) continue;
+                bool isBackdrop = applyInteriorPrefixRules && HasTransformAncestorPrefix(r.transform, stopAt, "Backdrop_");
+                bool isWater = applyInteriorPrefixRules && HasTransformAncestorPrefix(r.transform, stopAt, "Water_");
+                float? smoothOverride = isWater ? (float?)0.92f : null;
+
                 bool changed = false;
                 for (int i = 0; i < shared.Length; i++)
                 {
@@ -570,16 +677,29 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     if (match == null)
                         match = entries[0];
 
-                    shared[i] = GetOrBuildAssetMaterial(match);
+                    shared[i] = GetOrBuildMaterial(match, cache, smoothOverride);
                     changed = true;
                 }
                 if (changed)
                 {
                     r.sharedMaterials = shared;
-                    r.shadowCastingMode = ShadowCastingMode.On;
-                    r.receiveShadows = true;
+                    r.shadowCastingMode = (isBackdrop || isWater) ? ShadowCastingMode.Off : ShadowCastingMode.On;
+                    r.receiveShadows = !isBackdrop;
                 }
             }
+        }
+
+        private static bool HasTransformAncestorPrefix(Transform node, Transform stopAt, string prefix)
+        {
+            Transform cur = node;
+            while (cur != null)
+            {
+                if (cur.name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (cur == stopAt) break;
+                cur = cur.parent;
+            }
+            return false;
         }
 
         public AureaNexoAssetLoadReport PopulateSlots(
@@ -917,7 +1037,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             cap.center = center;
         }
 
-        private void AttachEntrancePortalVfx(GameObject slotRoot)
+        internal void AttachEntrancePortalVfx(GameObject slotRoot)
         {
             var cyan = GetOrCreateMasterMaterial("cyan_crystal");
             var gold = GetOrCreateMasterMaterial("gold_trim");
