@@ -91,11 +91,19 @@ namespace PlanetDiscover.Presentation
                     // emissivo forte (veios de magma) não precisa de piso
                     bool hot = m.IsKeywordEnabled("_EMISSION") && m.HasProperty("_EmissionColor") && m.GetColor("_EmissionColor").maxColorComponent > 0.5f;
                     float k = hot ? 1f : AlbedoLiftFor(lum);
+                    if (m.HasProperty("_Metallic") && m.GetFloat("_Metallic") > 0.5f && !m.IsKeywordEnabled("_METALLICSPECGLOSSMAP"))
+                        k = Mathf.Min(k, 1.8f);
                     if (k <= 1.01f) lifted = m;
                     else
                     {
                         lifted = new Material(m) { name = m.name + "_PisoLeitura" };
                         lifted.SetColor("_BaseColor", new Color(bc.r * k, bc.g * k, bc.b * k, bc.a));
+                        lifted.DisableKeyword("LOD_FADE_CROSSFADE");
+                        lifted.DisableKeyword("_ALPHATEST_ON");
+                        lifted.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                        if (lifted.HasProperty("_AlphaClip")) lifted.SetFloat("_AlphaClip", 0f);
+                        if (lifted.HasProperty("_AlphaToMask")) lifted.SetFloat("_AlphaToMask", 0f);
+                        if (lifted.HasProperty("_Surface")) lifted.SetFloat("_Surface", 0f);
                     }
                     Lifted[m] = lifted;
                 }
@@ -141,16 +149,7 @@ namespace PlanetDiscover.Presentation
             foreach (var m in mats) if (m == rim) return;
             Mesh mesh = r is SkinnedMeshRenderer sk ? sk.sharedMesh : r.GetComponent<MeshFilter>()?.sharedMesh;
             if (mesh == null) return;
-            if (mesh.subMeshCount <= 1)
-            {
-                // 1 submalha: material extra = segunda passada na mesma malha (sem custo de skinning extra)
-                var list = new Material[mats.Length + 1];
-                mats.CopyTo(list, 0);
-                list[mats.Length] = rim;
-                r.sharedMaterials = list;
-                return;
-            }
-            // várias submalhas: cópia filha com o contorno em todas (segue ligado/desligado do original)
+            // Sempre usa cópia filha separada (Opaque e Transparent em renderers distintos; segue Source.enabled via MonsterRimFollow)
             if (r.transform.Find(RimCopyName) != null) return;
             var go = new GameObject(RimCopyName);
             go.layer = r.gameObject.layer;
@@ -171,13 +170,14 @@ namespace PlanetDiscover.Presentation
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 copy = go.AddComponent<MeshRenderer>();
             }
-            var rims = new Material[mesh.subMeshCount];
+            var rims = new Material[Mathf.Max(1, mesh.subMeshCount)];
             for (int i = 0; i < rims.Length; i++) rims[i] = rim;
             copy.sharedMaterials = rims;
             copy.shadowCastingMode = ShadowCastingMode.Off;
             copy.receiveShadows = false;
             copy.lightProbeUsage = LightProbeUsage.Off;
             copy.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            copy.enabled = r.enabled && !r.forceRenderingOff;
             go.AddComponent<MonsterRimFollow>().Source = r;
         }
 

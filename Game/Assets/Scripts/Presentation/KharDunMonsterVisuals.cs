@@ -19,11 +19,20 @@ namespace PlanetDiscover.Presentation
             string assetKey = slash >= 0 ? resourcePath.Substring(slash + 1) : resourcePath;
             if (string.IsNullOrEmpty(assetKey)) return;
 
-            // 1) Se já existe material PBR AAA dedicado em Resources/Materials/KharDun/Prop_{assetKey}.mat com textura, usa direto!
-            Material mat = Resources.Load<Material>($"Materials/KharDun/Prop_{assetKey}");
-            bool prebuiltHasTex = mat != null &&
-                ((mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != null) ||
-                 (mat.HasProperty("_MainTex") && mat.GetTexture("_MainTex") != null));
+            // 1) Se já existe material PBR AAA dedicado em Resources/Materials/KharDun/ com textura, usa direto!
+            // Preferir Prop_{assetKey} se tiver _MetallicGlossMap; senão preferir Mat_{assetKey} se tiver PBR completo.
+            Material propMat = Resources.Load<Material>($"Materials/KharDun/Prop_{assetKey}");
+            Material dedicatedMat = Resources.Load<Material>($"Materials/KharDun/Mat_{assetKey}");
+            Material mat = null;
+            if (HasBaseTexture(propMat) && HasMetallicGlossMap(propMat))
+                mat = propMat;
+            else if (HasBaseTexture(dedicatedMat) && HasMetallicGlossMap(dedicatedMat))
+                mat = dedicatedMat;
+            else if (HasBaseTexture(propMat))
+                mat = propMat;
+            else if (HasBaseTexture(dedicatedMat))
+                mat = dedicatedMat;
+            bool prebuiltHasTex = mat != null;
 
             if (!prebuiltHasTex)
             {
@@ -40,6 +49,7 @@ namespace PlanetDiscover.Presentation
                 bool isStoneGeneral = assetKey.IndexOf("colosso_pedra", StringComparison.OrdinalIgnoreCase) >= 0;
                 mat = new Material(urpLit) { name = $"Mat_ArenaEnemy_{assetKey}" };
                 mat.enableInstancing = true;
+                ForceOpaqueNoDither(mat);
                 if (alb != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", alb);
                 if (alb != null && mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", alb);
                 if (nrm != null && mat.HasProperty("_BumpMap"))
@@ -84,6 +94,10 @@ namespace PlanetDiscover.Presentation
                     mat.SetColor("_EmissionColor", new Color(1.0f, 0.28f, 0.22f) * 0.65f);
                 }
             }
+            else if (IsOpaqueMonsterSlot(null, mat))
+            {
+                SanitizeOpaqueMonsterSlot(mat);
+            }
 
             var renderers = go.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
@@ -118,13 +132,14 @@ namespace PlanetDiscover.Presentation
                             }
                             continue;
                         }
-                        bool hasTex = slotMat != null &&
-                            ((slotMat.HasProperty("_BaseMap") && slotMat.GetTexture("_BaseMap") != null) ||
-                             (slotMat.HasProperty("_MainTex") && slotMat.GetTexture("_MainTex") != null));
-                        if (!hasTex)
+                        if (!HasBaseTexture(slotMat))
                         {
                             sharedArr[m] = mat;
                             changed = true;
+                        }
+                        else if (IsOpaqueMonsterSlot(r, slotMat))
+                        {
+                            SanitizeOpaqueMonsterSlot(slotMat);
                         }
                     }
                     if (changed)
@@ -133,6 +148,63 @@ namespace PlanetDiscover.Presentation
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 r.receiveShadows = true;
             }
+        }
+
+        private static bool HasBaseTexture(Material m) => m != null &&
+            ((m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null) ||
+             (m.HasProperty("_MainTex") && m.GetTexture("_MainTex") != null));
+
+        private static bool HasMetallicGlossMap(Material m) => m != null &&
+            m.HasProperty("_MetallicGlossMap") && m.GetTexture("_MetallicGlossMap") != null;
+
+        private static void ForceOpaqueNoDither(Material m)
+        {
+            if (m == null) return;
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 0f);
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f);
+            if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.Zero);
+            if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 1f);
+            if (m.HasProperty("_Cull")) m.SetFloat("_Cull", (float)UnityEngine.Rendering.CullMode.Back);
+            if (m.HasProperty("_AlphaClip")) m.SetFloat("_AlphaClip", 0f);
+            if (m.HasProperty("_AlphaToMask")) m.SetFloat("_AlphaToMask", 0f);
+            m.renderQueue = -1;
+            m.SetOverrideTag("RenderType", "Opaque");
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            m.DisableKeyword("LOD_FADE_CROSSFADE");
+        }
+
+        private static bool IsOpaqueMonsterSlot(Renderer r, Material slotMat)
+        {
+            if (slotMat == null) return false;
+            if (r is ParticleSystemRenderer || r is LineRenderer || r is TrailRenderer) return false;
+            string n = slotMat.name ?? string.Empty;
+            if (n.IndexOf("magma vent", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("rimshell", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("herorim", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("vfx", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("glass", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("flame", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("smoke", StringComparison.OrdinalIgnoreCase) >= 0
+                || n.IndexOf("spark", StringComparison.OrdinalIgnoreCase) >= 0)
+                return false;
+            if (slotMat.shader != null && slotMat.shader.name.IndexOf("Particle", StringComparison.OrdinalIgnoreCase) >= 0)
+                return false;
+            if (slotMat.HasProperty("_Surface") && slotMat.GetFloat("_Surface") > 0.5f) return false;
+            if (slotMat.renderQueue >= 2900) return false;
+            return true;
+        }
+
+        private static void SanitizeOpaqueMonsterSlot(Material m)
+        {
+            if (m == null) return;
+            if (m.IsKeywordEnabled("LOD_FADE_CROSSFADE")) m.DisableKeyword("LOD_FADE_CROSSFADE");
+            if (m.HasProperty("_AlphaClip") && m.GetFloat("_AlphaClip") != 0f) m.SetFloat("_AlphaClip", 0f);
+            if (m.HasProperty("_AlphaToMask") && m.GetFloat("_AlphaToMask") != 0f) m.SetFloat("_AlphaToMask", 0f);
+            if (m.HasProperty("_Surface") && m.GetFloat("_Surface") != 0f) m.SetFloat("_Surface", 0f);
+            if (m.IsKeywordEnabled("_ALPHATEST_ON")) m.DisableKeyword("_ALPHATEST_ON");
         }
     }
 }

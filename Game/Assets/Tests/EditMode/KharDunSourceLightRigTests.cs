@@ -247,10 +247,23 @@ namespace PlanetDiscover.Tests.EditMode
             var mats = r.sharedMaterials;
             Assert.AreNotSame(mat, mats[0], "corpo usa cópia clareada");
             Assert.Greater(mats[0].GetColor("_BaseColor").r, 0.03f * 1.5f);
-            int rims = 0;
-            foreach (var m in mats) if (m == KharDunMonsterReadability.RimMaterial) rims++;
-            Assert.AreEqual(1, rims, "um contorno só, mesmo aplicando duas vezes");
+            foreach (var m in mats)
+                Assert.AreNotSame(KharDunMonsterReadability.RimMaterial, m, "contorno não entra mais no renderer opaco");
+            int rimCopies = 0;
+            for (int i = 0; i < r.transform.childCount; i++)
+                if (r.transform.GetChild(i).name == KharDunMonsterReadability.RimCopyName) rimCopies++;
+            Assert.AreEqual(1, rimCopies, "um contorno só em filho separado, mesmo aplicando duas vezes");
+            var rimChild = r.transform.Find(KharDunMonsterReadability.RimCopyName);
+            Assert.IsNotNull(rimChild, "filho de contorno separado criado");
+            var rimRenderer = rimChild.GetComponent<Renderer>();
+            Assert.IsNotNull(rimRenderer, "filho de contorno possui Renderer");
+            Assert.AreEqual(1, rimRenderer.sharedMaterials.Length, "cápsula tem 1 submalha no contorno");
+            Assert.AreSame(KharDunMonsterReadability.RimMaterial, rimRenderer.sharedMaterials[0], "contorno usa RimMaterial");
+            var rimFollow = rimChild.GetComponent<MonsterRimFollow>();
+            Assert.IsNotNull(rimFollow, "filho de contorno possui MonsterRimFollow");
+            Assert.AreSame(r, rimFollow.Source, "MonsterRimFollow acompanha o renderer fonte");
             Assert.AreSame(wm, weapon.GetComponent<MeshRenderer>().sharedMaterial, "arma fica com o material dela");
+            Assert.IsNull(weapon.transform.Find(KharDunMonsterReadability.RimCopyName), "arma não ganha contorno");
         }
     }
 }

@@ -171,6 +171,22 @@ namespace PlanetDiscover.Editor
             Debug.Log($"[MonsterIdle] {id}: {kept} curvas de osso, {dropped} removidas (nós que não são ossos){(sample != null ? "; caminho remapeado ex.: " + sample : "")}");
         }
 
+        private static readonly string[] LinearDataTokens = { "orm", "ao", "mask", "maskmap", "aomap" };
+
+        private static bool IsLinearDataTexture(string lowerFileNameWithoutExt)
+        {
+            if (string.IsNullOrEmpty(lowerFileNameWithoutExt)) return false;
+            if (lowerFileNameWithoutExt.Contains("metallic")
+                || lowerFileNameWithoutExt.Contains("smoothness")
+                || lowerFileNameWithoutExt.Contains("roughness")
+                || lowerFileNameWithoutExt.Contains("occlusion"))
+                return true;
+            var tokens = lowerFileNameWithoutExt.Split(new[] { '_', '-', '.', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < tokens.Length; i++)
+                if (Array.IndexOf(LinearDataTokens, tokens[i]) >= 0) return true;
+            return false;
+        }
+
         private void OnPreprocessTexture()
         {
             if (VaelMoraGuardianImportPostprocessor.PreprocessTexture(assetPath, assetImporter)) return; // boss Vael (Fase 3)
@@ -180,9 +196,15 @@ namespace PlanetDiscover.Editor
 
             var importer = (TextureImporter)assetImporter;
             string lower = norm.ToLowerInvariant();
+            string fileName = System.IO.Path.GetFileNameWithoutExtension(lower);
             if (lower.Contains("normal") || lower.Contains("nrm"))
             {
                 importer.textureType = TextureImporterType.NormalMap;
+            }
+            else if (IsLinearDataTexture(fileName))
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.sRGBTexture = false;
             }
             else
             {

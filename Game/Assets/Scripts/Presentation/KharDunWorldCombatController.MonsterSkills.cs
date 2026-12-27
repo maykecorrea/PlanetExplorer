@@ -52,24 +52,43 @@ namespace PlanetDiscover.Presentation
                 if (prefab == null) continue;
 
                 Vector2 s2 = new Vector2(socket.position.x, socket.position.z);
+                // Sockets de encontro da Cena A ficam a >= 4,53 m entre si; 3,6 m remove todos os
+                // placeholders assados colados no mesmo socket sem afetar nenhum socket vizinho.
+                const float ReplaceRadius = 3.6f;
+                string socketSuffix = "_" + socket.name;
                 bool alreadySpawned = false;
-                Transform oldVisual = null;
-                float oldDist = 3.2f;
                 for (int i = 0; i < existing.Length; i++)
                 {
                     var t = existing[i];
-                    if (t == null) continue;
+                    if (t == null || _scene.IsHeroOrPartner(t)) continue;
                     float d = Vector2.Distance(new Vector2(t.position.x, t.position.z), s2);
-                    if (d < 3.2f && t.name.IndexOf(profile.AssetId, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    if (d >= ReplaceRadius) continue;
+
+                    if (t.name.IndexOf(profile.AssetId, System.StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         alreadySpawned = true;
-                        break;
+                        continue;
                     }
-                    if (d < oldDist) { oldDist = d; oldVisual = t; }
+
+                    // Nunca desativa mini-boss estratégico, inimigo já registrado/customizado
+                    // ou visual instanciado para outro socket vizinho.
+                    if (t.name.IndexOf("StrategicMiniBoss_", System.StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                    if (t.GetComponent<KharDunCustomMonsterAnimator>() != null) continue;
+                    if (t.name.IndexOf("_Socket_", System.StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        !t.name.EndsWith(socketSuffix, System.StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    bool isRegistered = false;
+                    for (int j = 0; j < _enemies.Count; j++)
+                    {
+                        if (_enemies[j] != null && _enemies[j].T == t) { isRegistered = true; break; }
+                    }
+                    if (isRegistered) continue;
+
+                    if (t.gameObject.activeSelf)
+                        t.gameObject.SetActive(false);
                 }
                 if (alreadySpawned) continue;
-
-                if (oldVisual != null) oldVisual.gameObject.SetActive(false);
 
                 var inst = Instantiate(prefab, socket.position, socket.rotation);
                 inst.name = profile.AssetId + "_" + socket.name;

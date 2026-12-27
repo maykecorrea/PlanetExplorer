@@ -72,6 +72,7 @@ namespace PlanetDiscover.Presentation
             public Mesh Mesh;
             public int SubMeshIndex;
             public Material Material;
+            public bool CastShadows;
             public readonly List<PropInstancedChunk> Chunks = new List<PropInstancedChunk>();
         }
 
@@ -385,7 +386,8 @@ namespace PlanetDiscover.Presentation
                 {
                     Mesh = part.Mesh,
                     SubMeshIndex = part.SubMeshIndex,
-                    Material = part.Material
+                    Material = part.Material,
+                    CastShadows = string.Equals(kv.Key.key, "prop_basalt_columns", StringComparison.Ordinal)
                 };
 
                 foreach (var chKv in kv.Value)
@@ -624,6 +626,7 @@ namespace PlanetDiscover.Presentation
             bool isOrangeCrystal = assetKey.IndexOf("orange_crystal", StringComparison.OrdinalIgnoreCase) >= 0;
             bool isCyanCrystal = assetKey.IndexOf("crystal_cluster", StringComparison.OrdinalIgnoreCase) >= 0;
             bool isTree = assetKey.IndexOf("tree", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isBasaltColumns = assetKey.IndexOf("basalt_columns", StringComparison.OrdinalIgnoreCase) >= 0;
 
             Texture2D emissionMap = null;
             if (isOrangeCrystal)
@@ -645,15 +648,20 @@ namespace PlanetDiscover.Presentation
                 enableInstancing = true
             };
 
+            // O albedo original de prop_basalt_columns é carvão (RGB médio ~33,34,37) em atlas UV próprio
+            // (incompatível com kd_basalt_column_wall_albedo); elevamos _BaseColor para arenito-basalto quente
+            // (~74,65,57 sRGB efetivo, max < 1 linear) para evitar colunas chapadas quase pretas na sombra.
             Color baseTint = isOrangeCrystal
                 ? new Color(1.00f, 0.66f, 0.24f, 1f)
                 : isCyanCrystal
                     ? new Color(0.84f, 0.96f, 1.00f, 1f)
                     : isTree
                         ? new Color(0.76f, 0.66f, 0.56f, 1f)
-                        : albedo != null
-                            ? new Color(0.88f, 0.80f, 0.72f, 1f)
-                            : new Color(0.42f, 0.35f, 0.30f, 1f);
+                        : isBasaltColumns && albedo != null
+                            ? new Color(1.90f, 1.68f, 1.44f, 1f)
+                            : albedo != null
+                                ? new Color(0.88f, 0.80f, 0.72f, 1f)
+                                : new Color(0.42f, 0.35f, 0.30f, 1f);
 
             if (albedo != null)
             {
@@ -704,7 +712,9 @@ namespace PlanetDiscover.Presentation
                 {
                     camera = cam,
                     layer = gameObject.layer,
-                    shadowCastingMode = ShadowCastingMode.Off,
+                    shadowCastingMode = (batch.CastShadows && !PerformanceProfile.IsLowSpec)
+                        ? ShadowCastingMode.On
+                        : ShadowCastingMode.Off,
                     receiveShadows = true
                 };
 
