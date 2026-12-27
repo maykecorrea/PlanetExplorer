@@ -877,10 +877,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 float maxConsoleH = consoleIsPortal ? maxArchHeight : Mathf.Clamp(roomHeight - 0.7f, 2.4f, 4.0f);
                 string cPt = !string.IsNullOrWhiteSpace(spec.ConsolePromptPt)
                     ? spec.ConsolePromptPt
-                    : AureaNexoLocalizationCatalog.GetShortStationTag(spec.PrimaryStationKind, GameLanguage.PortugueseBR);
+                    : AureaNexoLocalizationCatalog.GetShortStationTag(spec.PrimaryStationKind, GameLanguage.BR);
                 string cEn = !string.IsNullOrWhiteSpace(spec.ConsolePromptEn)
                     ? spec.ConsolePromptEn
-                    : AureaNexoLocalizationCatalog.GetShortStationTag(spec.PrimaryStationKind, GameLanguage.English);
+                    : AureaNexoLocalizationCatalog.GetShortStationTag(spec.PrimaryStationKind, GameLanguage.EN);
                 AddInteriorStationProp(
                     room,
                     host.transform,
@@ -949,8 +949,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     {
                         ActionKind = InteriorStationActionKind.ServiceConsole,
                         ServiceKind = AureaNexoStationKind.ShipyardEquipment,
-                        PromptPt = AureaNexoLocalizationCatalog.GetShortStationTag(AureaNexoStationKind.ShipyardEquipment, GameLanguage.PortugueseBR),
-                        PromptEn = AureaNexoLocalizationCatalog.GetShortStationTag(AureaNexoStationKind.ShipyardEquipment, GameLanguage.English)
+                        PromptPt = AureaNexoLocalizationCatalog.GetShortStationTag(AureaNexoStationKind.ShipyardEquipment, GameLanguage.BR),
+                        PromptEn = AureaNexoLocalizationCatalog.GetShortStationTag(AureaNexoStationKind.ShipyardEquipment, GameLanguage.EN)
                     },
                     fallbackMatKey: "dock_metal");
 
@@ -973,8 +973,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     {
                         ActionKind = InteriorStationActionKind.ServiceConsole,
                         ServiceKind = AureaNexoStationKind.ReturnMotherShip,
-                        PromptPt = AureaNexoLocalizationCatalog.GetShortStationTag(AureaNexoStationKind.ReturnMotherShip, GameLanguage.PortugueseBR),
-                        PromptEn = AureaNexoLocalizationCatalog.GetShortStationTag(AureaNexoStationKind.ReturnMotherShip, GameLanguage.English)
+                        PromptPt = AureaNexoLocalizationCatalog.GetShortStationTag(AureaNexoStationKind.ReturnMotherShip, GameLanguage.BR),
+                        PromptEn = AureaNexoLocalizationCatalog.GetShortStationTag(AureaNexoStationKind.ReturnMotherShip, GameLanguage.EN)
                     },
                     fallbackMatKey: "cyan_crystal");
             }

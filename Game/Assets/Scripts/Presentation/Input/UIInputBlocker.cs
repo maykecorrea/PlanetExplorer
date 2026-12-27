@@ -308,7 +308,7 @@ namespace PlanetDiscover.Presentation.Input
             {
                 var activeScene = SceneManager.GetActiveScene();
                 if (activeScene.IsValid())
-                    sceneMap[owner] = activeScene.handle;
+                    sceneMap[owner] = Unity67IdCompat.LegacyHandle(activeScene.handle);
             }
         }
 
@@ -540,7 +540,7 @@ namespace PlanetDiscover.Presentation.Input
         private static void ClearOwnersForScene(Scene unloadedScene)
         {
             if (!unloadedScene.IsValid()) return;
-            int handle = unloadedScene.handle;
+            int handle = Unity67IdCompat.LegacyHandle(unloadedScene.handle);
             ClearSceneMap(OwnerSceneHandles, handle, isSoft: false);
             ClearSceneMap(SoftOwnerSceneHandles, handle, isSoft: true);
         }
