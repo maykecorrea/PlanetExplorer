@@ -10,7 +10,7 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation.Combat
 {
     /// <summary>
-    /// Diretor compartilhado de campo para os 16 Monstros Planetarios AAA articulados
+    /// Diretor compartilhado de campo para os 35 Monstros Planetarios AAA articulados
     /// (Mapas 3 e 4: Ferrum-IX e No-Zero).
     /// - Gera spawns estratificados via <see cref="PlanetaryMonsterMovementRules.GenerateInitialMapSpawns"/>.
     /// - Gerencia modelos FBX, escala, CapsuleCollider, animacao 8 clipes (<see cref="PlanetaryMonsterAnimationDriver"/>),
@@ -120,8 +120,8 @@ namespace PlanetDiscover.Presentation.Combat
         private Action<int, string, StatusEffectType, float, PlanetaryMonsterSkillDef> _onDamageHero;
         private Action<IWorldCombatTarget, PlanetaryMonsterSpeciesDef, int> _onDefeated;
 
-        private readonly List<PlanetaryMonsterInstance> _instances = new List<PlanetaryMonsterInstance>(24);
-        private readonly List<PlanetaryMotionAgent> _motionAgents = new List<PlanetaryMotionAgent>(24);
+        private readonly List<PlanetaryMonsterInstance> _instances = new List<PlanetaryMonsterInstance>(36);
+        private readonly List<PlanetaryMotionAgent> _motionAgents = new List<PlanetaryMotionAgent>(36);
         private readonly List<ActiveDebuffEntry> _activeDebuffs = new List<ActiveDebuffEntry>(6);
         private readonly List<PlanetaryMonsterSkillUxOverlay.PlanetaryDebuffPillData> _debuffSnapshot = new List<PlanetaryMonsterSkillUxOverlay.PlanetaryDebuffPillData>(6);
 
