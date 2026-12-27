@@ -488,11 +488,11 @@ namespace PlanetDiscover.Presentation
         private static readonly string[] Shield1HFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield attack (3)", "Sword_and_Shield_Pack_sword and shield attack (4)", "Sword_and_Shield_Pack_sword and shield slash (2)", "Sword_and_Shield_Pack_sword and shield kick" };
 
         // Escudo de torre (2 mãos): pancada de escudo, esmagamento, corte e investida — peso de muralha, distinto do escudo 1M.
-        private static readonly string[] TwoHandShieldComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield kick", "Pro_Melee_Axe_Pack_standing melee attack downward", "Sword_and_Shield_Pack_sword and shield attack (4)", "Pro_Melee_Axe_Pack_standing melee attack kick ver. 2" };
-        private static readonly string[] TwoHandShieldFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack kick ver. 1", "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Sword_and_Shield_Pack_sword and shield attack (3)", "Sword_and_Shield_Pack_sword and shield power up" };
+        private static readonly string[] TwoHandShieldComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield kick", "Pro_Melee_Axe_Pack_standing melee attack downward", "Sword_and_Shield_Pack_sword and shield attack (4)", "WeaponAnim_TowerShield_BashCharge4_M" };
+        private static readonly string[] TwoHandShieldFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack kick ver. 1", "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Sword_and_Shield_Pack_sword and shield attack (3)", "WeaponAnim_TowerShield_BashCharge4_F" };
 
-        private static readonly string[] StaffComboClips = new string[] { "ClassAnim_Combo_StaffArcane_1", "ClassAnim_Combo_StaffArcane_2", "ClassAnim_Combo_StaffArcane_3", "CastAnim_PlasmaNova_Release_M" };
-        private static readonly string[] StaffFemaleComboClips = new string[] { "magic cast 1", "ClassAnim_Combo_StaffArcane_2", "MAGIADEDEBUFF", "CastAnim_PlasmaNova_Release_F" };
+        private static readonly string[] StaffComboClips = new string[] { "ClassAnim_Combo_StaffArcane_1", "ClassAnim_Combo_StaffArcane_2", "ClassAnim_Combo_StaffArcane_3", "WeaponAnim_Staff_Apex4_M" };
+        private static readonly string[] StaffFemaleComboClips = new string[] { "magic cast 1", "ClassAnim_Combo_StaffArcane_2", "MAGIADEDEBUFF", "WeaponAnim_Staff_Apex4_F" };
 
         private static readonly string[] SpellbookComboClips = new string[] { "magic cast 1", "MAGIADEDEBUFF", "Sword_and_Shield_Pack_sword and shield casting", "CastAnim_ChronoAstrolabe_Release_M" };
         private static readonly string[] SpellbookFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield casting (2)", "MAGONEGRO", "magiasummoner", "CastAnim_ChronoAstrolabe_Release_F" };
@@ -500,32 +500,32 @@ namespace PlanetDiscover.Presentation
         private static readonly string[] AntimatterOrbComboClips = new string[] { "ClassAnim_Combo_PsionicWave_3", "MAGONEGRO", "magiasummoner", "CastAnim_PsionicDominion_Release_M" };
         private static readonly string[] AntimatterOrbFemaleComboClips = new string[] { "MAGIADEDEBUFF", "ClassAnim_Combo_PsionicWave_3", "magic cast 1", "CastAnim_PsionicDominion_Release_F" };
 
-        private static readonly string[] DaggerComboClips = new string[] { "WeaponAnim_Dagger_Slash1_M", "WeaponAnim_Dagger_Backhand2_M", "WeaponAnim_Dagger_LungeStab3_M", "ClassAnim_Combo_DaggerFlurry_3" };
-        private static readonly string[] DaggerFemaleComboClips = new string[] { "WeaponAnim_Dagger_Slash1_F", "WeaponAnim_Dagger_Backhand2_F", "WeaponAnim_Dagger_LungeStab3_F", "Sword_and_Shield_Pack_sword and shield slash (3)" };
+        private static readonly string[] DaggerComboClips = new string[] { "WeaponAnim_Dagger_Slash1_M", "WeaponAnim_Dagger_Backhand2_M", "WeaponAnim_Dagger_LungeStab3_M", "WeaponAnim_Dagger_CrossFinisher4_M" };
+        private static readonly string[] DaggerFemaleComboClips = new string[] { "WeaponAnim_Dagger_Slash1_F", "WeaponAnim_Dagger_Backhand2_F", "WeaponAnim_Dagger_LungeStab3_F", "WeaponAnim_Dagger_CrossFinisher4_F" };
 
-        private static readonly string[] HiddenBladeComboClips = new string[] { "WeaponAnim_Dagger_Slash1_M", "WeaponAnim_Dagger_Backhand2_M", "ClassAnim_Combo_DaggerFlurry_3", "WeaponAnim_Dagger_LungeStab3_M" };
-        private static readonly string[] HiddenBladeFemaleComboClips = new string[] { "WeaponAnim_Dagger_Slash1_F", "WeaponAnim_Dagger_Backhand2_F", "Capoeira_Pack_chapa 2", "WeaponAnim_Dagger_LungeStab3_F" };
+        private static readonly string[] HiddenBladeComboClips = new string[] { "WeaponAnim_HiddenBlade_Flick1_M", "WeaponAnim_HiddenBlade_Sidestep2_M", "ClassAnim_Combo_DaggerFlurry_3", "WeaponAnim_HiddenBlade_Assassinate4_M" };
+        private static readonly string[] HiddenBladeFemaleComboClips = new string[] { "WeaponAnim_HiddenBlade_Flick1_F", "WeaponAnim_HiddenBlade_Sidestep2_F", "ClassAnim_Combo_DaggerFlurry_3", "WeaponAnim_HiddenBlade_Assassinate4_F" };
 
-        private static readonly string[] ScytheComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack 360 low", "Pro_Melee_Axe_Pack_standing melee attack backhand", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 2", "Pro_Melee_Axe_Pack_standing melee attack 360 high" };
-        private static readonly string[] ScytheFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack 360 high", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 2", "Pro_Melee_Axe_Pack_standing melee attack downward", "Pro_Melee_Axe_Pack_standing melee attack horizontal" };
+        private static readonly string[] ScytheComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack 360 low", "Pro_Melee_Axe_Pack_standing melee attack backhand", "WeaponAnim_Scythe_ReapPull3_M", "WeaponAnim_Scythe_Guillotine4_M" };
+        private static readonly string[] ScytheFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack 360 high", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 2", "WeaponAnim_Scythe_ReapPull3_F", "WeaponAnim_Scythe_Guillotine4_F" };
 
-        private static readonly string[] WhipComboClips = new string[] { "Capoeira_Pack_armada", "Capoeira_Pack_meia lua de compasso", "Capoeira_Pack_chapa 2", "Capoeira_Pack_bencao" };
-        private static readonly string[] WhipFemaleComboClips = new string[] { "Capoeira_Pack_meia lua de frente", "Capoeira_Pack_armada", "Capoeira_Pack_martelo do chau sem mao", "Capoeira_Pack_chapaeu de couro" };
+        private static readonly string[] WhipComboClips = new string[] { "WeaponAnim_Whip_Snap1_M", "WeaponAnim_Whip_Sweep2_M", "WeaponAnim_Whip_Coil3_M", "WeaponAnim_Whip_CrossLash4_M" };
+        private static readonly string[] WhipFemaleComboClips = new string[] { "WeaponAnim_Whip_Snap1_F", "WeaponAnim_Whip_Sweep2_F", "WeaponAnim_Whip_Coil3_F", "WeaponAnim_Whip_CrossLash4_F" };
 
-        private static readonly string[] TridentComboClips = new string[] { "ClassAnim_Combo_OrbitalLance_3", "Pro_Melee_Axe_Pack_standing melee attack backhand", "Pro_Melee_Axe_Pack_standing melee attack 360 low", "Pro_Melee_Axe_Pack_standing melee run jump attack" };
-        private static readonly string[] TridentFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack horizontal", "ClassAnim_Combo_OrbitalLance_3", "Pro_Melee_Axe_Pack_standing melee run jump attack", "Pro_Melee_Axe_Pack_standing melee attack 360 high" };
+        private static readonly string[] TridentComboClips = new string[] { "ClassAnim_Combo_OrbitalLance_3", "Pro_Melee_Axe_Pack_standing melee attack backhand", "Pro_Melee_Axe_Pack_standing melee attack 360 low", "WeaponAnim_Trident_Skewer4_M" };
+        private static readonly string[] TridentFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack horizontal", "ClassAnim_Combo_OrbitalLance_3", "Pro_Melee_Axe_Pack_standing melee run jump attack", "WeaponAnim_Trident_Skewer4_F" };
 
-        private static readonly string[] WarFansComboClips = new string[] { "Capoeira_Pack_meia lua de compasso", "Capoeira_Pack_chapa giratoria 2", "Capoeira_Pack_armada", "Capoeira_Pack_martelo 3" };
-        private static readonly string[] WarFansFemaleComboClips = new string[] { "Capoeira_Pack_queshada 1", "Capoeira_Pack_meia lua de frente", "Capoeira_Pack_chapa giratoria 2", "Capoeira_Pack_bencao" };
+        private static readonly string[] WarFansComboClips = new string[] { "WeaponAnim_WarFans_Flutter1_M", "WeaponAnim_WarFans_TwinFan2_M", "WeaponAnim_WarFans_Cyclone3_M", "WeaponAnim_WarFans_PetalCut4_M" };
+        private static readonly string[] WarFansFemaleComboClips = new string[] { "WeaponAnim_WarFans_Flutter1_F", "WeaponAnim_WarFans_TwinFan2_F", "WeaponAnim_WarFans_Cyclone3_F", "WeaponAnim_WarFans_PetalCut4_F" };
 
-        private static readonly string[] ChakramComboClips = new string[] { "Capoeira_Pack_armada", "Capoeira_Pack_meia lua de compasso back", "Capoeira_Pack_chapa-giratoria", "Capoeira_Pack_martelo do chau" };
-        private static readonly string[] ChakramFemaleComboClips = new string[] { "Capoeira_Pack_queshada 2", "Capoeira_Pack_meia lua de compasso", "Capoeira_Pack_chapa 2", "Capoeira_Pack_chapaeu de couro" };
+        private static readonly string[] ChakramComboClips = new string[] { "WeaponAnim_Chakram_Toss1_M", "WeaponAnim_Chakram_ArcSpin2_M", "WeaponAnim_Chakram_TwinRing3_M", "WeaponAnim_Chakram_OrbitCut4_M" };
+        private static readonly string[] ChakramFemaleComboClips = new string[] { "WeaponAnim_Chakram_Toss1_F", "WeaponAnim_Chakram_ArcSpin2_F", "WeaponAnim_Chakram_TwinRing3_F", "WeaponAnim_Chakram_OrbitCut4_F" };
 
-        private static readonly string[] RapierComboClips = new string[] { "ClassAnim_Combo_KatanaIaido_3", "Sword_and_Shield_Pack_sword and shield slash (2)", "Sword_and_Shield_Pack_sword and shield slash (3)", "Sword_and_Shield_Pack_sword and shield attack (3)" };
-        private static readonly string[] RapierFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield slash (3)", "ClassAnim_Combo_KatanaIaido_3", "Sword_and_Shield_Pack_sword and shield slash (4)", "Sword_and_Shield_Pack_sword and shield attack (4)" };
+        private static readonly string[] RapierComboClips = new string[] { "ClassAnim_Combo_KatanaIaido_3", "Sword_and_Shield_Pack_sword and shield slash (2)", "WeaponAnim_Rapier_FlurryStab3_M", "WeaponAnim_Rapier_LungeRiposte4_M" };
+        private static readonly string[] RapierFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield slash (3)", "ClassAnim_Combo_KatanaIaido_3", "WeaponAnim_Rapier_FlurryStab3_F", "WeaponAnim_Rapier_LungeRiposte4_F" };
 
-        private static readonly string[] AnchorBladeComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3", "Pro_Melee_Axe_Pack_standing melee attack downward", "Pro_Melee_Axe_Pack_standing melee attack backhand", "Pro_Melee_Axe_Pack_standing melee attack 360 high" };
-        private static readonly string[] AnchorBladeFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee combo attack ver. 1", "Standing Melee Attack Downward", "Pro_Melee_Axe_Pack_standing melee attack 360 low", "Pro_Melee_Axe_Pack_standing melee attack horizontal" };
+        private static readonly string[] AnchorBladeComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3", "Pro_Melee_Axe_Pack_standing melee attack downward", "WeaponAnim_Anchor_DragSweep3_M", "WeaponAnim_Anchor_Slam4_M" };
+        private static readonly string[] AnchorBladeFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee combo attack ver. 1", "Standing Melee Attack Downward", "WeaponAnim_Anchor_DragSweep3_F", "WeaponAnim_Anchor_Slam4_F" };
 
         /// <summary>Categoria de golpe básico (desambigua 1M×2M, adaga/faca e escudo 1M×torre; armas de fogo/arco delegam a GunAnimationRules).</summary>
         public enum WeaponComboCategory

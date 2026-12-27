@@ -12,7 +12,7 @@ namespace PlanetDiscover.Tests.EditMode
     /// - Blindagem contra regressão do bug de rosto do Kael em HeroModelAndAnimationImporter.cs e AAAVisualMaterialUpgrader.cs;
     /// - Integridade dos 18 personagens com rosto exposto (externalObjects de 2 slots, shader PD_ModularBodyPBR e texturas válidas);
     /// - Idle oficial AAA do Príncipe de ANU (Idle_Authored_hero_prince_anu.fbx + .meta + fiação em catálogos);
-    /// - Existência e .meta válidos de todos os 23 idles de classe, Aelira, 10 Lendários, 34 ClassAnim_*, 48 CastAnim_* e 28 WeaponAnim_*;
+    /// - Existência e .meta válidos de todos os 23 idles de classe, Aelira, 10 Lendários, 34 ClassAnim_*, 48 CastAnim_* e 82 WeaponAnim_* (28 base + 54 Fase 2);
     /// - Zero referências a clips proibidos em ArcanaClassAnimationProfileCatalog.cs e CharacterActionProfileCatalog.cs.
     /// </summary>
     public class KaelFaceAndUniqueClassAnimsGuardTests
@@ -294,14 +294,14 @@ namespace PlanetDiscover.Tests.EditMode
                 AssertValidFbxMeta(Path.Combine(heroAnimDir, $"Idle_Authored_{legId}.fbx"));
             }
 
-            // 34 ClassAnim_*, 48 CastAnim_*, 28 WeaponAnim_*
+            // 34 ClassAnim_*, 48 CastAnim_*, 82 WeaponAnim_* (28 base + 54 Fase 2 4-hit)
             string[] classAnims = Directory.GetFiles(heroAnimDir, "ClassAnim_*.fbx");
             string[] castAnims = Directory.GetFiles(heroAnimDir, "CastAnim_*.fbx");
             string[] weaponAnims = Directory.GetFiles(heroAnimDir, "WeaponAnim_*.fbx");
 
             Assert.AreEqual(34, classAnims.Length, $"Esperados 34 ClassAnim_*.fbx, encontrados {classAnims.Length}.");
             Assert.AreEqual(48, castAnims.Length, $"Esperados 48 CastAnim_*.fbx, encontrados {castAnims.Length}.");
-            Assert.AreEqual(28, weaponAnims.Length, $"Esperados 28 WeaponAnim_*.fbx, encontrados {weaponAnims.Length}.");
+            Assert.AreEqual(82, weaponAnims.Length, $"Esperados 82 WeaponAnim_*.fbx, encontrados {weaponAnims.Length}.");
 
             foreach (string f in classAnims) AssertValidFbxMeta(f);
             foreach (string f in castAnims) AssertValidFbxMeta(f);
