@@ -127,8 +127,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
             SpawnIfFound(parent, IdMineTunnel, -456f, 332f, groundY, 128f, 11.5f, 0.45f, basaltTint);
 
             // Grated deck shoulder extensions flush against outer deck lip (off playable center)
-            SpawnAtY(parent, IdGratedDeck, -432f, 344f, 24.0f, 90f, 0.5f, 0.12f, sootTint);
-            SpawnAtY(parent, IdGratedDeck, -304f, 408f, 24.0f, 32f, 0.5f, 0.12f, sootTint);
+            SpawnAtY(parent, IdGratedDeck, -432f, 344f, 24.0f, 90f, 0.5f, 0.12f, sootTint, allowOnWalkable: true);
+            SpawnAtY(parent, IdGratedDeck, -304f, 408f, 24.0f, 32f, 0.5f, 0.12f, sootTint, allowOnWalkable: true);
 
             ScatterGroup(parent, new[] { IdSlagRock, IdAshFern },
                 -360f, 340f, 84f, 145f, 22, 3101, groundY, keepClear, 0.85f, 1.35f, 0.12f, 7f, basaltTint);
@@ -226,23 +226,23 @@ namespace PlanetDiscover.Presentation.FerrumIX
             // Slag waterfall pipes discharging over the molten iron channels
             SpawnAtY(parent, IdSlagWaterfallPipe, -118f, 168f, -1.5f, -18f, 18f, 0.0f, sootTint);
             SpawnAtY(parent, IdSlagWaterfallPipe, -26f, 146f, -1.5f, -18f, 19f, 0.0f, sootTint);
-            SpawnAtY(parent, IdSlagWaterfallPipe, 68f, 124f, -1.5f, -18f, 18f, 0.0f, sootTint);
+            SpawnAtY(parent, IdSlagWaterfallPipe, 76f, 100f, -1.5f, -18f, 18f, 0.0f, sootTint);
             SpawnAtY(parent, IdSlagWaterfallPipe, -216f, 192f, -1.5f, -24f, 17f, 0.0f, sootTint);
 
             // Colossal magma cascades spilling down basalt shelves into the central iron river
             SpawnAtY(parent, IdMagmaCascade, -248f, 212f, -6.2f, -35f, 28f, 0.0f, null, emissiveClamp: 2.2f);
             SpawnAtY(parent, IdMagmaCascade, 166f, 84f, -6.2f, -142f, 30f, 0.0f, null, emissiveClamp: 2.2f);
-            SpawnAtY(parent, IdMagmaCascade, 290f, 4f, -6.2f, -138f, 28f, 0.0f, null, emissiveClamp: 2.2f);
+            SpawnAtY(parent, IdMagmaCascade, 340f, -20f, -6.2f, -145f, 28f, 0.0f, null, emissiveClamp: 2.2f);
 
-            // Aqueduct piping, reservoir tanks, canyon adit & pressure regulators
+            // Aqueduct piping, reservoir tanks, canyon adit & pressure regulators (clear of viaducts & roads)
             SpawnIfFound(parent, IdFactoryPipe, -268f, 68f, groundY, 12f, 9.5f, 0.25f, sootTint);
             SpawnIfFound(parent, IdFactoryPipe, -52f, 14f, groundY, -22f, 9.5f, 0.25f, sootTint);
             SpawnIfFound(parent, IdTanksKit, -274f, 18f, groundY, 45f, 12.5f, 0.25f, sootTint);
-            SpawnIfFound(parent, IdTanksKit, -56f, 102f, groundY, -35f, 12.0f, 0.25f, sootTint);
+            SpawnIfFound(parent, IdTanksKit, -22f, 42f, groundY, -35f, 12.0f, 0.25f, sootTint);
             SpawnIfFound(parent, IdMineTunnel, -306f, 52f, groundY, 90f, 12.0f, 0.45f, basaltTint);
-            SpawnIfFound(parent, IdPressureValve, -252f, 114f, groundY, 55f, 8.6f, 0.22f, null);
-            SpawnIfFound(parent, IdPressureValve, -68f, -34f, groundY, -125f, 8.6f, 0.22f, null);
-            SpawnAtY(parent, IdGratedDeck, -254f, 42f, 14.0f, 90f, 0.5f, 0.12f, sootTint);
+            SpawnIfFound(parent, IdPressureValve, -264f, 114f, groundY, 55f, 8.6f, 0.22f, null);
+            SpawnIfFound(parent, IdPressureValve, -46f, -38f, groundY, -125f, 8.6f, 0.22f, null);
+            SpawnAtY(parent, IdGratedDeck, -254f, 42f, 14.0f, 90f, 0.5f, 0.12f, sootTint, allowOnWalkable: true);
 
             ScatterGroup(parent, new[] { IdSlagRock, IdSulfurCrystal },
                 -160f, 40f, 98f, 162f, 28, 3401, groundY, keepClear, 0.82f, 1.40f, 0.14f, 8f, basaltTint);
@@ -262,9 +262,9 @@ namespace PlanetDiscover.Presentation.FerrumIX
             const float anvilZ = -246f;
             if (!keepClearAllowDeck(anvilX, anvilZ))
             {
-                SpawnAtY(parent, IdEtherAnvil, anvilX, anvilZ, 12.0f, -135f, 3.6f, 0.04f, null, emissiveClamp: 1.9f);
-                SpawnAtY(parent, IdPlasmaCrucible, -256f, -256f, 12.0f, -135f, 4.8f, 0.04f, null, emissiveClamp: 1.9f);
-                SpawnAtY(parent, IdConduitArch, -260f, -242f, 12.0f, -135f, 7.2f, 0.05f, null);
+                SpawnAtY(parent, IdEtherAnvil, anvilX, anvilZ, 12.0f, -135f, 3.6f, 0.04f, null, emissiveClamp: 1.9f, allowOnWalkable: true);
+                SpawnAtY(parent, IdPlasmaCrucible, -256f, -256f, 12.0f, -135f, 4.8f, 0.04f, null, emissiveClamp: 1.9f, allowOnWalkable: true);
+                SpawnAtY(parent, IdConduitArch, -260f, -242f, 12.0f, -135f, 7.2f, 0.05f, null, allowOnWalkable: true);
             }
 
             // Coolant infrastructure standing outside the protective energy shield
@@ -371,7 +371,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 float dx = cx + Mathf.Cos(ang) * 58.5f;
                 float dz = cz + Mathf.Sin(ang) * 58.5f;
                 float faceYaw = Mathf.Atan2(cx - dx, cz - dz) * Mathf.Rad2Deg;
-                SpawnAtY(parent, IdGratedDeck, dx, dz, -0.15f, faceYaw, 0.5f, 0.10f, null);
+                SpawnAtY(parent, IdGratedDeck, dx, dz, -0.15f, faceYaw, 0.5f, 0.10f, null, allowOnWalkable: true);
             }
 
             // Magma cascades & slag chutes pouring into the circular lava moat around Kargos
@@ -385,7 +385,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 SpawnAtY(parent, IdMagmaCascade, mx, mz, -6.0f, faceYaw, 32.0f, 0.0f, null, emissiveClamp: 2.2f);
             }
 
-            SpawnAtY(parent, IdSlagWaterfallPipe, 366f, -158f, -1.0f, -135f, 19.0f, 0.0f, null);
+            SpawnAtY(parent, IdSlagWaterfallPipe, 296f, -150f, -1.0f, -176f, 19.0f, 0.0f, null);
             SpawnAtY(parent, IdSlagWaterfallPipe, 392f, -242f, -1.0f, -90f, 19.0f, 0.0f, null);
 
             // Volcanic cliff amphitheater behind the lava moat (skips refinery citadel at (372,-310) & approach ramp)
@@ -513,13 +513,21 @@ namespace PlanetDiscover.Presentation.FerrumIX
             float targetHeightMeters,
             float embedMeters,
             Color? tint,
-            float emissiveClamp = -1f)
+            float emissiveClamp = -1f,
+            bool allowOnWalkable = false)
         {
             if (!FerrumIXPhase3DriveAssetCatalog.TryGet(id, out PlanetaryDriveAssetSpec spec))
                 return;
 
+            float safeX = x;
+            float safeZ = z;
+            if (!allowOnWalkable && !TryResolveOffWalkable(
+                    x, z, sampleGroundY, targetHeightMeters, embedMeters,
+                    fixedWorldY: false, fixedY: 0f, out safeX, out safeZ))
+                return;
+
             PlanetaryDriveKitDresserBase.SpawnFitted(
-                parent, spec, x, z, sampleGroundY, yawDeg,
+                parent, spec, safeX, safeZ, sampleGroundY, yawDeg,
                 targetHeightMeters: targetHeightMeters,
                 embedMeters: embedMeters,
                 tint: tint,
@@ -536,17 +544,81 @@ namespace PlanetDiscover.Presentation.FerrumIX
             float targetHeightMeters,
             float embedMeters,
             Color? tint,
-            float emissiveClamp = -1f)
+            float emissiveClamp = -1f,
+            bool allowOnWalkable = false)
         {
             if (!FerrumIXPhase3DriveAssetCatalog.TryGet(id, out PlanetaryDriveAssetSpec spec))
                 return;
 
+            float safeX = x;
+            float safeZ = z;
+            if (!allowOnWalkable && !TryResolveOffWalkable(
+                    x, z, null, targetHeightMeters, embedMeters,
+                    fixedWorldY: true, fixedY: worldY, out safeX, out safeZ))
+                return;
+
             PlanetaryDriveKitDresserBase.SpawnFitted(
-                parent, spec, x, z, (px, pz) => worldY, yawDeg,
+                parent, spec, safeX, safeZ, (px, pz) => worldY, yawDeg,
                 targetHeightMeters: targetHeightMeters,
                 embedMeters: embedMeters,
                 tint: tint,
                 emissiveClamp: emissiveClamp);
+        }
+
+        /// <summary>
+        /// Ensures a prop whose top would protrude above a walkable road or deck is shifted
+        /// deterministically off the walkable surface while preserving lava/acid domain membership.
+        /// Props seated strictly below a deck ceiling are left untouched.
+        /// </summary>
+        private static bool TryResolveOffWalkable(
+            float x,
+            float z,
+            Func<float, float, float> sampleGroundY,
+            float targetHeightMeters,
+            float embedMeters,
+            bool fixedWorldY,
+            float fixedY,
+            out float resolvedX,
+            out float resolvedZ)
+        {
+            resolvedX = x;
+            resolvedZ = z;
+
+            float baseY = fixedWorldY ? fixedY : (sampleGroundY != null ? sampleGroundY(x, z) : 0f);
+            float propTopY = baseY - embedMeters + targetHeightMeters;
+            float floorY = FerrumIXWorldData.SampleWalkableFloorY(x, z, out bool walkable);
+            if (!walkable || propTopY <= floorY - 0.1f)
+                return true;
+
+            bool origInLava = FerrumIXWorldData.IsMoltenLavaChannel(x, z);
+            bool origInAcid = FerrumIXWorldData.IsAcidTrench(x, z);
+
+            const int angleSteps = 16;
+            for (float dist = 4f; dist <= 64f; dist += 4f)
+            {
+                for (int i = 0; i < angleSteps; i++)
+                {
+                    float ang = (i * (Mathf.PI * 2f)) / angleSteps;
+                    float cx = x + Mathf.Cos(ang) * dist;
+                    float cz = z + Mathf.Sin(ang) * dist;
+                    if (!origInAcid && FerrumIXWorldData.IsAcidTrench(cx, cz))
+                        continue;
+                    if (!origInLava && FerrumIXWorldData.IsMoltenLavaChannel(cx, cz))
+                        continue;
+                    if (origInLava && !FerrumIXWorldData.IsMoltenLavaChannel(cx, cz))
+                        continue;
+
+                    FerrumIXWorldData.SampleWalkableFloorY(cx, cz, out bool cWalkable);
+                    if (cWalkable)
+                        continue;
+
+                    resolvedX = cx;
+                    resolvedZ = cz;
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static void ScatterGroup(

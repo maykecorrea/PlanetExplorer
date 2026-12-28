@@ -136,11 +136,11 @@ namespace PlanetDiscover.Core.NoZero
             if (!FrequencyMidTuned)
                 return (-240f, 0f, "FREQ. MÉDIA");
             if (!FrequencyHighTuned)
-                return (318f, 282f, "FREQ. AGUDA");
+                return (312f, 276f, "FREQ. AGUDA");
             if (DilemmaChoice == NoZeroDilemmaChoice.None)
                 return (240f, 6f, "SOLENNE");
             if (!PaladinMiniBossDefeated)
-                return (296f, 298f, "PALADINO");
+                return (290f, 290f, "PALADINO");
             return (0f, -80f, "BARREIRA");
         }
 
