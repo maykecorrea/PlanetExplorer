@@ -82,7 +82,7 @@ namespace PlanetDiscover.Presentation
             ActiveUniqueSkills.Tick(dt);
 
             if (_fleetEngine != null)
-                _fleetEngine.SetAlliedDamageBuff(ActiveUniqueSkills.FleetDamageBuffMult);
+                _fleetEngine.SetAlliedSkillDamageBuff(ActiveUniqueSkills.FleetDamageBuffMult);
 
             for (int i = _activeUniqueSkillVfx.Count - 1; i >= 0; i--)
             {

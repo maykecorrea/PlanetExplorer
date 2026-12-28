@@ -188,12 +188,27 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public Action<GameSession> LiveWorldPoseSync { get; set; }
         /// <summary>
+        /// Callback opcional registrado pelo controlador do Espaço 3D para capturar pose/velocidade/orientação/órbita/vitais
+        /// da Nave-Mãe imediatamente antes de qualquer Save Game ou checkpoint em <see cref="GameModeState.SpaceFlight3D"/>.
+        /// </summary>
+        public Action<GameSession> LiveSpaceFlightPoseSync { get; set; }
+        /// <summary>
+        /// Flag estática cross-scene usada ao retomar um Save Game diretamente no Espaço 3D para pular o vídeo inicial de decolagem
+        /// (espelha o padrão de <c>GameBootstrapController.PendingCrossSceneSpaceFlightLaunch</c>).
+        /// </summary>
+        public static bool PendingCrossSceneSpaceFlightSkipLaunchVideo;
+        /// <summary>
         /// True imediatamente após carregar um Save Game (Continuar ou 4 Slots): instrui a próxima cena 3D
         /// a restaurar o herói na posição exata salva / Checkpoint em vez de reiniciar no spawn inicial do mapa.
         /// </summary>
         public bool PendingRestoreExactSavedPose { get; private set; }
         /// <summary>Chaves normalizadas dos planetas em que a 1ª entrada já disparou auto-save na campanha atual.</summary>
         public List<string> AutoSavedFirstEntryPlanets { get; private set; } = new List<string>();
+        /// <summary>True quando a 1ª entrada da campanha no Modo Espacial 3D já disparou auto-save.</summary>
+        public bool HasAutoSavedSpaceEntry { get; private set; }
+        /// <summary>Estado 6-DOF/vitais da Nave-Mãe pendente de aplicação única após Load/Rewind de um save espacial.</summary>
+        public SpaceFlightSaveSnapshot PendingRestoreSpaceFlightState { get; private set; }
+        private SpaceFlightSaveSnapshot _capturedSpaceFlightState;
         public const int CosmicMapMinigameRequiredPieces = 5;
         /// <summary>IDs normalizados dos planetas de exploração colonizados no Modo Espaço (substitui _colonizedMockPlanets não salvo).</summary>
         public List<string> ColonizedExplorationPlanetIds { get; private set; } = new List<string>();
@@ -257,6 +272,53 @@ namespace PlanetDiscover.Backend
             ActiveMotherShipDeck = deck;
         }
 
+        public void RestoreAutoSavedSpaceEntry(bool hasAutoSaved)
+        {
+            HasAutoSavedSpaceEntry = hasAutoSaved;
+        }
+
+        public void RestoreIsInsideMotherShip(bool isInside)
+        {
+            IsInsideMotherShip = isInside;
+        }
+
+        public void CaptureSpaceFlightState(SpaceFlightSaveSnapshot snapshot)
+        {
+            _capturedSpaceFlightState = snapshot != null ? snapshot.Clone() : null;
+        }
+
+        public SpaceFlightSaveSnapshot GetCapturedSpaceFlightStateForSave()
+        {
+            if (CurrentMode != GameModeState.SpaceFlight3D || _capturedSpaceFlightState == null)
+                return null;
+            return _capturedSpaceFlightState.Clone();
+        }
+
+        public void StagePendingSpaceFlightState(SpaceFlightSaveSnapshot snapshot)
+        {
+            if (snapshot == null)
+            {
+                ClearPendingSpaceFlightState();
+                return;
+            }
+            var copy = snapshot.Clone();
+            PendingRestoreSpaceFlightState = copy;
+            _capturedSpaceFlightState = copy.Clone();
+        }
+
+        public SpaceFlightSaveSnapshot ConsumePendingSpaceFlightState()
+        {
+            var pending = PendingRestoreSpaceFlightState;
+            PendingRestoreSpaceFlightState = null;
+            return pending;
+        }
+
+        public void ClearPendingSpaceFlightState()
+        {
+            PendingRestoreSpaceFlightState = null;
+            _capturedSpaceFlightState = null;
+        }
+
         public string EnsureCampaignId()
         {
             if (string.IsNullOrWhiteSpace(CampaignId))
@@ -293,6 +355,9 @@ namespace PlanetDiscover.Backend
             CurrentSaveSceneName = "";
             CurrentSaveLocationLabel = "Khar-Dûn";
             PendingRestoreExactSavedPose = false;
+            HasAutoSavedSpaceEntry = false;
+            ClearPendingSpaceFlightState();
+            PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
             if (AutoSavedFirstEntryPlanets == null) AutoSavedFirstEntryPlanets = new List<string>();
             else AutoSavedFirstEntryPlanets.Clear();
             if (ColonizedExplorationPlanetIds == null) ColonizedExplorationPlanetIds = new List<string>();
@@ -1539,6 +1604,8 @@ namespace PlanetDiscover.Backend
             SessionUnconsolidatedXpRules.ConsolidateSquad(PlayerSquad, ReserveSquad);
             if (!string.IsNullOrWhiteSpace(socketName))
                 LastCheckpointSocketName = socketName;
+            if (CurrentMode == GameModeState.SpaceFlight3D)
+                LiveSpaceFlightPoseSync?.Invoke(this);
             var repo = _saveRepository ?? new LocalJsonSaveRepository("__memory__");
             _lastCheckpointPlainJson = repo.SerializeToJson(this);
             _allowCampaignDiskAutoCheckpointRewind = true;
@@ -1557,13 +1624,16 @@ namespace PlanetDiscover.Backend
             string customDirectory = null)
         {
             consolidatedXp = SessionUnconsolidatedXpRules.ConsolidateSquad(PlayerSquad, ReserveSquad);
+            bool inSpace = CurrentMode == GameModeState.SpaceFlight3D;
+            if (inSpace)
+                LiveSpaceFlightPoseSync?.Invoke(this);
             string label = string.IsNullOrWhiteSpace(locationLabel)
-                ? "Nave-Mãe Planetária · Base Central"
+                ? (inSpace ? "Mapa Espacial 3D — Sistema Hélios-ANU" : "Nave-Mãe Planetária · Base Central")
                 : locationLabel.Trim();
             var res = ActivateAndPersistCheckpoint(
                 socketName: "hub_planetary_mothership",
                 locationLabel: label,
-                sceneName: "Scene_MotherShip_Base",
+                sceneName: inSpace ? "PlanetDiscover" : "Scene_MotherShip_Base",
                 out _,
                 customDirectory: customDirectory);
             status = res.Message;
@@ -1708,7 +1778,8 @@ namespace PlanetDiscover.Backend
                 HeroMapTile = new TileCoord((int)Math.Round(vaultPos.Value.X), (int)Math.Round(vaultPos.Value.Z));
             }
 
-            CurrentMode = GameModeState.FarmAndExplore;
+            if (!restored || CurrentMode != GameModeState.SpaceFlight3D)
+                CurrentMode = GameModeState.FarmAndExplore;
             ConsumableAndFoodRules.ApplyRewoundPartyVitals(PlayerSquad, LastLoadedPartyVitals, restored);
             if (restored) ConsumableAndFoodRules.EnsureLeaderMinHpAfterRewind(PlayerSquad); // líder volta com no mínimo 25% do HP máx
             SurvivalNeedsSystem.EnsurePostRewindSafeMinimum(PlayerSquad); // garante que rewind após Game Over por Fome/Sede não caia em loop de morte
@@ -5762,6 +5833,8 @@ namespace PlanetDiscover.Backend
                 return ActionResult.Fail($"Slot inválido ({slotIndex}). Escolha entre 1 e {LocalJsonSaveRepository.TotalManualSaveSlots}.");
 
             LiveWorldPoseSync?.Invoke(this);
+            if (CurrentMode == GameModeState.SpaceFlight3D)
+                LiveSpaceFlightPoseSync?.Invoke(this);
             EnsureCampaignId();
             ActiveSaveSlot = slotIndex;
             var repo = EnsureSaveRepository(customDirectory);
@@ -5884,6 +5957,8 @@ namespace PlanetDiscover.Backend
                 return ActionResult.Fail("Mundo dos Sonhos não sobrescreve o Save Game real.");
 
             LiveWorldPoseSync?.Invoke(this);
+            if (CurrentMode == GameModeState.SpaceFlight3D)
+                LiveSpaceFlightPoseSync?.Invoke(this);
             if (worldX.HasValue && worldZ.HasValue)
             {
                 UpdateLiveHeroPose(
@@ -6306,6 +6381,96 @@ namespace PlanetDiscover.Backend
                     $"✦ Progress auto-saved (1st entry) — {CurrentSaveLocationLabel}.",
                     ActiveLanguage);
             return ActionResult.Success(msg);
+        }
+
+        /// <summary>
+        /// Salva automaticamente o jogo na 1ª entrada da campanha no Modo Espacial 3D (uma única vez por campanha),
+        /// usando a mesma regra de slot de <see cref="ActivateAndPersistCheckpoint"/> (slot da campanha ou 1º slot livre,
+        /// mais <c>cp_&lt;campaignId&gt;</c> sem jamais sobrescrever o slot de outra campanha) e registrando o snapshot
+        /// de rewind para que uma morte espacial possa rebobinar diretamente de volta ao Espaço.
+        /// </summary>
+        public bool TryAutoSaveOnFirstSpaceEntry(out int savedSlot)
+        {
+            return TryAutoSaveOnFirstSpaceEntry(out savedSlot, customDirectory: null);
+        }
+
+        public bool TryAutoSaveOnFirstSpaceEntry(out int savedSlot, string customDirectory)
+        {
+            savedSlot = 0;
+            if (PlanetDiscover.Core.Dream.DreamWorldState.IsDreaming)
+                return false;
+            if (HasAutoSavedSpaceEntry)
+                return false;
+
+            GameModeState prevMode = CurrentMode;
+            bool prevInsideMotherShip = IsInsideMotherShip;
+            string prevSaveSceneName = CurrentSaveSceneName;
+            string prevSaveLocationLabel = CurrentSaveLocationLabel;
+
+            HasAutoSavedSpaceEntry = true;
+            CurrentMode = GameModeState.SpaceFlight3D;
+            IsInsideMotherShip = false;
+            CurrentSaveSceneName = "PlanetDiscover";
+            bool keepExistingSpaceLabel = !string.IsNullOrWhiteSpace(CurrentSaveLocationLabel)
+                && (CurrentSaveLocationLabel.IndexOf("Mapa Espacial 3D", StringComparison.OrdinalIgnoreCase) >= 0
+                    || CurrentSaveLocationLabel.IndexOf("Ato 1", StringComparison.OrdinalIgnoreCase) >= 0
+                    || CurrentSaveLocationLabel.IndexOf("Ato I", StringComparison.OrdinalIgnoreCase) >= 0
+                    || CurrentSaveLocationLabel.IndexOf("Act 1", StringComparison.OrdinalIgnoreCase) >= 0
+                    || CurrentSaveLocationLabel.IndexOf("Act I", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (!keepExistingSpaceLabel)
+                CurrentSaveLocationLabel = "Mapa Espacial 3D — Sistema Hélios-ANU";
+
+            LiveSpaceFlightPoseSync?.Invoke(this);
+
+            string campaignId = EnsureCampaignId();
+            SessionUnconsolidatedXpRules.ConsolidateSquad(PlayerSquad, ReserveSquad);
+
+            var repo = EnsureSaveRepository(customDirectory);
+            int targetSlot = ResolvePreferredManualSaveSlotForCampaign(repo, campaignId);
+            int prevActiveSlot = ActiveSaveSlot;
+            int prevCheckpointSlot = LastCheckpointSaveSlot;
+
+            if (targetSlot >= 1)
+            {
+                ActiveSaveSlot = targetSlot;
+                LastCheckpointSaveSlot = targetSlot;
+                if (repo.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel))
+                {
+                    savedSlot = targetSlot;
+                }
+                else
+                {
+                    ActiveSaveSlot = prevActiveSlot;
+                    LastCheckpointSaveSlot = prevCheckpointSlot;
+                }
+            }
+
+            bool cpSaved = repo.SaveCampaignAutoCheckpoint(this, CurrentSaveLocationLabel);
+            if (savedSlot < 1 && !cpSaved)
+            {
+                HasAutoSavedSpaceEntry = false;
+                CurrentMode = prevMode;
+                IsInsideMotherShip = prevInsideMotherShip;
+                CurrentSaveSceneName = prevSaveSceneName;
+                CurrentSaveLocationLabel = prevSaveLocationLabel;
+                ActiveSaveSlot = prevActiveSlot;
+                LastCheckpointSaveSlot = prevCheckpointSlot;
+                return false;
+            }
+
+            RememberCheckpointSnapshot("first_entry_space_flight_3d");
+            string msg = savedSlot >= 1
+                ? LocalizationCatalog.T(
+                    $"Progresso salvo automaticamente (1ª entrada no Espaço) — Slot {savedSlot} ({CurrentSaveLocationLabel}).",
+                    $"Progress auto-saved (1st space entry) — Slot {savedSlot} ({CurrentSaveLocationLabel}).",
+                    ActiveLanguage)
+                : LocalizationCatalog.T(
+                    $"Progresso salvo automaticamente (1ª entrada no Espaço) — {CurrentSaveLocationLabel}.",
+                    $"Progress auto-saved (1st space entry) — {CurrentSaveLocationLabel}.",
+                    ActiveLanguage);
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return true;
         }
 
         public SaveSlotSummary[] ListManualSaveSlots(string customDirectory = null)

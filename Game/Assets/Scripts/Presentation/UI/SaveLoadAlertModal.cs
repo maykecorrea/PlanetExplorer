@@ -321,6 +321,11 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ShowInternal(SaveLoadAlertPayload payload, Action onDismissed)
         {
+            if (_onDismissed != null && !ReferenceEquals(_onDismissed, onDismissed)
+                && GameBootstrapController.SuppressWorldRefreshDuringManualSlotLoad)
+            {
+                GameBootstrapController.SuppressWorldRefreshDuringManualSlotLoad = false;
+            }
             _activePayload = payload;
             _onDismissed = onDismissed;
 
@@ -503,7 +508,14 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
-            if (_instance == this) _instance = null;
+            bool wasActiveInstance = _instance == this;
+            if (wasActiveInstance) _instance = null;
+            if (_onDismissed != null)
+            {
+                _onDismissed = null;
+                if (wasActiveInstance || !IsAnyOpen)
+                    GameBootstrapController.SuppressWorldRefreshDuringManualSlotLoad = false;
+            }
             StopVfxLoop();
             GameCursorTheme.SetUiPointerRequired("save-load-alert", false);
             if (_scrim != null)

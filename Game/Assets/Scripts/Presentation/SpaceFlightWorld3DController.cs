@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI;
 using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -280,15 +282,33 @@ namespace PlanetDiscover.Presentation
                 _spawnGraceTimer = 6.0f;
                 _shieldVisualState = default;
                 _shieldImpactFlashTimer = 0f;
+                _spaceDeathModal?.Close();
+                UIInputBlocker.SetModalOpen(UI.SpaceDeathModalOverlay.InputGateOwner, false);
+                _isSpaceShipDead = false;
+                _spaceDeathModalShown = false;
+                _spaceDeathSequenceTimer = 0f;
+                ForceRestorePlayerShipVisualAfterRespawn();
+                if (_session != null)
+                    _session.LiveSpaceFlightPoseSync = SyncLiveSpaceFlightPoseToSession;
                 EnsureActivePlayerShipVisualSynced();
                 EnsureUniqueSkillsSyncedToActiveShip();
                 SyncSecretPlanetAetherSpawnState();
-                SyncMothershipStatsToPhysics(refillVitals: true);
 
-                if (!string.IsNullOrWhiteSpace(spawnNearPlanetId))
-                    PhysicsWorld.SpawnShipNearPlanet(spawnNearPlanetId);
-                else if (_session?.ActivePlanet != null)
-                    PhysicsWorld.SpawnShipNearPlanet(_session.ActivePlanet.PlanetId);
+                var pendingSpace = _session?.ConsumePendingSpaceFlightState();
+                var savedToReapply = pendingSpace;
+                if (pendingSpace != null)
+                {
+                    RestoreShipFromSpaceSnapshot(pendingSpace, isRewind: false);
+                }
+                else
+                {
+                    SyncMothershipStatsToPhysics(refillVitals: true);
+
+                    if (!string.IsNullOrWhiteSpace(spawnNearPlanetId))
+                        PhysicsWorld.SpawnShipNearPlanet(spawnNearPlanetId);
+                    else if (_session?.ActivePlanet != null)
+                        PhysicsWorld.SpawnShipNearPlanet(_session.ActivePlanet.PlanetId);
+                }
 
                 SyncAllVisuals(0f);
                 SnapCameraBehindShip();
@@ -329,7 +349,14 @@ namespace PlanetDiscover.Presentation
                     else
                     {
                         _deferredStoryActAfterLaunchVideo = null;
-                        StartCosmicStoryAct(pendingStoryAct);
+                        bool startedStoryAct = StartCosmicStoryAct(pendingStoryAct);
+                        if (startedStoryAct && savedToReapply != null)
+                        {
+                            // Preserva pose e vitais do save recarregado mesmo quando o Ato I/II ainda está pendente.
+                            RestoreShipFromSpaceSnapshot(savedToReapply, isRewind: false);
+                            SyncAllVisuals(0f);
+                            SnapCameraBehindShip();
+                        }
                     }
                 }
                 else
@@ -340,6 +367,11 @@ namespace PlanetDiscover.Presentation
                     BuildOrbitalFleetBattleSquadrons();
                 }
 
+                // Garante auto-save idempotente da 1ª entrada no Espaço quando não há vídeo de decolagem pendente
+                // (CosmicStory também aciona ao finalizar o vídeo, sem duplicar).
+                if (!deferStoryActUntilLaunchVideoFinished)
+                    _session?.TryAutoSaveOnFirstSpaceEntry(out _);
+
                 _pointerClickLatchedInFreeCursor = false;
                 _suppressMouseFireUntilRelease = false;
                 _allowMouseWeaponFire = true;
@@ -347,6 +379,14 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
+                if (_session != null && _session.LiveSpaceFlightPoseSync == SyncLiveSpaceFlightPoseToSession)
+                    _session.LiveSpaceFlightPoseSync = null;
+                _spaceDeathModal?.Close();
+                UIInputBlocker.SetModalOpen(UI.SpaceDeathModalOverlay.InputGateOwner, false);
+                _isSpaceShipDead = false;
+                _spaceDeathModalShown = false;
+                _spaceDeathSequenceTimer = 0f;
+                ResetMothershipDefenseState();
                 if (IsInsideSecretPlanetSanctuary)
                     ExitSecretPlanetSanctuary();
                 IsCosmicAct1IntroPaused = false;
@@ -427,6 +467,14 @@ namespace PlanetDiscover.Presentation
 
         private void OnDisable()
         {
+            if (_session != null && _session.LiveSpaceFlightPoseSync == SyncLiveSpaceFlightPoseToSession)
+                _session.LiveSpaceFlightPoseSync = null;
+            _spaceDeathModal?.Close();
+            UIInputBlocker.SetModalOpen(UI.SpaceDeathModalOverlay.InputGateOwner, false);
+            _isSpaceShipDead = false;
+            _spaceDeathModalShown = false;
+            _spaceDeathSequenceTimer = 0f;
+            ResetMothershipDefenseState();
             ForceEndKillCamAndRestoreTimeScale();
             _dualLaserVfx?.ForceStopImmediate();
             ApplyJetFlightCursorLock(false);
@@ -436,6 +484,15 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
+            if (_session != null && _session.LiveSpaceFlightPoseSync == SyncLiveSpaceFlightPoseToSession)
+                _session.LiveSpaceFlightPoseSync = null;
+            _spaceDeathModal?.Dispose();
+            _spaceDeathModal = null;
+            UIInputBlocker.SetModalOpen(UI.SpaceDeathModalOverlay.InputGateOwner, false);
+            _isSpaceShipDead = false;
+            _spaceDeathModalShown = false;
+            _spaceDeathSequenceTimer = 0f;
+            ResetMothershipDefenseState();
             ForceEndKillCamAndRestoreTimeScale();
             _dualLaserVfx?.ForceStopImmediate();
             ApplyJetFlightCursorLock(false);
@@ -610,6 +667,29 @@ namespace PlanetDiscover.Presentation
                 ? Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.08f)
                 : Mathf.Clamp(deltaTime, 0.001f, 0.08f);
 
+            if (_isSpaceShipDead)
+            {
+                _dualLaserVfx?.ForceStopImmediate();
+                ApplyJetFlightCursorLock(false);
+                _lastManualPilotInput = default;
+                _lastMouseSteerMagnitude = 0f;
+                TickSpaceDebrisPool(deltaTime, unscaledDt);
+                UpdateChaseCamera(deltaTime, unscaledDt);
+                _spaceDeathSequenceTimer -= unscaledDt;
+                if (_spaceDeathSequenceTimer <= 0f && !_spaceDeathModalShown)
+                {
+                    _spaceDeathModalShown = true;
+                    ForceEndKillCamAndRestoreTimeScale();
+                    if (_spaceDeathModal == null)
+                        _spaceDeathModal = new SpaceDeathModalOverlay();
+                    _spaceDeathModal.Open(
+                        _pendingSpaceDeathReport,
+                        HandleSpaceDeathRewindChosen,
+                        HandleSpaceDeathReturnMothershipChosen);
+                }
+                return;
+            }
+
             var kbNow = Keyboard.current;
             var mouseNow = Mouse.current;
             bool textFocused = PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused();
@@ -659,6 +739,8 @@ namespace PlanetDiscover.Presentation
             TickAlliedAndOrbitalFleetBattle(deltaTime, readLiveInput);
             TickUniqueShipSkillsAndVfx(deltaTime);
             TickCosmicStoryBattle(deltaTime);
+            bool defenseShowcaseOnly = IsCosmicAct1IntroPaused || IsAct1CutscenePlaying || InvulnerabilityGuard.IsInvulnerable;
+            TickPlanetaryMothershipDefenses(deltaTime, showcaseOnly: defenseShowcaseOnly, allowDefenseFire: true);
             if (_dualLaserVfx != null)
             {
                 _dualLaserVfx.SetCombatCamera(FlightCamera);
@@ -857,6 +939,325 @@ namespace PlanetDiscover.Presentation
         private Transform _planetaryMothershipVisual;
         private bool _relocateToPlanetaryMothershipOnRebuild;
 
+        internal bool _isSpaceShipDead;
+        public bool IsSpaceShipDead => _isSpaceShipDead;
+        private float _spaceDeathSequenceTimer;
+        private bool _spaceDeathModalShown;
+        private SpaceDeathModalOverlay _spaceDeathModal;
+        private SpaceDeathReport _pendingSpaceDeathReport;
+        private const float SpaceDeathSequenceDurationSeconds = 1.65f;
+
+        private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
+        private void SyncLiveSpaceFlightPoseToSession(GameSession s)
+        {
+            if (s == null || PhysicsWorld?.Ship == null) return;
+            var ship = PhysicsWorld.Ship;
+            string orbitPlanetId = !string.IsNullOrWhiteSpace(ship.OrbitMatchBodyId)
+                ? ship.OrbitMatchBodyId
+                : (!string.IsNullOrWhiteSpace(PhysicsWorld.Telemetry.DominantBodyId)
+                   && !string.Equals(PhysicsWorld.Telemetry.DominantBodyId, SpaceFlightPhysicsWorld.CentralSunId, StringComparison.OrdinalIgnoreCase)
+                    ? PhysicsWorld.Telemetry.DominantBodyId
+                    : (!string.IsNullOrWhiteSpace(PhysicsWorld.SelectedTargetBodyId)
+                        ? PhysicsWorld.SelectedTargetBodyId
+                        : (s.ActivePlanet?.PlanetId ?? "")));
+
+            var snap = new SpaceFlightSaveSnapshot
+            {
+                OrbitPlanetId = orbitPlanetId,
+                PosX = ship.Position.X,
+                PosY = ship.Position.Y,
+                PosZ = ship.Position.Z,
+                VelX = ship.Velocity.X,
+                VelY = ship.Velocity.Y,
+                VelZ = ship.Velocity.Z,
+                RotX = ship.Orientation.X,
+                RotY = ship.Orientation.Y,
+                RotZ = ship.Orientation.Z,
+                RotW = ship.Orientation.W,
+                CruiseThrottleRatio = ship.CruiseThrottleRatio,
+                SpeedLimiterRatio = ship.SpeedLimiterRatio,
+                PropulsionProfile = (int)ship.PropulsionProfile,
+                FlightAssistEnabled = ship.FlightAssistEnabled,
+                WarpFuel = ship.WarpFuel,
+                BoostEnergy = ship.BoostEnergy,
+                HullHp = CombatState.CurrentHullHp,
+                ShieldHp = CombatState.CurrentShieldHp,
+                AttackEnergy = CombatState.CurrentAttackEnergy
+            };
+            s.CaptureSpaceFlightState(snap);
+        }
+
+        private void RestoreShipFromSpaceSnapshot(SpaceFlightSaveSnapshot pendingSpace, bool isRewind)
+        {
+            if (PhysicsWorld?.Ship == null || pendingSpace == null) return;
+
+            string fallbackOrbitId = _session?.ActivePlanet?.PlanetId;
+            var fallbackBody = !string.IsNullOrWhiteSpace(fallbackOrbitId) ? PhysicsWorld.GetBody(fallbackOrbitId) : null;
+            if (fallbackBody == null || fallbackBody.IsStar)
+            {
+                fallbackOrbitId = PhysicsWorld.GetBody(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId) != null
+                    ? SpaceFlightPhysicsWorld.PlanetaryMothershipHubId
+                    : PlanetConquestManager.RecommendedFirstBasePlanetId;
+            }
+
+            string resolvedOrbitId = fallbackOrbitId;
+            if (!string.IsNullOrWhiteSpace(pendingSpace.OrbitPlanetId))
+            {
+                var savedBody = PhysicsWorld.GetBody(pendingSpace.OrbitPlanetId);
+                if (savedBody != null && !savedBody.IsStar)
+                    resolvedOrbitId = savedBody.BodyId;
+            }
+            PhysicsWorld.SelectTargetBody(resolvedOrbitId);
+
+            var ship = PhysicsWorld.Ship;
+            bool finitePos = IsFinite(pendingSpace.PosX) && IsFinite(pendingSpace.PosY) && IsFinite(pendingSpace.PosZ);
+            bool finiteVel = IsFinite(pendingSpace.VelX) && IsFinite(pendingSpace.VelY) && IsFinite(pendingSpace.VelZ);
+            if (finitePos)
+            {
+                ship.Position = new CosmicVec3(pendingSpace.PosX, pendingSpace.PosY, pendingSpace.PosZ);
+                ship.Velocity = finiteVel
+                    ? new CosmicVec3(pendingSpace.VelX, pendingSpace.VelY, pendingSpace.VelZ)
+                    : CosmicVec3.Zero;
+            }
+            else
+            {
+                PhysicsWorld.SpawnShipNearPlanet(resolvedOrbitId);
+            }
+
+            float qLenSq = pendingSpace.RotX * pendingSpace.RotX
+                         + pendingSpace.RotY * pendingSpace.RotY
+                         + pendingSpace.RotZ * pendingSpace.RotZ
+                         + pendingSpace.RotW * pendingSpace.RotW;
+            if (IsFinite(qLenSq) && qLenSq > 0.0001f)
+            {
+                float inv = 1f / Mathf.Sqrt(qLenSq);
+                ship.Orientation = new CosmicQuat(
+                    pendingSpace.RotX * inv,
+                    pendingSpace.RotY * inv,
+                    pendingSpace.RotZ * inv,
+                    pendingSpace.RotW * inv);
+            }
+            else
+            {
+                ship.Orientation = CosmicQuat.Identity;
+            }
+
+            ship.LocalAngularVelocity = CosmicVec3.Zero;
+            ship.WarpActive = false;
+            ship.WarpMode = SpaceWarpMode.None;
+            ship.WarpTargetBodyId = "";
+            ship.WarpElapsedSeconds = 0f;
+            ship.WarpEngageGraceTimer = 0f;
+            ship.WarpTurnBendX = 0f;
+            ship.WarpTurnBendY = 0f;
+            ship.OrbitMatchActive = false;
+            ship.OrbitMatchBodyId = "";
+
+            ship.CruiseThrottleRatio = IsFinite(pendingSpace.CruiseThrottleRatio)
+                ? Mathf.Clamp01(pendingSpace.CruiseThrottleRatio)
+                : 0f;
+            ship.SpeedLimiterRatio = IsFinite(pendingSpace.SpeedLimiterRatio)
+                ? Mathf.Clamp(pendingSpace.SpeedLimiterRatio, 0.15f, 1.50f)
+                : 1f;
+            ship.PropulsionProfile = Enum.IsDefined(typeof(SpacePropulsionProfile), pendingSpace.PropulsionProfile)
+                ? (SpacePropulsionProfile)pendingSpace.PropulsionProfile
+                : SpacePropulsionProfile.Cruise;
+            ship.FlightAssistEnabled = pendingSpace.FlightAssistEnabled;
+            ship.BoostEnergy = IsFinite(pendingSpace.BoostEnergy)
+                ? Mathf.Clamp01(pendingSpace.BoostEnergy)
+                : 1f;
+
+            SyncMothershipStatsToPhysics(refillVitals: false);
+
+            ship.WarpFuel = IsFinite(pendingSpace.WarpFuel)
+                ? Mathf.Clamp(pendingSpace.WarpFuel, 0f, ship.MaxWarpFuel)
+                : ship.MaxWarpFuel;
+
+            float maxHull = Mathf.Max(1f, CurrentStats.MaxHullHp);
+            float maxShield = Mathf.Max(0f, CurrentStats.MaxShieldHp);
+            float maxEnergy = Mathf.Max(0f, CurrentStats.MaxAttackEnergy);
+
+            float savedHull = IsFinite(pendingSpace.HullHp) ? pendingSpace.HullHp : 0f;
+            float savedShield = IsFinite(pendingSpace.ShieldHp) ? pendingSpace.ShieldHp : 0f;
+            float savedEnergy = IsFinite(pendingSpace.AttackEnergy) ? pendingSpace.AttackEnergy : maxEnergy;
+
+            bool savedDead = savedHull <= 0.1f;
+            float minHull = isRewind
+                ? maxHull * 0.65f
+                : (savedDead ? maxHull * MothershipCombatState.RebuildHullRatio : 1f);
+            float minShield = isRewind
+                ? maxShield * 0.80f
+                : (savedDead ? maxShield * MothershipCombatState.RebuildShieldRatio : 0f);
+
+            CombatState.HullBreachTimer = 0f;
+            CombatState.CurrentHullHp = Mathf.Clamp(Mathf.Max(savedHull, minHull), 0f, maxHull);
+            CombatState.CurrentShieldHp = Mathf.Clamp(Mathf.Max(savedShield, minShield), 0f, maxShield);
+            CombatState.CurrentAttackEnergy = Mathf.Clamp(savedEnergy, 0f, maxEnergy);
+            CombatState.PostRebuildGraceTimer = (isRewind || savedDead)
+                ? MothershipCombatState.PostRebuildGraceSeconds
+                : 0f;
+        }
+
+        private void ResolveSpaceDeathCheckpointInfo(out bool hasSavedCheckpoint, out string savedLabel)
+        {
+            hasSavedCheckpoint = false;
+            savedLabel = "";
+            if (_session == null) return;
+            // Não usa HasAutoSavedSpaceEntry sozinho: LoadFromManualSlot limpa _lastCheckpointPlainJson e LastCheckpointSaveSlot
+            // enquanto preserva HasAutoSavedSpaceEntry == true. SaveRepository não expõe HasCampaignAutoCheckpoint e
+            // _allowCampaignDiskAutoCheckpointRewind só é ligado junto de RememberCheckpointSnapshot().
+            hasSavedCheckpoint = _session.HasCheckpointRewindSnapshot
+                || _session.LastCheckpointSaveSlot >= 1;
+            if (!hasSavedCheckpoint) return;
+            savedLabel = !string.IsNullOrWhiteSpace(_session.CurrentSaveLocationLabel)
+                ? _session.CurrentSaveLocationLabel.Trim()
+                : (_session.LastCheckpointSaveSlot >= 1 ? $"Slot {_session.LastCheckpointSaveSlot}" : "Checkpoint");
+        }
+
+        private string ResolveCurrentSpaceSectorLabel()
+        {
+            if (ActiveCosmicStoryAct != null)
+            {
+                string actSector = TLocal(ActiveCosmicStoryAct.SectorNamePt, ActiveCosmicStoryAct.SectorNameEn);
+                if (!string.IsNullOrWhiteSpace(actSector))
+                    return actSector;
+                string actTitle = TLocal(ActiveCosmicStoryAct.TitlePt, ActiveCosmicStoryAct.TitleEn);
+                if (!string.IsNullOrWhiteSpace(actTitle))
+                    return actTitle;
+            }
+            string dominantName = PhysicsWorld?.Telemetry.DominantBodyName;
+            if (!string.IsNullOrWhiteSpace(dominantName))
+                return dominantName;
+            string activePlanetName = _session?.ActivePlanet?.Name;
+            if (!string.IsNullOrWhiteSpace(activePlanetName))
+                return activePlanetName;
+            return TLocal("Sistema Hélios-ANU", "Helios-ANU System");
+        }
+
+        private void HandleSpaceDeathRewindChosen()
+        {
+            _spaceDeathModal?.Close();
+            UIInputBlocker.SetModalOpen(UI.SpaceDeathModalOverlay.InputGateOwner, false);
+            _isSpaceShipDead = false;
+            _spaceDeathModalShown = false;
+            _spaceDeathSequenceTimer = 0f;
+            ForceEndKillCamAndRestoreTimeScale();
+
+            bool rewound = false;
+            try
+            {
+                DeathRewindNoticeDriver.SuppressNextRewindNotice = true;
+                if (_session != null)
+                    rewound = _session.TryRewindToLastCheckpoint(out _);
+            }
+            finally
+            {
+                DeathRewindNoticeDriver.SuppressNextRewindNotice = false;
+            }
+
+            bool restoredFromCheckpoint = rewound
+                && _session != null
+                && _session.LastDeathRewindReport != null
+                && _session.LastDeathRewindReport.RestoredFromCheckpoint;
+
+            if (restoredFromCheckpoint && _session.CurrentMode != GameModeState.SpaceFlight3D)
+            {
+                // Checkpoint restaurado é um save fora do Espaço (ex.: superfície/Nave-Mãe/capítulo):
+                // sai do modo espacial e libera o cursor antes de trocar de cena ou retornar ao modo terrestre.
+                _pointerClickLatchedInFreeCursor = false;
+                _suppressMouseFireUntilRelease = false;
+                _allowMouseWeaponFire = true;
+                ForceRestorePlayerShipVisualAfterRespawn();
+                ClearSpaceMonsterCombatStateOnDeath();
+
+                GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/hero/sfx_hero_respawn_01", 0.88f);
+                GameAudioManager.PlaySfxGlobal(GameSfxKind.TimeLoopRewind, 0.88f);
+
+                SetActive(false);
+
+                if (GameBootstrapController.ResolveTargetSceneForSession(_session, out string targetScene, out string loadingMapId)
+                    && Application.isPlaying
+                    && Application.CanStreamedLevelBeLoaded(targetScene))
+                {
+                    KharDunSceneRuntimeController.SharedPhase1Session = _session;
+                    if (!MapTransitionLoadingController.TransitionToScene(targetScene, loadingMapId, _session))
+                    {
+                        UnityEngine.SceneManagement.SceneManager.LoadScene(
+                            targetScene,
+                            UnityEngine.SceneManagement.LoadSceneMode.Single);
+                    }
+                }
+                return;
+            }
+
+            // Permanecendo no Espaço (checkpoint espacial restaurado ou reconstrução na Nave-Mãe Planetária quando !restored):
+            // TryRewindToLastCheckpoint redefine CurrentMode para FarmAndExplore quando !restored.
+            if (_session != null)
+                _session.CurrentMode = GameModeState.SpaceFlight3D;
+
+            var pendingSpace = _session?.ConsumePendingSpaceFlightState();
+            if (restoredFromCheckpoint && pendingSpace != null)
+            {
+                RestoreShipFromSpaceSnapshot(pendingSpace, isRewind: true);
+            }
+            else
+            {
+                SyncMothershipStatsToPhysics(refillVitals: true);
+                PhysicsWorld?.SpawnShipNearPlanet(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId);
+                CombatState.HullBreachTimer = 0f;
+                CombatState.PostRebuildGraceTimer = MothershipCombatState.PostRebuildGraceSeconds;
+            }
+
+            _spawnGraceTimer = Mathf.Max(_spawnGraceTimer, MothershipCombatState.PostRebuildGraceSeconds + 1.5f);
+            _shieldVisualState = default;
+            _shieldImpactFlashTimer = 0f;
+            ForceRestorePlayerShipVisualAfterRespawn();
+            SyncAllVisuals(0f);
+            SnapCameraBehindShip();
+            ClearSpaceMonsterCombatStateOnDeath();
+
+            GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/hero/sfx_hero_respawn_01", 0.88f);
+            GameAudioManager.PlaySfxGlobal(GameSfxKind.TimeLoopRewind, 0.88f);
+
+            _pointerClickLatchedInFreeCursor = false;
+            _suppressMouseFireUntilRelease = false;
+            _allowMouseWeaponFire = true;
+            ApplyJetFlightCursorLock(wantLocked: !IsCosmicAct1IntroPaused && !IsAct1CutscenePlaying && !StarMapWantsCursor && !GameCursorTheme.IsUiPointerRequired);
+        }
+
+        private void HandleSpaceDeathReturnMothershipChosen()
+        {
+            _spaceDeathModal?.Close();
+            UIInputBlocker.SetModalOpen(UI.SpaceDeathModalOverlay.InputGateOwner, false);
+            _isSpaceShipDead = false;
+            _spaceDeathModalShown = false;
+            _spaceDeathSequenceTimer = 0f;
+            ForceEndKillCamAndRestoreTimeScale();
+
+            if (_session != null)
+                _session.CurrentMode = GameModeState.SpaceFlight3D;
+            _session?.ClearPendingSpaceFlightState();
+            SyncMothershipStatsToPhysics(refillVitals: true);
+            PhysicsWorld?.SpawnShipNearPlanet(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId);
+            CombatState.HullBreachTimer = 0f;
+            CombatState.PostRebuildGraceTimer = MothershipCombatState.PostRebuildGraceSeconds;
+            _spawnGraceTimer = Mathf.Max(_spawnGraceTimer, MothershipCombatState.PostRebuildGraceSeconds + 1.5f);
+            _shieldVisualState = default;
+            _shieldImpactFlashTimer = 0f;
+            ForceRestorePlayerShipVisualAfterRespawn();
+            SyncAllVisuals(0f);
+            SnapCameraBehindShip();
+            ClearSpaceMonsterCombatStateOnDeath();
+
+            GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/hero/sfx_hero_respawn_01", 0.88f);
+
+            _pointerClickLatchedInFreeCursor = false;
+            _suppressMouseFireUntilRelease = false;
+            _allowMouseWeaponFire = true;
+            ApplyJetFlightCursorLock(wantLocked: !IsCosmicAct1IntroPaused && !IsAct1CutscenePlaying && !StarMapWantsCursor && !GameCursorTheme.IsUiPointerRequired);
+        }
+
         public bool IsDockedAtPlanetaryMothership
         {
             get
@@ -871,7 +1272,7 @@ namespace PlanetDiscover.Presentation
         private void HandleWarpMaterializedInsidePlanet(CelestialBodyPhysicsState fatalBody)
         {
             if (!IsActive || PhysicsWorld == null) return;
-            if (InvulnerabilityGuard.IsInvulnerable) return;
+            if (InvulnerabilityGuard.IsInvulnerable || _isSpaceShipDead) return;
             CancelAutopilot(silent: true);
             TriggerWormholeExitBurst();
             CombatState.ForceInstantFatalHullBreach();
@@ -891,11 +1292,38 @@ namespace PlanetDiscover.Presentation
             string causeEn,
             bool relocateToPlanetaryMothership)
         {
-            if (InvulnerabilityGuard.IsInvulnerable) return;
+            if (InvulnerabilityGuard.IsInvulnerable || _isSpaceShipDead) return;
+
+            // Define _isSpaceShipDead ANTES de TriggerPlayerShipExplosionDebris para suprimir o banner antigo de auto-reconstrução
+            // e manter o casco oculto entre os destroços até a escolha no Modal de Morte Espacial.
+            _isSpaceShipDead = true;
+            _spaceDeathSequenceTimer = SpaceDeathSequenceDurationSeconds;
+            _spaceDeathModalShown = false;
+            // Bloqueia atalhos ([ESC]/[U]/[J]/[C]/[M]/QuickSave) já durante a janela de 1.65s da explosão.
+            UIInputBlocker.SetModalOpen(UI.SpaceDeathModalOverlay.InputGateOwner, true);
+
+            CombatState.CurrentHullHp = 0f;
+            CombatState.CurrentShieldHp = 0f;
+            CombatState.ForceInstantFatalHullBreach();
+            CancelAutopilot(silent: true);
+            _dualLaserVfx?.ForceStopImmediate();
+
+            var leaderBefore = _session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
+            int levelBefore = leaderBefore != null ? Mathf.Max(1, leaderBefore.Level) : 1;
+            int totalXpBefore = leaderBefore != null
+                ? (int)Math.Min(int.MaxValue, Math.Max(0L, DeathRewindNoticeRules.TotalXp(levelBefore, leaderBefore.Experience)))
+                : 0;
+
             long xpLost = 0L;
             int levelsLost = 0;
             if (_session != null)
                 _session.ForfeitSessionUnconsolidatedXpOnDeath(out xpLost, out levelsLost);
+
+            var leaderAfter = _session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
+            int levelAfter = leaderAfter != null ? Mathf.Max(1, leaderAfter.Level) : levelBefore;
+            int totalXpAfter = leaderAfter != null
+                ? (int)Math.Min(int.MaxValue, Math.Max(0L, DeathRewindNoticeRules.TotalXp(levelAfter, leaderAfter.Experience)))
+                : Math.Max(0, totalXpBefore - (int)Math.Min(int.MaxValue, xpLost));
 
             ClearSpaceMonsterCombatStateOnDeath();
 
@@ -907,16 +1335,25 @@ namespace PlanetDiscover.Presentation
                 xpLostOnDeath: xpLost,
                 levelsLostOnDeath: levelsLost);
 
-            if (relocateToPlanetaryMothership && PhysicsWorld != null)
-            {
-                PhysicsWorld.SpawnShipNearPlanet(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId);
-                _relocateToPlanetaryMothershipOnRebuild = true;
-                if (_shipRoot != null)
-                {
-                    _shipRoot.transform.localPosition = ToV3(PhysicsWorld.Ship.Position);
-                    _shipRoot.transform.localRotation = ToQ(PhysicsWorld.Ship.Orientation);
-                }
-            }
+            ApplyJetFlightCursorLock(false);
+            GameAudioManager.Instance?.PlaySfxResource("Audio/SFX/world/sfx_world_death_sting_01", 0.90f);
+
+            string inferSource = !string.IsNullOrWhiteSpace(causeEn) ? causeEn : causePt;
+            string reasonDisplay = TLocal(causePt ?? causeEn ?? "", causeEn ?? causePt ?? "");
+            string sectorLabel = ResolveCurrentSpaceSectorLabel();
+            ResolveSpaceDeathCheckpointInfo(out bool hasSavedCheckpoint, out string savedLabel);
+            _pendingSpaceDeathReport = SpaceDeathNoticeRules.BuildReport(
+                SpaceDeathNoticeRules.InferCause(inferSource),
+                reasonDisplay,
+                sectorLabel,
+                (int)Math.Min(int.MaxValue, Math.Max(0L, xpLost)),
+                Math.Max(0, levelsLost),
+                levelBefore,
+                levelAfter,
+                totalXpBefore,
+                totalXpAfter,
+                hasSavedCheckpoint,
+                savedLabel);
 
             if (xpLost > 0L)
             {
@@ -928,15 +1365,6 @@ namespace PlanetDiscover.Presentation
                     new Color(1.00f, 0.24f, 0.28f),
                     isCrit: true,
                     isBig: true);
-                OnToastMessage?.Invoke(TLocal(
-                    $"{causePt} TODO o XP não consolidado da sessão foi perdido (-{xpLost:N0} XP{lvSuffixPt})! Retorne à Nave-Mãe Planetária para salvar XP.",
-                    $"{causeEn} ALL unconsolidated session XP was lost (-{xpLost:N0} XP{lvSuffixEn})! Return to the Planetary Mothership to bank XP."));
-            }
-            else
-            {
-                OnToastMessage?.Invoke(TLocal(
-                    $"{causePt} Nave reconstruída via IA Regenerativa.",
-                    $"{causeEn} Ship reconstructed via Regen AI."));
             }
         }
 

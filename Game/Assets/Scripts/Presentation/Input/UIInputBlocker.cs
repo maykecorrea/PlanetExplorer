@@ -266,6 +266,7 @@ namespace PlanetDiscover.Presentation.Input
         private static readonly HashSet<string> DefaultPersistentOwners = new HashSet<string>(System.StringComparer.Ordinal)
         {
             "death-rewind-notice",
+            "space-death-modal",
             "GlobalOnlineChatInput",
             "GlobalOnlineChatDragging",
             "Item3DFullInspectorModal",
@@ -287,6 +288,7 @@ namespace PlanetDiscover.Presentation.Input
 
         public static UIInputGateState GateState => State;
         public static bool IsModalOpen => State.IsModalOpen;
+        public static bool IsModalOpenFor(string owner) => State.IsOpenBy(owner);
 
         private static int Frame => Time.frameCount;
         private static float Now => Time.unscaledTime;

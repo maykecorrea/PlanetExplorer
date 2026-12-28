@@ -420,6 +420,15 @@ namespace PlanetDiscover.Presentation.UI
         private void HandleHardcoreKillEvent(SpaceHardcoreKillEvent evt)
         {
             if (!_isBuilt || _hardcoreKillHud == null) return;
+            // On fatal player death, SpaceDeathModalOverlay owns the full death & respawn choice UI;
+            // keep direct non-fatal TriggerPlayerShipExplosionDebris tests intact (IsSpaceShipDead == false).
+            if (evt.IsPlayerShipBreakup && _flightCtrl != null && _flightCtrl.IsSpaceShipDead)
+            {
+                _hardcoreKillHud.HideImmediate();
+                if (_cosmicActSummaryBackdrop != null && _cosmicActSummaryBackdrop.style.display == DisplayStyle.Flex)
+                    CloseCosmicActSummaryModal();
+                return;
+            }
             Vector2? projected = null;
             Camera cam = _flightCtrl?.FlightCamera;
             if (cam != null && TryProjectWorldToPanel(cam, evt.ExplosionWorldPos, out Vector2 px))
@@ -565,6 +574,12 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_isBuilt || !_isVisible) return;
             RefreshInvulnerableBadge();
+            if (_flightCtrl != null && _flightCtrl.IsSpaceShipDead
+                && _cosmicActSummaryBackdrop != null
+                && _cosmicActSummaryBackdrop.style.display == DisplayStyle.Flex)
+            {
+                CloseCosmicActSummaryModal();
+            }
             if (_flightCtrl?.PhysicsWorld == null) return;
 
             var pw = _flightCtrl.PhysicsWorld;
@@ -1702,7 +1717,8 @@ namespace PlanetDiscover.Presentation.UI
         private void RefreshInvulnerableBadge()
         {
             if (_invulnBadge == null) return;
-            bool show = _isVisible && !_starMapExpandedOpen && InvulnerabilityGuard.IsInvulnerable;
+            bool show = _isVisible && !_starMapExpandedOpen && InvulnerabilityGuard.IsInvulnerable
+                && (_flightCtrl == null || !_flightCtrl.IsSpaceShipDead);
             var display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (_invulnBadge.style.display != display)
                 _invulnBadge.style.display = display;
@@ -3571,6 +3587,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void HandleCosmicActSummaryReady(CosmicActCompletionSummary summary)
         {
+            if (_flightCtrl != null && _flightCtrl.IsSpaceShipDead) return;
             if (summary == null || !_isBuilt || _cosmicActSummaryBackdrop == null) return;
             _lastCosmicActSummary = summary;
             bool en = AtlasEnglish;

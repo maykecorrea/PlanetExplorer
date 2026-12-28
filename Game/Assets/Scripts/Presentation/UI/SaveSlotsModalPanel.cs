@@ -213,6 +213,8 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             if (wasOpen) SfxBus.RaisePanel("save-slots", false);
+            if (!SaveLoadAlertModal.IsAnyOpen)
+                GameBootstrapController.SuppressWorldRefreshDuringManualSlotLoad = false;
 
             var cb = _onClosed;
             _onClosed = null;
@@ -357,55 +359,124 @@ namespace PlanetDiscover.Presentation.UI
         private void LoadSlot(int slotIdx)
         {
             if (_session == null) return;
-            var res = _session.LoadFromManualSlot(slotIdx);
-            bool ok = res != null && res.Ok;
-            if (ok)
+            bool keepWorldRefreshSuppressed = false;
+            GameBootstrapController.SuppressWorldRefreshDuringManualSlotLoad = true;
+            try
             {
-                GameInputBindings.LoadForAccount(_session.ActiveAccountId);
-                GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
-                if (_session.Journey != null)
-                    GameSettingsManager.SetHeroGender(_session.Journey.HeroIsFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
-                KharDunSceneRuntimeController.SharedPhase1Session = _session;
-            }
-            int row = _slotIndexByRow.IndexOf(slotIdx);
-            if (row >= 0) _selection.Select(row);
-            RefreshSlots(pickDefaultSelection: false);
-            SetStatus(res != null ? res.Message : $"Slot {slotIdx} carregado.", ok ? StatusTone.Success : StatusTone.Warning);
-            if (ok) TriggerCardBurst(_slotIndexByRow.IndexOf(slotIdx), isLoad: true);
-            SfxBus.RaiseSaved(ok);
+                var res = _session.LoadFromManualSlot(slotIdx);
+                bool ok = res != null && res.Ok;
+                if (ok)
+                {
+                    GameInputBindings.LoadForAccount(_session.ActiveAccountId);
+                    GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
+                    if (_session.Journey != null)
+                        GameSettingsManager.SetHeroGender(_session.Journey.HeroIsFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
+                    KharDunSceneRuntimeController.SharedPhase1Session = _session;
+                }
+                int row = _slotIndexByRow.IndexOf(slotIdx);
+                if (row >= 0) _selection.Select(row);
+                RefreshSlots(pickDefaultSelection: false);
+                SetStatus(res != null ? res.Message : $"Slot {slotIdx} carregado.", ok ? StatusTone.Success : StatusTone.Warning);
+                if (ok) TriggerCardBurst(_slotIndexByRow.IndexOf(slotIdx), isLoad: true);
+                SfxBus.RaiseSaved(ok);
 
-            Action onAlertDismissed = null;
-            if (ok && Application.isPlaying)
+                Action onAlertDismissed = null;
+                if (ok && Application.isPlaying)
+                {
+                    var loadedSession = _session;
+                    onAlertDismissed = () => RouteSceneAfterManualSlotLoad(loadedSession);
+                }
+
+                var alertModal = SaveLoadAlertModal.ShowLoadResult(
+                    ok,
+                    slotIdx,
+                    res?.Message,
+                    FindSlotSummary(slotIdx),
+                    _session.CurrentSaveLocationLabel ?? _checkpointLocationLabel,
+                    onDismissed: onAlertDismissed);
+
+                if (onAlertDismissed != null && alertModal != null && alertModal.IsOpen)
+                {
+                    keepWorldRefreshSuppressed = true;
+                }
+                else if (onAlertDismissed != null)
+                {
+                    // Se o alerta falhou ao abrir em PlayMode, roteia imediatamente para nao reter o flag nem perder PendingRestoreSpaceFlightState.
+                    onAlertDismissed();
+                }
+            }
+            finally
             {
-                var loadedSession = _session;
-                onAlertDismissed = () => RouteSceneAfterManualSlotLoad(loadedSession);
+                if (!keepWorldRefreshSuppressed)
+                    GameBootstrapController.SuppressWorldRefreshDuringManualSlotLoad = false;
             }
-
-            SaveLoadAlertModal.ShowLoadResult(
-                ok,
-                slotIdx,
-                res?.Message,
-                FindSlotSummary(slotIdx),
-                _session.CurrentSaveLocationLabel ?? _checkpointLocationLabel,
-                onDismissed: onAlertDismissed);
         }
 
         private void RouteSceneAfterManualSlotLoad(GameSession loadedSession)
         {
-            if (loadedSession == null || !Application.isPlaying) return;
-            Close();
-            KharDunSceneRuntimeController.SharedPhase1Session = loadedSession;
-            if (GameBootstrapController.ResolveTargetSceneForSession(loadedSession, out string targetScene, out string loadingMapId)
-                && !string.IsNullOrWhiteSpace(targetScene)
-                && Application.CanStreamedLevelBeLoaded(targetScene))
+            try
             {
-                MapTransitionLoadingController.TransitionToScene(targetScene, loadingMapId, loadedSession);
+                if (loadedSession == null || !Application.isPlaying) return;
+                Close();
+                KharDunSceneRuntimeController.SharedPhase1Session = loadedSession;
+                GameBootstrapController.SuppressWorldRefreshDuringManualSlotLoad = false;
+
+                if (loadedSession.CurrentMode == GameModeState.SpaceFlight3D)
+                {
+                    GameBootstrapController.PendingCrossScenePlanetResume = true;
+                    GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = true;
+                    GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = true;
+
+                    bool inPlanetDiscover = string.Equals(
+                        SceneManager.GetActiveScene().name,
+                        "PlanetDiscover",
+                        StringComparison.OrdinalIgnoreCase);
+                    if (inPlanetDiscover)
+                    {
+                        var bootstrap = FindFirstObjectByType<GameBootstrapController>();
+                        if (bootstrap != null && ReferenceEquals(bootstrap.Session, loadedSession))
+                        {
+                            bootstrap.ActivateLoadedSpaceFlightSessionInPlace();
+                            return;
+                        }
+                    }
+
+                    if (Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+                    {
+                        if (!MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "cosmic_universe_map", loadedSession))
+                        {
+                            GameBootstrapController.PendingCrossScenePlanetResume = false;
+                            GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = false;
+                            GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
+                        }
+                    }
+                    else
+                    {
+                        GameBootstrapController.PendingCrossScenePlanetResume = false;
+                        GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = false;
+                        GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
+                    }
+                    return;
+                }
+
+                GameBootstrapController.PendingCrossSceneSpaceFlightLaunch = false;
+                GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
+                if (GameBootstrapController.ResolveTargetSceneForSession(loadedSession, out string targetScene, out string loadingMapId)
+                    && !string.IsNullOrWhiteSpace(targetScene)
+                    && Application.CanStreamedLevelBeLoaded(targetScene))
+                {
+                    MapTransitionLoadingController.TransitionToScene(targetScene, loadingMapId, loadedSession);
+                }
+                else if (!string.Equals(SceneManager.GetActiveScene().name, "PlanetDiscover", StringComparison.OrdinalIgnoreCase)
+                    && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+                {
+                    GameBootstrapController.PendingCrossScenePlanetResume = true;
+                    MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "terra_nova", loadedSession);
+                }
             }
-            else if (!string.Equals(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name, "PlanetDiscover", StringComparison.OrdinalIgnoreCase)
-                && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+            finally
             {
-                GameBootstrapController.PendingCrossScenePlanetResume = true;
-                MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "terra_nova", loadedSession);
+                GameBootstrapController.SuppressWorldRefreshDuringManualSlotLoad = false;
             }
         }
 
@@ -499,8 +570,16 @@ namespace PlanetDiscover.Presentation.UI
                 RequestSave(_slotIndexByRow[_selection.Index]);
         }
 
+        private void OnDisable()
+        {
+            if (!SaveLoadAlertModal.IsAnyOpen)
+                GameBootstrapController.SuppressWorldRefreshDuringManualSlotLoad = false;
+        }
+
         private void OnDestroy()
         {
+            if (!SaveLoadAlertModal.IsAnyOpen)
+                GameBootstrapController.SuppressWorldRefreshDuringManualSlotLoad = false;
             VpsSaveSync.AnySyncCompleted -= HandleCloudSyncCompleted;
             StopVfxLoop();
             GameCursorTheme.SetUiPointerRequired("save-slots", false);

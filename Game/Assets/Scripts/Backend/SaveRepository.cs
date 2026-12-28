@@ -73,6 +73,36 @@ namespace PlanetDiscover.Backend
     }
 
     [Serializable]
+    public class SpaceFlightSaveSnapshot
+    {
+        public string OrbitPlanetId;
+        public float PosX;
+        public float PosY;
+        public float PosZ;
+        public float VelX;
+        public float VelY;
+        public float VelZ;
+        public float RotX;
+        public float RotY;
+        public float RotZ;
+        public float RotW = 1f;
+        public float CruiseThrottleRatio;
+        public float SpeedLimiterRatio = 1f;
+        public int PropulsionProfile;
+        public bool FlightAssistEnabled = true;
+        public float WarpFuel;
+        public float BoostEnergy = 1f;
+        public float HullHp;
+        public float ShieldHp;
+        public float AttackEnergy;
+
+        public SpaceFlightSaveSnapshot Clone()
+        {
+            return (SpaceFlightSaveSnapshot)MemberwiseClone();
+        }
+    }
+
+    [Serializable]
     public class GameSaveSnapshot
     {
         public int Version = 8;
@@ -147,6 +177,14 @@ namespace PlanetDiscover.Backend
         public List<PhaseEnigmaSolvedFlagDto> PhaseEnigmaSolvedFlags = new List<PhaseEnigmaSolvedFlagDto>();
         public SpaceBountyBoardState SpaceBounties;
         public HabitatDiscoveryProgress HabitatDiscovery;
+        public bool HasAutoSavedSpaceEntry;
+        public bool HasSavedGameMode;
+        public int SavedGameMode;
+        public bool HasSavedIsInsideMotherShip;
+        public bool SavedIsInsideMotherShip;
+        public bool HasSpaceFlightState;
+        public SpaceFlightSaveSnapshot SpaceFlightState;
+        public string PendingCosmicStoryActId;
     }
 
     /// <summary>
@@ -737,8 +775,21 @@ namespace PlanetDiscover.Backend
                     : new List<string>(),
                 PreferredWavePreset = string.IsNullOrWhiteSpace(session.PreferredWavePreset) ? "Balanced" : session.PreferredWavePreset,
                 ActiveEvent = session.Events.CurrentEvent,
-                HasActiveEvent = session.Events.CurrentEvent != null
+                HasActiveEvent = session.Events.CurrentEvent != null,
+                HasAutoSavedSpaceEntry = session.HasAutoSavedSpaceEntry,
+                HasSavedGameMode = true,
+                SavedGameMode = (int)session.CurrentMode,
+                HasSavedIsInsideMotherShip = true,
+                SavedIsInsideMotherShip = session.IsInsideMotherShip,
+                PendingCosmicStoryActId = session.PendingCosmicStoryActId ?? ""
             };
+
+            SpaceFlightSaveSnapshot spaceSnapshot = session.GetCapturedSpaceFlightStateForSave();
+            if (spaceSnapshot != null)
+            {
+                snap.HasSpaceFlightState = true;
+                snap.SpaceFlightState = spaceSnapshot;
+            }
 
             if (session.PhaseEnigmaSolvedFlags != null)
             {
@@ -891,6 +942,16 @@ namespace PlanetDiscover.Backend
                 ? ""
                 : snap.LastCheckpointSocketName;
             session.RestoreAutoSavedFirstEntryPlanets(snap.AutoSavedFirstEntryPlanets);
+            session.RestoreAutoSavedSpaceEntry(snap.HasAutoSavedSpaceEntry);
+            if (snap.HasSavedGameMode && Enum.IsDefined(typeof(GameModeState), snap.SavedGameMode))
+                session.CurrentMode = (GameModeState)snap.SavedGameMode;
+            if (snap.HasSavedIsInsideMotherShip)
+                session.RestoreIsInsideMotherShip(snap.SavedIsInsideMotherShip);
+            session.PendingCosmicStoryActId = snap.PendingCosmicStoryActId ?? "";
+            if (session.CurrentMode == GameModeState.SpaceFlight3D && snap.HasSpaceFlightState && snap.SpaceFlightState != null)
+                session.StagePendingSpaceFlightState(snap.SpaceFlightState);
+            else
+                session.ClearPendingSpaceFlightState();
             session.RestoreColonizedExplorationPlanetIds(snap.ColonizedExplorationPlanetIds);
             session.RestoreCompletedAureaNexoContractIds(snap.CompletedAureaNexoContractIds);
             session.RestoreCosmicMapMinigameProgress(snap.CosmicMapMinigamePiecesCollected, snap.SecretPlanetAetherUnlocked);

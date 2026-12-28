@@ -1,0 +1,913 @@
+/* ============================================================================
+   Planet Discover — Modal de Morte Espacial (Astral Cosmic Void / Celestial)
+   Namespace isolado: .pd-sd-* (zero colisao com outros modais).
+   Tipografia: PlanetDiscoverCosmicTitle (kicker / titulo / CTAs)
+               PlanetDiscoverRunic (corpo / causa / XP / dica / atalho).
+   Paleta:
+     - Indigo cosmico abissal:   #050714
+     - Prata estelar platinada:  #e8f1ff
+     - Ciano astral:             #5ce6ff
+     - Violeta do vazio etereo:  #9b7dff
+     - Ouro palido celestial:    #e5ca87
+     - Magenta-rosa supernova:   #ff5e9c (exclusivo para estado de perda de XP)
+   ============================================================================ */
+
+/* ---------- Raiz Full-Screen & Blindagem contra .pd-root Button ---------- */
+.pd-sd-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background-color: rgba(5, 7, 20, 0.90);
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 0.38s;
+    transition-timing-function: ease-out;
+}
+
+.pd-sd-root--entering {
+    opacity: 0;
+}
+
+.pd-sd-root--closing {
+    opacity: 0;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-in;
+}
+
+.pd-sd-root Label {
+    margin: 0;
+    padding: 0;
+    color: #dbe9ff;
+}
+
+.pd-sd-root Button {
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    border-radius: 0;
+    background-image: none;
+    background-color: transparent;
+    color: #e8f1ff;
+    -unity-text-align: middle-center;
+    translate: 0 0;
+    scale: 1 1;
+    opacity: 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pd-sd-root Button:hover {
+    background-color: transparent;
+    border-color: transparent;
+    color: #ffffff;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.pd-sd-root Button:active {
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+/* ---------- Scrim, Backdrop Respirando & Camadas Atmosfericas ---------- */
+.pd-sd-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(5, 7, 20, 0.92);
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 0.38s;
+    transition-timing-function: ease-out;
+}
+
+.pd-sd-scrim--entering {
+    opacity: 0;
+}
+
+.pd-sd-scrim--closing {
+    opacity: 0;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-in;
+}
+
+.pd-sd-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: #050714;
+    -unity-background-scale-mode: scale-and-crop;
+    opacity: 0.86;
+    scale: 1 1;
+    transition-property: scale, opacity;
+    transition-duration: 1.2s, 1.2s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pd-sd-backdrop--entering {
+    opacity: 0;
+    scale: 1.07 1.07;
+}
+
+.pd-sd-vignette {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-sd-stars {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-sd-particles {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+/* ---------- Palco Central (column-reverse: brasao flutua acima e a frente) ---------- */
+.pd-sd-stage {
+    position: relative;
+    width: 92%;
+    max-width: 920px;
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+    scale: 1 1;
+    opacity: 1;
+    transition-property: scale, opacity;
+    transition-duration: 0.42s, 0.34s;
+    transition-timing-function: ease-out-back, ease-out;
+}
+
+.pd-sd-stage--entering {
+    scale: 0.90 0.90;
+    opacity: 0;
+}
+
+.pd-sd-stage--closing {
+    scale: 0.94 0.94;
+    opacity: 0;
+    transition-duration: 0.18s, 0.16s;
+    transition-timing-function: ease-in, ease-in;
+}
+
+/* ---------- Brasao Astral Flutuante Sobre a Borda Superior do Card ---------- */
+.pd-sd-crest-wrap {
+    position: relative;
+    width: 480px;
+    height: 248px;
+    margin-bottom: -116px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+    scale: 1 1;
+    translate: 0 0;
+    opacity: 1;
+    transition-property: scale, translate, opacity;
+    transition-duration: 0.48s, 0.46s, 0.36s;
+    transition-timing-function: ease-out-back, ease-out-back, ease-out;
+}
+
+.pd-sd-crest-wrap--entering {
+    scale: 0.86 0.86;
+    translate: 0 14px;
+    opacity: 0;
+}
+
+.pd-sd-crest-aura {
+    position: absolute;
+    left: -36px;
+    top: -32px;
+    right: -36px;
+    bottom: -24px;
+    overflow: visible;
+}
+
+.pd-sd-astrolabe {
+    position: absolute;
+    left: 60px;
+    top: -12px;
+    right: 60px;
+    bottom: -12px;
+    overflow: visible;
+}
+
+.pd-sd-crest-image {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-sd-crest-glow-fx {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+/* ---------- Cartao Principal 9-Slice Astral Chanfrado ---------- */
+.pd-sd-card {
+    position: relative;
+    width: 100%;
+    max-width: 880px;
+    max-height: 80%;
+    padding: 130px 46px 34px 46px;
+    flex-direction: column;
+    align-items: stretch;
+    background-image: resource("Textures/UI/SpaceDeath/frame_space_death_card");
+    -unity-slice-left: 64;
+    -unity-slice-right: 64;
+    -unity-slice-top: 64;
+    -unity-slice-bottom: 64;
+    -unity-slice-scale: 0.46;
+    background-color: transparent;
+    border-width: 0;
+    border-radius: 0;
+    overflow: hidden;
+    scale: 1 1;
+    opacity: 1;
+    transition-property: scale, opacity;
+    transition-duration: 0.42s, 0.34s;
+    transition-timing-function: ease-out-back, ease-out;
+}
+
+.pd-sd-card--entering {
+    scale: 0.88 0.88;
+    opacity: 0;
+}
+
+.pd-sd-card--closing {
+    scale: 0.94 0.94;
+    opacity: 0;
+    transition-duration: 0.18s, 0.16s;
+    transition-timing-function: ease-in, ease-in;
+}
+
+/* Lavagem interna sutil do vazio cosmico, contida dentro do chanfro da moldura */
+.pd-sd-card-bg {
+    position: absolute;
+    left: 18px;
+    top: 18px;
+    right: 18px;
+    bottom: 18px;
+    border-radius: 10px;
+    background-color: #121536;
+    -unity-background-scale-mode: scale-and-crop;
+    opacity: 0.13;
+    overflow: hidden;
+}
+
+.pd-sd-card-rim-fx {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+}
+
+/* ---------- Cabecalho: Kicker, Titulo, Divisor & Pilula de Causa ---------- */
+.pd-sd-kicker-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 6px;
+}
+
+.pd-sd-kicker-line {
+    height: 1px;
+    flex-grow: 1;
+    max-width: 112px;
+    background-color: rgba(92, 230, 255, 0.48);
+}
+
+.pd-sd-kicker-line--left {
+    margin-right: 14px;
+}
+
+.pd-sd-kicker-line--right {
+    margin-left: 14px;
+}
+
+.pd-sd-kicker {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 3.6px;
+    color: #5ce6ff;
+    -unity-text-align: middle-center;
+    text-shadow: 0 0 14px rgba(92, 230, 255, 0.65);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-sd-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 38px;
+    -unity-font-style: bold;
+    letter-spacing: 3px;
+    color: #e8f1ff;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    text-shadow: 0 0 22px rgba(92, 230, 255, 0.55);
+    margin-top: 2px;
+    margin-bottom: 10px;
+    padding: 0;
+}
+
+.pd-sd-divider {
+    width: 100%;
+    height: 14px;
+    margin-bottom: 12px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-sd-cause-wrap {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 14px;
+}
+
+.pd-sd-cause-pill {
+    align-self: center;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 18px;
+    margin-bottom: 14px;
+    border-width: 1px;
+    border-color: rgba(155, 125, 255, 0.55);
+    border-top-color: rgba(232, 241, 255, 0.34);
+    background-color: rgba(24, 20, 58, 0.82);
+    border-radius: 999px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    color: #e2d9ff;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    text-shadow: 0 0 10px rgba(155, 125, 255, 0.45);
+}
+
+.pd-sd-cause-wrap .pd-sd-cause-pill {
+    margin-bottom: 0;
+}
+
+.pd-sd-cause-icon {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    margin-right: 8px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-sd-cause-text {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    color: #e2d9ff;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    text-shadow: 0 0 10px rgba(155, 125, 255, 0.45);
+    margin: 0;
+    padding: 0;
+}
+
+/* ---------- Area de Conteudo & Scroll ---------- */
+.pd-sd-scroll {
+    flex-shrink: 1;
+    margin-bottom: 6px;
+    background-color: transparent;
+}
+
+.pd-sd-scroll .unity-scroll-view__vertical-scroller {
+    width: 8px;
+    margin-left: 6px;
+}
+
+.pd-sd-scroll .unity-base-slider__tracker {
+    background-color: rgba(18, 22, 54, 0.55);
+    border-width: 0;
+    border-radius: 4px;
+}
+
+.pd-sd-scroll .unity-base-slider__dragger {
+    background-color: rgba(92, 230, 255, 0.55);
+    border-width: 0;
+    border-radius: 4px;
+}
+
+.pd-sd-body {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 16.5px;
+    color: #dbe9ff;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    text-shadow: 0 1px 6px rgba(5, 7, 20, 0.90);
+    margin-bottom: 16px;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+/* ---------- Caixa de XP: Magenta-Rosa Supernova (Perda) vs Ciano-Platina (Seguro) ---------- */
+.pd-sd-xp-box {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 20px;
+    margin-bottom: 12px;
+    border-radius: 6px;
+    border-left-width: 3px;
+    border-top-width: 1px;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+}
+
+.pd-sd-xp-box--loss {
+    background-color: rgba(44, 12, 34, 0.88);
+    border-left-color: #ff5e9c;
+    border-top-color: rgba(255, 94, 156, 0.52);
+    border-right-color: rgba(155, 125, 255, 0.38);
+    border-bottom-color: rgba(255, 94, 156, 0.48);
+}
+
+.pd-sd-xp-box--safe {
+    background-color: rgba(10, 24, 48, 0.86);
+    border-left-color: #5ce6ff;
+    border-top-color: rgba(92, 230, 255, 0.46);
+    border-right-color: rgba(232, 241, 255, 0.28);
+    border-bottom-color: rgba(92, 230, 255, 0.38);
+}
+
+.pd-sd-xp-icon {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    margin-right: 10px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-sd-xp-text {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 15.5px;
+    -unity-font-style: bold;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-sd-xp-text--loss {
+    color: #ffbcd6;
+    text-shadow: 0 0 12px rgba(255, 94, 156, 0.62);
+}
+
+.pd-sd-xp-text--safe {
+    color: #e8f1ff;
+    text-shadow: 0 0 12px rgba(92, 230, 255, 0.48);
+}
+
+/* ---------- Faixa de Dica Celestial (Ouro Palido + Icone PNG Real) ---------- */
+.pd-sd-tip {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 11px 18px;
+    margin-bottom: 4px;
+    border-radius: 6px;
+    background-color: rgba(14, 16, 40, 0.86);
+    border-left-width: 3px;
+    border-left-color: #e5ca87;
+    border-top-width: 1px;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+    border-top-color: rgba(229, 202, 135, 0.34);
+    border-right-color: rgba(155, 125, 255, 0.24);
+    border-bottom-color: rgba(229, 202, 135, 0.30);
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 14px;
+    color: #f2e2b8;
+    -unity-text-align: middle-left;
+    white-space: normal;
+}
+
+.pd-sd-tip-icon {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    margin-right: 12px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-sd-tip-text {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 14px;
+    color: #f2e2b8;
+    white-space: normal;
+    -unity-text-align: middle-left;
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+}
+
+/* ---------- Linha Responsiva de Acoes (CTAs Isolados) ---------- */
+.pd-sd-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    margin-top: 14px;
+}
+
+/* CTA Primario: Ciano Astral + Ouro Palido Celestial */
+.pd-sd-btn-primary,
+.pd-sd-root Button.pd-sd-btn-primary {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    min-width: 270px;
+    height: 54px;
+    padding-left: 24px;
+    padding-right: 24px;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin: 6px 8px;
+    font-size: 15.5px;
+    -unity-font-style: bold;
+    letter-spacing: 2.4px;
+    -unity-text-align: middle-center;
+    color: #f4f9ff;
+    background-image: none;
+    background-color: rgba(14, 48, 78, 0.94);
+    border-width: 1.5px;
+    border-top-width: 1.5px;
+    border-bottom-width: 2.5px;
+    border-color: #5ce6ff;
+    border-top-color: #e5ca87;
+    border-bottom-color: #9b7dff;
+    border-radius: 6px;
+    text-shadow: 0 0 14px rgba(92, 230, 255, 0.62);
+    translate: 0 0;
+    scale: 1 1;
+    opacity: 1;
+    transition-property: background-color, border-color, color, translate, scale, text-shadow, opacity;
+    transition-duration: 0.16s, 0.16s, 0.14s, 0.14s, 0.14s, 0.16s, 0.16s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-sd-btn-primary:hover,
+.pd-sd-root Button.pd-sd-btn-primary:hover {
+    background-color: rgba(24, 78, 120, 0.98);
+    border-color: #aef4ff;
+    border-top-color: #fff2c8;
+    border-bottom-color: #5ce6ff;
+    color: #ffffff;
+    text-shadow: 0 0 18px rgba(174, 244, 255, 0.85);
+    translate: 0 -2px;
+    scale: 1.035 1.035;
+}
+
+.pd-sd-btn-primary:active,
+.pd-sd-root Button.pd-sd-btn-primary:active {
+    background-color: rgba(12, 60, 96, 1.0);
+    border-color: #e8f1ff;
+    border-top-color: #e5ca87;
+    border-bottom-color: #5ce6ff;
+    color: #ffffff;
+    text-shadow: 0 0 14px rgba(174, 244, 255, 0.72);
+    translate: 0 1px;
+    scale: 0.97 0.97;
+}
+
+.pd-sd-btn-primary:focus,
+.pd-sd-root Button.pd-sd-btn-primary:focus {
+    border-color: #aef4ff;
+    border-top-color: #e5ca87;
+}
+
+.pd-sd-btn-primary:disabled,
+.pd-sd-root Button.pd-sd-btn-primary:disabled {
+    opacity: 0.48;
+    translate: 0 0;
+    scale: 1 1;
+}
+
+/* CTA Secundario: Obsidiana Indigo Translucida + Violeta do Vazio */
+.pd-sd-btn-secondary,
+.pd-sd-root Button.pd-sd-btn-secondary {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    min-width: 230px;
+    height: 54px;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin: 6px 8px;
+    font-size: 14.5px;
+    -unity-font-style: bold;
+    letter-spacing: 2px;
+    -unity-text-align: middle-center;
+    color: #e8f1ff;
+    background-image: none;
+    background-color: rgba(16, 17, 42, 0.86);
+    border-width: 1.5px;
+    border-top-width: 1.5px;
+    border-bottom-width: 2px;
+    border-color: rgba(155, 125, 255, 0.48);
+    border-top-color: rgba(232, 241, 255, 0.34);
+    border-bottom-color: rgba(92, 230, 255, 0.34);
+    border-radius: 6px;
+    text-shadow: 0 1px 8px rgba(5, 7, 20, 0.90);
+    translate: 0 0;
+    scale: 1 1;
+    opacity: 1;
+    transition-property: background-color, border-color, color, translate, scale, text-shadow, opacity;
+    transition-duration: 0.16s, 0.16s, 0.14s, 0.14s, 0.14s, 0.16s, 0.16s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-sd-btn-secondary:hover,
+.pd-sd-root Button.pd-sd-btn-secondary:hover {
+    background-color: rgba(34, 28, 78, 0.94);
+    border-color: #9b7dff;
+    border-top-color: #e8f1ff;
+    border-bottom-color: #5ce6ff;
+    color: #ffffff;
+    text-shadow: 0 0 14px rgba(155, 125, 255, 0.72);
+    translate: 0 -1px;
+    scale: 1.025 1.025;
+}
+
+.pd-sd-btn-secondary:active,
+.pd-sd-root Button.pd-sd-btn-secondary:active {
+    background-color: rgba(44, 34, 96, 0.98);
+    border-color: #e8f1ff;
+    border-top-color: #e8f1ff;
+    border-bottom-color: #9b7dff;
+    color: #ffffff;
+    text-shadow: 0 0 12px rgba(155, 125, 255, 0.65);
+    translate: 0 1px;
+    scale: 0.97 0.97;
+}
+
+.pd-sd-btn-secondary:focus,
+.pd-sd-root Button.pd-sd-btn-secondary:focus {
+    border-color: #9b7dff;
+    border-top-color: #e8f1ff;
+}
+
+.pd-sd-btn-secondary:disabled,
+.pd-sd-root Button.pd-sd-btn-secondary:disabled {
+    opacity: 0.48;
+    translate: 0 0;
+    scale: 1 1;
+}
+
+.pd-sd-btn-icon {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    margin-right: 10px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.pd-sd-btn-label {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin: 0;
+    padding: 0;
+    color: #e8f1ff;
+}
+
+.pd-sd-btn-primary .pd-sd-btn-label {
+    font-size: 15.5px;
+    letter-spacing: 2.2px;
+    color: #f4f9ff;
+}
+
+.pd-sd-btn-secondary .pd-sd-btn-label {
+    font-size: 14.5px;
+    letter-spacing: 1.9px;
+    color: #e8f1ff;
+}
+
+.pd-sd-btn-primary:hover .pd-sd-btn-label,
+.pd-sd-btn-secondary:hover .pd-sd-btn-label {
+    color: #ffffff;
+}
+
+/* ---------- Atalho de Teclado ---------- */
+.pd-sd-keyhint {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
+    font-size: 12px;
+    letter-spacing: 1.4px;
+    color: rgba(214, 228, 255, 0.68);
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-top: 10px;
+}
+
+/* ---------- Modificadores Compactos / Viewports Estreitos (1280x720 e menores) ---------- */
+.pd-sd-root--narrow .pd-sd-stage,
+.pd-sd-root--compact .pd-sd-stage {
+    width: 96%;
+    max-width: 760px;
+}
+
+.pd-sd-root--narrow .pd-sd-crest-wrap,
+.pd-sd-root--compact .pd-sd-crest-wrap {
+    width: 360px;
+    height: 196px;
+    margin-bottom: -90px;
+}
+
+.pd-sd-root--narrow .pd-sd-card,
+.pd-sd-root--compact .pd-sd-card {
+    max-height: 84%;
+    padding: 104px 28px 24px 28px;
+}
+
+.pd-sd-root--narrow .pd-sd-kicker,
+.pd-sd-root--compact .pd-sd-kicker {
+    font-size: 11px;
+    letter-spacing: 2.8px;
+}
+
+.pd-sd-root--narrow .pd-sd-title,
+.pd-sd-root--compact .pd-sd-title {
+    font-size: 28px;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+}
+
+.pd-sd-root--narrow .pd-sd-divider,
+.pd-sd-root--compact .pd-sd-divider {
+    height: 10px;
+    margin-bottom: 9px;
+}
+
+.pd-sd-root--narrow .pd-sd-cause-wrap,
+.pd-sd-root--compact .pd-sd-cause-wrap {
+    margin-bottom: 10px;
+}
+
+.pd-sd-root--narrow .pd-sd-cause-pill,
+.pd-sd-root--compact .pd-sd-cause-pill {
+    padding: 4px 14px;
+    margin-bottom: 10px;
+    font-size: 11.5px;
+    letter-spacing: 1.2px;
+}
+
+.pd-sd-root--narrow .pd-sd-cause-wrap .pd-sd-cause-pill,
+.pd-sd-root--compact .pd-sd-cause-wrap .pd-sd-cause-pill {
+    margin-bottom: 0;
+}
+
+.pd-sd-root--narrow .pd-sd-cause-text,
+.pd-sd-root--compact .pd-sd-cause-text {
+    font-size: 11.5px;
+    letter-spacing: 1.2px;
+}
+
+.pd-sd-root--narrow .pd-sd-body,
+.pd-sd-root--compact .pd-sd-body {
+    font-size: 14.5px;
+    margin-bottom: 12px;
+    padding-left: 4px;
+    padding-right: 4px;
+}
+
+.pd-sd-root--narrow .pd-sd-xp-box,
+.pd-sd-root--compact .pd-sd-xp-box {
+    padding: 9px 14px;
+    margin-bottom: 9px;
+}
+
+.pd-sd-root--narrow .pd-sd-xp-text,
+.pd-sd-root--compact .pd-sd-xp-text {
+    font-size: 13.5px;
+}
+
+.pd-sd-root--narrow .pd-sd-tip,
+.pd-sd-root--compact .pd-sd-tip {
+    padding: 8px 14px;
+    font-size: 12.5px;
+}
+
+.pd-sd-root--narrow .pd-sd-tip-text,
+.pd-sd-root--compact .pd-sd-tip-text {
+    font-size: 12.5px;
+}
+
+.pd-sd-root--narrow .pd-sd-actions,
+.pd-sd-root--compact .pd-sd-actions {
+    margin-top: 10px;
+}
+
+.pd-sd-root--narrow .pd-sd-btn-primary,
+.pd-sd-root--narrow Button.pd-sd-btn-primary,
+.pd-sd-root--compact .pd-sd-btn-primary,
+.pd-sd-root--compact Button.pd-sd-btn-primary {
+    min-width: 224px;
+    height: 46px;
+    padding-left: 18px;
+    padding-right: 18px;
+    margin: 5px 6px;
+    font-size: 13.5px;
+    letter-spacing: 1.8px;
+}
+
+.pd-sd-root--narrow .pd-sd-btn-secondary,
+.pd-sd-root--narrow Button.pd-sd-btn-secondary,
+.pd-sd-root--compact .pd-sd-btn-secondary,
+.pd-sd-root--compact Button.pd-sd-btn-secondary {
+    min-width: 196px;
+    height: 46px;
+    padding-left: 16px;
+    padding-right: 16px;
+    margin: 5px 6px;
+    font-size: 13px;
+    letter-spacing: 1.5px;
+}
+
+.pd-sd-root--narrow .pd-sd-btn-icon,
+.pd-sd-root--compact .pd-sd-btn-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 8px;
+}
+
+.pd-sd-root--narrow .pd-sd-btn-primary .pd-sd-btn-label,
+.pd-sd-root--compact .pd-sd-btn-primary .pd-sd-btn-label {
+    font-size: 13.5px;
+    letter-spacing: 1.7px;
+}
+
+.pd-sd-root--narrow .pd-sd-btn-secondary .pd-sd-btn-label,
+.pd-sd-root--compact .pd-sd-btn-secondary .pd-sd-btn-label {
+    font-size: 13px;
+    letter-spacing: 1.4px;
+}
+
+.pd-sd-root--narrow .pd-sd-keyhint,
+.pd-sd-root--compact .pd-sd-keyhint {
+    font-size: 11px;
+    margin-top: 7px;
+}

@@ -60,6 +60,21 @@ namespace PlanetDiscover.Presentation
 
         public bool IsMothershipDefenseMissionActive =>
             IsCosmicStoryBattleActive && IsProtectedObjectiveActive(ActiveCosmicStoryAct);
+        private bool IsAct1MothershipDefenseActive =>
+            IsCosmicStoryBattleActive
+            && ActiveCosmicStoryAct != null
+            && string.Equals(ActiveCosmicStoryAct.ActId, CosmicStoryCampaignCatalog.Act1Id, StringComparison.OrdinalIgnoreCase);
+
+        internal Vector3 GetCosmicStoryObjectiveAnchorLocal()
+        {
+            if (IsAct1MothershipDefenseActive)
+                return GetMothershipLocalPosition();
+            if (ActiveCosmicStoryAct != null && IsProtectedObjectiveActive(ActiveCosmicStoryAct))
+                return _storyArenaCenterLocal;
+            return PhysicsWorld?.Ship != null
+                ? new Vector3(PhysicsWorld.Ship.Position.X, PhysicsWorld.Ship.Position.Y, PhysicsWorld.Ship.Position.Z)
+                : _storyArenaCenterLocal;
+        }
         public int CosmicStoryPlayerKills { get; private set; }
         public int CosmicStoryPlayerKillsRequired { get; private set; }
         public float MothershipDefenseHp { get; private set; }
@@ -99,9 +114,7 @@ namespace PlanetDiscover.Presentation
         private string _deferredStoryActAfterLaunchVideo;
         private float _mothershipShieldRegenDelay;
         private float _mothershipShieldPulse;
-        private float _mothershipCounterAttackTimer;
         private float _mothershipImpactVfxCooldown;
-        private int _mothershipSalvoCount;
         private int _act1ReplacementCounter;
         private bool _mothershipWarned60;
         private bool _mothershipWarned30;
@@ -128,6 +141,12 @@ namespace PlanetDiscover.Presentation
         public void NotifySpaceFlightLaunchVideoFinished(bool isTutorialOpen)
         {
             if (!IsActive) return;
+            if (_session != null && _session.TryAutoSaveOnFirstSpaceEntry(out int autoSlot) && autoSlot >= 0)
+            {
+                OnToastMessage?.Invoke(autoSlot >= 1
+                    ? TLocal($"Progresso salvo automaticamente (Slot {autoSlot}).", $"Progress auto-saved (Slot {autoSlot}).")
+                    : TLocal("Progresso salvo automaticamente no Espaço.", "Progress auto-saved in Space."));
+            }
             string deferredAct = _deferredStoryActAfterLaunchVideo;
             _deferredStoryActAfterLaunchVideo = null;
 
@@ -261,9 +280,7 @@ namespace PlanetDiscover.Presentation
             MothershipDefenseShield = MothershipDefenseMaxShield;
             _mothershipShieldRegenDelay = 0f;
             _mothershipShieldPulse = 0.25f;
-            _mothershipCounterAttackTimer = 0.25f;
             _mothershipImpactVfxCooldown = 0f;
-            _mothershipSalvoCount = 0;
             _act1ReplacementCounter = 0;
             _act1BattlefieldSpawned = false;
             _mothershipWarned60 = false;
@@ -289,7 +306,7 @@ namespace PlanetDiscover.Presentation
             _fleetEngine.MothershipHullRadiusMeters = 175f;
             _fleetEngine.PreventHostileKillsDuringIntro = true;
             // Aliados apoiam visualmente sem roubar todas as kills exigidas do jogador
-            _fleetEngine.SetAlliedDamageBuff(0.32f);
+            _fleetEngine.SetAlliedStoryDamageCapMult(0.32f);
 
             var rootGo = new GameObject("OrbitalFleetBattleRoot");
             _fleetRoot = rootGo.transform;
@@ -376,7 +393,6 @@ namespace PlanetDiscover.Presentation
             _fleetEngine.HostilesPrioritizeMothership = true;
             _fleetEngine.MothershipHullRadiusMeters = 175f;
             _fleetEngine.PreventHostileKillsDuringIntro = IsCosmicAct1IntroPaused || IsAct1CutscenePlaying;
-            _mothershipCounterAttackTimer = 0.20f;
             SpawnNextCosmicStoryWave();
         }
 
@@ -712,9 +728,7 @@ namespace PlanetDiscover.Presentation
             MothershipDefenseShield = MothershipDefenseMaxShield;
             _mothershipShieldRegenDelay = 0f;
             _mothershipShieldPulse = 0f;
-            _mothershipCounterAttackTimer = 0.5f;
             _mothershipImpactVfxCooldown = 0f;
-            _mothershipSalvoCount = 0;
             _act1ReplacementCounter = 0;
             _mothershipWarned60 = false;
             _mothershipWarned30 = false;
@@ -742,9 +756,9 @@ namespace PlanetDiscover.Presentation
             bool protectActive = IsProtectedObjectiveActive(act);
             _fleetEngine.SetTacticalOrder(protectActive ? SpaceFleetTacticalOrder.EscortDome_F2 : SpaceFleetTacticalOrder.FreeBreakOrbit_F3);
             _fleetEngine.HostilesPrioritizeMothership = protectActive;
-            _fleetEngine.MothershipHullRadiusMeters = 175f;
+            _fleetEngine.MothershipHullRadiusMeters = protectActive ? 175f : 18f;
             if (protectActive && CosmicStoryPlayerKillsRequired > 0)
-                _fleetEngine.SetAlliedDamageBuff(0.38f);
+                _fleetEngine.SetAlliedStoryDamageCapMult(0.38f);
 
             var rootGo = new GameObject("OrbitalFleetBattleRoot");
             _fleetRoot = rootGo.transform;
@@ -853,10 +867,12 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // Onda Inimiga Arconte! (No Ato I, cercam a Nave-Mãe Planetária real!)
+            // Onda Inimiga Arconte! (No Ato I cercam a Nave-Mãe Planetária; nos Atos V/IX cercam a arena da Arca/comboio!)
             int hIdx = 0;
             bool isMsDefenseSpawn = IsMothershipDefenseMissionActive;
-            Vector3 hostileAnchor = isMsDefenseSpawn ? GetMothershipLocalPosition() : shipLocal;
+            Vector3 hostileAnchor = IsAct1MothershipDefenseActive
+                ? GetMothershipLocalPosition()
+                : (isMsDefenseSpawn ? _storyArenaCenterLocal : shipLocal);
             if (wave.HostileShips != null)
             {
                 for (int i = 0; i < wave.HostileShips.Count; i++)
@@ -955,61 +971,13 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            if (CosmicStoryBattleResolved || _fleetEngine == null)
-                return;
-
-            // Contra-ataque real e contínuo da Nave-Mãe Planetária (ativo inclusive durante modal e diálogo de abertura!)
-            _mothershipCounterAttackTimer -= dt;
-            if (_mothershipCounterAttackTimer > 0f) return;
-            _mothershipCounterAttackTimer = 1.35f;
-
-            Vector3 msLocal = GetMothershipLocalPosition();
-            Vector3 msWorld = SpaceOriginOffset + msLocal;
-            bool showcaseOnly = IsCosmicAct1IntroPaused || IsAct1CutscenePlaying || InvulnerabilityGuard.IsInvulnerable;
-            var agents = _fleetEngine.CurrentAgents;
-            int count = _fleetEngine.AgentCount;
-            int shotsFired = 0;
-
-            for (int i = 0; i < count && shotsFired < 3; i++)
-            {
-                if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
-                Vector3 foeLocal = new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
-                if ((foeLocal - msLocal).sqrMagnitude > 1350f * 1350f) continue;
-
-                // Torres montadas diretamente na fuselagem orientada da Nave-Mãe real (wrapper localScale = 1, raio ~175m)
-                Vector3 localHullPt;
-                switch ((_mothershipSalvoCount + shotsFired) & 3)
-                {
-                    case 0: localHullPt = new Vector3(-56f, 42f, 48f); break;
-                    case 1: localHullPt = new Vector3(56f, 42f, 48f); break;
-                    case 2: localHullPt = new Vector3(0f, 52f, 92f); break;
-                    default: localHullPt = new Vector3(0f, -38f, -52f); break;
-                }
-                Vector3 muzzleWorld = _planetaryMothershipVisual != null
-                    ? _planetaryMothershipVisual.TransformPoint(localHullPt)
-                    : (msWorld + localHullPt);
-                Vector3 foeWorld = SpaceOriginOffset + foeLocal;
-                SpawnUniqueBeamVfx(muzzleWorld, foeWorld, new Color(0.28f, 0.94f, 1.00f), new Color(1.00f, 0.84f, 0.30f), 2.4f, 0.44f);
-
-                if (!showcaseOnly)
-                {
-                    float counterDmg = Mathf.Clamp(agents[i].MaxHealth * 0.14f, 18f, 52f);
-                    // fromPlayer: false -> Nave-Mãe ajuda no combate sem contabilizar nas 10 kills exigidas do jogador
-                    DamageSingleHostileFleetAgent(i, counterDmg, isCrit: false, fromPlayer: false);
-                }
-                shotsFired++;
-            }
-
-            if (shotsFired > 0)
-            {
-                _mothershipSalvoCount++;
-                if (_mothershipSalvoCount % 3 == 0)
-                    SpawnUniqueRingWaveVfx(msWorld, new Color(0.28f, 0.94f, 1.00f), 115f, 320f, 0.85f);
-            }
+            // O disparo das torres e a retaliação da Nave-Mãe Planetária agora rodam de forma unificada em
+            // TickPlanetaryMothershipDefenses (SpaceFlightWorld3DController.MothershipDefense.cs) para todos os modos e atos.
         }
 
         private void EnsureAct1HostileReinforcements(int aliveHostile)
         {
+            if (!IsAct1MothershipDefenseActive) return;
             if (_fleetEngine == null || CosmicStoryBattleResolved) return;
             int remainingKillsNeeded = Math.Max(0, CosmicStoryPlayerKillsRequired - CosmicStoryPlayerKills);
             if (remainingKillsNeeded <= 0) return;
@@ -1066,6 +1034,68 @@ namespace PlanetDiscover.Presentation
                 {
                     Vector3 toMs = (msLocal - pos).normalized;
                     _fleetEngine.SetAgentForward(agentIdx, new CosmicVec3(toMs.x, toMs.y, toMs.z), 0.25f);
+                }
+                SpawnUniqueRingWaveVfx(SpaceOriginOffset + pos, new Color(0.95f, 0.22f, 0.56f), 5f, 28f, 1.0f);
+            }
+        }
+
+        private void EnsureConvoyDefenseReinforcements(int aliveHostile)
+        {
+            if (IsAct1MothershipDefenseActive) return;
+            if (_fleetEngine == null || CosmicStoryBattleResolved) return;
+            int remainingKillsNeeded = Math.Max(0, CosmicStoryPlayerKillsRequired - CosmicStoryPlayerKills);
+            if (remainingKillsNeeded <= 0) return;
+            int desiredAlive = Math.Clamp(Math.Max(6, remainingKillsNeeded), 6, 8);
+            if (aliveHostile >= desiredAlive) return;
+
+            Vector3 anchorLocal = GetCosmicStoryObjectiveAnchorLocal();
+            int toSpawn = desiredAlive - aliveHostile;
+            for (int k = 0; k < toSpawn; k++)
+            {
+                _act1ReplacementCounter++;
+                string shipId;
+                float statScale;
+                float rad;
+                int slot = _act1ReplacementCounter % 6;
+                if (slot == 0)
+                {
+                    shipId = "ship_archon_siege_dreadnought";
+                    statScale = 1.70f;
+                    rad = 455f;
+                }
+                else if (slot == 2 || slot == 4)
+                {
+                    shipId = "ship_archon_lightning_lance";
+                    statScale = 1.60f;
+                    rad = 405f;
+                }
+                else
+                {
+                    shipId = "ship_archon_void_scythe";
+                    statScale = 1.55f;
+                    rad = 345f + (_act1ReplacementCounter % 2) * 40f;
+                }
+                float ang = (_act1ReplacementCounter * 1.37f) % (Mathf.PI * 2f);
+                float elev = ((_act1ReplacementCounter % 3) - 1) * 44f;
+                Vector3 pos = anchorLocal + new Vector3(Mathf.Cos(ang) * rad, elev, Mathf.Sin(ang) * rad);
+                int agentIdx = SpawnArmadaFleetShip(
+                    SpaceFleetFaction.HostileArchon,
+                    shipId,
+                    pos,
+                    statScale: statScale,
+                    isPlayerHangarShip: false,
+                    isBoss: false,
+                    bossTitle: "",
+                    callsign: $"ARC-C-{_act1ReplacementCounter}",
+                    wingRole: BattleFleetWingRole.Vanguard);
+                if (agentIdx >= 0)
+                {
+                    Vector3 toAnchor = anchorLocal - pos;
+                    if (toAnchor.sqrMagnitude > 1f)
+                    {
+                        Vector3 dir = toAnchor.normalized;
+                        _fleetEngine.SetAgentForward(agentIdx, new CosmicVec3(dir.x, dir.y, dir.z), 0.25f);
+                    }
                 }
                 SpawnUniqueRingWaveVfx(SpaceOriginOffset + pos, new Color(0.95f, 0.22f, 0.56f), 5f, 28f, 1.0f);
             }
@@ -1150,7 +1180,7 @@ namespace PlanetDiscover.Presentation
 
         private void TriggerCosmicActVictorySummary(CosmicStoryActDefinition act)
         {
-            if (act == null || CosmicStoryBattleResolved) return;
+            if (act == null || CosmicStoryBattleResolved || _isSpaceShipDead) return;
             CosmicStoryBattleResolved = true;
             CosmicStoryVictory = true;
             _act1WaitingForModal = false;
@@ -1223,7 +1253,7 @@ namespace PlanetDiscover.Presentation
 
         private void EmitCosmicActDefeatSummary(CosmicStoryActDefinition act, string reasonMsg)
         {
-            if (act == null) return;
+            if (act == null || _isSpaceShipDead) return;
             _act1WaitingForModal = false;
             _act1CameraSettleTimer = -1f;
             ReleaseAct1SettleInvulnerability();
@@ -1312,7 +1342,7 @@ namespace PlanetDiscover.Presentation
                 CosmicStoryActiveBossHpNormalized = maxSum > 0.1f ? Mathf.Clamp01(hpSum / maxSum) : 0f;
             }
 
-            if (CosmicStoryBattleResolved) return;
+            if (CosmicStoryBattleResolved || _isSpaceShipDead) return;
 
             // Derrota: no Ato I/IX/V ocorre se o objetivo protegido (Nave-Mãe/Cargueiros/Arca) ou o caça do jogador cair
             if (isMsDefense && (MothershipDefenseHp <= 0.1f || (ActiveCosmicMechanicState != null && ActiveCosmicMechanicState.IsDefeatConditionMet)))
@@ -1357,7 +1387,10 @@ namespace PlanetDiscover.Presentation
                         TriggerCosmicActVictorySummary(ActiveCosmicStoryAct);
                     return;
                 }
-                EnsureAct1HostileReinforcements(aliveHostile);
+                if (isAct1)
+                    EnsureAct1HostileReinforcements(aliveHostile);
+                else
+                    EnsureConvoyDefenseReinforcements(aliveHostile);
                 _storyLastAliveHostiles = _fleetEngine != null ? _fleetEngine.AliveHostileCount : aliveHostile;
                 return;
             }

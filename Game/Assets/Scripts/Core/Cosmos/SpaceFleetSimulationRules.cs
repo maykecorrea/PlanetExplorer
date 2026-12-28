@@ -53,6 +53,8 @@ namespace PlanetDiscover.Core.Cosmos
         public float AiStateTimer;
         public sbyte AiTurnSign;
         public byte Alive;
+        public int LastAttackerIndex;
+        public float LastAttackerTimer;
     }
 
     public struct SpaceFleetShotEvent
@@ -61,6 +63,7 @@ namespace PlanetDiscover.Core.Cosmos
         public CosmicVec3 EndPoint;
         /// <summary>&gt;= 0: índice de agente da frota | -2: alvo/Dreadnought travado em [R] | -3: Nave-Mãe.</summary>
         public int VictimAgentIndex;
+        public int AttackerAgentIndex;
         public float Damage;
         public SpaceFleetFaction Faction;
     }
@@ -80,19 +83,23 @@ namespace PlanetDiscover.Core.Cosmos
         public const float EscortDomeRadiusMeters = 360f;
         public const float SeparationRadiusMeters = 40f;
         public const float BreakOffRadiusMeters = 95f;
+        public const float RetaliationDurationSeconds = 8.0f;
 
-        // DS-224: dogfight legível — hostis mais lentos e mais resistentes; corridas de ataque retas + curvas amplas de retorno.
+        // DS-224: dogfight legível — hostis mais lentos e mais resistentes; corridas de ataque retas + curvas decisivas de retorno.
         /// <summary>Multiplicador de velocidade de cruzeiro das naves hostis (≈ -38%).</summary>
         public const float HostileSpeedMultiplier = 0.62f;
         /// <summary>Multiplicador de casco das naves hostis (+90%).</summary>
         public const float HostileHullMultiplier = 1.90f;
-        /// <summary>Multiplicador de taxa de giro das naves hostis (curvas mais amplas, raio maior).</summary>
-        public const float HostileTurnRateMultiplier = 0.42f;
+        /// <summary>Multiplicador de taxa de giro das naves hostis (curvas decisivas de engajamento).</summary>
+        public const float HostileTurnRateMultiplier = 0.72f;
         /// <summary>Distância do alvo a partir da qual a curva ampla de retorno termina e começa nova corrida reta.</summary>
         public const float WideTurnReengageDistanceMeters = 330f;
         /// <summary>Duração máxima de segurança de uma curva ampla (s).</summary>
         public const float WideTurnMaxSeconds = 7.5f;
-        public const float FireConeMinCos = 0.951f; // ~18 graus
+        public const float FireConeMinCos = 0.951f; // ~18 graus (legado/referência)
+        public const float InterceptorFireConeMinCos = 0.766f;  // ~40 graus
+        public const float FrigateFireConeMinCos = 0.469f;      // ~62 graus (torretas/costados)
+        public const float SiegeCruiserFireConeMinCos = 0.139f; // ~82 graus (baterias de costado)
         public const float MothershipSupremacyWeight = 15f;
 
         private readonly SpaceFleetAgent[] _bufA;
@@ -102,11 +109,14 @@ namespace PlanetDiscover.Core.Cosmos
         private int _count;
         private int _shotCount;
         private uint _frameCounter;
-        private float _alliedDamageBuffMult = 1f;
+        private float _alliedStoryDamageCapMult = 1f;
+        private float _alliedSkillDamageBuffMult = 1f;
 
         public int Capacity => _bufA.Length;
         public int AgentCount => _count;
         public int ShotEventCount => _shotCount;
+        public float AlliedStoryDamageCapMult => _alliedStoryDamageCapMult;
+        public float AlliedSkillDamageBuffMult => _alliedSkillDamageBuffMult;
         public SpaceFleetTacticalOrder CurrentOrder { get; private set; } = SpaceFleetTacticalOrder.EscortDome_F2;
         public float OrbitalSupremacyRatio { get; private set; } = 0.5f;
         public int AliveAlliedCount { get; private set; }
@@ -122,6 +132,45 @@ namespace PlanetDiscover.Core.Cosmos
 
         public SpaceFleetAgent[] CurrentAgents => _readingFromA ? _bufA : _bufB;
         public SpaceFleetShotEvent GetShotEvent(int index) => _shots[index];
+
+        public static float GetFireConeMinCos(SpaceFleetShipClass shipClass)
+        {
+            switch (shipClass)
+            {
+                case SpaceFleetShipClass.SiegeCruiser: return SiegeCruiserFireConeMinCos;
+                case SpaceFleetShipClass.Frigate: return FrigateFireConeMinCos;
+                default: return InterceptorFireConeMinCos;
+            }
+        }
+
+        public bool TryGetAgentPositionAndFaction(int index, out CosmicVec3 pos, out SpaceFleetFaction faction, out bool alive)
+        {
+            if (index < 0 || index >= _count)
+            {
+                pos = CosmicVec3.Zero;
+                faction = SpaceFleetFaction.AlliedAnu;
+                alive = false;
+                return false;
+            }
+
+            var a = CurrentAgents[index];
+            pos = a.Position;
+            faction = a.Faction;
+            alive = a.Alive != 0;
+            return true;
+        }
+
+        public bool TryGetAgentSnapshot(int index, out SpaceFleetAgent snapshot)
+        {
+            if (index < 0 || index >= _count)
+            {
+                snapshot = default;
+                return false;
+            }
+
+            snapshot = CurrentAgents[index];
+            return true;
+        }
 
         public void SetTacticalOrder(SpaceFleetTacticalOrder order)
         {
@@ -140,9 +189,20 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>Quando true (durante modal/diálogo de abertura do Ato I), o combate visual rola solto mas nenhuma nave morre antes do jogador assumir.</summary>
         public bool PreventHostileKillsDuringIntro { get; set; }
 
+        public void SetAlliedStoryDamageCapMult(float mult)
+        {
+            _alliedStoryDamageCapMult = Math.Max(0.10f, Math.Min(3.0f, mult));
+        }
+
+        public void SetAlliedSkillDamageBuff(float mult)
+        {
+            _alliedSkillDamageBuffMult = Math.Max(0.25f, Math.Min(3.0f, mult));
+        }
+
+        /// <summary>Compatibilidade retroativa: aplica o buff de habilidades sem sobrescrever o teto de dano da história.</summary>
         public void SetAlliedDamageBuff(float mult)
         {
-            _alliedDamageBuffMult = Math.Max(0.25f, Math.Min(3.0f, mult));
+            SetAlliedSkillDamageBuff(mult);
         }
 
         public void SetAgentForward(int index, CosmicVec3 forward, float initialFireCooldown = -1f)
@@ -159,7 +219,22 @@ namespace PlanetDiscover.Core.Cosmos
             other[index] = a;
         }
 
+        public bool DamageAgent(int targetIndex, float dmg)
+        {
+            return DamageAgent(targetIndex, dmg, out _, -1);
+        }
+
+        public bool DamageAgent(int targetIndex, float dmg, int attackerIndex)
+        {
+            return DamageAgent(targetIndex, dmg, out _, attackerIndex);
+        }
+
         public bool DamageAgent(int index, float amount, out bool killed)
+        {
+            return DamageAgent(index, amount, out killed, -1);
+        }
+
+        public bool DamageAgent(int index, float amount, out bool killed, int attackerIndex)
         {
             killed = false;
             if (index < 0 || index >= _count || amount <= 0f) return false;
@@ -167,11 +242,23 @@ namespace PlanetDiscover.Core.Cosmos
             var other = _readingFromA ? _bufB : _bufA;
             var a = cur[index];
             if (a.Alive == 0) return false;
+            if (attackerIndex >= 0 && attackerIndex < _count && attackerIndex != index)
+            {
+                var attacker = cur[attackerIndex];
+                if (attacker.Alive != 0 && attacker.Faction != a.Faction)
+                {
+                    a.LastAttackerIndex = attackerIndex;
+                    a.LastAttackerTimer = RetaliationDurationSeconds;
+                    a.AssignedTargetIndex = attackerIndex;
+                }
+            }
             a.Health -= amount;
             if (a.Health <= 0f)
             {
                 a.Health = 0f;
                 a.Alive = 0;
+                a.LastAttackerIndex = -1;
+                a.LastAttackerTimer = 0f;
                 killed = true;
             }
             cur[index] = a;
@@ -229,7 +316,8 @@ namespace PlanetDiscover.Core.Cosmos
             _count = 0;
             _shotCount = 0;
             _frameCounter = 0;
-            _alliedDamageBuffMult = 1f;
+            _alliedStoryDamageCapMult = 1f;
+            _alliedSkillDamageBuffMult = 1f;
             PauseCombatForIntro = false;
             HostilesPrioritizeMothership = false;
             MothershipHullRadiusMeters = 0f;
@@ -332,9 +420,11 @@ namespace PlanetDiscover.Core.Cosmos
                 TagId = tagId,
                 SpecialSkillCooldown = 4f + NextFloat01(ref seed) * 6f,
                 AiState = SpaceFlightAiManeuverState.ApproachStraight,
-                AiStateTimer = 3.2f + NextFloat01(ref seed) * 2.0f,
+                AiStateTimer = 0f,
                 AiTurnSign = (sbyte)((idx & 1) == 0 ? 1 : -1),
-                Alive = 1
+                Alive = 1,
+                LastAttackerIndex = -1,
+                LastAttackerTimer = 0f
             };
 
             _bufA[idx] = agent;
@@ -355,6 +445,11 @@ namespace PlanetDiscover.Core.Cosmos
                 a.Alive = 1;
                 a.Health = a.MaxHealth;
                 a.AssignedTargetIndex = -1;
+                a.FireCooldown = 0f;
+                a.AiState = SpaceFlightAiManeuverState.ApproachStraight;
+                a.AiStateTimer = 0f;
+                a.LastAttackerIndex = -1;
+                a.LastAttackerTimer = 0f;
 
                 if (a.Faction == SpaceFleetFaction.AlliedAnu)
                 {
@@ -435,8 +530,29 @@ namespace PlanetDiscover.Core.Cosmos
                     || (((_frameCounter + (uint)i) & 15u) == 0u);
 
                 self.FireCooldown -= safeDt;
+                if (self.LastAttackerTimer > 0f)
+                {
+                    self.LastAttackerTimer -= safeDt;
+                    if (self.LastAttackerTimer <= 0f)
+                    {
+                        self.LastAttackerTimer = 0f;
+                        self.LastAttackerIndex = -1;
+                    }
+                }
 
-                // 1. Seleção de alvo por ordem tática
+                bool hasLiveAttacker = self.LastAttackerTimer > 0f
+                    && self.LastAttackerIndex >= 0
+                    && self.LastAttackerIndex < _count
+                    && self.LastAttackerIndex != i
+                    && readBuf[self.LastAttackerIndex].Alive == 1
+                    && readBuf[self.LastAttackerIndex].Faction != self.Faction;
+                if (!hasLiveAttacker && self.LastAttackerIndex >= 0)
+                {
+                    self.LastAttackerIndex = -1;
+                    self.LastAttackerTimer = 0f;
+                }
+
+                // 1. Seleção de alvo por ordem tática (com retaliação imediata ao último atacante vivo)
                 CosmicVec3 goalPos = mothershipPos;
                 bool hasCombatTarget = false;
                 CosmicVec3 combatTargetPos = CosmicVec3.Zero;
@@ -453,10 +569,15 @@ namespace PlanetDiscover.Core.Cosmos
                 }
                 else
                 {
-                    if (runHeavy
-                        || self.AssignedTargetIndex < 0
-                        || self.AssignedTargetIndex >= _count
-                        || readBuf[self.AssignedTargetIndex].Alive == 0)
+                    if (hasLiveAttacker)
+                    {
+                        self.AssignedTargetIndex = self.LastAttackerIndex;
+                    }
+                    else if (runHeavy
+                             || self.AssignedTargetIndex < 0
+                             || self.AssignedTargetIndex >= _count
+                             || readBuf[self.AssignedTargetIndex].Alive == 0
+                             || readBuf[self.AssignedTargetIndex].Faction == self.Faction)
                     {
                         self.AssignedTargetIndex = FindBestOpponent(readBuf, i, in self, mothershipPos);
                     }
@@ -464,7 +585,7 @@ namespace PlanetDiscover.Core.Cosmos
                     bool attackMothershipNow = HostilesPrioritizeMothership
                         && self.Faction == SpaceFleetFaction.HostileArchon
                         && distToPlayerSq <= leashSq
-                        && (self.ShipClass != SpaceFleetShipClass.Interceptor || (i % 4) != 0 || self.AssignedTargetIndex < 0);
+                        && (self.ShipClass != SpaceFleetShipClass.Interceptor || (i % 4) != 0 || (self.AssignedTargetIndex < 0 && !hasLiveAttacker));
 
                     if (attackMothershipNow)
                     {
@@ -503,11 +624,13 @@ namespace PlanetDiscover.Core.Cosmos
                     }
                 }
 
-                // Ordem [F2] Cúpula de Escolta: aliados mantêm perímetro ao redor da Nave-Mãe
+                // Ordem [F2] Cúpula de Escolta: aliados mantêm perímetro ao redor da Nave-Mãe sem abandonar alvos dentro da zona de escolta
                 if (self.Faction == SpaceFleetFaction.AlliedAnu && CurrentOrder == SpaceFleetTacticalOrder.EscortDome_F2)
                 {
                     float minEscort = Math.Max(EscortDomeRadiusMeters, MothershipHullRadiusMeters + 210f);
-                    if (distToPlayerSq > minEscort * minEscort)
+                    float maxEngageRadius = minEscort * 1.45f;
+                    bool targetOutsideTether = hasCombatTarget && DistSq(combatTargetPos, mothershipPos) > maxEngageRadius * maxEngageRadius;
+                    if ((!hasCombatTarget || targetOutsideTether) && distToPlayerSq > minEscort * minEscort)
                         goalPos = mothershipPos;
                 }
 
@@ -617,7 +740,7 @@ namespace PlanetDiscover.Core.Cosmos
                 self.Velocity = Scale(self.Forward, self.CruiseSpeed);
                 self.Position = Add(self.Position, Scale(self.Velocity, safeDt));
 
-                // 5. Disparo hitscan em cone de 18° com dispersão sutil (pausado durante a introdução cinemática se solicitado)
+                // 5. Disparo hitscan em cone de tiro por classe (torretas/costados) com dispersão sutil (pausado durante a introdução cinemática se solicitado)
                 if (!PauseCombatForIntro && hasCombatTarget && self.FireCooldown <= 0f && _shotCount < _shots.Length)
                 {
                     CosmicVec3 toVictim = Sub(combatTargetPos, self.Position);
@@ -629,7 +752,7 @@ namespace PlanetDiscover.Core.Cosmos
                     {
                         CosmicVec3 dirToVictim = Scale(toVictim, 1f / victimDist);
                         float cosAng = Dot(self.Forward, dirToVictim);
-                        if (cosAng >= FireConeMinCos)
+                        if (cosAng >= GetFireConeMinCos(self.ShipClass))
                         {
                             self.FireCooldown = self.FireInterval * (0.88f + NextFloat01(ref rng) * 0.27f);
                             CosmicVec3 jitter = new CosmicVec3(
@@ -646,7 +769,7 @@ namespace PlanetDiscover.Core.Cosmos
                             }
 
                             float effectiveDamage = self.Faction == SpaceFleetFaction.AlliedAnu
-                                ? self.WeaponDamage * _alliedDamageBuffMult
+                                ? self.WeaponDamage * _alliedStoryDamageCapMult * _alliedSkillDamageBuffMult
                                 : self.WeaponDamage;
 
                             _shots[_shotCount++] = new SpaceFleetShotEvent
@@ -654,6 +777,7 @@ namespace PlanetDiscover.Core.Cosmos
                                 Origin = Add(self.Position, Scale(self.Forward, 4.5f)),
                                 EndPoint = Add(hitPoint, jitter),
                                 VictimAgentIndex = victimCode,
+                                AttackerAgentIndex = i,
                                 Damage = effectiveDamage,
                                 Faction = self.Faction
                             };
@@ -668,13 +792,21 @@ namespace PlanetDiscover.Core.Cosmos
             _readingFromA = !_readingFromA;
             var latest = CurrentAgents;
 
-            // Aplica dano interno entre agentes de frota (vítimas >= 0)
+            // Aplica dano interno entre agentes de frota (vítimas >= 0) e registra retaliação
             for (int s = 0; s < _shotCount; s++)
             {
                 int vIdx = _shots[s].VictimAgentIndex;
                 if (vIdx < 0 || vIdx >= _count) continue;
                 var victim = latest[vIdx];
                 if (victim.Alive == 0) continue;
+                int aIdx = _shots[s].AttackerAgentIndex;
+                if (aIdx >= 0 && aIdx < _count && aIdx != vIdx
+                    && latest[aIdx].Alive == 1
+                    && latest[aIdx].Faction != victim.Faction)
+                {
+                    victim.LastAttackerIndex = aIdx;
+                    victim.LastAttackerTimer = RetaliationDurationSeconds;
+                }
                 victim.Health -= _shots[s].Damage;
                 if (PreventHostileKillsDuringIntro)
                 {
@@ -685,6 +817,8 @@ namespace PlanetDiscover.Core.Cosmos
                 {
                     victim.Health = 0f;
                     victim.Alive = 0;
+                    victim.LastAttackerIndex = -1;
+                    victim.LastAttackerTimer = 0f;
                 }
                 latest[vIdx] = victim;
             }

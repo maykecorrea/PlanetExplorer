@@ -664,6 +664,9 @@ namespace PlanetDiscover.Presentation.UI
         public static int CancelConsumedFrame = -1;
         public static bool ConsumesCancelNow => CancelGuard || CancelConsumedFrame == Time.frameCount;
 
+        /// <summary>Suprime a próxima exibição do modal de morte no solo (uso único, ex.: rewind disparado pelo modal espacial).</summary>
+        public static bool SuppressNextRewindNotice;
+
         private static DeathRewindNoticeDriver _instance;
         private readonly DeathRewindNoticeModal _modal = new DeathRewindNoticeModal();
         private DeathRewindReport _pending;
@@ -673,7 +676,7 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsOpen => _modal.IsOpen;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { _instance = null; CancelGuard = false; CancelConsumedFrame = -1; }
+        private static void ResetStatics() { _instance = null; CancelGuard = false; CancelConsumedFrame = -1; SuppressNextRewindNotice = false; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -695,6 +698,11 @@ namespace PlanetDiscover.Presentation.UI
 
         private void HandleRewound(GameSession session, DeathRewindReport report)
         {
+            if (SuppressNextRewindNotice)
+            {
+                SuppressNextRewindNotice = false;
+                return;
+            }
             if (!DeathRewindNoticeRules.ShouldShow(report)) return;
             _pending = report;
             _pendingLang = session != null ? session.ActiveLanguage : LocalizationCatalog.ActiveLanguage;

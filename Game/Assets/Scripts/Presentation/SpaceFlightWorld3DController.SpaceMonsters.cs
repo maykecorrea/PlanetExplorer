@@ -70,7 +70,7 @@ namespace PlanetDiscover.Presentation
             public int MonsterIndex;
         }
 
-        private sealed class SpaceMonsterEntity
+        internal sealed class SpaceMonsterEntity
         {
             public int Index;
             public SpaceMonsterSpeciesDef Species;
@@ -94,6 +94,10 @@ namespace PlanetDiscover.Presentation
             public float PostCastFadeTimer;
             public bool InCombat;
             public float AggroHoldTimer;
+            public int LastAttackerAllyIndex = -1;
+            public float LastAttackerAllyTimer;
+            public bool AttackingMothership;
+            public bool PlayerTagged;
             public float BarrierRegenTimer;
             public float LungeTimer;
             public Vector3 LungeDir;
@@ -574,8 +578,11 @@ namespace PlanetDiscover.Presentation
             if (_spaceMonsters.Count == 0 || _shipRoot == null || _worldRoot == null) return;
 
             bool invuln = InvulnerabilityGuard.IsInvulnerable;
+            bool blockPlayerCombat = invuln || _isSpaceShipDead;
             RefreshSpaceMonsterKeepOutZones();
 
+            Vector3 msLocal = GetMothershipLocalPosition();
+            Vector3 msWorld = SpaceOriginOffset + msLocal;
             Vector3 playerWorldPos = _shipRoot.transform.position;
             CosmicVec3 playerLocalPos = PhysicsWorld != null && PhysicsWorld.Ship != null
                 ? PhysicsWorld.Ship.Position
@@ -597,7 +604,7 @@ namespace PlanetDiscover.Presentation
             // 2. Checa se algum monstro ja esta telegrafando skill (evita spam visual simultaneo)
             int activeTelegraphMonsterIdx = -1;
             float bestTelegraphDist = float.MaxValue;
-            if (!invuln)
+            if (!blockPlayerCombat)
             {
                 for (int i = 0; i < _spaceMonsters.Count; i++)
                 {
@@ -624,18 +631,60 @@ namespace PlanetDiscover.Presentation
                 var m = _spaceMonsters[idx];
                 float distToPlayer = CosmicVec3.Distance(m.Loco.Position, playerLocalPos);
 
-                if (m.AggroHoldTimer > 0f) m.AggroHoldTimer = Mathf.Max(0f, m.AggroHoldTimer - dt);
-                bool wantCombat = !invuln && (distToPlayer <= m.Species.AggroRangeMeters || m.AggroHoldTimer > 0f);
-                if (distToPlayer > m.Species.AggroRangeMeters * 1.65f && m.AggroHoldTimer <= 0f)
-                    wantCombat = false;
+                if (m.LastAttackerAllyTimer > 0f)
+                {
+                    m.LastAttackerAllyTimer = Mathf.Max(0f, m.LastAttackerAllyTimer - dt);
+                    if (m.LastAttackerAllyTimer <= 0f)
+                    {
+                        m.LastAttackerAllyIndex = -1;
+                        m.AttackingMothership = false;
+                    }
+                }
 
+                bool retaliating = false;
+                CosmicVec3 retaliateLocalPos = CosmicVec3.Zero;
+                if (m.LastAttackerAllyTimer > 0f)
+                {
+                    if (m.AttackingMothership)
+                    {
+                        if (Vector3.Distance(ToV3(m.Loco.Position), msLocal) <= 1450f)
+                        {
+                            retaliating = true;
+                            retaliateLocalPos = new CosmicVec3(msLocal.x, msLocal.y, msLocal.z);
+                        }
+                        else
+                        {
+                            m.AttackingMothership = false;
+                            m.LastAttackerAllyTimer = 0f;
+                        }
+                    }
+                    else if (m.LastAttackerAllyIndex >= 0
+                             && TryResolveAliveAlliedFleetAgentLocalPos(m.LastAttackerAllyIndex, out Vector3 allyLocal)
+                             && Vector3.Distance(ToV3(m.Loco.Position), allyLocal) <= Mathf.Max(m.Species.AggroRangeMeters * 1.65f, 1450f))
+                    {
+                        retaliating = true;
+                        retaliateLocalPos = new CosmicVec3(allyLocal.x, allyLocal.y, allyLocal.z);
+                    }
+                    else
+                    {
+                        m.LastAttackerAllyIndex = -1;
+                        m.LastAttackerAllyTimer = 0f;
+                    }
+                }
+
+                if (m.AggroHoldTimer > 0f) m.AggroHoldTimer = Mathf.Max(0f, m.AggroHoldTimer - dt);
+                bool wantPlayerCombat = !blockPlayerCombat && (distToPlayer <= m.Species.AggroRangeMeters || m.AggroHoldTimer > 0f);
+                if (distToPlayer > m.Species.AggroRangeMeters * 1.65f && m.AggroHoldTimer <= 0f)
+                    wantPlayerCombat = false;
+
+                bool wantCombat = retaliating || wantPlayerCombat;
                 m.InCombat = wantCombat;
                 m.Loco.InCombat = wantCombat;
-                m.Loco.CombatTargetPos = playerLocalPos;
+                m.Loco.CombatTargetPos = retaliating ? retaliateLocalPos : playerLocalPos;
 
                 CosmicVec3 antiClump = SpaceMonsterMovementRules.ComputeAntiClumpRepulsion(k, _smScratchPositions, _smScratchSepRadii);
 
-                if (invuln && m.LungeTimer > 0f)
+                if (blockPlayerCombat && m.LungeTimer > 0f)
                 {
                     m.LungeTimer = 0f;
                     m.LungeHitDone = true;
@@ -672,7 +721,7 @@ namespace PlanetDiscover.Presentation
                     if (blockedByKeepOut) m.LungeTimer = 0f;
                     m.Loco.Forward = new CosmicVec3(m.LungeDir.x, m.LungeDir.y, m.LungeDir.z).Normalized;
 
-                    if (!invuln && !m.LungeHitDone && m.ActiveLungeSkill != null)
+                    if (!blockPlayerCombat && !m.LungeHitDone && m.ActiveLungeSkill != null)
                     {
                         float hitD = Vector3.Distance(ToV3(m.Loco.Position) + SpaceOriginOffset, playerWorldPos);
                         if (hitD <= m.Species.HitRadiusMeters + 22f)
@@ -688,7 +737,7 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    float speedMult = !invuln && m.CastingSkillIndex >= 0 ? 0.42f : 1.0f;
+                    float speedMult = !blockPlayerCombat && m.CastingSkillIndex >= 0 ? 0.42f : 1.0f;
                     m.Loco.MaxSpeed = m.Species.MoveSpeed * speedMult;
                     SpaceMonsterMovementRules.StepMonsterLocomotion(ref m.Loco, dt, antiClump, _spaceMonsterKeepOutZones, ref _smRngState);
                 }
@@ -738,10 +787,48 @@ namespace PlanetDiscover.Presentation
                 for (int s = 0; s < 3; s++)
                     if (m.SkillCooldowns[s] > 0f) m.SkillCooldowns[s] = Mathf.Max(0f, m.SkillCooldowns[s] - dt);
 
-                // Sync transform
+                // Sync transform + alvo de retaliacao ao vivo (Nave-Mae ou nave aliada)
                 m.Root.localPosition = ToV3(m.Loco.Position);
+                bool retaliatingMsNow = false;
+                bool retaliatingAllyNow = false;
+                Vector3 retalTargetWorldPos = Vector3.zero;
+                if (m.LastAttackerAllyTimer > 0f)
+                {
+                    if (m.AttackingMothership)
+                    {
+                        if (Vector3.Distance(ToV3(m.Loco.Position), msLocal) <= 1450f)
+                        {
+                            retaliatingMsNow = true;
+                            retalTargetWorldPos = msWorld;
+                        }
+                        else
+                        {
+                            m.AttackingMothership = false;
+                            m.LastAttackerAllyTimer = 0f;
+                        }
+                    }
+                    else if (m.LastAttackerAllyIndex >= 0
+                             && TryResolveAliveAlliedFleetAgentLocalPos(m.LastAttackerAllyIndex, out Vector3 allyLocalNow)
+                             && Vector3.Distance(ToV3(m.Loco.Position), allyLocalNow) <= Mathf.Max(m.Species.AggroRangeMeters * 1.65f, 1450f))
+                    {
+                        retaliatingAllyNow = true;
+                        retalTargetWorldPos = SpaceOriginOffset + allyLocalNow;
+                    }
+                    else
+                    {
+                        m.LastAttackerAllyIndex = -1;
+                        m.LastAttackerAllyTimer = 0f;
+                    }
+                }
+                bool retaliatingNow = retaliatingMsNow || retaliatingAllyNow;
+
                 Vector3 fwd = ToV3(m.Loco.Forward);
-                if (m.InCombat && m.CastingSkillIndex >= 0)
+                if (retaliatingNow)
+                {
+                    Vector3 toRetal = retalTargetWorldPos - m.Root.position;
+                    if (toRetal.sqrMagnitude > 1f) fwd = Vector3.Slerp(fwd, toRetal.normalized, Mathf.Clamp01(dt * 4.2f));
+                }
+                else if (m.InCombat && m.CastingSkillIndex >= 0 && !blockPlayerCombat)
                 {
                     Vector3 toPlayer = playerWorldPos - m.Root.position;
                     if (toPlayer.sqrMagnitude > 1f) fwd = Vector3.Slerp(fwd, toPlayer.normalized, Mathf.Clamp01(dt * 3.5f));
@@ -754,10 +841,47 @@ namespace PlanetDiscover.Presentation
 
                 // IA de combate
                 float distToPlayer = Vector3.Distance(m.Root.position, playerWorldPos);
-                if (m.CastingSkillIndex >= 0)
+                if (retaliatingNow)
                 {
-                    if (invuln)
+                    if (m.CastingSkillIndex >= 0)
                     {
+                        m.CastingSkillIndex = -1;
+                        m.CastElapsed = 0f;
+                        m.PostCastFadeTimer = 0f;
+                        if (_smLastCastingIdx == m.Index)
+                        {
+                            _smLastCastingIdx = -1;
+                            _smPostCastFadeTimer = 0f;
+                        }
+                    }
+                    UpdateMonsterCastSigilVisual(m, false, 0f, cam, dt);
+
+                    if (m.AttackCooldown <= 0f && m.SpawnTimer <= 0f)
+                    {
+                        if (retaliatingMsNow)
+                        {
+                            FireSpaceMonsterRetaliationAtMothership(m, msWorld, blockPlayerCombat);
+                            m.AttackCooldown = m.Species.ThreatTier == SpaceMonsterThreatTier.ApexBoss ? 2.05f : 2.65f;
+                        }
+                        else if (retaliatingAllyNow)
+                        {
+                            FireSpaceMonsterRetaliationAtAlly(m, m.LastAttackerAllyIndex, retalTargetWorldPos, blockPlayerCombat);
+                            m.AttackCooldown = m.Species.ThreatTier == SpaceMonsterThreatTier.ApexBoss ? 1.95f : 2.55f;
+                        }
+                    }
+                }
+                else if (m.CastingSkillIndex >= 0)
+                {
+                    if (blockPlayerCombat)
+                    {
+                        m.CastingSkillIndex = -1;
+                        m.CastElapsed = 0f;
+                        m.PostCastFadeTimer = 0f;
+                        if (_smLastCastingIdx == m.Index)
+                        {
+                            _smLastCastingIdx = -1;
+                            _smPostCastFadeTimer = 0f;
+                        }
                         UpdateMonsterCastSigilVisual(m, false, 0f, cam, dt);
                     }
                     else
@@ -806,7 +930,7 @@ namespace PlanetDiscover.Presentation
                 {
                     UpdateMonsterCastSigilVisual(m, false, 0f, cam, dt);
 
-                    if (!invuln && m.InCombat && m.SpawnTimer <= 0f && readLiveInput && distToPlayer <= m.Species.AggroRangeMeters * 1.15f)
+                    if (!blockPlayerCombat && m.InCombat && m.SpawnTimer <= 0f && readLiveInput && distToPlayer <= m.Species.AggroRangeMeters * 1.15f)
                     {
                         float hpRatio = m.MaxHp > 0.1f ? m.Hp / m.MaxHp : 1f;
                         int pick = SpaceMonsterMovementRules.SelectNextReadySkill(
@@ -840,7 +964,7 @@ namespace PlanetDiscover.Presentation
                 if (m.AnimDriver != null)
                 {
                     float speed01 = Mathf.Clamp01(m.Loco.Velocity.Magnitude / Mathf.Max(1f, m.Species.MoveSpeed));
-                    float charge01 = !invuln && m.CastingSkillIndex >= 0
+                    float charge01 = !blockPlayerCombat && !retaliatingNow && m.CastingSkillIndex >= 0
                         ? Mathf.Clamp01(m.CastElapsed / Mathf.Max(0.15f, m.CastDuration))
                         : 0f;
                     m.AnimDriver.TickAnimation(dt, speed01 > 0.14f, speed01, charge01, m.HitFlashTimer > 0f ? m.HitFlashTimer / 0.16f : 0f);
@@ -911,6 +1035,10 @@ namespace PlanetDiscover.Presentation
             m.PostCastFadeTimer = 0f;
             m.InCombat = false;
             m.AggroHoldTimer = 0f;
+            m.LastAttackerAllyIndex = -1;
+            m.LastAttackerAllyTimer = 0f;
+            m.AttackingMothership = false;
+            m.PlayerTagged = false;
             m.BarrierRegenTimer = 0f;
             m.SpawnTimer = 1.55f;
             m.AttackCooldown = 2.0f;
@@ -1052,6 +1180,92 @@ namespace PlanetDiscover.Presentation
             SpawnSmProjectile(m, origin, dir, speed: 122f, dmg: dmg, pierce01: 0.1f, homing: false,
                 turnRate: 0f, life: 4.5f, hitRad: 9f, scale: Mathf.Clamp(m.Species.ScaleMeters * 0.06f, 1.4f, 4.0f),
                 col: m.PrimaryColor, status: SpaceMonsterStatusEffect.None, statusDur: 0f, iconPath: null, accentHex: m.Species.PrimaryHex);
+        }
+
+        private bool TryResolveAliveAlliedFleetAgentLocalPos(int agentIndex, out Vector3 localPos)
+        {
+            localPos = Vector3.zero;
+            if (_fleetEngine == null || agentIndex < 0 || agentIndex >= _fleetEngine.AgentCount)
+                return false;
+            if (!_fleetEngine.TryGetAgentPositionAndFaction(agentIndex, out CosmicVec3 pos, out SpaceFleetFaction faction, out bool alive))
+                return false;
+            if (!alive || faction != SpaceFleetFaction.AlliedAnu)
+                return false;
+            localPos = new Vector3(pos.X, pos.Y, pos.Z);
+            return true;
+        }
+
+        private void FireSpaceMonsterRetaliationAtMothership(SpaceMonsterEntity m, Vector3 msWorld, bool showcaseOnly)
+        {
+            if (m == null || !m.IsAlive || m.Root == null || m.Species == null) return;
+
+            Vector3 origin = m.Root.position + m.Root.forward * (m.Species.HitRadiusMeters * 0.85f);
+            Vector3 toMs = msWorld - origin;
+            float dist = toMs.magnitude;
+            if (dist > 1450f) return;
+
+            RecordMothershipMonsterThreat(m);
+
+            Vector3 dir = dist > 0.1f ? (toMs / dist) : m.Root.forward;
+            Vector3 impactWorld = dist > 140f ? msWorld - dir * 125f : msWorld;
+
+            if (m.AnimDriver != null) m.AnimDriver.TriggerAttack();
+            float playerDist = _shipRoot != null ? Vector3.Distance(m.Root.position, _shipRoot.transform.position) : 9999f;
+            if (playerDist <= 1200f)
+            {
+                float vol = Mathf.Lerp(0.85f, 0.25f, playerDist / 1200f);
+                MysticAudioRuntimeService.PlayMonster(m.Species.SpeciesId, MysticMonsterAction.Attack, m.Root.position, vol);
+            }
+
+            float width = Mathf.Clamp(m.Species.ScaleMeters * 0.085f, 1.4f, 4.2f);
+            SpawnUniqueBeamVfx(origin, impactWorld, m.PrimaryColor, m.SecondaryColor, width, 0.44f);
+            SpawnStarFlash(origin, m.PrimaryColor, 2.4f, 0.16f, lightIntensity: 2.8f);
+            SpawnStarFlash(impactWorld, m.PrimaryColor, 3.6f, 0.24f, lightIntensity: 3.4f);
+            SpawnSpaceShockwaveRing(impactWorld, Quaternion.LookRotation(-dir, Vector3.up), m.SecondaryColor, 2.2f, 18f, 0.42f);
+
+            if (!showcaseOnly && !IsCosmicAct1IntroPaused && !IsAct1CutscenePlaying)
+            {
+                float rawDmg = Mathf.Max(8f, m.Species.Attack * (1f + (m.Level - m.Species.MinLevel) * 0.015f) * 0.85f);
+                ApplyMothershipDefenseDamage(rawDmg);
+            }
+        }
+
+        private void FireSpaceMonsterRetaliationAtAlly(SpaceMonsterEntity m, int allyIndex, Vector3 allyWorld, bool showcaseOnly)
+        {
+            if (m == null || !m.IsAlive || m.Root == null || m.Species == null || _fleetEngine == null) return;
+
+            Vector3 origin = m.Root.position + m.Root.forward * (m.Species.HitRadiusMeters * 0.85f);
+            Vector3 toAlly = allyWorld - origin;
+            float dist = toAlly.magnitude;
+            if (dist > Mathf.Max(950f, m.Species.PreferredCombatRangeMeters * 2.1f)) return;
+
+            if (m.AnimDriver != null) m.AnimDriver.TriggerAttack();
+            float playerDist = _shipRoot != null ? Vector3.Distance(m.Root.position, _shipRoot.transform.position) : 9999f;
+            if (playerDist <= 1100f)
+            {
+                float vol = Mathf.Lerp(0.80f, 0.22f, playerDist / 1100f);
+                MysticAudioRuntimeService.PlayMonster(m.Species.SpeciesId, MysticMonsterAction.Attack, m.Root.position, vol);
+            }
+
+            float width = Mathf.Clamp(m.Species.ScaleMeters * 0.065f, 1.1f, 3.2f);
+            SpawnUniqueBeamVfx(origin, allyWorld, m.PrimaryColor, m.SecondaryColor, width, 0.34f);
+            SpawnStarFlash(origin, m.PrimaryColor, 2.2f, 0.14f, lightIntensity: 2.6f);
+            SpawnStarFlash(allyWorld, m.SecondaryColor, 2.8f, 0.18f, lightIntensity: 2.8f);
+            SpawnSparkBurst(allyWorld, m.PrimaryColor, 10, speed: 20f);
+
+            if (!showcaseOnly && !IsCosmicAct1IntroPaused && !IsAct1CutscenePlaying)
+            {
+                float dmg = Mathf.Max(8f, m.Species.Attack * (1f + (m.Level - m.Species.MinLevel) * 0.015f) * 0.72f);
+                if (_fleetEngine.DamageAgent(allyIndex, dmg, out bool allyKilled) && allyKilled)
+                {
+                    m.LastAttackerAllyIndex = -1;
+                    m.LastAttackerAllyTimer = 0f;
+                    if (allyIndex >= 0 && allyIndex < _fleetShipObjects.Count && _fleetShipObjects[allyIndex] != null)
+                        _fleetShipObjects[allyIndex].SetActive(false);
+                    SpawnSpaceExplosion(allyWorld, scale: 1.05f, isBossExplosion: false);
+                    SpawnSpaceShockwaveRing(allyWorld, Quaternion.identity, m.PrimaryColor, 2.5f, 22f, 0.55f);
+                }
+            }
         }
 
         private float ComputeSpaceMonsterSkillDamage(SpaceMonsterEntity m, SpaceMonsterSkillDef sk)
@@ -1384,7 +1598,7 @@ namespace PlanetDiscover.Presentation
 
         private void TickSpaceMonsterSkillVfx(float dt, Vector3 playerWorldPos)
         {
-            if (InvulnerabilityGuard.IsInvulnerable) return;
+            if (InvulnerabilityGuard.IsInvulnerable || _isSpaceShipDead) return;
 
             // Projeteis
             for (int i = _smProjectiles.Count - 1; i >= 0; i--)
@@ -1625,7 +1839,7 @@ namespace PlanetDiscover.Presentation
 
         private void TickSpacePlayerMonsterDebuffs(float dt, Vector3 playerWorldPos)
         {
-            if (InvulnerabilityGuard.IsInvulnerable) return;
+            if (InvulnerabilityGuard.IsInvulnerable || _isSpaceShipDead) return;
             _activeMonsterDebuffSnapshots.Clear();
             if (CombatState.IsHullBreached)
             {
@@ -1724,7 +1938,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_shipRoot == null) return;
             Vector3 playerPos = _shipRoot.transform.position;
-            if (_spawnGraceTimer > 0f || CombatState.IsDamageImmune || ActiveUniqueSkills.PhaseInvulnerableActive || InvulnerabilityGuard.IsInvulnerable)
+            if (_spawnGraceTimer > 0f || CombatState.IsDamageImmune || ActiveUniqueSkills.PhaseInvulnerableActive || InvulnerabilityGuard.IsInvulnerable || _isSpaceShipDead)
                 return;
 
             float dmg = Mathf.Max(1f, rawDamage);
@@ -1765,6 +1979,7 @@ namespace PlanetDiscover.Presentation
             var m = _spaceMonsters[monsterIndex];
             if (m == null || !m.IsAlive || damage <= 0f) return;
 
+            m.PlayerTagged = true;
             m.InCombat = true;
             m.AggroHoldTimer = 18f;
             m.ShieldRegenDelay = 5.0f;
@@ -1806,6 +2021,10 @@ namespace PlanetDiscover.Presentation
             m.Shield = 0f;
             m.IsAlive = false;
             m.CastingSkillIndex = -1;
+            m.LastAttackerAllyIndex = -1;
+            m.LastAttackerAllyTimer = 0f;
+            m.AttackingMothership = false;
+            m.PlayerTagged = false;
             m.DeathHideTimer = SpaceMonsterDeathPersistSec;
             m.RespawnTimer = m.Species.ThreatTier == SpaceMonsterThreatTier.ApexBoss
                 ? SpaceMonsterRespawnApexSec
@@ -1834,6 +2053,105 @@ namespace PlanetDiscover.Presentation
             CurrentKillStreak++;
             NotifySpaceBountyEnemyKilled(isHeavyOrConvoy: isApex || isElite);
             GrantSpaceMonsterKillRewards(m, boomPos, isCrit);
+        }
+
+        internal void DamageSingleSpaceMonsterFromAlly(
+            SpaceMonsterEntity m,
+            int attackerAllyIndex,
+            float damage,
+            Vector3 hitLocalPos,
+            bool isFromMothership = false)
+        {
+            if (m == null || !m.IsAlive || damage <= 0f) return;
+
+            m.InCombat = true;
+            m.AggroHoldTimer = 18f;
+            m.LastAttackerAllyIndex = isFromMothership ? -3 : attackerAllyIndex;
+            m.LastAttackerAllyTimer = 12f;
+            m.AttackingMothership = isFromMothership;
+            m.ShieldRegenDelay = 5.0f;
+            m.HitFlashTimer = 0.16f;
+
+            float defFactor = 100f / (100f + Mathf.Max(0f, m.Species.Defense * 0.6f));
+            float remaining = Mathf.Max(1f, damage * defFactor);
+            bool shieldAbsorbed = false;
+
+            if (m.Shield > 0f)
+            {
+                shieldAbsorbed = true;
+                float used = Mathf.Min(m.Shield, remaining);
+                m.Shield -= used;
+                remaining -= used;
+            }
+            if (remaining > 0f)
+                m.Hp -= remaining;
+
+            Vector3 hitWorldPos = SpaceOriginOffset + hitLocalPos;
+            Color hitCol = shieldAbsorbed
+                ? new Color(0.32f, 0.92f, 1.00f)
+                : (isFromMothership ? new Color(1.00f, 0.86f, 0.30f) : new Color(0.35f, 0.95f, 1.00f));
+            SpawnStarFlash(hitWorldPos, hitCol, isFromMothership ? 3.8f : 2.6f, 0.18f, lightIntensity: 3.0f);
+            SpawnSparkBurst(hitWorldPos, hitCol, isFromMothership ? 14 : 9, speed: 20f);
+
+            if (m.Hp > 0f) return;
+
+            bool rewardPlayer = m.PlayerTagged;
+            m.Hp = 0f;
+            m.Shield = 0f;
+            m.IsAlive = false;
+            m.CastingSkillIndex = -1;
+            m.LastAttackerAllyIndex = -1;
+            m.LastAttackerAllyTimer = 0f;
+            m.AttackingMothership = false;
+            m.PlayerTagged = false;
+            m.DeathHideTimer = SpaceMonsterDeathPersistSec;
+            m.RespawnTimer = m.Species.ThreatTier == SpaceMonsterThreatTier.ApexBoss
+                ? SpaceMonsterRespawnApexSec
+                : (m.Species.ThreatTier == SpaceMonsterThreatTier.Elite ? SpaceMonsterRespawnEliteSec : SpaceMonsterRespawnNormalSec);
+
+            if (_lockedSpaceMonsterIndex == m.Index) _lockedSpaceMonsterIndex = -1;
+            if (m.CastSigilGo != null) m.CastSigilGo.SetActive(false);
+            if (m.AnimDriver != null) m.AnimDriver.TriggerDeath();
+
+            Vector3 boomPos = m.Root != null ? m.Root.position : hitWorldPos;
+            if (m.Species != null)
+                MysticAudioRuntimeService.PlayMonster(m.Species.SpeciesId, MysticMonsterAction.Death, boomPos, 1.0f);
+            bool isApex = m.Species.ThreatTier == SpaceMonsterThreatTier.ApexBoss;
+            bool isElite = m.Species.ThreatTier == SpaceMonsterThreatTier.Elite;
+
+            SpawnSpaceExplosion(boomPos, scale: isApex ? 4.2f : (isElite ? 2.6f : 1.85f), isBossExplosion: isApex);
+            SpawnSpaceShockwaveRing(boomPos, Quaternion.identity, m.PrimaryColor, 4f, m.Species.ScaleMeters * 2.3f, 1.1f);
+            SpawnSpaceShockwaveRing(boomPos, Quaternion.Euler(70f, 35f, 0f), m.SecondaryColor, 4f, m.Species.ScaleMeters * 1.95f, 0.95f);
+            SpawnSparkBurst(boomPos, m.PrimaryColor, isApex ? 38 : 22, speed: 34f);
+
+            if (rewardPlayer)
+            {
+                TotalSpaceKills++;
+                TotalSpaceMonstersKilled++;
+                CurrentKillStreak++;
+                NotifySpaceBountyEnemyKilled(isHeavyOrConvoy: isApex || isElite);
+                GrantSpaceMonsterKillRewards(m, boomPos, wasCrit: false);
+            }
+        }
+
+        internal SpaceMonsterEntity FindNearestAliveSpaceMonster(Vector3 localPos, float maxDist)
+        {
+            if (maxDist <= 0f) return null;
+            float bestSq = maxDist * maxDist;
+            SpaceMonsterEntity best = null;
+            for (int i = 0; i < _spaceMonsters.Count; i++)
+            {
+                var m = _spaceMonsters[i];
+                if (m == null || !m.IsAlive || m.Root == null) continue;
+                Vector3 mLocal = ToV3(m.Loco.Position);
+                float dSq = (mLocal - localPos).sqrMagnitude;
+                if (dSq <= bestSq)
+                {
+                    bestSq = dSq;
+                    best = m;
+                }
+            }
+            return best;
         }
 
         private void GrantSpaceMonsterKillRewards(SpaceMonsterEntity m, Vector3 boomPos, bool wasCrit)
@@ -2211,11 +2529,17 @@ namespace PlanetDiscover.Presentation
 
         private Transform TryGetSpaceMonsterLockTransform()
         {
+            var m = TryGetLockedSpaceMonster();
+            return m != null ? m.Root : null;
+        }
+
+        internal SpaceMonsterEntity TryGetLockedSpaceMonster()
+        {
             if (_lockedSpaceMonsterIndex >= 0 && _lockedSpaceMonsterIndex < _spaceMonsters.Count)
             {
                 var m = _spaceMonsters[_lockedSpaceMonsterIndex];
                 if (m != null && m.IsAlive && m.Root != null)
-                    return m.Root;
+                    return m;
             }
             return null;
         }

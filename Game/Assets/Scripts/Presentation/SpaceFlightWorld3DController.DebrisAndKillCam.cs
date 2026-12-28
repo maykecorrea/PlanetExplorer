@@ -691,10 +691,31 @@ namespace PlanetDiscover.Presentation
             return pieces;
         }
 
+        internal void ForceRestorePlayerShipVisualAfterRespawn()
+        {
+            _playerShipTemporarilyShattered = false;
+            _playerShipBreakupHideTimer = 0f;
+            _playerShipRebuildAnimTimer = 0f;
+            _relocateToPlanetaryMothershipOnRebuild = false;
+            if (_shipVisualPivot != null)
+            {
+                _shipVisualPivot.gameObject.SetActive(true);
+                _shipVisualPivot.localScale = Vector3.one;
+            }
+        }
+
         private void TickSpaceDebrisPool(float dt, float unscaledDt)
         {
-            // 1. Reconstrução visual da Nave-Mãe após explosão de emergência (em tempo real para não travar no slow-mo)
-            if (_playerShipTemporarilyShattered && _shipVisualPivot != null)
+            // 1. Reconstrução visual da Nave-Mãe após explosão de emergência (em tempo real para não travar no slow-mo).
+            // Enquanto _isSpaceShipDead estiver ativo, o casco permanece oculto nos destroços à deriva até
+            // o jogador escolher Rewind ou Retornar à Nave-Mãe no Modal de Morte Espacial.
+            if (_isSpaceShipDead)
+            {
+                if (_shipVisualPivot != null && _shipVisualPivot.gameObject.activeSelf)
+                    _shipVisualPivot.gameObject.SetActive(false);
+                _playerShipRebuildAnimTimer = 0f;
+            }
+            else if (_playerShipTemporarilyShattered && _shipVisualPivot != null)
             {
                 _playerShipBreakupHideTimer -= unscaledDt;
                 if (_playerShipBreakupHideTimer <= 0f)

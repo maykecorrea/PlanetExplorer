@@ -195,12 +195,18 @@ namespace PlanetDiscover.Presentation
         /// de outra cena: pula Idioma/Login e abre direto o Menu Principal com a conta ativa.
         /// </summary>
         public static bool PendingOpenMainMenuOnBoot;
+        /// <summary>
+        /// Suprime ticks de jogo e RefreshVisualsNow enquanto um save manual aguarda o OK no modal
+        /// SaveLoadAlertModal, impedindo consumo prematuro de PendingRestoreSpaceFlightState e StepAndSync.
+        /// </summary>
+        public static bool SuppressWorldRefreshDuringManualSlotLoad;
 
         private void Start()
         {
             bool openMainMenuOnBoot = PendingOpenMainMenuOnBoot;
             bool resumingFromOtherScene = !openMainMenuOnBoot && PendingCrossScenePlanetResume && KharDunSceneRuntimeController.SharedPhase1Session != null;
             bool launchSpaceFlightOnResume = PendingCrossSceneSpaceFlightLaunch;
+            bool skipSpaceFlightLaunchVideo = GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo;
             bool launchOrbitalCombatOnResume = PendingCrossSceneOrbitalCombatLaunch;
             string pendingConquestPlanetId = PendingCrossSceneConquestPlanetId;
             PendingOpenMainMenuOnBoot = false;
@@ -208,6 +214,8 @@ namespace PlanetDiscover.Presentation
             PendingCrossSceneSpaceFlightLaunch = false;
             PendingCrossSceneOrbitalCombatLaunch = false;
             PendingCrossSceneConquestPlanetId = null;
+            GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
+            SuppressWorldRefreshDuringManualSlotLoad = false;
 
             Session = (resumingFromOtherScene || (openMainMenuOnBoot && KharDunSceneRuntimeController.SharedPhase1Session != null))
                 ? KharDunSceneRuntimeController.SharedPhase1Session
@@ -412,8 +420,17 @@ namespace PlanetDiscover.Presentation
                         _hud?.SetGameplayHudVisible(false);
                         _surfaceRenderer?.SetWorldVisible(false);
                         _conquestHud?.SetVisible(false);
-                        if (launchSpaceFlightOnResume)
+                        if (skipSpaceFlightLaunchVideo)
+                        {
+                            _pendingSpaceFlightLaunchVideo = false;
+                            _spaceFlightLaunchVideoInProgress = false;
+                            _openStarMapAfterSpaceFlightVideo = false;
+                            UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", false);
+                        }
+                        else if (launchSpaceFlightOnResume)
+                        {
                             ArmSpaceFlightLaunchVideo();
+                        }
                     }
                     else
                     {
@@ -696,6 +713,14 @@ namespace PlanetDiscover.Presentation
             _isTransitioningOutOfFrontend = false;
             _pendingSpaceFlightLaunchVideo = false;
             _spaceFlightLaunchVideoInProgress = false;
+            _openStarMapAfterSpaceFlightVideo = false;
+            PendingCrossScenePlanetResume = false;
+            PendingCrossSceneSpaceFlightLaunch = false;
+            PendingCrossSceneOrbitalCombatLaunch = false;
+            PendingCrossSceneConquestPlanetId = null;
+            GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
+            SuppressWorldRefreshDuringManualSlotLoad = false;
+            UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", false);
             InvulnerabilityGuard.ClearSceneScopedOwners();
             ClearSurfaceClickMove();
             _hud?.SetGameplayHudVisible(false);
@@ -733,6 +758,7 @@ namespace PlanetDiscover.Presentation
         private void Update()
         {
             if (Session == null) return;
+            if (SuppressWorldRefreshDuringManualSlotLoad) return;
 
             if (_pendingSpaceFlightLaunchVideo && Session.CurrentMode == GameModeState.SpaceFlight3D)
             {
@@ -1968,6 +1994,11 @@ namespace PlanetDiscover.Presentation
 
         private void RefreshVisualsNow()
         {
+            if (SuppressWorldRefreshDuringManualSlotLoad)
+            {
+                _dirtyVisual = true;
+                return;
+            }
             bool isStarMap = Session.CurrentMode == GameModeState.StarMap;
             bool isOrbital = Session.CurrentMode == GameModeState.OrbitalCombat;
             bool isSpaceFlight = Session.CurrentMode == GameModeState.SpaceFlight3D;
@@ -2781,6 +2812,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
+            SuppressWorldRefreshDuringManualSlotLoad = false;
             SplitCharacterModalPanel.OnUnitEquipmentChanged -= HandleModalUnitEquipmentChanged;
             MapTransitionLoadingController.OnBeforeFadeOut -= HandleLoadingBeforeFadeOut;
             if (_spaceFlightWorld != null)
@@ -3137,6 +3169,8 @@ namespace PlanetDiscover.Presentation
         /// </summary>
         public void ConfirmNewGameHeroCreation(string heroName, bool isFemale, string portraitId = null)
         {
+            PendingCrossSceneSpaceFlightLaunch = false;
+            GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
             PlanetDiscover.Core.Monsters.StrategicMiniBossRespawnTracker.Shared.ResetAll();
             InvulnerabilityGuard.ResetAll();
             GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
@@ -3157,6 +3191,8 @@ namespace PlanetDiscover.Presentation
                 ConfirmNewGameHeroCreation("Kael", false, null);
                 return;
             }
+            PendingCrossSceneSpaceFlightLaunch = false;
+            GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
             avatarData.Sanitize();
             PlanetDiscover.Core.Monsters.StrategicMiniBossRespawnTracker.Shared.ResetAll();
             InvulnerabilityGuard.ResetAll();
@@ -3266,6 +3302,13 @@ namespace PlanetDiscover.Presentation
             targetScene = null;
             loadingMapId = "mothership_hub";
             if (session == null) return false;
+
+            if (session.CurrentMode == GameModeState.SpaceFlight3D)
+            {
+                targetScene = "PlanetDiscover";
+                loadingMapId = "cosmic_universe_map";
+                return true;
+            }
 
             string explicitScene = (session.CurrentSaveSceneName ?? string.Empty).Trim();
             if (!string.IsNullOrEmpty(explicitScene))
@@ -3617,6 +3660,37 @@ namespace PlanetDiscover.Presentation
 
         private void RouteAfterContinueLoaded()
         {
+            if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D)
+            {
+                PendingCrossScenePlanetResume = true;
+                PendingCrossSceneSpaceFlightLaunch = true;
+                GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = true;
+
+                bool alreadyInPlanetDiscover = string.Equals(
+                    SceneManager.GetActiveScene().name,
+                    "PlanetDiscover",
+                    StringComparison.OrdinalIgnoreCase);
+
+                if (Application.isPlaying && !alreadyInPlanetDiscover && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+                {
+                    KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                    AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
+                    if (!MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "cosmic_universe_map", Session))
+                    {
+                        PendingCrossScenePlanetResume = false;
+                        PendingCrossSceneSpaceFlightLaunch = false;
+                        GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
+                        ActivateLoadedSpaceFlightSessionInPlace();
+                    }
+                    return;
+                }
+
+                ActivateLoadedSpaceFlightSessionInPlace();
+                return;
+            }
+
+            PendingCrossSceneSpaceFlightLaunch = false;
+            GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
             if (ResolveTargetSceneForSession(Session, out string targetScene, out string loadingMapId)
                 && Application.isPlaying
                 && Application.CanStreamedLevelBeLoaded(targetScene))
@@ -3645,6 +3719,48 @@ namespace PlanetDiscover.Presentation
             }
             _hud?.RefreshAll();
             ExclusiveUI?.Feedback?.ShowToast($"✦ Jornada retomada: {Session.CurrentSaveLocationLabel}", CombatFeedbackStyle.AchievementToast, 2.6f);
+        }
+
+        /// <summary>
+        /// Ativa diretamente o modo Voo Espacial 3D em `PlanetDiscover` ao retomar um save espacial
+        /// sem recarregar a cena nem reproduzir novamente o vídeo de decolagem.
+        /// </summary>
+        public void ActivateLoadedSpaceFlightSessionInPlace()
+        {
+            SuppressWorldRefreshDuringManualSlotLoad = false;
+            if (Session == null) return;
+            PendingCrossScenePlanetResume = false;
+            PendingCrossSceneSpaceFlightLaunch = false;
+            GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
+            _pendingSpaceFlightLaunchVideo = false;
+            _spaceFlightLaunchVideoInProgress = false;
+            _openStarMapAfterSpaceFlightVideo = false;
+            UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", false);
+
+            Session.CurrentMode = GameModeState.SpaceFlight3D;
+            _isTransitioningOutOfFrontend = false;
+            BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(false);
+            GlobalOnlineChatOverlay.Instance?.SetExternallySuppressed(false);
+            if (ExclusiveUI?.ThemeManager != null && ExclusiveUI.ThemeManager.ActivePanel != ExclusivePanelId.None)
+                ExclusiveUI.ThemeManager.CloseAll();
+            _surfaceRenderer?.SetWorldVisible(false);
+            _hud?.SetGameplayHudVisible(false);
+            _conquestHud?.SetVisible(false);
+            if (_spaceFlightWorld != null)
+            {
+                _spaceFlightWorld.SetActive(
+                    true,
+                    Session.ActivePlanet?.PlanetId,
+                    deferStoryActUntilLaunchVideoFinished: false);
+            }
+            _dirtyVisual = false;
+            if (_surfaceRenderer != null && _orbitalRenderer != null)
+                RefreshVisualsNow();
+            _hud?.RefreshAll();
+            ExclusiveUI?.Feedback?.ShowToast(
+                $"✦ Jornada retomada: {Session.CurrentSaveLocationLabel}",
+                CombatFeedbackStyle.AchievementToast,
+                2.6f);
         }
 
         /// <summary>
@@ -4335,6 +4451,15 @@ namespace PlanetDiscover.Presentation
 
         private void ArmSpaceFlightLaunchVideo()
         {
+            if (GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo)
+            {
+                GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
+                _pendingSpaceFlightLaunchVideo = false;
+                _spaceFlightLaunchVideoInProgress = false;
+                _openStarMapAfterSpaceFlightVideo = false;
+                UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", false);
+                return;
+            }
             if (!Application.isPlaying) return;
             _pendingSpaceFlightLaunchVideo = true;
             _spaceFlightLaunchVideoInProgress = false;
@@ -4409,6 +4534,19 @@ namespace PlanetDiscover.Presentation
 
         private void BeginSpaceFlightEntryWithLoadingAndVideo(bool openStarMapAfterVideo)
         {
+            if (GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo)
+            {
+                GameSession.PendingCrossSceneSpaceFlightSkipLaunchVideo = false;
+                _pendingSpaceFlightLaunchVideo = false;
+                _spaceFlightLaunchVideoInProgress = false;
+                _openStarMapAfterSpaceFlightVideo = false;
+                UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", false);
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                if (openStarMapAfterVideo)
+                    _spaceFlightHud?.SetStarMapExpanded(true);
+                return;
+            }
             _openStarMapAfterSpaceFlightVideo = openStarMapAfterVideo;
 
             if (Application.isPlaying && ExclusiveUI?.MapLoading != null && !ExclusiveUI.MapLoading.IsTransitioning)
