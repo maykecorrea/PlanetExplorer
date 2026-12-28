@@ -4967,6 +4967,15 @@ namespace PlanetDiscover.Presentation.UI
                     ? CosmicTheme.Cyan
                     : (curWeight > maxWeight ? CosmicTheme.Life : CosmicTheme.TextTitle);
             }
+            if (_headerWeightChip != null)
+            {
+                var activePack = ResolveMedicalBackpack(ResolveSession());
+                _headerWeightChip.tooltip = activePack != null
+                    ? LocalizationCatalog.T(
+                        $"Peso da mochila · Mochila Médica Nv.{activePack.Tier} ({activePack.UsedCount}/{activePack.Capacity})",
+                        $"Backpack weight · Healing Backpack Lv.{activePack.Tier} ({activePack.UsedCount}/{activePack.Capacity})")
+                    : LocalizationCatalog.T("Peso da mochila", "Backpack weight");
+            }
             if (_tabButtons.TryGetValue(CharacterModalTab.Inventory, out var invTabBtn) && invTabBtn != null)
             {
                 var invSub = invTabBtn.Q<Label>("character_tab_subtitle");
@@ -5396,6 +5405,77 @@ namespace PlanetDiscover.Presentation.UI
             return true;
         }
 
+        public static bool IsMedicalBackpackItem(ItemDefinition def)
+        {
+            return def != null && def.EquipSlot == EquipmentSlot.Backpack && def.BackpackTier > 0;
+        }
+
+        private MedicalBackpackState ResolveMedicalBackpack(GameSession session)
+        {
+            if (session != null && ReferenceEquals(session.Inventory, _inventory) && session.MedicalBackpack != null)
+            {
+                _backpack = session.MedicalBackpack;
+                return _backpack;
+            }
+            return _backpack;
+        }
+
+        private bool TryEquipMedicalBackpack(string backpackItemId, out string reason)
+        {
+            reason = string.Empty;
+            if (string.IsNullOrEmpty(backpackItemId))
+            {
+                reason = LocalizationCatalog.T("Mochila inválida.", "Invalid backpack.");
+                return false;
+            }
+
+            var def = ItemCatalog.Get(backpackItemId);
+            if (!IsMedicalBackpackItem(def))
+            {
+                reason = LocalizationCatalog.T(
+                    "Este item não é uma Mochila de Cura válida.",
+                    "This item is not a valid Healing Backpack.");
+                return false;
+            }
+
+            var session = ResolveSession();
+            bool useSession = session != null
+                && ReferenceEquals(session.Inventory, _inventory)
+                && session.MedicalBackpack != null;
+            int oldTier = useSession ? session.MedicalBackpack.Tier : (_backpack != null ? _backpack.Tier : 1);
+
+            if (useSession)
+            {
+                var res = session.EquipMedicalBackpack(backpackItemId);
+                _backpack = session.MedicalBackpack;
+                reason = res.Message;
+                if (!res.Ok) return false;
+            }
+            else
+            {
+                if (_backpack == null || _inventory == null)
+                {
+                    reason = LocalizationCatalog.T(
+                        "Mochila Médica indisponível neste contexto.",
+                        "Medical Backpack is unavailable in this context.");
+                    return false;
+                }
+                if (!_backpack.TryEquipBackpack(backpackItemId, _inventory, out reason))
+                    return false;
+                if (!_inventory.InfiniteBackpack)
+                {
+                    float weightDelta = (Math.Max(0, _backpack.Tier - 1) - Math.Max(0, oldTier - 1)) * 25f;
+                    _inventory.MaxWeight = Math.Max(0f, _inventory.MaxWeight + weightDelta);
+                }
+            }
+
+            _feedback?.ShowToast(reason, CombatFeedbackStyle.AchievementToast, 2.6f, ResolveItemIconForHolder(backpackItemId, _unit));
+            TriggerPedestalEnergyPulse(EquipmentSlot.Backpack);
+            RefreshHeaderResourceIndicators();
+            NotifyUnitEquipmentChanged();
+            return true;
+        }
+
         public static bool IsPotionInventoryItem(ItemDefinition def)
         {
             if (def == null) return false;
@@ -5549,6 +5629,25 @@ namespace PlanetDiscover.Presentation.UI
             if (placement == null || string.IsNullOrEmpty(placement.ItemId)) return false;
             var def = ItemCatalog.Get(placement.ItemId);
             if (def == null) return false;
+
+            if (IsMedicalBackpackItem(def))
+            {
+                if (TryEquipMedicalBackpack(placement.ItemId, out string bpMsg))
+                {
+                    _selectedBagPlacementId = string.Empty;
+                    HideHoverComparisonTooltip();
+                    _heroStage?.RefreshEquippedLoadout(_unit);
+                    RebuildLeftContent();
+                    return true;
+                }
+                HideHoverComparisonTooltip();
+                string errMsg = string.IsNullOrEmpty(bpMsg)
+                    ? LocalizationCatalog.T("Não foi possível equipar esta mochila.", "Could not equip this backpack.")
+                    : bpMsg;
+                PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, _inventory, errMsg, isUnequip: false);
+                _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
+                return false;
+            }
 
             bool isEquipmentItem = def.EquipSlot != EquipmentSlot.None && def.EquipSlot != EquipmentSlot.Backpack;
             if (isEquipmentItem)
@@ -5772,6 +5871,27 @@ namespace PlanetDiscover.Presentation.UI
                 detailsScroll.Add(lineLbl);
             }
 
+            bool isBackpackItem = IsMedicalBackpackItem(def);
+            if (isBackpackItem)
+            {
+                var activePack = ResolveMedicalBackpack(ResolveSession());
+                if (activePack != null)
+                {
+                    var curPackLbl = new Label(LocalizationCatalog.T(
+                        $"Mochila equipada atual: Tier {activePack.Tier} ({activePack.UsedCount}/{activePack.Capacity} itens de cura).",
+                        $"Currently equipped backpack: Tier {activePack.Tier} ({activePack.UsedCount}/{activePack.Capacity} healing items)."))
+                    {
+                        name = "ctx_backpack_current_capacity"
+                    };
+                    curPackLbl.style.fontSize = 15f;
+                    curPackLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    curPackLbl.style.color = new Color(0.92f, 0.84f, 0.58f, 0.96f);
+                    curPackLbl.style.whiteSpace = WhiteSpace.Normal;
+                    curPackLbl.style.marginTop = effectLines.Count > 0 ? 7 : 0;
+                    detailsScroll.Add(curPackLbl);
+                }
+            }
+
             if (def != null && !string.IsNullOrWhiteSpace(def.Description))
             {
                 bool alreadyRepeated = effectLines.Count == 1 && string.Equals(effectLines[0].Text, def.Description, StringComparison.OrdinalIgnoreCase);
@@ -5801,7 +5921,54 @@ namespace PlanetDiscover.Presentation.UI
             bool isEquippable = def != null && def.EquipSlot != EquipmentSlot.None && def.EquipSlot != EquipmentSlot.Backpack;
             bool isGem = def != null && GemSocketManager.IsGem(def);
 
-            if (isEquippable)
+            if (isBackpackItem)
+            {
+                int bpActionNo = 1;
+                var equipPackBtn = CreateCleanContextButton($"{bpActionNo++}. Equipar", "pd-ctx-btn-gold", () =>
+                {
+                    CloseItemContextMenu();
+                    string eqMsg = string.Empty;
+                    if (TryEquipMedicalBackpack(capturedItemId, out eqMsg))
+                    {
+                        _selectedBagPlacementId = string.Empty;
+                        _heroStage?.RefreshEquippedLoadout(_unit);
+                        RebuildLeftContent();
+                    }
+                    else
+                    {
+                        string errMsg = string.IsNullOrEmpty(eqMsg)
+                            ? LocalizationCatalog.T("Não foi possível equipar esta mochila.", "Could not equip this backpack.")
+                            : eqMsg;
+                        PotionActivationAlertModal.ShowEquipmentActionBlocked(def, _unit, _inventory, errMsg, isUnequip: false);
+                        _feedback?.ShowToast(errMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
+                    }
+                }, height: 50f);
+                equipPackBtn.name = "ctx_btn_equip";
+                StyleItemContextButton(equipPackBtn);
+                equipPackBtn.style.marginBottom = 8;
+                actionsList.Add(equipPackBtn);
+
+                var discardPackBtn = CreateCleanContextButton($"{bpActionNo}. Descartar", "pd-ctx-btn-crimson", () =>
+                {
+                    CloseItemContextMenu();
+                    if (DiscardInventoryItem(capturedItemId, 1, out string dMsg, capturedQuality))
+                    {
+                        _selectedBagPlacementId = string.Empty;
+                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 2.2f, ResolveItemIconForHolder(capturedItemId, _unit));
+                        RebuildLeftContent();
+                    }
+                    else
+                    {
+                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                    }
+                }, height: 50f);
+                discardPackBtn.name = "ctx_btn_discard";
+                StyleItemContextButton(discardPackBtn);
+                var discardDef = ItemCatalog.Get(capturedItemId);
+                if (HistoricalItemRules.CanDiscard(discardDef)) actionsList.Add(discardPackBtn);
+                else if (discardDef != null) actionsList.Add(BuildHistoricalSeal(discardDef));
+            }
+            else if (isEquippable)
             {
                 int eqActionNo = 1;
                 bool isOneHandWeapon = EquipmentManager.IsOneHandWeapon(def);
@@ -6449,7 +6616,12 @@ namespace PlanetDiscover.Presentation.UI
 
             // 7. Mochila Médica
             if (def.EquipSlot == EquipmentSlot.Backpack && def.BackpackCapacity > 0)
+            {
                 lines.Add(($"✦ Expande a Mochila Médica para {def.BackpackCapacity} unidades (Tier {def.BackpackTier}).", manaCol, true));
+                int weightBonus = Math.Max(0, def.BackpackTier - 1) * 25;
+                if (weightBonus > 0)
+                    lines.Add(($"+{weightBonus} kg de capacidade máxima de peso na bolsa.", goldCol, true));
+            }
 
             // 8. Equipamento aberto pelo clique direito
             if (def.EquipSlot != EquipmentSlot.None && def.EquipSlot != EquipmentSlot.Backpack)
