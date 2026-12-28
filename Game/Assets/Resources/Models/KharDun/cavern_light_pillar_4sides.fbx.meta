@@ -3,7 +3,22 @@ guid: 52db6e69f60e0be43bb88f71bcc535db
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Fine dark stone
+    second: {fileID: 2100000, guid: 3a1de39cba6ca1c44bf8c7b0a306b62b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Honed charcoal stone
+    second: {fileID: 2100000, guid: 3a1de39cba6ca1c44bf8c7b0a306b62b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Honed charcoal stone.001
+    second: {fileID: 2100000, guid: 3a1de39cba6ca1c44bf8c7b0a306b62b, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

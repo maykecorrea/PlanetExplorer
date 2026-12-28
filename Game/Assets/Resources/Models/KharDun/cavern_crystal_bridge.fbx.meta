@@ -3,7 +3,12 @@ guid: 6147a4ff2180ac846a25f8c014155289
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Graphite tread coating
+    second: {fileID: 2100000, guid: 9c39ff025d53425a9f4b753e606d355f, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

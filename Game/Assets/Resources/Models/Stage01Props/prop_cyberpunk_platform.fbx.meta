@@ -3,7 +3,12 @@ guid: ba5c7399f2ea2d241b7b1583c923fd6f
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Texture_Signs
+    second: {fileID: 2100000, guid: cec69406ebdf479e8ce3688cbdfe584e, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

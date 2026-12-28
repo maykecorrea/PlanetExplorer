@@ -3,7 +3,22 @@ guid: 08e49943340003c42b906bcfef8190a0
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dressed stone face
+    second: {fileID: 2100000, guid: 745a8c4373c36ff43896ddae93847ed0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Dressed stone face.001
+    second: {fileID: 2100000, guid: 745a8c4373c36ff43896ddae93847ed0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Hewn basalt
+    second: {fileID: 2100000, guid: 745a8c4373c36ff43896ddae93847ed0, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

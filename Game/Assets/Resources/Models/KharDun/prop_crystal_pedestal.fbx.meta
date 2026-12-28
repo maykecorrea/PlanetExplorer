@@ -3,7 +3,12 @@ guid: cb68c04791019304f860524f9e649b05
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Weathered Basalt and Crystal
+    second: {fileID: 2100000, guid: ed828878d78dbae4aa65b987802f32c7, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
