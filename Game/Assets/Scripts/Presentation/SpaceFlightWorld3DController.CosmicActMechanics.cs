@@ -615,23 +615,97 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                // Detecta feixe dual contínuo do jogador quando mira próximo ao sub-objetivo
+                // Detecta feixe dual contínuo do jogador quando mira próximo ao sub-objetivo (ou quando está travado/alinhado ao raio)
                 if (node.Alive && IsDualLaserBeamActive && _shipRoot != null && _cosmicSubFireCooldown <= 0f)
                 {
                     Vector3 origin = _shipRoot.transform.position;
                     Vector3 dir = _shipRoot.transform.forward;
+                    Transform lockedT = ResolveLockedTargetTransformForLaser() ?? TryGetSpaceMonsterLockTransform();
+                    if (lockedT != null)
+                    {
+                        Vector3 toLocked = lockedT.position - origin;
+                        if (toLocked.sqrMagnitude > 1f) dir = toLocked.normalized;
+                    }
                     Vector3 toNode = nodeWorld - origin;
                     float proj = Vector3.Dot(toNode, dir);
-                    if (proj > 0f && proj <= 520f)
+                    if (proj > 0f && proj <= 560f)
                     {
                         float perpSq = (nodeWorld - (origin + dir * proj)).sqrMagnitude;
-                        if (perpSq <= (node.HitRadius + 10f) * (node.HitRadius + 10f))
+                        if (perpSq <= (node.HitRadius + 14f) * (node.HitRadius + 14f))
                         {
                             _cosmicSubFireCooldown = 0.22f;
                             float dmg = Mathf.Max(65f, CurrentStats.Attack * 0.85f);
                             DamageCosmicSubObjective(node, dmg, nodeWorld, state);
                         }
                     }
+                }
+            }
+        }
+
+        private void ApplyPlayerAreaDamageToCosmicMechanics(Vector3 centerWorld, float radius, float damage)
+        {
+            var state = ActiveCosmicMechanicState;
+            if (state == null || damage <= 0f) return;
+
+            for (int i = 0; i < _cosmicSubObjectives.Count; i++)
+            {
+                var node = _cosmicSubObjectives[i];
+                if (node == null || !node.Alive || node.Root == null) continue;
+                Vector3 nodeW = SpaceOriginOffset + node.LocalPos;
+                float effR = radius + node.HitRadius;
+                if ((nodeW - centerWorld).sqrMagnitude <= effR * effR)
+                    DamageCosmicSubObjective(node, damage, nodeW, state);
+            }
+
+            for (int i = 0; i < _cosmicGravityMines.Count; i++)
+            {
+                var mine = _cosmicGravityMines[i];
+                if (mine == null || !mine.Alive || mine.Root == null) continue;
+                Vector3 mineW = SpaceOriginOffset + mine.LocalPos;
+                float effR = radius + mine.HitRadius;
+                if ((mineW - centerWorld).sqrMagnitude <= effR * effR)
+                {
+                    mine.Alive = false;
+                    mine.Root.SetActive(false);
+                    SpawnSpaceExplosion(mineW, scale: 1.1f, isBossExplosion: false);
+                }
+            }
+        }
+
+        private void ApplyPlayerBeamDamageToCosmicMechanics(Vector3 origin, Vector3 dir, float length, float corridorRadius, float damage)
+        {
+            var state = ActiveCosmicMechanicState;
+            if (state == null || damage <= 0f) return;
+
+            for (int i = 0; i < _cosmicSubObjectives.Count; i++)
+            {
+                var node = _cosmicSubObjectives[i];
+                if (node == null || !node.Alive || node.Root == null) continue;
+                Vector3 nodeW = SpaceOriginOffset + node.LocalPos;
+                Vector3 toN = nodeW - origin;
+                float proj = Vector3.Dot(toN, dir);
+                if (proj < 0f || proj > length) continue;
+                Vector3 closest = origin + dir * proj;
+                float effR = corridorRadius + node.HitRadius;
+                if ((nodeW - closest).sqrMagnitude <= effR * effR)
+                    DamageCosmicSubObjective(node, damage, nodeW, state);
+            }
+
+            for (int i = 0; i < _cosmicGravityMines.Count; i++)
+            {
+                var mine = _cosmicGravityMines[i];
+                if (mine == null || !mine.Alive || mine.Root == null) continue;
+                Vector3 mineW = SpaceOriginOffset + mine.LocalPos;
+                Vector3 toM = mineW - origin;
+                float proj = Vector3.Dot(toM, dir);
+                if (proj < 0f || proj > length) continue;
+                Vector3 closest = origin + dir * proj;
+                float effR = corridorRadius + mine.HitRadius;
+                if ((mineW - closest).sqrMagnitude <= effR * effR)
+                {
+                    mine.Alive = false;
+                    mine.Root.SetActive(false);
+                    SpawnSpaceExplosion(mineW, scale: 1.1f, isBossExplosion: false);
                 }
             }
         }
@@ -914,16 +988,23 @@ namespace PlanetDiscover.Presentation
         private void ApplyPlayerHazardDamage(float amount)
         {
             if (CombatState == null || amount <= 0f) return;
-            float rem = amount;
-            if (CombatState.CurrentShieldHp > 0f)
+            if (_spawnGraceTimer > 0f || CombatState.IsDamageImmune || ActiveUniqueSkills.PhaseInvulnerableActive)
+                return;
+
+            float dmgReduction = 1f - Mathf.Clamp01(ActiveUniqueSkills.DamageReductionFraction);
+            float mitigated = Mathf.Max(1f, amount * dmgReduction);
+            bool fatal = CombatState.ApplyIncomingDamage(mitigated, CurrentStats, out float finalDmg);
+            NotifyShieldImpactPulse(0.6f, heavyImpact: mitigated >= 120f);
+            Vector3 shipPos = _shipRoot != null ? _shipRoot.transform.position : SpaceOriginOffset;
+            PushDamagePopup(shipPos + Vector3.up * 2.2f, $"-{finalDmg:0}", new Color(1.00f, 0.36f, 0.24f), isCrit: false, isBig: mitigated >= 120f);
+            if (fatal)
             {
-                float abs = Mathf.Min(CombatState.CurrentShieldHp, rem);
-                CombatState.CurrentShieldHp -= abs;
-                rem -= abs;
-                NotifyShieldImpactPulse(0.6f, heavyImpact: false);
+                HandlePlayerSpaceShipFatalDeath(
+                    shipPos,
+                    "CASCO DESTRUÍDO POR ANOMALIA CÓSMICA!",
+                    "HULL DESTROYED BY COSMIC HAZARD!",
+                    relocateToPlanetaryMothership: false);
             }
-            if (rem > 0f)
-                CombatState.CurrentHullHp = Mathf.Max(0f, CombatState.CurrentHullHp - rem);
         }
 
         private static void StripPhysicsComponents(GameObject go)
@@ -935,8 +1016,12 @@ namespace PlanetDiscover.Presentation
 
         private Material CreateUnlitEmissiveMaterial(Color c)
         {
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
-            var mat = sh != null ? new Material(sh) : new Material(Shader.Find("Hidden/InternalErrorShader"));
+            var sh = Shader.Find("Universal Render Pipeline/Unlit")
+                  ?? Shader.Find("Unlit/Color")
+                  ?? Shader.Find("Sprites/Default")
+                  ?? (_litTemplate != null ? _litTemplate.shader : null);
+            if (sh == null) return null;
+            var mat = new Material(sh);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", c);
             _cosmicMechOwnedMaterials.Add(mat);

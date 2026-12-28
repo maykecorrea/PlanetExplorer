@@ -1195,9 +1195,21 @@ namespace PlanetDiscover.Presentation
 
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(target))
             {
-                string mapId = string.Equals(target, "Scene_MotherShip_Base", StringComparison.OrdinalIgnoreCase)
-                    ? "mothership_hub"
-                    : "planet_terra_verde";
+                string mapId;
+                if (string.Equals(target, "PlanetDiscover", StringComparison.OrdinalIgnoreCase))
+                {
+                    mapId = GameBootstrapController.PendingCrossSceneSpaceFlightLaunch
+                        ? "cosmic_universe_map"
+                        : (!string.IsNullOrWhiteSpace(_session?.ActivePlanet?.PlanetId)
+                            ? _session.ActivePlanet.PlanetId
+                            : (!string.IsNullOrWhiteSpace(_session?.Galaxy?.Ship?.CurrentPlanetId)
+                                ? _session.Galaxy.Ship.CurrentPlanetId
+                                : "planet_terra_verde"));
+                }
+                else
+                {
+                    mapId = MapTransitionLoadingController.ResolveDefaultMapIdForScene(target);
+                }
                 if (!MapTransitionLoadingController.TransitionToScene(target, mapId, _session))
                     SceneManager.LoadScene(target, LoadSceneMode.Single);
             }

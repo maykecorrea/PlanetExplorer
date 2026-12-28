@@ -290,6 +290,22 @@ namespace PlanetDiscover.Presentation.UI
             BuildManualOverview();
             BuildFooter();
 
+            var tutFrameTex = LoadTutorialTexture("Textures/UI/SpaceCombat/frame_space_tutorial_modal");
+            if (tutFrameTex != null)
+            {
+                var tutFrame = new VisualElement { name = "SpaceFlightTutorialFrame9Slice", pickingMode = PickingMode.Ignore };
+                tutFrame.style.position = Position.Absolute;
+                tutFrame.style.left = -2; tutFrame.style.right = -2; tutFrame.style.top = -2; tutFrame.style.bottom = -2;
+                tutFrame.style.backgroundImage = new StyleBackground(tutFrameTex);
+                tutFrame.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+                tutFrame.style.unitySliceLeft = 196;
+                tutFrame.style.unitySliceRight = 196;
+                tutFrame.style.unitySliceTop = 168;
+                tutFrame.style.unitySliceBottom = 168;
+                tutFrame.style.unitySliceScale = 0.26f;
+                _card.Add(tutFrame);
+            }
+
             _backdrop.Add(_card);
             _hostRoot.Add(_backdrop);
 

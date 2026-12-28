@@ -9,8 +9,8 @@
 --   - planet_conquest.mjs   → ensurePlanetConquestSchema (aditivo, idempotente)
 --   - space_missions.mjs    → ensureSpaceMissionsSchema (aditivo, idempotente)
 -- Este arquivo existe para auditoria / deploy manual em SQLite (better-sqlite3).
--- Nota de deploy/auditoria: 100% idempotente (CREATE TABLE IF NOT EXISTS para
--- todas as 13 tabelas) — pode ser aplicada N vezes sem erro ou perda de dados.
+-- Nota de deploy/auditoria: 100% idempotente (CREATE TABLE/VIEW IF NOT EXISTS para
+-- todas as 14 tabelas e a view v_unified_cosmic_acts) — pode ser aplicada N vezes sem erro ou perda de dados.
 -- =============================================================================
 
 -- =============================================================================
@@ -212,4 +212,49 @@ CREATE TABLE IF NOT EXISTS account_lore_shrines (
     shrine_id                   TEXT NOT NULL,
     read_at                     TEXT NOT NULL,
     PRIMARY KEY (account_id, planet_key, shrine_id)
+);
+
+-- =============================================================================
+-- COTAÇÃO PERSISTENTE DE NÍVEL DE PILOTO PARA SPACE BOUNTIES
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS player_space_bounty_quotes (
+    account_id                  TEXT NOT NULL,
+    utc_day                     TEXT NOT NULL,
+    chapter_order               INTEGER NOT NULL DEFAULT 0,
+    pilot_level                 INTEGER NOT NULL DEFAULT 1,
+    updated_at                  TEXT NOT NULL,
+    PRIMARY KEY (account_id, utc_day, chapter_order)
+);
+
+-- =============================================================================
+-- UNIFICACAO DOCUMENTADA: account_cosmic_acts (story_progression.mjs) vs
+-- player_cosmic_acts (space_missions.mjs). Espelha Server/database_schema.sql.
+-- =============================================================================
+CREATE VIEW IF NOT EXISTS v_unified_cosmic_acts AS
+SELECT
+    COALESCE(p.account_id, a.account_id) AS account_id,
+    COALESCE(p.act_id, a.act_id) AS act_id,
+    COALESCE(p.act_number, 0) AS act_number,
+    COALESCE(p.revealed_planet_id, a.revealed_body_id, '') AS revealed_planet_id,
+    COALESCE(a.enemy_ships_destroyed, p.best_player_kills, 0) AS ships_destroyed,
+    COALESCE(p.clears_count, CASE WHEN a.act_id IS NOT NULL THEN 1 ELSE 0 END) AS clears_count,
+    COALESCE(p.first_completed_at, a.completed_at) AS first_completed_at,
+    COALESCE(p.last_completed_at, a.completed_at) AS last_completed_at
+FROM player_cosmic_acts p
+LEFT JOIN account_cosmic_acts a
+    ON a.account_id = p.account_id AND a.act_id = p.act_id
+UNION ALL
+SELECT
+    a.account_id,
+    a.act_id,
+    0 AS act_number,
+    a.revealed_body_id AS revealed_planet_id,
+    a.enemy_ships_destroyed AS ships_destroyed,
+    1 AS clears_count,
+    a.completed_at AS first_completed_at,
+    a.completed_at AS last_completed_at
+FROM account_cosmic_acts a
+WHERE NOT EXISTS (
+    SELECT 1 FROM player_cosmic_acts p
+    WHERE p.account_id = a.account_id AND p.act_id = a.act_id
 );

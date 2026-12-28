@@ -123,14 +123,16 @@ namespace PlanetDiscover.Core.Cosmos
 
         private static readonly SectorSlot[] Sectors =
         {
-            new SectorSlot { PlanetId = "planet_khardun", NamePt = "Órbita de Khar-Dûn", NameEn = "Khar-Dun Orbit", MinChapter = 1 },
-            new SectorSlot { PlanetId = "planet_oceania", NamePt = "Corredor de Vael-Mora", NameEn = "Vael-Mora Corridor", MinChapter = 2 },
-            new SectorSlot { PlanetId = "planet_ferrum", NamePt = "Cinturão de Ferrum-IX", NameEn = "Ferrum-IX Belt", MinChapter = 3 },
-            new SectorSlot { PlanetId = "planet_cristal", NamePt = "Nó-Zero / Aetherion", NameEn = "Zero-Node / Aetherion", MinChapter = 4 },
-            new SectorSlot { PlanetId = "planet_duna", NamePt = "Dunas de Miragem", NameEn = "Mirage Dunes Orbit", MinChapter = 5 },
+            new SectorSlot { PlanetId = "planet_terra_verde", NamePt = "Perímetro de Terra Nova", NameEn = "Terra Nova Perimeter", MinChapter = 0 },
+            new SectorSlot { PlanetId = "planet_khardun", NamePt = "Corredor de Khar-Dûn", NameEn = "Khar-Dun Corridor", MinChapter = 1 },
+            new SectorSlot { PlanetId = "planet_oceania", NamePt = "Órbita de Oceania Prime", NameEn = "Oceania Prime Orbit", MinChapter = 2 },
+            new SectorSlot { PlanetId = "planet_ferrum", NamePt = "Forja de Ferrum-IX", NameEn = "Ferrum-IX Forge", MinChapter = 3 },
+            new SectorSlot { PlanetId = "planet_cristal", NamePt = "Nebulosa de Aetherion", NameEn = "Aetherion Nebula", MinChapter = 4 },
+            new SectorSlot { PlanetId = "planet_duna", NamePt = "Dunas de Miragem", NameEn = "Mirage Dunes", MinChapter = 5 },
             new SectorSlot { PlanetId = "planet_vyr", NamePt = "Fronteira de Vyr", NameEn = "Vyr Frontier", MinChapter = 6 },
             new SectorSlot { PlanetId = "planet_fenda", NamePt = "Fenda dos Destroços", NameEn = "Debris Rift", MinChapter = 7 },
-            new SectorSlot { PlanetId = "planet_eclipse", NamePt = "Santuário do Eclipse", NameEn = "Eclipse Sanctuary", MinChapter = 8 },
+            new SectorSlot { PlanetId = "planet_eclipse", NamePt = "Faixa do Eclipse", NameEn = "Eclipse Belt", MinChapter = 8 },
+            new SectorSlot { PlanetId = "planet_mar_nevoa", NamePt = "Mar de Névoa Ômega", NameEn = "Omega Mist Sea", MinChapter = 9 },
             new SectorSlot { PlanetId = "planet_anu_core", NamePt = "Coração de ANU", NameEn = "Heart of ANU", MinChapter = 10 }
         };
 
@@ -257,10 +259,10 @@ namespace PlanetDiscover.Core.Cosmos
         public static List<SpaceBountyContract> GenerateSectorBounties(int pilotLevel, int chapterOrder, int seedDayKey)
         {
             int lvl = Math.Max(1, Math.Min(120, pilotLevel));
-            int ch = Math.Max(1, Math.Min(10, chapterOrder));
+            int ch = Math.Max(0, Math.Min(11, chapterOrder));
             int day = seedDayKey == 0 ? 20260101 : Math.Abs(seedDayKey);
 
-            var eligibleSectors = GetEligibleSectors(ch);
+            var sector = Sectors[ch % Sectors.Length];
             var list = new List<SpaceBountyContract>(DefaultSectorBountyCount);
             SpaceBountyKind[] kinds =
             {
@@ -274,7 +276,6 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 var kind = kinds[i];
                 uint h = StableHash((uint)day, (uint)(ch * 97 + i * 31), (uint)(lvl * 13 + (int)kind * 7));
-                var sector = eligibleSectors[(int)(h % (uint)eligibleSectors.Count)];
                 list.Add(BuildContract(kind, i, lvl, ch, day, h, sector));
             }
 
@@ -285,7 +286,7 @@ namespace PlanetDiscover.Core.Cosmos
         {
             if (state == null) return;
             state.EnsureInitialized();
-            int ch = Math.Max(1, Math.Min(10, chapterOrder));
+            int ch = Math.Max(0, Math.Min(11, chapterOrder));
             int day = seedDayKey == 0 ? 20260101 : Math.Abs(seedDayKey);
 
             if (state.SeedDayKey == day && state.ChapterOrder == ch && state.AvailableBounties.Count > 0)
@@ -524,11 +525,10 @@ namespace PlanetDiscover.Core.Cosmos
 
         public static SpaceSectorEventSpec GetActiveSectorEvent(int chapterOrder, int seedDayKey)
         {
-            int ch = Math.Max(1, Math.Min(10, chapterOrder));
+            int ch = Math.Max(0, Math.Min(11, chapterOrder));
             int day = seedDayKey == 0 ? 20260101 : Math.Abs(seedDayKey);
-            var eligible = GetEligibleSectors(ch);
+            var sector = Sectors[ch % Sectors.Length];
             uint h = StableHash((uint)day, (uint)(ch * 131), 0xA11CE5u);
-            var sector = eligible[(int)(h % (uint)eligible.Count)];
             int mode = (int)((h >> 8) % 3u);
 
             if (mode == 0)
@@ -587,7 +587,7 @@ namespace PlanetDiscover.Core.Cosmos
             string kindKey = GetKindKey(kind);
             string bountyId = $"bounty_{seedDayKey}_ch{chapterOrder}_{kindKey}_{slotIndex}";
 
-            float scale = 1f + (pilotLevel - 1) * 0.08f + (chapterOrder - 1) * 0.18f;
+            float scale = 1f + (pilotLevel - 1) * 0.08f + Math.Max(0, chapterOrder - 1) * 0.18f;
             int baseSob = 320;
             int baseXp = 140;
             int baseDust = 18;
@@ -602,7 +602,7 @@ namespace PlanetDiscover.Core.Cosmos
             switch (kind)
             {
                 case SpaceBountyKind.CorsairHunt:
-                    targetCount = 4 + (chapterOrder >= 6 ? 2 : 0);
+                    targetCount = 6 + chapterOrder / 3;
                     baseSob = 420;
                     baseXp = 180;
                     baseDust = 22;
@@ -614,19 +614,19 @@ namespace PlanetDiscover.Core.Cosmos
                     break;
 
                 case SpaceBountyKind.DistressBeacon:
-                    targetCount = 1;
+                    targetCount = 4 + chapterOrder / 3;
                     baseSob = 360;
                     baseXp = 165;
                     baseDust = 26;
                     timeLimit = 360f;
                     titlePt = $"Sinal de Socorro · {sector.NamePt}";
                     titleEn = $"Distress Beacon · {sector.NameEn}";
-                    descPt = $"Alcance e estabilize o sinal de socorro civil em {sector.NamePt}.";
-                    descEn = $"Reach and stabilize the civilian distress beacon in {sector.NameEn}.";
+                    descPt = $"Responda ao pedido de socorro e abata {targetCount} invasores em {sector.NamePt}.";
+                    descEn = $"Answer the distress call and defeat {targetCount} raiders in {sector.NameEn}.";
                     break;
 
                 case SpaceBountyKind.ConvoyIntercept:
-                    targetCount = 2 + (chapterOrder >= 4 ? 1 : 0);
+                    targetCount = 5 + chapterOrder / 3;
                     baseSob = 540;
                     baseXp = 220;
                     baseDust = 34;
@@ -639,7 +639,7 @@ namespace PlanetDiscover.Core.Cosmos
                     break;
 
                 default: // AnomalyScan
-                    targetCount = 3;
+                    targetCount = 3 + chapterOrder / 3;
                     baseSob = 390;
                     baseXp = 195;
                     baseDust = 40;
@@ -733,6 +733,83 @@ namespace PlanetDiscover.Core.Cosmos
         private static bool IsInList(List<SpaceBountyContract> list, string bountyId)
         {
             return FindIndex(list, bountyId) >= 0;
+        }
+
+        public static SpaceBountyContract CloneContract(SpaceBountyContract src)
+        {
+            if (src == null) return null;
+            return new SpaceBountyContract
+            {
+                BountyId = src.BountyId ?? "",
+                Kind = src.Kind,
+                KindKey = src.KindKey ?? "",
+                TitlePt = src.TitlePt ?? "",
+                TitleEn = src.TitleEn ?? "",
+                DescriptionPt = src.DescriptionPt ?? "",
+                DescriptionEn = src.DescriptionEn ?? "",
+                SectorPlanetId = src.SectorPlanetId ?? "",
+                SectorNamePt = src.SectorNamePt ?? "",
+                SectorNameEn = src.SectorNameEn ?? "",
+                TargetCount = src.TargetCount,
+                CurrentProgress = src.CurrentProgress,
+                RecommendedPilotLevel = src.RecommendedPilotLevel,
+                ChapterOrder = src.ChapterOrder,
+                SeedDayKey = src.SeedDayKey,
+                TimeLimitSeconds = src.TimeLimitSeconds,
+                ElapsedSeconds = src.ElapsedSeconds,
+                RewardSovereigns = src.RewardSovereigns,
+                RewardPilotXp = src.RewardPilotXp,
+                RewardCrystalDust = src.RewardCrystalDust,
+                RewardBlueprintId = src.RewardBlueprintId ?? "",
+                Status = src.Status
+            };
+        }
+
+        /// <summary>
+        /// Sincroniza (deep-copy) o estado ativo de contratos espaciais para o estado persistido em sessão (<c>_session.SpaceBounties</c>).
+        /// </summary>
+        public static void SyncToSession(SpaceBountyBoardState source, SpaceBountyBoardState sessionTarget)
+        {
+            if (source == null || sessionTarget == null || ReferenceEquals(source, sessionTarget)) return;
+            source.EnsureInitialized();
+            sessionTarget.EnsureInitialized();
+
+            sessionTarget.SeedDayKey = source.SeedDayKey;
+            sessionTarget.ChapterOrder = source.ChapterOrder;
+            sessionTarget.TotalBountiesCompleted = source.TotalBountiesCompleted;
+            sessionTarget.TotalSovereignsEarned = source.TotalSovereignsEarned;
+
+            sessionTarget.AvailableBounties.Clear();
+            for (int i = 0; i < source.AvailableBounties.Count; i++)
+            {
+                var copy = CloneContract(source.AvailableBounties[i]);
+                if (copy != null) sessionTarget.AvailableBounties.Add(copy);
+            }
+
+            sessionTarget.ActiveBounties.Clear();
+            for (int i = 0; i < source.ActiveBounties.Count; i++)
+            {
+                var copy = CloneContract(source.ActiveBounties[i]);
+                if (copy != null) sessionTarget.ActiveBounties.Add(copy);
+            }
+
+            sessionTarget.CompletedBountyIds.Clear();
+            sessionTarget.CompletedBountyIds.AddRange(source.CompletedBountyIds);
+
+            sessionTarget.ExpiredBountyIds.Clear();
+            sessionTarget.ExpiredBountyIds.AddRange(source.ExpiredBountyIds);
+        }
+
+        /// <summary>
+        /// Carrega uma cópia independente do estado de contratos persistido em <c>_session.SpaceBounties</c> (ou cria um novo estado vazio se nulo).
+        /// </summary>
+        public static SpaceBountyBoardState LoadFromSession(SpaceBountyBoardState sessionState)
+        {
+            var copy = new SpaceBountyBoardState();
+            copy.EnsureInitialized();
+            if (sessionState != null)
+                SyncToSession(sessionState, copy);
+            return copy;
         }
     }
 }

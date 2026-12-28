@@ -570,17 +570,38 @@ namespace PlanetDiscover.Presentation.UI
             _built = true;
         }
 
+        private const string BgMinigamePath = "Textures/UI/SpaceCombat/bg_cosmic_map_minigame";
+        private const string FrameMinigamePath = "Textures/UI/SpaceCombat/frame_cosmic_map_minigame";
+        private const string IconCmapHiddenPath = "Textures/UI/SpaceCombat/Minigame/icon_cmap_hidden";
+        private const string IconCmapSafePath = "Textures/UI/SpaceCombat/Minigame/icon_cmap_safe";
+        private const string IconCmapTrapPath = "Textures/UI/SpaceCombat/Minigame/icon_cmap_trap";
+        private const string IconCmapPiecePath = "Textures/UI/SpaceCombat/Minigame/icon_cmap_map_piece";
+        private const string IconCloseFallbackPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_close";
+
         private void BuildMinigameCard(VisualElement parent)
         {
             _minigameCard = new VisualElement { name = "CosmicMapMinigameCard" };
-            _minigameCard.style.width = 620;
-            _minigameCard.style.paddingLeft = 26;
-            _minigameCard.style.paddingRight = 26;
-            _minigameCard.style.paddingTop = 22;
-            _minigameCard.style.paddingBottom = 22;
+            _minigameCard.style.width = 640;
+            _minigameCard.style.paddingLeft = 30;
+            _minigameCard.style.paddingRight = 30;
+            _minigameCard.style.paddingTop = 26;
+            _minigameCard.style.paddingBottom = 26;
             _minigameCard.style.backgroundColor = new Color(0.035f, 0.045f, 0.105f, 0.96f);
+            _minigameCard.style.overflow = Overflow.Hidden;
             SetBorder(_minigameCard, 2f, CosmicTheme.Gold, 12f);
             CosmicSkin.Attach(_minigameCard, CosmicSurface.Panel, CosmicTheme.Gold);
+
+            var bgTex = Resources.Load<Texture2D>(BgMinigamePath);
+            if (bgTex != null)
+            {
+                var bgEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                bgEl.style.position = Position.Absolute;
+                bgEl.style.left = 0; bgEl.style.right = 0; bgEl.style.top = 0; bgEl.style.bottom = 0;
+                bgEl.style.backgroundImage = new StyleBackground(bgTex);
+                bgEl.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
+                bgEl.style.opacity = 0.34f;
+                _minigameCard.Add(bgEl);
+            }
             parent.Add(_minigameCard);
 
             _headerKickerLabel = new Label();
@@ -609,8 +630,12 @@ namespace PlanetDiscover.Presentation.UI
 
             _attemptsPillLabel = CreatePillLabel(new Color(0.24f, 0.14f, 0.04f, 0.94f), CosmicTheme.Gold);
             _piecesPillLabel = CreatePillLabel(new Color(0.14f, 0.08f, 0.24f, 0.94f), CosmicTheme.Magenta);
+            var pieceWrap = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
+            var pieceIcon = CosmicUi.CreateInlineImageIcon(IconCmapPiecePath, 20f, "cmap_piece_hdr_icon");
+            if (pieceIcon != null) { pieceIcon.style.marginRight = 6; pieceWrap.Add(pieceIcon); }
+            pieceWrap.Add(_piecesPillLabel);
             hudRow.Add(_attemptsPillLabel);
-            hudRow.Add(_piecesPillLabel);
+            hudRow.Add(pieceWrap);
 
             var barTrack = new VisualElement();
             barTrack.style.height = 8;
@@ -709,21 +734,58 @@ namespace PlanetDiscover.Presentation.UI
             _closeActionButton.style.backgroundColor = new Color(0.16f, 0.24f, 0.44f, 0.96f);
             SetBorder(_closeActionButton, 1.5f, CosmicTheme.Gold, 8f);
             footerRow.Add(_closeActionButton);
+
+            var frameTex = Resources.Load<Texture2D>(FrameMinigamePath);
+            if (frameTex != null)
+            {
+                var frameEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                frameEl.style.position = Position.Absolute;
+                frameEl.style.left = 0; frameEl.style.right = 0; frameEl.style.top = 0; frameEl.style.bottom = 0;
+                frameEl.style.backgroundImage = new StyleBackground(frameTex);
+                frameEl.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+                frameEl.style.unitySliceLeft = 268;
+                frameEl.style.unitySliceRight = 268;
+                frameEl.style.unitySliceTop = 268;
+                frameEl.style.unitySliceBottom = 268;
+                frameEl.style.unitySliceScale = 0.24f;
+                _minigameCard.Add(frameEl);
+            }
         }
 
         private void BuildUnlockNarrativeCard(VisualElement parent)
         {
             _unlockModalCard = new VisualElement { name = "SecretPlanetUnlockNarrativeCard" };
-            _unlockModalCard.style.width = 660;
-            _unlockModalCard.style.paddingLeft = 30;
-            _unlockModalCard.style.paddingRight = 30;
-            _unlockModalCard.style.paddingTop = 26;
-            _unlockModalCard.style.paddingBottom = 26;
+            _unlockModalCard.style.width = 680;
+            _unlockModalCard.style.paddingLeft = 32;
+            _unlockModalCard.style.paddingRight = 32;
+            _unlockModalCard.style.paddingTop = 28;
+            _unlockModalCard.style.paddingBottom = 28;
             _unlockModalCard.style.backgroundColor = new Color(0.04f, 0.03f, 0.11f, 0.97f);
+            _unlockModalCard.style.overflow = Overflow.Hidden;
             SetBorder(_unlockModalCard, 2.5f, CosmicTheme.Magenta, 14f);
             CosmicSkin.Attach(_unlockModalCard, CosmicSurface.Panel, CosmicTheme.Magenta);
             _unlockModalCard.style.display = DisplayStyle.None;
+
+            var bgTex = Resources.Load<Texture2D>(BgMinigamePath);
+            if (bgTex != null)
+            {
+                var bgEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                bgEl.style.position = Position.Absolute;
+                bgEl.style.left = 0; bgEl.style.right = 0; bgEl.style.top = 0; bgEl.style.bottom = 0;
+                bgEl.style.backgroundImage = new StyleBackground(bgTex);
+                bgEl.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
+                bgEl.style.opacity = 0.32f;
+                _unlockModalCard.Add(bgEl);
+            }
             parent.Add(_unlockModalCard);
+
+            var pieceHeroIcon = CosmicUi.CreateInlineImageIcon(IconCmapPiecePath, 54f, "cmap_unlock_piece_icon");
+            if (pieceHeroIcon != null)
+            {
+                pieceHeroIcon.style.alignSelf = Align.Center;
+                pieceHeroIcon.style.marginBottom = 8;
+                _unlockModalCard.Add(pieceHeroIcon);
+            }
 
             _unlockKickerLabel = new Label();
             _unlockKickerLabel.style.fontSize = 13;
@@ -778,6 +840,22 @@ namespace PlanetDiscover.Presentation.UI
             _unlockConfirmButton.style.backgroundColor = CosmicTheme.Gold;
             SetBorder(_unlockConfirmButton, 1.5f, Color.white, 8f);
             btnHost.Add(_unlockConfirmButton);
+
+            var frameTex = Resources.Load<Texture2D>(FrameMinigamePath);
+            if (frameTex != null)
+            {
+                var frameEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                frameEl.style.position = Position.Absolute;
+                frameEl.style.left = 0; frameEl.style.right = 0; frameEl.style.top = 0; frameEl.style.bottom = 0;
+                frameEl.style.backgroundImage = new StyleBackground(frameTex);
+                frameEl.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+                frameEl.style.unitySliceLeft = 268;
+                frameEl.style.unitySliceRight = 268;
+                frameEl.style.unitySliceTop = 268;
+                frameEl.style.unitySliceBottom = 268;
+                frameEl.style.unitySliceScale = 0.24f;
+                _unlockModalCard.Add(frameEl);
+            }
         }
 
         private void RefreshBoardVisuals()
@@ -832,6 +910,10 @@ namespace PlanetDiscover.Presentation.UI
                         : (isCleared ? new Color(0.32f, 0.96f, 0.78f) : new Color(0.55f, 0.60f, 0.75f));
                 }
 
+                var safeIconTex = Resources.Load<Texture2D>(IconCmapSafePath);
+                var trapIconTex = Resources.Load<Texture2D>(IconCmapTrapPath);
+                var hiddenIconTex = Resources.Load<Texture2D>(IconCmapHiddenPath);
+
                 for (int c = 0; c < CosmicMapPathMinigameSystem.Cols; c++)
                 {
                     var btn = _cellButtons[r, c];
@@ -841,35 +923,35 @@ namespace PlanetDiscover.Presentation.UI
                     btn.SetEnabled(isCurrent);
                     if (cell.IsSelected && cell.IsSafe)
                     {
-                        btn.text = "✦";
+                        ApplyCellIconOrText(btn, safeIconTex, "✦");
                         btn.style.backgroundColor = new Color(0.10f, 0.46f, 0.34f, 0.95f);
                         btn.style.color = CosmicTheme.Gold;
                         SetBorderColor(btn, new Color(0.30f, 0.98f, 0.76f, 0.95f));
                     }
                     else if (cell.IsRevealed && cell.IsTrap)
                     {
-                        btn.text = "✕";
+                        ApplyCellIconOrText(btn, trapIconTex, "✕");
                         btn.style.backgroundColor = new Color(0.46f, 0.08f, 0.12f, 0.95f);
                         btn.style.color = new Color(1.00f, 0.42f, 0.48f);
                         SetBorderColor(btn, new Color(0.96f, 0.24f, 0.30f, 0.95f));
                     }
                     else if (isCurrent)
                     {
-                        btn.text = trapsRevealed ? "◆" : "◇";
+                        ApplyCellIconOrText(btn, hiddenIconTex, trapsRevealed ? "◆" : "◇");
                         btn.style.backgroundColor = new Color(0.14f, 0.17f, 0.30f, 0.96f);
                         btn.style.color = CosmicTheme.Gold;
                         SetBorderColor(btn, CosmicTheme.Gold);
                     }
                     else if (isCleared)
                     {
-                        btn.text = "·";
+                        ApplyCellIconOrText(btn, null, "·");
                         btn.style.backgroundColor = new Color(0.05f, 0.09f, 0.14f, 0.70f);
                         btn.style.color = new Color(0.42f, 0.56f, 0.66f);
                         SetBorderColor(btn, new Color(0.20f, 0.34f, 0.44f, 0.45f));
                     }
                     else if (isFuture)
                     {
-                        btn.text = "·";
+                        ApplyCellIconOrText(btn, hiddenIconTex, "·");
                         btn.style.backgroundColor = new Color(0.04f, 0.05f, 0.11f, 0.78f);
                         btn.style.color = new Color(0.36f, 0.40f, 0.56f);
                         SetBorderColor(btn, new Color(0.22f, 0.26f, 0.42f, 0.40f));
@@ -881,9 +963,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _statusBannerLabel.style.color = new Color(0.36f, 1.00f, 0.76f);
                 _statusBannerLabel.text = T(
-                    $"★ VITÓRIA! +1 Pedaço do Mapa Cósmico obtido! ({shownPieces}/{CosmicMapPathMinigameSystem.PiecesRequired})",
-                    $"★ VICTORY! +1 Cosmic Map Piece earned! ({shownPieces}/{CosmicMapPathMinigameSystem.PiecesRequired})");
-                _closeActionButton.text = T("CONTINUAR", "CONTINUE");
+                    $"VITÓRIA! +1 Pedaço do Mapa Cósmico obtido! ({shownPieces}/{CosmicMapPathMinigameSystem.PiecesRequired})",
+                    $"VICTORY! +1 Cosmic Map Piece earned! ({shownPieces}/{CosmicMapPathMinigameSystem.PiecesRequired})");
+                CosmicUi.SetButtonIconAndText(_closeActionButton, "Textures/UI/PlanetaryConquest/Icons/icon_pc_check", T("CONTINUAR", "CONTINUE"), 15f, 6f);
             }
             else if (_activeBoard.IsFailed)
             {
@@ -891,23 +973,50 @@ namespace PlanetDiscover.Presentation.UI
                 _statusBannerLabel.text = T(
                     "Tentativas esgotadas! Tente novamente ao abrir outro Baú do Tesouro.",
                     "Out of attempts! Try again the next time a Treasure Chest triggers the map.");
-                _closeActionButton.text = T("FECHAR [ESC]", "CLOSE [ESC]");
+                CosmicUi.SetButtonIconAndText(_closeActionButton, IconCloseFallbackPath, T("FECHAR [ESC]", "CLOSE [ESC]"), 15f, 6f);
             }
             else if (_activeBoard.LastStepOutcome == CosmicMapStepOutcome.TrapHit)
             {
                 _statusBannerLabel.style.color = new Color(1.00f, 0.68f, 0.36f);
                 _statusBannerLabel.text = T(
-                    $"Armadilha atingida! Todas as armadilhas (✕) desta fileira foram reveladas — tente novamente ({_activeBoard.RemainingAttempts}/{_activeBoard.MaxAttempts}).",
-                    $"Trap triggered! All traps (✕) on this row are now revealed — try again ({_activeBoard.RemainingAttempts}/{_activeBoard.MaxAttempts}).");
-                _closeActionButton.text = T("ABANDONAR [ESC]", "LEAVE [ESC]");
+                    $"Armadilha atingida! Todas as armadilhas desta fileira foram reveladas — tente novamente ({_activeBoard.RemainingAttempts}/{_activeBoard.MaxAttempts}).",
+                    $"Trap triggered! All traps on this row are now revealed — try again ({_activeBoard.RemainingAttempts}/{_activeBoard.MaxAttempts}).");
+                CosmicUi.SetButtonIconAndText(_closeActionButton, IconCloseFallbackPath, T("ABANDONAR [ESC]", "LEAVE [ESC]"), 15f, 6f);
             }
             else
             {
                 _statusBannerLabel.style.color = CosmicTheme.TextBody;
                 _statusBannerLabel.text = T(
-                    "Suba da fileira 1 até o topo (★8). Cada fileira possui 2 casas seguras e 2 armadilhas.",
-                    "Climb from row 1 to the summit (★8). Each row holds 2 safe runes and 2 traps.");
-                _closeActionButton.text = T("FECHAR [ESC]", "CLOSE [ESC]");
+                    "Suba da fileira 1 até o topo (8). Cada fileira possui 2 casas seguras e 2 armadilhas.",
+                    "Climb from row 1 to the summit (8). Each row holds 2 safe runes and 2 traps.");
+                CosmicUi.SetButtonIconAndText(_closeActionButton, IconCloseFallbackPath, T("FECHAR [ESC]", "CLOSE [ESC]"), 15f, 6f);
+            }
+        }
+
+        private static void ApplyCellIconOrText(Button btn, Texture2D iconTex, string fallbackText)
+        {
+            var oldIcon = btn.Q<VisualElement>("cmap_cell_png");
+            if (iconTex != null)
+            {
+                btn.text = "";
+                if (oldIcon == null)
+                {
+                    oldIcon = new VisualElement { name = "cmap_cell_png", pickingMode = PickingMode.Ignore };
+                    oldIcon.style.width = 30;
+                    oldIcon.style.height = 30;
+                    oldIcon.style.alignSelf = Align.Center;
+                    oldIcon.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+                    btn.style.alignItems = Align.Center;
+                    btn.style.justifyContent = Justify.Center;
+                    btn.Add(oldIcon);
+                }
+                oldIcon.style.display = DisplayStyle.Flex;
+                oldIcon.style.backgroundImage = new StyleBackground(iconTex);
+            }
+            else
+            {
+                if (oldIcon != null) oldIcon.style.display = DisplayStyle.None;
+                btn.text = fallbackText;
             }
         }
 

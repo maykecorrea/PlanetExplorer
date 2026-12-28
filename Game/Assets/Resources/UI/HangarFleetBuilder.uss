@@ -430,3 +430,126 @@
     background-color: rgba(14, 66, 98, 0.96);
     color: #E2FAFF;
 }
+
+.fleet-bg-art {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    opacity: 0.30;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.fleet-frame-overlay {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    top: 4px;
+    bottom: 4px;
+    -unity-background-scale-mode: stretch-to-fill;
+    -unity-slice-left: 286;
+    -unity-slice-right: 286;
+    -unity-slice-top: 240;
+    -unity-slice-bottom: 240;
+}
+
+.fleet-res-pill-wrap {
+    flex-direction: row;
+    align-items: center;
+    padding: 3px 9px;
+    margin-right: 6px;
+    border-radius: 8px;
+    background-color: rgba(14, 28, 54, 0.92);
+    border-width: 1px;
+    border-color: rgba(96, 206, 255, 0.36);
+}
+
+.fleet-res-pill-wrap--gold {
+    border-color: rgba(255, 214, 92, 0.65);
+}
+
+.fleet-res-icon {
+    width: 15px;
+    height: 15px;
+    margin-right: 5px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.fleet-res-pill-wrap .fleet-res-pill {
+    padding: 0;
+    margin-right: 0;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.fleet-meta-icon {
+    width: 15px;
+    height: 15px;
+    margin-right: 4px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.fleet-card-frame {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    -unity-background-scale-mode: stretch-to-fill;
+    -unity-slice-left: 84;
+    -unity-slice-right: 84;
+    -unity-slice-top: 64;
+    -unity-slice-bottom: 64;
+    opacity: 0.72;
+}
+
+.fleet-repair-strip {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    margin-bottom: 8px;
+    border-radius: 8px;
+    background-color: rgba(42, 22, 10, 0.88);
+    border-width: 1px;
+    border-color: rgba(255, 168, 72, 0.68);
+}
+
+.fleet-repair-lbl {
+    font-size: 10px;
+    color: #FFD99A;
+    -unity-font-style: bold;
+    margin-right: 8px;
+    white-space: normal;
+    flex-shrink: 1;
+}
+
+.fleet-repair-btn {
+    height: 26px;
+    padding: 0 10px;
+    margin-left: 4px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: #FFB858;
+    background-color: rgba(118, 62, 14, 0.96);
+    color: #FFF2CC;
+    font-size: 9px;
+    -unity-font-style: bold;
+}
+
+.fleet-repair-btn--fleet {
+    border-color: #5CF2C8;
+    background-color: rgba(18, 86, 62, 0.96);
+    color: #D2FFF0;
+}
+
+.fleet-lock-row {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 4px;
+}
+

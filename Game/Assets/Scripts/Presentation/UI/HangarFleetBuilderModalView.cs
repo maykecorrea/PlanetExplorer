@@ -12,14 +12,32 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Modal Full-Screen AAA de **ESTALEIRO & FROTA DE BATALHA DO HANGAR**:
-    /// - Permite fabricar qualquer uma das 13 naves AAA do catálogo (6 Aliança ANU + 5 Armada Arconte + 2 Clássicas),
-    ///   inspecionar suas 2 a 6 habilidades únicas, montar a Frota de Batalha (toggle EM FROTA / RESERVA,
-    ///   Ala VANGUARDA/ESCOLTA/ARTILHARIA/SUPORTE, Evolução Mk.1→5, Desmontar ou Pilotar)
-    ///   e decolar direto para o Espaço 3D com TODA a frota voando junto!
+    /// - Artes `bg_hangar_fleet_builder` + `frame_hangar_fleet_card`, ícones `res_*`, facções, classes, retratos inimigos.
+    /// - Painel integrado de **Reparo da Nave-Mãe & Frota** (com custo Metais + SOB e feedback real).
+    /// - Zero `[BLOQ.]` texto puro (usa ícone PNG de cadeado), zero glifos críticos sem PNG, localização nos 7 idiomas.
     /// </summary>
     public sealed class HangarFleetBuilderModalView : MonoBehaviour
     {
         private enum FilterTab { All = 0, AnuArmada = 1, ArchonArmada = 2, Classics = 3 }
+
+        private const string BgFleetBuilderPath = "Textures/UI/Hangar/bg_hangar_fleet_builder";
+        private const string FrameFleetCardPath = "Textures/UI/Hangar/frame_hangar_fleet_card";
+        private const string FrameStoryModalFallbackPath = "Textures/UI/CosmicStory/frame_cosmic_story_modal";
+        private const string IconResMetalsPath = "Textures/UI/Items/res_metals";
+        private const string IconResMineralsPath = "Textures/UI/Items/res_minerals";
+        private const string IconResOrganicPath = "Textures/UI/Items/res_organic";
+        private const string IconFactionAnuPath = "Textures/UI/SpaceCombat/Icons/icon_faction_anu";
+        private const string IconFactionArchonPath = "Textures/UI/SpaceCombat/Icons/icon_faction_archon";
+        private const string IconFactionConfedPath = "Textures/UI/SpaceCombat/Icons/icon_faction_confederated";
+        private const string IconSpaceRepairPath = "Textures/UI/SpaceCombat/Icons/icon_space_repair";
+        private const string IconPcRepairFallbackPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_repair";
+        private const string IconCheckPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_check";
+        private const string IconClosePath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_close";
+        private const string IconLockPath = "Textures/UI/Login/icon_login_lock";
+        private const string IconStoryPath = "Textures/UI/SpaceCombat/Icons/icon_space_mission_bounty";
+        private const string IconLaunchPath = "Textures/UI/Icons/icon_ui_launch_ship";
+        private const string IconUpgradePath = "Textures/UI/SpaceCombat/Tutorial/icon_space_tut_settings_gear";
+        private const string IconShipSwapPath = "Textures/UI/SpaceCombat/Icons/icon_space_ship_swap";
 
         private static readonly Dictionary<string, Texture2D> PortraitCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
@@ -42,8 +60,13 @@ namespace PlanetDiscover.Presentation.UI
         private Label _resOrgLbl;
         private Label _fleetCapLbl;
         private Label _fleetPowerLbl;
+        private VisualElement _repairStrip;
+        private Label _repairSummaryLbl;
+        private Button _repairFlagshipBtn;
+        private Button _repairFleetBtn;
         private Label _feedbackLbl;
         private Button _launchBtn;
+        private Button _closeBtn;
 
         private readonly Dictionary<FilterTab, Button> _filterBtns = new Dictionary<FilterTab, Button>();
         private FilterTab _activeTab = FilterTab.All;
@@ -52,6 +75,56 @@ namespace PlanetDiscover.Presentation.UI
         private bool _built;
 
         public bool IsOpen => _built && _backdrop != null && _backdrop.style.display == DisplayStyle.Flex;
+
+        private static GameLanguage ActiveLang => GameSettingsManager.CurrentLanguage;
+        private static string T(string pt, string en) => LocalizationCatalog.T(pt, en, ActiveLang);
+        private static string TrCore(string text) => LocalizationCatalog.TranslateText(text ?? "", ActiveLang);
+
+        private static Texture2D LoadTex(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (PortraitCache.TryGetValue(path, out var cached)) return cached;
+            var tex = Resources.Load<Texture2D>(path);
+            PortraitCache[path] = tex;
+            return tex;
+        }
+
+        private static string ResolveRepairIcon() => LoadTex(IconSpaceRepairPath) != null ? IconSpaceRepairPath : IconPcRepairFallbackPath;
+
+        private static string ResolveShipClassIconPath(PlayableShipClass cls)
+        {
+            switch (cls)
+            {
+                case PlayableShipClass.LightFighter:
+                case PlayableShipClass.Interceptor:
+                    return "Textures/UI/SpaceCombat/Icons/icon_ship_class_interceptor";
+                case PlayableShipClass.SupportFrigate:
+                    return "Textures/UI/SpaceCombat/Icons/icon_ship_class_frigate";
+                case PlayableShipClass.HeavyBomber:
+                case PlayableShipClass.RailArtillery:
+                    return "Textures/UI/SpaceCombat/Icons/icon_ship_class_destroyer";
+                case PlayableShipClass.MissileCruiser:
+                    return "Textures/UI/SpaceCombat/Icons/icon_ship_class_cruiser";
+                case PlayableShipClass.Battlecruiser:
+                    return "Textures/UI/SpaceCombat/Icons/icon_ship_class_battlecruiser";
+                case PlayableShipClass.SiegeDreadnought:
+                case PlayableShipClass.PlanetaryCapital:
+                case PlayableShipClass.CosmicFlagship:
+                    return "Textures/UI/SpaceCombat/Icons/icon_ship_class_capital";
+                default:
+                    return "Textures/UI/SpaceCombat/Icons/icon_ship_class_interceptor";
+            }
+        }
+
+        private static string ResolveFactionIconPath(ShipFaction faction)
+        {
+            switch (faction)
+            {
+                case ShipFaction.ArchonArmada: return IconFactionArchonPath;
+                case ShipFaction.AnuAlliance: return IconFactionAnuPath;
+                default: return IconFactionConfedPath;
+            }
+        }
 
         public void Initialize(
             UIThemeAndPanelManager uiTheme,
@@ -145,9 +218,28 @@ namespace PlanetDiscover.Presentation.UI
             var sheet = Resources.Load<StyleSheet>("UI/HangarFleetBuilder");
             if (sheet != null) _backdrop.styleSheets.Add(sheet);
 
+            var bgTex = LoadTex(BgFleetBuilderPath);
+            if (bgTex != null)
+            {
+                var bgEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                bgEl.AddToClassList("fleet-bg-art");
+                bgEl.style.backgroundImage = new StyleBackground(bgTex);
+                _backdrop.Add(bgEl);
+            }
+
             BuildTopBar();
             BuildBody();
             BuildFooter();
+
+            var frameTex = LoadTex(FrameStoryModalFallbackPath);
+            if (frameTex != null)
+            {
+                var frameEl = new VisualElement { pickingMode = PickingMode.Ignore };
+                frameEl.AddToClassList("fleet-frame-overlay");
+                frameEl.style.backgroundImage = new StyleBackground(frameTex);
+                frameEl.style.unitySliceScale = 0.24f;
+                _backdrop.Add(frameEl);
+            }
 
             host.Add(_backdrop);
             _built = true;
@@ -160,9 +252,9 @@ namespace PlanetDiscover.Presentation.UI
 
             var brand = new VisualElement();
             brand.AddToClassList("fleet-brand-col");
-            var kicker = new Label(LocalizationCatalog.T("ESTALEIRO DO HANGAR 360° · FROTA DE BATALHA", "HANGAR 360° SHIPYARD · BATTLE FLEET"));
+            var kicker = new Label(T("ESTALEIRO DO HANGAR 360° · FROTA DE BATALHA", "HANGAR 360° SHIPYARD · BATTLE FLEET"));
             kicker.AddToClassList("fleet-kicker");
-            var title = new Label(LocalizationCatalog.T("CONSTRUTOR DE ARMADA ESPACIAL", "COSMIC ARMADA BUILDER"));
+            var title = new Label(T("CONSTRUTOR DE ARMADA ESPACIAL", "COSMIC ARMADA BUILDER"));
             title.AddToClassList("fleet-title");
             brand.Add(kicker);
             brand.Add(title);
@@ -170,10 +262,10 @@ namespace PlanetDiscover.Presentation.UI
 
             var res = new VisualElement();
             res.AddToClassList("fleet-res-strip");
-            _resSobLbl = MakeResPill(res, "SOB: 0", true);
-            _resMetLbl = MakeResPill(res, "MET: 0", false);
-            _resMinLbl = MakeResPill(res, "MIN: 0", false);
-            _resOrgLbl = MakeResPill(res, "ORG: 0", false);
+            _resSobLbl = MakeResPill(res, CosmicTheme.IconSovereignCoin3D, "SOB: 0", true);
+            _resMetLbl = MakeResPill(res, IconResMetalsPath, "MET: 0", false);
+            _resMinLbl = MakeResPill(res, IconResMineralsPath, "MIN: 0", false);
+            _resOrgLbl = MakeResPill(res, IconResOrganicPath, "ORG: 0", false);
             bar.Add(res);
 
             var nav = new VisualElement();
@@ -186,8 +278,10 @@ namespace PlanetDiscover.Presentation.UI
                     UIInputBlocker.SwallowPointer();
                     Hide();
                     _onOpenShipSelect?.Invoke();
-                }) { text = LocalizationCatalog.T("SELECIONAR NAVE 3D", "3D AIRCRAFT SELECT") };
+                });
                 btn3d.AddToClassList("fleet-nav-btn");
+                CosmicUi.SetButtonIconAndText(btn3d, LoadTex(IconShipSwapPath) != null ? IconShipSwapPath : "Textures/UI/SpaceCombat/Tutorial/icon_space_tut_flight6dof",
+                    T("SELECIONAR NAVE 3D", "3D AIRCRAFT SELECT"), 14f, 5f);
                 nav.Add(btn3d);
             }
 
@@ -198,31 +292,46 @@ namespace PlanetDiscover.Presentation.UI
                     UIInputBlocker.SwallowPointer();
                     Hide();
                     _onOpenCosmicStory?.Invoke();
-                }) { text = LocalizationCatalog.T("✦ MODO HISTÓRIA CÓSMICO", "✦ COSMIC STORY MODE") };
+                });
                 btnStory.AddToClassList("fleet-nav-btn");
                 btnStory.AddToClassList("fleet-nav-btn--story");
+                CosmicUi.SetButtonIconAndText(btnStory, IconStoryPath,
+                    T("MODO HISTÓRIA CÓSMICO", "COSMIC STORY MODE"), 14f, 5f);
                 nav.Add(btnStory);
             }
 
-            var closeBtn = new Button(() =>
+            _closeBtn = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
                 _onClose?.Invoke();
-            }) { text = LocalizationCatalog.T("✕ FECHAR [ESC]", "✕ CLOSE [ESC]") };
-            closeBtn.AddToClassList("fleet-nav-btn");
-            closeBtn.AddToClassList("fleet-nav-btn--close");
-            nav.Add(closeBtn);
+            });
+            _closeBtn.AddToClassList("fleet-nav-btn");
+            _closeBtn.AddToClassList("fleet-nav-btn--close");
+            CosmicUi.SetButtonIconAndText(_closeBtn, IconClosePath, T("FECHAR [ESC]", "CLOSE [ESC]"), 14f, 5f);
+            nav.Add(_closeBtn);
 
             bar.Add(nav);
             _backdrop.Add(bar);
         }
 
-        private static Label MakeResPill(VisualElement parent, string txt, bool gold)
+        private static Label MakeResPill(VisualElement parent, string iconPath, string txt, bool gold)
         {
+            var wrap = new VisualElement();
+            wrap.AddToClassList("fleet-res-pill-wrap");
+            if (gold) wrap.AddToClassList("fleet-res-pill-wrap--gold");
+            var icTex = LoadTex(iconPath);
+            if (icTex != null)
+            {
+                var ic = new VisualElement { pickingMode = PickingMode.Ignore };
+                ic.AddToClassList("fleet-res-icon");
+                ic.style.backgroundImage = new StyleBackground(icTex);
+                wrap.Add(ic);
+            }
             var l = new Label(txt);
             l.AddToClassList("fleet-res-pill");
             if (gold) l.AddToClassList("fleet-res-pill--gold");
-            parent.Add(l);
+            wrap.Add(l);
+            parent.Add(wrap);
             return l;
         }
 
@@ -244,23 +353,22 @@ namespace PlanetDiscover.Presentation.UI
                 else anuCount++;
             }
 
-            // Coluna Esquerda: Catálogo de Fabricação
             var left = new VisualElement();
             left.AddToClassList("fleet-col-left");
 
             var lHdr = new VisualElement();
             lHdr.AddToClassList("fleet-sec-hdr");
-            var lTitle = new Label(LocalizationCatalog.T($"PROJETOS DO ESTALEIRO ({totalCatalog} NAVES · 2–6 SKILLS)", $"SHIPYARD BLUEPRINTS ({totalCatalog} SHIPS · 2–6 SKILLS)"));
+            var lTitle = new Label(T($"PROJETOS DO ESTALEIRO ({totalCatalog} NAVES · 2–6 SKILLS)", $"SHIPYARD BLUEPRINTS ({totalCatalog} SHIPS · 2–6 SKILLS)"));
             lTitle.AddToClassList("fleet-sec-title");
             lHdr.Add(lTitle);
             left.Add(lHdr);
 
             var fRow = new VisualElement();
             fRow.AddToClassList("fleet-filter-row");
-            AddFilterBtn(fRow, FilterTab.All, LocalizationCatalog.T($"TODAS ({totalCatalog})", $"ALL ({totalCatalog})"));
-            AddFilterBtn(fRow, FilterTab.AnuArmada, LocalizationCatalog.T($"ALIANÇA ANU ({anuCount})", $"ANU ALLIANCE ({anuCount})"));
-            AddFilterBtn(fRow, FilterTab.ArchonArmada, LocalizationCatalog.T($"ARMADA ARCONTE ({archonCount})", $"ARCHON ARMADA ({archonCount})"));
-            AddFilterBtn(fRow, FilterTab.Classics, LocalizationCatalog.T($"CLÁSSICAS ({classicCount})", $"CLASSICS ({classicCount})"));
+            AddFilterBtn(fRow, FilterTab.All, T($"TODAS ({totalCatalog})", $"ALL ({totalCatalog})"));
+            AddFilterBtn(fRow, FilterTab.AnuArmada, T($"ALIANÇA ANU ({anuCount})", $"ANU ALLIANCE ({anuCount})"));
+            AddFilterBtn(fRow, FilterTab.ArchonArmada, T($"ARMADA ARCONTE ({archonCount})", $"ARCHON ARMADA ({archonCount})"));
+            AddFilterBtn(fRow, FilterTab.Classics, T($"CLÁSSICAS ({classicCount})", $"CLASSICS ({classicCount})"));
             left.Add(fRow);
 
             _blueprintScroll = new ScrollView(ScrollViewMode.Vertical);
@@ -268,23 +376,56 @@ namespace PlanetDiscover.Presentation.UI
             left.Add(_blueprintScroll);
             body.Add(left);
 
-            // Coluna Direita: Frota de Batalha Montada
             var right = new VisualElement();
             right.AddToClassList("fleet-col-right");
 
             var rHdr = new VisualElement();
             rHdr.AddToClassList("fleet-sec-hdr");
-            _fleetCapLbl = new Label("FROTA ATIVA: 0 / 6");
+            _fleetCapLbl = new Label(T("FROTA ATIVA: 0 / 6", "ACTIVE FLEET: 0 / 6"));
             _fleetCapLbl.AddToClassList("fleet-sec-title");
-            _fleetPowerLbl = new Label("PODER TOTAL: 0");
+            _fleetPowerLbl = new Label(T("PODER TOTAL: 0", "TOTAL POWER: 0"));
             _fleetPowerLbl.AddToClassList("fleet-sec-sub");
             rHdr.Add(_fleetCapLbl);
             rHdr.Add(_fleetPowerLbl);
             right.Add(rHdr);
 
-            var hint = new Label(LocalizationCatalog.T(
-                "✦ Todas as naves marcadas como [EM FROTA ✓] decolam automaticamente com você no Espaço 3D e nas Batalhas de Times do Modo História Cósmico!",
-                "✦ Every ship toggled [IN FLEET ✓] launches automatically alongside you in 3D Space and Cosmic Story Team Battles!"));
+            // Faixa de Reparo da Nave-Mãe & Frota (P0)
+            _repairStrip = new VisualElement();
+            _repairStrip.AddToClassList("fleet-repair-strip");
+            _repairStrip.style.display = DisplayStyle.None;
+            _repairSummaryLbl = new Label("");
+            _repairSummaryLbl.AddToClassList("fleet-repair-lbl");
+            _repairStrip.Add(_repairSummaryLbl);
+
+            var repBtnRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
+            _repairFlagshipBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                var res = _session.RepairFlagshipStructuralDamage();
+                _feedbackLbl.text = TrCore(res.Message);
+                if (res.Ok) _onFleetMutated?.Invoke();
+                RefreshAll();
+            });
+            _repairFlagshipBtn.AddToClassList("fleet-repair-btn");
+            repBtnRow.Add(_repairFlagshipBtn);
+
+            _repairFleetBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                var res = _session.RepairEntireFleetInHangar();
+                _feedbackLbl.text = TrCore(res.Message);
+                if (res.Ok) _onFleetMutated?.Invoke();
+                RefreshAll();
+            });
+            _repairFleetBtn.AddToClassList("fleet-repair-btn");
+            _repairFleetBtn.AddToClassList("fleet-repair-btn--fleet");
+            repBtnRow.Add(_repairFleetBtn);
+            _repairStrip.Add(repBtnRow);
+            right.Add(_repairStrip);
+
+            var hint = new Label(T(
+                "Todas as naves embarcadas decolam automaticamente com você no Espaço 3D e nas Batalhas de Times do Modo História Cósmico!",
+                "Every deployed ship launches automatically alongside you in 3D Space and Cosmic Story Team Battles!"));
             hint.AddToClassList("fleet-hint-box");
             right.Add(hint);
 
@@ -314,7 +455,7 @@ namespace PlanetDiscover.Presentation.UI
             var footer = new VisualElement();
             footer.AddToClassList("fleet-footer");
 
-            _feedbackLbl = new Label(LocalizationCatalog.T(
+            _feedbackLbl = new Label(T(
                 "Construa novas naves ANU e Arconte, defina as Alas e decole com sua frota completa!",
                 "Construct ANU & Archon vessels, assign Wings, and launch with your full battle fleet!"));
             _feedbackLbl.AddToClassList("fleet-feedback");
@@ -327,9 +468,10 @@ namespace PlanetDiscover.Presentation.UI
                     UIInputBlocker.SwallowPointer();
                     Hide();
                     _onOpenCosmicStory?.Invoke();
-                }) { text = LocalizationCatalog.T("✦ MODO HISTÓRIA CÓSMICO", "✦ COSMIC STORY MODE") };
+                });
                 storyBtn.AddToClassList("fleet-launch-btn");
                 storyBtn.AddToClassList("fleet-launch-btn--story");
+                CosmicUi.SetButtonIconAndText(storyBtn, IconStoryPath, T("MODO HISTÓRIA CÓSMICO", "COSMIC STORY MODE"), 16f, 6f);
                 footer.Add(storyBtn);
             }
 
@@ -338,8 +480,9 @@ namespace PlanetDiscover.Presentation.UI
                 UIInputBlocker.SwallowPointer();
                 Hide();
                 _onLaunchSpaceFlight?.Invoke();
-            }) { text = LocalizationCatalog.T("DECOLAR COM A FROTA", "LAUNCH WITH FLEET") };
+            });
             _launchBtn.AddToClassList("fleet-launch-btn");
+            CosmicUi.SetButtonIconAndText(_launchBtn, IconLaunchPath, T("DECOLAR COM A FROTA", "LAUNCH WITH FLEET"), 16f, 6f);
             footer.Add(_launchBtn);
 
             _backdrop.Add(footer);
@@ -347,11 +490,12 @@ namespace PlanetDiscover.Presentation.UI
 
         public void RefreshAll()
         {
-            if (_session == null) return;
-            bool en = GameSettingsManager.CurrentLanguage == GameLanguage.EN;
-
-            if (_session.Hangar == null) return;
+            if (_session == null || _session.Hangar == null) return;
+            bool en = LocalizationCatalog.IsEnglishLike(ActiveLang);
             HangarBattleFleetRules.EnsureInitialized(_session.Hangar);
+
+            if (_closeBtn != null)
+                CosmicUi.SetButtonIconAndText(_closeBtn, IconClosePath, T("FECHAR [ESC]", "CLOSE [ESC]"), 14f, 5f);
 
             int metals = Math.Max(_session.ResourceMine?.Metals ?? 0, _session.Inventory?.GetCount("res_metals") ?? 0);
             int minerals = Math.Max(_session.ResourceMine?.Minerals ?? 0, _session.Inventory?.GetCount("res_minerals") ?? 0);
@@ -371,16 +515,65 @@ namespace PlanetDiscover.Presentation.UI
             int maxOwned = HangarBattleFleetRules.GetMaxTotalOwnedFleetCapacity(_session.Hangar.HangarLevel);
             int power = HangarBattleFleetRules.ComputeDeployedFleetCombatPower(_session.Hangar);
 
-            _fleetCapLbl.text = en
-                ? $"ACTIVE FLEET: {deployed}/{maxDeploy} (OWNED {totalOwned}/{maxOwned})"
-                : $"FROTA ATIVA: {deployed}/{maxDeploy} (NO HANGAR {totalOwned}/{maxOwned})";
-            _fleetPowerLbl.text = en ? $"FLEET POWER: {power:N0}" : $"PODER DA FROTA: {power:N0}";
-            _launchBtn.text = en
-                ? $"LAUNCH WITH FLEET ({deployed} SHIPS)"
-                : $"DECOLAR COM A FROTA ({deployed} NAVES)";
+            _fleetCapLbl.text = T(
+                $"FROTA ATIVA: {deployed}/{maxDeploy} (NO HANGAR {totalOwned}/{maxOwned})",
+                $"ACTIVE FLEET: {deployed}/{maxDeploy} (OWNED {totalOwned}/{maxOwned})");
+            _fleetPowerLbl.text = T($"PODER DA FROTA: {power:N0}", $"FLEET POWER: {power:N0}");
+            CosmicUi.SetButtonIconAndText(_launchBtn, IconLaunchPath,
+                T($"DECOLAR COM A FROTA ({deployed} NAVES)", $"LAUNCH WITH FLEET ({deployed} SHIPS)"), 16f, 6f);
 
+            RefreshRepairStrip();
             RebuildBlueprintsList(en);
             RebuildAssembledFleetList(en);
+        }
+
+        private void RefreshRepairStrip()
+        {
+            if (_repairStrip == null || _session?.Hangar == null) return;
+            int flagshipDmg = Mathf.Clamp(_session.Hangar.FlagshipStructuralDamagePercent, 0, 100);
+            var (allMet, allSov, damagedCount, includesFlagship) = _session.Hangar.GetFullFleetRepairSummary();
+            bool needsAny = flagshipDmg > 0 || damagedCount > 0;
+            _repairStrip.style.display = needsAny ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!needsAny) return;
+
+            string repairIcon = ResolveRepairIcon();
+            _repairSummaryLbl.text = T(
+                $"Casco Nave-Mãe: {100 - flagshipDmg}% · Naves danificadas: {damagedCount}",
+                $"MotherShip Hull: {100 - flagshipDmg}% · Damaged ships: {damagedCount}");
+
+            if (flagshipDmg > 0)
+            {
+                var (fMet, fSov) = _session.Hangar.GetFlagshipRepairCost();
+                _repairFlagshipBtn.style.display = DisplayStyle.Flex;
+                CosmicUi.SetButtonIconAndText(_repairFlagshipBtn, repairIcon,
+                    T($"REPARAR NAVE-MÃE ({fMet}M+{fSov:N0})", $"REPAIR MS ({fMet}M+{fSov:N0})"), 13f, 4f);
+            }
+            else
+            {
+                _repairFlagshipBtn.style.display = DisplayStyle.None;
+            }
+
+            if (includesFlagship || damagedCount > 0)
+            {
+                _repairFleetBtn.style.display = DisplayStyle.Flex;
+                CosmicUi.SetButtonIconAndText(_repairFleetBtn, repairIcon,
+                    T($"REPARAR FROTA ({allMet}M+{allSov:N0} SOB)", $"REPAIR FLEET ({allMet}M+{allSov:N0} SOB)"), 13f, 4f);
+            }
+            else
+            {
+                _repairFleetBtn.style.display = DisplayStyle.None;
+            }
+        }
+
+        private static void AttachCardFrame(VisualElement card)
+        {
+            var frameTex = LoadTex(FrameFleetCardPath);
+            if (frameTex == null) return;
+            var frameEl = new VisualElement { pickingMode = PickingMode.Ignore };
+            frameEl.AddToClassList("fleet-card-frame");
+            frameEl.style.backgroundImage = new StyleBackground(frameTex);
+            frameEl.style.unitySliceScale = 0.30f;
+            card.Add(frameEl);
         }
 
         private void RebuildBlueprintsList(bool en)
@@ -409,6 +602,8 @@ namespace PlanetDiscover.Presentation.UI
                 card.AddToClassList("fleet-bp-card");
                 if (isArchon) card.AddToClassList("fleet-bp-card--archon");
                 if (storyLocked) card.AddToClassList("fleet-bp-card--locked");
+                card.style.overflow = Overflow.Hidden;
+                AttachCardFrame(card);
 
                 var portrait = new Image { image = LoadPortrait(def) };
                 portrait.AddToClassList("fleet-bp-portrait");
@@ -419,7 +614,23 @@ namespace PlanetDiscover.Presentation.UI
 
                 var nameRow = new VisualElement();
                 nameRow.AddToClassList("fleet-bp-name-row");
-                var nLbl = new Label($"{def.Callsign} · {(en ? def.NameEn : def.NamePt)}");
+                var facTex = LoadTex(ResolveFactionIconPath(def.Faction));
+                if (facTex != null)
+                {
+                    var fi = new VisualElement { pickingMode = PickingMode.Ignore };
+                    fi.AddToClassList("fleet-meta-icon");
+                    fi.style.backgroundImage = new StyleBackground(facTex);
+                    nameRow.Add(fi);
+                }
+                var clsTex = LoadTex(ResolveShipClassIconPath(def.ShipClass));
+                if (clsTex != null)
+                {
+                    var ci = new VisualElement { pickingMode = PickingMode.Ignore };
+                    ci.AddToClassList("fleet-meta-icon");
+                    ci.style.backgroundImage = new StyleBackground(clsTex);
+                    nameRow.Add(ci);
+                }
+                var nLbl = new Label($"{def.Callsign} · {T(def.NamePt, def.NameEn)}");
                 nLbl.AddToClassList("fleet-bp-name");
                 var tLbl = new Label($"T{def.Tier} · {skills.Count} SKILLS");
                 tLbl.AddToClassList("fleet-bp-tier");
@@ -427,22 +638,46 @@ namespace PlanetDiscover.Presentation.UI
                 nameRow.Add(tLbl);
                 info.Add(nameRow);
 
-                var roleLbl = new Label(en ? def.RoleTagEn : def.RoleTagPt);
+                var roleLbl = new Label(T(def.RoleTagPt, def.RoleTagEn));
                 roleLbl.AddToClassList("fleet-bp-role");
                 info.Add(roleLbl);
 
                 string skillNames = "";
                 for (int s = 0; s < skills.Count; s++)
-                    skillNames += (s > 0 ? " · " : "") + $"[{skills[s].KeySlot}] {skills[s].GetName(en)}";
+                    skillNames += (s > 0 ? " · " : "") + $"[SHIFT+{skills[s].KeySlot}] {skills[s].GetName(en)}";
                 var skLbl = new Label(skillNames);
                 skLbl.AddToClassList("fleet-bp-skills");
                 info.Add(skLbl);
 
-                var costLbl = new Label(storyLocked
-                    ? (en ? $"[LOCKED] Complete {def.RequiredCosmicStoryActLabelEn}" : $"[BLOQ.] Complete {def.RequiredCosmicStoryActLabelPt}")
-                    : $"{cost.Sovereigns:N0} SOB · {cost.Metals} Met · {cost.Minerals} Min · {cost.Organic} Org");
-                costLbl.AddToClassList("fleet-bp-cost");
-                info.Add(costLbl);
+                if (storyLocked)
+                {
+                    var lockRow = new VisualElement();
+                    lockRow.AddToClassList("fleet-lock-row");
+                    var lockTex = LoadTex(IconLockPath);
+                    if (lockTex != null)
+                    {
+                        var li = new VisualElement { pickingMode = PickingMode.Ignore };
+                        li.AddToClassList("fleet-meta-icon");
+                        li.style.backgroundImage = new StyleBackground(lockTex);
+                        lockRow.Add(li);
+                    }
+                    var costLbl = new Label(T(
+                        $"Complete {def.RequiredCosmicStoryActLabelPt}",
+                        $"Complete {def.RequiredCosmicStoryActLabelEn}"));
+                    costLbl.AddToClassList("fleet-bp-cost");
+                    costLbl.style.marginTop = 0;
+                    lockRow.Add(costLbl);
+                    info.Add(lockRow);
+                }
+                else
+                {
+                    var costRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, flexWrap = Wrap.Wrap, marginTop = 4 } };
+                    AddMiniCostChip(costRow, CosmicTheme.IconSovereignCoin3D, $"{cost.Sovereigns:N0}");
+                    AddMiniCostChip(costRow, IconResMetalsPath, $"{cost.Metals}");
+                    AddMiniCostChip(costRow, IconResMineralsPath, $"{cost.Minerals}");
+                    AddMiniCostChip(costRow, IconResOrganicPath, $"{cost.Organic}");
+                    info.Add(costRow);
+                }
 
                 card.Add(info);
 
@@ -454,14 +689,14 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     UIInputBlocker.SwallowPointer();
                     var res = _session.BuildHangarBattleFleetShip(shipId, deployImmediately: true);
-                    _feedbackLbl.text = res.Message;
+                    _feedbackLbl.text = TrCore(res.Message);
                     if (res.Ok) _onFleetMutated?.Invoke();
                     RefreshAll();
                 });
                 CosmicUi.SetButtonIconAndText(
                     buildBtn,
-                    storyLocked ? "Textures/UI/Login/icon_login_lock" : "Textures/UI/SpaceCombat/Tutorial/icon_space_tut_settings_gear",
-                    storyLocked ? (en ? "STORY LOCKED" : "MODO HISTÓRIA") : (en ? "BUILD FOR FLEET" : "CONSTRUIR P/ FROTA"),
+                    storyLocked ? IconLockPath : IconUpgradePath,
+                    storyLocked ? T("MODO HISTÓRIA", "STORY LOCKED") : T("CONSTRUIR P/ FROTA", "BUILD FOR FLEET"),
                     iconSizePx: 14f,
                     gapPx: 5f);
                 buildBtn.AddToClassList("fleet-build-btn");
@@ -474,23 +709,16 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         UIInputBlocker.SwallowPointer();
                         var res = _session.SelectPilotShip(shipId);
-                        _feedbackLbl.text = res.Message;
+                        _feedbackLbl.text = TrCore(res.Message);
                         if (res.Ok) _onFleetMutated?.Invoke();
                         RefreshAll();
                     });
-                    if (isActivePilot)
-                    {
-                        pilotBtn.text = en ? "★ PILOTING NOW" : "★ PILOTANDO";
-                    }
-                    else
-                    {
-                        CosmicUi.SetButtonIconAndText(
-                            pilotBtn,
-                            "Textures/UI/SpaceCombat/Tutorial/icon_space_tut_flight6dof",
-                            en ? "SET FLAGSHIP" : "PILOTAR ESTA",
-                            iconSizePx: 14f,
-                            gapPx: 5f);
-                    }
+                    CosmicUi.SetButtonIconAndText(
+                        pilotBtn,
+                        isActivePilot ? IconCheckPath : "Textures/UI/SpaceCombat/Tutorial/icon_space_tut_flight6dof",
+                        isActivePilot ? T("PILOTANDO", "PILOTING NOW") : T("PILOTAR ESTA", "SET FLAGSHIP"),
+                        iconSizePx: 13f,
+                        gapPx: 4f);
                     pilotBtn.AddToClassList("fleet-pilot-btn");
                     acts.Add(pilotBtn);
                 }
@@ -500,9 +728,57 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private static void AddMiniCostChip(VisualElement parent, string iconPath, string txt)
+        {
+            var wrap = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginRight = 8 } };
+            var tex = LoadTex(iconPath);
+            if (tex != null)
+            {
+                var ic = new VisualElement { pickingMode = PickingMode.Ignore };
+                ic.style.width = 13; ic.style.height = 13; ic.style.marginRight = 3;
+                ic.style.backgroundImage = new StyleBackground(tex);
+                ic.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+                wrap.Add(ic);
+            }
+            var lbl = new Label(txt);
+            lbl.AddToClassList("fleet-bp-cost");
+            lbl.style.marginTop = 0;
+            wrap.Add(lbl);
+            parent.Add(wrap);
+        }
+
         private void RebuildAssembledFleetList(bool en)
         {
             _assembledScroll.Clear();
+
+            // Naves do esquadrão do Marechal danificadas podem ser reparadas individualmente aqui também
+            string repairIcon = ResolveRepairIcon();
+            foreach (var cs in _session.Hangar.CombatShips)
+            {
+                if (cs == null || cs.IsDestroyed || cs.EffectiveCurrentHp >= cs.MaxHp) continue;
+                var (rMet, rSov) = HangarFleetManager.GetCombatShipRepairCost(cs);
+                string csid = cs.ShipId;
+                var dmgRow = new VisualElement();
+                dmgRow.AddToClassList("fleet-repair-strip");
+                var dmgLbl = new Label(T(
+                    $"{cs.Name} · HP {cs.EffectiveCurrentHp}/{cs.MaxHp} (Reparo: {rMet}M + {rSov:N0} SOB)",
+                    $"{cs.Name} · HP {cs.EffectiveCurrentHp}/{cs.MaxHp} (Repair: {rMet}M + {rSov:N0} SOB)"));
+                dmgLbl.AddToClassList("fleet-repair-lbl");
+                dmgRow.Add(dmgLbl);
+                var repOneBtn = new Button(() =>
+                {
+                    UIInputBlocker.SwallowPointer();
+                    var res = _session.RepairHangarCombatShip(csid);
+                    _feedbackLbl.text = TrCore(res.Message);
+                    if (res.Ok) _onFleetMutated?.Invoke();
+                    RefreshAll();
+                });
+                repOneBtn.AddToClassList("fleet-repair-btn");
+                CosmicUi.SetButtonIconAndText(repOneBtn, repairIcon, T("REPARAR", "REPAIR"), 12f, 4f);
+                dmgRow.Add(repOneBtn);
+                _assembledScroll.Add(dmgRow);
+            }
+
             var fleet = _session.GetAllBattleFleetShips();
             for (int i = 0; i < fleet.Count; i++)
             {
@@ -514,6 +790,8 @@ namespace PlanetDiscover.Presentation.UI
                 var card = new VisualElement();
                 card.AddToClassList("fleet-unit-card");
                 if (!unit.DeployedInSpaceFleet) card.AddToClassList("fleet-unit-card--standby");
+                card.style.overflow = Overflow.Hidden;
+                AttachCardFrame(card);
 
                 var top = new VisualElement();
                 top.AddToClassList("fleet-unit-top");
@@ -524,11 +802,11 @@ namespace PlanetDiscover.Presentation.UI
 
                 var meta = new VisualElement();
                 meta.AddToClassList("fleet-unit-meta");
-                var titleLbl = new Label($"{unit.CustomCallsign} · {(en ? def.NameEn : def.NamePt)} [Mk.{unit.UpgradeLevel}]");
+                var titleLbl = new Label($"{unit.CustomCallsign} · {T(def.NamePt, def.NameEn)} [Mk.{unit.UpgradeLevel}]");
                 titleLbl.AddToClassList("fleet-unit-title");
-                var statLbl = new Label(en
-                    ? $"CP {cp:N0} · Wing: {HangarBattleFleetRules.GetWingLabelEn(unit.WingRole)} · Battles: {unit.BattlesSurvived}"
-                    : $"Poder {cp:N0} · Ala: {HangarBattleFleetRules.GetWingLabelPt(unit.WingRole)} · Batalhas: {unit.BattlesSurvived}");
+                var statLbl = new Label(T(
+                    $"Poder {cp:N0} · Ala: {HangarBattleFleetRules.GetWingLabelPt(unit.WingRole)} · Batalhas: {unit.BattlesSurvived}",
+                    $"CP {cp:N0} · Wing: {HangarBattleFleetRules.GetWingLabelEn(unit.WingRole)} · Battles: {unit.BattlesSurvived}"));
                 statLbl.AddToClassList("fleet-unit-stats");
                 meta.Add(titleLbl);
                 meta.Add(statLbl);
@@ -543,15 +821,14 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     UIInputBlocker.SwallowPointer();
                     var res = _session.ToggleHangarBattleFleetDeploy(instId);
-                    _feedbackLbl.text = res.Message;
+                    _feedbackLbl.text = TrCore(res.Message);
                     if (res.Ok) _onFleetMutated?.Invoke();
                     RefreshAll();
-                })
-                {
-                    text = unit.DeployedInSpaceFleet
-                        ? (en ? "IN FLEET ✓" : "EM FROTA ✓")
-                        : (en ? "STANDBY (DEPLOY)" : "RESERVA (EMBARCAR)")
-                };
+                });
+                if (unit.DeployedInSpaceFleet)
+                    CosmicUi.SetButtonIconAndText(depBtn, IconCheckPath, T("EM FROTA", "IN FLEET"), 12f, 4f);
+                else
+                    depBtn.text = T("RESERVA (EMBARCAR)", "STANDBY (DEPLOY)");
                 depBtn.AddToClassList("fleet-ctrl-btn");
                 if (unit.DeployedInSpaceFleet) depBtn.AddToClassList("fleet-ctrl-btn--deployed");
                 ctrls.Add(depBtn);
@@ -560,12 +837,12 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     UIInputBlocker.SwallowPointer();
                     var res = _session.CycleHangarBattleFleetWing(instId);
-                    _feedbackLbl.text = res.Message;
+                    _feedbackLbl.text = TrCore(res.Message);
                     if (res.Ok) _onFleetMutated?.Invoke();
                     RefreshAll();
                 })
                 {
-                    text = $"ALA: {(en ? HangarBattleFleetRules.GetWingLabelEn(unit.WingRole) : HangarBattleFleetRules.GetWingLabelPt(unit.WingRole))}"
+                    text = $"{T("ALA", "WING")}: {T(HangarBattleFleetRules.GetWingLabelPt(unit.WingRole), HangarBattleFleetRules.GetWingLabelEn(unit.WingRole))}"
                 };
                 wingBtn.AddToClassList("fleet-ctrl-btn");
                 ctrls.Add(wingBtn);
@@ -577,13 +854,12 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         UIInputBlocker.SwallowPointer();
                         var res = _session.UpgradeHangarBattleFleetShip(instId);
-                        _feedbackLbl.text = res.Message;
+                        _feedbackLbl.text = TrCore(res.Message);
                         if (res.Ok) _onFleetMutated?.Invoke();
                         RefreshAll();
-                    })
-                    {
-                        text = $"↑ Mk.{unit.UpgradeLevel + 1} ({upgCost.Sovereigns} SOB)"
-                    };
+                    });
+                    CosmicUi.SetButtonIconAndText(upgBtn, IconUpgradePath,
+                        $"Mk.{unit.UpgradeLevel + 1} ({upgCost.Sovereigns} SOB)", 12f, 4f);
                     upgBtn.AddToClassList("fleet-ctrl-btn");
                     upgBtn.AddToClassList("fleet-ctrl-btn--upgrade");
                     ctrls.Add(upgBtn);
@@ -593,10 +869,11 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     UIInputBlocker.SwallowPointer();
                     var res = _session.ScrapHangarBattleFleetShip(instId);
-                    _feedbackLbl.text = res.Message;
+                    _feedbackLbl.text = TrCore(res.Message);
                     if (res.Ok) _onFleetMutated?.Invoke();
                     RefreshAll();
-                }) { text = en ? "SCRAP" : "DESMONTAR" };
+                });
+                CosmicUi.SetButtonIconAndText(scrapBtn, IconClosePath, T("DESMONTAR", "SCRAP"), 12f, 4f);
                 scrapBtn.AddToClassList("fleet-ctrl-btn");
                 scrapBtn.AddToClassList("fleet-ctrl-btn--scrap");
                 ctrls.Add(scrapBtn);
@@ -612,10 +889,12 @@ namespace PlanetDiscover.Presentation.UI
             string path = !string.IsNullOrEmpty(def.PortraitResourcePath)
                 ? def.PortraitResourcePath
                 : "Textures/UI/SpaceCombat/Skills/skill_armada_solar_interceptor";
-            if (PortraitCache.TryGetValue(path, out var cached)) return cached;
-            var tex = Resources.Load<Texture2D>(path);
-            PortraitCache[path] = tex;
-            return tex;
+            var tex = LoadTex(path);
+            if (tex != null) return tex;
+            if (def.Faction == ShipFaction.ArchonArmada)
+                return LoadTex("Textures/UI/Ships/Enemies/enemy_archon_cruiser")
+                    ?? LoadTex("Textures/UI/Ships/Enemies/enemy_void_interceptor");
+            return null;
         }
     }
 }

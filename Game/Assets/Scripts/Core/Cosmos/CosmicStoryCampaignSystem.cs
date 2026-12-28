@@ -188,19 +188,19 @@ namespace PlanetDiscover.Core.Cosmos
             progress.TotalCosmicBattlesWon++;
             progress.TotalEnemyShipsDestroyedInStory += Math.Max(0, enemyShipsDestroyed);
 
-            float rewardScale = firstClear ? 1.0f : 0.38f;
+            float rewardScale = firstClear ? 1.0f : 0.0f;
             int sob = (int)Math.Round(act.RewardSovereigns * rewardScale);
             int met = (int)Math.Round(act.RewardMetals * rewardScale);
             int min = (int)Math.Round(act.RewardMinerals * rewardScale);
             int org = (int)Math.Round(act.RewardOrganic * rewardScale);
             int dust = (int)Math.Round(act.RewardCrystalDust * rewardScale);
 
-            if (inv != null) inv.Gold += sob;
-            if (resources != null)
+            if (inv != null && sob > 0) inv.Gold += sob;
+            if (resources != null && (met > 0 || min > 0 || org > 0))
             {
-                resources.AddResource(PlanetResourceType.Metals, met, inv);
-                resources.AddResource(PlanetResourceType.Minerals, min, inv);
-                resources.AddResource(PlanetResourceType.OrganicMatter, org, inv);
+                if (met > 0) resources.AddResource(PlanetResourceType.Metals, met, inv);
+                if (min > 0) resources.AddResource(PlanetResourceType.Minerals, min, inv);
+                if (org > 0) resources.AddResource(PlanetResourceType.OrganicMatter, org, inv);
             }
             if (dust > 0) addCrystalDust?.Invoke(dust);
 
@@ -225,6 +225,9 @@ namespace PlanetDiscover.Core.Cosmos
             string shipUnlockText = unlockedNow.Count > 0
                 ? $" Projetos liberados no Estaleiro: {string.Join(", ", unlockedNow.ConvertAll(id => PlayableShipCatalog.Get(id).NamePt))}!"
                 : "";
+            string summary = firstClear
+                ? $"✦ VITÓRIA EM {act.CodeLabel} — {act.TitlePt}! +{sob} SOB · +{met} Met · +{min} Min · +{org} Org.{shipUnlockText}"
+                : $"✦ REPLAY CONCLUÍDO EM {act.CodeLabel} — {act.TitlePt} (recompensa de 1ª vitória já resgatada).{shipUnlockText}";
 
             return new CosmicStoryCompletionResult
             {
@@ -237,7 +240,7 @@ namespace PlanetDiscover.Core.Cosmos
                 OrganicAwarded = org,
                 CrystalDustAwarded = dust,
                 NewlyUnlockedShips = unlockedNow,
-                SummaryMessage = $"✦ VITÓRIA EM {act.CodeLabel} — {act.TitlePt}! +{sob} SOB · +{met} Met · +{min} Min · +{org} Org.{shipUnlockText}"
+                SummaryMessage = summary
             };
         }
 

@@ -123,6 +123,7 @@ namespace PlanetDiscover.Backend
     {
         public string accountId;
         public string bountyId;
+        public int pilotLevel;
     }
 
     [Serializable]
@@ -133,6 +134,7 @@ namespace PlanetDiscover.Backend
         public string error;
         public string bountyId;
         public bool accepted;
+        public bool alreadyActive;
         public SpaceBountyDto bounty;
         public List<SpaceBountyDto> activeBounties = new List<SpaceBountyDto>();
     }
@@ -203,7 +205,7 @@ namespace PlanetDiscover.Backend
         {
             string cleanAccount = EscapeQueryValue(accountId);
             int safePilotLevel = Math.Max(1, pilotLevel);
-            int safeChapterOrder = Math.Max(1, chapterOrder);
+            int safeChapterOrder = Math.Max(0, Math.Min(11, chapterOrder));
             return $"{BountiesRoute}?accountId={cleanAccount}&pilotLevel={safePilotLevel}&chapterOrder={safeChapterOrder}";
         }
 
@@ -261,10 +263,22 @@ namespace PlanetDiscover.Backend
             bool blocking,
             Action<VpsResult<SpaceBountyAcceptResponseDto>> cb)
         {
+            AcceptBounty(token, accountId, bountyId, pilotLevel: 0, blocking: blocking, cb: cb);
+        }
+
+        public void AcceptBounty(
+            string token,
+            string accountId,
+            string bountyId,
+            int pilotLevel,
+            bool blocking,
+            Action<VpsResult<SpaceBountyAcceptResponseDto>> cb)
+        {
             var body = new SpaceBountyAcceptBody
             {
                 accountId = (accountId ?? string.Empty).Trim(),
-                bountyId = (bountyId ?? string.Empty).Trim()
+                bountyId = (bountyId ?? string.Empty).Trim(),
+                pilotLevel = pilotLevel > 0 ? Math.Min(120, pilotLevel) : 0
             };
             Send(Req("POST", BountyAcceptRoute, token, SerializeBountyAcceptJson(body)), blocking, cb);
         }

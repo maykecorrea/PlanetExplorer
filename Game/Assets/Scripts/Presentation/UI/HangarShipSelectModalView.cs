@@ -27,9 +27,9 @@ namespace PlanetDiscover.Presentation.UI
         public const string StyleSheetResourcePath = "UI/HangarShipSelectModal";
         public const string BackdropArtResourcePath = "Textures/UI/Hangar/bg_ace_hangar_stage";
         public const string IconResSovereignsPath = "Textures/UI/SpaceCombat/icon_space_sovereign_coin";
-        public const string IconResMetalsPath = "Textures/UI/panels/icon_resource_metal";
-        public const string IconResMineralsPath = "Textures/UI/panels/icon_resource_mineral";
-        public const string IconResOrganicPath = "Textures/UI/panels/icon_resource_organic";
+        public const string IconResMetalsPath = "Textures/UI/Items/res_metals";
+        public const string IconResMineralsPath = "Textures/UI/Items/res_minerals";
+        public const string IconResOrganicPath = "Textures/UI/Items/res_organic";
         public const string IconCommissionLockPath = "Textures/UI/Login/icon_login_lock";
         public const string IconCommissionForgePath = "Textures/UI/ShipForge/icon_ship_forge_emblem";
         public const string IconCommissionWarningPath = "Textures/UI/Icons/icon_ui_warning_overload";
@@ -253,6 +253,10 @@ namespace PlanetDiscover.Presentation.UI
         private Label _unlockCostsLbl;
         private Label _unlockHintLbl;
         private Button _unlockOpenModalBtn;
+        private VisualElement _repairStrip;
+        private Label _repairSummaryLbl;
+        private Button _repairFlagshipBtn;
+        private Button _repairFleetBtn;
         private VisualElement _feedbackPill;
         private Label _feedbackLbl;
 
@@ -862,9 +866,9 @@ namespace PlanetDiscover.Presentation.UI
 
             _dosCallsignLbl = new Label("XF-01 · TIER I");
             _dosCallsignLbl.AddToClassList("ace-dossier-callsign");
-            _dosNameLbl = new Label("Falcon · Caça Estelar Leve");
+            _dosNameLbl = new Label(LocalizationCatalog.T("Falcon · Caça Estelar Leve", "Falcon · Light Starfighter"));
             _dosNameLbl.AddToClassList("ace-dossier-name");
-            _dosRoleLbl = new Label("CAÇA TÁTICO · MULTIMISSÃO");
+            _dosRoleLbl = new Label(LocalizationCatalog.T("CAÇA TÁTICO · MULTIMISSÃO", "TACTICAL FIGHTER · MULTIROLE"));
             _dosRoleLbl.AddToClassList("ace-dossier-role");
 
             titleCol.Add(_dosCallsignLbl);
@@ -1054,6 +1058,64 @@ namespace PlanetDiscover.Presentation.UI
             dossierScroll.Add(_unlockBox);
 
             right.Add(dossierScroll);
+
+            // Faixa de Reparo da Nave-Mãe & Frota (P0)
+            _repairStrip = new VisualElement { name = "AceRepairStrip" };
+            _repairStrip.style.flexDirection = FlexDirection.Row;
+            _repairStrip.style.alignItems = Align.Center;
+            _repairStrip.style.justifyContent = Justify.SpaceBetween;
+            _repairStrip.style.flexWrap = Wrap.Wrap;
+            _repairStrip.style.paddingLeft = 10; _repairStrip.style.paddingRight = 10;
+            _repairStrip.style.paddingTop = 6; _repairStrip.style.paddingBottom = 6;
+            _repairStrip.style.marginBottom = 6;
+            _repairStrip.style.borderTopLeftRadius = 8; _repairStrip.style.borderTopRightRadius = 8;
+            _repairStrip.style.borderBottomLeftRadius = 8; _repairStrip.style.borderBottomRightRadius = 8;
+            _repairStrip.style.backgroundColor = new Color(0.18f, 0.09f, 0.04f, 0.90f);
+            Color repRim = new Color(1.00f, 0.66f, 0.28f, 0.72f);
+            _repairStrip.style.borderTopWidth = 1; _repairStrip.style.borderBottomWidth = 1;
+            _repairStrip.style.borderLeftWidth = 1; _repairStrip.style.borderRightWidth = 1;
+            _repairStrip.style.borderTopColor = repRim; _repairStrip.style.borderBottomColor = repRim;
+            _repairStrip.style.borderLeftColor = repRim; _repairStrip.style.borderRightColor = repRim;
+            _repairStrip.style.display = DisplayStyle.None;
+
+            _repairSummaryLbl = new Label("");
+            _repairSummaryLbl.style.fontSize = 10;
+            _repairSummaryLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _repairSummaryLbl.style.color = new Color(1.00f, 0.86f, 0.62f);
+            _repairSummaryLbl.style.marginRight = 6;
+            _repairStrip.Add(_repairSummaryLbl);
+
+            var repBtns = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center } };
+            _repairFlagshipBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                if (_session == null) return;
+                var res = _session.RepairFlagshipStructuralDamage();
+                SetFeedback(LocalizationCatalog.TranslateText(res.Message ?? "", GameSettingsManager.CurrentLanguage), !res.Ok);
+                RefreshAll(triggerSweep: false);
+            }) { name = "AceRepairFlagshipBtn" };
+            _repairFlagshipBtn.style.height = 26; _repairFlagshipBtn.style.fontSize = 9;
+            _repairFlagshipBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _repairFlagshipBtn.style.marginRight = 4;
+            _repairFlagshipBtn.style.backgroundColor = new Color(0.56f, 0.30f, 0.08f, 0.96f);
+            _repairFlagshipBtn.style.color = new Color(1.00f, 0.95f, 0.80f);
+            repBtns.Add(_repairFlagshipBtn);
+
+            _repairFleetBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                if (_session == null) return;
+                var res = _session.RepairEntireFleetInHangar();
+                SetFeedback(LocalizationCatalog.TranslateText(res.Message ?? "", GameSettingsManager.CurrentLanguage), !res.Ok);
+                RefreshAll(triggerSweep: false);
+            }) { name = "AceRepairFleetBtn" };
+            _repairFleetBtn.style.height = 26; _repairFleetBtn.style.fontSize = 9;
+            _repairFleetBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _repairFleetBtn.style.backgroundColor = new Color(0.10f, 0.44f, 0.32f, 0.96f);
+            _repairFleetBtn.style.color = new Color(0.84f, 1.00f, 0.94f);
+            repBtns.Add(_repairFleetBtn);
+            _repairStrip.Add(repBtns);
+            right.Add(_repairStrip);
 
             _feedbackPill = new VisualElement { name = "AceFeedbackPill" };
             _feedbackPill.AddToClassList("ace-feedback-pill");
@@ -1591,9 +1653,14 @@ namespace PlanetDiscover.Presentation.UI
                 var shipSkills = ShipUniqueSkillCatalog.GetSkillsForShip(inspected.ShipId);
                 string skillList = "";
                 for (int s = 0; s < shipSkills.Count; s++)
-                    skillList += (s > 0 ? " · " : "") + $"[{shipSkills[s].KeySlot}] {shipSkills[s].GetName(!isPt)}";
-                _loadoutSummaryLbl.text = (isPt ? $"✦ {shipSkills.Count} HABILIDADES ÚNICAS:\n" : $"✦ {shipSkills.Count} UNIQUE SKILLS:\n") + skillList;
+                    skillList += (s > 0 ? " · " : "") + $"[SHIFT+{shipSkills[s].KeySlot}] {shipSkills[s].GetName(!isPt)}";
+                _loadoutSummaryLbl.text = LocalizationCatalog.T(
+                    $"{shipSkills.Count} HABILIDADES ÚNICAS:\n",
+                    $"{shipSkills.Count} UNIQUE SKILLS:\n",
+                    GameSettingsManager.CurrentLanguage) + skillList;
             }
+
+            RefreshRepairStrip();
 
             if (_unlockBox != null)
             {
@@ -1685,6 +1752,55 @@ namespace PlanetDiscover.Presentation.UI
                     TryCloseCommissionModal();
                 else
                     RefreshCommissionModal();
+            }
+        }
+
+        private void RefreshRepairStrip()
+        {
+            if (_repairStrip == null || _session?.Hangar == null) return;
+            var lang = GameSettingsManager.CurrentLanguage;
+            int dmgPct = Mathf.Clamp(_session.Hangar.FlagshipStructuralDamagePercent, 0, 100);
+            var (allMet, allSov, damagedCount, includesFlagship) = _session.Hangar.GetFullFleetRepairSummary();
+            bool needsAny = dmgPct > 0 || damagedCount > 0;
+            _repairStrip.style.display = needsAny ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!needsAny) return;
+
+            string repairIcon = Resources.Load<Texture2D>("Textures/UI/SpaceCombat/Icons/icon_space_repair") != null
+                ? "Textures/UI/SpaceCombat/Icons/icon_space_repair"
+                : "Textures/UI/PlanetaryConquest/Icons/icon_pc_repair";
+
+            if (_repairSummaryLbl != null)
+            {
+                _repairSummaryLbl.text = LocalizationCatalog.T(
+                    $"Nave-Mãe: {100 - dmgPct}% · Naves danificadas: {damagedCount}",
+                    $"MotherShip: {100 - dmgPct}% · Damaged ships: {damagedCount}", lang);
+            }
+            if (_repairFlagshipBtn != null)
+            {
+                if (dmgPct > 0)
+                {
+                    var (fMet, fSov) = _session.Hangar.GetFlagshipRepairCost();
+                    _repairFlagshipBtn.style.display = DisplayStyle.Flex;
+                    CosmicUi.SetButtonIconAndText(_repairFlagshipBtn, repairIcon,
+                        LocalizationCatalog.T($"REPARAR NM ({fMet}M+{fSov:N0})", $"REPAIR MS ({fMet}M+{fSov:N0})", lang), 12f, 4f);
+                }
+                else
+                {
+                    _repairFlagshipBtn.style.display = DisplayStyle.None;
+                }
+            }
+            if (_repairFleetBtn != null)
+            {
+                if (includesFlagship || damagedCount > 0)
+                {
+                    _repairFleetBtn.style.display = DisplayStyle.Flex;
+                    CosmicUi.SetButtonIconAndText(_repairFleetBtn, repairIcon,
+                        LocalizationCatalog.T($"REPARAR FROTA ({allMet}M+{allSov:N0})", $"REPAIR FLEET ({allMet}M+{allSov:N0})", lang), 12f, 4f);
+                }
+                else
+                {
+                    _repairFleetBtn.style.display = DisplayStyle.None;
+                }
             }
         }
 

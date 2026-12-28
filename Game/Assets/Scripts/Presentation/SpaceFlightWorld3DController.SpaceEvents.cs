@@ -88,15 +88,27 @@ namespace PlanetDiscover.Presentation
             return 1;
         }
 
+        private void SyncSpaceBountiesToSession()
+        {
+            if (_session == null || ActiveBountyBoard == null) return;
+            if (_session.SpaceBounties == null)
+                _session.SpaceBounties = new SpaceBountyBoardState();
+            SpaceBountyAndEventSystem.SyncToSession(ActiveBountyBoard, _session.SpaceBounties);
+        }
+
         public void EnsureSpaceBountiesInitialized(bool syncRemote = true)
         {
-            if (ActiveBountyBoard == null) ActiveBountyBoard = new SpaceBountyBoardState();
+            if (!_bountiesInitialized && _session?.SpaceBounties != null)
+                ActiveBountyBoard = SpaceBountyAndEventSystem.LoadFromSession(_session.SpaceBounties);
+            else if (ActiveBountyBoard == null)
+                ActiveBountyBoard = new SpaceBountyBoardState();
             ActiveBountyBoard.EnsureInitialized();
 
             int pilotLvl = ResolveMainHeroLevel();
             int chapter = ResolveHighestCampaignChapter();
             int dayKey = SpaceBountyAndEventSystem.ComputeDayKeyUtc(DateTime.UtcNow);
             SpaceBountyAndEventSystem.RefreshBoardIfNeeded(ActiveBountyBoard, pilotLvl, chapter, dayKey);
+            SyncSpaceBountiesToSession();
             ActiveSectorEvent = SpaceBountyAndEventSystem.GetActiveSectorEvent(chapter, dayKey);
             _bountiesInitialized = true;
 
@@ -209,7 +221,11 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            if (changed) OnSpaceBountiesChanged?.Invoke();
+            if (changed)
+            {
+                SyncSpaceBountiesToSession();
+                OnSpaceBountiesChanged?.Invoke();
+            }
         }
 
         private SpaceBountyContract BuildContractFromDto(SpaceBountyDto dto, SpaceBountyStatus status)
@@ -305,6 +321,7 @@ namespace PlanetDiscover.Presentation
             EnsureSpaceBountiesInitialized(syncRemote: false);
             bool ok = SpaceBountyAndEventSystem.AcceptBounty(ActiveBountyBoard, bountyId, out reason);
             if (!ok) return false;
+            SyncSpaceBountiesToSession();
 
             var contract = FindActiveBounty(bountyId);
             if (contract != null)
@@ -320,7 +337,7 @@ namespace PlanetDiscover.Presentation
                 try
                 {
                     EnsureSpaceMissionsApiClient().AcceptBounty(
-                        ResolveSpaceApiBearerToken(), ResolveSpaceApiAccountId(), bountyId, blocking: false, _ => { });
+                        ResolveSpaceApiBearerToken(), ResolveSpaceApiAccountId(), bountyId, ResolveMainHeroLevel(), blocking: false, _ => { });
                 }
                 catch { /* Offline-safe */ }
             }
@@ -371,7 +388,11 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
-            if (anyChanged) OnSpaceBountiesChanged?.Invoke();
+            if (anyChanged)
+            {
+                SyncSpaceBountiesToSession();
+                OnSpaceBountiesChanged?.Invoke();
+            }
         }
 
         public bool ClaimOrCompleteBounty(string bountyId, out SpaceBountyReward reward)
@@ -380,6 +401,7 @@ namespace PlanetDiscover.Presentation
             float elapsed = contract != null ? contract.ElapsedSeconds : 0f;
             reward = SpaceBountyAndEventSystem.CompleteBounty(ActiveBountyBoard, bountyId, requireTargetReached: true);
             if (!reward.Ok) return false;
+            SyncSpaceBountiesToSession();
 
             float sovMult = ActiveSectorEvent != null ? Mathf.Max(1f, ActiveSectorEvent.SovereignBonusMultiplier) : 1f;
             float xpMult = ActiveSectorEvent != null ? Mathf.Max(1f, ActiveSectorEvent.PilotXpBonusMultiplier) : 1f;
@@ -448,6 +470,7 @@ namespace PlanetDiscover.Presentation
                 _bountyExpiryTickAccum = 0f;
                 if (expired > 0)
                 {
+                    SyncSpaceBountiesToSession();
                     for (int i = 0; i < prevActiveIds.Count; i++)
                     {
                         string pid = prevActiveIds[i];
@@ -482,6 +505,7 @@ namespace PlanetDiscover.Presentation
 
                     if (SpaceBountyAndEventSystem.ReportProgress(ActiveBountyBoard, m.BountyId, 1, out var updated))
                     {
+                        SyncSpaceBountiesToSession();
                         if (updated.CurrentProgress >= Math.Max(1, updated.TargetCount))
                             ClaimOrCompleteBounty(updated.BountyId, out _);
                         else
@@ -592,6 +616,23 @@ namespace PlanetDiscover.Presentation
                 if (m.VisualGo != null) SafeDestroy(m.VisualGo);
                 if (m.OwnedMat != null) SafeDestroy(m.OwnedMat);
                 _spaceEventMarkers.RemoveAt(i);
+            }
+        }
+
+        private void ClearAllSpaceEventMarkers()
+        {
+            for (int i = _spaceEventMarkers.Count - 1; i >= 0; i--)
+            {
+                var m = _spaceEventMarkers[i];
+                if (m == null) continue;
+                if (m.VisualGo != null) SafeDestroy(m.VisualGo);
+                if (m.OwnedMat != null) SafeDestroy(m.OwnedMat);
+            }
+            _spaceEventMarkers.Clear();
+            if (_spaceEventsRoot != null)
+            {
+                SafeDestroy(_spaceEventsRoot.gameObject);
+                _spaceEventsRoot = null;
             }
         }
 

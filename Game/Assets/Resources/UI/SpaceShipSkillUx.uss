@@ -577,3 +577,118 @@
     background-color: rgba(12, 54, 78, 0.92);
     color: #DCF8FF;
 }
+
+.story-hud-card {
+    overflow: hidden;
+}
+
+.story-card-frame-overlay {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    -unity-background-scale-mode: stretch-to-fill;
+    -unity-slice-left: 286;
+    -unity-slice-right: 286;
+    -unity-slice-top: 240;
+    -unity-slice-bottom: 240;
+    opacity: 0.78;
+}
+
+.story-team-badge-wrap {
+    flex-direction: row;
+    align-items: center;
+}
+
+.story-team-icon {
+    width: 15px;
+    height: 15px;
+    margin-right: 5px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.story-result-card {
+    width: 640px;
+    padding: 26px 32px;
+    overflow: hidden;
+}
+
+.story-result-bg-art {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    opacity: 0.36;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.story-result-portraits-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-top: 6px;
+    margin-bottom: 8px;
+}
+
+.story-result-portrait {
+    width: 58px;
+    height: 58px;
+    border-radius: 9px;
+    margin-left: 8px;
+    margin-right: 8px;
+    background-color: rgba(4, 10, 22, 0.90);
+    border-width: 1.5px;
+    border-color: rgba(84, 224, 255, 0.72);
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.story-result-portrait--archon {
+    border-color: rgba(255, 92, 138, 0.78);
+}
+
+.story-result-vs {
+    font-size: 12px;
+    color: #FFE484;
+    -unity-font-style: bold;
+    margin-left: 4px;
+    margin-right: 4px;
+}
+
+.story-result-rewards-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.story-result-reward-chip {
+    flex-direction: row;
+    align-items: center;
+    padding: 3px 9px;
+    margin-left: 4px;
+    margin-right: 4px;
+    margin-bottom: 4px;
+    border-radius: 7px;
+    background-color: rgba(16, 26, 46, 0.92);
+    border-width: 1px;
+    border-color: rgba(255, 212, 92, 0.56);
+}
+
+.story-result-reward-icon {
+    width: 15px;
+    height: 15px;
+    margin-right: 4px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.story-result-reward-lbl {
+    font-size: 10px;
+    color: #FFF0B4;
+    -unity-font-style: bold;
+}
+

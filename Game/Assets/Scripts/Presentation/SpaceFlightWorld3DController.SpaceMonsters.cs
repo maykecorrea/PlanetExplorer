@@ -521,18 +521,28 @@ namespace PlanetDiscover.Presentation
         private static float ComputeHierarchyMaxDimension(GameObject go)
         {
             if (go == null) return 4.0f;
-            var renderers = go.GetComponentsInChildren<Renderer>(true);
             bool hasBounds = false;
-            Bounds combined = default;
-            for (int i = 0; i < renderers.Length; i++)
+            Bounds localBounds = default;
+            Matrix4x4 worldToRoot = go.transform.worldToLocalMatrix;
+
+            var meshFilters = go.GetComponentsInChildren<MeshFilter>(true);
+            for (int i = 0; i < meshFilters.Length; i++)
             {
-                var r = renderers[i];
-                if (r == null) continue;
-                if (!hasBounds) { combined = r.bounds; hasBounds = true; }
-                else combined.Encapsulate(r.bounds);
+                var mf = meshFilters[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+                EncapsulateMeshBounds(ref hasBounds, ref localBounds, mf.sharedMesh.bounds, worldToRoot * mf.transform.localToWorldMatrix);
             }
+
+            var skinned = go.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < skinned.Length; i++)
+            {
+                var smr = skinned[i];
+                if (smr == null || smr.sharedMesh == null) continue;
+                EncapsulateMeshBounds(ref hasBounds, ref localBounds, smr.sharedMesh.bounds, worldToRoot * smr.transform.localToWorldMatrix);
+            }
+
             if (!hasBounds) return 4.0f;
-            return Mathf.Max(combined.size.x, combined.size.y, combined.size.z);
+            return Mathf.Max(localBounds.size.x, localBounds.size.y, localBounds.size.z);
         }
 
         private void TickSpaceMonstersAndCombat(float dt, bool readLiveInput)
@@ -595,10 +605,32 @@ namespace PlanetDiscover.Presentation
 
                 if (m.LungeTimer > 0f)
                 {
-                    // Avanco rapido de LungeAmbush
+                    // Avanco rapido de LungeAmbush respeitando keep-outs planetarios/solares/buracos negros
                     m.LungeTimer = Mathf.Max(0f, m.LungeTimer - dt);
                     Vector3 step = m.LungeDir * (m.LungeSpeed * dt);
-                    m.Loco.Position = m.Loco.Position + new CosmicVec3(step.x, step.y, step.z);
+                    CosmicVec3 candidatePos = m.Loco.Position + new CosmicVec3(step.x, step.y, step.z);
+                    bool blockedByKeepOut = false;
+                    for (int kz = 0; kz < _spaceMonsterKeepOutZones.Count; kz++)
+                    {
+                        var z = _spaceMonsterKeepOutZones[kz];
+                        float minClear = z.Radius + m.Species.HitRadiusMeters;
+                        float dx = candidatePos.X - z.Center.X;
+                        float dy = candidatePos.Y - z.Center.Y;
+                        float dz = candidatePos.Z - z.Center.Z;
+                        float dSq = dx * dx + dy * dy + dz * dz;
+                        if (dSq < minClear * minClear)
+                        {
+                            float d = Mathf.Sqrt(Mathf.Max(0.0001f, dSq));
+                            float inv = 1f / d;
+                            candidatePos = new CosmicVec3(
+                                z.Center.X + dx * inv * minClear,
+                                z.Center.Y + dy * inv * minClear,
+                                z.Center.Z + dz * inv * minClear);
+                            blockedByKeepOut = true;
+                        }
+                    }
+                    m.Loco.Position = candidatePos;
+                    if (blockedByKeepOut) m.LungeTimer = 0f;
                     m.Loco.Forward = new CosmicVec3(m.LungeDir.x, m.LungeDir.y, m.LungeDir.z).Normalized;
 
                     if (!m.LungeHitDone && m.ActiveLungeSkill != null)
@@ -807,6 +839,11 @@ namespace PlanetDiscover.Presentation
             m.IsAlive = true;
             m.CastingSkillIndex = -1;
             m.CastElapsed = 0f;
+            m.LungeTimer = 0f;
+            m.LungeHitDone = false;
+            m.ActiveLungeSkill = null;
+            m.HitFlashTimer = 0f;
+            m.PostCastFadeTimer = 0f;
             m.InCombat = false;
             m.AggroHoldTimer = 0f;
             m.BarrierRegenTimer = 0f;
@@ -1497,8 +1534,13 @@ namespace PlanetDiscover.Presentation
                 }
                 else if (d.Effect == SpaceMonsterStatusEffect.ShieldDrain)
                 {
-                    if (CombatState.CurrentShieldHp > 0f)
-                        CombatState.CurrentShieldHp = Mathf.Max(0f, CombatState.CurrentShieldHp - 18f * dt);
+                    if (_spawnGraceTimer <= 0f && !CombatState.IsDamageImmune && !ActiveUniqueSkills.PhaseInvulnerableActive && CombatState.CurrentShieldHp >= 1f)
+                    {
+                        float drain = Mathf.Min(CombatState.CurrentShieldHp, 18f * dt);
+                        bool em = CombatState.ApplyIncomingDamage(drain, CurrentStats, out _);
+                        if (em)
+                            HandlePlayerSpaceShipFatalDeath(playerWorldPos, "CASCO DRENADO NO VÁCUO!", "HULL DRAINED IN VOID!", false);
+                    }
                 }
                 else if ((d.Effect == SpaceMonsterStatusEffect.Slow || d.Effect == SpaceMonsterStatusEffect.ChronoDistort) && PhysicsWorld?.Ship != null && !PhysicsWorld.Ship.WarpActive)
                 {

@@ -536,16 +536,23 @@ namespace PlanetDiscover.Presentation.UI
                     _onOpenShipEquipment?.Invoke();
                 })
                 {
-                    name = "ShipForgeOpenLoadoutBtn",
-                    text = LocalizationCatalog.T("✦ EQUIPAR NAVE", "✦ SHIP LOADOUT")
+                    name = "ShipForgeOpenLoadoutBtn"
                 };
                 equipModalBtn.AddToClassList("sf-header-btn");
                 equipModalBtn.AddToClassList("sf-header-btn--gold");
+                CosmicUi.SetButtonIconAndText(
+                    equipModalBtn,
+                    "Textures/UI/SpaceCombat/Icons/icon_space_ship_swap",
+                    LocalizationCatalog.T("EQUIPAR NAVE", "SHIP LOADOUT"),
+                    14f, 5f);
                 right.Add(equipModalBtn);
             }
 
-            var closeBtn = new Button(RequestClose) { name = "ShipForgeCloseBtn", text = "✕" };
+            var closeBtn = new Button(RequestClose) { name = "ShipForgeCloseBtn", text = "" };
             closeBtn.AddToClassList("sf-close-btn");
+            var closeIcon = CosmicUi.CreateInlineImageIcon("Textures/UI/PlanetaryConquest/Icons/icon_pc_close", 16f, "sf_close_png");
+            if (closeIcon != null) closeBtn.Add(closeIcon);
+            else closeBtn.text = "✕";
             right.Add(closeBtn);
 
             header.Add(left);
@@ -776,9 +783,9 @@ namespace PlanetDiscover.Presentation.UI
 
             _smeltSpareBtn = new Button(() => OpenSmeltConfirmModal(_selectedItemId))
             {
-                name = "ShipForgeSmeltSpareBtn",
-                text = LocalizationCatalog.T("✦ FUNDIR", "✦ SMELT")
+                name = "ShipForgeSmeltSpareBtn"
             };
+            CosmicUi.SetButtonIconAndText(_smeltSpareBtn, EmblemResourcePath, LocalizationCatalog.T("FUNDIR", "SMELT"), 14f, 5f);
             _smeltSpareBtn.AddToClassList("sf-secondary-cta");
             _smeltSpareBtn.AddToClassList("sf-smelt-cta");
             ctaRow.Add(_smeltSpareBtn);
@@ -2144,15 +2151,15 @@ namespace PlanetDiscover.Presentation.UI
                 else if (canDecode)
                 {
                     var bpDef = ItemCatalog.Get(recipe.BlueprintItemId);
-                    _bpStatusTitleLbl.text = LocalizationCatalog.T($"✦ {bpDef?.Name ?? "BLUEPRINT"} NA BOLSA (×{bpCount})!", $"✦ {bpDef?.Name ?? "BLUEPRINT"} IN BAG (×{bpCount})!");
+                    _bpStatusTitleLbl.text = LocalizationCatalog.T($"{bpDef?.Name ?? "BLUEPRINT"} NA BOLSA (×{bpCount})!", $"{bpDef?.Name ?? "BLUEPRINT"} IN BAG (×{bpCount})!");
                     _bpStatusSubLbl.text = LocalizationCatalog.T("Decodifique agora para liberar esta receita permanentemente.", "Decode now to permanently unlock this schematic.");
-                    _bpStatusActionBtn.text = LocalizationCatalog.T("✦ DECODIFICAR", "✦ DECODE");
+                    CosmicUi.SetButtonIconAndText(_bpStatusActionBtn, "Textures/UI/Icons/icon_ui_key_recover", LocalizationCatalog.T("DECODIFICAR", "DECODE"), 13f, 4f);
                     _bpStatusActionBtn.style.display = DisplayStyle.Flex;
                 }
                 else
                 {
                     var bpDef = ItemCatalog.Get(recipe.BlueprintItemId);
-                    _bpStatusTitleLbl.text = LocalizationCatalog.T($"◇ REQUER: {bpDef?.Name ?? recipe.BlueprintItemId}", $"◇ REQUIRES: {bpDef?.Name ?? recipe.BlueprintItemId}");
+                    _bpStatusTitleLbl.text = LocalizationCatalog.T($"REQUER: {bpDef?.Name ?? recipe.BlueprintItemId}", $"REQUIRES: {bpDef?.Name ?? recipe.BlueprintItemId}");
                     _bpStatusSubLbl.text = isEn ? recipe.DropSourceEn : recipe.DropSourcePt;
                     _bpStatusActionBtn.text = LocalizationCatalog.T("ONDE DROPA", "DROP TABLE");
                     _bpStatusActionBtn.style.display = DisplayStyle.Flex;
@@ -2166,7 +2173,7 @@ namespace PlanetDiscover.Presentation.UI
                 _matShortfallLbl.RemoveFromClassList("sf-mat-ready-hdr");
                 if (shortfall.HasAll)
                 {
-                    _matShortfallLbl.text = LocalizationCatalog.T("✓ 100% DOS MATERIAIS PRONTOS", "✓ 100% MATERIALS READY");
+                    _matShortfallLbl.text = LocalizationCatalog.T("100% DOS MATERIAIS PRONTOS", "100% MATERIALS READY");
                     _matShortfallLbl.AddToClassList("sf-mat-ready-hdr");
                 }
                 else
@@ -2193,7 +2200,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (canDecode)
                 {
-                    _primaryCtaBtn.text = LocalizationCatalog.T("✦ DECODIFICAR BLUEPRINT", "✦ DECODE BLUEPRINT");
+                    CosmicUi.SetButtonIconAndText(_primaryCtaBtn, "Textures/UI/Icons/icon_ui_key_recover",
+                        LocalizationCatalog.T("DECODIFICAR BLUEPRINT", "DECODE BLUEPRINT"), 16f, 6f);
                     _primaryCtaBtn.style.backgroundImage = new StyleBackground(LoadTex(UnlockBtnResourcePath));
                     _primaryCtaBtn.RemoveFromClassList("sf-primary-cta--disabled");
                     _primaryCtaBtn.AddToClassList("sf-primary-cta--cyan");
@@ -2201,7 +2209,8 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else if (!unlocked)
                 {
-                    _primaryCtaBtn.text = LocalizationCatalog.T("◇ PROJETO BLOQUEADO (VER DROPS)", "◇ LOCKED (VIEW DROP TABLE)");
+                    CosmicUi.SetButtonIconAndText(_primaryCtaBtn, "Textures/UI/Login/icon_login_lock",
+                        LocalizationCatalog.T("PROJETO BLOQUEADO (VER DROPS)", "LOCKED (VIEW DROP TABLE)"), 15f, 6f);
                     _primaryCtaBtn.style.backgroundImage = new StyleBackground(LoadTex(UnlockBtnResourcePath));
                     _primaryCtaBtn.AddToClassList("sf-primary-cta--disabled");
                     _primaryCtaBtn.AddToClassList("sf-primary-cta--cyan");
@@ -2209,7 +2218,8 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else if (hasMats)
                 {
-                    _primaryCtaBtn.text = LocalizationCatalog.T("✦ FORJAR MÓDULO ESPACIAL", "✦ FORGE SHIP MODULE");
+                    CosmicUi.SetButtonIconAndText(_primaryCtaBtn, EmblemResourcePath,
+                        LocalizationCatalog.T("FORJAR MÓDULO ESPACIAL", "FORGE SHIP MODULE"), 16f, 6f);
                     _primaryCtaBtn.style.backgroundImage = new StyleBackground(LoadTex(CraftBtnResourcePath));
                     _primaryCtaBtn.RemoveFromClassList("sf-primary-cta--disabled");
                     _primaryCtaBtn.RemoveFromClassList("sf-primary-cta--cyan");
@@ -2234,7 +2244,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_smeltSpareBtn != null)
             {
                 _smeltSpareBtn.style.display = ownedQty > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-                _smeltSpareBtn.text = LocalizationCatalog.T("✦ FUNDIR", "✦ SMELT");
+                CosmicUi.SetButtonIconAndText(_smeltSpareBtn, EmblemResourcePath,
+                    LocalizationCatalog.T("FUNDIR", "SMELT"), 14f, 5f);
             }
 
             if (_feedbackLbl != null)

@@ -723,14 +723,14 @@ export function createStoryProgressionStore(db, options = {}) {
     const existing = db.prepare('SELECT 1 FROM account_cosmic_acts WHERE account_id = ? AND act_id = ?').get(accountId, act.actId);
     const firstClear = !existing;
     const ships = Math.max(0, Math.min(500, Math.floor(Number(body.enemyShipsDestroyed) || 0)));
-    const mult = firstClear ? 1.0 : 0.38;
+    const mult = firstClear ? 1.0 : 0;
     const gold = Math.round(act.rewardGold * mult);
     const dust = Math.round(act.rewardDust * mult);
     if (firstClear) {
       db.prepare('INSERT INTO account_cosmic_acts (account_id, act_id, enemy_ships_destroyed, revealed_body_id, completed_at) VALUES (?, ?, ?, ?, ?)').run(accountId, act.actId, ships, act.reveals, nowIso());
+      ensureAccountRow(accountId);
+      db.prepare('UPDATE account_story_progress SET crystal_dust_earned_server = crystal_dust_earned_server + ?, sovereigns_earned_server = sovereigns_earned_server + ?, updated_at = ? WHERE account_id = ?').run(dust, gold, nowIso(), accountId);
     }
-    ensureAccountRow(accountId);
-    db.prepare('UPDATE account_story_progress SET crystal_dust_earned_server = crystal_dust_earned_server + ?, sovereigns_earned_server = sovereigns_earned_server + ?, updated_at = ? WHERE account_id = ?').run(dust, gold, nowIso(), accountId);
     return { status: 200, body: { ok: true, actId: act.actId, firstClear, revealedBodyId: act.reveals, rewards: { gold, dust } } };
   }
 

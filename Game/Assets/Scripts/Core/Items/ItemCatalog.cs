@@ -1940,7 +1940,7 @@ namespace PlanetDiscover.Core.Items
                 RequiredLevel = 3,
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.ShipRegenAi,
-                ThumbnailResourcePath = "Textures/UI/SpaceCombat/skill_space_regen_ai",
+                ThumbnailResourcePath = "Textures/UI/SpaceCombat/gear_ship_regen_aether_v2",
                 BonusAtk = 6,
                 ShipHullRegenPerSec = 12f,
                 ShipEnergyRegenPerSec = 16f,

@@ -117,15 +117,18 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                // Singularidade / Vórtice gravitacional puxa e esmaga naves Arconte em tempo real!
-                if (node.PullsHostiles && _fleetEngine != null)
+                // Singularidade / Vórtice gravitacional puxa e esmaga naves Arconte e Monstros Espaciais mesmo sem frota ativa!
+                if (node.PullsHostiles)
                 {
                     Vector3 localPos = node.Root.transform.position - SpaceOriginOffset;
                     CosmicVec3 pullLocal = new CosmicVec3(localPos.x, localPos.y, localPos.z);
-                    _fleetEngine.PullHostilesToward(
-                        pullLocal,
-                        node.PullRadius,
-                        48f * dt);
+                    if (_fleetEngine != null)
+                    {
+                        _fleetEngine.PullHostilesToward(
+                            pullLocal,
+                            node.PullRadius,
+                            48f * dt);
+                    }
                     PullSpaceMonstersToward(pullLocal, node.PullRadius, 48f * dt);
 
                     node.DotTickAccum += dt;
@@ -206,8 +209,8 @@ namespace PlanetDiscover.Presentation
                     int healed = _fleetEngine.HealAllAllies(skill.ShieldOrHealPercent);
                     if (healed > 0)
                         OnToastMessage?.Invoke(TLocal(
-                            $"✦ {skill.NamePt}: +{Mathf.RoundToInt(skill.ShieldOrHealPercent * 100f)}% integridade em {healed} naves da frota!",
-                            $"✦ {skill.NameEn}: +{Mathf.RoundToInt(skill.ShieldOrHealPercent * 100f)}% integrity across {healed} fleet ships!"));
+                            $"{skill.NamePt}: +{Mathf.RoundToInt(skill.ShieldOrHealPercent * 100f)}% integridade em {healed} naves da frota!",
+                            $"{skill.NameEn}: +{Mathf.RoundToInt(skill.ShieldOrHealPercent * 100f)}% integrity across {healed} fleet ships!"));
                 }
             }
 
@@ -223,11 +226,13 @@ namespace PlanetDiscover.Presentation
                     float dirSign = skill.EffectKind == ShipUniqueSkillEffectKind.TacticalWarpRecoil ? -1f : 1f;
                     float jumpDist = Mathf.Max(80f, skill.RangeMeters);
                     Vector3 jumpDelta = shipFwd * (jumpDist * dirSign);
-                    PhysicsWorld.Ship.Position = new CosmicVec3(
+                    CosmicVec3 destLocal = new CosmicVec3(
                         PhysicsWorld.Ship.Position.X + jumpDelta.x,
                         PhysicsWorld.Ship.Position.Y + jumpDelta.y,
                         PhysicsWorld.Ship.Position.Z + jumpDelta.z);
-                    Vector3 newWorld = shipPos + jumpDelta;
+                    destLocal = ClampPositionOutsideSpaceObstacles(destLocal, safetyMargin: 28f);
+                    PhysicsWorld.Ship.Position = destLocal;
+                    Vector3 newWorld = SpaceOriginOffset + ToV3(destLocal);
                     SpawnUniqueBeamVfx(shipPos, newWorld, primaryCol, secondaryCol, width: 2.2f, duration: 0.65f);
                     SpawnUniqueRingWaveVfx(shipPos, primaryCol, startRad: 4f, endRad: 36f, duration: 0.75f);
                     SpawnUniqueRingWaveVfx(newWorld, secondaryCol, startRad: 5f, endRad: Mathf.Max(42f, skill.RadiusMeters * 0.45f), duration: 0.95f);
@@ -359,8 +364,8 @@ namespace PlanetDiscover.Presentation
                         }
                     }
                     OnToastMessage?.Invoke(TLocal(
-                        $"✦ {skill.NamePt}: {spawned} caças decolaram direto para sua frota!",
-                        $"✦ {skill.NameEn}: {spawned} fighters scrambled straight into your fleet!"));
+                        $"{skill.NamePt}: {spawned} caças decolaram direto para sua frota!",
+                        $"{skill.NameEn}: {spawned} fighters scrambled straight into your fleet!"));
                     break;
                 }
 
@@ -378,8 +383,8 @@ namespace PlanetDiscover.Presentation
             }
 
             OnToastMessage?.Invoke(TLocal(
-                $"✦ [{skill.KeySlot}] {skill.NamePt.ToUpperInvariant()} — {skill.ShortTagPt}!",
-                $"✦ [{skill.KeySlot}] {skill.NameEn.ToUpperInvariant()} — {skill.ShortTagEn}!"));
+                $"[{skill.KeySlot}] {skill.NamePt.ToUpperInvariant()} — {skill.ShortTagPt}!",
+                $"[{skill.KeySlot}] {skill.NameEn.ToUpperInvariant()} — {skill.ShortTagEn}!"));
         }
 
         private float CurrentShipVisualRadius()
@@ -388,10 +393,65 @@ namespace PlanetDiscover.Presentation
             return def != null ? Mathf.Max(3.0f, def.FlightVisualRadius) : 3.4f;
         }
 
+        private CosmicVec3 ClampPositionOutsideSpaceObstacles(CosmicVec3 candidateLocal, float safetyMargin)
+        {
+            if (PhysicsWorld == null) return candidateLocal;
+            float margin = Mathf.Max(8f, safetyMargin);
+
+            if (PhysicsWorld.Bodies != null)
+            {
+                for (int i = 0; i < PhysicsWorld.Bodies.Count; i++)
+                {
+                    var b = PhysicsWorld.Bodies[i];
+                    if (b == null) continue;
+                    float minR = (b.IsStar ? Mathf.Max(b.AtmosphereRadius, b.SurfaceRadius * 1.45f) : b.SurfaceRadius) + margin;
+                    candidateLocal = PushOutOfSphere(candidateLocal, b.Position, minR);
+                }
+            }
+            if (PhysicsWorld.OrbitalHubs != null)
+            {
+                for (int i = 0; i < PhysicsWorld.OrbitalHubs.Count; i++)
+                {
+                    var h = PhysicsWorld.OrbitalHubs[i];
+                    if (h == null) continue;
+                    float minR = Mathf.Max(h.SurfaceRadius, 60f) + margin;
+                    candidateLocal = PushOutOfSphere(candidateLocal, h.Position, minR);
+                }
+            }
+            if (PhysicsWorld.BlackHoles != null)
+            {
+                for (int i = 0; i < PhysicsWorld.BlackHoles.Count; i++)
+                {
+                    var bh = PhysicsWorld.BlackHoles[i];
+                    if (bh == null) continue;
+                    float minR = Mathf.Max(bh.EventHorizonRadius * 1.6f, bh.NoEscapeCaptureRadius) + margin;
+                    candidateLocal = PushOutOfSphere(candidateLocal, bh.Position, minR);
+                }
+            }
+            return candidateLocal;
+        }
+
+        private static CosmicVec3 PushOutOfSphere(CosmicVec3 pos, CosmicVec3 center, float minRadius)
+        {
+            float dx = pos.X - center.X;
+            float dy = pos.Y - center.Y;
+            float dz = pos.Z - center.Z;
+            float dSq = dx * dx + dy * dy + dz * dz;
+            if (dSq >= minRadius * minRadius) return pos;
+            if (dSq < 0.0001f)
+                return new CosmicVec3(center.X, center.Y + minRadius, center.Z);
+            float inv = minRadius / Mathf.Sqrt(dSq);
+            return new CosmicVec3(center.X + dx * inv, center.Y + dy * inv, center.Z + dz * inv);
+        }
+
         private Vector3 ResolveUniqueSkillAimPoint(Vector3 shipPos, Vector3 shipFwd, float maxRange)
         {
             if (_lockedEnemy != null && _lockedEnemy.IsAlive && _lockedEnemy.Root != null)
                 return _lockedEnemy.Root.position;
+
+            Transform lockedMonster = TryGetSpaceMonsterLockTransform();
+            if (lockedMonster != null)
+                return lockedMonster.position;
 
             // Tenta encontrar inimigo hostil mais próximo na frota (incluindo Bosses do Modo História!)
             if (TryFindNearestHostileFleetWorldPos(shipPos, maxRange, out Vector3 fleetTarget))
@@ -413,6 +473,23 @@ namespace PlanetDiscover.Presentation
             }
             if (bestGuard != null)
                 return bestGuard.Root.position;
+
+            // Ou monstro espacial vivo próximo
+            Transform bestMonster = null;
+            bestDistSq = maxRange * maxRange;
+            for (int i = 0; i < _spaceMonsters.Count; i++)
+            {
+                var m = _spaceMonsters[i];
+                if (m == null || !m.IsAlive || m.Root == null) continue;
+                float dSq = (m.Root.position - shipPos).sqrMagnitude;
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    bestMonster = m.Root;
+                }
+            }
+            if (bestMonster != null)
+                return bestMonster.position;
 
             return shipPos + shipFwd * Mathf.Min(360f, maxRange * 0.65f);
         }
@@ -442,6 +519,9 @@ namespace PlanetDiscover.Presentation
 
             // 3. Danifica monstros espaciais cosmicos!
             ApplyAreaDamageToSpaceMonsters(centerWorld, radius, damage, ignoresShield);
+
+            // 4. Danifica sub-objetivos e minas gravitacionais dos Atos Cosmicos!
+            ApplyPlayerAreaDamageToCosmicMechanics(centerWorld, radius, damage);
         }
 
         private void ApplyBeamLineDamageToAllSpaceHostiles(Vector3 origin, Vector3 dir, float length, float corridorRadius, float damage, bool ignoresShield)
@@ -467,6 +547,7 @@ namespace PlanetDiscover.Presentation
 
             ApplyBeamDamageToHostileFleetAgents(origin, dir, length, corridorRadius, damage);
             ApplyBeamLineDamageToSpaceMonsters(origin, dir, length, corridorRadius, damage, ignoresShield);
+            ApplyPlayerBeamDamageToCosmicMechanics(origin, dir, length, corridorRadius, damage);
         }
 
         private void ApplyChainLightningToAllSpaceHostiles(

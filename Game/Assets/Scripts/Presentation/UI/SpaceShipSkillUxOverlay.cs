@@ -398,7 +398,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var info = new VisualElement { pickingMode = PickingMode.Ignore };
             info.AddToClassList("armada-ux-info");
-            _uxKicker = new Label("HABILIDADE ÚNICA") { pickingMode = PickingMode.Ignore };
+            _uxKicker = new Label(LocalizationCatalog.T("HABILIDADE ÚNICA", "UNIQUE SKILL", GameSettingsManager.CurrentLanguage)) { pickingMode = PickingMode.Ignore };
             _uxKicker.AddToClassList("armada-ux-kicker");
             _uxTitle = new Label("") { pickingMode = PickingMode.Ignore };
             _uxTitle.AddToClassList("armada-ux-title");
@@ -431,7 +431,6 @@ namespace PlanetDiscover.Presentation.UI
             if (!ShowFloatingUniqueSkillDock)
                 _dockWrap.style.display = DisplayStyle.None;
 
-            // Tooltip acima da barra
             _tooltipCard = new VisualElement { pickingMode = PickingMode.Ignore };
             _tooltipCard.AddToClassList("armada-skill-tooltip");
             _tooltipCard.style.display = DisplayStyle.None;
@@ -449,30 +448,31 @@ namespace PlanetDiscover.Presentation.UI
             _tooltipCard.Add(_ttStats);
             _dockWrap.Add(_tooltipCard);
 
-            // Faixa de identificação da Nave Pilotada + Frota + Campanha Cósmica [K]
             var strip = new VisualElement { pickingMode = PickingMode.Position };
             strip.AddToClassList("armada-ship-strip");
 
             _shipCallsignLbl = new Label("ANU-00");
             _shipCallsignLbl.AddToClassList("armada-ship-callsign");
-            _shipNameLbl = new Label("Nave-Mãe ANU");
+            _shipNameLbl = new Label(LocalizationCatalog.T("Nave-Mãe ANU", "ANU MotherShip", GameSettingsManager.CurrentLanguage));
             _shipNameLbl.AddToClassList("armada-ship-name");
-            _fleetCountPill = new Label("FROTA ANU: 0");
+            _fleetCountPill = new Label(LocalizationCatalog.T("FROTA ANU: 0", "ANU FLEET: 0", GameSettingsManager.CurrentLanguage));
             _fleetCountPill.AddToClassList("armada-fleet-pill");
 
             var warpMini = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
                 _flightCtrl?.TriggerShipSkill(MothershipSkillId.QuantumWarp);
-            }) { text = LocalizationCatalog.T("[TAB] DOBRA", "[TAB] WARP") };
+            }) { text = LocalizationCatalog.T("[TAB] DOBRA", "[TAB] WARP", GameSettingsManager.CurrentLanguage) };
             warpMini.AddToClassList("armada-mini-btn");
 
             var storyMini = new Button(() =>
             {
                 UIInputBlocker.SwallowPointer();
                 _onOpenCosmicStory?.Invoke();
-            }) { text = LocalizationCatalog.T("✦ [K] HISTÓRIA CÓSMICA", "✦ [K] COSMIC STORY") };
+            });
             storyMini.AddToClassList("armada-mini-btn");
+            CosmicUi.SetButtonIconAndText(storyMini, "Textures/UI/SpaceCombat/Icons/icon_space_mission_bounty",
+                LocalizationCatalog.T("[K] HISTÓRIA CÓSMICA", "[K] COSMIC STORY", GameSettingsManager.CurrentLanguage), 13f, 4f);
 
             strip.Add(_shipCallsignLbl);
             strip.Add(_shipNameLbl);
@@ -488,8 +488,14 @@ namespace PlanetDiscover.Presentation.UI
             _root.Add(_dockWrap);
         }
 
+        private VisualElement _resultRewardsRow;
+        private Image _resultAnuPortrait;
+        private Image _resultArchonPortrait;
+        private string _lastResultRewardsActId = "";
+
         private void BuildCosmicStoryHud()
         {
+            var lang = GameSettingsManager.CurrentLanguage;
             _storyHudWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             _storyHudWrap.AddToClassList("story-hud-wrap");
             _storyHudWrap.style.display = DisplayStyle.None;
@@ -497,11 +503,22 @@ namespace PlanetDiscover.Presentation.UI
             var card = new VisualElement { pickingMode = PickingMode.Position };
             card.AddToClassList("story-hud-card");
 
+            var cardFrameTex = LoadSkillIcon("Textures/UI/CosmicStory/frame_cosmic_story_modal")
+                               ?? LoadSkillIcon("Textures/UI/SpaceCombat/frame_orbital_combat_modal");
+            if (cardFrameTex != null)
+            {
+                var cFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+                cFrame.AddToClassList("story-card-frame-overlay");
+                cFrame.style.backgroundImage = new StyleBackground(cardFrameTex);
+                cFrame.style.unitySliceScale = 0.24f;
+                card.Add(cFrame);
+            }
+
             var topRow = new VisualElement();
             topRow.AddToClassList("story-hud-top-row");
-            _storyTitleLbl = new Label("MODO HISTÓRIA CÓSMICO");
+            _storyTitleLbl = new Label(LocalizationCatalog.T("MODO HISTÓRIA CÓSMICO", "COSMIC STORY MODE", lang));
             _storyTitleLbl.AddToClassList("story-hud-title");
-            _storyWaveLbl = new Label("ONDA 1/2");
+            _storyWaveLbl = new Label(LocalizationCatalog.T("ONDA 1/2", "WAVE 1/2", lang));
             _storyWaveLbl.AddToClassList("story-hud-wave");
             topRow.Add(_storyTitleLbl);
             topRow.Add(_storyWaveLbl);
@@ -509,12 +526,39 @@ namespace PlanetDiscover.Presentation.UI
 
             var teamsRow = new VisualElement();
             teamsRow.AddToClassList("story-teams-row");
-            _storyAnuLbl = new Label("TIME ANU: 0");
+
+            var anuWrap = new VisualElement();
+            anuWrap.AddToClassList("story-team-badge-wrap");
+            var anuIcon = LoadSkillIcon("Textures/UI/SpaceCombat/Icons/icon_faction_anu");
+            if (anuIcon != null)
+            {
+                var ic = new VisualElement { pickingMode = PickingMode.Ignore };
+                ic.AddToClassList("story-team-icon");
+                ic.style.backgroundImage = new StyleBackground(anuIcon);
+                anuWrap.Add(ic);
+            }
+            _storyAnuLbl = new Label(LocalizationCatalog.T("TIME ANU: 0", "TEAM ANU: 0", lang));
             _storyAnuLbl.AddToClassList("story-team-anu");
-            _storyArchonLbl = new Label("ARMADA ARCONTE: 0");
+            anuWrap.Add(_storyAnuLbl);
+
+            var arcWrap = new VisualElement();
+            arcWrap.AddToClassList("story-team-badge-wrap");
+            _storyArchonLbl = new Label(LocalizationCatalog.T("ARMADA ARCONTE: 0", "ARCHON ARMADA: 0", lang));
             _storyArchonLbl.AddToClassList("story-team-archon");
-            teamsRow.Add(_storyAnuLbl);
-            teamsRow.Add(_storyArchonLbl);
+            arcWrap.Add(_storyArchonLbl);
+            var arcIcon = LoadSkillIcon("Textures/UI/SpaceCombat/Icons/icon_faction_archon");
+            if (arcIcon != null)
+            {
+                var ic = new VisualElement { pickingMode = PickingMode.Ignore };
+                ic.AddToClassList("story-team-icon");
+                ic.style.marginRight = 0;
+                ic.style.marginLeft = 5;
+                ic.style.backgroundImage = new StyleBackground(arcIcon);
+                arcWrap.Add(ic);
+            }
+
+            teamsRow.Add(anuWrap);
+            teamsRow.Add(arcWrap);
             card.Add(teamsRow);
 
             var tugBg = new VisualElement();
@@ -538,16 +582,15 @@ namespace PlanetDiscover.Presentation.UI
             _storyBossBox.Add(bBg);
             card.Add(_storyBossBox);
 
-            // Defesa da Nave-Mãe (Ato I): Escudo, Vida da Nave-Mãe e Abates do Jogador (X/10)
             _storyMsDefenseBox = new VisualElement { pickingMode = PickingMode.Ignore };
             _storyMsDefenseBox.AddToClassList("story-ms-def-box");
             _storyMsDefenseBox.style.display = DisplayStyle.None;
 
             var msShieldRow = new VisualElement();
             msShieldRow.AddToClassList("story-ms-def-row");
-            _storyMsShieldLbl = new Label("ESCUDO NAVE-MÃE: 2000/2000");
+            _storyMsShieldLbl = new Label(LocalizationCatalog.T("ESCUDO NAVE-MÃE: 2000/2000", "MOTHERSHIP SHIELD: 2000/2000", lang));
             _storyMsShieldLbl.AddToClassList("story-ms-def-lbl");
-            _storyPlayerKillsLbl = new Label("SEUS ABATES: 0/10");
+            _storyPlayerKillsLbl = new Label(LocalizationCatalog.T("SEUS ABATES: 0/10", "YOUR KILLS: 0/10", lang));
             _storyPlayerKillsLbl.AddToClassList("story-ms-kills-lbl");
             msShieldRow.Add(_storyMsShieldLbl);
             msShieldRow.Add(_storyPlayerKillsLbl);
@@ -562,7 +605,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var msHpRow = new VisualElement();
             msHpRow.AddToClassList("story-ms-def-row");
-            _storyMsHpLbl = new Label("VIDA NAVE-MÃE: 5000/5000");
+            _storyMsHpLbl = new Label(LocalizationCatalog.T("VIDA NAVE-MÃE: 5000/5000", "MOTHERSHIP HULL: 5000/5000", lang));
             _storyMsHpLbl.AddToClassList("story-ms-def-lbl");
             msHpRow.Add(_storyMsHpLbl);
             _storyMsDefenseBox.Add(msHpRow);
@@ -579,7 +622,6 @@ namespace PlanetDiscover.Presentation.UI
             _storyHudWrap.Add(card);
             _root.Add(_storyHudWrap);
 
-            // Rádio da Ponte
             _radioCard = new VisualElement { pickingMode = PickingMode.Ignore };
             _radioCard.AddToClassList("story-radio-card");
             _radioCard.style.display = DisplayStyle.None;
@@ -591,19 +633,55 @@ namespace PlanetDiscover.Presentation.UI
             _radioCard.Add(_radioMsgLbl);
             _root.Add(_radioCard);
 
-            // Banner de Vitória/Derrota
             _resultBackdrop = new VisualElement { pickingMode = PickingMode.Position };
             _resultBackdrop.AddToClassList("story-result-backdrop");
             _resultBackdrop.style.display = DisplayStyle.None;
 
             var resCard = new VisualElement();
             resCard.AddToClassList("story-result-card");
-            _resultKicker = new Label("MODO HISTÓRIA CÓSMICO");
+
+            var resBgTex = LoadSkillIcon("Textures/UI/CosmicStory/bg_cosmic_story_result")
+                           ?? LoadSkillIcon("Textures/UI/CosmicStory/bg_cosmic_story_campaign");
+            if (resBgTex != null)
+            {
+                var rBg = new VisualElement { pickingMode = PickingMode.Ignore };
+                rBg.AddToClassList("story-result-bg-art");
+                rBg.style.backgroundImage = new StyleBackground(resBgTex);
+                resCard.Add(rBg);
+            }
+
+            if (cardFrameTex != null)
+            {
+                var rFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+                rFrame.AddToClassList("story-card-frame-overlay");
+                rFrame.style.backgroundImage = new StyleBackground(cardFrameTex);
+                rFrame.style.unitySliceScale = 0.24f;
+                resCard.Add(rFrame);
+            }
+
+            _resultKicker = new Label(LocalizationCatalog.T("MODO HISTÓRIA CÓSMICO", "COSMIC STORY MODE", lang));
             _resultKicker.AddToClassList("story-result-kicker");
-            _resultTitle = new Label("VITÓRIA ÉPICA");
+            _resultTitle = new Label(LocalizationCatalog.T("VITÓRIA ÉPICA", "EPIC VICTORY", lang));
             _resultTitle.AddToClassList("story-result-title");
+
+            var portraitsRow = new VisualElement();
+            portraitsRow.AddToClassList("story-result-portraits-row");
+            _resultAnuPortrait = new Image { pickingMode = PickingMode.Ignore };
+            _resultAnuPortrait.AddToClassList("story-result-portrait");
+            var vsLbl = new Label("VS") { pickingMode = PickingMode.Ignore };
+            vsLbl.AddToClassList("story-result-vs");
+            _resultArchonPortrait = new Image { pickingMode = PickingMode.Ignore };
+            _resultArchonPortrait.AddToClassList("story-result-portrait");
+            _resultArchonPortrait.AddToClassList("story-result-portrait--archon");
+            portraitsRow.Add(_resultAnuPortrait);
+            portraitsRow.Add(vsLbl);
+            portraitsRow.Add(_resultArchonPortrait);
+
             _resultSummary = new Label("");
             _resultSummary.AddToClassList("story-result-summary");
+
+            _resultRewardsRow = new VisualElement();
+            _resultRewardsRow.AddToClassList("story-result-rewards-row");
 
             var actions = new VisualElement();
             actions.AddToClassList("story-result-actions");
@@ -617,8 +695,10 @@ namespace PlanetDiscover.Presentation.UI
                     _flightCtrl.DockAndBoardMotherShipNow();
                 else
                     _onOpenCosmicStory?.Invoke();
-            }) { text = LocalizationCatalog.T("✦ SELECIONAR PRÓXIMO ATO", "✦ SELECT NEXT ACT") };
+            });
             _resultNextBtn.AddToClassList("story-result-btn");
+            CosmicUi.SetButtonIconAndText(_resultNextBtn, "Textures/UI/Icons/icon_ui_launch_ship",
+                LocalizationCatalog.T("SELECIONAR PRÓXIMO ATO", "SELECT NEXT ACT", lang), 15f, 6f);
 
             var patrolBtn = new Button(() =>
             {
@@ -626,7 +706,7 @@ namespace PlanetDiscover.Presentation.UI
                 _resultDismissed = true;
                 _resultBackdrop.style.display = DisplayStyle.None;
                 _flightCtrl?.AbortCosmicStoryBattle();
-            }) { text = LocalizationCatalog.T("CONTINUAR NO ESPAÇO", "CONTINUE IN SPACE") };
+            }) { text = LocalizationCatalog.T("CONTINUAR NO ESPAÇO", "CONTINUE IN SPACE", lang) };
             patrolBtn.AddToClassList("story-result-btn");
             patrolBtn.AddToClassList("story-result-btn--cyan");
 
@@ -635,7 +715,9 @@ namespace PlanetDiscover.Presentation.UI
 
             resCard.Add(_resultKicker);
             resCard.Add(_resultTitle);
+            resCard.Add(portraitsRow);
             resCard.Add(_resultSummary);
+            resCard.Add(_resultRewardsRow);
             resCard.Add(actions);
             _resultBackdrop.Add(resCard);
             _root.Add(_resultBackdrop);
@@ -653,11 +735,12 @@ namespace PlanetDiscover.Presentation.UI
             _skillsRow.Clear();
             _slots.Clear();
 
-            bool en = GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+            var lang = GameSettingsManager.CurrentLanguage;
+            bool en = LocalizationCatalog.IsEnglishLike(lang);
             if (ship != null)
             {
                 _shipCallsignLbl.text = ship.Callsign;
-                _shipNameLbl.text = en ? ship.NameEn : ship.NamePt;
+                _shipNameLbl.text = LocalizationCatalog.T(ship.NamePt, ship.NameEn, lang);
             }
 
             var skills = ShipUniqueSkillCatalog.GetSkillsForShip(shipId);
@@ -694,7 +777,7 @@ namespace PlanetDiscover.Presentation.UI
                 cdLbl.AddToClassList("armada-skill-cd-text");
                 iconBox.Add(cdLbl);
 
-                var keyLbl = new Label($"[{slotNum}]") { pickingMode = PickingMode.Ignore };
+                var keyLbl = new Label($"[SHIFT+{slotNum}]") { pickingMode = PickingMode.Ignore };
                 keyLbl.AddToClassList("armada-skill-key");
                 var costLbl = new Label($"{Mathf.RoundToInt(def.EnergyCost)}E") { pickingMode = PickingMode.Ignore };
                 costLbl.AddToClassList("armada-skill-cost");
@@ -739,13 +822,15 @@ namespace PlanetDiscover.Presentation.UI
         private void ShowTooltip(ShipUniqueSkillDefinition def)
         {
             if (def == null || _tooltipCard == null) return;
-            bool en = GameSettingsManager.CurrentLanguage == GameLanguage.EN;
-            _ttTitle.text = $"[{def.KeySlot}] {def.GetName(en)}";
+            var lang = GameSettingsManager.CurrentLanguage;
+            bool en = LocalizationCatalog.IsEnglishLike(lang);
+            _ttTitle.text = $"[SHIFT+{def.KeySlot}] {def.GetName(en)}";
             _ttTag.text = def.GetShortTag(en);
             _ttDesc.text = def.GetDescription(en);
-            _ttStats.text = en
-                ? $"Energy: {def.EnergyCost:0} · CD: {def.CooldownSeconds:0.0}s · DMG x{def.DamageMultiplier:0.0} · Range: {def.RangeMeters:0}m"
-                : $"Energia: {def.EnergyCost:0} · Recarga: {def.CooldownSeconds:0.0}s · Dano x{def.DamageMultiplier:0.0} · Alcance: {def.RangeMeters:0}m";
+            _ttStats.text = LocalizationCatalog.T(
+                $"Energia: {def.EnergyCost:0} · Recarga: {def.CooldownSeconds:0.0}s · Dano x{def.DamageMultiplier:0.0} · Alcance: {def.RangeMeters:0}m",
+                $"Energy: {def.EnergyCost:0} · CD: {def.CooldownSeconds:0.0}s · DMG x{def.DamageMultiplier:0.0} · Range: {def.RangeMeters:0}m",
+                lang);
             _tooltipCard.style.display = DisplayStyle.Flex;
         }
 
@@ -762,17 +847,17 @@ namespace PlanetDiscover.Presentation.UI
             RebuildSlotsForCurrentShip(force: false);
 
             var state = _flightCtrl.ActiveUniqueSkills;
-            bool en = GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+            var lang = GameSettingsManager.CurrentLanguage;
+            bool en = LocalizationCatalog.IsEnglishLike(lang);
 
-            // Atualiza contador de frota aliada voando junto
             if (_fleetCountPill != null)
             {
-                _fleetCountPill.text = en
-                    ? $"FLEET: {_flightCtrl.AliveAlliedFleetCount} SHIPS ({_flightCtrl.DeployedPlayerHangarShipCount} HANGAR)"
-                    : $"FROTA: {_flightCtrl.AliveAlliedFleetCount} NAVES ({_flightCtrl.DeployedPlayerHangarShipCount} DO HANGAR)";
+                _fleetCountPill.text = LocalizationCatalog.T(
+                    $"FROTA: {_flightCtrl.AliveAlliedFleetCount} NAVES ({_flightCtrl.DeployedPlayerHangarShipCount} DO HANGAR)",
+                    $"FLEET: {_flightCtrl.AliveAlliedFleetCount} SHIPS ({_flightCtrl.DeployedPlayerHangarShipCount} HANGAR)",
+                    lang);
             }
 
-            // Atualiza cada slot [1..N]
             for (int i = 0; i < _slots.Count; i++)
             {
                 var s = _slots[i];
@@ -797,7 +882,6 @@ namespace PlanetDiscover.Presentation.UI
                 s.Btn.EnableInClassList("armada-skill-slot--active", buffFrac > 0.02f);
             }
 
-            // Atualiza a assinatura visual AAA de UI-UX quando uma habilidade única é disparada!
             var lastSkill = state.LastTriggeredSkill;
             float elapsed = state.LastTriggeredElapsed;
             float dispDur = Mathf.Max(0.5f, state.LastTriggeredDisplayDuration);
@@ -819,7 +903,7 @@ namespace PlanetDiscover.Presentation.UI
                 _uxBanner.style.borderLeftColor = pCol;
                 _uxBanner.style.borderRightColor = pCol;
                 _uxIcon.image = LoadSkillIcon(lastSkill.IconResourcePath);
-                _uxKicker.text = $"[{lastSkill.KeySlot}] {lastSkill.GetShortTag(en)}";
+                _uxKicker.text = $"[SHIFT+{lastSkill.KeySlot}] {lastSkill.GetShortTag(en)}";
                 _uxTitle.text = lastSkill.GetName(en).ToUpperInvariant();
 
                 var phases = lastSkill.GetPhaseNames(en);
@@ -827,7 +911,7 @@ namespace PlanetDiscover.Presentation.UI
                     ? Mathf.Clamp(Mathf.FloorToInt(progress * phases.Length), 0, phases.Length - 1)
                     : 0;
                 _uxPhase.text = (phases != null && phases.Length > 0)
-                    ? $"FASE {pIdx + 1}/{phases.Length} · {phases[pIdx]}"
+                    ? $"{LocalizationCatalog.T("FASE", "PHASE", lang)} {pIdx + 1}/{phases.Length} · {phases[pIdx]}"
                     : "";
                 _uxProgressFill.style.width = Length.Percent((1f - progress) * 100f);
                 _uxProgressFill.style.backgroundColor = pCol;
@@ -842,11 +926,10 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // Atualiza HUD do Modo História Cósmico + Rádio da Ponte
-            SyncCosmicStoryHud(en);
+            SyncCosmicStoryHud(lang);
         }
 
-        private void SyncCosmicStoryHud(bool en)
+        private void SyncCosmicStoryHud(GameLanguage lang)
         {
             bool storyOn = _flightCtrl.IsCosmicStoryBattleActive && _flightCtrl.ActiveCosmicStoryAct != null;
             _storyHudWrap.style.display = storyOn ? DisplayStyle.Flex : DisplayStyle.None;
@@ -854,16 +937,16 @@ namespace PlanetDiscover.Presentation.UI
             if (storyOn)
             {
                 var act = _flightCtrl.ActiveCosmicStoryAct;
-                _storyTitleLbl.text = $"{act.CodeLabel} · {(en ? act.TitleEn : act.TitlePt)}";
-                _storyWaveLbl.text = en
-                    ? $"WAVE {_flightCtrl.CosmicStoryCurrentWave}/{_flightCtrl.CosmicStoryTotalWaves}"
-                    : $"ONDA {_flightCtrl.CosmicStoryCurrentWave}/{_flightCtrl.CosmicStoryTotalWaves}";
-                _storyAnuLbl.text = en
-                    ? $"TEAM ANU: {_flightCtrl.CosmicStoryTeamAnuAlive}"
-                    : $"TIME ANU: {_flightCtrl.CosmicStoryTeamAnuAlive}";
-                _storyArchonLbl.text = en
-                    ? $"ARCHON ARMADA: {_flightCtrl.CosmicStoryTeamArchonAlive}"
-                    : $"ARMADA ARCONTE: {_flightCtrl.CosmicStoryTeamArchonAlive}";
+                _storyTitleLbl.text = $"{act.CodeLabel} · {LocalizationCatalog.T(act.TitlePt, act.TitleEn, lang)}";
+                _storyWaveLbl.text = LocalizationCatalog.T(
+                    $"ONDA {_flightCtrl.CosmicStoryCurrentWave}/{_flightCtrl.CosmicStoryTotalWaves}",
+                    $"WAVE {_flightCtrl.CosmicStoryCurrentWave}/{_flightCtrl.CosmicStoryTotalWaves}", lang);
+                _storyAnuLbl.text = LocalizationCatalog.T(
+                    $"TIME ANU: {_flightCtrl.CosmicStoryTeamAnuAlive}",
+                    $"TEAM ANU: {_flightCtrl.CosmicStoryTeamAnuAlive}", lang);
+                _storyArchonLbl.text = LocalizationCatalog.T(
+                    $"ARMADA ARCONTE: {_flightCtrl.CosmicStoryTeamArchonAlive}",
+                    $"ARCHON ARMADA: {_flightCtrl.CosmicStoryTeamArchonAlive}", lang);
 
                 int total = Mathf.Max(1, _flightCtrl.CosmicStoryTeamAnuAlive + _flightCtrl.CosmicStoryTeamArchonAlive);
                 _storyTugFill.style.width = Length.Percent(Mathf.Clamp01(_flightCtrl.CosmicStoryTeamAnuAlive / (float)total) * 100f);
@@ -886,20 +969,20 @@ namespace PlanetDiscover.Presentation.UI
                         float hCur = Mathf.Ceil(_flightCtrl.MothershipDefenseHp);
                         float hMax = Mathf.Max(1f, _flightCtrl.MothershipDefenseMaxHp);
                         float hPct = _flightCtrl.MothershipDefenseHpNormalized;
-                        _storyMsShieldLbl.text = en
-                            ? $"MOTHERSHIP SHIELD: {sCur:0}/{sMax:0}"
-                            : $"ESCUDO NAVE-MÃE: {sCur:0}/{sMax:0}";
+                        _storyMsShieldLbl.text = LocalizationCatalog.T(
+                            $"ESCUDO NAVE-MÃE: {sCur:0}/{sMax:0}",
+                            $"MOTHERSHIP SHIELD: {sCur:0}/{sMax:0}", lang);
                         _storyMsShieldFill.style.width = Length.Percent(_flightCtrl.MothershipDefenseShieldNormalized * 100f);
-                        _storyMsHpLbl.text = en
-                            ? $"MOTHERSHIP HULL: {hCur:0}/{hMax:0}"
-                            : $"VIDA NAVE-MÃE: {hCur:0}/{hMax:0}";
+                        _storyMsHpLbl.text = LocalizationCatalog.T(
+                            $"VIDA NAVE-MÃE: {hCur:0}/{hMax:0}",
+                            $"MOTHERSHIP HULL: {hCur:0}/{hMax:0}", lang);
                         _storyMsHpFill.style.width = Length.Percent(hPct * 100f);
                         _storyMsHpFill.style.backgroundColor = hPct < 0.30f
                             ? new Color(1.00f, 0.24f, 0.34f)
                             : (hPct < 0.60f ? new Color(1.00f, 0.72f, 0.22f) : new Color(0.28f, 0.91f, 0.64f));
-                        _storyPlayerKillsLbl.text = en
-                            ? $"YOUR KILLS: {_flightCtrl.CosmicStoryPlayerKills}/{_flightCtrl.CosmicStoryPlayerKillsRequired}"
-                            : $"SEUS ABATES: {_flightCtrl.CosmicStoryPlayerKills}/{_flightCtrl.CosmicStoryPlayerKillsRequired}";
+                        _storyPlayerKillsLbl.text = LocalizationCatalog.T(
+                            $"SEUS ABATES: {_flightCtrl.CosmicStoryPlayerKills}/{_flightCtrl.CosmicStoryPlayerKillsRequired}",
+                            $"YOUR KILLS: {_flightCtrl.CosmicStoryPlayerKills}/{_flightCtrl.CosmicStoryPlayerKillsRequired}", lang);
                     }
                 }
 
@@ -907,21 +990,54 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _resultBackdrop.style.display = DisplayStyle.Flex;
                     _resultTitle.text = _flightCtrl.CosmicStoryVictory
-                        ? (en ? "✦ EPIC COSMIC VICTORY! ✦" : "✦ VITÓRIA CÓSMICA ÉPICA! ✦")
+                        ? LocalizationCatalog.T("VITÓRIA CÓSMICA ÉPICA!", "EPIC COSMIC VICTORY!", lang)
                         : (msDef
-                            ? (en ? "MOTHERSHIP DESTROYED" : "NAVE-MÃE AVARIADA")
-                            : (en ? "FLAGSHIP DISABLED" : "NAVE-MÃE AVARIADA"));
-                    _resultSummary.text = _flightCtrl.LastCosmicStoryCompletion.SummaryMessage ?? "";
+                            ? LocalizationCatalog.T("NAVE-MÃE AVARIADA", "MOTHERSHIP DESTROYED", lang)
+                            : LocalizationCatalog.T("NAVE-MÃE AVARIADA", "FLAGSHIP DISABLED", lang));
+                    _resultSummary.text = LocalizationCatalog.TranslateText(_flightCtrl.LastCosmicStoryCompletion.SummaryMessage ?? "", lang);
+
+                    if (_resultAnuPortrait != null)
+                    {
+                        var pShip = _session != null ? _session.GetActivePilotShip() : PlayableShipCatalog.Get(PlayableShipCatalog.DefaultShipId);
+                        _resultAnuPortrait.image = LoadSkillIcon(pShip?.PortraitResourcePath);
+                    }
+                    if (_resultArchonPortrait != null)
+                    {
+                        _resultArchonPortrait.image = LoadSkillIcon("Textures/UI/Ships/Enemies/enemy_leviathan_dreadnought")
+                                                      ?? LoadSkillIcon("Textures/UI/Ships/Enemies/enemy_archon_cruiser");
+                    }
+
+                    if (_resultRewardsRow != null && !string.Equals(_lastResultRewardsActId, act.ActId, StringComparison.Ordinal))
+                    {
+                        _lastResultRewardsActId = act.ActId;
+                        _resultRewardsRow.Clear();
+                        if (_flightCtrl.CosmicStoryVictory)
+                        {
+                            AddResultRewardChip(_resultRewardsRow, CosmicTheme.IconSovereignCoin3D, $"+{act.RewardSovereigns:N0} SOB");
+                            AddResultRewardChip(_resultRewardsRow, "Textures/UI/Items/res_metals", $"+{act.RewardMetals} Met");
+                            AddResultRewardChip(_resultRewardsRow, "Textures/UI/Items/res_minerals", $"+{act.RewardMinerals} Min");
+                            AddResultRewardChip(_resultRewardsRow, "Textures/UI/Items/res_organic", $"+{act.RewardOrganic} Org");
+                        }
+                    }
+
                     if (_resultNextBtn != null)
                     {
-                        _resultNextBtn.text = (msDef && _flightCtrl.CosmicStoryVictory)
-                            ? (en ? "✦ BOARD MOTHERSHIP [F]" : "✦ EMBARCAR NA NAVE-MÃE [F]")
-                            : (en ? "✦ SELECT NEXT ACT" : "✦ SELECIONAR PRÓXIMO ATO");
+                        CosmicUi.SetButtonIconAndText(
+                            _resultNextBtn,
+                            "Textures/UI/Icons/icon_ui_launch_ship",
+                            (msDef && _flightCtrl.CosmicStoryVictory)
+                                ? LocalizationCatalog.T("EMBARCAR NA NAVE-MÃE [F]", "BOARD MOTHERSHIP [F]", lang)
+                                : LocalizationCatalog.T("SELECIONAR PRÓXIMO ATO", "SELECT NEXT ACT", lang),
+                            15f, 6f);
                     }
                 }
                 else if (!_flightCtrl.CosmicStoryBattleResolved || _flightCtrl.IsAct1CutscenePlaying)
                 {
-                    if (!_flightCtrl.CosmicStoryBattleResolved) _resultDismissed = false;
+                    if (!_flightCtrl.CosmicStoryBattleResolved)
+                    {
+                        _resultDismissed = false;
+                        _lastResultRewardsActId = "";
+                    }
                     _resultBackdrop.style.display = DisplayStyle.None;
                 }
             }
@@ -929,6 +1045,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (_storyMsDefenseBox != null) _storyMsDefenseBox.style.display = DisplayStyle.None;
                 _resultDismissed = false;
+                _lastResultRewardsActId = "";
                 _resultBackdrop.style.display = DisplayStyle.None;
             }
 
@@ -940,6 +1057,24 @@ namespace PlanetDiscover.Presentation.UI
                 _radioMsgLbl.text = _flightCtrl.LastRadioMessage;
                 _radioCard.style.borderLeftColor = ParseHex(_flightCtrl.LastRadioAccentHex, new Color(0.22f, 0.88f, 1.00f));
             }
+        }
+
+        private static void AddResultRewardChip(VisualElement parent, string iconPath, string text)
+        {
+            var chip = new VisualElement();
+            chip.AddToClassList("story-result-reward-chip");
+            var tex = LoadSkillIcon(iconPath);
+            if (tex != null)
+            {
+                var ic = new VisualElement { pickingMode = PickingMode.Ignore };
+                ic.AddToClassList("story-result-reward-icon");
+                ic.style.backgroundImage = new StyleBackground(tex);
+                chip.Add(ic);
+            }
+            var lbl = new Label(text);
+            lbl.AddToClassList("story-result-reward-lbl");
+            chip.Add(lbl);
+            parent.Add(chip);
         }
 
         private static Texture2D LoadSkillIcon(string resPath)

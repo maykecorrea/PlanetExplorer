@@ -741,8 +741,8 @@ namespace PlanetDiscover.Presentation
                 7.5f);
 
             OnToastMessage?.Invoke(TLocal(
-                $"✦ MODO HISTÓRIA CÓSMICO: {act.CodeLabel} — {act.TitlePt} ({playerFleetSpawned} naves do seu Hangar + {npcIdx} reforços ANU)!",
-                $"✦ COSMIC STORY MODE: {act.CodeLabel} — {act.TitleEn} ({playerFleetSpawned} Hangar ships + {npcIdx} ANU allies)!"));
+                $"MODO HISTÓRIA CÓSMICO: {act.CodeLabel} — {act.TitlePt} ({playerFleetSpawned} naves do seu Hangar + {npcIdx} reforços ANU)!",
+                $"COSMIC STORY MODE: {act.CodeLabel} — {act.TitleEn} ({playerFleetSpawned} Hangar ships + {npcIdx} ANU allies)!"));
 
             SpawnNextCosmicStoryWave();
             OnCosmicStoryBattleStarted?.Invoke(act);
@@ -1039,28 +1039,7 @@ namespace PlanetDiscover.Presentation
 
             _session?.Journey?.CompleteCosmicAct01AndRevealMotherShip();
 
-            // Sincronização offline-safe com o backend (/api/space/act/complete) para liberar cadeia dos Atos II–X
-            if (IsSpaceApiOnline())
-            {
-                try
-                {
-                    int totalKills = Math.Max(CosmicStoryEnemiesDestroyed, CosmicStoryPlayerKills);
-                    float integrity01 = MothershipDefenseMaxHp > 0.1f
-                        ? Mathf.Clamp01((MothershipDefenseHp / MothershipDefenseMaxHp) * 0.72f
-                            + (MothershipDefenseMaxShield > 0.1f ? (MothershipDefenseShield / MothershipDefenseMaxShield) * 0.28f : 0.28f))
-                        : 1f;
-                    EnsureSpaceMissionsApiClient().CompleteAct(
-                        ResolveSpaceApiBearerToken(),
-                        ResolveSpaceApiAccountId(),
-                        CosmicStoryCampaignCatalog.Act1Id,
-                        totalKills,
-                        integrity01,
-                        Mathf.Max(0f, _cosmicMechStartElapsed),
-                        blocking: false,
-                        _ => { });
-                }
-                catch { /* Offline-safe */ }
-            }
+            // Chamada única autoritativa feita por _session.CompleteCosmicStoryAct (evita duplo disparo divergente em account_cosmic_acts vs player_cosmic_acts).
 
             OnRadarDiscoveryChanged?.Invoke();
 
@@ -1134,23 +1113,7 @@ namespace PlanetDiscover.Presentation
                 catch { /* Save defensivo */ }
             }
 
-            // Sincronização offline-safe com o backend (/api/space/act/complete)
-            if (IsSpaceApiOnline())
-            {
-                try
-                {
-                    EnsureSpaceMissionsApiClient().CompleteAct(
-                        ResolveSpaceApiBearerToken(),
-                        ResolveSpaceApiAccountId(),
-                        act.ActId,
-                        totalKills,
-                        integrity01,
-                        duration,
-                        blocking: false,
-                        _ => { });
-                }
-                catch { /* Offline-safe */ }
-            }
+            // Chamada única autoritativa feita por _session.CompleteCosmicStoryAct (evita duplo disparo divergente em account_cosmic_acts vs player_cosmic_acts).
 
             OnRadarDiscoveryChanged?.Invoke();
 

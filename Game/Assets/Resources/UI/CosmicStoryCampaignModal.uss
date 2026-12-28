@@ -260,3 +260,96 @@
     font-size: 12px;
     -unity-font-style: bold;
 }
+
+.cstory-frame-overlay {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    top: 4px;
+    bottom: 4px;
+    -unity-background-scale-mode: stretch-to-fill;
+    -unity-slice-left: 286;
+    -unity-slice-right: 286;
+    -unity-slice-top: 240;
+    -unity-slice-bottom: 240;
+}
+
+.cstory-dos-bg-art {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    opacity: 0.20;
+    -unity-background-scale-mode: scale-and-crop;
+    border-radius: 10px;
+}
+
+.cstory-team-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 4px;
+}
+
+.cstory-team-portrait {
+    width: 30px;
+    height: 30px;
+    border-radius: 5px;
+    margin-right: 7px;
+    flex-shrink: 0;
+    background-color: rgba(4, 10, 22, 0.85);
+    border-width: 1px;
+    border-color: rgba(100, 210, 255, 0.42);
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.cstory-team-portrait--archon {
+    border-color: rgba(255, 92, 138, 0.52);
+}
+
+.cstory-act-code-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.cstory-status-icon {
+    width: 13px;
+    height: 13px;
+    margin-right: 5px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.cstory-rewards-icons {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+}
+
+.cstory-reward-chip {
+    flex-direction: row;
+    align-items: center;
+    padding: 2px 8px;
+    margin-right: 6px;
+    margin-bottom: 3px;
+    border-radius: 6px;
+    background-color: rgba(18, 24, 42, 0.88);
+    border-width: 1px;
+    border-color: rgba(255, 212, 92, 0.45);
+}
+
+.cstory-reward-chip-icon {
+    width: 14px;
+    height: 14px;
+    margin-right: 4px;
+    flex-shrink: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.cstory-reward-chip-lbl {
+    font-size: 10px;
+    color: #FFE99E;
+    -unity-font-style: bold;
+}
+

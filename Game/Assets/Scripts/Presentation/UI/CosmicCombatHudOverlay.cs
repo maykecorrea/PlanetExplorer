@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Cosmos;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -10,6 +11,7 @@ namespace PlanetDiscover.Presentation.UI
     /// <summary>
     /// HUD Tático Cósmico Neon do Combate Orbital (`GameModeState.OrbitalCombat`):
     /// - Pré-Batalha (Ponte do Marechal Valerius Korr): Radar inimigo, Formações (Lança/Muralha/Flanco),
+    ///   Reparo real da Nave-Mãe & Frota (com custo Metais + SOB e feedback inline/toast),
     ///   HP sobrevivente & Veterania (com PERMADEATH explícito) e botão INICIAR COMBATE CÓSMICO.
     /// - Batalha Ativa: Visão do Marechal (Espaço = 0.25x), Energia Quântica, 3 Posturas (Q/W/E),
     ///   4 Skills da Nave-Mãe (1–4), Retirada Tática (3s), Telegrafia 3.5s do Diretor de Órbita,
@@ -18,6 +20,31 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public sealed class CosmicCombatHudOverlay : MonoBehaviour
     {
+        private const string BgMarshalBridgePath = "Textures/UI/SpaceCombat/bg_orbital_marshal_bridge";
+        private const string FrameOrbitalModalPath = "Textures/UI/SpaceCombat/frame_orbital_combat_modal";
+        private const string IconSpaceRepairPath = "Textures/UI/SpaceCombat/Icons/icon_space_repair";
+        private const string IconPcRepairFallbackPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_repair";
+        private const string IconResMetalsPath = "Textures/UI/Items/res_metals";
+        private const string IconFormSpearPath = "Textures/UI/SpaceCombat/Icons/icon_orbit_form_spearhead";
+        private const string IconFormPhalanxPath = "Textures/UI/SpaceCombat/Icons/icon_orbit_form_phalanx";
+        private const string IconFormFlankPath = "Textures/UI/SpaceCombat/Icons/icon_orbit_form_flank";
+        private const string IconPostureAdvancePath = "Textures/UI/SpaceCombat/Icons/icon_orbit_posture_advance";
+        private const string IconPostureProtectPath = "Textures/UI/SpaceCombat/Icons/icon_orbit_posture_protect";
+        private const string IconPostureInterceptPath = "Textures/UI/SpaceCombat/Icons/icon_orbit_posture_intercept";
+        private const string IconTargetLockPath = "Textures/UI/SpaceCombat/Icons/icon_space_target_lock";
+        private const string IconRadarScanPath = "Textures/UI/SpaceCombat/Icons/icon_space_radar_scan";
+        private const string IconCheckPath = "Textures/UI/PlanetaryConquest/Icons/icon_pc_check";
+        private const string IconWarningPath = "Textures/UI/Icons/icon_ui_warning_overload";
+
+        private const string PortraitEnemyFighterPath = "Textures/UI/Ships/Enemies/enemy_space_fighter";
+        private const string PortraitEnemyHeavyPath = "Textures/UI/Ships/Enemies/enemy_space_heavy";
+        private const string PortraitEnemySniperPath = "Textures/UI/Ships/Enemies/enemy_space_sniper";
+        private const string PortraitEnemyVoidPath = "Textures/UI/Ships/Enemies/enemy_void_interceptor";
+        private const string PortraitEnemyCruiserPath = "Textures/UI/Ships/Enemies/enemy_archon_cruiser";
+        private const string PortraitEnemyBossPath = "Textures/UI/Ships/Enemies/enemy_leviathan_dreadnought";
+
+        private static readonly Dictionary<string, Texture2D> TexCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+
         private UIDocument _document;
         private VisualElement _root;
         private VisualElement _container;
@@ -27,11 +54,14 @@ namespace PlanetDiscover.Presentation.UI
         private Label _briefingHeader;
         private Label _briefingValeriusPassive;
         private Label _briefingEnemyRadar;
+        private Label _permadeathWarnLabel;
+        private Label _briefingRepairFeedback;
         private Button _formSpearBtn;
         private Button _formPhalanxBtn;
         private Button _formFlankBtn;
         private ScrollView _briefingFleetList;
         private Button _repairFlagshipBtn;
+        private Button _repairFleetBtn;
         private Button _startBattleBtn;
 
         // Visão 2: Combate Ativo
@@ -52,6 +82,7 @@ namespace PlanetDiscover.Presentation.UI
         private readonly Button[] _skillBtns = new Button[4];
 
         private VisualElement _targetPanel;
+        private Label _targetPanelTitle;
         private Label _blackoutWarningLabel;
         private VisualElement _bossPartsRow;
         private Button _bossShieldPartBtn;
@@ -63,6 +94,9 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _resultPanel;
         private Label _resultTitle;
         private Label _resultBody;
+        private Label _resultRepairFeedback;
+        private Button _resultRepairFlagshipBtn;
+        private Button _resultRepairFleetBtn;
         private Button _resultConfirmBtn;
 
         private GameSession _session;
@@ -72,6 +106,36 @@ namespace PlanetDiscover.Presentation.UI
         private bool _isVisible;
         private string _lastBriefingSig;
         private string _lastTargetSig;
+        private GameLanguage _lastBuiltLang = (GameLanguage)(-1);
+        private string _repairFeedbackText = "";
+        private bool _repairFeedbackError;
+
+        private static GameLanguage ActiveLang => GameSettingsManager.CurrentLanguage;
+        private static string T(string pt, string en) => LocalizationCatalog.T(pt, en, ActiveLang);
+        private static string TrCore(string text) => LocalizationCatalog.TranslateText(text ?? "", ActiveLang);
+
+        private static Texture2D LoadTex(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (TexCache.TryGetValue(path, out var cached)) return cached;
+            var tex = Resources.Load<Texture2D>(path);
+            TexCache[path] = tex;
+            return tex;
+        }
+
+        private static string ResolveRepairIconPath()
+            => LoadTex(IconSpaceRepairPath) != null ? IconSpaceRepairPath : IconPcRepairFallbackPath;
+
+        private static string ResolveEnemyPortraitPath(OrbitalCombatShipActor actor)
+        {
+            if (actor == null) return PortraitEnemyFighterPath;
+            if (actor.IsOrbitalBoss) return PortraitEnemyBossPath;
+            if (actor.IsQuantumSiphon) return PortraitEnemyCruiserPath;
+            if (actor.Role == CombatShipRole.InfantryFighter)
+                return LoadTex(PortraitEnemyVoidPath) != null ? PortraitEnemyVoidPath : PortraitEnemyFighterPath;
+            if (actor.Role == CombatShipRole.TankBomber) return PortraitEnemyHeavyPath;
+            return PortraitEnemySniperPath;
+        }
 
         public void Initialize(GameSession session, Action<string> onToast, Action onConfirmEnd)
         {
@@ -92,6 +156,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _lastBriefingSig = null;
                 _lastTargetSig = null;
+                _repairFeedbackText = "";
                 RefreshNow();
             }
         }
@@ -106,6 +171,14 @@ namespace PlanetDiscover.Presentation.UI
                 _combatRoot.style.display = DisplayStyle.None;
                 _resultPanel.style.display = DisplayStyle.None;
                 return;
+            }
+
+            if (_lastBuiltLang != ActiveLang)
+            {
+                _lastBuiltLang = ActiveLang;
+                _lastBriefingSig = null;
+                _lastTargetSig = null;
+                RefreshStaticLabels();
             }
 
             bool isBriefing = battle.Phase == OrbitalBattlePhase.MarshalBriefing;
@@ -127,14 +200,135 @@ namespace PlanetDiscover.Presentation.UI
                 RefreshNow();
         }
 
+        private void RefreshStaticLabels()
+        {
+            if (_permadeathWarnLabel != null)
+                _permadeathWarnLabel.text = T(
+                    "ATENÇÃO (PERMADEATH): Nave destruída é perdida para sempre. Naves sobreviventes mantêm exatamente o HP restante e ganham Veterania!",
+                    "WARNING (PERMADEATH): Destroyed ships are lost permanently. Surviving ships keep exact remaining HP and gain Veterancy!");
+            if (_targetPanelTitle != null)
+                _targetPanelTitle.text = T("ALVOS INIMIGOS (FOCO DE ALVO)", "ENEMY TARGETS (FOCUS FIRE)");
+            if (_blackoutWarningLabel != null)
+                _blackoutWarningLabel.text = T(
+                    "APAGÃO IÔNICO DE TELEMETRIA!\nSensores inimigos fora do ar.\nLeia faíscas de dano no casco e brilho de carga nos canhões 3D!",
+                    "IONIC TELEMETRY BLACKOUT!\nEnemy sensors offline.\nRead hull damage sparks and cannon charge glow in 3D!");
+            if (_startBattleBtn != null)
+                CosmicUi.SetButtonIconAndText(_startBattleBtn, "Textures/UI/Icons/icon_ui_launch_ship",
+                    T("INICIAR COMBATE CÓSMICO", "START COSMIC COMBAT"), 18f, 8f);
+            if (_formSpearBtn != null)
+                CosmicUi.SetButtonIconAndText(_formSpearBtn, IconFormSpearPath,
+                    T("LANÇA (+15% ATK)", "SPEARHEAD (+15% ATK)"), 18f, 6f);
+            if (_formPhalanxBtn != null)
+                CosmicUi.SetButtonIconAndText(_formPhalanxBtn, IconFormPhalanxPath,
+                    T("MURALHA (+20% DEF/ESC.)", "PHALANX (+20% DEF/SHD)"), 18f, 6f);
+            if (_formFlankBtn != null)
+                CosmicUi.SetButtonIconAndText(_formFlankBtn, IconFormFlankPath,
+                    T("FLANCO (QUEBRA RETAGUARDA)", "FLANK (BREAKS REAR)"), 18f, 6f);
+        }
+
+        private void ExecuteRepairFlagship()
+        {
+            if (_session == null) return;
+            var res = _session.RepairFlagshipStructuralDamage();
+            _repairFeedbackText = TrCore(res.Message);
+            _repairFeedbackError = !res.Ok;
+            _onToast?.Invoke(_repairFeedbackText);
+            _lastBriefingSig = null;
+            RefreshNow();
+        }
+
+        private void ExecuteRepairEntireFleet()
+        {
+            if (_session == null) return;
+            var res = _session.RepairEntireFleetInHangar();
+            _repairFeedbackText = TrCore(res.Message);
+            _repairFeedbackError = !res.Ok;
+            _onToast?.Invoke(_repairFeedbackText);
+            _lastBriefingSig = null;
+            RefreshNow();
+        }
+
+        private void ExecuteRepairShip(string shipId)
+        {
+            if (_session == null) return;
+            var res = _session.RepairHangarCombatShip(shipId);
+            _repairFeedbackText = TrCore(res.Message);
+            _repairFeedbackError = !res.Ok;
+            _onToast?.Invoke(_repairFeedbackText);
+            _lastBriefingSig = null;
+            RefreshNow();
+        }
+
+        private void UpdateRepairButtons(
+            Button flagshipBtn,
+            Button fleetBtn,
+            Label feedbackLbl)
+        {
+            if (_session?.Hangar == null) return;
+            string repairIcon = ResolveRepairIconPath();
+            int dmgPct = Mathf.Clamp(_session.Hangar.FlagshipStructuralDamagePercent, 0, 100);
+            int curMetals = _session.ResourceMine != null ? _session.ResourceMine.Metals : 0;
+            int curSob = _session.Inventory != null ? _session.Inventory.Gold : 0;
+
+            if (flagshipBtn != null)
+            {
+                if (dmgPct > 0)
+                {
+                    var (fMet, fSov) = _session.Hangar.GetFlagshipRepairCost();
+                    bool canAfford = curMetals >= fMet && curSob >= fSov;
+                    flagshipBtn.style.display = DisplayStyle.Flex;
+                    CosmicUi.SetButtonIconAndText(flagshipBtn, repairIcon,
+                        T($"REPARAR NAVE-MÃE (-{dmgPct}%) · {fMet}M + {fSov:N0} SOB",
+                          $"REPAIR MOTHERSHIP (-{dmgPct}%) · {fMet}M + {fSov:N0} SOB"), 16f, 6f);
+                    flagshipBtn.style.opacity = canAfford ? 1f : 0.72f;
+                }
+                else
+                {
+                    flagshipBtn.style.display = DisplayStyle.None;
+                }
+            }
+
+            if (fleetBtn != null)
+            {
+                var (allMet, allSov, damagedCount, includesFlagship) = _session.Hangar.GetFullFleetRepairSummary();
+                if (damagedCount > 0 || includesFlagship)
+                {
+                    bool canAfford = curMetals >= allMet && curSob >= allSov;
+                    fleetBtn.style.display = DisplayStyle.Flex;
+                    CosmicUi.SetButtonIconAndText(fleetBtn, repairIcon,
+                        T($"REPARAR FROTA ({damagedCount}{(includesFlagship ? "+NM" : "")}) · {allMet}M + {allSov:N0} SOB",
+                          $"REPAIR FLEET ({damagedCount}{(includesFlagship ? "+MS" : "")}) · {allMet}M + {allSov:N0} SOB"), 16f, 6f);
+                    fleetBtn.style.opacity = canAfford ? 1f : 0.72f;
+                }
+                else
+                {
+                    fleetBtn.style.display = DisplayStyle.None;
+                }
+            }
+
+            if (feedbackLbl != null)
+            {
+                bool showFb = !string.IsNullOrEmpty(_repairFeedbackText);
+                feedbackLbl.style.display = showFb ? DisplayStyle.Flex : DisplayStyle.None;
+                feedbackLbl.text = _repairFeedbackText;
+                feedbackLbl.style.color = _repairFeedbackError
+                    ? new Color(1.00f, 0.56f, 0.42f)
+                    : new Color(0.42f, 0.98f, 0.76f);
+            }
+        }
+
         private void RefreshBriefing(OrbitalBattleSimulation battle)
         {
-            string sig = $"{battle.TargetPlanetId}|{battle.PlayerFormation}|{_session.Hangar.FlagshipStructuralDamagePercent}|{_session.Hangar.ActiveShipCount}";
+            int curMet = _session.ResourceMine?.Metals ?? 0;
+            int curSob = _session.Inventory?.Gold ?? 0;
+            string sig = $"{ActiveLang}|{battle.TargetPlanetId}|{battle.PlayerFormation}|{_session.Hangar.FlagshipStructuralDamagePercent}|{_session.Hangar.ActiveShipCount}|{_session.Hangar.DamagedCombatShipCount}|{curMet}|{curSob}|{_repairFeedbackText}";
             if (sig == _lastBriefingSig) return;
             _lastBriefingSig = sig;
 
-            _briefingHeader.text = $"PONTE DO MARECHAL · ÓRBITA DE {battle.TargetPlanetName.ToUpperInvariant()}";
-            _briefingValeriusPassive.text = battle.ValeriusPassive.SummaryText;
+            _briefingHeader.text = T(
+                $"PONTE DO MARECHAL · ÓRBITA DE {battle.TargetPlanetName.ToUpperInvariant()}",
+                $"MARSHAL BRIDGE · ORBIT OF {battle.TargetPlanetName.ToUpperInvariant()}");
+            _briefingValeriusPassive.text = TrCore(battle.ValeriusPassive.SummaryText);
 
             int eFighters = 0, eBombers = 0, eArt = 0;
             bool hasBoss = false;
@@ -146,26 +340,20 @@ namespace PlanetDiscover.Presentation.UI
                 else if (a.Role == CombatShipRole.TankBomber) eBombers++;
                 else eArt++;
             }
-            _briefingEnemyRadar.text =
-                $"RADAR INIMIGO: Formação {OrbitalBattleSimulation.GetFormationDisplayName(battle.EnemyFormation)}  ·  " +
-                $"Caças: {eFighters} | Bombardeiros: {eBombers} | Artilharia: {eArt}" +
-                (hasBoss ? "  ·  ★ BOSS ORBITAL COM 3 PARTES DESTRUTÍVEIS!" : "");
+            string formName = TrCore(OrbitalBattleSimulation.GetFormationDisplayName(battle.EnemyFormation));
+            _briefingEnemyRadar.text = T(
+                $"RADAR INIMIGO: Formação {formName}  ·  Caças: {eFighters} | Bombardeiros: {eBombers} | Artilharia: {eArt}"
+                + (hasBoss ? "  ·  ★ BOSS ORBITAL COM 3 PARTES DESTRUTÍVEIS!" : ""),
+                $"ENEMY RADAR: {formName} Formation  ·  Fighters: {eFighters} | Bombers: {eBombers} | Artillery: {eArt}"
+                + (hasBoss ? "  ·  ★ ORBITAL BOSS WITH 3 DESTRUCTIBLE PARTS!" : ""));
 
             StyleFormationButton(_formSpearBtn, battle.PlayerFormation == OrbitalFleetFormation.Spearhead);
             StyleFormationButton(_formPhalanxBtn, battle.PlayerFormation == OrbitalFleetFormation.Phalanx);
             StyleFormationButton(_formFlankBtn, battle.PlayerFormation == OrbitalFleetFormation.Flank);
 
-            int dmgPct = _session.Hangar.FlagshipStructuralDamagePercent;
-            if (dmgPct > 0)
-            {
-                _repairFlagshipBtn.style.display = DisplayStyle.Flex;
-                _repairFlagshipBtn.text = $"CASCO NAVE-MÃE (-{dmgPct}%) · REPARE NO HANGAR DA BASE";
-            }
-            else
-            {
-                _repairFlagshipBtn.style.display = DisplayStyle.None;
-            }
+            UpdateRepairButtons(_repairFlagshipBtn, _repairFleetBtn, _briefingRepairFeedback);
 
+            string repairIcon = ResolveRepairIconPath();
             _briefingFleetList.Clear();
             foreach (var s in _session.Hangar.CombatShips)
             {
@@ -182,70 +370,96 @@ namespace PlanetDiscover.Presentation.UI
                 row.style.backgroundColor = s.AssignedToMarshalFleet
                     ? new Color(0.08f, 0.20f, 0.30f, 0.92f)
                     : new Color(0.06f, 0.08f, 0.14f, 0.85f);
-                row.style.borderTopLeftRadius = 6;
-                row.style.borderTopRightRadius = 6;
-                row.style.borderBottomLeftRadius = 6;
-                row.style.borderBottomRightRadius = 6;
+                SetRadius(row, 6f);
 
                 string vet = s.VeterancyRank > 0 ? $"  ★Vet.{s.VeterancyRank} (+{s.VeterancyRank * 5}%)" : "";
-                var lbl = new Label($"{s.Name}{vet}  ·  {OrbitalBattleSimulation.GetRoleDisplayName(s.Role)}  ·  HP {s.EffectiveCurrentHp}/{s.MaxHp}");
+                string roleName = TrCore(OrbitalBattleSimulation.GetRoleDisplayName(s.Role));
+                var lbl = new Label($"{s.Name}{vet}  ·  {roleName}  ·  HP {s.EffectiveCurrentHp}/{s.MaxHp}");
                 lbl.style.fontSize = 12;
+                lbl.style.flexGrow = 1;
                 lbl.style.color = s.EffectiveCurrentHp < s.MaxHp ? new Color(1.00f, 0.78f, 0.34f) : Color.white;
                 row.Add(lbl);
 
+                var actRow = new VisualElement();
+                actRow.style.flexDirection = FlexDirection.Row;
+                actRow.style.alignItems = Align.Center;
+                row.Add(actRow);
+
                 string sid = s.ShipId;
-                var toggleBtn = CreateBtn(s.AssignedToMarshalFleet ? "NA FROTA ✓" : "RESERVA",
+                if (s.EffectiveCurrentHp < s.MaxHp)
+                {
+                    var (rMet, rSov) = HangarFleetManager.GetCombatShipRepairCost(s);
+                    var shipRepBtn = CreateBtn("", new Color(0.62f, 0.36f, 0.12f, 0.96f));
+                    shipRepBtn.style.marginRight = 6;
+                    CosmicUi.SetButtonIconAndText(shipRepBtn, repairIcon,
+                        T($"REPARAR ({rMet}M+{rSov:N0})", $"REPAIR ({rMet}M+{rSov:N0})"), 13f, 4f);
+                    shipRepBtn.clicked += () => ExecuteRepairShip(sid);
+                    actRow.Add(shipRepBtn);
+                }
+
+                var toggleBtn = CreateBtn("",
                     s.AssignedToMarshalFleet ? new Color(0.14f, 0.48f, 0.36f, 0.95f) : new Color(0.24f, 0.26f, 0.34f, 0.92f));
+                if (s.AssignedToMarshalFleet)
+                    CosmicUi.SetButtonIconAndText(toggleBtn, IconCheckPath, T("NA FROTA", "IN FLEET"), 13f, 4f);
+                else
+                    toggleBtn.text = T("RESERVA", "RESERVE");
                 toggleBtn.clicked += () =>
                 {
                     var res = _session.ToggleMarshalShip(sid);
-                    _onToast?.Invoke(res.Message);
+                    _onToast?.Invoke(TrCore(res.Message));
                     _lastBriefingSig = null;
                     RefreshNow();
                 };
-                row.Add(toggleBtn);
+                actRow.Add(toggleBtn);
                 _briefingFleetList.Add(row);
             }
         }
 
         private void RefreshLiveCombat(OrbitalBattleSimulation battle)
         {
-            // Borda sutil azul-tática na Câmera Lenta 0.25x (Visão do Marechal)
             _slowMoBorderTint.style.display = battle.TacticalSlowMoActive ? DisplayStyle.Flex : DisplayStyle.None;
 
             var fs = battle.PlayerFlagship;
             if (fs != null)
-                _flagshipHpLabel.text = $"NAVE-MÃE  HP {fs.CurrentHp}/{fs.MaxHp}  ·  ESCUDO {fs.CurrentShield}/{fs.MaxShield}" +
-                                        (fs.ShieldDomeTimer > 0f ? $"  [DOMO {fs.ShieldDomeTimer:0.0}s]" : "");
+            {
+                string dome = fs.ShieldDomeTimer > 0f ? T($"  [DOMO {fs.ShieldDomeTimer:0.0}s]", $"  [DOME {fs.ShieldDomeTimer:0.0}s]") : "";
+                _flagshipHpLabel.text = T(
+                    $"NAVE-MÃE  HP {fs.CurrentHp}/{fs.MaxHp}  ·  ESCUDO {fs.CurrentShield}/{fs.MaxShield}{dome}",
+                    $"MOTHERSHIP  HP {fs.CurrentHp}/{fs.MaxHp}  ·  SHIELD {fs.CurrentShield}/{fs.MaxShield}{dome}");
+            }
 
-            _quantumEnergyLabel.text = $"ENERGIA QUÂNTICA: {battle.QuantumEnergy:0}/{OrbitalBattleSimulation.MaxQuantumEnergy:0}  (Triângulo Abates: {battle.TriangleKillsCount})";
+            _quantumEnergyLabel.text = T(
+                $"ENERGIA QUÂNTICA: {battle.QuantumEnergy:0}/{OrbitalBattleSimulation.MaxQuantumEnergy:0}  (Triângulo Abates: {battle.TriangleKillsCount})",
+                $"QUANTUM ENERGY: {battle.QuantumEnergy:0}/{OrbitalBattleSimulation.MaxQuantumEnergy:0}  (Triangle Kills: {battle.TriangleKillsCount})");
             _quantumFill.style.width = Length.Percent(Mathf.Clamp01(battle.QuantumEnergy / OrbitalBattleSimulation.MaxQuantumEnergy) * 100f);
 
             _slowMoBtn.text = battle.TacticalSlowMoActive
-                ? "[ESPAÇO] VISÃO MARECHAL 0.25x ATIVA"
-                : "[ESPAÇO] CÂMERA LENTA TÁTICA (0.25x)";
+                ? T("[ESPAÇO] VISÃO MARECHAL 0.25x ATIVA", "[SPACE] MARSHAL VISION 0.25x ACTIVE")
+                : T("[ESPAÇO] CÂMERA LENTA TÁTICA (0.25x)", "[SPACE] TACTICAL SLOW-MO (0.25x)");
             _slowMoBtn.style.backgroundColor = battle.TacticalSlowMoActive
                 ? new Color(0.12f, 0.54f, 0.74f, 0.98f)
                 : new Color(0.12f, 0.22f, 0.38f, 0.92f);
 
             _retreatBtn.text = battle.IsChargingManualRetreat
-                ? $"CANCELAR RETIRADA ({battle.ManualRetreatProgress01 * 100f:0}%)"
-                : "RETIRADA TÁTICA (3s · SEM DANO)";
+                ? T($"CANCELAR RETIRADA ({battle.ManualRetreatProgress01 * 100f:0}%)", $"CANCEL RETREAT ({battle.ManualRetreatProgress01 * 100f:0}%)")
+                : T("RETIRADA TÁTICA (3s · SEM DANO)", "TACTICAL RETREAT (3s · NO DMG)");
             _retreatBtn.style.backgroundColor = battle.IsChargingManualRetreat
                 ? new Color(0.68f, 0.38f, 0.10f, 0.96f)
                 : new Color(0.42f, 0.16f, 0.22f, 0.92f);
 
-            // Diretor de Órbita: Banner de Telegrafia 3.5s / Evento Ativo
             var ev = battle.EventDirector.CurrentEvent;
             bool showEv = ev.Stage != OrbitalEventStage.Idle && ev.Kind != OrbitalDynamicEventKind.None;
             _eventBanner.style.display = showEv ? DisplayStyle.Flex : DisplayStyle.None;
             if (showEv)
             {
                 bool isTele = ev.Stage == OrbitalEventStage.Telegraphing;
+                string evTitle = TrCore(OrbitalEventDirector.GetDisplayTitle(ev.Kind));
                 _eventBannerTitle.text = isTele
-                    ? $"ALERTA ORBITAL ({ev.TelegraphDuration - ev.StageTimer:0.0}s) · {OrbitalEventDirector.GetDisplayTitle(ev.Kind)}"
-                    : $"★ EVENTO ATIVO ({ev.RemainingActiveSeconds:0.0}s) · {OrbitalEventDirector.GetDisplayTitle(ev.Kind)}";
-                _eventBannerText.text = ev.ValeriusAlertText;
+                    ? T($"ALERTA ORBITAL ({ev.TelegraphDuration - ev.StageTimer:0.0}s) · {evTitle}",
+                        $"ORBITAL ALERT ({ev.TelegraphDuration - ev.StageTimer:0.0}s) · {evTitle}")
+                    : T($"★ EVENTO ATIVO ({ev.RemainingActiveSeconds:0.0}s) · {evTitle}",
+                        $"★ ACTIVE EVENT ({ev.RemainingActiveSeconds:0.0}s) · {evTitle}");
+                _eventBannerText.text = TrCore(ev.ValeriusAlertText);
                 float pct = isTele ? ev.TelegraphProgress01 : (ev.ActiveDuration <= 0.01f ? 0f : Mathf.Clamp01(ev.RemainingActiveSeconds / ev.ActiveDuration));
                 _eventProgressFill.style.width = Length.Percent(pct * 100f);
                 _eventProgressFill.style.backgroundColor = isTele
@@ -253,22 +467,33 @@ namespace PlanetDiscover.Presentation.UI
                     : new Color(0.95f, 0.26f, 0.38f);
             }
 
-            // 3 Posturas (Q / W / E)
-            UpdatePostureBtn(0, OrbitalFleetPosture.Advance, "[Q] AVANÇAR\n+20% ATK · Cap. exposta", battle);
-            UpdatePostureBtn(1, OrbitalFleetPosture.ProtectFlagship, "[W] PROTEGER NAVE-MÃE\n+25% Esc. · Art. -28% alc.", battle);
-            UpdatePostureBtn(2, OrbitalFleetPosture.Intercept, "[E] INTERCEPTAR\n+15% Crít · Ignora foco", battle);
+            UpdatePostureBtn(0, OrbitalFleetPosture.Advance, IconPostureAdvancePath,
+                T("[Q] AVANÇAR\n+20% ATK · Cap. exposta", "[Q] ADVANCE\n+20% ATK · Flagship exposed"), battle);
+            UpdatePostureBtn(1, OrbitalFleetPosture.ProtectFlagship, IconPostureProtectPath,
+                T("[W] PROTEGER NAVE-MÃE\n+25% Esc. · Art. -28% alc.", "[W] PROTECT MOTHERSHIP\n+25% SHD · Art. -28% rng"), battle);
+            UpdatePostureBtn(2, OrbitalFleetPosture.Intercept, IconPostureInterceptPath,
+                T("[E] INTERCEPTAR\n+15% Crít · Ignora foco", "[E] INTERCEPT\n+15% Crit · Ignores focus"), battle);
 
-            // 4 Habilidades Ativas ([1..4])
             var focused = !string.IsNullOrEmpty(battle.ManualFocusTargetActorId)
                 ? battle.Actors.Find(a => a.ActorId == battle.ManualFocusTargetActorId && a.IsAlive)
                 : null;
             bool comboReady = focused != null && (focused.PemDebuffTimer > 0f || focused.CurrentShield <= 0);
-            UpdateSkillBtn(0, OrbitalFlagshipSkillId.SolarCannonAnu, comboReady ? "[1] CANHÃO SOLAR\n★ COMBO +35%!" : "[1] CANHÃO SOLAR\nFeixe de ANU", battle, comboReady);
-            UpdateSkillBtn(1, OrbitalFlagshipSkillId.QuantumShieldDome, "[2] DOMO ESCUDO\nProtege Nave + Feridas", battle, false);
-            UpdateSkillBtn(2, OrbitalFlagshipSkillId.EmpGravityPulse, battle.IsPhaseMirrorCloudActive ? "[3] PULSO PEM\n★ QUEBRA ESPELHO!" : "[3] PULSO PEM\nLento · Quebra Escudo", battle, battle.IsPhaseMirrorCloudActive);
-            UpdateSkillBtn(3, OrbitalFlagshipSkillId.EngineOverdrive, battle.IsGravityWellBreakingScreen ? "[4] SOBRECARGA\n★ ESCAPA POÇO!" : "[4] SOBRECARGA\n+Vel · +Cadência", battle, battle.IsGravityWellBreakingScreen);
+            UpdateSkillBtn(0, OrbitalFlagshipSkillId.SolarCannonAnu, IconTargetLockPath,
+                comboReady ? T("[1] CANHÃO SOLAR\n★ COMBO +35%!", "[1] SOLAR CANNON\n★ COMBO +35%!")
+                           : T("[1] CANHÃO SOLAR\nFeixe de ANU", "[1] SOLAR CANNON\nANU Beam"), battle, comboReady);
+            UpdateSkillBtn(1, OrbitalFlagshipSkillId.QuantumShieldDome, "Textures/UI/StatusEffects/Space/fx_space_shield_dome",
+                T("[2] DOMO ESCUDO\nProtege Nave + Feridas", "[2] SHIELD DOME\nShields Ship + Wounded"), battle, false);
+            UpdateSkillBtn(2, OrbitalFlagshipSkillId.EmpGravityPulse,
+                battle.IsPhaseMirrorCloudActive ? "Textures/UI/StatusEffects/Space/fx_space_phase_mirror" : "Textures/UI/StatusEffects/Space/fx_space_emp",
+                battle.IsPhaseMirrorCloudActive ? T("[3] PULSO PEM\n★ QUEBRA ESPELHO!", "[3] EMP PULSE\n★ BREAKS MIRROR!")
+                                                : T("[3] PULSO PEM\nLento · Quebra Escudo", "[3] EMP PULSE\nSlow · Breaks Shield"),
+                battle, battle.IsPhaseMirrorCloudActive);
+            UpdateSkillBtn(3, OrbitalFlagshipSkillId.EngineOverdrive,
+                battle.IsGravityWellBreakingScreen ? "Textures/UI/StatusEffects/Space/fx_space_gravity_well" : "Textures/UI/StatusEffects/Space/fx_space_overdrive",
+                battle.IsGravityWellBreakingScreen ? T("[4] SOBRECARGA\n★ ESCAPA POÇO!", "[4] OVERDRIVE\n★ ESCAPES WELL!")
+                                                   : T("[4] SOBRECARGA\n+Vel · +Cadência", "[4] OVERDRIVE\n+Speed · +Fire Rate"),
+                battle, battle.IsGravityWellBreakingScreen);
 
-            // Painel de Alvos Inimigos & Boss Parts (OCULTO NO APAGÃO IÔNICO!)
             bool blackout = battle.IsTelemetryBlackoutActive;
             _blackoutWarningLabel.style.display = blackout ? DisplayStyle.Flex : DisplayStyle.None;
             _enemyTargetList.style.display = blackout ? DisplayStyle.None : DisplayStyle.Flex;
@@ -279,9 +504,9 @@ namespace PlanetDiscover.Presentation.UI
             if (showBossParts)
             {
                 var bp = boss.BossParts;
-                _bossShieldPartBtn.text = bp.IsShieldGenAlive ? $"ESCUDO {bp.ShieldGenHp}" : "ESCUDO ✓";
-                _bossTurretPartBtn.text = bp.AreTurretsAlive ? $"TORRETAS {bp.TurretsHp}" : "TORRETAS ✓";
-                _bossCorePartBtn.text = bp.IsCoreExposed ? "★ NÚCLEO EXPOSTO" : "NÚCLEO (BLIND.)";
+                _bossShieldPartBtn.text = bp.IsShieldGenAlive ? T($"ESCUDO {bp.ShieldGenHp}", $"SHIELD {bp.ShieldGenHp}") : T("ESCUDO", "SHIELD");
+                _bossTurretPartBtn.text = bp.AreTurretsAlive ? T($"TORRETAS {bp.TurretsHp}", $"TURRETS {bp.TurretsHp}") : T("TORRETAS", "TURRETS");
+                _bossCorePartBtn.text = bp.IsCoreExposed ? T("★ NÚCLEO EXPOSTO", "★ CORE EXPOSED") : T("NÚCLEO (BLIND.)", "CORE (ARMORED)");
             }
 
             if (!blackout)
@@ -291,7 +516,7 @@ namespace PlanetDiscover.Presentation.UI
         private void RefreshEnemyTargetList(OrbitalBattleSimulation battle)
         {
             var sb = new System.Text.StringBuilder();
-            sb.Append(battle.ManualFocusTargetActorId);
+            sb.Append(ActiveLang).Append('|').Append(battle.ManualFocusTargetActorId);
             foreach (var a in battle.Actors)
             {
                 if (a.IsPlayerFleet || !a.IsAlive) continue;
@@ -309,16 +534,14 @@ namespace PlanetDiscover.Presentation.UI
                 bool focused = string.Equals(eid, battle.ManualFocusTargetActorId, StringComparison.OrdinalIgnoreCase);
 
                 var btn = new Button();
-                btn.style.alignItems = Align.FlexStart;
-                btn.style.paddingLeft = 10;
-                btn.style.paddingRight = 10;
-                btn.style.paddingTop = 6;
-                btn.style.paddingBottom = 6;
+                btn.style.flexDirection = FlexDirection.Row;
+                btn.style.alignItems = Align.Center;
+                btn.style.paddingLeft = 8;
+                btn.style.paddingRight = 8;
+                btn.style.paddingTop = 5;
+                btn.style.paddingBottom = 5;
                 btn.style.marginBottom = 4;
-                btn.style.borderTopLeftRadius = 6;
-                btn.style.borderTopRightRadius = 6;
-                btn.style.borderBottomLeftRadius = 6;
-                btn.style.borderBottomRightRadius = 6;
+                SetRadius(btn, 6f);
                 btn.style.backgroundColor = e.IsQuantumSiphon
                     ? new Color(0.42f, 0.12f, 0.56f, 0.94f)
                     : focused
@@ -326,21 +549,33 @@ namespace PlanetDiscover.Presentation.UI
                         : new Color(0.08f, 0.12f, 0.20f, 0.90f);
 
                 Color rim = focused ? new Color(1.00f, 0.84f, 0.24f) : new Color(0.32f, 0.52f, 0.72f, 0.55f);
-                btn.style.borderTopWidth = focused ? 2f : 1f;
-                btn.style.borderBottomWidth = focused ? 2f : 1f;
-                btn.style.borderLeftWidth = focused ? 2f : 1f;
-                btn.style.borderRightWidth = focused ? 2f : 1f;
-                btn.style.borderTopColor = rim;
-                btn.style.borderBottomColor = rim;
-                btn.style.borderLeftColor = rim;
-                btn.style.borderRightColor = rim;
+                SetBorder(btn, focused ? 2f : 1f, rim);
 
-                string tag = e.IsQuantumSiphon ? "SIFÃO " : (e.IsOrbitalBoss ? "★ BOSS " : "");
-                string pem = e.PemDebuffTimer > 0f ? " [PEM +35%]" : "";
-                btn.text = $"{tag}{e.Name}{pem}\nHP {e.CurrentHp}/{e.MaxHp} · Esc. {e.CurrentShield}";
-                btn.style.fontSize = 11;
-                btn.style.color = Color.white;
-                btn.style.unityTextAlign = TextAnchor.MiddleLeft;
+                var portraitTex = LoadTex(ResolveEnemyPortraitPath(e));
+                if (portraitTex != null)
+                {
+                    var pImg = new VisualElement { pickingMode = PickingMode.Ignore };
+                    pImg.style.width = 34; pImg.style.height = 34; pImg.style.flexShrink = 0; pImg.style.marginRight = 8;
+                    pImg.style.backgroundImage = new StyleBackground(portraitTex);
+                    pImg.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+                    SetRadius(pImg, 5f);
+                    pImg.style.backgroundColor = new Color(0.02f, 0.04f, 0.10f, 0.85f);
+                    btn.Add(pImg);
+                }
+
+                string tag = e.IsQuantumSiphon ? T("SIFÃO ", "SIPHON ") : (e.IsOrbitalBoss ? "★ BOSS " : "");
+                string pem = e.PemDebuffTimer > 0f ? T(" [PEM +35%]", " [EMP +35%]") : "";
+                var txtLbl = new Label($"{tag}{TrCore(e.Name)}{pem}\nHP {e.CurrentHp}/{e.MaxHp} · {T("Esc.", "SHD")} {e.CurrentShield}")
+                {
+                    pickingMode = PickingMode.Ignore
+                };
+                txtLbl.style.fontSize = 11;
+                txtLbl.style.color = Color.white;
+                txtLbl.style.flexGrow = 1;
+                txtLbl.style.unityTextAlign = TextAnchor.MiddleLeft;
+                txtLbl.style.whiteSpace = WhiteSpace.Normal;
+                btn.Add(txtLbl);
+
                 btn.clicked += () =>
                 {
                     battle.SetFocusTarget(eid);
@@ -355,56 +590,70 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (battle.PlayerVictory)
             {
-                _resultTitle.text = $"VITÓRIA CÓSMICA EM {battle.TargetPlanetName.ToUpperInvariant()}!";
+                _resultTitle.text = T(
+                    $"VITÓRIA CÓSMICA EM {battle.TargetPlanetName.ToUpperInvariant()}!",
+                    $"COSMIC VICTORY AT {battle.TargetPlanetName.ToUpperInvariant()}!");
                 _resultTitle.style.color = new Color(0.34f, 0.96f, 0.70f);
             }
             else if (battle.RetreatedManually)
             {
-                _resultTitle.text = "RETIRADA TÁTICA CONCLUÍDA (SEM DANO ESTRUTURAL)";
+                _resultTitle.text = T("RETIRADA TÁTICA CONCLUÍDA (SEM DANO ESTRUTURAL)", "TACTICAL RETREAT COMPLETE (NO STRUCTURAL DAMAGE)");
                 _resultTitle.style.color = new Color(1.00f, 0.84f, 0.36f);
             }
             else if (battle.TriggeredEmergencyJump)
             {
-                _resultTitle.text = "SALTO DE EMERGÊNCIA AUTOMÁTICO (20% HP DA NAVE-MÃE)";
+                _resultTitle.text = T("SALTO DE EMERGÊNCIA AUTOMÁTICO (20% HP DA NAVE-MÃE)", "AUTOMATIC EMERGENCY JUMP (20% MOTHERSHIP HP)");
                 _resultTitle.style.color = new Color(1.00f, 0.48f, 0.24f);
             }
             else
             {
-                _resultTitle.text = $"DERROTA ORBITAL EM {battle.TargetPlanetName.ToUpperInvariant()}";
+                _resultTitle.text = T(
+                    $"DERROTA ORBITAL EM {battle.TargetPlanetName.ToUpperInvariant()}",
+                    $"ORBITAL DEFEAT AT {battle.TargetPlanetName.ToUpperInvariant()}");
                 _resultTitle.style.color = new Color(1.00f, 0.32f, 0.36f);
             }
 
-            _resultBody.text =
-                $"Inimigos abatidos: {battle.EnemiesDestroyed}/{battle.TotalEnemyShips}  ·  Abates por Triângulo: {battle.TriangleKillsCount}\n" +
-                $"Esquadras perdidas PERMANENTEMENTE: {battle.PlayerShipsLost}  ·  Núcleos Quânticos Bônus: +{battle.BonusQuantumCoresEarned}\n" +
-                (battle.PlayerVictory
-                    ? "Órbita limpa! Desembarque para Conquista Planetária liberado."
-                    : battle.TriggeredEmergencyJump
-                        ? "Nave-Mãe sofreu dano estrutural — repare com Metais + SOB antes do próximo confronto."
-                        : "Esquadras sobreviventes mantiveram exatamente o HP com que escaparam.");
+            string tail = battle.PlayerVictory
+                ? T("Órbita limpa! Desembarque para Conquista Planetária liberado.",
+                    "Orbit cleared! Planetary Conquest landing unlocked.")
+                : battle.TriggeredEmergencyJump
+                    ? T("Nave-Mãe sofreu dano estrutural — repare abaixo (ou no Hangar) com Metais + SOB.",
+                        "MotherShip sustained structural damage — repair below (or in Hangar) with Metals + SOB.")
+                    : T("Esquadras sobreviventes mantiveram exatamente o HP com que escaparam.",
+                        "Surviving squadrons kept the exact HP they escaped with.");
 
-            _resultConfirmBtn.text = battle.PlayerVictory ? "DESCER AO PLANETA (CONQUISTA)" : "RETORNAR";
+            _resultBody.text = T(
+                $"Inimigos abatidos: {battle.EnemiesDestroyed}/{battle.TotalEnemyShips}  ·  Abates por Triângulo: {battle.TriangleKillsCount}\n" +
+                $"Esquadras perdidas PERMANENTEMENTE: {battle.PlayerShipsLost}  ·  Núcleos Quânticos Bônus: +{battle.BonusQuantumCoresEarned}\n{tail}",
+                $"Enemies destroyed: {battle.EnemiesDestroyed}/{battle.TotalEnemyShips}  ·  Triangle Kills: {battle.TriangleKillsCount}\n" +
+                $"Squadrons lost PERMANENTLY: {battle.PlayerShipsLost}  ·  Bonus Quantum Cores: +{battle.BonusQuantumCoresEarned}\n{tail}");
+
+            UpdateRepairButtons(_resultRepairFlagshipBtn, _resultRepairFleetBtn, _resultRepairFeedback);
+
+            _resultConfirmBtn.text = battle.PlayerVictory
+                ? T("DESCER AO PLANETA (CONQUISTA)", "DESCEND TO PLANET (CONQUEST)")
+                : T("RETORNAR", "RETURN");
         }
 
-        private void UpdatePostureBtn(int idx, OrbitalFleetPosture posture, string label, OrbitalBattleSimulation battle)
+        private void UpdatePostureBtn(int idx, OrbitalFleetPosture posture, string iconPath, string label, OrbitalBattleSimulation battle)
         {
             var btn = _postureBtns[idx];
             bool active = battle.CurrentPosture == posture;
             string cdTxt = !active && battle.PostureSwitchCooldown > 0.05f ? $" ({battle.PostureSwitchCooldown:0.0}s)" : "";
-            btn.text = label + cdTxt;
+            CosmicUi.SetButtonIconAndText(btn, iconPath, label + cdTxt, 18f, 6f);
             btn.style.backgroundColor = active
                 ? new Color(0.14f, 0.54f, 0.44f, 0.98f)
                 : new Color(0.08f, 0.14f, 0.24f, 0.92f);
         }
 
-        private void UpdateSkillBtn(int idx, OrbitalFlagshipSkillId skill, string label, OrbitalBattleSimulation battle, bool highlightCounter)
+        private void UpdateSkillBtn(int idx, OrbitalFlagshipSkillId skill, string iconPath, string label, OrbitalBattleSimulation battle, bool highlightCounter)
         {
             var btn = _skillBtns[idx];
             float cd = battle.GetSkillCooldownRemaining(skill);
             float cost = OrbitalBattleSimulation.GetSkillQuantumCost(skill);
             bool ready = cd <= 0.05f && battle.QuantumEnergy >= cost;
-            string status = cd > 0.05f ? $"CD {cd:0.0}s" : $"{cost:0} EQ";
-            btn.text = $"{label}\n[{status}]";
+            string status = cd > 0.05f ? $"CD {cd:0.0}s" : $"{cost:0} {T("EQ", "QE")}";
+            CosmicUi.SetButtonIconAndText(btn, iconPath, $"{label}\n[{status}]", 18f, 6f);
             btn.style.backgroundColor = highlightCounter && ready
                 ? new Color(0.78f, 0.54f, 0.10f, 0.98f)
                 : ready
@@ -457,27 +706,69 @@ namespace PlanetDiscover.Presentation.UI
             BuildBriefingView();
             BuildLiveCombatView();
             BuildResultView();
+            _lastBuiltLang = ActiveLang;
+            RefreshStaticLabels();
+        }
+
+        private static void ApplyModalArtBackdropAndFrame(VisualElement panel, string bgPath, string framePath, int slicePx = 48)
+        {
+            var bgTex = LoadTex(bgPath);
+            if (bgTex != null)
+            {
+                var bg = new VisualElement { pickingMode = PickingMode.Ignore };
+                bg.style.position = Position.Absolute;
+                bg.style.left = 0; bg.style.right = 0; bg.style.top = 0; bg.style.bottom = 0;
+                bg.style.backgroundImage = new StyleBackground(bgTex);
+                bg.style.unityBackgroundScaleMode = ScaleMode.ScaleAndCrop;
+                bg.style.opacity = 0.34f;
+                SetRadius(bg, 10f);
+                panel.Insert(0, bg);
+            }
+
+            var frameTex = LoadTex(framePath);
+            if (frameTex != null)
+            {
+                var frame = new VisualElement { pickingMode = PickingMode.Ignore };
+                frame.style.position = Position.Absolute;
+                frame.style.left = -4; frame.style.right = -4; frame.style.top = -4; frame.style.bottom = -4;
+                frame.style.backgroundImage = new StyleBackground(frameTex);
+                frame.style.unityBackgroundScaleMode = ScaleMode.StretchToFill;
+                frame.style.unitySliceLeft = 256;
+                frame.style.unitySliceRight = 256;
+                frame.style.unitySliceTop = 200;
+                frame.style.unitySliceBottom = 200;
+                frame.style.unitySliceScale = 0.25f;
+                panel.Add(frame);
+            }
         }
 
         private void BuildBriefingView()
         {
             _briefingPanel = CreateGlass();
             _briefingPanel.style.position = Position.Absolute;
-            _briefingPanel.style.left = Length.Percent(16);
-            _briefingPanel.style.right = Length.Percent(16);
-            _briefingPanel.style.top = 56;
-            _briefingPanel.style.bottom = 56;
-            _briefingPanel.style.paddingLeft = 24;
-            _briefingPanel.style.paddingRight = 24;
-            _briefingPanel.style.paddingTop = 18;
-            _briefingPanel.style.paddingBottom = 18;
+            _briefingPanel.style.left = Length.Percent(14);
+            _briefingPanel.style.right = Length.Percent(14);
+            _briefingPanel.style.top = 48;
+            _briefingPanel.style.bottom = 48;
+            _briefingPanel.style.paddingLeft = 28;
+            _briefingPanel.style.paddingRight = 28;
+            _briefingPanel.style.paddingTop = 22;
+            _briefingPanel.style.paddingBottom = 22;
             _container.Add(_briefingPanel);
 
-            _briefingHeader = new Label("PONTE DO MARECHAL");
+            ApplyModalArtBackdropAndFrame(_briefingPanel, BgMarshalBridgePath, FrameOrbitalModalPath, 48);
+
+            var hdrRow = new VisualElement();
+            hdrRow.style.flexDirection = FlexDirection.Row;
+            hdrRow.style.alignItems = Align.Center;
+            var hdrIcon = CosmicUi.CreateInlineImageIcon(IconRadarScanPath, 22f, "orb_radar_icon");
+            if (hdrIcon != null) { hdrIcon.style.marginRight = 8; hdrRow.Add(hdrIcon); }
+            _briefingHeader = new Label(T("PONTE DO MARECHAL", "MARSHAL BRIDGE"));
             _briefingHeader.style.fontSize = 20;
             _briefingHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
             _briefingHeader.style.color = new Color(1.00f, 0.86f, 0.38f);
-            _briefingPanel.Add(_briefingHeader);
+            hdrRow.Add(_briefingHeader);
+            _briefingPanel.Add(hdrRow);
 
             _briefingValeriusPassive = new Label();
             _briefingValeriusPassive.style.fontSize = 12;
@@ -495,6 +786,7 @@ namespace PlanetDiscover.Presentation.UI
             _briefingEnemyRadar.style.paddingBottom = 8;
             _briefingEnemyRadar.style.backgroundColor = new Color(0.24f, 0.08f, 0.12f, 0.88f);
             _briefingEnemyRadar.style.color = new Color(1.00f, 0.82f, 0.78f);
+            SetRadius(_briefingEnemyRadar, 6f);
             _briefingPanel.Add(_briefingEnemyRadar);
 
             var formRow = new VisualElement();
@@ -502,12 +794,12 @@ namespace PlanetDiscover.Presentation.UI
             formRow.style.marginTop = 12;
             _briefingPanel.Add(formRow);
 
-            _formSpearBtn = CreateBtn("LANÇA (+15% ATK)", new Color(0.10f, 0.18f, 0.30f));
-            _formPhalanxBtn = CreateBtn("MURALHA (+20% DEF/ESC.)", new Color(0.10f, 0.18f, 0.30f));
-            _formFlankBtn = CreateBtn("FLANCO (QUEBRA RETAGUARDA)", new Color(0.10f, 0.18f, 0.30f));
-            _formSpearBtn.style.flexGrow = 1; _formSpearBtn.style.marginRight = 8;
-            _formPhalanxBtn.style.flexGrow = 1; _formPhalanxBtn.style.marginRight = 8;
-            _formFlankBtn.style.flexGrow = 1;
+            _formSpearBtn = CreateBtn("", new Color(0.10f, 0.18f, 0.30f));
+            _formPhalanxBtn = CreateBtn("", new Color(0.10f, 0.18f, 0.30f));
+            _formFlankBtn = CreateBtn("", new Color(0.10f, 0.18f, 0.30f));
+            _formSpearBtn.style.flexGrow = 1; _formSpearBtn.style.height = 38; _formSpearBtn.style.marginRight = 8;
+            _formPhalanxBtn.style.flexGrow = 1; _formPhalanxBtn.style.height = 38; _formPhalanxBtn.style.marginRight = 8;
+            _formFlankBtn.style.flexGrow = 1; _formFlankBtn.style.height = 38;
             _formSpearBtn.clicked += () => { _session?.ActiveOrbitalBattle?.SetPlayerFormation(OrbitalFleetFormation.Spearhead); _lastBriefingSig = null; RefreshNow(); };
             _formPhalanxBtn.clicked += () => { _session?.ActiveOrbitalBattle?.SetPlayerFormation(OrbitalFleetFormation.Phalanx); _lastBriefingSig = null; RefreshNow(); };
             _formFlankBtn.clicked += () => { _session?.ActiveOrbitalBattle?.SetPlayerFormation(OrbitalFleetFormation.Flank); _lastBriefingSig = null; RefreshNow(); };
@@ -515,39 +807,58 @@ namespace PlanetDiscover.Presentation.UI
             formRow.Add(_formPhalanxBtn);
             formRow.Add(_formFlankBtn);
 
-            var permadeathWarn = new Label("ATENÇÃO (PERMADEATH): Nave destruída é perdida para sempre. Naves sobreviventes mantêm exatamente o HP restante e ganham Veterania!");
-            permadeathWarn.style.fontSize = 11;
-            permadeathWarn.style.marginTop = 10;
-            permadeathWarn.style.color = new Color(1.00f, 0.72f, 0.38f);
-            _briefingPanel.Add(permadeathWarn);
+            var warnRow = new VisualElement();
+            warnRow.style.flexDirection = FlexDirection.Row;
+            warnRow.style.alignItems = Align.Center;
+            warnRow.style.marginTop = 10;
+            var warnIcon = CosmicUi.CreateInlineImageIcon(IconWarningPath, 15f, "orb_perm_warn_icon");
+            if (warnIcon != null) { warnIcon.style.marginRight = 6; warnRow.Add(warnIcon); }
+            _permadeathWarnLabel = new Label();
+            _permadeathWarnLabel.style.fontSize = 11;
+            _permadeathWarnLabel.style.color = new Color(1.00f, 0.72f, 0.38f);
+            _permadeathWarnLabel.style.whiteSpace = WhiteSpace.Normal;
+            _permadeathWarnLabel.style.flexShrink = 1;
+            warnRow.Add(_permadeathWarnLabel);
+            _briefingPanel.Add(warnRow);
 
             _briefingFleetList = new ScrollView(ScrollViewMode.Vertical);
             _briefingFleetList.style.flexGrow = 1;
             _briefingFleetList.style.marginTop = 8;
             _briefingPanel.Add(_briefingFleetList);
 
+            _briefingRepairFeedback = new Label("");
+            _briefingRepairFeedback.style.fontSize = 11;
+            _briefingRepairFeedback.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _briefingRepairFeedback.style.marginTop = 6;
+            _briefingRepairFeedback.style.display = DisplayStyle.None;
+            _briefingPanel.Add(_briefingRepairFeedback);
+
             var footer = new VisualElement();
             footer.style.flexDirection = FlexDirection.Row;
             footer.style.justifyContent = Justify.FlexEnd;
-            footer.style.marginTop = 12;
+            footer.style.alignItems = Align.Center;
+            footer.style.marginTop = 10;
             _briefingPanel.Add(footer);
 
-            _repairFlagshipBtn = CreateBtn("REPARE NO HANGAR DA BASE", new Color(0.54f, 0.32f, 0.12f, 0.96f));
+            _repairFlagshipBtn = CreateBtn("", new Color(0.58f, 0.34f, 0.12f, 0.96f));
             _repairFlagshipBtn.style.height = 40;
-            _repairFlagshipBtn.style.marginRight = 10;
-            _repairFlagshipBtn.clicked += () =>
-            {
-                _onToast?.Invoke("Reparo da Nave-Mãe e da Frota é feito no prédio Hangar do Planeta Base (Terra Nova).");
-            };
+            _repairFlagshipBtn.style.marginRight = 8;
+            _repairFlagshipBtn.clicked += ExecuteRepairFlagship;
             footer.Add(_repairFlagshipBtn);
 
-            _startBattleBtn = CreateBtn("INICIAR COMBATE CÓSMICO", new Color(0.14f, 0.58f, 0.42f, 0.98f));
+            _repairFleetBtn = CreateBtn("", new Color(0.16f, 0.48f, 0.36f, 0.96f));
+            _repairFleetBtn.style.height = 40;
+            _repairFleetBtn.style.marginRight = 10;
+            _repairFleetBtn.clicked += ExecuteRepairEntireFleet;
+            footer.Add(_repairFleetBtn);
+
+            _startBattleBtn = CreateBtn("", new Color(0.14f, 0.58f, 0.42f, 0.98f));
             _startBattleBtn.style.height = 42;
             _startBattleBtn.style.minWidth = 260;
             _startBattleBtn.clicked += () =>
             {
                 var res = _session.StartOrbitalSimulation3D();
-                _onToast?.Invoke(res.Message);
+                _onToast?.Invoke(TrCore(res.Message));
                 RefreshNow();
             };
             footer.Add(_startBattleBtn);
@@ -565,29 +876,24 @@ namespace PlanetDiscover.Presentation.UI
             _slowMoBorderTint.pickingMode = PickingMode.Ignore;
             _slowMoBorderTint.style.position = Position.Absolute;
             _slowMoBorderTint.style.left = 0; _slowMoBorderTint.style.right = 0; _slowMoBorderTint.style.top = 0; _slowMoBorderTint.style.bottom = 0;
-            Color smRim = new Color(0.18f, 0.88f, 1.00f, 0.55f);
-            _slowMoBorderTint.style.borderTopWidth = 5; _slowMoBorderTint.style.borderBottomWidth = 5;
-            _slowMoBorderTint.style.borderLeftWidth = 5; _slowMoBorderTint.style.borderRightWidth = 5;
-            _slowMoBorderTint.style.borderTopColor = smRim; _slowMoBorderTint.style.borderBottomColor = smRim;
-            _slowMoBorderTint.style.borderLeftColor = smRim; _slowMoBorderTint.style.borderRightColor = smRim;
+            SetBorder(_slowMoBorderTint, 5f, new Color(0.18f, 0.88f, 1.00f, 0.55f));
             _slowMoBorderTint.style.display = DisplayStyle.None;
             _combatRoot.Add(_slowMoBorderTint);
 
-            // Top-Left: Flagship + Quantum Energy + SlowMo + Retreat
             var topLeft = CreateGlass();
             topLeft.style.position = Position.Absolute;
             topLeft.style.top = 16; topLeft.style.left = 18;
-            topLeft.style.width = 430;
+            topLeft.style.width = 438;
             topLeft.style.paddingLeft = 14; topLeft.style.paddingRight = 14; topLeft.style.paddingTop = 10; topLeft.style.paddingBottom = 10;
             _combatRoot.Add(topLeft);
 
-            _flagshipHpLabel = new Label("NAVE-MÃE");
+            _flagshipHpLabel = new Label(T("NAVE-MÃE", "MOTHERSHIP"));
             _flagshipHpLabel.style.fontSize = 13;
             _flagshipHpLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             _flagshipHpLabel.style.color = new Color(1.00f, 0.86f, 0.36f);
             topLeft.Add(_flagshipHpLabel);
 
-            _quantumEnergyLabel = new Label("ENERGIA QUÂNTICA: 40/100");
+            _quantumEnergyLabel = new Label(T("ENERGIA QUÂNTICA: 40/100", "QUANTUM ENERGY: 40/100"));
             _quantumEnergyLabel.style.fontSize = 12;
             _quantumEnergyLabel.style.marginTop = 4;
             _quantumEnergyLabel.style.color = new Color(0.45f, 0.94f, 1.00f);
@@ -607,28 +913,27 @@ namespace PlanetDiscover.Presentation.UI
             ctrlRow.style.marginTop = 8;
             topLeft.Add(ctrlRow);
 
-            _slowMoBtn = CreateBtn("[ESPAÇO] CÂMERA LENTA (0.25x)", new Color(0.12f, 0.22f, 0.38f));
+            _slowMoBtn = CreateBtn("", new Color(0.12f, 0.22f, 0.38f));
             _slowMoBtn.style.flexGrow = 1; _slowMoBtn.style.marginRight = 6;
             _slowMoBtn.clicked += () => { _session?.ActiveOrbitalBattle?.ToggleTacticalSlowMo(); RefreshNow(); };
             ctrlRow.Add(_slowMoBtn);
 
-            _retreatBtn = CreateBtn("RETIRADA TÁTICA (3s)", new Color(0.42f, 0.16f, 0.22f));
+            _retreatBtn = CreateBtn("", new Color(0.42f, 0.16f, 0.22f));
             _retreatBtn.clicked += () =>
             {
                 if (_session?.ActiveOrbitalBattle != null)
                 {
                     _session.ActiveOrbitalBattle.StartManualRetreat(out string msg);
-                    _onToast?.Invoke(msg);
+                    _onToast?.Invoke(TrCore(msg));
                     RefreshNow();
                 }
             };
             ctrlRow.Add(_retreatBtn);
 
-            // Top-Center: Diretor de Órbita (Telegrafia 3.5s / Evento Ativo)
             var evWrap = new VisualElement();
             evWrap.pickingMode = PickingMode.Ignore;
             evWrap.style.position = Position.Absolute;
-            evWrap.style.top = 16; evWrap.style.left = 466; evWrap.style.right = 340;
+            evWrap.style.top = 16; evWrap.style.left = 472; evWrap.style.right = 344;
             evWrap.style.alignItems = Align.Center;
             _combatRoot.Add(evWrap);
 
@@ -636,9 +941,7 @@ namespace PlanetDiscover.Presentation.UI
             _eventBanner.pickingMode = PickingMode.Ignore;
             _eventBanner.style.width = Length.Percent(100);
             _eventBanner.style.paddingLeft = 14; _eventBanner.style.paddingRight = 14; _eventBanner.style.paddingTop = 8; _eventBanner.style.paddingBottom = 8;
-            Color warnRim = new Color(1.00f, 0.76f, 0.22f, 0.96f);
-            _eventBanner.style.borderTopColor = warnRim; _eventBanner.style.borderBottomColor = warnRim;
-            _eventBanner.style.borderLeftColor = warnRim; _eventBanner.style.borderRightColor = warnRim;
+            SetBorder(_eventBanner, 1.5f, new Color(1.00f, 0.76f, 0.22f, 0.96f));
             _eventBanner.style.display = DisplayStyle.None;
             evWrap.Add(_eventBanner);
 
@@ -658,19 +961,24 @@ namespace PlanetDiscover.Presentation.UI
             _eventProgressFill.style.height = 5;
             evBarBg.Add(_eventProgressFill);
 
-            // Right: Enemy Focus Targets & Boss Destructible Parts (oculto no Apagão Iônico!)
             _targetPanel = CreateGlass();
             _targetPanel.style.position = Position.Absolute;
             _targetPanel.style.top = 16; _targetPanel.style.right = 18;
-            _targetPanel.style.width = 310; _targetPanel.style.height = 440;
+            _targetPanel.style.width = 316; _targetPanel.style.height = 440;
             _targetPanel.style.paddingLeft = 12; _targetPanel.style.paddingRight = 12; _targetPanel.style.paddingTop = 10; _targetPanel.style.paddingBottom = 10;
             _combatRoot.Add(_targetPanel);
 
-            var tTitle = new Label("ALVOS INIMIGOS (FOCO DE ALVO)");
-            tTitle.style.fontSize = 12; tTitle.style.unityFontStyleAndWeight = FontStyle.Bold; tTitle.style.color = new Color(1.00f, 0.72f, 0.42f);
-            _targetPanel.Add(tTitle);
+            var tHdr = new VisualElement();
+            tHdr.style.flexDirection = FlexDirection.Row;
+            tHdr.style.alignItems = Align.Center;
+            var lockIcon = CosmicUi.CreateInlineImageIcon(IconTargetLockPath, 15f, "orb_target_lock_icon");
+            if (lockIcon != null) { lockIcon.style.marginRight = 6; tHdr.Add(lockIcon); }
+            _targetPanelTitle = new Label();
+            _targetPanelTitle.style.fontSize = 12; _targetPanelTitle.style.unityFontStyleAndWeight = FontStyle.Bold; _targetPanelTitle.style.color = new Color(1.00f, 0.72f, 0.42f);
+            tHdr.Add(_targetPanelTitle);
+            _targetPanel.Add(tHdr);
 
-            _blackoutWarningLabel = new Label("APAGÃO IÔNICO DE TELEMETRIA!\nSensores inimigos fora do ar.\nLeia faíscas de dano no casco e brilho de carga nos canhões 3D!");
+            _blackoutWarningLabel = new Label();
             _blackoutWarningLabel.style.fontSize = 12;
             _blackoutWarningLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             _blackoutWarningLabel.style.marginTop = 18;
@@ -685,9 +993,9 @@ namespace PlanetDiscover.Presentation.UI
             _bossPartsRow.style.display = DisplayStyle.None;
             _targetPanel.Add(_bossPartsRow);
 
-            _bossShieldPartBtn = CreateBtn("ESCUDO", new Color(0.14f, 0.36f, 0.56f));
-            _bossTurretPartBtn = CreateBtn("TORRETAS", new Color(0.46f, 0.24f, 0.14f));
-            _bossCorePartBtn = CreateBtn("NÚCLEO", new Color(0.56f, 0.16f, 0.46f));
+            _bossShieldPartBtn = CreateBtn(T("ESCUDO", "SHIELD"), new Color(0.14f, 0.36f, 0.56f));
+            _bossTurretPartBtn = CreateBtn(T("TORRETAS", "TURRETS"), new Color(0.46f, 0.24f, 0.14f));
+            _bossCorePartBtn = CreateBtn(T("NÚCLEO", "CORE"), new Color(0.56f, 0.16f, 0.46f));
             _bossShieldPartBtn.style.flexGrow = 1; _bossShieldPartBtn.style.marginRight = 4;
             _bossTurretPartBtn.style.flexGrow = 1; _bossTurretPartBtn.style.marginRight = 4;
             _bossCorePartBtn.style.flexGrow = 1;
@@ -702,7 +1010,6 @@ namespace PlanetDiscover.Presentation.UI
             _enemyTargetList.style.flexGrow = 1; _enemyTargetList.style.marginTop = 6;
             _targetPanel.Add(_enemyTargetList);
 
-            // Bottom-Center: 3 Posturas (Q/W/E) + 4 Habilidades ([1..4]) — ZERO BOTÃO SKIP!
             var dockWrap = new VisualElement();
             dockWrap.pickingMode = PickingMode.Ignore;
             dockWrap.style.position = Position.Absolute;
@@ -724,14 +1031,14 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var p = postures[i];
                 var b = CreateBtn("", new Color(0.08f, 0.14f, 0.24f));
-                b.style.width = 216; b.style.height = 42;
+                b.style.width = 216; b.style.height = 44;
                 if (i < 2) b.style.marginRight = 8;
                 b.clicked += () =>
                 {
                     if (_session?.ActiveOrbitalBattle != null)
                     {
                         _session.ActiveOrbitalBattle.TrySetPosture(p, out string msg);
-                        _onToast?.Invoke(msg);
+                        _onToast?.Invoke(TrCore(msg));
                         RefreshNow();
                     }
                 };
@@ -761,7 +1068,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (_session?.ActiveOrbitalBattle != null)
                     {
                         _session.ActiveOrbitalBattle.TryActivateSkill(sk, out string msg);
-                        _onToast?.Invoke(msg);
+                        _onToast?.Invoke(TrCore(msg));
                         RefreshNow();
                     }
                 };
@@ -774,40 +1081,62 @@ namespace PlanetDiscover.Presentation.UI
         {
             _resultPanel = CreateGlass();
             _resultPanel.style.position = Position.Absolute;
-            _resultPanel.style.left = Length.Percent(24);
-            _resultPanel.style.right = Length.Percent(24);
-            _resultPanel.style.top = Length.Percent(28);
-            _resultPanel.style.paddingLeft = 28; _resultPanel.style.paddingRight = 28;
-            _resultPanel.style.paddingTop = 22; _resultPanel.style.paddingBottom = 22;
+            _resultPanel.style.left = Length.Percent(22);
+            _resultPanel.style.right = Length.Percent(22);
+            _resultPanel.style.top = Length.Percent(24);
+            _resultPanel.style.paddingLeft = 32; _resultPanel.style.paddingRight = 32;
+            _resultPanel.style.paddingTop = 26; _resultPanel.style.paddingBottom = 26;
             _resultPanel.style.alignItems = Align.Center;
             _container.Add(_resultPanel);
 
-            _resultTitle = new Label("RESULTADO");
+            ApplyModalArtBackdropAndFrame(_resultPanel, BgMarshalBridgePath, FrameOrbitalModalPath, 48);
+
+            _resultTitle = new Label(T("RESULTADO", "RESULT"));
             _resultTitle.style.fontSize = 22; _resultTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             _resultPanel.Add(_resultTitle);
 
             _resultBody = new Label();
             _resultBody.style.fontSize = 14; _resultBody.style.marginTop = 12; _resultBody.style.color = Color.white;
             _resultBody.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _resultBody.style.whiteSpace = WhiteSpace.Normal;
             _resultPanel.Add(_resultBody);
 
-            _resultConfirmBtn = CreateBtn("CONFIRMAR E PROSSEGUIR", new Color(0.14f, 0.56f, 0.40f, 0.98f));
-            _resultConfirmBtn.style.height = 42; _resultConfirmBtn.style.minWidth = 260; _resultConfirmBtn.style.marginTop = 18;
+            _resultRepairFeedback = new Label("");
+            _resultRepairFeedback.style.fontSize = 11;
+            _resultRepairFeedback.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _resultRepairFeedback.style.marginTop = 10;
+            _resultRepairFeedback.style.display = DisplayStyle.None;
+            _resultPanel.Add(_resultRepairFeedback);
+
+            var resActions = new VisualElement();
+            resActions.style.flexDirection = FlexDirection.Row;
+            resActions.style.justifyContent = Justify.Center;
+            resActions.style.flexWrap = Wrap.Wrap;
+            resActions.style.marginTop = 16;
+            _resultPanel.Add(resActions);
+
+            _resultRepairFlagshipBtn = CreateBtn("", new Color(0.58f, 0.34f, 0.12f, 0.96f));
+            _resultRepairFlagshipBtn.style.height = 40; _resultRepairFlagshipBtn.style.marginRight = 8; _resultRepairFlagshipBtn.style.marginBottom = 6;
+            _resultRepairFlagshipBtn.clicked += ExecuteRepairFlagship;
+            resActions.Add(_resultRepairFlagshipBtn);
+
+            _resultRepairFleetBtn = CreateBtn("", new Color(0.16f, 0.48f, 0.36f, 0.96f));
+            _resultRepairFleetBtn.style.height = 40; _resultRepairFleetBtn.style.marginRight = 8; _resultRepairFleetBtn.style.marginBottom = 6;
+            _resultRepairFleetBtn.clicked += ExecuteRepairEntireFleet;
+            resActions.Add(_resultRepairFleetBtn);
+
+            _resultConfirmBtn = CreateBtn(T("CONFIRMAR E PROSSEGUIR", "CONFIRM & CONTINUE"), new Color(0.14f, 0.56f, 0.40f, 0.98f));
+            _resultConfirmBtn.style.height = 42; _resultConfirmBtn.style.minWidth = 240; _resultConfirmBtn.style.marginBottom = 6;
             _resultConfirmBtn.clicked += () => _onConfirmEnd?.Invoke();
-            _resultPanel.Add(_resultConfirmBtn);
+            resActions.Add(_resultConfirmBtn);
         }
 
         private static VisualElement CreateGlass()
         {
             var el = new VisualElement();
             el.style.backgroundColor = new Color(0.03f, 0.06f, 0.13f, 0.92f);
-            el.style.borderTopWidth = 1.5f; el.style.borderBottomWidth = 1.5f;
-            el.style.borderLeftWidth = 1.5f; el.style.borderRightWidth = 1.5f;
-            Color rim = new Color(0.24f, 0.78f, 0.96f, 0.82f);
-            el.style.borderTopColor = rim; el.style.borderBottomColor = rim;
-            el.style.borderLeftColor = rim; el.style.borderRightColor = rim;
-            el.style.borderTopLeftRadius = 10; el.style.borderTopRightRadius = 10;
-            el.style.borderBottomLeftRadius = 10; el.style.borderBottomRightRadius = 10;
+            SetBorder(el, 1.5f, new Color(0.24f, 0.78f, 0.96f, 0.82f));
+            SetRadius(el, 10f);
             return el;
         }
 
@@ -820,14 +1149,20 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.unityFontStyleAndWeight = FontStyle.Bold;
             btn.style.color = Color.white;
             btn.style.backgroundColor = bg;
-            btn.style.borderTopLeftRadius = 6; btn.style.borderTopRightRadius = 6;
-            btn.style.borderBottomLeftRadius = 6; btn.style.borderBottomRightRadius = 6;
-            btn.style.borderTopWidth = 1f; btn.style.borderBottomWidth = 1f;
-            btn.style.borderLeftWidth = 1f; btn.style.borderRightWidth = 1f;
-            Color bCol = new Color(0.45f, 0.88f, 1.00f, 0.72f);
-            btn.style.borderTopColor = bCol; btn.style.borderBottomColor = bCol;
-            btn.style.borderLeftColor = bCol; btn.style.borderRightColor = bCol;
+            SetRadius(btn, 6f);
+            SetBorder(btn, 1f, new Color(0.45f, 0.88f, 1.00f, 0.72f));
             return btn;
+        }
+
+        private static void SetBorder(VisualElement el, float width, Color color)
+        {
+            el.style.borderTopWidth = el.style.borderBottomWidth = el.style.borderLeftWidth = el.style.borderRightWidth = width;
+            el.style.borderTopColor = el.style.borderBottomColor = el.style.borderLeftColor = el.style.borderRightColor = color;
+        }
+
+        private static void SetRadius(VisualElement el, float r)
+        {
+            el.style.borderTopLeftRadius = el.style.borderTopRightRadius = el.style.borderBottomLeftRadius = el.style.borderBottomRightRadius = r;
         }
     }
 }

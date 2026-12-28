@@ -1102,15 +1102,11 @@ namespace PlanetDiscover.Core.Cosmos
             if (loadout == null || inv == null)
                 return;
 
-            bool hasAnyShipGear = loadout.HasAnyEquipped() || GetExclusiveShipItemsInInventory(inv, null).Count > 0;
+            // Nunca re-concede o laser inicial após o kit já ter sido entregue uma vez (fecha loop infinito de fundição).
             if (loadout.StarterModulesGranted)
-            {
-                // Segurança anti-softlock: garante ao menos 1 item inicial da nave se o jogador estiver zerado
-                if (!hasAnyShipGear)
-                    inv.AddItem("ship_wpn_twin_laser", 1);
                 return;
-            }
 
+            bool hasAnyShipGear = loadout.HasAnyEquipped() || GetExclusiveShipItemsInInventory(inv, null).Count > 0;
             loadout.StarterModulesGranted = true;
             if (hasAnyShipGear)
                 return;
@@ -1170,7 +1166,23 @@ namespace PlanetDiscover.Core.Cosmos
                 return false;
             }
 
-            if (!inv.RemoveItem(itemId, 1))
+            ItemQuality removedQuality = ItemQuality.Normal;
+            bool foundStack = false;
+            if (inv.Stacks != null)
+            {
+                for (int i = 0; i < inv.Stacks.Count; i++)
+                {
+                    var st = inv.Stacks[i];
+                    if (st != null && st.Quantity > 0 && st.ItemId == itemId)
+                    {
+                        removedQuality = st.Quality;
+                        foundStack = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!foundStack || !inv.RemoveItem(itemId, 1, removedQuality))
             {
                 reason = LocalizationCatalog.T(
                     $"Você não possui {def.Name} no estoque da nave.",
@@ -1179,9 +1191,19 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             string prev = loadout.GetEquippedId(targetSlot);
-            loadout.SetEquippedId(targetSlot, itemId);
             if (!string.IsNullOrEmpty(prev))
-                inv.AddItem(prev, 1);
+            {
+                if (!inv.AddItem(prev, 1))
+                {
+                    inv.AddItem(itemId, 1, removedQuality);
+                    reason = LocalizationCatalog.T(
+                        "Inventário cheio — libere espaço ou peso antes de substituir o módulo.",
+                        "Inventory full — free up space or weight before swapping the module.");
+                    return false;
+                }
+            }
+
+            loadout.SetEquippedId(targetSlot, itemId);
 
             reason = LocalizationCatalog.T(
                 $"{def.Name} instalado em {GetSlotName(targetSlot, false)}!",

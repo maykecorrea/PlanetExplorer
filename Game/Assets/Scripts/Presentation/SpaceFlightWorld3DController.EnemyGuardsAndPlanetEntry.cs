@@ -390,43 +390,92 @@ namespace PlanetDiscover.Presentation
             if (_shipRoot == null) return;
             Vector3 playerPos = _shipRoot.transform.position;
 
-            if (IsCosmicStoryBattleActive)
-            {
-                _lockedEnemy = null;
-                TryCycleLockedHostileFleetAgent(playerPos);
-                return;
-            }
+            var unified = new List<(int kind, EnemyGuardShip guard, int index, float score, string labelPt, string labelEn, float dist)>(24);
 
-            var candidates = new List<EnemyGuardShip>();
+            // 1. Guardas planetários vivos
             for (int i = 0; i < _enemyGuards.Count; i++)
             {
                 var g = _enemyGuards[i];
-                if (!g.IsAlive || g.Root == null) continue;
-                if (Vector3.Distance(g.Root.position, playerPos) <= 460f)
-                    candidates.Add(g);
+                if (g == null || !g.IsAlive || g.Root == null) continue;
+                float d = Vector3.Distance(g.Root.position, playerPos);
+                if (d > 460f) continue;
+                unified.Add((0, g, -1, d, g.DisplayNamePt, g.DisplayNameEn, d));
             }
-            if (candidates.Count == 0)
+
+            // 2. Monstros espaciais vivos
+            for (int i = 0; i < _spaceMonsters.Count; i++)
+            {
+                var m = _spaceMonsters[i];
+                if (m == null || !m.IsAlive || m.Root == null) continue;
+                float d = Vector3.Distance(m.Root.position, playerPos);
+                if (d > SpaceMonsterTargetLockRange) continue;
+                unified.Add((1, null, i, d, m.Species.NamePt, m.Species.NameEn, d));
+            }
+
+            // 3. Armada Hostil Arconte / Bosses do Modo História
+            if (_fleetEngine != null)
+            {
+                var agents = _fleetEngine.CurrentAgents;
+                int count = _fleetEngine.AgentCount;
+                float maxFleetDist = IsCosmicStoryBattleActive ? 1400f : 680f;
+                for (int i = 0; i < count; i++)
+                {
+                    if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
+                    Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                    float d = Vector3.Distance(wp, playerPos);
+                    if (d > maxFleetDist) continue;
+                    bool isBoss = i < _fleetShipMetas.Count && _fleetShipMetas[i].IsBoss;
+                    string label = ResolveFleetAgentDisplayName(i);
+                    float score = IsCosmicStoryBattleActive && isBoss ? d * 0.35f : d;
+                    unified.Add((2, null, i, score, label, label, d));
+                }
+            }
+
+            if (unified.Count == 0)
             {
                 _lockedEnemy = null;
-                if (TryCycleLockedSpaceMonster(playerPos)) return;
-                TryCycleLockedHostileFleetAgent(playerPos);
-                return;
-            }
-            candidates.Sort((a, b) =>
-                Vector3.Distance(a.Root.position, playerPos).CompareTo(Vector3.Distance(b.Root.position, playerPos)));
-            int curIdx = _lockedEnemy != null ? candidates.IndexOf(_lockedEnemy) : -1;
-            if (curIdx == candidates.Count - 1 && TryCycleLockedSpaceMonster(playerPos))
-            {
-                _lockedEnemy = null;
+                _lockedSpaceMonsterIndex = -1;
                 _lockedFleetHostileIndex = -1;
                 return;
             }
-            _lockedEnemy = candidates[(curIdx + 1) % candidates.Count];
-            _lockedFleetHostileIndex = -1;
+
+            unified.Sort((a, b) => a.score.CompareTo(b.score));
+
+            int curIdx = -1;
+            for (int i = 0; i < unified.Count; i++)
+            {
+                var item = unified[i];
+                if (item.kind == 0 && _lockedEnemy != null && item.guard == _lockedEnemy) { curIdx = i; break; }
+                if (item.kind == 1 && _lockedEnemy == null && _lockedSpaceMonsterIndex == item.index) { curIdx = i; break; }
+                if (item.kind == 2 && _lockedEnemy == null && _lockedSpaceMonsterIndex < 0 && _lockedFleetHostileIndex == item.index) { curIdx = i; break; }
+            }
+
+            var next = unified[(curIdx + 1) % unified.Count];
+            _lockedEnemy = null;
             _lockedSpaceMonsterIndex = -1;
-            OnToastMessage?.Invoke(TLocal(
-                $"Alvo travado: {_lockedEnemy.DisplayNamePt} ({Vector3.Distance(_lockedEnemy.Root.position, playerPos):0} m)",
-                $"Target locked: {_lockedEnemy.DisplayNameEn} ({Vector3.Distance(_lockedEnemy.Root.position, playerPos):0} m)"));
+            _lockedFleetHostileIndex = -1;
+
+            if (next.kind == 0)
+            {
+                _lockedEnemy = next.guard;
+                OnToastMessage?.Invoke(TLocal(
+                    $"Alvo travado: {next.labelPt} ({next.dist:0} m)",
+                    $"Target locked: {next.labelEn} ({next.dist:0} m)"));
+            }
+            else if (next.kind == 1)
+            {
+                _lockedSpaceMonsterIndex = next.index;
+                OnToastMessage?.Invoke(TLocal(
+                    $"Alvo travado: {next.labelPt} ({next.dist:0} m)",
+                    $"Target locked: {next.labelEn} ({next.dist:0} m)"));
+            }
+            else
+            {
+                _lockedFleetHostileIndex = next.index;
+                OnToastMessage?.Invoke(TLocal(
+                    $"Alvo da Armada travado [R]: {next.labelPt} ({next.dist:0} m)",
+                    $"Armada target locked [R]: {next.labelEn} ({next.dist:0} m)"));
+            }
         }
 
         public bool TriggerShipSkill(MothershipSkillId skill)
@@ -565,7 +614,7 @@ namespace PlanetDiscover.Presentation
             if (_dualLaserVfx != null)
             {
                 _dualLaserVfx.SetCombatCamera(FlightCamera);
-                _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser());
+                _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser() ?? TryGetSpaceMonsterLockTransform());
                 _dualLaserVfx.FireLaserBurst(sustainOverride: 0.42f, isCrit: isCrit);
                 return;
             }
@@ -1040,8 +1089,8 @@ namespace PlanetDiscover.Presentation
             string nameEn = isBoss
                 ? (isSectorRoamer ? "Corsair Dreadnought" : $"{planetDisplayName} Dreadnought")
                 : (variant == 1 ? "Orbital Cruiser" : (variant == 2 ? "Star Sniper" : "Interceptor Fighter"));
-            string rolePt = isBoss ? "★ CAPITÂNIA" : (variant == 1 ? "PESADA" : (variant == 2 ? "SNIPER" : "CAÇA"));
-            string roleEn = isBoss ? "★ FLAGSHIP" : (variant == 1 ? "HEAVY" : (variant == 2 ? "SNIPER" : "FIGHTER"));
+            string rolePt = isBoss ? "CAPITÂNIA" : (variant == 1 ? "PESADA" : (variant == 2 ? "SNIPER" : "CAÇA"));
+            string roleEn = isBoss ? "FLAGSHIP" : (variant == 1 ? "HEAVY" : (variant == 2 ? "SNIPER" : "FIGHTER"));
 
             // HP aumentado (+80%) para dogfights táticos e satisfatórios
             // DS-224: +70% de vida/escudo para dogfights com peso e leitura
@@ -1225,12 +1274,13 @@ namespace PlanetDiscover.Presentation
                 bool textFocused = PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused();
                 bool keysAllowed = !textFocused && !PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked;
 
-                // Em modo cursor livre ([SHIFT]/[ALT] para clicar no HUD/Mapa/Mira IA), cliques do mouse não disparam o laser; [1]/[G]/[2]/[7] continuam disponíveis.
+                bool shiftHeld = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
+                // Em modo cursor livre ([SHIFT]/[ALT] para clicar no HUD/Mapa/Mira IA), cliques do mouse não disparam o laser; [1]/[G]/[2]/[7] continuam disponíveis (SHIFT+1..6 reserva Skills Únicas!).
                 bool canMouseFire = IsJetMouseFlightLocked && _allowMouseWeaponFire && keysAllowed;
                 bool mouseHeld = canMouseFire && mouse != null && mouse.leftButton.isPressed;
-                bool laserKeyHeld = kb != null && keysAllowed && (kb.digit1Key.isPressed || kb.numpad1Key.isPressed || kb.gKey.isPressed);
+                bool laserKeyHeld = kb != null && keysAllowed && ((!shiftHeld && (kb.digit1Key.isPressed || kb.numpad1Key.isPressed)) || kb.gKey.isPressed);
                 bool laserPressedThisFrame = (canMouseFire && mouse != null && mouse.leftButton.wasPressedThisFrame)
-                    || (kb != null && keysAllowed && (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame || kb.gKey.wasPressedThisFrame));
+                    || (kb != null && keysAllowed && ((!shiftHeld && (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame)) || kb.gKey.wasPressedThisFrame));
                 bool wantsLaserFire = mouseHeld || laserKeyHeld || _hudContinuousLaserHeld;
 
                 if (_dualLaserVfx != null)
@@ -1244,7 +1294,7 @@ namespace PlanetDiscover.Presentation
                                 bool isCrit = ActiveUniqueSkills.ConsumeShieldPierceCrit()
                                            || UnityEngine.Random.value < (CurrentStats.CritChance + ActiveUniqueSkills.BonusCritChance);
                                 _dualLaserVfx.SetCombatCamera(FlightCamera);
-                                _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser());
+                                _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser() ?? TryGetSpaceMonsterLockTransform());
                                 _dualLaserVfx.SetContinuousFire(true, isCrit);
                             }
                             else if (laserPressedThisFrame && !string.IsNullOrEmpty(laserFail) && _lowEnergyToastCooldown <= 0f)
@@ -1257,7 +1307,7 @@ namespace PlanetDiscover.Presentation
                         if (_dualLaserVfx.IsContinuousFiring)
                         {
                             _dualLaserVfx.SetCombatCamera(FlightCamera);
-                            _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser());
+                            _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser() ?? TryGetSpaceMonsterLockTransform());
                             if (!CombatState.TickContinuousLaser(dt, CurrentStats, out bool triggeredOverload, out string overloadMsg))
                             {
                                 _dualLaserVfx.SetContinuousFire(false);
@@ -1279,8 +1329,8 @@ namespace PlanetDiscover.Presentation
                 }
 
                 // [2] Mísseis Guiados: toque ou segure para disparar até 5 seguidos (20% cada)
-                bool missilePressed = kb != null && keysAllowed && (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame);
-                bool missileHeld = kb != null && keysAllowed && (kb.digit2Key.isPressed || kb.numpad2Key.isPressed);
+                bool missilePressed = kb != null && keysAllowed && !shiftHeld && (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame);
+                bool missileHeld = kb != null && keysAllowed && !shiftHeld && (kb.digit2Key.isPressed || kb.numpad2Key.isPressed);
                 if (missilePressed)
                 {
                     TriggerShipSkill(MothershipSkillId.MissileSalvo);
@@ -1826,6 +1876,40 @@ namespace PlanetDiscover.Presentation
                     if (TryIntersectRaySphere(origin, dir, bPos, body.SurfaceRadius, best.Distance, out float t, out Vector3 pt, out Vector3 nrm))
                     {
                         best = new LaserBeamHitResult { DidHit = true, Point = pt, Normal = nrm, Distance = t, HitTag = body };
+                    }
+                }
+
+                // 5. Hubs Orbitais (Nave-Mãe Planetária / Áurea-Nexo)
+                if (PhysicsWorld.OrbitalHubs != null)
+                {
+                    for (int i = 0; i < PhysicsWorld.OrbitalHubs.Count; i++)
+                    {
+                        var hub = PhysicsWorld.OrbitalHubs[i];
+                        if (hub == null) continue;
+                        Vector3 hPos = _worldRoot.TransformPoint(ToV3(hub.Position));
+                        float hRad = string.Equals(hub.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase)
+                            ? 145f
+                            : Mathf.Max(40f, hub.SurfaceRadius);
+                        if (TryIntersectRaySphere(origin, dir, hPos, hRad, best.Distance, out float t, out Vector3 pt, out Vector3 nrm))
+                        {
+                            best = new LaserBeamHitResult { DidHit = true, Point = pt, Normal = nrm, Distance = t, HitTag = hub };
+                        }
+                    }
+                }
+
+                // 6. Buracos Negros (Horizonte de Eventos absorve o feixe!)
+                if (PhysicsWorld.BlackHoles != null)
+                {
+                    for (int i = 0; i < PhysicsWorld.BlackHoles.Count; i++)
+                    {
+                        var bh = PhysicsWorld.BlackHoles[i];
+                        if (bh == null) continue;
+                        Vector3 bhPos = _worldRoot.TransformPoint(ToV3(bh.Position));
+                        float bhRad = Mathf.Max(20f, bh.EventHorizonRadius);
+                        if (TryIntersectRaySphere(origin, dir, bhPos, bhRad, best.Distance, out float t, out Vector3 pt, out Vector3 nrm))
+                        {
+                            best = new LaserBeamHitResult { DidHit = true, Point = pt, Normal = nrm, Distance = t, HitTag = bh };
+                        }
                     }
                 }
             }
@@ -3139,6 +3223,7 @@ namespace PlanetDiscover.Presentation
 
         private void ApplyDamageToEnemyGuard(EnemyGuardShip guard, SpaceLaserBolt bolt, Vector3 hitPos)
         {
+            if (guard == null || !guard.IsAlive) return;
             guard.IsChasing = true;
             guard.ShieldRegenDelay = 4.5f;
             float remaining = bolt.Damage;
@@ -3280,7 +3365,7 @@ namespace PlanetDiscover.Presentation
                     guard.IsBoss,
                     guard.MaxShield > 0f,
                     planetTier,
-                    _session.Rng,
+                    _session.Rng ?? new System.Random(),
                     luck);
                 if (bpDrop != null && !string.IsNullOrEmpty(bpDrop.ItemId))
                 {
@@ -3309,8 +3394,8 @@ namespace PlanetDiscover.Presentation
                 : TLocal($" · DROP: {droppedBlueprintName}!", $" · DROP: {droppedBlueprintName}!");
 
             OnToastMessage?.Invoke(guard.IsBoss
-                ? TLocal($"★ {guard.DisplayNamePt} DESTRUÍDO! +{gold} SOB · +{xp} XP · +{dust} Pó Estelar!{bpSuffix}",
-                         $"★ {guard.DisplayNameEn} DESTROYED! +{gold} SOB · +{xp} XP · +{dust} Star Dust!{bpSuffix}")
+                ? TLocal($"{guard.DisplayNamePt} DESTRUÍDO! +{gold} SOB · +{xp} XP · +{dust} Pó Estelar!{bpSuffix}",
+                         $"{guard.DisplayNameEn} DESTROYED! +{gold} SOB · +{xp} XP · +{dust} Star Dust!{bpSuffix}")
                 : TLocal($"{guard.DisplayNamePt} destruído! (+{gold} SOB · +{xp} XP · Sequência ×{CurrentKillStreak}){bpSuffix}",
                          $"{guard.DisplayNameEn} destroyed! (+{gold} SOB · +{xp} XP · Streak ×{CurrentKillStreak}){bpSuffix}"));
         }
@@ -3946,6 +4031,8 @@ namespace PlanetDiscover.Presentation
                     _lastPlanetGateBlockReasonEn = "LOCKED (Omega Mist Sea / Ch. IX): Clear Cosmic Act IX (3 Civilian Freighters) to unlock landing.";
                     return false;
                 }
+                if (galaxy != null && !galaxy.CanLandOnPlanet("planet_mar_nevoa", warpDockLevel, shieldLevel, heroLevel, out _lastPlanetGateBlockReasonPt, out _lastPlanetGateBlockReasonEn))
+                    return false;
                 return true;
             }
 
@@ -3971,7 +4058,7 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
-            // Epílogo — Porto Livre de ANU (planet_porto_livre): exige Capítulo X concluído
+            // Epílogo — Porto Livre de ANU (planet_porto_livre): exige Capítulo X concluído + StarGalaxySystem
             if (TerraNovaOrbitalEntryRules.IsPortoLivrePlanetId(planetId)
                 || string.Equals(planetId, "planet_porto_livre", StringComparison.OrdinalIgnoreCase))
             {
@@ -3982,6 +4069,8 @@ namespace PlanetDiscover.Presentation
                     _lastPlanetGateBlockReasonEn = "LOCKED (Free Port of ANU / Epilogue): Complete Chapter X (Heart of ANU) to open the Free Port.";
                     return false;
                 }
+                if (galaxy != null && !galaxy.CanLandOnPlanet("planet_porto_livre", warpDockLevel, shieldLevel, heroLevel, out _lastPlanetGateBlockReasonPt, out _lastPlanetGateBlockReasonEn))
+                    return false;
                 return true;
             }
 
@@ -4223,8 +4312,7 @@ namespace PlanetDiscover.Presentation
             if (_dropletColonizerObj != null) SafeDestroy(_dropletColonizerObj);
 
             // A nave em forma de gota (mothership_droplet_flight) é usada EXCLUSIVAMENTE na colonização de planetas!
-            var prefab = Resources.Load<GameObject>("Models/Ships/mothership_droplet_flight")
-                         ?? Resources.Load<GameObject>("Models/Buildings/mothership_droplet_flight");
+            var prefab = Resources.Load<GameObject>("Models/Buildings/mothership_droplet_flight");
             _dropletColonizerObj = new GameObject("DropletColonizationShip");
             _dropletColonizerObj.transform.SetParent(_mockPlanetRoot.transform, false);
             _dropletColonizerObj.transform.localPosition = landedImmediately
@@ -4450,7 +4538,7 @@ namespace PlanetDiscover.Presentation
             if (_mockOverlayRoot == null) return;
 
             string comingSoon = GetComingSoonText();
-            _mockComingSoonBadge.text = $"✦  {comingSoon.ToUpperInvariant()}  ✦";
+            _mockComingSoonBadge.text = comingSoon.ToUpperInvariant();
             _mockTitleLabel.text = ActiveMockPlanetName ?? "PLANETA";
             _mockSubtitleLabel.text = _mockColonizedThisVisit
                 ? TLocal(
@@ -4461,7 +4549,7 @@ namespace PlanetDiscover.Presentation
                     $"{comingSoon} — This planet's interior map has not been built yet. You can already deploy the Droplet Ship to colonize!");
 
             _mockColonizeBtn.text = _mockColonizedThisVisit
-                ? TLocal("✓ PLANETA COLONIZADO (NAVE GOTA)", "✓ PLANET COLONIZED (DROPLET SHIP)")
+                ? TLocal("[OK] PLANETA COLONIZADO (NAVE GOTA)", "[OK] PLANET COLONIZED (DROPLET SHIP)")
                 : TLocal("[C] COLONIZAR (NAVE GOTA)", "[C] COLONIZE (DROPLET SHIP)");
             _mockColonizeBtn.SetEnabled(!_mockColonizedThisVisit);
 

@@ -2131,6 +2131,13 @@ namespace PlanetDiscover.Core.Cosmos
                 return false;
             }
 
+            int requiredHangarLevel = ship.UpgradeTier + 1;
+            if (HangarLevel < requiredHangarLevel)
+            {
+                reason = $"Requer Hangar no {requiredHangarLevel}º Andar (atual: {HangarLevel}º Andar) para evoluir {ship.Name} para Tier {requiredHangarLevel}.";
+                return false;
+            }
+
             var (metals, organic, minerals, gold) = GetShipUpgradeCost(ship.UpgradeTier);
             if (inv.Gold < gold)
             {
@@ -2149,13 +2156,18 @@ namespace PlanetDiscover.Core.Cosmos
             resources.ConsumeResource(PlanetResourceType.Minerals, minerals, inv);
 
             ship.UpgradeTier++;
-            HangarLevel = Math.Max(HangarLevel, ship.UpgradeTier);
             reason = $"HANGAR UPGRADE: {ship.Name} evoluiu para Tier {ship.UpgradeTier} (Novo modelo 3D: {ship.VisualModelId} | HP {ship.MaxHp} | ATK {ship.AttackPower})!";
             return true;
         }
 
         public bool EquipShipPart(string shipId, string itemId, InventorySystem inv, out string reason)
         {
+            if (inv == null)
+            {
+                reason = "Inventário indisponível.";
+                return false;
+            }
+
             var ship = CombatShips.Find(s => s.ShipId == shipId && !s.IsDestroyed);
             if (ship == null)
             {
@@ -2172,31 +2184,48 @@ namespace PlanetDiscover.Core.Cosmos
                 return false;
             }
 
-            if (!inv.RemoveItem(itemId, 1))
+            ItemQuality removedQuality = ItemQuality.Normal;
+            bool foundStack = false;
+            if (inv.Stacks != null)
+            {
+                for (int i = 0; i < inv.Stacks.Count; i++)
+                {
+                    var st = inv.Stacks[i];
+                    if (st != null && st.Quantity > 0 && st.ItemId == itemId)
+                    {
+                        removedQuality = st.Quality;
+                        foundStack = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!foundStack || !inv.RemoveItem(itemId, 1, removedQuality))
             {
                 reason = $"Você não possui {def.Name} no inventário.";
                 return false;
             }
 
-            string prev = null;
-            if (def.EquipSlot == EquipmentSlot.ShipWeapon)
-            {
-                prev = ship.EquippedWeaponId;
-                ship.EquippedWeaponId = itemId;
-            }
-            else if (def.EquipSlot == EquipmentSlot.ShipArmor)
-            {
-                prev = ship.EquippedArmorId;
-                ship.EquippedArmorId = itemId;
-            }
-            else
-            {
-                prev = ship.EquippedModuleId;
-                ship.EquippedModuleId = itemId;
-            }
+            string prev = def.EquipSlot == EquipmentSlot.ShipWeapon ? ship.EquippedWeaponId
+                        : def.EquipSlot == EquipmentSlot.ShipArmor ? ship.EquippedArmorId
+                        : ship.EquippedModuleId;
 
             if (!string.IsNullOrEmpty(prev))
-                inv.AddItem(prev, 1);
+            {
+                if (!inv.AddItem(prev, 1))
+                {
+                    inv.AddItem(itemId, 1, removedQuality);
+                    reason = "Inventário cheio — libere espaço ou peso antes de substituir o equipamento da nave.";
+                    return false;
+                }
+            }
+
+            if (def.EquipSlot == EquipmentSlot.ShipWeapon)
+                ship.EquippedWeaponId = itemId;
+            else if (def.EquipSlot == EquipmentSlot.ShipArmor)
+                ship.EquippedArmorId = itemId;
+            else
+                ship.EquippedModuleId = itemId;
 
             reason = $"{def.Name} equipado em {ship.Name}!";
             return true;

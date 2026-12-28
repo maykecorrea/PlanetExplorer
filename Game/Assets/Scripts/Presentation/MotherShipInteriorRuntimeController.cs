@@ -2457,7 +2457,10 @@ namespace PlanetDiscover.Presentation
                 _starMapOverlay.SetActive(false);
             ShowToast(launch.Message);
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
-                MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "cosmic_universe_map", _session);
+            {
+                if (!MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "cosmic_universe_map", _session))
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("PlanetDiscover", UnityEngine.SceneManagement.LoadSceneMode.Single);
+            }
         }
 
         private static CosmicStoryActDefinition ResolveCosmicActIncludingExtended(string actId)
@@ -2488,7 +2491,10 @@ namespace PlanetDiscover.Presentation
                 _starMapOverlay.SetActive(false);
             ShowToast($"Preparando Conquista Planetária RTS em {planetName}...");
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
-                MapTransitionLoadingController.TransitionToScene("PlanetDiscover", planetId, _session);
+            {
+                if (!MapTransitionLoadingController.TransitionToScene("PlanetDiscover", planetId, _session))
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("PlanetDiscover", UnityEngine.SceneManagement.LoadSceneMode.Single);
+            }
         }
 
         private void OpenStarMapTravelModal()

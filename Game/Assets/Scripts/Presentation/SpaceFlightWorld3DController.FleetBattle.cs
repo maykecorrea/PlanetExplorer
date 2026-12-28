@@ -605,9 +605,12 @@ namespace PlanetDiscover.Presentation
             switch (order)
             {
                 case SpaceFleetTacticalOrder.FocusTarget_F1:
+                    Transform smLock = TryGetSpaceMonsterLockTransform();
                     string tgt = _lockedEnemy != null && _lockedEnemy.IsAlive
                         ? TLocal(_lockedEnemy.DisplayNamePt, _lockedEnemy.DisplayNameEn)
-                        : (_lockedFleetHostileIndex >= 0 ? ResolveFleetAgentDisplayName(_lockedFleetHostileIndex) : TLocal("ALVO TRAVADO [R]", "LOCKED TARGET [R]"));
+                        : (_lockedSpaceMonsterIndex >= 0 && _lockedSpaceMonsterIndex < _spaceMonsters.Count && _spaceMonsters[_lockedSpaceMonsterIndex] != null && _spaceMonsters[_lockedSpaceMonsterIndex].IsAlive && smLock != null
+                            ? TLocal(_spaceMonsters[_lockedSpaceMonsterIndex].Species.NamePt, _spaceMonsters[_lockedSpaceMonsterIndex].Species.NameEn)
+                            : (_lockedFleetHostileIndex >= 0 ? ResolveFleetAgentDisplayName(_lockedFleetHostileIndex) : TLocal("ALVO TRAVADO [R]", "LOCKED TARGET [R]")));
                     OnToastMessage?.Invoke(TLocal(
                         $"[F1] FROTA ANU: FOGO CONCENTRADO EM {tgt}!",
                         $"[F1] ANU FLEET: FOCUS FIRE ON {tgt}!"));
@@ -630,7 +633,9 @@ namespace PlanetDiscover.Presentation
             if (_fleetEngine == null || _fleetRoot == null || PhysicsWorld?.Ship == null) return;
 
             // 1. Ordens táticas 100% New Input System ([F1], [F2], [F3])
-            if (readLiveInput && !PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused())
+            if (readLiveInput
+                && !PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused()
+                && !PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked)
             {
                 var kb = Keyboard.current;
                 if (kb != null)
@@ -664,17 +669,24 @@ namespace PlanetDiscover.Presentation
             }
 
             bool hasLockedGuard = _lockedEnemy != null && _lockedEnemy.IsAlive && _lockedEnemy.Root != null;
-            bool hasLockedFleetFoe = !hasLockedGuard
+            Transform lockedMonsterTransform = !hasLockedGuard ? TryGetSpaceMonsterLockTransform() : null;
+            bool hasLockedMonster = lockedMonsterTransform != null;
+            bool hasLockedFleetFoe = !hasLockedGuard && !hasLockedMonster
                 && _lockedFleetHostileIndex >= 0
                 && _lockedFleetHostileIndex < _fleetEngine.AgentCount
                 && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Alive == 1
                 && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Faction == SpaceFleetFaction.HostileArchon;
-            bool hasLockedEnemy = hasLockedGuard || hasLockedFleetFoe;
+            bool hasLockedEnemy = hasLockedGuard || hasLockedMonster || hasLockedFleetFoe;
 
             CosmicVec3 lockedLocal = CosmicVec3.Zero;
             if (hasLockedGuard)
             {
                 Vector3 lp = _lockedEnemy.Root.position - SpaceOriginOffset;
+                lockedLocal = new CosmicVec3(lp.x, lp.y, lp.z);
+            }
+            else if (hasLockedMonster)
+            {
+                Vector3 lp = lockedMonsterTransform.position - SpaceOriginOffset;
                 lockedLocal = new CosmicVec3(lp.x, lp.y, lp.z);
             }
             else if (hasLockedFleetFoe)

@@ -103,6 +103,22 @@ namespace PlanetDiscover.Core.Cosmos
         public ReactorOperationalState OperationalState;
     }
 
+    /// <summary>
+    /// Modificadores reais de voo 3D derivados da configuração do Reator/Motor da Nave-Mãe.
+    /// Consumidos diretamente por <see cref="SpaceFlightPhysicsWorld.ApplyEngineConfig"/>.
+    /// </summary>
+    public struct MotherShipFlightModifiers
+    {
+        public float MaxWarpFuelBonus;
+        public float ThrustMultiplier;
+        public float BoostMultiplier;
+        public float WarpSpeedMultiplier;
+        public float WarpFuelBurnMultiplier;
+        public float WarpFuelRegenMultiplier;
+        public SpacePropulsionProfile EquivalentSpaceProfile;
+        public float ThermalLoad01;
+    }
+
     public struct FuelRefuelQuote
     {
         public FuelRefuelSource Source;
@@ -656,6 +672,46 @@ namespace PlanetDiscover.Core.Cosmos
             };
         }
 
+        /// <summary>
+        /// Deriva os modificadores físicos reais (empuxo, boost, dobra, queima, recarga e bônus de tanque)
+        /// a partir de <see cref="MotherShipEngineConfigState"/> para aplicação direta no <see cref="SpaceFlightPhysicsWorld"/>.
+        /// </summary>
+        public static MotherShipFlightModifiers ComputeFlightModifiers(MotherShipEngineConfigState config)
+        {
+            var tempShip = new StarshipState { EngineConfig = config ?? new MotherShipEngineConfigState() };
+            return ComputeFlightModifiers(tempShip);
+        }
+
+        public static MotherShipFlightModifiers ComputeFlightModifiers(StarshipState ship)
+        {
+            var cfg = EnsureConfig(ship);
+            var tel = ComputeTelemetryInternal(
+                fuel: ship != null ? ship.Fuel : 0,
+                maxFuel: Math.Max(1, ship != null ? ship.MaxFuel : GetMaxFuelForTankLevel(cfg.FuelTankLevel)),
+                warpDockLevel: 1,
+                shieldLevel: 0,
+                tankLevel: cfg.FuelTankLevel,
+                stabilizerLevel: cfg.ReactorStabilizerLevel,
+                mode: cfg.DriveMode,
+                thrusterPips: cfg.ThrusterPips,
+                efficiencyPips: cfg.EfficiencyPips,
+                coolingPips: cfg.CoolingPips,
+                ship: ship);
+
+            float boostMult = ClampFloat(1f + (tel.CruiseSpeedMultiplier - 1f) * 0.65f, 0.72f, 1.65f);
+            return new MotherShipFlightModifiers
+            {
+                MaxWarpFuelBonus = GetSpaceWarpFuelBonusForTankLevel(cfg.FuelTankLevel),
+                ThrustMultiplier = tel.CruiseSpeedMultiplier,
+                BoostMultiplier = boostMult,
+                WarpSpeedMultiplier = tel.WarpSpeedMultiplier,
+                WarpFuelBurnMultiplier = tel.FuelBurnRateMultiplier,
+                WarpFuelRegenMultiplier = tel.RechargeRateMultiplier,
+                EquivalentSpaceProfile = tel.EquivalentSpaceProfile,
+                ThermalLoad01 = tel.ThermalLoad01
+            };
+        }
+
         // =========================================================================
         // REABASTECIMENTO DE COMBUSTÍVEL DE DOBRA (+5 / +10 / COMPLETAR 100%)
         // =========================================================================
@@ -818,6 +874,79 @@ namespace PlanetDiscover.Core.Cosmos
                 CostSpent = quote.CostAmount,
                 MessagePt = $"Combustível de Dobra +{quote.FuelGain} ({ship.Fuel}/{ship.MaxFuel}) · -{quote.CostAmount:N0} {quote.CostUnitPt}.",
                 MessageEn = $"Warp Fuel +{quote.FuelGain} ({ship.Fuel}/{ship.MaxFuel}) · -{quote.CostAmount:N0} {quote.CostUnitEn}."
+            };
+            return true;
+        }
+
+        public const int EmergencyWarpFuelGrant = 5;
+
+        /// <summary>
+        /// Verdadeiro somente em estado real de softlock: tanque zerado (0), zero células de dobra,
+        /// minerais insuficientes e SOB insuficientes para reabastecer sequer 1 unidade.
+        /// </summary>
+        public static bool CanTriggerEmergencyWarpRecovery(StarshipState ship, InventorySystem inv, ResourceMineSystem resourceMine)
+        {
+            if (ship == null) return false;
+            EnsureConfig(ship);
+            if (ship.Fuel > 0) return false;
+            if (inv != null && inv.GetCount(WarpCellItemId) >= 1) return false;
+            if (GetAvailableResource(inv, resourceMine, PlanetResourceType.Minerals) >= ComputeMineralRefuelCost(1)) return false;
+            if (inv != null && inv.Gold >= ComputeSovereignRefuelCost(1)) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// Aciona os coletores solares de emergência (+5 Combustível de Dobra gratuito) quando o jogador
+        /// está realmente travado em Fuel == 0 sem células, minerais ou SOB.
+        /// </summary>
+        public static bool TryEmergencyWarpRecovery(
+            StarshipState ship,
+            InventorySystem inv,
+            ResourceMineSystem resourceMine,
+            out FuelRefuelResult result)
+        {
+            if (ship == null)
+            {
+                result = new FuelRefuelResult
+                {
+                    Ok = false,
+                    MessagePt = "Sistema da Nave-Mãe indisponível para recuperação de emergência.",
+                    MessageEn = "Mothership system unavailable for emergency recovery."
+                };
+                return false;
+            }
+
+            EnsureConfig(ship);
+            if (!CanTriggerEmergencyWarpRecovery(ship, inv, resourceMine))
+            {
+                string reasonPt = ship.Fuel > 0
+                    ? "Recuperação de emergência disponível apenas com o tanque zerado (0)."
+                    : "Você ainda possui Células de Dobra, Minerais ou SOB para reabastecer normalmente.";
+                string reasonEn = ship.Fuel > 0
+                    ? "Emergency recovery is only available when the warp tank is depleted (0)."
+                    : "You still have Warp Cells, Minerals or SOB to refuel normally.";
+                result = new FuelRefuelResult
+                {
+                    Ok = false,
+                    NewFuel = ship.Fuel,
+                    MaxFuel = ship.MaxFuel,
+                    MessagePt = reasonPt,
+                    MessageEn = reasonEn
+                };
+                return false;
+            }
+
+            int grant = Math.Min(Math.Max(1, ship.MaxFuel), EmergencyWarpFuelGrant);
+            ship.Fuel = Math.Min(ship.MaxFuel, ship.Fuel + grant);
+            result = new FuelRefuelResult
+            {
+                Ok = true,
+                FuelAdded = grant,
+                NewFuel = ship.Fuel,
+                MaxFuel = ship.MaxFuel,
+                CostSpent = 0,
+                MessagePt = $"Coletores solares de emergência acionados! +{grant} Combustível de Dobra ({ship.Fuel}/{ship.MaxFuel}).",
+                MessageEn = $"Emergency solar collectors engaged! +{grant} Warp Fuel ({ship.Fuel}/{ship.MaxFuel})."
             };
             return true;
         }

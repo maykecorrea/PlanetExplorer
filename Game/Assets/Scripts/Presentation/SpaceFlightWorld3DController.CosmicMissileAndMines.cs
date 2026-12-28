@@ -122,8 +122,21 @@ namespace PlanetDiscover.Presentation
         public string LastMineExplosionBannerText { get; private set; } = "";
         public float LastMineExplosionBannerTimer { get; private set; }
 
+        private readonly Dictionary<string, Material> _cosmicOrdnanceMatCache = new Dictionary<string, Material>(12);
+
         public bool TryGetAnyAliveEnemyWorldPosition(out Vector3 worldPos)
         {
+            if (_lockedEnemy != null && _lockedEnemy.IsAlive && _lockedEnemy.Root != null)
+            {
+                worldPos = _lockedEnemy.Root.position;
+                return true;
+            }
+            Transform smLock = TryGetSpaceMonsterLockTransform();
+            if (smLock != null)
+            {
+                worldPos = smLock.position;
+                return true;
+            }
             for (int i = 0; i < _enemyGuards.Count; i++)
             {
                 var g = _enemyGuards[i];
@@ -133,6 +146,17 @@ namespace PlanetDiscover.Presentation
                     return true;
                 }
             }
+            for (int i = 0; i < _spaceMonsters.Count; i++)
+            {
+                var m = _spaceMonsters[i];
+                if (m != null && m.IsAlive && m.Root != null)
+                {
+                    worldPos = m.Root.position;
+                    return true;
+                }
+            }
+            if (_shipRoot != null && TryFindNearestHostileFleetWorldPos(_shipRoot.transform.position, 2500f, out worldPos))
+                return true;
             worldPos = Vector3.zero;
             return false;
         }
@@ -300,7 +324,7 @@ namespace PlanetDiscover.Presentation
             return m;
         }
 
-        private static void EnhanceCosmicOrdnanceMaterials(GameObject root, bool isMine)
+        private void EnhanceCosmicOrdnanceMaterials(GameObject root, bool isMine)
         {
             if (root == null) return;
             var litSh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
@@ -315,36 +339,46 @@ namespace PlanetDiscover.Presentation
                 for (int i = 0; i < srcMats.Length; i++)
                 {
                     string mName = srcMats[i] != null ? srcMats[i].name : "";
-                    var m = litSh != null ? new Material(litSh) : new Material(srcMats[i]);
-                    m.name = "PD_Ordnance_" + mName;
+                    string bucket = mName.IndexOf("Glacial", System.StringComparison.OrdinalIgnoreCase) >= 0 ? "Glacial"
+                                  : mName.IndexOf("Amethyst", System.StringComparison.OrdinalIgnoreCase) >= 0 ? "Amethyst"
+                                  : mName.IndexOf("bronze", System.StringComparison.OrdinalIgnoreCase) >= 0 ? "Bronze"
+                                  : "Hull";
+                    string cacheKey = (isMine ? "Mine_" : "Missile_") + bucket;
+                    if (!_cosmicOrdnanceMatCache.TryGetValue(cacheKey, out var m) || m == null)
+                    {
+                        m = litSh != null ? new Material(litSh) : (srcMats[i] != null ? new Material(srcMats[i]) : null);
+                        if (m == null) continue;
+                        m.name = "PD_Ordnance_" + cacheKey;
 
-                    if (mName.IndexOf("Glacial", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        m.SetColor("_BaseColor", new Color(0.18f, 0.88f, 1.00f, 1f));
-                        m.SetFloat("_Metallic", 0.15f);
-                        m.SetFloat("_Smoothness", 0.78f);
-                        m.EnableKeyword("_EMISSION");
-                        m.SetColor("_EmissionColor", new Color(0.24f, 1.95f, 2.45f) * (isMine ? 1.35f : 1.15f));
-                    }
-                    else if (mName.IndexOf("Amethyst", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        m.SetColor("_BaseColor", new Color(0.56f, 0.24f, 0.96f, 1f));
-                        m.SetFloat("_Metallic", 0.20f);
-                        m.SetFloat("_Smoothness", 0.75f);
-                        m.EnableKeyword("_EMISSION");
-                        m.SetColor("_EmissionColor", new Color(1.35f, 0.34f, 2.25f) * (isMine ? 1.25f : 1.05f));
-                    }
-                    else if (mName.IndexOf("bronze", System.StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        m.SetColor("_BaseColor", new Color(0.46f, 0.31f, 0.18f, 1f));
-                        m.SetFloat("_Metallic", 0.86f);
-                        m.SetFloat("_Smoothness", 0.66f);
-                    }
-                    else
-                    {
-                        m.SetColor("_BaseColor", new Color(0.14f, 0.17f, 0.22f, 1f));
-                        m.SetFloat("_Metallic", 0.90f);
-                        m.SetFloat("_Smoothness", 0.68f);
+                        if (bucket == "Glacial")
+                        {
+                            m.SetColor("_BaseColor", new Color(0.18f, 0.88f, 1.00f, 1f));
+                            m.SetFloat("_Metallic", 0.15f);
+                            m.SetFloat("_Smoothness", 0.78f);
+                            m.EnableKeyword("_EMISSION");
+                            m.SetColor("_EmissionColor", new Color(0.24f, 1.95f, 2.45f) * (isMine ? 1.35f : 1.15f));
+                        }
+                        else if (bucket == "Amethyst")
+                        {
+                            m.SetColor("_BaseColor", new Color(0.56f, 0.24f, 0.96f, 1f));
+                            m.SetFloat("_Metallic", 0.20f);
+                            m.SetFloat("_Smoothness", 0.75f);
+                            m.EnableKeyword("_EMISSION");
+                            m.SetColor("_EmissionColor", new Color(1.35f, 0.34f, 2.25f) * (isMine ? 1.25f : 1.05f));
+                        }
+                        else if (bucket == "Bronze")
+                        {
+                            m.SetColor("_BaseColor", new Color(0.46f, 0.31f, 0.18f, 1f));
+                            m.SetFloat("_Metallic", 0.86f);
+                            m.SetFloat("_Smoothness", 0.66f);
+                        }
+                        else
+                        {
+                            m.SetColor("_BaseColor", new Color(0.14f, 0.17f, 0.22f, 1f));
+                            m.SetFloat("_Metallic", 0.90f);
+                            m.SetFloat("_Smoothness", 0.68f);
+                        }
+                        _cosmicOrdnanceMatCache[cacheKey] = m;
                     }
                     upgraded[i] = m;
                 }

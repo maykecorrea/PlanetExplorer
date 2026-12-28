@@ -189,6 +189,7 @@ namespace PlanetDiscover.Presentation
             mat.SetFloat("_AtmosphereIntensity", profile.AtmosphereIntensity);
             mat.SetFloat("_AmbientSpace", PlanetVisualRules.AmbientFor(body.BodyId));
             mat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
+            _spaceWorldOwnedMats.Add(mat);
             return mat;
         }
 
@@ -209,6 +210,7 @@ namespace PlanetDiscover.Presentation
                 cmat.SetFloat("_Speed", profile.CloudSpeed * 0.45f);
                 cmat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
                 cmat.renderQueue = (int)RenderQueue.Transparent + 4;
+                _spaceWorldOwnedMats.Add(cmat);
 
                 var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), cmat);
                 clouds.transform.localPosition = Vector3.zero;
@@ -226,6 +228,7 @@ namespace PlanetDiscover.Presentation
                 amat.SetFloat("_Intensity", Mathf.Clamp(profile.AtmosphereIntensity * 1.15f, 0.50f, 1.30f));
                 amat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
                 amat.renderQueue = (int)RenderQueue.Transparent + 8;
+                _spaceWorldOwnedMats.Add(amat);
 
                 var atmo = CreateMeshVisualObject($"PlanetAtmosphereHalo_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), amat);
                 atmo.transform.localPosition = Vector3.zero;
@@ -318,6 +321,7 @@ namespace PlanetDiscover.Presentation
             smr.receiveShadows = false;
             smr.allowOcclusionWhenDynamic = false;
             smr.sharedMaterial = surfaceMat;
+            _spaceWorldOwnedMats.Add(surfaceMat);
 
             // 2. Coroa Imperial de Áurea-Nexo (Cidade Estelar Macro real assentada no hemisfério norte-equatorial)
             var crownAnchor = new GameObject("AureaNexo_CapitalCrown_3D");
@@ -358,6 +362,7 @@ namespace PlanetDiscover.Presentation
                 cmat.SetFloat("_Opacity", 0.36f);
                 cmat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
                 cmat.renderQueue = (int)RenderQueue.Transparent + 4;
+                _spaceWorldOwnedMats.Add(cmat);
 
                 var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{hub.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), cmat);
                 clouds.transform.localPosition = Vector3.zero;
@@ -442,6 +447,7 @@ namespace PlanetDiscover.Presentation
             amat.SetFloat("_Intensity", intensity);
             amat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
             amat.renderQueue = (int)RenderQueue.Transparent + queueOffset;
+            _spaceWorldOwnedMats.Add(amat);
 
             var atmo = CreateMeshVisualObject(name, pivot, GetOrCreateCachedSmoothSphereMesh(PlanetSphereLonSegments, PlanetSphereLatSegments), amat);
             atmo.transform.localPosition = Vector3.zero;

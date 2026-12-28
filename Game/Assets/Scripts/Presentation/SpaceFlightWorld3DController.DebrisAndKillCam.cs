@@ -917,7 +917,7 @@ namespace PlanetDiscover.Presentation
                     Quaternion chaseRot = Quaternion.LookRotation((chaseLook - chasePos).normalized, st.up);
                     _flightCamera.transform.position = Vector3.Lerp(_killCamStartPos, chasePos, smooth);
                     _flightCamera.transform.rotation = Quaternion.Slerp(_killCamStartRot, chaseRot, smooth);
-                    _flightCamera.fieldOfView = Mathf.Lerp(_killCamStartFov, 62f, smooth);
+                    _flightCamera.fieldOfView = Mathf.Lerp(_killCamStartFov, Mathf.Clamp(_prevCamFov, 45f, 90f), smooth);
                 }
 
                 if (_killCamPhaseTimer >= KillCamExitDuration)
@@ -928,6 +928,8 @@ namespace PlanetDiscover.Presentation
 
             if (_spaceSkyDome != null)
                 _spaceSkyDome.position = _flightCamera.transform.position;
+            if (_deepStarsRoot != null)
+                _deepStarsRoot.position = _flightCamera.transform.position;
             return true;
         }
 

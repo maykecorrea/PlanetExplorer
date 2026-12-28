@@ -461,6 +461,14 @@ export function ensureSpaceMissionsSchema(db) {
       updated_at TEXT NOT NULL,
       PRIMARY KEY (account_id, bounty_id)
     );
+    CREATE TABLE IF NOT EXISTS player_space_bounty_quotes (
+      account_id TEXT NOT NULL,
+      utc_day TEXT NOT NULL,
+      chapter_order INTEGER NOT NULL DEFAULT 0,
+      pilot_level INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (account_id, utc_day, chapter_order)
+    );
   `);
 }
 
@@ -650,13 +658,66 @@ export function createSpaceMissionsStore(db, options = {}) {
     return tx();
   }
 
-  const quotedLevelByKey = new Map();
+  const MIN_BOUNTY_COMPLETE_SECONDS = 5;
+  const MAX_HERO_LEVEL_GRACE = 5;
+
+  function tableExists(tableName) {
+    const row = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(tableName);
+    return Boolean(row);
+  }
+
+  function readVerifiedAccountHeroLevel(accountId) {
+    let maxLevel = null;
+    try {
+      if (tableExists('saves')) {
+        const r = db.prepare('SELECT MAX(hero_level) AS lvl FROM saves WHERE account_id = ?').get(accountId);
+        if (r && Number.isFinite(Number(r.lvl)) && Number(r.lvl) >= 1) {
+          maxLevel = Math.max(maxLevel ?? 0, Math.floor(Number(r.lvl)));
+        }
+      }
+      if (tableExists('account_game_profiles')) {
+        const r = db.prepare('SELECT MAX(hero_level) AS lvl FROM account_game_profiles WHERE account_id = ?').get(accountId);
+        if (r && Number.isFinite(Number(r.lvl)) && Number(r.lvl) >= 1) {
+          maxLevel = Math.max(maxLevel ?? 0, Math.floor(Number(r.lvl)));
+        }
+      }
+    } catch {
+      return null;
+    }
+    return maxLevel;
+  }
+
+  function readQuotedPilotLevel(accountId, utcDay, chapterOrder) {
+    const row = db.prepare(
+      'SELECT pilot_level FROM player_space_bounty_quotes WHERE account_id = ? AND utc_day = ? AND chapter_order = ?',
+    ).get(accountId, utcDay, chapterOrder);
+    return row && Number.isFinite(Number(row.pilot_level)) ? Math.max(1, Math.min(120, Math.floor(Number(row.pilot_level)))) : null;
+  }
+
+  function saveQuotedPilotLevel(accountId, utcDay, chapterOrder, pilotLevel) {
+    db.prepare(`
+      INSERT INTO player_space_bounty_quotes (account_id, utc_day, chapter_order, pilot_level, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(account_id, utc_day, chapter_order)
+      DO UPDATE SET pilot_level = excluded.pilot_level, updated_at = excluded.updated_at
+    `).run(accountId, utcDay, chapterOrder, pilotLevel, nowIso());
+  }
+
+  function sanitizePilotLevelConservative(accountId, rawLevel, maxFallback = 120) {
+    const parsed = Number(rawLevel);
+    const requested = Number.isFinite(parsed) && parsed > 0 ? Math.max(1, Math.min(120, Math.floor(parsed))) : 1;
+    const verified = readVerifiedAccountHeroLevel(accountId);
+    if (verified !== null) {
+      return Math.min(requested, Math.max(1, Math.min(120, verified + MAX_HERO_LEVEL_GRACE)));
+    }
+    return Math.min(requested, Math.max(1, Math.min(120, maxFallback)));
+  }
 
   function listBounties(accountId, query = {}) {
     const utcDay = getUtcDayString(now());
-    const pilotLevel = Math.max(1, Math.min(120, Math.floor(Number(query.pilotLevel) || 1)));
     const chapterOrder = Math.max(0, Math.min(11, Math.floor(Number(query.chapterOrder) || 0)));
-    quotedLevelByKey.set(`${accountId}|${utcDay}|${chapterOrder}`, pilotLevel);
+    const pilotLevel = sanitizePilotLevelConservative(accountId, query.pilotLevel, 120);
+    saveQuotedPilotLevel(accountId, utcDay, chapterOrder, pilotLevel);
     const generated = generateDailyBounties({ accountId, utcDay, pilotLevel, chapterOrder });
 
     const rows = db.prepare('SELECT bounty_id, status, accepted_at, completed_at, elapsed_seconds FROM player_space_bounties WHERE account_id = ?').all(accountId);
@@ -703,11 +764,16 @@ export function createSpaceMissionsStore(db, options = {}) {
       return pool.find((b) => b.bountyId === bountyId) || null;
     }
 
+    const quotedLevel = readQuotedPilotLevel(accountId, parsed.utcDay, parsed.chapterOrder);
+    const verifiedLevel = readVerifiedAccountHeroLevel(accountId);
+    const maxAllowedLevel = quotedLevel !== null
+      ? quotedLevel
+      : (verifiedLevel !== null ? Math.max(1, Math.min(120, verifiedLevel + MAX_HERO_LEVEL_GRACE)) : 1);
+
     const explicitLevel = Number(requestedPilotLevel);
-    const cachedLevel = quotedLevelByKey.get(`${accountId}|${parsed.utcDay}|${parsed.chapterOrder}`);
     const pilotLevel = Number.isFinite(explicitLevel) && explicitLevel > 0
-      ? Math.max(1, Math.min(120, Math.floor(explicitLevel)))
-      : (cachedLevel || 1);
+      ? Math.max(1, Math.min(maxAllowedLevel, Math.floor(explicitLevel)))
+      : (quotedLevel ?? maxAllowedLevel);
 
     const pool = generateDailyBounties({
       accountId,
@@ -818,6 +884,18 @@ export function createSpaceMissionsStore(db, options = {}) {
             alreadyClaimed: false,
             elapsedSeconds,
             rewards: { sovereigns: 0, pilotXp: 0, crystalDust: 0, blueprintId: '' },
+          },
+        };
+      }
+
+      if (elapsedSeconds < MIN_BOUNTY_COMPLETE_SECONDS) {
+        return {
+          status: 422,
+          body: {
+            ok: false,
+            code: 'bounty_too_fast',
+            minElapsedSeconds: MIN_BOUNTY_COMPLETE_SECONDS,
+            error: `Tempo mínimo de missão espacial não atingido (${elapsedSeconds}s < ${MIN_BOUNTY_COMPLETE_SECONDS}s).`,
           },
         };
       }

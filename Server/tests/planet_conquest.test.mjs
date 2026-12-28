@@ -167,12 +167,30 @@ test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha, fundação,
     assert.equal(lvlBlock.status, 403);
     assert.equal(lvlBlock.body.code, 'level_required');
 
-    // Vitória em Terra Nova com órbita limpa -> groundBattleWon + recompensas autoritativas
-    const battleOk = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
+    // Não aceita orbitCleared: true cego em planeta com defaultOrbitCleared == false sem clear-orbit no DB
+    const blindOrbit = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
       accountId: p1.accountId,
       planetId: 'planet_terra_verde',
       won: true,
       orbitCleared: true,
+    });
+    assert.equal(blindOrbit.status, 409);
+    assert.equal(blindOrbit.body.code, 'orbit_not_cleared');
+
+    // Limpa órbita de Terra Nova via rota autoritativa antes da batalha terrestre
+    const clearTerra = await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p1.token, {
+      accountId: p1.accountId,
+      planetId: 'planet_terra_verde',
+      heroLevel: 1,
+    });
+    assert.equal(clearTerra.status, 200);
+    assert.equal(clearTerra.body.orbitCleared, true);
+
+    // Vitória em Terra Nova com órbita limpa no DB -> groundBattleWon + recompensas autoritativas
+    const battleOk = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p1.token, {
+      accountId: p1.accountId,
+      planetId: 'planet_terra_verde',
+      won: true,
       durationSeconds: 210,
       troopsTrained: 15,
       creepsKilled: 30,
@@ -256,7 +274,7 @@ test('Planet Conquest HTTP: auth, spoofing, órbita/nível, batalha, fundação,
     });
     assert.equal(col1.status, 200);
     assert.equal(col1.body.collected.planetsCollected, 1);
-    assert.equal(col1.body.collected.sovereigns, computeCycleYield(getConquestPlanetDef('planet_terra_verde'), 5).sovereigns * 3);
+    assert.equal(col1.body.collected.sovereigns, Math.round(computeCycleYield(getConquestPlanetDef('planet_terra_verde'), 5).sovereigns * 1.04) * 3);
 
     const colReplay = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p1.token, {
       accountId: p1.accountId,
@@ -351,12 +369,17 @@ test('Planet Conquest alignment: cerco exige Nv.2, aplica -50% nos tributos e b�
   try {
     const p = await registerPlayer(srv.baseUrl, 'SiegeCheck', 'siegecheck@planetdiscover.test');
 
-    // Conquista Terra Nova (Nv. 1)
+    // Conquista Terra Nova (Nv. 1): limpa órbita no DB antes da batalha terrestre
+    const clr = await reqJson(srv.baseUrl, 'POST', '/api/conquest/clear-orbit', p.token, {
+      accountId: p.accountId,
+      planetId: 'planet_terra_verde',
+      heroLevel: 1,
+    });
+    assert.equal(clr.status, 200);
     const bat = await reqJson(srv.baseUrl, 'POST', '/api/conquest/report-battle', p.token, {
       accountId: p.accountId,
       planetId: 'planet_terra_verde',
       won: true,
-      orbitCleared: true,
     });
     assert.equal(bat.status, 200);
     const fnd = await reqJson(srv.baseUrl, 'POST', '/api/conquest/found-colony', p.token, {
@@ -391,12 +414,13 @@ test('Planet Conquest alignment: cerco exige Nv.2, aplica -50% nos tributos e b�
     assert.equal(siegeLv2.status, 200);
     assert.equal(siegeLv2.body.siegeActive, true);
 
-    // Avança 2 ciclos sob cerco e verifica penalidade de -50%
+    // Avança 2 ciclos sob cerco e verifica penalidade de -50% com bônus galáctico (1.04×)
+    const gMult = 1.04;
     const baseYield = computeCycleYield(getConquestPlanetDef('planet_terra_verde'), 2);
-    const expectedCycleSov = Math.max(1, Math.round(baseYield.sovereigns * SIEGE_TRIBUTE_MULTIPLIER));
-    const expectedCycleMet = Math.max(1, Math.round(baseYield.metals * SIEGE_TRIBUTE_MULTIPLIER));
-    const expectedCycleMin = Math.max(1, Math.round(baseYield.minerals * SIEGE_TRIBUTE_MULTIPLIER));
-    const expectedCycleOrg = Math.max(1, Math.round(baseYield.organic * SIEGE_TRIBUTE_MULTIPLIER));
+    const expectedCycleSov = Math.max(1, Math.round(baseYield.sovereigns * gMult * SIEGE_TRIBUTE_MULTIPLIER));
+    const expectedCycleMet = Math.max(1, Math.round(baseYield.metals * gMult * SIEGE_TRIBUTE_MULTIPLIER));
+    const expectedCycleMin = Math.max(1, Math.round(baseYield.minerals * gMult * SIEGE_TRIBUTE_MULTIPLIER));
+    const expectedCycleOrg = Math.max(1, Math.round(baseYield.organic * gMult * SIEGE_TRIBUTE_MULTIPLIER));
 
     srv.advanceSeconds(120);
     const colSiege = await reqJson(srv.baseUrl, 'POST', '/api/conquest/collect-tributes', p.token, {
@@ -408,9 +432,9 @@ test('Planet Conquest alignment: cerco exige Nv.2, aplica -50% nos tributos e b�
     assert.equal(colSiege.body.collected.metals, expectedCycleMet * 2);
     assert.equal(colSiege.body.collected.minerals, expectedCycleMin * 2);
     assert.equal(colSiege.body.collected.organic, expectedCycleOrg * 2);
-    assert.ok(colSiege.body.collected.sovereigns < baseYield.sovereigns * 2);
+    assert.ok(colSiege.body.collected.sovereigns < Math.round(baseYield.sovereigns * gMult) * 2);
 
-    // Resolve cerco e confirma volta a 100% no próximo ciclo
+    // Resolve cerco e confirma volta a 100% (* galacticMult) no próximo ciclo
     const clear = await reqJson(srv.baseUrl, 'POST', '/api/conquest/resolve-siege', p.token, {
       accountId: p.accountId,
       planetId: 'planet_terra_verde',
@@ -424,7 +448,7 @@ test('Planet Conquest alignment: cerco exige Nv.2, aplica -50% nos tributos e b�
       planetId: 'planet_terra_verde',
     });
     assert.equal(colFull.status, 200);
-    assert.equal(colFull.body.collected.sovereigns, baseYield.sovereigns);
+    assert.equal(colFull.body.collected.sovereigns, Math.round(baseYield.sovereigns * gMult));
   } finally {
     await srv.close();
   }

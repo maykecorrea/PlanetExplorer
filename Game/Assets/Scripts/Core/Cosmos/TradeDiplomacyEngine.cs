@@ -252,17 +252,28 @@ namespace PlanetDiscover.Core.Cosmos
             }
             if (standing.HasTradePact) tierBonus += 0.05f;
 
-            return Math.Max(3, (int)Math.Round(def.BasePrice * qualityMult * demandMult * tierBonus));
+            int normalSell = Math.Max(1, (int)Math.Round(def.BasePrice * demandMult * tierBonus));
+            int minSamePlanetBuy = GetBuyPrice(itemId, planet, nomadDiscountActive: true);
+            if (minSamePlanetBuy > 0)
+            {
+                int noArbitrageCap = Math.Max(1, minSamePlanetBuy - 1);
+                if (normalSell > noArbitrageCap)
+                    normalSell = noArbitrageCap;
+            }
+
+            if (quality == ItemQuality.Normal)
+                return normalSell;
+            return Math.Max(1, (int)Math.Round(normalSell * qualityMult));
         }
 
         public bool BuyFromPlanet(string itemId, int quantity, PlanetNode planet, InventorySystem inv, bool nomadDiscount, out string reason)
         {
-            if (quantity <= 0 || planet == null || ItemCatalog.Get(itemId) == null)
+            var itemDef = ItemCatalog.Get(itemId);
+            if (quantity <= 0 || planet == null || inv == null || itemDef == null)
             {
                 reason = "Item ou planeta inválido.";
                 return false;
             }
-            var itemDef = ItemCatalog.Get(itemId);
             if (!HistoricalItemRules.CanListInShop(itemDef))
             {
                 reason = "Itens históricos e Pets não estão à venda.";
@@ -280,7 +291,13 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             int unitPrice = GetBuyPrice(itemId, planet, nomadDiscount);
-            int total = unitPrice * quantity;
+            long totalLong = (long)unitPrice * quantity;
+            if (totalLong <= 0 || totalLong > int.MaxValue)
+            {
+                reason = "Quantidade inválida (valor total excede o limite seguro).";
+                return false;
+            }
+            int total = (int)totalLong;
             if (inv.Gold < total)
             {
                 reason = $"SOB insuficientes ({total:N0} SOB necessários).";
@@ -293,22 +310,23 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             inv.Gold -= total;
-            TotalTradeVolumeSovereigns += total;
+            TotalTradeVolumeSovereigns = (int)Math.Min(int.MaxValue, (long)TotalTradeVolumeSovereigns + total);
             ModifyReputation(planet.ControllingFaction, 1);
-            reason = $"Comprado {quantity}x {ItemCatalog.Get(itemId).Name} por {total:N0} SOB.";
+            reason = $"Comprado {quantity}x {itemDef.Name} por {total:N0} SOB.";
             return true;
         }
 
         public bool SellToPlanet(string itemId, ItemQuality quality, int quantity, PlanetNode planet, InventorySystem inv, out string reason)
         {
-            if (quantity <= 0 || planet == null || ItemCatalog.Get(itemId) == null)
+            var itemDef = ItemCatalog.Get(itemId);
+            if (quantity <= 0 || planet == null || inv == null || itemDef == null)
             {
                 reason = "Item ou planeta inválido.";
                 return false;
             }
-            if (!ItemCatalog.Get(itemId).CanSell)
+            if (!itemDef.CanSell)
             {
-                reason = HistoricalItemRules.SellRefusal(ItemCatalog.Get(itemId), true);
+                reason = HistoricalItemRules.SellRefusal(itemDef, true);
                 return false;
             }
             if (inv.GetCount(itemId, quality) < quantity)
@@ -318,14 +336,25 @@ namespace PlanetDiscover.Core.Cosmos
             }
 
             int unitPrice = GetSellPrice(itemId, quality, planet);
-            int total = unitPrice * quantity;
+            long totalLong = (long)unitPrice * quantity;
+            if (totalLong <= 0 || totalLong > int.MaxValue)
+            {
+                reason = "Quantidade inválida (valor total excede o limite seguro).";
+                return false;
+            }
+            int total = (int)totalLong;
+            if ((long)inv.Gold + total > int.MaxValue)
+            {
+                reason = "Saldo de SOB atingiria o limite máximo seguro.";
+                return false;
+            }
             inv.RemoveItem(itemId, quantity, quality);
             inv.Gold += total;
-            TotalTradeVolumeSovereigns += total;
+            TotalTradeVolumeSovereigns = (int)Math.Min(int.MaxValue, (long)TotalTradeVolumeSovereigns + total);
             ModifyReputation(planet.ControllingFaction, planet.HighDemandItemIds.Contains(itemId) ? 3 : 2);
 
             string demandTag = planet.HighDemandItemIds.Contains(itemId) ? " [ALTA DEMANDA!]" : "";
-            reason = $"Vendido {quantity}x {ItemCatalog.Get(itemId).Name} ({quality}) por +{total:N0} SOB!{demandTag}";
+            reason = $"Vendido {quantity}x {itemDef.Name} ({quality}) por +{total:N0} SOB!{demandTag}";
             return true;
         }
 
@@ -556,7 +585,7 @@ namespace PlanetDiscover.Core.Cosmos
             inv.Gold += c.RewardGold;
             crystalDustEarned = Math.Max(0, c.RewardCrystalDust);
             TotalCompletedContracts++;
-            TotalTradeVolumeSovereigns += c.RewardGold;
+            TotalTradeVolumeSovereigns = (int)Math.Min(int.MaxValue, (long)TotalTradeVolumeSovereigns + Math.Max(0, c.RewardGold));
             ModifyReputation(c.Faction, c.RewardReputation);
 
             string dustPart = crystalDustEarned > 0 ? $" · +{crystalDustEarned} Pó de Estrela" : "";

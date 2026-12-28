@@ -321,6 +321,15 @@ namespace PlanetDiscover.Backend
             SpaceBounties = new SpaceBountyBoardState();
             SpaceBounties.EnsureInitialized();
             HabitatDiscovery = new HabitatDiscoveryProgress();
+            Hangar = new HangarFleetManager();
+            if (Galaxy != null)
+                Galaxy.ResetShipAndOrbitForNewCampaign();
+            Bestiary = new BestiaryDiscoveryState();
+            Trade = new TradeDiplomacyEngine();
+            ActiveMotherShipDeck = MotherShipDeckLevel.Level2_EngineRoom;
+            ActiveOrbitalBattle = null;
+            _orbitalOutcomeApplied = false;
+            IsInsideMotherShip = false;
             VaelMoraProgressSerialized = "";
             FerrumIXProgressSerialized = "";
             NoZeroProgressSerialized = "";
@@ -2399,6 +2408,7 @@ namespace PlanetDiscover.Backend
             Journey.FirstPlanetConquered = false;
             Journey.ConqueredPlanetIds = new List<string>();
             PlanetConquest.ResetForNewCampaign(Galaxy);
+            Trade.RefreshContractBoard(Galaxy, Rng, maxActiveContracts: 4);
             GameplayTutorialFlow.ResetForNewGame(Journey);
             Journey.CurrentStage = PlayerJourneyStage.Prologue;
             IsInsideMotherShip = false;
@@ -2505,6 +2515,7 @@ namespace PlanetDiscover.Backend
             Journey.FirstPlanetConquered = false;
             Journey.ConqueredPlanetIds = new List<string>();
             PlanetConquest.ResetForNewCampaign(Galaxy);
+            Trade.RefreshContractBoard(Galaxy, Rng, maxActiveContracts: 4);
             GameplayTutorialFlow.ResetForNewGame(Journey);
             Journey.CurrentStage = PlayerJourneyStage.Prologue;
             IsInsideMotherShip = false;
@@ -7419,6 +7430,7 @@ namespace PlanetDiscover.Backend
             if (CurrentMode == GameModeState.TacticalCombat || CurrentMode == GameModeState.PvPArena || CurrentMode == GameModeState.OrbitalCombat)
                 return ActionResult.Fail("Termine a batalha atual antes de iniciar nova viagem.");
 
+            Galaxy.SyncColonyWarpFuelMultiplier(PlanetConquest);
             if (!Galaxy.CanTravelTo(planetId, Upgrades.WarpDockLevel, Upgrades.PlanetaryShieldLevel, out int fuelCost, out string checkReason))
                 return ActionResult.Fail(checkReason);
 

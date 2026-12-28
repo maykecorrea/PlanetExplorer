@@ -131,6 +131,11 @@ namespace PlanetDiscover.Presentation.UI
 
                     string badgeLabel = isCentralBase ? "BASE" : (isConfedPlanet ? "CAPITAL" : "HUB");
                     rowBtn.Add(AtlasBadge(badgeLabel, accent, isConfedPlanet ? 54 : 48));
+                    string facIconPath = isCentralBase
+                        ? "Textures/UI/SpaceCombat/Icons/icon_faction_anu"
+                        : "Textures/UI/SpaceCombat/Icons/icon_faction_confederated";
+                    var facIcon = CosmicUi.CreateInlineImageIcon(facIconPath, 14f, "atlas_hub_fac_icon");
+                    if (facIcon != null) { facIcon.style.marginRight = 4; rowBtn.Add(facIcon); }
 
                     var thumb = new VisualElement();
                     thumb.pickingMode = PickingMode.Ignore;
@@ -138,11 +143,12 @@ namespace PlanetDiscover.Presentation.UI
                     SetRadius(thumb, 11);
                     SetBorder(thumb, 1.4f, accent);
                     thumb.style.overflow = Overflow.Hidden;
+                    int hubPlanetIdx = (Mathf.Abs(hi) % 6) + 1;
                     Texture2D hubPortrait = isCentralBase
                         ? LoadSpaceArt("Textures/UI/Ships/ship_anu_ark_planetary")
                         : (isConfedPlanet
-                            ? (SpaceUniverseStarMapView.LoadConfederatedPlanetTexture() ?? LoadSpaceArt("Textures/UI/Loading/loading_aurea_nexo"))
-                            : LoadSpaceArt("Textures/UI/Loading/loading_aurea_nexo"));
+                            ? (SpaceUniverseStarMapView.LoadConfederatedPlanetTexture() ?? LoadSpaceArt($"Textures/UI/SpaceCombat/hud_cosmic_planet_{hubPlanetIdx}"))
+                            : LoadSpaceArt($"Textures/UI/SpaceCombat/hud_cosmic_planet_{hubPlanetIdx}"));
                     if (hubPortrait != null)
                     {
                         thumb.style.backgroundImage = new StyleBackground(hubPortrait);
@@ -1187,7 +1193,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (changed)
                 {
                     var capTex = SpaceUniverseStarMapView.LoadConfederatedPlanetTexture()
-                              ?? LoadSpaceArt("Textures/UI/Loading/loading_aurea_nexo");
+                              ?? LoadSpaceArt("Textures/UI/SpaceCombat/hud_cosmic_planet_1");
                     if (capTex != null)
                     {
                         _atlasDetailsImg.style.backgroundImage = new StyleBackground(capTex);

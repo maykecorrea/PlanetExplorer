@@ -337,11 +337,37 @@ namespace PlanetDiscover.Core.Cosmos
             return (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
         }
 
+        [NonSerialized]
+        public float ColonyWarpFuelCostMultiplier = 1.0f;
+
+        /// <summary>Sincroniza o desconto de combustível de dobra das colônias conquistadas (até -25%).</summary>
+        public void SyncColonyWarpFuelMultiplier(PlanetConquestManager conquest)
+        {
+            ColonyWarpFuelCostMultiplier = conquest != null
+                ? Math.Max(0.75f, Math.Min(1.0f, conquest.GetGalacticConquestBonuses().WarpFuelCostMultiplier))
+                : 1.0f;
+        }
+
         public int ComputeFuelCost(PlanetNode from, PlanetNode to, int warpDockLevel)
         {
+            return ComputeFuelCost(from, to, warpDockLevel, ColonyWarpFuelCostMultiplier);
+        }
+
+        public int ComputeFuelCost(PlanetNode from, PlanetNode to, int warpDockLevel, PlanetConquestManager conquest)
+        {
+            float mult = conquest != null ? conquest.GetGalacticConquestBonuses().WarpFuelCostMultiplier : ColonyWarpFuelCostMultiplier;
+            return ComputeFuelCost(from, to, warpDockLevel, mult);
+        }
+
+        public int ComputeFuelCost(PlanetNode from, PlanetNode to, int warpDockLevel, float colonyFuelCostMultiplier)
+        {
+            if (from == null || to == null) return 1;
             float dist = DistanceBetween(from, to);
             float discount = Math.Max(0.45f, 1.0f - (warpDockLevel - 1) * 0.12f);
-            return Math.Max(1, (int)Math.Ceiling((dist / 7f) * discount));
+            float colonyMult = float.IsNaN(colonyFuelCostMultiplier) || float.IsInfinity(colonyFuelCostMultiplier)
+                ? 1.0f
+                : Math.Max(0.75f, Math.Min(1.0f, colonyFuelCostMultiplier));
+            return Math.Max(1, (int)Math.Ceiling((dist / 7f) * discount * colonyMult));
         }
 
         public bool CanTravelTo(string targetPlanetId, int warpDockLevel, int shieldLevel, out int fuelCost, out string reason)
@@ -669,6 +695,34 @@ namespace PlanetDiscover.Core.Cosmos
             return node;
         }
 
+        /// <summary>
+        /// Restaura nave, combustível, configuração de motor e defesas orbitais para nova campanha,
+        /// preservando <see cref="GalaxySeed"/> e a lista canônica de 11 planetas (remove planetas secretos).
+        /// </summary>
+        public void ResetShipAndOrbitForNewCampaign()
+        {
+            Ship = new StarshipState();
+            ColonyWarpFuelCostMultiplier = 1.0f;
+            SetSecretPlanetAetherUnlocked(false);
+            if (Planets == null) return;
+            for (int i = Planets.Count - 1; i >= 0; i--)
+            {
+                var p = Planets[i];
+                if (p == null)
+                {
+                    Planets.RemoveAt(i);
+                    continue;
+                }
+                if (p.PlanetId != null && p.PlanetId.StartsWith("cosmos_planet_", StringComparison.OrdinalIgnoreCase))
+                {
+                    Planets.RemoveAt(i);
+                    continue;
+                }
+                bool isBase = string.Equals(p.PlanetId, "planet_terra_verde", StringComparison.OrdinalIgnoreCase);
+                p.OrbitalDefenseCleared = isBase || !p.IsColonized;
+            }
+        }
+
         public bool RefuelFromInventory(InventorySystem inv, out string reason)
         {
             if (Ship.Fuel >= Ship.MaxFuel)
@@ -684,6 +738,16 @@ namespace PlanetDiscover.Core.Cosmos
             Ship.Fuel = Math.Min(Ship.MaxFuel, Ship.Fuel + 5);
             reason = $"Nave reabastecida (+5 combustível, total {Ship.Fuel}/{Ship.MaxFuel}).";
             return true;
+        }
+
+        /// <summary>
+        /// Recuperação de emergência anti-softlock quando o tanque está em 0 e não há células, minerais ou SOB.
+        /// </summary>
+        public bool TryEmergencyWarpRecovery(InventorySystem inv, ResourceMineSystem resourceMine, out string reason)
+        {
+            bool ok = MotherShipEngineControlSystem.TryEmergencyWarpRecovery(Ship, inv, resourceMine, out var res);
+            reason = res.MessagePt;
+            return ok;
         }
     }
 }

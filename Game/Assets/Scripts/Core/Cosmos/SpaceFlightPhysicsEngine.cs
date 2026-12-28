@@ -355,6 +355,14 @@ namespace PlanetDiscover.Core.Cosmos
         public float CurrentWarpFuelRegenPerSec;
         public float WarpSpeedPeakReached;
 
+        // Modificadores ativos sincronizados de MotherShipEngineControlSystem.ComputeFlightModifiers
+        public float EngineThrustMultiplier = 1.0f;
+        public float EngineBoostMultiplier = 1.0f;
+        public float EngineWarpSpeedMultiplier = 1.0f;
+        public float EngineWarpFuelBurnMultiplier = 1.0f;
+        public float EngineWarpFuelRegenMultiplier = 1.0f;
+        public float EngineMaxWarpFuelBonus = 0.0f;
+
         // Piloto de Dobra Quântica (Planeta Base / Alvo ou Dobra Direcional Livre) & Sincronia Orbital
         public bool WarpActive;
         public SpaceWarpMode WarpMode = SpaceWarpMode.None;
@@ -907,14 +915,42 @@ namespace PlanetDiscover.Core.Cosmos
                 Ship.WarpFuel = Math.Max(0f, Math.Min(cap, Ship.WarpFuel + Math.Max(0f, amount)));
         }
 
+        /// <summary>
+        /// Sincroniza diretamente a configuração do Reator/Motor da Nave-Mãe com a física 3D.
+        /// Preserva comportamento padrão (1.0×) quando o motor está em modo Balanced (4/4/4, Nv.1/Nv.1).
+        /// </summary>
+        public void ApplyEngineConfig(MotherShipEngineConfigState config, float baseMaxWarpFuel = MothershipLoadoutSystem.BaseMaxWarpFuel)
+        {
+            var mods = MotherShipEngineControlSystem.ComputeFlightModifiers(config);
+            Ship.EngineThrustMultiplier = mods.ThrustMultiplier;
+            Ship.EngineBoostMultiplier = mods.BoostMultiplier;
+            Ship.EngineWarpSpeedMultiplier = mods.WarpSpeedMultiplier;
+            Ship.EngineWarpFuelBurnMultiplier = mods.WarpFuelBurnMultiplier;
+            Ship.EngineWarpFuelRegenMultiplier = mods.WarpFuelRegenMultiplier;
+            Ship.EngineMaxWarpFuelBonus = mods.MaxWarpFuelBonus;
+
+            float safeBase = Math.Max(40f, baseMaxWarpFuel > 1f ? baseMaxWarpFuel : MothershipLoadoutSystem.BaseMaxWarpFuel);
+            float prevCap = Math.Max(1f, Ship.MaxWarpFuel);
+            float targetCap = safeBase + mods.MaxWarpFuelBonus;
+            Ship.MaxWarpFuel = targetCap;
+            if (Ship.WarpFuel > targetCap)
+                Ship.WarpFuel = targetCap;
+            else if (Ship.WarpFuel >= prevCap - 0.01f)
+                Ship.WarpFuel = targetCap;
+        }
+
         public bool HasEnoughWarpFuelToEngage => Ship.WarpFuel >= Ship.WarpFuelMinToEngage;
 
         public float ComputeCurrentWarpFuelBurnRate()
         {
             if (!Ship.WarpActive) return 0f;
-            float baseScale = Math.Max(120f, Ship.MaxWarpSpeed);
+            float baseScale = Math.Max(120f, Ship.MaxWarpSpeed * Math.Max(0.5f, Ship.EngineWarpSpeedMultiplier));
             float speedRatio = Math.Max(0f, Ship.Velocity.Magnitude / baseScale);
-            return Math.Max(0.5f, Ship.WarpFuelBurnBasePerSec + (float)Math.Log(1.0 + speedRatio * 2.5) * Ship.WarpFuelBurnSpeedScale * 2.4f);
+            float rawBurn = Math.Max(0.5f, Ship.WarpFuelBurnBasePerSec + (float)Math.Log(1.0 + speedRatio * 2.5) * Ship.WarpFuelBurnSpeedScale * 2.4f);
+            float engineBurn = float.IsNaN(Ship.EngineWarpFuelBurnMultiplier) || Ship.EngineWarpFuelBurnMultiplier <= 0f
+                ? 1.0f
+                : Math.Max(0.25f, Ship.EngineWarpFuelBurnMultiplier);
+            return Math.Max(0.25f, rawBurn * engineBurn);
         }
 
         public bool TryEngageWarpToTarget(out string message)
@@ -1329,7 +1365,10 @@ namespace PlanetDiscover.Core.Cosmos
                         if (nearPlanet != null && distP <= nearPlanet.DockingOrbitRadius * 1.35f)
                             regenMult = 2.0f;
                     }
-                    float regenRate = Math.Max(0f, Ship.WarpFuelPassiveRegenPerSec) * regenMult;
+                    float engineRegen = float.IsNaN(Ship.EngineWarpFuelRegenMultiplier) || Ship.EngineWarpFuelRegenMultiplier <= 0f
+                        ? 1.0f
+                        : Math.Max(0.25f, Ship.EngineWarpFuelRegenMultiplier);
+                    float regenRate = Math.Max(0f, Ship.WarpFuelPassiveRegenPerSec) * regenMult * engineRegen;
                     Ship.CurrentWarpFuelRegenPerSec = regenRate;
                     Ship.WarpFuel = Math.Min(fuelCap, Ship.WarpFuel + regenRate * dt);
                 }
@@ -1427,18 +1466,20 @@ namespace PlanetDiscover.Core.Cosmos
                     else
                         Ship.BoostEnergy = Math.Min(1f, Ship.BoostEnergy + Ship.BoostRegenPerSec * dt);
 
-                    float boostMult = usingBoost ? Ship.AfterburnerMultiplier : 1.0f;
-                    float thrustScale = 0.55f + 0.45f * limiter;
-                    float activeCap = Math.Max(1f, (usingBoost ? Ship.MaxBoostSpeed : Ship.MaxNormalSpeed) * limiter);
+                    float engineThrust = float.IsNaN(Ship.EngineThrustMultiplier) || Ship.EngineThrustMultiplier <= 0f ? 1.0f : Math.Max(0.4f, Ship.EngineThrustMultiplier);
+                    float engineBoost = float.IsNaN(Ship.EngineBoostMultiplier) || Ship.EngineBoostMultiplier <= 0f ? 1.0f : Math.Max(0.5f, Ship.EngineBoostMultiplier);
+                    float boostMult = usingBoost ? Ship.AfterburnerMultiplier * engineBoost : 1.0f;
+                    float thrustScale = (0.55f + 0.45f * limiter) * engineThrust;
+                    float activeCap = Math.Max(1f, (usingBoost ? Ship.MaxBoostSpeed * engineBoost : Ship.MaxNormalSpeed * engineThrust) * limiter);
                     float fwdSpeed = Math.Max(0f, CosmicQuat.Dot(Ship.Velocity, Ship.Orientation.Forward));
                     float speedFrac = Math.Max(0f, Math.Min(1f, fwdSpeed / activeCap));
                     // Rampa progressiva: arranque suave sem tranco, perdendo empurrão aos poucos ao se aproximar do top speed
                     float accelCurve = 1.0f - 0.58f * (float)Math.Pow(speedFrac, 1.35);
                     float fwdForce = effForward >= 0f
                         ? effForward * Ship.MainThrustForce * boostMult * thrustScale * accelCurve
-                        : effForward * Ship.RetroThrustForce;
-                    float rightForce = input.StrafeRight * Ship.StrafeThrustForce * (usingBoost ? 1.35f : 1f);
-                    float upForce = input.StrafeUp * Ship.StrafeThrustForce * (usingBoost ? 1.35f : 1f);
+                        : effForward * Ship.RetroThrustForce * engineThrust;
+                    float rightForce = input.StrafeRight * Ship.StrafeThrustForce * engineThrust * (usingBoost ? 1.35f : 1f);
+                    float upForce = input.StrafeUp * Ship.StrafeThrustForce * engineThrust * (usingBoost ? 1.35f : 1f);
 
                     CosmicVec3 forceWorld =
                         Ship.Orientation.Forward * fwdForce +
@@ -1515,8 +1556,10 @@ namespace PlanetDiscover.Core.Cosmos
             else
             {
                 float limiter = Math.Max(MinSpeedLimiterRatio, Math.Min(MaxSpeedLimiterRatio, Ship.SpeedLimiterRatio));
-                float maxNorm = Ship.MaxNormalSpeed * limiter;
-                float maxBoost = Ship.MaxBoostSpeed * limiter;
+                float engineThrust = float.IsNaN(Ship.EngineThrustMultiplier) || Ship.EngineThrustMultiplier <= 0f ? 1.0f : Math.Max(0.4f, Ship.EngineThrustMultiplier);
+                float engineBoost = float.IsNaN(Ship.EngineBoostMultiplier) || Ship.EngineBoostMultiplier <= 0f ? 1.0f : Math.Max(0.5f, Ship.EngineBoostMultiplier);
+                float maxNorm = Ship.MaxNormalSpeed * engineThrust * limiter;
+                float maxBoost = Ship.MaxBoostSpeed * engineBoost * limiter;
                 float speedLimit = input.Afterburner && Ship.BoostEnergy > 0.02f ? maxBoost : maxNorm;
                 if (inBlackHoleCaptureZone)
                     speedLimit = Math.Max(speedLimit, 210f); // Permite queda relativística acelerada dentro do poço negro
@@ -1622,7 +1665,7 @@ namespace PlanetDiscover.Core.Cosmos
             Ship.LocalAngularVelocity = new CosmicVec3(0f, bendRight * 1.15f, 0f);
 
             // Aceleração crescente ao infinito (zero limite de velocidade!) + detecção contínua de chegada orbital
-            float baseScale = Math.Max(120f, Ship.MaxWarpSpeed);
+            float baseScale = Math.Max(120f, Ship.MaxWarpSpeed * Math.Max(0.5f, Ship.EngineWarpSpeedMultiplier));
             float t = Ship.WarpElapsedSeconds;
             float warpAccelRate = (baseScale * 0.42f) * (1.0f + t * 0.85f + t * t * 0.22f);
             float curSpeed = Ship.Velocity.Magnitude;
@@ -1686,7 +1729,7 @@ namespace PlanetDiscover.Core.Cosmos
             Ship.LocalAngularVelocity = new CosmicVec3(pitchCmd * 0.9f, yawCmd * 1.35f, input.Roll * 1.1f);
 
             // Velocidade da Dobra CRESCENTE AO INFINITO (zero teto de velocidade; limitada apenas pelo Combustível de Dobra!)
-            float baseScale = Math.Max(120f, Ship.MaxWarpSpeed);
+            float baseScale = Math.Max(120f, Ship.MaxWarpSpeed * Math.Max(0.5f, Ship.EngineWarpSpeedMultiplier));
             float t = Ship.WarpElapsedSeconds;
             float forwardSurge = input.ThrottleForward > 0.08f ? 1.25f : 1.0f;
             float warpAccelRate = (baseScale * 0.42f) * (1.0f + t * 0.85f + t * t * 0.22f) * forwardSurge;

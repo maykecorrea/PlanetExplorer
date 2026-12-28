@@ -512,8 +512,8 @@ namespace PlanetDiscover.Presentation
             }
 
             OnToastMessage?.Invoke(TLocal(
-                "★ Bem-vindo ao Santuário do Éter (Planeta Secreto)!",
-                "★ Welcome to Aether Sanctuary (Secret Planet)!"));
+                "Bem-vindo ao Santuário do Éter (Planeta Secreto)!",
+                "Welcome to Aether Sanctuary (Secret Planet)!"));
         }
 
         public void ExitSecretPlanetSanctuary()
@@ -885,11 +885,11 @@ namespace PlanetDiscover.Presentation
             }
 
             _sanctuaryStatusLinePt = newlyUnlocked
-                ? $"★ CLASSE SECRETA DESBLOQUEADA: {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Disponível na aba Profissões."
-                : $"★ Altar Sintonizado! A classe secreta {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) já está desbloqueada para o seu grupo.";
+                ? $"CLASSE SECRETA DESBLOQUEADA: {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Disponível na aba Profissões."
+                : $"Altar Sintonizado! A classe secreta {SpecialCosmicMageClassSystem.ClassDisplayNamePt} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) já está desbloqueada para o seu grupo.";
             _sanctuaryStatusLineEn = newlyUnlocked
-                ? $"★ SECRET CLASS UNLOCKED: {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Available in the Professions tab."
-                : $"★ Altar Attuned! The secret class {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) is unlocked for your party.";
+                ? $"SECRET CLASS UNLOCKED: {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId})! Available in the Professions tab."
+                : $"Altar Attuned! The secret class {SpecialCosmicMageClassSystem.ClassDisplayNameEn} ({SecretPlanetBiomeRegistry.UnlocksSpecialClassId}) is unlocked for your party.";
 
             GameAudioManager.Instance?.PlaySfx(GameSfxKind.LevelUp, 1.0f);
             OnToastMessage?.Invoke(TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn));
@@ -919,8 +919,8 @@ namespace PlanetDiscover.Presentation
                 if (_secretSanctuaryGuardianGo != null)
                     _secretSanctuaryGuardianGo.transform.localScale = Vector3.one * 0.72f;
 
-                _sanctuaryStatusLinePt = "★ Guardião do Éter derrotado! Pressione [F] para sintonizar o Altar e desbloquear Arconte do Éter!";
-                _sanctuaryStatusLineEn = "★ Aether Guardian defeated! Press [F] to attune the Altar and unlock Aether Archon!";
+                _sanctuaryStatusLinePt = "Guardião do Éter derrotado! Pressione [F] para sintonizar o Altar e desbloquear Arconte do Éter!";
+                _sanctuaryStatusLineEn = "Aether Guardian defeated! Press [F] to attune the Altar and unlock Aether Archon!";
                 OnToastMessage?.Invoke(TLocal(_sanctuaryStatusLinePt, _sanctuaryStatusLineEn));
             }
             else if (interruptedTelegraph)
@@ -1229,8 +1229,8 @@ namespace PlanetDiscover.Presentation
                 && _session.SideQuests.IsClassUnlocked(SpecialCosmicMageClassSystem.ClassId);
 
             _sanctuaryPhaseBadge.text = SecretSanctuaryGuardianDefeated
-                ? TLocal("✦ FASE 2 · ALTAR DO ARCONTE DO ÉTER DESPERTO ✦", "✦ PHASE 2 · AETHER ARCHON ALTAR AWAKENED ✦")
-                : TLocal($"✦ FASE 1 · PROVAÇÃO DO GUARDIÃO DO ÉTER (Nv. {_sanctuaryEnemyLevel}) ✦", $"✦ PHASE 1 · AETHER GUARDIAN TRIAL (Lv. {_sanctuaryEnemyLevel}) ✦");
+                ? TLocal("FASE 2 · ALTAR DO ARCONTE DO ÉTER DESPERTO", "PHASE 2 · AETHER ARCHON ALTAR AWAKENED")
+                : TLocal($"FASE 1 · PROVAÇÃO DO GUARDIÃO DO ÉTER (Nv. {_sanctuaryEnemyLevel})", $"PHASE 1 · AETHER GUARDIAN TRIAL (Lv. {_sanctuaryEnemyLevel})");
 
             _sanctuaryTitleLabel.text = TLocal("SANTUÁRIO DO ÉTER — PLANETA SECRETO", "AETHER SANCTUARY — SECRET PLANET");
 
@@ -1265,7 +1265,7 @@ namespace PlanetDiscover.Presentation
             _sanctuaryGuardBtn.SetEnabled(!SecretSanctuaryGuardianDefeated && _sanctuaryGuardCd <= 0.01f);
 
             _sanctuaryAttuneBtn.text = classUnlocked
-                ? TLocal("✓ [F] ARCONTE DO ÉTER DESBLOQUEADO", "✓ [F] AETHER ARCHON UNLOCKED")
+                ? TLocal("[OK] [F] ARCONTE DO ÉTER DESBLOQUEADO", "[OK] [F] AETHER ARCHON UNLOCKED")
                 : TLocal("[F] SINTONIZAR ALTAR (ARCONTE DO ÉTER)", "[F] ATTUNE ALTAR (AETHER ARCHON)");
             _sanctuaryAttuneBtn.SetEnabled(SecretSanctuaryGuardianDefeated);
 

@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Presentation.Input;
@@ -370,19 +371,24 @@ namespace PlanetDiscover.Presentation.UI
         private Label _cruiseReadout;
         private bool _suppressSliderCallbacks;
 
+        private readonly Func<GameSession> _getSession;
         private Button _modalRcsBtn;
         private Button _modalOrbitBtn;
         private Button _modalWarpBtn;
         private Button _modalStopBtn;
+        private Button _modalEmergencyRecoveryBtn;
+        private Label _modalEmergencyFeedbackLbl;
 
         public SpacePropulsionControlView(
             VisualElement rootForStyleSheet,
             VisualElement hudHost,
             Func<SpaceFlightWorld3DController> getFlightCtrl,
-            Action onStateChanged)
+            Action onStateChanged,
+            Func<GameSession> getSession = null)
         {
             _getFlightCtrl = getFlightCtrl;
             _onStateChanged = onStateChanged;
+            _getSession = getSession;
 
             var sheet = Resources.Load<StyleSheet>(StyleSheetResource);
             if (sheet != null && rootForStyleSheet != null)
@@ -589,11 +595,11 @@ namespace PlanetDiscover.Presentation.UI
             stageRow.style.display = DisplayStyle.None;
             HudCard.Add(stageRow);
 
-            _hudStagePill = new Label("CRUZEIRO IÔNICO") { name = "SpacePropulsionStageBadge", pickingMode = PickingMode.Ignore };
+            _hudStagePill = new Label(LocalizationCatalog.T("CRUZEIRO IÔNICO", "ION CRUISE")) { name = "SpacePropulsionStageBadge", pickingMode = PickingMode.Ignore };
             _hudStagePill.AddToClassList("pd-sp-stage-pill");
             stageRow.Add(_hudStagePill);
 
-            _hudLimitPill = new Label("LIM 100%") { name = "SpaceSpeedLimiterBadge", pickingMode = PickingMode.Ignore };
+            _hudLimitPill = new Label(LocalizationCatalog.T("LIM 100%", "LIM 100%")) { name = "SpaceSpeedLimiterBadge", pickingMode = PickingMode.Ignore };
             _hudLimitPill.AddToClassList("pd-sp-limit-pill");
             stageRow.Add(_hudLimitPill);
 
@@ -628,15 +634,15 @@ namespace PlanetDiscover.Presentation.UI
             orbitBox.style.display = DisplayStyle.None;
             HudCard.Add(orbitBox);
 
-            _hudOrbitMain = new Label("ÓRBITA: —") { pickingMode = PickingMode.Ignore };
+            _hudOrbitMain = new Label(LocalizationCatalog.T("ÓRBITA: —", "ORBIT: —")) { pickingMode = PickingMode.Ignore };
             _hudOrbitMain.AddToClassList("pd-sp-orbit-main");
             orbitBox.Add(_hudOrbitMain);
 
-            _hudOrbitSub = new Label("V.ORB 0  |  ESC 0 m/s") { pickingMode = PickingMode.Ignore };
+            _hudOrbitSub = new Label(LocalizationCatalog.T("V.ORB 0  |  ESC 0 m/s", "ORB.V 0  |  ESC 0 m/s")) { pickingMode = PickingMode.Ignore };
             _hudOrbitSub.AddToClassList("pd-sp-orbit-sub");
             orbitBox.Add(_hudOrbitSub);
 
-            _hudKillsSub = new Label("ALVO: [R] TROCAR  ·  COMBATE 8 FASES") { pickingMode = PickingMode.Ignore };
+            _hudKillsSub = new Label(LocalizationCatalog.T("ALVO: [R] TROCAR  ·  COMBATE 8 FASES", "TARGET: [R] CYCLE  ·  8-PHASE COMBAT")) { pickingMode = PickingMode.Ignore };
             _hudKillsSub.AddToClassList("pd-sp-kills-sub");
             orbitBox.Add(_hudKillsSub);
 
@@ -666,7 +672,7 @@ namespace PlanetDiscover.Presentation.UI
                 _onStateChanged?.Invoke();
             })
             {
-                text = "[O] SINC ÓRBITA"
+                text = LocalizationCatalog.T("[O] SINC ÓRBITA", "[O] MATCH ORBIT")
             };
             _hudOrbitBtn.AddToClassList("pd-sp-mini-btn");
             btnRow.Add(_hudOrbitBtn);
@@ -736,15 +742,14 @@ namespace PlanetDiscover.Presentation.UI
             headerRight.AddToClassList("pd-sp-modal-header-right");
             header.Add(headerRight);
 
-            _modalStagePill = new Label("CRUZEIRO IÔNICO") { pickingMode = PickingMode.Ignore };
+            _modalStagePill = new Label(LocalizationCatalog.T("CRUZEIRO IÔNICO", "ION CRUISE")) { pickingMode = PickingMode.Ignore };
             _modalStagePill.AddToClassList("pd-sp-stage-pill");
             headerRight.Add(_modalStagePill);
 
-            var closeBtn = new Button(() => SetModalOpen(false))
-            {
-                text = LocalizationCatalog.T("× FECHAR [ESC / U]", "× CLOSE [ESC / U]")
-            };
+            var closeBtn = new Button(() => SetModalOpen(false));
             closeBtn.AddToClassList("pd-sp-modal-close-btn");
+            CosmicUi.SetButtonIconAndText(closeBtn, "Textures/UI/PlanetaryConquest/Icons/icon_pc_close",
+                LocalizationCatalog.T("FECHAR [ESC / U]", "CLOSE [ESC / U]"), 13f, 5f);
             headerRight.Add(closeBtn);
 
             // Corpo em 2 colunas (Esquerda: Medidores & Barras Plasma | Direita: Controles Interativos)
@@ -773,7 +778,7 @@ namespace PlanetDiscover.Presentation.UI
             _modalSpeedBig.AddToClassList("pd-sp-hero-speed");
             speedHeroRow.Add(_modalSpeedBig);
 
-            _modalOrbitBodyLine = new Label("ÓRBITA: —") { pickingMode = PickingMode.Ignore };
+            _modalOrbitBodyLine = new Label(LocalizationCatalog.T("ÓRBITA: —", "ORBIT: —")) { pickingMode = PickingMode.Ignore };
             _modalOrbitBodyLine.AddToClassList("pd-sp-orbit-sub");
             speedHeroRow.Add(_modalOrbitBodyLine);
 
@@ -781,11 +786,11 @@ namespace PlanetDiscover.Presentation.UI
             statGrid.AddToClassList("pd-sp-telemetry-grid");
             speedCard.Add(statGrid);
 
-            statGrid.Add(BuildStatChip("FORÇA G", "0.00 G", true, out _modalStatG));
-            statGrid.Add(BuildStatChip("GRAVIDADE", "0.0 m/s²", false, out _modalStatGrav));
-            statGrid.Add(BuildStatChip("CAMPO MAG", "0.0 G", true, out _modalStatMag));
-            statGrid.Add(BuildStatChip("VEL. ORBITAL", "0 m/s", false, out _modalStatOrbit));
-            statGrid.Add(BuildStatChip("VEL. ESCAPE", "0 m/s", true, out _modalStatEscape));
+            statGrid.Add(BuildStatChip(LocalizationCatalog.T("FORÇA G", "G-FORCE"), "0.00 G", true, out _modalStatG));
+            statGrid.Add(BuildStatChip(LocalizationCatalog.T("GRAVIDADE", "GRAVITY"), "0.0 m/s²", false, out _modalStatGrav));
+            statGrid.Add(BuildStatChip(LocalizationCatalog.T("CAMPO MAG", "MAG FIELD"), "0.0 G", true, out _modalStatMag));
+            statGrid.Add(BuildStatChip(LocalizationCatalog.T("VEL. ORBITAL", "ORBITAL SPD"), "0 m/s", false, out _modalStatOrbit));
+            statGrid.Add(BuildStatChip(LocalizationCatalog.T("VEL. ESCAPE", "ESCAPE SPD"), "0 m/s", true, out _modalStatEscape));
 
             var barsCard = new VisualElement();
             barsCard.AddToClassList("pd-sp-section-card");
@@ -803,9 +808,16 @@ namespace PlanetDiscover.Presentation.UI
             barsCard.Add(BuildFramedBarGroup(
                 LocalizationCatalog.T("REATOR DE PÓS-COMBUSTÃO (BOOST)", "AFTERBURNER REACTOR (BOOST)"),
                 "pd-sp-bar-caption--gold", out _, out _modalBoostBarVal, out _modalBoostBar, large: true, showCenterText: true));
-            barsCard.Add(BuildFramedBarGroup(
+            var warpGroup = BuildFramedBarGroup(
                 LocalizationCatalog.T("NÚCLEO DE COMBUSTÍVEL DE DOBRA", "QUANTUM WARP FUEL CORE"),
-                "pd-sp-bar-caption--warp", out _, out _modalWarpBarVal, out _modalWarpBar, large: true, showCenterText: true));
+                "pd-sp-bar-caption--warp", out var warpCapLbl, out _modalWarpBarVal, out _modalWarpBar, large: true, showCenterText: true);
+            var fuelIc = CosmicUi.CreateInlineImageIcon("Textures/UI/SpaceCombat/Icons/icon_space_fuel_gauge", 14f, "prop_fuel_gauge_icon");
+            if (fuelIc != null && warpCapLbl?.parent != null)
+            {
+                fuelIc.style.marginRight = 5;
+                warpCapLbl.parent.Insert(0, fuelIc);
+            }
+            barsCard.Add(warpGroup);
 
             // ----- COLUNA DIREITA: PERFIS + SLIDERS + SISTEMAS DE VOO -----
             var colRight = new VisualElement();
@@ -901,7 +913,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _modalOrbitBtn = new Button(() => { _getFlightCtrl()?.PhysicsWorld?.ToggleOrbitMatch(out _); _onStateChanged?.Invoke(); })
             {
-                text = "[O] SINC ÓRBITA"
+                text = LocalizationCatalog.T("[O] SINC ÓRBITA", "[O] MATCH ORBIT")
             };
             _modalOrbitBtn.AddToClassList("pd-sp-action-btn");
             actionsGrid.Add(_modalOrbitBtn);
@@ -936,6 +948,46 @@ namespace PlanetDiscover.Presentation.UI
             _modalStopBtn.AddToClassList("pd-sp-action-btn");
             _modalStopBtn.AddToClassList("pd-sp-action-btn--brake");
             actionsGrid.Add(_modalStopBtn);
+
+            _modalEmergencyRecoveryBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                var sess = _getSession?.Invoke();
+                if (sess?.Galaxy?.Ship == null) return;
+                bool ok = MotherShipEngineControlSystem.TryEmergencyWarpRecovery(
+                    sess.Galaxy.Ship, sess.Inventory, sess.ResourceMine, out var res);
+                if (_modalEmergencyFeedbackLbl != null)
+                {
+                    _modalEmergencyFeedbackLbl.style.display = DisplayStyle.Flex;
+                    _modalEmergencyFeedbackLbl.text = LocalizationCatalog.TranslateText(res.MessagePt ?? "", GameSettingsManager.CurrentLanguage);
+                    _modalEmergencyFeedbackLbl.style.color = ok
+                        ? new Color(0.40f, 1.00f, 0.72f)
+                        : new Color(1.00f, 0.62f, 0.34f);
+                }
+                if (ok) sess.NotifyStateChanged();
+                _onStateChanged?.Invoke();
+            })
+            {
+                name = "SpaceBtnEmergencyWarpRecovery"
+            };
+            _modalEmergencyRecoveryBtn.AddToClassList("pd-sp-action-btn");
+            _modalEmergencyRecoveryBtn.style.marginTop = 6;
+            _modalEmergencyRecoveryBtn.style.width = Length.Percent(100);
+            _modalEmergencyRecoveryBtn.style.backgroundColor = new Color(0.56f, 0.16f, 0.18f, 0.96f);
+            _modalEmergencyRecoveryBtn.style.display = DisplayStyle.None;
+            CosmicUi.SetButtonIconAndText(_modalEmergencyRecoveryBtn,
+                "Textures/UI/SpaceCombat/Icons/icon_space_warp_alert",
+                LocalizationCatalog.T("RESGATE DE EMERGÊNCIA (+5 COMB.)", "EMERGENCY WARP RECOVERY (+5 FUEL)"),
+                14f, 6f);
+            actionsCard.Add(_modalEmergencyRecoveryBtn);
+
+            _modalEmergencyFeedbackLbl = new Label("") { name = "SpaceEmergencyRecoveryFeedback", pickingMode = PickingMode.Ignore };
+            _modalEmergencyFeedbackLbl.style.fontSize = 10;
+            _modalEmergencyFeedbackLbl.style.marginTop = 4;
+            _modalEmergencyFeedbackLbl.style.whiteSpace = WhiteSpace.Normal;
+            _modalEmergencyFeedbackLbl.style.display = DisplayStyle.None;
+            actionsCard.Add(_modalEmergencyFeedbackLbl);
+
             UIInputBlocker.AllowFreeCursorModifierClicksInHierarchy(ModalScrim, disableFocusable: true);
         }
 
@@ -1276,6 +1328,21 @@ namespace PlanetDiscover.Presentation.UI
                 : (tel.IsWarpEscapeRequired
                     ? LocalizationCatalog.T("[TAB] FUGIR POR DOBRA!", "[TAB] WARP ESCAPE!")
                     : LocalizationCatalog.T("[TAB] ENGATAR DOBRA", "[TAB] ENGAGE WARP"));
+
+            if (_modalEmergencyRecoveryBtn != null)
+            {
+                var sess = _getSession?.Invoke();
+                bool galacticEmpty = sess?.Galaxy?.Ship != null && sess.Galaxy.Ship.Fuel <= 0;
+                bool showRescue = galacticEmpty || tel.IsWarpFuelDepleted;
+                _modalEmergencyRecoveryBtn.style.display = showRescue ? DisplayStyle.Flex : DisplayStyle.None;
+                if (showRescue)
+                {
+                    bool canFree = sess?.Galaxy?.Ship != null
+                        && MotherShipEngineControlSystem.CanTriggerEmergencyWarpRecovery(sess.Galaxy.Ship, sess.Inventory, sess.ResourceMine);
+                    _modalEmergencyRecoveryBtn.SetEnabled(canFree || galacticEmpty);
+                    _modalEmergencyRecoveryBtn.style.opacity = canFree ? 1f : 0.72f;
+                }
+            }
         }
 
         private static void UpdateCurvedChannelFx(CurvedChannelFx fx, float fill01, float dt, Color growTint, Color drainTint)

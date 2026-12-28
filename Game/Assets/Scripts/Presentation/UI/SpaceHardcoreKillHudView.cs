@@ -726,12 +726,12 @@ namespace PlanetDiscover.Presentation.UI
             titleSlot.AddToClassList("kill-hud__title-slot");
             _hudModal.Add(titleSlot);
 
-            _tagLbl = new Label("ABATE!");
+            _tagLbl = new Label(LocalizationCatalog.T("ABATE!", "KILL!"));
             _tagLbl.pickingMode = PickingMode.Ignore;
             _tagLbl.AddToClassList("kill-hud__tag");
             titleSlot.Add(_tagLbl);
 
-            _targetLbl = new Label("SNIPER ESTELAR DESTRUÍDO");
+            _targetLbl = new Label(LocalizationCatalog.T("SNIPER ESTELAR DESTRUÍDO", "STAR SNIPER DESTROYED"));
             _targetLbl.pickingMode = PickingMode.Ignore;
             _targetLbl.AddToClassList("kill-hud__target");
             titleSlot.Add(_targetLbl);
@@ -762,12 +762,12 @@ namespace PlanetDiscover.Presentation.UI
             _dot2Lbl.AddToClassList("kill-hud__reward-dot");
             rewardSlot.Add(_dot2Lbl);
 
-            _streakLbl = new Label("SEQUÊNCIA ×1");
+            _streakLbl = new Label(LocalizationCatalog.T("SEQUÊNCIA ×1", "STREAK ×1"));
             _streakLbl.pickingMode = PickingMode.Ignore;
             _streakLbl.AddToClassList("kill-hud__reward-gold");
             rewardSlot.Add(_streakLbl);
 
-            _critBadgeLbl = new Label("[CRÍTICO]");
+            _critBadgeLbl = new Label(LocalizationCatalog.T("[CRÍTICO]", "[CRITICAL]"));
             _critBadgeLbl.pickingMode = PickingMode.Ignore;
             _critBadgeLbl.AddToClassList("kill-hud__reward-crit");
             _critBadgeLbl.style.display = DisplayStyle.None;
@@ -904,12 +904,12 @@ namespace PlanetDiscover.Presentation.UI
                 xp.AddToClassList("kill-popup__sub");
                 root.Add(xp);
 
-                var crit = new Label("[ CRÍTICO! ]");
+                var crit = new Label(LocalizationCatalog.T("[ CRÍTICO! ]", "[ CRITICAL! ]"));
                 crit.pickingMode = PickingMode.Ignore;
                 crit.AddToClassList("kill-popup__crit");
                 root.Add(crit);
 
-                var combo = new Label("×2 COMBO");
+                var combo = new Label(LocalizationCatalog.T("×2 COMBO", "×2 COMBO"));
                 combo.pickingMode = PickingMode.Ignore;
                 combo.AddToClassList("kill-popup__combo");
                 root.Add(combo);
