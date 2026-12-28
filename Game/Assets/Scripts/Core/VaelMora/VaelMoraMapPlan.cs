@@ -198,7 +198,7 @@ namespace PlanetDiscover.Core.VaelMora
             {
                 V(442,  82), V(448,  88), V(558,  96), V(566,  86), V(576,  60), V(426,  52),
                 V(434,  58), V(542, 136), V(456, 122), V(586, 114), V(418,  80), V(598,  84),
-                V(476,  78), V(524,  80), V(464,  98), V(538, 102), V(478, 134), V(524, 134)
+                V(476,  78), V(524,  80), V(466,  84), V(538, 102), V(478, 134), V(524, 134)
             };
             for (int i = 0; i < cry.Length; i++)
                 if (FreeGround(cry[i], 4.5f)) Add(L, "vm_crystal_mineral", "margem", cry[i], 0f, false, i * 53f, R(0.9f, 1.85f));

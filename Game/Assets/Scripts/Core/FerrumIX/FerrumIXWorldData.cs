@@ -500,7 +500,7 @@ namespace PlanetDiscover.Core.FerrumIX
                 {
                     ShrineId = "ferrum_shrine_05_dome",
                     HabitatId = "ferrum_hab_south_civic_dome",
-                    PosX = -292f, PosZ = -246f,
+                    PosX = -280f, PosZ = -262f,
                     TitlePt = "Voto dos 400 Operários",
                     TitleEn = "Vow of the 400 Workers",
                     LoreTextPt = "A Dra. Neda redirecionou o escudo térmico inteiro para manter crianças longe do enxofre.",

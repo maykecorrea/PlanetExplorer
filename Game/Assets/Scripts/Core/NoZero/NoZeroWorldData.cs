@@ -546,7 +546,7 @@ namespace PlanetDiscover.Core.NoZero
 
             AddSlot("Puzzle_FreqTower_High", NoZeroAssetCategory.Interactive,
                 "Tech/tower_nozero_freq_high", "Models/AureaNexo/Tech/tech_prismatic_exchange_holo_pillar",
-                318f, 282f, -135f, 3.0f, 5.2f, 3.0f, solid: true,
+                312f, 276f, -135f, 3.0f, 5.2f, 3.0f, solid: true,
                 NoZeroInteractKind.FrequencyTowerHigh, "freq_high", 4.8f,
                 "Sintonizar Torre de Frequência Aguda (3/3)", "Tune High Frequency Tower (3/3)");
 
@@ -773,7 +773,7 @@ namespace PlanetDiscover.Core.NoZero
                     DisplayNamePt = "Paladino Abissal Alado", DisplayNameEn = "Winged Abyssal Paladin",
                     Zone = NoZeroZoneId.Zone04c_BastilhaServidores, Level = 42,
                     IsMiniBoss = true,
-                    PosX = 296f, PosZ = 298f, PatrolRadius = 6f,
+                    PosX = 290f, PosZ = 290f, PatrolRadius = 6f,
                     DropInModelPath = $"{NoZeroIds.DropInModelsRoot}/Bosses/miniboss_nozero_abyssal_paladin",
                     FallbackModelPath = "Models/Monsters/monster_abyssal_paladin", VisualHeightMeters = 3.25f
                 },

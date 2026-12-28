@@ -884,8 +884,8 @@ namespace PlanetDiscover.Core.SelvaVyr
 
                 // --- 06b PASSARELAS ALTAS DA COPA-MAE CENTRO (Y = +18m · Lv. 70-73) ---
                 Mob("vyr_mob_13", SelvaVyrIds.VenomStalkerSpeciesId, "Sentinela da Copa Alta", "High-Canopy Sentinel", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 70, 0f, -96f, 8f, 2.00f),
-                Mob("vyr_mob_14", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe Planadora da Copa", "Gliding Canopy Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 71, 96f, 0f, 8f, 2.50f),
-                Mob("vyr_mob_15", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe do Coracao da Arvore", "Tree-Heart Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 72, -96f, 0f, 8f, 2.55f),
+                Mob("vyr_mob_14", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe Planadora da Copa", "Gliding Canopy Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 71, 94f, -28f, 8f, 2.50f),
+                Mob("vyr_mob_15", SelvaVyrIds.CrystalWyvernSpeciesId, "Serpe do Coracao da Arvore", "Tree-Heart Wyvern", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 72, -94f, -28f, 8f, 2.55f),
                 Mob("vyr_mob_16", SelvaVyrIds.VenomStalkerSpeciesId, "Guardiao Elevado da Copa", "Elevated Canopy Guardian", SelvaVyrZoneId.Zone06b_RaizesDaCopaMae, 73, 0f, 96f, 8f, 2.05f),
 
                 // --- 06b FONTE ANCESTRAL NO (Lv. 73-75) ---
