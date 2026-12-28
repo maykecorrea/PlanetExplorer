@@ -1331,9 +1331,12 @@ namespace PlanetDiscover.Presentation.SecretPlanets
                 if (_session.Inventory != null)
                     _session.Inventory.Gold += CurrentSpec.RewardSovereigns;
                 _session.CrystalDust += CurrentSpec.RewardCrystalDust;
-                _session.Metals += CurrentSpec.RewardMetals;
-                _session.Minerals += CurrentSpec.RewardMinerals;
-                _session.OrganicMatter += CurrentSpec.RewardOrganicMatter;
+                if (_session.ResourceMine != null)
+                {
+                    _session.ResourceMine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Metals, CurrentSpec.RewardMetals, _session.Inventory);
+                    _session.ResourceMine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Minerals, CurrentSpec.RewardMinerals, _session.Inventory);
+                    _session.ResourceMine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter, CurrentSpec.RewardOrganicMatter, _session.Inventory);
+                }
             }
 
             AltarClaimed = true;
