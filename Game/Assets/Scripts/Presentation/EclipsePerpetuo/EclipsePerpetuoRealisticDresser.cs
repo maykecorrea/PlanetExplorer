@@ -499,7 +499,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
 
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("f8_eclipse_abyssal_wing_pillar", out PlanetaryDriveAssetSpec abyssalPillar))
             {
-                float[] angs = { 22f, 68f, 122f, 292f, 338f };
+                float[] angs = { 22f, 85f, 122f, 292f, 338f };
                 for (int i = 0; i < angs.Length; i++)
                     SpawnEllipseRim(host, abyssalPillar, cx, cz, 106f, 132f, angs[i], deckY, faceCenter: true, 13.0f + (i % 2) * 1.4f, 0.22f);
             }
@@ -605,7 +605,7 @@ namespace PlanetDiscover.Presentation.EclipsePerpetuo
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("ice_crystal_spire_cluster", out PlanetaryDriveAssetSpec iceSpire))
             {
                 SpawnPolar(host, iceSpire, ax, az, 112f, -32f, groundY, faceCenter: true, 13.0f, 0.85f, emissiveClamp: DefaultEmissiveClamp);
-                SpawnPolar(host, iceSpire, ax, az, 112f, 38f, groundY, faceCenter: true, 12.2f, 0.80f, emissiveClamp: DefaultEmissiveClamp);
+                SpawnPolar(host, iceSpire, ax, az, 112f, 60f, groundY, faceCenter: true, 12.2f, 0.80f, emissiveClamp: DefaultEmissiveClamp);
             }
 
             if (EclipsePerpetuoPhase8DriveAssetCatalog.TryGet("sec_obs_hex_basalt_throne", out PlanetaryDriveAssetSpec throne))

@@ -302,7 +302,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             // Elevated canopy root bridge spans framing the outer edges of the +18m highway
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_custom_canopy_root_bridge_span", out PlanetaryDriveAssetSpec spanSpec))
             {
-                float[] spanAngles = { 45f, 150f, 250f, 340f };
+                float[] spanAngles = { 45f, 192f, 250f, 340f };
                 for (int i = 0; i < spanAngles.Length; i++)
                 {
                     float rad = spanAngles[i] * Mathf.Deg2Rad;
@@ -333,7 +333,7 @@ namespace PlanetDiscover.Presentation.SelvaVyr
             }
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_crystal_amber_sap", out PlanetaryDriveAssetSpec sapSpec))
             {
-                SpawnOrbit(host, sapSpec, 0f, 0f, 40.0f, new[] { 215f, 305f }, canopyY, 4.2f, 0.14f, faceCenter: false);
+                SpawnOrbit(host, sapSpec, 0f, 0f, 40.0f, new[] { 232f, 305f }, canopyY, 4.2f, 0.14f, faceCenter: false);
             }
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_flower_cluster_bio", out PlanetaryDriveAssetSpec bioFlowerSpec))
             {
@@ -529,10 +529,10 @@ namespace PlanetDiscover.Presentation.SelvaVyr
                 SpawnOrbit(host, rigSpec, ax, az, 74f, new[] { 46f, 134f }, terrainY, 21.0f, 1.8f, faceCenter: true, bypassBlockingCheck: true);
             }
 
-            // Giant Mother-Canopy Hearth looming behind the northern altar
+            // Giant Mother-Canopy Hearth flanking the north-western shoulder outside Landmark_ColossalMotherCanopy (60, 452)
             if (SelvaVyrPhase6DriveAssetCatalog.TryGet("vy_boss_mother_canopy_hearth", out PlanetaryDriveAssetSpec hearthSpec))
             {
-                SpawnExplicit(host, hearthSpec, ax, az + 82f, terrainY, 180f, 28.0f, 2.0f, bypassBlockingCheck: true);
+                SpawnExplicit(host, hearthSpec, ax - 84f, az + 96f, terrainY, 138.8f, 28.0f, 2.0f, bypassBlockingCheck: true);
             }
 
             // Framing mossy boulders & ancient banyan trunks across the outer moat bank

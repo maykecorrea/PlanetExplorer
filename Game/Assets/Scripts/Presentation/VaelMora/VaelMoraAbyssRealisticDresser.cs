@@ -73,11 +73,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             Center
         }
 
+        private const float MinCorridorPropSpacing = 2.8f;
+
         private sealed class KitCache
         {
             public readonly Dictionary<string, GameObject> Prefabs = new Dictionary<string, GameObject>(StringComparer.Ordinal);
+            public readonly Dictionary<string, string> ResourcePaths = new Dictionary<string, string>(StringComparer.Ordinal);
             public readonly HashSet<string> MissingLogged = new HashSet<string>(StringComparer.Ordinal);
             public readonly Dictionary<string, Bounds> LocalBounds = new Dictionary<string, Bounds>(StringComparer.Ordinal);
+            public readonly List<Vector3> OccupiedLabyrinthProps = new List<Vector3>();
             public int SpawnedCount;
             public int MissingCount;
             public bool LoadedAnyFloor;
@@ -561,7 +565,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     new Vector3(4.2f, 2.1f, 3.4f),
                     AnchorMode.Bottom,
                     uniformScale: true,
-                    kit);
+                    kit,
+                    trackOccupancy: true);
             }
         }
 
@@ -586,8 +591,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float tx = thermalX[i];
                 SpawnArchFrame(archGroup, "Arch_ThermalTop_" + i, tx, -24f, 1.6f, 7.8f, 6.2f, kit);
                 SpawnArchFrame(archGroup, "Arch_ThermalBot_" + i, tx, -36f, 1.6f, 7.8f, 6.2f, kit);
-                SpawnFitted(IdHydroVent, narrativeGroup, "ThermalVent_L_" + i, new Vector3(tx - 3.8f, -44f, 1.8f), Quaternion.Euler(0f, 15f + i * 28f, 0f), new Vector3(2.8f, 4.4f, 2.6f), AnchorMode.Bottom, true, kit);
-                SpawnFitted(IdHydroVent, narrativeGroup, "ThermalVent_R_" + i, new Vector3(tx + 3.8f, -44f, 1.9f), Quaternion.Euler(0f, -22f + i * 40f, 0f), new Vector3(2.6f, 3.8f, 2.4f), AnchorMode.Bottom, true, kit);
+                SpawnFitted(IdHydroVent, narrativeGroup, "ThermalVent_L_" + i, new Vector3(tx - 3.8f, -44f, 1.8f), Quaternion.Euler(0f, 15f + i * 28f, 0f), new Vector3(2.8f, 4.4f, 2.6f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
+                SpawnFitted(IdHydroVent, narrativeGroup, "ThermalVent_R_" + i, new Vector3(tx + 3.8f, -44f, 1.9f), Quaternion.Euler(0f, -22f + i * 40f, 0f), new Vector3(2.6f, 3.8f, 2.4f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
                 AddBiolumLight(lightGroup, "ThermalGlow_" + i, new Vector3(tx, -30f, 0.5f), new Color(0.22f, 0.95f, 0.80f), 2.2f, 14f, 1.3f, i * 2.1f);
             }
 
@@ -600,22 +605,22 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             // 4. Breakable Crystal Wall doorway (col 47, row 3-5 -> x = 190, y = -12..-24)
             SpawnArchFrame(archGroup, "Arch_BreakableSecretGate", 190f, -24f, 2.1f, 8.2f, 11.8f, kit);
-            SpawnPylonWithLight(narrativeGroup, lightGroup, "Pylon_BreakableHint", new Vector3(184.5f, -24f, 1.7f), 3.8f, new Color(0.32f, 1.0f, 0.92f), 2.8f, 14f, kit, 0.8f);
-            SpawnFitted(IdCrystalTeal, narrativeGroup, "Crystal_BreakableHint_Top", new Vector3(186.5f, -12.1f, 1.9f), Quaternion.Euler(0f, 28f, 175f), new Vector3(2.6f, 2.4f, 2.4f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdCrystalTeal, narrativeGroup, "Crystal_BreakableHint_Bot", new Vector3(186.2f, -24f, 1.9f), Quaternion.Euler(0f, 65f, 0f), new Vector3(2.4f, 2.4f, 2.2f), AnchorMode.Bottom, true, kit);
+            SpawnPylonWithLight(narrativeGroup, lightGroup, "Pylon_BreakableHint", new Vector3(183.2f, -24f, 1.7f), 3.8f, new Color(0.32f, 1.0f, 0.92f), 2.8f, 14f, kit, 0.8f);
+            SpawnFitted(IdCrystalTeal, narrativeGroup, "Crystal_BreakableHint_Top", new Vector3(186.5f, -12.1f, 1.9f), Quaternion.Euler(0f, 28f, 175f), new Vector3(2.6f, 2.4f, 2.4f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
+            SpawnFitted(IdCrystalTeal, narrativeGroup, "Crystal_BreakableHint_Bot", new Vector3(186.6f, -24f, 1.9f), Quaternion.Euler(0f, 65f, 0f), new Vector3(2.4f, 2.4f, 2.2f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
 
             // 5. Secret one-way down-current shaft (col 52, row 6-12 -> x = 210)
             SpawnArchFrame(archGroup, "Arch_DownCurrentTop", 210f, -28f, 1.9f, 5.2f, 5.4f, kit);
             SpawnArchFrame(archGroup, "Arch_DownCurrentBot", 210f, -52f, 1.9f, 5.2f, 5.4f, kit);
-            SpawnFitted(IdVineHanging, archGroup, "Vine_DownCurrent", new Vector3(210f, -24f, 1.2f), Quaternion.identity, new Vector3(2.6f, 5.0f, 2.4f), AnchorMode.Top, true, kit);
+            SpawnFitted(IdVineHanging, archGroup, "Vine_DownCurrent", new Vector3(210f, -24f, 1.2f), Quaternion.identity, new Vector3(2.6f, 5.0f, 2.4f), AnchorMode.Top, true, kit, trackOccupancy: true);
 
             // 6. Light Anchor Hero Shrine (col 26, row 10 -> x = 106, y floor = -44)
             SpawnArchFrame(archGroup, "Arch_LightAnchorShrine", 106f, -44f, 2.2f, 8.6f, 7.2f, kit);
-            SpawnFitted(IdGiantClam, narrativeGroup, "Altar_LightAnchorClam", new Vector3(106f, -44f, 2.15f), Quaternion.Euler(0f, 0f, 0f), new Vector3(3.4f, 3.3f, 3.0f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdGiantClam, narrativeGroup, "Altar_LightAnchorClam", new Vector3(106f, -44f, 2.15f), Quaternion.Euler(0f, 0f, 0f), new Vector3(3.4f, 3.3f, 3.0f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
             SpawnPylonWithLight(narrativeGroup, lightGroup, "Pylon_LightAnchor_L", new Vector3(100.5f, -44f, 1.8f), 4.4f, new Color(1.0f, 0.86f, 0.48f), 2.8f, 16f, kit, 0.0f);
             SpawnPylonWithLight(narrativeGroup, lightGroup, "Pylon_LightAnchor_R", new Vector3(111.5f, -44f, 1.8f), 4.4f, new Color(1.0f, 0.86f, 0.48f), 2.8f, 16f, kit, 2.4f);
-            SpawnFitted(IdAmphoraClutter, narrativeGroup, "Amphora_LightAnchor_L", new Vector3(103.2f, -44f, 1.5f), Quaternion.Euler(0f, 18f, 0f), new Vector3(2.2f, 1.3f, 2.0f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdAmphoraClutter, narrativeGroup, "Amphora_LightAnchor_R", new Vector3(108.8f, -44f, 1.5f), Quaternion.Euler(0f, -24f, 0f), new Vector3(2.2f, 1.3f, 2.0f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdAmphoraClutter, narrativeGroup, "Amphora_LightAnchor_L", new Vector3(103.2f, -44f, 1.5f), Quaternion.Euler(0f, 18f, 0f), new Vector3(2.2f, 1.3f, 2.0f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
+            SpawnFitted(IdAmphoraClutter, narrativeGroup, "Amphora_LightAnchor_R", new Vector3(108.8f, -44f, 1.5f), Quaternion.Euler(0f, -24f, 0f), new Vector3(2.2f, 1.3f, 2.0f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
 
             // 7. Grand Boss Tunnel Approach (col 56..58, row 12 -> x = 224..234, y floor = -52)
             SpawnArchFrame(archGroup, "Arch_BossTunnel_0", 226f, -52f, 1.6f, 7.6f, 7.4f, kit);
@@ -643,7 +648,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 new Vector3(targetWidth, targetHeight, 2.6f),
                 AnchorMode.Bottom,
                 uniformScale: true,
-                kit);
+                kit,
+                trackOccupancy: true);
         }
 
         // ------------------------------------------------------------------ Narrative & Environmental Zones
@@ -657,26 +663,26 @@ namespace PlanetDiscover.Presentation.VaelMora
             System.Random rng)
         {
             // Secret Top Pocket (col 48..52, row 2..5, chest at (50,5) -> (202, -22), floor at y = -24)
-            SpawnFitted(IdGiantClam, group, "Clam_SecretPocket", new Vector3(202f, -24f, 1.9f), Quaternion.identity, new Vector3(3.1f, 3.0f, 2.8f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdAmphoraClutter, group, "Amphora_SecretPocket_L", new Vector3(198f, -24f, 1.6f), Quaternion.Euler(0f, 25f, 0f), new Vector3(2.3f, 1.4f, 2.0f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdAmphoraClutter, group, "Amphora_SecretPocket_R", new Vector3(206f, -24f, 1.6f), Quaternion.Euler(0f, -35f, 0f), new Vector3(2.3f, 1.4f, 2.0f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdCoralHero, group, "Coral_SecretPocket", new Vector3(208f, -24f, 2.0f), Quaternion.Euler(0f, 15f, 0f), new Vector3(3.8f, 2.4f, 2.4f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdCrystalTeal, group, "Crystal_SecretPocket", new Vector3(195f, -24f, 1.8f), Quaternion.Euler(0f, 40f, 0f), new Vector3(2.5f, 2.8f, 2.4f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdGiantClam, group, "Clam_SecretPocket", new Vector3(202f, -24f, 1.9f), Quaternion.identity, new Vector3(3.1f, 3.0f, 2.8f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
+            SpawnFitted(IdAmphoraClutter, group, "Amphora_SecretPocket_L", new Vector3(198f, -24f, 1.6f), Quaternion.Euler(0f, 25f, 0f), new Vector3(2.3f, 1.4f, 2.0f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
+            SpawnFitted(IdAmphoraClutter, group, "Amphora_SecretPocket_R", new Vector3(205.2f, -24f, 1.6f), Quaternion.Euler(0f, -35f, 0f), new Vector3(2.3f, 1.4f, 2.0f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
+            SpawnFitted(IdCoralHero, group, "Coral_SecretPocket", new Vector3(208f, -24f, 2.0f), Quaternion.Euler(0f, 15f, 0f), new Vector3(3.8f, 2.4f, 2.4f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
+            SpawnFitted(IdCrystalTeal, group, "Crystal_SecretPocket", new Vector3(195f, -24f, 1.8f), Quaternion.Euler(0f, 40f, 0f), new Vector3(2.5f, 2.8f, 2.4f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
             AddBiolumLight(lightGroup, "SecretPocket_PearlGlow", new Vector3(202f, -20.5f, 0.8f), new Color(0.42f, 1.0f, 0.88f), 2.8f, 16f, 1.2f, 1.9f);
 
             // Mid-left Ruins Chest Vignette (col 7, row 10 -> (30, -42), floor at y = -44)
-            SpawnFitted(IdGiantClam, group, "Clam_RuinsChest", new Vector3(30f, -44f, 1.9f), Quaternion.Euler(0f, 12f, 0f), new Vector3(2.8f, 2.7f, 2.5f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdAmphoraClutter, group, "Amphora_RuinsChest", new Vector3(34f, -44f, 1.6f), Quaternion.Euler(0f, -18f, 0f), new Vector3(2.2f, 1.3f, 2.0f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdGiantClam, group, "Clam_RuinsChest", new Vector3(30f, -44f, 1.9f), Quaternion.Euler(0f, 12f, 0f), new Vector3(2.8f, 2.7f, 2.5f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
+            SpawnFitted(IdAmphoraClutter, group, "Amphora_RuinsChest", new Vector3(34f, -44f, 1.6f), Quaternion.Euler(0f, -18f, 0f), new Vector3(2.2f, 1.3f, 2.0f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
 
             // Low Trench Chest Vignette (col 31, row 18 -> (126, -74), floor at y = -76)
-            SpawnFitted(IdGiantClam, group, "Clam_LowTrenchChest", new Vector3(126f, -76f, 1.9f), Quaternion.identity, new Vector3(3.2f, 3.0f, 2.8f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdGiantClam, group, "Clam_LowTrenchChest", new Vector3(126f, -76f, 1.9f), Quaternion.identity, new Vector3(3.2f, 3.0f, 2.8f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
             SpawnPylonWithLight(group, lightGroup, "Pylon_LowTrench_L", new Vector3(119f, -76f, 1.7f), 4.0f, new Color(0.24f, 0.94f, 0.88f), 2.5f, 14f, kit, 1.1f);
             SpawnPylonWithLight(group, lightGroup, "Pylon_LowTrench_R", new Vector3(133f, -76f, 1.7f), 4.0f, new Color(0.24f, 0.94f, 0.88f), 2.5f, 14f, kit, 3.4f);
-            SpawnFitted(IdAmphoraClutter, group, "Amphora_LowTrench", new Vector3(122.5f, -76f, 1.5f), Quaternion.Euler(0f, 20f, 0f), new Vector3(2.2f, 1.3f, 2.0f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdAmphoraClutter, group, "Amphora_LowTrench", new Vector3(122.5f, -76f, 1.5f), Quaternion.Euler(0f, 20f, 0f), new Vector3(2.2f, 1.3f, 2.0f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
 
             // Pre-Boss Chest Vignette (col 53, row 15 -> (214, -62), floor at y = -64)
-            SpawnFitted(IdGiantClam, group, "Clam_PreBossChest", new Vector3(214f, -64f, 1.9f), Quaternion.Euler(0f, -15f, 0f), new Vector3(2.8f, 2.7f, 2.5f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdAmphoraClutter, group, "Amphora_PreBossChest", new Vector3(210.5f, -64f, 1.6f), Quaternion.Euler(0f, 30f, 0f), new Vector3(2.2f, 1.3f, 2.0f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdGiantClam, group, "Clam_PreBossChest", new Vector3(214f, -64f, 1.9f), Quaternion.Euler(0f, -15f, 0f), new Vector3(2.8f, 2.7f, 2.5f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
+            SpawnFitted(IdAmphoraClutter, group, "Amphora_PreBossChest", new Vector3(217.6f, -64f, 1.6f), Quaternion.Euler(0f, 30f, 0f), new Vector3(2.2f, 1.3f, 2.0f), AnchorMode.Bottom, true, kit, trackOccupancy: true);
 
             // Hero Shipwreck Ribs & Anchors in the Low Trench (row 15 floor y = -64)
             float[] wreckX = { 34f, 94f, 152f, 194f };
@@ -691,7 +697,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     new Vector3(5.6f, 4.2f, 3.2f),
                     AnchorMode.Bottom,
                     uniformScale: true,
-                    kit);
+                    kit,
+                    trackOccupancy: true);
             }
 
             // Hydrothermal Vents & Teal Crystal Clusters along Lower Trench Floor (y = -64)
@@ -707,7 +714,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     new Vector3(2.7f, 4.1f + (i % 2) * 0.7f, 2.5f),
                     AnchorMode.Bottom,
                     uniformScale: true,
-                    kit);
+                    kit,
+                    trackOccupancy: true);
                 SpawnFitted(
                     IdCrystalTeal,
                     group,
@@ -717,7 +725,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                     new Vector3(2.2f, 2.6f, 2.2f),
                     AnchorMode.Bottom,
                     uniformScale: true,
-                    kit);
+                    kit,
+                    trackOccupancy: true);
             }
 
             // Organic corridor floor dressing (coral reefs, kelp columns, mossy boulders, amphora vignettes)
@@ -727,10 +736,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     if (VaelMoraWorldBuilder.IsBuiltRock(c, r)) continue;
                     if (!VaelMoraWorldBuilder.IsBuiltRock(c, r + 1)) continue;
-                    if (VaelMoraAbyssLabyrinth.CharAt(c, r) == 'S') continue;
-                    if (VaelMoraAbyssLabyrinth.CharAt(c, r) == 'A') continue;
-                    if (VaelMoraAbyssLabyrinth.CharAt(c, r) == 'C') continue;
-                    if (VaelMoraAbyssLabyrinth.CharAt(c, r) == 'B') continue;
+                    char ch = VaelMoraAbyssLabyrinth.CharAt(c, r);
+                    if (ch == 'S' || ch == 'A' || ch == 'C' || ch == 'B' || ch == 'W') continue;
 
                     double roll = rng.NextDouble();
                     float x = (c + 0.5f) * cs + (float)(rng.NextDouble() - 0.5) * 1.6f;
@@ -738,55 +745,67 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                     if (roll < 0.22)
                     {
+                        var pos = new Vector3(x, floorY, 1.85f);
+                        if (IsTooCloseToOccupied(kit.OccupiedLabyrinthProps, pos, MinCorridorPropSpacing)) continue;
                         SpawnFitted(
                             IdCoralHero,
                             group,
                             "Coral_Floor_r" + r + "_c" + c,
-                            new Vector3(x, floorY, 1.85f),
+                            pos,
                             Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f),
                             new Vector3(3.4f, 2.2f, 2.2f) * (0.8f + (float)rng.NextDouble() * 0.45f),
                             AnchorMode.Bottom,
                             uniformScale: true,
-                            kit);
+                            kit,
+                            trackOccupancy: true);
                     }
                     else if (roll < 0.36)
                     {
+                        var pos = new Vector3(x, floorY, 2.25f);
+                        if (IsTooCloseToOccupied(kit.OccupiedLabyrinthProps, pos, MinCorridorPropSpacing)) continue;
                         SpawnFitted(
                             IdKelpColumn,
                             group,
                             "Kelp_Floor_r" + r + "_c" + c,
-                            new Vector3(x, floorY, 2.25f),
+                            pos,
                             Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f),
                             new Vector3(2.4f, 4.8f, 2.4f) * (0.78f + (float)rng.NextDouble() * 0.45f),
                             AnchorMode.Bottom,
                             uniformScale: true,
-                            kit);
+                            kit,
+                            trackOccupancy: true);
                     }
                     else if (roll < 0.46)
                     {
+                        var pos = new Vector3(x, floorY, 1.65f);
+                        if (IsTooCloseToOccupied(kit.OccupiedLabyrinthProps, pos, MinCorridorPropSpacing)) continue;
                         SpawnFitted(
                             IdAmphoraClutter,
                             group,
                             "Amphora_Floor_r" + r + "_c" + c,
-                            new Vector3(x, floorY, 1.65f),
+                            pos,
                             Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f),
                             new Vector3(2.1f, 1.25f, 1.9f),
                             AnchorMode.Bottom,
                             uniformScale: true,
-                            kit);
+                            kit,
+                            trackOccupancy: true);
                     }
                     else if (roll < 0.54)
                     {
+                        var pos = new Vector3(x, floorY - 0.12f, 2.15f);
+                        if (IsTooCloseToOccupied(kit.OccupiedLabyrinthProps, pos, MinCorridorPropSpacing)) continue;
                         SpawnFitted(
                             IdRockMoss,
                             group,
                             "MossRock_Floor_r" + r + "_c" + c,
-                            new Vector3(x, floorY - 0.12f, 2.15f),
+                            pos,
                             Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f),
                             new Vector3(2.8f, 1.8f, 2.4f),
                             AnchorMode.Bottom,
                             uniformScale: true,
-                            kit);
+                            kit,
+                            trackOccupancy: true);
                     }
                 }
             }
@@ -1063,10 +1082,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             // 4 Bioluminescent aq_abyssal_hydro_pylon beacons grounded along perimeter (zero floating!)
             Vector3[] pylonPos =
             {
-                new Vector3(minX + 2.2f, fl, 3.1f),
-                new Vector3(-7.8f, fl, 3.4f),
-                new Vector3(8.4f, fl, 3.4f),
-                new Vector3(maxX - 2.0f, fl, 3.1f)
+                new Vector3(minX + 2.0f, fl, 3.1f), // -19.0f
+                new Vector3(-6.6f, fl, 3.4f),
+                new Vector3(8.6f, fl, 3.4f),
+                new Vector3(maxX - 2.0f, fl, 3.1f)  // +21.0f
             };
             Color[] pylonColors =
             {
@@ -1081,21 +1100,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
 
             // Corner hydrothermal vents
-            SpawnFitted(IdHydroVent, bRoot, "Boss_Vent_W", new Vector3(minX + 5.2f, fl, 3.3f), Quaternion.Euler(0f, 20f, 0f), new Vector3(3.0f, 4.6f, 2.7f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdHydroVent, bRoot, "Boss_Vent_E", new Vector3(maxX - 5.2f, fl, 3.3f), Quaternion.Euler(0f, -25f, 0f), new Vector3(3.0f, 4.6f, 2.7f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdHydroVent, bRoot, "Boss_Vent_W", new Vector3(minX + 5.1f, fl, 3.3f), Quaternion.Euler(0f, 20f, 0f), new Vector3(3.0f, 4.6f, 2.7f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdHydroVent, bRoot, "Boss_Vent_E", new Vector3(maxX - 5.1f, fl, 3.3f), Quaternion.Euler(0f, -25f, 0f), new Vector3(3.0f, 4.6f, 2.7f), AnchorMode.Bottom, true, kit);
 
             // Flanking giant clam pearl altars, corals, kelp, shipwreck & amphoras on outer perimeter
-            SpawnFitted(IdGiantClam, bRoot, "Boss_ClamAltar_W", new Vector3(-13.5f, fl, 3.1f), Quaternion.Euler(0f, 22f, 0f), new Vector3(3.2f, 3.1f, 2.9f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdGiantClam, bRoot, "Boss_ClamAltar_E", new Vector3(13.5f, fl, 3.1f), Quaternion.Euler(0f, -22f, 0f), new Vector3(3.2f, 3.1f, 2.9f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdShipwreck, bRoot, "Boss_Shipwreck_W", new Vector3(-17.8f, fl, -3.5f), Quaternion.Euler(0f, 18f, 0f), new Vector3(4.8f, 3.6f, 2.8f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdGiantClam, bRoot, "Boss_ClamAltar_W", new Vector3(-12.8f, fl, 3.0f), Quaternion.Euler(0f, 22f, 0f), new Vector3(3.2f, 3.1f, 2.9f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdGiantClam, bRoot, "Boss_ClamAltar_E", new Vector3(14.8f, fl, 3.0f), Quaternion.Euler(0f, -22f, 0f), new Vector3(3.2f, 3.1f, 2.9f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdShipwreck, bRoot, "Boss_Shipwreck_W", new Vector3(-17.0f, fl, -3.5f), Quaternion.Euler(0f, 18f, 0f), new Vector3(4.8f, 3.6f, 2.8f), AnchorMode.Bottom, true, kit);
             SpawnFitted(IdCoralHero, bRoot, "Boss_Coral_FG_W", new Vector3(-12.0f, fl, -3.8f), Quaternion.Euler(0f, 35f, 0f), new Vector3(4.2f, 2.6f, 2.6f), AnchorMode.Bottom, true, kit);
             SpawnFitted(IdCoralHero, bRoot, "Boss_Coral_FG_E", new Vector3(14.0f, fl, -3.8f), Quaternion.Euler(0f, -40f, 0f), new Vector3(4.2f, 2.6f, 2.6f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdKelpColumn, bRoot, "Boss_Kelp_W", new Vector3(-20.2f, fl, -3.6f), Quaternion.Euler(0f, 12f, 0f), new Vector3(2.8f, 6.0f, 2.8f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdKelpColumn, bRoot, "Boss_Kelp_W", new Vector3(-20.4f, fl, -3.6f), Quaternion.Euler(0f, 12f, 0f), new Vector3(2.8f, 6.0f, 2.8f), AnchorMode.Bottom, true, kit);
             SpawnFitted(IdKelpColumn, bRoot, "Boss_Kelp_E", new Vector3(21.4f, fl, -3.6f), Quaternion.Euler(0f, -15f, 0f), new Vector3(2.8f, 6.0f, 2.8f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdAmphoraClutter, bRoot, "Boss_Amphora_W", new Vector3(-10.5f, fl, 2.9f), Quaternion.Euler(0f, 15f, 0f), new Vector3(2.3f, 1.35f, 2.1f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdAmphoraClutter, bRoot, "Boss_Amphora_E", new Vector3(11.0f, fl, 2.9f), Quaternion.Euler(0f, -20f, 0f), new Vector3(2.3f, 1.35f, 2.1f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdCrystalTeal, bRoot, "Boss_Crystal_W", new Vector3(-16.0f, fl, 3.6f), Quaternion.Euler(0f, 25f, 0f), new Vector3(2.6f, 3.2f, 2.5f), AnchorMode.Bottom, true, kit);
-            SpawnFitted(IdCrystalTeal, bRoot, "Boss_Crystal_E", new Vector3(16.0f, fl, 3.6f), Quaternion.Euler(0f, -30f, 0f), new Vector3(2.6f, 3.2f, 2.5f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdAmphoraClutter, bRoot, "Boss_Amphora_W", new Vector3(-9.7f, fl, 2.9f), Quaternion.Euler(0f, 15f, 0f), new Vector3(2.3f, 1.35f, 2.1f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdAmphoraClutter, bRoot, "Boss_Amphora_E", new Vector3(11.7f, fl, 2.9f), Quaternion.Euler(0f, -20f, 0f), new Vector3(2.3f, 1.35f, 2.1f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdCrystalTeal, bRoot, "Boss_Crystal_W", new Vector3(-8.6f, fl, -3.6f), Quaternion.Euler(0f, 25f, 0f), new Vector3(2.6f, 3.2f, 2.5f), AnchorMode.Bottom, true, kit);
+            SpawnFitted(IdCrystalTeal, bRoot, "Boss_Crystal_E", new Vector3(10.6f, fl, -3.6f), Quaternion.Euler(0f, -30f, 0f), new Vector3(2.6f, 3.2f, 2.5f), AnchorMode.Bottom, true, kit);
 
             // Soft violet cosmic bounce lights framing the upper Boss Chamber sanctuary
             AddBiolumLight(lightGroup, "Boss_VioletBounce_W", new Vector3(-14f, 6.5f, -4f), new Color(0.56f, 0.36f, 1.0f), 2.6f, 28f, 0.9f, 0.7f);
@@ -1124,7 +1143,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 new Vector3(height * 0.52f, height, height * 0.52f),
                 AnchorMode.Bottom,
                 uniformScale: true,
-                kit);
+                kit,
+                trackOccupancy: true);
 
             AddBiolumLight(
                 lightParent,
@@ -1135,6 +1155,17 @@ namespace PlanetDiscover.Presentation.VaelMora
                 range,
                 1.35f,
                 phase);
+        }
+
+        private static bool IsTooCloseToOccupied(List<Vector3> occupied, Vector3 candidate, float minDist)
+        {
+            float minSq = minDist * minDist;
+            for (int i = 0; i < occupied.Count; i++)
+            {
+                if ((occupied[i] - candidate).sqrMagnitude < minSq)
+                    return true;
+            }
+            return false;
         }
 
         private static void AddBiolumLight(
@@ -1165,12 +1196,17 @@ namespace PlanetDiscover.Presentation.VaelMora
             pulse.Phase = phase;
         }
 
-        private static GameObject LoadPrefab(string id, KitCache kit)
+        private static GameObject LoadPrefab(string id, KitCache kit, out string resourcePath)
         {
-            if (kit.Prefabs.TryGetValue(id, out var cached)) return cached;
-            string path = VaelMoraPhase2DriveAssetCatalog.GetResourcePath(id);
-            var prefab = Resources.Load<GameObject>(path);
+            if (kit.Prefabs.TryGetValue(id, out var cached))
+            {
+                kit.ResourcePaths.TryGetValue(id, out resourcePath);
+                return cached;
+            }
+            resourcePath = VaelMoraPhase2DriveAssetCatalog.GetResourcePath(id);
+            var prefab = Resources.Load<GameObject>(resourcePath);
             kit.Prefabs[id] = prefab;
+            kit.ResourcePaths[id] = resourcePath;
             if (prefab == null && kit.MissingLogged.Add(id))
                 kit.MissingCount++;
             return prefab;
@@ -1185,9 +1221,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             Vector3 targetSize,
             AnchorMode anchor,
             bool uniformScale,
-            KitCache kit)
+            KitCache kit,
+            bool trackOccupancy = false)
         {
-            var prefab = LoadPrefab(id, kit);
+            var prefab = LoadPrefab(id, kit, out string resourcePath);
             if (prefab == null) return null;
 
             var go = Object.Instantiate(prefab, parent, false);
@@ -1195,6 +1232,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             go.transform.localPosition = Vector3.zero;
             go.transform.localRotation = Quaternion.identity;
             go.transform.localScale = Vector3.one;
+
+            // Runtime PBR safety net: ensures Phase 2 EnvironmentKit FBXs never render white
+            // if a meta/material slot is missing, unsupported, or untextured default-white.
+            PlanetDiscover.Presentation.Environment.PlanetaryDriveKitDresserBase.EnsureEnvironmentKitMaterialsHaveTextures(go, resourcePath);
 
             // CRITICAL: Strip/disable ALL imported colliders immediately so Aquatic2DLocomotion stays razor-smooth
             StripAllColliders(go);
@@ -1246,6 +1287,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             go.transform.localScale = finalScale;
             go.transform.localRotation = localRot;
             go.transform.localPosition = targetLocalPos - localRot * Vector3.Scale(pivotLocalOffset, finalScale);
+
+            if (trackOccupancy)
+                kit.OccupiedLabyrinthProps.Add(targetLocalPos);
 
             kit.SpawnedCount++;
             return go;
